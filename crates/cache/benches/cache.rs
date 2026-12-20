@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use bytes::Bytes;
-use pscale_blob::{Blob, BlobSettings, MemStore, ObjectKey, VirtualTime, block_on};
+use pscale_blob::{Blob, BlobError, BlobSettings, MemStore, ObjectKey, VirtualTime, block_on};
 use pscale_cache::{Cache, CacheClass, CacheSettings, CachedObject, FileDevice, NvmeSettings};
 
 #[global_allocator]
@@ -74,5 +74,22 @@ fn nvme_hit_32k(bencher: divan::Bencher) {
     bencher.bench_local(|| {
         i = (i + 1) % BLOCKS;
         block_on(&time, o.read_range(i * u64::from(BLOCK), BLOCK)).unwrap()
+    });
+}
+
+/// A decoded RAM hit: what the SST reader pays per block once decoded entries are warm. The
+/// decode below runs only while warming; the measured loop never calls it.
+#[divan::bench]
+fn decoded_ram_hit_32k(bencher: divan::Bencher) {
+    let dir = tempfile::tempdir().unwrap();
+    let (time, o) = setup(64 << 20, &dir);
+    let decode = |raw: Bytes| -> Result<Bytes, BlobError> { Ok(raw) };
+    for i in 0..BLOCKS {
+        block_on(&time, o.read_decoded(i * u64::from(BLOCK), BLOCK, &decode)).unwrap();
+    }
+    let mut i = 0u64;
+    bencher.bench_local(|| {
+        i = (i + 1) % BLOCKS;
+        block_on(&time, o.read_decoded(i * u64::from(BLOCK), BLOCK, &decode)).unwrap()
     });
 }

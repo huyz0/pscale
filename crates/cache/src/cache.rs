@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use bytes::Bytes;
-use futures_util::future::{BoxFuture, Shared, WeakShared, join_all};
+use futures_util::future::{BoxFuture, Shared, WeakShared};
 use futures_util::{FutureExt, StreamExt};
 use pscale_blob::{Blob, BlobError, ByteRange, ObjectKey, Priority};
 
@@ -94,6 +94,17 @@ impl Drop for Leave {
             inflight.remove(&self.key);
         }
     }
+}
+
+/// Where a fetched range goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Admit {
+    /// RAM and NVMe, raw: the plain read path.
+    Raw,
+    /// NVMe only: RAM will hold the decoded form instead.
+    NvmeOnly,
+    /// Nowhere: a coalesced span whose blocks are admitted one by one.
+    Nothing,
 }
 
 /// Checks a fetched block before it is admitted, as the SST reader checks a block's CRC32C.
@@ -217,11 +228,16 @@ impl Cache {
         }
     }
 
-    fn admit(&self, key: &BlockKey, hash: u64, bytes: &Bytes, class: CacheClass) {
+    fn admit(&self, key: &BlockKey, hash: u64, bytes: &Bytes, class: CacheClass, to: Admit) {
+        if to == Admit::Nothing {
+            return;
+        }
         if let Some(nvme) = &self.0.nvme {
             lock(nvme).insert(key, hash, class, bytes);
         }
-        self.0.ram.insert(key.clone(), hash, bytes.clone(), class);
+        if to == Admit::Raw {
+            self.0.ram.insert(key.clone(), hash, bytes.clone(), class);
+        }
     }
 
     /// The block for `key`: RAM, NVMe, or one shared GET.
@@ -232,19 +248,62 @@ impl Cache {
         priority: Priority,
         verify: Option<Verifier>,
     ) -> Result<Bytes, BlobError> {
+        self.read_as(key, class, priority, verify, Admit::Raw).await
+    }
+
+    /// The block for `key` in the form `decode` makes of it: a RAM hit on the decoded entry,
+    /// or the raw block (NVMe or one shared GET) decoded once and kept in RAM decoded. The raw
+    /// form goes to NVMe only, so RAM never holds both.
+    pub(crate) async fn read_decoded<D>(
+        &self,
+        key: BlockKey,
+        class: CacheClass,
+        priority: Priority,
+        verify: Option<Verifier>,
+        decode: &D,
+    ) -> Result<Bytes, BlobError>
+    where
+        D: Fn(Bytes) -> Result<Bytes, BlobError> + ?Sized,
+    {
+        let dkey = key.decoded();
+        let dhash = dkey.hash64();
+        if let Some(b) = self.0.ram.get(&dkey, dhash) {
+            self.0.counters.ram_hits.fetch_add(1, Ordering::Relaxed);
+            return Ok(b);
+        }
+        let raw = self
+            .read_as(key, class, priority, verify, Admit::NvmeOnly)
+            .await?;
+        let out = decode(raw)?;
+        self.0.ram.insert(dkey, dhash, out.clone(), class);
+        Ok(out)
+    }
+
+    async fn read_as(
+        &self,
+        key: BlockKey,
+        class: CacheClass,
+        priority: Priority,
+        verify: Option<Verifier>,
+        to: Admit,
+    ) -> Result<Bytes, BlobError> {
         let hash = key.hash64();
         let c = &self.0.counters;
-        if let Some(b) = self.0.ram.get(&key, hash) {
+        if to == Admit::Raw
+            && let Some(b) = self.0.ram.get(&key, hash)
+        {
             c.ram_hits.fetch_add(1, Ordering::Relaxed);
             return Ok(b);
         }
         if let Some(b) = self.nvme_get(&key, hash) {
             c.nvme_hits.fetch_add(1, Ordering::Relaxed);
-            self.0.ram.insert(key, hash, b.clone(), class);
+            if to == Admit::Raw {
+                self.0.ram.insert(key, hash, b.clone(), class);
+            }
             return Ok(b);
         }
         c.misses.fetch_add(1, Ordering::Relaxed);
-        let (fetch, joined) = self.join_or_start(key, hash, class, priority, verify.clone());
+        let (fetch, joined) = self.join_or_start(key, hash, class, priority, verify.clone(), to);
         let out = fetch.await;
         match (out, verify) {
             // A joiner checks with its own verifier: the fetch it joined may have had none.
@@ -268,6 +327,7 @@ impl Cache {
         class: CacheClass,
         priority: Priority,
         verify: Option<Verifier>,
+        to: Admit,
     ) -> (Fetch, bool) {
         let mut inflight = lock(&self.0.inflight);
         if let Some(p) = inflight.get(&key)
@@ -285,7 +345,7 @@ impl Cache {
         };
         let f = self
             .clone()
-            .fetch(leave, hash, class, priority, verify)
+            .fetch(leave, hash, class, priority, verify, to)
             .boxed()
             .shared();
         let pending = Pending {
@@ -304,6 +364,7 @@ impl Cache {
         class: CacheClass,
         priority: Priority,
         verify: Option<Verifier>,
+        to: Admit,
     ) -> Result<Bytes, BlobError> {
         let key = &leave.key;
         let range = ByteRange::span(key.offset, key.len);
@@ -325,7 +386,7 @@ impl Cache {
                 )))
             }
             Ok(bytes) => {
-                self.admit(key, hash, &bytes, class);
+                self.admit(key, hash, &bytes, class, to);
                 Ok(bytes)
             }
             Err(e) => Err(e),
@@ -334,7 +395,8 @@ impl Cache {
         out
     }
 
-    /// Fetch every range of `plan` that is not resident, at background priority, at most
+    /// Fetch every range of `plan` that is not resident, onto NVMe (RAM fills from reads,
+    /// raw or decoded), at background priority, at most
     /// `concurrency` at a time, stopping once the fetched bytes would pass the warming cap.
     /// Each block is checked by `verify` before it is admitted, as a reader's would be.
     pub async fn warm(
@@ -364,10 +426,19 @@ impl Cache {
                 todo.push(key);
             }
         }
+        let to = if self.0.nvme.is_some() {
+            Admit::NvmeOnly
+        } else {
+            Admit::Raw
+        };
         let mut stream = futures_util::stream::iter(todo.into_iter().map(|key| {
             let cache = self.clone();
             let verify = verify.clone();
-            async move { cache.read(key, class, Priority::Background, verify).await }
+            async move {
+                cache
+                    .read_as(key, class, Priority::Background, verify, to)
+                    .await
+            }
         }))
         .buffer_unordered(concurrency.max(1));
         while let Some(out) = stream.next().await {
@@ -398,97 +469,9 @@ pub struct WarmReport {
     pub failed: u64,
 }
 
-/// One immutable object, read through the cache.
-#[derive(Clone)]
-pub struct CachedObject {
-    cache: Cache,
-    key: ObjectKey,
-    len: Arc<OnceLock<u64>>,
-    class: CacheClass,
-    priority: Priority,
-    verify: Option<Verifier>,
-}
+mod object;
 
-impl CachedObject {
-    /// The same object, cached as `class`.
-    pub fn with_class(mut self, class: CacheClass) -> Self {
-        self.class = class;
-        self
-    }
-
-    /// The same object, fetched at `priority`.
-    pub fn with_priority(mut self, priority: Priority) -> Self {
-        self.priority = priority;
-        self
-    }
-
-    /// The same object, with each fetched range checked by `verify` before it is admitted.
-    /// It runs on misses (and on a fetch this reader joins), not on hits: a block admitted by a
-    /// reader without a verifier is served unchecked. Every reader of an object therefore uses
-    /// the same verifier, or the format re-checks its own CRC on every read.
-    pub fn with_verifier(mut self, verify: Verifier) -> Self {
-        self.verify = Some(verify);
-        self
-    }
-
-    /// The object's key.
-    pub fn key(&self) -> &ObjectKey {
-        &self.key
-    }
-
-    /// The object's length, once known.
-    pub fn object_len(&self) -> Option<u64> {
-        self.len.get().copied()
-    }
-
-    /// `len` bytes from `offset` (fewer at the object's end).
-    pub async fn read_range(&self, offset: u64, len: u32) -> Result<Bytes, BlobError> {
-        let key = BlockKey::new(self.key.clone(), offset, len);
-        self.cache
-            .read(key, self.class, self.priority, self.verify.clone())
-            .await
-    }
-
-    /// The last `len` bytes. With the length known this is a ranged read, cached like any
-    /// other; otherwise one suffix GET learns the length and caches the bytes at their offset.
-    pub async fn read_suffix(&self, len: u32) -> Result<Bytes, BlobError> {
-        if let Some(size) = self.object_len() {
-            let start = size.saturating_sub(u64::from(len));
-            return self.read_range(start, (size - start) as u32).await;
-        }
-        let got = self
-            .cache
-            .0
-            .blob
-            .get(&self.key, ByteRange::suffix(len)?, self.priority)
-            .await?;
-        let _ = self.len.set(got.object_len);
-        let key = BlockKey::new(self.key.clone(), got.offset, got.bytes.len() as u32);
-        if self.verify.as_ref().is_some_and(|v| !v(&got.bytes)) {
-            self.cache
-                .0
-                .counters
-                .refused
-                .fetch_add(1, Ordering::Relaxed);
-            return Err(BlobError::Integrity(format!(
-                "suffix of {} failed verification",
-                self.key
-            )));
-        }
-        if !got.bytes.is_empty() {
-            self.cache.admit(&key, key.hash64(), &got.bytes, self.class);
-        }
-        Ok(got.bytes)
-    }
-
-    /// Several ranges at once: each a cached read, the misses fetched in parallel.
-    pub async fn read_ranges(&self, ranges: &[(u64, u32)]) -> Result<Vec<Bytes>, BlobError> {
-        join_all(ranges.iter().map(|(o, l)| self.read_range(*o, *l)))
-            .await
-            .into_iter()
-            .collect()
-    }
-}
+pub use object::CachedObject;
 
 #[cfg(test)]
 mod tests;

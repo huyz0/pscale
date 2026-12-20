@@ -57,6 +57,10 @@ Part of [M2](../SPEC.md); owns AC-40..59. Design: [cache and blob](../../../desi
 - AC-52: Warming N ranges, R resident, makes N − R GETs at background priority, stops at its
   byte cap, and each warmed range then reads with 0 requests.
 - AC-53: `pscale-blob` and `pscale-cache` hold the 95% line floor in the gate.
+- AC-54: A decoded read decodes a block once: RAM keeps only the decoded form, NVMe only the
+  raw one, and a decoded hit calls neither the verifier nor the decoder; a decode error is the
+  read's and caches nothing. A coalesced read of N blocks, R resident in either form, makes one
+  GET when R < N and none when R = N, and leaves each block its own entry on both tiers.
 
 ## Test plan
 
@@ -76,6 +80,7 @@ Part of [M2](../SPEC.md); owns AC-40..59. Design: [cache and blob](../../../desi
 | 51 | `hits_return_the_bytes_and_capacity_is_never_exceeded`, `the_oldest_region_is_reclaimed_whole_when_the_device_is_full`, `a_range_larger_than_a_region_is_served_uncached` | unbounded memory or disk |
 | 52 | `warming_fetches_only_what_is_missing_and_stops_at_its_cap` | warming that re-fetches, evicts itself or runs at foreground priority |
 | 53 | `scripts/gate.sh` | untested code |
+| 54 | `a_decoded_read_decodes_once_keeps_ram_decoded_and_nvme_raw`, `a_decode_error_is_the_reads_and_nothing_decoded_is_kept`, `a_coalesced_range_is_one_get_and_each_block_its_own_entry`, `a_coalesced_block_failing_its_verifier_is_refused` | every warm SST read paying CRC and LZ4 again; RAM holding both forms; a scan costing one GET per block |
 
 ## Request budget
 
@@ -95,6 +100,10 @@ Hot paths, each in a crate's `benches/` with time and allocations per operation 
 
 - `cache/ram_hit_32k`: the read every warm block takes. Target: no allocation and no copy, and
   no slower than a Postgres shared-buffer hit (hash lookup and pin, about 0.1 µs `[mem]`).
+- `cache/decoded_ram_hit_32k`: the read an SST point lookup takes once its filter, index and
+  data sections are decoded: the same target as `ram_hit_32k`. It is what lets a warm point read
+  meet Postgres's shared-buffer index probe (about 4.9 µs measured on the SST track's box),
+  where re-checking and decompressing every section cost 16.7 µs.
 - `cache/nvme_hit_32k`: lookup, one read, CRC32C and key check. Target: no slower per byte than
   Postgres reading four 8 KiB pages from the OS page cache.
 - `blob/get_32k`, `blob/get_32k_no_hedge`: the client's own cost per request over the fake,
@@ -120,3 +129,4 @@ Hot paths, each in a crate's `benches/` with time and allocations per operation 
 - M2.40: `pscale-blob`, this spec, OQ-45, OQ-46 and the design note.
 - M2.41: `pscale-cache`.
 - M2.42: the RustFS run (`scripts/rustfs.sh`), VERIFIED.md.
+- M2.43: decoded RAM entries and coalesced decoded reads, for the SST reader.

@@ -90,6 +90,16 @@ simulator's device injects bit flips and write errors):
 fetches those not resident, at background priority, with bounded concurrency, and stops at a
 byte cap (half the NVMe tier by default) so warming never evicts what it just warmed.
 
+### Decoded entries
+
+A reader that parses a block (the SST reader checks its CRC32C and decompresses it) reads
+through `read_decoded` or, for a coalesced range of several blocks, `read_blocks_decoded`.
+The decode runs once per miss; RAM keeps its output under the block's key tagged `decoded`,
+charged by decoded size, and NVMe keeps the raw block, so a restart re-decodes from NVMe
+without a GET and RAM never holds both forms. A coalesced read fetches the first missing to the
+last missing block with one GET and admits each block under its own offset. Warming fills NVMe
+only; RAM fills from reads in whichever form the reader uses.
+
 ## 5. Not yet
 
 - Device I/O runs inline on the calling task; it moves to the I/O pool (io_uring, `O_DIRECT`

@@ -14,6 +14,9 @@ pub struct BlockKey {
     pub offset: u64,
     /// Bytes asked for; the entry may hold fewer at the object's end.
     pub len: u32,
+    /// The entry holds the range as a reader decoded it (checked, decompressed), not its raw
+    /// bytes. Decoded entries live in RAM only; NVMe holds the raw form.
+    pub decoded: bool,
 }
 
 impl BlockKey {
@@ -23,6 +26,15 @@ impl BlockKey {
             object,
             offset,
             len,
+            decoded: false,
+        }
+    }
+
+    /// The key of the same range in its decoded form.
+    pub fn decoded(&self) -> Self {
+        Self {
+            decoded: true,
+            ..self.clone()
         }
     }
 
@@ -32,6 +44,10 @@ impl BlockKey {
         self.object.as_str().hash(&mut h);
         self.offset.hash(&mut h);
         self.len.hash(&mut h);
+        // Raw keys hash as they always have, so the NVMe tier's stored hashes stay valid.
+        if self.decoded {
+            0x0dec_0ded_u32.hash(&mut h);
+        }
         h.finish()
     }
 }
@@ -79,6 +95,8 @@ mod tests {
         assert_ne!(a.hash64(), k("c/sst/2", 0, 32768).hash64());
         assert_ne!(a.hash64(), k("c/sst/1", 1, 32768).hash64());
         assert_ne!(a.hash64(), k("c/sst/1", 0, 32767).hash64());
+        assert_ne!(a.hash64(), a.decoded().hash64());
+        assert_eq!(a.decoded().hash64(), a.decoded().hash64());
         for c in [CacheClass::Meta, CacheClass::Data, CacheClass::Scan] {
             assert_eq!(CacheClass::from_code(c.code()), Some(c));
         }
