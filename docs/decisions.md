@@ -56,6 +56,8 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-42 | FIPS 140-3 readiness from the first line of code: every security function through `pscale-crypto` on aws-lc-rs, no other crypto implementation in the dependency graph (checked), CRC only for accidents, and a `fips` build feature instead of a code fork |
 | OQ-43 | SST format v1 ([sst-format](design/sst-format.md)): CRC32C envelope per section, lz4 or zstd per block, restarts every 16 entries, Ribbon w = 128 with 7 result bits per ~64 Ki keys, 16-byte zone-map bounds, a block skipped by zone map only with no older overlap and no key continuing into the next block |
 | OQ-44 | The MVCC and transaction engine: a `u64` HLC timestamp; one sans-I/O engine per group leader with buffered intents, Postgres's four row-lock modes, waits returned as values, and Postgres's SSI on keys and scanned ranges with its commit-order rule; SIREAD state is bounded and refuses with `53200` until summarisation lands |
+| OQ-45 | The block cache is pscale's own, not foyer: S3-FIFO in RAM with a protected metadata pool and scans bypassing RAM; a region log on NVMe on a `BlockDevice` trait, sealed regions indexed so a restart reads only indexes; every entry CRC-checked on read; singleflight; warming capped at half the tier |
+| OQ-46 | Object-store client policy: per-node dual token buckets per price class (ceiling and steady mean over a 10 min burst window, a 25% reserve background work may not take); one attempt is one metered request; 4 attempts with full jitter; ambiguous conditional writes resolved by one read-back GET; GETs hedged at the recent p95, at most 5% of GETs |
 
 ## Detail
 
@@ -1071,3 +1073,79 @@ Decided while specifying M2's MVCC and transaction track; serves FR-X1 to FR-X7 
 history; any `40001` that Postgres does not raise on the same isolation-spec permutation; the
 SIREAD budget refuses in a benchmark that
 Postgres runs without error; or the memtable's visibility benchmark falls below Postgres per row.
+
+### OQ-45: the block cache
+
+Decided while specifying M2's cache and blob track; serves OQ-19 and NFR-O9. Design:
+[cache and blob](design/cache-and-blob.md) §4.
+
+**Evidence**
+- The architecture named foyer for the cache. foyer runs its own background tasks (flushers,
+  reclaimers) on a Tokio runtime it is handed, so its order of events is the scheduler's, not a
+  seed's; the test strategy (§1) already allowed "a sim cache with the same interface where its
+  own tasks cannot be made deterministic" `[mem]`.
+- SlateDB moved from 4 MiB object parts to block-granularity caching on foyer because larger
+  units "did more harm than good" ([research](research/s3-native-engines-rust.md) §1) `[src]`.
+- S3-FIFO (Yang et al., SOSP 2023) matches or beats LRU and TinyLFU-style policies on most
+  production block traces with FIFO queues only: a small queue filters one-hit objects `[mem]`.
+- A log of large regions written sequentially and reclaimed whole is the layout of foyer's
+  large-object engine and of Kangaroo/CacheLib's large-item cache: no write amplification on
+  flash `[mem]`.
+- The fault matrix needs bit flips, ENOSPC and read-only remounts on the cache device, drawn from
+  a seed (test strategy §5).
+
+**Decision**
+- pscale's own cache in `pscale-cache`: RAM S3-FIFO with a protected `Meta` pool and `Scan`
+  blocks bypassing RAM; an NVMe region log on a `BlockDevice` trait with a real file device and a
+  fault-injecting simulated one; per-entry CRC32C checked on every NVMe read; sealed regions
+  carry an index and a trailer, so reopening reads only those; FIFO reclaim by region;
+  singleflight per block; warming by block ranges at background priority, capped at half the
+  NVMe tier.
+- No background task inside the cache: flushes happen on the inserting call, so the simulator
+  sees every device write in seed order.
+
+**Reopen if:** on the same trace and device, foyer's hit ratio or its throughput per core is
+more than 10% better and the gap survives tuning; or the cache's code outgrows about 2,000 lines.
+
+### OQ-46: object-store client policy
+
+Decided while specifying M2's cache and blob track; serves OQ-34, NFR-E5 and NFR-L3. Design:
+[cache and blob](design/cache-and-blob.md) §1–3.
+
+**Evidence**
+- S3 bills each request, retries included; a meter that counts calls rather than attempts
+  under-reports exactly when S3 is struggling `[mem]`.
+- AWS's guidance for 503 SlowDown is exponential backoff with jitter; full jitter spreads
+  retries best among the variants AWS compared (AWS Architecture Blog, "Exponential Backoff And
+  Jitter") `[mem]`.
+- S3 may answer 409 ConditionalRequestConflict to concurrent conditional writes and asks the
+  client to retry; a lost response to a conditional PUT that landed makes the retry fail with
+  412 (test strategy §5) `[src, AWS PutObject docs via object_store's comments]`.
+- Hedged requests after a high percentile cut tail latency for a few percent more load (Dean
+  and Barroso, "The Tail at Scale", CACM 2013) `[mem]`.
+- `object_store` 0.14 offers SHA-256 and CRC64-NVME PUT checksums, not CRC32C, and retries
+  internally unless told not to (source, read 2026-12-20) `[code]`. 0.14.3 cannot build
+  `aws-core` without `aws-base`, which pulls `md-5`; fixed on its main branch, so the workspace
+  pins that commit until the next release `[code]`.
+
+**Decision**
+- Two token buckets per price class: the ceiling (refill at the burst rate, a tenth of a second
+  deep, so no sliding second takes more than 1.1× the ceiling; a second deep would allow 2×
+  after an idle spell) and the steady mean (refill at the mean, `(ceiling − mean) × 10 min` deep), both full at
+  start. Background work keeps off the last 25% of the sustained bucket and trickles at half the
+  mean below it; foreground work waits at most 1 s, then is refused. Defaults are OQ-34's.
+- One attempt is one metered request; `object_store` retries nothing and LIST reads one page.
+- Retries: transient failures and 409, 4 attempts, full jitter from 50 ms to 2 s; timeout 2 s
+  plus 0.5 s per MiB.
+- A conditional PUT that failed ambiguously and then meets 412 reads the object back once and
+  succeeds only if the bytes are its own. Other bytes or none are `Ambiguous`, not 412: a rival
+  may have overwritten our landed write with `If-Match` on its ETag, so the caller resolves the
+  outcome from the state it versioned. Any other failure after an ambiguous attempt (retries
+  running out, a budget refusal, a final error, a failed read-back) is `Ambiguous` too. Conditional bodies carry their writer's identity, so equal bytes are ours.
+- Hedging: one duplicate GET after the p95 of the last 256, clamped to 5–500 ms, at most 5% of
+  GETs with at most 8 saved up.
+- PUTs carry CRC64-NVME (accident detection, outside FIPS scope by OQ-42 rule 3).
+
+**Reopen if:** M5's metered dollars per node-hour exceed OQ-34's budget; a hedge share above 5%
+is measured to cut p99 by more than 20% at under 2% extra GETs; or S3 on a real account answers a
+case of `pscale_blob::conformance` differently from RustFS.

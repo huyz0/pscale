@@ -120,7 +120,7 @@ node runs all of them.
 │ FOLDER       logged fold record → SST build → PUT → manifest CAS; compaction; GC; PITR        │
 │ META         directory, meta ranges, project records, cell membership, settings              │
 │ PLACEMENT    gossip (SWIM + Lifeguard), rendezvous with bounded load, handover               │
-│ CACHE        foyer: RAM + NVMe, keyed by immutable (SST id, offset); survives restarts        │
+│ CACHE        own RAM + NVMe cache (OQ-45), keyed by immutable (SST id, offset); survives restarts│
 │ BLOB         the only object-store client: metered, ranged, conditional, paced per prefix     │
 │ CRYPTO       key hierarchy, per-SST and per-entry subkeys, MACs on metadata objects          │
 │ OBS          metrics bounded by node count, per-database stats on query, per-db_id accounting │
@@ -139,7 +139,7 @@ build N of them in one process (§8.3). A thin `main` wraps it.
 | Layer | Crates | Depends on |
 |---|---|---|
 | 0 Foundations | `pscale-core` (ids, errors, SQLSTATEs, budgets, `DbScoped<K>`), `pscale-sim` (the runtime traits: clock, spawn and executor, thread pools, entropy, network, file system, object store, KMS, CA; a real implementation and a deterministic one), `pscale-clock` (HLC, ClockBound, leases on `CLOCK_BOOTTIME`) | std; tokio only inside `pscale-sim`'s real implementation |
-| 1 I/O | `pscale-blob` (object store, metered; the only crate that imports `object_store`; also the small SigV4 client for KMS and ACM Private CA, signed through `pscale-crypto`, OQ-42), `pscale-cache` (foyer behind a sim device), `pscale-crypto` (key hierarchy, AEAD, MAC, security randomness; the only crate that depends on aws-lc-rs, OQ-42), `pscale-rpc` (inter-node streams over mTLS, forwarding) | 0 |
+| 1 I/O | `pscale-blob` (object store, metered; the only crate that imports `object_store`; also the small SigV4 client for KMS and ACM Private CA, signed through `pscale-crypto`, OQ-42), `pscale-cache` (own RAM + NVMe cache on a `BlockDevice`, OQ-45), `pscale-crypto` (key hierarchy, AEAD, MAC, security randomness; the only crate that depends on aws-lc-rs, OQ-42), `pscale-rpc` (inter-node streams over mTLS, forwarding) | 0 |
 | 2 Storage | `pscale-raft` (sans-I/O consensus core: no I/O, clock or threads), `pscale-logstore` (the NVMe log engine on the sim file system; stores records already encrypted), `pscale-sst` (format), `pscale-txlog` (wires the two: transport, group commit, segments), `pscale-bucket` (memtable, MVCC, manifest, epoch); both Raft crates are our own (OQ-10) | 0–1 |
 | 3 Log consumers | `pscale-fold` (fold records, SST build, compaction, GC), `pscale-replica` (zone-replica apply and local fold) | 0–2 |
 | 4 Transactions | `pscale-txn` (timestamp cache, lock table, intents, SSI, timestamp ordering, 2PC participant; reaches other groups only through a `ParticipantResolver` trait) | 0–3 |
