@@ -82,6 +82,7 @@ an existing scenario test.
 | one slow voter while degraded to 4/6 | txlog | commits slow but complete; slow node sheds leadership |
 | slow-not-dead node, disk or AZ | placement | self-eviction within 10 s |
 | KMS outage and latency | crypto | active databases keep serving; cold opens fail with `58000` |
+| KMS outage plus a leader crash | txlog, crypto | a zone replica with cached keys takes over; a group whose only eligible candidate is a log-only voter holds writes until KMS returns, and says so |
 | CA outage | rpc | tolerated for 12 h |
 | process pause (VM stop) | clock, txlog | lease checked again after the read; no stale read |
 | memory budget exhausted; allocation failure | core | `53xxx` refusal; no abort |
@@ -121,7 +122,8 @@ judged by Elle, never by a diff (NFR-C4).
   held exactly by blob-meter assertions in the simulator: it fails below the count as well as
   above, so a saving is written down and then kept.
 - **Idle:** every budget reservation and spawned task carries a `db_id` tag. After `T_idle`,
-  nothing is tagged with an idle database and the shared bytes attributable to it are ≤ 256 B.
+  nothing is tagged with an idle database; its only resident bytes are its directory entry and
+  project record, ≤ 256 B, accounted as cell metadata (NFR-E1).
   Asserted in the simulator at 10⁵ databases and in M5 at 10M (NFR-E1).
 - **Cross-version determinism:** a golden-SST test fixes inputs and their SHA-256 and runs across
   N and N+1; a mixed-version simulation reports the fold match rate (NFR-X2's ≥ 99.99%).

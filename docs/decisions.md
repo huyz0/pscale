@@ -674,7 +674,8 @@ fold age keeps NVMe log retention above its budget.
 ### OQ-35: availability indicator and recovery budget
 
 **Decision:** NFR-A1's indicator is 1 − bad group-minutes / total group-minutes, with a
-separate page when any group is bad for more than 30 s. Node-crash recovery is budgeted at
+separate page when any group is bad for more than 30 s, and a per-group floor of ≥ 99.95% a
+month so the aggregate cannot hide one group down for days. Node-crash recovery is budgeted at
 ≤ 2.5 s p99: heartbeat 150 ms, election timeout randomised over [1.05 s, 2.1 s), a lease of
 0.9 s from the heartbeat send, and no lease wait on the crash path. Only AZ + 1 recovery waits
 out a lease.
@@ -689,7 +690,8 @@ above one per group per day at a 1.05 s timeout.
 ### OQ-36: leader concentration
 
 **Decision:** election and rebalancing enforce at most 2 led groups per node, choosing among
-both surviving zone replicas and both log-only voters by load. Each AZ is provisioned at ≤ 60%
+the surviving zone replicas by load; a log-only voter is elected only when no zone replica is
+eligible under the cap, because it holds no keys and must unwrap and replay first. Each AZ is provisioned at ≤ 60%
 steady use until M3 measures the leader's share of node load; a simulator check holds max node
 CPU ≤ 90% after losing any one AZ. OQ-28's 40%-per-AZ cap applies only with three healthy AZs.
 

@@ -16,7 +16,7 @@ fault matrix, oracles per layer).
 | Driver | Source | What it forces |
 |---|---|---|
 | 10M databases per cluster, ≤ 1% active | R1, R2, NFR-S1 | A database is a key prefix, not a process. Its unit of placement is a bucket |
-| Idle database = 0 requests, 0 RAM, 0 tasks | R3, NFR-E1 | No per-database timer, cache residency or connection. Every reservation and task carries a `db_id` tag, so idle residency is measured, not assumed (§8.3) |
+| Idle database = 0 requests, 0 RAM, 0 tasks | R3, NFR-E1 | No per-database timer, cache residency or connection. Every reservation and task carries a `db_id` tag, so idle residency is measured, not assumed (§8.3). The one bounded exemption: its directory entry and project record, ≤ 256 B, cell metadata |
 | S3 is the only durable tier | scope | NVMe and RAM are caches. A node can be replaced at any time |
 | No acknowledged commit lost under AZ + 1 | R4, NFR-A3, NFR-D1 | Commit is a quorum append across AZs, never a write to S3 |
 | Commit p99 ≤ 5 ms | R6, NFR-L1 | S3 stays off the commit path. The quorum lives on NVMe, on its own runtime and device queue (§9.1) |
@@ -265,9 +265,11 @@ database, and early lock release with commit-dependency tracking is the planned 
 
 - **Leader loss (node crash):** detection and election, then service. No lease wait is added on
   this path: the old lease, counted from the last quorum heartbeat it sent, has already expired
-  before any election can finish. Budget in §8.1. The new leader is chosen among the 2 zone
-  replicas and the 2 log-only voters of the surviving seats, by load, under the hard cap of 2 led
-  groups per node (OQ-36). A log-only voter that wins replays its tail in ≤ 0.3 s (bounded by the fold trigger).
+  before any election can finish. Budget in §8.1. The new leader is a zone replica of a surviving
+  AZ, by load, under the hard cap of 2 led groups per node (OQ-36). A log-only voter is elected
+  only when no zone replica is eligible under that cap; it must first unwrap its group's active
+  bucket keys (one parallel KMS round) and replay its tail, so it is the slow path, and during a
+  KMS outage it cannot serve until KMS returns.
 - **Zone replica loss:** the AZ's log-only voter takes the applier seat and replays the tail
   since the last fold. Gateways learn the seat is vacant from gossip and skip `zone_read_wait`.
 - **Bucket move between groups** (`pscale-handover`): drain → `bucket_close` → fold → manifest
@@ -345,27 +347,28 @@ milestone that must design it before it is built.
 
 *(est.: us-east-1 list prices; M0 and M5 replace them with measurements)*
 
-**Rules of thumb:** 1 PUT/s per node across 10k nodes ≈ $130k a month; 1 GET/s per node ≈ $10.4k
-a month. So request budgets are set as steady-state means, and the high numbers are only burst
+**Rules of thumb:** 1 PUT/s per node across 1,000 nodes ≈ $13k a month; 1 GET/s per node ≈ $1.04k
+a month. The table prices the reference cluster at 1,000 nodes; double the request lines for
+2,000. So request budgets are set as steady-state means, and the high numbers are only burst
 ceilings.
 
 | Line | Mechanism that bounds it | Scales with | Budget (NFR-E5, E6) | Est. monthly, reference cluster |
 |---|---|---|---|---|
-| Compute | nodes sized by active load; ≤ 60% steady per AZ; idle databases cost nothing but storage | active load | ≤ $0.01 per idle database-month all-in (NFR-E6) | $2–4M reserved, the dominant line |
-| S3 segment PUTs | one per group per 5 s | groups | ≤ 0.2 PUT/s per node | $26k |
+| Compute | nodes sized by active load; ≤ 60% steady per AZ; idle databases cost nothing but storage | active load | ≤ $0.01 per idle database-month all-in (NFR-E6) | $0.2–0.4M per 1,000 nodes reserved (i4i.2xlarge–4xlarge), the dominant line |
+| S3 segment PUTs | one per group per 5 s | groups | ≤ 0.2 PUT/s per node | $2.6k |
 | S3 fold PUTs | per active bucket by bytes; age ≥ 15 min | bytes written | ≤ 0.3 PUT/s per node | ≈ $3k |
-| S3 GETs | RAM and NVMe cache by immutable id; filters resident; replicas rebuild, not re-fetch | cache misses | steady ≤ 10 GET/s per node; burst ≤ 2,000 for ≤ 10 min | ≤ $104k |
-| All PUTs | segments, folds, compaction, metering | nodes and bytes | steady ≤ 0.5 PUT/s per node; burst ≤ 100 for ≤ 10 min | ≤ $65k |
+| S3 GETs | RAM and NVMe cache by immutable id; filters resident; replicas rebuild, not re-fetch | cache misses | steady ≤ 10 GET/s per node; burst ≤ 2,000 for ≤ 10 min | ≤ $10.4k |
+| All PUTs | segments, folds, compaction, metering | nodes and bytes | steady ≤ 0.5 PUT/s per node; burst ≤ 100 for ≤ 10 min | ≤ $6.5k |
 | Live storage | zstd SSTs, space amplification ≤ 1.3× | live bytes | ≤ $0.03 per GB-month, storage bytes only (NFR-E2) | $22–29k per PB |
-| History | Object Lock only on segments, manifests and config; SSTs protected by GC delay; manifests ≤ 100 KB | bytes written × retention | ≤ 0.5× live bytes at 7 days (NFR-E2) | ≈ $11k |
+| History | Object Lock only on segments, manifests and config; SSTs protected by GC delay; manifests typically ≤ 100 KB (2 MB cap, storage format §2) | bytes written × retention | ≤ 0.5× live bytes at 7 days (NFR-E2) | ≈ $11k |
 | Cross-AZ: log | 4 of 5 follower copies cross an AZ; zstd ≥ 1.5× | log bytes | OQ-13 | $12–24k |
 | Cross-AZ: forwarding | statement and result bytes to a leader in another AZ (2/3 of pooled); ReadIndex batched; heartbeats coalesced per node pair | statement bytes | metered per database, in OQ-13's line | $15–80k |
 | Gossip and metadata | deltas, ≥ 5 s period | nodes | ≤ 10 KB/s per node each | small |
-| KMS | cell key → per-bucket key (one unwrap per bucket open per node) → per-database keys unwrapped locally; BYOK databases call their own KMS | bucket opens | ≤ 1 unwrap per bucket open; key TTL 1 h | ≈ $1k |
+| KMS | cell key → per-bucket key (one unwrap per bucket open per node) → per-database keys unwrapped locally; BYOK databases call their own KMS | bucket opens | ≤ 1 unwrap per open bucket per node per key TTL (1 h); only active buckets are open | ≈ $1k (~100k active buckets × 3 appliers × 720 h) |
 | Metering | one PUT per node per minute | nodes | — | ≈ $2k |
 | Idle databases | no timers, sessions or cache residency required | — | **0 requests, 0 RAM, 0 tasks** (NFR-E1) | 0 |
 
-Total (est.): ≈ $2.3–4.5M a month at 1,000–2,000 nodes on reserved pricing, under 10% of it S3
+Total (est.): ≈ $0.3–0.9M a month at 1,000–2,000 nodes on reserved pricing, about 10–20% of it S3
 and transfer. The design rule from pstore and opensearch-serverless applies: a request that
 scales with databases, rows or time per database is a defect. M5 asserts dollars per node-hour
 from the metered counts, and a request-budget table per operation (create, cold read, commit,
@@ -397,7 +400,9 @@ fold, idle hour) is held exactly by simulator assertions, as pstore's `check-bud
 - **Indicator (NFR-A1):** availability = 1 − bad group-minutes / total group-minutes. A
   group-minute is bad if that group's probe fails or takes more than 5 s. Separately, any group
   bad for more than 30 s pages. With 10,000 groups, 99.99% allows 43,200 bad group-minutes a
-  month; one bad minute anywhere no longer spoils the region.
+  month; one bad minute anywhere no longer spoils the region. Because a group serves thousands
+  of databases, each group also has a floor of ≥ 99.95% (≤ 22 bad minutes a month), so the
+  regional number cannot hide one group down for days.
 - **Recovery budget on a node crash:**
 
 | Step | Setting | p99 |
@@ -406,16 +411,21 @@ fold, idle hour) is held exactly by simulator assertions, as pstore's `check-bud
 | election timeout, randomised over [1.05 s, 2.1 s) | raft-rs | ≤ 2.1 s detection |
 | election round (pre-vote + vote, cross-AZ) | — | ≤ 0.1 s |
 | lease | 0.9 s from the heartbeat send; already expired | 0 |
-| log-only voter tail replay, when it wins | bounded by the fold trigger | ≤ 0.3 s |
+| a zone replica wins: keys cached, memtable warm | — | 0 |
 | **total** | | **≤ 2.5 s** |
+
+The slow path, a log-only voter winning because no zone replica is eligible, adds one parallel
+KMS unwrap round (≤ 100 ms p99) and a tail replay (≤ 0.3 s): ≤ 2.9 s.
 
 - **Leader concentration after an AZ loss (OQ-36):** a leader runs all writing SQL for its
   group, so leader CPU is most of a node's load. Election and rebalancing enforce a hard cap of
   2 led groups per node. Each AZ is provisioned at ≤ 60% steady use until M3 measures the leader
   share and derives the headroom. A simulator check holds max node CPU ≤ 90% after losing any one
   AZ. OQ-28's 40%-per-AZ leader cap applies only while 3 AZs are healthy.
-- **Per-node blast radius (NFR-A9):** ≤ 1 led group in steady state (≤ 2 after an AZ loss), ≤ 3
-  applier seats (placed with the 1.25× bounded-load rule), ≤ 6 voter seats, ≤ 100k sessions.
+- **Per-node blast radius (NFR-A9):** groups ≈ nodes, so the means are 1 led group, 3 applier
+  seats and 6 voter seats per node. Caps are ⌈1.25 × mean⌉ by bounded load: ≤ 2 led groups, ≤ 4
+  applier seats, ≤ 8 voter seats, ≤ 100k sessions. The leader cap is what `leader_az` and
+  follow-the-writes (OQ-28) work inside: they prefer an AZ, never a third led group on one node.
 - **Staged rollout:** one cell → 1% of a cell's nodes with a 1 h bake → AZ by AZ. Each step is
   gated on a fold SHA mismatch rate of 0 between N and N+1, on panic and quarantine counts, and
   on commit p99. A deploy batch stays inside one AZ and touches ≤ 1 voter seat per group. Apply
@@ -463,7 +473,9 @@ Detail in [test strategy](design/test-strategy.md). In short:
   hops per operation); hardware measurements in a named environment (instance type, region, AZ
   pair) give the numbers, labelled provisional, at each milestone.
 - **Idle is measured:** every budget reservation and task carries its `db_id`; the simulator at
-  10⁵ databases and M5 at 10M assert none remains tagged with an idle database.
+  10⁵ databases and M5 at 10M assert none remains tagged with an idle database; the
+  directory and project entries are the one exemption, ≤ 256 B per database, accounted as cell
+  metadata (NFR-E1).
 
 ## 9. Performance architecture
 
@@ -495,7 +507,7 @@ Detail in [test strategy](design/test-strategy.md). In short:
 |---|---|---|
 | Databases | key prefixes in shared buckets; catalogs as rows; no per-database state when idle | 10M per cluster, 1M per cell |
 | Nodes | ~1 Raft group per node; gossip per cell; group placement computed | 10,000 nodes tested by an abstract simulator; a ≥ 1,000-node real cell |
-| Buckets | sized by bytes from the database size distribution, not the mean; ≥ 32 per node | 2–4M buckets at 1 PB (est.), 200–400 per group |
+| Buckets | sized by bytes from the database size distribution, not the mean; ≥ 32 per node | 2–4M buckets at 1 PB (est.), 1,000–4,000 per group at 1,000–2,000 nodes; only active buckets are open |
 | Metadata | directory and meta ranges are ranges themselves; caches fed by deltas | ≤ 10 KB/s per node |
 | Write throughput of one database | spread buckets over up to 64 groups | NFR-S6 |
 | One hot spot per spread database | the anchor group holds the catalog, LISTEN, advisory locks, unpartitioned tables and the default coordinator | placement reports anchor load; reference tables and replica-rooted read-only queries relieve it |
@@ -628,6 +640,12 @@ OQ-39.
 | Cost and scalability | 9 | 9 | compute in the model; steady request budgets with burst ceilings; pooled compaction; Object Lock scope and history bound; 15 min fold age; hash-prefixed keys; cell in the endpoint; KMS hierarchy; forwarding bytes |
 | Reliability and performance | 8 | 10 | group-minute availability; recovery and commit budgets; ≤ 2 leaders per node, ≤ 60% per AZ; poison-pill containment; folded-locally during S3 outages; txlog runtime; metastable-failure guards |
 | Security | 12 | 10 | nonces with term and per-SST keys; encrypted metadata; MACs and epoch rollback refusal; honest cell blast radius; crypto-shred vs versioning; `DbScoped` namespaces; plan cache key; abort paths; JWT and SSRF; one `db_id` per connection; CA and Raft membership binding ([security](design/security.md)) |
+
+A round-two reviewer then read the fixed text and found five more blocking issues, all fixed:
+NFR-A2 still named the old election timeout; seat caps equal to the mean (now ⌈1.25 × mean⌉);
+a keyless log-only voter could win an election (now the slow path only); idle databases'
+directory entries were resident RAM (now a bounded, stated exemption in NFR-E1); and the
+group-minute indicator could hide one group down for days (now a per-group floor).
 
 The nonce flaw also sat in [storage format §2](design/storage-format.md) and NFR-X2, and both are
 fixed in the same change. Deferred, each named as a design gap with its milestone: F1-style
