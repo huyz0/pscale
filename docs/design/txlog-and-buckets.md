@@ -113,7 +113,7 @@ magnitude too slow for an OLTP COMMIT. Hence the quorum log below.
 
 | Failure | What happens | Client sees |
 |---|---|---|
-| Leader node dies | the group elects another voter leader within an election timeout (~1–3 s); it has every committed record. **No bucket moves**: buckets are owned by the group, not the node ([decisions](../decisions.md) OQ-2) | writes held for seconds (oss `write-hold-during-takeover`), no errors, no lost commit |
+| Leader node dies | the group elects another voter leader within an election timeout (~1–3 s); it has every committed record. **No bucket moves**: buckets are owned by the group, not the node ([decisions](../decisions.md) OQ-2) | writes held for seconds (oss `write-hold-during-takeover`); no lost commit; open transactions on the group fail with retryable `40001`, sessions survive ([ACID](acid.md) §4.2) |
 | One follower dies | 5 of 6 voters remain, still a quorum; a replacement follower catches up from the leader or from S3 txlog segments | nothing |
 | An AZ is lost | every group loses 2 of 6 voters and keeps 4, a quorum; groups whose leader was there re-elect | seconds of held writes for those groups' buckets |
 | An AZ and one more node lost | groups that lost 3 voters have no quorum; the S3-fenced recovery in [AZ safety](az-safety-and-reliability.md) §2 restores them from the 3 survivors with no loss | seconds to tens of seconds of held writes for those groups |

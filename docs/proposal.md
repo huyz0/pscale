@@ -1,7 +1,7 @@
 # pscale: proposal
 
-**Status:** research and brainstorm, v0.4 (2026-12-20); open questions decided in
-[decisions.md](decisions.md). v0.2 revised the commit path to buckets
+**Status:** research and brainstorm, v0.5 (2026-12-20); open questions decided in
+[decisions.md](decisions.md); full ACID with Postgres semantics in [design/acid.md](design/acid.md). v0.2 revised the commit path to buckets
 plus a Raft quorum txlog ([design/txlog-and-buckets.md](design/txlog-and-buckets.md)); v0.3
 makes it safe against an AZ loss plus one more node
 ([design/az-safety-and-reliability.md](design/az-safety-and-reliability.md)). No code yet, deliberately.
@@ -49,12 +49,16 @@ the first milestone exists to measure it.
    logged close/open handshake plus a manifest CAS ([decisions](decisions.md) OQ-2). Large
    databases get dedicated buckets that split into ranges. Failover is a Raft election:
    seconds of held writes, no lost commits, nothing copied from the dead node.
-5. **Transactions:** MVCC on hybrid logical clocks, no central timestamp oracle. A
-   transaction confined to one range (that is, almost every transaction of a small database)
-   commits with **one txlog quorum append**. Multi-range transactions use CockroachDB-style
-   parallel commits (one txlog round, intents resolved asynchronously). Default isolation
-   READ COMMITTED like Postgres; REPEATABLE READ and SERIALIZABLE (SSI) supported, never
-   silently downgraded.
+5. **Full ACID with Postgres's semantics** ([design/acid.md](design/acid.md)). A Postgres
+   transaction never spans databases, and a small database lives whole in one bucket of one
+   txlog group, so almost every transaction is a **one-phase commit: one quorum append**, with
+   the group leader as timestamp authority (no timestamp service, and no clock assumption in
+   steady state for a database inside one group).
+   Transactions across groups (large databases only) use OceanBase 4.x's 2PC, answered once all
+   prepares are durable. READ COMMITTED by default with Postgres's re-check rule, REPEATABLE READ
+   as snapshot isolation, SERIALIZABLE as Postgres's own SSI for a database inside one group;
+   never silently
+   downgraded. Proven against Postgres's own isolation test suite, Hermitage and Elle.
 6. **One process per node, many threads.** Tokio for network and S3 I/O, a pinned
    morsel-driven worker pool for execution (the Umbra/CedarDB model), a connection is a task
    costing kilobytes, so a node holds hundreds of thousands of client connections with a
@@ -392,8 +396,8 @@ replication out, pgvector-compatible vectors (pstore's index work is the obvious
 | **M0 Substrate** | cross-AZ RTT + NVMe fsync latency for a 3-AZ quorum append; S3 Express multi-AZ PUT latency for option A; conditional-write semantics on S3 | p50/p99/p99.9 published per size and AZ pair; D1 confirmed on numbers |
 | **M1 Model** | TLA+/P model of the txlog, bucket ownership, fencing, failover; deterministic simulator skeleton | model checker finds no lost acked commit under leader change, partition, replica loss |
 | **M2 KV core** | buckets, Raft txlog, folder, manifests, MVCC, single-range transactions, simulator in CI | simulator runs N seeds/night with fault injection; zero lost acks |
-| **M3 Wire + SQL subset** | pgwire, pg_query, planner, executor for CRUD; per-database catalog | psql, pgx, psycopg 3 connect and run CRUD; isolation tests (Hermitage) pass for RC/RR |
-| **M4 Multi-range txns, splits** | parallel commits, split/merge, load-based splitting | Jepsen-style bank and register workloads pass |
+| **M3 Wire + SQL subset** | pgwire, pg_query, planner, executor for CRUD; per-database catalog; RC, RR and in-group SSI | psql, pgx, psycopg 3 connect and run CRUD; Postgres's `src/test/isolation` specs and Hermitage match Postgres's outputs for all three levels |
+| **M4 Multi-group txns, splits** | OceanBase-style 2PC, bucket split/merge, load-based splitting | Elle list-append and rw-register, Jepsen bank, under node, AZ and clock faults: no anomaly beyond the level's |
 | **M5 Density** | 10M databases on a test cluster, mostly idle | idle database requests = 0; empty database ≤ 2 KB; cold first query p99 ≤ 100 ms |
 | **M6 Compatibility tier** | the §9 driver/ORM gate | every listed suite runs in CI with a shrink-only failure list |
 | **M7 Operations** | branching, PITR, backups, cells, admission control | game days: lose an AZ; lose an AZ then one more node; isolate an AZ; slow an AZ 10×; skew a clock. Zero acked commits lost, write hold ≤ 5 s p99 *(est.)* |
