@@ -333,7 +333,7 @@ group-commit window is ≤ 0.5 ms.
 | ID | Target | Pri | Beats or matches | Check |
 |---|---|---|---|---|
 | NFR-X1 | TLS on every client link and inter-node link; production builds have no plaintext listener | v1 | the field | config gate |
-| NFR-X2 | **Encryption at rest is always on, with per-database keys.** It covers SST blocks, txlog records, memtable spill and NVMe cache entries. Keys and nonces never repeat: a per-SST key per database from a random 128-bit SST id with module-generated GCM nonces stored per section (OQ-48), and a per-log-entry key from (group, term, index) with the record ordinal as nonce; locally built SSTs match the fold record's digest of their plaintext. Index, filter and zone-map bytes are encrypted too; metadata objects carry MACs (OQ-31, [security](design/security.md) §3) | v1 | DSQL and CRDB key per cluster | encryption tests; zone-replica build match rate ≥ 99.99% with encryption on |
+| NFR-X2 | **Encryption at rest is always on, with per-database keys.** It covers SST blocks, txlog records, memtable spill and NVMe cache entries. Keys and nonces never repeat: a per-SST key per database from a random 128-bit SST id with module-generated GCM nonces stored per section (OQ-48), and a per-log-entry key from (group, term, index) with module-generated nonces stored per record (OQ-31); locally built SSTs match the fold record's digest of their plaintext. Index, filter and zone-map bytes are encrypted too; metadata objects carry MACs (OQ-31, [security](design/security.md) §3) | v1 | DSQL and CRDB key per cluster | encryption tests; zone-replica build match rate ≥ 99.99% with encryption on |
 | NFR-X3 | **Customer-managed keys (BYOK).** Revoking a key makes only that database unreadable within ≤ 60 s, measured from the KMS change to the first refused read, cached NVMe blocks included. Re-granting restores it without a support ticket. On revocation, writes are refused and the database's log tail is parked as an encrypted segment on S3, so the group's log truncation is never pinned. Keys refresh only while the database is active. An explicit revoke API zeroizes the database's unpinned decoded pages before it returns and pinned ones when their last reader drops them (one batch); decoded SST sections exist only in mlocked, non-dumpable managed pages, and SST bytes never pass through the kernel page cache (NVMe through `O_DIRECT`). Folds and compactions of the database's co-tenants go on (OQ-48) | v1 | DSQL up to 15 min; CRDB needs a ticket | revocation test |
 | NFR-X4 | A FIPS 140-3 build, `--features fips`: aws-lc-rs over AWS-LC-FIPS, the rustls FIPS provider (`pgprox-tls`'s FIPS variant), AWS FIPS endpoints for S3 and KMS; the node refuses to serve unless the module and TLS report FIPS mode; SQL functions on non-approved algorithms (`md5()`, pgcrypto's `crypt()` with `bf`, `md5` or `xdes`, PGP with CAST5 or Blowfish) raise `0A000` (OQ-42) | v1.x | — | build gate; a FIPS-build test of the refusals |
 | NFR-X5 | Tamper-evident audit log (FR-S6) | v1.x | pgaudit | tests |
@@ -380,7 +380,7 @@ group-commit window is ≤ 0.5 ms.
 | Roles | unstated | **per project**, optionally per database | Postgres roles are cluster-wide, which cannot work at 10M databases |
 | Transaction limits | 1 GiB, 1 h, `53400` (acid.md) | **pooled 256 MiB and 15 min; dedicated 1 GiB and 1 h; read-only 24 h; `54000`** | a 1 GiB commit on a shared pooled leader hurts its co-tenants |
 | R7, cold first query | ≤ 100 ms after hours idle | **≤ 100 ms with metadata on NVMe; ≤ 300 ms fully cold** | a cold chain of 5–8 S3 GETs cannot meet 100 ms at p99 |
-| Encryption | optional per database | **always on, per database, derived nonces** | random nonces would break zone replicas' local SST builds (OQ-21) |
+| Encryption | optional per database | **always on, per database, per-SST and per-entry keys, module-chosen nonces** | FIPS approves only module-chosen GCM nonces (OQ-42), so zone replicas match local SST builds on a plaintext SHA-256 (OQ-21, OQ-31) |
 | Retry errors | "40001 retry above all" | **no new retry class**, with listed causes and rates | the top migration complaint about DSQL and CRDB |
 | Region loss | RPO of minutes, v2 | **RPO ≤ 15 min, RTO ≤ 1 h, v2** | S3 Replication Time Control is the only SLA-backed copy |
 | Scheduled jobs | none | **v1.x, cluster-wide timer wheel** | pg_cron is on 17% of production instances; per-database timers would break R3 |
@@ -419,7 +419,7 @@ Not adopted:
 - reads held during AZ loss, with election and lease bounds (NFR-A2);
 - the rolling-upgrade terms (NFR-A6);
 - region loss as v2 with RTC (NFR-A5);
-- always-on encryption with derived nonces (NFR-X2), and BYOK parking (NFR-X3);
+- always-on encryption with derived keys (NFR-X2; nonces module-generated since OQ-31's 2026-12-21 revision), and BYOK parking (NFR-X3);
 - history cost and retention by tier (NFR-D2, NFR-E2);
 - branch targets by shape, plus the prefix-alias design gap (FR-M3, NFR-D4);
 - the segment window (NFR-D3), and LISTEN bounds and failover (FR-R5);
