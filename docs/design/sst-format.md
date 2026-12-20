@@ -57,7 +57,7 @@ One index entry per data block, in block order:
 last_key_len: varint  last_key  last_ts: u64  handle  entries: u32  min_ts: u64  max_ts: u64
 flags: u8 (bit 0: the block's last user key continues in the next block)
 zone_count: u8  zone*
-zone := col: u16  nulls: u32  min_len: u8  min  max_len: u8  max  max_truncated: u8
+zone := col: u16  nulls: u32  values: u32  min_len: u8  min  max_len: u8  max  max_truncated: u8
 ```
 
 Partitions are cut at 32 KiB (so 16 to 64 KiB as the design says). `min`/`max` are the
@@ -93,15 +93,17 @@ distinct user keys and, with a distinct domain byte, over each of the caller's k
 band width 128, 7 result bits: false-positive rate 2⁻⁷ ≈ 0.8%, ~7.3 bits per key at ε = 0.05.
 
 ```
-n: u32  m: u32 (slots)  seed: u32  r: u8  bits: r × ⌈m/64⌉ u64
+n: u32  m: u32 (slots)  seed: u32  r: u8  bits: r × (⌈m/64⌉ + 1) u64
 ```
 
-Hash, exactly: `h = XXH3-64(domain ‖ key, seed)` with domain `0x00` for a whole key and `0x01`
-for a prefix; `m ≥ 128` always; the first seed is 0 and the u32 seed is
-zero-extended to XXH3's u64; `start = ⌊h·(m−127) / 2⁶⁴⌋`; with `mix` = SplitMix64's finalizer,
+Hash, exactly: a key's base hash is `b = XXH3-64(key, 0)`, a prefix's `XXH3-64(prefix, 2⁶³)`, so a
+prefix never matches a whole key. A partition built with seed `s` uses `h = b` for `s = 0` and
+`h = mix(b ⊕ s·0x9E3779B97F4A7C15)` otherwise, with `mix` = SplitMix64's finalizer, so a retry needs
+only the base hashes. `m ≥ 128` always; `start = ⌊h·(m−127) / 2⁶⁴⌋`;
 `coeff = (mix(h) << 64 | mix(h ⊕ 0x9E3779B97F4A7C15)) | 1` as a u128 whose bit `j` is slot
 `start + j`, and `result = mix(h ⊕ 0xD1B54A32D192ED03) mod 2ʳ`. Bit `b` of slot `i` is bit `i mod 64`
-of word `⌊i/64⌋` of result plane `b`. Checked-in vectors pin all of it. The builder retries with
+of word `⌊i/64⌋` of result plane `b`; each plane ends with one zero word, so a query reads three
+words per plane without a bounds case. Checked-in vectors pin all of it. The builder retries with
 the next seed if banding fails (rare at ε = 0.05), and grows `m` by 1/16 after 8 failures. A query
 reads three words per result bit; no false negatives by construction.
 

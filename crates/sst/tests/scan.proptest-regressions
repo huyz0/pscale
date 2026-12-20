@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 154964346d24dab07775ecac74981b7d4aa384da9cfac118c0198b7e1a541455 # shrinks to l1 = [([3, 2, 0], 1, Put, [2, 0])], l1t = [], a = [([0], 20, Put, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), ([3, 2, 0], 20, Put, [0])], at = [], b = [], bt = [], p = ZonePred { col: 7, test: Range(Excluded([1]), Unbounded) }, read_ts = 20, lo = [], clip_l1 = false
+cc d7a75246f78de9f7648d4cc5cb4ddc8e5d82b02bab77cbe938e1901719ffdd5b # shrinks to l1 = [([0], 3, Put, [0, 0, 0, 0, 0, 0, 0]), ([0], 2, Put, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), ([0], 1, Put, [3, 2])], l1t = [], a = [], at = [], b = [], bt = [], p = ZonePred { col: 7, test: Range(Included([1]), Unbounded) }, read_ts = 2, lo = [], clip_l1 = false

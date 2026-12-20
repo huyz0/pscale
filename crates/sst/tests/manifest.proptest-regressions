@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc c448cd8689a3917ef74edc67ed67a342e6c3de431c65290ffab363adbb6cab08 # shrinks to specs = [([([0], 1, Put, []), ([2], 1, Put, [])], [], 2, KeyRange { start: [], end: None }), ([], [], 0, KeyRange { start: [], end: Some([1]) })], range = KeyRange { start: [1], end: None }, drop_ts = 1
