@@ -45,8 +45,9 @@ here: the AEAD (needs `pscale-crypto`), out-of-line values, column decoding, com
   answers and the writer reproduces each byte for byte.
 - AC-32: Against RustFS 1.0.1 via `pscale-blob`: `put_if_absent`, suffix-read open, every `get` and a full scan
   match the model with AC-25's and AC-27's counts.
-- AC-33: Benchmarks `block/seek_32k`, `block/iter_32k`, `filter/ribbon_query`, `write/sst_8mib` show zero
-  allocations per seek, entry and query.
+- AC-33: Benchmarks `block/seek_32k`, `block/iter_32k`, `filter/ribbon_query`, `read/get_warm`,
+  `write/sst_8mib`; zero allocations per seek, entry and filter query, ≤ 4 per warm point get, none per written
+  entry.
 - AC-34: `pscale-sst` holds the 95% line floor in the gate.
 
 ## Test plan
@@ -60,8 +61,8 @@ unchecked section; measured FPR on disjoint keys (AC-23); byte equality of two w
 Range reads, which `pscale-cache` turns into S3 GETs only on a miss. Write: one object per
 SST, one `put_if_absent`. Hot open: 0. Cold open: 1 suffix read (2 if the top index is over
 16 KiB). Point get: ≤ 3 sequential reads (fences are `(last_key, last_ts)`, so straddling versions need
-no extra read, and range tombstones ride in the top index). Scan: one round for the index partitions, then
-≤ ⌈B / 4 MiB⌉ + 1 data reads in rounds of ≤ W. No LIST.
+no extra read, and range tombstones ride in the top index). Scan: ⌈P / W⌉ rounds for the P index partitions the range
+covers (one for a short range), then ≤ ⌈B / 4 MiB⌉ + 1 data reads in rounds of ≤ W. No LIST.
 
 ## Performance budget
 
