@@ -63,11 +63,14 @@ fold, and it names every input:
 - the prepared intents left out of the fold;
 - the format version;
 - the codec, compression level and dictionary id;
-- the resulting SST's id, length and **SHA-256**.
+- the resulting SST's id, length and **content digest** (SHA-256 over its directory and its
+  sections' plaintext, [SST format](sst-format.md) §8; sealed bytes differ per build, OQ-48);
+- the databases it excludes (revoked keys) and each included database's key version.
 
 **How a zone replica uses it:**
 1. If it holds every input, it builds the SST from its memtable with exactly those parameters.
-2. It checks the SHA-256. On a match, the blocks go into its NVMe cache under the SST's id.
+2. It checks the content digest. On a match, its sealed sections go into its NVMe cache under
+   the SST's id (same offsets and lengths as the leader's object; each opens on its own).
 3. On any mismatch, or any missing input, it discards the build and fetches lazily from S3. A
    format or codec upgrade in a rolling deploy therefore costs downloads, never a wrong answer.
 

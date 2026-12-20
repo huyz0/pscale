@@ -29,7 +29,7 @@ fault matrix, oracles per layer).
 ## 2. System context
 
 ```
-  apps, ORMs, psql, pg_dump        operators            customer KMS (BYOK, v1.x)
+  apps, ORMs, psql, pg_dump        operators            customer KMS (BYOK, v1)
          │ PG wire v3 / TLS            │ operator API (mTLS)       │
          ▼                             ▼                           ▼
    per-cell endpoint  <db>.c07.<region>   (DNS → per-AZ L4 load balancer of cell 07)
@@ -540,13 +540,13 @@ The full design is in [design/security.md](design/security.md). This is its summ
 - Key hierarchy: cell key in KMS → per-bucket key → per-database data key (DEK). Wrapped DEKs
   live in a separate **unversioned key-store bucket** with no Object Lock, so a crypto-shred
   deletes the only wrapped copy within 24 h (FR-M8).
-- SST blocks: a per-SST key HKDF(DEK, sst_id). SST ids are random 128-bit and written with
-  `If-None-Match: *`.
-- Log records: a per-entry key HKDF(DEK, group ‖ term ‖ index). A Raft overwrite of index *i* in
-  a new term gets a new key.
-- Every GCM nonce is chosen by the crypto module and stored with its ciphertext: the only
-  FIPS-approved seal (OQ-42 rule 5).
-- AEAD associated data binds (db_id, table_id, sst_id, offset, format, key version).
+- SST sections: a per-SST key HKDF(DEK, sst_id) of the section's database, with a
+  module-generated GCM nonce stored in the section (the only FIPS-approved GCM sealing, OQ-48).
+  SST ids are random 128-bit and written with `If-None-Match: *`.
+- Log records: a per-entry key HKDF(DEK, group ‖ term ‖ index), with a module-generated GCM
+  nonce stored in the record (OQ-31, OQ-42 rule 5). A Raft overwrite of index *i* in a new term
+  gets a new key.
+- AEAD associated data binds (format, sst_id, db_id, key version, section kind, offset) (OQ-48).
 - Metadata in clear is limited to ids, lengths, timestamps and checksums. Fence pointers, top
   indexes, zone maps, filters, footers' key ranges and dictionaries are encrypted under the DEK
   of their database; the manifest carries key bounds only encrypted.
