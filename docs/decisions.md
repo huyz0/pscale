@@ -26,6 +26,9 @@ page, `[mem]` background knowledge not re-checked, `[est]` my arithmetic.
 | OQ-13 | Accepted: about $12k–$24k a month for four cross-AZ copies compressed ($48k uncompressed) |
 | OQ-15 | A witness layout (2 + 2 voters + 1 arbitration member) is a cheaper durability setting, `az_witness`; the default stays `az_plus_one` |
 | OQ-16 | SERIALIZABLE is chosen per database: Postgres's own SSI for a database inside one txlog group; timestamp-ordered serializability (CockroachDB-style) for a database spread over several, documented as aborting in different cases |
+| OQ-17 | Own sorted, immutable table-file format (SST) read by HTTP range; not Postgres heap pages, not Parquet |
+| OQ-18 | Data block 32 KiB, SST 64–256 MiB, partitioned index with zone maps, partitioned Ribbon filters kept at every level (bottom level on NVMe) |
+| OQ-19 | Heat hints in the bucket manifest; a new leader prefetches them in the background while serving |
 | OQ-14 | **No dedicated log nodes by default.** Endurance cost is negligible at the estimated rates; the role stays a setting |
 
 ## Detail
@@ -318,3 +321,42 @@ Documented as a known difference, never as a downgrade. Details in
 
 **Reopen if:** an ORM's or driver's test suite depends on Postgres's exact SSI abort pattern
 across what pscale splits into groups.
+
+### OQ-17: the on-S3 file format
+
+**Evidence:** Postgres heap pages need dependent B-tree page fetches and in-place updates, which on
+S3 means a page server (Neon, Aurora) and ~30 ms per hop; full-page writes cost Neon 58 KB of WAL
+per transaction ([research/aurora-neon-disaggregated-pg.md](research/aurora-neon-disaggregated-pg.md)).
+Parquet is built for sequential scans; Lance reports ~100× faster random access than Parquet
+(pstore `05-storage-engine/file-format-and-layout.md`). Sorted immutable files read by range are
+what RocksDB, Pebble, SlateDB, TiKV, pstore and Quickwit use.
+
+**Decision:** pscale's own SST format, sorted by `db_id/table_id/index_id/key`, self-describing
+with a fixed footer, its top-index offsets also recorded in the bucket manifest so a cold read
+skips the footer GET ([design/storage-format.md](design/storage-format.md)). Nothing is ever
+downloaded whole.
+
+**Reopen if:** M2 shows a cold point read needs more than 3 sequential S3 round trips.
+
+### OQ-18: block, file, index and filter sizes
+
+**Decision:** data blocks 32 KiB before compression (a GET costs the same at any size, and
+first-byte latency dominates below ~1 MB, so smaller blocks only add index entries; scans
+coalesce to 1–4 MiB per GET by pstore's `G*` rule); SSTs 64–256 MiB; partitioned fence-pointer
+index with per-block zone maps for every column; partitioned Ribbon filters at ~10 bits per key,
+kept at **every** level, because unique-key checks on `INSERT` are negative lookups that a
+bottom-level filter answers without a block fetch. Upper-level filters and index partitions are a
+protected RAM class; bottom-level filters live on NVMe and page in by partition.
+
+**Reopen if:** in M2, metadata exceeds 2% of data size, or a point read's block fetch p50 is
+dominated by transfer rather than first byte.
+
+### OQ-19: warming a bucket on a new leader
+
+**Decision:** each checkpoint records a bounded heat hint (hottest block ids, a few KB) in the
+bucket manifest; a new leader prefetches it in parallel in the background while already serving,
+with singleflight on misses. OceanBase's shared-storage mode, without such a hint, reports p99 8.3 s
+and ~165 min to warm ([research/oceanbase.md](research/oceanbase.md)).
+
+**Reopen if:** the M7 game day shows p99 after a failover more than 2× steady state for over a
+minute.

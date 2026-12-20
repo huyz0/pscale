@@ -1,7 +1,8 @@
 # pscale: proposal
 
-**Status:** research and brainstorm, v0.5 (2026-12-20); open questions decided in
-[decisions.md](decisions.md); full ACID with Postgres semantics in [design/acid.md](design/acid.md). v0.2 revised the commit path to buckets
+**Status:** research and brainstorm, v0.6 (2026-12-20); open questions decided in
+[decisions.md](decisions.md); full ACID with Postgres semantics in [design/acid.md](design/acid.md); data read from S3 by
+range, never downloaded whole, in [design/storage-format.md](design/storage-format.md). v0.2 revised the commit path to buckets
 plus a Raft quorum txlog ([design/txlog-and-buckets.md](design/txlog-and-buckets.md)); v0.3
 makes it safe against an AZ loss plus one more node
 ([design/az-safety-and-reliability.md](design/az-safety-and-reliability.md)). No code yet, deliberately.
