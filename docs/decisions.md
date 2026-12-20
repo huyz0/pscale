@@ -857,9 +857,9 @@ Decided while specifying M2's MVCC and transaction track; serves FR-X1 to FR-X7 
 **Evidence**
 - Postgres's SSI (Ports and Grittner, VLDB 2012; `src/backend/storage/lmgr/predicate.c`) aborts
   only on a dangerous structure T1 → T2 → T3 of rw-antidependencies in which T3 commits first,
-  and, when T1 is read-only, only if T3 committed before T1's snapshot. Its false-positive rate
-  comes from those two rules and from lock granularity, which it coarsens (tuple, page,
-  relation) under memory pressure `[mem]`.
+  and, when T1 is read-only, only if T3 committed before T1's snapshot. Its locks are on tuples,
+  index pages and relations, coarsened under memory pressure. Its false positives come from not
+  checking for a full cycle and from that granularity; the two rules above remove others `[mem]`.
 - Postgres's row locks have four modes with a fixed conflict table (`FOR KEY SHARE` conflicts
   only with `FOR UPDATE`; `FOR UPDATE` with all), and READ COMMITTED re-checks an updated row's
   newest version instead of failing (EvalPlanQual) `[src, Postgres 17 docs §13.3.2, §13.2.1]`.
@@ -872,8 +872,9 @@ Decided while specifying M2's MVCC and transaction track; serves FR-X1 to FR-X7 
 **Decision**
 - **Timestamp:** one `u64`, microseconds since 2025-01-01T00:00Z in the high 54 bits (about 570
   years) and a 10-bit logical counter, so integer order is HLC order and `+1` is the next tick.
-  A logical overflow carries into the microseconds, which moves the clock ahead by at most what
-  a leader issues, bounded by OQ-7's self-fence.
+  A logical overflow carries into the microseconds; that needs more than 1,024 timestamps in
+  one microsecond, about 10⁹ a second from one leader, so in practice it never happens and the
+  clock stays within a microsecond of physical time.
 - **Engine:** one per group leader, single-threaded and sans-I/O. Writes are intents buffered on
   the leader; a commit is one record through a `CommitLog` trait (the txlog behind it), applied
   to the memtable when durable. A blocked operation returns `Wait(txn)` and the engine reports
@@ -881,15 +882,23 @@ Decided while specifying M2's MVCC and transaction track; serves FR-X1 to FR-X7 
 - **Order:** a snapshot is the HLC's current value; a commit timestamp is a fresh tick, so it is
   above every snapshot already taken. A reader that meets a committing write at or below its
   snapshot waits for the outcome (acid.md §2.1).
-- **Locks:** Postgres's four row-lock modes and conflict table, FIFO waits, `NOWAIT`, `SKIP LOCKED`,
-  and a wait-for graph checked on every new wait (`40P01`). A write takes `NO KEY UPDATE` or
+- **Locks:** Postgres's four row-lock modes and conflict table; a request compatible with the
+  holders is granted without queueing behind waiting conflicting ones, as `heap_lock_tuple`
+  does; conflicting waiters queue in arrival order; `NOWAIT`, `SKIP LOCKED`. The wait-for graph
+  is checked when a waiter's `deadlock_timeout` (1 s, simulated clock) expires and that waiter
+  gets `40P01`, so the `deadlock-*` isolation specs pick the same victim as Postgres. The timer
+  serves liveness only. A write takes `NO KEY UPDATE` or
   `UPDATE` as the caller says. Locks taken under a savepoint are released by rolling back to it.
 - **SSI:** Postgres's algorithm, with SIREAD locks on keys and on scanned key ranges (the
   key-value equivalent of predicate locks on index pages), the commit-order and read-only rules,
   and the uncommitted member of a dangerous structure as the victim (the pivot first). SIREAD
   state has a byte budget; past it a serializable transaction fails with `53200` rather than
   being summarised, until summarisation is built.
+- **Known difference:** SIREAD locks on exact keys and ranges are finer than Postgres's page and
+  relation locks, so pscale raises fewer granularity false positives than Postgres; never more.
+  FR-X1 states it; M3 lists the isolation specs whose expected output differs only so.
 
-**Reopen if:** Postgres's isolation specs show an SSI abort pscale misses or an extra one beyond
-1 per 10⁴ transactions on a spec's workload; the SIREAD budget refuses in a benchmark that
+**Reopen if:** the dependency-graph checker or Elle finds a non-serializable SERIALIZABLE
+history; any `40001` that Postgres does not raise on the same isolation-spec permutation; the
+SIREAD budget refuses in a benchmark that
 Postgres runs without error; or the memtable's visibility benchmark falls below Postgres per row.

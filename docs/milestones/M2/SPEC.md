@@ -59,17 +59,20 @@ class), FR-X3 (row lock modes, `NOWAIT`, `SKIP LOCKED`), FR-X4 (savepoints), FR-
 - AC-62: Hermitage's Postgres matrix at the KV level: G0, G1a, G1b, G1c, OTV, PMP, P4, G-single,
   G2-item and G2 are prevented or allowed per level exactly as Postgres 17 does, with `40001`
   where Postgres raises it.
-- AC-63: READ COMMITTED: a write that meets a row locked by a concurrent transaction waits, then
-  proceeds and returns the newest committed version for the re-check; REPEATABLE READ and
-  SERIALIZABLE fail it with `40001` if the other committed and proceed if it aborted.
+- AC-63: A write or row lock that meets a row held by a concurrent transaction waits. If the
+  other committed an update or delete: READ COMMITTED returns the newest version for the
+  re-check, or skips the row if it was deleted; REPEATABLE READ and SERIALIZABLE fail with
+  `40001`. If the other aborted, or only locked the row, it proceeds at every level.
 - AC-64: Row locks follow Postgres's conflict table for `KEY SHARE`, `SHARE`, `NO KEY UPDATE`
-  and `UPDATE`; `NOWAIT` fails with `55P03`; `SKIP LOCKED` skips; a wait cycle fails one
-  transaction with `40P01`.
+  and `UPDATE`; a request compatible with the holders is granted ahead of waiting conflicting
+  ones; `NOWAIT` fails with `55P03`; `SKIP LOCKED` skips. Deadlocks are checked when a waiter's
+  `deadlock_timeout` (1 s) expires, and that waiter gets `40P01`, as in Postgres.
 - AC-65: `ROLLBACK TO SAVEPOINT` drops the writes and releases the row locks taken after it.
 - AC-66: A reader that meets a committing transaction's write at or below its timestamp waits
   for the outcome instead of skipping it.
-- AC-67: A transaction past its write-set limit fails with `54000`; SIREAD state past its budget
-  refuses with `53200`, never grows unbounded.
+- AC-67: A transaction whose buffered write set passes `txn.max_write_bytes` (a setting, 256 MiB
+  default) fails with `54000`; SIREAD state past its budget refuses with `53200`, never grows
+  unbounded. FR-X7's time limit is a session timeout, not this track's.
 - AC-68: Simulation, at least 100 seeds per run, clients on one leader with log latency and a
   leader failover: no acknowledged commit lost, open transactions fail with `40001`, and the
   history checker finds no cycle at SERIALIZABLE, no G-single at REPEATABLE READ, no G1 at READ
@@ -109,8 +112,9 @@ dependency-graph checker; the REPEATABLE READ run is the checker's planted failu
 
 **MVCC and txn.** Hot paths, each with a benchmark in `benches/` reporting time and
 allocations per operation: memtable point read at a timestamp, visibility over a range scan
-(per row), and a single-key transaction's begin, write and commit in the engine. Budgets: no heap
-allocation per row on read and scan; per-row visibility within the cost of a version-chain step.
+(per row), and a single-key transaction's begin, write and commit in the engine. M2's budget:
+0 heap allocations per row on point reads and scans; the measured ns per row is recorded in
+VERIFIED.md as provisional.
 The Postgres comparison (`HeapTupleSatisfiesMVCC` per tuple) is M3's run; numbers here are
 provisional and relative.
 
