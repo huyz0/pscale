@@ -41,13 +41,15 @@ CLEAN = {
                    'undocumented_unsafe_blocks = "deny"\nmultiple_unsafe_ops_per_block = "deny"\n'
                    'missing_safety_doc = "deny"\ndbg_macro = "deny"\nprint_stdout = "deny"\n'
                    'print_stderr = { level = "deny", priority = 1 }\n'),
-    ".cargo/config.toml": '[target.x86_64-unknown-linux-gnu]\nrustflags = ["-C", "target-cpu=x86-64-v3"]\n',
+    ".cargo/config.toml": '[target.x86_64-unknown-linux-gnu]\nrustflags = "-C target-cpu=x86-64-v3"\n',
     "crates/types/benches/ids.rs": "//! Bench.\nfn main() {}\n",
     "crates/types/src/kernel.rs": ("//! A kernel.\n#[allow(unsafe_code)]\nfn first(b: &[u8]) -> u8 {\n"
                                    "    // SAFETY: the caller checked b is not empty.\n    unsafe { *b.get_unchecked(0) }\n}\n"
                                    "/// Holds a pointer only one thread uses at a time.\nstruct P(*const u8);\n"
                                    "#[allow(unsafe_code)]\n// SAFETY: P is moved, never shared.\nunsafe impl Send for P {}\n"),
-    "crates/types/src/safe.rs": '//! No unsafe here; the word in a comment or "an unsafe string" does not count.\nconst S: &str = "unsafe";\nconst R: &str = r#"say "unsafe { x }" here"#;\n/* unsafe { block comment } */\n',
+    "crates/types/src/safe.rs": '//! No unsafe here; the word in a comment or "an unsafe string" does not count.\nconst S: &str = "unsafe";\nconst R: &str = r#"say "unsafe { x }" here"#;\n/* unsafe { block comment } */\n'
+                                "//! Never write #![allow(unsafe_code)] or #[derive(bytemuck::Pod)] here.\n"
+                                "const Q: char = '\"';\nconst T: &str = \"#![allow(unsafe_code)]\";\n",
     "rust-toolchain.toml": '[toolchain]\nchannel = "1.97.0"\ncomponents = ["rustfmt", "clippy"]\n',
     "crates/types/Cargo.toml": '[package]\nname = "pscale-types"\n\n[lints]\nworkspace = true\n',
     "crates/types/README.md": "# pscale-types\n",
@@ -103,6 +105,11 @@ CASES = [
     ("check-rust.py", "crates/types/src/kernel.rs", lambda t: t + "#[allow(unsafe_code)]\nimpl P {\n    fn g(&self) {}\n}\n", "unsafe lifted on an inherent impl"),
     ("check-rust.py", "crates/types/src/kernel.rs", lambda t: "#![allow(clippy::undocumented_unsafe_blocks)]\n" + t, "module-wide SAFETY lint off"),
     ("check-rust.py", "scripts/unsafe-files.txt", lambda t: t + "docs/x.md  mentions unsafe\n", "listed file not Rust"),
+    ("check-rust.py", "crates/types/src/kernel.rs", lambda t: t + "#[allow(unsafe_code)]\n// a note\n/// docs\nmod inner;\n", "lift on a mod behind comments"),
+    ("check-rust.py", "crates/types/src/kernel.rs", lambda t: t + "#[allow(clippy::undocumented_unsafe_blocks)]\nmod inner;\n", "SAFETY lint off on a mod"),
+    ("check-rust.py", "crates/types/src/kernel.rs", lambda t: "#![allow(clippy::restriction)]\n" + t, "restriction group off"),
+    ("check-rust.py", "crates/types/src/safe.rs", lambda t: t + "const Z: char = '\"';\n#[allow(unsafe_code)]\nfn f() {}\n", "lift hidden after a quote char"),
+    ("check-rust.py", ".cargo/config.toml", lambda t: '[build]\nrustflags = ["-C", "target-cpu=x86-64-v3"]\n[target.x86_64-unknown-linux-gnu]\nrustflags = ["-Dwarnings"]\n', "SIMD baseline shadowed by target flags"),
     ("check-rust.py", ".cargo/config.toml", lambda t: "# target-cpu=x86-64-v3\n", "SIMD baseline only in a comment"),
     ("check-rust.py", ".cargo/config.toml", lambda t: t.replace("x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"), "SIMD baseline on the wrong target"),
     ("check-rust.py", "crates/types/src/kernel.rs", lambda t: "//! Now safe.\nfn first(b: &[u8]) -> u8 {\n    b[0]\n}\n", "listed file no longer unsafe"),

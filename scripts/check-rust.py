@@ -58,11 +58,53 @@ TOOLCHAIN = re.compile(r'^channel\s*=\s*"1\.\d+\.\d+"', re.M)
 MILESTONE = re.compile(r"\bM\d+(?:\.\d+)*\b")
 LIFT = r"(?:allow|expect)\s*\([^\]]*?\b{lint}\b"
 UNSAFE_LIFT = re.compile(r"#(!?)\[\s*(?:cfg_attr\s*\(.*?,\s*)?" + LIFT.format(lint="unsafe_code") + r"[^\]]*\]", re.S)
-CLIPPY_LIFT = re.compile(r"#!\[\s*(?:cfg_attr\s*\(.*?,\s*)?" + LIFT.format(
-    lint=r"clippy::(?:undocumented_unsafe_blocks|multiple_unsafe_ops_per_block|missing_safety_doc)"), re.S)
+CLIPPY_LIFT = re.compile(r"#(!?)\[\s*(?:cfg_attr\s*\(.*?,\s*)?" + LIFT.format(
+    lint=r"clippy::(?:undocumented_unsafe_blocks|multiple_unsafe_ops_per_block|missing_safety_doc"
+         r"|restriction|style|all)") + r"[^\]]*\]", re.S)
 POD_DERIVE = re.compile(r"derive\s*\([^)]*\b(?:Pod|Zeroable|AnyBitPattern|NoUninit|CheckedBitPattern|"
                         r"TransparentWrapper|FromBytes|IntoBytes|FromZeros|KnownLayout|Immutable|TryFromBytes)\b", re.S)
 OPENS_SCOPE = re.compile(r"\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?(?:mod\b|impl\b)")
+CHAR = re.compile(r"'(?:\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.)|[^\\'\n])'")
+RAW = re.compile(r'b?r(#*)"')
+
+
+def strip(text):
+    """Rust source with comments, strings and char literals blanked (newlines kept), so a pattern
+    quoted in a doc comment or a string is not read as code."""
+    out, i, n = [], 0, len(text)
+    blank = lambda s: re.sub(r"[^\n]", " ", s)
+    while i < n:
+        c = text[i]
+        if text.startswith("//", i):
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+        elif text.startswith("/*", i):
+            depth, j = 1, i + 2
+            while j < n and depth:
+                if text.startswith("/*", j):
+                    depth, j = depth + 1, j + 2
+                elif text.startswith("*/", j):
+                    depth, j = depth - 1, j + 2
+                else:
+                    j += 1
+        elif (m := RAW.match(text, i)) and (i == 0 or not (text[i - 1].isalnum() or text[i - 1] == "_")):
+            end = '"' + m.group(1)
+            j = text.find(end, m.end())
+            j = n if j < 0 else j + len(end)
+        elif c == '"':
+            j = i + 1
+            while j < n and text[j] != '"':
+                j += 2 if text[j] == "\\" else 1
+            j += 1
+        elif c == "'" and (m := CHAR.match(text, i)):
+            j = m.end()
+        else:
+            out.append(c)
+            i += 1
+            continue
+        out.append(blank(text[i:j]))
+        i = j
+    return "".join(out)
 
 
 def entries(rel):
@@ -85,7 +127,8 @@ def unsafe_files(hits):
 
 def lifts_unsafe(text):
     """True when a file lifts `unsafe_code` or derives a trait whose derive writes `unsafe impl`."""
-    return bool(UNSAFE_LIFT.search(text) or POD_DERIVE.search(text))
+    code = strip(text)
+    return bool(UNSAFE_LIFT.search(code) or POD_DERIVE.search(code))
 
 
 def line_of(text, pos):
@@ -94,6 +137,7 @@ def line_of(text, pos):
 
 def unsafe_scope(rel, text, hits):
     """Refuse lifts that open a whole module, crate or impl block."""
+    text = strip(text)
     for m in UNSAFE_LIFT.finditer(text):
         where = f"{rel}:{line_of(text, m.start())}"
         if m.group(1):
@@ -101,7 +145,9 @@ def unsafe_scope(rel, text, hits):
         elif OPENS_SCOPE.match(text, m.end()):
             hits.append(f"{where}: unsafe_code lifted on a mod or an inherent impl opens everything inside; lift it per item")
     for m in CLIPPY_LIFT.finditer(text):
-        hits.append(f"{rel}:{line_of(text, m.start())}: an inner allow of an unsafe clippy lint silences it for the whole module")
+        if m.group(1) or OPENS_SCOPE.match(text, m.end()):
+            hits.append(f"{rel}:{line_of(text, m.start())}: an unsafe clippy lint (or its group) is silenced "
+                        "for a whole module or impl; allow it per item")
 
 
 def size_baseline(hits):
@@ -131,9 +177,12 @@ def workspace(hits):
             if got != level:
                 hits.append(f"Cargo.toml: [workspace.lints.{group}] {lint} must be \"{level}\", got {got!r}")
     config = tomllib.loads(read(".cargo/config.toml")) if exists(".cargo/config.toml") else {}
-    flags = config.get("target", {}).get("x86_64-unknown-linux-gnu", {}).get("rustflags", [])
-    flags = flags + config.get("build", {}).get("rustflags", [])
-    if "target-cpu=x86-64-v3" not in " ".join(flags).replace("-C ", "-C"):
+    # Cargo uses the target's rustflags when set, and only otherwise build.rustflags.
+    flags = config.get("target", {}).get("x86_64-unknown-linux-gnu", {}).get("rustflags")
+    if flags is None:
+        flags = config.get("build", {}).get("rustflags", [])
+    flags = flags.split() if isinstance(flags, str) else flags
+    if "target-cpu=x86-64-v3" not in " ".join(flags).replace("-C ", "-C").replace("-Ctarget", "target"):
         hits.append(".cargo/config.toml: x86_64 Linux must build with target-cpu=x86-64-v3, the SIMD baseline")
     if not exists("rust-toolchain.toml") or not TOOLCHAIN.search(read("rust-toolchain.toml")):
         hits.append("rust-toolchain.toml: must pin an exact channel = \"1.x.y\"")
