@@ -75,10 +75,14 @@ in it is invisible.
 
 ## 5. Range tombstones
 
-One section, sorted by start: `count: varint` then `(start, end, ts)` with keys length-prefixed. A
-range tombstone hides every version with `ts' ≤ ts` of every key in `[start, end)`. Its handle is in
-the top index; the section is read with the index on a cold point read when the top index says it
-covers the key.
+Range tombstones live in the top index (§7), not in data blocks, so a reader always has them
+without a request: `count: varint` then `(start, end, ts)` sorted by start, keys length-prefixed.
+A range tombstone hides every version with `ts' < ts` of every key in `[start, end)`. Strictly
+less: a transaction that truncates and then inserts commits both at one timestamp, and its
+inserts must survive; the transaction layer drops its own earlier writes in the range when it
+issues the range delete. A filter or a key range that rules a key out of an SST never rules out
+that SST's tombstones. At most 1,024 per SST, refused past that (compaction splits the SST); a
+`TRUNCATE` writes one.
 
 ## 6. Filter partitions (Ribbon)
 
@@ -91,8 +95,11 @@ band width 128, 7 result bits: false-positive rate 2⁻⁷ ≈ 0.8%, ~7.3 bits p
 n: u32  m: u32 (slots)  seed: u32  r: u8  bits: r × ⌈m/64⌉ u64
 ```
 
-Hash: XXH3-64 of the key with the partition's seed. Start `= ⌊hash·(m−127) / 2⁶⁴⌋`, coefficients
-from a second mix of the hash with bit 0 set, result bits from a third. The builder retries with
+Hash, exactly: `h = XXH3-64(domain ‖ key, seed)` with domain `0x00` for a whole key and `0x01`
+for a prefix; `start = ⌊h·(m−127) / 2⁶⁴⌋`; with `mix` = SplitMix64's finalizer,
+`coeff = (mix(h) << 64 | mix(h ⊕ 0x9E3779B97F4A7C15)) | 1` as a u128 whose bit `j` is slot
+`start + j`, and `result = mix(h ⊕ 0xD1B54A32D192ED03) mod 2ʳ`. Bit `b` of slot `i` is bit `i mod 64`
+of word `⌊i/64⌋` of result plane `b`. Checked-in vectors pin all of it. The builder retries with
 the next seed if banding fails (rare at ε = 0.05), and grows `m` by 1/16 after 8 failures. A query
 reads three words per result bit; no false negatives by construction.
 
@@ -101,7 +108,11 @@ reads three words per result bit; no false negatives by construction.
 The top index is the SST's whole directory: the file's properties (format version, entry count,
 data bytes, min and max user key, min and max ts, codec, boundary prefix length, prefix lengths,
 zone-mapped columns), one `(last_key, last_ts, handle)` per index partition, one
-`(first_key, last_key, handle)` per filter partition, and the range-tombstone handle. It is about
+`(first_key, last_key, handle)` per filter partition, and the range tombstones (§5).
+A point read at `(key, t)` takes the first partition, then the first block, whose `(last_key,
+last_ts)` is at or after `(key, t)` in entry order: that block holds the first entry at or after
+`(key, t)`, which is the answer, even when the key's versions straddle a block or partition
+edge. So a cold point read is three reads: filter, index partition, block. It is about
 50 B per partition, ~3 KiB for a 256 MiB SST. It is written twice: in the file before the footer,
 and returned to the caller as `SstMeta`, which the manifest stores so a hot open makes no request.
 
@@ -122,7 +133,7 @@ the fold record matches (OQ-21).
 ## 9. Manifest SST set
 
 `SstSet` is the part of the bucket manifest this crate defines; `pscale-bucket` wraps it with the
-epoch and the conditional write. Each entry: `sst_id: u128`, `level: u8`, `seq: u64` (L0 order,
+epoch and the conditional write. It starts with `version: u8` (1), which a reader checks. Each entry: `sst_id: u128`, `level: u8`, `seq: u64` (L0 order,
 higher is newer), `clip: (start, end)`, and the SST's top index bytes. Then the manifest-level
 drops `(start, end, ts)` for `DROP TABLE` and `DROP DATABASE`, and at most 64 heat hints
 `(start, end, weight: u32)`. Encoded once with a CRC32C, refused over 2 MiB. Older means: a lower

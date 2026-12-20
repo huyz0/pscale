@@ -880,6 +880,9 @@ bytes. Each choice below is the conventional one unless a pscale constraint said
 - A block is skipped by its zone map only when its SST has no older overlapping data and its last
   key does not continue into the next block; a block whose versions are all newer than the read
   timestamp is always skipped.
+- Range tombstones ride in the top index (≤ 1,024 per SST) and hide versions strictly older than
+  themselves, so a cold point read stays at three reads and truncate-then-insert in one
+  transaction keeps its inserts.
 - Encryption wraps the envelope payload when `pscale-crypto` lands; v1 readers refuse an unknown
   codec byte.
 

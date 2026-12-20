@@ -53,14 +53,17 @@ here: the AEAD (needs `pscale-crypto`), out-of-line values, column decoding, com
 **SST.**
 
 - AC-20: Round trip: random sorted Puts and Deletes (keys ≤ 512 B, values ≤ 8 KiB, ≤ 20,000) and range
-  tombstones scan back whole, and `get(key, t)` equals a `BTreeMap` model's newest version ≤ `t`, absent keys too.
+  tombstones scan back whole, and `get(key, t)` equals a `BTreeMap` model's newest version ≤ `t`, absent keys too;
+  a Put at a range tombstone's own timestamp stays visible (truncate then insert in one transaction).
 - AC-21: Each data block is ≤ 32 KiB uncompressed unless it holds one entry, and never holds two boundary prefixes.
 - AC-22: Any single flipped byte of a small SST gives an error or unchanged answers; in a section payload, an error.
 - AC-23: Ribbon: no false negatives; ≤ 1.0% false positives over 10⁶ absent keys at n = 10⁴, 10⁵, 10⁶; ≤ 7.6
   bits per key at n ≥ 10⁵; the same for prefix keys.
 - AC-24: Index and filter partitions are ≤ 64 KiB; the top index of 64 MiB of 200 B rows is ≤ 4 KiB.
-- AC-25: Given `SstMeta`, nothing cached: `get` of a present key makes 3 reads in 3 rounds (filter, index, block);
-  of an absent key 1 read in ≥ 99% of 10,000 cases; outside the key range or clip, 0.
+- AC-25: Given `SstMeta`, nothing cached: `get` of a present key makes 3 reads in 3 rounds (filter, index, block),
+  also for a key whose versions straddle a block or partition edge read at a ts landing past it; of an absent key
+  1 read in ≥ 99% of 10,000 cases; outside the key range or clip, 0; a key under a newer SST's range tombstone
+  over an older SST's version is absent.
 - AC-26: `open` from the object alone makes one 16 KiB suffix read (two if the top index is larger) and yields
   the writer's `SstMeta`.
 - AC-27: Scans coalesce block ranges with gaps < `G` (1.5 MiB, clamped 64 KiB–4 MiB), no read over 4 MiB, ≤ `W`
@@ -71,8 +74,11 @@ here: the AEAD (needs `pscale-crypto`), out-of-line values, column decoding, com
 - AC-29: Blocks with `min_ts` above the read timestamp are not fetched; results are unchanged.
 - AC-30: `SstSet` round-trips, refuses > 2 MiB and > 64 heat hints, hides keys outside clips and under drops, and
   `has_older_overlap` equals a brute-force check.
-- AC-31: The writer streams (in progress: one block and one index partition; finished index and filter partitions
-  ≤ 4% of data bytes at 200 B rows), and equal entries and options give identical bytes.
+- AC-31: The writer streams (in progress: one block, one index partition and one filter partition's hashes and
+  banding rows; finished index and filter partitions ≤ 4% of data bytes at 200 B rows), and equal entries and
+  options give identical bytes.
+- AC-35: Checked-in golden fixtures (an SST, an `SstSet`, Ribbon vectors): the reader decodes each to its recorded
+  answers and the writer reproduces each byte for byte.
 - AC-32: Against RustFS 1.0.1 via `pscale-blob`: `put_if_absent`, suffix-read open, every `get` and a full scan
   match the model with AC-25's and AC-27's counts.
 - AC-33: Benchmarks `block/seek_32k`, `block/iter_32k`, `filter/ribbon_query`, `write/sst_8mib` show zero
@@ -134,8 +140,7 @@ dependency-graph checker; the REPEATABLE READ run is the checker's planted failu
 
 **SST.** Range reads, which `pscale-cache` turns into S3 GETs only on a miss. Write: one object per
 SST, one `put_if_absent`. Hot open: 0. Cold open: 1 suffix read (2 if the top index is over
-16 KiB). Point get: ≤ 3 sequential reads, plus one when the key's versions continue into the next
-block or a range-tombstone section must be read. Scan: one round for the index partitions, then
+16 KiB). Point get: ≤ 3 sequential reads (range tombstones ride in the top index). Scan: one round for the index partitions, then
 ≤ ⌈B / 4 MiB⌉ + 1 data reads in rounds of ≤ W. No LIST.
 
 **Cache and blob.** *(track fills in)*
@@ -165,7 +170,7 @@ provisional and relative.
 **Txlog.** *(track fills in)*
 
 **SST.** A format change after data exists needs a reader for both versions: the version field and
-envelope codec byte leave room, AC-22 pins detection. Zone-map skips can return stale rows: AC-28's
+envelope codec byte leave room, AC-35's fixtures catch an accidental change. Zone-map skips can return stale rows: AC-28's
 model test over multi-SST histories. Ribbon banding can fail: seeded retries, bounded, tested.
 
 **Cache and blob.** *(track fills in)*
@@ -180,7 +185,7 @@ allocate per version until an arena replaces it under the same tests.
 **Txlog.** *(track fills in)*
 
 **SST.** M2.20 spec and format doc. M2.21 crate: blocks, writer, reader, Ribbon, zone maps,
-`SstSet`, merge, benchmarks (AC-20 to AC-31, AC-33, AC-34). M2.22 the `CachedObject` adapter
+`SstSet`, merge, benchmarks (AC-20 to AC-31, AC-33 to AC-35). M2.22 the `CachedObject` adapter
 and the RustFS test (AC-32), after `pscale-blob` merges.
 
 **Cache and blob.** *(track fills in)*
