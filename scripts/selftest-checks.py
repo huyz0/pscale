@@ -145,22 +145,28 @@ MESSAGES = [
 ]
 
 
+# A hook exports GIT_DIR, GIT_INDEX_FILE and friends; inherited, they point the scratch repo's
+# `git init` and `git ls-files` at the real repository, and from a linked worktree `git init`
+# then marks the real repository bare. The scratch trees see no GIT_* variable.
+SCRATCH_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+
 def build(root):
     for rel, text in CLEAN.items():
         p = root / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text, encoding="utf-8")
-    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    subprocess.run(["git", "init", "-q"], cwd=root, env=SCRATCH_ENV, check=True)
     shutil.copy(HERE / "checklib.py", root / "scripts" / "checklib.py")
 
 
 def run(script, root, *args):
     if script.endswith(".sh"):
         cmd = ["bash", str(HERE / script), *args]
-        env = dict(os.environ)
+        env = dict(SCRATCH_ENV)
     else:
         cmd = [sys.executable, str(HERE / script), *args]
-        env = dict(os.environ, CHECK_ROOT=str(root), PYTHONDONTWRITEBYTECODE="1")
+        env = dict(SCRATCH_ENV, CHECK_ROOT=str(root), PYTHONDONTWRITEBYTECODE="1")
     return subprocess.run(cmd, cwd=root, env=env, capture_output=True, text=True)
 
 
