@@ -53,6 +53,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-39 | Testing: `pscale-sim` owns time, spawning, pools, entropy and I/O; whole nodes in one simulated process; fault matrix; S3 fake conformance against real S3; an oracle per layer |
 | OQ-40 | Performance is a requirement: core paths at least match Postgres 17 per core, 2× is the goal (NFR-L7); vectorized batches, SIMD on an x86-64-v3 baseline, no per-row allocation or copy; Polars-style `unsafe` where a benchmark shows it pays, every file audited |
 | OQ-41 | M0 without hardware: substrate figures are sourced from published measurements, tagged and provisional, kept as per-region simulator profiles; the hardware run is a named procedure for when an account exists. D1 and OQ-3 stand on them |
+| OQ-43 | SST format v1 ([sst-format](design/sst-format.md)): CRC32C envelope per section, lz4 or zstd per block, restarts every 16 entries, Ribbon w = 128 with 7 result bits per ~64 Ki keys, 16-byte zone-map bounds, a block skipped by zone map only with no older overlap and no key continuing into the next block |
 | OQ-44 | The MVCC and transaction engine: a `u64` HLC timestamp; one sans-I/O engine per group leader with buffered intents, Postgres's four row-lock modes, waits returned as values, and Postgres's SSI on keys and scanned ranges with its commit-order rule; SIREAD state is bounded and refuses with `53200` until summarisation lands |
 
 ## Detail
@@ -849,6 +850,42 @@ There is no hardware or cloud account (owner, 2026-12-20), and M0 was to measure
 **Reopen if:** a measured QD1 fdatasync p99 above 2 ms on the chosen instance store, an inter-AZ
 one-way p99 above 2 ms in the deployment region, or real S3 answering a conditional write
 differently from its documentation.
+
+### OQ-43: the SST v1 byte layout
+
+[Storage format](design/storage-format.md) fixed the shape (OQ-17 to OQ-19); M2 had to fix the
+bytes. Each choice below is the conventional one unless a pscale constraint said otherwise.
+
+**Evidence**
+- RocksDB's block format (restart points every 16 keys, a trailing restart array) and its
+  partitioned index and filters are the measured default of the most-deployed LSM; pscale's
+  difference is that every section is read by range, so each carries its own CRC32C and codec.
+- Standard Ribbon with a 128-bit band reaches ~1% false positives at ~7.3 bits per key, ~30% less
+  than a Bloom filter at the same rate, with no false negatives by construction (Dillinger and
+  Walzer, *Ribbon filter: practically smaller than Bloom and Xor*, 2021; RocksDB ships it as
+  `NewRibbonFilterPolicy`). Building needs every key of a partition at once, which a partition of
+  ~64 Ki keys bounds.
+- Zone maps over versioned data can return a stale version when a newer version is skipped
+  ([storage format](design/storage-format.md) §5). Within one SST the same happens when a key's
+  versions straddle a block edge, so the writer flags such blocks.
+- Zone replicas compare a locally built SST's SHA-256 with the leader's (OQ-21), so the writer
+  must be deterministic: no hash-map order, no clock, no random padding.
+
+**Decision**
+- The layout in [sst-format](design/sst-format.md): an envelope `payload ‖ codec ‖ crc32c` on
+  every section read on its own; lz4 for L0, zstd for compacted levels, none when compression saves
+  under 1/8; prefix-compressed keys with restarts every 16 entries; one index entry per block with
+  min/max commit ts and zone maps truncated to 16 bytes; Ribbon per ~64 Ki keys; a top index in
+  the file and in the manifest; a 36-byte footer opened by one 16 KiB suffix read.
+- A block is skipped by its zone map only when its SST has no older overlapping data and its last
+  key does not continue into the next block; a block whose versions are all newer than the read
+  timestamp is always skipped.
+- Encryption wraps the envelope payload when `pscale-crypto` lands; v1 readers refuse an unknown
+  codec byte.
+
+**Reopen if:** a measured point read spends more in filter or index decode than in the block
+seek, a false-positive rate above 1% on production key shapes, or zone-map skips measured to
+save under 5% of scanned blocks on the M6 workloads.
 
 ### OQ-44: the MVCC and transaction engine
 
