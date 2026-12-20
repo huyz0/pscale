@@ -419,6 +419,8 @@ across what pscale splits into groups.
 
 ### OQ-17: the on-S3 file format
 
+> Amended by OQ-48: the top index is split into a clear directory and sealed per-database sections.
+
 **Evidence:** Postgres heap pages need dependent B-tree page fetches and in-place updates, which on
 S3 means a page server (Neon, Aurora) and ~30 ms per hop; full-page writes cost Neon 58 KB of WAL
 per transaction ([research/aurora-neon-disaggregated-pg.md](research/aurora-neon-disaggregated-pg.md)).
@@ -471,6 +473,8 @@ can still lead, after replaying its short tail. Details:
 **Reopen if:** M5 shows zone-replica memory or apply CPU above 10% of a node's budget.
 
 ### OQ-21: freshly folded data is built, not downloaded
+
+> Amended by OQ-48: the SHA-256 is a content digest over the plaintext sections, since sealed bytes carry module nonces.
 
 **Decision:** the leader's fold record names every input of the fold (log range, excluded
 prepared intents, format version, codec, level and dictionary id) and the resulting SST's id,
@@ -669,6 +673,8 @@ node roles without crates; the chief QA found the simulator could not reach acro
 appears that has no crate.
 
 ### OQ-31: keys, nonces and metadata integrity
+
+> Amended by OQ-48: SST sections use module-generated GCM nonces stored per section, not the offset, because AWS-LC's FIPS indicator approves only internal-IV GCM sealing.
 
 **Decision:** a three-level key hierarchy (cell key in KMS → bucket key → database key). SST
 blocks use a per-SST key HKDF(DEK, sst_id) with the block offset as nonce; SST ids are 128
@@ -982,6 +988,8 @@ lacks in its approved mode; or the AWS SDK for Rust signs and checksums only thr
 
 ### OQ-43: the SST v1 byte layout
 
+> Amended by OQ-48: v1 is replaced by v2: sealed sections, partitions per database, tombstones in database sections.
+
 [Storage format](design/storage-format.md) fixed the shape (OQ-17 to OQ-19); M2 had to fix the
 bytes. Each choice below is the conventional one unless a pscale constraint said otherwise.
 
@@ -1114,10 +1122,14 @@ NFR-X3 had BYOK in v1.x, and SST format v1 had no encryption at all.
   and associated data binding (format, sst_id, db_id, key version, kind, offset); compress, then
   seal, then CRC32C over the ciphertext so the cache checks integrity without a key. Partitions
   are cut at database boundaries. The clear directory holds ids, lengths, timestamps and handles,
-  MAC'd under the bucket's `db_id` 0 key; it alone goes into the manifest (≈ 45 B per database,
-  ≤ ~540 KiB per bucket). Each database's section sits just before its filters, so a cold point
-  read stays at three reads after open. Manifest key bounds keep key granularity: a clear id
-  prefix plus the sealed rest. No v1 object exists, so v1 is refused, not read.
+  MAC'd under a key derived from the bucket key, so BYOK never gates co-tenants. The manifest
+  carries it, plus, for each large database (metadata over 64 KiB, ≤ ~20 per SST), its sealed key
+  range and sealed section, so per-key-range overlap checks and three-read point gets hold for
+  large databases; small ones cost ≈ 47 B a row, ≤ ~560 KiB per bucket. A small database's index
+  partitions, filters and section are adjacent, read in one range, so its cold point read is two
+  reads after open. Manifest key bounds keep key granularity: a clear id
+  prefix plus the sealed rest, sealed once with its key version and role bound. No v1 object
+  exists, so v1 is refused, not read.
 - **OQ-21 compares plaintext:** the fold record carries a content digest over the directory and
   every section's plaintext, since sealed bytes are no longer deterministic. The txlog's
   offset-style nonces (OQ-31) fall under the same FIPS rule; the crypto and Raft thread moves them
@@ -1134,10 +1146,12 @@ NFR-X3 had BYOK in v1.x, and SST format v1 had no encryption at all.
   KMS re-unwrap failure (≤ 60 s), `DROP DATABASE`, the customer and the operator all call it.
 - **Folds and compactions exclude a revoked database:** its input SSTs stay live through a clip
   to its id range; the fold record names the excluded databases and each included database's key
-  version, so co-tenants are never blocked and replicas build the same plaintext.
+  version, so co-tenants are never blocked and replicas build the same plaintext. A pinned entry
+  keeps only the revoked database's rows and one SST may appear under disjoint clips, so a revoked
+  database costs about a row per SST; data under a whole-database drop is omitted without a key,
+  so drops pin nothing; past 64 revoked databases a bucket moves them out.
 
 **Reopen if:** a sealed-miss decode costs more than the NVMe read it follows; a warm point read
-through managed pages measures under Postgres 17 per core; `O_DIRECT` measured slower than
-buffered reads on the M6 workloads by more than 10%; a database section read on its own (`follow
-= 0`) shows in more than 1% of cold point reads; or a revoke leaves a page of the revoked
+through managed pages is slower than Postgres 17's index probe per core; `O_DIRECT` measured slower than
+buffered reads on the M6 workloads by more than 10%; the manifest of a bucket at its database limit passes 1 MiB; or a revoke leaves a page of the revoked
 database readable in the revocation test.

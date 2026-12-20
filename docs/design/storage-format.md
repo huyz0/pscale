@@ -7,7 +7,8 @@ page, with something like a bloom filter to know where data is, or some kind of 
 
 **Answer:** yes. pscale does **not** store Postgres heap files. It stores sorted, immutable table
 files (SSTs) on S3, each built so a reader fetches only the bytes it needs, by HTTP range. A node
-can serve a bucket as soon as it has its manifest, which carries each SST's top index. Nothing is
+can serve a bucket as soon as it has its manifest, which carries each SST's top index (since
+format v2, its directory and its large databases' sealed sections, OQ-48). Nothing is
 ever downloaded whole, and the NVMe cache holds blocks, not files.
 
 Each tool below answers one question about where data is:
@@ -84,10 +85,11 @@ them, as do object-storage systems (pstore segments, Quickwit splits, ClickHouse
 - The top index is ~64 entries × ~50 B ≈ 3 KB for a 256 MiB SST, and a bucket has a handful of
   SSTs. That fits well inside the manifest's 2 MB cap.
 - **Since format v2 (OQ-48)** the top index is split: a clear, MAC'd **directory** of ids and
-  handles (≈ 45 B per database) is what the manifest carries, and each database's fences,
-  filters' bounds and tombstones are a **database section** sealed under its own key and stored
-  just before its filters, so round 1 below reads the section with the filters
-  ([SST format](sst-format.md) §7).
+  handles (≈ 45 B per database), and per database a **section** (fences, filter bounds,
+  tombstones) sealed under its own key. The manifest carries the directory and the sections of
+  large databases (metadata over 64 KiB in the SST), so for them the rounds below are unchanged;
+  a small database's index partitions, filters and section are adjacent and one range read
+  fetches them all, so its point read needs one round fewer ([SST format](sst-format.md) §7).
 
 **SST sizes**
 - **Compacted levels: 64–256 MiB.** Small enough that a split or compaction rewrites little,
@@ -189,7 +191,7 @@ within a round goes in parallel.
 
 | Round | Fetch | Usually from |
 |---|---|---|
-| 0 | the directory and the bucket manifest, whose top indexes name the filter and index partitions covering 42 in each candidate SST (L0 files plus one file of the run) | RAM; directory caches refresh at a constant rate, and manifests are cached per bucket |
+| 0 | the directory and the bucket manifest, whose top indexes (v2: directories and large databases' sections) name the filter and index partitions covering 42 in each candidate SST (L0 files plus one file of the run) | RAM; directory caches refresh at a constant rate, and manifests are cached per bucket |
 | 1 | the filter partitions of the candidate SSTs | RAM or NVMe; when cold, one S3 ranged GET each, in parallel |
 | 2 | the index partitions of the SSTs whose filter says "maybe" | RAM or NVMe; when cold, S3 |
 | 3 | the one data block the fence pointers name | NVMe; when cold, one S3 ranged GET |

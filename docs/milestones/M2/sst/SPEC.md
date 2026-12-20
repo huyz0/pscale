@@ -28,8 +28,8 @@ a decode hook that `pscale-cache` calls once per miss; the managed pages, `O_DIR
 - AC-23: Ribbon: no false negatives; ≤ 1.0% false positives over 10⁶ absent keys at n = 10⁴, 10⁵, 10⁶; ≤ 7.6
   bits per key at n ≥ 10⁵; the same for prefix keys.
 - AC-24: Index and filter partitions are ≤ 64 KiB; a database section of 64 MiB of 200 B rows is ≤ 4 KiB, and a directory row ≤ 48 B.
-- AC-25: Given `SstMeta`, nothing cached: `get` of a present key makes 3 reads in 3 rounds (section with
-  filters, index, block; 4 the first time for a database with `follow = 0`), also for a key whose versions
+- AC-25: Given `SstMeta`, nothing cached: `get` of a present key makes 2 reads in 2 rounds for a small database
+  (metadata region, block) and 3 in 3 for a large one (filter, index, block), also for a key whose versions
   straddle a block or partition edge read at a ts landing past it; of an absent key 1 read in ≥ 99% of 10,000
   cases; of a database not in the SST or outside the clip, 0; a key under a newer SST's range tombstone over an
   older SST's version is absent, also when the newer SST holds only that tombstone for its database.
@@ -42,7 +42,9 @@ a decode hook that `pscale-cache` calls once per miss; the managed pages, `O_DIR
   snapshots; skips follow [SST format](../../../design/sst-format.md) §4.
 - AC-29: Blocks with `min_ts` above the read timestamp are not fetched; results are unchanged.
 - AC-30: `SstSet` round-trips, refuses > 2 MiB and > 64 heat hints, hides keys outside clips and under drops, and
-  `has_older_overlap` equals a brute-force check.
+  `has_older_overlap` equals a brute-force check over each SST's databases and, for large databases, their key
+  ranges; a pinned entry of a revoked database keeps only its rows, one SST may appear under disjoint clips, and a
+  whole-database drop needs no key.
 - AC-31: The writer streams (in progress: one block, one index partition and one filter partition's hashes and
   banding rows; finished index and filter partitions ≤ 4% of data bytes at 200 B rows), and equal entries and
   options give an identical directory and content digest.
@@ -84,7 +86,7 @@ Range reads, which `pscale-cache` turns into S3 GETs only on a miss. Sealing add
 database's section is read with its filters. Write: one object per SST, one `put_if_absent`.
 Hot open: 0. Cold open: 1 suffix read (2 if the directory is over 16 KiB). Point get: ≤ 3
 sequential reads (fences are `(last_key, last_ts)`, so straddling versions need no extra read,
-and range tombstones ride in the database section); 4 once per (SST, database) with `follow = 0`. Scan: ⌈P / W⌉ rounds for the P index partitions the range
+and range tombstones ride in the database section); 2 for a small database (§7). Scan: ⌈P / W⌉ rounds for the P index partitions the range
 covers (one for a short range), then ≤ ⌈B / 4 MiB⌉ + 1 data reads in rounds of ≤ W. No LIST.
 
 ## Performance budget

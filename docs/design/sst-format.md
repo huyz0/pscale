@@ -108,8 +108,9 @@ less: a transaction that truncates and then inserts commits both at one timestam
 inserts must survive; the transaction layer drops its own earlier writes in the range when it
 issues the range delete. A filter or a key range that rules a key out of an SST never rules out
 that SST's tombstones. At most 1,024 and 64 KiB of them per SST: every writer, a fold included,
-cuts a new SST at the cap, and their bytes count against `SstSet`'s 2 MiB. A `TRUNCATE` writes
-one.
+cuts a new SST at the cap. A database with tombstones has the `tombstones` flag in its
+directory row (§7), so a reader knows to open its section even when the key is outside its
+range. A `TRUNCATE` writes one.
 
 ## 6. Filter partitions (Ribbon)
 
@@ -145,13 +146,15 @@ directory := version: varint (2)  sst_id: u128  object_len: u64  entries: varint
   min_ts: u64  max_ts: u64  codec: u8  boundary_len: u8  db_len: u8 (8)
   prefix_lens: bytes (one u8 each, at most 4)  zone_count: u8  zone_col: u16 × zone_count
   db_count: varint
-  (db_id: u64be  key_version: u32  data_start: u64  data_end: u64  section: handle  follow: u32) × db_count
+  (db_id: u64be  key_version: u32  data_start: u64  data_end: u64  meta_start: u64  meta_len: u32
+   section_len: u32  flags: u8 (bit 0: has range tombstones)) × db_count
 ```
 
 stored as `payload ‖ mac: 16 B ‖ crc32c: u32`, where `mac` is HMAC-SHA-256 truncated to 16 bytes
-under `HKDF(DEK₀, "sst-dir" ‖ sst_id)`, `DEK₀` being the bucket's `db_id` 0 key: a directory row
-removed or altered in the object fails to open instead of turning a database's reads into
-"absent". Databases are in `db_id` order, their data ranges disjoint and in the same order. A
+under `HKDF(bucket key, "sst-dir" ‖ sst_id)` ([security](security.md) §3.1; the bucket key, not
+a database's, since the directory spans databases and BYOK must not gate co-tenants): a
+directory row removed or altered in the object fails to open instead of turning a database's
+reads into "absent". Databases are in `db_id` order, their data ranges disjoint and in the same order. A
 database with only range tombstones in this SST still has a row and a section. One **database
 section** per database, sealed (kind 4):
 
@@ -162,26 +165,31 @@ section := entries: varint  min_key: bytes  max_key: bytes
   tombstone_count: varint  (start: bytes  end: bytes  ts: u64) × tombstone_count
 ```
 
-The object is laid out header, data blocks, index partitions, then for each database its section
-followed at once by its filter partitions, then the directory and the footer. `follow` is the
-length of the filter partitions after the section when they total at most 64 KiB, else 0. A
-database's block handles must lie in `[data_start, data_end)`, its index and filter handles
-between the data region and the directory; counts are refused when the bytes left cannot hold
-them.
+The object is laid out header, data blocks, then for each database its **metadata region**:
+its index partitions, its filter partitions and last its section, then the directory and the
+footer. The row's `meta_start`/`meta_len` cover the region and the section is its last
+`section_len` bytes. A database's block handles must lie in `[data_start, data_end)` and its
+index and filter handles inside its region; counts are refused when the bytes left cannot hold
+them. A database is **small** in an SST when its region is at most 64 KiB (up to ~60 Ki keys of
+200 B rows: nearly every pooled database), else **large**.
 
 A point read at `(key, t)` finds the database `key[..db_len]` in the directory (none: absent, no
-read). With `follow > 0` (every database of up to ~64 Ki keys in this SST, so nearly every
-pooled one) it reads the section and its filters in one range read, then the first partition,
-then the first block, whose `(last_key, last_ts)` is at or after `(key, t)` in entry order: that
-block holds the first entry at or after `(key, t)`, which is the answer, even when the key's
-versions straddle a block or partition edge. So a cold point read is three reads after open.
-With `follow = 0` the first touch of that database in that SST reads its section on its own
-(then held as a `Meta` page), so four reads once and three after.
+read). It takes the first index partition, then the first block, whose `(last_key, last_ts)` is
+at or after `(key, t)` in entry order: that block holds the first entry at or after `(key, t)`,
+which is the answer, even when the key's versions straddle a block or partition edge. For a
+small database the region is one range read (section, filter and index together), so a cold
+point read is **two reads after open**: region, block. For a large database the section comes
+from `SstMeta` (below), so it is three: filter, index partition, block, as in v1.
 
-Only the directory is returned to the caller as `SstMeta`, which the manifest stores so a hot
-open makes no request: about 45 B per database. A bucket holds at most 1,024 databases (NFR-S7),
-an L1+ level's SSTs partition them, and L0 is at most 8 SSTs deep, so a bucket's directories are
-at most about (8 + levels) × 1,024 × 45 B ≈ 540 KiB at 4 levels, inside `SstSet`'s 2 MiB.
+The writer returns `SstMeta`: the directory plus, for each large database (at most ~20 per
+256 MiB SST), its key range as a sealed bound pair (§9) and its sealed section (~3 KiB per
+256 MiB, v1's top-index budget). The manifest stores it, so a hot open makes no request, and
+`touches` and `has_older_overlap` work per key range for large databases and per database for
+small ones. Small databases cost the manifest about 47 B a row. A bucket holds at most 1,024
+databases (NFR-S7), an L1+ level's SSTs partition them, and L0 is at most 8 SSTs deep, so small
+rows take at most about (8 + levels) × 1,024 × 47 B ≈ 560 KiB at 4 levels; large databases bring
+~3 KiB per 256 MiB of their data, which a ~256 MiB bucket bounds (a bucket whose manifest
+outgrows 2 MiB splits).
 
 ```
 header (16 B): magic "PSCALSST" ‖ version: u32 ‖ 0: u32
@@ -204,25 +212,37 @@ each opens on its own.
 ## 9. Manifest SST set
 
 `SstSet` is the part of the bucket manifest this crate defines; `pscale-bucket` wraps it with the
-epoch, the conditional write and the manifest MAC ([security](security.md) §3.4). The payload, in
+epoch, the conditional write and the manifest MAC ([security](security.md) §3.4), which is what
+authenticates the directories it holds. The payload, in
 the unsealed envelope `payload ‖ 0: u8 ‖ crc32c` and refused over 2 MiB, is
 
 ```
 version: u8 (1)  sst_count: varint
-(sst_id: u128  level: u8  seq: u64  clip: range  directory: bytes (§7, with its MAC)) × sst_count
-drop_count: varint  (start: bytes  end: bytes  ts: u64) × drop_count
+(sst_id: u128  level: u8  seq: u64  clip: range  meta: bytes (§7: directory, large rows' bounds and sections)) × sst_count
+drop_count: varint  (range  ts: u64) × drop_count
 heat_count: varint (≤ 64)  (range  weight: u32) × heat_count
 range := start: bound  has_end: u8  [end: bound if has_end = 1]
-bound := id: bytes (≤ 16: db_id ‖ table_id)  rest: bytes (empty, or sealed)
+bound := id: bytes (≤ 16: db_id ‖ table_id)  rest: bytes (empty, or key_version: u32 ‖ sealed)
 ```
 
 `seq` orders L0 (higher is newer); drops are `DROP TABLE` and `DROP DATABASE` ranges; every key
 splits into an id prefix of at most 16 bytes, in clear, and the rest of the key, sealed as
-`ciphertext ‖ tag ‖ nonce` under `HKDF(DEK, "range")` of the prefix's database with associated
-data `"PSRG" ‖ db_id`. So clips (a split by primary-key range), drops and heat hints keep key
+`key_version ‖ ciphertext ‖ tag ‖ nonce` under `HKDF(DEK, "range")` of the prefix's database at
+that key version, with associated data `"PSRG" ‖ db_id ‖ key_version ‖ role: u8 ‖ id`, where role is
+1 clip start, 2 clip end, 3 drop start, 4 drop end, 5 heat start, 6 heat end, 7 SST range start,
+8 SST range end. A bound is sealed once, when it is created, and its bytes are carried through
+every later encode, so manifest rewrites seal nothing. So clips (a split by primary-key range), drops and heat hints keep key
 granularity and the manifest holds no key bytes in clear. A key-granular bound's two ends share
 one database; a range across databases has id-only bounds. A reader that cannot get a database's
 key keeps its sealed bounds opaque; nothing else needs them (OQ-48 excludes that database from
-folds and compactions). Every key is at most 8 KiB, refused by the encoder as by the decoder. Older means: a lower
+folds and compactions).
+
+**Revoked and dropped databases pin little.** A fold or compaction omits data under a drop that
+covers a whole database without needing its key, so dropped databases pin nothing. A revoked
+database's rows stay in their input SSTs: such an entry is clipped to the database's id range and
+its `meta` keeps only the directory header and that database's rows (the manifest MAC
+authenticates it; the object's directory MAC is checked only on a cold open from the object).
+One `sst_id` may appear in several entries with disjoint clips. A revoked database so costs about
+a row per SST it spans, and a bucket that holds more than 64 revoked databases moves them out. Every key is at most 8 KiB, refused by the encoder as by the decoder. Older means: a lower
 `seq` in L0, any L0 is newer than L1, L1 than L2, and so on; levels below L0 hold
 non-overlapping SSTs.

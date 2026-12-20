@@ -29,8 +29,10 @@ tenant-configured external endpoint (JWKS, log sink).
 ```
 cell key (KMS, never leaves KMS)
  └─ bucket key (wrapped in the key store; unwrapped once per bucket open per node, TTL 1 h)
-     └─ database data key, DEK (wrapped by the bucket key; unwrapped locally)
+     ├─ SST directory MAC key = HKDF(bucket key, "sst-dir" ‖ sst_id)   (OQ-48)
+     └─ database data key, DEK (wrapped by the bucket key, or by the customer's key under BYOK)
          ├─ SST key   = HKDF(DEK, "sst" ‖ sst_id)
+         ├─ range key = HKDF(DEK, "range")          manifest key bounds (OQ-48)
          └─ entry key = HKDF(DEK, "log" ‖ group_id ‖ term ‖ index)
  cell integrity key (KMS GenerateMac, or HKDF from an unwrapped cell secret): MACs metadata
 ```
@@ -117,7 +119,9 @@ bound: (sst_id, offset) already names one place, and an index or filter partitio
   re-unwrap loop (≤ 60 s), by `DROP DATABASE`, by the customer's revocation through the control
   plane, and by an operator. Re-granting bumps the epoch again; pages fill on demand.
 - **Folds and compactions** exclude a revoked database: its rows stay in their input SSTs, which
-  stay live through a clip to that database's id range, and the output holds the others. The
+  stay live through an entry clipped to that database's id range and holding only its directory
+  rows, and the output holds the others. Data under a whole-database drop is omitted without a
+  key, so dropped databases pin nothing ([SST format](sst-format.md) §9). The
   fold record names the excluded `db_id`s and each included database's key version, so a zone
   replica builds the same plaintext. NVMe entries of a revoked database stay sealed and
   unreadable; they are dropped lazily or by `purge(db_id)`.
