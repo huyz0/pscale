@@ -18,6 +18,13 @@ memory as pure cache, and **one multi-threaded process per node**.
 - [docs/research/](docs/research/README.md): the evidence: TiDB, CockroachDB, Aurora, Aurora DSQL,
   Neon, FoundationDB/CloudKit, DynamoDB, Spanner, SlateDB, Turso and more.
 
+## How it is built
+
+By agents, end to end. [AGENTS.md](AGENTS.md) is the entry point for any agent or person;
+[docs/principles.md](docs/principles.md) holds the engineering rules and
+[docs/harness.md](docs/harness.md) the gates, skills and where each came from. Run
+`scripts/setup-hooks.sh` once per clone and `scripts/gate.sh` before calling work done.
+
 ## Licence
 
 Apache License 2.0. See [LICENSE](LICENSE).
