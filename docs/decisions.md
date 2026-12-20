@@ -27,8 +27,8 @@ page, `[mem]` background knowledge not re-checked, `[est]` my arithmetic.
 | OQ-15 | A witness layout (2 + 2 voters + 1 arbitration member) is a cheaper durability setting, `az_witness`; the default stays `az_plus_one` |
 | OQ-16 | SERIALIZABLE is chosen per database: Postgres's own SSI for a database inside one txlog group; timestamp-ordered serializability (CockroachDB-style) for a database spread over several, documented as aborting in different cases |
 | OQ-17 | Own sorted, immutable table-file format (SST) read by HTTP range; not Postgres heap pages, not Parquet |
-| OQ-18 | Data block 32 KiB, SST 64–256 MiB, partitioned index with zone maps, partitioned Ribbon filters kept at every level (bottom level on NVMe) |
-| OQ-19 | Heat hints in the bucket manifest; a new leader prefetches them in the background while serving |
+| OQ-18 | Data block 32 KiB, compacted SSTs 64–256 MiB, partitioned index with zone maps on chosen columns, partitioned Ribbon filters (~7 bits/key, ~1%) kept at every level (bottom level on NVMe) |
+| OQ-19 | Heat hints (hot key ranges) in the bucket manifest; a new leader prefetches them in the background while serving |
 | OQ-14 | **No dedicated log nodes by default.** Endurance cost is negligible at the estimated rates; the role stays a setting |
 
 ## Detail
@@ -332,9 +332,10 @@ Parquet is built for sequential scans; Lance reports ~100× faster random access
 what RocksDB, Pebble, SlateDB, TiKV, pstore and Quickwit use.
 
 **Decision:** pscale's own SST format, sorted by `db_id/table_id/index_id/key`, self-describing
-with a fixed footer, its top-index offsets also recorded in the bucket manifest so a cold read
-skips the footer GET ([design/storage-format.md](design/storage-format.md)). Nothing is ever
-downloaded whole.
+with a fixed footer; the bucket manifest carries each SST's clipped key range and its **top index
+content** (~3 KB per 256 MiB SST), so a cold point read is filter → index partition → block: three
+S3 round trips with the manifest cached, two when filters are resident
+([design/storage-format.md](design/storage-format.md) §4). Nothing is ever downloaded whole.
 
 **Reopen if:** M2 shows a cold point read needs more than 3 sequential S3 round trips.
 
@@ -342,19 +343,22 @@ downloaded whole.
 
 **Decision:** data blocks 32 KiB before compression (a GET costs the same at any size, and
 first-byte latency dominates below ~1 MB, so smaller blocks only add index entries; scans
-coalesce to 1–4 MiB per GET by pstore's `G*` rule); SSTs 64–256 MiB; partitioned fence-pointer
-index with per-block zone maps for every column; partitioned Ribbon filters at ~10 bits per key,
-kept at **every** level, because unique-key checks on `INSERT` are negative lookups that a
+coalesce to 1–4 MiB per GET by pstore's `G*` rule); compacted SSTs 64–256 MiB (L0 files are
+whatever a fold produced); partitioned fence-pointer index with per-block commit-ts ranges and
+zone maps on chosen columns (keys, indexed and often-filtered columns, text truncated to 16 bytes);
+partitioned Ribbon filters at ~7 bits per key (~1% false positives), kept at **every** level, because unique-key checks on `INSERT` are negative lookups that a
 bottom-level filter answers without a block fetch. Upper-level filters and index partitions are a
 protected RAM class; bottom-level filters live on NVMe and page in by partition.
 
-**Reopen if:** in M2, metadata exceeds 2% of data size, or a point read's block fetch p50 is
+Estimated metadata: ~2–4% of compressed data ([design/storage-format.md](design/storage-format.md) §6).
+
+**Reopen if:** in M2, metadata exceeds 5% of compressed data, or a point read's block fetch p50 is
 dominated by transfer rather than first byte.
 
 ### OQ-19: warming a bucket on a new leader
 
-**Decision:** each checkpoint records a bounded heat hint (hottest block ids, a few KB) in the
-bucket manifest; a new leader prefetches it in parallel in the background while already serving,
+**Decision:** each checkpoint records a bounded heat hint (hottest key ranges, a few KB; not
+block ids, which go stale at every compaction) in the bucket manifest; a new leader prefetches it in parallel in the background while already serving,
 with singleflight on misses. OceanBase's shared-storage mode, without such a hint, reports p99 8.3 s
 and ~165 min to warm ([research/oceanbase.md](research/oceanbase.md)).
 
