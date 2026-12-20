@@ -90,7 +90,7 @@ that could overturn it, and a measurement-first roadmap.
 | R4 | Durability | an acknowledged commit survives loss of one AZ plus one more node (6 txlog voters, 2 per AZ, 4/6 quorum; [AZ safety](design/az-safety-and-reliability.md)) |
 | R5 | Availability | 99.99% per region target; AZ loss is a cold-start event, not a data event |
 | R6 | Commit latency | single-bucket commit p99 ≤ 5 ms within a region (quorum txlog ~1–2.5 ms *(est.)*, [decisions](decisions.md) OQ-1) |
-| R7 | Cold database, first query | ≤ 100 ms p99 after hours idle (vs Aurora Serverless 15–30 s, Neon ~500 ms) |
+| R7 | Cold database, first query | ≤ 100 ms p99 after any idle time while its metadata is NVMe-resident (the normal case); ≤ 300 ms p99 with nothing cached, at most 4 sequential S3 rounds ([requirements](requirements.md) NFR-L3; vs Aurora Serverless 15–30 s, Neon a few hundred ms) |
 | R8 | Compatibility | the drivers and ORMs in §9 pass their own test suites, gated in CI |
 | R9 | Cluster size | up to 10,000 nodes, no external metadata service (etcd, ZooKeeper, FDB) |
 | R10 | Licence | Apache-2.0; no code copied from source-available projects (CockroachDB since Aug 2024) |
@@ -377,24 +377,29 @@ released). TiKV (Apache-2.0) and Pebble (BSD) may be read and ported with attrib
 
 ## 9. Postgres compatibility, v1 tier
 
+The full, prioritised list with checks is **[requirements.md](requirements.md)** (v1.1). In short:
+
 **In v1**
 - Wire: TLS, SCRAM-SHA-256, simple and extended query, binary formats, pipelining, COPY,
-  cancel, LISTEN/NOTIFY, exact SQLSTATEs (40001 retry above all).
-- Types with Postgres's exact OIDs; `pg_catalog` and `information_schema` subset that drivers
-  and ORMs query, generated from the per-database catalog.
-- SQL: DDL in transactions, sequences, foreign keys, `ON CONFLICT`, `RETURNING`, CTEs, window
-  functions, `SKIP LOCKED`, savepoints, advisory locks, JSONB, arrays.
+  cancel, LISTEN/NOTIFY, exact SQLSTATEs; databases reached by name, SNI or endpoint option.
+- Types with Postgres's exact OIDs; `pg_catalog` and `information_schema` plus the catalog
+  functions drivers, ORMs, psql and pg_dump call, generated from the per-database catalog.
+- SQL: fully transactional DDL, sequences, foreign keys (deferrable too), `ON CONFLICT`,
+  `RETURNING`, `MERGE`, CTEs, window functions, `SKIP LOCKED`, savepoints, advisory locks,
+  JSONB, arrays, partitioning, materialized views.
+- **PL/pgSQL (a Rust interpreter), triggers and row-level security**, moved up from v2.
 - Isolation: READ COMMITTED (default), REPEATABLE READ, SERIALIZABLE.
-- Built-in equivalents of pgcrypto, uuid-ossp, citext.
+- `CREATE EXTENSION` for built-in equivalents of the common extensions, including the types and
+  operators of `pg_trgm`, `hstore` and `vector`.
 
-**Gate in CI (their own test suites, shrink-only expected-failure lists):** pgJDBC, pgx,
-psycopg 3, asyncpg, node-postgres, postgres.js, Npgsql, tokio-postgres/sqlx, libpq;
+**Gate in CI (their own test suites, shrink-only expected-failure lists, ≤ 2% at GA):** pgJDBC,
+pgx, psycopg 3, asyncpg, node-postgres, postgres.js, Npgsql, tokio-postgres/sqlx, libpq;
 Prisma, Drizzle, Django, Rails, SQLAlchemy/Alembic, Hibernate, EF Core, GORM, TypeORM; psql,
-pg_dump/pg_restore, Flyway. Postgres's own regression suite pass rate tracked and only allowed
-to rise. Differential testing against real Postgres on generated queries.
+pg_dump/pg_restore, Flyway, Liquibase. Postgres's own regression suite: ≥ 90% of schedule files
+at GA, only allowed to rise. Differential testing against real Postgres on generated queries.
 
-**v2:** PL/pgSQL (Rust interpreter), triggers, row-level security, temp tables, logical
-replication out, pgvector-compatible vectors (pstore's index work is the obvious source).
+**v1.x:** temp tables, GIN and vector indexes, logical replication in and CDC out, scheduled
+jobs, BYOK, audit log. **v2:** event triggers, GiST, a PostGIS subset, multi-region.
 
 **Never:** loading C-ABI extensions into the shared process.
 

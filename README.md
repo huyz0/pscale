@@ -7,6 +7,7 @@ memory as pure cache, and **one multi-threaded process per node**.
 **Status: research and design. There is no code yet, on purpose.**
 
 - [docs/proposal.md](docs/proposal.md): the proposal: design, decisions, open questions, roadmap.
+- [docs/requirements.md](docs/requirements.md): the full functional and non-functional requirement list, compared with Postgres and the scalable Postgres-compatible systems, with priorities and checks.
 - [docs/design/txlog-and-buckets.md](docs/design/txlog-and-buckets.md): v0.2 commit path, buckets plus a per-node Raft txlog.
 - [docs/design/az-safety-and-reliability.md](docs/design/az-safety-and-reliability.md): v0.3, surviving an AZ loss plus one node, partitions, gray failure, corruption, deploys.
 - [docs/design/acid.md](docs/design/acid.md): v0.5, full ACID with Postgres semantics, and what OceanBase teaches.

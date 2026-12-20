@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.5, 2026-12-20. Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.6, 2026-12-20. Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -40,6 +40,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-26 | Large databases colocate by group with Postgres's declarative `PARTITION BY HASH`; reference tables (a copy per group) are a v1 table setting for small foreign-key targets |
 | OQ-27 | Distributed queries scatter fragments with pushdown and gather at a root in v1; hash-repartition joins come later, on measurements |
 | OQ-28 | Leader placement: `leader_az` per dedicated database; follow-the-writes on for groups dominated by one dedicated database, off for pooled groups; both under a 40%-per-AZ leader cap |
+| OQ-29 | The requirement baseline is [requirements.md](requirements.md) v1.1: functional and non-functional rows with priorities and checks; PL/pgSQL, triggers and RLS move to v1; tiered transaction limits; R7 split by cache state |
 
 ## Detail
 
@@ -547,3 +548,18 @@ moves drain as in [ACID](design/acid.md) §4.2 `[design]`.
 
 **Reopen if:** M7's game days show leader moves more often than once an hour per group, or
 pooled groups with a dominant AZ (over 60% of writes) are common in real traffic.
+
+### OQ-29: the requirement list
+
+**Decision:** [requirements.md](requirements.md) is the requirement baseline: about 90
+functional rows (FR-W, S, Q, D, T, I, X, P, E, M, R, O, L) and 60 non-functional rows (NFR-A, D,
+L, S, E, T, X, O, C), each with a priority (v1, v1.x, v2, No), the field's support and a check.
+Its §4 lists the changes from the proposal, and its §5 records the two independent reviews.
+
+**Evidence:** [research/postgres-feature-inventory.md](research/postgres-feature-inventory.md),
+[research/pg-compatible-systems-compared.md](research/pg-compatible-systems-compared.md),
+[research/nonfunctional-benchmarks.md](research/nonfunctional-benchmarks.md) `[src]`/`[mem]` as
+tagged there.
+
+**Reopen if:** a driver or ORM suite (FR-W8, FR-D9) cannot reach its 2% ceiling without a
+feature marked v1.x, v2 or No; that feature then moves up.
