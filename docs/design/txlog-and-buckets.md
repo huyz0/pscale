@@ -55,7 +55,10 @@ magnitude too slow for an OLTP COMMIT. Hence the quorum log below.
 - **Followers are ordinary pscale nodes** (each node is leader of its own log and follower of
   two), so there is no separate log tier to size or operate. A deployment may still give the
   follower role to dedicated log nodes if NVMe endurance or isolation calls for it.
-- **The commit is durable on three NVMe devices in three AZs before S3 sees it.** S3 stays the
+- **v0.3: the default is six voters, two per AZ, commit on 4 of 6**, so an acked commit survives
+  an AZ loss plus one more node; see [az-safety-and-reliability.md](az-safety-and-reliability.md).
+  The three-voter shape below is the cheaper `az` durability setting.
+- **The commit is durable on NVMe in at least two AZs before S3 sees it.** S3 stays the
   only durable tier for data at rest and the system of record; the quorum holds only the
   un-checkpointed tail (seconds to minutes). Losing a whole AZ loses no acknowledged commit;
   losing all three replicas of a group before its checkpoint loses its tail, which is the same

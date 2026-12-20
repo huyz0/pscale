@@ -1,7 +1,9 @@
 # pscale: proposal
 
-**Status:** research and brainstorm, v0.2 (2026-12-20): commit path revised to buckets plus a
-Raft quorum txlog, see [design/txlog-and-buckets.md](design/txlog-and-buckets.md). No code yet, deliberately.
+**Status:** research and brainstorm, v0.3 (2026-12-20). v0.2 revised the commit path to buckets
+plus a Raft quorum txlog ([design/txlog-and-buckets.md](design/txlog-and-buckets.md)); v0.3
+makes it safe against an AZ loss plus one more node
+([design/az-safety-and-reliability.md](design/az-safety-and-reliability.md)). No code yet, deliberately.
 **Scope:** a Postgres-compatible distributed SQL database in Rust that holds **10 million
 databases on one cluster**, keeps **S3 as the only durable tier** for data and metadata, uses
 **local NVMe and memory purely as cache**, and runs **one multi-threaded process per node**
@@ -74,7 +76,7 @@ that could overturn it, and a measurement-first roadmap.
 | R1 | Databases per cluster | 10,000,000 logical databases; design headroom to 2³² |
 | R2 | Active fraction | assume ≤1% active in any minute (~100k), 10% in a day |
 | R3 | Idle cost | an idle database makes **0** S3 requests, holds **0** RAM, runs **0** tasks |
-| R4 | Durability | an acknowledged commit survives loss of one AZ plus one more node |
+| R4 | Durability | an acknowledged commit survives loss of one AZ plus one more node (6 txlog voters, 2 per AZ, 4/6 quorum; [AZ safety](design/az-safety-and-reliability.md)) |
 | R5 | Availability | 99.99% per region target; AZ loss is a cold-start event, not a data event |
 | R6 | Commit latency | single-range commit p99 ≤ 15 ms within a region (quorum txlog ~2–4 ms *(est.)*; S3 Express ≈ 7 ms p99 as the fallback) |
 | R7 | Cold database, first query | ≤ 100 ms p99 after hours idle (vs Aurora Serverless 15–30 s, Neon ~500 ms) |
@@ -308,7 +310,7 @@ cost instead. M0 measures both at real commit rates.
 
 | # | Decision | Options | Recommendation | Why |
 |---|---|---|---|---|
-| D1 | Commit log tier | A: shared journal → S3 Express ×3 AZ. B: Raft quorum on NVMe across 3 AZs, one group per node, async to S3 (TiDB X, Neon safekeepers). C: straight to S3 Standard | **B** (v0.2), with A behind the same trait | 3–5× lower commit latency, no S3 request per commit batch, portable to any cloud; raft-rs makes it integration work. C misses R6 by 10× |
+| D1 | Commit log tier | A: shared journal → S3 Express ×3 AZ. B: Raft quorum on NVMe across 3 AZs, one group per node, async to S3 (TiDB X, Neon safekeepers). C: straight to S3 Standard | **B** (v0.2), with A behind the same trait; durability setting `az_plus_one` (6 voters, 4/6) by default, `az` (3 voters, 2/3) as the cheaper option (v0.3) | 3–5× lower commit latency, no S3 request per commit batch, portable to any cloud; raft-rs makes it integration work. C misses R6 by 10× |
 | D2 | Storage model | rows in ordered KV vs Postgres heap pages | **rows in KV** | density, splitting, no full-page writes, matches every 10M+ system |
 | D3 | Replication unit | Raft per range vs Raft per node txlog + single writer per bucket | **Raft per node txlog; one owner per bucket, epoch-fenced** | S3 replicates data at rest; Raft per range is millions of groups with heartbeats each, Raft per node is 10,000 |
 | D4 | Timestamps | central oracle (TiDB PD) vs HLC (CockroachDB) vs synchronized clocks (Spanner, DSQL with AWS time sync) | **HLC, with bounded clock offset from AWS Time Sync** | no central hop; offset bound can tighten later |
@@ -338,6 +340,9 @@ Ranked by "if this is wrong, the architecture is wrong", the same ordering pstor
 | OQ-9 | Does TiDB X's open-source release (promised end of 2026) change D1/D10? | read it when published |
 | OQ-10 | Raft library (raft-rs vs openraft) and NVMe log engine (TiKV's raft-engine is a candidate) | spike in M1 |
 | OQ-11 | Bucket size for load balance at 10,000 nodes: 1,024 members gives too few buckets per node | M5 placement simulation |
+| OQ-12 | Safety proof of S3-CAS-fenced txlog recovery after AZ+1 ([AZ safety](design/az-safety-and-reliability.md) §2) | M1 TLA+ model |
+| OQ-13 | Cross-AZ cost of four follower copies at real commit volumes | M0 |
+| OQ-14 | Are dedicated log nodes needed for NVMe endurance at six copies? | M5 |
 
 ---
 
@@ -396,7 +401,7 @@ replication out, pgvector-compatible vectors (pstore's index work is the obvious
 | **M4 Multi-range txns, splits** | parallel commits, split/merge, load-based splitting | Jepsen-style bank and register workloads pass |
 | **M5 Density** | 10M databases on a test cluster, mostly idle | idle database requests = 0; empty database ≤ 2 KB; cold first query p99 ≤ 100 ms |
 | **M6 Compatibility tier** | the §9 driver/ORM gate | every listed suite runs in CI with a shrink-only failure list |
-| **M7 Operations** | branching, PITR, backups, cells, admission control | AZ-loss game day: no acked commit lost, recovery time measured |
+| **M7 Operations** | branching, PITR, backups, cells, admission control | game days: lose an AZ; lose an AZ then one more node; isolate an AZ; slow an AZ 10×; skew a clock. Zero acked commits lost, write hold ≤ 5 s p99 *(est.)* |
 
 ---
 
