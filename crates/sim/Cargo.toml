@@ -1,0 +1,18 @@
+[package]
+name = "pscale-sim"
+version = "0.1.0"
+description = "Deterministic simulation: virtual time, seeded entropy, a simulated network and disk, substrate latency profiles"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+toml.workspace = true
+
+[package.metadata.pscale]
+cold = "test infrastructure: runs in tests and simulations, never on a request path"
+
+[lints]
+workspace = true
