@@ -7,6 +7,7 @@ memory as pure cache, and **one multi-threaded process per node**.
 **Status: research and design. There is no code yet, on purpose.**
 
 - [docs/proposal.md](docs/proposal.md): the proposal: design, decisions, open questions, roadmap.
+- [docs/design/txlog-and-buckets.md](docs/design/txlog-and-buckets.md): v0.2 commit path, buckets plus a per-node Raft txlog.
 - [docs/research/](docs/research/README.md): the evidence: TiDB, CockroachDB, Aurora, Aurora DSQL,
   Neon, FoundationDB/CloudKit, DynamoDB, Spanner, SlateDB, Turso and more.
 
