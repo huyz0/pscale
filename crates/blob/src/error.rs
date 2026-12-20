@@ -41,6 +41,9 @@ pub enum BlobError {
     InvalidRange,
     /// The store refused the request for a reason no retry fixes (403, 400, unsupported).
     Refused(String),
+    /// The database's keys were revoked while the read ran: nothing was kept, and no retry
+    /// can succeed until the database is readable again.
+    Revoked,
 }
 
 impl BlobError {
@@ -77,6 +80,7 @@ impl fmt::Display for BlobError {
             Self::InvalidKey(key) => write!(f, "invalid key {key:?}"),
             Self::InvalidRange => f.write_str("invalid range"),
             Self::Refused(why) => write!(f, "refused: {why}"),
+            Self::Revoked => write!(f, "the database's keys were revoked"),
         }
     }
 }
@@ -104,6 +108,7 @@ mod tests {
             BlobError::Integrity("crc".into()),
             BlobError::InvalidKey("/".into()),
             BlobError::InvalidRange,
+            BlobError::Revoked,
             BlobError::Refused("403".into()),
         ];
         let transient: Vec<_> = all.iter().filter(|e| e.is_transient()).collect();

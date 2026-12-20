@@ -150,3 +150,56 @@ fn shards_split_the_capacity() {
     assert!(ram.bytes().0 <= 16 * 100 * CHARGE);
     assert!(ram.bytes().0 >= 12 * 100 * CHARGE, "every shard is used");
 }
+
+fn put_owned(ram: &Ram, i: u64, class: CacheClass, db: u64) -> bool {
+    let k = key(i);
+    let h = k.hash64();
+    ram.insert_owned(k, h, Bytes::from(vec![1u8; BLOCK]), class, db, || true)
+}
+
+/// What one decoded block costs: a whole page, its key and the overhead.
+const PAGE_CHARGE: usize = crate::PAGE + OBJECT.len() + ENTRY_OVERHEAD;
+
+#[test]
+fn unlink_removes_one_databases_entries_from_every_queue_and_eviction_skips_their_ids() {
+    let ram = Ram::new(40 * PAGE_CHARGE, 10 * PAGE_CHARGE, 1);
+    for i in 0..30 {
+        assert!(put_owned(&ram, i, CacheClass::Data, i % 2));
+    }
+    for i in 0..10 {
+        // A second read moves some of them to main.
+        hit(&ram, i);
+    }
+    for i in 100..105 {
+        assert!(put_owned(&ram, i, CacheClass::Meta, 1));
+    }
+    assert_eq!(ram.bytes(), (30 * PAGE_CHARGE, 5 * PAGE_CHARGE));
+    let out = ram.unlink(1);
+    assert_eq!(out.entries, 15 + 5);
+    assert_eq!(out.bytes, 20 * BLOCK as u64);
+    assert_eq!(out.bodies.len(), 20);
+    assert_eq!(ram.bytes(), (15 * PAGE_CHARGE, 0));
+    assert!((0..30).all(|i| hit(&ram, i) == (i % 2 == 0)));
+    // Fill past capacity: eviction meets the emptied ids, frees them, and the pools stay in
+    // bounds with every id used once.
+    for i in 200..400 {
+        put(&ram, i, CacheClass::Data);
+        put_owned(&ram, i + 1000, CacheClass::Meta, 3);
+        let (d, m) = ram.bytes();
+        assert!(d <= 40 * PAGE_CHARGE && m <= 10 * PAGE_CHARGE);
+    }
+    assert_eq!(ram.unlink(1).entries, 0);
+}
+
+#[test]
+fn an_owned_insert_the_check_refuses_is_not_kept() {
+    let ram = ram();
+    let k = key(1);
+    let h = k.hash64();
+    assert!(
+        !ram.insert_owned(k, h, Bytes::from_static(b"x"), CacheClass::Data, 1, || {
+            false
+        })
+    );
+    assert!(!hit(&ram, 1));
+}

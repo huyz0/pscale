@@ -4,12 +4,21 @@
 //!   takes for every block; compared against a Postgres shared-buffer hit.
 //! - `nvme_hit_32k`: an NVMe hit on a real file (`FileDevice`; the OS page cache serves it on
 //!   this machine, so it measures the cache's own cost: lookup, read, CRC32C, key check).
+//! - `decoded_ram_hit_32k`: a decoded entry in managed pages, what the SST reader pays per
+//!   warm block.
+//! - `decoded_nvme_hit_32k`: no RAM, so every read decodes its NVMe bytes into fresh managed
+//!   pages that are then zeroed and freed: the page arena's cost per miss.
+//! - `revoke_1000_of_100000`: unlinking one database's 1,000 decoded entries from a RAM tier
+//!   holding 100,000.
 
 use std::sync::Arc;
 
 use bytes::Bytes;
 use pscale_blob::{Blob, BlobError, BlobSettings, MemStore, ObjectKey, VirtualTime, block_on};
-use pscale_cache::{Cache, CacheClass, CacheSettings, CachedObject, FileDevice, NvmeSettings};
+use pscale_cache::{
+    BlockKey, Cache, CacheClass, CacheSettings, CachedObject, FileDevice, NvmeSettings, PageLock,
+    PageSettings, PageSink, Ram,
+};
 
 #[global_allocator]
 static ALLOC: divan::AllocProfiler = divan::AllocProfiler::system();
@@ -45,8 +54,13 @@ fn setup(ram: usize, dir: &tempfile::TempDir) -> (VirtualTime, CachedObject) {
             flush_bytes: 1 << 20,
         },
         warm_share: 0.5,
+        // Locking changes no hit's cost; unlocked so the bench runs under any memlock limit.
+        pages: PageSettings {
+            arena_bytes: ram + (8 << 20),
+            lock: PageLock::AllowUnlocked,
+        },
     };
-    let cache = Cache::new(blob, Some(Arc::new(dev)), &settings);
+    let cache = Cache::new(blob, Some(Arc::new(dev)), &settings).unwrap();
     let o = cache.object(key, None, CacheClass::Data);
     for i in 0..BLOCKS {
         block_on(&time, o.read_range(i * u64::from(BLOCK), BLOCK)).unwrap();
@@ -83,13 +97,62 @@ fn nvme_hit_32k(bencher: divan::Bencher) {
 fn decoded_ram_hit_32k(bencher: divan::Bencher) {
     let dir = tempfile::tempdir().unwrap();
     let (time, o) = setup(64 << 20, &dir);
-    let decode = |raw: Bytes| -> Result<Bytes, BlobError> { Ok(raw) };
+    let decode = |raw: Bytes, out: &mut PageSink<'_>| -> Result<(), BlobError> {
+        out.alloc(raw.len())?.copy_from_slice(&raw);
+        Ok(())
+    };
     for i in 0..BLOCKS {
-        block_on(&time, o.read_decoded(i * u64::from(BLOCK), BLOCK, &decode)).unwrap();
+        block_on(
+            &time,
+            o.read_decoded(1, i * u64::from(BLOCK), BLOCK, &decode),
+        )
+        .unwrap();
     }
     let mut i = 0u64;
     bencher.bench_local(|| {
         i = (i + 1) % BLOCKS;
-        block_on(&time, o.read_decoded(i * u64::from(BLOCK), BLOCK, &decode)).unwrap()
+        block_on(
+            &time,
+            o.read_decoded(1, i * u64::from(BLOCK), BLOCK, &decode),
+        )
+        .unwrap()
     });
+}
+
+fn copy_decode(raw: Bytes, out: &mut PageSink<'_>) -> Result<(), BlobError> {
+    out.alloc(raw.len())?.copy_from_slice(&raw);
+    Ok(())
+}
+
+#[divan::bench]
+fn decoded_nvme_hit_32k(bencher: divan::Bencher) {
+    let dir = tempfile::tempdir().unwrap();
+    let (time, o) = setup(0, &dir);
+    let mut i = 0u64;
+    bencher.bench_local(|| {
+        i = (i + 1) % BLOCKS;
+        block_on(
+            &time,
+            o.read_decoded(1, i * u64::from(BLOCK), BLOCK, &copy_decode),
+        )
+        .unwrap()
+    });
+}
+
+#[divan::bench(sample_count = 20, sample_size = 1)]
+fn revoke_1000_of_100000(bencher: divan::Bencher) {
+    const ENTRIES: u64 = 100_000;
+    let object = ObjectKey::new("c1/b1/sst/0001").unwrap();
+    let body = Bytes::from_static(&[0u8; 64]);
+    bencher
+        .with_inputs(|| {
+            let ram = Ram::new(1 << 30, 0, 64);
+            for i in 0..ENTRIES {
+                let k = BlockKey::new(object.clone(), i * 64, 64);
+                let h = k.hash64();
+                ram.insert_owned(k, h, body.clone(), CacheClass::Data, i % 100, || true);
+            }
+            ram
+        })
+        .bench_local_values(|ram| ram.unlink(7).entries)
 }

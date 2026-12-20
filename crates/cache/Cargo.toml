@@ -13,7 +13,12 @@ crc-fast = { version = "1.6", default-features = false }
 foldhash = { version = "0.2", default-features = false }
 futures-util = { version = "0.3", default-features = false, features = ["std", "alloc"] }
 hashbrown = { version = "0.17", default-features = false }
+memmap2 = "0.9.11"
 pscale-blob = { path = "../blob" }
+zeroize = { version = "=1.8.2", default-features = false }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 divan = "0.1"

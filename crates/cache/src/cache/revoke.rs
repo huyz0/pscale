@@ -1,0 +1,47 @@
+//! Revocation: dropping a database's plaintext from the cache when its keys go.
+
+use std::time::Duration;
+
+use super::Cache;
+use crate::pages::RevokeReport;
+
+impl Cache {
+    /// Revoke database `db`: decodes of it that began before now fail with `Revoked` and keep
+    /// nothing, every decoded entry of it leaves RAM, and pages no reader holds are zeroed
+    /// before this returns. Pages readers still hold are zeroed when the last one drops them;
+    /// the report counts them, and [`Cache::wait_unpinned`] waits for them.
+    pub fn revoke(&self, db: u64) -> RevokeReport {
+        let generation = self.0.pages.bump(db);
+        let unlinked = self.0.ram.unlink(db);
+        drop(unlinked.bodies);
+        RevokeReport {
+            db,
+            generation,
+            unlinked_entries: unlinked.entries,
+            unlinked_bytes: unlinked.bytes,
+            pinned: self.0.pages.pinned(db, generation),
+        }
+    }
+
+    /// Wait at most `budget` for the pages `revoked` left held to be dropped (and so zeroed),
+    /// checking every millisecond on the client's clock. Returns how many are still held.
+    pub async fn wait_unpinned(&self, revoked: &RevokeReport, budget: Duration) -> u64 {
+        let timer = self.0.blob.timer();
+        let start = timer.now();
+        loop {
+            let pinned = self.0.pages.pinned(revoked.db, revoked.generation);
+            let waited = timer.now().since(start);
+            if pinned == 0 || waited >= budget {
+                return pinned;
+            }
+            timer
+                .sleep((budget - waited).min(Duration::from_millis(1)))
+                .await;
+        }
+    }
+
+    /// Whether the managed pages are locked in RAM.
+    pub fn pages_locked(&self) -> bool {
+        self.0.pages.locked()
+    }
+}

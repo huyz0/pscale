@@ -12,7 +12,7 @@ use std::sync::{Mutex, MutexGuard};
 use bytes::Bytes;
 use hashbrown::HashTable;
 
-use crate::{BlockKey, CacheClass};
+use crate::{BlockKey, CacheClass, PAGE};
 
 /// Bytes charged per entry beyond its body: key, slot, table and queue overhead.
 pub const ENTRY_OVERHEAD: usize = 128;
@@ -30,12 +30,31 @@ struct Slot {
     hash: u64,
     bytes: Bytes,
     freq: u8,
+    /// The database a decoded entry in managed pages belongs to.
+    owner: Option<u64>,
+    queue: Queue,
 }
 
 impl Slot {
+    /// Bytes charged: a decoded entry by the whole pages it holds.
     fn charge(&self) -> usize {
-        self.bytes.len() + self.key.object.as_str().len() + ENTRY_OVERHEAD
+        let body = match self.owner {
+            Some(_) => self.bytes.len().div_ceil(PAGE) * PAGE,
+            None => self.bytes.len(),
+        };
+        body + self.key.object.as_str().len() + ENTRY_OVERHEAD
     }
+}
+
+/// What a revocation took out of the RAM tier.
+#[derive(Default)]
+pub struct Unlinked {
+    /// Entries removed.
+    pub entries: u64,
+    /// Their bytes.
+    pub bytes: u64,
+    /// Their bodies, to drop (and so zero, where nothing else holds them) outside the lock.
+    pub bodies: Vec<Bytes>,
 }
 
 struct Shard {
@@ -112,7 +131,14 @@ impl Shard {
         slot
     }
 
-    fn insert(&mut self, key: BlockKey, hash: u64, bytes: Bytes, class: CacheClass) {
+    fn insert(
+        &mut self,
+        key: BlockKey,
+        hash: u64,
+        bytes: Bytes,
+        class: CacheClass,
+        owner: Option<u64>,
+    ) {
         if self.find(&key, hash).is_some() {
             return;
         }
@@ -127,6 +153,8 @@ impl Shard {
             hash,
             bytes,
             freq: 0,
+            owner,
+            queue,
         };
         let charge = slot.charge();
         let cap = if queue == Queue::Meta {
@@ -170,6 +198,39 @@ impl Shard {
         }
     }
 
+    /// A queued id whose entry a revocation removed: free it now that no queue holds it.
+    fn reap(&mut self, id: u32) -> bool {
+        if self.slots[id as usize].is_some() {
+            return false;
+        }
+        self.free.push(id);
+        true
+    }
+
+    /// Remove every entry of `db`. Their ids stay queued, empty, until eviction reaches them,
+    /// so no id is in a queue twice.
+    fn unlink(&mut self, db: u64, out: &mut Unlinked) {
+        for id in 0..self.slots.len() {
+            if self.slots[id].as_ref().is_none_or(|s| s.owner != Some(db)) {
+                continue;
+            }
+            let slot = self.slots[id].take().expect("checked above");
+            let id = u32::try_from(id).expect("fewer than 2^32 entries per shard");
+            if let Ok(entry) = self.table.find_entry(slot.hash, |x| *x == id) {
+                entry.remove();
+            }
+            let charge = slot.charge();
+            match slot.queue {
+                Queue::Small => self.small_bytes -= charge,
+                Queue::Main => self.main_bytes -= charge,
+                Queue::Meta => self.meta_bytes -= charge,
+            }
+            out.entries += 1;
+            out.bytes += slot.bytes.len() as u64;
+            out.bodies.push(slot.bytes);
+        }
+    }
+
     fn take_ghost(&mut self, hash: u64) -> bool {
         match self.ghost_set.find_entry(hash, |h| *h == hash) {
             Ok(entry) => {
@@ -201,10 +262,15 @@ impl Shard {
                 let Some(id) = self.small.pop_front() else {
                     break;
                 };
+                if self.reap(id) {
+                    continue;
+                }
                 let (charge, freq) = (self.slot(id).charge(), self.slot(id).freq);
                 self.small_bytes -= charge;
                 if freq > 0 {
-                    self.slot_mut(id).freq = 0;
+                    let slot = self.slot_mut(id);
+                    slot.freq = 0;
+                    slot.queue = Queue::Main;
                     self.main.push_back(id);
                     self.main_bytes += charge;
                 } else {
@@ -215,6 +281,9 @@ impl Shard {
                 let Some(id) = self.main.pop_front() else {
                     break;
                 };
+                if self.reap(id) {
+                    continue;
+                }
                 if self.slot(id).freq > 0 {
                     self.slot_mut(id).freq -= 1;
                     self.main.push_back(id);
@@ -231,6 +300,9 @@ impl Shard {
             let Some(id) = self.meta.pop_front() else {
                 break;
             };
+            if self.reap(id) {
+                continue;
+            }
             if self.slot(id).freq > 0 {
                 self.slot_mut(id).freq = 0;
                 self.meta.push_back(id);
@@ -281,7 +353,36 @@ impl Ram {
     /// Admit the block to its class's pool; `Scan` blocks and blocks larger than a shard's pool
     /// are not admitted.
     pub fn insert(&self, key: BlockKey, hash: u64, bytes: Bytes, class: CacheClass) {
-        self.shard(hash).insert(key, hash, bytes, class);
+        self.shard(hash).insert(key, hash, bytes, class, None);
+    }
+
+    /// Admit a decoded entry of database `db`, if `still_valid` says so when checked under the
+    /// shard's lock, the lock [`Ram::unlink`] sweeps under. Returns `still_valid`'s answer.
+    pub fn insert_owned(
+        &self,
+        key: BlockKey,
+        hash: u64,
+        bytes: Bytes,
+        class: CacheClass,
+        db: u64,
+        still_valid: impl FnOnce() -> bool,
+    ) -> bool {
+        let mut shard = self.shard(hash);
+        if !still_valid() {
+            return false;
+        }
+        shard.insert(key, hash, bytes, class, Some(db));
+        true
+    }
+
+    /// Remove every decoded entry of `db`, one shard at a time.
+    pub fn unlink(&self, db: u64) -> Unlinked {
+        let mut out = Unlinked::default();
+        for s in &self.shards {
+            let mut shard = s.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            shard.unlink(db, &mut out);
+        }
+        out
     }
 
     /// Bytes the data pools hold at most.

@@ -60,6 +60,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-46 | Object-store client policy: per-node dual token buckets per price class (ceiling and steady mean over a 10 min burst window, a 25% reserve background work may not take); one attempt is one metered request; 4 attempts with full jitter; ambiguous conditional writes resolved by one read-back GET; GETs hedged at the recent p95, at most 5% of GETs |
 | OQ-47 | The object store is backend-neutral: S3 and GCS behind one `Transport` contract (create-only and compare-and-swap on an opaque `Version`, S3's ETag or GCS's generation; 412 for any failed condition, a missing object included), one `object_store` adapter, the same budgets by price class; GCS sends no client checksum and deletes one object per request |
 | OQ-48 | BYOK in v1: every SST section sealed under its own database's key with a module-generated GCM nonce (format v2, partitions cut per database, a clear MAC'd directory of ids only; OQ-21 compares a plaintext digest); decoded sections only in the cache's mlocked managed pages, decoded once per miss; NVMe holds sealed bytes through `O_DIRECT`; `revoke(db_id)` zeroizes the database's unpinned pages at once and pinned ones at their last guard; folds exclude a revoked database |
+| OQ-49 | The cache's managed pages: one arena mapped, locked and marked non-dumpable at start, handed out as runs of whole pages (best fit, a locked mapping of its own when none fits); decoded blocks reach readers as `Bytes` owned by their pages, zeroed by the last clone; revocation by generation per database, checked under the RAM shard lock at insert; `O_DIRECT` through aligned bounce buffers |
 
 ## Detail
 
@@ -1300,3 +1301,51 @@ NFR-X3 had BYOK in v1.x, and SST format v1 had no encryption at all.
 through managed pages is slower than Postgres 17's index probe per core; `O_DIRECT` measured slower than
 buffered reads on the M6 workloads by more than 10%; the manifest of a bucket at its database limit passes 1 MiB; or a revoke leaves a page of the revoked
 database readable in the revocation test.
+
+### OQ-49: how the cache holds and revokes plaintext
+
+OQ-48 decided what BYOK needs from `pscale-cache`: decoded sections only in mlocked,
+non-dumpable managed pages, zeroed on free, a revoke API, NVMe through `O_DIRECT`. This records
+how. Serves NFR-X3, NFR-O9 and NFR-L7. Design: [cache and blob](design/cache-and-blob.md) §5.
+
+**Evidence**
+- `mlock` works on whole pages and does not nest: unlocking one buffer unlocks every page it
+  shares with another, so buffers from the heap cannot be locked one by one (mlock(2)) `[doc]`.
+- A mapping per decoded block would be the simple safe form (memmap2's `map_anon`, `lock`,
+  `advise` are safe), but costs three system calls per miss and one mapping per block: 4 GiB of
+  32 KiB blocks is 131,072 mappings, past Linux's default `vm.max_map_count` of 65,530
+  (kernel `Documentation/admin-guide/sysctl/vm.rst`) `[doc]`.
+- The SST reader keeps a decoded region across an `await` while it reads the block it points
+  to, inside `Send` futures; copying the region per get would spend its budget (the SST thread,
+  2026-12-20: `get_decoded` 1.93 µs against 2.45 µs) `[run]`. `Bytes::from_owner` (bytes 1.9 and
+  later) makes any `AsRef<[u8]> + Send` owner a shared, `Send + Sync` `Bytes` whose owner drops
+  with the last clone `[code]`.
+- Measured here (provisional, cloud VM): a decoded RAM hit on managed pages 108 ns against 106 ns
+  on heap `Bytes`; a decoded miss from NVMe 4.0 µs against 2.4 µs for the raw NVMe hit; removing
+  one database's 1,000 entries from 100,000 takes 1.56 ms `[run]`.
+- `O_DIRECT` needs offset, length and buffer aligned to the logical block size; tmpfs refuses
+  it (open(2)) `[doc]`.
+
+**Decision**
+- **One arena per node,** mapped at start with the RAM pools plus 1/8 headroom, locked and
+  `MADV_DONTDUMP`; runs of whole 4 KiB pages, best fit with coalescing. A block no run fits gets
+  a locked mapping of its own. The one `unsafe` is the arena's slices of disjoint runs.
+- **No lock, no start:** `PageLock::Required` is the default; `AllowUnlocked` is for
+  development and tests only.
+- **Plaintext never on the heap:** the decoder writes into pages from its `PageSink`, with
+  managed scratch for an intermediate plaintext.
+- **Readers hold `Bytes`,** not a `!Send` guard; the pages count as pinned until the last clone
+  drops, then are zeroed. Readers drop a decoded block within one batch.
+- **Revocation by generation:** `revoke(db)` bumps a global generation and records it for `db`;
+  each decode holds a ticket from before its fetch and is refused at its insert, under the RAM
+  shard lock the sweep takes, if its database was revoked after the ticket. Records live only
+  while an older decode is in flight, so they never grow with dropped databases. Pinned pages are
+  counted per (database, generation); `wait_unpinned` polls on the client's clock within a
+  budget.
+- **Direct I/O in the device,** through aligned bounce buffers and read-modify-write of edge
+  blocks, so the region log's format and calls stay as they are.
+
+**Reopen if:** a decoded miss costs more than twice the raw NVMe hit it follows; own mappings
+pass 1% of decoded blocks under a production mix; `revoke` of one database takes over 10 ms at
+the node's entry count; or the I/O pool (io_uring) lands, when reads go straight into aligned
+destinations.
