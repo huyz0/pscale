@@ -38,17 +38,20 @@ Design: [acid](../../../design/acid.md) §2.1, §4; decision OQ-44.
   re-check, or skips the row if it was deleted; REPEATABLE READ and SERIALIZABLE fail with
   `40001`. If the other aborted, or only locked the row, it proceeds at every level. A row lock
   or write at REPEATABLE READ or SERIALIZABLE on a row changed after its snapshot fails with
-  `40001` whether or not it waited.
+  `40001` whether or not it waited. The engine's write is a put: an `UPDATE` or `DELETE` takes
+  its row lock first, which is where the re-check happens.
 - AC-64: Row locks follow Postgres's conflict table for `KEY SHARE`, `SHARE`, `NO KEY UPDATE`
   and `UPDATE`; a request compatible with the holders is granted ahead of waiting conflicting
   ones; `NOWAIT` fails with `55P03`; `SKIP LOCKED` skips. Deadlocks are checked when a waiter's
   own `deadlock_timeout` (a session setting, 1 s default) expires, and that waiter gets `40P01`:
   with sessions on different timeouts, the victim is the one Postgres's `deadlock-hard` picks.
-- AC-65: `ROLLBACK TO SAVEPOINT` drops the writes and releases the row locks taken after it.
+- AC-65: `ROLLBACK TO SAVEPOINT` drops the writes and releases the row locks taken after it; an
+  error under a savepoint does so at once, as Postgres aborts the subtransaction at the error.
 - AC-66: A reader that meets a committing transaction's write at or below its timestamp waits
   for the outcome instead of skipping it.
 - AC-67: A transaction whose buffered write set passes `txn.max_write_bytes` (a setting, 256 MiB
-  default) fails with `54000`; SIREAD state past its budget refuses with `53200`, never grows
+  default) fails with `54000`, row locks held counted in it (Postgres has no such limit; a
+  bound on lock memory in one shared process does); SIREAD state past its budget refuses with `53200`, never grows
   unbounded. FR-X7's time limit is a session timeout, not this track's.
 - AC-68: Simulation, at least 100 seeds per run, clients on one leader with log latency and a
   leader failover: no acknowledged commit lost, open transactions fail with `40001`, and the
