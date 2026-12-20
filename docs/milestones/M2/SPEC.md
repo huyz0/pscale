@@ -18,3 +18,4 @@ OQ-18; Cache and blob OQ-34, OQ-19.
 | [sst](sst/SPEC.md) | SST format | `pscale-sst` |
 | [cache-blob](cache-blob/SPEC.md) | Cache and S3 client | `pscale-blob`, `pscale-cache` |
 | [crypto](crypto/SPEC.md) | the crypto module (OQ-42) | `pscale-crypto` |
+| [pages](pages/SPEC.md) | Managed pages, direct I/O and revoke (OQ-48, OQ-49) | `pscale-cache` |

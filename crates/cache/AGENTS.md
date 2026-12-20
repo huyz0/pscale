@@ -12,3 +12,5 @@
   of the process.
 - Bounded: RAM charges `ENTRY_OVERHEAD` per entry on top of its bytes; warming stops at its cap.
 - No `HashMap`: the tables are `hashbrown::HashTable` with the keys' own fixed hash.
+- Decoded plaintext lives only in managed pages (`pages/`): decoders write into the `PageSink`,
+  never the heap; a decoded insert checks its revocation ticket under the shard lock.

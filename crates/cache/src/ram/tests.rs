@@ -150,3 +150,132 @@ fn shards_split_the_capacity() {
     assert!(ram.bytes().0 <= 16 * 100 * CHARGE);
     assert!(ram.bytes().0 >= 12 * 100 * CHARGE, "every shard is used");
 }
+
+fn put_owned(ram: &Ram, i: u64, class: CacheClass, db: u64) -> bool {
+    let k = key(i);
+    let h = k.hash64();
+    ram.insert_owned(k, h, Bytes::from(vec![1u8; BLOCK]), class, db, || true)
+}
+
+/// What one decoded block costs: a whole page, its key and the overhead.
+const PAGE_CHARGE: usize = crate::PAGE + OBJECT.len() + ENTRY_OVERHEAD;
+
+/// Every shard's books balance: each queue's bytes equal its live slots' charges, every id is
+/// in exactly one queue or the free list, and queued ids are exactly the live slots.
+fn consistent(ram: &Ram) {
+    for s in &ram.shards {
+        let sh = s.lock().unwrap();
+        let sum = |q: &std::collections::VecDeque<u32>, want: Queue| -> usize {
+            q.iter()
+                .map(|id| {
+                    let slot = sh.slots[*id as usize]
+                        .as_ref()
+                        .expect("a queued id is live");
+                    assert_eq!(slot.queue, want, "a slot knows the queue it is in");
+                    slot.charge()
+                })
+                .sum()
+        };
+        assert_eq!(sum(&sh.small, Queue::Small), sh.small_bytes);
+        assert_eq!(sum(&sh.main, Queue::Main), sh.main_bytes);
+        assert_eq!(sum(&sh.meta, Queue::Meta), sh.meta_bytes);
+        let mut seen = vec![0u8; sh.slots.len()];
+        for id in sh
+            .small
+            .iter()
+            .chain(&sh.main)
+            .chain(&sh.meta)
+            .chain(&sh.free)
+        {
+            seen[*id as usize] += 1;
+        }
+        assert!(seen.iter().all(|n| *n == 1), "every id once: {seen:?}");
+        for (slot, owner) in sh.slots.iter().zip(&sh.owners) {
+            let want = slot.as_ref().and_then(|s| s.owner).unwrap_or(NO_OWNER);
+            assert_eq!(*owner, want, "the dense owners match the slots");
+        }
+        let live = sh.slots.iter().filter(|s| s.is_some()).count();
+        assert_eq!(live, sh.small.len() + sh.main.len() + sh.meta.len());
+    }
+}
+
+#[test]
+fn unlink_removes_one_databases_entries_from_every_queue_and_frees_their_ids() {
+    let ram = Ram::new(20 * PAGE_CHARGE, 6 * PAGE_CHARGE, 1);
+    for i in 0..20 {
+        assert!(put_owned(&ram, i, CacheClass::Data, i % 2));
+        hit(&ram, i);
+    }
+    // Past capacity: small's entries were read, so they move to main.
+    for i in 20..30 {
+        assert!(put_owned(&ram, i, CacheClass::Data, i % 2));
+    }
+    for i in 100..104 {
+        assert!(put_owned(&ram, i, CacheClass::Meta, 1));
+    }
+    {
+        let sh = ram.shards[0].lock().unwrap();
+        assert!(
+            sh.main_bytes > 0 && sh.small_bytes > 0,
+            "both data queues hold entries"
+        );
+    }
+    consistent(&ram);
+    let resident: Vec<u64> = (0..30).filter(|i| hit(&ram, *i)).collect();
+    let ones = resident.iter().filter(|i| *i % 2 == 1).count() as u64;
+    let out = ram.unlink(1);
+    assert_eq!(out.entries, ones + 4);
+    assert_eq!(out.bytes, (ones + 4) * BLOCK as u64);
+    assert_eq!(out.bodies.len() as u64, ones + 4);
+    consistent(&ram);
+    assert_eq!(ram.bytes().1, 0);
+    assert!(resident.iter().all(|i| hit(&ram, *i) == (i % 2 == 0)));
+    for i in 200..400 {
+        put(&ram, i, CacheClass::Data);
+        put_owned(&ram, i + 1000, CacheClass::Meta, 3);
+        put_owned(&ram, i + 2000, CacheClass::Data, 1);
+        if i % 50 == 0 {
+            ram.unlink(1);
+        }
+        consistent(&ram);
+        let (d, m) = ram.bytes();
+        assert!(d <= 20 * PAGE_CHARGE && m <= 6 * PAGE_CHARGE);
+    }
+}
+
+#[test]
+fn an_owned_insert_checks_its_ticket_under_the_shard_lock() {
+    let ram = ram();
+    let k = key(1);
+    let h = k.hash64();
+    let held = || {
+        matches!(
+            ram.shards[0].try_lock(),
+            Err(std::sync::TryLockError::WouldBlock)
+        )
+    };
+    let mut checked = false;
+    assert!(
+        ram.insert_owned(k, h, Bytes::from_static(b"x"), CacheClass::Data, 1, || {
+            checked = held();
+            true
+        })
+    );
+    assert!(
+        checked,
+        "the check ran while the insert held the shard's lock"
+    );
+}
+
+#[test]
+fn an_owned_insert_the_check_refuses_is_not_kept() {
+    let ram = ram();
+    let k = key(1);
+    let h = k.hash64();
+    assert!(
+        !ram.insert_owned(k, h, Bytes::from_static(b"x"), CacheClass::Data, 1, || {
+            false
+        })
+    );
+    assert!(!hit(&ram, 1));
+}

@@ -12,12 +12,14 @@ mod cache;
 mod device;
 mod key;
 mod nvme;
+mod pages;
 mod ram;
 
 pub use cache::{
     Cache, CacheSettings, CacheStats, CachedObject, MAX_COALESCED_SPAN, Verifier, WarmReport,
 };
-pub use device::{BlockDevice, FileDevice, MemDevice};
+pub use device::{ALIGN, BlockDevice, FileDevice, MemDevice};
 pub use key::{BlockKey, CacheClass};
 pub use nvme::{NvmeSettings, NvmeStats};
+pub use pages::{CacheError, PAGE, PageLock, PageSettings, PageSink, RevokeReport};
 pub use ram::{ENTRY_OVERHEAD, Ram};
