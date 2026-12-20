@@ -321,6 +321,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "pscale-txn"
+version = "0.1.0"
+dependencies = [
+ "criterion",
+ "pscale-bucket",
+ "pscale-clock",
+ "pscale-sim",
+ "stats_alloc",
+]
+
+[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"

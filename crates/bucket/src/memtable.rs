@@ -134,6 +134,14 @@ impl Memtable {
         self.keys.get(key)?.last().map(version_ref)
     }
 
+    /// The timestamp of the oldest version of `key` newer than `ts`: the
+    /// first change a reader at `ts` did not see.
+    pub fn first_after(&self, key: &[u8], ts: Timestamp) -> Option<Timestamp> {
+        let chain = self.keys.get(key)?;
+        let i = chain.partition_point(|v| v.ts <= ts);
+        chain.get(i).map(|v| v.ts)
+    }
+
     /// Every key in `[start, end)` that has a version, with the one visible at `ts`.
     pub fn scan_versions<'a>(
         &'a self,

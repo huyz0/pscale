@@ -1,0 +1,100 @@
+//! Transactions on a group leader: snapshots, row locks, Postgres's SSI and
+//! one-phase commit, as one single-threaded, sans-I/O engine.
+//!
+//! Design: docs/design/acid.md §2.1 and §4, decisions OQ-16 and OQ-44.
+//! The engine never blocks: an operation that must wait returns
+//! [`Step::Wait`] naming the transaction it waits for, and the engine lists
+//! whom a release wakes ([`Engine::take_woken`]); the caller retries a woken
+//! operation. A commit is one [`CommitRecord`] through a [`CommitLog`],
+//! applied to the memtable when the caller reports it durable.
+
+mod engine;
+mod error;
+mod lock;
+mod ssi;
+mod txn;
+
+use std::time::Duration;
+
+use pscale_clock::Timestamp;
+
+pub use engine::{Commit, Engine, LatestReader, RowLock, Settings};
+pub use error::TxnError;
+pub use lock::{LockMode, WaitPolicy};
+
+/// A transaction's id on its leader.
+pub type TxnId = u64;
+
+/// Postgres's isolation levels. `READ UNCOMMITTED` is READ COMMITTED, as in Postgres.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Isolation {
+    /// A fresh snapshot per statement; a changed row is re-checked.
+    ReadCommitted,
+    /// Snapshot isolation; a concurrent change fails with `40001`.
+    RepeatableRead,
+    /// Postgres's SSI.
+    Serializable,
+}
+
+/// How a transaction starts.
+#[derive(Clone, Copy, Debug)]
+pub struct BeginOptions {
+    /// The isolation level.
+    pub isolation: Isolation,
+    /// `READ ONLY`: writes are refused, and SSI's read-only rule applies.
+    pub read_only: bool,
+    /// The session's `deadlock_timeout`: how long a wait lasts before the
+    /// caller asks [`Engine::check_deadlock`].
+    pub deadlock_timeout: Duration,
+}
+
+impl BeginOptions {
+    /// Read-write at `isolation`, with Postgres's default 1 s `deadlock_timeout`.
+    pub fn new(isolation: Isolation) -> Self {
+        BeginOptions {
+            isolation,
+            read_only: false,
+            deadlock_timeout: Duration::from_secs(1),
+        }
+    }
+}
+
+/// An operation's result: done, or blocked behind another transaction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step<T> {
+    /// Finished.
+    Done(T),
+    /// Blocked until this transaction releases or finishes; retry when woken.
+    Wait(TxnId),
+}
+
+impl<T> Step<T> {
+    /// The value, if done.
+    pub fn done(self) -> Option<T> {
+        match self {
+            Step::Done(v) => Some(v),
+            Step::Wait(_) => None,
+        }
+    }
+}
+
+/// One write: a key and its new value, `None` for a delete.
+pub type Write = (Box<[u8]>, Option<Box<[u8]>>);
+
+/// A transaction's buffered writes, logged as one record at commit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CommitRecord {
+    /// The transaction.
+    pub txn: TxnId,
+    /// Its commit timestamp.
+    pub commit_ts: Timestamp,
+    /// The final write per key, in key order; `None` deletes.
+    pub writes: Vec<Write>,
+}
+
+/// The group's log: the txlog in production, a fake in tests.
+pub trait CommitLog {
+    /// Starts appending `record`; the caller later reports it durable
+    /// through [`Engine::on_durable`].
+    fn append(&mut self, record: &CommitRecord);
+}

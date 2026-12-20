@@ -1,0 +1,27 @@
+[package]
+name = "pscale-txn"
+version = "0.1.0"
+description = "Transactions on a group leader: snapshots, row locks, Postgres's SSI, one-phase commit"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pscale-bucket = { path = "../bucket" }
+pscale-clock = { path = "../clock" }
+pscale-sim = { path = "../sim" }
+
+[dev-dependencies]
+criterion = { version = "=0.8.2", default-features = false }
+stats_alloc = "=0.1.10"
+
+[lib]
+bench = false
+
+[[bench]]
+name = "engine"
+harness = false
+
+[lints]
+workspace = true
