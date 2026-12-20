@@ -93,6 +93,18 @@ Performance is a requirement, not a later optimisation (OQ-40).
   behaviour; new tests cover the new one; both run. A change that wins everywhere ships without one.
 - A reader accepts both modes, because there is no control plane and a rolling upgrade runs both.
 
+## Cryptography and FIPS
+
+- One crypto module: aws-lc-rs, reached only through `pscale-crypto`. No other implementation
+  (`ring`, OpenSSL, BoringSSL, RustCrypto primitives) enters a manifest or `Cargo.lock`; a
+  test-only exception is listed in `scripts/crypto-allow.txt` with its reason (OQ-42, NFR-X8).
+- Whatever defends against an attacker (encryption, MACs, integrity hashes that decide trust,
+  signatures, TLS, SCRAM, security randomness) runs in the module with an approved algorithm.
+  CRC and filter hashes only detect accidents and never decide trust.
+- The FIPS build is a feature flag (`fips`), never a fork; the node refuses to serve if the module
+  or TLS does not report FIPS mode in that build (NFR-X4).
+- Consensus and the log engine are our own, not TiKV's raft-rs and raft-engine (OQ-10).
+
 ## Code shape
 
 - Crates are `pscale-*` under `crates/`, each with README.md, AGENTS.md and a CLAUDE.md adapter.

@@ -345,7 +345,7 @@ logged close/open handshake or by recovering the old group's tail (OQ-2); the S3
 is not built in v1 (OQ-3); in-process isolation by budgets with a 2× victim-p99 bound (OQ-4);
 cached virtual pg_catalog (OQ-5); zstd-compressed log, ~$12k–$24k/month cross-AZ (OQ-6, OQ-13);
 `max_offset` 10 ms with ClockBound (OQ-7); AWS first, GCS/Azure in v2 (OQ-8); no dependency on
-TiDB X (OQ-9); raft-rs + raft-engine (OQ-10); ≥ 32 buckets per node, 256 MiB target (OQ-11);
+TiDB X (OQ-9); our own Raft core and log engine, not TiKV's, for FIPS (OQ-10, revised; OQ-42); ≥ 32 buckets per node, 256 MiB target (OQ-11);
 AZ+1 recovery adopted on the quorum-intersection argument, verified in M1 (OQ-12); no dedicated
 log nodes by default (OQ-14). v0.8 adds OQ-23 to OQ-28
 ([routing and scale-out](design/routing-and-scale-out.md)): the gateway forwards each statement
@@ -411,7 +411,7 @@ jobs, BYOK, audit log. **v2:** event triggers, GiST, a PostGIS subset, multi-reg
 |---|---|---|
 | **M0 Substrate** | cross-AZ RTT + NVMe fsync latency for a 3-AZ quorum append; S3 Express multi-AZ PUT latency for option A; conditional-write semantics on S3 | p50/p99/p99.9 published per size and AZ pair; D1 confirmed on numbers |
 | **M1 Model** | TLA+/P model of the txlog, bucket ownership, fencing, failover; deterministic simulator skeleton | model checker finds no lost acked commit under leader change, partition, replica loss |
-| **M2 KV core** | buckets, Raft txlog, folder, manifests, MVCC, single-range transactions, simulator in CI | simulator runs N seeds/night with fault injection; zero lost acks |
+| **M2 KV core** | buckets, Raft txlog on our own Raft core and log engine (OQ-10), folder, manifests, MVCC, single-range transactions, simulator in CI | simulator runs N seeds/night with fault injection; zero lost acks |
 | **M3 Wire + SQL subset** | pgprox-proto, pg_query, planner, executor for CRUD; gateway forwarding to the leader; per-database catalog; RC, RR and in-group SSI | psql, pgx, psycopg 3 connect and run CRUD; Postgres's `src/test/isolation` specs and Hermitage match Postgres's outputs for all three levels; the per-core comparison with Postgres 17 on the same instance (`pgbench -S` and an operator suite: scan, filter, aggregate, sort, hash join, index lookup) shows every core path ≥ 1× (NFR-L7) |
 | **M4 Multi-group txns, splits** | OceanBase-style 2PC, bucket split/merge, load-based splitting, hash colocation, scatter-gather queries | Elle list-append and rw-register, Jepsen bank, under node, AZ and clock faults: no anomaly beyond the level's |
 | **M5 Density** | 10M databases on a test cluster, mostly idle | idle database requests = 0; empty database ≤ 2 KB; cold first query p99 ≤ 100 ms |

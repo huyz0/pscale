@@ -1,6 +1,6 @@
 # pscale: requirements
 
-**Status:** v1.2, 2026-12-20. This is the full list of what pscale must do (functional) and how
+**Status:** v1.3, 2026-12-20 (NFR-X8 added and NFR-X4 made concrete, OQ-42). This is the full list of what pscale must do (functional) and how
 well it must do it (non-functional). Each requirement has a priority, a comparison with the
 field, and the check that proves it. v1.0 was reviewed by two independent reviewers, one on
 Postgres compatibility and one on systems feasibility. Their 58 findings were decided and folded
@@ -335,9 +335,10 @@ group-commit window is ≤ 0.5 ms.
 | NFR-X1 | TLS on every client link and inter-node link; production builds have no plaintext listener | v1 | the field | config gate |
 | NFR-X2 | **Encryption at rest is always on, with per-database keys.** It covers SST blocks, txlog records, memtable spill and NVMe cache entries. Keys and nonces never repeat: a per-SST key from a random 128-bit SST id with the block offset as nonce, and a per-log-entry key from (group, term, index) with the record ordinal as nonce, so locally built SSTs still match their SHA-256. Index, filter and zone-map bytes are encrypted too; metadata objects carry MACs (OQ-31, [security](design/security.md) §3) | v1 | DSQL and CRDB key per cluster | encryption tests; zone-replica build match rate ≥ 99.99% with encryption on |
 | NFR-X3 | **Customer-managed keys (BYOK).** Revoking a key makes only that database unreadable within ≤ 60 s, measured from the KMS change to the first refused read, cached NVMe blocks included. Re-granting restores it without a support ticket. On revocation, writes are refused and the database's log tail is parked as an encrypted segment on S3, so the group's log truncation is never pinned. Keys refresh only while the database is active | v1.x | DSQL up to 15 min; CRDB needs a ticket | revocation test |
-| NFR-X4 | A FIPS 140-3 build through a validated module (aws-lc-rs, `pgprox-tls`'s FIPS variant) | v1.x | — | build gate |
+| NFR-X4 | A FIPS 140-3 build, `--features fips`: aws-lc-rs over AWS-LC-FIPS, the rustls FIPS provider (`pgprox-tls`'s FIPS variant), AWS FIPS endpoints for S3 and KMS; the node refuses to serve unless the module and TLS report FIPS mode; SQL functions on non-approved algorithms (`md5()`, pgcrypto's `crypt()` with `bf`, `md5` or `xdes`, PGP with CAST5 or Blowfish) raise `0A000` (OQ-42) | v1.x | — | build gate; a FIPS-build test of the refusals |
 | NFR-X5 | Tamper-evident audit log (FR-S6) | v1.x | pgaudit | tests |
 | NFR-X6 | Supply chain: `cargo deny` for licences and advisories; `unsafe` item by item in the `unsafe-code` skill's patterns, every file listed in `scripts/unsafe-files.txt` (OQ-40) | v1 | — | gates |
+| NFR-X8 | **FIPS-ready from the first commit**, so NFR-X4 is a build flag and not a rewrite: every security function (AEAD, HKDF, MACs, SHA-2 on integrity paths, signatures, TLS, SCRAM, security randomness) goes through `pscale-crypto` on aws-lc-rs; no other crypto implementation (`ring`, OpenSSL, BoringSSL, RustCrypto primitives) is in the dependency graph; CRC only detects accidents; consensus and the log engine are pscale's own, not TiKV's raft-rs and raft-engine (OQ-10, OQ-42) | v1 | — | `check-rust.py` over every manifest and `Cargo.lock`; review of `pscale-crypto`'s callers |
 | NFR-X7 | Data residency: one region per cluster in v1. The S3 bucket's region equals the cluster's | v1 | — | config gate |
 
 ### 3.8 Operability, overload and portability (NFR-O)

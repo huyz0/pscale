@@ -1,0 +1,4 @@
+# Crypto implementations other than aws-lc-rs that only tests or dev tools reach (OQ-42).
+# One line each: <crate>  <which test or tool pulls it in, and why no shipping crate can>.
+# check-rust.py refuses a listed crate that is not in Cargo.lock or is a crate's normal
+# dependency, and never accepts raft, raft-proto or raft-engine here (OQ-10).

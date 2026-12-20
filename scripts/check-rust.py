@@ -24,6 +24,13 @@ Vacuous until the first crate lands, then binding from that commit on:
   says why it has no hot path: `[package.metadata.pscale] cold = "<reason>"`.
 - Object-store client crates are a dependency of `pscale-blob` only: every
   S3 request goes through the one metered crate.
+- One crypto module (OQ-42): no manifest names, and no `Cargo.lock` package
+  is, another crypto implementation (`ring`, OpenSSL, BoringSSL, the RustCrypto
+  primitives); only `pscale-crypto` depends on aws-lc-rs directly. A crate only
+  tests or dev tools reach may be listed in scripts/crypto-allow.txt with its
+  reason, while it is in `Cargo.lock` and no crate's normal dependency. The
+  TiKV Raft crates (`raft`, `raft-proto`, `raft-engine`) are refused with no
+  exception (OQ-10).
 - In crates/blob/, the one crate that can reach a store, every `.list(`,
   `list_objects` or `list_with_delimiter` call has a `// LIST:` reason on
   its line or the three above it.
@@ -51,7 +58,9 @@ handle's own `spawn` method), nondeterminism inside a dependency, a glob import 
 the name (`use std::time::*` then a method on a returned value), iteration
 over pointer addresses; unsafe code that is wrong or slower than its safe twin, a
 benchmark that does not exercise the hot path, a module that mixes concerns,
-a request that scales with the wrong thing.
+a request that scales with the wrong thing; a crypto implementation under a name
+not listed below, vendored or written in-tree; an allow-listed crate that a
+shipping crate reaches through a dependency's normal dependencies.
 """
 import re
 import sys
@@ -68,6 +77,21 @@ WORKSPACE_LINTS = {
 STORE_CLIENTS = {"aws-sdk-s3", "aws-sdk-s3express", "object_store", "rusoto_s3",
                  "azure_storage_blobs", "google-cloud-storage", "opendal"}
 BLOB_CRATE = "pscale-blob"
+# Crypto implementations other than the one module (OQ-42). A name here is refused in every
+# manifest and in Cargo.lock; scripts/crypto-allow.txt may list one that only tests reach.
+OTHER_CRYPTO = {
+    "ring", "openssl", "openssl-sys", "boring", "boring-sys", "native-tls", "rustls-openssl",
+    "sha1", "sha1_smol", "sha2", "sha3", "md-5", "md5", "md4", "blake2", "blake3", "hmac", "hkdf",
+    "pbkdf2", "scrypt", "argon2", "bcrypt", "aes", "aes-gcm", "aes-gcm-siv", "aes-siv", "ccm",
+    "chacha20", "chacha20poly1305", "poly1305", "des", "cast5", "blowfish", "ed25519-dalek",
+    "x25519-dalek", "curve25519-dalek", "p256", "p384", "p521", "k256", "ecdsa", "rsa",
+}
+# The FIPS module's own crates: a direct dependency of the crypto crate only.
+MODULE = {"aws-lc-rs", "aws-lc-sys", "aws-lc-fips-sys", "rustls-aws-lc-rs"}
+CRYPTO_CRATE = "pscale-crypto"
+# TiKV's consensus and log engine, ruled out for FIPS (OQ-10); never allow-listed.
+TIKV_RAFT = {"raft", "raft-proto", "raft-engine"}
+CRYPTO_ALLOW = "scripts/crypto-allow.txt"
 SOFT, HARD = 500, 1000
 LIST_CALL = re.compile(r"\.list\(|\blist_objects|\blist_with_delimiter")
 TOOLCHAIN = re.compile(r'^channel\s*=\s*"1\.\d+\.\d+"', re.M)
@@ -238,6 +262,62 @@ def workspace(hits):
             hits.append(f"rust-toolchain.toml: components must include {needed}, or the gate cannot run it")
 
 
+def dep_names(data):
+    """(normal, all) package names a manifest depends on, renames and target tables included."""
+    tables = [data] + list(data.get("target", {}).values())
+    normal, every = set(), set()
+    for table in tables:
+        for key in ("dependencies", "dev-dependencies", "build-dependencies"):
+            for dep, spec in table.get(key, {}).items():
+                pkg = spec.get("package", dep) if isinstance(spec, dict) else dep
+                every.add(pkg)
+                if key == "dependencies":
+                    normal.add(pkg)
+    return normal, every
+
+
+def crypto_allow(hits):
+    """`<crate> <reason...>` lines: other crypto crates that only tests or dev tools reach."""
+    out = set()
+    for parts in entries(CRYPTO_ALLOW):
+        if len(parts) < 2:
+            hits.append(f"{CRYPTO_ALLOW}: '{parts[0]}' needs a reason (which test or tool reaches it)")
+        if parts[0] in TIKV_RAFT:
+            hits.append(f"{CRYPTO_ALLOW}: {parts[0]} cannot be allowed; pscale's Raft and log engine are its own (OQ-10)")
+        elif parts[0] not in OTHER_CRYPTO:
+            hits.append(f"{CRYPTO_ALLOW}: {parts[0]} is not a refused crypto crate; remove its line")
+        out.add(parts[0])
+    return out
+
+
+def crypto_deps(d, name, normal, deps, hits):
+    allowed = crypto_allow([])
+    for dep in sorted(deps & TIKV_RAFT):
+        hits.append(f"{d}/Cargo.toml: depends on {dep}; pscale's Raft and log engine are its own (OQ-10)")
+    for dep in sorted(deps & OTHER_CRYPTO):
+        if dep not in allowed or dep in normal:
+            hits.append(f"{d}/Cargo.toml: depends on {dep}; every security function goes through "
+                        f"{CRYPTO_CRATE} on aws-lc-rs (OQ-42)")
+    if name != CRYPTO_CRATE:
+        for dep in sorted(deps & MODULE):
+            hits.append(f"{d}/Cargo.toml: depends on {dep} directly; only {CRYPTO_CRATE} does (OQ-42)")
+
+
+def lockfile(hits):
+    """Every package Cargo.lock resolves, against the crypto and Raft bans."""
+    allowed = crypto_allow(hits)
+    packages = set()
+    if exists("Cargo.lock"):
+        packages = {pkg.get("name") for pkg in tomllib.loads(read("Cargo.lock")).get("package", [])}
+    for pkg in sorted(packages & TIKV_RAFT):
+        hits.append(f"Cargo.lock: resolves {pkg}; pscale's Raft and log engine are its own (OQ-10)")
+    for pkg in sorted((packages & OTHER_CRYPTO) - allowed):
+        hits.append(f"Cargo.lock: resolves {pkg}, a crypto implementation outside aws-lc-rs; drop the "
+                    f"dependency that pulls it, or list it in {CRYPTO_ALLOW} if only tests reach it (OQ-42)")
+    for crate in sorted(allowed - packages):
+        hits.append(f"{CRYPTO_ALLOW}: {crate} is not in Cargo.lock; remove its line")
+
+
 def crates(hits):
     for manifest in sorted(ROOT.glob("crates/*/Cargo.toml")):
         d = manifest.parent.relative_to(ROOT).as_posix()
@@ -254,10 +334,9 @@ def crates(hits):
         for doc in ("README.md", "AGENTS.md", "CLAUDE.md"):
             if not exists(f"{d}/{doc}"):
                 hits.append(f"{d}: no {doc}")
+        normal, deps = dep_names(data)
+        crypto_deps(d, name, normal, deps, hits)
         if name != BLOB_CRATE:
-            deps = set()
-            for key in ("dependencies", "dev-dependencies", "build-dependencies"):
-                deps |= set(data.get(key, {}))
             for dep in sorted(deps & STORE_CLIENTS):
                 hits.append(f"{d}/Cargo.toml: depends on {dep}; object-store clients belong to {BLOB_CRATE} only")
 
@@ -301,6 +380,7 @@ def main():
     if exists("Cargo.toml"):
         workspace(hits)
         crates(hits)
+        lockfile(hits)
     elif files:
         hits.append("Cargo.toml: Rust sources exist but there is no workspace manifest")
     sources(hits, files)
