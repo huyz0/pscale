@@ -3,8 +3,8 @@
 //! A [`Timestamp`] is microseconds since 2025-01-01T00:00Z in the high 54
 //! bits and a logical counter in the low 10, so integer order is HLC order
 //! and `next()` is the next logical tick. [`Hlc`] reads physical time
-//! through [`pscale_sim::Clock`]; the real clock behind it counts from the
-//! same epoch. See docs/design/acid.md §4.1 and decisions OQ-7, OQ-44.
+//! through [`pscale_sim::Clock`], which must count from the same epoch:
+//! a requirement on the real clock that will implement it. See docs/design/acid.md §4.1 and decisions OQ-7, OQ-44.
 
 use std::fmt;
 use std::time::Duration;

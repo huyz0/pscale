@@ -1,8 +1,8 @@
 //! The memtable against a model: a flat list of (key, ts, value) read by
-//! brute force. Catches a wrong visibility walk, a wrong range bound and a
-//! prune that drops a version a reader at the horizon still sees.
+//! brute force. Catches a wrong visibility walk, a lost tombstone and a
+//! wrong range bound.
 
-use std::ops::Bound::{Excluded, Included};
+use std::ops::Bound::{self, Excluded, Included, Unbounded};
 
 use proptest::prelude::*;
 use pscale_bucket::Memtable;
@@ -42,6 +42,36 @@ fn build(ops: &[(u8, u64, Option<u8>)]) -> (Memtable, Model) {
     (m, model)
 }
 
+fn bound() -> impl Strategy<Value = Bound<u8>> {
+    prop_oneof![
+        (0u8..9).prop_map(Included),
+        (0u8..9).prop_map(Excluded),
+        Just(Unbounded)
+    ]
+}
+
+fn as_ref(b: &Bound<u8>) -> Bound<&[u8]> {
+    match b {
+        Included(k) => Included(std::slice::from_ref(k)),
+        Excluded(k) => Excluded(std::slice::from_ref(k)),
+        Unbounded => Unbounded,
+    }
+}
+
+fn in_bounds(k: u8, lo: &Bound<u8>, hi: &Bound<u8>) -> bool {
+    let above = match lo {
+        Included(s) => k >= *s,
+        Excluded(s) => k > *s,
+        Unbounded => true,
+    };
+    let below = match hi {
+        Included(e) => k <= *e,
+        Excluded(e) => k < *e,
+        Unbounded => true,
+    };
+    above && below
+}
+
 fn ops() -> impl Strategy<Value = Vec<(u8, u64, Option<u8>)>> {
     proptest::collection::vec((0u8..8, 1u64..50, proptest::option::of(any::<u8>())), 0..60)
 }
@@ -70,15 +100,20 @@ proptest! {
     }
 
     #[test]
-    fn prune_never_changes_a_read_at_or_after_the_horizon(ops in ops(), horizon in 0u64..60, at in 0u64..60) {
-        let (mut m, model) = build(&ops);
-        m.prune(Timestamp::from_u64(horizon));
-        let at = at.max(horizon);
-        for key in 0u8..8 {
-            let got = m.get(&[key], Timestamp::from_u64(at)).map(|v| v.value.map(|b| b[0]));
-            let want = model_get(&model, key, at);
-            // a pruned tombstone reads as absent, which a reader cannot tell apart
-            prop_assert_eq!(got.flatten(), want.flatten());
-        }
+    fn version_scans_match_the_model(ops in ops(), at in 0u64..60, lo in bound(), hi in bound()) {
+        let (m, model) = build(&ops);
+        let got: Vec<(u8, Option<Option<u8>>, u64)> = m
+            .scan_versions(as_ref(&lo), as_ref(&hi), Timestamp::from_u64(at))
+            .map(|e| (e.key[0], e.visible.map(|v| v.value.map(|b| b[0])), e.newest.as_u64()))
+            .collect();
+        let want: Vec<(u8, Option<Option<u8>>, u64)> = (0u8..8)
+            .filter(|k| in_bounds(*k, &lo, &hi))
+            .filter_map(|k| {
+                let newest = model.iter().filter(|(mk, _, _)| *mk == k).map(|(_, t, _)| *t).max()?;
+                Some((k, model_get(&model, k, at), newest))
+            })
+            .collect();
+        prop_assert_eq!(got, want);
     }
+
 }

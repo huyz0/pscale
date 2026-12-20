@@ -177,34 +177,6 @@ impl Memtable {
         }
         self.keys.range::<[u8], _>((start, end))
     }
-
-    /// Drops versions no reader at or after `horizon` can see: per key, all
-    /// but the newest at or before it, and that one too if it is a delete.
-    /// Returns the versions dropped.
-    pub fn prune(&mut self, horizon: Timestamp) -> usize {
-        let mut dropped = 0;
-        let mut freed = 0;
-        self.keys.retain(|key, chain| {
-            let keep_from = match chain.iter().rposition(|v| v.ts <= horizon) {
-                Some(i) if chain[i].value.is_none() => i + 1,
-                Some(i) => i,
-                None => 0,
-            };
-            for v in chain.drain(..keep_from) {
-                freed += VERSION_OVERHEAD + v.value.as_ref().map_or(0, |b| b.len());
-                dropped += 1;
-            }
-            if chain.is_empty() {
-                freed += key.len();
-                false
-            } else {
-                true
-            }
-        });
-        self.bytes -= freed;
-        self.versions -= dropped;
-        dropped
-    }
 }
 
 fn is_empty_range(start: Bound<&[u8]>, end: Bound<&[u8]>) -> bool {

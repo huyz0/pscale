@@ -86,25 +86,6 @@ fn scans_respect_bounds_and_report_newer_versions() {
 }
 
 #[test]
-fn prune_keeps_what_readers_at_the_horizon_can_see() {
-    let mut m = Memtable::new();
-    m.apply(b"k", ts(10), Some(b"a")).unwrap();
-    m.apply(b"k", ts(20), Some(b"b")).unwrap();
-    m.apply(b"k", ts(30), Some(b"c")).unwrap();
-    m.apply(b"gone", ts(5), Some(b"x")).unwrap();
-    m.apply(b"gone", ts(6), None).unwrap();
-    m.apply(b"young", ts(40), Some(b"y")).unwrap();
-    let before = m.bytes();
-    assert_eq!(m.prune(ts(25)), 3, "k@10 and both versions of gone");
-    assert!(m.bytes() < before);
-    assert_eq!(m.versions(), 3);
-    assert_eq!(m.get(b"k", ts(25)).unwrap().value, Some(&b"b"[..]));
-    assert_eq!(m.get(b"k", ts(30)).unwrap().value, Some(&b"c"[..]));
-    assert_eq!(m.latest(b"gone"), None);
-    assert_eq!(m.get(b"young", ts(40)).unwrap().value, Some(&b"y"[..]));
-}
-
-#[test]
 fn bytes_follow_what_is_held() {
     let mut m = Memtable::new();
     assert_eq!(m.bytes(), 0);
@@ -112,8 +93,11 @@ fn bytes_follow_what_is_held() {
     assert_eq!(m.bytes(), 3 + 5 + VERSION_OVERHEAD);
     m.apply(b"key", ts(2), None).unwrap();
     assert_eq!(m.bytes(), 3 + 5 + 2 * VERSION_OVERHEAD);
-    m.prune(Timestamp::MAX);
-    assert_eq!(m.bytes(), 0);
+    m.apply(b"k2", ts(1), None).unwrap();
+    assert_eq!(
+        m.bytes(),
+        3 + 5 + 2 * VERSION_OVERHEAD + 2 + VERSION_OVERHEAD
+    );
 }
 
 #[test]
