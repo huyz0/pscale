@@ -30,8 +30,8 @@ page, `[mem]` background knowledge not re-checked, `[est]` my arithmetic.
 | OQ-18 | Data block 32 KiB, compacted SSTs 64–256 MiB, partitioned index with zone maps on chosen columns, partitioned Ribbon filters (~7 bits/key, ~1%) kept at every level (bottom level on NVMe) |
 | OQ-19 | Heat hints (hot key ranges) in the bucket manifest; a new leader prefetches them in the background while serving |
 | OQ-20 | One voter per AZ per group is a **zone replica** that applies the log to a memtable; the other is log-only |
-| OQ-21 | Folds are deterministic, so zone replicas build new SSTs locally and verify them by checksum instead of downloading them |
-| OQ-22 | Read-only work is served by the client's in-AZ zone replica, linearizable by default via ReadIndex; session and bounded-staleness modes are opt-in |
+| OQ-21 | Fold records name every input and a SHA-256, so zone replicas build new SSTs locally and keep them only on a match, instead of downloading them |
+| OQ-22 | Proven read-only work runs on the client's in-AZ zone replica, linearizable by default via ReadIndex(t) that registers the read timestamp with the leader; serializable stays on the leader |
 | OQ-14 | **No dedicated log nodes by default.** Endurance cost is negligible at the estimated rates; the role stays a setting |
 
 ## Detail
@@ -380,24 +380,27 @@ can still lead, after replaying its short tail. Details:
 
 ### OQ-21: freshly folded data is built, not downloaded
 
-**Decision:** a fold is a deterministic function of its log range (same records, format version
-and settings give byte-identical output). Zone replicas build each new SST from their memtable,
-place its blocks in their NVMe cache under the SST's id, and check the checksum recorded in the
-manifest; a mismatch discards the local build and fetches from S3. Compaction outputs are fetched
-lazily by range.
+**Decision:** the leader's fold record names every input of the fold (log range, excluded
+prepared intents, format version, codec, level and dictionary id) and the resulting SST's id,
+length and SHA-256. A zone replica that holds every input builds the SST from its memtable with
+those parameters and admits it to its NVMe cache only if the SHA-256 matches; any mismatch or
+missing input falls back to lazy fetching from S3. Memtable entries are dropped only after the
+manifest CAS naming the uploaded SST is applied. Compaction outputs are fetched lazily by range.
 
-**Reopen if:** in M2, local builds mismatch more than 0.01% of the time, which would mean the
-fold is not deterministic.
+**Reopen if:** in M2, local builds mismatch more than 0.01% of the time outside rolling
+upgrades (when version mismatches are expected).
 
 ### OQ-22: where read-only queries run, and how fresh they are
 
-**Decision:** read-write and locking work goes to the leader. Read-only transactions and
-autocommit `SELECT`s go to the zone replica in the client's AZ, **linearizable by default** using
-Raft ReadIndex (one small round trip to the leader's AZ, no rows across AZs); a session may choose
-read-your-writes (its last commit index travels with it) or bounded staleness served from closed
-timestamps (no cross-AZ traffic). Read-only `SERIALIZABLE` runs on a replica only as
-`READ ONLY DEFERRABLE` (Postgres's safe-snapshot mode); otherwise it goes to the leader, where SSI
-sees it.
+**Decision:** only explicit `READ ONLY` transactions and autocommit `SELECT`s that the planner
+proves free of writes and locks go to the zone replica in the client's AZ; everything else,
+including every serializable transaction, goes to the leader. Replica reads are **linearizable by
+default** using ReadIndex(t): the leader, under a valid lease, raises its HLC and timestamp-cache
+floor to the read timestamp before returning its commit index, so no later commit lands below the
+read; a replica waits at most 50 ms (a setting) to catch up, then redirects. Opt-in modes:
+read-your-writes by commit timestamp, and bounded staleness from closed timestamps, which are
+never closed past an unresolved 2PC prepare. Replicas report their oldest snapshot for the GC
+horizon. Details: [design/zone-replicas.md](design/zone-replicas.md) §4.
 
 **Reopen if:** an ORM's or driver's suite fails because a read-only statement on a replica saw an
 older state than Postgres would show.

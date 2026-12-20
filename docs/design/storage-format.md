@@ -151,8 +151,8 @@ them, as do object-storage systems (pstore segments, Quickwit splits, ClickHouse
 
 **Garbage collection of old versions**
 - Each bucket leader computes its GC horizon as the minimum of three things:
-  - its oldest active snapshot, which is local because every transaction of the bucket is on
-    the leader;
+  - the oldest active snapshot on the leader and on its zone replicas, which report theirs on
+    Raft heartbeats ([zone replicas](zone-replicas.md) §4.3);
   - the oldest snapshot pinned by a branch;
   - the point-in-time-restore retention.
 - Compaction drops versions older than the newest version below the horizon. Like the
@@ -190,7 +190,8 @@ within a round goes in parallel.
   this only when the filter is cold *and* there is a single candidate SST.
 
 **Memtable first**
-- Rows committed but not yet folded are in the bucket leader's memtable, and are checked before
+- Rows committed but not yet folded are in the memtable of the bucket's leader, and of each
+  zone replica in other AZs ([zone replicas](zone-replicas.md)), and are checked before
   any SST.
 
 **Absent keys stay cheap**
