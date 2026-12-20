@@ -1,0 +1,16 @@
+# Research notes
+
+Read the [proposal](../proposal.md) first; these are its evidence. Each note tags claims by
+provenance: `[src]` read from the linked source, `[code]` read in a shallow clone, `[known]` /
+`[mem]` / `[prior knowledge]` from background knowledge not re-checked, to verify before relying on it.
+
+| Note | Covers | One-line finding |
+|---|---|---|
+| [tidb-cockroachdb.md](tidb-cockroachdb.md) | TiDB, TiKV, PD, TiDB Serverless, TiDB X; CockroachDB, Serverless, Pebble | TiDB X (2025) is the closest shipped design: S3 as single source of truth, per-Region LSM, Raft log on local disk, "tens of millions" of databases on one cluster, closed source for now |
+| [aurora-neon-disaggregated-pg.md](aurora-neon-disaggregated-pg.md) | Aurora, Aurora DSQL, Neon/Lakebase, Socrates, AlloyDB, PolarDB, OrioleDB, Nile, Xata, Prisma, PlanetScale | every production system has a purpose-built log tier in front of the object store; a Postgres process per database cannot reach 10M |
+| [s3-native-engines-rust.md](s3-native-engines-rust.md) | S3 conditional writes, Express pricing and latency, SlateDB, Turso, Durable Objects/D1, WarpStream, RisingWave, FDB, pgwire, pg_query, Umbra/vmcache, runtimes | S3 Express ≈ 7 ms p99 for a 4 KB PUT; batching commits across databases is the density trick; SlateDB's epoch fencing is reusable |
+| [distributed-sql-and-pg-compat.md](distributed-sql-and-pg-compat.md) | FDB Record Layer/CloudKit, Salesforce, DynamoDB, Spanner, YugabyteDB, Citus, Vitess/Neki, OceanBase, Materialize, CedarDB; what PG compatibility requires | 10M+ databases always means tenant = key prefix in a shared KV; a realistic v1 compatibility tier and how to gate it |
+| [pstore-and-oss-lessons.md](pstore-and-oss-lessons.md) | the two sibling repos | which S3-cost and fencing rules transfer to OLTP, and which do not |
+
+Research was done on 2026-12-20. Some notes record that a web-fetch budget ran out midway;
+those facts are tagged as unverified rather than dropped.
