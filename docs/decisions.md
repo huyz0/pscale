@@ -940,8 +940,11 @@ and a certification, not a rewrite.
    `object_store` already signs through its own aws-lc-rs provider.
 2. **Nothing else.** `ring`, OpenSSL, BoringSSL and the RustCrypto primitives (`sha1`, `sha2`,
    `md-5`, `hmac`, `hkdf`, `pbkdf2`, `aes-gcm`, `chacha20poly1305`, the curve and RSA crates and
-   the like) are refused in every manifest and in `Cargo.lock` by `check-rust.py`. A crate that
-   only a test or a dev tool reaches may be listed in `scripts/crypto-allow.txt` with its reason.
+   the like) are refused in every manifest and in `Cargo.lock` by `check-rust.py`. A crate no
+   shipping build compiles may be listed in `scripts/crypto-allow.txt` with its evidence: one
+   only a test or dev tool reaches, or an optional dependency `Cargo.lock` records although no
+   enabled feature turns it on (`ring` under `rustls-webpki` is one; `cargo tree --target all
+   -e normal,build -i ring` printing nothing is the evidence).
 3. **Security versus accident.** Whatever defends against an attacker runs in the module:
    encryption, MACs on metadata, the segment MAC chain, the fold record's SHA-256 (it decides
    whether a locally built SST is kept), JWT and certificate verification, SCRAM. Whatever only

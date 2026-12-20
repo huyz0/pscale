@@ -26,9 +26,10 @@ Vacuous until the first crate lands, then binding from that commit on:
   S3 request goes through the one metered crate.
 - One crypto module (OQ-42): no manifest names, and no `Cargo.lock` package
   is, another crypto implementation (`ring`, OpenSSL, BoringSSL, the RustCrypto
-  primitives); only `pscale-crypto` depends on aws-lc-rs directly. A crate only
-  tests or dev tools reach may be listed in scripts/crypto-allow.txt with its
-  reason, while it is in `Cargo.lock` and no crate's normal dependency. The
+  primitives); only `pscale-crypto` depends on aws-lc-rs directly. A crate no
+  shipping build compiles (test-only, or an optional dependency the lockfile
+  records) may be listed in scripts/crypto-allow.txt with its evidence, while
+  it is in `Cargo.lock` and no pscale crate's normal dependency. The
   TiKV Raft crates (`raft`, `raft-proto`, `raft-engine`) are refused with no
   exception (OQ-10).
 - In crates/blob/, the one crate that can reach a store, every `.list(`,
@@ -60,7 +61,8 @@ over pointer addresses; unsafe code that is wrong or slower than its safe twin, 
 benchmark that does not exercise the hot path, a module that mixes concerns,
 a request that scales with the wrong thing; a crypto implementation under a name
 not listed below, vendored or written in-tree; an allow-listed crate that a
-shipping crate reaches through a dependency's normal dependencies.
+shipping build compiles after all (whether a feature turns an optional
+dependency on needs `cargo tree`, which a no-build check does not run).
 """
 import re
 import sys
