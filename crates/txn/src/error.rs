@@ -1,0 +1,68 @@
+//! Transaction errors, each with the SQLSTATE Postgres raises for it.
+
+use std::fmt;
+
+/// Why an operation failed. Every variant but [`TxnError::NoSuchTxn`] and
+/// [`TxnError::NoSuchSavepoint`] leaves the transaction failed until
+/// `ROLLBACK`, or until `ROLLBACK TO` a savepoint taken before the error, as
+/// in Postgres.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TxnError {
+    /// `40001`: a concurrent change, an SSI dangerous structure, or a
+    /// leader change.
+    SerializationFailure,
+    /// `40P01`: this waiter closed a cycle of lock waits.
+    Deadlock,
+    /// `55P03`: `NOWAIT` met a conflicting lock.
+    LockNotAvailable,
+    /// `54000`: the buffered write set passed `max_write_bytes`.
+    WriteSetTooLarge,
+    /// `53200`: SIREAD state passed its budget.
+    OutOfPredicateLocks,
+    /// `25006`: a write in a `READ ONLY` transaction.
+    ReadOnlyTransaction,
+    /// `25P02`: the transaction already failed; only a rollback is accepted.
+    InFailedTransaction,
+    /// No such open transaction on this leader.
+    NoSuchTxn,
+    /// `3B001`: `ROLLBACK TO` or `RELEASE` of a savepoint that does not exist.
+    NoSuchSavepoint,
+}
+
+impl TxnError {
+    /// The Postgres SQLSTATE.
+    pub fn sqlstate(self) -> &'static str {
+        match self {
+            TxnError::SerializationFailure => "40001",
+            TxnError::Deadlock => "40P01",
+            TxnError::LockNotAvailable => "55P03",
+            TxnError::WriteSetTooLarge => "54000",
+            TxnError::OutOfPredicateLocks => "53200",
+            TxnError::ReadOnlyTransaction => "25006",
+            TxnError::InFailedTransaction => "25P02",
+            TxnError::NoSuchTxn => "25P01",
+            TxnError::NoSuchSavepoint => "3B001",
+        }
+    }
+}
+
+impl fmt::Display for TxnError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let text = match self {
+            TxnError::SerializationFailure => "could not serialize access",
+            TxnError::Deadlock => "deadlock detected",
+            TxnError::LockNotAvailable => "could not obtain lock on row",
+            TxnError::WriteSetTooLarge => "transaction write set exceeds max_write_bytes",
+            TxnError::OutOfPredicateLocks => "out of shared memory for predicate locks",
+            TxnError::ReadOnlyTransaction => "cannot execute a write in a read-only transaction",
+            TxnError::InFailedTransaction => {
+                "current transaction is aborted, commands ignored until end of transaction block"
+            }
+            TxnError::NoSuchTxn => "there is no transaction in progress",
+            TxnError::NoSuchSavepoint => "savepoint does not exist",
+        };
+        write!(f, "{text} ({})", self.sqlstate())
+    }
+}
+
+impl std::error::Error for TxnError {}
