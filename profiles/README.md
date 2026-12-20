@@ -8,7 +8,7 @@ linearly between them.
 | File | Region | Status |
 |---|---|---|
 | `aws-ap-northeast-1.toml` | Tokyo: the slowest published AZ pairs, the conservative profile | provisional |
-| `aws-ap-northeast-3.toml` | Osaka: inter-AZ round trip p99 under 1 ms | provisional |
+| `aws-ap-northeast-3.toml` | Osaka: the fast profile, inter-AZ round trip p99 0.48 to 1.03 ms (borderline for NFR-L1's 1 ms split) | provisional |
 
 Provisional means sourced from published measurements and estimates, not measured by pscale. The
 sources, and which points are estimates, are in

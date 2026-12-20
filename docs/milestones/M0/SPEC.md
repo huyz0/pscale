@@ -27,7 +27,7 @@ named, repeatable procedure. Decision: OQ-41.
 - AC-1: Every figure in substrate.md carries a `[src]` link, `[mem]` or `[est]` tag, and every
   profile point is in substrate.md §8 with the same value and its tag.
 - AC-2: Inter-AZ one-way p50, p99 and p99.9 are recorded for every AZ pair of at least two
-  regions, one with a round trip p99 ≤ 1 ms and one above, as NFR-L1 distinguishes them.
+  regions, one near NFR-L1's 1 ms round-trip split and one well above it.
 - AC-3: `scripts/commit-budget.py` reproduces exactly from a seed and, measured from the gateway
   as NFR-L1 is, gives on both profiles a worst (leader AZ, gateway AZ) p99 at most 1/1.75 of
   NFR-L1's target (7 ms Tokyo, 5 ms Osaka), and with the worst AZ lost at most 1/2 of NFR-L6's

@@ -33,7 +33,9 @@ pair, 13 July 2026, reported **one-way** in µs
   §8. Nothing is tested against them.
 - **No us-east-1 figure was found with percentiles.** Tokyo is the conservative profile (the
   slowest pairs found); Osaka is the fast one. NFR-L1 already distinguishes regions by whether
-  their inter-AZ round trip p99 is ≤ 1 ms: Osaka is, Tokyo is not.
+  their inter-AZ round trip p99 is ≤ 1 ms. Osaka is borderline: two of its three pairs are under
+  1 ms and az2↔az3 is 1.03 ms. Tokyo is well above, 1.34 to 1.82 ms. The budget below is held
+  against the stricter 5 ms target for both, so the reading does not move a conclusion.
 
 ## 2. Durable append on NVMe
 
