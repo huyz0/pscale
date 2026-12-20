@@ -25,28 +25,30 @@ the first milestone exists to measure it.
    at 10²–10⁴ per cluster (Spanner 100 per instance, CockroachDB Serverless "thousands",
    Neon's Kubernetes control plane ~10–12k concurrently active, Citus ~10k schemas). An idle
    pscale database is a few catalog rows: **zero memory, zero CPU, zero S3 requests**.
-2. **Rows in an ordered KV store, not Postgres heap pages.** Ranges (contiguous key spans,
-   256 MiB–1 GiB) are the unit of placement, caching, splitting and writing. One range holds
-   thousands of small databases; one large database spans many ranges. This is how CockroachDB,
+2. **Rows in an ordered KV store, not Postgres heap pages.** Buckets (contiguous key spans of
+   whole databases, ~256 MiB target) are the unit of placement, caching, splitting and writing.
+   One bucket holds tens to a thousand small databases; one large database gets dedicated
+   buckets split into ranges. This is how CockroachDB,
    TiKV, Spanner, FoundationDB and Aurora DSQL all store SQL, and it is what lets tiny tenants
    pack densely.
-3. **S3 is the system of record; a per-node Raft txlog on NVMe is the commit path**
-   (revised in v0.2, [design](design/txlog-and-buckets.md)). No production system commits
-   straight to S3 Standard (31 ms avg, 102 ms p99 for a 4 KB PUT). Each node leads **one**
-   Raft group, its own txlog, with followers in the two other AZs; a commit is acknowledged
-   once a majority has fsynced it on NVMe (~2–4 ms *(est.)*). Every bucket on the node shares
-   that log (opensearch-serverless's "one write log per node, never per shard"), so Raft
-   groups scale with nodes, not databases. Committed data then goes to S3 off the commit path:
-   txlog segments and folded per-bucket SSTs, one PUT per node per window. The NVMe quorum
-   holds only the un-checkpointed tail. v0.1's group-committed journal on S3 Express stays as
-   option A behind the same trait.
+3. **S3 is the system of record; a Raft txlog on NVMe is the commit path**
+   ([design](design/txlog-and-buckets.md)). No production system commits straight to S3
+   Standard (31 ms avg, 102 ms p99 for a 4 KB PUT). There is about one txlog group per node,
+   with its own identity: six voters, two in each of three AZs, and a commit is acknowledged
+   once 4 of 6 have it on NVMe (~1–3 ms *(est.)*, target ≤ 5 ms p99). That survives an AZ loss
+   plus one more node ([AZ safety](design/az-safety-and-reliability.md)). Every bucket the group
+   owns shares its log (opensearch-serverless's "one write log per node, never per shard"), so
+   Raft groups scale with nodes, not databases. Committed data then goes to S3 off the commit
+   path: txlog segments and folded per-bucket SSTs, one PUT per group per window. The NVMe
+   quorum holds only the un-checkpointed tail.
 4. **Small databases are grouped into buckets** (opensearch-serverless ADR 0026): ≤ 1,024
-   databases and ~1 GB per bucket, one manifest on S3 per bucket, placed by rendezvous
-   hashing with a hold-down and a 1.25× load bound. A bucket has one owner at a time,
-   taken by an `If-Match` CAS that bumps the manifest epoch and announced in the owner's own
-   txlog, so a stale owner is fenced both by Raft terms and by the manifest. Large databases
-   get dedicated buckets that split into ranges. Failover is a Raft election plus a manifest
-   CAS: seconds of held writes, no lost commits, nothing copied from the dead node.
+   databases per bucket, ~256 MiB target, at least 32 buckets per node
+   ([decisions](decisions.md) OQ-11), one manifest on S3 per bucket, placed by rendezvous
+   hashing with a hold-down and a 1.25× load bound. **A bucket is owned by a txlog group, not
+   a node**, so a leader failover moves no bucket; a bucket moves between groups only by a
+   logged close/open handshake plus a manifest CAS ([decisions](decisions.md) OQ-2). Large
+   databases get dedicated buckets that split into ranges. Failover is a Raft election:
+   seconds of held writes, no lost commits, nothing copied from the dead node.
 5. **Transactions:** MVCC on hybrid logical clocks, no central timestamp oracle. A
    transaction confined to one range (that is, almost every transaction of a small database)
    commits with **one txlog quorum append**. Multi-range transactions use CockroachDB-style
@@ -117,12 +119,11 @@ Full notes: [TiDB and CockroachDB](research/tidb-cockroachdb.md),
 ### 3.2 The five load-bearing conclusions
 
 1. **Density comes from the tenancy model, nothing else.** A process, Raft group, LSM tree,
-   timer, heartbeat or file per database each multiplies by 10⁷. D1 heartbeats every database
-   every 30 s: at 10M databases that alone is ~333k requests/s. (§1 point 1, R3.)
+   timer, heartbeat or file per database each multiplies by 10⁷. One heartbeat per database
+   every 30 s (Cloudflare D1 does this) would alone be ~333k requests/s at 10M databases. (§1 point 1, R3.)
 2. **S3 Standard cannot be on the commit path.** Every production disaggregated database
    (Aurora, DSQL, Socrates, AlloyDB, Neon, TiDB X) has a purpose-built log tier in front of
-   the object store. pscale's is a Raft quorum on NVMe across 3 AZs, one group per node
-   (v0.2); a group-committed journal on S3 Express (~7 ms) is the fallback option.
+   the object store. pscale's is a Raft quorum on NVMe across 3 AZs, about one group per node.
 3. **Conditional writes on S3 (Aug and Nov 2024) are enough for fencing ownership of data on
    S3.** No lease or lock is needed for that; the only consensus pscale runs is the per-node
    txlog's Raft, for the un-checkpointed tail; Neon designed generation-numbered keys before
@@ -150,13 +151,13 @@ Full notes: [TiDB and CockroachDB](research/tidb-cockroachdb.md),
  │  ┌─ gateway ───────────────┐  ┌─ sql ───────────────────────┐  ┌─ bucket ───────┐ │
  │  │ PG wire, TLS, auth       │  │ parse (pg_query) · bind ·   │  │ owns buckets:  │ │
  │  │ built-in pooler          │─▶│ plan · morsel executor ·    │─▶│ MVCC reads,    │ │
- │  │ routes db → owner node   │  │ txn coordinator (HLC)       │  │ intents, locks │ │
- │  └──────────────────────────┘  └─────────────────────────────┘  │ one owner per  │ │
- │                                                                 │ bucket         │ │
- │  ┌─ txlog: ONE Raft group led by this node ┐                    └───────┬────────┘ │
+ │  │ routes db → group leader │  │ txn coordinator (HLC)       │  │ intents, locks │ │
+ │  └──────────────────────────┘  └─────────────────────────────┘  │ owned by a     │ │
+ │                                                                 │ txlog group    │ │
+ │  ┌─ txlog: ~1 Raft group led by this node ─┐                    └───────┬────────┘ │
  │  │ group commit of every bucket it owns;   │◀── commit records ─────────┘          │
- │  │ quorum fsync on NVMe, followers in the  │──▶ follower of 2 other nodes' txlogs  │
- │  │ other 2 AZs; truncated after checkpoint │    (in the other AZs)                 │
+ │  │ 4-of-6 fsync on NVMe, 2 voters per AZ;  │──▶ follower in ~5 other groups        │
+ │  │ truncated after checkpoint              │    (2 per AZ across 3 AZs)            │
  │  └─────────────────────────────────────────┘                                       │
  │  ┌─ folder / compactor (stateless pool) ──┐  ┌─ cache (every node) ───────────────┐ │
  │  │ txlog → per-bucket SSTs on S3, manifest│  │ RAM: catalogs, bucket manifests,   │ │
@@ -164,7 +165,7 @@ Full notes: [TiDB and CockroachDB](research/tidb-cockroachdb.md),
  │  └────────────────────────────────────────┘  │ NVMe: SST blocks (foyer), survives │ │
  │  gossip (SWIM): membership, load hints        │       restarts; ids immutable      │ │
  └──────────────────────────────────────────────────────────────────────────────────┘ │
-                                         │  async, one PUT per node per window
+                                         │  async, one PUT per group per window
           ┌──────────────────────────────┴───────────────────────────────┐
           │ S3 Standard: txlog segments, SSTs, bucket manifests,         │
           │   directory, catalog ── the system of record ──              │
@@ -203,26 +204,27 @@ Revised in v0.2: see [design/txlog-and-buckets.md](design/txlog-and-buckets.md) 
 commit path (per-node Raft txlog, quorum fsync across 3 AZs, async to S3), bucket ownership
 and fencing, failure cases, and the comparison with v0.1's S3 Express journal.
 
-Linearizable reads on a bucket's owner still need it to know it is the owner: node-level
+Linearizable reads on a bucket's group leader still need it to know it is the leader: node-level
 liveness (CockroachDB's 2026 "leader leases" cut lease CPU 85% at millions of ranges by making
 leases per node, not per range), so idle buckets cost nothing. A lease is an availability
-tool; safety comes from Raft terms and the manifest epoch CAS.
+tool; safety comes from Raft terms and the manifest epoch CAS. Lease rules are in
+[AZ safety](design/az-safety-and-reliability.md) §5.
 
-### 4.4 Read path
+### 4.3 Read path
 
-- Point and short-range reads go to the bucket owner (memtable + SSTs). SST blocks come from
+- Point and short-range reads go to the bucket's group leader (memtable + SSTs). SST blocks come from
   RAM, then NVMe, then S3 Standard (one ranged GET each; blocks are immutable so cache entries
   never need invalidation).
 - **Follower/stale reads** (`AS OF SYSTEM TIME`-style, and read replicas) can be served by
-  any node from S3 SSTs plus the txlog tail fetched from the owner, because SSTs are shared. Read scale-out of a hot
-  range needs no data copy.
+  any node from S3 SSTs plus the txlog tail fetched from the group, because SSTs are shared.
+  Read scale-out of a hot bucket needs no data copy.
 - **Budget:** a cold query on an idle database may take at most 3 sequential S3 round trips
-  before the first row (directory → range manifest → SST footer/index+block). This is R7 and
+  before the first row (directory → bucket manifest → SST footer/index+block). This is R7 and
   pstore's D-34 discipline transplanted: fan-out within a round is free, depth is not.
 - Analytical scans use the same morsel executor over SST blocks; a columnar replica (TiFlash,
   AlloyDB columnar engine) is a later milestone, not v1.
 
-### 4.5 Metadata without a metadata service
+### 4.4 Metadata without a metadata service
 
 - **Directory** (name → `db_id`) and **meta ranges** (key → range descriptor) are themselves
   ranges, stored and replicated like user data, as CockroachDB's meta1/meta2. There is no
@@ -231,11 +233,11 @@ tool; safety comes from Raft terms and the manifest epoch CAS.
   MemDS lesson: a cold metadata cache multiplied metadata traffic ~400×).
 - **Keys are derived, never LISTed** (pstore conclusion 1). S3 LIST is priced like a PUT and
   returns ≤ 1,000 keys; at 10M databases any LIST-based discovery is a bill and a latency cliff.
-- Placement is computed, not stored: local rendezvous hashing of `range_id` over live nodes
-  (pstore's routing research), with bounded-load skipping. The manifest's `leader_node` is
-  the truth; the hash is the hint.
+- Placement is computed, not stored: rendezvous hashing of the bucket id over txlog groups and
+  of the group id over live nodes (oss `bucket-placement`, pstore's routing research), with
+  bounded-load skipping. The bucket manifest's `owner_group` is the truth; the hash is the hint.
 
-### 4.6 Splits, merges and hot spots
+### 4.5 Splits, merges and hot spots
 
 - Split by size (≥ 512 MiB *(tunable)*) and by load (CPU or QPS over a window), at observed
   split points, preferring database, then table, then root-row boundaries (Spanner, DynamoDB).
@@ -245,7 +247,7 @@ tool; safety comes from Raft terms and the manifest epoch CAS.
   rewrites them. No data copy.
 - Report why a hot range cannot be split (single hot row, monotonic key), as Spanner does.
 
-### 4.7 Process model, memory and CPU
+### 4.6 Process model, memory and CPU
 
 - **One process, many threads**: a Tokio runtime for sockets, TLS and S3; a separate pinned
   worker pool for query execution with morsel-driven scheduling; a small pool for
@@ -262,15 +264,15 @@ tool; safety comes from Raft terms and the manifest epoch CAS.
   per-query memory and time limits. PL/pgSQL, when it comes, is an interpreter written in
   Rust, not loaded code.
 
-### 4.8 Caching
+### 4.7 Caching
 
 - `foyer` hybrid RAM + NVMe cache keyed by immutable SST id + block offset.
-- Class-aware admission: catalogs, range manifests and index blocks are never evicted by a
+- Class-aware admission: catalogs, bucket manifests and index blocks are never evicted by a
   bulk scan (pstore's cache-hierarchy research).
 - NVMe cache survives process restarts, otherwise a rolling deploy cold-starts the fleet.
 - Cache fill is bounded by flash endurance, not capacity (pstore: keep the device ≤ ~64% full).
 
-### 4.9 Cells, AZs and blast radius
+### 4.8 Cells, AZs and blast radius
 
 - One logical cluster, internally divided into **cells** (e.g. ≤ 1,000 nodes, ≤ 1M
   databases), each with its own meta ranges and txlog follower sets. A database lives in one cell;
@@ -281,7 +283,7 @@ tool; safety comes from Raft terms and the manifest epoch CAS.
 - Self-eviction on gray failure (pstore's gray-failure research): no control plane in the
   recovery path.
 
-### 4.10 Branching, backups and point-in-time recovery
+### 4.9 Branching, backups and point-in-time recovery
 
 Immutable SSTs plus txlog segments on S3 give branching and PITR almost free: a branch is a new
 manifest that references the parent's SSTs at a timestamp, then diverges (Neon's model on
@@ -296,8 +298,8 @@ branch roots.
 |---|---|---|
 | Idle databases | 9.9M × 0 requests, ~1 KB catalog each | ~10 GB of S3: **~$0** |
 | Data at rest | 10M × average 100 MB = 1 PB on S3 Standard at $23/TB | **~$23,000** |
-| Txlog replication (v0.2) | 20 TB/day of log × 2 cross-AZ follower copies × $0.02/GB | **~$24,000** |
-| Txlog segments to S3 (v0.2) | 10,000 nodes × 1 PUT per 1–10 s at $0.005/1k | ~$13,000–$130,000, tunable |
+| Txlog replication | 20 TB/day of log × 4 cross-AZ follower copies × $0.02/GB | ~$48,000 uncompressed, **~$12,000–$24,000** with zstd ([decisions](decisions.md) OQ-6) |
+| Txlog segments to S3 | ~10,000 groups × 1 PUT per 1–10 s at $0.005/1k | ~$13,000–$130,000, tunable |
 | *v0.1 alternative:* journal PUTs on Express | 200 journal nodes × 50 batches/s × 3 AZs at $0.00113/1k | ~$90,000 (~$880k at 500 batches/s) |
 | Compute | dominated by instances, as in pstore (92% compute) | sized by QPS |
 
@@ -311,9 +313,9 @@ cost instead. M0 measures both at real commit rates.
 
 | # | Decision | Options | Recommendation | Why |
 |---|---|---|---|---|
-| D1 | Commit log tier | A: shared journal → S3 Express ×3 AZ. B: Raft quorum on NVMe across 3 AZs, one group per node, async to S3 (TiDB X, Neon safekeepers). C: straight to S3 Standard | **B** (v0.2); A is a trait boundary only, not built in v1 ([decisions](decisions.md) OQ-3); durability setting `az_plus_one` (6 voters, 4/6) by default, `az` (3 voters, 2/3) as the cheaper option (v0.3) | 3–5× lower commit latency, no S3 request per commit batch, portable to any cloud; raft-rs makes it integration work. C misses R6 by 10× |
+| D1 | Commit log tier | A: shared journal → S3 Express ×3 AZ. B: Raft quorum on NVMe across 3 AZs, one group per node, async to S3 (TiDB X, Neon safekeepers). C: straight to S3 Standard | **B** (v0.2); A is a trait boundary only, not built in v1 ([decisions](decisions.md) OQ-3); durability setting `az_plus_one` (6 voters, 4/6) by default, `az` (3 voters, 2/3) as the cheaper option (v0.3) | 3–7× lower commit latency, no S3 request per commit batch, portable to any cloud; raft-rs makes it integration work. C misses R6 (≤ 5 ms) by ~20× |
 | D2 | Storage model | rows in ordered KV vs Postgres heap pages | **rows in KV** | density, splitting, no full-page writes, matches every 10M+ system |
-| D3 | Replication unit | Raft per range vs Raft per node txlog + single writer per bucket | **Raft per node txlog; one owner per bucket, epoch-fenced** | S3 replicates data at rest; Raft per range is millions of groups with heartbeats each, Raft per node is 10,000 |
+| D3 | Replication unit | Raft per range vs Raft per node txlog + single writer per bucket | **~one Raft txlog group per node, with its own identity; each bucket owned by one group, epoch-fenced** | S3 replicates data at rest; Raft per range is millions of groups with heartbeats each, ~one per node is ~10,000 |
 | D4 | Timestamps | central oracle (TiDB PD) vs HLC (CockroachDB) vs synchronized clocks (Spanner, DSQL with AWS time sync) | **HLC, with bounded clock offset from AWS Time Sync** | no central hop; offset bound can tighten later |
 | D5 | Concurrency control | pessimistic locks vs OCC (DSQL) | **pessimistic with lock waits, as Postgres** | ORMs and apps assume Postgres's blocking behaviour; DSQL's OCC-only breaks them |
 | D6 | Default isolation | RC / RR / SSI | **READ COMMITTED default, RR and SSI available, never silently downgraded** | Postgres default; TiDB's preview silently maps SERIALIZABLE to RR |

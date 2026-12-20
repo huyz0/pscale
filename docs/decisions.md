@@ -23,7 +23,7 @@ page, `[mem]` background knowledge not re-checked, `[est]` my arithmetic.
 | OQ-10 | **raft-rs + raft-engine** (TiKV, Apache-2.0). Revisit openraft at 1.0 |
 | OQ-11 | Buckets are sized by bytes and load, not member count. **Each node keeps at least 32 buckets**; at most 1,024 members (oss ceiling) |
 | OQ-12 | Recovery after AZ+1 is adopted on the intersection argument below. The TLA+ model in M1 verifies it; it does not decide it |
-| OQ-13 | Accepted: about $16k–$48k a month for four cross-AZ copies, depending on compression |
+| OQ-13 | Accepted: about $12k–$24k a month for four cross-AZ copies compressed ($48k uncompressed) |
 | OQ-14 | **No dedicated log nodes by default.** Endurance cost is negligible at the estimated rates; the role stays a setting |
 
 ## Detail
@@ -60,11 +60,23 @@ bucket after losing it. **Decided:** ownership belongs to the *txlog group*.
   can acknowledge a write to the bucket. Within a group, Raft already guarantees that a deposed
   leader cannot commit, so a leader change inside the group needs no bucket handover.
 - **A cooperative move from group X to group Y:**
-  1. X commits `bucket_close(b, e)`. Any later record for `b` in X's log is rejected when it is
-     applied, so X can acknowledge nothing more for `b`.
-  2. X folds `b` up to the close record. `applied_lsn` now covers every commit X acknowledged.
-  3. The manifest is CAS'd to `{owner_group: Y, epoch: e+1}`.
-  4. Y commits `bucket_open(b, e+1)` and starts serving.
+  1. X stops admitting new transactions on `b` and waits (bounded, then aborts with SQLSTATE
+     40001) for in-flight transactions on `b`, including unresolved intents and open
+     multi-bucket commits, to finish. Small buckets are drained, never migrated with live
+     transactions: OceanBase measured stalls of hundreds of ms migrating > 5,000 active
+     transactions with a transfer ([research/oceanbase.md](research/oceanbase.md)).
+  2. X commits `bucket_close(b, e, max_read_ts)`, carrying the highest timestamp X served a
+     read at for `b`. Any later record for `b` in X's log is rejected when it is applied, so X
+     can acknowledge nothing more for `b`.
+  3. X folds `b` up to the close record. `applied_lsn` now covers every commit X acknowledged.
+  4. The manifest is CAS'd to `{owner_group: Y, epoch: e+1, ts_floor: max_read_ts}`.
+  5. Y commits `bucket_open(b, e+1)`, sets its timestamp-cache floor for `b` to `ts_floor`
+     (so it never commits a write below a read X already served, which would break REPEATABLE
+     READ and SSI: CockroachDB's timestamp-cache rule on lease transfer), and starts serving.
+- **The handover is resumable.** Each step is a logged record or an S3 CAS, so whichever node
+  leads X (or Y) after a crash reads the close record and the manifest and continues from the
+  last completed step; a bucket closed in X but not yet CAS'd to Y is moved on by X's next
+  leader, never reopened by fiat.
 - **A forced move**, when X has lost its quorum after AZ+1: X's tail is recovered first. Recovery
   takes the most up-to-date survivor, through the S3-fenced reconfiguration in
   [design/az-safety-and-reliability.md](design/az-safety-and-reliability.md) §2. That tail is
@@ -75,8 +87,9 @@ bucket after losing it. **Decided:** ownership belongs to the *txlog group*.
 **Why the window is gone**
 - A stale leader of X cannot commit, because that is Raft.
 - X cannot commit for `b` after `bucket_close`, because its log is totally ordered.
-- Y cannot serve `b` before every commit X acknowledged has been folded, because of step 2 or the
+- Y cannot serve `b` before every commit X acknowledged has been folded, because of step 3 or the
   recovery.
+- Y cannot write below a timestamp X already served, because of the floor in step 5.
 
 **Reopen if:** the M1 model checker finds a lost acknowledged commit.
 

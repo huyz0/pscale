@@ -1,6 +1,6 @@
 # AZ safety and reliability
 
-**Status:** proposal v0.3, 2026-12-20. Builds on [txlog-and-buckets.md](txlog-and-buckets.md).
+**Status:** proposal v0.4, 2026-12-20 (v0.3 plus review fixes). Builds on [txlog-and-buckets.md](txlog-and-buckets.md).
 **Asked for by Huy:** "make it AZ safe, and reliable."
 
 Every rule below is written so that it can be checked by a test, a simulator run or a game day,
@@ -37,27 +37,43 @@ pscale does the same.
 
 - **Commit needs 4 of 6** (an ordinary Raft majority of six). The leader plus its in-AZ peer
   plus two replicas in other AZs is enough, so a commit costs one cross-AZ round trip, the same
-  as v0.2's 2-of-3 *(est. ~2–4 ms p99; M0 measures it)*.
+  as v0.2's 2-of-3 *(est. ~1–3 ms p99, target ≤ 5 ms; [decisions](../decisions.md) OQ-1)*.
 - **G1 by counting.** AZ+1 removes at most 3 voters, so 3 survive. Any 4-voter commit quorum
   and any 3 survivors must share at least one voter (4 + 3 > 6), so every acknowledged commit
   is on at least one survivor.
 - **G2.** Losing one AZ removes 2 voters; 4 remain, which is still a quorum, so the group
   elects (if the leader was there) and keeps committing.
-- **After AZ+1** only 3 voters remain: no quorum, so writes to that node's buckets stop rather
-  than risk loss. Recovery is **automatic and safe**: the most up-to-date survivor's log holds
-  every committed entry, because the survivors meet every commit quorum. It becomes leader of a
-  new configuration through a conditional write on the group's config record on S3
-  (`txlog/<node>/config`, `If-Match`), never by a vote that could be split. This is Raft's
-  "unsafe recovery", made safe by the intersection argument and fenced by S3 CAS. **Its proof
-  is the first thing the TLA+ model must cover.**
+- **After AZ+1** only 3 voters remain: no quorum, so writes to that group's buckets stop rather
+  than risk loss. Recovery is automatic, and safe only under these rules:
+  1. **Every** configuration change of the group, normal joint-consensus ones included, also
+     CASes the group's config record on S3 (`txlog/<group_id>/config`: configuration epoch,
+     voter set, highest term). The record is therefore never stale.
+  2. Recovery requires **at least 3 voters of the current configuration**. Fewer than 3 (two AZs
+     lost, or an isolated AZ's 2 voters) is never recovered automatically: 2 + 4 is not > 6, so
+     2 voters may hold none of a commit. That case is an explicit operator data-loss decision.
+  3. Each participating survivor **first persists a promise** to reject appends and votes from
+     the old configuration, and only then reports its log `(last term, last index)`. No 4th
+     acknowledgement can then land after the read.
+  4. The recoverer takes the most up-to-date reported log (it holds every committed entry,
+     because the 3 survivors meet every 4-voter commit quorum), and installs the new
+     configuration by `If-Match` CAS on the config record, with a term above every term
+     reported. Two racing recoverers cannot both win.
+  5. The new configuration is the 3 survivors plus replacement voters added as learners and
+     promoted by joint consensus until it is 6 again. While it has 3 voters its quorum is 2 of 3.
+  6. The new leader serves nothing until **one full lease duration** has passed since the
+     promises, so an old leader holding a valid read lease cannot serve a stale read (§5).
+  This is Raft's "unsafe recovery" made safe by the intersection argument, the promise and the
+  S3 CAS. **The TLA+ model in M1 must check it**, including racing recoverers, a returning old
+  leader, and survivors whose logs differ in length.
 - **The cheaper mode is a setting** (AGENTS.md: a feature with a measured downside is a
   setting). `txlog.durability = az_plus_one` (6 voters, 4/6, **default**) or `az` (3 voters,
   2/3: survives one AZ or one node, not both). `az` halves log traffic across AZs; a tenant tier
   or a dev cluster may choose it knowingly.
 - **Cost of the default** *(est.)*: four cross-AZ copies of the log instead of two, so ~$48k a
-  month instead of ~$24k at 20 TB/day of log, and 2× the follower NVMe writes. The S3 side is
+  month instead of ~$24k at 20 TB/day of uncompressed log (~$12k–$24k with zstd,
+  [decisions](../decisions.md) OQ-6), and 2× the follower NVMe writes. The S3 side is
   unchanged.
-- **Who the followers are.** Each node leads one group and follows five others'. A deployment
+- **Who the followers are.** Each node is the preferred leader of about one group and follows five others'. A deployment
   may move follower duty onto dedicated log nodes (small CPU, big NVMe) when NVMe endurance or
   isolation calls for it. Either way, the follower set is chosen by rendezvous hashing **within
   each AZ**, so it is computed, not stored.
@@ -71,7 +87,7 @@ pscale does the same.
 | P3 | A bucket's owner is the leader of the txlog that holds it, and is in an AZ with healthy capacity | simulator |
 | P4 | Data at rest lives only in S3 **Standard** (multi-AZ); **S3 One Zone-IA is never used**, and S3 Express One Zone holds data only as option A's 3-AZ journal | config validation at boot: a one-zone bucket for SSTs or manifests refuses to start |
 | P5 | S3 traffic goes through an S3 gateway VPC endpoint, never a NAT gateway (pstore D-78: a $116k/month mistake, and NAT is per AZ) | startup assertion |
-| P6 | A node serves clients only from its own AZ's load balancer; reads stay in-AZ | config |
+| P6 | A client connects through its own AZ's load balancer. Snapshot and stale reads are served in-AZ; writes and linearizable reads go to the bucket's group leader, which may be in another AZ | config |
 
 ## 4. Losing an AZ, step by step
 
@@ -79,10 +95,10 @@ pscale does the same.
    Gossip (SWIM + Lifeguard) marks its nodes dead. Nothing waits on a human or a control plane.
 2. **Txlogs.** Every group still has 4 of 6 voters. Groups whose leader was in the lost AZ
    elect a new leader in a surviving AZ within the election timeout.
-3. **Buckets.** Buckets owned by lost nodes are taken over by the new txlog leaders (they
-   already hold the log tail). Ownership moves by `If-Match` CAS on each bucket manifest. Writes
-   to those buckets are held, not failed, for those seconds (opensearch-serverless
-   `write-hold-during-takeover`).
+3. **Buckets.** No bucket moves: buckets are owned by txlog groups, not nodes
+   ([decisions](../decisions.md) OQ-2), so a leader change inside a group needs no manifest
+   change. Writes to those groups' buckets are held, not failed, for the election
+   (opensearch-serverless `write-hold-during-takeover`).
 4. **Reads.** Snapshot and stale reads keep working everywhere: SSTs are on S3 Standard, which
    spans AZs. Surviving nodes' caches are cold for the moved buckets, so the first reads cost
    S3 round trips (pstore: "an AZ loss is a cold-start event, not a data event"). Singleflight
@@ -98,7 +114,7 @@ pscale does the same.
    flapping AZ does not move everything twice.
 
 **Capacity rule (static stability):** each AZ is provisioned so the other two can carry the full
-load, i.e. 1.5× steady-state capacity in every AZ, or 50% headroom. Without it, G2 holds for
+load: provision 1.5× the steady-state load in every AZ, that is, at most ~67% steady utilisation. Without it, G2 holds for
 durability but fails for latency. The roadmap's AZ-loss game day measures whether the headroom
 is enough.
 
@@ -108,11 +124,13 @@ is enough.
   nothing (G5). Leaders inside it step down when they lose their check-quorum. Its clients get
   SQLSTATE 57P03 (cannot connect now) or are redirected; reads there are served only with an
   explicit stale-read option.
-- **Leases for linearizable reads** are node-level and expire before any new leader's lease can
-  start (leader lease < election timeout − max clock offset). Safety of writes never depends on
+- **Leases for linearizable reads** are node-level. A lease is valid for less than the election
+  timeout × (1 − maximum clock drift *rate*), so it expires before any new leader can be elected;
+  recovery after AZ+1 waits one full lease duration before serving (§2). Lease validity depends
+  on drift rate, not on the HLC `max_offset`. Safety of writes never depends on
   leases: Raft terms and manifest CAS fence them.
 - **Clocks.** HLC with AWS Time Sync (or any PTP source); `max_offset` is a setting, default
-  250 ms. A node whose measured offset exceeds 80% of `max_offset` stops serving reads and
+  10 ms where ClockBound is available and 250 ms elsewhere ([decisions](../decisions.md) OQ-7). A node whose measured offset exceeds 80% of `max_offset` stops serving reads and
   steps down. Clock trouble turns into unavailability on one node, never into a wrong answer.
 
 ## 6. Gray failure (G6)
@@ -159,8 +177,7 @@ blocker named. There is no third status.
 
 - R4 is now G1 (AZ+1), met by 6 voters and a 4/6 quorum, the default.
 - D1 keeps the Raft txlog, with `az_plus_one` as the default durability setting.
-- New open questions: OQ-12, the safety proof for S3-CAS-fenced recovery after AZ+1 (§2);
-  OQ-13, cross-AZ cost of 4 follower copies at real commit volumes; OQ-14, whether dedicated
-  log nodes are needed for NVMe endurance at six copies.
+- It raised OQ-12 (recovery safety), OQ-13 (cross-AZ cost) and OQ-14 (dedicated log nodes),
+  all decided in [decisions.md](../decisions.md).
 - The M7 game day runs: lose an AZ; lose an AZ and then one more node; isolate an AZ; slow an AZ
   by 10×; skew one node's clock past `max_offset`.
