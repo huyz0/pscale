@@ -1,0 +1,335 @@
+//! Varints, fixed-width integers, CRC32C and the section envelope
+//! (`payload ‖ codec ‖ crc32c`, [SST format](../../../docs/design/sst-format.md) §2).
+
+use crate::error::{Error, Result};
+use crc_fast::{CrcAlgorithm, Digest};
+
+/// How a section's payload is compressed. The byte is part of the format.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Codec {
+    /// Stored as is.
+    None = 0,
+    /// lz4 block format, for L0 and hot levels.
+    Lz4 = 1,
+    /// zstd, for compacted levels.
+    Zstd = 2,
+}
+
+impl Codec {
+    fn from_byte(b: u8) -> Result<Self> {
+        match b {
+            0 => Ok(Codec::None),
+            1 => Ok(Codec::Lz4),
+            2 => Ok(Codec::Zstd),
+            _ => Err(Error::Corrupt("unknown codec byte")),
+        }
+    }
+}
+
+/// The zstd level for compacted levels: fast enough for compaction, ~3× on row data.
+const ZSTD_LEVEL: i32 = 3;
+/// Bytes the envelope adds after the payload.
+pub const ENVELOPE_TRAILER: usize = 5;
+
+/// CRC32C (Castagnoli) of the concatenation of `parts`.
+pub fn crc32c(parts: &[&[u8]]) -> u32 {
+    let mut d = Digest::new(CrcAlgorithm::Crc32Iscsi);
+    for p in parts {
+        d.update(p);
+    }
+    // The CRC-32 family's value fits the low 32 bits.
+    (d.finalize() & 0xFFFF_FFFF) as u32
+}
+
+/// Appends `v` as LEB128.
+pub fn put_varint(out: &mut Vec<u8>, mut v: u64) {
+    while v >= 0x80 {
+        out.push((v as u8) | 0x80);
+        v >>= 7;
+    }
+    out.push(v as u8);
+}
+
+/// Appends a length-prefixed byte string.
+pub fn put_bytes(out: &mut Vec<u8>, b: &[u8]) {
+    put_varint(out, b.len() as u64);
+    out.extend_from_slice(b);
+}
+
+/// A cursor over a byte slice that refuses to read past its end.
+#[derive(Clone, Copy, Debug)]
+pub struct Cursor<'a> {
+    buf: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> Cursor<'a> {
+    /// A cursor at the start of `buf`.
+    pub fn new(buf: &'a [u8]) -> Self {
+        Cursor { buf, pos: 0 }
+    }
+
+    /// Bytes consumed so far.
+    pub fn pos(&self) -> usize {
+        self.pos
+    }
+
+    /// True once every byte is consumed.
+    pub fn is_empty(&self) -> bool {
+        self.pos == self.buf.len()
+    }
+
+    /// The next `n` bytes.
+    pub fn take(&mut self, n: usize) -> Result<&'a [u8]> {
+        let end = self.pos.checked_add(n).filter(|&e| e <= self.buf.len());
+        let end = end.ok_or(Error::Corrupt("section ends early"))?;
+        let s = &self.buf[self.pos..end];
+        self.pos = end;
+        Ok(s)
+    }
+
+    /// One byte.
+    pub fn u8(&mut self) -> Result<u8> {
+        Ok(self.take(1)?[0])
+    }
+
+    /// A little-endian u16.
+    pub fn u16(&mut self) -> Result<u16> {
+        Ok(u16::from_le_bytes(self.array()?))
+    }
+
+    /// A little-endian u32.
+    pub fn u32(&mut self) -> Result<u32> {
+        Ok(u32::from_le_bytes(self.array()?))
+    }
+
+    /// A little-endian u64.
+    pub fn u64(&mut self) -> Result<u64> {
+        Ok(u64::from_le_bytes(self.array()?))
+    }
+
+    /// A big-endian u64.
+    pub fn u64_be(&mut self) -> Result<u64> {
+        Ok(u64::from_be_bytes(self.array()?))
+    }
+
+    fn array<const N: usize>(&mut self) -> Result<[u8; N]> {
+        let s = self.take(N)?;
+        let mut a = [0u8; N];
+        a.copy_from_slice(s);
+        Ok(a)
+    }
+
+    /// A LEB128 u64.
+    pub fn varint(&mut self) -> Result<u64> {
+        let mut v = 0u64;
+        for shift in (0..64).step_by(7) {
+            let b = self.u8()?;
+            v |= u64::from(b & 0x7F) << shift;
+            if b < 0x80 {
+                if shift == 63 && b > 1 {
+                    break;
+                }
+                return Ok(v);
+            }
+        }
+        Err(Error::Corrupt("varint overflows u64"))
+    }
+
+    /// A varint that must fit a `usize` no larger than `max`.
+    pub fn len(&mut self, max: usize) -> Result<usize> {
+        let v = self.varint()?;
+        usize::try_from(v)
+            .ok()
+            .filter(|&n| n <= max)
+            .ok_or(Error::Corrupt("length out of bounds"))
+    }
+
+    /// A length-prefixed byte string of at most `max` bytes.
+    pub fn bytes(&mut self, max: usize) -> Result<&'a [u8]> {
+        let n = self.len(max)?;
+        self.take(n)
+    }
+}
+
+/// Seals `payload` into an envelope appended to `out`, compressed with `codec` when that saves at
+/// least 1/8 of the bytes. `scratch` is reused between calls.
+pub fn seal(out: &mut Vec<u8>, payload: &[u8], codec: Codec, scratch: &mut Vec<u8>) {
+    let start = out.len();
+    let used = match codec {
+        Codec::None => None,
+        Codec::Lz4 => {
+            scratch.clear();
+            put_varint(scratch, payload.len() as u64);
+            let head = scratch.len();
+            scratch.resize(
+                head + lz4_flex::block::get_maximum_output_size(payload.len()),
+                0,
+            );
+            let n = lz4_flex::block::compress_into(payload, &mut scratch[head..])
+                .expect("buffer sized by get_maximum_output_size");
+            scratch.truncate(head + n);
+            Some(Codec::Lz4)
+        }
+        Codec::Zstd => {
+            scratch.clear();
+            put_varint(scratch, payload.len() as u64);
+            let head = scratch.len();
+            scratch.resize(head + zstd::zstd_safe::compress_bound(payload.len()), 0);
+            let n = zstd::bulk::compress_to_buffer(payload, &mut scratch[head..], ZSTD_LEVEL)
+                .expect("buffer sized by compress_bound");
+            scratch.truncate(head + n);
+            Some(Codec::Zstd)
+        }
+    };
+    let codec = match used {
+        Some(c) if scratch.len() + scratch.len() / 7 <= payload.len() => {
+            out.extend_from_slice(scratch);
+            c
+        }
+        _ => {
+            out.extend_from_slice(payload);
+            Codec::None
+        }
+    };
+    out.push(codec as u8);
+    let crc = crc32c(&[&out[start..]]);
+    out.extend_from_slice(&crc.to_le_bytes());
+}
+
+/// An opened envelope: the payload, borrowed when stored uncompressed.
+#[derive(Debug)]
+pub enum Opened<'a> {
+    /// The payload was stored as is.
+    Borrowed(&'a [u8]),
+    /// The payload was decompressed into a new buffer.
+    Owned(Vec<u8>),
+}
+
+impl Opened<'_> {
+    /// The payload bytes.
+    pub fn bytes(&self) -> &[u8] {
+        match self {
+            Opened::Borrowed(b) => b,
+            Opened::Owned(v) => v,
+        }
+    }
+}
+
+/// Checks an envelope's CRC, then decompresses its payload, refusing one larger than `max`.
+pub fn open(env: &[u8], max: usize) -> Result<Opened<'_>> {
+    if env.len() < ENVELOPE_TRAILER {
+        return Err(Error::Corrupt("envelope shorter than its trailer"));
+    }
+    let (body, crc) = env.split_at(env.len() - 4);
+    let want = u32::from_le_bytes([crc[0], crc[1], crc[2], crc[3]]);
+    if crc32c(&[body]) != want {
+        return Err(Error::Checksum);
+    }
+    let (payload, codec) = body.split_at(body.len() - 1);
+    match Codec::from_byte(codec[0])? {
+        Codec::None => Ok(Opened::Borrowed(payload)),
+        c => {
+            let mut cur = Cursor::new(payload);
+            let n = cur.len(max)?;
+            let src = &payload[cur.pos()..];
+            let mut v = vec![0u8; n];
+            let got = if c == Codec::Lz4 {
+                lz4_flex::block::decompress_into(src, &mut v).map_err(|_| Error::Corrupt("lz4"))?
+            } else {
+                zstd::bulk::decompress_to_buffer(src, &mut v).map_err(|_| Error::Corrupt("zstd"))?
+            };
+            if got != n {
+                return Err(Error::Corrupt("decompressed length differs"));
+            }
+            Ok(Opened::Owned(v))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn varints_round_trip_at_every_width() {
+        let mut out = Vec::new();
+        let vals = [0, 1, 127, 128, 300, u32::MAX as u64, u64::MAX];
+        for v in vals {
+            put_varint(&mut out, v);
+        }
+        let mut c = Cursor::new(&out);
+        for v in vals {
+            assert_eq!(c.varint().unwrap(), v);
+        }
+        assert!(c.is_empty());
+        assert!(Cursor::new(&[0xFF; 11]).varint().is_err());
+        assert!(
+            Cursor::new(&[0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x02])
+                .varint()
+                .is_err()
+        );
+        assert!(Cursor::new(&[0x80]).varint().is_err());
+    }
+
+    #[test]
+    fn envelopes_round_trip_and_detect_any_flip() {
+        let payload: Vec<u8> = (0..4000u32).map(|i| (i % 7) as u8).collect();
+        let mut scratch = Vec::new();
+        for codec in [Codec::None, Codec::Lz4, Codec::Zstd] {
+            let mut env = Vec::new();
+            seal(&mut env, &payload, codec, &mut scratch);
+            assert_eq!(open(&env, 1 << 20).unwrap().bytes(), &payload[..]);
+            if codec != Codec::None {
+                assert!(env.len() < payload.len() / 2, "{codec:?} compressed");
+            }
+            for i in 0..env.len() {
+                let mut bad = env.clone();
+                bad[i] ^= 0x10;
+                assert!(open(&bad, 1 << 20).is_err(), "{codec:?} flip at {i}");
+            }
+        }
+    }
+
+    #[test]
+    fn incompressible_payloads_stay_raw() {
+        let mut x = 0x1234_5678_9abc_def0u64;
+        let payload: Vec<u8> = (0..1000)
+            .map(|_| {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                x as u8
+            })
+            .collect();
+        let mut env = Vec::new();
+        seal(&mut env, &payload, Codec::Zstd, &mut Vec::new());
+        assert_eq!(env[payload.len()], Codec::None as u8);
+        assert!(matches!(open(&env, 10).unwrap(), Opened::Borrowed(_)));
+    }
+
+    #[test]
+    fn open_refuses_short_unknown_and_oversized() {
+        assert!(open(&[1, 2], 10).is_err());
+        let mut env = vec![9, 9, 9, 7];
+        let crc = crc32c(&[&env]);
+        env.extend_from_slice(&crc.to_le_bytes());
+        assert!(matches!(open(&env, 10), Err(Error::Corrupt(_))));
+        let payload = vec![0u8; 5000];
+        let mut env = Vec::new();
+        seal(&mut env, &payload, Codec::Lz4, &mut Vec::new());
+        assert!(open(&env, 100).is_err());
+    }
+
+    #[test]
+    fn cursor_refuses_reads_past_the_end() {
+        let mut c = Cursor::new(&[1, 2, 3]);
+        assert!(c.u32().is_err());
+        assert_eq!(c.u16().unwrap(), 0x0201);
+        assert!(c.take(2).is_err());
+        let mut out = Vec::new();
+        put_bytes(&mut out, b"abc");
+        assert!(Cursor::new(&out).bytes(2).is_err());
+        assert_eq!(Cursor::new(&out).bytes(3).unwrap(), b"abc");
+    }
+}
