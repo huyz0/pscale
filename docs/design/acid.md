@@ -16,8 +16,8 @@ arithmetic.
 
 | Transaction | How common | Commit protocol | Round trips on the commit path |
 |---|---|---|---|
-| Touches one bucket (any transaction of a pooled database; most of a large one's) | almost all | **one-phase commit**: one commit record in the group's txlog | one 4-of-6 quorum append |
-| Touches several buckets of one dedicated (large) database | rare | **2PC with participant-as-coordinator** (OceanBase 4.x) | prepares in parallel: one quorum append per participant, answered when all are durable |
+| Touches one txlog group (any transaction of a pooled database; most of a large one's, since its buckets share a group while they fit) | almost all | **one-phase commit**: one commit record in the group's txlog | one 4-of-6 quorum append |
+| Touches several txlog groups (only a database that has outgrown one group) | rare | **2PC with participant-as-coordinator** (OceanBase 4.x) | prepares in parallel: one quorum append per participant, answered when all are durable |
 | Touches two databases | never | Postgres forbids it; so does pscale | — |
 
 Large databases are placed so their buckets share one txlog group while they fit (§5), which
@@ -25,17 +25,26 @@ turns most of their transactions into the first row too.
 
 ## 2. Atomicity
 
-### 2.1 One bucket: one record
+### 2.1 One group: one record
 
-A transaction's writes are buffered on the leader as intents (visible only to itself) and
-committed by appending **one** commit record `(bucket, epoch, txn_id, commit_ts, write set)`.
+A transaction's writes are buffered on the leader as intents and committed by appending **one**
+commit record `(txn_id, commit_ts, [(bucket, epoch)], write set)`; each bucket's epoch is checked
+at apply, so a record for a bucket that has since moved is rejected whole.
+
+**Intents are not invisible to readers that could miss them.** A reader that meets an intent
+whose transaction is committing or prepared, with a timestamp at or below the reader's, waits for
+its outcome instead of skipping it (OceanBase's "lock for read", [research/oceanbase.md](../research/oceanbase.md)
+§3.2); otherwise a commit could land below a snapshot that has already been read.
 The record is either in the quorum log or not; replay applies it whole or not at all. This is
 OceanBase's 1PC for a single log stream `[src]`.
 
 **Large transactions** (bulk loads, big `UPDATE`s) must not need one huge record: past
 64 MiB *(setting)* the leader logs the write set in chunks ahead of commit (OceanBase writes redo
 before commit `[src]`), and the commit record names the chunks. An aborted transaction's chunks
-are skipped at replay and folded away. Memory for open write sets is reserved before
+are skipped at replay and folded away. Logged chunks pin log truncation, so an open transaction
+may hold at most 1 GiB of chunks or 1 hour *(settings)* before it is aborted with SQLSTATE 53400,
+which bounds how far a long transaction can hold back checkpoints. Memory for open write sets is
+reserved before
 allocation and spills to NVMe, so transaction size is bounded by disk, not RAM.
 
 **Savepoints and subtransactions** are sub-ids inside the write set; `ROLLBACK TO SAVEPOINT`
@@ -54,10 +63,16 @@ pscale adopts it with these rules:
   `(txn_id, participants, prepare_ts)`. The commit timestamp is `max(prepare_ts)` over
   participants (§4).
 - **Outcome by status, not by a coordinator record**: a transaction is committed iff every
-  participant has a durable prepare. Anyone who finds a dangling intent asks the participants;
-  a participant that lost its state answers **"unknown", never "no"**, and outcomes are kept
-  for a retention window to answer late questions (OceanBase keeps 30 min `[src]`). This is the
-  same idea as CockroachDB's parallel commits (implicitly committed when all writes are durable).
+  participant has a durable prepare. Every intent carries the participant list, so anyone who
+  finds a dangling intent can ask all participants.
+- **Abort is made durable before it is answered.** A participant with no prepare for the
+  transaction answers "no" only after durably logging `abort(txn_id)`; it then rejects any
+  prepare for that transaction that arrives later, so a delayed prepare cannot turn an abort into
+  a commit (CockroachDB's push that prevents a late write, in log form). A participant past its
+  retention window for an old transaction answers **"unknown"**, never "no"; outcomes are kept
+  for a retention window to answer late questions (OceanBase keeps 30 min `[src]`). This is
+  CockroachDB's parallel commits idea (implicitly committed when all writes are durable) with
+  OceanBase's participant-as-coordinator.
 - **Participants are groups, not buckets.** Several buckets in one group are one participant,
   so a group's prepare is one append (OceanBase's lesson: per-partition participants reached
   7.5 s commits at 10,000 participants; per-log-stream stayed ~60 ms `[src]`).
@@ -82,24 +97,31 @@ the versioned-schema technique (F1, CockroachDB) so readers on the previous vers
 
 OceanBase relies on GTS, a per-tenant timestamp service, and waits for it to pass the commit
 version `[src]`. A service per database is impossible at 10M databases, and one shared service
-is a central hop. Paetica's rule removes it: **a transaction on one log stream needs no global
-timestamp** `[src]`.
+is a central hop. OceanBase's stand-alone mode (Paetica) needs no GTS because one log stream
+orders everything `[src]`; distributed OceanBase 1PC still uses GTS and a commit wait `[src]`.
+pscale's equivalent of stand-alone is **a database wholly inside one txlog group**, which is every
+pooled database.
 
 - **The group leader is the timestamp authority for its buckets.** Commit timestamp
   `= max(HLC now, highest timestamp read or written on the keys, ts_floor) + ε`. Every
-  transaction of a pooled database is ordered by one leader, so pscale gives Postgres's
-  guarantee, a single real-time order, **with no clock assumption in steady state**.
+  transaction of a database inside one group is ordered by one leader, so pscale gives
+  Postgres's guarantee, a single real-time order, **with no clock assumption in steady state**.
 - **Leader changes keep the order.** The old leader may have served reads at timestamps it never
-  logged, so a new leader starts its clock above the old leader's lease expiry and serves
-  nothing before that (CockroachDB's rule on lease change). Only here does correctness lean on a
+  logged, so the old leader refuses reads at timestamps at or above its lease expiry, and a new
+  leader starts its clock above that expiry and serves nothing before it (CockroachDB's rule on
+  lease change). Only here does correctness lean on a
   clock, and only on bounded drift *rate* over one lease, as in
   [AZ safety](az-safety-and-reliability.md) §5.
-- **Across groups** (only multi-bucket transactions of large databases): the commit timestamp
-  is the max over participants' prepare timestamps; reads use HLC with an uncertainty window of
-  `max_offset` (10 ms with ClockBound, [decisions](../decisions.md) OQ-7) and restart when they
-  see a value inside it, as CockroachDB does. That is serializable and linearizable per key.
-  Strict real-time order across groups is a setting (`commit_wait`, off by default): the commit
-  waits out `max_offset` before replying, as Spanner does.
+- **Databases spread over several groups** (only those that outgrew one): every transaction of
+  such a database, single-group ones included, reads with HLC and an uncertainty window of
+  `max_offset` (10 ms with ClockBound, [decisions](../decisions.md) OQ-7) and restarts when it
+  sees a value inside it, as CockroachDB does. A cross-group commit's timestamp is the max of
+  the participants' prepare timestamps.
+- **Real-time order across groups is on by default** (`commit_wait = on` for multi-group
+  databases): a commit waits until ClockBound's earliest possible time passes its timestamp
+  before replying, as Spanner does. With ClockBound's typical bound (< 40 µs `[src]`) the wait
+  is usually well under a millisecond. Turning it off allows causal reverse between unrelated
+  transactions, which Postgres never shows; it is then a documented difference, not a silent one.
 - **Handover keeps order**: a bucket moving between groups carries the highest timestamp read
   (`ts_floor`, [decisions](../decisions.md) OQ-2), so the new group never commits below it.
 
@@ -108,19 +130,24 @@ timestamp** `[src]`.
 | Level | Postgres semantics | pscale implementation |
 |---|---|---|
 | **READ COMMITTED** (default, as Postgres) | each statement sees a fresh snapshot; an `UPDATE` that meets a row changed by a concurrent committed transaction waits for its lock, then re-evaluates its `WHERE` against the newest version (EvalPlanQual) | per-statement read timestamp; row lock queue on the leader; on conflict, wait, then re-read the latest committed version and re-check the predicate, as Postgres does |
-| **REPEATABLE READ** | snapshot isolation; a write to a row changed since the snapshot fails with `40001` (first updater wins) | transaction-wide read timestamp; same first-updater-wins rule; this is also what OceanBase calls serializable `[src]` |
-| **SERIALIZABLE** | SSI (Cahill; Ports and Grittner, VLDB 2012): SIREAD locks track reads, dangerous rw-antidependency structures abort with `40001` | **within a group: Postgres's SSI algorithm itself**, on the leader, in memory, because every transaction of the buckets is there; **across groups**: CockroachDB-style serializable timestamp ordering (timestamp cache plus read refresh), so cross-group serializable transactions are correct but may abort in different cases than Postgres would |
+| **REPEATABLE READ** | snapshot isolation; a write to a row changed by a concurrent transaction waits for that transaction, and fails with `40001` only if it commits (first updater wins) | transaction-wide read timestamp; the same wait-then-fail rule; this is also what OceanBase calls serializable `[src]` |
+| **SERIALIZABLE** | SSI (Cahill; Ports and Grittner, VLDB 2012): SIREAD locks track reads, dangerous rw-antidependency structures abort with `40001` | chosen **per database, not per group**: a database wholly inside one group runs **Postgres's SSI algorithm itself**, on the leader, in memory; a database spread over several groups runs **CockroachDB-style serializable timestamp ordering** (timestamp cache plus read refresh) for every serializable transaction. Mixing the two in one database would be unsound, since SSI's serial order is not commit-timestamp order. Multi-group databases are serializable but may abort in different cases than Postgres would |
 
 - **Never silently downgraded.** `SET TRANSACTION ISOLATION LEVEL SERIALIZABLE` gets
   serializable or an error (TiDB's Postgres preview maps it to REPEATABLE READ silently
   `[src, research/tidb-cockroachdb.md]`; OceanBase's "serializable" is SI `[src]`).
 - **SSI state** (SIREAD locks, conflict graph) lives in leader memory with Postgres's
-  summarisation to bound it. On a leader change, in-flight serializable transactions on the
-  group are aborted with `40001`, which Postgres applications already retry.
+  summarisation to bound it.
+- **A leader change aborts in-flight transactions, not sessions.** Intents, row locks and SSI
+  state of open transactions live on the leader, so on a leader change every open transaction
+  on that group fails with `40001`, which Postgres applications already retry. Committed
+  transactions are never lost. Sessions live on the gateway and SQL nodes, not the leader, so
+  connections survive. Planned leader moves (deploys) drain first: new transactions go to the
+  next leader while open ones finish, so a rolling deploy aborts nothing.
 - **Locks**: `SELECT ... FOR UPDATE | NO KEY UPDATE | SHARE | KEY SHARE`, `NOWAIT`,
-  `SKIP LOCKED`, `LOCK TABLE`, and advisory locks (session and transaction) live in the leader's
-  lock table. A lock held by a session dies with the session, as in Postgres; a leader change
-  ends sessions on the group, so no lock outlives its holder.
+  `SKIP LOCKED`, `LOCK TABLE`, and transaction-level advisory locks live in the leader's lock
+  table. **Session-level advisory locks are logged** (acquire and release are small txlog
+  records), so they survive a leader change, and die with their session, as in Postgres.
 - **Deadlocks**: a wait-for graph on each leader catches all deadlocks of a pooled database
   (Postgres's `deadlock_timeout` behaviour); for cross-group waits, edge-chasing probes.
 - **Sequences** behave as Postgres's: non-transactional, cached per session, gaps allowed.
@@ -136,11 +163,17 @@ timestamp** `[src]`.
 
 ## 6. Durability
 
-- `COMMIT` returns after the commit record is on NVMe in 4 of 6 voters across 3 AZs
-  ([AZ safety](az-safety-and-reliability.md)).
-- `synchronous_commit = off` (Postgres's own setting, per transaction) returns after the
-  leader has appended locally, with the same trade-off Postgres documents: a crash can lose the
-  last few milliseconds, never corrupt. `remote_write` maps to "leader plus its in-AZ peer".
+- `COMMIT` returns after the commit record is on NVMe in 4 of 6 voters, which span at least
+  2 AZs ([AZ safety](az-safety-and-reliability.md)).
+- Postgres's own per-transaction `synchronous_commit` maps as follows; anything weaker than `on`
+  can lose a recent commit on a crash **or on a leader change**, never corrupt:
+
+  | Postgres value | pscale returns after |
+  |---|---|
+  | `on`, `remote_apply` (default) | 4 of 6 voters have fsynced |
+  | `remote_write` | the leader has fsynced and its in-AZ peer has received the record |
+  | `local` | the leader has fsynced |
+  | `off` | the leader has appended, before fsync |
 - Checkpointed data is on S3 Standard with versioning; point-in-time restore works from txlog
   segments.
 
@@ -177,5 +210,6 @@ These join the M2 to M4 exit criteria in the proposal.
 **Witness replicas as a cost option.** OceanBase's arbitration member votes in leader election
 and membership changes but never accepts log entries, and cannot lead `[src]`. A pscale
 setting `txlog.durability = az_witness` (2 voters in AZ a, 2 in AZ b, 1 witness in AZ c)
-halves cross-AZ log copies per commit (from 4 to 2), survives the loss of any one AZ, but not
-AZ+1: the default stays `az_plus_one`. Decided in [decisions.md](../decisions.md) as OQ-15.
+halves cross-AZ log copies per commit (from 4 to 2) and loses no data when any one AZ is lost,
+but writes pause until the arbitration timeout after losing a log AZ, durability is single-AZ
+until re-replication, and it does not survive AZ+1: the default stays `az_plus_one`. Decided in [decisions.md](../decisions.md) as OQ-15.

@@ -25,7 +25,7 @@ page, `[mem]` background knowledge not re-checked, `[est]` my arithmetic.
 | OQ-12 | Recovery after AZ+1 is adopted on the intersection argument below. The TLA+ model in M1 verifies it; it does not decide it |
 | OQ-13 | Accepted: about $12k–$24k a month for four cross-AZ copies compressed ($48k uncompressed) |
 | OQ-15 | A witness layout (2 + 2 voters + 1 arbitration member) is a cheaper durability setting, `az_witness`; the default stays `az_plus_one` |
-| OQ-16 | SERIALIZABLE is Postgres's own SSI within a txlog group; across groups, timestamp-ordered serializability (CockroachDB-style), documented as aborting in different cases |
+| OQ-16 | SERIALIZABLE is chosen per database: Postgres's own SSI for a database inside one txlog group; timestamp-ordered serializability (CockroachDB-style) for a database spread over several, documented as aborting in different cases |
 | OQ-14 | **No dedicated log nodes by default.** Endurance cost is negligible at the estimated rates; the role stays a setting |
 
 ## Detail
@@ -294,19 +294,25 @@ never accepts log entries and cannot lead; layouts 2F+1A and 4F+1A; after `arbit
 
 **Decision:** offer `txlog.durability = az_witness`: 2 log voters in each of two AZs and one
 witness in the third. Majority is 3 of 5, so a commit needs 3 of the 4 log voters, at least one
-in the other log AZ: **2 cross-AZ copies per commit instead of 4**. It survives any one AZ
-(losing a log AZ leaves 2 log voters + the witness, a majority whose log holds every commit), but
-not AZ+1, so `az_plus_one` stays the default. Cheaper than `az_plus_one`, safer than `az` against
-a single node loss during an AZ outage of the witness AZ.
+in the other log AZ: **2 cross-AZ copies per commit instead of 4**. Any two log voters meet
+every 3-of-4 commit set, so a witness vote can never elect a leader with an incomplete log, and
+losing either log AZ leaves a log holding every commit: **no data loss from one AZ**. But writes
+stop when a log AZ is lost (2 log voters cannot make 3), until the arbitration timeout degrades
+the quorum to the surviving AZ's 2 voters; from then until re-replication every commit sits in
+one AZ, and one more node loss can lose data. The witness persists its term, vote and
+configuration. Not AZ+1, so `az_plus_one` stays the default.
 
 **Reopen if:** M0 shows cross-AZ log traffic is a top-3 cost line.
 
 ### OQ-16: SERIALIZABLE across txlog groups
 
-**Decision:** within a group, run Postgres's SSI algorithm unchanged (all the group's
-transactions are on one leader). Across groups, which only large databases reach, use
-serializable timestamp ordering with a timestamp cache and read refresh (CockroachDB's
-approach); it is serializable but aborts in different situations than Postgres's SSI.
+**Decision:** chosen per database, never per group, because SSI's serial order is not the
+commit-timestamp order and mixing the two in one database would miss cycles. A database inside
+one group runs Postgres's SSI algorithm unchanged (all its transactions are on one leader). A
+database spread over several groups, which only large databases reach, runs serializable
+timestamp ordering with a timestamp cache and read refresh (CockroachDB's approach) for every
+serializable transaction; it is serializable but aborts in different situations than Postgres's
+SSI. A database moving from one group to several switches at a quiesce point.
 Documented as a known difference, never as a downgrade. Details in
 [design/acid.md](design/acid.md) §4.
 

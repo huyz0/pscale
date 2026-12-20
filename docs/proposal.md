@@ -52,10 +52,12 @@ the first milestone exists to measure it.
 5. **Full ACID with Postgres's semantics** ([design/acid.md](design/acid.md)). A Postgres
    transaction never spans databases, and a small database lives whole in one bucket of one
    txlog group, so almost every transaction is a **one-phase commit: one quorum append**, with
-   the group leader as timestamp authority (no timestamp service, no clock assumption).
+   the group leader as timestamp authority (no timestamp service, and no clock assumption in
+   steady state for a database inside one group).
    Transactions across groups (large databases only) use OceanBase 4.x's 2PC, answered once all
    prepares are durable. READ COMMITTED by default with Postgres's re-check rule, REPEATABLE READ
-   as snapshot isolation, SERIALIZABLE as Postgres's own SSI within a group; never silently
+   as snapshot isolation, SERIALIZABLE as Postgres's own SSI for a database inside one group;
+   never silently
    downgraded. Proven against Postgres's own isolation test suite, Hermitage and Elle.
 6. **One process per node, many threads.** Tokio for network and S3 I/O, a pinned
    morsel-driven worker pool for execution (the Umbra/CedarDB model), a connection is a task
