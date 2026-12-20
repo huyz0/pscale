@@ -1,0 +1,131 @@
+{
+  "label": "rustfs-1.0.1",
+  "cases": [
+    {
+      "case": "create_absent",
+      "expected": "200",
+      "observed": "200",
+      "agrees": true,
+      "aws_doc": "conditional-writes: If-None-Match succeeds when no object exists"
+    },
+    {
+      "case": "create_present",
+      "expected": "412",
+      "observed": "412, body kept=True",
+      "agrees": true,
+      "aws_doc": "conditional-writes: If-None-Match returns 412 when the key exists"
+    },
+    {
+      "case": "cas_match",
+      "expected": "200, new ETag",
+      "observed": "200, etag changed=True",
+      "agrees": true,
+      "aws_doc": "conditional-writes: If-Match succeeds when the ETag matches"
+    },
+    {
+      "case": "cas_stale",
+      "expected": "412",
+      "observed": "412, body kept=True",
+      "agrees": true,
+      "aws_doc": "conditional-writes: If-Match returns 412 when the ETag differs"
+    },
+    {
+      "case": "cas_missing",
+      "expected": "404",
+      "observed": "404",
+      "agrees": true,
+      "aws_doc": "conditional-writes: If-Match on a missing key returns 404"
+    },
+    {
+      "case": "race_create_16",
+      "expected": "exactly one 200; the rest 412 (or 409)",
+      "observed": "200,412,412,412,412,412,412,412,412,412,412,412,412,412,412,412",
+      "agrees": true,
+      "aws_doc": "conditional-writes: of concurrent conditional writes the first to finish wins"
+    },
+    {
+      "case": "race_cas_16",
+      "expected": "exactly one 200; the rest 412 (or 409)",
+      "observed": "200,412,412,412,412,412,412,412,412,412,412,412,412,412,412,412",
+      "agrees": true,
+      "aws_doc": "conditional-writes: of concurrent conditional writes the first to finish wins"
+    },
+    {
+      "case": "read_after_write",
+      "expected": "GET returns the new bytes; HEAD ETag equals the PUT's",
+      "observed": "body new=True, etag equal=True",
+      "agrees": true,
+      "aws_doc": "S3 consistency model: strong read-after-write for PUT and DELETE"
+    },
+    {
+      "case": "ranged_get",
+      "expected": "206 with exactly the requested bytes",
+      "observed": "206, 32 bytes",
+      "agrees": true,
+      "aws_doc": "GetObject: Range header, RFC 9110"
+    },
+    {
+      "case": "range_past_end",
+      "expected": "416",
+      "observed": "416",
+      "agrees": true,
+      "aws_doc": "GetObject: a range starting past the end is unsatisfiable"
+    },
+    {
+      "case": "get_if_none_match",
+      "expected": "304",
+      "observed": "304",
+      "agrees": true,
+      "aws_doc": "GetObject: If-None-Match with the current ETag"
+    },
+    {
+      "case": "get_if_match_stale",
+      "expected": "412",
+      "observed": "412",
+      "agrees": true,
+      "aws_doc": "GetObject: If-Match with a stale ETag"
+    },
+    {
+      "case": "multipart_etag",
+      "expected": "ETag ends in -2 for two parts",
+      "observed": "200, \"e5a8c5272b26fc10581a21089559b006-2\"",
+      "agrees": true,
+      "aws_doc": "Checking object integrity: a multipart ETag is not an MD5 of the object and ends in -<parts>"
+    },
+    {
+      "case": "multipart_if_none_match_present",
+      "expected": "412",
+      "observed": "412, body kept=True",
+      "agrees": true,
+      "aws_doc": "conditional-writes: CompleteMultipartUpload with If-None-Match fails when the key exists"
+    },
+    {
+      "case": "multipart_in_progress_invisible",
+      "expected": "PUT 200 while an upload is open, then its completion 412",
+      "observed": "PUT 200, complete 412, body kept=True",
+      "agrees": true,
+      "aws_doc": "conditional-writes: in-progress multipart uploads are invisible to the condition; the completion is checked"
+    },
+    {
+      "case": "versioned_delete_marker_is_absent",
+      "expected": "200",
+      "observed": "delete 204, then 200",
+      "agrees": true,
+      "aws_doc": "conditional-writes: on a versioned bucket If-None-Match sees only the current version; a delete marker is absent"
+    },
+    {
+      "case": "delete_then_create",
+      "expected": "204 then 200",
+      "observed": "204 then 200",
+      "agrees": true,
+      "aws_doc": "conditional-writes: If-None-Match succeeds once the key is deleted"
+    },
+    {
+      "case": "list_after_put",
+      "expected": "the new key is listed",
+      "observed": "listed=True",
+      "agrees": true,
+      "aws_doc": "S3 consistency model: LIST is strongly consistent"
+    }
+  ]
+}

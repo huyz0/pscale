@@ -229,8 +229,9 @@ spent only when a filter is not resident (a new node or a lost NVMe).
 | runtime queuing and apply | 0.3 | 0.3 |
 | **total** | **≈ 2.8** | **≈ 4.4** |
 
-The fsync tail is the risk: a gate holds fsync p99.9 ≤ 0.5 ms under the NFR-T1 adversary mix. M0
-measures every line; the measured distributions then become the simulator's latency profiles.
+The fsync tail is the risk: a gate holds fsync p99.9 ≤ 0.5 ms under the NFR-T1 adversary mix. M0.2
+measures every line; until hardware exists the simulator's latency profiles are sourced from
+published figures ([substrate](design/substrate.md), OQ-41), and M0.2 replaces them with measured ones.
 
 **Hot rows:** a row lock is held across a quorum commit, so one hot row peaks at about 200–500
 updates a second, against 5–10k on a single Postgres (est.). This is documented, reported per
@@ -616,7 +617,7 @@ The full design is in [design/security.md](design/security.md). This is its summ
 
 | # | Risk | Why it matters | Mitigation and early signal |
 |---|---|---|---|
-| 1 | Commit p99 misses 5 ms on real AZ links | R6 and the positioning against DSQL | M0 measures the §5.3 budget line by line; fsync p99.9 gate; own NVMe namespace |
+| 1 | Commit p99 misses 5 ms on real AZ links | R6 and the positioning against DSQL | M0.2 measures the §5.3 budget line by line; fsync p99.9 gate; own NVMe namespace |
 | 2 | Postgres compatibility long tail | adoption | the driver and ORM gate with ≤ 2% failure lists; differential fuzzing from M3 |
 | 3 | One shared process: a bug, poison record or noisy tenant affects thousands | blast radius | §8.2 containment; NFR-A9; buggify panic injection; the NFR-T1 gate |
 | 4 | Leader CPU after an AZ loss | availability exactly when it matters | ≤ 2 led groups per node; ≤ 60% per AZ; the max-CPU simulator check |
