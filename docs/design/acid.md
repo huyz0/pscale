@@ -42,7 +42,8 @@ OceanBase's 1PC for a single log stream `[src]`.
 64 MiB *(setting)* the leader logs the write set in chunks ahead of commit (OceanBase writes redo
 before commit `[src]`), and the commit record names the chunks. An aborted transaction's chunks
 are skipped at replay and folded away. Logged chunks pin log truncation, so an open transaction
-may hold at most 1 GiB of chunks or 1 hour *(settings)* before it is aborted with SQLSTATE 53400,
+may hold at most 256 MiB of chunks or 15 minutes in a pooled database, and 1 GiB or 1 hour in a
+dedicated one *(settings, [requirements](../requirements.md) FR-X7)*, before it is aborted with SQLSTATE 54000,
 which bounds how far a long transaction can hold back checkpoints. Memory for open write sets is
 reserved before
 allocation and spills to NVMe, so transaction size is bounded by disk, not RAM.

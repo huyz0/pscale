@@ -1,0 +1,438 @@
+# pscale: requirements
+
+**Status:** v1.1, 2026-12-20. This is the full list of what pscale must do (functional) and how
+well it must do it (non-functional). Each requirement has a priority, a comparison with the
+field, and the check that proves it. v1.0 was reviewed by two independent reviewers, one on
+Postgres compatibility and one on systems feasibility. Their 58 findings were decided and folded
+in, and §5 records what changed. The headline numbers R1 to R10 in [proposal §2](proposal.md)
+stay, and each maps to a row here.
+
+**Evidence:**
+- [research/postgres-feature-inventory.md](research/postgres-feature-inventory.md): what core
+  Postgres offers, how much each feature is used, and how hard it is for pscale.
+- [research/pg-compatible-systems-compared.md](research/pg-compatible-systems-compared.md): what
+  CockroachDB, YugabyteDB, Aurora (including Limitless and DSQL), Spanner's Postgres interface,
+  AlloyDB, Neon and Citus support and what they cut.
+- [research/nonfunctional-benchmarks.md](research/nonfunctional-benchmarks.md): published SLAs,
+  limits, latencies and prices.
+
+Facts marked `[mem]` in those notes are unverified. No requirement rests on one alone.
+
+## 0. How to read this
+
+**Priority**
+
+| Priority | Meaning |
+|---|---|
+| **v1** | Required for general availability (GA). A missing v1 item blocks the release |
+| **v1.x** | Committed for the releases after GA, in the order listed. The design must not preclude it |
+| **v2** | Wanted later. The design keeps room for it, and it is not scheduled |
+| **No** | Deliberately not built, with the reason. Only the named evidence reopens it |
+
+**Field codes**
+
+- **Systems:** PG = core Postgres 17/18, CRDB = CockroachDB, YB = YugabyteDB, DSQL = Aurora DSQL,
+  Span = Spanner's Postgres interface, Aur = Aurora PostgreSQL, Neon = Neon.
+- **Support:** Y = yes, P = partial, N = no.
+
+**Checks.** A requirement is done only when its check exists and passes (the spec-first rule of
+pstore and opensearch-serverless). A check is one of these:
+- a named upstream test file or suite;
+- a gate;
+- a simulator scenario run over ≥ 1,000 seeds, which is how a p99 is established;
+- a milestone measurement (M0 to M7, [proposal §10](proposal.md)), which confirms what the
+  simulator found;
+- a model check.
+
+**Terms**
+
+- **Project:** an account's set of databases. It scopes roles, `CREATEDB` and network policy.
+- **Idle database:** no open sessions, no writes, no scheduled job due within 1 h, and no
+  replication slot holding history past its retention. An idle database makes 0 S3 requests and
+  holds 0 RAM and 0 tasks. Its metadata may stay resident on NVMe.
+- **Pooled** and **dedicated:** the two tenancy tiers ([routing](design/routing-and-scale-out.md) §4.1).
+
+**Decision rule.** The field shows which cuts lose customers and which are tolerated
+([comparison §3–4](research/pg-compatible-systems-compared.md)).
+- **Cuts that lose customers:** non-atomic DDL, missing triggers and PL/pgSQL, retry errors in
+  apps written for READ COMMITTED, missing extensions, transaction caps, lost session state.
+- **Cuts users tolerate:** C extensions, superuser, large objects, XML, XA, rules, GiST,
+  gap-free sequences.
+
+pscale builds the first list in v1, wherever a database that lives in one txlog group makes it
+cheap, and cuts the second.
+
+---
+
+## 1. Positioning in one table
+
+| Area | PG | CRDB | YB | DSQL | Span | Aur | Neon | **pscale** |
+|---|---|---|---|---|---|---|---|---|
+| Databases per cluster | 10s–1,000s | thousands `[mem]` | 100s–1,000s `[mem]` | **1** | 100 per instance `[mem]` | 1,000s | one compute each | **10,000,000** |
+| Idle database cost | a process and RAM | low | nodes | storage | nodes | ~15 s resume | resume in a few hundred ms; session state lost | **zero compute; ≤ 100 ms first query; session state kept** |
+| Default isolation | RC | SERIALIZABLE | RC | RR (fixed) | SERIALIZABLE | RC | RC | **RC with Postgres's re-check rule** |
+| DDL in transactions | Y | P | P (off by default) | N (1 per txn) | N | Y | Y | **Y, fully atomic** |
+| Triggers | Y | P | P | docs and blog disagree | N | Y | Y | **Y** |
+| PL/pgSQL | Y | P | Y | docs and blog disagree | N | Y | Y | **Y** |
+| LISTEN/NOTIFY, session advisory locks | Y | N | P | N | N | Y | lost on suspend | **Y** |
+| Transaction cap | none | guardrails | none | 3,000 rows, 10 MiB, 5 min | 80k mutations `[mem]` | none | none | **no row cap; size and duration are settings** |
+| Write scale-out | N | Y | Y | Y | Y | N | N | **Y, one writer per bucket** |
+| PITR, branching | archive, N | Y, N | Y, N | Y, N | Y, N | Y, clone | Y, Y | **to any commit; branch in ≤ 1 s** |
+| Licence | PostgreSQL | source-available | Apache-2.0 | proprietary | proprietary | proprietary | Apache-2.0 | **Apache-2.0** |
+
+---
+
+## 2. Functional requirements
+
+### 2.1 Wire protocol, connections and sessions (FR-W)
+
+| ID | Requirement | Pri | Field | Check |
+|---|---|---|---|---|
+| FR-W1 | Postgres wire protocol v3, plus 3.2 (PG18): simple and extended query, binary formats, pipelining, multiple portals, `CopyIn`/`CopyOut` | v1 | CRDB P (portals preview); Span P (sidecar) | the FR-W8 driver suites |
+| FR-W2 | `CancelRequest`, `pg_cancel_backend` and `pg_terminate_backend` reach a session on any node | v1 | everyone | simulator scenario plus driver tests ([routing](design/routing-and-scale-out.md) §1.2) |
+| FR-W3 | Exact SQLSTATEs and error fields (at least `40001`, `40P01`, `23505`, `23503`, `25006`, `57014`, `0A000`, `54000`, `53xxx`); `NoticeResponse` filtered by `client_min_messages` | v1 | CRDB and Span drift | differential test against Postgres |
+| FR-W4 | Accept the full GUC list drivers send at startup. Settings pscale ignores are accepted, reported in `ParameterStatus` (`in_hot_standby=off`, `default_transaction_read_only`) and documented | v1 | — | the first-contact traffic of every driver, captured and replayed ([inventory §12](research/postgres-feature-inventory.md)) |
+| FR-W5 | ≥ 100,000 client connections per node without an external pooler. Protocol-level prepared statements never pin a session. A prepared statement is replanned when the catalog version changes and raises `0A000 cached plan must not change result type` exactly where Postgres does | v1 | PG needs PgBouncer; DSQL allows 10k per cluster | NFR-S3, plus a test that runs DDL between `Parse` and `Execute` across two gateways and compares the outcome with Postgres |
+| FR-W6 | `server_version` reports 17, the Postgres major whose behaviour is implemented, plus PG18's `uuidv7()` and `RETURNING OLD/NEW` | v1 | — | conformance test |
+| FR-W7 | An HTTP/WebSocket query endpoint for edge and serverless runtimes | v1.x | Neon Y | its client suite |
+| FR-W8 | **Driver and tool gate**: pgJDBC, pgx, psycopg 3, asyncpg, node-postgres, postgres.js, Npgsql, tokio-postgres, sqlx, libpq and psql run their own suites. At GA, each suite's expected-failure list is ≤ 2% of its tests. It holds no test from the connection, CRUD, transaction or type-mapping groups, and each entry names the FR row it breaks (R8) | v1 | — | CI gate (M6) |
+| FR-W9 | Physical replication protocol (`START_REPLICATION` of WAL) | No | every distributed system cuts it | pscale has no WAL; CDC is FR-R3 |
+| FR-W10 | **Reaching one of 10M databases:** by the startup `database` parameter, by a per-database TLS SNI hostname, or by `options=endpoint=<id>` for clients without SNI. `sslmode=verify-full` succeeds against the cluster's wildcard certificate. PG17 direct TLS (`sslnegotiation=direct`) is accepted. Multi-host URIs with `target_session_attrs=read-write` work | v1 | Neon uses SNI and the endpoint option | a URI matrix test across libpq and pgJDBC, including `verify-full` |
+| FR-W11 | **Session commands:** `SET`, `SET LOCAL`, `RESET`, `RESET ALL`, `SHOW`, `SHOW ALL`, `DISCARD ALL/PLANS/SEQUENCES/TEMP`, `set_config()` and `current_setting(name, missing_ok)`, including custom `x.y` settings (RLS claims such as `request.jwt.claims`). `application_name` appears in `pg_stat_activity`. Settings follow transaction and savepoint semantics | v1 | — | a differential test against Postgres on a scripted settings sequence, including rollback of `SET LOCAL` at a savepoint |
+
+### 2.2 Authentication, authorisation and tenant security (FR-S)
+
+| ID | Requirement | Pri | Field | Check |
+|---|---|---|---|---|
+| FR-S1 | TLS 1.3 (1.2 minimum) and SCRAM-SHA-256. md5 is refused (deprecated in PG18). Cleartext passwords are accepted only over TLS and only for token authentication (FR-S3) | v1 | everyone | protocol tests |
+| FR-S2 | **Roles scoped per project** by default, optionally per database, and never cluster-wide. Covers `CREATE ROLE`; `GRANT`/`REVOKE` on databases, schemas, tables, columns, sequences and functions; default privileges; membership; `SET ROLE`. The cluster operator's identity is separate and is never visible inside a database | v1 | PG roles are cluster-wide, which cannot work at 10M databases | `src/test/regress` `privileges.sql`, adapted to project scope |
+| FR-S3 | Token authentication: JWT/OIDC in the password field (`pgprox-auth`, OQ-24) in v1; AWS IAM, GCP and Entra tokens and PG18 OAuth in v1.x | v1 (JWT) | DSQL uses IAM; PG18 adds OAuth | auth tests |
+| FR-S4 | **Row-level security**: `CREATE POLICY`, `FORCE ROW LEVEL SECURITY`, `BYPASSRLS` | **v1** | PG, CRDB, YB, Aur, Neon Y; DSQL, Span N; the whole Supabase/PostgREST model rests on it | `rowsecurity.sql` |
+| FR-S5 | `SECURITY DEFINER` functions; `search_path` hygiene | v1 | PG Y | `privileges.sql`, `create_function_sql.sql` |
+| FR-S6 | Per-database audit log of authentication, DDL, role and privilege changes, written to S3 and hash-chained | v1.x | pgaudit | NFR-X5 |
+| FR-S7 | Superuser, `ALTER SYSTEM`, server file access, `COPY ... PROGRAM`, untrusted languages | No | cut by every managed service | one shared process; a tenant must never reach the host |
+| FR-S8 | Network policy per project or per database: IP allowlists and private-endpoint-only mode, enforced before authentication and refused with `28000` | v1 | `pg_hba` equivalents everywhere | auth tests |
+
+### 2.3 Queries and DML (FR-Q)
+
+| ID | Requirement | Pri | Field | Check |
+|---|---|---|---|---|
+| FR-Q1 | `SELECT` with every join kind, subqueries, `LATERAL`, set operations, `DISTINCT ON`, `GROUPING SETS`/`ROLLUP`/`CUBE`, `FILTER`, ordered-set aggregates | v1 | broad | `src/test/regress`: ≥ 90% of schedule files pass at GA, excluding the files for features marked No (listed by name); the rate may only rise. Plus differential fuzzing (NFR-C4) |
+| FR-Q2 | CTEs, including `RECURSIVE` and data-modifying CTEs; window functions | v1 | broad | `with.sql`, `window.sql` |
+| FR-Q3 | `INSERT ... ON CONFLICT`; `RETURNING`, including `OLD`/`NEW`; `UPDATE ... FROM`; `DELETE ... USING`; `MERGE` | v1 | broad | `insert_conflict.sql`, `merge.sql`, `returning.sql` |
+| FR-Q4 | `COPY FROM/TO STDIN` in text, CSV and binary, streamed with bounded memory. Options: `HEADER [MATCH]`, `FORCE_QUOTE`, `FORCE_NOT_NULL`, `FORCE_NULL`, `FREEZE` (accepted as a no-op), `WHERE`, `ON_ERROR ignore`; also `COPY (query) TO` and psql `\copy` | v1 | everyone | `copy.sql`, `copy2.sql`, plus a 10 GiB load inside the memory budget |
+| FR-Q5 | `TRUNCATE`, transactional | v1 | DSQL, Span N | `truncate.sql` |
+| FR-Q6 | Cursors: `DECLARE`, `FETCH`, `MOVE`, `WITH HOLD` in v1; `SCROLL` in v1.x | v1 | CRDB forward only | `portals.sql` |
+| FR-Q7 | `EXPLAIN` and `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` in Postgres's shape, with pscale's own plan nodes added | v1 | tools parse it | parse fixtures from pganalyze and pgAdmin |
+| FR-Q8 | Text comparison and `ORDER BY` follow the database's collation. ICU collations (icu4x) are deterministic and versioned. libc locale names map to their ICU equivalents. Nondeterministic collations come in v1.x | v1 | DSQL supports C only | `collate.icu.utf8.sql` plus a documented list of deviations |
+| FR-Q9 | Full-text search: `tsvector`, `tsquery`, ranking, built-in dictionaries | v1.x | CRDB P | `tsearch.sql` |
+| FR-Q10 | Cross-database queries inside one cluster | No | PG forbids them | Postgres semantics |
+
+### 2.4 DDL and schema (FR-D)
+
+| ID | Requirement | Pri | Field | Check |
+|---|---|---|---|---|
+| FR-D1 | **Fully transactional DDL:** any mix of DDL and DML in one transaction, atomic, with rollback | v1 | CRDB P; YB off by default; DSQL and Span N. The top cause of failed migrations | the FR-D9 ORM migration suites plus isolation specs |
+| FR-D2 | Tables and every `ALTER TABLE` form; identity and generated columns (stored, and virtual from PG18); schemas, domains and composite types. Enums, including `ALTER TYPE ... ADD VALUE [BEFORE/AFTER] [IF NOT EXISTS]` and `RENAME VALUE` with PG12+ transaction rules | v1 | broad | `alter_table.sql`, `enum.sql`, `generated_stored.sql`, `domain.sql` |
+| FR-D3 | Constraints: primary key, unique (including `NULLS NOT DISTINCT`), foreign keys with every action, check, and **deferrable / initially deferred** (Django's default) | v1 | deferrable: CRDB and YB N | `foreign_key.sql`, `constraints.sql`, Django's suite |
+| FR-D4 | Online schema change: instant `ADD COLUMN` with a default; `CREATE INDEX CONCURRENTLY` and backfills that never block writes for more than 1 s | v1 | CRDB and Span online; PG takes locks | NFR-O1 |
+| FR-D5 | Views (updatable simple views, `WITH CHECK OPTION`) and materialized views with `REFRESH` in v1; `REFRESH CONCURRENTLY` in v1.x | v1 | Span N | `updatable_views.sql`, `matview.sql` |
+| FR-D6 | Declarative partitioning: `RANGE`, `LIST`, `HASH`, multi-level, attach and detach. This is the placement control for large databases (OQ-26) | v1 | DSQL and Span N | `partition_*.sql`, M4 TPC-C |
+| FR-D7 | Sequences, `SERIAL` and identity with Postgres semantics: cached per session, gaps allowed | v1 | Span has no SERIAL | `sequence.sql`, `identity.sql` |
+| FR-D8 | `COMMENT`, `ALTER ... OWNER`, `SECURITY LABEL` (a no-op), `CREATE EXTENSION` for built-ins (FR-E1) | v1 | — | pg_dump round trip (FR-R1) |
+| FR-D9 | **ORM and migration gate:** Prisma, Drizzle, Django, Rails, SQLAlchemy/Alembic, Hibernate, EF Core, GORM, TypeORM, Flyway and Liquibase run their own suites and migrations, under FR-W8's ≤ 2% rule (R8) | v1 | — | CI gate (M6) |
+| FR-D10 | Table inheritance (v2); rules, `CREATE TABLESPACE` (No); unlogged tables (No; accepted as logged, with a notice) | No / v2 | cut almost everywhere | — |
+| FR-D11 | **Temporary tables:** `CREATE TEMP TABLE` with `ON COMMIT DROP`, `DELETE ROWS` and `PRESERVE ROWS`. They are session-local and never written to S3, and spill to NVMe past the session's memory budget. They pin the session to its executor ([routing](design/routing-and-scale-out.md) §1.2) | v1.x | DSQL and Span N; CRDB experimental; lost on suspend in Neon | `temp.sql` |
+
+### 2.5 Types, functions and operators (FR-T)
+
+| ID | Requirement | Pri | Field | Check |
+|---|---|---|---|---|
+| FR-T1 | Postgres's built-in types, with exact OIDs and both text and binary I/O: numerics, money, text types, bytea, boolean, the date/time types and interval, uuid, json and jsonb, arrays, enums, composites, inet/cidr/macaddr, bit strings. `xml` is stored as text only | v1 (`xml` functions No) | DSQL and Span narrow | binary round-trip tests for each type and driver |
+| FR-T2 | Range and multirange types | v1.x | CRDB N | `rangetypes.sql`, `multirangetypes.sql` |
+| FR-T3 | The built-in function and operator library: jsonb and SQL/JSON (`JSON_TABLE`, `json_query`), regex, string, math, date/time, arrays, `generate_series`, `uuidv7()`, `gen_random_uuid()`, `pg_sleep` | v1 | semantic drift in CRDB and Span | differential fuzzing, 0 unexplained differences (NFR-C4) |
+| FR-T4 | System columns ORMs and tools use. `ctid` is stable for a row version within a transaction and works as an equality predicate (DBeaver and pgAdmin edit rows by it). `xmin` changes on every committed update of the row (EF Core concurrency tokens). `tableoid` is supported | v1 | rarely offered | the edit fixtures of DBeaver and pgAdmin; EF Core's concurrency-token tests |
+| FR-T5 | Geometric types and operators | v2 | rare | — |
+| FR-T6 | **Time zones and output formats:** the `TimeZone` setting with versioned IANA tzdata, `AT TIME ZONE`, `pg_timezone_names` and `pg_timezone_abbrevs`. `DateStyle`, `IntervalStyle` (including the `iso_8601` style Rails sets), `extra_float_digits`, `bytea_output` and `standard_conforming_strings` are honoured, not just accepted. Server encoding is UTF8 only. `client_encoding` UTF8 in v1, with LATIN1 and WIN1252 conversion in v1.x; any other encoding is refused with `0A000` | v1 | DSQL UTC only | `horology.sql`, `timestamptz.sql`, `interval.sql`, `float8.sql` |
+| FR-T7 | Large objects (`lo_*`, `oid` references) | No | cut almost everywhere | refused with `0A000`. Hibernate's `@Lob` tests are expected failures, with the `bytea` mapping documented |
+
+### 2.6 Indexes (FR-I)
+
+| ID | Requirement | Pri | Field | Check |
+|---|---|---|---|---|
+| FR-I1 | B-tree semantics on the ordered LSM index: unique, partial, expression, multi-column, `INCLUDE`, `DESC`/`NULLS FIRST`, index-only scans | v1 | broad | `create_index.sql`, plus planner differential tests |
+| FR-I2 | `hash` and `brin` are accepted and mapped (zone maps make BRIN free) | v1 | — | `brin.sql`, `hash_index.sql` (DDL parts) |
+| FR-I3 | GIN for jsonb (`jsonb_path_ops`), arrays and trigram. `USING gin` DDL is accepted in v1 with correct results and a notice; the inverted index arrives in v1.x | v1 DDL; v1.x index | DSQL, Span N | `gin.sql`, `jsonb.sql` |
+| FR-I4 | Vector ANN indexes (HNSW and IVF with pgvector's syntax), built on pstore's research. The DDL is accepted in v1 like FR-I3 | v1.x | CRDB P; YB Y; DSQL N | pgvector's tests plus a recall floor |
+| FR-I5 | GiST, SP-GiST, exclusion constraints | v2 | cut almost everywhere | — |
+
+### 2.7 Transactions and concurrency (FR-X)
+
+| ID | Requirement | Pri | Field | Check |
+|---|---|---|---|---|
+| FR-X1 | **READ COMMITTED by default, with Postgres's re-check rule** (EvalPlanQual). REPEATABLE READ as snapshot isolation. SERIALIZABLE as Postgres's SSI in a single-group database and as timestamp ordering in a multi-group one (OQ-16). A level is never silently downgraded | v1 | DSQL RR only; CRDB defaults to SERIALIZABLE; Limitless has no SERIALIZABLE | `src/test/isolation`, Hermitage, Elle (M3, M4) |
+| FR-X2 | **No new retry class.** A single-group transaction gets `40001` only where Postgres raises it, or for one of these causes: a crash failover; a bucket move or planned leader move reaching a transaction older than `drain_timeout` (60 s); a zone replica cut off past its snapshot. Rates: ≤ 1 per 10⁵ transactions in steady state, and 0 for transactions under 60 s during planned moves and deploys. A READ COMMITTED autocommit statement that has sent no rows is retried by the server, not the client | v1 | the top complaint about DSQL and CRDB | 0 `40001` under pgbench TPC-B at READ COMMITTED, `-c 64`, 10 min, single group; an error-rate gate over a leader-transfer loop |
+| FR-X3 | Pessimistic row locks: `FOR UPDATE`, `NO KEY UPDATE`, `SHARE`, `KEY SHARE`, `NOWAIT`, `SKIP LOCKED` (for job queues); `LOCK TABLE` | v1 | DSQL optimistic only | isolation specs, plus the tests of Oban, GoodJob, Graphile Worker, River and pg-boss |
+| FR-X4 | Savepoints, `ROLLBACK TO`, PL/pgSQL exception blocks (subtransactions) | v1 | Span N | `transactions.sql`, `plpgsql.sql` |
+| FR-X5 | Advisory locks, both transaction and session scope; session locks survive a leader change (acid.md §4.2) | v1 | CRDB has no session scope; DSQL N | `advisory_lock.sql`, plus the migration locks of Rails, Flyway and Prisma |
+| FR-X6 | Deadlock detection with `40P01`, including across groups | v1 | — | `deadlock-*` isolation specs, plus a simulator scenario |
+| FR-X7 | **Transaction limits are settings, not caps.** There is no row cap. A transaction that writes is limited to 256 MiB and 15 min in a pooled database, and to 1 GiB and 1 h in a dedicated one. A read-only transaction is limited by `max_snapshot_age` (default 24 h), so `pg_dump` and long reports work. Past a limit the transaction fails with `54000` (acid.md §2.1) | v1 | DSQL caps at 3,000 rows, 10 MiB, 5 min | NFR-S4 |
+| FR-X8 | Timeouts: `statement_timeout`, `lock_timeout`, `idle_in_transaction_session_timeout`, `idle_session_timeout`. `idle_in_transaction_session_timeout` defaults to **10 min**, a documented deviation from Postgres (which defaults it to off), because a shared process needs a bound on held locks and snapshots | v1 | — | `src/test/isolation` `timeouts` |
+| FR-X9 | `PREPARE TRANSACTION` / XA | No (v2 on demand) | cut by every distributed system | — |
+
+### 2.8 Server-side logic (FR-P)
+
+| ID | Requirement | Pri | Field | Check |
+|---|---|---|---|---|
+| FR-P1 | **PL/pgSQL** as an interpreter written in Rust, with no loaded code: functions, procedures, `DO` blocks, `EXECUTE`, `PERFORM`, `FOREACH`, `%ROWTYPE`, `FOUND`, `RAISE`, exception blocks. Also SQL-language functions and the volatility markings | **v1** (moved up from v2) | CRDB P; Span N | `plpgsql.sql`, the migration `DO` blocks in FR-D9 |
+| FR-P2 | **Triggers:** row and statement, `BEFORE`/`AFTER`/`INSTEAD OF` in v1. Transition tables and constraint triggers in v1.x | **v1** | CRDB row only; YB has no transition tables; Span N | `triggers.sql` |
+| FR-P3 | Event triggers | v2 | rare | — |
+| FR-P4 | **Scheduled jobs** with a `pg_cron`-compatible API. A cluster-wide timer wheel holds them, at ≤ 128 B each, so a database with a job not yet due is still idle | v1.x | pg_cron is on 17% of production instances | pg_cron's tests plus the NFR-E1 idle gate with jobs present |
+| FR-P5 | Other procedural languages (PL/Python, PL/v8) and C functions | No | cut by managed services; one shared process | — |
+
+### 2.9 Extensions (FR-E)
+
+| ID | Requirement | Pri | Field | Check |
+|---|---|---|---|---|
+| FR-E1 | `CREATE EXTENSION` succeeds for built-in equivalents of `uuid-ossp`, `pgcrypto`, `citext`, `unaccent`, `fuzzystrmatch`, `tablefunc`, `btree_gin`, `hstore`, `pg_trgm` (functions and operators) and `vector` (type and distance operators). `plpgsql` is always present. Without these, migrations fail before they start | v1 | DSQL and Span N | each extension's own regression files, plus migration tests |
+| FR-E2 | A `pg_stat_statements`-compatible view, per database | v1 | CRDB and DSQL N | tool fixtures (FR-O2) |
+| FR-E3 | The indexes behind `pg_trgm` and `vector` (FR-I3, FR-I4); `ltree`, `intarray` | v1.x | — | their tests |
+| FR-E4 | A PostGIS subset: geometry, the common `ST_*` functions, an R-tree-like index | v2 | CRDB P | — |
+| FR-E5 | Loadable C extensions, foreign data wrappers, TimescaleDB, background workers | No | cut by every scalable system | one shared process |
+
+### 2.10 Databases as a product: tenancy and lifecycle (FR-M)
+
+| ID | Requirement | Pri | Field | Check |
+|---|---|---|---|---|
+| FR-M1 | **`CREATE DATABASE`** in ≤ 50 ms p99, at ≥ 1,000 per second per cluster (R1). It accepts `OWNER`, `TEMPLATE template0`/`template1`/`<db>` (a user template becomes an O(1) branch, FR-M3), `ENCODING 'UTF8'`, `LOCALE`/`ICU_LOCALE`/`LOCALE_PROVIDER`, `CONNECTION LIMIT` and `IS_TEMPLATE`. Also `DROP DATABASE ... WITH (FORCE)` and `ALTER DATABASE ... RENAME TO / OWNER TO`. A role holding `CREATEDB` creates databases within its project (Rails, Django and Prisma test databases and shadow databases) | v1 | DSQL 1 per cluster | NFR-S1, plus Rails `db:create`/`db:drop`, Django's test database, and Prisma `migrate dev` |
+| FR-M2 | Per database: settings (`ALTER DATABASE ... SET`); quotas on request units, storage, connections, memory and temp space; placement tier (pooled, dedicated, `leader_az`) | v1 | — | quota tests (NFR-T2) |
+| FR-M3 | **Branch a database** at now or at a past timestamp, copy-on-write. A branch is an ordinary database. This needs a manifest-level prefix alias, child `db_id` → parent `db_id`@ts ([storage format](design/storage-format.md), to be designed in M2) | v1 | Neon Y; others N | NFR-D4 |
+| FR-M4 | **Point-in-time restore** of one database to any commit timestamp in its retention window | v1 | everyone, at coarser grain | NFR-D2 |
+| FR-M5 | Move a database between cells and between clusters online (prefix copy plus an incarnation counter) | v1.x | — | M7 game day |
+| FR-M6 | Session state survives a database going idle: there is no suspend. Exceptions, which are documented: sessions pinned by `LISTEN`, `WITH HOLD` cursors or temp tables end with `57P01` when their executor crashes | v1 | Neon loses session state on suspend | a session test across 24 h idle |
+| FR-M7 | Per-database usage metering in request units: written per node per minute, only for active databases, in ≤ 1 S3 PUT per node per minute | v1 | DSQL DPUs, CRDB RUs | NFR-E3 |
+| FR-M8 | **Deletion:** after `DROP DATABASE` and its retention window, the database's key is destroyed within 24 h (crypto-shredding, needed because txlog segments mix databases), and its bytes are gone within retention + 30 days. An erase request for one database follows the same path | v1 | — | deletion test plus key audit |
+
+### 2.11 Data in and out (FR-R)
+
+| ID | Requirement | Pri | Field | Check |
+|---|---|---|---|---|
+| FR-R1 | `pg_dump` and `pg_restore` round trip, schema and data, every format, including `-j` parallel dumps (`pg_export_snapshot`, `SET TRANSACTION SNAPSHOT`), `SERIALIZABLE READ ONLY DEFERRABLE` and `LOCK TABLE ... IN ACCESS SHARE MODE`. `pg_dumpall` is scoped to one project's roles | v1 | CRDB schema only; Span N | a round trip of the ORM test schemas plus pagila, diff-equal against Postgres |
+| FR-R2 | Logical replication **into** pscale from real Postgres (subscribe to a publication), for zero-downtime migration | v1.x | real-Postgres services Y | migration rehearsal on pgbench and TPC-C |
+| FR-R3 | CDC **out** through logical slots: `pgoutput` (Debezium) and `wal2json` (Supabase Realtime) in v1.x; `test_decoding` and the SQL slot functions in v2. An unconsumed slot keeps history for at most `max_slot_retention` (default 7 days), then is invalidated, as with PG18's idle-slot timeout | v1.x | YB Y; CRDB and Span own formats; DSQL 5 streams | Debezium's tests |
+| FR-R4 | Bulk export of a database or a table to Parquet on S3, at a timestamp | v2 | — | — |
+| FR-R5 | `LISTEN`/`NOTIFY` per database, delivered transactionally at commit. A listener costs ≤ 8 KB on the anchor leader, with a per-database cap on listeners. Notifications are at-most-once across a crash failover, as in Postgres after a restart | v1 | CRDB, DSQL, Span N | `async-notify` isolation spec, graphile-worker, pg-boss |
+
+### 2.12 Administration and observability (FR-O)
+
+| ID | Requirement | Pri | Field | Check |
+|---|---|---|---|---|
+| FR-O1 | `pg_catalog` and `information_schema` as virtual tables, cached per catalog version (OQ-5). Includes the functions tools call: `format_type`, `pg_get_expr`, `pg_get_indexdef`, `pg_get_constraintdef`, `pg_get_viewdef`, `pg_get_functiondef`, `pg_get_triggerdef`, `pg_get_serial_sequence`, `pg_table_is_visible`, `obj_description`/`col_description`, `has_*_privilege`, `to_regclass`, the `reg*` casts, `pg_typeof`, `version()`, `pg_backend_pid()` | v1 | — | psql `\d`-family output byte-equal to Postgres on the ORM test schemas; pg_dump schema output diff-equal; first-contact traffic within NFR-L3 |
+| FR-O2 | Per database: `pg_stat_activity`, `pg_locks`, `pg_stat_user_tables` and `pg_stat_user_indexes`, `pg_stat_progress_create_index`, `pg_settings`, `pg_database_size`. Statistics are queryable within 60 s of the activity | v1 | — | fixtures from pgAdmin, DBeaver, Datadog and pganalyze |
+| FR-O3 | Fleet metrics whose cardinality scales with nodes, not databases; per-database statistics are queried, not scraped | v1 | — | gate on the metric series count |
+| FR-O4 | `VACUUM` and `ANALYZE` are accepted; statistics are kept automatically; `VACUUM` is a no-op with a notice | v1 | — | `vacuum.sql` (accepted forms) |
+| FR-O5 | Operator API: drain a node, move a bucket, pin or unpin a dedicated database, show cell status. All in one binary, with no control plane | v1 | — | M7 game days |
+| FR-O6 | Per-database statement and error log, with slow-query plans above a per-database threshold (`log_min_duration_statement` and `auto_explain`-style), exported to the customer's sink. Log volume is metered, and an idle database writes none | v1 | managed services offer it | log tests |
+
+### 2.13 Scale-out within one database (FR-L)
+
+These are designed in [routing and scale-out](design/routing-and-scale-out.md). The roadmap
+builds multi-group transactions in M4, before GA, so they stay in v1.
+
+| ID | Requirement | Pri | Check |
+|---|---|---|---|
+| FR-L1 | Statements forwarded to the leader of their data's group; proven reads served in the client's AZ (OQ-22, OQ-23) | v1 | M3 benchmark |
+| FR-L2 | Automatic split, merge and spread of a large database by size and load; hash colocation; reference tables (OQ-26) | v1 | M4 TPC-C |
+| FR-L3 | Distributed transactions across groups with every semantic of a single-group transaction, except that SERIALIZABLE may abort in different cases (OQ-16) | v1 | Elle and Jepsen bank (M4) |
+| FR-L4 | Distributed queries: scatter-gather with pushdown (OQ-27) | v1 | M6 TPC-H |
+| FR-L5 | Hash-repartition joins (an exchange) and a columnar replica | v2 | — |
+| FR-L6 | Multi-region: survive a region loss with RPO 0, and regional rows (CRDB's `REGIONAL BY ROW`) | v2 | — |
+
+---
+
+## 3. Non-functional requirements
+
+Each target is a number, and each number has a check. A number measured on an emulator is
+provisional until M0 measures real S3 and EC2. A p99 comes from a simulator scenario over
+≥ 1,000 seeds, and a milestone confirms it on hardware. "Beats" names the competitor figure
+published in [nonfunctional-benchmarks.md](research/nonfunctional-benchmarks.md).
+
+### 3.1 Availability and recovery (NFR-A)
+
+| ID | Target | Pri | Beats or matches | Check |
+|---|---|---|---|---|
+| NFR-A1 | **99.99%** monthly availability per region (R5). The indicator: ≥ 1 probe transaction per txlog group per minute. A minute is bad if any group's probe fails or takes more than 5 s | v1 | matches Aurora, DSQL, AlloyDB, CRDB; beats Neon's 99.95% | production probes |
+| NFR-A2 | **AZ loss:** writes and default linearizable reads are held, not failed, for ≤ 5 s p99 per bucket. Explicit stale and bounded-staleness reads continue with no errors. This requires an election timeout ≤ 1.5 s and a leader lease ≤ 1.2 s, and replicas hold reads during an election instead of returning `57P03` after `zone_read_wait` | v1 | Aurora ~30 s `[mem]`; OceanBase < 8 s | simulator scenario, then the M7 game day |
+| NFR-A3 | **AZ loss plus one more node:** RPO 0; writes return within ≤ 30 s p99 | v1 | Aurora survives the loss of 2 of 6 copies, for durability | M1 TLA+ model (OQ-12), simulator, M7 |
+| NFR-A4 | **Node loss:** RPO 0; writes return within ≤ 5 s p99; a replacement node serves traffic within 60 s | v1 | Aurora crash restart < 60 s | simulator, M7 |
+| NFR-A5 | **Region loss:** a standby cluster restored from S3 cross-region replication. RPO ≤ 15 min (S3 Replication Time Control) plus the segment window; RTO ≤ 1 h. Matches [AZ safety](design/az-safety-and-reliability.md) §7 | v2 | below DSQL, Span and CRDB multi-region | drill |
+| NFR-A6 | **Rolling upgrade.** Write pause ≤ 2 s per group, measured from the leader-transfer request. 0 unpinned sessions broken by upgrades of executor nodes. When gateways restart, or sessions are pinned, ≤ 1% of sessions fail their first statement after reconnecting (OQ-24). Transactions older than `drain_timeout` abort under FR-X2 | v1 | Aurora blue/green < 1 min `[mem]` | M7 |
+| NFR-A7 | **Durability settings, stated per mode:** `az_plus_one` (default) gives NFR-A2 and A3. `az` survives the loss of one AZ or one node with RPO 0. `az_witness` survives one AZ with RPO 0, holds writes for ≤ 5 s plus an election, and can lose data if another loss follows while degraded (OQ-15) | v1 | — | simulator scenario per mode |
+| NFR-A8 | **Two AZs lost:** RPO ≤ the segment window (≤ 5 s), after an explicit operator decision | v1 | — | drill |
+
+### 3.2 Durability and recovery points (NFR-D)
+
+| ID | Target | Pri | Beats or matches | Check |
+|---|---|---|---|---|
+| NFR-D1 | Acknowledged commits lost: **0**, under the fault model of [AZ safety](design/az-safety-and-reliability.md) (R4) | v1 | all | simulator plus Elle, from M2 |
+| NFR-D2 | Restore to any commit timestamp. Pooled databases share a cluster retention (default 7 days). A dedicated database chooses 1 to 35 days. Beyond 24 h, PITR reads version-retaining SSTs, so txlog segments expire after ≤ 7 days | v1 | matches AlloyDB; beats Aurora's 5-minute grain `[mem]` | restore tests |
+| NFR-D3 | Latest restorable time ≤ 10 s p99 behind now, with a segment window ≤ 5 s. During an S3 outage, the lag is reported, not hidden | v1 | Aurora ~5 min `[mem]` | gate on the segment PUT window |
+| NFR-D4 | **Branch** a single-bucket database in ≤ 1 s p99 and a spread database in ≤ 5 s p99, whatever its size, at zero bytes until it diverges | v1 | matches Neon | M5 over ≥ 1,000 branches |
+| NFR-D5 | Restore of a 10 GiB database: first query within ≤ 60 s | v1 | Aurora and AlloyDB restores take minutes to hours `[mem]` | M7 |
+| NFR-D6 | End-to-end checksums on every block and log record. Corruption is detected before use and repaired from S3 or the quorum | v1 | — | fault injection |
+
+### 3.3 Latency (NFR-L)
+
+Unless a row says otherwise, latency is measured at the gateway as the client sees it. The
+group-commit window is ≤ 0.5 ms.
+
+| ID | Target | Pri | Beats or matches | Check |
+|---|---|---|---|---|
+| NFR-L1 | Single-group commit, leader in another AZ, in a region whose inter-AZ round trip p99 is ≤ 1 ms: **p99 ≤ 5 ms**, p50 ≤ 2 ms (R6). In regions with slower AZ links: p99 ≤ 7 ms | v1 | DSQL 7.4 ms p99 | M0, then M3 |
+| NFR-L2 | Warm point read by key: p99 ≤ 2 ms when the client is in the leader's AZ, or uses a read mode that skips ReadIndex. A default linearizable replica read with the leader in another AZ: p99 ≤ 4 ms | v1 | matches DSQL | M3 |
+| NFR-L3 | **First query on an idle database:** measured from TCP SYN to the first row of the app's first query. It includes TLS, SCRAM and the driver's first-contact queries (Npgsql type loading, pgJDBC setup). p99 ≤ 100 ms while the database's metadata is NVMe-resident, after any idle time. p99 ≤ 300 ms with nothing cached, using at most 4 sequential S3 rounds, with GETs hedged at p95 (R7) | v1 | Neon a few hundred ms; Aurora Serverless v2 15–30 s | M5 |
+| NFR-L4 | New TLS connection with SCRAM, server side: p99 ≤ 20 ms | v1 | — | M3 |
+| NFR-L5 | Multi-group commit: p99 ≤ 15 ms | v1 | — | M4 |
+| NFR-L6 | Degraded mode, one AZ down: single-group commit p99 ≤ 10 ms | v1 | — | M7 |
+
+### 3.4 Scale and limits (NFR-S)
+
+| ID | Target | Pri | Beats or matches | Check |
+|---|---|---|---|---|
+| NFR-S1 | **10M databases per cluster** (R1). Create p99 ≤ 50 ms, at ≥ 1,000 creates per second. An empty database costs ≤ 2 KB (M5's exit criterion) | v1 | DSQL 1 | M5 |
+| NFR-S2 | Database size: **10 TiB tested** in M6, with an S3 request-rate assertion per prefix. 256 TiB is reached by arithmetic and not tested | v1 | Aurora and DSQL publish similar maxima | M6 |
+| NFR-S3 | Connections: ≥ 100,000 client connections per node, at ≤ 32 KB per idle connection, excluding prepared statements. ≥ 5,000 connections accepted per second per node, under admission control. Per-database connection caps are enforced per gateway as the cap divided by live gateways, with 1.25× slack | v1 | DSQL 10k per cluster | M3 gate on memory per connection |
+| NFR-S4 | Transactions as in FR-X7. Intents spill to NVMe past the memory budget. Each group caps open intents and chunks at 8 GiB on NVMe. Large commits apply in chunks. A commit at the size limit raises co-tenant p99 by ≤ 2× (NFR-T1) | v1 | DSQL 3,000 rows, 10 MiB, 5 min | M4 |
+| NFR-S5 | **10,000 nodes** with no external metadata service (R9). S3 requests scale with nodes and bytes, not databases | v1 | no competitor publishes a node ceiling this high | a simulator at 10,000 nodes, a real cell of ≥ 1,000 nodes, and the M5 request-count gate |
+| NFR-S6 | Write throughput of one database grows by ≥ 0.8× per added group: tested to 16 groups in v1, and to 64 in v1.x (OQ-26) | v1 | Limitless | M4 |
+| NFR-S7 | Per-database limits: ≥ 10,000 tables, ≥ 64 indexes per table, 1,600 columns, catalog ≤ 64 MiB. Values up to 256 MiB in pooled databases and 1 GiB in dedicated ones (TOAST). Stated as limits: ≤ 1,024 databases per bucket and ≤ 1M per cell | v1 | DSQL 1,000 tables and 24 indexes | `create_table.sql` limits, plus generated schemas |
+
+### 3.5 Elasticity, cost and hardware budgets (NFR-E)
+
+| ID | Target | Pri | Beats or matches | Check |
+|---|---|---|---|---|
+| NFR-E1 | **An idle database makes 0 S3 requests, holds 0 RAM and runs 0 tasks** (R3, idle as defined in §0). The timer wheel, GC, expiry and key rotation are node-level sweeps whose requests scale with nodes and bytes | v1 | others bill storage plus resume | M5 gate: N idle databases for 24 h, including ones with jobs not yet due |
+| NFR-E2 | Storage cost of live data ≤ $0.03 per GB-month (S3 plus overhead, compressed). History kept for PITR is a separate line, ≤ $0.03 per GB-month of retained log and versions, with 7 days as the default | v1 | $0.20–0.50 elsewhere | the cost model, checked in M5 |
+| NFR-E3 | Metering per database in request units, every minute (FR-M7); 0 when idle | v1 | DSQL, CRDB, TiDB | gate |
+| NFR-E4 | A new node serves traffic ≤ 60 s after it starts. Scale-in moves no data | v1 | — | M7 |
+| NFR-E5 | **Hardware and transfer budgets:** per node, ≤ 100 S3 PUT/s and ≤ 2,000 S3 GET/s in steady state. Cross-AZ transfer ≤ the OQ-13 budget, with log compression ≥ 1.5× and `zone_spill` off. NVMe log writes ≤ 10% of the drive's daily write budget, with the device ≤ 64% full (OQ-14). Zone-replica memory ≤ 1.5 GiB per node. Each AZ at ≤ 67% steady utilisation ([AZ safety](design/az-safety-and-reliability.md) §4) | v1 | — | M5 gates |
+
+### 3.6 Multi-tenancy (NFR-T)
+
+| ID | Target | Pri | Beats or matches | Check |
+|---|---|---|---|---|
+| NFR-T1 | **Noisy neighbour:** with one adversarial database saturating its node, a victim database's p99 stays within **2×** of its unloaded p99 (OQ-4). Adversary profiles: CPU, scan bytes, log bytes, S3 requests, connection storm, a commit at the size limit | v1 | nobody publishes a bound | M3, one run per profile |
+| NFR-T2 | Quotas throttle or refuse with a Postgres error (`53xxx`); they never disable the database | v1 | CRDB Basic disables at its limit | quota tests |
+| NFR-T3 | No path returns another database's rows: key-prefix construction is fuzzed, and every request is checked against the session's `db_id` | v1 | — | fuzz gate |
+
+### 3.7 Security (NFR-X)
+
+| ID | Target | Pri | Beats or matches | Check |
+|---|---|---|---|---|
+| NFR-X1 | TLS on every client link and inter-node link; production builds have no plaintext listener | v1 | the field | config gate |
+| NFR-X2 | **Encryption at rest is always on, with per-database keys.** It covers SST blocks, txlog records, memtable spill and NVMe cache entries. Nonces are derived from (SST id, offset) and (group, log index), so locally built SSTs still match their SHA-256 ([storage format](design/storage-format.md) §2) | v1 | DSQL and CRDB key per cluster | encryption tests; zone-replica build match rate ≥ 99.99% with encryption on |
+| NFR-X3 | **Customer-managed keys (BYOK).** Revoking a key makes only that database unreadable within ≤ 60 s, measured from the KMS change to the first refused read, cached NVMe blocks included. Re-granting restores it without a support ticket. On revocation, writes are refused and the database's log tail is parked as an encrypted segment on S3, so the group's log truncation is never pinned. Keys refresh only while the database is active | v1.x | DSQL up to 15 min; CRDB needs a ticket | revocation test |
+| NFR-X4 | A FIPS 140-3 build through a validated module (aws-lc-rs, `pgprox-tls`'s FIPS variant) | v1.x | — | build gate |
+| NFR-X5 | Tamper-evident audit log (FR-S6) | v1.x | pgaudit | tests |
+| NFR-X6 | Supply chain: `cargo deny` for licences and advisories; `unsafe` only in the one crate that needs it, using pstore's and opensearch-serverless's patterns | v1 | — | gates |
+| NFR-X7 | Data residency: one region per cluster in v1. The S3 bucket's region equals the cluster's | v1 | — | config gate |
+
+### 3.8 Operability, overload and portability (NFR-O)
+
+| ID | Target | Pri | Beats or matches | Check |
+|---|---|---|---|---|
+| NFR-O1 | Online `ADD COLUMN` and `CREATE INDEX` on a 100 GiB table, with no write blocked for more than 1 s | v1 | CRDB, Span | M6 |
+| NFR-O2 | Metric cardinality bounded by node count. Metrics are fresh within ≤ 15 s. Logs are structured. Trace sampling is bounded per node | v1 | — | gate (FR-O3) |
+| NFR-O3 | One binary. Self-hosting needs only an object store with conditional writes. A Kubernetes operator is optional (v1.x) | v1 | simpler than Neon and CRDB | install test |
+| NFR-O4 | AWS S3 in v1. GCS, Azure Blob and S3-compatible stores with conditional writes in v2 (OQ-8) | v1 (AWS) | DSQL is AWS only | conformance probes |
+| NFR-O5 | **Versions.** pscale releases N and N+1 interoperate in one cluster. Downgrade is possible until the upgrade is finalized, as in CRDB. The Postgres major is changed per database with `ALTER DATABASE`, and only after finalize | v1 | CRDB | upgrade and downgrade test in CI |
+| NFR-O6 | **S3 outage and throttling.** Commits continue through ≥ 30 min of S3 outage at the mean write rate; after that, backpressure with `53xxx`, never data loss. During the outage, cold reads fail within `statement_timeout` with a defined SQLSTATE. `503 SlowDown` gets jittered backoff. The key layout keeps every prefix under 3,500 PUT/s and 5,500 GET/s | v1 | — | fault injection in the simulator; M7 |
+| NFR-O7 | **Overload.** At 2× the saturating offered load, goodput stays ≥ 90% of peak. Rejections carry `53300` or `53400`, never a timeout | v1 | — | M3 load test |
+| NFR-O8 | **Clock skew.** No anomaly with skew up to 80% of `max_offset` (10 ms with ClockBound, 250 ms elsewhere). Beyond that, a node fences itself within 1 s. Read restarts stay ≤ 0.1% of reads (OQ-7) | v1 | — | simulator; M7 clock-skew game day |
+| NFR-O9 | **Compaction and caches.** ≤ 20 L0 files per bucket before writes are throttled. Space amplification ≤ 1.3× beyond retention. Point-read p99 at 7-day retention ≤ 1.5× of its value with no history. After a failover, p99 ≤ 2× steady state within 60 s (OQ-19). After a full-cluster restart with the NVMe cache kept, p99 ≤ 2× within 5 min. With the NVMe cache lost, S3 GETs are rate-limited cluster-wide | v1 | — | M5, M7 |
+
+### 3.9 Correctness evidence (NFR-C)
+
+| ID | Target | Pri | Beats or matches | Check |
+|---|---|---|---|---|
+| NFR-C1 | Deterministic simulation from M1: ≥ 10,000 seeds a night and ≥ 100 per CI run; a failing seed reproduces exactly | v1 | DSQL, FoundationDB | gate |
+| NFR-C2 | Elle and Hermitage pass for every advertised isolation level, **including reads on zone replicas**. Jepsen found RDS Multi-AZ clusters violating snapshot isolation in 2025 | v1 | — | M3, M4 |
+| NFR-C3 | TLA+ models of txlog recovery, bucket handover and 2PC, checked in CI | v1 | DSQL | gate |
+| NFR-C4 | Differential SQL fuzzing against real Postgres: ≥ 10⁶ statements a night, 0 unexplained differences | v1 | DSQL against Aurora | gate |
+| NFR-C5 | An external Jepsen-style audit before GA, with the report published | v1 | rare in the field | report |
+
+---
+
+## 4. What changed from the proposal
+
+| Item | Before | Now | Why |
+|---|---|---|---|
+| PL/pgSQL, triggers | v2 | **v1** | migrations use `DO` blocks; `updated_at` and audit triggers are common; CRDB's partial support is a documented blocker; DSQL's docs and AWS's Aug 2026 blog disagree on whether DSQL supports them |
+| Row-level security | v2 | **v1** | Supabase, PostgREST and SaaS apps depend on it; difficulty is low |
+| Temp tables | v2 | **v1.x** | moderate usage; they pin a session to its executor, and the design for that is v1.x work |
+| Vectors | v2 | **type and operators v1; index v1.x** | `CREATE EXTENSION vector` must not fail migrations |
+| Logical replication out | v2 | **v1.x**, and logical replication in, in v1.x | Debezium and Supabase Realtime out; zero-downtime migration in |
+| Deferrable constraints, `xmin`, `ctid` | unstated | **v1** | Django's default; EF Core; DBeaver and pgAdmin |
+| Roles | unstated | **per project**, optionally per database | Postgres roles are cluster-wide, which cannot work at 10M databases |
+| Transaction limits | 1 GiB, 1 h, `53400` (acid.md) | **pooled 256 MiB and 15 min; dedicated 1 GiB and 1 h; read-only 24 h; `54000`** | a 1 GiB commit on a shared pooled leader hurts its co-tenants |
+| R7, cold first query | ≤ 100 ms after hours idle | **≤ 100 ms with metadata on NVMe; ≤ 300 ms fully cold** | a cold chain of 5–8 S3 GETs cannot meet 100 ms at p99 |
+| Encryption | optional per database | **always on, per database, derived nonces** | random nonces would break zone replicas' local SST builds (OQ-21) |
+| Retry errors | "40001 retry above all" | **no new retry class**, with listed causes and rates | the top migration complaint about DSQL and CRDB |
+| Region loss | RPO of minutes, v2 | **RPO ≤ 15 min, RTO ≤ 1 h, v2** | S3 Replication Time Control is the only SLA-backed copy |
+| Scheduled jobs | none | **v1.x, cluster-wide timer wheel** | pg_cron is on 17% of production instances; per-database timers would break R3 |
+| `idle_in_transaction_session_timeout` | Postgres default (off) | **10 min** | a shared process needs a bound on held locks and snapshots |
+
+Design documents updated to match:
+- [acid.md](design/acid.md) §2.1: transaction limits and SQLSTATE.
+- [storage-format.md](design/storage-format.md) §2: encryption.
+- [proposal](proposal.md): R7 and §9.
+
+## 5. Review record
+
+Two independent reviewers read v1.0.
+
+**Compatibility review: 30 findings.** Adopted:
+- connection routing (FR-W10), session commands (FR-W11), time zones and output formats (FR-T6);
+- catalog functions (FR-O1), prepared-statement invalidation (FR-W5);
+- `CREATE DATABASE` semantics and project-scoped roles (FR-M1, FR-S2);
+- network policy (FR-S8), statement logs (FR-O6);
+- logical decoding plugins and slot retention (FR-R3), enum evolution (FR-D2);
+- COPY options (FR-Q4), pg_dump's needs (FR-R1), large objects as an explicit No (FR-T7);
+- RLS moved to v1, the extension list (FR-E1), read-only transaction limits (FR-X7);
+- trigger scope (FR-P2), suite ceilings (FR-W8), the regression-suite floor (FR-Q1);
+- the NFR-L3 definition, the idle definition, named check files, and `ctid` and `xmin` semantics (FR-T4);
+- the records in §4, the corrected competitor claims, and the cleartext-for-tokens rule.
+
+Not adopted:
+- **#18: move large-database scale-out to v1.x.** The roadmap builds multi-group transactions
+  in M4, before GA, and Huy asked for them. Instead, NFR-S6 is tested to 16 groups in v1.
+- **#2: temp tables in v1.** Taken as v1.x with its own row (FR-D11), for the reason in §4.
+
+**Systems review: 28 findings, all adopted.** They brought:
+- the listed retry causes and server-side retry (FR-X2);
+- `54000` in acid.md;
+- reads held during AZ loss, with election and lease bounds (NFR-A2);
+- the rolling-upgrade terms (NFR-A6);
+- region loss as v2 with RTC (NFR-A5);
+- always-on encryption with derived nonces (NFR-X2), and BYOK parking (NFR-X3);
+- history cost and retention by tier (NFR-D2, NFR-E2);
+- branch targets by shape, plus the prefix-alias design gap (FR-M3, NFR-D4);
+- the segment window (NFR-D3), and LISTEN bounds and failover (FR-R5);
+- the cold-start split (NFR-L3) and tiered transaction limits (FR-X7, NFR-S4, NFR-S7);
+- the commit-latency definition and degraded mode (NFR-L1, NFR-L6), plus the remote read target (NFR-L2);
+- p99s from the simulator, the per-group availability indicator, and a 10k-node check;
+- connection memory and admission (NFR-S3), version skew and downgrade (NFR-O5);
+- the idle definition and NFR-T1's single bound with named adversaries;
+- per-mode durability (NFR-A7), clock skew (NFR-O8), S3 outage and overload (NFR-O6, NFR-O7);
+- hardware budgets (NFR-E5), compaction and cache recovery (NFR-O9);
+- deletion (FR-M8), residency (NFR-X7), two-AZ loss (NFR-A8), catalog limits (NFR-S7) and
+  observability freshness (NFR-O2, FR-O2).
+
+## 6. How this list is kept honest
+
+- Nothing is built before its check is written (pstore's spec rule).
+- A row moves between priorities only with evidence. The move is recorded in
+  [decisions.md](decisions.md) and in §4.
+- The driver, ORM and tool suites (FR-W8, FR-D9) keep shrink-only failure lists, capped at 2%
+  for GA. A failure a suite finds is a bug against the row it breaks, never a reason to drop
+  that row.

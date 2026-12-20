@@ -129,8 +129,12 @@ them, as do object-storage systems (pstore segments, Quickwit splits, ClickHouse
 - Verification before a block is admitted to the NVMe cache, and again on every read from it.
 
 **Encryption**
-- Optional per-database keys encrypt each block. Blocks never span databases, so one key covers
-  one block.
+- **Always on, with per-database keys** ([requirements](../requirements.md) NFR-X2). Blocks never
+  span databases, so one key covers one block. Txlog records on NVMe, memtables spilled to NVMe
+  and NVMe cache entries are encrypted under the same database key.
+- **Nonces are derived, not random**: from (SST id, block offset) for blocks and from (group,
+  log index) for log records. Each pair is used once per key, and a zone replica that builds
+  the same SST locally gets the same ciphertext, so its SHA-256 check (OQ-21) still matches.
 - Compression dictionaries are trained per database, never shared across tenants, so one
   tenant's data cannot shape another's compressed bytes.
 
