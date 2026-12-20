@@ -1,0 +1,55 @@
+# The gate on GitHub. scripts/gate.sh is the definition; this job only runs
+# it on a clean runner, plus the message rules on the PR's commits and title
+# (PRs are squash-merged, so the title and body become the commit on main).
+name: ci
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: commit messages and PR title
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          printf '%s\n\n%s\n' "$TITLE" "$BODY" > "$RUNNER_TEMP/title.txt"
+          scripts/check-commit-msg.sh --title "$RUNNER_TEMP/title.txt"
+          for sha in $(git rev-list --no-merges "$BASE..$HEAD"); do
+            git log -1 --format=%B "$sha" > "$RUNNER_TEMP/msg.txt"
+            scripts/check-commit-msg.sh --ci "$RUNNER_TEMP/msg.txt"
+          done
+
+      - name: rust toolchain and coverage tool
+        if: hashFiles('Cargo.toml') != ''
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup component add rustfmt clippy llvm-tools-preview
+          cargo install cargo-llvm-cov --locked
+
+      - name: gate
+        run: scripts/gate.sh

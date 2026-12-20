@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# The rules live in scripts/check-commit-msg.sh, which CI also runs.
+set -euo pipefail
+exec "$(git rev-parse --show-toplevel)/scripts/check-commit-msg.sh" "$1"

@@ -1,0 +1,1 @@
+# <path> <max lines>. Files over 500 lines; the baseline only shrinks. Adding a line is a reviewed decision.

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Fast checks on every commit (seconds, no build). The whole gate runs on
+# push (.githooks/pre-push). Install: scripts/setup-hooks.sh
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+if [ -f Cargo.toml ]; then cargo fmt --all --check; fi
+scripts/tree-checks.sh --quiet

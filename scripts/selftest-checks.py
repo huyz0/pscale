@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Proves every check can fail.
+
+For each case: build a small clean tree in a temporary git repository, show
+the check passes on it, then plant one violation and show the check fails.
+A check that passes its planted violation is broken, and this fails. Run by
+scripts/tree-checks.sh; add a case whenever a check or a rule in one is added.
+"""
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = pathlib.Path(__file__).resolve().parent
+
+SKILL = ('---\nname: demo\ndescription: "WHAT: A demo. USE WHEN: testing the checks."\n---\n\n'
+         "# Demo\n\nRun `scripts/check-demo.py`.\n\n## Enforced by\n\n- `scripts/check-demo.py`.\n")
+SPEC = ("# M1\n\n## Serves\nFR-W1, OQ-1\n\n## Delta\nx\n\n## Acceptance criteria\n\n- AC-1: ids differ\n"
+        "- AC-2: later\n\n## Test plan\nx\n\n## Request budget\nunchanged\n\n## Risks\nx\n\n## Tasks\n- M1.1 x\n")
+CLEAN = {
+    "AGENTS.md": "Skills: `demo`. Read the `demo` skill. See [design](docs/decisions.md).\n",
+    "CLAUDE.md": "@AGENTS.md\n",
+    ".agents/skills/demo/SKILL.md": SKILL,
+    ".claude/skills": "../.agents/skills\n",
+    "docs/harness.md": "| `check-demo.py` | demo |\n",
+    "scripts/tree-checks.sh": "check-demo.py\n",
+    "scripts/check-demo.py": "",
+    "docs/requirements.md": ("| ID | Requirement | Pri | Field | Check |\n|---|---|---|---|---|\n"
+                             "| FR-W1 | wire | v1 | PG | driver suites |\n| FR-W2 | later | v2 | — | — |\n"
+                             "| NFR-A1 | up | **v1** (moved) | x | probes |\n"),
+    "docs/decisions.md": ("| OQ | Decision |\n|---|---|\n| OQ-1 | yes |\n| OQ-2 | no |\n\n"
+                          "### OQ-1: first\n\n**Reopen if:** a number moves.\n\n"
+                          "### OQ-2: second\n\n**Reopen when:** never, cites FR-W2.\n"),
+    "docs/research/note.md": "pstore's OQ-167 is not ours.\n",
+    "docs/milestones/M1/SPEC.md": SPEC,
+    "docs/milestones/M1/VERIFIED.md": "- AC-1: `ids_are_distinct`, `cargo test -p pscale-types`\n- AC-2: NOT-RUN: no code yet\n",
+    "Cargo.toml": ('[workspace]\nmembers = ["crates/*"]\n\n[workspace.lints.rust]\nunsafe_code = "forbid"\n'
+                   'unsafe_op_in_unsafe_fn = "deny"\nmissing_docs = "deny"\n\n[workspace.lints.clippy]\n'
+                   'undocumented_unsafe_blocks = "deny"\ndbg_macro = "deny"\nprint_stdout = "deny"\n'
+                   'print_stderr = { level = "deny", priority = 1 }\n'),
+    "rust-toolchain.toml": '[toolchain]\nchannel = "1.97.0"\ncomponents = ["rustfmt", "clippy"]\n',
+    "crates/types/Cargo.toml": '[package]\nname = "pscale-types"\n\n[lints]\nworkspace = true\n',
+    "crates/types/README.md": "# pscale-types\n",
+    "crates/types/AGENTS.md": "# notes\n",
+    "crates/types/CLAUDE.md": "@AGENTS.md\n",
+    "crates/types/src/lib.rs": "//! Ids.\n\n#[test]\nfn ids_are_distinct() {}\n",
+    "crates/blob/Cargo.toml": '[package]\nname = "pscale-blob"\n\n[dependencies]\naws-sdk-s3 = "1"\n\n[lints]\nworkspace = true\n',
+    "crates/blob/README.md": "# pscale-blob\n",
+    "crates/blob/AGENTS.md": "# notes\n",
+    "crates/blob/CLAUDE.md": "@AGENTS.md\n",
+    "crates/blob/src/lib.rs": "//! Blob.\n// LIST: recovery after a lost manifest, never on a read path.\nfn f(s: &S) { s.list(\"p\"); }\n",
+    "msg.txt": "docs(harness): explain a thing\n",
+    "feat.txt": "feat(blob): meter ranged reads\n\nSpec: none (a counter)\n",
+}
+
+# (check, file, transform, why). The transform gets the clean text and returns the planted one.
+CASES = [
+    ("check-harness.py", ".agents/skills/demo/SKILL.md", lambda t: t.replace("## Enforced by", "## Notes"), "skill without Enforced by"),
+    ("check-harness.py", ".agents/skills/demo/SKILL.md", lambda t: t.replace("WHAT: A demo. USE WHEN: ", ""), "description not WHAT/USE WHEN"),
+    ("check-harness.py", ".agents/skills/demo/SKILL.md", lambda t: t + "x\n" * 100, "skill over 100 lines"),
+    ("check-harness.py", "AGENTS.md", lambda t: t.replace("`demo`. ", "") + "x" * 6000, "AGENTS.md over budget, skill unnamed"),
+    ("check-harness.py", "AGENTS.md", lambda t: t + "Read the `ghost` skill.\n", "names a missing skill"),
+    ("check-harness.py", "AGENTS.md", lambda t: t + "Run scripts/ghost.sh.\n", "names a missing script"),
+    ("check-harness.py", "CLAUDE.md", lambda t: "Rules go here.\n", "CLAUDE.md is not an adapter"),
+    ("check-harness.py", "docs/harness.md", lambda t: "", "tree check without a row"),
+    ("check-harness.py", "scripts/check-orphan.py", lambda t: "", "check nothing runs"),
+    ("check-harness.py", ".claude/skills", lambda t: "../elsewhere\n", "skills link points elsewhere"),
+    ("check-links.py", "AGENTS.md", lambda t: t + "[gone](docs/gone.md)\n", "broken relative link"),
+    ("check-design.py", "docs/requirements.md", lambda t: t.replace("| v1 | PG", "| P1 | PG"), "unknown priority"),
+    ("check-design.py", "docs/requirements.md", lambda t: t.replace("driver suites", "—"), "v1 row without a check"),
+    ("check-design.py", "docs/requirements.md", lambda t: t + "| FR-W1 | again | v1 | x | y |\n", "duplicate id"),
+    ("check-design.py", "docs/decisions.md", lambda t: t.replace("**Reopen if:** a number moves.", "Done."), "decision without reopen"),
+    ("check-design.py", "docs/decisions.md", lambda t: t.replace("| OQ-2 | no |\n", ""), "section without summary row"),
+    ("check-design.py", "docs/decisions.md", lambda t: t + "| OQ-3 | later |\n", "summary row without section"),
+    ("check-design.py", "AGENTS.md", lambda t: t + "Per NFR-Z9.\n", "cites an unknown id"),
+    ("check-specs.py", "docs/milestones/M1/SPEC.md", lambda t: t.replace("## Risks", "## Worries"), "missing section"),
+    ("check-specs.py", "docs/milestones/M1/SPEC.md", lambda t: t.replace("FR-W1, OQ-1", "everything"), "serves nothing"),
+    ("check-specs.py", "docs/milestones/M1/VERIFIED.md", lambda t: t.replace("- AC-2: NOT-RUN: no code yet\n", ""), "criterion without evidence"),
+    ("check-specs.py", "docs/milestones/M1/VERIFIED.md", lambda t: t.replace("NOT-RUN: no code yet", "it works"), "evidence names nothing"),
+    ("check-specs.py", "docs/milestones/M1/VERIFIED.md", lambda t: t.replace("`ids_are_distinct`, `cargo test -p pscale-types`", "`ids_are_unique`"), "evidence names a missing test"),
+    ("check-specs.py", "docs/milestones/M1a/SPEC.md", lambda t: SPEC, "lettered milestone"),
+    ("check-rust.py", "Cargo.toml", lambda t: t.replace('unsafe_code = "forbid"', 'unsafe_code = "deny"'), "unsafe lint weakened"),
+    ("check-rust.py", "Cargo.toml", lambda t: t.replace('print_stderr = { level = "deny", priority = 1 }\n', ""), "clippy lint dropped"),
+    ("check-rust.py", "rust-toolchain.toml", lambda t: '[toolchain]\nchannel = "stable"\n', "toolchain not pinned"),
+    ("check-rust.py", "rust-toolchain.toml", lambda t: t.replace('"rustfmt", ', ""), "toolchain without rustfmt"),
+    ("check-rust.py", "crates/types/Cargo.toml", lambda t: t.replace("[lints]\nworkspace = true\n", ""), "crate leaves workspace lints"),
+    ("check-rust.py", "crates/types/Cargo.toml", lambda t: t.replace("pscale-types", "types"), "crate not named pscale-*"),
+    ("check-rust.py", "crates/types/Cargo.toml", lambda t: t + '\n[dependencies]\nobject_store = "0.12"\n', "store client outside pscale-blob"),
+    ("check-rust.py", "crates/types/AGENTS.md", None, "crate without AGENTS.md"),
+    ("check-rust.py", "crates/blob/src/lib.rs", lambda t: t.replace("// LIST: recovery after a lost manifest, never on a read path.\n", ""), "LIST without reason"),
+    ("check-rust.py", "crates/types/src/lib.rs", lambda t: t + "// fn\n" * 501, "module over 500 lines"),
+    ("check-rust.py", "crates/types/src/lib.rs", lambda t: t + "// Added in M3.2 for routing.\n", "milestone id in a comment"),
+    ("check-rust.py", "Cargo.toml", None, "Rust sources without a workspace"),
+]
+
+# (args, why): check-commit-msg.sh on a planted message; the clean msg.txt and feat.txt pass.
+MESSAGES = [
+    ("Add stuff\n", "subject not type(scope): lowercase"),
+    ("docs(x): " + "a" * 70 + "\n", "subject over 72 characters"),
+    ("feat(blob): meter reads\n", "feat without Spec:"),
+    ("feat(blob): meter reads\n\nSpec: docs/milestones/M9/SPEC.md\n", "Spec: names a missing file"),
+    ("docs(x): fine\n\nCo-Authored-By: Claude Opus <noreply@anthropic.com>\n", "AI attribution"),
+]
+
+
+def build(root):
+    for rel, text in CLEAN.items():
+        p = root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    shutil.copy(HERE / "checklib.py", root / "scripts" / "checklib.py")
+
+
+def run(script, root, *args):
+    if script.endswith(".sh"):
+        cmd = ["bash", str(HERE / script), *args]
+        env = dict(os.environ)
+    else:
+        cmd = [sys.executable, str(HERE / script), *args]
+        env = dict(os.environ, CHECK_ROOT=str(root), PYTHONDONTWRITEBYTECODE="1")
+    return subprocess.run(cmd, cwd=root, env=env, capture_output=True, text=True)
+
+
+def main():
+    failures, scripts = [], sorted({c[0] for c in CASES})
+    with tempfile.TemporaryDirectory() as tmp:
+        clean = pathlib.Path(tmp) / "clean"
+        build(clean)
+        for script in scripts:
+            r = run(script, clean)
+            if r.returncode != 0:
+                failures.append(f"{script}: fails the clean tree:\n{r.stdout}{r.stderr}")
+        for i, (script, rel, plant, why) in enumerate(CASES):
+            tree = pathlib.Path(tmp) / f"case{i}"
+            shutil.copytree(clean, tree, symlinks=True)
+            target = tree / rel
+            if plant is None:
+                target.unlink()
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                old = target.read_text(encoding="utf-8") if target.is_file() else ""
+                target.write_text(plant(old), encoding="utf-8")
+            if run(script, tree).returncode == 0:
+                failures.append(f"{script}: passed its planted violation ({why})")
+        for name in ("msg.txt", "feat.txt"):
+            r = run("check-commit-msg.sh", clean, str(clean / name))
+            if r.returncode != 0:
+                failures.append(f"check-commit-msg.sh: refused the clean {name}: {r.stderr}")
+        for i, (text, why) in enumerate(MESSAGES):
+            msg = pathlib.Path(tmp) / f"msg{i}.txt"
+            msg.write_text(text, encoding="utf-8")
+            if run("check-commit-msg.sh", clean, str(msg)).returncode == 0:
+                failures.append(f"check-commit-msg.sh: accepted a planted message ({why})")
+    if failures:
+        print("\n".join(failures))
+        print(f"selftest-checks: {len(failures)} problem(s)")
+        return 1
+    print(f"selftest-checks: ok ({len(CASES) + len(MESSAGES)} planted violations, each refused)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

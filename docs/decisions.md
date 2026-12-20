@@ -220,6 +220,9 @@ than 2×.
   conformance suite before it is supported.
 - No zonal or one-zone storage class ever holds data of record (placement invariant P4).
 
+**Reopen if:** the conformance suite finds conditional create or compare-and-swap weaker on S3
+than documented, or a v1 customer can only run on GCS or Azure.
+
 ### OQ-9: TiDB X
 
 **Evidence:** PingCAP says the "TiDB X core will be open sourced by the end of 2026", with an
@@ -229,6 +232,9 @@ in-place upgrade path from classic TiDB targeted for October 2027
 **Decision:** nothing depends on it. When the code appears, read its Region-to-S3 path and its
 keyspace limits, and file anything useful as a research note. Do not copy it without checking
 its licence.
+
+**Reopen if:** its published code beats pscale's design on a number this repo tracks: commit p99,
+requests per idle database, or databases per cluster.
 
 ### OQ-10: Raft library and log engine
 
@@ -285,6 +291,8 @@ its licence.
 
 **Verification, not decision:** the M1 TLA+ model must check it, including recoverers that race,
 an old leader that returns, and survivors whose logs differ in length.
+
+**Reopen if:** the M1 model checker finds an acknowledged commit lost after an AZ+1 recovery.
 
 ### OQ-14: NVMe endurance with six copies
 

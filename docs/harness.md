@@ -1,0 +1,100 @@
+# The agent harness
+
+pscale is built by agents end to end, so the harness is how its rules hold when nobody is
+watching. It is distilled from the two sibling projects that already run this way: huyz0/pstore
+(about 290 milestones) and huyz0/opensearch-serverless (about 2,100 PRs). This page is the record
+of what was taken, what was changed, what waits, and what was refused, with the reason for each,
+and the table of every check with what it cannot see.
+
+## The checks
+
+Run all of them with `scripts/gate.sh`; the no-build ones alone with `scripts/tree-checks.sh`.
+Each check is proven able to fail by a planted violation in `scripts/selftest-checks.py`.
+
+| Check | Enforces | Cannot see |
+|---|---|---|
+| `selftest-checks.py` | every check below refuses each of its planted violations (41 cases) on a clean tree it accepts | a rule no case plants |
+| `check-harness.py` | `.claude/skills` links to `.agents/skills`; skill frontmatter, `## Enforced by`, 100 lines; AGENTS.md names every skill and stays under 5,500 bytes; named skills and scripts exist; CLAUDE.md files are `@AGENTS.md`; every check is documented here and run by something | a description that triggers at the wrong moment; a rule stated twice in different words |
+| `check-links.py` | every relative Markdown link resolves | anchors, external URLs |
+| `check-design.py` | requirement rows: unique ids, priority v1, v1.x, v2 or No, and a check on every v1 and v1.x row; every decision has a summary row, a section and a `Reopen if:`; every FR-, NFR- and OQ- id cited outside docs/research/ resolves | whether a check tests its requirement; whether a reopen condition will ever be measured |
+| `check-specs.py` | `docs/milestones/M<n>/` names, SPEC.md sections and size, `## Serves` cites ids, unique criteria; VERIFIED.md has one line per criterion naming an existing test, a command or a NOT-RUN or OBSERVED-NOT reason | whether the evidence is true |
+| `check-rust.py` | once Rust exists: a workspace with pinned toolchain and the required lints (`unsafe_code = "forbid"`, `missing_docs`, no print or `dbg!`); `pscale-*` crates with README, AGENTS.md, CLAUDE.md and inherited lints; object-store clients only in `pscale-blob`; `// LIST:` on every LIST; 500/1,000-line modules with a shrink-only baseline; no milestone ids in comments | wrong `unsafe`, a module mixing concerns, a request scaling with the wrong thing |
+| `check-commit-msg.sh` | `type(scope): lowercase` subject of at most 72 characters; `Spec:` on feat, fix and perf; no AI attribution. The commit-msg hook runs it; CI runs it on every commit and on the PR title and body | whether the Spec is the right one |
+| `scripts/gate.sh` | the above, then, once a `Cargo.toml` exists: `cargo fmt --check`, clippy `-D warnings`, rustdoc lints, tests under `cargo llvm-cov --fail-under-lines 95`. Every step keeps its exit status | whether a covered line is tested (mutation testing, below) |
+
+Hooks: `.githooks/pre-commit` runs fmt and the tree checks, `.githooks/commit-msg` the message
+rules, `.githooks/pre-push` the gate. `scripts/setup-hooks.sh` installs them. CI
+(`.github/workflows/ci.yml`) runs the same gate on every PR and on `main`.
+
+## Taken, and from where
+
+| Practice | From | pscale form |
+|---|---|---|
+| AGENTS.md as a small layer-0 index; skills as procedures; docs as the one home of each rule; progressive disclosure | both | AGENTS.md, `.agents/skills/`, [principles.md](principles.md) |
+| `.claude/` holds only adapters; `CLAUDE.md` is `@AGENTS.md`; `.claude/skills` is a symlink so Claude Code lists the skills | oss (pstore's adapters were commands only, and its skills did not list) | checked by `check-harness.py` |
+| Skill frontmatter `WHAT: ... USE WHEN: ...`, `## Enforced by`, 100-line cap, AGENTS.md byte budget | oss | checked |
+| The gate-design ladder: unrepresentable, derived, deterministic, committed, generated, agent, prompt | pstore | `gate-design` skill |
+| A check is trusted only once seen failing; planted violations in one self-test | oss (pstore had one self-test script per check) | `selftest-checks.py`, one file |
+| One list of no-build checks run by hook, gate and CI | oss | `tree-checks.sh` |
+| One gate script; never pipe a step into `tail` | both | `gate.sh` |
+| Spec before code with checkable criteria; VERIFIED.md with resolvable evidence and NOT-RUN | pstore's milestone layout, oss's checker | `docs/milestones/M<n>/`, matching the proposal roadmap |
+| Plain-integer milestone ids | pstore (lettered ids crept in from M0a to M9j) | `check-specs.py` |
+| Test first and seen red; property over examples; coverage is a floor, mutation is the answer | pstore `tdd` | `tdd` skill, plus pscale's tiers: differential against Postgres, simulation, model check |
+| Review given the diff and denied the author's reasoning; two rounds nominal; split rather than a third blocking round; minors never block | pstore (one task reached eleven rounds), oss's subagent | `review` skill, `reviewer` subagent, `/review` |
+| Two independent reviews for high-risk changes, a third breaks a tie | oss | `review` skill |
+| No AI attribution in commits; Claude Code's attribution off in settings | both (the owner's rule) | `.claude/settings.json`, `check-commit-msg.sh` |
+| Conventional subject and `Spec:` trailer, checked on the PR title because of squash merges | oss | `check-commit-msg.sh --title` in CI |
+| `unsafe_code = "forbid"` at the root, the manifest diff as the audit | pstore (oss allows any crate, by pattern) | `check-rust.py` and `scripts/unsafe-crates.txt` |
+| Object-store clients in one metered crate; `// LIST:` reasons | oss | `check-rust.py` |
+| Module size with a shrink-only baseline | oss | `check-rust.py`, `scripts/size-baseline.txt` |
+| No milestone ids in code comments | oss | `check-rust.py` |
+| A feature with a measured downside is a setting; default on only when measured to win | both | [principles](principles.md#settings-and-switches) |
+| Never claim a run you did not do; emulator and WSL2 numbers are provisional | both | AGENTS.md |
+| Decide open questions yourself and record them with evidence and a reopen condition | the owner's rule for this project | `research` skill, `check-design.py` |
+| `brevity` for replies | oss | copied |
+| Probe for a Python that runs (Windows Store stub) | both | `scripts/lib/py.sh` |
+
+## New for pscale
+
+- `check-design.py`: the requirement list and decision log are pscale's design contract, so their
+  shape is checked. Its first run found four decisions without a reopen condition (OQ-8, OQ-9,
+  OQ-12, and OQ-10 written as "Reopen when"); the three missing ones were added.
+- The review rubric adds commit safety and Postgres semantics to the siblings' cost and bounds.
+
+## Deferred: each arrives with the thing it operates on
+
+A skill or gate that cannot run is worse than none, because it reads as capability.
+
+| Item | From | Arrives with |
+|---|---|---|
+| Mutation testing in the gate (`cargo mutants` on the diff, sharded nightly) | both | the first crate with logic |
+| `cargo deny`: licences, advisories, object-store crates banned outside `pscale-blob` | pstore | the first `Cargo.lock` |
+| `s3-cost` skill and request-budget table checked against tests | oss, pstore | `pscale-blob` and the S3 fake |
+| `architecture` skill, crate map generated from `cargo metadata`, layering check | oss | the second crate |
+| `unsafe-code` skill with its five patterns, Miri and fuzz targets | oss | the first line in `scripts/unsafe-crates.txt` |
+| `rust-performance` skill | oss | the first benchmark |
+| Poisoned-lock check | pstore | the first lock |
+| Build ceilings in `.cargo/config.toml` (jobs, debug info) | pstore (a mutation sweep killed a WSL2 VM twice) | the first workspace |
+| Docs-only CI path filter | both | when CI time matters |
+
+## Refused
+
+| Item | From | Why |
+|---|---|---|
+| hsearch-style task ledger, packets and resource leases | via oss's review | project threads and PRs already give one branch per task |
+| Docker-capped builds | lucene-rust via oss | the cloud sandboxes have no Docker |
+| `scripts/review.sh` packets with a refused fifth round | pstore | the round budget is kept by the skill; the packet tooling is more than a two-round budget needs |
+| Running the gate on macOS and Windows runners | pstore | Linux CI; Windows is the owner's desktop, where the scripts already probe Python |
+| A generated AGENTS.md index and an SLO ledger | pstore | there are no services or objectives to state yet; the requirement list carries the targets |
+| A PR-body check that refuses an attribution header | oss | the platform that opens PRs adds a "Requested by" header this project keeps |
+
+## Where the sources disagreed
+
+- **Unsafe:** pstore allows it in one crate, oss in any crate by pattern. pscale forbids it at the
+  root, with an explicit, reviewed list: the audit stays one diff.
+- **Spec layout:** pstore specs milestones, oss specs features. pscale's roadmap is milestones
+  with checkable exit criteria, so `docs/milestones/M<n>/`.
+- **Who merges:** both let the writing thread merge after an independent review; pscale does the
+  same by the owner's standing rule.
+- **Coverage:** both hold 95% lines; pstore also 95% regions. pscale starts with lines and adds
+  regions with mutation testing.
