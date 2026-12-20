@@ -4,11 +4,11 @@
 single-range transactions, simulator in CI. Exit: the simulator runs N seeds a night with fault
 injection and loses no acknowledged commit.
 
-M2 is built by four parallel tracks. Each writes its own part spec, with every section and the
-size caps of a milestone spec, and owns an AC range so ids never collide: **Txlog** AC-1..19,
-**SST** AC-20..39, **Cache and blob** AC-40..59, **MVCC and txn** AC-60..79. A track adds its
-row below with its part. Starting citations: Txlog OQ-10, NFR-A3; SST OQ-17, OQ-18; Cache and
-blob OQ-34, OQ-19.
+M2 is built by parallel tracks. Each writes its own part spec, with every section and the size
+caps of a milestone spec, and owns an AC range so ids never collide: **Txlog** AC-1..19, **SST**
+AC-20..39, **Cache and blob** AC-40..59, **MVCC and txn** AC-60..79, **Crypto** AC-80..89. A
+track adds its row below with its part. Starting citations: Txlog OQ-10, NFR-A3; SST OQ-17,
+OQ-18; Cache and blob OQ-34, OQ-19.
 
 ## Parts
 
@@ -16,3 +16,4 @@ blob OQ-34, OQ-19.
 |---|---|---|
 | [mvcc](mvcc/SPEC.md) | MVCC and transactions | `pscale-clock`, `pscale-bucket` (memtable MVCC), `pscale-txn` |
 | [sst](sst/SPEC.md) | SST format | `pscale-sst` |
+| [crypto](crypto/SPEC.md) | the crypto module (OQ-42) | `pscale-crypto` |

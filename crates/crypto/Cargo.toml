@@ -1,0 +1,31 @@
+[package]
+name = "pscale-crypto"
+version = "0.1.0"
+description = "The one crypto module: SHA-256, HMAC, HKDF, AES-256-GCM and security randomness on aws-lc-rs"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# Build against AWS-LC-FIPS, the FIPS 140-3 validated module (NFR-X4). Needs CMake and Go.
+fips = ["aws-lc-rs/fips"]
+
+[dependencies]
+aws-lc-rs = { version = "=1.20.0", default-features = false, features = ["aws-lc-sys"] }
+pscale-sim = { path = "../sim" }
+zeroize = { version = "=1.8.2", default-features = false }
+
+[dev-dependencies]
+criterion = { version = "=0.8.2", default-features = false }
+stats_alloc = "=0.1.10"
+
+[lib]
+bench = false
+
+[[bench]]
+name = "crypto"
+harness = false
+
+[lints]
+workspace = true

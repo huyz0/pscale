@@ -35,6 +35,11 @@ cell key (KMS, never leaves KMS)
  cell integrity key (KMS GenerateMac, or HKDF from an unwrapped cell secret): MACs metadata
 ```
 
+- **Derivation encoding** (persisted: every SST block and log record is encrypted under it):
+  HKDF-SHA-256 with the DEK as input key material, an empty salt, a 32-byte output, and info =
+  the label and each part in order, each preceded by its length as a big-endian u32. `sst_id` is
+  a 16-byte big-endian u128; `group_id`, `term` and `index` are 8-byte big-endian u64.
+  `pscale_crypto::sst_key` and `entry_key` implement it, pinned byte by byte by a test.
 - KMS calls scale with bucket opens, which scale with nodes, not databases. A wake storm of
   100k databases touches far fewer buckets. Cold opens are rate-limited cell-wide after a
   restart, as NFR-O9 does for GETs.
