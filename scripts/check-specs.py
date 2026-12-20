@@ -99,6 +99,10 @@ def check_umbrella(rel, spec, parts, hits):
     srel = f"{rel}/SPEC.md"
     if text.count("\n") > 200:
         hits.append(f"{srel}: over 200 lines")
+    if any(map(AC.match, text.splitlines())):
+        hits.append(f"{srel}: criteria belong in the parts; an umbrella holds none")
+    if (spec.parent / "VERIFIED.md").is_file():
+        hits.append(f"{rel}/VERIFIED.md: evidence belongs beside each part's SPEC.md, not the umbrella")
     body = section(text, "## Parts")
     if body is None:
         hits.append(f"{srel}: the milestone has parts, so its SPEC.md needs a '## Parts' section linking each")
