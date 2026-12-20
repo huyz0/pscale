@@ -119,7 +119,8 @@ pscale does the same.
 **Capacity rule (static stability):** each AZ is provisioned so the other two can carry the full
 load: provision 1.5× the steady-state load in every AZ, that is, at most ~67% steady utilisation. Without it, G2 holds for
 durability but fails for latency. The roadmap's AZ-loss game day measures whether the headroom
-is enough.
+is enough. Leaders concentrate after an AZ loss, so until M3 measures the leader's share of a
+node's load the cap is **60%**, with at most 2 led groups per node (OQ-36).
 
 ## 5. Partitions and clocks
 

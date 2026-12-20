@@ -4,7 +4,7 @@ Layer 0, read in every session: what pscale is, one line per invariant, and wher
 
 ## What this is
 
-A Postgres-compatible distributed SQL database in Rust: 10M databases per cluster, S3 the only durable tier, NVMe and RAM pure cache, one multi-threaded process per node. Built by agents end to end. Start at [proposal](docs/proposal.md), [requirements](docs/requirements.md) (FR-*, NFR-*) and [decisions](docs/decisions.md) (OQ-*); the design notes are in [docs/design/](docs/design/), the evidence in [docs/research/](docs/research/README.md). Never read the research wholesale (`research` skill).
+A Postgres-compatible distributed SQL database in Rust: 10M databases per cluster, S3 the only durable tier, NVMe and RAM pure cache, one multi-threaded process per node. Built by agents end to end. Start at [architecture](docs/architecture.md) (the system map and crate layers), [proposal](docs/proposal.md), [requirements](docs/requirements.md) (FR-*, NFR-*) and [decisions](docs/decisions.md) (OQ-*); the design notes are in [docs/design/](docs/design/), the evidence in [docs/research/](docs/research/README.md). Never read the research wholesale (`research` skill).
 
 ## Invariants
 

@@ -262,7 +262,7 @@ A database moves through three tiers. The data itself is on S3 either way, so a 
 | dedicated, one group | more than 1/4 of the bucket target (64 MiB), or more than 1/8 of a group's load | its own buckets, split into ranges by size and load; still one group, still 1PC |
 | dedicated, spread | its buckets use more than **60%** of one group's log bandwidth or leader CPU for 10 minutes | buckets spread over more groups, **colocation groups kept whole** (§4.2); 2PC appears only for transactions that cross groups |
 
-The 60% trigger sits below the ~67% steady-utilisation cap that keeps an AZ loss survivable
+The 60% trigger sits at or below the steady-utilisation cap (60% until M3 measures leader load, OQ-36) that keeps an AZ loss survivable
 ([AZ safety](az-safety-and-reliability.md) §4). A database therefore spreads before it eats that
 headroom.
 

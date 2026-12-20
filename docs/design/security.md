@@ -1,0 +1,191 @@
+# Security: threat model, keys, identity and tenant isolation
+
+**Status:** proposal v1.1, 2026-12-20. Written from the security review of
+[architecture](../architecture.md) v1.0. The architecture's §11 is the summary; this note holds
+the detail and the reasons. Decisions: OQ-31 (keys and nonces), OQ-32 (node identity and blast
+radius), OQ-33 (crypto-shredding) in [decisions](../decisions.md).
+
+## 1. What changed from v1.0, and why
+
+| v1.0 said | Why it was wrong | Now |
+|---|---|---|
+| Log nonces from (group, log index) | Raft overwrites an uncommitted index in a new term with different content, and one entry batches many records of one database: the same (key, nonce) encrypts two plaintexts, which leaks their XOR and the GHASH key | per-entry key from (group, term, index), nonce = record ordinal (§3) |
+| SST nonces from (SST id, offset) | safe only if an SST id is never reused; a leader that crashes between PUT and fold record could reuse it | random 128-bit SST ids, `If-None-Match: *`, per-SST key (§3) |
+| "Encrypted at rest" | fence pointers, top index, zone maps, filters, footer key range and dictionaries were plaintext, so S3 readers learned keys and values, also after a crypto-shred | encrypted under the database's key; only ids, lengths, timestamps and checksums stay clear (§3.3) |
+| Checksums protect metadata | CRC and SHA detect corruption, not forgery; anyone with S3 write could roll back a manifest | MACs on metadata objects, epoch rollback refused (§3.4) |
+| A compromised node reaches only its groups | its IAM role can unwrap any key and GET any object in the cell; compactor, gateway and query roots need plaintext of databases they do not lead | stated: reach is the cell; made visible by encryption context (§4) |
+| Crypto-shred within 24 h | versioning and Object Lock keep the wrapped key; KMS deletion waits ≥ 7 days; branches share keys | unversioned key store; branch references (§3.5) |
+
+## 2. Threat model
+
+Actors, abilities and limits are the table in [architecture §11.1](../architecture.md). Three
+actors were added in v1.1: a holder of S3 *write* access, a byzantine authenticated node, and a
+tenant-configured external endpoint (JWKS, log sink).
+
+## 3. Keys, nonces and integrity (OQ-31)
+
+### 3.1 Hierarchy
+
+```
+cell key (KMS, never leaves KMS)
+ └─ bucket key (wrapped in the key store; unwrapped once per bucket open per node, TTL 1 h)
+     └─ database data key, DEK (wrapped by the bucket key; unwrapped locally)
+         ├─ SST key   = HKDF(DEK, "sst" ‖ sst_id)
+         └─ entry key = HKDF(DEK, "log" ‖ group_id ‖ term ‖ index)
+ cell integrity key (KMS GenerateMac, or HKDF from an unwrapped cell secret): MACs metadata
+```
+
+- KMS calls scale with bucket opens, which scale with nodes, not databases. A wake storm of
+  100k databases touches far fewer buckets. Cold opens are rate-limited cell-wide after a
+  restart, as NFR-O9 does for GETs.
+- BYOK databases (v1.x) wrap their DEK under the customer's key instead, and count against the
+  customer's KMS quota. Revocation is detected by a re-unwrap at ≤ 60 s for those databases only
+  (NFR-X3).
+- Every unwrap carries KMS encryption context `{cell, bucket}` (and `db_id` for BYOK), so
+  CloudTrail is an audit trail pscale cannot alter.
+- Unwrapped keys live in `mlock`ed memory, are zeroized on drop, and core dumps are off.
+- Rotation: every block header carries a key version. Rewrapping is per bucket; re-encryption
+  happens through compaction. A node compromise forces rotation of every bucket key in its cell.
+
+### 3.2 Nonces
+
+- **SST blocks:** AES-256-GCM under the SST key, nonce = block offset (unique within one SST).
+  The SST id is 128 random bits chosen by the folding leader and named in the logged fold record,
+  so zone replicas rebuilding the SST use the same id, key and nonces and still match the
+  SHA-256 (OQ-21). The PUT carries `If-None-Match: *`; a collision is refused, never overwritten.
+- **Log records:** AES-256-GCM under the entry key, nonce = the record's ordinal in the entry. A
+  new term gives a new key, so an overwritten index can never repeat a (key, nonce) pair.
+- **Memtable spill and NVMe cache entries:** spill uses a per-spill-file random key; cache
+  entries are stored as the ciphertext blocks they came from.
+- **A simulator property** asserts that no (key, nonce) pair is ever used for two different
+  plaintexts across failover, log truncation, recovery and re-fold.
+
+### 3.3 What stays in clear
+
+Only ids, lengths, timestamps, format versions and checksums. Everything derived from keys or
+values is encrypted under its database's DEK: fence pointers, index partitions, Ribbon filters,
+zone maps, the footer's key range, and compression dictionaries. A pooled SST is cut at database
+prefixes (§5.4 of the architecture), so each index and filter partition belongs to one database.
+The manifest carries key bounds only encrypted, or as HMACs under the DEK where it needs to
+compare them. Block AEAD associated data binds (db_id, table_id, sst_id, offset, format, key
+version), so a block moved to another place fails to decrypt.
+
+### 3.4 Metadata integrity
+
+- Manifests, directory entries, project records, group config records, the cell membership
+  record and fold records carry a MAC under the cell integrity key, covering their epoch and
+  `applied_lsn`.
+- Readers remember the highest epoch they have seen per bucket and refuse a lower one, so
+  restoring an old S3 version is detected.
+- Txlog segments carry a MAC chained over the previous segment of the same group.
+
+### 3.5 Crypto-shredding (OQ-33)
+
+- Wrapped DEKs and bucket keys live in a separate key-store bucket per cell, **unversioned and
+  without Object Lock**. `DROP DATABASE` past retention deletes its wrapped DEK there, the only
+  copy; with no DEK the database's SSTs and log records are unreadable, wherever their versions
+  are kept. This meets FR-M8's 24 h without waiting on KMS key deletion (≥ 7 days).
+- A branch or PITR child keeps a reference to its parent's DEK. The parent is shredded only
+  after the last child is rewritten under its own key or dropped; the shred deadline counts from
+  then.
+- The data bucket keeps versioning with a `NoncurrentVersionExpiration` rule ≤ 30 days, and
+  Object Lock only on txlog segments, manifests and config records for the PITR window. 35-day
+  dedicated PITR plus 30 days of noncurrent versions stays inside FR-M8's retention + 30 days.
+- DR replication (v2) copies only the data bucket; the key store is replicated separately so a
+  shred reaches both.
+
+## 4. Node identity and blast radius (OQ-32)
+
+- **Certificates:** ACM Private CA, keyed in KMS, ≤ 24 h, renewed at 12 h. A node may join a cell
+  only if a signed admission record for its instance identity is in the cell membership record,
+  written by an operator action with a CAS. Revocation = removing the record plus a short
+  certificate life.
+- **Role, not just identity:** a Raft message's `from` must equal the peer certificate's node id
+  and be a member of the group's configuration; otherwise it is dropped and counted. Gossip
+  accusations are rate-limited per accuser (Lifeguard), and a simulator scenario runs one
+  authenticated byzantine gossiper.
+- **Who holds plaintext:** leaders and zone replicas of a bucket; the compactor for that bucket
+  (compaction runs only on the bucket's leader or zone replicas, never on an arbitrary node);
+  gateways see result bytes; roots of distributed queries see fragment results. Log-only voters
+  hold no keys while they only vote.
+- **Honest blast radius:** the node IAM role can unwrap any bucket key in its cell and GET any
+  object. A compromised node therefore compromises its cell. The controls make it visible, not
+  impossible. A key broker that checks the caller against group configuration before unwrapping
+  is the reopen path (OQ-32). Tenants that need a smaller radius use a dedicated cell.
+
+## 5. Connection and authentication
+
+- **One database per connection:** if SNI, the startup `database` and `options=endpoint` are all
+  present, they must resolve to the same `db_id`, or the connection is refused. The allowlist and
+  authentication run against that `db_id`. An unknown database and a failed authentication give
+  the same SQLSTATE (`28P01`), so names cannot be enumerated.
+- **Before authentication:** caps on unauthenticated connections per node and per IP; 5 s
+  authentication timeout; maximum startup and password message sizes; a non-TLS StartupMessage
+  is refused in production; TLS resumption limits; ECDSA certificates; backoff per (project,
+  role) after failures. None of it counts toward the session budget until authentication
+  succeeds.
+- **SCRAM:** SCRAM-SHA-256, and SCRAM-SHA-256-PLUS where the client offers channel binding.
+- **JWT/OIDC:** algorithm allowlist (no `none`, no HS/RS confusion); `iss` and `aud` required and
+  bound to the project; `exp` and `nbf` with ≤ 60 s skew; `kid` rotation; one bounded JWKS cache
+  per node; JWKS fetched through an egress allowlist that denies link-local (169.254.0.0/16),
+  private ranges and the cluster's own endpoints; maximum token lifetime 1 h unless `jti` replay
+  checks are on; verification counts against the per-IP authentication budget.
+- **Cancel:** the cancel key keeps a full 32-bit random secret, with the node id in the PID
+  field; protocol 3.2's longer keys where the client supports them. Cancels are rate-limited per
+  source IP and forwarded only to gossip members; a forged one is dropped silently.
+- **Roles:** project-scoped records in `/sys/project/{id}`, colocated with the directory; a
+  `DROP ROLE` or password change bumps the project version and reaches every gateway in ≤ 5 s,
+  tested. A database's `pg_authid` view joins the project records.
+
+## 6. Tenant isolation in one process
+
+- **Storage:** every call carries the session's `db_id`; the bucket layer refuses a key outside
+  that prefix (NFR-T3).
+- **Cluster-global names:** Postgres has namespaces that are not key-prefixed. Each is scoped:
+  backend PIDs and `pg_terminate_backend`/`pg_cancel_backend`, `pg_stat_activity`, `pg_locks`,
+  `pg_stat_statements`, advisory-lock keys, LISTEN channel names, `PREPARE TRANSACTION` GIDs,
+  sequence caches, timestamp caches and OID-keyed catalog caches. In the SQL, executor and
+  transaction crates every in-memory map is keyed by `DbScoped<K>`; a check refuses a map keyed
+  by a bare OID or integer there, and these names are NFR-T3 fuzz targets.
+- **Plans and RLS:** the plan cache key includes the current role, `row_security` and whether RLS
+  applies, as Postgres tracks `rewriteRoleId`. The gateway classify cache is keyed by `db_id` and
+  catalog version. Postgres's `rowsecurity.sql` and `select_views.sql` run as gates. Ported
+  builtins carry Postgres's leakproof flags exactly, and non-leakproof quals stay above
+  security-barrier views and RLS quals. SECURITY DEFINER functions pin `search_path`; `public`
+  has no CREATE by default (Postgres 15 behaviour).
+- **Executor identity:** `db_id` and the session user come only from the authenticated stream
+  header. `SET ROLE` and `SET SESSION AUTHORIZATION` are validated on the executor.
+  Cross-database names (`db.schema.table`) are refused with `0A000`.
+- **Abort paths:** see [architecture §8.2](../architecture.md); any abort found by fuzzing fails
+  the build.
+
+## 7. Logs, errors and the operator
+
+- Literals are redacted from logged SQL, from error DETAIL (`Key (email)=(…)`), from
+  `auto_explain` filters, and from panic and `Debug` output of rows. A check fails when operator
+  logs contain fields marked as row data.
+- Internal errors map to `XX000` with no `db_id`, bucket, key bytes or node topology. A
+  group-commit failure never reports another tenant's transaction.
+- Break-glass is two-person and time-boxed, recorded before access is granted. A minimal access
+  audit (who unwrapped which database's key, from CloudTrail plus break-glass records) is v1; the
+  hash-chained audit log (FR-S6) stays v1.x and anchors its head in an Object Lock compliance
+  object or the customer's sink.
+
+## 8. Supply chain and residency
+
+- `cargo deny`; `cargo vet` for unsafe-heavy and C dependencies (foyer, raft-rs, raft-engine,
+  aws-lc, pg_query); an SBOM; reproducible, signed builds; pinned git SHAs for `pgprox-*`.
+- `pg_query`'s long-term exit is a pure-Rust parser; until then it runs on large-stack threads
+  and is fuzzed.
+- Residency (NFR-X7) covers the KMS region, log and metric sinks, support tooling and v2 DR, not
+  only the S3 bucket.
+- Defaults: TLS 1.3 only in production; an empty allowlist means allow-all and is stated and
+  tested; cross-tenant timing, cache and length channels in pooled cells are a documented,
+  accepted residual.
+
+## 9. What would reopen this
+
+- A key broker becomes necessary if a customer needs a radius smaller than a cell without a
+  dedicated cell (OQ-32).
+- AES-GCM-SIV replaces derived-key GCM if any path is found that cannot derive a unique nonce
+  (OQ-31).
