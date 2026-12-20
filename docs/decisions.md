@@ -53,6 +53,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-39 | Testing: `pscale-sim` owns time, spawning, pools, entropy and I/O; whole nodes in one simulated process; fault matrix; S3 fake conformance against real S3; an oracle per layer |
 | OQ-40 | Performance is a requirement: core paths at least match Postgres 17 per core, 2× is the goal (NFR-L7); vectorized batches, SIMD on an x86-64-v3 baseline, no per-row allocation or copy; Polars-style `unsafe` where a benchmark shows it pays, every file audited |
 | OQ-41 | M0 without hardware: substrate figures are sourced from published measurements, tagged and provisional, kept as per-region simulator profiles; the hardware run is a named procedure for when an account exists. D1 and OQ-3 stand on them |
+| OQ-44 | The MVCC and transaction engine: a `u64` HLC timestamp; one sans-I/O engine per group leader with buffered intents, Postgres's four row-lock modes, waits returned as values, and Postgres's SSI on keys and scanned ranges with its commit-order rule; SIREAD state is bounded and refuses with `53200` until summarisation lands |
 
 ## Detail
 
@@ -848,3 +849,47 @@ There is no hardware or cloud account (owner, 2026-12-20), and M0 was to measure
 **Reopen if:** a measured QD1 fdatasync p99 above 2 ms on the chosen instance store, an inter-AZ
 one-way p99 above 2 ms in the deployment region, or real S3 answering a conditional write
 differently from its documentation.
+
+### OQ-44: the MVCC and transaction engine
+
+Decided while specifying M2's MVCC and transaction track; serves FR-X1 to FR-X7 and OQ-16.
+
+**Evidence**
+- Postgres's SSI (Ports and Grittner, VLDB 2012; `src/backend/storage/lmgr/predicate.c`) aborts
+  only on a dangerous structure T1 → T2 → T3 of rw-antidependencies in which T3 commits first,
+  and, when T1 is read-only, only if T3 committed before T1's snapshot. Its false-positive rate
+  comes from those two rules and from lock granularity, which it coarsens (tuple, page,
+  relation) under memory pressure `[mem]`.
+- Postgres's row locks have four modes with a fixed conflict table (`FOR KEY SHARE` conflicts
+  only with `FOR UPDATE`; `FOR UPDATE` with all), and READ COMMITTED re-checks an updated row's
+  newest version instead of failing (EvalPlanQual) `[src, Postgres 17 docs §13.3.2, §13.2.1]`.
+- Hermitage's Postgres matrix: READ COMMITTED prevents G0, G1a–c and OTV; REPEATABLE READ also
+  prevents PMP, P4 and G-single; SERIALIZABLE prevents G2-item and G2 too
+  `[src, github.com/ept/hermitage]`.
+- CockroachDB packs an HLC into wall nanoseconds plus a 32-bit logical counter (12 bytes); a
+  single `u64` lets the SST format compare timestamps as plain integers `[mem]`.
+
+**Decision**
+- **Timestamp:** one `u64`, microseconds since 2025-01-01T00:00Z in the high 54 bits (about 570
+  years) and a 10-bit logical counter, so integer order is HLC order and `+1` is the next tick.
+  A logical overflow carries into the microseconds, which moves the clock ahead by at most what
+  a leader issues, bounded by OQ-7's self-fence.
+- **Engine:** one per group leader, single-threaded and sans-I/O. Writes are intents buffered on
+  the leader; a commit is one record through a `CommitLog` trait (the txlog behind it), applied
+  to the memtable when durable. A blocked operation returns `Wait(txn)` and the engine reports
+  whom a release wakes, so the simulator drives it like any other actor.
+- **Order:** a snapshot is the HLC's current value; a commit timestamp is a fresh tick, so it is
+  above every snapshot already taken. A reader that meets a committing write at or below its
+  snapshot waits for the outcome (acid.md §2.1).
+- **Locks:** Postgres's four row-lock modes and conflict table, FIFO waits, `NOWAIT`, `SKIP LOCKED`,
+  and a wait-for graph checked on every new wait (`40P01`). A write takes `NO KEY UPDATE` or
+  `UPDATE` as the caller says. Locks taken under a savepoint are released by rolling back to it.
+- **SSI:** Postgres's algorithm, with SIREAD locks on keys and on scanned key ranges (the
+  key-value equivalent of predicate locks on index pages), the commit-order and read-only rules,
+  and the uncommitted member of a dangerous structure as the victim (the pivot first). SIREAD
+  state has a byte budget; past it a serializable transaction fails with `53200` rather than
+  being summarised, until summarisation is built.
+
+**Reopen if:** Postgres's isolation specs show an SSI abort pscale misses or an extra one beyond
+1 per 10⁴ transactions on a spec's workload; the SIREAD budget refuses in a benchmark that
+Postgres runs without error; or the memtable's visibility benchmark falls below Postgres per row.
