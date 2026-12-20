@@ -79,6 +79,10 @@ magnitude too slow for an OLTP COMMIT. Hence the quorum log below.
 
 ### 3.2 Who writes a bucket
 
+> **Superseded in v0.4 ([decisions.md](../decisions.md) OQ-2):** a bucket is owned by a *txlog
+> group*, not a node, and moves only by a logged `bucket_close`/`bucket_open` handshake or by
+> recovering the old group's tail. The node-level text below is kept for history.
+
 - A bucket has one owner, the node whose txlog it commits through. Ownership is the bucket
   manifest on S3: `{epoch, owner_node, owner_log_group, applied_lsn, sst list}`, taken by
   `If-Match` CAS that increments `epoch` (oss ADR 0026's register CAS, SlateDB's epoch).

@@ -1,6 +1,7 @@
 # pscale: proposal
 
-**Status:** research and brainstorm, v0.3 (2026-12-20). v0.2 revised the commit path to buckets
+**Status:** research and brainstorm, v0.4 (2026-12-20); open questions decided in
+[decisions.md](decisions.md). v0.2 revised the commit path to buckets
 plus a Raft quorum txlog ([design/txlog-and-buckets.md](design/txlog-and-buckets.md)); v0.3
 makes it safe against an AZ loss plus one more node
 ([design/az-safety-and-reliability.md](design/az-safety-and-reliability.md)). No code yet, deliberately.
@@ -78,7 +79,7 @@ that could overturn it, and a measurement-first roadmap.
 | R3 | Idle cost | an idle database makes **0** S3 requests, holds **0** RAM, runs **0** tasks |
 | R4 | Durability | an acknowledged commit survives loss of one AZ plus one more node (6 txlog voters, 2 per AZ, 4/6 quorum; [AZ safety](design/az-safety-and-reliability.md)) |
 | R5 | Availability | 99.99% per region target; AZ loss is a cold-start event, not a data event |
-| R6 | Commit latency | single-range commit p99 ≤ 15 ms within a region (quorum txlog ~2–4 ms *(est.)*; S3 Express ≈ 7 ms p99 as the fallback) |
+| R6 | Commit latency | single-bucket commit p99 ≤ 5 ms within a region (quorum txlog ~1–2.5 ms *(est.)*, [decisions](decisions.md) OQ-1) |
 | R7 | Cold database, first query | ≤ 100 ms p99 after hours idle (vs Aurora Serverless 15–30 s, Neon ~500 ms) |
 | R8 | Compatibility | the drivers and ORMs in §9 pass their own test suites, gated in CI |
 | R9 | Cluster size | up to 10,000 nodes, no external metadata service (etcd, ZooKeeper, FDB) |
@@ -310,7 +311,7 @@ cost instead. M0 measures both at real commit rates.
 
 | # | Decision | Options | Recommendation | Why |
 |---|---|---|---|---|
-| D1 | Commit log tier | A: shared journal → S3 Express ×3 AZ. B: Raft quorum on NVMe across 3 AZs, one group per node, async to S3 (TiDB X, Neon safekeepers). C: straight to S3 Standard | **B** (v0.2), with A behind the same trait; durability setting `az_plus_one` (6 voters, 4/6) by default, `az` (3 voters, 2/3) as the cheaper option (v0.3) | 3–5× lower commit latency, no S3 request per commit batch, portable to any cloud; raft-rs makes it integration work. C misses R6 by 10× |
+| D1 | Commit log tier | A: shared journal → S3 Express ×3 AZ. B: Raft quorum on NVMe across 3 AZs, one group per node, async to S3 (TiDB X, Neon safekeepers). C: straight to S3 Standard | **B** (v0.2); A is a trait boundary only, not built in v1 ([decisions](decisions.md) OQ-3); durability setting `az_plus_one` (6 voters, 4/6) by default, `az` (3 voters, 2/3) as the cheaper option (v0.3) | 3–5× lower commit latency, no S3 request per commit batch, portable to any cloud; raft-rs makes it integration work. C misses R6 by 10× |
 | D2 | Storage model | rows in ordered KV vs Postgres heap pages | **rows in KV** | density, splitting, no full-page writes, matches every 10M+ system |
 | D3 | Replication unit | Raft per range vs Raft per node txlog + single writer per bucket | **Raft per node txlog; one owner per bucket, epoch-fenced** | S3 replicates data at rest; Raft per range is millions of groups with heartbeats each, Raft per node is 10,000 |
 | D4 | Timestamps | central oracle (TiDB PD) vs HLC (CockroachDB) vs synchronized clocks (Spanner, DSQL with AWS time sync) | **HLC, with bounded clock offset from AWS Time Sync** | no central hop; offset bound can tighten later |
@@ -323,26 +324,18 @@ cost instead. M0 measures both at real commit rates.
 
 ---
 
-## 7. Open questions that could overturn this design
+## 7. Open questions, decided
 
-Ranked by "if this is wrong, the architecture is wrong", the same ordering pstore used.
-
-| OQ | Question | How to answer |
-|---|---|---|
-| OQ-1 | Is a 3-AZ quorum append (cross-AZ RTT + NVMe fsync) p99 really ≤ 5 ms under load, and how does it compare with a 2-of-3 Express PUT? | M0: measure from 3 AZs, 1 h, many sizes |
-| OQ-2 | Is the window between Raft leadership and bucket ownership closed (a stale owner never acks after a move)? See design §3.2 | M1: model in TLA+ or P, then the deterministic simulator |
-| OQ-3 | Option B (txlog cross-AZ transfer) vs option A (Express PUTs) cost at realistic commit rates | M0 cost model from measured batch fill |
-| OQ-4 | Can one process isolate 10k co-resident tenants well enough (noisy neighbour p99)? | M3: adversarial tenant benchmark |
-| OQ-5 | Catalog-per-database: cost of pg_catalog emulation for drivers that query it heavily (JDBC, Npgsql) | M2: driver traces |
-| OQ-6 | Cross-AZ transfer cost of log replication at real commit volumes | M0: read the bill, not the docs |
-| OQ-7 | HLC uncertainty restarts under real clock skew; is AWS Time Sync's bound enough to shrink the 500 ms default? | M1 simulator + measurement |
-| OQ-8 | Portability: GCS and Azure equivalents of Express (zonal/rapid storage) and their conditional-write semantics | research note before M4 |
-| OQ-9 | Does TiDB X's open-source release (promised end of 2026) change D1/D10? | read it when published |
-| OQ-10 | Raft library (raft-rs vs openraft) and NVMe log engine (TiKV's raft-engine is a candidate) | spike in M1 |
-| OQ-11 | Bucket size for load balance at 10,000 nodes: 1,024 members gives too few buckets per node | M5 placement simulation |
-| OQ-12 | Safety proof of S3-CAS-fenced txlog recovery after AZ+1 ([AZ safety](design/az-safety-and-reliability.md) §2) | M1 TLA+ model |
-| OQ-13 | Cross-AZ cost of four follower copies at real commit volumes | M0 |
-| OQ-14 | Are dedicated log nodes needed for NVMe endurance at six copies? | M5 |
+All fourteen were researched and decided on 2026-12-20; the decision, its evidence and the
+number that would reopen each are in **[decisions.md](decisions.md)**. In short: quorum txlog
+with a ≤ 5 ms p99 commit target (OQ-1); a bucket is owned by a txlog group and moves only by a
+logged close/open handshake or by recovering the old group's tail (OQ-2); the S3 Express journal
+is not built in v1 (OQ-3); in-process isolation by budgets with a 2× victim-p99 bound (OQ-4);
+cached virtual pg_catalog (OQ-5); zstd-compressed log, ~$12k–$24k/month cross-AZ (OQ-6, OQ-13);
+`max_offset` 10 ms with ClockBound (OQ-7); AWS first, GCS/Azure in v2 (OQ-8); no dependency on
+TiDB X (OQ-9); raft-rs + raft-engine (OQ-10); ≥ 32 buckets per node, 256 MiB target (OQ-11);
+AZ+1 recovery adopted on the quorum-intersection argument, verified in M1 (OQ-12); no dedicated
+log nodes by default (OQ-14).
 
 ---
 
