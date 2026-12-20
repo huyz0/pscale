@@ -1,0 +1,17 @@
+[package]
+name = "pscale-clock"
+version = "0.1.0"
+description = "Hybrid logical clock: the u64 timestamp every version, snapshot and commit carries"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pscale-sim = { path = "../sim" }
+
+[package.metadata.pscale]
+cold = "one clock read per statement or commit; no per-row work. Timestamp comparison on the read path is a u64 compare, benchmarked with the memtable in pscale-bucket"
+
+[lints]
+workspace = true

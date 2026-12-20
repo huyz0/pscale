@@ -4,3 +4,4 @@
 # One line each: <crate>  <which dependency records it, and the evidence nothing builds it>.
 # check-rust.py refuses a listed crate that is not in Cargo.lock or is a crate's normal
 # dependency, and never accepts raft, raft-proto or raft-engine here (OQ-10).
+chacha20  dev-only: proptest uses it as its test RNG (pscale-bucket [dev-dependencies]); `cargo tree --target all -e normal,build -i chacha20` prints nothing

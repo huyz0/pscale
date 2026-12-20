@@ -54,6 +54,8 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-40 | Performance is a requirement: core paths at least match Postgres 17 per core, 2× is the goal (NFR-L7); vectorized batches, SIMD on an x86-64-v3 baseline, no per-row allocation or copy; Polars-style `unsafe` where a benchmark shows it pays, every file audited |
 | OQ-41 | M0 without hardware: substrate figures are sourced from published measurements, tagged and provisional, kept as per-region simulator profiles; the hardware run is a named procedure for when an account exists. D1 and OQ-3 stand on them |
 | OQ-42 | FIPS 140-3 readiness from the first line of code: every security function through `pscale-crypto` on aws-lc-rs, no other crypto implementation in the dependency graph (checked), CRC only for accidents, and a `fips` build feature instead of a code fork |
+| OQ-43 | SST format v1 ([sst-format](design/sst-format.md)): CRC32C envelope per section, lz4 or zstd per block, restarts every 16 entries, Ribbon w = 128 with 7 result bits per ~64 Ki keys, 16-byte zone-map bounds, a block skipped by zone map only with no older overlap and no key continuing into the next block |
+| OQ-44 | The MVCC and transaction engine: a `u64` HLC timestamp; one sans-I/O engine per group leader with buffered intents, Postgres's four row-lock modes, waits returned as values, and Postgres's SSI on keys and scanned ranges with its commit-order rule; SIREAD state is bounded and refuses with `53200` until summarisation lands |
 
 ## Detail
 
@@ -975,3 +977,97 @@ and a certification, not a rewrite.
 list with no successor on the CMVP list; a driver or a v1 feature needs an algorithm the module
 lacks in its approved mode; or the AWS SDK for Rust signs and checksums only through aws-lc-rs
 (then the hand-written SigV4 client goes).
+
+### OQ-43: the SST v1 byte layout
+
+[Storage format](design/storage-format.md) fixed the shape (OQ-17 to OQ-19); M2 had to fix the
+bytes. Each choice below is the conventional one unless a pscale constraint said otherwise.
+
+**Evidence**
+- RocksDB's block format (restart points every 16 keys, a trailing restart array) and its
+  partitioned index and filters are the measured default of the most-deployed LSM; pscale's
+  difference is that every section is read by range, so each carries its own CRC32C and codec.
+- Standard Ribbon with a 128-bit band reaches ~1% false positives at ~7.3 bits per key, ~30% less
+  than a Bloom filter at the same rate, with no false negatives by construction (Dillinger and
+  Walzer, *Ribbon filter: practically smaller than Bloom and Xor*, 2021; RocksDB ships it as
+  `NewRibbonFilterPolicy`). Building needs every key of a partition at once, which a partition of
+  ~64 Ki keys bounds.
+- Zone maps over versioned data can return a stale version when a newer version is skipped
+  ([storage format](design/storage-format.md) §5). Within one SST the same happens when a key's
+  versions straddle a block edge, so the writer flags such blocks.
+- Zone replicas compare a locally built SST's SHA-256 with the leader's (OQ-21), so the writer
+  must be deterministic: no hash-map order, no clock, no random padding.
+
+**Decision**
+- The layout in [sst-format](design/sst-format.md): an envelope `payload ‖ codec ‖ crc32c` on
+  every section read on its own; lz4 for L0, zstd for compacted levels, none when compression saves
+  under 1/8; prefix-compressed keys with restarts every 16 entries; one index entry per block with
+  min/max commit ts and zone maps truncated to 16 bytes; Ribbon per ~64 Ki keys; a top index in
+  the file and in the manifest; a 36-byte footer opened by one 16 KiB suffix read.
+- A block is skipped by its zone map only when its SST has no older overlapping data and its last
+  key does not continue into the next block; a block whose versions are all newer than the read
+  timestamp is always skipped.
+- Range tombstones ride in the top index (≤ 1,024 per SST) and hide versions strictly older than
+  themselves, so a cold point read stays at three reads and truncate-then-insert in one
+  transaction keeps its inserts.
+- Encryption wraps the envelope payload when `pscale-crypto` lands; v1 readers refuse an unknown
+  codec byte.
+
+**Reopen if:** a measured point read spends more in filter or index decode than in the block
+seek, a false-positive rate above 1% on production key shapes, or zone-map skips measured to
+save under 5% of scanned blocks on the M6 workloads.
+
+### OQ-44: the MVCC and transaction engine
+
+Decided while specifying M2's MVCC and transaction track; serves FR-X1 to FR-X7 and OQ-16.
+
+**Evidence**
+- Postgres's SSI (Ports and Grittner, VLDB 2012; `src/backend/storage/lmgr/predicate.c`) aborts
+  only on a dangerous structure T1 → T2 → T3 of rw-antidependencies in which T3 commits first,
+  and, when T1 is read-only, only if T3 committed before T1's snapshot. Its locks are on tuples,
+  index pages and relations, coarsened under memory pressure. Its false positives come from not
+  checking for a full cycle and from that granularity; the two rules above remove others `[mem]`.
+- Postgres's row locks have four modes with a fixed conflict table (`FOR KEY SHARE` conflicts
+  only with `FOR UPDATE`; `FOR UPDATE` with all), and READ COMMITTED re-checks an updated row's
+  newest version instead of failing (EvalPlanQual) `[src, Postgres 17 docs §13.3.2, §13.2.1]`.
+- Hermitage's Postgres matrix: READ COMMITTED prevents G0, G1a–c and OTV; REPEATABLE READ also
+  prevents PMP, P4 and G-single; SERIALIZABLE prevents G2-item and G2 too
+  `[src, github.com/ept/hermitage]`.
+- CockroachDB packs an HLC into wall nanoseconds plus a 32-bit logical counter (12 bytes); a
+  single `u64` lets the SST format compare timestamps as plain integers `[mem]`.
+
+**Decision**
+- **Timestamp:** one `u64`, microseconds since 2025-01-01T00:00Z in the high 54 bits (about 570
+  years) and a 10-bit logical counter, so integer order is HLC order and `+1` is the next tick.
+  A logical overflow carries into the microseconds; that needs more than 1,024 timestamps in
+  one microsecond, about 10⁹ a second from one leader, so in practice it never happens. The HLC
+  may still lead physical time by up to OQ-7's `max_offset`, after a failover or a timestamp
+  from a node whose clock runs ahead.
+- **Engine:** one per group leader, single-threaded and sans-I/O. Writes are intents buffered on
+  the leader; a commit is one record through a `CommitLog` trait (the txlog behind it), applied
+  to the memtable when durable. A blocked operation returns `Wait(txn)` and the engine reports
+  whom a release wakes, so the simulator drives it like any other actor.
+- **Order:** a snapshot is the HLC's current value; a commit timestamp is a fresh tick, so it is
+  above every snapshot already taken. A reader that meets a committing write at or below its
+  snapshot waits for the outcome (acid.md §2.1).
+- **Locks:** Postgres's four row-lock modes and conflict table; a request compatible with the
+  holders is granted without queueing behind waiting conflicting ones, as `heap_lock_tuple`
+  does; conflicting waiters queue in arrival order; `NOWAIT`, `SKIP LOCKED`. The wait-for graph
+  is checked when a waiter's own `deadlock_timeout` expires (a session setting, 1 s default, on
+  the simulated clock) and that waiter gets `40P01`, so the `deadlock-*` isolation specs, which
+  set different timeouts per session, pick the same victim as Postgres. The timer
+  serves liveness only. A write takes `NO KEY UPDATE` or
+  `UPDATE` as the caller says. Locks taken under a savepoint are released by rolling back to it.
+- **SSI:** Postgres's algorithm, with SIREAD locks on keys and on scanned key ranges (the
+  key-value equivalent of predicate locks on index pages), the commit-order and read-only rules,
+  and the uncommitted member of a dangerous structure as the victim (the pivot first). SIREAD
+  state has a byte budget; past it a serializable transaction fails with `53200` rather than
+  being summarised, until summarisation is built.
+- **Known difference:** SIREAD locks on exact keys and ranges are finer than Postgres's page and
+  relation locks, so pscale raises fewer granularity false positives than Postgres; never more.
+  FR-X1 states it; M3 lists the isolation specs whose expected output differs only so.
+
+**Reopen if:** the dependency-graph checker or Elle finds a non-serializable SERIALIZABLE
+history; any `40001` that Postgres does not raise on the same isolation-spec permutation; the
+SIREAD budget refuses in a benchmark that
+Postgres runs without error; or the memtable's visibility benchmark falls below Postgres per row.
