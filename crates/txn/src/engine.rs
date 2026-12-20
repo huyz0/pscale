@@ -121,8 +121,9 @@ impl Engine {
     }
 
     /// Replays a durable record, for a new leader rebuilding from the log.
-    /// A record replayed twice is accepted; one older than a key's newest
-    /// version means the log is out of order, and is refused.
+    /// A record repeated at once (its timestamp equals each key's newest
+    /// version) is accepted; one older than a key's newest version means the
+    /// log is out of order, and is refused.
     pub fn replay(&mut self, record: &CommitRecord) -> Result<(), ApplyError> {
         self.hlc.raise_floor(record.commit_ts);
         for (key, value) in &record.writes {
@@ -223,8 +224,9 @@ impl Engine {
     }
 
     /// Marks `id` failed and returns `err`. With no savepoint the whole
-    /// transaction is lost, so what it holds goes now; under a savepoint it
-    /// keeps everything until `ROLLBACK TO` drops what came after it.
+    /// transaction is lost, so what it holds goes now. Under a savepoint only
+    /// the innermost subtransaction is lost, as in Postgres: its writes and the
+    /// locks taken after the savepoint go now, and what came before stays.
     fn fail(&mut self, id: TxnId, err: TxnError) -> TxnError {
         let Some(txn) = self.txns.get_mut(&id) else {
             return err;
@@ -233,7 +235,9 @@ impl Engine {
         if let Some((key, _)) = txn.waiting.take() {
             self.locks.dequeue(&key, id);
         }
-        if txn.savepoints.is_empty() {
+        if let Some(pos) = txn.savepoints.len().checked_sub(1) {
+            self.drop_after(id, pos);
+        } else {
             self.release_all(id);
             self.ssi.abort(id);
             self.ssi.cleanup();

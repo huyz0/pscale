@@ -142,9 +142,22 @@ impl Engine {
             return Err(TxnError::NoSuchSavepoint);
         };
         txn.state = State::Active;
-        let (depth, len) = txn.savepoints[pos];
+        let depth = txn.savepoints[pos].0;
         txn.savepoints.truncate(pos + 1);
         txn.depth = depth + 1;
+        self.drop_after(id, pos);
+        Ok(())
+    }
+
+    /// Undoes what `id` did after its savepoint at index `pos`: truncates the
+    /// write set, unpends the dropped keys and releases the locks taken deeper
+    /// than the savepoint, waking their waiters. Postgres does this when the
+    /// subtransaction aborts, which is at the error, not at `ROLLBACK TO`.
+    pub(super) fn drop_after(&mut self, id: TxnId, pos: usize) {
+        let Some(txn) = self.txns.get_mut(&id) else {
+            return;
+        };
+        let (depth, len) = txn.savepoints[pos];
         let dropped = txn.writes.truncate(len);
         let locked: Vec<Box<[u8]>> = txn.locked.iter().cloned().collect();
         for key in &locked {
@@ -160,7 +173,6 @@ impl Engine {
         for key in &dropped {
             self.unpend(key, id);
         }
-        Ok(())
     }
 
     /// `RELEASE SAVEPOINT`: forgets it and every later one; its writes and locks stay.

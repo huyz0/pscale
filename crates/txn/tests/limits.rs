@@ -111,3 +111,24 @@ fn row_locks_count_against_the_write_set_limit() {
     let err = h.lock(t, &[9; 8], Update, Block).unwrap_err();
     assert_eq!(err, TxnError::WriteSetTooLarge);
 }
+
+#[test]
+fn a_refused_edge_fails_the_transaction_that_would_add_it() {
+    // Room for two tracked transactions and one SIREAD lock, not an edge.
+    let mut h = H::with(Settings {
+        siread_budget: 2 * 160 + 49 + 31,
+        ..Settings::default()
+    });
+    h.setup(&[(b"a", b"1")]);
+    let reader = h.begin(Serializable);
+    assert_eq!(h.read(reader, b"a"), s("1"));
+    let writer = h.begin(Serializable);
+    let err = h.try_write(writer, b"a", Some(b"2")).unwrap_err();
+    assert_eq!(
+        (err, err.sqlstate()),
+        (TxnError::OutOfPredicateLocks, "53200"),
+        "the rw edge reader -> writer does not fit"
+    );
+    h.commit(reader);
+    assert_eq!(h.e.siread_bytes(), 0);
+}

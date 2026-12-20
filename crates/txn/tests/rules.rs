@@ -187,10 +187,18 @@ fn rollback_to_after_an_error_keeps_what_came_before_the_savepoint() {
         Err(TxnError::InFailedTransaction),
         "only a rollback is accepted"
     );
+    let t4 = h.begin(ReadCommitted);
+    assert_eq!(h.read(t4, b"3"), None, "its write is no longer pending");
+    assert_eq!(
+        h.try_write(t4, b"3", Some(b"y")),
+        Ok(Step::Done(())),
+        "the error aborted the subtransaction, so its lock is gone already"
+    );
+    h.e.rollback(t4).unwrap();
     assert_eq!(
         h.try_write(t2, b"1", Some(b"x")),
         Ok(Step::Wait(t1)),
-        "the failed transaction still holds its lock"
+        "the failed transaction still holds the lock it took before the savepoint"
     );
     h.e.rollback_to(t1, sp).unwrap();
     assert_eq!(
