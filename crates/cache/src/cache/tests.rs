@@ -2,17 +2,19 @@ use std::time::Duration;
 
 use pscale_blob::{BlobSettings, Faults, MemStore, Op, VirtualTime, block_on};
 
+use futures_util::future::join_all;
+
 use super::*;
 use crate::MemDevice;
 
-const BLOCK: u32 = 4096;
+pub(super) const BLOCK: u32 = 4096;
 const REGION: u64 = 64 << 10;
 
-struct Rig {
-    time: VirtualTime,
-    store: MemStore,
-    dev: MemDevice,
-    cache: Cache,
+pub(super) struct Rig {
+    pub(super) time: VirtualTime,
+    pub(super) store: MemStore,
+    pub(super) dev: MemDevice,
+    pub(super) cache: Cache,
 }
 
 fn settings() -> CacheSettings {
@@ -28,11 +30,11 @@ fn settings() -> CacheSettings {
     }
 }
 
-fn obj() -> ObjectKey {
+pub(super) fn obj() -> ObjectKey {
     ObjectKey::new("c1/b1/sst/0001").unwrap()
 }
 
-fn rig_on(dev: MemDevice, store: Option<MemStore>, time: VirtualTime) -> Rig {
+pub(super) fn rig_on(dev: MemDevice, store: Option<MemStore>, time: VirtualTime) -> Rig {
     let store = store.unwrap_or_else(|| {
         let s = MemStore::new(Arc::new(time.clone()), 3);
         s.poke(
@@ -60,7 +62,7 @@ fn rig_on(dev: MemDevice, store: Option<MemStore>, time: VirtualTime) -> Rig {
     }
 }
 
-fn rig() -> Rig {
+pub(super) fn rig() -> Rig {
     rig_on(
         MemDevice::new(16 * REGION as usize),
         None,
@@ -68,17 +70,17 @@ fn rig() -> Rig {
     )
 }
 
-fn expect(i: u64) -> Vec<u8> {
+pub(super) fn expect(i: u64) -> Vec<u8> {
     (i * u64::from(BLOCK)..(i + 1) * u64::from(BLOCK))
         .map(|b| (b % 253) as u8)
         .collect()
 }
 
 impl Rig {
-    fn read(&self, o: &CachedObject, i: u64) -> Bytes {
+    pub(super) fn read(&self, o: &CachedObject, i: u64) -> Bytes {
         block_on(&self.time, o.read_range(i * u64::from(BLOCK), BLOCK)).unwrap()
     }
-    fn gets(&self) -> u64 {
+    pub(super) fn gets(&self) -> u64 {
         self.store.served(Op::Get)
     }
 }
@@ -343,7 +345,7 @@ fn defaults_classes_and_failed_warms() {
     assert_eq!((report.fetched, report.failed), (0, 1));
 }
 
-fn block(i: u64) -> BlockKey {
+pub(super) fn block(i: u64) -> BlockKey {
     BlockKey::new(obj(), i * u64::from(BLOCK), BLOCK)
 }
 

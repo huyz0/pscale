@@ -14,7 +14,9 @@ mod key;
 mod nvme;
 mod ram;
 
-pub use cache::{Cache, CacheSettings, CacheStats, CachedObject, Verifier, WarmReport};
+pub use cache::{
+    Cache, CacheSettings, CacheStats, CachedObject, MAX_COALESCED_SPAN, Verifier, WarmReport,
+};
 pub use device::{BlockDevice, FileDevice, MemDevice};
 pub use key::{BlockKey, CacheClass};
 pub use nvme::{NvmeSettings, NvmeStats};
