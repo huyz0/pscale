@@ -60,14 +60,19 @@ impl S3Config {
         let mut b = AmazonS3Builder::new()
             .with_bucket_name(&self.bucket)
             .with_region(&self.region)
-            .with_allow_http(self.allow_http)
             .with_conditional_put(S3ConditionalPut::ETagMatch)
             .with_checksum_algorithm(Checksum::CRC64NVME)
             .with_retry(RetryConfig {
                 max_retries: 0,
                 ..RetryConfig::default()
             })
-            .with_client_options(ClientOptions::new().with_connect_timeout(self.connect_timeout));
+            // One `ClientOptions` carries every client setting: `with_client_options` replaces any set
+            // before it, `allow_http` included.
+            .with_client_options(
+                ClientOptions::new()
+                    .with_connect_timeout(self.connect_timeout)
+                    .with_allow_http(self.allow_http),
+            );
         if let Some(endpoint) = &self.endpoint {
             b = b.with_endpoint(endpoint);
         }

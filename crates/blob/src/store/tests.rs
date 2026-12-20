@@ -187,3 +187,35 @@ fn gcs_config_builds_offline_and_never_prints_its_key() {
         "no bucket"
     );
 }
+
+#[test]
+fn an_http_endpoint_is_allowed_through_to_the_client() {
+    // `with_client_options` replaces options set before it: a lost `allow_http` makes every
+    // request fail to build ("builder error") before it is sent. Port 1 refuses instead.
+    let s3 = S3Config {
+        bucket: "b".into(),
+        region: "us-east-1".into(),
+        endpoint: Some("http://127.0.0.1:1".into()),
+        allow_http: true,
+        access_key_id: Some("k".into()),
+        secret_access_key: Some("s".into()),
+        connect_timeout: Duration::from_secs(1),
+    };
+    let gcs = GcsConfig {
+        bucket: "b".into(),
+        base_url: Some("http://127.0.0.1:1".into()),
+        anonymous: true,
+        connect_timeout: Duration::from_secs(1),
+        ..GcsConfig::default()
+    };
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    for t in [s3.connect().unwrap(), gcs.connect().unwrap()] {
+        let k = ObjectKey::new("c/x").unwrap();
+        let out = rt.block_on(t.put(&k, Bytes::from_static(b"x"), PutCondition::None));
+        let shown = format!("{out:?}");
+        assert!(out.is_err() && !shown.contains("builder error"), "{shown}");
+    }
+}
