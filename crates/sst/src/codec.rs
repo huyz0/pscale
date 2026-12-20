@@ -16,7 +16,7 @@ pub enum Codec {
 }
 
 impl Codec {
-    fn from_byte(b: u8) -> Result<Self> {
+    pub(crate) fn from_byte(b: u8) -> Result<Self> {
         match b {
             0 => Ok(Codec::None),
             1 => Ok(Codec::Lz4),
@@ -152,10 +152,9 @@ impl<'a> Cursor<'a> {
     }
 }
 
-/// Seals `payload` into an envelope appended to `out`, compressed with `codec` when that saves at
-/// least 1/8 of the bytes. `scratch` is reused between calls.
-pub fn seal(out: &mut Vec<u8>, payload: &[u8], codec: Codec, scratch: &mut Vec<u8>) {
-    let start = out.len();
+/// Appends `payload ‖ codec` to `out`, compressed with `codec` when that saves at least 1/8 of
+/// the bytes (a compressed payload starts with its length as a varint). `scratch` is reused.
+pub fn compress(out: &mut Vec<u8>, payload: &[u8], codec: Codec, scratch: &mut Vec<u8>) {
     let used = match codec {
         Codec::None => None,
         Codec::Lz4 => {
@@ -193,6 +192,31 @@ pub fn seal(out: &mut Vec<u8>, payload: &[u8], codec: Codec, scratch: &mut Vec<u
         }
     };
     out.push(codec as u8);
+}
+
+/// Decompresses `src` (after its length varint) into exactly `n` bytes.
+pub fn decompress(codec: Codec, src: &[u8], n: usize) -> Result<Vec<u8>> {
+    let mut v = vec![0u8; n];
+    let got = match codec {
+        Codec::None => return Err(Error::Corrupt("decompress of a raw payload")),
+        Codec::Lz4 => {
+            lz4_flex::block::decompress_into(src, &mut v).map_err(|_| Error::Corrupt("lz4"))?
+        }
+        Codec::Zstd => {
+            zstd::bulk::decompress_to_buffer(src, &mut v).map_err(|_| Error::Corrupt("zstd"))?
+        }
+    };
+    if got != n {
+        return Err(Error::Corrupt("decompressed length differs"));
+    }
+    Ok(v)
+}
+
+/// Seals `payload` into an unencrypted envelope appended to `out` (the directory and the SST
+/// set): `payload ‖ codec ‖ crc32c`. `scratch` is reused between calls.
+pub fn seal(out: &mut Vec<u8>, payload: &[u8], codec: Codec, scratch: &mut Vec<u8>) {
+    let start = out.len();
+    compress(out, payload, codec, scratch);
     let crc = crc32c(&[&out[start..]]);
     out.extend_from_slice(&crc.to_le_bytes());
 }
@@ -232,17 +256,7 @@ pub fn open(env: &[u8], max: usize) -> Result<Opened<'_>> {
         c => {
             let mut cur = Cursor::new(payload);
             let n = cur.len(max)?;
-            let src = &payload[cur.pos()..];
-            let mut v = vec![0u8; n];
-            let got = if c == Codec::Lz4 {
-                lz4_flex::block::decompress_into(src, &mut v).map_err(|_| Error::Corrupt("lz4"))?
-            } else {
-                zstd::bulk::decompress_to_buffer(src, &mut v).map_err(|_| Error::Corrupt("zstd"))?
-            };
-            if got != n {
-                return Err(Error::Corrupt("decompressed length differs"));
-            }
-            Ok(Opened::Owned(v))
+            Ok(Opened::Owned(decompress(c, &payload[cur.pos()..], n)?))
         }
     }
 }

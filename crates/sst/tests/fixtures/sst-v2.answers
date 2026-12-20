@@ -1,0 +1,363 @@
+1:t0/0000 @5: absent
+1:t0/0000 @17: found 10 row 0 version 2 
+1:t0/0000 @40: deleted 30 false
+1:t1/0001 @5: absent
+1:t1/0001 @17: found 9 row 1 version 2 x
+1:t1/0001 @40: found 29 row 1 version 0 x
+1:t2/0002 @5: absent
+1:t2/0002 @17: found 8 row 2 version 2 xx
+1:t2/0002 @40: found 28 row 2 version 0 xx
+1:t0/0003 @5: absent
+1:t0/0003 @17: found 17 row 3 version 1 xxx
+1:t0/0003 @40: found 27 row 3 version 0 xxx
+1:t1/0004 @5: absent
+1:t1/0004 @17: found 16 row 4 version 1 xxxx
+1:t1/0004 @40: found 26 row 4 version 0 xxxx
+1:t2/0005 @5: absent
+1:t2/0005 @17: found 10 row 5 version 2 xxxxx
+1:t2/0005 @40: found 30 row 5 version 0 xxxxx
+1:t0/0006 @5: absent
+1:t0/0006 @17: found 9 row 6 version 2 xxxxxx
+1:t0/0006 @40: found 29 row 6 version 0 xxxxxx
+1:t1/0007 @5: absent
+1:t1/0007 @17: found 8 row 7 version 2 xxxxxxx
+1:t1/0007 @40: found 28 row 7 version 0 xxxxxxx
+1:t2/0008 @5: absent
+1:t2/0008 @17: found 17 row 8 version 1 xxxxxxxx
+1:t2/0008 @40: found 27 row 8 version 0 xxxxxxxx
+1:t0/0009 @5: absent
+1:t0/0009 @17: found 16 row 9 version 1 xxxxxxxxx
+1:t0/0009 @40: found 26 row 9 version 0 xxxxxxxxx
+1:t1/0010 @5: absent
+1:t1/0010 @17: deleted 15 true
+1:t1/0010 @40: found 30 row 10 version 0 xxxxxxxxxx
+1:t2/0011 @5: absent
+1:t2/0011 @17: found 9 row 11 version 2 xxxxxxxxxxx
+1:t2/0011 @40: deleted 29 false
+1:t0/0012 @5: absent
+1:t0/0012 @17: found 8 row 12 version 2 xxxxxxxxxxxx
+1:t0/0012 @40: found 28 row 12 version 0 xxxxxxxxxxxx
+1:t1/0013 @5: absent
+1:t1/0013 @17: found 17 row 13 version 1 xxxxxxxxxxxxx
+1:t1/0013 @40: found 27 row 13 version 0 xxxxxxxxxxxxx
+1:t2/0014 @5: absent
+1:t2/0014 @17: found 16 row 14 version 1 xxxxxxxxxxxxxx
+1:t2/0014 @40: found 26 row 14 version 0 xxxxxxxxxxxxxx
+1:t0/0015 @5: absent
+1:t0/0015 @17: found 10 row 15 version 2 xxxxxxxxxxxxxxx
+1:t0/0015 @40: found 30 row 15 version 0 xxxxxxxxxxxxxxx
+1:t1/0016 @5: absent
+1:t1/0016 @17: deleted 15 true
+1:t1/0016 @40: found 29 row 16 version 0 xxxxxxxxxxxxxxxx
+1:t2/0017 @5: absent
+1:t2/0017 @17: found 8 row 17 version 2 xxxxxxxxxxxxxxxxx
+1:t2/0017 @40: found 28 row 17 version 0 xxxxxxxxxxxxxxxxx
+1:t0/0018 @5: absent
+1:t0/0018 @17: found 17 row 18 version 1 xxxxxxxxxxxxxxxxxx
+1:t0/0018 @40: found 27 row 18 version 0 xxxxxxxxxxxxxxxxxx
+1:t1/0019 @5: absent
+1:t1/0019 @17: found 16 row 19 version 1 xxxxxxxxxxxxxxxxxxx
+1:t1/0019 @40: found 26 row 19 version 0 xxxxxxxxxxxxxxxxxxx
+1:t2/0020 @5: absent
+1:t2/0020 @17: deleted 10 false
+1:t2/0020 @40: found 30 row 20 version 0 xxxxxxxxxxxxxxxxxxxx
+1:t0/0021 @5: absent
+1:t0/0021 @17: found 9 row 21 version 2 xxxxxxxxxxxxxxxxxxxxx
+1:t0/0021 @40: found 29 row 21 version 0 xxxxxxxxxxxxxxxxxxxxx
+1:t1/0022 @5: absent
+1:t1/0022 @17: deleted 15 true
+1:t1/0022 @40: deleted 28 false
+1:t2/0023 @5: absent
+1:t2/0023 @17: found 17 row 23 version 1 
+1:t2/0023 @40: found 27 row 23 version 0 
+1:t0/0024 @5: absent
+1:t0/0024 @17: found 16 row 24 version 1 x
+1:t0/0024 @40: found 26 row 24 version 0 x
+1:t1/0025 @5: absent
+1:t1/0025 @17: deleted 15 true
+1:t1/0025 @40: found 30 row 25 version 0 xx
+1:t2/0026 @5: absent
+1:t2/0026 @17: found 9 row 26 version 2 xxx
+1:t2/0026 @40: found 29 row 26 version 0 xxx
+1:t0/0027 @5: absent
+1:t0/0027 @17: found 8 row 27 version 2 xxxx
+1:t0/0027 @40: found 28 row 27 version 0 xxxx
+1:t1/0028 @5: absent
+1:t1/0028 @17: found 17 row 28 version 1 xxxxx
+1:t1/0028 @40: found 27 row 28 version 0 xxxxx
+1:t2/0029 @5: absent
+1:t2/0029 @17: found 16 row 29 version 1 xxxxxx
+1:t2/0029 @40: found 26 row 29 version 0 xxxxxx
+1:t0/0030 @5: absent
+1:t0/0030 @17: found 10 row 30 version 2 xxxxxxx
+1:t0/0030 @40: found 30 row 30 version 0 xxxxxxx
+1:t1/0031 @5: absent
+1:t1/0031 @17: deleted 15 true
+1:t1/0031 @40: found 29 row 31 version 0 xxxxxxxx
+1:t2/0032 @5: absent
+1:t2/0032 @17: found 8 row 32 version 2 xxxxxxxxx
+1:t2/0032 @40: found 28 row 32 version 0 xxxxxxxxx
+1:t0/0033 @5: absent
+1:t0/0033 @17: found 17 row 33 version 1 xxxxxxxxxx
+1:t0/0033 @40: deleted 27 false
+1:t1/0034 @5: absent
+1:t1/0034 @17: found 16 row 34 version 1 xxxxxxxxxxx
+1:t1/0034 @40: found 26 row 34 version 0 xxxxxxxxxxx
+1:t2/0035 @5: absent
+1:t2/0035 @17: found 10 row 35 version 2 xxxxxxxxxxxx
+1:t2/0035 @40: found 30 row 35 version 0 xxxxxxxxxxxx
+1:t0/0036 @5: absent
+1:t0/0036 @17: found 9 row 36 version 2 xxxxxxxxxxxxx
+1:t0/0036 @40: found 29 row 36 version 0 xxxxxxxxxxxxx
+1:t1/0037 @5: absent
+1:t1/0037 @17: deleted 15 true
+1:t1/0037 @40: found 28 row 37 version 0 xxxxxxxxxxxxxx
+1:t2/0038 @5: absent
+1:t2/0038 @17: found 17 row 38 version 1 xxxxxxxxxxxxxxx
+1:t2/0038 @40: found 27 row 38 version 0 xxxxxxxxxxxxxxx
+1:t0/0039 @5: absent
+1:t0/0039 @17: found 16 row 39 version 1 xxxxxxxxxxxxxxxx
+1:t0/0039 @40: found 26 row 39 version 0 xxxxxxxxxxxxxxxx
+1:t1/0040 @5: absent
+1:t1/0040 @17: found 10 row 40 version 2 xxxxxxxxxxxxxxxxx
+1:t1/0040 @40: found 30 row 40 version 0 xxxxxxxxxxxxxxxxx
+1:t2/0041 @5: absent
+1:t2/0041 @17: found 9 row 41 version 2 xxxxxxxxxxxxxxxxxx
+1:t2/0041 @40: found 29 row 41 version 0 xxxxxxxxxxxxxxxxxx
+1:t0/0042 @5: absent
+1:t0/0042 @17: deleted 8 false
+1:t0/0042 @40: found 28 row 42 version 0 xxxxxxxxxxxxxxxxxxx
+1:t1/0043 @5: absent
+1:t1/0043 @17: deleted 17 false
+1:t1/0043 @40: found 27 row 43 version 0 xxxxxxxxxxxxxxxxxxxx
+1:t2/0044 @5: absent
+1:t2/0044 @17: found 16 row 44 version 1 xxxxxxxxxxxxxxxxxxxxx
+1:t2/0044 @40: deleted 26 false
+1:t0/0045 @5: absent
+1:t0/0045 @17: found 10 row 45 version 2 xxxxxxxxxxxxxxxxxxxxxx
+1:t0/0045 @40: found 30 row 45 version 0 xxxxxxxxxxxxxxxxxxxxxx
+1:t1/0046 @5: absent
+1:t1/0046 @17: found 9 row 46 version 2 
+1:t1/0046 @40: found 29 row 46 version 0 
+1:t2/0047 @5: absent
+1:t2/0047 @17: found 8 row 47 version 2 x
+1:t2/0047 @40: found 28 row 47 version 0 x
+1:t0/0048 @5: absent
+1:t0/0048 @17: found 17 row 48 version 1 xx
+1:t0/0048 @40: found 27 row 48 version 0 xx
+1:t1/0049 @5: absent
+1:t1/0049 @17: found 16 row 49 version 1 xxx
+1:t1/0049 @40: found 26 row 49 version 0 xxx
+1:t2/0050 @5: absent
+1:t2/0050 @17: found 10 row 50 version 2 xxxx
+1:t2/0050 @40: found 30 row 50 version 0 xxxx
+1:t0/0051 @5: absent
+1:t0/0051 @17: found 9 row 51 version 2 xxxxx
+1:t0/0051 @40: found 29 row 51 version 0 xxxxx
+1:t1/0052 @5: absent
+1:t1/0052 @17: found 8 row 52 version 2 xxxxxx
+1:t1/0052 @40: found 28 row 52 version 0 xxxxxx
+1:t2/0053 @5: absent
+1:t2/0053 @17: found 17 row 53 version 1 xxxxxxx
+1:t2/0053 @40: found 27 row 53 version 0 xxxxxxx
+1:t0/0054 @5: absent
+1:t0/0054 @17: deleted 16 false
+1:t0/0054 @40: found 26 row 54 version 0 xxxxxxxx
+1:t1/0055 @5: absent
+1:t1/0055 @17: found 10 row 55 version 2 xxxxxxxxx
+1:t1/0055 @40: deleted 30 false
+1:t2/0056 @5: absent
+1:t2/0056 @17: found 9 row 56 version 2 xxxxxxxxxx
+1:t2/0056 @40: found 29 row 56 version 0 xxxxxxxxxx
+1:t0/0057 @5: absent
+1:t0/0057 @17: found 8 row 57 version 2 xxxxxxxxxxx
+1:t0/0057 @40: found 28 row 57 version 0 xxxxxxxxxxx
+1:t1/0058 @5: absent
+1:t1/0058 @17: found 17 row 58 version 1 xxxxxxxxxxxx
+1:t1/0058 @40: found 27 row 58 version 0 xxxxxxxxxxxx
+1:t2/0059 @5: absent
+1:t2/0059 @17: found 16 row 59 version 1 xxxxxxxxxxxxx
+1:t2/0059 @40: found 26 row 59 version 0 xxxxxxxxxxxxx
+2:t0/0060 @5: absent
+2:t0/0060 @17: found 10 row 60 version 2 xxxxxxxxxxxxxx
+2:t0/0060 @40: found 30 row 60 version 0 xxxxxxxxxxxxxx
+2:t1/0061 @5: absent
+2:t1/0061 @17: found 9 row 61 version 2 xxxxxxxxxxxxxxx
+2:t1/0061 @40: found 29 row 61 version 0 xxxxxxxxxxxxxxx
+2:t2/0062 @5: deleted 5 true
+2:t2/0062 @17: found 8 row 62 version 2 xxxxxxxxxxxxxxxx
+2:t2/0062 @40: found 28 row 62 version 0 xxxxxxxxxxxxxxxx
+2:t0/0063 @5: absent
+2:t0/0063 @17: found 17 row 63 version 1 xxxxxxxxxxxxxxxxx
+2:t0/0063 @40: found 27 row 63 version 0 xxxxxxxxxxxxxxxxx
+2:t1/0064 @5: absent
+2:t1/0064 @17: found 16 row 64 version 1 xxxxxxxxxxxxxxxxxx
+2:t1/0064 @40: found 26 row 64 version 0 xxxxxxxxxxxxxxxxxx
+2:t2/0065 @5: deleted 5 true
+2:t2/0065 @17: found 10 row 65 version 2 xxxxxxxxxxxxxxxxxxx
+2:t2/0065 @40: found 30 row 65 version 0 xxxxxxxxxxxxxxxxxxx
+2:t0/0066 @5: absent
+2:t0/0066 @17: found 9 row 66 version 2 xxxxxxxxxxxxxxxxxxxx
+2:t0/0066 @40: deleted 29 false
+2:t1/0067 @5: absent
+2:t1/0067 @17: found 8 row 67 version 2 xxxxxxxxxxxxxxxxxxxxx
+2:t1/0067 @40: found 28 row 67 version 0 xxxxxxxxxxxxxxxxxxxxx
+2:t2/0068 @5: deleted 5 true
+2:t2/0068 @17: found 17 row 68 version 1 xxxxxxxxxxxxxxxxxxxxxx
+2:t2/0068 @40: found 27 row 68 version 0 xxxxxxxxxxxxxxxxxxxxxx
+2:t0/0069 @5: absent
+2:t0/0069 @17: found 16 row 69 version 1 
+2:t0/0069 @40: found 26 row 69 version 0 
+2:t1/0070 @5: absent
+2:t1/0070 @17: found 10 row 70 version 2 x
+2:t1/0070 @40: found 30 row 70 version 0 x
+2:t2/0071 @5: deleted 5 true
+2:t2/0071 @17: found 9 row 71 version 2 xx
+2:t2/0071 @40: found 29 row 71 version 0 xx
+2:t0/0072 @5: absent
+2:t0/0072 @17: found 8 row 72 version 2 xxx
+2:t0/0072 @40: found 28 row 72 version 0 xxx
+2:t1/0073 @5: absent
+2:t1/0073 @17: found 17 row 73 version 1 xxxx
+2:t1/0073 @40: found 27 row 73 version 0 xxxx
+2:t2/0074 @5: deleted 5 true
+2:t2/0074 @17: found 16 row 74 version 1 xxxxx
+2:t2/0074 @40: found 26 row 74 version 0 xxxxx
+2:t0/0075 @5: absent
+2:t0/0075 @17: deleted 10 false
+2:t0/0075 @40: found 30 row 75 version 0 xxxxxx
+2:t1/0076 @5: absent
+2:t1/0076 @17: found 9 row 76 version 2 xxxxxxx
+2:t1/0076 @40: found 29 row 76 version 0 xxxxxxx
+2:t2/0077 @5: deleted 5 true
+2:t2/0077 @17: found 8 row 77 version 2 xxxxxxxx
+2:t2/0077 @40: deleted 28 false
+2:t0/0078 @5: absent
+2:t0/0078 @17: found 17 row 78 version 1 xxxxxxxxx
+2:t0/0078 @40: found 27 row 78 version 0 xxxxxxxxx
+2:t1/0079 @5: absent
+2:t1/0079 @17: found 16 row 79 version 1 xxxxxxxxxx
+2:t1/0079 @40: found 26 row 79 version 0 xxxxxxxxxx
+2:t2/0080 @5: deleted 5 true
+2:t2/0080 @17: found 10 row 80 version 2 xxxxxxxxxxx
+2:t2/0080 @40: found 30 row 80 version 0 xxxxxxxxxxx
+2:t0/0081 @5: absent
+2:t0/0081 @17: found 9 row 81 version 2 xxxxxxxxxxxx
+2:t0/0081 @40: found 29 row 81 version 0 xxxxxxxxxxxx
+2:t1/0082 @5: absent
+2:t1/0082 @17: found 8 row 82 version 2 xxxxxxxxxxxxx
+2:t1/0082 @40: found 28 row 82 version 0 xxxxxxxxxxxxx
+2:t2/0083 @5: deleted 5 true
+2:t2/0083 @17: found 17 row 83 version 1 xxxxxxxxxxxxxx
+2:t2/0083 @40: found 27 row 83 version 0 xxxxxxxxxxxxxx
+2:t0/0084 @5: absent
+2:t0/0084 @17: found 16 row 84 version 1 xxxxxxxxxxxxxxx
+2:t0/0084 @40: found 26 row 84 version 0 xxxxxxxxxxxxxxx
+2:t1/0085 @5: absent
+2:t1/0085 @17: found 10 row 85 version 2 xxxxxxxxxxxxxxxx
+2:t1/0085 @40: found 30 row 85 version 0 xxxxxxxxxxxxxxxx
+2:t2/0086 @5: deleted 5 true
+2:t2/0086 @17: deleted 9 false
+2:t2/0086 @40: found 29 row 86 version 0 xxxxxxxxxxxxxxxxx
+2:t0/0087 @5: absent
+2:t0/0087 @17: found 8 row 87 version 2 xxxxxxxxxxxxxxxxxx
+2:t0/0087 @40: found 28 row 87 version 0 xxxxxxxxxxxxxxxxxx
+2:t1/0088 @5: absent
+2:t1/0088 @17: found 17 row 88 version 1 xxxxxxxxxxxxxxxxxxx
+2:t1/0088 @40: deleted 27 false
+2:t2/0089 @5: deleted 5 true
+2:t2/0089 @17: found 16 row 89 version 1 xxxxxxxxxxxxxxxxxxxx
+2:t2/0089 @40: found 26 row 89 version 0 xxxxxxxxxxxxxxxxxxxx
+2:t0/0090 @5: absent
+2:t0/0090 @17: found 10 row 90 version 2 xxxxxxxxxxxxxxxxxxxxx
+2:t0/0090 @40: found 30 row 90 version 0 xxxxxxxxxxxxxxxxxxxxx
+2:t1/0091 @5: absent
+2:t1/0091 @17: found 9 row 91 version 2 xxxxxxxxxxxxxxxxxxxxxx
+2:t1/0091 @40: found 29 row 91 version 0 xxxxxxxxxxxxxxxxxxxxxx
+2:t2/0092 @5: deleted 5 true
+2:t2/0092 @17: found 8 row 92 version 2 
+2:t2/0092 @40: found 28 row 92 version 0 
+2:t0/0093 @5: absent
+2:t0/0093 @17: found 17 row 93 version 1 x
+2:t0/0093 @40: found 27 row 93 version 0 x
+2:t1/0094 @5: absent
+2:t1/0094 @17: found 16 row 94 version 1 xx
+2:t1/0094 @40: found 26 row 94 version 0 xx
+2:t2/0095 @5: deleted 5 true
+2:t2/0095 @17: found 10 row 95 version 2 xxx
+2:t2/0095 @40: found 30 row 95 version 0 xxx
+2:t0/0096 @5: absent
+2:t0/0096 @17: found 9 row 96 version 2 xxxx
+2:t0/0096 @40: found 29 row 96 version 0 xxxx
+2:t1/0097 @5: absent
+2:t1/0097 @17: deleted 8 false
+2:t1/0097 @40: found 28 row 97 version 0 xxxxx
+2:t2/0098 @5: deleted 5 true
+2:t2/0098 @17: deleted 17 false
+2:t2/0098 @40: found 27 row 98 version 0 xxxxxx
+2:t0/0099 @5: absent
+2:t0/0099 @17: found 16 row 99 version 1 xxxxxxx
+2:t0/0099 @40: deleted 26 false
+2:t1/0100 @5: absent
+2:t1/0100 @17: absent
+2:t1/0100 @40: absent
+2:t2/0101 @5: deleted 5 true
+2:t2/0101 @17: deleted 5 true
+2:t2/0101 @40: deleted 5 true
+2:t0/0102 @5: absent
+2:t0/0102 @17: absent
+2:t0/0102 @40: absent
+2:t1/0103 @5: absent
+2:t1/0103 @17: absent
+2:t1/0103 @40: absent
+2:t2/0104 @5: deleted 5 true
+2:t2/0104 @17: deleted 5 true
+2:t2/0104 @40: deleted 5 true
+2:t0/0105 @5: absent
+2:t0/0105 @17: absent
+2:t0/0105 @40: absent
+2:t1/0106 @5: absent
+2:t1/0106 @17: absent
+2:t1/0106 @40: absent
+2:t2/0107 @5: deleted 5 true
+2:t2/0107 @17: deleted 5 true
+2:t2/0107 @40: deleted 5 true
+2:t0/0108 @5: absent
+2:t0/0108 @17: absent
+2:t0/0108 @40: absent
+2:t1/0109 @5: absent
+2:t1/0109 @17: absent
+2:t1/0109 @40: absent
+2:t2/0110 @5: deleted 5 true
+2:t2/0110 @17: deleted 5 true
+2:t2/0110 @40: deleted 5 true
+2:t0/0111 @5: absent
+2:t0/0111 @17: absent
+2:t0/0111 @40: absent
+2:t1/0112 @5: absent
+2:t1/0112 @17: absent
+2:t1/0112 @40: absent
+2:t2/0113 @5: deleted 5 true
+2:t2/0113 @17: deleted 5 true
+2:t2/0113 @40: deleted 5 true
+2:t0/0114 @5: absent
+2:t0/0114 @17: absent
+2:t0/0114 @40: absent
+2:t1/0115 @5: absent
+2:t1/0115 @17: absent
+2:t1/0115 @40: absent
+2:t2/0116 @5: deleted 5 true
+2:t2/0116 @17: deleted 5 true
+2:t2/0116 @40: deleted 5 true
+2:t0/0117 @5: absent
+2:t0/0117 @17: absent
+2:t0/0117 @40: absent
+2:t1/0118 @5: absent
+2:t1/0118 @17: absent
+2:t1/0118 @40: absent
+2:t2/0119 @5: deleted 5 true
+2:t2/0119 @17: deleted 5 true
+2:t2/0119 @40: deleted 5 true
+3:t0/0120 @5: absent
+3:t0/0120 @17: absent
+3:t0/0120 @40: absent

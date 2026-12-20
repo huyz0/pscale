@@ -17,6 +17,10 @@ pub enum Error {
     Read(Box<dyn std::error::Error + Send + Sync>),
     /// The writer's sink failed.
     Write(std::io::Error),
+    /// The database's key is revoked, disabled or unknown: its data cannot be read or written.
+    Revoked(u64),
+    /// A sealed section failed to open (wrong key, moved or forged bytes) or failed to seal.
+    Crypto,
 }
 
 impl fmt::Display for Error {
@@ -28,6 +32,8 @@ impl fmt::Display for Error {
             Error::TooLarge(what) => write!(f, "sst: too large: {what}"),
             Error::Read(e) => write!(f, "sst: range read failed: {e}"),
             Error::Write(e) => write!(f, "sst: write failed: {e}"),
+            Error::Revoked(db) => write!(f, "sst: key of database {db} is unavailable"),
+            Error::Crypto => f.write_str("sst: a sealed section failed to open"),
         }
     }
 }
@@ -51,6 +57,8 @@ mod tests {
             Error::TooLarge("key"),
             Error::Read(Box::new(std::io::Error::other("net"))),
             Error::Write(io),
+            Error::Revoked(9),
+            Error::Crypto,
         ];
         let text: Vec<String> = all.iter().map(|e| e.to_string()).collect();
         assert!(text.iter().all(|t| t.starts_with("sst: ")));

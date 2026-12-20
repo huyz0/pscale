@@ -1,0 +1,293 @@
+//! The decoded-section boundary (decision OQ-48): the reader asks for sections by handle and gets
+//! their plaintext back. `pscale-cache` implements [`Sections`] with its managed pages, calling
+//! the decode hook once per miss, so a hit pays neither the tag nor the codec. Here,
+//! [`Uncached`] decodes on every call (tests, tools, RustFS checks) and [`Memo`] keeps decoded
+//! sections in memory as a stand-in for the cache's pages in benchmarks.
+
+use crate::error::{Error, Result};
+use crate::index::Handle;
+use crate::read::RangeRead;
+use crate::scan::{DEFAULT_GAP, coalesce};
+use bytes::Bytes;
+use std::collections::BTreeMap;
+use std::future::Future;
+use std::sync::Mutex;
+
+/// Turns a section's stored bytes into its plaintext: CRC, keyring, AEAD open, codec.
+pub type Decode<'a> = dyn Fn(Handle, &[u8]) -> Result<Vec<u8>> + Sync + 'a;
+
+/// Decoded sections of one object.
+pub trait Sections: Sync {
+    /// A decoded section; a cache's page guard, which the reader drops before it yields.
+    type Page: AsRef<[u8]> + Send + Sync;
+
+    /// The object's last `len` bytes, raw (to open the SST from its footer).
+    fn read_suffix(&self, len: u32) -> impl Future<Output = Result<Bytes>> + Send;
+
+    /// The sections at `handles`, all of database `db_id`, in one round: misses are read (a
+    /// cache coalesces adjacent ones) and decoded with `decode`, which a cache runs once per
+    /// miss and never caches a failure of.
+    fn pages(
+        &self,
+        db_id: u64,
+        handles: &[Handle],
+        decode: &Decode<'_>,
+    ) -> impl Future<Output = Result<Vec<Self::Page>>> + Send;
+
+    /// The one section at `h`: [`Sections::pages`] without the page list, for a point read's
+    /// dependent reads.
+    fn page(
+        &self,
+        db_id: u64,
+        h: Handle,
+        decode: &Decode<'_>,
+    ) -> impl Future<Output = Result<Self::Page>> + Send {
+        async move {
+            self.pages(db_id, &[h], decode)
+                .await?
+                .pop()
+                .ok_or(Error::Corrupt("no page"))
+        }
+    }
+
+    /// The section at `h`, whose stored bytes the caller already holds (from the manifest).
+    fn seeded(
+        &self,
+        db_id: u64,
+        h: Handle,
+        sealed: &[u8],
+        decode: &Decode<'_>,
+    ) -> Result<Self::Page>;
+}
+
+/// Decodes every section on every call, over a raw [`RangeRead`]. One call is one round: its
+/// handles are coalesced with the default gap and read with one `read_ranges`.
+#[derive(Debug)]
+pub struct Uncached<R>(pub R);
+
+fn read_err<E: std::error::Error + Send + Sync + 'static>(e: E) -> Error {
+    Error::Read(Box::new(e))
+}
+
+impl<R: RangeRead> Sections for Uncached<R> {
+    type Page = Bytes;
+
+    async fn read_suffix(&self, len: u32) -> Result<Bytes> {
+        self.0.read_suffix(len).await.map_err(read_err)
+    }
+
+    async fn pages(&self, _db: u64, handles: &[Handle], decode: &Decode<'_>) -> Result<Vec<Bytes>> {
+        let mut sorted: Vec<(u64, u32, usize)> = handles
+            .iter()
+            .enumerate()
+            .map(|(i, h)| (h.offset, h.len, i))
+            .collect();
+        sorted.sort_unstable();
+        let reads = coalesce(
+            &sorted
+                .iter()
+                .map(|&(o, l, _)| (o, l, crate::scan::Action::Read))
+                .collect::<Vec<_>>(),
+            DEFAULT_GAP,
+        );
+        let got = self
+            .0
+            .read_ranges(&reads.iter().map(|r| (r.offset, r.len)).collect::<Vec<_>>())
+            .await
+            .map_err(read_err)?;
+        let mut out: Vec<Option<Bytes>> = vec![None; handles.len()];
+        let mut k = 0;
+        for (r, b) in reads.iter().zip(got) {
+            if b.len() != r.len as usize {
+                return Err(Error::Corrupt("short range read"));
+            }
+            for &(off, len, _) in &r.blocks {
+                let (_, _, i) = sorted[k];
+                k += 1;
+                let env = &b[off as usize..(off + len) as usize];
+                out[i] = Some(Bytes::from(decode(handles[i], env)?));
+            }
+        }
+        Ok(out
+            .into_iter()
+            .map(|p| p.expect("every handle read"))
+            .collect())
+    }
+
+    fn seeded(&self, _db: u64, h: Handle, sealed: &[u8], decode: &Decode<'_>) -> Result<Bytes> {
+        Ok(Bytes::from(decode(h, sealed)?))
+    }
+}
+
+/// Keeps every decoded section in memory, keyed by offset, as a cache's managed pages would:
+/// a hit runs no decode. For benchmarks and tests of the hit path.
+#[derive(Debug)]
+pub struct Memo<S> {
+    inner: S,
+    pages: Mutex<BTreeMap<u64, Bytes>>,
+}
+
+impl<S> Memo<S> {
+    /// An empty memo over `inner`.
+    pub fn new(inner: S) -> Self {
+        Memo {
+            inner,
+            pages: Mutex::new(BTreeMap::new()),
+        }
+    }
+
+    /// Drops every page of the object (as a revoke would for one database).
+    pub fn clear(&self) {
+        self.lock().clear();
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<u64, Bytes>> {
+        self.pages.lock().unwrap_or_else(|p| p.into_inner())
+    }
+}
+
+impl<S: Sections<Page = Bytes>> Sections for Memo<S> {
+    type Page = Bytes;
+
+    async fn read_suffix(&self, len: u32) -> Result<Bytes> {
+        self.inner.read_suffix(len).await
+    }
+
+    async fn pages(&self, db: u64, handles: &[Handle], decode: &Decode<'_>) -> Result<Vec<Bytes>> {
+        {
+            // All hits: one pass, one allocation (the page list).
+            let p = self.lock();
+            let hits: Option<Vec<Bytes>> =
+                handles.iter().map(|h| p.get(&h.offset).cloned()).collect();
+            if let Some(hits) = hits {
+                return Ok(hits);
+            }
+        }
+        let missing: Vec<Handle> = {
+            let p = self.lock();
+            handles
+                .iter()
+                .filter(|h| !p.contains_key(&h.offset))
+                .copied()
+                .collect()
+        };
+        let got = self.inner.pages(db, &missing, decode).await?;
+        let mut p = self.lock();
+        for (h, b) in missing.iter().zip(&got) {
+            p.insert(h.offset, b.clone());
+        }
+        Ok(handles
+            .iter()
+            .map(|h| p.get(&h.offset).cloned().expect("inserted"))
+            .collect())
+    }
+
+    async fn page(&self, db: u64, h: Handle, decode: &Decode<'_>) -> Result<Bytes> {
+        if let Some(b) = self.lock().get(&h.offset) {
+            return Ok(b.clone());
+        }
+        let b = self
+            .inner
+            .pages(db, &[h], decode)
+            .await?
+            .pop()
+            .ok_or(Error::Corrupt("no page"))?;
+        self.lock().insert(h.offset, b.clone());
+        Ok(b)
+    }
+
+    fn seeded(&self, db: u64, h: Handle, sealed: &[u8], decode: &Decode<'_>) -> Result<Bytes> {
+        if let Some(b) = self.lock().get(&h.offset) {
+            return Ok(b.clone());
+        }
+        let b = self.inner.seeded(db, h, sealed, decode)?;
+        self.lock().insert(h.offset, b.clone());
+        Ok(b)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::read::{Counting, MemObject};
+
+    fn h(offset: u64, len: u32) -> Handle {
+        Handle { offset, len }
+    }
+
+    /// Decoding is the identity with a marker, so a test sees which bytes were decoded.
+    fn mark(_: Handle, env: &[u8]) -> Result<Vec<u8>> {
+        let mut v = env.to_vec();
+        v.push(b'!');
+        Ok(v)
+    }
+
+    fn object() -> Counting<MemObject> {
+        Counting::new(MemObject(Bytes::from_static(b"0123456789abcdefghij")))
+    }
+
+    #[test]
+    fn uncached_reads_one_round_in_the_callers_order() {
+        let src = Uncached(object());
+        let got = pollster::block_on(src.pages(1, &[h(10, 2), h(0, 3)], &mark)).unwrap();
+        assert_eq!(
+            got,
+            vec![Bytes::from_static(b"ab!"), Bytes::from_static(b"012!")]
+        );
+        assert_eq!(src.0.counts().rounds, 1);
+        let one = pollster::block_on(src.page(1, h(4, 2), &mark)).unwrap();
+        assert_eq!(one, Bytes::from_static(b"45!"));
+        assert_eq!(
+            src.seeded(1, h(0, 1), b"zz", &mark).unwrap(),
+            Bytes::from_static(b"zz!")
+        );
+        assert_eq!(&pollster::block_on(src.read_suffix(3)).unwrap()[..], b"hij");
+        assert!(pollster::block_on(src.pages(1, &[h(18, 9)], &mark)).is_err());
+        let fail = |_: Handle, _: &[u8]| -> Result<Vec<u8>> { Err(Error::Revoked(1)) };
+        assert!(matches!(
+            pollster::block_on(src.pages(1, &[h(0, 1)], &fail)),
+            Err(Error::Revoked(1))
+        ));
+    }
+
+    #[test]
+    fn memo_decodes_each_section_once_and_never_keeps_a_failure() {
+        let memo = Memo::new(Uncached(object()));
+        let fail = |_: Handle, _: &[u8]| -> Result<Vec<u8>> { Err(Error::Revoked(1)) };
+        assert!(pollster::block_on(memo.page(1, h(0, 2), &fail)).is_err());
+        assert!(pollster::block_on(memo.pages(1, &[h(0, 2)], &fail)).is_err());
+        assert!(memo.seeded(1, h(0, 2), b"x", &fail).is_err());
+        let got = pollster::block_on(memo.pages(1, &[h(0, 2), h(5, 1)], &mark)).unwrap();
+        assert_eq!(
+            got,
+            vec![Bytes::from_static(b"01!"), Bytes::from_static(b"5!")]
+        );
+        let reads = memo.inner.0.counts().ranges;
+        // Hits read nothing and never decode again.
+        let hit = pollster::block_on(memo.pages(1, &[h(5, 1), h(0, 2)], &fail)).unwrap();
+        assert_eq!(hit[0], Bytes::from_static(b"5!"));
+        assert_eq!(
+            pollster::block_on(memo.page(1, h(0, 2), &fail)).unwrap(),
+            hit[1]
+        );
+        assert_eq!(memo.seeded(1, h(5, 1), b"q", &fail).unwrap(), hit[0]);
+        // A mix reads only the miss.
+        let mixed = pollster::block_on(memo.pages(1, &[h(0, 2), h(8, 2)], &mark)).unwrap();
+        assert_eq!(mixed[1], Bytes::from_static(b"89!"));
+        assert_eq!(memo.inner.0.counts().ranges, reads + 1);
+        assert_eq!(
+            memo.seeded(1, h(30, 2), b"qq", &mark).unwrap(),
+            Bytes::from_static(b"qq!")
+        );
+        assert_eq!(
+            pollster::block_on(memo.page(1, h(12, 1), &mark)).unwrap(),
+            Bytes::from_static(b"c!")
+        );
+        memo.clear();
+        assert!(
+            pollster::block_on(memo.page(1, h(0, 2), &fail)).is_err(),
+            "cleared"
+        );
+        assert_eq!(&pollster::block_on(memo.read_suffix(2)).unwrap()[..], b"ij");
+    }
+}
