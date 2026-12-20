@@ -109,3 +109,37 @@ fn the_writer_does_not_allocate_per_entry() {
         "{during} allocations for {n} entries in about {blocks} blocks"
     );
 }
+
+/// AC-33: a warm point read allocates a small constant, whatever a partition holds (here
+/// uncompressed sections, so nothing is decompressed; the executor and its waker included).
+#[test]
+fn a_point_read_allocates_a_small_constant() {
+    let opts = WriterOptions {
+        codec: pscale_sst::codec::Codec::None,
+        ..WriterOptions::default()
+    };
+    let mut w = SstWriter::new(Vec::new(), opts, NoZones).unwrap();
+    let keys: Vec<Vec<u8>> = (0..50_000u32)
+        .map(|i| format!("t0001/{i:010}").into_bytes())
+        .collect();
+    for k in &keys {
+        w.add(EntryRef {
+            key: k,
+            ts: 5,
+            kind: Kind::Put,
+            value: &[1; 150],
+        })
+        .unwrap();
+    }
+    let (meta, bytes) = w.finish().unwrap();
+    let obj = pscale_sst::read::MemObject(bytes::Bytes::from(bytes));
+    let sst = pscale_sst::Sst::new(&meta);
+    let mut most = 0;
+    for k in keys.iter().step_by(997) {
+        let before = allocs();
+        let got = pollster::block_on(sst.get(&obj, k, 9)).unwrap();
+        most = most.max(allocs() - before);
+        assert!(matches!(got, pscale_sst::Lookup::Found { .. }));
+    }
+    assert!(most <= 4, "{most} allocations in one point read");
+}

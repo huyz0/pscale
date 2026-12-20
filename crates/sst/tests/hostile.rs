@@ -109,6 +109,19 @@ fn block_handles_outside_the_data_are_refused_by_reads_and_scans() {
 
 #[test]
 fn the_writer_refuses_keys_its_reader_would_refuse() {
+    let big = WriterOptions {
+        index_partition: 2 * 1024 * 1024,
+        ..WriterOptions::default()
+    };
+    assert!(
+        SstWriter::new(Vec::new(), big, NoZones).is_err(),
+        "a partition the reader would refuse"
+    );
+    let big = WriterOptions {
+        filter_keys: 2 * 1024 * 1024,
+        ..WriterOptions::default()
+    };
+    assert!(SstWriter::new(Vec::new(), big, NoZones).is_err());
     let mut w = SstWriter::new(Vec::new(), WriterOptions::default(), NoZones).unwrap();
     let long = RangeTombstone {
         start: vec![b'a'; MAX_KEY + 1],

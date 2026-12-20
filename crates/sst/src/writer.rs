@@ -101,7 +101,14 @@ impl<W: Write, Z: ZoneExtractor> SstWriter<W, Z> {
     pub fn new(mut out: W, opts: WriterOptions, zones: Z) -> Result<Self> {
         let ok_prefixes = opts.prefix_lens.len() <= MAX_PREFIXES
             && opts.prefix_lens.windows(2).all(|w| w[0] < w[1]);
-        if !ok_prefixes || zones.columns().len() > MAX_ZONE_COLUMNS || opts.filter_keys == 0 {
+        // Partitions must stay well under what a reader accepts (4 MiB): one maximal entry
+        // over the cut, and a filter at ~7.4 bits a hash.
+        let sizes_ok = opts.index_partition <= 1024 * 1024 && opts.filter_keys <= 1024 * 1024;
+        if !ok_prefixes
+            || !sizes_ok
+            || zones.columns().len() > MAX_ZONE_COLUMNS
+            || opts.filter_keys == 0
+        {
             return Err(Error::TooLarge(
                 "prefix lengths, zone columns or filter partition size",
             ));

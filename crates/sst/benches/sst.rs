@@ -1,5 +1,6 @@
 //! Benchmarks of the SST hot paths: seeking and iterating a cached 32 KiB block, a Ribbon
-//! query, and building an SST. Allocation counts are asserted in `tests/alloc.rs`.
+//! query, a warm point read, and building an SST. Allocation counts are asserted in
+//! `tests/alloc.rs`.
 
 use bytes::Bytes;
 use criterion::{Criterion, Throughput, criterion_main};
