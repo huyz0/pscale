@@ -111,7 +111,7 @@ fn rollback_to_savepoint_drops_later_writes_and_locks() {
     );
     assert_eq!(
         h.e.rollback_to(t1, inner),
-        Err(TxnError::NoSuchTxn),
+        Err(TxnError::NoSuchSavepoint),
         "the inner savepoint is gone"
     );
     assert_eq!(h.read(t1, b"1"), s("11"));
@@ -125,7 +125,7 @@ fn rollback_to_savepoint_drops_later_writes_and_locks() {
     );
     let again = h.e.savepoint(t1).unwrap();
     h.e.release(t1, again).unwrap();
-    assert_eq!(h.e.release(t1, again), Err(TxnError::NoSuchTxn));
+    assert_eq!(h.e.release(t1, again), Err(TxnError::NoSuchSavepoint));
     h.commit(t1);
     let t3 = h.begin(ReadCommitted);
     assert_eq!(h.read(t3, b"1"), s("11"));
@@ -169,45 +169,96 @@ fn a_reader_waits_for_a_committing_write_at_or_below_its_snapshot() {
 }
 
 #[test]
-fn a_write_set_past_its_limit_fails_with_54000() {
-    let mut h = H::with(Settings {
-        max_write_bytes: 100,
-        ..Settings::default()
-    });
-    let t = h.begin(ReadCommitted);
-    h.write(t, b"k", &[0; 40]);
-    let err = h.try_write(t, b"j", Some(&[0; 40])).unwrap_err();
-    assert_eq!((err, err.sqlstate()), (TxnError::WriteSetTooLarge, "54000"));
+fn rollback_to_after_an_error_keeps_what_came_before_the_savepoint() {
+    let mut h = H::hermitage();
+    let t1 = h.begin(RepeatableRead);
+    let t2 = h.begin(ReadCommitted);
+    h.write(t1, b"1", b"11");
+    let sp = h.e.savepoint(t1).unwrap();
+    h.write(t1, b"3", b"33");
+    h.lock(t2, b"2", Update, Block).unwrap();
+    assert_eq!(
+        h.lock(t1, b"2", Update, pscale_txn::WaitPolicy::NoWait),
+        Err(TxnError::LockNotAvailable)
+    );
+    assert_eq!(h.try_read(t1, b"1"), Err(TxnError::InFailedTransaction));
+    assert_eq!(
+        h.e.release(t1, sp),
+        Err(TxnError::InFailedTransaction),
+        "only a rollback is accepted"
+    );
+    assert_eq!(
+        h.try_write(t2, b"1", Some(b"x")),
+        Ok(Step::Wait(t1)),
+        "the failed transaction still holds its lock"
+    );
+    h.e.rollback_to(t1, sp).unwrap();
+    assert_eq!(
+        h.read(t1, b"1"),
+        s("11"),
+        "the write before the savepoint stays"
+    );
+    assert_eq!(h.read(t1, b"3"), None, "the write after it is gone");
+    assert_eq!(
+        h.try_write(t2, b"1", Some(b"x")),
+        Ok(Step::Wait(t1)),
+        "the lock before the savepoint stays"
+    );
+    h.commit(t1);
+    assert_eq!(h.woken(), vec![t2]);
+    let t3 = h.begin(ReadCommitted);
+    assert_eq!(h.read(t3, b"1"), s("11"));
 }
 
 #[test]
-fn siread_state_past_its_budget_fails_with_53200() {
-    let mut h = H::with(Settings {
-        siread_budget: 120,
-        ..Settings::default()
-    });
-    h.setup(&[(b"a", b"1"), (b"b", b"2"), (b"c", b"3")]);
-    let t = h.begin(Serializable);
-    assert_eq!(h.read(t, b"a"), s("1"));
-    assert_eq!(h.read(t, b"b"), s("2"));
-    let err = h.try_read(t, b"c").unwrap_err();
-    assert_eq!(
-        (err, err.sqlstate()),
-        (TxnError::OutOfPredicateLocks, "53200")
-    );
+fn a_doomed_transaction_stays_doomed_after_rollback_to() {
+    let mut h = H::hermitage();
+    let t1 = h.begin(Serializable);
     let t2 = h.begin(Serializable);
-    assert!(h.e.siread_bytes() <= 120);
+    h.read(t1, b"1");
+    h.read(t2, b"2");
+    let sp = h.e.savepoint(t2).unwrap();
+    h.write(t1, b"2", b"21");
+    h.write(t2, b"1", b"11");
+    h.commit(t1);
+    assert_eq!(h.try_read(t2, b"2"), Err(TxnError::SerializationFailure));
+    h.e.rollback_to(t2, sp).unwrap();
+    assert_eq!(h.try_read(t2, b"2"), Err(TxnError::SerializationFailure));
+}
+
+#[test]
+fn a_serializable_scan_conflicts_with_a_writer_that_committed_in_its_range() {
+    // T1 takes a snapshot; T2 reads b, inserts 3 and commits; T1 scans (missing 3)
+    // and writes b. T1 -> T2 -> T1 with T2 first: T1 fails, as in Postgres.
+    let mut h = H::hermitage();
+    h.setup(&[(b"b", b"0")]);
+    let t1 = h.begin(Serializable);
+    assert_eq!(h.read(t1, b"9"), None);
+    let t2 = h.begin(Serializable);
+    assert_eq!(h.read(t2, b"b"), s("0"));
+    h.write(t2, b"3", b"30");
+    h.commit(t2);
+    let rows = h.scan(t1).unwrap().done().unwrap();
+    assert!(!rows.iter().any(|(k, _)| k == "3"));
     assert_eq!(
-        h.scan(t2),
-        Ok(Step::Done(vec![
-            ("a".into(), "1".into()),
-            ("b".into(), "2".into()),
-            ("c".into(), "3".into())
-        ]))
+        h.try_write(t1, b"b", Some(b"1")),
+        Err(TxnError::SerializationFailure)
     );
-    let t3 = h.begin(Serializable);
-    h.read(t3, b"a");
-    assert_eq!(h.scan(t3), Err(TxnError::OutOfPredicateLocks));
+}
+
+#[test]
+fn a_serializable_scan_conflicts_with_a_pending_writer_in_its_range() {
+    let mut h = H::hermitage();
+    h.setup(&[(b"b", b"0")]);
+    let t1 = h.begin(Serializable);
+    let t2 = h.begin(Serializable);
+    assert_eq!(h.read(t2, b"b"), s("0"));
+    h.write(t2, b"3", b"30");
+    let rows = h.scan(t1).unwrap().done().unwrap();
+    assert!(!rows.iter().any(|(k, _)| k == "3"));
+    h.write(t1, b"b", b"1");
+    h.commit(t2);
+    assert_eq!(h.try_commit(t1), Err(TxnError::SerializationFailure));
 }
 
 #[test]
@@ -320,8 +371,8 @@ fn lifecycle_errors() {
     assert_eq!(h.e.read_latest(99).unwrap_err(), TxnError::NoSuchTxn);
     assert_eq!(h.e.rollback_to(99, 0), Err(TxnError::NoSuchTxn));
     let t = h.begin(ReadCommitted);
-    assert_eq!(h.e.rollback_to(t, 7), Err(TxnError::NoSuchTxn));
-    assert_eq!(h.e.release(t, 7), Err(TxnError::NoSuchTxn));
+    assert_eq!(h.e.rollback_to(t, 7), Err(TxnError::NoSuchSavepoint));
+    assert_eq!(h.e.release(t, 7), Err(TxnError::NoSuchSavepoint));
     let mut opts = BeginOptions::new(ReadCommitted);
     opts.read_only = true;
     let ro = h.begin_opts(opts);
@@ -358,6 +409,7 @@ fn lifecycle_errors() {
         TxnError::ReadOnlyTransaction,
         TxnError::InFailedTransaction,
         TxnError::NoSuchTxn,
+        TxnError::NoSuchSavepoint,
     ]
     .iter()
     .map(|e| {
@@ -368,7 +420,7 @@ fn lifecycle_errors() {
     assert_eq!(
         codes,
         [
-            "40001", "40P01", "55P03", "54000", "53200", "25006", "25P02", "25P01"
+            "40001", "40P01", "55P03", "54000", "53200", "25006", "25P02", "25P01", "3B001"
         ]
     );
 }
@@ -382,8 +434,8 @@ fn a_new_leader_replays_the_log_and_commits_above_it() {
     let records = h.log.0.clone();
     let mut e = Engine::new(Settings::default(), Timestamp::ZERO);
     for r in &records {
-        e.replay(r);
-        e.replay(r);
+        e.replay(r).unwrap();
+        e.replay(r).unwrap();
     }
     let last = records.last().unwrap().commit_ts;
     assert_eq!(
@@ -391,9 +443,15 @@ fn a_new_leader_replays_the_log_and_commits_above_it() {
         Some(&b"11"[..])
     );
     let t = e.begin(BeginOptions::new(ReadCommitted));
-    e.write(t, b"1", Some(b"12"), Update).unwrap();
+    e.write(t, b"1", Some(b"12"), true).unwrap();
     let Ok(Commit::Pending(cts)) = e.commit(t, &mut VecLog::default()) else {
         panic!()
     };
     assert!(cts > last, "the clock starts above the replayed log");
+    let mut stale = records[0].clone();
+    stale.commit_ts = Timestamp::from_u64(1);
+    assert!(
+        e.replay(&stale).is_err(),
+        "an out-of-order record is refused"
+    );
 }

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::ops::Bound;
 
-use pscale_bucket::Memtable;
+use pscale_bucket::{ApplyError, Memtable};
 use pscale_clock::{Hlc, Timestamp};
 use pscale_sim::{Clock, SimTime};
 
@@ -121,12 +121,18 @@ impl Engine {
     }
 
     /// Replays a durable record, for a new leader rebuilding from the log.
-    pub fn replay(&mut self, record: &CommitRecord) {
+    /// A record replayed twice is accepted; one older than a key's newest
+    /// version means the log is out of order, and is refused.
+    pub fn replay(&mut self, record: &CommitRecord) -> Result<(), ApplyError> {
         self.hlc.raise_floor(record.commit_ts);
         for (key, value) in &record.writes {
-            // A record replayed twice is refused key by key, harmlessly.
-            let _ = self.memtable.apply(key, record.commit_ts, value.as_deref());
+            match self.memtable.apply(key, record.commit_ts, value.as_deref()) {
+                Ok(()) => {}
+                Err(ApplyError::OutOfOrder { ts, newest }) if ts == newest => {}
+                Err(e) => return Err(e),
+            }
         }
+        Ok(())
     }
 
     /// Open transactions, for tests and metrics.
@@ -197,12 +203,16 @@ impl Engine {
             return Ok(s);
         }
         let s = self.hlc.now(&now);
-        let txn = self.txns.get_mut(&id).expect("active");
+        let txn = &self.txns[&id];
         let (iso, ro) = (txn.opts.isolation, txn.opts.read_only);
-        txn.snapshot = Some(s);
-        if iso == Isolation::Serializable && !self.ssi.is_tracked(id) {
-            self.ssi.register(id, s, ro);
+        // RC re-takes its snapshot per statement; SSI never tracks it.
+        if iso == Isolation::Serializable
+            && !self.ssi.is_tracked(id)
+            && self.ssi.register(id, s, ro).is_err()
+        {
+            return Err(self.fail(id, TxnError::OutOfPredicateLocks));
         }
+        self.txns.get_mut(&id).expect("active").snapshot = Some(s);
         Ok(s)
     }
 
@@ -212,13 +222,21 @@ impl Engine {
             .is_some_and(|t| t.opts.isolation == Isolation::Serializable)
     }
 
-    /// Marks `id` failed and releases what it holds; returns `err`.
+    /// Marks `id` failed and returns `err`. With no savepoint the whole
+    /// transaction is lost, so what it holds goes now; under a savepoint it
+    /// keeps everything until `ROLLBACK TO` drops what came after it.
     fn fail(&mut self, id: TxnId, err: TxnError) -> TxnError {
-        self.release_all(id);
-        self.ssi.abort(id);
-        self.ssi.cleanup();
-        if let Some(t) = self.txns.get_mut(&id) {
-            t.state = State::Failed;
+        let Some(txn) = self.txns.get_mut(&id) else {
+            return err;
+        };
+        txn.state = State::Failed;
+        if let Some((key, _)) = txn.waiting.take() {
+            self.locks.dequeue(&key, id);
+        }
+        if txn.savepoints.is_empty() {
+            self.release_all(id);
+            self.ssi.abort(id);
+            self.ssi.cleanup();
         }
         err
     }
@@ -260,7 +278,10 @@ impl Engine {
     fn edges(&mut self, id: TxnId, pairs: &[(TxnId, TxnId)]) -> Result<(), TxnError> {
         let mut me = false;
         for &(r, w) in pairs {
-            me |= self.ssi.add_edge(r, w).contains(&id);
+            match self.ssi.add_edge(r, w) {
+                Ok(victims) => me |= victims.contains(&id),
+                Err(_) => return Err(self.fail(id, TxnError::OutOfPredicateLocks)),
+            }
         }
         if me {
             return Err(self.fail(id, TxnError::SerializationFailure));

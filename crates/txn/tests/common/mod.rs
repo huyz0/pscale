@@ -114,7 +114,7 @@ impl H {
         v: Option<&[u8]>,
     ) -> Result<Step<()>, TxnError> {
         self.tick();
-        self.e.write(t, k, v, LockMode::NoKeyUpdate)
+        self.e.write(t, k, v, false)
     }
 
     /// A write that must finish.

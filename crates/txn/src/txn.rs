@@ -110,6 +110,8 @@ pub(crate) struct Txn {
     /// (depth the savepoint opened, writes before it)
     pub(crate) savepoints: Vec<(u32, usize)>,
     pub(crate) locked: BTreeSet<Box<[u8]>>,
+    /// Bytes charged for row locks, against `max_write_bytes` with the writes.
+    pub(crate) lock_bytes: usize,
     pub(crate) waiting: Option<(Box<[u8]>, LockMode)>,
 }
 
@@ -123,6 +125,7 @@ impl Txn {
             depth: 0,
             savepoints: Vec::new(),
             locked: BTreeSet::new(),
+            lock_bytes: 0,
             waiting: None,
         }
     }

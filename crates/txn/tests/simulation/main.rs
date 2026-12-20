@@ -21,8 +21,10 @@ fn check(iso: Isolation, seeds: std::ops::Range<u64>) -> (usize, usize, usize) {
         let r = run(seed, iso);
         commits += r.commits;
         aborts += r.aborted_40001;
-        // No acknowledged commit lost: every acked write is in the durable log,
-        // and each key's final value is the last one the log orders.
+        // No acknowledged commit lost. The harness acks only after the log
+        // holds a record, so the first check guards the harness itself; the
+        // real one is the second: the engine's state after every failover and
+        // replay ends at the last value the log orders for each key.
         let logged: Vec<u64> = r.order.values().flatten().copied().collect();
         for v in &r.acked_writes {
             assert!(logged.contains(v), "seed {seed}: acked write {v:#x} lost");
@@ -103,6 +105,7 @@ fn the_checker_catches_each_anomaly() {
         &[Observed {
             reads: vec![(0, Some(99))],
             writes: vec![],
+            own: None,
         }],
         &order,
     );
@@ -111,14 +114,17 @@ fn the_checker_catches_each_anomaly() {
     let t0 = Observed {
         reads: vec![(0, Some(1)), (1, Some(4))],
         writes: vec![],
+        own: None,
     };
     let t1 = Observed {
         reads: vec![],
         writes: vec![(0, 2), (1, 4)],
+        own: None,
     };
     let w = Observed {
         reads: vec![],
         writes: vec![(0, 1), (1, 3)],
+        own: None,
     };
     let g = Graph::build(&[t0, t1, w], &order);
     assert!(g.g_single().is_some());
@@ -127,10 +133,12 @@ fn the_checker_catches_each_anomaly() {
     let a = Observed {
         reads: vec![(1, Some(3))],
         writes: vec![(0, 2)],
+        own: None,
     };
     let b = Observed {
         reads: vec![(0, Some(1))],
         writes: vec![(1, 4)],
+        own: None,
     };
     let g = Graph::build(
         &[
@@ -139,6 +147,7 @@ fn the_checker_catches_each_anomaly() {
             Observed {
                 reads: vec![],
                 writes: vec![(0, 1), (1, 3)],
+                own: None,
             },
         ],
         &order,
@@ -149,10 +158,12 @@ fn the_checker_catches_each_anomaly() {
     let a = Observed {
         reads: vec![],
         writes: vec![(0, 1), (1, 4)],
+        own: None,
     };
     let b = Observed {
         reads: vec![],
         writes: vec![(0, 2), (1, 3)],
+        own: None,
     };
     assert!(Graph::build(&[a, b], &order).g1().is_some());
 }

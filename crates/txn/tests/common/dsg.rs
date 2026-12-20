@@ -12,6 +12,9 @@ pub struct Observed {
     pub reads: Vec<(u8, Option<u64>)>,
     /// (key, value written); values are unique across the history
     pub writes: Vec<(u8, u64)>,
+    /// The transaction's own values share `value >> 8` with this tag: a
+    /// read of one of them is a read of its own write, not a dependency.
+    pub own: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -62,9 +65,8 @@ impl Graph {
             }
         }
         for (r, t) in txns.iter().enumerate() {
-            let own: BTreeSet<u8> = t.writes.iter().map(|(k, _)| *k).collect();
             for &(key, value) in &t.reads {
-                if own.contains(&key) {
+                if value.is_some_and(|v| t.own.is_some_and(|o| v >> 8 == o >> 8)) {
                     continue;
                 }
                 let versions = order.get(&key).map(Vec::as_slice).unwrap_or(&[]);

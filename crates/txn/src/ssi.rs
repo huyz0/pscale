@@ -12,6 +12,10 @@ use crate::TxnId;
 
 /// Bytes charged per SIREAD entry on top of its key bytes.
 const SIREAD_OVERHEAD: usize = 48;
+/// Bytes charged per tracked transaction.
+const NODE_COST: usize = 160;
+/// Bytes charged per rw-antidependency edge.
+const EDGE_COST: usize = 32;
 
 #[derive(Debug)]
 struct Node {
@@ -48,6 +52,8 @@ pub(crate) struct Ssi {
     points: BTreeMap<Box<[u8]>, BTreeSet<TxnId>>,
     ranges: Vec<Range>,
     by_commit: BTreeMap<Timestamp, TxnId>,
+    /// Uncommitted transactions by snapshot, so the oldest is the first.
+    open: BTreeSet<(Timestamp, TxnId)>,
     bytes: usize,
     budget: usize,
 }
@@ -63,6 +69,7 @@ impl Ssi {
             points: BTreeMap::new(),
             ranges: Vec::new(),
             by_commit: BTreeMap::new(),
+            open: BTreeSet::new(),
             bytes: 0,
             budget,
         }
@@ -76,7 +83,18 @@ impl Ssi {
         self.nodes.len()
     }
 
-    pub(crate) fn register(&mut self, id: TxnId, snapshot: Timestamp, declared_read_only: bool) {
+    /// Starts tracking a serializable transaction; refused past the budget.
+    pub(crate) fn register(
+        &mut self,
+        id: TxnId,
+        snapshot: Timestamp,
+        declared_read_only: bool,
+    ) -> Result<(), OverBudget> {
+        if self.bytes + NODE_COST > self.budget {
+            return Err(OverBudget);
+        }
+        self.bytes += NODE_COST;
+        self.open.insert((snapshot, id));
         self.nodes.insert(
             id,
             Node {
@@ -91,6 +109,7 @@ impl Ssi {
                 summary_out: None,
             },
         );
+        Ok(())
     }
 
     pub(crate) fn is_tracked(&self, id: TxnId) -> bool {
@@ -169,17 +188,26 @@ impl Ssi {
     }
 
     /// Records `reader -rw-> writer`: the reader did not see the writer's
-    /// write. Returns the transactions a dangerous structure dooms.
-    pub(crate) fn add_edge(&mut self, reader: TxnId, writer: TxnId) -> Vec<TxnId> {
-        if reader == writer || !self.concurrent(reader, writer) {
-            return Vec::new();
+    /// write. Returns the transactions a dangerous structure dooms. Refused
+    /// past the budget; the caller then fails the acting transaction, since
+    /// a conflict it cannot record it must not ignore.
+    pub(crate) fn add_edge(
+        &mut self,
+        reader: TxnId,
+        writer: TxnId,
+    ) -> Result<Vec<TxnId>, OverBudget> {
+        if reader == writer
+            || !self.concurrent(reader, writer)
+            || self.nodes[&reader].outs.contains(&writer)
+        {
+            return Ok(Vec::new());
         }
-        let new = self
-            .nodes
-            .get_mut(&reader)
-            .is_some_and(|n| n.outs.insert(writer));
-        if !new {
-            return Vec::new();
+        if self.bytes + EDGE_COST > self.budget {
+            return Err(OverBudget);
+        }
+        self.bytes += EDGE_COST;
+        if let Some(n) = self.nodes.get_mut(&reader) {
+            n.outs.insert(writer);
         }
         if let Some(w) = self.nodes.get_mut(&writer) {
             w.ins.insert(reader);
@@ -199,7 +227,7 @@ impl Ssi {
             self.check_against(reader, writer, c3, false, &mut victims);
         }
         self.doom(&victims);
-        victims
+        Ok(victims)
     }
 
     /// `id` commits at `ts`; it may be the first committer (T3) of a
@@ -209,6 +237,8 @@ impl Ssi {
             return Vec::new();
         };
         n.commit = Some(ts);
+        let snapshot = n.snapshot;
+        self.open.remove(&(snapshot, id));
         self.by_commit.insert(ts, id);
         let mut victims = Vec::new();
         let pivots: Vec<TxnId> = self.nodes[&id].ins.iter().copied().collect();
@@ -286,19 +316,11 @@ impl Ssi {
     /// Drops committed transactions no open serializable transaction
     /// overlaps: nothing can add an edge to them any more.
     pub(crate) fn cleanup(&mut self) {
-        let oldest_open = self
-            .nodes
-            .values()
-            .filter(|n| n.commit.is_none())
-            .map(|n| n.snapshot)
-            .min();
-        let stale: Vec<TxnId> = self
-            .nodes
-            .iter()
-            .filter(|(_, n)| n.commit.is_some_and(|c| oldest_open.is_none_or(|s| c <= s)))
-            .map(|(id, _)| *id)
-            .collect();
-        for id in stale {
+        let oldest_open = self.open.first().map(|(s, _)| *s);
+        while let Some((&c, &id)) = self.by_commit.first_key_value() {
+            if oldest_open.is_some_and(|s| c > s) {
+                break;
+            }
             self.remove(id);
         }
     }
@@ -307,6 +329,8 @@ impl Ssi {
         let Some(n) = self.nodes.remove(&id) else {
             return;
         };
+        self.open.remove(&(n.snapshot, id));
+        self.bytes -= NODE_COST + EDGE_COST * (n.ins.len() + n.outs.len());
         for key in &n.points {
             self.bytes -= SIREAD_OVERHEAD + key.len();
             if let Some(set) = self.points.get_mut(key) {

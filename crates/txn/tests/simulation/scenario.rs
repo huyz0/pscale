@@ -2,13 +2,14 @@
 //! random transactions, and one failover.
 
 use std::collections::BTreeMap;
+use std::ops::{Bound, ControlFlow};
 use std::time::Duration;
 
 use pscale_clock::Timestamp;
 use pscale_sim::{Actor, Clock, Config, Ctx, NodeId, Profile, World};
 use pscale_txn::{
-    BeginOptions, Commit, CommitLog, CommitRecord, Engine, Isolation, LockMode, Settings, Step,
-    TxnError, TxnId,
+    BeginOptions, Commit, CommitLog, CommitRecord, Engine, Isolation, Settings, Step, TxnError,
+    TxnId,
 };
 
 use crate::common::dsg::Observed;
@@ -22,6 +23,8 @@ const DEADLOCK: u64 = 1 << 61;
 #[derive(Clone, Debug)]
 enum Op {
     Read(u8),
+    /// Every key: a predicate read over the whole table.
+    Scan,
     Write(u8, u64),
 }
 
@@ -98,7 +101,10 @@ impl Client {
         let ops: Vec<Op> = (0..n)
             .map(|i| {
                 let key = ctx.rng().below(KEYS) as u8;
-                if ctx.rng().chance(0.5) {
+                let roll = ctx.rng().below(10);
+                if roll == 0 {
+                    Op::Scan
+                } else if roll < 5 {
                     Op::Read(key)
                 } else {
                     Op::Write(key, value(ctx.me(), self.no, i))
@@ -166,14 +172,26 @@ impl Leader {
         }
         let result = match op {
             Op::Read(k) => self.engine.read(id, &[k]).map(|st| match st {
-                Step::Done(v) => Step::Done(Some((k, v.map(decode)))),
+                Step::Done(v) => Step::Done(vec![(k, v.map(decode))]),
                 Step::Wait(w) => Step::Wait(w),
             }),
+            Op::Scan => {
+                let mut seen: Vec<(u8, Option<u64>)> = (0..KEYS as u8).map(|k| (k, None)).collect();
+                self.engine
+                    .scan(id, Bound::Unbounded, Bound::Unbounded, |k, v| {
+                        seen[usize::from(k[0])].1 = Some(decode(v));
+                        ControlFlow::Continue(())
+                    })
+                    .map(|st| match st {
+                        Step::Done(()) => Step::Done(seen),
+                        Step::Wait(w) => Step::Wait(w),
+                    })
+            }
             Op::Write(k, v) => self
                 .engine
-                .write(id, &[k], Some(&v.to_be_bytes()), LockMode::NoKeyUpdate)
+                .write(id, &[k], Some(&v.to_be_bytes()), false)
                 .map(|st| match st {
-                    Step::Done(()) => Step::Done(None),
+                    Step::Done(()) => Step::Done(Vec::new()),
                     Step::Wait(w) => Step::Wait(w),
                 }),
         };
@@ -185,9 +203,7 @@ impl Leader {
             }
             Ok(Step::Done(read)) => {
                 let s = self.sessions.get_mut(&id).expect("open");
-                if let Some(r) = read {
-                    s.reads.push(r);
-                }
+                s.reads.extend(read);
                 s.pc += 1;
                 let think = Duration::from_micros(ctx.rng().below(400));
                 ctx.set_timer(think, (self.epoch << 40) | id);
@@ -204,7 +220,7 @@ impl Leader {
             .unwrap_or(Timestamp::ZERO);
         let mut engine = Engine::new(Settings::default(), floor);
         for r in &self.log {
-            engine.replay(r);
+            engine.replay(r).expect("the log is in order");
         }
         engine.advance(ctx.now());
         self.engine = engine;
@@ -383,7 +399,8 @@ pub fn run(seed: u64, iso: Isolation) -> Run {
             TXNS_PER_CLIENT as usize,
             "seed {seed}: client {c} finished"
         );
-        for (ops, outcome) in &client.history {
+        for (idx, (ops, outcome)) in client.history.iter().enumerate() {
+            let own = Some(value(c, idx as u32 + 1, 0));
             let mut writes: Vec<(u8, u64)> = Vec::new();
             for op in ops {
                 if let Op::Write(k, v) = op {
@@ -398,6 +415,7 @@ pub fn run(seed: u64, iso: Isolation) -> Run {
                     committed.push(Observed {
                         reads: reads.clone(),
                         writes,
+                        own,
                     });
                 }
                 Outcome::Unknown
@@ -406,6 +424,7 @@ pub fn run(seed: u64, iso: Isolation) -> Run {
                     committed.push(Observed {
                         reads: Vec::new(),
                         writes,
+                        own,
                     });
                 }
                 Outcome::Aborted("40001") => aborted_40001 += 1,
@@ -417,7 +436,6 @@ pub fn run(seed: u64, iso: Isolation) -> Run {
     for t in &mut committed {
         t.writes.retain(|(_, v)| durable.contains(v));
     }
-    acked_writes.retain(|v| durable.contains(v) || !order.values().flatten().any(|x| x == v));
     Run {
         committed,
         order,

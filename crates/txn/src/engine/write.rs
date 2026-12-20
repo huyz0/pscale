@@ -1,5 +1,8 @@
 //! Row locks, writes and savepoints.
 
+/// Bytes charged per locked key on top of the key, against `max_write_bytes`.
+const LOCK_OVERHEAD: usize = 48;
+
 use super::Engine;
 use crate::txn::State;
 use crate::{Isolation, LockMode, RowLock, Step, TxnError, TxnId, WaitPolicy};
@@ -62,19 +65,33 @@ impl Engine {
         self.locks.grant(key, id, mode, txn.depth);
         if !txn.locked.contains(key) {
             txn.locked.insert(Box::from(key));
+            txn.lock_bytes += LOCK_OVERHEAD + key.len();
+            if txn.lock_bytes + txn.writes.bytes() > self.settings.max_write_bytes {
+                return Err(self.fail(id, TxnError::WriteSetTooLarge));
+            }
         }
         Ok(Step::Done(outcome))
     }
 
-    /// Writes `key` (`None` deletes) under a row lock of `mode`
-    /// (`NoKeyUpdate` for an update of non-key columns, `Update` otherwise).
+    /// Writes `key` (`None` deletes) under a row lock: `FOR UPDATE` strength
+    /// if `key_update` (a delete, or an update of a key column), else
+    /// `FOR NO KEY UPDATE`. A write is a put: an `INSERT`, or an `UPDATE` or
+    /// `DELETE` after [`Engine::lock_row`] has locked the row and, at READ
+    /// COMMITTED, the caller has re-checked a changed one. A write does not
+    /// re-check by itself, and at READ COMMITTED it lands over a concurrent
+    /// change; at REPEATABLE READ and SERIALIZABLE that change fails it with `40001`.
     pub fn write(
         &mut self,
         id: TxnId,
         key: &[u8],
         value: Option<&[u8]>,
-        mode: LockMode,
+        key_update: bool,
     ) -> Result<Step<()>, TxnError> {
+        let mode = if key_update {
+            LockMode::Update
+        } else {
+            LockMode::NoKeyUpdate
+        };
         if self.active(id)?.opts.read_only {
             return Err(self.fail(id, TxnError::ReadOnlyTransaction));
         }
@@ -85,7 +102,7 @@ impl Engine {
         let txn = self.txns.get_mut(&id).expect("active");
         let first = txn.writes.get(key).is_none();
         txn.writes.put(key, value);
-        if txn.writes.bytes() > self.settings.max_write_bytes {
+        if txn.writes.bytes() + txn.lock_bytes > self.settings.max_write_bytes {
             return Err(self.fail(id, TxnError::WriteSetTooLarge));
         }
         if first {
@@ -114,14 +131,17 @@ impl Engine {
     }
 
     /// `ROLLBACK TO SAVEPOINT`: drops the writes and row locks taken after it; the savepoint stays.
+    /// After an error it makes the transaction usable again, keeping what
+    /// it held before the savepoint; a transaction SSI has doomed stays doomed.
     pub fn rollback_to(&mut self, id: TxnId, savepoint: u32) -> Result<(), TxnError> {
         let txn = match self.txns.get_mut(&id) {
             Some(t) if !matches!(t.state, State::Committing(_)) => t,
             _ => return Err(TxnError::NoSuchTxn),
         };
         let Some(pos) = txn.savepoints.iter().position(|(d, _)| *d == savepoint) else {
-            return Err(TxnError::NoSuchTxn);
+            return Err(TxnError::NoSuchSavepoint);
         };
+        txn.state = State::Active;
         let (depth, len) = txn.savepoints[pos];
         txn.savepoints.truncate(pos + 1);
         txn.depth = depth + 1;
@@ -134,6 +154,7 @@ impl Engine {
         for key in locked {
             if !self.locks.holds(&key, id) {
                 txn.locked.remove(&key);
+                txn.lock_bytes -= LOCK_OVERHEAD + key.len();
             }
         }
         for key in &dropped {
@@ -146,7 +167,7 @@ impl Engine {
     pub fn release(&mut self, id: TxnId, savepoint: u32) -> Result<(), TxnError> {
         let txn = self.active(id)?;
         let Some(pos) = txn.savepoints.iter().position(|(d, _)| *d == savepoint) else {
-            return Err(TxnError::NoSuchTxn);
+            return Err(TxnError::NoSuchSavepoint);
         };
         txn.savepoints.truncate(pos);
         Ok(())

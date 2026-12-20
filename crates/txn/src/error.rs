@@ -2,8 +2,10 @@
 
 use std::fmt;
 
-/// Why an operation failed. Every variant but [`TxnError::NoSuchTxn`]
-/// leaves the transaction aborted, as Postgres does.
+/// Why an operation failed. Every variant but [`TxnError::NoSuchTxn`] and
+/// [`TxnError::NoSuchSavepoint`] leaves the transaction failed until
+/// `ROLLBACK`, or until `ROLLBACK TO` a savepoint taken before the error, as
+/// in Postgres.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TxnError {
     /// `40001`: a concurrent change, an SSI dangerous structure, or a
@@ -23,6 +25,8 @@ pub enum TxnError {
     InFailedTransaction,
     /// No such open transaction on this leader.
     NoSuchTxn,
+    /// `3B001`: `ROLLBACK TO` or `RELEASE` of a savepoint that does not exist.
+    NoSuchSavepoint,
 }
 
 impl TxnError {
@@ -37,6 +41,7 @@ impl TxnError {
             TxnError::ReadOnlyTransaction => "25006",
             TxnError::InFailedTransaction => "25P02",
             TxnError::NoSuchTxn => "25P01",
+            TxnError::NoSuchSavepoint => "3B001",
         }
     }
 }
@@ -54,6 +59,7 @@ impl fmt::Display for TxnError {
                 "current transaction is aborted, commands ignored until end of transaction block"
             }
             TxnError::NoSuchTxn => "there is no transaction in progress",
+            TxnError::NoSuchSavepoint => "savepoint does not exist",
         };
         write!(f, "{text} ({})", self.sqlstate())
     }

@@ -9,7 +9,7 @@ use std::hint::black_box;
 use criterion::{Criterion, criterion_group, criterion_main};
 use pscale_clock::Timestamp;
 use pscale_sim::SimTime;
-use pscale_txn::{BeginOptions, CommitLog, CommitRecord, Engine, Isolation, LockMode, Settings};
+use pscale_txn::{BeginOptions, CommitLog, CommitRecord, Engine, Isolation, Settings};
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
 
 #[global_allocator]
@@ -36,8 +36,7 @@ fn loaded() -> Engine {
     let mut e = Engine::new(Settings::default(), Timestamp::ZERO);
     let t = e.begin(BeginOptions::new(Isolation::ReadCommitted));
     for i in 0..KEYS {
-        e.write(t, &key(i), Some(&[1; 100]), LockMode::NoKeyUpdate)
-            .unwrap();
+        e.write(t, &key(i), Some(&[1; 100]), false).unwrap();
     }
     e.commit(t, &mut Discard).unwrap();
     e.on_durable(t);
@@ -86,8 +85,7 @@ fn bench(c: &mut Criterion) {
             now += 1_000;
             e.advance(SimTime::from_nanos(now));
             let t = e.begin(BeginOptions::new(iso));
-            e.write(t, &key(i), Some(&[2; 100]), LockMode::NoKeyUpdate)
-                .unwrap();
+            e.write(t, &key(i), Some(&[2; 100]), false).unwrap();
             black_box(e.commit(t, &mut Discard).unwrap());
             e.on_durable(t);
         };
