@@ -2,3 +2,4 @@
 # Everything else takes a Clock, a seeded rng and a fixed hasher, so the deterministic simulator
 # can run it. Adding a line is a reviewed decision: the file becomes code the simulator cannot see.
 crates/blob/src/real_time.rs  the production Timer: Tokio's monotonic clock; the simulator and tests use pscale_blob::VirtualTime
+crates/crypto/src/random.rs  the module's DRBG (ModuleRandom over aws-lc-rs SystemRandom), the production source of security randomness; simulation uses SeededRandom

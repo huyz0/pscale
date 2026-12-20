@@ -956,9 +956,10 @@ and a certification, not a rewrite.
    filters and hash tables. Non-approved algorithms used for non-security purposes are outside
    FIPS's scope `[mem]`, and the code never mixes the two roles in one call.
 4. **Randomness.** Security randomness (random SST ids, which feed key derivation, spill keys,
-   SCRAM salts and nonces, cancel secrets, `gen_random_bytes`, `gen_random_uuid`) comes from the
-   module's DRBG through `pscale-sim`'s real `Entropy`; the simulator replaces it with a seeded
-   PRNG. Election timeouts, jitter and probe order may use the seeded PRNG in production too.
+   SCRAM salts and nonces, cancel secrets, `gen_random_bytes`, `gen_random_uuid`) comes through
+   `pscale_crypto::SecureRandom`: the module's DRBG (`ModuleRandom`, a name the determinism check
+   refuses outside the runtime edge) in production, `SeededRandom` over `pscale_sim::Entropy` in
+   simulation. Election timeouts, jitter and probe order may use the seeded PRNG in production too.
 5. **Approved algorithms on security paths:** AES-256-GCM, HKDF-SHA-256, HMAC-SHA-256, SHA-256
    and SHA-384, ECDSA P-256 and P-384, RSA of at least 2,048 bits, PBKDF2 for SCRAM. That is
    already all of security.md §3. TLS 1.3 offers only what the FIPS provider offers in the FIPS

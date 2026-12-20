@@ -44,7 +44,8 @@ Vacuous until the first crate lands, then binding from that commit on:
   scripts/nondeterminism-files.txt, each listed with its reason (the runtime
   edge the simulator replaces), no file names a real clock (`Instant`,
   `SystemTime`, `UNIX_EPOCH`, chrono's `Utc::now`/`Local::now`, time's
-  `now_utc`), OS entropy (`thread_rng`, `OsRng`, `getrandom`, seeding
+  `now_utc`), OS entropy (`thread_rng`, `OsRng`, aws-lc-rs's `SystemRandom`
+  and `pscale-crypto`'s `ModuleRandom` over it, `getrandom`, seeding
   `from_entropy`/`from_os_rng`, `fastrand`, uuid's `new_v4`, `rand::random`,
   `rand::rng`), std's randomly seeded hashing
   (`HashMap`, `HashSet`, `RandomState`: iteration order varies by run; use
@@ -109,7 +110,7 @@ OPENS_SCOPE = re.compile(r"\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?(?:mod
 # Names, not calls: an import, a type annotation, an alias or a `collect()` into
 # the type all name it, so naming it anywhere outside the runtime edge is refused.
 NONDET = re.compile(r"\b(?:Instant|SystemTime|UNIX_EPOCH|Utc::now|Local::now|now_utc|RandomState|HashMap"
-                    r"|HashSet|thread_rng|ThreadRng|OsRng|getrandom|from_entropy|from_os_rng|fastrand|new_v4"
+                    r"|HashSet|thread_rng|ThreadRng|OsRng|SystemRandom|ModuleRandom|getrandom|from_entropy|from_os_rng|fastrand|new_v4"
                     r"|rand::random|rand::rng|tokio::spawn|tokio::task::spawn|spawn_blocking|spawn_local"
                     r"|JoinSet|thread::spawn|thread::Builder|thread::scope)\b")
 CHAR = re.compile(r"'(?:\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.)|[^\\'\n])'")

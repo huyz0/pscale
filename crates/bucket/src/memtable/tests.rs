@@ -131,3 +131,16 @@ fn empty_and_inverted_ranges_yield_nothing() {
         0
     );
 }
+
+#[test]
+fn first_after_names_the_first_unseen_change() {
+    let mut m = Memtable::new();
+    for t in [10, 20, 30] {
+        m.apply(b"k", ts(t), Some(b"v")).unwrap();
+    }
+    assert_eq!(m.first_after(b"k", ts(5)), Some(ts(10)));
+    assert_eq!(m.first_after(b"k", ts(10)), Some(ts(20)));
+    assert_eq!(m.first_after(b"k", ts(25)), Some(ts(30)));
+    assert_eq!(m.first_after(b"k", ts(30)), None);
+    assert_eq!(m.first_after(b"x", ts(0)), None);
+}

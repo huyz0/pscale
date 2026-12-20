@@ -1,0 +1,187 @@
+//! Row locks, writes and savepoints.
+
+/// Bytes charged per locked key on top of the key, against `max_write_bytes`.
+const LOCK_OVERHEAD: usize = 48;
+
+use super::Engine;
+use crate::txn::State;
+use crate::{Isolation, LockMode, RowLock, Step, TxnError, TxnId, WaitPolicy};
+
+impl Engine {
+    /// Takes a row lock (`SELECT ... FOR ...`).
+    pub fn lock_row(
+        &mut self,
+        id: TxnId,
+        key: &[u8],
+        mode: LockMode,
+        policy: WaitPolicy,
+    ) -> Result<Step<RowLock>, TxnError> {
+        self.acquire(id, key, mode, policy, false)
+    }
+
+    fn acquire(
+        &mut self,
+        id: TxnId,
+        key: &[u8],
+        mode: LockMode,
+        policy: WaitPolicy,
+        for_write: bool,
+    ) -> Result<Step<RowLock>, TxnError> {
+        let ts = self.snapshot(id)?;
+        if let Some(blocker) = self.locks.blocker(key, id, mode) {
+            return match policy {
+                WaitPolicy::NoWait => Err(self.fail(id, TxnError::LockNotAvailable)),
+                WaitPolicy::SkipLocked => Ok(Step::Done(RowLock::Skipped)),
+                WaitPolicy::Block => {
+                    self.locks.enqueue(key, id);
+                    self.txns.get_mut(&id).expect("active").waiting = Some((Box::from(key), mode));
+                    Ok(Step::Wait(blocker))
+                }
+            };
+        }
+        let txn = self.txns.get_mut(&id).expect("active");
+        if let Some((k, _)) = txn.waiting.take() {
+            self.locks.dequeue(&k, id);
+        }
+        let iso = txn.opts.isolation;
+        let mut outcome = RowLock::Locked;
+        if let Some(newest) = self.memtable.latest(key)
+            && newest.ts > ts
+            && txn.writes.get(key).is_none()
+        {
+            if iso >= Isolation::RepeatableRead {
+                return Err(self.fail(id, TxnError::SerializationFailure));
+            }
+            outcome = if newest.value.is_none() && !for_write {
+                RowLock::Deleted
+            } else {
+                RowLock::Changed
+            };
+        }
+        if outcome == RowLock::Deleted {
+            return Ok(Step::Done(outcome));
+        }
+        let txn = self.txns.get_mut(&id).expect("active");
+        self.locks.grant(key, id, mode, txn.depth);
+        if !txn.locked.contains(key) {
+            txn.locked.insert(Box::from(key));
+            txn.lock_bytes += LOCK_OVERHEAD + key.len();
+            if txn.lock_bytes + txn.writes.bytes() > self.settings.max_write_bytes {
+                return Err(self.fail(id, TxnError::WriteSetTooLarge));
+            }
+        }
+        Ok(Step::Done(outcome))
+    }
+
+    /// Writes `key` (`None` deletes) under a row lock: `FOR UPDATE` strength
+    /// if `key_update` (a delete, or an update of a key column), else
+    /// `FOR NO KEY UPDATE`. A write is a put: an `INSERT`, or an `UPDATE` or
+    /// `DELETE` after [`Engine::lock_row`] has locked the row and, at READ
+    /// COMMITTED, the caller has re-checked a changed one. A write does not
+    /// re-check by itself, and at READ COMMITTED it lands over a concurrent
+    /// change; at REPEATABLE READ and SERIALIZABLE that change fails it with `40001`.
+    pub fn write(
+        &mut self,
+        id: TxnId,
+        key: &[u8],
+        value: Option<&[u8]>,
+        key_update: bool,
+    ) -> Result<Step<()>, TxnError> {
+        let mode = if key_update {
+            LockMode::Update
+        } else {
+            LockMode::NoKeyUpdate
+        };
+        if self.active(id)?.opts.read_only {
+            return Err(self.fail(id, TxnError::ReadOnlyTransaction));
+        }
+        match self.acquire(id, key, mode, WaitPolicy::Block, true)? {
+            Step::Wait(w) => return Ok(Step::Wait(w)),
+            Step::Done(_) => {}
+        }
+        let txn = self.txns.get_mut(&id).expect("active");
+        let first = txn.writes.get(key).is_none();
+        txn.writes.put(key, value);
+        if txn.writes.bytes() + txn.lock_bytes > self.settings.max_write_bytes {
+            return Err(self.fail(id, TxnError::WriteSetTooLarge));
+        }
+        if first {
+            self.pending.entry(Box::from(key)).or_default().push(id);
+        }
+        if self.is_serializable(id) {
+            self.ssi.note_write(id);
+            let pairs: Vec<(TxnId, TxnId)> = self
+                .ssi
+                .readers_of(key)
+                .into_iter()
+                .map(|r| (r, id))
+                .collect();
+            self.edges(id, &pairs)?;
+        }
+        Ok(Step::Done(()))
+    }
+
+    /// `SAVEPOINT`: returns its handle.
+    pub fn savepoint(&mut self, id: TxnId) -> Result<u32, TxnError> {
+        let txn = self.active(id)?;
+        let mark = (txn.depth, txn.writes.len());
+        txn.savepoints.push(mark);
+        txn.depth += 1;
+        Ok(mark.0)
+    }
+
+    /// `ROLLBACK TO SAVEPOINT`: drops the writes and row locks taken after it; the savepoint stays.
+    /// After an error it makes the transaction usable again, keeping what
+    /// it held before the savepoint; a transaction SSI has doomed stays doomed.
+    pub fn rollback_to(&mut self, id: TxnId, savepoint: u32) -> Result<(), TxnError> {
+        let txn = match self.txns.get_mut(&id) {
+            Some(t) if !matches!(t.state, State::Committing(_)) => t,
+            _ => return Err(TxnError::NoSuchTxn),
+        };
+        let Some(pos) = txn.savepoints.iter().position(|(d, _)| *d == savepoint) else {
+            return Err(TxnError::NoSuchSavepoint);
+        };
+        txn.state = State::Active;
+        let depth = txn.savepoints[pos].0;
+        txn.savepoints.truncate(pos + 1);
+        txn.depth = depth + 1;
+        self.drop_after(id, pos);
+        Ok(())
+    }
+
+    /// Undoes what `id` did after its savepoint at index `pos`: truncates the
+    /// write set, unpends the dropped keys and releases the locks taken deeper
+    /// than the savepoint, waking their waiters. Postgres does this when the
+    /// subtransaction aborts, which is at the error, not at `ROLLBACK TO`.
+    pub(super) fn drop_after(&mut self, id: TxnId, pos: usize) {
+        let Some(txn) = self.txns.get_mut(&id) else {
+            return;
+        };
+        let (depth, len) = txn.savepoints[pos];
+        let dropped = txn.writes.truncate(len);
+        let locked: Vec<Box<[u8]>> = txn.locked.iter().cloned().collect();
+        for key in &locked {
+            self.locks.release(key, id, Some(depth), &mut self.woken);
+        }
+        let txn = self.txns.get_mut(&id).expect("present");
+        for key in locked {
+            if !self.locks.holds(&key, id) {
+                txn.locked.remove(&key);
+                txn.lock_bytes -= LOCK_OVERHEAD + key.len();
+            }
+        }
+        for key in &dropped {
+            self.unpend(key, id);
+        }
+    }
+
+    /// `RELEASE SAVEPOINT`: forgets it and every later one; its writes and locks stay.
+    pub fn release(&mut self, id: TxnId, savepoint: u32) -> Result<(), TxnError> {
+        let txn = self.active(id)?;
+        let Some(pos) = txn.savepoints.iter().position(|(d, _)| *d == savepoint) else {
+            return Err(TxnError::NoSuchSavepoint);
+        };
+        txn.savepoints.truncate(pos);
+        Ok(())
+    }
+}
