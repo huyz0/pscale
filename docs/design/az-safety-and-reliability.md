@@ -74,8 +74,9 @@ pscale does the same.
   [decisions](../decisions.md) OQ-6), and 2× the follower NVMe writes. The S3 side is
   unchanged.
 - **Who the followers are.** Each node is the preferred leader of about one group and follows five others'. A deployment
-  may move follower duty onto dedicated log nodes (small CPU, big NVMe) when NVMe endurance or
-  isolation calls for it. Either way, the follower set is chosen by rendezvous hashing **within
+  may move log-only voter seats onto dedicated log nodes (small CPU, big NVMe) when NVMe
+  endurance or isolation calls for it; zone-replica seats, which apply the log and serve reads,
+  stay on regular nodes ([zone replicas](zone-replicas.md)). Either way, the follower set is chosen by rendezvous hashing **within
   each AZ**, so it is computed, not stored.
 
 ## 3. Placement invariants (each one a check)
@@ -100,9 +101,11 @@ pscale does the same.
    change. Writes to those groups' buckets are held, not failed, for the election
    (opensearch-serverless `write-hold-during-takeover`).
 4. **Reads.** Snapshot and stale reads keep working everywhere: SSTs are on S3 Standard, which
-   spans AZs. Surviving nodes' caches are cold for the moved buckets, so the first reads cost
-   S3 round trips (pstore: "an AZ loss is a cold-start event, not a data event"). Singleflight
-   and manifest-first warming bound the spike.
+   spans AZs. Groups whose leader was lost promote a **zone replica** where possible: it
+   already holds the memtable and a warm cache of recent data, so those groups warm-start
+   ([zone replicas](zone-replicas.md)). Other data costs S3 round trips on first read (pstore:
+   "an AZ loss is a cold-start event, not a data event"); singleflight and heat hints bound the
+   spike.
 5. **Re-replication.** Groups run with 4 of 6 voters. New followers are added in the surviving
    AZs only if `txlog.degraded_rereplicate = true`; the default keeps the AZ-symmetric shape and
    waits, because two voters added to one surviving AZ would make that AZ a single point of
