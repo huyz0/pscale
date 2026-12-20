@@ -873,8 +873,9 @@ Decided while specifying M2's MVCC and transaction track; serves FR-X1 to FR-X7 
 - **Timestamp:** one `u64`, microseconds since 2025-01-01T00:00Z in the high 54 bits (about 570
   years) and a 10-bit logical counter, so integer order is HLC order and `+1` is the next tick.
   A logical overflow carries into the microseconds; that needs more than 1,024 timestamps in
-  one microsecond, about 10⁹ a second from one leader, so in practice it never happens and the
-  clock stays within a microsecond of physical time.
+  one microsecond, about 10⁹ a second from one leader, so in practice it never happens. The HLC
+  may still lead physical time by up to OQ-7's `max_offset`, after a failover or a timestamp
+  from a node whose clock runs ahead.
 - **Engine:** one per group leader, single-threaded and sans-I/O. Writes are intents buffered on
   the leader; a commit is one record through a `CommitLog` trait (the txlog behind it), applied
   to the memtable when durable. A blocked operation returns `Wait(txn)` and the engine reports
@@ -885,8 +886,9 @@ Decided while specifying M2's MVCC and transaction track; serves FR-X1 to FR-X7 
 - **Locks:** Postgres's four row-lock modes and conflict table; a request compatible with the
   holders is granted without queueing behind waiting conflicting ones, as `heap_lock_tuple`
   does; conflicting waiters queue in arrival order; `NOWAIT`, `SKIP LOCKED`. The wait-for graph
-  is checked when a waiter's `deadlock_timeout` (1 s, simulated clock) expires and that waiter
-  gets `40P01`, so the `deadlock-*` isolation specs pick the same victim as Postgres. The timer
+  is checked when a waiter's own `deadlock_timeout` expires (a session setting, 1 s default, on
+  the simulated clock) and that waiter gets `40P01`, so the `deadlock-*` isolation specs, which
+  set different timeouts per session, pick the same victim as Postgres. The timer
   serves liveness only. A write takes `NO KEY UPDATE` or
   `UPDATE` as the caller says. Locks taken under a savepoint are released by rolling back to it.
 - **SSI:** Postgres's algorithm, with SIREAD locks on keys and on scanned key ranges (the

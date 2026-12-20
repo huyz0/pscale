@@ -62,11 +62,14 @@ class), FR-X3 (row lock modes, `NOWAIT`, `SKIP LOCKED`), FR-X4 (savepoints), FR-
 - AC-63: A write or row lock that meets a row held by a concurrent transaction waits. If the
   other committed an update or delete: READ COMMITTED returns the newest version for the
   re-check, or skips the row if it was deleted; REPEATABLE READ and SERIALIZABLE fail with
-  `40001`. If the other aborted, or only locked the row, it proceeds at every level.
+  `40001`. If the other aborted, or only locked the row, it proceeds at every level. A row lock
+  or write at REPEATABLE READ or SERIALIZABLE on a row changed after its snapshot fails with
+  `40001` whether or not it waited.
 - AC-64: Row locks follow Postgres's conflict table for `KEY SHARE`, `SHARE`, `NO KEY UPDATE`
   and `UPDATE`; a request compatible with the holders is granted ahead of waiting conflicting
   ones; `NOWAIT` fails with `55P03`; `SKIP LOCKED` skips. Deadlocks are checked when a waiter's
-  `deadlock_timeout` (1 s) expires, and that waiter gets `40P01`, as in Postgres.
+  own `deadlock_timeout` (a session setting, 1 s default) expires, and that waiter gets `40P01`:
+  with sessions on different timeouts, the victim is the one Postgres's `deadlock-hard` picks.
 - AC-65: `ROLLBACK TO SAVEPOINT` drops the writes and releases the row locks taken after it.
 - AC-66: A reader that meets a committing transaction's write at or below its timestamp waits
   for the outcome instead of skipping it.
