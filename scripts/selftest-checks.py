@@ -55,7 +55,7 @@ CLEAN = {
                                 "//! Never write #![allow(unsafe_code)] or #[derive(bytemuck::Pod)] here.\n"
                                 "const Q: char = '\"';\nconst T: &str = \"#![allow(unsafe_code)]\";\n",
     "rust-toolchain.toml": '[toolchain]\nchannel = "1.97.0"\ncomponents = ["rustfmt", "clippy"]\n',
-    "crates/types/Cargo.toml": '[package]\nname = "pscale-types"\n\n[lints]\nworkspace = true\n',
+    "crates/types/Cargo.toml": '[package]\nname = "pscale-types"\n\n[dev-dependencies]\npscale-crypto = { path = "../crypto", features = ["sim"] }\n\n[lints]\nworkspace = true\n',
     "crates/types/README.md": "# pscale-types\n",
     "crates/types/AGENTS.md": "# notes\n",
     "crates/types/CLAUDE.md": "@AGENTS.md\n",
@@ -176,6 +176,8 @@ CASES = [
     ("check-rust.py", "crates/types/Cargo.toml", lambda t: t + '\n[dependencies]\ndigest = { package = "md-5", version = "0.10" }\n', "crypto crate under a rename"),
     ("check-rust.py", "crates/types/Cargo.toml", lambda t: t + "\n[target.'cfg(unix)'.dev-dependencies]\nraft = \"0.7\"\n", "TiKV Raft in a target table"),
     ("check-rust.py", "crates/types/Cargo.toml", lambda t: t + '\n[dependencies]\naws-lc-rs = "1"\n', "the module outside pscale-crypto"),
+    ("check-rust.py", "crates/types/Cargo.toml", lambda t: t + '\n[dependencies]\npscale-crypto = { path = "../crypto", features = ["sim"] }\n', "seeded crypto in a normal dependency"),
+    ("check-rust.py", "crates/types/src/safe.rs", lambda t: t + "fn seal(a: &mut pscale_crypto::module::ModuleAead) {}\n", "module-chosen nonces outside the runtime edge"),
     ("check-rust.py", "crates/crypto/Cargo.toml", lambda t: t.replace("[dev-dependencies]", "[build-dependencies]\nring = \"0.17\"\n\n[dev-dependencies]"), "second module beside the first"),
     ("check-rust.py", "crates/crypto/Cargo.toml", lambda t: t.replace('[dev-dependencies]\nsha1 = "0.10"\n', 'sha1 = "0.10"\n'), "allow-listed crate as a normal dependency"),
     ("check-rust.py", "scripts/crypto-allow.txt", lambda t: t + "blake3  a benchmark\n", "allow line for a crate not in the lockfile"),

@@ -5,7 +5,7 @@ use pscale_sim::Entropy;
 
 use crate::*;
 
-fn hex(s: &str) -> Vec<u8> {
+pub(crate) fn hex(s: &str) -> Vec<u8> {
     let s: String = s.split_whitespace().collect();
     (0..s.len())
         .step_by(2)
@@ -100,6 +100,17 @@ fn derived_keys_are_deterministic_and_separated() {
         dek,
         "a derived key is not its parent"
     );
+    // Every label security.md §3.1 names gives its own key for the same inputs.
+    let id = [7u8; 16];
+    let labelled: Vec<Key> = [&b"sst"[..], b"log", b"sst-dir", b"range"]
+        .iter()
+        .map(|label| dek.derive(label, &[&id]))
+        .collect();
+    for (i, a) in labelled.iter().enumerate() {
+        for b in &labelled[i + 1..] {
+            assert_ne!(a, b);
+        }
+    }
 }
 
 #[test]
@@ -121,35 +132,43 @@ fn derive_refuses_inputs_past_its_bound() {
     key(1).derive(b"big", &[&[0u8; 250]]);
 }
 
-#[test]
-fn aes_gcm_matches_test_case_14() {
-    // McGrew and Viega, "The Galois/Counter Mode of Operation", test case 14:
-    // a zero 256-bit key, a zero 96-bit IV, one zero block, no AAD.
-    let aead = Aead::new(&Key::from_bytes([0; KEY_LEN]));
-    let mut buf = [0u8; 16];
-    let tag = aead
-        .seal(Nonce::from_bytes([0; NONCE_LEN]), &[], &mut buf)
-        .unwrap();
-    assert_eq!(buf.to_vec(), hex("cea7403d4d606b6e074ec5d3baf39d18"));
-    assert_eq!(tag.to_vec(), hex("d0d1c8a799996bf0265b98b5d48ab919"));
+/// McGrew and Viega, "The Galois/Counter Mode of Operation", test case 14: a
+/// zero 256-bit key, a zero 96-bit IV, one zero block, no AAD.
+pub(crate) const TC14_CIPHERTEXT: &str = "cea7403d4d606b6e074ec5d3baf39d18";
+pub(crate) const TC14_TAG: &str = "d0d1c8a799996bf0265b98b5d48ab919";
+
+pub(crate) fn tc14_sealed() -> Vec<u8> {
+    let mut sealed = hex(TC14_CIPHERTEXT);
+    sealed.extend_from_slice(&hex(TC14_TAG));
+    sealed
 }
 
-fn sealed(aead: &Aead, nonce: Nonce, aad: &[u8], plain: &[u8]) -> Vec<u8> {
+fn seeded(key: &Key, seed: u64) -> SeededAead {
+    SeededAead::new(key, SeededRandom::new(Entropy::new(seed)))
+}
+
+#[test]
+fn aes_gcm_opens_test_case_14() {
+    let aead = seeded(&Key::from_bytes([0; KEY_LEN]), 0);
+    let mut sealed = tc14_sealed();
+    let plain = aead
+        .open(Nonce::from_bytes([0; NONCE_LEN]), &[], &mut sealed)
+        .unwrap();
+    assert_eq!(plain, &[0u8; 16]);
+}
+
+fn seal_whole(aead: &mut impl Aead, aad: &[u8], plain: &[u8]) -> (Nonce, Vec<u8>) {
     let mut buf = plain.to_vec();
-    let tag = aead.seal(nonce, aad, &mut buf).unwrap();
+    let (nonce, tag) = aead.seal(aad, &mut buf).unwrap();
     buf.extend_from_slice(&tag);
-    buf
+    (nonce, buf)
 }
 
 #[test]
 fn aes_gcm_round_trips_and_refuses_every_tampered_input() {
-    let aead = Aead::new(&sst_key(&key(5), 77));
-    let (nonce, aad, plain) = (
-        Nonce::from_counter(32_768),
-        b"db 1 table 2 sst 77",
-        b"block bytes",
-    );
-    let good = sealed(&aead, nonce, aad, plain);
+    let mut aead = seeded(&sst_key(&key(5), 77), 9);
+    let (aad, plain) = (b"db 1 table 2 sst 77", b"block bytes");
+    let (nonce, good) = seal_whole(&mut aead, aad, plain);
     assert_ne!(
         &good[..plain.len()],
         plain,
@@ -168,9 +187,11 @@ fn aes_gcm_round_trips_and_refuses_every_tampered_input() {
             "byte {i} flipped"
         );
     }
+    let mut other = *nonce.as_bytes();
+    other[11] ^= 1;
     let mut buf = good.clone();
     assert_eq!(
-        aead.open(Nonce::from_counter(0), aad, &mut buf),
+        aead.open(Nonce::from_bytes(other), aad, &mut buf),
         Err(CryptoError)
     );
     let mut buf = good.clone();
@@ -180,7 +201,7 @@ fn aes_gcm_round_trips_and_refuses_every_tampered_input() {
     );
     let mut buf = good.clone();
     assert_eq!(
-        Aead::new(&key(6)).open(nonce, aad, &mut buf),
+        seeded(&key(6), 9).open(nonce, aad, &mut buf),
         Err(CryptoError)
     );
     let mut short = [0u8; TAG_LEN - 1];
@@ -188,13 +209,24 @@ fn aes_gcm_round_trips_and_refuses_every_tampered_input() {
 }
 
 #[test]
-fn nonce_from_counter_puts_the_counter_last_big_endian() {
-    let mut want = [0u8; NONCE_LEN];
-    want[4..].copy_from_slice(&[1, 2, 3, 4, 5, 6, 7, 8]);
-    assert_eq!(
-        Nonce::from_counter(0x0102_0304_0506_0708),
-        Nonce::from_bytes(want)
-    );
+fn seeded_aead_repeats_under_its_seed_and_never_reuses_a_nonce() {
+    let k = key(2);
+    let (a, b) = (seeded(&k, 4), seeded(&k, 4));
+    let run = |mut aead: SeededAead| {
+        (0..3)
+            .map(|_| seal_whole(&mut aead, b"x", b"same bytes"))
+            .collect::<Vec<_>>()
+    };
+    let (ra, rb) = (run(a), run(b));
+    assert_eq!(ra, rb, "same seed, same nonces and bytes");
+    assert_ne!(ra[0].0, ra[1].0, "each seal draws a new nonce");
+    assert_ne!(run(seeded(&k, 5))[0], ra[0], "another seed, other bytes");
+}
+
+#[test]
+fn nonce_bytes_round_trip() {
+    let n = Nonce::from_bytes([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    assert_eq!(Nonce::from_bytes(*n.as_bytes()), n);
 }
 
 #[test]

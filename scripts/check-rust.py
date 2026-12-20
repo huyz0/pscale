@@ -31,7 +31,8 @@ Vacuous until the first crate lands, then binding from that commit on:
   records) may be listed in scripts/crypto-allow.txt with its evidence, while
   it is in `Cargo.lock` and no pscale crate's normal dependency. The
   TiKV Raft crates (`raft`, `raft-proto`, `raft-engine`) are refused with no
-  exception (OQ-10).
+  exception (OQ-10). No crate takes `pscale-crypto`'s `sim` feature (seeded,
+  insecure randomness and sealing) in a normal dependency.
 - In crates/blob/, the one crate that can reach a store, every `.list(`,
   `list_objects` or `list_with_delimiter` call has a `// LIST:` reason on
   its line or the three above it.
@@ -45,7 +46,8 @@ Vacuous until the first crate lands, then binding from that commit on:
   edge the simulator replaces), no file names a real clock (`Instant`,
   `SystemTime`, `UNIX_EPOCH`, chrono's `Utc::now`/`Local::now`, time's
   `now_utc`), OS entropy (`thread_rng`, `OsRng`, aws-lc-rs's `SystemRandom`
-  and `pscale-crypto`'s `ModuleRandom` over it, `getrandom`, seeding
+  and `RandomizedNonceKey`, `pscale-crypto`'s `ModuleRandom` and `ModuleAead`
+  over them, `getrandom`, seeding
   `from_entropy`/`from_os_rng`, `fastrand`, uuid's `new_v4`, `rand::random`,
   `rand::rng`), std's randomly seeded hashing
   (`HashMap`, `HashSet`, `RandomState`: iteration order varies by run; use
@@ -110,7 +112,7 @@ OPENS_SCOPE = re.compile(r"\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?(?:mod
 # Names, not calls: an import, a type annotation, an alias or a `collect()` into
 # the type all name it, so naming it anywhere outside the runtime edge is refused.
 NONDET = re.compile(r"\b(?:Instant|SystemTime|UNIX_EPOCH|Utc::now|Local::now|now_utc|RandomState|HashMap"
-                    r"|HashSet|thread_rng|ThreadRng|OsRng|SystemRandom|ModuleRandom|getrandom|from_entropy|from_os_rng|fastrand|new_v4"
+                    r"|HashSet|thread_rng|ThreadRng|OsRng|SystemRandom|ModuleRandom|ModuleAead|RandomizedNonceKey|getrandom|from_entropy|from_os_rng|fastrand|new_v4"
                     r"|rand::random|rand::rng|tokio::spawn|tokio::task::spawn|spawn_blocking|spawn_local"
                     r"|JoinSet|thread::spawn|thread::Builder|thread::scope)\b")
 CHAR = re.compile(r"'(?:\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.)|[^\\'\n])'")
@@ -293,6 +295,16 @@ def crypto_allow(hits):
     return out
 
 
+def sim_crypto(d, data, hits):
+    """`pscale-crypto`'s `sim` feature only in dev-dependencies."""
+    for table in [data] + list(data.get("target", {}).values()):
+        for key in ("dependencies", "build-dependencies"):
+            for dep, spec in table.get(key, {}).items():
+                if isinstance(spec, dict) and spec.get("package", dep) == CRYPTO_CRATE and "sim" in spec.get("features", []):
+                    hits.append(f"{d}/Cargo.toml: takes {CRYPTO_CRATE}'s sim feature in [{key}]; seeded "
+                                "randomness is not secret, so only dev-dependencies may")
+
+
 def crypto_deps(d, name, normal, deps, hits):
     allowed = crypto_allow([])
     for dep in sorted(deps & TIKV_RAFT):
@@ -339,6 +351,7 @@ def crates(hits):
                 hits.append(f"{d}: no {doc}")
         normal, deps = dep_names(data)
         crypto_deps(d, name, normal, deps, hits)
+        sim_crypto(d, data, hits)
         if name != BLOB_CRATE:
             for dep in sorted(deps & STORE_CLIENTS):
                 hits.append(f"{d}/Cargo.toml: depends on {dep}; object-store clients belong to {BLOB_CRATE} only")
