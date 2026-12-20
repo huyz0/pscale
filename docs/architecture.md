@@ -1,6 +1,6 @@
 # pscale: high-level architecture
 
-**Status:** v1.1, 2026-12-20. This page is the one-page-deep view of the whole system. Each
+**Status:** v1.2, 2026-12-20 (own Raft and log engine, OQ-10; FIPS readiness, OQ-42). This page is the one-page-deep view of the whole system. Each
 section links to the design note that holds the detail. Where the two disagree, the design note
 wins and this page gets fixed. v1.0 was read by five independent reviewers (chief architect,
 chief QA, cost and scalability, reliability and performance, security); §13 records their
@@ -102,7 +102,7 @@ node runs all of them.
 
 ```
 ┌──────────────────────────────── pscale node (one process) ──────────────────────────────────┐
-│ txlog runtime (pinned, 1–2 cores): Raft I/O, ticks, leases, raft-engine on its own NVMe     │
+│ txlog runtime (pinned, 1–2 cores): Raft I/O, ticks, leases, pscale-logstore on its own NVMe │
 │   namespace and io_uring queue                                                              │
 │ I/O runtime (Tokio): client sockets, S3, gossip, RPC; TLS handshakes on a bounded pool       │
 │ executor pool (pinned, morsels ≤ 1 ms; scans on a lower-priority queue, ≤ 25% of cores)       │
@@ -115,7 +115,7 @@ node runs all of them.
 │              2PC coordinator for a transaction it runs                              (OQ-27)  │
 │ TXN          timestamp cache, lock table, intents, SSI or timestamp ordering, 2PC participant│
 │ BUCKET       memtable per bucket (one arena per group), MVCC reads, manifest, epoch          │
-│ TXLOG        raft-rs and raft-engine: lead ~1 group, follow ~5; adaptive group commit         │
+│ TXLOG        own Raft core and log engine: lead ~1 group, follow ~5; adaptive group commit    │
 │ ZONE REPLICA apply the log in this AZ, build folds locally, ask the leader for ReadIndex(t)  │
 │ FOLDER       logged fold record → SST build → PUT → manifest CAS; compaction; GC; PITR        │
 │ META         directory, meta ranges, project records, cell membership, settings              │
@@ -139,8 +139,8 @@ build N of them in one process (§8.3). A thin `main` wraps it.
 | Layer | Crates | Depends on |
 |---|---|---|
 | 0 Foundations | `pscale-core` (ids, errors, SQLSTATEs, budgets, `DbScoped<K>`), `pscale-sim` (the runtime traits: clock, spawn and executor, thread pools, entropy, network, file system, object store, KMS, CA; a real implementation and a deterministic one), `pscale-clock` (HLC, ClockBound, leases on `CLOCK_BOOTTIME`) | std; tokio only inside `pscale-sim`'s real implementation |
-| 1 I/O | `pscale-blob` (object store, metered; the only crate that imports `object_store`), `pscale-cache` (foyer behind a sim device), `pscale-crypto` (key hierarchy, AEAD, MAC), `pscale-rpc` (inter-node streams over mTLS, forwarding) | 0 |
-| 2 Storage | `pscale-sst` (format), `pscale-txlog` (raft-rs, raft-engine behind the sim file system, segments), `pscale-bucket` (memtable, MVCC, manifest, epoch) | 0–1 |
+| 1 I/O | `pscale-blob` (object store, metered; the only crate that imports `object_store`; also the small SigV4 client for KMS and ACM Private CA, signed through `pscale-crypto`, OQ-42), `pscale-cache` (foyer behind a sim device), `pscale-crypto` (key hierarchy, AEAD, MAC, security randomness; the only crate that depends on aws-lc-rs, OQ-42), `pscale-rpc` (inter-node streams over mTLS, forwarding) | 0 |
+| 2 Storage | `pscale-raft` (sans-I/O consensus core: no I/O, clock or threads), `pscale-logstore` (the NVMe log engine on the sim file system; stores records already encrypted), `pscale-sst` (format), `pscale-txlog` (wires the two: transport, group commit, segments), `pscale-bucket` (memtable, MVCC, manifest, epoch); both Raft crates are our own (OQ-10) | 0–1 |
 | 3 Log consumers | `pscale-fold` (fold records, SST build, compaction, GC), `pscale-replica` (zone-replica apply and local fold) | 0–2 |
 | 4 Transactions | `pscale-txn` (timestamp cache, lock table, intents, SSI, timestamp ordering, 2PC participant; reaches other groups only through a `ParticipantResolver` trait) | 0–3 |
 | 5 Placement and metadata | `pscale-placement` (gossip, rendezvous, bounded load, leader preferences), `pscale-meta` (directory, meta ranges, project records, cell membership, settings), `pscale-handover` (bucket move: drain, close, fold, CAS with `ts_floor`, open) | 0–4 |
@@ -409,7 +409,7 @@ fold, idle hour) is held exactly by simulator assertions, as pstore's `check-bud
 | Step | Setting | p99 |
 |---|---|---|
 | heartbeat interval | 150 ms | — |
-| election timeout, randomised over [1.05 s, 2.1 s) | raft-rs | ≤ 2.1 s detection |
+| election timeout, randomised over [1.05 s, 2.1 s) | `pscale-raft` | ≤ 2.1 s detection |
 | election round (pre-vote + vote, cross-AZ) | — | ≤ 0.1 s |
 | lease | 0.9 s from the heartbeat send; already expired | 0 |
 | a zone replica wins: keys cached, memtable warm | — | 0 |
@@ -489,7 +489,7 @@ Detail in [test strategy](design/test-strategy.md). In short:
 | Hedging | at p95, token bucket ≤ 5% of GETs; off when the S3 503 rate > 1% or the GET queue is long | no retry amplification |
 | Scans | morsel executor on a lower-priority queue (≤ 25% of cores); coalesced 1–4 MiB ranges; zone maps | scan bytes metered per database |
 | Many connections | a connection is a task; statement text interned per database; idle TLS buffers shrunk; shared TLS resumption keys per cell | ≥ 100k per node (NFR-S3) |
-| Per-group throughput | parallel apply by bucket; one raft-engine pipeline per node | ≥ 100k single-row commits/s per group (est., M3 measures) |
+| Per-group throughput | parallel apply by bucket; one `pscale-logstore` pipeline per node | ≥ 100k single-row commits/s per group (est., M3 measures) |
 | Large databases | buckets spread over groups; colocation; scatter-gather pushdown | ≥ 0.8× per group (NFR-S6) |
 | Tail latency in a shared process | morsels ≤ 1 ms; separate runtimes for txlog, I/O, execution and compaction; budgets | victim p99 ≤ 2× (NFR-T1) |
 
@@ -600,6 +600,9 @@ The full design is in [design/security.md](design/security.md). This is its summ
   map to `XX000` without ids, keys or topology.
 - `cargo deny`, `cargo vet` for unsafe-heavy and C dependencies, a pinned toolchain, an SBOM,
   signed builds, pinned git SHAs for `pgprox-*`, a FIPS build option (NFR-X4, X6).
+- **FIPS-ready from the first commit** (OQ-42, NFR-X8): one crypto module, aws-lc-rs, reached
+  through `pscale-crypto` (and by the reused pgprox crates, on the same build); no other crypto implementation in `Cargo.lock`; CRC only for
+  accidents. The validated build is `--features fips`, not a fork.
 
 ### 11.3 Residual risks, stated
 
@@ -626,6 +629,7 @@ The full design is in [design/security.md](design/security.md). This is its summ
 | 7 | Compaction or history growth in pooled buckets | cost | prefix-cut SSTs; write amplification ≤ 10 and history ≤ 0.5× live gated in M5 |
 | 8 | The anchor group of a spread database | a single hot spot | reported by placement; reference tables; replica-rooted reads |
 | 9 | PL/pgSQL interpreter scope | migrations | the regression suite plus the migration corpus; v1 |
+| 10 | Our own Raft core and log engine (OQ-10) | a consensus bug loses acknowledged commits | sans-I/O core checked by trace validation against the TLA+ models; the simulator fault matrix and Elle in M2; raft-rs and etcd `raft` read as reference designs |
 
 ## 13. Review record
 

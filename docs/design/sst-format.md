@@ -51,16 +51,19 @@ entries. Decoding borrows key suffixes and values from the block.
 
 ## 4. Index partitions and zone maps
 
-One index entry per data block, in block order:
+A partition is `count: varint ‖ entry × count ‖ offset: u32 × count`, where each offset is the
+entry's position from the start of the payload: a point read binary-searches the fences in place
+without decoding the partition. One entry per data block, in block order:
 
 ```
-last_key_len: varint  last_key  last_ts: u64  handle  entries: u32  min_ts: u64  max_ts: u64
+entry := last_key_len: varint  last_key  last_ts: u64  handle  entries: u32  min_ts: u64  max_ts: u64
 flags: u8 (bit 0: the block's last user key continues in the next block)
 zone_count: u8  zone*
-zone := col: u16  nulls: u32  min_len: u8  min  max_len: u8  max  max_truncated: u8
+zone := col: u16  nulls: u32  values: u32  min_len: u8  min  max_len: u8  max  max_truncated: u8
 ```
 
-Partitions are cut at 32 KiB (so 16 to 64 KiB as the design says). `min`/`max` are the
+`handle` is `offset: u64 ‖ len: u32` (12 B). A reader refuses a block handle outside the data
+region `[16, 16 + data_bytes)`. Partitions are cut at 32 KiB (so 16 to 64 KiB as the design says). `min`/`max` are the
 memcomparable bytes of the column (the SQL layer's order-preserving encoding), from the caller's
 `ZoneExtractor`, over the block's Put entries. They are truncated to 16 bytes: a truncated `min` is
 still a lower bound; a truncated `max` is marked, and a reader treats it as "every string with
@@ -87,30 +90,41 @@ one.
 
 ## 6. Filter partitions (Ribbon)
 
-One filter per partition of ~64 Ki consecutive user keys (≤ 64 KiB at 7 bits a key), over the
-distinct user keys and, with a distinct domain byte, over each of the caller's key prefix lengths
+One filter per partition of consecutive user keys, cut once it holds 64 Ki hashes (≤ 64 KiB at
+7.35 bits a hash), over the distinct user keys and, with a distinct domain byte, over each of the caller's key prefix lengths
 (prefix filters for scans bounded by a key prefix). Standard Ribbon (Dillinger and Walzer, 2021),
 band width 128, 7 result bits: false-positive rate 2⁻⁷ ≈ 0.8%, ~7.3 bits per key at ε = 0.05.
 
 ```
-n: u32  m: u32 (slots)  seed: u32  r: u8  bits: r × ⌈m/64⌉ u64
+n: u32  m: u32 (slots)  seed: u32  r: u8  bits: r × (⌈m/64⌉ + 1) u64
 ```
 
-Hash, exactly: `h = XXH3-64(domain ‖ key, seed)` with domain `0x00` for a whole key and `0x01`
-for a prefix; `m ≥ 128` always; the first seed is 0 and the u32 seed is
-zero-extended to XXH3's u64; `start = ⌊h·(m−127) / 2⁶⁴⌋`; with `mix` = SplitMix64's finalizer,
+Hash, exactly: a key's base hash is `b = XXH3-64(key, 0)`, a prefix's `XXH3-64(prefix, 2⁶³)`, so a
+prefix never matches a whole key. A partition built with seed `s` uses `h = b` for `s = 0` and
+`h = mix(b ⊕ s·0x9E3779B97F4A7C15)` otherwise, with `mix` = SplitMix64's finalizer, so a retry needs
+only the base hashes. `m ≥ 128` always; `start = ⌊h·(m−127) / 2⁶⁴⌋`;
 `coeff = (mix(h) << 64 | mix(h ⊕ 0x9E3779B97F4A7C15)) | 1` as a u128 whose bit `j` is slot
 `start + j`, and `result = mix(h ⊕ 0xD1B54A32D192ED03) mod 2ʳ`. Bit `b` of slot `i` is bit `i mod 64`
-of word `⌊i/64⌋` of result plane `b`. Checked-in vectors pin all of it. The builder retries with
+of word `⌊i/64⌋` of result plane `b`; each plane ends with one zero word, so a query reads three
+words per plane without a bounds case. Checked-in vectors pin all of it. The builder retries with
 the next seed if banding fails (rare at ε = 0.05), and grows `m` by 1/16 after 8 failures. A query
 reads three words per result bit; no false negatives by construction.
 
 ## 7. Top index and footer
 
-The top index is the SST's whole directory: the file's properties (format version, entry count,
-data bytes, min and max user key, min and max ts, codec, boundary prefix length, prefix lengths,
-zone-mapped columns), one `(last_key, last_ts, handle)` per index partition, one
-`(first_key, last_key, handle)` per filter partition, and the range tombstones (§5).
+The top index is the SST's whole directory. `bytes` is `len: varint ‖ bytes`:
+
+```
+version: varint (1)  object_len: u64  entries: varint  data_bytes: varint
+min_key: bytes  max_key: bytes  min_ts: u64  max_ts: u64  codec: u8  boundary_len: u8
+prefix_lens: bytes (one u8 each, at most 4)  zone_count: u8  zone_col: u16 × zone_count
+index_count: varint  (last_key: bytes  last_ts: u64  handle) × index_count
+filter_count: varint  (first_key: bytes  last_key: bytes  handle) × filter_count
+tombstone_count: varint  (start: bytes  end: bytes  ts: u64) × tombstone_count
+```
+
+Index and filter handles must lie between the data and the footer; counts are refused when the
+bytes left cannot hold them.
 A point read at `(key, t)` takes the first partition, then the first block, whose `(last_key,
 last_ts)` is at or after `(key, t)` in entry order: that block holds the first entry at or after
 `(key, t)`, which is the answer, even when the key's versions straddle a block or partition
@@ -135,9 +149,18 @@ the fold record matches (OQ-21).
 ## 9. Manifest SST set
 
 `SstSet` is the part of the bucket manifest this crate defines; `pscale-bucket` wraps it with the
-epoch and the conditional write. It starts with `version: u8` (1), which a reader checks. Each entry: `sst_id: u128`, `level: u8`, `seq: u64` (L0 order,
-higher is newer), `clip: (start, end)`, and the SST's top index bytes. Then the manifest-level
-drops `(start, end, ts)` for `DROP TABLE` and `DROP DATABASE`, and at most 64 heat hints
-`(start, end, weight: u32)`. Encoded once with a CRC32C, refused over 2 MiB. Older means: a lower
+epoch and the conditional write. The payload, sealed in the §2 envelope (codec 0) and refused
+over 2 MiB, is
+
+```
+version: u8 (1)  sst_count: varint
+(sst_id: u128  level: u8  seq: u64  clip: range  top_index: bytes (the §7 payload)) × sst_count
+drop_count: varint  (start: bytes  end: bytes  ts: u64) × drop_count
+heat_count: varint (≤ 64)  (range  weight: u32) × heat_count
+range := start: bytes  has_end: u8  [end: bytes if has_end = 1]
+```
+
+`seq` orders L0 (higher is newer); drops are `DROP TABLE` and `DROP DATABASE` ranges; every key
+is at most 8 KiB, refused by the encoder as by the decoder. Older means: a lower
 `seq` in L0, any L0 is newer than L1, L1 than L2, and so on; levels below L0 hold
 non-overlapping SSTs.

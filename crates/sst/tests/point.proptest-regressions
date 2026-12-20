@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 75f18bd3da1f948155022a68b0aca897846445ad84c3c697ce97b617a1dbae07 # shrinks to rows = [([4], 31, Put, [235, 127, 189, 169, 16, 61, 124, 85, 97, 1, 8, 178, 10, 232, 162, 11])], tombs = [RangeTombstone { start: [2, 0, 1], end: [5, 4, 2], ts: 31 }, RangeTombstone { start: [0], end: [2], ts: 1 }], c = None

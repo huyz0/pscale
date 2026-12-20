@@ -143,12 +143,14 @@ written does not hold the log back because it has no records in it.
 | Commit p99 in-region | ~10 ms (Express PUT ~7 ms p99 + batching) | **~1–3 ms**: round trip to the nearest other AZ (p99 ~0.5–1.0 ms in Osaka, ~1.3–1.8 ms in Tokyo, measured July 2026) + NVMe write + ≤ 0.5 ms window; target ≤ 5 ms p99 ([decisions](../decisions.md) OQ-1) |
 | Per-commit S3 cost | Express PUTs scale with commit batches: ~$90k/month at 200 journal nodes × 50 batches/s × 3 AZs | **zero S3 requests on the commit path**; txlog segments ~1 PUT/node per 1–10 s: 10,000 nodes ≈ $13k–$130k/month at $0.005/1k, tunable down |
 | Cross-AZ transfer | upload fee $0.0032/GB × 3 | 4 cross-AZ follower copies × $0.02/GB (out + in): 600 TB/month of log ≈ $48k/month uncompressed, ~$12k–$24k with zstd ([decisions](../decisions.md) OQ-6) |
-| Moving parts | no consensus code; S3 does replication | raft-rs + raft-engine from TiKV, Apache-2.0 ([decisions](../decisions.md) OQ-10) |
+| Moving parts | no consensus code; S3 does replication | our own Raft core and log engine, `pscale-raft` and `pscale-logstore` ([decisions](../decisions.md) OQ-10, revised for FIPS) |
 | Purity | S3 is the only durable tier, literally | S3 is the system of record; NVMe quorum holds the tail |
 
 The quorum log wins on latency by 3–7× and on request cost for any commit rate above roughly
-one batch per few seconds per node. It costs a consensus implementation, which raft-rs (TiKV,
-production for a decade, Apache-2.0) reduces to integration work.
+one batch per few seconds per node. It costs a consensus implementation. v0.4 planned to take
+raft-rs and raft-engine from TiKV; the owner ruled that out for FIPS, so pscale writes its own,
+scoped to six voters and a few groups per node, and checked against the M1 models
+([decisions](../decisions.md) OQ-10, OQ-42).
 
 ## 5. Bucket sizing at 10M databases
 

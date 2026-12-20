@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.9, 2026-12-20. Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.10, 2026-12-20 (OQ-10 revised, OQ-42 added). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -21,7 +21,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-7 | Default `max_offset` is **10 ms where ClockBound is available**, and 250 ms elsewhere. A node steps down at 80% of it |
 | OQ-8 | B needs only an object store with conditional writes. v1 targets **AWS S3**; GCS and Azure Blob come in v2 through the same trait |
 | OQ-9 | Don't wait for TiDB X. Read its core when it is published; nothing depends on it |
-| OQ-10 | **raft-rs + raft-engine** (TiKV, Apache-2.0). Revisit openraft at 1.0 |
+| OQ-10 | **Our own Raft core and log engine** (`pscale-raft`, `pscale-logstore`), not TiKV's raft-rs and raft-engine: owner's decision for FIPS, and the M1 recovery rules are not stock Raft |
 | OQ-11 | Buckets are sized by bytes and load, not member count. **Each node keeps at least 32 buckets**; at most 1,024 members (oss ceiling) |
 | OQ-12 | Recovery after AZ+1 is adopted on the intersection argument below. The TLA+ model in M1 verifies it; it does not decide it |
 | OQ-13 | Accepted: about $12k–$24k a month for four cross-AZ copies compressed ($48k uncompressed) |
@@ -53,6 +53,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-39 | Testing: `pscale-sim` owns time, spawning, pools, entropy and I/O; whole nodes in one simulated process; fault matrix; S3 fake conformance against real S3; an oracle per layer |
 | OQ-40 | Performance is a requirement: core paths at least match Postgres 17 per core, 2× is the goal (NFR-L7); vectorized batches, SIMD on an x86-64-v3 baseline, no per-row allocation or copy; Polars-style `unsafe` where a benchmark shows it pays, every file audited |
 | OQ-41 | M0 without hardware: substrate figures are sourced from published measurements, tagged and provisional, kept as per-region simulator profiles; the hardware run is a named procedure for when an account exists. D1 and OQ-3 stand on them |
+| OQ-42 | FIPS 140-3 readiness from the first line of code: every security function through `pscale-crypto` on aws-lc-rs, no other crypto implementation in the dependency graph (checked), CRC only for accidents, and a `fips` build feature instead of a code fork |
 | OQ-43 | SST format v1 ([sst-format](design/sst-format.md)): CRC32C envelope per section, lz4 or zstd per block, restarts every 16 entries, Ribbon w = 128 with 7 result bits per ~64 Ki keys, 16-byte zone-map bounds, a block skipped by zone map only with no older overlap and no key continuing into the next block |
 | OQ-44 | The MVCC and transaction engine: a `u64` HLC timestamp; one sans-I/O engine per group leader with buffered intents, Postgres's four row-lock modes, waits returned as values, and Postgres's SSI on keys and scanned ranges with its commit-order rule; SIREAD state is bounded and refuses with `53200` until summarisation lands |
 
@@ -260,23 +261,64 @@ requests per idle database, or databases per cluster.
 
 ### OQ-10: Raft library and log engine
 
+**Revised 2026-12-20 by the owner's decision.** v0.9 chose TiKV's raft-rs and raft-engine. Huy
+ruled them out: "Dont use tikv since we will have issue on fips later, write our own." pscale
+writes its own consensus core and its own log engine. The evidence below is why that call holds
+up beyond FIPS, and what it costs; OQ-42 holds the FIPS rules themselves.
+
 **Evidence**
-- **openraft** (MIT/Apache-2.0) is still pre-1.0. Its README says "OpenRaft API is not stable
-  yet", and its main line is 0.10 alpha. Databend's meta service uses it
-  (https://raw.githubusercontent.com/databendlabs/openraft/main/README.md, retrieved 2026-09-22)
-  `[src]`.
-- **raft-rs** (`raft` 0.7 on crates.io, Apache-2.0) is the consensus core TiKV has run in
-  production for years. It provides pre-vote, check-quorum, joint consensus, ReadIndex and
-  lease reads, and leaves storage and transport to the caller `[mem]`.
-- **raft-engine** (0.4.x, Apache-2.0) is TiKV's log store for many Raft groups on one disk
-  `[mem]`.
+- Neither crate does cryptography itself. Their manifests, read on `master` on 2026-12-20, list
+  for raft-rs `rand` 0.9, `slog`, `getset`, `fxhash` and `raft-proto` (on `protobuf` 2 or
+  `prost`), and for raft-engine `lz4-sys` (C, pinned `=1.9.5`), `protobuf` 2, `prometheus`,
+  `rayon`, `crossbeam`, `nix` and `fail`
+  (https://github.com/tikv/raft-rs/blob/master/Cargo.toml,
+  https://github.com/tikv/raft-engine/blob/master/Cargo.toml) `[code]`.
+- So neither would bring a second crypto module, and log records could be encrypted above
+  raft-engine, as `pscale-logstore` will do. The FIPS ground is the owner's call: a FIPS 140-3
+  review covers every dependency on the commit path, and code pscale writes and pins is code it
+  can answer for without an upstream's release cycle. The bullets below carry the case beyond
+  FIPS.
+- `protobuf` 2.x carries RUSTSEC-2024-0437 (stack overflow on untrusted input, patched only in
+  3.7.2,
+  https://github.com/rustsec/advisory-db/blob/main/crates/protobuf/RUSTSEC-2024-0437.md) `[src]`,
+  and raft-engine requires 2.x `[code]`: an advisory `cargo deny` would refuse from the first build.
+- pscale's recovery is not stock Raft. AZ+1 recovery needs survivor promises that also stop a
+  promiser leading the old configuration, a config CAS on S3 for every configuration change, and
+  every survivor persisting the chosen log before that CAS (az-safety §2, found by the M1 model).
+  On raft-rs these sit in a wrapper around its internals or in a fork. In our own core they are
+  ordinary transitions, so `model/TxlogRaft` and `model/TxlogRecovery` and the code can be the
+  same state machine, checked by trace validation.
+- Determinism: raft-engine runs `rayon` and `crossbeam` threads and raft-rs draws from `rand`
+  `[code]`; both would need wrapping to run under `pscale-sim`'s scheduler and seeded entropy
+  (OQ-39). An own core takes its clock as ticks, its randomness from `Entropy` and its disk as
+  the sim `FileSystem` from the start.
+- The cost is real: consensus is the code where a subtle bug loses acknowledged commits. It is
+  bounded by a narrow scope (six voters, a few groups per node, no per-range Raft), the TLA+
+  models that already exist, the simulator's fault matrix and Elle from M2. raft-rs and etcd's
+  `raft` stay readable reference designs: both are Apache-2.0, and any code ported from them
+  keeps its licence header and a NOTICE entry.
 
 **Decision**
-- raft-rs for consensus, raft-engine for the NVMe log. Each node runs 6 groups (it leads 1 and
-  follows 5), well inside raft-engine's design range.
-- Transport is our own, over the node-to-node channel, and batches across groups.
+- **`pscale-raft`**, a sans-I/O consensus core: a pure state machine driven by `step(message)`,
+  `tick()` and `propose()`, returning messages to send, entries to persist and entries to apply.
+  No I/O, no clock, no threads. It provides pre-vote, check-quorum, joint consensus, learners,
+  leader transfer, ReadIndex and the leader lease of OQ-35, plus pscale's recovery promise and
+  the config-CAS step as first-class transitions.
+- **`pscale-logstore`**, the NVMe log engine: one append-only file set per node shared by all of
+  its groups, an in-memory index per group, batched `fdatasync` for group commit, CRC32C per
+  record to detect torn writes, purge once an S3 segment covers an index. It stores records
+  already encrypted by `pscale-crypto` and never sees a key. It runs on the sim `FileSystem`.
+- `pscale-txlog` wires the two with the transport, segments and group commit. Transport is our
+  own, over the node-to-node channel, and batches across groups.
+- The TLA+ specs are the specification: each handler names the action it implements, and the
+  simulator validates traces against the model in M2.
+- `check-rust.py` refuses the crates `raft`, `raft-proto` and `raft-engine` in any manifest or
+  in `Cargo.lock`, so this decision cannot be undone by a dependency.
 
-**Reopen when:** openraft reaches 1.0, or raft-rs stops being maintained.
+**Reopen if:** the owner lifts the FIPS constraint; or M2's exit (zero lost acks over the fault
+matrix, trace validation against the model) slips by more than one milestone because of the
+consensus core, in which case a vetted library is reconsidered only if it leaves every security
+function in aws-lc-rs.
 
 ### OQ-11: bucket size
 
@@ -704,8 +746,8 @@ month so the aggregate cannot hide one group down for days. Node-crash recovery 
 out a lease.
 
 **Evidence:** with "any group bad spoils the minute", 0.15–0.3 node crashes a day across 10,000
-nodes spend the 4.3-minute monthly budget alone; raft-rs randomises the timeout over
-[et, 2·et) (reliability review) `[est]`/`[mem]`.
+nodes spend the 4.3-minute monthly budget alone; the Raft core randomises the timeout over
+[et, 2·et), as raft-rs does (reliability review) `[est]`/`[mem]`.
 
 **Reopen if:** M7's game days measure crash recovery above 2.5 s p99, or spurious elections
 above one per group per day at a 1.05 s timeout.
@@ -850,6 +892,91 @@ There is no hardware or cloud account (owner, 2026-12-20), and M0 was to measure
 **Reopen if:** a measured QD1 fdatasync p99 above 2 ms on the chosen instance store, an inter-AZ
 one-way p99 above 2 ms in the deployment region, or real S3 answering a conditional write
 differently from its documentation.
+
+### OQ-42: FIPS 140-3, crypto and dependencies
+
+Huy expects FIPS to be required later (2026-12-20, with OQ-10). NFR-X4 schedules the validated
+build for v1.x. This decides what has to be true from the first commit so that build is a flag
+and a certification, not a rewrite.
+
+**Evidence**
+- FIPS 140-3 validates a cryptographic module, not a program: a product is FIPS-compliant when
+  every security function it performs runs inside a validated module in its approved mode `[mem]`.
+- AWS-LC holds FIPS 140-3 certificates (for example CMVP #4631,
+  https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/4631)
+  `[mem]`, the number found by search and not opened. aws-lc-rs builds on it through `aws-lc-fips-sys` behind its `fips` feature, with the
+  same API as the default build; its README says `ring` "did not meet the needs of developers
+  with FIPS requirements" (https://github.com/aws/aws-lc-rs) `[src]`.
+- rustls takes a FIPS `CryptoProvider` from `rustls-aws-lc-rs` with `fips`, and
+  `ClientConfig::fips()` / `ServerConfig::fips()` report the status at run time
+  (https://github.com/rustls/rustls/blob/main/rustls/src/manual/fips.rs) `[src]`.
+- `object_store`'s `aws` feature pulls `md-5` (bulk delete and SSE-C) and either `aws-lc-rs` or
+  `ring` as its signing provider; `aws-core` leaves MD5 out
+  (https://github.com/apache/arrow-rs-object-store/blob/main/Cargo.toml, read 2026-12-20) `[code]`.
+- Postgres under an OpenSSL FIPS provider refuses MD5-based functions `[mem]`; pscale already
+  refuses md5 password authentication (FR-S1). pgcrypto's `crypt()` with `bf`, `md5` or `xdes`
+  and its PGP ciphers (CAST5, Blowfish) are not FIPS-approved `[mem]`.
+- `pgprox-tls` already has a FIPS variant
+  ([research/pgprox-and-routing.md](research/pgprox-and-routing.md)) `[code]`. `pgprox-auth` and
+  `pgprox-tls` depend on aws-lc-rs directly and build their own rustls provider, and
+  `pgprox-auth` hashes tokens for its grant cache with the `sha2` crate
+  (`crates/pgprox-auth/Cargo.toml`, `src/cache.rs` in huyz0/pgprox) `[code]`: a security hash
+  outside the module.
+- Every AWS SDK for Rust client signs through `aws-sigv4`, which keeps `hmac` and `sha2` as
+  normal dependencies even with its aws-lc-rs backend, and `aws-smithy-checksums` pulls `md-5`,
+  `sha1` and `sha2` (https://github.com/smithy-lang/smithy-rs, `aws/rust-runtime/aws-sigv4/Cargo.toml` and
+  `rust-runtime/aws-smithy-checksums/Cargo.toml` on `main`, read 2026-12-20) `[code]`.
+
+**Decision**
+1. **One module.** aws-lc-rs is the only cryptographic implementation in pscale.
+   Among pscale's crates, `pscale-crypto` is the only one that depends on it directly, and wraps
+   AEAD, HKDF, HMAC, SHA-2, signatures and security randomness. `pscale-blob` builds
+   `object_store` with `aws-core` plus `aws-lc-rs`, never `ring` or `md-5`. The reused pgprox
+   crates (OQ-24) are the named exception: `pgprox-tls` and `pgprox-auth` use the same aws-lc-rs
+   directly, and its `fips` feature unifies across the graph. Before pscale pins them,
+   `pgprox-auth` moves its token hash from `sha2` to aws-lc-rs upstream; the `Cargo.lock` rule
+   below refuses the pin until it has.
+   **AWS APIs other than S3** (KMS, ACM Private CA) are called by a small SigV4 client signed
+   through `pscale-crypto`, not by the AWS SDK for Rust, whose signing and checksum crates bring
+   `hmac`, `sha2`, `sha1` and `md-5`. It lives in `pscale-blob` beside the S3 client, which
+   `object_store` already signs through its own aws-lc-rs provider.
+2. **Nothing else.** `ring`, OpenSSL, BoringSSL and the RustCrypto primitives (`sha1`, `sha2`,
+   `md-5`, `hmac`, `hkdf`, `pbkdf2`, `aes-gcm`, `chacha20poly1305`, the curve and RSA crates and
+   the like) are refused in every manifest and in `Cargo.lock` by `check-rust.py`. A crate no
+   shipping build compiles may be listed in `scripts/crypto-allow.txt` with its evidence: one
+   only a test or dev tool reaches, or an optional dependency `Cargo.lock` records although no
+   enabled feature turns it on (`ring` under `rustls-webpki` is one; `cargo tree --target all
+   -e normal,build -i ring` printing nothing is the evidence).
+3. **Security versus accident.** Whatever defends against an attacker runs in the module:
+   encryption, MACs on metadata, the segment MAC chain, the fold record's SHA-256 (it decides
+   whether a locally built SST is kept), JWT and certificate verification, SCRAM. Whatever only
+   detects accidents may not: CRC32C for torn log records and S3 checksums, the hashes in Ribbon
+   filters and hash tables. Non-approved algorithms used for non-security purposes are outside
+   FIPS's scope `[mem]`, and the code never mixes the two roles in one call.
+4. **Randomness.** Security randomness (random SST ids, which feed key derivation, spill keys,
+   SCRAM salts and nonces, cancel secrets, `gen_random_bytes`, `gen_random_uuid`) comes from the
+   module's DRBG through `pscale-sim`'s real `Entropy`; the simulator replaces it with a seeded
+   PRNG. Election timeouts, jitter and probe order may use the seeded PRNG in production too.
+5. **Approved algorithms on security paths:** AES-256-GCM, HKDF-SHA-256, HMAC-SHA-256, SHA-256
+   and SHA-384, ECDSA P-256 and P-384, RSA of at least 2,048 bits, PBKDF2 for SCRAM. That is
+   already all of security.md §3. TLS 1.3 offers only what the FIPS provider offers in the FIPS
+   build, and the node checks `fips()` at startup and refuses to serve when it is false.
+6. **SQL functions on non-approved algorithms** (`md5()`, pgcrypto's `crypt()` with `bf`, `md5`
+   or `xdes`, PGP with CAST5 or Blowfish) run in the default build and raise `0A000` in the FIPS
+   build. Their implementations live in the SQL layer, are never on a security path, and are not
+   banned crates (MD5 for `md5()` is written for it).
+7. **The FIPS build** is `--features fips`: aws-lc-rs over `aws-lc-fips-sys`, the rustls FIPS
+   provider, AWS's FIPS endpoints for S3 and KMS, and the refusals in rule 6. It is one code
+   base with one CI job more, not a fork.
+8. **Consensus and log engine are pscale's own** (OQ-10). Log encryption stays in
+   `pscale-crypto` above the engine, and the engine uses only CRC32C.
+9. **C dependencies** are allowed only with no cryptography inside them (`pg_query`, `zstd`,
+   aws-lc itself) and stay in the `cargo vet` list of security.md §8.
+
+**Reopen if:** the owner drops FIPS as a goal; AWS-LC's FIPS certificate moves to the historical
+list with no successor on the CMVP list; a driver or a v1 feature needs an algorithm the module
+lacks in its approved mode; or the AWS SDK for Rust signs and checksums only through aws-lc-rs
+(then the hand-written SigV4 client goes).
 
 ### OQ-43: the SST v1 byte layout
 
