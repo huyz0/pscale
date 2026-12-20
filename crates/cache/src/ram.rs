@@ -198,18 +198,9 @@ impl Shard {
         }
     }
 
-    /// A queued id whose entry a revocation removed: free it now that no queue holds it.
-    fn reap(&mut self, id: u32) -> bool {
-        if self.slots[id as usize].is_some() {
-            return false;
-        }
-        self.free.push(id);
-        true
-    }
-
-    /// Remove every entry of `db`. Their ids stay queued, empty, until eviction reaches them,
-    /// so no id is in a queue twice.
+    /// Remove every entry of `db` from the table and its queue, and free its id.
     fn unlink(&mut self, db: u64, out: &mut Unlinked) {
+        let before = out.entries;
         for id in 0..self.slots.len() {
             if self.slots[id].as_ref().is_none_or(|s| s.owner != Some(db)) {
                 continue;
@@ -228,6 +219,14 @@ impl Shard {
             out.entries += 1;
             out.bytes += slot.bytes.len() as u64;
             out.bodies.push(slot.bytes);
+            self.free.push(id);
+        }
+        if out.entries > before {
+            let slots = &self.slots;
+            let live = |id: &u32| slots[*id as usize].is_some();
+            self.small.retain(live);
+            self.main.retain(live);
+            self.meta.retain(live);
         }
     }
 
@@ -262,9 +261,6 @@ impl Shard {
                 let Some(id) = self.small.pop_front() else {
                     break;
                 };
-                if self.reap(id) {
-                    continue;
-                }
                 let (charge, freq) = (self.slot(id).charge(), self.slot(id).freq);
                 self.small_bytes -= charge;
                 if freq > 0 {
@@ -281,9 +277,6 @@ impl Shard {
                 let Some(id) = self.main.pop_front() else {
                     break;
                 };
-                if self.reap(id) {
-                    continue;
-                }
                 if self.slot(id).freq > 0 {
                     self.slot_mut(id).freq -= 1;
                     self.main.push_back(id);
@@ -300,9 +293,6 @@ impl Shard {
             let Some(id) = self.meta.pop_front() else {
                 break;
             };
-            if self.reap(id) {
-                continue;
-            }
             if self.slot(id).freq > 0 {
                 self.slot_mut(id).freq = 0;
                 self.meta.push_back(id);

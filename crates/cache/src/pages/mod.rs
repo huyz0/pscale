@@ -11,6 +11,7 @@ mod arena;
 
 use std::collections::BTreeMap;
 use std::io;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use bytes::Bytes;
@@ -19,7 +20,7 @@ use pscale_blob::BlobError;
 use zeroize::Zeroize;
 
 pub use arena::PAGE;
-use arena::{Arena, Run};
+use arena::{Arena, Locker, Run};
 
 /// Whether managed pages must be locked in RAM.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,16 +35,23 @@ pub enum PageLock {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PageSettings {
     /// Bytes of the arena: the RAM tier's pools plus room for pages readers hold after they
-    /// left the cache and for decodes in flight.
+    /// left the cache and for decodes in flight. At least the pools, or the cache refuses to
+    /// start.
     pub arena_bytes: usize,
+    /// Bytes of decoded blocks the arena could not fit, each in a locked mapping of its own, at
+    /// most; past it a decode is refused with `PagesExhausted`. The process's memlock limit
+    /// must cover `arena_bytes` plus this.
+    pub overflow_bytes: usize,
     /// Whether the pages must be locked.
     pub lock: PageLock,
 }
 
 impl Default for PageSettings {
     fn default() -> Self {
+        // The default RAM pools (4 GiB data, 1 GiB metadata) plus 1/8.
         Self {
             arena_bytes: (5 << 30) + (5 << 27),
+            overflow_bytes: 256 << 20,
             lock: PageLock::Required,
         }
     }
@@ -53,10 +61,18 @@ impl Default for PageSettings {
 #[derive(Debug)]
 pub enum CacheError {
     /// The page arena could not be locked in RAM and `PageLock::Required` was set; raise the
-    /// process's `RLIMIT_MEMLOCK` (systemd `LimitMEMLOCK`) to at least `arena_bytes`.
+    /// process's `RLIMIT_MEMLOCK` (systemd `LimitMEMLOCK`) to at least `arena_bytes` plus
+    /// `overflow_bytes`.
     PagesNotLocked(io::Error),
     /// The page arena could not be mapped.
     Map(io::Error),
+    /// `arena_bytes` is smaller than the RAM pools that keep decoded entries in it.
+    ArenaTooSmall {
+        /// The arena asked for.
+        arena: usize,
+        /// The RAM pools.
+        pools: usize,
+    },
 }
 
 impl std::fmt::Display for CacheError {
@@ -64,6 +80,10 @@ impl std::fmt::Display for CacheError {
         match self {
             Self::PagesNotLocked(e) => write!(f, "managed pages cannot be locked in RAM: {e}"),
             Self::Map(e) => write!(f, "managed pages cannot be mapped: {e}"),
+            Self::ArenaTooSmall { arena, pools } => write!(
+                f,
+                "a page arena of {arena} bytes cannot hold RAM pools of {pools} bytes"
+            ),
         }
     }
 }
@@ -94,6 +114,9 @@ struct Epochs {
     revoked: BTreeMap<u64, u64>,
     /// Decodes in flight, by the generation they started under.
     inflight: BTreeMap<u64, u32>,
+    /// Decodes in flight, by (database, generation): a decode older than a revocation counts
+    /// as held until it ends.
+    tickets: BTreeMap<(u64, u64), u32>,
 }
 
 impl Epochs {
@@ -106,6 +129,10 @@ impl Epochs {
 struct Inner {
     arena: Arc<Arena>,
     lock: PageLock,
+    overflow_cap: usize,
+    /// Bytes and blocks in mappings of their own.
+    overflow_bytes: AtomicU64,
+    overflow_blocks: AtomicU64,
     epochs: Mutex<Epochs>,
     /// Live pages by (db, generation).
     live: Mutex<BTreeMap<(u64, u64), u64>>,
@@ -122,16 +149,24 @@ pub(crate) struct Pages(Arc<Inner>);
 impl Pages {
     /// Map (and lock, as `settings` asks) the arena.
     pub fn new(settings: &PageSettings) -> Result<Self, CacheError> {
-        let arena = match Arena::new(settings.arena_bytes, true) {
+        Self::with_locker(settings, &|m: &MmapMut| m.lock())
+    }
+
+    /// As [`Pages::new`], locking with `lock` (tests make it fail).
+    pub fn with_locker(settings: &PageSettings, lock: &Locker) -> Result<Self, CacheError> {
+        let arena = match Arena::new(settings.arena_bytes, Some(lock)) {
             Ok(a) => a,
             Err(e) if settings.lock == PageLock::Required => {
                 return Err(CacheError::PagesNotLocked(e));
             }
-            Err(_) => Arena::new(settings.arena_bytes, false).map_err(CacheError::Map)?,
+            Err(_) => Arena::new(settings.arena_bytes, None).map_err(CacheError::Map)?,
         };
         Ok(Self(Arc::new(Inner {
             arena: Arc::new(arena),
             lock: settings.lock,
+            overflow_cap: settings.overflow_bytes,
+            overflow_bytes: AtomicU64::new(0),
+            overflow_blocks: AtomicU64::new(0),
             epochs: Mutex::new(Epochs::default()),
             live: Mutex::new(BTreeMap::new()),
         })))
@@ -142,9 +177,17 @@ impl Pages {
         self.0.arena.locked()
     }
 
-    /// Bytes of the arena handed out now.
+    /// Bytes of managed pages in use: the arena's runs and the mappings of their own.
     pub fn used_bytes(&self) -> usize {
-        self.0.arena.used() as usize * PAGE
+        self.0.arena.used() as usize * PAGE + self.overflow().0 as usize
+    }
+
+    /// Bytes and blocks in mappings of their own (blocks the arena could not fit).
+    pub fn overflow(&self) -> (u64, u64) {
+        (
+            self.0.overflow_bytes.load(Ordering::Relaxed),
+            self.0.overflow_blocks.load(Ordering::Relaxed),
+        )
     }
 
     /// Start a decode for `db`: the ticket says which revocations it may not outlive.
@@ -152,6 +195,7 @@ impl Pages {
         let mut e = lock(&self.0.epochs);
         let generation = e.generation;
         *e.inflight.entry(generation).or_default() += 1;
+        *e.tickets.entry((db, generation)).or_default() += 1;
         Ticket {
             pages: self.clone(),
             db,
@@ -179,12 +223,19 @@ impl Pages {
         g
     }
 
-    /// Pages of `db` decoded under a generation before `generation` and still alive.
+    /// Pages of `db` decoded under a generation before `generation` and still alive, plus
+    /// decodes of `db` begun before it and still running (each may yet write plaintext).
     pub fn pinned(&self, db: u64, generation: u64) -> u64 {
-        lock(&self.0.live)
+        let decoding: u64 = lock(&self.0.epochs)
+            .tickets
+            .range((db, 0)..(db, generation))
+            .map(|(_, n)| u64::from(*n))
+            .sum();
+        let pages: u64 = lock(&self.0.live)
             .range((db, 0)..(db, generation))
             .map(|(_, n)| *n)
-            .sum()
+            .sum();
+        decoding + pages
     }
 
     fn alloc(&self, ticket: &Ticket, len: usize) -> Result<Page, BlobError> {
@@ -199,6 +250,12 @@ impl Pages {
         } else {
             Body::Mapped(self.map_own(pages * PAGE)?)
         };
+        if let Body::Mapped(m) = &body {
+            self.0
+                .overflow_bytes
+                .fetch_add(m.len() as u64, Ordering::Relaxed);
+            self.0.overflow_blocks.fetch_add(1, Ordering::Relaxed);
+        }
         *lock(&self.0.live)
             .entry((ticket.db, ticket.generation))
             .or_default() += 1;
@@ -213,6 +270,10 @@ impl Pages {
 
     /// A mapping of its own for a block the arena cannot fit, locked as the arena is.
     fn map_own(&self, bytes: usize) -> Result<MmapMut, BlobError> {
+        let held = self.0.overflow_bytes.load(Ordering::Relaxed) as usize;
+        if held + bytes > self.0.overflow_cap {
+            return Err(BlobError::PagesExhausted);
+        }
         let map = MmapMut::map_anon(bytes).map_err(|e| BlobError::Refused(e.to_string()))?;
         if self.0.arena.locked() {
             map.lock().map_err(|e| BlobError::Refused(e.to_string()))?;
@@ -223,6 +284,12 @@ impl Pages {
         map.advise(memmap2::Advice::DontDump)
             .map_err(|e| BlobError::Refused(e.to_string()))?;
         Ok(map)
+    }
+
+    /// Where the arena starts, for tests.
+    #[cfg(test)]
+    pub fn arena_base(&self) -> usize {
+        self.0.arena.base()
     }
 
     /// Free runs of the arena, for tests.
@@ -249,6 +316,13 @@ impl Ticket {
 impl Drop for Ticket {
     fn drop(&mut self) {
         let mut e = lock(&self.pages.0.epochs);
+        let k = (self.db, self.generation);
+        if let Some(n) = e.tickets.get_mut(&k) {
+            *n -= 1;
+            if *n == 0 {
+                e.tickets.remove(&k);
+            }
+        }
         if let Some(n) = e.inflight.get_mut(&self.generation) {
             *n -= 1;
             if *n == 0 {
@@ -305,6 +379,12 @@ impl AsRef<[u8]> for Page {
 impl Drop for Page {
     fn drop(&mut self) {
         self.all_mut().zeroize();
+        if let Body::Mapped(m) = &self.body {
+            let p = &self.pages.0;
+            p.overflow_bytes
+                .fetch_sub(m.len() as u64, Ordering::Relaxed);
+            p.overflow_blocks.fetch_sub(1, Ordering::Relaxed);
+        }
         let mut live = lock(&self.pages.0.live);
         let k = (self.db, self.generation);
         if let Some(n) = live.get_mut(&k) {

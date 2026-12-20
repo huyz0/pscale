@@ -57,6 +57,7 @@ fn setup(ram: usize, dir: &tempfile::TempDir) -> (VirtualTime, CachedObject) {
         // Locking changes no hit's cost; unlocked so the bench runs under any memlock limit.
         pages: PageSettings {
             arena_bytes: ram + (8 << 20),
+            overflow_bytes: 8 << 20,
             lock: PageLock::AllowUnlocked,
         },
     };

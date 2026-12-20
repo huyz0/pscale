@@ -29,6 +29,7 @@ pub(super) fn settings() -> CacheSettings {
         warm_share: 0.5,
         pages: crate::PageSettings {
             arena_bytes: 1 << 20,
+            overflow_bytes: 1 << 20,
             lock: crate::PageLock::Required,
         },
     }

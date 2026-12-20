@@ -8,6 +8,9 @@ use std::sync::{Arc, Mutex};
 
 use memmap2::{Advice, MmapMut};
 
+/// Locks a mapping in RAM (`MmapMut::lock`, or a test's stand-in).
+pub type Locker = dyn Fn(&MmapMut) -> io::Result<()>;
+
 /// The page size runs are counted in.
 pub const PAGE: usize = 4096;
 
@@ -52,9 +55,10 @@ unsafe impl Send for Arena {}
 unsafe impl Sync for Arena {}
 
 impl Arena {
-    /// A mapping of `bytes` rounded up to whole pages, locked if `lock`. Locking fails when the
-    /// process may not lock that much (`RLIMIT_MEMLOCK`); the mapping is then dropped.
-    pub fn new(bytes: usize, lock: bool) -> io::Result<Self> {
+    /// A mapping of `bytes` rounded up to whole pages, locked by `lock` if given (`mlock`, which
+    /// fails when the process may not lock that much: `RLIMIT_MEMLOCK`); the mapping is then
+    /// dropped.
+    pub fn new(bytes: usize, lock: Option<&Locker>) -> io::Result<Self> {
         let pages = u32::try_from(bytes.div_ceil(PAGE))
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "arena over 16 TiB"))?;
         if pages == 0 {
@@ -62,13 +66,13 @@ impl Arena {
                 _map: None,
                 base: NonNull::dangling(),
                 pages: 0,
-                locked: lock,
+                locked: lock.is_some(),
                 free: Mutex::new(Free::default()),
             });
         }
         let mut map = MmapMut::map_anon(pages as usize * PAGE)?;
-        if lock {
-            map.lock()?;
+        if let Some(lock) = lock {
+            lock(&map)?;
         }
         dont_dump(&map)?;
         let base = NonNull::new(map.as_mut_ptr()).expect("a mapping is never at address 0");
@@ -78,12 +82,12 @@ impl Arena {
             _map: Some(map),
             base,
             pages,
-            locked: lock,
+            locked: lock.is_some(),
             free: Mutex::new(free),
         })
     }
 
-    /// Whether the mapping is locked in RAM.
+    /// Whether the mapping was locked in RAM (the lock call succeeded).
     pub fn locked(&self) -> bool {
         self.locked
     }
@@ -127,6 +131,12 @@ impl Arena {
             len += nlen;
         }
         free.put(start, len);
+    }
+
+    /// Where the mapping starts, for tests that find it in `/proc/self/smaps`.
+    #[cfg(test)]
+    pub fn base(&self) -> usize {
+        self.base.as_ptr() as usize
     }
 
     /// Free runs, for tests: (start, pages) in order.

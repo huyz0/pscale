@@ -44,6 +44,9 @@ pub enum BlobError {
     /// The database's keys were revoked while the read ran: nothing was kept, and no retry
     /// can succeed until the database is readable again.
     Revoked,
+    /// The node has no managed memory left for the decoded block (SQLSTATE 53200 to the
+    /// client): retry later or with less concurrency.
+    PagesExhausted,
 }
 
 impl BlobError {
@@ -81,6 +84,7 @@ impl fmt::Display for BlobError {
             Self::InvalidRange => f.write_str("invalid range"),
             Self::Refused(why) => write!(f, "refused: {why}"),
             Self::Revoked => write!(f, "the database's keys were revoked"),
+            Self::PagesExhausted => write!(f, "managed pages exhausted"),
         }
     }
 }
@@ -109,6 +113,7 @@ mod tests {
             BlobError::InvalidKey("/".into()),
             BlobError::InvalidRange,
             BlobError::Revoked,
+            BlobError::PagesExhausted,
             BlobError::Refused("403".into()),
         ];
         let transient: Vec<_> = all.iter().filter(|e| e.is_transient()).collect();

@@ -1327,9 +1327,11 @@ how. Serves NFR-X3, NFR-O9 and NFR-L7. Design: [cache and blob](design/cache-and
   it (open(2)) `[doc]`.
 
 **Decision**
-- **One arena per node,** mapped at start with the RAM pools plus 1/8 headroom, locked and
-  `MADV_DONTDUMP`; runs of whole 4 KiB pages, best fit with coalescing. A block no run fits gets
-  a locked mapping of its own. The one `unsafe` is the arena's slices of disjoint runs.
+- **One arena per node,** mapped at start with the RAM pools plus 1/8 headroom (a smaller one
+  is refused), locked and `MADV_DONTDUMP`; runs of whole 4 KiB pages, best fit with coalescing.
+  A block no run fits gets a locked mapping of its own, up to a cap (256 MiB by default) past
+  which the decode is refused with 53200; the memlock limit must cover the arena plus the cap.
+  The one `unsafe` is the arena's slices of disjoint runs.
 - **No lock, no start:** `PageLock::Required` is the default; `AllowUnlocked` is for
   development and tests only.
 - **Plaintext never on the heap:** the decoder writes into pages from its `PageSink`, with
@@ -1339,9 +1341,9 @@ how. Serves NFR-X3, NFR-O9 and NFR-L7. Design: [cache and blob](design/cache-and
 - **Revocation by generation:** `revoke(db)` bumps a global generation and records it for `db`;
   each decode holds a ticket from before its fetch and is refused at its insert, under the RAM
   shard lock the sweep takes, if its database was revoked after the ticket. Records live only
-  while an older decode is in flight, so they never grow with dropped databases. Pinned pages are
-  counted per (database, generation); `wait_unpinned` polls on the client's clock within a
-  budget.
+  while an older decode is in flight, so they never grow with dropped databases. Pinned pages,
+  and decodes begun before the revocation, are counted per (database, generation);
+  `wait_unpinned` polls on the client's clock within a budget.
 - **Direct I/O in the device,** through aligned bounce buffers and read-modify-write of edge
   blocks, so the region log's format and calls stay as they are.
 

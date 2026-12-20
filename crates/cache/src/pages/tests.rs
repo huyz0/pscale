@@ -3,6 +3,7 @@ use super::*;
 fn pages(arena: usize) -> Pages {
     Pages::new(&PageSettings {
         arena_bytes: arena,
+        overflow_bytes: 16 * PAGE,
         lock: PageLock::AllowUnlocked,
     })
     .expect("an unlocked arena maps")
@@ -87,6 +88,7 @@ fn a_decode_that_asks_for_nothing_is_empty() {
     let b = PageSink::new(&p, &t).finish().expect("empty");
     assert!(b.is_empty());
     assert_eq!(p.used_bytes(), 0);
+    drop(t);
     assert_eq!(
         p.pinned(3, 1),
         1,
@@ -103,7 +105,8 @@ fn a_block_the_arena_cannot_fit_gets_a_mapping_of_its_own() {
     let b = sink.finish().expect("finish");
     assert_eq!(b.len(), 3 * PAGE);
     assert!(b.iter().all(|x| *x == 4));
-    assert_eq!(p.used_bytes(), 0, "not in the arena");
+    assert_eq!(p.overflow(), (3 * PAGE as u64, 1), "not in the arena");
+    assert!(p.free_runs() == vec![(0, 2)]);
 }
 
 #[test]
@@ -172,32 +175,160 @@ fn pinned_counts_only_pages_of_that_database_before_the_generation() {
     drop((other, new));
 }
 
+/// The `/proc/self/smaps` entry of the mapping that starts at `base`: (Locked kB, VmFlags).
+#[cfg(target_os = "linux")]
+fn smaps(base: usize) -> (u64, String) {
+    let text = std::fs::read_to_string("/proc/self/smaps").unwrap();
+    let mut lines = text.lines();
+    while let Some(l) = lines.next() {
+        let start = l
+            .split('-')
+            .next()
+            .and_then(|a| usize::from_str_radix(a, 16).ok());
+        if start != Some(base) || !l.contains(' ') {
+            continue;
+        }
+        let (mut locked, mut flags) = (0, String::new());
+        for l in lines.by_ref() {
+            if let Some(v) = l.strip_prefix("Locked:") {
+                locked = v.trim().trim_end_matches(" kB").parse().unwrap();
+            }
+            if let Some(v) = l.strip_prefix("VmFlags:") {
+                flags = v.trim().to_string();
+                break;
+            }
+        }
+        return (locked, flags);
+    }
+    panic!("no mapping starts at {base:#x}");
+}
+
 #[cfg(target_os = "linux")]
 #[test]
-fn a_locked_arena_is_locked_and_an_oversized_one_is_refused_when_locking_is_required() {
+fn the_kernel_holds_the_arena_locked_and_out_of_core_dumps() {
     let p = Pages::new(&PageSettings {
         arena_bytes: 16 * PAGE,
+        overflow_bytes: 0,
         lock: PageLock::Required,
     })
-    .expect("64 KiB fits any memlock limit");
+    .expect("64 KiB locks under any memlock limit");
     assert!(p.locked());
-    let refused = Pages::new(&PageSettings {
-        arena_bytes: 1 << 40,
-        lock: PageLock::Required,
-    });
-    assert!(matches!(
-        refused,
-        Err(CacheError::PagesNotLocked(_)) | Err(CacheError::Map(_))
-    ));
-    let unlocked = Pages::new(&PageSettings {
-        arena_bytes: 16 << 20,
-        lock: PageLock::AllowUnlocked,
-    })
-    .expect("unlocked is allowed");
-    assert!(!unlocked.locked() || unlocked.used_bytes() == 0);
+    let (locked_kb, flags) = smaps(p.arena_base());
+    assert_eq!(locked_kb, 64, "every page of the arena is locked");
+    let flags: Vec<&str> = flags.split(' ').collect();
+    assert!(flags.contains(&"lo"), "VM_LOCKED: {flags:?}");
+    assert!(flags.contains(&"dd"), "VM_DONTDUMP: {flags:?}");
+
+    let unlocked = pages(16 * PAGE);
+    let (_, flags) = smaps(unlocked.arena_base());
     assert!(
-        CacheError::Map(io::Error::other("x"))
-            .to_string()
-            .contains("mapped")
+        flags.split(' ').any(|f| f == "dd"),
+        "unlocked pages still stay out of dumps"
     );
+}
+
+#[test]
+fn a_cache_whose_arena_cannot_lock_refuses_to_start_unless_allowed() {
+    let refuse = |_: &MmapMut| -> io::Result<()> { Err(io::Error::other("RLIMIT_MEMLOCK")) };
+    let settings = |lock| PageSettings {
+        arena_bytes: 16 * PAGE,
+        overflow_bytes: 0,
+        lock,
+    };
+    let refused = Pages::with_locker(&settings(PageLock::Required), &refuse);
+    assert!(matches!(refused, Err(CacheError::PagesNotLocked(_))));
+    let allowed = Pages::with_locker(&settings(PageLock::AllowUnlocked), &refuse)
+        .expect("development may run unlocked");
+    assert!(!allowed.locked());
+    // An unlocked arena's overflow is refused where locking is required, never unlocked.
+    let p = Pages(Arc::new(Inner {
+        lock: PageLock::Required,
+        overflow_cap: 1 << 20,
+        ..Arc::into_inner(allowed.0).unwrap()
+    }));
+    let t = p.begin(1);
+    let mut sink = PageSink::new(&p, &t);
+    assert!(matches!(sink.alloc(32 * PAGE), Err(BlobError::Refused(_))));
+    for e in [
+        CacheError::PagesNotLocked(io::Error::other("x")),
+        CacheError::Map(io::Error::other("x")),
+        CacheError::ArenaTooSmall { arena: 1, pools: 2 },
+    ] {
+        assert!(!e.to_string().is_empty());
+    }
+}
+
+#[test]
+fn overflow_mappings_are_counted_and_capped() {
+    let p = pages(2 * PAGE);
+    let one = decode(&p, 1, &[1; 3 * PAGE]);
+    assert_eq!(p.overflow(), (3 * PAGE as u64, 1));
+    assert_eq!(p.used_bytes(), 3 * PAGE, "counted with the arena's pages");
+    let t = p.begin(1);
+    let mut sink = PageSink::new(&p, &t);
+    assert_eq!(
+        sink.alloc(14 * PAGE).err(),
+        Some(BlobError::PagesExhausted),
+        "16 pages of overflow at most"
+    );
+    drop(one);
+    assert_eq!(p.overflow(), (0, 0));
+    assert!(sink.alloc(14 * PAGE).is_ok());
+}
+
+#[test]
+fn a_decode_begun_before_a_revoke_counts_as_held_until_it_ends() {
+    let p = pages(4 * PAGE);
+    let t = p.begin(5);
+    let g = p.bump(5);
+    assert_eq!(p.pinned(5, g), 1, "it may yet write plaintext");
+    drop(t);
+    assert_eq!(p.pinned(5, g), 0);
+}
+
+#[test]
+fn random_allocs_and_frees_never_overlap_and_coalesce_back_whole() {
+    const PAGES: u32 = 64;
+    let arena = Arc::new(Arena::new(PAGES as usize * PAGE, None).unwrap());
+    let mut rng = 0x9E37_79B9_7F4A_7C15_u64;
+    let mut next = || {
+        rng ^= rng << 13;
+        rng ^= rng >> 7;
+        rng ^= rng << 17;
+        rng
+    };
+    let mut live: Vec<(Run, u8)> = Vec::new();
+    for step in 0..5_000u32 {
+        if next() % 3 != 0 || live.is_empty() {
+            let n = (next() % 8 + 1) as u32;
+            if let Some(mut run) = arena.alloc(n) {
+                assert!(run.bytes().iter().all(|b| *b == 0), "a new run is zero");
+                let mark = (step % 251) as u8 + 1;
+                run.bytes_mut().fill(mark);
+                live.push((run, mark));
+            }
+        } else {
+            let i = (next() % live.len() as u64) as usize;
+            let (mut run, mark) = live.swap_remove(i);
+            assert!(
+                run.bytes().iter().all(|b| *b == mark),
+                "no other run wrote here"
+            );
+            run.bytes_mut().fill(0);
+        }
+        let used: u32 = live
+            .iter()
+            .map(|(r, _)| r.bytes().len() as u32 / PAGE as u32)
+            .sum();
+        assert_eq!(arena.used(), used);
+        let free: u32 = arena.free_runs().iter().map(|(_, l)| *l).sum();
+        assert_eq!(free + used, PAGES);
+    }
+    for (run, mark) in &live {
+        assert!(run.bytes().iter().all(|b| b == mark));
+    }
+    for (mut run, _) in live {
+        run.bytes_mut().fill(0);
+    }
+    assert_eq!(arena.free_runs(), vec![(0, PAGES)]);
 }

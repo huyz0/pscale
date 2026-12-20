@@ -62,6 +62,11 @@ pub struct CacheStats {
     pub revoked: u64,
     /// Bytes of managed pages in use (decoded entries, and pages readers still hold).
     pub page_bytes: u64,
+    /// Of those, bytes in mappings of their own (blocks the arena could not fit), and how many
+    /// blocks.
+    pub overflow_bytes: u64,
+    /// Blocks in mappings of their own.
+    pub overflow_blocks: u64,
     /// The NVMe tier's own counters.
     pub nvme: NvmeStats,
     /// Whether the NVMe tier still admits entries (false without one, or after a write error).
@@ -150,6 +155,13 @@ impl Cache {
         device: Option<Arc<dyn BlockDevice>>,
         settings: &CacheSettings,
     ) -> Result<Self, CacheError> {
+        let pools = settings.ram_data_bytes + settings.ram_meta_bytes;
+        if settings.pages.arena_bytes < pools {
+            return Err(CacheError::ArenaTooSmall {
+                arena: settings.pages.arena_bytes,
+                pools,
+            });
+        }
         let pages = Pages::new(&settings.pages)?;
         let nvme = device.map(|d| Mutex::new(Nvme::open(d, &settings.nvme)));
         Ok(Self(Arc::new(Inner {
@@ -201,6 +213,8 @@ impl Cache {
             refused: load(&c.refused),
             revoked: load(&c.revoked),
             page_bytes: self.0.pages.used_bytes() as u64,
+            overflow_bytes: self.0.pages.overflow().0,
+            overflow_blocks: self.0.pages.overflow().1,
             nvme: self
                 .0
                 .nvme
