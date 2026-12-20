@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.8, 2026-12-20. Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.9, 2026-12-20. Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -93,14 +93,16 @@ bucket after losing it. **Decided:** ownership belongs to the *txlog group*.
      multi-bucket commits, to finish. Small buckets are drained, never migrated with live
      transactions: OceanBase measured stalls of hundreds of ms migrating > 5,000 active
      transactions with a transfer ([research/oceanbase.md](research/oceanbase.md)).
-  2. X commits `bucket_close(b, e, max_read_ts)`, carrying the highest timestamp X served a
-     read at for `b`. Any later record for `b` in X's log is rejected when it is applied, so X
+  2. X commits `bucket_close(b, e, ts_floor)`, carrying the highest timestamp X served a
+     read at for `b` or acknowledged a commit on `b` at, whichever is higher. Any later record for `b` in X's log is rejected when it is applied, so X
      can acknowledge nothing more for `b`.
   3. X folds `b` up to the close record. `applied_lsn` now covers every commit X acknowledged.
-  4. The manifest is CAS'd to `{owner_group: Y, epoch: e+1, ts_floor: max_read_ts}`.
+  4. The manifest is CAS'd to `{owner_group: Y, epoch: e+1, ts_floor}`.
   5. Y commits `bucket_open(b, e+1)`, sets its timestamp-cache floor for `b` to `ts_floor`
      (so it never commits a write below a read X already served, which would break REPEATABLE
-     READ and SSI: CockroachDB's timestamp-cache rule on lease transfer), and starts serving.
+     READ and SSI: CockroachDB's timestamp-cache rule on lease transfer; nor at or below a
+     commit X acknowledged, which would let a snapshot see Y's later write without X's earlier
+     one), and starts serving.
 - **The handover is resumable.** Each step is a logged record or an S3 CAS, so whichever node
   leads X (or Y) after a crash reads the close record and the manifest and continues from the
   last completed step; a bucket closed in X but not yet CAS'd to Y is moved on by X's next
@@ -117,7 +119,13 @@ bucket after losing it. **Decided:** ownership belongs to the *txlog group*.
 - X cannot commit for `b` after `bucket_close`, because its log is totally ordered.
 - Y cannot serve `b` before every commit X acknowledged has been folded, because of step 3 or the
   recovery.
-- Y cannot write below a timestamp X already served, because of the floor in step 5.
+- Y cannot write at or below a timestamp X already served a read or acknowledged a commit at,
+  because of the floor in step 5.
+
+**Verified (M1):** `model/BucketHandover.tla` checks that no acknowledged commit is lost, that Y
+never commits below a read X served, and that Y commits above every commit X acknowledged. The
+last property found a gap: the floor first carried only `max_read_ts`, so Y, with a lagging
+clock, could commit at the timestamp of X's last write. The floor now covers X's commits too.
 
 **Reopen if:** the M1 model checker finds a lost acknowledged commit.
 
@@ -303,6 +311,17 @@ requests per idle database, or databases per cluster.
 
 **Verification, not decision:** the M1 TLA+ model must check it, including recoverers that race,
 an old leader that returns, and survivors whose logs differ in length.
+
+**Verified (M1):** `model/TxlogRecovery.tla`, checked by TLC through `scripts/model-check.sh` at
+the bounds in [model/README.md](../model/README.md), finds no lost or conflicting acknowledged
+commit in Raft alone over five terms and two values, where dropping Raft's current-term rule
+gives two conflicting commits; nor with up to three voters lost, recoverers racing over disjoint
+survivors and survivors whose logs differ in length. Shared survivors and logs that differ by
+term are the `--deep` runs (M1 AC-4). Two rules had to be added that the argument above assumed
+but the rules did not state: the promise stops a promiser that leads the old configuration, and
+every survivor persists the chosen log before the configuration is installed. Without either,
+TLC finds an acknowledged commit no current voter holds; both are now rules 3 and 4 of
+[AZ safety](design/az-safety-and-reliability.md) §2.
 
 **Reopen if:** the M1 model checker finds an acknowledged commit lost after an AZ+1 recovery.
 

@@ -124,7 +124,8 @@ pooled database.
   is usually well under a millisecond. Turning it off allows causal reverse between unrelated
   transactions, which Postgres never shows; it is then a documented difference, not a silent one.
 - **Handover keeps order**: a bucket moving between groups carries the highest timestamp read
-  (`ts_floor`, [decisions](../decisions.md) OQ-2), so the new group never commits below it.
+  or committed on it (`ts_floor`, [decisions](../decisions.md) OQ-2), so the new group commits
+  above every read and every commit the old group served.
 
 ### 4.2 The three levels, with Postgres's semantics
 
