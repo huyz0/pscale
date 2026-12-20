@@ -18,7 +18,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 SKILL = ('---\nname: demo\ndescription: "WHAT: A demo. USE WHEN: testing the checks."\n---\n\n'
          "# Demo\n\nRun `scripts/check-demo.py`.\n\n## Enforced by\n\n- `scripts/check-demo.py`.\n")
 SPEC = ("# M1\n\n## Serves\nFR-W1, OQ-1\n\n## Delta\nx\n\n## Acceptance criteria\n\n- AC-1: ids differ\n"
-        "- AC-2: later\n\n## Test plan\nx\n\n## Request budget\nunchanged\n\n## Risks\nx\n\n## Tasks\n- M1.1 x\n")
+        "- AC-2: later\n\n## Test plan\nx\n\n## Request budget\nunchanged\n\n## Performance budget\nnone: no hot path\n\n## Risks\nx\n\n## Tasks\n- M1.1 x\n")
 CLEAN = {
     "AGENTS.md": "Skills: `demo`. Read the `demo` skill. See [design](docs/decisions.md).\n",
     "CLAUDE.md": "@AGENTS.md\n",
@@ -36,22 +36,32 @@ CLEAN = {
     "docs/research/note.md": "pstore's OQ-167 is not ours.\n",
     "docs/milestones/M1/SPEC.md": SPEC,
     "docs/milestones/M1/VERIFIED.md": "- AC-1: `ids_are_distinct`, `cargo test -p pscale-types`\n- AC-2: NOT-RUN: no code yet\n",
-    "Cargo.toml": ('[workspace]\nmembers = ["crates/*"]\n\n[workspace.lints.rust]\nunsafe_code = "forbid"\n'
+    "Cargo.toml": ('[workspace]\nmembers = ["crates/*"]\n\n[workspace.lints.rust]\nunsafe_code = "deny"\n'
                    'unsafe_op_in_unsafe_fn = "deny"\nmissing_docs = "deny"\n\n[workspace.lints.clippy]\n'
-                   'undocumented_unsafe_blocks = "deny"\ndbg_macro = "deny"\nprint_stdout = "deny"\n'
+                   'undocumented_unsafe_blocks = "deny"\nmultiple_unsafe_ops_per_block = "deny"\n'
+                   'missing_safety_doc = "deny"\ndbg_macro = "deny"\nprint_stdout = "deny"\n'
                    'print_stderr = { level = "deny", priority = 1 }\n'),
+    ".cargo/config.toml": '[target.x86_64-unknown-linux-gnu]\nrustflags = "-C target-cpu=x86-64-v3"\n',
+    "crates/types/benches/ids.rs": "//! Bench.\nfn main() {}\n",
+    "crates/types/src/kernel.rs": ("//! A kernel.\n#[allow(unsafe_code)]\nfn first(b: &[u8]) -> u8 {\n"
+                                   "    // SAFETY: the caller checked b is not empty.\n    unsafe { *b.get_unchecked(0) }\n}\n"
+                                   "/// Holds a pointer only one thread uses at a time.\nstruct P(*const u8);\n"
+                                   "#[allow(unsafe_code)]\n// SAFETY: P is moved, never shared.\nunsafe impl Send for P {}\n"),
+    "crates/types/src/safe.rs": '//! No unsafe here; the word in a comment or "an unsafe string" does not count.\nconst S: &str = "unsafe";\nconst R: &str = r#"say "unsafe { x }" here"#;\n/* unsafe { block comment } */\n'
+                                "//! Never write #![allow(unsafe_code)] or #[derive(bytemuck::Pod)] here.\n"
+                                "const Q: char = '\"';\nconst T: &str = \"#![allow(unsafe_code)]\";\n",
     "rust-toolchain.toml": '[toolchain]\nchannel = "1.97.0"\ncomponents = ["rustfmt", "clippy"]\n',
     "crates/types/Cargo.toml": '[package]\nname = "pscale-types"\n\n[lints]\nworkspace = true\n',
     "crates/types/README.md": "# pscale-types\n",
     "crates/types/AGENTS.md": "# notes\n",
     "crates/types/CLAUDE.md": "@AGENTS.md\n",
     "crates/types/src/lib.rs": "//! Ids.\n\n#[test]\nfn ids_are_distinct() {}\nfn names(c: &C) { c.schemas.list(); }\n",
-    "crates/blob/Cargo.toml": '[package]\nname = "pscale-blob"\n\n[dependencies]\naws-sdk-s3 = "1"\n\n[lints]\nworkspace = true\n',
+    "crates/blob/Cargo.toml": '[package]\nname = "pscale-blob"\n\n[package.metadata.pscale]\ncold = "network bound"\n\n[dependencies]\naws-sdk-s3 = "1"\n\n[lints]\nworkspace = true\n',
     "crates/blob/README.md": "# pscale-blob\n",
     "crates/blob/AGENTS.md": "# notes\n",
     "crates/blob/CLAUDE.md": "@AGENTS.md\n",
     "crates/blob/src/lib.rs": "//! Blob.\n// LIST: recovery after a lost manifest, never on a read path.\nfn f(s: &S) { s.list(\"p\"); }\n",
-    "scripts/unsafe-crates.txt": "# crate  reason\npscale-simd  SIMD intrinsics for scans\n",
+    "scripts/unsafe-files.txt": "# path  reason\ncrates/types/src/kernel.rs  unchecked index, 1.4x on bench ids/first\n",
     "scripts/size-baseline.txt": "# path  max lines\ncrates/types/src/big.rs 600\n",
     "msg.txt": "docs(harness): explain a thing\n",
     "feat.txt": "feat(blob): meter ranged reads\n\nSpec: none (a counter)\n",
@@ -78,12 +88,36 @@ CASES = [
     ("check-design.py", "docs/decisions.md", lambda t: t + "| OQ-3 | later |\n", "summary row without section"),
     ("check-design.py", "AGENTS.md", lambda t: t + "Per NFR-Z9.\n", "cites an unknown id"),
     ("check-specs.py", "docs/milestones/M1/SPEC.md", lambda t: t.replace("## Risks", "## Worries"), "missing section"),
+    ("check-specs.py", "docs/milestones/M1/SPEC.md", lambda t: t.replace("## Performance budget", "## Speed"), "no performance budget"),
     ("check-specs.py", "docs/milestones/M1/SPEC.md", lambda t: t.replace("FR-W1, OQ-1", "everything"), "serves nothing"),
     ("check-specs.py", "docs/milestones/M1/VERIFIED.md", lambda t: t.replace("- AC-2: NOT-RUN: no code yet\n", ""), "criterion without evidence"),
     ("check-specs.py", "docs/milestones/M1/VERIFIED.md", lambda t: t.replace("NOT-RUN: no code yet", "it works"), "evidence names nothing"),
     ("check-specs.py", "docs/milestones/M1/VERIFIED.md", lambda t: t.replace("`ids_are_distinct`, `cargo test -p pscale-types`", "`ids_are_unique`"), "evidence names a missing test"),
     ("check-specs.py", "docs/milestones/M1a/SPEC.md", lambda t: SPEC, "lettered milestone"),
-    ("check-rust.py", "Cargo.toml", lambda t: t.replace('unsafe_code = "forbid"', 'unsafe_code = "deny"'), "unsafe lint weakened"),
+    ("check-rust.py", "Cargo.toml", lambda t: t.replace('unsafe_code = "deny"', 'unsafe_code = "allow"'), "unsafe lint weakened"),
+    ("check-rust.py", "Cargo.toml", lambda t: t.replace('multiple_unsafe_ops_per_block = "deny"\n', ""), "unsafe block lint dropped"),
+    ("check-rust.py", "crates/types/src/safe.rs", lambda t: t + "#[allow(unsafe_code)]\nfn f(p: *const u8) -> u8 {\n    unsafe { *p }\n}\n", "unsafe in an unlisted file"),
+    ("check-rust.py", "crates/types/src/safe.rs", lambda t: t + "#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]\n#[repr(C)]\nstruct V(u32);\n", "POD derive in an unlisted file"),
+    ("check-rust.py", "crates/types/src/kernel.rs", lambda t: "#![expect(unsafe_code)]\n" + t, "module-wide unsafe expect"),
+    ("check-rust.py", "crates/types/src/kernel.rs", lambda t: "#![allow(\n    unsafe_code\n)]\n" + t, "module-wide allow over lines"),
+    ("check-rust.py", "crates/types/src/kernel.rs", lambda t: "#![cfg_attr(all(), allow(unsafe_code))]\n" + t, "module-wide allow via cfg_attr"),
+    ("check-rust.py", "crates/types/src/kernel.rs", lambda t: t + "#[allow(unsafe_code)]\nmod inner;\n", "unsafe lifted on a mod"),
+    ("check-rust.py", "crates/types/src/kernel.rs", lambda t: t + "#[allow(unsafe_code)]\nimpl P {\n    fn g(&self) {}\n}\n", "unsafe lifted on an inherent impl"),
+    ("check-rust.py", "crates/types/src/kernel.rs", lambda t: "#![allow(clippy::undocumented_unsafe_blocks)]\n" + t, "module-wide SAFETY lint off"),
+    ("check-rust.py", "scripts/unsafe-files.txt", lambda t: t + "docs/x.md  mentions unsafe\n", "listed file not Rust"),
+    ("check-rust.py", "crates/types/src/kernel.rs", lambda t: t + "#[allow(unsafe_code)]\n// a note\n/// docs\nmod inner;\n", "lift on a mod behind comments"),
+    ("check-rust.py", "crates/types/src/kernel.rs", lambda t: t + "#[allow(clippy::undocumented_unsafe_blocks)]\nmod inner;\n", "SAFETY lint off on a mod"),
+    ("check-rust.py", "crates/types/src/kernel.rs", lambda t: "#![allow(clippy::restriction)]\n" + t, "restriction group off"),
+    ("check-rust.py", "crates/types/src/safe.rs", lambda t: t + "const Z: char = '\"';\n#[allow(unsafe_code)]\nfn f() {}\n", "lift hidden after a quote char"),
+    ("check-rust.py", ".cargo/config.toml", lambda t: '[build]\nrustflags = ["-C", "target-cpu=x86-64-v3"]\n[target.x86_64-unknown-linux-gnu]\nrustflags = ["-Dwarnings"]\n', "SIMD baseline shadowed by target flags"),
+    ("check-rust.py", ".cargo/config.toml", lambda t: "# target-cpu=x86-64-v3\n", "SIMD baseline only in a comment"),
+    ("check-rust.py", ".cargo/config.toml", lambda t: t.replace("x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"), "SIMD baseline on the wrong target"),
+    ("check-rust.py", "crates/types/src/kernel.rs", lambda t: "//! Now safe.\nfn first(b: &[u8]) -> u8 {\n    b[0]\n}\n", "listed file no longer unsafe"),
+    ("check-rust.py", "scripts/unsafe-files.txt", lambda t: t + "crates/types/src/gone.rs  was fast\n", "listed file missing"),
+    ("check-rust.py", "scripts/unsafe-files.txt", lambda t: t.replace("  unchecked index, 1.4x on bench ids/first", ""), "listed file without a reason"),
+    ("check-rust.py", "crates/types/src/kernel.rs", lambda t: "#![allow(unsafe_code)]\n" + t, "module-wide unsafe allow"),
+    ("check-rust.py", "crates/types/benches/ids.rs", None, "crate with neither benches nor cold"),
+    ("check-rust.py", ".cargo/config.toml", lambda t: t.replace("x86-64-v3", "native"), "SIMD baseline not x86-64-v3"),
     ("check-rust.py", "Cargo.toml", lambda t: t.replace('print_stderr = { level = "deny", priority = 1 }\n', ""), "clippy lint dropped"),
     ("check-rust.py", "rust-toolchain.toml", lambda t: '[toolchain]\nchannel = "stable"\n', "toolchain not pinned"),
     ("check-rust.py", "rust-toolchain.toml", lambda t: t.replace('"rustfmt", ', ""), "toolchain without rustfmt"),

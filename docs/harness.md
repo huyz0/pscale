@@ -13,12 +13,12 @@ Each check is proven able to fail by a planted violation in `scripts/selftest-ch
 
 | Check | Enforces | Cannot see |
 |---|---|---|
-| `selftest-checks.py` | every check below refuses each of its planted violations (45 cases) on a clean tree it accepts | a rule no case plants |
+| `selftest-checks.py` | every check below refuses each of its planted violations (69 cases) on a clean tree it accepts | a rule no case plants |
 | `check-harness.py` | `.claude/skills` links to `.agents/skills`; skill frontmatter, `## Enforced by`, 100 lines; AGENTS.md names every skill and stays under 5,500 bytes; named skills and scripts exist; CLAUDE.md files are `@AGENTS.md`; every check is documented here and run by something | a description that triggers at the wrong moment; a rule stated twice in different words |
 | `check-links.py` | every relative Markdown link resolves | anchors, external URLs |
 | `check-design.py` | requirement rows: unique ids, priority v1, v1.x, v2 or No, and a check on every v1 and v1.x row; every decision has a summary row, a section and a `Reopen if:`; every FR-, NFR- and OQ- id cited outside docs/research/ resolves | whether a check tests its requirement; whether a reopen condition will ever be measured |
 | `check-specs.py` | `docs/milestones/M<n>/` names, SPEC.md sections and size, `## Serves` cites ids, unique criteria; VERIFIED.md has one line per criterion naming an existing test, a command or a NOT-RUN or OBSERVED-NOT reason | whether the evidence is true |
-| `check-rust.py` | once Rust exists: a workspace with pinned toolchain and the required lints (`unsafe_code = "forbid"`, `missing_docs`, no print or `dbg!`); `pscale-*` crates with README, AGENTS.md, CLAUDE.md and inherited lints; object-store clients only in `pscale-blob`; `// LIST:` on every LIST in `pscale-blob`; 500/1,000-line modules with a shrink-only baseline; no milestone ids in comments | wrong `unsafe`, a module mixing concerns, a request scaling with the wrong thing |
+| `check-rust.py` | once Rust exists: a workspace with pinned toolchain, the x86-64-v3 build baseline and the required lints (`unsafe_code = "deny"`, the unsafe-block clippy lints, `missing_docs`, no print or `dbg!`); `pscale-*` crates with README, AGENTS.md, CLAUDE.md, inherited lints, and `benches/` or a stated `cold` reason; `unsafe_code` lifted only per item (never inner, never on a `mod` or inherent `impl`, also through `expect` or `cfg_attr`), no silencing of the unsafe clippy lints or their groups for a module or impl; comments and strings are ignored; every file that lifts `unsafe_code` or derives a POD trait listed in `scripts/unsafe-files.txt` with a reason, no stale or non-Rust line; object-store clients only in `pscale-blob`; `// LIST:` on every LIST there; 500/1,000-line modules with a shrink-only baseline; no milestone ids in comments | wrong or unprofitable `unsafe`, a benchmark that misses the hot path, a module mixing concerns, a request scaling with the wrong thing |
 | `check-commit-msg.sh` | `type(scope): lowercase` subject of at most 72 characters; `Spec:` on feat, fix and perf; no AI attribution. The commit-msg hook runs it; CI runs the attribution rule on every commit of a PR, and every rule on the PR title and body, which become the squash commit | whether the Spec is the right one |
 | `scripts/gate.sh` | the above, then, once a `Cargo.toml` exists: `cargo fmt --check`, clippy `-D warnings`, rustdoc lints, tests under `cargo llvm-cov --fail-under-lines 95`. Every step keeps its exit status | whether a covered line is tested (mutation testing, below) |
 
@@ -44,7 +44,8 @@ rules, `.githooks/pre-push` the gate. `scripts/setup-hooks.sh` installs them. CI
 | Two independent reviews for high-risk changes, a third breaks a tie | oss | `review` skill |
 | No AI attribution in commits; Claude Code's attribution off in settings | both (the owner's rule) | `.claude/settings.json`, `check-commit-msg.sh` |
 | Conventional subject and `Spec:` trailer, checked on the PR title because of squash merges | oss | `check-commit-msg.sh --title` in CI |
-| `unsafe_code = "forbid"` at the root, the manifest diff as the audit | pstore (oss allows any crate, by pattern) | `check-rust.py` and `scripts/unsafe-crates.txt` |
+| `unsafe` denied at the root, allowed item by item in named patterns, with Miri and a safe twin | oss `unsafe-code` (pstore confines it to one crate) | `unsafe-code` skill, `check-rust.py`, and the per-file audit list `scripts/unsafe-files.txt` (OQ-40) |
+| Measure first, one change at a time, numbers in the PR; Rust-first hot-path rules; `x86-64-v3` target | oss `rust-performance`, `.cargo/config.toml` | `performance` skill, with the Postgres baseline and allocation counts added |
 | Object-store clients in one metered crate; `// LIST:` reasons | oss | `check-rust.py` |
 | Module size with a shrink-only baseline | oss | `check-rust.py`, `scripts/size-baseline.txt` |
 | No milestone ids in code comments | oss | `check-rust.py` |
@@ -61,6 +62,11 @@ rules, `.githooks/pre-push` the gate. `scripts/setup-hooks.sh` installs them. CI
   shape is checked. Its first run found four decisions without a reopen condition (OQ-8, OQ-9,
   OQ-12, and OQ-10 written as "Reopen when"); the three missing ones were added.
 - The review rubric adds commit safety and Postgres semantics to the siblings' cost and bounds.
+- Performance as a gated requirement (Huy's rule, 2026-12-20; OQ-40, NFR-L7): every core path at
+  least matches Postgres 17 per core, 2× the goal. Every crate has `benches/` or says why not,
+  every spec has a `## Performance budget`, and the review rubric rejects an unmeasured claim.
+  The performance and unsafe-code skills arrive with the rule instead of with the first crate,
+  because the first crate must already be written to them.
 
 ## Deferred: each arrives with the thing it operates on
 
@@ -72,8 +78,6 @@ A skill or gate that cannot run is worse than none, because it reads as capabili
 | `cargo deny`: licences, advisories, object-store crates banned outside `pscale-blob` | pstore | the first `Cargo.lock` |
 | `s3-cost` skill and request-budget table checked against tests | oss, pstore | `pscale-blob` and the S3 fake |
 | `architecture` skill, crate map generated from `cargo metadata`, layering check | oss | the second crate |
-| `unsafe-code` skill with its five patterns, Miri and fuzz targets | oss | the first line in `scripts/unsafe-crates.txt` |
-| `rust-performance` skill | oss | the first benchmark |
 | Poisoned-lock check | pstore | the first lock |
 | Build ceilings in `.cargo/config.toml` (jobs, debug info) | pstore (a mutation sweep killed a WSL2 VM twice) | the first workspace |
 | Docs-only CI path filter | both | when CI time matters |
@@ -91,8 +95,9 @@ A skill or gate that cannot run is worse than none, because it reads as capabili
 
 ## Where the sources disagreed
 
-- **Unsafe:** pstore allows it in one crate, oss in any crate by pattern. pscale forbids it at the
-  root, with an explicit, reviewed list: the audit stays one diff.
+- **Unsafe:** pstore allows it in one crate, oss in any crate by pattern. pscale first forbade it
+  with a per-crate exception; Huy's performance rule (OQ-40) moved it to oss's item-level patterns,
+  Polars-style, keeping pstore's one-diff audit as a per-file list with the measured gain.
 - **Spec layout:** pstore specs milestones, oss specs features. pscale's roadmap is milestones
   with checkable exit criteria, so `docs/milestones/M<n>/`.
 - **Who merges:** both let the writing thread merge after an independent review; pscale does the

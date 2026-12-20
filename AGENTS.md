@@ -13,7 +13,8 @@ A Postgres-compatible distributed SQL database in Rust: 10M databases per cluste
 - **Postgres semantics are the oracle:** behaviour, SQLSTATEs and isolation anomalies match Postgres 17 wherever a v1 row says so; a difference is a documented requirement row, never an accident.
 - **Bounded memory in one shared process:** reserve before allocating, bounded queues, per-database budgets; refuse with a `53xxx` before running out ([principles](docs/principles.md#memory-and-isolation)).
 - **Switches:** a change with a measured downside is a setting, a cluster default overridable per database; default on only when measured to win.
-- **`unsafe` is forbidden** at the workspace root; a crate opts out only by a line in `scripts/unsafe-crates.txt`.
+- **Performance is a requirement:** every core path at least matches Postgres 17 per core, 2× is the goal (NFR-L7); vectorized batches, SIMD, no per-row allocation, no needless copy; a microbenchmark and a profile on every hot path (`performance` skill).
+- **`unsafe` where measured, Polars-style:** denied workspace-wide, allowed item by item where a benchmark shows the gain, in files listed in `scripts/unsafe-files.txt` (`unsafe-code` skill).
 - **Specified before built:** a milestone has `docs/milestones/M<n>/SPEC.md` with checkable criteria before code (`spec` skill).
 - **Test first, seen red;** ≥95% line coverage; deterministic simulation for anything distributed (`tdd` skill).
 - **Never claim a test passed, a gate ran or a number was measured without having done it.** Emulator and WSL2 numbers are provisional. No script can enforce this; every other rule rests on it.
@@ -39,6 +40,8 @@ What each check enforces and cannot see: [docs/harness.md](docs/harness.md).
 | `research` | before a design argument or web search: the answer is usually in docs/ already |
 | `spec` | starting a milestone, or a task without a checkable criterion |
 | `tdd` | writing any code or test |
+| `performance` | changing a hot path, writing a kernel, or claiming a speed-up |
+| `unsafe-code` | writing or reviewing any `unsafe`, SIMD intrinsic or unchecked index |
 | `review` | before committing or opening a PR: the independent review and its round budget |
 | `git-workflow` | committing, opening, reviewing or merging a PR |
 | `gate-design` | before adding any check, or writing "remember to" |

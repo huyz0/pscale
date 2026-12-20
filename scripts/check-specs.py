@@ -20,7 +20,7 @@ import sys
 from checklib import ROOT, report, section, test_names
 
 SECTIONS = ["## Serves", "## Delta", "## Acceptance criteria", "## Test plan",
-            "## Request budget", "## Risks", "## Tasks"]
+            "## Request budget", "## Performance budget", "## Risks", "## Tasks"]
 DIR = re.compile(r"^M\d+$")
 AC = re.compile(r"^\s*-\s*(AC-\d+)\s*:(.*)$")
 CITE = re.compile(r"\b(?:FR|NFR)-[A-Z]+\d+[a-z]?\b|\bOQ-\d+\b")

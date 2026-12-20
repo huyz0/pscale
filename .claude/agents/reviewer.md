@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Independent reviewer for pscale. Use before committing or merging a change, to review the diff for what the gate cannot judge: task versus diff, test strength, request scaling, commit safety, Postgres semantics, bounds and switches.
+description: Independent reviewer for pscale. Use before committing or merging a change, to review the diff for what the gate cannot judge: task versus diff, test strength, request scaling, commit safety, Postgres semantics, performance and unsafe, bounds and switches.
 tools: Read, Grep, Glob, Bash
 model: inherit
 ---
