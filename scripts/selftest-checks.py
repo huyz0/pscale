@@ -68,6 +68,16 @@ CLEAN = {
     "scripts/unsafe-files.txt": "# path  reason\ncrates/types/src/kernel.rs  unchecked index, 1.4x on bench ids/first\n",
     "scripts/nondeterminism-files.txt": "# path  reason\ncrates/types/src/edge.rs  the runtime clock\n",
     "crates/types/src/edge.rs": "//! The runtime edge.\nfn now() -> std::time::Instant {\n    std::time::Instant::now()\n}\n",
+    "crates/crypto/Cargo.toml": ('[package]\nname = "pscale-crypto"\n\n[package.metadata.pscale]\ncold = "wraps the module"\n\n'
+                                 '[dependencies]\naws-lc-rs = "1"\n\n[dev-dependencies]\nsha1 = "0.10"\n\n[lints]\nworkspace = true\n'),
+    "crates/crypto/README.md": "# pscale-crypto\n",
+    "crates/crypto/AGENTS.md": "# notes\n",
+    "crates/crypto/CLAUDE.md": "@AGENTS.md\n",
+    "crates/crypto/src/lib.rs": "//! The one crypto module.\n",
+    "Cargo.lock": ('version = 4\n\n[[package]]\nname = "aws-lc-rs"\nversion = "1.15.0"\n\n'
+                   '[[package]]\nname = "pscale-crypto"\nversion = "0.1.0"\n\n[[package]]\nname = "serde"\nversion = "1.0.228"\n\n'
+                   '[[package]]\nname = "sha1"\nversion = "0.10.6"\n'),
+    "scripts/crypto-allow.txt": "# crate  reason\nsha1  dev-only: a differential test checks digests against it\n",
     "scripts/size-baseline.txt": "# path  max lines\ncrates/types/src/big.rs 600\n",
     "msg.txt": "docs(harness): explain a thing\n",
     "feat.txt": "feat(blob): meter ranged reads\n\nSpec: none (a counter)\n",
@@ -159,6 +169,18 @@ CASES = [
     ("check-rust.py", "scripts/size-baseline.txt", lambda t: t.replace(" 600", " lots"), "malformed size baseline"),
     ("check-rust.py", "crates/blob/src/lib.rs", lambda t: t + "\n\n\n\nfn g(s: &S) { s.list(\"q\"); }\n", "second LIST without reason"),
     ("check-specs.py", "docs/milestones/M1/VERIFIED.md", lambda t: t.replace("NOT-RUN: no code yet", "`ids_are_gone`, NOT-RUN: later"), "missing test hidden by NOT-RUN"),
+    ("check-rust.py", "Cargo.lock", lambda t: t + '\n[[package]]\nname = "ring"\nversion = "0.17.14"\n', "second crypto module in the lockfile"),
+    ("check-rust.py", "Cargo.lock", lambda t: t + '\n[[package]]\nname = "raft-engine"\nversion = "0.4.2"\n', "TiKV log engine in the lockfile"),
+    ("check-rust.py", "crates/types/Cargo.toml", lambda t: t + '\n[dependencies]\nsha2 = "0.10"\n', "crypto crate in a manifest"),
+    ("check-rust.py", "crates/types/Cargo.toml", lambda t: t + '\n[dependencies]\ndigest = { package = "md-5", version = "0.10" }\n', "crypto crate under a rename"),
+    ("check-rust.py", "crates/types/Cargo.toml", lambda t: t + "\n[target.'cfg(unix)'.dev-dependencies]\nraft = \"0.7\"\n", "TiKV Raft in a target table"),
+    ("check-rust.py", "crates/types/Cargo.toml", lambda t: t + '\n[dependencies]\naws-lc-rs = "1"\n', "the module outside pscale-crypto"),
+    ("check-rust.py", "crates/crypto/Cargo.toml", lambda t: t.replace("[dev-dependencies]", "[build-dependencies]\nring = \"0.17\"\n\n[dev-dependencies]"), "second module beside the first"),
+    ("check-rust.py", "crates/crypto/Cargo.toml", lambda t: t.replace('[dev-dependencies]\nsha1 = "0.10"\n', 'sha1 = "0.10"\n'), "allow-listed crate as a normal dependency"),
+    ("check-rust.py", "scripts/crypto-allow.txt", lambda t: t + "blake3  a benchmark\n", "allow line for a crate not in the lockfile"),
+    ("check-rust.py", "scripts/crypto-allow.txt", lambda t: t.replace("  dev-only: a differential test checks digests against it", ""), "allow line without a reason"),
+    ("check-rust.py", "scripts/crypto-allow.txt", lambda t: t + "raft-engine  a test\n", "TiKV log engine allow-listed"),
+    ("check-rust.py", "scripts/crypto-allow.txt", lambda t: t + "serde  harmless\n", "allow line for a crate that is not refused"),
 ]
 
 # (args, why): check-commit-msg.sh on a planted message; the clean msg.txt and feat.txt pass.

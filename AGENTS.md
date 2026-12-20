@@ -12,6 +12,7 @@ A Postgres-compatible distributed SQL database in Rust: 10M databases per cluste
 - **An acknowledged commit is never lost,** under AZ loss plus one node; safety never rests on a timer or a lock: ownership moves by Raft term or a CAS'd epoch ([principles](docs/principles.md#durability-and-safety)).
 - **Postgres semantics are the oracle:** behaviour, SQLSTATEs and isolation anomalies match Postgres 17 wherever a v1 row says so; a difference is a documented requirement row, never an accident.
 - **Bounded memory in one shared process:** reserve before allocating, bounded queues, per-database budgets; refuse with a `53xxx` before running out ([principles](docs/principles.md#memory-and-isolation)).
+- **One crypto module, FIPS-ready:** every security function through `pscale-crypto` on aws-lc-rs, no other crypto crate in `Cargo.lock`; own Raft and log engine, never TiKV's ([principles](docs/principles.md#cryptography-and-fips)).
 - **Switches:** a change with a measured downside is a setting, a cluster default overridable per database; default on only when measured to win.
 - **Performance is a requirement:** every core path at least matches Postgres 17 per core, 2× is the goal (NFR-L7); vectorized batches, SIMD, no per-row allocation, no needless copy; a microbenchmark and a profile on every hot path (`performance` skill).
 - **`unsafe` where measured, Polars-style:** denied workspace-wide, allowed item by item where a benchmark shows the gain, in files listed in `scripts/unsafe-files.txt` (`unsafe-code` skill).

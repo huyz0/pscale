@@ -18,13 +18,13 @@ a trait owned by `pscale-sim`:
 | thread pools (txlog, executor, compaction) | `Pool` | the same scheduler; pools are queues with priorities |
 | randomness (election timeouts, SWIM probe order, jitter, hedging, SCRAM salts, `gen_random_uuid`, hash seeds) | `Entropy` | seeded PRNG; `HashMap` uses a fixed hasher |
 | network and RPC | `Net` | in-memory links with latency profiles, loss, reorder, duplication, asymmetric partitions |
-| file system (raft-engine, spill, foyer's device) | `FileSystem`, `BlockDevice` | in-memory with torn writes, lost fsync, bit flips, ENOSPC, read-only remount |
+| file system (`pscale-logstore`, spill, foyer's device) | `FileSystem`, `BlockDevice` | in-memory with torn writes, lost fsync, bit flips, ENOSPC, read-only remount |
 | object store | `ObjectStore` | the S3 fake (§4) |
 | KMS, CA | `Kms`, `Ca` | fakes with latency, throttling, outage and revoke |
 
-**Third-party crates:** `raft-engine` runs on the sim `FileSystem` (it already takes a file
-system trait); `foyer` runs on a sim `BlockDevice`, or a sim cache with the same interface where
-its own tasks cannot be made deterministic; `object_store` is used only by `pscale-blob`'s real
+**Third-party crates:** the Raft core and log engine are pscale's own (OQ-10), so they are
+written against the sim traits from the start; `foyer` runs on a sim `BlockDevice`, or a sim
+cache with the same interface where its own tasks cannot be made deterministic; `object_store` is used only by `pscale-blob`'s real
 implementation and never in simulation. `pg_query` does no I/O and uses no clock; it allocates
 outside the budgets, so its allocations are bounded by the query-length cap.
 
@@ -74,7 +74,7 @@ an existing scenario test.
 | 409 ConditionalRequestConflict on concurrent conditional writes | blob | retried as a conflict, never as success |
 | slow ranged GETs; duplicate GETs from hedging | blob, cache | capped hedging; duplicates are idempotent |
 | Object Lock refuses a GC delete | fold | GC retries after the lock; no error surfaces |
-| torn or partial raft-engine write | txlog | CRC detects; the entry is re-fetched from the quorum |
+| torn or partial log-engine write | txlog | CRC detects; the entry is re-fetched from the quorum |
 | lost fsync (OK returned, data gone after power loss) | txlog | at most one voter affected per AZ; 4/6 holds; recovery tested |
 | bit flip, ENOSPC, read-only remount | cache, txlog | detected before use; node self-evicts on ENOSPC or read-only |
 | clock jump back or forward; drift rate beyond bound | clock | self-fence at 80% of `max_offset`; leases on `CLOCK_BOOTTIME` |
