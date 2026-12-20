@@ -52,7 +52,7 @@ class), FR-X3 (row lock modes, `NOWAIT`, `SKIP LOCKED`), FR-X4 (savepoints), FR-
 
 **MVCC and txn.**
 
-- AC-60: `Timestamp` order equals HLC order; `Hlc` is strictly increasing across `now` and `tick`,
+- AC-60: `Timestamp` order equals HLC order; `Hlc::now` is strictly increasing across calls,
   never goes below its floor, and refuses a remote timestamp beyond `max_offset`.
 - AC-61: A read at timestamp t returns, per key, the newest version committed at or before t
   (property test against a model map), for points and ranges, tombstones included.
