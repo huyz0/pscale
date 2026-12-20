@@ -7,14 +7,16 @@ Part of [M2](../SPEC.md); owns AC-40..59. Design: [cache and blob](../../../desi
 - OQ-34 and NFR-E5 (per-node request budgets), OQ-46 (the client's retry, hedging and
   conditional-write policy), NFR-L3 (cold reads hedged at p95).
 - OQ-19 and NFR-O9 (warming, and a cache that survives restarts), OQ-45 (the cache itself).
-- OQ-42 (one crypto module: the S3 client signs and speaks TLS through aws-lc-rs only).
+- OQ-42 (one crypto module: the S3 and GCS clients sign and speak TLS through aws-lc-rs only).
+- OQ-47 (S3 and GCS behind one backend-neutral client).
 
 ## Delta
 
 - New crate `pscale-blob` (layer 1): `Transport` (one attempt), `Blob` (budget, meter, timeout,
   retry, hedging, read-back of ambiguous conditional writes), `MemStore` (the S3 fake with
-  seeded faults), `StoreTransport` over `object_store` (`aws-core` + `aws-lc-rs`, pinned to an
-  upstream commit until a release builds without `aws-base`), `pscale_blob::conformance`, and
+  seeded faults), `StoreTransport` over `object_store` (`aws-core`, `gcp-base` and `aws-lc-rs`,
+  pinned to an upstream commit until a release builds without `aws-base`) built by `S3Config`
+  or `GcsConfig`, the opaque `Version` (S3 ETag, GCS generation), `pscale_blob::conformance`, and
   `VirtualTime` with `block_on` for deterministic async tests.
 - New crate `pscale-cache` (layer 1): S3-FIFO RAM tier with a `Meta` pool, NVMe region log on a
   `BlockDevice`, singleflight, `CachedObject` (the handle the SST reader's `RangeRead` wraps) and
@@ -29,10 +31,11 @@ Part of [M2](../SPEC.md); owns AC-40..59. Design: [cache and blob](../../../desi
 
 - AC-40: Under seeded 503s and 500s, the blob meter's attempts per kind equal what the fake
   served, and bytes read equal bytes returned.
-- AC-41: The fake, the `object_store` adapter and RustFS 1.0.1 pass `pscale_blob::conformance`
-  (conditional create and CAS, missing keys, ranges and suffixes, 416, delete, a 16-way create
-  race, LIST order and start-after); the adapter's in-memory stand-in differs only on
-  `cas_missing`; a store that ignores conditions, ranges and prefixes fails every case.
+- AC-41: The fake, the `object_store` adapter, RustFS 1.0.1 and the GCS client against
+  `scripts/gcs-emulator.py` pass `pscale_blob::conformance` (conditional create and CAS, a CAS
+  on a missing key as 412 on both backends, missing keys, ranges and suffixes, 416, delete, a
+  16-way create race, LIST order and start-after); a store that ignores conditions, ranges and
+  prefixes fails every case.
 - AC-42: Transient failures and 409 are retried, at most 4 attempts with backoff; 404, 412 and
   416 are not retried; an attempt past its timeout counts as a timeout.
 - AC-43: A conditional PUT whose response is lost succeeds after exactly one read-back GET; a
@@ -70,7 +73,7 @@ Part of [M2](../SPEC.md); owns AC-40..59. Design: [cache and blob](../../../desi
 | AC | Tests | Wrong behaviour caught |
 |---|---|---|
 | 40 | `the_meter_matches_what_the_store_served_under_random_faults` | a retry or hedge not metered |
-| 41 | `the_fake_passes_every_case`, `the_adapter_over_object_stores_memory_store_passes_conformance`, `real_endpoint_passes_conformance_and_the_client_meters_it`, `a_careless_store_fails_every_case` | the fake or the adapter drifting from S3; a suite that cannot fail |
+| 41 | `the_fake_passes_every_case`, `the_adapter_over_object_stores_memory_store_passes_conformance`, `real_endpoint_passes_conformance_and_the_client_meters_it`, `gcs_endpoint_passes_conformance_and_the_client_meters_it`, `a_cas_on_a_missing_object_is_412_whatever_the_backend_answers`, `versions_are_etags_or_generations_as_the_backend_names_them`, `a_careless_store_fails_every_case` | the fake or the adapter drifting from S3 or GCS; a CAS sent with the wrong version kind; a suite that cannot fail |
 | 42 | `transient_failures_are_retried_and_every_attempt_is_metered`, `permanent_errors_are_not_retried`, `a_slow_attempt_times_out`, `statuses_map_to_what_a_retry_can_fix` | retry storms; a 404 retried; a hung attempt |
 | 43 | `a_lost_create_is_recognised_as_our_own`, `a_lost_cas_is_recognised_and_a_rivals_write_is_not`, `retries_running_out_after_an_ambiguous_attempt_leave_a_conditional_write_unknown`, `no_failure_after_an_ambiguous_attempt_is_reported_as_definite`, `a_conflict_is_retried_never_taken_as_success` | a lost manifest CAS reported as failure or as refused, or a rival's reported as ours |
 | 44 | `the_ceiling_holds_every_second_and_the_burst_ends_at_the_mean`, `no_sliding_second_takes_more_than_the_ceiling_plus_the_peak_depth_even_after_idling`, `background_keeps_off_the_reserve_and_still_trickles`, `foreground_is_refused_after_its_wait_bound`, `the_budget_refuses_foreground_work_past_its_wait` | a budget that leaks, starves queries or stalls warming |
@@ -124,6 +127,8 @@ Hot paths, each in a crate's `benches/` with time and allocations per operation 
 - A device hit reads into a fresh zeroed buffer: one allocation and one memset per hit, until
   pooled buffers come with the I/O pool.
 - RustFS may answer differently from S3: M5 runs the same suite on S3.
+- The GCS emulator is ours, written from Google's documentation: a real GCS run replaces it
+  when an account exists (`scripts/gcs.sh` with `PSCALE_GCS_BUCKET`).
 - The OS page cache doubles RAM use for NVMe entries until `O_DIRECT`.
 - `object_store` pinned to a git commit: dropped at the next release (OQ-46 says when).
 
@@ -133,3 +138,5 @@ Hot paths, each in a crate's `benches/` with time and allocations per operation 
 - M2.41: `pscale-cache`.
 - M2.42: the RustFS run (`scripts/rustfs.sh`), VERIFIED.md.
 - M2.43: decoded RAM entries and coalesced decoded reads, for the SST reader.
+- M2.44: GCS as a second backend (OQ-47): `GcsConfig`, `Version`, the 412 contract,
+  `scripts/gcs.sh` and its emulator.

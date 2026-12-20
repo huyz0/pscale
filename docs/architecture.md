@@ -11,6 +11,11 @@ Companion notes written for this page: [security](design/security.md) (threat mo
 identity, tenant isolation) and [test strategy](design/test-strategy.md) (simulation seams,
 fault matrix, oracles per layer).
 
+**S3 means the cell's object store.** pscale runs on Amazon S3 or Google Cloud Storage, one per
+cell, behind one client (`pscale-blob`) whose contract both meet (OQ-47). Where this page and the
+design notes say S3, read either; where they name an S3-only feature (an `x-amz-` header,
+S3 Express), it says so.
+
 ## 1. Goals and constraints
 
 | Driver | Source | What it forces |
@@ -139,7 +144,7 @@ build N of them in one process (§8.3). A thin `main` wraps it.
 | Layer | Crates | Depends on |
 |---|---|---|
 | 0 Foundations | `pscale-core` (ids, errors, SQLSTATEs, budgets, `DbScoped<K>`), `pscale-sim` (the runtime traits: clock, spawn and executor, thread pools, entropy, network, file system, object store, KMS, CA; a real implementation and a deterministic one; security randomness is `pscale-crypto`'s `SecureRandom`, seeded from this entropy in simulation), `pscale-clock` (HLC, ClockBound, leases on `CLOCK_BOOTTIME`) | std; tokio only inside `pscale-sim`'s real implementation |
-| 1 I/O | `pscale-blob` (object store, metered; the only crate that imports `object_store`; also the small SigV4 client for KMS and ACM Private CA, signed through `pscale-crypto`, OQ-42), `pscale-cache` (own RAM + NVMe cache on a `BlockDevice`, OQ-45), `pscale-crypto` (key hierarchy, AEAD, MAC, security randomness; the only crate that depends on aws-lc-rs, OQ-42), `pscale-rpc` (inter-node streams over mTLS, forwarding) | 0 |
+| 1 I/O | `pscale-blob` (object store, S3 or GCS, metered; the only crate that imports `object_store`; also the small SigV4 client for KMS and ACM Private CA, signed through `pscale-crypto`, OQ-42), `pscale-cache` (own RAM + NVMe cache on a `BlockDevice`, OQ-45), `pscale-crypto` (key hierarchy, AEAD, MAC, security randomness; the only crate that depends on aws-lc-rs, OQ-42), `pscale-rpc` (inter-node streams over mTLS, forwarding) | 0 |
 | 2 Storage | `pscale-raft` (sans-I/O consensus core: no I/O, clock or threads), `pscale-logstore` (the NVMe log engine on the sim file system; stores records already encrypted), `pscale-sst` (format), `pscale-txlog` (wires the two: transport, group commit, segments), `pscale-bucket` (memtable, MVCC, manifest, epoch); both Raft crates are our own (OQ-10) | 0–1 |
 | 3 Log consumers | `pscale-fold` (fold records, SST build, compaction, GC), `pscale-replica` (zone-replica apply and local fold) | 0–2 |
 | 4 Transactions | `pscale-txn` (timestamp cache, lock table, intents, SSI, timestamp ordering, 2PC participant; reaches other groups only through a `ParticipantResolver` trait) | 0–3 |

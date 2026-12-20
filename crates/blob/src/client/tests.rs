@@ -54,7 +54,7 @@ impl Transport for Scripted {
     fn head(&self, key: &ObjectKey) -> Attempt<Head> {
         self.wrap(self.inner.head(key))
     }
-    fn put(&self, key: &ObjectKey, body: Bytes, condition: PutCondition) -> Attempt<ETag> {
+    fn put(&self, key: &ObjectKey, body: Bytes, condition: PutCondition) -> Attempt<Version> {
         self.wrap(self.inner.put(key, body, condition))
     }
     fn delete(&self, key: &ObjectKey) -> Attempt<()> {
@@ -156,7 +156,7 @@ fn permanent_errors_are_not_retried() {
     );
     let stale = block_on(
         &time,
-        blob.put_if_match(&k("a"), Bytes::new(), ETag::new("\"x\""), FG),
+        blob.put_if_match(&k("a"), Bytes::new(), Version::new("\"x\""), FG),
     );
     assert_eq!(stale, Err(BlobError::PreconditionFailed));
     assert_eq!(blob.meter().retries, 0);
@@ -172,7 +172,7 @@ fn a_lost_create_is_recognised_as_our_own() {
     // The lost PUT, the refused retry, and one GET to read it back.
     assert_eq!((m.count(Op::Put), m.count(Op::Get), m.readbacks), (2, 1, 1));
     let current = block_on(&time, blob.head(&k("m"), FG)).unwrap();
-    assert_eq!(current.etag, tag);
+    assert_eq!(current.version, tag);
 }
 
 #[test]
