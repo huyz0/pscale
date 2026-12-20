@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.7, 2026-12-20. Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.8, 2026-12-20. Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -52,6 +52,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-38 | Containment in one process: `panic = "unwind"`, staged apply, bucket quarantine, crash-loop breaker, query-of-death blocking; during an S3 outage folds go local and membership freezes |
 | OQ-39 | Testing: `pscale-sim` owns time, spawning, pools, entropy and I/O; whole nodes in one simulated process; fault matrix; S3 fake conformance against real S3; an oracle per layer |
 | OQ-40 | Performance is a requirement: core paths at least match Postgres 17 per core, 2× is the goal (NFR-L7); vectorized batches, SIMD on an x86-64-v3 baseline, no per-row allocation or copy; Polars-style `unsafe` where a benchmark shows it pays, every file audited |
+| OQ-41 | M0 without hardware: substrate figures are sourced from published measurements, tagged and provisional, kept as per-region simulator profiles; the hardware run is a named procedure for when an account exists. D1 and OQ-3 stand on them |
 
 ## Detail
 
@@ -800,3 +801,31 @@ path is redesigned, not the target lowered); or a listed `unsafe` file's safe tw
 5% of it on its benchmark (then the `unsafe` goes); or Miri or a fuzzer finds undefined behaviour
 in a listed file (then that file reverts to safe code until the cause is understood).
 
+### OQ-41: substrate figures without hardware
+
+There is no hardware or cloud account (owner, 2026-12-20), and M0 was to measure the substrate.
+
+**Evidence**
+- Published sockperf percentiles exist for every AZ pair of Tokyo and Osaka, July 2026, the
+  slowest and one of the fastest regions found `[src]`; S3 Standard and S3 Express request
+  latencies exist from 2025–2026 benchmarks and a paper `[src]`; prices are published `[src]`.
+  No published fsync percentile for Nitro SSDs was found, so that figure is `[est]`. All in
+  [design/substrate.md](design/substrate.md).
+- Composed from those figures, a commit seen from the gateway (NFR-L1's measure) is p99 ≤ 3.94 ms
+  in Tokyo's worst AZ pair and ≤ 2.02 ms in Osaka's, and ≤ 4.28 ms with Tokyo's worst AZ lost
+  `[est]` (substrate.md §6): at least 1.75× under NFR-L1 and 2.3× under NFR-L6.
+- One S3 Express PUT is ~7 ms p99 at 4 KB `[src]`, so option A spends NFR-L1's whole budget on
+  its journal write alone; S3 Standard is 70 ms p50 `[src]`.
+
+**Decision**
+- M0 ships sourced figures, tagged, as [`profiles/`](../profiles/README.md), which the simulator
+  reads from M1. Every number derived from them is provisional and says so.
+- D1 (option B) and OQ-3 stand. No design number moves.
+- The S3 conformance probe runs against RustFS now and against real S3 when an account exists;
+  where RustFS and AWS's documentation disagree, the S3 fake follows AWS's documentation.
+- The hardware run is substrate.md §7, task M0.2. When it lands, each profile point is replaced
+  by the measured one with its environment.
+
+**Reopen if:** a measured QD1 fdatasync p99 above 2 ms on the chosen instance store, an inter-AZ
+one-way p99 above 2 ms in the deployment region, or real S3 answering a conditional write
+differently from its documentation.

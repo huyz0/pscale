@@ -1,0 +1,57 @@
+# Substrate latency profile: AWS Tokyo (ap-northeast-1).
+#
+# Provisional: assembled from published measurements and estimates, not
+# measured by pscale. Every number carries its source tag; the sources and the
+# reasoning are in docs/design/substrate.md, which this file must agree with.
+# The simulator samples each distribution by linear interpolation between
+# the (quantile, value) points, so a point marked est bounds the tail rather
+# than reporting it.
+#
+# Tags: src = read from the cited page; est = pscale's estimate.
+
+schema = 1
+name = "aws-ap-northeast-1"
+status = "provisional"
+azs = ["apne1-az1", "apne1-az2", "apne1-az4"]
+
+# One-way network latency in microseconds, sockperf TCP ping-pong on
+# c7i.large, 2026-07-13 (src: classmethod). q0 and q1 are est.
+[net.intra_az]
+points = [[0.0, 20.0], [0.5, 25.1], [0.99, 30.5], [0.999, 37.4], [1.0, 80.0]]
+
+[net.pair."apne1-az1/apne1-az2"]
+points = [[0.0, 540.0], [0.5, 603.9], [0.99, 670.1], [0.999, 701.3], [1.0, 900.0]]
+
+[net.pair."apne1-az1/apne1-az4"]
+points = [[0.0, 780.0], [0.5, 844.5], [0.99, 911.3], [0.999, 951.6], [1.0, 1200.0]]
+
+[net.pair."apne1-az2/apne1-az4"]
+points = [[0.0, 750.0], [0.5, 809.2], [0.99, 864.9], [0.999, 890.4], [1.0, 1150.0]]
+
+# A durable 4-64 KiB append (write + fdatasync) on instance-store NVMe, in
+# microseconds. est: no published percentile for Nitro SSDs exists; the tail
+# follows AWS's own NVMe-statistics example of 1-2 ms writes under contention.
+[disk.fsync]
+points = [[0.0, 15.0], [0.5, 40.0], [0.9, 70.0], [0.99, 200.0], [0.999, 1000.0], [1.0, 2000.0]]
+
+# Object-store request latency to last byte, in microseconds, for objects up
+# to 512 KiB, from an instance in the same region.
+# S3 Standard PUT: p50 70 ms, p99 137 ms at 500 KB, eu-north-1, 2025-03-04
+# (src: topicpartition); q0, q0.999 and q1 est.
+[s3.standard.put]
+points = [[0.0, 20000.0], [0.5, 70000.0], [0.99, 137000.0], [0.999, 300000.0], [1.0, 1000000.0]]
+
+# S3 Standard GET: p50 26 ms, p99 86 ms at 500 KB (src: topicpartition).
+[s3.standard.get]
+points = [[0.0, 8000.0], [0.5, 26000.0], [0.99, 86000.0], [0.999, 200000.0], [1.0, 1000000.0]]
+
+# S3 Express One Zone PUT, same AZ. Every point est: the sources give about
+# 8 ms average at 128-512 KB (Milliscale, arXiv 2603.02108) and 7 ms p99 at
+# 4 KB (docs/research), from which p50 6 ms and p99 10 ms are estimated.
+[s3.express.put]
+points = [[0.0, 3000.0], [0.5, 6000.0], [0.99, 10000.0], [0.999, 25000.0], [1.0, 100000.0]]
+
+# S3 Express One Zone GET up to 256 KiB. Every point est, around the ~5 ms
+# the source gives (Milliscale).
+[s3.express.get]
+points = [[0.0, 2000.0], [0.5, 4500.0], [0.99, 9000.0], [0.999, 20000.0], [1.0, 100000.0]]

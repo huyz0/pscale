@@ -230,7 +230,8 @@ spent only when a filter is not resident (a new node or a lost NVMe).
 | **total** | **≈ 2.8** | **≈ 4.4** |
 
 The fsync tail is the risk: a gate holds fsync p99.9 ≤ 0.5 ms under the NFR-T1 adversary mix. M0
-measures every line; the measured distributions then become the simulator's latency profiles.
+measures every line; until hardware exists the simulator's latency profiles are sourced from
+published figures ([substrate](design/substrate.md), OQ-41), and M0.2 replaces them with measured ones.
 
 **Hot rows:** a row lock is held across a quorum commit, so one hot row peaks at about 200–500
 updates a second, against 5–10k on a single Postgres (est.). This is documented, reported per
