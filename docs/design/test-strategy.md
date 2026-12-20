@@ -18,13 +18,13 @@ a trait owned by `pscale-sim`:
 | thread pools (txlog, executor, compaction) | `Pool` | the same scheduler; pools are queues with priorities |
 | randomness (election timeouts, SWIM probe order, jitter, hedging, SCRAM salts, `gen_random_uuid`, hash seeds) | `Entropy` | seeded PRNG; `HashMap` uses a fixed hasher |
 | network and RPC | `Net` | in-memory links with latency profiles, loss, reorder, duplication, asymmetric partitions |
-| file system (`pscale-logstore`, spill, foyer's device) | `FileSystem`, `BlockDevice` | in-memory with torn writes, lost fsync, bit flips, ENOSPC, read-only remount |
-| object store | `ObjectStore` | the S3 fake (§4) |
+| file system (`pscale-logstore`, spill, the NVMe cache's device) | `FileSystem`, `BlockDevice` | in-memory with torn writes, lost fsync, bit flips, ENOSPC, read-only remount |
+| object store | `Transport` (`pscale-blob`) | the S3 fake `MemStore` (§4) |
 | KMS, CA | `Kms`, `Ca` | fakes with latency, throttling, outage and revoke |
 
 **Third-party crates:** the Raft core and log engine are pscale's own (OQ-10), so they are
-written against the sim traits from the start; `foyer` runs on a sim `BlockDevice`, or a sim
-cache with the same interface where its own tasks cannot be made deterministic; `object_store` is used only by `pscale-blob`'s real
+written against the sim traits from the start; the NVMe cache is our own too (OQ-45) and runs
+on a sim `BlockDevice` (`pscale_cache::MemDevice`); `object_store` is used only by `pscale-blob`'s real
 implementation and never in simulation. `pg_query` does no I/O and uses no clock; it allocates
 outside the budgets, so its allocations are bounded by the query-length cap.
 

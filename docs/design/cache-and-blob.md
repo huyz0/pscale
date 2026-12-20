@@ -1,0 +1,98 @@
+# The object-store client and the block cache
+
+How a node reads and writes S3 and keeps what it read: `pscale-blob` (the only object-store
+client) and `pscale-cache` (RAM and NVMe). The rules they serve: [principles, Cost](../principles.md#cost),
+[storage format](storage-format.md) §6–7, [architecture](../architecture.md) §7. Decisions:
+OQ-34 (budgets), OQ-42 (one crypto module), OQ-45 (the cache), OQ-46 (budgets, retries, hedging).
+
+## 1. One attempt, one request
+
+- [`Transport`](../../crates/blob/src/transport.rs) is one attempt at one call: no retries, no
+  paging, no hedging. The real one is `object_store` with `aws-core` and `aws-lc-rs` only and its
+  own retries off; the fake is `MemStore`. `Blob` adds every policy above it, so the fake and S3
+  are metered, budgeted and retried by the same code.
+- The trait lives in `pscale-blob`, not `pscale-sim`: the simulator stays free of I/O types, and
+  the fake's latency runs on a `Timer` the simulator owns (`VirtualTime`).
+- The meter counts attempts by kind (GET, PUT, HEAD, DELETE, LIST), errors, bytes, retries,
+  hedges, budget waits and read-backs. One meter per node: counters scale with nodes.
+- One conformance suite (`pscale_blob::conformance`) runs against the fake and the adapter in
+  every gate and against RustFS or S3 when an endpoint is given (`scripts/rustfs.sh`).
+
+## 2. Budgets (OQ-46)
+
+Two token buckets per price class (GET and HEAD; PUT and LIST); a request needs a token from
+both. DELETE is free.
+
+| Bucket | Refill | Depth | Effect |
+|---|---|---|---|
+| peak | burst ceiling: 2,000 GET/s, 100 PUT/s | 0.1 s of it | no sliding second above 1.1× the ceiling |
+| sustained | steady mean: 10 GET/s, 0.5 PUT/s | (peak − mean) × 10 min | at most 10 min at the ceiling, then the mean |
+
+- Both start full: a restarted node warms at once.
+- **Background** work (warming, prefetch, compaction, GC) may not take the last 25% of the
+  sustained bucket. Below that it still gets half the mean, so warming slows rather than stops.
+  It waits as long as it must.
+- **Foreground** work (a query's miss, a commit's fold) waits at most 1 s, then gets
+  `BudgetExhausted`, which the caller maps to a `53xxx` refusal.
+- Figures are cluster settings, overridable per node class; the defaults are OQ-34's.
+
+## 3. Failures
+
+- **Timeout:** 2 s per attempt plus 0.5 s per MiB.
+- **Retry:** 503, 5xx, timeouts, resets and 409 are retried, at most 4 attempts, full-jitter
+  backoff from 50 ms doubling to 2 s. 404, 412, 416 and 4xx are final.
+- **Ambiguous conditional writes:** a PUT that timed out or got a 5xx may have landed. If a
+  retry then meets 412, one GET reads the object back: the same bytes mean the write was ours.
+  Other bytes or none mean `Ambiguous`, never 412, since a rival may have overwritten our
+  landed write; so does any other failure after an ambiguous attempt (retries running out, a
+  budget refusal, a final error, a failed read-back). Conditional bodies carry
+  their writer's identity. A 409 is never success.
+- **Hedging:** a GET still unanswered after the p95 of the last 256 GETs (clamped to 5–500 ms;
+  100 ms until 32 samples) gets one duplicate, if the hedge allowance (5% of GETs, at most 8
+  saved) and the budget have room. The first answer wins; both are metered.
+- **Integrity:** every PUT carries `x-amz-checksum-crc64nvme`, which S3 verifies before storing.
+  `object_store` offers SHA-256 or CRC64-NVME, not CRC32C; CRC64-NVME detects accidents as well,
+  and accident detection is outside FIPS's scope (OQ-42 rule 3). Blocks keep their own CRC32C.
+
+## 4. The cache (OQ-45)
+
+Blocks, not files: the cache is keyed by `(object key, offset, length)`, exactly what the
+reader asked for, so coalescing stays with the SST reader. Objects are immutable, so an entry
+never needs invalidation.
+
+**RAM tier.** S3-FIFO by bytes: a small FIFO (10%) admits new blocks; a block read again before
+it leaves moves to the main FIFO; a block evicted from the small FIFO is remembered in a ghost
+list and goes straight to main when it returns. One-hit blocks therefore never evict blocks read
+twice. Classes:
+
+| Class | Holds | RAM |
+|---|---|---|
+| `Meta` | manifests, index and filter partitions | its own pool, never evicted by the others |
+| `Data` | data blocks | S3-FIFO, admitted by frequency |
+| `Scan` | blocks of a bulk scan | bypass RAM, NVMe only |
+
+**NVMe tier.** A log of fixed-size regions on a `BlockDevice` (a file or a raw namespace; the
+simulator's device injects bit flips and write errors):
+- Entries are appended to the open region through a write buffer; each entry carries its key,
+  length and a CRC32C of header and body. A read verifies both and treats a mismatch as a miss,
+  drops the entry and counts it.
+- A full region is sealed with an index of its entries and a trailer (magic, sequence, CRC). On
+  open, the cache reads only trailers and indexes, never the entries, and rebuilds its index:
+  the cache survives restarts. An unsealed region is reused.
+- Eviction is FIFO by region: the oldest sealed region is reclaimed whole, one sequential write
+  stream per device and no write amplification.
+- A device write error stops NVMe admission; RAM and S3 keep serving.
+- Entries are stored as the ciphertext blocks they came from (security §3.2).
+
+**Singleflight.** Concurrent readers of one missing block share one GET.
+
+**Warming (OQ-19).** The SST reader resolves a heat hint's key ranges to block ranges; the cache
+fetches those not resident, at background priority, with bounded concurrency, and stops at a
+byte cap (half the NVMe tier by default) so warming never evicts what it just warmed.
+
+## 5. Not yet
+
+- Device I/O runs inline on the calling task; it moves to the I/O pool (io_uring, `O_DIRECT`
+  with 4 KiB alignment) with `pscale-sim`'s `Pool`.
+- Per-database residency accounting and BYOK revocation of cached entries (NFR-X3, v1.x).
+- Reinsertion of hot entries from a reclaimed region; measured first.

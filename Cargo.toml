@@ -24,3 +24,9 @@ missing_safety_doc = "deny"
 dbg_macro = "deny"
 print_stdout = "deny"
 print_stderr = { level = "deny", priority = 1 }
+
+# object_store 0.14.3 cannot build `aws-core` without `aws-base` (which pulls md-5, refused by
+# OQ-42): a constant `aws/mod.rs` needs is gated on `aws-base` only. Fixed upstream on main;
+# drop this patch at the first release after 0.14.3.
+[patch.crates-io]
+object_store = { git = "https://github.com/apache/arrow-rs-object-store", rev = "50e87218b7f1d7bcc20efe1bfc403c36b9999298" }

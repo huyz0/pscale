@@ -1,0 +1,28 @@
+[package]
+name = "pscale-blob"
+version = "0.1.0"
+description = "The only object-store client: metered, ranged, conditional, budgeted, retried and hedged"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+bytes = "1.11"
+crc-fast = { version = "1.6", default-features = false }
+futures-util = { version = "0.3", default-features = false, features = ["std", "alloc"] }
+object_store = { version = "0.14.3", default-features = false, features = ["aws-core", "aws-lc-rs", "reqwest"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "http2"] }
+pscale-sim = { path = "../sim" }
+tokio = { version = "1", default-features = false, features = ["time"] }
+
+[dev-dependencies]
+divan = "0.1"
+tokio = { version = "1", default-features = false, features = ["rt", "time", "test-util", "net"] }
+
+[[bench]]
+name = "blob"
+harness = false
+
+[lints]
+workspace = true

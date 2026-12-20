@@ -132,7 +132,7 @@ them, as do object-storage systems (pstore segments, Quickwit splits, ClickHouse
 
 **Checksums end to end**
 - CRC32C on each block and on the top index and footer.
-- The S3 `x-amz-checksum-crc32c` header on every PUT.
+- The S3 `x-amz-checksum-crc64nvme` header on every PUT (OQ-46: the only CRC object_store sends).
 - Verification before a block is admitted to the NVMe cache, and again on every read from it.
 
 **Encryption**
