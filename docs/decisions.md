@@ -51,6 +51,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-37 | The cell is in the endpoint; `db_id` = cell ‖ per-cell counter allocated in blocks by CAS; projects pinned to a cell; `CREATE DATABASE` is a saga; meta ranges map keys to buckets, the manifest maps buckets to groups |
 | OQ-38 | Containment in one process: `panic = "unwind"`, staged apply, bucket quarantine, crash-loop breaker, query-of-death blocking; during an S3 outage folds go local and membership freezes |
 | OQ-39 | Testing: `pscale-sim` owns time, spawning, pools, entropy and I/O; whole nodes in one simulated process; fault matrix; S3 fake conformance against real S3; an oracle per layer |
+| OQ-40 | Performance is a requirement: core paths at least match Postgres 17 per core, 2× is the goal (NFR-L7); vectorized batches, SIMD on an x86-64-v3 baseline, no per-row allocation or copy; Polars-style `unsafe` where a benchmark shows it pays, every file audited |
 
 ## Detail
 
@@ -751,3 +752,51 @@ their own threads made seeds irreproducible; a simulated p99 only echoes its inp
 
 **Reopen if:** two runs of one seed of the 6-node Elle scenario differ in M1, or the full
 simulation cannot reach 10⁴ seeds a night within ~200 core-hours.
+
+### OQ-40: performance target and unsafe
+
+**Asked by Huy (2026-12-20):** expect 2× Postgres's performance in the core, or at least equal;
+SIMD, less dynamic memory, fewer copies, Polars-style `unsafe` optimisation, microbenchmarks and
+profiles on every hot path.
+
+**Decision**
+- **Target (NFR-L7).** Per core, on one node, on warm data, every core path is at least as fast
+  as Postgres 17 on the same instance, and 2× is the goal. Core paths: the wire codec, expression
+  evaluation, scans, filters and projections, aggregates, sort, hash join, index lookup, MVCC
+  visibility, SST block decode and txlog record encode. Work bound by a network round trip or by
+  S3 is governed by the NFR-L latency rows instead, because no engine choice changes it.
+- **How.** The executor runs on columnar batches of about 2,048 values with selection vectors
+  (the Polars, DuckDB and Velox model), not Postgres's tuple at a time. Kernels are written to
+  auto-vectorize on an x86-64-v3 baseline (AVX2, FMA, BMI2), with hand SIMD behind runtime
+  detection where a profile shows it pays, always with a scalar twin. Hot paths do not allocate per
+  row: arenas and pooled buffers, reserved from the per-database budget. Decoding borrows from the
+  block or wire buffer instead of copying.
+- **`unsafe`, Polars-style.** Allowed where a benchmark shows a gain, in these patterns: unchecked
+  indexing after one checked bound, SIMD intrinsics, writes into reserved buffers before
+  `set_len`, reinterpretation of plain-old-data, and `Send` or `Sync` on a type whose invariant
+  is written down. Each use is `#[allow(unsafe_code)]` on the smallest item, carries a `// SAFETY:`
+  comment, keeps its safe twin as the test oracle, runs under Miri, and sits in a file listed in
+  `scripts/unsafe-files.txt` with the measured gain. The workspace lint moves from `forbid` to
+  `deny`. The rest is in [principles](principles.md#performance) and the `unsafe-code` skill.
+- **Proof.** Every crate with a hot path has microbenchmarks in `benches/` that report time and
+  allocations per operation; every spec has a performance budget; a change to a hot path states
+  before-and-after numbers and a profile.
+
+**Evidence**
+- Postgres's executor is tuple at a time (Volcano), with an interpreted or JIT-compiled expression
+  per row; vectorized engines such as DuckDB, Velox and Polars run analytic operators several
+  times faster on one core `[mem]`. Point lookups are dominated by parse, plan and executor setup,
+  which a plan cache keyed by catalog version removes (architecture.md) `[design]`.
+- A generic x86-64 build caps auto-vectorization at SSE2: lucene-rust measured bitset kernels at
+  0.62× of Lucene's until it built for x86-64-v3, the setting opensearch-serverless adopted `[code]`.
+- Polars uses unchecked indexing and uninitialised output buffers in its kernels, behind safe
+  APIs `[mem]`.
+- A forbidden `unsafe` with a per-crate exception (the harness of PR #7) pushes every kernel into one
+  crate; per-file listing keeps the same one-diff audit while letting a kernel live beside its
+  operator `[design]`.
+
+**Reopen if:** M3's Postgres comparison shows a core path below 1× after profiling (then that
+path is redesigned, not the target lowered); or a listed `unsafe` file's safe twin comes within
+5% of it on its benchmark (then the `unsafe` goes); or Miri or a fuzzer finds undefined behaviour
+in a listed file (then that file reverts to safe code until the cause is understood).
+

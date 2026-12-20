@@ -53,6 +53,36 @@ S3 requests are the bill, and an idle database must cost nothing.
   stated failure mode (refuse, spill or back-pressure) and a test at the limit and one past it.
 - Overload refuses with the Postgres code for it (`53xxx`); it never aborts the process.
 
+## Performance
+
+Performance is a requirement, not a later optimisation (OQ-40).
+
+- **Target (NFR-L7):** per core, on warm data, every core path at least matches Postgres 17 on
+  the same instance; 2× is the goal. A core path below 1× is a defect, fixed by redesign, never
+  by lowering the target.
+- **Vectorized:** operators work on columnar batches (about 2,048 values, selection vectors), the
+  Polars and DuckDB model; per-row work is a tight loop the compiler can vectorize. `dyn` only at
+  batch boundaries, never per value.
+- **SIMD:** x86_64 builds for `x86-64-v3` (AVX2, FMA, BMI2; `.cargo/config.toml`); aarch64 has
+  NEON in its baseline. Hand-written SIMD goes behind runtime feature detection, with a scalar
+  twin that is its test oracle on both architectures.
+- **Less dynamic memory:** no heap allocation per row or per value on a hot path. Arenas and
+  pooled, reused buffers, sized up front and reserved from the per-database budget.
+- **Fewer copies:** decode borrows from the SST block or the wire buffer; values move as slices
+  and offsets; a copy on a hot path needs a reason.
+- **`unsafe`, Polars-style, where measured:** unchecked indexing after one checked bound, SIMD
+  intrinsics, writes into reserved buffers before `set_len`, plain-old-data reinterpretation
+  (`bytemuck`), `Send`/`Sync` on a type whose invariant is written down. Only where a benchmark
+  shows the gain over the safe twin. `#[allow(unsafe_code)]` on the smallest item, a `// SAFETY:`
+  comment per block, one unsafe operation per block, the safe twin kept as the oracle, Miri and a
+  property test over it. Every file that uses it is listed in `scripts/unsafe-files.txt` with the
+  measured gain. Never `unsafe` to silence the borrow checker or extend a lifetime.
+- **Measured, every hot path:** a microbenchmark in the crate's `benches/` reporting time and
+  allocations per operation, and a profile (`perf`, flamegraph) before and after any change to it.
+  A crate with no hot path says so in its manifest (`cold`). The PR states hardware, workload and
+  numbers; numbers from WSL2 or a shared host are provisional and relative.
+- Keep the simple version unless the measured gain pays for the complexity.
+
 ## Settings and switches
 
 - Operational knobs are cluster or database settings, persisted with the cluster or the database;
@@ -68,8 +98,7 @@ S3 requests are the bill, and an idle database must cost nothing.
   Dependencies point downward; logic lives in libraries, `main.rs` only wires.
 - Modules stay small: 500 lines ideally, 1,000 at most, one concern each, private by default,
   public items documented (`missing_docs`).
-- `unsafe_code = "forbid"` at the workspace root. A crate that needs `unsafe` is listed in
-  `scripts/unsafe-crates.txt` with its reason, and every block carries a `// SAFETY:` comment.
+- `unsafe` only as [Performance](#performance) allows it: never module- or crate-wide.
 - Logs are structured (`tracing` with named fields); no `println!`, `eprintln!` or `dbg!`.
 - Comments say what the code does. No milestone or task ids: they go stale.
 - A third-party dependency is pinned, maintained, minimal and Apache-2.0 compatible; the PR says

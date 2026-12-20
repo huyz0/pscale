@@ -14,7 +14,7 @@ Stop at the first rung that can carry the rule.
 | Rung | Mechanism | pscale example |
 |---|---|---|
 | 1 | Make the bad state unrepresentable | `DatabaseId` and `BucketId` are distinct types; an epoch is a newtype only the CAS path can mint |
-| 2 | Derive from a source of truth | `unsafe_code = "forbid"` at the root: `scripts/unsafe-crates.txt` and `Cargo.toml` are the whole audit |
+| 2 | Derive from a source of truth | `unsafe_code = "deny"` at the root plus `scripts/unsafe-files.txt`: one diff is the whole unsafe audit |
 | 3 | Deterministic check: a script, a lint, a test | `scripts/check-rust.py`, clippy, the blob meter's count assertions |
 | 4 | Commit the fact, diff the change | a recorded request budget per operation; a change is a reviewed diff |
 | 5 | Generate, don't maintain | a table built from the tree, with `--check` in the gate |

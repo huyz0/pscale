@@ -295,6 +295,7 @@ group-commit window is ≤ 0.5 ms.
 | NFR-L4 | New TLS connection with SCRAM, server side: p99 ≤ 20 ms | v1 | — | M3 |
 | NFR-L5 | Multi-group commit: p99 ≤ 15 ms | v1 | — | M4 |
 | NFR-L6 | Degraded mode, one AZ down: single-group commit p99 ≤ 10 ms | v1 | — | M7 |
+| NFR-L7 | **Engine efficiency per core, against Postgres 17 on the same instance, warm data:** every core path (wire codec, expression evaluation, scans, filters, aggregates, sort, hash join, index lookup, MVCC visibility, SST block decode, txlog encode) at **≥ 1×** Postgres's throughput, goal **2×**. Hot paths make no per-row heap allocation (OQ-40) | v1 | Postgres is the baseline | a microbenchmark per core path in its crate's `benches/`; the M3 comparison suite (`pgbench -S` and an operator suite, one core each) and M6's TPC-H SF1 warm, against Postgres 17 |
 
 ### 3.4 Scale and limits (NFR-S)
 
@@ -382,6 +383,7 @@ group-commit window is ≤ 0.5 ms.
 | Retry errors | "40001 retry above all" | **no new retry class**, with listed causes and rates | the top migration complaint about DSQL and CRDB |
 | Region loss | RPO of minutes, v2 | **RPO ≤ 15 min, RTO ≤ 1 h, v2** | S3 Replication Time Control is the only SLA-backed copy |
 | Scheduled jobs | none | **v1.x, cluster-wide timer wheel** | pg_cron is on 17% of production instances; per-database timers would break R3 |
+| Engine efficiency | unstated | **NFR-L7: ≥ 1× Postgres 17 per core on core paths, goal 2×** | Huy's rule, 2026-12-20 (OQ-40) |
 | `idle_in_transaction_session_timeout` | Postgres default (off) | **10 min** | a shared process needs a bound on held locks and snapshots |
 
 Design documents updated to match:

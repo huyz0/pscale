@@ -25,8 +25,9 @@ The author does not review their own change. An agent that did not write it does
 5. **Postgres semantics:** a result, SQLSTATE or isolation anomaly that differs from Postgres without a requirement row saying so.
 6. **Bounds:** every buffer, queue, cache, batch, fan-out and retry loop bounded before it grows, with a limit test.
 7. **Switches:** a measured downside behind a setting, both modes tested.
-8. **Thresholds:** was a threshold moved, a count loosened or a test weakened to pass?
-9. **Docs:** the design doc, decision, requirement row or crate README updated where the change alters what it says.
+8. **Performance:** a hot path changed without before-and-after numbers and a profile; a per-row allocation, copy or `dyn` call; `unsafe` without a measured gain, a safe twin, or one of the `unsafe-code` skill's patterns.
+9. **Thresholds:** was a threshold moved, a count loosened or a test weakened to pass?
+10. **Docs:** the design doc, decision, requirement row or crate README updated where the change alters what it says.
 
 For a design or decision change, the rubric is: is each claim backed by its cited evidence, and is the reopen condition measurable?
 

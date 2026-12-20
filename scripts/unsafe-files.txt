@@ -1,0 +1,3 @@
+# <path to a .rs file that uses unsafe>  <the measured gain or the reason no safe form exists>
+# Every file containing `unsafe` is listed here, and every listed file contains it: `git diff`
+# of this file is the unsafe audit. Adding a line is a reviewed decision (unsafe-code skill).

@@ -26,6 +26,7 @@ A test never seen red is not known to test anything. Three red-to-green attempts
 | Simulation | anything distributed: Raft, fencing, failover, 2PC, routing | ≥ 1,000 seeds with partitions, node and AZ loss, clock skew, slow disks; zero lost acknowledged commits |
 | Model check | protocols before code | TLA+ or P for the txlog and bucket ownership (M1) |
 | Request counts | every object-store path | the blob meter asserts exact PUT, GET and LIST counts |
+| Twin | every `unsafe` or SIMD kernel | property test: the fast path equals its safe scalar twin on random input; Miri over the module |
 
 Prefer the cheapest tier that can state the property, and a property test over three examples.
 

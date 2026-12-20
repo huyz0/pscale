@@ -16,6 +16,7 @@ One `docs/milestones/M<n>/SPEC.md` per milestone, n a plain integer (M3, never M
 | `## Acceptance criteria` | `- AC-<n>:` lines, each checkable by a test, a gate or a number inside a bound |
 | `## Test plan` | per criterion: the test written first, and the wrong behaviour it would catch |
 | `## Request budget` | requests per operation by kind (PUT, GET, LIST) and sequential depth; "unchanged" is valid, silence is not |
+| `## Performance budget` | the hot paths it adds or changes, the benchmark for each, and its target against Postgres 17 (NFR-L7: ≥ 1×, goal 2×); "no hot path" with the reason is valid |
 | `## Risks` | what could make this wrong, and what would reveal it |
 | `## Tasks` | one commit-sized PR each, ids `M<n>.<k>`, never reused |
 

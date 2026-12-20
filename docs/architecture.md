@@ -149,8 +149,8 @@ build N of them in one process (§8.3). A thin `main` wraps it.
 | 8 Node | `pscale-obs` (metrics, per-db_id accounting, audit), `pscale-node` (wiring; implements `ParticipantResolver` from placement and meta; operator API) | all |
 
 Every node role in §4 maps to one crate. `pg_query` is a C dependency, so it is isolated behind
-`pscale-sql`. `unsafe` is forbidden everywhere, except where a crate is listed in
-`scripts/unsafe-crates.txt` (AGENTS.md). Calls that make a run irreproducible
+`pscale-sql`. `unsafe` is denied workspace-wide and allowed only item by item, Polars-style,
+where a benchmark shows the gain, in files listed in `scripts/unsafe-files.txt` (OQ-40). Calls that make a run irreproducible
 (`Instant::now`, `SystemTime::now`, `thread_rng`, `tokio::spawn`, `std::thread::spawn`,
 `RandomState`) are allowed only inside `pscale-sim`, enforced by a tree check
 ([test strategy §2](design/test-strategy.md)).
