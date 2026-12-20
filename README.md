@@ -12,7 +12,8 @@ memory as pure cache, and **one multi-threaded process per node**.
 - [docs/design/acid.md](docs/design/acid.md): v0.5, full ACID with Postgres semantics, and what OceanBase teaches.
 - [docs/design/storage-format.md](docs/design/storage-format.md): v0.6, the on-S3 table format: query by range with filters, fence pointers and zone maps, never download whole files.
 - [docs/design/zone-replicas.md](docs/design/zone-replicas.md): v0.7, recent writes applied from the txlog into memory in every AZ; read-only queries served in-zone.
-- [docs/decisions.md](docs/decisions.md): v0.4, every open question decided, with evidence and what would reopen it.
+- [docs/design/routing-and-scale-out.md](docs/design/routing-and-scale-out.md): v0.8, statements forwarded to the leader, multi-node writes, distributed transactions and queries for very large databases.
+- [docs/decisions.md](docs/decisions.md): v0.5, every open question decided, with evidence and what would reopen it.
 - [docs/research/](docs/research/README.md): the evidence: TiDB, CockroachDB, Aurora, Aurora DSQL,
   Neon, FoundationDB/CloudKit, DynamoDB, Spanner, SlateDB, Turso and more.
 

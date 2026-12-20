@@ -1,6 +1,8 @@
 # pscale: proposal
 
-**Status:** research and brainstorm, v0.7 (2026-12-20); recent writes served from memory in
+**Status:** research and brainstorm, v0.8 (2026-12-20); statement routing to the leader, multi-node
+writes and very large databases (distributed transactions and queries) in
+[design/routing-and-scale-out.md](design/routing-and-scale-out.md); recent writes served from memory in
 every AZ by zone replicas in [design/zone-replicas.md](design/zone-replicas.md); open questions decided in
 [decisions.md](decisions.md); full ACID with Postgres semantics in [design/acid.md](design/acid.md); data read from S3 by
 range, never downloaded whole, in [design/storage-format.md](design/storage-format.md). v0.2 revised the commit path to buckets
@@ -66,8 +68,8 @@ the first milestone exists to measure it.
    costing kilobytes, so a node holds hundreds of thousands of client connections with a
    built-in pooler. Per-database token buckets and memory budgets give isolation inside the
    process, as OceanBase does.
-7. **Write the Postgres front end in Rust; never fork the C backend.** `pgwire` for the
-   protocol, `pg_query` (libpg_query, Postgres's own grammar) for parsing, our own planner
+7. **Write the Postgres front end in Rust; never fork the C backend.** `pgprox-proto` (from
+   pgprox, sans-I/O and fuzzed; OQ-24) for the protocol, `pg_query` (libpg_query, Postgres's own grammar) for parsing, our own planner
    and executor, pg_catalog emulated from the per-database catalog. Turso's 2026 Postgres
    front end and Aurora DSQL show this stack works in Rust today.
 8. **Correctness by deterministic simulation from day one**, as FoundationDB, Aurora DSQL,
@@ -157,7 +159,7 @@ Full notes: [TiDB and CockroachDB](research/tidb-cockroachdb.md),
  │  ┌─ gateway ───────────────┐  ┌─ sql ───────────────────────┐  ┌─ bucket ───────┐ │
  │  │ PG wire, TLS, auth       │  │ parse (pg_query) · bind ·   │  │ owns buckets:  │ │
  │  │ built-in pooler          │─▶│ plan · morsel executor ·    │─▶│ MVCC reads,    │ │
- │  │ routes db → group leader │  │ txn coordinator (HLC)       │  │ intents, locks │ │
+ │  │ forwards stmts to leader │  │ txn coordinator (HLC)       │  │ intents, locks │ │
  │  └──────────────────────────┘  └─────────────────────────────┘  │ owned by a     │ │
  │                                                                 │ txlog group    │ │
  │  ┌─ txlog: ~1 Raft group led by this node ─┐                    └───────┬────────┘ │
@@ -202,7 +204,9 @@ their resource use is isolated.
   and stopped at thousands. pscale packs small databases into shared ranges and splits at
   database boundaries first, then at table, then at key.
 - **Two tiers of tenant.** Pooled (default, packed) and dedicated (the largest tenants get
-  dedicated buckets split into ranges, optionally their own cell). Same code.
+  dedicated buckets split into ranges, optionally their own cell). Same code. A dedicated
+  database spreads over several txlog groups only on throughput, colocating with Postgres's
+  `PARTITION BY HASH`; see [routing and scale-out](design/routing-and-scale-out.md) §4.
 
 ### 4.2 Write path, ownership and fencing
 
@@ -343,7 +347,12 @@ cached virtual pg_catalog (OQ-5); zstd-compressed log, ~$12k–$24k/month cross-
 `max_offset` 10 ms with ClockBound (OQ-7); AWS first, GCS/Azure in v2 (OQ-8); no dependency on
 TiDB X (OQ-9); raft-rs + raft-engine (OQ-10); ≥ 32 buckets per node, 256 MiB target (OQ-11);
 AZ+1 recovery adopted on the quorum-intersection argument, verified in M1 (OQ-12); no dedicated
-log nodes by default (OQ-14).
+log nodes by default (OQ-14). v0.8 adds OQ-23 to OQ-28
+([routing and scale-out](design/routing-and-scale-out.md)): the gateway forwards each statement
+to the group leader (or the in-AZ zone replica for proven reads) so SQL runs next to its data;
+it is the proxy (ODP's routing plus TiProxy's session survival), optionally on its own node
+pool; no multi-primary, one writer per bucket; colocation by group with declarative
+partitioning, reference tables as a setting; scatter-gather distributed queries with pushdown in v1.
 
 ---
 
@@ -351,7 +360,7 @@ log nodes by default (OQ-14).
 
 | Crate | Use | Note |
 |---|---|---|
-| `pgwire` (MIT/Apache) | wire protocol v3/3.2, SCRAM, COPY, cancel | no replication protocol |
+| `pgprox-proto`, `pgprox-auth` (Apache-2.0, huyz0/pgprox) | wire protocol framing incl. COPY and extended protocol, SCRAM, JWT grants; sans-I/O, fuzzed (OQ-24) | no replication protocol; `pgwire` (MIT/Apache) is the fallback |
 | `pg_query` (MIT, libpg_query) | parsing with Postgres's own grammar | C dependency, isolated in one crate |
 | `object_store` (Apache) | S3/GCS/Azure | wrapped in our own metered store, as both sibling repos do |
 | `foyer` (Apache) | RAM + NVMe cache | used by RisingWave, SlateDB |
@@ -398,8 +407,8 @@ replication out, pgvector-compatible vectors (pstore's index work is the obvious
 | **M0 Substrate** | cross-AZ RTT + NVMe fsync latency for a 3-AZ quorum append; S3 Express multi-AZ PUT latency for option A; conditional-write semantics on S3 | p50/p99/p99.9 published per size and AZ pair; D1 confirmed on numbers |
 | **M1 Model** | TLA+/P model of the txlog, bucket ownership, fencing, failover; deterministic simulator skeleton | model checker finds no lost acked commit under leader change, partition, replica loss |
 | **M2 KV core** | buckets, Raft txlog, folder, manifests, MVCC, single-range transactions, simulator in CI | simulator runs N seeds/night with fault injection; zero lost acks |
-| **M3 Wire + SQL subset** | pgwire, pg_query, planner, executor for CRUD; per-database catalog; RC, RR and in-group SSI | psql, pgx, psycopg 3 connect and run CRUD; Postgres's `src/test/isolation` specs and Hermitage match Postgres's outputs for all three levels |
-| **M4 Multi-group txns, splits** | OceanBase-style 2PC, bucket split/merge, load-based splitting | Elle list-append and rw-register, Jepsen bank, under node, AZ and clock faults: no anomaly beyond the level's |
+| **M3 Wire + SQL subset** | pgprox-proto, pg_query, planner, executor for CRUD; gateway forwarding to the leader; per-database catalog; RC, RR and in-group SSI | psql, pgx, psycopg 3 connect and run CRUD; Postgres's `src/test/isolation` specs and Hermitage match Postgres's outputs for all three levels |
+| **M4 Multi-group txns, splits** | OceanBase-style 2PC, bucket split/merge, load-based splitting, hash colocation, scatter-gather queries | Elle list-append and rw-register, Jepsen bank, under node, AZ and clock faults: no anomaly beyond the level's |
 | **M5 Density** | 10M databases on a test cluster, mostly idle | idle database requests = 0; empty database ≤ 2 KB; cold first query p99 ≤ 100 ms |
 | **M6 Compatibility tier** | the §9 driver/ORM gate | every listed suite runs in CI with a shrink-only failure list |
 | **M7 Operations** | branching, PITR, backups, cells, admission control | game days: lose an AZ; lose an AZ then one more node; isolate an AZ; slow an AZ 10×; skew a clock. Zero acked commits lost, write hold ≤ 5 s p99 *(est.)* |
