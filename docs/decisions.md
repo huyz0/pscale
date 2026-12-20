@@ -674,7 +674,16 @@ appears that has no crate.
 
 ### OQ-31: keys, nonces and metadata integrity
 
-> Amended by OQ-48: SST sections use module-generated GCM nonces stored per section, not the offset, because AWS-LC's FIPS indicator approves only internal-IV GCM sealing.
+**Revised 2026-12-21** (with OQ-48): the derived nonces below are replaced by nonces the crypto
+module picks and stores beside each ciphertext, for SST sections and log records alike, because
+sealing under a caller's nonce is not a FIPS-approved service (OQ-42 rule 5). The per-SST and
+per-entry keys stay. Consequences:
+- Two builds of one SST no longer give equal ciphertext, so OQ-21's local builds match on a
+  SHA-256 of the plaintext sections instead (OQ-48).
+- Each sealed unit stores its 12-byte nonce: an on-S3 and log format change, made before any
+  format version shipped.
+- SP 800-38D §8.3 caps random 96-bit nonces at 2^32 seals per key. Keys are per SST and per
+  log entry, so one key seals at most an SST's sections or an entry's records, far below it.
 
 **Decision:** a three-level key hierarchy (cell key in KMS → bucket key → database key). SST
 blocks use a per-SST key HKDF(DEK, sst_id) with the block offset as nonce; SST ids are 128
@@ -967,7 +976,11 @@ and a certification, not a rewrite.
    simulation. Election timeouts, jitter and probe order may use the seeded PRNG in production too.
 5. **Approved algorithms on security paths:** AES-256-GCM, HKDF-SHA-256, HMAC-SHA-256, SHA-256
    and SHA-384, ECDSA P-256 and P-384, RSA of at least 2,048 bits, PBKDF2 for SCRAM. That is
-   already all of security.md §3. TLS 1.3 offers only what the FIPS provider offers in the FIPS
+   already all of security.md §3. **AES-GCM seals only under a nonce the module chooses**
+   (SP 800-38D §8.2.2): aws-lc-rs's `LessSafeKey` sealing, a caller's nonce, is not an approved
+   service in AWS-LC-FIPS (its docs: "must not be used"), found by the SST track reading
+   AWS-LC's `e_aes.c`. `pscale-crypto`'s production `Aead` is `ModuleAead` over
+   `RandomizedNonceKey`; the seeded one exists only under the `sim` feature. TLS 1.3 offers only what the FIPS provider offers in the FIPS
    build, and the node checks `fips()` at startup and refuses to serve when it is false.
 6. **SQL functions on non-approved algorithms** (`md5()`, pgcrypto's `crypt()` with `bf`, `md5`
    or `xdes`, PGP with CAST5 or Blowfish) run in the default build and raise `0A000` in the FIPS

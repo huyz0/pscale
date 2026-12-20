@@ -63,13 +63,14 @@ cell key (KMS, never leaves KMS)
   folding leader and named in the logged fold record, so a zone replica rebuilding the SST derives
   the same keys and checks the fold record's content digest over the plaintext sections
   (OQ-21). The PUT carries `If-None-Match: *`; a collision is refused, never overwritten.
-- **Log records:** AES-256-GCM under the entry key, nonce = the record's ordinal in the entry. A
-  new term gives a new key, so an overwritten index can never repeat a (key, nonce) pair. The
-  same FIPS rule applies here: OQ-48 asks the log to move to module-generated nonces as well.
+- **Log records:** AES-256-GCM under the entry key, with a nonce generated inside the crypto
+  module and stored in the record, by the same FIPS rule (OQ-31, OQ-42 rule 5). A new term gives
+  a new key, and one entry key seals only that entry's records, far below 2³².
 - **Memtable spill and NVMe cache entries:** spill uses a per-spill-file random key; cache
   entries are stored as the sealed sections they came from, never decrypted on disk.
 - **A simulator property** asserts that no (key, nonce) pair is ever used for two different
-  plaintexts across failover, log truncation, recovery and re-fold.
+  plaintexts across failover, log truncation, recovery and re-fold. Simulation seals with
+  `pscale_crypto::SeededAead` (nonces from the run's seed), which only a `sim` or test build has.
 
 ### 3.3 What stays in clear
 

@@ -5,7 +5,8 @@ use std::alloc::System;
 use std::hint::black_box;
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
-use pscale_crypto::{Aead, Key, Nonce, Sha256, TAG_LEN, sst_key};
+use pscale_crypto::module::ModuleAead;
+use pscale_crypto::{Aead, Key, Sha256, TAG_LEN, sst_key};
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
 
 #[global_allocator]
@@ -27,42 +28,33 @@ fn allocations(label: &str, mut f: impl FnMut()) {
 }
 
 fn aead(c: &mut Criterion) {
-    let aead = Aead::new(&sst_key(&Key::from_bytes([9; 32]), 1));
+    // The production seal: the module picks each nonce (the approved GCM service).
+    let mut aead = ModuleAead::new(&sst_key(&Key::from_bytes([9; 32]), 1));
     let aad = [7u8; 40];
     let mut block = vec![0x5Au8; BLOCK];
     let mut sealed = vec![0x5Au8; BLOCK + TAG_LEN];
-    let tag = aead
-        .seal(Nonce::from_counter(0), &aad, &mut sealed[..BLOCK])
-        .unwrap();
+    let (nonce, tag) = aead.seal(&aad, &mut sealed[..BLOCK]).unwrap();
     sealed[BLOCK..].copy_from_slice(&tag);
     let mut work = sealed.clone();
 
     let mut g = c.benchmark_group("aes256gcm_32k");
     g.throughput(Throughput::Bytes(BLOCK as u64));
     g.bench_function("seal", |b| {
-        b.iter(|| black_box(aead.seal(Nonce::from_counter(0), &aad, &mut block).unwrap()))
+        b.iter(|| black_box(aead.seal(&aad, &mut block).unwrap()))
     });
     g.bench_function("open", |b| {
         b.iter(|| {
             work.copy_from_slice(&sealed);
-            black_box(
-                aead.open(Nonce::from_counter(0), &aad, &mut work)
-                    .unwrap()
-                    .len(),
-            )
+            black_box(aead.open(nonce, &aad, &mut work).unwrap().len())
         })
     });
     g.finish();
     allocations("seal 32 KiB", || {
-        black_box(aead.seal(Nonce::from_counter(0), &aad, &mut block).unwrap());
+        black_box(aead.seal(&aad, &mut block).unwrap());
     });
     allocations("open 32 KiB", || {
         work.copy_from_slice(&sealed);
-        black_box(
-            aead.open(Nonce::from_counter(0), &aad, &mut work)
-                .unwrap()
-                .len(),
-        );
+        black_box(aead.open(nonce, &aad, &mut work).unwrap().len());
     });
 }
 

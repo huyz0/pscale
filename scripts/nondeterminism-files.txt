@@ -1,4 +1,5 @@
 # <path to a .rs file>  <why it must name a real clock, OS entropy, std's seeded hashing or the OS scheduler>
 # Everything else takes a Clock, a seeded rng and a fixed hasher, so the deterministic simulator
 # can run it. Adding a line is a reviewed decision: the file becomes code the simulator cannot see.
-crates/crypto/src/random.rs  the module's DRBG (ModuleRandom over aws-lc-rs SystemRandom), the production source of security randomness; simulation uses SeededRandom
+crates/crypto/src/module.rs  the module's DRBG (ModuleRandom) and module-chosen GCM nonces (ModuleAead over RandomizedNonceKey), production's security randomness; simulation uses SeededRandom and SeededAead
+crates/crypto/benches/crypto.rs  benchmarks the production seal, ModuleAead

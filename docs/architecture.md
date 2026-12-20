@@ -543,8 +543,9 @@ The full design is in [design/security.md](design/security.md). This is its summ
 - SST sections: a per-SST key HKDF(DEK, sst_id) of the section's database, with a
   module-generated GCM nonce stored in the section (the only FIPS-approved GCM sealing, OQ-48).
   SST ids are random 128-bit and written with `If-None-Match: *`.
-- Log records: a per-entry key HKDF(DEK, group ‖ term ‖ index), nonce = the record's ordinal in
-  the entry. A Raft overwrite of index *i* in a new term gets a new key.
+- Log records: a per-entry key HKDF(DEK, group ‖ term ‖ index), with a module-generated GCM
+  nonce stored in the record (OQ-31, OQ-42 rule 5). A Raft overwrite of index *i* in a new term
+  gets a new key.
 - AEAD associated data binds (format, sst_id, db_id, key version, section kind, offset) (OQ-48).
 - Metadata in clear is limited to ids, lengths, timestamps and checksums. Fence pointers, top
   indexes, zone maps, filters, footers' key ranges and dictionaries are encrypted under the DEK

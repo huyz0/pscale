@@ -1,9 +1,8 @@
-//! Security randomness: the module's DRBG in production, a seeded stream in
-//! simulation so a run is reproducible from its seed (OQ-39, OQ-42 rule 4).
-//! `ModuleRandom` is not re-exported: a caller names it, so the determinism
-//! check refuses it outside the runtime edge.
+//! Security randomness: `module::ModuleRandom` (the module's DRBG) in
+//! production, a seeded stream in simulation so a run is reproducible from its
+//! seed (OQ-39, OQ-42 rule 4).
 
-use aws_lc_rs::rand::{self, SecureRandom as _};
+#[cfg(any(test, feature = "sim"))]
 use pscale_sim::Entropy;
 
 use crate::error::CryptoError;
@@ -14,27 +13,13 @@ pub trait SecureRandom {
     fn fill(&mut self, buf: &mut [u8]) -> Result<(), CryptoError>;
 }
 
-/// The module's DRBG: the production source.
-#[derive(Default)]
-pub struct ModuleRandom(rand::SystemRandom);
-
-impl ModuleRandom {
-    /// The module's DRBG.
-    pub fn new() -> Self {
-        Self(rand::SystemRandom::new())
-    }
-}
-
-impl SecureRandom for ModuleRandom {
-    fn fill(&mut self, buf: &mut [u8]) -> Result<(), CryptoError> {
-        Ok(self.0.fill(buf)?)
-    }
-}
-
-/// A seeded stream for simulation. Not secure: never constructed outside a
-/// test or a simulation.
+/// A seeded stream for simulation. Not secure: only a `sim` or test build has
+/// it, and `scripts/check-rust.py` refuses the `sim` feature in a normal
+/// dependency.
+#[cfg(any(test, feature = "sim"))]
 pub struct SeededRandom(Entropy);
 
+#[cfg(any(test, feature = "sim"))]
 impl SeededRandom {
     /// A stream drawn from `entropy`.
     pub fn new(entropy: Entropy) -> Self {
@@ -42,6 +27,7 @@ impl SeededRandom {
     }
 }
 
+#[cfg(any(test, feature = "sim"))]
 impl SecureRandom for SeededRandom {
     fn fill(&mut self, buf: &mut [u8]) -> Result<(), CryptoError> {
         for chunk in buf.chunks_mut(8) {
@@ -49,21 +35,5 @@ impl SecureRandom for SeededRandom {
             chunk.copy_from_slice(&bytes[..chunk.len()]);
         }
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn module_random_fills_and_two_fills_differ() {
-        let mut rng = ModuleRandom::new();
-        let (mut a, mut b) = ([0u8; 32], [0u8; 32]);
-        rng.fill(&mut a).unwrap();
-        rng.fill(&mut b).unwrap();
-        assert_ne!(a, b);
-        assert_ne!(a, [0u8; 32]);
-        let _ = ModuleRandom::default();
     }
 }

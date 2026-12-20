@@ -13,11 +13,14 @@ Design: [security](../../../design/security.md) §3, decision OQ-42. Huy asked f
 used now rather than when the FIPS build is due (2026-12-21).
 - New crate `pscale-crypto` (layer 1), the only pscale crate that depends on aws-lc-rs. It wraps
   what the M2 tracks need: SHA-256 (one shot and streaming), HMAC-SHA-256 sign and
-  constant-time verify, HKDF-SHA-256, AES-256-GCM sealed and opened in place under a caller's
-  derived nonce, the key derivations of security.md §3.1, and security randomness.
+  constant-time verify, HKDF-SHA-256, AES-256-GCM sealed and opened in place under a nonce the
+  module picks and returns (the only FIPS-approved GCM seal, OQ-42 rule 5), the key derivations
+  of security.md §3.1, and security randomness.
 - `Key` holds 32 secret bytes, has no `Debug` or `Display` of its bytes, and is zeroed on drop.
-- `SecureRandom` is a trait with two implementations: the module's DRBG for production, and one
-  over `pscale_sim::Entropy` so simulation stays deterministic under a seed.
+- `SecureRandom` and `Aead` are traits with two implementations each: `module::ModuleRandom` and
+  `module::ModuleAead` for production (names the determinism check refuses outside the runtime
+  edge), and `SeededRandom` and `SeededAead` over `pscale_sim::Entropy`, only in a `sim` or test
+  build, so simulation stays deterministic under a seed.
 - Cargo feature `fips` turns on aws-lc-rs's `fips` (AWS-LC-FIPS); `fips_mode()` reports whether
   the module runs in its approved mode, so a node can refuse to serve when it does not.
 - Not here: the key hierarchy's KMS unwrap and key store (M7), the rustls provider (M3), the
@@ -28,8 +31,9 @@ used now rather than when the FIPS build is due (2026-12-21).
 - AC-80: SHA-256, HMAC-SHA-256 and HKDF-SHA-256 match published known answers (FIPS 180-4's
   "abc", RFC 4231 case 2, RFC 5869 case 1); streaming SHA-256 equals the one-shot digest for any
   split of the input.
-- AC-81: AES-256-GCM matches a published known answer (the GCM specification's test case 14),
-  and `open` refuses a changed ciphertext, tag, nonce or associated data with `CryptoError`.
+- AC-81: AES-256-GCM opens a published known answer (the GCM specification's test case 14) in
+  both implementations, `open` refuses a changed ciphertext, tag, nonce or associated data with
+  `CryptoError`, each seal returns a new nonce, and a seeded seal repeats under its seed.
 - AC-82: Derived keys are deterministic and separated: the same (DEK, label, parts) gives the
   same key, and changing any one input changes it; the SST key and the log-entry key of
   security.md §3.1 never collide for equal bytes.
@@ -37,8 +41,9 @@ used now rather than when the FIPS build is due (2026-12-21).
   `Debug` prints no key byte.
 - AC-84: The seeded `SecureRandom` gives the same bytes for the same seed and different bytes
   for different seeds; the module's DRBG fills a buffer and two fills differ.
-- AC-85: No pscale crate but `pscale-crypto` depends on aws-lc-rs, and `Cargo.lock` holds no
-  other crypto implementation (`scripts/check-rust.py`, already in the gate).
+- AC-85: No pscale crate but `pscale-crypto` depends on aws-lc-rs, `Cargo.lock` holds no other
+  crypto implementation, and no crate takes the `sim` feature in a normal dependency
+  (`scripts/check-rust.py`, with planted cases).
 - AC-86: `cargo build -p pscale-crypto --features fips` builds and `fips_mode()` is true in that
   build; it is false-or-true but never panics in the default build.
 - AC-87: `pscale-crypto` holds the 95% line floor in the gate.
