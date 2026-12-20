@@ -2,7 +2,8 @@
 
 use pscale_sst::block::{Block, BlockBuilder};
 use pscale_sst::ribbon::{self, Filter};
-use pscale_sst::{EntryRef, Kind};
+use pscale_sst::zone::NoZones;
+use pscale_sst::{EntryRef, Kind, SstWriter, WriterOptions};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
@@ -72,4 +73,39 @@ fn hot_paths_allocate_nothing() {
     }
     assert_eq!(allocs() - before, 0, "allocations on a hot path");
     assert_eq!(hits, 450);
+}
+
+/// AC-33: the writer allocates per block and per partition, never per entry.
+#[test]
+fn the_writer_does_not_allocate_per_entry() {
+    let sink = Vec::with_capacity(64 * 1024 * 1024);
+    let opts = WriterOptions {
+        codec: pscale_sst::codec::Codec::None,
+        ..WriterOptions::default()
+    };
+    let mut w = SstWriter::new(sink, opts, NoZones).unwrap();
+    let value = [9u8; 180];
+    let mut key = Vec::with_capacity(32);
+    let n = 200_000u32;
+    let before = allocs();
+    for i in 0..n {
+        key.clear();
+        key.extend_from_slice(b"t0001/");
+        key.extend_from_slice(&i.to_be_bytes());
+        w.add(EntryRef {
+            key: &key,
+            ts: 5,
+            kind: Kind::Put,
+            value: &value,
+        })
+        .unwrap();
+    }
+    let during = allocs() - before;
+    let (m, _) = w.finish().unwrap();
+    // Blocks are cut near 32 KiB; uncompressed, the data bytes count them.
+    let blocks = m.data_bytes / (32 * 1024) + 1;
+    assert!(
+        during <= 4 * blocks,
+        "{during} allocations for {n} entries in about {blocks} blocks"
+    );
 }

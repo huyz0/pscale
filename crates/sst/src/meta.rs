@@ -83,6 +83,11 @@ pub struct SstMeta {
 }
 
 impl SstMeta {
+    /// The first byte after the data blocks.
+    pub fn data_end(&self) -> u64 {
+        HEADER_LEN as u64 + self.data_bytes
+    }
+
     /// True when the SST has point entries.
     pub fn has_entries(&self) -> bool {
         self.entries > 0
@@ -151,17 +156,28 @@ impl SstMeta {
             return Err(Error::Corrupt("zone columns"));
         }
         let zone_cols = (0..nz).map(|_| c.u16()).collect::<Result<Vec<_>>>()?;
-        let n = c.len(buf.len())?;
+        if data_bytes
+            .checked_add(HEADER_LEN as u64 + FOOTER_LEN as u64)
+            .is_none_or(|e| e > object_len)
+        {
+            return Err(Error::Corrupt("data length"));
+        }
+        // Partitions lie between the data blocks and the footer.
+        let (lo, hi) = (
+            HEADER_LEN as u64 + data_bytes,
+            object_len - FOOTER_LEN as u64,
+        );
+        let n = c.len(buf.len() / 21)?;
         let mut index = Vec::with_capacity(n);
         for _ in 0..n {
             let last_key = c.bytes(MAX_KEY)?.to_vec();
             index.push(IndexPart {
                 last_key,
                 last_ts: c.u64()?,
-                handle: Handle::decode(&mut c)?,
+                handle: Handle::decode(&mut c)?.within(lo, hi)?,
             });
         }
-        let n = c.len(buf.len())?;
+        let n = c.len(buf.len() / 14)?;
         let mut filters = Vec::with_capacity(n);
         for _ in 0..n {
             let first_key = c.bytes(MAX_KEY)?.to_vec();
@@ -169,7 +185,7 @@ impl SstMeta {
             filters.push(FilterPart {
                 first_key,
                 last_key,
-                handle: Handle::decode(&mut c)?,
+                handle: Handle::decode(&mut c)?.within(lo, hi)?,
             });
         }
         let n = c.len(MAX_TOMBSTONES)?;
@@ -246,7 +262,11 @@ pub fn parse_footer(f: &[u8]) -> Result<(Handle, u64)> {
     if version != FORMAT_VERSION {
         return Err(Error::Corrupt("unknown format version"));
     }
-    if top.end() + FOOTER_LEN as u64 != object_len || top.offset < HEADER_LEN as u64 {
+    let end = top
+        .offset
+        .checked_add(u64::from(top.len))
+        .and_then(|e| e.checked_add(FOOTER_LEN as u64));
+    if end != Some(object_len) || top.offset < HEADER_LEN as u64 {
         return Err(Error::Corrupt("footer handle"));
     }
     Ok((top, object_len))

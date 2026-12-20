@@ -33,7 +33,18 @@ impl Handle {
 
     /// The first byte after the section.
     pub fn end(&self) -> u64 {
-        self.offset + u64::from(self.len)
+        self.offset.saturating_add(u64::from(self.len))
+    }
+
+    /// Itself, if the section lies in `[lo, hi)` and is not empty; decoded handles are checked
+    /// before any arithmetic on them.
+    pub fn within(self, lo: u64, hi: u64) -> Result<Self> {
+        let end = self.offset.checked_add(u64::from(self.len));
+        if self.offset >= lo && self.len > 0 && end.is_some_and(|e| e <= hi) {
+            Ok(self)
+        } else {
+            Err(Error::Corrupt("section handle out of bounds"))
+        }
     }
 }
 
@@ -111,31 +122,137 @@ impl BlockMeta {
     }
 }
 
-/// Encodes a partition: `count ‖ entries`.
+/// The smallest encoded `BlockMeta`: a one-byte key length and the fixed fields.
+const MIN_ENTRY: usize = 1 + 8 + 12 + 4 + 8 + 8 + 1 + 1;
+
+/// Encodes a partition: `count ‖ entries ‖ offsets`, where `offsets` is one u32 per entry, the
+/// entry's position from the start of the payload, so a lookup binary-searches the fences
+/// without decoding the partition.
 pub fn encode_partition(blocks: &[BlockMeta], out: &mut Vec<u8>) {
+    let start = out.len();
     put_varint(out, blocks.len() as u64);
+    let mut offsets = Vec::with_capacity(blocks.len());
     for b in blocks {
+        offsets.push((out.len() - start) as u32);
         b.encode(out);
+    }
+    for o in offsets {
+        out.extend_from_slice(&o.to_le_bytes());
     }
 }
 
-/// Decodes a partition, checking that fences ascend.
-pub fn decode_partition(buf: &[u8]) -> Result<Vec<BlockMeta>> {
-    let mut c = Cursor::new(buf);
-    let n = c.len(buf.len())?;
-    let mut out = Vec::with_capacity(n);
-    for _ in 0..n {
-        let b = BlockMeta::decode(&mut c)?;
-        if let Some(p) = out.last() {
-            let p: &BlockMeta = p;
-            if cmp_entry(&p.last_key, p.last_ts, &b.last_key, b.last_ts) != Ordering::Less {
-                return Err(Error::Corrupt("index fences out of order"));
+/// A partition, borrowed: fences and handles are read in place.
+#[derive(Clone, Copy, Debug)]
+pub struct PartitionView<'a> {
+    buf: &'a [u8],
+    n: usize,
+    offsets: &'a [u8],
+}
+
+impl<'a> PartitionView<'a> {
+    /// Checks the count and the offset array.
+    pub fn parse(buf: &'a [u8]) -> Result<Self> {
+        let mut c = Cursor::new(buf);
+        let n = c.len(buf.len() / (MIN_ENTRY + 4))?;
+        let head = c.pos();
+        let entries_end = buf
+            .len()
+            .checked_sub(4 * n)
+            .filter(|&e| e >= head)
+            .ok_or(Error::Corrupt("index offsets"))?;
+        let view = PartitionView {
+            buf: &buf[..entries_end],
+            n,
+            offsets: &buf[entries_end..],
+        };
+        let mut prev = 0usize;
+        for i in 0..n {
+            let o = view.offset(i);
+            if (i == 0 && o != head)
+                || (i > 0 && o < prev + MIN_ENTRY)
+                || o + MIN_ENTRY > entries_end
+            {
+                return Err(Error::Corrupt("index offsets"));
+            }
+            prev = o;
+        }
+        Ok(view)
+    }
+
+    /// Entries in the partition.
+    pub fn len(&self) -> usize {
+        self.n
+    }
+
+    /// True when the partition has no entry.
+    pub fn is_empty(&self) -> bool {
+        self.n == 0
+    }
+
+    fn offset(&self, i: usize) -> usize {
+        let b = &self.offsets[i * 4..i * 4 + 4];
+        u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize
+    }
+
+    fn cursor(&self, i: usize) -> Cursor<'a> {
+        let mut c = Cursor::new(self.buf);
+        // In bounds: `parse` checked every offset against the entries' end.
+        let _ = c.take(self.offset(i));
+        c
+    }
+
+    /// Entry `i`'s fence, `(last_key, last_ts)`.
+    pub fn fence(&self, i: usize) -> Result<(&'a [u8], u64)> {
+        let mut c = self.cursor(i);
+        let k = c.bytes(MAX_KEY)?;
+        Ok((k, c.u64()?))
+    }
+
+    /// Entry `i`'s block handle, checked to lie in `[lo, hi)`.
+    pub fn handle(&self, i: usize, lo: u64, hi: u64) -> Result<Handle> {
+        let mut c = self.cursor(i);
+        c.bytes(MAX_KEY)?;
+        c.u64()?;
+        Handle::decode(&mut c)?.within(lo, hi)
+    }
+
+    /// Entry `i`, decoded whole, its handle checked to lie in `[lo, hi)`.
+    pub fn meta(&self, i: usize, lo: u64, hi: u64) -> Result<BlockMeta> {
+        let mut c = self.cursor(i);
+        let m = BlockMeta::decode(&mut c)?;
+        m.handle.within(lo, hi)?;
+        Ok(m)
+    }
+
+    /// The first entry whose fence is at or after `(key, ts)`.
+    pub fn find(&self, key: &[u8], ts: u64) -> Result<Option<usize>> {
+        let (mut lo, mut hi) = (0, self.n);
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            let (k, t) = self.fence(mid)?;
+            if cmp_entry(k, t, key, ts) == Ordering::Less {
+                lo = mid + 1;
+            } else {
+                hi = mid;
             }
         }
-        out.push(b);
+        Ok((lo < self.n).then_some(lo))
     }
-    if !c.is_empty() {
-        return Err(Error::Corrupt("index partition length"));
+}
+
+/// Decodes a whole partition, checking that fences ascend and that every block handle lies in
+/// `[lo, hi)`.
+pub fn decode_partition(buf: &[u8], lo: u64, hi: u64) -> Result<Vec<BlockMeta>> {
+    let view = PartitionView::parse(buf)?;
+    let mut out: Vec<BlockMeta> = Vec::with_capacity(view.len());
+    for i in 0..view.len() {
+        let b = view.meta(i, lo, hi)?;
+        if let Some(p) = out.last()
+            && cmp_entry(&p.last_key, p.last_ts, &b.last_key, b.last_ts) != Ordering::Less
+        {
+            return Err(Error::Corrupt("index fences out of order"));
+        }
+        out.push(b);
     }
     Ok(out)
 }
@@ -182,37 +299,71 @@ mod tests {
         let blocks = vec![meta("b", 5), meta("b", 2), meta("d", 9)];
         let mut out = Vec::new();
         encode_partition(&blocks, &mut out);
-        let back = decode_partition(&out).unwrap();
+        let back = decode_partition(&out, 16, 116).unwrap();
         assert_eq!(back, blocks);
         assert!(back[0].continues());
-        fn f(b: &BlockMeta) -> (&[u8], u64) {
-            (b.last_key.as_slice(), b.last_ts)
-        }
-        assert_eq!(find_fence(&back, b"a", 1, f), Some(0));
-        assert_eq!(find_fence(&back, b"b", 9, f), Some(0));
+        let view = PartitionView::parse(&out).unwrap();
+        assert_eq!((view.len(), view.is_empty()), (3, false));
+        assert_eq!(view.find(b"a", 1).unwrap(), Some(0));
+        assert_eq!(view.find(b"b", 9).unwrap(), Some(0));
         assert_eq!(
-            find_fence(&back, b"b", 4, f),
+            view.find(b"b", 4).unwrap(),
             Some(1),
             "a version straddling the edge"
         );
-        assert_eq!(find_fence(&back, b"b", 1, f), Some(2));
+        assert_eq!(view.find(b"b", 1).unwrap(), Some(2));
+        assert_eq!(view.find(b"e", 1).unwrap(), None);
+        assert_eq!(
+            view.handle(2, 16, 116).unwrap(),
+            Handle {
+                offset: 16,
+                len: 100
+            }
+        );
+        fn f(b: &BlockMeta) -> (&[u8], u64) {
+            (b.last_key.as_slice(), b.last_ts)
+        }
+        assert_eq!(find_fence(&back, b"b", 4, f), Some(1));
         assert_eq!(find_fence(&back, b"e", 1, f), None);
         assert_eq!(Handle { offset: 4, len: 6 }.end(), 10);
+        let mut empty = Vec::new();
+        encode_partition(&[], &mut empty);
+        assert!(PartitionView::parse(&empty).unwrap().is_empty());
     }
 
     #[test]
-    fn bad_partitions_are_refused() {
+    fn bad_partitions_and_handles_are_refused() {
         let mut out = Vec::new();
         encode_partition(&[meta("d", 1), meta("b", 1)], &mut out);
-        assert!(decode_partition(&out).is_err());
+        assert!(decode_partition(&out, 0, u64::MAX).is_err());
         let mut out = Vec::new();
         encode_partition(&[meta("b", 1)], &mut out);
+        assert!(
+            decode_partition(&out, 17, u64::MAX).is_err(),
+            "a block before the data"
+        );
+        assert!(
+            decode_partition(&out, 0, 115).is_err(),
+            "a block past the data"
+        );
         out.push(0);
-        assert!(decode_partition(&out).is_err());
+        assert!(PartitionView::parse(&out).is_err());
         let mut m = meta("b", 1);
         m.flags = 4;
         let mut out = Vec::new();
         encode_partition(&[m], &mut out);
-        assert!(decode_partition(&out).is_err());
+        assert!(decode_partition(&out, 0, u64::MAX).is_err());
+        // A huge count in a small buffer is refused before anything is reserved.
+        let mut huge = Vec::new();
+        put_varint(&mut huge, 1 << 40);
+        huge.extend_from_slice(&[0; 64]);
+        assert!(PartitionView::parse(&huge).is_err());
+        let wrap = Handle {
+            offset: u64::MAX - 5,
+            len: 100,
+        };
+        assert!(wrap.within(0, u64::MAX).is_err());
+        assert_eq!(wrap.end(), u64::MAX);
+        assert!(Handle { offset: 20, len: 0 }.within(0, 100).is_err());
     }
 }

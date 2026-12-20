@@ -5,8 +5,8 @@ use crate::block::Block;
 use crate::codec::{self, Opened};
 use crate::entry::{KeyRange, Kind, MAX_KEY, MAX_VALUE, RangeTombstone};
 use crate::error::{Error, Result};
-use crate::index::{self, BlockMeta, Handle};
-use crate::meta::{self, FOOTER_LEN, MAX_TOP_INDEX, OPEN_SUFFIX, SstMeta};
+use crate::index::{self, Handle, PartitionView};
+use crate::meta::{self, FOOTER_LEN, HEADER_LEN, MAX_TOP_INDEX, OPEN_SUFFIX, SstMeta};
 use crate::read::RangeRead;
 use crate::ribbon::{self, Filter};
 use bytes::Bytes;
@@ -64,13 +64,10 @@ pub async fn open<R: RangeRead>(src: &R) -> Result<SstMeta> {
         return Err(Error::TooLarge("top index"));
     }
     let tail_start = object_len.saturating_sub(tail.len() as u64);
-    let m = if top.offset >= tail_start
-        && tail.len() as u64 == object_len.min(u64::from(OPEN_SUFFIX))
-    {
-        let at = (top.offset - tail_start) as usize;
-        SstMeta::open(&tail[at..at + top.len as usize])?
-    } else {
-        SstMeta::open(&read(src, top).await?)?
+    let at = top.offset.checked_sub(tail_start).map(|a| a as usize);
+    let m = match at.and_then(|a| tail.get(a..a + top.len as usize)) {
+        Some(env) => SstMeta::open(env)?,
+        None => SstMeta::open(&read(src, top).await?)?,
     };
     if m.object_len != object_len {
         return Err(Error::Corrupt(
@@ -170,16 +167,13 @@ impl<'m> Sst<'m> {
         else {
             return Ok(None);
         };
-        let blocks = index::decode_partition(&open_bytes(
-            &read(src, m.index[pi].handle).await?,
-            MAX_PARTITION,
-        )?)?;
-        let Some(bi) = index::find_fence(&blocks, key, ts, |b: &BlockMeta| {
-            (b.last_key.as_slice(), b.last_ts)
-        }) else {
+        let part = open_bytes(&read(src, m.index[pi].handle).await?, MAX_PARTITION)?;
+        let view = PartitionView::parse(&part)?;
+        let Some(bi) = view.find(key, ts)? else {
             return Err(Error::Corrupt("index partition and top index disagree"));
         };
-        let data = open_bytes(&read(src, blocks[bi].handle).await?, MAX_BLOCK)?;
+        let handle = view.handle(bi, HEADER_LEN as u64, m.data_end())?;
+        let data = open_bytes(&read(src, handle).await?, MAX_BLOCK)?;
         let mut it = Block::parse(&data)?.iter();
         if !it.seek(key, ts)? {
             return Err(Error::Corrupt("block and fence disagree"));

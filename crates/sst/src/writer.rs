@@ -19,7 +19,7 @@ use std::io::Write;
 
 /// The index partition size a partition is cut at.
 pub const TARGET_INDEX_PARTITION: usize = 32 * 1024;
-/// Distinct keys per filter partition.
+/// Hashes (distinct keys and prefixes) a filter partition is cut at: ≤ 64 KiB at 7.35 bits each.
 pub const FILTER_PARTITION_KEYS: usize = 64 * 1024;
 
 /// How an SST is built.
@@ -35,7 +35,7 @@ pub struct WriterOptions {
     pub block_size: usize,
     /// Encoded size index partitions are cut at.
     pub index_partition: usize,
-    /// Distinct keys per filter partition.
+    /// Hashes (distinct keys and their prefixes) a filter partition is cut at.
     pub filter_keys: usize,
 }
 
@@ -77,7 +77,7 @@ pub struct SstWriter<W: Write, Z: ZoneExtractor> {
     col_buf: Vec<u8>,
     // Index partitions: the one in progress, then the finished ones (offsets relative).
     part: Vec<u8>,
-    part_count: usize,
+    part_offsets: Vec<u32>,
     index_buf: Vec<u8>,
     index: Vec<IndexPart>,
     // Filter partitions: the one in progress, then the finished ones (offsets relative).
@@ -127,7 +127,7 @@ impl<W: Write, Z: ZoneExtractor> SstWriter<W, Z> {
             scratch: Vec::new(),
             col_buf: Vec::with_capacity(if ncols > 0 { 64 } else { 0 }),
             part: Vec::new(),
-            part_count: 0,
+            part_offsets: Vec::new(),
             index_buf: Vec::new(),
             index: Vec::new(),
             ribbon: ribbon::Scratch::default(),
@@ -151,6 +151,7 @@ impl<W: Write, Z: ZoneExtractor> SstWriter<W, Z> {
             + self.sealed.capacity()
             + self.scratch.capacity()
             + self.part.capacity()
+            + self.part_offsets.capacity() * 4
             + self.index_buf.capacity()
             + self.filter_buf.capacity()
             + self.ribbon.held()
@@ -204,7 +205,7 @@ impl<W: Write, Z: ZoneExtractor> SstWriter<W, Z> {
 
     /// Adds a range tombstone, in any order relative to entries.
     pub fn add_tombstone(&mut self, t: RangeTombstone) -> Result<()> {
-        if t.start >= t.end || t.end.len() > MAX_KEY {
+        if t.start >= t.end || t.start.len() > MAX_KEY || t.end.len() > MAX_KEY {
             return Err(Error::Corrupt("range tombstone bounds"));
         }
         let bytes = t.start.len() + t.end.len() + 8;
@@ -256,8 +257,8 @@ impl<W: Write, Z: ZoneExtractor> SstWriter<W, Z> {
         self.open.min_ts = u64::MAX;
         self.open.max_ts = 0;
         self.block.reset();
+        self.part_offsets.push(self.part.len() as u32);
         meta.encode(&mut self.part);
-        self.part_count += 1;
         if self.part.len() >= self.opts.index_partition {
             self.flush_index(meta.last_key, meta.last_ts);
         } else {
@@ -268,8 +269,12 @@ impl<W: Write, Z: ZoneExtractor> SstWriter<W, Z> {
 
     fn flush_index(&mut self, last_key: Vec<u8>, last_ts: u64) {
         self.scratch.clear();
-        put_varint(&mut self.scratch, self.part_count as u64);
+        put_varint(&mut self.scratch, self.part_offsets.len() as u64);
+        let head = self.scratch.len() as u32;
         self.scratch.extend_from_slice(&self.part);
+        for o in &self.part_offsets {
+            self.scratch.extend_from_slice(&(head + o).to_le_bytes());
+        }
         let offset = self.index_buf.len() as u64;
         let payload = std::mem::take(&mut self.scratch);
         codec::seal(
@@ -287,11 +292,11 @@ impl<W: Write, Z: ZoneExtractor> SstWriter<W, Z> {
             handle: Handle { offset, len },
         });
         self.part.clear();
-        self.part_count = 0;
+        self.part_offsets.clear();
     }
 
     fn add_filter_key(&mut self, key: &[u8]) -> Result<()> {
-        if self.filter_keys == self.opts.filter_keys {
+        if self.filter_keys > 0 && self.ribbon.hashes.len() >= self.opts.filter_keys {
             self.flush_filter();
         }
         if self.filter_keys == 0 {
@@ -341,7 +346,7 @@ impl<W: Write, Z: ZoneExtractor> SstWriter<W, Z> {
         if !self.block.is_empty() {
             self.flush_block(false)?;
         }
-        if self.part_count > 0 {
+        if !self.part_offsets.is_empty() {
             self.flush_index(last_key.clone(), self.open.last_ts);
         }
         self.open.last_key.clone_from(&last_key);

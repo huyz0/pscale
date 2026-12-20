@@ -5,6 +5,7 @@
 use crate::entry::KeyRange;
 use crate::error::{Error, Result};
 use crate::index::{self, BlockMeta};
+use crate::meta::HEADER_LEN;
 use crate::read::RangeRead;
 use crate::reader::{MAX_BLOCK, MAX_PARTITION, Sst, open_bytes};
 use crate::zone::{ZonePred, may_match};
@@ -18,6 +19,8 @@ pub const GAP_BOUNDS: (u64, u64) = (64 * 1024, 4 * 1024 * 1024);
 pub const MAX_READ: u64 = 4 * 1024 * 1024;
 /// The default reads in flight per round.
 pub const DEFAULT_WINDOW: usize = 4;
+/// The most reads in one round: a round holds at most this many × [`MAX_READ`] bytes.
+pub const MAX_WINDOW: usize = 16;
 
 /// What a scan wants from one SST.
 #[derive(Clone, Debug)]
@@ -33,7 +36,7 @@ pub struct ScanSpec {
     pub no_older_overlap: bool,
     /// Coalescing gap, clamped to [`GAP_BOUNDS`].
     pub gap: u64,
-    /// Reads per round, at least one.
+    /// Reads per round, clamped to `1..=MAX_WINDOW`.
     pub window: usize,
 }
 
@@ -133,7 +136,7 @@ impl Scan {
     /// Plans the scan: one round reads the index partitions overlapping the range (in windows),
     /// then the data reads are coalesced. A range outside the SST or its clip makes no read.
     pub async fn plan<R: RangeRead>(sst: &Sst<'_>, src: &R, spec: &ScanSpec) -> Result<Scan> {
-        let window = spec.window.max(1);
+        let window = spec.window.clamp(1, MAX_WINDOW);
         let range = spec.range.intersect(&sst.clip);
         let m = sst.meta;
         let mut reads = Vec::new();
@@ -169,7 +172,11 @@ impl Scan {
                     if b.len() != h.len as usize {
                         return Err(Error::Corrupt("short range read"));
                     }
-                    let blocks = index::decode_partition(&open_bytes(&b, MAX_PARTITION)?)?;
+                    let blocks = index::decode_partition(
+                        &open_bytes(&b, MAX_PARTITION)?,
+                        HEADER_LEN as u64,
+                        m.data_end(),
+                    )?;
                     let lo = index::find_fence(&blocks, &range.start, u64::MAX, |b: &BlockMeta| {
                         (b.last_key.as_slice(), b.last_ts)
                     })
@@ -279,6 +286,32 @@ mod tests {
             flags,
             zones: vec![z],
         }
+    }
+
+    #[test]
+    fn windows_are_clamped() {
+        let mut spec = ScanSpec::new(KeyRange::all(), 1);
+        spec.window = 1_000;
+        let meta = crate::meta::SstMeta {
+            object_len: 52,
+            entries: 0,
+            data_bytes: 0,
+            min_key: vec![],
+            max_key: vec![],
+            min_ts: 0,
+            max_ts: 0,
+            codec: crate::codec::Codec::None,
+            boundary_len: 0,
+            prefix_lens: vec![],
+            zone_cols: vec![],
+            index: vec![],
+            filters: vec![],
+            tombstones: vec![],
+        };
+        let obj = crate::read::MemObject(Bytes::new());
+        let scan = pollster::block_on(Scan::plan(&Sst::new(&meta), &obj, &spec)).unwrap();
+        assert_eq!(scan.window, MAX_WINDOW);
+        assert!(scan.reads().is_empty());
     }
 
     #[test]

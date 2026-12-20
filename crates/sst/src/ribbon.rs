@@ -266,6 +266,11 @@ mod tests {
         assert_ne!(key_hash(b"ab"), prefix_hash(b"ab"));
     }
 
+    const GOLDEN_M: usize = 311;
+    const GOLDEN_SEED: u32 = 112;
+    const GOLDEN_CRC: u32 = 1_738_527_929;
+    const GOLDEN_PREFIX_HASH: u64 = 10_925_675_906_490_288_515;
+
     #[test]
     fn a_seed_that_fails_is_retried_and_the_table_grows() {
         // 300 keys cannot band in 128 slots under any seed: the builder must try its seeds, then
@@ -283,6 +288,15 @@ mod tests {
             f.seed
         );
         assert!(s.held() > 0);
+        // Golden: pins the seeded hash path and the prefix domain, which the checked-in
+        // fixture (seed 0, whole keys) does not reach.
+        let got = (
+            f.m,
+            f.seed,
+            crate::codec::crc32c(&[&out]),
+            prefix_hash(b"db1/"),
+        );
+        assert_eq!(got, (GOLDEN_M, GOLDEN_SEED, GOLDEN_CRC, GOLDEN_PREFIX_HASH));
     }
 
     #[test]

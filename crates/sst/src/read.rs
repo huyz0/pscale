@@ -21,19 +21,12 @@ pub trait RangeRead: Sync {
     /// The last `len` bytes, or the whole object if it is shorter.
     fn read_suffix(&self, len: u32) -> impl Future<Output = Result<Bytes, Self::Error>> + Send;
 
-    /// Several ranges in one round; an implementation issues them in parallel.
+    /// Several ranges in one round. Required, so an implementation decides how they run: a
+    /// real one issues them in parallel, since a scan's round is one round trip only then.
     fn read_ranges(
         &self,
         ranges: &[(u64, u32)],
-    ) -> impl Future<Output = Result<Vec<Bytes>, Self::Error>> + Send {
-        async move {
-            let mut out = Vec::with_capacity(ranges.len());
-            for &(o, l) in ranges {
-                out.push(self.read_range(o, l).await?);
-            }
-            Ok(out)
-        }
-    }
+    ) -> impl Future<Output = Result<Vec<Bytes>, Self::Error>> + Send;
 }
 
 /// A read past the end of an in-memory object.
@@ -67,6 +60,14 @@ impl RangeRead for MemObject {
     async fn read_suffix(&self, len: u32) -> Result<Bytes, OutOfBounds> {
         let n = self.0.len().min(len as usize);
         Ok(self.0.slice(self.0.len() - n..))
+    }
+
+    async fn read_ranges(&self, ranges: &[(u64, u32)]) -> Result<Vec<Bytes>, OutOfBounds> {
+        let mut out = Vec::with_capacity(ranges.len());
+        for &(o, l) in ranges {
+            out.push(self.read_range(o, l).await?);
+        }
+        Ok(out)
     }
 }
 

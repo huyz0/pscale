@@ -102,7 +102,13 @@ fn blocks_respect_their_size_and_the_boundary_prefix() {
     let mut seen = 0;
     for p in &m.index {
         let part = reader_bytes(&obj, p.handle.offset, p.handle.len);
-        for b in index::decode_partition(codec::open(&part, 1 << 22).unwrap().bytes()).unwrap() {
+        for b in index::decode_partition(
+            codec::open(&part, 1 << 22).unwrap().bytes(),
+            16,
+            m.data_end(),
+        )
+        .unwrap()
+        {
             let env = reader_bytes(&obj, b.handle.offset, b.handle.len);
             let opened = codec::open(&env, 1 << 22).unwrap();
             let payload = opened.bytes();

@@ -112,6 +112,22 @@ impl SstSet {
         if self.heat.len() > MAX_HEAT_HINTS {
             return Err(Error::TooLarge("over 64 heat hints"));
         }
+        let ranges = self
+            .ssts
+            .iter()
+            .map(|s| &s.clip)
+            .chain(self.heat.iter().map(|h| &h.range));
+        let long_range = ranges
+            .into_iter()
+            .any(|r| r.start.len() > MAX_KEY || r.end.as_ref().is_some_and(|e| e.len() > MAX_KEY));
+        if long_range
+            || self
+                .drops
+                .iter()
+                .any(|d| d.start.len() > MAX_KEY || d.end.len() > MAX_KEY)
+        {
+            return Err(Error::TooLarge("a key over 8 KiB"));
+        }
         let mut p = vec![SET_VERSION];
         put_varint(&mut p, self.ssts.len() as u64);
         let mut top = Vec::new();
