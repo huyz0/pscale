@@ -9,6 +9,7 @@ memory as pure cache, and **one multi-threaded process per node**.
 - [docs/proposal.md](docs/proposal.md): the proposal: design, decisions, open questions, roadmap.
 - [docs/design/txlog-and-buckets.md](docs/design/txlog-and-buckets.md): v0.2 commit path, buckets plus a per-node Raft txlog.
 - [docs/design/az-safety-and-reliability.md](docs/design/az-safety-and-reliability.md): v0.3, surviving an AZ loss plus one node, partitions, gray failure, corruption, deploys.
+- [docs/design/acid.md](docs/design/acid.md): v0.5, full ACID with Postgres semantics, and what OceanBase teaches.
 - [docs/decisions.md](docs/decisions.md): v0.4, every open question decided, with evidence and what would reopen it.
 - [docs/research/](docs/research/README.md): the evidence: TiDB, CockroachDB, Aurora, Aurora DSQL,
   Neon, FoundationDB/CloudKit, DynamoDB, Spanner, SlateDB, Turso and more.

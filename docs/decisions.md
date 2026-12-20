@@ -24,6 +24,8 @@ page, `[mem]` background knowledge not re-checked, `[est]` my arithmetic.
 | OQ-11 | Buckets are sized by bytes and load, not member count. **Each node keeps at least 32 buckets**; at most 1,024 members (oss ceiling) |
 | OQ-12 | Recovery after AZ+1 is adopted on the intersection argument below. The TLA+ model in M1 verifies it; it does not decide it |
 | OQ-13 | Accepted: about $12k–$24k a month for four cross-AZ copies compressed ($48k uncompressed) |
+| OQ-15 | A witness layout (2 + 2 voters + 1 arbitration member) is a cheaper durability setting, `az_witness`; the default stays `az_plus_one` |
+| OQ-16 | SERIALIZABLE is Postgres's own SSI within a txlog group; across groups, timestamp-ordered serializability (CockroachDB-style), documented as aborting in different cases |
 | OQ-14 | **No dedicated log nodes by default.** Endurance cost is negligible at the estimated rates; the role stays a setting |
 
 ## Detail
@@ -282,3 +284,31 @@ an old leader that returns, and survivors whose logs differ in length.
 deployments with very high write rates.
 
 **Reopen if:** in M5, log writes exceed 10% of the device's daily write budget.
+
+### OQ-15: a witness replica to cut log copies
+
+**Evidence:** OceanBase's arbitration member votes in leader election and membership changes,
+never accepts log entries and cannot lead; layouts 2F+1A and 4F+1A; after `arbitration_timeout`
+(5 s) a group that lost half its full replicas degrades its quorum
+([research/oceanbase.md](research/oceanbase.md) §5.2) `[src]`.
+
+**Decision:** offer `txlog.durability = az_witness`: 2 log voters in each of two AZs and one
+witness in the third. Majority is 3 of 5, so a commit needs 3 of the 4 log voters, at least one
+in the other log AZ: **2 cross-AZ copies per commit instead of 4**. It survives any one AZ
+(losing a log AZ leaves 2 log voters + the witness, a majority whose log holds every commit), but
+not AZ+1, so `az_plus_one` stays the default. Cheaper than `az_plus_one`, safer than `az` against
+a single node loss during an AZ outage of the witness AZ.
+
+**Reopen if:** M0 shows cross-AZ log traffic is a top-3 cost line.
+
+### OQ-16: SERIALIZABLE across txlog groups
+
+**Decision:** within a group, run Postgres's SSI algorithm unchanged (all the group's
+transactions are on one leader). Across groups, which only large databases reach, use
+serializable timestamp ordering with a timestamp cache and read refresh (CockroachDB's
+approach); it is serializable but aborts in different situations than Postgres's SSI.
+Documented as a known difference, never as a downgrade. Details in
+[design/acid.md](design/acid.md) §4.
+
+**Reopen if:** an ORM's or driver's test suite depends on Postgres's exact SSI abort pattern
+across what pscale splits into groups.
