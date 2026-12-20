@@ -1,6 +1,6 @@
 # Storage format: query S3 data without downloading it
 
-**Status:** proposal v0.6, 2026-12-20.
+**Status:** proposal v0.6, 2026-12-20; §2 encryption revised by the architecture review (OQ-31).
 **Asked for by Huy:** "if we store data in S3 as primary, how do we avoid downloading all data to
 disk before we can query? Should we redesign the Postgres data file so it can be downloaded by
 page, with something like a bloom filter to know where data is, or some kind of centroid?"
@@ -132,11 +132,20 @@ them, as do object-storage systems (pstore segments, Quickwit splits, ClickHouse
 - **Always on, with per-database keys** ([requirements](../requirements.md) NFR-X2). Blocks never
   span databases, so one key covers one block. Txlog records on NVMe, memtables spilled to NVMe
   and NVMe cache entries are encrypted under the same database key.
-- **Nonces are derived, not random**: from (SST id, block offset) for blocks and from (group,
-  log index) for log records. Each pair is used once per key, and a zone replica that builds
-  the same SST locally gets the same ciphertext, so its SHA-256 check (OQ-21) still matches.
-- Compression dictionaries are trained per database, never shared across tenants, so one
-  tenant's data cannot shape another's compressed bytes.
+- **Keys and nonces never repeat (OQ-31):** each SST has its own key, HKDF(database key,
+  SST id), and a block's nonce is its offset. The SST id is 128 random bits chosen by the
+  folding leader, named in the logged fold record and PUT with `If-None-Match: *`, so it is never
+  reused, and a zone replica that builds the same SST locally gets the same ciphertext and still
+  matches the SHA-256 (OQ-21). Each log entry has its own key, HKDF(database key, group ‖ term ‖
+  index), and a record's nonce is its ordinal in the entry: a Raft overwrite of an index in a new
+  term gets a new key. The earlier (group, log index) nonce repeated in both of those cases.
+- **Metadata is encrypted too:** fence pointers, index partitions, Ribbon filters, zone maps,
+  the footer's key range and dictionaries are encrypted under the database key; only ids,
+  lengths, timestamps and checksums stay clear. Block AEAD associated data binds (db_id,
+  table_id, sst_id, offset, format, key version). See [security](security.md) §3.
+- Compression dictionaries are trained only for databases over 64 MiB, stored inside their SSTs,
+  and never shared across tenants, so one tenant's data cannot shape another's compressed
+  bytes.
 
 ## 3. What is in an SST, and what is not
 

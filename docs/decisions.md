@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.6, 2026-12-20. Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.7, 2026-12-20. Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -41,6 +41,16 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-27 | Distributed queries scatter fragments with pushdown and gather at a root in v1; hash-repartition joins come later, on measurements |
 | OQ-28 | Leader placement: `leader_az` per dedicated database; follow-the-writes on for groups dominated by one dedicated database, off for pooled groups; both under a 40%-per-AZ leader cap |
 | OQ-29 | The requirement baseline is [requirements.md](requirements.md) v1.1: functional and non-functional rows with priorities and checks; PL/pgSQL, triggers and RLS move to v1; tiered transaction limits; R7 split by cache state |
+| OQ-30 | The high-level architecture is [architecture.md](architecture.md) v1.1: nine crate layers with no upward edge, one source of truth per mapping, whole nodes buildable N times in one process |
+| OQ-31 | Keys: cell key → bucket key → database key; per-SST and per-log-entry subkeys (the entry key includes the Raft term); random 128-bit SST ids; metadata encrypted; MACs on metadata objects |
+| OQ-32 | Node certificates from ACM Private CA (≤ 24 h) with signed admission records; Raft `from` bound to membership; a compromised node's reach is stated as its cell |
+| OQ-33 | Crypto-shredding deletes the only wrapped key from an unversioned key-store bucket; Object Lock only on segments, manifests and config; children pin their parent's key |
+| OQ-34 | Cost budgets: steady means ≤ 0.5 PUT/s and ≤ 10 GET/s per node, with 100 and 2,000 as time-boxed bursts; fold age ≥ 15 min; prefix-cut pooled compaction; history ≤ 0.5× live; hash-prefixed keys; compute in the model |
+| OQ-35 | Availability is measured in bad group-minutes; crash recovery is budgeted at ≤ 2.5 s p99 with no lease wait on the crash path |
+| OQ-36 | At most 2 led groups per node; each AZ at ≤ 60% steady use until M3 measures leader share; the 40%-per-AZ cap applies only with 3 healthy AZs |
+| OQ-37 | The cell is in the endpoint; `db_id` = cell ‖ per-cell counter allocated in blocks by CAS; projects pinned to a cell; `CREATE DATABASE` is a saga; meta ranges map keys to buckets, the manifest maps buckets to groups |
+| OQ-38 | Containment in one process: `panic = "unwind"`, staged apply, bucket quarantine, crash-loop breaker, query-of-death blocking; during an S3 outage folds go local and membership freezes |
+| OQ-39 | Testing: `pscale-sim` owns time, spawning, pools, entropy and I/O; whole nodes in one simulated process; fault matrix; S3 fake conformance against real S3; an oracle per layer |
 
 ## Detail
 
@@ -546,7 +556,9 @@ for more than 3 of its 22 queries, or spills make them more than 10× slower tha
 leaders of its groups, and follow-the-writes is off for them. Follow-the-writes (move the leader
 to an AZ that originates more than 60% of the group's writes over 10 minutes, 30 minute
 hold-down) is a group setting, **on** for groups whose load is mostly one dedicated database
-and **off** for pooled groups. Both yield to a cap of 40% of a cell's group leaders in any AZ.
+and **off** for pooled groups. Both yield to a cap of 40% of a cell's group leaders in any AZ
+while all three AZs are healthy; with one AZ lost the cap cannot hold (each survivor carries
+50%), and the per-node cap of OQ-36 governs instead.
 Moves are planned leadership transfers that drain, so they abort nothing.
 
 **Evidence:** CockroachDB lease preferences and Spanner leader regions `[mem]`; a pooled group's
@@ -571,3 +583,169 @@ tagged there.
 
 **Reopen if:** a driver or ORM suite (FR-W8, FR-D9) cannot reach its 2% ceiling without a
 feature marked v1.x, v2 or No; that feature then moves up.
+
+### OQ-30: the high-level architecture
+
+**Decision:** [architecture.md](architecture.md) v1.1 is the system map. Crates sit in nine
+layers with downward edges only: foundations (`pscale-core`, `pscale-sim`, `pscale-clock`), I/O,
+storage, log consumers (`pscale-fold`, `pscale-replica`), transactions, placement and metadata,
+SQL, front, node. The 2PC coordinator lives in `pscale-exec`; `pscale-txn` reaches other groups
+only through a `ParticipantResolver` trait that `pscale-node` implements. `pscale-node` is a
+library with no process globals, so the simulator can build N nodes in one process. Every
+mapping has one source of truth (architecture §3.1).
+
+**Evidence:** five independent reviews of v1.0 (architecture §13): the chief architect found
+upward edges from txn to placement and from placement to txn, an HLC in the wrong layer, and
+node roles without crates; the chief QA found the simulator could not reach across layers 3–7
+`[design]`.
+
+**Reopen if:** a crate in M1–M4 needs an upward edge that a trait cannot remove, or a node role
+appears that has no crate.
+
+### OQ-31: keys, nonces and metadata integrity
+
+**Decision:** a three-level key hierarchy (cell key in KMS → bucket key → database key). SST
+blocks use a per-SST key HKDF(DEK, sst_id) with the block offset as nonce; SST ids are 128
+random bits named in the fold record and PUT with `If-None-Match: *`. Log records use a
+per-entry key HKDF(DEK, group ‖ term ‖ index) with the record ordinal as nonce. Fence pointers,
+indexes, filters, zone maps, footer key ranges and dictionaries are encrypted; only ids, lengths,
+timestamps and checksums stay clear. Manifests, directory, project, config and membership
+records carry MACs under a cell integrity key, and readers refuse an epoch rollback.
+
+**Evidence:** v1.0's (group, log index) nonce repeats when Raft overwrites an uncommitted index
+in a new term, and when one entry batches several records of one database; GCM nonce reuse
+leaks the XOR of plaintexts and the authentication key `[mem]`. Both the architect and security
+reviewers found it independently `[design]`. KMS calls per bucket open scale with nodes; per
+database they reach the account quota in a wake storm (cost review) `[est]`.
+
+**Reopen if:** a path is found that cannot derive a unique nonce (then AES-GCM-SIV), or
+encrypting index and filter partitions costs more than 5% of cold-read latency in M2.
+
+### OQ-32: node identity and blast radius
+
+**Decision:** node certificates from ACM Private CA, ≤ 24 h, renewed at 12 h; a node joins only
+with a signed admission record in the cell membership record. A Raft message's `from` must
+equal the certificate's node id and be in the group's configuration. Lifeguard rate-limits
+accusations. The documented blast radius of a compromised node is its **cell**; every unwrap
+carries `{cell, bucket}` encryption context so CloudTrail shows it. Compaction runs only on the
+bucket's leader or zone replicas, and log-only voters hold no keys while they only vote.
+
+**Evidence:** the node IAM role can unwrap any bucket key and GET any object; group membership
+changes too fast for IAM or KMS grants to follow (security review) `[design]`. A private CA is a
+managed dependency like KMS, not a pscale control plane `[mem]`.
+
+**Reopen if:** a customer needs a radius smaller than a cell without a dedicated cell; then a
+key broker that checks placement before unwrapping is designed.
+
+### OQ-33: crypto-shredding
+
+**Decision:** wrapped database and bucket keys live in a per-cell key-store bucket that is
+unversioned and has no Object Lock; deleting a database's wrapped key there is the shred.
+Object Lock covers only txlog segments, manifests and config records for the PITR window, and
+the data bucket expires noncurrent versions after ≤ 30 days. A branch or PITR child pins its
+parent's key; the parent is shredded only after the last child is rewritten or dropped.
+
+**Evidence:** with versioning and Object Lock on every object, the wrapped key survives
+deletion; AWS KMS key deletion waits at least 7 days `[mem]`; branches reference the parent's
+SSTs (security review) `[design]`. Locking only segments, manifests and config is what
+[AZ safety](design/az-safety-and-reliability.md) already said, and it keeps history bounded
+(cost review) `[design]`.
+
+**Reopen if:** a compliance regime requires Object Lock on all data objects; then shredding
+moves to per-period bucket keys.
+
+### OQ-34: cost budgets
+
+**Decision:** NFR-E5 is restated as steady-state means of ≤ 0.5 PUT/s and ≤ 10 GET/s per node,
+with 100 PUT/s and 2,000 GET/s kept only as burst ceilings of ≤ 10 min (recovery, warm-up).
+Folds trigger on bytes or the group memtable cap, and on age only at ≥ 15 min. Pooled SSTs are
+cut at database prefixes (8–32 MiB), L0 is tiered, and write amplification ≤ 10 is gated in M5.
+History is ≤ 0.5× live bytes at 7 days. S3 keys start with a 2-byte hash of their bucket or group
+id. Compute is in the cost model, with ≤ $0.01 per idle database-month (NFR-E6); nodes are sized
+by active load.
+
+**Evidence:** 1 PUT/s per node across 10k nodes is about $130k a month and 1 GET/s about $10.4k,
+so the old budgets allowed $34M a month; a 5 s fold age costs about $518k a month against $2.9k
+at 15 min; compute is about 95% of the reference cluster's bill (cost review) `[est]`.
+
+**Reopen if:** M5 measures steady requests above the means at the reference load, or a 15 min
+fold age keeps NVMe log retention above its budget.
+
+### OQ-35: availability indicator and recovery budget
+
+**Decision:** NFR-A1's indicator is 1 − bad group-minutes / total group-minutes, with a
+separate page when any group is bad for more than 30 s. Node-crash recovery is budgeted at
+≤ 2.5 s p99: heartbeat 150 ms, election timeout randomised over [1.05 s, 2.1 s), a lease of
+0.9 s from the heartbeat send, and no lease wait on the crash path. Only AZ + 1 recovery waits
+out a lease.
+
+**Evidence:** with "any group bad spoils the minute", 0.15–0.3 node crashes a day across 10,000
+nodes spend the 4.3-minute monthly budget alone; raft-rs randomises the timeout over
+[et, 2·et) (reliability review) `[est]`/`[mem]`.
+
+**Reopen if:** M7's game days measure crash recovery above 2.5 s p99, or spurious elections
+above one per group per day at a 1.05 s timeout.
+
+### OQ-36: leader concentration
+
+**Decision:** election and rebalancing enforce at most 2 led groups per node, choosing among
+both surviving zone replicas and both log-only voters by load. Each AZ is provisioned at ≤ 60%
+steady use until M3 measures the leader's share of node load; a simulator check holds max node
+CPU ≤ 90% after losing any one AZ. OQ-28's 40%-per-AZ cap applies only with three healthy AZs.
+
+**Evidence:** after an AZ loss, preferring the warm zone replica leaves two candidates per
+orphaned group, so some nodes lead three groups; at 67% steady with a leader share of 0.6 such a
+node reaches ~147% (reliability review) `[est]`.
+
+**Reopen if:** M3 measures the leader share below 0.4, which would allow 67% per AZ again.
+
+### OQ-37: metadata bootstrap
+
+**Decision:** the cell is part of the endpoint (hostname or SNI), so a connection never needs the
+global directory, which is read only by create, rename and move. `db_id` is cell id (16 bits) ‖
+a per-cell counter (48 bits) allocated in blocks of 1,024 by a CAS. A project is pinned to one
+cell and its roles and policy live in `/sys/project/{id}`, colocated with the directory. Meta
+ranges map key spans to `bucket_id`; the manifest's `owner_group` maps a bucket to its group;
+rendezvous is only a hint. `CREATE DATABASE` is a saga: catalog first, then the directory entry;
+an unpublished `db_id` is GC'd.
+
+**Evidence:** with ten cells behind one load balancer, 90% of connections land in the wrong cell;
+a full directory is ~1 GB per node (cost review) `[est]`. v1.0 named three truths for bucket →
+group and a cross-group write in `CREATE DATABASE` (architect review) `[design]`.
+
+**Reopen if:** customers need to move a database between cells without changing its endpoint;
+then a global redirect is designed.
+
+### OQ-38: containment in one shared process
+
+**Decision:** build with `panic = "unwind"`. Records are validated before they are proposed and
+applied into staged batches; a panic in apply quarantines that bucket on that node; two restarts
+at the same (group, LSN) skip and quarantine. The gateway fingerprints statements and blocks one
+that kills two executors within 10 min. Depth caps, large-stack parse threads, `try_reserve`,
+regex step budgets and CTE caps close the abort paths. During an S3 outage, folds are written to
+NVMe as "local, pending upload", and membership changes freeze with an alert at 5/6.
+
+**Evidence:** the leader and both zone replicas apply the same record deterministically, so a
+poison record kills all three AZs and then crash-loops; the 256 MiB memtable cap filled in 2–3
+minutes, far short of NFR-O6's 30 minutes (reliability review) `[est]`. Stack overflow, C aborts
+and allocator OOM do not unwind (security review) `[mem]`.
+
+**Reopen if:** M7 shows an outage longer than 30 min with a node loss during it; then Raft-only
+membership changes, with S3 used only by recovery, are designed and verified in TLA+.
+
+### OQ-39: test strategy
+
+**Decision:** [design/test-strategy.md](design/test-strategy.md). `pscale-sim` owns clocks,
+spawning, thread pools, entropy, network, file system, object store, KMS and CA, with a
+one-threaded deterministic scheduler; a tree check refuses the raw calls elsewhere. Whole nodes
+run N to a process with SQL in. A fault matrix names a scenario per row. One conformance suite
+holds the S3 fake to real S3. Each layer has its own oracle, and TLA+ models are checked against
+simulator traces. Latency targets are split into exact structural gates and labelled hardware
+measurements.
+
+**Evidence:** chief-QA review: Tokio scheduling, randomness and three third-party crates with
+their own threads made seeds irreproducible; a simulated p99 only echoes its input distribution
+`[design]`; MinIO already diverged from S3 on `If-None-Match: *` (OQ-8) `[src]`.
+
+**Reopen if:** two runs of one seed of the 6-node Elle scenario differ in M1, or the full
+simulation cannot reach 10⁴ seeds a night within ~200 core-hours.

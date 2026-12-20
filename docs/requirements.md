@@ -1,6 +1,6 @@
 # pscale: requirements
 
-**Status:** v1.1, 2026-12-20. This is the full list of what pscale must do (functional) and how
+**Status:** v1.2, 2026-12-20. This is the full list of what pscale must do (functional) and how
 well it must do it (non-functional). Each requirement has a priority, a comparison with the
 field, and the check that proves it. v1.0 was reviewed by two independent reviewers, one on
 Postgres compatibility and one on systems feasibility. Their 58 findings were decided and folded
@@ -261,7 +261,7 @@ published in [nonfunctional-benchmarks.md](research/nonfunctional-benchmarks.md)
 
 | ID | Target | Pri | Beats or matches | Check |
 |---|---|---|---|---|
-| NFR-A1 | **99.99%** monthly availability per region (R5). The indicator: ≥ 1 probe transaction per txlog group per minute. A minute is bad if any group's probe fails or takes more than 5 s | v1 | matches Aurora, DSQL, AlloyDB, CRDB; beats Neon's 99.95% | production probes |
+| NFR-A1 | **99.99%** monthly availability per region (R5). The indicator: ≥ 1 probe transaction per txlog group per minute; a group-minute is bad if its probe fails or takes more than 5 s, and availability = 1 − bad group-minutes / total group-minutes. Any group bad for more than 30 s pages (OQ-35) | v1 | matches Aurora, DSQL, AlloyDB, CRDB; beats Neon's 99.95% | production probes |
 | NFR-A2 | **AZ loss:** writes and default linearizable reads are held, not failed, for ≤ 5 s p99 per bucket. Explicit stale and bounded-staleness reads continue with no errors. This requires an election timeout ≤ 1.5 s and a leader lease ≤ 1.2 s, and replicas hold reads during an election instead of returning `57P03` after `zone_read_wait` | v1 | Aurora ~30 s `[mem]`; OceanBase < 8 s | simulator scenario, then the M7 game day |
 | NFR-A3 | **AZ loss plus one more node:** RPO 0; writes return within ≤ 30 s p99 | v1 | Aurora survives the loss of 2 of 6 copies, for durability | M1 TLA+ model (OQ-12), simulator, M7 |
 | NFR-A4 | **Node loss:** RPO 0; writes return within ≤ 5 s p99; a replacement node serves traffic within 60 s | v1 | Aurora crash restart < 60 s | simulator, M7 |
@@ -269,6 +269,7 @@ published in [nonfunctional-benchmarks.md](research/nonfunctional-benchmarks.md)
 | NFR-A6 | **Rolling upgrade.** Write pause ≤ 2 s per group, measured from the leader-transfer request. 0 unpinned sessions broken by upgrades of executor nodes. When gateways restart, or sessions are pinned, ≤ 1% of sessions fail their first statement after reconnecting (OQ-24). Transactions older than `drain_timeout` abort under FR-X2 | v1 | Aurora blue/green < 1 min `[mem]` | M7 |
 | NFR-A7 | **Durability settings, stated per mode:** `az_plus_one` (default) gives NFR-A2 and A3. `az` survives the loss of one AZ or one node with RPO 0. `az_witness` survives one AZ with RPO 0, holds writes for ≤ 5 s plus an election, and can lose data if another loss follows while degraded (OQ-15) | v1 | — | simulator scenario per mode |
 | NFR-A8 | **Two AZs lost:** RPO ≤ the segment window (≤ 5 s), after an explicit operator decision | v1 | — | drill |
+| NFR-A9 | **Per-node blast radius:** a node leads ≤ 1 group in steady state and ≤ 2 after an AZ loss, holds ≤ 3 applier seats and ≤ 6 voter seats. A poison record quarantines one bucket, never a process; a statement that kills two executors is blocked (OQ-36, OQ-38) | v1 | — | simulator placement check and poison-record scenario |
 
 ### 3.2 Durability and recovery points (NFR-D)
 
@@ -312,10 +313,11 @@ group-commit window is ≤ 0.5 ms.
 | ID | Target | Pri | Beats or matches | Check |
 |---|---|---|---|---|
 | NFR-E1 | **An idle database makes 0 S3 requests, holds 0 RAM and runs 0 tasks** (R3, idle as defined in §0). The timer wheel, GC, expiry and key rotation are node-level sweeps whose requests scale with nodes and bytes | v1 | others bill storage plus resume | M5 gate: N idle databases for 24 h, including ones with jobs not yet due |
-| NFR-E2 | Storage cost of live data ≤ $0.03 per GB-month (S3 plus overhead, compressed). History kept for PITR is a separate line, ≤ $0.03 per GB-month of retained log and versions, with 7 days as the default | v1 | $0.20–0.50 elsewhere | the cost model, checked in M5 |
+| NFR-E2 | Storage cost of live data ≤ $0.03 per GB-month (S3 storage bytes including metadata and space amplification, compressed; request costs are their own line). History kept for PITR is a separate line, ≤ $0.03 per GB-month of retained log and versions, with 7 days as the default, and its volume ≤ 0.5× live bytes at 7 days (OQ-34) | v1 | $0.20–0.50 elsewhere | the cost model, checked in M5 |
 | NFR-E3 | Metering per database in request units, every minute (FR-M7); 0 when idle | v1 | DSQL, CRDB, TiDB | gate |
 | NFR-E4 | A new node serves traffic ≤ 60 s after it starts. Scale-in moves no data | v1 | — | M7 |
-| NFR-E5 | **Hardware and transfer budgets:** per node, ≤ 100 S3 PUT/s and ≤ 2,000 S3 GET/s in steady state. Cross-AZ transfer ≤ the OQ-13 budget, with log compression ≥ 1.5× and `zone_spill` off. NVMe log writes ≤ 10% of the drive's daily write budget, with the device ≤ 64% full (OQ-14). Zone-replica memory ≤ 1.5 GiB per node. Each AZ at ≤ 67% steady utilisation ([AZ safety](design/az-safety-and-reliability.md) §4) | v1 | — | M5 gates |
+| NFR-E5 | **Hardware and transfer budgets:** per node, steady-state means of ≤ 0.5 S3 PUT/s and ≤ 10 S3 GET/s, with ≤ 100 PUT/s and ≤ 2,000 GET/s only as burst ceilings of ≤ 10 min for recovery and warm-up (OQ-34). Cross-AZ transfer ≤ the OQ-13 budget, with log compression ≥ 1.5× and `zone_spill` off. NVMe log writes ≤ 10% of the drive's daily write budget, with the device ≤ 64% full (OQ-14). Zone-replica memory ≤ 1.5 GiB on the busiest node, not the mean (≤ 3 applier seats per node by bounded load). Each AZ at ≤ 60% steady utilisation until M3 measures the leader's share of node load (OQ-36) ([AZ safety](design/az-safety-and-reliability.md) §4) | v1 | — | M5 gates |
+| NFR-E6 | **Compute is in the cost model:** nodes are sized by active load, and the all-in cost of an idle database (its share of storage, metadata and node capacity) is ≤ $0.01 per month (OQ-34) | v1 | — | the cost model from metered counts, M5 |
 
 ### 3.6 Multi-tenancy (NFR-T)
 
@@ -330,7 +332,7 @@ group-commit window is ≤ 0.5 ms.
 | ID | Target | Pri | Beats or matches | Check |
 |---|---|---|---|---|
 | NFR-X1 | TLS on every client link and inter-node link; production builds have no plaintext listener | v1 | the field | config gate |
-| NFR-X2 | **Encryption at rest is always on, with per-database keys.** It covers SST blocks, txlog records, memtable spill and NVMe cache entries. Nonces are derived from (SST id, offset) and (group, log index), so locally built SSTs still match their SHA-256 ([storage format](design/storage-format.md) §2) | v1 | DSQL and CRDB key per cluster | encryption tests; zone-replica build match rate ≥ 99.99% with encryption on |
+| NFR-X2 | **Encryption at rest is always on, with per-database keys.** It covers SST blocks, txlog records, memtable spill and NVMe cache entries. Keys and nonces never repeat: a per-SST key from a random 128-bit SST id with the block offset as nonce, and a per-log-entry key from (group, term, index) with the record ordinal as nonce, so locally built SSTs still match their SHA-256. Index, filter and zone-map bytes are encrypted too; metadata objects carry MACs (OQ-31, [security](design/security.md) §3) | v1 | DSQL and CRDB key per cluster | encryption tests; zone-replica build match rate ≥ 99.99% with encryption on |
 | NFR-X3 | **Customer-managed keys (BYOK).** Revoking a key makes only that database unreadable within ≤ 60 s, measured from the KMS change to the first refused read, cached NVMe blocks included. Re-granting restores it without a support ticket. On revocation, writes are refused and the database's log tail is parked as an encrypted segment on S3, so the group's log truncation is never pinned. Keys refresh only while the database is active | v1.x | DSQL up to 15 min; CRDB needs a ticket | revocation test |
 | NFR-X4 | A FIPS 140-3 build through a validated module (aws-lc-rs, `pgprox-tls`'s FIPS variant) | v1.x | — | build gate |
 | NFR-X5 | Tamper-evident audit log (FR-S6) | v1.x | pgaudit | tests |
@@ -346,7 +348,7 @@ group-commit window is ≤ 0.5 ms.
 | NFR-O3 | One binary. Self-hosting needs only an object store with conditional writes. A Kubernetes operator is optional (v1.x) | v1 | simpler than Neon and CRDB | install test |
 | NFR-O4 | AWS S3 in v1. GCS, Azure Blob and S3-compatible stores with conditional writes in v2 (OQ-8) | v1 (AWS) | DSQL is AWS only | conformance probes |
 | NFR-O5 | **Versions.** pscale releases N and N+1 interoperate in one cluster. Downgrade is possible until the upgrade is finalized, as in CRDB. The Postgres major is changed per database with `ALTER DATABASE`, and only after finalize | v1 | CRDB | upgrade and downgrade test in CI |
-| NFR-O6 | **S3 outage and throttling.** Commits continue through ≥ 30 min of S3 outage at the mean write rate; after that, backpressure with `53xxx`, never data loss. During the outage, cold reads fail within `statement_timeout` with a defined SQLSTATE. `503 SlowDown` gets jittered backoff. The key layout keeps every prefix under 3,500 PUT/s and 5,500 GET/s | v1 | — | fault injection in the simulator; M7 |
+| NFR-O6 | **S3 outage and throttling.** Commits continue through ≥ 30 min of S3 outage at the mean write rate, with folds written to NVMe pending upload and membership changes frozen (an alert at 5/6 voters); after that, backpressure with `53xxx`, never data loss. During the outage, cold reads fail within `statement_timeout` with a defined SQLSTATE. `503 SlowDown` gets jittered backoff. The key layout keeps every prefix under 3,500 PUT/s and 5,500 GET/s | v1 | — | fault injection in the simulator; M7 |
 | NFR-O7 | **Overload.** At 2× the saturating offered load, goodput stays ≥ 90% of peak. Rejections carry `53300` or `53400`, never a timeout | v1 | — | M3 load test |
 | NFR-O8 | **Clock skew.** No anomaly with skew up to 80% of `max_offset` (10 ms with ClockBound, 250 ms elsewhere). Beyond that, a node fences itself within 1 s. Read restarts stay ≤ 0.1% of reads (OQ-7) | v1 | — | simulator; M7 clock-skew game day |
 | NFR-O9 | **Compaction and caches.** ≤ 20 L0 files per bucket before writes are throttled. Space amplification ≤ 1.3× beyond retention. Point-read p99 at 7-day retention ≤ 1.5× of its value with no history. After a failover, p99 ≤ 2× steady state within 60 s (OQ-19). After a full-cluster restart with the NVMe cache kept, p99 ≤ 2× within 5 min. With the NVMe cache lost, S3 GETs are rate-limited cluster-wide | v1 | — | M5, M7 |
@@ -427,6 +429,11 @@ Not adopted:
 - hardware budgets (NFR-E5), compaction and cache recovery (NFR-O9);
 - deletion (FR-M8), residency (NFR-X7), two-AZ loss (NFR-A8), catalog limits (NFR-S7) and
   observability freshness (NFR-O2, FR-O2).
+
+**Architecture review (v1.2):** the five reviews of [architecture](architecture.md) v1.0 changed
+NFR-A1 (group-minutes), NFR-E2 (history volume), NFR-E5 (steady means and bursts, 60% per AZ),
+NFR-X2 (nonces with the Raft term), NFR-O6 (folds pending upload) and added NFR-E6 (compute) and
+NFR-A9 (per-node blast radius). Records: OQ-31 to OQ-38.
 
 ## 6. How this list is kept honest
 
