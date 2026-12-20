@@ -1,14 +1,19 @@
-//! Opening an SST and point reads: at most three sequential range reads (filter, index
-//! partition, block) once the top index is in hand ([SST format](../../../docs/design/sst-format.md) §7).
+//! Opening an SST and point reads ([SST format](../../../docs/design/sst-format.md) §7,
+//! decision OQ-48). Given `SstMeta`, a point read is two reads for a small database (its
+//! metadata region, then the block) and three for a large one (filter, index partition, block).
+//! Every section comes through [`Sections`], decoded once per miss.
 
 use crate::block::Block;
-use crate::codec::{self, Opened};
-use crate::entry::{KeyRange, Kind, MAX_KEY, MAX_VALUE, RangeTombstone};
+use crate::bound::db_of;
+use crate::crypt::{Keyring, Place, SectionKind, open_section};
+use crate::entry::{KeyRange, Kind, MAX_KEY, MAX_VALUE};
 use crate::error::{Error, Result};
-use crate::index::{self, Handle, PartitionView};
-use crate::meta::{self, FOOTER_LEN, HEADER_LEN, MAX_TOP_INDEX, OPEN_SUFFIX, SstMeta};
-use crate::read::RangeRead;
+use crate::index::{Handle, PartitionView};
+use crate::meta::{self, DbRow, DbSection, FOOTER_LEN, MAX_TOP_INDEX, OPEN_SUFFIX, SstMeta};
+use crate::region::{self, RegionView};
 use crate::ribbon::{self, Filter};
+use crate::section::{self, SectionView};
+use crate::source::Sections;
 use bytes::Bytes;
 
 /// The largest data block payload a reader accepts: one maximal entry.
@@ -23,7 +28,8 @@ pub enum Lookup {
     Found {
         /// Its commit timestamp.
         ts: u64,
-        /// The row bytes, sharing the block's buffer.
+        /// The row bytes, copied out of the block's page so that no page outlives the read
+        /// (a revoked page is freed once its last reader drops it).
         value: Bytes,
     },
     /// The newest event at or below the read timestamp deletes the key.
@@ -49,88 +55,237 @@ impl Lookup {
     }
 }
 
-/// Opens an SST from the object alone: one suffix read, two if the top index is larger than
-/// the suffix.
-pub async fn open<R: RangeRead>(src: &R) -> Result<SstMeta> {
-    let tail = src
-        .read_suffix(OPEN_SUFFIX)
-        .await
-        .map_err(|e| Error::Read(Box::new(e)))?;
+/// Opens SST `sst_id` from the object alone: one suffix read, two if the directory is larger
+/// than the suffix. The directory's MAC is checked, and so is that it names `sst_id` (another
+/// SST of the bucket put in its place is refused). Large databases' extras are not in the
+/// object's directory; their sections are read when first touched.
+pub async fn open<S: Sections>(src: &S, keys: &dyn Keyring, sst_id: u128) -> Result<SstMeta> {
+    let tail = src.read_suffix(OPEN_SUFFIX).await?;
     if tail.len() < FOOTER_LEN {
         return Err(Error::Corrupt("object shorter than a footer"));
     }
-    let (top, object_len) = meta::parse_footer(&tail[tail.len() - FOOTER_LEN..])?;
-    if top.len as usize > MAX_TOP_INDEX {
-        return Err(Error::TooLarge("top index"));
+    let (dir, object_len) = meta::parse_footer(&tail[tail.len() - FOOTER_LEN..])?;
+    if dir.len as usize > MAX_TOP_INDEX {
+        return Err(Error::TooLarge("directory"));
     }
     let tail_start = object_len.saturating_sub(tail.len() as u64);
-    let at = top.offset.checked_sub(tail_start).map(|a| a as usize);
-    let m = match at.and_then(|a| tail.get(a..a + top.len as usize)) {
-        Some(env) => SstMeta::open(env)?,
-        None => SstMeta::open(&read(src, top).await?)?,
+    let at = dir.offset.checked_sub(tail_start).map(|a| a as usize);
+    let m = match at.and_then(|a| tail.get(a..a + dir.len as usize)) {
+        Some(env) => SstMeta::open_directory(env, keys)?,
+        None => {
+            let raw = |_: Handle, env: &[u8]| Ok(env.to_vec());
+            let page = src.pages(0, &[dir], &raw).await?;
+            SstMeta::open_directory(page[0].as_ref(), keys)?
+        }
     };
+    if m.sst_id != sst_id {
+        return Err(Error::Corrupt("the object holds another SST"));
+    }
     if m.object_len != object_len {
         return Err(Error::Corrupt(
-            "top index and footer disagree on the length",
+            "directory and footer disagree on the length",
         ));
     }
     Ok(m)
 }
 
-/// Reads one section by its handle.
-pub(crate) async fn read<R: RangeRead>(src: &R, h: Handle) -> Result<Bytes> {
-    let b = src
-        .read_range(h.offset, h.len)
-        .await
-        .map_err(|e| Error::Read(Box::new(e)))?;
-    if b.len() != h.len as usize {
-        return Err(Error::Corrupt("short range read"));
+/// The decode hook for one section of `row`: CRC, keyring, tag, codec.
+pub(crate) fn section_decoder<'a>(
+    meta: &'a SstMeta,
+    row: &'a DbRow,
+    keys: &'a dyn Keyring,
+    kind: SectionKind,
+    max: usize,
+) -> impl Fn(Handle, &[u8]) -> Result<Vec<u8>> + Sync + 'a {
+    move |h: Handle, env: &[u8]| {
+        let cipher = keys.sst_cipher(row.db_id, row.key_version, meta.sst_id)?;
+        let place = Place {
+            sst_id: meta.sst_id,
+            db_id: row.db_id,
+            key_version: row.key_version,
+            kind,
+            offset: h.offset,
+        };
+        open_section(env, max, &*cipher, &place)
     }
-    Ok(b)
 }
 
-/// Opens an envelope into `Bytes`, sharing the read buffer when stored raw.
-pub(crate) fn open_bytes(env: &Bytes, max: usize) -> Result<Bytes> {
-    Ok(match codec::open(env, max)? {
-        Opened::Borrowed(p) => env.slice_ref(p),
-        Opened::Owned(v) => Bytes::from(v),
-    })
+/// The decode hook for a small database's whole metadata region: its section and every
+/// partition, opened into one region page.
+fn region_decoder<'a>(
+    meta: &'a SstMeta,
+    row: &'a DbRow,
+    keys: &'a dyn Keyring,
+) -> impl Fn(Handle, &[u8]) -> Result<Vec<u8>> + Sync + 'a {
+    move |h: Handle, env: &[u8]| {
+        let cipher = keys.sst_cipher(row.db_id, row.key_version, meta.sst_id)?;
+        let open = |offset: u64, kind: SectionKind, len: u32, max: usize| {
+            let at = usize::try_from(offset - h.offset).map_err(|_| Error::Corrupt("region"))?;
+            let env = env
+                .get(at..at + len as usize)
+                .ok_or(Error::Corrupt("region part outside the region"))?;
+            let place = Place {
+                sst_id: meta.sst_id,
+                db_id: row.db_id,
+                key_version: row.key_version,
+                kind,
+                offset,
+            };
+            open_section(env, max, &*cipher, &place)
+        };
+        let sh = row.section();
+        let sec_plain = open(sh.offset, SectionKind::Database, sh.len, MAX_PARTITION)?;
+        let sec = DbSection::decode(&sec_plain, row.meta_start, sh.offset)?;
+        let mut parts: Vec<(u64, Vec<u8>)> =
+            Vec::with_capacity(sec.index.len() + sec.filters.len() + 1);
+        for p in &sec.index {
+            parts.push((
+                p.handle.offset,
+                open(
+                    p.handle.offset,
+                    SectionKind::Index,
+                    p.handle.len,
+                    MAX_PARTITION,
+                )?,
+            ));
+        }
+        for f in &sec.filters {
+            parts.push((
+                f.handle.offset,
+                open(
+                    f.handle.offset,
+                    SectionKind::Filter,
+                    f.handle.len,
+                    MAX_PARTITION,
+                )?,
+            ));
+        }
+        parts.sort_by_key(|p| p.0);
+        parts.push((
+            sh.offset,
+            section::page(sec_plain, row.meta_start, sh.offset)?,
+        ));
+        let refs: Vec<(u64, &[u8])> = parts.iter().map(|(o, p)| (*o, p.as_slice())).collect();
+        region::encode(&refs)
+    }
 }
 
-/// An SST as a bucket sees it: its top index and the clip its manifest entry gives it.
-#[derive(Clone, Debug)]
+/// A database's opened section: its section page, or the region page holding it when the
+/// database is small.
+pub(crate) struct Opened<P> {
+    page: P,
+    pub(crate) region: bool,
+}
+
+impl<P: AsRef<[u8]>> Opened<P> {
+    /// The section.
+    pub(crate) fn view(&self) -> Result<SectionView<'_>> {
+        if self.region {
+            SectionView::parse(RegionView::parse(self.page.as_ref())?.section())
+        } else {
+            SectionView::parse(self.page.as_ref())
+        }
+    }
+
+    /// The region page, when the database is small.
+    pub(crate) fn region(&self) -> Result<Option<RegionView<'_>>> {
+        self.region
+            .then(|| RegionView::parse(self.page.as_ref()))
+            .transpose()
+    }
+}
+
+/// An SST as a bucket sees it: its `SstMeta`, the clip its manifest entry gives it, and the keys
+/// its sections open under.
+#[derive(Clone)]
 pub struct Sst<'m> {
-    /// The top index.
+    /// The directory and the manifest's extras.
     pub meta: &'m SstMeta,
     /// Keys outside the clip are not this SST's (after a split).
     pub clip: KeyRange,
+    /// The keyring.
+    pub keys: &'m dyn Keyring,
+}
+
+impl std::fmt::Debug for Sst<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Sst")
+            .field("sst_id", &self.meta.sst_id)
+            .field("clip", &self.clip)
+            .finish()
+    }
 }
 
 impl<'m> Sst<'m> {
     /// An unclipped SST.
-    pub fn new(meta: &'m SstMeta) -> Self {
+    pub fn new(meta: &'m SstMeta, keys: &'m dyn Keyring) -> Self {
         Sst {
             meta,
             clip: KeyRange::all(),
+            keys,
         }
     }
 
-    /// The newest range tombstone covering `key` at or below `ts`.
-    pub fn tombstone(&self, key: &[u8], ts: u64) -> Option<&'m RangeTombstone> {
-        let meta: &'m SstMeta = self.meta;
-        meta.tombstones
-            .iter()
-            .filter(|t| t.ts <= ts && t.covers(key))
-            .max_by_key(|t| t.ts)
+    /// Opens database `row`'s section: from its region page when small, from the manifest's
+    /// copy when large, else by its own read.
+    pub(crate) async fn section<S: Sections>(
+        &self,
+        src: &S,
+        row: &DbRow,
+    ) -> Result<Opened<S::Page>> {
+        let sh = row.section();
+        if row.is_small() {
+            let dec = region_decoder(self.meta, row, self.keys);
+            let page = src.page(row.db_id, row.region(), &dec).await?;
+            return Ok(Opened { page, region: true });
+        }
+        let inner = section_decoder(
+            self.meta,
+            row,
+            self.keys,
+            SectionKind::Database,
+            MAX_PARTITION,
+        );
+        let (lo, hi) = (row.meta_start, sh.offset);
+        let dec = move |h: Handle, env: &[u8]| section::page(inner(h, env)?, lo, hi);
+        let page = match &row.large {
+            Some(l) => src.seeded(row.db_id, sh, &l.section, &dec)?,
+            None => src.page(row.db_id, sh, &dec).await?,
+        };
+        Ok(Opened {
+            page,
+            region: false,
+        })
+    }
+
+    /// One section of `row` read as its own page.
+    pub(crate) async fn page<S: Sections>(
+        &self,
+        src: &S,
+        row: &DbRow,
+        h: Handle,
+        kind: SectionKind,
+        max: usize,
+    ) -> Result<S::Page> {
+        let dec = section_decoder(self.meta, row, self.keys, kind, max);
+        src.page(row.db_id, h, &dec).await
     }
 
     /// The newest event for `key` at or below `ts`.
-    pub async fn get<R: RangeRead>(&self, src: &R, key: &[u8], ts: u64) -> Result<Lookup> {
+    pub async fn get<S: Sections>(&self, src: &S, key: &[u8], ts: u64) -> Result<Lookup> {
         if !self.clip.contains(key) {
             return Ok(Lookup::Absent);
         }
-        let tomb = self.tombstone(key, ts).map(|t| t.ts);
-        let point = self.point(src, key, ts).await?;
+        let Some(row) = db_of(key).and_then(|db| self.meta.row(db)) else {
+            return Ok(Lookup::Absent);
+        };
+        let opened = self.section(src, row).await?;
+        let tomb = if row.has_tombstones() {
+            opened.view()?.newest_tombstone(key, ts)?
+        } else {
+            None
+        };
+        let point = self.point(src, row, &opened, key, ts).await?;
         Ok(match (point, tomb) {
             (Some((pts, _)), Some(t)) if pts < t => Lookup::Deleted { ts: t, range: true },
             (Some((pts, Some(value))), _) => Lookup::Found { ts: pts, value },
@@ -144,37 +299,72 @@ impl<'m> Sst<'m> {
     }
 
     /// The newest point entry for `key` at or below `ts`: its timestamp and value (`None` for a
-    /// Delete).
-    async fn point<R: RangeRead>(
+    /// Delete). The value is copied out of the page.
+    async fn point<S: Sections>(
         &self,
-        src: &R,
+        src: &S,
+        row: &DbRow,
+        opened: &Opened<S::Page>,
         key: &[u8],
         ts: u64,
     ) -> Result<Option<(u64, Option<Bytes>)>> {
-        let m = self.meta;
-        if !m.has_entries() || key < m.min_key.as_slice() || key > m.max_key.as_slice() {
+        let sec = opened.view()?;
+        if sec.entries() == 0 {
             return Ok(None);
         }
-        let fi = m.filters.partition_point(|f| f.last_key.as_slice() < key);
-        let Some(f) = m.filters.get(fi).filter(|f| f.first_key.as_slice() <= key) else {
-            return Ok(None);
-        };
-        let fbytes = open_bytes(&read(src, f.handle).await?, MAX_PARTITION)?;
-        if !Filter::parse(&fbytes)?.may_contain(ribbon::key_hash(key)) {
+        let (min, max) = sec.key_range()?;
+        if key < min || key > max {
             return Ok(None);
         }
-        let Some(pi) = index::find_fence(&m.index, key, ts, |p| (p.last_key.as_slice(), p.last_ts))
-        else {
+        let Some(fh) = sec.find_filter(key)? else {
             return Ok(None);
         };
-        let part = open_bytes(&read(src, m.index[pi].handle).await?, MAX_PARTITION)?;
-        let view = PartitionView::parse(&part)?;
+        let Some(pi) = sec.find_index(key, ts)? else {
+            return Ok(None);
+        };
+        let region = opened.region()?;
+        let in_region = |h: Handle| -> Result<Option<&[u8]>> {
+            match &region {
+                Some(v) => v
+                    .get(h.offset)
+                    .map(Some)
+                    .ok_or(Error::Corrupt("partition missing from its region")),
+                None => Ok(None),
+            }
+        };
+        let fpage;
+        let fbytes = match in_region(fh)? {
+            Some(b) => b,
+            None => {
+                fpage = self
+                    .page(src, row, fh, SectionKind::Filter, MAX_PARTITION)
+                    .await?;
+                fpage.as_ref()
+            }
+        };
+        if !Filter::parse(fbytes)?.may_contain(ribbon::key_hash(key)) {
+            return Ok(None);
+        }
+        let ih = sec.index(pi)?.2;
+        let ipage;
+        let ibytes = match in_region(ih)? {
+            Some(b) => b,
+            None => {
+                ipage = self
+                    .page(src, row, ih, SectionKind::Index, MAX_PARTITION)
+                    .await?;
+                ipage.as_ref()
+            }
+        };
+        let view = PartitionView::parse(ibytes)?;
         let Some(bi) = view.find(key, ts)? else {
-            return Err(Error::Corrupt("index partition and top index disagree"));
+            return Err(Error::Corrupt("index partition and section disagree"));
         };
-        let handle = view.handle(bi, HEADER_LEN as u64, m.data_end())?;
-        let data = open_bytes(&read(src, handle).await?, MAX_BLOCK)?;
-        let mut it = Block::parse(&data)?.iter();
+        let handle = view.handle(bi, row.data_start, row.data_end)?;
+        let page = self
+            .page(src, row, handle, SectionKind::Block, MAX_BLOCK)
+            .await?;
+        let mut it = Block::parse(page.as_ref())?.iter();
         if !it.seek(key, ts)? {
             return Err(Error::Corrupt("block and fence disagree"));
         }
@@ -182,13 +372,13 @@ impl<'m> Sst<'m> {
         if e.key != key {
             return Ok(None);
         }
-        let value = (e.kind == Kind::Put).then(|| data.slice_ref(e.value));
+        let value = (e.kind == Kind::Put).then(|| Bytes::copy_from_slice(e.value));
         Ok(Some((e.ts, value)))
     }
 
     /// False only when no key with `prefix` is in the SST, by its prefix filters. `prefix` must
-    /// be one of the SST's prefix lengths; for any other length the answer is true.
-    pub async fn may_contain_prefix<R: RangeRead>(&self, src: &R, prefix: &[u8]) -> Result<bool> {
+    /// be one of the SST's prefix lengths and hold a database id; otherwise the answer is true.
+    pub async fn may_contain_prefix<S: Sections>(&self, src: &S, prefix: &[u8]) -> Result<bool> {
         let m = self.meta;
         if !m
             .prefix_lens
@@ -197,17 +387,39 @@ impl<'m> Sst<'m> {
         {
             return Ok(true);
         }
+        let Some(db) = db_of(prefix) else {
+            return Ok(true);
+        };
+        let Some(row) = m.row(db) else {
+            return Ok(false);
+        };
+        let opened = self.section(src, row).await?;
         let range = KeyRange {
             start: prefix.to_vec(),
             end: successor(prefix),
         };
-        for f in m
-            .filters
-            .iter()
-            .filter(|f| range.meets_closed(&f.first_key, &f.last_key))
-        {
-            let fbytes = open_bytes(&read(src, f.handle).await?, MAX_PARTITION)?;
-            if Filter::parse(&fbytes)?.may_contain(ribbon::prefix_hash(prefix)) {
+        let sec = opened.view()?;
+        let region = opened.region()?;
+        for i in 0..sec.filter_len() {
+            let (first, last, h) = sec.filter(i)?;
+            if !range.meets_closed(first, last) {
+                continue;
+            }
+            let hit = match &region {
+                Some(v) => {
+                    let b = v
+                        .get(h.offset)
+                        .ok_or(Error::Corrupt("partition missing from its region"))?;
+                    Filter::parse(b)?.may_contain(ribbon::prefix_hash(prefix))
+                }
+                None => {
+                    let p = self
+                        .page(src, row, h, SectionKind::Filter, MAX_PARTITION)
+                        .await?;
+                    Filter::parse(p.as_ref())?.may_contain(ribbon::prefix_hash(prefix))
+                }
+            };
+            if hit {
                 return Ok(true);
             }
         }

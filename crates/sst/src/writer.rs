@@ -1,21 +1,26 @@
 //! The streaming writer: sorted entries in, SST bytes out to a sink, `SstMeta` back
-//! ([SST format](../../../docs/design/sst-format.md)).
+//! ([SST format](../../../docs/design/sst-format.md), decision OQ-48).
 //!
-//! Data blocks go to the sink as they fill. Only the finished index and filter partitions
-//! (a few percent of the data) and the partitions in progress are held until `finish`.
+//! Data blocks are sealed and go to the sink as they fill. Each database's index and filter
+//! partitions (a few percent of its data) are held as plaintext until `finish`, which seals
+//! them into the database's metadata region after the data, with its section last.
 
 use crate::block::{BlockBuilder, TARGET_BLOCK};
-use crate::codec::{self, Codec, put_varint};
+use crate::bound::db_of;
+use crate::codec::{Codec, put_varint};
+use crate::crypt::{self, Cipher, Keyring, Place, SectionKind};
 use crate::entry::{self, EntryRef, Kind, MAX_KEY, RangeTombstone, cmp_entry};
 use crate::error::{Error, Result};
 use crate::index::{BlockMeta, FLAG_CONTINUES, Handle};
-use crate::meta::{
-    self, FilterPart, IndexPart, MAX_PREFIXES, MAX_TOMBSTONE_BYTES, MAX_TOMBSTONES, SstMeta,
-};
+use crate::meta::{self, DB_LEN, MAX_PREFIXES, MAX_TOMBSTONE_BYTES, MAX_TOMBSTONES};
+use crate::reader::successor;
 use crate::ribbon;
 use crate::zone::{MAX_ZONE_COLUMNS, Zone, ZoneExtractor};
 use std::cmp::Ordering;
 use std::io::Write;
+use std::sync::Arc;
+
+mod finish;
 
 /// The index partition size a partition is cut at.
 pub const TARGET_INDEX_PARTITION: usize = 32 * 1024;
@@ -27,7 +32,7 @@ pub const FILTER_PARTITION_KEYS: usize = 64 * 1024;
 pub struct WriterOptions {
     /// Data block codec: lz4 for L0, zstd for compacted levels.
     pub codec: Codec,
-    /// Length of the key prefix (`db_id ‖ table_id`) no block spans two values of.
+    /// Length of the key prefix (`db_id ‖ table_id`) no block spans two values of; at least 8.
     pub boundary_len: u8,
     /// Key prefix lengths the filters also hold, ascending, at most four.
     pub prefix_lens: Vec<u8>,
@@ -43,7 +48,7 @@ impl Default for WriterOptions {
     fn default() -> Self {
         WriterOptions {
             codec: Codec::Lz4,
-            boundary_len: 0,
+            boundary_len: DB_LEN,
             prefix_lens: Vec::new(),
             block_size: TARGET_BLOCK,
             index_partition: TARGET_INDEX_PARTITION,
@@ -63,42 +68,75 @@ struct OpenBlock {
     zones: Vec<Zone>,
 }
 
-/// Builds one SST into `W`.
-#[derive(Debug)]
-pub struct SstWriter<W: Write, Z: ZoneExtractor> {
+/// One database's data and partitions, held until `finish` seals its region.
+struct Db {
+    db_id: u64,
+    key_version: u32,
+    cipher: Arc<dyn Cipher>,
+    data_start: u64,
+    data_end: u64,
+    entries: u64,
+    min_key: Vec<u8>,
+    max_key: Vec<u8>,
+    // (last key, last ts, plaintext partition payload)
+    index: Vec<(Vec<u8>, u64, Vec<u8>)>,
+    // (first key, last key, plaintext filter payload)
+    filters: Vec<(Vec<u8>, Vec<u8>, Vec<u8>)>,
+    tombstones: Vec<RangeTombstone>,
+}
+
+/// Receives, in order, each section's `payload ‖ codec` and then the directory payload: the
+/// plaintext a fold record's content digest covers.
+pub type DigestSink<'k> = Box<dyn FnMut(&[u8]) + 'k>;
+
+/// Builds one SST into `W`, sealing every section under its database's key.
+pub struct SstWriter<'k, W: Write, Z: ZoneExtractor> {
     out: W,
     offset: u64,
     opts: WriterOptions,
     zones: Z,
+    keys: &'k dyn Keyring,
+    sst_id: u128,
+    digest: Option<DigestSink<'k>>,
     block: BlockBuilder,
     open: OpenBlock,
     sealed: Vec<u8>,
     scratch: Vec<u8>,
     col_buf: Vec<u8>,
-    // Index partitions: the one in progress, then the finished ones (offsets relative).
     part: Vec<u8>,
     part_offsets: Vec<u32>,
-    index_buf: Vec<u8>,
-    index: Vec<IndexPart>,
-    // Filter partitions: the one in progress, then the finished ones (offsets relative).
     ribbon: ribbon::Scratch,
     filter_first: Vec<u8>,
     filter_keys: usize,
     last_prefix: Vec<Vec<u8>>,
-    filter_buf: Vec<u8>,
-    filters: Vec<FilterPart>,
+    dbs: Vec<Db>,
     tombstones: Vec<RangeTombstone>,
     tombstone_bytes: usize,
     entries: u64,
     data_bytes: u64,
-    min_key: Vec<u8>,
     min_ts: u64,
     max_ts: u64,
 }
 
-impl<W: Write, Z: ZoneExtractor> SstWriter<W, Z> {
-    /// Starts an SST: writes the header to `out`.
-    pub fn new(mut out: W, opts: WriterOptions, zones: Z) -> Result<Self> {
+impl<W: Write, Z: ZoneExtractor> std::fmt::Debug for SstWriter<'_, W, Z> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SstWriter")
+            .field("sst_id", &self.sst_id)
+            .field("offset", &self.offset)
+            .field("entries", &self.entries)
+            .finish()
+    }
+}
+
+impl<'k, W: Write, Z: ZoneExtractor> SstWriter<'k, W, Z> {
+    /// Starts SST `sst_id`: writes the header to `out`. Keys come from `keys`.
+    pub fn new(
+        mut out: W,
+        opts: WriterOptions,
+        zones: Z,
+        sst_id: u128,
+        keys: &'k dyn Keyring,
+    ) -> Result<Self> {
         let ok_prefixes = opts.prefix_lens.len() <= MAX_PREFIXES
             && opts.prefix_lens.windows(2).all(|w| w[0] < w[1]);
         // Partitions must stay well under what a reader accepts (4 MiB): one maximal entry
@@ -108,9 +146,10 @@ impl<W: Write, Z: ZoneExtractor> SstWriter<W, Z> {
             || !sizes_ok
             || zones.columns().len() > MAX_ZONE_COLUMNS
             || opts.filter_keys == 0
+            || opts.boundary_len < DB_LEN
         {
             return Err(Error::TooLarge(
-                "prefix lengths, zone columns or filter partition size",
+                "prefix lengths, boundary, zone columns or filter partition size",
             ));
         }
         out.write_all(&meta::header()).map_err(Error::Write)?;
@@ -129,51 +168,88 @@ impl<W: Write, Z: ZoneExtractor> SstWriter<W, Z> {
             },
             opts,
             zones,
+            keys,
+            sst_id,
+            digest: None,
             block: BlockBuilder::new(),
             sealed: Vec::new(),
             scratch: Vec::new(),
             col_buf: Vec::with_capacity(if ncols > 0 { 64 } else { 0 }),
             part: Vec::new(),
             part_offsets: Vec::new(),
-            index_buf: Vec::new(),
-            index: Vec::new(),
             ribbon: ribbon::Scratch::default(),
             filter_first: Vec::new(),
             filter_keys: 0,
-            filter_buf: Vec::new(),
-            filters: Vec::new(),
+            dbs: Vec::new(),
             tombstones: Vec::new(),
             tombstone_bytes: 0,
             entries: 0,
             data_bytes: 0,
-            min_key: Vec::new(),
             min_ts: u64::MAX,
             max_ts: 0,
         })
     }
 
+    /// Feeds the plaintext of every section and of the directory to `sink`, for the fold
+    /// record's content digest.
+    pub fn with_digest(mut self, sink: DigestSink<'k>) -> Self {
+        self.digest = Some(sink);
+        self
+    }
+
     /// Bytes the writer holds in memory now: buffers in progress and finished partitions.
     pub fn held(&self) -> usize {
+        let parts: usize = self
+            .dbs
+            .iter()
+            .map(|d| {
+                d.index.iter().map(|p| p.2.capacity()).sum::<usize>()
+                    + d.filters.iter().map(|p| p.2.capacity()).sum::<usize>()
+            })
+            .sum();
         self.block.size()
             + self.sealed.capacity()
             + self.scratch.capacity()
             + self.part.capacity()
             + self.part_offsets.capacity() * 4
-            + self.index_buf.capacity()
-            + self.filter_buf.capacity()
             + self.ribbon.held()
             + self.tombstone_bytes
+            + parts
     }
 
-    /// Adds the next entry; it must sort after the previous one.
+    fn start_db(&mut self, db_id: u64) -> Result<()> {
+        let key_version = self.keys.current_version(db_id)?;
+        let cipher = self.keys.sst_cipher(db_id, key_version, self.sst_id)?;
+        self.dbs.push(Db {
+            db_id,
+            key_version,
+            cipher,
+            data_start: self.offset,
+            data_end: self.offset,
+            entries: 0,
+            min_key: Vec::new(),
+            max_key: Vec::new(),
+            index: Vec::new(),
+            filters: Vec::new(),
+            tombstones: Vec::new(),
+        });
+        Ok(())
+    }
+
+    /// Adds the next entry; it must sort after the previous one, and its key must start with
+    /// an eight-byte database id.
     pub fn add(&mut self, e: EntryRef<'_>) -> Result<()> {
         entry::check(&e)?;
+        let Some(db) = db_of(e.key) else {
+            return Err(Error::TooLarge("a key shorter than its database id"));
+        };
         if self.entries > 0
             && cmp_entry(&self.open.last_key, self.open.last_ts, e.key, e.ts) != Ordering::Less
         {
             return Err(Error::OutOfOrder);
         }
         let new_key = self.entries == 0 || self.open.last_key != e.key;
+        let new_db = self.dbs.last().is_none_or(|d| d.db_id != db);
         if !self.block.is_empty() {
             let b = usize::from(self.opts.boundary_len);
             let crosses = e.key.len().min(b) != self.open.first_key.len().min(b)
@@ -183,16 +259,22 @@ impl<W: Write, Z: ZoneExtractor> SstWriter<W, Z> {
                 self.flush_block(!new_key)?;
             }
         }
+        if new_db {
+            self.end_db();
+            self.start_db(db)?;
+        }
         if new_key {
-            self.add_filter_key(e.key)?;
+            self.add_filter_key(e.key);
         }
         if self.block.is_empty() {
             self.open.first_key.clear();
             self.open.first_key.extend_from_slice(e.key);
         }
-        if self.entries == 0 {
-            self.min_key.extend_from_slice(e.key);
+        let d = self.dbs.last_mut().expect("started");
+        if d.entries == 0 {
+            d.min_key.extend_from_slice(e.key);
         }
+        d.entries += 1;
         self.block.add(&e);
         self.open.last_key.clear();
         self.open.last_key.extend_from_slice(e.key);
@@ -210,10 +292,21 @@ impl<W: Write, Z: ZoneExtractor> SstWriter<W, Z> {
         Ok(())
     }
 
-    /// Adds a range tombstone, in any order relative to entries.
+    /// Adds a range tombstone, in any order relative to entries. It belongs to the database of
+    /// its start and may not reach past that database's keys.
     pub fn add_tombstone(&mut self, t: RangeTombstone) -> Result<()> {
         if t.start >= t.end || t.start.len() > MAX_KEY || t.end.len() > MAX_KEY {
             return Err(Error::Corrupt("range tombstone bounds"));
+        }
+        if db_of(&t.start).is_none() {
+            return Err(Error::TooLarge(
+                "a tombstone start shorter than its database id",
+            ));
+        }
+        if successor(&t.start[..usize::from(DB_LEN)]).is_some_and(|s| t.end > s) {
+            return Err(Error::TooLarge(
+                "a range tombstone that leaves its database",
+            ));
         }
         let bytes = t.start.len() + t.end.len() + 8;
         if self.tombstones.len() == MAX_TOMBSTONES
@@ -232,22 +325,54 @@ impl<W: Write, Z: ZoneExtractor> SstWriter<W, Z> {
         Ok(())
     }
 
-    fn flush_block(&mut self, continues: bool) -> Result<()> {
-        self.sealed.clear();
-        codec::seal(
-            &mut self.sealed,
-            self.block.finish(),
-            self.opts.codec,
-            &mut self.scratch,
-        );
-        let handle = Handle {
+    /// Seals `payload` at the current offset under database `di`'s key.
+    fn seal_at(
+        &mut self,
+        di: usize,
+        payload: &[u8],
+        codec: Codec,
+        kind: SectionKind,
+    ) -> Result<()> {
+        let d = &self.dbs[di];
+        let place = Place {
+            sst_id: self.sst_id,
+            db_id: d.db_id,
+            key_version: d.key_version,
+            kind,
             offset: self.offset,
-            len: self.sealed.len() as u32,
         };
+        let cipher = Arc::clone(&d.cipher);
+        self.sealed.clear();
+        crypt::seal_section(
+            &mut self.sealed,
+            payload,
+            codec,
+            &mut self.scratch,
+            &*cipher,
+            &place,
+            self.digest
+                .as_deref_mut()
+                .map(|d| d as &mut dyn FnMut(&[u8])),
+        )?;
         let sealed = std::mem::take(&mut self.sealed);
-        self.write(&sealed)?;
+        let r = self.write(&sealed);
         self.sealed = sealed;
+        r
+    }
+
+    fn flush_block(&mut self, continues: bool) -> Result<()> {
+        let di = self.dbs.len() - 1;
+        let start = self.offset;
+        let mut block = std::mem::take(&mut self.block);
+        let r = self.seal_at(di, block.finish(), self.opts.codec, SectionKind::Block);
+        self.block = block;
+        r?;
+        let handle = Handle {
+            offset: start,
+            len: (self.offset - start) as u32,
+        };
         self.data_bytes += u64::from(handle.len);
+        self.dbs[di].data_end = self.offset;
         let fresh: Vec<Zone> = self.zones.columns().iter().map(|&c| Zone::new(c)).collect();
         let meta = BlockMeta {
             last_key: self.open.last_key.clone(),
@@ -267,42 +392,27 @@ impl<W: Write, Z: ZoneExtractor> SstWriter<W, Z> {
         self.part_offsets.push(self.part.len() as u32);
         meta.encode(&mut self.part);
         if self.part.len() >= self.opts.index_partition {
-            self.flush_index(meta.last_key, meta.last_ts);
-        } else {
-            self.open.last_key = meta.last_key;
+            self.flush_index(meta.last_key.clone(), meta.last_ts);
         }
+        self.open.last_key = meta.last_key;
         Ok(())
     }
 
     fn flush_index(&mut self, last_key: Vec<u8>, last_ts: u64) {
-        self.scratch.clear();
-        put_varint(&mut self.scratch, self.part_offsets.len() as u64);
-        let head = self.scratch.len() as u32;
-        self.scratch.extend_from_slice(&self.part);
+        let mut p = Vec::with_capacity(self.part.len() + 4 * self.part_offsets.len() + 4);
+        put_varint(&mut p, self.part_offsets.len() as u64);
+        let head = p.len() as u32;
+        p.extend_from_slice(&self.part);
         for o in &self.part_offsets {
-            self.scratch.extend_from_slice(&(head + o).to_le_bytes());
+            p.extend_from_slice(&(head + o).to_le_bytes());
         }
-        let offset = self.index_buf.len() as u64;
-        let payload = std::mem::take(&mut self.scratch);
-        codec::seal(
-            &mut self.index_buf,
-            &payload,
-            self.opts.codec,
-            &mut self.sealed,
-        );
-        self.scratch = payload;
-        let len = (self.index_buf.len() as u64 - offset) as u32;
-        self.open.last_key.clone_from(&last_key);
-        self.index.push(IndexPart {
-            last_key,
-            last_ts,
-            handle: Handle { offset, len },
-        });
+        let d = self.dbs.last_mut().expect("a database");
+        d.index.push((last_key, last_ts, p));
         self.part.clear();
         self.part_offsets.clear();
     }
 
-    fn add_filter_key(&mut self, key: &[u8]) -> Result<()> {
+    fn add_filter_key(&mut self, key: &[u8]) {
         if self.filter_keys > 0 && self.ribbon.hashes.len() >= self.opts.filter_keys {
             self.flush_filter();
         }
@@ -321,105 +431,36 @@ impl<W: Write, Z: ZoneExtractor> SstWriter<W, Z> {
             }
         }
         self.filter_keys += 1;
-        Ok(())
     }
 
     fn flush_filter(&mut self) {
-        self.scratch.clear();
-        ribbon::build(&mut self.ribbon, &mut self.scratch);
-        let offset = self.filter_buf.len() as u64;
-        let payload = std::mem::take(&mut self.scratch);
-        codec::seal(
-            &mut self.filter_buf,
-            &payload,
-            Codec::None,
-            &mut self.sealed,
-        );
-        self.scratch = payload;
-        let len = (self.filter_buf.len() as u64 - offset) as u32;
-        self.filters.push(FilterPart {
-            first_key: std::mem::take(&mut self.filter_first),
-            last_key: self.open.last_key.clone(),
-            handle: Handle { offset, len },
-        });
+        let mut payload = Vec::new();
+        ribbon::build(&mut self.ribbon, &mut payload);
+        let d = self.dbs.last_mut().expect("a database");
+        d.filters.push((
+            std::mem::take(&mut self.filter_first),
+            self.open.last_key.clone(),
+            payload,
+        ));
         self.ribbon.hashes.clear();
         self.filter_keys = 0;
     }
 
-    /// Writes the index and filter partitions, the top index and the footer; returns the top
-    /// index and the sink.
-    pub fn finish(mut self) -> Result<(SstMeta, W)> {
-        let last_key = self.open.last_key.clone();
-        if !self.block.is_empty() {
-            self.flush_block(false)?;
+    /// Closes the current database: its last block, index partition and filter partition.
+    fn end_db(&mut self) {
+        if self.dbs.is_empty() {
+            return;
         }
         if !self.part_offsets.is_empty() {
-            self.flush_index(last_key.clone(), self.open.last_ts);
+            self.flush_index(self.open.last_key.clone(), self.open.last_ts);
         }
-        self.open.last_key.clone_from(&last_key);
         if self.filter_keys > 0 {
             self.flush_filter();
         }
-        let base = self.offset;
-        for p in &mut self.index {
-            p.handle.offset += base;
+        let last = self.open.last_key.clone();
+        let d = self.dbs.last_mut().expect("a database");
+        if d.entries > 0 {
+            d.max_key = last;
         }
-        let index_buf = std::mem::take(&mut self.index_buf);
-        self.write(&index_buf)?;
-        let base = self.offset;
-        for p in &mut self.filters {
-            p.handle.offset += base;
-        }
-        let filter_buf = std::mem::take(&mut self.filter_buf);
-        self.write(&filter_buf)?;
-        self.tombstones.sort();
-        for t in &self.tombstones {
-            self.min_ts = self.min_ts.min(t.ts);
-            self.max_ts = self.max_ts.max(t.ts);
-        }
-        let mut m = SstMeta {
-            object_len: 0,
-            entries: self.entries,
-            data_bytes: self.data_bytes,
-            min_key: std::mem::take(&mut self.min_key),
-            max_key: if self.entries > 0 {
-                last_key
-            } else {
-                Vec::new()
-            },
-            min_ts: if self.min_ts == u64::MAX {
-                0
-            } else {
-                self.min_ts
-            },
-            max_ts: self.max_ts,
-            codec: self.opts.codec,
-            boundary_len: self.opts.boundary_len,
-            prefix_lens: self.opts.prefix_lens.clone(),
-            zone_cols: self.zones.columns().to_vec(),
-            index: std::mem::take(&mut self.index),
-            filters: std::mem::take(&mut self.filters),
-            tombstones: std::mem::take(&mut self.tombstones),
-        };
-        // The top index carries the object's length, which depends on the top index's own
-        // length: encode once to learn it (the length field is fixed-width), then for real.
-        let mut payload = Vec::new();
-        m.encode(&mut payload);
-        let mut top = Vec::with_capacity(payload.len() + codec::ENVELOPE_TRAILER);
-        codec::seal(&mut top, &payload, Codec::None, &mut Vec::new());
-        m.object_len = self.offset + top.len() as u64 + meta::FOOTER_LEN as u64;
-        payload.clear();
-        m.encode(&mut payload);
-        top.clear();
-        codec::seal(&mut top, &payload, Codec::None, &mut Vec::new());
-        let handle = Handle {
-            offset: self.offset,
-            len: top.len() as u32,
-        };
-        self.write(&top)?;
-        self.write(&meta::footer(handle, m.object_len))?;
-        debug_assert_eq!(self.offset, m.object_len);
-        self.out.flush().map_err(Error::Write)?;
-        Ok((m, self.out))
     }
 }

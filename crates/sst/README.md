@@ -10,26 +10,33 @@ Design: [storage format](../../docs/design/storage-format.md). Bytes:
 | Module | Holds |
 |---|---|
 | `entry` | entries, their order (key ascending, timestamp descending), range tombstones, key ranges |
-| `codec` | varints, CRC32C and the section envelope (`payload ‖ codec ‖ crc32c`, lz4 or zstd) |
+| `codec` | varints, CRC32C, compression and the clear envelope (`payload ‖ codec ‖ crc32c`) |
+| `crypt` | `Keyring`, `Cipher`, the section AAD and `seal_section`/`open_section` (`ciphertext ‖ tag ‖ nonce ‖ crc32c`) |
+| `bound` | manifest key bounds: database id in clear, the rest sealed under the database's range key |
 | `block` | 32 KiB data blocks: prefix-compressed keys, restarts every 16 entries, seek and iterate |
 | `ribbon` | the Ribbon filter (band 128, 7 bits, ~0.8% false positives, ~7.4 bits per key) |
 | `zone` | zone maps on chosen columns and the predicates they rule out |
 | `index` | index partitions: one fence, handle, timestamp range and zone set per block |
-| `meta` | the top index (`SstMeta`), header and footer |
-| `writer` | `SstWriter`: streams sorted entries to a sink, returns `SstMeta` |
+| `meta` | the directory (`SstMeta`, one row per database, MAC'd) and its manifest form |
+| `section` | a database's section and its in-memory page, searched without decoding |
+| `region` | a small database's metadata region decoded as one in-memory page |
+| `footer` | the header and the footer that names the directory |
+| `writer` | `SstWriter`: streams sorted entries, sealing each section under its database's key |
 | `read` | `RangeRead`, the only way bytes come in; `MemObject` and `Counting` for tests |
-| `reader` | `open` from the object alone; `Sst::get`, three dependent reads at most |
+| `source` | `Sections`, the decoded-section boundary `pscale-cache` implements; `Uncached`, `Memo` |
+| `reader` | `open` from the object alone; `Sst::get`: two reads for a small database, three for a large one |
 | `scan` | scan planning: MVCC-safe block skips, coalesced reads, rounds of bounded width |
-| `manifest` | `SstSet`: the bucket manifest's SSTs, drops and heat hints |
+| `manifest` | `SstSet`: the bucket manifest's SSTs, drops and heat hints, with sealed bounds |
 | `merge` | the reference merge of versions and tombstones at a snapshot |
 
 ## What is not here yet
 
-Encryption (the envelope's payload gets an AEAD when `pscale-crypto` lands), out-of-line large
-values, compaction and folds, and the adapter from `pscale-cache`'s object handle to
-`RangeRead`.
+Out-of-line large values, compaction and folds, and the `Sections` adapter over `pscale-cache`'s
+managed pages (with its RustFS run, AC-32).
 
 ## Benchmarks
 
 `cargo bench -p pscale-sst`: `block/seek_32k`, `block/iter_32k`, `filter/ribbon_query`,
+`read/get_warm` (every section opened on each get), `read/get_decoded` (sections already decoded,
+as on a managed-page hit), `read/open_sealed_32k` (CRC, AEAD and LZ4 of one block, as on a miss),
 `write/sst_8mib`.
