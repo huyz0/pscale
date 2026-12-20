@@ -10,10 +10,11 @@ use pscale_blob::{BlobError, ByteRange, ObjectKey, Priority};
 
 use super::{Admit, Cache, Verifier};
 
+use crate::{BlockKey, CacheClass};
+
 /// The most bytes one coalesced read fetches in one GET, gaps between blocks included: a scan
 /// coalesces up to this, and a longer span is refused rather than buffered whole.
 pub const MAX_COALESCED_SPAN: u32 = 8 << 20;
-use crate::{BlockKey, CacheClass};
 
 /// One immutable object, read through the cache.
 #[derive(Clone)]
@@ -167,13 +168,17 @@ impl CachedObject {
             let raw = cache
                 .read_as(span, self.class, self.priority, None, Admit::Nothing)
                 .await?;
+            // The object ends before a block: 416, as a single read would report, and nothing
+            // of this call admitted.
+            if missing
+                .iter()
+                .any(|&i| (blocks[i].0 - start) as usize >= raw.len())
+            {
+                return Err(BlobError::RangeNotSatisfiable);
+            }
             for i in missing {
                 let (offset, len) = blocks[i];
                 let from = (offset - start) as usize;
-                if from >= raw.len() {
-                    // The object ends before this block, as a single read would report.
-                    return Err(BlobError::RangeNotSatisfiable);
-                }
                 let to = (from + len as usize).min(raw.len());
                 let bytes = raw.slice(from..to);
                 if self.verify.as_ref().is_some_and(|v| !v(&bytes)) {

@@ -52,7 +52,7 @@ pub struct CacheStats {
     pub misses: u64,
     /// Misses that joined a GET already in flight.
     pub joined: u64,
-    /// Fetched blocks a caller's verifier refused.
+    /// Blocks a caller's verifier or decoder refused, fetched or read from NVMe.
     pub refused: u64,
     /// The NVMe tier's own counters.
     pub nvme: NvmeStats,

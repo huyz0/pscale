@@ -109,6 +109,10 @@ fn a_coalesced_read_past_the_end_or_too_long_is_refused_before_admitting() {
         block_on(&r.time, o.read_blocks_decoded(&past, &decode)),
         Err(BlobError::RangeNotSatisfiable)
     );
+    assert!(
+        !r.cache
+            .resident(&BlockKey::new(obj(), end - u64::from(BLOCK), BLOCK))
+    );
     let gets = r.gets();
     let long = [(0, BLOCK), (u64::from(crate::MAX_COALESCED_SPAN), BLOCK)];
     assert_eq!(
