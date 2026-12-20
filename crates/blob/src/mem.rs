@@ -13,7 +13,8 @@ use pscale_sim::Entropy;
 
 use crate::transport::Attempt;
 use crate::{
-    BlobError, ByteRange, ETag, Got, Head, ListPage, ObjectKey, Op, PutCondition, Timer, Transport,
+    BlobError, ByteRange, Got, Head, ListPage, ObjectKey, Op, PutCondition, Timer, Transport,
+    Version,
 };
 
 /// S3's page size for LIST.
@@ -57,7 +58,7 @@ impl Faults {
 #[derive(Clone)]
 struct Object {
     bytes: Bytes,
-    etag: ETag,
+    version: Version,
 }
 
 struct State {
@@ -120,22 +121,22 @@ impl MemStore {
     }
 
     /// Store `bytes` at `key` directly, as if another writer had.
-    pub fn poke(&self, key: &ObjectKey, bytes: Bytes) -> ETag {
+    pub fn poke(&self, key: &ObjectKey, bytes: Bytes) -> Version {
         let mut state = self.state();
         let etag = Self::next_etag(&mut state);
         state.objects.insert(
             key.clone(),
             Object {
                 bytes,
-                etag: etag.clone(),
+                version: etag.clone(),
             },
         );
         etag
     }
 
-    fn next_etag(state: &mut State) -> ETag {
+    fn next_etag(state: &mut State) -> Version {
         state.versions += 1;
-        ETag::new(&format!("\"v{:016x}\"", state.versions))
+        Version::new(&format!("\"v{:016x}\"", state.versions))
     }
 
     fn plan(&self, op: Op, conditional: bool, bytes: u64) -> Plan {
@@ -206,7 +207,7 @@ impl Transport for MemStore {
                 bytes: obj.bytes.slice(start as usize..end as usize),
                 offset: start,
                 object_len: size,
-                etag: obj.etag.clone(),
+                version: obj.version.clone(),
             })
         })
     }
@@ -218,19 +219,20 @@ impl Transport for MemStore {
             let obj = state.objects.get(&key).ok_or(BlobError::NotFound)?;
             Ok(Head {
                 len: obj.bytes.len() as u64,
-                etag: obj.etag.clone(),
+                version: obj.version.clone(),
             })
         })
     }
 
-    fn put(&self, key: &ObjectKey, body: Bytes, condition: PutCondition) -> Attempt<ETag> {
+    fn put(&self, key: &ObjectKey, body: Bytes, condition: PutCondition) -> Attempt<Version> {
         let plan = self.plan(Op::Put, condition != PutCondition::None, body.len() as u64);
         let key = key.clone();
         self.attempt(plan, move |state| {
             match (&condition, state.objects.get(&key)) {
                 (PutCondition::IfAbsent, Some(_)) => return Err(BlobError::PreconditionFailed),
-                (PutCondition::IfMatch(_), None) => return Err(BlobError::NotFound),
-                (PutCondition::IfMatch(want), Some(obj)) if obj.etag != *want => {
+                // S3 answers 404 here; the transport contract says 412, as GCS does.
+                (PutCondition::IfMatch(_), None) => return Err(BlobError::PreconditionFailed),
+                (PutCondition::IfMatch(want), Some(obj)) if obj.version != *want => {
                     return Err(BlobError::PreconditionFailed);
                 }
                 _ => {}
@@ -240,7 +242,7 @@ impl Transport for MemStore {
                 key,
                 Object {
                     bytes: body,
-                    etag: etag.clone(),
+                    version: etag.clone(),
                 },
             );
             Ok(etag)

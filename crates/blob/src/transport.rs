@@ -17,7 +17,8 @@ pub trait Transport: Send + Sync + 'static {
     /// HEAD `key`.
     fn head(&self, key: &ObjectKey) -> Attempt<Head>;
     /// PUT `body` at `key` under `condition`, returning the new version.
-    fn put(&self, key: &ObjectKey, body: Bytes, condition: PutCondition) -> Attempt<crate::ETag>;
+    fn put(&self, key: &ObjectKey, body: Bytes, condition: PutCondition)
+    -> Attempt<crate::Version>;
     /// DELETE `key`; deleting a missing key succeeds, as on S3.
     fn delete(&self, key: &ObjectKey) -> Attempt<()>;
     /// One page of at most 1,000 keys under `prefix`, strictly after `after` when given.

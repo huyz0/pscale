@@ -13,8 +13,8 @@ use crate::budget::{Budget, BudgetSettings};
 use crate::hedge::{HedgeSettings, Hedger};
 use crate::transport::Attempt;
 use crate::{
-    BlobError, ByteRange, ETag, Got, Head, ListPage, Meter, MeterSnapshot, ObjectKey, Op, Priority,
-    PutCondition, Timer, Transport,
+    BlobError, ByteRange, Got, Head, ListPage, Meter, MeterSnapshot, ObjectKey, Op, Priority,
+    PutCondition, Timer, Transport, Version,
 };
 
 /// Retry, timeout, budget and hedging policy: cluster settings, persisted with the cluster.
@@ -274,7 +274,7 @@ impl Blob {
         key: &ObjectKey,
         body: Bytes,
         priority: Priority,
-    ) -> Result<ETag, BlobError> {
+    ) -> Result<Version, BlobError> {
         self.put_with(key, body, PutCondition::None, priority).await
     }
 
@@ -284,27 +284,27 @@ impl Blob {
         key: &ObjectKey,
         body: Bytes,
         priority: Priority,
-    ) -> Result<ETag, BlobError> {
+    ) -> Result<Version, BlobError> {
         self.put_with(key, body, PutCondition::IfAbsent, priority)
             .await
     }
 
-    /// PUT `body` at `key` only if its current version is `etag` (`If-Match`): a compare-and-swap.
+    /// PUT `body` at `key` only if its current version is `version`: a compare-and-swap.
     pub async fn put_if_match(
         &self,
         key: &ObjectKey,
         body: Bytes,
-        etag: ETag,
+        version: Version,
         priority: Priority,
-    ) -> Result<ETag, BlobError> {
-        self.put_with(key, body, PutCondition::IfMatch(etag), priority)
+    ) -> Result<Version, BlobError> {
+        self.put_with(key, body, PutCondition::IfMatch(version), priority)
             .await
     }
 
     /// A PUT whose response may be lost: when an attempt failed ambiguously and a later one is
     /// refused by its condition, the refusal may be our own earlier write. Reading the object
     /// back tells only one way: the same bytes there mean the write took effect. Other bytes or
-    /// none prove nothing, since a rival may have overwritten ours with `If-Match` on our ETag,
+    /// none prove nothing, since a rival may have overwritten ours with `If-Match` on our Version,
     /// so that, and any other failure after an ambiguous attempt (retries running out, a budget
     /// refusal, a final error, a failed read-back), is [`BlobError::Ambiguous`].
     /// Conditional bodies must be unique to their writer (a writer id or nonce inside), or two
@@ -315,7 +315,7 @@ impl Blob {
         body: Bytes,
         condition: PutCondition,
         priority: Priority,
-    ) -> Result<ETag, BlobError> {
+    ) -> Result<Version, BlobError> {
         let mut ambiguous = false;
         let conditional = condition != PutCondition::None;
         match self
@@ -336,7 +336,7 @@ impl Blob {
         condition: PutCondition,
         priority: Priority,
         ambiguous: &mut bool,
-    ) -> Result<ETag, BlobError> {
+    ) -> Result<Version, BlobError> {
         let t = self.0.transport.clone();
         let len = body.len();
         let mut last = BlobError::Timeout;
@@ -373,10 +373,10 @@ impl Blob {
         key: &ObjectKey,
         body: &Bytes,
         priority: Priority,
-    ) -> Result<ETag, BlobError> {
+    ) -> Result<Version, BlobError> {
         self.0.meter.readback();
         match self.get(key, ByteRange::Full, priority).await {
-            Ok(got) if got.bytes == *body => Ok(got.etag),
+            Ok(got) if got.bytes == *body => Ok(got.version),
             Ok(_) | Err(BlobError::NotFound) => Err(BlobError::Ambiguous),
             Err(e) => Err(e),
         }

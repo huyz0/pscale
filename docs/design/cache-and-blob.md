@@ -1,22 +1,27 @@
 # The object-store client and the block cache
 
-How a node reads and writes S3 and keeps what it read: `pscale-blob` (the only object-store
+How a node reads and writes its object store, S3 or GCS (OQ-47), and keeps what it read: `pscale-blob` (the only object-store
 client) and `pscale-cache` (RAM and NVMe). The rules they serve: [principles, Cost](../principles.md#cost),
 [storage format](storage-format.md) §6–7, [architecture](../architecture.md) §7. Decisions:
-OQ-34 (budgets), OQ-42 (one crypto module), OQ-45 (the cache), OQ-46 (budgets, retries, hedging).
+OQ-34 (budgets), OQ-42 (one crypto module), OQ-45 (the cache), OQ-46 (budgets, retries, hedging),
+OQ-47 (S3 and GCS).
 
 ## 1. One attempt, one request
 
 - [`Transport`](../../crates/blob/src/transport.rs) is one attempt at one call: no retries, no
-  paging, no hedging. The real one is `object_store` with `aws-core` and `aws-lc-rs` only and its
-  own retries off; the fake is `MemStore`. `Blob` adds every policy above it, so the fake and S3
-  are metered, budgeted and retried by the same code.
+  paging, no hedging, and backend-neutral: a create-only or compare-and-swap PUT names an opaque
+  `Version` (S3's ETag, GCS's generation), and any failed condition is 412, a compare-and-swap on
+  a missing object included. The real one is `StoreTransport`, one adapter over `object_store`
+  (`aws-core`, `gcp-base` and `aws-lc-rs` only, its own retries off) built by `S3Config` or
+  `GcsConfig`; the fake is `MemStore`. `Blob` adds every policy above it, so the fake, S3 and
+  GCS are metered, budgeted and retried by the same code. A cell uses one backend.
 - The trait lives in `pscale-blob`, not `pscale-sim`: the simulator stays free of I/O types, and
   the fake's latency runs on a `Timer` the simulator owns (`VirtualTime`).
 - The meter counts attempts by kind (GET, PUT, HEAD, DELETE, LIST), errors, bytes, retries,
   hedges, budget waits and read-backs. One meter per node: counters scale with nodes.
 - One conformance suite (`pscale_blob::conformance`) runs against the fake and the adapter in
-  every gate and against RustFS or S3 when an endpoint is given (`scripts/rustfs.sh`).
+  every gate, against RustFS or S3 when an endpoint is given (`scripts/rustfs.sh`), and against
+  GCS or `scripts/gcs-emulator.py` (`scripts/gcs.sh`).
 
 ## 2. Budgets (OQ-46)
 
@@ -50,7 +55,9 @@ both. DELETE is free.
 - **Hedging:** a GET still unanswered after the p95 of the last 256 GETs (clamped to 5–500 ms;
   100 ms until 32 samples) gets one duplicate, if the hedge allowance (5% of GETs, at most 8
   saved) and the budget have room. The first answer wins; both are metered.
-- **Integrity:** every PUT carries `x-amz-checksum-crc64nvme`, which S3 verifies before storing.
+- **Integrity:** every S3 PUT carries `x-amz-checksum-crc64nvme`, which S3 verifies before
+  storing. GCS PUTs carry none (`object_store` cannot send one); TLS covers the wire and each SST
+  section its own CRC32C (OQ-47).
   `object_store` offers SHA-256 or CRC64-NVME, not CRC32C; CRC64-NVME detects accidents as well,
   and accident detection is outside FIPS's scope (OQ-42 rule 3). Blocks keep their own CRC32C.
 

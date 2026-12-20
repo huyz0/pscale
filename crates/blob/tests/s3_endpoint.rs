@@ -63,7 +63,10 @@ fn real_endpoint_passes_conformance_and_the_client_meters_it() {
             )
             .await
             .unwrap();
-        assert_eq!((got.bytes, got.etag), (body.slice(32 << 10..64 << 10), tag));
+        assert_eq!(
+            (got.bytes, got.version),
+            (body.slice(32 << 10..64 << 10), tag)
+        );
         let tail = blob
             .get(&key, ByteRange::suffix(4096).unwrap(), Priority::Foreground)
             .await

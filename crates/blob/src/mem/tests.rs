@@ -76,7 +76,7 @@ fn latency_runs_on_the_timer_and_slow_requests_take_longer() {
         ..Faults::NONE
     });
     let got = block_on(&time, store.get(&k("a"), ByteRange::Full)).unwrap();
-    assert_eq!((got.etag, got.bytes.len()), (tag, 1 << 20));
+    assert_eq!((got.version, got.bytes.len()), (tag, 1 << 20));
     assert_eq!(time.now().as_nanos(), 30_000_000);
     store.set_faults(Faults {
         latency: Duration::from_millis(20),

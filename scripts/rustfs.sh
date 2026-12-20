@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs pscale-blob's real-endpoint test (crates/blob/tests/s3_endpoint.rs)
+# Runs pscale-blob's real-endpoint test (crates/blob/tests/endpoint.rs)
 # against a RustFS server started here on loopback, then stops it.
 #
 #   scripts/rustfs.sh                 start RustFS, create the bucket, run the test
@@ -15,7 +15,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 run_test() {
-  cargo test -p pscale-blob --test s3_endpoint -- --nocapture
+  cargo test -p pscale-blob --test endpoint real_endpoint -- --nocapture
 }
 
 if [[ -n "${PSCALE_S3_ENDPOINT:-}" ]]; then
