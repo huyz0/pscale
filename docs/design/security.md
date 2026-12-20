@@ -175,7 +175,9 @@ version), so a block moved to another place fails to decrypt.
 
 - `cargo deny`; `cargo vet` for unsafe-heavy and C dependencies (foyer, aws-lc, pg_query,
   zstd); an SBOM; reproducible, signed builds; pinned git SHAs for `pgprox-*`.
-- **One crypto module** (OQ-42, NFR-X8): aws-lc-rs, reached only through `pscale-crypto`. Every
+- **One crypto module** (OQ-42, NFR-X8): aws-lc-rs, reached through `pscale-crypto` (and by the
+  reused `pgprox-tls` and `pgprox-auth`, on the same build). KMS and ACM Private CA are called by
+  a small SigV4 client signed through it, not the AWS SDK. Every
   algorithm in §3 is FIPS-approved and runs there; `ring`, OpenSSL, BoringSSL and RustCrypto
   primitives are refused in every manifest and in `Cargo.lock` by `check-rust.py`. CRC32C and
   filter hashes detect accidents only and never decide trust. The FIPS build (NFR-X4) is

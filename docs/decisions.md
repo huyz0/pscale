@@ -271,13 +271,11 @@ up beyond FIPS, and what it costs; OQ-42 holds the FIPS rules themselves.
   `rayon`, `crossbeam`, `nix` and `fail`
   (https://github.com/tikv/raft-rs/blob/master/Cargo.toml,
   https://github.com/tikv/raft-engine/blob/master/Cargo.toml) `[code]`.
-- The FIPS problem is the boundary around them. NFR-X2 encrypts each log record under an entry
-  key derived from (group, term, index). raft-engine's encryption hook is its file-system trait,
-  below the engine, where record boundaries and terms are not visible, so pscale would either
-  encrypt twice or patch the engine. TiKV's own at-rest encryption and FIPS build go through
-  OpenSSL `[mem]`, a second crypto module beside aws-lc-rs. A FIPS 140-3 claim rests on every
-  security function running inside one validated module (OQ-42), and an engine we must patch to
-  keep that true is a fork we would carry through every recertification.
+- So neither would bring a second crypto module, and log records could be encrypted above
+  raft-engine, as `pscale-logstore` will do. The FIPS ground is the owner's call: a FIPS 140-3
+  review covers every dependency on the commit path, and code pscale writes and pins is code it
+  can answer for without an upstream's release cycle. The bullets below carry the case beyond
+  FIPS.
 - `protobuf` 2.x carries RUSTSEC-2024-0437 (stack overflow on untrusted input, patched only in
   3.7.2,
   https://github.com/rustsec/advisory-db/blob/main/crates/protobuf/RUSTSEC-2024-0437.md) `[src]`,
@@ -917,14 +915,28 @@ and a certification, not a rewrite.
   refuses md5 password authentication (FR-S1). pgcrypto's `crypt()` with `bf`, `md5` or `xdes`
   and its PGP ciphers (CAST5, Blowfish) are not FIPS-approved `[mem]`.
 - `pgprox-tls` already has a FIPS variant
-  ([research/pgprox-and-routing.md](research/pgprox-and-routing.md)) `[code]`.
+  ([research/pgprox-and-routing.md](research/pgprox-and-routing.md)) `[code]`. `pgprox-auth` and
+  `pgprox-tls` depend on aws-lc-rs directly and build their own rustls provider, and
+  `pgprox-auth` hashes tokens for its grant cache with the `sha2` crate
+  (`crates/pgprox-auth/Cargo.toml`, `src/cache.rs` in huyz0/pgprox) `[code]`: a security hash
+  outside the module.
+- Every AWS SDK for Rust client signs through `aws-sigv4`, which keeps `hmac` and `sha2` as
+  normal dependencies even with its aws-lc-rs backend, and `aws-smithy-checksums` pulls `md-5`,
+  `sha1` and `sha2` (their manifests on `main`, read by the reviewer of this change) `[code]`.
 
 **Decision**
 1. **One module.** aws-lc-rs is the only cryptographic implementation in pscale.
-   `pscale-crypto` is the only crate that depends on it directly, and wraps AEAD, HKDF, HMAC,
-   SHA-2, signatures and security randomness. TLS gets its rustls `CryptoProvider` from
-   `pscale-crypto`, and `pscale-blob` builds `object_store` with `aws-core` plus `aws-lc-rs`,
-   never `ring` or `md-5`.
+   Among pscale's crates, `pscale-crypto` is the only one that depends on it directly, and wraps
+   AEAD, HKDF, HMAC, SHA-2, signatures and security randomness. `pscale-blob` builds
+   `object_store` with `aws-core` plus `aws-lc-rs`, never `ring` or `md-5`. The reused pgprox
+   crates (OQ-24) are the named exception: `pgprox-tls` and `pgprox-auth` use the same aws-lc-rs
+   directly, and its `fips` feature unifies across the graph. Before pscale pins them,
+   `pgprox-auth` moves its token hash from `sha2` to aws-lc-rs upstream; the `Cargo.lock` rule
+   below refuses the pin until it has.
+   **AWS APIs other than S3** (KMS, ACM Private CA) are called by a small SigV4 client signed
+   through `pscale-crypto`, not by the AWS SDK for Rust, whose signing and checksum crates bring
+   `hmac`, `sha2`, `sha1` and `md-5`. It lives in `pscale-blob` beside the S3 client, which
+   `object_store` already signs through its own aws-lc-rs provider.
 2. **Nothing else.** `ring`, OpenSSL, BoringSSL and the RustCrypto primitives (`sha1`, `sha2`,
    `md-5`, `hmac`, `hkdf`, `pbkdf2`, `aes-gcm`, `chacha20poly1305`, the curve and RSA crates and
    the like) are refused in every manifest and in `Cargo.lock` by `check-rust.py`. A crate that
@@ -956,5 +968,6 @@ and a certification, not a rewrite.
    aws-lc itself) and stay in the `cargo vet` list of security.md §8.
 
 **Reopen if:** the owner drops FIPS as a goal; AWS-LC's FIPS certificate moves to the historical
-list with no successor on the CMVP list; or a driver or a v1 feature needs an algorithm the
-module lacks in its approved mode.
+list with no successor on the CMVP list; a driver or a v1 feature needs an algorithm the module
+lacks in its approved mode; or the AWS SDK for Rust signs and checksums only through aws-lc-rs
+(then the hand-written SigV4 client goes).

@@ -95,9 +95,11 @@ Performance is a requirement, not a later optimisation (OQ-40).
 
 ## Cryptography and FIPS
 
-- One crypto module: aws-lc-rs, reached only through `pscale-crypto`. No other implementation
-  (`ring`, OpenSSL, BoringSSL, RustCrypto primitives) enters a manifest or `Cargo.lock`; a
-  test-only exception is listed in `scripts/crypto-allow.txt` with its reason (OQ-42, NFR-X8).
+- One crypto module: aws-lc-rs, reached through `pscale-crypto` (the reused pgprox crates use the
+  same build directly, OQ-24). KMS and ACM Private CA go through our own SigV4 client, not the
+  AWS SDK. No other implementation (`ring`, OpenSSL, BoringSSL, RustCrypto primitives) enters a
+  manifest or `Cargo.lock`; a test-only exception is listed in `scripts/crypto-allow.txt` with
+  its reason (OQ-42, NFR-X8).
 - Whatever defends against an attacker (encryption, MACs, integrity hashes that decide trust,
   signatures, TLS, SCRAM, security randomness) runs in the module with an approved algorithm.
   CRC and filter hashes only detect accidents and never decide trust.
