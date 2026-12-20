@@ -11,7 +11,7 @@ publish.workspace = true
 bytes = "1.11"
 crc-fast = { version = "1.6", default-features = false }
 futures-util = { version = "0.3", default-features = false, features = ["std", "alloc"] }
-object_store = { version = "0.14.3", default-features = false, features = ["aws-core", "aws-lc-rs", "reqwest"] }
+object_store = { version = "0.14.3", default-features = false, features = ["aws-core", "gcp-base", "aws-lc-rs", "reqwest"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "http2"] }
 pscale-sim = { path = "../sim" }
 tokio = { version = "1", default-features = false, features = ["time"] }

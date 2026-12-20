@@ -68,7 +68,7 @@ async fn cas(t: &dyn Transport, prefix: &str) -> Result<(), String> {
         )
         .await
         .map_err(|e| e.to_string())?;
-    check(v2 != v1, || "If-Match success kept the old ETag".into())?;
+    check(v2 != v1, || "If-Match success kept the old Version".into())?;
     let stale = t
         .put(&k, Bytes::from_static(b"v3"), PutCondition::IfMatch(v1))
         .await;
@@ -86,15 +86,17 @@ async fn cas(t: &dyn Transport, prefix: &str) -> Result<(), String> {
 }
 
 async fn cas_missing(t: &dyn Transport, prefix: &str) -> Result<(), String> {
-    let tag = crate::ETag::new("\"v0\"");
+    // A real version of the backend's own kind (an ETag, a generation), stale once deleted.
+    let k = key(prefix, "cas-missing");
+    let tag = t
+        .put(&k, Bytes::from_static(b"v0"), PutCondition::IfAbsent)
+        .await
+        .map_err(|e| e.to_string())?;
+    t.delete(&k).await.map_err(|e| e.to_string())?;
     let missing = t
-        .put(
-            &key(prefix, "cas-missing"),
-            Bytes::from_static(b"x"),
-            PutCondition::IfMatch(tag),
-        )
+        .put(&k, Bytes::from_static(b"x"), PutCondition::IfMatch(tag))
         .await;
-    check(missing == Err(BlobError::NotFound), || {
+    check(missing == Err(BlobError::PreconditionFailed), || {
         format!("If-Match on a missing key: {missing:?}")
     })
 }
@@ -113,11 +115,11 @@ async fn read_after_write(t: &dyn Transport, prefix: &str) -> Result<(), String>
         .await
         .map_err(|e| e.to_string())?;
     check(
-        got.bytes == "new!" && got.etag == tag && got.object_len == 4,
+        got.bytes == "new!" && got.version == tag && got.object_len == 4,
         || format!("{got:?}"),
     )?;
     let head = t.head(&k).await.map_err(|e| e.to_string())?;
-    check(head.etag == tag && head.len == 4, || format!("{head:?}"))
+    check(head.version == tag && head.len == 4, || format!("{head:?}"))
 }
 
 async fn ranges(t: &dyn Transport, prefix: &str) -> Result<(), String> {
@@ -257,7 +259,7 @@ mod tests {
     use crate::{MemStore, VirtualTime, block_on};
 
     use crate::transport::Attempt;
-    use crate::{ETag, Got, Head, ListPage};
+    use crate::{Got, Head, ListPage, Version};
 
     /// A store that fails every request: every case must report it, none may pass.
     struct Down;
@@ -269,7 +271,7 @@ mod tests {
         fn head(&self, _: &ObjectKey) -> Attempt<Head> {
             Box::pin(async { Err(BlobError::Server(500)) })
         }
-        fn put(&self, _: &ObjectKey, _: Bytes, _: PutCondition) -> Attempt<ETag> {
+        fn put(&self, _: &ObjectKey, _: Bytes, _: PutCondition) -> Attempt<Version> {
             Box::pin(async { Err(BlobError::Server(500)) })
         }
         fn delete(&self, _: &ObjectKey) -> Attempt<()> {
@@ -292,13 +294,13 @@ mod tests {
             Box::pin(async move {
                 inner.await.map(|h| Head {
                     len: h.len + 1,
-                    etag: h.etag,
+                    version: h.version,
                 })
             })
         }
-        fn put(&self, key: &ObjectKey, body: Bytes, _: PutCondition) -> Attempt<ETag> {
+        fn put(&self, key: &ObjectKey, body: Bytes, _: PutCondition) -> Attempt<Version> {
             let inner = self.0.put(key, body, PutCondition::None);
-            Box::pin(async move { inner.await.map(|_| ETag::new("\"same\"")) })
+            Box::pin(async move { inner.await.map(|_| Version::new("\"same\"")) })
         }
         fn delete(&self, _: &ObjectKey) -> Attempt<()> {
             Box::pin(async { Ok(()) })

@@ -97,12 +97,13 @@ impl ByteRange {
     }
 }
 
-/// An object version, as the store names it. Compared only for equality.
+/// An object's version, as its backend names it: S3's ETag, GCS's generation. Opaque: compared
+/// only for equality, and handed back to the same backend as a compare-and-swap condition.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct ETag(pub Arc<str>);
+pub struct Version(pub Arc<str>);
 
-impl ETag {
-    /// An ETag from the store's text.
+impl Version {
+    /// A version from the backend's text.
     pub fn new(tag: &str) -> Self {
         Self(Arc::from(tag))
     }
@@ -113,11 +114,13 @@ impl ETag {
 pub enum PutCondition {
     /// Overwrite whatever is there.
     None,
-    /// `If-None-Match: *`: create only; a present object fails with `PreconditionFailed`.
+    /// Create only (S3 `If-None-Match: *`, GCS `ifGenerationMatch=0`); a present object fails
+    /// with `PreconditionFailed`.
     IfAbsent,
-    /// `If-Match: <etag>`: replace only that version; another version fails with
-    /// `PreconditionFailed`, a missing object with `NotFound`.
-    IfMatch(ETag),
+    /// Replace only that version (S3 `If-Match: <etag>`, GCS `ifGenerationMatch=<generation>`);
+    /// another version, or no object at all, fails with `PreconditionFailed`. S3 answers 404
+    /// for a missing object and GCS 412; every transport reports both as `PreconditionFailed`.
+    IfMatch(Version),
 }
 
 /// What a GET returns.
@@ -130,7 +133,7 @@ pub struct Got {
     /// The whole object's length.
     pub object_len: u64,
     /// The version read.
-    pub etag: ETag,
+    pub version: Version,
 }
 
 /// What a HEAD returns.
@@ -139,7 +142,7 @@ pub struct Head {
     /// The object's length.
     pub len: u64,
     /// Its current version.
-    pub etag: ETag,
+    pub version: Version,
 }
 
 /// One page of a LIST.

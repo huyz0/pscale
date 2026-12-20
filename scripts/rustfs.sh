@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs pscale-blob's real-endpoint test (crates/blob/tests/s3_endpoint.rs)
+# Runs pscale-blob's real-endpoint test (crates/blob/tests/endpoint.rs)
 # against a RustFS server started here on loopback, then stops it.
 #
 #   scripts/rustfs.sh                 start RustFS, create the bucket, run the test
@@ -15,7 +15,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 run_test() {
-  cargo test -p pscale-blob --test s3_endpoint -- --nocapture
+  cargo test -p pscale-blob --test endpoint real_endpoint -- --nocapture
 }
 
 if [[ -n "${PSCALE_S3_ENDPOINT:-}" ]]; then
@@ -52,8 +52,13 @@ for _ in $(seq 1 100); do
   sleep 0.2
 done
 
-status="$(curl -s -o /dev/null -w '%{http_code}' -X PUT --noproxy 127.0.0.1 \
-  --aws-sigv4 "aws:amz:us-east-1:s3" --user "$key:$secret" "$endpoint/$bucket")"
+# RustFS answers 503 until its storage is up: retry the bucket creation for up to 20 s.
+for _ in $(seq 1 100); do
+  status="$(curl -s -o /dev/null -w '%{http_code}' -X PUT --noproxy 127.0.0.1 \
+    --aws-sigv4 "aws:amz:us-east-1:s3" --user "$key:$secret" "$endpoint/$bucket")"
+  [[ "$status" == 503 ]] || break
+  sleep 0.2
+done
 [[ "$status" == 200 ]] || { cat "$log" >&2; echo "rustfs.sh: create bucket answered $status" >&2; exit 2; }
 
 echo "rustfs.sh: $("$bin" --version 2>/dev/null | head -1) on $endpoint, bucket $bucket"

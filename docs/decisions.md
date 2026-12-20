@@ -58,6 +58,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-44 | The MVCC and transaction engine: a `u64` HLC timestamp; one sans-I/O engine per group leader with buffered intents, Postgres's four row-lock modes, waits returned as values, and Postgres's SSI on keys and scanned ranges with its commit-order rule; SIREAD state is bounded and refuses with `53200` until summarisation lands |
 | OQ-45 | The block cache is pscale's own, not foyer: S3-FIFO in RAM with a protected metadata pool and scans bypassing RAM; a region log on NVMe on a `BlockDevice` trait, sealed regions indexed so a restart reads only indexes; every entry CRC-checked on read; singleflight; warming capped at half the tier |
 | OQ-46 | Object-store client policy: per-node dual token buckets per price class (ceiling and steady mean over a 10 min burst window, a 25% reserve background work may not take); one attempt is one metered request; 4 attempts with full jitter; ambiguous conditional writes resolved by one read-back GET; GETs hedged at the recent p95, at most 5% of GETs |
+| OQ-47 | The object store is backend-neutral: S3 and GCS behind one `Transport` contract (create-only and compare-and-swap on an opaque `Version`, S3's ETag or GCS's generation; 412 for any failed condition, a missing object included), one `object_store` adapter, the same budgets by price class; GCS sends no client checksum and deletes one object per request |
 | OQ-48 | BYOK in v1: every SST section sealed under its own database's key with a module-generated GCM nonce (format v2, partitions cut per database, a clear MAC'd directory of ids only; OQ-21 compares a plaintext digest); decoded sections only in the cache's mlocked managed pages, decoded once per miss; NVMe holds sealed bytes through `O_DIRECT`; `revoke(db_id)` zeroizes the database's unpinned pages at once and pinned ones at their last guard; folds exclude a revoked database |
 
 ## Detail
@@ -1172,6 +1173,59 @@ Decided while specifying M2's cache and blob track; serves OQ-34, NFR-E5 and NFR
 **Reopen if:** M5's metered dollars per node-hour exceed OQ-34's budget; a hedge share above 5%
 is measured to cut p99 by more than 20% at under 2% extra GETs; or S3 on a real account answers a
 case of `pscale_blob::conformance` differently from RustFS.
+
+### OQ-47: S3 and GCS behind one object-store abstraction
+
+The owner's call (2026-12-20): pscale targets both GCS and S3. This records how the client layer
+holds both; serves NFR-E5 and OQ-34. Design: [cache and blob](design/cache-and-blob.md) §1.
+
+**Evidence**
+- GCS's XML API has the same shape as S3's for what pscale uses: path-style PUT, GET with
+  `Range`, HEAD, DELETE, and LIST with `list-type=2`, `prefix` and `start-after`; `object_store`'s
+  GCS client speaks it (source, read 2026-12-20) `[code]`.
+- Conditional writes: GCS's `x-goog-if-generation-match: 0` creates only if absent, a generation
+  replaces only that generation, and a failed check is 412. Google's page does not say what a
+  non-zero generation gets on a missing object; S3 answers `If-Match` there with 404
+  ([request preconditions](https://docs.cloud.google.com/storage/docs/request-preconditions),
+  read 2026-12-20) `[doc]`.
+- `object_store` names a GCS version by generation (`x-goog-generation`), not ETag, and its
+  `PutMode::Update` on GCS sends the generation (source) `[code]`. It sends no `x-goog-hash`
+  checksum on GCS uploads, and deletes through the JSON batch endpoint unless bulk delete is
+  turned off (source) `[code]`.
+- Prices match S3's classes: Standard, single region, Class A (PUT, POST, LIST) $0.005 and
+  Class B (GET, HEAD) $0.0004 per 1,000; DELETE free
+  ([pricing](https://cloud.google.com/storage/pricing), read 2026-12-20) `[doc]`.
+- Limits: one write per second to one object name; a bucket starts at about 1,000 writes and
+  5,000 reads per second and scales ([quotas](https://docs.cloud.google.com/storage/quotas),
+  read 2026-12-20) `[doc]`.
+- fake-gcs-server 1.56.1 does not serve the XML API PUT (it answers 400 "invalid uploadType"),
+  so it cannot run `object_store`'s GCS client (run here, 2026-12-20) `[run]`.
+
+**Decision**
+- `pscale_blob::Transport` is the backend-neutral seam, and its contract is the one both
+  backends meet: `PutCondition::IfAbsent` and `IfMatch(Version)`; `Version` is opaque (S3's
+  ETag, GCS's generation) and only handed back to the backend that gave it; any failed
+  condition is `PreconditionFailed`, a compare-and-swap on a missing object included, whatever
+  status the backend sent. `MemStore` and `conformance` hold that contract.
+- One adapter, `StoreTransport`, over `object_store`, with `Versioning::ETag` (S3) or
+  `Versioning::Generation` (GCS); `S3Config` and `GcsConfig` build it. Statuses map the same way
+  for both; 408 and 429 are retried as GCS asks.
+- Budgets keep OQ-34's per-class shape on both: the price classes are the same.
+- GCS uploads carry no client checksum: `object_store` cannot send one, TLS covers the wire and
+  every SST section carries its own CRC32C (OQ-43). Deletes are one request per object.
+- A cell names one backend; nothing mixes them within a cell.
+- Every 404 to a compare-and-swap is 412, including S3's `NoSuchBucket`: a missing bucket then
+  reads as a lost race to that one call, but every GET and LIST of the cell reports it as 404 at
+  startup, so it is not mistaken for long.
+- Writers keep under one write per second per object name on GCS: manifests and epochs are
+  CAS'd far below that (OQ-34's 0.5 PUT/s per node), so no limiter is added.
+- Verified by `scripts/gcs.sh`: the conformance suite and the client pass against
+  `scripts/gcs-emulator.py`, an XML API server written from Google's documentation. That is
+  provisional: no GCS account exists yet.
+
+**Reopen if:** a run against real GCS answers a conformance case differently from the emulator;
+`object_store` gains GCS upload checksums (then send CRC32C); a third backend is required; or a
+measured write path exceeds one write per second on one object name.
 
 ### OQ-48: BYOK, direct I/O and revocable plaintext pages
 

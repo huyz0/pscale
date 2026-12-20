@@ -1,0 +1,21 @@
+# M2 cache and blob: verified
+
+Evidence per acceptance criterion, from runs in a cloud session (4 cores) on 2026-12-20. Times
+and benchmark figures are that machine's and provisional. `cargo test -p pscale-blob -p
+pscale-cache` passed: 48 unit and 2 integration tests in pscale-blob, 42 in pscale-cache.
+
+- AC-40: `the_meter_matches_what_the_store_served_under_random_faults` passed: under seeded 503s and 500s the meter's attempts per kind equal `MemStore::served`, and bytes read equal bytes returned.
+- AC-41: `the_fake_passes_every_case`, `the_adapter_over_object_stores_memory_store_passes_conformance` and `a_careless_store_fails_every_case` passed; `scripts/rustfs.sh` ran `real_endpoint_passes_conformance_and_the_client_meters_it` against RustFS 1.0.1 and it passed; `scripts/gcs.sh` ran `gcs_endpoint_passes_conformance_and_the_client_meters_it` against `scripts/gcs-emulator.py` and it passed (provisional: the emulator is written from Google's documentation; real GCS NOT-RUN, no account); `a_cas_on_a_missing_object_is_412_whatever_the_backend_answers` and `versions_are_etags_or_generations_as_the_backend_names_them` passed. The RustFS run found `S3Config` dropping its plain-HTTP setting; `an_http_endpoint_is_allowed_through_to_the_client` holds the fix.
+- AC-42: `transient_failures_are_retried_and_every_attempt_is_metered`, `permanent_errors_are_not_retried`, `a_slow_attempt_times_out` and `statuses_map_to_what_a_retry_can_fix` passed.
+- AC-43: `a_lost_create_is_recognised_as_our_own`, `a_lost_cas_is_recognised_and_a_rivals_write_is_not`, `retries_running_out_after_an_ambiguous_attempt_leave_a_conditional_write_unknown`, `no_failure_after_an_ambiguous_attempt_is_reported_as_definite` and `a_conflict_is_retried_never_taken_as_success` passed; each was seen failing with its rule turned off.
+- AC-44: `the_ceiling_holds_every_second_and_the_burst_ends_at_the_mean`, `no_sliding_second_takes_more_than_the_ceiling_plus_the_peak_depth_even_after_idling` (seen failing at a one-second peak depth), `background_keeps_off_the_reserve_and_still_trickles`, `foreground_is_refused_after_its_wait_bound` and `the_budget_refuses_foreground_work_past_its_wait` passed.
+- AC-45: `hedging_cuts_the_tail_within_its_share` and `hedges_are_capped_at_their_share` passed.
+- AC-46: `scripts/tree-checks.sh` passed check-rust's crypto rule over Cargo.lock; ring is listed in scripts/crypto-allow.txt because cargo tree finds no build that compiles it.
+- AC-47: `a_miss_is_one_get_and_hits_are_none`, `concurrent_misses_of_one_block_share_one_get`, `a_fetch_every_reader_dropped_leaves_nothing_behind` and `a_query_never_joins_a_warming_fetch_but_warming_joins_a_query` passed.
+- AC-48: `a_scan_never_enters_ram`, `a_data_flood_never_evicts_metadata` and `a_hot_set_survives_a_one_pass_stream_ten_times_ram` passed.
+- AC-49: `a_restart_keeps_every_sealed_block`, `a_restart_without_a_seal_loses_only_the_open_region` and `sealed_regions_survive_a_restart_and_the_open_one_does_not` passed.
+- AC-50: `a_flipped_bit_is_never_served`, `a_corrupt_block_is_refetched_never_served`, `a_joiner_runs_its_own_verifier_and_warming_runs_one_too`, `a_torn_trailer_drops_its_region_on_reopen` and `a_device_write_error_stops_admission_and_reads_go_on` passed.
+- AC-51: `hits_return_the_bytes_and_capacity_is_never_exceeded`, `the_oldest_region_is_reclaimed_whole_when_the_device_is_full` and `a_range_larger_than_a_region_is_served_uncached` passed.
+- AC-52: `warming_fetches_only_what_is_missing_and_stops_at_its_cap` passed.
+- AC-53: `scripts/gate.sh` printed "gate: ok" with workspace line coverage 96.60% (pscale-blob and pscale-cache included) against the 95% floor.
+- AC-54: `a_decoded_read_decodes_once_keeps_ram_decoded_and_nvme_raw`, `a_decode_error_is_the_reads_and_nothing_decoded_is_kept`, `an_nvme_entry_the_decoder_refuses_is_dropped_and_fetched_again`, `a_coalesced_range_is_one_get_and_each_block_its_own_entry`, `a_coalesced_block_failing_its_verifier_is_refused`, `a_coalesced_read_past_the_end_or_too_long_is_refused_before_admitting` and `raw_and_decoded_readers_never_share_a_fetch` passed; `cache/decoded_ram_hit_32k` measured 106 ns median against 105 ns for `cache/ram_hit_32k` (divan, provisional).
