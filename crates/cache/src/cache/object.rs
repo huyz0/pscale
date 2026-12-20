@@ -9,6 +9,10 @@ use futures_util::future::join_all;
 use pscale_blob::{BlobError, ByteRange, ObjectKey, Priority};
 
 use super::{Admit, Cache, Verifier};
+
+/// The most bytes one coalesced read fetches in one GET, gaps between blocks included: a scan
+/// coalesces up to this, and a longer span is refused rather than buffered whole.
+pub const MAX_COALESCED_SPAN: u32 = 8 << 20;
 use crate::{BlockKey, CacheClass};
 
 /// One immutable object, read through the cache.
@@ -116,7 +120,9 @@ impl CachedObject {
     /// Several blocks of one coalesced range, each decoded and cached as its own entry under
     /// its own offset. Blocks in RAM (decoded) or on NVMe (raw) cost nothing; the rest are
     /// fetched by one GET spanning the first missing block to the last, which may include
-    /// bytes between them. `blocks` are `(offset, len)` in ascending, non-overlapping order.
+    /// bytes between them, at most [`MAX_COALESCED_SPAN`]. `blocks` are `(offset, len)` in
+    /// ascending, non-overlapping order. A block the decoder refuses fails the read and is not
+    /// kept; the blocks before it in the same call stay cached.
     pub async fn read_blocks_decoded<D>(
         &self,
         blocks: &[(u64, u32)],
@@ -141,7 +147,8 @@ impl CachedObject {
                 out.push(Some(b));
             } else if let Some(raw) = cache.nvme_get(&key, key.hash64()) {
                 c.nvme_hits.fetch_add(1, Ordering::Relaxed);
-                let dec = decode(raw)?;
+                let dec =
+                    cache.decode_and_admit(&key, key.hash64(), raw, false, self.class, decode)?;
                 cache.0.ram.insert(dkey, dhash, dec.clone(), self.class);
                 out.push(Some(dec));
             } else {
@@ -152,14 +159,21 @@ impl CachedObject {
         if let (Some(&first), Some(&last)) = (missing.first(), missing.last()) {
             let start = blocks[first].0;
             let end = blocks[last].0 + u64::from(blocks[last].1);
-            let span_len = u32::try_from(end - start).map_err(|_| BlobError::InvalidRange)?;
+            let span_len = u32::try_from(end - start)
+                .ok()
+                .filter(|l| *l <= MAX_COALESCED_SPAN)
+                .ok_or(BlobError::InvalidRange)?;
             let span = BlockKey::new(self.key.clone(), start, span_len);
             let raw = cache
                 .read_as(span, self.class, self.priority, None, Admit::Nothing)
                 .await?;
             for i in missing {
                 let (offset, len) = blocks[i];
-                let from = ((offset - start) as usize).min(raw.len());
+                let from = (offset - start) as usize;
+                if from >= raw.len() {
+                    // The object ends before this block, as a single read would report.
+                    return Err(BlobError::RangeNotSatisfiable);
+                }
                 let to = (from + len as usize).min(raw.len());
                 let bytes = raw.slice(from..to);
                 if self.verify.as_ref().is_some_and(|v| !v(&bytes)) {
@@ -170,10 +184,10 @@ impl CachedObject {
                     )));
                 }
                 let key = BlockKey::new(self.key.clone(), offset, len);
-                cache.admit(&key, key.hash64(), &bytes, self.class, Admit::NvmeOnly);
+                let dec =
+                    cache.decode_and_admit(&key, key.hash64(), bytes, true, self.class, decode)?;
                 let dkey = key.decoded();
                 let dhash = dkey.hash64();
-                let dec = decode(bytes)?;
                 cache.0.ram.insert(dkey, dhash, dec.clone(), self.class);
                 out[i] = Some(dec);
             }

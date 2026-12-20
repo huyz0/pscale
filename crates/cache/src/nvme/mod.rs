@@ -223,8 +223,19 @@ impl Nvme {
         self.unindex(hash, region, off);
     }
 
+    /// Drop the entry for `hash` because its bytes failed a reader's own check: the next read
+    /// fetches it again.
+    pub(crate) fn reject(&mut self, hash: u64) {
+        if let Ok(e) = self.table.find_entry(hash, |l| l.hash == hash) {
+            self.stats.corrupt += 1;
+            e.remove();
+        }
+    }
+
     /// Append an entry; does nothing when admission has stopped or the entry is present.
     pub(crate) fn insert(&mut self, key: &BlockKey, hash: u64, class: CacheClass, body: &[u8]) {
+        // The entry format has no decoded flag: NVMe holds raw ranges only.
+        debug_assert!(!key.decoded, "a decoded entry reached NVMe");
         if self.disabled || self.contains(hash) {
             return;
         }

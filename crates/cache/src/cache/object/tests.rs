@@ -57,6 +57,84 @@ fn a_decode_error_is_the_reads_and_nothing_decoded_is_kept() {
     let out = block_on(&r.time, o.read_decoded(0, BLOCK, &refuse));
     assert_eq!(out, Err(BlobError::Integrity("crc".into())));
     assert_eq!(r.cache.ram_bytes().0, 0);
+    assert!(
+        !r.cache.resident(&block(0)),
+        "refused bytes never reach NVMe"
+    );
+    let blocks = [(0, BLOCK), (u64::from(BLOCK), BLOCK)];
+    let out = block_on(&r.time, o.read_blocks_decoded(&blocks, &refuse));
+    assert!(out.is_err());
+    assert!(!r.cache.resident(&block(0)) && !r.cache.resident(&block(1)));
+}
+
+#[test]
+fn an_nvme_entry_the_decoder_refuses_is_dropped_and_fetched_again() {
+    let r = rig();
+    let o = r.cache.object(obj(), None, CacheClass::Data);
+    let plan = [(obj(), 0, BLOCK)];
+    block_on(&r.time, r.cache.warm(&plan, CacheClass::Data, 1, None));
+    assert!(r.cache.resident(&block(0)));
+    let refuse = |_: Bytes| -> Result<Bytes, BlobError> { Err(BlobError::Integrity("crc".into())) };
+    assert!(block_on(&r.time, o.read_decoded(0, BLOCK, &refuse)).is_err());
+    assert!(!r.cache.resident(&block(0)), "the refused entry is dropped");
+    let calls = AtomicUsize::new(0);
+    let gets = r.gets();
+    let got = block_on(&r.time, o.read_decoded(0, BLOCK, &halver(&calls))).unwrap();
+    assert_eq!(&got[..], &halved(0)[..]);
+    assert_eq!(r.gets(), gets + 1, "fetched again");
+    // The same for a block of a coalesced read.
+    block_on(
+        &r.time,
+        r.cache.warm(
+            &[(obj(), u64::from(BLOCK), BLOCK)],
+            CacheClass::Data,
+            1,
+            None,
+        ),
+    );
+    let blocks = [(u64::from(BLOCK), BLOCK)];
+    assert!(block_on(&r.time, o.read_blocks_decoded(&blocks, &refuse)).is_err());
+    assert!(!r.cache.resident(&block(1)));
+}
+
+#[test]
+fn a_coalesced_read_past_the_end_or_too_long_is_refused_before_admitting() {
+    let r = rig();
+    let calls = AtomicUsize::new(0);
+    let decode = halver(&calls);
+    let o = r.cache.object(obj(), None, CacheClass::Data);
+    let end = 1u64 << 20;
+    let past = [(end - u64::from(BLOCK), BLOCK), (end, BLOCK)];
+    assert_eq!(
+        block_on(&r.time, o.read_blocks_decoded(&past, &decode)),
+        Err(BlobError::RangeNotSatisfiable)
+    );
+    let gets = r.gets();
+    let long = [(0, BLOCK), (u64::from(crate::MAX_COALESCED_SPAN), BLOCK)];
+    assert_eq!(
+        block_on(&r.time, o.read_blocks_decoded(&long, &decode)),
+        Err(BlobError::InvalidRange)
+    );
+    assert_eq!(r.gets(), gets, "refused before any request");
+}
+
+#[test]
+fn raw_and_decoded_readers_never_share_a_fetch() {
+    let r = rig();
+    r.store.set_faults(pscale_blob::Faults {
+        latency: std::time::Duration::from_millis(30),
+        ..pscale_blob::Faults::NONE
+    });
+    let calls = AtomicUsize::new(0);
+    let decode = halver(&calls);
+    let o = r.cache.object(obj(), None, CacheClass::Data);
+    let (raw, dec) = block_on(
+        &r.time,
+        futures_util::future::join(o.read_range(0, BLOCK), o.read_decoded(0, BLOCK, &decode)),
+    );
+    assert_eq!(&raw.unwrap()[..], &expect(0)[..]);
+    assert_eq!(&dec.unwrap()[..], &halved(0)[..]);
+    assert_eq!(r.cache.stats().joined, 0);
 }
 
 #[test]

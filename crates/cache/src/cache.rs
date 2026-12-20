@@ -84,20 +84,22 @@ struct Pending {
 struct Leave {
     cache: Cache,
     key: BlockKey,
+    to: Admit,
     id: u64,
 }
 
 impl Drop for Leave {
     fn drop(&mut self) {
         let mut inflight = lock(&self.cache.0.inflight);
-        if inflight.get(&self.key).is_some_and(|p| p.id == self.id) {
-            inflight.remove(&self.key);
+        let entry = (self.key.clone(), self.to);
+        if inflight.get(&entry).is_some_and(|p| p.id == self.id) {
+            inflight.remove(&entry);
         }
     }
 }
 
 /// Where a fetched range goes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Admit {
     /// RAM and NVMe, raw: the plain read path.
     Raw,
@@ -114,7 +116,9 @@ struct Inner {
     blob: Blob,
     ram: Ram,
     nvme: Option<Mutex<Nvme>>,
-    inflight: Mutex<BTreeMap<BlockKey, Pending>>,
+    /// Keyed by where the fetch admits, too: a reader joins only a fetch that leaves the
+    /// tiers as its own would.
+    inflight: Mutex<BTreeMap<(BlockKey, Admit), Pending>>,
     next_fetch: AtomicU64,
     counters: Counters,
     warm_share: f64,
@@ -251,34 +255,6 @@ impl Cache {
         self.read_as(key, class, priority, verify, Admit::Raw).await
     }
 
-    /// The block for `key` in the form `decode` makes of it: a RAM hit on the decoded entry,
-    /// or the raw block (NVMe or one shared GET) decoded once and kept in RAM decoded. The raw
-    /// form goes to NVMe only, so RAM never holds both.
-    pub(crate) async fn read_decoded<D>(
-        &self,
-        key: BlockKey,
-        class: CacheClass,
-        priority: Priority,
-        verify: Option<Verifier>,
-        decode: &D,
-    ) -> Result<Bytes, BlobError>
-    where
-        D: Fn(Bytes) -> Result<Bytes, BlobError> + ?Sized,
-    {
-        let dkey = key.decoded();
-        let dhash = dkey.hash64();
-        if let Some(b) = self.0.ram.get(&dkey, dhash) {
-            self.0.counters.ram_hits.fetch_add(1, Ordering::Relaxed);
-            return Ok(b);
-        }
-        let raw = self
-            .read_as(key, class, priority, verify, Admit::NvmeOnly)
-            .await?;
-        let out = decode(raw)?;
-        self.0.ram.insert(dkey, dhash, out.clone(), class);
-        Ok(out)
-    }
-
     async fn read_as(
         &self,
         key: BlockKey,
@@ -330,7 +306,8 @@ impl Cache {
         to: Admit,
     ) -> (Fetch, bool) {
         let mut inflight = lock(&self.0.inflight);
-        if let Some(p) = inflight.get(&key)
+        let entry = (key, to);
+        if let Some(p) = inflight.get(&entry)
             && (p.priority == priority || priority == Priority::Background)
             && let Some(f) = p.fetch.upgrade()
         {
@@ -340,7 +317,8 @@ impl Cache {
         let id = self.0.next_fetch.fetch_add(1, Ordering::Relaxed);
         let leave = Leave {
             cache: self.clone(),
-            key: key.clone(),
+            key: entry.0.clone(),
+            to,
             id,
         };
         let f = self
@@ -353,7 +331,7 @@ impl Cache {
             priority,
             fetch: f.downgrade().expect("a fresh Shared has not completed"),
         };
-        inflight.insert(key, pending);
+        inflight.insert(entry, pending);
         (f, false)
     }
 
@@ -469,9 +447,10 @@ pub struct WarmReport {
     pub failed: u64,
 }
 
+mod decoded;
 mod object;
 
-pub use object::CachedObject;
+pub use object::{CachedObject, MAX_COALESCED_SPAN};
 
 #[cfg(test)]
 mod tests;
