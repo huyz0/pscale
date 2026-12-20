@@ -4,15 +4,19 @@ Part of [M2](../SPEC.md); owns AC-20..39.
 
 ## Serves
 
-OQ-17, OQ-18, OQ-19 (heat hints in the manifest), OQ-21 (deterministic bytes), OQ-43;
-NFR-D6 (checksums), NFR-L3 (cold-read depth), NFR-L7 (block decode).
+OQ-17, OQ-18, OQ-19 (heat hints in the manifest), OQ-21 (deterministic bytes), OQ-31, OQ-43,
+OQ-48; NFR-D6 (checksums), NFR-L3 (cold-read depth), NFR-L7 (block decode), NFR-X2 and NFR-X3
+(sealed sections, per-database keys, revocation).
 
 ## Delta
 
 New crate `pscale-sst` (layer 2): the byte layout in [SST format](../../../design/sst-format.md),
 a streaming writer, a sans-I/O reader over a `RangeRead` trait (implemented for `pscale-cache`'s
 object handle), Ribbon filters, zone maps, the manifest's `SstSet`, and a merge iterator. Not
-here: the AEAD (needs `pscale-crypto`), out-of-line values, column decoding, compaction and folds.
+here: out-of-line values, column decoding, compaction and folds. Format v2 (OQ-48) seals every
+section under its database's key through `pscale-crypto`, with a `Keyring` the caller supplies and
+a decode hook that `pscale-cache` calls once per miss; the managed pages, `O_DIRECT` and
+`revoke(db_id)` are `pscale-cache`'s (its part of the M2 spec).
 
 ## Acceptance criteria
 
@@ -49,6 +53,20 @@ here: the AEAD (needs `pscale-crypto`), out-of-line values, column decoding, com
   `write/sst_8mib`; zero allocations per seek, entry and filter query, ≤ 4 per warm point get, none per written
   entry.
 - AC-34: `pscale-sst` holds the 95% line floor in the gate.
+- AC-36: Every section is sealed: any flipped byte of a sealed section or its tag is an error, and
+  a section copied to another offset, SST id, database, key version or kind fails to open; no
+  8-byte window of any key or value of a test SST appears in the object, in `SstMeta` or in an
+  encoded `SstSet`.
+- AC-37: In one SST of several databases, each block, index partition, filter partition and
+  database section opens only under its own database's key; with one database's key `Revoked`,
+  every read touching that database returns `Revoked` (never data, never a corruption error) and
+  every other database's reads equal the model.
+- AC-38: Same entries, options, `sst_id` and keys give identical bytes (golden fixture, AC-35);
+  another `sst_id` gives a different ciphertext for every section; the writer refuses a key
+  shorter than `db_len`, a tombstone that leaves its database, and an `SstSet` range over 16 bytes.
+- AC-39: Benchmarks `read/get_decoded` (sections already decoded, as on a managed-page hit) and
+  `read/open_sealed_32k` (CRC, AEAD open and LZ4 of one data block, as on a miss);
+  `read/get_decoded` at least 2× Postgres 17's index probe on the same machine.
 
 ## Test plan
 
@@ -58,7 +76,8 @@ unchecked section; measured FPR on disjoint keys (AC-23); byte equality of two w
 
 ## Request budget
 
-Range reads, which `pscale-cache` turns into S3 GETs only on a miss. Write: one object per
+Range reads, which `pscale-cache` turns into S3 GETs only on a miss. Sealing adds none: database
+sections ride in `SstMeta` and the open's suffix read. Write: one object per
 SST, one `put_if_absent`. Hot open: 0. Cold open: 1 suffix read (2 if the top index is over
 16 KiB). Point get: ≤ 3 sequential reads (fences are `(last_key, last_ts)`, so straddling versions need
 no extra read, and range tombstones ride in the top index). Scan: ⌈P / W⌉ rounds for the P index partitions the range
@@ -68,7 +87,8 @@ covers (one for a short range), then ≤ ⌈B / 4 MiB⌉ + 1 data reads in round
 
 (AC-33) `block/seek_32k` against Postgres 17's B-tree descent in a cached page, `block/iter_32k`
 against a Postgres heap scan of the same rows per core: ≥ 1× each; `filter/ribbon_query` ≤ 50 ns;
-`write/sst_8mib` ≥ 200 MB/s. Postgres ratios recorded when Postgres 17 runs on the same machine.
+`write/sst_8mib` ≥ 200 MB/s sealed. `read/get_decoded` ≥ 2× Postgres's index probe (4.9 µs
+measured in PR 22, so ≤ 2.45 µs); `read/open_sealed_32k` below an NVMe read of the block. Postgres ratios recorded when Postgres 17 runs on the same machine.
 
 ## Risks
 
@@ -80,4 +100,5 @@ model test over multi-SST histories. Ribbon banding can fail: seeded retries, bo
 
 M2.20 spec and format doc. M2.21 crate: blocks, writer, reader, Ribbon, zone maps,
 `SstSet`, merge, benchmarks (AC-20 to AC-31, AC-33 to AC-35). M2.22 the `CachedObject` adapter
-and the RustFS test (AC-32), after `pscale-blob` merges.
+and the RustFS test (AC-32), after `pscale-blob` merges. M2.23 format v2: sealed sections,
+per-database sections and partitions, `Keyring`, decode hook (AC-36 to AC-39).

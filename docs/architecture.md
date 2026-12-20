@@ -29,7 +29,7 @@ fault matrix, oracles per layer).
 ## 2. System context
 
 ```
-  apps, ORMs, psql, pg_dump        operators            customer KMS (BYOK, v1.x)
+  apps, ORMs, psql, pg_dump        operators            customer KMS (BYOK, v1)
          │ PG wire v3 / TLS            │ operator API (mTLS)       │
          ▼                             ▼                           ▼
    per-cell endpoint  <db>.c07.<region>   (DNS → per-AZ L4 load balancer of cell 07)
@@ -544,7 +544,7 @@ The full design is in [design/security.md](design/security.md). This is its summ
   and written with `If-None-Match: *`, so a key and nonce never repeat.
 - Log records: a per-entry key HKDF(DEK, group ‖ term ‖ index), nonce = the record's ordinal in
   the entry. A Raft overwrite of index *i* in a new term gets a new key.
-- AEAD associated data binds (db_id, table_id, sst_id, offset, format, key version).
+- AEAD associated data binds (format, sst_id, db_id, key version, section kind, offset) (OQ-48).
 - Metadata in clear is limited to ids, lengths, timestamps and checksums. Fence pointers, top
   indexes, zone maps, filters, footers' key ranges and dictionaries are encrypted under the DEK
   of their database; the manifest carries key bounds only encrypted.
