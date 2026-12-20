@@ -1,6 +1,6 @@
 # AZ safety and reliability
 
-**Status:** proposal v0.4, 2026-12-20 (v0.3 plus review fixes). Builds on [txlog-and-buckets.md](txlog-and-buckets.md).
+**Status:** proposal v0.5, 2026-12-20 (v0.4 plus the two recovery rules the M1 model found). Builds on [txlog-and-buckets.md](txlog-and-buckets.md).
 **Asked for by Huy:** "make it AZ safe, and reliable."
 
 Every rule below is written so that it can be checked by a test, a simulator run or a game day,
@@ -53,11 +53,17 @@ pscale does the same.
      2 voters may hold none of a commit. That case is an explicit operator data-loss decision.
   3. Each participating survivor **first persists a promise** to reject appends and votes from
      the old configuration, and only then reports its log `(last term, last index)`. No 4th
-     acknowledgement can then land after the read.
+     acknowledgement can then land after the read. The promise binds the survivor's own role
+     too: if it leads the old configuration, it stops appending and acknowledging there.
+     Otherwise it still reaches 4 of 6 with the three voters recovery left out (found by the M1
+     model, [model/README.md](../../model/README.md)).
   4. The recoverer takes the most up-to-date reported log (it holds every committed entry,
-     because the 3 survivors meet every 4-voter commit quorum), and installs the new
-     configuration by `If-Match` CAS on the config record, with a term above every term
-     reported. Two racing recoverers cannot both win.
+     because the 3 survivors meet every 4-voter commit quorum), **has every participating
+     survivor persist that log**, and only then installs the new configuration by `If-Match`
+     CAS on the config record, with a term above every term reported. Two racing recoverers
+     cannot both win. If only the new leader held the recovered tail, the other two survivors
+     would be a majority of the new 3-voter configuration and could elect a leader without it
+     (found by the M1 model).
   5. The new configuration is the 3 survivors plus replacement voters added as learners and
      promoted by joint consensus until it is 6 again. While it has 3 voters its quorum is 2 of 3.
   6. The new leader serves nothing until **one full lease duration** has passed since the

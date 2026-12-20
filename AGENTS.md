@@ -29,6 +29,7 @@ A Postgres-compatible distributed SQL database in Rust: 10M databases per cluste
 scripts/setup-hooks.sh     # once per clone: commit-msg, pre-commit, pre-push
 scripts/tree-checks.sh     # the no-build checks, seconds (pre-commit)
 scripts/gate.sh            # the whole gate (pre-push and CI); run before calling work done
+scripts/model-check.sh     # the TLA+ models in model/ (CI job model), about 30 min
 ```
 
 What each check enforces and cannot see: [docs/harness.md](docs/harness.md).
