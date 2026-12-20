@@ -399,7 +399,7 @@ pg_dump/pg_restore, Flyway, Liquibase. Postgres's own regression suite: ≥ 90% 
 at GA, only allowed to rise. Differential testing against real Postgres on generated queries.
 
 **v1.x:** temp tables, GIN and vector indexes, logical replication in and CDC out, scheduled
-jobs, BYOK, audit log. **v2:** event triggers, GiST, a PostGIS subset, multi-region.
+jobs, audit log (BYOK moved to v1, OQ-48). **v2:** event triggers, GiST, a PostGIS subset, multi-region.
 
 **Never:** loading C-ABI extensions into the shared process.
 
