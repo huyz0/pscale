@@ -5,7 +5,7 @@ description: "WHAT: Write a milestone's SPEC.md with checkable acceptance criter
 
 # Spec
 
-One `docs/milestones/M<n>/SPEC.md` per milestone, n a plain integer (M3, never M3a), with `VERIFIED.md` beside it once done. At most 200 lines of spec and 100 of evidence: a spec is a delta, it links the design rather than restating it.
+One `docs/milestones/M<n>/SPEC.md` per milestone, n a plain integer (M3, never M3a), with `VERIFIED.md` beside it once done. A milestone built by parallel tracks splits into parts, `docs/milestones/M<n>/<part>/SPEC.md` (lowercase kebab-case) with their own `VERIFIED.md`, each held to everything below; the milestone's `SPEC.md` is then an umbrella whose `## Parts` links each, and AC ids stay unique across parts. At most 200 lines of spec and 100 of evidence: a spec is a delta, it links the design rather than restating it.
 
 ## Sections
 
@@ -41,7 +41,7 @@ Decompose in detail only what is next. Amend the spec when it turns out wrong; n
 
 ## Enforced by
 
-- `scripts/check-specs.py`: directory names, sections, `## Serves` cites ids, unique criteria, one evidence line per criterion, every named test exists, size caps.
+- `scripts/check-specs.py`: directory and part names, the umbrella's links to its parts, sections, `## Serves` cites ids, unique criteria, one evidence line per criterion, every named test exists, size caps.
 - `scripts/check-design.py`: every cited id resolves.
 - `scripts/check-commit-msg.sh`: feat, fix and perf carry `Spec:`.
 - Not mechanical: whether the evidence is true and the criteria are the right ones. The `review` skill.
