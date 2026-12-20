@@ -1,20 +1,32 @@
 //! Benchmarks of the SST hot paths: seeking and iterating a cached 32 KiB block, a Ribbon
-//! query, a warm point read, and building an SST. Allocation counts are asserted in
-//! `tests/alloc.rs`.
+//! query, point reads with sections decoded on each get and already decoded, opening one sealed
+//! block, and building an SST. Allocation counts are asserted in `tests/alloc.rs`.
 
 use bytes::Bytes;
 use criterion::{Criterion, Throughput, criterion_main};
 use pscale_sst::block::{Block, BlockBuilder, TARGET_BLOCK};
 use pscale_sst::codec::Codec;
+use pscale_sst::crypt::{Place, SectionKind, open_section, seal_section};
 use pscale_sst::read::MemObject;
 use pscale_sst::ribbon::{self, Filter};
+use pscale_sst::source::Memo;
 use pscale_sst::zone::NoZones;
-use pscale_sst::{EntryRef, Kind, Sst, SstWriter, WriterOptions};
+use pscale_sst::{EntryRef, Keyring, Kind, Sst, SstWriter, Uncached, WriterOptions};
+
+mod testkit {
+    use pscale_sst as sst;
+    include!("../src/testkit.rs");
+}
+use testkit::TestKeys;
+
+const SST_ID: u128 = 0x5157;
+const DB: u64 = 1;
 use std::hint::black_box;
 
 /// 200-byte rows: a 16-byte key and a 170-byte value, as an OLTP row.
 fn row(i: u32) -> (Vec<u8>, Vec<u8>) {
-    let key = format!("t0001/{i:010}").into_bytes();
+    let mut key = DB.to_be_bytes().to_vec();
+    key.extend_from_slice(format!("t1/{i:010}").as_bytes());
     let value: Vec<u8> = (0..170u32)
         .map(|j| (i.wrapping_mul(31).wrapping_add(j * 7) % 251) as u8)
         .collect();
@@ -93,11 +105,12 @@ fn filter_benches(c: &mut Criterion) {
 }
 
 fn read_benches(c: &mut Criterion) {
+    let ring = TestKeys::new();
     let opts = WriterOptions {
         codec: Codec::Lz4,
         ..WriterOptions::default()
     };
-    let mut w = SstWriter::new(Vec::new(), opts, NoZones).unwrap();
+    let mut w = SstWriter::new(Vec::new(), opts, NoZones, SST_ID, &ring).unwrap();
     let n = 300_000u32;
     for i in 0..n {
         let (k, v) = row(i);
@@ -110,15 +123,15 @@ fn read_benches(c: &mut Criterion) {
         .unwrap();
     }
     let (meta, bytes) = w.finish().unwrap();
-    let obj = MemObject(Bytes::from(bytes));
-    let sst = Sst::new(&meta);
+    let obj = Uncached(MemObject(Bytes::from(bytes)));
+    let sst = Sst::new(&meta, &ring);
     let keys: Vec<Vec<u8>> = (0..4096u32)
         .map(|i| row(i.wrapping_mul(2_654_435_761) % n).0)
         .collect();
     let mut g = c.benchmark_group("read");
     g.throughput(Throughput::Elements(1));
-    // Every section comes from memory but is checked and decompressed on each get, as on a
-    // cache that keeps compressed bytes: the upper bound of a warm point read's CPU.
+    // Every section comes from memory but is checked, opened and decompressed on each get, as
+    // on a cache that keeps only sealed bytes: the upper bound of a warm point read's CPU.
     g.bench_function("get_warm", |b| {
         let mut i = 0usize;
         b.iter(|| {
@@ -126,10 +139,47 @@ fn read_benches(c: &mut Criterion) {
             black_box(pollster::block_on(sst.get(&obj, black_box(&keys[i]), 9)).unwrap())
         });
     });
+    // Every section already decoded, as on a managed-page hit (AC-39: at most 2.45 µs).
+    let memo = Memo::new(Uncached(MemObject(obj.0.0.clone())));
+    for k in &keys {
+        pollster::block_on(sst.get(&memo, k, 9)).unwrap();
+    }
+    g.bench_function("get_decoded", |b| {
+        let mut i = 0usize;
+        b.iter(|| {
+            i = (i + 1) & 4095;
+            black_box(pollster::block_on(sst.get(&memo, black_box(&keys[i]), 9)).unwrap())
+        });
+    });
+    // One sealed 32 KiB LZ4 block opened: CRC, AEAD and LZ4, as on a miss (AC-39: at most 25 µs).
+    let (block, _) = block();
+    let place = Place {
+        sst_id: SST_ID,
+        db_id: DB,
+        key_version: 1,
+        kind: SectionKind::Block,
+        offset: 16,
+    };
+    let cipher = ring.sst_cipher(DB, 1, SST_ID).unwrap();
+    let mut sealed = Vec::new();
+    seal_section(
+        &mut sealed,
+        &block,
+        Codec::Lz4,
+        &mut Vec::new(),
+        &*cipher,
+        &place,
+    )
+    .unwrap();
+    g.throughput(Throughput::Bytes(block.len() as u64));
+    g.bench_function("open_sealed_32k", |b| {
+        b.iter(|| black_box(open_section(black_box(&sealed), 1 << 20, &*cipher, &place).unwrap()));
+    });
     g.finish();
 }
 
 fn write_benches(c: &mut Criterion) {
+    let ring = TestKeys::new();
     let rows: Vec<_> = (0..(8 * 1024 * 1024 / 200)).map(row).collect();
     let mut g = c.benchmark_group("write");
     g.throughput(Throughput::Bytes(8 * 1024 * 1024));
@@ -141,7 +191,7 @@ fn write_benches(c: &mut Criterion) {
                 codec: Codec::Lz4,
                 ..WriterOptions::default()
             };
-            let mut w = SstWriter::new(sink, opts, NoZones).unwrap();
+            let mut w = SstWriter::new(sink, opts, NoZones, SST_ID, &ring).unwrap();
             for (k, v) in &rows {
                 w.add(EntryRef {
                     key: k,

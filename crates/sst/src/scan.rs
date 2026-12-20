@@ -2,14 +2,13 @@
 //! rounds that fetch them ([storage format](../../../docs/design/storage-format.md) §5,
 //! [SST format](../../../docs/design/sst-format.md) §4).
 
-use crate::entry::KeyRange;
-use crate::error::{Error, Result};
-use crate::index::{self, BlockMeta};
-use crate::meta::HEADER_LEN;
-use crate::read::RangeRead;
-use crate::reader::{MAX_BLOCK, MAX_PARTITION, Sst, open_bytes};
+use crate::crypt::SectionKind;
+use crate::entry::{KeyRange, RangeTombstone};
+use crate::error::Result;
+use crate::index::{self, BlockMeta, Handle};
+use crate::reader::{MAX_BLOCK, MAX_PARTITION, Sst, section_decoder, successor};
+use crate::source::Sections;
 use crate::zone::{ZonePred, may_match};
-use bytes::Bytes;
 
 /// The default gap below which adjacent ranges are read as one (pstore's `G*`).
 pub const DEFAULT_GAP: u64 = 1536 * 1024;
@@ -64,11 +63,11 @@ pub enum Action {
     KeysOnly,
 }
 
-/// A fetched, checked and decompressed block.
+/// A fetched, opened block: a page the caller drops before it yields.
 #[derive(Clone, Debug)]
-pub struct ScanBlock {
+pub struct ScanBlock<P> {
     /// The block payload (see [`crate::block::Block::parse`]).
-    pub data: Bytes,
+    pub data: P,
     /// How to treat it.
     pub action: Action,
 }
@@ -124,119 +123,162 @@ pub fn coalesce(blocks: &[(u64, u32, Action)], gap: u64) -> Vec<Read> {
     out
 }
 
-/// A scan of one SST in rounds of at most `window` reads.
+/// One round: up to `window` coalesced reads of one database's blocks.
+#[derive(Debug)]
+struct Round {
+    row: usize,
+    reads: Vec<Read>,
+}
+
+/// A scan of one SST in rounds of at most `window` reads, each round within one database.
 #[derive(Debug)]
 pub struct Scan {
-    reads: Vec<Read>,
+    rounds: Vec<Round>,
     next: usize,
     window: usize,
+    tombstones: Vec<RangeTombstone>,
 }
 
 impl Scan {
-    /// Plans the scan: one round reads the index partitions overlapping the range (in windows),
-    /// then the data reads are coalesced. A range outside the SST or its clip makes no read.
-    pub async fn plan<R: RangeRead>(sst: &Sst<'_>, src: &R, spec: &ScanSpec) -> Result<Scan> {
+    /// Plans the scan: for each database the range covers, its section, then its index
+    /// partitions overlapping the range (from its region page when small, else in rounds of
+    /// `window`), then the data reads, coalesced. A range outside the SST or its clip makes no
+    /// read.
+    pub async fn plan<S: Sections>(sst: &Sst<'_>, src: &S, spec: &ScanSpec) -> Result<Scan> {
         let window = spec.window.clamp(1, MAX_WINDOW);
         let range = spec.range.intersect(&sst.clip);
-        let m = sst.meta;
-        let mut reads = Vec::new();
-        if m.has_entries() && range.meets_closed(&m.min_key, &m.max_key) {
-            let first = index::find_fence(&m.index, &range.start, u64::MAX, |p| {
-                (p.last_key.as_slice(), p.last_ts)
-            });
-            let parts: Vec<_> = match first {
-                None => Vec::new(),
-                Some(f) => {
-                    let mut v = Vec::new();
-                    for p in &m.index[f..] {
-                        v.push(p.handle);
-                        if range
-                            .end
-                            .as_deref()
-                            .is_some_and(|e| p.last_key.as_slice() >= e)
-                        {
-                            break;
-                        }
-                    }
-                    v
-                }
+        let mut rounds = Vec::new();
+        let mut tombstones = Vec::new();
+        for (ri, row) in sst.meta.dbs.iter().enumerate() {
+            let id = row.db_id.to_be_bytes();
+            let db_range = KeyRange {
+                start: id.to_vec(),
+                end: successor(&id),
             };
-            let mut wanted = Vec::new();
-            for chunk in parts.chunks(window) {
-                let ranges: Vec<_> = chunk.iter().map(|h| (h.offset, h.len)).collect();
-                let got = src
-                    .read_ranges(&ranges)
-                    .await
-                    .map_err(|e| Error::Read(Box::new(e)))?;
-                for (h, b) in chunk.iter().zip(got) {
-                    if b.len() != h.len as usize {
-                        return Err(Error::Corrupt("short range read"));
-                    }
-                    let blocks = index::decode_partition(
-                        &open_bytes(&b, MAX_PARTITION)?,
-                        HEADER_LEN as u64,
-                        m.data_end(),
-                    )?;
-                    let lo = index::find_fence(&blocks, &range.start, u64::MAX, |b: &BlockMeta| {
-                        (b.last_key.as_slice(), b.last_ts)
-                    })
-                    .unwrap_or(blocks.len());
-                    let mut hi = blocks.len();
-                    if let Some(e) = range.end.as_deref() {
-                        // Blocks after the first whose last key reaches the end hold no key in range.
-                        if let Some(i) =
-                            blocks[lo..].iter().position(|b| b.last_key.as_slice() >= e)
-                        {
-                            hi = lo + i + 1;
-                        }
-                    }
-                    for (i, action) in plan_blocks(spec, &blocks[lo..hi]) {
-                        let h = blocks[lo + i].handle;
-                        wanted.push((h.offset, h.len, action));
+            if !range.meets(&db_range) {
+                continue;
+            }
+            let opened = sst.section(src, row).await?;
+            let view = opened.view()?;
+            if row.has_tombstones() {
+                tombstones.extend(view.tombstones_meeting(&range)?);
+            }
+            let (min, max) = view.key_range()?;
+            if view.entries() == 0 || !range.meets_closed(min, max) {
+                continue;
+            }
+            let mut parts: Vec<Handle> = Vec::new();
+            if let Some(f) = view.find_index(&range.start, u64::MAX)? {
+                for i in f..view.index_len() {
+                    let (last, _, h) = view.index(i)?;
+                    parts.push(h);
+                    if range.end.as_deref().is_some_and(|e| last >= e) {
+                        break;
                     }
                 }
             }
-            reads = coalesce(&wanted, spec.gap);
-        }
-        Ok(Scan {
-            reads,
-            next: 0,
-            window,
-        })
-    }
-
-    /// The coalesced reads still to do.
-    pub fn reads(&self) -> &[Read] {
-        &self.reads[self.next..]
-    }
-
-    /// Fetches the next round: up to `window` reads in one call. `None` when done.
-    pub async fn next_round<R: RangeRead>(&mut self, src: &R) -> Result<Option<Vec<ScanBlock>>> {
-        if self.next == self.reads.len() {
-            return Ok(None);
-        }
-        let end = (self.next + self.window).min(self.reads.len());
-        let round = &self.reads[self.next..end];
-        let ranges: Vec<_> = round.iter().map(|r| (r.offset, r.len)).collect();
-        let got = src
-            .read_ranges(&ranges)
-            .await
-            .map_err(|e| Error::Read(Box::new(e)))?;
-        let mut out = Vec::new();
-        for (r, b) in round.iter().zip(got) {
-            if b.len() != r.len as usize {
-                return Err(Error::Corrupt("short range read"));
+            let mut wanted = Vec::new();
+            let mut plan_part = |buf: &[u8]| -> Result<()> {
+                let blocks = index::decode_partition(buf, row.data_start, row.data_end)?;
+                let lo = index::find_fence(&blocks, &range.start, u64::MAX, |b: &BlockMeta| {
+                    (b.last_key.as_slice(), b.last_ts)
+                })
+                .unwrap_or(blocks.len());
+                let mut hi = blocks.len();
+                if let Some(e) = range.end.as_deref() {
+                    // Blocks after the first whose last key reaches the end hold no key in range.
+                    if let Some(i) = blocks[lo..].iter().position(|b| b.last_key.as_slice() >= e) {
+                        hi = lo + i + 1;
+                    }
+                }
+                for (i, action) in plan_blocks(spec, &blocks[lo..hi]) {
+                    let h = blocks[lo + i].handle;
+                    wanted.push((h.offset, h.len, action));
+                }
+                Ok(())
+            };
+            match opened.region()? {
+                Some(view) => {
+                    for h in &parts {
+                        plan_part(view.get(h.offset).ok_or(crate::error::Error::Corrupt(
+                            "partition missing from its region",
+                        ))?)?;
+                    }
+                }
+                None => {
+                    let dec =
+                        section_decoder(sst.meta, row, sst.keys, SectionKind::Index, MAX_PARTITION);
+                    for chunk in parts.chunks(window) {
+                        for p in src.pages(row.db_id, chunk, &dec).await? {
+                            plan_part(p.as_ref())?;
+                        }
+                    }
+                }
             }
-            for &(off, len, action) in &r.blocks {
-                let env = b.slice(off as usize..(off + len) as usize);
-                out.push(ScanBlock {
-                    data: open_bytes(&env, MAX_BLOCK)?,
-                    action,
+            let reads = coalesce(&wanted, spec.gap);
+            let mut it = reads.into_iter().peekable();
+            while it.peek().is_some() {
+                rounds.push(Round {
+                    row: ri,
+                    reads: it.by_ref().take(window).collect(),
                 });
             }
         }
-        self.next = end;
-        Ok(Some(out))
+        Ok(Scan {
+            rounds,
+            next: 0,
+            window,
+            tombstones,
+        })
+    }
+
+    /// The range tombstones of the databases the scan touches that meet its range, unclipped:
+    /// the merge applies them across every SST.
+    pub fn tombstones(&self) -> &[RangeTombstone] {
+        &self.tombstones
+    }
+
+    /// The coalesced reads still to do.
+    pub fn reads(&self) -> Vec<&Read> {
+        self.rounds[self.next..]
+            .iter()
+            .flat_map(|r| r.reads.iter())
+            .collect()
+    }
+
+    /// Fetches the next round: up to `window` reads of one database in one call. `None` when
+    /// done.
+    pub async fn next_round<S: Sections>(
+        &mut self,
+        sst: &Sst<'_>,
+        src: &S,
+    ) -> Result<Option<Vec<ScanBlock<S::Page>>>> {
+        let Some(round) = self.rounds.get(self.next) else {
+            return Ok(None);
+        };
+        debug_assert!(round.reads.len() <= self.window);
+        let row = &sst.meta.dbs[round.row];
+        let mut handles = Vec::new();
+        let mut actions = Vec::new();
+        for r in &round.reads {
+            for &(off, len, action) in &r.blocks {
+                handles.push(Handle {
+                    offset: r.offset + u64::from(off),
+                    len,
+                });
+                actions.push(action);
+            }
+        }
+        let dec = section_decoder(sst.meta, row, sst.keys, SectionKind::Block, MAX_BLOCK);
+        let pages = src.pages(row.db_id, &handles, &dec).await?;
+        self.next += 1;
+        Ok(Some(
+            pages
+                .into_iter()
+                .zip(actions)
+                .map(|(data, action)| ScanBlock { data, action })
+                .collect(),
+        ))
     }
 }
 
@@ -292,26 +334,39 @@ mod tests {
     fn windows_are_clamped() {
         let mut spec = ScanSpec::new(KeyRange::all(), 1);
         spec.window = 1_000;
-        let meta = crate::meta::SstMeta {
-            object_len: 52,
-            entries: 0,
-            data_bytes: 0,
-            min_key: vec![],
-            max_key: vec![],
-            min_ts: 0,
-            max_ts: 0,
-            codec: crate::codec::Codec::None,
-            boundary_len: 0,
-            prefix_lens: vec![],
-            zone_cols: vec![],
-            index: vec![],
-            filters: vec![],
-            tombstones: vec![],
-        };
-        let obj = crate::read::MemObject(Bytes::new());
-        let scan = pollster::block_on(Scan::plan(&Sst::new(&meta), &obj, &spec)).unwrap();
+        let keys = crate::testkit::TestKeys::new();
+        let mut w = crate::SstWriter::new(
+            Vec::new(),
+            crate::WriterOptions::default(),
+            crate::zone::NoZones,
+            1,
+            &keys,
+        )
+        .unwrap();
+        let mut k = 1u64.to_be_bytes().to_vec();
+        k.push(1);
+        w.add(crate::EntryRef {
+            key: &k,
+            ts: 1,
+            kind: crate::Kind::Put,
+            value: b"v",
+        })
+        .unwrap();
+        let (meta, bytes) = w.finish().unwrap();
+        let obj = crate::source::Uncached(crate::read::MemObject(bytes::Bytes::from(bytes)));
+        let sst = Sst::new(&meta, &keys);
+        let mut scan = pollster::block_on(Scan::plan(&sst, &obj, &spec)).unwrap();
         assert_eq!(scan.window, MAX_WINDOW);
-        assert!(scan.reads().is_empty());
+        assert_eq!(scan.reads().len(), 1);
+        let round = pollster::block_on(scan.next_round(&sst, &obj))
+            .unwrap()
+            .unwrap();
+        assert_eq!(round.len(), 1);
+        assert!(
+            pollster::block_on(scan.next_round(&sst, &obj))
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]

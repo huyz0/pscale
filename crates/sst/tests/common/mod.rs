@@ -4,11 +4,42 @@
 use bytes::Bytes;
 use proptest::prelude::*;
 use pscale_sst::codec::Codec;
+use pscale_sst::crypt::{Place, SectionKind, open_section};
+use pscale_sst::index::Handle;
+use pscale_sst::meta::DbSection;
 use pscale_sst::read::{Counting, MemObject};
 use pscale_sst::zone::ZoneExtractor;
-use pscale_sst::{EntryRef, Kind, RangeTombstone, SstMeta, SstWriter, WriterOptions};
+use pscale_sst::{
+    EntryRef, Keyring, Kind, RangeTombstone, SstMeta, SstWriter, Uncached, WriterOptions,
+};
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
+
+pub mod testkit {
+    use pscale_sst as sst;
+    include!("../../src/testkit.rs");
+}
+pub use testkit::TestKeys;
+
+/// The SST id tests build under unless they pick one.
+pub const SST_ID: u128 = 0x5157_0000_0000_0000_0000_0000_0000_0001;
+
+/// The database most tests put their keys in.
+pub const DB: u64 = 1;
+
+/// `db ‖ rest`: a key of database `db`.
+pub fn key(db: u64, rest: &[u8]) -> Vec<u8> {
+    let mut k = db.to_be_bytes().to_vec();
+    k.extend_from_slice(rest);
+    k
+}
+
+/// A keyring shared by tests that never revoke.
+pub fn keys() -> &'static TestKeys {
+    static KEYS: OnceLock<TestKeys> = OnceLock::new();
+    KEYS.get_or_init(TestKeys::new)
+}
 
 /// One entry, owned.
 pub type Row = (Vec<u8>, u64, Kind, Vec<u8>);
@@ -37,7 +68,35 @@ pub fn col7(value: &[u8]) -> Option<&[u8]> {
 
 /// Builds an SST from sorted rows and tombstones.
 pub fn build(rows: &[Row], tombs: &[RangeTombstone], opts: WriterOptions) -> (SstMeta, Bytes) {
-    let mut w = SstWriter::new(Vec::new(), opts, Col7).unwrap();
+    build_with(keys(), SST_ID, rows, tombs, opts)
+}
+
+/// Builds SST `id` under `keys`.
+pub fn build_with(
+    keys: &dyn Keyring,
+    id: u128,
+    rows: &[Row],
+    tombs: &[RangeTombstone],
+    opts: WriterOptions,
+) -> (SstMeta, Bytes) {
+    let (m, b, _) = build_digest(keys, id, rows, tombs, opts);
+    (m, b)
+}
+
+/// Like [`build_with`], also returning the content digest: SHA-256 over what the writer's
+/// digest sink receives.
+pub fn build_digest(
+    keys: &dyn Keyring,
+    id: u128,
+    rows: &[Row],
+    tombs: &[RangeTombstone],
+    opts: WriterOptions,
+) -> (SstMeta, Bytes, [u8; 32]) {
+    let digest = std::rc::Rc::new(std::cell::RefCell::new(pscale_crypto::Sha256::new()));
+    let sink = digest.clone();
+    let mut w = SstWriter::new(Vec::new(), opts, Col7, id, keys)
+        .unwrap()
+        .with_digest(Box::new(move |b: &[u8]| sink.borrow_mut().update(b)));
     for (k, ts, kind, v) in rows {
         w.add(EntryRef {
             key: k,
@@ -51,7 +110,42 @@ pub fn build(rows: &[Row], tombs: &[RangeTombstone], opts: WriterOptions) -> (Ss
         w.add_tombstone(t.clone()).unwrap();
     }
     let (m, out) = w.finish().unwrap();
-    (m, Bytes::from(out))
+    let d = std::rc::Rc::try_unwrap(digest)
+        .ok()
+        .expect("the writer is gone")
+        .into_inner()
+        .finish();
+    (m, Bytes::from(out), d)
+}
+
+/// One section's plaintext, opened by hand under `keys`.
+pub fn open_part(
+    m: &SstMeta,
+    bytes: &Bytes,
+    keys: &dyn Keyring,
+    db: u64,
+    kind: SectionKind,
+    h: Handle,
+) -> pscale_sst::Result<Vec<u8>> {
+    let row = m.row(db).unwrap();
+    let env = &bytes[h.offset as usize..h.offset as usize + h.len as usize];
+    let cipher = keys.sst_cipher(db, row.key_version, m.sst_id)?;
+    let place = Place {
+        sst_id: m.sst_id,
+        db_id: db,
+        key_version: row.key_version,
+        kind,
+        offset: h.offset,
+    };
+    open_section(env, 1 << 22, &*cipher, &place)
+}
+
+/// A database's section, opened by hand.
+pub fn section_of(m: &SstMeta, bytes: &Bytes, keys: &dyn Keyring, db: u64) -> DbSection {
+    let row = m.row(db).unwrap();
+    let h = row.section();
+    let plain = open_part(m, bytes, keys, db, SectionKind::Database, h).unwrap();
+    DbSection::decode(&plain, row.meta_start, h.offset).unwrap()
 }
 
 /// Small blocks and partitions, so small inputs still exercise every edge.
@@ -61,14 +155,19 @@ pub fn small_opts(codec: Codec) -> WriterOptions {
         block_size: 256,
         index_partition: 200,
         filter_keys: 7,
-        prefix_lens: vec![2],
+        prefix_lens: vec![10],
         ..WriterOptions::default()
     }
 }
 
-/// A counting in-memory object.
-pub fn object(bytes: &Bytes) -> Counting<MemObject> {
-    Counting::new(MemObject(bytes.clone()))
+/// A counting in-memory object, decoded on every read.
+pub fn object(bytes: &Bytes) -> Uncached<Counting<MemObject>> {
+    Uncached(Counting::new(MemObject(bytes.clone())))
+}
+
+/// An in-memory object, decoded on every read.
+pub fn mem(bytes: &Bytes) -> Uncached<MemObject> {
+    Uncached(MemObject(bytes.clone()))
 }
 
 /// Versions by key, newest first.
@@ -150,7 +249,7 @@ pub fn rows_over(
             .into_iter()
             .map(|((k, ts), (kind, val))| {
                 (
-                    k,
+                    in_db(&k),
                     ts,
                     kind,
                     if kind == Kind::Put { val } else { Vec::new() },
@@ -180,7 +279,19 @@ pub fn tombs_over(max: usize, alphabet: u8) -> impl Strategy<Value = Vec<RangeTo
     .prop_map(|v| {
         v.into_iter()
             .filter(|(a, b, _)| a < b)
-            .map(|(start, end, ts)| RangeTombstone { start, end, ts })
+            .map(|(start, end, ts)| {
+                let db = &in_db(&start)[..8];
+                RangeTombstone {
+                    start: [db, &start[..]].concat(),
+                    end: [db, &end[..]].concat(),
+                    ts,
+                }
+            })
             .collect()
     })
+}
+
+/// A generated key in one of two databases, picked by its first byte.
+pub fn in_db(k: &[u8]) -> Vec<u8> {
+    key(DB + u64::from(k.first().copied().unwrap_or(0) % 2), k)
 }

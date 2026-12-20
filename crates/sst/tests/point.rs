@@ -6,11 +6,13 @@ use bytes::Bytes;
 use common::*;
 use proptest::prelude::*;
 use pscale_sst::block::{Block, TARGET_BLOCK};
-use pscale_sst::codec::{self, Codec};
+use pscale_sst::codec::Codec;
+use pscale_sst::crypt::SectionKind;
 use pscale_sst::index;
-use pscale_sst::read::{MemObject, RangeRead};
+use pscale_sst::meta::SstMeta;
+use pscale_sst::read::MemObject;
 use pscale_sst::reader::{self, Lookup};
-use pscale_sst::{KeyRange, Kind, RangeTombstone, Sst, WriterOptions};
+use pscale_sst::{KeyRange, Kind, RangeTombstone, Sst, Uncached, WriterOptions};
 
 fn found(l: Lookup) -> Option<Vec<u8>> {
     match l {
@@ -33,10 +35,10 @@ proptest! {
         let mut model = Model::default();
         model.add_rows(&rows);
         model.tombs = tombs.clone();
-        let obj = MemObject(bytes);
-        let sst = Sst::new(&m);
+        let obj = mem(&bytes);
+        let sst = Sst::new(&m, keys());
         let mut keys: Vec<Vec<u8>> = rows.iter().map(|r| r.0.clone()).collect();
-        keys.extend([vec![], vec![0], vec![5, 5, 5, 5, 5, 5], vec![2, 9]]);
+        keys.extend([vec![], vec![0], in_db(&[5, 5, 5, 5, 5, 5]), in_db(&[2, 9]), key(9, &[1])]);
         keys.dedup();
         for k in &keys {
             for t in [0, 1, 7, 15, 20, 39, 40, u64::MAX] {
@@ -52,30 +54,30 @@ proptest! {
 #[test]
 fn a_put_at_the_tombstones_own_timestamp_survives() {
     let rows = vec![
-        (b"a".to_vec(), 10, Kind::Put, b"new".to_vec()),
-        (b"b".to_vec(), 9, Kind::Put, b"old".to_vec()),
+        (key(DB, b"a"), 10, Kind::Put, b"new".to_vec()),
+        (key(DB, b"b"), 9, Kind::Put, b"old".to_vec()),
     ];
     let tombs = [RangeTombstone {
-        start: b"a".to_vec(),
-        end: b"z".to_vec(),
+        start: key(DB, b"a"),
+        end: key(DB, b"z"),
         ts: 10,
     }];
     let (m, bytes) = build(&rows, &tombs, WriterOptions::default());
-    let obj = MemObject(bytes);
-    let sst = Sst::new(&m);
+    let obj = mem(&bytes);
+    let sst = Sst::new(&m, keys());
     assert_eq!(
-        found(pollster::block_on(sst.get(&obj, b"a", 10)).unwrap()),
+        found(pollster::block_on(sst.get(&obj, &key(DB, b"a"), 10)).unwrap()),
         Some(b"new".to_vec())
     );
     assert_eq!(
-        pollster::block_on(sst.get(&obj, b"b", 10)).unwrap(),
+        pollster::block_on(sst.get(&obj, &key(DB, b"b"), 10)).unwrap(),
         Lookup::Deleted {
             ts: 10,
             range: true
         }
     );
     assert_eq!(
-        found(pollster::block_on(sst.get(&obj, b"b", 9)).unwrap()),
+        found(pollster::block_on(sst.get(&obj, &key(DB, b"b"), 9)).unwrap()),
         Some(b"old".to_vec())
     );
 }
@@ -85,161 +87,193 @@ fn a_put_at_the_tombstones_own_timestamp_survives() {
 #[test]
 fn blocks_respect_their_size_and_the_boundary_prefix() {
     let mut rows = Vec::new();
-    for db in 0u8..4 {
-        for i in 0u32..900 {
-            let v = vec![i as u8; (i as usize * 37) % 700];
-            rows.push((vec![db, 0, (i >> 8) as u8, i as u8], 5, Kind::Put, v));
+    for db in 1u64..4 {
+        for t in 0u8..2 {
+            for i in 0u32..600 {
+                let v = vec![i as u8; (i as usize * 37) % 700];
+                rows.push((key(db, &[t, 0, (i >> 8) as u8, i as u8]), 5, Kind::Put, v));
+            }
         }
     }
-    rows.push((vec![9, 0, 0, 0], 5, Kind::Put, vec![1; 100_000]));
+    rows.push((key(9, &[0, 0, 0, 0]), 5, Kind::Put, vec![1; 100_000]));
     let opts = WriterOptions {
-        boundary_len: 2,
+        boundary_len: 9,
         codec: Codec::Lz4,
         ..WriterOptions::default()
     };
     let (m, bytes) = build(&rows, &[], opts);
-    let obj = MemObject(bytes);
     let mut seen = 0;
-    for p in &m.index {
-        let part = reader_bytes(&obj, p.handle.offset, p.handle.len);
-        for b in index::decode_partition(
-            codec::open(&part, 1 << 22).unwrap().bytes(),
-            16,
-            m.data_end(),
-        )
-        .unwrap()
-        {
-            let env = reader_bytes(&obj, b.handle.offset, b.handle.len);
-            let opened = codec::open(&env, 1 << 22).unwrap();
-            let payload = opened.bytes();
-            assert!(
-                payload.len() <= TARGET_BLOCK || b.entries == 1,
-                "block of {} bytes",
-                payload.len()
-            );
-            let mut it = Block::parse(payload).unwrap().iter();
-            assert!(it.advance().unwrap());
-            let first = it.entry().key[..2].to_vec();
-            assert_eq!(
-                first,
-                b.last_key[..2].to_vec(),
-                "a block spans two boundary prefixes"
-            );
-            seen += b.entries as usize;
+    for row in &m.dbs {
+        let section = section_of(&m, &bytes, keys(), row.db_id);
+        for p in &section.index {
+            let part =
+                open_part(&m, &bytes, keys(), row.db_id, SectionKind::Index, p.handle).unwrap();
+            for b in index::decode_partition(&part, row.data_start, row.data_end).unwrap() {
+                let payload =
+                    open_part(&m, &bytes, keys(), row.db_id, SectionKind::Block, b.handle).unwrap();
+                assert!(
+                    payload.len() <= TARGET_BLOCK || b.entries == 1,
+                    "block of {} bytes",
+                    payload.len()
+                );
+                let mut it = Block::parse(&payload).unwrap().iter();
+                assert!(it.advance().unwrap());
+                let first = it.entry().key[..9].to_vec();
+                assert_eq!(
+                    first,
+                    b.last_key[..9].to_vec(),
+                    "a block spans two boundary prefixes"
+                );
+                seen += b.entries as usize;
+            }
         }
     }
     assert_eq!(seen, rows.len());
 }
 
-fn reader_bytes(obj: &MemObject, offset: u64, len: u32) -> Bytes {
-    pollster::block_on(obj.read_range(offset, len)).unwrap()
+fn k(i: u32) -> Vec<u8> {
+    key(DB, format!("key{i:06}").as_bytes())
 }
 
-/// AC-25: a present key costs three reads in three rounds, also when its versions straddle a
-/// block and a partition edge; an absent key almost always one; outside the range or clip, none.
-#[test]
-fn point_reads_make_at_most_three_dependent_reads() {
-    let mut rows = Vec::new();
-    for i in 0u32..20_000 {
-        rows.push((
-            format!("key{i:06}").into_bytes(),
-            7,
-            Kind::Put,
-            vec![b'v'; 180],
-        ));
-    }
-    // 400 versions of one key: they span several blocks and index partitions.
+/// 20,000 rows and 400 versions of one hot key that span blocks and index partitions.
+fn hot_rows() -> Vec<common::Row> {
+    let mut rows: Vec<common::Row> = (0..20_000u32)
+        .map(|i| (k(i), 7, Kind::Put, vec![b'v'; 180]))
+        .collect();
+    let hot_key = key(DB, b"key010000x");
     let hot: Vec<_> = (1..=400u64)
         .rev()
-        .map(|ts| {
-            (
-                b"key010000x".to_vec(),
-                ts,
-                Kind::Put,
-                ts.to_be_bytes().repeat(100),
-            )
-        })
+        .map(|ts| (hot_key.clone(), ts, Kind::Put, ts.to_be_bytes().repeat(100)))
         .collect();
-    let at = rows
-        .iter()
-        .position(|r| r.0.as_slice() > b"key010000x".as_slice())
-        .unwrap();
+    let at = rows.iter().position(|r| r.0 > hot_key).unwrap();
     rows.splice(at..at, hot);
-    let opts = WriterOptions {
-        index_partition: 300,
-        ..WriterOptions::default()
-    };
-    let (m, bytes) = build(&rows, &[], opts);
-    assert!(m.index.len() > 3, "the test needs several index partitions");
-    assert!(
-        m.index
-            .iter()
-            .filter(|p| p.last_key == b"key010000x")
-            .count()
-            >= 1,
-        "no partition edge inside the hot key"
-    );
-    let obj = object(&bytes);
-    let sst = Sst::new(&m);
+    rows
+}
+
+/// Checks AC-25's counts for one build: `present` reads for a present key.
+fn check_counts(m: &SstMeta, bytes: &Bytes, present: u64) {
+    let obj = object(bytes);
+    let sst = Sst::new(m, keys());
     for i in (0..20_000u32).step_by(97) {
-        obj.reset();
-        let got = pollster::block_on(sst.get(&obj, format!("key{i:06}").as_bytes(), 9)).unwrap();
+        obj.0.reset();
+        let got = pollster::block_on(sst.get(&obj, &k(i), 9)).unwrap();
         assert!(found(got).is_some());
-        assert_eq!((obj.counts().rounds, obj.counts().ranges), (3, 3));
+        assert_eq!(
+            (obj.0.counts().rounds, obj.0.counts().ranges),
+            (present, present)
+        );
     }
     for ts in [400u64, 333, 250, 123, 2, 1] {
-        obj.reset();
-        let got = pollster::block_on(sst.get(&obj, b"key010000x", ts)).unwrap();
+        obj.0.reset();
+        let got = pollster::block_on(sst.get(&obj, &key(DB, b"key010000x"), ts)).unwrap();
         assert_eq!(found(got), Some(ts.to_be_bytes().repeat(100)));
-        assert_eq!(obj.counts().rounds, 3, "straddling versions at ts {ts}");
+        assert_eq!(
+            obj.0.counts().rounds,
+            present,
+            "straddling versions at ts {ts}"
+        );
     }
     let mut one = 0;
     for i in 0..10_000u32 {
-        obj.reset();
-        let got =
-            pollster::block_on(sst.get(&obj, format!("key{:06}a", i * 2).as_bytes(), 9)).unwrap();
+        obj.0.reset();
+        let absent = key(DB, format!("key{:06}a", i * 2).as_bytes());
+        let got = pollster::block_on(sst.get(&obj, &absent, 9)).unwrap();
         assert_eq!(got, Lookup::Absent);
-        assert!(obj.counts().rounds <= 3);
-        one += usize::from(obj.counts().rounds <= 1);
+        assert!(obj.0.counts().rounds <= present);
+        one += usize::from(obj.0.counts().rounds <= 1);
     }
     assert!(
         one >= 9_900,
         "{one} of 10000 absent keys stopped at the filter"
     );
-    obj.reset();
+    obj.0.reset();
+    let other = key(DB + 1, b"key000001");
     assert_eq!(
-        pollster::block_on(sst.get(&obj, b"zzz", 9)).unwrap(),
+        pollster::block_on(sst.get(&obj, &other, 9)).unwrap(),
         Lookup::Absent
     );
     let clipped = Sst {
-        meta: &m,
-        clip: KeyRange::new(b"key000000", b"key000100"),
+        meta: m,
+        clip: KeyRange::new(&k(0), &k(100)),
+        keys: keys(),
     };
     assert_eq!(
-        pollster::block_on(clipped.get(&obj, b"key000200", 9)).unwrap(),
+        pollster::block_on(clipped.get(&obj, &k(200), 9)).unwrap(),
         Lookup::Absent
     );
-    assert_eq!(obj.counts().rounds, 0);
+    assert_eq!(
+        obj.0.counts().rounds,
+        0,
+        "another database or outside the clip"
+    );
 }
 
-/// AC-25: a newer SST holding only a range tombstone hides an older SST's version, at no read.
+/// AC-25: a present key of a small database costs two reads in two rounds (region, block), also
+/// when its versions straddle a block and a partition edge; an absent key almost always one;
+/// another database or outside the clip, none.
+#[test]
+fn a_small_database_reads_in_two() {
+    let opts = WriterOptions {
+        index_partition: 300,
+        ..WriterOptions::default()
+    };
+    let (m, bytes) = build(&hot_rows(), &[], opts);
+    let row = m.row(DB).unwrap();
+    assert!(row.is_small() && row.large.is_none());
+    let section = section_of(&m, &bytes, keys(), DB);
+    assert!(
+        section.index.len() > 3,
+        "the test needs several index partitions"
+    );
+    assert!(
+        section
+            .index
+            .iter()
+            .any(|p| p.last_key == key(DB, b"key010000x")),
+        "no partition edge inside the hot key"
+    );
+    check_counts(&m, &bytes, 2);
+}
+
+/// AC-25: a large database's section rides in `SstMeta`, so its present key costs three reads
+/// (filter, index, block) and an absent key one.
+#[test]
+fn a_large_database_reads_in_three() {
+    let opts = WriterOptions {
+        index_partition: 300,
+        filter_keys: 16,
+        ..WriterOptions::default()
+    };
+    let (m, bytes) = build(&hot_rows(), &[], opts);
+    let row = m.row(DB).unwrap();
+    assert!(
+        !row.is_small() && row.large.is_some(),
+        "meta_len {}",
+        row.meta_len
+    );
+    check_counts(&m, &bytes, 3);
+}
+
+/// AC-25: a newer SST holding only a range tombstone for a database hides an older SST's
+/// version, at one read of that database's region.
 #[test]
 fn a_newer_range_tombstone_hides_an_older_sst_version() {
     let (old, old_bytes) = build(
-        &[(b"k".to_vec(), 5, Kind::Put, b"v".to_vec())],
+        &[(key(DB, b"k"), 5, Kind::Put, b"v".to_vec())],
         &[],
         WriterOptions::default(),
     );
     let tomb = RangeTombstone {
-        start: b"a".to_vec(),
-        end: b"z".to_vec(),
+        start: key(DB, b"a"),
+        end: key(DB, b"z"),
         ts: 8,
     };
     let (new, new_bytes) = build(&[], &[tomb], WriterOptions::default());
+    assert!(new.row(DB).unwrap().has_tombstones());
     let (o, n) = (object(&old_bytes), object(&new_bytes));
-    let from_new = pollster::block_on(Sst::new(&new).get(&n, b"k", 9)).unwrap();
-    let from_old = pollster::block_on(Sst::new(&old).get(&o, b"k", 9)).unwrap();
-    assert_eq!(n.counts().rounds, 0);
+    let from_new = pollster::block_on(Sst::new(&new, keys()).get(&n, &key(DB, b"k"), 9)).unwrap();
+    let from_old = pollster::block_on(Sst::new(&old, keys()).get(&o, &key(DB, b"k"), 9)).unwrap();
+    assert_eq!(n.0.counts().rounds, 1);
     assert!(
         from_new.rank() > from_old.rank(),
         "the tombstone wins the merge"
@@ -247,65 +281,76 @@ fn a_newer_range_tombstone_hides_an_older_sst_version() {
     assert!(matches!(from_old, Lookup::Found { .. }));
     // Before the tombstone, the version shows.
     assert_eq!(
-        pollster::block_on(Sst::new(&new).get(&n, b"k", 7)).unwrap(),
+        pollster::block_on(Sst::new(&new, keys()).get(&n, &key(DB, b"k"), 7)).unwrap(),
         Lookup::Absent
     );
 }
 
-/// AC-26: an SST opens from the object alone with one suffix read, or two when the top index
-/// outgrows it, and yields the writer's top index.
+/// AC-26: an SST opens from the object alone with one suffix read, or two when the directory
+/// outgrows it, and yields the writer's directory; a changed directory fails its MAC.
 #[test]
 fn open_reads_one_suffix_or_two_reads() {
     let rows: Vec<_> = (0..3_000u32)
-        .map(|i| (format!("{i:08}").into_bytes(), 1, Kind::Put, vec![3; 50]))
+        .map(|i| {
+            (
+                key(DB, format!("{i:08}").as_bytes()),
+                1,
+                Kind::Put,
+                vec![3; 50],
+            )
+        })
         .collect();
     let (m, bytes) = build(&rows, &[], WriterOptions::default());
     let obj = object(&bytes);
-    assert_eq!(pollster::block_on(reader::open(&obj)).unwrap(), m);
-    assert_eq!(obj.counts().rounds, 1);
-    assert!(obj.counts().largest <= 16 * 1024);
-    let opts = WriterOptions {
-        block_size: 64,
-        index_partition: 64,
-        filter_keys: 4,
-        ..WriterOptions::default()
-    };
-    let (big, bytes) = build(&rows, &[], opts);
+    assert_eq!(pollster::block_on(reader::open(&obj, keys())).unwrap(), m);
+    assert_eq!(obj.0.counts().rounds, 1);
+    assert!(obj.0.counts().largest <= 16 * 1024);
+    // 600 databases: a directory over 16 KiB.
+    let rows: Vec<_> = (0..600u64)
+        .map(|db| (key(db, b"k"), 1, Kind::Put, vec![3; 5]))
+        .collect();
+    let (big, bytes) = build(&rows, &[], WriterOptions::default());
     let obj = object(&bytes);
-    assert_eq!(pollster::block_on(reader::open(&obj)).unwrap(), big);
+    let opened = pollster::block_on(reader::open(&obj, keys())).unwrap();
+    assert_eq!(opened, big);
     assert_eq!(
-        obj.counts().rounds,
+        obj.0.counts().rounds,
         2,
-        "a top index over 16 KiB takes a second read"
+        "a directory over 16 KiB takes a second read"
     );
     // A tiny object (shorter than the suffix) still opens in one read.
     let (tiny, bytes) = build(&[], &[], WriterOptions::default());
     let obj = object(&bytes);
-    assert_eq!(pollster::block_on(reader::open(&obj)).unwrap(), tiny);
-    assert!(pollster::block_on(reader::open(&MemObject(Bytes::from_static(b"short")))).is_err());
+    assert_eq!(
+        pollster::block_on(reader::open(&obj, keys())).unwrap(),
+        tiny
+    );
+    let short = Uncached(MemObject(Bytes::from_static(b"short")));
+    assert!(pollster::block_on(reader::open(&short, keys())).is_err());
 }
 
 /// Prefix filters answer for whole prefixes, and other lengths are never ruled out.
 #[test]
 fn prefix_filters_rule_out_absent_prefixes() {
     let rows: Vec<_> = (0..200u32)
-        .map(|i| (vec![1, (i % 7) as u8, i as u8], 1, Kind::Put, vec![]))
+        .map(|i| (key(DB, &[1, (i % 7) as u8, i as u8]), 1, Kind::Put, vec![]))
         .collect();
     let mut rows = rows;
     rows.sort();
     rows.dedup_by(|a, b| a.0 == b.0);
     let (m, bytes) = build(&rows, &[], small_opts(Codec::None));
-    let obj = MemObject(bytes);
-    let sst = Sst::new(&m);
+    let obj = mem(&bytes);
+    let sst = Sst::new(&m, keys());
     for p in 0u8..7 {
-        assert!(pollster::block_on(sst.may_contain_prefix(&obj, &[1, p])).unwrap());
+        assert!(pollster::block_on(sst.may_contain_prefix(&obj, &key(DB, &[1, p]))).unwrap());
     }
     let absent = (10u8..60)
-        .filter(|&p| !pollster::block_on(sst.may_contain_prefix(&obj, &[1, p])).unwrap())
+        .filter(|&p| !pollster::block_on(sst.may_contain_prefix(&obj, &key(DB, &[1, p]))).unwrap())
         .count();
     assert!(
         absent >= 45,
         "only {absent} of 50 absent prefixes ruled out"
     );
-    assert!(pollster::block_on(sst.may_contain_prefix(&obj, &[1])).unwrap());
+    assert!(pollster::block_on(sst.may_contain_prefix(&obj, &key(DB, &[1]))).unwrap());
+    assert!(!pollster::block_on(sst.may_contain_prefix(&obj, &key(DB + 7, &[1, 0]))).unwrap());
 }

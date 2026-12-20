@@ -1,7 +1,13 @@
 //! Zero allocations on the hot paths (AC-33): a counting allocator, per thread.
 
+mod common;
+
+use common::{DB, SST_ID, key, keys};
+use pscale_sst::Uncached;
 use pscale_sst::block::{Block, BlockBuilder};
+use pscale_sst::read::MemObject;
 use pscale_sst::ribbon::{self, Filter};
+use pscale_sst::source::Memo;
 use pscale_sst::zone::NoZones;
 use pscale_sst::{EntryRef, Kind, SstWriter, WriterOptions};
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -83,13 +89,14 @@ fn the_writer_does_not_allocate_per_entry() {
         codec: pscale_sst::codec::Codec::None,
         ..WriterOptions::default()
     };
-    let mut w = SstWriter::new(sink, opts, NoZones).unwrap();
+    let mut w = SstWriter::new(sink, opts, NoZones, SST_ID, keys()).unwrap();
     let value = [9u8; 180];
     let mut key = Vec::with_capacity(32);
     let n = 200_000u32;
     let before = allocs();
     for i in 0..n {
         key.clear();
+        key.extend_from_slice(&DB.to_be_bytes());
         key.extend_from_slice(b"t0001/");
         key.extend_from_slice(&i.to_be_bytes());
         w.add(EntryRef {
@@ -110,19 +117,19 @@ fn the_writer_does_not_allocate_per_entry() {
     );
 }
 
-/// AC-33: a warm point read allocates a small constant, whatever a partition holds (here
-/// uncompressed sections, so nothing is decompressed; the executor and its waker included).
+/// AC-33: a warm point read (every section already decoded, as on a managed-page hit) allocates
+/// a small constant, whatever a partition holds: the page lists of two rounds and the value.
 #[test]
 fn a_point_read_allocates_a_small_constant() {
     let opts = WriterOptions {
         codec: pscale_sst::codec::Codec::None,
         ..WriterOptions::default()
     };
-    let mut w = SstWriter::new(Vec::new(), opts, NoZones).unwrap();
-    let keys: Vec<Vec<u8>> = (0..50_000u32)
-        .map(|i| format!("t0001/{i:010}").into_bytes())
+    let mut w = SstWriter::new(Vec::new(), opts, NoZones, SST_ID, keys()).unwrap();
+    let probes: Vec<Vec<u8>> = (0..50_000u32)
+        .map(|i| key(DB, format!("t0001/{i:010}").as_bytes()))
         .collect();
-    for k in &keys {
+    for k in &probes {
         w.add(EntryRef {
             key: k,
             ts: 5,
@@ -132,10 +139,13 @@ fn a_point_read_allocates_a_small_constant() {
         .unwrap();
     }
     let (meta, bytes) = w.finish().unwrap();
-    let obj = pscale_sst::read::MemObject(bytes::Bytes::from(bytes));
-    let sst = pscale_sst::Sst::new(&meta);
+    let obj = Memo::new(Uncached(MemObject(bytes::Bytes::from(bytes))));
+    let sst = pscale_sst::Sst::new(&meta, keys());
+    for k in &probes {
+        pollster::block_on(sst.get(&obj, k, 9)).unwrap();
+    }
     let mut most = 0;
-    for k in keys.iter().step_by(997) {
+    for k in probes.iter().step_by(997) {
         let before = allocs();
         let got = pollster::block_on(sst.get(&obj, k, 9)).unwrap();
         most = most.max(allocs() - before);

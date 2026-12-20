@@ -1,14 +1,15 @@
 # pscale-sst: notes for agents
 
-- This crate is an on-S3 format. Every byte is a promise to every SST already written: a change
-  to an encoding needs a new format version and a reader for the old one, and the golden
-  fixtures under `tests/fixtures/` must keep decoding (`tests/fixtures.rs`). Regenerate them only
-  with a version bump, never to make a test pass.
-- The writer is deterministic: zone replicas compare the SHA-256 of an SST they build with the
-  leader's (OQ-21). No hash map, clock, randomness or thread here (`scripts/check-rust.py`).
-- Reads go through `RangeRead` only. Never add a read that depends on another read beyond the
-  three a point read makes (filter, index partition, block); `tests/point.rs` counts them.
-- Zone-map skips must stay MVCC-safe: `scan::plan_blocks` and `SstSet::has_older_overlap` hold
-  the rule ([SST format](../../docs/design/sst-format.md) §4), and `tests/scan.rs` checks it
-  against a model over multi-SST histories. A mutation of either rule fails that test.
-- Hot paths (block seek and iteration, filter query) allocate nothing; `tests/alloc.rs` counts.
+- An on-S3 format: an encoding change needs a new format version, a reader for the old one, and
+  golden fixtures that keep decoding (`tests/fixtures.rs`). v1 was retired before any bucket
+  stored an SST (OQ-48), so v2 has no v1 reader.
+- Sections are sealed through a `Keyring`; no cipher lives here. Tests and benches use the
+  seeded one in `src/testkit.rs`.
+- Plaintext is deterministic (the content digest, OQ-21); sealed bytes are not. No hash map,
+  clock, randomness or thread (`scripts/check-rust.py`).
+- Reads go through `Sections`. A point read is two dependent reads for a small database, three
+  for a large one (`tests/point.rs`); never add another.
+- A revoked database reads as `Error::Revoked`, never as data or corruption, and other
+  databases still read (`tests/sealing.rs`).
+- Zone-map skips stay MVCC-safe (sst-format §4; `tests/scan.rs`). Hot paths allocate nothing or
+  a small constant (`tests/alloc.rs`).

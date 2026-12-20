@@ -4,6 +4,7 @@ mod common;
 
 use common::*;
 use proptest::prelude::*;
+use pscale_sst::Uncached;
 use pscale_sst::codec::Codec;
 use pscale_sst::manifest::{SstEntry, SstSet};
 use pscale_sst::merge::{self, Version};
@@ -14,16 +15,20 @@ use pscale_sst::{KeyRange, Kind, RangeTombstone, Sst, SstMeta, WriterOptions};
 use std::ops::Bound;
 
 /// Scans one SST, returning its versions.
-fn scan_versions(sst: &Sst<'_>, obj: &Counting<MemObject>, spec: &ScanSpec) -> Vec<Version> {
+fn scan_versions(
+    sst: &Sst<'_>,
+    obj: &Uncached<Counting<MemObject>>,
+    spec: &ScanSpec,
+) -> (Vec<Version>, Vec<RangeTombstone>) {
     pollster::block_on(async {
         let mut scan = Scan::plan(sst, obj, spec).await.unwrap();
         let mut out = Vec::new();
-        while let Some(blocks) = scan.next_round(obj).await.unwrap() {
+        while let Some(blocks) = scan.next_round(sst, obj).await.unwrap() {
             for b in &blocks {
                 merge::block_versions(b, &mut out).unwrap();
             }
         }
-        out
+        (out, scan.tombstones().to_vec())
     })
 }
 
@@ -41,7 +46,7 @@ fn value_rows(max: usize, ts: std::ops::Range<u64>) -> impl Strategy<Value = Vec
             .into_iter()
             .map(|((k, ts), (kind, val))| {
                 (
-                    k,
+                    in_db(&k),
                     ts,
                     kind,
                     if kind == Kind::Put { val } else { Vec::new() },
@@ -65,7 +70,14 @@ fn tombs_in(ts: std::ops::Range<u64>) -> impl Strategy<Value = Vec<RangeTombston
     .prop_map(|v| {
         v.into_iter()
             .filter(|(a, b, _)| a < b)
-            .map(|(start, end, ts)| RangeTombstone { start, end, ts })
+            .map(|(start, end, ts)| {
+                let db = &in_db(&start)[..8];
+                RangeTombstone {
+                    start: [db, &start[..]].concat(),
+                    end: [db, &end[..]].concat(),
+                    ts,
+                }
+            })
             .collect()
     })
 }
@@ -84,14 +96,8 @@ fn pred() -> impl Strategy<Value = ZonePred> {
     ]
 }
 
-fn entry(meta: SstMeta, level: u8, seq: u64, clip: KeyRange) -> SstEntry {
-    SstEntry {
-        id: u128::from(seq) + 1,
-        level,
-        seq,
-        clip,
-        meta,
-    }
+fn entry(meta: SstMeta, level: u8, seq: u64, clip: &KeyRange) -> SstEntry {
+    SstEntry::new(u128::from(seq) + 1, level, seq, clip, meta, keys()).unwrap()
 }
 
 proptest! {
@@ -117,14 +123,17 @@ proptest! {
             model.add_rows(rows);
             model.tombs.extend(tombs.iter().cloned());
             let (m, bytes) = build(rows, tombs, opts.clone());
-            set.ssts.push(entry(m, level, i as u64, KeyRange::all()));
+            set.ssts.push(entry(m, level, i as u64, &KeyRange::all()));
             objs.push(object(&bytes));
         }
         if clip_l1 {
-            // A clip hides the L1 SST's keys from [3] on, as after a split.
-            set.ssts[0].clip = KeyRange::new(&[], &[3]);
-            model.versions.retain(|(k, std::cmp::Reverse(ts)), _| !(k.as_slice() >= [3].as_slice() && *ts < 20));
+            // A clip hides the L1 SST's keys from [3] in the second database on, as after a split.
+            let cut = key(DB + 1, &[3]);
+            let e = &set.ssts[0];
+            set.ssts[0] = entry(e.meta.clone(), 1, 0, &KeyRange::new(&[], &cut));
+            model.versions.retain(|(k, std::cmp::Reverse(ts)), _| !(*k >= cut && *ts < 20));
         }
+        let lo = if lo.is_empty() { lo } else { in_db(&lo) };
         let range = KeyRange { start: lo, end: None };
         let mut versions = Vec::new();
         let mut tombs = Vec::new();
@@ -132,11 +141,12 @@ proptest! {
             let mut spec = ScanSpec::new(range.clone(), read_ts);
             spec.preds = vec![p.clone()];
             spec.no_older_overlap = !set.has_older_overlap(i, &range);
-            let sst = Sst { meta: &e.meta, clip: e.clip.clone() };
-            let mut got = scan_versions(&sst, &objs[i], &spec);
-            got.retain(|v| e.clip.contains(&v.key));
+            let clip = e.clip.bounds();
+            let sst = Sst { meta: &e.meta, clip: clip.clone(), keys: keys() };
+            let (mut got, t) = scan_versions(&sst, &objs[i], &spec);
+            got.retain(|v| clip.contains(&v.key));
             versions.extend(got);
-            tombs.extend(e.meta.tombstones.iter().cloned().map(|t| clip_tomb(t, &e.clip)));
+            tombs.extend(t.into_iter().map(|t| clip_tomb(t, &clip)));
         }
         let got: Vec<(Vec<u8>, Vec<u8>)> = merge::visible(versions, &tombs, read_ts)
             .into_iter()
@@ -163,7 +173,7 @@ fn clip_tomb(t: RangeTombstone, clip: &KeyRange) -> RangeTombstone {
 #[test]
 fn full_scans_coalesce_into_few_bounded_reads() {
     let mut x = 0x9E37_79B9u64;
-    let rows: Vec<_> = (0..60_000u32)
+    let rows: Vec<_> = (0..40_000u32)
         .map(|i| {
             let v: Vec<u8> = (0..200)
                 .map(|_| {
@@ -173,18 +183,19 @@ fn full_scans_coalesce_into_few_bounded_reads() {
                     x as u8
                 })
                 .collect();
-            (format!("row{i:08}").into_bytes(), 3, Kind::Put, v)
+            (key(DB, format!("row{i:08}").as_bytes()), 3, Kind::Put, v)
         })
         .collect();
     let (m, bytes) = build(&rows, &[], WriterOptions::default());
+    let row = m.row(DB).unwrap();
+    assert!(row.is_small(), "one region read holds the whole index");
     let obj = object(&bytes);
-    let sst = Sst::new(&m);
+    let sst = Sst::new(&m, keys());
     let spec = ScanSpec::new(KeyRange::all(), 9);
-    let index_rounds = m.index.len().div_ceil(spec.window) as u64;
-    let got = scan_versions(&sst, &obj, &spec);
+    let (got, _) = scan_versions(&sst, &obj, &spec);
     assert_eq!(got.len(), rows.len());
-    let c = obj.counts();
-    let data_reads = c.ranges - m.index.len() as u64;
+    let c = obj.0.counts();
+    let data_reads = c.ranges - 1;
     let bound = m.data_bytes.div_ceil(MAX_READ) + 1;
     assert!(
         data_reads <= bound,
@@ -192,26 +203,51 @@ fn full_scans_coalesce_into_few_bounded_reads() {
         m.data_bytes
     );
     assert!(c.largest <= MAX_READ && c.widest <= 4);
-    assert_eq!(c.rounds, index_rounds + data_reads.div_ceil(4));
+    assert_eq!(c.rounds, 1 + data_reads.div_ceil(4));
     // A scan outside the SST reads nothing.
-    obj.reset();
-    assert!(scan_versions(&sst, &obj, &ScanSpec::new(KeyRange::new(b"x", b"y"), 9)).is_empty());
-    assert_eq!(obj.counts().rounds, 0);
-    // A short range reads one index partition and one data range.
-    obj.reset();
-    let few = scan_versions(
-        &sst,
-        &obj,
-        &ScanSpec::new(KeyRange::new(b"row00001000", b"row00001010"), 9),
+    obj.0.reset();
+    let other = KeyRange::new(&key(DB + 1, b"x"), &key(DB + 1, b"y"));
+    assert!(
+        scan_versions(&sst, &obj, &ScanSpec::new(other, 9))
+            .0
+            .is_empty()
     );
-    assert_eq!(
-        few.iter()
-            .filter(|v| v.key.as_slice() >= b"row00001000".as_slice()
-                && v.key.as_slice() < b"row00001010".as_slice())
-            .count(),
-        10
-    );
-    assert_eq!((obj.counts().rounds, obj.counts().ranges), (2, 2));
+    assert_eq!(obj.0.counts().rounds, 0);
+    // A short range reads the region and one data range.
+    obj.0.reset();
+    let (lo, hi) = (key(DB, b"row00001000"), key(DB, b"row00001010"));
+    let (few, _) = scan_versions(&sst, &obj, &ScanSpec::new(KeyRange::new(&lo, &hi), 9));
+    assert_eq!(few.iter().filter(|v| v.key >= lo && v.key < hi).count(), 10);
+    assert_eq!((obj.0.counts().rounds, obj.0.counts().ranges), (2, 2));
+}
+
+/// AC-27: a large database's scan reads its index partitions in rounds of the window, then its
+/// data.
+#[test]
+fn a_large_database_scans_its_index_in_windows() {
+    let rows: Vec<_> = (0..20_000u32)
+        .map(|i| {
+            (
+                key(DB, format!("row{i:08}").as_bytes()),
+                3,
+                Kind::Put,
+                vec![7; 100],
+            )
+        })
+        .collect();
+    let opts = WriterOptions {
+        index_partition: 200,
+        filter_keys: 16,
+        ..WriterOptions::default()
+    };
+    let (m, bytes) = build(&rows, &[], opts);
+    let row = m.row(DB).unwrap();
+    assert!(row.large.is_some());
+    let obj = object(&bytes);
+    let sst = Sst::new(&m, keys());
+    let (got, _) = scan_versions(&sst, &obj, &ScanSpec::new(KeyRange::all(), 9));
+    assert_eq!(got.len(), rows.len());
+    assert!(obj.0.counts().widest <= 4);
 }
 
 /// AC-29: blocks whose versions are all newer than the snapshot are never fetched.
@@ -220,16 +256,21 @@ fn blocks_newer_than_the_snapshot_are_not_fetched() {
     let mut rows: Vec<_> = (0..4_000u32)
         .map(|i| {
             (
-                format!("a{i:06}").into_bytes(),
+                key(DB, format!("a{i:06}").as_bytes()),
                 100,
                 Kind::Put,
                 vec![1; 100],
             )
         })
         .collect();
-    rows.extend(
-        (0..4_000u32).map(|i| (format!("b{i:06}").into_bytes(), 5, Kind::Put, vec![2; 100])),
-    );
+    rows.extend((0..4_000u32).map(|i| {
+        (
+            key(DB, format!("b{i:06}").as_bytes()),
+            5,
+            Kind::Put,
+            vec![2; 100],
+        )
+    }));
     let (m, bytes) = build(
         &rows,
         &[],
@@ -239,16 +280,16 @@ fn blocks_newer_than_the_snapshot_are_not_fetched() {
         },
     );
     let obj = object(&bytes);
-    let sst = Sst::new(&m);
-    let got = scan_versions(&sst, &obj, &ScanSpec::new(KeyRange::all(), 50));
+    let sst = Sst::new(&m, keys());
+    let (got, _) = scan_versions(&sst, &obj, &ScanSpec::new(KeyRange::all(), 50));
     // Only the one block holding both halves brings newer versions along.
     assert_eq!(got.iter().filter(|v| v.ts == 5).count(), 4_000);
     assert!(got.iter().filter(|v| v.ts == 100).count() < 400);
-    let index_bytes: u64 = m.index.iter().map(|p| u64::from(p.handle.len)).sum();
+    let region = u64::from(m.row(DB).unwrap().meta_len);
     assert!(
-        obj.counts().bytes - index_bytes < m.data_bytes * 6 / 10,
+        obj.0.counts().bytes - region < m.data_bytes * 6 / 10,
         "fetched {} of {}",
-        obj.counts().bytes,
+        obj.0.counts().bytes,
         m.data_bytes
     );
 }

@@ -7,25 +7,24 @@ use common::*;
 use pscale_sst::codec::Codec;
 use pscale_sst::merge;
 use pscale_sst::meta::HEADER_LEN;
-use pscale_sst::read::MemObject;
 use pscale_sst::reader::{self, Lookup};
 use pscale_sst::ribbon::{self, Filter};
 use pscale_sst::scan::{Scan, ScanSpec};
 use pscale_sst::{KeyRange, Kind, RangeTombstone, Result, Sst};
 
 /// Everything a cold reader can learn from the object: open, every key's lookup, a full scan.
-fn read_all(bytes: Bytes, keys: &[Vec<u8>]) -> Result<(Vec<Lookup>, Vec<merge::Version>)> {
+fn read_all(bytes: Bytes, probes: &[Vec<u8>]) -> Result<(Vec<Lookup>, Vec<merge::Version>)> {
     pollster::block_on(async {
-        let obj = MemObject(bytes);
-        let m = reader::open(&obj).await?;
-        let sst = Sst::new(&m);
+        let obj = mem(&bytes);
+        let m = reader::open(&obj, keys()).await?;
+        let sst = Sst::new(&m, keys());
         let mut lookups = Vec::new();
-        for k in keys {
+        for k in probes {
             lookups.push(sst.get(&obj, k, u64::MAX).await?);
         }
         let mut scan = Scan::plan(&sst, &obj, &ScanSpec::new(KeyRange::all(), u64::MAX)).await?;
         let mut versions = Vec::new();
-        while let Some(blocks) = scan.next_round(&obj).await? {
+        while let Some(blocks) = scan.next_round(&sst, &obj).await? {
             for b in &blocks {
                 merge::block_versions(b, &mut versions)?;
             }
@@ -42,7 +41,7 @@ fn every_flipped_byte_is_an_error_or_harmless() {
         let rows: Vec<Row> = (0..60u32)
             .map(|i| {
                 (
-                    vec![b'k', (i / 3) as u8],
+                    key(DB, &[b'k', (i / 3) as u8]),
                     9 - u64::from(i % 3),
                     if i % 7 == 6 { Kind::Delete } else { Kind::Put },
                     if i % 7 == 6 {
@@ -54,13 +53,14 @@ fn every_flipped_byte_is_an_error_or_harmless() {
             })
             .collect();
         let tombs = [RangeTombstone {
-            start: vec![b'k', 4],
-            end: vec![b'k', 6],
+            start: key(DB, &[b'k', 4]),
+            end: key(DB, &[b'k', 6]),
             ts: 8,
         }];
         let (_, clean) = build(&rows, &tombs, small_opts(codec));
-        let keys: Vec<Vec<u8>> = (0..22u8).map(|i| vec![b'k', i]).collect();
+        let keys: Vec<Vec<u8>> = (0..22u8).map(|i| key(DB, &[b'k', i])).collect();
         let want = read_all(clean.clone(), &keys).unwrap();
+        assert!(want.0.iter().any(|l| matches!(l, Lookup::Found { .. })));
         for i in 0..clean.len() {
             let mut bad = clean.to_vec();
             bad[i] ^= 0x41;

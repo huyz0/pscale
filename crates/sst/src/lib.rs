@@ -1,35 +1,51 @@
 //! pscale's table file on S3: sorted, immutable SSTs read by byte range.
 //!
-//! The byte layout is [SST format](../../../docs/design/sst-format.md); the reasons are
-//! [storage format](../../../docs/design/storage-format.md) and decision OQ-43.
+//! The byte layout is [SST format](../../../docs/design/sst-format.md) v2; the reasons are
+//! [storage format](../../../docs/design/storage-format.md) and decisions OQ-43 and OQ-48.
 //!
-//! - [`writer::SstWriter`] streams sorted entries into an object and returns its
-//!   [`meta::SstMeta`], the top index the manifest keeps.
-//! - [`reader::Sst::get`] answers a point read in at most three sequential range reads;
-//!   [`reader::open`] opens an SST from the object alone.
+//! - [`writer::SstWriter`] streams sorted entries into an object, sealing every section under
+//!   its database's key from a [`crypt::Keyring`], and returns its [`meta::SstMeta`], the
+//!   directory the manifest keeps.
+//! - [`reader::Sst::get`] answers a point read in two sequential reads for a small database
+//!   and three for a large one; [`reader::open`] opens an SST from the object alone.
 //! - [`scan::Scan`] plans a range scan: which blocks, coalesced into which reads, in rounds.
-//! - [`manifest::SstSet`] is the manifest's list of SSTs, drops and heat hints.
-//! - Reads go through [`read::RangeRead`], which `pscale-cache` implements; nothing here
-//!   touches S3, a clock or a thread.
+//! - [`manifest::SstSet`] is the manifest's list of SSTs, drops and heat hints, with key bounds
+//!   sealed past their ids ([`bound::Bound`]).
+//! - Sections come decoded through [`source::Sections`], which `pscale-cache` implements with
+//!   its managed pages; nothing here touches S3, a clock, a thread or a cipher of its own.
 
 pub mod block;
+pub mod bound;
 pub mod codec;
+pub mod crypt;
 pub mod entry;
 pub mod error;
+pub mod footer;
 pub mod index;
 pub mod manifest;
 pub mod merge;
 pub mod meta;
 pub mod read;
 pub mod reader;
+pub mod region;
 pub mod ribbon;
 pub mod scan;
+pub mod section;
+pub mod source;
 pub mod writer;
 pub mod zone;
 
+pub use crypt::Keyring;
 pub use entry::{EntryRef, KeyRange, Kind, RangeTombstone};
 pub use error::{Error, Result};
 pub use meta::SstMeta;
 pub use read::RangeRead;
 pub use reader::{Lookup, Sst};
+pub use source::{Sections, Uncached};
 pub use writer::{SstWriter, WriterOptions};
+
+#[cfg(test)]
+pub(crate) mod testkit {
+    use crate as sst;
+    include!("testkit.rs");
+}

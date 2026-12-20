@@ -704,6 +704,8 @@ dependencies = [
  "lz4_flex",
  "pollster",
  "proptest",
+ "pscale-crypto",
+ "pscale-sim",
  "xxhash-rust",
  "zstd",
 ]

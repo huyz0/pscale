@@ -204,8 +204,8 @@ fetches it.
 
 The writer's **plaintext** is a function of its entries, its options and its `sst_id` only: no
 clock, no hash-map order, no padding. The ciphertext is not, because the module draws each nonce.
-So the fold record carries a **content digest**, SHA-256 over the directory's payload and then
-every section's `payload ‖ codec` in offset order, and a zone replica that folds the same entries
+So the fold record carries a **content digest**, SHA-256 over every section's `payload ‖ codec`
+in offset order and then the directory's payload (last, as the writer streams it), and a zone replica that folds the same entries
 checks its digest against it (OQ-21); its local sections have the same offsets and lengths, and
 each opens on its own.
 

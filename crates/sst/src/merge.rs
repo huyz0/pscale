@@ -24,15 +24,15 @@ pub struct Version {
 }
 
 /// Appends a fetched block's versions to `out`.
-pub fn block_versions(block: &ScanBlock, out: &mut Vec<Version>) -> Result<()> {
-    let mut it = Block::parse(&block.data)?.iter();
+pub fn block_versions<P: AsRef<[u8]>>(block: &ScanBlock<P>, out: &mut Vec<Version>) -> Result<()> {
+    let mut it = Block::parse(block.data.as_ref())?.iter();
     while it.advance()? {
         let e = it.entry();
         out.push(Version {
             key: e.key.to_vec(),
             ts: e.ts,
             kind: e.kind,
-            value: block.data.slice_ref(e.value),
+            value: Bytes::copy_from_slice(e.value),
             excluded: block.action == Action::KeysOnly,
         });
     }

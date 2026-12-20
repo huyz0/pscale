@@ -1,20 +1,156 @@
 //! `SstSet`: the part of a bucket manifest that lists its SSTs, the manifest-level drops and
-//! the heat hints ([SST format](../../../docs/design/sst-format.md) §9). `pscale-bucket` wraps
-//! it with the epoch and the conditional write.
+//! the heat hints ([SST format](../../../docs/design/sst-format.md) §9, decision OQ-48).
+//! `pscale-bucket` wraps it with the epoch, the conditional write and the manifest MAC.
+//!
+//! Every key bound is a [`Bound`]: ids in clear, the rest sealed under its database's range key,
+//! sealed once when the range is made and carried through every encode. Decoding opens what the
+//! keyring allows; a revoked database's bounds stay opaque.
 
+use crate::bound::{Bound, MAX_ID, Role, db_of};
 use crate::codec::{self, Codec, Cursor, put_bytes, put_varint};
-use crate::entry::{KeyRange, MAX_KEY, RangeTombstone};
+use crate::crypt::Keyring;
+use crate::entry::{KeyRange, MAX_KEY};
 use crate::error::{Error, Result};
 use crate::meta::{MAX_TOP_INDEX, SstMeta};
+use crate::reader::successor;
 
 /// The encoding version.
-pub const SET_VERSION: u8 = 1;
+pub const SET_VERSION: u8 = 2;
 /// The largest encoded set: the manifest's cap.
 pub const MAX_SET_BYTES: usize = 2 * 1024 * 1024;
 /// The most heat hints a set keeps.
 pub const MAX_HEAT_HINTS: usize = 64;
 
-/// One SST of a bucket.
+/// A key range as the manifest stores it, and its opened form when the keyring allows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SealedRange {
+    /// The first key.
+    pub start: Bound,
+    /// The first key after the range; none is unbounded.
+    pub end: Option<Bound>,
+    /// The opened range; none while a database's key is unavailable.
+    pub plain: Option<KeyRange>,
+}
+
+fn roles(kind: u8) -> (Role, Role) {
+    match kind {
+        0 => (Role::ClipStart, Role::ClipEnd),
+        1 => (Role::DropStart, Role::DropEnd),
+        _ => (Role::HeatStart, Role::HeatEnd),
+    }
+}
+
+const CLIP: u8 = 0;
+const DROP: u8 = 1;
+const HEAT: u8 = 2;
+
+impl SealedRange {
+    /// Every key: id-only bounds, nothing sealed.
+    pub fn all() -> Self {
+        SealedRange {
+            start: Bound {
+                id: Vec::new(),
+                rest: None,
+            },
+            end: None,
+            plain: Some(KeyRange::all()),
+        }
+    }
+
+    fn seal(r: &KeyRange, kind: u8, keys: &dyn Keyring) -> Result<Self> {
+        let (rs, re) = roles(kind);
+        let long = |k: &[u8]| k.len() > MAX_ID;
+        let key_granular = long(&r.start) || r.end.as_deref().is_some_and(long);
+        if key_granular {
+            let same = match &r.end {
+                Some(e) => {
+                    db_of(&r.start).is_some() && db_of(&r.start) == db_of(e) || {
+                        // An end that is exactly the next database's first key closes this one.
+                        db_of(&r.start)
+                            .is_some_and(|d| successor(&d.to_be_bytes()).as_deref() == Some(e))
+                    }
+                }
+                None => false,
+            };
+            if !same {
+                return Err(Error::TooLarge(
+                    "a key-granular range whose ends lie in two databases",
+                ));
+            }
+        }
+        Ok(SealedRange {
+            start: Bound::seal(&r.start, rs, keys)?,
+            end: r
+                .end
+                .as_deref()
+                .map(|e| Bound::seal(e, re, keys))
+                .transpose()?,
+            plain: Some(r.clone()),
+        })
+    }
+
+    fn open(&mut self, kind: u8, keys: &dyn Keyring) -> Result<()> {
+        let (rs, re) = roles(kind);
+        let opened = (|| -> Result<KeyRange> {
+            Ok(KeyRange {
+                start: self.start.open(rs, keys)?,
+                end: self.end.as_ref().map(|e| e.open(re, keys)).transpose()?,
+            })
+        })();
+        self.plain = match opened {
+            Ok(r) => Some(r),
+            Err(Error::Revoked(_)) => None,
+            Err(e) => return Err(e),
+        };
+        Ok(())
+    }
+
+    /// The keys the clear ids allow, a superset of the range: what an opaque range may cover.
+    pub fn by_ids(&self) -> KeyRange {
+        KeyRange {
+            start: self.start.id.clone(),
+            end: self.end.as_ref().map(|e| {
+                if e.rest.is_some() {
+                    successor(&e.id).unwrap_or_default()
+                } else {
+                    e.id.clone()
+                }
+            }),
+        }
+    }
+
+    /// The opened range, or the id-level superset when opaque.
+    pub fn bounds(&self) -> KeyRange {
+        self.plain.clone().unwrap_or_else(|| self.by_ids())
+    }
+
+    fn encode(&self, out: &mut Vec<u8>) {
+        self.start.encode(out);
+        match &self.end {
+            Some(e) => {
+                out.push(1);
+                e.encode(out);
+            }
+            None => out.push(0),
+        }
+    }
+
+    fn decode(c: &mut Cursor<'_>) -> Result<Self> {
+        let start = Bound::decode(c)?;
+        let end = match c.u8()? {
+            0 => None,
+            1 => Some(Bound::decode(c)?),
+            _ => return Err(Error::Corrupt("key range flag")),
+        };
+        Ok(SealedRange {
+            start,
+            end,
+            plain: None,
+        })
+    }
+}
+
+/// One SST of a bucket, or the part of one a revoked database pins.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SstEntry {
     /// The SST's id (128 random bits, chosen by the folding leader; its object name).
@@ -24,12 +160,99 @@ pub struct SstEntry {
     /// Order within L0: higher is newer.
     pub seq: u64,
     /// Keys outside the clip are not this bucket's.
-    pub clip: KeyRange,
-    /// The SST's top index.
+    pub clip: SealedRange,
+    /// The SST's directory and large databases' extras.
     pub meta: SstMeta,
+    /// Where it may hold data: per database its id range, or a large database's opened key
+    /// range when it has no tombstones. Computed, never stored.
+    pub spans: Vec<KeyRange>,
+}
+
+fn db_range(db: u64) -> KeyRange {
+    let id = db.to_be_bytes();
+    KeyRange {
+        start: id.to_vec(),
+        end: successor(&id),
+    }
 }
 
 impl SstEntry {
+    /// An entry, sealing its clip and computing its spans with `keys`.
+    pub fn new(
+        id: u128,
+        level: u8,
+        seq: u64,
+        clip: &KeyRange,
+        meta: SstMeta,
+        keys: &dyn Keyring,
+    ) -> Result<Self> {
+        let clip = SealedRange::seal(clip, CLIP, keys)?;
+        Self::with_sealed(id, level, seq, clip, meta, keys)
+    }
+
+    fn with_sealed(
+        id: u128,
+        level: u8,
+        seq: u64,
+        clip: SealedRange,
+        meta: SstMeta,
+        keys: &dyn Keyring,
+    ) -> Result<Self> {
+        let mut spans = Vec::with_capacity(meta.dbs.len());
+        for r in &meta.dbs {
+            let opened = match (&r.large, r.has_tombstones()) {
+                (Some(l), false) => match (
+                    l.start.open(Role::SstStart, keys),
+                    l.end.open(Role::SstEnd, keys),
+                ) {
+                    (Ok(s), Ok(mut e)) => {
+                        e.push(0);
+                        Some(KeyRange {
+                            start: s,
+                            end: Some(e),
+                        })
+                    }
+                    (Err(Error::Revoked(_)), _) | (_, Err(Error::Revoked(_))) => None,
+                    (Err(e), _) | (_, Err(e)) => return Err(e),
+                },
+                _ => None,
+            };
+            spans.push(opened.unwrap_or_else(|| db_range(r.db_id)));
+        }
+        Ok(SstEntry {
+            id,
+            level,
+            seq,
+            clip,
+            meta,
+            spans,
+        })
+    }
+
+    /// The part of this entry that database `db_id` pins after its key is revoked: only its
+    /// row, clipped to its id range. One SST may so appear under several disjoint clips.
+    pub fn pin(&self, db_id: u64) -> Option<SstEntry> {
+        let i = self.meta.dbs.iter().position(|r| r.db_id == db_id)?;
+        let mut meta = self.meta.clone();
+        meta.dbs = vec![meta.dbs[i].clone()];
+        let r = db_range(db_id);
+        Some(SstEntry {
+            id: self.id,
+            level: self.level,
+            seq: self.seq,
+            clip: SealedRange {
+                start: Bound {
+                    id: r.start.clone(),
+                    rest: None,
+                },
+                end: r.end.clone().map(|e| Bound { id: e, rest: None }),
+                plain: Some(r.clone()),
+            },
+            meta,
+            spans: vec![self.spans[i].clone()],
+        })
+    }
+
     /// True when this entry is older than `other`: lower `seq` in L0, or a deeper level.
     pub fn older_than(&self, other: &SstEntry) -> bool {
         match (self.level, other.level) {
@@ -40,20 +263,25 @@ impl SstEntry {
 
     /// True when the SST may hold data (entries or range tombstones) for a key in `range`.
     pub fn touches(&self, range: &KeyRange) -> bool {
-        let range = range.intersect(&self.clip);
-        let m = &self.meta;
-        (m.has_entries() && range.meets_closed(&m.min_key, &m.max_key))
-            || m.tombstones
-                .iter()
-                .any(|t| range.meets(&KeyRange::new(&t.start, &t.end)))
+        let range = range.intersect(&self.clip.bounds());
+        self.spans.iter().any(|s| range.meets(s))
     }
+}
+
+/// A manifest-level drop: `DROP TABLE` or `DROP DATABASE`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DropRange {
+    /// The keys dropped.
+    pub range: SealedRange,
+    /// Versions older than this are hidden.
+    pub ts: u64,
 }
 
 /// A hot key range and its weight, for warming a new leader's cache.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HeatHint {
     /// The keys.
-    pub range: KeyRange,
+    pub range: SealedRange,
     /// Relative heat.
     pub weight: u32,
 }
@@ -63,70 +291,71 @@ pub struct HeatHint {
 pub struct SstSet {
     /// The SSTs, in any order.
     pub ssts: Vec<SstEntry>,
-    /// `DROP TABLE` and `DROP DATABASE`: hide versions older than `ts` in `[start, end)`.
-    pub drops: Vec<RangeTombstone>,
+    /// `DROP TABLE` and `DROP DATABASE`: hide versions older than `ts` in the range.
+    pub drops: Vec<DropRange>,
     /// Hot ranges, at most [`MAX_HEAT_HINTS`].
     pub heat: Vec<HeatHint>,
 }
 
-fn put_range(out: &mut Vec<u8>, r: &KeyRange) {
-    put_bytes(out, &r.start);
-    match &r.end {
-        Some(e) => {
-            out.push(1);
-            put_bytes(out, e);
-        }
-        None => out.push(0),
-    }
-}
-
-fn get_range(c: &mut Cursor<'_>) -> Result<KeyRange> {
-    let start = c.bytes(MAX_KEY)?.to_vec();
-    let end = match c.u8()? {
-        0 => None,
-        1 => Some(c.bytes(MAX_KEY)?.to_vec()),
-        _ => return Err(Error::Corrupt("key range flag")),
-    };
-    Ok(KeyRange { start, end })
-}
-
 impl SstSet {
+    /// Adds a drop of `range` at `ts`, sealing its bounds.
+    pub fn add_drop(&mut self, range: &KeyRange, ts: u64, keys: &dyn Keyring) -> Result<()> {
+        self.drops.push(DropRange {
+            range: SealedRange::seal(range, DROP, keys)?,
+            ts,
+        });
+        Ok(())
+    }
+
+    /// Adds a heat hint, sealing its bounds.
+    pub fn add_heat(&mut self, range: &KeyRange, weight: u32, keys: &dyn Keyring) -> Result<()> {
+        self.heat.push(HeatHint {
+            range: SealedRange::seal(range, HEAT, keys)?,
+            weight,
+        });
+        Ok(())
+    }
+
     /// True when some SST older than `ssts[i]` could hold a version of a key in `range` that
     /// `ssts[i]` shadows: then a zone map may not skip its blocks.
     pub fn has_older_overlap(&self, i: usize, range: &KeyRange) -> bool {
         let me = &self.ssts[i];
-        let range = range.intersect(&me.clip);
+        let range = range.intersect(&me.clip.bounds());
         self.ssts
             .iter()
             .enumerate()
             .any(|(j, o)| j != i && o.older_than(me) && o.touches(&range))
     }
 
-    /// True when a manifest-level drop hides `key` at version `ts`.
+    /// True when a manifest-level drop hides `key` at version `ts`. A drop whose bounds are
+    /// opaque belongs to a revoked database, whose keys are not read.
     pub fn dropped(&self, key: &[u8], ts: u64) -> bool {
-        self.drops.iter().any(|d| d.hides(key, ts))
+        self.drops
+            .iter()
+            .any(|d| ts < d.ts && d.range.plain.as_ref().is_some_and(|r| r.contains(key)))
     }
 
-    /// Encodes and seals the set, refusing one over the manifest's cap.
+    /// True when a drop covers all of database `db_id` at or after `ts`: a fold omits its data
+    /// without needing its key.
+    pub fn drops_database(&self, db_id: u64) -> bool {
+        let whole = db_range(db_id);
+        self.drops.iter().any(|d| {
+            let r = d.range.by_ids();
+            r.start <= whole.start
+                && match (&r.end, &whole.end) {
+                    (None, _) => true,
+                    (Some(e), Some(w)) => e >= w,
+                    (Some(_), None) => false,
+                }
+                && d.range.start.rest.is_none()
+                && d.range.end.as_ref().is_none_or(|e| e.rest.is_none())
+        })
+    }
+
+    /// Encodes the set in the unsealed envelope, refusing one over the manifest's cap.
     pub fn encode(&self) -> Result<Vec<u8>> {
         if self.heat.len() > MAX_HEAT_HINTS {
             return Err(Error::TooLarge("over 64 heat hints"));
-        }
-        let ranges = self
-            .ssts
-            .iter()
-            .map(|s| &s.clip)
-            .chain(self.heat.iter().map(|h| &h.range));
-        let long_range = ranges
-            .into_iter()
-            .any(|r| r.start.len() > MAX_KEY || r.end.as_ref().is_some_and(|e| e.len() > MAX_KEY));
-        if long_range
-            || self
-                .drops
-                .iter()
-                .any(|d| d.start.len() > MAX_KEY || d.end.len() > MAX_KEY)
-        {
-            return Err(Error::TooLarge("a key over 8 KiB"));
         }
         let mut p = vec![SET_VERSION];
         put_varint(&mut p, self.ssts.len() as u64);
@@ -135,7 +364,7 @@ impl SstSet {
             p.extend_from_slice(&s.id.to_le_bytes());
             p.push(s.level);
             p.extend_from_slice(&s.seq.to_le_bytes());
-            put_range(&mut p, &s.clip);
+            s.clip.encode(&mut p);
             top.clear();
             s.meta.encode(&mut top);
             put_bytes(&mut p, &top);
@@ -145,13 +374,12 @@ impl SstSet {
         }
         put_varint(&mut p, self.drops.len() as u64);
         for d in &self.drops {
-            put_bytes(&mut p, &d.start);
-            put_bytes(&mut p, &d.end);
+            d.range.encode(&mut p);
             p.extend_from_slice(&d.ts.to_le_bytes());
         }
         put_varint(&mut p, self.heat.len() as u64);
         for h in &self.heat {
-            put_range(&mut p, &h.range);
+            h.range.encode(&mut p);
             p.extend_from_slice(&h.weight.to_le_bytes());
         }
         let mut out = Vec::with_capacity(p.len() + codec::ENVELOPE_TRAILER);
@@ -162,8 +390,8 @@ impl SstSet {
         Ok(out)
     }
 
-    /// Checks and decodes a sealed set.
-    pub fn decode(env: &[u8]) -> Result<Self> {
+    /// Checks and decodes a set, opening every bound the keyring allows.
+    pub fn decode(env: &[u8], keys: &dyn Keyring) -> Result<Self> {
         if env.len() > MAX_SET_BYTES {
             return Err(Error::TooLarge("SST set over 2 MiB"));
         }
@@ -175,34 +403,29 @@ impl SstSet {
         let n = c.len(MAX_SET_BYTES)?;
         let mut ssts = Vec::with_capacity(n.min(1024));
         for _ in 0..n {
-            let id = u128::from_le_bytes(c.take(16)?.try_into().map_err(|_| Error::Corrupt("id"))?);
+            let id = u128::from_le_bytes(c.take(16)?.try_into().expect("16 bytes"));
             let level = c.u8()?;
             let seq = c.u64()?;
-            let clip = get_range(&mut c)?;
+            let mut clip = SealedRange::decode(&mut c)?;
+            clip.open(CLIP, keys)?;
             let meta = SstMeta::decode(c.bytes(MAX_TOP_INDEX)?)?;
-            ssts.push(SstEntry {
-                id,
-                level,
-                seq,
-                clip,
-                meta,
-            });
+            ssts.push(SstEntry::with_sealed(id, level, seq, clip, meta, keys)?);
         }
         let n = c.len(MAX_SET_BYTES)?;
         let mut drops = Vec::with_capacity(n.min(1024));
         for _ in 0..n {
-            let start = c.bytes(MAX_KEY)?.to_vec();
-            let end = c.bytes(MAX_KEY)?.to_vec();
-            drops.push(RangeTombstone {
-                start,
-                end,
+            let mut range = SealedRange::decode(&mut c)?;
+            range.open(DROP, keys)?;
+            drops.push(DropRange {
+                range,
                 ts: c.u64()?,
             });
         }
         let n = c.len(MAX_HEAT_HINTS)?;
         let mut heat = Vec::with_capacity(n);
         for _ in 0..n {
-            let range = get_range(&mut c)?;
+            let mut range = SealedRange::decode(&mut c)?;
+            range.open(HEAT, keys)?;
             heat.push(HeatHint {
                 range,
                 weight: c.u32()?,
@@ -211,6 +434,7 @@ impl SstSet {
         if !c.is_empty() {
             return Err(Error::Corrupt("SST set length"));
         }
+        const { assert!(MAX_KEY >= MAX_ID) };
         Ok(SstSet { ssts, drops, heat })
     }
 }

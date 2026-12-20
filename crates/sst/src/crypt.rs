@@ -1,0 +1,249 @@
+//! Sealed sections ([SST format](../../../docs/design/sst-format.md) §2, decision OQ-48): every
+//! data block, index partition, filter partition and database section is compressed, then
+//! sealed under its own database's SST key, then CRC32C'd over the ciphertext.
+//!
+//! This crate does no cryptography itself: a [`Keyring`] supplied by the caller (backed by
+//! `pscale-crypto`) hands out a [`Cipher`] per (database, key version, SST), and AES-256-GCM
+//! with a module-generated nonce runs behind it.
+
+use crate::codec::{self, Codec, Cursor, crc32c};
+use crate::error::{Error, Result};
+use std::sync::Arc;
+
+/// Bytes in a GCM nonce.
+pub const NONCE_LEN: usize = 12;
+/// Bytes in a GCM tag.
+pub const TAG_LEN: usize = 16;
+/// Bytes after a sealed section's ciphertext: tag, nonce and CRC32C.
+pub const SEALED_TRAILER: usize = TAG_LEN + NONCE_LEN + 4;
+/// Bytes of a section's associated data.
+pub const AAD_LEN: usize = 45;
+/// Bytes of a directory MAC (HMAC-SHA-256, truncated).
+pub const MAC_LEN: usize = 16;
+
+/// What a sealed section is; bound into its associated data.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SectionKind {
+    /// A data block.
+    Block = 1,
+    /// An index partition.
+    Index = 2,
+    /// A filter partition.
+    Filter = 3,
+    /// A database section.
+    Database = 4,
+}
+
+/// An AEAD under one key. Sealing draws its nonce inside the crypto module (the only
+/// FIPS-approved GCM sealing) and returns it with the tag.
+pub trait Cipher: Send + Sync {
+    /// Encrypts `buf` in place under `aad`; returns the nonce and the tag.
+    fn seal(&self, aad: &[u8], buf: &mut [u8]) -> Result<([u8; NONCE_LEN], [u8; TAG_LEN])>;
+
+    /// Decrypts `sealed` (ciphertext then tag) in place when the tag verifies; returns the
+    /// plaintext length. On failure the bytes must not be used.
+    fn open(&self, nonce: &[u8; NONCE_LEN], aad: &[u8], sealed: &mut [u8]) -> Result<usize>;
+}
+
+/// The keys an SST reader or writer may use. A key that is revoked, disabled or unknown is
+/// [`Error::Revoked`], never a corruption.
+pub trait Keyring: Send + Sync {
+    /// The key version new SSTs of `db_id` are sealed under.
+    fn current_version(&self, db_id: u64) -> Result<u32>;
+
+    /// The cipher under `sst_key(DEK of db_id at key_version, sst_id)`.
+    fn sst_cipher(&self, db_id: u64, key_version: u32, sst_id: u128) -> Result<Arc<dyn Cipher>>;
+
+    /// The cipher under `HKDF(DEK of db_id at key_version, "range")`, for manifest key bounds.
+    fn range_cipher(&self, db_id: u64, key_version: u32) -> Result<Arc<dyn Cipher>>;
+
+    /// HMAC-SHA-256, truncated to 16 bytes, of a directory payload under
+    /// `HKDF(bucket key, "sst-dir" ‖ sst_id)`.
+    fn directory_mac(&self, sst_id: u128, payload: &[u8]) -> Result<[u8; MAC_LEN]>;
+}
+
+/// Where a section belongs; the associated data its seal binds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place {
+    /// The SST.
+    pub sst_id: u128,
+    /// The section's database.
+    pub db_id: u64,
+    /// The database's key version.
+    pub key_version: u32,
+    /// The section's kind.
+    pub kind: SectionKind,
+    /// The section's offset in the object.
+    pub offset: u64,
+}
+
+impl Place {
+    /// `"PSST" ‖ version ‖ sst_id ‖ db_id ‖ key_version ‖ kind ‖ offset`, big-endian.
+    pub fn aad(&self) -> [u8; AAD_LEN] {
+        let mut a = [0u8; AAD_LEN];
+        a[..4].copy_from_slice(b"PSST");
+        a[4..8].copy_from_slice(&crate::meta::FORMAT_VERSION.to_be_bytes());
+        a[8..24].copy_from_slice(&self.sst_id.to_be_bytes());
+        a[24..32].copy_from_slice(&self.db_id.to_be_bytes());
+        a[32..36].copy_from_slice(&self.key_version.to_be_bytes());
+        a[36] = self.kind as u8;
+        a[37..45].copy_from_slice(&self.offset.to_be_bytes());
+        a
+    }
+}
+
+/// Seals `payload` as a section appended to `out`: compressed with `codec` when that saves at
+/// least 1/8, then encrypted under `cipher` bound to `place`, then CRC32C'd. `scratch` is reused.
+pub fn seal_section(
+    out: &mut Vec<u8>,
+    payload: &[u8],
+    codec: Codec,
+    scratch: &mut Vec<u8>,
+    cipher: &dyn Cipher,
+    place: &Place,
+) -> Result<()> {
+    let start = out.len();
+    codec::compress(out, payload, codec, scratch);
+    let (nonce, tag) = cipher.seal(&place.aad(), &mut out[start..])?;
+    out.extend_from_slice(&tag);
+    out.extend_from_slice(&nonce);
+    let crc = crc32c(&[&out[start..]]);
+    out.extend_from_slice(&crc.to_le_bytes());
+    Ok(())
+}
+
+/// True when a sealed section's CRC32C matches: the integrity check a cache runs without a key.
+pub fn crc_ok(env: &[u8]) -> bool {
+    env.len() > SEALED_TRAILER && {
+        let (body, crc) = env.split_at(env.len() - 4);
+        crc32c(&[body]) == u32::from_le_bytes([crc[0], crc[1], crc[2], crc[3]])
+    }
+}
+
+/// Opens a sealed section: CRC, then the tag under `cipher` and `place`, then the codec,
+/// refusing a payload larger than `max`. Returns the plaintext payload.
+pub fn open_section(env: &[u8], max: usize, cipher: &dyn Cipher, place: &Place) -> Result<Vec<u8>> {
+    if env.len() < SEALED_TRAILER + 1 {
+        return Err(Error::Corrupt("sealed section shorter than its trailer"));
+    }
+    if !crc_ok(env) {
+        return Err(Error::Checksum);
+    }
+    let sealed_len = env.len() - NONCE_LEN - 4;
+    let mut nonce = [0u8; NONCE_LEN];
+    nonce.copy_from_slice(&env[sealed_len..sealed_len + NONCE_LEN]);
+    let mut buf = env[..sealed_len].to_vec();
+    let n = cipher.open(&nonce, &place.aad(), &mut buf)?;
+    buf.truncate(n);
+    let Some((&codec, body)) = buf.split_last() else {
+        return Err(Error::Corrupt("empty section"));
+    };
+    match Codec::from_byte(codec)? {
+        Codec::None => {
+            buf.pop();
+            if buf.len() > max {
+                return Err(Error::TooLarge("section payload"));
+            }
+            Ok(buf)
+        }
+        c => {
+            let mut cur = Cursor::new(body);
+            let n = cur.len(max)?;
+            codec::decompress(c, &body[cur.pos()..], n)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testkit::TestKeys;
+
+    fn place(offset: u64) -> Place {
+        Place {
+            sst_id: 7,
+            db_id: 3,
+            key_version: 1,
+            kind: SectionKind::Block,
+            offset,
+        }
+    }
+
+    #[test]
+    fn sections_round_trip_and_refuse_any_flip_or_move() {
+        let keys = TestKeys::new();
+        let c = keys.sst_cipher(3, 1, 7).unwrap();
+        let payload: Vec<u8> = (0..3000u32).map(|i| (i % 11) as u8).collect();
+        for codec in [Codec::None, Codec::Lz4, Codec::Zstd] {
+            let mut env = Vec::new();
+            seal_section(&mut env, &payload, codec, &mut Vec::new(), &*c, &place(100)).unwrap();
+            assert!(crc_ok(&env));
+            assert_eq!(
+                open_section(&env, 1 << 20, &*c, &place(100)).unwrap(),
+                payload
+            );
+            assert!(
+                open_section(&env, 1 << 20, &*c, &place(101)).is_err(),
+                "moved"
+            );
+            let other = keys.sst_cipher(4, 1, 7).unwrap();
+            assert!(
+                open_section(&env, 1 << 20, &*other, &place(100)).is_err(),
+                "other key"
+            );
+            for i in 0..env.len() {
+                let mut bad = env.clone();
+                bad[i] ^= 0x04;
+                assert!(
+                    open_section(&bad, 1 << 20, &*c, &place(100)).is_err(),
+                    "flip at {i}"
+                );
+            }
+        }
+        assert!(open_section(&[0; 8], 10, &*c, &place(0)).is_err());
+    }
+
+    #[test]
+    fn a_valid_crc_over_a_forged_body_still_fails_its_tag() {
+        let keys = TestKeys::new();
+        let c = keys.sst_cipher(3, 1, 7).unwrap();
+        let mut env = Vec::new();
+        seal_section(
+            &mut env,
+            b"hello world",
+            Codec::None,
+            &mut Vec::new(),
+            &*c,
+            &place(0),
+        )
+        .unwrap();
+        let n = env.len();
+        env[0] ^= 1;
+        let crc = crc32c(&[&env[..n - 4]]);
+        env[n - 4..].copy_from_slice(&crc.to_le_bytes());
+        assert!(crc_ok(&env));
+        assert!(matches!(
+            open_section(&env, 100, &*c, &place(0)),
+            Err(Error::Crypto)
+        ));
+    }
+
+    #[test]
+    fn oversized_payloads_are_refused() {
+        let keys = TestKeys::new();
+        let c = keys.sst_cipher(3, 1, 7).unwrap();
+        for codec in [Codec::None, Codec::Lz4] {
+            let mut env = Vec::new();
+            seal_section(
+                &mut env,
+                &[0u8; 4000],
+                codec,
+                &mut Vec::new(),
+                &*c,
+                &place(0),
+            )
+            .unwrap();
+            assert!(open_section(&env, 100, &*c, &place(0)).is_err());
+        }
+    }
+}

@@ -1,14 +1,22 @@
-//! The top index (`SstMeta`), the header and the footer
-//! ([SST format](../../../docs/design/sst-format.md) §5 and §7).
+//! The directory, the database sections, the header and the footer
+//! ([SST format](../../../docs/design/sst-format.md) §5 and §7, decision OQ-48).
+//!
+//! The directory is in clear and holds only ids, lengths, timestamps and handles; everything
+//! derived from keys (fences, filter bounds, key ranges, range tombstones) is in a sealed
+//! [`DbSection`] per database.
 
-use crate::codec::{self, Codec, Cursor, put_bytes, put_varint};
-use crate::entry::{MAX_KEY, RangeTombstone};
+use crate::bound::Bound;
+use crate::codec::{Codec, Cursor, crc32c, put_bytes, put_varint};
+use crate::crypt::{Keyring, MAC_LEN};
 use crate::error::{Error, Result};
 use crate::index::Handle;
 use crate::zone::MAX_ZONE_COLUMNS;
 
-/// The format version this crate writes and reads.
-pub const FORMAT_VERSION: u32 = 1;
+pub use crate::footer::{footer, header, parse_footer};
+pub use crate::section::{DbSection, FilterPart, IndexPart};
+
+/// The format version this crate writes and reads; v1 was never stored and is refused.
+pub const FORMAT_VERSION: u32 = 2;
 /// The magic at both ends of an SST.
 pub const MAGIC: &[u8; 8] = b"PSCALSST";
 /// Header bytes.
@@ -23,45 +31,116 @@ pub const MAX_TOMBSTONES: usize = 1024;
 pub const MAX_TOMBSTONE_BYTES: usize = 64 * 1024;
 /// The most key prefix lengths an SST's filters cover.
 pub const MAX_PREFIXES: usize = 4;
-/// The largest top index this crate decodes.
+/// The largest directory, database section or manifest entry this crate decodes.
 pub const MAX_TOP_INDEX: usize = 2 * 1024 * 1024;
+/// Bytes of the database id at the front of every key.
+pub const DB_LEN: u8 = 8;
+/// A database whose metadata region is at most this many bytes is small: one read fetches it.
+pub const SMALL_REGION: u32 = 64 * 1024;
+/// Bytes of one directory row.
+pub const ROW_LEN: usize = 8 + 4 + 8 + 8 + 8 + 4 + 4 + 1;
+/// Row flag: the database has range tombstones in this SST.
+pub const ROW_TOMBSTONES: u8 = 1;
 
-/// One index partition, as the top index names it.
+/// A large database's extras that the manifest carries: its key range and its sealed section.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct IndexPart {
-    /// The partition's last block's last user key.
-    pub last_key: Vec<u8>,
-    /// That block's last timestamp.
-    pub last_ts: u64,
-    /// Where the partition is.
-    pub handle: Handle,
+pub struct Large {
+    /// The database's first key in the SST (role `SstStart`).
+    pub start: Bound,
+    /// The database's last key in the SST (role `SstEnd`).
+    pub end: Bound,
+    /// The sealed section, as stored in the object.
+    pub section: Vec<u8>,
 }
 
-/// One filter partition, as the top index names it.
+/// One database's row of the directory.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FilterPart {
-    /// The first user key the filter covers.
-    pub first_key: Vec<u8>,
-    /// The last user key the filter covers.
-    pub last_key: Vec<u8>,
-    /// Where the partition is.
-    pub handle: Handle,
+pub struct DbRow {
+    /// The database.
+    pub db_id: u64,
+    /// The key version its sections are sealed under.
+    pub key_version: u32,
+    /// Its first data byte.
+    pub data_start: u64,
+    /// The first byte after its data.
+    pub data_end: u64,
+    /// Its metadata region: index partitions, filter partitions, then its section.
+    pub meta_start: u64,
+    /// The region's length.
+    pub meta_len: u32,
+    /// The section's length, the region's last bytes.
+    pub section_len: u32,
+    /// [`ROW_TOMBSTONES`] or 0.
+    pub flags: u8,
+    /// For a large database, what the manifest carries; never in the object's directory.
+    pub large: Option<Large>,
 }
 
-/// The top index: everything needed to read an SST without first reading it. The writer
-/// returns it and the manifest stores it, so a hot open makes no request.
+impl DbRow {
+    /// The whole metadata region.
+    pub fn region(&self) -> Handle {
+        Handle {
+            offset: self.meta_start,
+            len: self.meta_len,
+        }
+    }
+
+    /// The database section.
+    pub fn section(&self) -> Handle {
+        Handle {
+            offset: self.meta_start + u64::from(self.meta_len - self.section_len),
+            len: self.section_len,
+        }
+    }
+
+    /// True when one read fetches the region.
+    pub fn is_small(&self) -> bool {
+        self.meta_len <= SMALL_REGION
+    }
+
+    /// True when the database has range tombstones here.
+    pub fn has_tombstones(&self) -> bool {
+        self.flags & ROW_TOMBSTONES != 0
+    }
+
+    fn encode(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(&self.db_id.to_be_bytes());
+        out.extend_from_slice(&self.key_version.to_le_bytes());
+        out.extend_from_slice(&self.data_start.to_le_bytes());
+        out.extend_from_slice(&self.data_end.to_le_bytes());
+        out.extend_from_slice(&self.meta_start.to_le_bytes());
+        out.extend_from_slice(&self.meta_len.to_le_bytes());
+        out.extend_from_slice(&self.section_len.to_le_bytes());
+        out.push(self.flags);
+    }
+
+    fn decode(c: &mut Cursor<'_>) -> Result<Self> {
+        Ok(DbRow {
+            db_id: c.u64_be()?,
+            key_version: c.u32()?,
+            data_start: c.u64()?,
+            data_end: c.u64()?,
+            meta_start: c.u64()?,
+            meta_len: c.u32()?,
+            section_len: c.u32()?,
+            flags: c.u8()?,
+            large: None,
+        })
+    }
+}
+
+/// An SST's directory and what the manifest keeps with it: everything needed to find a
+/// database's sections without reading the object. The writer returns it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SstMeta {
+    /// The SST's id: its object name and the input of its keys.
+    pub sst_id: u128,
     /// The object's length in bytes.
     pub object_len: u64,
     /// Entries, Puts and Deletes.
     pub entries: u64,
     /// Bytes of data block envelopes.
     pub data_bytes: u64,
-    /// The smallest user key; empty when there are no entries.
-    pub min_key: Vec<u8>,
-    /// The largest user key; empty when there are no entries.
-    pub max_key: Vec<u8>,
     /// The smallest timestamp of an entry or range tombstone.
     pub min_ts: u64,
     /// The largest timestamp of an entry or range tombstone.
@@ -70,16 +149,16 @@ pub struct SstMeta {
     pub codec: Codec,
     /// Length of the key prefix no block spans two values of.
     pub boundary_len: u8,
+    /// Length of the database id at the front of every key.
+    pub db_len: u8,
     /// Key prefix lengths the filters also hold.
     pub prefix_lens: Vec<u8>,
     /// Zone-mapped column ids.
     pub zone_cols: Vec<u16>,
-    /// Index partitions in key order.
-    pub index: Vec<IndexPart>,
-    /// Filter partitions in key order.
-    pub filters: Vec<FilterPart>,
-    /// Range tombstones, sorted by start.
-    pub tombstones: Vec<RangeTombstone>,
+    /// One row per database, in `db_id` order.
+    pub dbs: Vec<DbRow>,
+    /// The directory's MAC.
+    pub mac: [u8; MAC_LEN],
 }
 
 impl SstMeta {
@@ -93,63 +172,65 @@ impl SstMeta {
         self.entries > 0
     }
 
-    /// The payload of the top index.
-    pub fn encode(&self, out: &mut Vec<u8>) {
+    /// The row of `db_id`, if the SST holds that database.
+    pub fn row(&self, db_id: u64) -> Option<&DbRow> {
+        self.dbs
+            .binary_search_by_key(&db_id, |r| r.db_id)
+            .ok()
+            .map(|i| &self.dbs[i])
+    }
+
+    /// The directory payload, as stored in the object and MAC'd.
+    pub fn encode_directory(&self, out: &mut Vec<u8>) {
         put_varint(out, u64::from(FORMAT_VERSION));
+        out.extend_from_slice(&self.sst_id.to_le_bytes());
         out.extend_from_slice(&self.object_len.to_le_bytes());
         put_varint(out, self.entries);
         put_varint(out, self.data_bytes);
-        put_bytes(out, &self.min_key);
-        put_bytes(out, &self.max_key);
         out.extend_from_slice(&self.min_ts.to_le_bytes());
         out.extend_from_slice(&self.max_ts.to_le_bytes());
         out.push(self.codec as u8);
         out.push(self.boundary_len);
+        out.push(self.db_len);
         put_bytes(out, &self.prefix_lens);
         out.push(self.zone_cols.len() as u8);
         for c in &self.zone_cols {
             out.extend_from_slice(&c.to_le_bytes());
         }
-        put_varint(out, self.index.len() as u64);
-        for p in &self.index {
-            put_bytes(out, &p.last_key);
-            out.extend_from_slice(&p.last_ts.to_le_bytes());
-            p.handle.encode(out);
-        }
-        put_varint(out, self.filters.len() as u64);
-        for p in &self.filters {
-            put_bytes(out, &p.first_key);
-            put_bytes(out, &p.last_key);
-            p.handle.encode(out);
-        }
-        put_varint(out, self.tombstones.len() as u64);
-        for t in &self.tombstones {
-            put_bytes(out, &t.start);
-            put_bytes(out, &t.end);
-            out.extend_from_slice(&t.ts.to_le_bytes());
+        put_varint(out, self.dbs.len() as u64);
+        for r in &self.dbs {
+            r.encode(out);
         }
     }
 
-    /// Decodes a top index payload.
-    pub fn decode(buf: &[u8]) -> Result<Self> {
+    /// The directory envelope: `payload ‖ mac ‖ crc32c`.
+    pub fn directory_envelope(&self, out: &mut Vec<u8>) {
+        let start = out.len();
+        self.encode_directory(out);
+        out.extend_from_slice(&self.mac);
+        let crc = crc32c(&[&out[start..]]);
+        out.extend_from_slice(&crc.to_le_bytes());
+    }
+
+    /// Decodes a directory payload. Rows are checked against the object's layout; `large` is
+    /// left empty.
+    pub fn decode_directory(buf: &[u8], mac: [u8; MAC_LEN]) -> Result<Self> {
         let mut c = Cursor::new(buf);
         if c.varint()? != u64::from(FORMAT_VERSION) {
             return Err(Error::Corrupt("unknown format version"));
         }
+        let sst_id = u128::from_le_bytes(c.take(16)?.try_into().expect("16 bytes"));
         let object_len = c.u64()?;
         let entries = c.varint()?;
         let data_bytes = c.varint()?;
-        let min_key = c.bytes(MAX_KEY)?.to_vec();
-        let max_key = c.bytes(MAX_KEY)?.to_vec();
         let min_ts = c.u64()?;
         let max_ts = c.u64()?;
-        let codec = match c.u8()? {
-            0 => Codec::None,
-            1 => Codec::Lz4,
-            2 => Codec::Zstd,
-            _ => return Err(Error::Corrupt("codec")),
-        };
+        let codec = Codec::from_byte(c.u8()?)?;
         let boundary_len = c.u8()?;
+        let db_len = c.u8()?;
+        if db_len != DB_LEN || boundary_len < db_len {
+            return Err(Error::Corrupt("database id length"));
+        }
         let prefix_lens = c.bytes(MAX_PREFIXES)?.to_vec();
         let nz = usize::from(c.u8()?);
         if nz > MAX_ZONE_COLUMNS {
@@ -162,204 +243,257 @@ impl SstMeta {
         {
             return Err(Error::Corrupt("data length"));
         }
-        // Partitions lie between the data blocks and the footer.
-        let (lo, hi) = (
-            HEADER_LEN as u64 + data_bytes,
-            object_len - FOOTER_LEN as u64,
-        );
-        let n = c.len(buf.len() / 21)?;
-        let mut index = Vec::with_capacity(n);
+        let (data_lo, data_hi) = (HEADER_LEN as u64, HEADER_LEN as u64 + data_bytes);
+        let meta_hi = object_len - FOOTER_LEN as u64;
+        let n = c.len(buf.len() / ROW_LEN)?;
+        let mut dbs: Vec<DbRow> = Vec::with_capacity(n);
+        let (mut data_at, mut meta_at) = (data_lo, data_hi);
         for _ in 0..n {
-            let last_key = c.bytes(MAX_KEY)?.to_vec();
-            index.push(IndexPart {
-                last_key,
-                last_ts: c.u64()?,
-                handle: Handle::decode(&mut c)?.within(lo, hi)?,
-            });
-        }
-        let n = c.len(buf.len() / 14)?;
-        let mut filters = Vec::with_capacity(n);
-        for _ in 0..n {
-            let first_key = c.bytes(MAX_KEY)?.to_vec();
-            let last_key = c.bytes(MAX_KEY)?.to_vec();
-            filters.push(FilterPart {
-                first_key,
-                last_key,
-                handle: Handle::decode(&mut c)?.within(lo, hi)?,
-            });
-        }
-        let n = c.len(MAX_TOMBSTONES)?;
-        let mut tombstones = Vec::with_capacity(n);
-        for _ in 0..n {
-            let start = c.bytes(MAX_KEY)?.to_vec();
-            let end = c.bytes(MAX_KEY)?.to_vec();
-            tombstones.push(RangeTombstone {
-                start,
-                end,
-                ts: c.u64()?,
-            });
+            let r = DbRow::decode(&mut c)?;
+            let meta_end = r.meta_start.checked_add(u64::from(r.meta_len));
+            let ok = dbs.last().is_none_or(|p| p.db_id < r.db_id)
+                && r.data_start >= data_at
+                && r.data_start <= r.data_end
+                && r.data_end <= data_hi
+                && r.meta_start >= meta_at
+                && meta_end.is_some_and(|e| e <= meta_hi)
+                && r.section_len > 0
+                && r.section_len <= r.meta_len;
+            if !ok {
+                return Err(Error::Corrupt("directory row out of order or bounds"));
+            }
+            data_at = r.data_end;
+            meta_at = meta_end.expect("checked");
+            dbs.push(r);
         }
         if !c.is_empty() {
-            return Err(Error::Corrupt("top index length"));
+            return Err(Error::Corrupt("directory length"));
         }
         Ok(SstMeta {
+            sst_id,
             object_len,
             entries,
             data_bytes,
-            min_key,
-            max_key,
             min_ts,
             max_ts,
             codec,
             boundary_len,
+            db_len,
             prefix_lens,
             zone_cols,
-            index,
-            filters,
-            tombstones,
+            dbs,
+            mac,
         })
     }
 
-    /// Opens a sealed top index.
-    pub fn open(env: &[u8]) -> Result<Self> {
-        SstMeta::decode(codec::open(env, MAX_TOP_INDEX)?.bytes())
+    /// Checks a directory envelope's CRC and MAC, then decodes it.
+    pub fn open_directory(env: &[u8], keys: &dyn Keyring) -> Result<Self> {
+        if env.len() < MAC_LEN + 4 {
+            return Err(Error::Corrupt("directory shorter than its trailer"));
+        }
+        let (body, crc) = env.split_at(env.len() - 4);
+        if crc32c(&[body]) != u32::from_le_bytes([crc[0], crc[1], crc[2], crc[3]]) {
+            return Err(Error::Checksum);
+        }
+        let (payload, mac) = body.split_at(body.len() - MAC_LEN);
+        let mac: [u8; MAC_LEN] = mac.try_into().expect("16 bytes");
+        let m = SstMeta::decode_directory(payload, mac)?;
+        if keys.directory_mac(m.sst_id, payload)? != mac {
+            return Err(Error::Crypto);
+        }
+        Ok(m)
     }
-}
 
-/// The header: magic, version, zero.
-pub fn header() -> [u8; HEADER_LEN] {
-    let mut h = [0u8; HEADER_LEN];
-    h[..8].copy_from_slice(MAGIC);
-    h[8..12].copy_from_slice(&FORMAT_VERSION.to_le_bytes());
-    h
-}
+    /// The manifest's form: the directory payload, its MAC, then each large database's key
+    /// range and sealed section by row number.
+    pub fn encode(&self, out: &mut Vec<u8>) {
+        let mut dir = Vec::new();
+        self.encode_directory(&mut dir);
+        put_bytes(out, &dir);
+        out.extend_from_slice(&self.mac);
+        let large: Vec<_> = self
+            .dbs
+            .iter()
+            .enumerate()
+            .filter_map(|(i, r)| r.large.as_ref().map(|l| (i, l)))
+            .collect();
+        put_varint(out, large.len() as u64);
+        for (i, l) in large {
+            put_varint(out, i as u64);
+            l.start.encode(out);
+            l.end.encode(out);
+            put_bytes(out, &l.section);
+        }
+    }
 
-/// The footer: the top index's handle, the object's length, the version, a CRC32C, the magic.
-pub fn footer(top: Handle, object_len: u64) -> [u8; FOOTER_LEN] {
-    let mut f = [0u8; FOOTER_LEN];
-    f[..8].copy_from_slice(&top.offset.to_le_bytes());
-    f[8..12].copy_from_slice(&top.len.to_le_bytes());
-    f[12..20].copy_from_slice(&object_len.to_le_bytes());
-    f[20..24].copy_from_slice(&FORMAT_VERSION.to_le_bytes());
-    let crc = codec::crc32c(&[&f[..24]]);
-    f[24..28].copy_from_slice(&crc.to_le_bytes());
-    f[28..].copy_from_slice(MAGIC);
-    f
-}
-
-/// Decodes and checks a footer: returns the top index handle and the object length.
-pub fn parse_footer(f: &[u8]) -> Result<(Handle, u64)> {
-    if f.len() != FOOTER_LEN || &f[28..] != MAGIC {
-        return Err(Error::Corrupt("footer magic"));
+    /// Decodes the manifest's form. The MAC is kept, not checked: the manifest's own MAC
+    /// authenticates it, and a pinned entry may hold only some rows.
+    pub fn decode(buf: &[u8]) -> Result<Self> {
+        let mut c = Cursor::new(buf);
+        let dir = c.bytes(MAX_TOP_INDEX)?;
+        let mac: [u8; MAC_LEN] = c.take(MAC_LEN)?.try_into().expect("16 bytes");
+        let mut m = SstMeta::decode_directory(dir, mac)?;
+        let n = c.len(m.dbs.len())?;
+        let mut last = None;
+        for _ in 0..n {
+            let i = usize::try_from(c.varint()?).map_err(|_| Error::Corrupt("row number"))?;
+            if i >= m.dbs.len() || last.is_some_and(|l| l >= i) {
+                return Err(Error::Corrupt("large row number"));
+            }
+            last = Some(i);
+            let start = Bound::decode(&mut c)?;
+            let end = Bound::decode(&mut c)?;
+            let section = c.bytes(MAX_TOP_INDEX)?.to_vec();
+            if section.len() != m.dbs[i].section_len as usize {
+                return Err(Error::Corrupt("large section length"));
+            }
+            m.dbs[i].large = Some(Large {
+                start,
+                end,
+                section,
+            });
+        }
+        if !c.is_empty() {
+            return Err(Error::Corrupt("manifest SST entry length"));
+        }
+        Ok(m)
     }
-    let mut c = Cursor::new(f);
-    let top = Handle::decode(&mut c)?;
-    let object_len = c.u64()?;
-    let version = c.u32()?;
-    if codec::crc32c(&[&f[..24]]) != c.u32()? {
-        return Err(Error::Checksum);
-    }
-    if version != FORMAT_VERSION {
-        return Err(Error::Corrupt("unknown format version"));
-    }
-    let end = top
-        .offset
-        .checked_add(u64::from(top.len))
-        .and_then(|e| e.checked_add(FOOTER_LEN as u64));
-    if end != Some(object_len) || top.offset < HEADER_LEN as u64 {
-        return Err(Error::Corrupt("footer handle"));
-    }
-    Ok((top, object_len))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testkit::TestKeys;
 
     fn sample() -> SstMeta {
         SstMeta {
-            object_len: 999,
+            sst_id: 42,
+            object_len: 2000,
             entries: 4,
             data_bytes: 500,
-            min_key: b"a".to_vec(),
-            max_key: b"z".to_vec(),
             min_ts: 1,
             max_ts: 9,
             codec: Codec::Lz4,
-            boundary_len: 8,
+            boundary_len: 12,
+            db_len: 8,
             prefix_lens: vec![8, 12],
             zone_cols: vec![2, 5],
-            index: vec![IndexPart {
-                last_key: b"z".to_vec(),
-                last_ts: 3,
-                handle: Handle {
-                    offset: 516,
-                    len: 40,
+            dbs: vec![
+                DbRow {
+                    db_id: 3,
+                    key_version: 1,
+                    data_start: 16,
+                    data_end: 300,
+                    meta_start: 516,
+                    meta_len: 200,
+                    section_len: 60,
+                    flags: 0,
+                    large: None,
                 },
-            }],
-            filters: vec![FilterPart {
-                first_key: b"a".to_vec(),
-                last_key: b"z".to_vec(),
-                handle: Handle {
-                    offset: 556,
-                    len: 80,
+                DbRow {
+                    db_id: 9,
+                    key_version: 2,
+                    data_start: 300,
+                    data_end: 516,
+                    meta_start: 716,
+                    meta_len: 300,
+                    section_len: 3,
+                    flags: ROW_TOMBSTONES,
+                    large: None,
                 },
-            }],
-            tombstones: vec![RangeTombstone {
-                start: b"c".to_vec(),
-                end: b"d".to_vec(),
-                ts: 7,
-            }],
+            ],
+            mac: [0; MAC_LEN],
         }
     }
 
     #[test]
-    fn top_index_round_trips() {
-        let m = sample();
+    fn directories_round_trip_and_check_their_mac() {
+        let keys = TestKeys::new();
+        let mut m = sample();
+        let mut p = Vec::new();
+        m.encode_directory(&mut p);
+        m.mac = keys.directory_mac(m.sst_id, &p).unwrap();
+        let mut env = Vec::new();
+        m.directory_envelope(&mut env);
+        assert_eq!(SstMeta::open_directory(&env, &keys).unwrap(), m);
+        assert_eq!(m.row(9).unwrap().section().offset, 1013);
+        assert!(m.row(4).is_none());
+        assert!(m.row(9).unwrap().has_tombstones() && m.row(3).unwrap().is_small());
+        for cut in 0..p.len() {
+            assert!(
+                SstMeta::decode_directory(&p[..cut], m.mac).is_err(),
+                "cut at {cut}"
+            );
+        }
+        // A forged row with a fixed-up CRC fails the MAC.
+        let mut forged = m.clone();
+        forged.dbs.pop();
+        let mut env2 = Vec::new();
+        forged.directory_envelope(&mut env2);
+        assert!(matches!(
+            SstMeta::open_directory(&env2, &keys),
+            Err(Error::Crypto)
+        ));
+        let mut bad = env.clone();
+        bad[3] ^= 1;
+        assert!(matches!(
+            SstMeta::open_directory(&bad, &keys),
+            Err(Error::Checksum)
+        ));
+        assert!(SstMeta::open_directory(&env[..10], &keys).is_err());
+    }
+
+    #[test]
+    fn rows_out_of_order_or_bounds_are_refused() {
+        let base = sample();
+        let cases: [fn(&mut SstMeta); 6] = [
+            |m| m.dbs[1].db_id = 3,
+            |m| m.dbs[1].data_start = 100,
+            |m| m.dbs[1].data_end = 600,
+            |m| m.dbs[1].meta_start = 600,
+            |m| m.dbs[1].meta_len = 2000,
+            |m| m.dbs[1].section_len = 0,
+        ];
+        for (i, f) in cases.iter().enumerate() {
+            let mut m = base.clone();
+            f(&mut m);
+            let mut p = Vec::new();
+            m.encode_directory(&mut p);
+            assert!(SstMeta::decode_directory(&p, m.mac).is_err(), "case {i}");
+        }
+        let mut m = base.clone();
+        m.db_len = 4;
+        let mut p = Vec::new();
+        m.encode_directory(&mut p);
+        assert!(SstMeta::decode_directory(&p, m.mac).is_err());
+        let mut p = Vec::new();
+        base.encode_directory(&mut p);
+        p[0] = 1;
+        assert!(
+            SstMeta::decode_directory(&p, base.mac).is_err(),
+            "v1 refused"
+        );
+    }
+
+    #[test]
+    fn manifest_form_carries_large_rows() {
+        let keys = TestKeys::new();
+        let mut m = sample();
+        let mut k = 9u64.to_be_bytes().to_vec();
+        k.extend_from_slice(b"0123456789abcdef");
+        m.dbs[1].large = Some(Large {
+            start: Bound::seal(&k, crate::bound::Role::SstStart, &keys).unwrap(),
+            end: Bound::seal(&k, crate::bound::Role::SstEnd, &keys).unwrap(),
+            section: vec![1, 2, 3],
+        });
         let mut out = Vec::new();
         m.encode(&mut out);
         assert_eq!(SstMeta::decode(&out).unwrap(), m);
-        assert!(m.has_entries());
-        let mut env = Vec::new();
-        codec::seal(&mut env, &out, Codec::None, &mut Vec::new());
-        assert_eq!(SstMeta::open(&env).unwrap(), m);
         for cut in 0..out.len() {
             assert!(SstMeta::decode(&out[..cut]).is_err(), "cut at {cut}");
         }
         let mut long = out.clone();
         long.push(0);
         assert!(SstMeta::decode(&long).is_err());
-        let mut v2 = out.clone();
-        v2[0] = 2;
-        assert!(SstMeta::decode(&v2).is_err());
-    }
-
-    #[test]
-    fn footers_check_magic_crc_version_and_handle() {
-        let top = Handle {
-            offset: 100,
-            len: 50,
-        };
-        let f = footer(top, 186);
-        assert_eq!(parse_footer(&f).unwrap(), (top, 186));
-        assert_eq!(&header()[..8], MAGIC);
-        let mut bad = f;
-        bad[30] ^= 1;
-        assert!(parse_footer(&bad).is_err());
-        let mut bad = f;
-        bad[2] ^= 1;
-        assert!(matches!(parse_footer(&bad), Err(Error::Checksum)));
-        assert!(parse_footer(&footer(top, 187)).is_err());
-        assert!(
-            parse_footer(&footer(
-                Handle {
-                    offset: 4,
-                    len: 146
-                },
-                186
-            ))
-            .is_err()
-        );
-        assert!(parse_footer(&f[1..]).is_err());
     }
 }
