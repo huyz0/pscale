@@ -155,6 +155,7 @@ CASES = [
     ("check-rust.py", "crates/types/src/safe.rs", lambda t: t + "#[derive(Default)]\nstruct S {\n    m: std::collections::HashMap<u8, u8>,\n}\n", "default-hashed map in a derived struct"),
     ("check-rust.py", "crates/types/src/safe.rs", lambda t: t + "use std::time::Instant as I;\nfn now() -> I {\n    I :: now()\n}\n", "real clock through an alias"),
     ("check-rust.py", "crates/types/src/safe.rs", lambda t: t + "fn go() {\n    std::thread::scope(|_| {});\n}\n", "OS-scheduled task"),
+    ("check-rust.py", "crates/types/src/safe.rs", lambda t: t + "fn key(r: &mut pscale_crypto::ModuleRandom) {}\n", "the module's DRBG outside the runtime edge"),
     ("check-rust.py", "crates/types/src/safe.rs", lambda t: t + "fn today() -> i64 {\n    chrono::Utc::now().timestamp()\n}\n", "a crate's wall clock"),
     ("check-rust.py", "crates/types/src/safe.rs", lambda t: t + "fn id() -> u128 {\n    uuid::Uuid::new_v4().as_u128()\n}\n", "entropy through a random id"),
     ("check-rust.py", "scripts/nondeterminism-files.txt", lambda t: t + "crates/types/src/edge.rs\n", "listed edge without a reason"),

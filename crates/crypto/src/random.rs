@@ -1,5 +1,7 @@
 //! Security randomness: the module's DRBG in production, a seeded stream in
 //! simulation so a run is reproducible from its seed (OQ-39, OQ-42 rule 4).
+//! `ModuleRandom` is not re-exported: a caller names it, so the determinism
+//! check refuses it outside the runtime edge.
 
 use aws_lc_rs::rand::{self, SecureRandom as _};
 use pscale_sim::Entropy;
@@ -29,7 +31,8 @@ impl SecureRandom for ModuleRandom {
     }
 }
 
-/// A seeded stream for simulation. Not secure: never built into a node.
+/// A seeded stream for simulation. Not secure: never constructed outside a
+/// test or a simulation.
 pub struct SeededRandom(Entropy);
 
 impl SeededRandom {
@@ -46,5 +49,21 @@ impl SecureRandom for SeededRandom {
             chunk.copy_from_slice(&bytes[..chunk.len()]);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn module_random_fills_and_two_fills_differ() {
+        let mut rng = ModuleRandom::new();
+        let (mut a, mut b) = ([0u8; 32], [0u8; 32]);
+        rng.fill(&mut a).unwrap();
+        rng.fill(&mut b).unwrap();
+        assert_ne!(a, b);
+        assert_ne!(a, [0u8; 32]);
+        let _ = ModuleRandom::default();
     }
 }

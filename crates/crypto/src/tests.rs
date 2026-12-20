@@ -220,17 +220,6 @@ fn seeded_random_is_reproducible_and_seed_dependent() {
 }
 
 #[test]
-fn module_random_fills_and_two_fills_differ() {
-    let mut rng = ModuleRandom::new();
-    let (mut a, mut b) = ([0u8; 32], [0u8; 32]);
-    rng.fill(&mut a).unwrap();
-    rng.fill(&mut b).unwrap();
-    assert_ne!(a, b);
-    assert_ne!(a, [0u8; 32]);
-    let _ = ModuleRandom::default();
-}
-
-#[test]
 fn error_says_only_that_it_failed() {
     assert_eq!(CryptoError.to_string(), "cryptographic operation failed");
 }

@@ -8,7 +8,7 @@ mod error;
 mod kdf;
 mod key;
 mod mac;
-mod random;
+pub mod random;
 
 pub use aead::{Aead, NONCE_LEN, Nonce, TAG_LEN};
 pub use digest::{SHA256_LEN, Sha256, sha256};
@@ -16,7 +16,7 @@ pub use error::CryptoError;
 pub use kdf::{entry_key, hkdf_sha256, sst_key};
 pub use key::{KEY_LEN, Key};
 pub use mac::{MacKey, hmac_sha256};
-pub use random::{ModuleRandom, SecureRandom, SeededRandom};
+pub use random::{SecureRandom, SeededRandom};
 
 /// True when the module runs in its FIPS-approved mode. Only a build with
 /// the `fips` feature can return true; a node built that way refuses to serve

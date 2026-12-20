@@ -8,7 +8,7 @@ Run 2026-12-20 in a 4-core x86-64 cloud container; numbers are provisional and r
 - AC-83: `hmac_verify_accepts_the_tag_and_refuses_any_other`, `key_debug_prints_no_key_byte`
 - AC-84: `seeded_random_is_reproducible_and_seed_dependent`, `module_random_fills_and_two_fills_differ`
 - AC-85: `scripts/check-rust.py` passes with `pscale-crypto` the only crate naming aws-lc-rs; its planted cases are in `scripts/selftest-checks.py`
-- AC-86: `fips_build_runs_in_approved_mode` passed under `cargo test -p pscale-crypto --features fips`; `default_build_reports_fips_mode_without_panicking` in the default build
+- AC-86: `fips_build_runs_in_approved_mode` under the gate's `--all-features` tests; `default_build_reports_fips_mode_without_panicking` under its default-features step
 - AC-87: `scripts/gate.sh` passed; `pscale-crypto` files 96.2% to 100% lines, workspace 99.58%
 
 Performance (`cargo bench -p pscale-crypto`, provisional): seal 32 KiB 9.6 GiB/s, open 32 KiB 7.2

@@ -49,6 +49,11 @@ if [ -f Cargo.toml ]; then
     step "tests (coverage skipped by --no-coverage; CI measures it)"
     cargo test --workspace --all-features
   fi
+
+  # --all-features builds the FIPS module (aws-lc-rs/fips wins over the default
+  # module), so the default build, the one that ships until NFR-X4, is tested too.
+  step "tests, default features"
+  cargo test --workspace
 else
   step "no Cargo.toml yet: no Rust to build, test or cover"
 fi

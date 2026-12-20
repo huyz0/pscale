@@ -10,7 +10,8 @@ The one cryptographic module pscale uses: aws-lc-rs over AWS-LC, so the FIPS 140
   derivations collide.
 - `Aead`, `Nonce`: AES-256-GCM sealed and opened in place under a caller-derived nonce, with
   no heap allocation.
-- `SecureRandom`: `ModuleRandom` (the module's DRBG) in production, `SeededRandom` over
+- `SecureRandom`: `random::ModuleRandom` (the module's DRBG; the determinism check refuses the
+  name outside the runtime edge) in production, `SeededRandom` over
   `pscale_sim::Entropy` in simulation.
 - `fips_mode()`: whether the module runs in its approved mode.
 
