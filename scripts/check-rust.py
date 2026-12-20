@@ -8,11 +8,16 @@ Vacuous until the first crate lands, then binding from that commit on:
 - `.cargo/config.toml` builds x86_64 Linux for `target-cpu=x86-64-v3`
   (AVX2, BMI2, FMA, POPCNT), the deployment baseline SIMD kernels assume.
 - `unsafe` is allowed where measured, Polars-style: `unsafe_code = "deny"`
-  at the root, lifted only by `#[allow(unsafe_code)]` on an item, never by
-  an inner `#![allow(unsafe_code)]` on a module or crate. Every .rs file
-  that contains `unsafe` is listed in scripts/unsafe-files.txt with its
-  reason, and every listed file exists and still contains it, so `git diff`
-  of that file is the whole unsafe audit.
+  at the root, so every use needs an `allow` or `expect` of `unsafe_code`,
+  and that attribute is what the audit keys on (no lexing of `unsafe`).
+  It may sit on an item, never as an inner `#![...]` on a module or crate
+  (with or without `cfg_attr`), and never on a `mod` or an inherent `impl`,
+  which would open everything inside. No inner `allow`/`expect` of the
+  unsafe clippy lints either. Every .rs file that lifts `unsafe_code`, or
+  derives a POD trait (`bytemuck`, `zerocopy`: the derive writes `unsafe
+  impl`), is listed in scripts/unsafe-files.txt with its reason; every
+  listed .rs file exists and still does, so `git diff` of that file is the
+  whole unsafe audit.
 - Every crate under crates/ is named `pscale-*`, inherits the workspace lints
   (`[lints] workspace = true`), and has README.md, AGENTS.md and CLAUDE.md.
 - Every crate has a `benches/` directory with at least one .rs benchmark, or
@@ -51,10 +56,13 @@ SOFT, HARD = 500, 1000
 LIST_CALL = re.compile(r"\.list\(|\blist_objects|\blist_with_delimiter")
 TOOLCHAIN = re.compile(r'^channel\s*=\s*"1\.\d+\.\d+"', re.M)
 MILESTONE = re.compile(r"\bM\d+(?:\.\d+)*\b")
-UNSAFE = re.compile(r"\bunsafe\b")
-INNER_ALLOW = re.compile(r"#!\[\s*allow\([^)]*\bunsafe_code\b")
-STRING = re.compile(r'"(?:\\.|[^"\\])*"')
-CPU = re.compile(r"target-cpu=x86-64-v3")
+LIFT = r"(?:allow|expect)\s*\([^\]]*?\b{lint}\b"
+UNSAFE_LIFT = re.compile(r"#(!?)\[\s*(?:cfg_attr\s*\(.*?,\s*)?" + LIFT.format(lint="unsafe_code") + r"[^\]]*\]", re.S)
+CLIPPY_LIFT = re.compile(r"#!\[\s*(?:cfg_attr\s*\(.*?,\s*)?" + LIFT.format(
+    lint=r"clippy::(?:undocumented_unsafe_blocks|multiple_unsafe_ops_per_block|missing_safety_doc)"), re.S)
+POD_DERIVE = re.compile(r"derive\s*\([^)]*\b(?:Pod|Zeroable|AnyBitPattern|NoUninit|CheckedBitPattern|"
+                        r"TransparentWrapper|FromBytes|IntoBytes|FromZeros|KnownLayout|Immutable|TryFromBytes)\b", re.S)
+OPENS_SCOPE = re.compile(r"\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?(?:mod\b|impl\b)")
 
 
 def entries(rel):
@@ -75,9 +83,25 @@ def unsafe_files(hits):
     return out
 
 
-def code(line):
-    """A Rust line without its `//` comment and string literals, near enough for a lexical check."""
-    return STRING.sub('""', line).split("//", 1)[0]
+def lifts_unsafe(text):
+    """True when a file lifts `unsafe_code` or derives a trait whose derive writes `unsafe impl`."""
+    return bool(UNSAFE_LIFT.search(text) or POD_DERIVE.search(text))
+
+
+def line_of(text, pos):
+    return text.count("\n", 0, pos) + 1
+
+
+def unsafe_scope(rel, text, hits):
+    """Refuse lifts that open a whole module, crate or impl block."""
+    for m in UNSAFE_LIFT.finditer(text):
+        where = f"{rel}:{line_of(text, m.start())}"
+        if m.group(1):
+            hits.append(f"{where}: an inner #![allow/expect(unsafe_code)] opens a whole module; lift it on the smallest item")
+        elif OPENS_SCOPE.match(text, m.end()):
+            hits.append(f"{where}: unsafe_code lifted on a mod or an inherent impl opens everything inside; lift it per item")
+    for m in CLIPPY_LIFT.finditer(text):
+        hits.append(f"{rel}:{line_of(text, m.start())}: an inner allow of an unsafe clippy lint silences it for the whole module")
 
 
 def size_baseline(hits):
@@ -106,7 +130,10 @@ def workspace(hits):
             got = lint_level(lints.get(group, {}).get(lint))
             if got != level:
                 hits.append(f"Cargo.toml: [workspace.lints.{group}] {lint} must be \"{level}\", got {got!r}")
-    if not exists(".cargo/config.toml") or not CPU.search(read(".cargo/config.toml")):
+    config = tomllib.loads(read(".cargo/config.toml")) if exists(".cargo/config.toml") else {}
+    flags = config.get("target", {}).get("x86_64-unknown-linux-gnu", {}).get("rustflags", [])
+    flags = flags + config.get("build", {}).get("rustflags", [])
+    if "target-cpu=x86-64-v3" not in " ".join(flags).replace("-C ", "-C"):
         hits.append(".cargo/config.toml: x86_64 Linux must build with target-cpu=x86-64-v3, the SIMD baseline")
     if not exists("rust-toolchain.toml") or not TOOLCHAIN.search(read("rust-toolchain.toml")):
         hits.append("rust-toolchain.toml: must pin an exact channel = \"1.x.y\"")
@@ -145,14 +172,18 @@ def sources(hits, files):
     sizes = size_baseline(hits)
     allowed = unsafe_files(hits)
     for rel in sorted(allowed):
-        if not exists(rel):
+        if not rel.endswith(".rs"):
+            hits.append(f"scripts/unsafe-files.txt: {rel} is not a .rs file")
+        elif not exists(rel):
             hits.append(f"scripts/unsafe-files.txt: {rel} does not exist; remove its line")
-        elif not any(UNSAFE.search(code(line)) for line in read(rel).splitlines()):
+        elif not lifts_unsafe(read(rel)):
             hits.append(f"scripts/unsafe-files.txt: {rel} no longer uses unsafe; remove its line")
     for rel in files:
-        lines = read(rel).splitlines()
-        if rel not in allowed and any(UNSAFE.search(code(line)) for line in lines):
-            hits.append(f"{rel}: uses unsafe but is not listed in scripts/unsafe-files.txt with its measured gain")
+        text = read(rel)
+        lines = text.splitlines()
+        unsafe_scope(rel, text, hits)
+        if rel not in allowed and lifts_unsafe(text):
+            hits.append(f"{rel}: uses unsafe but is not listed in scripts/unsafe-files.txt with its reason")
         n = len(lines)
         if n > HARD:
             hits.append(f"{rel}: {n} lines (limit {HARD})")
@@ -164,8 +195,6 @@ def sources(hits, files):
         for i, line in enumerate(lines):
             if in_blob and LIST_CALL.search(line.split("//", 1)[0]) and not any("// LIST:" in w for w in lines[max(0, i - 3): i + 1]):
                 hits.append(f"{rel}:{i + 1}: a LIST call needs a '// LIST: <why no derived key works>' reason")
-            if INNER_ALLOW.search(code(line)):
-                hits.append(f"{rel}:{i + 1}: #![allow(unsafe_code)] opens a whole module; allow it on the smallest item")
             if "//" in line and MILESTONE.search(line.split("//", 1)[1]):
                 hits.append(f"{rel}:{i + 1}: a milestone or task id in a comment; say what the code does")
 

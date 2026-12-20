@@ -295,7 +295,7 @@ group-commit window is ≤ 0.5 ms.
 | NFR-L4 | New TLS connection with SCRAM, server side: p99 ≤ 20 ms | v1 | — | M3 |
 | NFR-L5 | Multi-group commit: p99 ≤ 15 ms | v1 | — | M4 |
 | NFR-L6 | Degraded mode, one AZ down: single-group commit p99 ≤ 10 ms | v1 | — | M7 |
-| NFR-L7 | **Engine efficiency per core, against Postgres 17 on the same instance, warm data:** every core path (wire codec, expression evaluation, scans, filters, aggregates, sort, hash join, index lookup, MVCC visibility, SST block decode, txlog encode) at **≥ 1×** Postgres's throughput, goal **2×**. Hot paths make no per-row heap allocation (OQ-40) | v1 | Postgres is the baseline | a microbenchmark per core path in its crate's `benches/`; the M3 comparison suite (`pgbench -S` and an operator suite, one core each) and M6's TPC-H SF1 warm, against Postgres 17 |
+| NFR-L7 | **Engine efficiency per core, against Postgres 17 on the same instance, warm data:** every core path (wire codec, expression evaluation, scans, filters, aggregates, sort, hash join, index lookup, MVCC visibility, SST block decode, txlog encode) at **≥ 1×** Postgres's throughput, goal **2×**. Hot paths make no per-row heap allocation (OQ-40) | v1 | Postgres is the baseline | a microbenchmark per core path in its crate's `benches/`; M3's exit criterion (`pgbench -S` and an operator suite, one core each) and M6's (TPC-H SF1 warm), against Postgres 17 ([proposal §10](proposal.md)) |
 
 ### 3.4 Scale and limits (NFR-S)
 
@@ -337,7 +337,7 @@ group-commit window is ≤ 0.5 ms.
 | NFR-X3 | **Customer-managed keys (BYOK).** Revoking a key makes only that database unreadable within ≤ 60 s, measured from the KMS change to the first refused read, cached NVMe blocks included. Re-granting restores it without a support ticket. On revocation, writes are refused and the database's log tail is parked as an encrypted segment on S3, so the group's log truncation is never pinned. Keys refresh only while the database is active | v1.x | DSQL up to 15 min; CRDB needs a ticket | revocation test |
 | NFR-X4 | A FIPS 140-3 build through a validated module (aws-lc-rs, `pgprox-tls`'s FIPS variant) | v1.x | — | build gate |
 | NFR-X5 | Tamper-evident audit log (FR-S6) | v1.x | pgaudit | tests |
-| NFR-X6 | Supply chain: `cargo deny` for licences and advisories; `unsafe` only in the one crate that needs it, using pstore's and opensearch-serverless's patterns | v1 | — | gates |
+| NFR-X6 | Supply chain: `cargo deny` for licences and advisories; `unsafe` item by item in the `unsafe-code` skill's patterns, every file listed in `scripts/unsafe-files.txt` (OQ-40) | v1 | — | gates |
 | NFR-X7 | Data residency: one region per cluster in v1. The S3 bucket's region equals the cluster's | v1 | — | config gate |
 
 ### 3.8 Operability, overload and portability (NFR-O)

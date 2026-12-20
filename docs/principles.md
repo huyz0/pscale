@@ -76,7 +76,8 @@ Performance is a requirement, not a later optimisation (OQ-40).
   shows the gain over the safe twin. `#[allow(unsafe_code)]` on the smallest item, a `// SAFETY:`
   comment per block, one unsafe operation per block, the safe twin kept as the oracle, Miri and a
   property test over it. Every file that uses it is listed in `scripts/unsafe-files.txt` with the
-  measured gain. Never `unsafe` to silence the borrow checker or extend a lifetime.
+  measured gain, or, for `Send`/`Sync` and FFI, which have no safe twin to race, the invariant
+  that makes it sound. Never `unsafe` to silence the borrow checker or extend a lifetime.
 - **Measured, every hot path:** a microbenchmark in the crate's `benches/` reporting time and
   allocations per operation, and a profile (`perf`, flamegraph) before and after any change to it.
   A crate with no hot path says so in its manifest (`cold`). The PR states hardware, workload and

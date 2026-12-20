@@ -412,10 +412,10 @@ jobs, BYOK, audit log. **v2:** event triggers, GiST, a PostGIS subset, multi-reg
 | **M0 Substrate** | cross-AZ RTT + NVMe fsync latency for a 3-AZ quorum append; S3 Express multi-AZ PUT latency for option A; conditional-write semantics on S3 | p50/p99/p99.9 published per size and AZ pair; D1 confirmed on numbers |
 | **M1 Model** | TLA+/P model of the txlog, bucket ownership, fencing, failover; deterministic simulator skeleton | model checker finds no lost acked commit under leader change, partition, replica loss |
 | **M2 KV core** | buckets, Raft txlog, folder, manifests, MVCC, single-range transactions, simulator in CI | simulator runs N seeds/night with fault injection; zero lost acks |
-| **M3 Wire + SQL subset** | pgprox-proto, pg_query, planner, executor for CRUD; gateway forwarding to the leader; per-database catalog; RC, RR and in-group SSI | psql, pgx, psycopg 3 connect and run CRUD; Postgres's `src/test/isolation` specs and Hermitage match Postgres's outputs for all three levels |
+| **M3 Wire + SQL subset** | pgprox-proto, pg_query, planner, executor for CRUD; gateway forwarding to the leader; per-database catalog; RC, RR and in-group SSI | psql, pgx, psycopg 3 connect and run CRUD; Postgres's `src/test/isolation` specs and Hermitage match Postgres's outputs for all three levels; the per-core comparison with Postgres 17 on the same instance (`pgbench -S` and an operator suite: scan, filter, aggregate, sort, hash join, index lookup) shows every core path ≥ 1× (NFR-L7) |
 | **M4 Multi-group txns, splits** | OceanBase-style 2PC, bucket split/merge, load-based splitting, hash colocation, scatter-gather queries | Elle list-append and rw-register, Jepsen bank, under node, AZ and clock faults: no anomaly beyond the level's |
 | **M5 Density** | 10M databases on a test cluster, mostly idle | idle database requests = 0; empty database ≤ 2 KB; cold first query p99 ≤ 100 ms |
-| **M6 Compatibility tier** | the §9 driver/ORM gate | every listed suite runs in CI with a shrink-only failure list |
+| **M6 Compatibility tier** | the §9 driver/ORM gate | every listed suite runs in CI with a shrink-only failure list; TPC-H SF1, warm, one core, against Postgres 17 on the same instance: every query ≥ 1×, the 2× goal reported per query (NFR-L7) |
 | **M7 Operations** | branching, PITR, backups, cells, admission control | game days: lose an AZ; lose an AZ then one more node; isolate an AZ; slow an AZ 10×; skew a clock. Zero acked commits lost, write hold ≤ 5 s p99 *(est.)* |
 
 ---

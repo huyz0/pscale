@@ -27,7 +27,7 @@ The rule, once: [principles, Performance](../../../docs/principles.md#performanc
 - `#[allow(unsafe_code)]` on the smallest item; never `#![allow(unsafe_code)]` on a module or crate.
 - A `// SAFETY:` comment per block naming the invariant and where it was checked; one unsafe operation per block; `# Safety` docs on every `unsafe fn`.
 - Private, behind a safe API; `debug_assert!` of the invariant.
-- The file listed in `scripts/unsafe-files.txt` with the measured gain, such as `crates/exec/src/filter.rs  unchecked gather, 1.6x on scan/filter_i64_eq`.
+- The file listed in `scripts/unsafe-files.txt` with the measured gain, such as `crates/exec/src/filter.rs  unchecked gather, 1.6x on scan/filter_i64_eq`; for `Send`/`Sync`, which has no safe twin to race, the invariant instead. A file that derives `bytemuck` or `zerocopy` traits is listed too: the derive writes `unsafe impl`.
 - Tests: a property test that the unsafe path and its safe twin agree on random input; Miri over the module; a fuzz target for any entry point that takes bytes from disk, S3 or the wire.
 
 ## Removing it
@@ -37,5 +37,5 @@ When the safe twin comes within 5% on the benchmark (a newer compiler often clos
 ## Enforced by
 
 - Workspace lints: `unsafe_code = "deny"`, `unsafe_op_in_unsafe_fn`, clippy `undocumented_unsafe_blocks`, `multiple_unsafe_ops_per_block`, `missing_safety_doc`.
-- `scripts/check-rust.py`: the lint levels; no module- or crate-wide allow; every file using `unsafe` is listed with a reason, and no listed file is stale.
+- `scripts/check-rust.py`: the lint levels; no inner `allow` or `expect` of `unsafe_code` or the unsafe clippy lints, and no outer one on a `mod` or an inherent `impl`; every file that allows `unsafe_code` or derives a POD trait is listed with a reason, and no listed file is stale.
 - Not mechanical: that the pattern is one of the six, that the SAFETY comment is true, the gain, Miri and the property test. The `review` skill.
