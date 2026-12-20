@@ -2,6 +2,11 @@
 """Every milestone spec is checkable, and every claim of done names its evidence.
 
 - A spec lives at docs/milestones/M<n>/SPEC.md, n a plain integer (no M3a).
+- A milestone built by parallel tracks may split it into parts:
+  docs/milestones/M<n>/<part>/SPEC.md (+ VERIFIED.md), part in lowercase
+  kebab-case. Each part is held to every rule below, caps included; the
+  milestone's own SPEC.md is then an umbrella whose `## Parts` links every
+  part, and criterion ids stay unique across the parts.
 - SPEC.md has the sections the `spec` skill lists, at most 200 lines, and
   `## Serves` cites at least one FR-*, NFR-* or OQ-* id (check-design.py
   makes each one resolve).
@@ -57,6 +62,56 @@ def evidence(vrel, ac, body, tests, hits):
         hits.append(f"{vrel}: {ac} names no test or command, and no NOT-RUN or OBSERVED-NOT reason")
 
 
+PART = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
+
+
+def check_spec(rel, spec, hits, tests):
+    """One full spec at `rel`/SPEC.md and its VERIFIED.md; returns its criteria and tests."""
+    text = spec.read_text(encoding="utf-8")
+    srel = f"{rel}/SPEC.md"
+    for heading in SECTIONS:
+        if section(text, heading) is None:
+            hits.append(f"{srel}: no '{heading}' section")
+    if text.count("\n") > 200:
+        hits.append(f"{srel}: over 200 lines; a spec is a delta, link the design instead")
+    if not CITE.search(section(text, "## Serves") or ""):
+        hits.append(f"{srel}: '## Serves' cites no FR-, NFR- or OQ- id")
+    acs = criteria(srel, text, hits)
+    verified = spec.parent / "VERIFIED.md"
+    if not verified.is_file():
+        return acs, tests
+    vrel = f"{rel}/VERIFIED.md"
+    vtext = verified.read_text(encoding="utf-8")
+    if vtext.count("\n") > 100:
+        hits.append(f"{vrel}: over 100 lines")
+    tests = tests if tests is not None else test_names()
+    lines = {m.group(1): m.group(2) for m in map(AC.match, vtext.splitlines()) if m}
+    for ac in acs:
+        if ac not in lines:
+            hits.append(f"{vrel}: no evidence line for {ac}")
+        else:
+            evidence(vrel, ac, lines[ac], tests, hits)
+    return acs, tests
+
+
+def check_umbrella(rel, spec, parts, hits):
+    text = spec.read_text(encoding="utf-8")
+    srel = f"{rel}/SPEC.md"
+    if text.count("\n") > 200:
+        hits.append(f"{srel}: over 200 lines")
+    if any(map(AC.match, text.splitlines())):
+        hits.append(f"{srel}: criteria belong in the parts; an umbrella holds none")
+    if (spec.parent / "VERIFIED.md").is_file():
+        hits.append(f"{rel}/VERIFIED.md: evidence belongs beside each part's SPEC.md, not the umbrella")
+    body = section(text, "## Parts")
+    if body is None:
+        hits.append(f"{srel}: the milestone has parts, so its SPEC.md needs a '## Parts' section linking each")
+        return
+    for part in parts:
+        if f"({part}/SPEC.md)" not in body:
+            hits.append(f"{srel}: '## Parts' does not link {part}/SPEC.md")
+
+
 def main():
     hits, tests = [], None
     base = ROOT / "docs/milestones"
@@ -68,30 +123,21 @@ def main():
         if not spec.is_file():
             hits.append(f"{rel}: no SPEC.md")
             continue
-        text = spec.read_text(encoding="utf-8")
-        srel = f"{rel}/SPEC.md"
-        for heading in SECTIONS:
-            if section(text, heading) is None:
-                hits.append(f"{srel}: no '{heading}' section")
-        if text.count("\n") > 200:
-            hits.append(f"{srel}: over 200 lines; a spec is a delta, link the design instead")
-        if not CITE.search(section(text, "## Serves") or ""):
-            hits.append(f"{srel}: '## Serves' cites no FR-, NFR- or OQ- id")
-        acs = criteria(srel, text, hits)
-        verified = d / "VERIFIED.md"
-        if not verified.is_file():
+        parts = sorted(p.name for p in d.iterdir() if p.is_dir() and (p / "SPEC.md").is_file())
+        if not parts:
+            check_spec(rel, spec, hits, tests)
             continue
-        vrel = f"{rel}/VERIFIED.md"
-        vtext = verified.read_text(encoding="utf-8")
-        if vtext.count("\n") > 100:
-            hits.append(f"{vrel}: over 100 lines")
-        tests = tests if tests is not None else test_names()
-        lines = {m.group(1): m.group(2) for m in map(AC.match, vtext.splitlines()) if m}
-        for ac in acs:
-            if ac not in lines:
-                hits.append(f"{vrel}: no evidence line for {ac}")
-            else:
-                evidence(vrel, ac, lines[ac], tests, hits)
+        check_umbrella(rel, spec, parts, hits)
+        seen = {}
+        for part in parts:
+            prel = f"{rel}/{part}"
+            if not PART.match(part):
+                hits.append(f"{prel}: a part directory is lowercase kebab-case")
+            acs, tests = check_spec(prel, d / part / "SPEC.md", hits, tests)
+            for ac in acs:
+                if ac in seen and seen[ac] != part:
+                    hits.append(f"{prel}/SPEC.md: {ac} is also a criterion of part {seen[ac]}")
+                seen.setdefault(ac, part)
     return report("check-specs", hits)
 
 
