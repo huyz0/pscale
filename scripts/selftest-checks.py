@@ -36,6 +36,10 @@ CLEAN = {
     "docs/research/note.md": "pstore's OQ-167 is not ours.\n",
     "docs/milestones/M1/SPEC.md": SPEC,
     "docs/milestones/M1/VERIFIED.md": "- AC-1: `ids_are_distinct`, `cargo test -p pscale-types`\n- AC-2: NOT-RUN: no code yet\n",
+    "docs/milestones/M2/SPEC.md": "# M2\n\n## Parts\n\n- [core](core/SPEC.md)\n- [edge](edge/SPEC.md)\n- not yet: (Edge_2/SPEC.md)\n",
+    "docs/milestones/M2/core/SPEC.md": SPEC,
+    "docs/milestones/M2/core/VERIFIED.md": "- AC-1: `ids_are_distinct`\n- AC-2: NOT-RUN: no code yet\n",
+    "docs/milestones/M2/edge/SPEC.md": SPEC.replace("AC-1:", "AC-3:").replace("AC-2:", "AC-4:"),
     "Cargo.toml": ('[workspace]\nmembers = ["crates/*"]\n\n[workspace.lints.rust]\nunsafe_code = "deny"\n'
                    'unsafe_op_in_unsafe_fn = "deny"\nmissing_docs = "deny"\n\n[workspace.lints.clippy]\n'
                    'undocumented_unsafe_blocks = "deny"\nmultiple_unsafe_ops_per_block = "deny"\n'
@@ -106,6 +110,16 @@ CASES = [
     ("check-specs.py", "docs/milestones/M1/VERIFIED.md", lambda t: t.replace("NOT-RUN: no code yet", "it works"), "evidence names nothing"),
     ("check-specs.py", "docs/milestones/M1/VERIFIED.md", lambda t: t.replace("`ids_are_distinct`, `cargo test -p pscale-types`", "`ids_are_unique`"), "evidence names a missing test"),
     ("check-specs.py", "docs/milestones/M1a/SPEC.md", lambda t: SPEC, "lettered milestone"),
+    ("check-specs.py", "docs/milestones/M2/edge/SPEC.md", lambda t: t.replace("## Risks", "## Worries"), "part missing a section"),
+    ("check-specs.py", "docs/milestones/M2/edge/SPEC.md", lambda t: t.replace("AC-3:", "AC-1:"), "criterion id shared by two parts"),
+    ("check-specs.py", "docs/milestones/M2/SPEC.md", lambda t: t.replace("- [edge](edge/SPEC.md)\n", ""), "umbrella leaves a part out"),
+    ("check-specs.py", "docs/milestones/M2/SPEC.md", lambda t: t.replace("## Parts", "## Tracks"), "umbrella without parts section"),
+    ("check-specs.py", "docs/milestones/M2/Edge_2/SPEC.md", lambda t: SPEC.replace("AC-1:", "AC-5:").replace("AC-2:", "AC-6:"), "part not kebab-case"),
+    ("check-specs.py", "docs/milestones/M2/SPEC.md", lambda t: t + "\n" * 200, "umbrella over 200 lines"),
+    ("check-specs.py", "docs/milestones/M2/SPEC.md", lambda t: t + "\n- AC-9: unverified claim\n", "criterion in the umbrella"),
+    ("check-specs.py", "docs/milestones/M2/VERIFIED.md", lambda t: "- AC-99: done\n", "evidence beside the umbrella"),
+    ("check-specs.py", "docs/milestones/M2/core/VERIFIED.md", lambda t: t.replace("- AC-2: NOT-RUN: no code yet\n", ""), "part criterion without evidence"),
+    ("check-specs.py", "docs/milestones/M2/edge/SPEC.md", lambda t: t + "\n" * 200, "part over 200 lines"),
     ("check-rust.py", "Cargo.toml", lambda t: t.replace('unsafe_code = "deny"', 'unsafe_code = "allow"'), "unsafe lint weakened"),
     ("check-rust.py", "Cargo.toml", lambda t: t.replace('multiple_unsafe_ops_per_block = "deny"\n', ""), "unsafe block lint dropped"),
     ("check-rust.py", "crates/types/src/safe.rs", lambda t: t + "#[allow(unsafe_code)]\nfn f(p: *const u8) -> u8 {\n    unsafe { *p }\n}\n", "unsafe in an unlisted file"),
