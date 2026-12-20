@@ -13,13 +13,13 @@ Each check is proven able to fail by a planted violation in `scripts/selftest-ch
 
 | Check | Enforces | Cannot see |
 |---|---|---|
-| `selftest-checks.py` | every check below refuses each of its planted violations (41 cases) on a clean tree it accepts | a rule no case plants |
+| `selftest-checks.py` | every check below refuses each of its planted violations (45 cases) on a clean tree it accepts | a rule no case plants |
 | `check-harness.py` | `.claude/skills` links to `.agents/skills`; skill frontmatter, `## Enforced by`, 100 lines; AGENTS.md names every skill and stays under 5,500 bytes; named skills and scripts exist; CLAUDE.md files are `@AGENTS.md`; every check is documented here and run by something | a description that triggers at the wrong moment; a rule stated twice in different words |
 | `check-links.py` | every relative Markdown link resolves | anchors, external URLs |
 | `check-design.py` | requirement rows: unique ids, priority v1, v1.x, v2 or No, and a check on every v1 and v1.x row; every decision has a summary row, a section and a `Reopen if:`; every FR-, NFR- and OQ- id cited outside docs/research/ resolves | whether a check tests its requirement; whether a reopen condition will ever be measured |
 | `check-specs.py` | `docs/milestones/M<n>/` names, SPEC.md sections and size, `## Serves` cites ids, unique criteria; VERIFIED.md has one line per criterion naming an existing test, a command or a NOT-RUN or OBSERVED-NOT reason | whether the evidence is true |
-| `check-rust.py` | once Rust exists: a workspace with pinned toolchain and the required lints (`unsafe_code = "forbid"`, `missing_docs`, no print or `dbg!`); `pscale-*` crates with README, AGENTS.md, CLAUDE.md and inherited lints; object-store clients only in `pscale-blob`; `// LIST:` on every LIST; 500/1,000-line modules with a shrink-only baseline; no milestone ids in comments | wrong `unsafe`, a module mixing concerns, a request scaling with the wrong thing |
-| `check-commit-msg.sh` | `type(scope): lowercase` subject of at most 72 characters; `Spec:` on feat, fix and perf; no AI attribution. The commit-msg hook runs it; CI runs it on every commit and on the PR title and body | whether the Spec is the right one |
+| `check-rust.py` | once Rust exists: a workspace with pinned toolchain and the required lints (`unsafe_code = "forbid"`, `missing_docs`, no print or `dbg!`); `pscale-*` crates with README, AGENTS.md, CLAUDE.md and inherited lints; object-store clients only in `pscale-blob`; `// LIST:` on every LIST in `pscale-blob`; 500/1,000-line modules with a shrink-only baseline; no milestone ids in comments | wrong `unsafe`, a module mixing concerns, a request scaling with the wrong thing |
+| `check-commit-msg.sh` | `type(scope): lowercase` subject of at most 72 characters; `Spec:` on feat, fix and perf; no AI attribution. The commit-msg hook runs it; CI runs the attribution rule on every commit of a PR, and every rule on the PR title and body, which become the squash commit | whether the Spec is the right one |
 | `scripts/gate.sh` | the above, then, once a `Cargo.toml` exists: `cargo fmt --check`, clippy `-D warnings`, rustdoc lints, tests under `cargo llvm-cov --fail-under-lines 95`. Every step keeps its exit status | whether a covered line is tested (mutation testing, below) |
 
 Hooks: `.githooks/pre-commit` runs fmt and the tree checks, `.githooks/commit-msg` the message
@@ -53,6 +53,7 @@ rules, `.githooks/pre-push` the gate. `scripts/setup-hooks.sh` installs them. CI
 | Decide open questions yourself and record them with evidence and a reopen condition | the owner's rule for this project | `research` skill, `check-design.py` |
 | `brevity` for replies | oss | copied |
 | Probe for a Python that runs (Windows Store stub) | both | `scripts/lib/py.sh` |
+| `.gitattributes` forcing LF on scripts and hooks, so a default Windows checkout (`core.autocrlf=true`) does not break `set -euo pipefail` | both | `.gitattributes` |
 
 ## New for pscale
 
@@ -86,7 +87,7 @@ A skill or gate that cannot run is worse than none, because it reads as capabili
 | `scripts/review.sh` packets with a refused fifth round | pstore | the round budget is kept by the skill; the packet tooling is more than a two-round budget needs |
 | Running the gate on macOS and Windows runners | pstore | Linux CI; Windows is the owner's desktop, where the scripts already probe Python |
 | A generated AGENTS.md index and an SLO ledger | pstore | there are no services or objectives to state yet; the requirement list carries the targets |
-| A PR-body check that refuses an attribution header | oss | the platform that opens PRs adds a "Requested by" header this project keeps |
+| Refusing the "Requested by" line in a PR body | oss | the platform that opens PRs adds it and this project keeps it; generated-with footers and agent trailers are still refused |
 
 ## Where the sources disagreed
 

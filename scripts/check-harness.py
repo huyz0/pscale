@@ -9,7 +9,8 @@
   non-empty `## Enforced by` section, and at most 100 lines; AGENTS.md names it.
 - Every "`<name>` skill" mentioned in Markdown names a skill that exists, and
   every `scripts/...` path mentioned in Markdown, a hook or a workflow exists.
-  docs/harness.md is exempt: it names the sibling repositories' files.
+  docs/harness.md and docs/research/ are exempt: they name the sibling
+  repositories' files.
 - Every CLAUDE.md is exactly `@AGENTS.md` and sits beside an AGENTS.md.
 - Root AGENTS.md stays under its byte budget, a crate's AGENTS.md under its.
 - Every check run by scripts/tree-checks.sh has a row in docs/harness.md, and
@@ -86,7 +87,7 @@ def references(hits, skills):
     files = [p for p in tracked()
              if p.endswith(".md") or p.startswith((".github/workflows/", ".githooks/"))]
     for rel in files:
-        if rel in FOREIGN_OK:
+        if rel in FOREIGN_OK or rel.startswith("docs/research/"):
             continue
         for n, line in enumerate(read(rel).splitlines(), 1):
             if rel.endswith(".md"):

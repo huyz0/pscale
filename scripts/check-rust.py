@@ -13,8 +13,9 @@ Vacuous until the first crate lands, then binding from that commit on:
   AGENTS.md and CLAUDE.md.
 - Object-store client crates are a dependency of `pscale-blob` only: every
   S3 request goes through the one metered crate.
-- Every `.list(`, `list_objects` or `list_with_delimiter` call has a
-  `// LIST:` reason on its line or the three above it.
+- In crates/blob/, the one crate that can reach a store, every `.list(`,
+  `list_objects` or `list_with_delimiter` call has a `// LIST:` reason on
+  its line or the three above it.
 - A .rs file over 1,000 lines fails; over 500 fails unless listed in
   scripts/size-baseline.txt, and then only while no longer than its listed
   length (the baseline only shrinks).
@@ -44,15 +45,27 @@ TOOLCHAIN = re.compile(r'^channel\s*=\s*"1\.\d+\.\d+"', re.M)
 MILESTONE = re.compile(r"\bM\d+(?:\.\d+)*\b")
 
 
-def listed(rel):
+def entries(rel):
+    """Non-comment lines of a list file, split on whitespace."""
     if not exists(rel):
-        return {}
+        return []
+    lines = (line.split("#", 1)[0].strip() for line in read(rel).splitlines())
+    return [line.split() for line in lines if line]
+
+
+def unsafe_crates():
+    """`<crate> <reason...>` lines: the crates allowed to leave the workspace lints."""
+    return {parts[0] for parts in entries("scripts/unsafe-crates.txt")}
+
+
+def size_baseline(hits):
+    """`<path> <max lines>` lines: the files allowed over the soft limit."""
     out = {}
-    for line in read(rel).splitlines():
-        line = line.split("#", 1)[0].strip()
-        if line:
-            parts = line.split()
-            out[parts[0]] = int(parts[1]) if len(parts) > 1 else 0
+    for parts in entries("scripts/size-baseline.txt"):
+        if len(parts) != 2 or not parts[1].isdigit():
+            hits.append(f"scripts/size-baseline.txt: '{' '.join(parts)}' is not '<path> <max lines>'")
+        else:
+            out[parts[0]] = int(parts[1])
     return out
 
 
@@ -81,7 +94,7 @@ def workspace(hits):
 
 
 def crates(hits):
-    unsafe_ok = listed("scripts/unsafe-crates.txt")
+    unsafe_ok = unsafe_crates()
     for manifest in sorted(ROOT.glob("crates/*/Cargo.toml")):
         d = manifest.parent.relative_to(ROOT).as_posix()
         data = tomllib.loads(manifest.read_text(encoding="utf-8"))
@@ -103,7 +116,7 @@ def crates(hits):
 
 
 def sources(hits, files):
-    sizes = listed("scripts/size-baseline.txt")
+    sizes = size_baseline(hits)
     for rel in files:
         lines = read(rel).splitlines()
         n = len(lines)
@@ -113,8 +126,9 @@ def sources(hits, files):
             hits.append(f"{rel}: {n} lines (limit {SOFT}); split it along a concern")
         elif rel in sizes and n > sizes[rel]:
             hits.append(f"{rel}: {n} lines, baseline {sizes[rel]}; the baseline only shrinks")
+        in_blob = rel.startswith("crates/blob/")
         for i, line in enumerate(lines):
-            if LIST_CALL.search(line.split("//", 1)[0]) and not any("// LIST:" in w for w in lines[max(0, i - 3): i + 1]):
+            if in_blob and LIST_CALL.search(line.split("//", 1)[0]) and not any("// LIST:" in w for w in lines[max(0, i - 3): i + 1]):
                 hits.append(f"{rel}:{i + 1}: a LIST call needs a '// LIST: <why no derived key works>' reason")
             if "//" in line and MILESTONE.search(line.split("//", 1)[1]):
                 hits.append(f"{rel}:{i + 1}: a milestone or task id in a comment; say what the code does")

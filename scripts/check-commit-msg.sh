@@ -4,9 +4,9 @@
 #   check-commit-msg.sh FILE          every rule below; the commit-msg hook
 #   check-commit-msg.sh --ci FILE     only the attribution rule; CI runs it on
 #                                     each non-merge commit of a pull request
-#   check-commit-msg.sh --title FILE  subject and Spec: rules on a PR title
-#                                     (line 1) and body; CI, because the squash
-#                                     commit is built from them
+#   check-commit-msg.sh --title FILE  every rule on a PR title (line 1) and
+#                                     body; CI, because the squash commit is
+#                                     built from them
 #
 #   - Subject: `type(scope): lowercase description`, at most 72 characters.
 #   - feat, fix and perf carry a `Spec:` line naming an existing
@@ -23,7 +23,7 @@ case "${1:-}" in --ci) mode=ci; shift ;; --title) mode=title; shift ;; esac
 msg_file="$1"
 subject="$(head -n1 "$msg_file")"
 
-if [ "$mode" != title ] && grep -qiE '^Co-Authored-By:.*(claude|anthropic)|^Claude-Session:|Generated (with|by) \[?Claude' "$msg_file"; then
+if grep -qiE '^Co-Authored-By:.*(claude|anthropic)|^Claude-Session:|^(\S+ )?Generated (with|by) \[?Claude' "$msg_file"; then
   echo "commit-msg: no AI attribution (Co-Authored-By: Claude, Claude-Session, 'Generated with Claude')" >&2
   exit 1
 fi

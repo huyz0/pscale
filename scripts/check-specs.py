@@ -41,8 +41,6 @@ def criteria(rel, text, hits):
 
 
 def evidence(vrel, ac, body, tests, hits):
-    if ABSTAIN.search(body):
-        return
     named = 0
     for item in TICKED.findall(body):
         if COMMAND.match(item):
@@ -51,11 +49,11 @@ def evidence(vrel, ac, body, tests, hits):
                 hits.append(f"{vrel}: {ac} runs {path}, which does not exist")
             named += 1
         elif TEST_ID.fullmatch(item):
-            if item.split("::")[-1] in tests:
+            if item.split("::")[-1] in tests:  # the module path is not resolved, only the fn name
                 named += 1
             else:
                 hits.append(f"{vrel}: {ac} names `{item}`, which is no test under crates/")
-    if named == 0:
+    if named == 0 and not ABSTAIN.search(body):
         hits.append(f"{vrel}: {ac} names no test or command, and no NOT-RUN or OBSERVED-NOT reason")
 
 

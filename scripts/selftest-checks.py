@@ -45,12 +45,14 @@ CLEAN = {
     "crates/types/README.md": "# pscale-types\n",
     "crates/types/AGENTS.md": "# notes\n",
     "crates/types/CLAUDE.md": "@AGENTS.md\n",
-    "crates/types/src/lib.rs": "//! Ids.\n\n#[test]\nfn ids_are_distinct() {}\n",
+    "crates/types/src/lib.rs": "//! Ids.\n\n#[test]\nfn ids_are_distinct() {}\nfn names(c: &C) { c.schemas.list(); }\n",
     "crates/blob/Cargo.toml": '[package]\nname = "pscale-blob"\n\n[dependencies]\naws-sdk-s3 = "1"\n\n[lints]\nworkspace = true\n',
     "crates/blob/README.md": "# pscale-blob\n",
     "crates/blob/AGENTS.md": "# notes\n",
     "crates/blob/CLAUDE.md": "@AGENTS.md\n",
     "crates/blob/src/lib.rs": "//! Blob.\n// LIST: recovery after a lost manifest, never on a read path.\nfn f(s: &S) { s.list(\"p\"); }\n",
+    "scripts/unsafe-crates.txt": "# crate  reason\npscale-simd  SIMD intrinsics for scans\n",
+    "scripts/size-baseline.txt": "# path  max lines\ncrates/types/src/big.rs 600\n",
     "msg.txt": "docs(harness): explain a thing\n",
     "feat.txt": "feat(blob): meter ranged reads\n\nSpec: none (a counter)\n",
 }
@@ -93,6 +95,9 @@ CASES = [
     ("check-rust.py", "crates/types/src/lib.rs", lambda t: t + "// fn\n" * 501, "module over 500 lines"),
     ("check-rust.py", "crates/types/src/lib.rs", lambda t: t + "// Added in M3.2 for routing.\n", "milestone id in a comment"),
     ("check-rust.py", "Cargo.toml", None, "Rust sources without a workspace"),
+    ("check-rust.py", "scripts/size-baseline.txt", lambda t: t.replace(" 600", " lots"), "malformed size baseline"),
+    ("check-rust.py", "crates/blob/src/lib.rs", lambda t: t + "\n\n\n\nfn g(s: &S) { s.list(\"q\"); }\n", "second LIST without reason"),
+    ("check-specs.py", "docs/milestones/M1/VERIFIED.md", lambda t: t.replace("NOT-RUN: no code yet", "`ids_are_gone`, NOT-RUN: later"), "missing test hidden by NOT-RUN"),
 ]
 
 # (args, why): check-commit-msg.sh on a planted message; the clean msg.txt and feat.txt pass.
@@ -100,8 +105,9 @@ MESSAGES = [
     ("Add stuff\n", "subject not type(scope): lowercase"),
     ("docs(x): " + "a" * 70 + "\n", "subject over 72 characters"),
     ("feat(blob): meter reads\n", "feat without Spec:"),
-    ("feat(blob): meter reads\n\nSpec: docs/milestones/M9/SPEC.md\n", "Spec: names a missing file"),
+    ("feat(blob): meter reads\n\nSpec: docs/milestones/M0/NO-SUCH-SPEC.md\n", "Spec: names a missing file"),
     ("docs(x): fine\n\nCo-Authored-By: Claude Opus <noreply@anthropic.com>\n", "AI attribution"),
+    ("docs(x): fine\n\n\U0001F916 Generated with [Claude Code](https://claude.com/claude-code)\n", "generated-with footer"),
 ]
 
 
