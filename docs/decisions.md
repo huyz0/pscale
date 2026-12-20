@@ -31,7 +31,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-18 | Data block 32 KiB, compacted SSTs 64–256 MiB, partitioned index with zone maps on chosen columns, partitioned Ribbon filters (~7 bits/key, ~1%) kept at every level (bottom level on NVMe) |
 | OQ-19 | Heat hints (hot key ranges) in the bucket manifest; a new leader prefetches them in the background while serving |
 | OQ-20 | One voter per AZ per group is a **zone replica** that applies the log to a memtable; the other is log-only |
-| OQ-21 | Fold records name every input and a SHA-256, so zone replicas build new SSTs locally and keep them only on a match, instead of downloading them |
+| OQ-21 | Fold records name every input and a SHA-256 (of the plaintext sections since OQ-48), so zone replicas build new SSTs locally and keep them only on a match, instead of downloading them |
 | OQ-22 | Proven read-only work runs on the client's in-AZ zone replica, linearizable by default via ReadIndex(t) that registers the read timestamp with the leader; serializable stays on the leader |
 | OQ-14 | **No dedicated log nodes by default.** Endurance cost is negligible at the estimated rates; the role stays a setting |
 | OQ-23 | The gateway forwards each statement to one executor: the group leader for anything that may write, the in-AZ zone replica for proven read-only work. SQL runs next to its data, one hop per statement |
@@ -56,7 +56,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-42 | FIPS 140-3 readiness from the first line of code: every security function through `pscale-crypto` on aws-lc-rs, no other crypto implementation in the dependency graph (checked), CRC only for accidents, and a `fips` build feature instead of a code fork |
 | OQ-43 | SST format v1 ([sst-format](design/sst-format.md)): CRC32C envelope per section, lz4 or zstd per block, restarts every 16 entries, Ribbon w = 128 with 7 result bits per ~64 Ki keys, 16-byte zone-map bounds, a block skipped by zone map only with no older overlap and no key continuing into the next block |
 | OQ-44 | The MVCC and transaction engine: a `u64` HLC timestamp; one sans-I/O engine per group leader with buffered intents, Postgres's four row-lock modes, waits returned as values, and Postgres's SSI on keys and scanned ranges with its commit-order rule; SIREAD state is bounded and refuses with `53200` until summarisation lands |
-| OQ-48 | BYOK in v1: every SST section sealed under its own database's key (format v2, partitions cut per database, a clear directory of ids only); plaintext only in the cache's mlocked managed pages, decoded once per miss; NVMe holds sealed bytes through `O_DIRECT`; an explicit `revoke(db_id)` zeroizes the database's pages before it returns |
+| OQ-48 | BYOK in v1: every SST section sealed under its own database's key with a module-generated GCM nonce (format v2, partitions cut per database, a clear MAC'd directory of ids only; OQ-21 compares a plaintext digest); decoded sections only in the cache's mlocked managed pages, decoded once per miss; NVMe holds sealed bytes through `O_DIRECT`; `revoke(db_id)` zeroizes the database's unpinned pages at once and pinned ones at their last guard; folds exclude a revoked database |
 
 ## Detail
 
@@ -1086,8 +1086,14 @@ NFR-X3 had BYOK in v1.x, and SST format v1 had no encryption at all.
   the pager's budget, not again in the kernel page cache; caches on RAM and NVMe hold ciphertext
   and a page is authenticated and decrypted when it is brought in; an encrypted index costs the
   same warm pass as a plain one through the pager (17 to 18 ms against 14 to 18 ms on its 2M-doc
-  bench). Its revocation is only the key cache's TTL (`CachingKeyProvider::clear` drops keys, not
-  decrypted pages), which is the gap Huy's revoke API closes.
+  bench). Each chunk's GCM nonce comes from the module's DRBG and is stored before it. Its
+  revocation is only the key cache's TTL (`CachingKeyProvider::clear` drops keys, not decrypted
+  pages), which is the gap Huy's revoke API closes.
+- AWS-LC `[code]` (aws-lc-sys 0.45.0, `crypto/fipsmodule/cipher/e_aes.c`): GCM sealing with a
+  caller's nonce (`aead_aes_gcm_seal_scatter`) never updates the FIPS service indicator; sealing
+  with the module's nonce (`_randnonce`) and every open do ("Only internal IV for AES-GCM is
+  approved", SP 800-38D §8.2.2). So the offset-derived nonce of OQ-31 would make every SST seal a
+  non-approved service under the `fips` build, and the fallback would fork the format (OQ-42).
 - pscale's own baseline (PR 22): a warm point read that CRC-checks and LZ4-decodes three
   sections per get costs 16.7 µs against Postgres 17's 4.9 µs index probe; 5.0 µs without the
   codec. Adding AES-GCM to every get would widen that, so the decode must happen once per miss
@@ -1098,35 +1104,40 @@ NFR-X3 had BYOK in v1.x, and SST format v1 had no encryption at all.
 - `mmap` or buffered reads leave plaintext or ciphertext in the kernel page cache, outside the
   node budget and beyond any revoke; `O_DIRECT` with aligned buffers bypasses it, and `mlock` with
   `MADV_DONTDUMP` keeps managed pages out of swap and core dumps `[mem]`.
-- Zone replicas compare the SHA-256 of a locally built SST (OQ-21): keys derived from (DEK,
-  sst_id) and nonces from offsets keep the bytes deterministic, where random nonces would not.
 
 **Decision**
 - **BYOK moves to v1** (NFR-X3): the format and the pages must carry it from the first stored
   byte; the customer-KMS adapter can follow inside v1.
-- **SST format v2** ([SST format](design/sst-format.md) §2, §7): every data block, index
+- **SST format v2** ([SST format](design/sst-format.md) §2, §7, §9): every data block, index
   partition, filter partition and per-database section is sealed with AES-256-GCM under
-  `sst_key(DEK, sst_id)` of its own database, nonce = offset, associated data = (format, sst_id,
-  db_id, key version, kind, offset); compress, then seal, then CRC32C over the ciphertext so the
-  cache checks integrity without a key. Partitions are cut at database boundaries. The clear
-  directory holds ids, lengths, timestamps and handles only; key ranges, fences, filters, zone
-  maps and range tombstones live in sealed database sections. The manifest's ranges are id
-  prefixes of at most 16 bytes. No v1 object exists, so v1 is refused, not read.
-- **Plaintext only in managed pages** (`pscale-cache`, the cache thread): decoded once per miss
-  through the SST decode hook, held in an mlocked, non-dumpable arena charged by decoded size,
-  tagged (db_id, key epoch), zeroized on free. NVMe holds sealed sections, read and written with
-  `O_DIRECT`; no data file is mapped.
-- **Revoke API:** `revoke(db_id)` bumps the epoch (in-flight decodes are dropped), forgets the
-  database's keys, zeroizes its unpinned pages before returning and pinned ones at the last guard,
-  and reports both. KMS re-unwrap failure (≤ 60 s), `DROP DATABASE`, the customer and the
-  operator all call it.
-- A cold point read stays three reads after open: the database sections ride in the manifest's
-  `SstMeta` and the open's suffix read.
+  `sst_key(DEK, sst_id)` of its own database, with a module-generated nonce stored in the section
+  and associated data binding (format, sst_id, db_id, key version, kind, offset); compress, then
+  seal, then CRC32C over the ciphertext so the cache checks integrity without a key. Partitions
+  are cut at database boundaries. The clear directory holds ids, lengths, timestamps and handles,
+  MAC'd under the bucket's `db_id` 0 key; it alone goes into the manifest (≈ 45 B per database,
+  ≤ ~540 KiB per bucket). Each database's section sits just before its filters, so a cold point
+  read stays at three reads after open. Manifest key bounds keep key granularity: a clear id
+  prefix plus the sealed rest. No v1 object exists, so v1 is refused, not read.
+- **OQ-21 compares plaintext:** the fold record carries a content digest over the directory and
+  every section's plaintext, since sealed bytes are no longer deterministic. The txlog's
+  offset-style nonces (OQ-31) fall under the same FIPS rule; the crypto and Raft thread moves them
+  to module nonces.
+- **Plaintext only in managed pages** for decoded SST sections (`pscale-cache`): decoded
+  once per miss through the SST decode hook, held in an mlocked, non-dumpable arena charged by
+  decoded size, tagged (db_id, key epoch), zeroized on free; the node refuses to start without
+  the lock unless a development setting allows it. NVMe holds sealed sections through `O_DIRECT`;
+  no data file is mapped. Other plaintext (memtable, log, executor) is reached by ending
+  sessions, parking the log tail and dropping the rows ([security](design/security.md) §3.5).
+- **Revoke API:** `revoke(db_id)` bumps the epoch under the same shard lock as page inserts,
+  forgets the database's keys, zeroizes its unpinned pages before returning and pinned ones at
+  the last guard (readers copy out before any yield, so pins last one batch), and reports both.
+  KMS re-unwrap failure (≤ 60 s), `DROP DATABASE`, the customer and the operator all call it.
+- **Folds and compactions exclude a revoked database:** its input SSTs stay live through a clip
+  to its id range; the fold record names the excluded databases and each included database's key
+  version, so co-tenants are never blocked and replicas build the same plaintext.
 
-**Reopen if:** a sealed-miss decode costs more than the S3 or NVMe read it follows; a warm point
-read through managed pages measures under Postgres 17 per core; `O_DIRECT` measured slower than
-buffered reads on the M6 workloads by more than 10%; AWS-LC's FIPS service indicator refuses
-GCM with an externally derived nonce in the `fips` build (then AES-GCM with the module's IV
-generation and the nonce stored per section, giving up byte-identical zone-replica builds, or
-AES-GCM-SIV if approved); or a revoke leaves a page of the revoked database readable in the
-revocation test.
+**Reopen if:** a sealed-miss decode costs more than the NVMe read it follows; a warm point read
+through managed pages measures under Postgres 17 per core; `O_DIRECT` measured slower than
+buffered reads on the M6 workloads by more than 10%; a database section read on its own (`follow
+= 0`) shows in more than 1% of cold point reads; or a revoke leaves a page of the revoked
+database readable in the revocation test.

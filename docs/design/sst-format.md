@@ -24,17 +24,18 @@ Every section that is read on its own (data block, index partition, filter parti
 section) is stored **sealed**:
 
 ```
-seal(payload ‖ codec: u8) ‖ tag: 16 B ‖ crc32c(sealed ‖ tag): u32
+ciphertext(payload ‖ codec: u8) ‖ tag: 16 B ‖ nonce: 12 B ‖ crc32c(everything before): u32
 ```
 
 `codec` is `0` none, `1` lz4 (block format), `2` zstd. A compressed payload starts with its
 uncompressed length as a varint and is kept only when it saves at least 1/8; otherwise codec 0.
 Compression runs before encryption, since ciphertext does not compress.
 
-`seal` is AES-256-GCM through `pscale-crypto` under the **SST key of the section's database**,
-`sst_key(DEK, sst_id)` ([security](security.md) §3.1), with nonce `Nonce::from_counter(offset)`
-(the section's offset in the object: unique under one SST key, since the key differs per SST and
-database) and 34 bytes of associated data
+The seal is AES-256-GCM through `pscale-crypto` under the **SST key of the section's database**,
+`sst_key(DEK, sst_id)` ([security](security.md) §3.1). The 96-bit nonce is generated inside the
+crypto module (SP 800-38D §8.2.2, the only GCM encryption AWS-LC's FIPS service indicator
+approves) and stored after the tag; one SST key seals far fewer than 2³² sections. The 45 bytes
+of associated data are
 
 ```
 "PSST" ‖ version: u32 (2) ‖ sst_id: u128be ‖ db_id: u64be ‖ key_version: u32 ‖ kind: u8 ‖ offset: u64be
@@ -48,8 +49,8 @@ ciphertext, so a cache or a scrubber checks integrity **without a key**; a reade
 then the tag, then decodes. Any failure is an error, never data. A key the keyring will not give
 (revoked, disabled, unknown) is `Revoked`, never a corruption.
 
-The cell's own ranges (the directory, `/sys`) use the reserved `db_id` 0, whose DEK is wrapped by
-the bucket key like any other.
+The cell's own ranges (`/sys`, the cell directory) use the reserved `db_id` 0, whose DEK is
+wrapped by the bucket key like any other.
 
 ## 3. Data block
 
@@ -140,15 +141,19 @@ lengths, timestamps and handles, in clear ([security](security.md) §3.3). `byte
 `len: varint ‖ bytes`.
 
 ```
-directory := version: varint (2)  object_len: u64  entries: varint  data_bytes: varint
+directory := version: varint (2)  sst_id: u128  object_len: u64  entries: varint  data_bytes: varint
   min_ts: u64  max_ts: u64  codec: u8  boundary_len: u8  db_len: u8 (8)
   prefix_lens: bytes (one u8 each, at most 4)  zone_count: u8  zone_col: u16 × zone_count
-  db_count: varint  (db_id: u64be  key_version: u32  data_start: u64  data_end: u64  section: handle) × db_count
+  db_count: varint
+  (db_id: u64be  key_version: u32  data_start: u64  data_end: u64  section: handle  follow: u32) × db_count
 ```
 
-stored in the unsealed envelope `payload ‖ 0: u8 ‖ crc32c: u32`. Databases are in `db_id` order,
-their data ranges disjoint and in the same order. One **database section** per database, sealed
-(kind 4):
+stored as `payload ‖ mac: 16 B ‖ crc32c: u32`, where `mac` is HMAC-SHA-256 truncated to 16 bytes
+under `HKDF(DEK₀, "sst-dir" ‖ sst_id)`, `DEK₀` being the bucket's `db_id` 0 key: a directory row
+removed or altered in the object fails to open instead of turning a database's reads into
+"absent". Databases are in `db_id` order, their data ranges disjoint and in the same order. A
+database with only range tombstones in this SST still has a row and a section. One **database
+section** per database, sealed (kind 4):
 
 ```
 section := entries: varint  min_key: bytes  max_key: bytes
@@ -157,22 +162,26 @@ section := entries: varint  min_key: bytes  max_key: bytes
   tombstone_count: varint  (start: bytes  end: bytes  ts: u64) × tombstone_count
 ```
 
-A database's index and filter handles, and the block handles inside its partitions, must lie in
-its own data range or partition region; counts are refused when the bytes left cannot hold them.
-The object is laid out header, data blocks, index partitions, filter partitions, database
-sections, directory, footer, so the database sections sit inside the open's suffix read when
-they fit.
+The object is laid out header, data blocks, index partitions, then for each database its section
+followed at once by its filter partitions, then the directory and the footer. `follow` is the
+length of the filter partitions after the section when they total at most 64 KiB, else 0. A
+database's block handles must lie in `[data_start, data_end)`, its index and filter handles
+between the data region and the directory; counts are refused when the bytes left cannot hold
+them.
 
 A point read at `(key, t)` finds the database `key[..db_len]` in the directory (none: absent, no
-read), opens its section, then takes the first partition, then the first block, whose `(last_key,
-last_ts)` is at or after `(key, t)` in entry order: that block holds the first entry at or after
-`(key, t)`, which is the answer, even when the key's versions straddle a block or partition edge.
-So a cold point read is three reads (filter, index partition, block) once the SST is open. The
-directory is about 40 B per database, a section about 50 B per partition, ~3 KiB for a 256 MiB
-SST. The directory and every section are written twice: in the file, and returned to the caller
-as `SstMeta`, which the manifest stores so a hot open makes no request. `SstMeta` keeps the
-sections sealed; they are opened through the same decode hook as blocks, so their plaintext lives
-only in the cache's managed pages and is revoked with them (OQ-48).
+read). With `follow > 0` (every database of up to ~64 Ki keys in this SST, so nearly every
+pooled one) it reads the section and its filters in one range read, then the first partition,
+then the first block, whose `(last_key, last_ts)` is at or after `(key, t)` in entry order: that
+block holds the first entry at or after `(key, t)`, which is the answer, even when the key's
+versions straddle a block or partition edge. So a cold point read is three reads after open.
+With `follow = 0` the first touch of that database in that SST reads its section on its own
+(then held as a `Meta` page), so four reads once and three after.
+
+Only the directory is returned to the caller as `SstMeta`, which the manifest stores so a hot
+open makes no request: about 45 B per database. A bucket holds at most 1,024 databases (NFR-S7),
+an L1+ level's SSTs partition them, and L0 is at most 8 SSTs deep, so a bucket's directories are
+at most about (8 + levels) × 1,024 × 45 B ≈ 540 KiB at 4 levels, inside `SstSet`'s 2 MiB.
 
 ```
 header (16 B): magic "PSCALSST" ‖ version: u32 ‖ 0: u32
@@ -180,33 +189,40 @@ footer (36 B): directory handle (12 B) ‖ object_len: u64 ‖ version: u32 ‖ 
 ```
 
 A cold open is one suffix read of 16 KiB: the footer names the directory, which is inside that
-read unless it is over 16 KiB − 36 B, when one more read fetches it; a database section outside
-the read costs one more read the first time that database is touched.
+read unless it is over 16 KiB − 36 B (an SST of more than ~360 databases), when one more read
+fetches it.
 
 ## 8. Determinism
 
-The writer's output is a function of its entries, its options, its `sst_id` and the database
-keys only: no clock, no randomness, no hash-map order. Keys derive from the DEK and the `sst_id`,
-nonces from offsets, and the `sst_id` is chosen by the folding leader and named in the fold record. A zone replica that folds the same entries gets the same bytes, so the SHA-256 in
-the fold record matches (OQ-21).
+The writer's **plaintext** is a function of its entries, its options and its `sst_id` only: no
+clock, no hash-map order, no padding. The ciphertext is not, because the module draws each nonce.
+So the fold record carries a **content digest**, SHA-256 over the directory's payload and then
+every section's `payload ‖ codec` in offset order, and a zone replica that folds the same entries
+checks its digest against it (OQ-21); its local sections have the same offsets and lengths, and
+each opens on its own.
 
 ## 9. Manifest SST set
 
 `SstSet` is the part of the bucket manifest this crate defines; `pscale-bucket` wraps it with the
-epoch and the conditional write. The payload, sealed in the §2 envelope (codec 0) and refused
-over 2 MiB, is
+epoch, the conditional write and the manifest MAC ([security](security.md) §3.4). The payload, in
+the unsealed envelope `payload ‖ 0: u8 ‖ crc32c` and refused over 2 MiB, is
 
 ```
 version: u8 (1)  sst_count: varint
-(sst_id: u128  level: u8  seq: u64  clip: range  directory: bytes  sections: bytes (§7, sealed)) × sst_count
+(sst_id: u128  level: u8  seq: u64  clip: range  directory: bytes (§7, with its MAC)) × sst_count
 drop_count: varint  (start: bytes  end: bytes  ts: u64) × drop_count
 heat_count: varint (≤ 64)  (range  weight: u32) × heat_count
-range := start: bytes  has_end: u8  [end: bytes if has_end = 1]
+range := start: bound  has_end: u8  [end: bound if has_end = 1]
+bound := id: bytes (≤ 16: db_id ‖ table_id)  rest: bytes (empty, or sealed)
 ```
 
 `seq` orders L0 (higher is newer); drops are `DROP TABLE` and `DROP DATABASE` ranges; every key
-is at most 16 bytes (`db_id ‖ table_id`), an id prefix and never key data, so the manifest holds
-nothing a database key protects in clear; the encoder refuses a longer one, as does the decoder.
-Clips, drops and heat hints are therefore whole databases or tables. Older means: a lower
+splits into an id prefix of at most 16 bytes, in clear, and the rest of the key, sealed as
+`ciphertext ‖ tag ‖ nonce` under `HKDF(DEK, "range")` of the prefix's database with associated
+data `"PSRG" ‖ db_id`. So clips (a split by primary-key range), drops and heat hints keep key
+granularity and the manifest holds no key bytes in clear. A key-granular bound's two ends share
+one database; a range across databases has id-only bounds. A reader that cannot get a database's
+key keeps its sealed bounds opaque; nothing else needs them (OQ-48 excludes that database from
+folds and compactions). Every key is at most 8 KiB, refused by the encoder as by the decoder. Older means: a lower
 `seq` in L0, any L0 is newer than L1, L1 than L2, and so on; levels below L0 hold
 non-overlapping SSTs.

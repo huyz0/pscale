@@ -540,8 +540,9 @@ The full design is in [design/security.md](design/security.md). This is its summ
 - Key hierarchy: cell key in KMS → per-bucket key → per-database data key (DEK). Wrapped DEKs
   live in a separate **unversioned key-store bucket** with no Object Lock, so a crypto-shred
   deletes the only wrapped copy within 24 h (FR-M8).
-- SST blocks: a per-SST key HKDF(DEK, sst_id), nonce = block offset. SST ids are random 128-bit
-  and written with `If-None-Match: *`, so a key and nonce never repeat.
+- SST sections: a per-SST key HKDF(DEK, sst_id) of the section's database, with a
+  module-generated GCM nonce stored in the section (the only FIPS-approved GCM sealing, OQ-48).
+  SST ids are random 128-bit and written with `If-None-Match: *`.
 - Log records: a per-entry key HKDF(DEK, group ‖ term ‖ index), nonce = the record's ordinal in
   the entry. A Raft overwrite of index *i* in a new term gets a new key.
 - AEAD associated data binds (format, sst_id, db_id, key version, section kind, offset) (OQ-48).

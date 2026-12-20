@@ -49,17 +49,21 @@ cell key (KMS, never leaves KMS)
 - Every unwrap carries KMS encryption context `{cell, bucket}` (and `db_id` for BYOK), so
   CloudTrail is an audit trail pscale cannot alter.
 - Unwrapped keys live in `mlock`ed memory, are zeroized on drop, and core dumps are off.
-- Rotation: every block header carries a key version. Rewrapping is per bucket; re-encryption
+- Rotation: every database row of an SST's directory carries its key version. Rewrapping is per bucket; re-encryption
   happens through compaction. A node compromise forces rotation of every bucket key in its cell.
 
 ### 3.2 Nonces
 
-- **SST blocks:** AES-256-GCM under the SST key, nonce = block offset (unique within one SST).
-  The SST id is 128 random bits chosen by the folding leader and named in the logged fold record,
-  so zone replicas rebuilding the SST use the same id, key and nonces and still match the
-  SHA-256 (OQ-21). The PUT carries `If-None-Match: *`; a collision is refused, never overwritten.
+- **SST sections:** AES-256-GCM under the SST key of the section's database, with a 96-bit nonce
+  generated inside the crypto module and stored with the section (OQ-48): AWS-LC's FIPS service
+  indicator approves GCM sealing only with an internal IV (`e_aes.c`, SP 800-38D §8.2.2), and
+  one SST key seals far fewer than 2³² sections. The SST id is 128 random bits chosen by the
+  folding leader and named in the logged fold record, so a zone replica rebuilding the SST derives
+  the same keys and checks the fold record's content digest over the plaintext sections
+  (OQ-21). The PUT carries `If-None-Match: *`; a collision is refused, never overwritten.
 - **Log records:** AES-256-GCM under the entry key, nonce = the record's ordinal in the entry. A
-  new term gives a new key, so an overwritten index can never repeat a (key, nonce) pair.
+  new term gives a new key, so an overwritten index can never repeat a (key, nonce) pair. The
+  same FIPS rule applies here: OQ-48 asks the log to move to module-generated nonces as well.
 - **Memtable spill and NVMe cache entries:** spill uses a per-spill-file random key; cache
   entries are stored as the sealed sections they came from, never decrypted on disk.
 - **A simulator property** asserts that no (key, nonce) pair is ever used for two different
@@ -69,10 +73,11 @@ cell key (KMS, never leaves KMS)
 
 Only ids, lengths, timestamps, format versions and checksums. Everything derived from keys or
 values is encrypted under its database's DEK: fence pointers, index partitions, Ribbon filters,
-zone maps, the footer's key range, and compression dictionaries. A pooled SST is cut at database
+zone maps, each database's key range and range tombstones, and compression dictionaries. A pooled SST is cut at database
 prefixes (§5.4 of the architecture), so each index and filter partition belongs to one database.
-The manifest carries key bounds only encrypted, or as HMACs under the DEK where it needs to
-compare them. Section AEAD associated data binds (format, sst_id, db_id, key version, section kind, offset), so a
+The manifest carries key bounds as a clear id prefix plus the rest of the key sealed under the
+database's DEK ([SST format](sst-format.md) §9). An SST's directory is MAC'd under the bucket's
+`db_id` 0 key. Section AEAD associated data binds (format, sst_id, db_id, key version, section kind, offset), so a
 section moved to another place fails to decrypt ([SST format](sst-format.md) §2). `table_id` is not
 bound: (sst_id, offset) already names one place, and an index or filter partition spans tables.
 
@@ -87,27 +92,35 @@ bound: (sst_id, offset) already names one place, and an index or filter partitio
 
 ### 3.5 Plaintext in memory, direct I/O and revocation (OQ-48)
 
-- **Plaintext lives in one place:** decrypted, decompressed sections are held only in the cache's
-  **managed pages** (`pscale-cache`): an arena that is `mlock`ed, `MADV_DONTDUMP`, charged
-  against the node budget by decoded size, and zeroized when a page is freed. A page is tagged
-  with its database and that database's key epoch.
-- **No plaintext through the kernel:** the NVMe tier stores only sealed sections and reads and
-  writes them with `O_DIRECT` into 4 KiB-aligned buffers, so neither plaintext nor ciphertext sits
-  in the kernel page cache; there is no `mmap` of data files. S3 bodies go from the socket to a
-  reused buffer to the decode hook.
+- **Decoded SST sections live in one place:** the cache's **managed pages** (`pscale-cache`), an
+  arena that is `mlock`ed, `MADV_DONTDUMP`, charged against the node budget by decoded size, and
+  zeroized when a page is freed. A page is tagged with its database and that database's key
+  epoch. A node that cannot lock the arena (`RLIMIT_MEMLOCK`, no `CAP_IPC_LOCK`) refuses to start,
+  unless the node-local setting `allow_unlocked_pages` is on (tests and development only).
+- **No SST bytes through the kernel page cache:** the NVMe tier stores only sealed sections and
+  reads and writes them with `O_DIRECT` into 4 KiB-aligned buffers; no data file is mapped. S3
+  bodies go from the socket to a reused buffer to the decode hook.
 - **Decode once, on a miss:** the cache calls the SST decode hook (CRC, keyring, AEAD open,
   decompress) once per miss; a hit reads the managed page and pays neither the tag nor the codec.
-  A hook that answers `Revoked` caches nothing.
-- **Revoke API:** `revoke(db_id)` bumps the database's key epoch, so a decode in flight under the
-  old epoch is dropped rather than inserted; drops the database's unwrapped DEK and SST keys
-  (zeroized); zeroizes and frees every unpinned page of that database before it returns; marks
-  pinned pages so the last guard to drop zeroizes them; and reports what it freed and how many
-  guards are outstanding. Readers hold a page guard for one block step at most, so the bound is
-  one batch. It is called by the KMS re-unwrap loop (≤ 60 s), by `DROP DATABASE`, by the
-  customer's own revocation through the control plane, and by an operator. Re-granting bumps the
-  epoch again; pages fill on demand.
-- NVMe entries of a revoked database stay sealed and unreadable; they are dropped lazily or by
-  `purge(db_id)`.
+  A hook that answers `Revoked` caches nothing, and its buffers are zeroized.
+- **Other plaintext of a database** (memtable rows, intents, decrypted log records, executor
+  batches, wire buffers) lives in its group's memory, not in pages. Revocation reaches it by
+  ending the database's sessions, refusing its writes, parking its log tail (NFR-X3) and then
+  dropping its memtable rows and log keys; the memtable arena is zeroized when freed.
+- **Revoke API:** `revoke(db_id)` bumps the database's key epoch and drops its unwrapped DEK and
+  SST keys (zeroized). The epoch check and a page's insert happen under the same shard lock as
+  revoke's sweep, so a decode that started before the bump is dropped, never inserted after the
+  sweep. Revoke zeroizes and frees every unpinned page of that database before it returns and
+  marks pinned ones, which the last guard zeroizes; it reports both counts. Readers copy rows out
+  of a page before any yield (a suspended portal, a cursor waiting on the client), so a pin lasts
+  one batch: revoke waits up to 1 s for marked pins and reports any left. It is called by the KMS
+  re-unwrap loop (≤ 60 s), by `DROP DATABASE`, by the customer's revocation through the control
+  plane, and by an operator. Re-granting bumps the epoch again; pages fill on demand.
+- **Folds and compactions** exclude a revoked database: its rows stay in their input SSTs, which
+  stay live through a clip to that database's id range, and the output holds the others. The
+  fold record names the excluded `db_id`s and each included database's key version, so a zone
+  replica builds the same plaintext. NVMe entries of a revoked database stay sealed and
+  unreadable; they are dropped lazily or by `purge(db_id)`.
 
 ### 3.6 Crypto-shredding (OQ-33)
 
