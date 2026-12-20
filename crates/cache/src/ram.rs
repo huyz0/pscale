@@ -17,6 +17,7 @@ use crate::{BlockKey, CacheClass, PAGE};
 /// Bytes charged per entry beyond its body: key, slot, table and queue overhead.
 pub const ENTRY_OVERHEAD: usize = 128;
 const MAX_FREQ: u8 = 3;
+const NO_OWNER: u64 = u64::MAX;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Queue {
@@ -59,6 +60,9 @@ pub struct Unlinked {
 
 struct Shard {
     slots: Vec<Option<Slot>>,
+    /// Each slot's owning database, or `NO_OWNER`: a dense copy so a revocation scans 8 bytes a
+    /// slot, not the slots themselves.
+    owners: Vec<u64>,
     free: Vec<u32>,
     table: HashTable<u32>,
     small: VecDeque<u32>,
@@ -77,6 +81,7 @@ impl Shard {
     fn new(data_cap: usize, meta_cap: usize) -> Self {
         Self {
             slots: Vec::new(),
+            owners: Vec::new(),
             free: Vec::new(),
             table: HashTable::new(),
             small: VecDeque::new(),
@@ -124,6 +129,7 @@ impl Shard {
         let slot = self.slots[id as usize]
             .take()
             .expect("a queued id names a live slot");
+        self.owners[id as usize] = NO_OWNER;
         if let Ok(entry) = self.table.find_entry(slot.hash, |x| *x == id) {
             entry.remove();
         }
@@ -167,10 +173,12 @@ impl Shard {
         }
         let id = match self.free.pop() {
             Some(id) => {
+                self.owners[id as usize] = owner.unwrap_or(NO_OWNER);
                 self.slots[id as usize] = Some(slot);
                 id
             }
             None => {
+                self.owners.push(owner.unwrap_or(NO_OWNER));
                 self.slots.push(Some(slot));
                 u32::try_from(self.slots.len() - 1).expect("fewer than 2^32 entries per shard")
             }
@@ -200,12 +208,18 @@ impl Shard {
 
     /// Remove every entry of `db` from the table and its queue, and free its id.
     fn unlink(&mut self, db: u64, out: &mut Unlinked) {
-        let before = out.entries;
-        for id in 0..self.slots.len() {
-            if self.slots[id].as_ref().is_none_or(|s| s.owner != Some(db)) {
+        debug_assert_ne!(db, NO_OWNER);
+        let mut gone = vec![0u64; 0];
+        for id in 0..self.owners.len() {
+            if self.owners[id] != db {
                 continue;
             }
-            let slot = self.slots[id].take().expect("checked above");
+            if gone.is_empty() {
+                gone = vec![0u64; self.owners.len().div_ceil(64)];
+            }
+            gone[id / 64] |= 1 << (id % 64);
+            self.owners[id] = NO_OWNER;
+            let slot = self.slots[id].take().expect("an owned id is live");
             let id = u32::try_from(id).expect("fewer than 2^32 entries per shard");
             if let Ok(entry) = self.table.find_entry(slot.hash, |x| *x == id) {
                 entry.remove();
@@ -221,12 +235,9 @@ impl Shard {
             out.bodies.push(slot.bytes);
             self.free.push(id);
         }
-        if out.entries > before {
-            let slots = &self.slots;
-            let live = |id: &u32| slots[*id as usize].is_some();
-            self.small.retain(live);
-            self.main.retain(live);
-            self.meta.retain(live);
+        if !gone.is_empty() {
+            let live = |id: &u32| gone[*id as usize / 64] & (1 << (*id % 64)) == 0;
+            retain_queues(&mut self.small, &mut self.main, &mut self.meta, live);
         }
     }
 
@@ -306,6 +317,17 @@ impl Shard {
     fn bytes(&self) -> (usize, usize) {
         (self.small_bytes + self.main_bytes, self.meta_bytes)
     }
+}
+
+fn retain_queues(
+    small: &mut VecDeque<u32>,
+    main: &mut VecDeque<u32>,
+    meta: &mut VecDeque<u32>,
+    live: impl Fn(&u32) -> bool,
+) {
+    small.retain(&live);
+    main.retain(&live);
+    meta.retain(&live);
 }
 
 /// The RAM tier, sharded by hash so readers on different cores rarely meet on a lock.

@@ -24,7 +24,7 @@ makes that plaintext revocable.
   dumps (`MADV_DONTDUMP`) at start, handed out as runs of whole 4 KiB pages, best fit, freed
   runs coalesced. A block the arena cannot fit gets a mapping of its own, locked the same way,
   up to `overflow_bytes`; past it the decode is refused with `BlobError::PagesExhausted`
-  (53200 to the client). Overflow bytes and blocks are counted in `CacheStats`.
+  (to become SQLSTATE 53200 when the wire layer maps errors). Overflow bytes and blocks are counted in `CacheStats`.
   A decoded block reaches readers as `Bytes` whose owner is its pages (`Bytes::from_owner`):
   Send and Sync, clones share it, and the last clone dropped zeroes the pages before they are
   reused. RAM charges a decoded entry by its whole pages.

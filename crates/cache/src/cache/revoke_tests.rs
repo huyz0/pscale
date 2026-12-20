@@ -165,3 +165,47 @@ fn a_seeded_entry_is_a_decoded_hit_and_revocable() {
     );
     assert_eq!(r.cache.revoke(A).unlinked_entries, 1);
 }
+
+#[test]
+fn running_out_of_pages_on_an_nvme_hit_keeps_the_nvme_entry() {
+    let r = rig();
+    let calls = AtomicUsize::new(0);
+    let o = r.cache.object(obj(), None, CacheClass::Data);
+    block_on(&r.time, o.read_range(0, BLOCK)).unwrap();
+    r.cache.shutdown();
+    let after = super::tests::rig_on(r.dev.clone(), Some(r.store.clone()), r.time.clone());
+    let o = after.cache.object(obj(), None, CacheClass::Data);
+    let starved = |_: Bytes, _: &mut PageSink<'_>| -> Result<(), BlobError> {
+        Err(BlobError::PagesExhausted)
+    };
+    let out = block_on(&after.time, o.read_decoded(A, 0, BLOCK, &starved));
+    assert_eq!(out, Err(BlobError::PagesExhausted));
+    assert!(
+        after.cache.resident(&super::tests::block(0)),
+        "the sealed bytes stay on NVMe"
+    );
+    assert_eq!(
+        after.cache.stats().refused,
+        0,
+        "memory pressure is not a bad block"
+    );
+    let gets = after.gets();
+    block_on(&after.time, o.read_decoded(A, 0, BLOCK, &copier(&calls))).unwrap();
+    assert_eq!(
+        after.gets(),
+        gets,
+        "the retry decodes from NVMe with no GET"
+    );
+}
+
+#[test]
+fn an_arena_smaller_than_the_ram_pools_is_refused() {
+    let r = rig();
+    let mut settings = super::tests::settings();
+    settings.pages.arena_bytes = settings.ram_data_bytes + settings.ram_meta_bytes - 1;
+    let refused = Cache::new(r.cache.blob().clone(), None, &settings);
+    assert!(matches!(
+        refused.err(),
+        Some(crate::CacheError::ArenaTooSmall { .. })
+    ));
+}

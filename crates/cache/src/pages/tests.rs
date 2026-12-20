@@ -271,6 +271,11 @@ fn overflow_mappings_are_counted_and_capped() {
         Some(BlobError::PagesExhausted),
         "16 pages of overflow at most"
     );
+    assert_eq!(
+        p.overflow(),
+        (3 * PAGE as u64, 1),
+        "a refused reservation is released"
+    );
     drop(one);
     assert_eq!(p.overflow(), (0, 0));
     assert!(sink.alloc(14 * PAGE).is_ok());

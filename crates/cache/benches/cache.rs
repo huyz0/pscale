@@ -155,5 +155,10 @@ fn revoke_1000_of_100000(bencher: divan::Bencher) {
             }
             ram
         })
-        .bench_local_values(|ram| ram.unlink(7).entries)
+        // The tier is handed back so its drop (100,000 keys) falls outside the timing; the
+        // unlinked bodies are dropped inside it, as `Cache::revoke` drops them.
+        .bench_local_values(|ram| {
+            let n = ram.unlink(7).entries;
+            (ram, n)
+        })
 }

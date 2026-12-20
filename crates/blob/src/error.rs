@@ -44,8 +44,8 @@ pub enum BlobError {
     /// The database's keys were revoked while the read ran: nothing was kept, and no retry
     /// can succeed until the database is readable again.
     Revoked,
-    /// The node has no managed memory left for the decoded block (SQLSTATE 53200 to the
-    /// client): retry later or with less concurrency.
+    /// The node has no managed memory left for the decoded block (53200 once the wire layer
+    /// maps errors): retry later or with less concurrency.
     PagesExhausted,
 }
 

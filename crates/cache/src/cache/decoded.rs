@@ -82,8 +82,17 @@ impl Cache {
         let hash = key.hash64();
         let mut sink = PageSink::new(&self.0.pages, ticket);
         if let Err(e) = decode(raw.clone(), &mut sink) {
-            self.0.counters.refused.fetch_add(1, Ordering::Relaxed);
+            // Only the decoder's own verdict condemns the bytes: running out of pages or a
+            // revocation says nothing about them.
+            let about_the_bytes = !matches!(
+                e,
+                BlobError::PagesExhausted | BlobError::Refused(_) | BlobError::Revoked
+            );
+            if about_the_bytes {
+                self.0.counters.refused.fetch_add(1, Ordering::Relaxed);
+            }
             if source == Source::Nvme
+                && about_the_bytes
                 && let Some(n) = &self.0.nvme
             {
                 lock(n).reject(hash);

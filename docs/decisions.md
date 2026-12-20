@@ -1321,8 +1321,8 @@ how. Serves NFR-X3, NFR-O9 and NFR-L7. Design: [cache and blob](design/cache-and
   later) makes any `AsRef<[u8]> + Send` owner a shared, `Send + Sync` `Bytes` whose owner drops
   with the last clone `[code]`.
 - Measured here (provisional, cloud VM): a decoded RAM hit on managed pages 108 ns against 106 ns
-  on heap `Bytes`; a decoded miss from NVMe 4.0 µs against 2.4 µs for the raw NVMe hit; removing
-  one database's 1,000 entries from 100,000 takes 1.56 ms `[run]`.
+  on heap `Bytes`; a decoded miss from NVMe 5.0 µs against 2.5 µs for the raw NVMe hit; removing
+  one database's 1,000 entries from 100,000 takes 0.4 to 0.6 ms at the median `[run]`.
 - `O_DIRECT` needs offset, length and buffer aligned to the logical block size; tmpfs refuses
   it (open(2)) `[doc]`.
 
@@ -1330,7 +1330,7 @@ how. Serves NFR-X3, NFR-O9 and NFR-L7. Design: [cache and blob](design/cache-and
 - **One arena per node,** mapped at start with the RAM pools plus 1/8 headroom (a smaller one
   is refused), locked and `MADV_DONTDUMP`; runs of whole 4 KiB pages, best fit with coalescing.
   A block no run fits gets a locked mapping of its own, up to a cap (256 MiB by default) past
-  which the decode is refused with 53200; the memlock limit must cover the arena plus the cap.
+  which the decode is refused (`PagesExhausted`, to become 53200 at the wire layer); the memlock limit must cover the arena plus the cap.
   The one `unsafe` is the arena's slices of disjoint runs.
 - **No lock, no start:** `PageLock::Required` is the default; `AllowUnlocked` is for
   development and tests only.

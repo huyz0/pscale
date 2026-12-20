@@ -250,12 +250,6 @@ impl Pages {
         } else {
             Body::Mapped(self.map_own(pages * PAGE)?)
         };
-        if let Body::Mapped(m) = &body {
-            self.0
-                .overflow_bytes
-                .fetch_add(m.len() as u64, Ordering::Relaxed);
-            self.0.overflow_blocks.fetch_add(1, Ordering::Relaxed);
-        }
         *lock(&self.0.live)
             .entry((ticket.db, ticket.generation))
             .or_default() += 1;
@@ -269,11 +263,28 @@ impl Pages {
     }
 
     /// A mapping of its own for a block the arena cannot fit, locked as the arena is.
+    /// The bytes are reserved against the cap before the mapping is made, and released if it
+    /// fails, so concurrent decodes never pass the cap together.
     fn map_own(&self, bytes: usize) -> Result<MmapMut, BlobError> {
-        let held = self.0.overflow_bytes.load(Ordering::Relaxed) as usize;
-        if held + bytes > self.0.overflow_cap {
+        let p = &self.0;
+        let held = p.overflow_bytes.fetch_add(bytes as u64, Ordering::Relaxed) as usize;
+        if held + bytes > p.overflow_cap {
+            p.overflow_bytes.fetch_sub(bytes as u64, Ordering::Relaxed);
             return Err(BlobError::PagesExhausted);
         }
+        let mapped = self.lock_own(bytes);
+        match &mapped {
+            Ok(_) => {
+                p.overflow_blocks.fetch_add(1, Ordering::Relaxed);
+            }
+            Err(_) => {
+                p.overflow_bytes.fetch_sub(bytes as u64, Ordering::Relaxed);
+            }
+        }
+        mapped
+    }
+
+    fn lock_own(&self, bytes: usize) -> Result<MmapMut, BlobError> {
         let map = MmapMut::map_anon(bytes).map_err(|e| BlobError::Refused(e.to_string()))?;
         if self.0.arena.locked() {
             map.lock().map_err(|e| BlobError::Refused(e.to_string()))?;

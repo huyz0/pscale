@@ -190,6 +190,10 @@ fn consistent(ram: &Ram) {
             seen[*id as usize] += 1;
         }
         assert!(seen.iter().all(|n| *n == 1), "every id once: {seen:?}");
+        for (slot, owner) in sh.slots.iter().zip(&sh.owners) {
+            let want = slot.as_ref().and_then(|s| s.owner).unwrap_or(NO_OWNER);
+            assert_eq!(*owner, want, "the dense owners match the slots");
+        }
         let live = sh.slots.iter().filter(|s| s.is_some()).count();
         assert_eq!(live, sh.small.len() + sh.main.len() + sh.meta.len());
     }
