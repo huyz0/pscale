@@ -5,7 +5,8 @@ decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
 it, and M0 to M7 produce those numbers. Evidence tags: `[src]` read this session from the linked
-page, `[mem]` background knowledge not re-checked, `[est]` my arithmetic.
+page, `[mem]` background knowledge not re-checked, `[est]` my arithmetic, `[code]` read in a clone of
+the named repository, `[design]` follows from pscale's own design documents.
 
 ## Summary
 
@@ -32,13 +33,13 @@ page, `[mem]` background knowledge not re-checked, `[est]` my arithmetic.
 | OQ-20 | One voter per AZ per group is a **zone replica** that applies the log to a memtable; the other is log-only |
 | OQ-21 | Fold records name every input and a SHA-256, so zone replicas build new SSTs locally and keep them only on a match, instead of downloading them |
 | OQ-22 | Proven read-only work runs on the client's in-AZ zone replica, linearizable by default via ReadIndex(t) that registers the read timestamp with the leader; serializable stays on the leader |
-| OQ-23 | The gateway forwards each statement to one executor: the group leader for anything that may write, the in-AZ zone replica for proven read-only work. SQL runs next to its data, one hop per statement |
-| OQ-24 | The gateway is the proxy: ODP-style routing to the leader plus TiProxy-style session survival, a role of the one binary that may run on its own node pool. No second proxy layer; pgprox crates and ideas reused |
-| OQ-25 | No multi-primary replication. Every node writes, but each bucket has one writer; one database scales writes by spreading buckets over groups |
-| OQ-26 | Large databases colocate with Postgres's declarative `PARTITION BY HASH`; no reference tables in v1 |
-| OQ-27 | Distributed queries scatter fragments with pushdown and gather at a root in v1; hash-repartition joins come later, on measurements |
-| OQ-28 | Leader placement: `leader_az` per dedicated database; follow-the-writes on for groups dominated by one dedicated database, off for pooled groups |
 | OQ-14 | **No dedicated log nodes by default.** Endurance cost is negligible at the estimated rates; the role stays a setting |
+| OQ-23 | The gateway forwards each statement to one executor: the group leader for anything that may write, the in-AZ zone replica for proven read-only work. SQL runs next to its data, one hop per statement |
+| OQ-24 | The gateway is the proxy: ODP-style routing to the leader plus TiProxy-style session survival, a role of the one binary that may run on its own node pool. No second proxy layer; pgprox crates (`pgprox-proto` as the codec) and ideas reused |
+| OQ-25 | No multi-primary replication. Every node writes, but each bucket has one writer; one database scales writes by spreading buckets over groups |
+| OQ-26 | Large databases colocate by group with Postgres's declarative `PARTITION BY HASH`; reference tables (a copy per group) are a v1 table setting for small foreign-key targets |
+| OQ-27 | Distributed queries scatter fragments with pushdown and gather at a root in v1; hash-repartition joins come later, on measurements |
+| OQ-28 | Leader placement: `leader_az` per dedicated database; follow-the-writes on for groups dominated by one dedicated database, off for pooled groups; both under a 40%-per-AZ leader cap |
 
 ## Detail
 
@@ -422,15 +423,25 @@ Executing at the gateway with KV calls to the leader is rejected.
 **Evidence**
 - An OLTP statement makes several KV round trips (read before write, index maintenance, foreign
   keys), 2 to 5 *(est.)*; executing at a remote gateway pays each one, forwarding pays one per
-  statement. With cross-AZ round trips of 0.5–1.8 ms (OQ-1), that is the difference between one
-  and several milliseconds per statement `[est]`.
+  statement. With cross-AZ round trips of 0.5–1.8 ms (OQ-1's p99 one-way figures for Tokyo and
+  Osaka, doubled), that is the difference between one and several milliseconds per statement
+  `[est]`. About two thirds of pooled databases pay that one hop, since their leader is in
+  another AZ `[est]`.
 - OceanBase's ODP routes strong reads and writes to the partition leader and corrects its cache
   by miss feedback `[src]`; pgprox homes each tenant on one node `[code]`; TiDB and CockroachDB
   push work down to their data to win back what remote execution costs `[mem]`.
   ([research](research/pgprox-and-routing.md) §2–3)
 
+Session state stays at the gateway (settings, prepared-statement names, sequence caches),
+with changes returned by the executor and applied with savepoint semantics; portals live on the
+executor. A statement is resent only after an explicit refusal before it ran; an ambiguous
+failure of a write or `COMMIT` returns `08007` or a connection error, never a retry. A
+transaction aborts when its forwarding stream is lost. Details:
+[routing](design/routing-and-scale-out.md) §1.2.
+
 **Reopen if:** the M3 benchmark in [routing](design/routing-and-scale-out.md) §7 shows
-execute-at-gateway within 10% of forwarding at p99 on the FK-heavy ORM workload.
+execute-at-gateway within 10% of forwarding at p99 on the FK-heavy ORM workload, or the leader
+of a group breaks OQ-4's 2× victim-p99 bound because it executes every database's SQL.
 
 ### OQ-24: a proxy tier (pgprox, TiProxy, ODP)
 
@@ -440,7 +451,9 @@ because session state lives in the gateway). Every node runs it by default; a de
 it on its own node pool so client connections survive database node deploys. A gateway's own
 restart drains sessions at transaction boundaries with `57P01`. pgprox's connection-cap
 machinery is not needed (a session is a few-KB task); its `pgprox-proto`, `pgprox-auth`,
-`pgprox-tls` and `pgprox-testkit` crates (Apache-2.0, same owner) and routing ideas are reused.
+`pgprox-tls` and `pgprox-testkit` crates (Apache-2.0, same owner) and routing ideas are reused;
+`pgprox-proto` replaces `pgwire` as the wire-protocol codec (sans-I/O, fuzzed, frames COPY and
+the extended protocol, never parses `DataRow`).
 
 **Evidence:** pgprox docs and crates `[code]`; TiProxy's session migration, its blockers and its
 stated costs (extra hop, CPU, cross-zone traffic) `[src]`; ODP's leader routing `[src]`
@@ -469,38 +482,51 @@ one group's leader can commit) and still matters to customers.
 
 ### OQ-26: placing a large database's data
 
-**Decision:** Postgres declarative partitioning is the placement control. Tables partitioned by
-`HASH` on the same key type and modulus form a colocation group whose partition *i* shares a
-bucket; unpartitioned tables stay with the anchor bucket; `RANGE` and `LIST` partitions place
-independently. No reference tables (a copy per group) in v1. A database spreads over groups on
-**throughput** (more than 70% of a group's log bandwidth or leader CPU for 10 minutes), capped by
-`max_groups_per_database` (64), never on size alone.
+**Decision:** Postgres declarative partitioning is the placement control, and the colocation
+unit is the **txlog group**, not the bucket (1PC needs only the same group). Tables partitioned by
+`HASH` with the same partition key types and operator classes form a colocation set whose
+partitions with equal `(modulus, remainder)` share a group; the modulus caps the spread, so a
+modulus of 64 to 256 is advised, and sub-partitioning spreads one partition further.
+Unpartitioned tables stay in the anchor group; `RANGE` and `LIST` partitions place
+independently. **Reference tables are a v1 table setting** (`replicate = all_groups`): a copy in
+every group, writes by 2PC across them, foreign-key checks local. A database spreads over groups
+on **throughput** (more than 60% of a group's log bandwidth or leader CPU for 10 minutes, below
+the ~67% AZ-loss headroom), capped by `max_groups_per_database` (64), never on size alone.
 
 **Evidence**
-- Aurora Limitless's collocated tables and Citus's colocation make shard-key joins and
-  transactions single-shard `[src]`/`[mem]`.
+- Aurora Limitless's collocated and reference tables `[src]`, Citus's colocation `[mem]`.
+- A foreign-key check holds a `KEY SHARE` lock on the referenced row until commit
+  ([ACID](design/acid.md) §3), so a foreign key from a spread partition to a table in another
+  group makes every insert a two-group transaction unless the target is replicated `[design]`.
 - OceanBase's lesson: participants per log stream, not per partition, kept commits at ~60 ms
   instead of 7.5 s at 10,000 participants `[src, research/oceanbase.md]`.
-- Data is on S3, so a group's limit is its log and CPU, not its bytes `[design]`.
-- Reading another group's bucket costs one in-AZ hop to its zone replica, cheaper than a k-way
-  2PC on every write of a copied table `[est]`.
+- Data is on S3, so a group's limit is its log and CPU, not its bytes `[design]`; the 67%
+  headroom is [AZ safety](design/az-safety-and-reliability.md) §4 `[design]`.
 
-**Reopen if:** M4's TPC-C with hash colocation shows more than 15% of transactions in 2PC, or a
-customer schema's small-table joins dominate cross-group reads.
+**Reopen if:** M4's TPC-C with hash colocation and `item` replicated shows more than 15% of
+transactions in 2PC, or the foreign-key-heavy schema's 2PC rate stays above 15% after its small
+targets are replicated.
 
 ### OQ-27: distributed queries
 
-**Decision:** v1 plans split into leaf fragments pushed to each bucket's executor (scan, filters
-with zone maps, projection, partial aggregates, top-N, limit, colocated joins) and a root that
-merges. Non-colocated joins are batched lookup joins or gather-and-join within the memory budget
-with NVMe spill. Read-only fragments run on zone replicas in the root's AZ at one ReadIndex(t)
-timestamp; fragments of read-write transactions run on leaders. Fan-out is capped by
-`max_query_fanout` (256, excess queued); memory, timeouts and cancel cover every fragment.
-Hash-repartition exchanges are not in v1.
+**Decision:** v1 plans split into **one leaf fragment per group** (scan, filters with zone maps,
+projection, partial aggregates, top-N, limit, joins inside a colocation set or with reference
+tables) and a root that merges. Non-colocated joins are batched lookup joins or gather-and-join
+within the memory budget with NVMe spill. Read-only, non-serializable queries run their root and
+fragments on zone replicas in the client's AZ, at one timestamp *t* no lower than ClockBound's
+latest time, registered by ReadIndex(t) with every group; read-write and serializable queries run
+fragments on leaders (OQ-22). Fan-out is capped by `max_query_fanout` (64, equal to the spread
+cap); memory, timeouts and cancel cover every fragment. Hash-repartition exchanges are not in v1.
+Statements of a multi-group transaction that target one group are forwarded to that group's
+leader; the coordinator is the leader of the first write's group; a participant whose
+coordinator is silent for 10 s logs a durable abort before releasing locks.
 
-**Evidence:** Citus and Aurora Limitless push down per-shard work and merge at a router
-`[src]`/`[mem]`; TiDB's shuffle joins arrived with its columnar MPP engine `[mem]`; pscale's
-budget rule (OQ-4) forbids unbounded per-query memory in a shared process.
+**Evidence:** Aurora Limitless's router runs distributed transactions with "an optimized
+two-phase commit protocol if needed, and time-based Multi Version Concurrency Control" `[src]`;
+Citus pushes down per-shard work and merges `[mem]`; ODP routes a transaction's statements to
+different servers with a coordinator for `BEGIN`/`COMMIT` `[src]`; TiDB's shuffle joins arrived
+with its columnar MPP engine `[mem]`; pscale's budget rule (OQ-4) forbids unbounded per-query
+memory in a shared process `[design]`.
 
 **Reopen if:** in M6, TPC-H at SF 10 on a spread database gathers more than 1 GiB at the root
 for more than 3 of its 22 queries, or spills make them more than 10× slower than single-group.
@@ -508,13 +534,16 @@ for more than 3 of its 22 queries, or spills make them more than 10× slower tha
 ### OQ-28: leader placement for forwarded writes
 
 **Decision:** a dedicated database may set `leader_az`; placement prefers that AZ for the
-leaders of its groups. Follow-the-writes (move the leader to an AZ that originates more than 60%
-of the group's writes over 10 minutes, 30 minute hold-down) is a group setting, **on** for
-groups whose load is mostly one dedicated database and **off** for pooled groups.
+leaders of its groups, and follow-the-writes is off for them. Follow-the-writes (move the leader
+to an AZ that originates more than 60% of the group's writes over 10 minutes, 30 minute
+hold-down) is a group setting, **on** for groups whose load is mostly one dedicated database
+and **off** for pooled groups. Both yield to a cap of 40% of a cell's group leaders in any AZ.
+Moves are planned leadership transfers that drain, so they abort nothing.
 
-**Evidence:** CockroachDB lease preferences and Spanner leader regions `[mem]`; pgprox's
-ADR 0043 simulation saw a zone preference oscillate under shifting load `[code]`; a pooled
-group's writes come from every AZ, so a move wins little `[est]`.
+**Evidence:** CockroachDB lease preferences and Spanner leader regions `[mem]`; a pooled group's
+writes come from every AZ, so a move wins little `[est]`; the per-AZ cap keeps leader CPU within
+the AZ-loss headroom of [AZ safety](design/az-safety-and-reliability.md) §4 `[design]`; planned
+moves drain as in [ACID](design/acid.md) §4.2 `[design]`.
 
 **Reopen if:** M7's game days show leader moves more often than once an hour per group, or
 pooled groups with a dominant AZ (over 60% of writes) are common in real traffic.
