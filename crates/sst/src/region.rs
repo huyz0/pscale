@@ -12,10 +12,20 @@ use crate::error::{Error, Result};
 
 const ENTRY: usize = 16;
 
-/// Builds a region page from `(object offset, plaintext)` pairs in offset order.
-pub fn encode(parts: &[(u64, &[u8])]) -> Vec<u8> {
+/// The largest region page: a 64 KiB region whose partitions decompress past this is refused.
+pub const MAX_PAGE: usize = 16 * 1024 * 1024;
+
+/// Builds a region page from `(object offset, plaintext)` pairs in offset order, refusing one
+/// over [`MAX_PAGE`].
+pub fn encode(parts: &[(u64, &[u8])]) -> Result<Vec<u8>> {
     let head = 4 + parts.len() * ENTRY;
-    let total = head + parts.iter().map(|p| p.1.len()).sum::<usize>();
+    let total = parts
+        .iter()
+        .try_fold(head, |t, p| t.checked_add(p.1.len()))
+        .filter(|&t| t <= MAX_PAGE)
+        .ok_or(Error::TooLarge(
+            "a metadata region that decodes past 16 MiB",
+        ))?;
     let mut out = Vec::with_capacity(total);
     out.extend_from_slice(&(parts.len() as u32).to_le_bytes());
     let mut at = head as u32;
@@ -28,7 +38,7 @@ pub fn encode(parts: &[(u64, &[u8])]) -> Vec<u8> {
     for (_, p) in parts {
         out.extend_from_slice(p);
     }
-    out
+    Ok(out)
 }
 
 /// A parsed region page, borrowing its bytes.
@@ -95,7 +105,7 @@ mod tests {
 
     #[test]
     fn pages_find_each_part_by_offset() {
-        let page = encode(&[(100, b"idx"), (140, b"filter"), (200, b"section")]);
+        let page = encode(&[(100, b"idx"), (140, b"filter"), (200, b"section")]).unwrap();
         let v = RegionView::parse(&page).unwrap();
         assert_eq!(v.get(100), Some(&b"idx"[..]));
         assert_eq!(v.get(140), Some(&b"filter"[..]));
@@ -105,5 +115,10 @@ mod tests {
         assert!(RegionView::parse(&page[..page.len() - 1]).is_err());
         assert!(RegionView::parse(&[0, 0, 0, 0]).is_err());
         assert!(RegionView::parse(&[1]).is_err());
+        let big = vec![0u8; MAX_PAGE / 2];
+        assert!(matches!(
+            encode(&[(1, &big), (2, &big), (3, b"s")]),
+            Err(Error::TooLarge(_))
+        ));
     }
 }

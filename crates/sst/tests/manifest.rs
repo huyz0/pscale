@@ -47,8 +47,8 @@ fn universe() -> Vec<Vec<u8>> {
     out
 }
 
-fn entry(id: u128, level: u8, seq: u64, clip: &KeyRange, meta: SstMeta) -> SstEntry {
-    SstEntry::new(id, level, seq, clip, meta, keys()).unwrap()
+fn entry(level: u8, seq: u64, clip: &KeyRange, meta: SstMeta) -> SstEntry {
+    SstEntry::new(level, seq, clip, meta, keys()).unwrap()
 }
 
 proptest! {
@@ -66,7 +66,7 @@ proptest! {
     ) {
         let mut set = SstSet::default();
         for (i, (rows, tombs, level, clip)) in specs.iter().enumerate() {
-            set.ssts.push(entry(i as u128 * 7, *level, i as u64, clip, sst(rows, tombs)));
+            set.ssts.push(entry(*level, i as u64, clip, sst(rows, tombs)));
         }
         set.add_drop(&KeyRange::new(&key(DB, &[1]), &key(DB, &[2])), drop_ts, keys()).unwrap();
         set.add_heat(&range, 3, keys()).unwrap();
@@ -99,7 +99,7 @@ proptest! {
 #[test]
 fn levels_and_l0_order_decide_age() {
     let m = sst(&[(key(DB, b"a"), 1, Kind::Put, vec![])], &[]);
-    let e = |level, seq| entry(0, level, seq, &KeyRange::all(), m.clone());
+    let e = |level, seq| entry(level, seq, &KeyRange::all(), m.clone());
     assert!(e(0, 1).older_than(&e(0, 2)) && !e(0, 2).older_than(&e(0, 1)));
     assert!(e(1, 9).older_than(&e(0, 1)) && e(2, 0).older_than(&e(1, 0)));
     assert!(
@@ -131,7 +131,7 @@ fn sets_refuse_what_exceeds_their_bounds() {
     let (wide, _) = build(&rows, &[], WriterOptions::default());
     let big = SstSet {
         ssts: (0..120)
-            .map(|i| entry(i, 1, 0, &KeyRange::all(), wide.clone()))
+            .map(|_| entry(1, 0, &KeyRange::all(), wide.clone()))
             .collect(),
         ..SstSet::default()
     };
@@ -191,8 +191,8 @@ fn key_granular_ranges_are_sealed_and_opaque_when_revoked() {
     let clip_b = KeyRange::new(&long(DB + 1, "a"), &long(DB + 1, "z"));
     let mut set = SstSet {
         ssts: vec![
-            SstEntry::new(1, 1, 0, &clip_a, m.clone(), &ring).unwrap(),
-            SstEntry::new(1, 1, 0, &clip_b, m.clone(), &ring).unwrap(),
+            SstEntry::new(1, 0, &clip_a, m.clone(), &ring).unwrap(),
+            SstEntry::new(1, 0, &clip_b, m.clone(), &ring).unwrap(),
         ],
         ..SstSet::default()
     };
@@ -216,9 +216,10 @@ fn key_granular_ranges_are_sealed_and_opaque_when_revoked() {
     assert_eq!(opaque.heat[0].range.plain.as_ref(), Some(&clip_b));
     assert_eq!(opaque.drops[0].range.plain, None);
     assert!(
-        !opaque.dropped(&long(DB, "d5"), 1),
-        "an opaque drop hides nothing"
+        opaque.dropped(&long(DB, "d5"), 1),
+        "an opaque drop fails closed"
     );
+    assert!(!opaque.dropped(&long(DB + 1, "d5"), 1));
     // The opaque clip still bounds the entry by its ids.
     let ids = opaque.ssts[0].clip.bounds();
     assert!(ids.contains(&long(DB, "aaaa-secret-left")) && !ids.contains(&key(DB + 1, b"")));
@@ -230,13 +231,13 @@ fn key_granular_ranges_are_sealed_and_opaque_when_revoked() {
 
     let across = KeyRange::new(&long(DB, "a"), &long(DB + 1, "a"));
     assert!(matches!(
-        SstEntry::new(1, 1, 0, &across, m.clone(), &ring),
+        SstEntry::new(1, 0, &across, m.clone(), &ring),
         Err(Error::TooLarge(_))
     ));
     // Ending exactly at the next database's first key stays in one database.
     ring.grant(DB);
     let to_next = KeyRange::new(&long(DB, "a"), &(DB + 1).to_be_bytes());
-    assert!(SstEntry::new(1, 1, 0, &to_next, m, &ring).is_ok());
+    assert!(SstEntry::new(1, 0, &to_next, m, &ring).is_ok());
 }
 
 /// AC-30: a pinned entry of a revoked database keeps only its rows, under its id range, beside
@@ -249,13 +250,12 @@ fn pinned_entries_and_whole_database_drops() {
         .map(|&db| (key(db, b"k"), 5, Kind::Put, b"v".to_vec()))
         .collect();
     let (m, _) = build_with(&ring, 3, &rows, &[], WriterOptions::default());
-    let whole = SstEntry::new(3, 1, 0, &KeyRange::all(), m, &ring).unwrap();
+    let whole = SstEntry::new(1, 0, &KeyRange::all(), m, &ring).unwrap();
     let pinned = whole.pin(DB + 1).unwrap();
     assert_eq!(pinned.meta.dbs.len(), 1);
     assert_eq!(pinned.meta.dbs[0].db_id, DB + 1);
     assert!(whole.pin(DB + 9).is_none());
     let rest = SstEntry::new(
-        3,
         1,
         0,
         &KeyRange::new(&key(DB + 2, b""), &key(DB + 3, b"")),
@@ -315,6 +315,30 @@ fn unclipped_ranges_and_foreign_sets() {
     long.push(0);
     let mut env = Vec::new();
     pscale_sst::codec::seal(&mut env, &long, Codec::None, &mut Vec::new());
+    assert!(matches!(
+        SstSet::decode(&env, keys()),
+        Err(Error::Corrupt(_))
+    ));
+}
+
+/// An entry whose id is not its directory's SST is refused: a set cannot point one SST's name at
+/// another's directory.
+#[test]
+fn an_entry_naming_another_ssts_directory_is_refused() {
+    let m = sst(&[(key(DB, b"a"), 1, Kind::Put, vec![])], &[]);
+    let set = SstSet {
+        ssts: vec![entry(1, 0, &KeyRange::all(), m)],
+        ..SstSet::default()
+    };
+    assert_eq!(set.ssts[0].id, SST_ID);
+    let enc = set.encode().unwrap();
+    let mut p = pscale_sst::codec::open(&enc, 1 << 20)
+        .unwrap()
+        .bytes()
+        .to_vec();
+    p[2] ^= 1; // version, count, then the entry's id
+    let mut env = Vec::new();
+    pscale_sst::codec::seal(&mut env, &p, Codec::None, &mut Vec::new());
     assert!(matches!(
         SstSet::decode(&env, keys()),
         Err(Error::Corrupt(_))

@@ -84,9 +84,8 @@ fn long(rest: &str) -> Vec<u8> {
 fn set(meta: &SstMeta) -> SstSet {
     let mut set = SstSet {
         ssts: vec![
-            SstEntry::new(FIXTURE_ID, 0, 9, &KeyRange::all(), meta.clone(), keys()).unwrap(),
+            SstEntry::new(0, 9, &KeyRange::all(), meta.clone(), keys()).unwrap(),
             SstEntry::new(
-                42,
                 1,
                 0,
                 &KeyRange::new(&long("a"), &long("m")),
@@ -182,7 +181,7 @@ fn directory(m: &SstMeta) -> Vec<u8> {
 #[test]
 fn the_v2_sst_fixture_decodes_and_is_reproduced() {
     let bytes = Bytes::from(fixture("sst-v2.bin"));
-    let meta = pollster::block_on(reader::open(&mem(&bytes), keys())).unwrap();
+    let meta = pollster::block_on(reader::open(&mem(&bytes), keys(), FIXTURE_ID)).unwrap();
     assert_eq!(meta.dbs.len(), 2);
     assert_eq!(
         answers(&meta, bytes.clone()),
@@ -223,6 +222,7 @@ fn the_v2_sst_set_fixture_decodes_and_is_reproduced() {
     let meta = pollster::block_on(reader::open(
         &mem(&Bytes::from(fixture("sst-v2.bin"))),
         keys(),
+        FIXTURE_ID,
     ))
     .unwrap();
     let back = SstSet::decode(&bytes, keys()).unwrap();

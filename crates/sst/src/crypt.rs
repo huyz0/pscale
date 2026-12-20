@@ -92,8 +92,12 @@ impl Place {
     }
 }
 
+/// Receives a section's compressed plaintext before it is sealed (the content digest).
+pub type PlainSink<'a> = &'a mut dyn FnMut(&[u8]);
+
 /// Seals `payload` as a section appended to `out`: compressed with `codec` when that saves at
-/// least 1/8, then encrypted under `cipher` bound to `place`, then CRC32C'd. `scratch` is reused.
+/// least 1/8, then encrypted under `cipher` bound to `place`, then CRC32C'd. `digest`, if any,
+/// sees the compressed plaintext (`payload ‖ codec`) before it is sealed. `scratch` is reused.
 pub fn seal_section(
     out: &mut Vec<u8>,
     payload: &[u8],
@@ -101,9 +105,13 @@ pub fn seal_section(
     scratch: &mut Vec<u8>,
     cipher: &dyn Cipher,
     place: &Place,
+    digest: Option<PlainSink<'_>>,
 ) -> Result<()> {
     let start = out.len();
     codec::compress(out, payload, codec, scratch);
+    if let Some(d) = digest {
+        d(&out[start..]);
+    }
     let (nonce, tag) = cipher.seal(&place.aad(), &mut out[start..])?;
     out.extend_from_slice(&tag);
     out.extend_from_slice(&nonce);
@@ -176,7 +184,16 @@ mod tests {
         let payload: Vec<u8> = (0..3000u32).map(|i| (i % 11) as u8).collect();
         for codec in [Codec::None, Codec::Lz4, Codec::Zstd] {
             let mut env = Vec::new();
-            seal_section(&mut env, &payload, codec, &mut Vec::new(), &*c, &place(100)).unwrap();
+            seal_section(
+                &mut env,
+                &payload,
+                codec,
+                &mut Vec::new(),
+                &*c,
+                &place(100),
+                None,
+            )
+            .unwrap();
             assert!(crc_ok(&env));
             assert_eq!(
                 open_section(&env, 1 << 20, &*c, &place(100)).unwrap(),
@@ -215,6 +232,7 @@ mod tests {
             &mut Vec::new(),
             &*c,
             &place(0),
+            None,
         )
         .unwrap();
         let n = env.len();
@@ -241,6 +259,7 @@ mod tests {
                 &mut Vec::new(),
                 &*c,
                 &place(0),
+                None,
             )
             .unwrap();
             assert!(open_section(&env, 100, &*c, &place(0)).is_err());

@@ -100,14 +100,14 @@ fn equal_inputs_give_identical_directories_and_digests() {
             (k, 4, Kind::Put, v[..(i as usize % 184)].to_vec())
         })
         .collect();
-    let other = TestKeys::new();
+    let (one, other) = (TestKeys::with_seed(1), TestKeys::with_seed(2));
     for codec in [Codec::None, Codec::Lz4, Codec::Zstd] {
         let opts = WriterOptions {
             codec,
             prefix_lens: vec![11],
             ..WriterOptions::default()
         };
-        let (m1, a, d1) = build_digest(keys(), SST_ID, &rows, &[], opts.clone());
+        let (m1, a, d1) = build_digest(&one, SST_ID, &rows, &[], opts.clone());
         let (m2, b, d2) = build_digest(&other, SST_ID, &rows, &[], opts);
         let (mut p1, mut p2) = (Vec::new(), Vec::new());
         m1.encode_directory(&mut p1);

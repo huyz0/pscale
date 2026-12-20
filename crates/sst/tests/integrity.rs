@@ -16,7 +16,7 @@ use pscale_sst::{KeyRange, Kind, RangeTombstone, Result, Sst};
 fn read_all(bytes: Bytes, probes: &[Vec<u8>]) -> Result<(Vec<Lookup>, Vec<merge::Version>)> {
     pollster::block_on(async {
         let obj = mem(&bytes);
-        let m = reader::open(&obj, keys()).await?;
+        let m = reader::open(&obj, keys(), SST_ID).await?;
         let sst = Sst::new(&m, keys());
         let mut lookups = Vec::new();
         for k in probes {

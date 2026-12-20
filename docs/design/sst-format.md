@@ -38,7 +38,7 @@ approves) and stored after the tag; one SST key seals far fewer than 2³² secti
 of associated data are
 
 ```
-"PSST" ‖ version: u32 (2) ‖ sst_id: u128be ‖ db_id: u64be ‖ key_version: u32 ‖ kind: u8 ‖ offset: u64be
+"PSST" ‖ version: u32be (2) ‖ sst_id: u128be ‖ db_id: u64be ‖ key_version: u32be ‖ kind: u8 ‖ offset: u64be
 ```
 
 where `kind` is 1 data block, 2 index partition, 3 filter partition, 4 database section. A section
@@ -228,7 +228,7 @@ bound := id: bytes (≤ 16: db_id ‖ table_id)  rest: bytes (empty, or key_vers
 `seq` orders L0 (higher is newer); drops are `DROP TABLE` and `DROP DATABASE` ranges; every key
 splits into an id prefix of at most 16 bytes, in clear, and the rest of the key, sealed as
 `key_version ‖ ciphertext ‖ tag ‖ nonce` under `HKDF(DEK, "range")` of the prefix's database at
-that key version, with associated data `"PSRG" ‖ db_id ‖ key_version ‖ role: u8 ‖ id`, where role is
+that key version, with associated data `"PSRG" ‖ db_id: u64be ‖ key_version: u32be ‖ role: u8 ‖ id`, where role is
 1 clip start, 2 clip end, 3 drop start, 4 drop end, 5 heat start, 6 heat end, 7 SST range start,
 8 SST range end. A bound is sealed once, when it is created, and its bytes are carried through
 every later encode, so manifest rewrites seal nothing. So clips (a split by primary-key range), drops and heat hints keep key

@@ -8,7 +8,7 @@
 use crate::block::{BlockBuilder, TARGET_BLOCK};
 use crate::bound::db_of;
 use crate::codec::{Codec, put_varint};
-use crate::crypt::{Cipher, Keyring, Place, SectionKind};
+use crate::crypt::{self, Cipher, Keyring, Place, SectionKind};
 use crate::entry::{self, EntryRef, Kind, MAX_KEY, RangeTombstone, cmp_entry};
 use crate::error::{Error, Result};
 use crate::index::{BlockMeta, FLAG_CONTINUES, Handle};
@@ -102,7 +102,6 @@ pub struct SstWriter<'k, W: Write, Z: ZoneExtractor> {
     open: OpenBlock,
     sealed: Vec<u8>,
     scratch: Vec<u8>,
-    plain: Vec<u8>,
     col_buf: Vec<u8>,
     part: Vec<u8>,
     part_offsets: Vec<u32>,
@@ -175,7 +174,6 @@ impl<'k, W: Write, Z: ZoneExtractor> SstWriter<'k, W, Z> {
             block: BlockBuilder::new(),
             sealed: Vec::new(),
             scratch: Vec::new(),
-            plain: Vec::new(),
             col_buf: Vec::with_capacity(if ncols > 0 { 64 } else { 0 }),
             part: Vec::new(),
             part_offsets: Vec::new(),
@@ -212,7 +210,6 @@ impl<'k, W: Write, Z: ZoneExtractor> SstWriter<'k, W, Z> {
         self.block.size()
             + self.sealed.capacity()
             + self.scratch.capacity()
-            + self.plain.capacity()
             + self.part.capacity()
             + self.part_offsets.capacity() * 4
             + self.ribbon.held()
@@ -345,18 +342,18 @@ impl<'k, W: Write, Z: ZoneExtractor> SstWriter<'k, W, Z> {
             offset: self.offset,
         };
         let cipher = Arc::clone(&d.cipher);
-        self.plain.clear();
-        crate::codec::compress(&mut self.plain, payload, codec, &mut self.scratch);
-        if let Some(sink) = self.digest.as_mut() {
-            sink(&self.plain);
-        }
         self.sealed.clear();
-        let (nonce, tag) = cipher.seal(&place.aad(), &mut self.plain)?;
-        self.sealed.extend_from_slice(&self.plain);
-        self.sealed.extend_from_slice(&tag);
-        self.sealed.extend_from_slice(&nonce);
-        let crc = crate::codec::crc32c(&[&self.sealed]);
-        self.sealed.extend_from_slice(&crc.to_le_bytes());
+        crypt::seal_section(
+            &mut self.sealed,
+            payload,
+            codec,
+            &mut self.scratch,
+            &*cipher,
+            &place,
+            self.digest
+                .as_deref_mut()
+                .map(|d| d as &mut dyn FnMut(&[u8])),
+        )?;
         let sealed = std::mem::take(&mut self.sealed);
         let r = self.write(&sealed);
         self.sealed = sealed;

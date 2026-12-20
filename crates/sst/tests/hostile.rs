@@ -32,13 +32,13 @@ fn a_footer_whose_handle_wraps_is_refused() {
         offset: u64::MAX - 835,
         len: 1000,
     };
-    assert!(pollster::block_on(reader::open(&with_footer(200, top, 200), keys())).is_err());
+    assert!(pollster::block_on(reader::open(&with_footer(200, top, 200), keys(), SST_ID)).is_err());
     let past = Handle {
         offset: 100,
         len: 1_000_000,
     };
     let obj = with_footer(200, past, 1_000_136);
-    assert!(pollster::block_on(reader::open(&obj, keys())).is_err());
+    assert!(pollster::block_on(reader::open(&obj, keys(), SST_ID)).is_err());
 }
 
 /// A real SST of three databases.
@@ -242,7 +242,17 @@ fn the_writer_refuses_what_its_reader_would_refuse() {
     w.add_tombstone(max).unwrap();
     let (m, out) = w.finish().unwrap();
     let obj = Uncached(MemObject(Bytes::from(out)));
-    assert_eq!(pollster::block_on(reader::open(&obj, keys())).unwrap(), m);
+    assert_eq!(
+        pollster::block_on(reader::open(&obj, keys(), SST_ID)).unwrap(),
+        m
+    );
+    assert!(
+        matches!(
+            pollster::block_on(reader::open(&obj, keys(), SST_ID + 1)),
+            Err(Error::Corrupt(_))
+        ),
+        "an object holding another SST"
+    );
     let got = pollster::block_on(Sst::new(&m, keys()).get(&obj, &key(DB, b"q"), 5)).unwrap();
     assert_eq!(got, pscale_sst::Lookup::Deleted { ts: 1, range: true });
 
@@ -320,7 +330,7 @@ fn a_directory_that_disagrees_with_its_footer_or_is_huge_is_refused() {
     v.extend_from_slice(&meta::footer(moved, len + 1));
     let obj = Uncached(MemObject(Bytes::from(v)));
     assert!(matches!(
-        pollster::block_on(reader::open(&obj, keys())),
+        pollster::block_on(reader::open(&obj, keys(), SST_ID)),
         Err(Error::Corrupt(_))
     ));
     let huge = Handle {
@@ -329,7 +339,7 @@ fn a_directory_that_disagrees_with_its_footer_or_is_huge_is_refused() {
     };
     let obj = with_footer(4096, huge, 100 + 3 * 1024 * 1024 + FOOTER_LEN as u64);
     assert!(matches!(
-        pollster::block_on(reader::open(&obj, keys())),
+        pollster::block_on(reader::open(&obj, keys(), SST_ID)),
         Err(Error::TooLarge(_))
     ));
     let sst = Sst::new(&m, keys());

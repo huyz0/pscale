@@ -9,7 +9,7 @@ times are that machine's and provisional. `scripts/gate.sh` printed "gate: ok", 
 - AC-23: `ribbon_filters_meet_their_rate_and_size` at 10⁴, 10⁵ and 10⁶ keys and prefixes.
 - AC-24: `partitions_top_index_and_writer_memory_stay_bounded_at_64_mib` (partitions ≤ 64 KiB, the section ≤ 4 KiB, a directory row ≤ 48 B).
 - AC-25: `a_small_database_reads_in_two`, `a_large_database_reads_in_three` and `a_newer_range_tombstone_hides_an_older_sst_version`, counting reads and rounds.
-- AC-26: `open_reads_one_suffix_or_two_reads` (600 databases take the second read) and `directories_round_trip_and_check_their_mac`.
+- AC-26: `open_reads_one_suffix_or_two_reads` (600 databases take the second read), `directories_round_trip_and_check_their_mac`, and `the_writer_refuses_what_its_reader_would_refuse` (an object holding another SST id is refused).
 - AC-27: `full_scans_coalesce_into_few_bounded_reads`, `a_large_database_scans_its_index_in_windows`, `coalescing_merges_small_gaps_and_caps_reads` and `windows_are_clamped`.
 - AC-28: `zone_skipping_scans_equal_the_model`, 128 cases of an L1 and two L0 SSTs over two databases with clips, overwrites, deletes and range tombstones.
 - AC-29: `blocks_newer_than_the_snapshot_are_not_fetched`.
@@ -21,7 +21,7 @@ times are that machine's and provisional. `scripts/gate.sh` printed "gate: ok", 
 - AC-35: `the_v2_sst_fixture_decodes_and_is_reproduced`, `the_v2_sst_set_fixture_decodes_and_is_reproduced` and `the_v1_ribbon_fixture_answers_and_is_reproduced` (the Ribbon filter did not change).
 - AC-36: `sections_open_only_intact_and_in_their_own_place` (every third byte of every section with its CRC fixed up; five kinds of move; another database's or SST's key) and `no_plaintext_window_shows_in_the_object_or_the_manifest`, with its control.
 - AC-37: `a_revoked_database_reads_as_revoked_and_the_others_as_the_model`, small and large databases, gets and scans.
-- AC-38: `equal_inputs_give_identical_directories_and_digests` (two keyrings, disjoint nonces), `the_writer_refuses_what_its_reader_would_refuse` and `key_granular_ranges_are_sealed_and_opaque_when_revoked`.
+- AC-38: `equal_inputs_give_identical_directories_and_digests` (two keyrings on different nonce seeds; passes alone and in its binary), `the_writer_refuses_what_its_reader_would_refuse` and `key_granular_ranges_are_sealed_and_opaque_when_revoked`.
 - AC-39: `cargo bench -p pscale-sst -- --warm-up-time 1 --measurement-time 3`: `read/get_decoded` 1.93 µs (budget 2.45 µs), `read/open_sealed_32k` 3.90 µs (budget 25 µs).
 
 Other benchmarks, same run, provisional: `block/seek_32k` 262 ns, `block/iter_32k` 2.56 µs

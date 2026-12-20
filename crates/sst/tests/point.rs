@@ -302,7 +302,10 @@ fn open_reads_one_suffix_or_two_reads() {
         .collect();
     let (m, bytes) = build(&rows, &[], WriterOptions::default());
     let obj = object(&bytes);
-    assert_eq!(pollster::block_on(reader::open(&obj, keys())).unwrap(), m);
+    assert_eq!(
+        pollster::block_on(reader::open(&obj, keys(), SST_ID)).unwrap(),
+        m
+    );
     assert_eq!(obj.0.counts().rounds, 1);
     assert!(obj.0.counts().largest <= 16 * 1024);
     // 600 databases: a directory over 16 KiB.
@@ -311,7 +314,7 @@ fn open_reads_one_suffix_or_two_reads() {
         .collect();
     let (big, bytes) = build(&rows, &[], WriterOptions::default());
     let obj = object(&bytes);
-    let opened = pollster::block_on(reader::open(&obj, keys())).unwrap();
+    let opened = pollster::block_on(reader::open(&obj, keys(), SST_ID)).unwrap();
     assert_eq!(opened, big);
     assert_eq!(
         obj.0.counts().rounds,
@@ -322,11 +325,11 @@ fn open_reads_one_suffix_or_two_reads() {
     let (tiny, bytes) = build(&[], &[], WriterOptions::default());
     let obj = object(&bytes);
     assert_eq!(
-        pollster::block_on(reader::open(&obj, keys())).unwrap(),
+        pollster::block_on(reader::open(&obj, keys(), SST_ID)).unwrap(),
         tiny
     );
     let short = Uncached(MemObject(Bytes::from_static(b"short")));
-    assert!(pollster::block_on(reader::open(&short, keys())).is_err());
+    assert!(pollster::block_on(reader::open(&short, keys(), SST_ID)).is_err());
 }
 
 /// Prefix filters answer for whole prefixes, and other lengths are never ruled out.

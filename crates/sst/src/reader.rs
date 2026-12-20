@@ -28,7 +28,8 @@ pub enum Lookup {
     Found {
         /// Its commit timestamp.
         ts: u64,
-        /// The row bytes, sharing the block's buffer.
+        /// The row bytes, copied out of the block's page so that no page outlives the read
+        /// (a revoked page is freed once its last reader drops it).
         value: Bytes,
     },
     /// The newest event at or below the read timestamp deletes the key.
@@ -54,10 +55,11 @@ impl Lookup {
     }
 }
 
-/// Opens an SST from the object alone: one suffix read, two if the directory is larger than
-/// the suffix. The directory's MAC is checked. Large databases' extras are not in the object's
-/// directory; their sections are read when first touched.
-pub async fn open<S: Sections>(src: &S, keys: &dyn Keyring) -> Result<SstMeta> {
+/// Opens SST `sst_id` from the object alone: one suffix read, two if the directory is larger
+/// than the suffix. The directory's MAC is checked, and so is that it names `sst_id` (another
+/// SST of the bucket put in its place is refused). Large databases' extras are not in the
+/// object's directory; their sections are read when first touched.
+pub async fn open<S: Sections>(src: &S, keys: &dyn Keyring, sst_id: u128) -> Result<SstMeta> {
     let tail = src.read_suffix(OPEN_SUFFIX).await?;
     if tail.len() < FOOTER_LEN {
         return Err(Error::Corrupt("object shorter than a footer"));
@@ -76,6 +78,9 @@ pub async fn open<S: Sections>(src: &S, keys: &dyn Keyring) -> Result<SstMeta> {
             SstMeta::open_directory(page[0].as_ref(), keys)?
         }
     };
+    if m.sst_id != sst_id {
+        return Err(Error::Corrupt("the object holds another SST"));
+    }
     if m.object_len != object_len {
         return Err(Error::Corrupt(
             "directory and footer disagree on the length",
@@ -161,7 +166,7 @@ fn region_decoder<'a>(
             section::page(sec_plain, row.meta_start, sh.offset)?,
         ));
         let refs: Vec<(u64, &[u8])> = parts.iter().map(|(o, p)| (*o, p.as_slice())).collect();
-        Ok(region::encode(&refs))
+        region::encode(&refs)
     }
 }
 

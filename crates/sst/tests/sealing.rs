@@ -190,7 +190,7 @@ fn no_plaintext_window_shows_in_the_object_or_the_manifest() {
     let mut set = SstSet::default();
     let clip = KeyRange::new(&rows[10].0, &rows[200].0);
     set.ssts
-        .push(SstEntry::new(1, 1, 0, &clip, m.clone(), keys()).unwrap());
+        .push(SstEntry::new(1, 0, &clip, m.clone(), keys()).unwrap());
     set.add_heat(&KeyRange::new(&rows[20].0, &rows[30].0), 1, keys())
         .unwrap();
     set.add_drop(&KeyRange::new(&rows[40].0, &rows[50].0), 9, keys())
@@ -283,7 +283,7 @@ fn a_revoked_database_reads_as_revoked_and_the_others_as_the_model() {
         let before = reads(&m, &bytes, &ring, DB + 1, &probes(DB + 1)).unwrap();
         ring.revoke(DB + 1);
         let obj = mem(&bytes);
-        let opened = pollster::block_on(reader::open(&obj, &ring)).unwrap();
+        let opened = pollster::block_on(reader::open(&obj, &ring, 77)).unwrap();
         let (mut d1, mut d2) = (Vec::new(), Vec::new());
         opened.encode_directory(&mut d1);
         m.encode_directory(&mut d2);

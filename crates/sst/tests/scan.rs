@@ -97,7 +97,7 @@ fn pred() -> impl Strategy<Value = ZonePred> {
 }
 
 fn entry(meta: SstMeta, level: u8, seq: u64, clip: &KeyRange) -> SstEntry {
-    SstEntry::new(u128::from(seq) + 1, level, seq, clip, meta, keys()).unwrap()
+    SstEntry::new(level, seq, clip, meta, keys()).unwrap()
 }
 
 proptest! {

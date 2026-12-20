@@ -177,9 +177,9 @@ fn db_range(db: u64) -> KeyRange {
 }
 
 impl SstEntry {
-    /// An entry, sealing its clip and computing its spans with `keys`.
+    /// An entry for the SST `meta` describes (its id is `meta.sst_id`), sealing its clip and
+    /// computing its spans with `keys`.
     pub fn new(
-        id: u128,
         level: u8,
         seq: u64,
         clip: &KeyRange,
@@ -187,7 +187,7 @@ impl SstEntry {
         keys: &dyn Keyring,
     ) -> Result<Self> {
         let clip = SealedRange::seal(clip, CLIP, keys)?;
-        Self::with_sealed(id, level, seq, clip, meta, keys)
+        Self::with_sealed(meta.sst_id, level, seq, clip, meta, keys)
     }
 
     fn with_sealed(
@@ -198,6 +198,11 @@ impl SstEntry {
         meta: SstMeta,
         keys: &dyn Keyring,
     ) -> Result<Self> {
+        if id != meta.sst_id {
+            return Err(Error::Corrupt(
+                "an SST entry naming another SST's directory",
+            ));
+        }
         let mut spans = Vec::with_capacity(meta.dbs.len());
         for r in &meta.dbs {
             let opened = match (&r.large, r.has_tombstones()) {
@@ -328,11 +333,11 @@ impl SstSet {
     }
 
     /// True when a manifest-level drop hides `key` at version `ts`. A drop whose bounds are
-    /// opaque belongs to a revoked database, whose keys are not read.
+    /// opaque fails closed: it hides every key its ids allow.
     pub fn dropped(&self, key: &[u8], ts: u64) -> bool {
         self.drops
             .iter()
-            .any(|d| ts < d.ts && d.range.plain.as_ref().is_some_and(|r| r.contains(key)))
+            .any(|d| ts < d.ts && d.range.bounds().contains(key))
     }
 
     /// True when a drop covers all of database `db_id` at or after `ts`: a fold omits its data

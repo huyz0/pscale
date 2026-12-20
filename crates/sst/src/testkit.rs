@@ -56,6 +56,14 @@ impl TestKeys {
         }
     }
 
+    /// A keyring whose nonce stream starts at `seed`: two keyrings with different seeds never
+    /// draw the same nonce.
+    pub fn with_seed(seed: u64) -> Self {
+        let k = Self::new();
+        *k.seed.lock().unwrap_or_else(|p| p.into_inner()) = seed << 32;
+        k
+    }
+
     /// From now on `db_id`'s key is unavailable.
     pub fn revoke(&self, db_id: u64) {
         self.revoked.lock().unwrap_or_else(|p| p.into_inner()).insert(db_id);

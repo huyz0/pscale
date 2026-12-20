@@ -169,6 +169,7 @@ fn read_benches(c: &mut Criterion) {
         &mut Vec::new(),
         &*cipher,
         &place,
+        None,
     )
     .unwrap();
     g.throughput(Throughput::Bytes(block.len() as u64));
