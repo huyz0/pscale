@@ -94,8 +94,8 @@ From the AWS user guide, [conditional writes](https://docs.aws.amazon.com/Amazon
 
 These are the cases `scripts/s3-conformance.py` probes, all but one: the 409 needs a delete to
 win a race inside one request, which a client cannot arrange, so it is not probed; the S3 fake
-implements it from the documentation. The table it produces against RustFS is
-in [M0 VERIFIED](../milestones/M0/VERIFIED.md); against real S3 it is NOT-RUN until an account
+implements it from the documentation. Against RustFS 1.0.1 all 18 cases agree with AWS's documentation (table in
+[M0 VERIFIED](../milestones/M0/VERIFIED.md)); against real S3 it is NOT-RUN until an account
 exists. Two consequences for pscale's code, both already in the
 [test strategy](test-strategy.md) fault matrix: a 409 is a conflict, never a success, and a
 lost response followed by 412 means reading back to recognise one's own write.
