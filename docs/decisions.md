@@ -671,7 +671,15 @@ appears that has no crate.
 
 **Revised 2026-12-21:** the derived nonces below are replaced by nonces the crypto module picks
 and stores beside each ciphertext, because sealing under a caller's nonce is not a FIPS-approved
-service (OQ-42 rule 5). The per-SST and per-entry keys stay.
+service (OQ-42 rule 5). The per-SST and per-entry keys stay. Consequences:
+- Two builds of one SST no longer give equal ciphertext, so OQ-21's local builds cannot match
+  the object's SHA-256. The match moves to a SHA-256 over the plaintext the fold record carries;
+  the SST format track records that decision and rewrites storage-format.md §2, security.md §3.2
+  and NFR-X2 with it. Until it lands those three still describe derived nonces.
+- Each sealed unit stores its 12-byte nonce: an on-S3 and log format change, made before any
+  format version shipped.
+- SP 800-38D §8.3 caps random 96-bit nonces at 2^32 seals per key. Keys are per SST and per
+  log entry, so one key seals at most an SST's sections or an entry's records, far below it.
 
 **Decision:** a three-level key hierarchy (cell key in KMS → bucket key → database key). SST
 blocks use a per-SST key HKDF(DEK, sst_id) with the block offset as nonce; SST ids are 128

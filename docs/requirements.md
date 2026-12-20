@@ -380,7 +380,7 @@ group-commit window is ≤ 0.5 ms.
 | Roles | unstated | **per project**, optionally per database | Postgres roles are cluster-wide, which cannot work at 10M databases |
 | Transaction limits | 1 GiB, 1 h, `53400` (acid.md) | **pooled 256 MiB and 15 min; dedicated 1 GiB and 1 h; read-only 24 h; `54000`** | a 1 GiB commit on a shared pooled leader hurts its co-tenants |
 | R7, cold first query | ≤ 100 ms after hours idle | **≤ 100 ms with metadata on NVMe; ≤ 300 ms fully cold** | a cold chain of 5–8 S3 GETs cannot meet 100 ms at p99 |
-| Encryption | optional per database | **always on, per database, derived nonces** | random nonces would break zone replicas' local SST builds (OQ-21) |
+| Encryption | optional per database | **always on, per database, per-SST and per-entry keys, module-chosen nonces** | FIPS approves only module-chosen GCM nonces (OQ-42), so zone replicas match local SST builds on a plaintext SHA-256 (OQ-21, OQ-31) |
 | Retry errors | "40001 retry above all" | **no new retry class**, with listed causes and rates | the top migration complaint about DSQL and CRDB |
 | Region loss | RPO of minutes, v2 | **RPO ≤ 15 min, RTO ≤ 1 h, v2** | S3 Replication Time Control is the only SLA-backed copy |
 | Scheduled jobs | none | **v1.x, cluster-wide timer wheel** | pg_cron is on 17% of production instances; per-database timers would break R3 |

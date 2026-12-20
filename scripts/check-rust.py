@@ -32,7 +32,8 @@ Vacuous until the first crate lands, then binding from that commit on:
   it is in `Cargo.lock` and no pscale crate's normal dependency. The
   TiKV Raft crates (`raft`, `raft-proto`, `raft-engine`) are refused with no
   exception (OQ-10). No crate takes `pscale-crypto`'s `sim` feature (seeded,
-  insecure randomness and sealing) in a normal dependency.
+  insecure randomness and sealing) in a normal dependency, forwards it from its
+  own `[features]`, or gets it from `[workspace.dependencies]`.
 - In crates/blob/, the one crate that can reach a store, every `.list(`,
   `list_objects` or `list_with_delimiter` call has a `// LIST:` reason on
   its line or the three above it.
@@ -241,6 +242,7 @@ def lint_level(value):
 
 def workspace(hits):
     root = tomllib.loads(read("Cargo.toml"))
+    sim_crypto_workspace(root, hits)
     if "workspace" not in root:
         hits.append("Cargo.toml: no [workspace]")
         return
@@ -303,6 +305,20 @@ def sim_crypto(d, data, hits):
                 if isinstance(spec, dict) and spec.get("package", dep) == CRYPTO_CRATE and "sim" in spec.get("features", []):
                     hits.append(f"{d}/Cargo.toml: takes {CRYPTO_CRATE}'s sim feature in [{key}]; seeded "
                                 "randomness is not secret, so only dev-dependencies may")
+    if data.get("package", {}).get("name") != CRYPTO_CRATE:
+        for feature, enables in data.get("features", {}).items():
+            for item in enables:
+                if item.replace("?", "") == f"{CRYPTO_CRATE}/sim":
+                    hits.append(f"{d}/Cargo.toml: feature {feature} forwards {CRYPTO_CRATE}'s sim feature; "
+                                "a normal dependent could turn seeded crypto on in production")
+
+
+def sim_crypto_workspace(root, hits):
+    """No `sim` on pscale-crypto in [workspace.dependencies], which members inherit as normal ones."""
+    spec = root.get("workspace", {}).get("dependencies", {}).get(CRYPTO_CRATE)
+    if isinstance(spec, dict) and "sim" in spec.get("features", []):
+        hits.append(f"Cargo.toml: [workspace.dependencies] gives {CRYPTO_CRATE} its sim feature; "
+                    "members inherit it as a normal dependency")
 
 
 def crypto_deps(d, name, normal, deps, hits):
