@@ -11,7 +11,7 @@ batch for seconds; pscale needs millisecond commits. What transfers and what doe
 | A PUT costs 12.5 GETs; LIST is priced like a PUT and returns ≤ 1,000 keys. Never LIST on a hot or startup path; derive keys | pstore INDEX conclusion 1; oss principles "Cost" | journal objects, SSTs, manifests all have derived keys |
 | Requests scale with nodes and bytes, never with records, indexes (databases) or elapsed time per index | pstore AGENTS "Never"; oss invariant I-4 "an idle index makes no requests" | R3: an idle database makes zero requests; journal batching across databases |
 | One write log per node, never per shard; cross-index bundles | pstore conclusion 4; oss "Write path" | the shared journal: one PUT carries commits of thousands of databases |
-| CAS on a blob is the fencing mechanism; no lock, lease or leader election for correctness | pstore conclusion 3; oss "Fencing by conditional create" | range manifests with epochs |
+| CAS on a blob is the fencing mechanism; no lock, lease or leader election for correctness | pstore conclusion 3; oss "Fencing by conditional create" | bucket manifests with epochs; Raft only for the per-node txlog tail (v0.2) |
 | Make the tenant the CAS unit, not the index (50× fewer commits) | pstore tenancy-scale-model | range manifests are CAS units; many databases per range |
 | Freshness from a replicated memtable, so the flush interval never appears in visibility | pstore batching-and-visibility | fold interval never appears in read-your-writes |
 | Stateless nodes ⇒ no rebalancing; S3 is the cross-AZ replication; AZ loss is a cold start | pstore conclusion 5, az-topology | failover = epoch CAS + journal replay |
@@ -24,6 +24,13 @@ batch for seconds; pscale needs millisecond commits. What transfers and what doe
 | Every S3 call goes through one metered crate; tests assert request counts | oss `oss-blob`; pstore request-budgets | same discipline from the first line of code |
 | A feature with a measured downside is a setting, default on only when measured to win | both repos' switch rules | log tier, isolation defaults |
 | Never claim a number without measuring; emulator/WSL2 numbers are provisional | both AGENTS.md | every *(est.)* in the proposal |
+
+## Borrowed in v0.2 from opensearch-serverless
+
+Buckets of small indices (ADR 0026: ≤ 1,024 members, ~1 GB, one manifest register), their
+rendezvous placement with hold-down and load bound, the per-node group-committed write log,
+node-log fences and trim, and write-hold during takeover. Details and the pscale form of each:
+[design/txlog-and-buckets.md](../design/txlog-and-buckets.md).
 
 ## Does not transfer
 

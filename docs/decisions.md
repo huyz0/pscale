@@ -1,0 +1,284 @@
+# Decisions on the open questions
+
+**Status:** v0.4, 2026-12-20. Every open question from the proposal (§7) is decided here, and each
+decision cites the evidence it rests on.
+**Why decided now:** Huy asked that open questions be researched and decided, not sent back as
+questions. A decision here is not a measurement. Each row names the number that would **reopen**
+it, and M0 to M7 produce those numbers. Evidence tags: `[src]` read this session from the linked
+page, `[mem]` background knowledge not re-checked, `[est]` my arithmetic.
+
+## Summary
+
+| OQ | Decision |
+|---|---|
+| OQ-1 | Quorum txlog on NVMe. Commit target tightened to **≤ 5 ms p99** in-region |
+| OQ-2 | **A bucket is owned by a txlog group, not a node.** It moves only through a close/open handshake in the logs, or through recovery of the old group's tail |
+| OQ-3 | Option B. **Option A (the S3 Express journal) is not built in v1**; only the trait stays |
+| OQ-4 | One process, isolated by budgets, plus a dedicated-bucket tier and cells. The acceptance test is a hard bound |
+| OQ-5 | pg_catalog is virtual tables, cached per catalog version, with precomputed results for known driver queries |
+| OQ-6 | $0.02/GB per cross-AZ copy (out plus in). Log batches are **zstd-compressed by default** |
+| OQ-7 | Default `max_offset` is **10 ms where ClockBound is available**, and 250 ms elsewhere. A node steps down at 80% of it |
+| OQ-8 | B needs only an object store with conditional writes. v1 targets **AWS S3**; GCS and Azure Blob come in v2 through the same trait |
+| OQ-9 | Don't wait for TiDB X. Read its core when it is published; nothing depends on it |
+| OQ-10 | **raft-rs + raft-engine** (TiKV, Apache-2.0). Revisit openraft at 1.0 |
+| OQ-11 | Buckets are sized by bytes and load, not member count. **Each node keeps at least 32 buckets**; at most 1,024 members (oss ceiling) |
+| OQ-12 | Recovery after AZ+1 is adopted on the intersection argument below. The TLA+ model in M1 verifies it; it does not decide it |
+| OQ-13 | Accepted: about $12k–$24k a month for four cross-AZ copies compressed ($48k uncompressed) |
+| OQ-14 | **No dedicated log nodes by default.** Endurance cost is negligible at the estimated rates; the role stays a setting |
+
+## Detail
+
+### OQ-1: is a 3-AZ quorum append fast enough?
+
+**Evidence**
+- **Inter-AZ latency, measured with sockperf on c7i.large, 13 July 2026, reported one-way:**
+  - Tokyo AZ pairs: p99 0.67–0.91 ms, so a round trip of about 1.3–1.8 ms.
+  - Osaka AZ pairs: p99 0.24–0.52 ms, so a round trip of about 0.5–1.0 ms.
+  - Within one AZ: about 25–30 µs one-way.
+  - Source: https://dev.classmethod.jp/articles/tokyo-osaka-az-latency/ `[src]`
+- **S3 Express:** a 4 KB PUT is about 7 ms p99 in the same AZ and 7 ms average across AZs
+  ([research/s3-native-engines-rust.md](research/s3-native-engines-rust.md) §0.3).
+- **Local NVMe instance-store writes** take tens of µs `[mem]`.
+
+**Decision**
+- A 4-of-6 commit needs the leader, its peer in the same AZ, and two voters in other AZs.
+- The two remote voters can both sit in the nearest AZ, so a commit costs about one round trip to
+  the nearest AZ, plus an NVMe write, plus a group-commit window of 0.5 ms or less. That comes to
+  roughly **1–2.5 ms p99** `[est]`.
+- Requirement R6 is therefore tightened to **≤ 5 ms p99**. Option B wins on latency by 3–7×.
+
+**Reopen if:** M0 measures a p99 above 5 ms under load in the target region.
+
+### OQ-2: closing the gap between Raft leadership and bucket ownership
+
+The v0.2 design gave bucket ownership to a *node*, with its own epoch, separate from that node's
+Raft leadership. That created a window in which a node could still acknowledge commits for a
+bucket after losing it. **Decided:** ownership belongs to the *txlog group*.
+
+**How ownership works**
+- A bucket manifest names `owner_group` and `epoch`. Only a commit replicated by that Raft group
+  can acknowledge a write to the bucket. Within a group, Raft already guarantees that a deposed
+  leader cannot commit, so a leader change inside the group needs no bucket handover.
+- **A cooperative move from group X to group Y:**
+  1. X stops admitting new transactions on `b` and waits (bounded, then aborts with SQLSTATE
+     40001) for in-flight transactions on `b`, including unresolved intents and open
+     multi-bucket commits, to finish. Small buckets are drained, never migrated with live
+     transactions: OceanBase measured stalls of hundreds of ms migrating > 5,000 active
+     transactions with a transfer ([research/oceanbase.md](research/oceanbase.md)).
+  2. X commits `bucket_close(b, e, max_read_ts)`, carrying the highest timestamp X served a
+     read at for `b`. Any later record for `b` in X's log is rejected when it is applied, so X
+     can acknowledge nothing more for `b`.
+  3. X folds `b` up to the close record. `applied_lsn` now covers every commit X acknowledged.
+  4. The manifest is CAS'd to `{owner_group: Y, epoch: e+1, ts_floor: max_read_ts}`.
+  5. Y commits `bucket_open(b, e+1)`, sets its timestamp-cache floor for `b` to `ts_floor`
+     (so it never commits a write below a read X already served, which would break REPEATABLE
+     READ and SSI: CockroachDB's timestamp-cache rule on lease transfer), and starts serving.
+- **The handover is resumable.** Each step is a logged record or an S3 CAS, so whichever node
+  leads X (or Y) after a crash reads the close record and the manifest and continues from the
+  last completed step; a bucket closed in X but not yet CAS'd to Y is moved on by X's next
+  leader, never reopened by fiat.
+- **A forced move**, when X has lost its quorum after AZ+1: X's tail is recovered first. Recovery
+  takes the most up-to-date survivor, through the S3-fenced reconfiguration in
+  [design/az-safety-and-reliability.md](design/az-safety-and-reliability.md) §2. That tail is
+  folded, and only then is the manifest CAS'd.
+- **A bucket never moves by fiat.** Moving it without its old group's tail would drop
+  acknowledged commits.
+
+**Why the window is gone**
+- A stale leader of X cannot commit, because that is Raft.
+- X cannot commit for `b` after `bucket_close`, because its log is totally ordered.
+- Y cannot serve `b` before every commit X acknowledged has been folded, because of step 3 or the
+  recovery.
+- Y cannot write below a timestamp X already served, because of the floor in step 5.
+
+**Reopen if:** the M1 model checker finds a lost acknowledged commit.
+
+### OQ-3: option B or option A, on cost
+
+**Evidence**
+- Option A spends Express PUTs in proportion to commit batches: about $90k a month at modest
+  batch rates, up to about $880k a month at full rate (proposal §5) `[est]`.
+- Option B spends cross-AZ transfer in proportion to bytes: OQ-13 below.
+- B also wins OQ-1 and portability (OQ-8).
+
+**Decision:** B. A remains as a trait boundary with no implementation in v1. Building both would
+double the hardest code in the system for a fallback nobody needs.
+
+**Reopen if:** cross-AZ transfer pricing changes by about 5× or more.
+
+### OQ-4: noisy neighbours in one process
+
+**Decision:** isolation inside the process, in layers.
+- **Per-database token buckets** for CPU time, bytes scanned, txlog bytes and S3 requests
+  (DynamoDB GAC, Cockroach admission control).
+- **Morsels of 1 ms or less**, so no query holds a worker longer than that. The executor yields
+  between morsels.
+- **Memory** is reserved before it is allocated (opensearch-serverless ADR 0004). Over budget
+  means a SQLSTATE 53xxx error, never an abort.
+- **Separate pools** for the network and S3 runtime, for query execution, and for compaction.
+- **Escape hatches** for the extreme cases: a dedicated bucket, which gets its own owner
+  placement, and a dedicated cell.
+
+**Acceptance criterion:** with one adversarial tenant saturating its node, a victim tenant's p99
+stays within 2× of its unloaded p99.
+
+**Reopen if:** M3 misses that bound after tuning. The next step would then be process-per-cell
+isolation, not process-per-database.
+
+### OQ-5: pg_catalog emulation cost
+
+**Decision**
+- `pg_catalog` and `information_schema` are virtual relations generated from the per-database
+  catalog.
+- They are cached in a process-wide LRU keyed by `(db_id, catalog_version)`, so a driver that
+  runs the same introspection query on every connection hits memory.
+- The results of the common driver queries are precomputed per catalog version:
+  - pgJDBC `getTypeInfo`
+  - Npgsql's type-loading query
+  - psycopg's and asyncpg's type introspection
+  - Prisma's and Django's schema reads
+- This is the approach CockroachDB's virtual schemas take, and Turso's Postgres front end
+  ([research/distributed-sql-and-pg-compat.md](research/distributed-sql-and-pg-compat.md),
+  [research/s3-native-engines-rust.md](research/s3-native-engines-rust.md) §2) `[mem]`/`[src]`.
+
+**Reopen if:** in M3 driver traces, a catalog query exceeds 1 ms p99 when the cache is warm.
+
+### OQ-6 and OQ-13: cross-AZ cost of log replication
+
+**Evidence:** AWS charges $0.01/GB in each direction for traffic between AZs in a region, so each
+copy sent to another AZ costs $0.02/GB `[mem]`.
+
+**The arithmetic** `[est]`
+- Under `az_plus_one` the leader sends to 4 voters in other AZs (its peer in the same AZ is free),
+  so each log byte costs **$0.08/GB**. Under `az` it is $0.04/GB.
+- At 600 TB of log a month (20 TB a day), that is $48k a month uncompressed.
+- zstd at level 1 on a batch of row writes typically compresses 2–4× `[mem]`, which gives about
+  **$12k–$24k** a month.
+
+**Decision**
+- Log batches are compressed by default. That is a compression setting, measured in M0, and it
+  defaults on only if it costs under 50 µs per batch at p99.
+- The cost is accepted as the price of surviving AZ+1.
+
+**Reopen if:** measured compression is under 1.5×, or the bill differs from the estimate by more
+than 2×.
+
+### OQ-7: clocks
+
+**Evidence**
+- Amazon Time Sync over the PTP hardware clock gives a clock error bound typically **under
+  40 µs**, and under 100 µs over NTP. ClockBound exposes the bound as an interval (AWS Compute
+  Blog, 16 Nov 2023,
+  https://aws.amazon.com/blogs/compute/its-about-time-microsecond-accurate-clocks-on-amazon-ec2-instances)
+  `[src]`.
+- CockroachDB's default `max_offset` is 500 ms, and reads uncertain within it restart
+  ([research/tidb-cockroachdb.md](research/tidb-cockroachdb.md)).
+
+**Decision**
+- HLC, with `max_offset` = **10 ms** where ClockBound is available. That is a 250× margin over the
+  typical bound.
+- 250 ms elsewhere.
+- A node whose ClockBound error exceeds 80% of `max_offset` steps down and stops serving reads.
+- The smaller offset shrinks the uncertainty window, which cuts read restarts and makes
+  commit-wait affordable if SERIALIZABLE ever needs it.
+
+**Reopen if:** in the M1 simulator, read restarts exceed 0.1% of reads at 10 ms.
+
+### OQ-8: other clouds
+
+**Evidence**
+- Option B needs only an object store with ranged GET, conditional create and compare-and-swap.
+  S3 (If-None-Match, Aug 2024; If-Match, Nov 2024), GCS (generation-match preconditions) and
+  Azure Blob (ETag If-Match / If-None-Match) all have them `[mem]`.
+- The pstore corpus warns that emulators diverge, for example MinIO rejects `If-None-Match: *`
+  (pstore `09-rust-stack/dev-and-test-environment.md`).
+- GCS Rapid zonal buckets offer sub-ms latency and appendable objects, but no versioning, no
+  soft delete and no bucket lock (https://docs.cloud.google.com/storage/docs/rapid/rapid-bucket,
+  retrieved 2026-11-29) `[src]`. That makes them unfit as a system of record, though they could
+  serve as a cache.
+
+**Decision**
+- v1 is AWS S3 only, tested against an in-process fault-injecting fake and real S3, the way pstore
+  does it.
+- GCS and Azure Blob are v2, behind the same `ObjectStore` trait, each gated by the same
+  conformance suite before it is supported.
+- No zonal or one-zone storage class ever holds data of record (placement invariant P4).
+
+### OQ-9: TiDB X
+
+**Evidence:** PingCAP says the "TiDB X core will be open sourced by the end of 2026", with an
+in-place upgrade path from classic TiDB targeted for October 2027
+(https://www.pingcap.com/blog/tidb-scaile-2026-keynote-tidb-x-ai-agents/) `[src]`.
+
+**Decision:** nothing depends on it. When the code appears, read its Region-to-S3 path and its
+keyspace limits, and file anything useful as a research note. Do not copy it without checking
+its licence.
+
+### OQ-10: Raft library and log engine
+
+**Evidence**
+- **openraft** (MIT/Apache-2.0) is still pre-1.0. Its README says "OpenRaft API is not stable
+  yet", and its main line is 0.10 alpha. Databend's meta service uses it
+  (https://raw.githubusercontent.com/databendlabs/openraft/main/README.md, retrieved 2026-09-22)
+  `[src]`.
+- **raft-rs** (`raft` 0.7 on crates.io, Apache-2.0) is the consensus core TiKV has run in
+  production for years. It provides pre-vote, check-quorum, joint consensus, ReadIndex and
+  lease reads, and leaves storage and transport to the caller `[mem]`.
+- **raft-engine** (0.4.x, Apache-2.0) is TiKV's log store for many Raft groups on one disk
+  `[mem]`.
+
+**Decision**
+- raft-rs for consensus, raft-engine for the NVMe log. Each node runs 6 groups (it leads 1 and
+  follows 5), well inside raft-engine's design range.
+- Transport is our own, over the node-to-node channel, and batches across groups.
+
+**Reopen when:** openraft reaches 1.0, or raft-rs stops being maintained.
+
+### OQ-11: bucket size
+
+**The arithmetic** `[est]`
+- 10M databases on 10,000 nodes is about 1,000 databases per node.
+- Rendezvous placement with a 1.25× load bound (oss `bucket-placement`) balances well only when
+  each node holds a few dozen units. In pstore's routing measurements, imbalance grew sharply with
+  few units per node (C-6, 1.21× at best).
+
+**Decision**
+- Pooled buckets target **256 MiB and 1/32 of a node's load**, whichever is reached first, and
+  split past 2×.
+- Placement keeps **at least 32 buckets per node** by splitting the largest bucket while a node
+  has fewer.
+- Neighbours merge only above that floor, when both are under 1/4 of the target.
+- `max_members` stays at the oss ceiling of 1,024, and each manifest at no more than 2 MB.
+- At 10M databases this gives at least 320k buckets, about 31 databases per bucket on average.
+
+**Reopen if:** in the M5 placement simulation, the busiest node exceeds 1.3× the mean.
+
+### OQ-12: safety of recovery after AZ+1
+
+**The argument**
+- A commit is acknowledged once 4 of 6 voters have it. AZ+1 removes 3 voters.
+- 4 + 3 > 6, so every acknowledged entry survives on at least one of the 3 survivors.
+- By Raft's log-matching property, the survivor with the most up-to-date log `(last term, last
+  index)` contains every committed entry. That is the same reason Raft's election restriction is
+  safe: the survivors form a set that meets every commit quorum.
+- The new configuration is installed by a CAS on `txlog/<node>/config` on S3. Two recoverers
+  cannot both win, and a returning old leader sees a configuration epoch newer than its own and
+  steps down.
+
+**Decision:** adopted.
+
+**Verification, not decision:** the M1 TLA+ model must check it, including recoverers that race,
+an old leader that returns, and survivors whose logs differ in length.
+
+### OQ-14: NVMe endurance with six copies
+
+**The arithmetic** `[est]`
+- 20 TB a day of log across 10,000 nodes is 2 GB a day of each node's own log. Six copies make
+  that **12 GB a day of log writes per node**, or about 3–6 GB a day compressed.
+- That is under 0.5% of one drive-write a day on a multi-TB NVMe instance-store device.
+- Cache fill, which pstore bounds by endurance, dominates log writes by orders of magnitude.
+
+**Decision:** followers are ordinary nodes. Dedicated log nodes stay a role setting for
+deployments with very high write rates.
+
+**Reopen if:** in M5, log writes exceed 10% of the device's daily write budget.
