@@ -1,6 +1,7 @@
 # pscale: proposal
 
-**Status:** research and brainstorm, v0.6 (2026-12-20); open questions decided in
+**Status:** research and brainstorm, v0.7 (2026-12-20); recent writes served from memory in
+every AZ by zone replicas in [design/zone-replicas.md](design/zone-replicas.md); open questions decided in
 [decisions.md](decisions.md); full ACID with Postgres semantics in [design/acid.md](design/acid.md); data read from S3 by
 range, never downloaded whole, in [design/storage-format.md](design/storage-format.md). v0.2 revised the commit path to buckets
 plus a Raft quorum txlog ([design/txlog-and-buckets.md](design/txlog-and-buckets.md)); v0.3

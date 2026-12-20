@@ -29,6 +29,9 @@ page, `[mem]` background knowledge not re-checked, `[est]` my arithmetic.
 | OQ-17 | Own sorted, immutable table-file format (SST) read by HTTP range; not Postgres heap pages, not Parquet |
 | OQ-18 | Data block 32 KiB, compacted SSTs 64–256 MiB, partitioned index with zone maps on chosen columns, partitioned Ribbon filters (~7 bits/key, ~1%) kept at every level (bottom level on NVMe) |
 | OQ-19 | Heat hints (hot key ranges) in the bucket manifest; a new leader prefetches them in the background while serving |
+| OQ-20 | One voter per AZ per group is a **zone replica** that applies the log to a memtable; the other is log-only |
+| OQ-21 | Folds are deterministic, so zone replicas build new SSTs locally and verify them by checksum instead of downloading them |
+| OQ-22 | Read-only work is served by the client's in-AZ zone replica, linearizable by default via ReadIndex; session and bounded-staleness modes are opt-in |
 | OQ-14 | **No dedicated log nodes by default.** Endurance cost is negligible at the estimated rates; the role stays a setting |
 
 ## Detail
@@ -364,3 +367,37 @@ and ~165 min to warm ([research/oceanbase.md](research/oceanbase.md)).
 
 **Reopen if:** the M7 game day shows p99 after a failover more than 2× steady state for over a
 minute.
+
+### OQ-20: which voters apply the log
+
+**Decision:** in each AZ, one of the group's two voters applies committed entries to a memtable
+(a zone replica; in the leader's AZ the leader itself), and the other keeps only the log. One
+applier per AZ is enough to serve that AZ's reads and halves memtable memory; a log-only voter
+can still lead, after replaying its short tail. Details:
+[design/zone-replicas.md](design/zone-replicas.md).
+
+**Reopen if:** M5 shows zone-replica memory or apply CPU above 10% of a node's budget.
+
+### OQ-21: freshly folded data is built, not downloaded
+
+**Decision:** a fold is a deterministic function of its log range (same records, format version
+and settings give byte-identical output). Zone replicas build each new SST from their memtable,
+place its blocks in their NVMe cache under the SST's id, and check the checksum recorded in the
+manifest; a mismatch discards the local build and fetches from S3. Compaction outputs are fetched
+lazily by range.
+
+**Reopen if:** in M2, local builds mismatch more than 0.01% of the time, which would mean the
+fold is not deterministic.
+
+### OQ-22: where read-only queries run, and how fresh they are
+
+**Decision:** read-write and locking work goes to the leader. Read-only transactions and
+autocommit `SELECT`s go to the zone replica in the client's AZ, **linearizable by default** using
+Raft ReadIndex (one small round trip to the leader's AZ, no rows across AZs); a session may choose
+read-your-writes (its last commit index travels with it) or bounded staleness served from closed
+timestamps (no cross-AZ traffic). Read-only `SERIALIZABLE` runs on a replica only as
+`READ ONLY DEFERRABLE` (Postgres's safe-snapshot mode); otherwise it goes to the leader, where SSI
+sees it.
+
+**Reopen if:** an ORM's or driver's suite fails because a read-only statement on a replica saw an
+older state than Postgres would show.
