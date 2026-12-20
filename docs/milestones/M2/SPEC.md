@@ -140,7 +140,8 @@ dependency-graph checker; the REPEATABLE READ run is the checker's planted failu
 
 **SST.** Range reads, which `pscale-cache` turns into S3 GETs only on a miss. Write: one object per
 SST, one `put_if_absent`. Hot open: 0. Cold open: 1 suffix read (2 if the top index is over
-16 KiB). Point get: ≤ 3 sequential reads (range tombstones ride in the top index). Scan: one round for the index partitions, then
+16 KiB). Point get: ≤ 3 sequential reads (fences are `(last_key, last_ts)`, so straddling versions need
+no extra read, and range tombstones ride in the top index). Scan: one round for the index partitions, then
 ≤ ⌈B / 4 MiB⌉ + 1 data reads in rounds of ≤ W. No LIST.
 
 **Cache and blob.** *(track fills in)*

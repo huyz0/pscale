@@ -19,8 +19,8 @@ later milestone, [storage format](storage-format.md) §2).
 
 ## 2. Envelope
 
-Every section that is read on its own (data block, index partition, filter partition, range
-tombstones, top index) is stored as
+Every section that is read on its own (data block, index partition, filter partition, top
+index) is stored as
 
 ```
 payload ‖ codec: u8 ‖ crc32c(payload ‖ codec): u32
@@ -81,8 +81,9 @@ A range tombstone hides every version with `ts' < ts` of every key in `[start, e
 less: a transaction that truncates and then inserts commits both at one timestamp, and its
 inserts must survive; the transaction layer drops its own earlier writes in the range when it
 issues the range delete. A filter or a key range that rules a key out of an SST never rules out
-that SST's tombstones. At most 1,024 per SST, refused past that (compaction splits the SST); a
-`TRUNCATE` writes one.
+that SST's tombstones. At most 1,024 and 64 KiB of them per SST: every writer, a fold included,
+cuts a new SST at the cap, and their bytes count against `SstSet`'s 2 MiB. A `TRUNCATE` writes
+one.
 
 ## 6. Filter partitions (Ribbon)
 
@@ -96,7 +97,8 @@ n: u32  m: u32 (slots)  seed: u32  r: u8  bits: r × ⌈m/64⌉ u64
 ```
 
 Hash, exactly: `h = XXH3-64(domain ‖ key, seed)` with domain `0x00` for a whole key and `0x01`
-for a prefix; `start = ⌊h·(m−127) / 2⁶⁴⌋`; with `mix` = SplitMix64's finalizer,
+for a prefix; `m ≥ 128` always; the first seed is 0 and the u32 seed is
+zero-extended to XXH3's u64; `start = ⌊h·(m−127) / 2⁶⁴⌋`; with `mix` = SplitMix64's finalizer,
 `coeff = (mix(h) << 64 | mix(h ⊕ 0x9E3779B97F4A7C15)) | 1` as a u128 whose bit `j` is slot
 `start + j`, and `result = mix(h ⊕ 0xD1B54A32D192ED03) mod 2ʳ`. Bit `b` of slot `i` is bit `i mod 64`
 of word `⌊i/64⌋` of result plane `b`. Checked-in vectors pin all of it. The builder retries with
