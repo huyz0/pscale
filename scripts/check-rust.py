@@ -32,8 +32,24 @@ Vacuous until the first crate lands, then binding from that commit on:
   length (the baseline only shrinks).
 - No milestone or task id (M3, M3.2) in a Rust comment: comments say what the
   code does, and the id goes stale when the milestone closes.
+- Code is deterministic under a seed. Outside the files in
+  scripts/nondeterminism-files.txt, each listed with its reason (the runtime
+  edge the simulator replaces), no file names a real clock (`Instant`,
+  `SystemTime`, `UNIX_EPOCH`, chrono's `Utc::now`/`Local::now`, time's
+  `now_utc`), OS entropy (`thread_rng`, `OsRng`, `getrandom`, seeding
+  `from_entropy`/`from_os_rng`, `fastrand`, uuid's `new_v4`, `rand::random`,
+  `rand::rng`), std's randomly seeded hashing
+  (`HashMap`, `HashSet`, `RandomState`: iteration order varies by run; use
+  BTree collections, or a fixed-hasher map type of another name) or an
+  OS-scheduled task (`tokio::spawn`, `tokio::task::spawn`, `spawn_blocking`,
+  `spawn_local`, `JoinSet`, `thread::spawn`, `thread::Builder`,
+  `thread::scope`). Names, not calls, so imports,
+  aliases, annotations and `collect()` targets are all caught.
 
-Cannot catch: unsafe code that is wrong or slower than its safe twin, a
+Cannot catch: a clock, entropy or task API not named above (a runtime
+handle's own `spawn` method), nondeterminism inside a dependency, a glob import used without
+the name (`use std::time::*` then a method on a returned value), iteration
+over pointer addresses; unsafe code that is wrong or slower than its safe twin, a
 benchmark that does not exercise the hot path, a module that mixes concerns,
 a request that scales with the wrong thing.
 """
@@ -64,6 +80,12 @@ CLIPPY_LIFT = re.compile(r"#(!?)\[\s*(?:cfg_attr\s*\(.*?,\s*)?" + LIFT.format(
 POD_DERIVE = re.compile(r"derive\s*\([^)]*\b(?:Pod|Zeroable|AnyBitPattern|NoUninit|CheckedBitPattern|"
                         r"TransparentWrapper|FromBytes|IntoBytes|FromZeros|KnownLayout|Immutable|TryFromBytes)\b", re.S)
 OPENS_SCOPE = re.compile(r"\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?(?:mod\b|impl\b)")
+# Names, not calls: an import, a type annotation, an alias or a `collect()` into
+# the type all name it, so naming it anywhere outside the runtime edge is refused.
+NONDET = re.compile(r"\b(?:Instant|SystemTime|UNIX_EPOCH|Utc::now|Local::now|now_utc|RandomState|HashMap"
+                    r"|HashSet|thread_rng|ThreadRng|OsRng|getrandom|from_entropy|from_os_rng|fastrand|new_v4"
+                    r"|rand::random|rand::rng|tokio::spawn|tokio::task::spawn|spawn_blocking|spawn_local"
+                    r"|JoinSet|thread::spawn|thread::Builder|thread::scope)\b")
 CHAR = re.compile(r"'(?:\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.)|[^\\'\n])'")
 RAW = re.compile(r'b?r(#*)"')
 
@@ -123,6 +145,29 @@ def unsafe_files(hits):
             hits.append(f"scripts/unsafe-files.txt: '{parts[0]}' needs a reason (the measured gain)")
         out.add(parts[0])
     return out
+
+
+def listed(rel, what, hits):
+    """`<path> <reason...>` lines of a list file, each path a .rs file that exists."""
+    out = set()
+    for parts in entries(rel):
+        if len(parts) < 2:
+            hits.append(f"{rel}: '{parts[0]}' needs a reason ({what})")
+        elif not parts[0].endswith(".rs") or not exists(parts[0]):
+            hits.append(f"{rel}: {parts[0]} is not a .rs file that exists; remove its line")
+        out.add(parts[0])
+    return out
+
+
+def nondeterminism(rel, text, allowed, hits):
+    code = strip(text)
+    m = NONDET.search(code)
+    if rel in allowed:
+        if not m:
+            hits.append(f"scripts/nondeterminism-files.txt: {rel} no longer reads a clock or entropy; remove its line")
+    elif m:
+        hits.append(f"{rel}:{line_of(code, m.start())}: '{m.group(0)}' is nondeterministic; take a Clock, "
+                    "a seeded rng or a fixed hasher, or list the file in scripts/nondeterminism-files.txt")
 
 
 def lifts_unsafe(text):
@@ -220,6 +265,7 @@ def crates(hits):
 def sources(hits, files):
     sizes = size_baseline(hits)
     allowed = unsafe_files(hits)
+    edges = listed("scripts/nondeterminism-files.txt", "why it is the runtime edge", hits)
     for rel in sorted(allowed):
         if not rel.endswith(".rs"):
             hits.append(f"scripts/unsafe-files.txt: {rel} is not a .rs file")
@@ -231,6 +277,7 @@ def sources(hits, files):
         text = read(rel)
         lines = text.splitlines()
         unsafe_scope(rel, text, hits)
+        nondeterminism(rel, text, edges, hits)
         if rel not in allowed and lifts_unsafe(text):
             hits.append(f"{rel}: uses unsafe but is not listed in scripts/unsafe-files.txt with its reason")
         n = len(lines)
