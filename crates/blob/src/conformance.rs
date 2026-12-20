@@ -86,13 +86,15 @@ async fn cas(t: &dyn Transport, prefix: &str) -> Result<(), String> {
 }
 
 async fn cas_missing(t: &dyn Transport, prefix: &str) -> Result<(), String> {
-    let tag = crate::Version::new("\"v0\"");
+    // A real version of the backend's own kind (an ETag, a generation), stale once deleted.
+    let k = key(prefix, "cas-missing");
+    let tag = t
+        .put(&k, Bytes::from_static(b"v0"), PutCondition::IfAbsent)
+        .await
+        .map_err(|e| e.to_string())?;
+    t.delete(&k).await.map_err(|e| e.to_string())?;
     let missing = t
-        .put(
-            &key(prefix, "cas-missing"),
-            Bytes::from_static(b"x"),
-            PutCondition::IfMatch(tag),
-        )
+        .put(&k, Bytes::from_static(b"x"), PutCondition::IfMatch(tag))
         .await;
     check(missing == Err(BlobError::PreconditionFailed), || {
         format!("If-Match on a missing key: {missing:?}")

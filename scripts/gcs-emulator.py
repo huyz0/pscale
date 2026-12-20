@@ -11,8 +11,11 @@ documentation, read 2026-12-20:
 
 - PUT https://cloud.google.com/storage/docs/xml-api/put-object-upload, with
   `x-goog-if-generation-match` (0 = only if absent; N = only if the live
-  generation is N, 412 otherwise, missing object included)
-  https://cloud.google.com/storage/docs/request-preconditions
+  generation is N, 412 otherwise)
+  https://cloud.google.com/storage/docs/request-preconditions. Assumed, not
+  documented: a non-zero generation on a missing object is 412 (no generation
+  can match), and a generation that is not a number is 400. pscale-blob reports
+  a failed compare-and-swap as 412 whether GCS sends 412 or 404 (OQ-47).
 - GET and HEAD https://cloud.google.com/storage/docs/xml-api/get-object-download
   with `Range: bytes=a-b` and `bytes=-n` (206, `Content-Range`; 416 past the end)
 - DELETE https://cloud.google.com/storage/docs/xml-api/delete-object (204, 404)
@@ -88,6 +91,8 @@ class Handler(BaseHTTPRequestHandler):
         with LOCK:
             objects = BUCKETS.setdefault(bucket, {})
             live = objects.get(name)
+            if want is not None and not want.isdigit():
+                return error(self, 400, "InvalidArgument")
             if want is not None:
                 if want == "0" and live is not None:
                     return error(self, 412, "PreconditionFailed")

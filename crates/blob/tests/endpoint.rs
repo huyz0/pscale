@@ -1,6 +1,6 @@
 //! The conformance suite and the client against real endpoints: S3 (RustFS locally through
-//! `scripts/rustfs.sh`, or S3 itself) when `PSCALE_S3_ENDPOINT` names one, and GCS (an emulator
-//! through `scripts/gcs-emulator.sh`, or GCS itself) when `PSCALE_GCS_BUCKET` does. Each test
+//! `scripts/rustfs.sh`, or S3 itself) when `PSCALE_S3_ENDPOINT` names one, and GCS
+//! (`scripts/gcs-emulator.py` through `scripts/gcs.sh`, or GCS itself) when `PSCALE_GCS_BUCKET` does. Each test
 //! returns at once without its variable, so the gate never needs a network.
 
 use std::sync::Arc;

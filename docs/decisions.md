@@ -1214,6 +1214,9 @@ holds both; serves NFR-E5 and OQ-34. Design: [cache and blob](design/cache-and-b
 - GCS uploads carry no client checksum: `object_store` cannot send one, TLS covers the wire and
   every SST section carries its own CRC32C (OQ-43). Deletes are one request per object.
 - A cell names one backend; nothing mixes them within a cell.
+- Every 404 to a compare-and-swap is 412, including S3's `NoSuchBucket`: a missing bucket then
+  reads as a lost race to that one call, but every GET and LIST of the cell reports it as 404 at
+  startup, so it is not mistaken for long.
 - Writers keep under one write per second per object name on GCS: manifests and epochs are
   CAS'd far below that (OQ-34's 0.5 PUT/s per node), so no limiter is added.
 - Verified by `scripts/gcs.sh`: the conformance suite and the client pass against
