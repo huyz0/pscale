@@ -88,7 +88,12 @@ timestamp** `[src]`.
 - **The group leader is the timestamp authority for its buckets.** Commit timestamp
   `= max(HLC now, highest timestamp read or written on the keys, ts_floor) + ε`. Every
   transaction of a pooled database is ordered by one leader, so pscale gives Postgres's
-  guarantee, a single real-time order, **with no clock assumption at all**.
+  guarantee, a single real-time order, **with no clock assumption in steady state**.
+- **Leader changes keep the order.** The old leader may have served reads at timestamps it never
+  logged, so a new leader starts its clock above the old leader's lease expiry and serves
+  nothing before that (CockroachDB's rule on lease change). Only here does correctness lean on a
+  clock, and only on bounded drift *rate* over one lease, as in
+  [AZ safety](az-safety-and-reliability.md) §5.
 - **Across groups** (only multi-bucket transactions of large databases): the commit timestamp
   is the max over participants' prepare timestamps; reads use HLC with an uncertainty window of
   `max_offset` (10 ms with ClockBound, [decisions](../decisions.md) OQ-7) and restart when they
