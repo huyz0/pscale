@@ -922,7 +922,8 @@ and a certification, not a rewrite.
   outside the module.
 - Every AWS SDK for Rust client signs through `aws-sigv4`, which keeps `hmac` and `sha2` as
   normal dependencies even with its aws-lc-rs backend, and `aws-smithy-checksums` pulls `md-5`,
-  `sha1` and `sha2` (their manifests on `main`, read by the reviewer of this change) `[code]`.
+  `sha1` and `sha2` (https://github.com/smithy-lang/smithy-rs, `aws/rust-runtime/aws-sigv4/Cargo.toml` and
+  `rust-runtime/aws-smithy-checksums/Cargo.toml` on `main`, read 2026-12-20) `[code]`.
 
 **Decision**
 1. **One module.** aws-lc-rs is the only cryptographic implementation in pscale.
@@ -962,8 +963,8 @@ and a certification, not a rewrite.
 7. **The FIPS build** is `--features fips`: aws-lc-rs over `aws-lc-fips-sys`, the rustls FIPS
    provider, AWS's FIPS endpoints for S3 and KMS, and the refusals in rule 6. It is one code
    base with one CI job more, not a fork.
-8. **Consensus and log engine are pscale's own** (OQ-10), so log encryption stays in
-   `pscale-crypto` above the engine and the engine uses only CRC32C.
+8. **Consensus and log engine are pscale's own** (OQ-10). Log encryption stays in
+   `pscale-crypto` above the engine, and the engine uses only CRC32C.
 9. **C dependencies** are allowed only with no cryptography inside them (`pg_query`, `zstd`,
    aws-lc itself) and stay in the `cargo vet` list of security.md §8.
 

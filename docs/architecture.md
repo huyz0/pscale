@@ -601,7 +601,7 @@ The full design is in [design/security.md](design/security.md). This is its summ
 - `cargo deny`, `cargo vet` for unsafe-heavy and C dependencies, a pinned toolchain, an SBOM,
   signed builds, pinned git SHAs for `pgprox-*`, a FIPS build option (NFR-X4, X6).
 - **FIPS-ready from the first commit** (OQ-42, NFR-X8): one crypto module, aws-lc-rs, reached
-  only through `pscale-crypto`; no other crypto implementation in `Cargo.lock`; CRC only for
+  through `pscale-crypto` (and by the reused pgprox crates, on the same build); no other crypto implementation in `Cargo.lock`; CRC only for
   accidents. The validated build is `--features fips`, not a fork.
 
 ### 11.3 Residual risks, stated
