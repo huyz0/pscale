@@ -7,18 +7,34 @@ use std::collections::BTreeMap;
 use std::io;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use pscale_crypto::SecureRandom;
 use pscale_crypto::module::ModuleRandom;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
+use crate::budget::MemoryBudget;
 use crate::conn::{Config, Connection, DEFAULT_MAX_MESSAGE, Flow, IDLE_BUFFER, Transport};
 use crate::engine::{CancelFlag, Service};
 
 impl Transport for TcpStream {
     async fn write_all(&mut self, buf: &[u8]) -> io::Result<()> {
         AsyncWriteExt::write_all(self, buf).await
+    }
+}
+
+/// How long the listener waits after a failed accept.
+pub const ACCEPT_BACKOFF: Duration = Duration::from_millis(50);
+
+/// A source of accepted connections: the listener, or a test's stand-in.
+trait Accept {
+    async fn accept(&mut self) -> io::Result<TcpStream>;
+}
+
+impl Accept for TcpListener {
+    async fn accept(&mut self) -> io::Result<TcpStream> {
+        TcpListener::accept(self).await.map(|(stream, _)| stream)
     }
 }
 
@@ -30,7 +46,11 @@ pub struct Server<S: Service> {
     cancels: Cancels,
     next_pid: Arc<AtomicU32>,
     max_message_bytes: usize,
+    budget: Arc<MemoryBudget>,
 }
+
+/// The default node budget for messages beyond the idle buffer: 1 GiB (OQ-51).
+pub const DEFAULT_MESSAGE_BUDGET: usize = 1 << 30;
 
 impl<S: Service> Clone for Server<S> {
     fn clone(&self) -> Self {
@@ -39,6 +59,7 @@ impl<S: Service> Clone for Server<S> {
             cancels: Arc::clone(&self.cancels),
             next_pid: Arc::clone(&self.next_pid),
             max_message_bytes: self.max_message_bytes,
+            budget: Arc::clone(&self.budget),
         }
     }
 }
@@ -56,7 +77,16 @@ impl<S: Service> Server<S> {
             cancels: Arc::default(),
             next_pid: Arc::new(AtomicU32::new(1)),
             max_message_bytes,
+            budget: Arc::new(MemoryBudget::new(DEFAULT_MESSAGE_BUDGET)),
         }
+    }
+
+    /// The same server, its connections together holding at most `bytes`
+    /// of message bodies beyond their idle buffers.
+    #[must_use]
+    pub fn with_message_budget(mut self, bytes: usize) -> Self {
+        self.budget = Arc::new(MemoryBudget::new(bytes));
+        self
     }
 
     /// Sessions that have a process id and have not ended.
@@ -67,15 +97,26 @@ impl<S: Service> Server<S> {
             .len()
     }
 
-    /// Accepts connections until the listener fails, one task each.
-    pub async fn run(self, listener: TcpListener) -> io::Result<()> {
+    /// Accepts connections for as long as the task runs, one task each.
+    pub async fn run(self, mut listener: TcpListener) {
+        self.accept_loop(&mut listener).await;
+    }
+
+    /// A failed accept (out of descriptors, a connection reset before it was
+    /// taken) ends nothing: the loop waits [`ACCEPT_BACKOFF`] and goes on, as
+    /// the postmaster does.
+    async fn accept_loop(&self, listener: &mut impl Accept) {
         loop {
-            let (stream, _) = listener.accept().await?;
-            let server = self.clone();
-            tokio::spawn(async move {
-                // A connection's I/O error ends that connection only.
-                let _ = server.serve(stream).await;
-            });
+            match listener.accept().await {
+                Ok(stream) => {
+                    let server = self.clone();
+                    tokio::spawn(async move {
+                        // A connection's I/O error ends that connection only.
+                        let _ = server.serve(stream).await;
+                    });
+                }
+                Err(_) => tokio::time::sleep(ACCEPT_BACKOFF).await,
+            }
         }
     }
 
@@ -94,7 +135,8 @@ impl<S: Service> Server<S> {
             pid,
             key,
         };
-        let mut conn: Connection<S> = Connection::new(config, flag.clone());
+        let mut conn: Connection<S> =
+            Connection::new(config, flag.clone()).with_budget(Arc::clone(&self.budget));
         self.cancels
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -115,8 +157,9 @@ impl<S: Service> Server<S> {
     ) -> io::Result<()> {
         loop {
             let input = conn.input();
-            // At least half an idle buffer free for the read; a no-op when there is.
-            input.reserve(IDLE_BUFFER / 2);
+            // At least half an idle buffer free for the read, grown exactly:
+            // a large message has already reserved its own length.
+            input.reserve_exact(IDLE_BUFFER / 2);
             if stream.read_buf(input).await? == 0 {
                 return Ok(());
             }
@@ -134,5 +177,53 @@ impl<S: Service> Server<S> {
                 }
             }
         }
+    }
+}
+
+#[cfg(all(test, feature = "testkit"))]
+mod tests {
+    use super::*;
+    use crate::testkit::ConstService;
+
+    /// Fails its first accepts, as a listener out of descriptors does.
+    struct Flaky(TcpListener, usize);
+
+    impl Accept for Flaky {
+        async fn accept(&mut self) -> io::Result<TcpStream> {
+            if self.1 > 0 {
+                self.1 -= 1;
+                return Err(io::Error::from_raw_os_error(24)); // EMFILE
+            }
+            Accept::accept(&mut self.0).await
+        }
+    }
+
+    #[test]
+    fn failed_accepts_do_not_stop_the_listener() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            let server = Server::new(ConstService::default());
+            let accepting = {
+                let server = server.clone();
+                tokio::spawn(async move { server.accept_loop(&mut Flaky(listener, 3)).await })
+            };
+            let mut client = TcpStream::connect(addr).await.unwrap();
+            // An SSLRequest gets its one-byte 'N' once the connection is accepted.
+            AsyncWriteExt::write_all(&mut client, &[0, 0, 0, 8, 4, 0xd2, 0x16, 0x2f])
+                .await
+                .unwrap();
+            let mut byte = [0u8; 1];
+            tokio::time::timeout(Duration::from_secs(10), client.read_exact(&mut byte))
+                .await
+                .expect("the listener stopped accepting")
+                .unwrap();
+            assert_eq!(&byte, b"N");
+            accepting.abort();
+        });
     }
 }

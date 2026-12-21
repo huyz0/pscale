@@ -15,8 +15,9 @@ testkit = ["tokio/time"]
 
 [dependencies]
 memchr = "2.8"
+unicode-normalization = { version = "0.1.24", default-features = false }
 pscale-crypto = { path = "../crypto" }
-tokio = { version = "1", default-features = false, features = ["net", "rt", "io-util", "sync"] }
+tokio = { version = "1", default-features = false, features = ["net", "rt", "io-util", "sync", "time"] }
 
 [dev-dependencies]
 criterion = { version = "=0.8.2", default-features = false }
@@ -54,6 +55,10 @@ required-features = ["testkit"]
 
 [[test]]
 name = "clients"
+required-features = ["testkit"]
+
+[[test]]
+name = "pg_traces"
 required-features = ["testkit"]
 
 [lints]

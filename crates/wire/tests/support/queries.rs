@@ -220,6 +220,56 @@ pub fn conversations(v: &mut Vec<(&'static str, Vec<Act>)>) {
         ready(1),
     ]);
     v.push(("named_beside_unnamed_portal", both));
+    // Describe in a failed block: rows are refused with 25P02, before any
+    // reply; a statement without rows still answers.
+    let mut failed = login();
+    failed.extend([
+        parse("s", "SELECT 1", &[]),
+        parse("r", "ROLLBACK", &[]),
+        sync(),
+        ready(1),
+        q("BEGIN"),
+        ready(1),
+        bind("p", "s", &[], &[], &[]),
+        sync(),
+        ready(1),
+        q("SELECT 1/0"),
+        ready(1),
+        describe(b'S', "s"),
+        sync(),
+        ready(1),
+        describe(b'P', "p"),
+        sync(),
+        ready(1),
+        describe(b'S', "r"),
+        bind("", "r", &[], &[], &[]),
+        describe(b'P', ""),
+        execute("", 0),
+        sync(),
+        ready(1),
+    ]);
+    v.push(("describe_in_failed_block", failed));
+    // An error the front end raises itself fails the block too.
+    let mut own = login();
+    own.extend([
+        q("BEGIN"),
+        ready(1),
+        describe(b'P', "nope"),
+        sync(),
+        ready(1),
+        q("SELECT 1"),
+        ready(1),
+        q("ROLLBACK"),
+        ready(1),
+        q("BEGIN"),
+        ready(1),
+        bind("", "nope", &[], &[], &[]),
+        sync(),
+        ready(1),
+        q("ROLLBACK"),
+        ready(1),
+    ]);
+    v.push(("own_error_in_block", own));
     // AC-10: fatal and silent protocol errors.
     let mut bad = login();
     bad.extend([
@@ -288,4 +338,45 @@ pub fn conversations(v: &mut Vec<(&'static str, Vec<Act>)>) {
         ]);
     }
     v.push(("edge_values", edge));
+}
+
+/// Startup values that are not UTF-8, which Postgres takes as bytes.
+pub fn non_utf8_startup(v: &mut Vec<(&'static str, Vec<Act>)>) {
+    // Parameter values are bytes to Postgres: one that is not UTF-8.
+    let raw = |user: &[u8], app: &[u8]| {
+        let mut b = 0x0003_0000u32.to_be_bytes().to_vec();
+        for (k, v) in [
+            (&b"user"[..], user),
+            (b"database", b"postgres"),
+            (b"application_name", app),
+        ] {
+            b.extend(k);
+            b.push(0);
+            b.extend(v);
+            b.push(0);
+        }
+        b.push(0);
+        let mut m = ((b.len() + 4) as u32).to_be_bytes().to_vec();
+        m.extend(b);
+        m
+    };
+    v.push((
+        "startup_non_utf8_application_name",
+        vec![
+            send(
+                "StartupMessage 3.0 user=postgres application_name=\\xff",
+                raw(b"postgres", b"a\xffb"),
+            ),
+            Act::Scram("secret"),
+            Act::Read(Until::Ready(1)),
+        ],
+    ));
+    v.push((
+        "startup_non_utf8_user",
+        vec![
+            send("StartupMessage 3.0 user=\\xff", raw(b"\xff", b"x")),
+            // Accepted: authentication starts (and fails later, as for any unknown role).
+            Act::Read(Until::Count(1)),
+        ],
+    ));
 }

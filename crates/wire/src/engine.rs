@@ -226,10 +226,13 @@ pub trait Service: Send + Sync + 'static {
     fn mock_secret(&self) -> [u8; 32];
 
     /// Opens a session after authentication. Refusing a startup parameter or
-    /// the database returns the `FATAL` error to send.
+    /// the database returns the `FATAL` error to send. `pid` is the process
+    /// id `BackendKeyData` reports, which `pg_backend_pid()` and
+    /// `pg_stat_activity` show.
     fn open(
         &self,
         startup: &Startup,
+        pid: u32,
         cancel: CancelFlag,
     ) -> impl Future<Output = Result<Self::Session, PgError>> + Send;
 }
@@ -279,6 +282,41 @@ pub trait Session: Send {
 
     /// `Sync`: ends the implicit transaction of an extended-query batch.
     fn sync(&mut self) -> impl Future<Output = Result<(), PgError>> + Send;
+
+    /// The client was just sent an `ERROR`, raised by this session or by the
+    /// wire itself (an unknown statement or portal, a parameter count, a bad
+    /// format code). End the transaction as Postgres's
+    /// `AbortCurrentTransaction` does: a block fails until `ROLLBACK`, an
+    /// implicit transaction rolls back. Called after the session's own
+    /// errors too, so it must be idempotent.
+    fn error_sent(&mut self);
+
+    /// `Describe` of a prepared statement checks it again first, as Postgres
+    /// revalidates its plan cache: a new description when what it reads has
+    /// changed, `None` when the one from `Parse` stands, or the error that
+    /// planning it now raises (a dropped cursor, a dropped table).
+    fn revalidate(
+        &mut self,
+        statement: &Self::Statement,
+    ) -> impl Future<Output = Result<Option<StatementDesc>, PgError>> + Send {
+        let _ = statement;
+        async { Ok(None) }
+    }
+
+    /// SQL cursors (`DECLARE`) share the protocol's portal names, as Postgres
+    /// keeps one portal table. `Describe` of a portal name the wire does not
+    /// hold asks here: the cursor's columns (`Some(None)` when it returns no
+    /// rows), or `None` when there is no such cursor.
+    fn cursor_fields(&self, name: &str) -> Option<Option<Vec<Field>>> {
+        let _ = name;
+        None
+    }
+
+    /// `Close` of a portal name the wire does not hold closes the cursor of
+    /// that name, if there is one.
+    fn close_cursor(&mut self, name: &str) {
+        let _ = name;
+    }
 }
 
 #[cfg(test)]

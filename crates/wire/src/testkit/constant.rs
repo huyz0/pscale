@@ -48,7 +48,12 @@ impl Service for ConstService {
         [7; 32]
     }
 
-    async fn open(&self, _startup: &Startup, _cancel: CancelFlag) -> Result<ConstSession, PgError> {
+    async fn open(
+        &self,
+        _startup: &Startup,
+        _pid: u32,
+        _cancel: CancelFlag,
+    ) -> Result<ConstSession, PgError> {
         Ok(ConstSession)
     }
 }
@@ -67,6 +72,8 @@ impl Session for ConstSession {
     fn tx_status(&self) -> TxStatus {
         TxStatus::Idle
     }
+
+    fn error_sent(&mut self) {}
 
     async fn query(&mut self, _sql: &str) -> Result<bool, PgError> {
         Ok(false)

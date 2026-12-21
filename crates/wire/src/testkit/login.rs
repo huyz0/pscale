@@ -65,12 +65,24 @@ pub fn logged_in<S: Service>(
     user: &str,
     password: &str,
 ) -> Connection<S> {
+    logged_in_as(svc, rng, (user, password), 1, CancelFlag::new())
+}
+
+/// [`logged_in`] with this backend pid and cancel flag, for tests that run
+/// several sessions of one service or cancel one.
+pub fn logged_in_as<S: Service>(
+    svc: &S,
+    rng: &mut (dyn SecureRandom + Send),
+    (user, password): (&str, &str),
+    pid: u32,
+    cancel: CancelFlag,
+) -> Connection<S> {
     let config = Config {
         max_message_bytes: crate::conn::DEFAULT_MAX_MESSAGE,
-        pid: 1,
+        pid,
         key: 2,
     };
-    let mut conn = Connection::new(config, CancelFlag::new());
+    let mut conn = Connection::new(config, cancel);
     let out = step(&mut conn, svc, rng, &startup_message(user, "postgres"));
     assert_eq!(messages(&out)[0].0, b'R');
     let first_bare = "n=,r=testkitclientnonce";

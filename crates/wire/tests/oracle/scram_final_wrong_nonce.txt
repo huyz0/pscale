@@ -2,6 +2,6 @@
 < AuthenticationSASL SCRAM-SHA-256
 > SASLInitialResponse "n,,n=,r=abc"
 < AuthenticationSASLContinue
-> SASLResponse "c=biws,r=wrong,p=AAAA"
-< ErrorResponse S=FATAL | C=08P01 | M=malformed SCRAM message | D=Malformed proof in client-final-message.
+> SASLResponse "c=biws,r=wrong,p=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+< ErrorResponse S=FATAL | C=08P01 | M=invalid SCRAM response | D=Nonce does not match.
 < (closed)

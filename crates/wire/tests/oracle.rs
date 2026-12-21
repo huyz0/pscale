@@ -15,11 +15,11 @@ use std::time::Duration;
 use pscale_crypto::{hmac_sha256, pbkdf2_hmac_sha256, sha256};
 use pscale_wire::Server;
 use pscale_wire::scram::{base64_decode, base64_encode};
-use pscale_wire::testkit::ScriptService;
+use pscale_wire::testkit::{PipelineService, ScriptService};
 
 #[path = "support/conversations.rs"]
 mod conversations;
-use conversations::{Act, Until, conversations};
+use conversations::{Act, Until, conversations, pipeline_conversations};
 
 /// Frontend message builders.
 pub mod fe {
@@ -272,9 +272,13 @@ fn describe(tag: u8, b: &[u8]) -> String {
                 let end = p + b[p..].iter().position(|&c| c == 0).unwrap();
                 let name = String::from_utf8_lossy(&b[p..end]).into_owned();
                 p = end + 1;
+                // A table's OID depends on what the database created before.
+                let table = match i32_at(b, p) {
+                    0 => "0".to_owned(),
+                    _ => "rel".to_owned(),
+                };
                 cols.push(format!(
-                    "{name}:{}:{}:{}:{}:{}:{}",
-                    i32_at(b, p),
+                    "{name}:{table}:{}:{}:{}:{}:{}",
                     i16_at(b, p + 4),
                     i32_at(b, p + 6),
                     i16_at(b, p + 10),
@@ -368,7 +372,7 @@ fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/oracle")
 }
 
-fn start_server() -> String {
+fn start_server(pipeline: bool) -> String {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     listener.set_nonblocking(true).unwrap();
@@ -380,8 +384,12 @@ fn start_server() -> String {
             .unwrap();
         rt.block_on(async move {
             let listener = tokio::net::TcpListener::from_std(listener).unwrap();
-            let server = Server::new(ScriptService::new(&[("postgres", "secret")]));
-            let _ = server.run(listener).await;
+            if pipeline {
+                Server::new(PipelineService::default()).run(listener).await;
+            } else {
+                let server = Server::new(ScriptService::new(&[("postgres", "secret")]));
+                server.run(listener).await;
+            }
         });
     });
     addr
@@ -389,12 +397,22 @@ fn start_server() -> String {
 
 #[test]
 fn transcripts_equal_postgres_17() {
+    compare(conversations(), false);
+}
+
+/// The `libpq_pipeline` statements, against the pipeline test engine.
+#[test]
+fn pipeline_transcripts_equal_postgres_17() {
+    compare(pipeline_conversations(), true);
+}
+
+fn compare(conversations: Vec<(&'static str, Vec<Act>)>, pipeline: bool) {
     let live = std::env::var("PSCALE_WIRE_ORACLE_ADDR").ok();
     let record = std::env::var("PSCALE_WIRE_ORACLE_RECORD").is_ok_and(|v| v == "1");
-    let addr = live.clone().unwrap_or_else(start_server);
+    let addr = live.clone().unwrap_or_else(|| start_server(pipeline));
     std::fs::create_dir_all(dir()).unwrap();
     let mut failures = Vec::new();
-    for (name, acts) in conversations() {
+    for (name, acts) in conversations {
         let got = run(&addr, &acts).join("\n") + "\n";
         let path = dir().join(format!("{name}.txt"));
         if record {

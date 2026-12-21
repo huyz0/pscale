@@ -51,6 +51,38 @@ pub struct PgError {
     pub position: Option<u32>,
     /// Where it happened (`W`), such as the parameter being converted.
     pub context: Option<Cow<'static, str>>,
+    /// The object it is about, boxed: few errors name one.
+    pub object: Option<Box<ErrorObject>>,
+}
+
+/// The fields that name the object an error is about, as Postgres sends
+/// them after `W`: `s` schema, `t` table, `c` column, `d` data type, `n`
+/// constraint.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct ErrorObject {
+    /// `s`: the schema.
+    pub schema: Option<Cow<'static, str>>,
+    /// `t`: the table.
+    pub table: Option<Cow<'static, str>>,
+    /// `c`: the column.
+    pub column: Option<Cow<'static, str>>,
+    /// `d`: the data type.
+    pub datatype: Option<Cow<'static, str>>,
+    /// `n`: the constraint.
+    pub constraint: Option<Cow<'static, str>>,
+}
+
+impl ErrorObject {
+    /// The fields in the order Postgres sends them, with their codes.
+    pub fn fields(&self) -> [(u8, Option<&str>); 5] {
+        [
+            (b's', self.schema.as_deref()),
+            (b't', self.table.as_deref()),
+            (b'c', self.column.as_deref()),
+            (b'd', self.datatype.as_deref()),
+            (b'n', self.constraint.as_deref()),
+        ]
+    }
 }
 
 impl PgError {
@@ -64,6 +96,7 @@ impl PgError {
             hint: None,
             position: None,
             context: None,
+            object: None,
         }
     }
 
@@ -86,6 +119,12 @@ impl PgError {
     /// The same error with a context line.
     pub fn with_context(mut self, context: impl Into<Cow<'static, str>>) -> Self {
         self.context = Some(context.into());
+        self
+    }
+
+    /// The same error naming the object it is about.
+    pub fn with_object(mut self, object: ErrorObject) -> Self {
+        self.object = Some(Box::new(object));
         self
     }
 
@@ -119,8 +158,12 @@ pub mod code {
     pub const DUPLICATE_STATEMENT: [u8; 5] = *b"42P05";
     /// `42P03` duplicate cursor.
     pub const DUPLICATE_CURSOR: [u8; 5] = *b"42P03";
+    /// `53200` out of memory.
+    pub const OUT_OF_MEMORY: [u8; 5] = *b"53200";
     /// `57014` query canceled.
     pub const QUERY_CANCELED: [u8; 5] = *b"57014";
+    /// `25P02` in failed SQL transaction.
+    pub const IN_FAILED_TRANSACTION: [u8; 5] = *b"25P02";
     /// `22021` character not in repertoire.
     pub const BAD_ENCODING: [u8; 5] = *b"22021";
 }
@@ -142,6 +185,19 @@ mod tests {
         assert_eq!(e.position, Some(3));
         assert_eq!(PgError::error(*b"\xff0000", "y").sqlstate(), "XX000");
         assert!(Severity::Warning.is_notice() && !Severity::Fatal.is_notice());
+        let e = e.with_object(ErrorObject {
+            table: Some("t".into()),
+            constraint: Some("n".into()),
+            ..ErrorObject::default()
+        });
+        let named: Vec<_> = e
+            .object
+            .unwrap()
+            .fields()
+            .iter()
+            .filter_map(|&(c, v)| Some((c, v?.to_owned())))
+            .collect();
+        assert_eq!(named, [(b't', "t".to_owned()), (b'n', "n".to_owned())]);
         assert_eq!(Severity::Warning.as_str(), "WARNING");
     }
 }

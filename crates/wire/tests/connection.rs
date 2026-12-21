@@ -3,247 +3,16 @@
 //! engine error in the middle of an `Execute`, a transport that fails, the
 //! AC-11 message bound and buffers falling back to their idle size.
 
+#[path = "support/table_service.rs"]
+mod table_service;
+
 use std::io;
+use std::sync::Arc;
 
-use pscale_wire::rows::Batch;
-use pscale_wire::scram::Verifier;
-use pscale_wire::startup::Startup;
-use pscale_wire::testkit::{CountingRandom, ROWS, Table, message, messages, now, startup_message};
-use pscale_wire::{
-    CancelFlag, Config, Connection, Field, Flow, Format, IDLE_BUFFER, Output, Params, PgError,
-    Progress, Service, Session, StatementDesc, Transport, TxStatus,
-};
-
-/// Statements: `big` (three batches of the benchmark table), `fail` (one
-/// batch, then an error), anything else one empty `SELECT 0`.
-struct TableService(Table);
-
-struct TableSession<'t>(&'t Table, CancelFlag);
-
-#[derive(Clone, Copy)]
-enum Stmt {
-    Big,
-    Fail,
-    Other,
-}
-
-fn fields() -> Vec<Field> {
-    ["a", "b", "c", "d"]
-        .iter()
-        .zip([23u32, 20, 25, 16])
-        .map(|(n, t)| Field {
-            name: (*n).into(),
-            table_oid: 0,
-            column: 0,
-            type_oid: t,
-            type_size: -1,
-            type_modifier: -1,
-        })
-        .collect()
-}
-
-impl Service for &'static TableService {
-    type Session = TableSession<'static>;
-
-    fn verifier(&self, _user: &str, _database: &str) -> Option<Verifier> {
-        Some(Verifier::from_password("pw", b"0123456789abcdef", 1))
-    }
-
-    fn mock_secret(&self) -> [u8; 32] {
-        [1; 32]
-    }
-
-    async fn open(
-        &self,
-        _s: &Startup,
-        cancel: CancelFlag,
-    ) -> Result<TableSession<'static>, PgError> {
-        Ok(TableSession(&self.0, cancel))
-    }
-}
-
-impl Session for TableSession<'_> {
-    type Statement = Stmt;
-    type Portal = (Stmt, u32, u64);
-
-    fn parameter_status(&self, _report: &mut dyn FnMut(&str, &str)) {}
-
-    fn tx_status(&self) -> TxStatus {
-        TxStatus::Idle
-    }
-
-    async fn query(&mut self, sql: &str) -> Result<(Stmt, u32, u64), PgError> {
-        Ok((stmt(sql), 0, 0))
-    }
-
-    async fn parse(&mut self, sql: &str, _t: &[u32]) -> Result<(Stmt, StatementDesc), PgError> {
-        Ok((
-            stmt(sql),
-            StatementDesc {
-                params: vec![],
-                fields: Some(fields()),
-            },
-        ))
-    }
-
-    async fn bind(
-        &mut self,
-        s: &Stmt,
-        _p: Params<'_>,
-        _f: &[Format],
-    ) -> Result<(Stmt, u32, u64), PgError> {
-        Ok((*s, 0, 0))
-    }
-
-    async fn next(
-        &mut self,
-        p: &mut (Stmt, u32, u64),
-        max_rows: u64,
-        out: &mut Output<'_>,
-    ) -> Result<Progress, PgError> {
-        if self.1.is_cancelled() {
-            return Err(PgError::error(
-                *b"57014",
-                "canceling statement due to user request",
-            ));
-        }
-        let columns = self.0.columns();
-        if p.1 == 0 && p.2 == 0 {
-            out.fields(&fields());
-        }
-        // One batch per call, from row p.2 of pass p.1 over the table.
-        let (stmt, pass, at) = *p;
-        if let Stmt::Other = stmt {
-            out.complete("SELECT", Some(0));
-            return Ok(Progress::Done);
-        }
-        if max_rows == 0 {
-            out.suspended();
-            return Ok(Progress::Done);
-        }
-        let n = (ROWS - at as usize).min(max_rows.min(u64::from(u32::MAX)) as usize);
-        let sel: Vec<u32> = (at as u32..at as u32 + n as u32).collect();
-        out.batch(&Batch {
-            columns: &columns,
-            rows: ROWS,
-            selection: Some(&sel),
-        });
-        p.2 = at + n as u64;
-        if p.2 == ROWS as u64 {
-            p.1 = pass + 1;
-            p.2 = 0;
-        }
-        match (stmt, p.1) {
-            (Stmt::Fail, 2) => Err(PgError::error(*b"22012", "division by zero")),
-            (Stmt::Big, 3) => {
-                out.complete("SELECT", Some(3 * ROWS as u64));
-                Ok(Progress::Done)
-            }
-            _ => Ok(Progress::More),
-        }
-    }
-
-    async fn sync(&mut self) -> Result<(), PgError> {
-        Ok(())
-    }
-}
-
-fn stmt(sql: &str) -> Stmt {
-    match sql {
-        "big" => Stmt::Big,
-        "fail" => Stmt::Fail,
-        _ => Stmt::Other,
-    }
-}
-
-/// Records each write separately, so a test sees where output was flushed.
-#[derive(Default)]
-struct Writes(Vec<Vec<u8>>);
-
-impl Transport for Writes {
-    async fn write_all(&mut self, buf: &[u8]) -> io::Result<()> {
-        self.0.push(buf.to_vec());
-        Ok(())
-    }
-}
-
-/// A transport whose writes fail.
-struct Broken;
-
-impl Transport for Broken {
-    async fn write_all(&mut self, _buf: &[u8]) -> io::Result<()> {
-        Err(io::Error::new(io::ErrorKind::BrokenPipe, "gone"))
-    }
-}
-
-fn service() -> &'static TableService {
-    Box::leak(Box::new(TableService(Table::default())))
-}
-
-fn config(max: usize) -> Config {
-    Config {
-        max_message_bytes: max,
-        pid: 1,
-        key: 2,
-    }
-}
-
-/// A connection after startup and a SCRAM login with one iteration.
-fn ready(svc: &'static TableService, max: usize) -> Connection<&'static TableService> {
-    ready_with(svc, max, CancelFlag::new())
-}
-
-fn ready_with(
-    svc: &'static TableService,
-    max: usize,
-    cancel: CancelFlag,
-) -> Connection<&'static TableService> {
-    let mut conn = Connection::new(config(max), cancel);
-    let mut rng = CountingRandom(3);
-    let mut out = Vec::new();
-    conn.feed(&startup_message("u", "postgres"));
-    now(conn.process(&svc, &mut rng, &mut out)).unwrap();
-    let first = b"n,,n=,r=abc";
-    let mut b = b"SCRAM-SHA-256\0".to_vec();
-    b.extend_from_slice(&(first.len() as i32).to_be_bytes());
-    b.extend_from_slice(first);
-    out.clear();
-    conn.feed(&message(b'p', &b));
-    now(conn.process(&svc, &mut rng, &mut out)).unwrap();
-    let server_first = String::from_utf8(messages(&out)[0].1[4..].to_vec()).unwrap();
-    let nonce = server_first
-        .split(',')
-        .find_map(|p| p.strip_prefix("r="))
-        .unwrap();
-    let salted =
-        pscale_crypto::pbkdf2_hmac_sha256(b"pw", b"0123456789abcdef", 1.try_into().unwrap());
-    let ck = pscale_crypto::hmac_sha256(&salted, b"Client Key");
-    let without = format!("c=biws,r={nonce}");
-    let auth = format!("n=,r=abc,{server_first},{without}");
-    let sig = pscale_crypto::hmac_sha256(&pscale_crypto::sha256(&ck), auth.as_bytes());
-    let proof: Vec<u8> = ck.iter().zip(sig).map(|(a, b)| a ^ b).collect();
-    out.clear();
-    conn.feed(&message(
-        b'p',
-        format!("{without},p={}", pscale_wire::scram::base64_encode(&proof)).as_bytes(),
-    ));
-    assert_eq!(
-        now(conn.process(&svc, &mut rng, &mut out)).unwrap(),
-        Flow::Continue
-    );
-    assert_eq!(messages(&out).last().unwrap().0, b'Z');
-    conn
-}
-
-fn query(sql: &str) -> Vec<u8> {
-    let mut b = sql.as_bytes().to_vec();
-    b.push(0);
-    message(b'Q', &b)
-}
-
-fn tags(writes: &Writes) -> Vec<u8> {
-    messages(&writes.0.concat()).iter().map(|m| m.0).collect()
-}
+use pscale_wire::budget::MemoryBudget;
+use pscale_wire::testkit::{CountingRandom, ROWS, message, messages, now};
+use pscale_wire::{CancelFlag, Flow, IDLE_BUFFER};
+use table_service::*;
 
 #[test]
 fn a_large_simple_result_is_flushed_as_it_goes() {
@@ -371,41 +140,33 @@ fn a_small_result_is_one_write() {
 }
 
 #[test]
-fn a_cancel_is_kept_while_a_message_is_arriving_and_dropped_when_idle() {
+fn a_cancel_before_a_message_is_read_in_full_is_dropped() {
     let svc = service();
     let cancel = CancelFlag::new();
     let mut conn = ready_with(svc, 1 << 20, cancel.clone());
-    let mut io = Writes::default();
-    // Set while idle: dropped when the next command starts arriving.
-    cancel.cancel();
     let q = query("SELECT 0");
+    // Set while idle, as the listener waits in its read after `input()`.
+    let mut io = Writes::default();
+    let input = conn.input();
+    cancel.cancel();
+    input.extend_from_slice(&q);
+    now(conn.process(&svc, &mut CountingRandom(0), &mut io)).unwrap();
+    assert_eq!(tags(&io), b"TCZ");
+    // Set while the command is half read: Postgres drops that one too.
+    let mut io = Writes::default();
     conn.feed(&q[..2]);
-    // Set while the command is half read: kept for it.
+    now(conn.process(&svc, &mut CountingRandom(0), &mut io)).unwrap();
     cancel.cancel();
     conn.feed(&q[2..]);
     now(conn.process(&svc, &mut CountingRandom(0), &mut io)).unwrap();
-    let all = io.0.concat();
-    let msgs = messages(&all);
-    assert_eq!(msgs[0].0, b'E');
-    assert!(msgs[0].1.windows(7).any(|w| w == b"C57014\0"));
-    // The same through `input`, as the listener reads.
-    let mut io = Writes::default();
-    cancel.cancel();
-    conn.input().extend_from_slice(&q[..2]);
-    cancel.cancel();
-    conn.input().extend_from_slice(&q[2..]);
-    now(conn.process(&svc, &mut CountingRandom(0), &mut io)).unwrap();
-    assert_eq!(tags(&io), b"EZ");
-    // Idle again: an old cancel does not reach the next command.
+    assert_eq!(tags(&io), b"TCZ");
+    // Set while a pipeline waits behind a running statement: the next one runs.
     let mut io = Writes::default();
     conn.feed(&q);
-    now(conn.process(&svc, &mut CountingRandom(0), &mut io)).unwrap();
-    assert_eq!(tags(&io), b"TCZ");
-    let mut io = Writes::default();
+    conn.feed(&q);
     cancel.cancel();
-    conn.input().extend_from_slice(&q);
     now(conn.process(&svc, &mut CountingRandom(0), &mut io)).unwrap();
-    assert_eq!(tags(&io), b"TCZ");
+    assert_eq!(tags(&io), b"TCZTCZ");
 }
 
 /// `Execute` with a row limit, where the engine sends at most one batch per
@@ -452,4 +213,61 @@ fn a_named_portal_leaves_the_unnamed_one_alone() {
     now(conn.process(&svc, &mut CountingRandom(0), &mut io)).unwrap();
     let all = io.0.concat();
     assert_eq!(tags(&io), b"122CCZ", "{:?}", String::from_utf8_lossy(&all));
+}
+
+#[test]
+fn a_pipeline_of_describes_is_written_as_it_grows() {
+    // The connection's flush threshold.
+    const FLUSH_AT: usize = 32 << 10;
+    let svc = service();
+    let mut conn = ready(svc, 1 << 20);
+    let mut io = Writes::default();
+    let mut m = message(b'P', b"s\0SELECT 0\0\0\0");
+    for _ in 0..5_000 {
+        m.extend(message(b'D', b"Ss\0"));
+    }
+    m.extend(message(b'S', &[]));
+    conn.feed(&m);
+    now(conn.process(&svc, &mut CountingRandom(0), &mut io)).unwrap();
+    let total: usize = io.0.iter().map(Vec::len).sum();
+    let largest = io.0.iter().map(Vec::len).max().unwrap();
+    assert!(total > 4 * FLUSH_AT, "{total}");
+    assert!(largest < FLUSH_AT + 1024, "one write held {largest} bytes");
+    assert!(conn.buffer_capacity() <= 2 * IDLE_BUFFER);
+}
+
+#[test]
+fn large_messages_share_the_node_budget_and_return_it() {
+    let svc = service();
+    let budget = Arc::new(MemoryBudget::new(1 << 20));
+    let mut a = ready(svc, 1 << 21).with_budget(Arc::clone(&budget));
+    let mut b = ready(svc, 1 << 21).with_budget(Arc::clone(&budget));
+    let big = query(&"x".repeat(700_000));
+    let (head, rest) = big.split_at(1_000);
+    // The first connection reserves its message's length, and exactly that.
+    let mut io = Writes::default();
+    a.feed(head);
+    now(a.process(&svc, &mut CountingRandom(0), &mut io)).unwrap();
+    assert_eq!(budget.left(), (1 << 20) - (big.len() - IDLE_BUFFER));
+    assert!(a.buffer_capacity() <= big.len() + IDLE_BUFFER);
+    // The second cannot: it is refused with 53200 before its body is read.
+    let mut io_b = Writes::default();
+    b.feed(head);
+    let flow = now(b.process(&svc, &mut CountingRandom(0), &mut io_b)).unwrap();
+    assert!(matches!(flow, Flow::Close));
+    let refused = io_b.0.concat();
+    assert!(refused.windows(7).any(|w| w == b"C53200\0"));
+    assert!(b.buffer_capacity() <= 2 * IDLE_BUFFER);
+    // Once the first message is handled the budget is whole again.
+    a.feed(rest);
+    now(a.process(&svc, &mut CountingRandom(0), &mut io)).unwrap();
+    assert_eq!(tags(&io), b"TCZ");
+    assert_eq!(budget.left(), 1 << 20);
+    // A connection dropped mid-message returns its share too.
+    let mut c = ready(svc, 1 << 21).with_budget(Arc::clone(&budget));
+    c.feed(head);
+    now(c.process(&svc, &mut CountingRandom(0), &mut Writes::default())).unwrap();
+    assert!(budget.left() < 1 << 20);
+    drop(c);
+    assert_eq!(budget.left(), 1 << 20);
 }

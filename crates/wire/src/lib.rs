@@ -8,6 +8,7 @@
 //! runs connections over TCP. Postgres 17 is the oracle: `tests/oracle.rs`
 //! replays conversations recorded from it.
 
+pub mod budget;
 mod conn;
 mod engine;
 mod error;
@@ -29,8 +30,8 @@ pub use engine::{
     CancelFlag, Field, Format, Param, ParamIter, Params, Progress, Service, Session, StatementDesc,
     TxStatus,
 };
-pub use error::{PgError, Severity, code};
-pub use net::Server;
+pub use error::{ErrorObject, PgError, Severity, code};
+pub use net::{DEFAULT_MESSAGE_BUDGET, Server};
 pub use out::Out;
 pub use output::Output;
 pub use rows::{Batch, Column, Values};

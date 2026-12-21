@@ -4,6 +4,8 @@
 
 use super::fe::{cstr, msg};
 
+#[path = "pipeline.rs"]
+mod pipeline;
 #[path = "queries.rs"]
 mod queries;
 
@@ -452,7 +454,10 @@ pub fn conversations() -> Vec<(&'static str, Vec<Act>)> {
     let finals: [(&str, &[u8]); 4] = [
         ("scram_final_garbage", b"garbage"),
         ("scram_final_no_proof", b"c=biws"),
-        ("scram_final_wrong_nonce", b"c=biws,r=wrong,p=AAAA"),
+        (
+            "scram_final_wrong_nonce",
+            b"c=biws,r=wrong,p=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        ),
         ("scram_final_binding_mismatch", b"c=eSws,r=wrong,p=AAAA"),
     ];
     for (name, data) in finals {
@@ -472,5 +477,14 @@ pub fn conversations() -> Vec<(&'static str, Vec<Act>)> {
         ));
     }
     queries::conversations(&mut v);
+    queries::non_utf8_startup(&mut v);
+    v
+}
+
+/// The conversations over the `libpq_pipeline` statements, replayed against
+/// the pipeline test engine.
+pub fn pipeline_conversations() -> Vec<(&'static str, Vec<Act>)> {
+    let mut v = Vec::new();
+    pipeline::conversations(&mut v);
     v
 }

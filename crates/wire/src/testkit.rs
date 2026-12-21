@@ -5,11 +5,13 @@
 
 mod constant;
 mod login;
+mod pipeline;
 mod statements;
 mod table;
 
 pub use constant::{ConstService, ConstSession, CountingRandom, now};
-pub use login::{logged_in, message, messages, startup_message};
+pub use login::{logged_in, logged_in_as, message, messages, startup_message};
+pub use pipeline::{PipelinePortal, PipelineService, PipelineSession, PipelineStatement};
 pub use statements::{STATEMENTS, Spec};
 use statements::{aborted, field, is_exit, lookup, sleep_fields};
 pub use table::{ROWS, TABLE_SQL, Table};
@@ -74,7 +76,12 @@ impl Service for ScriptService {
         [42; 32]
     }
 
-    async fn open(&self, startup: &Startup, cancel: CancelFlag) -> Result<ScriptSession, PgError> {
+    async fn open(
+        &self,
+        startup: &Startup,
+        _pid: u32,
+        cancel: CancelFlag,
+    ) -> Result<ScriptSession, PgError> {
         for (name, _) in &startup.params {
             if !KNOWN_PARAMS.contains(&name.to_ascii_lowercase().as_str()) {
                 return Err(PgError::fatal(
@@ -96,7 +103,8 @@ impl Service for ScriptService {
             param("TimeZone", "Etc/UTC"),
             "postgres".into(),
             "on".into(),
-            param("application_name", ""),
+            // The engine's GUC hook cleans it, as Postgres's does.
+            crate::startup::clean_ascii(param("application_name", "").as_bytes()),
             "off".into(),
             ITERATIONS.to_string(),
             "ISO, MDY".into(),
@@ -402,5 +410,11 @@ impl Session for ScriptSession {
 
     async fn sync(&mut self) -> Result<(), PgError> {
         Ok(())
+    }
+
+    fn error_sent(&mut self) {
+        if self.status == TxStatus::InBlock {
+            self.status = TxStatus::Failed;
+        }
     }
 }

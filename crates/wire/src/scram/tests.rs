@@ -262,3 +262,14 @@ fn base64_round_trips_and_refuses_bad_input() {
     assert_eq!(base64_decode(b"ab==abcd"), None);
     assert_eq!(base64_decode(b"ab!d"), None);
 }
+
+#[test]
+fn debug_shows_no_key_bytes() {
+    let x = rfc_exchange();
+    let v = Verifier::from_password("pencil", &[1; 16], 1);
+    for shown in [format!("{x:?}"), format!("{v:?}")] {
+        assert!(shown.contains("iterations"), "{shown}");
+        assert!(!shown.contains("key"), "{shown}");
+        assert!(!shown.contains("salt"), "{shown}");
+    }
+}

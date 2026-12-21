@@ -18,7 +18,10 @@ for what this part decides.
   calls into the `Service` and `Session` traits that the gateway implements over `pscale-sql`
   and `pscale-exec` later. Statement and portal maps, error recovery, pipelining and `ReadyForQuery` belong to the
   wire; parsing, planning, parameter decoding, results and the transaction status belong to the
-  engine.
+  engine. The engine also learns every `ERROR` the client is sent (`error_sent`, so an error the
+  wire raises aborts the transaction as Postgres's does), revalidates a statement at `Describe`,
+  answers for SQL cursors, which share the protocol's portal names, and is told each session's
+  process id.
 - Its decoders are ported from `pgprox-proto` (same owner, Apache-2.0), not taken as a
   dependency (OQ-51): a server needs every frontend message decoded and every backend message
   encoded, where a proxy forwards most of them opaque.
@@ -33,7 +36,10 @@ for what this part decides.
   against a live Postgres 17 and fails on any drift.
 - Not here, later tasks of this part: TLS (rustls on aws-lc-rs) and direct TLS, JWT in the
   password field, `CopyIn`/`CopyOut`, protocol 3.2's longer cancel keys (Postgres 17 negotiates
-  3.2 down to 3.0, and this part does the same), cancel across nodes (FR-W2).
+  3.2 down to 3.0, and this part does the same), cancel across nodes (FR-W2). Admission is
+  task M3.5 (NFR-S3, NFR-O7): a connection cap refusing with
+  `53300` and an authentication timeout, Postgres's `max_connections` and
+  `authentication_timeout`; until then an unauthenticated idle socket holds about 20 KB.
 
 ## Acceptance criteria
 
@@ -61,7 +67,8 @@ for what this part decides.
   `Close`, `Sync`, unnamed statement and portal replacement; transcripts equal Postgres 17's.
 - AC-7: Protocol errors as Postgres 17 raises them: a duplicate named statement `42P05`, an
   unknown statement `26000`, an unknown portal `34000`, a parameter or format count mismatch
-  `08P01`; `Close` of an absent name still answers `CloseComplete`.
+  `08P01`; `Close` of an absent name still answers `CloseComplete`; `Describe` of a statement or
+  portal returning rows in a failed block `25P02`, before any reply.
 - AC-8: After an error in the extended protocol every message up to `Sync` is discarded, and
   each `Sync` gets exactly one `ReadyForQuery`; `Flush` sends pending output with no
   `ReadyForQuery`; a pipeline of N `Parse`/`Bind`/`Execute` before one `Sync` answers in order.
@@ -74,10 +81,14 @@ for what this part decides.
 - AC-11: A message declared over `max_message_bytes` (default 64 MiB, a constructor bound until
   the settings store exists) closes the connection with no reply, as Postgres does past its own
   1 GB limit, before any byte of its body is buffered; the connection's input and output buffers
-  fall back to ≤ 8 KiB after a larger message.
+  fall back to ≤ 8 KiB after a larger message. A message over 8 KiB first reserves its length
+  from a node budget the listener's connections share, and is refused with FATAL `53200` when the
+  budget cannot cover it; the bytes return when the buffer is idle or the connection ends.
+  Pending output is written once it reaches 32 KiB, after any message.
 - AC-12: A `CancelRequest` carrying a session's process id and secret key (from the module's
   `SecureRandom`) on another connection cancels that session's running statement with `57014`;
-  any other key cancels nothing.
+  any other key cancels nothing. A cancel that arrives before a message is read in full is
+  dropped, as Postgres drops one at the end of `ReadCommand`.
 - AC-13: `DataRow` text output for `int2`, `int4`, `int8`, `bool`, `text`, `bytea` (hex) and
   NULL, and binary output for the same types, equals Postgres 17's bytes for a fixed set of edge
   values (recorded) and a naive formatter on random values (property); a selection vector
@@ -108,6 +119,17 @@ for what this part decides.
   both sides; the result row's `printtup` is counted on Postgres's side and its encoding on ours.
 - AC-21: `pscale-wire` holds the 95% line floor; `cargo mutants -p pscale-wire` leaves every
   surviving mutant listed in VERIFIED.md with why no test can see it, or killed.
+- AC-22: Postgres's own tests of what this part ports pass: Postgres 17.12's `libpq_pipeline`
+  program (`src/test/modules/libpq_pipeline`), built from the official source, runs every test
+  it lists unchanged against `pscale-wire`, and each protocol trace Postgres ships for it is
+  equal once the `F`/`L`/`R` fields (Postgres's C file, line and routine) are removed. The
+  traces also replay in `cargo test` through `Connection`, and the statements of the tests
+  without a trace (`uniqviol`, `pipelined_insert`, cursors, suspended portals) are oracle
+  transcripts recorded from Postgres 17.
+- AC-23: The SCRAM cases of Postgres 17.12's `src/test/authentication` (`001_password.pl`'s
+  scram-sha-256 section, `require_auth` checks and bad password; every case of
+  `002_saslprep.pl`) end through that build's libpq as the Perl tests expect; verifiers are
+  built from the `pg_saslprep`'d password, as `scram_build_secret` builds them.
 
 ## Test plan
 
@@ -121,7 +143,10 @@ results). AC-15: an ignored test run by `scripts/wire-oracle.sh` when psql and p
 PATH. AC-16: `scripts/model-check.sh` with one mutant per rule. AC-21: the gate, and
 `cargo mutants` run by hand. AC-17: an ignored test with a counting allocator, run by
 `scripts/wire-oracle.sh`. AC-19, AC-20: `scripts/wire-baseline.sh` runs Postgres 17 and the
-benches under callgrind and prints both counts.
+benches under callgrind and prints both counts. AC-22, AC-23: `scripts/pg-tests.sh`, over a
+test engine that knows `libpq_pipeline`'s statements and the authentication tests' roles; seen
+failing before the fixes it found. pg_hba.conf, md5, plain password and `.pgpass` cases are not
+ported: pscale offers SCRAM only and has no pg_hba.conf.
 
 ## Request budget
 
@@ -154,6 +179,8 @@ client sending a larger single statement or bind value is refused, documented in
 
 - M3.1: this spec, the umbrella, OQ-51 and `scripts/pg17.sh`.
 - M3.2: `pscale-wire`: codec, `Connection`, SCRAM, the column encoder, the Tokio listener, the
-  oracle transcripts, benches and the TLA+ model (AC-1 to AC-21).
+  oracle transcripts, benches and the TLA+ model (AC-1 to AC-21), Postgres's own tests (AC-22,
+  AC-23).
 - M3.3: TLS and direct TLS on rustls with the aws-lc-rs provider; JWT in the password field.
 - M3.4: `CopyIn` and `CopyOut`.
+- M3.5: admission: a connection cap refusing with `53300` and an authentication timeout.

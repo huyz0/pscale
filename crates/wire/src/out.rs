@@ -11,6 +11,9 @@ use crate::error::PgError;
 #[derive(Default, Debug)]
 pub struct Out {
     buf: Vec<u8>,
+    /// Set by `ReadyForQuery`, an error or a notice: what Postgres flushes
+    /// at once. Other output waits for more, a `Flush` or a full buffer.
+    urgent: bool,
 }
 
 impl Out {
@@ -18,6 +21,7 @@ impl Out {
     pub fn with_capacity(capacity: usize) -> Self {
         Self {
             buf: Vec::with_capacity(capacity),
+            urgent: false,
         }
     }
 
@@ -36,8 +40,14 @@ impl Out {
         self.buf.is_empty()
     }
 
+    /// True once something Postgres sends at once has been written.
+    pub fn urgent(&self) -> bool {
+        self.urgent
+    }
+
     /// Forgets everything written, keeping the allocation.
     pub fn clear(&mut self) {
+        self.urgent = false;
         self.buf.clear();
     }
 
@@ -138,6 +148,7 @@ impl Out {
 
     /// `Z` with the transaction status.
     pub fn ready(&mut self, status: TxStatus) {
+        self.urgent = true;
         self.buf
             .extend_from_slice(&[b'Z', 0, 0, 0, 5, status as u8]);
     }
@@ -216,6 +227,7 @@ impl Out {
 
     /// `E` or `N`: an error or notice with its fields.
     pub fn error(&mut self, e: &PgError) {
+        self.urgent = true;
         let at = self.begin(if e.severity.is_notice() { b'N' } else { b'E' });
         let sev = e.severity.as_str().as_bytes();
         self.field(b'S', sev);
@@ -235,6 +247,13 @@ impl Out {
         }
         if let Some(w) = &e.context {
             self.field(b'W', w.as_bytes());
+        }
+        if let Some(o) = &e.object {
+            for (code, value) in o.fields() {
+                if let Some(v) = value {
+                    self.field(code, v.as_bytes());
+                }
+            }
         }
         self.buf.push(0);
         self.end(at);

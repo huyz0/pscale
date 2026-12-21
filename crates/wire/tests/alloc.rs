@@ -72,6 +72,10 @@ fn a_prepared_round_trip_allocates_nothing() {
     let mut io = Vec::new();
     conn.feed(&message(b'P', b"s\0SELECT 1\0\0\0"));
     now(conn.process(&svc, &mut rng, &mut io)).unwrap();
+    // As Postgres, `ParseComplete` waits for a `Sync` or `Flush`.
+    assert!(io.is_empty());
+    conn.feed(&message(b'H', b""));
+    now(conn.process(&svc, &mut rng, &mut io)).unwrap();
     assert_eq!(messages(&io)[0].0, b'1');
     let trip = round_trip();
     let mut run = |io: &mut Vec<u8>| {

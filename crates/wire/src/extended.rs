@@ -6,8 +6,8 @@
 use std::io;
 use std::sync::Arc;
 
-use crate::conn::{Connection, FLUSH_AT, Flow, Slot, Step, Stmt, Transport};
-use crate::engine::{Format, Params, Progress, Service, Session, TxStatus};
+use crate::conn::{Connection, FLUSH_AT, Flow, IDLE_BUFFER, Slot, Step, Stmt, Transport};
+use crate::engine::{Field, Format, Params, Progress, Service, Session, TxStatus};
 use crate::error::{PgError, Severity, code};
 use crate::frontend::{self, Header, Msg, Target};
 use crate::output::Output;
@@ -46,11 +46,19 @@ impl<S: Service> Connection<S> {
             Header::Unknown(e) => return Ok(self.fatal(&e)),
             Header::Frame { tag, len } => (tag, len),
         };
+        if 5 + len > IDLE_BUFFER && !self.make_room(*pos, 5 + len) {
+            let e = PgError::fatal(code::OUT_OF_MEMORY, "out of memory")
+                .with_detail(format!("Failed on request of size {}.", 5 + len));
+            return Ok(self.fatal(&e));
+        }
         if self.input.len() - *pos < 5 + len {
             return Ok(Step::Wait);
         }
         let start = *pos + 5;
         *pos = start + len;
+        // A cancel that arrived before this message was read in full cancels
+        // nothing: Postgres drops it at the end of `ReadCommand`.
+        self.cancel.clear();
         if self.skip_until_sync && tag != b'S' && tag != b'X' {
             return Ok(Step::More);
         }
@@ -67,6 +75,9 @@ impl<S: Service> Connection<S> {
                     return Ok(self.fatal(&e));
                 }
                 self.out.error(&e);
+                if let Some(session) = self.session.as_mut() {
+                    session.error_sent();
+                }
                 if frontend::is_extended(tag) {
                     self.skip_until_sync = true;
                 } else {
@@ -104,7 +115,7 @@ impl<S: Service> Connection<S> {
                 statement,
                 rest,
             } => self.bind(portal, statement, rest).await?,
-            Msg::Describe(target, name) => self.describe(target, name)?,
+            Msg::Describe(target, name) => self.describe(target, name).await?,
             Msg::Execute { portal, max_rows } => self.execute(portal, max_rows, io).await?,
             Msg::Close(Target::Statement, name) => {
                 if name.is_empty() {
@@ -117,8 +128,8 @@ impl<S: Service> Connection<S> {
             Msg::Close(Target::Portal, name) => {
                 if name.is_empty() {
                     self.unnamed_portal = None;
-                } else {
-                    self.portals.remove(name);
+                } else if self.portals.remove(name).is_none() {
+                    self.session_mut().close_cursor(name);
                 }
                 self.out.close_complete();
             }
@@ -296,17 +307,41 @@ impl<S: Service> Connection<S> {
         Ok(())
     }
 
-    fn describe(&mut self, target: Target, name: &str) -> Result<(), Failure> {
-        let (desc, formats) = match target {
+    async fn describe(&mut self, target: Target, name: &str) -> Result<(), Failure> {
+        let failed = self.session.as_ref().map(Session::tx_status) == Some(TxStatus::Failed);
+        let in_failed_block = || {
+            Failure::Pg(PgError::error(
+                code::IN_FAILED_TRANSACTION,
+                "current transaction is aborted, commands ignored until end of transaction block",
+            ))
+        };
+        // Postgres refuses to describe rows in a failed block (they need the
+        // catalog), before any reply; parameters and `NoData` still answer.
+        match target {
             Target::Statement => {
                 let stmt = if name.is_empty() {
-                    self.unnamed_statement.as_ref()
+                    self.unnamed_statement.as_mut()
                 } else {
-                    self.statements.get(name)
+                    self.statements.get_mut(name)
                 };
                 let stmt = stmt.ok_or_else(|| no_statement(name))?;
+                if stmt.desc.fields.is_some() && failed {
+                    return Err(in_failed_block());
+                }
+                let session = self
+                    .session
+                    .as_mut()
+                    .unwrap_or_else(|| unreachable!("a ready connection has a session"));
+                // As `exec_describe_statement_message`: the parameters first, then
+                // a statement with rows is revalidated, whose error follows them.
                 self.out.parameter_description(&stmt.desc.params);
-                (&stmt.desc, &[][..])
+                if stmt.desc.fields.is_some()
+                    && let Some(desc) = session.revalidate(&stmt.stmt).await?
+                {
+                    stmt.desc = Arc::new(desc);
+                }
+                let desc = Arc::clone(&stmt.desc);
+                self.describe_rows(desc.fields.as_deref(), &[]);
             }
             Target::Portal => {
                 let slot = if name.is_empty() {
@@ -314,15 +349,34 @@ impl<S: Service> Connection<S> {
                 } else {
                     self.portals.get(name)
                 };
-                let slot = slot.ok_or_else(|| no_portal(name))?;
-                (&slot.desc, &slot.codes[..])
+                if let Some(slot) = slot {
+                    if slot.desc.fields.is_some() && failed {
+                        return Err(in_failed_block());
+                    }
+                    match &slot.desc.fields {
+                        Some(fields) => self.out.row_description(fields, &slot.codes),
+                        None => self.out.no_data(),
+                    }
+                } else {
+                    let cursor = (!name.is_empty())
+                        .then(|| self.session_mut().cursor_fields(name))
+                        .flatten()
+                        .ok_or_else(|| no_portal(name))?;
+                    if cursor.is_some() && failed {
+                        return Err(in_failed_block());
+                    }
+                    self.describe_rows(cursor.as_deref(), &[]);
+                }
             }
-        };
-        match &desc.fields {
+        }
+        Ok(())
+    }
+
+    fn describe_rows(&mut self, fields: Option<&[Field]>, formats: &[i16]) {
+        match fields {
             Some(fields) => self.out.row_description(fields, formats),
             None => self.out.no_data(),
         }
-        Ok(())
     }
 
     async fn execute<T: Transport>(

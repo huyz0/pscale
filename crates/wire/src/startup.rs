@@ -3,6 +3,8 @@
 //! `ProcessStartupPacket` reads them. Ported in shape from `pgprox-proto`'s
 //! `startup.rs` (OQ-51).
 
+use std::borrow::Cow;
+
 use crate::error::{PgError, code};
 use crate::read::Reader;
 
@@ -16,6 +18,21 @@ pub const CANCEL_REQUEST: u32 = 80_877_102;
 pub const MAX_STARTUP_BODY: usize = 10_000;
 /// The newest protocol minor version served: Postgres 17 serves 3.0.
 pub const NEWEST_MINOR: u16 = 0;
+
+/// Postgres's `pg_clean_ascii`: every byte outside printable ASCII written
+/// as `\xNN`. It cleans `application_name` and `cluster_name`, and here any
+/// startup value that is not UTF-8 (a role or database so named never exists).
+pub fn clean_ascii(bytes: &[u8]) -> String {
+    let mut s = String::with_capacity(bytes.len());
+    for &b in bytes {
+        if (32..=126).contains(&b) {
+            s.push(char::from(b));
+        } else {
+            s.push_str(&format!("\\x{b:02x}"));
+        }
+    }
+    s
+}
 
 /// The parameters Postgres 17 reports in `ParameterStatus` after startup,
 /// in the order it sends them (its GUC hash order, fixed per release).
@@ -135,7 +152,14 @@ pub fn decode(body: &[u8]) -> Result<Packet, Refusal> {
         if name.is_empty() {
             break;
         }
-        let value = r.cstr().map_err(|_| layout())?;
+        // Postgres takes values as bytes; one that is not UTF-8 arrives with
+        // those bytes written `\xNN`, as `pg_clean_ascii` writes them.
+        let raw = r.cbytes().map_err(|_| layout())?;
+        let value = match std::str::from_utf8(raw) {
+            Ok(v) => Cow::Borrowed(v),
+            Err(_) => Cow::Owned(clean_ascii(raw)),
+        };
+        let value = &*value;
         match name {
             "user" => s.user = value.to_owned(),
             "database" => database = Some(value.to_owned()),

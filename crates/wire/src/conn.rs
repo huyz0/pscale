@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use pscale_crypto::SecureRandom;
 
+use crate::budget::MemoryBudget;
 use crate::engine::{CancelFlag, Format, Service, Session, StatementDesc, TxStatus};
 use crate::error::{PgError, code};
 use crate::out::Out;
@@ -111,6 +112,10 @@ pub struct Connection<S: Service> {
     pub(crate) spare: (Vec<i16>, Vec<Format>),
     pub(crate) param_types: Vec<u32>,
     pub(crate) skip_until_sync: bool,
+    /// The node budget large messages are charged to, if any.
+    budget: Option<Arc<MemoryBudget>>,
+    /// Bytes this connection holds from `budget`.
+    charged: usize,
 }
 
 impl<S: Service> Connection<S> {
@@ -134,24 +139,50 @@ impl<S: Service> Connection<S> {
             spare: (Vec::new(), Vec::new()),
             param_types: Vec::new(),
             skip_until_sync: false,
+            budget: None,
+            charged: 0,
         }
     }
 
-    /// Appends bytes read from the client. A cancel that arrived while the
-    /// session sat idle is dropped here, as Postgres drops one that arrives
-    /// while it reads a command.
-    pub fn feed(&mut self, bytes: &[u8]) {
-        if self.input.is_empty() && matches!(self.phase, Phase::Ready) {
-            self.cancel.clear();
+    /// The same connection, charging `budget` for input beyond its idle buffer.
+    #[must_use]
+    pub fn with_budget(mut self, budget: Arc<MemoryBudget>) -> Self {
+        self.budget = Some(budget);
+        self
+    }
+
+    /// Makes room for a message of `need` bytes starting at `pos`, first
+    /// taking from the node budget what it holds beyond the idle buffer.
+    /// False, growing nothing, when the budget cannot cover it.
+    pub(crate) fn make_room(&mut self, pos: usize, need: usize) -> bool {
+        let extra = need.saturating_sub(IDLE_BUFFER);
+        if extra > self.charged {
+            if let Some(budget) = &self.budget
+                && !budget.take(extra - self.charged)
+            {
+                return false;
+            }
+            self.charged = extra;
         }
+        let have = self.input.len() - pos;
+        self.input.reserve_exact(need.saturating_sub(have));
+        true
+    }
+
+    fn release(&mut self) {
+        if let Some(budget) = &self.budget {
+            budget.give(self.charged);
+        }
+        self.charged = 0;
+    }
+
+    /// Appends bytes read from the client.
+    pub fn feed(&mut self, bytes: &[u8]) {
         self.input.extend_from_slice(bytes);
     }
 
-    /// The input buffer, for a reader that fills it in place; see [`Connection::feed`].
+    /// The input buffer, for a reader that fills it in place.
     pub fn input(&mut self) -> &mut Vec<u8> {
-        if self.input.is_empty() && matches!(self.phase, Phase::Ready) {
-            self.cancel.clear();
-        }
         &mut self.input
     }
 
@@ -183,6 +214,12 @@ impl<S: Service> Connection<S> {
                 Phase::Closed => Step::Stop(Flow::Close),
             };
             match step {
+                // Replies to a long pipeline go out as they pile up, as
+                // Postgres sends whenever its buffer fills.
+                Step::More if self.out.len() >= FLUSH_AT => {
+                    io.write_all(self.out.bytes()).await?;
+                    self.out.clear();
+                }
                 Step::More => {}
                 Step::Wait => break Flow::Continue,
                 Step::Open => {
@@ -197,12 +234,22 @@ impl<S: Service> Connection<S> {
             }
         };
         self.input.drain(..pos);
-        if !self.out.is_empty() {
+        // As Postgres: output that ends a command batch (`ReadyForQuery`), an
+        // error or notice, anything before authentication completes and a
+        // closing connection go out now; results inside a pipeline wait for
+        // its `Sync` or `Flush` or a full buffer, so a pipeline's replies are
+        // not split into a write per read.
+        let now = self.out.urgent()
+            || !matches!(self.phase, Phase::Ready)
+            || !matches!(flow, Flow::Continue)
+            || self.out.len() >= FLUSH_AT;
+        if now && !self.out.is_empty() {
             io.write_all(self.out.bytes()).await?;
             self.out.clear();
         }
         if self.input.is_empty() {
             self.input.shrink_to(IDLE_BUFFER);
+            self.release();
         }
         self.out.shrink_to(IDLE_BUFFER);
         Ok(flow)
@@ -363,7 +410,10 @@ impl<S: Service> Connection<S> {
     }
 
     async fn open(&mut self, svc: &S) -> Option<Flow> {
-        match svc.open(&self.startup, self.cancel.clone()).await {
+        match svc
+            .open(&self.startup, self.config.pid, self.cancel.clone())
+            .await
+        {
             Ok(session) => {
                 let out = &mut self.out;
                 session.parameter_status(&mut |name, value| out.parameter_status(name, value));
@@ -432,4 +482,10 @@ fn initial_response(body: &[u8]) -> Result<Option<&[u8]>, PgError> {
         return Err(bad("invalid message format"));
     }
     Ok(data)
+}
+
+impl<S: Service> Drop for Connection<S> {
+    fn drop(&mut self) {
+        self.release();
+    }
 }

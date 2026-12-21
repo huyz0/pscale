@@ -1469,8 +1469,37 @@ NFR-S3, NFR-L7.
 - **Message bound:** `max_message_bytes`, 64 MiB by default; a longer declared length closes the
   connection with no reply, as Postgres does past 1 GB, before the body is buffered; the
   small-message limit is Postgres's 10,000 bytes.
+- **Node budget:** a message longer than the 8 KiB idle buffer reserves its length, less that
+  buffer, from one `MemoryBudget` the listener's connections share (1 GiB by default) before the
+  buffer grows, and grows it to that length exactly; it gives the bytes back once the buffer is
+  idle again or the connection ends. A reservation the budget cannot cover is refused with
+  FATAL `53200` "out of memory" and the connection closes, so at 100,000 connections large
+  messages hold at most the budget, not 64 MiB each. Output is written whenever 32 KiB is
+  pending, after any message, as Postgres sends whenever its buffer fills.
 
-**Reopen if:** a driver suite in the M6 gate needs a single message over 64 MiB, or the
+- **Postgres's own tests:** what the wire ports from Postgres is also held to Postgres's tests
+  of it (`scripts/pg-tests.sh`): `libpq_pipeline` unchanged with its shipped traces, and the
+  SCRAM cases of `src/test/authentication`. They moved four calls: output is written when
+  Postgres writes it (at `ReadyForQuery`, an error or notice, `Flush`, or 32 KiB), not after
+  every read; the engine hears of every `ERROR` sent (`Session::error_sent`), as an error the
+  wire raises must abort the transaction too; `Describe` of a statement asks the engine to
+  revalidate it, and `Describe`/`Close` of a name the wire does not hold go to the engine's SQL
+  cursors, as Postgres keeps one portal table; `Service::open` receives the process id. Errors
+  can name their object (`ErrorObject`: Postgres's `s`, `t`, `c`, `d`, `n` fields), as a unique
+  violation does. The shipped traces also replay inside `cargo test` (`tests/pg_traces.rs`).
+- **Where Postgres crashed:** `Describe` of a prepared `FETCH` whose cursor has been closed
+  kills a Postgres 17.9 backend with SIGSEGV, and the postmaster then restarts every session
+  (`exec_describe_statement_message` revalidates the statement, which loses its result, then
+  sends the NULL description). Postgres fixed it in 17.12 (2026-11-12, "Avoid crash when
+  describing a FETCH statement whose cursor is gone"): `ParameterDescription`, then
+  `34000 cursor "c" does not exist`, seen on a 17.12 build.
+  pscale raises that, and `scripts/pg-tests.sh` runs 17.12's `libpq_pipeline`, whose new
+  `describe_fetch` test checks it. The oracle transcripts stay on 17.9 (`scripts/pg17.sh`) for
+  now: moving them is a re-record shared with the SQL and compaction oracles.
+
+**Reopen if:** a driver suite in the M6 gate needs a single message over 64 MiB, a later
+Postgres 17 minor changes what `libpq_pipeline` or its traces expect, the 1 GiB
+budget refuses messages under a load test's steady state, or the
 engine boundary costs more than 10% of `session/extended_roundtrip` once the gateway implements
 it.
 

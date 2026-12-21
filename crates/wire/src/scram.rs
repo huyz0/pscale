@@ -17,8 +17,9 @@ pub const ITERATIONS: u32 = 4096;
 /// Raw server nonce bytes, Postgres's `SCRAM_RAW_NONCE_LEN`.
 const NONCE_LEN: usize = 18;
 
-/// What the server stores for a role: never the password.
-#[derive(Clone, PartialEq, Eq, Debug)]
+/// What the server stores for a role: never the password. `Debug` shows
+/// no key byte: a leaked `ServerKey` lets anyone pose as the server.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Verifier {
     /// PBKDF2 iterations.
     pub iterations: u32,
@@ -30,11 +31,23 @@ pub struct Verifier {
     pub server_key: [u8; SHA256_LEN],
 }
 
+impl std::fmt::Debug for Verifier {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Verifier")
+            .field("iterations", &self.iterations)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Verifier {
     /// The verifier of `password`, as `CREATE ROLE ... PASSWORD` would store it.
     pub fn from_password(password: &str, salt: &[u8], iterations: u32) -> Self {
         let n = NonZeroU32::new(iterations.max(1)).unwrap_or(NonZeroU32::MIN);
-        let salted = pbkdf2_hmac_sha256(password.as_bytes(), salt, n);
+        // `scram_build_secret`: the SASLprep'd password, or the password as
+        // it is when SASLprep refuses it.
+        let prepared = saslprep(password.as_bytes());
+        let bytes = prepared.as_deref().unwrap_or(password.as_bytes());
+        let salted = pbkdf2_hmac_sha256(bytes, salt, n);
         let client_key = hmac_sha256(&salted, b"Client Key");
         Self {
             iterations,
@@ -142,8 +155,7 @@ impl<'a> Scan<'a> {
     }
 }
 
-/// One SCRAM exchange in progress.
-#[derive(Debug)]
+/// One SCRAM exchange in progress. `Debug` shows no key byte.
 pub struct Exchange {
     verifier: Verifier,
     real: bool,
@@ -152,6 +164,15 @@ pub struct Exchange {
     client_nonce: String,
     client_first_bare: Vec<u8>,
     server_first: String,
+}
+
+impl std::fmt::Debug for Exchange {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Exchange")
+            .field("verifier", &self.verifier)
+            .field("real", &self.real)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Checks a client message as Postgres's `scram_exchange` does before parsing it.
@@ -392,6 +413,10 @@ pub fn base64_decode(s: &[u8]) -> Option<Vec<u8>> {
     }
     Some(out)
 }
+
+mod saslprep;
+
+pub use saslprep::{Refused, saslprep};
 
 #[cfg(test)]
 mod tests;
