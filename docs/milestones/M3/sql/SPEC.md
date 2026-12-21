@@ -129,7 +129,7 @@ Design: [architecture](../../../architecture.md) §4 and §4.1 (layer 6), [routi
   costs ≤ 1× Postgres 17's parse, analyse and plan for it.
 - AC-53: `pscale-sql` holds the 95% line floor in the gate.
 - AC-54: `cargo mutants` over `pscale-sql` catches ≥ 90% of viable mutants; every survivor is
-  listed in VERIFIED.md with why it is equivalent or which test now catches it.
+  listed in [mutants.md](mutants.md) with why it is equivalent.
 - AC-55: Postgres's own tests for what this part ports: every query statement of ≥ 30 files of
   Postgres 17's `src/test/regress/sql` (parse analysis, expressions, the subset's types),
   ported with the suite's tables by `scripts/pg-oracle.py regress` and recorded from Postgres 17,

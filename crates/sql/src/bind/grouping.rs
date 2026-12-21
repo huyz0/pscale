@@ -180,9 +180,6 @@ impl Binder<'_> {
         };
         let (rel, col) = self.names.get(id);
         let message = match u {
-            Ungrouped::Column(_) if rel.is_empty() => format!(
-                "column \"{col}\" must appear in the GROUP BY clause or be used in an aggregate function"
-            ),
             Ungrouped::Column(_) => format!(
                 "column \"{rel}.{col}\" must appear in the GROUP BY clause or be used in an aggregate function"
             ),
