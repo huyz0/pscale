@@ -154,24 +154,52 @@ pub(super) fn special(key: &[u8]) -> Option<(Kind, i32)> {
         .map(|i| (DATETKTBL[i].1, DATETKTBL[i].2))
 }
 
+/// Binary search over sorted lines without building an index: `ord`
+/// compares a line with the key. Returns the matching line.
+fn search_lines(text: &str, ord: impl Fn(&str) -> Ordering) -> Option<&str> {
+    let b = text.as_bytes();
+    let (mut lo, mut hi) = (0, b.len());
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        let start = b[lo..mid]
+            .iter()
+            .rposition(|&c| c == b'\n')
+            .map_or(lo, |i| lo + i + 1);
+        let end = b[start..]
+            .iter()
+            .position(|&c| c == b'\n')
+            .map_or(b.len(), |i| start + i);
+        let line = &text[start..end];
+        match ord(line) {
+            Ordering::Equal => return Some(line),
+            Ordering::Less => lo = end + 1,
+            Ordering::Greater => hi = start,
+        }
+    }
+    None
+}
+
 /// `DecodeTimezoneAbbrev` over the `Default` set: `TZ`, `DTZ` or `DYNTZ`.
+/// Binary search, as Postgres's `datebsearch`.
 pub(super) fn abbrev(key: &[u8]) -> Option<Kind> {
-    ABBREVS.lines().find_map(|l| {
-        let (name, kind) = l.split_once(' ')?;
-        (cmp_token(key, name.as_bytes()) == Ordering::Equal).then_some(match kind {
-            "tz" => Kind::Tz,
-            "dtz" => Kind::Dtz,
-            _ => Kind::Dyntz,
-        })
+    let line = search_lines(ABBREVS, |l| {
+        let name = l.split_once(' ').map_or(l, |(n, _)| n);
+        cmp_token(name.as_bytes(), key)
+    })?;
+    Some(match line.split_once(' ').map_or("", |(_, k)| k) {
+        "tz" => Kind::Tz,
+        "dtz" => Kind::Dtz,
+        _ => Kind::Dyntz,
     })
 }
 
 /// Whether `pg_tzset` accepts the name (case ignored): a zone it loads,
 /// or else a POSIX zone specification `tzparse` reads, such as `GMT+8`.
 pub(super) fn zone(key: &[u8]) -> bool {
-    let named = ZONES.lines().any(|z| {
-        z.len() == key.len() && z.bytes().zip(key).all(|(a, b)| a == b.to_ascii_lowercase())
-    });
+    let named = search_lines(ZONES, |z| {
+        z.bytes().cmp(key.iter().map(u8::to_ascii_lowercase))
+    })
+    .is_some();
     named || (key.len() <= 255 && key.first() != Some(&b':') && posix_tz(key))
 }
 

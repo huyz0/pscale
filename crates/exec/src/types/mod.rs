@@ -294,15 +294,19 @@ impl SqlType {
 
 impl fmt::Display for SqlType {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.kind.name())?;
+        let name = self.kind.name();
         if let Some(n) = self.max_chars() {
-            write!(f, "({n})")?;
+            write!(f, "{name}({n})")
         } else if let Some((p, s)) = self.precision_scale() {
-            write!(f, "({p},{s})")?;
+            write!(f, "{name}({p},{s})")
         } else if let Some(p) = self.time_precision() {
-            write!(f, "({p})")?;
+            // `format_type`: the precision goes before the zone words.
+            let (base, zone) = name.split_once(' ').unwrap_or((name, ""));
+            let sep = if zone.is_empty() { "" } else { " " };
+            write!(f, "{base}({p}){sep}{zone}")
+        } else {
+            f.write_str(name)
         }
-        Ok(())
     }
 }
 

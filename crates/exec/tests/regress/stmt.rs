@@ -155,6 +155,12 @@ impl P {
                 self.eat_word("work");
             }
             Stmt::Begin
+        } else if self.word("start") {
+            self.eat_word("start");
+            if !self.eat_word("transaction") {
+                return Err("START without TRANSACTION".into());
+            }
+            Stmt::Begin
         } else if self.eat_word("commit") || self.eat_word("end") {
             if !self.eat_word("transaction") {
                 self.eat_word("work");

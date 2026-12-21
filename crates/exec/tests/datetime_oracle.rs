@@ -20,11 +20,13 @@ use pscale_exec::types::{Datum, SqlType};
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/datetime.tsv");
 
 /// `DateStyle` values: every output style, every input order.
-const STYLES: [(&str, DateOutput, DateOrder); 6] = [
+const STYLES: [(&str, DateOutput, DateOrder); 8] = [
     ("ISO, MDY", DateOutput::Iso, DateOrder::Mdy),
     ("ISO, DMY", DateOutput::Iso, DateOrder::Dmy),
     ("ISO, YMD", DateOutput::Iso, DateOrder::Ymd),
     ("Postgres, MDY", DateOutput::Postgres, DateOrder::Mdy),
+    ("Postgres, DMY", DateOutput::Postgres, DateOrder::Dmy),
+    ("SQL, MDY", DateOutput::Sql, DateOrder::Mdy),
     ("SQL, DMY", DateOutput::Sql, DateOrder::Dmy),
     ("German, DMY", DateOutput::German, DateOrder::Dmy),
 ];
