@@ -82,6 +82,8 @@ fn every_strict_form_reduces_an_outer_join() {
         "(y = 'q') is true",
         "(y = 'q') is false",
         "y::text = 'q'",
+        "x::int8 > 5",
+        "(y = 'q' and b > 0) is true",
     ] {
         let sql = format!("select a from t left join u on a = x where {w}");
         assert_eq!(kind(&sql), JoinKind::Inner, "{sql}");
@@ -172,4 +174,26 @@ fn constants_are_expressions_without_columns() {
         ty: SqlType::new(INT4),
     };
     assert!(!col.is_constant());
+}
+
+#[test]
+fn a_right_join_condition_on_its_nullable_side_filters_that_side() {
+    let p = body(
+        "select a from t right join u on a = x and b = 1",
+        PlanSettings::default(),
+    );
+    assert!(
+        matches!(
+            join_of(&p),
+            (
+                P::HashJoin {
+                    kind: JoinKind::Left,
+                    residual: None,
+                    ..
+                },
+                false
+            )
+        ),
+        "{p:?}"
+    );
 }

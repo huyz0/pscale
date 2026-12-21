@@ -82,6 +82,10 @@ fn joins_estimate_by_their_kind() {
         ("select 1 from t right join u on u.x = t.b", inner),
         ("select 1 from u full join t on u.x = t.b", 10_100.0),
         (
+            "select 1 from u full join t on u.x < t.b",
+            100.0 * 10_000.0 / 3.0,
+        ),
+        (
             "select 1 from u join t on u.x < t.b",
             100.0 * 10_000.0 / 3.0,
         ),
