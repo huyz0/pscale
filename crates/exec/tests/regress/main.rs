@@ -172,6 +172,38 @@ fn past_38_digits(text: &str, want: &Expected) -> bool {
     rows.max(longest_number(text)) > 38
 }
 
+/// Whether a statement's groups come out in an order neither side
+/// promises (Postgres's depends on its plan): `GROUP BY` without
+/// `ORDER BY`.
+fn groups_unordered(stmt: &Stmt) -> bool {
+    matches!(stmt, Stmt::Select(s) if !s.group_by.is_empty() && s.order.is_empty())
+}
+
+/// Whether two results are the same rows: as multisets when unordered.
+fn same_rows(got: &[Vec<String>], mut want: Vec<Vec<String>>, unordered: bool) -> bool {
+    if !unordered {
+        return got == want.as_slice();
+    }
+    let mut got = got.to_vec();
+    got.sort();
+    want.sort();
+    got == want
+}
+
+#[test]
+fn only_groups_without_order_by_compare_as_multisets() {
+    let rows = |v: &[&str]| v.iter().map(|c| vec![c.to_string()]).collect::<Vec<_>>();
+    let unordered = |sql: &str| groups_unordered(&parse(sql).expect("parses"));
+    assert!(unordered("SELECT a, count(*) FROM t GROUP BY a;"));
+    assert!(!unordered(
+        "SELECT a, count(*) FROM t GROUP BY a ORDER BY a;"
+    ));
+    assert!(!unordered("SELECT a FROM t;"));
+    assert!(same_rows(&rows(&["1", "2"]), rows(&["2", "1"]), true));
+    assert!(!same_rows(&rows(&["1", "2"]), rows(&["2", "1"]), false));
+    assert!(!same_rows(&rows(&["1", "1"]), rows(&["1", "2"]), true));
+}
+
 /// One statement's outcome.
 enum Outcome {
     NotPorted(String),
@@ -190,21 +222,15 @@ fn run_one(db: &mut Db, text: &str, want: &Expected) -> Outcome {
         Ok(s) => s,
         Err(why) => return Outcome::NotPorted(why),
     };
-    // Groups come out in an order neither side promises (Postgres's
-    // depends on its plan): compare them as multisets.
-    let unordered =
-        matches!(&stmt, Stmt::Select(s) if !s.group_by.is_empty() && s.order.is_empty());
+    let unordered = groups_unordered(&stmt);
     match db.run(&stmt) {
-        Ok(mut got) => {
+        Ok(got) => {
             let Expected::Rows(rows) = want else {
                 return Outcome::Compared(got.result);
             };
-            let Expected::Rows(got_rows) = &mut got.result else {
+            let Expected::Rows(got_rows) = &got.result else {
                 return Outcome::Compared(got.result);
             };
-            if unordered {
-                got_rows.sort();
-            }
             // Read Postgres's cells with the alignment of our columns.
             let want_rows = rows
                 .iter()
@@ -214,12 +240,8 @@ fn run_one(db: &mut Db, text: &str, want: &Expected) -> Outcome {
                         .map(|(i, c)| cell(c, got.right_aligned.get(i).copied().unwrap_or(true)))
                         .collect()
                 })
-                .collect::<Vec<Vec<String>>>();
-            let mut want_rows = want_rows;
-            if unordered {
-                want_rows.sort();
-            }
-            if got.result == Expected::Rows(want_rows) {
+                .collect();
+            if same_rows(got_rows, want_rows, unordered) {
                 return Outcome::Compared(want.clone());
             }
             Outcome::Compared(got.result)
@@ -332,4 +354,27 @@ fn postgres_regression_statements_match() {
         failures.len(),
         failures.join("\n")
     );
+}
+
+#[test]
+fn an_aggregate_over_no_table_keeps_its_where() {
+    let mut db = Db::new();
+    for (sql, want) in [
+        ("SELECT count(*) WHERE false;", "0"),
+        ("SELECT count(*) WHERE true;", "1"),
+    ] {
+        let got = db.run(&parse(sql).expect("parses")).ok().map(|g| g.result);
+        assert_eq!(
+            got,
+            Some(Expected::Rows(vec![vec![want.to_string()]])),
+            "{sql}"
+        );
+    }
+    let mut db = setup();
+    let run = |db: &mut Db, sql: &str| db.run(&parse(sql).expect("parses"));
+    assert!(run(&mut db, "SELECT count(*) FROM int4_tbl GROUP BY f1;").is_ok());
+    assert!(matches!(
+        run(&mut db, "SELECT count(*) FROM int4_tbl GROUP BY 1;"),
+        Err(Stop::Unsupported(m)) if m.contains("ordinal")
+    ));
 }

@@ -123,7 +123,11 @@ pub fn plan(s: &Select, input: PhysicalPlan, scope: &Scope<'_>) -> R<PhysicalPla
         .group_by
         .iter()
         .enumerate()
-        .map(|(k, g)| Ok((scope.plan_expr(g, None)?, format!("#g{k}"))))
+        .map(|(k, g)| match g {
+            // An ordinal names a select-list entry, as in ORDER BY.
+            Ast::Num(_) => unsupported("GROUP BY ordinal"),
+            g => Ok((scope.plan_expr(g, None)?, format!("#g{k}"))),
+        })
         .collect::<R<Vec<_>>>()?;
     let mut calls = Vec::new();
     for (k, a) in aggs.iter().enumerate() {

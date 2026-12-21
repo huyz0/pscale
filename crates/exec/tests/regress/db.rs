@@ -53,10 +53,11 @@ pub struct Db {
 }
 
 /// Settings that change only how Postgres plans and runs a query, never
-/// its rows: the planner method switches and costs, parallel query and
-/// JIT ("Query Planning" in the Postgres 17 manual, chapter 19.7). The
-/// order of rows a statement leaves unordered may change: the harness
-/// compares such results as multisets.
+/// its rows: the planner method switches and costs, parallel query, JIT
+/// and memory before spilling (Postgres 17 manual, 19.4 and 19.7). They
+/// may change the order of rows a statement leaves unordered; the harness
+/// compares only groups as multisets, so any other such change shows as
+/// a difference, never hides one.
 fn plan_only(name: &str) -> bool {
     name.starts_with("enable_")
         || name.ends_with("_cost")
@@ -64,6 +65,16 @@ fn plan_only(name: &str) -> bool {
         || name.starts_with("jit")
         || name == "work_mem"
         || name == "hash_mem_multiplier"
+}
+
+/// The word after a statement's first word, `UNIQUE` or `OR REPLACE`
+/// kept (`CREATE UNIQUE INDEX` changes what later writes do).
+fn words_after<'a>(lower: &'a str, first: &str) -> &'a str {
+    let mut w = lower.split_whitespace();
+    if w.next() != Some(first) {
+        return "";
+    }
+    w.next().unwrap_or("")
 }
 
 impl Db {
@@ -174,8 +185,11 @@ impl Db {
             return;
         }
         // Reading, planning and statistics leave every table's rows as
-        // they were; so do a table's storage parameters.
-        if matches!(first, "select" | "explain" | "analyze" | "vacuum")
+        // they were; so do a table's storage parameters. `EXPLAIN ANALYZE`
+        // runs its statement.
+        let explain_only = first == "explain" && !lower.contains("analyze");
+        if matches!(first, "select" | "analyze" | "vacuum")
+            || explain_only
             || (first == "alter" && lower.contains(" set (") && !lower.contains(" column "))
         {
             return;
@@ -184,10 +198,15 @@ impl Db {
             .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
             .filter(|w| !w.is_empty())
             .collect();
-        // A new table, index or view changes no other table's rows, unless
-        // it inherits from one or is its partition.
-        let creates =
-            first == "create" && !lower.contains("inherits") && !lower.contains("partition");
+        // A new table, plain index, view, function, type or aggregate
+        // changes no other table's rows, nor what later writes to one do,
+        // unless the table inherits from one or is its partition.
+        let second = words_after(&lower, "create");
+        let creates = matches!(
+            second,
+            "table" | "temp" | "temporary" | "index" | "view" | "function" | "type" | "aggregate"
+        ) && !lower.contains("inherits")
+            && !lower.contains("partition");
         for (i, w) in words.iter().enumerate() {
             if creates && !(i > 0 && words[i - 1] == "table") {
                 continue;
