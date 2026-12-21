@@ -645,3 +645,21 @@ select a from t where not a
 select a from t where (d and d)::int
 --# describe
 select case when a then 1 end from t
+--# describe
+select a from t where abs(a)
+--# describe
+select a from t where case when d then 1 end
+--# describe
+select a from t where coalesce(a, 1)
+--# describe
+select a from t where greatest(a, 1)
+--# describe
+select a from t where a
+--# describe
+select 1 from t where $1::int4 + 1
+--# describe
+select 1 from t limit d
+--# describe
+insert into w (a) values (1, 2)
+--# describe
+insert into w (a) select 1, 2

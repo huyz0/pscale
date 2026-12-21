@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "96a4c6f04c950c8e006903b3d1a631d4734c853e1162ab5880d44dbfcbb07346", "cases": [
+{"server_version": 170012, "corpus_sha256": "ed15b6af94e6a9c872ea2f4aa7225b0751a37a3433b9d8d07614ed2c3d83a1c9", "cases": [
 {"mode": "describe", "sql": "select nope from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
 {"mode": "describe", "sql": "select t.nope from t", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 8}},
 {"mode": "describe", "sql": "select a from nope", "error": {"code": "42P01", "message": "relation \"nope\" does not exist", "position": 15}},
@@ -317,5 +317,14 @@
 {"mode": "describe", "sql": "select a from t where (a in (select x from u))::int", "error": {"code": "42804", "message": "argument of WHERE must be type boolean, not type integer", "position": 24}},
 {"mode": "describe", "sql": "select a from t where not a", "error": {"code": "42804", "message": "argument of NOT must be type boolean, not type integer", "position": 27}},
 {"mode": "describe", "sql": "select a from t where (d and d)::int", "error": {"code": "42804", "message": "argument of WHERE must be type boolean, not type integer", "position": 24}},
-{"mode": "describe", "sql": "select case when a then 1 end from t", "error": {"code": "42804", "message": "argument of CASE/WHEN must be type boolean, not type integer", "position": 18}}
+{"mode": "describe", "sql": "select case when a then 1 end from t", "error": {"code": "42804", "message": "argument of CASE/WHEN must be type boolean, not type integer", "position": 18}},
+{"mode": "describe", "sql": "select a from t where abs(a)", "error": {"code": "42804", "message": "argument of WHERE must be type boolean, not type integer", "position": 23}},
+{"mode": "describe", "sql": "select a from t where case when d then 1 end", "error": {"code": "42804", "message": "argument of WHERE must be type boolean, not type integer", "position": 23}},
+{"mode": "describe", "sql": "select a from t where coalesce(a, 1)", "error": {"code": "42804", "message": "argument of WHERE must be type boolean, not type integer", "position": 23}},
+{"mode": "describe", "sql": "select a from t where greatest(a, 1)", "error": {"code": "42804", "message": "argument of WHERE must be type boolean, not type integer", "position": 23}},
+{"mode": "describe", "sql": "select a from t where a", "error": {"code": "42804", "message": "argument of WHERE must be type boolean, not type integer", "position": 23}},
+{"mode": "describe", "sql": "select 1 from t where $1::int4 + 1", "error": {"code": "42804", "message": "argument of WHERE must be type boolean, not type integer", "position": 23}},
+{"mode": "describe", "sql": "select 1 from t limit d", "error": {"code": "42804", "message": "argument of LIMIT must be type bigint, not type boolean", "position": 23}},
+{"mode": "describe", "sql": "insert into w (a) values (1, 2)", "error": {"code": "42601", "message": "INSERT has more expressions than target columns", "position": 30}},
+{"mode": "describe", "sql": "insert into w (a) select 1, 2", "error": {"code": "42601", "message": "INSERT has more expressions than target columns", "position": 29}}
 ]}
