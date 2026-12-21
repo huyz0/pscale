@@ -372,7 +372,7 @@ fn resealed(edit: impl Fn(&mut DbSection) -> (Vec<u8>, Codec)) -> (SstMeta, Byte
         &mut sealed,
         &payload,
         codec,
-        &mut Vec::new(),
+        &mut pscale_sst::codec::Scratch::default(),
         &*cipher,
         &place,
         None,

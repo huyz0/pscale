@@ -182,7 +182,7 @@ fn read_benches(c: &mut Criterion) {
         &mut sealed,
         &block,
         Codec::Lz4,
-        &mut Vec::new(),
+        &mut pscale_sst::codec::Scratch::default(),
         &*cipher,
         &place,
         None,
@@ -229,26 +229,28 @@ fn write_benches(c: &mut Criterion) {
     let mut g = c.benchmark_group("write");
     g.throughput(Throughput::Bytes(8 * 1024 * 1024));
     g.sample_size(10);
-    g.bench_function("sst_8mib", |b| {
-        b.iter(|| {
-            let sink = Vec::with_capacity(9 * 1024 * 1024);
-            let opts = WriterOptions {
-                codec: Codec::Lz4,
-                ..WriterOptions::default()
-            };
-            let mut w = SstWriter::new(sink, opts, NoZones, SST_ID, &ring).unwrap();
-            for (k, v) in &rows {
-                w.add(EntryRef {
-                    key: k,
-                    ts: 5,
-                    kind: Kind::Put,
-                    value: v,
-                })
-                .unwrap();
-            }
-            black_box(w.finish().unwrap().0.object_len)
+    for (name, codec) in [("sst_8mib", Codec::Lz4), ("sst_8mib_zstd", Codec::Zstd)] {
+        g.bench_function(name, |b| {
+            b.iter(|| {
+                let sink = Vec::with_capacity(9 * 1024 * 1024);
+                let opts = WriterOptions {
+                    codec,
+                    ..WriterOptions::default()
+                };
+                let mut w = SstWriter::new(sink, opts, NoZones, SST_ID, &ring).unwrap();
+                for (k, v) in &rows {
+                    w.add(EntryRef {
+                        key: k,
+                        ts: 5,
+                        kind: Kind::Put,
+                        value: v,
+                    })
+                    .unwrap();
+                }
+                black_box(w.finish().unwrap().0.object_len)
+            });
         });
-    });
+    }
     g.finish();
 }
 

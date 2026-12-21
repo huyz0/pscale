@@ -106,7 +106,7 @@ fn a_zstd_section_payload_writes_without_allocating() {
     use pscale_sst::codec::{self, Codec};
     use pscale_sst::crypt::Payload;
     let block: Vec<u8> = (0..32 * 1024u32).map(|i| (i % 89) as u8).collect();
-    let (mut plain, mut scratch) = (Vec::new(), Vec::new());
+    let (mut plain, mut scratch) = (Vec::new(), codec::Scratch::default());
     codec::compress(&mut plain, &block, Codec::Zstd, &mut scratch);
     let p = Payload::of(&plain, 64 * 1024).unwrap();
     assert_eq!((p.codec, p.len), (Codec::Zstd, block.len()));

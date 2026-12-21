@@ -3,6 +3,7 @@
 
 use crate::error::{Error, Result};
 use crc_fast::{CrcAlgorithm, Digest};
+use std::fmt;
 
 /// How a section's payload is compressed. The byte is part of the format.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -152,38 +153,80 @@ impl<'a> Cursor<'a> {
     }
 }
 
+/// What [`compress`] reuses from one section to the next: its output buffer, grown once and
+/// never cleared (so not re-zeroed per section), and one zstd context. A fresh zstd context per
+/// call, as `zstd::bulk::compress_to_buffer` makes, allocates and resets its match tables every
+/// time: 36% of a compaction's instructions were that `memset`.
+#[derive(Default)]
+pub struct Scratch {
+    buf: Vec<u8>,
+    zstd: Option<zstd::bulk::Compressor<'static>>,
+    /// Bytes the zstd context holds (C allocations), as it last reported.
+    zstd_bytes: usize,
+}
+
+impl fmt::Debug for Scratch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Scratch")
+            .field("buf", &self.buf.len())
+            .field("zstd", &self.zstd.is_some())
+            .finish()
+    }
+}
+
+impl Scratch {
+    /// Bytes held: the buffer's capacity and the zstd context's tables, which it keeps
+    /// between sections.
+    pub fn capacity(&self) -> usize {
+        self.buf.capacity() + self.zstd_bytes
+    }
+
+    /// The first `n` bytes of the buffer, growing it (zeroed once) if it is shorter.
+    fn take(&mut self, n: usize) -> &mut [u8] {
+        if self.buf.len() < n {
+            self.buf.resize(n, 0);
+        }
+        &mut self.buf[..n]
+    }
+}
+
 /// Appends `payload ‖ codec` to `out`, compressed with `codec` when that saves at least 1/8 of
 /// the bytes (a compressed payload starts with its length as a varint). `scratch` is reused.
-pub fn compress(out: &mut Vec<u8>, payload: &[u8], codec: Codec, scratch: &mut Vec<u8>) {
-    let used = match codec {
+pub fn compress(out: &mut Vec<u8>, payload: &[u8], codec: Codec, scratch: &mut Scratch) {
+    let mut head = [0u8; 10];
+    let head_len = varint_into(&mut head, payload.len() as u64);
+    let done = match codec {
         Codec::None => None,
         Codec::Lz4 => {
-            scratch.clear();
-            put_varint(scratch, payload.len() as u64);
-            let head = scratch.len();
-            scratch.resize(
-                head + lz4_flex::block::get_maximum_output_size(payload.len()),
-                0,
-            );
-            let n = lz4_flex::block::compress_into(payload, &mut scratch[head..])
+            let dst = scratch.take(lz4_flex::block::get_maximum_output_size(payload.len()));
+            let n = lz4_flex::block::compress_into(payload, dst)
                 .expect("buffer sized by get_maximum_output_size");
-            scratch.truncate(head + n);
-            Some(Codec::Lz4)
+            Some((Codec::Lz4, n))
         }
         Codec::Zstd => {
-            scratch.clear();
-            put_varint(scratch, payload.len() as u64);
-            let head = scratch.len();
-            scratch.resize(head + zstd::zstd_safe::compress_bound(payload.len()), 0);
-            let n = zstd::bulk::compress_to_buffer(payload, &mut scratch[head..], ZSTD_LEVEL)
+            let need = zstd::zstd_safe::compress_bound(payload.len());
+            if scratch.zstd.is_none() {
+                scratch.zstd =
+                    Some(zstd::bulk::Compressor::new(ZSTD_LEVEL).expect("a valid zstd level"));
+            }
+            if scratch.buf.len() < need {
+                scratch.buf.resize(need, 0);
+            }
+            let (buf, ctx) = (
+                &mut scratch.buf[..need],
+                scratch.zstd.as_mut().expect("set"),
+            );
+            let n = ctx
+                .compress_to_buffer(payload, buf)
                 .expect("buffer sized by compress_bound");
-            scratch.truncate(head + n);
-            Some(Codec::Zstd)
+            scratch.zstd_bytes = ctx.context_mut().sizeof();
+            Some((Codec::Zstd, n))
         }
     };
-    let codec = match used {
-        Some(c) if scratch.len() + scratch.len() / 7 <= payload.len() => {
-            out.extend_from_slice(scratch);
+    let codec = match done {
+        Some((c, n)) if head_len + n + (head_len + n) / 7 <= payload.len() => {
+            out.extend_from_slice(&head[..head_len]);
+            out.extend_from_slice(&scratch.buf[..n]);
             c
         }
         _ => {
@@ -192,6 +235,18 @@ pub fn compress(out: &mut Vec<u8>, payload: &[u8], codec: Codec, scratch: &mut V
         }
     };
     out.push(codec as u8);
+}
+
+/// Writes `v` as LEB128 into `out`, returning its length.
+fn varint_into(out: &mut [u8; 10], mut v: u64) -> usize {
+    let mut i = 0;
+    while v >= 0x80 {
+        out[i] = (v as u8) | 0x80;
+        v >>= 7;
+        i += 1;
+    }
+    out[i] = v as u8;
+    i + 1
 }
 
 /// Decompresses `src` (after its length varint) into exactly `n` bytes.
@@ -220,7 +275,7 @@ pub fn decompress_into(codec: Codec, src: &[u8], dst: &mut [u8]) -> Result<()> {
 
 /// Seals `payload` into an unencrypted envelope appended to `out` (the directory and the SST
 /// set): `payload ‖ codec ‖ crc32c`. `scratch` is reused between calls.
-pub fn seal(out: &mut Vec<u8>, payload: &[u8], codec: Codec, scratch: &mut Vec<u8>) {
+pub fn seal(out: &mut Vec<u8>, payload: &[u8], codec: Codec, scratch: &mut Scratch) {
     let start = out.len();
     compress(out, payload, codec, scratch);
     let crc = crc32c(&[&out[start..]]);
@@ -295,7 +350,7 @@ mod tests {
     #[test]
     fn envelopes_round_trip_and_detect_any_flip() {
         let payload: Vec<u8> = (0..4000u32).map(|i| (i % 7) as u8).collect();
-        let mut scratch = Vec::new();
+        let mut scratch = Scratch::default();
         for codec in [Codec::None, Codec::Lz4, Codec::Zstd] {
             let mut env = Vec::new();
             seal(&mut env, &payload, codec, &mut scratch);
@@ -323,7 +378,7 @@ mod tests {
             })
             .collect();
         let mut env = Vec::new();
-        seal(&mut env, &payload, Codec::Zstd, &mut Vec::new());
+        seal(&mut env, &payload, Codec::Zstd, &mut Scratch::default());
         assert_eq!(env[payload.len()], Codec::None as u8);
         assert!(matches!(open(&env, 10).unwrap(), Opened::Borrowed(_)));
     }
@@ -337,7 +392,7 @@ mod tests {
         assert!(matches!(open(&env, 10), Err(Error::Corrupt(_))));
         let payload = vec![0u8; 5000];
         let mut env = Vec::new();
-        seal(&mut env, &payload, Codec::Lz4, &mut Vec::new());
+        seal(&mut env, &payload, Codec::Lz4, &mut Scratch::default());
         assert!(open(&env, 100).is_err());
     }
 
@@ -351,5 +406,31 @@ mod tests {
         put_bytes(&mut out, b"abc");
         assert!(Cursor::new(&out).bytes(2).is_err());
         assert_eq!(Cursor::new(&out).bytes(3).unwrap(), b"abc");
+    }
+
+    /// A reused `Scratch` compresses as a fresh one does: nothing of one section carries into
+    /// the next, so outputs and their digests never depend on what a writer wrote before.
+    #[test]
+    fn a_reused_scratch_compresses_as_a_fresh_one() {
+        let big: Vec<u8> = (0..200_000u32)
+            .map(|i| (i % 253) as u8 ^ (i / 97) as u8)
+            .collect();
+        let small: Vec<u8> = (0..5_000u32).map(|i| (i % 31) as u8).collect();
+        for codec in [Codec::Lz4, Codec::Zstd] {
+            let mut reused = Scratch::default();
+            let mut out = Vec::new();
+            compress(&mut out, &big, codec, &mut reused);
+            let mut again = Vec::new();
+            compress(&mut again, &small, codec, &mut reused);
+            let mut fresh = Vec::new();
+            compress(&mut fresh, &small, codec, &mut Scratch::default());
+            assert_eq!(again, fresh, "{codec:?}");
+        }
+        let mut s = Scratch::default();
+        compress(&mut Vec::new(), &big, Codec::Zstd, &mut s);
+        assert!(
+            s.capacity() > s.buf.capacity(),
+            "the zstd context is counted"
+        );
     }
 }
