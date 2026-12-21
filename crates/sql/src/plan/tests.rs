@@ -293,9 +293,15 @@ fn scans_read_only_the_columns_used() {
         let mut found = None;
         fn walk<'p>(p: &'p P, found: &mut Option<&'p [usize]>) {
             match p {
-                P::SeqScan { projection, .. }
-                | P::IndexScan { projection, .. }
-                | P::PkGet { projection, .. } => {
+                P::SeqScan {
+                    projection, table, ..
+                }
+                | P::IndexScan {
+                    projection, table, ..
+                }
+                | P::PkGet {
+                    projection, table, ..
+                } if table.name == "t" => {
                     found.get_or_insert(projection);
                 }
                 p => p.children().into_iter().for_each(|c| walk(c, found)),
@@ -328,4 +334,81 @@ fn assignment_to_a_length_limited_string_raises_or_drops_spaces() {
     root("insert into s select v from s", PlanSettings::default()).expect("same type");
     let e = root("update s set v = v || 'x'", PlanSettings::default()).expect_err("0A000");
     assert_eq!(e.code.as_str(), "0A000", "{e:?}");
+}
+
+/// A small deterministic generator for the join-order checks.
+struct Lcg(u64);
+
+impl Lcg {
+    fn next(&mut self) -> u64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        self.0 >> 33
+    }
+}
+
+#[test]
+fn dynamic_programming_finds_the_brute_force_optimum() {
+    let mut rng = Lcg(7);
+    for n in 2..=6 {
+        for _ in 0..40 {
+            let rows: Vec<f64> = (0..n).map(|_| (1 + rng.next() % 100_000) as f64).collect();
+            let mut edges = Vec::new();
+            for i in 1..n {
+                // A connected graph plus some extra edges.
+                let j = (rng.next() as usize) % i;
+                edges.push((j, i, 1.0 / (1 + rng.next() % 1000) as f64));
+            }
+            for _ in 0..rng.next() % 3 {
+                let (a, b) = ((rng.next() as usize) % n, (rng.next() as usize) % n);
+                if a != b {
+                    edges.push((a.min(b), a.max(b), 1.0 / (1 + rng.next() % 50) as f64));
+                }
+            }
+            let (dp, greedy, brute) = super::joinorder::test_group(&rows, &edges);
+            assert!(
+                (dp.cost - brute).abs() <= brute * 1e-9,
+                "{rows:?} {edges:?}: {} vs {brute}",
+                dp.cost
+            );
+            assert!(greedy.cost >= dp.cost * (1.0 - 1e-9));
+        }
+    }
+}
+
+#[test]
+fn joins_follow_conditions_not_cross_products() {
+    // t joins k only through u: the plan never joins t with k directly.
+    let p = body(
+        "select a from t, k, u where a = x and x = p",
+        PlanSettings::default(),
+    );
+    fn cross(p: &P) -> bool {
+        match p {
+            P::NestedLoopJoin {
+                predicate: None, ..
+            } => true,
+            p => p.children().into_iter().any(cross),
+        }
+    }
+    assert!(!cross(&p), "{p:?}");
+    // With no condition at all a cross product is the only way.
+    let p = body("select a from t, u", PlanSettings::default());
+    assert!(cross(&p), "{p:?}");
+}
+
+#[test]
+fn twelve_relation_join_plans_in_bounded_time() {
+    let mut sql = String::from("select t0.a from t t0");
+    for i in 1..12 {
+        sql.push_str(&format!(" join t t{i} on t{i}.a = t{}.b", i - 1));
+    }
+    let p = body(&sql, PlanSettings::default());
+    fn joins(p: &P) -> usize {
+        usize::from(matches!(p, P::HashJoin { .. } | P::NestedLoopJoin { .. }))
+            + p.children().into_iter().map(joins).sum::<usize>()
+    }
+    assert_eq!(joins(&p), 11, "{p:?}");
 }

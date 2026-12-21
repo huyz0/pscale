@@ -2,6 +2,7 @@
 
 mod build;
 mod finish;
+mod joinorder;
 mod lower;
 mod paths;
 mod prune;
@@ -15,7 +16,7 @@ use pscale_exec::plan::{PhysicalPlan as P, Query};
 
 use crate::bind::{Bound, OutputColumn, Statement};
 use crate::error::{SqlError, SqlResult};
-use crate::ir::{ColId, Expr};
+use crate::ir::{ColId, Expr, Rel};
 
 pub use lower::from_exec;
 
@@ -77,10 +78,17 @@ fn returning(r: &[(OutputColumn, Expr)], row: &[ColId]) -> SqlResult<Vec<(X, Str
 }
 
 /// The statement's relations rewritten: subquery tests into semi and anti joins.
-fn rewrite(stmt: Statement) -> SqlResult<Statement> {
+/// A relation rewritten for planning: subquery tests into semi and anti joins, filters pushed
+/// down, inner joins reordered.
+fn prepare(rel: Rel, settings: &PlanSettings) -> SqlResult<Rel> {
+    let rel = pushdown::push(subquery::semi_joins(rel)?);
+    Ok(joinorder::order(rel, settings.join_order.as_deref()))
+}
+
+fn rewrite(stmt: Statement, settings: &PlanSettings) -> SqlResult<Statement> {
     Ok(match stmt {
         Statement::Select { rel, output } => Statement::Select {
-            rel: pushdown::push(subquery::semi_joins(rel)?),
+            rel: prepare(rel, settings)?,
             output,
         },
         Statement::Insert {
@@ -90,7 +98,7 @@ fn rewrite(stmt: Statement) -> SqlResult<Statement> {
             row,
         } => Statement::Insert {
             table,
-            source: pushdown::push(subquery::semi_joins(source)?),
+            source: prepare(source, settings)?,
             returning,
             row,
         },
@@ -103,7 +111,7 @@ fn rewrite(stmt: Statement) -> SqlResult<Statement> {
             row,
         } => Statement::Update {
             table,
-            source: pushdown::push(subquery::semi_joins(source)?),
+            source: prepare(source, settings)?,
             cols,
             assignments,
             returning,
@@ -116,7 +124,7 @@ fn rewrite(stmt: Statement) -> SqlResult<Statement> {
             returning,
         } => Statement::Delete {
             table,
-            source: pushdown::push(subquery::semi_joins(source)?),
+            source: prepare(source, settings)?,
             cols,
             returning,
         },
@@ -125,7 +133,7 @@ fn rewrite(stmt: Statement) -> SqlResult<Statement> {
 
 /// The planner's `enable_*` settings. As in Postgres, turning a path off makes it a last
 /// resort, not impossible: a plan that has no other way still uses it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlanSettings {
     /// `enable_indexscan`: primary-key gets and index ranges.
     pub indexscan: bool,
@@ -135,6 +143,9 @@ pub struct PlanSettings {
     pub hashjoin: bool,
     /// `enable_nestloop`.
     pub nestloop: bool,
+    /// A fixed left-deep order for every inner-join tree of exactly this many relations, by
+    /// their position in the query; for plan forcing in tests.
+    pub join_order: Option<Vec<usize>>,
 }
 
 impl Default for PlanSettings {
@@ -144,6 +155,7 @@ impl Default for PlanSettings {
             seqscan: true,
             hashjoin: true,
             nestloop: true,
+            join_order: None,
         }
     }
 }
@@ -158,7 +170,7 @@ pub fn plan_with(bound: &Bound, settings: &PlanSettings) -> SqlResult<Query> {
     let mut stmt = bound.stmt.clone();
     let mut inits = Vec::new();
     subquery::hoist(&mut stmt, &mut inits);
-    stmt = rewrite(stmt)?;
+    stmt = rewrite(stmt, settings)?;
     let mut b = build::Builder {
         needed: prune::needed(&stmt, &inits),
         ..build::Builder::default()

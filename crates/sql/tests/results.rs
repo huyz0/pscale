@@ -116,16 +116,41 @@ fn known_difference(e: &Failure) -> bool {
     e.code == "22003" && e.message == "value overflows numeric format"
 }
 
-/// Every combination of the `enable_*` settings (AC-38).
+/// Every permutation of `0..n`.
+fn permutations(n: usize) -> Vec<Vec<usize>> {
+    if n == 0 {
+        return vec![Vec::new()];
+    }
+    let mut out = Vec::new();
+    for p in permutations(n - 1) {
+        for at in 0..=p.len() {
+            let mut q = p.clone();
+            q.insert(at, n - 1);
+            out.push(q);
+        }
+    }
+    out
+}
+
+/// Every combination of the `enable_*` settings, then every join order of 2 to 4 relations
+/// (AC-38); an order applies to joins of exactly its length.
 fn all_settings() -> Vec<PlanSettings> {
-    (0..16u8)
+    let mut v: Vec<PlanSettings> = (0..16u8)
         .map(|m| PlanSettings {
             indexscan: m & 1 != 0,
             seqscan: m & 2 != 0,
             hashjoin: m & 4 != 0,
             nestloop: m & 8 != 0,
+            join_order: None,
         })
-        .collect()
+        .collect();
+    for n in 2..=4 {
+        v.extend(permutations(n).into_iter().map(|o| PlanSettings {
+            join_order: Some(o),
+            ..PlanSettings::default()
+        }));
+    }
+    v
 }
 
 #[test]
