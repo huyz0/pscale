@@ -274,4 +274,28 @@ mod tests {
             "42703"
         );
     }
+
+    #[test]
+    fn defaults_end_at_the_column_whatever_they_quote_or_nest() {
+        let mut c = MemCatalog::new();
+        c.apply_ddl(
+            "CREATE TABLE t (a text DEFAULT 'a,b)', b int DEFAULT (1, 2) NOT NULL, \
+             c int DEFAULT f(1, (2)), d int, UNIQUE (d))",
+        )
+        .unwrap();
+        let t = c.table("public", "t").unwrap();
+        let defaults: Vec<Option<&str>> = t.columns.iter().map(|c| c.default.as_deref()).collect();
+        assert_eq!(
+            defaults,
+            [Some("'a,b)'"), Some("(1, 2)"), Some("f(1, (2))"), None]
+        );
+        // A table constraint other than a primary key is not one.
+        assert_eq!(t.primary_key, None);
+        // A schema-qualified type resolves in its schema.
+        c.apply_ddl("CREATE TABLE q (x pg_catalog.int8)").unwrap();
+        let q = c.table("public", "q").unwrap();
+        assert_eq!(q.columns[0].ty.oid, crate::types::INT8);
+        let e = c.apply_ddl("CREATE TABLE r (x public.int8)").unwrap_err();
+        assert_eq!(e.code.as_str(), "42704");
+    }
 }
