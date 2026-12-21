@@ -59,6 +59,9 @@ pub struct LogStore<D: LogDisk> {
     seq: u64,
     buf: AlignedBuf,
     records: u64,
+    /// Whether the pending flush holds anything but commit indexes and restatements, which
+    /// may wait for the next one that does.
+    urgent: bool,
     groups: BTreeMap<u64, Group>,
     /// Per live file, each group's highest entry index in it.
     files: BTreeMap<u64, BTreeMap<u64, Index>>,
@@ -101,6 +104,7 @@ impl<D: LogDisk> LogStore<D> {
             seq: r.max_seq + 1,
             buf: AlignedBuf::default(),
             records: 0,
+            urgent: false,
             groups: BTreeMap::new(),
             files: r.files,
             durable_purged: r.groups.iter().map(|(&g, st)| (g, st.log.base)).collect(),
@@ -176,6 +180,7 @@ impl<D: LogDisk> LogStore<D> {
         hard_state: Option<&HardState>,
         commit: Option<Index>,
     ) {
+        self.urgent |= truncate_after.is_some() || !entries.is_empty() || hard_state.is_some();
         if let Some(t) = truncate_after {
             self.enc().truncate(group, t);
             self.records += 1;
@@ -216,6 +221,7 @@ impl<D: LogDisk> LogStore<D> {
         st.purged = (index, term);
         self.enc().purge(group, index, term);
         self.records += 1;
+        self.urgent = true;
         self.marks.push(Mark::Purge(group, index));
     }
 
@@ -239,11 +245,20 @@ impl<D: LogDisk> LogStore<D> {
         self.marks.push(Mark::Forget(held));
         self.enc().forget(group);
         self.records += 1;
+        self.urgent = true;
     }
 
     /// Whether a flush has anything to write.
     pub fn is_dirty(&self) -> bool {
         self.records > 0
+    }
+
+    /// Whether the pending flush holds anything that must reach the disk soon. A commit index
+    /// need not: Raft recomputes it, and a file's restatement of every group is due only when
+    /// something else is written there. Flushing them alone would cost a second `fdatasync`
+    /// per commit.
+    pub fn is_urgent(&self) -> bool {
+        self.urgent
     }
 
     /// Writes and syncs everything appended since the last flush: one write, one
@@ -311,6 +326,7 @@ impl<D: LogDisk> LogStore<D> {
         self.offset += len;
         self.buf.clear();
         self.records = 0;
+        self.urgent = false;
         self.seq += 1;
         if self.offset >= self.opts.file_bytes {
             // The next flush opens a new file and restates every group first.
