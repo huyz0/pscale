@@ -129,3 +129,15 @@ fn quoted_names_and_dots_scan_whole() {
         assert_eq!(starts, vec![at], "{text}");
     }
 }
+
+#[test]
+fn numbers_end_where_postgres_lexer_ends_them() {
+    let spans = |text: &str| -> Vec<(u32, u32, Class)> {
+        let s = scan(text).unwrap_or_else(|| panic!("{text}"));
+        s.lits().iter().map(|l| (l.start, l.end, l.class)).collect()
+    };
+    // `1..2` is not modelled, whichever way its dots are read.
+    assert!(scan("select 1..2").is_none());
+    assert_eq!(spans("select 1e+5"), vec![(7, 11, Class::Numeric)]);
+    assert_eq!(spans("select 2E-3"), vec![(7, 11, Class::Numeric)]);
+}
