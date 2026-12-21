@@ -1,6 +1,7 @@
 //! The planner: a bound statement to the executor's [`Query`].
 
 mod build;
+mod finish;
 mod lower;
 mod subquery;
 
@@ -178,5 +179,13 @@ pub fn plan(bound: &Bound) -> SqlResult<Query> {
             }
         }
     };
-    Ok(Query { init: b.init, root })
+    let mut root = root;
+    let mut init = b.init;
+    for v in &mut init {
+        if let pscale_exec::plan::InitValue::Subquery(p) = v {
+            finish::finish(p)?;
+        }
+    }
+    finish::finish(&mut root)?;
+    Ok(Query { init, root })
 }

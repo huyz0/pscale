@@ -13,7 +13,12 @@ mod refeval;
 
 use std::io::Write as _;
 
+use pscale_exec::memory::MemoryBudget;
+use pscale_exec::ops::{Context, collect};
+use pscale_exec::plan::{InitValue, PhysicalPlan, Query};
+use pscale_exec::scalar::eval::{Env, eval_row};
 use pscale_exec::scalar::ops;
+use pscale_exec::testgen::source::MemSource;
 use pscale_exec::types::Datum;
 use pscale_sql::{Bound, MemCatalog, Settings, Statement, bind_sql};
 use refeval::{Failure, Tables};
@@ -164,6 +169,143 @@ fn result_oracle() {
     let _ = writeln!(
         std::io::stderr(),
         "{summary}\n  not yet planned:\n    {}",
+        unsupported.join("\n    ")
+    );
+    assert!(failures.is_empty(), "{summary}:\n{}", failures.join("\n"));
+}
+
+/// Every table `p` scans, with the reference tables' rows, as the executor reads them.
+fn source(p: &PhysicalPlan, tables: &Tables, into: &mut MemSource, seen: &mut Vec<u64>) {
+    if let PhysicalPlan::SeqScan { table, .. }
+    | PhysicalPlan::IndexScan { table, .. }
+    | PhysicalPlan::PkGet { table, .. } = p
+        && !seen.contains(&table.id)
+    {
+        seen.push(table.id);
+        let rows = tables.get(&table.id).map_or(&[][..], Vec::as_slice);
+        into.insert(table, rows).expect("rows encode");
+    }
+    for c in p.children() {
+        source(c, tables, into, seen);
+    }
+}
+
+/// Runs `q` through `pscale-exec`'s operators, init values first.
+fn run_exec(q: &Query, tables: &Tables) -> Result<Vec<Vec<Datum>>, Failure> {
+    let mut src = MemSource::new();
+    let mut seen = Vec::new();
+    for v in &q.init {
+        if let InitValue::Subquery(p) = v {
+            source(p, tables, &mut src, &mut seen);
+        }
+    }
+    source(&q.root, tables, &mut src, &mut seen);
+    let budget = MemoryBudget::new(1 << 30);
+    let mut init = Vec::with_capacity(q.init.len());
+    for v in &q.init {
+        let env = Env {
+            params: &[],
+            init: &init,
+        };
+        let d = match v {
+            InitValue::Expr(e) => eval_row(e, &[], &env)?,
+            InitValue::Subquery(p) => {
+                let cx = Context { env, source: &src };
+                let mut op = pscale_exec::ops::build(p, &budget)?;
+                let rows = collect(op.as_mut(), &cx)?;
+                if rows.len() > 1 {
+                    return Err(Failure {
+                        code: "21000".into(),
+                        message: "more than one row returned by a subquery used as an expression"
+                            .into(),
+                    });
+                }
+                rows.into_iter()
+                    .next()
+                    .and_then(|r| r.into_iter().next())
+                    .unwrap_or(Datum::Null)
+            }
+        };
+        init.push(d);
+    }
+    let cx = Context {
+        env: Env {
+            params: &[],
+            init: &init,
+        },
+        source: &src,
+    };
+    let mut op = pscale_exec::ops::build(&q.root, &budget)?;
+    Ok(collect(op.as_mut(), &cx)?)
+}
+
+/// AC-37: the result corpus's queries run by `pscale-exec` return Postgres's rows; the ones it
+/// does not run yet are counted.
+#[test]
+fn executor_oracle() {
+    let c = corpus::load("results");
+    let text_sql =
+        std::fs::read_to_string(corpus::oracle_dir().join("results.sql")).expect("corpus");
+    let setup = corpus::sections(&text_sql)
+        .into_iter()
+        .find(|s| s.mode == "setup")
+        .map(|s| s.body)
+        .unwrap_or_default();
+    let base = load(&c.catalog, &setup);
+    let (mut ran, mut failures, mut unsupported) = (0, Vec::new(), Vec::new());
+    for case in &c.cases {
+        let sql = case["sql"].as_str().unwrap_or_default();
+        let args = case["args"].as_str().unwrap_or_default();
+        let Ok(bound) = bind_sql(&c.catalog, &Settings::default(), sql, &[]) else {
+            continue;
+        };
+        if !matches!(bound.stmt, Statement::Select { .. }) {
+            unsupported.push(format!("{sql}: DML"));
+            continue;
+        }
+        let Ok(q) = pscale_sql::plan::plan(&bound) else {
+            continue;
+        };
+        let got = run_exec(&q, &base);
+        match (&got, case.get("error")) {
+            (Err(e), _) if e.code == "0A000" => unsupported.push(format!("{sql}: {}", e.message)),
+            (Err(e), Some(want)) => {
+                ran += 1;
+                if Some(e.code.as_str()) != want["code"].as_str() {
+                    failures.push(format!("{sql}\n    error {e:?}, Postgres {want}"));
+                }
+            }
+            (Err(e), None) => {
+                ran += 1;
+                failures.push(format!("{sql}\n    error {e:?}, Postgres succeeds"));
+            }
+            (Ok(_), Some(want)) => {
+                ran += 1;
+                failures.push(format!("{sql}\n    succeeds, Postgres {want}"));
+            }
+            (Ok(rows), None) => {
+                ran += 1;
+                let ours = text(rows);
+                let theirs = recorded(&case["rows"]);
+                let same = if args.split_whitespace().any(|a| a == "ordered") {
+                    ours == theirs
+                } else {
+                    sorted(ours.clone()) == sorted(theirs.clone())
+                };
+                if !same {
+                    failures.push(format!("{sql}\n    rows {ours:?}\n    Postgres {theirs:?}"));
+                }
+            }
+        }
+    }
+    let summary = format!(
+        "executor oracle: {ran} ran, {} not run by the executor yet, {} failed",
+        unsupported.len(),
+        failures.len()
+    );
+    let _ = writeln!(
+        std::io::stderr(),
+        "{summary}\n  not run yet:\n    {}",
         unsupported.join("\n    ")
     );
     assert!(failures.is_empty(), "{summary}:\n{}", failures.join("\n"));
