@@ -129,12 +129,13 @@ pub(crate) fn replay(disk: &mut impl LogDisk) -> Result<Replayed, OpenError> {
                 i += 1;
             }
             Stop::Bad(at, seq) => {
-                // A later file resuming from exactly here makes this a cut tail.
-                let resume = images[i + 1..]
-                    .iter()
-                    .position(|(_, later)| resumes_from(later) == Some((*id, at as u64)));
-                if let Some(k) = resume {
-                    i += 1 + k;
+                // The next file resuming from exactly here makes this a cut tail: a reopen
+                // that cuts a tail syncs the resume as the first flush of the file it creates.
+                if images
+                    .get(i + 1)
+                    .is_some_and(|(_, next)| resumes_from(next) == Some((*id, at as u64)))
+                {
+                    i += 1;
                     continue;
                 }
                 // A later flush is only written once this one is synced: a frame of one proves

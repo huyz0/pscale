@@ -328,3 +328,34 @@ impl Reader<'_> {
 pub(crate) fn align_up(n: usize) -> usize {
     n.div_ceil(BLOCK) * BLOCK
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A frame of `body` with a correct length and CRC.
+    fn framed(body: &[u8]) -> Bytes {
+        let mut f = (body.len() as u32).to_le_bytes().to_vec();
+        f.extend_from_slice(&crc32c(body).to_le_bytes());
+        f.extend_from_slice(body);
+        Bytes::from(f)
+    }
+
+    #[test]
+    fn a_frame_with_a_valid_crc_but_a_bad_shape_is_bad() {
+        let mut commit = 7u64.to_le_bytes().to_vec();
+        commit.push(COMMIT);
+        commit.extend_from_slice(&3u64.to_le_bytes());
+        commit.extend_from_slice(&9u64.to_le_bytes());
+        assert!(matches!(
+            read_frame(&framed(&commit), 0),
+            Read::Frame(7, Record::Commit(3, 9), _)
+        ));
+        // Too short for a sequence number and a kind.
+        assert!(matches!(read_frame(&framed(&commit[..8]), 0), Read::Bad));
+        // Bytes left over after the record.
+        let mut longer = commit.clone();
+        longer.extend_from_slice(&[0; 4]);
+        assert!(matches!(read_frame(&framed(&longer), 0), Read::Bad));
+    }
+}
