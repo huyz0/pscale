@@ -94,9 +94,17 @@ fn filter_benches(c: &mut Criterion) {
         .extend((0..65_536u32).map(|i| ribbon::key_hash(&row(i).0)));
     let mut out = Vec::new();
     ribbon::build(&mut s, &mut out);
-    let f = Filter::parse(&out).unwrap();
     let probes: Vec<Vec<u8>> = (0..4096u32).map(|i| row(i * 33).0).collect();
     let mut g = c.benchmark_group("filter");
+    g.throughput(Throughput::Elements(s.hashes.len() as u64));
+    g.bench_function("ribbon_build_64k", |b| {
+        b.iter(|| {
+            out.clear();
+            ribbon::build(&mut s, &mut out);
+            black_box(out.len())
+        });
+    });
+    let f = Filter::parse(&out).unwrap();
     g.throughput(Throughput::Elements(1));
     g.bench_function("ribbon_query", |b| {
         let mut i = 0usize;
@@ -274,6 +282,13 @@ fn codec_benches(c: &mut Criterion) {
         b.iter(|| {
             pscale_sst::static_zstd::decompress(black_box(&frame), &mut dst, &mut work).unwrap();
             pscale_cache::wipe(&mut work);
+            black_box(dst[0])
+        });
+    });
+    let mut kept = pscale_sst::static_zstd::Decoder::new().unwrap();
+    g.bench_function("zstd_decode_32k_kept", |b| {
+        b.iter(|| {
+            kept.decompress(black_box(&frame), &mut dst).unwrap();
             black_box(dst[0])
         });
     });

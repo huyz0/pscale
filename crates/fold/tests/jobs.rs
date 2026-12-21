@@ -230,6 +230,67 @@ fn inputs_are_read_once_in_bounded_rounds() {
     assert!(out.stats.peak_writer_bytes >= 64 << 10);
 }
 
+/// AC-109: a run of many SSTs is read as one stream, so a job over two L0 SSTs and the whole
+/// run holds three inputs' blocks at most, and the result equals the model.
+#[test]
+fn a_long_run_is_read_as_one_input() {
+    let keys = TestKeys::new();
+    let commits = history(200, 2000);
+    let (base, top) = commits.split_at(commits.len() / 2);
+    let mut set = SstSet::default();
+    let mut store = Store::default();
+    store.fold(&mut set, base, 1, &keys);
+    let into_run = Policy {
+        l0_merge_files: 1,
+        ..Policy::default()
+    };
+    let small = Options {
+        target_bytes: 8 << 10,
+        writer: pscale_sst::WriterOptions {
+            block_size: 512,
+            ..Options::default().writer
+        },
+        ..Options::default()
+    };
+    let job = plan(&set, &into_run, 0).unwrap();
+    store
+        .run(&job, &set, &keys, &small)
+        .unwrap()
+        .edit(&job, &mut set)
+        .unwrap();
+    let run = set.ssts.iter().filter(|e| e.level > 0).count();
+    assert!(run >= 6, "{run} run SSTs");
+    let half = |r: usize| -> Vec<Commit> { top.iter().skip(r).step_by(2).cloned().collect() };
+    store.fold(&mut set, &half(0), 2, &keys);
+    store.fold(&mut set, &half(1), 3, &keys);
+    let all = Policy {
+        l0_ratio_pct: 0,
+        ..into_run
+    };
+    let job = plan(&set, &all, 0).unwrap();
+    assert_eq!(job.inputs.len(), 2 + run);
+    let opts = Options {
+        max_blocks: 4,
+        ..Options::default()
+    };
+    let out = store.run(&job, &set, &keys, &opts).unwrap();
+    // 512-byte blocks in L0 (Store::fold) and in the run: four per read, three inputs at a time.
+    assert!(
+        out.stats.peak_input_bytes <= 3 * 4 * 600,
+        "{} bytes of input blocks held over {} inputs",
+        out.stats.peak_input_bytes,
+        job.inputs.len()
+    );
+    out.edit(&job, &mut set).unwrap();
+    for s in [0, commits.len() as u64] {
+        assert_eq!(
+            store.read(&set, &keys, s),
+            model(&commits, &[], s),
+            "snapshot {s}"
+        );
+    }
+}
+
 /// AC-111: the same job, inputs, options and output ids give the same plaintext digests.
 #[test]
 fn the_same_job_gives_the_same_digests() {

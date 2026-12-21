@@ -7,7 +7,8 @@
 //! - a delete at or below the horizon goes only in a bottom job, and so does a range tombstone;
 //! - a version under a manifest drop is hidden at every snapshot, so it goes too.
 
-use pscale_sst::entry::{EntryRef, KeyRange, Kind, RangeTombstone};
+use pscale_sst::entry::{EntryRef, KeyRange, Kind, RangeTombstone, cmp_key};
+use std::cmp::Ordering;
 
 /// The range tombstones that cover the key the merge is on, kept as the merge walks keys up.
 #[derive(Debug, Default)]
@@ -103,7 +104,7 @@ impl Gc {
 
     /// Judges the next version in merge order.
     pub(crate) fn judge(&mut self, e: &EntryRef<'_>) -> Verdict {
-        if !self.started || e.key != self.key.as_slice() {
+        if !self.started || cmp_key(e.key, &self.key) != Ordering::Equal {
             self.started = true;
             self.key.clear();
             self.key.extend_from_slice(e.key);

@@ -46,23 +46,82 @@ pub fn decompress(src: &[u8], dst: &mut [u8], work: &mut [u8]) -> Result<()> {
     Ok(())
 }
 
-/// The FFI calls, over an aligned workspace of at least `estimate()` bytes.
+/// A decoding context initialised once and kept for many frames, in a workspace only it can
+/// reach. `ZSTD_initStaticDCtx` probes the CPU (a `CPUID`, which traps to the hypervisor on a
+/// VM) and sets the context up on every call; a decoder that reads block after block of one
+/// object pays that once. Its workspace is heap memory, wiped on drop: for [`crate::HeapOut`],
+/// which is not the BYOK path.
+pub struct Decoder {
+    buf: Vec<u8>,
+    skip: usize,
+}
+
+impl std::fmt::Debug for Decoder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Decoder")
+            .field("len", &self.buf.len())
+            .finish()
+    }
+}
+
+impl Decoder {
+    /// A decoder over a fresh workspace of [`workspace_len`] bytes.
+    pub fn new() -> Result<Self> {
+        let mut buf = vec![0u8; workspace_len()];
+        let skip = buf.as_ptr().align_offset(ALIGN);
+        init(&mut buf[skip..])?;
+        Ok(Decoder { buf, skip })
+    }
+
+    /// Decompresses the zstd frame `src` into `dst`, which it must fill exactly, on the kept
+    /// context. Allocates nothing.
+    #[allow(unsafe_code)]
+    pub fn decompress(&mut self, src: &[u8], dst: &mut [u8]) -> Result<()> {
+        // SAFETY: `new` laid the context at `buf[skip..]`, and `buf` is private and never
+        // resized, so nothing but zstd has written it and its address is unchanged.
+        let got = unsafe { run(&mut self.buf[self.skip..], src, dst) }?;
+        if got != dst.len() {
+            return Err(Error::Corrupt("decompressed length differs"));
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Decoder {
+    fn drop(&mut self) {
+        self.buf.fill(0);
+        std::hint::black_box(&mut self.buf);
+    }
+}
+
+/// Lays a decoding context over `work` (aligned, at least `estimate()` bytes).
 #[allow(unsafe_code)]
-fn decode(src: &[u8], dst: &mut [u8], work: &mut [u8]) -> Result<usize> {
+fn init(work: &mut [u8]) -> Result<()> {
     // SAFETY: `work` is a live, exclusively borrowed, 8-byte aligned buffer of at least
-    // `ZSTD_estimateDCtxSize()` bytes (checked by `decompress`); zstd keeps no pointer to it
-    // past this function, since the context lives only in `work` and is not used again.
+    // `ZSTD_estimateDCtxSize()` bytes; the context zstd lays there lives only in `work`.
     let dctx =
         unsafe { zstd_sys::ZSTD_initStaticDCtx(work.as_mut_ptr().cast::<c_void>(), work.len()) };
-    if dctx.is_null() {
+    if dctx.is_null() || dctx.cast::<u8>() != work.as_mut_ptr() {
         return Err(Error::Internal("zstd workspace refused"));
     }
-    // SAFETY: `dctx` was just initialised over `work`, which outlives the call; `dst` and `src`
-    // are valid for their lengths, do not overlap `work` (three distinct borrows), and zstd
-    // writes at most `dst.len()` bytes.
+    Ok(())
+}
+
+/// Decodes `src` into `dst` on the context `init` laid at the start of `work`.
+///
+/// # Safety
+///
+/// `work` must start with a context [`init`] laid there, at this address, and nothing but zstd
+/// may have written `work` since.
+#[allow(unsafe_code)]
+unsafe fn run(work: &mut [u8], src: &[u8], dst: &mut [u8]) -> Result<usize> {
+    // SAFETY: by the caller's contract `work` starts with a live context (`init` checked that
+    // `ZSTD_initStaticDCtx` returned the workspace's start). `dst` and `src` are valid for their
+    // lengths and do not overlap `work` (three distinct borrows); zstd writes at most
+    // `dst.len()` bytes.
     let n = unsafe {
         zstd_sys::ZSTD_decompressDCtx(
-            dctx,
+            work.as_mut_ptr().cast::<zstd_sys::ZSTD_DCtx>(),
             dst.as_mut_ptr().cast::<c_void>(),
             dst.len(),
             src.as_ptr().cast::<c_void>(),
@@ -74,6 +133,14 @@ fn decode(src: &[u8], dst: &mut [u8], work: &mut [u8]) -> Result<usize> {
         return Err(Error::Corrupt("zstd"));
     }
     Ok(n)
+}
+
+/// The FFI calls, over an aligned workspace of at least `estimate()` bytes.
+#[allow(unsafe_code)]
+fn decode(src: &[u8], dst: &mut [u8], work: &mut [u8]) -> Result<usize> {
+    init(work)?;
+    // SAFETY: `init` just laid the context at `work`'s start.
+    unsafe { run(work, src, dst) }
 }
 
 #[cfg(test)]
@@ -126,6 +193,23 @@ mod tests {
             let mut work = vec![0xAAu8; workspace_len()];
             decompress(&f, &mut dst, &mut work).unwrap();
             prop_assert_eq!(&dst, &zstd::bulk::decompress(&f, payload.len()).unwrap());
+        }
+
+        /// A kept decoder decodes frame after frame as a fresh context does, a failed frame
+        /// included in between.
+        #[test]
+        fn a_kept_decoder_equals_a_fresh_context(
+            payloads in proptest::collection::vec(proptest::collection::vec(0u8..16, 0..40_000), 1..6),
+        ) {
+            let mut d = Decoder::new().unwrap();
+            for p in &payloads {
+                let f = frame(p);
+                let mut dst = vec![0u8; p.len()];
+                d.decompress(&f, &mut dst).unwrap();
+                prop_assert_eq!(&dst, p);
+                prop_assert!(d.decompress(&f[..f.len() / 2], &mut dst).is_err());
+                prop_assert!(d.decompress(&f, &mut vec![0u8; p.len() + 1]).is_err());
+            }
         }
     }
 }

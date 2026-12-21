@@ -72,9 +72,10 @@ Design: [storage format](../../../design/storage-format.md) §2 and §3,
 - AC-109: Bounded memory: a job holds at most one round of reads per input, at most
   `Options::window` × `Options::max_blocks` decoded blocks (≤ 4 MiB) per input, plus the
   writer's `held()`. A job's bound is that times its inputs: `plan` takes at most the oldest
-  `l0_files_max` L0 files, plus the run SSTs they overlap (not capped: one concatenated run
-  input is the follow-up, OQ-54). Asserted by the job's peak held-block bytes against the
-  per-input bound, and by a planner test of an L0 backlog.
+  `l0_files_max` L0 files, and the run SSTs they overlap are read one after another in as few
+  chains as their extents allow (OQ-54), so a job over a disjoint run holds at most
+  `l0_files_max` + 1 inputs' blocks. Asserted by the job's peak held-block bytes against the per-input bound, by a
+  job over a long run, and by a planner test of an L0 backlog.
 - AC-110: Requests: each input block is read once (a counting `RangeRead`), no LIST, and each
   output is one object.
 - AC-111: Determinism: the same job, inputs, options and output ids give identical content

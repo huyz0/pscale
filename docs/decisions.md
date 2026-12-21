@@ -1716,20 +1716,31 @@ Spec: [M2 compaction](milestones/M2/compaction/SPEC.md).
 - **A job's memory is bounded by its input count:** each input holds at most `window` ×
   `max_blocks` decoded blocks (4 MiB at the defaults), and `plan` takes at most the oldest
   `l0_files_max` L0 files (a contiguous prefix), so an L0 backlog does not widen a job. The run
-  SSTs the L0 files overlap are each an input too, which is not yet capped; since the run's
-  SSTs have disjoint ranges, reading them as one concatenated input (RocksDB's level iterator)
-  would make the bound (`l0_files_max` + 1) inputs, and is the follow-up.
+  SSTs the L0 files overlap are read as chains, one SST after another (RocksDB's level
+  iterator), as few as the hulls of their spans allow: one when they are disjoint, so a job
+  holds at most (`l0_files_max` + 1) inputs' blocks. A large database split across outputs whose
+  span is its whole id range (it has range tombstones, or its key is revoked) overlaps its
+  neighbour and starts a second chain. Extents come from the spans, not the clip, since a job's
+  outputs all take the job's range as their clip.
 - **The Postgres baseline is `VACUUM FULL` of the table with its primary key** (AC-115): an
   output SST is the rows sorted by key with their block index and filter, so the same work in
   Postgres rewrites the heap and rebuilds its key index. Without the index Postgres only copies
-  live tuples in heap order, uncompressed and unencrypted; both numbers are recorded. Postgres
-  gets its cheapest rewrite: fsync off, `wal_level=minimal`, no parallel maintenance workers.
-  Measured (provisional, 4 cores): `compact/gc` 3.45 M versions/s, `VACUUM FULL` 2.03 M/s with
-  the key index (1.70×; `compact/merge` 1.28×) and 6.04 M/s without (0.57×), so the 2× goal is
-  not yet met. Reusing one zstd context per writer raised it from
-  2.58 M/s (a fresh context reset its tables per block: 36% of the instructions). The rest is
-  zstd, the Ribbon build and SHA-256; the merge and filter are under 10%.
-
+  live tuples in heap order, uncompressed, unencrypted, unsorted and with nothing to find a key
+  by: a different job, recorded but not the bar. Postgres gets its cheapest rewrite: fsync off,
+  `wal_level=minimal`, no parallel maintenance workers. Measured (provisional, 4 cores, one
+  core each): `compact/gc` 4.37 M versions/s, `VACUUM FULL` 2.03 M/s with the key index
+  (2.15×, the goal; `compact/merge` 3.11 M/s, 1.53×) and 5.67 M/s without (0.77×; with lz4
+  outputs instead of zstd 5.3 M/s, 0.93×). The steps: one zstd context per writer (2.58 →
+  3.30 M/s; a fresh one reset its tables per block, 36% of the instructions), one zstd decoder
+  per read round (`ZSTD_initStaticDCtx` probes the CPU with a `CPUID` and sets the context up
+  per call: a 32 KiB decode is 18.4 µs fresh and 3.8 µs on a kept decoder), the Ribbon filter
+  banded in near-sorted order (64K keys 5.0 → 3.1 ms), and inline key compares. What remains is
+  zstd compress (~25%), the Ribbon build (~9%), zeroing new pages (~7%) and SHA-256.
+- **Kept decoders off the BYOK path only, for now:** `HeapOut` (`Uncached`, compaction's
+  reads) keeps one `static_zstd::Decoder` per round, wiped on drop. The cache's decode still
+  lays a fresh context in managed pages per miss and so pays the ~14 µs setup per zstd block;
+  a decoder kept per worker in a managed page, wiped on revocation, is the follow-up for cold
+  reads.
 **Reopen if:** AC-104's Postgres oracle or AC-102's model property finds a snapshot that reads
 differently after a compaction; `compact/gc` falls below `VACUUM FULL` with the key index; the workspace's zeroing makes `codec/zstd_decode_32k` more than
 10% slower than the heap context; a job's held bytes are measured above its per-input bound times its inputs; or M5 measures write amplification above 10 under the pooled

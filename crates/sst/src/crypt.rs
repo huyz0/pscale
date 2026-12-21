@@ -196,14 +196,26 @@ impl Payload {
     /// [`Payload::len`] bytes: copied, or decompressed, zstd on a context over `work`
     /// ([`Payload::work`] bytes), so nothing it decodes reaches the heap.
     pub fn write(&self, plain: &[u8], dst: &mut [u8], work: &mut [u8]) -> Result<()> {
+        self.write_to(plain, dst, work, None)
+    }
+
+    /// [`Payload::write`], decoding zstd on `kept` when given (then `work` may be empty).
+    pub fn write_to(
+        &self,
+        plain: &[u8],
+        dst: &mut [u8],
+        work: &mut [u8],
+        kept: Option<&mut crate::static_zstd::Decoder>,
+    ) -> Result<()> {
         let body = &plain[..plain.len() - 1];
-        match self.codec {
-            Codec::None => {
+        match (self.codec, kept) {
+            (Codec::None, _) => {
                 dst.copy_from_slice(body);
                 Ok(())
             }
-            Codec::Zstd => crate::static_zstd::decompress(&body[self.at..], dst, work),
-            c => codec::decompress_into(c, &body[self.at..], dst),
+            (Codec::Zstd, Some(d)) => d.decompress(&body[self.at..], dst),
+            (Codec::Zstd, None) => crate::static_zstd::decompress(&body[self.at..], dst, work),
+            (c, _) => codec::decompress_into(c, &body[self.at..], dst),
         }
     }
 }
