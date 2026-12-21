@@ -34,14 +34,18 @@ def crate(name: str, deps: str = "", dev: str = "") -> dict[str, str]:
 
 
 TREE = {
-    "Cargo.toml": '[workspace]\nresolver = "2"\nmembers = ["crates/*"]\n',
+    "Cargo.toml": '[workspace]\nresolver = "2"\nmembers = ["crates/*"]\nexclude = ["vendor"]\n',
+    # A package outside the workspace that only a feature of d pulls in, as
+    # aws-lc-fips-sys is pulled in by pscale-crypto's fips feature.
+    "vendor/h/Cargo.toml": '[package]\nname = "h"\nversion = "0.1.0"\nedition = "2021"\n',
+    "vendor/h/src/lib.rs": "//! x\n",
     "docs/x.md": "x\n",
     "model/M.tla": "x\n",
     "profiles/p.toml": "x\n",
     **crate("a"),
     **crate("b", deps='pscale-a = { path = "../a" }\n'),
     **crate("c", dev='pscale-a = { path = "../a" }\n'),
-    **crate("d"),
+    **crate("d", deps='h = { path = "../../vendor/h", optional = true }\n'),
     **crate("e", deps='pscale-b = { path = "../b" }\n'),
 }
 EVERY = "abcde"
@@ -147,12 +151,20 @@ def main() -> int:
             failures.append("--format cargo: a docs-only change printed package arguments")
         if run(root, "--files", "Cargo.toml", "--format", "cargo").split() != ["--workspace"]:
             failures.append("--format cargo: a workspace change did not print --workspace")
+        spec = importlib.util.spec_from_file_location("affected_scratch", root / "scripts/affected.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        mod.ROOT = root
+        users = mod.lock_users(mod.metadata(no_deps=False), {"h"})
+        if users != {"pscale-d"}:
+            failures.append(f"lock_users on cargo's metadata: h, behind a feature of d, selected {sorted(users)}: "
+                            "a dependency only a feature pulls in, unbuilt")
     lockfile_cases(failures)
     if failures:
         print("\n".join(failures))
         print(f"selftest-affected: {len(failures)} problem(s)")
         return 1
-    print(f"selftest-affected: ok ({len(CASES) + 7} selections, each as expected)")
+    print(f"selftest-affected: ok ({len(CASES) + 8} selections, each as expected)")
     return 0
 
 

@@ -20,7 +20,7 @@ on:
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
-  # A title or body edit must not cancel a running gate it will then skip.
+  # A title or body edit queues behind a running gate instead of cancelling it.
   cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'edited' }}
 
 permissions:
@@ -68,7 +68,13 @@ jobs:
             exit 0
           fi
           scripts/affected.py --base "$base"
-          scripts/affected.py --base "$base" --format github >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = pull_request ]; then
+            scripts/affected.py --base "$base" --format github >> "$GITHUB_OUTPUT"
+          else
+            # main runs the whole gate: only the model flag comes from the diff.
+            scripts/affected.py --base "$base" --format github | grep -v '^rust=' >> "$GITHUB_OUTPUT"
+            echo "rust=all" >> "$GITHUB_OUTPUT"
+          fi
           echo "base=$base" >> "$GITHUB_OUTPUT"
 
   gate:
@@ -99,17 +105,17 @@ jobs:
             scripts/check-commit-msg.sh --ci "$RUNNER_TEMP/msg.txt"
           done
 
-      # An edit of the title or body changes no file: the message rules above
-      # were the whole job.
+      # The gate runs on an edit of the title, body or base too: a run that
+      # checked only the message would replace a red gate with a green one.
       - name: rust toolchain
-        if: hashFiles('Cargo.toml') != '' && github.event.action != 'edited'
+        if: hashFiles('Cargo.toml') != ''
         run: |
           rustup show active-toolchain || rustup toolchain install
           rustup component add rustfmt clippy llvm-tools-preview
 
       # Prebuilt binaries, seconds instead of a minute of `cargo install`.
       - uses: taiki-e/install-action@v2
-        if: hashFiles('Cargo.toml') != '' && github.event.action != 'edited' && needs.changes.outputs.rust != 'none'
+        if: hashFiles('Cargo.toml') != '' && needs.changes.outputs.rust != 'none'
         with:
           tool: cargo-llvm-cov,cargo-nextest
 
@@ -117,12 +123,11 @@ jobs:
       # compiles only the workspace crates it tests. Only main writes the cache,
       # so the five branches in flight do not evict each other's.
       - uses: Swatinem/rust-cache@v2
-        if: hashFiles('Cargo.toml') != '' && github.event.action != 'edited' && needs.changes.outputs.rust != 'none'
+        if: hashFiles('Cargo.toml') != '' && needs.changes.outputs.rust != 'none'
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: gate
-        if: github.event.action != 'edited'
         env:
           BASE: ${{ needs.changes.outputs.base }}
           EVENT: ${{ github.event_name }}

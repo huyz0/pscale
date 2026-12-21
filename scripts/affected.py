@@ -70,7 +70,9 @@ def changed_files(base: str) -> list[str] | None:
 
 
 def metadata(no_deps: bool) -> dict:
-    cmd = ["cargo", "metadata", "--format-version", "1", "--locked"]
+    # --all-features: the gate builds with every feature (the FIPS module), so
+    # the resolved graph must hold what only a feature pulls in.
+    cmd = ["cargo", "metadata", "--format-version", "1", "--locked", "--all-features"]
     if no_deps:
         cmd.append("--no-deps")
     return json.loads(subprocess.run(cmd, cwd=ROOT, check=True, capture_output=True, text=True).stdout)
