@@ -20,7 +20,9 @@ Each check is proven able to fail by a planted violation in `scripts/selftest-ch
 | `check-specs.py` | `docs/milestones/M<n>/` names and `M<n>/<part>/` kebab-case parts (an umbrella `## Parts` links each; AC ids unique across parts), SPEC.md sections and size per spec, `## Serves` cites ids, unique criteria; VERIFIED.md has one line per criterion naming an existing test, a command or a NOT-RUN or OBSERVED-NOT reason | whether the evidence is true |
 | `check-rust.py` | once Rust exists: no second crypto module and no TiKV Raft crate in any manifest or `Cargo.lock` (OQ-10, OQ-42; exceptions no shipping build compiles in `scripts/crypto-allow.txt`); a workspace with pinned toolchain, the x86-64-v3 build baseline and the required lints (`unsafe_code = "deny"`, the unsafe-block clippy lints, `missing_docs`, no print or `dbg!`); `pscale-*` crates with README, AGENTS.md, CLAUDE.md, inherited lints, and `benches/` or a stated `cold` reason; `unsafe_code` lifted only per item (never inner, never on a `mod` or inherent `impl`, also through `expect` or `cfg_attr`), no silencing of the unsafe clippy lints or their groups for a module or impl; comments and strings are ignored; every file that lifts `unsafe_code` or derives a POD trait listed in `scripts/unsafe-files.txt` with a reason, no stale or non-Rust line; object-store clients only in `pscale-blob`; `// LIST:` on every LIST there; 500/1,000-line modules with a shrink-only baseline; no milestone ids in comments; no file names a real clock (`Instant`, `SystemTime`, chrono or time's `now`), OS entropy (including seeding from it and random UUIDs), `HashMap`/`HashSet`/`RandomState` or an OS-scheduled task outside the files in `scripts/nondeterminism-files.txt`, each with a reason (names, so imports, aliases and `collect()` targets are caught) | wrong or unprofitable `unsafe`, a benchmark that misses the hot path, a module mixing concerns, a request scaling with the wrong thing, nondeterminism by another route (an API not on the list, such as a runtime handle's `spawn`; a dependency's own clock or hasher, a glob import used without the name, an iteration over pointer addresses) |
 | `check-commit-msg.sh` | `type(scope): lowercase` subject of at most 72 characters; `Spec:` on feat, fix and perf; no AI attribution. The commit-msg hook runs it; CI runs the attribution rule on every commit of a PR, and every rule on the PR title and body, which become the squash commit | whether the Spec is the right one |
-| `scripts/gate.sh` | the above, then, once a `Cargo.toml` exists: `cargo fmt --check`, clippy `-D warnings`, rustdoc lints, tests under `cargo llvm-cov --fail-under-lines 95` with all features (the FIPS module), then the tests again with default features. Every step keeps its exit status | whether a covered line is tested (mutation testing, below) |
+| `scripts/gate.sh` | the above, then, once a `Cargo.toml` exists: `cargo fmt --check` on the workspace, then on the crates `affected.py` selects (every crate with `--all`): clippy `-D warnings`, rustdoc lints, tests under `cargo llvm-cov --fail-under-lines 95` with all features (the FIPS module), then the tests again with default features. Tests run under cargo-nextest when installed (`.config/nextest.toml`: a test is reported after 15 s and stopped after 2 min). Every step keeps its exit status and prints its time | whether a covered line is tested (mutation testing, below); on a PR, the 95% floor is over the crates tested, the whole workspace's only on main and nightly |
+| `affected.py` | what a change can break, derived from git and `cargo metadata`: each changed crate and every crate depending on it (normal, build or dev, transitively); for a `Cargo.lock` change, the crates whose resolved graph holds a changed package; every crate for the workspace manifest, toolchain, `.cargo/`, the gate or CI; nothing for docs, skills, scripts and the models; every crate for any path no rule names. Used by `gate.sh` and CI's `changes` job, which also runs the TLA+ models only when `model/` changed | a test reading a file outside its crate under a path it calls non-Rust; a dependency outside Cargo. The full gate on main and nightly is the backstop |
+| `selftest-affected.py` | `affected.py` selects the right crates and models for each kind of change, on a five-crate workspace with normal, dev and transitive dependents, in git and lockfile modes; seen failing on a dropped transitive step, dropped dev-dependencies and dropped untracked files | a rule no case covers |
 | `model-check.sh` | the TLA+ specs in `model/` pass TLC as configured, and each rule the design relies on, turned off, makes TLC find a violation (seven mutant runs). CI job `model`, not the pre-push gate: about half an hour | violations beyond the bounds in model/README.md; message-level races inside the atomic steps; drift between a spec and the code, until trace validation |
 | `rustfs.sh` | `pscale-blob`'s conformance cases, a ranged GET and the request meter against a RustFS server it starts on loopback (or the endpoint `PSCALE_S3_ENDPOINT` names). By hand at a milestone, not the gate: it needs a RustFS binary | S3 behaviour RustFS does not share (throttling, 409 on a racing delete); real S3 latency |
 | `gcs.sh` | `pscale-blob`'s conformance cases and the client over GCS, against `scripts/gcs-emulator.py` (an XML API server written from Google's documentation) on loopback, or real GCS when `PSCALE_GCS_BUCKET` names a bucket. By hand, not the gate | GCS behaviour the documentation does not state; real GCS latency and throttling |
@@ -28,8 +30,19 @@ Each check is proven able to fail by a planted violation in `scripts/selftest-ch
 | `pg17-build.sh` | builds Postgres 17 from the official source tarball after checking its published SHA-256, installs it in `/opt/pg17`, and with `start` runs a throwaway cluster on a socket in `/tmp/pg17`. By hand | nothing: it is a tool, not a check |
 
 Hooks: `.githooks/pre-commit` runs fmt and the tree checks, `.githooks/commit-msg` the message
-rules, `.githooks/pre-push` the gate. `scripts/setup-hooks.sh` installs them. CI
-(`.github/workflows/ci.yml`) runs the same gate on every PR and on `main`.
+rules, `.githooks/pre-push` the gate on what the branch changed. `scripts/setup-hooks.sh` installs
+them. CI (`.github/workflows/ci.yml`) runs the same gate: on a PR over the crates it can break
+(base: the PR's base commit), on `main` and nightly over every crate. The TLA+ models run when
+`model/` or `model-check.sh` changed, and nightly. Dependencies are cached per `Cargo.lock`
+(written by `main` only), and cargo-llvm-cov and cargo-nextest install as prebuilt binaries.
+
+| Event | Gate | Models |
+|---|---|---|
+| PR, docs, skills or scripts only | tree checks, fmt | no |
+| PR touching crates | crates changed and their dependents | if `model/` changed |
+| PR touching the workspace manifest, toolchain, `.cargo/`, the gate or CI | every crate | if `model/` changed |
+| push to `main` | every crate | if `model/` changed |
+| nightly, or by hand | every crate | yes |
 
 ## Taken, and from where
 
@@ -87,7 +100,6 @@ A skill or gate that cannot run is worse than none, because it reads as capabili
 | `architecture` skill, crate map generated from `cargo metadata`, layering check | oss | the second crate |
 | Poisoned-lock check | pstore | the first lock |
 | Build ceilings in `.cargo/config.toml` (jobs, debug info) | pstore (a mutation sweep killed a WSL2 VM twice) | the first workspace |
-| Docs-only CI path filter | both | when CI time matters |
 
 ## Refused
 

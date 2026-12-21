@@ -1,0 +1,8 @@
+# cargo-nextest, which scripts/gate.sh uses when it is installed.
+[profile.default]
+# Report a test still running after 15 s and stop one after 2 min: a slow
+# test shows in every gate log, and a hung simulation fails instead of
+# holding CI until its timeout.
+slow-timeout = { period = "15s", terminate-after = 8 }
+# Report every failure of a run, not the first.
+fail-fast = false
