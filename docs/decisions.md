@@ -1575,10 +1575,13 @@ Spec: [M2 compaction](milestones/M2/compaction/SPEC.md).
   meanwhile stay. The model checks that the edit uses the current set; the refusal itself, which
   avoids outputs that duplicate another's, is held by AC-107. L0 inputs are a contiguous run of seq, so the output, at the run's newest seq,
   keeps the order of every L0 file left out.
-- **The zone-map skip shares the premise:** a block may be skipped outright only when no other
-  SST touching its range holds a version older than the block's SST's newest (its `min_ts` below
-  that `max_ts`), at any level or seq; deciding "older" by seq would resurrect a version the
-  same way a seq-based bottom does.
+- **The zone-map skip shares the premise, and is not fixed here:** `SstSet::has_older_overlap`
+  decides "older" by seq, so a predicate scan can skip a block whose SST is newer by seq while an
+  older version of its key is in a newer-seq L0 or still in the memtable, and return that stale
+  version. The fix (skip only when every overlapping SST's versions and every unfolded commit
+  are newer than the block's, the latter by the fold's closed timestamp) is its own change,
+  task M2.104 of the compaction part; until it lands, storage-format §5 and sst-format §4
+  overstate when a skip is safe.
 - **Excluded:** a revoked database's rows stay in pinned entries of the inputs (OQ-48); data
   under a manifest drop is omitted, without a key when the drop covers the whole database.
 - **Outputs** are zstd (OQ-17's codec for compacted levels), cut at database prefixes (OQ-34),
