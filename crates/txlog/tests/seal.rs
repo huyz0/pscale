@@ -85,6 +85,18 @@ fn a_window_round_trips_and_its_size_is_known_in_advance() {
         (20, 3, w[3].1.clone()),
     ];
     assert_eq!(got, want);
+    // Sealed from empty, the buffer is exactly full: the entry takes it without a copy.
+    let mut out = Vec::new();
+    s.seal(
+        7,
+        3,
+        44,
+        w.len(),
+        |o| (w[o as usize].0, &w[o as usize].1[..]),
+        &mut out,
+    )
+    .unwrap();
+    assert_eq!(out.capacity(), out.len());
     // An empty window is a header alone.
     let mut out = Vec::new();
     s.seal(7, 3, 43, 0, |_| unreachable!(), &mut out).unwrap();

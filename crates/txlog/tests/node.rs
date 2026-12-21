@@ -25,10 +25,45 @@ fn a_leader_commits_applies_and_purges_its_windows() {
         [(i, 1, 10, b"a".to_vec()), (i, 0, 20, b"b".to_vec())]
     );
     assert!(!n.store().in_flight(), "every flush finished");
+    assert_eq!((n.applied(G), n.applied(99)), (Some(i), None));
+    assert!(n.recoverer(G).is_none());
     n.purge(&mut h, G, i);
     settle(&mut n, &mut h);
     assert_eq!(n.raft(G).unwrap().first_index(), i + 1);
     n.purge(&mut h, 99, i);
+    // The next window is numbered on, and its flush carries the purge point.
+    assert_eq!(n.submit(&mut h, G, 10, b"c").unwrap(), (1, 0));
+    n.close_windows(&mut h);
+    settle(&mut n, &mut h);
+    let s = Settings {
+        raft: pscale_raft::Config::new(1, G),
+        ..Settings::default()
+    };
+    let c = common::keys::TestCiphers::new(1, [10, 20], Default::default());
+    let n = pscale_txlog::Node::open(1, n.into_disk(), c, s, pscale_sim::Entropy::new(1)).unwrap();
+    assert_eq!(
+        n.raft(G).unwrap().first_index(),
+        i + 1,
+        "the purge survives a reopen"
+    );
+}
+
+#[test]
+fn a_node_without_a_leader_starts_a_recovery() {
+    let mut n = node(1, &[1, 2, 3]);
+    let mut h = Rec::default();
+    for _ in 0..Settings::default().recover_after_ticks + 10 {
+        n.tick(&mut h);
+        settle(&mut n, &mut h);
+    }
+    assert_eq!(h.config, [ConfigRequest::Read { group: G }]);
+    let record = pscale_raft::ConfigRecord {
+        voters: BTreeSet::from([1, 2, 3]),
+        ..Default::default()
+    };
+    n.config_read(&mut h, G, record, pscale_blob::Version::new("1"));
+    assert!(n.recoverer(G).is_some(), "the record read starts it");
+    assert!(n.recoverer(99).is_none());
 }
 
 #[test]
@@ -102,6 +137,12 @@ fn a_window_raft_refuses_is_dropped() {
         }
     }
     assert!(refused, "the uncommitted bound refused a window");
+    // Windows are numbered on, proposed or dropped alike.
+    let seqs: Vec<u64> = h.proposed.iter().map(|p| p.0).collect();
+    assert_eq!(seqs, (0..seqs.len() as u64).collect::<Vec<_>>());
+    assert_eq!(h.dropped[0].0, seqs.len() as u64);
+    let (w, _) = n.submit(&mut h, G, 10, b"x").unwrap();
+    assert_eq!(w, seqs.len() as u64 + 1);
 }
 
 #[test]
