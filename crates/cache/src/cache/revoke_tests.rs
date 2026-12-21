@@ -212,3 +212,27 @@ fn an_arena_smaller_than_the_ram_pools_is_refused() {
         Some(crate::CacheError::ArenaTooSmall { .. })
     ));
 }
+
+/// A decoder's workspace kept by the cache goes with a revocation of its database, and with the
+/// cache itself: it holds a handle on the pages, so without that the arena would outlive it.
+#[test]
+fn kept_workspaces_go_with_a_revocation_and_with_the_cache() {
+    static KIND: crate::KeptKind = crate::KeptKind::new();
+    let r = rig();
+    let o = r.cache.object(obj(), None, CacheClass::Data);
+    let keeper = |raw: Bytes, out: &mut PageSink<'_>| {
+        let (page, _, w) = out.alloc_with_kept(raw.len(), &KIND, 2 * crate::PAGE)?;
+        page.copy_from_slice(&raw);
+        *w.ready = true;
+        Ok(())
+    };
+    block_on(&r.time, o.read_decoded(A, 0, BLOCK, &keeper)).unwrap();
+    assert_eq!(r.cache.stats().kept_workspaces, 1);
+    r.cache.revoke(A);
+    assert_eq!(r.cache.stats().kept_workspaces, 0);
+    block_on(&r.time, o.read_decoded(A, 0, BLOCK, &keeper)).unwrap();
+    let alive = r.cache.0.pages.watch();
+    drop(o);
+    drop(r);
+    assert!(!alive(), "the pages went with the cache");
+}

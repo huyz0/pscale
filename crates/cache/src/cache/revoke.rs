@@ -12,6 +12,8 @@ impl Cache {
     /// the report counts them, and [`Cache::wait_unpinned`] waits for them.
     pub fn revoke(&self, db: u64) -> RevokeReport {
         let generation = self.0.pages.bump(db);
+        // Idle decoders' workspaces hold the literals of the last block they decoded.
+        self.0.pages.drop_kept(db);
         let unlinked = self.0.ram.unlink(db);
         drop(unlinked.bodies);
         RevokeReport {
@@ -43,5 +45,13 @@ impl Cache {
     /// Whether the managed pages are locked in RAM.
     pub fn pages_locked(&self) -> bool {
         self.0.pages.locked()
+    }
+}
+
+impl Drop for super::Inner {
+    /// The kept workspaces hold handles on the pages they live in: without this the arena
+    /// would outlive the cache, and they would never be zeroed.
+    fn drop(&mut self) {
+        self.pages.clear_kept();
     }
 }

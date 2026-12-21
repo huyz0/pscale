@@ -1408,15 +1408,38 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
 - **Recovery quorum:** max(3, n − ⌊n/2⌋) promises; a node starts recovery after
   `txlog.recovery_timeout` (a setting, 10 s default) with no leader it can reach and no quorum
   of its own; racing recoverers are settled by the CAS.
+- **Only a leaderless group is recovered** (found by the M2 fault matrix): a node cut off alone
+  from a working leader reached the other voters, and its promises unseated that leader. With
+  check-quorum on, a leader, and a follower that heard its leader within an election timeout,
+  ignore a promise. To the model that is a lost message: the promises a recovery does get still
+  meet every commit quorum, and a leader without a quorum steps down within an election
+  timeout, so AZ+1 recovery is delayed by at most that.
+- **A stalled recovery gives up:** a recoverer that stays promising or adopting for ten resends
+  (`GIVE_UP_RETRIES`) abandons, so that one whose chosen holder died does not hold the group
+  fenced; while promising the count starts after the gathering wait, so a long wait for more
+  survivors is never cut short. A promise without an adoption rebinds to the next recoverer of
+  the epoch. Once the record is CASed it never gives up: it resends the install until every
+  survivor answers.
+  A survivor that adopted stays bound to its recoverer if that recoverer dies before the CAS:
+  only a recoverer with the same node id resumes it (a restarted recovery process takes its
+  node's id). With exactly three survivors and one of them adopted, a different node cannot
+  recover the group until that id runs again; the operator restarts recovery on the same node
+  id. Releasing the binding safely needs the release itself bound to recoverer and record
+  version, which is not built.
 - **Promises are bound:** a promise names its recoverer and the record version it read. The
   model makes adopt and CAS one atomic step, so it cannot see a losing recoverer's late `adopt`
   overwrite a survivor the winner already installed, after the new leader committed on it. So a
   survivor takes `adopt` and `install` only from the recoverer it last promised to and never
-  once it has installed that epoch, and after adopting it refuses other promises of that epoch.
+  once it has installed that epoch, and after adopting it refuses other promises of that epoch. A
+  promise repeated by the same recoverer (a resend, or the network's duplicate) keeps the
+  binding and the adoption: found by mutation testing, where resetting the adoption let a
+  duplicated promise free the survivor for a racing recoverer.
   A promise is never released: a release must itself be bound to the recoverer and record
   version, or it reopens the old configuration under a live recovery; until that change lands,
-  a survivor stays fenced until it installs an epoch. The simulator's racing recoverers share survivors and a test
-  switch removes the binding.
+  a survivor stays fenced until it installs an epoch. The simulator's racing recoverers share survivors, and a test
+  switch removes both halves of the binding: a losing recoverer's adoption, held until the
+  winner installed and the new leader committed, then erases that commit (`pscale-raft`'s
+  late-adoption test; the fault matrix's racing seeds lose one too).
 - **Log store blocks:** each flush pads to a 4 KiB boundary and the next starts on a fresh
   block; a synced block is never written again. Files are 64 MiB; at each new file every group's
   hard state and purge point are written again, so an old file holds nothing a reopen needs once
@@ -1428,7 +1451,9 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   instead; M3 adds the joint configuration to `TxlogRecovery.tla` with that mutant.
 
 **Reopen if:** padding exceeds 25% of log bytes written under the M3 benchmark mix (then a
-ping-pong tail block); recovery after AZ+1 measures above 30 s p99 in M7; or M3's trace
+ping-pong tail block); recovery after AZ+1 measures above 30 s p99 in M7; a recovery stalls in operation because
+the recoverer that bound an adopted survivor cannot run again under its node id (then build
+the bound release); or M3's trace
 validation finds a simulator trace the model forbids.
 
 ### OQ-51: the wire protocol front end
@@ -1691,20 +1716,45 @@ Spec: [M2 compaction](milestones/M2/compaction/SPEC.md).
 - **A job's memory is bounded by its input count:** each input holds at most `window` ×
   `max_blocks` decoded blocks (4 MiB at the defaults), and `plan` takes at most the oldest
   `l0_files_max` L0 files (a contiguous prefix), so an L0 backlog does not widen a job. The run
-  SSTs the L0 files overlap are each an input too, which is not yet capped; since the run's
-  SSTs have disjoint ranges, reading them as one concatenated input (RocksDB's level iterator)
-  would make the bound (`l0_files_max` + 1) inputs, and is the follow-up.
+  SSTs the L0 files overlap are read as chains, one SST after another (RocksDB's level
+  iterator), as few as the hulls of their spans allow: one when they are disjoint, so a job
+  holds at most (`l0_files_max` + 1) inputs' blocks. A large database split across outputs whose
+  span is its whole id range (it has range tombstones, or its key is revoked) overlaps its
+  neighbour and starts a second chain. Extents come from the spans, not the clip, since a job's
+  outputs all take the job's range as their clip.
 - **The Postgres baseline is `VACUUM FULL` of the table with its primary key** (AC-115): an
   output SST is the rows sorted by key with their block index and filter, so the same work in
   Postgres rewrites the heap and rebuilds its key index. Without the index Postgres only copies
-  live tuples in heap order, uncompressed and unencrypted; both numbers are recorded. Postgres
-  gets its cheapest rewrite: fsync off, `wal_level=minimal`, no parallel maintenance workers.
-  Measured (provisional, 4 cores): `compact/gc` 3.45 M versions/s, `VACUUM FULL` 2.03 M/s with
-  the key index (1.70×; `compact/merge` 1.28×) and 6.04 M/s without (0.57×), so the 2× goal is
-  not yet met. Reusing one zstd context per writer raised it from
-  2.58 M/s (a fresh context reset its tables per block: 36% of the instructions). The rest is
-  zstd, the Ribbon build and SHA-256; the merge and filter are under 10%.
-
+  live tuples in heap order, uncompressed, unencrypted, unsorted and with nothing to find a key
+  by: a different job, recorded but not the bar. Postgres gets its cheapest rewrite: fsync off,
+  `wal_level=minimal`, no parallel maintenance workers. Measured (provisional, 4 cores, one
+  core each): `compact/gc` 4.37 M versions/s, `VACUUM FULL` 2.03 M/s with the key index
+  (2.15×, the goal; `compact/merge` 3.11 M/s, 1.53×) and 5.67 M/s without (0.77×; with lz4
+  outputs instead of zstd 5.3 M/s, 0.93×). The steps: one zstd context per writer (2.58 →
+  3.30 M/s; a fresh one reset its tables per block, 36% of the instructions), one zstd decoder
+  per read round (`ZSTD_initStaticDCtx` probes the CPU with a `CPUID` and sets the context up
+  per call: a 32 KiB decode is 18.4 µs fresh and 3.8 µs on a kept decoder), the Ribbon filter
+  banded in near-sorted order (64K keys 5.0 → 3.1 ms), and inline key compares. What remains is
+  zstd compress (~25%), the Ribbon build (~9%), zeroing new pages (~7%) and SHA-256.
+- **Kept decoders, on and off the BYOK path:** `HeapOut` (`Uncached`, compaction's reads)
+  keeps one `static_zstd::HeapDecoder` per round, wiped on drop. The cache keeps decoders'
+  workspaces in managed pages between misses, a pool of at most `KEPT_MAX` (64, one per decode
+  running at once) rather than one per thread: a pool is reachable by `Cache::revoke`, a
+  thread-local is not. Each workspace is tagged, as a decoded page is, with the database and
+  generation of its last decode, so `pinned` counts it; a revocation drops (zeroes) the idle
+  ones of its database, and a decode that held one when the revocation came drops it rather
+  than giving it back (the check is made under the pool's lock, which the revocation's sweep
+  takes after bumping the generation). The literals of a database's last block so stay only
+  in locked, wiped, revocable pages, like its decoded blocks. A workspace is handed back as set
+  up only to the decoder kind (a private `static`'s address) that set it up, which is what
+  makes resuming a context there sound, and only to a decode of the database that last used
+  it: another database's decode gets it zeroed and sets it up again (the old cost, ~14 µs plus
+  the zeroing), so one database's literals never sit under another's tag, out of its
+  revocation's reach. A pool prefers the asking database's own workspace. The cache clears the
+  pool when it is dropped (each kept page holds a handle on the pages), and an allocation that
+  finds no pages left gives the idle workspaces up before refusing. A cold zstd point read of
+  one database went 84.0 → 42.8 µs; misses that alternate between more databases than there
+  are kept workspaces gain nothing.
 **Reopen if:** AC-104's Postgres oracle or AC-102's model property finds a snapshot that reads
 differently after a compaction; `compact/gc` falls below `VACUUM FULL` with the key index; the workspace's zeroing makes `codec/zstd_decode_32k` more than
 10% slower than the heap context; a job's held bytes are measured above its per-input bound times its inputs; or M5 measures write amplification above 10 under the pooled
