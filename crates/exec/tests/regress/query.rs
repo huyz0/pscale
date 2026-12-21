@@ -2,16 +2,18 @@
 
 use pscale_exec::expr::Expr;
 use pscale_exec::plan::{PhysicalPlan, SortKey, TableRef};
+use pscale_exec::scalar::eval::Env;
 use pscale_exec::types::{Datum, Field, SqlType};
 
 use super::plan::{Op, R, Scope, Stop, input, unsupported};
 use super::sql::{Ast, Select, Target};
 
 /// The plan for a `SELECT` over `table` (or no table).
-pub fn select(s: &Select, table: Option<&TableRef>) -> R<PhysicalPlan> {
+pub fn select(s: &Select, table: Option<&TableRef>, env: Env<'static>) -> R<PhysicalPlan> {
     let alias = s.from.as_ref().and_then(|f| f.1.as_deref());
     let scope = Scope {
         table: table.map(|t| (t, alias)),
+        env,
     };
     let mut exprs = Vec::new();
     for t in &s.targets {
@@ -92,16 +94,26 @@ pub fn select(s: &Select, table: Option<&TableRef>) -> R<PhysicalPlan> {
 }
 
 /// The row an `INSERT` stores: each value assigned to its column's type.
-pub fn insert_row(table: &TableRef, cols: &[usize], values: &[Ast]) -> R<Vec<Datum>> {
+pub fn insert_row(
+    table: &TableRef,
+    cols: &[usize],
+    values: &[Ast],
+    env: Env<'static>,
+) -> R<Vec<Datum>> {
     if cols.len() != values.len() {
         return unsupported("INSERT column count");
     }
-    let scope = Scope { table: None };
+    let scope = Scope { table: None, env };
     let mut row = vec![Datum::Null; table.columns.len()];
     for (&c, v) in cols.iter().zip(values) {
         let ty = table.columns[c].ty;
         let e = match scope.resolve(v)? {
-            Op::Unknown(s) => input(&s, ty)?,
+            // A literal into a string column checks its length as
+            // `varchar_input` does: an assignment, not `CAST`.
+            Op::Unknown(s) if ty.kind.is_string() => {
+                Expr::lit(Datum::Text(s.into())).assign_cast(ty)
+            }
+            Op::Unknown(s) => input(&s, ty, &env)?,
             Op::Typed(e, t) if t == ty => e,
             Op::Typed(
                 Expr::Literal {
@@ -109,13 +121,9 @@ pub fn insert_row(table: &TableRef, cols: &[usize], values: &[Ast]) -> R<Vec<Dat
                 },
                 _,
             ) => Expr::null(ty),
-            // An assignment cast.
-            Op::Typed(e, _) => Expr::Cast {
-                arg: Box::new(e),
-                to: ty,
-            },
+            Op::Typed(e, _) => e.assign_cast(ty),
         };
-        row[c] = pscale_exec::scalar::eval::eval_row(&e.fold(&[])?, &[], &Default::default())?;
+        row[c] = pscale_exec::scalar::eval::eval_row(&e.fold(&[])?, &[], &env)?;
     }
     Ok(row)
 }

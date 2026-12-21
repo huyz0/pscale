@@ -1,0 +1,4 @@
+> StartupMessage 3.0 user=postgres database=postgres
+< AuthenticationSASL SCRAM-SHA-256
+> SASLInitialResponse "n,,n=,r="
+< AuthenticationSASLContinue

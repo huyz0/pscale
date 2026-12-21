@@ -48,7 +48,7 @@ fn ours(
                         "\\N".to_string()
                     } else {
                         let mut s = String::new();
-                        ops::to_text(&d, &mut s);
+                        ops::to_text(&d, Default::default(), &mut s);
                         s
                     }
                 })

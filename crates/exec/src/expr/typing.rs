@@ -39,7 +39,7 @@ impl Expr {
                 }
                 Ok(SqlType::BOOL)
             }
-            Expr::Cast { arg, to } => {
+            Expr::Cast { arg, to } | Expr::AssignCast { arg, to } => {
                 let from = arg.ty(input)?;
                 if can_cast(from.kind, to.kind) {
                     Ok(*to)
@@ -119,7 +119,7 @@ impl Expr {
             Expr::And(args) | Expr::Or(args) | Expr::Func { args, .. } => {
                 args.iter().any(|a| a.nullable(input))
             }
-            Expr::Cast { arg, .. } => arg.nullable(input),
+            Expr::Cast { arg, .. } | Expr::AssignCast { arg, .. } => arg.nullable(input),
             Expr::Case {
                 whens, otherwise, ..
             } => {

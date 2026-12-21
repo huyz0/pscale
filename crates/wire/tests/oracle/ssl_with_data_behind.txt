@@ -1,0 +1,4 @@
+> SSLRequest and StartupMessage in one write
+< byte N
+< ErrorResponse S=FATAL | C=08P01 | M=received unencrypted data after SSL request | D=This could be either a client-software bug or evidence of an attempted man-in-the-middle attack.
+< (closed)

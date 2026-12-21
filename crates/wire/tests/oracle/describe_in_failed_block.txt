@@ -1,0 +1,56 @@
+> StartupMessage 3.0 user=postgres database=postgres
+< AuthenticationSASL SCRAM-SHA-256
+< AuthenticationSASLContinue
+< AuthenticationSASLFinal
+< AuthenticationOk
+< ParameterStatus in_hot_standby=off
+< ParameterStatus integer_datetimes=on
+< ParameterStatus TimeZone=Etc/UTC
+< ParameterStatus IntervalStyle=postgres
+< ParameterStatus is_superuser=on
+< ParameterStatus application_name=
+< ParameterStatus default_transaction_read_only=off
+< ParameterStatus scram_iterations=4096
+< ParameterStatus DateStyle=ISO, MDY
+< ParameterStatus standard_conforming_strings=on
+< ParameterStatus session_authorization=postgres
+< ParameterStatus client_encoding=UTF8
+< ParameterStatus server_version=17.9
+< ParameterStatus server_encoding=UTF8
+< BackendKeyData
+< ReadyForQuery I
+> Parse "s" "SELECT 1" []
+> Parse "r" "ROLLBACK" []
+> Sync
+< ParseComplete
+< ParseComplete
+< ReadyForQuery I
+> Query "BEGIN"
+< CommandComplete BEGIN
+< ReadyForQuery T
+> Bind "p" "s" formats=[] params=[] results=[]
+> Sync
+< BindComplete
+< ReadyForQuery T
+> Query "SELECT 1/0"
+< ErrorResponse S=ERROR | C=22012 | M=division by zero
+< ReadyForQuery E
+> Describe S "s"
+> Sync
+< ErrorResponse S=ERROR | C=25P02 | M=current transaction is aborted, commands ignored until end of transaction block
+< ReadyForQuery E
+> Describe P "p"
+> Sync
+< ErrorResponse S=ERROR | C=25P02 | M=current transaction is aborted, commands ignored until end of transaction block
+< ReadyForQuery E
+> Describe S "r"
+> Bind "" "r" formats=[] params=[] results=[]
+> Describe P ""
+> Execute "" 0
+> Sync
+< ParameterDescription []
+< NoData
+< BindComplete
+< NoData
+< CommandComplete ROLLBACK
+< ReadyForQuery I

@@ -1,0 +1,2 @@
+> CancelRequest pid=1 key=2
+< (closed)

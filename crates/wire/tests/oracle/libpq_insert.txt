@@ -1,0 +1,71 @@
+> StartupMessage 3.0 user=postgres database=postgres
+< AuthenticationSASL SCRAM-SHA-256
+< AuthenticationSASLContinue
+< AuthenticationSASLFinal
+< AuthenticationOk
+< ParameterStatus in_hot_standby=off
+< ParameterStatus integer_datetimes=on
+< ParameterStatus TimeZone=Etc/UTC
+< ParameterStatus IntervalStyle=postgres
+< ParameterStatus is_superuser=on
+< ParameterStatus application_name=
+< ParameterStatus default_transaction_read_only=off
+< ParameterStatus scram_iterations=4096
+< ParameterStatus DateStyle=ISO, MDY
+< ParameterStatus standard_conforming_strings=on
+< ParameterStatus session_authorization=postgres
+< ParameterStatus client_encoding=UTF8
+< ParameterStatus server_version=17.9
+< ParameterStatus server_encoding=UTF8
+< BackendKeyData
+< ReadyForQuery I
+> Query "DROP TABLE IF EXISTS pq_pipeline_ins"
+< NoticeResponse S=NOTICE | C=00000 | M=table "pq_pipeline_ins" does not exist, skipping
+< CommandComplete DROP TABLE
+< ReadyForQuery I
+> Query "CREATE UNLOGGED TABLE pq_pipeline_ins(id serial primary key, itemno integer,int8filler int8);"
+< CommandComplete CREATE TABLE
+< ReadyForQuery I
+> Parse "my_insert" "INSERT INTO pq_pipeline_ins(itemno,int8filler) VALUES ($1, $2)" [23, 20]
+> Bind "" "my_insert" formats=[] params=[Some([49]), Some([49, 48])] results=[]
+> Execute "" 0
+> Bind "" "my_insert" formats=[1] params=[Some([0, 0, 0, 2]), Some([0, 0, 0, 0, 0, 0, 0, 20])] results=[]
+> Execute "" 0
+> Bind "" "my_insert" formats=[] params=[Some([51]), None] results=[]
+> Execute "" 0
+> Sync
+< ParseComplete
+< BindComplete
+< CommandComplete INSERT 0 1
+< BindComplete
+< CommandComplete INSERT 0 1
+< BindComplete
+< CommandComplete INSERT 0 1
+< ReadyForQuery I
+> Bind "" "my_insert" formats=[1] params=[Some([0, 0, 1]), None] results=[]
+> Execute "" 0
+> Sync
+< ErrorResponse S=ERROR | C=08P01 | M=insufficient data left in message | W=unnamed portal parameter $1
+< ReadyForQuery I
+> Bind "" "my_insert" formats=[] params=[Some([102, 111, 117, 114]), None] results=[]
+> Execute "" 0
+> Sync
+< ErrorResponse S=ERROR | C=22P02 | M=invalid input syntax for type integer: "four" | W=unnamed portal parameter $1 = '...'
+< ReadyForQuery I
+> Query "SELECT itemno FROM pq_pipeline_ins"
+< RowDescription [itemno:rel:2:23:4:-1:0]
+< DataRow ["1"]
+< DataRow ["2"]
+< DataRow ["3"]
+< CommandComplete SELECT 3
+< ReadyForQuery I
+> Query "SELECT * FROM pq_pipeline_ins"
+< RowDescription [id:rel:1:23:4:-1:0, itemno:rel:2:23:4:-1:0, int8filler:rel:3:20:8:-1:0]
+< DataRow ["1", "1", "10"]
+< DataRow ["2", "2", "20"]
+< DataRow ["3", "3", NULL]
+< CommandComplete SELECT 3
+< ReadyForQuery I
+> Query "DROP TABLE IF EXISTS pq_pipeline_ins"
+< CommandComplete DROP TABLE
+< ReadyForQuery I

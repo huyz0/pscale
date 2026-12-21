@@ -245,8 +245,9 @@ builds multi-group transactions in M4, before GA, so they stay in v1.
 | FR-L2 | Automatic split, merge and spread of a large database by size and load; hash colocation; reference tables (OQ-26) | v1 | M4 TPC-C |
 | FR-L3 | Distributed transactions across groups with every semantic of a single-group transaction, except that SERIALIZABLE may abort in different cases (OQ-16) | v1 | Elle and Jepsen bank (M4) |
 | FR-L4 | Distributed queries: scatter-gather with pushdown (OQ-27) | v1 | M6 TPC-H |
-| FR-L5 | Hash-repartition joins (an exchange) and a columnar replica | v2 | — |
+| FR-L5 | Hash-repartition joins (an exchange) | v2 | — |
 | FR-L6 | Multi-region: survive a region loss with RPO 0, and regional rows (CRDB's `REGIONAL BY ROW`) | v2 | — |
+| FR-L7 | A columnar replica of the bottom level, per table (`pscale.columnar`, default off): scans read it merged with the row delta and return exactly what the row scan returns (OQ-55) | v1.x | M8: the row scan as oracle under differential fuzzing (schemas, updates, deletes, snapshots); TPC-H SF10 Q1 and Q6 on columnar tables ≥ 3× pscale's row path per core; column SSTs ≤ 50% of their bottom level's row bytes; an idle columnar database makes zero requests |
 
 ---
 

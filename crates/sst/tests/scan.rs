@@ -140,7 +140,7 @@ proptest! {
         for (i, e) in set.ssts.iter().enumerate() {
             let mut spec = ScanSpec::new(range.clone(), read_ts);
             spec.preds = vec![p.clone()];
-            spec.no_older_overlap = !set.has_older_overlap(i, &range);
+            spec.no_older_overlap = !set.has_older_overlap(i, &range, u64::MAX);
             let clip = e.clip.bounds();
             let sst = Sst { meta: &e.meta, clip: clip.clone(), keys: keys() };
             let (mut got, t) = scan_versions(&sst, &objs[i], &spec);
@@ -154,6 +154,77 @@ proptest! {
             .map(|(k, v)| (k, v.to_vec()))
             .collect();
         let want: Vec<_> = model.visible(read_ts).into_iter().filter(|(k, v)| range.contains(k) && p.matches(col7(v))).collect();
+        prop_assert_eq!(got, want);
+    }
+}
+
+proptest! {
+    #![proptest_config(config(128))]
+
+    /// OQ-54: commits fold out of timestamp order, so an L0 SST newer by seq can hold
+    /// older versions, and commits above the fold's closed timestamp may still be unfolded.
+    /// With the newer versions in the SST of lower seq, timestamps that overlap or not, and
+    /// unfolded commits above `folded` on the SSTs' keys read beside them, predicate scans
+    /// whose skips are decided by `has_older_overlap` equal the model at every snapshot.
+    #[test]
+    fn zone_skips_follow_timestamps_not_seq(
+        a in value_rows(60, 15..35), at in tombs_in(15..35),
+        b in value_rows(60, 25..45), bt in tombs_in(25..45),
+        disjoint in any::<bool>(),
+        m in proptest::collection::vec((any::<proptest::sample::Index>(), 1u64..10, proptest::collection::vec(0u8..4, 0..24)), 0..20),
+        folded in prop_oneof![0u64..47, Just(47u64)],
+        p in pred(), read_ts in 0u64..48,
+    ) {
+        let opts = WriterOptions { block_size: 96, index_partition: 160, filter_keys: 5, codec: Codec::Lz4, ..WriterOptions::default() };
+        // One version per (key, ts) across the SSTs and the unfolded commits.
+        let mut seen = std::collections::BTreeSet::new();
+        let mut once = |rows: &[Row], keep: &dyn Fn(&Row) -> bool| -> Vec<Row> {
+            rows.iter().filter(|r| keep(r) && seen.insert((r.0.clone(), r.1))).cloned().collect()
+        };
+        // Overlapping timestamps, or (so that skips happen) a below 30 and b from 30.
+        let b = once(&b, &|r| !disjoint || r.1 >= 30);
+        let a = once(&a, &|r| !disjoint || r.1 < 30);
+        // Unfolded commits, all above the closed timestamp, on keys the SSTs hold.
+        let pool: Vec<&Vec<u8>> = a.iter().chain(&b).map(|r| &r.0).collect();
+        let m: Vec<Row> = if pool.is_empty() {
+            Vec::new()
+        } else {
+            m.iter().map(|(i, off, v)| (pool[i.index(pool.len())].clone(), folded + off, Kind::Put, v.clone())).collect()
+        };
+        let unfolded = once(&m, &|_| true);
+        let mut model = Model::default();
+        let mut set = SstSet::default();
+        let mut objs = Vec::new();
+        // b, mostly the newer versions, at seq 1; a, mostly the older, folded later at seq 2.
+        for (seq, rows, tombs) in [(1u64, &b, &bt), (2, &a, &at)] {
+            model.add_rows(rows);
+            model.tombs.extend(tombs.iter().cloned());
+            let (m, bytes) = build(rows, tombs, opts.clone());
+            set.ssts.push(entry(m, 0, seq, &KeyRange::all()));
+            objs.push(object(&bytes));
+        }
+        model.add_rows(&unfolded);
+        let range = KeyRange::all();
+        let mut versions: Vec<Version> = unfolded
+            .iter()
+            .map(|(k, ts, kind, v)| Version { key: k.clone(), ts: *ts, kind: *kind, value: v.clone().into(), excluded: false })
+            .collect();
+        let mut tombs = Vec::new();
+        for (i, e) in set.ssts.iter().enumerate() {
+            let mut spec = ScanSpec::new(range.clone(), read_ts);
+            spec.preds = vec![p.clone()];
+            spec.no_older_overlap = !set.has_older_overlap(i, &range, folded);
+            let sst = Sst { meta: &e.meta, clip: KeyRange::all(), keys: keys() };
+            let (got, t) = scan_versions(&sst, &objs[i], &spec);
+            versions.extend(got);
+            tombs.extend(t);
+        }
+        let got: Vec<(Vec<u8>, Vec<u8>)> = merge::visible(versions, &tombs, read_ts)
+            .into_iter()
+            .filter(|(_, v)| p.matches(col7(v)))
+            .map(|(k, v)| (k, v.to_vec()))
+            .collect();
+        let want: Vec<_> = model.visible(read_ts).into_iter().filter(|(_, v)| p.matches(col7(v))).collect();
         prop_assert_eq!(got, want);
     }
 }

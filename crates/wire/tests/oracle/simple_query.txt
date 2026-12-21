@@ -1,0 +1,79 @@
+> StartupMessage 3.0 user=postgres database=postgres
+< AuthenticationSASL SCRAM-SHA-256
+< AuthenticationSASLContinue
+< AuthenticationSASLFinal
+< AuthenticationOk
+< ParameterStatus in_hot_standby=off
+< ParameterStatus integer_datetimes=on
+< ParameterStatus TimeZone=Etc/UTC
+< ParameterStatus IntervalStyle=postgres
+< ParameterStatus is_superuser=on
+< ParameterStatus application_name=
+< ParameterStatus default_transaction_read_only=off
+< ParameterStatus scram_iterations=4096
+< ParameterStatus DateStyle=ISO, MDY
+< ParameterStatus standard_conforming_strings=on
+< ParameterStatus session_authorization=postgres
+< ParameterStatus client_encoding=UTF8
+< ParameterStatus server_version=17.9
+< ParameterStatus server_encoding=UTF8
+< BackendKeyData
+< ReadyForQuery I
+> Query "SELECT 1"
+< RowDescription [?column?:0:0:23:4:-1:0]
+< DataRow ["1"]
+< CommandComplete SELECT 1
+< ReadyForQuery I
+> Query "SELECT 1 AS a, 'x'::text AS b, NULL::int8 AS c, true AS d"
+< RowDescription [a:0:0:23:4:-1:0, b:0:0:25:-1:-1:0, c:0:0:20:8:-1:0, d:0:0:16:1:-1:0]
+< DataRow ["1", "x", NULL, "t"]
+< CommandComplete SELECT 1
+< ReadyForQuery I
+> Query ""
+< EmptyQueryResponse
+< ReadyForQuery I
+> Query ";"
+< EmptyQueryResponse
+< ReadyForQuery I
+> Query "SELECT 1; SELECT 1/0; SELECT 2"
+< RowDescription [?column?:0:0:23:4:-1:0]
+< DataRow ["1"]
+< CommandComplete SELECT 1
+< ErrorResponse S=ERROR | C=22012 | M=division by zero
+< ReadyForQuery I
+> Query "SELECT 1; SELEC 2"
+< ErrorResponse S=ERROR | C=42601 | M=syntax error at or near "SELEC" | P=11
+< ReadyForQuery I
+> Query "BEGIN"
+< CommandComplete BEGIN
+< ReadyForQuery T
+> Query "SELECT 1/0"
+< ErrorResponse S=ERROR | C=22012 | M=division by zero
+< ReadyForQuery E
+> Query "SELECT 1"
+< ErrorResponse S=ERROR | C=25P02 | M=current transaction is aborted, commands ignored until end of transaction block
+< ReadyForQuery E
+> Query "ROLLBACK"
+< CommandComplete ROLLBACK
+< ReadyForQuery I
+> Query "SELEC 1"
+< ErrorResponse S=ERROR | C=42601 | M=syntax error at or near "SELEC" | P=1
+< ReadyForQuery I
+> Query "SELECT generate_series(1,3) AS n"
+< RowDescription [n:0:0:23:4:-1:0]
+< DataRow ["1"]
+< DataRow ["2"]
+< DataRow ["3"]
+< CommandComplete SELECT 3
+< ReadyForQuery I
+> Query "COMMIT"
+< NoticeResponse S=WARNING | C=25P01 | M=there is no transaction in progress
+< CommandComplete COMMIT
+< ReadyForQuery I
+> Query "BEGIN; SELECT 1/0"
+< CommandComplete BEGIN
+< ErrorResponse S=ERROR | C=22012 | M=division by zero
+< ReadyForQuery E
+> Query "COMMIT"
+< CommandComplete ROLLBACK
+< ReadyForQuery I

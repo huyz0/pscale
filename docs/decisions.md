@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -62,9 +62,11 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-48 | BYOK in v1: every SST section sealed under its own database's key with a module-generated GCM nonce (format v2, partitions cut per database, a clear MAC'd directory of ids only; OQ-21 compares a plaintext digest); decoded sections only in the cache's mlocked managed pages, decoded once per miss; NVMe holds sealed bytes through `O_DIRECT`; `revoke(db_id)` zeroizes the database's unpinned pages at once and pinned ones at their last guard; folds exclude a revoked database |
 | OQ-49 | The cache's managed pages: one arena mapped, locked and marked non-dumpable at start, handed out as runs of whole pages (best fit, a locked mapping of its own when none fits); decoded blocks reach readers as `Bytes` owned by their pages, zeroed by the last clone; revocation by generation per database, checked under the RAM shard lock at insert; `O_DIRECT` through aligned bounce buffers |
 | OQ-50 | The txlog's own mechanics: the config record holds the joint configuration while a change runs and recovery counts survivors in its outgoing set; recovery needs max(3, n − ⌊n/2⌋) promises and starts after `txlog.recovery_timeout` (10 s) without a quorum; the log store pads each flush to 4 KiB under `O_DIRECT` and never rewrites a synced block; TLA+ trace validation moves to M3, M2 checks the model's invariants on every simulator event |
+| OQ-51 | The wire front end: `pscale-wire` ports `pgprox-proto`'s decoders rather than depending on the pgprox repository; a sans-I/O `Connection` over the `Service` and `Session` traits (wire owns statement and portal maps, error recovery and pipelining; the engine owns SQL, parameters, results and transaction status); Arrow-shaped batches encoded straight to `DataRow`; Postgres 17 is the oracle through recorded transcripts re-checked live by script; one message is at most `max_message_bytes` (64 MiB, then a silent close as Postgres does past 1 GB) |
 | OQ-52 | SQL front of the executor: `pg_query` 6.2.1 (Postgres 17's grammar) behind `pscale-sql` only; binding with Postgres's resolution rules over tables generated from Postgres 17's catalogs; a cost-based planner (Postgres's default selectivities, dynamic programming to 8 relations, greedy beyond) lowering into `pscale-exec`'s plan types; a two-level plan cache (exact text, then literals normalised to slots with pinned literals) keyed by database, catalog version, settings and role |
 | OQ-53 | The executor: pull-based operators over Arrow-shaped batches of 2,048 rows with a selection vector; plan, expression and type definitions live in `pscale-exec` and the planner lowers to them; Postgres 17 is the oracle (recorded fixtures checked in, re-run against Postgres by a script; differential fuzzing); own open-addressing hash tables with a fixed seed; memory reserved from a per-query budget, `53200` past it; numeric as `i128` with Postgres's scale rules until a full numeric |
 | OQ-54 | Compaction rules: a version is dropped only when a newer version or tombstone at or below the job's horizon shadows it; a delete or range tombstone at or below the horizon only in a bottom job, one whose inputs are every SST touching its range; the horizon is ≤ the GC horizon and never passes an unfolded commit, and commits at or below it are refused; the manifest edit replaces inputs in the current set and fails if one is gone; outputs are zstd, cut at database prefixes, decoded on a static context in managed scratch |
+| OQ-55 | Columnar in v1.x as a **derived replica of the bottom level**, per table (`pscale.columnar`, default off): one column SST per bottom SST, granules of 8,192 rows, lucene-rust's verified adaptive encodings and window statistics, merged at read with the row delta by key and timestamp; rows stay the system of record |
 
 ## Detail
 
@@ -1406,15 +1408,38 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
 - **Recovery quorum:** max(3, n − ⌊n/2⌋) promises; a node starts recovery after
   `txlog.recovery_timeout` (a setting, 10 s default) with no leader it can reach and no quorum
   of its own; racing recoverers are settled by the CAS.
+- **Only a leaderless group is recovered** (found by the M2 fault matrix): a node cut off alone
+  from a working leader reached the other voters, and its promises unseated that leader. With
+  check-quorum on, a leader, and a follower that heard its leader within an election timeout,
+  ignore a promise. To the model that is a lost message: the promises a recovery does get still
+  meet every commit quorum, and a leader without a quorum steps down within an election
+  timeout, so AZ+1 recovery is delayed by at most that.
+- **A stalled recovery gives up:** a recoverer that stays promising or adopting for ten resends
+  (`GIVE_UP_RETRIES`) abandons, so that one whose chosen holder died does not hold the group
+  fenced; while promising the count starts after the gathering wait, so a long wait for more
+  survivors is never cut short. A promise without an adoption rebinds to the next recoverer of
+  the epoch. Once the record is CASed it never gives up: it resends the install until every
+  survivor answers.
+  A survivor that adopted stays bound to its recoverer if that recoverer dies before the CAS:
+  only a recoverer with the same node id resumes it (a restarted recovery process takes its
+  node's id). With exactly three survivors and one of them adopted, a different node cannot
+  recover the group until that id runs again; the operator restarts recovery on the same node
+  id. Releasing the binding safely needs the release itself bound to recoverer and record
+  version, which is not built.
 - **Promises are bound:** a promise names its recoverer and the record version it read. The
   model makes adopt and CAS one atomic step, so it cannot see a losing recoverer's late `adopt`
   overwrite a survivor the winner already installed, after the new leader committed on it. So a
   survivor takes `adopt` and `install` only from the recoverer it last promised to and never
-  once it has installed that epoch, and after adopting it refuses other promises of that epoch.
+  once it has installed that epoch, and after adopting it refuses other promises of that epoch. A
+  promise repeated by the same recoverer (a resend, or the network's duplicate) keeps the
+  binding and the adoption: found by mutation testing, where resetting the adoption let a
+  duplicated promise free the survivor for a racing recoverer.
   A promise is never released: a release must itself be bound to the recoverer and record
   version, or it reopens the old configuration under a live recovery; until that change lands,
-  a survivor stays fenced until it installs an epoch. The simulator's racing recoverers share survivors and a test
-  switch removes the binding.
+  a survivor stays fenced until it installs an epoch. The simulator's racing recoverers share survivors, and a test
+  switch removes both halves of the binding: a losing recoverer's adoption, held until the
+  winner installed and the new leader committed, then erases that commit (`pscale-raft`'s
+  late-adoption test; the fault matrix's racing seeds lose one too).
 - **Log store blocks:** each flush pads to a 4 KiB boundary and the next starts on a fresh
   block; a synced block is never written again. Files are 64 MiB; at each new file every group's
   hard state and purge point are written again, so an old file holds nothing a reopen needs once
@@ -1426,8 +1451,87 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   instead; M3 adds the joint configuration to `TxlogRecovery.tla` with that mutant.
 
 **Reopen if:** padding exceeds 25% of log bytes written under the M3 benchmark mix (then a
-ping-pong tail block); recovery after AZ+1 measures above 30 s p99 in M7; or M3's trace
+ping-pong tail block); recovery after AZ+1 measures above 30 s p99 in M7; a recovery stalls in operation because
+the recoverer that bound an adopted survivor cannot run again under its node id (then build
+the bound release); or M3's trace
 validation finds a simulator trace the model forbids.
+
+### OQ-51: the wire protocol front end
+
+M3's wire part (OQ-24 named `pgprox-proto` as the codec) needed four calls. Serves FR-W1,
+NFR-S3, NFR-L7.
+
+**Evidence**
+- `pgprox-proto` is a proxy's codec: it decodes the frontend messages a pooler must rewrite and
+  treats the rest, `DataRow` above all, as opaque frames; it encodes few backend messages
+  (`crates/pgprox-proto/src/lib.rs`, "never parse `DataRow`") `[code]`. A server must decode
+  every frontend message and encode every backend message, and its hot path is the encoding
+  `pgprox-proto` never does. Depending on the pgprox workspace would also bring `pgprox-core`
+  and its lints, toolchain and dependency set into pscale's `Cargo.lock`, where `check-rust.py`
+  holds the crypto and determinism rules `[code]`.
+- Postgres keeps prepared statements and portals per backend, discards input after an error
+  until `Sync`, and reports transaction status in `ReadyForQuery` (protocol documentation,
+  "Extended Query" and "Message Flow") `[doc]`. The first three are protocol state; the last is
+  the transaction manager's, which in pscale lives with the executor on the group leader (OQ-23).
+- A differential test needs Postgres at hand; CI and cloud sessions have no Docker. Postgres
+  17.9 server binaries are on Maven Central (zonky.io embedded-postgres), and a recorded
+  transcript replays with no server at all `[run]`.
+- Postgres accepts a single message up to 1 GB (`PQ_LARGE_MESSAGE_LIMIT`) and 10,000 bytes for
+  the small types (`PQ_SMALL_MESSAGE_LIMIT`, `src/include/libpq/libpq.h`); past either it logs
+  `invalid message length` and closes with no reply (`pq_getmessage`) `[src]`. At 100,000
+  connections a node (NFR-S3) a 1 GB bound per connection is unbounded in practice; the bounded
+  memory principle wants a reservation before the body is read.
+
+**Decision**
+- **Port, do not depend:** `pscale-wire` takes `pgprox-proto`'s frame and field decoders as
+  source, credited in the crate README, and adds the server side.
+- **Split:** a sans-I/O `Connection` (bytes in, bytes out) drives the engine through the
+  `Service` and `Session` traits. The wire owns startup, authentication, statement and portal
+  maps, error recovery, pipelining and `ReadyForQuery`; the engine owns parsing, planning,
+  parameter decoding, execution, results and the transaction status the wire reports.
+- **Results:** the engine hands Arrow-shaped column batches (the executor's layout), encoded
+  straight to `DataRow` bytes, so no row object exists between executor and socket.
+- **Oracle:** conversations recorded from Postgres 17 as normalised transcripts (backend key,
+  error file, line and routine removed) live beside the tests and replay with no server;
+  `scripts/wire-oracle.sh` re-records them against a live Postgres 17 and fails on drift.
+- **Message bound:** `max_message_bytes`, 64 MiB by default; a longer declared length closes the
+  connection with no reply, as Postgres does past 1 GB, before the body is buffered; the
+  small-message limit is Postgres's 10,000 bytes.
+- **Node budget:** a message longer than the 8 KiB idle buffer reserves its length, less that
+  buffer, from one `MemoryBudget` the listener's connections share (1 GiB by default) before the
+  buffer grows, and grows it to that length exactly; it gives the bytes back once the buffer is
+  idle again or the connection ends. A reservation the budget cannot cover is refused with
+  FATAL `53200` "out of memory" and the connection closes, so at 100,000 connections large
+  messages hold at most the budget, not 64 MiB each. Output is written whenever 32 KiB is
+  pending, after any message, as Postgres sends whenever its buffer fills.
+
+- **Postgres's own tests:** what the wire ports from Postgres is also held to Postgres's tests
+  of it (`scripts/pg-tests.sh`): `libpq_pipeline` unchanged with its shipped traces, and the
+  SCRAM cases of `src/test/authentication`. They moved four calls: output is written when
+  Postgres writes it (at once after `ReadyForQuery` or an error, at `Flush`, or at 32 KiB),
+  not after every read, so one statement's reply never waits for the next statement to run; the engine hears of every `ERROR` sent (`Session::error_sent`), as an error the
+  wire raises must abort the transaction too; `Describe` of a statement asks the engine to
+  revalidate it, and `Describe`/`Close` of a name the wire does not hold go to the engine's SQL
+  cursors, and `Bind` to a SQL cursor's name is `42P03`, as Postgres keeps one portal table
+  (`Execute` of a SQL cursor's name, which Postgres runs, is `34000` here until the SQL engine
+  has cursors: no driver sends it); `Service::open` receives the process id. Errors
+  can name their object (`ErrorObject`: Postgres's `s`, `t`, `c`, `d`, `n` fields), as a unique
+  violation does. The shipped traces also replay inside `cargo test` (`tests/pg_traces.rs`).
+- **Where Postgres crashed:** `Describe` of a prepared `FETCH` whose cursor has been closed
+  kills a Postgres 17.9 backend with SIGSEGV, and the postmaster then restarts every session
+  (`exec_describe_statement_message` revalidates the statement, which loses its result, then
+  sends the NULL description). Postgres fixed it in 17.12 (2026-11-12, "Avoid crash when
+  describing a FETCH statement whose cursor is gone"): `ParameterDescription`, then
+  `34000 cursor "c" does not exist`, seen on a 17.12 build.
+  pscale raises that, and `scripts/pg-tests.sh` runs 17.12's `libpq_pipeline`, whose new
+  `describe_fetch` test checks it. The oracle transcripts stay on 17.9 (`scripts/pg17.sh`) for
+  now: moving them is a re-record shared with the SQL and compaction oracles.
+
+**Reopen if:** a driver suite in the M6 gate needs a single message over 64 MiB, a later
+Postgres 17 minor changes what `libpq_pipeline` or its traces expect, the 1 GiB
+budget refuses messages under a load test's steady state, or the
+engine boundary costs more than 10% of `session/extended_roundtrip` once the gateway implements
+it.
 
 ### OQ-52: the SQL front: parser, binder, planner and plan cache
 
@@ -1588,13 +1692,12 @@ Spec: [M2 compaction](milestones/M2/compaction/SPEC.md).
   meanwhile stay. The model checks that the edit uses the current set; the refusal itself, which
   avoids outputs that duplicate another's, is held by AC-107. L0 inputs are a contiguous run of seq, so the output, at the run's newest seq,
   keeps the order of every L0 file left out.
-- **The zone-map skip shares the premise, and is not fixed here:** `SstSet::has_older_overlap`
-  decides "older" by seq, so a predicate scan can skip a block whose SST is newer by seq while an
-  older version of its key is in a newer-seq L0 or still in the memtable, and return that stale
-  version. The fix (skip only when every overlapping SST's versions and every unfolded commit
-  are newer than the block's, the latter by the fold's closed timestamp) is its own change,
-  task M2.104 of the compaction part; until it lands, storage-format §5 and sst-format §4
-  overstate when a skip is safe.
+- **The zone-map skip shares the premise:** `SstSet::has_older_overlap` decided "older" by seq,
+  so a predicate scan could skip a block whose SST is newer by seq while an older version of
+  its key was in a newer-seq L0 or still in the memtable, and return that stale version. Fixed
+  in task M2.104 (AC-116): a skip needs every other SST touching its databases to have its
+  oldest version not older than the SST's newest, and every commit up to that newest folded (the
+  fold's closed timestamp, a parameter of `has_older_overlap`).
 - **Excluded:** a revoked database's rows stay in pinned entries of the inputs (OQ-48); data
   under a manifest drop is omitted, without a key when the drop covers the whole database.
 - **Outputs** are zstd (OQ-17's codec for compacted levels), cut at database prefixes (OQ-34),
@@ -1610,7 +1713,88 @@ Spec: [M2 compaction](milestones/M2/compaction/SPEC.md).
   context's (31.4 against 18.6 µs); with the wipe 1.06x and 1.15x in two runs (provisional,
   noisy 4-core cloud host).
 
+- **A job's memory is bounded by its input count:** each input holds at most `window` ×
+  `max_blocks` decoded blocks (4 MiB at the defaults), and `plan` takes at most the oldest
+  `l0_files_max` L0 files (a contiguous prefix), so an L0 backlog does not widen a job. The run
+  SSTs the L0 files overlap are each an input too, which is not yet capped; since the run's
+  SSTs have disjoint ranges, reading them as one concatenated input (RocksDB's level iterator)
+  would make the bound (`l0_files_max` + 1) inputs, and is the follow-up.
+- **The Postgres baseline is `VACUUM FULL` of the table with its primary key** (AC-115): an
+  output SST is the rows sorted by key with their block index and filter, so the same work in
+  Postgres rewrites the heap and rebuilds its key index. Without the index Postgres only copies
+  live tuples in heap order, uncompressed and unencrypted; both numbers are recorded. Postgres
+  gets its cheapest rewrite: fsync off, `wal_level=minimal`, no parallel maintenance workers.
+  Measured (provisional, 4 cores): `compact/gc` 3.45 M versions/s, `VACUUM FULL` 2.03 M/s with
+  the key index (1.70×; `compact/merge` 1.28×) and 6.04 M/s without (0.57×), so the 2× goal is
+  not yet met. Reusing one zstd context per writer raised it from
+  2.58 M/s (a fresh context reset its tables per block: 36% of the instructions). The rest is
+  zstd, the Ribbon build and SHA-256; the merge and filter are under 10%.
+
 **Reopen if:** AC-104's Postgres oracle or AC-102's model property finds a snapshot that reads
-differently after a compaction; the workspace's zeroing makes `codec/zstd_decode_32k` more than
-10% slower than the heap context; or M5 measures write amplification above 10 under the pooled
+differently after a compaction; `compact/gc` falls below `VACUUM FULL` with the key index; the workspace's zeroing makes `codec/zstd_decode_32k` more than
+10% slower than the heap context; a job's held bytes are measured above its per-input bound times its inputs; or M5 measures write amplification above 10 under the pooled
 L0 policy.
+
+### OQ-55: a columnar replica
+
+**Asked by Huy (2026-12-21):** check lucene-rust and ClickHouse to see whether pscale can store
+data in columns as well. Design: [design/columnar.md](design/columnar.md). Research:
+[research/columnar-lucene-rust-clickhouse.md](research/columnar-lucene-rust-clickhouse.md).
+
+**Decision**
+- **Yes, as a replica, not a replacement.** Row SSTs stay the only system of record. A column
+  copy is derived from them, can be dropped and rebuilt, and is never needed for durability or
+  for any OLTP path.
+- **The bottom level only.** One column SST per bottom-level SST, built from it by a column build
+  job after the bottom compaction's manifest edit, attached by a second manifest CAS. Memtable
+  and upper levels stay rows and act as the delta (TiFlash's delta and stable layers, without
+  learner nodes, because the compactor is stateless and S3 is shared).
+- **MVCC by key and timestamp.** A column SST mirrors its SST row for row, including commit
+  timestamps, deletes and range tombstones. A scan masks base rows with the executor's
+  selection vector wherever the delta holds the same key, resolving by timestamp, never by
+  level, as ClickHouse applies patch parts at read. A *plain* granule (no delta overlap, no
+  delete, no repeated key, all versions at or below the snapshot) needs no masking, and its
+  window statistics answer `count`, `min`, `max`, `sum` and `avg`.
+- **Layout from ClickHouse:** granules of about 8,192 rows, cut only between user keys so every
+  version of a key is in one granule (earlier if a column's granule passes 1 MiB), a sparse key
+  index and marks per granule, each column contiguous within one object, PREWHERE-style late
+  reading of non-filter columns when warm. A cold column scan takes at most NFR-L3's four
+  sequential rounds.
+- **Encodings from lucene-rust:** 128-value adaptive blocks (constant, delta, offset, GCD, ALP
+  decimal, then bit-packing), each candidate decoded and compared before it is kept; statistics
+  per 2,048-row window (one executor batch); per-granule string dictionaries; zstd only where it
+  saves 10%. Ported into a new `pscale-columnar` crate with their tests, not depended on, since
+  lucene-rust's crates bring Lucene's model and their own crypto (OQ-42).
+- **A switch, default off:** `pscale.columnar` per table, then database, then cluster
+  `columnar.default = off`. `auto` comes once measured.
+- **When:** v1.x, milestone M8, after M6's TPC-H harness exists to measure it (FR-L7). The
+  exchange half of the old FR-L5 stays v2.
+
+**Evidence**
+- lucene-rust's adaptive doc values: aggregations 0.54× and 0.61× stock Lucene's time on clustered
+  1M-document indices, stores 27% and 38% smaller, and up to 1.5× slower filtered metrics on
+  shuffled data, hence its `auto` setting `[code]`.
+- ClickHouse reads by granule (8,192 rows) through a sparse in-memory primary index and per-column
+  marks `[src]`; since 25.7 it takes `UPDATE` as patch parts applied at read "like an implicit
+  FINAL" and folded in by merges `[src]`; a lookup on a key outside `ORDER BY` read 2,200× the
+  data of a sorted one in PostHog's example `[src]`, which is why rows stay the system of record.
+- TiFlash's columnar replicas follow Raft as learners and reach snapshot isolation by Raft index
+  `[src]`; AlloyDB keeps a column cache beside the row store `[mem]`.
+- pscale's bottom level already holds most bytes and is rewritten least (OQ-18, OQ-54), and the
+  executor already runs on Arrow-shaped batches with selection vectors (OQ-53) `[design]`.
+
+**Not chosen**
+- *Column-major (PAX) data blocks in the row SST:* 32 KiB blocks are too small for column
+  encodings and skipping to pay, and it would change format v2 under every OLTP read.
+- *Columns only, as ClickHouse:* a point read would cost one range read per column; NFR-L2 and
+  NFR-L3 rest on one block per row.
+- *Learner replicas on their own nodes, as TiFlash:* more nodes and log copies (OQ-6) for what a
+  stateless compactor can build from S3.
+- *Parquet:* its footer and page layout would carry pscale's per-database sealing (OQ-48), its
+  determinism (OQ-21) and its codecs only by working around it, and adds `arrow-rs`'s dependency
+  tree for a format pscale writes and reads alone.
+
+**Reopen if:** in M8, TPC-H SF10 on columnar tables is not at least 3× pscale's own row path per
+core on Q1 and Q6, or column SSTs exceed 50% of their bottom level's row bytes; or M6's row path
+misses 1× Postgres on more than 3 TPC-H queries whose plan is a sequential scan reading at most
+a third of its table's columns (then columnar moves into v1).

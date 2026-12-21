@@ -109,7 +109,8 @@ fn check_expr(e: &Expr) -> Result<()> {
         if let Expr::Literal { ty, .. }
         | Expr::Param { ty, .. }
         | Expr::InitRef { ty, .. }
-        | Expr::Cast { to: ty, .. } = x
+        | Expr::Cast { to: ty, .. }
+        | Expr::AssignCast { to: ty, .. } = x
             && !ty.kind.is_executed()
             && bad.is_none()
         {

@@ -150,6 +150,32 @@ impl P {
             Stmt::Insert(name, cols, rows)
         } else if self.word("select") {
             Stmt::Select(self.select()?)
+        } else if self.eat_word("begin") {
+            if !self.eat_word("transaction") {
+                self.eat_word("work");
+            }
+            Stmt::Begin
+        } else if self.word("start") {
+            self.eat_word("start");
+            if !self.eat_word("transaction") {
+                return Err("START without TRANSACTION".into());
+            }
+            Stmt::Begin
+        } else if self.eat_word("commit") || self.eat_word("end") {
+            if !self.eat_word("transaction") {
+                self.eat_word("work");
+            }
+            Stmt::Commit
+        } else if self.eat_word("truncate") {
+            self.eat_word("table");
+            Stmt::DeleteAll(self.ident()?)
+        } else if self.eat_word("delete") {
+            self.expect_word("from")?;
+            let name = self.ident()?;
+            if self.word("where") || self.word("using") || self.word("returning") {
+                return Err("DELETE with a condition".into());
+            }
+            Stmt::DeleteAll(name)
         } else {
             return Err(format!("statement {:?}", self.peek()));
         };

@@ -48,6 +48,12 @@ pub enum Stmt {
     Create(String, Vec<(String, String)>),
     Insert(String, Option<Vec<String>>, Vec<Vec<Ast>>),
     Select(Select),
+    /// `BEGIN` or `START TRANSACTION`.
+    Begin,
+    /// `COMMIT` or `END`.
+    Commit,
+    /// `DELETE FROM t` with no `WHERE`, or `TRUNCATE t`.
+    DeleteAll(String),
 }
 
 use super::lex::Tok;
@@ -119,6 +125,7 @@ impl P {
                 name = format!("{name} {second}");
             }
         }
+        self.zone_suffix(&mut name)?;
         if self.eat_op("(") {
             let mut mods = Vec::new();
             loop {
@@ -133,8 +140,30 @@ impl P {
             }
             self.expect_op(")")?;
             name = format!("{name}({})", mods.join(","));
+            self.zone_suffix(&mut name)?;
         }
         Ok(name)
+    }
+
+    /// `timestamp without time zone` is `timestamp`; `with time zone`
+    /// names `timestamptz`.
+    fn zone_suffix(&mut self, name: &mut String) -> Result<(), Unsupported> {
+        let save = self.at;
+        let with = if self.eat_word("without") {
+            false
+        } else if self.eat_word("with") {
+            true
+        } else {
+            return Ok(());
+        };
+        if !(self.eat_word("time") && self.eat_word("zone")) {
+            self.at = save;
+            return Ok(());
+        }
+        if with {
+            return Err(format!("type {name} with time zone"));
+        }
+        Ok(())
     }
 
     pub(super) fn expr(&mut self) -> Result<Ast, Unsupported> {

@@ -1,0 +1,108 @@
+> StartupMessage 3.0 user=postgres database=postgres
+< AuthenticationSASL SCRAM-SHA-256
+< AuthenticationSASLContinue
+< AuthenticationSASLFinal
+< AuthenticationOk
+< ParameterStatus in_hot_standby=off
+< ParameterStatus integer_datetimes=on
+< ParameterStatus TimeZone=Etc/UTC
+< ParameterStatus IntervalStyle=postgres
+< ParameterStatus is_superuser=on
+< ParameterStatus application_name=
+< ParameterStatus default_transaction_read_only=off
+< ParameterStatus scram_iterations=4096
+< ParameterStatus DateStyle=ISO, MDY
+< ParameterStatus standard_conforming_strings=on
+< ParameterStatus session_authorization=postgres
+< ParameterStatus client_encoding=UTF8
+< ParameterStatus server_version=17.9
+< ParameterStatus server_encoding=UTF8
+< BackendKeyData
+< ReadyForQuery I
+> Parse "s1" "SELECT 1" []
+> Parse "s1" "SELECT 2" []
+> Sync
+< ParseComplete
+< ErrorResponse S=ERROR | C=42P05 | M=prepared statement "s1" already exists
+< ReadyForQuery I
+> Bind "" "nope" formats=[] params=[] results=[]
+> Sync
+> Bind "" "" formats=[] params=[] results=[]
+> Sync
+> Describe S "nope"
+> Sync
+> Describe S ""
+> Sync
+> Describe P "nope"
+> Sync
+> Execute "nope" 0
+> Sync
+> Execute "" 0
+> Sync
+> Close S "nope"
+> Close P "nope"
+> Sync
+< ErrorResponse S=ERROR | C=26000 | M=prepared statement "nope" does not exist
+< ReadyForQuery I
+< ErrorResponse S=ERROR | C=26000 | M=unnamed prepared statement does not exist
+< ReadyForQuery I
+< ErrorResponse S=ERROR | C=26000 | M=prepared statement "nope" does not exist
+< ReadyForQuery I
+< ErrorResponse S=ERROR | C=26000 | M=unnamed prepared statement does not exist
+< ReadyForQuery I
+< ErrorResponse S=ERROR | C=34000 | M=portal "nope" does not exist
+< ReadyForQuery I
+< ErrorResponse S=ERROR | C=34000 | M=portal "nope" does not exist
+< ReadyForQuery I
+< ErrorResponse S=ERROR | C=34000 | M=portal "" does not exist
+< ReadyForQuery I
+< CloseComplete
+< CloseComplete
+< ReadyForQuery I
+> Parse "s2" "SELECT $1::int4 AS v" [23]
+> Bind "" "s2" formats=[0, 0] params=[Some([49])] results=[]
+> Sync
+> Bind "" "s2" formats=[] params=[] results=[]
+> Sync
+> Bind "" "s2" formats=[2] params=[Some([49])] results=[]
+> Sync
+> Bind "p" "s2" formats=[7] params=[Some([49])] results=[]
+> Sync
+> Bind "" "s1" formats=[5] params=[] results=[]
+> Execute "" 0
+> Sync
+> Bind "" "s2" formats=[] params=[Some([49])] results=[0, 1]
+> Sync
+> Bind "" "s1" formats=[] params=[] results=[5]
+> Describe P ""
+> Execute "" 0
+> Sync
+> Bind "p" "s1" formats=[] params=[] results=[]
+> Bind "p" "s1" formats=[] params=[] results=[]
+> Sync
+< ParseComplete
+< ErrorResponse S=ERROR | C=08P01 | M=bind message has 2 parameter formats but 1 parameters
+< ReadyForQuery I
+< ErrorResponse S=ERROR | C=08P01 | M=bind message supplies 0 parameters, but prepared statement "s2" requires 1
+< ReadyForQuery I
+< ErrorResponse S=ERROR | C=22023 | M=unsupported format code: 2 | W=unnamed portal parameter $1
+< ReadyForQuery I
+< ErrorResponse S=ERROR | C=22023 | M=unsupported format code: 7 | W=portal "p" parameter $1
+< ReadyForQuery I
+< BindComplete
+< DataRow ["1"]
+< CommandComplete SELECT 1
+< ReadyForQuery I
+< ErrorResponse S=ERROR | C=08P01 | M=bind message has 2 result formats but query has 1 columns
+< ReadyForQuery I
+< BindComplete
+< RowDescription [?column?:0:0:23:4:-1:5]
+< ErrorResponse S=ERROR | C=22023 | M=unsupported format code: 5
+< ReadyForQuery I
+< BindComplete
+< ErrorResponse S=ERROR | C=42P03 | M=cursor "p" already exists
+< ReadyForQuery I
+> Parse "" "SELEC 1" []
+> Sync
+< ErrorResponse S=ERROR | C=42601 | M=syntax error at or near "SELEC" | P=1
+< ReadyForQuery I

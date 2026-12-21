@@ -1,0 +1,5 @@
+> SSLRequest
+< byte N
+> SSLRequest
+< ErrorResponse S=FATAL | C=0A000 | M=unsupported frontend protocol 1234.5679: server supports 3.0 to 3.0
+< (closed)

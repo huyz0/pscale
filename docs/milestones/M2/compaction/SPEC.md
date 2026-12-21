@@ -52,7 +52,7 @@ Design: [storage format](../../../design/storage-format.md) §2 and §3,
   timestamp from the horizon on equal Postgres's rows; a table dropped at timestamp d is a
   manifest drop, which hides its rows at every snapshot, so it is compared below d on the set
   before the drop is added and at and after d as empty; 3 seeds × 400 transactions
-  (run by the oracle script M2.103 adds).
+  (`scripts/compaction-oracle.sh` re-records the transcripts from Postgres 17 and checks them).
 - AC-105: Cuts: outputs are cut only between databases while a database fits the target; an
   output closes at the first database boundary past `target_bytes`; a database larger than
   `max_bytes` is cut between keys, never between two versions of one key; every output is a
@@ -61,15 +61,20 @@ Design: [storage format](../../../design/storage-format.md) §2 and §3,
   stays in the set as an entry pinned to its id range, and its reads are unchanged once its key
   returns. A database under a whole-database drop is omitted without its key; versions under a
   table drop are omitted.
-- AC-107: `SstSet::replace` refuses when any input is gone, keeps every SST added since the
+- AC-107: `SstSet::replace` refuses (`Error::Stale`, changing nothing) when any input is gone, keeps every SST added since the
   pick, and places outputs at the job's level and seq; `plan` takes L0 inputs only as a contiguous
   run of seq, oldest first, and calls a job bottom only when its inputs are every SST touching
   its range.
 - AC-108: `plan` picks L0 into the run when L0 bytes reach `l0_ratio` (10%) of the run bytes they
   overlap or L0 holds ≥ `l0_files_max` (20) files, else L0 into L0 when L0 holds ≥
-  `l0_merge_files` (8) files, else nothing: table tests at each threshold and one below.
-- AC-109: Bounded memory: a job holds at most one round of reads per input (≤ 4 MiB each) plus
-  the writer's `held()`, asserted by a `Sections` wrapper that tracks live page bytes.
+  `l0_merge_files` (8) files, else nothing; with no run yet, L0 at `l0_merge_files` makes the
+  run: table tests at each threshold and one below.
+- AC-109: Bounded memory: a job holds at most one round of reads per input, at most
+  `Options::window` × `Options::max_blocks` decoded blocks (≤ 4 MiB) per input, plus the
+  writer's `held()`. A job's bound is that times its inputs: `plan` takes at most the oldest
+  `l0_files_max` L0 files, plus the run SSTs they overlap (not capped: one concatenated run
+  input is the follow-up, OQ-54). Asserted by the job's peak held-block bytes against the
+  per-input bound, and by a planner test of an L0 backlog.
 - AC-110: Requests: each input block is read once (a counting `RangeRead`), no LIST, and each
   output is one object.
 - AC-111: Determinism: the same job, inputs, options and output ids give identical content
@@ -81,9 +86,14 @@ Design: [storage format](../../../design/storage-format.md) §2 and §3,
 - AC-114: `pscale-fold` holds the 95% line floor in the gate.
 - AC-115: Benchmarks with allocation counts: `codec/zstd_decode_32k` (static context) within 10%
   of the heap context; `compact/merge` (8 L0 SSTs over a run, 200 B rows) and `compact/gc`
-  (versions per second through the GC filter); the merge's input rows per second per core ≥
-  Postgres 17's `VACUUM FULL` of the same rows with half of them dead (≥ 1×, goal 2×), with a
-  profile of the merge in the PR.
+  (versions per second through the GC filter); `compact/gc`'s input rows per second per core ≥
+  Postgres 17's `VACUUM FULL` of the same rows with half of them dead, the table with its
+  primary key (OQ-54; ≥ 1×, goal 2×; the number without the index and `compact/merge`'s
+  ratio recorded too), with a profile of the job in the PR.
+- AC-116: Zone-map skips by timestamps: with the newer versions in an L0 SST of
+  lower seq than the older ones, predicate scans equal the model at every snapshot (seen red
+  with skips decided by seq); `has_older_overlap` equals a brute force over timestamps and the
+  fold's closed timestamp, and reports every SST that really holds an older version.
 
 ## Test plan
 
@@ -108,7 +118,7 @@ compaction). Reads: unchanged.
 
 Hot paths: the zstd decode (per block), the k-way merge and the GC filter (per version), the
 writer (per entry, PR 22's path). `codec/zstd_decode_32k`: the static context ≤ 1.1× the heap
-context's time. `compact/merge`: input rows per core ≥ 1× Postgres 17's `VACUUM FULL` rows per
+context's time. `compact/gc` (the job `VACUUM FULL` is compared with: same rows, half dead): input rows per core ≥ 1× Postgres 17's `VACUUM FULL` rows per
 second on the same machine, goal 2×; 0 allocations per version in the merge and filter once
 buffers have grown. Postgres ratios recorded when Postgres 17 runs on the same machine.
 
@@ -125,5 +135,5 @@ adds ~94 KiB of `memset` per zstd miss: measured in AC-115.
 M2.100 this spec, OQ-54 and the TLA+ model (AC-112). M2.101 zstd in managed scratch (AC-100,
 AC-101, the zstd half of AC-115). M2.102 `pscale-fold` compaction, `SstSet::replace`, the
 block cursor (AC-102 to AC-111, AC-114). M2.104 the zone-map
-skip by timestamps (OQ-54), its own change: amends this spec with its criterion first. M2.103 the Postgres oracle, benchmarks, profile and
+skip by timestamps (OQ-54, AC-116), its own change. M2.103 the Postgres oracle, benchmarks, profile and
 mutation testing (AC-104, AC-113, AC-115).

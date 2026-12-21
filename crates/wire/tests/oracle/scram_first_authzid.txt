@@ -1,0 +1,5 @@
+> StartupMessage 3.0 user=postgres database=postgres
+< AuthenticationSASL SCRAM-SHA-256
+> SASLInitialResponse "n,a=bob,n=,r=abc"
+< ErrorResponse S=FATAL | C=0A000 | M=client uses authorization identity, but it is not supported
+< (closed)
