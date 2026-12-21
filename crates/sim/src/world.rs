@@ -84,12 +84,36 @@ impl<M> Clock for Ctx<'_, M> {
     }
 }
 
-#[derive(Debug)]
 enum Event<M> {
     Start { node: NodeId },
     Deliver { from: NodeId, to: NodeId, msg: M },
-    Timer { node: NodeId, id: u64 },
-    Durable { node: NodeId, token: u64 },
+    Timer { node: NodeId, id: u64, life: u64 },
+    Durable { node: NodeId, token: u64, life: u64 },
+}
+
+// Written by hand so that the trace, and every pinned seed's hash, leaves out the life.
+impl<M: Debug> Debug for Event<M> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Event::Start { node } => f.debug_struct("Start").field("node", node).finish(),
+            Event::Deliver { from, to, msg } => f
+                .debug_struct("Deliver")
+                .field("from", from)
+                .field("to", to)
+                .field("msg", msg)
+                .finish(),
+            Event::Timer { node, id, .. } => f
+                .debug_struct("Timer")
+                .field("node", node)
+                .field("id", id)
+                .finish(),
+            Event::Durable { node, token, .. } => f
+                .debug_struct("Durable")
+                .field("node", node)
+                .field("token", token)
+                .finish(),
+        }
+    }
 }
 
 impl<M> Event<M> {
@@ -206,6 +230,9 @@ pub struct World<A: Actor> {
     nodes: Vec<A>,
     az: Vec<usize>,
     down: Vec<bool>,
+    /// Per node, how many times it restarted: timers and disk writes of an earlier life
+    /// never fire.
+    life: Vec<u64>,
     cut: BTreeSet<(NodeId, NodeId)>,
     profile: Profile,
     config: Config,
@@ -245,6 +272,7 @@ impl<A: Actor> World<A> {
             nodes,
             az,
             down: vec![false; n],
+            life: vec![0; n],
             cut: BTreeSet::new(),
             profile,
             trace: Trace::new(config.keep_lines),
@@ -324,6 +352,29 @@ impl<A: Actor> World<A> {
         self.down[node] = true;
     }
 
+    /// Brings a crashed node back as a new life: `reset` replaces its state (typically with
+    /// what its disk kept, read back by its own start), then [`Actor::on_start`] runs.
+    /// Messages already in flight to it may still arrive; its earlier timers and unfinished
+    /// disk writes never complete.
+    pub fn restart(&mut self, node: NodeId, reset: impl FnOnce(&mut A, &mut Entropy)) {
+        assert!(self.down[node], "only a crashed node restarts");
+        self.down[node] = false;
+        self.life[node] += 1;
+        reset(&mut self.nodes[node], &mut self.node_rngs[node]);
+        self.trace.record(format!("{} restart {node}", self.now));
+        self.schedule(self.now, Event::Start { node });
+    }
+
+    /// Whether `node` is crashed.
+    pub fn is_down(&self, node: NodeId) -> bool {
+        self.down[node]
+    }
+
+    /// Node `i`'s state, to inject faults such as a crash of its disk.
+    pub fn node_mut(&mut self, i: NodeId) -> &mut A {
+        &mut self.nodes[i]
+    }
+
     /// Processes the next event. False when the queue is empty.
     pub fn step(&mut self) -> bool {
         let Some(Reverse(next)) = self.queue.pop() else {
@@ -331,7 +382,11 @@ impl<A: Actor> World<A> {
         };
         self.now = next.at;
         let node = next.event.node();
-        if self.down[node] {
+        let stale = match next.event {
+            Event::Timer { life, .. } | Event::Durable { life, .. } => life != self.life[node],
+            _ => false,
+        };
+        if self.down[node] || stale {
             self.trace
                 .record(format!("{} skip {:?}", self.now, next.event));
             return true;
@@ -390,11 +445,27 @@ impl<A: Actor> World<A> {
                 }
             }
             Effect::Timer { after, id } => {
-                self.schedule(self.now + after, Event::Timer { node: from, id })
+                let life = self.life[from];
+                self.schedule(
+                    self.now + after,
+                    Event::Timer {
+                        node: from,
+                        id,
+                        life,
+                    },
+                )
             }
             Effect::Fsync { token } => {
                 let delay = self.profile.fsync().sample(&mut self.net_rng);
-                self.schedule(self.now + delay, Event::Durable { node: from, token });
+                let life = self.life[from];
+                self.schedule(
+                    self.now + delay,
+                    Event::Durable {
+                        node: from,
+                        token,
+                        life,
+                    },
+                );
             }
         }
     }
