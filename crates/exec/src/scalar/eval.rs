@@ -2,6 +2,7 @@
 //! Deliberately simple: one `Datum` at a time, Postgres's rules written out.
 
 use super::datetime::DateStyle;
+pub use super::init::{Init, LazyValues};
 use super::ops;
 use crate::error::{ExecError, Result, SqlState};
 use crate::expr::{BinaryOp, Expr, UnaryOp};
@@ -12,8 +13,8 @@ use crate::types::Datum;
 pub struct Env<'a> {
     /// `$1` is `params[0]`.
     pub params: &'a [Datum],
-    /// The query's init values, in order.
-    pub init: &'a [Datum],
+    /// The query's init values, computed or computed on first read.
+    pub init: Init<'a>,
     /// The session's `DateStyle`, for date and timestamp input and output.
     pub date_style: DateStyle,
     /// The transaction's start as local microseconds since 2000-01-01,
@@ -28,7 +29,7 @@ pub fn eval_row(e: &Expr, row: &[Datum], env: &Env<'_>) -> Result<Datum> {
         Expr::Column(i) => row[*i].clone(),
         Expr::Literal { value, .. } => value.clone(),
         Expr::Param { index, .. } => param(env, *index)?.clone(),
-        Expr::InitRef { index, .. } => env.init[*index].clone(),
+        Expr::InitRef { index, .. } => env.init.get(*index)?,
         Expr::Unary { op, arg } => {
             let v = eval_row(arg, row, env)?;
             match (op, &v) {

@@ -173,7 +173,7 @@ fn run_exec(q: &Query, tables: &Tables) -> Result<Vec<Vec<Datum>>, Failure> {
     for v in &q.init {
         let env = Env {
             params: &[],
-            init: &init,
+            init: init[..].into(),
             date_style: Default::default(),
             now: None,
         };
@@ -201,7 +201,7 @@ fn run_exec(q: &Query, tables: &Tables) -> Result<Vec<Vec<Datum>>, Failure> {
     let cx = Context {
         env: Env {
             params: &[],
-            init: &init,
+            init: init[..].into(),
             date_style: Default::default(),
             now: None,
         },

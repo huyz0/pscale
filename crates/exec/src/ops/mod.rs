@@ -8,9 +8,11 @@
 
 mod agg;
 mod basic;
+mod gate;
 mod limit;
 mod order;
 mod prefix;
+mod query;
 mod sort;
 
 use crate::batch::{BATCH_ROWS, Batch};
@@ -24,6 +26,7 @@ use crate::types::{Datum, Field};
 pub use agg::HashAggregate;
 pub use basic::{Filter, Project, SeqScan, ValuesOp};
 pub use limit::Limit;
+pub use query::run_query;
 pub use sort::Sort;
 
 /// A cursor over a table's row values, in key order.
@@ -148,12 +151,24 @@ fn build_node<'q>(plan: &PhysicalPlan, budget: &MemoryBudget) -> Result<BoxedOp<
             table,
             projection,
             filter,
-        } => Box::new(SeqScan::new(
-            table.clone(),
-            projection.clone(),
-            filter.clone(),
-            schema,
-        )),
+        } => {
+            // A pushed-down qual over no column gates the scan, as above.
+            let (gate, filter) = match filter.clone().map(gate::split) {
+                Some((gate, rows)) => (gate, rows),
+                None => (Vec::new(), None),
+            };
+            let scan = Box::new(SeqScan::new(
+                table.clone(),
+                projection.clone(),
+                filter,
+                schema,
+            ));
+            if gate.is_empty() {
+                scan
+            } else {
+                Box::new(Filter::new(scan, Expr::And(gate)))
+            }
+        }
         PhysicalPlan::Filter { input, predicate } => {
             Box::new(Filter::new(build_node(input, budget)?, predicate.clone()))
         }

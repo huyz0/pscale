@@ -114,6 +114,15 @@ New crate `pscale-exec` (layer 6, [architecture](../../../architecture.md) §4.1
   answers (`tests/agg_vs_pg.rs`, 1,200 queries) and a live run over 2,800 more, apart from numerics
   past 38 digits (OQ-53). Postgres's `aggregates` regression file follows once the regress harness
   plans `GROUP BY`.
+- AC-81: `run_query` computes a query's init values as Postgres runs initplans: an expression
+  before the first row (its error raised over an empty input, as Postgres folds it; one reading a
+  subquery forces it, which the planner never emits), a scalar subquery the first time a row reads
+  it and never again, its value or its error kept and its bytes charged to the budget, so a `CASE`
+  arm no row takes, an `AND` or `OR` decided by an earlier argument, a batch with no live row and an
+  empty input never run it nor raise its `21000`. The conjuncts of a `Filter` or scan predicate that
+  read no column are evaluated once before the input, as Postgres's gating `Result` evaluates
+  pseudoconstant quals. A subquery's plan reads only earlier init values. Postgres 17's answers over
+  the same tables are tests (`src/tests/query.rs`), each seen red with its rule removed.
 
 ## Test plan
 
@@ -178,4 +187,5 @@ fuzzer (AC-66). M3.64 the Postgres comparison, profiles and optimisation (AC-71 
 M3.65 coverage and mutation sweep, VERIFIED.md (AC-74, AC-75). M3.66 Postgres's regression files
 (AC-77), then the date input and `DateStyle` port they call for (AC-78, M3.67). M3.68
 assignment casts for the planner's `INSERT` and `UPDATE` (AC-79). M3.69 `HashAggregate`
-(AC-67, AC-69, AC-70, AC-80).
+(AC-67, AC-69, AC-70, AC-80). M3.70 init values computed on first read, for the planner's
+scalar subqueries (AC-81).

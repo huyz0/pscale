@@ -35,7 +35,7 @@ pub(super) fn and_or<'b>(
     env: &Env<'_>,
 ) -> Result<Val<'b>> {
     let n = batch.len;
-    if args.len() > 1 && args[1..].iter().all(|a| !raises(a)) {
+    if args.len() > 1 && args[1..].iter().all(|a| !raises(a, env)) {
         return dense_and_or(args, is_and, batch, sel, env);
     }
     // The deciding value: false for AND, true for OR.
@@ -78,16 +78,20 @@ pub(super) fn and_or<'b>(
 /// shapes whose kernels cannot fail (comparisons, `LIKE` with a constant
 /// pattern free of escapes, boolean logic and null tests over columns and
 /// constants). Conservative: anything else may raise.
-pub(super) fn raises(e: &Expr) -> bool {
+pub(super) fn raises(e: &Expr, env: &Env<'_>) -> bool {
     match e {
-        Expr::Column(_) | Expr::Literal { .. } | Expr::Param { .. } | Expr::InitRef { .. } => false,
-        Expr::Binary { op, left, right } if op.is_comparison() => raises(left) || raises(right),
+        Expr::Column(_) | Expr::Literal { .. } | Expr::Param { .. } => false,
+        // A lazy init value not yet computed may raise when it is.
+        Expr::InitRef { index, .. } => !env.init.ready(*index),
+        Expr::Binary { op, left, right } if op.is_comparison() => {
+            raises(left, env) || raises(right, env)
+        }
         Expr::Binary { op, left, right } if op.is_pattern() => {
             let escape_free = matches!(&**right, Expr::Literal { value: Datum::Text(p), .. } if !p.contains('\\'));
-            !escape_free || raises(left)
+            !escape_free || raises(left, env)
         }
-        Expr::And(args) | Expr::Or(args) => args.iter().any(raises),
-        Expr::Unary { op, arg } if *op != UnaryOp::Neg => raises(arg),
+        Expr::And(args) | Expr::Or(args) => args.iter().any(|a| raises(a, env)),
+        Expr::Unary { op, arg } if *op != UnaryOp::Neg => raises(arg, env),
         _ => true,
     }
 }
