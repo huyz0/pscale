@@ -88,6 +88,7 @@ impl Binder<'_> {
         let item = Item {
             name: Some(alias),
             table: Some(table.name.clone()),
+            schema: r.alias.is_none().then(|| table.schema.clone()),
             cols,
             rel_visible: true,
             cols_visible: true,
@@ -153,6 +154,7 @@ impl Binder<'_> {
         let item = Item {
             name: Some(item_name),
             table: None,
+            schema: None,
             cols,
             rel_visible: true,
             cols_visible: true,
@@ -208,6 +210,7 @@ impl Binder<'_> {
             rel_visible: alias.is_some(),
             name: alias,
             table: None,
+            schema: None,
             cols,
             cols_visible: true,
             join: false,
@@ -402,6 +405,7 @@ impl Binder<'_> {
             items.push(Item {
                 name: Some(a.aliasname.clone()),
                 table: None,
+                schema: None,
                 cols: cols[..using.len().min(cols.len())].to_vec(),
                 rel_visible: true,
                 cols_visible: false,
@@ -412,6 +416,7 @@ impl Binder<'_> {
             rel_visible: alias.is_some(),
             name: alias,
             table: None,
+            schema: None,
             cols,
             cols_visible: true,
             join: true,

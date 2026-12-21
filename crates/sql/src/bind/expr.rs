@@ -234,7 +234,7 @@ impl Binder<'_> {
         match names.as_slice() {
             [col] => self.lookup(None, col, c.location),
             [rel, col] => self.lookup(Some(rel), col, c.location),
-            [_schema, rel, col] => self.lookup(Some(rel), col, c.location),
+            [schema, rel, col] => self.lookup_in(Some(schema), Some(rel), col, c.location),
             _ => Err(self.err_at(
                 SqlState::SYNTAX_ERROR,
                 format!(
@@ -248,6 +248,17 @@ impl Binder<'_> {
 
     /// Finds a column by name, innermost query level first.
     pub(crate) fn lookup(&mut self, rel: Option<&str>, col: &str, loc: i32) -> SqlResult<Expr> {
+        self.lookup_in(None, rel, col, loc)
+    }
+
+    /// [`Self::lookup`] of `schema.rel.col`: only an unaliased table of that schema matches.
+    fn lookup_in(
+        &mut self,
+        schema: Option<&str>,
+        rel: Option<&str>,
+        col: &str,
+        loc: i32,
+    ) -> SqlResult<Expr> {
         let levels = self.scopes.len();
         for level in (0..levels).rev() {
             let scope = &self.scopes[level];
@@ -256,7 +267,11 @@ impl Binder<'_> {
             for item in &scope.items {
                 let reachable = match rel {
                     None => item.cols_visible,
-                    Some(r) => item.rel_visible && item.name.as_deref() == Some(r),
+                    Some(r) => {
+                        item.rel_visible
+                            && item.name.as_deref() == Some(r)
+                            && schema.is_none_or(|s| item.schema.as_deref() == Some(s))
+                    }
                 };
                 if !reachable {
                     continue;

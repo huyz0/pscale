@@ -777,3 +777,19 @@ select g from t union select k from t
 select s from v union select 'x'::char(10)
 --# describe
 select case when d then g else g end, coalesce(g, g), coalesce(g, s) from t, v
+--# describe
+select public.t.a from t
+--# describe
+select s2.t.a from t
+--# describe
+select public.t.a from s2.t
+--# describe
+select public.t.a from t x
+--# describe
+select public.t.a from public.t
+--# describe
+update w set a = 1 returning public.w.a
+--# describe
+update w x set a = 1 returning public.w.a
+--# describe
+select nosuch.t.a from t

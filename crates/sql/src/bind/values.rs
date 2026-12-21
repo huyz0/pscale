@@ -91,6 +91,7 @@ impl Binder<'_> {
         self.scope().items.push(super::Item {
             name: Some("*VALUES*".to_string()),
             table: None,
+            schema: None,
             cols: output
                 .iter()
                 .map(|c| super::ScopeCol {

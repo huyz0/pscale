@@ -17,7 +17,7 @@ impl Binder<'_> {
     pub(crate) fn target(
         &mut self,
         r: Option<&RangeVar>,
-    ) -> SqlResult<(Arc<TableDef>, Vec<ColId>, String)> {
+    ) -> SqlResult<(Arc<TableDef>, Vec<ColId>, String, bool)> {
         let r = r.ok_or_else(|| SqlError::new(SqlState::SYNTAX_ERROR, "missing target table"))?;
         if !r.inh {
             return Err(SqlError::unsupported("ONLY"));
@@ -32,13 +32,19 @@ impl Binder<'_> {
             .iter()
             .map(|c| self.new_col(&alias, &c.name))
             .collect();
-        Ok((table, ids, alias))
+        Ok((table, ids, alias, r.alias.is_none()))
     }
 
-    pub(crate) fn table_item(table: &TableDef, ids: &[ColId], alias: &str) -> Item {
+    pub(crate) fn table_item(
+        table: &TableDef,
+        ids: &[ColId],
+        alias: &str,
+        unaliased: bool,
+    ) -> Item {
         Item {
             name: Some(alias.to_string()),
             table: Some(table.name.clone()),
+            schema: unaliased.then(|| table.schema.clone()),
             cols: table
                 .columns
                 .iter()
@@ -108,7 +114,7 @@ impl Binder<'_> {
             return Err(SqlError::unsupported("OVERRIDING"));
         }
         self.scopes.push(super::Scope::default());
-        let (table, _, alias) = self.target(s.relation.as_ref())?;
+        let (table, _, alias, unaliased) = self.target(s.relation.as_ref())?;
         // The column list.
         let mut columns: Vec<(usize, i32)> = Vec::new();
         for n in &s.cols {
@@ -299,7 +305,7 @@ impl Binder<'_> {
             (None, None) => unreachable_rows(),
         };
         // RETURNING sees the inserted row under the table's name.
-        let item = Self::table_item(&table, &out_ids, &alias);
+        let item = Self::table_item(&table, &out_ids, &alias, unaliased);
         self.scope().items = vec![item];
         let returning = self.returning(&s.returning_list)?;
         self.scopes.pop();
