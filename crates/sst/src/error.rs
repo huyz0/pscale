@@ -21,6 +21,9 @@ pub enum Error {
     Revoked(u64),
     /// A sealed section failed to open (wrong key, moved or forged bytes) or failed to seal.
     Crypto,
+    /// A caller broke an internal contract (a buffer too short for its use): a bug, which says
+    /// nothing about the bytes being read.
+    Internal(&'static str),
 }
 
 impl fmt::Display for Error {
@@ -34,6 +37,7 @@ impl fmt::Display for Error {
             Error::Write(e) => write!(f, "sst: write failed: {e}"),
             Error::Revoked(db) => write!(f, "sst: key of database {db} is unavailable"),
             Error::Crypto => f.write_str("sst: a sealed section failed to open"),
+            Error::Internal(why) => write!(f, "sst: internal: {why}"),
         }
     }
 }
@@ -58,6 +62,7 @@ mod tests {
             Error::Read(Box::new(std::io::Error::other("net"))),
             Error::Write(io),
             Error::Revoked(9),
+            Error::Internal("short"),
             Error::Crypto,
         ];
         let text: Vec<String> = all.iter().map(|e| e.to_string()).collect();

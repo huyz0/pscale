@@ -34,6 +34,7 @@ pub mod ribbon;
 pub mod scan;
 pub mod section;
 pub mod source;
+pub mod static_zstd;
 pub mod writer;
 pub mod zone;
 
@@ -43,7 +44,7 @@ pub use error::{Error, Result};
 pub use meta::SstMeta;
 pub use read::RangeRead;
 pub use reader::{Lookup, Sst};
-pub use source::{HeapOut, Out, Sections, Uncached};
+pub use source::{Bufs, HeapOut, Out, Sections, Uncached};
 pub use writer::{SstWriter, WriterOptions};
 
 #[cfg(test)]

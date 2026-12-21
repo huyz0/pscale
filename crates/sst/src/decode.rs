@@ -11,12 +11,12 @@ use crate::meta::{DbRow, SstMeta};
 use crate::reader::MAX_PARTITION;
 use crate::region;
 use crate::section;
-use crate::source::Out;
+use crate::source::{Bufs, Out};
 use std::ops::Range;
 
 /// The decode hook for bytes stored in the clear (the directory): copied as they are.
 pub(crate) fn raw(_: Handle, env: &[u8], out: &mut dyn Out) -> Result<()> {
-    out.page(env.len())?.0.copy_from_slice(env);
+    out.page(env.len(), 0)?.page.copy_from_slice(env);
     Ok(())
 }
 
@@ -47,8 +47,12 @@ fn open_into(
         Some((lo, hi)) => section_extra(&s[..n], &p, lo, hi)?,
         None => 0,
     };
-    let (page, s) = out.page(p.len + extra)?;
-    p.write(&s[..n], &mut page[..p.len])?;
+    let Bufs {
+        page,
+        scratch: s,
+        work,
+    } = out.page(p.len + extra, p.work())?;
+    p.write(&s[..n], &mut page[..p.len], work)?;
     if let Some((lo, hi)) = table {
         section::write_table(page, p.len, lo, hi)?;
     }
@@ -173,13 +177,24 @@ pub(crate) fn region_decoder<'a>(
             parts.iter().map(|p| (p.offset, p.payload.len)).collect();
         sizes.push((sh.offset, sec.payload.len + extra));
         let total = region::layout(&sizes)?;
-        let (page, s) = out.page(total)?;
+        let work = parts
+            .iter()
+            .map(|p| p.payload.work())
+            .chain([sec.payload.work()])
+            .max()
+            .unwrap_or(0);
+        let Bufs {
+            page,
+            scratch: s,
+            work,
+        } = out.page(total, work)?;
         let mut at = region::write_head(page, &sizes);
         let sec_len = sec.payload.len;
         parts.push(sec);
         for p in &parts {
             let plain = &s[p.slot.start..p.slot.start + p.plain];
-            p.payload.write(plain, &mut page[at..at + p.payload.len])?;
+            p.payload
+                .write(plain, &mut page[at..at + p.payload.len], work)?;
             at += p.payload.len;
         }
         section::write_table(&mut page[at - sec_len..], sec_len, lo, hi)
