@@ -8,7 +8,7 @@ use crate::error::{ExecError, Result};
 use crate::eval::{Val, eval, qual};
 use crate::expr::Expr;
 use crate::plan::TableRef;
-use crate::row::decode_into;
+use crate::row::Decoder;
 use crate::scalar::eval::{Env, eval_row};
 use crate::types::{Datum, Field, Schema};
 
@@ -99,6 +99,8 @@ pub struct SeqScan<'q> {
     schema: Schema,
     wanted: Vec<bool>,
     cursor: Option<Box<dyn RowCursor + 'q>>,
+    /// Reads the table's row values, planned when the scan opens.
+    decoder: Option<Decoder>,
     done: bool,
     /// The table's columns, refilled per batch (unread ones stay empty).
     cols: Vec<Column>,
@@ -132,6 +134,7 @@ impl<'q> SeqScan<'q> {
             schema,
             wanted,
             cursor: None,
+            decoder: None,
             done: false,
             cols: Vec::new(),
             sel: Vec::new(),
@@ -160,10 +163,12 @@ impl<'q> Operator<'q> for SeqScan<'q> {
                 .iter()
                 .map(|f| Column::with_capacity(f.ty, OUT_ROWS))
                 .collect::<Result<_>>()?;
+            self.decoder = Some(Decoder::new(&self.table.columns, &self.wanted)?);
         }
-        let Some(cursor) = self.cursor.as_mut() else {
+        let (Some(cursor), Some(decoder)) = (self.cursor.as_mut(), self.decoder.as_mut()) else {
             unreachable!("opened above")
         };
+        decoder.restart();
         self.cols
             .iter_mut()
             .zip(&self.wanted)
@@ -172,9 +177,7 @@ impl<'q> Operator<'q> for SeqScan<'q> {
         let mut n = 0;
         while n < OUT_ROWS {
             match cursor.next_row()? {
-                Some(bytes) => {
-                    decode_into(bytes, &self.table.columns, &self.wanted, &mut self.cols)?
-                }
+                Some(bytes) => decoder.row(bytes, &mut self.cols)?,
                 None => {
                     self.done = true;
                     break;
@@ -182,6 +185,7 @@ impl<'q> Operator<'q> for SeqScan<'q> {
             }
             n += 1;
         }
+        decoder.finish(&mut self.cols);
         if n == 0 {
             return Ok(false);
         }
