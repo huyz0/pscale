@@ -260,14 +260,6 @@ impl SstEntry {
         })
     }
 
-    /// True when this entry is older than `other`: lower `seq` in L0, or a deeper level.
-    pub fn older_than(&self, other: &SstEntry) -> bool {
-        match (self.level, other.level) {
-            (0, 0) => self.seq < other.seq,
-            (a, b) => a > b,
-        }
-    }
-
     /// True when the SST may hold data (entries or range tombstones) for a key in `range`.
     pub fn touches(&self, range: &KeyRange) -> bool {
         let range = range.intersect(&self.clip.bounds());
@@ -323,15 +315,23 @@ impl SstSet {
         Ok(())
     }
 
-    /// True when some SST older than `ssts[i]` could hold a version of a key in `range` that
-    /// `ssts[i]` shadows: then a zone map may not skip its blocks.
-    pub fn has_older_overlap(&self, i: usize, range: &KeyRange) -> bool {
+    /// True when a version of a key in `range` older than one `ssts[i]` holds may exist outside
+    /// it: then a zone map may not skip its blocks, since the skip would expose that version.
+    /// Age is by timestamp, not by level or seq, because commits fold out of timestamp order
+    /// (OQ-54): another SST whose oldest version is older than `ssts[i]`'s newest may hold one,
+    /// and so may the unfolded commits unless every commit up to `ssts[i]`'s newest is folded
+    /// (`folded_through`, the fold's closed timestamp). `folded_through` must come from the
+    /// same manifest view as `self`: every commit at or below it is in an SST of this set.
+    pub fn has_older_overlap(&self, i: usize, range: &KeyRange, folded_through: u64) -> bool {
         let me = &self.ssts[i];
+        if me.meta.max_ts > folded_through {
+            return true;
+        }
         let range = range.intersect(&me.clip.bounds());
         self.ssts
             .iter()
             .enumerate()
-            .any(|(j, o)| j != i && o.older_than(me) && o.touches(&range))
+            .any(|(j, o)| j != i && o.meta.min_ts < me.meta.max_ts && o.touches(&range))
     }
 
     /// True when a manifest-level drop hides `key` at version `ts`. A drop whose bounds are

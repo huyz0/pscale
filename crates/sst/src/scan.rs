@@ -31,8 +31,9 @@ pub struct ScanSpec {
     pub read_ts: u64,
     /// Zone predicates the rows must satisfy (a conjunction).
     pub preds: Vec<ZonePred>,
-    /// True when no older SST in the bucket overlaps this one's keys (`SstSet::has_older_overlap`
-    /// is false): only then may a zone map skip a block outright.
+    /// True when no older version of this SST's keys can exist outside it
+    /// (`SstSet::has_older_overlap` is false, by timestamps and the fold's closed timestamp):
+    /// only then may a zone map skip a block outright.
     pub no_older_overlap: bool,
     /// Coalescing gap, clamped to [`GAP_BOUNDS`].
     pub gap: u64,

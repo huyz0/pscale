@@ -249,8 +249,12 @@ amplification is expensive.
 nothing older could be resurrected by the skip. Suppose a newer SST holds row r at `price = 50`
 and an older one holds r at `price = 150`. Skipping the newer block for `price > 100` would return
 the stale version, and a skipped block's tombstones would be lost the same way. So:
-- A block may be skipped outright only where **no older data overlaps its key range**: the
-  bottom of the run, or an SST with no older overlapping SST.
+- A block may be skipped outright only where **no older data overlaps its key range**:
+  an SST with no older overlapping data; the bottom of the run alone does not qualify, since
+  a newer L0 SST can hold older versions. "Older" is by commit timestamp,
+  not by level or seq, because commits fold out of timestamp order (OQ-54): no other SST of
+  its databases may hold a version older than its newest, and every commit up to its newest is
+  folded (the fold's closed timestamp), so none waits in the memtable.
 - Elsewhere, the scan still merges the block's keys, versions and tombstones (a key-only pass,
   which needs no value decoding), and uses the zone map only to skip decoding values.
 - **Per-block min/max commit timestamps** let a snapshot read skip blocks made entirely of
