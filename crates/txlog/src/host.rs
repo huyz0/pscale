@@ -31,8 +31,8 @@ pub enum CasOrigin {
     Recoverer,
 }
 
-/// A request to the config store, answered through [`Node::config_read`] or
-/// [`Node::cas_done`].
+/// A request to the config store, answered through [`Node::config_read`](crate::Node::config_read) or
+/// [`Node::cas_done`](crate::Node::cas_done).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConfigRequest {
     /// Read the group's record (a recovery starts).
@@ -74,7 +74,7 @@ pub struct Applied<'a> {
 pub trait Host {
     /// Sends `batch` to `to`.
     fn send(&mut self, to: NodeId, batch: Batch);
-    /// A flush was written: call [`Node::synced`] once it is durable.
+    /// A flush was written: call [`Node::synced`](crate::Node::synced) once it is durable.
     fn sync(&mut self);
     /// A committed record, in log order per group.
     fn apply(&mut self, a: Applied<'_>);
