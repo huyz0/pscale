@@ -76,20 +76,9 @@ impl Builder {
             Rel::Filter { input, pred } => {
                 let mut b = self.rel(input)?;
                 let p = Lowerer { layout: &b.layout }.expr(pred)?;
-                b.plan = match b.plan {
-                    P::SeqScan {
-                        table,
-                        projection,
-                        filter: None,
-                    } if projection.iter().copied().eq(0..table.columns.len()) => P::SeqScan {
-                        table,
-                        projection,
-                        filter: Some(p),
-                    },
-                    plan => P::Filter {
-                        input: Box::new(plan),
-                        predicate: p,
-                    },
+                b.plan = P::Filter {
+                    input: Box::new(b.plan),
+                    predicate: p,
                 };
                 b
             }

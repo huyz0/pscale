@@ -154,4 +154,31 @@ mod tests {
         assert_eq!(cost(&neg), 2);
         assert_eq!(cost(&X::col(0).unary(UnaryOp::Not)), 0);
     }
+
+    #[test]
+    fn case_and_nullif_count_their_comparisons_and_arguments() {
+        let c = X::Case {
+            operand: Some(Box::new(X::col(0))),
+            whens: vec![
+                (X::lit(Datum::Int4(1)), X::col(1)),
+                (X::lit(Datum::Int4(2)), X::col(1).unary(UnaryOp::Neg)),
+            ],
+            otherwise: Some(Box::new(X::col(2).cast(pscale_exec::types::SqlType::INT8))),
+        };
+        // Two comparisons, a negation and a cast.
+        assert_eq!(cost(&c), 8);
+        let searched = X::Case {
+            operand: None,
+            whens: vec![(X::col(0).unary(UnaryOp::IsNull), X::col(1))],
+            otherwise: None,
+        };
+        assert_eq!(cost(&searched), 0);
+        let n = X::NullIf {
+            left: Box::new(X::col(0)),
+            right: Box::new(X::col(1).binary(BinaryOp::Add, X::col(2))),
+        };
+        assert_eq!(cost(&n), 4);
+        let co = X::Coalesce(vec![X::col(0), X::col(1).unary(UnaryOp::Neg)]);
+        assert_eq!(cost(&co), 2);
+    }
 }

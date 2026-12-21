@@ -11,6 +11,8 @@ mod quals;
 mod subquery;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_rewrite;
 
 use pscale_exec::expr::Expr as X;
 use pscale_exec::plan::{PhysicalPlan as P, Query};
@@ -21,24 +23,15 @@ use crate::ir::{ColId, Expr, Rel};
 
 pub use lower::from_exec;
 
-/// `built`'s columns `want`, in that order (the node itself when they already are).
+/// `built`, which must produce exactly the columns `want` in that order: every statement's
+/// relation ends in the projection that orders them.
 fn reorder(built: build::Built, want: &[ColId]) -> SqlResult<P> {
-    if built.layout == want {
-        return Ok(built.plan);
+    if built.layout != want {
+        return Err(SqlError::internal(
+            "the plan's columns are not the statement's",
+        ));
     }
-    let exprs = want
-        .iter()
-        .map(|id| {
-            let i = built.layout.iter().position(|c| c == id).ok_or_else(|| {
-                SqlError::internal("a column the statement needs is not produced")
-            })?;
-            Ok((X::Column(i), format!("c{id}")))
-        })
-        .collect::<SqlResult<_>>()?;
-    Ok(P::Project {
-        input: Box::new(built.plan),
-        exprs,
-    })
+    Ok(built.plan)
 }
 
 /// A projection of bare columns over another projection, as the one projection it amounts to.

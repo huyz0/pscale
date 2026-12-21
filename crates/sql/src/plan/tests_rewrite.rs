@@ -1,0 +1,135 @@
+//! Rewrites: outer joins kept or reduced by the filters above them, and filters moved through
+//! the nodes between them and their inputs (AC-41).
+
+use pscale_exec::plan::{JoinKind, PhysicalPlan as P};
+
+use super::PlanSettings;
+use super::tests::{body, join_of, root};
+
+#[test]
+fn outer_joins_keep_the_nullable_side_and_reduce_when_strict() {
+    // Strict on the nullable side: the left join is inner.
+    let p = body(
+        "select a from t left join u on a = x where y = 'q'",
+        PlanSettings::default(),
+    );
+    assert!(
+        matches!(
+            join_of(&p),
+            (
+                P::HashJoin {
+                    kind: JoinKind::Inner,
+                    ..
+                },
+                false
+            )
+        ),
+        "{p:?}"
+    );
+    // Not strict: stays left, the filter above.
+    let p = body(
+        "select a from t left join u on a = x where y is null",
+        PlanSettings::default(),
+    );
+    assert!(
+        matches!(
+            join_of(&p),
+            (
+                P::HashJoin {
+                    kind: JoinKind::Left,
+                    ..
+                },
+                true
+            )
+        ),
+        "{p:?}"
+    );
+    // A condition on the preserved side stays in the condition; one on the nullable side
+    // filters that side first.
+    let p = body(
+        "select a from t left join u on a = x and b = 1 and y = 'q'",
+        PlanSettings::default(),
+    );
+    let (j, above) = join_of(&p);
+    assert!(!above, "{p:?}");
+    assert!(
+        matches!(j, P::HashJoin { kind: JoinKind::Left, residual: Some(_), right, .. }
+            if matches!(**right, P::SeqScan { filter: Some(_), .. })),
+        "{p:?}"
+    );
+    // A filter on the preserved side moves below.
+    let p = body(
+        "select a from t left join u on a = x where b = 1",
+        PlanSettings::default(),
+    );
+    assert!(
+        matches!(join_of(&p), (P::HashJoin { left, .. }, false) if matches!(**left, P::IndexScan { .. })),
+        "{p:?}"
+    );
+}
+
+#[test]
+fn every_strict_form_reduces_an_outer_join() {
+    let kind = |sql: &str| match join_of(&body(sql, PlanSettings::default())).0 {
+        P::HashJoin { kind, .. } | P::NestedLoopJoin { kind, .. } => *kind,
+        p => panic!("{sql}: {p:?}"),
+    };
+    for w in [
+        "y = 'q' and b > 0",
+        "y = 'q' or y = 'r'",
+        "not (y = 'q')",
+        "y is not null",
+        "(y = 'q') is true",
+        "(y = 'q') is false",
+        "y::text = 'q'",
+    ] {
+        let sql = format!("select a from t left join u on a = x where {w}");
+        assert_eq!(kind(&sql), JoinKind::Inner, "{sql}");
+    }
+    for w in [
+        "y = 'q' or b > 0",
+        "(y = 'q') is not true",
+        "coalesce(y, 'q') = 'q'",
+    ] {
+        let sql = format!("select a from t left join u on a = x where {w}");
+        assert_eq!(kind(&sql), JoinKind::Left, "{sql}");
+    }
+    // A full join filtered strictly on one side keeps only the other side's nulls.
+    for (w, want) in [
+        ("b > 0 and y = 'q'", JoinKind::Inner),
+        ("b > 0", JoinKind::Left),
+    ] {
+        let sql = format!("select a from t full join u on a = x where {w}");
+        assert_eq!(kind(&sql), want, "{sql}");
+    }
+    // Strict on u only: the join becomes a right join, planned as a left join with the sides
+    // swapped.
+    let sql = "select a from t full join u on a = x where y = 'q'";
+    assert_eq!(kind(sql), JoinKind::Left, "{sql}");
+    let e = root(
+        "select a from t full join u on a = x",
+        PlanSettings::default(),
+    )
+    .expect_err("full join");
+    assert_eq!(e.code.as_str(), "0A000");
+    // A right join whose preserved side is filtered strictly on the other becomes inner.
+    let sql = "select a from t right join u on a = x where b > 0";
+    assert_eq!(kind(sql), JoinKind::Inner, "{sql}");
+}
+
+#[test]
+fn filters_pass_through_sorts_limits_and_aggregates_into_their_inputs() {
+    for sql in [
+        "select b, count(*) from t where a > 1 group by b having count(*) > 1",
+        "select * from (select a, b from t where b > 1 order by a) s where a > 2",
+        "select * from (select a from t where b > 1 limit 3) s where a > 2",
+        "insert into t (b, a) select x, x + 100 from u where y = 'q'",
+        "insert into u (y, x) select c, a from t where a > 1",
+        "select * from (values (1, 2), (3, 4)) v (p, q) where p > 1",
+    ] {
+        root(sql, PlanSettings::default())
+            .unwrap_or_else(|e| panic!("{sql}: {e:?}"))
+            .schema()
+            .unwrap_or_else(|e| panic!("{sql}: {e:?}"));
+    }
+}

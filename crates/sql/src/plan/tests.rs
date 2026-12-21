@@ -14,7 +14,7 @@ const DDL: &str = "create table t (a int4 primary key, b int4, c text);
     create index k_rq on k (r, q);
     create table s (v varchar(3));";
 
-fn root(sql: &str, settings: PlanSettings) -> Result<P, crate::SqlError> {
+pub(super) fn root(sql: &str, settings: PlanSettings) -> Result<P, crate::SqlError> {
     let mut c = MemCatalog::new();
     c.apply_ddl(DDL).expect("ddl");
     let b = bind_sql(&c, &Settings::default(), sql, &[]).expect("binds");
@@ -22,7 +22,7 @@ fn root(sql: &str, settings: PlanSettings) -> Result<P, crate::SqlError> {
 }
 
 /// The node under the output projection.
-fn body(sql: &str, settings: PlanSettings) -> P {
+pub(super) fn body(sql: &str, settings: PlanSettings) -> P {
     match root(sql, settings).expect("plans") {
         P::Project { input, .. } => *input,
         other => panic!("no output projection: {other:?}"),
@@ -187,7 +187,7 @@ fn constants_fold_at_plan_time() {
 }
 
 /// The join under the output projection and any filter left above it.
-fn join_of(p: &P) -> (&P, bool) {
+pub(super) fn join_of(p: &P) -> (&P, bool) {
     match p {
         P::Filter { input, .. } => (join_of(input).0, true),
         p => (p, false),
@@ -222,68 +222,6 @@ fn filters_move_below_joins_to_the_side_they_read() {
             }
         ),
         "{right:?}"
-    );
-}
-
-#[test]
-fn outer_joins_keep_the_nullable_side_and_reduce_when_strict() {
-    // Strict on the nullable side: the left join is inner.
-    let p = body(
-        "select a from t left join u on a = x where y = 'q'",
-        PlanSettings::default(),
-    );
-    assert!(
-        matches!(
-            join_of(&p),
-            (
-                P::HashJoin {
-                    kind: JoinKind::Inner,
-                    ..
-                },
-                false
-            )
-        ),
-        "{p:?}"
-    );
-    // Not strict: stays left, the filter above.
-    let p = body(
-        "select a from t left join u on a = x where y is null",
-        PlanSettings::default(),
-    );
-    assert!(
-        matches!(
-            join_of(&p),
-            (
-                P::HashJoin {
-                    kind: JoinKind::Left,
-                    ..
-                },
-                true
-            )
-        ),
-        "{p:?}"
-    );
-    // A condition on the preserved side stays in the condition; one on the nullable side
-    // filters that side first.
-    let p = body(
-        "select a from t left join u on a = x and b = 1 and y = 'q'",
-        PlanSettings::default(),
-    );
-    let (j, above) = join_of(&p);
-    assert!(!above, "{p:?}");
-    assert!(
-        matches!(j, P::HashJoin { kind: JoinKind::Left, residual: Some(_), right, .. }
-            if matches!(**right, P::SeqScan { filter: Some(_), .. })),
-        "{p:?}"
-    );
-    // A filter on the preserved side moves below.
-    let p = body(
-        "select a from t left join u on a = x where b = 1",
-        PlanSettings::default(),
-    );
-    assert!(
-        matches!(join_of(&p), (P::HashJoin { left, .. }, false) if matches!(**left, P::IndexScan { .. })),
-        "{p:?}"
     );
 }
 

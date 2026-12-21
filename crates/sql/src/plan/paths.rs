@@ -264,7 +264,8 @@ pub(crate) fn choose(p: P, indexes: &Indexes, settings: &PlanSettings) -> P {
     }
 }
 
-/// `p` with each input replaced by `f` of it.
+/// `p` with each input replaced by `f` of it; called before its inputs are rewritten, so no
+/// hash join is among them yet.
 fn map_children(p: P, f: &mut impl FnMut(P) -> P) -> P {
     let mut g = |b: Box<P>| Box::new(f(*b));
     match p {
@@ -297,19 +298,6 @@ fn map_children(p: P, f: &mut impl FnMut(P) -> P) -> P {
             input: g(input),
             limit,
             offset,
-        },
-        P::HashJoin {
-            left,
-            right,
-            kind,
-            keys,
-            residual,
-        } => P::HashJoin {
-            left: g(left),
-            right: g(right),
-            kind,
-            keys,
-            residual,
         },
         P::NestedLoopJoin {
             left,

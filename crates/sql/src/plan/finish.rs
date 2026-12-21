@@ -38,18 +38,15 @@ fn never(e: &X) -> bool {
     )
 }
 
+/// Runs before access paths and join methods are chosen, so it meets only the nodes building
+/// emits: no index scan, point get or hash join yet.
+///
 /// Lowers and folds every expression of `p`, inputs first; a scan or filter whose predicate
 /// folds to `false` or null becomes an empty `VALUES`, which reads nothing.
 pub(crate) fn finish(p: &mut P) -> SqlResult<()> {
     fold_node(p)?;
     let empty = match p {
         P::SeqScan {
-            filter: Some(f), ..
-        }
-        | P::IndexScan {
-            filter: Some(f), ..
-        }
-        | P::PkGet {
             filter: Some(f), ..
         }
         | P::Filter { predicate: f, .. } => never(f),
@@ -68,24 +65,6 @@ fn fold_node(p: &mut P) -> SqlResult<()> {
     match p {
         P::Values { rows, .. } => rows.iter_mut().flatten().try_for_each(|e| fold(e, &[])),
         P::SeqScan { table, filter, .. } => fold_opt(filter, &table.columns),
-        P::IndexScan {
-            table,
-            lo,
-            hi,
-            filter,
-            ..
-        } => {
-            for b in lo.iter_mut().chain(hi.iter_mut()) {
-                b.values.iter_mut().try_for_each(|e| fold(e, &[]))?;
-            }
-            fold_opt(filter, &table.columns)
-        }
-        P::PkGet {
-            table, key, filter, ..
-        } => {
-            key.iter_mut().try_for_each(|e| fold(e, &[]))?;
-            fold_opt(filter, &table.columns)
-        }
         P::Filter { input, predicate } => {
             finish(input)?;
             fold(predicate, &schema(input)?)
@@ -121,22 +100,6 @@ fn fold_node(p: &mut P) -> SqlResult<()> {
             finish(input)?;
             fold_opt(limit, &[])?;
             fold_opt(offset, &[])
-        }
-        P::HashJoin {
-            left,
-            right,
-            keys,
-            residual,
-            ..
-        } => {
-            finish(left)?;
-            finish(right)?;
-            let (l, r) = (schema(left)?, schema(right)?);
-            for (lk, rk) in keys {
-                fold(lk, &l)?;
-                fold(rk, &r)?;
-            }
-            fold_opt(residual, &[l, r].concat())
         }
         P::NestedLoopJoin {
             left,
