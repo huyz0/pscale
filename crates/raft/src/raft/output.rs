@@ -106,9 +106,10 @@ impl Raft {
             return;
         }
         self.log.stable = index;
-        if self.role == Role::Leader {
+        // The leader's own copy counts towards commit; reads and the lease count only the
+        // followers' acknowledged heartbeats, which persisting does not change.
+        if self.role == Role::Leader && index > self.commit {
             self.maybe_commit();
-            self.process_reads();
         }
     }
 

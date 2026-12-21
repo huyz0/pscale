@@ -193,16 +193,7 @@ impl Raft {
         if self.role != Role::Leader {
             return;
         }
-        let me = self.cfg.id;
-        let ctx = self.ctx;
-        let progress = &self.progress;
-        let q = self.membership.quorum_index(|n| {
-            if n == me {
-                ctx
-            } else {
-                progress.get(&n).map_or(0, |p| p.acked_ctx)
-            }
-        });
+        let q = self.quorum_by(self.ctx, |p| p.acked_ctx);
         if let Some(&(_, sent)) = self.ctx_sent.iter().rev().find(|(c, _)| *c <= q) {
             self.lease_until = self.lease_until.max(sent + self.cfg.lease_ticks);
         }

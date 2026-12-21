@@ -216,6 +216,8 @@ impl Raft {
             return;
         };
         pr.active = true;
+        // Reads and the lease move only when a follower acknowledges a newer heartbeat.
+        let ctx_up = ctx > pr.acked_ctx;
         pr.acked_ctx = pr.acked_ctx.max(ctx);
         if reject {
             if index < pr.matched {
@@ -229,6 +231,8 @@ impl Raft {
             pr.inflight.clear();
             self.send_append(from, true);
         } else {
+            // Commit can move only when a match passes it.
+            let may_commit = index > pr.matched && index > self.commit;
             if index > pr.matched {
                 pr.matched = index;
             }
@@ -247,7 +251,9 @@ impl Raft {
             pr.probe_sent = false;
             let lost = lost && pr.next > last;
             let caught_up = pr.matched >= last;
-            self.maybe_commit();
+            if may_commit {
+                self.maybe_commit();
+            }
             if let Some((target, _, sent)) = self.transfer
                 && target == from
                 && caught_up
@@ -260,7 +266,9 @@ impl Raft {
             }
             self.send_append(from, lost);
         }
-        self.process_reads();
+        if ctx_up {
+            self.process_reads();
+        }
     }
 
     /// Sends `to` the entries it lacks; an empty append only when `empty_ok`.
@@ -382,16 +390,7 @@ impl Raft {
     /// Model: Ack. The leader commits the highest index a quorum holds durably, if it is of
     /// its own term (Raft §5.4.2; the model's `CurrentTermCommit`).
     pub(super) fn maybe_commit(&mut self) {
-        let me = self.cfg.id;
-        let stable = self.log.stable;
-        let progress = &self.progress;
-        let q = self.membership.quorum_index(|n| {
-            if n == me {
-                stable
-            } else {
-                progress.get(&n).map_or(0, |p| p.matched)
-            }
-        });
+        let q = self.quorum_by(self.log.stable, |p| p.matched);
         if q <= self.commit || q > self.log.last() {
             return;
         }

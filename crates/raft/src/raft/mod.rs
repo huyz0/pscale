@@ -408,6 +408,19 @@ impl Raft {
         self.membership.is_voter(self.cfg.id) && !self.fenced() && self.promised <= self.epoch
     }
 
+    /// The highest value a quorum of every voter set has reached: `mine` for this voter,
+    /// `get` of its progress for the others (0 when unknown).
+    fn quorum_by(&self, mine: Index, get: impl Fn(&Progress) -> Index) -> Index {
+        let me = self.cfg.id;
+        self.membership.quorum_index(|n| {
+            if n == me {
+                mine
+            } else {
+                self.progress.get(&n).map_or(0, &get)
+            }
+        })
+    }
+
     fn committed_in_term(&self) -> bool {
         self.log.term(self.commit) == Some(self.term)
     }
