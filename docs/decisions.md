@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -66,6 +66,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-52 | SQL front of the executor: `pg_query` 6.2.1 (Postgres 17's grammar) behind `pscale-sql` only; binding with Postgres's resolution rules over tables generated from Postgres 17's catalogs; a cost-based planner (Postgres's default selectivities, dynamic programming to 8 relations, greedy beyond) lowering into `pscale-exec`'s plan types; a two-level plan cache (exact text, then literals normalised to slots with pinned literals) keyed by database, catalog version, settings and role |
 | OQ-53 | The executor: pull-based operators over Arrow-shaped batches of 2,048 rows with a selection vector; plan, expression and type definitions live in `pscale-exec` and the planner lowers to them; Postgres 17 is the oracle (recorded fixtures checked in, re-run against Postgres by a script; differential fuzzing); own open-addressing hash tables with a fixed seed; memory reserved from a per-query budget, `53200` past it; numeric as `i128` with Postgres's scale rules until a full numeric |
 | OQ-54 | Compaction rules: a version is dropped only when a newer version or tombstone at or below the job's horizon shadows it; a delete or range tombstone at or below the horizon only in a bottom job, one whose inputs are every SST touching its range; the horizon is ≤ the GC horizon and never passes an unfolded commit, and commits at or below it are refused; the manifest edit replaces inputs in the current set and fails if one is gone; outputs are zstd, cut at database prefixes, decoded on a static context in managed scratch |
+| OQ-55 | Columnar in v1.x as a **derived replica of the bottom level**, per table (`pscale.columnar`, default off): one column SST per bottom SST, granules of 8,192 rows, lucene-rust's verified adaptive encodings and window statistics, merged at read with the row delta by key and timestamp; rows stay the system of record |
 
 ## Detail
 
@@ -1407,15 +1408,38 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
 - **Recovery quorum:** max(3, n − ⌊n/2⌋) promises; a node starts recovery after
   `txlog.recovery_timeout` (a setting, 10 s default) with no leader it can reach and no quorum
   of its own; racing recoverers are settled by the CAS.
+- **Only a leaderless group is recovered** (found by the M2 fault matrix): a node cut off alone
+  from a working leader reached the other voters, and its promises unseated that leader. With
+  check-quorum on, a leader, and a follower that heard its leader within an election timeout,
+  ignore a promise. To the model that is a lost message: the promises a recovery does get still
+  meet every commit quorum, and a leader without a quorum steps down within an election
+  timeout, so AZ+1 recovery is delayed by at most that.
+- **A stalled recovery gives up:** a recoverer that stays promising or adopting for ten resends
+  (`GIVE_UP_RETRIES`) abandons, so that one whose chosen holder died does not hold the group
+  fenced; while promising the count starts after the gathering wait, so a long wait for more
+  survivors is never cut short. A promise without an adoption rebinds to the next recoverer of
+  the epoch. Once the record is CASed it never gives up: it resends the install until every
+  survivor answers.
+  A survivor that adopted stays bound to its recoverer if that recoverer dies before the CAS:
+  only a recoverer with the same node id resumes it (a restarted recovery process takes its
+  node's id). With exactly three survivors and one of them adopted, a different node cannot
+  recover the group until that id runs again; the operator restarts recovery on the same node
+  id. Releasing the binding safely needs the release itself bound to recoverer and record
+  version, which is not built.
 - **Promises are bound:** a promise names its recoverer and the record version it read. The
   model makes adopt and CAS one atomic step, so it cannot see a losing recoverer's late `adopt`
   overwrite a survivor the winner already installed, after the new leader committed on it. So a
   survivor takes `adopt` and `install` only from the recoverer it last promised to and never
-  once it has installed that epoch, and after adopting it refuses other promises of that epoch.
+  once it has installed that epoch, and after adopting it refuses other promises of that epoch. A
+  promise repeated by the same recoverer (a resend, or the network's duplicate) keeps the
+  binding and the adoption: found by mutation testing, where resetting the adoption let a
+  duplicated promise free the survivor for a racing recoverer.
   A promise is never released: a release must itself be bound to the recoverer and record
   version, or it reopens the old configuration under a live recovery; until that change lands,
-  a survivor stays fenced until it installs an epoch. The simulator's racing recoverers share survivors and a test
-  switch removes the binding.
+  a survivor stays fenced until it installs an epoch. The simulator's racing recoverers share survivors, and a test
+  switch removes both halves of the binding: a losing recoverer's adoption, held until the
+  winner installed and the new leader committed, then erases that commit (`pscale-raft`'s
+  late-adoption test; the fault matrix's racing seeds lose one too).
 - **Log store blocks:** each flush pads to a 4 KiB boundary and the next starts on a fresh
   block; a synced block is never written again. Files are 64 MiB; at each new file every group's
   hard state and purge point are written again, so an old file holds nothing a reopen needs once
@@ -1427,7 +1451,9 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   instead; M3 adds the joint configuration to `TxlogRecovery.tla` with that mutant.
 
 **Reopen if:** padding exceeds 25% of log bytes written under the M3 benchmark mix (then a
-ping-pong tail block); recovery after AZ+1 measures above 30 s p99 in M7; or M3's trace
+ping-pong tail block); recovery after AZ+1 measures above 30 s p99 in M7; a recovery stalls in operation because
+the recoverer that bound an adopted survivor cannot run again under its node id (then build
+the bound release); or M3's trace
 validation finds a simulator trace the model forbids.
 
 ### OQ-51: the wire protocol front end
@@ -1714,3 +1740,67 @@ Spec: [M2 compaction](milestones/M2/compaction/SPEC.md).
 differently after a compaction; `compact/gc` falls below `VACUUM FULL` with the key index; the workspace's zeroing makes `codec/zstd_decode_32k` more than
 10% slower than the heap context; a job's held bytes are measured above its per-input bound times its inputs; or M5 measures write amplification above 10 under the pooled
 L0 policy.
+
+### OQ-55: a columnar replica
+
+**Asked by Huy (2026-12-21):** check lucene-rust and ClickHouse to see whether pscale can store
+data in columns as well. Design: [design/columnar.md](design/columnar.md). Research:
+[research/columnar-lucene-rust-clickhouse.md](research/columnar-lucene-rust-clickhouse.md).
+
+**Decision**
+- **Yes, as a replica, not a replacement.** Row SSTs stay the only system of record. A column
+  copy is derived from them, can be dropped and rebuilt, and is never needed for durability or
+  for any OLTP path.
+- **The bottom level only.** One column SST per bottom-level SST, built from it by a column build
+  job after the bottom compaction's manifest edit, attached by a second manifest CAS. Memtable
+  and upper levels stay rows and act as the delta (TiFlash's delta and stable layers, without
+  learner nodes, because the compactor is stateless and S3 is shared).
+- **MVCC by key and timestamp.** A column SST mirrors its SST row for row, including commit
+  timestamps, deletes and range tombstones. A scan masks base rows with the executor's
+  selection vector wherever the delta holds the same key, resolving by timestamp, never by
+  level, as ClickHouse applies patch parts at read. A *plain* granule (no delta overlap, no
+  delete, no repeated key, all versions at or below the snapshot) needs no masking, and its
+  window statistics answer `count`, `min`, `max`, `sum` and `avg`.
+- **Layout from ClickHouse:** granules of about 8,192 rows, cut only between user keys so every
+  version of a key is in one granule (earlier if a column's granule passes 1 MiB), a sparse key
+  index and marks per granule, each column contiguous within one object, PREWHERE-style late
+  reading of non-filter columns when warm. A cold column scan takes at most NFR-L3's four
+  sequential rounds.
+- **Encodings from lucene-rust:** 128-value adaptive blocks (constant, delta, offset, GCD, ALP
+  decimal, then bit-packing), each candidate decoded and compared before it is kept; statistics
+  per 2,048-row window (one executor batch); per-granule string dictionaries; zstd only where it
+  saves 10%. Ported into a new `pscale-columnar` crate with their tests, not depended on, since
+  lucene-rust's crates bring Lucene's model and their own crypto (OQ-42).
+- **A switch, default off:** `pscale.columnar` per table, then database, then cluster
+  `columnar.default = off`. `auto` comes once measured.
+- **When:** v1.x, milestone M8, after M6's TPC-H harness exists to measure it (FR-L7). The
+  exchange half of the old FR-L5 stays v2.
+
+**Evidence**
+- lucene-rust's adaptive doc values: aggregations 0.54× and 0.61× stock Lucene's time on clustered
+  1M-document indices, stores 27% and 38% smaller, and up to 1.5× slower filtered metrics on
+  shuffled data, hence its `auto` setting `[code]`.
+- ClickHouse reads by granule (8,192 rows) through a sparse in-memory primary index and per-column
+  marks `[src]`; since 25.7 it takes `UPDATE` as patch parts applied at read "like an implicit
+  FINAL" and folded in by merges `[src]`; a lookup on a key outside `ORDER BY` read 2,200× the
+  data of a sorted one in PostHog's example `[src]`, which is why rows stay the system of record.
+- TiFlash's columnar replicas follow Raft as learners and reach snapshot isolation by Raft index
+  `[src]`; AlloyDB keeps a column cache beside the row store `[mem]`.
+- pscale's bottom level already holds most bytes and is rewritten least (OQ-18, OQ-54), and the
+  executor already runs on Arrow-shaped batches with selection vectors (OQ-53) `[design]`.
+
+**Not chosen**
+- *Column-major (PAX) data blocks in the row SST:* 32 KiB blocks are too small for column
+  encodings and skipping to pay, and it would change format v2 under every OLTP read.
+- *Columns only, as ClickHouse:* a point read would cost one range read per column; NFR-L2 and
+  NFR-L3 rest on one block per row.
+- *Learner replicas on their own nodes, as TiFlash:* more nodes and log copies (OQ-6) for what a
+  stateless compactor can build from S3.
+- *Parquet:* its footer and page layout would carry pscale's per-database sealing (OQ-48), its
+  determinism (OQ-21) and its codecs only by working around it, and adds `arrow-rs`'s dependency
+  tree for a format pscale writes and reads alone.
+
+**Reopen if:** in M8, TPC-H SF10 on columnar tables is not at least 3× pscale's own row path per
+core on Q1 and Q6, or column SSTs exceed 50% of their bottom level's row bytes; or M6's row path
+misses 1× Postgres on more than 3 TPC-H queries whose plan is a sequential scan reading at most
+a third of its table's columns (then columnar moves into v1).

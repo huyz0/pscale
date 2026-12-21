@@ -85,10 +85,26 @@ New crate `pscale-exec` (layer 6, [architecture](../../../architecture.md) §4.1
 - AC-75: `cargo mutants` over `pscale-exec` leaves no surviving mutant that is not listed in
   VERIFIED.md with why it is equivalent.
 - AC-77: Postgres 17's own regression files for what the executor ports (`int2`, `int4`, `int8`,
-  `float8`, `numeric`, `boolean`, `date`, `strings`, copied unchanged) run on the executor: every
+  `float8`, `numeric`, `boolean`, `date`, `timestamp`, `strings`, `varchar`, copied unchanged) run on the executor: every
   statement the harness can plan gives Postgres's expected rows or error message, except the
   differences listed with a reason in `tests/regress/known.tsv`; the count ported per file never
   falls below `tests/regress/floors.tsv`. Each logic port adds its Postgres regression file.
+- AC-78: `date` and `timestamp` input is `ParseDateTime` and `DecodeDateTime` ported (FR-T6):
+  every form Postgres reads, under each `DateOrder`; time zone abbreviations of the `Default`
+  set, zone names and POSIX zone specifications accepted and ignored as those types ignore them;
+  `today`, `now` and the like from the transaction clock in `Env`, `0A000` without one. Output in
+  each `DateStyle` (`ISO`, `Postgres`, `SQL`, `German`, with the day/month order). Recorded
+  Postgres 17 answers for generated inputs under eight `DateStyle` settings match
+  (`tests/datetime_oracle.rs`), and so does a live run over 12,000 more. Text-to-date and
+  date-to-text casts run a batch at a time with no allocation per row; each is ≥ 2× Postgres's
+  input or output function per value on ISO text.
+- AC-79: `Expr::AssignCast` is the cast `INSERT` and `UPDATE` apply to a column (FR-T1); `CAST`
+  keeps truncating. It equals `CAST` except that a value longer than a `varchar(n)` raises
+  `22001` "value too long for type character varying(n)" unless what follows the first `n`
+  characters is spaces, which are dropped (`varchar(.., isExplicit = false)`). Postgres 17's
+  answers for multibyte, space and non-string inputs are tests; the batch kernel equals the row
+  evaluator under random selections, with no allocation per row, and is ≥ 1× Postgres's
+  `varchar()` per value (goal 2×); `varchar` joins the regression files of AC-77.
 
 ## Test plan
 
@@ -103,7 +119,11 @@ AC-77: `tests/regress`, a harness with a parser for the SQL subset those files u
 TABLE`, `INSERT ... VALUES`, one-table `SELECT` with `WHERE`, `ORDER BY`, `LIMIT`) and Postgres's
 parse-time typing of literals and operands; a statement outside it, or refused with `0A000`, is
 counted as not ported. It moves onto `pscale-sql` once the planner lands; until then it is the
-only path from those files to the executor.
+only path from those files to the executor. Session settings the files change are modelled where
+the executor honours them (`DateStyle`, the server defaults); under any other, a statement is not
+compared. AC-78: `tests/datetime_oracle.rs` (recorded, and live with `--ignored`),
+`tests/datetime_fast.rs` (the ISO fast paths against the full decoder) and the `date_in`,
+`timestamp_in`, `date_out`, `timestamp_out` kernels in `benches/kernels.rs`.
 
 ## Request budget
 
@@ -147,4 +167,5 @@ the scalar evaluator and expression kernels (AC-61 to AC-63). M3.62 operators, h
 sort, memory budget, the oracle and its script (AC-64, AC-65, AC-67 to AC-70, AC-76). M3.63 the
 fuzzer (AC-66). M3.64 the Postgres comparison, profiles and optimisation (AC-71 to AC-73).
 M3.65 coverage and mutation sweep, VERIFIED.md (AC-74, AC-75). M3.66 Postgres's regression files
-(AC-77), then the date input and `DateStyle` port they call for.
+(AC-77), then the date input and `DateStyle` port they call for (AC-78, M3.67). M3.68
+assignment casts for the planner's `INSERT` and `UPDATE` (AC-79).

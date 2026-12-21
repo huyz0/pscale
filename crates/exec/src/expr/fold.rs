@@ -46,12 +46,15 @@ impl Expr {
                     ty,
                 )?
             }
-            Expr::Cast { arg, to } => {
+            Expr::Cast { arg, to } | Expr::AssignCast { arg, to } => {
                 let a = f(arg)?;
                 let stable = stable_cast(a.ty(input)?.kind, to.kind);
-                let e = Expr::Cast {
-                    arg: Box::new(a),
-                    to: *to,
+                let (arg, to) = (Box::new(a), *to);
+                // Only a `varchar(n)` target tells the two casts apart.
+                let e = if matches!(self, Expr::Cast { .. }) || !to.is_varchar_n() {
+                    Expr::Cast { arg, to }
+                } else {
+                    Expr::AssignCast { arg, to }
                 };
                 if stable {
                     // A stable function folds only a null input away.
@@ -141,7 +144,9 @@ fn is_const(e: &Expr) -> bool {
 
 fn children(e: &Expr) -> Vec<&Expr> {
     match e {
-        Expr::Unary { arg, .. } | Expr::Cast { arg, .. } => vec![arg],
+        Expr::Unary { arg, .. } | Expr::Cast { arg, .. } | Expr::AssignCast { arg, .. } => {
+            vec![arg]
+        }
         Expr::Binary { left, right, .. } | Expr::NullIf { left, right } => vec![left, right],
         Expr::Func { args, .. } => args.iter().collect(),
         Expr::InList { arg, list, .. } => std::iter::once(&**arg).chain(list).collect(),
@@ -274,7 +279,9 @@ impl Expr {
     fn lower_in_place(&mut self) {
         match self {
             Expr::Column(_) | Expr::Literal { .. } | Expr::Param { .. } | Expr::InitRef { .. } => {}
-            Expr::Unary { arg, .. } | Expr::Cast { arg, .. } => arg.lower_in_place(),
+            Expr::Unary { arg, .. } | Expr::Cast { arg, .. } | Expr::AssignCast { arg, .. } => {
+                arg.lower_in_place()
+            }
             Expr::Binary { left, right, .. } | Expr::NullIf { left, right } => {
                 left.lower_in_place();
                 right.lower_in_place();

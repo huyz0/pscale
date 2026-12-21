@@ -10,6 +10,7 @@
 
 mod arith;
 mod cmp;
+mod dt;
 mod generic;
 mod logic;
 mod select;
@@ -22,7 +23,7 @@ use crate::error::Result;
 use crate::expr::{BinaryOp, Expr, UnaryOp};
 use crate::scalar::eval::{Env, param};
 use crate::scalar::ops;
-use crate::types::{Datum, SqlType};
+use crate::types::{Datum, SqlType, TypeKind};
 
 /// An evaluated operand: a column (borrowed from the batch or computed) or
 /// one value for every row.
@@ -99,6 +100,43 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
                     text::like(&c, p.as_bytes(), ci, negate, batch.len, sel)?
                 }
                 _ => generic::per_row(e, SqlType::BOOL, batch, sel, env)?,
+            }
+        }
+        Expr::Cast { arg, to } | Expr::AssignCast { arg, to }
+            if to.is_varchar_n()
+                && matches!(arg_kind(arg, batch)?, TypeKind::Text | TypeKind::Varchar) =>
+        {
+            let assign = matches!(e, Expr::AssignCast { .. });
+            match eval(arg, batch, sel, env)? {
+                Val::Col(c) => match text::to_varchar(&c, *to, assign, batch.len, sel)? {
+                    Some(v) => v,
+                    None => generic::per_row(e, ty()?, batch, sel, env)?,
+                },
+                Val::Const(..) => generic::per_row(e, ty()?, batch, sel, env)?,
+            }
+        }
+        Expr::Cast { arg, to }
+            if matches!(to.kind, TypeKind::Date | TypeKind::Timestamp)
+                && arg_kind(arg, batch)?.is_string() =>
+        {
+            match eval(arg, batch, sel, env)? {
+                Val::Col(c) => match dt::from_text(&c, *to, batch.len, sel, env)? {
+                    Some(v) => v,
+                    None => generic::per_row(e, ty()?, batch, sel, env)?,
+                },
+                Val::Const(..) => generic::per_row(e, ty()?, batch, sel, env)?,
+            }
+        }
+        Expr::Cast { arg, to }
+            if *to == SqlType::TEXT
+                && matches!(arg_kind(arg, batch)?, TypeKind::Date | TypeKind::Timestamp) =>
+        {
+            match eval(arg, batch, sel, env)? {
+                Val::Col(c) => match dt::to_text(&c, *to, batch.len, env)? {
+                    Some(v) => v,
+                    None => generic::per_row(e, ty()?, batch, sel, env)?,
+                },
+                Val::Const(..) => generic::per_row(e, ty()?, batch, sel, env)?,
             }
         }
         Expr::Cast { arg, to }

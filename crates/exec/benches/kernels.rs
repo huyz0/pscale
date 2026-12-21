@@ -9,7 +9,9 @@ use criterion::{Criterion, Throughput, criterion_group, criterion_main};
 use pscale_exec::batch::{BATCH_ROWS, Batch, Column, Sel};
 use pscale_exec::eval::{eval, filter};
 use pscale_exec::expr::{BinaryOp, Expr};
+use pscale_exec::scalar::datetime::DateStyle;
 use pscale_exec::scalar::eval::Env;
+use pscale_exec::scalar::ops;
 use pscale_exec::types::{Datum, Numeric, SqlType};
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
 
@@ -33,6 +35,7 @@ fn batch() -> Batch {
     let mut f8 = Vec::new();
     let mut nu = Vec::new();
     let mut tx = Vec::new();
+    let (mut ds, mut ts, mut dd, mut dt) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for _ in 0..n {
         let r = next();
         i4.push(Datum::Int4((r % 1_000) as i32));
@@ -40,6 +43,17 @@ fn batch() -> Batch {
         f8.push(Datum::Float8((r % 10_000) as f64 / 10_000.0));
         nu.push(Datum::Numeric(Numeric::from_i64((r % 100_000) as i64)));
         tx.push(Datum::Text(format!("{:x}-row", r % 4_096).into()));
+        // 1990-01-01 plus up to 20,000 days, and a second of the day.
+        let day = -3_652 + (r % 20_000) as i32;
+        let us = i64::from(day) * 86_400_000_000 + (r >> 32) as i64 % 86_400 * 1_000_000;
+        let mut text = String::new();
+        ops::output(&Datum::Date(day), DateStyle::default(), &mut text);
+        ds.push(Datum::Text(text.into()));
+        let mut text = String::new();
+        ops::output(&Datum::Timestamp(us), DateStyle::default(), &mut text);
+        ts.push(Datum::Text(text.into()));
+        dd.push(Datum::Date(day));
+        dt.push(Datum::Timestamp(us));
     }
     let col = |ty, d: &[Datum]| Column::from_datums(ty, d).unwrap();
     Batch::new(
@@ -49,6 +63,10 @@ fn batch() -> Batch {
             col(SqlType::FLOAT8, &f8),
             col(SqlType::NUMERIC, &nu),
             col(SqlType::TEXT, &tx),
+            col(SqlType::TEXT, &ds),
+            col(SqlType::TEXT, &ts),
+            col(SqlType::DATE, &dd),
+            col(SqlType::TIMESTAMP, &dt),
         ],
         n,
     )
@@ -102,6 +120,12 @@ fn bench(c: &mut Criterion) {
                 col(2).binary(BinaryOp::Gt, Expr::lit(Datum::Float8(0.5))),
             ]),
         ),
+        ("date_in", col(5).cast(SqlType::DATE)),
+        ("timestamp_in", col(6).cast(SqlType::TIMESTAMP)),
+        ("date_out", col(7).cast(SqlType::TEXT)),
+        ("timestamp_out", col(8).cast(SqlType::TEXT)),
+        ("varchar_assign", col(4).assign_cast(SqlType::varchar(64))),
+        ("varchar_cut", col(4).cast(SqlType::varchar(1))),
         (
             "like_prefix",
             col(4).binary(BinaryOp::Like, Expr::lit(Datum::Text("a%".into()))),
@@ -114,10 +138,12 @@ fn bench(c: &mut Criterion) {
             black_box(eval(e, &b, Sel::All(b.len), &env).unwrap());
         };
         // AND keeps its open rows and two arms' results; LIKE builds its
-        // matcher once per batch; a cast to text has offsets and bytes.
+        // matcher once per batch; a cast to text has offsets and bytes, as
+        // does a varchar result, kept or cut.
         let budget = match *name {
             "and_two_cmp" | "like_prefix" => 3,
-            "cast_i32_to_text" => 2,
+            "cast_i32_to_text" | "date_out" | "timestamp_out" | "varchar_assign"
+            | "varchar_cut" => 2,
             _ => ALLOCS_PER_BATCH,
         };
         allocations(name, budget, &mut run);

@@ -5,8 +5,10 @@
 
 use std::cmp::Ordering;
 
+use super::datetime::{self, DateStyle};
+use super::eval::Env;
 pub use super::like::like;
-use super::{datetime, numeric, text};
+use super::{numeric, text};
 use crate::error::{ExecError, Result, SqlState};
 use crate::expr::{BinaryOp, Func};
 use crate::types::{Datum, Numeric, SqlType, TypeKind, float8_cmp};
@@ -280,15 +282,15 @@ pub fn substr(s: &str, start: i32, count: Option<i32>) -> Result<&str> {
 
 /// A value's text form: the type's output function, except that `boolean`
 /// casts to `true` and `false` (`booltext`), not `t` and `f`.
-pub fn to_text(d: &Datum, out: &mut String) {
+pub fn to_text(d: &Datum, style: DateStyle, out: &mut String) {
     match d {
         Datum::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-        _ => output(d, out),
+        _ => output(d, style, out),
     }
 }
 
 /// The type's output function, as a result row shows it.
-pub fn output(d: &Datum, out: &mut String) {
+pub fn output(d: &Datum, style: DateStyle, out: &mut String) {
     use std::fmt::Write;
     match d {
         Datum::Null => {}
@@ -299,8 +301,8 @@ pub fn output(d: &Datum, out: &mut String) {
         Datum::Float8(x) => text::format_float8(*x, out),
         Datum::Numeric(x) => write!(out, "{x}").unwrap_or(()),
         Datum::Text(s) => out.push_str(s),
-        Datum::Date(x) => datetime::format_date(*x, out),
-        Datum::Timestamp(x) => datetime::format_timestamp(*x, out),
+        Datum::Date(x) => datetime::format_date(*x, style, out),
+        Datum::Timestamp(x) => datetime::format_timestamp(*x, style, out),
         _ => write!(out, "{d:?}").unwrap_or(()),
     }
 }
@@ -325,13 +327,60 @@ fn make_int(kind: TypeKind, v: i64) -> Result<Datum> {
     })
 }
 
+/// The assignment cast of a non-null value to a column of type `to`.
+/// Differs from [`cast`] only for `varchar(n)`: Postgres's
+/// `varchar(.., isExplicit = false)` raises `22001` where a non-space
+/// follows the first `n` characters, and drops trailing spaces otherwise.
+/// `bpchar(.., isExplicit = false)` raises the same way for `char(n)`
+/// ("character(n)"): the `bpchar` port must extend this, not only `cast`.
+pub fn assign_cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
+    if to.is_varchar_n()
+        && let Some(n) = to.max_chars()
+        && let Datum::Text(s) = cast(d, SqlType::of(TypeKind::Varchar), env)?
+    {
+        return Ok(match varchar_excess(s.as_bytes(), n)? {
+            Some(cut) => Datum::Text(s[..cut].into()),
+            None => Datum::Text(s),
+        });
+    }
+    cast(d, to, env)
+}
+
+/// Where an assignment to `varchar(n)` cuts `b`, `None` when it fits;
+/// `22001` when a non-space follows the first `n` characters.
+pub fn varchar_excess(b: &[u8], n: i32) -> Result<Option<usize>> {
+    let Some(cut) = char_cut(b, n) else {
+        return Ok(None);
+    };
+    if b[cut..].iter().all(|&c| c == b' ') {
+        Ok(Some(cut))
+    } else {
+        Err(ExecError::new(
+            SqlState::StringDataRightTruncation,
+            format!("value too long for type character varying({n})"),
+        ))
+    }
+}
+
+/// The byte where UTF-8 `b`'s character after the first `n` starts, if
+/// it has more than `n`: Postgres's `pg_mbcharcliplen`.
+pub fn char_cut(b: &[u8], n: i32) -> Option<usize> {
+    let n = usize::try_from(n).unwrap_or(0);
+    if b.len() <= n {
+        return None;
+    }
+    // UTF-8 lead bytes start the characters.
+    let mut leads = b.iter().enumerate().filter(|&(_, &c)| c & 0xC0 != 0x80);
+    leads.nth(n).map(|(i, _)| i)
+}
+
 /// `CAST(d AS to)` for a non-null value.
-pub fn cast(d: &Datum, to: SqlType) -> Result<Datum> {
+pub fn cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
     let k = to.kind;
     let out = match (d, k) {
         (_, TypeKind::Text | TypeKind::Varchar) => {
             let mut s = String::new();
-            to_text(d, &mut s);
+            to_text(d, env.date_style, &mut s);
             if let Some(n) = to.max_chars()
                 && let Some((i, _)) = s.char_indices().nth(n as usize)
             {
@@ -340,7 +389,7 @@ pub fn cast(d: &Datum, to: SqlType) -> Result<Datum> {
             }
             Datum::Text(s.into())
         }
-        (Datum::Text(s), _) => parse(s, to)?,
+        (Datum::Text(s), _) => parse(s, to, env)?,
         (_, TypeKind::Int2 | TypeKind::Int4 | TypeKind::Int8) => match d {
             Datum::Float8(x) => {
                 let r = x.round_ties_even();
@@ -392,16 +441,27 @@ pub fn cast(d: &Datum, to: SqlType) -> Result<Datum> {
         }
         (Datum::Int4(x), TypeKind::Bool) => Datum::Bool(*x != 0),
         (Datum::Bool(_), TypeKind::Bool) => d.clone(),
-        (Datum::Date(x), TypeKind::Timestamp) => Datum::Timestamp(datetime::date_to_timestamp(*x)?),
+        (Datum::Date(x), TypeKind::Timestamp) => {
+            timestamp_typmod(datetime::date_to_timestamp(*x)?, to)?
+        }
         (Datum::Timestamp(x), TypeKind::Date) => Datum::Date(datetime::timestamp_to_date(*x)),
-        (Datum::Date(_), TypeKind::Date) | (Datum::Timestamp(_), TypeKind::Timestamp) => d.clone(),
+        (Datum::Timestamp(x), TypeKind::Timestamp) => timestamp_typmod(*x, to)?,
+        (Datum::Date(_), TypeKind::Date) => d.clone(),
         _ => return Err(ExecError::unsupported(format!("cast of {d:?} to {to}"))),
     };
     Ok(out)
 }
 
+/// A timestamp rounded to `to`'s precision, if it declares one.
+fn timestamp_typmod(t: i64, to: SqlType) -> Result<Datum> {
+    Ok(Datum::Timestamp(match to.time_precision() {
+        Some(p) => datetime::round_timestamp(t, p)?,
+        None => t,
+    }))
+}
+
 /// The type's input function on text.
-pub fn parse(s: &str, to: SqlType) -> Result<Datum> {
+pub fn parse(s: &str, to: SqlType, env: &Env<'_>) -> Result<Datum> {
     Ok(match to.kind {
         TypeKind::Bool => Datum::Bool(text::parse_bool(s)?),
         TypeKind::Int2 | TypeKind::Int4 | TypeKind::Int8 => {
@@ -415,8 +475,10 @@ pub fn parse(s: &str, to: SqlType) -> Result<Datum> {
                 None => n,
             })
         }
-        TypeKind::Date => Datum::Date(datetime::parse_date(s)?),
-        TypeKind::Timestamp => Datum::Timestamp(datetime::parse_timestamp(s)?),
+        TypeKind::Date => Datum::Date(datetime::parse_date(s, env.date_style, env.now)?),
+        TypeKind::Timestamp => {
+            timestamp_typmod(datetime::parse_timestamp(s, env.date_style, env.now)?, to)?
+        }
         _ => return Err(ExecError::unsupported(format!("input of type {to}"))),
     })
 }

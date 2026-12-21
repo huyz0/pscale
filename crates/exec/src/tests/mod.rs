@@ -57,6 +57,10 @@ fn typmods_match_postgres() {
     assert_eq!(SqlType::INT4.precision_scale(), None);
     assert_eq!(SqlType::varchar(10).to_string(), "character varying(10)");
     assert_eq!(SqlType::numeric(10, 2).to_string(), "numeric(10,2)");
+    assert_eq!(
+        SqlType::timestamp(2).to_string(),
+        "timestamp(2) without time zone"
+    );
     assert_eq!(SqlType::INT8.to_string(), "bigint");
 }
 
