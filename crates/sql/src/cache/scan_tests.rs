@@ -114,3 +114,18 @@ fn distinct_texts_hash_apart() {
         texts.iter().map(|t| scan(t).expect("scans").hash).collect();
     assert_eq!(hashes.len(), texts.len());
 }
+
+#[test]
+fn quoted_names_and_dots_scan_whole() {
+    // A doubled quote stays inside the name; the literal after it is found where it is.
+    for (text, at) in [
+        (r#"select "a""b", 1 from t"#, 15),
+        (r#"select """", 1 from t"#, 13),
+        (r#"select "t".a, 1 from t"#, 14),
+        ("select (t).a, 1 from t", 14),
+    ] {
+        let s = scan(text).unwrap_or_else(|| panic!("{text}"));
+        let starts: Vec<u32> = s.lits().iter().map(|l| l.start).collect();
+        assert_eq!(starts, vec![at], "{text}");
+    }
+}
