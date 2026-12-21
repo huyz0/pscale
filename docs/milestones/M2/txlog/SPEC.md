@@ -83,8 +83,7 @@ decisions OQ-10, OQ-12, OQ-35 and OQ-50.
   recovered automatically. A promise is bound to one recoverer and the record version it read:
   a survivor takes `adopt` and `install` only from the recoverer it last promised to, never
   after it has installed that epoch, and once it has adopted it refuses other promises of the
-  same epoch; a recoverer that loses its CAS to a version of the same epoch releases its
-  survivors' promises.
+  same epoch. A promise is never released: a survivor stays fenced until it installs an epoch.
 - AC-9: Bounds: a leader refuses proposals with a backpressure error once its uncommitted log
   passes `txlog.max_uncommitted_bytes` (a setting, 64 MiB default); an append message carries at
   most `txlog.max_append_bytes` (1 MiB); the in-memory log holds only entries above the purge
@@ -167,7 +166,9 @@ simulator event, each rule's planted failure and 1,000-seed harness runs bound i
 trace validation closes the gap between model and code. Padding each flush to 4 KiB costs NVMe
 write volume at low load (at most 4 KiB per flush); the flush rate counter shows it. The
 in-memory log holds every unpurged entry: until segments and checkpoints purge it, a long run
-grows to the cap and then refuses, which the bound test shows.
+grows to the cap and then refuses, which the bound test shows. A survivor that adopted for a
+recoverer which then lost its CAS stays fenced, so a group whose survivors all did so waits for
+the operator; a safe release (bound to the recoverer and record version) is a later change.
 
 ## Tasks
 

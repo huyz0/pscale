@@ -1407,10 +1407,9 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   overwrite a survivor the winner already installed, after the new leader committed on it. So a
   survivor takes `adopt` and `install` only from the recoverer it last promised to and never
   once it has installed that epoch, and after adopting it refuses other promises of that epoch.
-  A recoverer whose CAS fails against a record of the same epoch (a membership change won)
-  sends its survivors a release, which drops their promise back to their epoch; a newer epoch
-  on the record keeps them fenced, which is safe since the winner's survivors already block
-  every old-configuration quorum. The simulator's racing recoverers share survivors and a test
+  A promise is never released: a release must itself be bound to the recoverer and record
+  version, or it reopens the old configuration under a live recovery; until that change lands,
+  a survivor stays fenced until it installs an epoch. The simulator's racing recoverers share survivors and a test
   switch removes the binding.
 - **Log store blocks:** each flush pads to a 4 KiB boundary and the next starts on a fresh
   block; a synced block is never written again. Files are 64 MiB; at each new file every group's
