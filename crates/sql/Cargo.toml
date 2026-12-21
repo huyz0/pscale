@@ -8,6 +8,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+# The plan, expression and type definitions the planner lowers to (the executor part owns them).
+pscale-exec = { path = "../exec" }
 # Postgres 17's grammar (libpg_query 17-6.x). The 18.x line is Postgres 18's grammar (OQ-52).
 pg_query = "=6.2.1"
 # pg_query decodes its AST with prost, whose default 100-level limit refuses a 60-term `+`

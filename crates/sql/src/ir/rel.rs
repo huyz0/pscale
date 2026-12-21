@@ -138,6 +138,40 @@ impl Rel {
         }
     }
 
+    /// The direct inputs, mutably.
+    pub fn inputs_mut(&mut self) -> Vec<&mut Rel> {
+        match self {
+            Rel::Scan { .. } | Rel::Values { .. } => Vec::new(),
+            Rel::Filter { input, .. }
+            | Rel::Project { input, .. }
+            | Rel::Aggregate { input, .. }
+            | Rel::Sort { input, .. }
+            | Rel::Limit { input, .. } => vec![input],
+            Rel::Join { left, right, .. } => vec![left, right],
+        }
+    }
+
+    /// Every expression this node holds, mutably.
+    pub fn exprs_mut(&mut self) -> Vec<&mut Expr> {
+        match self {
+            Rel::Scan { .. } => Vec::new(),
+            Rel::Values { rows, .. } => rows.iter_mut().flatten().collect(),
+            Rel::Filter { pred, .. } => vec![pred],
+            Rel::Project { exprs, .. } => exprs.iter_mut().map(|(_, e)| e).collect(),
+            Rel::Join { on, .. } => on.iter_mut().collect(),
+            Rel::Aggregate { groups, aggs, .. } => groups
+                .iter_mut()
+                .map(|(_, e)| e)
+                .chain(
+                    aggs.iter_mut()
+                        .flat_map(|(_, a)| a.arg.iter_mut().chain(a.filter.iter_mut())),
+                )
+                .collect(),
+            Rel::Sort { keys, .. } => keys.iter_mut().map(|k| &mut k.expr).collect(),
+            Rel::Limit { limit, offset, .. } => limit.iter_mut().chain(offset.iter_mut()).collect(),
+        }
+    }
+
     /// Column ids read inside this relation that no relation inside it produces: its outer
     /// references.
     pub fn free_columns(&self, out: &mut Vec<ColId>) {

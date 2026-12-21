@@ -2,8 +2,9 @@
 //!
 //! `pg_query::parse` drops the error's cursor position, which Postgres reports and FR-W3 asks
 //! for, and offers no parser options (`standard_conforming_strings`). So this module calls
-//! `pg_query_parse_protobuf_opts`, which `pg_query` links in, with the layout of
-//! `libpg_query/pg_query.h` 17-6.x, and decodes the protobuf with `pg_query`'s own types.
+//! `csrc/parse.c`'s `pscale_sql_parse`, libpg_query's `pg_query_parse_protobuf_opts` with a
+//! linear-time packer, with the layout of `libpg_query/pg_query.h` 17-6.x, and decodes the
+//! protobuf with `pg_query`'s own types.
 
 use std::ffi::{CStr, CString, c_char, c_int};
 
@@ -49,10 +50,14 @@ const DISABLE_STANDARD_CONFORMING_STRINGS: c_int = 32;
 
 #[allow(unsafe_code)]
 unsafe extern "C" {
+    /// libpg_query's own parse and pack, which the tests compare `pscale_sql_parse` with.
+    #[cfg(test)]
     fn pg_query_parse_protobuf_opts(
         input: *const c_char,
         parser_options: c_int,
     ) -> PgQueryProtobufParseResult;
+    /// `csrc/parse.c`: `pg_query_parse_protobuf_opts` with a linear-time packer.
+    fn pscale_sql_parse(input: *const c_char, parser_options: c_int) -> PgQueryProtobufParseResult;
     fn pg_query_free_protobuf_parse_result(result: PgQueryProtobufParseResult);
     /// `csrc/scan.c`: `pg_query_scan` under the given `standard_conforming_strings`.
     fn pscale_sql_scan(input: *const c_char, scs: bool) -> PgQueryScanResult;
@@ -113,9 +118,10 @@ pub(crate) fn parse(sql: &str, standard_conforming_strings: bool) -> Result<Pars
     };
     // SAFETY: `input` is a NUL-terminated string that outlives the call; the function only
     // reads it and returns an owned result that is freed below exactly once.
-    let result = unsafe { pg_query_parse_protobuf_opts(input.as_ptr(), options) };
+    let result = unsafe { pscale_sql_parse(input.as_ptr(), options) };
     let outcome = read(&result);
-    // SAFETY: `result` came from `pg_query_parse_protobuf_opts` and is not used after this.
+    // SAFETY: `result` came from `pscale_sql_parse`, which allocates as
+    // `pg_query_parse_protobuf_opts` does, and is not used after this.
     unsafe { pg_query_free_protobuf_parse_result(result) };
     outcome
 }
@@ -175,6 +181,69 @@ fn read(result: &PgQueryProtobufParseResult) -> Result<ParseResult, RawError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The packed parse tree of `sql` from libpg_query's packer or this crate's.
+    #[allow(unsafe_code)]
+    fn bytes(sql: &str, ours: bool) -> Option<Vec<u8>> {
+        let input = CString::new(sql).ok()?;
+        let result = if ours {
+            // SAFETY: as in `parse`.
+            unsafe { pscale_sql_parse(input.as_ptr(), 0) }
+        } else {
+            // SAFETY: as in `parse`.
+            unsafe { pg_query_parse_protobuf_opts(input.as_ptr(), 0) }
+        };
+        let out = (result.error.is_null() && !result.parse_tree.data.is_null()).then(|| {
+            // SAFETY: as in `read`.
+            unsafe {
+                std::slice::from_raw_parts(
+                    result.parse_tree.data.cast::<u8>().cast_const(),
+                    result.parse_tree.len,
+                )
+            }
+            .to_vec()
+        });
+        // SAFETY: the result is freed once and not used after.
+        unsafe { pg_query_free_protobuf_parse_result(result) };
+        out
+    }
+
+    /// The linear packer writes libpg_query's bytes exactly, for every statement of every
+    /// corpus (the ported regression suite's included) but the depth corpus, whose nesting
+    /// needs the documented parse stack; the depth oracle runs it through this packer there.
+    #[test]
+    fn packer_writes_libpg_querys_bytes() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/oracle");
+        let mut files: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .chain(std::fs::read_dir(dir.join("regress")).unwrap())
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().is_some_and(|x| x == "sql"))
+            .filter(|p| p.file_name().is_some_and(|n| n != "depth.sql"))
+            .collect();
+        files.sort();
+        let (mut same, mut rejected) = (0, 0);
+        for f in files {
+            let text = std::fs::read_to_string(&f).unwrap();
+            for sql in text
+                .split("\n--#")
+                .map(|s| s.split_once('\n').map_or(s, |(_, b)| b))
+            {
+                match (bytes(sql, true), bytes(sql, false)) {
+                    (Some(a), Some(b)) => {
+                        assert!(a == b, "{}: {sql}", f.display());
+                        same += 1;
+                    }
+                    (None, None) => rejected += 1,
+                    _ => panic!("{}: one packer failed: {sql}", f.display()),
+                }
+            }
+        }
+        assert!(
+            same > 5_000,
+            "{same} statements compared, {rejected} rejected"
+        );
+    }
 
     #[test]
     fn parses_and_reports_cursor_positions() {

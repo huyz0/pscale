@@ -38,6 +38,7 @@ use corpus::{Corpus, differences, load, masks, oracle_dir, sections};
 struct Report {
     checked: usize,
     deferred: usize,
+    planned: usize,
     refused: BTreeMap<String, usize>,
     failures: Vec<String>,
 }
@@ -62,8 +63,9 @@ impl Report {
         }
         // Shown with --nocapture, and in the failure.
         let summary = format!(
-            "{label}: {} checked, {} literal conversions deferred to execution, {} refused (0A000), {} failed",
+            "{label}: {} checked, {} planned and validated, {} literal conversions deferred to execution, {} refused (0A000), {} failed",
             self.checked,
+            self.planned,
             self.deferred,
             self.refused.values().sum::<usize>(),
             failures.len()
@@ -208,7 +210,36 @@ fn check_describe(r: &mut Report, c: &Corpus, case: &Value) {
                     format!("describes as {got:?}, Postgres {want:?}"),
                 );
             }
+            check_plan(r, c, sql, &b, &got.0);
         }
+    }
+}
+
+/// AC-44: a statement that plans yields a plan whose every expression type-checks against its
+/// input and whose output types are the described ones. Planning may refuse (`0A000`) or raise
+/// a fold error as Postgres does at plan time, never an internal error.
+fn check_plan(r: &mut Report, c: &Corpus, sql: &str, b: &Bound, described: &[(String, u32, i32)]) {
+    match pscale_sql::plan::plan(b) {
+        Err(e) if e.code.as_str() == "XX000" => {
+            r.fail(c.name, sql, format!("planning failed: {}", e.message))
+        }
+        Err(_) => {}
+        Ok(q) => match q.schema() {
+            Err(e) => r.fail(c.name, sql, format!("plan does not validate: {e:?}")),
+            Ok(fields) => {
+                r.planned += 1;
+                let planned: Vec<(u32, i32)> =
+                    fields.iter().map(|f| (f.ty.oid(), f.ty.typmod)).collect();
+                let want: Vec<(u32, i32)> = described.iter().map(|d| (d.1, d.2)).collect();
+                if planned != want {
+                    r.fail(
+                        c.name,
+                        sql,
+                        format!("plan outputs {planned:?}, described {want:?}"),
+                    );
+                }
+            }
+        },
     }
 }
 

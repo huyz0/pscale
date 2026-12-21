@@ -187,6 +187,14 @@ pub enum Expr {
         /// Its result type.
         ty: SqlType,
     },
+    /// The value of an uncorrelated scalar subquery the planner computes once, before any
+    /// row is read: the index of its init value.
+    Init {
+        /// The index.
+        index: usize,
+        /// Its type.
+        ty: SqlType,
+    },
     /// A subquery used as a value.
     Subquery {
         /// The form.
@@ -276,6 +284,7 @@ impl Expr {
             | Expr::Coalesce { ty, .. }
             | Expr::NullIf { ty, .. }
             | Expr::Agg { ty, .. }
+            | Expr::Init { ty, .. }
             | Expr::Subquery { ty, .. } => *ty,
             Expr::And(_)
             | Expr::Or(_)
@@ -297,9 +306,11 @@ impl Expr {
     /// The direct sub-expressions.
     pub fn children(&self) -> Box<dyn Iterator<Item = &Expr> + '_> {
         match self {
-            Expr::Col { .. } | Expr::Const { .. } | Expr::Param { .. } | Expr::Agg { .. } => {
-                Box::new(std::iter::empty())
-            }
+            Expr::Col { .. }
+            | Expr::Const { .. }
+            | Expr::Param { .. }
+            | Expr::Agg { .. }
+            | Expr::Init { .. } => Box::new(std::iter::empty()),
             Expr::Cast { arg, .. }
             | Expr::Not(arg)
             | Expr::IsNull { arg, .. }
@@ -330,9 +341,11 @@ impl Expr {
     /// Mutable access to the direct sub-expressions.
     pub fn children_mut(&mut self) -> Vec<&mut Expr> {
         match self {
-            Expr::Col { .. } | Expr::Const { .. } | Expr::Param { .. } | Expr::Agg { .. } => {
-                Vec::new()
-            }
+            Expr::Col { .. }
+            | Expr::Const { .. }
+            | Expr::Param { .. }
+            | Expr::Agg { .. }
+            | Expr::Init { .. } => Vec::new(),
             Expr::Cast { arg, .. }
             | Expr::Not(arg)
             | Expr::IsNull { arg, .. }

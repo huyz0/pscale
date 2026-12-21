@@ -247,4 +247,31 @@ mod tests {
             Some(vec![0, 1])
         );
     }
+
+    #[test]
+    fn schemas_unnamed_indexes_and_failures() {
+        let mut c = MemCatalog::new();
+        c.apply_ddl(
+            "CREATE TABLE s.t (a serial UNIQUE, b bigserial CHECK (b > 0), c pg_catalog.int4, d float(10));
+             CREATE INDEX ON s.t (c);",
+        )
+        .unwrap();
+        let t = c.table("s", "t").unwrap();
+        assert_eq!(t.indexes[0].name, "t_idx0");
+        assert_eq!(t.indexes[0].columns, vec![2]);
+        let code = |sql: &str| {
+            MemCatalog::new()
+                .apply_ddl(sql)
+                .expect_err(sql)
+                .code
+                .as_str()
+                .to_string()
+        };
+        assert_eq!(code("CREATE TABLE t (a int, PRIMARY KEY (z))"), "42703");
+        assert_eq!(code("CREATE INDEX i ON missing (a)"), "42P01");
+        assert_eq!(
+            code("CREATE TABLE t (a int); CREATE INDEX i ON t (z)"),
+            "42703"
+        );
+    }
 }

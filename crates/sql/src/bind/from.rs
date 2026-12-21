@@ -346,13 +346,7 @@ impl Binder<'_> {
                 let ty = self.common_type(&[le.clone(), re.clone()], "JOIN/USING", -1)?;
                 conds.push(self.make_op("=", Some(le), re, -1)?);
                 let mut shown = if kind == JoinKind::Right { r } else { l };
-                if shown.ty != ty {
-                    let from = Expr::Col {
-                        id: shown.id,
-                        ty: shown.ty,
-                    };
-                    let e = self.coerce_implicit(from, ty, -1)?;
-                    let id = self.new_col("", &shown.name);
+                if let Some((id, e)) = self.merged_join_col(&shown, ty)? {
                     merged.push((id, e));
                     shown = ScopeCol {
                         name: shown.name,
