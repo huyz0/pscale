@@ -15,6 +15,8 @@ mod subquery;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_paths;
+#[cfg(test)]
 mod tests_rewrite;
 
 use pscale_exec::expr::Expr as X;
