@@ -2,3 +2,9 @@ pscale
 Copyright 2026 The pscale Authors
 
 This product is licensed under the Apache License, Version 2.0.
+
+crates/exec/tests/regress/pg17/ holds regression test files copied from
+PostgreSQL 17 (src/test/regress), under the PostgreSQL License:
+Portions Copyright (c) 1996-2026, PostgreSQL Global Development Group.
+Portions Copyright (c) 1994, The Regents of the University of California.
+See crates/exec/tests/regress/pg17/README.md for the full licence text.
