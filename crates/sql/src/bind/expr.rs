@@ -20,8 +20,7 @@ impl Binder<'_> {
         self.depth += 1;
         if self.depth > super::MAX_DEPTH {
             self.depth -= 1;
-            return Err(SqlError::new(SqlState::STATEMENT_TOO_COMPLEX, "stack depth limit exceeded")
-                .with_hint("Increase the configuration parameter \"max_stack_depth\" (currently 2048kB), after ensuring the platform's stack depth limit is adequate."));
+            return Err(SqlError::stack_depth());
         }
         let r = self.expr_inner(n);
         self.depth -= 1;
@@ -36,6 +35,9 @@ impl Binder<'_> {
             N::AConst(c) => self.constant(c),
             N::ColumnRef(c) => self.column_ref(c),
             N::ParamRef(p) => {
+                // Postgres allows numbers up to MaxAllocSize / 4 here, so `$70000` alone fails
+                // there with 42P18 at the end; the protocol binds at most 65,535 parameters, and
+                // a higher number would size the parameter list by the text, so it is 42P02 here.
                 if p.number < 1 || p.number > 65_535 {
                     return Err(self.err_at(
                         SqlState::UNDEFINED_PARAMETER,

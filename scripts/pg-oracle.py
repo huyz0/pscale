@@ -274,6 +274,11 @@ def depth(path):
         "select " + nest(100000, "(", ")"),
         "select " + nest(5000, "abs(", ")"),
         "select " + nest(3000, "(select ", ")"),
+        "select " + " + ".join(["1"] * 5000),
+        "select " + " + ".join(["1"] * 10000),
+        "select 1" + "::int" * 19999,
+        "select " + nest(3300, "(select ", ")"),
+        "select " + nest(4900, "abs(", ")"),
     ]
     path.write_text("--# nosetup\n" + "".join(f"--# describe\n{s}\n" for s in stmts))
     print(f"pg-oracle: {path.relative_to(ROOT)}: {len(stmts)} statements")

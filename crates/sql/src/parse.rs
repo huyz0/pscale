@@ -32,8 +32,12 @@ fn grammar_code(message: &str) -> SqlState {
 
 /// Parses `sql` into its statements.
 pub fn parse(sql: &str, standard_conforming_strings: bool) -> SqlResult<Vec<RawStmt>> {
+    if crate::chain::too_long(sql, standard_conforming_strings) {
+        return Err(SqlError::stack_depth());
+    }
     match ffi::parse(sql, standard_conforming_strings) {
         Ok(r) => Ok(r.stmts),
+        Err(e) if e.too_deep => Err(SqlError::stack_depth()),
         Err(e) => Err(SqlError {
             code: grammar_code(&e.message),
             position: u32::try_from(e.cursorpos).ok().filter(|p| *p > 0),
@@ -59,5 +63,18 @@ mod tests {
             grammar_code("frame start cannot be UNBOUNDED FOLLOWING"),
             SqlState(*b"42P20")
         );
+    }
+
+    #[test]
+    fn chains_past_the_bound_are_refused_unparsed() {
+        // Postgres refuses past about 8,200 terms; libpg_query would overflow the stack in C
+        // serialising a million, so the text bound must answer first.
+        let e = parse(
+            &format!("select {}", vec!["1"; 1_000_000].join(" + ")),
+            true,
+        )
+        .unwrap_err();
+        assert_eq!(e.code, SqlState(*b"54001"));
+        assert_eq!(e.message, "stack depth limit exceeded");
     }
 }

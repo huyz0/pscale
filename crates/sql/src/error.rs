@@ -110,7 +110,14 @@ impl SqlError {
         e
     }
 
-    /// Adds a hint.
+    /// Postgres's `54001` for a statement nested past what the stack allows.
+    pub fn stack_depth() -> Self {
+        SqlError::new(SqlState::STATEMENT_TOO_COMPLEX, "stack depth limit exceeded").with_hint(
+            "Increase the configuration parameter \"max_stack_depth\" (currently 2048kB), after ensuring the platform's stack depth limit is adequate.",
+        )
+    }
+
+    /// Adds Postgres's hint line.
     pub fn with_hint(mut self, hint: impl Into<String>) -> Self {
         self.hint = Some(hint.into());
         self

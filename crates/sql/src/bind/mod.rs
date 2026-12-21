@@ -215,9 +215,11 @@ pub(crate) struct Binder<'a> {
     pub pending: Option<SqlError>,
 }
 
-/// The deepest expression nesting bound before `54001`: past the grammar's own limit, so only
-/// a statement built without the grammar meets it, inside [`crate::STACK_BYTES`].
-pub const MAX_DEPTH: u32 = 10_000;
+/// The deepest expression nesting bound before `54001`. Postgres's analyser refuses a `+` chain
+/// between 8,164 and 8,203 terms on its default `max_stack_depth` and accepts 3,300 nested
+/// subqueries and `abs` nested 4,900 deep; this sits just under the chain limit, above what the
+/// others need, and inside [`crate::STACK_BYTES`].
+pub const MAX_DEPTH: u32 = 8_000;
 
 /// Binds one parsed statement. `param_types` declares `$1..` (zero for unknown), as a
 /// protocol `Parse` message does; the rest are inferred.
@@ -256,7 +258,7 @@ pub fn bind(
         N::InsertStmt(s) => b.insert(s)?,
         N::UpdateStmt(s) => b.update(s)?,
         N::DeleteStmt(s) => b.delete(s)?,
-        other => return Err(SqlError::unsupported(&statement_name(other))),
+        other => return Err(SqlError::unsupported(statement_name(other))),
     };
     let params = b.finish_params()?;
     if let Some(e) = b.pending {
@@ -269,11 +271,31 @@ pub fn bind(
     })
 }
 
-/// Postgres's name for a statement kind, as its command tag gives it.
-fn statement_name(node: &N) -> String {
-    let dbg = format!("{node:?}");
-    let kind = dbg.split('(').next().unwrap_or("statement");
-    kind.trim_end_matches("Stmt").to_string()
+/// Postgres's command tag for a statement kind the binder does not take (`cmdtaglist.h`).
+fn statement_name(node: &N) -> &'static str {
+    match node {
+        N::MergeStmt(_) => "MERGE",
+        N::CreateStmt(_) => "CREATE TABLE",
+        N::CreateTableAsStmt(_) => "CREATE TABLE AS",
+        N::IndexStmt(_) => "CREATE INDEX",
+        N::ViewStmt(_) => "CREATE VIEW",
+        N::DropStmt(_) => "DROP",
+        N::AlterTableStmt(_) => "ALTER TABLE",
+        N::TruncateStmt(_) => "TRUNCATE TABLE",
+        N::TransactionStmt(_) => "transaction control",
+        N::VariableSetStmt(_) => "SET",
+        N::VariableShowStmt(_) => "SHOW",
+        N::ExplainStmt(_) => "EXPLAIN",
+        N::CopyStmt(_) => "COPY",
+        N::PrepareStmt(_) => "PREPARE",
+        N::ExecuteStmt(_) => "EXECUTE",
+        N::DeallocateStmt(_) => "DEALLOCATE",
+        N::CallStmt(_) => "CALL",
+        N::DoStmt(_) => "DO",
+        N::LockStmt(_) => "LOCK TABLE",
+        N::VacuumStmt(_) => "VACUUM",
+        _ => "this statement",
+    }
 }
 
 impl Binder<'_> {

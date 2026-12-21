@@ -55,6 +55,8 @@ pub(crate) struct RawError {
     pub message: String,
     /// Postgres's 1-based character position, 0 when none.
     pub cursorpos: i32,
+    /// The tree nests deeper than [`crate::MAX_TREE_DEPTH`]: Postgres's `54001`.
+    pub too_deep: bool,
 }
 
 /// Parses `sql` with Postgres 17's grammar into `pg_query`'s protobuf AST.
@@ -64,6 +66,7 @@ pub(crate) fn parse(sql: &str, standard_conforming_strings: bool) -> Result<Pars
         // Postgres's own message for a NUL in the text (pq_getmsgstring is stricter still).
         message: "invalid byte sequence for encoding \"UTF8\": 0x00".to_string(),
         cursorpos: i32::try_from(sql[..e.nul_position()].chars().count() + 1).unwrap_or(0),
+        too_deep: false,
     })?;
     let options = if standard_conforming_strings {
         0
@@ -97,6 +100,7 @@ fn read(result: &PgQueryProtobufParseResult) -> Result<ParseResult, RawError> {
         return Err(RawError {
             message,
             cursorpos: error.cursorpos,
+            too_deep: false,
         });
     }
     let data = result.parse_tree.data.cast::<u8>().cast_const();
@@ -107,9 +111,18 @@ fn read(result: &PgQueryProtobufParseResult) -> Result<ParseResult, RawError> {
         // valid until it is freed; the slice does not outlive this function.
         unsafe { std::slice::from_raw_parts(data, result.parse_tree.len) }
     };
+    // Decoding recurses once per nested message: measure first, without recursion.
+    if crate::depth::exceeds(bytes, crate::MAX_TREE_DEPTH) {
+        return Err(RawError {
+            message: "stack depth limit exceeded".to_string(),
+            cursorpos: 0,
+            too_deep: true,
+        });
+    }
     ParseResult::decode(bytes).map_err(|e| RawError {
         message: format!("could not decode the parse tree: {e}"),
         cursorpos: 0,
+        too_deep: false,
     })
 }
 

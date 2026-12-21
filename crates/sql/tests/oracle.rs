@@ -3,13 +3,19 @@
 //!
 //! A fixture holds the hash of the corpus it was recorded from, so an edited corpus with an old
 //! fixture fails here until it is re-recorded. Errors Postgres raises while converting a
-//! literal at parse analysis (class 22) are raised here at execution start (OQ-52); the binder
-//! must accept those statements, and the result oracle checks the error itself.
+//! literal at parse analysis are raised here at execution start (OQ-52): for the codes in
+//! [`DEFERRED`] the binder must accept the statement, and the result oracle checks the error
+//! itself. Every other code, class 22 included, must match here.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
+
+/// The literal-conversion errors Postgres raises at parse analysis and pscale at execution
+/// start: invalid text representation, out of range, invalid datetime format, datetime field
+/// out of range.
+const DEFERRED: [&str; 4] = ["22P02", "22003", "22007", "22008"];
 
 use pscale_sql::ir::{Expr, Rel};
 use pscale_sql::{Bound, MemCatalog, Settings, SqlError, Statement, bind_sql};
@@ -185,7 +191,7 @@ fn check_error(
     got: &SqlError,
     want: Option<(&str, &str, Option<u64>)>,
 ) {
-    let pg_rejects = want.is_some_and(|(code, _, _)| !code.starts_with("22"));
+    let pg_rejects = want.is_some_and(|(code, _, _)| !DEFERRED.contains(&code));
     if got.code.as_str() == "0A000" && !pg_rejects {
         let feature = got
             .message
@@ -242,7 +248,7 @@ fn check_describe(r: &mut Report, c: &Corpus, case: &Value) {
         return;
     }
     match (bind(c, sql), want) {
-        (Ok(_), Some((code, _, _))) if code.starts_with("22") => r.deferred += 1,
+        (Ok(_), Some((code, _, _))) if DEFERRED.contains(&code) => r.deferred += 1,
         (Ok(b), Some((code, m, _))) => r.fail(
             c.name,
             sql,
