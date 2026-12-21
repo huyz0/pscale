@@ -98,3 +98,23 @@ fn integer_literals_are_values_and_others_cast_from_text() {
     let x = literal(&Value::Str("ab".into()), SqlType::with_typmod(1043, 7)).expect("lowers");
     assert!(matches!(x, X::Cast { .. }), "{x:?}");
 }
+
+#[test]
+fn an_equality_hashes_whichever_side_each_column_is_written() {
+    for sql in [
+        "select a, y from t join u on a = x",
+        "select a, y from t join u on x = a",
+    ] {
+        for order in [vec![0, 1], vec![1, 0]] {
+            let settings = PlanSettings {
+                join_order: Some(order.clone()),
+                ..PlanSettings::default()
+            };
+            let p = body(sql, settings);
+            assert!(
+                matches!(&p, P::HashJoin { keys, residual: None, .. } if keys.len() == 1),
+                "{sql} {order:?}: {p:?}"
+            );
+        }
+    }
+}
