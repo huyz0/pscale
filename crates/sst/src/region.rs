@@ -15,28 +15,43 @@ const ENTRY: usize = 16;
 /// The largest region page: a 64 KiB region whose partitions decompress past this is refused.
 pub const MAX_PAGE: usize = 16 * 1024 * 1024;
 
-/// Builds a region page from `(object offset, plaintext)` pairs in offset order, refusing one
-/// over [`MAX_PAGE`].
-pub fn encode(parts: &[(u64, &[u8])]) -> Result<Vec<u8>> {
-    let head = 4 + parts.len() * ENTRY;
-    let total = parts
+/// The length of a region page holding parts of these `(object offset, decoded length)`, in
+/// offset order with the section last; refuses one over [`MAX_PAGE`].
+pub fn layout(parts: &[(u64, usize)]) -> Result<usize> {
+    parts
         .iter()
-        .try_fold(head, |t, p| t.checked_add(p.1.len()))
+        .try_fold(4 + parts.len() * ENTRY, |t, p| t.checked_add(p.1))
         .filter(|&t| t <= MAX_PAGE)
         .ok_or(Error::TooLarge(
             "a metadata region that decodes past 16 MiB",
-        ))?;
-    let mut out = Vec::with_capacity(total);
-    out.extend_from_slice(&(parts.len() as u32).to_le_bytes());
+        ))
+}
+
+/// Writes the page's head for `parts` (as [`layout`] sized it) into `dst`; returns where the
+/// first payload goes. The payloads follow, in order, back to back.
+pub fn write_head(dst: &mut [u8], parts: &[(u64, usize)]) -> usize {
+    let head = 4 + parts.len() * ENTRY;
+    dst[..4].copy_from_slice(&(parts.len() as u32).to_le_bytes());
     let mut at = head as u32;
-    for (off, p) in parts {
-        out.extend_from_slice(&off.to_le_bytes());
-        out.extend_from_slice(&at.to_le_bytes());
-        out.extend_from_slice(&(p.len() as u32).to_le_bytes());
-        at += p.len() as u32;
+    for (i, (off, len)) in parts.iter().enumerate() {
+        let e = &mut dst[4 + i * ENTRY..4 + (i + 1) * ENTRY];
+        e[..8].copy_from_slice(&off.to_le_bytes());
+        e[8..12].copy_from_slice(&at.to_le_bytes());
+        e[12..].copy_from_slice(&(*len as u32).to_le_bytes());
+        at += *len as u32;
     }
+    head
+}
+
+/// Builds a region page from `(object offset, plaintext)` pairs in offset order, refusing one
+/// over [`MAX_PAGE`].
+pub fn encode(parts: &[(u64, &[u8])]) -> Result<Vec<u8>> {
+    let sizes: Vec<(u64, usize)> = parts.iter().map(|(o, p)| (*o, p.len())).collect();
+    let mut out = vec![0u8; layout(&sizes)?];
+    let mut at = write_head(&mut out, &sizes);
     for (_, p) in parts {
-        out.extend_from_slice(p);
+        out[at..at + p.len()].copy_from_slice(p);
+        at += p.len();
     }
     Ok(out)
 }

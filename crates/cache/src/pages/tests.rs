@@ -337,3 +337,28 @@ fn random_allocs_and_frees_never_overlap_and_coalesce_back_whole() {
     }
     assert_eq!(arena.free_runs(), vec![(0, PAGES)]);
 }
+
+#[test]
+fn a_kept_scratch_survives_the_blocks_allocation_and_goes_with_the_sink() {
+    let p = pages(8 * PAGE);
+    let t = p.begin(1);
+    let mut sink = PageSink::new(&p, &t).at(4096);
+    assert_eq!(sink.offset(), 4096);
+    {
+        let (out, scratch) = sink.alloc_keeping_scratch(3).expect("no scratch yet");
+        assert_eq!((out.len(), scratch.len()), (3, 0));
+    }
+    sink.scratch(10)
+        .expect("scratch")
+        .copy_from_slice(b"ciphertext");
+    sink.scratch(5)
+        .expect("asking again replaces")
+        .copy_from_slice(b"plain");
+    assert_eq!(p.used_bytes(), 2 * PAGE, "the replaced scratch was freed");
+    let (out, scratch) = sink.alloc_keeping_scratch(5).expect("both");
+    assert_eq!(scratch, b"plain", "the scratch is as it was left");
+    out.copy_from_slice(scratch);
+    let b = sink.finish().expect("finish");
+    assert_eq!(&b[..], b"plain");
+    assert_eq!(p.used_bytes(), PAGE, "the scratch went with the sink");
+}

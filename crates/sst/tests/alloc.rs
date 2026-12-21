@@ -153,3 +153,69 @@ fn a_point_read_allocates_a_small_constant() {
     }
     assert!(most <= 4, "{most} allocations in one point read");
 }
+
+/// AC-32, AC-33: a warm point read through `pscale-cache` (every section a managed-page hit)
+/// allocates a small constant too: the reader's, plus the executor's waker.
+#[test]
+fn a_cached_point_read_allocates_a_small_constant() {
+    use pscale_blob::{Blob, BlobSettings, MemStore, ObjectKey, VirtualTime, block_on};
+    use pscale_cache::{Cache, CacheClass, CacheSettings, PageLock, PageSettings};
+    use std::sync::Arc;
+    let mut w = SstWriter::new(
+        Vec::new(),
+        WriterOptions::default(),
+        NoZones,
+        SST_ID,
+        keys(),
+    )
+    .unwrap();
+    let probes: Vec<Vec<u8>> = (0..50_000u32)
+        .map(|i| key(DB, format!("t0001/{i:010}").as_bytes()))
+        .collect();
+    for k in &probes {
+        w.add(EntryRef {
+            key: k,
+            ts: 5,
+            kind: Kind::Put,
+            value: &[1; 150],
+        })
+        .unwrap();
+    }
+    let (meta, bytes) = w.finish().unwrap();
+    let time = VirtualTime::new();
+    let store = MemStore::new(Arc::new(time.clone()), 3);
+    let name = ObjectKey::new("c1/b1/sst/0001").unwrap();
+    store.poke(&name, bytes::Bytes::from(bytes));
+    let blob = Blob::new(
+        Arc::new(store),
+        Arc::new(time.clone()),
+        BlobSettings::default(),
+        9,
+    );
+    let settings = CacheSettings {
+        ram_data_bytes: 32 << 20,
+        ram_meta_bytes: 32 << 20,
+        ram_shards: 4,
+        pages: PageSettings {
+            arena_bytes: 64 << 20,
+            overflow_bytes: 0,
+            lock: PageLock::AllowUnlocked,
+        },
+        ..CacheSettings::default()
+    };
+    let cache = Cache::new(blob, None, &settings).unwrap();
+    let obj = cache.object(name, None, CacheClass::Data);
+    let sst = pscale_sst::Sst::new(&meta, keys());
+    let sample: Vec<&Vec<u8>> = probes.iter().step_by(997).collect();
+    for k in &sample {
+        block_on(&time, sst.get(&obj, k, 9)).unwrap();
+    }
+    let mut most = 0;
+    for k in &sample {
+        let before = allocs();
+        let got = block_on(&time, sst.get(&obj, k, 9)).unwrap();
+        most = most.max(allocs() - before);
+        assert!(matches!(got, pscale_sst::Lookup::Found { .. }));
+    }
+    assert!(most <= 4, "{most} allocations in one cached point read");
+}

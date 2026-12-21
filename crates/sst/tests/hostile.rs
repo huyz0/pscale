@@ -7,6 +7,7 @@ mod common;
 use bytes::Bytes;
 use common::*;
 use pscale_sst::codec::{Codec, put_varint};
+use pscale_sst::crypt::{Place, SectionKind, seal_section};
 use pscale_sst::entry::MAX_KEY;
 use pscale_sst::index::Handle;
 use pscale_sst::manifest::SstSet;
@@ -16,7 +17,8 @@ use pscale_sst::reader;
 use pscale_sst::scan::{Scan, ScanSpec};
 use pscale_sst::zone::NoZones;
 use pscale_sst::{
-    EntryRef, Error, KeyRange, Kind, RangeTombstone, Sst, SstWriter, Uncached, WriterOptions,
+    EntryRef, Error, KeyRange, Keyring, Kind, RangeTombstone, Sst, SstWriter, Uncached,
+    WriterOptions,
 };
 
 /// An object of `len` bytes ending in a footer that names `top` and claims `object_len`.
@@ -344,4 +346,68 @@ fn a_directory_that_disagrees_with_its_footer_or_is_huge_is_refused() {
     ));
     let sst = Sst::new(&m, keys());
     assert!(format!("{sst:?}").contains("sst_id"));
+}
+
+/// The last database's section resealed (under its own key, so every CRC and tag passes) as
+/// `edit` makes it: the object with those bytes in place, and the directory naming their length.
+fn resealed(edit: impl Fn(&mut DbSection) -> (Vec<u8>, Codec)) -> (SstMeta, Bytes) {
+    let (mut m, bytes) = three();
+    let i = m.dbs.len() - 1;
+    let row = m.dbs[i].clone();
+    let sh = row.section();
+    let mut sec = section_of(&m, &bytes, keys(), row.db_id);
+    let (payload, codec) = edit(&mut sec);
+    let cipher = keys()
+        .sst_cipher(row.db_id, row.key_version, m.sst_id)
+        .unwrap();
+    let place = Place {
+        sst_id: m.sst_id,
+        db_id: row.db_id,
+        key_version: row.key_version,
+        kind: SectionKind::Database,
+        offset: sh.offset,
+    };
+    let mut sealed = Vec::new();
+    seal_section(
+        &mut sealed,
+        &payload,
+        codec,
+        &mut Vec::new(),
+        &*cipher,
+        &place,
+        None,
+    )
+    .unwrap();
+    let start = sh.offset as usize;
+    let mut v = bytes[..start].to_vec();
+    v.extend_from_slice(&sealed);
+    v.extend_from_slice(&bytes[start + sh.len as usize..]);
+    let grown = sealed.len() as u32;
+    m.dbs[i].meta_len = m.dbs[i].meta_len - sh.len + grown;
+    m.dbs[i].section_len = grown;
+    (m, Bytes::from(v))
+}
+
+#[test]
+fn a_compressed_or_overlapping_database_section_is_refused() {
+    let get = |m: &SstMeta, b: &Bytes| {
+        let k = key(m.dbs.last().unwrap().db_id, b"01200");
+        pollster::block_on(Sst::new(m, keys()).get(&mem(b), &k, 9))
+    };
+    let (m, b) = resealed(|s| {
+        let mut p = Vec::new();
+        s.encode(&mut p);
+        (p, Codec::None)
+    });
+    assert!(m.dbs.last().unwrap().is_small());
+    assert!(get(&m, &b).is_ok(), "the control reseal reads");
+    let (m, b) = resealed(|_| (vec![0; 4096], Codec::Lz4));
+    assert!(matches!(get(&m, &b), Err(Error::Corrupt(_))), "compressed");
+    let (m, b) = resealed(|s| {
+        s.index[1].handle = s.index[0].handle;
+        let mut p = Vec::new();
+        s.encode(&mut p);
+        (p, Codec::None)
+    });
+    assert!(matches!(get(&m, &b), Err(Error::Corrupt(_))), "overlapping");
 }

@@ -5,14 +5,15 @@
 
 use crate::block::Block;
 use crate::bound::db_of;
-use crate::crypt::{Keyring, Place, SectionKind, open_section};
+use crate::crypt::{Keyring, SectionKind};
+use crate::decode::{database_decoder, raw, region_decoder, section_decoder};
 use crate::entry::{KeyRange, Kind, MAX_KEY, MAX_VALUE};
 use crate::error::{Error, Result};
 use crate::index::{Handle, PartitionView};
-use crate::meta::{self, DbRow, DbSection, FOOTER_LEN, MAX_TOP_INDEX, OPEN_SUFFIX, SstMeta};
-use crate::region::{self, RegionView};
+use crate::meta::{self, DbRow, FOOTER_LEN, MAX_TOP_INDEX, OPEN_SUFFIX, SstMeta};
+use crate::region::RegionView;
 use crate::ribbon::{self, Filter};
-use crate::section::{self, SectionView};
+use crate::section::SectionView;
 use crate::source::Sections;
 use bytes::Bytes;
 
@@ -73,7 +74,6 @@ pub async fn open<S: Sections>(src: &S, keys: &dyn Keyring, sst_id: u128) -> Res
     let m = match at.and_then(|a| tail.get(a..a + dir.len as usize)) {
         Some(env) => SstMeta::open_directory(env, keys)?,
         None => {
-            let raw = |_: Handle, env: &[u8]| Ok(env.to_vec());
             let page = src.pages(0, &[dir], &raw).await?;
             SstMeta::open_directory(page[0].as_ref(), keys)?
         }
@@ -87,87 +87,6 @@ pub async fn open<S: Sections>(src: &S, keys: &dyn Keyring, sst_id: u128) -> Res
         ));
     }
     Ok(m)
-}
-
-/// The decode hook for one section of `row`: CRC, keyring, tag, codec.
-pub(crate) fn section_decoder<'a>(
-    meta: &'a SstMeta,
-    row: &'a DbRow,
-    keys: &'a dyn Keyring,
-    kind: SectionKind,
-    max: usize,
-) -> impl Fn(Handle, &[u8]) -> Result<Vec<u8>> + Sync + 'a {
-    move |h: Handle, env: &[u8]| {
-        let cipher = keys.sst_cipher(row.db_id, row.key_version, meta.sst_id)?;
-        let place = Place {
-            sst_id: meta.sst_id,
-            db_id: row.db_id,
-            key_version: row.key_version,
-            kind,
-            offset: h.offset,
-        };
-        open_section(env, max, &*cipher, &place)
-    }
-}
-
-/// The decode hook for a small database's whole metadata region: its section and every
-/// partition, opened into one region page.
-fn region_decoder<'a>(
-    meta: &'a SstMeta,
-    row: &'a DbRow,
-    keys: &'a dyn Keyring,
-) -> impl Fn(Handle, &[u8]) -> Result<Vec<u8>> + Sync + 'a {
-    move |h: Handle, env: &[u8]| {
-        let cipher = keys.sst_cipher(row.db_id, row.key_version, meta.sst_id)?;
-        let open = |offset: u64, kind: SectionKind, len: u32, max: usize| {
-            let at = usize::try_from(offset - h.offset).map_err(|_| Error::Corrupt("region"))?;
-            let env = env
-                .get(at..at + len as usize)
-                .ok_or(Error::Corrupt("region part outside the region"))?;
-            let place = Place {
-                sst_id: meta.sst_id,
-                db_id: row.db_id,
-                key_version: row.key_version,
-                kind,
-                offset,
-            };
-            open_section(env, max, &*cipher, &place)
-        };
-        let sh = row.section();
-        let sec_plain = open(sh.offset, SectionKind::Database, sh.len, MAX_PARTITION)?;
-        let sec = DbSection::decode(&sec_plain, row.meta_start, sh.offset)?;
-        let mut parts: Vec<(u64, Vec<u8>)> =
-            Vec::with_capacity(sec.index.len() + sec.filters.len() + 1);
-        for p in &sec.index {
-            parts.push((
-                p.handle.offset,
-                open(
-                    p.handle.offset,
-                    SectionKind::Index,
-                    p.handle.len,
-                    MAX_PARTITION,
-                )?,
-            ));
-        }
-        for f in &sec.filters {
-            parts.push((
-                f.handle.offset,
-                open(
-                    f.handle.offset,
-                    SectionKind::Filter,
-                    f.handle.len,
-                    MAX_PARTITION,
-                )?,
-            ));
-        }
-        parts.sort_by_key(|p| p.0);
-        parts.push((
-            sh.offset,
-            section::page(sec_plain, row.meta_start, sh.offset)?,
-        ));
-        let refs: Vec<(u64, &[u8])> = parts.iter().map(|(o, p)| (*o, p.as_slice())).collect();
-        region::encode(&refs)
-    }
 }
 
 /// A database's opened section: its section page, or the region page holding it when the
@@ -239,15 +158,7 @@ impl<'m> Sst<'m> {
             let page = src.page(row.db_id, row.region(), &dec).await?;
             return Ok(Opened { page, region: true });
         }
-        let inner = section_decoder(
-            self.meta,
-            row,
-            self.keys,
-            SectionKind::Database,
-            MAX_PARTITION,
-        );
-        let (lo, hi) = (row.meta_start, sh.offset);
-        let dec = move |h: Handle, env: &[u8]| section::page(inner(h, env)?, lo, hi);
+        let dec = database_decoder(self.meta, row, self.keys);
         let page = match &row.large {
             Some(l) => src.seeded(row.db_id, sh, &l.section, &dec)?,
             None => src.page(row.db_id, sh, &dec).await?,

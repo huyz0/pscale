@@ -1297,8 +1297,19 @@ NFR-X3 had BYOK in v1.x, and SST format v1 had no encryption at all.
   database costs about a row per SST; data under a whole-database drop is omitted without a key,
   so drops pin nothing; past 64 revoked databases a bucket moves them out.
 
+- **zstd is the one gap, closed before compaction writes it** (found in the M2.22 review): the
+  zstd library decodes through a context it allocates on the heap, whose literal buffer holds up
+  to 128 KiB of a block's plaintext and is freed unzeroed (zstd 1.5.7, `ZSTD_allocateLiteralsBuffer`).
+  LZ4 (the writer's default, and L0's codec) and uncompressed sections write only into managed
+  pages. Compacted levels are the only zstd user and no compaction exists yet, so the reader keeps
+  decoding zstd and the gap is recorded rather than refused: before a compaction writes zstd, the
+  decode runs on a context placed in managed scratch (`ZSTD_initStaticDCtx` over
+  `ZSTD_estimateDCtxSize` bytes, a listed `unsafe` item), with a test that the decode allocates
+  nothing.
+
 **Reopen if:** a sealed-miss decode costs more than the NVMe read it follows; a warm point read
-through managed pages is slower than Postgres 17's index probe per core; `O_DIRECT` measured slower than
+through managed pages is slower than Postgres 17's index probe per core; a compaction writes zstd
+sections before their decode runs in managed memory; `O_DIRECT` measured slower than
 buffered reads on the M6 workloads by more than 10%; the manifest of a bucket at its database limit passes 1 MiB; or a revoke leaves a page of the revoked
 database readable in the revocation test.
 

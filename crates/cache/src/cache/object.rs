@@ -114,6 +114,9 @@ impl CachedObject {
     where
         D: Fn(Bytes, &mut PageSink<'_>) -> Result<(), BlobError> + ?Sized,
     {
+        if let Some(b) = self.decoded_hit(offset, len) {
+            return Ok(b);
+        }
         let key = BlockKey::new(self.key.clone(), offset, len);
         self.cache
             .read_decoded(
@@ -213,24 +216,41 @@ impl CachedObject {
         Ok(out.into_iter().flatten().collect())
     }
 
-    /// Decode `sealed`, bytes the caller already holds for `len` bytes at `offset` (such as a
-    /// section the manifest carries), into managed pages and keep it as that block's decoded
-    /// entry, as a decoded read would have. Nothing is fetched and nothing goes to NVMe.
+    /// The decoded entry for `len` bytes at `offset`, decoding `sealed` (bytes the caller
+    /// already holds, such as a section the manifest carries) into managed pages and keeping it
+    /// as that entry only on a miss, as a decoded read would. A hit copies and decodes nothing.
+    /// Nothing is fetched and nothing goes to NVMe.
     pub fn seed_decoded<D>(
         &self,
         db: u64,
         offset: u64,
         len: u32,
-        sealed: Bytes,
+        sealed: &[u8],
         decode: &D,
     ) -> Result<Bytes, BlobError>
     where
         D: Fn(Bytes, &mut PageSink<'_>) -> Result<(), BlobError> + ?Sized,
     {
+        if let Some(b) = self.decoded_hit(offset, len) {
+            return Ok(b);
+        }
         let key = BlockKey::new(self.key.clone(), offset, len);
         let ticket = self.cache.0.pages.begin(db);
+        let sealed = Bytes::copy_from_slice(sealed);
         self.cache
             .decode_and_admit(&key, sealed, Source::Seeded, self.class, &ticket, decode)
+    }
+
+    /// The decoded entry for `len` bytes at `offset`, if RAM holds it: one key, one lookup.
+    fn decoded_hit(&self, offset: u64, len: u32) -> Option<Bytes> {
+        let dkey = BlockKey::decoded_new(self.key.clone(), offset, len);
+        let b = self.cache.0.ram.get(&dkey, dkey.hash64())?;
+        self.cache
+            .0
+            .counters
+            .ram_hits
+            .fetch_add(1, Ordering::Relaxed);
+        Some(b)
     }
 
     /// Several ranges at once: each a cached read, the misses fetched in parallel.

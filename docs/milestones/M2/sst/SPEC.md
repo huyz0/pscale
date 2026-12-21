@@ -51,8 +51,14 @@ a decode hook that `pscale-cache` calls once per miss; the managed pages, `O_DIR
 - AC-35: Checked-in golden fixtures (an SST, an `SstSet`, Ribbon vectors) under fixed test keys: the reader decodes
   each to its recorded answers; the writer reproduces the SST's directory, content digest and Ribbon vectors byte
   for byte (sealed bytes carry module nonces, so they are not compared).
-- AC-32: Against RustFS 1.0.1 via `pscale-blob`: `put_if_absent`, suffix-read open, every `get` and a full scan
-  match the model with AC-25's and AC-27's counts.
+- AC-32: Through `pscale-cache` (`impl Sections for CachedObject`), every section is decoded once per miss
+  straight into managed pages, its plaintext never on the heap (zstd's own decoding context excepted until
+  compaction writes zstd, OQ-48), and every `get` and a full scan answer as
+  `Uncached` does, cold at AC-25's and AC-27's GET counts and warm at none. `Cache::revoke(db)` frees the
+  database's pages; once its key is revoked a read is `Error::Revoked(db)`; no managed pages left is
+  `PagesExhausted`; damaged bytes are the reader's own error. The same against RustFS 1.0.1 via
+  `pscale-blob`: `put_if_absent`, suffix-read open, gets and a full scan. `read/get_cached` (every section a
+  managed-page hit) ≤ 2.45 µs.
 - AC-33: Benchmarks `block/seek_32k`, `block/iter_32k`, `filter/ribbon_query`, `read/get_warm`,
   `write/sst_8mib`; zero allocations per seek, entry and filter query, ≤ 4 per warm point get, none per written
   entry.
@@ -93,7 +99,7 @@ covers (one for a short range), then ≤ ⌈B / 4 MiB⌉ + 1 data reads in round
 
 (AC-33) `block/seek_32k` against Postgres 17's B-tree descent in a cached page, `block/iter_32k`
 against a Postgres heap scan of the same rows per core: ≥ 1× each; `filter/ribbon_query` ≤ 50 ns;
-`write/sst_8mib` ≥ 200 MB/s sealed. `read/get_decoded` ≥ 2× Postgres's index probe (4.9 µs
+`write/sst_8mib` ≥ 200 MB/s sealed. `read/get_decoded` and `read/get_cached` ≥ 2× Postgres's index probe (4.9 µs
 measured in PR 22, so ≤ 2.45 µs); `read/open_sealed_32k` ≤ 25 µs. Postgres ratios recorded when Postgres 17 runs on the same machine.
 
 ## Risks

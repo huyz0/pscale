@@ -13,8 +13,62 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::Mutex;
 
-/// Turns a section's stored bytes into its plaintext: CRC, keyring, AEAD open, codec.
-pub type Decode<'a> = dyn Fn(Handle, &[u8]) -> Result<Vec<u8>> + Sync + 'a;
+/// Where a decode hook writes a section's plaintext: a cache's managed pages (locked, zeroed when
+/// freed, revocable), or the heap for [`Uncached`]. A decode first opens the stored bytes in
+/// scratch, which tells it the decoded length, then asks for the page.
+pub trait Out {
+    /// `len` bytes of scratch, kept until the decode ends; asking again replaces it.
+    fn scratch(&mut self, len: usize) -> Result<&mut [u8]>;
+
+    /// Scratch holding a copy of `src`.
+    fn scratch_from(&mut self, src: &[u8]) -> Result<&mut [u8]> {
+        let s = self.scratch(src.len())?;
+        s.copy_from_slice(src);
+        Ok(s)
+    }
+
+    /// `len` bytes for the decoded section, beside the scratch as it was left (empty if none).
+    fn page(&mut self, len: usize) -> Result<(&mut [u8], &mut [u8])>;
+}
+
+/// Turns a section's stored bytes into its page, in an [`Out`]: CRC, keyring, AEAD open, codec.
+pub type Decode<'a> = dyn Fn(Handle, &[u8], &mut dyn Out) -> Result<()> + Sync + 'a;
+
+/// An [`Out`] on the heap, for tools, tests and [`Uncached`]. Not the BYOK path: nothing it held
+/// is zeroed; plaintext that must not outlive its use goes through a cache's managed pages.
+#[derive(Debug, Default)]
+pub struct HeapOut {
+    page: Vec<u8>,
+    scratch: Vec<u8>,
+}
+
+impl HeapOut {
+    /// Runs `decode` on the stored bytes `env` of the section at `h`; returns its page.
+    pub fn decode(decode: &Decode<'_>, h: Handle, env: &[u8]) -> Result<Vec<u8>> {
+        let mut out = HeapOut::default();
+        decode(h, env, &mut out)?;
+        Ok(std::mem::take(&mut out.page))
+    }
+}
+
+impl Out for HeapOut {
+    fn scratch(&mut self, len: usize) -> Result<&mut [u8]> {
+        self.scratch.clear();
+        self.scratch.resize(len, 0);
+        Ok(&mut self.scratch)
+    }
+
+    fn scratch_from(&mut self, src: &[u8]) -> Result<&mut [u8]> {
+        self.scratch.clear();
+        self.scratch.extend_from_slice(src);
+        Ok(&mut self.scratch)
+    }
+
+    fn page(&mut self, len: usize) -> Result<(&mut [u8], &mut [u8])> {
+        self.page = vec![0; len];
+        Ok((&mut self.page, &mut self.scratch))
+    }
+}
 
 /// Decoded sections of one object.
 pub trait Sections: Sync {
@@ -105,7 +159,7 @@ impl<R: RangeRead> Sections for Uncached<R> {
                 let (_, _, i) = sorted[k];
                 k += 1;
                 let env = &b[off as usize..(off + len) as usize];
-                out[i] = Some(Bytes::from(decode(handles[i], env)?));
+                out[i] = Some(Bytes::from(HeapOut::decode(decode, handles[i], env)?));
             }
         }
         Ok(out
@@ -115,7 +169,7 @@ impl<R: RangeRead> Sections for Uncached<R> {
     }
 
     fn seeded(&self, _db: u64, h: Handle, sealed: &[u8], decode: &Decode<'_>) -> Result<Bytes> {
-        Ok(Bytes::from(decode(h, sealed)?))
+        Ok(Bytes::from(HeapOut::decode(decode, h, sealed)?))
     }
 }
 
@@ -216,10 +270,13 @@ mod tests {
     }
 
     /// Decoding is the identity with a marker, so a test sees which bytes were decoded.
-    fn mark(_: Handle, env: &[u8]) -> Result<Vec<u8>> {
-        let mut v = env.to_vec();
-        v.push(b'!');
-        Ok(v)
+    fn mark(_: Handle, env: &[u8], out: &mut dyn Out) -> Result<()> {
+        let s = out.scratch(env.len())?;
+        s.copy_from_slice(env);
+        let (page, s) = out.page(env.len() + 1)?;
+        page[..s.len()].copy_from_slice(s);
+        page[s.len()] = b'!';
+        Ok(())
     }
 
     fn object() -> Counting<MemObject> {
@@ -243,7 +300,7 @@ mod tests {
         );
         assert_eq!(&pollster::block_on(src.read_suffix(3)).unwrap()[..], b"hij");
         assert!(pollster::block_on(src.pages(1, &[h(18, 9)], &mark)).is_err());
-        let fail = |_: Handle, _: &[u8]| -> Result<Vec<u8>> { Err(Error::Revoked(1)) };
+        let fail = |_: Handle, _: &[u8], _: &mut dyn Out| -> Result<()> { Err(Error::Revoked(1)) };
         assert!(matches!(
             pollster::block_on(src.pages(1, &[h(0, 1)], &fail)),
             Err(Error::Revoked(1))
@@ -253,7 +310,7 @@ mod tests {
     #[test]
     fn memo_decodes_each_section_once_and_never_keeps_a_failure() {
         let memo = Memo::new(Uncached(object()));
-        let fail = |_: Handle, _: &[u8]| -> Result<Vec<u8>> { Err(Error::Revoked(1)) };
+        let fail = |_: Handle, _: &[u8], _: &mut dyn Out| -> Result<()> { Err(Error::Revoked(1)) };
         assert!(pollster::block_on(memo.page(1, h(0, 2), &fail)).is_err());
         assert!(pollster::block_on(memo.pages(1, &[h(0, 2)], &fail)).is_err());
         assert!(memo.seeded(1, h(0, 2), b"x", &fail).is_err());
@@ -289,5 +346,18 @@ mod tests {
             "cleared"
         );
         assert_eq!(&pollster::block_on(memo.read_suffix(2)).unwrap()[..], b"ij");
+    }
+
+    #[test]
+    fn heap_out_keeps_the_scratch_beside_the_page_and_replaces_it_when_asked() {
+        let mut out = HeapOut::default();
+        let (p, s) = out.page(2).unwrap();
+        assert_eq!((p.len(), s.len()), (2, 0), "no scratch yet");
+        out.scratch(3).unwrap().copy_from_slice(b"abc");
+        out.scratch(2).unwrap().copy_from_slice(b"xy");
+        let (p, s) = out.page(2).unwrap();
+        assert_eq!(s, b"xy");
+        p.copy_from_slice(s);
+        assert_eq!(out.page, b"xy");
     }
 }

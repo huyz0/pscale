@@ -413,6 +413,7 @@ pub struct PageSink<'a> {
     ticket: &'a Ticket,
     out: Option<Page>,
     scratch: Option<Page>,
+    offset: u64,
 }
 
 impl<'a> PageSink<'a> {
@@ -422,7 +423,43 @@ impl<'a> PageSink<'a> {
             ticket,
             out: None,
             scratch: None,
+            offset: 0,
         }
+    }
+
+    /// The sink for the block at `offset` of its object.
+    pub(crate) fn at(mut self, offset: u64) -> Self {
+        self.offset = offset;
+        self
+    }
+
+    /// Where the block starts in its object (a decoder may bind it into an AEAD's AAD).
+    pub fn offset(&self) -> u64 {
+        self.offset
+    }
+
+    /// `len` zero bytes of managed scratch space alone, for a decoder that learns the block's
+    /// decoded length only from an intermediate plaintext (a decrypted block). Zeroed when
+    /// the decode ends; asking again replaces it.
+    pub fn scratch(&mut self, len: usize) -> Result<&mut [u8], BlobError> {
+        self.scratch = None;
+        let s = self.scratch.insert(self.pages.alloc(self.ticket, len)?);
+        Ok(s.fill())
+    }
+
+    /// `len` zero bytes for the block, beside the scratch [`PageSink::scratch`] gave, as it
+    /// was left (empty if none was asked for). Asking again replaces the block's bytes only.
+    pub fn alloc_keeping_scratch(
+        &mut self,
+        len: usize,
+    ) -> Result<(&mut [u8], &mut [u8]), BlobError> {
+        self.out = None;
+        let out = self.out.insert(self.pages.alloc(self.ticket, len)?);
+        let s = match &mut self.scratch {
+            Some(s) => s.fill(),
+            None => &mut [],
+        };
+        Ok((out.fill(), s))
     }
 
     /// `len` zero bytes in managed pages for the decoded block. Asking again replaces (and
