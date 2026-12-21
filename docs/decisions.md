@@ -1636,9 +1636,11 @@ data in columns as well. Design: [design/columnar.md](design/columnar.md). Resea
   level, as ClickHouse applies patch parts at read. A *plain* granule (no delta overlap, no
   delete, no repeated key, all versions at or below the snapshot) needs no masking, and its
   window statistics answer `count`, `min`, `max`, `sum` and `avg`.
-- **Layout from ClickHouse:** granules of 8,192 rows (smaller if a column's granule passes
-  1 MiB), a sparse key index and marks per granule, each column contiguous within one object,
-  PREWHERE-style late reading of non-filter columns.
+- **Layout from ClickHouse:** granules of about 8,192 rows, cut only between user keys so every
+  version of a key is in one granule (earlier if a column's granule passes 1 MiB), a sparse key
+  index and marks per granule, each column contiguous within one object, PREWHERE-style late
+  reading of non-filter columns when warm. A cold column scan takes at most NFR-L3's four
+  sequential rounds.
 - **Encodings from lucene-rust:** 128-value adaptive blocks (constant, delta, offset, GCD, ALP
   decimal, then bit-packing), each candidate decoded and compared before it is kept; statistics
   per 2,048-row window (one executor batch); per-granule string dictionaries; zstd only where it
@@ -1675,5 +1677,5 @@ data in columns as well. Design: [design/columnar.md](design/columnar.md). Resea
 
 **Reopen if:** in M8, TPC-H SF10 on columnar tables is not at least 3× pscale's own row path per
 core on Q1 and Q6, or column SSTs exceed 50% of their bottom level's row bytes; or M6's row path
-misses 1× Postgres on more than 3 TPC-H queries for lack of columns (then columnar moves into
-v1).
+misses 1× Postgres on more than 3 TPC-H queries whose plan is a sequential scan reading at most
+a third of its table's columns (then columnar moves into v1).

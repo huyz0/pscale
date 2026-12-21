@@ -16,18 +16,25 @@ record; the copy can be dropped and rebuilt at any time.
 | What stays rows | memtable and every non-bottom SST: the delta | TiFlash's delta layer, ClickHouse patch parts |
 | Unit | one **column SST** per bottom SST, same key range, built from it | ClickHouse part |
 | Inside | per database, per table: one contiguous **column run** per column | ClickHouse wide part, packed in one object |
-| Granule | 8,192 rows, or fewer so no column's granule exceeds 1 MiB decoded | ClickHouse `index_granularity` (+ adaptive bytes) |
+| Granule | about 8,192 rows, cut **only between user keys**, earlier so no column's granule exceeds 1 MiB decoded | ClickHouse `index_granularity` (+ adaptive bytes) |
 | Encoding | 128-value adaptive blocks, verified lossless | lucene-rust `Adaptive90` |
-| Statistics | per 2,048-row window (one executor batch): min, max, null count, exact sum for integers | lucene-rust zones, sized to OQ-53's batch |
+| Statistics | per window of up to 2,048 rows (one executor batch), windows nested in granules: min, max, null count, exact sum for integers | lucene-rust zones, sized to OQ-53's batch |
 | Reading | Arrow-shaped buffers straight into `pscale-exec` batches | OQ-53, lucene-rust's Arrow source |
 
 ## 2. What a column SST holds
 
 A column SST mirrors its bottom SST **row for row**: the same entries in the same order,
 `(key, commit_ts, kind)`, kind being put or delete. Range tombstones of the bottom SST are
-copied into its metadata. Because it is derived from one immutable SST, it is deterministic:
-the same SST, format version and schema give the same bytes, so the OQ-21 digest check works
-for it too.
+copied into its metadata. Because it is derived from one immutable SST, its plaintext is
+deterministic: the same SST, format version and schema give the same plaintext digest (the sealed
+bytes differ, since nonces come from the crypto module, OQ-48). Zone replicas fetch column SSTs
+lazily by range, as they do compaction outputs (OQ-21); they do not build them.
+
+**Granule boundaries.** A granule is cut only between user keys (the key without its timestamp),
+never between two versions of one key, as compaction cuts SSTs between keys (OQ-54). A key with
+many versions above the horizon makes its granule longer than 8,192 rows. So every version of a
+key is in one granule of one column SST, and visibility never looks across a granule boundary.
+Windows are cut inside granules (a granule's last window may be short).
 
 ```
 object := header  (database data)*  (database metadata)*  directory  footer
@@ -61,8 +68,8 @@ database metadata := per table: schema version, row count, granule count,
 ## 3. Building it
 
 - A **column build job** runs after a bottom compaction's manifest edit, reading the new bottom
-  SST once (from NVMe, where the compactor just wrote it) and writing one column SST per
-  opted-in database. The compaction job itself is unchanged.
+  SST once (from NVMe, where the compactor just wrote it) and writing **one column SST per bottom
+  SST**, holding every opted-in table in it; a bottom SST with no opted-in table gets none. The compaction job itself is unchanged.
 - Memory is bounded by the SST: at most 256 MiB of column buffers (OQ-18's largest SST),
   reserved from the compactor's budget, spilling column runs to NVMe past it.
 - A second manifest CAS attaches the column SST to its bottom SST's entry. It fails if the entry
@@ -87,8 +94,10 @@ For each base granule:
   both sides are sorted, so it is a merge).
 - **Plain granule:** no delta key and no range tombstone overlaps it, the granule's maximum
   `commit_ts` is at or below `s`, it holds no delete and no key twice (two flags kept in the
-  statistics). Every row is visible: no masking at all, and window statistics may answer
-  `count`, `min`, `max`, `sum` and `avg` without decoding a value.
+  statistics). Every row is visible: no masking at all. A window's statistics may answer
+  `count`, `min`, `max`, `sum` and `avg` without decoding a value only when its granule is plain
+  and the query's filter accepts every row of the window (no filter, or one the window's
+  statistics prove true for all of it), as lucene-rust's metric fold requires.
 - **Otherwise:** visibility is computed per row into the selection vector: the newest version at
   or below `s` per key, deletes and range tombstones applied, then any key the delta also holds
   is resolved across both sources by timestamp and the base row dropped if the delta's wins.
@@ -98,9 +107,24 @@ This is the same rule as the row scan, run on columns; the oracle is the row sca
 (§6). It holds whichever SST is newer by seq, so it does not depend on the zone-map fix of
 OQ-54's M2.104.
 
-**Late reading (PREWHERE).** The scan decodes the filter's columns first, granule by granule,
-and reads the other projected columns only for granules where a row survived. The sparse key
-index and window statistics skip granules before any chunk is fetched.
+**Sequential rounds.** A cold column scan stays within NFR-L3's four rounds, fan-out within a
+round being free:
+
+1. the manifest, whose entry names the column SST and its length;
+2. the column SST's tail: directory, footer and, as for row SSTs, a database's metadata region
+   (sparse key index, marks, statistics) when it falls inside the same tail read;
+3. a large database's metadata region, when it did not;
+4. every projected column's chunks for the granules the index and statistics leave, all at once.
+
+A cold scan that would need more (an *absent* wide column, which costs the row SST's own index
+and block reads) runs on the row path while the column metadata warms; once rounds 1 to 3 are
+cached, the column path fetches absent columns from the row SST in one or two more rounds.
+
+**Late reading (PREWHERE).** When rounds 1 and 2 are cached, which is the warm case, the scan
+decodes the filter's columns first, granule by granule, and reads the other projected columns
+only for granules where a row survived. That is one more round, so a cold scan skips it and reads
+all projected columns in round 4. The sparse key index and window statistics skip granules
+before any chunk is fetched.
 
 **Planner.** The column path is a scan choice like an index scan: costed when the table is
 columnar and its bottom level is built, chosen when it reads fewer bytes than the row path
@@ -108,8 +132,8 @@ columnar and its bottom level is built, chosen when it reads fewer bytes than th
 
 ## 5. Cost (S3 requests are the bill)
 
-- **PUTs:** one per column SST, built only when a bottom compaction already ran: requests scale
-  with bytes compacted. An idle database makes none.
+- **PUTs:** one per column SST and one manifest write to attach it, made only when a bottom
+  compaction already ran: requests scale with bytes compacted. An idle database makes none.
 - **GETs:** a scan of `k` columns reads the metadata region once (cached as index partitions are),
   then `k` column runs by range, coalesced and prefetched in 1 to 4 MiB windows
   ([storage format](storage-format.md) §5). Requests scale with the bytes of the columns read.
