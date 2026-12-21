@@ -98,6 +98,13 @@ New crate `pscale-exec` (layer 6, [architecture](../../../architecture.md) §4.1
   (`tests/datetime_oracle.rs`), and so does a live run over 12,000 more. Text-to-date and
   date-to-text casts run a batch at a time with no allocation per row; each is ≥ 2× Postgres's
   input or output function per value on ISO text.
+- AC-79: `Expr::AssignCast` is the cast `INSERT` and `UPDATE` apply to a column (FR-T1); `CAST`
+  keeps truncating. It equals `CAST` except that a value longer than a `varchar(n)` raises
+  `22001` "value too long for type character varying(n)" unless what follows the first `n`
+  characters is spaces, which are dropped (`varchar(.., isExplicit = false)`). Postgres 17's
+  answers for multibyte, space and non-string inputs are tests; the batch kernel equals the row
+  evaluator under random selections, with no allocation per row, and is ≥ 1× Postgres's
+  `varchar()` per value (goal 2×); `varchar` joins the regression files of AC-77.
 
 ## Test plan
 

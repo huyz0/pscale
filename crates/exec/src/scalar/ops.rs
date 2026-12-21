@@ -331,6 +331,8 @@ fn make_int(kind: TypeKind, v: i64) -> Result<Datum> {
 /// Differs from [`cast`] only for `varchar(n)`: Postgres's
 /// `varchar(.., isExplicit = false)` raises `22001` where a non-space
 /// follows the first `n` characters, and drops trailing spaces otherwise.
+/// `bpchar(.., isExplicit = false)` raises the same way for `char(n)`
+/// ("character(n)"): the `bpchar` port must extend this, not only `cast`.
 pub fn assign_cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
     if to.is_varchar_n()
         && let Some(n) = to.max_chars()

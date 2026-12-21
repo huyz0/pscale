@@ -205,8 +205,6 @@ fn push_int(out: &mut Vec<u8>, v: i64) {
     out.extend_from_slice(&buf[i..]);
 }
 
-/// An integer column cast to `text`: digits written straight into the
-/// result's byte buffer, no allocation per row. `None` for other kinds.
 /// A `text` or `varchar` column to `varchar(n)`: `CAST` cuts after `n`
 /// characters; an assignment (`assign`) raises `22001` instead where a
 /// selected row has a non-space past them. `None` for other inputs.
@@ -260,6 +258,8 @@ pub(super) fn to_varchar(
     }))))
 }
 
+/// An integer column cast to `text`: digits written straight into the
+/// result's byte buffer, no allocation per row. `None` for other kinds.
 pub(super) fn int_to_text(c: &Column, n: usize) -> Result<Option<Val<'static>>> {
     if !c.ty.kind.is_integer() {
         return Ok(None); // dates and timestamps share the integer layouts
