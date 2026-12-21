@@ -133,3 +133,66 @@ fn only_adoptions_of_the_chosen_log_in_this_epoch_count() {
     r.step(msg(3, 100, Body::AdoptFailed { epoch: 1 }));
     assert_eq!(r.phase(), RecoveryPhase::Cas);
 }
+
+/// A recoverer of six voters past its reports from `survivors`, the last of which holds the
+/// longest log and is chosen; adopting.
+fn adopting(survivors: u64) -> Recoverer {
+    // Gathers for two ticks once it has three, so a fourth report counts.
+    let mut r = Recoverer::new(100, record(), 2, 5);
+    for s in 1..=survivors {
+        r.step(report(s, 1, s));
+    }
+    for _ in 0..3 {
+        r.tick();
+    }
+    assert_eq!(r.phase(), RecoveryPhase::Adopting);
+    assert_eq!(r.survivors().len() as u64, survivors);
+    r
+}
+
+#[test]
+fn a_failed_adoption_abandons_only_for_the_chosen_holder_or_too_few_survivors() {
+    // The chosen holder fails while enough survivors remain: abandoned all the same.
+    let mut r = adopting(4);
+    r.step(msg(4, 100, Body::AdoptFailed { epoch: 1 }));
+    assert_eq!(r.phase(), RecoveryPhase::Abandoned);
+    // Another survivor fails, leaving exactly the minimum of three: carries on.
+    let mut r = adopting(4);
+    r.step(msg(1, 100, Body::AdoptFailed { epoch: 1 }));
+    assert_eq!(r.phase(), RecoveryPhase::Adopting);
+    assert_eq!(r.survivors().len(), 3);
+    // One more, below the minimum: abandoned.
+    r.step(msg(2, 100, Body::AdoptFailed { epoch: 1 }));
+    assert_eq!(r.phase(), RecoveryPhase::Abandoned);
+}
+
+#[test]
+fn only_installs_of_this_epoch_after_the_cas_count() {
+    let mut r = adopting(3);
+    for s in 1..=3 {
+        r.step(msg(
+            s,
+            100,
+            Body::Adopted {
+                epoch: 1,
+                last_index: 3,
+            },
+        ));
+    }
+    assert_eq!(r.phase(), RecoveryPhase::Cas);
+    // Before the CAS lands, an Installed answer means nothing.
+    for s in 1..=3 {
+        r.step(msg(s, 100, Body::Installed { epoch: 1 }));
+    }
+    r.take_cas().unwrap();
+    r.cas_done(true);
+    assert_eq!(r.phase(), RecoveryPhase::Installing);
+    for s in 1..=3 {
+        r.step(msg(s, 100, Body::Installed { epoch: 2 }));
+    }
+    assert_eq!(r.phase(), RecoveryPhase::Installing);
+    for s in 1..=3 {
+        r.step(msg(s, 100, Body::Installed { epoch: 1 }));
+    }
+    assert_eq!(r.phase(), RecoveryPhase::Done);
+}
