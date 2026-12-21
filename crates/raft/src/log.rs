@@ -174,3 +174,50 @@ impl RaftLog {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use bytes::Bytes;
+
+    use super::*;
+    use crate::types::EntryKind;
+
+    /// Ten entries of 100 counted bytes each (68 of data, 32 of overhead).
+    fn log() -> RaftLog {
+        let entries = (1..=10)
+            .map(|index| Entry {
+                term: 1,
+                index,
+                kind: EntryKind::Normal,
+                data: Bytes::from(vec![0u8; 68]),
+            })
+            .collect();
+        RaftLog::restored(0, 0, entries)
+    }
+
+    #[test]
+    fn a_slice_holds_at_most_max_bytes_and_at_least_one_entry() {
+        let l = log();
+        assert_eq!(l.entry(1).unwrap().size(), 100);
+        let n = |max| l.slice(1, 10, max).len();
+        assert_eq!(n(250), 2);
+        assert_eq!(n(300), 3, "exactly max fits");
+        assert_eq!(n(0), 1, "always one");
+        assert_eq!(n(usize::MAX), 10);
+        assert_eq!(l.shared_slice(3, 10, 200).len(), 2);
+        assert_eq!(l.slice(9, 20, usize::MAX).len(), 2, "clamped to the last");
+    }
+
+    #[test]
+    fn truncation_and_purge_keep_the_indexes_straight() {
+        let mut l = log();
+        l.truncate_after(6);
+        assert_eq!(l.last(), 6);
+        assert_eq!(l.truncated, Some(6));
+        l.purge(3);
+        assert_eq!((l.first(), l.last()), (4, 6));
+        assert_eq!(l.term(3), Some(1));
+        l.truncate_after(1);
+        assert_eq!(l.last(), 3, "below the purge point nothing is held");
+    }
+}
