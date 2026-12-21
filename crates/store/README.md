@@ -1,0 +1,36 @@
+# pscale-store
+
+The async handle over one group (decision OQ-57): a `Store` puts the transaction engine and its
+one-voter log node behind one mutex, and a `Txn` is one session's open transaction.
+
+- **The mutex** is held for one engine operation or one `Chunk` of a scan (64 KiB or 1,024 rows),
+  never while the log is written or synced, nor across a wait. Two costs are left under it: the
+  creation of a log file per 64 MiB, and a chunk that walks many deleted keys, which count toward
+  neither limit.
+- **Waits:** an operation the engine blocks becomes a future. The engine names whom a release
+  wakes; each session has one `Notify`. After `deadlock_timeout` the waiter looks for a cycle
+  (`40P01`), after `lock_timeout` its statement fails (`55P03`). A wait that is
+  dropped leaves its queue. A read waits only for a commit below its view that is on its way to
+  the disk; neither limit applies to it, as Postgres's reads take no lock.
+- **Group commit:** the first committer to find nobody flushing closes the log's window and
+  writes and syncs it outside the mutex; commits that arrive meanwhile share the next flush, led
+  by the one that waited longest. A session flushes only until its own commit is durable. One commit alone costs one `fdatasync`, an idle store none.
+- **`StagedDisk`** stands between the node and the real disk: the node's write only stages a copy,
+  and its `sync` succeeds only after the flushing session reported the real one.
+- **Start** replays the log and ticks the sole voter's clock ahead until it serves; no wall time
+  passes.
+- **Failure:** a failed write, sync or replay, or a panic under the mutex, stops the store for
+  good (`58030`); commits on their way are `Unknown`, every waiter is woken, and `tick` returns
+  the error. The process restarts and replays.
+- **Bounds:** the engine's: `max_memory_bytes` for committed data and every transaction's buffered
+  writes and locks together (`53200`), `max_write_bytes` for one transaction (`54000`). The log's
+  uncommitted bound is raised to hold the largest transaction. The log's own copies in memory
+  (Raft's entries until purged, the flush and window buffers) are outside these bounds until the
+  storage path purges applied entries.
+
+The runtime calls `Store::tick` every 10 ms. Not here: more than one node or group, reads below
+the memtable.
+
+Tests: `tests/store.rs` (one thread), `tests/threads.rs`, `tests/faults.rs`
+(failing disks, panics, cancelled sessions), `tests/crash.rs` (1,000 seeds of power loss on
+`SimDisk`, commits joining each flush). Benchmarks: `benches/store.rs`.

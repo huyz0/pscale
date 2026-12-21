@@ -180,10 +180,7 @@ impl Engine {
         txn.moves
             .push((txn.writes.len(), Box::from(old), Box::from(new)));
         txn.lock_bytes += move_bytes(old, new);
-        if txn.writes.bytes() + txn.lock_bytes > self.settings.max_write_bytes {
-            return Err(self.fail(id, TxnError::WriteSetTooLarge));
-        }
-        Ok(())
+        self.charge(id)
     }
 
     /// Bytes the leader holds for moved rows: they count against the memtable's cap.

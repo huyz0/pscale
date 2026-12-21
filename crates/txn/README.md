@@ -30,7 +30,8 @@ bucket's memtable.
 - **Savepoints** truncate the write set and release locks taken after them. After an error
   inside a savepoint, `rollback_to` makes the transaction usable again with what it held
   before; with no savepoint, an error releases everything at once.
-- **Bounds:** buffered writes and row locks count against `max_write_bytes` (`54000`); SSI
+- **Bounds:** a transaction's buffered writes and locks count against `max_write_bytes` (`54000`),
+  everyone's with the committed data and moved rows against `max_memory_bytes` (`53200`); SSI
   nodes, edges and SIREAD locks against `siread_budget` (`53200`).
 - **Waits are values:** an operation returns `Step::Wait(txn)`; `take_woken` lists who may retry.
 

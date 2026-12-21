@@ -132,3 +132,42 @@ fn a_refused_edge_fails_the_transaction_that_would_add_it() {
     h.commit(reader);
     assert_eq!(h.e.siread_bytes(), 0);
 }
+
+#[test]
+fn memory_counts_what_every_transaction_holds_until_it_ends() {
+    let mut h = H::with(Settings {
+        max_memory_bytes: 1_000,
+        ..Settings::default()
+    });
+    h.setup(&[(b"a", &[1; 100])]);
+    let data = h.e.memory_bytes();
+    assert_eq!(data, h.e.memtable().bytes());
+    let [w, l, c] = [(); 3].map(|()| h.begin(ReadCommitted));
+    h.write(w, b"b", &[0; 100]);
+    let one = h.e.memory_bytes();
+    assert!(one >= data + 100);
+    let save = h.e.savepoint(w).unwrap();
+    h.write(w, b"b", &[0; 200]);
+    h.lock(l, b"a", Update, Block).unwrap();
+    assert!(h.e.memory_bytes() >= one + 200 + 48);
+    h.e.rollback_to(w, save).unwrap();
+    h.e.rollback(l).unwrap();
+    assert_eq!(h.e.memory_bytes(), one);
+    // A record in the log is still held; a refused one is not.
+    h.write(c, b"c", &[0; 100]);
+    let two = h.e.memory_bytes();
+    let mut log = common::VecLog::default();
+    h.e.commit(c, &mut log).unwrap();
+    assert_eq!(h.e.memory_bytes(), two);
+    // Together they are full: the statement that would pass the bound fails, and lets go.
+    let t = h.begin(ReadCommitted);
+    let err = h.try_write(t, b"d", Some(&[0; 600])).unwrap_err();
+    assert_eq!((err, err.sqlstate()), (TxnError::OutOfMemory, "53200"));
+    assert_eq!(h.e.memory_bytes(), two);
+    let err = h.try_write(t, b"d", None).unwrap_err();
+    assert_eq!(err, TxnError::InFailedTransaction);
+    assert!(h.e.abort_committing(c));
+    assert_eq!(h.e.memory_bytes(), one);
+    h.e.step_down();
+    assert_eq!(h.e.memory_bytes(), data);
+}

@@ -83,6 +83,8 @@ pub struct Node<D: LogDisk, C: Ciphers> {
     pool: Vec<Vec<Message>>,
     /// Group ids, reused by each pass over the groups.
     ids: Vec<GroupId>,
+    /// The log failed ([`Node::failed`]).
+    failed: bool,
 }
 
 impl<D: LogDisk, C: Ciphers> Node<D, C> {
@@ -106,6 +108,7 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
             in_flight: Vec::new(),
             pool: Vec::new(),
             ids: Vec::new(),
+            failed: false,
             settings,
         };
         for (g, log) in logs {
@@ -234,6 +237,11 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
             .has_keys(std::iter::once(db))
             .map_err(|_| SubmitError::NoKey(db))?;
         drop_stale_window(host, group, g);
+        if record.len() >= self.settings.window_bytes && !g.window.recs.is_empty() {
+            // Raft may refuse the large record; those before it must not fail with it.
+            self.close(host, group);
+        }
+        let g = self.groups.get_mut(&group).expect("checked above");
         let w = &mut g.window;
         if w.recs.is_empty() {
             w.term = g.raft.term();

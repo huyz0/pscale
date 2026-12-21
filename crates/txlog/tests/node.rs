@@ -191,8 +191,10 @@ fn a_failed_write_stops_every_group() {
     let (mut n, mut h) = leader();
     n.disk_mut().fail_next = true;
     n.submit(&mut h, G, 10, b"a").unwrap();
+    assert!(!n.failed());
     n.close_windows(&mut h);
     assert!(!h.sync, "no flush started");
+    assert!(n.failed(), "and the host can tell why");
     let before = h.applied.len();
     n.tick(&mut h);
     settle(&mut n, &mut h);
