@@ -54,6 +54,9 @@ static pthread_once_t tls_once = PTHREAD_ONCE_INIT;
 static void tls_free(void *buf)
 {
     free(buf);
+    tls.buf = NULL;
+    tls.cap = 0;
+    tls.len = 0;
 }
 
 static void tls_key_init(void)

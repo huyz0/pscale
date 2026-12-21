@@ -268,3 +268,23 @@ fn a_long_literal_is_counted_each_time_it_is_held() {
     // The text, the slot's value and the plan's literal each hold it.
     assert!(cache.held() >= 3 * long.len(), "held {}", cache.held());
 }
+
+#[test]
+fn a_literal_compared_with_itself_still_varies() {
+    let c = catalog();
+    let k = key(&c);
+    let mut cache = PlanCache::new(1 << 20);
+    let a = run(
+        &mut cache,
+        &c,
+        &k,
+        "select b % 3, count(*) from t group by 1",
+    );
+    let b = run(
+        &mut cache,
+        &c,
+        &k,
+        "select b % 4, count(*) from t group by 1",
+    );
+    assert!(Arc::ptr_eq(&a.plan, &b.plan));
+}

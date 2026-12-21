@@ -111,7 +111,7 @@ impl Binder<'_> {
     /// rests on their values being equal, so a cached plan must not take other values for them.
     pub(crate) fn same(&self, a: &Expr, b: &Expr) -> bool {
         let m = same(a, b);
-        if m {
+        if m && a != b {
             let mut p = self.pinned.borrow_mut();
             slots_of(a, &mut p);
             slots_of(b, &mut p);
