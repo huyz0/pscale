@@ -8,6 +8,8 @@
 //! (`53200` when it runs out).
 
 mod distinct;
+#[cfg(test)]
+mod distinct_tests;
 mod reserve;
 mod state;
 mod table;

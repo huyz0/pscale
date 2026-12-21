@@ -112,6 +112,39 @@ impl Bitmap {
         self.len = len;
     }
 
+    /// Heap bytes held: the words' capacity.
+    pub fn heap_bytes(&self) -> usize {
+        self.words.capacity() * 8
+    }
+
+    /// The bytes `make_room(bits, len, add)` takes: words for `len + add`
+    /// bits past those held, at least doubling.
+    pub fn room_bytes(bits: Option<&Bitmap>, len: usize, add: usize) -> usize {
+        let cap = bits.map_or(0, |b| b.words.capacity());
+        let need = (len + add).div_ceil(64);
+        if need <= cap {
+            0
+        } else {
+            (need.max(2 * cap) - cap) * 8
+        }
+    }
+
+    /// Room for `add` more bits, so pushing them allocates nothing; with
+    /// no bitmap yet, one over `len` set bits.
+    pub fn make_room(bits: &mut Option<Bitmap>, len: usize, add: usize) {
+        let cap = bits.as_ref().map_or(0, |b| b.words.capacity());
+        let target = cap + Bitmap::room_bytes(bits.as_ref(), len, add) / 8;
+        let b = bits.get_or_insert_with(|| {
+            let mut b = Bitmap {
+                words: Vec::with_capacity(target),
+                len: 0,
+            };
+            b.extend_set(len);
+            b
+        });
+        b.words.reserve_exact(target - b.words.len());
+    }
+
     /// Empties it, keeping the allocation.
     pub fn clear(&mut self) {
         self.words.clear();
