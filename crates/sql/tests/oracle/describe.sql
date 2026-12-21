@@ -800,6 +800,10 @@ select '1'::v.s%type
 --# describe
 select a, (select count(*) from u group by y having count(*) > a limit 1) from t
 --# describe
-select array(select 1), (select a from t limit 1), (select 1 as q), (select 1)
+select array(select 1)
+--# describe
+select (select a from t limit 1), (select 1 as q), (select 1), (select a + 1 from t limit 1)
+--# describe
+select (select 1 as q) as r
 --# describe
 select a x, a x from t order by x

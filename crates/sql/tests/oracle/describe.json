@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "ce04c860e66f24cf3c5f3998d9f5be81028251ee7c79077ca56ace5515942bf5", "cases": [
+{"server_version": 170012, "corpus_sha256": "82f0db117c3c085f74c87f73d239cc26e2e9373268e5b1ed5167d9a1730c6bb2", "cases": [
 {"mode": "describe", "sql": "select * from t", "describe": {"columns": [["a", 23, -1], ["b", 25, -1], ["c", 1700, 655366], ["d", 16, -1], ["e", 20, -1], ["f", 701, -1], ["g", 1043, 24], ["h", 1082, -1], ["i", 21, -1], ["j", 1114, -1], ["k", 1042, 9], ["r", 700, -1]], "params": []}},
 {"mode": "describe", "sql": "select a, b from t", "describe": {"columns": [["a", 23, -1], ["b", 25, -1]], "params": []}},
 {"mode": "describe", "sql": "select t.a, t.* from t", "describe": {"columns": [["a", 23, -1], ["a", 23, -1], ["b", 25, -1], ["c", 1700, 655366], ["d", 16, -1], ["e", 20, -1], ["f", 701, -1], ["g", 1043, 24], ["h", 1082, -1], ["i", 21, -1], ["j", 1114, -1], ["k", 1042, 9], ["r", 700, -1]], "params": []}},
@@ -395,6 +395,8 @@
 {"mode": "describe", "sql": "select '1'::t.a%type", "error": {"code": "3F000", "message": "schema \"t\" does not exist", "position": 13}},
 {"mode": "describe", "sql": "select '1'::v.s%type", "error": {"code": "3F000", "message": "schema \"v\" does not exist", "position": 13}},
 {"mode": "describe", "sql": "select a, (select count(*) from u group by y having count(*) > a limit 1) from t", "describe": {"columns": [["a", 23, -1], ["count", 20, -1]], "params": []}},
-{"mode": "describe", "sql": "select array(select 1), (select a from t limit 1), (select 1 as q), (select 1)", "describe": {"columns": [["array", 1007, -1], ["a", 23, -1], ["q", 23, -1], ["?column?", 23, -1]], "params": []}},
+{"mode": "describe", "sql": "select array(select 1)", "describe": {"columns": [["array", 1007, -1]], "params": []}},
+{"mode": "describe", "sql": "select (select a from t limit 1), (select 1 as q), (select 1), (select a + 1 from t limit 1)", "describe": {"columns": [["a", 23, -1], ["q", 23, -1], ["?column?", 23, -1], ["?column?", 23, -1]], "params": []}},
+{"mode": "describe", "sql": "select (select 1 as q) as r", "describe": {"columns": [["r", 23, -1]], "params": []}},
 {"mode": "describe", "sql": "select a x, a x from t order by x", "describe": {"columns": [["x", 23, -1], ["x", 23, -1]], "params": []}}
 ]}
