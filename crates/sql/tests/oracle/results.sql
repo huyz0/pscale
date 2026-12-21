@@ -1265,4 +1265,14 @@ select x from u where x > 1000 and x = 1 / 0
 --# rows
 select x from u where x > 1000 and x = 1 / 1
 --# rows
+select x from u where x > 1000 and (x + 1 / 0)::int8 = 1
+--# rows
+select x from u where x > 1000 and -(1 / 0) = x
+--# rows
+select x from u where x > 1000 and x in (1, 2 / 0)
+--# rows
+select x from u where x > 1000 and abs(1 / 0) = x
+--# rows
+select x from u where x > 1000 and case when x = 1 then 1 / 0 end = x
+--# rows
 select case when a > 100 then 1 / 0 end from t where a < 3

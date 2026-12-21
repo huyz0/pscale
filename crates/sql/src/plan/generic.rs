@@ -420,4 +420,20 @@ mod tests {
             Datum::Text(_)
         ));
     }
+
+    /// A plan's size grows with its expressions.
+    #[test]
+    fn a_plan_weighs_its_expressions() {
+        let mut c = crate::MemCatalog::new();
+        c.apply_ddl("create table t (a int4, b text)").expect("ddl");
+        let bytes = |sql: &str| {
+            let b = crate::bind_sql(&c, &crate::Settings::default(), sql, &[]).expect("binds");
+            super::plan_generic(b, &Default::default())
+                .expect("plans")
+                .bytes
+        };
+        let plain = bytes("select a from t");
+        let filtered = bytes("select a from t where a + 1 > 2 and a < 9");
+        assert!(plain > 1 && filtered > plain, "{filtered} > {plain}");
+    }
 }
