@@ -413,3 +413,46 @@ fn date_and_timestamp_casts_equal_the_row_evaluator() {
         &Env::default(),
     );
 }
+
+/// `varchar(n)` casts and assignments against the row evaluator: a row
+/// outside the selection never raises.
+#[test]
+fn varchar_casts_equal_the_row_evaluator() {
+    let col = |ty: SqlType, v: &[Option<&str>]| {
+        let d: Vec<Datum> = v
+            .iter()
+            .map(|s| s.map_or(Datum::Null, |s| Datum::Text(s.into())))
+            .collect();
+        Batch::new(vec![Column::from_datums(ty, &d).unwrap()], v.len())
+    };
+    let fits = [Some("ab  "), None, Some("é"), Some("éé "), Some("")];
+    let long = [Some("ab"), Some("abc"), None, Some("éé  x")];
+    let env = Env::default();
+    for ty in [SqlType::TEXT, SqlType::varchar(5)] {
+        for to in [
+            SqlType::varchar(2),
+            SqlType::varchar(1),
+            SqlType::varchar(8),
+        ] {
+            for e in [Expr::col(0).cast(to), Expr::col(0).assign_cast(to)] {
+                for b in [col(ty, &fits), col(ty, &long)] {
+                    compare_one(&e, &b, None, &env);
+                    compare_one(&e, &b, Some(&[0, 2]), &env);
+                }
+            }
+        }
+    }
+    // A selection that skips the long row raises nothing.
+    let b = col(SqlType::TEXT, &long);
+    let e = Expr::col(0).assign_cast(SqlType::varchar(2));
+    assert!(eval(&e, &b, Sel::Some(&[0, 2]), &env).is_ok());
+    let err = eval(&e, &b, Sel::All(4), &env).unwrap_err();
+    assert_eq!(err.state, SqlState::StringDataRightTruncation);
+    // Other inputs take the row path.
+    compare_one(
+        &Expr::col(0).assign_cast(SqlType::varchar(2)),
+        &int_batch(&[Some(1), Some(123), None]),
+        Some(&[0, 2]),
+        &env,
+    );
+}

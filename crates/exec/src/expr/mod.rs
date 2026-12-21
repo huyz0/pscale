@@ -240,6 +240,16 @@ pub enum Expr {
         /// The target type.
         to: SqlType,
     },
+    /// An assignment cast, as `INSERT` and `UPDATE` coerce a value to a
+    /// column's type: a cast to `to`, except that a string longer than a
+    /// `varchar(n)` raises `22001` unless the excess is all spaces, where
+    /// `CAST` would truncate (Postgres's `varchar(.., isExplicit = false)`).
+    AssignCast {
+        /// The value.
+        arg: Box<Expr>,
+        /// The column's type.
+        to: SqlType,
+    },
     /// A scalar function call.
     Func {
         /// The function.
@@ -329,12 +339,22 @@ impl Expr {
         }
     }
 
+    /// The assignment cast of `self` to a column of type `to`.
+    pub fn assign_cast(self, to: SqlType) -> Expr {
+        Expr::AssignCast {
+            arg: Box::new(self),
+            to,
+        }
+    }
+
     /// Calls `f` on this expression and every expression inside it.
     pub fn visit(&self, f: &mut impl FnMut(&Expr)) {
         f(self);
         match self {
             Expr::Column(_) | Expr::Literal { .. } | Expr::Param { .. } | Expr::InitRef { .. } => {}
-            Expr::Unary { arg, .. } | Expr::Cast { arg, .. } => arg.visit(f),
+            Expr::Unary { arg, .. } | Expr::Cast { arg, .. } | Expr::AssignCast { arg, .. } => {
+                arg.visit(f)
+            }
             Expr::Binary { left, right, .. } | Expr::NullIf { left, right } => {
                 left.visit(f);
                 right.visit(f);

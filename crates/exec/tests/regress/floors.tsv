@@ -7,5 +7,6 @@ float8	59
 numeric	144
 boolean	85
 date	161
-strings	39
+strings	41
 timestamp	96
+varchar	16

@@ -83,6 +83,7 @@ pub fn expr(e: &Expr, schema: &[Field], params: &[Datum]) -> String {
         Expr::And(args) => format!("({})", args.iter().map(r).collect::<Vec<_>>().join(" AND ")),
         Expr::Or(args) => format!("({})", args.iter().map(r).collect::<Vec<_>>().join(" OR ")),
         Expr::Cast { arg, to } => format!("CAST({} AS {})", r(arg), type_name(*to)),
+        Expr::AssignCast { .. } => unreachable!("the generator makes no assignment casts"),
         Expr::Func { func, args } => format!("{}({})", func_sql(*func), list(args)),
         Expr::Case {
             operand,

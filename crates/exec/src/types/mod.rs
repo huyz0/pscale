@@ -286,6 +286,12 @@ impl SqlType {
         Some((m >> 16, scale))
     }
 
+    /// Whether this is `varchar(n)`, where an assignment cast differs
+    /// from `CAST`.
+    pub fn is_varchar_n(self) -> bool {
+        self.kind == TypeKind::Varchar && self.max_chars().is_some()
+    }
+
     /// Whether two types hold the same values: equal kinds, any modifiers.
     pub fn same_kind(self, other: SqlType) -> bool {
         self.kind == other.kind

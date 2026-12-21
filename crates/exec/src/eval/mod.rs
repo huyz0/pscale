@@ -102,6 +102,19 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
                 _ => generic::per_row(e, SqlType::BOOL, batch, sel, env)?,
             }
         }
+        Expr::Cast { arg, to } | Expr::AssignCast { arg, to }
+            if to.is_varchar_n()
+                && matches!(arg_kind(arg, batch)?, TypeKind::Text | TypeKind::Varchar) =>
+        {
+            let assign = matches!(e, Expr::AssignCast { .. });
+            match eval(arg, batch, sel, env)? {
+                Val::Col(c) => match text::to_varchar(&c, *to, assign, batch.len, sel)? {
+                    Some(v) => v,
+                    None => generic::per_row(e, ty()?, batch, sel, env)?,
+                },
+                Val::Const(..) => generic::per_row(e, ty()?, batch, sel, env)?,
+            }
+        }
         Expr::Cast { arg, to }
             if matches!(to.kind, TypeKind::Date | TypeKind::Timestamp)
                 && arg_kind(arg, batch)?.is_string() =>

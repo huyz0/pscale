@@ -96,6 +96,10 @@ pub fn eval_row(e: &Expr, row: &[Datum], env: &Env<'_>) -> Result<Datum> {
             Datum::Null => Datum::Null,
             v => ops::cast(&v, *to, env)?,
         },
+        Expr::AssignCast { arg, to } => match eval_row(arg, row, env)? {
+            Datum::Null => Datum::Null,
+            v => ops::assign_cast(&v, *to, env)?,
+        },
         Expr::Func { func, args } => {
             let vals = args
                 .iter()
