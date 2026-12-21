@@ -384,43 +384,117 @@ fn check(seed: u64, plan: Plan) -> (usize, usize) {
     (h.acked.len(), committed.len())
 }
 
+/// Seeds per plan, two to a test: the gate stops a test after five minutes (instrumented).
 const SEEDS: u64 = 10;
+const PER_TEST: u64 = 2;
+const _: () = assert!(
+    5 * PER_TEST == SEEDS,
+    "five tests per plan cover every seed"
+);
 
-#[test]
-fn a_healthy_group_commits_through_the_log_and_every_voter_agrees() {
-    for seed in 0..SEEDS {
+fn healthy(part: u64) {
+    for seed in part * PER_TEST..(part + 1) * PER_TEST {
         let (acked, _) = check(seed, Plan::default());
         assert!(acked > 50, "seed {seed}: only {acked} acknowledged");
     }
 }
 
-#[test]
-fn failovers_crash_restarts_and_lossy_links() {
-    for seed in 100..100 + SEEDS {
-        check(
-            seed,
-            Plan {
-                loss: 0.01,
-                duplicate: 0.01,
-                partitions: true,
-                crashes: true,
-                old_leader: true,
-                ..Plan::default()
-            },
-        );
+fn failovers(part: u64) {
+    let plan = Plan {
+        loss: 0.01,
+        duplicate: 0.01,
+        partitions: true,
+        crashes: true,
+        old_leader: true,
+        ..Plan::default()
+    };
+    for seed in 100 + part * PER_TEST..100 + (part + 1) * PER_TEST {
+        check(seed, plan);
+    }
+}
+
+fn az_plus_one(part: u64) {
+    let plan = Plan {
+        lose_az: true,
+        lose_one_more: true,
+        ..Plan::default()
+    };
+    for seed in 300 + part * PER_TEST..300 + (part + 1) * PER_TEST {
+        check(seed, plan);
     }
 }
 
 #[test]
+fn a_healthy_group_commits_through_the_log_and_every_voter_agrees() {
+    healthy(0);
+}
+
+#[test]
+fn a_healthy_group_commits_through_the_log_seeds_2_3() {
+    healthy(1);
+}
+
+#[test]
+fn a_healthy_group_commits_through_the_log_seeds_4_5() {
+    healthy(2);
+}
+
+#[test]
+fn a_healthy_group_commits_through_the_log_seeds_6_7() {
+    healthy(3);
+}
+
+#[test]
+fn a_healthy_group_commits_through_the_log_seeds_8_9() {
+    healthy(4);
+}
+
+#[test]
+fn failovers_crash_restarts_and_lossy_links() {
+    failovers(0);
+}
+
+#[test]
+fn failovers_crash_restarts_and_lossy_links_seeds_102_103() {
+    failovers(1);
+}
+
+#[test]
+fn failovers_crash_restarts_and_lossy_links_seeds_104_105() {
+    failovers(2);
+}
+
+#[test]
+fn failovers_crash_restarts_and_lossy_links_seeds_106_107() {
+    failovers(3);
+}
+
+#[test]
+fn failovers_crash_restarts_and_lossy_links_seeds_108_109() {
+    failovers(4);
+}
+
+#[test]
 fn az_plus_one_lost_and_recovered() {
-    for seed in 300..300 + SEEDS {
-        check(
-            seed,
-            Plan {
-                lose_az: true,
-                lose_one_more: true,
-                ..Plan::default()
-            },
-        );
-    }
+    az_plus_one(0);
+}
+
+#[test]
+fn az_plus_one_lost_and_recovered_seeds_302_303() {
+    az_plus_one(1);
+}
+
+#[test]
+fn az_plus_one_lost_and_recovered_seeds_304_305() {
+    az_plus_one(2);
+}
+
+#[test]
+fn az_plus_one_lost_and_recovered_seeds_306_307() {
+    az_plus_one(3);
+}
+
+#[test]
+fn az_plus_one_lost_and_recovered_seeds_308_309() {
+    az_plus_one(4);
 }
