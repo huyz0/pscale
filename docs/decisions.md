@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -62,7 +62,9 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-48 | BYOK in v1: every SST section sealed under its own database's key with a module-generated GCM nonce (format v2, partitions cut per database, a clear MAC'd directory of ids only; OQ-21 compares a plaintext digest); decoded sections only in the cache's mlocked managed pages, decoded once per miss; NVMe holds sealed bytes through `O_DIRECT`; `revoke(db_id)` zeroizes the database's unpinned pages at once and pinned ones at their last guard; folds exclude a revoked database |
 | OQ-49 | The cache's managed pages: one arena mapped, locked and marked non-dumpable at start, handed out as runs of whole pages (best fit, a locked mapping of its own when none fits); decoded blocks reach readers as `Bytes` owned by their pages, zeroed by the last clone; revocation by generation per database, checked under the RAM shard lock at insert; `O_DIRECT` through aligned bounce buffers |
 | OQ-50 | The txlog's own mechanics: the config record holds the joint configuration while a change runs and recovery counts survivors in its outgoing set; recovery needs max(3, n − ⌊n/2⌋) promises and starts after `txlog.recovery_timeout` (10 s) without a quorum; the log store pads each flush to 4 KiB under `O_DIRECT` and never rewrites a synced block; TLA+ trace validation moves to M3, M2 checks the model's invariants on every simulator event |
-| OQ-51 | The wire front end: `pscale-wire` ports `pgprox-proto`'s decoders rather than depending on the pgprox repository; a sans-I/O `Connection` over an `Engine` trait (wire owns statement and portal maps, error recovery and pipelining; the engine owns SQL, parameters, results and transaction status); Arrow-shaped batches encoded straight to `DataRow`; Postgres 17 is the oracle through recorded transcripts re-checked live by script; one message is at most `max_message_bytes` (64 MiB, then a silent close as Postgres does past 1 GB) |
+| OQ-51 | The wire front end: `pscale-wire` ports `pgprox-proto`'s decoders rather than depending on the pgprox repository; a sans-I/O `Connection` over the `Service` and `Session` traits (wire owns statement and portal maps, error recovery and pipelining; the engine owns SQL, parameters, results and transaction status); Arrow-shaped batches encoded straight to `DataRow`; Postgres 17 is the oracle through recorded transcripts re-checked live by script; one message is at most `max_message_bytes` (64 MiB, then a silent close as Postgres does past 1 GB) |
+| OQ-52 | SQL front of the executor: `pg_query` 6.2.1 (Postgres 17's grammar) behind `pscale-sql` only; binding with Postgres's resolution rules over tables generated from Postgres 17's catalogs; a cost-based planner (Postgres's default selectivities, dynamic programming to 8 relations, greedy beyond) lowering into `pscale-exec`'s plan types; a two-level plan cache (exact text, then literals normalised to slots with pinned literals) keyed by database, catalog version, settings and role |
+| OQ-53 | The executor: pull-based operators over Arrow-shaped batches of 2,048 rows with a selection vector; plan, expression and type definitions live in `pscale-exec` and the planner lowers to them; Postgres 17 is the oracle (recorded fixtures checked in, re-run against Postgres by a script; differential fuzzing); own open-addressing hash tables with a fixed seed; memory reserved from a per-query budget, `53200` past it; numeric as `i128` with Postgres's scale rules until a full numeric |
 
 ## Detail
 
@@ -1455,10 +1457,10 @@ NFR-S3, NFR-L7.
 **Decision**
 - **Port, do not depend:** `pscale-wire` takes `pgprox-proto`'s frame and field decoders as
   source, credited in the crate README, and adds the server side.
-- **Split:** a sans-I/O `Connection` (bytes in, bytes out) drives the engine through the `Service` and `Session` traits. The wire owns
-  startup, authentication, statement and portal maps, error recovery, pipelining and
-  `ReadyForQuery`; the engine owns parsing, planning, parameter decoding, execution, results
-  and the transaction status the wire reports.
+- **Split:** a sans-I/O `Connection` (bytes in, bytes out) drives the engine through the
+  `Service` and `Session` traits. The wire owns startup, authentication, statement and portal
+  maps, error recovery, pipelining and `ReadyForQuery`; the engine owns parsing, planning,
+  parameter decoding, execution, results and the transaction status the wire reports.
 - **Results:** the engine hands Arrow-shaped column batches (the executor's layout), encoded
   straight to `DataRow` bytes, so no row object exists between executor and socket.
 - **Oracle:** conversations recorded from Postgres 17 as normalised transcripts (backend key,
@@ -1471,3 +1473,113 @@ NFR-S3, NFR-L7.
 **Reopen if:** a driver suite in the M6 gate needs a single message over 64 MiB, or the
 engine boundary costs more than 10% of `session/extended_roundtrip` once the gateway implements
 it.
+### OQ-52: the SQL front: parser, binder, planner and plan cache
+
+M3 needs SQL text turned into the executor's plans, with Postgres 17's behaviour as the oracle
+(NFR-C4) and planning cost per statement at least Postgres's (NFR-L7). Serves FR-Q1, FR-W3,
+FR-W5, NFR-L7 and OQ-40.
+
+**Evidence**
+- `pg_query` wraps libpg_query, Postgres's own `gram.y` and scanner built standalone; its 6.x
+  line tracks Postgres 17 and 18.x tracks Postgres 18 (crates.io, read this session) `[src]`.
+  Postgres 18 accepts syntax 17 rejects (`RETURNING OLD/NEW`, virtual generated columns), so the
+  17 line is the one whose rejections match the oracle; FR-W6's PG18 additions are parsed later
+  by their own change `[design]`.
+- On this 4-core cloud host, release build: `pg_query::parse` of `pgbench -S`'s statement takes
+  8.9 µs and of a 3-way join with `GROUP BY` 36.5 µs; `fingerprint` 2.5 µs and 9.8 µs
+  (provisional) `[run]`. The parse returns protobuf decoded into owned structs, so most of that is
+  allocation and copying, not grammar. prost decodes at most 100 nested levels by default, and
+  each binary operator costs two, so `SELECT 1 + 1 + … + 1` with 60 terms fails to decode while
+  Postgres runs 200; 100,000 nested parentheses fail in bison with `42601` "memory exhausted"
+  before any stack check (Postgres 16 and `pg_query` 6.2.1, review of this decision) `[run]`.
+- The simple protocol folds immutable expressions at plan time, so `WHERE x = 1/0` raises
+  `22012` even on an empty table; it converts date and time literals under the session's
+  `TimeZone` and `DateStyle` on every statement, and `'now'` reads the clock then (Postgres 16,
+  same review) `[run]`.
+- Postgres keeps a plan per prepared statement, custom for the first five executions, then a
+  generic one unless it costs more (`plancache.c`); the simple protocol parses and plans every
+  statement (`exec_simple_query`) `[mem]`. A cache keyed by normalised text therefore saves the
+  whole parse, analyse and plan on the simple protocol, where Postgres saves nothing.
+- Postgres resolves operators and functions by exact match, then implicit casts, preferred
+  types within a category and `unknown` literals (documentation, "Type Conversion", 10.2 and
+  10.3) `[mem]`; reproducing those rules over its own `pg_operator`, `pg_proc` and `pg_cast`
+  rows gives the same answer by construction, and AC-35 checks every pair.
+- Postgres searches join orders exhaustively by dynamic programming and collapses explicit joins
+  up to `join_collapse_limit` 8, switching to GEQO at 12 relations; its selectivity defaults are
+  0.005 for equality, 1/3 for an inequality, 200 distinct values (`selfuncs.h`) `[mem]`.
+
+**Decision**
+- **Parser:** `pg_query` 6.2.1, pinned, used only inside `pscale-sql`; no other crate sees its
+  AST. prost's `no-recursion-limit` feature is on; the depth limits are the grammar's and the
+  binder's own stack check (`54001`). Parsing runs on the executor pool's large-stack threads
+  (architecture §11).
+- **Binder:** names resolve through a `Catalog` trait (`search_path`, then `pg_catalog`); types,
+  operators, functions and casts resolve by Postgres's rules over tables generated by
+  the oracle recorder (M3.31) from Postgres 17's catalogs and committed as Rust source.
+- **Plans:** the logical plan and rewrites are `pscale-sql`'s; the physical plan and expression
+  types are `pscale-exec`'s, so the executor never depends on the parser. Costs use Postgres's
+  default selectivities until `Catalog` offers statistics; join order by dynamic programming up
+  to 8 relations, greedy beyond; the `enable_*` settings add a disabling cost as Postgres does.
+- **Plan cache:** first the exact text; on a miss, a Rust scanner rewrites literals to slots
+  and looks up the normalised text. A slot's value class (its token kind, and for numbers the
+  narrowest of `int4`, `int8`, `numeric` it fits) is part of the key; a literal whose meaning
+  depends on more than its own token (an ordinal in `ORDER BY` or `GROUP BY`, a typmod, a literal
+  after a unary minus) is pinned by the binder and compared by value. Plans are generic over
+  slots: an immutable expression over slots and constants only is evaluated once at execution start, in Postgres's folding order with its short-circuits,
+  before any row is read, so it raises Postgres's plan-time error and a false filter still reads
+  nothing. No cached plan of the text cache, in either tier, holds a literal converted from text;
+  conversion runs at execution start under the session's settings. A prepared statement
+  converts its literals once, at Parse, as Postgres does. The key adds database, catalog version,
+  `search_path`, role, `row_security`, `standard_conforming_strings` and the planner settings;
+  the cache is bounded per database in bytes.
+- **Postgres baseline for planning cost:** a PL/pgSQL loop running the statement through
+  `EXECUTE` less the same loop on its cached static plan, per statement, on the same machine.
+
+**Reopen if:** a miss costs more than Postgres's parse, analyse and plan after the AST is read
+from libpg_query's C tree directly; any oracle difference traced to a normalised-cache hit; a
+12-relation join plans in more than 5 ms; Postgres 18's grammar becomes the oracle (FR-W6).
+
+### OQ-53: the executor's shape
+
+**Asked by Huy (2026-12-21):** build the batch, SIMD executor, with an oracle against Postgres and
+benchmarks, profiles and optimisation before calling it done.
+
+**Decision**
+- **Pull-based, one batch per call.** Each operator's `next()` returns a batch of up to 2,048 rows
+  with an optional selection vector of `u32` row indices. Filters narrow the selection instead of
+  copying; a pipeline breaker (aggregate, sort, join build) compacts. Morsel parallelism across
+  cores comes later and needs no change to the operators: a morsel is a scan range.
+- **Arrow-shaped columns.** Fixed-width values in one buffer, a validity bitmap (bit set = valid),
+  variable-length values as `n + 1` `u32` offsets plus bytes. The wire track encodes `DataRow`
+  from the same buffers, and a later columnar replica can share the layout.
+- **The plan interface lives in `pscale-exec`.** `pscale-sql` lowers to `PhysicalPlan` and depends
+  on `pscale-exec`; the reverse would pull libpg_query's C code into the executor. Types carry the
+  Postgres OID and typmod, so describe needs no second table.
+- **Postgres is the oracle, recorded.** Oracle queries and their Postgres 17 results are checked in,
+  so `cargo test` needs no Postgres; `pg-oracle.sh --check` (added with the oracle) re-runs them on Postgres 17,
+  which proves the fixtures came from it. A fuzzer compares random queries live.
+- **Hash tables are ours:** open addressing with linear probing on a fixed-seed hash, hashes
+  computed per batch into a column. std's `HashMap` is refused by the determinism check and costs
+  a hasher call and a probe per row through one entry API.
+- **Bounded memory.** Every growth of a hash table, sort buffer or join build reserves from a
+  per-query `MemoryBudget` (fed later by the per-database budget, OQ-4) first and fails with
+  `53200` past it. Spill to NVMe is later.
+- **Numeric** is an `i128` with a per-value scale, enough for `sum` and `avg` over integers with
+  Postgres's result scale; a value past 38 digits, or a non-finite value (`NaN`, `±Infinity`, which
+  Postgres's numeric has since 14), fails with `22003`. A full arbitrary-precision
+  numeric replaces it with FR-T1.
+- **TLA+ does not apply:** the executor has no protocol, replication or concurrency of its own.
+  The scalar twin of every kernel, the recorded oracle and the fuzzer are its proof.
+
+**Evidence**
+- DuckDB and Velox run vectorized pull or push pipelines over ~2,048-value vectors with selection
+  vectors; Postgres evaluates one tuple at a time with an interpreted or JIT-compiled expression
+  `[mem]`. The comparison is measured in M3 (AC-72), not assumed.
+- Arrow's layout is what Polars, DataFusion and Velox share, and what the wire thread asked for, so
+  `DataRow` encoding reads the buffers directly `[design]`.
+- Postgres's `select_div_scale` gives `avg` at least 16 significant digits and the inputs' scales;
+  reproducing it is a few lines over `i128` `[mem]`, checked by the oracle.
+
+**Reopen if:** an operator in the M3 suite stays below 1× Postgres after profiling (then its
+design, not the target); the wire or SQL track needs a layout this one cannot give without a copy;
+or a TPC-H query in M6 needs numeric past 38 digits.

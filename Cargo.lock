@@ -1366,6 +1366,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "pscale-exec"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
 name = "pscale-sim"
 version = "0.1.0"
 dependencies = [
