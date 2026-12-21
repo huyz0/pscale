@@ -220,4 +220,20 @@ mod tests {
         l.truncate_after(1);
         assert_eq!(l.last(), 3, "below the purge point nothing is held");
     }
+
+    #[test]
+    fn truncating_only_unhanded_entries_hands_no_truncation_to_the_driver() {
+        let mut l = log();
+        l.truncate_after(10);
+        assert_eq!(l.truncated, None, "nothing past the end");
+        l.push(Entry {
+            term: 2,
+            index: 11,
+            kind: EntryKind::Normal,
+            data: Bytes::new(),
+        });
+        // The driver never saw 11: dropping it again needs no truncation on disk.
+        l.truncate_after(10);
+        assert_eq!((l.last(), l.handed, l.truncated), (10, 10, None));
+    }
 }

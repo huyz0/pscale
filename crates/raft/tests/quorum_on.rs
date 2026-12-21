@@ -53,7 +53,13 @@ fn az_plus_one_recovers_once_the_survivors_stop_hearing_the_leader() {
     c.recover(100);
     c.quiesce();
     assert_eq!(c.recoverers[&100].phase(), RecoveryPhase::Promising);
-    assert_eq!(c.record.epoch, 0, "no promise while a leader is heard");
+    for s in (1..=6).filter(|x| !lost.contains(x)) {
+        assert_eq!(
+            c.raft(s).promised(),
+            0,
+            "{s} promised while it heard a leader"
+        );
+    }
     run_until_done(&mut c, 100, 300);
     assert_eq!(c.recoverers[&100].phase(), RecoveryPhase::Done);
     assert_eq!(c.record.epoch, 1);
