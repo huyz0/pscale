@@ -80,12 +80,10 @@ cargo clippy "${packages[@]}" --all-targets --all-features -- -D warnings
 step "cargo doc (rustdoc link lints)"
 RUSTDOCFLAGS="-D warnings" cargo doc "${packages[@]}" --all-features --no-deps --document-private-items
 
-# nextest runs no doctests, so they run beside it: seconds when there are none.
+# Coverage leaves doctests out either way; they run in the default-features step.
 if [ "$coverage" = 1 ] && [ "$nextest" = 1 ]; then
   step "tests + >=95% line coverage over the crates tested (nextest)"
   cargo llvm-cov nextest "${packages[@]}" --all-features --no-tests=warn --fail-under-lines 95
-  step "doctests"
-  cargo test "${packages[@]}" --all-features --doc
 elif [ "$coverage" = 1 ]; then
   step "tests + >=95% line coverage over the crates tested"
   cargo llvm-cov "${packages[@]}" --all-features --fail-under-lines 95
@@ -98,6 +96,7 @@ fi
 # module), so the default build, the one that ships until NFR-X4, is tested too.
 step "tests, default features"
 if [ "$nextest" = 1 ]; then
+  # nextest runs no doctests, so they run beside it: seconds when there are none.
   cargo nextest run "${packages[@]}" --no-tests=warn
   cargo test "${packages[@]}" --doc
 else
