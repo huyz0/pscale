@@ -14,6 +14,7 @@ OQ-18; Cache and blob OQ-34, OQ-19.
 
 | Part | Track | Crates |
 |---|---|---|
+| [txlog](txlog/SPEC.md) | Raft txlog | `pscale-raft`, `pscale-logstore`, `pscale-txlog` |
 | [mvcc](mvcc/SPEC.md) | MVCC and transactions | `pscale-clock`, `pscale-bucket` (memtable MVCC), `pscale-txn` |
 | [sst](sst/SPEC.md) | SST format | `pscale-sst` |
 | [cache-blob](cache-blob/SPEC.md) | Cache and S3 client | `pscale-blob`, `pscale-cache` |
