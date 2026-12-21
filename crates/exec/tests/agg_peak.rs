@@ -10,8 +10,11 @@ use pscale_exec::expr::{AggExpr, AggFunc, Expr};
 use pscale_exec::memory::MemoryBudget;
 use pscale_exec::ops::{Context, build, collect};
 use pscale_exec::plan::PhysicalPlan;
+use pscale_exec::plan::TableRef;
 use pscale_exec::scalar::eval::Env;
+use pscale_exec::testgen::source::MemSource;
 use pscale_exec::testgen::suite;
+use pscale_exec::types::{Datum, Field, SqlType};
 
 /// Counts live heap bytes and their peak.
 struct Peak;
@@ -90,4 +93,54 @@ fn a_group_table_never_takes_memory_past_its_budget() {
             "budget {limit}: the query held {peak} bytes"
         );
     }
+}
+
+/// `SELECT id, max(s) FROM t GROUP BY id` over 20,000 rows of 1 KB strings:
+/// the kept strings, not the table, pass the budget, and are charged
+/// before they are copied.
+#[test]
+fn kept_strings_never_take_memory_past_the_budget() {
+    let t = TableRef {
+        id: 2,
+        name: "w".into(),
+        columns: vec![
+            Field::new("id", SqlType::INT8, false),
+            Field::new("s", SqlType::TEXT, false),
+        ],
+        primary_key: vec![0],
+    };
+    let rows: Vec<Vec<Datum>> = (0..20_000)
+        .map(|i| vec![Datum::Int8(i), Datum::Text("x".repeat(1_000).into())])
+        .collect();
+    let mut src = MemSource::new();
+    src.insert(&t, &rows).unwrap();
+    let plan = PhysicalPlan::HashAggregate {
+        input: Box::new(PhysicalPlan::SeqScan {
+            table: t.clone(),
+            projection: vec![0, 1],
+            filter: None,
+        }),
+        group_by: vec![(Expr::Column(0), "id".into())],
+        aggs: vec![(
+            AggExpr::new(AggFunc::Max, Some(Expr::Column(1))),
+            "max".into(),
+        )],
+    };
+    let limit = 4 << 20;
+    let budget = MemoryBudget::new(limit);
+    let cx = Context {
+        env: Env::default(),
+        source: &src,
+    };
+    let base = LIVE.load(Ordering::Relaxed);
+    PEAK.store(base, Ordering::Relaxed);
+    let r = build(&plan, &budget).and_then(|mut op| collect(op.as_mut(), &cx));
+    let peak = PEAK.load(Ordering::Relaxed) - base;
+    assert_eq!(r.unwrap_err().state, SqlState::OutOfMemory);
+    // One scan batch of 1 KB strings (2,048 × 1 KB) is the slack. Without
+    // the charge for kept strings the query held 8.5 MB.
+    assert!(
+        peak <= limit + 2_048 * 1_000 + SLACK,
+        "the query held {peak} bytes"
+    );
 }

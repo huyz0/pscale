@@ -145,7 +145,7 @@ impl<'q> HashAggregate<'q> {
                     _ => 0,
                 });
                 let reservation = &mut self.reservation;
-                s.reserve(groups, strings, &mut |n| reservation.grow(n))?;
+                s.reserve(groups, strings, rows.len(), &mut |n| reservation.grow(n))?;
                 s.resize(groups);
                 s.update(arg.as_deref(), rows, &self.gid)?;
             }

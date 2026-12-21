@@ -8,11 +8,12 @@ use crate::error::Result;
 impl State {
     /// Grows the vectors to hold `groups` groups without reallocating,
     /// telling `charge` the bytes first; `strings` bounds the string bytes
-    /// the next update may add.
+    /// the next update may add over `rows` rows.
     pub(super) fn reserve(
         &mut self,
         groups: usize,
         strings: usize,
+        rows: usize,
         charge: &mut dyn FnMut(usize) -> Result<()>,
     ) -> Result<()> {
         fn room<T>(
@@ -54,8 +55,9 @@ impl State {
                     Extremes::Nums(v) => room(v, groups, charge),
                     Extremes::Bytes(v, _) => {
                         room(v, groups, charge)?;
-                        // A string copied in may at most double its buffer.
-                        charge(2 * strings)
+                        // A string copied in may at most double its buffer,
+                        // which holds at least 8 bytes.
+                        charge(2 * strings + 8 * rows)
                     }
                 }
             }
