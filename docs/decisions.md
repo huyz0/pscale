@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -62,6 +62,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-48 | BYOK in v1: every SST section sealed under its own database's key with a module-generated GCM nonce (format v2, partitions cut per database, a clear MAC'd directory of ids only; OQ-21 compares a plaintext digest); decoded sections only in the cache's mlocked managed pages, decoded once per miss; NVMe holds sealed bytes through `O_DIRECT`; `revoke(db_id)` zeroizes the database's unpinned pages at once and pinned ones at their last guard; folds exclude a revoked database |
 | OQ-49 | The cache's managed pages: one arena mapped, locked and marked non-dumpable at start, handed out as runs of whole pages (best fit, a locked mapping of its own when none fits); decoded blocks reach readers as `Bytes` owned by their pages, zeroed by the last clone; revocation by generation per database, checked under the RAM shard lock at insert; `O_DIRECT` through aligned bounce buffers |
 | OQ-50 | The txlog's own mechanics: the config record holds the joint configuration while a change runs and recovery counts survivors in its outgoing set; recovery needs max(3, n − ⌊n/2⌋) promises and starts after `txlog.recovery_timeout` (10 s) without a quorum; the log store pads each flush to 4 KiB under `O_DIRECT` and never rewrites a synced block; TLA+ trace validation moves to M3, M2 checks the model's invariants on every simulator event |
+| OQ-52 | SQL front of the executor: `pg_query` 6.2.1 (Postgres 17's grammar) behind `pscale-sql` only; binding with Postgres's resolution rules over tables generated from Postgres 17's catalogs; a cost-based planner (Postgres's default selectivities, dynamic programming to 8 relations, greedy beyond) lowering into `pscale-exec`'s plan types; a two-level plan cache (exact text, then literals normalised to slots with pinned literals) keyed by database, catalog version, settings and role |
 
 ## Detail
 
@@ -1424,3 +1425,55 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
 **Reopen if:** padding exceeds 25% of log bytes written under the M3 benchmark mix (then a
 ping-pong tail block); recovery after AZ+1 measures above 30 s p99 in M7; or M3's trace
 validation finds a simulator trace the model forbids.
+
+### OQ-52: the SQL front: parser, binder, planner and plan cache
+
+M3 needs SQL text turned into the executor's plans, with Postgres 17's behaviour as the oracle
+(NFR-C4) and planning cost per statement at least Postgres's (NFR-L7). Serves FR-Q1, FR-W3,
+FR-W5, NFR-L7 and OQ-40.
+
+**Evidence**
+- `pg_query` wraps libpg_query, Postgres's own `gram.y` and scanner built standalone; its 6.x
+  line tracks Postgres 17 and 18.x tracks Postgres 18 (crates.io, read this session) `[src]`.
+  Postgres 18 accepts syntax 17 rejects (`RETURNING OLD/NEW`, virtual generated columns), so the
+  17 line is the one whose rejections match the oracle; FR-W6's PG18 additions are parsed later
+  by their own change `[design]`.
+- On this 4-core cloud host, release build: `pg_query::parse` of `pgbench -S`'s statement takes
+  8.9 µs and of a 3-way join with `GROUP BY` 36.5 µs; `fingerprint` 2.5 µs and 9.8 µs
+  (provisional) `[run]`. The parse returns protobuf decoded into owned structs, so most of that is
+  allocation and copying, not grammar.
+- Postgres keeps a plan per prepared statement, custom for the first five executions, then a
+  generic one unless it costs more (`plancache.c`); the simple protocol parses and plans every
+  statement (`exec_simple_query`) `[mem]`. A cache keyed by normalised text therefore saves the
+  whole parse, analyse and plan on the simple protocol, where Postgres saves nothing.
+- Postgres resolves operators and functions by exact match, then implicit casts, preferred
+  types within a category and `unknown` literals (documentation, "Type Conversion", 10.2 and
+  10.3) `[mem]`; reproducing those rules over its own `pg_operator`, `pg_proc` and `pg_cast`
+  rows gives the same answer by construction, and AC-35 checks every pair.
+- Postgres searches join orders exhaustively by dynamic programming and collapses explicit joins
+  up to `join_collapse_limit` 8, switching to GEQO at 12 relations; its selectivity defaults are
+  0.005 for equality, 1/3 for an inequality, 200 distinct values (`selfuncs.h`) `[mem]`.
+
+**Decision**
+- **Parser:** `pg_query` 6.2.1, pinned, used only inside `pscale-sql`; no other crate sees its
+  AST. Parsing runs on the executor pool's large-stack threads (architecture §11).
+- **Binder:** names resolve through a `Catalog` trait (`search_path`, then `pg_catalog`); types,
+  operators, functions and casts resolve by Postgres's rules over tables generated by
+  the oracle recorder (M3.31) from Postgres 17's catalogs and committed as Rust source.
+- **Plans:** the logical plan and rewrites are `pscale-sql`'s; the physical plan and expression
+  types are `pscale-exec`'s, so the executor never depends on the parser. Costs use Postgres's
+  default selectivities until `Catalog` offers statistics; join order by dynamic programming up
+  to 8 relations, greedy beyond; the `enable_*` settings add a disabling cost as Postgres does.
+- **Plan cache:** first the exact text; on a miss, a Rust scanner rewrites literals to slots
+  and looks up the normalised text. A slot's value class (its token kind, and for numbers the
+  narrowest of `int4`, `int8`, `numeric` it fits) is part of the key; a literal whose meaning
+  depends on more than its own token (an ordinal in `ORDER BY` or `GROUP BY`, a typmod, a literal
+  after a unary minus) is pinned by the binder and compared by value. Plans are generic over
+  slots; folding never crosses a slot. The key adds database, catalog version, `search_path`,
+  role, `row_security` and the planner settings; the cache is bounded per database in bytes.
+- **Postgres baseline for planning cost:** a PL/pgSQL loop running the statement through
+  `EXECUTE` less the same loop on its cached static plan, per statement, on the same machine.
+
+**Reopen if:** a miss costs more than Postgres's parse, analyse and plan after the AST is read
+from libpg_query's C tree directly; any oracle difference traced to a normalised-cache hit; a
+12-relation join plans in more than 5 ms; Postgres 18's grammar becomes the oracle (FR-W6).
