@@ -4,3 +4,4 @@
 crates/blob/src/real_time.rs  the production Timer: Tokio's monotonic clock; the simulator and tests use pscale_blob::VirtualTime
 crates/crypto/src/module.rs  the module's DRBG (ModuleRandom) and module-chosen GCM nonces (ModuleAead over RandomizedNonceKey), production's security randomness; simulation uses SeededRandom and SeededAead
 crates/crypto/benches/crypto.rs  benchmarks the production seal, ModuleAead
+crates/sql/tests/oracle.rs  the depth oracle runs on a thread with the documented parse stack (STACK_BYTES), which only a spawned thread can be given

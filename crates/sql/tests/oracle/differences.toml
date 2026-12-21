@@ -1,0 +1,175 @@
+# Features the M3 subset refuses with 0A000 (AC-34). Each refusal the oracle corpus meets must
+# be a row here; the oracle test fails on a refusal with no row and on a row nothing refuses.
+# `feature` is the text before " is not supported" in the error message.
+
+[[refused]]
+feature = "ALL (subquery)"
+reason = "bound and type-checked, then refused; the planner gains it with anti-join lowering in M3.32"
+
+[[refused]]
+feature = "ANY and ALL over arrays"
+reason = "no array type in the M3 subset"
+
+[[refused]]
+feature = "COLLATE"
+reason = "one collation (C) in v1 storage; checked for a collatable type, then refused"
+
+[[refused]]
+feature = "DISTINCT ON"
+reason = "FR-Q1 (v1), after the M3 subset; checked against ORDER BY as Postgres does, then refused"
+
+[[refused]]
+feature = "FETCH ... WITH TIES"
+reason = "needs a ties-aware limit operator in the executor"
+
+[[refused]]
+feature = "FOR UPDATE and FOR SHARE"
+reason = "row locks arrive with the transaction wiring of the SQL front"
+
+[[refused]]
+feature = "GREATEST and LEAST"
+reason = "not in the executor's expression set yet"
+
+[[refused]]
+feature = "GROUPING SETS, ROLLUP and CUBE"
+reason = "FR-Q1 (v1), after the M3 subset"
+
+[[refused]]
+feature = "LATERAL"
+reason = "FR-Q1 (v1), after the M3 subset"
+
+[[refused]]
+feature = "SIMILAR TO"
+reason = "no regular expression support in the executor yet"
+
+[[refused]]
+feature = "SQL value functions"
+reason = "CURRENT_DATE and the like need the session clock wiring"
+
+[[refused]]
+feature = "TABLESAMPLE"
+reason = "outside the M3 subset; no requirement row asks for it"
+
+[[refused]]
+feature = "UNION, INTERSECT and EXCEPT"
+reason = "FR-Q1 (v1), after the M3 subset: needs an append operator in the executor"
+
+[[refused]]
+feature = "WITH"
+reason = "FR-Q2 (v1), after the M3 subset"
+
+[[refused]]
+feature = "arrays"
+reason = "no array type in the M3 subset"
+
+[[refused]]
+feature = "function array_agg"
+reason = "no array type in the M3 subset"
+
+[[refused]]
+feature = "function json_build_object"
+reason = "no json types in the M3 subset"
+
+[[refused]]
+feature = "function pg_typeof"
+reason = "regtype is outside the M3 types"
+
+[[refused]]
+feature = "functions in FROM"
+reason = "set-returning functions, outside the M3 subset"
+
+[[refused]]
+feature = "operator +(interval, timestamp with time zone)"
+reason = "interval is outside the M3 types"
+
+[[refused]]
+feature = "operator +(interval, timestamp without time zone)"
+reason = "interval is outside the M3 types"
+
+[[refused]]
+feature = "operator +(timestamp with time zone, interval)"
+reason = "interval is outside the M3 types"
+
+[[refused]]
+feature = "operator +(timestamp without time zone, interval)"
+reason = "interval is outside the M3 types"
+
+[[refused]]
+feature = "operator -(jsonb, text)"
+reason = "unknown - text resolves to jsonb - text in Postgres; jsonb is outside the M3 types"
+
+[[refused]]
+feature = "operator -(timestamp with time zone, timestamp with time zone)"
+reason = "returns interval, outside the M3 types"
+
+[[refused]]
+feature = "operator -(timestamp without time zone, timestamp without time zone)"
+reason = "returns interval, outside the M3 types"
+
+[[refused]]
+feature = "row constructors"
+reason = "no composite types in the M3 subset"
+
+[[refused]]
+feature = "string_agg with several arguments"
+reason = "resolved, then refused: not in the executor's aggregates"
+
+[[refused]]
+feature = "system columns"
+reason = "ctid, xmin and the rest have no meaning in pscale's storage"
+
+[[refused]]
+feature = "the variadic function concat"
+reason = "variadic calls are outside the M3 subset"
+
+[[refused]]
+feature = "type interval"
+reason = "outside the M3 types"
+
+[[refused]]
+feature = "type regclass"
+reason = "object identifier types are outside the M3 types"
+
+[[refused]]
+feature = "window functions"
+reason = "FR-Q2 (v1), after the M3 subset"
+
+[[refused]]
+feature = "ARRAY (subquery)"
+reason = "no array type in the M3 subset"
+
+[[refused]]
+feature = "DELETE ... USING"
+reason = "FR-Q3 (v1), after the M3 subset"
+
+[[refused]]
+feature = "UPDATE ... FROM"
+reason = "FR-Q3 (v1), after the M3 subset"
+
+[[refused]]
+feature = "FULL JOIN with USING or NATURAL"
+reason = "the merged column is a COALESCE of both sides; lands with FULL JOIN in the executor"
+
+[[refused]]
+feature = "LIKE ... ESCAPE"
+reason = "the executor's LIKE has no escape character yet"
+
+[[refused]]
+feature = "ORDER BY ... USING"
+reason = "needs operator-class lookup the M3 catalog tables do not carry"
+
+[[refused]]
+feature = "ORDER BY and WITHIN GROUP in aggregates"
+reason = "ordered-set and ordered aggregates, FR-Q1 (v1), after the M3 subset"
+
+[[refused]]
+feature = "function percentile_cont"
+reason = "ordered-set aggregates, FR-Q1 (v1), after the M3 subset"
+
+[[refused]]
+feature = "multiple-column assignment"
+reason = "UPDATE ... SET (a, b) = (...), after the M3 subset"
+
+[[refused]]
+feature = "whole-row references"
+reason = "no composite types in the M3 subset"

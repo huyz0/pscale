@@ -49,7 +49,10 @@ Design: [architecture](../../../architecture.md) §4 and §4.1 (layer 6), [routi
   `$n`, equal Postgres 17's.
 - AC-33: Error oracle: for every statement of the error corpus (≥ 150), the SQLSTATE and primary
   message equal Postgres 17's, covering at least `42601`, `42P01`, `42703`, `42702`, `42883`,
-  `42725`, `42804`, `42803`, `42P10`, `42P02`, `42P18`, `22P02`, `22003`, `22012`, `22007`, `22008`.
+  `42725`, `42804`, `42803`, `42P10`, `42P02`, `42P18`, `22023`. The literal-conversion codes
+  Postgres raises at parse analysis (`22P02`, `22003`, `22007`, `22008`) are raised at execution
+  start here (OQ-52): the binder accepts those statements, and the result oracle (AC-36) checks
+  each of them, and `22012`, which Postgres raises only when planning or executing.
 - AC-34: A statement outside the subset fails with `0A000` and names the feature; each feature
   so refused is a row of `crates/sql/tests/oracle/differences.toml`, and a test fails if the
   corpus meets a refusal with no row.
