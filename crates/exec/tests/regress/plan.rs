@@ -66,6 +66,7 @@ pub fn sql_type(name: &str) -> R<SqlType> {
         ("numeric" | "decimal", [p]) => SqlType::numeric(*p, 0),
         ("numeric" | "decimal", [p, s]) => SqlType::numeric(*p, *s),
         ("text", []) => SqlType::TEXT,
+        ("varchar" | "character varying", []) => SqlType::of(TypeKind::Varchar),
         ("varchar" | "character varying", [n]) => SqlType::varchar(*n),
         ("bool" | "boolean", []) => SqlType::BOOL,
         ("date", []) => SqlType::DATE,

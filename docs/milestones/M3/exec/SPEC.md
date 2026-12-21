@@ -85,7 +85,7 @@ New crate `pscale-exec` (layer 6, [architecture](../../../architecture.md) §4.1
 - AC-75: `cargo mutants` over `pscale-exec` leaves no surviving mutant that is not listed in
   VERIFIED.md with why it is equivalent.
 - AC-77: Postgres 17's own regression files for what the executor ports (`int2`, `int4`, `int8`,
-  `float8`, `numeric`, `boolean`, `date`, `timestamp`, `strings`, copied unchanged) run on the executor: every
+  `float8`, `numeric`, `boolean`, `date`, `timestamp`, `strings`, `varchar`, copied unchanged) run on the executor: every
   statement the harness can plan gives Postgres's expected rows or error message, except the
   differences listed with a reason in `tests/regress/known.tsv`; the count ported per file never
   falls below `tests/regress/floors.tsv`. Each logic port adds its Postgres regression file.
@@ -94,7 +94,7 @@ New crate `pscale-exec` (layer 6, [architecture](../../../architecture.md) §4.1
   set, zone names and POSIX zone specifications accepted and ignored as those types ignore them;
   `today`, `now` and the like from the transaction clock in `Env`, `0A000` without one. Output in
   each `DateStyle` (`ISO`, `Postgres`, `SQL`, `German`, with the day/month order). Recorded
-  Postgres 17 answers for generated inputs under six `DateStyle` settings match
+  Postgres 17 answers for generated inputs under eight `DateStyle` settings match
   (`tests/datetime_oracle.rs`), and so does a live run over 12,000 more. Text-to-date and
   date-to-text casts run a batch at a time with no allocation per row; each is ≥ 2× Postgres's
   input or output function per value on ISO text.
@@ -160,4 +160,5 @@ the scalar evaluator and expression kernels (AC-61 to AC-63). M3.62 operators, h
 sort, memory budget, the oracle and its script (AC-64, AC-65, AC-67 to AC-70, AC-76). M3.63 the
 fuzzer (AC-66). M3.64 the Postgres comparison, profiles and optimisation (AC-71 to AC-73).
 M3.65 coverage and mutation sweep, VERIFIED.md (AC-74, AC-75). M3.66 Postgres's regression files
-(AC-77), then the date input and `DateStyle` port they call for (AC-78, M3.67).
+(AC-77), then the date input and `DateStyle` port they call for (AC-78, M3.67). M3.68
+assignment casts for the planner's `INSERT` and `UPDATE` (AC-79).

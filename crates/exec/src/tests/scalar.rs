@@ -106,3 +106,61 @@ fn stable_casts_are_not_folded() {
         }
     ));
 }
+
+/// `INSERT INTO v(x varchar(2))`, answers recorded from Postgres 17.12:
+/// an assignment cast refuses what `CAST` truncates, unless the excess
+/// is spaces; the length counts characters, the check bytes after them.
+#[test]
+fn assignment_casts_refuse_what_cast_truncates() {
+    use crate::scalar::eval::{Env, eval_row};
+    let v2 = SqlType::varchar(2);
+    let env = Env::default();
+    let run = |e: Expr| eval_row(&e, &[], &env);
+    let text = |s: &str| Expr::lit(Datum::Text(s.into()));
+    let ok = |e: Expr, want: &str| assert_eq!(run(e).unwrap(), Datum::Text(want.into()));
+    ok(text("abc").cast(v2), "ab");
+    ok(text("ab  ").assign_cast(v2), "ab");
+    ok(text("a").assign_cast(v2), "a");
+    ok(text("éé").assign_cast(v2), "éé");
+    ok(Expr::lit(Datum::Int4(1)).assign_cast(v2), "1");
+    ok(text("abc").assign_cast(SqlType::TEXT), "abc");
+    for bad in [
+        text("abc"),
+        text("é é  "),
+        text("éé  x"),
+        Expr::lit(Datum::Int4(12345)),
+    ] {
+        let err = run(bad.assign_cast(v2)).unwrap_err();
+        assert_eq!(err.state, SqlState::StringDataRightTruncation);
+        assert_eq!(err.message, "value too long for type character varying(2)");
+    }
+    assert_eq!(
+        run(Expr::null(SqlType::TEXT).assign_cast(v2)).unwrap(),
+        Datum::Null
+    );
+    // Other targets coerce as `CAST` does.
+    assert_eq!(
+        run(text("12").assign_cast(SqlType::INT4)).unwrap(),
+        Datum::Int4(12)
+    );
+    assert_eq!(
+        state(run(text("x").assign_cast(SqlType::INT4))),
+        SqlState::InvalidTextRepresentation
+    );
+    // Folding keeps the assignment form and its error.
+    let e = text("abc").assign_cast(v2);
+    assert_eq!(e.ty(&[]).unwrap(), v2);
+    assert_eq!(state(e.fold(&[])), SqlState::StringDataRightTruncation);
+    let lowered = text("ab ")
+        .assign_cast(v2)
+        .lower_in_lists()
+        .fold(&[])
+        .unwrap();
+    assert_eq!(
+        lowered,
+        Expr::Literal {
+            value: Datum::Text("ab".into()),
+            ty: v2
+        }
+    );
+}

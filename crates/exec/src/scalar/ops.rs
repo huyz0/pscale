@@ -327,6 +327,51 @@ fn make_int(kind: TypeKind, v: i64) -> Result<Datum> {
     })
 }
 
+/// The assignment cast of a non-null value to a column of type `to`.
+/// Differs from [`cast`] only for `varchar(n)`: Postgres's
+/// `varchar(.., isExplicit = false)` raises `22001` where a non-space
+/// follows the first `n` characters, and drops trailing spaces otherwise.
+pub fn assign_cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
+    if to.is_varchar_n()
+        && let Some(n) = to.max_chars()
+        && let Datum::Text(s) = cast(d, SqlType::of(TypeKind::Varchar), env)?
+    {
+        return Ok(match varchar_excess(s.as_bytes(), n)? {
+            Some(cut) => Datum::Text(s[..cut].into()),
+            None => Datum::Text(s),
+        });
+    }
+    cast(d, to, env)
+}
+
+/// Where an assignment to `varchar(n)` cuts `b`, `None` when it fits;
+/// `22001` when a non-space follows the first `n` characters.
+pub fn varchar_excess(b: &[u8], n: i32) -> Result<Option<usize>> {
+    let Some(cut) = char_cut(b, n) else {
+        return Ok(None);
+    };
+    if b[cut..].iter().all(|&c| c == b' ') {
+        Ok(Some(cut))
+    } else {
+        Err(ExecError::new(
+            SqlState::StringDataRightTruncation,
+            format!("value too long for type character varying({n})"),
+        ))
+    }
+}
+
+/// The byte where UTF-8 `b`'s character after the first `n` starts, if
+/// it has more than `n`: Postgres's `pg_mbcharcliplen`.
+pub fn char_cut(b: &[u8], n: i32) -> Option<usize> {
+    let n = usize::try_from(n).unwrap_or(0);
+    if b.len() <= n {
+        return None;
+    }
+    // UTF-8 lead bytes start the characters.
+    let mut leads = b.iter().enumerate().filter(|&(_, &c)| c & 0xC0 != 0x80);
+    leads.nth(n).map(|(i, _)| i)
+}
+
 /// `CAST(d AS to)` for a non-null value.
 pub fn cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
     let k = to.kind;

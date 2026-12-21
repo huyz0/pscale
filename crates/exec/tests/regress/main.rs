@@ -26,7 +26,7 @@ use plan::Stop;
 use script::{Expected, cell, expected, pair, split};
 use stmt::parse;
 
-const FILES: [(&str, &str, &str); 9] = [
+const FILES: [(&str, &str, &str); 10] = [
     (
         "int2",
         include_str!("pg17/int2.sql"),
@@ -71,6 +71,11 @@ const FILES: [(&str, &str, &str); 9] = [
         "timestamp",
         include_str!("pg17/timestamp.sql"),
         include_str!("pg17/timestamp.out"),
+    ),
+    (
+        "varchar",
+        include_str!("pg17/varchar.sql"),
+        include_str!("pg17/varchar.out"),
     ),
 ];
 

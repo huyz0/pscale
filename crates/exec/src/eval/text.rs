@@ -14,8 +14,8 @@ use memchr::memmem::Finder;
 use super::Val;
 use crate::batch::{Column, Sel, Values};
 use crate::error::Result;
-use crate::scalar::ops;
-use crate::types::SqlType;
+use crate::scalar::ops::{self, char_cut, varchar_excess};
+use crate::types::{SqlType, TypeKind};
 
 /// A pattern of literal pieces separated by `%`.
 struct Pieces<'p> {
@@ -207,6 +207,59 @@ fn push_int(out: &mut Vec<u8>, v: i64) {
 
 /// An integer column cast to `text`: digits written straight into the
 /// result's byte buffer, no allocation per row. `None` for other kinds.
+/// A `text` or `varchar` column to `varchar(n)`: `CAST` cuts after `n`
+/// characters; an assignment (`assign`) raises `22001` instead where a
+/// selected row has a non-space past them. `None` for other inputs.
+pub(super) fn to_varchar(
+    c: &Column,
+    to: SqlType,
+    assign: bool,
+    n: usize,
+    sel: Sel<'_>,
+) -> Result<Option<Val<'static>>> {
+    let (Some(max), TypeKind::Text | TypeKind::Varchar) = (to.max_chars(), c.ty.kind) else {
+        return Ok(None);
+    };
+    let Values::Bytes { data: src, .. } = &c.values else {
+        return Ok(None);
+    };
+    let mut clip = false;
+    let mut res = Ok(());
+    sel.for_each(|i| {
+        if res.is_ok() && c.is_valid(i) {
+            let b = c.values.bytes(i);
+            match if assign {
+                varchar_excess(b, max)
+            } else {
+                Ok(char_cut(b, max))
+            } {
+                Ok(cut) => clip |= cut.is_some(),
+                Err(e) => res = Err(e),
+            }
+        }
+    });
+    res?;
+    let values = if clip {
+        // The assignment's cut, where it passed, is the cast's.
+        let mut offsets = Vec::with_capacity(n + 1);
+        offsets.push(0u32);
+        let mut data = Vec::with_capacity(src.len());
+        for i in 0..n {
+            let b = c.values.bytes(i);
+            data.extend_from_slice(&b[..char_cut(b, max).unwrap_or(b.len())]);
+            offsets.push(crate::batch::offset(data.len())?);
+        }
+        Values::Bytes { offsets, data }
+    } else {
+        c.values.clone()
+    };
+    Ok(Some(Val::Col(Cow::Owned(Column {
+        ty: to,
+        values,
+        validity: c.validity.clone(),
+    }))))
+}
+
 pub(super) fn int_to_text(c: &Column, n: usize) -> Result<Option<Val<'static>>> {
     if !c.ty.kind.is_integer() {
         return Ok(None); // dates and timestamps share the integer layouts

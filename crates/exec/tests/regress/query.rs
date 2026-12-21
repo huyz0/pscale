@@ -108,6 +108,11 @@ pub fn insert_row(
     for (&c, v) in cols.iter().zip(values) {
         let ty = table.columns[c].ty;
         let e = match scope.resolve(v)? {
+            // A literal into a string column checks its length as
+            // `varchar_input` does: an assignment, not `CAST`.
+            Op::Unknown(s) if ty.kind.is_string() => {
+                Expr::lit(Datum::Text(s.into())).assign_cast(ty)
+            }
             Op::Unknown(s) => input(&s, ty, &env)?,
             Op::Typed(e, t) if t == ty => e,
             Op::Typed(
@@ -116,11 +121,7 @@ pub fn insert_row(
                 },
                 _,
             ) => Expr::null(ty),
-            // An assignment cast.
-            Op::Typed(e, _) => Expr::Cast {
-                arg: Box::new(e),
-                to: ty,
-            },
+            Op::Typed(e, _) => e.assign_cast(ty),
         };
         row[c] = pscale_exec::scalar::eval::eval_row(&e.fold(&[])?, &[], &env)?;
     }

@@ -124,6 +124,8 @@ fn bench(c: &mut Criterion) {
         ("timestamp_in", col(6).cast(SqlType::TIMESTAMP)),
         ("date_out", col(7).cast(SqlType::TEXT)),
         ("timestamp_out", col(8).cast(SqlType::TEXT)),
+        ("varchar_assign", col(4).assign_cast(SqlType::varchar(64))),
+        ("varchar_cut", col(4).cast(SqlType::varchar(1))),
         (
             "like_prefix",
             col(4).binary(BinaryOp::Like, Expr::lit(Datum::Text("a%".into()))),
@@ -136,10 +138,12 @@ fn bench(c: &mut Criterion) {
             black_box(eval(e, &b, Sel::All(b.len), &env).unwrap());
         };
         // AND keeps its open rows and two arms' results; LIKE builds its
-        // matcher once per batch; a cast to text has offsets and bytes.
+        // matcher once per batch; a cast to text has offsets and bytes, as
+        // does a varchar result, kept or cut.
         let budget = match *name {
             "and_two_cmp" | "like_prefix" => 3,
-            "cast_i32_to_text" | "date_out" | "timestamp_out" => 2,
+            "cast_i32_to_text" | "date_out" | "timestamp_out" | "varchar_assign"
+            | "varchar_cut" => 2,
             _ => ALLOCS_PER_BATCH,
         };
         allocations(name, budget, &mut run);
