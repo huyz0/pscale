@@ -422,7 +422,7 @@ fn ours(e: &Expr) -> String {
         Ok(Datum::Null) => "\\N".into(),
         Ok(d) => {
             let mut s = String::new();
-            ops::to_text(&d, &mut s);
+            ops::to_text(&d, Default::default(), &mut s);
             s
         }
     }

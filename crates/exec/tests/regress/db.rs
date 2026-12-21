@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use pscale_exec::memory::MemoryBudget;
 use pscale_exec::ops::{Context, build, collect};
 use pscale_exec::plan::TableRef;
+use pscale_exec::scalar::datetime::{DateOrder, DateOutput, DateStyle};
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::scalar::ops;
 use pscale_exec::testgen::source::MemSource;
@@ -30,15 +31,16 @@ pub struct Db {
     tainted: Vec<String>,
     /// How psql shows a null (`\pset null`).
     pub null: String,
-    /// `DateStyle`'s output style and field order. pg_regress starts
-    /// every file at `Postgres, MDY`; the executor writes ISO only.
-    style: String,
-    order: String,
+    /// `DateStyle`: pg_regress starts every file at `Postgres, MDY`.
+    style: DateStyle,
     /// `bytea_output = escape`: the executor writes hex only.
     bytea_escape: bool,
     /// `extra_float_digits` at or below zero: Postgres rounds float output
     /// to 15 (or fewer) digits; the executor writes the shortest exact form.
     float_rounded: bool,
+    /// Tables written inside the open transaction block, if one is open:
+    /// a `ROLLBACK` the harness does not run taints them.
+    txn: Option<Vec<String>>,
     /// Other settings changed and not reset: the harness does not model
     /// them, so a statement run under one is not ported.
     changed: BTreeSet<String>,
@@ -50,10 +52,10 @@ impl Db {
             tables: BTreeMap::new(),
             tainted: Vec::new(),
             null: String::new(),
-            style: "postgres".into(),
-            order: "mdy".into(),
+            style: REGRESS_STYLE,
             bytea_escape: false,
             float_rounded: false,
+            txn: None,
             changed: BTreeSet::new(),
         }
     }
@@ -67,15 +69,13 @@ impl Db {
                 self.changed.clear();
                 self.bytea_escape = false;
                 self.float_rounded = false;
-                self.style = "postgres".into();
-                self.order = "mdy".into();
+                self.style = REGRESS_STYLE;
             }
             ["reset", name] => {
                 self.bytea_escape &= *name != "bytea_output";
                 self.float_rounded &= *name != "extra_float_digits";
                 if *name == "datestyle" {
-                    self.style = "postgres".into();
-                    self.order = "mdy".into();
+                    self.style = REGRESS_STYLE;
                 }
                 self.changed.remove(*name);
             }
@@ -91,18 +91,7 @@ impl Db {
                 let name = name.split('=').next().unwrap_or(name);
                 let value = lower.split_once(name).map_or("", |x| x.1);
                 if name == "datestyle" {
-                    for v in value
-                        .split(|c: char| !c.is_ascii_alphabetic())
-                        .filter(|v| !v.is_empty())
-                    {
-                        match v {
-                            "iso" | "postgres" | "sql" | "german" => self.style = v.into(),
-                            "mdy" | "us" | "noneuropean" | "noneuro" => self.order = "mdy".into(),
-                            "dmy" | "euro" | "european" => self.order = "dmy".into(),
-                            "ymd" => self.order = "ymd".into(),
-                            _ => {}
-                        }
-                    }
+                    self.style = datestyle(self.style, value);
                 } else if name == "bytea_output" {
                     self.bytea_escape = !is_default(name, value);
                 } else if name == "extra_float_digits" {
@@ -127,24 +116,39 @@ impl Db {
     }
 
     /// Why the session keeps this statement from being compared, if it
-    /// does: a setting the harness does not model, or a date input order
-    /// the executor does not read.
-    pub fn session_differs(&self, text: &str) -> Option<String> {
-        if let Some(name) = self.changed.iter().next() {
-            return Some(format!("runs under SET {name}"));
+    /// does: a setting the harness does not model.
+    pub fn session_differs(&self) -> Option<String> {
+        self.changed
+            .iter()
+            .next()
+            .map(|name| format!("runs under SET {name}"))
+    }
+
+    /// What expressions read besides their rows: the session's DateStyle
+    /// and a fixed clock (2026-12-21 12:34:56.789 local) for `now`,
+    /// `today` and the like, which the regression files only compare with
+    /// each other.
+    pub fn env(&self) -> Env<'static> {
+        Env {
+            date_style: self.style,
+            now: Some(9_851 * 86_400_000_000 + 45_296_789_000),
+            ..Env::default()
         }
-        let lower = text.to_ascii_lowercase();
-        if self.order != "mdy" && (lower.contains("date") || lower.contains("timestamp")) {
-            return Some(format!("DateStyle {} input, FR-T6", self.order));
-        }
-        None
     }
 
     /// Notes a statement that was not run: the tables it names may now
     /// differ from Postgres's, unless it only reads.
     pub fn skipped(&mut self, text: &str) {
         let lower = text.to_ascii_lowercase();
-        if lower.trim_start().starts_with("select") {
+        let first = lower.split_whitespace().next().unwrap_or("");
+        if matches!(first, "rollback" | "abort") {
+            // Undoes writes the harness kept.
+            if let Some(written) = self.txn.take() {
+                self.tainted.extend(written);
+            }
+            return;
+        }
+        if first == "select" {
             return;
         }
         let words: Vec<&str> = lower
@@ -169,6 +173,7 @@ impl Db {
     }
 
     pub fn run(&mut self, stmt: &Stmt) -> Result<Got, Stop> {
+        let env = self.env();
         let nothing = Got {
             result: Expected::Nothing,
             right_aligned: vec![],
@@ -208,9 +213,36 @@ impl Db {
                 };
                 let mut new = Vec::new();
                 for r in rows {
-                    new.push(query::insert_row(t, &cols[..r.len().min(cols.len())], r)?);
+                    new.push(query::insert_row(
+                        t,
+                        &cols[..r.len().min(cols.len())],
+                        r,
+                        env,
+                    )?);
                 }
                 stored.extend(new);
+                if let Some(w) = &mut self.txn {
+                    w.push(name.clone());
+                }
+                Ok(nothing)
+            }
+            Stmt::Begin => {
+                self.txn = Some(Vec::new());
+                Ok(nothing)
+            }
+            Stmt::Commit => {
+                self.txn = None;
+                Ok(nothing)
+            }
+            Stmt::DeleteAll(name) => {
+                let Some((_, stored)) = self.tables.get_mut(name) else {
+                    return Err(Stop::Unsupported(format!("table {name}")));
+                };
+                stored.clear();
+                match &mut self.txn {
+                    Some(w) => w.push(name.clone()),
+                    None => self.tainted.retain(|t| t != name),
+                }
                 Ok(nothing)
             }
             Stmt::Select(s) => {
@@ -222,18 +254,8 @@ impl Db {
                             .ok_or_else(|| Stop::Unsupported(format!("table {n}")))?,
                     ),
                 };
-                let plan = query::select(s, table.map(|t| &t.0))?;
+                let plan = query::select(s, table.map(|t| &t.0), env)?;
                 let schema = plan.schema()?;
-                if self.style != "iso"
-                    && schema
-                        .iter()
-                        .any(|f| matches!(f.ty.kind, TypeKind::Date | TypeKind::Timestamp))
-                {
-                    return Err(Stop::Unsupported(format!(
-                        "DateStyle {} output, FR-T6",
-                        self.style
-                    )));
-                }
                 if self.bytea_escape && schema.iter().any(|f| f.ty.kind == TypeKind::Bytea) {
                     return Err(Stop::Unsupported("bytea_output escape".into()));
                 }
@@ -249,10 +271,7 @@ impl Db {
                     src.insert(t, rows)?;
                 }
                 let budget = MemoryBudget::new(64 << 20);
-                let cx = Context {
-                    env: Env::default(),
-                    source: &src,
-                };
+                let cx = Context { env, source: &src };
                 let mut op = build(&plan, &budget).map_err(Stop::from)?;
                 let rows = collect(op.as_mut(), &cx)?;
                 let show = |d: &Datum| {
@@ -260,7 +279,7 @@ impl Db {
                     if d.is_null() {
                         s.push_str(&self.null);
                     } else {
-                        ops::output(d, &mut s);
+                        ops::output(d, self.style, &mut s);
                     }
                     s
                 };
@@ -292,4 +311,41 @@ fn is_default(name: &str, value: &str) -> bool {
         "bytea_output" => value == "hex",
         _ => false,
     }
+}
+
+/// pg_regress's `PGDATESTYLE`: `Postgres, MDY`.
+const REGRESS_STYLE: DateStyle = DateStyle {
+    output: DateOutput::Postgres,
+    order: DateOrder::Mdy,
+};
+
+/// `check_datestyle`: the words of a `SET datestyle` value applied to
+/// `old`; `German` also sets `DMY` unless the value names an order.
+fn datestyle(old: DateStyle, value: &str) -> DateStyle {
+    let mut new = old;
+    let mut have_order = false;
+    for v in value
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .filter(|v| !v.is_empty() && *v != "to")
+    {
+        match v {
+            "iso" => new.output = DateOutput::Iso,
+            "sql" => new.output = DateOutput::Sql,
+            "postgres" => new.output = DateOutput::Postgres,
+            "german" => {
+                new.output = DateOutput::German;
+                if !have_order {
+                    new.order = DateOrder::Dmy;
+                }
+            }
+            "ymd" => (new.order, have_order) = (DateOrder::Ymd, true),
+            "dmy" | "euro" | "european" => (new.order, have_order) = (DateOrder::Dmy, true),
+            "mdy" | "us" | "noneuro" | "noneuropean" => {
+                (new.order, have_order) = (DateOrder::Mdy, true);
+            }
+            "default" => new = REGRESS_STYLE,
+            _ => {}
+        }
+    }
+    new
 }

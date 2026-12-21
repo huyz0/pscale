@@ -23,7 +23,7 @@ fn check(seed: u64) {
     let params = [Datum::Int4(7), Datum::Text("ab%".into())];
     let env = Env {
         params: &params,
-        init: &[],
+        ..Env::default()
     };
     for _ in 0..8 {
         let ty = rng.pick(&[
@@ -304,7 +304,7 @@ fn folding_and_lowering_keep_answers() {
             // Compared as text, where NaN equals NaN.
             let show = |d: Datum| {
                 let mut s = String::new();
-                crate::scalar::ops::to_text(&d, &mut s);
+                crate::scalar::ops::to_text(&d, env.date_style, &mut s);
                 (d.is_null(), s)
             };
             if let Ok(v) = eval_row(&e, &row, &env) {

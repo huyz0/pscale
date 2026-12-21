@@ -2,6 +2,7 @@
 //! on Postgres and on the executor.
 
 use crate::expr::{BinaryOp, Expr, Func, UnaryOp};
+use crate::scalar::datetime::DateStyle;
 use crate::scalar::ops;
 use crate::types::{Datum, Field, SqlType, TypeKind};
 
@@ -16,7 +17,7 @@ pub fn literal(d: &Datum, ty: SqlType) -> String {
         return format!("NULL::{}", type_name(ty));
     }
     let mut s = String::new();
-    ops::output(d, &mut s);
+    ops::output(d, DateStyle::default(), &mut s);
     format!("'{}'::{}", s.replace('\'', "''"), type_name(ty))
 }
 

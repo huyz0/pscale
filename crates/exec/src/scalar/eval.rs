@@ -1,6 +1,7 @@
 //! The row-at-a-time evaluator: the vectorized kernels' twin and oracle.
 //! Deliberately simple: one `Datum` at a time, Postgres's rules written out.
 
+use super::datetime::DateStyle;
 use super::ops;
 use crate::error::{ExecError, Result, SqlState};
 use crate::expr::{BinaryOp, Expr, UnaryOp};
@@ -13,6 +14,12 @@ pub struct Env<'a> {
     pub params: &'a [Datum],
     /// The query's init values, in order.
     pub init: &'a [Datum],
+    /// The session's `DateStyle`, for date and timestamp input and output.
+    pub date_style: DateStyle,
+    /// The transaction's start as local microseconds since 2000-01-01,
+    /// for `now`, `today`, `yesterday` and `tomorrow` in input; `None`
+    /// refuses them with `0A000`.
+    pub now: Option<i64>,
 }
 
 /// Evaluates `e` over one row.
@@ -87,7 +94,7 @@ pub fn eval_row(e: &Expr, row: &[Datum], env: &Env<'_>) -> Result<Datum> {
         }
         Expr::Cast { arg, to } => match eval_row(arg, row, env)? {
             Datum::Null => Datum::Null,
-            v => ops::cast(&v, *to)?,
+            v => ops::cast(&v, *to, env)?,
         },
         Expr::Func { func, args } => {
             let vals = args

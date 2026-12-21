@@ -28,6 +28,10 @@ pub enum SqlState {
     StringDataRightTruncation,
     /// `22008`: a date or timestamp, or one of its fields, out of range.
     DatetimeFieldOverflow,
+    /// `22009`: a numeric time zone offset past 15 hours.
+    InvalidTimeZoneDisplacementValue,
+    /// `22023`: a time zone name that is not known.
+    InvalidParameterValue,
     /// `2201W`: a negative `LIMIT`.
     InvalidRowCountInLimitClause,
     /// `2201X`: a negative `OFFSET`.
@@ -65,6 +69,8 @@ impl SqlState {
             SqlState::InvalidEscapeSequence => "22025",
             SqlState::StringDataRightTruncation => "22001",
             SqlState::DatetimeFieldOverflow => "22008",
+            SqlState::InvalidTimeZoneDisplacementValue => "22009",
+            SqlState::InvalidParameterValue => "22023",
             SqlState::InvalidRowCountInLimitClause => "2201W",
             SqlState::InvalidRowCountInResultOffsetClause => "2201X",
             SqlState::SyntaxError => "42601",
