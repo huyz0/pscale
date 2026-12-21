@@ -14,6 +14,8 @@ use crate::error::{Error, Result};
 use crate::meta::{MAX_TOP_INDEX, SstMeta};
 use crate::reader::successor;
 
+mod edit;
+
 /// The encoding version.
 pub const SET_VERSION: u8 = 2;
 /// The largest encoded set: the manifest's cap.
