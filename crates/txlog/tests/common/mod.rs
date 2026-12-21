@@ -1,0 +1,9 @@
+//! Shared test support: seeded ciphers and the simulated cluster.
+#![allow(dead_code)]
+
+pub mod app;
+pub mod cluster;
+pub mod keys;
+pub mod matrix;
+pub mod oracle;
+pub mod solo;

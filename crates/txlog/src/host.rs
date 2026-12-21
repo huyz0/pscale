@@ -1,0 +1,152 @@
+//! What a node exchanges with its runtime: the [`Host`] it calls, the requests and results it
+//! passes, and its settings.
+
+use pscale_blob::Version;
+use pscale_logstore::Options;
+use pscale_raft::{Config, ConfigRecord, Index, Message, NodeId, ProposeError, Recoverer, Term};
+
+use crate::seal::SealError;
+
+/// A group's id.
+pub type GroupId = u64;
+
+/// One Raft message of one group; a [`Batch`] carries every group's for one destination.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Envelope {
+    /// The group.
+    pub group: GroupId,
+    /// The message.
+    pub msg: Message,
+}
+
+/// The messages of one call for one destination.
+pub type Batch = Vec<Envelope>;
+
+/// Who asked for a config-record CAS.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CasOrigin {
+    /// The group's leader in `term`, for a membership change.
+    Leader(Term),
+    /// This node's recoverer.
+    Recoverer,
+}
+
+/// A request to the config store, answered through [`Node::config_read`] or
+/// [`Node::cas_done`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConfigRequest {
+    /// Read the group's record (a recovery starts).
+    Read {
+        /// The group.
+        group: GroupId,
+    },
+    /// Replace the record if it is still at `expected`.
+    Cas {
+        /// The group.
+        group: GroupId,
+        /// Who asked.
+        origin: CasOrigin,
+        /// The version read; `None` when no record was read yet.
+        expected: Option<Version>,
+        /// The new record.
+        record: ConfigRecord,
+    },
+}
+
+/// One committed record, applied in log order.
+#[derive(Debug)]
+pub struct Applied<'a> {
+    /// The group.
+    pub group: GroupId,
+    /// The entry's term.
+    pub term: Term,
+    /// The entry's index.
+    pub index: Index,
+    /// The record's position in the entry.
+    pub ordinal: u32,
+    /// The record's database.
+    pub db: u64,
+    /// The plaintext.
+    pub data: &'a [u8],
+}
+
+/// What a node needs from its runtime.
+pub trait Host {
+    /// Sends `batch` to `to`.
+    fn send(&mut self, to: NodeId, batch: Batch);
+    /// A flush was written: call [`Node::synced`] once it is durable.
+    fn sync(&mut self);
+    /// A committed record, in log order per group.
+    fn apply(&mut self, a: Applied<'_>);
+    /// A window was proposed as entry (`term`, `index`); it is acknowledged once applied.
+    fn proposed(&mut self, group: GroupId, window: u64, term: Term, index: Index);
+    /// A window was not proposed: none of its records will commit.
+    fn dropped(&mut self, group: GroupId, window: u64, why: Dropped);
+    /// A request to the config store.
+    fn config(&mut self, req: ConfigRequest);
+    /// A committed entry failed to open: the group stops here.
+    fn fault(&mut self, group: GroupId, index: Index, err: SealError);
+    /// A membership change asked for before the record was read could not start.
+    fn change_refused(&mut self, group: GroupId, why: ProposeError);
+}
+
+/// Why a window was not proposed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dropped {
+    /// Raft refused it: not the leader, a transfer, a full log.
+    Propose(ProposeError),
+    /// A key was revoked before the window closed.
+    Seal(SealError),
+}
+
+/// How a node runs.
+#[derive(Clone, Debug)]
+pub struct Settings {
+    /// The Raft timings and bounds; `id` and `group` are set per group.
+    pub raft: Config,
+    /// A window closes at this many bytes of records (`txlog.window_bytes`, 256 KiB).
+    pub window_bytes: usize,
+    /// Ticks without a leader before this node starts a recovery.
+    pub recover_after_ticks: u64,
+    /// The recoverer's gather window, in ticks.
+    pub gather_ticks: u64,
+    /// The recoverer's resend interval, in ticks.
+    pub retry_ticks: u64,
+    /// The log store's options.
+    pub store: Options,
+    /// Builds a recovery: `Recoverer::new`, or one with a rule switched off in a test.
+    pub recoverer: fn(NodeId, ConfigRecord, u64, u64) -> Recoverer,
+}
+
+impl Settings {
+    /// OQ-35's timings at a 10 ms tick, a 256 KiB window, recovery after 10 s without a
+    /// leader (`txlog.recovery_timeout`, OQ-50).
+    pub fn new() -> Self {
+        Self {
+            raft: Config::new(0, 0),
+            window_bytes: 256 << 10,
+            recover_after_ticks: 1000,
+            gather_ticks: 20,
+            retry_ticks: 30,
+            store: Options::default(),
+            recoverer: Recoverer::new,
+        }
+    }
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Why a record was not taken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SubmitError {
+    /// No such group on this node.
+    NoGroup,
+    /// Not the leader; the leader, if known.
+    NotLeader(Option<NodeId>),
+    /// The database has no key.
+    NoKey(u64),
+}

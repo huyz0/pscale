@@ -9,3 +9,4 @@ crates/wire/tests/oracle.rs  runs the listener on a Tokio runtime in its own thr
 crates/wire/tests/clients.rs  runs the listener on a Tokio runtime in its own thread for psql, pgbench and 1,000 blocking idle sockets
 crates/sql/tests/oracle.rs  the depth oracle runs on a thread with the documented parse stack (STACK_BYTES), which only a spawned thread can be given
 crates/sql/src/plan/tests.rs  the wide-join test plans 70 nested joins on a thread with a debug-sized stack, which only a spawned thread can be given
+crates/txlog/benches/txlog.rs  benchmarks the production seal path, ModuleAead
