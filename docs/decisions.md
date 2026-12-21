@@ -1408,15 +1408,38 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
 - **Recovery quorum:** max(3, n − ⌊n/2⌋) promises; a node starts recovery after
   `txlog.recovery_timeout` (a setting, 10 s default) with no leader it can reach and no quorum
   of its own; racing recoverers are settled by the CAS.
+- **Only a leaderless group is recovered** (found by the M2 fault matrix): a node cut off alone
+  from a working leader reached the other voters, and its promises unseated that leader. With
+  check-quorum on, a leader, and a follower that heard its leader within an election timeout,
+  ignore a promise. To the model that is a lost message: the promises a recovery does get still
+  meet every commit quorum, and a leader without a quorum steps down within an election
+  timeout, so AZ+1 recovery is delayed by at most that.
+- **A stalled recovery gives up:** a recoverer that stays promising or adopting for ten resends
+  (`GIVE_UP_RETRIES`) abandons, so that one whose chosen holder died does not hold the group
+  fenced; while promising the count starts after the gathering wait, so a long wait for more
+  survivors is never cut short. A promise without an adoption rebinds to the next recoverer of
+  the epoch. Once the record is CASed it never gives up: it resends the install until every
+  survivor answers.
+  A survivor that adopted stays bound to its recoverer if that recoverer dies before the CAS:
+  only a recoverer with the same node id resumes it (a restarted recovery process takes its
+  node's id). With exactly three survivors and one of them adopted, a different node cannot
+  recover the group until that id runs again; the operator restarts recovery on the same node
+  id. Releasing the binding safely needs the release itself bound to recoverer and record
+  version, which is not built.
 - **Promises are bound:** a promise names its recoverer and the record version it read. The
   model makes adopt and CAS one atomic step, so it cannot see a losing recoverer's late `adopt`
   overwrite a survivor the winner already installed, after the new leader committed on it. So a
   survivor takes `adopt` and `install` only from the recoverer it last promised to and never
-  once it has installed that epoch, and after adopting it refuses other promises of that epoch.
+  once it has installed that epoch, and after adopting it refuses other promises of that epoch. A
+  promise repeated by the same recoverer (a resend, or the network's duplicate) keeps the
+  binding and the adoption: found by mutation testing, where resetting the adoption let a
+  duplicated promise free the survivor for a racing recoverer.
   A promise is never released: a release must itself be bound to the recoverer and record
   version, or it reopens the old configuration under a live recovery; until that change lands,
-  a survivor stays fenced until it installs an epoch. The simulator's racing recoverers share survivors and a test
-  switch removes the binding.
+  a survivor stays fenced until it installs an epoch. The simulator's racing recoverers share survivors, and a test
+  switch removes both halves of the binding: a losing recoverer's adoption, held until the
+  winner installed and the new leader committed, then erases that commit (`pscale-raft`'s
+  late-adoption test; the fault matrix's racing seeds lose one too).
 - **Log store blocks:** each flush pads to a 4 KiB boundary and the next starts on a fresh
   block; a synced block is never written again. Files are 64 MiB; at each new file every group's
   hard state and purge point are written again, so an old file holds nothing a reopen needs once
@@ -1428,7 +1451,9 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   instead; M3 adds the joint configuration to `TxlogRecovery.tla` with that mutant.
 
 **Reopen if:** padding exceeds 25% of log bytes written under the M3 benchmark mix (then a
-ping-pong tail block); recovery after AZ+1 measures above 30 s p99 in M7; or M3's trace
+ping-pong tail block); recovery after AZ+1 measures above 30 s p99 in M7; a recovery stalls in operation because
+the recoverer that bound an adopted survivor cannot run again under its node id (then build
+the bound release); or M3's trace
 validation finds a simulator trace the model forbids.
 
 ### OQ-51: the wire protocol front end

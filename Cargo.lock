@@ -1573,6 +1573,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "pscale-raft"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "criterion 0.8.2",
+ "pscale-sim",
+ "stats_alloc",
+]
+
+[[package]]
 name = "pscale-sim"
 version = "0.1.0"
 dependencies = [

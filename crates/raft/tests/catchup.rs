@@ -1,0 +1,201 @@
+//! Catching a follower up (AC-3): the follower's reject hint skips a conflicting term in one
+//! answer, the leader backs off to it, and a commit reaches the followers without waiting
+//! for a heartbeat.
+
+mod common;
+
+use bytes::Bytes;
+use common::{Cluster, Faults};
+use pscale_raft::{Body, Entry, EntryKind, HardState, Membership, Message, Raft};
+use pscale_sim::Entropy;
+
+fn entry(term: u64, index: u64) -> Entry {
+    Entry {
+        term,
+        index,
+        kind: EntryKind::Normal,
+        data: Bytes::from_static(b"e"),
+    }
+}
+
+/// A follower at term 3 holding terms [1, 1, 1, 2, 2, 2] with commit 1.
+fn follower() -> Raft {
+    let hs = HardState {
+        term: 3,
+        commit: 1,
+        membership: Membership::new([1, 2, 3]),
+        ..HardState::default()
+    };
+    let entries = [1, 1, 1, 2, 2, 2]
+        .iter()
+        .enumerate()
+        .map(|(i, &t)| entry(t, i as u64 + 1))
+        .collect();
+    let mut r = Raft::restore(common::default_cfg(1), hs, 0, 0, entries, Entropy::new(1)).unwrap();
+    let rd = r.ready();
+    r.recycle(rd);
+    r
+}
+
+/// The follower's answer to an empty append after (`prev_index`, `prev_term`).
+fn answer(r: &mut Raft, prev_index: u64, prev_term: u64) -> (bool, u64) {
+    r.step(Message {
+        from: 2,
+        to: 1,
+        term: 3,
+        epoch: 0,
+        body: Body::Append {
+            prev_index,
+            prev_term,
+            entries: Vec::new().into(),
+            commit: 1,
+            ctx: 1,
+        },
+    });
+    let rd = r.ready();
+    let a = rd
+        .messages
+        .iter()
+        .chain(&rd.persisted_messages)
+        .find_map(|m| match m.body {
+            Body::AppendResp { reject, index, .. } => Some((reject, index)),
+            _ => None,
+        })
+        .expect("an answer");
+    r.recycle(rd);
+    a
+}
+
+#[test]
+fn a_reject_hint_skips_the_conflicting_term_and_stops_at_the_commit() {
+    let mut r = follower();
+    // Past its log: its last index.
+    assert_eq!(answer(&mut r, 9, 3), (true, 6));
+    // A conflict in term 2: back over all of term 2, to the last entry of term 1.
+    assert_eq!(answer(&mut r, 6, 3), (true, 3));
+    assert_eq!(answer(&mut r, 5, 3), (true, 3));
+    // A conflict in term 1: back to the commit, never below it.
+    assert_eq!(answer(&mut r, 3, 2), (true, 1));
+    assert_eq!(answer(&mut r, 2, 2), (true, 1));
+    // A match.
+    assert_eq!(answer(&mut r, 4, 2), (false, 4));
+}
+
+#[test]
+fn followers_learn_a_commit_without_waiting_for_a_heartbeat() {
+    let mut c = Cluster::new(3, 21, Faults::none());
+    let l = c.elect();
+    c.quiesce();
+    let (_, idx) = c.raft_mut(l).propose(Bytes::from_static(b"x")).unwrap();
+    c.quiesce();
+    assert_eq!(c.raft(l).commit(), idx);
+    for f in (1..=3).filter(|&n| n != l) {
+        assert_eq!(c.raft(f).commit(), idx, "follower {f} without a tick");
+    }
+}
+
+/// Delivers everything until quiet, counting the rejects `from` sends `to` and the entries
+/// `to` sends `from`.
+fn quiesce_counting(c: &mut Cluster, from: u64, to: u64) -> (usize, usize) {
+    let (mut rejects, mut sent) = (0, 0);
+    for _ in 0..10_000 {
+        c.flush_ready();
+        for id in 1..=5 {
+            while c.durable(id) {}
+        }
+        c.flush_ready();
+        if c.net.is_empty() {
+            return (rejects, sent);
+        }
+        let m = &c.net[0];
+        if m.from == from && m.to == to && matches!(m.body, Body::AppendResp { reject: true, .. }) {
+            rejects += 1;
+        }
+        if let Body::Append { entries, .. } = &m.body
+            && (m.from, m.to) == (to, from)
+        {
+            sent += entries.len();
+        }
+        c.deliver(0);
+    }
+    panic!("no quiet");
+}
+
+#[test]
+fn a_follower_with_a_long_conflicting_tail_catches_up_in_two_rejects() {
+    let mut c = Cluster::new(5, 22, Faults::none());
+    let a = c.elect();
+    c.quiesce();
+    let others: Vec<u64> = (1..=5).filter(|&n| n != a).collect();
+    let (f, rest) = (others[0], &others[1..]);
+    // The leader's uncommitted tail reaches only `f`.
+    for &o in rest {
+        c.cut.insert((a, o));
+        c.cut.insert((o, a));
+    }
+    for _ in 0..30 {
+        c.raft_mut(a).propose(Bytes::from_static(b"old")).unwrap();
+    }
+    c.quiesce();
+    let tail = c.raft(f).last_index();
+    assert!(tail >= 30 && c.raft(a).commit() < tail);
+    // The leader dies; the other three elect one of them, which commits its own tail.
+    c.crash(a);
+    c.cut.clear();
+    for &o in rest {
+        c.cut.insert((f, o));
+        c.cut.insert((o, f));
+    }
+    let b = loop {
+        c.tick_all(1);
+        if let Some(b) = c.leader()
+            && b != a
+            && b != f
+            && c.raft(b).commit() >= c.raft(b).last_index()
+        {
+            break b;
+        }
+    };
+    for _ in 0..40 {
+        c.raft_mut(b).propose(Bytes::from_static(b"new")).unwrap();
+    }
+    c.quiesce();
+    // A third leader, elected with that whole log, first probes `f` at its own end.
+    c.crash(b);
+    c.restart(b);
+    let b = loop {
+        c.tick_all(1);
+        if let Some(x) = c.leader()
+            && x != a
+            && x != f
+            && c.raft(x).term() > c.raft(b).term_at(2).unwrap()
+            && c.raft(x).commit() >= c.raft(x).last_index()
+        {
+            break x;
+        }
+    };
+    assert!(c.raft(b).last_index() > tail + 5);
+    // Where the two logs last agree.
+    let common = (1..=tail)
+        .take_while(|&i| c.raft(f).term_at(i) == c.raft(b).term_at(i))
+        .last()
+        .unwrap_or(0);
+    // `f` returns: one reject skips its whole old term, one more finds the match.
+    c.cut.clear();
+    c.raft_mut(b).propose(Bytes::from_static(b"poke")).unwrap();
+    let (mut rejects, mut sent) = (0, 0);
+    for _ in 0..10 {
+        // The leader's heartbeats probe the returned follower.
+        c.raft_mut(b).tick();
+        let (r, s) = quiesce_counting(&mut c, f, b);
+        rejects += r;
+        sent += s;
+    }
+    assert_eq!(rejects, 2);
+    // The first probe finds `f` behind and carries nothing; the probe after `f`'s last index
+    // carries all from there; once matched, everything after the match, each entry once.
+    let last = c.raft(b).last_index();
+    assert_eq!(sent as u64, (last - tail) + (last - common));
+    assert_eq!(c.raft(f).last_index(), c.raft(b).last_index());
+    assert_eq!(c.raft(f).commit(), c.raft(b).commit());
+}
