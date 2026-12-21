@@ -2,7 +2,10 @@
 //! exact text and then by its text with the literals normalised to their value classes, under
 //! a key of everything else a plan depends on. Bounded in bytes; one cache serves one database.
 
+mod prepared;
 mod scan;
+
+pub use prepared::Prepared;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
