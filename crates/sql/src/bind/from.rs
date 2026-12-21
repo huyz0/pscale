@@ -21,7 +21,7 @@ impl Binder<'_> {
             if lateral {
                 self.scope().items.extend(items.iter().cloned());
             }
-            self.scope().hidden.clone_from(&items);
+            self.scope().hidden = items.iter().map(|i| (i.clone(), true)).collect();
             let bound = self.bind_from_item(n);
             self.scope().hidden.clear();
             self.scope().items.truncate(base);
@@ -268,7 +268,11 @@ impl Binder<'_> {
         } else if lateral {
             self.scope().blocked.extend(litems.iter().cloned());
         } else {
-            self.scope().hidden.extend(litems.iter().cloned());
+            // Postgres's lateral_ok: only an INNER or LEFT join lets the right side reach left.
+            let ok = matches!(kind, JoinKind::Inner | JoinKind::Left);
+            self.scope()
+                .hidden
+                .extend(litems.iter().map(|i| (i.clone(), ok)));
         }
         let bound = self.bind_from_item(rarg);
         let sc = self.scope();
@@ -371,6 +375,11 @@ impl Binder<'_> {
                 let mut scope_items: Vec<Item> = litems.clone();
                 scope_items.extend(ritems.iter().cloned());
                 let saved_items = std::mem::replace(&mut self.scope().items, scope_items);
+                // transformJoinOnClause swaps the namespace: earlier FROM items are out of it.
+                let saved_hidden = self.scope().hidden.clone();
+                for h in &mut self.scope().hidden {
+                    h.1 = false;
+                }
                 let saved = self.clause;
                 self.clause = Clause::JoinOn;
                 let r = self
@@ -378,6 +387,7 @@ impl Binder<'_> {
                     .and_then(|e| self.coerce_boolean(e, "JOIN/ON", super::location(q)));
                 self.clause = saved;
                 self.scope().items = saved_items;
+                self.scope().hidden = saved_hidden;
                 on = Some(r?);
             } else if kind != JoinKind::Inner {
                 return Err(SqlError::new(

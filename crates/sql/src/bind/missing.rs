@@ -65,23 +65,23 @@ fn name(i: &Item) -> &str {
 
 impl Binder<'_> {
     /// Every range-table entry, innermost query level first, each level in the order its
-    /// entries were added, with whether a LATERAL could reach it; joins are left out, as
-    /// searchRangeTableForCol leaves them.
-    fn range_table(&self) -> Vec<(&Item, bool)> {
-        let mut out: Vec<(&Item, bool)> = Vec::new();
+    /// entries were added, with whether its name is visible here and whether a LATERAL could
+    /// reach it.
+    fn range_table(&self) -> Vec<(&Item, bool, bool)> {
+        let mut out: Vec<(&Item, bool, bool)> = Vec::new();
         for s in self.scopes.iter().rev() {
             let level = s
                 .hidden
                 .iter()
-                .map(|i| (i, true))
-                .chain(s.items.iter().map(|i| (i, false)));
-            for (i, lateral) in level {
+                .map(|(i, lateral)| (i, false, *lateral))
+                .chain(s.items.iter().map(|i| (i, i.rel_visible, false)));
+            for (i, visible, lateral) in level {
                 let first = i.cols.first().map(|c| c.id);
                 let seen = out
                     .iter()
-                    .any(|(o, _)| o.name == i.name && o.cols.first().map(|c| c.id) == first);
-                if !i.join && !seen {
-                    out.push((i, lateral));
+                    .any(|(o, ..)| o.name == i.name && o.cols.first().map(|c| c.id) == first);
+                if !seen {
+                    out.push((i, visible, lateral));
                 }
             }
         }
@@ -96,7 +96,8 @@ impl Binder<'_> {
             second: None,
             exact: Vec::new(),
         };
-        for (item, lateral) in self.range_table() {
+        // searchRangeTableForCol leaves joins out.
+        for (item, _, lateral) in self.range_table().into_iter().filter(|(i, ..)| !i.join) {
             let penalty = rel.map_or(0, |r| {
                 levenshtein(r, name(item)).min(MAX_FUZZY_DISTANCE + 1)
             });
@@ -180,17 +181,13 @@ impl Binder<'_> {
             Some(r) => {
                 // errorMissingRTE: searchRangeTableForRel finds an entry by its name, visible
                 // or not, or a table by its own name behind an alias.
-                let entry = self.scopes.iter().find_map(|s| {
-                    let hit = |i: &&Item| {
-                        i.name.as_deref() == Some(r)
-                            || (i.table.as_deref() == Some(r) && i.name.is_some())
-                    };
-                    (s.items.iter().find(hit).map(|i| (i, true)))
-                        .or_else(|| s.hidden.iter().find(hit).map(|i| (i, false)))
-                });
+                let entry = self
+                    .range_table()
+                    .into_iter()
+                    .find(|(i, ..)| i.name.as_deref() == Some(r) || i.table.as_deref() == Some(r));
                 match entry {
                     // A visible alias for the table named: the alias was meant.
-                    Some((i, true)) if i.name.as_deref() != Some(r) => self
+                    Some((i, true, _)) if i.name.as_deref() != Some(r) => self
                         .err_at(
                             SqlState::UNDEFINED_TABLE,
                             format!("invalid reference to FROM-clause entry for table \"{r}\""),
@@ -200,7 +197,7 @@ impl Binder<'_> {
                             "Perhaps you meant to reference the table alias \"{}\".",
                             i.name.as_deref().unwrap_or_default()
                         )),
-                    Some((i, visible)) => {
+                    Some((i, _, lateral)) => {
                         let e = self
                             .err_at(
                                 SqlState::UNDEFINED_TABLE,
@@ -214,12 +211,12 @@ impl Binder<'_> {
                                 i.name.as_deref().unwrap_or_default()
                             ));
                         // rte_visible_if_lateral: an earlier FROM item a LATERAL could see.
-                        if visible {
-                            e
-                        } else {
+                        if lateral {
                             e.with_hint(
                                 "To reference that table, you must mark this subquery with LATERAL.",
                             )
+                        } else {
+                            e
                         }
                     }
                     None => self.err_at(

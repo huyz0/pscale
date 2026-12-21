@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "69462bca1f38a5a611d8c1a0a98ef42d476a36a02a6a90df9f3ec02e5cba1b19", "cases": [
+{"server_version": 170012, "corpus_sha256": "947fb4d9ba663d1fd4f9644d12f82a0ba89f2e6c12ad1cab695e0ecbb706f851", "cases": [
 {"mode": "describe", "sql": "select nope from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
 {"mode": "describe", "sql": "select t.nope from t", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 8}},
 {"mode": "describe", "sql": "select a from nope", "error": {"code": "42P01", "message": "relation \"nope\" does not exist", "position": 15}},
@@ -287,5 +287,17 @@
 {"mode": "describe", "sql": "select * from t x, w y, (select a) s", "error": {"code": "42703", "message": "column \"a\" does not exist", "position": 33, "detail": "There are columns named \"a\", but they are in tables that cannot be referenced from this part of the query.", "hint": "Try using a table-qualified name."}},
 {"mode": "describe", "sql": "select aa from t x, w y", "error": {"code": "42703", "message": "column \"aa\" does not exist", "position": 8, "hint": "Perhaps you meant to reference the column \"x.a\" or the column \"y.a\"."}},
 {"mode": "describe", "sql": "select aa from t x, w y, u z", "error": {"code": "42703", "message": "column \"aa\" does not exist", "position": 8, "hint": "Perhaps you meant to reference the column \"x.a\" or the column \"y.a\"."}},
-{"mode": "describe", "sql": "select xx.c from t x", "error": {"code": "42P01", "message": "missing FROM-clause entry for table \"xx\"", "position": 8}}
+{"mode": "describe", "sql": "select xx.c from t x", "error": {"code": "42P01", "message": "missing FROM-clause entry for table \"xx\"", "position": 8}},
+{"mode": "describe", "sql": "select * from t x where exists (select 1 from t y where t.a = 1)", "error": {"code": "42P01", "message": "invalid reference to FROM-clause entry for table \"t\"", "position": 57, "hint": "Perhaps you meant to reference the table alias \"y\"."}},
+{"mode": "describe", "sql": "select * from t x, u join t y on t.a = 1", "error": {"code": "42P01", "message": "invalid reference to FROM-clause entry for table \"t\"", "position": 34, "detail": "There is an entry for table \"x\", but it cannot be referenced from this part of the query."}},
+{"mode": "describe", "sql": "select * from t x, u join t y on x.a = 1", "error": {"code": "42P01", "message": "invalid reference to FROM-clause entry for table \"x\"", "position": 34, "detail": "There is an entry for table \"x\", but it cannot be referenced from this part of the query."}},
+{"mode": "describe", "sql": "select * from t full join (select t.a) s on true", "error": {"code": "42P01", "message": "invalid reference to FROM-clause entry for table \"t\"", "position": 35, "detail": "There is an entry for table \"t\", but it cannot be referenced from this part of the query."}},
+{"mode": "describe", "sql": "select * from t right join (select b) s on true", "error": {"code": "42703", "message": "column \"b\" does not exist", "position": 36, "detail": "There is a column named \"b\" in table \"t\", but it cannot be referenced from this part of the query."}},
+{"mode": "describe", "sql": "select * from t left join (select b) s on true", "error": {"code": "42703", "message": "column \"b\" does not exist", "position": 35, "detail": "There is a column named \"b\" in table \"t\", but it cannot be referenced from this part of the query.", "hint": "To reference that column, you must mark this subquery with LATERAL."}},
+{"mode": "describe", "sql": "select a from t where sum(distinct a) over () > 1", "error": {"code": "0A000", "message": "DISTINCT is not implemented for window functions", "position": 23}},
+{"mode": "describe", "sql": "select first_value(a order by b) over () from t", "error": {"code": "0A000", "message": "aggregate ORDER BY is not implemented for window functions", "position": 8}},
+{"mode": "describe", "sql": "select row_number() filter (where true) over () from t", "error": {"code": "0A000", "message": "FILTER is not implemented for non-aggregate window functions", "position": 8}},
+{"mode": "describe", "sql": "select count() over () from t", "error": {"code": "42809", "message": "count(*) must be used to call a parameterless aggregate function", "position": 8}},
+{"mode": "describe", "sql": "select sum(row_number() over ()) over () from t", "error": {"code": "42P20", "message": "window function calls cannot be nested", "position": 12}},
+{"mode": "describe", "sql": "select a, row_number() over () from t group by 2", "error": {"code": "42P20", "message": "window functions are not allowed in GROUP BY", "position": 11}}
 ]}

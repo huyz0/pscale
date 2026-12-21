@@ -585,3 +585,27 @@ select aa from t x, w y
 select aa from t x, w y, u z
 --# describe
 select xx.c from t x
+--# describe
+select * from t x where exists (select 1 from t y where t.a = 1)
+--# describe
+select * from t x, u join t y on t.a = 1
+--# describe
+select * from t x, u join t y on x.a = 1
+--# describe
+select * from t full join (select t.a) s on true
+--# describe
+select * from t right join (select b) s on true
+--# describe
+select * from t left join (select b) s on true
+--# describe
+select a from t where sum(distinct a) over () > 1
+--# describe
+select first_value(a order by b) over () from t
+--# describe
+select row_number() filter (where true) over () from t
+--# describe
+select count() over () from t
+--# describe
+select sum(row_number() over ()) over () from t
+--# describe
+select a, row_number() over () from t group by 2

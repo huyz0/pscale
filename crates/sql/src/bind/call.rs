@@ -27,6 +27,7 @@ impl Binder<'_> {
     /// errors are Postgres's), then the call is refused once analysis ends. The placeholder
     /// keeps the arguments and the aggregate's result type where it has one.
     fn window_call(&mut self, f: &FuncCall) -> SqlResult<Expr> {
+        let before = self.window_calls.len();
         let args = f
             .args
             .iter()
@@ -44,6 +45,34 @@ impl Binder<'_> {
                 f.location,
             ));
         }
+        // ParseFuncOrColumn's refusals for a window call, in its order.
+        let agg = p.kind == b'a';
+        let refusal = if f.agg_distinct {
+            Some("DISTINCT is not implemented for window functions")
+        } else if agg && args.is_empty() && !f.agg_star {
+            return Err(self.err_at(
+                SqlState::WRONG_OBJECT_TYPE,
+                format!("{name}(*) must be used to call a parameterless aggregate function"),
+                f.location,
+            ));
+        } else if !f.agg_order.is_empty() {
+            Some("aggregate ORDER BY is not implemented for window functions")
+        } else if !agg && f.agg_filter.is_some() {
+            Some("FILTER is not implemented for non-aggregate window functions")
+        } else {
+            None
+        };
+        if let Some(msg) = refusal {
+            return Err(self.err_at(SqlState::FEATURE_NOT_SUPPORTED, msg, f.location));
+        }
+        // transformWindowFuncCall.
+        if let Some(&inner_loc) = self.window_calls.get(before) {
+            return Err(self.err_at(
+                SqlState::WINDOWING_ERROR,
+                "window function calls cannot be nested",
+                inner_loc,
+            ));
+        }
         if let Some(msg) = self.clause.window_error() {
             return Err(self.err_at(SqlState::WINDOWING_ERROR, msg, f.location));
         }
@@ -51,7 +80,7 @@ impl Binder<'_> {
             Ok(r) if is_supported(r) => SqlType::new(r),
             _ => SqlType::new(UNKNOWN),
         };
-        self.window_calls += 1;
+        self.window_calls.push(f.location);
         self.refuse_later("window functions");
         Ok(Expr::Coalesce { args, ty })
     }

@@ -215,7 +215,8 @@ pub(crate) struct Scope {
     /// Whether any expression of this level read a column of an outer level.
     pub outer_ref: bool,
     /// FROM items bound so far but not yet visible, for errorMissingRTE's search.
-    pub hidden: Vec<Item>,
+    /// Each with whether a LATERAL could reach it (`p_lateral_only && p_lateral_ok`).
+    pub hidden: Vec<(Item, bool)>,
     /// Items a LATERAL reference may not reach: the left side of a RIGHT or FULL join
     /// (check_lateral_ref_ok).
     pub blocked: Vec<Item>,
@@ -240,8 +241,9 @@ pub(crate) struct Binder<'a> {
     /// A refusal held until the statement is fully analysed, so that an error Postgres raises
     /// for the same statement wins over the `0A000`.
     pub pending: Option<SqlError>,
-    /// Window function calls bound so far, so a target can say whether it holds one.
-    pub window_calls: usize,
+    /// Where each window function call bound so far starts, in the order they finished, so
+    /// an expression can tell whether it holds one and where (`locate_windowfunc`).
+    pub window_calls: Vec<i32>,
 }
 
 /// The deepest expression nesting bound before `54001`. Postgres's analyser, on its default
@@ -273,7 +275,7 @@ pub fn bind(
         names: Vec::new(),
         depth: 0,
         pending: None,
-        window_calls: 0,
+        window_calls: Vec::new(),
     };
     let node = raw
         .stmt

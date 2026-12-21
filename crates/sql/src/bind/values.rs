@@ -83,7 +83,7 @@ impl Binder<'_> {
                 expr: Expr::Col { id: c.id, ty: c.ty },
                 name: c.name.clone(),
                 junk: false,
-                window: false,
+                window: None,
             })
             .collect();
         self.scope().items.push(super::Item {

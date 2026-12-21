@@ -379,7 +379,9 @@ def simple_table(stmt):
     """A CREATE TABLE of plain columns of supported types (what pscale's catalog loads),
     else None."""
     m = SIMPLE_TABLE.match(stmt)
-    if not m or re.search(r"\b(inherits|partition|like|tablespace|with|as)\b", stmt[m.end(3):], re.I):
+    # A clause after the column list (WITH, INHERITS, PARTITION BY) lands in the last
+    # column's type text, which SUPPORTED then refuses.
+    if not m or re.search(r"\blike\b", m.group(3), re.I):
         return None
     for col in re.split(r",(?![^(]*\))", m.group(3)):
         words = col.split()
