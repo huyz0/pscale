@@ -67,6 +67,8 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
                 let rd = g.raft.ready();
                 self.handle(host, group, rd);
             }
+            let g = self.groups.get_mut(&group).expect("a group");
+            drop_stale_window(host, group, g);
         }
         if !self.store.in_flight() && self.store.is_dirty() {
             // Dirty, so it writes: what is buffered waits on this flush's sync.

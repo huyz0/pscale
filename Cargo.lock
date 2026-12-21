@@ -1661,9 +1661,13 @@ name = "pscale-txn"
 version = "0.1.0"
 dependencies = [
  "criterion 0.8.2",
+ "pscale-blob",
  "pscale-bucket",
  "pscale-clock",
+ "pscale-crypto",
+ "pscale-raft",
  "pscale-sim",
+ "pscale-txlog",
  "stats_alloc",
 ]
 

@@ -42,7 +42,7 @@ pub struct Out {
     /// Each applied record's bytes, for an [`App`].
     data: Vec<Vec<u8>>,
     proposed: Vec<(u64, Term, Index)>,
-    dropped: Vec<u64>,
+    dropped: Vec<(u64, Dropped)>,
     faults: u64,
 }
 
@@ -61,8 +61,8 @@ impl Host for Out {
     fn proposed(&mut self, _group: GroupId, window: u64, term: Term, index: Index) {
         self.proposed.push((window, term, index));
     }
-    fn dropped(&mut self, _group: GroupId, window: u64, _why: Dropped) {
-        self.dropped.push(window);
+    fn dropped(&mut self, _group: GroupId, window: u64, why: Dropped) {
+        self.dropped.push((window, why));
     }
     fn config(&mut self, req: ConfigRequest) {
         self.config.push(req);
@@ -223,7 +223,7 @@ impl TxNode {
                 self.proposed.insert((term, index), ids);
             }
         }
-        for window in &out.dropped {
+        for (window, _) in &out.dropped {
             self.windows.remove(window);
         }
         assert_eq!(out.faults, 0, "a committed entry failed to open");
@@ -241,8 +241,8 @@ impl TxNode {
             for &(window, term, index) in &out.proposed {
                 app.proposed(window, term, index);
             }
-            for &window in &out.dropped {
-                app.dropped(window);
+            for &(window, why) in &out.dropped {
+                app.dropped(window, why);
             }
             for (&(term, index, ordinal, db, _), data) in out.applied.iter().zip(&out.data) {
                 app.apply(&Applied {

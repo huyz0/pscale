@@ -458,3 +458,37 @@ fn a_window_overwritten_by_a_later_leader_is_dropped() {
     assert!(h.applied.iter().all(|r| &r.3[..] != b"lost"));
     assert!(h.applied.iter().any(|r| &r.3[..] == b"kept"));
 }
+
+#[test]
+fn an_open_window_is_dropped_when_its_leader_steps_down() {
+    let mut ns: Vec<_> = (1..=3)
+        .map(|id| (node(id, &[1, 2, 3]), Rec::default()))
+        .collect();
+    let old = lead(&mut ns, &[]);
+    let (n, h) = &mut ns[old];
+    n.submit(h, G, 10, b"open").unwrap();
+    let new = lead(&mut ns, &[old]);
+    for _ in 0..50 {
+        for (n, h) in ns.iter_mut() {
+            n.tick(h);
+        }
+        route(&mut ns, &[]);
+    }
+    let (n, h) = &mut ns[old];
+    assert_ne!(n.raft(G).unwrap().role(), Role::Leader);
+    let _ = new;
+    assert!(
+        matches!(
+            h.dropped[..],
+            [(0, Dropped::Propose(ProposeError::NotLeader(_)))]
+        ),
+        "{:?}",
+        h.dropped
+    );
+    // Nothing of it is ever proposed or applied anywhere.
+    assert!(h.proposed.is_empty());
+    assert!(
+        ns.iter()
+            .all(|(_, h)| h.applied.iter().all(|r| &r.3[..] != b"open"))
+    );
+}

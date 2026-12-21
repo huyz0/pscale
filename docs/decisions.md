@@ -1451,6 +1451,19 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   noisy shared host). The cost: a damaged segment loses that database's whole window, which was
   so already for the entry; and apply order across databases within one window is by database,
   not arrival, which no transaction can see (one database each).
+- **The engine on the log (AC-18):** one engine per group on each node (`pscale_txn::Replica`).
+  A commit is acknowledged only when its own record is applied; the leader hands out its
+  engine only once it applied every entry up to the start of its term and only while it holds
+  its Raft read lease, so a deposed leader never takes a snapshot that misses a newer leader's
+  acknowledged commit (its read-only commits included). This is the read lease the principles
+  allow under OQ-7's clock bounds, as OQ-22 uses it; writes never rest on it, since a deposed
+  leader's records cannot commit. A commit has one of three outcomes:
+  acknowledged; failed for certain (`40001`, or `53000` when the log is at its uncommitted
+  bound), when its record was refused or its window dropped or overwritten, ending only that
+  transaction; or unknown, when the leader stepped down after handing the record to Raft, as
+  a Postgres client sees when the server dies during `COMMIT`. An open window is dropped as
+  soon as its term ends on that node, so no record of an ended transaction is proposed by a
+  later term. A record that fails to replay stops the engine for good (the node replays).
 - **A revoked key parks its database, never the group:** a follower that opens a committed entry
   holding a segment of a database whose key is revoked (`Ciphers::revoked`) skips that segment,
   applies the rest and reports the database parked (`Host::parked`). A key merely unknown on
@@ -1475,8 +1488,9 @@ many databases per window (then cache each DEK's extracted key and only expand p
 padding exceeds 25% of log bytes written under the M3 benchmark mix (then a
 ping-pong tail block); recovery after AZ+1 measures above 30 s p99 in M7; a recovery stalls in operation because
 the recoverer that bound an adopted survivor cannot run again under its node id (then build
-the bound release); or M3's trace
-validation finds a simulator trace the model forbids.
+the bound release); M3's trace
+validation finds a simulator trace the model forbids; or a deployment cannot hold OQ-7's clock
+bound, so the read lease is unsound (then confirm each snapshot by ReadIndex, batched per tick).
 
 ### OQ-51: the wire protocol front end
 

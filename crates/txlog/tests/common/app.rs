@@ -15,8 +15,8 @@ pub trait App {
     fn client(&mut self, node: &mut Node<SimDisk, TestCiphers>, out: &mut Out, now: SimTime);
     /// `window` became entry (`term`, `index`).
     fn proposed(&mut self, window: u64, term: Term, index: Index);
-    /// `window` was not proposed.
-    fn dropped(&mut self, window: u64);
+    /// None of `window`'s records will commit, for `why`.
+    fn dropped(&mut self, window: u64, why: pscale_txlog::Dropped);
     /// A committed record.
     fn apply(&mut self, a: &Applied<'_>);
     /// After each call, with every event of it passed.

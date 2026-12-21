@@ -10,9 +10,13 @@ publish.workspace = true
 [dependencies]
 pscale-bucket = { path = "../bucket" }
 pscale-clock = { path = "../clock" }
+pscale-raft = { path = "../raft" }
 pscale-sim = { path = "../sim" }
+pscale-txlog = { path = "../txlog" }
 
 [dev-dependencies]
+pscale-blob = { path = "../blob" }
+pscale-crypto = { path = "../crypto", features = ["sim"] }
 criterion = { version = "=0.8.2", default-features = false }
 stats_alloc = "=0.1.10"
 
@@ -21,6 +25,10 @@ bench = false
 
 [[bench]]
 name = "engine"
+harness = false
+
+[[bench]]
+name = "replica"
 harness = false
 
 [lints]
