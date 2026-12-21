@@ -15,6 +15,35 @@ pub fn select(s: &Select, table: Option<&TableRef>, env: Env<'static>) -> R<Phys
         table: table.map(|t| (t, alias)),
         env,
     };
+    if super::group::aggregates(s) {
+        let input = match table {
+            Some(t) => PhysicalPlan::SeqScan {
+                table: t.clone(),
+                projection: (0..t.columns.len()).collect(),
+                filter: s
+                    .filter
+                    .as_ref()
+                    .map(|f| scope.plan_expr(f, Some(SqlType::BOOL)))
+                    .transpose()?,
+            },
+            // One row of no columns for an aggregate over no table,
+            // kept or not by the `WHERE`.
+            None => {
+                let one = PhysicalPlan::Values {
+                    schema: vec![],
+                    rows: vec![vec![]],
+                };
+                match &s.filter {
+                    None => one,
+                    Some(f) => PhysicalPlan::Filter {
+                        input: Box::new(one),
+                        predicate: scope.plan_expr(f, Some(SqlType::BOOL))?,
+                    },
+                }
+            }
+        };
+        return super::group::plan(s, input, &scope);
+    }
     let mut exprs = Vec::new();
     for t in &s.targets {
         match t {

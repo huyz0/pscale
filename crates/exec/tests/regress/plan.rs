@@ -65,7 +65,9 @@ pub fn sql_type(name: &str) -> R<SqlType> {
         ("numeric" | "decimal", []) => SqlType::NUMERIC,
         ("numeric" | "decimal", [p]) => SqlType::numeric(*p, 0),
         ("numeric" | "decimal", [p, s]) => SqlType::numeric(*p, *s),
-        ("text", []) => SqlType::TEXT,
+        // `name` is text that Postgres cuts at 63 bytes and compares
+        // bytewise: the regression data's names are short ASCII.
+        ("text" | "name", []) => SqlType::TEXT,
         ("varchar" | "character varying", []) => SqlType::of(TypeKind::Varchar),
         ("varchar" | "character varying", [n]) => SqlType::varchar(*n),
         ("bool" | "boolean", []) => SqlType::BOOL,
@@ -280,6 +282,7 @@ impl Scope<'_> {
                 )
             }
             Ast::Case(..) => return unsupported("CASE"),
+            Ast::Agg(..) => return unsupported("an aggregate outside a select list or HAVING"),
             Ast::Func(name, args) => self.func(name, args)?,
         })
     }

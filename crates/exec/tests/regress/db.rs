@@ -44,6 +44,37 @@ pub struct Db {
     /// Other settings changed and not reset: the harness does not model
     /// them, so a statement run under one is not ported.
     changed: BTreeSet<String>,
+    /// Statements run outside a transaction block: the clock moves one
+    /// second for each, as `now` moves between Postgres's transactions,
+    /// and stands still inside a block.
+    ticks: i64,
+    /// The data file the last `\set filename` named, for `COPY`.
+    pub filename: Option<String>,
+}
+
+/// Settings that change only how Postgres plans and runs a query, never
+/// its rows: the planner method switches and costs, parallel query, JIT
+/// and memory before spilling (Postgres 17 manual, 19.4 and 19.7). They
+/// may change the order of rows a statement leaves unordered; the harness
+/// compares only groups as multisets, so any other such change shows as
+/// a difference, never hides one.
+fn plan_only(name: &str) -> bool {
+    name.starts_with("enable_")
+        || name.ends_with("_cost")
+        || name.contains("parallel")
+        || name.starts_with("jit")
+        || name == "work_mem"
+        || name == "hash_mem_multiplier"
+}
+
+/// The word after a statement's first word, `UNIQUE` or `OR REPLACE`
+/// kept (`CREATE UNIQUE INDEX` changes what later writes do).
+fn words_after<'a>(lower: &'a str, first: &str) -> &'a str {
+    let mut w = lower.split_whitespace();
+    if w.next() != Some(first) {
+        return "";
+    }
+    w.next().unwrap_or("")
 }
 
 impl Db {
@@ -57,6 +88,8 @@ impl Db {
             float_rounded: false,
             txn: None,
             changed: BTreeSet::new(),
+            ticks: 0,
+            filename: None,
         }
     }
 
@@ -103,6 +136,8 @@ impl Db {
                     self.float_rounded = n.trim().parse::<i32>().map_or(true, |n| n <= 0);
                 } else if name == "escape_string_warning" {
                     // Only adds WARNING lines, which are not compared.
+                } else if plan_only(name) {
+                    // Chooses among plans that return the same rows.
                 } else if is_default(name, value) {
                     // Setting a server default back is no change.
                     self.changed.remove(name);
@@ -125,13 +160,14 @@ impl Db {
     }
 
     /// What expressions read besides their rows: the session's DateStyle
-    /// and a fixed clock (2026-12-21 12:34:56.789 local) for `now`,
-    /// `today` and the like, which the regression files only compare with
-    /// each other.
+    /// and a clock for `now`, `today` and the like, which the regression
+    /// files only compare with each other: 2026-12-21 12:34:56.789 local,
+    /// one second later for each statement run outside a transaction
+    /// block (a file stays far from midnight).
     pub fn env(&self) -> Env<'static> {
         Env {
             date_style: self.style,
-            now: Some(9_851 * 86_400_000_000 + 45_296_789_000),
+            now: Some(9_851 * 86_400_000_000 + 45_296_789_000 + self.ticks * 1_000_000),
             ..Env::default()
         }
     }
@@ -148,14 +184,33 @@ impl Db {
             }
             return;
         }
-        if first == "select" {
+        // Reading, planning and statistics leave every table's rows as
+        // they were; so do a table's storage parameters. `EXPLAIN ANALYZE`
+        // runs its statement.
+        let explain_only = first == "explain" && !lower.contains("analyze");
+        if matches!(first, "select" | "analyze" | "vacuum")
+            || explain_only
+            || (first == "alter" && lower.contains(" set (") && !lower.contains(" column "))
+        {
             return;
         }
         let words: Vec<&str> = lower
             .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
             .filter(|w| !w.is_empty())
             .collect();
+        // A new table, plain index, view, function, type or aggregate
+        // changes no other table's rows, nor what later writes to one do,
+        // unless the table inherits from one or is its partition.
+        let second = words_after(&lower, "create");
+        let creates = matches!(
+            second,
+            "table" | "temp" | "temporary" | "index" | "view" | "function" | "type" | "aggregate"
+        ) && !lower.contains("inherits")
+            && !lower.contains("partition");
         for (i, w) in words.iter().enumerate() {
+            if creates && !(i > 0 && words[i - 1] == "table") {
+                continue;
+            }
             // A table this statement makes, or one it may change.
             let made = i > 0 && words[i - 1] == "table";
             if made || self.tables.contains_key(*w) {
@@ -173,6 +228,9 @@ impl Db {
     }
 
     pub fn run(&mut self, stmt: &Stmt) -> Result<Got, Stop> {
+        if self.txn.is_none() {
+            self.ticks += 1;
+        }
         let env = self.env();
         let nothing = Got {
             result: Expected::Nothing,

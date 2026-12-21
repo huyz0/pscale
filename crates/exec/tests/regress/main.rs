@@ -10,8 +10,10 @@
 //! ported per file, which may only rise, and `known.tsv` lists each
 //! accepted difference with its reason.
 
+mod copy;
 mod db;
 mod funcs;
+mod group;
 mod lex;
 mod plan;
 mod query;
@@ -24,9 +26,10 @@ use std::collections::BTreeMap;
 use db::Db;
 use plan::Stop;
 use script::{Expected, cell, expected, pair, split};
+use sql::Stmt;
 use stmt::parse;
 
-const FILES: [(&str, &str, &str); 10] = [
+const FILES: [(&str, &str, &str); 11] = [
     (
         "int2",
         include_str!("pg17/int2.sql"),
@@ -77,12 +80,22 @@ const FILES: [(&str, &str, &str); 10] = [
         include_str!("pg17/varchar.sql"),
         include_str!("pg17/varchar.out"),
     ),
+    (
+        "aggregates",
+        include_str!("pg17/aggregates.sql"),
+        include_str!("pg17/aggregates.out"),
+    ),
 ];
 
 fn setup() -> Db {
     let mut db = Db::new();
     for s in split(include_str!("pg17/test_setup.sql")) {
-        if let Ok(stmt) = parse(&s) {
+        if let Some(file) = copy::set_filename(&s) {
+            db.filename = Some(file);
+            continue;
+        }
+        let parsed = copy::parse(&s, db.filename.as_deref()).unwrap_or_else(|| parse(&s));
+        if let Ok(stmt) = parsed {
             let _ = db.run(&stmt);
         }
     }
@@ -159,6 +172,38 @@ fn past_38_digits(text: &str, want: &Expected) -> bool {
     rows.max(longest_number(text)) > 38
 }
 
+/// Whether a statement's groups come out in an order neither side
+/// promises (Postgres's depends on its plan): `GROUP BY` without
+/// `ORDER BY`.
+fn groups_unordered(stmt: &Stmt) -> bool {
+    matches!(stmt, Stmt::Select(s) if !s.group_by.is_empty() && s.order.is_empty())
+}
+
+/// Whether two results are the same rows: as multisets when unordered.
+fn same_rows(got: &[Vec<String>], mut want: Vec<Vec<String>>, unordered: bool) -> bool {
+    if !unordered {
+        return got == want.as_slice();
+    }
+    let mut got = got.to_vec();
+    got.sort();
+    want.sort();
+    got == want
+}
+
+#[test]
+fn only_groups_without_order_by_compare_as_multisets() {
+    let rows = |v: &[&str]| v.iter().map(|c| vec![c.to_string()]).collect::<Vec<_>>();
+    let unordered = |sql: &str| groups_unordered(&parse(sql).expect("parses"));
+    assert!(unordered("SELECT a, count(*) FROM t GROUP BY a;"));
+    assert!(!unordered(
+        "SELECT a, count(*) FROM t GROUP BY a ORDER BY a;"
+    ));
+    assert!(!unordered("SELECT a FROM t;"));
+    assert!(same_rows(&rows(&["1", "2"]), rows(&["2", "1"]), true));
+    assert!(!same_rows(&rows(&["1", "2"]), rows(&["2", "1"]), false));
+    assert!(!same_rows(&rows(&["1", "1"]), rows(&["1", "2"]), true));
+}
+
 /// One statement's outcome.
 enum Outcome {
     NotPorted(String),
@@ -172,18 +217,20 @@ fn run_one(db: &mut Db, text: &str, want: &Expected) -> Outcome {
     if db.reads_tainted(text) {
         return Outcome::NotPorted("reads a table an unported statement changed".into());
     }
-    let stmt = match parse(text) {
+    let parsed = copy::parse(text, db.filename.as_deref()).unwrap_or_else(|| parse(text));
+    let stmt = match parsed {
         Ok(s) => s,
         Err(why) => return Outcome::NotPorted(why),
     };
+    let unordered = groups_unordered(&stmt);
     match db.run(&stmt) {
         Ok(got) => {
             let Expected::Rows(rows) = want else {
                 return Outcome::Compared(got.result);
             };
-            if !matches!(got.result, Expected::Rows(_)) {
+            let Expected::Rows(got_rows) = &got.result else {
                 return Outcome::Compared(got.result);
-            }
+            };
             // Read Postgres's cells with the alignment of our columns.
             let want_rows = rows
                 .iter()
@@ -194,7 +241,7 @@ fn run_one(db: &mut Db, text: &str, want: &Expected) -> Outcome {
                         .collect()
                 })
                 .collect();
-            if got.result == Expected::Rows(want_rows) {
+            if same_rows(got_rows, want_rows, unordered) {
                 return Outcome::Compared(want.clone());
             }
             Outcome::Compared(got.result)
@@ -227,6 +274,10 @@ fn postgres_regression_statements_match() {
                 continue;
             }
             if db.setting(&text) {
+                continue;
+            }
+            if let Some(file) = copy::set_filename(&text) {
+                db.filename = Some(file);
                 continue;
             }
             let Some(chunk) = chunk else {
@@ -303,4 +354,27 @@ fn postgres_regression_statements_match() {
         failures.len(),
         failures.join("\n")
     );
+}
+
+#[test]
+fn an_aggregate_over_no_table_keeps_its_where() {
+    let mut db = Db::new();
+    for (sql, want) in [
+        ("SELECT count(*) WHERE false;", "0"),
+        ("SELECT count(*) WHERE true;", "1"),
+    ] {
+        let got = db.run(&parse(sql).expect("parses")).ok().map(|g| g.result);
+        assert_eq!(
+            got,
+            Some(Expected::Rows(vec![vec![want.to_string()]])),
+            "{sql}"
+        );
+    }
+    let mut db = setup();
+    let run = |db: &mut Db, sql: &str| db.run(&parse(sql).expect("parses"));
+    assert!(run(&mut db, "SELECT count(*) FROM int4_tbl GROUP BY f1;").is_ok());
+    assert!(matches!(
+        run(&mut db, "SELECT count(*) FROM int4_tbl GROUP BY 1;"),
+        Err(Stop::Unsupported(m)) if m.contains("ordinal")
+    ));
 }

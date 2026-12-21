@@ -1,8 +1,8 @@
 # Postgres 17 regression files
 
 Copied unchanged from the PostgreSQL source, branch `REL_17_STABLE`, directory
-`src/test/regress/` (`sql/<name>.sql`, `expected/<name>.out`, and `sql/test_setup.sql`), on
-2026-12-21. `../main.rs` runs them on the executor; see the M3 exec spec, AC-77.
+`src/test/regress/` (`sql/<name>.sql`, `expected/<name>.out`, `sql/test_setup.sql`, and the
+`data/*.data` files the scripts `COPY` from), on 2026-12-21. `../main.rs` runs them on the executor; see the M3 exec spec, AC-77.
 
 Portions Copyright (c) 1996-2026, PostgreSQL Global Development Group.
 Portions Copyright (c) 1994, The Regents of the University of California.
