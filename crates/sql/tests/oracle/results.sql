@@ -1306,3 +1306,13 @@ select b, count(*) from t group by b having exists (select 1 from u where x = b)
 select b from t group by b having not exists (select 1 from u where z = b) order by b
 --# rows
 select a from t where b not between 20 and 10 order by a
+--# rows
+select a from t where d in (select x from u) order by a
+--# rows
+select a from t where e not in (select z from u where z is not null) order by a
+--# rows
+select a from t where a = any (select k from s) order by a
+--# rows
+values (2), (1) limit 1
+--# rows
+values (2), (1) offset 1

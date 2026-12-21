@@ -749,3 +749,9 @@ select a, count(*) from t left join (select 1::int8 as a) s using (a) group by t
 select a, count(*) from t right join (select 1::int8 as a) s using (a) group by t.b
 --# describe
 select a, count(*) from (select 1::int8 as a) s join t using (a) group by t.b
+--# describe
+select lag(a, 1, 'x'::text) over () from t
+--# describe
+update t set (b) = (1, 2)
+--# describe
+update t set t = 1

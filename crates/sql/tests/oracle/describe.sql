@@ -807,3 +807,5 @@ select (select a from t limit 1), (select 1 as q), (select 1), (select a + 1 fro
 select (select 1 as q) as r
 --# describe
 select a x, a x from t order by x
+--# describe
+select lag(a, 1, 2.5) over () from t

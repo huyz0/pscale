@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "73d69d06f0fa0dd9a4e154985300af95c4e177204da265da69dd362035800b53", "cases": [
+{"server_version": 170012, "corpus_sha256": "3ba1b8b78012bccbb3d5df84967a39416ece8c2061893bd146ac05197f0dfb02", "cases": [
 {"mode": "describe", "sql": "select nope from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
 {"mode": "describe", "sql": "select t.nope from t", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 8}},
 {"mode": "describe", "sql": "select a from nope", "error": {"code": "42P01", "message": "relation \"nope\" does not exist", "position": 15}},
@@ -369,5 +369,8 @@
 {"mode": "describe", "sql": "select a, count(*) from t join (select 1::int8 as a) s using (a) group by t.b", "error": {"code": "42803", "message": "column \"s.a\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 8}},
 {"mode": "describe", "sql": "select a, count(*) from t left join (select 1::int8 as a) s using (a) group by t.b", "error": {"code": "42803", "message": "column \"t.a\" must appear in the GROUP BY clause or be used in an aggregate function", "position": null}},
 {"mode": "describe", "sql": "select a, count(*) from t right join (select 1::int8 as a) s using (a) group by t.b", "error": {"code": "42803", "message": "column \"s.a\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 8}},
-{"mode": "describe", "sql": "select a, count(*) from (select 1::int8 as a) s join t using (a) group by t.b", "error": {"code": "42803", "message": "column \"s.a\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 8}}
+{"mode": "describe", "sql": "select a, count(*) from (select 1::int8 as a) s join t using (a) group by t.b", "error": {"code": "42803", "message": "column \"s.a\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 8}},
+{"mode": "describe", "sql": "select lag(a, 1, 'x'::text) over () from t", "error": {"code": "42883", "message": "function lag(integer, integer, text) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "update t set (b) = (1, 2)", "error": {"code": "42601", "message": "number of columns does not match number of values", "position": 20}},
+{"mode": "describe", "sql": "update t set t = 1", "error": {"code": "42703", "message": "column \"t\" of relation \"t\" does not exist", "position": 14}}
 ]}
