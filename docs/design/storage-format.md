@@ -310,13 +310,11 @@ to find the working set.
 - **The problem it addresses.** OceanBase's shared-storage mode reports p99 8.3 s and ~165 minutes
   to fully warm without such hints ([research/oceanbase.md](../research/oceanbase.md)).
 
-## 8. Vector data (pgvector compatibility, later)
+## 8. Vector and text indexes (later)
 
-`vector` columns with an ANN index use pstore's clustered design:
-- A centroid table sits in the SST's index section, in RAM.
-- Quantized vectors are grouped by cluster in data blocks.
-- A query reads the centroids, picks the nearest clusters, and fetches only those blocks, within
-  the same three-round-trip budget.
+They are not in the row SST. An index has its own segments, packed into their own objects
+([search](search.md), OQ-63). Vectors on storage use centroids: a query reads the centroids, picks
+the nearest clusters and fetches those ranges in one round.
 
 Graph indexes (HNSW) are rejected on S3 for the reason pstore gives: their data-dependent hop
 chains cost a round trip per hop. Centroids belong here, in similarity search.

@@ -151,7 +151,7 @@ build N of them in one process (§8.3). A thin `main` wraps it.
 | 3 Log consumers | `pscale-fold` (fold records, SST build, compaction, GC), `pscale-replica` (zone-replica apply and local fold) | 0–2 |
 | 4 Transactions | `pscale-txn` (timestamp cache, lock table, intents, SSI, timestamp ordering, 2PC participant; reaches other groups only through a `ParticipantResolver` trait), `pscale-store` (the async handle over one group: the engine and log behind one mutex, waits as futures, group commit, replay; OQ-57) | 0–3 |
 | 5 Placement and metadata | `pscale-placement` (gossip, rendezvous, bounded load, leader preferences), `pscale-meta` (directory, meta ranges, project records, cell membership, settings), `pscale-handover` (bucket move: drain, close, fold, CAS with `ts_floor`, open) | 0–4 |
-| 6 SQL | `pscale-catalog`, `pscale-sql` (pg_query binding, binder, planner), `pscale-exec` (executor, distributed fragments, 2PC coordinator), `pscale-plpgsql` | 0–5 |
+| 6 SQL | `pscale-catalog`, `pscale-sql` (pg_query binding, binder, planner), `pscale-exec` (executor, distributed fragments, 2PC coordinator), `pscale-search` (vector and text indexes over lucene-rust, v1.x, OQ-64), `pscale-plpgsql` | 0–5 |
 | 7 Front | `pscale-wire` (on pgprox-proto), `pscale-gateway` (sessions, routing, auth) | 0–6 |
 | 8 Node | `pscale-obs` (metrics, per-db_id accounting, audit), `pscale-node` (wiring; implements `ParticipantResolver` from placement and meta; operator API) | all |
 
@@ -672,5 +672,5 @@ key broker (OQ-32's reopen), a pure-Rust parser.
 [security](design/security.md) · [test strategy](design/test-strategy.md) ·
 [txlog and buckets](design/txlog-and-buckets.md) · [AZ safety](design/az-safety-and-reliability.md) ·
 [ACID](design/acid.md) · [storage format](design/storage-format.md) ·
-[zone replicas](design/zone-replicas.md) · [volume mode](design/volume-mode.md) ·
+[zone replicas](design/zone-replicas.md) · [volume mode](design/volume-mode.md) · [search](design/search.md) ·
 [routing and scale-out](design/routing-and-scale-out.md)
