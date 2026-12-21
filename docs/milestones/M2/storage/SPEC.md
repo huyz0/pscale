@@ -30,16 +30,17 @@ decision OQ-58.
 
 ## Acceptance criteria
 
-- AC-120: `scripts/model-check.sh`: `Flush.tla` passes in its three configurations and each of its
-  fourteen rules turned off violates the invariant named for it.
+- AC-120: `scripts/model-check.sh`: `Flush.tla` passes in its four configurations and each of its
+  seventeen rules turned off violates the invariant named for it.
 - AC-121: Freeze: after a `Freeze` applied at index i, the frozen part holds exactly the commits of
   entries below i and the active part none, on leader and followers alike; a property over random
   histories compares reads, `latest`, `first_after` and scans of the bucket with a model map.
 - AC-122: Drop: a frozen part goes only when covered by an applied `Installed` or the node's
-  manifest, oldest first, and on a leader only when no open snapshot is below its newest commit.
+  manifest, oldest first, and on a leader only when its own file set covers it and
+  no open snapshot is below its newest commit; a READ ONLY, not SERIALIZABLE one does not hold it.
 - AC-123: Manifest: encode and decode round-trip; one changed byte, another bucket's manifest, a
-  lower epoch or a lower sequence number is refused; a node of a lower term neither writes it nor
-  takes it for writing; a CAS that lost returns the winner's manifest
+  lower epoch or a lower sequence number is refused; a node of a lower (epoch, term) neither writes
+  it nor takes it for writing; an edit that names a retired id is refused; a CAS that lost returns the winner's manifest
   on reload; an ambiguous CAS is settled by reading back and never reported as committed or lost
   when it is not.
 - AC-124: Merged point reads: random histories over three databases, flushed, compacted and read at
@@ -56,22 +57,26 @@ decision OQ-58.
 - AC-129: Fold triggers: at `storage.fold_bytes`, at `storage.fold_age` (15 min) and never earlier by
   age, and at the group's memory cap; past the cap a commit fails with `53200` and a later one
   succeeds once the fold is installed.
-- AC-130: Two nodes that apply one log build SSTs with equal content digests.
+- AC-130: Two nodes that apply one log build SSTs with the ids and content digests `Installed`
+  names, also when another term's leader installed them.
 - AC-131: Compaction runs through the `Folder`: at ≥ 20 L0 files it merges into the run, its horizon
   is the lower of `folded_through` and the oldest open snapshot, and the set never holds more than
   20 L0 files at the end of a `maintain`.
-- AC-132: Orphans: a leader killed, or paused and later resumed, between any two requests of a flush
+- AC-132: Orphans: a leader killed, paused and later resumed, or elected again with a job
+  of its earlier term still running, between any two requests of a flush
   or a compaction, then a second leader killed after a purge, leave no object that a later `maintain`
   does not adopt or delete, checked by listing the fake store; a resumed leader never makes the
   manifest name a deleted object.
 - AC-133: Missing object: a read whose file set was compacted away by another leader answers from
   the current manifest, or fails with `40001` when the timestamp it reads files at is below the horizon, even if
-  its snapshot is above it; never with a wrong row.
+  its snapshot is above it; never with a wrong row. Without a leader change no read is refused: a scan
+  that outlives `storage.retire_after` across a compaction ends with every row.
 - AC-134: Restart: a node that lost its memory replays its log from the purge point, loads the
   manifest and reads every acknowledged commit; the log holds no entry below the purge point.
 - AC-135: Purge never passes a voter's or learner's matched index, an unfolded commit or the newest
   `Installed`; with one busy and one idle bucket the log keeps no more than the busy bucket's
-  unfolded tail and the entries since the last `Installed`. After a restart with a lagging clock
+  unfolded tail and the entries since the last `Installed`, also when the idle one was left with an
+  unfinished `Compact` by an earlier leader. After a restart with a lagging clock
   and only one of two buckets loaded, no snapshot or commit is at or below a purged commit.
 - AC-136: Simulation: three nodes, crashes, partitions, leader changes and object-store faults
   (errors, ambiguous PUTs, delays) with flush and compaction running: no acknowledged commit lost,

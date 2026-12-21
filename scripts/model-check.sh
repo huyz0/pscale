@@ -124,10 +124,11 @@ for rule in KeepNewestBelow DeletesAtBottom BottomCoversAll CapHorizon UseTsFloo
 done
 
 # The storage path (OQ-58): one leader with three timestamps, two leaders with
-# a compaction, two leaders with a restart.
+# a compaction, two leaders with a restart, a node elected twice.
 tlc Flush model/Flush.cfg ok Flush
 tlc Flush model/FlushFailover.cfg ok FlushFailover
 tlc Flush model/FlushRestart.cfg ok FlushRestart
+tlc Flush model/FlushReelect.cfg ok FlushReelect
 for rule in DropInstalled DropOldest HorizonOpen; do
   mutant Flush Flush.cfg SnapshotReads "$rule" FALSE
 done
@@ -138,6 +139,9 @@ done
 for rule in TermFence UseCas RetireFirst; do
   mutant Flush FlushFailover.cfg NoDangling "$rule" FALSE
 done
+mutant Flush Flush.cfg NeverRefused DeleteUnread FALSE
+mutant Flush FlushReelect.cfg SnapshotReads ForgetFiles FALSE
+mutant Flush FlushReelect.cfg NoDangling JobTerm FALSE
 mutant Flush FlushRestart.cfg SnapshotReads LoadFirst FALSE
 mutant Flush FlushRestart.cfg NothingLost PurgeInstalled FALSE
 mutant Flush FlushRestart.cfg Ordered FloorLogged FALSE

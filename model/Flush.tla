@@ -9,7 +9,7 @@
 (*                                                                         *)
 (* `log` holds the committed entries only: Raft itself is                  *)
 (* TxlogRecovery.tla's, and only the current leader appends. A fold's SST  *)
-(* id is <<log index of its freeze, node>>. A read takes its memory part   *)
+(* id is <<log index of its freeze, term>>. A read takes its memory part   *)
 (* and the file set in one step (`readers`) and may finish at any later    *)
 (* state; it reads a newer manifest when an object of its own is gone.     *)
 (*                                                                         *)
@@ -37,6 +37,10 @@
 (*   CheckReadTs      ... that timestamp, not the snapshot                 *)
 (*   ReadAtFolded     the files are read no higher than the newest commit  *)
 (*                    of the file set the read began with                  *)
+(*   ForgetFiles      an elected node reads through no file set it held in  *)
+(*                    an earlier term: it loads the manifest again         *)
+(*   JobTerm          a fold or compaction ends with the term it began in  *)
+(*   DeleteUnread     a leader deletes no object a read of its own holds   *)
 (*   UseCas           the manifest is written only over the version read   *)
 (*   RetireFirst      an SST no manifest names is deleted only after a     *)
 (*                    manifest write that lists it as retired              *)
@@ -46,7 +50,8 @@ EXTENDS Naturals, FiniteSets, Sequences
 CONSTANTS
     Nodes, MaxTs, MaxFreezes, MaxElections, MaxRestarts, MaxCompactions,
     DropInstalled, DropOldest, DropUnseen, LoadFirst, TermFence, StopAtTerm, PurgeInstalled, FloorLogged,
-    HorizonOpen, CheckHorizon, CheckReadTs, ReadAtFolded, UseCas, RetireFirst
+    HorizonOpen, CheckHorizon, CheckReadTs, ReadAtFolded, ForgetFiles, JobTerm, DeleteUnread, UseCas, RetireFirst,
+    ReadOnly   \* whether a snapshot may also be read-only: it pins no memory
 
 Ts == 1..MaxTs
 Commits == [t : {"commit"}, ts : Ts, kind : {"put", "del"}]
@@ -59,7 +64,7 @@ VARIABLES
     node,      \* per node: applied, purged, active, frozen, view, floor, snaps
     leader,    \* the current leader, or "none"
     serving,   \* the leader has applied the log up to its election and may serve
-    readers,   \* reads past their first step: [s, view, exp]
+    readers,   \* reads past their first step: [by, s, view, exp]
     puts,      \* folds and compactions whose SST is written, not yet named
     count      \* bounds on elections, restarts, compactions
 
@@ -72,7 +77,7 @@ TsOf(V) == {v.ts : v \in V}
 EmptyMan == [ver |-> 0, ssts |-> {}, f |-> 0, idx |-> 0, h |-> 0, term |-> 0, retired |-> {}]
 NoView == [ver |-> 99, ssts |-> {}, f |-> 0, idx |-> 0, h |-> 0, term |-> 0, retired |-> {}]
 Fresh == [applied |-> 0, purged |-> 0, active |-> {}, frozen |-> {},
-          view |-> NoView, floor |-> 0, snaps |-> {}, inst |-> 0, term |-> 0]
+          view |-> NoView, floor |-> 0, snaps |-> {}, ro |-> {}, inst |-> 0, term |-> 0]
 
 \* What a snapshot `s` sees in the commits `V` of the one key: the visible
 \* put's timestamp, or 0.
@@ -108,7 +113,8 @@ Elect(n) ==
     /\ count' = [count EXCEPT !.elections = @ + 1]
     \* The deposed leader's transactions end; its reads in flight and its
     \* folder go on.
-    /\ node' = [m \in Nodes |-> [node[m] EXCEPT !.snaps = {},
+    /\ node' = [m \in Nodes |-> [node[m] EXCEPT !.snaps = {}, !.ro = {},
+                    !.view = IF m = n /\ ForgetFiles THEN NoView ELSE @,
                     !.term = IF m = n THEN count.elections + 1 ELSE @]]
     /\ UNCHANGED <<log, man, objects, readers, puts>>
 
@@ -214,9 +220,9 @@ PutFold(n, fr) ==
     /\ node[n].term > 0 /\ node[n].view # NoView
     /\ fr \in node[n].frozen /\ fr.idx > node[n].view.idx
     /\ \A o \in node[n].frozen : o.idx > node[n].view.idx => fr.idx <= o.idx
-    /\ LET id == <<fr.idx, n>>
+    /\ LET id == <<fr.idx, node[n].term>>
        IN /\ id \notin {p.id : p \in puts}
-          /\ puts' = puts \cup {[id |-> id, vers |-> fr.vers, inputs |-> {}, h |-> 0]}
+          /\ puts' = puts \cup {[by |-> n, id |-> id, vers |-> fr.vers, inputs |-> {}, h |-> 0]}
           /\ objects' = objects \cup {id}
     /\ UNCHANGED <<log, man, node, leader, serving, readers, count>>
 
@@ -229,8 +235,11 @@ Write(n, m) ==
        IN /\ man' = w
           /\ node' = [node EXCEPT ![n].view = w]
 
+\* A job this node began, in the term it is in now.
+Mine(n, p) == p.by = n /\ (JobTerm => p.id[2] = node[n].term)
+
 CasFold(n, p) ==
-    /\ p \in puts /\ p.id[2] = n /\ p.id[1] < 50
+    /\ p \in puts /\ p.id[1] < 50 /\ Mine(n, p)
     /\ node[n].view # NoView /\ p.id[1] > node[n].view.idx
     /\ LET v == node[n].view
        IN Write(n, [v EXCEPT !.ssts = @ \cup {[id |-> p.id, vers |-> p.vers]}, !.idx = p.id[1],
@@ -248,12 +257,12 @@ Gc(V, h) == {v \in V : Shadow(V, v) > h /\ ~(v.kind = "del" /\ v.ts <= h)}
 \* rules inside are OQ-54's.
 PutCompact(n) ==
     LET v == node[n].view
-        h == IF HorizonOpen THEN Min({v.f} \cup node[n].snaps) ELSE v.f
-        id == <<50 + count.compactions, n>>
+        h == IF HorizonOpen THEN Min({v.f} \cup node[n].snaps \cup node[n].ro) ELSE v.f
+        id == <<50 + count.compactions, node[n].term>>
     IN
     /\ node[n].term > 0 /\ v # NoView /\ v.ssts # {}
     /\ count.compactions < MaxCompactions
-    /\ puts' = puts \cup {[id |-> id, vers |-> Gc(Files(v), h), h |-> h,
+    /\ puts' = puts \cup {[by |-> n, id |-> id, vers |-> Gc(Files(v), h), h |-> h,
                           inputs |-> {e.id : e \in v.ssts}]}
     /\ objects' = objects \cup {id}
     /\ count' = [count EXCEPT !.compactions = @ + 1]
@@ -262,15 +271,15 @@ PutCompact(n) ==
 \* The edit applies to the manifest as it is now, if its inputs are all there.
 CasCompact(n, p) ==
     LET v == node[n].view IN
-    /\ p.id[2] = n /\ p.id[1] >= 50
+    /\ p.id[1] >= 50 /\ Mine(n, p)
     /\ v # NoView /\ p.inputs \subseteq {e.id : e \in v.ssts}
     /\ Write(n, [v EXCEPT !.ssts = {e \in @ : e.id \notin p.inputs}
                                       \cup {[id |-> p.id, vers |-> p.vers]},
                           !.h = Max({@, p.h}), !.retired = @ \cup p.inputs])
     /\ UNCHANGED <<log, objects, leader, serving, readers, puts, count>>
 
-\* An SST another leader wrote and no manifest names.
-Orphans(n) == {p.id : p \in {p \in puts : p.id[2] # n /\ p.id \in objects
+\* An SST of an earlier term that no manifest names.
+Orphans(n) == {p.id : p \in {p \in puts : p.id[2] # node[n].term /\ p.id \in objects
                   /\ p.id \notin {e.id : e \in node[n].view.ssts}}} \ node[n].view.retired
 
 RetireOrphan(n, id) ==
@@ -282,6 +291,7 @@ RetireOrphan(n, id) ==
 \* No waiting period: safety must not rest on one.
 Delete(n, id) ==
     /\ id \in objects
+    /\ DeleteUnread => \A r \in readers : r.by = n => id \notin {e.id : e \in r.view.ssts}
     /\ \/ id \in node[n].view.retired
        \/ ~RetireFirst /\ leader = n /\ serving /\ node[n].view # NoView
           /\ id \in Orphans(n)
@@ -297,23 +307,24 @@ Snapshot(n, s) ==
     /\ leader = n /\ serving
     /\ node[n].applied = Len(log)
     /\ s >= Floor(n)
-    /\ Cardinality(node[n].snaps) < 1
-    /\ node' = [node EXCEPT ![n].snaps = @ \cup {s}, ![n].floor = Max({@, s})]
+    /\ node[n].snaps \cup node[n].ro = {}
+    /\ \/ node' = [node EXCEPT ![n].snaps = {s}, ![n].floor = Max({@, s})]
+       \/ ReadOnly /\ node' = [node EXCEPT ![n].ro = {s}, ![n].floor = Max({@, s})]
     /\ UNCHANGED <<log, man, objects, leader, serving, readers, puts, count>>
 
 Finish(n, s) ==
-    /\ s \in node[n].snaps
+    /\ s \in node[n].snaps \cup node[n].ro
     /\ readers = {}               \* a statement in flight keeps its transaction
-    /\ node' = [node EXCEPT ![n].snaps = @ \ {s}]
+    /\ node' = [node EXCEPT ![n].snaps = @ \ {s}, ![n].ro = @ \ {s}]
     /\ UNCHANGED <<log, man, objects, leader, serving, readers, puts, count>>
 
 \* A read's first step found nothing in memory: it keeps the file set.
 StartRead(n, s) ==
-    /\ leader = n /\ serving /\ s \in node[n].snaps
+    /\ leader = n /\ serving /\ s \in node[n].snaps \cup node[n].ro
     /\ {v \in Mem(n) : v.ts <= s} = {}
     /\ LoadFirst => node[n].view # NoView
     /\ readers = {}
-    /\ readers' = {[s |-> s, view |-> node[n].view, exp |-> Read(LogCommits(node[n].applied), s)]}
+    /\ readers' = {[by |-> n, s |-> s, view |-> node[n].view, exp |-> Read(LogCommits(node[n].applied), s)]}
     /\ UNCHANGED <<log, man, objects, node, leader, serving, puts, count>>
 
 EndRead ==
@@ -350,13 +361,18 @@ FileRead(view, s, exp) ==
 SnapshotReads ==
     /\ \A r \in readers : FileRead(r.view, r.s, r.exp)
     /\ \A n \in Nodes : leader = n /\ serving =>
-         \A s \in node[n].snaps :
+         \A s \in node[n].snaps \cup node[n].ro :
             LET exp == Read(LogCommits(node[n].applied), s)
             IN IF {v \in Mem(n) : v.ts <= s} # {} THEN Read(Mem(n), s) = exp
                ELSE \/ LoadFirst /\ node[n].view = NoView    \* the read waits
                     \/ FileRead(node[n].view, s, exp)
 
-\* A serving leader sees in memory every commit above an open snapshot: what
+\* With one leader, no read ever finds an object gone: a refusal needs a
+\* leader change. For the configuration with one election.
+NeverRefused == \A r \in readers : \A e \in r.view.ssts : e.id \in objects
+
+\* A serving leader sees in memory every commit above an open snapshot of a
+\* transaction that may write or is serializable: what
 \* write conflicts and SSI are decided on.
 NewerInMemory ==
     \A n \in Nodes : leader = n /\ serving =>

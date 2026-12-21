@@ -98,8 +98,9 @@ state ([cost](#7-cost-architecture)).
 - **`db_id`:** 64 bits = cell id (16) ‖ per-cell counter (48). A node takes counter blocks of
   1,024 by a CAS on `cell/<id>/db_id_block`, so allocation needs no central service and an
   unused block only leaves a gap.
-- **SST id:** 128 random bits, chosen by the folding leader and named in the logged fold record,
-  so zone replicas that rebuild the SST use the same id. Every SST PUT carries `If-None-Match: *`
+- **SST id:** 128 bits, hashed from a random base in the logged `Freeze` or `Compact` record, the
+  writer's term and the output's number, and named in `Installed` (OQ-58), so zone replicas that
+  rebuild the SST use the same id. Every SST PUT carries `If-None-Match: *`
   ([security §3](design/security.md)).
 
 ## 4. Node anatomy
@@ -561,7 +562,7 @@ The full design is in [design/security.md](design/security.md). This is its summ
   indexes, zone maps, filters, footers' key ranges and dictionaries are encrypted under the DEK
   of their database; the manifest carries key bounds only encrypted.
 - Manifests, directory entries, project records, config records and the membership record carry
-  a MAC under a cell integrity key, covering the epoch and `applied_lsn`. A reader refuses a
+  a MAC under a cell integrity key, covering the epoch and what was folded (OQ-58). A reader refuses a
   manifest whose epoch is below the last it saw.
 - Log-only voters hold no keys while they only vote: they store ciphertext they cannot read.
   A voter unwraps its bucket keys only when it takes an applier seat or leadership.
