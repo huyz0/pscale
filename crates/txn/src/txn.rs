@@ -55,6 +55,11 @@ impl WriteSet {
         Some(self.log[i].write.1.as_deref())
     }
 
+    /// Whether `key` was written after the first `mark` writes.
+    pub(crate) fn written_after(&self, key: &[u8], mark: usize) -> bool {
+        self.latest.get(key).is_some_and(|&i| i >= mark)
+    }
+
     /// The write of the key of write `i` that is newest among the first `mark`.
     fn below(&self, mut i: usize, mark: usize) -> Option<usize> {
         while i >= mark {

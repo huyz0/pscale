@@ -39,10 +39,8 @@ impl Engine {
                 }
             };
         }
+        self.stop_waiting(id, key, mode);
         let txn = self.txns.get_mut(&id).expect("active");
-        if let Some((k, _)) = txn.waiting.take() {
-            self.locks.dequeue(&k, id, &mut self.woken);
-        }
         let iso = txn.opts.isolation;
         let mut outcome = RowLock::Locked;
         if let Some(newest) = self.memtable.latest(key)

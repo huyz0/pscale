@@ -70,10 +70,8 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
             let g = self.groups.get_mut(&group).expect("a group");
             drop_stale_window(host, group, g);
         }
-        // A commit index alone waits for the next entry's flush, unless a message goes with it.
-        let due = self.store.is_urgent()
-            || (self.store.is_dirty() && self.buffered.iter().any(|p| !p.messages.is_empty()));
-        if !self.store.in_flight() && due {
+        // A commit index alone waits for the next entry's flush: no message acknowledges it.
+        if !self.store.in_flight() && self.store.is_urgent() {
             // Dirty, so it writes: what is buffered waits on this flush's sync.
             match self.store.begin_flush() {
                 Ok(_) => {

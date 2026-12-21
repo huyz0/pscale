@@ -144,14 +144,22 @@ impl LockTable {
         }
     }
 
-    /// Removes `txn` from `key`'s queue; whoever waited behind it in a queued lock is
-    /// appended to `woken`.
-    pub(crate) fn dequeue(&mut self, key: &[u8], txn: TxnId, woken: &mut Vec<TxnId>) {
+    /// Removes `txn` from `key`'s queue. If it gave up, whoever waited behind it in a queued
+    /// lock is appended to `woken`; if it was granted, they now wait for the holder instead.
+    pub(crate) fn dequeue(
+        &mut self,
+        key: &[u8],
+        txn: TxnId,
+        granted: bool,
+        woken: &mut Vec<TxnId>,
+    ) {
         if let Some(locks) = self.keys.get_mut(key) {
             locks.waiting.retain(|t| *t != txn);
             if let Some(at) = locks.queue.iter().position(|(t, _)| *t == txn) {
                 locks.queue.remove(at);
-                woken.extend(locks.queue[at..].iter().map(|(t, _)| *t));
+                if !granted {
+                    woken.extend(locks.queue[at..].iter().map(|(t, _)| *t));
+                }
             }
             if locks.is_empty() {
                 self.keys.remove(key);
@@ -258,7 +266,7 @@ mod tests {
         assert!(!t.holds(b"k", 1));
         assert_eq!(t.len(), 0);
         t.release(b"absent", 1, None, &mut woken);
-        t.dequeue(b"absent", 1, &mut woken);
+        t.dequeue(b"absent", 1, false, &mut woken);
     }
 
     #[test]
@@ -267,7 +275,7 @@ mod tests {
         t.enqueue(b"k", 3);
         t.enqueue(b"k", 3);
         assert_eq!(t.keys[&b"k"[..]].waiting, vec![3]);
-        t.dequeue(b"k", 3, &mut Vec::new());
+        t.dequeue(b"k", 3, false, &mut Vec::new());
         assert_eq!(t.len(), 0);
         assert_eq!(t.blockers(b"none", 1, Update).count(), 0);
     }

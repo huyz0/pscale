@@ -1959,7 +1959,7 @@ a statement run, and how is the catalog stored and kept consistent with concurre
 - **Derived writes:** index entries and catalog rows are written past the snapshot check: the base
   row's lock and check, or the object lock, already decided the conflict.
 - **Building an index** reads the newest committed version of every row and the transaction's own
-  writes, after the shape lock is granted, never the snapshot. A plan uses an index only if the
+  writes, after the table's lock is granted, never the snapshot. A plan uses an index only if the
   index's commit is at or below its view, and never one that its own REPEATABLE READ or SERIALIZABLE
   transaction built (Postgres's `indcheckxmin`).
 - **Unique keys:** an insert waits for an uncommitted writer of the key, not for a row locker, then

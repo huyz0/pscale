@@ -23,10 +23,22 @@ impl Engine {
             }
         }
         let seen = self.memtable.get(key, ts).map_or(Timestamp::ZERO, |v| v.ts);
-        if let Some(next) = self.memtable.first_after(key, seen)
-            && let Some(w) = self.ssi.writer_at(next)
-        {
-            pairs.push((id, w));
+        self.ssi_unseen(id, key, seen, pairs);
+    }
+
+    /// Edges from `id` to the writer of every version of `key` after the one it saw. Writers of
+    /// one key can be concurrent: a unique insert or a derived write lands over a version newer
+    /// than its snapshot.
+    fn ssi_unseen(
+        &self,
+        id: TxnId,
+        key: &[u8],
+        mut seen: Timestamp,
+        pairs: &mut Vec<(TxnId, TxnId)>,
+    ) {
+        while let Some(next) = self.memtable.first_after(key, seen) {
+            pairs.extend(self.ssi.writer_at(next).map(|w| (id, w)));
+            seen = next;
         }
     }
 
@@ -129,11 +141,7 @@ impl Engine {
                 })
                 .collect();
             for (key, seen) in newer {
-                if let Some(next) = self.memtable.first_after(&key, seen)
-                    && let Some(w) = self.ssi.writer_at(next)
-                {
-                    pairs.push((id, w));
-                }
+                self.ssi_unseen(id, &key, seen, &mut pairs);
             }
             self.edges(id, &pairs)?;
         }

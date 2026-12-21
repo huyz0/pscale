@@ -53,6 +53,7 @@ fn a_writer_after_a_waiting_ddl_waits_behind_it() {
         "woken first, it still may not pass"
     );
     assert_eq!(h.e.lock_object(ddl, b"t", NoKeyUpdate), DONE);
+    assert!(h.woken().is_empty(), "a grant frees nobody behind it");
     h.commit(ddl);
     assert_eq!(h.woken(), vec![w2]);
     assert_eq!(h.e.lock_object(w2, b"t", Share), DONE);

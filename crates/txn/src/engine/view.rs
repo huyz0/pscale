@@ -44,6 +44,7 @@ impl Engine {
             *n -= 1;
             if *n == 0 {
                 self.pins.remove(&view.ts);
+                self.prune_moves();
             }
         }
     }

@@ -110,6 +110,12 @@ fn an_unchanged_row_locks_where_it_is() {
         let same = Ok(Step::Done(Current::Same));
         assert_eq!(h.e.lock_current(t, view, b"1", NoKeyUpdate), same);
         h.write(t, b"1", b"x");
+        let own = Ok(Step::Done(Current::SelfModified));
+        assert_eq!(
+            h.e.lock_current(t, view, b"1", Update),
+            own,
+            "after the view"
+        );
         let view = h.e.view(t).unwrap();
         assert_eq!(h.e.lock_current(t, view, b"1", Update), same, "own row");
         let u = h.begin(ReadCommitted);
@@ -239,4 +245,84 @@ fn moves_count_against_the_write_limit() {
     let t = h.begin(ReadCommitted);
     let r = (0..9).try_for_each(|_| h.e.note_move(t, b"1", b"2"));
     assert_eq!(r, Err(TxnError::WriteSetTooLarge));
+}
+
+#[test]
+fn two_rows_that_leave_one_key_in_one_commit_are_told_apart() {
+    // UPDATE id 1 to 5; INSERT id 1; UPDATE id 1 to 6, in one transaction.
+    let (mut h, t, view) = waiter();
+    let u = h.begin(ReadCommitted);
+    mv(&mut h, u, b"1", b"5");
+    assert_eq!(h.e.insert_unique(u, b"1", b"born"), INSERTED);
+    mv(&mut h, u, b"1", b"6");
+    h.commit(u);
+    assert_eq!(h.e.lock_current(t, view, b"1", Update), changed(b"5"));
+    h.commit(t);
+    assert_eq!(h.e.moved_bytes(), 0);
+}
+
+#[test]
+fn a_pinned_view_keeps_the_moves_it_has_not_seen() {
+    let (mut h, t, view) = waiter();
+    h.e.pin(view);
+    h.e.statement(t).unwrap();
+    let u = h.begin(ReadCommitted);
+    mv(&mut h, u, b"1", b"5");
+    h.commit(u);
+    assert_eq!(h.e.lock_current(t, view, b"1", Update), changed(b"5"));
+    h.commit(t);
+    assert!(h.e.moved_bytes() > 0);
+    h.e.unpin(view);
+    assert_eq!(h.e.moved_bytes(), 0);
+}
+
+#[test]
+fn a_failed_transaction_holds_no_view() {
+    let (mut h, t, _) = waiter();
+    let u = h.begin(ReadCommitted);
+    mv(&mut h, u, b"1", b"5");
+    h.commit(u);
+    assert!(h.e.moved_bytes() > 0);
+    h.e.fail_statement(t);
+    assert_eq!((h.e.moved_bytes(), h.e.oldest_view()), (0, None));
+}
+
+/// T2 reads x; T3 writes x and commits; R's snapshot sees T3; T1 deletes the entry "a" and
+/// commits; T2 inserts "a" past its snapshot and commits. R then reads x and "a": the cycle
+/// T1, T2, T3, R must fail although R's first unseen version of "a" is T1's.
+fn unseen_writers(read: impl FnOnce(&mut H, TxnId) -> Result<(), TxnError>) {
+    let mut h = H::hermitage();
+    h.setup(&[(b"a", b"row x"), (b"x", b"0")]);
+    let t2 = h.begin(Serializable);
+    h.read(t2, b"x");
+    let t3 = h.begin(Serializable);
+    h.write(t3, b"x", b"1");
+    h.commit(t3);
+    let r = h.begin(Serializable);
+    h.read(r, b"x");
+    let t1 = h.begin(Serializable);
+    h.e.write_derived(t1, b"a", None).unwrap();
+    h.commit(t1);
+    assert_eq!(h.e.insert_unique(t2, b"a", b"row y"), INSERTED);
+    h.commit(t2);
+    let got = read(&mut h, r).and_then(|()| h.try_commit(r).map(|_| ()));
+    assert_eq!(got, Err(TxnError::SerializationFailure));
+}
+
+#[test]
+fn serializable_sees_every_unseen_writer_of_a_key() {
+    unseen_writers(|h, r| h.try_read(r, b"a").map(|_| ()));
+    unseen_writers(|h, r| h.scan(r).map(|_| ()));
+}
+
+#[test]
+fn a_derived_write_joins_ssi_from_its_first_operation() {
+    let mut h = H::hermitage();
+    let [a, b] = [(); 2].map(|()| h.begin(Serializable));
+    h.read(a, b"1");
+    h.e.write_derived(b, b"1", Some(b"b")).unwrap();
+    h.read(b, b"2");
+    assert_eq!(h.try_write(a, b"2", Some(b"a")), Ok(Step::Done(())));
+    h.commit(a);
+    assert_eq!(h.try_commit(b), Err(TxnError::SerializationFailure));
 }

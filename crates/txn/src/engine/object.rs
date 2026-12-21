@@ -23,10 +23,7 @@ impl Engine {
             txn.waiting = Some((Box::from(key), mode));
             return Ok(Step::Wait(blocker));
         }
-        let txn = self.txns.get_mut(&id).expect("active");
-        if let Some((k, _)) = txn.waiting.take() {
-            self.locks.dequeue(&k, id, &mut self.woken);
-        }
+        self.stop_waiting(id, key, mode);
         self.hold(id, key, mode)?;
         Ok(Step::Done(()))
     }
@@ -43,6 +40,10 @@ impl Engine {
         value: Option<&[u8]>,
     ) -> Result<(), TxnError> {
         self.writable(id)?;
+        if self.is_serializable(id) {
+            // SSI tracks a transaction from its snapshot.
+            self.snapshot(id)?;
+        }
         self.put(id, key, value)
     }
 

@@ -62,7 +62,7 @@ One process, `pscale`, that psql connects to and runs SQL on. It joins the merge
   catalog behind; a table dropped and created again by one commit is never seen empty at READ
   COMMITTED; ids are never shared or reused. A TLA+ model (`model/CatalogDdl.tla`) checks that every index holds exactly its
   table's rows, that a name is one table and that a cached catalog is a committed one, and each rule
-  switched off (backfill at the snapshot, no shape lock, stale index set, repeated version, view before lock) gives TLC
+  switched off (backfill at the snapshot, no table lock, stale index set, repeated version, view before lock) gives TLC
   a violation.
 - AC-95: constraints answer as Postgres does at each isolation level, message, detail and object
   fields included: `23505` for a primary key and a unique index (NULLs distinct; waits for an
