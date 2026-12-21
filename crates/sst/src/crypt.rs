@@ -184,15 +184,25 @@ impl Payload {
         }
     }
 
+    /// Workspace bytes [`Payload::write`] needs: a zstd decoding context, else none.
+    pub fn work(&self) -> usize {
+        match self.codec {
+            Codec::Zstd => crate::static_zstd::workspace_len(),
+            _ => 0,
+        }
+    }
+
     /// Writes the payload of `plain` (as [`Payload::of`] read it) into `dst`, of
-    /// [`Payload::len`] bytes: copied, or decompressed.
-    pub fn write(&self, plain: &[u8], dst: &mut [u8]) -> Result<()> {
+    /// [`Payload::len`] bytes: copied, or decompressed, zstd on a context over `work`
+    /// ([`Payload::work`] bytes), so nothing it decodes reaches the heap.
+    pub fn write(&self, plain: &[u8], dst: &mut [u8], work: &mut [u8]) -> Result<()> {
         let body = &plain[..plain.len() - 1];
         match self.codec {
             Codec::None => {
                 dst.copy_from_slice(body);
                 Ok(())
             }
+            Codec::Zstd => crate::static_zstd::decompress(&body[self.at..], dst, work),
             c => codec::decompress_into(c, &body[self.at..], dst),
         }
     }
@@ -206,7 +216,7 @@ pub fn open_section(env: &[u8], max: usize, cipher: &dyn Cipher, place: &Place) 
     let n = open_in_place(&mut buf, cipher, place)?;
     let p = Payload::of(&buf[..n], max)?;
     let mut out = vec![0u8; p.len];
-    p.write(&buf[..n], &mut out)?;
+    p.write(&buf[..n], &mut out, &mut vec![0u8; p.work()])?;
     Ok(out)
 }
 

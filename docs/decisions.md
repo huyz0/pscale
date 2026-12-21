@@ -1302,7 +1302,8 @@ NFR-X3 had BYOK in v1.x, and SST format v1 had no encryption at all.
   database costs about a row per SST; data under a whole-database drop is omitted without a key,
   so drops pin nothing; past 64 revoked databases a bucket moves them out.
 
-- **zstd is the one gap, closed before compaction writes it** (found in the M2.22 review): the
+- **zstd was the one gap, closed before compaction writes it** (found in the M2.22 review;
+  closed by OQ-54's static context, AC-100 of the compaction part): the
   zstd library decodes through a context it allocates on the heap, whose literal buffer holds up
   to 128 KiB of a block's plaintext and is freed unzeroed (zstd 1.5.7, `ZSTD_allocateLiteralsBuffer`).
   LZ4 (the writer's default, and L0's codec) and uncompressed sections write only into managed
@@ -1601,7 +1602,13 @@ Spec: [M2 compaction](milestones/M2/compaction/SPEC.md).
   digests, so zone replicas rebuild them (OQ-21).
 - **zstd decodes in managed scratch:** `ZSTD_initStaticDCtx` over `ZSTD_estimateDCtxSize` bytes
   (96,000 at zstd 1.6.0) of the decode's managed workspace, zeroed at its end, so OQ-48's gap
-  closes before compaction writes zstd.
+  closes before compaction writes zstd. The call is FFI through `zstd-sys` in `pscale-sst`, not
+  an FFI crate: a named exception to the `unsafe-code` skill's rule, since no safe zstd API
+  places a context (zstd-safe 7.4 has none), confined to `src/static_zstd.rs`. Managed pages
+  are wiped by `fill(0)` and a `black_box` barrier (`pscale_cache::wipe`), not `zeroize`'s
+  volatile byte loop: with `zeroize` the 96 KB workspace made a 32 KiB decode 1.68x the heap
+  context's (31.4 against 18.6 µs); with the wipe 1.06x and 1.15x in two runs (provisional,
+  noisy 4-core cloud host).
 
 **Reopen if:** AC-104's Postgres oracle or AC-102's model property finds a snapshot that reads
 differently after a compaction; the workspace's zeroing makes `codec/zstd_decode_32k` more than

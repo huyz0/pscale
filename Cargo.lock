@@ -1529,7 +1529,6 @@ dependencies = [
  "memmap2",
  "pscale-blob",
  "tempfile",
- "zeroize",
 ]
 
 [[package]]
@@ -1600,6 +1599,7 @@ dependencies = [
  "tokio",
  "xxhash-rust",
  "zstd",
+ "zstd-sys",
 ]
 
 [[package]]
