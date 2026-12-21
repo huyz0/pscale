@@ -119,6 +119,7 @@ mod api_tests {
         };
         assert_eq!(oids("select $1::int4, $1"), Ok(vec![types::INT4]));
         assert_eq!(oids("select $1 = 1 and $1 = 2"), Ok(vec![types::INT4]));
+        assert_eq!(oids("select $1 = $1"), Ok(vec![types::TEXT]));
         assert_eq!(oids("select $1::int4, $1::text"), Ok(vec![types::INT4]));
         assert_eq!(oids("select $1"), Ok(vec![types::TEXT]));
         let undetermined = "42P18 could not determine data type of parameter $1";

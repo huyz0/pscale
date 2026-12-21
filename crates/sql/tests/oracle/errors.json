@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "c33b4b40165d3e97c341b4970d169b59911eec2c629fdddba92364aa9582c1a0", "cases": [
+{"server_version": 170012, "corpus_sha256": "96a4c6f04c950c8e006903b3d1a631d4734c853e1162ab5880d44dbfcbb07346", "cases": [
 {"mode": "describe", "sql": "select nope from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
 {"mode": "describe", "sql": "select t.nope from t", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 8}},
 {"mode": "describe", "sql": "select a from nope", "error": {"code": "42P01", "message": "relation \"nope\" does not exist", "position": 15}},
@@ -305,5 +305,17 @@
 {"mode": "describe", "sql": "select 1 operator(nosuch.+) 1", "error": {"code": "3F000", "message": "schema \"nosuch\" does not exist", "position": 10}},
 {"mode": "describe", "sql": "select 1::nosuch.int4", "error": {"code": "3F000", "message": "schema \"nosuch\" does not exist", "position": 11}},
 {"mode": "describe", "sql": "select 1::public.int4", "error": {"code": "42704", "message": "type \"public.int4\" does not exist", "position": 11}},
-{"mode": "describe", "sql": "select * from nosuch.t", "error": {"code": "42P01", "message": "relation \"nosuch.t\" does not exist", "position": 15}}
+{"mode": "describe", "sql": "select * from nosuch.t", "error": {"code": "42P01", "message": "relation \"nosuch.t\" does not exist", "position": 15}},
+{"mode": "describe", "sql": "select a from t where a + 1", "error": {"code": "42804", "message": "argument of WHERE must be type boolean, not type integer", "position": 23}},
+{"mode": "describe", "sql": "select a from t where b || 'x'", "error": {"code": "42804", "message": "argument of WHERE must be type boolean, not type text", "position": 23}},
+{"mode": "describe", "sql": "select a from t where -a", "error": {"code": "42804", "message": "argument of WHERE must be type boolean, not type integer", "position": 23}},
+{"mode": "describe", "sql": "select a from t where d and a", "error": {"code": "42804", "message": "argument of AND must be type boolean, not type integer", "position": 29}},
+{"mode": "describe", "sql": "select a from t where a is null and a", "error": {"code": "42804", "message": "argument of AND must be type boolean, not type integer", "position": 37}},
+{"mode": "describe", "sql": "select a from t where (a = 1 or d)::int", "error": {"code": "42804", "message": "argument of WHERE must be type boolean, not type integer", "position": 24}},
+{"mode": "describe", "sql": "select a from t where (a is null)::int", "error": {"code": "42804", "message": "argument of WHERE must be type boolean, not type integer", "position": 24}},
+{"mode": "describe", "sql": "select a from t where (d is true)::int", "error": {"code": "42804", "message": "argument of WHERE must be type boolean, not type integer", "position": 24}},
+{"mode": "describe", "sql": "select a from t where (a in (select x from u))::int", "error": {"code": "42804", "message": "argument of WHERE must be type boolean, not type integer", "position": 24}},
+{"mode": "describe", "sql": "select a from t where not a", "error": {"code": "42804", "message": "argument of NOT must be type boolean, not type integer", "position": 27}},
+{"mode": "describe", "sql": "select a from t where (d and d)::int", "error": {"code": "42804", "message": "argument of WHERE must be type boolean, not type integer", "position": 24}},
+{"mode": "describe", "sql": "select case when a then 1 end from t", "error": {"code": "42804", "message": "argument of CASE/WHEN must be type boolean, not type integer", "position": 18}}
 ]}

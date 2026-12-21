@@ -7,6 +7,7 @@ mod agg;
 mod call;
 mod coerce;
 mod common;
+pub use common::location;
 mod dml;
 mod expr;
 mod from;
@@ -466,30 +467,4 @@ pub(crate) fn qualifier(names: &[Node]) -> Option<&str> {
     (names.len() >= 2)
         .then(|| string(&names[names.len() - 2]))
         .flatten()
-}
-
-/// A parse-tree node's location, where it has one.
-pub fn location(n: &Node) -> i32 {
-    match inner(n) {
-        Some(N::ColumnRef(c)) => c.location,
-        Some(N::AConst(c)) => c.location,
-        Some(N::AExpr(e)) => e.location,
-        Some(N::FuncCall(f)) => f.location,
-        // exprLocation: the leftmost of the cast and its argument.
-        Some(N::TypeCast(t)) => common::leftmost(t.location, t.arg.as_deref().map_or(-1, location)),
-        Some(N::ParamRef(p)) => p.location,
-        Some(N::BoolExpr(b)) => b.location,
-        Some(N::SubLink(s)) => s.location,
-        Some(N::CaseExpr(c)) => c.location,
-        Some(N::CoalesceExpr(c)) => c.location,
-        Some(N::NullTest(t)) => t.location,
-        Some(N::BooleanTest(t)) => t.location,
-        Some(N::ResTarget(r)) => r.location,
-        Some(N::RangeVar(r)) => r.location,
-        Some(N::SortBy(s)) => s.location,
-        Some(N::MinMaxExpr(m)) => m.location,
-        Some(N::SqlvalueFunction(f)) => f.location,
-        Some(N::SetToDefault(d)) => d.location,
-        _ => -1,
-    }
 }

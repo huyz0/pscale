@@ -621,3 +621,27 @@ select 1::nosuch.int4
 select 1::public.int4
 --# describe
 select * from nosuch.t
+--# describe
+select a from t where a + 1
+--# describe
+select a from t where b || 'x'
+--# describe
+select a from t where -a
+--# describe
+select a from t where d and a
+--# describe
+select a from t where a is null and a
+--# describe
+select a from t where (a = 1 or d)::int
+--# describe
+select a from t where (a is null)::int
+--# describe
+select a from t where (d is true)::int
+--# describe
+select a from t where (a in (select x from u))::int
+--# describe
+select a from t where not a
+--# describe
+select a from t where (d and d)::int
+--# describe
+select case when a then 1 end from t

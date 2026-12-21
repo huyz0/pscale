@@ -4,7 +4,7 @@
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{CaseExpr, Node};
 
-use super::{Binder, inner, location, string};
+use super::{Binder, inner, string};
 use crate::error::{SqlResult, SqlState};
 use crate::ir::Expr;
 use crate::resolve::{self, Ctx};
@@ -203,4 +203,31 @@ impl Binder<'_> {
 /// `leftmost_loc`: the smaller of two locations, where -1 is none.
 pub(crate) fn leftmost(a: i32, b: i32) -> i32 {
     if b < 0 || (a >= 0 && a < b) { a } else { b }
+}
+
+/// A parse-tree node's location, where it has one.
+pub fn location(n: &Node) -> i32 {
+    match inner(n) {
+        Some(N::ColumnRef(c)) => c.location,
+        Some(N::AConst(c)) => c.location,
+        // exprLocation: an operator or test at its leftmost part, its operand included.
+        Some(N::AExpr(e)) => leftmost(e.location, e.lexpr.as_deref().map_or(-1, location)),
+        Some(N::FuncCall(f)) => f.location,
+        // exprLocation: the leftmost of the cast and its argument.
+        Some(N::TypeCast(t)) => leftmost(t.location, t.arg.as_deref().map_or(-1, location)),
+        Some(N::ParamRef(p)) => p.location,
+        Some(N::BoolExpr(b)) => leftmost(b.location, b.args.first().map_or(-1, location)),
+        Some(N::SubLink(s)) => leftmost(s.location, s.testexpr.as_deref().map_or(-1, location)),
+        Some(N::CaseExpr(c)) => c.location,
+        Some(N::CoalesceExpr(c)) => c.location,
+        Some(N::NullTest(t)) => leftmost(t.location, t.arg.as_deref().map_or(-1, location)),
+        Some(N::BooleanTest(t)) => leftmost(t.location, t.arg.as_deref().map_or(-1, location)),
+        Some(N::ResTarget(r)) => r.location,
+        Some(N::RangeVar(r)) => r.location,
+        Some(N::SortBy(s)) => s.location,
+        Some(N::MinMaxExpr(m)) => m.location,
+        Some(N::SqlvalueFunction(f)) => f.location,
+        Some(N::SetToDefault(d)) => d.location,
+        _ => -1,
+    }
 }
