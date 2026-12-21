@@ -9,9 +9,7 @@ use crate::ir::{BoolTest, ColId, Expr, JoinKind, Rel, SubqueryKind};
 /// Replaces every uncorrelated scalar subquery in `rel` with [`Expr::Init`], pushing its
 /// relation to `init` (inner ones first, so an init value reads only earlier ones).
 pub(crate) fn hoist_rel(rel: &mut Rel, init: &mut Vec<Rel>) {
-    for e in rel.exprs_mut() {
-        hoist_expr(e, init);
-    }
+    rel.each_expr_mut(|e| hoist_expr(e, init));
     for i in rel.inputs_mut() {
         hoist_rel(i, init);
     }

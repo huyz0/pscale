@@ -2,9 +2,9 @@
 //!
 //! `pg_query::parse` drops the error's cursor position, which Postgres reports and FR-W3 asks
 //! for, and offers no parser options (`standard_conforming_strings`). So this module calls
-//! `csrc/parse.c`'s `pscale_sql_parse`, libpg_query's `pg_query_parse_protobuf_opts` with a
-//! linear-time packer, with the layout of `libpg_query/pg_query.h` 17-6.x, and decodes the
-//! protobuf with `pg_query`'s own types.
+//! `csrc/write.c`'s `pscale_sql_parse`, libpg_query's `pg_query_parse_protobuf_opts` writing the
+//! protobuf straight from Postgres's nodes, with the layout of `libpg_query/pg_query.h` 17-6.x,
+//! and decodes the protobuf with `pg_query`'s own types.
 
 use std::ffi::{CStr, CString, c_char, c_int};
 
@@ -56,8 +56,17 @@ unsafe extern "C" {
         input: *const c_char,
         parser_options: c_int,
     ) -> PgQueryProtobufParseResult;
-    /// `csrc/parse.c`: `pg_query_parse_protobuf_opts` with a linear-time packer.
-    fn pscale_sql_parse(input: *const c_char, parser_options: c_int) -> PgQueryProtobufParseResult;
+    /// `csrc/write.c`: `pg_query_parse_protobuf_opts` writing the bytes straight from the
+    /// nodes into a buffer of the calling thread, kept until its next call; `depth` is the
+    /// tree's message nesting.
+    fn pscale_sql_parse(
+        input: *const c_char,
+        parser_options: c_int,
+        depth: *mut u32,
+    ) -> PgQueryProtobufParseResult;
+    /// Frees a `pscale_sql_parse` result, leaving the thread's buffer.
+    fn pscale_sql_parse_free(result: PgQueryProtobufParseResult);
+    #[cfg(test)]
     fn pg_query_free_protobuf_parse_result(result: PgQueryProtobufParseResult);
     /// `csrc/scan.c`: `pg_query_scan` under the given `standard_conforming_strings`.
     fn pscale_sql_scan(input: *const c_char, scs: bool) -> PgQueryScanResult;
@@ -118,17 +127,19 @@ pub(crate) fn parse(sql: &str, standard_conforming_strings: bool) -> Result<Pars
     };
     // SAFETY: `input` is a NUL-terminated string that outlives the call; the function only
     // reads it and returns an owned result that is freed below exactly once.
-    let result = unsafe { pscale_sql_parse(input.as_ptr(), options) };
-    let outcome = read(&result);
-    // SAFETY: `result` came from `pscale_sql_parse`, which allocates as
-    // `pg_query_parse_protobuf_opts` does, and is not used after this.
-    unsafe { pg_query_free_protobuf_parse_result(result) };
+    let mut depth = 0u32;
+    // SAFETY: as above; `depth` is a valid place for the call to write.
+    let result = unsafe { pscale_sql_parse(input.as_ptr(), options, &raw mut depth) };
+    let outcome = read(&result, depth as usize);
+    // SAFETY: `result` came from `pscale_sql_parse` and is not used after this; the bytes
+    // were decoded into owned values before the thread can call it again.
+    unsafe { pscale_sql_parse_free(result) };
     outcome
 }
 
 /// Copies what the C result holds into owned Rust values.
 #[allow(unsafe_code)]
-fn read(result: &PgQueryProtobufParseResult) -> Result<ParseResult, RawError> {
+fn read(result: &PgQueryProtobufParseResult, depth: usize) -> Result<ParseResult, RawError> {
     if !result.error.is_null() {
         // SAFETY: a non-null `error` points to a `PgQueryError` libpg_query filled in, valid
         // until the result is freed.
@@ -161,8 +172,8 @@ fn read(result: &PgQueryProtobufParseResult) -> Result<ParseResult, RawError> {
         // valid until it is freed; the slice does not outlive this function.
         unsafe { std::slice::from_raw_parts(data, result.parse_tree.len) }
     };
-    // Decoding recurses once per nested message: measure first, without recursion.
-    if crate::depth::exceeds(bytes, crate::MAX_TREE_DEPTH) {
+    // Decoding recurses once per nested message: the writer measured the nesting.
+    if depth > crate::MAX_TREE_DEPTH {
         return Err(RawError {
             message: "stack depth limit exceeded".to_string(),
             cursorpos: 0,
@@ -182,13 +193,15 @@ fn read(result: &PgQueryProtobufParseResult) -> Result<ParseResult, RawError> {
 mod tests {
     use super::*;
 
-    /// The packed parse tree of `sql` from libpg_query's packer or this crate's.
+    /// The encoded parse tree of `sql` from libpg_query's packer or this crate's writer, with
+    /// the nesting the writer measured.
     #[allow(unsafe_code)]
-    fn bytes(sql: &str, ours: bool) -> Option<Vec<u8>> {
+    fn bytes(sql: &str, ours: bool) -> Option<(Vec<u8>, usize)> {
         let input = CString::new(sql).ok()?;
+        let mut depth = 0u32;
         let result = if ours {
             // SAFETY: as in `parse`.
-            unsafe { pscale_sql_parse(input.as_ptr(), 0) }
+            unsafe { pscale_sql_parse(input.as_ptr(), 0, &raw mut depth) }
         } else {
             // SAFETY: as in `parse`.
             unsafe { pg_query_parse_protobuf_opts(input.as_ptr(), 0) }
@@ -203,16 +216,27 @@ mod tests {
             }
             .to_vec()
         });
-        // SAFETY: the result is freed once and not used after.
-        unsafe { pg_query_free_protobuf_parse_result(result) };
-        out
+        if ours {
+            // SAFETY: the result is freed once and not used after.
+            unsafe { pscale_sql_parse_free(result) };
+        } else {
+            // SAFETY: the result is freed once and not used after.
+            unsafe { pg_query_free_protobuf_parse_result(result) };
+        }
+        out.map(|b| (b, depth as usize))
     }
 
-    /// The linear packer writes libpg_query's bytes exactly, for every statement of every
-    /// corpus (the ported regression suite's included) but the depth corpus, whose nesting
-    /// needs the documented parse stack; the depth oracle runs it through this packer there.
+    /// The nesting `crate::depth` measures in libpg_query's bytes.
+    fn scanned_depth(b: &[u8]) -> usize {
+        (1..).find(|&d| !crate::depth::exceeds(b, d)).unwrap()
+    }
+
+    /// The writer's bytes decode to the tree libpg_query's packer encodes, and its nesting is
+    /// the one measured in libpg_query's bytes, for every statement of every corpus (the
+    /// ported regression suite's included) but the depth corpus, whose nesting needs the
+    /// documented parse stack; the depth oracle runs it through the writer there.
     #[test]
-    fn packer_writes_libpg_querys_bytes() {
+    fn writer_encodes_libpg_querys_tree() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/oracle");
         let mut files: Vec<_> = std::fs::read_dir(&dir)
             .unwrap()
@@ -230,8 +254,13 @@ mod tests {
                 .map(|s| s.split_once('\n').map_or(s, |(_, b)| b))
             {
                 match (bytes(sql, true), bytes(sql, false)) {
-                    (Some(a), Some(b)) => {
-                        assert!(a == b, "{}: {sql}", f.display());
+                    (Some((a, depth)), Some((b, _))) => {
+                        let ours = ParseResult::decode(a.as_slice()).unwrap();
+                        let theirs = ParseResult::decode(b.as_slice()).unwrap();
+                        assert!(ours == theirs, "{}: {sql}", f.display());
+                        // The scan over-counts a string that reads as a message, never under-counts.
+                        let scanned = scanned_depth(&b);
+                        assert!(depth <= scanned, "{}: {sql}", f.display());
                         same += 1;
                     }
                     (None, None) => rejected += 1,
@@ -243,6 +272,16 @@ mod tests {
             same > 5_000,
             "{same} statements compared, {rejected} rejected"
         );
+    }
+
+    /// The nesting counts every non-empty message, the result itself as one.
+    #[test]
+    fn writer_counts_nesting() {
+        // ParseResult, RawStmt, Node, SelectStmt, Node, ResTarget, Node, A_Const, Integer.
+        assert_eq!(bytes("select 1", true).unwrap().1, 9);
+        // Integer 0 is an empty message: it does not count.
+        assert_eq!(bytes("select 0", true).unwrap().1, 8);
+        assert_eq!(bytes("", true).unwrap().1, 1);
     }
 
     #[test]

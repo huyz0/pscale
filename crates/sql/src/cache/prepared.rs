@@ -25,13 +25,13 @@ fn tables(bound: &Bound) -> Vec<Arc<TableDef>> {
             if let Rel::Scan { table, .. } = r {
                 out.push(Arc::clone(table));
             }
-            for e in r.exprs() {
+            r.each_expr(|e| {
                 e.visit(&mut |e| {
                     if let Expr::Subquery { rel: sub, .. } = e {
                         rel(sub, out);
                     }
                 });
-            }
+            });
         });
     }
     let mut out = Vec::new();

@@ -366,9 +366,9 @@ impl Binder<'_> {
                 ty: *ty,
             }),
             Expr::Col { id, .. } if produced.contains(id) => {
-                let (rel, col) = &self.names[*id as usize];
+                let (rel, col) = self.names.get(*id);
                 let shown = if rel.is_empty() {
-                    col.clone()
+                    col.to_string()
                 } else {
                     format!("{rel}.{col}")
                 };
@@ -392,7 +392,7 @@ impl Binder<'_> {
                             .iter()
                             .any(|(_, g)| matches!(g, Expr::Col { id: g, .. } if g == *id))
                 }) {
-                    let (r, col) = &self.names[*id as usize];
+                    let (r, col) = self.names.get(*id);
                     return Err(SqlError::new(
                         SqlState::GROUPING_ERROR,
                         format!("subquery uses ungrouped column \"{r}.{col}\" from outer query"),

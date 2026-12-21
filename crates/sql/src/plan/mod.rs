@@ -163,7 +163,11 @@ pub fn plan(bound: &Bound) -> SqlResult<Query> {
 
 /// Plans `bound` under `settings`.
 pub fn plan_with(bound: &Bound, settings: &PlanSettings) -> SqlResult<Query> {
-    let mut stmt = bound.stmt.clone();
+    plan_statement(bound.stmt.clone(), settings)
+}
+
+/// Plans a bound statement it may consume.
+pub(crate) fn plan_statement(mut stmt: Statement, settings: &PlanSettings) -> SqlResult<Query> {
     let mut inits = Vec::new();
     subquery::hoist(&mut stmt, &mut inits);
     stmt = rewrite(stmt, settings)?;

@@ -7,7 +7,7 @@ mod scan;
 
 pub use prepared::Prepared;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use pscale_exec::scalar::eval::Env;
@@ -99,6 +99,8 @@ struct Entry {
     /// The normalised text, when every slot is a literal the scanner found: for each slot,
     /// the index of its literal; literals that are not slots are pinned to their text.
     template: Option<Normalised>,
+    /// The template's hash under the key, as `by_template` lists the entry.
+    template_hash: Option<u64>,
     bytes: usize,
     used: bool,
 }
@@ -108,9 +110,11 @@ pub struct PlanCache {
     budget: usize,
     held: usize,
     next: u64,
-    entries: BTreeMap<u64, Entry>,
-    by_text: BTreeMap<u64, Vec<u64>>,
-    by_template: BTreeMap<u64, Vec<u64>>,
+    /// Boxed: a B-tree node holds eleven, and moves them as it splits.
+    entries: BTreeMap<u64, Box<Entry>>,
+    /// Entry ids by (text hash, id) and by (template hash, id): no list per hash to allocate.
+    by_text: BTreeSet<(u64, u64)>,
+    by_template: BTreeSet<(u64, u64)>,
     hand: u64,
     hits: u64,
     misses: u64,
@@ -143,8 +147,8 @@ impl PlanCache {
             held: 0,
             next: 0,
             entries: BTreeMap::new(),
-            by_text: BTreeMap::new(),
-            by_template: BTreeMap::new(),
+            by_text: BTreeSet::new(),
+            by_template: BTreeSet::new(),
             hand: 0,
             hits: 0,
             misses: 0,
@@ -190,7 +194,8 @@ impl PlanCache {
             ));
         }
         let kh = key.hash();
-        if let Some(hit) = self.lookup(key, kh, text, env) {
+        let scanned = scan::scan(text);
+        if let Some(hit) = self.lookup(key, kh, text, scanned.as_ref(), env) {
             self.hits += 1;
             return hit;
         }
@@ -199,7 +204,14 @@ impl PlanCache {
         let (cached, values) = prepare(bound, &key.plan)?;
         let params = convert(&cached, &values, env)?;
         let plan = Arc::new(cached);
-        self.insert(key.clone(), kh, text, Arc::clone(&plan), values);
+        self.insert(
+            key.clone(),
+            kh,
+            text,
+            scanned.as_ref(),
+            Arc::clone(&plan),
+            values,
+        );
         Ok(Hit { plan, params })
     }
 
@@ -208,27 +220,26 @@ impl PlanCache {
         key: &CacheKey,
         kh: u64,
         text: &str,
+        scanned: Option<&scan::Scan>,
         env: &Env<'_>,
     ) -> Option<SqlResult<Hit>> {
         let th = text_hash(text, kh);
-        if let Some(ids) = self.by_text.get(&th) {
-            for id in ids {
-                let e = self.entries.get_mut(id)?;
-                if e.text == text && e.key == *key {
-                    e.used = true;
-                    let plan = Arc::clone(&e.plan);
-                    return Some(convert(&plan, &e.values, env).map(|params| Hit { plan, params }));
-                }
+        for (_, id) in self.by_text.range((th, 0)..=(th, u64::MAX)) {
+            let e = self.entries.get_mut(id)?;
+            if e.text == text && e.key == *key {
+                e.used = true;
+                let plan = Arc::clone(&e.plan);
+                return Some(convert(&plan, &e.values, env).map(|params| Hit { plan, params }));
             }
         }
-        let scan = scan::scan(text)?;
-        let ids = self.by_template.get(&(scan.hash ^ kh))?;
-        for id in ids {
+        let scan = scanned?;
+        let h = scan.hash ^ kh;
+        for (_, id) in self.by_template.range((h, 0)..=(h, u64::MAX)) {
             let e = self.entries.get_mut(id)?;
             let Some((template, slot_lits, pinned)) = &e.template else {
                 continue;
             };
-            if e.key != *key || !scan::matches(text, &scan, template) {
+            if e.key != *key || !scan::matches(text, scan, template) {
                 continue;
             }
             let lits = scan.lits();
@@ -255,11 +266,11 @@ impl PlanCache {
         key: CacheKey,
         kh: u64,
         text: &str,
+        scanned: Option<&scan::Scan>,
         plan: Arc<Cached>,
         values: Vec<Value>,
     ) {
-        let scanned = scan::scan(text);
-        let template = scanned.as_ref().and_then(|s| normalise(text, s, &plan));
+        let template = scanned.and_then(|s| normalise(text, s, &plan));
         let bytes = text.len()
             + std::mem::size_of::<Entry>()
             + template.as_ref().map_or(0, |(t, s, p)| {
@@ -274,27 +285,24 @@ impl PlanCache {
         }
         let id = self.next;
         self.next += 1;
-        self.by_text
-            .entry(text_hash(text, kh))
-            .or_default()
-            .push(id);
-        if let Some(s) = &scanned
-            && template.is_some()
-        {
-            self.by_template.entry(s.hash ^ kh).or_default().push(id);
+        self.by_text.insert((text_hash(text, kh), id));
+        let template_hash = scanned.filter(|_| template.is_some()).map(|s| s.hash ^ kh);
+        if let Some(h) = template_hash {
+            self.by_template.insert((h, id));
         }
         self.held += bytes;
         self.entries.insert(
             id,
-            Entry {
+            Box::new(Entry {
                 key,
                 plan,
                 text: text.to_string(),
                 values,
                 template,
+                template_hash,
                 bytes,
                 used: false,
-            },
+            }),
         );
     }
 
@@ -317,20 +325,11 @@ impl PlanCache {
             let e = self.entries.remove(&id).expect("listed");
             self.held -= e.bytes;
             let kh = e.key.hash();
-            unlist(&mut self.by_text, text_hash(&e.text, kh), id);
-            if let Some(s) = scan::scan(&e.text) {
-                unlist(&mut self.by_template, s.hash ^ kh, id);
+            self.by_text.remove(&(text_hash(&e.text, kh), id));
+            if let Some(h) = e.template_hash {
+                self.by_template.remove(&(h, id));
             }
             return;
-        }
-    }
-}
-
-fn unlist(map: &mut BTreeMap<u64, Vec<u64>>, h: u64, id: u64) {
-    if let Some(v) = map.get_mut(&h) {
-        v.retain(|x| *x != id);
-        if v.is_empty() {
-            map.remove(&h);
         }
     }
 }

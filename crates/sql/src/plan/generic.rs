@@ -13,8 +13,8 @@ use pscale_exec::plan::{InitValue, PhysicalPlan as P, Query};
 use pscale_exec::scalar::eval::{Env, eval_row};
 use pscale_exec::types::{Datum, SqlType as XType};
 
+use super::PlanSettings;
 use super::lower::{from_exec, literal, ty};
-use super::{PlanSettings, plan_with};
 use crate::bind::{Bound, Statement};
 use crate::error::SqlResult;
 use crate::ir::{Expr, Rel, Value};
@@ -73,7 +73,7 @@ pub fn plan_generic(mut bound: Bound, settings: &PlanSettings) -> SqlResult<Gene
     for_each_expr(&mut bound.stmt, &mut |e| {
         slot_to_param(e, first, &mut slots, &mut by_loc)
     });
-    let mut query = plan_with(&bound, settings)?;
+    let mut query = super::plan_statement(bound.stmt, settings)?;
     hoist(&mut query, first);
     let bytes = weight(&mut query);
     Ok(Generic {
@@ -138,9 +138,7 @@ fn for_each_expr(stmt: &mut Statement, f: &mut impl FnMut(&mut Expr)) {
 }
 
 fn for_each_rel_expr(rel: &mut Rel, f: &mut impl FnMut(&mut Expr)) {
-    for e in rel.exprs_mut() {
-        f(e);
-    }
+    rel.each_expr_mut(&mut *f);
     for i in rel.inputs_mut() {
         for_each_rel_expr(i, f);
     }

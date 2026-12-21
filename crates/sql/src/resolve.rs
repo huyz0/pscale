@@ -333,16 +333,14 @@ fn op_signature(name: &str, left: Option<Oid>, right: Oid) -> String {
 pub fn oper(name: &str, left: Option<Oid>, right: Oid) -> SqlResult<&'static OpRow> {
     let pg = pg();
     let kind = if left.is_some() { b'b' } else { b'l' };
-    let all: Vec<&OpRow> = pg
-        .ops_by_name
-        .get(name)
-        .map(|v| {
-            v.iter()
-                .map(|&i| &pg.operators[i])
-                .filter(|o| o.kind == kind)
-                .collect()
-        })
-        .unwrap_or_default();
+    let candidates = || {
+        pg.ops_by_name
+            .get(name)
+            .into_iter()
+            .flatten()
+            .map(|&i| &pg.operators[i])
+            .filter(move |o| o.kind == kind)
+    };
     let lft = |o: &OpRow| if kind == b'b' { Some(o.left) } else { None };
     // binary_oper_exact: an unknown side takes the other side's type.
     let (mut l, mut r) = (left, right);
@@ -353,9 +351,10 @@ pub fn oper(name: &str, left: Option<Oid>, right: Oid) -> SqlResult<&'static OpR
             r = lt;
         }
     }
-    if let Some(o) = all.iter().find(|o| lft(o) == l && o.right == r) {
+    if let Some(o) = candidates().find(|o| lft(o) == l && o.right == r) {
         return Ok(o);
     }
+    let all: Vec<&OpRow> = candidates().collect();
     let inputs: Vec<Oid> = left.into_iter().chain([right]).collect();
     let args: Vec<Vec<Oid>> = all
         .iter()

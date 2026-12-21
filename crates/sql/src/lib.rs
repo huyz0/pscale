@@ -5,6 +5,7 @@ pub mod cache;
 mod catalog;
 mod chain;
 mod ddl;
+#[cfg(test)]
 mod depth;
 mod error;
 mod ffi;
