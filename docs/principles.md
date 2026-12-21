@@ -28,7 +28,9 @@ S3 requests are the bill, and an idle database must cost nothing.
   acknowledged commit (NFR-A3).
 - A commit is acknowledged only once its quorum holds it ([txlog and buckets](design/txlog-and-buckets.md)).
 - Ownership moves only by a Raft term or an epoch installed by compare-and-swap on a blob. A lock,
-  lease or timer may make a read faster; it never decides correctness. Clock bounds follow OQ-7.
+  lease or timer never decides a write's or an ownership's correctness. A read may rest on the
+  leader's Raft read lease, and only under OQ-7's clock bounds (a node past them steps down):
+  OQ-22 and OQ-50 name where; anywhere else a read confirms leadership by ReadIndex.
 - Nodes own nothing durable: leadership is a fenced, movable role whose loss costs a replay.
 - Every on-S3 format is versioned and checksummed, and a reader accepts every version still written
   by a supported binary ([storage format](design/storage-format.md)).

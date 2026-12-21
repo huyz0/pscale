@@ -10,8 +10,8 @@ use bytes::Bytes;
 use pscale_blob::Version;
 use pscale_logstore::{GroupLog, LogStore, OpenError};
 use pscale_raft::{
-    Config, ConfigRecord, EntryKind, Index, Membership, Message, NodeId, Raft, Ready, Recoverer,
-    RecoveryPhase, Role, Term,
+    Config, ConfigRecord, EntryKind, Index, Membership, Message, NodeId, ProposeError, Raft, Ready,
+    Recoverer, RecoveryPhase, Role, Term,
 };
 use pscale_sim::{Entropy, LogDisk};
 
@@ -27,6 +27,8 @@ mod persist;
 #[derive(Debug, Default)]
 struct Window {
     seq: u64,
+    /// The leader's term when the window's first record came in.
+    term: Term,
     data: Vec<u8>,
     recs: Vec<(u64, usize, usize)>,
 }
@@ -231,7 +233,11 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
         self.sealer
             .has_keys(std::iter::once(db))
             .map_err(|_| SubmitError::NoKey(db))?;
+        drop_stale_window(host, group, g);
         let w = &mut g.window;
+        if w.recs.is_empty() {
+            w.term = g.raft.term();
+        }
         let start = w.data.len();
         w.data.extend_from_slice(record);
         w.recs.push((db, start, record.len()));
@@ -435,4 +441,21 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
         }
         self.pump(host);
     }
+}
+
+/// Drops `g`'s open window if the term it was filled in has ended here: its records would
+/// otherwise be proposed by a later term of this node, after a step-down that ended their
+/// transactions, and above commits of the leaders between.
+fn drop_stale_window(host: &mut impl Host, group: GroupId, g: &mut Group) {
+    let w = &mut g.window;
+    if w.recs.is_empty() || (g.raft.role() == Role::Leader && g.raft.term() == w.term) {
+        return;
+    }
+    let seq = w.seq;
+    w.clear_for(seq + 1);
+    host.dropped(
+        group,
+        seq,
+        Dropped::Propose(ProposeError::NotLeader(g.raft.leader())),
+    );
 }

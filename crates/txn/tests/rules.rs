@@ -414,6 +414,7 @@ fn lifecycle_errors() {
         TxnError::LockNotAvailable,
         TxnError::WriteSetTooLarge,
         TxnError::OutOfPredicateLocks,
+        TxnError::LogBackpressure,
         TxnError::ReadOnlyTransaction,
         TxnError::InFailedTransaction,
         TxnError::NoSuchTxn,
@@ -428,7 +429,8 @@ fn lifecycle_errors() {
     assert_eq!(
         codes,
         [
-            "40001", "40P01", "55P03", "54000", "53200", "25006", "25P02", "25P01", "3B001"
+            "40001", "40P01", "55P03", "54000", "53200", "53000", "25006", "25P02", "25P01",
+            "3B001"
         ]
     );
 }
@@ -439,7 +441,7 @@ fn a_new_leader_replays_the_log_and_commits_above_it() {
     let t = h.begin(ReadCommitted);
     h.write(t, b"1", b"11");
     h.commit(t);
-    let records = h.log.0.clone();
+    let records = h.log.records.clone();
     let mut e = Engine::new(Settings::default(), Timestamp::ZERO);
     for r in &records {
         e.replay(r).unwrap();

@@ -58,6 +58,7 @@ pub enum Commit {
     RolledBack,
 }
 
+mod log;
 mod read;
 mod write;
 
@@ -125,15 +126,28 @@ impl Engine {
     /// version) is accepted; one older than a key's newest version means the
     /// log is out of order, and is refused.
     pub fn replay(&mut self, record: &CommitRecord) -> Result<(), ApplyError> {
-        self.hlc.raise_floor(record.commit_ts);
+        self.raise_floor(record.commit_ts);
         for (key, value) in &record.writes {
-            match self.memtable.apply(key, record.commit_ts, value.as_deref()) {
-                Ok(()) => {}
-                Err(ApplyError::OutOfOrder { ts, newest }) if ts == newest => {}
-                Err(e) => return Err(e),
-            }
+            self.replay_write(key, record.commit_ts, value.as_deref())?;
         }
         Ok(())
+    }
+
+    pub(crate) fn raise_floor(&mut self, ts: Timestamp) {
+        self.hlc.raise_floor(ts);
+    }
+
+    /// One replayed write: a repeat of the key's newest version is accepted.
+    pub(crate) fn replay_write(
+        &mut self,
+        key: &[u8],
+        ts: Timestamp,
+        value: Option<&[u8]>,
+    ) -> Result<(), ApplyError> {
+        match self.memtable.apply(key, ts, value) {
+            Err(ApplyError::OutOfOrder { ts, newest }) if ts == newest => Ok(()),
+            r => r,
+        }
     }
 
     /// Open transactions, for tests and metrics.

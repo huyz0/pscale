@@ -135,7 +135,8 @@ decisions OQ-10, OQ-12, OQ-35 and OQ-50.
   leader's `pscale-txn` engine through a txlog group with failovers and an AZ+1 recovery; a
   commit is acknowledged only when its entry commits; followers decrypt and apply it to their
   own memtable, which ends equal to the leader's; a new leader replays its log and commits above
-  it; no acknowledged commit is lost and the history checker finds no cycle at SERIALIZABLE.
+  it; no acknowledged commit is lost, no commit reported failed ever commits, and the history
+  checker finds no cycle at SERIALIZABLE. A leader serves only while it holds its read lease.
 - AC-19: `pscale-raft`, `pscale-logstore` and `pscale-txlog` hold the 95% line floor in the gate.
 
 ## Test plan
