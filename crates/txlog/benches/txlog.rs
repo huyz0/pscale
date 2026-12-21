@@ -120,6 +120,9 @@ impl Host for Sink {
     fn change_refused(&mut self, _: GroupId, why: pscale_raft::ProposeError) {
         panic!("change refused: {why:?}");
     }
+    fn parked(&mut self, _: GroupId, _: Index, db: u64) {
+        panic!("parked: {db}");
+    }
 }
 
 /// A node leading a one-voter group.

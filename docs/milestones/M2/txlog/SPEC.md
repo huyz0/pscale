@@ -107,8 +107,9 @@ decisions OQ-10, OQ-12, OQ-35 and OQ-50.
   together as one segment by `pscale-crypto` under `entry_key(DEK of the database, group, term,
   index)` with a nonce the module chose, stored in the segment, and associated data binding
   group, term, index, database and the segment's position; a segment moved to another place
-  fails to open; a plaintext marker written through the txlog never appears in the log store's
-  files.
+  fails to open and stops the group; a segment whose database's key is revoked is skipped and
+  the database reported parked while the group goes on (OQ-50); a plaintext marker written
+  through the txlog never appears in the log store's files.
 - AC-14: Across every simulator seed of AC-16, no (key, nonce) pair seals two different
   plaintexts, through failover, overwrite of uncommitted entries and recovery (security §3.2).
 - AC-15: Group commit and batching, counted in the simulator: a window closes at

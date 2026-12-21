@@ -123,6 +123,25 @@ fn a_failed_write_stops_every_group() {
     );
 }
 
+#[test]
+fn a_leader_whose_sync_fails_stops_so_its_follower_campaigns() {
+    let (mut a, mut ha, mut b, mut hb) = pair();
+    a.disk_mut().fail_after_write = true;
+    a.submit(&mut ha, G, 10, b"a").unwrap();
+    a.close_windows(&mut ha);
+    assert!(std::mem::take(&mut ha.sync), "the flush is written");
+    assert!(a.synced(&mut ha).is_err());
+    // Stopped, it sends no heartbeat, so the follower's election runs out.
+    for _ in 0..2_000 {
+        a.tick(&mut ha);
+        b.tick(&mut hb);
+        exchange(&mut a, &mut ha, &mut b, &mut hb);
+    }
+    // Two voters: b cannot win without a, but it stops following it.
+    assert_ne!(b.raft(G).unwrap().role(), Role::Follower, "b campaigns");
+    assert!(ha.applied.is_empty());
+}
+
 /// Two nodes of a two-voter group, messages delivered by hand.
 #[test]
 fn a_follower_opens_what_the_leader_applied_from_plaintext() {
@@ -138,17 +157,66 @@ fn a_follower_opens_what_the_leader_applied_from_plaintext() {
 }
 
 #[test]
-fn a_follower_without_the_key_stops_the_group_with_a_fault() {
+fn a_window_interleaving_databases_applies_in_one_order_on_leader_and_follower() {
+    let (mut a, mut ha, mut b, mut hb) = pair();
+    for (db, r) in [(10, b"a"), (20, b"b"), (10, b"c")] {
+        a.submit(&mut ha, G, db, r).unwrap();
+    }
+    a.close_windows(&mut ha);
+    exchange(&mut a, &mut ha, &mut b, &mut hb);
+    a.tick(&mut ha);
+    exchange(&mut a, &mut ha, &mut b, &mut hb);
+    let order: Vec<_> = ha.applied.iter().map(|r| (r.1, r.2)).collect();
+    assert_eq!(
+        order,
+        [(0, 10), (2, 10), (1, 20)],
+        "by database, then ordinal"
+    );
+    assert_eq!(hb.applied, ha.applied);
+}
+
+#[test]
+fn a_follower_without_a_databases_key_parks_it_and_the_group_goes_on() {
     let (mut a, mut ha, mut b, mut hb) = pair();
     b.ciphers_mut().deks.remove(&20);
+    a.submit(&mut ha, G, 20, b"y").unwrap();
+    a.submit(&mut ha, G, 10, b"x").unwrap();
+    a.close_windows(&mut ha);
+    exchange(&mut a, &mut ha, &mut b, &mut hb);
+    a.tick(&mut ha);
+    exchange(&mut a, &mut ha, &mut b, &mut hb);
+    let i = ha.proposed[0].2;
+    assert_eq!(hb.parked, [(i, 20)]);
+    assert!(hb.faults.is_empty());
+    let tens: Vec<_> = ha.applied.iter().filter(|r| r.2 == 10).cloned().collect();
+    assert_eq!(hb.applied, tens, "database 10 applies as on the leader");
+    // The group goes on: the next window, with no record of 20, applies in full.
+    a.submit(&mut ha, G, 10, b"z").unwrap();
+    a.close_windows(&mut ha);
+    for _ in 0..2 {
+        exchange(&mut a, &mut ha, &mut b, &mut hb);
+        a.tick(&mut ha);
+    }
+    exchange(&mut a, &mut ha, &mut b, &mut hb);
+    assert_eq!(hb.applied.last().map(|r| &r.3[..]), Some(&b"z"[..]));
+    assert_eq!(hb.parked.len(), 1);
+}
+
+#[test]
+fn a_follower_that_cannot_authenticate_an_entry_stops_the_group_with_a_fault() {
+    let (mut a, mut ha, mut b, mut hb) = pair();
+    // Same database, different key: the tag fails, which is damage, not revocation.
+    b.ciphers_mut()
+        .deks
+        .insert(20, pscale_crypto::Key::from_bytes([9; 32]));
     a.submit(&mut ha, G, 20, b"y").unwrap();
     a.close_windows(&mut ha);
     exchange(&mut a, &mut ha, &mut b, &mut hb);
     a.tick(&mut ha);
     exchange(&mut a, &mut ha, &mut b, &mut hb);
     let i = ha.proposed[0].2;
-    assert_eq!(hb.faults, [(i, SealError::NoKey(20))]);
-    assert!(hb.applied.is_empty());
+    assert_eq!(hb.faults, [(i, SealError::Auth { segment: 0 })]);
+    assert!(hb.applied.is_empty() && hb.parked.is_empty());
 }
 
 /// A node with `groups` groups of voters {1, 2}; node 2 never campaigns.
@@ -198,4 +266,80 @@ fn group_commit_one_entry_per_group_one_sync_and_one_batch_per_destination() {
     assert_eq!(ha.applied.len() - applied, 30);
     // Nothing on the commit path asked the config store (the object store).
     assert!(ha.config.is_empty() && hb.config.is_empty());
+}
+
+/// Three nodes; messages to or from a node in `cut` are lost.
+fn route(ns: &mut [(common::solo::N, Rec)], cut: &[usize]) {
+    for _ in 0..50 {
+        let mut moved = false;
+        for i in 0..ns.len() {
+            settle(&mut ns[i].0, &mut ns[i].1);
+            for (to, batch) in std::mem::take(&mut ns[i].1.sent) {
+                let j = (to - 1) as usize;
+                if cut.contains(&i) || cut.contains(&j) {
+                    continue;
+                }
+                moved = true;
+                let (n, h) = &mut ns[j];
+                n.receive(h, batch);
+            }
+        }
+        if !moved {
+            return;
+        }
+    }
+}
+
+fn lead(ns: &mut [(common::solo::N, Rec)], cut: &[usize]) -> usize {
+    for _ in 0..5_000 {
+        for (n, h) in ns.iter_mut() {
+            n.tick(h);
+        }
+        route(ns, cut);
+        let l = (0..ns.len())
+            .filter(|i| !cut.contains(i))
+            .find(|&i| ns[i].0.raft(G).unwrap().role() == Role::Leader);
+        if let Some(l) = l {
+            // Past the new leader's lease, so it takes writes.
+            for _ in 0..200 {
+                for (n, h) in ns.iter_mut() {
+                    n.tick(h);
+                }
+                route(ns, cut);
+            }
+            return l;
+        }
+    }
+    panic!("no leader");
+}
+
+#[test]
+fn a_window_overwritten_by_a_later_leader_is_dropped() {
+    let mut ns: Vec<_> = (1..=3)
+        .map(|id| (node(id, &[1, 2, 3]), Rec::default()))
+        .collect();
+    let old = lead(&mut ns, &[]);
+    // The old leader's window never leaves it.
+    let (n, h) = &mut ns[old];
+    n.submit(h, G, 10, b"lost").unwrap();
+    n.close_windows(h);
+    settle(n, h);
+    h.sent.clear();
+    let (_, t, i) = h.proposed[0];
+    let new = lead(&mut ns, &[old]);
+    let (n, h) = &mut ns[new];
+    n.submit(h, G, 20, b"kept").unwrap();
+    n.close_windows(h);
+    route(&mut ns, &[old]);
+    // The old leader rejoins: its entry at `i` is replaced, and the window is dropped.
+    for _ in 0..300 {
+        for (n, h) in ns.iter_mut() {
+            n.tick(h);
+        }
+        route(&mut ns, &[]);
+    }
+    let h = &ns[old].1;
+    assert_eq!(h.dropped, [(0, Dropped::Overwritten)], "entry ({t}, {i})");
+    assert!(h.applied.iter().all(|r| &r.3[..] != b"lost"));
+    assert!(h.applied.iter().any(|r| &r.3[..] == b"kept"));
 }

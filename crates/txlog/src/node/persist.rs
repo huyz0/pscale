@@ -4,12 +4,22 @@
 use super::*;
 
 impl<D: LogDisk, C: Ciphers> Node<D, C> {
-    /// The flush the host was asked to sync is durable.
+    /// The flush the host was asked to sync is durable. An error stops every group, as a
+    /// failed write does: the node must restart and replay.
     pub fn synced(&mut self, host: &mut impl Host) -> io::Result<()> {
-        self.store.finish_flush()?;
+        if let Err(e) = self.store.finish_flush() {
+            self.stop_all();
+            return Err(e);
+        }
         self.release_in_flight();
         self.pump(host);
         Ok(())
+    }
+
+    fn stop_all(&mut self) {
+        for g in self.groups.values_mut() {
+            g.stopped = true;
+        }
     }
 
     /// Hands the durable entries in flight to Raft and their held messages to the outbox.
@@ -65,12 +75,8 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
                     std::mem::swap(&mut self.in_flight, &mut self.buffered);
                     host.sync();
                 }
-                Err(_) => {
-                    // The store refuses from now on; the node must restart and replay.
-                    for g in self.groups.values_mut() {
-                        g.stopped = true;
-                    }
-                }
+                // The store refuses from now on; the node must restart and replay.
+                Err(_) => self.stop_all(),
             }
         } else if !self.store.in_flight() && !self.buffered.is_empty() {
             // Nothing to write and nothing being written: what the held messages wait on
@@ -148,15 +154,21 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
             if g.stopped {
                 break;
             }
+            let (term, index) = (e.term, e.index);
+            // Own windows before this entry, or at it under another term, were overwritten:
+            // their records never commit.
+            while let Some((_, _, w)) = g
+                .own
+                .pop_front_if(|o| o.1 < index || (o.1 == index && o.0 != term))
+            {
+                host.dropped(group, w.seq, Dropped::Overwritten);
+                g.spare.push(w);
+            }
             if e.kind != EntryKind::Normal {
                 g.applied = e.index;
                 continue;
             }
-            let (term, index) = (e.term, e.index);
             // A window of this leader's own, still as it proposed it: apply its plaintext.
-            while let Some((_, _, w)) = g.own.pop_front_if(|o| o.1 < index) {
-                g.spare.push(w);
-            }
             if let Some((_, _, w)) = g.own.pop_front_if(|o| (o.0, o.1) == (term, index)) {
                 self.sealer
                     .apply_order(w.recs.iter().map(|r| r.0), |ordinal| {
@@ -187,7 +199,12 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
                     });
                 });
             match r {
-                Ok(()) => g.applied = index,
+                Ok(()) => {
+                    for &db in self.sealer.parked() {
+                        host.parked(group, index, db);
+                    }
+                    g.applied = index;
+                }
                 Err(err) => {
                     g.stopped = true;
                     host.fault(group, index, err);

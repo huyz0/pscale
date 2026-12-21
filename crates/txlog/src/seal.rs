@@ -73,6 +73,9 @@ pub struct Sealer<C: Ciphers> {
     scratch: Vec<u8>,
     /// A window's records as (database, ordinal), sorted into segments.
     order: Vec<(u64, u32)>,
+    /// The segments of the last opened entry whose database has no key, and their databases.
+    skipped: Vec<u32>,
+    parked: Vec<u64>,
 }
 
 impl<C: Ciphers> Sealer<C> {
@@ -82,6 +85,8 @@ impl<C: Ciphers> Sealer<C> {
             ciphers,
             scratch: Vec::new(),
             order: Vec::new(),
+            skipped: Vec::new(),
+            parked: Vec::new(),
         }
     }
 
@@ -196,9 +201,15 @@ impl<C: Ciphers> Sealer<C> {
         self.order = order;
     }
 
+    /// The databases whose segments the last [`Self::open`] skipped for want of a key.
+    pub fn parked(&self) -> &[u64] {
+        &self.parked
+    }
+
     /// Opens entry `index` of `group` in `term`, calling `f(db, ordinal, plaintext)` for each
     /// record, segment by segment. Every segment is authenticated before any record is handed
-    /// out.
+    /// out, except the segment of a database with no key (revoked): it is skipped, and
+    /// [`Self::parked`] lists its database, while the rest of the entry opens.
     pub fn open(
         &mut self,
         group: u64,
@@ -210,9 +221,13 @@ impl<C: Ciphers> Sealer<C> {
         let mut scratch = std::mem::take(&mut self.scratch);
         scratch.clear();
         scratch.extend_from_slice(payload);
+        self.skipped.clear();
+        self.parked.clear();
         let r = self.open_in(group, term, index, &mut scratch);
         if r.is_ok() {
-            for_each_record(&scratch, &mut f);
+            for_each_record(&scratch, &self.skipped, &mut f);
+        } else {
+            self.parked.clear();
         }
         self.scratch = scratch;
         r
@@ -244,7 +259,16 @@ impl<C: Ciphers> Sealer<C> {
             }
             let mut n = [0u8; NONCE_LEN];
             n.copy_from_slice(&rest[16..16 + NONCE_LEN]);
-            let aead = self.cipher(group, term, index, db)?;
+            let aead = match self.cipher(group, term, index, db) {
+                Ok(a) => a,
+                Err(SealError::NoKey(_)) => {
+                    self.skipped.push(segment);
+                    self.parked.push(db);
+                    at = end;
+                    continue;
+                }
+                Err(e) => return Err(e),
+            };
             let a = aad(group, term, index, db, segment);
             let body = &mut buf[at + 16 + NONCE_LEN..end];
             aead.open(Nonce::from_bytes(n), &a, body)
@@ -276,14 +300,19 @@ fn records_fit(mut body: &[u8], records: u32) -> bool {
     body.is_empty()
 }
 
-/// Walks a payload already checked by `open_in`: `f(db, ordinal, plaintext)`.
-fn for_each_record(buf: &[u8], f: &mut impl FnMut(u64, u32, &[u8])) {
+/// Walks a payload already checked by `open_in`, but for the `skipped` segments:
+/// `f(db, ordinal, plaintext)`.
+fn for_each_record(buf: &[u8], skipped: &[u32], f: &mut impl FnMut(u64, u32, &[u8])) {
     let segments = u32::from_be_bytes(buf[1..5].try_into().expect("4 bytes"));
     let mut at = HEADER;
-    for _ in 0..segments {
+    for segment in 0..segments {
+        let len = u32::from_be_bytes(buf[at + 12..at + 16].try_into().expect("4 bytes")) as usize;
+        if skipped.contains(&segment) {
+            at += SEGMENT_OVERHEAD + len;
+            continue;
+        }
         let db = u64::from_be_bytes(buf[at..at + 8].try_into().expect("8 bytes"));
         let records = u32::from_be_bytes(buf[at + 8..at + 12].try_into().expect("4 bytes"));
-        let len = u32::from_be_bytes(buf[at + 12..at + 16].try_into().expect("4 bytes")) as usize;
         let mut r = at + 16 + NONCE_LEN;
         for _ in 0..records {
             let o = u32::from_be_bytes(buf[r..r + 4].try_into().expect("4 bytes"));

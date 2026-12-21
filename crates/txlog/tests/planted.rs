@@ -104,7 +104,9 @@ fn expect_red(what: &str, s: Settings) {
     match first_failure(&s) {
         // The run lost or contradicted an acknowledged commit, not something else.
         Some((seed, msg)) => assert!(
-            msg.contains("AckSurvives") || msg.contains("AckedAgree"),
+            msg.contains("AckSurvives")
+                || msg.contains("AckedAgree")
+                || msg.contains("LeaderComplete"),
             "{what} off: seed {seed} failed otherwise: {msg}"
         ),
         None => panic!("{what} off: no seed failed"),

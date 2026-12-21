@@ -57,6 +57,9 @@ pub enum Answer {
     Cas(Option<Version>),
 }
 
+/// A record slot of an entry no node has applied yet.
+const UNSEEN: u64 = u64::MAX;
+
 /// What every node saw, checked on each apply and at the end.
 #[derive(Debug, Default)]
 pub struct Oracle {
@@ -67,6 +70,10 @@ pub struct Oracle {
     /// Records acknowledged to their client: applied by the node that proposed them, in the
     /// term it proposed them.
     pub acked: BTreeSet<u64>,
+    /// The (index, term) of each acknowledged entry, for the invariants checked per event.
+    pub acked_at: BTreeMap<Index, Term>,
+    /// Per record id, the index it was first applied at.
+    pub at: BTreeMap<u64, Index>,
     /// Every record id ever submitted and taken.
     pub submitted: u64,
 }
@@ -79,15 +86,20 @@ impl Oracle {
             "AckedAgree: node {node} applied index {index} from term {term}, another from {}",
             entry.0
         );
+        // Records apply segment by segment, sorted by database, so ordinals arrive out of
+        // order: each slot is filled once and must agree on every node after.
         let o = ordinal as usize;
-        if o < entry.1.len() {
+        if o >= entry.1.len() {
+            entry.1.resize(o + 1, UNSEEN);
+        }
+        if entry.1[o] == UNSEEN {
+            entry.1[o] = id;
+            self.at.insert(id, index);
+        } else {
             assert_eq!(
                 entry.1[o], id,
                 "AckedAgree: record {o} of index {index} differs"
             );
-        } else {
-            assert_eq!(o, entry.1.len(), "records apply in order");
-            entry.1.push(id);
         }
         let seen = self.applied.entry(node).or_default();
         if seen.last() != Some(&index) {
@@ -98,5 +110,12 @@ impl Oracle {
             );
             seen.push(index);
         }
+    }
+
+    /// Record `id`, applied already, is acknowledged to its client.
+    pub fn ack(&mut self, id: u64) {
+        let index = self.at[&id];
+        self.acked_at.insert(index, self.log[&index].0);
+        self.acked.insert(id);
     }
 }

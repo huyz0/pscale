@@ -72,6 +72,10 @@ impl Host for Out {
     }
     // The plan's membership steps are asked again on the next leader.
     fn change_refused(&mut self, _group: GroupId, _why: pscale_raft::ProposeError) {}
+    // No key is revoked in a simulated run.
+    fn parked(&mut self, _group: GroupId, index: Index, db: u64) {
+        panic!("parked {db} at {index}");
+    }
 }
 
 /// Shared between the nodes of a run.
@@ -99,8 +103,9 @@ pub struct TxNode {
     syncs: u64,
     /// Records this node's client submits, at most; 0 for none.
     pub budget: u64,
-    /// How often the client submits one.
+    /// How often the client submits; `burst` records at a time.
     pub every: Duration,
+    pub burst: u64,
     /// Recovery messages received, for a failure message.
     pub seen: Vec<String>,
     /// A membership change to these voters, started at the next tick.
@@ -125,6 +130,7 @@ impl TxNode {
             syncs: 0,
             budget,
             every,
+            burst: 1,
             seen: Vec::new(),
             change: None,
             app: None,
@@ -221,6 +227,16 @@ impl TxNode {
             self.windows.remove(window);
         }
         assert_eq!(out.faults, 0, "a committed entry failed to open");
+        let mut oracle = self.shared.oracle.borrow_mut();
+        for &(term, index, ordinal, _db, id) in &out.applied {
+            oracle.record(self.id, index, term, id, ordinal);
+            if let Some(ids) = self.proposed.get(&(term, index))
+                && ids.get(ordinal as usize) == Some(&id)
+            {
+                oracle.ack(id);
+            }
+        }
+        drop(oracle);
         if let Some(app) = self.app.as_mut() {
             for &(window, term, index) in &out.proposed {
                 app.proposed(window, term, index);
@@ -241,16 +257,9 @@ impl TxNode {
             if let Some(node) = self.node.as_ref() {
                 app.observe(node);
             }
-            let acked = app.take_acked();
-            self.shared.oracle.borrow_mut().acked.extend(acked);
-        }
-        let mut oracle = self.shared.oracle.borrow_mut();
-        for (term, index, ordinal, _db, id) in out.applied {
-            oracle.record(self.id, index, term, id, ordinal);
-            if let Some(ids) = self.proposed.get(&(term, index))
-                && ids.get(ordinal as usize) == Some(&id)
-            {
-                oracle.acked.insert(id);
+            let mut oracle = self.shared.oracle.borrow_mut();
+            for id in app.take_acked() {
+                oracle.ack(id);
             }
         }
     }
@@ -268,35 +277,38 @@ impl TxNode {
             self.settle(ctx, out);
             return;
         }
-        if self.next_record >= self.budget {
-            return;
-        }
-        let id = self.id << 40 | self.next_record;
-        let db = DBS[(self.next_record % DBS.len() as u64) as usize];
-        let mut rec = id.to_be_bytes().to_vec();
-        rec.extend_from_slice(&[0x42; 56]);
-        let mut out = Out::default();
-        let r = self
-            .node
-            .as_mut()
-            .expect("running")
-            .submit(&mut out, GROUP, db, &rec);
-        match r {
-            Ok((window, ordinal)) => {
-                let ids = self.windows.entry(window).or_default();
-                assert_eq!(ids.len(), ordinal as usize);
-                ids.push(id);
-                self.next_record += 1;
-                self.shared.oracle.borrow_mut().submitted += 1;
-                if !self.window_armed {
-                    self.window_armed = true;
-                    ctx.set_timer(WINDOW_EVERY, WINDOW);
-                }
+        // A burst interleaves databases in one window: 100, 200, 300, 100, ...
+        for _ in 0..self.burst.max(1) {
+            if self.next_record >= self.budget {
+                break;
             }
-            Err(SubmitError::NotLeader(_)) => {}
-            Err(e) => panic!("submit: {e:?}"),
+            let id = self.id << 40 | self.next_record;
+            let db = DBS[(self.next_record % DBS.len() as u64) as usize];
+            let mut rec = id.to_be_bytes().to_vec();
+            rec.extend_from_slice(&[0x42; 56]);
+            let mut out = Out::default();
+            let r = self
+                .node
+                .as_mut()
+                .expect("running")
+                .submit(&mut out, GROUP, db, &rec);
+            match r {
+                Ok((window, ordinal)) => {
+                    let ids = self.windows.entry(window).or_default();
+                    assert_eq!(ids.len(), ordinal as usize);
+                    ids.push(id);
+                    self.next_record += 1;
+                    self.shared.oracle.borrow_mut().submitted += 1;
+                    if !self.window_armed {
+                        self.window_armed = true;
+                        ctx.set_timer(WINDOW_EVERY, WINDOW);
+                    }
+                }
+                Err(SubmitError::NotLeader(_)) => {}
+                Err(e) => panic!("submit: {e:?}"),
+            }
+            self.settle(ctx, out);
         }
-        self.settle(ctx, out);
     }
 }
 
@@ -415,11 +427,7 @@ pub fn voters(shared: &Shared) -> Membership {
 /// at an index (checked as it happened).
 pub fn check_end(w: &World<TxNode>, shared: &Shared) {
     let oracle = shared.oracle.borrow();
-    let where_: BTreeMap<u64, Index> = oracle
-        .log
-        .iter()
-        .flat_map(|(&i, (_, ids))| ids.iter().map(move |&id| (id, i)))
-        .collect();
+    let where_ = &oracle.at;
     let voters = voters(shared);
     for id in &oracle.acked {
         let index = where_[id];

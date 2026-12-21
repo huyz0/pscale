@@ -21,6 +21,7 @@ pub struct Rec {
     pub config: Vec<ConfigRequest>,
     pub faults: Vec<(Index, SealError)>,
     pub refused: Vec<ProposeError>,
+    pub parked: Vec<(Index, u64)>,
 }
 
 impl Host for Rec {
@@ -48,6 +49,9 @@ impl Host for Rec {
     }
     fn change_refused(&mut self, _: GroupId, why: ProposeError) {
         self.refused.push(why);
+    }
+    fn parked(&mut self, _: GroupId, index: Index, db: u64) {
+        self.parked.push((index, db));
     }
 }
 

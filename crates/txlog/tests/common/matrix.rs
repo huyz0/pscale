@@ -8,6 +8,7 @@ use pscale_sim::{Config, Entropy, NodeId, World};
 use pscale_txlog::Settings;
 
 use super::cluster::{AZ, GROUP, Shared, TxNode, check_end, world};
+use super::invariants::advance;
 
 pub fn tokyo() -> pscale_sim::Profile {
     let text = std::fs::read_to_string(concat!(
@@ -45,6 +46,8 @@ pub struct Plan {
     /// record is joint (1, the joint entry not yet committed) or new (2, the leaving entry
     /// not yet committed).
     pub change_window: u8,
+    /// Each client submits four records at a time, so windows interleave databases.
+    pub bursts: bool,
 }
 
 pub fn settings() -> Settings {
@@ -68,6 +71,7 @@ pub fn leader(w: &World<TxNode>) -> Option<NodeId> {
 /// Starts a change from six voters to five on leader `l` and loses AZ+1 inside `window`.
 fn lose_during_change(
     w: &mut World<TxNode>,
+    shared: &Shared,
     rng: &mut Entropy,
     lost: &mut BTreeSet<NodeId>,
     l: NodeId,
@@ -81,7 +85,7 @@ fn lose_during_change(
     let mut hit = false;
     while w.now() < deadline {
         let until = w.now() + Duration::from_millis(1);
-        w.run_until(until);
+        advance(w, shared, lost, until);
         let c = config.borrow();
         let joint = !c.record.outgoing.is_empty();
         if (window == 1 && joint) || (window == 2 && !joint && c.version >= 3) {
@@ -118,6 +122,11 @@ pub fn run_with(
     config.loss = plan.loss;
     config.duplicate = plan.duplicate;
     let (mut w, shared) = world(tokyo(), config, settings, 120, CLIENT_EVERY);
+    if plan.bursts {
+        for n in 0..6 {
+            w.node_mut(n).burst = 4;
+        }
+    }
     install(&mut w);
     let mut rng = Entropy::new(seed ^ 0x5eed);
     let step = Duration::from_millis(100);
@@ -126,7 +135,7 @@ pub fn run_with(
     let mut leader_cut: Option<(NodeId, u32)> = None;
     for t in 0..100u32 {
         let until = w.now() + step;
-        w.run_until(until);
+        advance(&mut w, &shared, &lost, until);
         if plan.partitions {
             if rng.chance(0.06) {
                 let a = rng.below(6) as NodeId;
@@ -171,7 +180,7 @@ pub fn run_with(
             && t == 20
             && let Some(l) = leader(&w)
         {
-            lose_during_change(&mut w, &mut rng, &mut lost, l, plan.change_window);
+            lose_during_change(&mut w, &shared, &mut rng, &mut lost, l, plan.change_window);
         }
         if plan.isolate_pair && t == 20 {
             let a = rng.below(6) as NodeId;
@@ -209,7 +218,7 @@ pub fn run_with(
         w.restart(n, |a, r| a.reboot(r));
     }
     let until = w.now() + Duration::from_secs(30);
-    w.run_until(until);
+    advance(&mut w, &shared, &lost, until);
     check_end(&w, &shared);
     let o = shared.oracle.borrow();
     assert!(

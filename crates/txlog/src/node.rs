@@ -317,7 +317,9 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
         // Sealed into an exact reservation: the entry takes the buffer without a copy.
         let payload = Bytes::from(payload);
         match g.raft.propose_with(payload.len(), |t, i| {
-            debug_assert_eq!((t, i), (term, index), "the entry key names the entry");
+            // The seal's entry key names (term, index): a mismatch would seal under another
+            // entry's key, so it is checked in release too; it costs a compare per window.
+            assert_eq!((t, i), (term, index), "the entry key names the entry");
             payload
         }) {
             Ok((t, i)) => {

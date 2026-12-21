@@ -3,6 +3,7 @@
 
 pub mod app;
 pub mod cluster;
+pub mod invariants;
 pub mod keys;
 pub mod matrix;
 pub mod oracle;

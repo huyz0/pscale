@@ -207,7 +207,29 @@ fn unknown_keys_and_malformed_payloads_are_refused() {
         Err(SealError::Malformed),
         "trailing"
     );
-    // A revoked key: what was sealed under it no longer opens.
+}
+
+#[test]
+fn a_revoked_databases_segment_is_skipped_and_the_rest_opens() {
+    let mut s = sealer();
+    let p = seal(&mut s, 7, 3, 42);
+    let all = open(&mut s, 7, 3, 42, &p).unwrap();
+    assert!(s.parked().is_empty());
     s.ciphers_mut().deks.remove(&20);
-    assert_eq!(open(&mut s, 7, 3, 42, &p), Err(SealError::NoKey(20)));
+    let got = open(&mut s, 7, 3, 42, &p).unwrap();
+    let want: Vec<_> = all.iter().filter(|r| r.0 == 10).cloned().collect();
+    assert_eq!(got, want, "only database 10's records, as before");
+    assert_eq!(s.parked(), [20]);
+    // Both revoked: nothing is handed out, both are parked.
+    s.ciphers_mut().deks.remove(&10);
+    assert_eq!(open(&mut s, 7, 3, 42, &p), Ok(Vec::new()));
+    assert_eq!(s.parked(), [10, 20]);
+    // A later failure clears what an earlier open parked.
+    assert_eq!(open(&mut s, 7, 3, 42, &[]), Err(SealError::Malformed));
+    assert!(s.parked().is_empty());
+    // A skipped segment is still checked for shape, if not for its tag.
+    assert_eq!(
+        open(&mut s, 7, 3, 42, &p[..p.len() - 1]),
+        Err(SealError::Malformed)
+    );
 }

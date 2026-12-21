@@ -21,6 +21,7 @@ fn loss_duplication_and_reordering() {
             Plan {
                 loss: 0.03,
                 duplicate: 0.03,
+                bursts: seed % 2 == 1,
                 ..Plan::default()
             },
             settings(),
@@ -37,6 +38,7 @@ fn one_way_and_two_way_partitions_and_crash_restarts() {
                 loss: 0.01,
                 partitions: true,
                 crashes: true,
+                bursts: seed % 2 == 0,
                 ..Plan::default()
             },
             settings(),

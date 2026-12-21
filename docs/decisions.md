@@ -1447,9 +1447,17 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   its own windows from the plaintext it sealed. Sealing 100 records of 200 bytes over three
   databases fell from 58 µs to 7 µs, the leader's whole round (seal, Raft, log store encode and
   flush, apply) to 11 µs, 0.11 µs a record, against the 2 µs per commit budget (provisional,
-  noisy shared host). The cost: a revoked key or a damaged segment loses that database's whole
-  window, which was so already for the entry; and apply order across databases within one
-  window is by database, not arrival, which no transaction can see (one database each).
+  noisy shared host). The cost: a damaged segment loses that database's whole window, which was
+  so already for the entry; and apply order across databases within one window is by database,
+  not arrival, which no transaction can see (one database each).
+- **A revoked key parks its database, never the group:** a follower that opens a committed entry
+  holding a segment of a database with no key skips that segment, applies the rest and reports
+  the database parked (`Host::parked`); only a segment that fails authentication or is
+  malformed stops the group, as damage. The leader applies its own windows from plaintext
+  before any follower opens them, so a revocation between seal and open is enforced by the
+  cache's page revocation (OQ-49), not by the log: a parked database is rebuilt from the object
+  store before it is served again. Stopping the group instead would let one tenant's revocation
+  halt up to 1,024 databases.
 - **Log store blocks:** each flush pads to a 4 KiB boundary and the next starts on a fresh
   block; a synced block is never written again. Files are 64 MiB; at each new file every group's
   hard state and purge point are written again, so an old file holds nothing a reopen needs once

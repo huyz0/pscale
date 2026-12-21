@@ -78,7 +78,8 @@ pub trait Host {
     fn sync(&mut self);
     /// A committed record, in log order per group.
     fn apply(&mut self, a: Applied<'_>);
-    /// A window was proposed as entry (`term`, `index`); it is acknowledged once applied.
+    /// A window was proposed as entry (`term`, `index`); its records are acknowledged once
+    /// applied, or [`Dropped::Overwritten`] if another entry commits at `index`.
     fn proposed(&mut self, group: GroupId, window: u64, term: Term, index: Index);
     /// A window was not proposed: none of its records will commit.
     fn dropped(&mut self, group: GroupId, window: u64, why: Dropped);
@@ -86,6 +87,10 @@ pub trait Host {
     fn config(&mut self, req: ConfigRequest);
     /// A committed entry failed to open: the group stops here.
     fn fault(&mut self, group: GroupId, index: Index, err: SealError);
+    /// Committed entry `index` held records of database `db`, whose key is revoked: they were
+    /// skipped and the group goes on. The database's state here now lacks them, so it must be
+    /// rebuilt from the object store before it is served again (its pages are revoked too).
+    fn parked(&mut self, group: GroupId, index: Index, db: u64);
     /// A membership change asked for before the record was read could not start.
     fn change_refused(&mut self, group: GroupId, why: ProposeError);
 }
@@ -97,6 +102,8 @@ pub enum Dropped {
     Propose(ProposeError),
     /// A key was revoked before the window closed.
     Seal(SealError),
+    /// Proposed, then replaced by a later leader's entry at its index: nothing of it commits.
+    Overwritten,
 }
 
 /// How a node runs.
