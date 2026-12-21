@@ -6,7 +6,7 @@ use std::sync::Arc;
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{InsertStmt, Node, RangeVar};
 
-use super::{Binder, Clause, Item, OutputColumn, ScopeCol, Statement, inner, location, string};
+use super::{Binder, Clause, Item, OutputColumn, ScopeCol, Statement, inner, location};
 use crate::catalog::TableDef;
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ColId, Expr, Rel, Value};
@@ -397,9 +397,4 @@ pub(crate) fn strip_slots(e: &mut Expr) {
 #[allow(dead_code)]
 pub(crate) fn unknown() -> SqlType {
     SqlType::new(UNKNOWN)
-}
-
-#[allow(dead_code)]
-pub(crate) fn name_of(n: &Node) -> Option<&str> {
-    string(n)
 }

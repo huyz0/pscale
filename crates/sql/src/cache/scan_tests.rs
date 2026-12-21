@@ -148,3 +148,11 @@ fn a_doubled_quote_stays_inside_its_string() {
     let spans: Vec<(u32, u32)> = s.lits().iter().map(|l| (l.start, l.end)).collect();
     assert_eq!(spans, vec![(7, 14), (16, 17)]);
 }
+
+#[test]
+fn a_newline_after_a_string_continues_it_only_into_another_string() {
+    let s = scan("select 'a'\n, 1").expect("scans");
+    let spans: Vec<(u32, u32)> = s.lits().iter().map(|l| (l.start, l.end)).collect();
+    assert_eq!(spans, vec![(7, 10), (13, 14)]);
+    assert!(scan("select 'a'\n'b'").is_none());
+}
