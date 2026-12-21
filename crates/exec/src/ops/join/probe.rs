@@ -69,45 +69,44 @@ impl Join<'_> {
         !self.pl.is_empty()
     }
 
-    /// For a semi or anti join: fills `pl`/`pr` with each undecided left
-    /// row's next matching right row, a round at a time, so that a row
-    /// stops at its first kept pair as Postgres's does and a later pair's
-    /// residual is never evaluated; false when every row is decided.
+    /// For a semi or anti join: fills `pl`/`pr` with the next matching
+    /// right rows of each left row still open (no pair kept, chain not
+    /// done), up to `OUT_ROWS / open` each (one each with no residual, as
+    /// any match decides), each row's pairs together and in chain order;
+    /// false when every row is decided.
     pub(super) fn tries(&mut self) -> bool {
         self.pl.clear();
         self.pr.clear();
         loop {
-            while self.at < self.rows.len() && self.pl.len() < OUT_ROWS {
-                let i = self.at;
-                self.at += 1;
-                if self.matched[self.rows[i] as usize] {
-                    continue;
+            let (rows, matched, tried) = (&self.rows, &self.matched, &self.tried);
+            self.open
+                .retain(|&i| tried[i as usize] != NONE && !matched[rows[i as usize] as usize]);
+            if self.open.is_empty() {
+                return false;
+            }
+            let each = if self.residual.is_some() {
+                (OUT_ROWS / self.open.len()).max(1)
+            } else {
+                1
+            };
+            for n in 0..self.open.len() {
+                if self.pl.len() >= OUT_ROWS {
+                    break;
                 }
-                let mut c = self.tried[i];
-                while c != NONE && !self.hit(i, c) {
-                    c = self.after(c);
-                }
-                if c != NONE {
-                    self.pl.push(self.rows[i]);
-                    self.pr.push(c);
+                let i = self.open[n] as usize;
+                let (mut c, mut took) = (self.tried[i], 0);
+                while c != NONE && took < each && self.pl.len() < OUT_ROWS {
+                    if self.hit(i, c) {
+                        self.pl.push(self.rows[i]);
+                        self.pr.push(c);
+                        took += 1;
+                    }
                     c = self.after(c);
                 }
                 self.tried[i] = c;
             }
             if !self.pl.is_empty() {
                 return true;
-            }
-            // A round found nothing: every row is decided or exhausted.
-            if self.at >= self.rows.len() {
-                let open = self
-                    .tried
-                    .iter()
-                    .zip(&self.rows)
-                    .any(|(&c, &l)| c != NONE && !self.matched[l as usize]);
-                if !open {
-                    return false;
-                }
-                self.at = 0;
             }
         }
     }

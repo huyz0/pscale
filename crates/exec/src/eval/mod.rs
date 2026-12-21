@@ -190,8 +190,41 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
     })
 }
 
-/// Evaluates a predicate and returns the selected rows where it is true;
-/// a top-level `AND` is a qual, its arms tested in order.
+/// [`filter`] for a qual (`WHERE`, a scan filter, a join condition), as
+/// Postgres's `ExecQual` runs it: a top-level `AND`'s arms are tested in
+/// order, each on the rows every earlier arm found true, so a null arm
+/// stops a row as a false one does. Only an arm that may raise can tell
+/// the two apart, so otherwise the `AND` runs whole.
+pub fn qual(
+    e: &Expr,
+    batch: &Batch,
+    sel: Sel<'_>,
+    env: &Env<'_>,
+    out: &mut Vec<u32>,
+) -> Result<()> {
+    if let Expr::And(args) = e
+        && args.len() > 1
+        && args[1..].iter().any(|a| logic::raises(a, env))
+    {
+        let mut rows: Vec<u32> = Vec::with_capacity(sel.len());
+        sel.for_each(|i| rows.push(i as u32));
+        for a in args {
+            qual(a, batch, Sel::Some(&rows), env, out)?;
+            std::mem::swap(&mut rows, out);
+            if rows.is_empty() {
+                break;
+            }
+        }
+        out.clear();
+        out.extend_from_slice(&rows);
+        return Ok(());
+    }
+    filter(e, batch, sel, env, out)
+}
+
+/// Evaluates a predicate and returns the selected rows where it is true,
+/// as a boolean expression (an aggregate's `FILTER`): every `AND` arm runs
+/// on every row.
 pub fn filter(
     e: &Expr,
     batch: &Batch,
@@ -200,26 +233,6 @@ pub fn filter(
     out: &mut Vec<u32>,
 ) -> Result<()> {
     if select::try_select(e, batch, sel, out) {
-        return Ok(());
-    }
-    // A qual's top-level AND, as Postgres's ExecQual: each arm runs only on
-    // the rows every earlier arm found true, so a null arm stops a row as
-    // a false one does. Only an arm that may raise can tell the difference.
-    if let Expr::And(args) = e
-        && args.len() > 1
-        && args[1..].iter().any(|a| logic::raises(a, env))
-    {
-        let mut rows: Vec<u32> = Vec::with_capacity(sel.len());
-        sel.for_each(|i| rows.push(i as u32));
-        for a in args {
-            filter(a, batch, Sel::Some(&rows), env, out)?;
-            std::mem::swap(&mut rows, out);
-            if rows.is_empty() {
-                break;
-            }
-        }
-        out.clear();
-        out.extend_from_slice(&rows);
         return Ok(());
     }
     out.clear();

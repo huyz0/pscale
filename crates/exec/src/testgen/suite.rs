@@ -74,6 +74,22 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
         })
     };
     let by_v = vec![SortKey::asc(Expr::Column(1)), SortKey::asc(Expr::Column(0))];
+    // An anti join on g with a residual over v, the left side's ids below
+    // `ids`: columns (a.g, a.v, b.g, b.v).
+    let anti = |ids: i64, residual: Expr| PhysicalPlan::HashAggregate {
+        input: Box::new(PhysicalPlan::HashJoin {
+            left: scan(
+                vec![2, 3],
+                Some(Expr::Column(0).binary(BinaryOp::Lt, Expr::lit(Datum::Int8(ids)))),
+            ),
+            right: scan(vec![2, 3], None),
+            kind: JoinKind::Anti,
+            keys: vec![(Expr::Column(0), Expr::Column(0))],
+            residual: Some(residual),
+        }),
+        group_by: vec![],
+        aggs: vec![(AggExpr::new(AggFunc::CountStar, None), "count".into())],
+    };
     vec![
         // SELECT id, v * 2 FROM t WHERE k < 500
         (
@@ -228,6 +244,27 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
                 group_by: vec![],
                 aggs: vec![(AggExpr::new(AggFunc::CountStar, None), "count".into())],
             },
+        ),
+        // SELECT count(*) FROM t a WHERE a.id < 200000 AND NOT EXISTS
+        //   (SELECT 1 FROM t b WHERE b.g = a.g AND b.v > a.v)
+        (
+            "anti_residual",
+            anti(
+                200_000,
+                Expr::Column(3).binary(BinaryOp::Gt, Expr::Column(1)),
+            ),
+        ),
+        // SELECT count(*) FROM t a WHERE a.id < 20000 AND NOT EXISTS
+        //   (SELECT 1 FROM t b WHERE b.g = a.g AND b.v > a.v + 1)
+        (
+            "anti_never",
+            anti(
+                20_000,
+                Expr::Column(3).binary(
+                    BinaryOp::Gt,
+                    Expr::Column(1).binary(BinaryOp::Add, Expr::lit(Datum::Float8(1.0))),
+                ),
+            ),
         ),
     ]
 }

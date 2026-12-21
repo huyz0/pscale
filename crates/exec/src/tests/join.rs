@@ -291,7 +291,8 @@ fn a_join_build_past_its_budget_is_refused() {
 
 /// Postgres's `ExecHashJoin` reads neither side needlessly: an empty left
 /// side leaves the right unread (its key, `1 / 0`, never raises), and an
-/// empty right side ends an inner or semi join before the left is read.
+/// empty right side ends an inner or semi join after the first left batch,
+/// before its keys are evaluated.
 #[test]
 fn an_empty_side_leaves_the_other_unread() {
     let mut rng = Rng::new(3);
@@ -335,5 +336,71 @@ fn an_empty_side_leaves_the_other_unread() {
                 .state,
             crate::error::SqlState::DivisionByZero
         );
+    }
+}
+
+/// A nested loop reads its whole left side even when the right is empty,
+/// as `ExecNestLoop` does: a left row past the first batch that raises
+/// (`1 / (a - 2500)`) raises, where a hash join stops after the first.
+#[test]
+fn a_nested_loop_reads_its_left_side_whole() {
+    let mut l = table(vec![Field::new("a", SqlType::INT8, false)]);
+    l.id = 1;
+    let mut e = table(vec![Field::new("b", SqlType::INT8, true)]);
+    e.id = 2;
+    let mut src = MemSource::new();
+    let rows: Vec<Vec<Datum>> = (0..3_000).map(|i| vec![Datum::Int8(i)]).collect();
+    src.insert(&l, &rows).unwrap();
+    src.insert(&e, &[]).unwrap();
+    let left = || {
+        Box::new(PhysicalPlan::Project {
+            input: Box::new(PhysicalPlan::SeqScan {
+                table: l.clone(),
+                projection: vec![0],
+                filter: None,
+            }),
+            exprs: vec![(
+                Expr::lit(Datum::Int8(1)).binary(
+                    BinaryOp::Div,
+                    Expr::col(0).binary(BinaryOp::Sub, Expr::lit(Datum::Int8(2_500))),
+                ),
+                "x".into(),
+            )],
+        })
+    };
+    let right = || {
+        Box::new(PhysicalPlan::SeqScan {
+            table: e.clone(),
+            projection: vec![0],
+            filter: None,
+        })
+    };
+    let budget = MemoryBudget::new(1 << 20);
+    let cx = Context {
+        env: Env::default(),
+        source: &src,
+    };
+    let go = |p: &PhysicalPlan| {
+        crate::ops::build(p, &budget).and_then(|mut op| collect(op.as_mut(), &cx))
+    };
+    for kind in [JoinKind::Inner, JoinKind::Semi] {
+        let nested = PhysicalPlan::NestedLoopJoin {
+            left: left(),
+            right: right(),
+            kind,
+            predicate: Some(Expr::col(1).binary(BinaryOp::Gt, Expr::col(0))),
+        };
+        assert_eq!(
+            go(&nested).unwrap_err().state,
+            crate::error::SqlState::DivisionByZero
+        );
+        let hash = PhysicalPlan::HashJoin {
+            left: left(),
+            right: right(),
+            kind,
+            keys: vec![(Expr::col(0), Expr::col(0))],
+            residual: None,
+        };
+        assert_eq!(go(&hash).unwrap(), Vec::<Vec<Datum>>::new());
     }
 }

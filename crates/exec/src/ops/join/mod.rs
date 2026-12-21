@@ -8,17 +8,18 @@
 //! right columns null (a null row kept after the right's rows); a semi or
 //! anti join narrows the left batch's selection.
 //!
-//! As Postgres's `ExecHashJoin`: an empty left side never reads the right
-//! one, and an empty right side ends an inner or semi join without reading
-//! the left.
+//! As Postgres's `ExecHashJoin`: the right side is read only once a left
+//! row is (an empty left side leaves it unread), and an empty right side
+//! ends a hash inner or semi join after that first left batch, its keys
+//! unevaluated. A nested loop reads every left row, as `ExecNestLoop`.
 
 mod probe;
 
 use super::basic::{filter_or_defer, reset};
 use super::{BoxedOp, Context, OUT_ROWS, Operator, hash};
-use crate::batch::{Batch, Column, Sel};
+use crate::batch::{BATCH_ROWS, Batch, Column, Sel};
 use crate::error::{ExecError, Result};
-use crate::eval::eval;
+use crate::eval::{eval, qual};
 use crate::expr::Expr;
 use crate::memory::{MemoryBudget, Reservation};
 use crate::plan::JoinKind;
@@ -66,6 +67,8 @@ pub struct Join<'q> {
     chain: u32,
     /// Per position in `rows`: the next right row to try (semi, anti).
     tried: Vec<u32>,
+    /// Positions in `rows` still open (semi, anti).
+    open: Vec<u32>,
     /// Per left row: a pair of it was kept.
     matched: Vec<bool>,
     /// Left rows to null-extend, after the pairs (left joins).
@@ -109,6 +112,7 @@ impl<'q> Join<'q> {
             at: 0,
             chain: NONE,
             tried: Vec::new(),
+            open: Vec::new(),
             matched: Vec::new(),
             tail: 0,
             pl: Vec::new(),
@@ -174,14 +178,20 @@ impl<'q> Join<'q> {
         } else {
             (2 * n).next_power_of_two().max(16)
         };
-        r.grow(slots * 4 + n * 12)?;
-        b.heads = vec![NONE; slots];
-        b.next = vec![NONE; n];
-        b.hashes = vec![0; n];
         if slots > 0 {
-            let all: Vec<u32> = (0..n as u32).collect();
-            for k in &b.keys {
-                hash::hash_column(k, &all, &mut b.hashes);
+            // Heads, next links and hashes, plus a chunk of row numbers.
+            r.grow(slots * 4 + n * 12 + BATCH_ROWS * 4)?;
+            b.heads = vec![NONE; slots];
+            b.next = vec![NONE; n];
+            b.hashes = vec![0; n];
+            let mut at: Vec<u32> = Vec::with_capacity(BATCH_ROWS);
+            for start in (0..n).step_by(BATCH_ROWS) {
+                let end = (start + BATCH_ROWS).min(n);
+                at.clear();
+                at.extend(start as u32..end as u32);
+                for k in &b.keys {
+                    hash::hash_column(k, &at, &mut b.hashes[start..end]);
+                }
             }
             // Each row pushed on its chain's head, so a chain runs newest
             // first as Postgres's hash buckets do: a semi join stops at
@@ -232,10 +242,12 @@ impl<'q> Join<'q> {
         self.chain = NONE;
         self.tail = 0;
         self.tried.clear();
+        self.open.clear();
         if matches!(self.kind, JoinKind::Semi | JoinKind::Anti) {
             for i in 0..self.rows.len() {
                 let c = self.first(i);
                 self.tried.push(c);
+                self.open.push(i as u32);
             }
         }
         self.probing = true;
@@ -308,6 +320,39 @@ impl<'q> Join<'q> {
     }
 }
 
+impl<'q> Join<'q> {
+    /// Marks the left rows of the pairs in `b` that the residual keeps
+    /// (semi, anti). If the residual raises, the pairs are retried one at
+    /// a time in order, each row's skipped once it has a kept pair, so the
+    /// error is raised only where Postgres, stopping a row at its first
+    /// kept pair, would reach it.
+    fn decide(&mut self, b: &Batch, cx: &Context<'q>) -> Result<()> {
+        let Some(f) = &self.residual else {
+            for &l in &self.pl {
+                self.matched[l as usize] = true;
+            }
+            return Ok(());
+        };
+        if qual(f, b, b.live(), &cx.env, &mut self.sel).is_ok() {
+            for &j in &self.sel {
+                self.matched[self.pl[j as usize] as usize] = true;
+            }
+            return Ok(());
+        }
+        for j in 0..self.pl.len() {
+            let l = self.pl[j] as usize;
+            if self.matched[l] {
+                continue;
+            }
+            qual(f, b, Sel::Some(&[j as u32]), &cx.env, &mut self.sel)?;
+            if !self.sel.is_empty() {
+                self.matched[l] = true;
+            }
+        }
+        Ok(())
+    }
+}
+
 /// A left key's values.
 enum KeyCol {
     /// The probe batch's column.
@@ -348,7 +393,11 @@ impl<'q> Operator<'q> for Join<'q> {
                 if let Some(right) = self.right.take() {
                     self.build(right, cx)?;
                 }
-                if self.build.rows == 0 && matches!(self.kind, JoinKind::Inner | JoinKind::Semi) {
+                // ExecHashJoin's shortcut; ExecNestLoop reads every outer row.
+                if self.build.rows == 0
+                    && !self.right_keys.is_empty()
+                    && matches!(self.kind, JoinKind::Inner | JoinKind::Semi)
+                {
                     return Ok(false);
                 }
                 self.start(cx)?;
@@ -370,11 +419,9 @@ impl<'q> Operator<'q> for Join<'q> {
                     while self.tries() {
                         let mut b = std::mem::replace(&mut self.scratch, Batch::empty());
                         self.pairs(&mut b)?;
-                        self.keep(&mut b, cx)?;
+                        let r = self.decide(&b, cx);
                         self.scratch = b;
-                        if let Some(e) = self.pending.take() {
-                            // Raised at once: which left rows were decided
-                            // before the failing pair is not kept.
+                        if let Err(e) = r {
                             self.probing = false;
                             return Err(e);
                         }
