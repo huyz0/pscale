@@ -3,10 +3,13 @@
 # fixture crates/exec/tests/fixtures/plans.tsv) against a Postgres 17 server:
 # each oracle plan runs there as one query and its result types and rows are
 # written down (AC-64). With --check, every query runs again and the answers
-# must equal the recorded file byte for byte (AC-65).
+# must equal the recorded file byte for byte (AC-65). With --fuzz, 10,000
+# random plans (PSCALE_FUZZ_SEEDS=2500 seeds, PSCALE_FUZZ_FROM the first)
+# run on both and must differ only as tests/plan_fuzz.rs explains (AC-66).
 #
 #   PSCALE_PG17="host=/tmp port=5417 user=pg dbname=postgres" scripts/pg-oracle.sh
 #   PSCALE_PG17=... scripts/pg-oracle.sh --check
+#   PSCALE_PG17=... scripts/pg-oracle.sh --fuzz
 #
 # Not a gate: it needs a Postgres 17 server and psql. `cargo test` reads the
 # fixture without one.
@@ -33,5 +36,10 @@ case "${1:-}" in
       exit 1
     fi
     ;;
-  *) echo "usage: pg-oracle.sh [--check]" >&2; exit 2 ;;
+  --fuzz)
+    # AC-66: random plans past the recorded ones, live; 4 plans a seed.
+    PSCALE_FUZZ_SEEDS="${PSCALE_FUZZ_SEEDS:-2500}" cargo test --release -q -p pscale-exec \
+      --test plan_fuzz -- --ignored --nocapture
+    ;;
+  *) echo "usage: pg-oracle.sh [--check | --fuzz]" >&2; exit 2 ;;
 esac

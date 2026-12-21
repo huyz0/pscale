@@ -39,9 +39,12 @@ pub fn answer(types: &str, mut rows: Vec<String>, ordered: bool) -> String {
     format!("{types}\t{}", rows.join("\u{1e}"))
 }
 
-/// `plan` with every expression lowered and folded, as the planner hands
-/// plans over (`lower_in_lists` then `fold`): a constant's error is the
-/// statement's, before any row, as in Postgres's `eval_const_expressions`.
+/// `plan` with every expression lowered and folded as Postgres's planner
+/// does (`lower_in_lists` then `fold`): a constant's error is the
+/// statement's, before any row, as in `eval_const_expressions`; below a
+/// filter folded to false or null nothing is folded, as Postgres plans
+/// nothing there. This models Postgres, which the plans are compared
+/// with, not pscale's planner.
 pub fn prepare(plan: &PhysicalPlan) -> Result<PhysicalPlan> {
     let e = |x: &Expr, over: &[Field]| x.lower_in_lists().fold(over);
     let opt = |x: &Option<Expr>, over: &[Field]| x.as_ref().map(|x| e(x, over)).transpose();

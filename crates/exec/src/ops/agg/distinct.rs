@@ -37,9 +37,11 @@ impl Distinct {
 
     /// Writes to `kept` the rows of `rows` whose argument is not null and
     /// whose `(gid[row], arg[row])` pair is new; their values are kept.
-    /// Room is charged through `charge` before it is taken.
+    /// Room is charged through `charge` before it is taken. Only the hash
+    /// bits in `mask` are used (all but in tests forcing collisions).
     pub(super) fn keep_new(
         &mut self,
+        mask: u64,
         arg: &Column,
         rows: &[u32],
         gid: &[u32],
@@ -51,9 +53,12 @@ impl Distinct {
         self.table.reserve(committed + rows.len(), &mut *charge)?;
         self.values
             .reserve_for(arg, Sel::Some(rows), &mut *charge)?;
+        debug_assert_eq!(self.groups.len(), committed);
+        // `groups` holds one entry per committed value: room for every row
+        // is charged, then taken exactly, so no push reallocates.
         let more = (committed + rows.len()).saturating_sub(self.groups.capacity());
         charge(more * 4)?;
-        self.groups.reserve(more);
+        self.groups.reserve_exact(rows.len());
         self.hashes.clear();
         self.hashes.resize(rows.len(), 0);
         hash::hash_column(arg, rows, &mut self.hashes);
@@ -64,17 +69,17 @@ impl Distinct {
                 continue;
             }
             let g = gid[i];
-            let (_, new) = self
-                .table
-                .find_or_insert(hash::finish(hash::with_group(h, g)), |e| {
-                    let e = e as usize;
-                    if e < committed {
-                        groups[e] == g && hash::eq_at(arg, i, values, e)
-                    } else {
-                        let j = kept[e - committed] as usize;
-                        gid[j] == g && hash::eq_at(arg, i, arg, j)
-                    }
-                });
+            let (_, new) =
+                self.table
+                    .find_or_insert(hash::finish(hash::with_group(h, g)) & mask, |e| {
+                        let e = e as usize;
+                        if e < committed {
+                            groups[e] == g && hash::eq_at(arg, i, values, e)
+                        } else {
+                            let j = kept[e - committed] as usize;
+                            gid[j] == g && hash::eq_at(arg, i, arg, j)
+                        }
+                    });
             if new {
                 kept.push(r);
             }

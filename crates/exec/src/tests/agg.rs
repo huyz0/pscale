@@ -415,3 +415,30 @@ fn a_distinct_aggregate_without_an_argument_is_refused_before_rows() {
     let err = run(&agg_plan(&t, &[], &[a]), &src, &budget).unwrap_err();
     assert_eq!(err.state, SqlState::FeatureNotSupported);
 }
+
+/// One group, many distinct values: the `DISTINCT` set is charged, so it
+/// fails with `53200` where the plain aggregate alone would fit.
+#[test]
+fn a_distinct_set_past_its_budget_fails_with_53200() {
+    let t = table(vec![Field::new("i", SqlType::INT4, false)]);
+    let rows: Vec<Vec<Datum>> = (0..20_000).map(|i| vec![Datum::Int4(i)]).collect();
+    let mut src = MemSource::new();
+    src.insert(&t, &rows).unwrap();
+    let mut a = AggExpr::new(AggFunc::Count, Some(Expr::col(0)));
+    a.distinct = true;
+    let plan = agg_plan(&t, &[], &[a]);
+    let plain = agg_plan(&t, &[], &[AggExpr::new(AggFunc::Count, Some(Expr::col(0)))]);
+    let budget = MemoryBudget::new(64 * 1024);
+    assert_eq!(
+        run(&plain, &src, &budget).unwrap(),
+        vec![vec![Datum::Int8(20_000)]]
+    );
+    let err = run(&plan, &src, &budget).unwrap_err();
+    assert_eq!(err.state, SqlState::OutOfMemory);
+    assert_eq!(budget.used(), 0);
+    let big = MemoryBudget::new(8 << 20);
+    assert_eq!(
+        run(&plan, &src, &big).unwrap(),
+        vec![vec![Datum::Int8(20_000)]]
+    );
+}

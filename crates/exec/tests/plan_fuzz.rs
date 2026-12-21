@@ -229,7 +229,9 @@ fn theirs(conn: &str, seeds: std::ops::Range<u64>) -> Vec<String> {
 /// Plans compared, the explained differences by reason, and the rest.
 type Compared = (usize, BTreeMap<&'static str, usize>, Vec<String>);
 
-fn compare(seeds: std::ops::Range<u64>, answers: &[String]) -> Compared {
+/// `conn`, in a live run, lets a difference be checked against Postgres's
+/// answers for the plan's join inputs.
+fn compare(seeds: std::ops::Range<u64>, answers: &[String], conn: Option<&str>) -> Compared {
     let (mut cases, mut explained, mut diffs) = (0, BTreeMap::new(), Vec::new());
     let mut at = 0;
     for seed in seeds {
@@ -252,24 +254,31 @@ fn compare(seeds: std::ops::Range<u64>, answers: &[String]) -> Compared {
             }
             // Both failed, on different rows first: Postgres may evaluate
             // rows or conditions in another order, and which error comes
-            // first is unspecified.
+            // first is unspecified. The result types still agree.
             let code = |a: &str| a.split_once("\tERROR ").map(|(_, c)| c.to_string());
-            if code(&got).is_some() && code(want).is_some() {
-                *explained.entry("both raised").or_insert(0) += 1;
+            let types = |a: &str| a.split_once('\t').map(|(t, _)| t.to_string());
+            if let (Some(a), Some(b)) = (code(&got), code(want))
+                && types(&got) == types(want)
+            {
+                let why = if a == b {
+                    "both raised"
+                } else {
+                    "both raised, codes differ"
+                };
+                *explained.entry(why).or_insert(0) += 1;
                 continue;
             }
             // One side raised where the other did not, and a join input
-            // raises that code when read whole: the engines read it to
+            // read whole raises that code on both engines: they read it to
             // different depths. Postgres picks by cost which side to read
             // first (and skips the other when that one is empty), and reads
             // a nested loop's inner rows one at a time, stopping at a semi
-            // join's first match, where the executor reads both sides and
-            // filters whole batches. Either is a valid evaluation order;
-            // each input read whole is compared on its own plans.
-            if let (Some(c), None) | (None, Some(c)) = (code(&got), code(want))
-                && join_inputs(p)
-                    .iter()
-                    .any(|j| code(&plans::ours(j, false, &src).0).as_deref() == Some(c.as_str()))
+            // join's first match, where the executor reads the left side
+            // first and filters whole batches. Either is a valid evaluation
+            // order. Postgres is asked, so a live run only.
+            if let (Some(conn), (Some(c), None) | (None, Some(c))) =
+                (conn, (code(&got), code(want)))
+                && input_raises(conn, &c, p, &setup(&case(seed)), &src)
             {
                 *explained
                     .entry("join input read to another depth")
@@ -283,6 +292,23 @@ fn compare(seeds: std::ops::Range<u64>, answers: &[String]) -> Compared {
         }
     }
     (cases, explained, diffs)
+}
+
+/// Whether a join input of `p`, read whole, raises `code` on both the
+/// executor and Postgres (`setup` makes its tables there).
+fn input_raises(conn: &str, code: &str, p: &PhysicalPlan, setup: &str, src: &MemSource) -> bool {
+    let inputs = join_inputs(p);
+    let named: Vec<(String, &PhysicalPlan, bool)> = inputs
+        .iter()
+        .enumerate()
+        .map(|(i, j)| (format!("j{i}"), *j, false))
+        .collect();
+    let theirs = plans::theirs(conn, setup, &named);
+    let raises = |a: &str| a.ends_with(&format!("\tERROR {code}"));
+    inputs
+        .iter()
+        .enumerate()
+        .any(|(i, j)| raises(&theirs[&format!("j{i}")]) && raises(&plans::ours(j, false, src).0))
 }
 
 /// The digests of the plans' SQL, in `theirs`'s order.
@@ -369,7 +395,7 @@ fn plans_match_recorded_postgres() {
         RECORDED as usize * PLANS_PER_SEED,
         "re-record"
     );
-    let (cases, explained, diffs) = compare(0..RECORDED, &answers);
+    let (cases, explained, diffs) = compare(0..RECORDED, &answers, None);
     assert!(
         diffs.is_empty(),
         "{} of {cases} differ (explained: {explained:?}):\n{}",
@@ -396,7 +422,7 @@ fn plans_match_live_postgres() {
         .unwrap_or(RECORDED);
     let seeds = from..from + n;
     let answers = theirs(&conn, seeds.clone());
-    let (cases, explained, diffs) = compare(seeds, &answers);
+    let (cases, explained, diffs) = compare(seeds, &answers, Some(&conn));
     for d in diffs.iter().take(20) {
         eprintln!("{d}");
     }

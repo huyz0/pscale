@@ -160,9 +160,14 @@ impl<'q> HashAggregate<'q> {
                 let reservation = &mut self.reservation;
                 let rows = match (d, arg.as_deref()) {
                     (Some(d), Some(c)) => {
-                        d.keep_new(c, rows, &self.gid, &mut self.kept, &mut |n| {
-                            reservation.grow(n)
-                        })?;
+                        d.keep_new(
+                            self.hash_mask,
+                            c,
+                            rows,
+                            &self.gid,
+                            &mut self.kept,
+                            &mut |n| reservation.grow(n),
+                        )?;
                         &self.kept
                     }
                     _ => rows,
