@@ -288,8 +288,6 @@ fn a_decoder_learns_each_blocks_offset_whether_fetched_from_nvme_or_seeded() {
     assert_eq!(&got[1][..], &(3 * b).to_le_bytes()[..]);
     let one = block_on(&r.time, o.read_decoded(DB, 5 * b, BLOCK, &at)).unwrap();
     assert_eq!(&one[..], &(5 * b).to_le_bytes()[..]);
-    let seeded = o
-        .seed_decoded(DB, 7 * b, BLOCK, Bytes::from_static(b"x"), &at)
-        .unwrap();
+    let seeded = o.seed_decoded(DB, 7 * b, BLOCK, b"x", &at).unwrap();
     assert_eq!(&seeded[..], &(7 * b).to_le_bytes()[..]);
 }

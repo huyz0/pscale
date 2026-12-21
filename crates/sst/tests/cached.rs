@@ -8,7 +8,8 @@ use bytes::Bytes;
 use common::*;
 use pscale_blob::{Blob, BlobError, BlobSettings, MemStore, ObjectKey, Op, VirtualTime, block_on};
 use pscale_cache::{
-    Cache, CacheClass, CacheSettings, CachedObject, MemDevice, NvmeSettings, PageLock, PageSettings,
+    Cache, CacheClass, CacheSettings, CachedObject, MemDevice, NvmeSettings, PageLock,
+    PageSettings, PageSink,
 };
 use pscale_sst::codec::Codec;
 use pscale_sst::merge;
@@ -213,21 +214,29 @@ fn revoking_a_database_drops_its_pages_and_its_key_stops_every_read() {
 }
 
 /// AC-32: with no managed pages left a read fails as `PagesExhausted`, a refusal of the moment,
-/// not of the bytes: it succeeds once pages are free.
+/// not of the bytes: the sealed bytes stay on NVMe, and once pages are free the read succeeds
+/// from them with no GET.
 #[test]
 fn exhausted_pages_refuse_the_read_without_condemning_the_bytes() {
     let (m, bytes) = build(&rows(2000, 40), &[], opts(Codec::None));
+    let arena = 256 << 10;
     let r = Rig::new(
         &bytes,
         PageSettings {
-            arena_bytes: 4096,
+            arena_bytes: arena,
             overflow_bytes: 0,
             lock: PageLock::AllowUnlocked,
         },
     );
     let k = key(DB, b"k000100");
-    let e = r.get(&m, &k, 9).unwrap_err();
-    match e {
+    let want = r.get(&m, &k, 9).unwrap();
+    r.cache.revoke(DB);
+    assert_eq!(r.cache.stats().page_bytes, 0);
+    // Another database's block takes every page, and its reader holds it.
+    let fill = |_: Bytes, out: &mut PageSink<'_>| out.alloc(arena).map(|_| ());
+    let held = block_on(&r.time, r.obj.read_decoded(99, 0, 64, &fill)).unwrap();
+    let gets = r.gets();
+    match r.get(&m, &k, 9).unwrap_err() {
         Error::Read(b) => assert!(matches!(
             b.downcast_ref::<BlobError>(),
             Some(BlobError::PagesExhausted)
@@ -235,6 +244,10 @@ fn exhausted_pages_refuse_the_read_without_condemning_the_bytes() {
         e => panic!("{e}"),
     }
     assert_eq!(r.cache.stats().refused, 0, "the bytes are not blamed");
+    drop(held);
+    r.cache.revoke(99);
+    assert_eq!(r.get(&m, &k, 9).unwrap(), want, "pages are free again");
+    assert_eq!(r.gets(), gets, "from the sealed bytes still on NVMe");
 }
 
 /// AC-32: damaged bytes are the reader's own error (checksum), and a damaged block is not kept.
@@ -254,7 +267,14 @@ fn damaged_bytes_report_the_readers_error() {
     let e = r.get(&m, &k, 9);
     assert!(matches!(e, Err(Error::Checksum)), "{e:?}");
     assert!(r.cache.stats().refused >= 1);
-    assert!(r.get(&m, &k, 9).is_err(), "nothing was kept");
+    assert_eq!(r.cache.stats().page_bytes, 0, "nothing was kept");
+    let gets = r.gets();
+    assert!(matches!(r.get(&m, &k, 9), Err(Error::Checksum)));
+    assert_eq!(
+        r.gets(),
+        gets + 1,
+        "fetched again: the damaged bytes were not kept on NVMe"
+    );
     assert!(pollster::block_on(sst.get(&plain, &k, 9)).is_ok());
 }
 

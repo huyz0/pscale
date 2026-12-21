@@ -149,11 +149,9 @@ fn a_seeded_entry_is_a_decoded_hit_and_revocable() {
     let o = r.cache.object(obj(), None, CacheClass::Meta);
     let sealed = Bytes::from(expect(3));
     let at = 3 * u64::from(BLOCK);
-    let seeded = o
-        .seed_decoded(A, at, BLOCK, sealed.clone(), &decode)
-        .unwrap();
+    let seeded = o.seed_decoded(A, at, BLOCK, &sealed, &decode).unwrap();
     assert_eq!(&seeded[..], &expect(3)[..]);
-    let again = o.seed_decoded(A, at, BLOCK, sealed, &decode).unwrap();
+    let again = o.seed_decoded(A, at, BLOCK, &sealed, &decode).unwrap();
     assert_eq!(&again[..], &expect(3)[..]);
     assert_eq!(r.cache.stats().ram_hits, 1, "seeding again is a hit");
     let got = block_on(&r.time, o.read_decoded(A, at, BLOCK, &decode)).unwrap();

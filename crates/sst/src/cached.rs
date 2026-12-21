@@ -1,7 +1,8 @@
 //! [`Sections`] over `pscale-cache` (decision OQ-48, BYOK): every section is decoded once per miss
 //! straight into the cache's managed pages (locked, never swapped or dumped, zeroed when freed),
-//! and a hit is the decoded page itself. Plaintext never touches the heap: the decode hook opens
-//! the sealed bytes in the sink's managed scratch and writes the page there. `Cache::revoke(db)`
+//! and a hit is the decoded page itself. The decode hook opens the sealed bytes in the sink's
+//! managed scratch and writes the page there; only zstd's own decoding context is on the heap
+//! (decision OQ-48 records that gap and when it closes). `Cache::revoke(db)`
 //! drops a database's pages; its key's revocation makes the next miss fail as
 //! [`Error::Revoked`].
 
@@ -66,18 +67,24 @@ impl<'a> Hook<'a> {
             Error::Revoked(_) => BlobError::Revoked,
             ref e => BlobError::Integrity(e.to_string()),
         };
-        *self.failed.lock().unwrap_or_else(|p| p.into_inner()) = Some(e);
+        // The first failure is the one reported; later runs of the same call only repeat it.
+        self.failed
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .get_or_insert(e);
         Err(to_cache)
     }
 
-    /// The read's result in the reader's terms.
+    /// The read's result in the reader's terms: the reader's own error when the cache's is the
+    /// one this hook reported, else the cache's.
     fn finish<T>(self, db: u64, r: std::result::Result<T, BlobError>) -> Result<T> {
         r.map_err(|e| {
             let kept = self.failed.into_inner().unwrap_or_else(|p| p.into_inner());
-            kept.unwrap_or(match e {
-                BlobError::Revoked => Error::Revoked(db),
-                e => blob(e),
-            })
+            match (e, kept) {
+                (BlobError::Integrity(_) | BlobError::Revoked, Some(mine)) => mine,
+                (BlobError::Revoked, None) => Error::Revoked(db),
+                (e, _) => blob(e),
+            }
         })
     }
 }
@@ -133,7 +140,7 @@ impl Sections for CachedObject {
     fn seeded(&self, db: u64, h: Handle, sealed: &[u8], decode: &Decode<'_>) -> Result<Bytes> {
         let hook = Hook::new(decode);
         let run = |raw: Bytes, sink: &mut PageSink<'_>| hook.run(raw, sink);
-        let got = self.seed_decoded(db, h.offset, h.len, Bytes::copy_from_slice(sealed), &run);
+        let got = self.seed_decoded(db, h.offset, h.len, sealed, &run);
         hook.finish(db, got)
     }
 }

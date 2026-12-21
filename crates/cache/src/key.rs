@@ -30,6 +30,16 @@ impl BlockKey {
         }
     }
 
+    /// The key of `len` bytes of `object` from `offset`, in its decoded form.
+    pub fn decoded_new(object: ObjectKey, offset: u64, len: u32) -> Self {
+        Self {
+            object,
+            offset,
+            len,
+            decoded: true,
+        }
+    }
+
     /// The key of the same range in its decoded form.
     pub fn decoded(&self) -> Self {
         Self {
