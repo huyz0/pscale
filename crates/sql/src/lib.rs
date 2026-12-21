@@ -28,10 +28,11 @@ pub use chain::MAX_CHAIN;
 /// decoding, which recurses once per message.
 pub const MAX_TREE_DEPTH: usize = 40_000;
 
-/// The stack a thread needs to parse and bind any statement, in an optimised build: decoding a
-/// tree [`MAX_TREE_DEPTH`] deep, then binding at most [`MAX_DEPTH`](bind::MAX_DEPTH) nested
-/// expressions. Measured on the depth corpus plus 20,000-term chains (`tests/oracle.rs`): 24 MiB
-/// overflows, 32 MiB suffices, so this is twice that. It is address space: only pages touched
+/// The stack a thread needs to parse, bind and plan any statement, in an optimised build:
+/// decoding a tree [`MAX_TREE_DEPTH`] deep, then binding at most [`MAX_DEPTH`](bind::MAX_DEPTH)
+/// nested expressions. Measured on the depth corpus plus 20,000-term chains (`tests/oracle.rs`,
+/// which plans every statement that binds): 24 MiB overflows, 32 MiB suffices, so this is
+/// twice that. It is address space: only pages touched
 /// are committed.
 pub const STACK_BYTES: usize = 64 << 20;
 

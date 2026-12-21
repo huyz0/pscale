@@ -11,6 +11,23 @@ use crate::pgcat::pg;
 /// The most relations planned by dynamic programming.
 pub(crate) const DP_LIMIT: usize = 8;
 
+/// The most relations one inner-join tree is reordered over: relation sets are `u64` masks.
+/// A larger tree keeps its written shape, and its subtrees are reordered within themselves.
+pub(crate) const REORDER_LIMIT: usize = 64;
+
+/// The relations of the inner-join tree `r`.
+fn leaves(r: &Rel) -> usize {
+    match r {
+        Rel::Join {
+            kind: JoinKind::Inner,
+            left,
+            right,
+            ..
+        } => leaves(left) + leaves(right),
+        _ => 1,
+    }
+}
+
 /// Postgres's defaults where nothing better is known (`selfuncs.h`).
 const DEFAULT_ROWS: f64 = 1000.0;
 const DEFAULT_EQ_SEL: f64 = 0.005;
@@ -380,7 +397,7 @@ pub(crate) fn order(r: Rel, force: Option<&[usize]>) -> Rel {
         Rel::Join {
             kind: JoinKind::Inner,
             ..
-        } => {
+        } if leaves(&r) <= REORDER_LIMIT => {
             let (mut rels, mut exprs) = (Vec::new(), Vec::new());
             flatten(r, &mut rels, &mut exprs);
             // Inputs were ordered while flattening, without forcing.

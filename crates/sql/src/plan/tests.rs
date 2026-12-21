@@ -338,7 +338,8 @@ fn joins_follow_conditions_not_cross_products() {
 }
 
 #[test]
-fn twelve_relation_join_plans_in_bounded_time() {
+fn twelve_relation_join_plans_every_join() {
+    // Its time (AC-42, at most 5 ms) is the `plan/join12` benchmark.
     let mut sql = String::from("select t0.a from t t0");
     for i in 1..12 {
         sql.push_str(&format!(" join t t{i} on t{i}.a = t{}.b", i - 1));
@@ -398,4 +399,30 @@ fn not_in_hashes_only_when_both_sides_are_never_null() {
         ),
         "{p:?}"
     );
+}
+
+#[test]
+fn joins_past_the_mask_width_keep_their_written_shape() {
+    // Debug frames of a 70-deep join tree outgrow the default test thread's stack.
+    std::thread::Builder::new()
+        .stack_size(256 << 20)
+        .spawn(wide_joins)
+        .expect("thread")
+        .join()
+        .expect("plans");
+}
+
+fn wide_joins() {
+    for n in [64, 65, 70] {
+        let from: Vec<String> = (0..n).map(|i| format!("t t{i}")).collect();
+        let on: Vec<String> = (1..n).map(|i| format!("t{}.a = t{i}.b", i - 1)).collect();
+        let sql = format!(
+            "select t0.a from {} where {}",
+            from.join(", "),
+            on.join(" and ")
+        );
+        let q = root(&sql, PlanSettings::default()).expect("plans");
+        q.schema()
+            .unwrap_or_else(|e| panic!("{n} relations: {e:?}"));
+    }
 }

@@ -120,7 +120,11 @@ pub fn load(catalog: &MemCatalog, setup: &str) -> Tables {
 /// A documented executor difference where Postgres succeeds: numeric holds 38 digits
 /// (the executor's spec).
 pub fn known_difference(e: &Failure) -> bool {
-    e.code == "22003" && e.message == "value overflows numeric format"
+    (e.code == "22003" && e.message == "value overflows numeric format")
+        // Init values run before the first row; Postgres runs an initplan when a row first
+        // reads it, so a scalar subquery no row reaches raises nothing there.
+        || (e.code == "21000"
+            && e.message == "more than one row returned by a subquery used as an expression")
 }
 
 /// The result corpus with its setup loaded into reference tables.

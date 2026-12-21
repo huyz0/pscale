@@ -2,7 +2,9 @@
 //! generated predicates on the result corpus's table: the rows of `WHERE p`, `WHERE NOT p` and
 //! `WHERE p IS NULL` partition the table, and `WHERE p` keeps exactly the rows whose `p`,
 //! evaluated as a projection, is true. Plans rotate through the `enable_*` settings, so the
-//! index, key and scan paths each meet every predicate shape.
+//! index, key and scan paths each meet every predicate shape. A second run filters
+//! `t LEFT JOIN u`, where predicates on `u` decide whether the outer join may be reduced and
+//! where each conjunct may be pushed.
 
 #[path = "support/corpus.rs"]
 #[allow(
@@ -21,10 +23,13 @@ use std::io::Write as _;
 use pscale_sql::plan::PlanSettings;
 use resultkit::{TextRow, execute, sorted, text};
 
-/// Predicates generated.
+/// Predicates generated over `t`.
 const PREDICATES: usize = 10_000;
+/// Predicates generated over `t LEFT JOIN u`.
+const JOIN_PREDICATES: usize = 2_000;
 
-struct Gen(u64);
+/// A predicate generator: its state, and whether `u`'s columns are in scope.
+struct Gen(u64, bool);
 
 impl Gen {
     fn next(&mut self) -> usize {
@@ -43,6 +48,18 @@ impl Gen {
     fn atom(&mut self) -> String {
         const OPS: &[&str] = &["=", "<>", "<", "<=", ">", ">="];
         let op = self.pick(OPS);
+        if self.1 && self.next().is_multiple_of(2) {
+            return match self.next() % 4 {
+                0 => format!("x {op} {}", self.pick(&["1", "2", "a", "null"])),
+                1 => format!("y {op} {}", self.pick(&["'one'", "'two'", "c"])),
+                2 => format!(
+                    "{} is {}null",
+                    self.pick(&["x", "y", "z"]),
+                    self.pick(&["", "not "])
+                ),
+                _ => format!("coalesce(z, {}) {op} 10", self.pick(&["0", "b", "null"])),
+            };
+        }
         match self.next() % 14 {
             0 => format!("a {op} {}", self.pick(&["0", "1", "5", "10", "11", "null"])),
             1 => format!(
@@ -104,7 +121,12 @@ impl Gen {
         if depth == 0 || self.next().is_multiple_of(3) {
             return self.atom();
         }
-        match self.next() % 3 {
+        match self.next() % 4 {
+            3 => format!(
+                "({}) is {}",
+                self.predicate(depth - 1),
+                self.pick(&["true", "false", "not true", "not false", "unknown"])
+            ),
             0 => format!(
                 "({} and {})",
                 self.predicate(depth - 1),
@@ -132,8 +154,17 @@ fn settings(i: usize) -> PlanSettings {
 
 #[test]
 fn partitions_and_projections_agree() {
+    check("t", PREDICATES, false);
+}
+
+#[test]
+fn partitions_and_projections_agree_over_an_outer_join() {
+    check("t left join u on a = x", JOIN_PREDICATES, true);
+}
+
+fn check(from: &str, predicates: usize, join: bool) {
     let (c, base) = resultkit::base();
-    let mut g = Gen(0x5eed);
+    let mut g = Gen(0x5eed, join);
     let (mut checked, mut errored, mut failures) = (0usize, 0usize, Vec::new());
     let run = |sql: &str, s: &PlanSettings| -> Option<Vec<TextRow>> {
         let mut tables = base.clone();
@@ -141,19 +172,19 @@ fn partitions_and_projections_agree() {
             .ok()
             .map(|(_, rows)| text(&rows))
     };
-    let Some(all) = run("select * from t", &PlanSettings::default()) else {
+    let Some(all) = run(&format!("select * from {from}"), &PlanSettings::default()) else {
         panic!("the table reads")
     };
-    for i in 0..PREDICATES {
+    for i in 0..predicates {
         let p = g.predicate(3);
         let s = settings(i);
         let parts = [
-            format!("select * from t where {p}"),
-            format!("select * from t where not ({p})"),
-            format!("select * from t where ({p}) is null"),
+            format!("select * from {from} where {p}"),
+            format!("select * from {from} where not ({p})"),
+            format!("select * from {from} where ({p}) is null"),
         ];
         let got: Option<Vec<Vec<TextRow>>> = parts.iter().map(|q| run(q, &s)).collect();
-        let projected = run(&format!("select ({p}) is true from t"), &s);
+        let projected = run(&format!("select ({p}) is true from {from}"), &s);
         let (Some(got), Some(projected)) = (got, projected) else {
             errored += 1;
             continue;
@@ -179,10 +210,10 @@ fn partitions_and_projections_agree() {
         }
     }
     let summary = format!(
-        "TLP/NoREC: {checked} predicates checked, {errored} raised an error, {} failed",
+        "TLP/NoREC over {from}: {checked} predicates checked, {errored} raised an error, {} failed",
         failures.len()
     );
     let _ = writeln!(std::io::stderr(), "{summary}");
-    assert!(checked >= PREDICATES * 9 / 10, "{summary}");
+    assert!(checked >= predicates * 9 / 10, "{summary}");
     assert!(failures.is_empty(), "{summary}:\n{}", failures.join("\n"));
 }

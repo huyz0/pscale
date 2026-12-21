@@ -90,6 +90,8 @@ fn every_strict_form_reduces_an_outer_join() {
         "y = 'q' or b > 0",
         "(y = 'q') is not true",
         "coalesce(y, 'q') = 'q'",
+        "(y is not null) is false",
+        "(x = 1 and a = 5) is false",
     ] {
         let sql = format!("select a from t left join u on a = x where {w}");
         assert_eq!(kind(&sql), JoinKind::Left, "{sql}");

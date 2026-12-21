@@ -96,6 +96,30 @@ static int present(const ProtobufCFieldDescriptor *f, const ProtobufCMessage *ms
 static size_t message_size(const ProtobufCMessage *msg);
 
 /*
+ * Whether every field of d is in one oneof. Checked once per descriptor: the few descriptors
+ * that pass are remembered (Node is the only one in pg_query.proto); one that fails is
+ * checked again each time, which costs a scan only for messages whose first and last fields
+ * are in the same oneof.
+ */
+static int all_one_oneof(const ProtobufCMessageDescriptor *d)
+{
+    static __thread const ProtobufCMessageDescriptor *known[8];
+    for (unsigned i = 0; i < 8 && known[i]; i++)
+        if (known[i] == d)
+            return 1;
+    for (unsigned i = 0; i < d->n_fields; i++)
+        if (!(d->fields[i].flags & PROTOBUF_C_FIELD_FLAG_ONEOF) ||
+            d->fields[i].quantifier_offset != d->fields[0].quantifier_offset)
+            return 0;
+    for (unsigned i = 0; i < 8; i++)
+        if (!known[i]) {
+            known[i] = d;
+            break;
+        }
+    return 1;
+}
+
+/*
  * A message whose fields are all one oneof (Node, with a field per node type) writes at most
  * its selected field: found by its id instead of testing every field. Returns the selected
  * field, NULL when none is set, or the message's own fields pointer when it is not such a
@@ -107,7 +131,7 @@ static const ProtobufCFieldDescriptor *only_oneof(const ProtobufCMessage *msg)
     const ProtobufCFieldDescriptor *first = d->fields, *last = d->fields + d->n_fields - 1;
     if (d->n_fields < 2 || !(first->flags & PROTOBUF_C_FIELD_FLAG_ONEOF) ||
         !(last->flags & PROTOBUF_C_FIELD_FLAG_ONEOF) ||
-        first->quantifier_offset != last->quantifier_offset)
+        first->quantifier_offset != last->quantifier_offset || !all_one_oneof(d))
         return d->fields;
     uint32_t c = *(const uint32_t *) ((const char *) msg + first->quantifier_offset);
     if (c < first->id || c > last->id)
@@ -333,5 +357,13 @@ size_t pscale_pb_size(const ProtobufCMessage *msg)
 size_t pscale_pb_pack(const ProtobufCMessage *msg, uint8_t *out)
 {
     sizes.at = 0;
-    return (size_t) (pack_message(msg, out) - out);
+    size_t n = (size_t) (pack_message(msg, out) - out);
+    /* A thread keeps at most 64 KiB of sizes between statements, not its largest one's. */
+    if (sizes.cap > 8192) {
+        free(sizes.v);
+        sizes.v = NULL;
+        sizes.cap = 0;
+        sizes.len = 0;
+    }
+    return n;
 }

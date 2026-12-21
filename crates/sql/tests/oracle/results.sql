@@ -1238,3 +1238,15 @@ update s set v = v || 'x         ' returning k, v
 insert into s (k, v) select a, c || '         ' from t where a < 4 returning k, v
 --# rows after=s
 insert into s (k, v) select a, c || 'xxxxxxxxxx' from t where a < 3 returning k, v
+--# rows
+select t.a from t left join u on u.x = t.a where (u.x is not null) is false
+--# rows
+select t.a, u.y from t left join u on u.x = t.a where (u.x = 1 and t.a = 1) is false
+--# rows
+select t.a, u.y from t left join u on u.x = t.a where (u.y = 'one') is true
+--# rows
+select a from t where a < 0 and b = (select z from u)
+--# rows
+select case when a > 100 then (select z from u) end from t where a < 3
+--# rows
+select a from t where c = 'none' and b = (select z from u)

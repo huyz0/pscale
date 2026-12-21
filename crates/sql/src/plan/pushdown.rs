@@ -60,10 +60,17 @@ fn strict_on(e: &Expr, side: &[ColId]) -> bool {
         Expr::Or(v) => v.iter().all(|e| strict_on(e, side)),
         Expr::Not(x) => nulls_with(x, side),
         Expr::IsNull { arg, negated: true } => nulls_with(arg, side),
+        // Postgres's find_nonnullable_rels: `x IS TRUE` keeps only rows where `x` is true, so
+        // whatever rejects them as a filter rejects them here; `x IS FALSE` keeps rows where
+        // `x` is false, which a filter `x` rejects too, so only a null `x` rejects them.
         Expr::BoolTest {
             arg,
-            test: BoolTest::IsTrue | BoolTest::IsFalse,
+            test: BoolTest::IsTrue,
         } => strict_on(arg, side) || nulls_with(arg, side),
+        Expr::BoolTest {
+            arg,
+            test: BoolTest::IsFalse,
+        } => nulls_with(arg, side),
         e => nulls_with(e, side),
     }
 }
