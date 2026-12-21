@@ -232,6 +232,57 @@ mod tests {
     }
 
     #[test]
+    fn a_torn_write_is_a_prefix_or_whole_blocks_each_landed_or_zero() {
+        const N: usize = 3 * 4096;
+        let data: Vec<u8> = (0..N).map(|i| (i / 4096 + 1) as u8).collect();
+        let (mut prefix, mut gap, mut whole) = (false, false, false);
+        for seed in 0..200 {
+            let mut d = SimDisk::new();
+            d.create(1).unwrap();
+            d.write_at(1, 0, &[9; 8]).unwrap();
+            d.write_at(1, 8, &data).unwrap();
+            d.crash(&mut Entropy::new(seed));
+            let c = d.contents(1).unwrap();
+            if c.len() <= 8 {
+                // Only the first write: a prefix of it, or its block lost to zeros.
+                assert!(c.iter().all(|&b| b == 9) || c.iter().all(|&b| b == 0));
+                continue;
+            }
+            // The first write, kept before the last, is whole.
+            assert_eq!(&c[..8], &[9; 8]);
+            let rest = &c[8..];
+            if rest.len() < N {
+                assert_eq!(rest, &data[..rest.len()], "a torn length keeps a prefix");
+                prefix |= !rest.len().is_multiple_of(4096);
+                continue;
+            }
+            assert_eq!(rest.len(), N);
+            let blocks: Vec<bool> = rest
+                .chunks(4096)
+                .zip(data.chunks(4096))
+                .map(|(got, want)| {
+                    assert!(got == want || got.iter().all(|&b| b == 0), "seed {seed}");
+                    got == want
+                })
+                .collect();
+            gap |= blocks.windows(2).any(|w| !w[0] && w[1]);
+            whole |= blocks.iter().all(|&b| b);
+        }
+        assert!(prefix && gap && whole, "{prefix} {gap} {whole}");
+    }
+
+    #[test]
+    fn a_flipped_bit_flips_back() {
+        let mut d = SimDisk::new();
+        d.create(1).unwrap();
+        d.write_at(1, 0, &[0b1010_1010]).unwrap();
+        d.flip(1, 0, 0);
+        assert_eq!(d.contents(1).unwrap()[0], 0b1010_1011);
+        d.flip(1, 0, 0);
+        assert_eq!(d.contents(1).unwrap()[0], 0b1010_1010);
+    }
+
+    #[test]
     fn rewrites_failures_flips_and_stats() {
         let mut d = SimDisk::new();
         d.create(7).unwrap();

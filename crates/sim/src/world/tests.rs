@@ -102,6 +102,12 @@ fn cut_crash_and_loss_drop_messages() {
     assert!(w.trace().lines().iter().any(|l| l.contains(" cut ")));
 
     let mut w = world(3, Config::new(2));
+    w.cut(0, 1);
+    w.heal();
+    w.run_until(SimTime::from_nanos(1_000_000));
+    assert_eq!(w.node(1).got.len(), 3, "a healed link delivers");
+
+    let mut w = world(3, Config::new(2));
     w.crash(1);
     w.run_until(SimTime::from_nanos(1_000_000));
     assert!(w.node(1).got.is_empty());
