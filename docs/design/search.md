@@ -1,8 +1,8 @@
 # Vector and full-text search over transactional rows
 
-**Status:** v0.1, 2026-12-22. Decisions: [OQ-63](../decisions.md#oq-63-vector-and-full-text-indexes)
+**Status:** v0.2, 2026-12-22 (§5: realtime's buffers under `lucene-mvcc`, plan to the full feature set). Decisions: [OQ-63](../decisions.md#oq-63-vector-and-full-text-indexes)
 and [OQ-64](../decisions.md#oq-64-pscale-depends-on-lucene-rust-for-search). Requirements: FR-Q9, FR-I3,
-FR-I4, FR-I6, FR-I7 (v1.x, milestone M10). Evidence:
+FR-I4, FR-I6, FR-I7, FR-I8 (v1.x, milestone M10). Evidence:
 [research/search-vector-and-fulltext.md](../research/search-vector-and-fulltext.md).
 
 A search index answers "which rows best match this text or vector". pscale keeps it as **derived
@@ -18,6 +18,8 @@ sees, the transaction's own writes included.
 | `body <@> 'words'` with `ORDER BY … LIMIT` | `USING bm25` | BM25 top k, phrases included. The operator follows pg_textsearch |
 | `<->`, `<#>`, `<=>` on `vector` | `USING hnsw`, `USING ivfflat` | pgvector's syntax and operators. Both build centroids (§4), with a notice for `hnsw`. `<+>` (L1) scans exactly until lucene-rust has it |
 | hybrid | both | two top-k scans fused in SQL; no new syntax |
+| `ORDER BY` a column, `count`, `GROUP BY` over a search | `gin`, `bm25` | the same answers as from the rows; the index gives them where that is cheaper (FR-I8) |
+| `ts_headline` | — | Postgres's, from the row's text |
 
 Text is analysed by pscale's port of Postgres's parser and dictionaries, never by Lucene's analyzers,
 so an index and an unindexed `to_tsvector` always agree.
@@ -176,20 +178,29 @@ No plan returns fewer rows than exist without having scanned to the end.
 - **Panics** stay in the statement or the build job (OQ-38). A broken index is marked invalid and
   rebuilt; rows and commits go on.
 
-**Still missing in `lucene-mvcc`,** in the order M10 needs them:
-1. merging sealed segments under a horizon, with IVF rebuilt from the merged clusters;
-2. sealing up to a given log position while later commits go on, and attaching a segment another node
-   sealed in place of the buffer it covers;
-3. opening a segment without reading each document's timestamps or looking up each ended key, and
-   timestamps held compactly in RAM (today 8 bytes a document);
-4. a seal that does not hold every document in RAM twice;
-5. ending a version in a sealed segment without a key lookup in each segment (a filter per segment);
-6. the newest begin timestamp among matches, for uncertainty restarts;
-7. points and term expansion over the buffer, for in-index range filters and prefix queries; L1;
-8. attaching a backfilled segment under commits already applied: a change to a key the index does not
-   know yet keeps its end, and attaching applies it;
-9. masking a segment by key range after a split;
-10. the storage adapter above.
+**Buffers.** `lucene-mvcc` decides what a snapshot sees; the structures that hold unsealed rows come from
+lucene-rust's realtime search (OQ-64), which already feeds sorting, aggregations, points and patterns. Two
+snapshots at one timestamp score buffered rows alike; after a seal or merge, or on another
+replica, scores may differ, since a sealed segment counts its dead versions. An open snapshot repeats
+its text scores and order, so a transaction that needs that holds one snapshot.
+
+**Plan,** one or more pull requests a row, in lucene-rust unless said. Each builds and tests
+opensearch-serverless against the branch before it merges. M10 needs rows 1 to 6; rows 7 to 9 follow.
+
+| # | Adds | Proof |
+|---|---|---|
+| 1 | `VersionBuffer`, additive in `lucene-index` | reads equal a live writer's over random documents; no existing function body changes |
+| 2 | `lucene-mvcc` on it, with any postings cache it needs; a seal that skips dead versions and does not hold every document in RAM twice | the model test unchanged; scores equal today's buffer; before that buffer goes, heap, open and search with exact statistics within OQ-64's bounds |
+| 3 | merges of sealed segments under a horizon, with IVF rebuilt from the merged clusters | the model test with random merges and old snapshots; a peak-memory bound; recall target after merges |
+| 4 | sealing up to a log position while later commits go on; attaching a segment another node sealed in place of the buffer it covers; opening one without reading each document's timestamps or looking up each ended key; compact timestamps in RAM | the model test with handovers; bytes read at open |
+| 5 | points, ranges, prefix, wildcard and regexp over the buffer; L1 | cases in the model test replace today's refusals |
+| 6 | a key filter per segment; the newest begin timestamp among matches, for uncertainty restarts; attaching a backfilled segment under commits already applied (a change to a key the index does not know yet keeps its end, and attaching applies it); masking by key range after a split; in `pscale-search`, the storage adapter | §7's oracle |
+| 7 | cached column chunks over the buffer; a snapshot gives readers and masks | columns equal a sealed index's |
+| 8 | sorting; aggregations, put together in `pscale-search` | equal to a sort of the visible rows, ties included, and to aggregates over them |
+| 9 | highlighting, in `pscale-search`, from the fetched row's text | `ts_headline` equals Postgres 17's; never text of a hidden version |
+
+SQL reaches sorting and aggregations through the executor; the index answers them only where the planner
+finds it cheaper than fetching the rows.
 
 ## 6. Compared with the systems studied
 

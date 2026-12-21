@@ -63,13 +63,47 @@ buffer must itself be an index.
 
 - Phrases, block-max pruning, HNSW, IVF with one ranged read per cluster and BM25 are there; its
   buffer is searchable before a flush `[code]`.
-- Its reader model is Lucene's: a refresh makes everything so far visible to everyone. It has no
-  commit timestamp, no snapshot in the past and no read-your-own-writes per transaction `[code]`.
+- It has two reader models. A refresh, as Lucene's, makes everything so far visible to everyone.
+  **Realtime search** (`concurrent_writer/live.rs`, its `docs/realtime-search.md`) opens a *live view*
+  over the writer's buffers with no refresh, and runs aggregations, sorting, points, patterns, HNSW
+  and IVF over it. A view is fixed at the moment it opens: there is no commit timestamp, no view of the
+  past, no all-or-nothing multi-row commit and no private uncommitted writes `[code]`.
 - **Added for pscale:** the crate `lucene-mvcc` ([PR 928](https://github.com/huyz0/lucene-rust/pull/928),
-  open on 2026-12-22). A document is a version visible from its begin to its end timestamp; commits
+  in review on 2026-12-22). A document is a version visible from its begin to its end timestamp; commits
   are atomic, snapshots repeatable, and a transaction's own writes overlay its snapshot. No other
   crate changed, so opensearch-serverless, which pins lucene-rust by revision, is unaffected.
 - **Measured** in its benchmark on a 4-core cloud VM, 20,000 rows of 50 tokens or 128 dimensions,
   provisional: a one-row commit about 6 µs, commit plus a snapshot that sees it about 10 µs; top 10 of a
   three-term query 65 µs in the buffer and 14 µs sealed; 10 nearest vectors 852 µs scanned, 81 µs through the buffer's graph.
   These numbers are not comparable with the vendors' above: other data, scale and hardware.
+
+### Realtime search, or a crate of its own?
+
+**Asked by Huy (2026-12-21).** Measured `[code]` on a 4-core cloud VM, one writer, 50-token rows,
+100,000 rows plus 10,000 updates, nothing flushed; each search follows a one-row commit and sees it.
+Median µs. *Versions over realtime's buffers* is a prototype: the writer only appends, and
+`lucene-mvcc`-style timestamps decide what a view shows.
+
+| | `lucene-mvcc` | Realtime search | Versions over realtime's buffers |
+|---|---|---|---|
+| Heap per version | 2,987 B | 563 B | 344 B |
+| Commit one row | 4.7 | 3.9 | 3.4 |
+| Open a snapshot or view | 1 | 6,100 to 6,300 | 160 to 180 |
+| Then search: rare / common / three terms | 175 / 1,116 / 325 | 102 / 335 / 165 | 65 / 306 / 134 |
+| Repeat the search | 169 / 1,111 / 319 | 23 / 250 / 69 | 21 / 244 / 72 |
+| Open and search without the chunk cache | as above | 6,534 / 7,377 / 6,537 | 345 / 1,207 / 548 |
+
+Read it with care:
+- **Memory is the clear result,** about 8×: `lucene-mvcc` keeps each analysed document and one list
+  per term. The prototype lacks per-row statistics, so a real one will take somewhat more.
+- **The search gain comes from the chunk cache** in `lucene-engine`, which `lucene-mvcc`
+  should not depend on: it brings scripting and analysis crates. Without it the prototype is no faster than `lucene-mvcc`.
+- **Realtime's slow open is its worst case:** it grows with updates since the last flush, and nothing
+  was flushed.
+- With 60,000 updates to 100 of 20,000 rows, a rare term costs 94 µs in `lucene-mvcc` and 177 in the
+  prototype, so realtime's buffers do not win everywhere.
+- The two matched the same rows in 18 checks (three queries, six timestamps, old ones included).
+  Scores were not compared: the prototype's statistics count dead versions.
+- opensearch-serverless was built and its whole suite run against the PR's branch: 3 tests of about
+  12,800 failed, two because the run lacked features they need and one timing test. All three pass
+  with its gate's features.

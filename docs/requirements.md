@@ -1,6 +1,6 @@
 # pscale: requirements
 
-**Status:** v1.6, 2026-12-22 (FR-I6 and FR-I7, OQ-63). v1.5, 2026-12-22 (FR-V5 and FR-V6). v1.4, 2026-12-21 (§2.14 and §3.10, volume mode, OQ-59 to OQ-62). v1.3, 2026-12-20 (NFR-X8 added and NFR-X4 made concrete, OQ-42). This is the full list of what pscale must do (functional) and how
+**Status:** v1.7, 2026-12-22 (FR-I8, OQ-64). v1.6, 2026-12-22 (FR-I6 and FR-I7, OQ-63). v1.5, 2026-12-22 (FR-V5 and FR-V6). v1.4, 2026-12-21 (§2.14 and §3.10, volume mode, OQ-59 to OQ-62). v1.3, 2026-12-20 (NFR-X8 added and NFR-X4 made concrete, OQ-42). This is the full list of what pscale must do (functional) and how
 well it must do it (non-functional). Each requirement has a priority, a comparison with the
 field, and the check that proves it. v1.0 was reviewed by two independent reviewers, one on
 Postgres compatibility and one on systems feasibility. Their 58 findings were decided and folded
@@ -167,6 +167,7 @@ cheap, and cuts the second.
 | FR-I5 | GiST, SP-GiST, exclusion constraints | v2 | cut almost everywhere | — |
 | FR-I6 | BM25 index (`USING bm25`, `<@>`): ranked top k with phrases and in-index filters, which also makes hybrid text and vector queries plain SQL (OQ-63) | v1.x | Neon, ParadeDB and pg_textsearch have one | M10: matching rows equal a sequential scan's under random histories; top 100 and scores equal a reference BM25 on a merged index; warm top 10 ≥ 1× Postgres 17's GIN plus `ts_rank` per core |
 | FR-I7 | A search on any index sees exactly its snapshot: every commit at or below it, the transaction's own writes, nothing rolled back. No asynchronous mode (OQ-63) | v1.x | seekdb's default is briefly stale | M10: random transactions (prepared ones included), seals, merges, crashes and handovers against a sequential scan at the same snapshot |
+| FR-I8 | A search can be sorted by a column, counted, grouped and highlighted (`ts_headline`), with the same answers as from the rows; the index gives sorting and aggregates itself where that is cheaper (OQ-64) | v1.x | OpenSearch and ParadeDB answer these from the index | After M10: random queries equal the same queries over a sequential scan; `ts_headline` equals Postgres 17's |
 
 ### 2.7 Transactions and concurrency (FR-X)
 
