@@ -1949,9 +1949,10 @@ a statement run, and how is the catalog stored and kept consistent with concurre
   replaces the table's row with a marker kept until the storage below has reclaimed its rows, and
   the highest marker stays, so an id is never reused. `DROP INDEX` is refused for now: it must first
   carry the index's predicate locks to the table, as `index_drop` does.
-- **DDL against writers:** a writing statement locks two keys of its table shared, its existence and
-  its shape. A table gone reports `42P01`, indexes added are maintained; it never fails with `40001`
-  for DDL. `CREATE INDEX` locks the shape exclusively, `DROP TABLE` both. These locks ignore the
+- **DDL against writers:** a writing statement locks its table's key `SHARE`. A table gone reports
+  `42P01`, indexes added are maintained; it never fails with `40001` for DDL. `CREATE INDEX` takes
+  `NO KEY UPDATE` (so two on one table run one after the other, where Postgres runs both), `DROP
+  TABLE` takes `UPDATE`. These locks ignore the
   snapshot and queue in arrival order, as `LockAcquire`'s wait mask does, so a stream of writers
   cannot starve DDL; a transaction that already holds the key goes ahead of the queue, as in
   `ProcSleep`, and the deadlock check follows the queue's edges.

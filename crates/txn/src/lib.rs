@@ -20,7 +20,7 @@ use std::time::Duration;
 
 use pscale_clock::Timestamp;
 
-pub use engine::{Commit, Engine, LatestReader, RowLock, Settings};
+pub use engine::{Commit, Current, Engine, Insert, LatestReader, RowLock, Settings, View};
 pub use error::TxnError;
 pub use lock::{LockMode, WaitPolicy};
 pub use record::RecordError;

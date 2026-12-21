@@ -41,7 +41,7 @@ impl Engine {
         }
         let txn = self.txns.get_mut(&id).expect("active");
         if let Some((k, _)) = txn.waiting.take() {
-            self.locks.dequeue(&k, id);
+            self.locks.dequeue(&k, id, &mut self.woken);
         }
         let iso = txn.opts.isolation;
         let mut outcome = RowLock::Locked;
@@ -61,6 +61,12 @@ impl Engine {
         if outcome == RowLock::Deleted {
             return Ok(Step::Done(outcome));
         }
+        self.hold(id, key, mode)?;
+        Ok(Step::Done(outcome))
+    }
+
+    /// Grants `mode` on `key` to `id`, which nothing blocks, and charges it.
+    pub(super) fn hold(&mut self, id: TxnId, key: &[u8], mode: LockMode) -> Result<(), TxnError> {
         let txn = self.txns.get_mut(&id).expect("active");
         self.locks.grant(key, id, mode, txn.depth);
         if !txn.locked.contains(key) {
@@ -70,7 +76,7 @@ impl Engine {
                 return Err(self.fail(id, TxnError::WriteSetTooLarge));
             }
         }
-        Ok(Step::Done(outcome))
+        Ok(())
     }
 
     /// Writes `key` (`None` deletes) under a row lock: `FOR UPDATE` strength
@@ -99,6 +105,17 @@ impl Engine {
             Step::Wait(w) => return Ok(Step::Wait(w)),
             Step::Done(_) => {}
         }
+        self.put(id, key, value)?;
+        Ok(Step::Done(()))
+    }
+
+    /// Buffers a write whose conflicts are decided, with SSI's edges from its readers.
+    pub(super) fn put(
+        &mut self,
+        id: TxnId,
+        key: &[u8],
+        value: Option<&[u8]>,
+    ) -> Result<(), TxnError> {
         let txn = self.txns.get_mut(&id).expect("active");
         let first = txn.writes.get(key).is_none();
         txn.writes.put(key, value);
@@ -110,15 +127,16 @@ impl Engine {
         }
         if self.is_serializable(id) {
             self.ssi.note_write(id);
-            let pairs: Vec<(TxnId, TxnId)> = self
-                .ssi
-                .readers_of(key)
-                .into_iter()
-                .map(|r| (r, id))
-                .collect();
-            self.edges(id, &pairs)?;
+            self.conflict_in(id, key)?;
         }
-        Ok(Step::Done(()))
+        Ok(())
+    }
+
+    /// SSI's edges to serializable `id` from every reader of `key`.
+    pub(super) fn conflict_in(&mut self, id: TxnId, key: &[u8]) -> Result<(), TxnError> {
+        let readers = self.ssi.readers_of(key);
+        let pairs: Vec<(TxnId, TxnId)> = readers.into_iter().map(|r| (r, id)).collect();
+        self.edges(id, &pairs)
     }
 
     /// `SAVEPOINT`: returns its handle.
@@ -159,6 +177,10 @@ impl Engine {
         };
         let (depth, len) = txn.savepoints[pos];
         let dropped = txn.writes.truncate(len);
+        let kept = txn.moves.partition_point(|(at, _, _)| *at <= len);
+        for (_, old, new) in txn.moves.drain(kept..) {
+            txn.lock_bytes -= super::row::move_bytes(&old, &new);
+        }
         let locked: Vec<Box<[u8]>> = txn.locked.iter().cloned().collect();
         for key in &locked {
             self.locks.release(key, id, Some(depth), &mut self.woken);

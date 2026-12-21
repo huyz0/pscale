@@ -44,8 +44,30 @@ pub enum WaitPolicy {
 struct KeyLocks {
     /// (holder, mode, savepoint depth at which it was taken)
     held: Vec<(TxnId, LockMode, u32)>,
-    /// Waiters in arrival order.
+    /// Waiters in arrival order; a release empties it and each woken one queues again.
     waiting: Vec<TxnId>,
+    /// Waiters of a queued (object) lock in arrival order; each stays until granted or gone,
+    /// so a later request cannot pass it.
+    queue: Vec<(TxnId, LockMode)>,
+}
+
+impl KeyLocks {
+    fn is_empty(&self) -> bool {
+        self.held.is_empty() && self.waiting.is_empty() && self.queue.is_empty()
+    }
+}
+
+impl KeyLocks {
+    /// The waiters `txn` may not pass: those queued before it whose mode conflicts with
+    /// `mode`, none if it already holds the key.
+    fn ahead(&self, txn: TxnId, mode: LockMode) -> impl Iterator<Item = TxnId> + '_ {
+        let holds = self.held.iter().any(|(t, _, _)| *t == txn);
+        self.queue
+            .iter()
+            .take_while(move |(t, _)| *t != txn && !holds)
+            .filter(move |(_, m)| m.conflicts(mode))
+            .map(|(t, _)| *t)
+    }
 }
 
 /// The lock table of one leader.
@@ -65,20 +87,38 @@ impl LockTable {
             .map(|(t, _, _)| *t)
     }
 
-    /// Every other transaction holding a mode that conflicts with what
-    /// `txn` waits for on `key`.
+    /// What a queued request waits for: a conflicting holder, or an earlier waiter it
+    /// conflicts with. A transaction that already holds the key passes the queue, as in
+    /// Postgres's `ProcSleep`: those waiters wait for it anyway.
+    pub(crate) fn queued_blocker(&self, key: &[u8], txn: TxnId, mode: LockMode) -> Option<TxnId> {
+        self.blocker(key, txn, mode)
+            .or_else(|| self.keys.get(key)?.ahead(txn, mode).next())
+    }
+
+    /// Puts `txn` in the queue of a queued lock, where it keeps its place across retries.
+    pub(crate) fn enqueue_mode(&mut self, key: &[u8], txn: TxnId, mode: LockMode) {
+        let locks = self.keys.entry(Box::from(key)).or_default();
+        if !locks.queue.iter().any(|(t, _)| *t == txn) {
+            locks.queue.push((txn, mode));
+        }
+    }
+
+    /// Every other transaction `txn` waits for on `key` in `mode`: conflicting holders, and in
+    /// a queued lock the conflicting waiters ahead of it.
     pub(crate) fn blockers<'a>(
         &'a self,
         key: &[u8],
         txn: TxnId,
         mode: LockMode,
     ) -> impl Iterator<Item = TxnId> + 'a {
-        self.keys
-            .get(key)
-            .into_iter()
-            .flat_map(|l| l.held.iter())
-            .filter(move |(t, m, _)| *t != txn && m.conflicts(mode))
-            .map(|(t, _, _)| *t)
+        self.keys.get(key).into_iter().flat_map(move |l| {
+            let queued = l.queue.iter().any(|(t, _)| *t == txn);
+            l.held
+                .iter()
+                .filter(move |(t, m, _)| *t != txn && m.conflicts(mode))
+                .map(|(t, _, _)| *t)
+                .chain(l.ahead(txn, mode).filter(move |_| queued))
+        })
     }
 
     /// Grants `mode` to `txn`; the caller checked [`LockTable::blocker`].
@@ -104,11 +144,16 @@ impl LockTable {
         }
     }
 
-    /// Removes `txn` from `key`'s queue.
-    pub(crate) fn dequeue(&mut self, key: &[u8], txn: TxnId) {
+    /// Removes `txn` from `key`'s queue; whoever waited behind it in a queued lock is
+    /// appended to `woken`.
+    pub(crate) fn dequeue(&mut self, key: &[u8], txn: TxnId, woken: &mut Vec<TxnId>) {
         if let Some(locks) = self.keys.get_mut(key) {
             locks.waiting.retain(|t| *t != txn);
-            if locks.held.is_empty() && locks.waiting.is_empty() {
+            if let Some(at) = locks.queue.iter().position(|(t, _)| *t == txn) {
+                locks.queue.remove(at);
+                woken.extend(locks.queue[at..].iter().map(|(t, _)| *t));
+            }
+            if locks.is_empty() {
                 self.keys.remove(key);
             }
         }
@@ -132,8 +177,9 @@ impl LockTable {
             .retain(|(t, _, d)| *t != txn || above.is_some_and(|a| *d <= a));
         if locks.held.len() != before {
             woken.append(&mut locks.waiting);
+            woken.extend(locks.queue.iter().map(|(t, _)| *t));
         }
-        if locks.held.is_empty() && locks.waiting.is_empty() {
+        if locks.is_empty() {
             self.keys.remove(key);
         }
     }
@@ -212,7 +258,7 @@ mod tests {
         assert!(!t.holds(b"k", 1));
         assert_eq!(t.len(), 0);
         t.release(b"absent", 1, None, &mut woken);
-        t.dequeue(b"absent", 1);
+        t.dequeue(b"absent", 1, &mut woken);
     }
 
     #[test]
@@ -221,7 +267,7 @@ mod tests {
         t.enqueue(b"k", 3);
         t.enqueue(b"k", 3);
         assert_eq!(t.keys[&b"k"[..]].waiting, vec![3]);
-        t.dequeue(b"k", 3);
+        t.dequeue(b"k", 3, &mut Vec::new());
         assert_eq!(t.len(), 0);
         assert_eq!(t.blockers(b"none", 1, Update).count(), 0);
     }

@@ -18,10 +18,18 @@ pub(crate) enum State {
     Committing(CommitRecord),
 }
 
-/// Writes in order, so a savepoint is a length to truncate to.
+/// One buffered write, and the key's write before it.
+#[derive(Debug)]
+struct Logged {
+    write: Write,
+    prev: Option<usize>,
+}
+
+/// Writes in order, so a savepoint is a length to truncate to and a statement's view of its own
+/// transaction is a length to read below.
 #[derive(Debug, Default)]
 pub(crate) struct WriteSet {
-    log: Vec<Write>,
+    log: Vec<Logged>,
     latest: BTreeMap<Box<[u8]>, usize>,
     bytes: usize,
 }
@@ -29,13 +37,30 @@ pub(crate) struct WriteSet {
 impl WriteSet {
     pub(crate) fn put(&mut self, key: &[u8], value: Option<&[u8]>) {
         self.bytes += WRITE_OVERHEAD + key.len() + value.map_or(0, <[u8]>::len);
-        self.latest.insert(Box::from(key), self.log.len());
-        self.log.push((Box::from(key), value.map(Box::from)));
+        let prev = self.latest.insert(Box::from(key), self.log.len());
+        self.log.push(Logged {
+            write: (Box::from(key), value.map(Box::from)),
+            prev,
+        });
     }
 
     /// The buffered write of `key`: `Some(None)` is a delete.
     pub(crate) fn get(&self, key: &[u8]) -> Option<Option<&[u8]>> {
-        self.latest.get(key).map(|&i| self.log[i].1.as_deref())
+        self.get_at(key, usize::MAX)
+    }
+
+    /// The buffered write of `key` among the first `mark` writes.
+    pub(crate) fn get_at(&self, key: &[u8], mark: usize) -> Option<Option<&[u8]>> {
+        let i = self.below(*self.latest.get(key)?, mark)?;
+        Some(self.log[i].write.1.as_deref())
+    }
+
+    /// The write of the key of write `i` that is newest among the first `mark`.
+    fn below(&self, mut i: usize, mark: usize) -> Option<usize> {
+        while i >= mark {
+            i = self.log[i].prev?;
+        }
+        Some(i)
     }
 
     pub(crate) fn len(&self) -> usize {
@@ -50,11 +75,12 @@ impl WriteSet {
         self.bytes
     }
 
-    /// Keys written, in key order, with their latest value.
+    /// Keys written, in key order, with their latest value among the first `mark` writes.
     pub(crate) fn range<'a>(
         &'a self,
         start: std::ops::Bound<&[u8]>,
         end: std::ops::Bound<&[u8]>,
+        mark: usize,
     ) -> impl Iterator<Item = (&'a [u8], Option<&'a [u8]>)> + 'a {
         let empty = crate::engine::is_empty_range(start, end);
         let none: &[u8] = &[];
@@ -68,15 +94,19 @@ impl WriteSet {
         };
         self.latest
             .range::<[u8], _>(bounds)
-            .map(|(k, &i)| (&**k, self.log[i].1.as_deref()))
+            .filter_map(move |(k, &i)| {
+                let i = self.below(i, mark)?;
+                Some((&**k, self.log[i].write.1.as_deref()))
+            })
     }
 
     /// Drops writes after the first `len`; returns the keys no longer written.
     pub(crate) fn truncate(&mut self, len: usize) -> Vec<Box<[u8]>> {
-        let dropped: BTreeSet<Box<[u8]>> = self.log.drain(len..).map(|(k, _)| k).collect();
+        let dropped: BTreeSet<Box<[u8]>> = self.log.drain(len..).map(|l| l.write.0).collect();
         self.latest.clear();
         self.bytes = 0;
-        for (i, (k, v)) in self.log.iter().enumerate() {
+        for (i, l) in self.log.iter().enumerate() {
+            let (k, v) = &l.write;
             self.bytes += WRITE_OVERHEAD + k.len() + v.as_ref().map_or(0, |b| b.len());
             self.latest.insert(k.clone(), i);
         }
@@ -93,10 +123,13 @@ impl WriteSet {
         } = self;
         latest
             .into_values()
-            .map(|i| std::mem::take(&mut log[i]))
+            .map(|i| std::mem::take(&mut log[i].write))
             .collect()
     }
 }
+
+/// A row given another key: the writes before the note, its old key and its new one.
+pub(crate) type Move = (usize, Box<[u8]>, Box<[u8]>);
 
 #[derive(Debug)]
 pub(crate) struct Txn {
@@ -113,6 +146,8 @@ pub(crate) struct Txn {
     /// Bytes charged for row locks, against `max_write_bytes` with the writes.
     pub(crate) lock_bytes: usize,
     pub(crate) waiting: Option<(Box<[u8]>, LockMode)>,
+    /// Rows this transaction gave another key.
+    pub(crate) moves: Vec<Move>,
 }
 
 impl Txn {
@@ -127,6 +162,7 @@ impl Txn {
             locked: BTreeSet::new(),
             lock_bytes: 0,
             waiting: None,
+            moves: Vec::new(),
         }
     }
 }
@@ -151,7 +187,27 @@ mod tests {
         assert_eq!(w.get(b"a"), Some(Some(&b"1"[..])));
         assert_eq!(w.get(b"b"), None);
         assert_eq!(w.bytes(), WRITE_OVERHEAD + 2);
-        assert_eq!(w.range(Unbounded, Unbounded).count(), 1);
+        assert_eq!(w.range(Unbounded, Unbounded, usize::MAX).count(), 1);
+    }
+
+    #[test]
+    fn a_mark_hides_later_writes() {
+        let mut w = WriteSet::default();
+        w.put(b"a", Some(b"1"));
+        w.put(b"a", Some(b"2"));
+        w.put(b"b", Some(b"3"));
+        w.put(b"a", None);
+        let at = |m: usize| {
+            (
+                w.get_at(b"a", m).map(|v| v.map(<[u8]>::to_vec)),
+                w.range(Unbounded, Unbounded, m).count(),
+            )
+        };
+        assert_eq!(at(0), (None, 0));
+        assert_eq!(at(1), (Some(Some(b"1".to_vec())), 1));
+        assert_eq!(at(2), (Some(Some(b"2".to_vec())), 1));
+        assert_eq!(at(3), (Some(Some(b"2".to_vec())), 2));
+        assert_eq!(at(4), (Some(None), 2));
     }
 
     #[test]

@@ -59,10 +59,15 @@ pub enum Commit {
 }
 
 mod log;
+mod object;
 mod read;
+mod row;
+mod view;
 mod write;
 
 pub use read::LatestReader;
+pub use row::{Current, Insert};
+pub use view::View;
 
 struct Now(SimTime);
 
@@ -88,6 +93,10 @@ pub struct Engine {
     /// Readers waiting for a committing writer, by writer.
     read_waits: BTreeMap<TxnId, Vec<TxnId>>,
     woken: Vec<TxnId>,
+    /// Rows moved to another key by commits some open transaction may not have seen.
+    moves: row::Moves,
+    /// Views kept beyond their statement, by snapshot ([`Engine::pin`]).
+    pins: BTreeMap<Timestamp, u32>,
 }
 
 impl Engine {
@@ -108,6 +117,8 @@ impl Engine {
             pending: BTreeMap::new(),
             read_waits: BTreeMap::new(),
             woken: Vec::new(),
+            moves: row::Moves::default(),
+            pins: BTreeMap::new(),
         }
     }
 
@@ -247,7 +258,7 @@ impl Engine {
         };
         txn.state = State::Failed;
         if let Some((key, _)) = txn.waiting.take() {
-            self.locks.dequeue(&key, id);
+            self.locks.dequeue(&key, id, &mut self.woken);
         }
         if let Some(pos) = txn.savepoints.len().checked_sub(1) {
             self.drop_after(id, pos);
@@ -265,11 +276,11 @@ impl Engine {
         };
         let locked = std::mem::take(&mut txn.locked);
         if let Some((key, _)) = txn.waiting.take() {
-            self.locks.dequeue(&key, id);
+            self.locks.dequeue(&key, id, &mut self.woken);
         }
         let written: Vec<Box<[u8]>> = txn
             .writes
-            .range(Bound::Unbounded, Bound::Unbounded)
+            .range(Bound::Unbounded, Bound::Unbounded, usize::MAX)
             .map(|(k, _)| Box::from(k))
             .collect();
         for key in &locked {
@@ -336,6 +347,7 @@ impl Engine {
         self.ssi.abort(id);
         self.txns.remove(&id);
         self.ssi.cleanup();
+        self.prune_moves();
         Ok(())
     }
 
@@ -363,6 +375,7 @@ impl Engine {
             self.release_all(id);
             self.txns.remove(&id);
             self.ssi.cleanup();
+            self.prune_moves();
             return Ok(Commit::Done(commit_ts));
         }
         let writes = std::mem::take(&mut txn.writes).into_writes();
@@ -397,6 +410,7 @@ impl Engine {
                 .expect("one leader issues increasing commit timestamps");
             self.unpend(key, id);
         }
+        self.record_moves(txn.moves, record.commit_ts);
         for key in &txn.locked {
             self.locks.release(key, id, None, &mut self.woken);
         }
