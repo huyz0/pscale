@@ -8,123 +8,26 @@
 //! itself. Every other code, class 22 included, must match here.
 
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 use std::io::Write as _;
-use std::path::{Path, PathBuf};
 
 /// The literal-conversion errors Postgres raises at parse analysis and pscale at execution
 /// start: invalid text representation, out of range, invalid datetime format, datetime field
 /// out of range.
 const DEFERRED: [&str; 4] = ["22P02", "22003", "22007", "22008"];
 
+/// Whether Postgres's error is one pscale raises at execution start: a [`DEFERRED`] code, or
+/// bytea's invalid hexadecimal input, which byteain reports as `22023`.
+fn deferred(code: &str, message: &str) -> bool {
+    DEFERRED.contains(&code) || (code == "22023" && message.starts_with("invalid hexadecimal"))
+}
+
 use pscale_sql::ir::{Expr, Rel};
-use pscale_sql::{Bound, MemCatalog, Settings, SqlError, Statement, bind_sql};
+use pscale_sql::{Bound, Settings, SqlError, Statement, bind_sql};
 use serde_json::Value;
 
-fn oracle_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/oracle")
-}
-
-/// One corpus section, as `scripts/pg-oracle.py` splits it.
-struct Section {
-    mode: String,
-    args: String,
-    body: String,
-}
-
-fn sections(text: &str) -> Vec<Section> {
-    let mut out = Vec::new();
-    for (i, part) in text.split("\n--#").enumerate() {
-        let part = part.trim_matches('\n');
-        if i == 0 && !text.starts_with("--#") {
-            out.push(Section {
-                mode: "setup".into(),
-                args: String::new(),
-                body: part.into(),
-            });
-            continue;
-        }
-        let part = if i == 0 { &part["--#".len()..] } else { part };
-        let (head, body) = part.split_once('\n').unwrap_or((part, ""));
-        let mut words = head.split_whitespace();
-        let mode = words.next().unwrap_or("rows").to_string();
-        let args = words.collect::<Vec<_>>().join(" ");
-        out.push(Section {
-            mode,
-            args,
-            body: body.trim().into(),
-        });
-    }
-    out
-}
-
-fn corpus_hash(secs: &[Section]) -> String {
-    let mut text = Vec::new();
-    for s in secs {
-        for part in [&s.mode, &s.args, &s.body] {
-            text.extend_from_slice(part.as_bytes());
-            text.push(0);
-        }
-    }
-    pscale_crypto::sha256(&text)
-        .iter()
-        .fold(String::new(), |mut h, b| {
-            let _ = write!(h, "{b:02x}");
-            h
-        })
-}
-
-/// A corpus, its schema and its fixture's cases, checked fresh.
-struct Corpus {
-    name: &'static str,
-    catalog: MemCatalog,
-    cases: Vec<Value>,
-}
-
-fn load(name: &'static str) -> Corpus {
-    let dir = oracle_dir();
-    let text = std::fs::read_to_string(dir.join(format!("{name}.sql"))).expect("corpus");
-    let fixture: Value = serde_json::from_str(
-        &std::fs::read_to_string(dir.join(format!("{name}.json"))).expect("fixture"),
-    )
-    .expect("fixture json");
-    let secs = sections(&text);
-    assert_eq!(
-        fixture["corpus_sha256"].as_str(),
-        Some(corpus_hash(&secs).as_str()),
-        "{name}.json is stale: run scripts/pg-oracle.py record against Postgres 17"
-    );
-    let version = fixture["server_version"].as_i64().unwrap_or(0);
-    assert!(
-        (170_000..180_000).contains(&version),
-        "{name}.json was recorded from Postgres {version}, not 17"
-    );
-    let mut catalog = MemCatalog::new();
-    for s in secs.iter().filter(|s| s.mode == "setup") {
-        catalog.apply_ddl(&s.body).expect("setup DDL");
-    }
-    let cases = fixture["cases"].as_array().expect("cases").clone();
-    let recorded: Vec<&Section> = secs
-        .iter()
-        .filter(|s| s.mode != "setup" && s.mode != "nosetup")
-        .collect();
-    assert_eq!(cases.len(), recorded.len(), "{name}: one case per section");
-    Corpus {
-        name,
-        catalog,
-        cases,
-    }
-}
-
-/// The features `differences.toml` lists.
-fn differences() -> BTreeMap<String, usize> {
-    let text =
-        std::fs::read_to_string(oracle_dir().join("differences.toml")).expect("differences.toml");
-    text.lines()
-        .filter_map(|l| l.trim().strip_prefix("feature = \""))
-        .map(|f| (f.trim_end_matches('"').to_string(), 0))
-        .collect()
-}
+#[path = "support/corpus.rs"]
+mod corpus;
+use corpus::{Corpus, differences, load, masks, oracle_dir, sections};
 
 /// What the tests saw, gathered across corpora so one run lists every mismatch.
 #[derive(Default)]
@@ -191,12 +94,17 @@ fn check_error(
     got: &SqlError,
     want: Option<(&str, &str, Option<u64>)>,
 ) {
-    let pg_rejects = want.is_some_and(|(code, _, _)| !DEFERRED.contains(&code));
-    if got.code.as_str() == "0A000" && !pg_rejects {
-        let feature = got
-            .message
-            .strip_suffix(" is not supported")
-            .unwrap_or(&got.message);
+    let feature = got
+        .message
+        .strip_suffix(" is not supported")
+        .unwrap_or(&got.message);
+    let masked = want.is_some_and(|(code, _, _)| {
+        masks()
+            .get(feature)
+            .is_some_and(|m| m.iter().any(|c| c == code))
+    });
+    let pg_rejects = want.is_some_and(|(code, m, _)| !deferred(code, m));
+    if got.code.as_str() == "0A000" && (!pg_rejects || masked) {
         *r.refused.entry(feature.to_string()).or_default() += 1;
         return;
     }
@@ -248,7 +156,7 @@ fn check_describe(r: &mut Report, c: &Corpus, case: &Value) {
         return;
     }
     match (bind(c, sql), want) {
-        (Ok(_), Some((code, _, _))) if DEFERRED.contains(&code) => r.deferred += 1,
+        (Ok(_), Some((code, m, _))) if deferred(code, m) => r.deferred += 1,
         (Ok(b), Some((code, m, _))) => r.fail(
             c.name,
             sql,
@@ -367,6 +275,30 @@ fn describe_oracle() {
     run(&["describe"], "describe oracle");
 }
 
+/// Postgres's own regression tests for parse analysis (`src/test/regress/sql`), ported by
+/// `scripts/pg-oracle.py regress`: every query statement described as Postgres 17 does, or
+/// refused as `differences.toml` lists.
+#[test]
+fn regress_oracle() {
+    let names = regress_names();
+    assert!(names.len() >= 30, "regress corpora missing");
+    run(&names, "regress oracle");
+}
+
+/// The corpora under `regress/`, by name.
+fn regress_names() -> Vec<&'static str> {
+    let mut names: Vec<&'static str> = std::fs::read_dir(oracle_dir().join("regress"))
+        .expect("regress corpora")
+        .filter_map(|e| {
+            let name = e.ok()?.file_name().into_string().ok()?;
+            let stem = name.strip_suffix(".sql")?;
+            Some(&*Box::leak(format!("regress/{stem}").into_boxed_str()))
+        })
+        .collect();
+    names.sort_unstable();
+    names
+}
+
 /// AC-30, AC-33 and AC-34: SQLSTATE and message equal Postgres 17's; syntax errors at the same
 /// position.
 #[test]
@@ -385,7 +317,9 @@ fn operator_oracle() {
 #[test]
 fn every_difference_row_is_met() {
     let mut r = Report::default();
-    for name in ["describe", "errors", "operators"] {
+    let mut names = vec!["describe", "errors", "operators"];
+    names.extend(regress_names());
+    for name in names {
         let c = load(name);
         for case in &c.cases {
             let sql = case["sql"].as_str().unwrap_or_default();

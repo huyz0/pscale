@@ -1,0 +1,18 @@
+{"server_version": 170012, "corpus_sha256": "e303c81fcbbd6837ddcd27c9994e16260d9179799bc300c704cf65abc2426a48", "cases": [
+{"mode": "describe", "sql": "INSERT INTO DISTTABLE VALUES(1)", "describe": {"columns": [], "params": []}},
+{"mode": "describe", "sql": "INSERT INTO DISTTABLE VALUES(2)", "describe": {"columns": [], "params": []}},
+{"mode": "describe", "sql": "INSERT INTO DISTTABLE VALUES(3)", "describe": {"columns": [], "params": []}},
+{"mode": "describe", "sql": "INSERT INTO DISTTABLE VALUES(NULL)", "describe": {"columns": [], "params": []}},
+{"mode": "describe", "sql": "SELECT f1, f1 IS DISTINCT FROM 2 as \"not 2\" FROM disttable", "describe": {"columns": [["f1", 23, -1], ["not 2", 16, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT f1, f1 IS DISTINCT FROM NULL as \"not null\" FROM disttable", "describe": {"columns": [["f1", 23, -1], ["not null", 16, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT f1, f1 IS DISTINCT FROM f1 as \"false\" FROM disttable", "describe": {"columns": [["f1", 23, -1], ["false", 16, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT f1, f1 IS DISTINCT FROM f1+1 as \"not null\" FROM disttable", "describe": {"columns": [["f1", 23, -1], ["not null", 16, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT 1 IS DISTINCT FROM 2 as \"yes\"", "describe": {"columns": [["yes", 16, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT 2 IS DISTINCT FROM 2 as \"no\"", "describe": {"columns": [["no", 16, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT 2 IS DISTINCT FROM null as \"yes\"", "describe": {"columns": [["yes", 16, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT null IS DISTINCT FROM null as \"no\"", "describe": {"columns": [["no", 16, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT 1 IS NOT DISTINCT FROM 2 as \"no\"", "describe": {"columns": [["no", 16, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT 2 IS NOT DISTINCT FROM 2 as \"yes\"", "describe": {"columns": [["yes", 16, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT 2 IS NOT DISTINCT FROM null as \"no\"", "describe": {"columns": [["no", 16, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT null IS NOT DISTINCT FROM null as \"yes\"", "describe": {"columns": [["yes", 16, -1]], "params": []}}
+]}

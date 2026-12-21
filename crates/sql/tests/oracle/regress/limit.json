@@ -1,0 +1,9 @@
+{"server_version": 170012, "corpus_sha256": "25533738f46350c63529ef26b4f04e24e3ea9d76bb25cd5856728d990c87ad96", "cases": [
+{"mode": "describe", "sql": "select * from int8_tbl limit (case when random() < 0.5 then null::bigint end)", "describe": {"columns": [["q1", 20, -1], ["q2", 20, -1]], "params": []}},
+{"mode": "describe", "sql": "select * from int8_tbl offset (case when random() < 0.5 then null::bigint end)", "describe": {"columns": [["q1", 20, -1], ["q2", 20, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT\n  (SELECT n\n     FROM (VALUES (1)) AS x,\n          (SELECT n FROM generate_series(1,10) AS n\n             ORDER BY n LIMIT 1 OFFSET s-1) AS y) AS z\n  FROM generate_series(1,10) AS s", "describe": {"columns": [["z", 23, -1]], "params": []}},
+{"mode": "describe", "sql": "select generate_series(0,2) as s1, generate_series((random()*.1)::int,2) as s2", "describe": {"columns": [["s1", 23, -1], ["s2", 23, -1]], "params": []}},
+{"mode": "describe", "sql": "select generate_series(0,2) as s1, generate_series((random()*.1)::int,2) as s2\norder by s2 desc", "describe": {"columns": [["s1", 23, -1], ["s2", 23, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT  thousand\n\t\tFROM onek WHERE thousand < 5\n\t\tORDER BY thousand FETCH FIRST 1 ROW WITH TIES FOR UPDATE SKIP LOCKED", "error": {"code": "42601", "message": "SKIP LOCKED and WITH TIES options cannot be used together", "position": null}},
+{"mode": "describe", "sql": "SELECT ''::text AS two, unique1, unique2, stringu1\n\t\tFROM onek WHERE unique1 > 50\n\t\tFETCH FIRST 2 ROW WITH TIES", "error": {"code": "42601", "message": "WITH TIES cannot be specified without ORDER BY clause", "position": null}}
+]}

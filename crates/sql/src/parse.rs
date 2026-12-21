@@ -6,10 +6,13 @@ use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ffi;
 
 /// The SQLSTATE of a message the grammar raised: `42601` unless the grammar's `ereport`
-/// gives another code for that message (`scan.l`, `gram.y`).
-fn grammar_code(message: &str) -> SqlState {
+/// gives another code for that message (`scan.l`, `gram.y`). `parser.c` raises the scanner's
+/// Unicode messages as `42601`, so `22025` is only the scanner's.
+fn grammar_code(message: &str, from_scanner: bool) -> SqlState {
+    if from_scanner && message == "invalid Unicode escape" {
+        return SqlState(*b"22025");
+    }
     const OTHER: &[(&str, &[u8; 5])] = &[
-        ("invalid Unicode escape", b"22025"),
         (
             "unsafe use of string constant with Unicode escapes",
             b"0A000",
@@ -39,7 +42,7 @@ pub fn parse(sql: &str, standard_conforming_strings: bool) -> SqlResult<Vec<RawS
         Ok(r) => Ok(r.stmts),
         Err(e) if e.too_deep => Err(SqlError::stack_depth()),
         Err(e) => Err(SqlError {
-            code: grammar_code(&e.message),
+            code: grammar_code(&e.message, e.from_scanner),
             position: u32::try_from(e.cursorpos).ok().filter(|p| *p > 0),
             message: e.message,
             detail: None,
@@ -60,7 +63,7 @@ mod tests {
         assert_eq!(e.position, Some(1));
         assert_eq!(parse("SELECT 1; SELECT 2", true).unwrap().len(), 2);
         assert_eq!(
-            grammar_code("frame start cannot be UNBOUNDED FOLLOWING"),
+            grammar_code("frame start cannot be UNBOUNDED FOLLOWING", false),
             SqlState(*b"42P20")
         );
     }

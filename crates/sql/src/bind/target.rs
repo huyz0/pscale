@@ -324,8 +324,16 @@ impl Binder<'_> {
         // transformLimitClause coerces first, then refuses variables.
         let e = self.coerce_to(e, SqlType::new(INT8), what, location(n))?;
         if !e.is_constant() || matches!(e, Expr::Subquery { .. }) {
+            // Only this query level's columns (contain_vars_of_level 0): an outer one is a
+            // parameter of the subquery.
+            let local: Vec<_> = self
+                .scope()
+                .items
+                .iter()
+                .flat_map(|i| i.cols.iter().map(|c| c.id))
+                .collect();
             let mut has_col = false;
-            e.visit(&mut |x| has_col |= matches!(x, Expr::Col { .. }));
+            e.visit(&mut |x| has_col |= matches!(x, Expr::Col { id, .. } if local.contains(id)));
             if has_col {
                 return Err(self.err_at(
                     SqlState::INVALID_COLUMN_REFERENCE,

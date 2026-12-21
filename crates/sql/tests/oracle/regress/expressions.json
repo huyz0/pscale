@@ -1,0 +1,19 @@
+{"server_version": 170012, "corpus_sha256": "2138118e3ef19d29eb5e465f5859eb1b3643d0698b944ae90fb3dd4847de9d03", "cases": [
+{"mode": "describe", "sql": "SELECT date(now())::text = current_date::text", "describe": {"columns": [["?column?", 16, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT now()::timetz::text = current_time::text", "describe": {"columns": [["?column?", 16, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT now()::timetz(4)::text = current_time(4)::text", "describe": {"columns": [["?column?", 16, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT now()::time::text = localtime::text", "describe": {"columns": [["?column?", 16, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT now()::time(3)::text = localtime(3)::text", "describe": {"columns": [["?column?", 16, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT current_timestamp = NOW()", "describe": {"columns": [["?column?", 16, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT length(current_timestamp::text) >= length(current_timestamp(0)::text)", "describe": {"columns": [["?column?", 16, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT now()::timestamp::text = localtimestamp::text", "describe": {"columns": [["?column?", 16, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT current_time = current_time(7)", "describe": {"columns": [["?column?", 16, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT current_timestamp = current_timestamp(7)", "describe": {"columns": [["?column?", 16, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT localtime = localtime(7)", "describe": {"columns": [["?column?", 16, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT localtimestamp = localtimestamp(7)", "describe": {"columns": [["?column?", 16, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT current_catalog = current_database()", "describe": {"columns": [["?column?", 16, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT current_schema", "describe": {"columns": [["current_schema", 19, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT current_schema", "describe": {"columns": [["current_schema", 19, -1]], "params": []}},
+{"mode": "describe", "sql": "SELECT current_schema", "describe": {"columns": [["current_schema", 19, -1]], "params": []}},
+{"mode": "describe", "sql": "select '(0,0)'::point in ('(0,0,0,0)'::box, point(0,0))", "error": {"code": "42883", "message": "operator does not exist: point = box", "position": 23}}
+]}

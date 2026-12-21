@@ -3,6 +3,7 @@
 //! `resolve`; the output is a [`Bound`] statement whose describe answers what
 //! Postgres's `RowDescription` and `ParameterDescription` would.
 
+mod agg;
 mod call;
 mod coerce;
 mod common;
@@ -192,6 +193,11 @@ pub(crate) struct Scope {
     pub in_agg: bool,
     /// Whether any expression of this level read a column of an outer level.
     pub outer_ref: bool,
+    /// FROM items bound so far but not yet visible, for errorMissingRTE's search.
+    pub hidden: Vec<Item>,
+    /// Items a LATERAL reference may not reach: the left side of a RIGHT or FULL join
+    /// (check_lateral_ref_ok).
+    pub blocked: Vec<Item>,
 }
 
 /// The binder's state for one statement.
@@ -377,6 +383,11 @@ impl Binder<'_> {
             // missing relation.
             self.catalog.table(schema, name)
         };
+        let system = matches!(schema, "" | "pg_catalog" | "information_schema")
+            && crate::pgcat::pg().system_relations.contains(name);
+        if found.is_none() && system {
+            return Err(SqlError::unsupported("system catalogs"));
+        }
         found.ok_or_else(|| {
             let shown = if schema.is_empty() {
                 name.to_string()
@@ -437,6 +448,7 @@ pub fn location(n: &Node) -> i32 {
         Some(N::SortBy(s)) => s.location,
         Some(N::MinMaxExpr(m)) => m.location,
         Some(N::SqlvalueFunction(f)) => f.location,
+        Some(N::SetToDefault(d)) => d.location,
         _ => -1,
     }
 }

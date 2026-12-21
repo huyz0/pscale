@@ -402,6 +402,15 @@ pub fn func_signature(name: &str, args: &[Oid]) -> String {
 
 /// `func_get_detail` for a plain call: the one `pg_proc` row `name(args)` resolves to.
 pub fn func(name: &str, inputs: &[Oid]) -> SqlResult<&'static ProcRow> {
+    func_of(name, inputs, false)
+}
+
+/// [`func`] for a call with `OVER`, where window functions are candidates too.
+pub fn window_func(name: &str, inputs: &[Oid]) -> SqlResult<&'static ProcRow> {
+    func_of(name, inputs, true)
+}
+
+fn func_of(name: &str, inputs: &[Oid], window: bool) -> SqlResult<&'static ProcRow> {
     let pg = pg();
     let all: Vec<&ProcRow> = pg
         .procs_by_name
@@ -409,7 +418,9 @@ pub fn func(name: &str, inputs: &[Oid]) -> SqlResult<&'static ProcRow> {
         .map(|v| {
             v.iter()
                 .map(|&i| &pg.procs[i])
-                .filter(|p| p.args.len() == inputs.len() && p.variadic == 0 && p.kind != b'w')
+                .filter(|p| {
+                    p.args.len() == inputs.len() && p.variadic == 0 && (window || p.kind != b'w')
+                })
                 .collect()
         })
         .unwrap_or_default();

@@ -1,11 +1,12 @@
 //! `transformFromClause`: tables, joins and subqueries in `FROM`, and the names they bring.
 
 use pg_query::protobuf::node::Node as N;
-use pg_query::protobuf::{JoinExpr, JoinType, Node, RangeSubselect, RangeVar};
+use pg_query::protobuf::{JoinExpr, JoinType, Node, RangeFunction, RangeSubselect, RangeVar};
 
 use super::{Binder, Clause, Item, ScopeCol, inner, string};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ColId, Expr, JoinKind, Rel};
+use crate::types::SqlType;
 
 impl Binder<'_> {
     /// Binds the `FROM` list into one relation (comma items cross-joined) and adds its
@@ -14,7 +15,17 @@ impl Binder<'_> {
         let mut rel: Option<Rel> = None;
         let mut items: Vec<Item> = Vec::new();
         for n in from {
-            let (r, new) = self.bind_from_item(n)?;
+            // A function in FROM is implicitly LATERAL: it sees the items before it.
+            let lateral = matches!(inner(n), Some(N::RangeFunction(_)));
+            let base = self.scope().items.len();
+            if lateral {
+                self.scope().items.extend(items.iter().cloned());
+            }
+            self.scope().hidden.clone_from(&items);
+            let bound = self.bind_from_item(n);
+            self.scope().hidden.clear();
+            self.scope().items.truncate(base);
+            let (r, new) = bound?;
             for it in new.iter().filter(|i| i.rel_visible) {
                 let clash = items
                     .iter()
@@ -49,7 +60,7 @@ impl Binder<'_> {
             Some(N::RangeVar(r)) => self.range_var(r),
             Some(N::JoinExpr(j)) => self.join(j),
             Some(N::RangeSubselect(s)) => self.range_subselect(s),
-            Some(N::RangeFunction(_)) => Err(SqlError::unsupported("functions in FROM")),
+            Some(N::RangeFunction(f)) => self.range_function(f),
             Some(N::RangeTableSample(_)) => Err(SqlError::unsupported("TABLESAMPLE")),
             _ => Err(SqlError::unsupported("this FROM item")),
         }
@@ -113,6 +124,76 @@ impl Binder<'_> {
         Ok((Rel::Scan { table, cols: ids }, vec![item]))
     }
 
+    /// `transformRangeFunction` for one function returning a scalar: the call is bound and
+    /// resolved and its column named as Postgres names it, so the rest of the statement is
+    /// analysed, then the item is refused once analysis ends.
+    fn range_function(&mut self, f: &RangeFunction) -> SqlResult<(Rel, Vec<Item>)> {
+        let refuse = || SqlError::unsupported("functions in FROM");
+        if f.is_rowsfrom || f.functions.len() != 1 || !f.coldeflist.is_empty() {
+            return Err(refuse());
+        }
+        let call = match inner(&f.functions[0]) {
+            Some(N::List(l)) => match l.items.first().and_then(inner) {
+                Some(N::FuncCall(c)) => c,
+                _ => return Err(refuse()),
+            },
+            _ => return Err(refuse()),
+        };
+        if call.over.is_some() || call.agg_star || call.agg_distinct || !call.agg_order.is_empty() {
+            return Err(refuse());
+        }
+        let name = super::last_name(&call.funcname).to_string();
+        let mut inputs = Vec::with_capacity(call.args.len());
+        for a in &call.args {
+            inputs.push(self.expr(a)?.ty().oid);
+        }
+        let p = crate::resolve::func(&name, &inputs).map_err(|mut e| {
+            e.position = crate::error::char_position(self.sql, call.location);
+            e
+        })?;
+        let result = crate::resolve::resolve_polymorphic(p.result, &inputs, &p.args)?;
+        let scalar = crate::pgcat::pg()
+            .types
+            .get(&result)
+            .is_some_and(|t| t.kind != b'c' && t.kind != b'p');
+        if !scalar {
+            return Err(refuse());
+        }
+        let item_name = f
+            .alias
+            .as_ref()
+            .map_or(name.clone(), |a| a.aliasname.clone());
+        let mut base = vec![item_name.clone()];
+        let mut types = vec![SqlType::new(result)];
+        if f.ordinality {
+            base.push("ordinality".to_string());
+            types.push(SqlType::new(crate::types::INT8));
+        }
+        let names = self.alias_names(base, f.alias.as_ref(), "table", -1)?;
+        let mut cols = Vec::with_capacity(names.len());
+        let mut out = Vec::with_capacity(names.len());
+        for (name, ty) in names.into_iter().zip(types) {
+            let id = self.new_col(&item_name, &name);
+            out.push((id, ty));
+            cols.push(ScopeCol { name, id, ty });
+        }
+        self.refuse_later("functions in FROM");
+        let item = Item {
+            name: Some(item_name),
+            table: None,
+            cols,
+            rel_visible: true,
+            cols_visible: true,
+        };
+        Ok((
+            Rel::Values {
+                rows: Vec::new(),
+                cols: out,
+            },
+            vec![item],
+        ))
+    }
+
     fn range_subselect(&mut self, s: &RangeSubselect) -> SqlResult<(Rel, Vec<Item>)> {
         if s.lateral {
             return Err(SqlError::unsupported("LATERAL"));
@@ -164,7 +245,6 @@ impl Binder<'_> {
     fn join(&mut self, j: &JoinExpr) -> SqlResult<(Rel, Vec<Item>)> {
         let empty = Node::default();
         let (left, mut litems) = self.bind_from_item(j.larg.as_deref().unwrap_or(&empty))?;
-        let (right, mut ritems) = self.bind_from_item(j.rarg.as_deref().unwrap_or(&empty))?;
         let kind = match JoinType::try_from(j.jointype) {
             Ok(JoinType::JoinInner) => JoinKind::Inner,
             Ok(JoinType::JoinLeft) => JoinKind::Left,
@@ -172,6 +252,27 @@ impl Binder<'_> {
             Ok(JoinType::JoinFull) => JoinKind::Full,
             _ => return Err(SqlError::unsupported("this join type")),
         };
+        // The right side sees the left only as a function's LATERAL reference, and then only
+        // across an inner or left join; otherwise the left's names are known but unreachable.
+        let rarg = j.rarg.as_deref().unwrap_or(&empty);
+        let lateral = matches!(inner(rarg), Some(N::RangeFunction(_)));
+        let (base, hidden, blocked) = {
+            let sc = self.scope();
+            (sc.items.len(), sc.hidden.len(), sc.blocked.len())
+        };
+        if lateral && matches!(kind, JoinKind::Inner | JoinKind::Left) {
+            self.scope().items.extend(litems.iter().cloned());
+        } else if lateral {
+            self.scope().blocked.extend(litems.iter().cloned());
+        } else {
+            self.scope().hidden.extend(litems.iter().cloned());
+        }
+        let bound = self.bind_from_item(rarg);
+        let sc = self.scope();
+        sc.items.truncate(base);
+        sc.hidden.truncate(hidden);
+        sc.blocked.truncate(blocked);
+        let (right, mut ritems) = bound?;
         for it in ritems.iter().filter(|i| i.rel_visible) {
             if litems.iter().any(|o| o.rel_visible && o.name == it.name) {
                 let name = it.name.clone().unwrap_or_default();
@@ -294,7 +395,7 @@ impl Binder<'_> {
         let names = self.alias_names(
             cols.iter().map(|c| c.name.clone()).collect(),
             j.alias.as_ref(),
-            "join",
+            "join expression",
             -1,
         )?;
         for (c, n) in cols.iter_mut().zip(names) {
@@ -302,6 +403,26 @@ impl Binder<'_> {
         }
         let mut items = litems;
         items.extend(ritems);
+        // `USING (..) AS x` names the merged columns alone (join_using_alias); an alias of
+        // the whole join hides it.
+        if let Some(a) = j.join_using_alias.as_ref().filter(|_| j.alias.is_none()) {
+            if items
+                .iter()
+                .any(|o| o.rel_visible && o.name.as_deref() == Some(a.aliasname.as_str()))
+            {
+                return Err(SqlError::new(
+                    SqlState::DUPLICATE_ALIAS,
+                    format!("table name \"{}\" specified more than once", a.aliasname),
+                ));
+            }
+            items.push(Item {
+                name: Some(a.aliasname.clone()),
+                table: None,
+                cols: cols[..using.len().min(cols.len())].to_vec(),
+                rel_visible: true,
+                cols_visible: false,
+            });
+        }
         items.push(Item {
             rel_visible: alias.is_some(),
             name: alias,
