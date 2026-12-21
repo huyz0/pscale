@@ -54,6 +54,8 @@ fn scans_and_filters_estimate_as_postgres_defaults() {
         ),
         ("select a from t where not b = 5", 9_800.0),
         ("select a from t where b is null", 50.0),
+        // Equal to another column, not a constant: the default.
+        ("select a from t where b = a + 1", 50.0),
         ("select a from t where c like 'x'", 5_000.0),
         ("select a from t limit 3", 10_000.0),
         ("select a from t order by b", 10_000.0),
@@ -90,8 +92,22 @@ fn joins_estimate_by_their_kind() {
             100.0 * 10_000.0 / 3.0,
         ),
         ("select 1 from u cross join t", 1_000_000.0),
+        (
+            "select 1 from u join t on u.x = t.b and u.x < t.b",
+            inner / 3.0,
+        ),
+        ("select 1 from u join t on u.x <> t.b", 500_000.0),
     ] {
         close(estimate(&c, sql), want, sql);
+    }
+    // b's 500 distinct values divide, from whichever side it is on.
+    let c = catalog(500.0);
+    for sql in [
+        "select 1 from u join t on u.x = t.b",
+        "select 1 from t join u on t.b = u.x",
+        "select 1 from t join u on u.x = t.b",
+    ] {
+        close(estimate(&c, sql), 2_000.0, sql);
     }
 }
 
