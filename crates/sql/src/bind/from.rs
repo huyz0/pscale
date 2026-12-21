@@ -34,10 +34,10 @@ impl Binder<'_> {
                     .any(|o| o.rel_visible && o.name == it.name);
                 if clash {
                     let name = it.name.clone().unwrap_or_default();
-                    return Err(self.err_at(
+                    // checkNameSpaceConflicts reports no position.
+                    return Err(SqlError::new(
                         SqlState::DUPLICATE_ALIAS,
                         format!("table name \"{name}\" specified more than once"),
-                        super::location(n),
                     ));
                 }
             }
@@ -77,7 +77,6 @@ impl Binder<'_> {
             table.columns.iter().map(|c| c.name.clone()).collect(),
             r.alias.as_ref(),
             "table",
-            r.location,
         )?;
         let mut cols = Vec::with_capacity(names.len());
         let mut ids = Vec::with_capacity(names.len());
@@ -142,7 +141,7 @@ impl Binder<'_> {
             base.push("ordinality".into());
             types.push(SqlType::new(crate::types::INT8));
         }
-        let names = self.alias_names(base, f.alias.as_ref(), "table", -1)?;
+        let names = self.alias_names(base, f.alias.as_ref(), "table")?;
         let mut cols = Vec::with_capacity(names.len());
         let mut out = Vec::with_capacity(names.len());
         for (name, ty) in names.into_iter().zip(types) {
@@ -187,7 +186,6 @@ impl Binder<'_> {
             output.iter().map(|c| c.name.as_str().into()).collect(),
             s.alias.as_ref(),
             "table",
-            -1,
         )?;
         let rel_name = alias
             .clone()
@@ -315,7 +313,7 @@ impl Binder<'_> {
                 let re = Expr::Col { id: r.id, ty: r.ty };
                 // buildMergedJoinVar: the merged column has the common type and modifier, and
                 // the side it shows is coerced to it when either differs.
-                let ty = self.common_type(&[le.clone(), re.clone()], "JOIN/USING", -1)?;
+                let ty = self.common_type(&[le.clone(), re.clone()], &[], "JOIN/USING")?;
                 conds.push(self.make_op("=", Some(le), re, -1)?);
                 let mut shown = if kind == JoinKind::Right { r } else { l };
                 if let Some((id, e)) = self.merged_join_col(&shown, ty)? {
@@ -383,7 +381,6 @@ impl Binder<'_> {
             cols.iter().map(|c| c.name.clone()).collect(),
             j.alias.as_ref(),
             "join expression",
-            -1,
         )?;
         for (c, n) in cols.iter_mut().zip(names) {
             c.name = n;

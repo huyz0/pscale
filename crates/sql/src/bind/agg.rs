@@ -22,6 +22,7 @@ impl Binder<'_> {
                 f.location,
             ));
         }
+        self.agg_calls.push(f.location);
         if f.agg_within_group {
             return self.within_group(f, name);
         }

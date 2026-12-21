@@ -50,7 +50,8 @@ impl Binder<'_> {
         let mut cols = Vec::with_capacity(width);
         for c in 0..width {
             let column: Vec<Expr> = rows.iter().map(|r| r[c].clone()).collect();
-            let ty = self.common_type(&column, "VALUES", -1)?;
+            let locs: Vec<i32> = nodes.iter().map(|n| n[c]).collect();
+            let ty = self.common_type(&column, &locs, "VALUES")?;
             for (r, row) in rows.iter_mut().enumerate() {
                 let e = std::mem::replace(
                     &mut row[c],
@@ -84,6 +85,7 @@ impl Binder<'_> {
                 name: c.name.clone(),
                 junk: false,
                 window: None,
+                agg: None,
             })
             .collect();
         self.scope().items.push(super::Item {

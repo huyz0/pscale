@@ -109,8 +109,8 @@ impl Binder<'_> {
                 for a in &c.args {
                     args.push(self.expr(a)?);
                 }
-                let ty = self.common_type(&args, "COALESCE", c.location)?;
                 let locs: Vec<i32> = c.args.iter().map(location).collect();
+                let ty = self.common_type(&args, &locs, "COALESCE")?;
                 let args = self.coerce_all(args, ty, &locs, "COALESCE")?;
                 Ok(Expr::Coalesce { args, ty })
             }
@@ -123,8 +123,8 @@ impl Binder<'_> {
                     .iter()
                     .map(|a| self.expr(a))
                     .collect::<SqlResult<Vec<Expr>>>()?;
-                let ty = self.common_type(&args, what, m.location)?;
                 let locs: Vec<i32> = m.args.iter().map(location).collect();
+                let ty = self.common_type(&args, &locs, what)?;
                 let args = self.coerce_all(args, ty, &locs, what)?;
                 self.refuse_later("GREATEST and LEAST");
                 Ok(Expr::Coalesce { args, ty })

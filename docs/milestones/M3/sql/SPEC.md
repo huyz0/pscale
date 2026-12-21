@@ -48,7 +48,7 @@ Design: [architecture](../../../architecture.md) §4 and §4.1 (layer 6), [routi
   generated), the result column names, type OIDs and typmods, and the inferred type OID of each
   `$n`, equal Postgres 17's.
 - AC-33: Error oracle: for every statement of the error corpus (≥ 150), the SQLSTATE, primary
-  message, DETAIL and HINT equal Postgres 17's, covering at least `42601`, `42P01`, `42703`, `42702`, `42883`,
+  message, DETAIL, HINT and cursor position equal Postgres 17's, covering at least `42601`, `42P01`, `42703`, `42702`, `42883`,
   `42725`, `42804`, `42803`, `42P10`, `42P02`, `42P18`, `22023`. The literal-conversion codes
   Postgres raises at parse analysis (`22P02`, `22003`, `22007`, `22008`, `22009`, and `22023`
   for bytea hex input and unknown time zones) are raised at execution start here (OQ-52): the

@@ -17,12 +17,12 @@ impl Binder<'_> {
         base: Vec<std::sync::Arc<str>>,
         alias: Option<&pg_query::protobuf::Alias>,
         what: &str,
-        location: i32,
     ) -> SqlResult<Vec<std::sync::Arc<str>>> {
         let Some(a) = alias else { return Ok(base) };
         let given: Vec<&str> = a.colnames.iter().filter_map(string).collect();
         if given.len() > base.len() {
-            return Err(self.err_at(
+            // buildRelationAliases reports no position.
+            return Err(crate::SqlError::new(
                 SqlState::INVALID_COLUMN_REFERENCE,
                 format!(
                     "{what} \"{}\" has {} columns available but {} columns specified",
@@ -30,7 +30,6 @@ impl Binder<'_> {
                     base.len(),
                     given.len()
                 ),
-                location,
             ));
         }
         Ok(base
@@ -84,7 +83,7 @@ impl Binder<'_> {
         if has_else {
             result_locs.rotate_right(1);
         }
-        let ty = self.common_type(&all, "CASE", c.location)?;
+        let ty = self.common_type(&all, &result_locs, "CASE")?;
         let mut coerced = self.coerce_all(all, ty, &result_locs, "CASE")?;
         let otherwise = if has_else {
             Some(Box::new(coerced.remove(0)))
@@ -106,11 +105,24 @@ impl Binder<'_> {
         self.coerce_implicit(e, SqlType::new(crate::types::TEXT), location)
     }
 
-    /// `select_common_type` over bound expressions.
-    pub(crate) fn common_type(&mut self, es: &[Expr], what: &str, loc: i32) -> SqlResult<SqlType> {
+    /// `select_common_type` over bound expressions, `locs` their locations: a mismatch is
+    /// reported at the first input whose category differs from the first known input's.
+    pub(crate) fn common_type(
+        &mut self,
+        es: &[Expr],
+        locs: &[i32],
+        what: &str,
+    ) -> SqlResult<SqlType> {
         let types: Vec<u32> = es.iter().map(|e| e.ty().oid).collect();
         let oid = resolve::select_common_type(&types, what).map_err(|mut e| {
-            e.position = crate::error::char_position(self.sql, loc);
+            let known = |&(_, t): &(usize, &u32)| *t != crate::types::UNKNOWN;
+            let mut ks = types.iter().enumerate().filter(known);
+            let first = ks.next().map_or(0, |(_, t)| crate::types::category(*t));
+            let at = ks
+                .find(|(_, t)| crate::types::category(**t) != first)
+                .and_then(|(i, _)| locs.get(i).copied())
+                .unwrap_or(-1);
+            e.position = crate::error::char_position(self.sql, at);
             e
         })?;
         // A single input keeps its modifier, as select_common_typmod does when all agree.
@@ -186,4 +198,9 @@ impl Binder<'_> {
         }
         Ok(Some((self.new_col("", &shown.name), e)))
     }
+}
+
+/// `leftmost_loc`: the smaller of two locations, where -1 is none.
+pub(crate) fn leftmost(a: i32, b: i32) -> i32 {
+    if b < 0 || (a >= 0 && a < b) { a } else { b }
 }

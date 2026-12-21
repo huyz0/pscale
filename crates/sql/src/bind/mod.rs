@@ -10,6 +10,7 @@ mod common;
 mod dml;
 mod expr;
 mod from;
+mod grouping;
 mod missing;
 mod names;
 mod ops;
@@ -246,6 +247,8 @@ pub(crate) struct Binder<'a> {
     /// Where each window function call bound so far starts, in the order they finished, so
     /// an expression can tell whether it holds one and where (`locate_windowfunc`).
     pub window_calls: Vec<i32>,
+    /// Every aggregate call's location, in binding order.
+    pub agg_calls: Vec<i32>,
     /// Slots whose literals a decision compared ([`Binder::same`]): bound as plain constants.
     pub pinned: std::cell::RefCell<Vec<u32>>,
 }
@@ -280,6 +283,7 @@ pub fn bind(
         depth: 0,
         pending: None,
         window_calls: Vec::new(),
+        agg_calls: Vec::new(),
         pinned: std::cell::RefCell::default(),
     };
     let node = raw
@@ -471,7 +475,8 @@ pub fn location(n: &Node) -> i32 {
         Some(N::AConst(c)) => c.location,
         Some(N::AExpr(e)) => e.location,
         Some(N::FuncCall(f)) => f.location,
-        Some(N::TypeCast(t)) => t.location,
+        // exprLocation: the leftmost of the cast and its argument.
+        Some(N::TypeCast(t)) => common::leftmost(t.location, t.arg.as_deref().map_or(-1, location)),
         Some(N::ParamRef(p)) => p.location,
         Some(N::BoolExpr(b)) => b.location,
         Some(N::SubLink(s)) => s.location,

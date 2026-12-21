@@ -18,6 +18,8 @@ pub(crate) struct Target {
     pub junk: bool,
     /// Where the select list's expression first calls a window function, if it does.
     pub window: Option<i32>,
+    /// Where the select list's expression first calls an aggregate, if it does.
+    pub agg: Option<i32>,
 }
 
 /// `FigureColname`: a result column's name, and how strongly the expression suggests it.
@@ -132,9 +134,10 @@ impl Binder<'_> {
             }
             let empty = Node::default();
             let val = r.val.as_deref().unwrap_or(&empty);
-            let calls = self.window_calls.len();
+            let (calls, aggs) = (self.window_calls.len(), self.agg_calls.len());
             let expr = self.expr(val)?;
             let window = self.window_calls.get(calls).copied();
+            let agg = self.agg_calls.get(aggs).copied();
             let name = if r.name.is_empty() {
                 figure_colname(val).0.to_string()
             } else {
@@ -145,6 +148,7 @@ impl Binder<'_> {
                 name,
                 junk: false,
                 window,
+                agg,
             });
         }
         Ok(out)
@@ -198,6 +202,7 @@ impl Binder<'_> {
                     name: c.name.to_string(),
                     junk: false,
                     window: None,
+                    agg: None,
                 })
                 .collect(),
         ))
@@ -274,6 +279,7 @@ impl Binder<'_> {
             name: "?column?".to_string(),
             junk: true,
             window: None,
+            agg: None,
         });
         Ok(targets.len() - 1)
     }
@@ -302,7 +308,7 @@ impl Binder<'_> {
                 Ok(SortByNulls::SortbyNullsLast) => false,
                 _ => desc,
             };
-            out.push((i, desc, nulls_first, s.location));
+            out.push((i, desc, nulls_first, location(key)));
         }
         Ok(out)
     }
@@ -325,10 +331,11 @@ impl Binder<'_> {
                 .expr
                 .visit(&mut |e| agg |= matches!(e, Expr::Agg { .. }));
             if agg {
+                // locate_agg_of_level: at the target's aggregate call.
                 return Err(self.err_at(
                     SqlState::GROUPING_ERROR,
                     "aggregate functions are not allowed in GROUP BY",
-                    location(n),
+                    targets[i].agg.unwrap_or(location(n)),
                 ));
             }
             if let Some(at) = targets[i].window {

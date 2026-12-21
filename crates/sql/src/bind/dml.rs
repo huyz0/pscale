@@ -269,11 +269,20 @@ impl Binder<'_> {
             (None, Some((rel, output))) => {
                 let mut exprs = Vec::with_capacity(width);
                 let mut given: Vec<Option<Expr>> = vec![None; width];
+                // An assignment error points at the query's output expression.
+                let sel = match source_node {
+                    Some(N::SelectStmt(sel)) => Some(sel),
+                    _ => None,
+                };
                 for (k, c) in output.iter().enumerate() {
                     let col = columns[k].0;
                     let e = Expr::Col { id: c.id, ty: c.ty };
                     let (ty, name) = (table.columns[col].ty, table.columns[col].name.clone());
-                    given[col] = Some(self.assign(e, ty, &name, -1)?);
+                    let loc = match sel.and_then(|s| s.target_list.get(k)).and_then(inner) {
+                        Some(N::ResTarget(r)) => r.val.as_deref().map_or(r.location, location),
+                        _ => -1,
+                    };
+                    given[col] = Some(self.assign(e, ty, &name, loc)?);
                 }
                 for (i, g) in given.into_iter().enumerate() {
                     let e = match g {
