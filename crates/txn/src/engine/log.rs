@@ -18,7 +18,7 @@ impl Engine {
         ) {
             return false;
         }
-        let txn = self.txns.remove(&id).expect("committing");
+        let txn = self.remove(id).expect("committing");
         if let State::Committing(record) = &txn.state {
             for (key, _) in &record.writes {
                 self.unpend(key, id);
@@ -54,6 +54,8 @@ impl Engine {
         self.locks = LockTable::default();
         self.ssi = Ssi::new(self.settings.siread_budget);
         self.pending.clear();
+        self.committing.clear();
+        self.buffered = 0;
         self.read_waits.clear();
         self.woken.clear();
         self.moves = super::row::Moves::default();

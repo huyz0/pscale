@@ -16,7 +16,14 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
         Ok(())
     }
 
+    /// Whether a write or a sync failed: every group stopped, and the node must restart and
+    /// replay. The host checks it after each call that may write.
+    pub fn failed(&self) -> bool {
+        self.failed
+    }
+
     fn stop_all(&mut self) {
+        self.failed = true;
         for g in self.groups.values_mut() {
             g.stopped = true;
         }

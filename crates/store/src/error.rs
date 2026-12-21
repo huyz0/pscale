@@ -11,8 +11,6 @@ pub enum StoreError {
     Txn(TxnError),
     /// `55P03`: waited longer than `lock_timeout`.
     LockTimeout,
-    /// `53200`: the committed data in memory is at its cap; reads go on, writes do not.
-    MemtableFull,
     /// `57P03`: the group does not serve now (its lease lapsed, another leader).
     NotServing,
     /// `08007`: the group stopped leading while this transaction committed; it may have.
@@ -25,9 +23,10 @@ impl StoreError {
     /// The Postgres SQLSTATE.
     pub fn sqlstate(self) -> &'static str {
         match self {
+            // A session holds its transaction, so only a lost leadership ends it.
+            StoreError::Txn(TxnError::NoSuchTxn) => "40001",
             StoreError::Txn(e) => e.sqlstate(),
             StoreError::LockTimeout => "55P03",
-            StoreError::MemtableFull => "53200",
             StoreError::NotServing => "57P03",
             StoreError::Unknown => "08007",
             StoreError::Stopped => "58030",
@@ -44,9 +43,11 @@ impl From<TxnError> for StoreError {
 impl fmt::Display for StoreError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            StoreError::Txn(TxnError::NoSuchTxn) => {
+                f.write_str("could not serialize access due to a leader change")
+            }
             StoreError::Txn(e) => write!(f, "{e}"),
             StoreError::LockTimeout => f.write_str("canceling statement due to lock timeout"),
-            StoreError::MemtableFull => f.write_str("the node's memory for new data is full"),
             StoreError::NotServing => f.write_str("the database system is not accepting queries"),
             StoreError::Unknown => f.write_str("the outcome of the commit is unknown"),
             StoreError::Stopped => f.write_str("the transaction log failed"),

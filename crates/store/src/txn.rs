@@ -1,21 +1,23 @@
 //! One session's open transaction.
 
-use std::ops::Bound;
+use std::ops::{Bound, ControlFlow};
+use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
-
-use std::ops::ControlFlow;
 
 use pscale_clock::Timestamp;
 use pscale_txn::{Commit, Current, Engine, Insert, LockMode, Step, TxnError, TxnId, View};
 use tokio::runtime::{Handle, RuntimeFlavor};
 use tokio::sync::Notify;
-use tokio::time::{sleep, timeout};
+use tokio::time::sleep;
 
 use crate::group::{Committing, Store};
 use crate::{Chunk, StoreError};
 
-/// How long a transaction waits for a lock.
+/// How long a transaction waits for a lock. They stand in for
+/// [`BeginOptions::deadlock_timeout`](pscale_txn::BeginOptions), which the store does not read.
+/// Neither applies to a read that waits for a commit on its way to the disk: Postgres's reads
+/// take no lock, and that wait ends with the flush.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
     /// `deadlock_timeout`: a wait this long looks for a cycle.
@@ -45,8 +47,10 @@ pub enum Ended {
 
 /// An open transaction. Dropped without [`Txn::commit`], it rolls back.
 ///
-/// A future that waits may be dropped (a cancel, `statement_timeout`); the caller then ends the
-/// statement with [`Txn::fail_statement`], which takes the transaction out of the queue it was in.
+/// A future that waits may be dropped (a cancel, `statement_timeout`): the transaction leaves the
+/// queue it was in, and the caller fails the statement with [`Txn::fail_statement`].
+///
+/// Keys begin with their database's 8-byte id; a write of a shorter one panics.
 pub struct Txn {
     store: Store,
     id: TxnId,
@@ -95,7 +99,8 @@ impl Txn {
         self.now(Engine::view)
     }
 
-    /// Keeps `view` readable after its statement, until dropped.
+    /// Keeps `view` readable after its statement, until dropped. A `ROLLBACK TO` a savepoint
+    /// older than the view ends its use: later writes would take the place of those undone.
     pub fn pin(&self, view: View) -> Result<Pin, StoreError> {
         self.store.with(|e| e.pin(view))?;
         Ok(Pin {
@@ -111,7 +116,7 @@ impl Txn {
         key: &[u8],
         mut f: impl FnMut(Option<&[u8]>) -> R,
     ) -> Result<R, StoreError> {
-        self.wait(false, |e, id| {
+        self.wait(Waits::Commit, |e, id| {
             Ok(match e.read_at(id, view, key)? {
                 Step::Done(v) => Step::Done(f(v)),
                 Step::Wait(w) => Step::Wait(w),
@@ -139,7 +144,7 @@ impl Txn {
         end: Bound<&[u8]>,
         chunk: &mut Chunk,
     ) -> Result<(), StoreError> {
-        self.wait(false, |e, id| {
+        self.wait(Waits::Commit, |e, id| {
             fill(chunk, start, |from, visit| {
                 e.scan_at(id, view, from, end, visit)
             })
@@ -165,7 +170,8 @@ impl Txn {
 
     /// The commit timestamp of the version of `key` that `view` sees ([`Engine::version_at`]).
     pub async fn version_at(&self, view: View, key: &[u8]) -> Result<Timestamp, StoreError> {
-        self.wait(false, |e, id| e.version_at(id, view, key)).await
+        self.wait(Waits::Commit, |e, id| e.version_at(id, view, key))
+            .await
     }
 
     /// The commit timestamp of the newest version of `key`.
@@ -175,7 +181,8 @@ impl Txn {
 
     /// Locks an object, waiting in arrival order ([`Engine::lock_object`]).
     pub async fn lock_object(&self, key: &[u8], mode: LockMode) -> Result<(), StoreError> {
-        self.wait(false, |e, id| e.lock_object(id, key, mode)).await
+        self.wait(Waits::Lock, |e, id| e.lock_object(id, key, mode))
+            .await
     }
 
     /// Locks the row `view` saw under `key`, where it is now ([`Engine::lock_current`]).
@@ -185,23 +192,22 @@ impl Txn {
         key: &[u8],
         mode: LockMode,
     ) -> Result<Current, StoreError> {
-        self.wait(false, |e, id| e.lock_current(id, view, key, mode))
+        self.wait(Waits::Lock, |e, id| e.lock_current(id, view, key, mode))
             .await
     }
 
     /// Inserts a row or a unique index entry ([`Engine::insert_unique`]).
     pub async fn insert_unique(&self, key: &[u8], value: &[u8]) -> Result<Insert, StoreError> {
-        self.wait(true, |e, id| e.insert_unique(id, key, value))
+        check_key(key);
+        self.wait(Waits::Lock, |e, id| e.insert_unique(id, key, value))
             .await
     }
 
     /// Writes a row this transaction locked; `None` deletes it ([`Engine::write_derived`]): the
     /// lock has decided the conflict.
     pub fn write(&self, key: &[u8], value: Option<&[u8]>) -> Result<(), StoreError> {
-        let id = self.id;
-        Ok(self
-            .store
-            .with_room(|e| e.write_derived(id, key, value))??)
+        check_key(key);
+        self.now(|e, id| e.write_derived(id, key, value))
     }
 
     /// Records that a row it updated has a new key ([`Engine::note_move`]).
@@ -242,7 +248,7 @@ impl Txn {
             });
         }
         loop {
-            match self.store.outcome(self.id)? {
+            match self.store.outcome(self.id) {
                 Committing::Done(r) => return r.map(|()| Ended::Committed),
                 Committing::Wait => self.notify.notified().await,
             }
@@ -262,38 +268,47 @@ impl Txn {
         Ok(self.store.with(|e| f(e, self.id))??)
     }
 
-    /// Retries `op` until it is done, waiting between tries for whoever blocks it. `grows` says
-    /// that it adds data.
+    /// Retries `op` until it is done, waiting between tries for whoever blocks it.
     async fn wait<T>(
         &self,
-        grows: bool,
+        waits: Waits,
         mut op: impl FnMut(&mut Engine, TxnId) -> Result<Step<T>, TxnError>,
     ) -> Result<T, StoreError> {
-        let id = self.id;
-        let mut attempt = || {
-            let step = if grows {
-                self.store.with_room(|e| op(e, id))
-            } else {
-                self.store.with(|e| op(e, id))
-            };
-            Ok::<_, StoreError>(step??.done())
-        };
+        let mut attempt = || Ok::<_, StoreError>(self.now(&mut op)?.done());
         if let Some(v) = attempt()? {
             return Ok(v);
         }
-        let waiting = async {
+        if waits == Waits::Commit {
             loop {
-                if timeout(self.limits.deadlock, self.notify.notified())
-                    .await
-                    .is_err()
-                {
-                    self.now(Engine::check_deadlock)?;
-                    // Checked once per wait, as Postgres does: a cycle that forms later is
-                    // found by the waiter that closes it.
-                    self.notify.notified().await;
+                self.notify.notified().await;
+                if let Some(v) = attempt()? {
+                    return Ok(v);
+                }
+            }
+        }
+        // However the wait ends, no queue keeps an entry of it.
+        let _leave = Leave(self);
+        let waiting = async {
+            let mut check = pin!(sleep(self.limits.deadlock));
+            let mut checked = false;
+            loop {
+                tokio::select! {
+                    biased;
+                    () = &mut check, if !checked => {
+                        self.now(Engine::check_deadlock)?;
+                        checked = true;
+                        continue;
+                    }
+                    () = self.notify.notified() => {}
                 }
                 if let Some(v) = attempt()? {
                     return Ok(v);
+                }
+                // Still blocked, maybe by another holder: a new wait, with a check of its own.
+                // A check still due stays due, however often others wake this one.
+                if checked {
+                    check.set(sleep(self.limits.deadlock));
+                    checked = false;
                 }
             }
         };
@@ -308,6 +323,30 @@ impl Txn {
             }
         }
     }
+}
+
+/// What an operation may wait for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Waits {
+    /// A commit whose record is on its way to the disk.
+    Commit,
+    /// A lock, under [`Limits`].
+    Lock,
+}
+
+/// Takes the transaction out of the queue it waits in, when dropped.
+struct Leave<'a>(&'a Txn);
+
+impl Drop for Leave<'_> {
+    fn drop(&mut self) {
+        // A stopped store has no queues.
+        let _ = self.0.store.with(|e| e.cancel_wait(self.0.id));
+    }
+}
+
+/// Checked before the engine is touched: a panic there would stop the store for everyone.
+fn check_key(key: &[u8]) {
+    assert!(key.len() >= 8, "a key begins with its database's 8-byte id");
 }
 
 impl Drop for Txn {
@@ -346,6 +385,9 @@ fn fill(
     scan: impl FnOnce(Bound<&[u8]>, Visit<'_>) -> Result<Step<()>, TxnError>,
 ) -> Result<Step<()>, TxnError> {
     chunk.clear();
+    if chunk.is_done() {
+        return Ok(Step::Done(()));
+    }
     // The key to go on after is read while rows are pushed.
     let after = chunk.after().map(<[u8]>::to_vec);
     let from = after.as_deref().map_or(start, Bound::Excluded);

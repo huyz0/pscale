@@ -4,8 +4,8 @@ mod common;
 
 use std::time::Duration;
 
-use common::{Disk, begin, key, open};
-use pscale_store::{Ended, blocking};
+use common::{Disk, begin, begin_with, key, open};
+use pscale_store::{Ended, Limits, blocking};
 use pscale_txn::Isolation::ReadCommitted;
 use pscale_txn::LockMode::Update;
 
@@ -103,4 +103,27 @@ fn a_commit_whose_session_left_is_flushed_by_the_tick() {
     });
     let rows = common::run(async { common::dump(&open(&disk)).await });
     assert_eq!(rows.len(), 2);
+}
+
+#[test]
+fn a_read_beside_a_flush_has_no_lock_timeout() {
+    let disk = Disk::default();
+    let s = open(&disk);
+    threads(async {
+        disk.0.lock().unwrap().sync_takes = Duration::from_millis(50);
+        let limits = Limits {
+            deadlock: Duration::from_millis(1),
+            lock: Some(Duration::from_millis(1)),
+        };
+        let writer = begin(&s, ReadCommitted);
+        writer.write(&key("a"), Some(b"1")).unwrap();
+        let writer = tokio::spawn(writer.commit());
+        while disk.0.try_lock().is_ok() {
+            tokio::task::yield_now().await;
+        }
+        let r = begin_with(&s, ReadCommitted, limits).unwrap();
+        let seen = r.read(r.view().unwrap(), &key("a"), |v| v.is_some()).await;
+        assert_eq!(seen, Ok(true), "it waited for the commit below its view");
+        writer.await.unwrap().unwrap();
+    });
 }

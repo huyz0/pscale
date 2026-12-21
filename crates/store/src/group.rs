@@ -29,8 +29,6 @@ pub struct Settings {
     pub txn: pscale_txn::Settings,
     /// The log's settings; the group's own id and node are the store's.
     pub log: pscale_txlog::Settings,
-    /// Bytes of committed data held in memory before writes fail with `53200`.
-    pub memtable_bytes: usize,
     /// Seeds the election timeouts.
     pub seed: u64,
 }
@@ -40,7 +38,6 @@ impl Default for Settings {
         Self {
             txn: pscale_txn::Settings::default(),
             log: pscale_txlog::Settings::default(),
-            memtable_bytes: 4 << 30,
             seed: 1,
         }
     }
@@ -87,7 +84,6 @@ pub(crate) struct State {
     flushing: bool,
     /// The log or the replay failed: nothing is served until a restart.
     stopped: bool,
-    memtable_bytes: usize,
 }
 
 struct Shared {
@@ -121,6 +117,11 @@ impl Store {
         log.raft = Config {
             id: NODE,
             group: GROUP,
+            // Room for the largest transaction the engine accepts, sealed, beside others.
+            max_uncommitted_bytes: log
+                .raft
+                .max_uncommitted_bytes
+                .max(settings.txn.max_write_bytes.saturating_mul(2)),
             ..log.raft
         };
         let staged = StagedDisk::new(disk.clone());
@@ -137,7 +138,6 @@ impl Store {
             settled: Vec::new(),
             flushing: false,
             stopped: false,
-            memtable_bytes: settings.memtable_bytes,
         };
         s.start(&clock)?;
         s.node.disk_mut().start_staging();
@@ -151,39 +151,53 @@ impl Store {
     /// Starts a transaction whose waits end after `limits`.
     pub fn begin(&self, opts: BeginOptions, limits: Limits) -> Result<Txn, StoreError> {
         let notify = Arc::new(Notify::new());
-        let mut g = self.lock()?;
+        let mut g = self.lock();
         let id = self.turn(&mut g, |e| e.begin(opts))?;
         g.sessions.insert(id, Arc::clone(&notify));
         Ok(Txn::new(self.clone(), id, notify, limits))
     }
 
-    /// Bytes of committed data in memory.
-    pub fn memtable_bytes(&self) -> Result<usize, StoreError> {
-        Ok(self.lock()?.replica.memtable().bytes())
+    /// Bytes of data in memory, counted against `txn.max_memory_bytes`.
+    pub fn memory_bytes(&self) -> Result<usize, StoreError> {
+        self.with(|e| e.memory_bytes())
     }
 
     /// Advances the log's clock by one tick (10 ms) and flushes what nobody else does: a commit
-    /// whose session went away. The runtime calls it on a timer.
+    /// whose session went away. The runtime calls it on a timer; an error says that the store
+    /// stopped, and the process must restart.
     pub fn tick(&self) -> Result<(), StoreError> {
-        let mut g = self.lock()?;
+        let mut g = self.lock();
         let s = &mut *g;
+        if s.stopped {
+            return Err(StoreError::Stopped);
+        }
         s.replica.advance(self.0.clock.now());
         s.node.tick(&mut s.replica.host(&mut s.events));
         s.settle();
         if !s.flushing && (s.events.sync || !s.committing.is_empty()) {
-            self.flush(g);
+            g = self.flush(g, None);
+        }
+        if g.stopped {
+            return Err(StoreError::Stopped);
         }
         Ok(())
     }
 
-    fn lock(&self) -> Result<MutexGuard<'_, State>, StoreError> {
-        // A panic under the mutex may have left the engine half changed.
-        self.0.state.lock().map_err(|_| StoreError::Stopped)
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.0.state.lock().unwrap_or_else(|poisoned| {
+            // The panic may have left the engine half changed: nobody uses it again, and
+            // whoever waits is told.
+            let mut g = poisoned.into_inner();
+            if !g.stopped {
+                g.stop();
+            }
+            g
+        })
     }
 
     /// One operation on the engine, then wakes whom it released.
     pub(crate) fn with<R>(&self, f: impl FnOnce(&mut Engine) -> R) -> Result<R, StoreError> {
-        self.turn(&mut *self.lock()?, f)
+        self.turn(&mut self.lock(), f)
     }
 
     fn turn<R>(&self, s: &mut State, f: impl FnOnce(&mut Engine) -> R) -> Result<R, StoreError> {
@@ -197,32 +211,24 @@ impl Store {
         Ok(r)
     }
 
-    /// The same for an operation that adds data: refused at the memtable's cap.
-    pub(crate) fn with_room<R>(&self, f: impl FnOnce(&mut Engine) -> R) -> Result<R, StoreError> {
-        let mut g = self.lock()?;
-        let cap = g.memtable_bytes;
-        self.turn(&mut g, |e| {
-            let full = e.memtable().bytes() + e.moved_bytes() > cap;
-            (!full).then(|| f(e))
-        })?
-        .ok_or(StoreError::MemtableFull)
-    }
-
     /// Forgets `id`'s session, and rolls it back if it is still open.
     pub(crate) fn end(&self, id: TxnId, rollback: bool) {
-        // With the store stopped or not leading, no transaction is left to end.
-        if let Ok(mut g) = self.lock() {
-            g.sessions.remove(&id);
-            g.outcomes.remove(&id);
-            if rollback {
-                let _ = self.turn(&mut g, |e| e.rollback(id));
-            }
+        let mut g = self.lock();
+        g.sessions.remove(&id);
+        g.outcomes.remove(&id);
+        if rollback {
+            // Refused by a store that stopped or lost its leadership: both ended it already.
+            let _ = self.turn(&mut g, |e| e.rollback(id));
+        }
+        if !g.flushing {
+            // The next flush may have been this session's to write.
+            g.hand_over();
         }
     }
 
     /// Hands `id`'s commit to the log. `Some` if it needs no flush.
     pub(crate) fn submit(&self, id: TxnId) -> Result<Option<Commit>, StoreError> {
-        let mut g = self.lock()?;
+        let mut g = self.lock();
         let s = &mut *g;
         if s.stopped {
             return Err(StoreError::Stopped);
@@ -240,53 +246,71 @@ impl Store {
     }
 
     /// `id`'s outcome, flushing the log itself if nobody does.
-    pub(crate) fn outcome(&self, id: TxnId) -> Result<Committing, StoreError> {
-        let mut g = self.lock()?;
+    pub(crate) fn outcome(&self, id: TxnId) -> Committing {
+        let mut g = self.lock();
         if !g.outcomes.contains_key(&id) && !g.flushing {
-            g = match self.flush(g) {
-                Some(g) => g,
-                None => return Err(StoreError::Stopped),
-            };
+            g = self.flush(g, Some(id));
         }
-        Ok(match g.outcomes.remove(&id) {
+        match g.outcomes.remove(&id) {
             Some(r) => Committing::Done(r),
+            // It stopped before this commit was handed over or after its outcome was told.
+            None if g.stopped => Committing::Done(Err(StoreError::Unknown)),
             None => Committing::Wait,
-        })
+        }
     }
 
-    /// Closes the open window and makes everything staged durable, writing without the mutex;
-    /// then hands the next window to the session that has waited longest for it.
-    fn flush<'a>(&'a self, mut g: MutexGuard<'a, State>) -> Option<MutexGuard<'a, State>> {
+    /// Closes the open window and makes what is staged durable, writing without the mutex, until
+    /// `id`'s commit has its outcome (one flush for the timer's `None`); then hands the next
+    /// window to the session that has waited longest for it, so no session flushes for others
+    /// longer than it waits for itself.
+    fn flush<'a>(
+        &'a self,
+        mut g: MutexGuard<'a, State>,
+        id: Option<TxnId>,
+    ) -> MutexGuard<'a, State> {
         if g.stopped {
-            return Some(g);
+            return g;
         }
         let s = &mut *g;
         if !s.events.sync {
             s.node.close_windows(&mut s.replica.host(&mut s.events));
             s.settle();
         }
-        while std::mem::take(&mut g.events.sync) {
+        while !g.stopped && std::mem::take(&mut g.events.sync) {
             let Some(mut flush) = g.node.disk_mut().take() else {
                 break;
             };
             g.flushing = true;
             drop(g);
+            let broken = Broken(self);
             let r = blocking(|| self.0.disk.flush(&mut flush));
-            g = self.lock().ok()?;
+            std::mem::forget(broken);
+            g = self.lock();
+            g.flushing = false;
+            if g.stopped {
+                break;
+            }
             let s = &mut *g;
-            s.flushing = false;
             s.node.disk_mut().done(flush, r);
             s.replica.advance(self.0.clock.now());
-            if s.node.synced(&mut s.replica.host(&mut s.events)).is_err() {
-                s.stop();
-                return Some(g);
-            }
+            // A failed sync stops the node, which `settle` sees.
+            let _ = s.node.synced(&mut s.replica.host(&mut s.events));
             s.settle();
+            if id.is_none_or(|id| s.outcomes.contains_key(&id)) {
+                break;
+            }
         }
-        if let Some(n) = g.committing.iter().find_map(|id| g.sessions.get(id)) {
-            n.notify_one();
-        }
-        Some(g)
+        g.hand_over();
+        g
+    }
+}
+
+/// Dropped by a panic while flushing: the flush it had taken is lost, so the store stops.
+struct Broken<'a>(&'a Store);
+
+impl Drop for Broken<'_> {
+    fn drop(&mut self) {
+        self.0.lock().stop();
     }
 }
 
@@ -314,7 +338,7 @@ impl State {
     /// After a call on the node: follows its role and files the commits it settled.
     fn settle(&mut self) {
         self.replica.observe(&self.node);
-        if self.events.fault || self.replica.take_fault().is_some() {
+        if self.node.failed() || self.events.fault || self.replica.take_fault().is_some() {
             self.stop();
         }
         let mut settled = std::mem::take(&mut self.settled);
@@ -330,7 +354,15 @@ impl State {
         self.wake();
     }
 
-    /// Ends the store: whoever waits learns that it stopped.
+    /// Wakes the oldest commit's session, to write the next flush.
+    fn hand_over(&self) {
+        if let Some(n) = self.committing.iter().find_map(|id| self.sessions.get(id)) {
+            n.notify_one();
+        }
+    }
+
+    /// Ends the store: whoever waits learns that it stopped, a commit on its way that its
+    /// outcome is unknown.
     fn stop(&mut self) {
         self.stopped = true;
         while let Some(&id) = self.committing.front() {

@@ -112,11 +112,7 @@ impl Engine {
     ) -> Result<Step<()>, TxnError> {
         self.active(id)?;
         let ts = view.ts;
-        let blocker = self
-            .pending
-            .range::<[u8], _>(bounds_or_empty(start, end))
-            .find_map(|(_, ws)| self.committing_below(ws, ts).filter(|w| *w != id));
-        if let Some(w) = blocker {
+        if let Some(w) = self.committing_in(id, start, end, ts) {
             return Ok(self.wait_for_commit(id, w));
         }
         let last = self.merge_visit(id, start, end, view, &mut visit);

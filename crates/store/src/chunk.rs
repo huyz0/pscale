@@ -4,8 +4,9 @@
 const CHUNK_BYTES: usize = 64 << 10;
 const CHUNK_ROWS: usize = 1024;
 
-/// A part of a scan: rows in key order, their bytes back to back, and where to go on. Reused
-/// from call to call, it allocates nothing once warm.
+/// A part of a scan: rows in key order, their bytes back to back, and where to go on. It belongs
+/// to one scan until [`Chunk::restart`]: once the scan is over, further calls give no rows.
+/// Reused from call to call, its buffers grow only to the largest chunk.
 #[derive(Debug, Default)]
 pub struct Chunk {
     data: Vec<u8>,
@@ -13,8 +14,17 @@ pub struct Chunk {
     ends: Vec<(usize, usize)>,
     /// The last key taken, when the range may hold more.
     resume: Vec<u8>,
-    started: bool,
-    more: bool,
+    at: At,
+}
+
+/// Where the scan stands.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum At {
+    #[default]
+    Start,
+    /// After `resume`.
+    Middle,
+    End,
 }
 
 impl Chunk {
@@ -42,14 +52,13 @@ impl Chunk {
 
     /// Whether the scan has rows after these.
     pub fn more(&self) -> bool {
-        self.more
+        self.at == At::Middle
     }
 
     /// Goes back to the start of a scan, keeping the buffers.
     pub fn restart(&mut self) {
         self.clear();
-        self.started = false;
-        self.more = false;
+        self.at = At::Start;
     }
 
     pub(crate) fn clear(&mut self) {
@@ -59,7 +68,12 @@ impl Chunk {
 
     /// The key to go on after, unless this is the scan's first chunk.
     pub(crate) fn after(&self) -> Option<&[u8]> {
-        self.started.then_some(&*self.resume)
+        (self.at == At::Middle).then_some(&*self.resume)
+    }
+
+    /// Whether the scan is over.
+    pub(crate) fn is_done(&self) -> bool {
+        self.at == At::End
     }
 
     /// Takes a row; false once the chunk is full with it.
@@ -73,8 +87,7 @@ impl Chunk {
 
     /// Ends a fill: `full` if it stopped before the range's end.
     pub(crate) fn finish(&mut self, full: bool) {
-        self.more = full;
-        self.started = true;
+        self.at = if full { At::Middle } else { At::End };
         if full {
             let last = self.ends.len() - 1;
             let mut resume = std::mem::take(&mut self.resume);

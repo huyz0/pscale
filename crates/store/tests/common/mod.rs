@@ -3,12 +3,14 @@
 #![allow(dead_code)]
 
 use std::io;
+use std::pin::Pin;
 use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
 use pscale_crypto::{Key, SeededAead, SeededRandom};
 use pscale_sim::{Clock, Entropy, LogDisk, SimDisk, SimTime};
-use pscale_store::{BoxedAead, Chunk, Keys, Limits, Settings, Store, StoreError, Txn};
+use pscale_store::{BoxedAead, Chunk, Ended, Keys, Limits, Settings, Store, StoreError, Txn};
 use pscale_txlog::Ciphers;
 use pscale_txn::{BeginOptions, Isolation};
 
@@ -59,6 +61,11 @@ pub struct Inner {
     pub ops: u64,
     /// How long a sync takes.
     pub sync_takes: Duration,
+    /// Fails every file created from now on.
+    pub full: bool,
+    /// Runs before each sync, as other sessions do while one flushes: no lock of the disk's is
+    /// held but the store's own.
+    pub during_sync: Option<Box<dyn FnMut() + Send>>,
 }
 
 impl Disk {
@@ -95,7 +102,11 @@ impl LogDisk for Disk {
         self.0.lock().unwrap().sim.list()
     }
     fn create(&mut self, file: u64) -> io::Result<()> {
-        self.0.lock().unwrap().sim.create(file)
+        let mut d = self.0.lock().unwrap();
+        if d.full {
+            return Err(io::Error::other("no space left"));
+        }
+        d.sim.create(file)
     }
     fn write_at(&mut self, file: u64, offset: u64, data: &[u8]) -> io::Result<()> {
         let mut d = self.0.lock().unwrap();
@@ -103,6 +114,11 @@ impl LogDisk for Disk {
         d.sim.write_at(file, offset, data)
     }
     fn sync(&mut self, file: u64) -> io::Result<()> {
+        let hook = self.0.lock().unwrap().during_sync.take();
+        if let Some(mut hook) = hook {
+            hook();
+            self.0.lock().unwrap().during_sync = Some(hook);
+        }
         let mut d = self.0.lock().unwrap();
         d.op()?;
         std::thread::sleep(d.sync_takes);
@@ -131,6 +147,17 @@ pub fn begin(s: &Store, iso: Isolation) -> Txn {
 
 pub fn begin_with(s: &Store, iso: Isolation, limits: Limits) -> Result<Txn, StoreError> {
     s.begin(BeginOptions::new(iso), limits)
+}
+
+/// A commit another session makes, polled by hand.
+pub type Commit = Pin<Box<dyn Future<Output = Result<Ended, StoreError>> + Send>>;
+
+/// Polls `f` once.
+pub fn poll<T>(f: &mut Pin<Box<dyn Future<Output = T> + Send>>) -> Option<T> {
+    match f.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+        Poll::Ready(t) => Some(t),
+        Poll::Pending => None,
+    }
 }
 
 /// Runs `f` on a single-threaded runtime: deterministic.

@@ -150,6 +150,8 @@ pub(crate) struct Txn {
     pub(crate) locked: BTreeSet<Box<[u8]>>,
     /// Bytes charged for row locks, against `max_write_bytes` with the writes.
     pub(crate) lock_bytes: usize,
+    /// Its bytes counted in the engine's total.
+    pub(crate) charged: usize,
     pub(crate) waiting: Option<(Box<[u8]>, LockMode)>,
     /// Rows this transaction gave another key.
     pub(crate) moves: Vec<Move>,
@@ -166,6 +168,7 @@ impl Txn {
             savepoints: Vec::new(),
             locked: BTreeSet::new(),
             lock_bytes: 0,
+            charged: 0,
             waiting: None,
             moves: Vec::new(),
         }

@@ -3,14 +3,17 @@
 //! The node writes and syncs through [`StagedDisk`]. Once the store runs, a write only copies
 //! into a staging buffer; the flushing session takes it ([`StagedDisk::take`]), writes and syncs
 //! it on the real disk without the mutex, hands back the result ([`StagedDisk::done`]) and only
-//! then tells the node, whose own `sync` reports that result. File creation and removal, one per
-//! 64 MiB of log, go straight through.
+//! then tells the node, whose own `sync` reports that result. File creation and removal, one of
+//! each per 64 MiB of log, go straight through, so they run under the mutex.
 
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use pscale_logstore::AlignedBuf;
 use pscale_sim::LogDisk;
+
+/// A flush buffer grown past this by a large commit is not kept.
+const SPARE_BYTES: usize = 8 << 20;
 
 /// The real disk, shared by the node's wrapper and the flushing session.
 #[derive(Clone)]
@@ -81,7 +84,9 @@ impl StagedDisk {
 
     /// The result of the flush last taken.
     pub(crate) fn done(&mut self, flush: Flush, result: io::Result<()>) {
-        self.spare = flush;
+        if flush.data.len() <= SPARE_BYTES {
+            self.spare = flush;
+        }
         self.synced = Some(result);
     }
 }

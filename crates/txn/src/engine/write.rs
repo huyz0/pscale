@@ -70,9 +70,7 @@ impl Engine {
         if !txn.locked.contains(key) {
             txn.locked.insert(Box::from(key));
             txn.lock_bytes += LOCK_OVERHEAD + key.len();
-            if txn.lock_bytes + txn.writes.bytes() > self.settings.max_write_bytes {
-                return Err(self.fail(id, TxnError::WriteSetTooLarge));
-            }
+            self.charge(id)?;
         }
         Ok(())
     }
@@ -117,12 +115,10 @@ impl Engine {
         let txn = self.txns.get_mut(&id).expect("active");
         let first = txn.writes.get(key).is_none();
         txn.writes.put(key, value);
-        if txn.writes.bytes() + txn.lock_bytes > self.settings.max_write_bytes {
-            return Err(self.fail(id, TxnError::WriteSetTooLarge));
-        }
         if first {
             self.pending.entry(Box::from(key)).or_default().push(id);
         }
+        self.charge(id)?;
         if self.is_serializable(id) {
             self.ssi.note_write(id);
             self.conflict_in(id, key)?;
@@ -193,6 +189,7 @@ impl Engine {
         for key in &dropped {
             self.unpend(key, id);
         }
+        self.recharge(id);
     }
 
     /// `RELEASE SAVEPOINT`: forgets it and every later one; its writes and locks stay.

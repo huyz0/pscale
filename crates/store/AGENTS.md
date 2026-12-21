@@ -8,3 +8,4 @@
 - A session is woken through its own `Notify`, whose stored permit makes a wake before the wait
   safe; do not replace it with a broadcast.
 - Every wait must end if the store stops: `State::stop` wakes all sessions, and the retry fails.
+  A panic under the mutex or in a flush stops it too, by whoever locks next (`Store::lock`).

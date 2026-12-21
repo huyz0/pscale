@@ -229,21 +229,77 @@ fn values_larger_than_a_chunk_come_one_by_one() {
 }
 
 #[test]
-fn a_full_memtable_refuses_writes_and_serves_reads() {
+fn full_memory_fails_the_statement_and_serves_reads() {
     run(async {
-        let settings = Settings {
-            memtable_bytes: 100_000,
-            ..Settings::default()
-        };
+        let mut settings = Settings::default();
+        settings.txn.max_memory_bytes = 100_000;
         let s = open_with(&Disk::default(), settings);
-        put(&s, &[("a", &"x".repeat(100_001))]).await;
-        assert!(s.memtable_bytes().unwrap() > 100_000);
+        let full = StoreError::Txn(TxnError::OutOfMemory);
+        put(&s, &[("a", &"x".repeat(60_000))]).await;
+        assert!((60_000..70_000).contains(&s.memory_bytes().unwrap()));
+        // What open transactions hold counts, not only what is committed.
+        let (t, u) = (begin(&s, ReadCommitted), begin(&s, ReadCommitted));
+        t.write(&key("b"), Some(&[b'x'; 20_000])).unwrap();
+        let save = u.savepoint().unwrap();
+        let big = [b'x'; 20_000];
+        assert_eq!(u.insert_unique(&key("c"), &big).await, Err(full));
+        assert_eq!(full.sqlstate(), "53200");
+        assert_eq!(
+            u.write(&key("d"), None),
+            Err(StoreError::Txn(TxnError::InFailedTransaction))
+        );
+        u.rollback_to(save).unwrap();
+        u.write(&key("d"), Some(b"small")).unwrap();
+        assert_eq!(t.write(&key("e"), Some(&big)), Err(full));
+        assert_eq!(t.commit().await, Ok(Ended::RolledBack), "none of t");
+        assert_eq!(u.insert_unique(&key("c"), &big).await, Ok(Insert::Inserted));
+        assert_eq!(u.commit().await, Ok(Ended::Committed), "t's bytes are free");
+        let names: Vec<_> = dump(&s).await.into_iter().map(|r| r.0).collect();
+        assert_eq!(names, ["a", "c", "d"]);
+    });
+}
+
+#[test]
+fn a_transaction_larger_than_the_logs_own_bound_commits() {
+    run(async {
+        let mut settings = Settings::default();
+        settings.log.raft.max_uncommitted_bytes = 100_000;
+        settings.txn.max_write_bytes = 1 << 20;
+        let disk = Disk::default();
+        let s = open_with(&disk, settings.clone());
+        let big = "x".repeat(900_000);
+        put(&s, &[("a", &big)]).await;
+        let s = open_with(&disk, settings);
+        assert_eq!(dump(&s).await, rows(&[("a", &big)]));
         let t = begin(&s, ReadCommitted);
-        assert_eq!(t.write(&key("b"), Some(b"")), Err(StoreError::MemtableFull));
-        let insert = t.insert_unique(&key("b"), b"").await;
-        assert_eq!(insert, Err(StoreError::MemtableFull));
-        assert_eq!(StoreError::MemtableFull.sqlstate(), "53200");
-        assert_eq!(dump(&s).await.len(), 1);
+        let more = [b'x'; 1 << 20];
+        let err = t.write(&key("b"), Some(&more)).unwrap_err();
+        assert_eq!(err.sqlstate(), "54000");
+    });
+}
+
+#[test]
+fn a_finished_chunk_gives_no_rows_until_restarted() {
+    run(async {
+        let s = open(&Disk::default());
+        put(&s, &[("a", "1"), ("b", "2"), ("c", "3")]).await;
+        let t = begin(&s, ReadCommitted);
+        let view = t.view().unwrap();
+        let mut c = Chunk::new();
+        let (a, b, end) = (key("a"), key("b"), key("d"));
+        t.scan(view, Included(&a), Excluded(&b), &mut c)
+            .await
+            .unwrap();
+        assert_eq!((c.len(), c.more()), (1, false));
+        t.scan(view, Included(&b), Excluded(&end), &mut c)
+            .await
+            .unwrap();
+        assert_eq!((c.len(), c.more()), (0, false), "never another range's");
+        c.restart();
+        t.scan(view, Included(&b), Excluded(&end), &mut c)
+            .await
+            .unwrap();
+        assert_eq!((c.len(), c.row(0).0), (2, &b[..]));
     });
 }
 
@@ -265,7 +321,7 @@ fn a_dead_disk_stops_the_store_and_never_acknowledges() {
         assert_eq!(other.commit().await, Err(StoreError::Stopped));
         let begun = begin_with(&s, ReadCommitted, Limits::default());
         assert_eq!(begun.err(), Some(StoreError::Stopped));
-        assert_eq!(s.tick(), Ok(()));
+        assert_eq!(s.tick(), Err(StoreError::Stopped));
     });
 }
 
@@ -287,22 +343,30 @@ fn a_moved_row_is_followed() {
 }
 
 #[test]
-fn a_conflict_at_commit_is_reported() {
+fn a_row_changed_since_the_snapshot_fails_repeatable_read() {
     run(async {
         let s = open(&Disk::default());
+        put(&s, &[("a", "1")]).await;
         let t = begin(&s, RepeatableRead);
-        assert!(t.id() > 0);
-        t.fail_statement().unwrap();
+        let view = t.view().unwrap();
+        put(&s, &[("a", "2")]).await;
+        let err = t.lock_current(view, &key("a"), Update).await.unwrap_err();
+        assert_eq!(err, StoreError::Txn(TxnError::SerializationFailure));
         assert_eq!(t.commit().await, Ok(Ended::RolledBack));
-        for e in [
-            StoreError::Txn(TxnError::Deadlock),
-            StoreError::NotServing,
-            StoreError::Stopped,
-            StoreError::Unknown,
-            StoreError::LockTimeout,
-            StoreError::MemtableFull,
-        ] {
-            assert!(!e.to_string().is_empty() && e.sqlstate().len() == 5);
-        }
     });
+}
+
+#[test]
+fn every_error_has_postgres_code() {
+    for (e, code) in [
+        (StoreError::Txn(TxnError::SerializationFailure), "40001"),
+        (StoreError::Txn(TxnError::NoSuchTxn), "40001"),
+        (StoreError::Txn(TxnError::Deadlock), "40P01"),
+        (StoreError::LockTimeout, "55P03"),
+        (StoreError::NotServing, "57P03"),
+        (StoreError::Unknown, "08007"),
+        (StoreError::Stopped, "58030"),
+    ] {
+        assert_eq!(e.sqlstate(), code, "{e}");
+    }
 }
