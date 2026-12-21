@@ -280,7 +280,8 @@ impl Decoder {
 /// Decodes one row value and appends it to `cols`, which hold the table's
 /// columns in order (`cols[i]` has `schema[i]`'s type). Only the columns
 /// whose `wanted` flag is set are appended to; the rest are skipped. For
-/// many rows, a `Decoder` plans the table once.
+/// many rows use a `Decoder`, which plans the table once: this plans (and
+/// allocates) on every call.
 pub fn decode_into(
     bytes: &[u8],
     schema: &[Field],
