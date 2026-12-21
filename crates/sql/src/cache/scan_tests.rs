@@ -90,6 +90,7 @@ fn operators_like_the_forms_it_gives_up_on_still_scan() {
         "select 2 */ 3",
         "select a$b from t",
         "select x from t where a = 1 - -1",
+        "'a'",
     ] {
         assert!(scan(text).is_some(), "{text}");
     }

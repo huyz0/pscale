@@ -224,10 +224,76 @@ pub fn location(n: &Node) -> i32 {
         Some(N::BooleanTest(t)) => leftmost(t.location, t.arg.as_deref().map_or(-1, location)),
         Some(N::ResTarget(r)) => r.location,
         Some(N::RangeVar(r)) => r.location,
-        Some(N::SortBy(s)) => s.location,
+        // A sort key is placed at its expression, whatever operator it names.
+        Some(N::SortBy(s)) => s.node.as_deref().map_or(-1, location),
         Some(N::MinMaxExpr(m)) => m.location,
         Some(N::SqlvalueFunction(f)) => f.location,
         Some(N::SetToDefault(d)) => d.location,
         _ => -1,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pg_query::protobuf::Node;
+    use pg_query::protobuf::node::Node as N;
+
+    use super::{inner, location};
+
+    fn select(sql: &str) -> pg_query::protobuf::SelectStmt {
+        let stmts = crate::parse::parse(sql, true).expect("parses");
+        match stmts[0].stmt.as_deref().and_then(inner) {
+            Some(N::SelectStmt(s)) => (**s).clone(),
+            other => panic!("{sql}: {other:?}"),
+        }
+    }
+
+    fn first_value(sql: &str) -> Node {
+        match select(sql).target_list[0].node.as_ref() {
+            Some(N::ResTarget(r)) => r.val.as_deref().cloned().expect("value"),
+            other => panic!("{sql}: {other:?}"),
+        }
+    }
+
+    /// Each node at Postgres's exprLocation: its leftmost part, 0-based.
+    #[test]
+    fn nodes_are_placed_at_their_leftmost_part() {
+        for (sql, at) in [
+            ("select a", 7),
+            ("select 1", 7),
+            ("select a + 1", 7),
+            ("select -a", 7),
+            ("select abs(a)", 7),
+            ("select a::int4", 7),
+            ("select $1", 7),
+            ("select a and b", 7),
+            ("select not a", 7),
+            ("select a in (select 1)", 7),
+            ("select exists (select 1)", 7),
+            ("select case when a then 1 end", 7),
+            ("select coalesce(a, 1)", 7),
+            ("select a is null", 7),
+            ("select a is true", 7),
+            ("select greatest(a, 1)", 7),
+            ("select current_date", 7),
+        ] {
+            assert_eq!(location(&first_value(sql)), at, "{sql}");
+        }
+        let s = select("select x as y from t order by z desc");
+        assert_eq!(location(&s.target_list[0]), 7);
+        assert_eq!(location(&s.from_clause[0]), 19);
+        assert_eq!(location(&s.sort_clause[0]), 30);
+        let i = crate::parse::parse("insert into t (a) values (default)", true).expect("parses");
+        let Some(N::InsertStmt(ins)) = i[0].stmt.as_deref().and_then(inner) else {
+            panic!("insert");
+        };
+        let Some(N::SelectStmt(v)) = ins.select_stmt.as_deref().and_then(inner) else {
+            panic!("values");
+        };
+        let Some(N::List(row)) = inner(&v.values_lists[0]) else {
+            panic!("row");
+        };
+        assert_eq!(location(&row.items[0]), 26);
+        assert_eq!(location(&Node::default()), -1);
     }
 }
