@@ -10,6 +10,8 @@
 mod corpus;
 #[path = "support/refeval.rs"]
 mod refeval;
+#[path = "support/resultkit.rs"]
+mod resultkit;
 
 use std::io::Write as _;
 
@@ -17,104 +19,12 @@ use pscale_exec::memory::MemoryBudget;
 use pscale_exec::ops::{Context, collect};
 use pscale_exec::plan::{InitValue, PhysicalPlan, Query};
 use pscale_exec::scalar::eval::{Env, eval_row};
-use pscale_exec::scalar::ops;
 use pscale_exec::testgen::source::MemSource;
 use pscale_exec::types::Datum;
 use pscale_sql::plan::PlanSettings;
-use pscale_sql::{Bound, MemCatalog, Settings, Statement, bind_sql};
+use pscale_sql::{Settings, Statement, bind_sql};
 use refeval::{Failure, Tables};
-use serde_json::Value;
-
-/// A row as text, Postgres's output form, `None` for null.
-type TextRow = Vec<Option<String>>;
-
-fn text(rows: &[Vec<Datum>]) -> Vec<TextRow> {
-    rows.iter()
-        .map(|r| {
-            r.iter()
-                .map(|d| {
-                    (!d.is_null()).then(|| {
-                        let mut s = String::new();
-                        ops::output(d, &mut s);
-                        s
-                    })
-                })
-                .collect()
-        })
-        .collect()
-}
-
-fn recorded(v: &Value) -> Vec<TextRow> {
-    v.as_array()
-        .map(|rows| {
-            rows.iter()
-                .map(|r| {
-                    r.as_array()
-                        .map(|c| c.iter().map(|x| x.as_str().map(str::to_string)).collect())
-                        .unwrap_or_default()
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-fn sorted(mut rows: Vec<TextRow>) -> Vec<TextRow> {
-    rows.sort();
-    rows
-}
-
-/// Binds, plans and runs `sql` over `tables`.
-fn execute(
-    catalog: &MemCatalog,
-    tables: &mut Tables,
-    sql: &str,
-    settings: &PlanSettings,
-) -> Result<(Bound, Vec<Vec<Datum>>), Failure> {
-    let failure = |e: pscale_sql::SqlError| Failure {
-        code: e.code.as_str().to_string(),
-        message: e.message,
-    };
-    let bound = bind_sql(catalog, &Settings::default(), sql, &[]).map_err(failure)?;
-    let q = pscale_sql::plan::plan_with(&bound, settings).map_err(failure)?;
-    let rows = refeval::run(&q, tables, &[])?;
-    Ok((bound, rows))
-}
-
-/// The table a DML statement writes, for `after=`.
-fn table_id(b: &Bound) -> Option<u64> {
-    match &b.stmt {
-        Statement::Insert { table, .. }
-        | Statement::Update { table, .. }
-        | Statement::Delete { table, .. } => Some(u64::from(table.id)),
-        Statement::Select { .. } => None,
-    }
-}
-
-/// Loads the setup's `INSERT`s.
-fn load(catalog: &MemCatalog, setup: &str) -> Tables {
-    let mut tables = Tables::new();
-    let stmts = pscale_sql::parse::parse(setup, true).expect("setup parses");
-    for s in stmts {
-        let at = usize::try_from(s.stmt_location).unwrap_or(0);
-        let len = usize::try_from(s.stmt_len).unwrap_or(0);
-        let text = if len == 0 {
-            &setup[at..]
-        } else {
-            &setup[at..at + len]
-        };
-        if text.trim_start().to_lowercase().starts_with("insert") {
-            execute(catalog, &mut tables, text, &PlanSettings::default())
-                .unwrap_or_else(|e| panic!("setup {text}: {e:?}"));
-        }
-    }
-    tables
-}
-
-/// A documented executor difference where Postgres succeeds: numeric holds 38 digits
-/// (the executor's spec).
-fn known_difference(e: &Failure) -> bool {
-    e.code == "22003" && e.message == "value overflows numeric format"
-}
+use resultkit::{execute, known_difference, recorded, sorted, table_id, text};
 
 /// Every permutation of `0..n`.
 fn permutations(n: usize) -> Vec<Vec<usize>> {
@@ -155,15 +65,7 @@ fn all_settings() -> Vec<PlanSettings> {
 
 #[test]
 fn result_oracle() {
-    let c = corpus::load("results");
-    let text_sql =
-        std::fs::read_to_string(corpus::oracle_dir().join("results.sql")).expect("corpus");
-    let setup = corpus::sections(&text_sql)
-        .into_iter()
-        .find(|s| s.mode == "setup")
-        .map(|s| s.body)
-        .unwrap_or_default();
-    let base = load(&c.catalog, &setup);
+    let (c, base) = resultkit::base();
     let (mut checked, mut failures, mut unsupported) = (0, Vec::new(), Vec::new());
     let mut known = Vec::new();
     for case in &c.cases {
@@ -309,15 +211,7 @@ fn run_exec(q: &Query, tables: &Tables) -> Result<Vec<Vec<Datum>>, Failure> {
 /// does not run yet are counted.
 #[test]
 fn executor_oracle() {
-    let c = corpus::load("results");
-    let text_sql =
-        std::fs::read_to_string(corpus::oracle_dir().join("results.sql")).expect("corpus");
-    let setup = corpus::sections(&text_sql)
-        .into_iter()
-        .find(|s| s.mode == "setup")
-        .map(|s| s.body)
-        .unwrap_or_default();
-    let base = load(&c.catalog, &setup);
+    let (c, base) = resultkit::base();
     let (mut ran, mut failures, mut unsupported) = (0, Vec::new(), Vec::new());
     for case in &c.cases {
         let sql = case["sql"].as_str().unwrap_or_default();
