@@ -8,9 +8,10 @@ use bytes::Bytes;
 use futures_util::future::join_all;
 use pscale_blob::{BlobError, ByteRange, ObjectKey, Priority};
 
+use super::decoded::Source;
 use super::{Admit, Cache, Verifier};
 
-use crate::{BlockKey, CacheClass};
+use crate::{BlockKey, CacheClass, PageSink};
 
 /// The most bytes one coalesced read fetches in one GET, gaps between blocks included: a scan
 /// coalesces up to this, and a longer span is refused rather than buffered whole.
@@ -105,16 +106,24 @@ impl CachedObject {
     /// NVMe keeps the raw bytes. `decode` checks what it decodes; its error is the read's.
     pub async fn read_decoded<D>(
         &self,
+        db: u64,
         offset: u64,
         len: u32,
         decode: &D,
     ) -> Result<Bytes, BlobError>
     where
-        D: Fn(Bytes) -> Result<Bytes, BlobError> + ?Sized,
+        D: Fn(Bytes, &mut PageSink<'_>) -> Result<(), BlobError> + ?Sized,
     {
         let key = BlockKey::new(self.key.clone(), offset, len);
         self.cache
-            .read_decoded(key, self.class, self.priority, self.verify.clone(), decode)
+            .read_decoded(
+                db,
+                key,
+                self.class,
+                self.priority,
+                self.verify.clone(),
+                decode,
+            )
             .await
     }
 
@@ -126,16 +135,18 @@ impl CachedObject {
     /// kept; the blocks before it in the same call stay cached.
     pub async fn read_blocks_decoded<D>(
         &self,
+        db: u64,
         blocks: &[(u64, u32)],
         decode: &D,
     ) -> Result<Vec<Bytes>, BlobError>
     where
-        D: Fn(Bytes) -> Result<Bytes, BlobError> + ?Sized,
+        D: Fn(Bytes, &mut PageSink<'_>) -> Result<(), BlobError> + ?Sized,
     {
         let cache = &self.cache;
         let c = &cache.0.counters;
         let mut out: Vec<Option<Bytes>> = Vec::with_capacity(blocks.len());
         let mut missing = Vec::new();
+        let ticket = cache.0.pages.begin(db);
         for (i, (offset, len)) in blocks.iter().enumerate() {
             if i > 0 && *offset < blocks[i - 1].0 + u64::from(blocks[i - 1].1) {
                 return Err(BlobError::InvalidRange);
@@ -149,8 +160,7 @@ impl CachedObject {
             } else if let Some(raw) = cache.nvme_get(&key, key.hash64()) {
                 c.nvme_hits.fetch_add(1, Ordering::Relaxed);
                 let dec =
-                    cache.decode_and_admit(&key, key.hash64(), raw, false, self.class, decode)?;
-                cache.0.ram.insert(dkey, dhash, dec.clone(), self.class);
+                    cache.decode_and_admit(&key, raw, Source::Nvme, self.class, &ticket, decode)?;
                 out.push(Some(dec));
             } else {
                 missing.push(i);
@@ -189,15 +199,38 @@ impl CachedObject {
                     )));
                 }
                 let key = BlockKey::new(self.key.clone(), offset, len);
-                let dec =
-                    cache.decode_and_admit(&key, key.hash64(), bytes, true, self.class, decode)?;
-                let dkey = key.decoded();
-                let dhash = dkey.hash64();
-                cache.0.ram.insert(dkey, dhash, dec.clone(), self.class);
+                let dec = cache.decode_and_admit(
+                    &key,
+                    bytes,
+                    Source::Fetched,
+                    self.class,
+                    &ticket,
+                    decode,
+                )?;
                 out[i] = Some(dec);
             }
         }
         Ok(out.into_iter().flatten().collect())
+    }
+
+    /// Decode `sealed`, bytes the caller already holds for `len` bytes at `offset` (such as a
+    /// section the manifest carries), into managed pages and keep it as that block's decoded
+    /// entry, as a decoded read would have. Nothing is fetched and nothing goes to NVMe.
+    pub fn seed_decoded<D>(
+        &self,
+        db: u64,
+        offset: u64,
+        len: u32,
+        sealed: Bytes,
+        decode: &D,
+    ) -> Result<Bytes, BlobError>
+    where
+        D: Fn(Bytes, &mut PageSink<'_>) -> Result<(), BlobError> + ?Sized,
+    {
+        let key = BlockKey::new(self.key.clone(), offset, len);
+        let ticket = self.cache.0.pages.begin(db);
+        self.cache
+            .decode_and_admit(&key, sealed, Source::Seeded, self.class, &ticket, decode)
     }
 
     /// Several ranges at once: each a cached read, the misses fetched in parallel.

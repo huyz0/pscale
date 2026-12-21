@@ -12,11 +12,12 @@ use std::sync::{Mutex, MutexGuard};
 use bytes::Bytes;
 use hashbrown::HashTable;
 
-use crate::{BlockKey, CacheClass};
+use crate::{BlockKey, CacheClass, PAGE};
 
 /// Bytes charged per entry beyond its body: key, slot, table and queue overhead.
 pub const ENTRY_OVERHEAD: usize = 128;
 const MAX_FREQ: u8 = 3;
+const NO_OWNER: u64 = u64::MAX;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Queue {
@@ -30,16 +31,38 @@ struct Slot {
     hash: u64,
     bytes: Bytes,
     freq: u8,
+    /// The database a decoded entry in managed pages belongs to.
+    owner: Option<u64>,
+    queue: Queue,
 }
 
 impl Slot {
+    /// Bytes charged: a decoded entry by the whole pages it holds.
     fn charge(&self) -> usize {
-        self.bytes.len() + self.key.object.as_str().len() + ENTRY_OVERHEAD
+        let body = match self.owner {
+            Some(_) => self.bytes.len().div_ceil(PAGE) * PAGE,
+            None => self.bytes.len(),
+        };
+        body + self.key.object.as_str().len() + ENTRY_OVERHEAD
     }
+}
+
+/// What a revocation took out of the RAM tier.
+#[derive(Default)]
+pub struct Unlinked {
+    /// Entries removed.
+    pub entries: u64,
+    /// Their bytes.
+    pub bytes: u64,
+    /// Their bodies, to drop (and so zero, where nothing else holds them) outside the lock.
+    pub bodies: Vec<Bytes>,
 }
 
 struct Shard {
     slots: Vec<Option<Slot>>,
+    /// Each slot's owning database, or `NO_OWNER`: a dense copy so a revocation scans 8 bytes a
+    /// slot, not the slots themselves.
+    owners: Vec<u64>,
     free: Vec<u32>,
     table: HashTable<u32>,
     small: VecDeque<u32>,
@@ -58,6 +81,7 @@ impl Shard {
     fn new(data_cap: usize, meta_cap: usize) -> Self {
         Self {
             slots: Vec::new(),
+            owners: Vec::new(),
             free: Vec::new(),
             table: HashTable::new(),
             small: VecDeque::new(),
@@ -105,6 +129,7 @@ impl Shard {
         let slot = self.slots[id as usize]
             .take()
             .expect("a queued id names a live slot");
+        self.owners[id as usize] = NO_OWNER;
         if let Ok(entry) = self.table.find_entry(slot.hash, |x| *x == id) {
             entry.remove();
         }
@@ -112,7 +137,14 @@ impl Shard {
         slot
     }
 
-    fn insert(&mut self, key: BlockKey, hash: u64, bytes: Bytes, class: CacheClass) {
+    fn insert(
+        &mut self,
+        key: BlockKey,
+        hash: u64,
+        bytes: Bytes,
+        class: CacheClass,
+        owner: Option<u64>,
+    ) {
         if self.find(&key, hash).is_some() {
             return;
         }
@@ -127,6 +159,8 @@ impl Shard {
             hash,
             bytes,
             freq: 0,
+            owner,
+            queue,
         };
         let charge = slot.charge();
         let cap = if queue == Queue::Meta {
@@ -139,10 +173,12 @@ impl Shard {
         }
         let id = match self.free.pop() {
             Some(id) => {
+                self.owners[id as usize] = owner.unwrap_or(NO_OWNER);
                 self.slots[id as usize] = Some(slot);
                 id
             }
             None => {
+                self.owners.push(owner.unwrap_or(NO_OWNER));
                 self.slots.push(Some(slot));
                 u32::try_from(self.slots.len() - 1).expect("fewer than 2^32 entries per shard")
             }
@@ -167,6 +203,41 @@ impl Shard {
                 self.small_bytes += charge;
                 self.evict_data();
             }
+        }
+    }
+
+    /// Remove every entry of `db` from the table and its queue, and free its id.
+    fn unlink(&mut self, db: u64, out: &mut Unlinked) {
+        debug_assert_ne!(db, NO_OWNER);
+        let mut gone = vec![0u64; 0];
+        for id in 0..self.owners.len() {
+            if self.owners[id] != db {
+                continue;
+            }
+            if gone.is_empty() {
+                gone = vec![0u64; self.owners.len().div_ceil(64)];
+            }
+            gone[id / 64] |= 1 << (id % 64);
+            self.owners[id] = NO_OWNER;
+            let slot = self.slots[id].take().expect("an owned id is live");
+            let id = u32::try_from(id).expect("fewer than 2^32 entries per shard");
+            if let Ok(entry) = self.table.find_entry(slot.hash, |x| *x == id) {
+                entry.remove();
+            }
+            let charge = slot.charge();
+            match slot.queue {
+                Queue::Small => self.small_bytes -= charge,
+                Queue::Main => self.main_bytes -= charge,
+                Queue::Meta => self.meta_bytes -= charge,
+            }
+            out.entries += 1;
+            out.bytes += slot.bytes.len() as u64;
+            out.bodies.push(slot.bytes);
+            self.free.push(id);
+        }
+        if !gone.is_empty() {
+            let live = |id: &u32| gone[*id as usize / 64] & (1 << (*id % 64)) == 0;
+            retain_queues(&mut self.small, &mut self.main, &mut self.meta, live);
         }
     }
 
@@ -204,7 +275,9 @@ impl Shard {
                 let (charge, freq) = (self.slot(id).charge(), self.slot(id).freq);
                 self.small_bytes -= charge;
                 if freq > 0 {
-                    self.slot_mut(id).freq = 0;
+                    let slot = self.slot_mut(id);
+                    slot.freq = 0;
+                    slot.queue = Queue::Main;
                     self.main.push_back(id);
                     self.main_bytes += charge;
                 } else {
@@ -246,6 +319,17 @@ impl Shard {
     }
 }
 
+fn retain_queues(
+    small: &mut VecDeque<u32>,
+    main: &mut VecDeque<u32>,
+    meta: &mut VecDeque<u32>,
+    live: impl Fn(&u32) -> bool,
+) {
+    small.retain(&live);
+    main.retain(&live);
+    meta.retain(&live);
+}
+
 /// The RAM tier, sharded by hash so readers on different cores rarely meet on a lock.
 pub struct Ram {
     shards: Box<[Mutex<Shard>]>,
@@ -281,7 +365,36 @@ impl Ram {
     /// Admit the block to its class's pool; `Scan` blocks and blocks larger than a shard's pool
     /// are not admitted.
     pub fn insert(&self, key: BlockKey, hash: u64, bytes: Bytes, class: CacheClass) {
-        self.shard(hash).insert(key, hash, bytes, class);
+        self.shard(hash).insert(key, hash, bytes, class, None);
+    }
+
+    /// Admit a decoded entry of database `db`, if `still_valid` says so when checked under the
+    /// shard's lock, the lock [`Ram::unlink`] sweeps under. Returns `still_valid`'s answer.
+    pub fn insert_owned(
+        &self,
+        key: BlockKey,
+        hash: u64,
+        bytes: Bytes,
+        class: CacheClass,
+        db: u64,
+        still_valid: impl FnOnce() -> bool,
+    ) -> bool {
+        let mut shard = self.shard(hash);
+        if !still_valid() {
+            return false;
+        }
+        shard.insert(key, hash, bytes, class, Some(db));
+        true
+    }
+
+    /// Remove every decoded entry of `db`, one shard at a time.
+    pub fn unlink(&self, db: u64) -> Unlinked {
+        let mut out = Unlinked::default();
+        for s in &self.shards {
+            let mut shard = s.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            shard.unlink(db, &mut out);
+        }
+        out
     }
 
     /// Bytes the data pools hold at most.

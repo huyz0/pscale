@@ -107,9 +107,30 @@ without a GET and RAM never holds both forms. A coalesced read fetches the first
 last missing block with one GET and admits each block under its own offset. Warming fills NVMe
 only; RAM fills from reads in whichever form the reader uses.
 
-## 5. Not yet
+## 5. Managed pages and revocation (OQ-48, OQ-49)
 
-- Device I/O runs inline on the calling task; it moves to the I/O pool (io_uring, `O_DIRECT`
-  with 4 KiB alignment) with `pscale-sim`'s `Pool`.
-- Per-database residency accounting and BYOK revocation of cached entries (NFR-X3, v1.x).
+Plaintext of a decoded block lives only in managed pages. At start the cache maps one arena
+(the RAM pools plus headroom for pages readers still hold), locks it with `mlock`, and marks it
+`MADV_DONTDUMP`; a node whose arena cannot be locked refuses to start. A decoder asks the
+decode's `PageSink` for the pages it writes into, so plaintext never lands on the heap. A block
+is whole pages of the arena (best fit, coalesced on free) or, when no run fits, a locked mapping
+of its own. Readers get `Bytes` owned by the pages; the last one dropped zeroes them.
+
+`Cache::revoke(db)` starts a revocation generation for `db`, then sweeps each RAM shard under its
+lock, removing `db`'s decoded entries; dropping them zeroes every page no reader holds before
+revoke returns. A decode takes a ticket (its generation) before it fetches and checks it under
+the same shard lock as its insert, so it either lands before the sweep reaches that shard (and
+is swept) or sees the newer generation and returns `Revoked`, zeroing its pages. Pages readers
+still hold are counted by (database, generation) and zeroed when dropped; `wait_unpinned` waits
+for them within a budget.
+
+The NVMe tier reads and writes through `O_DIRECT` (`FileDevice::open_direct`) with 4 KiB-aligned
+bounce buffers, so no cached byte sits in the kernel's page cache. Under SST format v2 those
+bytes are sealed, so NVMe and the raw RAM entries hold ciphertext only.
+
+## 6. Not yet
+
+- Device I/O runs inline on the calling task; it moves to the I/O pool (io_uring) with
+  `pscale-sim`'s `Pool`, reading straight into aligned destinations instead of bounce buffers.
+- Per-database residency accounting.
 - Reinsertion of hot entries from a reclaimed region; measured first.

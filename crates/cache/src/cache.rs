@@ -11,6 +11,7 @@ use futures_util::{FutureExt, StreamExt};
 use pscale_blob::{Blob, BlobError, ByteRange, ObjectKey, Priority};
 
 use crate::nvme::{Found, Nvme, NvmeSettings, NvmeStats};
+use crate::pages::{CacheError, PageSettings, Pages};
 use crate::ram::Ram;
 use crate::{BlockDevice, BlockKey, CacheClass};
 
@@ -27,6 +28,8 @@ pub struct CacheSettings {
     pub nvme: NvmeSettings,
     /// Warming stops after fetching this share of the NVMe tier.
     pub warm_share: f64,
+    /// The managed pages decoded entries live in.
+    pub pages: PageSettings,
 }
 
 impl Default for CacheSettings {
@@ -37,6 +40,7 @@ impl Default for CacheSettings {
             ram_shards: 64,
             nvme: NvmeSettings::default(),
             warm_share: 0.5,
+            pages: PageSettings::default(),
         }
     }
 }
@@ -54,6 +58,15 @@ pub struct CacheStats {
     pub joined: u64,
     /// Blocks a caller's verifier or decoder refused, fetched or read from NVMe.
     pub refused: u64,
+    /// Decoded reads that lost a race with a revocation of their database.
+    pub revoked: u64,
+    /// Bytes of managed pages in use (decoded entries, and pages readers still hold).
+    pub page_bytes: u64,
+    /// Of those, bytes in mappings of their own (blocks the arena could not fit), and how many
+    /// blocks.
+    pub overflow_bytes: u64,
+    /// Blocks in mappings of their own.
+    pub overflow_blocks: u64,
     /// The NVMe tier's own counters.
     pub nvme: NvmeStats,
     /// Whether the NVMe tier still admits entries (false without one, or after a write error).
@@ -67,6 +80,7 @@ struct Counters {
     misses: AtomicU64,
     joined: AtomicU64,
     refused: AtomicU64,
+    revoked: AtomicU64,
 }
 
 type Fetch = Shared<BoxFuture<'static, Result<Bytes, BlobError>>>;
@@ -115,6 +129,7 @@ pub type Verifier = Arc<dyn Fn(&[u8]) -> bool + Send + Sync>;
 struct Inner {
     blob: Blob,
     ram: Ram,
+    pages: Pages,
     nvme: Option<Mutex<Nvme>>,
     /// Keyed by where the fetch admits, too: a reader joins only a fetch that leaves the
     /// tiers as its own would.
@@ -133,22 +148,36 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 pub struct Cache(Arc<Inner>);
 
 impl Cache {
-    /// A cache over `blob`, with an NVMe tier on `device` when one is given.
-    pub fn new(blob: Blob, device: Option<Arc<dyn BlockDevice>>, settings: &CacheSettings) -> Self {
+    /// A cache over `blob`, with an NVMe tier on `device` when one is given. Refuses to start
+    /// when the managed pages cannot be locked and `settings.pages` requires it.
+    pub fn new(
+        blob: Blob,
+        device: Option<Arc<dyn BlockDevice>>,
+        settings: &CacheSettings,
+    ) -> Result<Self, CacheError> {
+        let pools = settings.ram_data_bytes + settings.ram_meta_bytes;
+        if settings.pages.arena_bytes < pools {
+            return Err(CacheError::ArenaTooSmall {
+                arena: settings.pages.arena_bytes,
+                pools,
+            });
+        }
+        let pages = Pages::new(&settings.pages)?;
         let nvme = device.map(|d| Mutex::new(Nvme::open(d, &settings.nvme)));
-        Self(Arc::new(Inner {
+        Ok(Self(Arc::new(Inner {
             blob,
             ram: Ram::new(
                 settings.ram_data_bytes,
                 settings.ram_meta_bytes,
                 settings.ram_shards,
             ),
+            pages,
             nvme,
             inflight: Mutex::new(BTreeMap::new()),
             next_fetch: AtomicU64::new(0),
             counters: Counters::default(),
             warm_share: settings.warm_share,
-        }))
+        })))
     }
 
     /// The handle for one immutable object of `len` bytes, if known.
@@ -182,6 +211,10 @@ impl Cache {
             misses: load(&c.misses),
             joined: load(&c.joined),
             refused: load(&c.refused),
+            revoked: load(&c.revoked),
+            page_bytes: self.0.pages.used_bytes() as u64,
+            overflow_bytes: self.0.pages.overflow().0,
+            overflow_blocks: self.0.pages.overflow().1,
             nvme: self
                 .0
                 .nvme
@@ -449,6 +482,9 @@ pub struct WarmReport {
 
 mod decoded;
 mod object;
+mod revoke;
+#[cfg(test)]
+mod revoke_tests;
 
 pub use object::{CachedObject, MAX_COALESCED_SPAN};
 

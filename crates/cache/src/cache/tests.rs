@@ -17,7 +17,7 @@ pub(super) struct Rig {
     pub(super) cache: Cache,
 }
 
-fn settings() -> CacheSettings {
+pub(super) fn settings() -> CacheSettings {
     CacheSettings {
         ram_data_bytes: 8 * (BLOCK as usize + obj().as_str().len() + crate::ENTRY_OVERHEAD),
         ram_meta_bytes: 4 * (BLOCK as usize + obj().as_str().len() + crate::ENTRY_OVERHEAD),
@@ -27,6 +27,11 @@ fn settings() -> CacheSettings {
             flush_bytes: 16 << 10,
         },
         warm_share: 0.5,
+        pages: crate::PageSettings {
+            arena_bytes: 1 << 20,
+            overflow_bytes: 1 << 20,
+            lock: crate::PageLock::Required,
+        },
     }
 }
 
@@ -53,7 +58,8 @@ pub(super) fn rig_on(dev: MemDevice, store: Option<MemStore>, time: VirtualTime)
         BlobSettings::default(),
         9,
     );
-    let cache = Cache::new(blob, Some(Arc::new(dev.clone())), &settings());
+    let cache =
+        Cache::new(blob, Some(Arc::new(dev.clone())), &settings()).expect("a 1 MiB arena locks");
     Rig {
         time,
         store,
@@ -310,7 +316,7 @@ fn a_ram_only_cache_works_and_warms_up_to_its_ram() {
         BlobSettings::default(),
         9,
     );
-    let cache = Cache::new(blob, None, &settings());
+    let cache = Cache::new(blob, None, &settings()).expect("a 1 MiB arena locks");
     let o = cache.object(obj(), Some(1 << 20), CacheClass::Data);
     block_on(&time, o.read_range(0, BLOCK)).unwrap();
     block_on(&time, o.read_range(0, BLOCK)).unwrap();
