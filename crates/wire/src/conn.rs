@@ -239,10 +239,10 @@ impl<S: Service> Connection<S> {
         // closing connection go out now; results inside a pipeline wait for
         // its `Sync` or `Flush` or a full buffer, so a pipeline's replies are
         // not split into a write per read.
+        // (A full buffer has gone out in the loop already, at `Step::More`.)
         let now = self.out.urgent()
             || !matches!(self.phase, Phase::Ready)
-            || !matches!(flow, Flow::Continue)
-            || self.out.len() >= FLUSH_AT;
+            || !matches!(flow, Flow::Continue);
         if now && !self.out.is_empty() {
             io.write_all(self.out.bytes()).await?;
             self.out.clear();

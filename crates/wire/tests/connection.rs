@@ -237,6 +237,32 @@ fn a_pipeline_of_describes_is_written_as_it_grows() {
 }
 
 #[test]
+fn a_larger_message_behind_a_large_one_takes_only_the_difference() {
+    let svc = service();
+    let budget = Arc::new(MemoryBudget::new(1 << 21));
+    let mut conn = ready(svc, 1 << 22).with_budget(Arc::clone(&budget));
+    let (a, b) = (query(&"x".repeat(600_000)), query(&"y".repeat(900_000)));
+    // A small message, the first large one whole, then the second's head:
+    // its room is reserved from where it starts, not from the buffer's start.
+    let mut first = query("a");
+    first.extend_from_slice(&a);
+    first.extend_from_slice(&b[..1_000]);
+    let mut io = Writes::default();
+    conn.feed(&first);
+    now(conn.process(&svc, &mut CountingRandom(0), &mut io)).unwrap();
+    assert_eq!(budget.left(), (1 << 21) - (b.len() - IDLE_BUFFER));
+    let before = conn.buffer_capacity();
+    conn.feed(&b[1_000..]);
+    assert_eq!(
+        conn.buffer_capacity(),
+        before,
+        "the room was reserved in full"
+    );
+    now(conn.process(&svc, &mut CountingRandom(0), &mut io)).unwrap();
+    assert_eq!(budget.left(), 1 << 21);
+}
+
+#[test]
 fn large_messages_share_the_node_budget_and_return_it() {
     let svc = service();
     let budget = Arc::new(MemoryBudget::new(1 << 20));

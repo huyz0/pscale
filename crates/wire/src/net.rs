@@ -52,6 +52,9 @@ pub struct Server<S: Service> {
 /// The default node budget for messages beyond the idle buffer: 1 GiB (OQ-51).
 pub const DEFAULT_MESSAGE_BUDGET: usize = 1 << 30;
 
+// The default budget admits at least one message of the largest size.
+const _: () = assert!(DEFAULT_MESSAGE_BUDGET >= DEFAULT_MAX_MESSAGE);
+
 impl<S: Service> Clone for Server<S> {
     fn clone(&self) -> Self {
         Self {
@@ -186,12 +189,12 @@ mod tests {
     use crate::testkit::ConstService;
 
     /// Fails its first accepts, as a listener out of descriptors does.
-    struct Flaky(TcpListener, usize);
+    struct Flaky(TcpListener, Arc<AtomicU32>);
 
     impl Accept for Flaky {
         async fn accept(&mut self) -> io::Result<TcpStream> {
-            if self.1 > 0 {
-                self.1 -= 1;
+            if self.1.load(Ordering::Relaxed) > 0 {
+                self.1.fetch_sub(1, Ordering::Relaxed);
                 return Err(io::Error::from_raw_os_error(24)); // EMFILE
             }
             Accept::accept(&mut self.0).await
@@ -208,9 +211,12 @@ mod tests {
             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
             let addr = listener.local_addr().unwrap();
             let server = Server::new(ConstService::default());
+            let failures = Arc::new(AtomicU32::new(3));
             let accepting = {
-                let server = server.clone();
-                tokio::spawn(async move { server.accept_loop(&mut Flaky(listener, 3)).await })
+                let (server, failures) = (server.clone(), Arc::clone(&failures));
+                tokio::spawn(
+                    async move { server.accept_loop(&mut Flaky(listener, failures)).await },
+                )
             };
             let mut client = TcpStream::connect(addr).await.unwrap();
             // An SSLRequest gets its one-byte 'N' once the connection is accepted.
@@ -223,7 +229,20 @@ mod tests {
                 .expect("the listener stopped accepting")
                 .unwrap();
             assert_eq!(&byte, b"N");
+            assert_eq!(
+                failures.load(Ordering::Relaxed),
+                0,
+                "every failure was seen first"
+            );
             accepting.abort();
         });
+    }
+
+    #[test]
+    fn the_default_budget_admits_a_largest_message() {
+        let server = Server::new(ConstService::default());
+        assert_eq!(server.budget.left(), DEFAULT_MESSAGE_BUDGET);
+        let server = server.with_message_budget(5);
+        assert_eq!(server.budget.left(), 5);
     }
 }
