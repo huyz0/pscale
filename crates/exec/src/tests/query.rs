@@ -352,3 +352,20 @@ fn the_gate_closes_at_a_null_conjunct() {
     assert_eq!(r.unwrap(), ints(&[]));
     assert_eq!(scans, 0);
 }
+
+#[test]
+fn a_null_qual_arm_stops_its_row() {
+    // select a from (values (null), (1)) v(a) where a > 1000 and a = (select z from u):
+    // no rows, as ExecQual stops at the null arm as at a false one
+    let values = PhysicalPlan::Values {
+        schema: vec![Field::new("a", SqlType::INT8, true)],
+        rows: vec![vec![Expr::null(SqlType::INT8)], vec![int(1)]],
+    };
+    let p = Expr::And(vec![
+        a().binary(BinaryOp::Gt, int(1000)),
+        a().binary(BinaryOp::Eq, sub()),
+    ]);
+    let (r, scans) = run(U, filter(values, p));
+    assert_eq!(r.unwrap(), ints(&[]));
+    assert_eq!(scans, 0);
+}

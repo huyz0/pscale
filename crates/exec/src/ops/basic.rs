@@ -5,7 +5,7 @@ use super::prefix::first_failure;
 use super::{BoxedOp, Context, OUT_ROWS, Operator, RowCursor};
 use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, Result};
-use crate::eval::{Val, eval, filter};
+use crate::eval::{Val, eval, qual};
 use crate::expr::Expr;
 use crate::plan::TableRef;
 use crate::row::decode_into;
@@ -13,7 +13,7 @@ use crate::scalar::eval::{Env, eval_row};
 use crate::types::{Datum, Field, Schema};
 
 /// Empties `c` for refilling, keeping its buffers.
-fn reset(c: &mut Column) {
+pub(super) fn reset(c: &mut Column) {
     c.values.clear();
     if let crate::batch::Values::Bytes { offsets, .. } = &mut c.values
         && offsets.is_empty()
@@ -29,7 +29,7 @@ fn reset(c: &mut Column) {
 /// Fills `out` with the rows of `sel` where `f` is true. When a row fails,
 /// `out` gets the rows before it and its error goes to `pending`, raised
 /// only if more rows are asked for.
-fn filter_or_defer(
+pub(super) fn filter_or_defer(
     f: &Expr,
     batch: &Batch,
     sel: Sel<'_>,
@@ -37,10 +37,10 @@ fn filter_or_defer(
     out: &mut Vec<u32>,
     pending: &mut Option<ExecError>,
 ) -> Result<()> {
-    if let Err(e) = filter(f, batch, sel, env, out) {
+    if let Err(e) = qual(f, batch, sel, env, out) {
         let mut scratch = Vec::new();
-        let (rows, e) = first_failure(sel, e, |s| filter(f, batch, s, env, &mut scratch));
-        filter(f, batch, Sel::Some(&rows), env, out)?;
+        let (rows, e) = first_failure(sel, e, |s| qual(f, batch, s, env, &mut scratch));
+        qual(f, batch, Sel::Some(&rows), env, out)?;
         *pending = Some(e);
     }
     Ok(())
