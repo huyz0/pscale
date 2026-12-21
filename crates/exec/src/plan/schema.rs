@@ -351,7 +351,8 @@ fn returning_schema(columns: &[Field], returning: &[(Expr, String)]) -> Result<S
 impl Query {
     /// The root's output columns, after type-checking every init value: a
     /// subquery yields one column, an init expression reads no column, and
-    /// an `InitRef` names an earlier init value of its type.
+    /// an `InitRef` (in an init value's plan too) names an earlier init value
+    /// of its type.
     pub fn schema(&self) -> Result<Schema> {
         let mut types = Vec::with_capacity(self.init.len());
         for v in &self.init {
@@ -361,6 +362,7 @@ impl Query {
                     e.ty(&[])?
                 }
                 InitValue::Subquery(p) => {
+                    check_plan_init_refs(p, &types)?;
                     let s = p.schema()?;
                     if s.len() != 1 {
                         return Err(ExecError::new(
