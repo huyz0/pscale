@@ -2150,21 +2150,22 @@ do the same or better. Design: [design/search.md](design/search.md). Research:
 - **Derived, never the record.** Only committed rows reach an index, after the acknowledgement; no
   index bytes go in the txlog. A seal covers a fold's log range and is
   attached by the same manifest edit, so the index recovers with the memtable. It never holds up a
-  fold, truncation or garbage collection.
+  fold, truncation or garbage collection: an index may be marked behind, and searches scan until
+  the missing part is built.
 - **Exact visibility.** Each document is a row version with a begin and an end timestamp. A search
   first raises the table's timestamp floor to its snapshot, then waits for transactions committing or
   prepared at or below it, then for the index to apply them; it overlays the transaction's own
   writes. No asynchronous mode is offered.
-- **The index's own horizon** is the oldest open snapshot, not the GC horizon: history for PITR stays in
-  the rows. Branches and restores in the past rebuild.
+- **The index has its own, short horizon,** not the GC horizon: history for PITR stays in the rows. A
+  search below it scans the rows, so a snapshot the leader did not know of is slow, never wrong.
 - **An LSM per bucket and index,** sealed segments packed into one object per fold. Small indexes have
   no segments, so an idle or small database costs nothing.
 - **Centroids for vectors on storage** (IVF with 1-bit codes and exact rescoring), whichever of
   pgvector's index types the DDL names. An HNSW graph only over the RAM buffer.
 - **Two text surfaces.** `USING gin` on `tsvector` returns what Postgres returns, rechecked on the row.
   `USING bm25` adds ranked top k with phrases. Both use pscale's port of Postgres's text parser.
-- **SERIALIZABLE** treats any index search as a read of the whole table: a relation-level SIREAD lock, or
-  a table-wide timestamp-cache entry when the database spans groups (OQ-16).
+- **SERIALIZABLE** locks the query's terms for GIN and the whole relation for a ranked search; a database
+  spread over groups uses the timestamp cache for the same (OQ-16).
 - **When:** v1.x, milestone M10, after M6.
 
 **Evidence**

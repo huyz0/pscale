@@ -100,7 +100,8 @@ three AZs.
   it holds every file named by the manifests of the buckets the group owns (or, for an install it is
   still building, the inputs), has confirmed, as the truncation rule asks, up to at least the highest point the group ever
   allowed truncation to, and holds the log from there. From that record on truncation waits for it. A
-  returning holder copies only what was installed while it was away.
+  returning holder copies only what was installed while it was away. Search packs (OQ-63) are derived
+  and exempt: they count neither here, nor for truncation, nor for the full-copy check.
 - **With two holders counted the group survives one more node, not AZ plus one.** This lasts until
   the third has synced, which is longer than the voters need to catch up: after an AZ returns, a group
   can have 6 of 6 voters and still two copies. Such a group is reported as `reduced`, is synced
