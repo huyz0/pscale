@@ -254,7 +254,8 @@ writers on one bucket.
 ### 4.1 When a database spreads
 
 A database moves through three tiers. The data itself is on S3 either way, so a group's limit is
-**throughput, not size**: log bandwidth, leader CPU and memtable memory.
+**throughput, not size**: log bandwidth, leader CPU and memtable memory. (In a
+[volume-mode](volume-mode.md) cell it is also disk, so size spreads a database too, OQ-61.)
 
 | Tier | Trigger (settings, *est.* defaults) | Effect |
 |---|---|---|

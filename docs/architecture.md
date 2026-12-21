@@ -14,7 +14,9 @@ fault matrix, oracles per layer).
 **S3 means the cell's object store.** pscale runs on Amazon S3 or Google Cloud Storage, one per
 cell, behind one client (`pscale-blob`) whose contract both meet (OQ-47). Where this page and the
 design notes say S3, read either; where they name an S3-only feature (an `x-amz-` header,
-S3 Express), it says so.
+S3 Express), it says so. A **volume-mode** cell (v1.x, OQ-59) has no object store: its groups keep
+the data on EBS. This page describes the default mode; [volume mode](design/volume-mode.md) lists every
+difference.
 
 ## 1. Goals and constraints
 
@@ -22,7 +24,7 @@ S3 Express), it says so.
 |---|---|---|
 | 10M databases per cluster, ≤ 1% active | R1, R2, NFR-S1 | A database is a key prefix, not a process. Its unit of placement is a bucket |
 | Idle database = 0 requests, 0 RAM, 0 tasks | R3, NFR-E1 | No per-database timer, cache residency or connection. Every reservation and task carries a `db_id` tag, so idle residency is measured, not assumed (§8.3). The one bounded exemption: its directory entry and project record, ≤ 256 B, cell metadata |
-| S3 is the only durable tier | scope | NVMe and RAM are caches. A node can be replaced at any time |
+| S3 is the only durable tier (default mode; a volume-mode cell keeps three copies on its nodes instead, OQ-59) | scope | NVMe and RAM are caches. A node can be replaced at any time |
 | No acknowledged commit lost under AZ + 1 | R4, NFR-A3, NFR-D1 | Commit is a quorum append across AZs, never a write to S3 |
 | Commit p99 ≤ 5 ms | R6, NFR-L1 | S3 stays off the commit path. The quorum lives on NVMe, on its own runtime and device queue (§9.1) |
 | Postgres semantics | FR-X1, principles | A Rust front end with Postgres's grammar. Postgres is the test oracle |
@@ -145,7 +147,7 @@ build N of them in one process (§8.3). A thin `main` wraps it.
 |---|---|---|
 | 0 Foundations | `pscale-core` (ids, errors, SQLSTATEs, budgets, `DbScoped<K>`), `pscale-sim` (the runtime traits: clock, spawn and executor, thread pools, entropy, network, file system, object store, KMS, CA; a real implementation and a deterministic one; security randomness is `pscale-crypto`'s `SecureRandom`, seeded from this entropy in simulation), `pscale-clock` (HLC, ClockBound, leases on `CLOCK_BOOTTIME`) | std; tokio only inside `pscale-sim`'s real implementation |
 | 1 I/O | `pscale-blob` (object store, S3 or GCS, metered; the only crate that imports `object_store`; also the small SigV4 client for KMS and ACM Private CA, signed through `pscale-crypto`, OQ-42), `pscale-cache` (own RAM + NVMe cache on a `BlockDevice`, OQ-45), `pscale-crypto` (key hierarchy, AEAD, MAC, security randomness; the only crate that depends on aws-lc-rs, OQ-42), `pscale-rpc` (inter-node streams over mTLS, forwarding) | 0 |
-| 2 Storage | `pscale-raft` (sans-I/O consensus core: no I/O, clock or threads), `pscale-logstore` (the NVMe log engine on the sim file system; stores records already encrypted), `pscale-sst` (format), `pscale-columnar` (column SSTs, v1.x, OQ-55), `pscale-txlog` (wires the two: transport, group commit, segments), `pscale-bucket` (memtable, MVCC, manifest, epoch); both Raft crates are our own (OQ-10) | 0–1 |
+| 2 Storage | `pscale-raft` (sans-I/O consensus core: no I/O, clock or threads), `pscale-logstore` (the NVMe log engine on the sim file system; stores records already encrypted), `pscale-sst` (format), `pscale-columnar` (column SSTs, v1.x, OQ-55), `pscale-txlog` (wires the two: transport, group commit, segments), `pscale-bucket` (memtable, MVCC, manifest, epoch); both Raft crates are our own (OQ-10). Planned for volume mode (M9): `pscale-volume` (SST files, holder reads, scrub) and `pscale-registers` (the cell register group) | 0–1 |
 | 3 Log consumers | `pscale-fold` (fold records, SST build, compaction, GC), `pscale-replica` (zone-replica apply and local fold) | 0–2 |
 | 4 Transactions | `pscale-txn` (timestamp cache, lock table, intents, SSI, timestamp ordering, 2PC participant; reaches other groups only through a `ParticipantResolver` trait) | 0–3 |
 | 5 Placement and metadata | `pscale-placement` (gossip, rendezvous, bounded load, leader preferences), `pscale-meta` (directory, meta ranges, project records, cell membership, settings), `pscale-handover` (bucket move: drain, close, fold, CAS with `ts_floor`, open) | 0–4 |
@@ -670,4 +672,5 @@ key broker (OQ-32's reopen), a pure-Rust parser.
 [security](design/security.md) · [test strategy](design/test-strategy.md) ·
 [txlog and buckets](design/txlog-and-buckets.md) · [AZ safety](design/az-safety-and-reliability.md) ·
 [ACID](design/acid.md) · [storage format](design/storage-format.md) ·
-[zone replicas](design/zone-replicas.md) · [routing and scale-out](design/routing-and-scale-out.md)
+[zone replicas](design/zone-replicas.md) · [volume mode](design/volume-mode.md) ·
+[routing and scale-out](design/routing-and-scale-out.md)
