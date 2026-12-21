@@ -1468,8 +1468,11 @@ FR-W5, NFR-L7 and OQ-40.
   AST. prost's `no-recursion-limit` feature is on. The grammar bounds bracket nesting but not a
   left-associative chain (`1 + 1 + ...`), which libpg_query serialises recursively and in
   quadratic time: a million terms overflowed the stack in C `[run]`. So three bounds give
-  `54001`: a lexer over the text refuses more than `MAX_CHAIN` (20,000) operators on one
-  nesting path before parsing; the encoded tree is measured without recursion before decoding
+  `54001`: before parsing, a statement over 40 KB is split by Postgres's own scanner
+  (`pg_query_scan` under the statement's `standard_conforming_strings`, through a four-line C
+  shim) and refused if more than `MAX_CHAIN` (20,000) operators lie on one nesting path (a
+  hand-written copy of the scanner's literal and comment rules was tried first and review found
+  four ways to hide a chain from it); the encoded tree is measured without recursion before decoding
   (`MAX_TREE_DEPTH`); the binder stops at 8,200 nested expressions, inside Postgres 17's own
   bracket (it accepts a `+` chain of 8,164 terms and refuses 8,203) and above what it accepts
   otherwise (3,300 nested subqueries, `abs` 4,900 deep) `[run]`. Parsing runs on the executor

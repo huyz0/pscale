@@ -1569,6 +1569,7 @@ dependencies = [
 name = "pscale-sql"
 version = "0.1.0"
 dependencies = [
+ "cc",
  "criterion 0.8.2",
  "pg_query",
  "proptest",

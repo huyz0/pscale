@@ -1,107 +1,98 @@
-//! A bound on operator chains, read from the text before the grammar sees it.
+//! A bound on operator chains, read from the tokens before the grammar sees them.
 //!
 //! Postgres's grammar parses `1 + 1 + ...` at any length into a tree as deep as the chain, and
-//! only its analyser's stack check stops it (`54001` at about 8,200 terms on a default
+//! only its analyser's stack check stops it (`54001` past 8,164 terms on a default
 //! `max_stack_depth`). libpg_query serialises that tree recursively, and in time quadratic in
 //! its depth, before any Rust code can measure it: a million-term chain overflows the stack in
-//! C. So the text is lexed first, as Postgres's scanner would split it, and a statement whose
-//! operators could nest deeper than [`MAX_CHAIN`] is refused with `54001` unparsed.
+//! C. So the text is first split by Postgres's own scanner (`ffi::scan`, with the statement's
+//! `standard_conforming_strings`), and a statement whose operators could nest deeper than
+//! [`MAX_CHAIN`] is refused with `54001` unparsed. Using the real scanner, not a copy of its
+//! rules, is what keeps a literal or comment from hiding a chain.
 //!
 //! The estimate counts every operator token and operator keyword between the separators that
 //! end a chain (`,`, `;`, `AND`, `OR`, and `WHEN`, `THEN`, `ELSE` inside a `CASE`), summed over
-//! the brackets and `CASE` levels enclosing it. It over-counts (a sibling `x = 1` adds as much
-//! as a nested one) and never under-counts a chain, so it can only refuse a statement that has
+//! the brackets and `CASE` levels enclosing it. A keyword after `.` is a name
+//! (`attr_name: ColLabel`), never a separator. The count over-counts (a sibling `x = 1` adds as
+//! much as a nested one) and never under-counts a chain, so it can only refuse a statement with
 //! more than [`MAX_CHAIN`] operators in one bracket level, which Postgres refuses long before.
+
+use pg_query::protobuf::Token as T;
+
+use crate::ffi;
 
 /// The most operators one nesting path may hold before the statement is refused unparsed:
 /// over twice the chain Postgres's analyser accepts, so it never decides an answer Postgres
 /// gives, and well inside what libpg_query serialises on [`crate::STACK_BYTES`].
 pub const MAX_CHAIN: usize = 20_000;
 
-/// Keywords that are operators in an expression (`a_expr` in `gram.y`).
-const OPERATOR_WORDS: [&str; 14] = [
-    "is", "not", "like", "ilike", "similar", "between", "in", "collate", "at", "operator",
-    "isnull", "notnull", "escape", "overlaps",
-];
-
-/// Keywords that end a chain at the current level.
-const SEPARATOR_WORDS: [&str; 5] = ["and", "or", "when", "then", "else"];
-
-/// Whether `c` may continue an identifier (`ident_cont` in `scan.l`).
-fn ident_cont(c: u8) -> bool {
-    c.is_ascii_alphanumeric() || c == b'_' || c == b'$' || c >= 0x80
+/// What a token does to the count.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Role {
+    Operator,
+    Separator,
+    Open(u8),
+    Close(u8),
+    Dot,
+    Comment,
+    Other,
 }
 
-/// Whether `c` may start an identifier (`ident_start` in `scan.l`).
-fn ident_start(c: u8) -> bool {
-    c.is_ascii_alphabetic() || c == b'_' || c >= 0x80
-}
-
-/// Whether `c` is an operator character (`op_chars` in `scan.l`).
-fn op_char(c: u8) -> bool {
-    b"~!@#^&|`?+-*/%<>=".contains(&c)
-}
-
-/// The end of a quoted literal opened at `p` (the quote), with `''` doubling and, when
-/// `backslash`, backslash escapes. A literal left open ends the text.
-fn quoted(b: &[u8], mut p: usize, quote: u8, backslash: bool) -> usize {
-    p += 1;
-    while p < b.len() {
-        match b[p] {
-            b'\\' if backslash => p += 2,
-            c if c == quote => {
-                if b.get(p + 1) == Some(&quote) {
-                    p += 2;
-                } else {
-                    return p + 1;
-                }
-            }
-            _ => p += 1,
-        }
+/// The role of scanner token `t` (`gram.y`'s `a_expr` operators and Postgres's token codes).
+fn role(t: i32) -> Role {
+    const OPERATORS: [T; 26] = [
+        T::Ascii37,
+        T::Ascii42,
+        T::Ascii43,
+        T::Ascii45,
+        T::Ascii47,
+        T::Ascii60,
+        T::Ascii61,
+        T::Ascii62,
+        T::Ascii94,
+        T::Op,
+        T::Typecast,
+        T::LessEquals,
+        T::GreaterEquals,
+        T::NotEquals,
+        T::Is,
+        T::Not,
+        T::Like,
+        T::Ilike,
+        T::Similar,
+        T::Between,
+        T::InP,
+        T::Collate,
+        T::At,
+        T::Operator,
+        T::Isnull,
+        T::Notnull,
+    ];
+    const MORE_OPERATORS: [T; 2] = [T::Escape, T::Overlaps];
+    const SEPARATORS: [T; 7] = [
+        T::Ascii44,
+        T::Ascii59,
+        T::And,
+        T::Or,
+        T::When,
+        T::Then,
+        T::Else,
+    ];
+    let Ok(t) = T::try_from(t) else {
+        return Role::Other;
+    };
+    match t {
+        T::Ascii40 => Role::Open(b'('),
+        T::Ascii41 => Role::Close(b'('),
+        T::Ascii91 => Role::Open(b'['),
+        T::Ascii93 => Role::Close(b'['),
+        T::Case => Role::Open(b'c'),
+        T::EndP => Role::Close(b'c'),
+        T::Ascii46 => Role::Dot,
+        T::SqlComment | T::CComment => Role::Comment,
+        t if OPERATORS.contains(&t) || MORE_OPERATORS.contains(&t) => Role::Operator,
+        t if SEPARATORS.contains(&t) => Role::Separator,
+        _ => Role::Other,
     }
-    b.len()
-}
-
-/// The end of a `/* */` comment opened at `p`; comments nest.
-fn block_comment(b: &[u8], mut p: usize) -> usize {
-    let mut depth = 0usize;
-    while p < b.len() {
-        if b[p..].starts_with(b"/*") {
-            depth += 1;
-            p += 2;
-        } else if b[p..].starts_with(b"*/") {
-            depth -= 1;
-            p += 2;
-            if depth == 0 {
-                return p;
-            }
-        } else {
-            p += 1;
-        }
-    }
-    b.len()
-}
-
-/// The end of a dollar-quoted literal whose opening `$tag$` starts at `p`, or `None` when `p`
-/// opens no tag (a parameter `$1`, or a lone `$`).
-fn dollar_quoted(b: &[u8], p: usize) -> Option<usize> {
-    let mut q = p + 1;
-    if b.get(q).is_some_and(|c| ident_start(*c)) {
-        while b.get(q).is_some_and(|c| ident_cont(*c) && *c != b'$') {
-            q += 1;
-        }
-    }
-    if b.get(q) != Some(&b'$') {
-        return None;
-    }
-    let tag = &b[p..=q];
-    let body = q + 1;
-    Some(
-        b[body..]
-            .windows(tag.len())
-            .position(|w| w == tag)
-            .map_or(b.len(), |i| body + i + tag.len()),
-    )
 }
 
 /// Running count of operators per open bracket, innermost last, and their sum.
@@ -133,120 +124,38 @@ impl Levels {
     }
 }
 
-/// Whether some nesting path of `sql` holds more than [`MAX_CHAIN`] operators.
-///
-/// The lexer must never end a literal or comment later than Postgres's scanner (`scan.l`), nor
-/// read a separator where Postgres reads a name: either would hide operators from the count.
+/// Whether some nesting path of `sql` holds more than [`MAX_CHAIN`] operators. Text the
+/// scanner rejects is left to the parser, which rejects it the same way before building a tree.
 pub(crate) fn too_long(sql: &str, standard_conforming_strings: bool) -> bool {
-    let b = sql.as_bytes();
-    // Every operator takes at least two bytes with its operand.
-    if b.len() <= 2 * MAX_CHAIN {
+    // Every operator takes at least two bytes with its operand; short text skips the scan.
+    if sql.len() <= 2 * MAX_CHAIN {
         return false;
     }
+    let Some(tokens) = ffi::scan(sql, standard_conforming_strings) else {
+        return false;
+    };
     let mut l = Levels {
         open: Vec::new(),
         top: 0,
         total: 0,
     };
-    let mut p = 0usize;
-    // The last token was `.`: a keyword after it is a name (`attr_name: ColLabel`).
     let mut after_dot = false;
-    while p < b.len() {
-        let c = b[p];
-        let dot = std::mem::take(&mut after_dot);
-        match c {
-            c if c.is_ascii_whitespace() => {
-                after_dot = dot;
-                p += 1;
-            }
-            b'\'' => p = quoted(b, p, b'\'', !standard_conforming_strings),
-            b'"' => p = quoted(b, p, b'"', false),
-            b'-' if b.get(p + 1) == Some(&b'-') => {
-                // A line comment ends at either newline character (`non_newline`).
-                after_dot = dot;
-                p = b[p..]
-                    .iter()
-                    .position(|c| *c == b'\n' || *c == b'\r')
-                    .map_or(b.len(), |i| p + i);
-            }
-            b'/' if b.get(p + 1) == Some(&b'*') => {
-                after_dot = dot;
-                p = block_comment(b, p);
-            }
-            b'.' => {
-                after_dot = true;
-                p += 1;
-            }
-            b'$' => match dollar_quoted(b, p) {
-                Some(end) => p = end,
-                None => p += 1,
-            },
-            b'(' | b'[' => {
-                l.push(c);
-                p += 1;
-            }
-            b')' => {
-                l.pop(b'(');
-                p += 1;
-            }
-            b']' => {
-                l.pop(b'[');
-                p += 1;
-            }
-            b',' | b';' => {
-                l.separate();
-                p += 1;
-            }
-            b':' if b.get(p + 1) == Some(&b':') => {
-                if l.op() {
-                    return true;
-                }
-                p += 2;
-            }
-            c if op_char(c) => {
-                if l.op() {
-                    return true;
-                }
-                // An operator is one token however long, but each counts: `- -1` nests.
-                p += 1;
-            }
-            c if ident_start(c) => {
-                let start = p;
-                while p < b.len() && ident_cont(b[p]) {
-                    p += 1;
-                }
-                if word_ends_chain(&mut l, &sql[start..p], b, &mut p, dot) {
-                    return true;
-                }
-            }
-            _ => p += 1,
+    for t in tokens {
+        let r = role(t.token);
+        if r == Role::Comment {
+            continue;
         }
-    }
-    false
-}
-
-/// Reads the word ending at `*p`: a literal prefix, a bracket keyword, a separator or an
-/// operator. Returns whether the count passed the bound.
-fn word_ends_chain(l: &mut Levels, word: &str, b: &[u8], p: &mut usize, dot: bool) -> bool {
-    let prefix = match word.as_bytes() {
-        [c] if b.get(*p) == Some(&b'\'') => c.to_ascii_lowercase(),
-        _ => 0,
-    };
-    if prefix == b'e' {
-        *p = quoted(b, *p, b'\'', true);
-    } else if prefix == b'b' || prefix == b'x' {
-        // Bit strings (`xbinside`, `xhinside`) take no escapes, whatever the setting.
-        *p = quoted(b, *p, b'\'', false);
-    } else if dot {
-        // A name after `.`, whatever the word.
-    } else if word.eq_ignore_ascii_case("case") {
-        l.push(b'c');
-    } else if word.eq_ignore_ascii_case("end") {
-        l.pop(b'c');
-    } else if SEPARATOR_WORDS.iter().any(|w| word.eq_ignore_ascii_case(w)) {
-        l.separate();
-    } else if OPERATOR_WORDS.iter().any(|w| word.eq_ignore_ascii_case(w)) {
-        return l.op();
+        if std::mem::replace(&mut after_dot, r == Role::Dot) {
+            // A name after `.`, whatever the word.
+            continue;
+        }
+        match r {
+            Role::Operator if l.op() => return true,
+            Role::Separator => l.separate(),
+            Role::Open(k) => l.push(k),
+            Role::Close(k) => l.pop(k),
+            _ => {}
+        }
     }
     false
 }
@@ -297,7 +206,8 @@ mod tests {
 
     #[test]
     fn literals_and_comments_hide_operators() {
-        let ops = "+".repeat(3 * MAX_CHAIN);
+        // Spaced: Postgres's scanner reads a run of `+` in time quadratic in its length.
+        let ops = " +".repeat(3 * MAX_CHAIN);
         for text in [
             format!("select '{ops}'"),
             format!("select 'it''s{ops}'"),
@@ -312,10 +222,10 @@ mod tests {
         }
         // Without standard_conforming_strings a backslash escapes the quote, so the operators
         // after `'\'` are inside the literal; with it they are outside.
-        let escaped = format!("select '\\' {ops} '");
+        let escaped = format!("select '\\' {ops} 1 --'");
         assert!(!too_long(&escaped, false));
         assert!(too_long(&escaped, true));
-        // A parameter is not a dollar quote; an unterminated literal or comment ends the text.
+        // A parameter is not a dollar quote; text the scanner rejects is left to the parser.
         assert!(too_long(&format!("select $1 {ops}"), true));
         assert!(!too_long(&format!("select '{ops}"), true));
         assert!(!too_long(&format!("select $q$ {ops}"), true));
@@ -349,6 +259,14 @@ mod tests {
             let text = format!("select {prefix}'\\'{} + 'x'", " + 1".repeat(n));
             assert!(too_long(&text, false), "{prefix}");
         }
+        // A vertical tab is space (`scan.l`'s `space`), and a literal continued on the next
+        // line keeps its own escapes.
+        assert!(too_long(
+            &format!("select t.and{}", " + t.\x0band".repeat(n)),
+            true
+        ));
+        let continued = format!("select b'1'\n'\\'{} + 'x'", " + 1".repeat(n));
+        assert!(too_long(&continued, false));
         // A national string follows the setting like a plain one.
         assert!(!too_long(
             &format!("select n'\\'{} + 'x'", " + 1".repeat(n)),
