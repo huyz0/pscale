@@ -25,16 +25,16 @@ S3 requests are the bill, and an idle database must cost nothing.
 ## Durability and safety
 
 - S3 is the only durable tier in the default mode. NVMe and RAM are caches: losing any node, or any
-  AZ, loses no acknowledged commit (NFR-A3). In a volume-mode cell the durable tier is each group's
-  three holders (OQ-59), under the same promise.
+  AZ, loses no acknowledged commit (NFR-A3). For a volume group the durable tier is its three
+  holders (OQ-59), under the same promise.
 - A commit is acknowledged only once its quorum holds it ([txlog and buckets](design/txlog-and-buckets.md)).
-- Ownership moves only by a Raft term or an epoch installed by compare-and-swap on a blob (a
-  register in volume mode, OQ-60). A lock,
+- Ownership moves only by a Raft term or an epoch installed by compare-and-swap on a blob (on
+  a register in a cell without an object store, OQ-60). A lock,
   lease or timer never decides a write's or an ownership's correctness. A read may rest on the
   leader's Raft read lease, and only under OQ-7's clock bounds (a node past them steps down):
   OQ-22 and OQ-50 name where; anywhere else a read confirms leadership by ReadIndex.
 - In the default mode nodes own nothing durable: leadership is a fenced, movable role whose loss
-  costs a replay. In a volume-mode cell a group's holders own its data (OQ-59).
+  costs a replay. A volume group's holders own its data (OQ-59).
 - Every on-S3 format is versioned and checksummed, and a reader accepts every version still written
   by a supported binary ([storage format](design/storage-format.md)).
 - Distributed behaviour is proven in the deterministic simulator and, for the protocols, a model

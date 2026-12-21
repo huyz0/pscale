@@ -12,8 +12,8 @@ makes it safe against an AZ loss plus one more node
 **Scope:** a Postgres-compatible distributed SQL database in Rust that holds **10 million
 databases on one cluster**, keeps **S3 as the only durable tier** for data and metadata, uses
 **local NVMe and memory purely as cache**, and runs **one multi-threaded process per node**
-instead of Postgres's process per connection. A cell may instead keep its data on block volumes,
-with no object store, in v1.x ([design/volume-mode.md](design/volume-mode.md), OQ-59).
+instead of Postgres's process per connection. In v1.x a database may instead keep its data on block volumes,
+and a cell of such databases needs no object store ([design/volume-mode.md](design/volume-mode.md), OQ-59).
 
 Evidence behind every claim is in [`docs/research/`](research/README.md). Numbers marked
 *(est.)* are my arithmetic on published prices, not measurements. Nothing here was measured;
@@ -419,7 +419,7 @@ jobs, audit log (BYOK moved to v1, OQ-48). **v2:** event triggers, GiST, a PostG
 | **M6 Compatibility tier** | the §9 driver/ORM gate | every listed suite runs in CI with a shrink-only failure list; TPC-H SF1, warm, one core, against Postgres 17 on the same instance: every query ≥ 1×, the 2× goal reported per query (NFR-L7) |
 | **M7 Operations** | branching, PITR, backups, cells, admission control | game days: lose an AZ; lose an AZ then one more node; isolate an AZ; slow an AZ 10×; skew a clock. Zero acked commits lost, write hold ≤ 5 s p99 *(est.)* |
 | **M8 Columnar (v1.x)** | column SSTs for the bottom level, column build job, column scan merged with the row delta, `pscale.columnar` (OQ-55) | FR-L7's checks: row-scan oracle under fuzzing; TPC-H SF10 Q1 and Q6 ≥ 3× the row path per core; storage ≤ 50% of bottom row bytes |
-| **M9 Volume mode (v1.x)** | a cell on EBS with no object store: holders, register group, bucket and seat moves, balancer, backup repository ([volume mode](design/volume-mode.md), OQ-59 to OQ-62) | FR-V1 to FR-V4 and NFR-V1 to NFR-V10: 0 lost acknowledged commits under AZ+1 and bad volumes; Elle and bank clean on 8 groups while data moves; TPC-C ≥ 1.3× from 6 to 9 nodes; 0 object-store requests |
+| **M9 Volume mode (v1.x)** | storage on EBS chosen per database, and cells with no object store at all: holders, bucket and seat moves, balancer, register group, metadata and data backup ([volume mode](design/volume-mode.md), OQ-59 to OQ-62) | FR-V1 to FR-V6 and NFR-V1 to NFR-V10: 0 lost acknowledged commits under AZ+1 and bad volumes; Elle and bank clean on 8 groups while data moves; TPC-C ≥ 1.3× from 6 to 9 nodes; 0 object-store requests |
 
 ---
 

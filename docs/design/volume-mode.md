@@ -1,6 +1,6 @@
 # Volume mode: pscale on EBS alone, without an object store
 
-**Status:** design, v0.2, 2026-12-21. No code; planned as milestone M9 (v1.x). Decisions OQ-59 to
+**Status:** design, v0.3, 2026-12-22 (storage chosen per database; metadata backup its own option). No code; planned as milestone M9 (v1.x). Decisions OQ-59 to
 OQ-62 in [decisions](../decisions.md), evidence in
 [research/ebs-only-mode.md](../research/ebs-only-mode.md). Numbers marked *(est.)* are arithmetic.
 
@@ -8,8 +8,12 @@ OQ-62 in [decisions](../decisions.md), evidence in
 pscale can provide the same, and change the design and plan for it. "The key point is scalable but
 still full ACID, with distributed transactions and queries, like OceanBase and TiDB."
 
-**Answer:** yes. A cell can keep everything on block volumes (EBS, or any disk that survives a
-process restart) and need no object store.
+He then asked (2026-12-22) for the choice per database, and for an option to back up the metadata to
+a blob store, as opensearch-serverless does.
+
+**Answer:** yes. A database can keep its data on block volumes (EBS, or any disk that survives a
+process restart), and a cell made only of such databases needs no object store. The choice is made
+per database (§3.1).
 
 - **ACID, distributed transactions and distributed queries do not change.** They run above the
   storage, on the txlog groups: same quorum commit, same 2PC, same isolation levels, same
@@ -32,13 +36,17 @@ process restart) and need no object store.
 | Bucket ownership, group config, cell membership, `db_id` blocks | objects changed by CAS | registers in one small Raft group per cell, the **cell register group** (§3) |
 | Wrapped keys | an unversioned key-store bucket | registers in the same group, erased by rewrite (§7) |
 | Catch-up of a new follower | txlog segments | the leader, or a holder's files plus the log tail |
-| History for PITR | segments and old SSTs, 7 days | old SSTs and segments on the holders for `pitr.local_window`; longer in an optional backup repository (§7) |
-| Survival of two lost AZs | restore, RPO ≤ 5 s | the third AZ's copy, or the repository (§6) |
+| History for PITR | segments and old SSTs, 7 days | old SSTs and segments on the holders for `pitr.local_window`; longer in an optional data backup (§7) |
+| Survival of two lost AZs | restore, RPO ≤ 5 s | the third AZ's copy, or the data backup (§6) |
 | A revoked database's log tail (NFR-X3) | an encrypted segment | a sealed **parked file** on every counted holder (§2) |
 | Catalog snapshots, for cold opens | one object a database | a file on the holders, named in the bucket's manifest |
 | Cell root (`meta0`) | a fixed key | an ordinary bucket, its owner in the registers |
-| Metering (FR-M7), audit log (FR-S6) | objects, ≤ 1 PUT per node-minute | the same batches, as records in the node's group log and files on its holders; copied to the repository if there is one |
+| Metering (FR-M7), audit log (FR-S6) | objects, ≤ 1 PUT per node-minute | the same batches, as records in the node's group log and files on its holders; copied to the data backup if there is one |
 | Health bulletin for a slow or cut-off AZ | an object every AZ can read | gossip between AZs in reach. An AZ that reaches neither other AZ has no quorum for anything, so its nodes leave the load balancer on that sign alone |
+
+The table is for a cell with **no** object store. For a volume database in a cell that has one, only
+the rows about its data apply; registers, wrapped keys, `meta0`, metering, audit and the bulletin stay
+objects as in the default mode (§3.1).
 
 ## 2. Data at rest: every holder builds its own copy
 
@@ -135,7 +143,6 @@ create-if-absent and compare-and-swap registers with the contract S3 gives today
 | cell membership, node admission | a node joining or leaving | O(nodes) |
 | each txlog group's config record | a seat change, or AZ+1 recovery (OQ-12) | O(groups) |
 | each bucket's `{owner_group, epoch, ts_floor}` | a bucket move | ~100 B a bucket |
-| move plans in progress | the balancer (§5) | bounded |
 | `db_id` counter block | one per 1,024 creates | bytes |
 | wrapped database and bucket keys | create, drop, rotation | ~200 B a database |
 
@@ -158,10 +165,60 @@ create-if-absent and compare-and-swap registers with the contract S3 gives today
   deadlock opensearch-serverless found in review). They are contact points, not the voter set, which
   only the log's own configuration defines (§5, identity).
 
-**The mode is a property of the cell,** `cell.storage = object_store | volumes`, written once at
-formation. A node configured otherwise refuses to start. It is not a per-database setting:
-co-tenants share buckets, logs and manifests, and two homes for one ownership record would be two
-owners. A cluster may mix cells, and a database changes mode by moving between cells (FR-M5).
+### 3.1 Choosing the storage of a database
+
+`pscale.storage` is a **database setting**, with a cluster default (`object_store`):
+
+| Value | Its data | The cell's metadata (registers, keys) | Placed in |
+|---|---|---|---|
+| `object_store` | S3 or GCS | objects | a cell with an object store |
+| `volumes` | three holders | objects | the same cells, in volume groups |
+| `volumes_only` | three holders | the cell register group | a cell formed without an object store |
+
+**The unit that has a storage kind is the txlog group.** Its config record says `object_store` or
+`volumes`, fixed when the group is formed, and all its buckets are of that kind. A group is not mixed:
+one log has one truncation rule, and an S3 outage that stalls folds must not pin the log of databases
+that do not use S3. Databases of one kind share pooled buckets and groups, so a small volume database
+does not cost a group.
+
+**The number of groups does not grow.** A cell keeps about one group a node over both kinds together,
+and the caps of NFR-A9 count both. The split between kinds follows their load and disk. A new node
+forms a group of the kind that is fuller; a group that is no longer needed hands over its buckets and
+is dissolved. Volume seats go only to nodes with a data volume, so a cell needs two such nodes per AZ
+(for `az_plus_one`) before its first volume group can form.
+
+**A cell either has an object store or not:** `cell.object_store = s3 | gcs | none`, written once at
+formation, and a node configured otherwise refuses to start. A cell with `none` holds only
+`volumes_only` databases. Asking for a kind no cell can hold is refused with `0A000`.
+
+**`volumes` or `volumes_only`.** `volumes` needs no register group and no metadata backup: the
+registers are objects changed by CAS, the seam's default implementation (§10). It still depends on S3
+for what §3 lists when registers are down: moves, seat changes, AZ+1 recovery, `CREATE DATABASE` and
+the first open of a bucket. During an S3 outage commits, reads and folds of open buckets go on past
+the default mode's 30 minutes (NFR-O6), as long as one node of the group still holds the bucket's
+wrapped key in RAM; holders pass it to each other. Metering and audit batches wait in the group log.
+A data backup falls behind; after `pitr.local_window` the unarchived segments are dropped and the gap
+in restorable time is reported, so it never fills the disks. `volumes_only` is for sites with no
+object store at all.
+
+**Changing it.** Between `object_store` and `volumes` it is an online bucket move inside the cell
+(§5) to a group of the other kind. A pooled database is first split into a bucket of its own.
+- *One ownership record for both kinds:* the bucket's manifest object, which is already the default
+  mode's register (OQ-2). For a volume bucket it holds only the kind, owner, epoch and `ts_floor`.
+  The switch is one CAS on it, which adds or removes the manifest body. Nothing is created beforehand
+  under that key, so there is never a second record.
+- *To volumes:* each holder of Y reads the bucket's blocks from S3 into its own files, so requests
+  follow bytes. "Every holder has the files" is §5's rule.
+- *To the object store:* one holder of X uploads the files, whose ids are new, and Y confirms that
+  they exist. The body in the CAS is the manifest from this attempt's `bucket_receive`, at this
+  attempt's epoch; one left from an earlier attempt cannot match.
+- *History from before the change* stays with X as a logged **history record**: bucket, epochs, its
+  manifest and an expiry. Its files count like those of owned buckets, for holders and recovery,
+  until it expires. If X is dissolved the record moves to another group of its kind.
+- *Limit:* a one-group database of several buckets must switch them together (§5), which waits for
+  M4's answer. Until then the change is refused for it with `0A000`.
+
+To or from `volumes_only` the database moves between cells (FR-M5).
 
 ## 4. Transactions and queries: what stays the same
 
@@ -201,7 +258,8 @@ with the data:
 1. *Copy.* Y's holders copy the bucket's files from X's holders in their AZ, while X keeps serving.
    A logged pin in X keeps the copied files alive. Copying repeats on new files until the rest is
    small.
-2. *Close.* X drains transactions on the bucket as today, logs `bucket_close(b, e, ts_floor)`, and
+2. *Close.* X drains transactions on the bucket as today, logs `bucket_close(b, e, ts_floor, Y, set)`,
+   where the set is every bucket switched together, and
    folds or parks the remaining tail. The move goes on only when the manifest covers the log up to
    the close.
 3. *Receive.* Y logs `bucket_receive(b, e+1, manifest, ts_floor)`. This puts the bucket in Y's
@@ -210,14 +268,16 @@ with the data:
    The move goes on only when **all three** of Y's holders have every file, or at least as many as X
    counts if X is itself `reduced`. Otherwise it waits, or X takes the bucket back.
 4. *Switch.* One CAS on the bucket's register: `{owner_group: Y, epoch: e+1, ts_floor}`. Before it
-   X owns the bucket and may take it back with a CAS of its own, and Y then drops what it received.
+   X owns the bucket and may take it back with a CAS of its own, which also raises the epoch, and Y
+   then drops what it received.
    After it only Y may open the bucket.
-5. *Open.* Y logs `bucket_open(b, e+1)` and serves. X asks Y, and drops its pin and files only when Y
+5. *Open.* Y logs one `bucket_open` for the whole set at e+1 and serves. X asks Y, and drops its pin and files only when Y
    answers that the open is committed and that as many holders as step 3 asks for still have the files.
 
 **A one-group database moves whole.** SERIALIZABLE there is Postgres's SSI on one leader (OQ-16), so
 two of its buckets on two groups would let write skew commit. All its buckets are copied, closed, and
-switched by **one** register command. Becoming a spread database is a separate, explicit step at a
+switched by **one** register command. Object stores have no such command, so in a cell with an object
+store this waits for M4's answer to the same question in the default mode (OQ-61). Becoming a spread database is a separate, explicit step at a
 quiesce point, and only with a tight clock bound. The balancer never does it by moving buckets.
 
 **The pause.** A balancer move picks buckets with no old transaction and gives up if the drain
@@ -231,9 +291,10 @@ instead, and reports stalls of hundreds of ms above 5,000 of them.
 from the holder in its AZ, follows the log, then takes the seat by joint consensus.
 
 **Who decides.** In the S3 mode placement is a hash, since a move costs nothing. Here a hash would
-move data whenever membership changes. So ownership is stored, and a **balancer** corrects it: the
-register group's leader reads per-node totals of disk, CPU and log bytes from gossip and writes
-plans of the form "group X gives Y about N GB". X's leader picks the buckets, keeping one-group
+move data whenever membership changes. So ownership is stored, and a **balancer** corrects it. It runs
+on the leader of the group that owns the cell's root bucket, in every kind of cell. It reads per-node
+totals of disk, CPU and log bytes from gossip and sends plans of the form "group X gives Y about N GB"
+to X's leader, which logs the moves it starts. Plans are not stored and cost no object-store request. X's leader picks the buckets, keeping one-group
 databases and colocation sets whole. The balancer sees O(nodes) numbers, never a heartbeat per bucket (TiDB's PD tracks every
 region). It is advice: only the register CAS moves ownership, so two balancers, or none, are safe.
 It acts above 15% imbalance, and moves run at `rebalance.max_rate` (128 MiB/s a node).
@@ -272,10 +333,10 @@ detected this way, and is forbidden in the operations guide.
 | AZ lost | 4 of 6 voters and 2 of 3 copies remain; writes resume after an election (NFR-A2). Files are not re-copied into the two surviving AZs by default, as for voters ([AZ safety](az-safety-and-reliability.md) §4) |
 | AZ plus one node, three holders counted | at least one holder and three voters survive. Recovery as OQ-12, its CAS on the register group. A survivor with files but a shorter log catches up from the log-only voter before it serves |
 | A log-only voter wins an election | it hands leadership to a holder in reach. If each already leads two groups (NFR-A9) it serves itself, reading files from a holder: the slow path the S3 mode has too |
-| AZ plus one node while `reduced` (§2) | if no full copy is left, recovery stops and reports. A holder that comes back, or the repository, restores the group |
-| Two AZs lost | writes stop. The third AZ has every installed file and the log up to its lag. Continuing from it is an operator decision that can lose the last commits; the 5 s bound of NFR-A8 holds only with a repository archiving at 5 s |
+| AZ plus one node while `reduced` (§2) | if no full copy is left, recovery stops and reports. A holder that comes back, or the data backup, restores the group |
+| Two AZs lost | writes stop. The third AZ has every installed file and the log up to its lag. Continuing from it is an operator decision that can lose the last commits; the 5 s bound of NFR-A8 holds only with a data backup archiving at 5 s |
 | Register group without quorum | §3: commits and reads go on, changes to the cell wait |
-| Most register volumes lost for good (5 of 9) | beyond AZ+1. They hold the only wrapped keys, so the data copies cannot be read again: it is restored from the repository's register snapshot, and **a cell without a repository is lost** |
+| Most register volumes lost for good (5 of 9) | beyond AZ+1. They hold the only wrapped keys. With the metadata backup (§7) the registers are restored and the data on the volumes is used in place; **without it the cell is lost**, although its data copies survive. Does not arise for `volumes` databases, whose registers are objects |
 | Fewer than 3 nodes in an AZ under `az_plus_one` | allowed and reported: nothing is lost after AZ+1, but recovery may wait for a node to return, since 9 register voters do not fit |
 | Disk filling | 75%: the balancer moves data away. 85%: no new seats or incoming moves. 92% on any holder: statements that grow data get `53100`, while `DELETE`, `TRUNCATE`, `DROP` and compaction keep working from a reserve. The same marks hold for the log volume of every voter, whose reserve is for install, holder-state and configuration records, so that a full log can still be shortened |
 
@@ -283,17 +344,65 @@ detected this way, and is forbidden in the operations guide.
 
 - **PITR and branches** work from local files, for `pitr.local_window` (24 h by default, since
   history is stored three times). A branch starts in its parent's group and shares its files.
-- **Backup repository, optional:** any S3 or GCS bucket, or a mounted file system. One holder per
-  group uploads SSTs once each by id, then the manifests, and archives log segments every
-  `backup.segment_window` (60 s by default). The register group uploads a snapshot in the same
-  window whenever it changed, since a restore needs the keys (opensearch-serverless ADR 0908 makes
-  such a backup a condition for running without a bucket, and ADR 0910 builds it). An older register
-  must not win over the live groups: ownership and group config records are rebuilt from the group
-  logs, whose epochs are newer, and the `db_id` counter moves past every id seen in them plus one
-  block, before recovery or `CREATE DATABASE` is allowed. A database created after the last upload is lost with the
-  registers. The repository gives NFR-D2's 7 days, and restores after the loss
-  of the whole cell. A cell without one says so in its status: three replicas do not protect
-  against a bad migration past the local window, a software bug, or a deleted account.
+- **Two backups, each its own option:**
+
+| | Metadata backup | Data backup |
+|---|---|---|
+| Store | S3, GCS or another object store with conditional replace | the same, or a mounted file system |
+| Setting | `backup.metadata.store`, per cell | `backup.data.store` per cell, and `pscale.backup` to leave a database out |
+| Holds | the registers: ownership, group configs, membership, counters, wrapped keys | SSTs, manifests, log segments |
+| Size *(est.)* | a few hundred MB at 1M databases | the live data plus history |
+| Saves the cell from | losing most register volumes | losing the data volumes, two AZs, a bad migration, a bug |
+| Default | on whenever a store is named; a cell with none reports it | off; on for `volumes` databases, to the cell's own store |
+
+- **Metadata backup.** Only a cell without an object store needs it. opensearch-serverless does the
+  same: its ADR 0908 makes the backup a condition for running without a bucket, and ADR 0910 builds
+  it, off by default and every 15 minutes. Here:
+  - The register leader uploads every `backup.metadata.interval` (60 s), and only what changed. An
+    idle cell uploads nothing.
+  - *Wrapped keys:* one object per 1,024 databases, replaced in place, so that crypto-shredding still
+    works (OQ-33). The store must be unversioned, without Object Lock and without soft delete (GCS keeps
+    7 days by default); this is checked when it is
+    configured, and refused otherwise. Each object carries the incarnation (below) and register log
+    index it was made from, and is replaced only by a conditional write over a lower pair. So a paused
+    old leader cannot bring back a shredded or outdated key.
+  - *Other registers:* one snapshot, written create-only under incarnation and index. Kept: the last
+    24, then one an hour for a day, then one a day for a week.
+  - Rewrites that only remove keys are batched hourly, and PUTs are capped at 30 a round,
+    new keys first, oldest first. A round that
+    would remove over 10% of the keys stops and asks the operator.
+  - Keys are stored only in wrapped form, so the backup is useless without the KMS key.
+  - **A new or rewrapped key for data that already exists is used only once it is in the backup.** That
+    covers rotation and the bucket key of a split; such a key triggers an upload at once. An old
+    wrapping key is retired only when every key object has been rewrapped. If the store is down, splits
+    and rotations wait and the lag is reported. So losing the registers can lose only databases
+    **created** later than the oldest key not yet backed up. That age is the reported lag.
+- **Restoring the registers** into empty voters is an operator step, and must not let old state win:
+  1. The restored group starts at a Raft term and index far above the backup's (ADR 0910 does this
+     too), with a new **incarnation** number, first written to the backup store by a conditional
+     write. Old voters that return, even a majority, hold a lower incarnation, and groups and the
+     store refuse them.
+  2. Before the restored group serves, it rewrites **every** key object under the new incarnation, by
+     conditional write; on a conflict it starts again from the object as it now is, removals included. From then
+     on an upload still in flight from an old leader fails. This is about 1,000 PUTs at 1M databases,
+     outside the cap.
+  3. Every txlog group logs a **fence** with the new incarnation. After it, the group rejects a
+     `bucket_open`, a config adoption, a new database, or the first use of a new or rewrapped key,
+     decided under an older one.
+  4. Ownership and group configs come from the fenced groups' logs, whose epochs are newer than the
+     backup's. This is per bucket set, as they are fenced.
+  5. A set that X closed goes to Y if Y's log has an open at the epoch after that close. It goes back to X **only when Y, named in
+     the close record, has logged the fence and has no such open before it.** Until then the set stays
+     closed and is reported. The same holds for a bucket whose owner cannot be found.
+  6. The `db_id` counter becomes the snapshot's plus 2³² for each incarnation since that snapshot, far
+     past any block handed out, also when one snapshot is restored twice (48-bit ids allow 65,000). Blocks carry their incarnation, and nodes discard older ones.
+  7. Keys of databases that are dropped and past retention are erased again before any shred is
+     reported complete.
+  8. `CREATE DATABASE` returns after step 6. Moves and AZ+1 recovery return per group, once it is
+     fenced. A group without a commit quorum cannot log the fence and waits for an operator.
+- **Data backup.** One holder per group uploads SSTs once each by id, then the manifests, and archives
+  log segments every `backup.segment_window` (60 s). It gives NFR-D2's 7 days, and together with the
+  metadata backup it restores a lost cell. A cell or database without one says so in its status.
 - **EBS snapshots are not the backup in v1.x.** One AZ's snapshots are a copy that was never a
   quorum, taken at different moments per volume, so restoring them is a forced recovery.
 - **Crypto-shredding (OQ-33):** a dropped database's wrapped key is gone when every register voter
@@ -301,7 +410,7 @@ detected this way, and is forbidden in the operations guide.
   voter that is down, or a removed voter's volume not yet destroyed, keeps the shred reported as
   pending.
   Volumes that hold registers must not be snapshotted by outside tools, which would keep the key.
-  In a repository the keys are one object, replaced whole at each backup and unversioned.
+  In the metadata backup the key's object is rewritten without it, inside the same 24 h.
 
 ## 8. Volumes, latency and cost
 
@@ -345,7 +454,8 @@ covers) where the tail matters. M9 replaces these numbers with measurements.
   standby is unhealthy, writes go on in one AZ, so an acknowledged commit can be lost with that AZ.
   Two AZs also cannot give AZ+1. Good for one-node databases, not for this.
 - **Raft per range, as TiKV:** millions of groups at 10M databases (D3 in the [proposal](../proposal.md)).
-- **Per-database mode, as opensearch-serverless's per-index mode:** §3.
+- **Mixing storage kinds in one group or bucket,** as opensearch-serverless's per-index mode does on one
+  node: §3.1. The setting is per database, but the group has one kind.
 
 ## 10. What is built, in order (M9)
 
@@ -361,13 +471,15 @@ The seams come first, in the default mode, so that this is a backend and not a f
 | Slice | Delivers | Proven by |
 |---|---|---|
 | M9.0 | gp3 and io2 fsync percentiles on real volumes (needs an AWS account) | NFR-V2, or a different default log volume |
-| M9.1 | TLA+ models: truncation against snapshots, parked files and holder states (`syncing` included) with AZ+1 loss; a prepare resolved after its log is truncated; a holder counted after truncation; a holder replaced after a completed move; bucket move with receive, last fold, holder replacement and the register CAS, with AZ+1 at each step; volume identity | no lost acknowledged commit; each rule, switched off, breaks its invariant |
+| M9.1 | TLA+ models: truncation against snapshots, parked files and holder states (`syncing` included) with AZ+1 loss; a prepare resolved after its log is truncated; a holder counted after truncation; a holder replaced after a completed move; bucket move with receive, last fold, holder replacement and the register CAS, with AZ+1 at each step; volume identity; a change of storage kind; register restore with its fence, while a target group is unreachable, a set is half moved, blocks are leased, a key upload is in flight, or one snapshot is restored twice | no lost acknowledged commit; each rule, switched off, breaks its invariant |
 | M9.2 | the seams, with the default mode on them | request counts of the default mode unchanged |
-| M9.3 | register group, multi-register command, volume identity, bootstrap, mode record | the conformance suite S3 passes, plus quorum loss and cold restart of every voter, one with an old volume |
-| M9.4 | logged builds, group-state snapshots, parked and catalog files, truncation, seat refill by learner and copy, volume reattach, remote reads, scrub, disk marks | simulator: AZ+1, wiped, stale and corrupt volumes, a revoked key; 0 lost acknowledged commits |
-| M9.5 | bucket and one-group database moves, planned seat moves, balancer, join and drain | Elle and bank running through constant moves, on a database spread over 8 groups |
-| M9.6 | size-based spread, metering and audit files; TPC-C and TPC-H on a growing cell | FR-V2, NFR-V3 |
-| M9.7 | backup repository with register snapshots, restore, key erasure | restore of a lost cell and of lost registers; key audit |
+| M9.3 | volume groups in a cell with an object store: logged builds, group-state snapshots, parked and catalog files, truncation, volume identity, seat refill by learner and copy, volume reattach, remote reads, scrub, disk marks | simulator: AZ+1, wiped, stale and corrupt volumes, a revoked key, a long S3 outage; 0 lost acknowledged commits |
+| M9.4 | `pscale.storage` per database (one-group databases of several buckets once M4 has settled their move); bucket moves inside and between kinds, planned seat moves, balancer, join and drain | Elle and bank running through constant moves and storage changes, on a database spread over 8 groups |
+| M9.5 | size-based spread; TPC-C and TPC-H on a growing cell | FR-V2, NFR-V3 |
+| M9.6 | cells without an object store: register group, multi-register command, one-group database moves in it, bootstrap, mode record, metering and audit files | the conformance suite S3 passes, plus quorum loss and cold restart of every voter, one with an old volume; 0 object-store requests |
+| M9.7 | metadata backup and register restore; data backup and restore; key erasure | restore of lost registers over live data, with a move and a create in flight; restore of a lost cell; key audit |
+
+The kind most cells can use comes first: M9.3 to M9.5 need no register group.
 
 It needs M4 (multi-group transactions, splits) and M7's operations. M9.1 can start any time, and
 the seams of M9.2 are cheapest now, while the S3 storage path is being written.
