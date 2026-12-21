@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -68,6 +68,10 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-54 | Compaction rules: a version is dropped only when a newer version or tombstone at or below the job's horizon shadows it; a delete or range tombstone at or below the horizon only in a bottom job, one whose inputs are every SST touching its range; the horizon is ≤ the GC horizon and never passes an unfolded commit, and commits at or below it are refused; the manifest edit replaces inputs in the current set and fails if one is gone; outputs are zstd, cut at database prefixes, decoded on a static context in managed scratch |
 | OQ-55 | Columnar in v1.x as a **derived replica of the bottom level**, per table (`pscale.columnar`, default off): one column SST per bottom SST, granules of 8,192 rows, lucene-rust's verified adaptive encodings and window statistics, merged at read with the row delta by key and timestamp; rows stay the system of record |
 | OQ-56 | The node's heap allocator is jemalloc (`tikv-jemallocator`), to be the node binary's global allocator when that binary lands (C code such as libpg_query stays on glibc's malloc); benchmarks of per-statement paths count allocations over it, so their numbers are the node's |
+| OQ-59 | **Volume mode** (v1.x, M9): a cell may keep all data on block volumes (EBS) with no object store. Each group's three applier seats hold a full copy, one per AZ, each built locally from logged jobs; the log is truncated only when every counted holder has the data. Per cell, fixed at formation; S3 or GCS stays the default |
+| OQ-60 | Volume-mode metadata: bucket manifests live in the owner group's log; ownership, group config, membership and wrapped keys are compare-and-swap registers in one Raft group per cell (9 voters for `az_plus_one`, 3 for `az`); losing it stops cell changes, not commits |
+| OQ-61 | Volume mode scales out like TiDB and OceanBase with ACID, distributed transactions and queries unchanged: buckets and seats move by copying inside an AZ, then OQ-2's handover with one register CAS; ownership is stored and corrected by a balancer; a database spreads by size as well as load |
+| OQ-62 | Volume-mode history: 24 h of PITR on the volumes, an optional repository (object store or file system) for backups and longer PITR; EBS snapshots and EBS multi-AZ volumes are not used |
 
 ## Detail
 
@@ -1899,3 +1903,123 @@ lowers their price, it does not excuse them.
 resident memory exceeds the budgets' reservations by more than 20%; or the FIPS boundary
 (OQ-42) comes to cover allocator code.
 
+### OQ-59: a cell on block volumes, without an object store
+
+**Asked by Huy (2026-12-21):** see whether pscale can offer opensearch-serverless's EBS-only mode;
+the key point is that it scales and keeps full ACID with distributed transactions and queries, like
+OceanBase and TiDB. Design: [design/volume-mode.md](design/volume-mode.md). Research:
+[research/ebs-only-mode.md](research/ebs-only-mode.md).
+
+**Decision**
+- **Yes, as a second storage mode of a cell,** `cell.storage = volumes`, in v1.x (milestone M9). The
+  object store stays the default. The mode is recorded at formation; a node set otherwise refuses
+  to start.
+- **The three applier seats hold the data,** one full copy per AZ. Folds and compactions are logged
+  jobs that each holder runs itself and compares by content digest (OQ-21 extended to
+  compaction in this mode); a mismatch copies the file from another holder.
+- **Truncation rule:** a voter drops a log entry only when its own synced group-state snapshot and
+  every counted holder's snapshot and installed files cover it. The snapshot holds all
+  replicated state not yet in confirmed files: manifests, holder states, outcomes, prepared writes. A revoked database's tail is parked as a
+  sealed file on the holders. A holder gone for 10 min is marked absent by a logged change and must
+  re-sync before it counts again; until then the group survives one node, not AZ+1, and says so.
+- **Seams, not a fork:** SST bytes, manifest edits, registers and "durable up to LSN" become
+  interfaces with an object-store and a volume implementation.
+
+**Evidence**
+- Commits, 2PC, isolation and query routing rest on txlog groups, not on S3 (ACID, routing) `[design]`.
+- opensearch-serverless ships the mode with no acknowledged write lost in its zone-loss runs, but
+  copies 2.3 to 9.3 bytes across zones per byte ingested `[code]`; rebuilding costs roughly 4% of a
+  core per MB/s ingested instead of about $1,040 a month `[est]`.
+- Three gp3 copies cost about $0.42 per live GB-month against $0.03 on S3 `[est]`, and S3 requests
+  only about $17 a node-month (NFR-E5), so the mode is for cells that cannot or should not use an
+  object store, not for density. OceanBase's own comparison has the same direction `[src]`.
+- gp3 commits are estimated at 4.9 ms p99 on Tokyo's worst AZ pair and 3.3 ms in Osaka, inside
+  NFR-L1's p99; Osaka's p50 of 2.4 ms misses its 2 ms, so NFR-V2 allows 2.5 `[est]`.
+
+**Not chosen**
+- *An S3-compatible store on the volumes:* fine for development; in production a second
+  distributed system whose compare-and-swap becomes our fencing.
+- *A mode per database,* as opensearch-serverless's per index: co-tenants share buckets and logs,
+  and its registers ended up forcing the whole cluster anyway.
+- *Raft per range,* as TiKV: millions of groups at 10M databases.
+
+**Reopen if:** in M9 holder builds mismatch more than 0.01% of the time outside rolling upgrades,
+or the holders' extra compaction CPU passes 15% of a node at the reference load (then outputs are
+shipped); or measured gp3 commits miss NFR-V2 (then io2 becomes the default log volume).
+
+### OQ-60: volume-mode metadata
+
+**Decision**
+- **The manifest is state of the owner group's log,** edited by logged installs and snapshotted
+  beside the files. Raft's term and the bucket's close record fence it, as in OQ-2.
+- **One register group per cell** on `pscale-raft` holds what must live outside any group: bucket
+  ownership and epoch, group config records, membership, counters, wrapped keys.
+  Same create-if-absent and compare-and-swap contract, and the same conformance suite, as S3.
+- **It survives the promised failure by majority alone,** since no register sits above it: 9 voters,
+  3 per AZ, for `az_plus_one`; 3 voters for `az`. A cell with fewer than 3 nodes per AZ is allowed
+  and reported: AZ+1 loses nothing there but may wait for a node.
+- **Voter addresses are node configuration,** never looked up through the membership it stores.
+- **Each group's Raft configuration names its voters' volumes** (identity and device serial), and a
+  voter checks its own before voting. The register group cannot vouch for its own voters.
+- **Losing most register volumes loses the wrapped keys,** so the registers are part of every
+  repository backup, and a cell without a repository is lost in that case.
+
+**Evidence**
+- After losing 3 voters of one AZ and one more, 5 of 9 remain, a majority; 6 voters would leave 3 `[est]`.
+- opensearch-serverless keeps manifests and leases in its register groups: 20 to 40 GB a voter,
+  about 4,000 swaps a second, and a quorum loss that stops the cluster `[code]`. Without those,
+  pscale's registers are a few hundred MB at 1M databases and change at admin rate `[est]`.
+
+**Reopen if:** the register set passes 2 GB a voter at 1M databases, or its write rate passes half
+of one group's measured limit (then it is split into ranges).
+
+### OQ-61: scaling a cell that owns its data
+
+**Decision**
+- **Unchanged above the storage:** 1PC and 2PC (ACID §2), all isolation levels, statement routing,
+  colocation, reference tables, scatter-gather (OQ-16, OQ-23, OQ-26, OQ-27).
+- **Planned moves copy inside an AZ,** because each AZ has a full copy. A bucket is copied while its
+  group serves; then OQ-2's drain, close and last fold, a logged receive and confirmation by all three
+  target holders (or as many as the source counts, if it is `reduced`), one register CAS, and open. A seat moves by
+  learner, copy and joint consensus.
+- **Ownership is stored, and a balancer corrects it.** The register group's leader plans from
+  per-node totals of disk, CPU and log bytes; the source group's leader picks buckets. The balancer
+  is advice, and only the register CAS moves ownership.
+- **A database spreads by size too:** past 60% of a group's log or CPU, or past its share of
+  `group_disk_target` (300 GB). Colocation sets move whole.
+- **A one-group database moves whole,** its registers switched by one command, since SSI needs one
+  leader (OQ-16). Spreading it is a separate step at a quiesce point. The default mode has no
+  multi-object CAS and OQ-2 does not cover this case: M4's spec must settle it there.
+- **Clocks as OQ-7:** a spread database needs ClockBound or PTP. Elsewhere it stays in one group.
+
+**Evidence**
+- TiDB and OceanBase scale the same way: 2PC between consensus groups, and bounded units moved
+  between them; OceanBase reports near-linear TPC-C from 2 to 8 nodes with transfers running
+  `[src]`.
+- Draining instead of migrating live transactions avoids the stalls of hundreds of ms OceanBase
+  saw above 5,000 active ones `[src]`.
+- A hash placement, right for S3, would move data on every membership change `[design]`.
+
+**Reopen if:** in M9 moves raise a victim's p99 above 2× or `40001` above FR-X2's rate (then migrate
+live transactions); or a deployment off EC2 without PTP needs databases larger than one group (then
+a timestamp service run by the spread database's anchor group, as OceanBase's GTS).
+
+### OQ-62: volume-mode history and backup
+
+**Decision**
+- `pitr.local_window` of 24 h on the volumes. A **repository**, optional, an object store or a mounted
+  file system, takes incremental backups by SST id and archived segments, and gives NFR-D2's 7 days.
+- A cell without a repository reports that it has no backup.
+- Not used in v1.x: EBS snapshots as the backup, and EBS multi-AZ volumes as the durable tier.
+
+**Evidence**
+- History on three gp3 copies costs about 14 times its S3 price `[est]`. Independent loss of three
+  volumes is negligible (about 6 × 10⁻¹⁵ a year per trio) `[est]`; the threats left are correlated
+  ones, which replicas do not answer.
+- Snapshots of one AZ's volumes were never a quorum, so restoring them is a forced recovery `[design]`.
+- A multi-AZ volume costs twice a single one, keeps acknowledging writes in one AZ while its standby
+  is out of sync, fails over only by an API call, and covers two AZs `[src]`.
+
+**Reopen if:** over 20% of volume cells on AWS still report no backup 30 days after formation (then coordinated snapshots across a
+group's holders); or EBS multi-AZ volumes gain a mode that stops writes when the standby is out of
+sync.

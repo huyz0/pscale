@@ -1,6 +1,6 @@
 # pscale: requirements
 
-**Status:** v1.3, 2026-12-20 (NFR-X8 added and NFR-X4 made concrete, OQ-42). This is the full list of what pscale must do (functional) and how
+**Status:** v1.4, 2026-12-21 (§2.14 and §3.10, volume mode, OQ-59 to OQ-62). v1.3, 2026-12-20 (NFR-X8 added and NFR-X4 made concrete, OQ-42). This is the full list of what pscale must do (functional) and how
 well it must do it (non-functional). Each requirement has a priority, a comparison with the
 field, and the check that proves it. v1.0 was reviewed by two independent reviewers, one on
 Postgres compatibility and one on systems feasibility. Their 58 findings were decided and folded
@@ -249,6 +249,18 @@ builds multi-group transactions in M4, before GA, so they stay in v1.
 | FR-L6 | Multi-region: survive a region loss with RPO 0, and regional rows (CRDB's `REGIONAL BY ROW`) | v2 | — |
 | FR-L7 | A columnar replica of the bottom level, per table (`pscale.columnar`, default off): scans read it merged with the row delta and return exactly what the row scan returns (OQ-55) | v1.x | M8: the row scan as oracle under differential fuzzing (schemas, updates, deletes, snapshots); TPC-H SF10 Q1 and Q6 on columnar tables ≥ 3× pscale's row path per core; column SSTs ≤ 50% of their bottom level's row bytes; an idle columnar database makes zero requests |
 
+### 2.14 Volume mode: no object store (FR-V)
+
+Designed in [volume mode](design/volume-mode.md). Every other row holds in this mode too, except
+those §3.10 replaces.
+
+| ID | Requirement | Pri | Check |
+|---|---|---|---|
+| FR-V1 | A cell formed with `cell.storage = volumes` runs on block volumes alone, with no object store configured and the same SQL results. A node whose configured mode differs refuses to start (OQ-59, OQ-60) | v1.x | M9: the driver, isolation, differential and Elle suites run on a volume cell; the blob meter reads 0 requests; a planted mode mismatch is refused |
+| FR-V2 | **Full ACID across nodes at scale:** multi-group transactions, every isolation level and distributed queries (FR-L1 to FR-L4) give the same guarantees while buckets and seats move and nodes join, leave and die (OQ-61) | v1.x | M9: Elle and Jepsen bank on a database spread over 8 groups through continuous moves and faults; TPC-C and TPC-H results equal to the default mode's |
+| FR-V3 | Online scale-out, scale-in and repair: data is balanced by disk and load without operator placement, a leaving node drains first, and a database spreads by size as well as load (OQ-61) | v1.x | M9: simulator join, drain and loss scenarios end balanced, with every bucket on all its holders |
+| FR-V4 | Backup to, and restore from, an optional repository (S3, GCS or a mounted file system), incremental by SST; a cell without one reports it (OQ-62) | v1.x | M9: a lost cell is restored and compared with a reference; the status field is tested both ways |
+
 ---
 
 ## 3. Non-functional requirements
@@ -348,7 +360,7 @@ group-commit window is ≤ 0.5 ms.
 |---|---|---|---|---|
 | NFR-O1 | Online `ADD COLUMN` and `CREATE INDEX` on a 100 GiB table, with no write blocked for more than 1 s | v1 | CRDB, Span | M6 |
 | NFR-O2 | Metric cardinality bounded by node count. Metrics are fresh within ≤ 15 s. Logs are structured. Trace sampling is bounded per node | v1 | — | gate (FR-O3) |
-| NFR-O3 | One binary. Self-hosting needs only an object store with conditional writes. A Kubernetes operator is optional (v1.x) | v1 | simpler than Neon and CRDB | install test |
+| NFR-O3 | One binary. Self-hosting needs only an object store with conditional writes, or from v1.x only block volumes (FR-V1). A Kubernetes operator is optional (v1.x) | v1 | simpler than Neon and CRDB | install test |
 | NFR-O4 | AWS S3 in v1. GCS, Azure Blob and S3-compatible stores with conditional writes in v2 (OQ-8) | v1 (AWS) | DSQL is AWS only | conformance probes |
 | NFR-O5 | **Versions.** pscale releases N and N+1 interoperate in one cluster. Downgrade is possible until the upgrade is finalized, as in CRDB. The Postgres major is changed per database with `ALTER DATABASE`, and only after finalize | v1 | CRDB | upgrade and downgrade test in CI |
 | NFR-O6 | **S3 outage and throttling.** Commits continue through ≥ 30 min of S3 outage at the mean write rate, with folds written to NVMe pending upload and membership changes frozen (an alert at 5/6 voters); after that, backpressure with `53xxx`, never data loss. During the outage, cold reads fail within `statement_timeout` with a defined SQLSTATE. `503 SlowDown` gets jittered backoff. The key layout keeps every prefix under 3,500 PUT/s and 5,500 GET/s | v1 | — | fault injection in the simulator; M7 |
@@ -365,6 +377,26 @@ group-commit window is ≤ 0.5 ms.
 | NFR-C3 | TLA+ models of txlog recovery, bucket handover and 2PC, checked in CI | v1 | DSQL | gate |
 | NFR-C4 | Differential SQL fuzzing against real Postgres: ≥ 10⁶ statements a night, 0 unexplained differences | v1 | DSQL against Aurora | gate |
 | NFR-C5 | An external Jepsen-style audit before GA, with the report published | v1 | rare in the field | report |
+
+### 3.10 Volume mode (NFR-V)
+
+For cells with `cell.storage = volumes` (OQ-59). These rows replace NFR-A8, NFR-D3, NFR-E2, NFR-E6,
+NFR-O6, NFR-S2, NFR-E4's scale-in clause and NFR-D2's default window there. In NFR-A5, NFR-X3, NFR-X7,
+FR-M7 and FR-S6, "S3" means the backup repository or the holders' files, as volume mode §1 and §7 say.
+Every other row applies as written.
+
+| ID | Target | Pri | Beats or matches | Check |
+|---|---|---|---|---|
+| NFR-V1 | Acknowledged commits lost: **0** after an AZ plus one node, a wiped, stale or corrupt volume, or a crash at any step of a build, install, truncation or move, while three holders count. With two (a holder lost and not yet refilled) 0 after one more node; that time is reported per group, and a returning holder counts within 10 min of an outage of ≤ 1 h. Automatic recovery within NFR-A3's 30 s needs ≥ 3 nodes per AZ | v1.x | Aurora's AZ+1; TiDB and OceanBase defaults survive one AZ | TLA+ models with each rule switched off in turn; simulator, from M9.1 |
+| NFR-V2 | Single-group commit on gp3 log volumes with all AZs up meets NFR-L1's p99, with p50 ≤ 2.5 ms where NFR-L1 asks 2 ms; on io2 it meets NFR-L1 whole, and NFR-L6 | v1.x | — | M9 on hardware; until then `commit-budget.py`, provisional |
+| NFR-V3 | Growing a loaded cell from 6 to 9 nodes: TPC-C throughput ≥ 1.3× (0.87 of linear) once balanced, disk within 15% of the mean, planned moves send no file bytes across AZs, co-tenant p99 ≤ 2× during moves, `40001` within FR-X2 | v1.x | OceanBase near linear from 2 to 8 nodes | M9 load test; the byte meter by AZ pair |
+| NFR-V4 | A new node serves within 60 s and fills at ≥ 80% of `rebalance.max_rate`; in balancer moves, writes and fresh reads of the bucket are held ≤ 2 s p99, drain included, whatever its size; in a forced drain, ≤ 2 s from `bucket_close` | v1.x | TiDB rebuilds after 30 min down | M9 |
+| NFR-V5 | Storage ≤ $0.45 per live GB-month with 3 copies on gp3 (space amplification ≤ 1.3×, 75% full). An idle database costs only those bytes (100 MB: ≤ $0.045 a month) and meets NFR-E1, whose exemption also covers its ≤ 256 B wrapped key on the register voters | v1.x | OceanBase on 3 EBS replicas $0.30 per GB-month before amplification | the cost model, M9 |
+| NFR-V6 | A full disk refuses growing statements with `53100` while deletes, drops and compaction go on; it never loses data or stops the process | v1.x | Postgres stops on a full WAL disk | fault injection |
+| NFR-V7 | With the cell register group down, commits and reads of open buckets continue, except writes, and reads above `ts_floor`, on the ≤ 4 buckets or databases a group has between close and switch; after it returns, waiting changes complete and none is applied twice | v1.x | losing PD stops TiDB | simulator |
+| NFR-V8 | Database size up to 64 groups × `group_disk_target`, about 19 TB at the default; past it `53100`, reported from 80% | v1.x | — | M9.6 by arithmetic and a planted small target |
+| NFR-V9 | Latest restorable time ≤ 10 s p99 behind now from the local window, and ≤ 2 × `backup.segment_window` (120 s by default) from the repository | v1.x | Aurora ~5 min `[mem]` | gate on the archive lag, M9.7 |
+| NFR-V10 | Two AZs lost: writes stop. After an operator decision the group continues from the third AZ's copy with its lag reported, or from the repository with NFR-V9's lag as RPO | v1.x | — | drill, M9 |
 
 ---
 
