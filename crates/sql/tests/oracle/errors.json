@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "cf7983f9e99de8c112f7c6733ed6b21ec97be9d5f65f60bc76d03f347c99e9cd", "cases": [
+{"server_version": 170012, "corpus_sha256": "a2dc1fa7b767b44f2c8c5a0d83233ab80d7d81fc09ccab52abd099c15c0217c7", "cases": [
 {"mode": "describe", "sql": "select nope from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
 {"mode": "describe", "sql": "select t.nope from t", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 8}},
 {"mode": "describe", "sql": "select a from nope", "error": {"code": "42P01", "message": "relation \"nope\" does not exist", "position": 15}},
@@ -357,5 +357,10 @@
 {"mode": "describe", "sql": "select (select x.bb from w x) from t x", "error": {"code": "42703", "message": "column x.bb does not exist", "position": 16, "hint": "Perhaps you meant to reference the column \"x.b\" or the column \"x.b\"."}},
 {"mode": "describe", "sql": "select q.p, count(*) from (select 1 as x, 2 as y) q (p, r) group by q.r", "error": {"code": "42803", "message": "column \"q.p\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 8}},
 {"mode": "describe", "sql": "select distinct on (a) a, a from t order by 2", "error": {"code": "42P10", "message": "SELECT DISTINCT ON expressions must match initial ORDER BY expressions", "position": 21}},
-{"mode": "describe", "sql": "select distinct on (a + 0) a + 0, a + 0 from t order by 2", "error": {"code": "42P10", "message": "SELECT DISTINCT ON expressions must match initial ORDER BY expressions", "position": 21}}
+{"mode": "describe", "sql": "select distinct on (a + 0) a + 0, a + 0 from t order by 2", "error": {"code": "42P10", "message": "SELECT DISTINCT ON expressions must match initial ORDER BY expressions", "position": 21}},
+{"mode": "describe", "sql": "select * from t for key share of nosuch", "error": {"code": "42P01", "message": "relation \"nosuch\" in FOR KEY SHARE clause not found in FROM clause", "position": 34}},
+{"mode": "describe", "sql": "select * from t for share of nosuch", "error": {"code": "42P01", "message": "relation \"nosuch\" in FOR SHARE clause not found in FROM clause", "position": 30}},
+{"mode": "describe", "sql": "select * from t for no key update of nosuch", "error": {"code": "42P01", "message": "relation \"nosuch\" in FOR NO KEY UPDATE clause not found in FROM clause", "position": 38}},
+{"mode": "describe", "sql": "select * from t for update of nosuch", "error": {"code": "42P01", "message": "relation \"nosuch\" in FOR UPDATE clause not found in FROM clause", "position": 31}},
+{"mode": "describe", "sql": "select a x, b x from t order by x", "error": {"code": "42702", "message": "ORDER BY \"x\" is ambiguous", "position": 33}}
 ]}
