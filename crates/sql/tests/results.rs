@@ -20,6 +20,7 @@ use pscale_exec::scalar::eval::{Env, eval_row};
 use pscale_exec::scalar::ops;
 use pscale_exec::testgen::source::MemSource;
 use pscale_exec::types::Datum;
+use pscale_sql::plan::PlanSettings;
 use pscale_sql::{Bound, MemCatalog, Settings, Statement, bind_sql};
 use refeval::{Failure, Tables};
 use serde_json::Value;
@@ -67,13 +68,14 @@ fn execute(
     catalog: &MemCatalog,
     tables: &mut Tables,
     sql: &str,
+    settings: &PlanSettings,
 ) -> Result<(Bound, Vec<Vec<Datum>>), Failure> {
     let failure = |e: pscale_sql::SqlError| Failure {
         code: e.code.as_str().to_string(),
         message: e.message,
     };
     let bound = bind_sql(catalog, &Settings::default(), sql, &[]).map_err(failure)?;
-    let q = pscale_sql::plan::plan(&bound).map_err(failure)?;
+    let q = pscale_sql::plan::plan_with(&bound, settings).map_err(failure)?;
     let rows = refeval::run(&q, tables, &[])?;
     Ok((bound, rows))
 }
@@ -101,10 +103,23 @@ fn load(catalog: &MemCatalog, setup: &str) -> Tables {
             &setup[at..at + len]
         };
         if text.trim_start().to_lowercase().starts_with("insert") {
-            execute(catalog, &mut tables, text).unwrap_or_else(|e| panic!("setup {text}: {e:?}"));
+            execute(catalog, &mut tables, text, &PlanSettings::default())
+                .unwrap_or_else(|e| panic!("setup {text}: {e:?}"));
         }
     }
     tables
+}
+
+/// Every combination of the `enable_*` settings (AC-38).
+fn all_settings() -> Vec<PlanSettings> {
+    (0..16u8)
+        .map(|m| PlanSettings {
+            indexscan: m & 1 != 0,
+            seqscan: m & 2 != 0,
+            hashjoin: m & 4 != 0,
+            nestloop: m & 8 != 0,
+        })
+        .collect()
 }
 
 #[test]
@@ -120,42 +135,54 @@ fn result_oracle() {
     let base = load(&c.catalog, &setup);
     let (mut checked, mut failures, mut unsupported) = (0, Vec::new(), Vec::new());
     for case in &c.cases {
-        let sql = case["sql"].as_str().unwrap_or_default();
-        let args = case["args"].as_str().unwrap_or_default();
-        let mut tables = base.clone();
-        checked += 1;
-        let got = execute(&c.catalog, &mut tables, sql);
-        match (&got, case.get("error")) {
-            (Err(e), Some(want)) => {
-                if Some(e.code.as_str()) != want["code"].as_str()
-                    || Some(e.message.as_str()) != want["message"].as_str()
-                {
-                    failures.push(format!("{sql}\n    error {e:?}, Postgres {want}"));
-                }
+        for settings in all_settings() {
+            let sql = case["sql"].as_str().unwrap_or_default();
+            let args = case["args"].as_str().unwrap_or_default();
+            let mut tables = base.clone();
+            if settings == PlanSettings::default() {
+                checked += 1;
             }
-            (Err(e), None) if e.code == "0A000" => {
-                unsupported.push(format!("{sql}: {}", e.message))
-            }
-            (Err(e), None) => failures.push(format!("{sql}\n    error {e:?}, Postgres succeeds")),
-            (Ok(_), Some(want)) => failures.push(format!("{sql}\n    succeeds, Postgres {want}")),
-            (Ok((bound, rows)), None) => {
-                let ours = text(rows);
-                let theirs = recorded(&case["rows"]);
-                let same = if args.split_whitespace().any(|a| a == "ordered") {
-                    ours == theirs
-                } else {
-                    sorted(ours.clone()) == sorted(theirs.clone())
-                };
-                if !same {
-                    failures.push(format!("{sql}\n    rows {ours:?}\n    Postgres {theirs:?}"));
+            let got = execute(&c.catalog, &mut tables, sql, &settings);
+            match (&got, case.get("error")) {
+                (Err(e), Some(want)) => {
+                    if Some(e.code.as_str()) != want["code"].as_str()
+                        || Some(e.message.as_str()) != want["message"].as_str()
+                    {
+                        failures.push(format!("{sql}\n    error {e:?}, Postgres {want}"));
+                    }
                 }
-                if let (Some(after), Some(id)) = (case.get("after"), table_id(bound)) {
-                    let ours = sorted(text(tables.get(&id).map_or(&[][..], Vec::as_slice)));
-                    let theirs = sorted(recorded(after));
-                    if ours != theirs {
+                (Err(e), None) if e.code == "0A000" => {
+                    if settings == PlanSettings::default() {
+                        unsupported.push(format!("{sql}: {}", e.message));
+                    }
+                }
+                (Err(e), None) => {
+                    failures.push(format!("{sql}\n    error {e:?}, Postgres succeeds"))
+                }
+                (Ok(_), Some(want)) => {
+                    failures.push(format!("{sql}\n    succeeds, Postgres {want}"))
+                }
+                (Ok((bound, rows)), None) => {
+                    let ours = text(rows);
+                    let theirs = recorded(&case["rows"]);
+                    let same = if args.split_whitespace().any(|a| a == "ordered") {
+                        ours == theirs
+                    } else {
+                        sorted(ours.clone()) == sorted(theirs.clone())
+                    };
+                    if !same {
                         failures.push(format!(
-                            "{sql}\n    table after {ours:?}\n    Postgres {theirs:?}"
+                            "{sql} ({settings:?})\n    rows {ours:?}\n    Postgres {theirs:?}"
                         ));
+                    }
+                    if let (Some(after), Some(id)) = (case.get("after"), table_id(bound)) {
+                        let ours = sorted(text(tables.get(&id).map_or(&[][..], Vec::as_slice)));
+                        let theirs = sorted(recorded(after));
+                        if ours != theirs {
+                            failures.push(format!(
+                                "{sql}\n    table after {ours:?}\n    Postgres {theirs:?}"
+                            ));
+                        }
                     }
                 }
             }
@@ -263,7 +290,13 @@ fn executor_oracle() {
             unsupported.push(format!("{sql}: DML"));
             continue;
         }
-        let Ok(q) = pscale_sql::plan::plan(&bound) else {
+        // The paths the executor runs today: whole-table scans and nested loops.
+        let settings = PlanSettings {
+            indexscan: false,
+            hashjoin: false,
+            ..PlanSettings::default()
+        };
+        let Ok(q) = pscale_sql::plan::plan_with(&bound, &settings) else {
             continue;
         };
         let got = run_exec(&q, &base);
@@ -272,7 +305,9 @@ fn executor_oracle() {
             (Err(e), Some(want)) => {
                 ran += 1;
                 if Some(e.code.as_str()) != want["code"].as_str() {
-                    failures.push(format!("{sql}\n    error {e:?}, Postgres {want}"));
+                    failures.push(format!(
+                        "{sql} ({settings:?})\n    error {e:?}, Postgres {want}"
+                    ));
                 }
             }
             (Err(e), None) => {

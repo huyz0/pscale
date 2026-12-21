@@ -3,7 +3,7 @@
 
 use pscale_exec::expr::{AggExpr, AggFunc, Expr as X};
 use pscale_exec::plan::{
-    InitValue, JoinKind as XJoin, PhysicalPlan as P, SortKey as XSort, TableRef,
+    IndexRef, InitValue, JoinKind as XJoin, PhysicalPlan as P, SortKey as XSort, TableRef,
 };
 use pscale_exec::types::Field;
 
@@ -36,6 +36,8 @@ pub(crate) fn table_ref(t: &TableDef) -> SqlResult<TableRef> {
 #[derive(Default)]
 pub(crate) struct Builder {
     pub init: Vec<InitValue>,
+    /// The secondary indexes of every table scanned.
+    pub indexes: super::paths::Indexes,
 }
 
 fn name(id: ColId) -> String {
@@ -46,14 +48,29 @@ impl Builder {
     /// Builds `rel`.
     pub(crate) fn rel(&mut self, rel: &Rel) -> SqlResult<Built> {
         Ok(match rel {
-            Rel::Scan { table, cols } => Built {
-                plan: P::SeqScan {
-                    table: table_ref(table)?,
-                    projection: (0..cols.len()).collect(),
-                    filter: None,
-                },
-                layout: cols.clone(),
-            },
+            Rel::Scan { table, cols } => {
+                self.indexes.insert(
+                    u64::from(table.id),
+                    table
+                        .indexes
+                        .iter()
+                        .map(|i| IndexRef {
+                            id: u64::from(i.id),
+                            name: i.name.clone(),
+                            columns: i.columns.clone(),
+                            unique: i.unique,
+                        })
+                        .collect(),
+                );
+                Built {
+                    plan: P::SeqScan {
+                        table: table_ref(table)?,
+                        projection: (0..cols.len()).collect(),
+                        filter: None,
+                    },
+                    layout: cols.clone(),
+                }
+            }
             Rel::Values { rows, cols } => {
                 let low = Lowerer { layout: &[] };
                 Built {

@@ -5,7 +5,7 @@
 
 use pscale_exec::expr::Expr as X;
 use pscale_exec::plan::PhysicalPlan as P;
-use pscale_exec::types::Field;
+use pscale_exec::types::{Datum, Field};
 
 use super::lower::from_exec;
 use crate::error::SqlResult;
@@ -27,8 +27,44 @@ fn schema(p: &P) -> SqlResult<Vec<Field>> {
     p.schema().map_err(from_exec)
 }
 
-/// Lowers and folds every expression of `p`, inputs first.
+/// Whether `e` folded to a constant that keeps no row: `false` or null.
+fn never(e: &X) -> bool {
+    matches!(
+        e,
+        X::Literal {
+            value: Datum::Bool(false) | Datum::Null,
+            ..
+        }
+    )
+}
+
+/// Lowers and folds every expression of `p`, inputs first; a scan or filter whose predicate
+/// folds to `false` or null becomes an empty `VALUES`, which reads nothing.
 pub(crate) fn finish(p: &mut P) -> SqlResult<()> {
+    fold_node(p)?;
+    let empty = match p {
+        P::SeqScan {
+            filter: Some(f), ..
+        }
+        | P::IndexScan {
+            filter: Some(f), ..
+        }
+        | P::PkGet {
+            filter: Some(f), ..
+        }
+        | P::Filter { predicate: f, .. } => never(f),
+        _ => false,
+    };
+    if empty {
+        *p = P::Values {
+            schema: schema(p)?,
+            rows: Vec::new(),
+        };
+    }
+    Ok(())
+}
+
+fn fold_node(p: &mut P) -> SqlResult<()> {
     match p {
         P::Values { rows, .. } => rows.iter_mut().flatten().try_for_each(|e| fold(e, &[])),
         P::SeqScan { table, filter, .. } => fold_opt(filter, &table.columns),

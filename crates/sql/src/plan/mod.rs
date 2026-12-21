@@ -3,7 +3,10 @@
 mod build;
 mod finish;
 mod lower;
+mod paths;
 mod subquery;
+#[cfg(test)]
+mod tests;
 
 use pscale_exec::expr::Expr as X;
 use pscale_exec::plan::{PhysicalPlan as P, Query};
@@ -32,6 +35,36 @@ fn reorder(built: build::Built, want: &[ColId]) -> SqlResult<P> {
         input: Box::new(built.plan),
         exprs,
     })
+}
+
+/// A projection of bare columns over another projection, as the one projection it amounts to.
+fn compose(p: P) -> P {
+    match p {
+        P::Project { input, exprs }
+            if matches!(*input, P::Project { .. })
+                && exprs.iter().all(|(e, _)| matches!(e, X::Column(_))) =>
+        {
+            let P::Project {
+                input: inner,
+                exprs: inner_exprs,
+            } = *input
+            else {
+                unreachable!("matched above")
+            };
+            let exprs = exprs
+                .into_iter()
+                .map(|(e, n)| match e {
+                    X::Column(i) => (inner_exprs[i].0.clone(), n),
+                    e => (e, n),
+                })
+                .collect();
+            P::Project {
+                input: inner,
+                exprs,
+            }
+        }
+        p => p,
+    }
 }
 
 fn returning(r: &[(OutputColumn, Expr)], row: &[ColId]) -> SqlResult<Vec<(X, String)>> {
@@ -88,8 +121,38 @@ fn rewrite(stmt: Statement) -> SqlResult<Statement> {
     })
 }
 
-/// Plans `bound`.
+/// The planner's `enable_*` settings. As in Postgres, turning a path off makes it a last
+/// resort, not impossible: a plan that has no other way still uses it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlanSettings {
+    /// `enable_indexscan`: primary-key gets and index ranges.
+    pub indexscan: bool,
+    /// `enable_seqscan`: whole-table scans.
+    pub seqscan: bool,
+    /// `enable_hashjoin`.
+    pub hashjoin: bool,
+    /// `enable_nestloop`.
+    pub nestloop: bool,
+}
+
+impl Default for PlanSettings {
+    fn default() -> Self {
+        PlanSettings {
+            indexscan: true,
+            seqscan: true,
+            hashjoin: true,
+            nestloop: true,
+        }
+    }
+}
+
+/// Plans `bound` under the default settings.
 pub fn plan(bound: &Bound) -> SqlResult<Query> {
+    plan_with(bound, &PlanSettings::default())
+}
+
+/// Plans `bound` under `settings`.
+pub fn plan_with(bound: &Bound, settings: &PlanSettings) -> SqlResult<Query> {
     let mut stmt = bound.stmt.clone();
     let mut inits = Vec::new();
     subquery::hoist(&mut stmt, &mut inits);
@@ -107,11 +170,10 @@ pub fn plan(bound: &Bound) -> SqlResult<Query> {
         Statement::Select { rel, output } => {
             let built = b.rel(rel)?;
             let ids: Vec<ColId> = output.iter().map(|c| c.id).collect();
-            let layout = built.layout.clone();
             let plan = reorder(built, &ids)?;
             // The client's column names, whatever the node above named them.
-            match plan {
-                P::Project { input, exprs } if layout != ids => P::Project {
+            match compose(plan) {
+                P::Project { input, exprs } => P::Project {
                     input,
                     exprs: exprs
                         .into_iter()
@@ -184,8 +246,14 @@ pub fn plan(bound: &Bound) -> SqlResult<Query> {
     for v in &mut init {
         if let pscale_exec::plan::InitValue::Subquery(p) = v {
             finish::finish(p)?;
+            let empty = P::Values {
+                schema: Vec::new(),
+                rows: Vec::new(),
+            };
+            **p = paths::choose(std::mem::replace(p, empty), &b.indexes, settings);
         }
     }
     finish::finish(&mut root)?;
+    let root = paths::choose(root, &b.indexes, settings);
     Ok(Query { init, root })
 }
