@@ -57,15 +57,17 @@ New crate `pscale-exec` (layer 6, [architecture](../../../architecture.md) §4.1
   NaN and infinities: scans, filters, projections, every aggregate (`count`, `sum`, `avg`, `min`,
   `max`, `bool_and`, `bool_or`, `DISTINCT`, `FILTER`), grouping on nullable keys, sorts (ASC,
   DESC, NULLS FIRST/LAST, multi-key, `C` text), limit and offset, joins of each kind with null
-  keys. Results are recorded from Postgres 17 by `pg-oracle.sh`, a script added with the oracle; the executor's output,
+  keys. Results recorded from Postgres 17 by `scripts/pg-oracle.sh`; the executor's output,
   rendered in Postgres's text format, equals them exactly (in order where `ORDER BY` fixes it, as
   a multiset otherwise), result types included (`sum(int4)` is `int8`, `avg(int8)` is `numeric`
   with Postgres's scale).
-- AC-65: `pg-oracle.sh --check` (added with the oracle) re-runs every oracle query on Postgres 17 and finds the
-  recorded results unchanged.
-- AC-66: Differential fuzzing: 10,000 random queries (random filters, projections, groupings,
-  sorts and joins over random tables) run on Postgres 17 and the executor with 0 unexplained
-  differences.
+- AC-65: `pg-oracle.sh --check` re-runs every oracle query on Postgres 17 and finds the recorded
+  results unchanged.
+- AC-66: Differential fuzzing: 10,000 random queries (random filters, projections, groupings, sorts
+  and joins over random tables) run on Postgres 17 and the executor with 0 unexplained differences.
+  Plans render as fenced subqueries, quals nested in `CASE` to keep their order
+  (`testgen::plan_sql`); explained: numerics past 38 digits, both sides raising, or one where a join
+  input read whole raises.
 - AC-67: Hash tables (aggregate and join) equal a `BTreeMap` model under random keys of every
   executed type, nulls, collisions forced by a weak hash, and growth past several resizes.
 - AC-68: Sort equals a stable reference sort under Postgres's comparator (NaN above every number,
@@ -105,15 +107,14 @@ New crate `pscale-exec` (layer 6, [architecture](../../../architecture.md) §4.1
   answers for multibyte, space and non-string inputs are tests; the batch kernel equals the row
   evaluator under random selections, with no allocation per row, and is ≥ 1× Postgres's
   `varchar()` per value (goal 2×); `varchar` joins the regression files of AC-77.
-- AC-80: `HashAggregate` groups by Postgres's equality (nulls together, `-0 = 0`, `NaN = NaN`,
-  `1.0 = 1.00`, each group showing its first key) and computes `count`, `sum`, `avg`, `min`, `max`,
+- AC-80: `HashAggregate` groups by Postgres's equality (nulls together, `-0 = 0`, `NaN = NaN`, `1.0
+  = 1.00`, each group showing its first key) and computes `count`, `sum`, `avg`, `min`, `max`,
   `bool_and` and `bool_or` with `FILTER` as Postgres 17's transition and final functions do
   (`int8_avg_accum`'s 128-bit sum, `float8pl` and `float8_accum` with their overflow checks, a tie
   in `min`/`max` keeping the newer value); a plain aggregate gives one row over no input; `DISTINCT`
-  in an aggregate is `0A000` until built. Random tables, keys and aggregates match recorded Postgres
-  answers (`tests/agg_vs_pg.rs`, 1,200 queries) and a live run over 2,800 more, apart from numerics
-  past 38 digits (OQ-53). Postgres's `aggregates` regression file follows once the regress harness
-  plans `GROUP BY`.
+  in an aggregate drops nulls and repeats by that equality. Random tables, keys and aggregates match
+  recorded Postgres answers (`tests/agg_vs_pg.rs`, 1,200 queries) and a live run over 2,800 more,
+  apart from numerics past 38 digits (OQ-53).
 - AC-81: `run_query` computes a query's init values as Postgres runs initplans: an expression
   before the first row (its error raised over an empty input, as Postgres folds it; one reading a
   subquery forces it, which the planner never emits), a scalar subquery the first time a row reads
@@ -123,34 +124,33 @@ New crate `pscale-exec` (layer 6, [architecture](../../../architecture.md) §4.1
   read no column are evaluated once before the input, as Postgres's gating `Result` evaluates
   pseudoconstant quals. A subquery's plan reads only earlier init values. Postgres 17's answers over
   the same tables are tests (`src/tests/query.rs`), each seen red with its rule removed.
-- AC-82: `HashJoin` and `NestedLoopJoin` (inner, left, semi, anti) equal a nested-loop model on
-  keys of every hashed type (null never matching, `NaN = NaN`, `-0 = 0`, `1.0 = 1.00`), with and
-  without a residual and colliding chains, and match Postgres 17 on random tables
-  (`tests/join_vs_pg.rs`: 1,000 recorded queries as both joins, a live run over more). As
-  `ExecHashJoin`: chains run newest first, semi and anti stop a row at its first kept pair, a
-  failing left row waits for the rows before it, the left side is read first (Postgres builds
-  first when the outer's startup cost is high; a plan has no costs: a recorded difference). A
-  qual's top-level `AND` stops a row at a null arm (`ExecQual`); an aggregate's `FILTER` does not.
-  The build is charged (`53200`), a probe batch allocates ≤ 2×, each suite join is ≥ 1× Postgres.
+- AC-82: `HashJoin` and `NestedLoopJoin` (inner, left, semi, anti) equal a nested-loop model on keys
+  of every hashed type (null never matching, `NaN = NaN`, `-0 = 0`, `1.0 = 1.00`), with and without
+  a residual and colliding chains, and match Postgres 17 on random tables (`tests/join_vs_pg.rs`:
+  1,000 recorded queries as both joins, a live run over more). As `ExecHashJoin`: chains run newest
+  first, semi and anti stop a row at its first kept pair, a failing left row waits for the rows
+  before it, the left side is read first (Postgres may build first, by cost); an inner or semi
+  join's conjuncts over no column gate it. A qual's top-level `AND` stops a row at a null arm
+  (`ExecQual`); an aggregate's `FILTER` does not. The build is charged (`53200`), a probe batch
+  allocates ≤ 2×, each suite join is ≥ 1× Postgres.
 
 ## Test plan
 
-AC-60, AC-61: unit tests and proptests, written before the types, failing on a wrong OID or a
-lost null. AC-62, AC-63: the scalar evaluator is written first and is the oracle for every
-kernel; a planted wrong null rule or a skipped overflow check fails it. AC-64, AC-65: oracle
-fixtures under `crates/exec/tests/oracle/`, run by `cargo test` without Postgres; the script
-proves they came from Postgres 17. AC-66: an `#[ignore]` test that needs `PSCALE_PG17`, run by
-the script. AC-67, AC-68: model tests. AC-69, AC-70: tiny budgets and a counting allocator.
-AC-72, AC-73: `exec-vs-pg.sh` (added with the comparison) and `cargo bench -p pscale-exec`.
-AC-77: `tests/regress`, a harness with a parser for the SQL subset those files use (`CREATE TABLE`,
-`INSERT ... VALUES`, `COPY`, one-table `SELECT` with `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY`,
-`LIMIT`) and Postgres's parse-time typing of literals and operands; a statement outside it, or
-refused with `0A000`, is counted as not ported. It moves onto `pscale-sql` once the planner lands.
-Settings are modelled where the executor honours them (`DateStyle`, server defaults) or only change
-the plan (`enable_*`, parallel, `work_mem`); under any other a statement is not compared. AC-78:
-`tests/datetime_oracle.rs` (recorded, and live with `--ignored`), `tests/datetime_fast.rs` (the ISO
-fast paths against the full decoder) and the `date_in`, `timestamp_in`, `date_out`, `timestamp_out`
-kernels in `benches/kernels.rs`.
+AC-60, AC-61: unit tests and proptests, written before the types, failing on a wrong OID or a lost
+null. AC-62, AC-63: the scalar evaluator is written first and is the oracle for every kernel; a
+planted wrong null rule or a skipped overflow check fails it. AC-64, AC-65: oracle fixtures under
+`crates/exec/tests/fixtures/`, run by `cargo test` without Postgres; the script proves they came
+from Postgres 17. AC-66: an `#[ignore]` test that needs `PSCALE_PG17`, run by the script. AC-67,
+AC-68: model tests. AC-69, AC-70: tiny budgets and a counting allocator. AC-72, AC-73:
+`exec-vs-pg.sh` and `cargo bench -p pscale-exec`. AC-77: `tests/regress`, a harness with a parser
+for the SQL subset those files use (`CREATE TABLE`, `INSERT ... VALUES`, `COPY`, one-table `SELECT`
+with `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY`, `LIMIT`) and Postgres's parse-time typing of
+literals and operands; a statement outside it, or refused with `0A000`, is counted as not ported. It
+moves onto `pscale-sql` once the planner lands. Settings are modelled where the executor honours
+them (`DateStyle`, server defaults) or only change the plan (`enable_*`, parallel, `work_mem`);
+under any other a statement is not compared. AC-78: `tests/datetime_oracle.rs` (recorded, and live
+with `--ignored`), `tests/datetime_fast.rs` (the ISO fast paths against the full decoder) and the
+`date_in`, `timestamp_in`, `date_out`, `timestamp_out` kernels in `benches/kernels.rs`.
 
 ## Request budget
 
@@ -182,8 +182,7 @@ report ns per value and allocations per batch: 0 per value.
 - Postgres orders a scan's top-level `WHERE` conditions by cost (`order_qual_clauses`), so
   `10/x > 1 AND x <> 0` filters a zero `x` without an error while the same `AND` in a select list
   raises `22012`. The executor runs an `AND`'s arms in the order given; the planner orders them
-  as Postgres does (SQL part), and the fuzzer (M3.63) will run `WHERE` predicates as well as
-  projections.
+  as Postgres does (SQL part).
 - Cloud-host timings vary up to 40% (SST track); every number is provisional, run at least three
   times, and reported with its spread.
 
@@ -197,4 +196,5 @@ mutation sweep, VERIFIED.md (AC-74, AC-75). M3.66 Postgres's regression files (A
 input and `DateStyle` port they call for (AC-78, M3.67). M3.68 assignment casts for the planner's
 `INSERT` and `UPDATE` (AC-79). M3.69 `HashAggregate` (AC-67, AC-69, AC-70, AC-80). M3.70 init values
 computed on first read, for the planner's scalar subqueries (AC-81). M3.71 joins (AC-67, AC-69,
-AC-82). M3.72 `aggregates.sql` (AC-77).
+AC-82). M3.72 `aggregates.sql` (AC-77). M3.73 plans as SQL, the plan oracle and fuzzer (AC-64 to
+66).

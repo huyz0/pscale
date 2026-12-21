@@ -21,7 +21,7 @@ use crate::batch::{BATCH_ROWS, Batch};
 use crate::error::{ExecError, Result};
 use crate::expr::Expr;
 use crate::memory::MemoryBudget;
-use crate::plan::{PhysicalPlan, TableRef};
+use crate::plan::{JoinKind, PhysicalPlan, TableRef};
 use crate::scalar::eval::Env;
 use crate::types::{Datum, Field};
 
@@ -148,6 +148,39 @@ fn node_name(p: &PhysicalPlan) -> &'static str {
     }
 }
 
+/// A join. Of an inner or semi join's condition, the conjuncts over no
+/// column gate the join, tested once before either side is read, as
+/// Postgres's planner makes them a gating `Result` (`create_gating_plan`);
+/// an outer or anti join keeps them, as every left row is still emitted.
+fn join<'q>(
+    left: &PhysicalPlan,
+    right: &PhysicalPlan,
+    kind: JoinKind,
+    keys: Vec<(Expr, Expr)>,
+    cond: &Option<Expr>,
+    schema: Vec<Field>,
+    budget: &MemoryBudget,
+) -> Result<BoxedOp<'q>> {
+    let (gate, cond) = match cond.clone() {
+        Some(c) if matches!(kind, JoinKind::Inner | JoinKind::Semi) => gate::split(c),
+        c => (Vec::new(), c),
+    };
+    let j: BoxedOp<'q> = Box::new(Join::new(
+        build_node(left, budget)?,
+        build_node(right, budget)?,
+        kind,
+        keys,
+        cond,
+        schema,
+        budget,
+    ));
+    Ok(if gate.is_empty() {
+        j
+    } else {
+        Box::new(Filter::new(j, Expr::And(gate)))
+    })
+}
+
 fn build_node<'q>(plan: &PhysicalPlan, budget: &MemoryBudget) -> Result<BoxedOp<'q>> {
     let schema = plan.schema()?;
     Ok(match plan {
@@ -180,29 +213,13 @@ fn build_node<'q>(plan: &PhysicalPlan, budget: &MemoryBudget) -> Result<BoxedOp<
             kind,
             keys,
             residual,
-        } => Box::new(Join::new(
-            build_node(left, budget)?,
-            build_node(right, budget)?,
-            *kind,
-            keys.clone(),
-            residual.clone(),
-            schema,
-            budget,
-        )),
+        } => join(left, right, *kind, keys.clone(), residual, schema, budget)?,
         PhysicalPlan::NestedLoopJoin {
             left,
             right,
             kind,
             predicate,
-        } => Box::new(Join::new(
-            build_node(left, budget)?,
-            build_node(right, budget)?,
-            *kind,
-            Vec::new(),
-            predicate.clone(),
-            schema,
-            budget,
-        )),
+        } => join(left, right, *kind, Vec::new(), predicate, schema, budget)?,
         PhysicalPlan::Filter { input, predicate } => {
             Box::new(Filter::new(build_node(input, budget)?, predicate.clone()))
         }

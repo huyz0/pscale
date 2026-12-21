@@ -84,6 +84,12 @@ pub(super) fn hash_column(c: &Column, rows: &[u32], hashes: &mut [u64]) {
     }
 }
 
+/// `h` mixed with a group number, for keys scoped to a group.
+#[inline]
+pub(super) fn with_group(h: u64, g: u32) -> u64 {
+    mix(h, u64::from(g))
+}
+
 /// Whether row `i` of `a` and row `j` of `b`, one type, are one group key.
 #[inline]
 pub(super) fn eq_at(a: &Column, i: usize, b: &Column, j: usize) -> bool {
