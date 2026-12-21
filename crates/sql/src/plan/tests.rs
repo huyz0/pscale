@@ -11,7 +11,8 @@ const DDL: &str = "create table t (a int4 primary key, b int4, c text);
     create index t_b on t (b);
     create table u (x int4, y text);
     create table k (p int4, q int4, r int4, primary key (p, q));
-    create index k_rq on k (r, q);";
+    create index k_rq on k (r, q);
+    create table s (v varchar(3));";
 
 fn root(sql: &str, settings: PlanSettings) -> Result<P, crate::SqlError> {
     let mut c = MemCatalog::new();
@@ -309,4 +310,22 @@ fn scans_read_only_the_columns_used() {
     assert_eq!(proj("select c from t where b = 1"), [2]);
     assert_eq!(proj("select count(*) from t"), [0]);
     assert_eq!(proj("select a from t order by c"), [0, 2]);
+}
+
+#[test]
+fn assignment_to_a_length_limited_string_raises_or_drops_spaces() {
+    let e = root("insert into s values ('abcd')", PlanSettings::default()).expect_err("22001");
+    assert_eq!(
+        (e.code.as_str(), e.message.as_str()),
+        ("22001", "value too long for type character varying(3)")
+    );
+    root("insert into s values ('abc   ')", PlanSettings::default()).expect("excess spaces drop");
+    root(
+        "insert into s values ('ab'), (null)",
+        PlanSettings::default(),
+    )
+    .expect("fits");
+    root("insert into s select v from s", PlanSettings::default()).expect("same type");
+    let e = root("update s set v = v || 'x'", PlanSettings::default()).expect_err("0A000");
+    assert_eq!(e.code.as_str(), "0A000", "{e:?}");
 }

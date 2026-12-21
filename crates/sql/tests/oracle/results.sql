@@ -278,3 +278,941 @@ delete from t where a > 100
 delete from u where y is null
 --# rows after=s
 update s set k = k + 1 where k = 32767
+--# rows
+select a from t where b = 10
+--# rows
+select a from t where b < 10
+--# rows
+select a from t where b >= 10
+--# rows
+select a from t where b <> 10
+--# rows
+select a from t where b = 20
+--# rows
+select a from t where b < 20
+--# rows
+select a from t where b >= 20
+--# rows
+select a from t where b <> 20
+--# rows
+select a from t where b = -1
+--# rows
+select a from t where b < -1
+--# rows
+select a from t where b >= -1
+--# rows
+select a from t where b <> -1
+--# rows
+select a from t where b = 2147483647
+--# rows
+select a from t where b < 2147483647
+--# rows
+select a from t where b >= 2147483647
+--# rows
+select a from t where b <> 2147483647
+--# rows
+select a from t where c = 'apple'
+--# rows
+select a from t where c < 'apple'
+--# rows
+select a from t where c >= 'apple'
+--# rows
+select a from t where c <> 'apple'
+--# rows
+select a from t where c = 'b'
+--# rows
+select a from t where c < 'b'
+--# rows
+select a from t where c >= 'b'
+--# rows
+select a from t where c <> 'b'
+--# rows
+select a from t where c = ''
+--# rows
+select a from t where c < ''
+--# rows
+select a from t where c >= ''
+--# rows
+select a from t where c <> ''
+--# rows
+select a from t where c = 'Apple'
+--# rows
+select a from t where c < 'Apple'
+--# rows
+select a from t where c >= 'Apple'
+--# rows
+select a from t where c <> 'Apple'
+--# rows
+select a from t where d = 1.5
+--# rows
+select a from t where d < 1.5
+--# rows
+select a from t where d >= 1.5
+--# rows
+select a from t where d <> 1.5
+--# rows
+select a from t where d = 0
+--# rows
+select a from t where d < 0
+--# rows
+select a from t where d >= 0
+--# rows
+select a from t where d <> 0
+--# rows
+select a from t where d = -2.25
+--# rows
+select a from t where d < -2.25
+--# rows
+select a from t where d >= -2.25
+--# rows
+select a from t where d <> -2.25
+--# rows
+select a from t where d = 99999999.99
+--# rows
+select a from t where d < 99999999.99
+--# rows
+select a from t where d >= 99999999.99
+--# rows
+select a from t where d <> 99999999.99
+--# rows
+select a from t where e = 1.5
+--# rows
+select a from t where e < 1.5
+--# rows
+select a from t where e >= 1.5
+--# rows
+select a from t where e <> 1.5
+--# rows
+select a from t where e = 0
+--# rows
+select a from t where e < 0
+--# rows
+select a from t where e >= 0
+--# rows
+select a from t where e <> 0
+--# rows
+select a from t where e = 'NaN'
+--# rows
+select a from t where e < 'NaN'
+--# rows
+select a from t where e >= 'NaN'
+--# rows
+select a from t where e <> 'NaN'
+--# rows
+select a from t where e = -1e-300
+--# rows
+select a from t where e < -1e-300
+--# rows
+select a from t where e >= -1e-300
+--# rows
+select a from t where e <> -1e-300
+--# rows
+select a from t where g = '2024-01-01'
+--# rows
+select a from t where g < '2024-01-01'
+--# rows
+select a from t where g >= '2024-01-01'
+--# rows
+select a from t where g <> '2024-01-01'
+--# rows
+select a from t where g = '2000-01-01'
+--# rows
+select a from t where g < '2000-01-01'
+--# rows
+select a from t where g >= '2000-01-01'
+--# rows
+select a from t where g <> '2000-01-01'
+--# rows
+select a from t where g = '0001-01-01'
+--# rows
+select a from t where g < '0001-01-01'
+--# rows
+select a from t where g >= '0001-01-01'
+--# rows
+select a from t where g <> '0001-01-01'
+--# rows
+select a from t where h = 100
+--# rows
+select a from t where h < 100
+--# rows
+select a from t where h >= 100
+--# rows
+select a from t where h <> 100
+--# rows
+select a from t where h = 0
+--# rows
+select a from t where h < 0
+--# rows
+select a from t where h >= 0
+--# rows
+select a from t where h <> 0
+--# rows
+select a from t where h = -9223372036854775808
+--# rows
+select a from t where h < -9223372036854775808
+--# rows
+select a from t where h >= -9223372036854775808
+--# rows
+select a from t where h <> -9223372036854775808
+--# rows
+select a, c from t where a = 1
+--# rows
+select a, c from t where a < 1
+--# rows
+select a, c from t where a <= 1
+--# rows
+select a, c from t where a > 1
+--# rows
+select a, c from t where a >= 1
+--# rows
+select a, c from t where a = 5
+--# rows
+select a, c from t where a < 5
+--# rows
+select a, c from t where a <= 5
+--# rows
+select a, c from t where a > 5
+--# rows
+select a, c from t where a >= 5
+--# rows
+select a, c from t where a = 10
+--# rows
+select a, c from t where a < 10
+--# rows
+select a, c from t where a <= 10
+--# rows
+select a, c from t where a > 10
+--# rows
+select a, c from t where a >= 10
+--# rows
+select a, c from t where a = 11
+--# rows
+select a, c from t where a < 11
+--# rows
+select a, c from t where a <= 11
+--# rows
+select a, c from t where a > 11
+--# rows
+select a, c from t where a >= 11
+--# rows
+select a, c from t where a = 0
+--# rows
+select a, c from t where a < 0
+--# rows
+select a, c from t where a <= 0
+--# rows
+select a, c from t where a > 0
+--# rows
+select a, c from t where a >= 0
+--# rows
+select a, c from t where a = -1
+--# rows
+select a, c from t where a < -1
+--# rows
+select a, c from t where a <= -1
+--# rows
+select a, c from t where a > -1
+--# rows
+select a, c from t where a >= -1
+--# rows
+select a from t where b >= 0 and b <= 15
+--# rows
+select a from t where b > 0 and b < 15
+--# rows
+select a from t where b between 0 and 15 and c is not null
+--# rows
+select a from t where b >= 10 and b <= 10
+--# rows
+select a from t where b > 10 and b < 10
+--# rows
+select a from t where b between 10 and 10 and c is not null
+--# rows
+select a from t where b >= 20 and b <= 2147483647
+--# rows
+select a from t where b > 20 and b < 2147483647
+--# rows
+select a from t where b between 20 and 2147483647 and c is not null
+--# rows
+select a from t where b >= -2147483648 and b <= 0
+--# rows
+select a from t where b > -2147483648 and b < 0
+--# rows
+select a from t where b between -2147483648 and 0 and c is not null
+--# rows
+select a from t where b >= 30 and b <= 10
+--# rows
+select a from t where b > 30 and b < 10
+--# rows
+select a from t where b between 30 and 10 and c is not null
+--# rows
+select a from t where b = 20 and a > 5
+--# rows
+select a from t where b = 20 and c = 'banana'
+--# rows
+select a from t where b = 20 or b = 10
+--# rows
+select a from t where b = 20 or c = 'apple'
+--# rows
+select a from t where a = 3 or a = 5
+--# rows
+select a from t where a = 3 and a = 4
+--# rows
+select a from t where a = null
+--# rows
+select a from t where b = null
+--# rows
+select a from t where b > null
+--# rows
+select x, y from u where x = 2
+--# rows
+select x, y from u where x >= 2 and x < 7
+--# rows
+select x, y from u where x is null
+--# rows
+select a from t where f
+--# rows
+select a from t where not f
+--# rows
+select a from t where f is true
+--# rows
+select a from t where f is false
+--# rows
+select a from t where f is not false
+--# rows
+select a from t where f is null
+--# rows
+select a from t where f is not null
+--# rows
+select a from t where f = true
+--# rows
+select a from t where f <> false
+--# rows
+select a from t where f and b > 10
+--# rows
+select a from t where f or b > 10
+--# rows
+select a from t where not (f or b > 10)
+--# rows
+select a from t where f is distinct from true
+--# rows
+select a from t where b is null
+--# rows
+select a from t where b is not null
+--# rows
+select a from t where c is null
+--# rows
+select a from t where c is not null
+--# rows
+select a from t where d is null
+--# rows
+select a from t where d is not null
+--# rows
+select a from t where e is null
+--# rows
+select a from t where e is not null
+--# rows
+select a from t where f is null
+--# rows
+select a from t where f is not null
+--# rows
+select a from t where g is null
+--# rows
+select a from t where g is not null
+--# rows
+select a from t where h is null
+--# rows
+select a from t where h is not null
+--# rows
+select a, b + h from t
+--# rows
+select a, b - 1 from t
+--# rows
+select a, b * b from t
+--# rows
+select a, h - 1 from t
+--# rows
+select a, h + 1 from t
+--# rows
+select a, b * 100000 from t
+--# rows
+select a, d * d from t
+--# rows
+select a, d - e from t
+--# rows
+select a, e * e from t
+--# rows
+select a, e + 1 from t
+--# rows
+select a, b / 2 from t
+--# rows
+select a, b % 7 from t
+--# rows
+select a, h / 3 from t
+--# rows
+select a, h % 5 from t
+--# rows
+select a, -h from t
+--# rows
+select a, abs(h) from t
+--# rows
+select a, d / 0.5 from t
+--# rows
+select a, e / 2 from t
+--# rows
+select a, b + 0.5 from t
+--# rows
+select a, h * 1.5 from t
+--# rows
+select a, b::int8 * b from t
+--# rows
+select d / 0
+--# rows
+select h % 0
+--# rows
+select e / 0.0
+--# rows
+select 1 % 0
+--# rows
+select 9223372036854775807 + 1
+--# rows
+select (-2147483648)::int4 / -1
+--# rows
+select 2147483647::int4 * 2
+--# rows
+select a, abs(-5) from t
+--# rows
+select a, abs(d) from t
+--# rows
+select a, lower('ABC') from t
+--# rows
+select a, upper(c) || lower(c) from t
+--# rows
+select a, length(c) + 1 from t
+--# rows
+select a, char_length(c) from t
+--# rows
+select a, substr(c, 1, 1) from t
+--# rows
+select a, substr(c, 0, 2) from t
+--# rows
+select a, substr(c, 3) from t
+--# rows
+select a, substr(c, -1, 3) from t
+--# rows
+select a, floor(-1.5::float8) from t
+--# rows
+select a, ceil(-1.5::float8) from t
+--# rows
+select a, round(2.5::float8) from t
+--# rows
+select a, round(-2.5::float8) from t
+--# rows
+select a, sqrt(2::float8) from t
+--# rows
+select a, sqrt(-1::float8) from t
+--# rows
+select a, floor(e) from t
+--# rows
+select a, round(e) from t
+--# rows
+select a, upper(substr(c, 1, 1)) || substr(c, 2) from t
+--# rows
+select a from t where b in (10, 20, 30)
+--# rows
+select a from t where b in (a * 10, 20)
+--# rows
+select a from t where c in ('apple', 'banana')
+--# rows
+select a from t where c not in ('apple', 'banana')
+--# rows
+select a from t where c in ('apple', null)
+--# rows
+select a from t where a in (1)
+--# rows
+select a from t where a not in (1, 2, 3)
+--# rows
+select a from t where b not between 10 and 20
+--# rows
+select a from t where b between symmetric 20 and 10
+--# rows
+select a from t where c like '%a%'
+--# rows
+select a from t where c like 'a_p%'
+--# rows
+select a from t where c like ''
+--# rows
+select a from t where c not ilike 'A%'
+--# rows
+select a from t where c like '%'
+--# rows
+select a from t where c ilike '%E'
+--# rows
+select a from t where coalesce(b, 0) = 0
+--# rows
+select a from t where nullif(c, '') is null
+--# rows
+select a from t where case when b is null then true else false end
+--# rows
+select a from t where case when f then b > 10 else b < 10 end
+--# rows
+select a, case when a < 3 then 'low' when a < 7 then 'mid' end from t
+--# rows
+select a, case when b is null then -1 else b end from t
+--# rows
+select a, case c when 'apple' then 1 when 'banana' then 2 else 0 end from t
+--# rows
+select a, coalesce(c, '') from t
+--# rows
+select a, coalesce(d, 0) from t
+--# rows
+select a, coalesce(e, -1) from t
+--# rows
+select a, coalesce(g, '1970-01-01') from t
+--# rows
+select a, nullif(c, 'apple') from t
+--# rows
+select a, nullif(a, 3) from t
+--# rows
+select a, case when e > 1 then e end from t
+--# rows
+select count(*), count(f) from t
+--# rows
+select sum(a), avg(a) from t
+--# rows
+select min(a), max(a) from t
+--# rows
+select min(e), max(e) from t
+--# rows
+select sum(e), avg(e) from t
+--# rows
+select min(h), max(h) from t
+--# rows
+select sum(d) from t
+--# rows
+select avg(d) from t
+--# rows
+select min(f::int4), max(f::int4) from t
+--# rows
+select count(distinct f) from t
+--# rows
+select count(distinct d) from t
+--# rows
+select sum(b) filter (where f) from t
+--# rows
+select count(*) filter (where c like 'a%') from t
+--# rows
+select bool_and(b > 0), bool_or(b > 100) from t
+--# rows
+select max(c), min(c) from t
+--# rows
+select sum(b) + 1 from t
+--# rows
+select count(*) * 2 from t
+--# rows
+select avg(b)::int4 from t
+--# rows
+select c, count(*) from t group by c
+--# rows
+select c, min(a), max(a) from t group by c
+--# rows
+select f, count(*) from t group by f
+--# rows
+select f, min(a), max(a) from t group by f
+--# rows
+select g, count(*) from t group by g
+--# rows
+select g, min(a), max(a) from t group by g
+--# rows
+select b, f, count(*) from t group by b, f
+--# rows
+select b, f, min(a), max(a) from t group by b, f
+--# rows
+select d, count(*) from t group by d
+--# rows
+select d, min(a), max(a) from t group by d
+--# rows
+select b, sum(h) from t group by b having sum(h) > 0
+--# rows
+select b, count(*) from t group by b having count(*) = 1
+--# rows
+select b, count(*) from t group by b having b > 10
+--# rows
+select f, count(*) from t group by f having count(*) > 1
+--# rows
+select count(*) from t group by b having false
+--# rows
+select sum(b) from t where false
+--# rows
+select count(*), min(a) from t where a > 100
+--# rows
+select b, avg(d) from t group by b
+--# rows
+select x, count(*) from u group by x
+--# rows
+select y, count(distinct x) from u group by y
+--# rows
+select count(*) from u where x = 6
+--# rows
+select length(c), count(*) from t group by length(c)
+--# rows ordered
+select b, count(*) from t group by b order by count(*) desc, b nulls first
+--# rows ordered
+select c, sum(a) from t group by c order by sum(a), c nulls last
+--# rows
+select distinct f from t
+--# rows
+select distinct g from t
+--# rows
+select distinct b, f from t
+--# rows
+select distinct x from u
+--# rows
+select distinct y from u
+--# rows
+select distinct b % 3 from t
+--# rows ordered
+select distinct b from t order by b nulls last
+--# rows ordered
+select distinct c from t order by c
+--# rows ordered
+select a from t order by a desc
+--# rows ordered
+select a from t order by c, a
+--# rows ordered
+select a from t order by c desc, a
+--# rows ordered
+select a from t order by c nulls first, a
+--# rows ordered
+select a from t order by d, a
+--# rows ordered
+select a from t order by d desc nulls last, a
+--# rows ordered
+select a from t order by e, a
+--# rows ordered
+select a from t order by e desc, a
+--# rows ordered
+select a from t order by g, a
+--# rows ordered
+select a from t order by g desc, a
+--# rows ordered
+select a from t order by h, a
+--# rows ordered
+select a from t order by h desc, a
+--# rows ordered
+select a from t order by f, a
+--# rows ordered
+select a from t order by f desc, a
+--# rows ordered
+select a from t order by b + a
+--# rows ordered
+select a from t order by -a
+--# rows ordered
+select a from t order by length(c), a
+--# rows ordered
+select a from t order by coalesce(b, 0), a
+--# rows ordered
+select a, b from t order by a desc limit 1 offset 0
+--# rows ordered
+select a, b from t order by a desc limit 2 offset 9
+--# rows ordered
+select a, b from t order by a desc limit 100 offset 0
+--# rows ordered
+select a, b from t order by a desc limit 5 offset 5
+--# rows ordered
+select a, b from t order by a desc limit 0 offset 3
+--# rows ordered
+select a, b from t order by a desc limit 3 offset 100
+--# rows ordered
+select a from t where b is not null order by b, a limit 4
+--# rows ordered
+select a from t order by b nulls first, a limit 2
+--# rows ordered
+select x, y from u order by x nulls first, y
+--# rows ordered
+select k from s order by k
+--# rows ordered
+select v from s order by v nulls first
+--# rows ordered
+select w from s order by w desc nulls last
+--# rows ordered
+select a from t order by a limit 2 + 1
+--# rows ordered
+select a from t order by a offset 2 * 3
+--# rows
+select t1.a, t2.a from t t1 join t t2 on t1.b = t2.b
+--# rows
+select t1.a, t2.a from t t1 join t t2 on t1.a = t2.a + 1
+--# rows
+select t1.a, t2.a from t t1 left join t t2 on t1.b = t2.b and t1.a < t2.a
+--# rows
+select a, x, y from t join u on a = x where y <> 'six'
+--# rows
+select a, x, y from t join u on b = z
+--# rows
+select a, x from t join u on a = x and b = z
+--# rows
+select a, x from t join u on a < x where x < 3
+--# rows
+select a, x from t left join u on b = z
+--# rows
+select a, x from t left join u on b = z where x is not null
+--# rows
+select a, x from t left join u on b = z where x is null
+--# rows
+select a, x from t left join u on a = x where coalesce(y, 'n') = 'n'
+--# rows
+select a, x from t left join u on true where a < 3
+--# rows
+select a, x from t left join u on false
+--# rows
+select a, x from t right join u on b = z
+--# rows
+select a, x from t right join u on a = x where a is null
+--# rows
+select a, x from t right join u on a = x where a > 2
+--# rows
+select a, k from t join s on a = k
+--# rows
+select a, k from t left join s on a = k
+--# rows
+select a, x, k from t join u on a = x join s on x = k
+--# rows
+select a, x, k from t join u on a = x left join s on a = k
+--# rows
+select a, x, k from t left join u on a = x left join s on x = k
+--# rows
+select a, x, k from t join u on a = x join s on k = a where y like 's%'
+--# rows
+select t1.a, t2.a, t3.a from t t1 join t t2 on t1.a = t2.a join t t3 on t2.b = t3.b
+--# rows
+select t1.a, t2.a, t3.a, t4.a from t t1 join t t2 on t1.b = t2.b join t t3 on t2.a = t3.a join t t4 on t3.c = t4.c
+--# rows
+select count(*) from t t1, t t2, u where t1.a = t2.a and t2.a = x
+--# rows
+select count(*) from t, u, s
+--# rows
+select count(*) from t t1, t t2 where t1.b = t2.b
+--# rows
+select count(*) from t t1, t t2 where t1.b < t2.b
+--# rows
+select t.a, u.x from t, u where t.a = u.x and t.b > 10
+--# rows
+select a from t, u where a = x and y = 'two'
+--# rows ordered
+select a, y from t join u on a = x order by a, y
+--# rows
+select a, sum(z) from t join u on a = x group by a
+--# rows
+select y, count(*) from t join u on b = z group by y
+--# rows
+select a from t join (select x from u where x > 1) v on a = v.x
+--# rows
+select a, v.n from t join (select x, count(*) n from u group by x) v on a = v.x
+--# rows
+select a, x from t join u on a = x or b = z
+--# rows
+select a, x from t join u on a::int8 = x::int8
+--# rows
+select a from t natural join (select 1 as a) v
+--# rows
+select a, x from t join u on a = x and x = 2
+--# rows
+select a, x from t left join u on a = x and a = 2
+--# rows
+select a from t where exists (select 1 from u where z = b)
+--# rows
+select a from t where not exists (select 1 from u where z = b)
+--# rows
+select a from t where exists (select 1 from u)
+--# rows
+select a from t where exists (select 1 from u where false)
+--# rows
+select a from t where not exists (select 1 from u where x = a and y = 'two')
+--# rows
+select a from t where b in (select z from u)
+--# rows
+select a from t where b not in (select z from u)
+--# rows
+select a from t where b not in (select z from u where z is not null)
+--# rows
+select a from t where c in (select y from u)
+--# rows
+select a from t where c not in (select y from u)
+--# rows
+select a from t where a in (select x from u where y like 's%')
+--# rows
+select a from t where a in (select x + 1 from u)
+--# rows
+select a from t where a not in (select x from u where x > 100)
+--# rows
+select a from t where a in (select k from s) and b > 0
+--# rows
+select a from t where a = (select max(x) from u)
+--# rows
+select a from t where b > (select avg(z) from u)
+--# rows
+select a, (select count(*) from u) from t where a < 3
+--# rows
+select (select max(a) from t), (select min(x) from u)
+--# rows
+select a from t where b = (select z from u where x = 1)
+--# rows
+select a from t where b = (select z from u where x = 100)
+--# rows
+select a from t where a = (select x from u where x = 2)
+--# rows
+select a from t where exists (select 1 from u where x = a) and exists (select 1 from s where k = a)
+--# rows
+select a from t where exists (select 1 from u where x = a) or b = 30
+--# rows
+select x from u where x in (select a from t where b = 20)
+--# rows
+select x from u where not exists (select 1 from t where a = x)
+--# rows
+select count(*) from t where a in (select x from u)
+--# rows
+select a from t where b = any (select z from u where x > 1)
+--# rows
+select a from t where a in (select x from u) and a not in (select k from s)
+--# rows
+select a, b::numeric from t
+--# rows
+select a, d::float8 from t
+--# rows
+select a, e::numeric from t
+--# rows
+select a, h::int4 from t
+--# rows
+select a, a::int2 from t
+--# rows
+select a, c::text from t
+--# rows
+select a, f::text from t
+--# rows
+select a, g::text from t
+--# rows
+select a, d::text from t
+--# rows
+select a, e::text from t
+--# rows
+select a, b::float4 from t
+--# rows
+select a, g::timestamp from t
+--# rows
+select a, a::bool from t
+--# rows
+select a, h::float8 from t
+--# rows
+select '1.5'::float8
+--# rows
+select '-0'::float8
+--# rows
+select 'Infinity'::float8
+--# rows
+select '1e400'::float8
+--# rows
+select '2024-02-30'::date
+--# rows
+select '2024-02-29'::date + 1
+--# rows
+select '99999'::int2
+--# rows
+select 'true'::bool
+--# rows
+select 'yes'::bool
+--# rows
+select 'maybe'::bool
+--# rows
+select 100000::int2
+--# rows
+select 1.5::int4
+--# rows
+select 2.5::int4
+--# rows
+select -2.5::int4
+--# rows
+select '  42  '::int8
+--# rows
+select 12345678901::int4
+--# rows
+select 'abc'::varchar(2)
+--# rows
+select 'ab   '::char(3)
+--# rows
+select k * 2 from s
+--# rows
+select k::int4 * 1000 from s
+--# rows
+select v || '!' from s
+--# rows
+select w + interval '1 day' from s
+--# rows
+select a, g - 1 from t where g is not null and a <> 7
+--# rows
+select a, g - '2024-01-01' from t where g is not null
+--# rows
+select a from t where g = '2024-01-01'::date
+--# rows
+select a from t where g < now()
+--# rows
+select k, v from s where v like '%' and k > 0
+--# rows after=t
+insert into t values (20, 20, 'twenty', 20, 20, true, '2020-02-20', 20)
+--# rows after=t
+insert into t (a, b) values (21, 1), (22, 2), (23, null)
+--# rows after=t
+insert into t (a, b) select x + 50, z from u where x is not null
+--# rows after=t
+insert into t (a) values (null)
+--# rows after=t
+insert into t (a, b) values (24, 'x')
+--# rows after=t
+insert into t (a, b) values (25, 2147483648)
+--# rows after=t
+insert into t (a, d) values (26, 123456789.123)
+--# rows after=t
+insert into t (a, c) values (27, 'a'), (27, 'b')
+--# rows after=t
+insert into t (a, h) values (28, 1) returning a + h, c
+--# rows after=u
+insert into u values (null, null, null) returning *
+--# rows after=s
+insert into s (k, v) values (5, 'abcdefghijk')
+--# rows after=s
+insert into s (v) values ('x')
+--# rows after=s
+insert into s values (6, 'x', '2024-02-30 00:00:00')
+--# rows after=t
+update t set b = 0
+--# rows after=t
+update t set b = b * 2 where b > 1000
+--# rows after=t
+update t set c = c || c where c is not null returning a, c
+--# rows after=t
+update t set a = a + 100 where a > 5
+--# rows after=t
+update t set a = a + 1
+--# rows after=t
+update t set h = h + 1 where a = 4
+--# rows after=t
+update t set d = d * 10 where a = 5
+--# rows after=t
+update t set f = not f, g = g + 1 where f is not null and g < '9999-01-01'
+--# rows after=t
+update t set b = (select max(z) from u) where a = 1 returning b
+--# rows after=t
+update t set b = 1 where a in (select x from u) returning a
+--# rows after=u
+update u set y = 'dup' where x = 6 returning x, y
+--# rows after=t
+delete from t where c is null returning a
+--# rows after=t
+delete from t where a in (select x from u)
+--# rows after=t
+delete from t where exists (select 1 from u where z = b) returning a, b
+--# rows after=t
+delete from t
+--# rows after=u
+delete from u where x = 2 returning y
+--# rows after=s
+delete from s where w < '2000-01-01' returning k

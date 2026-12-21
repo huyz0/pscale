@@ -9,7 +9,7 @@ use pscale_exec::plan::PhysicalPlan as P;
 use pscale_exec::scalar::{numeric, ops};
 use pscale_exec::types::{Datum, SqlType, TypeKind};
 
-use super::{Eval, Result, same, truthy};
+use super::{Eval, Result, fail, same, truthy};
 
 impl Eval<'_, '_> {
     pub(super) fn aggregate(
@@ -99,6 +99,21 @@ impl Eval<'_, '_> {
                     (AggFunc::Avg, _) => SqlType::FLOAT8,
                     _ => ty,
                 };
+                // A float avg also keeps the sum of squares (`float8_accum`), whose overflow
+                // from finite values fails even though the average would not.
+                if a.func == AggFunc::Avg && acc_ty == SqlType::FLOAT8 {
+                    let mut sq = 0.0_f64;
+                    for v in &vals {
+                        let Datum::Float8(x) = ops::cast(v, acc_ty)? else {
+                            unreachable!("cast to float8")
+                        };
+                        let next = sq + x * x;
+                        if next.is_infinite() && !sq.is_infinite() && !x.is_infinite() {
+                            return Err(fail("22003", "value out of range: overflow"));
+                        }
+                        sq = next;
+                    }
+                }
                 let mut sum = ops::cast(&vals[0], acc_ty)?;
                 for v in &vals[1..] {
                     sum = ops::binary(BinaryOp::Add, &sum, &ops::cast(v, acc_ty)?)?;
