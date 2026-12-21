@@ -1,6 +1,6 @@
 //! Benchmarks of the SST hot paths: seeking and iterating a cached 32 KiB block, a Ribbon
 //! query, point reads with sections decoded on each get, already decoded, and hits in
-//! `pscale-cache`'s managed pages, opening one sealed
+//! `pscale-cache`'s managed pages, zstd decoding of a block, opening one sealed
 //! block, and building an SST. Allocation counts are asserted in `tests/alloc.rs`.
 
 use bytes::Bytes;
@@ -252,10 +252,43 @@ fn write_benches(c: &mut Criterion) {
     g.finish();
 }
 
+/// zstd decode of one 32 KiB block of rows: on a static context in a workspace the caller
+/// owns (OQ-54), with that workspace zeroed after each decode as managed pages are, and on the
+/// library's heap context, created per call as the reader did before.
+fn codec_benches(c: &mut Criterion) {
+    let (bytes, _) = block();
+    let frame = zstd::bulk::compress(&bytes, 3).unwrap();
+    let mut dst = vec![0u8; bytes.len()];
+    let mut work = vec![0u8; pscale_sst::static_zstd::workspace_len()];
+    let mut g = c.benchmark_group("codec");
+    g.throughput(Throughput::Bytes(bytes.len() as u64));
+    g.bench_function("zstd_decode_32k", |b| {
+        b.iter(|| {
+            pscale_sst::static_zstd::decompress(black_box(&frame), &mut dst, &mut work).unwrap();
+            black_box(dst[0])
+        });
+    });
+    g.bench_function("zstd_decode_32k_zeroed", |b| {
+        b.iter(|| {
+            pscale_sst::static_zstd::decompress(black_box(&frame), &mut dst, &mut work).unwrap();
+            pscale_cache::wipe(&mut work);
+            black_box(dst[0])
+        });
+    });
+    g.bench_function("zstd_decode_32k_heap", |b| {
+        b.iter(|| {
+            zstd::bulk::decompress_to_buffer(black_box(&frame), &mut dst[..]).unwrap();
+            black_box(dst[0])
+        });
+    });
+    g.finish();
+}
+
 /// Runs every benchmark of the crate.
 pub fn benches() {
     let mut c = Criterion::default().configure_from_args();
     block_benches(&mut c);
+    codec_benches(&mut c);
     filter_benches(&mut c);
     read_benches(&mut c);
     write_benches(&mut c);

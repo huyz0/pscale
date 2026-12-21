@@ -8,7 +8,8 @@
 - Plaintext is deterministic (the content digest, OQ-21); sealed bytes are not. No hash map,
   clock, randomness or thread (`scripts/check-rust.py`).
 - Decode hooks write plaintext only through `Out` (managed pages via `src/cached.rs`), never
-  into a heap buffer of their own (zstd's context: the OQ-48 gap).
+  into a heap buffer of their own; zstd decodes on a context in the `Out`'s workspace
+  (`src/static_zstd.rs`, OQ-54).
 - Reads go through `Sections`. A point read is two dependent reads for a small database, three
   for a large one (`tests/point.rs`); never add another.
 - A revoked database reads as `Error::Revoked`, never as data or corruption, and other
