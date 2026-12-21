@@ -2,7 +2,8 @@
 //! as Postgres converts them at `Parse`, and replanned, as `RevalidateCachedQuery` does, when
 //! a table they read has changed since: Postgres invalidates a plan by the relations it
 //! references, so a table created elsewhere, even one that would now shadow a name, leaves it
-//! standing. A replan whose result row type differs fails with `0A000`.
+//! standing. As there, a different `search_path` also replans. A replan whose result row type
+//! differs fails with `0A000`.
 
 use std::sync::Arc;
 
@@ -52,6 +53,7 @@ fn tables(bound: &Bound) -> Vec<Arc<TableDef>> {
 pub struct Prepared {
     text: String,
     param_types: Vec<SqlType>,
+    search_path: Vec<String>,
     plan_settings: PlanSettings,
     version: u64,
     columns: Vec<OutputColumn>,
@@ -73,6 +75,7 @@ impl Prepared {
         Ok(Prepared {
             text: text.to_string(),
             param_types: param_types.to_vec(),
+            search_path: settings.search_path.clone(),
             plan_settings: plan_settings.clone(),
             version: catalog.version(),
             columns: bound.columns().into_iter().cloned().collect(),
@@ -98,18 +101,21 @@ impl Prepared {
     }
 
     /// The plan to run under `catalog`'s current version: the same one while every table it
-    /// reads is as it was, a new one once one has changed. A new plan whose result row type
+    /// reads is as it was and `search_path` is the one it was planned under, a new one
+    /// otherwise. A new plan whose result row type
     /// (column names, types and modifiers) differs fails with `0A000`, and the
     /// statement keeps its old plan, which is never run while its tables differ.
     pub fn query(&mut self, catalog: &dyn Catalog, settings: &Settings) -> SqlResult<&Query> {
-        if catalog.version() == self.version {
+        let same_path = settings.search_path == self.search_path;
+        if catalog.version() == self.version && same_path {
             return Ok(&self.query);
         }
-        let standing = self.tables.iter().all(|t| {
-            catalog
-                .table(&t.schema, &t.name)
-                .is_some_and(|now| *now == **t)
-        });
+        let standing = same_path
+            && self.tables.iter().all(|t| {
+                catalog
+                    .table(&t.schema, &t.name)
+                    .is_some_and(|now| *now == **t)
+            });
         if !standing {
             let bound = bind_sql(catalog, settings, &self.text, &self.param_types)?;
             // equalRowTypes: names, types and modifiers.
@@ -129,6 +135,7 @@ impl Prepared {
             self.tables = tables(&bound);
             self.columns = columns;
             self.params = bound.params;
+            self.search_path.clone_from(&settings.search_path);
         }
         self.version = catalog.version();
         Ok(&self.query)
@@ -206,5 +213,32 @@ mod tests {
         .expect("prepares");
         c.drop_table("public", "other");
         assert_eq!(p.query(&c, &s).expect_err("gone").code.as_str(), "42P01");
+    }
+
+    #[test]
+    fn a_changed_search_path_replans() {
+        let mut c = catalog();
+        c.apply_ddl("create schema s2; create table s2.pt (a int4, b text)")
+            .expect("ddl");
+        let public = Settings::default();
+        let s2 = Settings {
+            search_path: vec!["s2".into(), "public".into()],
+            ..Settings::default()
+        };
+        let mut p = Prepared::new(
+            &c,
+            &public,
+            &PlanSettings::default(),
+            "select * from pt",
+            &[],
+        )
+        .expect("prepares");
+        p.query(&c, &s2).expect("replans");
+        assert_eq!(p.tables[0].schema, "s2");
+        p.query(&c, &public).expect("replans");
+        assert_eq!(p.tables[0].schema, "public");
+        // Under the same path again, the plan stands.
+        let kept = query_ptr(&mut p, &c).expect("plans");
+        assert_eq!(query_ptr(&mut p, &c), Ok(kept));
     }
 }

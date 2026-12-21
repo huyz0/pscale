@@ -182,3 +182,89 @@ fn the_bound_holds_by_evicting_the_unused_first() {
     run(&mut tiny, &c, &k, texts[0]);
     assert!(tiny.is_empty() && tiny.held() == 0);
 }
+
+#[test]
+fn literals_a_decision_compared_are_pinned() {
+    let c = catalog();
+    let k = key(&c);
+    let mut cache = PlanCache::new(1 << 20);
+    // The binder matched the ORDER BY, GROUP BY or DISTINCT key to the select list because
+    // the literals agree: a text where they differ must not take that plan.
+    for (first, other) in [
+        (
+            "select b % 3 from t order by b % 3",
+            "select b % 5 from t order by b % 3",
+        ),
+        (
+            "select b % 3, count(*) from t group by b % 3",
+            "select b % 5, count(*) from t group by b % 3",
+        ),
+        (
+            "select distinct b % 3 from t order by b % 3",
+            "select distinct b % 5 from t order by b % 3",
+        ),
+    ] {
+        let (_, misses) = cache.stats();
+        run(&mut cache, &c, &k, first);
+        let again = cache.plan(&c, &Settings::default(), &k, other, &env());
+        let fresh = crate::bind_sql(&c, &Settings::default(), other, &[]);
+        assert_eq!(again.is_ok(), fresh.is_ok(), "{other}");
+        assert_eq!(cache.stats().1, misses + 2, "{other} hit {first}'s plan");
+    }
+    // Literals no decision compared still vary.
+    let a = run(
+        &mut cache,
+        &c,
+        &k,
+        "select b % 3 from t where a = 1 order by b % 3",
+    );
+    let b = run(
+        &mut cache,
+        &c,
+        &k,
+        "select b % 3 from t where a = 2 order by b % 3",
+    );
+    assert!(Arc::ptr_eq(&a.plan, &b.plan));
+}
+
+#[test]
+fn backslash_strings_are_cached_by_their_exact_text() {
+    let c = catalog();
+    let k = CacheKey {
+        standard_conforming_strings: false,
+        ..key(&c)
+    };
+    let s = Settings {
+        standard_conforming_strings: false,
+        ..Settings::default()
+    };
+    let mut cache = PlanCache::new(1 << 20);
+    let a = cache
+        .plan(&c, &s, &k, "select 'abc'", &env())
+        .expect("plans");
+    let b = cache
+        .plan(&c, &s, &k, r"select 'a\nb'", &env())
+        .expect("plans");
+    assert!(!Arc::ptr_eq(&a.plan, &b.plan));
+    assert_eq!(cache.stats(), (0, 2));
+    let again = cache
+        .plan(&c, &s, &k, r"select 'a\nb'", &env())
+        .expect("plans");
+    assert!(Arc::ptr_eq(&b.plan, &again.plan));
+}
+
+#[test]
+fn a_long_literal_is_counted_each_time_it_is_held() {
+    let c = catalog();
+    let k = key(&c);
+    let mut cache = PlanCache::new(1 << 20);
+    let long = "x".repeat(100_000);
+    run(
+        &mut cache,
+        &c,
+        &k,
+        &format!("select c from t where c = '{long}'"),
+    );
+    // The text, the slot's value and the plan's literal each hold it.
+    assert!(cache.held() >= 3 * long.len(), "held {}", cache.held());
+}

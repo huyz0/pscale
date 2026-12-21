@@ -194,7 +194,13 @@ impl PlanCache {
             ));
         }
         let kh = key.hash();
-        let scanned = scan::scan(text);
+        // With `standard_conforming_strings` off a string reads backslash escapes, which the
+        // scanner does not model: such a text is cached by its exact text alone.
+        let scanned = if key.standard_conforming_strings {
+            scan::scan(text)
+        } else {
+            None
+        };
         if let Some(hit) = self.lookup(key, kh, text, scanned.as_ref(), env) {
             self.hits += 1;
             return hit;
@@ -276,7 +282,15 @@ impl PlanCache {
             + template.as_ref().map_or(0, |(t, s, p)| {
                 t.bytes() + s.len() * 8 + p.iter().map(|(_, s)| s.len() + 32).sum::<usize>()
             })
-            + plan.generic.bytes;
+            + plan.generic.bytes
+            + values.iter().map(value_bytes).sum::<usize>()
+            + plan
+                .columns
+                .iter()
+                .map(|c| std::mem::size_of_val(c) + c.name.len())
+                .sum::<usize>()
+            // The two index nodes.
+            + 64;
         if bytes > self.budget {
             return;
         }
@@ -332,6 +346,15 @@ impl PlanCache {
             return;
         }
     }
+}
+
+/// What `v` holds, inline and on the heap.
+fn value_bytes(v: &Value) -> usize {
+    std::mem::size_of::<Value>()
+        + match v {
+            Value::Numeric(s) | Value::Str(s) => s.len(),
+            _ => 0,
+        }
 }
 
 /// The plan for `bound`, generic over its slots, and the slot values in its text.

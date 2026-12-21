@@ -76,8 +76,14 @@ fn fresh(catalog: &pscale_sql::MemCatalog, tables: &Tables, sql: &str) -> Outcom
 
 /// `sql` with its literals changed: integers by `step` (zero becomes one), strings by their
 /// last character, fractions to another fraction.
-fn mutate(sql: &str, step: i64) -> String {
+/// `sql` with its literals changed by `step`: every one, or only the `only`-th.
+fn mutate(sql: &str, step: i64, only: Option<usize>) -> String {
     let s = sql.as_bytes();
+    let mut seen = 0usize;
+    let mut this = || {
+        seen += 1;
+        only.is_none_or(|k| k + 1 == seen)
+    };
     let mut out = String::with_capacity(sql.len());
     let mut i = 0;
     let ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
@@ -91,6 +97,7 @@ fn mutate(sql: &str, step: i64) -> String {
             }
             let inner = &sql[i + 1..j.min(s.len())];
             let changed = match inner.chars().last() {
+                _ if !this() => inner.to_string(),
                 Some(c) if c.is_ascii_digit() => {
                     let d = (c as u8 - b'0' + 1) % 10;
                     format!("{}{d}", &inner[..inner.len() - 1])
@@ -107,7 +114,9 @@ fn mutate(sql: &str, step: i64) -> String {
                 j += 1;
             }
             let lit = &sql[i..j];
-            if lit.contains('.') {
+            if !this() {
+                out.push_str(lit);
+            } else if lit.contains('.') {
                 out.push_str(if step > 0 { "2.5" } else { "0.25" });
             } else if let Ok(v) = lit.parse::<i64>() {
                 let n = if v == 0 { 1 } else { v.saturating_add(step) };
@@ -144,8 +153,10 @@ fn mutated_literals_answer_as_fresh_plans() {
                 theirs.map(|o| o.0)
             ));
         }
-        for step in [1, -1] {
-            let m = mutate(sql, step);
+        // Every literal together, then each alone: a plan can rest on two literals agreeing.
+        let alone = (0..4).map(|k| (1, Some(k)));
+        for (step, only) in [(1, None), (-1, None)].into_iter().chain(alone) {
+            let m = mutate(sql, step, only);
             if m == sql {
                 continue;
             }

@@ -246,7 +246,7 @@ mod tests {
             .filter(|p| p.file_name().is_some_and(|n| n != "depth.sql"))
             .collect();
         files.sort();
-        let (mut same, mut rejected) = (0, 0);
+        let (mut same, mut rejected, mut exact) = (0, 0, 0);
         for f in files {
             let text = std::fs::read_to_string(&f).unwrap();
             for sql in text
@@ -261,6 +261,10 @@ mod tests {
                         // The scan over-counts a string that reads as a message, never under-counts.
                         let scanned = scanned_depth(&b);
                         assert!(depth <= scanned, "{}: {sql}", f.display());
+                        // A string read as a message adds one level at most, so the writer
+                        // under-counts nowhere by more than that, and most statements agree.
+                        assert!(depth + 1 >= scanned, "{}: {sql}", f.display());
+                        exact += usize::from(depth == scanned);
                         same += 1;
                     }
                     (None, None) => rejected += 1,
@@ -269,8 +273,8 @@ mod tests {
             }
         }
         assert!(
-            same > 5_000,
-            "{same} statements compared, {rejected} rejected"
+            same > 5_000 && exact * 2 > same,
+            "{same} statements compared ({exact} exact), {rejected} rejected"
         );
     }
 

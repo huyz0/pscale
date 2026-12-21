@@ -112,7 +112,7 @@ fn slot_to_param(e: &mut Expr, first: u32, slots: &mut Vec<Slot>, by_loc: &mut B
 }
 
 /// Calls `f` on every top-level expression of `stmt` (`f` descends itself).
-fn for_each_expr(stmt: &mut Statement, f: &mut impl FnMut(&mut Expr)) {
+pub(crate) fn for_each_expr(stmt: &mut Statement, f: &mut impl FnMut(&mut Expr)) {
     match stmt {
         Statement::Select { rel, .. } => for_each_rel_expr(rel, f),
         Statement::Insert {
@@ -137,7 +137,7 @@ fn for_each_expr(stmt: &mut Statement, f: &mut impl FnMut(&mut Expr)) {
     }
 }
 
-fn for_each_rel_expr(rel: &mut Rel, f: &mut impl FnMut(&mut Expr)) {
+pub(crate) fn for_each_rel_expr(rel: &mut Rel, f: &mut impl FnMut(&mut Expr)) {
     rel.each_expr_mut(&mut *f);
     for i in rel.inputs_mut() {
         for_each_rel_expr(i, f);
@@ -244,6 +244,15 @@ fn hoist_expr(e: &mut X, first: u32, base: usize, extra: &mut Vec<InitValue>) {
 fn weight(q: &mut Query) -> usize {
     fn count(e: &mut X, n: &mut usize) {
         *n += 1;
+        // A literal's heap, in expression-sized units.
+        if let X::Literal { value, .. } = e {
+            let heap = match value {
+                Datum::Text(s) => s.len(),
+                Datum::Bytea(b) => b.len(),
+                _ => 0,
+            };
+            *n += heap.div_ceil(std::mem::size_of::<X>());
+        }
         children_mut(e, &mut |c| count(c, n));
     }
     let mut n = 0;

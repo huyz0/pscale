@@ -175,6 +175,12 @@ report ns per value and allocations per batch: 0 per value.
   raises `22012`. The executor runs an `AND`'s arms in the order given; the planner orders them
   as Postgres does (SQL part), and the fuzzer (M3.63) will run `WHERE` predicates as well as
   projections.
+- A scan's or join's filter runs its `AND` as one boolean expression, so an arm after one that
+  was null still runs; Postgres's `ExecQual` stops a qual at its first arm that is not true.
+  Where a later arm raises (a scalar subquery returning two rows, `21000`), the executor fails
+  where Postgres returns rows. The planner orders scan quals as Postgres does, which makes this
+  reachable; the SQL part's executor oracle lists the statements (`QUAL_PAST_NULL`) until
+  M3.71 gives filters and join residuals `ExecQual`'s stop.
 - Cloud-host timings vary up to 40% (SST track); every number is provisional, run at least three
   times, and reported with its spread.
 
@@ -188,4 +194,5 @@ M3.65 coverage and mutation sweep, VERIFIED.md (AC-74, AC-75). M3.66 Postgres's 
 (AC-77), then the date input and `DateStyle` port they call for (AC-78, M3.67). M3.68
 assignment casts for the planner's `INSERT` and `UPDATE` (AC-79). M3.69 `HashAggregate`
 (AC-67, AC-69, AC-70, AC-80). M3.70 init values computed on first read, for the planner's
-scalar subqueries (AC-81).
+scalar subqueries (AC-81). M3.71 filters and join residuals stop at a qual's first arm that is
+not true, as `ExecQual` does.

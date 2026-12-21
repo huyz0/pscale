@@ -246,6 +246,8 @@ pub(crate) struct Binder<'a> {
     /// Where each window function call bound so far starts, in the order they finished, so
     /// an expression can tell whether it holds one and where (`locate_windowfunc`).
     pub window_calls: Vec<i32>,
+    /// Slots whose literals a decision compared ([`Binder::same`]): bound as plain constants.
+    pub pinned: std::cell::RefCell<Vec<u32>>,
 }
 
 /// The deepest expression nesting bound before `54001`. Postgres's analyser, on its default
@@ -278,6 +280,7 @@ pub fn bind(
         depth: 0,
         pending: None,
         window_calls: Vec::new(),
+        pinned: std::cell::RefCell::default(),
     };
     let node = raw
         .stmt
@@ -297,6 +300,11 @@ pub fn bind(
     let params = b.finish_params()?;
     if let Some(e) = b.pending {
         return Err(e);
+    }
+    let mut stmt = stmt;
+    let pinned = b.pinned.into_inner();
+    if !pinned.is_empty() {
+        crate::plan::generic::for_each_expr(&mut stmt, &mut |e| dml::unslot(e, &pinned));
     }
     Ok(Bound {
         stmt,

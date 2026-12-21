@@ -2,7 +2,7 @@
 
 mod build;
 mod finish;
-mod generic;
+pub(crate) mod generic;
 mod joinorder;
 mod lower;
 mod paths;

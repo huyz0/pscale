@@ -134,7 +134,8 @@ pub fn plan_dependent(sql: &str, index_scans: bool) -> bool {
 
 /// Statements where the executor's filter evaluates an `AND` arm after an earlier arm was null,
 /// as a boolean expression does; Postgres's `ExecQual` stops a qual at the first arm that is
-/// not true. Asked of the executor; the reference evaluator already stops.
+/// not true. A documented executor difference (the executor spec's Risks, with a task to
+/// remove it); the reference evaluator already stops.
 const QUAL_PAST_NULL: &[&str] = &[
     "select x from u where z = (select b from t) and x > 1000",
     "select x from u where x + 0 = z - 0 and y > 'z' and z = (select b from t)",

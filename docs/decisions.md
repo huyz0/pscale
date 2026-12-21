@@ -67,7 +67,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-53 | The executor: pull-based operators over Arrow-shaped batches of 2,048 rows with a selection vector; plan, expression and type definitions live in `pscale-exec` and the planner lowers to them; Postgres 17 is the oracle (recorded fixtures checked in, re-run against Postgres by a script; differential fuzzing); own open-addressing hash tables with a fixed seed; memory reserved from a per-query budget, `53200` past it; numeric as `i128` with Postgres's scale rules until a full numeric |
 | OQ-54 | Compaction rules: a version is dropped only when a newer version or tombstone at or below the job's horizon shadows it; a delete or range tombstone at or below the horizon only in a bottom job, one whose inputs are every SST touching its range; the horizon is ≤ the GC horizon and never passes an unfolded commit, and commits at or below it are refused; the manifest edit replaces inputs in the current set and fails if one is gone; outputs are zstd, cut at database prefixes, decoded on a static context in managed scratch |
 | OQ-55 | Columnar in v1.x as a **derived replica of the bottom level**, per table (`pscale.columnar`, default off): one column SST per bottom SST, granules of 8,192 rows, lucene-rust's verified adaptive encodings and window statistics, merged at read with the row delta by key and timestamp; rows stay the system of record |
-| OQ-56 | The node's heap allocator is jemalloc (`tikv-jemallocator`), set as the node binary's global allocator; benchmarks of per-statement paths count allocations over it, so their numbers are the node's |
+| OQ-56 | The node's heap allocator is jemalloc (`tikv-jemallocator`), to be the node binary's global allocator when that binary lands (C code such as libpg_query stays on glibc's malloc); benchmarks of per-statement paths count allocations over it, so their numbers are the node's |
 
 ## Detail
 
@@ -1831,7 +1831,7 @@ a third of its table's columns (then columnar moves into v1).
 plan) allocates about 120 times on a cache miss, the prost tree and the plan nodes, and glibc's
 `malloc` and `free` took a third of its instructions.
 
-**Decision.** jemalloc through `tikv-jemallocator`, the node binary's `#[global_allocator]`.
+**Decision.** jemalloc through `tikv-jemallocator`, the node binary's `#[global_allocator]` once there is a node binary; until then only the benchmarks set it. The crate's symbols are prefixed, so C code (libpg_query, the parse writer, zstd) keeps glibc's `malloc`: its allocations stay off the Rust heap's counters, as the SST track already measures them.
 Benchmarks of per-statement paths count allocations over it (`crates/sql/benches/plan.rs`);
 crate tests keep the system allocator. Fewer allocations stay the rule (NFR-L7): the allocator
 lowers their price, it does not excuse them.

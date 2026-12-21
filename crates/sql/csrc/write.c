@@ -27,6 +27,7 @@
 
 #include "postgres.h"
 #include <ctype.h>
+#include <pthread.h>
 #include <stddef.h>
 #include "access/relation.h"
 #include "nodes/parsenodes.h"
@@ -44,8 +45,22 @@ typedef struct {
     unsigned max_depth;
 } W;
 
-/* One buffer per thread, kept between statements up to 64 KiB. */
+/* One buffer per thread, kept between statements up to 64 KiB, and freed when the thread
+ * exits: a key's destructor, registered with the buffer, runs then. */
 static __thread W tls;
+static pthread_key_t tls_key;
+static pthread_once_t tls_once = PTHREAD_ONCE_INIT;
+
+static void tls_free(void *buf)
+{
+    free(buf);
+}
+
+static void tls_key_init(void)
+{
+    if (pthread_key_create(&tls_key, tls_free) != 0)
+        abort();
+}
 
 static void grow(W *w, size_t n)
 {
@@ -60,6 +75,8 @@ static void grow(W *w, size_t n)
     free(w->buf);
     w->buf = b;
     w->cap = cap;
+    pthread_once(&tls_once, tls_key_init);
+    pthread_setspecific(tls_key, b);
 }
 
 /* Room for n bytes in front of what is written; returns where they go. */
@@ -433,6 +450,7 @@ void pscale_sql_parse_free(PgQueryProtobufParseResult result)
     pg_query_free_protobuf_parse_result(result);
     if (tls.cap > 65536) {
         free(tls.buf);
+        pthread_setspecific(tls_key, NULL);
         tls.buf = NULL;
         tls.cap = 0;
         tls.len = 0;
