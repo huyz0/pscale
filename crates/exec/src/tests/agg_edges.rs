@@ -127,3 +127,23 @@ fn aggregate_edges_follow_postgres() {
         "1.6666666666666667"
     );
 }
+
+/// Postgres 17.12: `SELECT sum(1 / x) FILTER (WHERE x <> 0) FROM (VALUES
+/// (0), (1), (2)) t(x)` is `1`: the argument is evaluated only on rows
+/// that pass the filter.
+#[test]
+fn filter_comes_before_the_argument() {
+    use crate::expr::BinaryOp;
+    let t = table(vec![Field::new("x", SqlType::INT4, true)]);
+    let mut src = MemSource::new();
+    let rows: Vec<Vec<Datum>> = (0..3).map(|i| vec![Datum::Int4(i)]).collect();
+    src.insert(&t, &rows).unwrap();
+    let mut a = AggExpr::new(
+        AggFunc::Sum,
+        Some(Expr::lit(Datum::Int4(1)).binary(BinaryOp::Div, Expr::col(0))),
+    );
+    a.filter = Some(Expr::col(0).binary(BinaryOp::Ne, Expr::lit(Datum::Int4(0))));
+    let budget = MemoryBudget::new(1 << 20);
+    let got = run(&agg_plan(&t, &[], &[a]), &src, &budget).unwrap();
+    assert_eq!(got, vec![vec![Datum::Int8(1)]]);
+}

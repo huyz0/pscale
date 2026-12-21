@@ -21,6 +21,32 @@ impl GroupTable {
         self.slots.capacity() * 4 + self.hashes.capacity() * 8
     }
 
+    /// Makes room for `groups` groups without growing during inserts,
+    /// telling `charge` the bytes first so a budget can refuse them.
+    pub(super) fn reserve(
+        &mut self,
+        groups: usize,
+        charge: impl FnOnce(usize) -> crate::error::Result<()>,
+    ) -> crate::error::Result<()> {
+        let slots = (groups * 2).next_power_of_two().max(16);
+        let grow_slots = slots > self.slots.len();
+        let hashes = if groups > self.hashes.capacity() {
+            groups.max(2 * self.hashes.capacity())
+        } else {
+            self.hashes.capacity()
+        };
+        let more = if grow_slots { slots * 4 } else { 0 } + (hashes - self.hashes.capacity()) * 8;
+        if more == 0 {
+            return Ok(());
+        }
+        charge(more)?;
+        self.hashes.reserve_exact(hashes - self.hashes.len());
+        if grow_slots {
+            self.rehash(slots);
+        }
+        Ok(())
+    }
+
     /// The group whose key hashes to `h` and satisfies `eq`, or a new
     /// group numbered `len()`; true when new.
     #[inline]
@@ -55,8 +81,12 @@ impl GroupTable {
 
     /// Doubles the slots (at least 16) and places every group again.
     fn grow(&mut self) {
-        let n = (self.slots.len() * 2).max(16);
-        self.slots.clear();
+        self.rehash((self.slots.len() * 2).max(16));
+    }
+
+    /// `n` slots, a power of two, with every group placed again.
+    fn rehash(&mut self, n: usize) {
+        self.slots = Vec::new();
         self.slots.resize(n, 0);
         let mask = n - 1;
         for (g, &h) in self.hashes.iter().enumerate() {

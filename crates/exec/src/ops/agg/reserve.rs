@@ -1,0 +1,65 @@
+//! Charging the budget before a state's vectors grow ("reserve before
+//! allocating"): each vector reserved to its new capacity once the budget
+//! has accepted the bytes.
+
+use super::state::{Extremes, State};
+use crate::error::Result;
+
+impl State {
+    /// Grows the vectors to hold `groups` groups without reallocating,
+    /// telling `charge` the bytes first; `strings` bounds the string bytes
+    /// the next update may add.
+    pub(super) fn reserve(
+        &mut self,
+        groups: usize,
+        strings: usize,
+        charge: &mut dyn FnMut(usize) -> Result<()>,
+    ) -> Result<()> {
+        fn room<T>(
+            v: &mut Vec<T>,
+            groups: usize,
+            charge: &mut dyn FnMut(usize) -> Result<()>,
+        ) -> Result<()> {
+            if groups > v.capacity() {
+                let cap = groups.max(2 * v.capacity());
+                charge((cap - v.capacity()) * std::mem::size_of::<T>())?;
+                v.reserve_exact(cap - v.len());
+            }
+            Ok(())
+        }
+        match self {
+            State::Count { n, .. } => room(n, groups, charge),
+            State::Int { sum, n, .. } => {
+                room(sum, groups, charge)?;
+                room(n, groups, charge)
+            }
+            State::FloatSum { sum, n } => {
+                room(sum, groups, charge)?;
+                room(n, groups, charge)
+            }
+            State::FloatAvg { n, sx, sxx } => {
+                room(n, groups, charge)?;
+                room(sx, groups, charge)?;
+                room(sxx, groups, charge)
+            }
+            State::Num { sum, n, .. } => {
+                room(sum, groups, charge)?;
+                room(n, groups, charge)
+            }
+            State::MinMax { vals, set, .. } => {
+                room(set, groups, charge)?;
+                match vals {
+                    Extremes::Ints(v) => room(v, groups, charge),
+                    Extremes::Floats(v) => room(v, groups, charge),
+                    Extremes::Nums(v) => room(v, groups, charge),
+                    Extremes::Bytes(v, _) => {
+                        room(v, groups, charge)?;
+                        // A string copied in may at most double its buffer.
+                        charge(2 * strings)
+                    }
+                }
+            }
+            State::Bool { v, .. } => room(v, groups, charge),
+        }
+    }
+}

@@ -28,7 +28,8 @@ pub(super) enum Extremes {
     Ints(Vec<i64>),
     Floats(Vec<f64>),
     Nums(Vec<Numeric>),
-    Bytes(Vec<Vec<u8>>),
+    /// Each group's string, and the bytes all of them hold.
+    Bytes(Vec<Vec<u8>>, usize),
 }
 
 /// One aggregate's state for every group.
@@ -110,7 +111,7 @@ impl State {
                     }
                     T::Float8 => Extremes::Floats(Vec::new()),
                     T::Numeric => Extremes::Nums(Vec::new()),
-                    T::Text | T::Varchar => Extremes::Bytes(Vec::new()),
+                    T::Text | T::Varchar => Extremes::Bytes(Vec::new(), 0),
                     _ => return Err(unsupported(func, arg)),
                 },
                 set: Vec::new(),
@@ -150,7 +151,7 @@ impl State {
                     Extremes::Ints(v) => v.resize(groups, 0),
                     Extremes::Floats(v) => v.resize(groups, 0.0),
                     Extremes::Nums(v) => v.resize(groups, Numeric::from_i64(0)),
-                    Extremes::Bytes(v) => v.resize_with(groups, Vec::new),
+                    Extremes::Bytes(v, _) => v.resize_with(groups, Vec::new),
                 }
             }
             State::Bool { v, .. } => v.resize(groups, 0),
@@ -164,14 +165,16 @@ impl State {
             State::Int { sum, n, .. } => sum.capacity() * 16 + n.capacity() * 8,
             State::FloatSum { sum, n } => (sum.capacity() + n.capacity()) * 8,
             State::FloatAvg { n, sx, sxx } => (n.capacity() + sx.capacity() + sxx.capacity()) * 8,
-            State::Num { sum, n, .. } => sum.capacity() * 32 + n.capacity() * 8,
+            State::Num { sum, n, .. } => {
+                sum.capacity() * std::mem::size_of::<Numeric>() + n.capacity() * 8
+            }
             State::MinMax { vals, set, .. } => {
                 set.capacity()
                     + match vals {
                         Extremes::Ints(v) => v.capacity() * 8,
                         Extremes::Floats(v) => v.capacity() * 8,
-                        Extremes::Nums(v) => v.capacity() * 32,
-                        Extremes::Bytes(v) => v.iter().map(|b| b.capacity() + 24).sum(),
+                        Extremes::Nums(v) => v.capacity() * std::mem::size_of::<Numeric>(),
+                        Extremes::Bytes(v, heap) => v.capacity() * 24 + heap,
                     }
             }
             State::Bool { v, .. } => v.capacity(),
@@ -276,13 +279,15 @@ impl State {
                     (Extremes::Nums(o), Values::Numeric(v)) => {
                         ext!(o, |r| v[r], |a: &Numeric, b: &Numeric| numeric::cmp(*a, *b))
                     }
-                    (Extremes::Bytes(o), Values::Bytes { .. }) => {
+                    (Extremes::Bytes(o, heap), Values::Bytes { .. }) => {
                         for r in live {
                             let g = gid[r] as usize;
                             let x = c.values.bytes(r);
                             if !set[g] || keep(x.cmp(&o[g])) {
+                                let before = o[g].capacity();
                                 o[g].clear();
                                 o[g].extend_from_slice(x);
+                                *heap += o[g].capacity() - before;
                                 set[g] = true;
                             }
                         }
@@ -393,10 +398,10 @@ impl State {
                     }
                     Extremes::Floats(v) => Values::F64(v[from..to].to_vec()),
                     Extremes::Nums(v) => Values::Numeric(v[from..to].to_vec()),
-                    Extremes::Bytes(v) => {
+                    Extremes::Bytes(v, _) => {
                         let mut offsets = Vec::with_capacity(k + 1);
                         offsets.push(0);
-                        let mut data = Vec::new();
+                        let mut data = Vec::with_capacity(v[from..to].iter().map(Vec::len).sum());
                         for b in &v[from..to] {
                             data.extend_from_slice(b);
                             offsets.push(crate::batch::offset(data.len())?);

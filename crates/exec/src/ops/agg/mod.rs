@@ -8,13 +8,14 @@
 //! (`53200` when it runs out).
 
 mod hash;
+mod reserve;
 mod state;
 mod table;
 
 use std::borrow::Cow;
 
 use super::{BoxedOp, Context, OUT_ROWS, Operator};
-use crate::batch::{Batch, Column};
+use crate::batch::{Batch, Column, Sel, Values};
 use crate::error::{ExecError, Result};
 use crate::eval::{Val, broadcast, eval, filter};
 use crate::expr::{AggExpr, Expr};
@@ -41,6 +42,7 @@ pub struct HashAggregate<'q> {
     gid: Vec<u32>,
     new_rows: Vec<u32>,
     passed: Vec<u32>,
+    range: Vec<u32>,
     absorbed: bool,
     at: usize,
 }
@@ -88,6 +90,7 @@ impl<'q> HashAggregate<'q> {
             gid: Vec::new(),
             new_rows: Vec::new(),
             passed: Vec::new(),
+            range: Vec::new(),
             absorbed: false,
             at: 0,
         })
@@ -121,21 +124,29 @@ impl<'q> HashAggregate<'q> {
             }
             let groups = self.groups();
             for (a, s) in self.aggs.iter().zip(&mut self.states) {
-                s.resize(groups);
-                let rows = match &a.filter {
+                // The argument is evaluated only on rows that pass FILTER,
+                // as Postgres does: elsewhere it may raise.
+                let (rows, at) = match &a.filter {
                     Some(f) => {
                         filter(f, &b, sel, &cx.env, &mut self.passed)?;
-                        &self.passed
+                        (&self.passed, Sel::Some(&self.passed))
                     }
-                    None => &self.rows,
+                    None => (&self.rows, sel),
                 };
                 let arg = match &a.arg {
                     None => None,
-                    Some(e) => Some(match eval(e, &b, sel, &cx.env)? {
+                    Some(e) => Some(match eval(e, &b, at, &cx.env)? {
                         Val::Col(c) => c,
                         Val::Const(d, ty) => Cow::Owned(broadcast(&d, ty, b.len)?),
                     }),
                 };
+                let strings = arg.as_deref().map_or(0, |c| match &c.values {
+                    Values::Bytes { data, .. } => data.len(),
+                    _ => 0,
+                });
+                let reservation = &mut self.reservation;
+                s.reserve(groups, strings, &mut |n| reservation.grow(n))?;
+                s.resize(groups);
                 s.update(arg.as_deref(), rows, &self.gid)?;
             }
             let held = self.table.bytes()
@@ -159,6 +170,13 @@ impl<'q> HashAggregate<'q> {
                 })
             })
             .collect::<Result<Vec<_>>>()?;
+        // Room for every row to be a new group, charged before it is taken.
+        let reservation = &mut self.reservation;
+        self.table
+            .reserve(self.table.len() + self.rows.len(), |n| reservation.grow(n))?;
+        for (k, c) in self.keys.iter_mut().zip(&cols) {
+            k.reserve_for(c, Sel::Some(&self.rows), |n| reservation.grow(n))?;
+        }
         self.hashes.clear();
         self.hashes.resize(self.rows.len(), 0);
         for c in &cols {
@@ -186,7 +204,7 @@ impl<'q> HashAggregate<'q> {
             self.gid[r] = g;
         }
         for (k, c) in self.keys.iter_mut().zip(&cols) {
-            k.extend_from(c, crate::batch::Sel::Some(&self.new_rows))?;
+            k.extend_from(c, Sel::Some(&self.new_rows))?;
         }
         Ok(())
     }
@@ -207,8 +225,9 @@ impl<'q> Operator<'q> for HashAggregate<'q> {
             return Ok(false);
         }
         let to = (self.at + OUT_ROWS).min(total);
-        let range: Vec<u32> = (self.at as u32..to as u32).collect();
-        let mut columns: Vec<Column> = self.keys.iter().map(|k| k.gather(&range)).collect();
+        self.range.clear();
+        self.range.extend(self.at as u32..to as u32);
+        let mut columns: Vec<Column> = self.keys.iter().map(|k| k.gather(&self.range)).collect();
         let n_keys = columns.len();
         for (i, s) in self.states.iter().enumerate() {
             columns.push(s.finish(self.at, to, self.schema[n_keys + i].ty)?);
