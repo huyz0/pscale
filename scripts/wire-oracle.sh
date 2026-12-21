@@ -19,10 +19,6 @@ case "${1:-}" in
 esac
 
 if [ "$record" = 1 ]; then
-  if [ "$(id -u)" = 0 ]; then
-    # Postgres refuses to run as root and runs as nobody, who cannot read root's cache.
-    export PSCALE_PG17_DIR=${PSCALE_PG17_DIR:-/var/tmp/pscale/pg-17.9.0}
-  fi
   bin=$(scripts/pg17.sh)
   data=$(mktemp -d)
   port=${PSCALE_WIRE_ORACLE_PORT:-54117}

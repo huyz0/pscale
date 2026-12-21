@@ -31,7 +31,7 @@ use crate::scram::{ITERATIONS, Verifier};
 use crate::startup::{REPORTED, Startup};
 
 /// The `server_version` the test engine reports, the oracle's.
-pub const SERVER_VERSION: &str = "17.9";
+pub const SERVER_VERSION: &str = "17.12";
 
 /// Roles and their passwords, one database (`postgres`).
 pub struct ScriptService {

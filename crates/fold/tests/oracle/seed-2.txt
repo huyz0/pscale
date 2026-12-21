@@ -1,4 +1,4 @@
-# compaction oracle, seed 2, 400 transactions, Postgres 17.9
+# compaction oracle, seed 2, 400 transactions, Postgres 17.12
 T 1 1
 H 1 0 0 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 H 1 1 0 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

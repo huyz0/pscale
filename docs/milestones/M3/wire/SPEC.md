@@ -30,7 +30,7 @@ for what this part decides.
   executor's layout, so a batch is encoded as `DataRow`s with no intermediate row.
 - A Tokio listener (`net`, the one file of this crate on the determinism list) runs one task per
   connection, so psql, pgbench and drivers can be pointed at a test engine now.
-- Postgres 17.9 from `scripts/pg17.sh` is the oracle. Conversations are recorded from it as
+- Postgres 17.12 from `scripts/pg17.sh` is the oracle (17.9 until OQ-51's move). Conversations are recorded from it as
   normalised transcripts in `crates/wire/tests/oracle/`; the test replays each against
   `pscale-wire` with a test engine and compares, and `scripts/wire-oracle.sh` re-records them
   against a live Postgres 17 and fails on any drift.
@@ -46,7 +46,7 @@ for what this part decides.
 - AC-1: A 3.0 startup with the parameters psql, pgbench and pgJDBC send (`user`, `database`,
   `application_name`, `client_encoding`, `DateStyle`, `TimeZone`, `extra_float_digits`,
   `options`) gets, after authentication, the same `ParameterStatus` names in the same order as
-  Postgres 17, then `BackendKeyData` and `ReadyForQuery('I')`; `server_version` is `17.9`. The
+  Postgres 17, then `BackendKeyData` and `ReadyForQuery('I')`; `server_version` is `17.12`. The
   wire hands every parameter to the engine, which accepts or refuses it; the test engine refuses
   an unknown one with `42704` as Postgres does. Transcripts equal Postgres 17's.
 - AC-2: A 3.x startup with x > 0 or with `_pq_.` options gets `NegotiateProtocolVersion` naming
@@ -133,7 +133,7 @@ for what this part decides.
 
 ## Test plan
 
-AC-1 to AC-10, AC-12: oracle transcripts, recorded from Postgres 17.9, and the same
+AC-1 to AC-10, AC-12: oracle transcripts, recorded from Postgres 17.12, and the same
 conversations replayed against `pscale-wire`; a test engine answers the handful of statements
 the conversations use as Postgres does, so a difference is the front end's. Each transcript is
 first seen to fail against a stub that answers `ReadyForQuery` only. AC-4: the RFC 7677 vector,
