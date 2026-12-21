@@ -289,6 +289,10 @@ mod tests {
             defaults,
             [Some("'a,b)'"), Some("(1, 2)"), Some("f(1, (2))"), None]
         );
+        c.apply_ddl("CREATE TABLE p (a text DEFAULT '(', b int)")
+            .unwrap();
+        let p = c.table("public", "p").unwrap();
+        assert_eq!(p.columns[0].default.as_deref(), Some("'('"));
         // A table constraint other than a primary key is not one.
         assert_eq!(t.primary_key, None);
         // A schema-qualified type resolves in its schema.
