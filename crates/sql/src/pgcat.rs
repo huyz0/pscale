@@ -85,13 +85,6 @@ pub(crate) struct PgCatalog {
     pub types: BTreeMap<Oid, TypeRow>,
     pub operators: Vec<OpRow>,
     pub ops_by_name: BTreeMap<&'static str, Vec<usize>>,
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "read by the planner: folding needs volatility, join reordering the commutator"
-        )
-    )]
     pub op_by_oid: BTreeMap<Oid, usize>,
     pub casts: BTreeMap<(Oid, Oid), CastRow>,
     pub procs: Vec<ProcRow>,

@@ -1600,6 +1600,7 @@ dependencies = [
  "proptest",
  "prost",
  "pscale-crypto",
+ "pscale-exec",
  "serde_json",
  "stats_alloc",
 ]

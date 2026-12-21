@@ -130,6 +130,11 @@ impl SqlError {
         self
     }
 
+    /// `XX000`: a broken invariant of the planner itself, never a user's error.
+    pub fn internal(what: &str) -> Self {
+        SqlError::new(SqlState::INTERNAL_ERROR, format!("internal error: {what}"))
+    }
+
     /// `0A000` naming a feature outside the supported subset.
     pub fn unsupported(feature: &str) -> Self {
         SqlError::new(

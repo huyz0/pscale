@@ -1,0 +1,318 @@
+//! Subqueries: an uncorrelated scalar subquery becomes an init value computed once, and an
+//! `EXISTS`, `IN` or `= ANY` conjunct of a `WHERE` a semi join (its negation an anti join),
+//! with the subquery's correlated conjuncts moved into the join's condition.
+
+use crate::bind::Statement;
+use crate::error::{SqlError, SqlResult};
+use crate::ir::{BoolTest, ColId, Expr, JoinKind, Rel, SubqueryKind};
+
+/// Replaces every uncorrelated scalar subquery in `rel` with [`Expr::Init`], pushing its
+/// relation to `init` (inner ones first, so an init value reads only earlier ones).
+pub(crate) fn hoist_rel(rel: &mut Rel, init: &mut Vec<Rel>) {
+    for e in rel.exprs_mut() {
+        hoist_expr(e, init);
+    }
+    for i in rel.inputs_mut() {
+        hoist_rel(i, init);
+    }
+}
+
+fn hoist_expr(e: &mut Expr, init: &mut Vec<Rel>) {
+    if let Expr::Subquery {
+        kind: SubqueryKind::Scalar,
+        rel,
+        ty,
+        correlated: false,
+    } = e
+    {
+        let mut r = (**rel).clone();
+        hoist_rel(&mut r, init);
+        init.push(r);
+        *e = Expr::Init {
+            index: init.len() - 1,
+            ty: *ty,
+        };
+        return;
+    }
+    if let Expr::Subquery { rel, .. } = e {
+        hoist_rel(rel, init);
+    }
+    for c in e.children_mut() {
+        hoist_expr(c, init);
+    }
+}
+
+/// Hoists the scalar subqueries of every relation and expression of `stmt`.
+pub(crate) fn hoist(stmt: &mut Statement, init: &mut Vec<Rel>) {
+    let (rel, exprs): (&mut Rel, Vec<&mut Expr>) = match stmt {
+        Statement::Select { rel, .. } => (rel, Vec::new()),
+        Statement::Insert {
+            source, returning, ..
+        }
+        | Statement::Delete {
+            source, returning, ..
+        } => (source, returning.iter_mut().map(|(_, e)| e).collect()),
+        Statement::Update {
+            source,
+            assignments,
+            returning,
+            ..
+        } => (
+            source,
+            assignments
+                .iter_mut()
+                .map(|(_, e)| e)
+                .chain(returning.iter_mut().map(|(_, e)| e))
+                .collect(),
+        ),
+    };
+    hoist_rel(rel, init);
+    for e in exprs {
+        hoist_expr(e, init);
+    }
+}
+
+fn conjuncts(e: Expr, out: &mut Vec<Expr>) {
+    match e {
+        Expr::And(args) => args.into_iter().for_each(|a| conjuncts(a, out)),
+        e => out.push(e),
+    }
+}
+
+fn and(mut v: Vec<Expr>) -> Option<Expr> {
+    match v.len() {
+        0 => None,
+        1 => v.pop(),
+        _ => Some(Expr::And(v)),
+    }
+}
+
+fn reads_any(e: &Expr, ids: &[ColId]) -> bool {
+    let mut cols = Vec::new();
+    e.columns(&mut cols);
+    cols.iter().any(|c| ids.contains(c))
+}
+
+/// `rel` with the conjuncts that read `outer` columns taken out of its top filters, which
+/// pass through projections; `None` when an outer reference remains anywhere else.
+fn decorrelate(rel: Rel, outer: &[ColId]) -> Option<(Rel, Vec<Expr>)> {
+    match rel {
+        Rel::Filter { input, pred } => {
+            let (input, mut pulled) = decorrelate(*input, outer)?;
+            let mut cs = Vec::new();
+            conjuncts(pred, &mut cs);
+            let (up, keep): (Vec<Expr>, Vec<Expr>) =
+                cs.into_iter().partition(|c| reads_any(c, outer));
+            pulled.extend(up);
+            let rel = match and(keep) {
+                Some(pred) => Rel::Filter {
+                    input: Box::new(input),
+                    pred,
+                },
+                None => input,
+            };
+            Some((rel, pulled))
+        }
+        Rel::Project { input, mut exprs } => {
+            if exprs.iter().any(|(_, e)| reads_any(e, outer)) {
+                return None;
+            }
+            let (input, pulled) = decorrelate(*input, outer)?;
+            // The pulled conjuncts read the input's columns: keep those visible above.
+            let mut need = Vec::new();
+            for p in &pulled {
+                p.columns(&mut need);
+            }
+            for (id, ty) in input.output() {
+                if need.contains(&id) && !exprs.iter().any(|(e_id, _)| *e_id == id) {
+                    exprs.push((id, Expr::Col { id, ty }));
+                }
+            }
+            Some((
+                Rel::Project {
+                    input: Box::new(input),
+                    exprs,
+                },
+                pulled,
+            ))
+        }
+        other => {
+            let mut free = Vec::new();
+            other.free_columns(&mut free);
+            (!free.iter().any(|c| outer.contains(c))).then_some((other, Vec::new()))
+        }
+    }
+}
+
+/// Whether `e`, over `r`'s rows, is never null: a non-null constant, or a column that cannot
+/// be null in `r`, through casts.
+fn non_null(e: &Expr, r: &Rel) -> bool {
+    match e {
+        Expr::Const { value, .. } => !matches!(value, crate::ir::Value::Null),
+        Expr::Col { id, .. } => col_non_null(*id, r),
+        Expr::Cast { arg, .. } => non_null(arg, r),
+        _ => false,
+    }
+}
+
+/// Whether column `id` of `r` is never null: a `NOT NULL` table column not on the nullable
+/// side of an outer join, or one a filter tests `IS NOT NULL`, or `count`.
+fn col_non_null(id: ColId, r: &Rel) -> bool {
+    let has = |r: &Rel| r.output().iter().any(|(c, _)| *c == id);
+    match r {
+        Rel::Scan { table, cols } => cols
+            .iter()
+            .position(|c| *c == id)
+            .is_some_and(|i| table.columns[i].not_null),
+        Rel::Filter { input, pred } => {
+            let mut cs = Vec::new();
+            conjuncts(pred.clone(), &mut cs);
+            cs.iter().any(|c| {
+                matches!(c, Expr::IsNull { arg, negated: true }
+                    if matches!(**arg, Expr::Col { id: x, .. } if x == id))
+            }) || col_non_null(id, input)
+        }
+        Rel::Sort { input, .. } | Rel::Limit { input, .. } => col_non_null(id, input),
+        Rel::Project { input, exprs } => exprs
+            .iter()
+            .find(|(c, _)| *c == id)
+            .is_some_and(|(_, e)| non_null(e, input)),
+        Rel::Join {
+            kind, left, right, ..
+        } => {
+            if has(left) {
+                matches!(
+                    kind,
+                    JoinKind::Inner | JoinKind::Left | JoinKind::Semi | JoinKind::Anti
+                ) && col_non_null(id, left)
+            } else {
+                *kind == JoinKind::Inner && col_non_null(id, right)
+            }
+        }
+        Rel::Aggregate {
+            input,
+            groups,
+            aggs,
+        } => {
+            groups
+                .iter()
+                .find(|(c, _)| *c == id)
+                .is_some_and(|(_, e)| non_null(e, input))
+                || aggs.iter().any(|(c, a)| *c == id && a.name == "count")
+        }
+        Rel::Values { .. } => false,
+    }
+}
+
+/// The semi or anti join a `WHERE` conjunct stands for, if it is a subquery test.
+fn as_join(c: &Expr, left: &Rel) -> SqlResult<Option<(JoinKind, Rel, Option<Expr>)>> {
+    let (negated, sub) = match c {
+        Expr::Not(inner) => (true, &**inner),
+        e => (false, e),
+    };
+    let Expr::Subquery { kind, rel, .. } = sub else {
+        return Ok(None);
+    };
+    let outer: Vec<ColId> = left.output().iter().map(|(id, _)| *id).collect();
+    let mut free = Vec::new();
+    rel.free_columns(&mut free);
+    let Some((right, pulled)) = decorrelate((**rel).clone(), &free) else {
+        return Err(SqlError::unsupported("this correlated subquery"));
+    };
+    if free.iter().any(|c| !outer.contains(c)) {
+        return Err(SqlError::unsupported(
+            "a subquery correlated beyond its query level",
+        ));
+    }
+    let mut on = pulled;
+    let kind = match kind {
+        SubqueryKind::Exists => {
+            if negated {
+                JoinKind::Anti
+            } else {
+                JoinKind::Semi
+            }
+        }
+        SubqueryKind::Any { arg, op } => {
+            let (id, ty) = right
+                .output()
+                .first()
+                .copied()
+                .ok_or_else(|| SqlError::internal("a subquery without a column"))?;
+            let ret = crate::pgcat::pg()
+                .op_by_oid
+                .get(op)
+                .map(|&i| crate::pgcat::pg().operators[i].result)
+                .unwrap_or(crate::types::BOOL);
+            let test = Expr::Op {
+                oid: *op,
+                args: vec![(**arg).clone(), Expr::Col { id, ty }],
+                ty: crate::types::SqlType::new(ret),
+            };
+            if negated {
+                // `x NOT IN (s)` in a `WHERE` keeps a row only when no row of `s` makes the
+                // test true or null: an anti join on `test IS NOT FALSE`, or on the test itself
+                // when neither side can be null (then it can hash).
+                if non_null(arg, left) && col_non_null(id, &right) {
+                    on.push(test);
+                } else {
+                    on.push(Expr::BoolTest {
+                        arg: Box::new(test),
+                        test: BoolTest::IsNotFalse,
+                    });
+                }
+                JoinKind::Anti
+            } else {
+                on.push(test);
+                JoinKind::Semi
+            }
+        }
+        SubqueryKind::Scalar => return Ok(None),
+    };
+    Ok(Some((kind, right, and(on))))
+}
+
+/// Rewrites every filter's subquery conjuncts into semi and anti joins under it.
+pub(crate) fn semi_joins(rel: Rel) -> SqlResult<Rel> {
+    Ok(match rel {
+        Rel::Filter { input, pred } => {
+            let mut left = semi_joins(*input)?;
+            let mut cs = Vec::new();
+            conjuncts(pred, &mut cs);
+            let mut rest = Vec::new();
+            for c in cs {
+                match as_join(&c, &left)? {
+                    Some((kind, right, on)) => {
+                        left = Rel::Join {
+                            kind,
+                            left: Box::new(left),
+                            right: Box::new(semi_joins(right)?),
+                            on,
+                        };
+                    }
+                    None => rest.push(c),
+                }
+            }
+            match and(rest) {
+                Some(pred) => Rel::Filter {
+                    input: Box::new(left),
+                    pred,
+                },
+                None => left,
+            }
+        }
+        mut other => {
+            for i in other.inputs_mut() {
+                let taken = std::mem::replace(
+                    i,
+                    Rel::Values {
+                        rows: Vec::new(),
+                        cols: Vec::new(),
+                    },
+                );
+                *i = semi_joins(taken)?;
+            }
+            other
+        }
+    })
+}

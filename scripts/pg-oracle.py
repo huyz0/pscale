@@ -31,7 +31,8 @@ the corpora ported from Postgres's own regression suite (regress/*.sql, see `reg
 A corpus runs in one transaction rolled back at its end, each statement in a savepoint rolled
 back after it, so DML leaves the data as it was and a corpus leaves no table behind;
 `rows` of a DML statement record its RETURNING rows and then `table <name>` after it when the
-section gives `--# rows after=<table>`.
+section gives `--# rows after=<table>`; `--# rows ordered` marks rows whose order the query
+fixes, which the tests then compare in order.
 
 Cannot catch: a corpus that misses a behaviour. The corpus is the review's to judge.
 """
@@ -243,8 +244,9 @@ def record(pq, path):
                 case["error"] = err
             elif mode == "rows":
                 case["rows"] = rows
-                if args.startswith("after="):
-                    case["after"] = pq.must(f"table {args[6:]}")
+                for a in args.split():
+                    if a.startswith("after="):
+                        case["after"] = pq.must(f"table {a[6:]}")
         pq.must("rollback to savepoint oracle_case")
         cases.append(case)
     pq.must("rollback")

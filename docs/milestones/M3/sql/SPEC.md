@@ -65,7 +65,10 @@ Design: [architecture](../../../architecture.md) §4 and §4.1 (layer 6), [routi
 - AC-36: Result oracle: the result corpus (≥ 500 queries over a fixed schema whose data holds
   NULLs, duplicates, ties, negative and extreme values and empty strings), planned here and run
   by the reference evaluator, returns Postgres 17's rows: as multisets, and in order where the
-  `ORDER BY` fixes the order.
+  `ORDER BY` fixes the order. Two executor differences are listed in the oracle, not masked
+  silently: numeric beyond 38 digits (`22003`), and an uncorrelated scalar subquery runs as an
+  init value before the first row, where Postgres runs its initplan when a row first reads it, so
+  a subquery no row reaches still raises its `21000` here.
 - AC-37: The same corpus run by `pscale-exec` returns the same rows, for every query whose plan
   the executor supports; the queries it does not are counted and listed.
 - AC-38: Plan forcing: each result-corpus query planned under every combination of
@@ -80,8 +83,10 @@ Design: [architecture](../../../architecture.md) §4 and §4.1 (layer 6), [routi
   into it. `enable_*` settings as Postgres: off makes a path cost-prohibitive, not impossible.
 - AC-41: Rewrites: a filter moves below a join to the side it reads, never into the nullable side
   of an outer join; a strict filter on the nullable side turns the outer join inner; `IN` and
-  `EXISTS` become semi joins, `NOT EXISTS` an anti join, `NOT IN` only when both sides are
-  provably non-null; scans read only the columns the query uses.
+  `EXISTS` become semi joins, `NOT EXISTS` an anti join, `NOT IN` an anti join whose test is
+  hashable only when both sides are provably non-null (otherwise `test IS NOT FALSE`, a nested
+  loop); scans read only the columns the query uses; each node's conjuncts in Postgres's
+  `order_qual_clauses` order (by cost, stable), since that order decides which row raises.
 - AC-42: Join order: up to 8 relations, dynamic programming finds the cheapest order under the
   cost model (checked against brute force); never a cross product when a connected order exists;
   more than 8 relations, greedy; planning a 12-relation join takes ≤ 5 ms.
