@@ -30,7 +30,17 @@ pub(super) fn first_failure(
     }
     let err = match hi {
         0 => err,
-        _ => try_rows(Sel::Some(&rows[hi - 1..hi])).err().unwrap_or(err),
+        _ => {
+            let own = try_rows(Sel::Some(&rows[hi - 1..hi])).err();
+            // Errors are raised only for the rows selected (AC-63), so the
+            // row that ends the failing prefix fails on its own.
+            debug_assert!(
+                own.is_some(),
+                "row {} fails only beside others",
+                rows[hi - 1]
+            );
+            own.unwrap_or(err)
+        }
     };
     rows.truncate(hi.saturating_sub(1));
     (rows, err)

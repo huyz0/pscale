@@ -253,7 +253,10 @@ impl Column {
             data_bytes = data_more.saturating_sub(data.capacity() - data.len());
         }
         // A bitmap word per 64 rows, doubled as a vector grows.
-        let bits = if self.validity.is_some() || src.validity.is_some() {
+        let bits = if self.validity.is_none() && src.validity.is_some() {
+            // The first null: a bitmap over every row kept so far.
+            2 * (len + rows).div_ceil(64) * 8 + 8
+        } else if self.validity.is_some() || src.validity.is_some() {
             2 * (rows.div_ceil(64) + 1) * 8
         } else {
             0
@@ -348,7 +351,11 @@ impl Column {
             Values::Bytes { .. } => {
                 let mut offsets = Vec::with_capacity(sel.len() + 1);
                 offsets.push(0u32);
-                let mut data = Vec::new();
+                let total = sel
+                    .iter()
+                    .map(|&i| self.values.bytes(i as usize).len())
+                    .sum();
+                let mut data = Vec::with_capacity(total);
                 for &i in sel {
                     data.extend_from_slice(self.values.bytes(i as usize));
                     offsets.push(data.len() as u32);
