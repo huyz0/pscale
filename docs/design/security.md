@@ -131,7 +131,7 @@ bound: (sst_id, offset) already names one place, and an index or filter partitio
 
 ### 3.6 Crypto-shredding (OQ-33)
 
-- Wrapped DEKs and bucket keys live in a separate key-store bucket per cell, **unversioned and
+- Wrapped DEKs and bucket keys live in a separate key-store bucket per cell, **unversioned, without soft delete, and
   without Object Lock**. `DROP DATABASE` past retention deletes its wrapped DEK there, the only
   copy; with no DEK the database's SSTs and log records are unreadable, wherever their versions
   are kept. This meets FR-M8's 24 h without waiting on KMS key deletion (≥ 7 days).

@@ -14,8 +14,8 @@ fault matrix, oracles per layer).
 **S3 means the cell's object store.** pscale runs on Amazon S3 or Google Cloud Storage, one per
 cell, behind one client (`pscale-blob`) whose contract both meet (OQ-47). Where this page and the
 design notes say S3, read either; where they name an S3-only feature (an `x-amz-` header,
-S3 Express), it says so. A **volume-mode** cell (v1.x, OQ-59) has no object store: its groups keep
-the data on EBS. This page describes the default mode; [volume mode](design/volume-mode.md) lists every
+S3 Express), it says so. A database can also keep its data on **EBS
+volumes** (v1.x, OQ-59), and a cell of such databases needs no object store. This page describes the default mode; [volume mode](design/volume-mode.md) lists every
 difference.
 
 ## 1. Goals and constraints
@@ -24,7 +24,7 @@ difference.
 |---|---|---|
 | 10M databases per cluster, ≤ 1% active | R1, R2, NFR-S1 | A database is a key prefix, not a process. Its unit of placement is a bucket |
 | Idle database = 0 requests, 0 RAM, 0 tasks | R3, NFR-E1 | No per-database timer, cache residency or connection. Every reservation and task carries a `db_id` tag, so idle residency is measured, not assumed (§8.3). The one bounded exemption: its directory entry and project record, ≤ 256 B, cell metadata |
-| S3 is the only durable tier (default mode; a volume-mode cell keeps three copies on its nodes instead, OQ-59) | scope | NVMe and RAM are caches. A node can be replaced at any time |
+| S3 is the only durable tier (default mode; a volume group keeps three copies on its nodes instead, OQ-59) | scope | NVMe and RAM are caches. A node can be replaced at any time |
 | No acknowledged commit lost under AZ + 1 | R4, NFR-A3, NFR-D1 | Commit is a quorum append across AZs, never a write to S3 |
 | Commit p99 ≤ 5 ms | R6, NFR-L1 | S3 stays off the commit path. The quorum lives on NVMe, on its own runtime and device queue (§9.1) |
 | Postgres semantics | FR-X1, principles | A Rust front end with Postgres's grammar. Postgres is the test oracle |
@@ -545,7 +545,7 @@ The full design is in [design/security.md](design/security.md). This is its summ
 
 **Encryption and integrity (OQ-31, OQ-33)**
 - Key hierarchy: cell key in KMS → per-bucket key → per-database data key (DEK). Wrapped DEKs
-  live in a separate **unversioned key-store bucket** with no Object Lock, so a crypto-shred
+  live in a separate **unversioned key-store bucket** with no Object Lock or soft delete, so a crypto-shred
   deletes the only wrapped copy within 24 h (FR-M8).
 - SST sections: a per-SST key HKDF(DEK, sst_id) of the section's database, with a
   module-generated GCM nonce stored in the section (the only FIPS-approved GCM sealing, OQ-48).

@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -69,10 +69,10 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-55 | Columnar in v1.x as a **derived replica of the bottom level**, per table (`pscale.columnar`, default off): one column SST per bottom SST, granules of 8,192 rows, lucene-rust's verified adaptive encodings and window statistics, merged at read with the row delta by key and timestamp; rows stay the system of record |
 | OQ-56 | The node's heap allocator is jemalloc (`tikv-jemallocator`), to be the node binary's global allocator when that binary lands (C code such as libpg_query stays on glibc's malloc); benchmarks of per-statement paths count allocations over it, so their numbers are the node's |
 | OQ-57 | The first server: `pscale-store` puts one group's engine and log node behind one mutex with waits as futures and the flush outside it; statements run on the I/O runtime's threads (64 MiB stacks) and hand the thread over when a scan is long; the catalog is ordinary rows versioned by commit timestamp, DML takes a shared and DDL an exclusive key lock per table; tables without a primary key get a hidden clock-ordered row id |
-| OQ-59 | **Volume mode** (v1.x, M9): a cell may keep all data on block volumes (EBS) with no object store. Each group's three applier seats hold a full copy, one per AZ, each built locally from logged jobs; the log is truncated only when every counted holder has the data. Per cell, fixed at formation; S3 or GCS stays the default |
-| OQ-60 | Volume-mode metadata: bucket manifests live in the owner group's log; ownership, group config, membership and wrapped keys are compare-and-swap registers in one Raft group per cell (9 voters for `az_plus_one`, 3 for `az`); losing it stops cell changes, not commits |
+| OQ-59 | **Storage on volumes** (v1.x, M9): a database may keep its data on block volumes (EBS), and a cell of such databases needs no object store. Each group's three applier seats hold a full copy, one per AZ, each built locally from logged jobs; the log is truncated only when every counted holder has the data. Chosen **per database** (`pscale.storage`), one kind per group; S3 or GCS stays the default |
+| OQ-60 | Metadata: a volume bucket's manifest lives in the owner group's log. Ownership, group config, membership and wrapped keys stay objects changed by CAS where the cell has an object store; without one they are registers in one Raft group per cell (9 voters for `az_plus_one`, 3 for `az`); losing it stops cell changes, not commits |
 | OQ-61 | Volume mode scales out like TiDB and OceanBase with ACID, distributed transactions and queries unchanged: buckets and seats move by copying inside an AZ, then OQ-2's handover with one register CAS; ownership is stored and corrected by a balancer; a database spreads by size as well as load |
-| OQ-62 | Volume-mode history: 24 h of PITR on the volumes, an optional repository (object store or file system) for backups and longer PITR; EBS snapshots and EBS multi-AZ volumes are not used |
+| OQ-62 | Volume-mode history: 24 h of PITR on the volumes, two optional backups: metadata (registers and wrapped keys) to an object store, data and longer PITR to an object store or file system; EBS snapshots and EBS multi-AZ volumes are not used |
 
 ## Detail
 
@@ -738,7 +738,7 @@ key broker that checks placement before unwrapping is designed.
 ### OQ-33: crypto-shredding
 
 **Decision:** wrapped database and bucket keys live in a per-cell key-store bucket that is
-unversioned and has no Object Lock; deleting a database's wrapped key there is the shred.
+unversioned and has no Object Lock and no soft delete (GCS's default is 7 days); deleting a database's wrapped key there is the shred.
 Object Lock covers only txlog segments, manifests and config records for the PITR window, and
 the data bucket expires noncurrent versions after ≤ 30 days. A branch or PITR child pins its
 parent's key; the parent is shredded only after the last child is rewritten or dropped.
@@ -1996,7 +1996,7 @@ a statement run, and how is the catalog stored and kept consistent with concurre
 **Reopen if:** the mutex shows above 10% of CPU or caps 8-client throughput below Postgres's on the
 same cores; a slow client holds a thread; or the storage path cannot complete a read outside it.
 
-### OQ-59: a cell on block volumes, without an object store
+### OQ-59: databases on block volumes, and cells without an object store
 
 **Asked by Huy (2026-12-21):** see whether pscale can offer opensearch-serverless's EBS-only mode;
 the key point is that it scales and keeps full ACID with distributed transactions and queries, like
@@ -2004,9 +2004,16 @@ OceanBase and TiDB. Design: [design/volume-mode.md](design/volume-mode.md). Rese
 [research/ebs-only-mode.md](research/ebs-only-mode.md).
 
 **Decision**
-- **Yes, as a second storage mode of a cell,** `cell.storage = volumes`, in v1.x (milestone M9). The
-  object store stays the default. The mode is recorded at formation; a node set otherwise refuses
-  to start.
+- **Yes, chosen per database** by `pscale.storage = object_store | volumes | volumes_only`, in v1.x
+  (milestone M9), with a cluster default of `object_store`. (Per cell in the first version of this
+  decision; Huy asked for per database on 2026-12-22.)
+- **A txlog group has one storage kind,** fixed at its formation, and so do its buckets. Volume
+  databases share volume groups. Mixing kinds in one log would let an S3 outage pin databases that do
+  not use S3. The number of groups stays about one a node over both kinds, under NFR-A9's caps.
+- **`volumes` lives in a cell with an object store,** which keeps the registers and wrapped keys:
+  no register group, and changing kind is an online move inside the cell. **`volumes_only`** needs a
+  cell formed without an object store (`cell.object_store = none`; a node set otherwise refuses to
+  start) and the register group of OQ-60.
 - **The three applier seats hold the data,** one full copy per AZ. Folds and compactions are logged
   jobs that each holder runs itself and compares by content digest (OQ-21 extended to
   compaction in this mode); a mismatch copies the file from another holder.
@@ -2032,20 +2039,23 @@ OceanBase and TiDB. Design: [design/volume-mode.md](design/volume-mode.md). Rese
 **Not chosen**
 - *An S3-compatible store on the volumes:* fine for development; in production a second
   distributed system whose compare-and-swap becomes our fencing.
-- *A mode per database,* as opensearch-serverless's per index: co-tenants share buckets and logs,
-  and its registers ended up forcing the whole cluster anyway.
+- *Mixing storage kinds in one group,* as opensearch-serverless mixes index modes on one node: see
+  above.
+- *`volumes` as the only kind, always without S3:* the register group and its backup would then be a
+  condition for every volume database, though most sites have an object store.
 - *Raft per range,* as TiKV: millions of groups at 10M databases.
 
-**Reopen if:** in M9 holder builds mismatch more than 0.01% of the time outside rolling upgrades,
+**Reopen if:** volume groups at their minimum of one a cell cost more than 5% of a mixed cell's nodes;
+or in M9 holder builds mismatch more than 0.01% of the time outside rolling upgrades,
 or the holders' extra compaction CPU passes 15% of a node at the reference load (then outputs are
 shipped); or measured gp3 commits miss NFR-V2 (then io2 becomes the default log volume).
 
-### OQ-60: volume-mode metadata
+### OQ-60: metadata on volumes and without an object store
 
 **Decision**
 - **The manifest is state of the owner group's log,** edited by logged installs and snapshotted
   beside the files. Raft's term and the bucket's close record fence it, as in OQ-2.
-- **One register group per cell** on `pscale-raft` holds what must live outside any group: bucket
+- **One register group per cell without an object store,** on `pscale-raft` holds what must live outside any group: bucket
   ownership and epoch, group config records, membership, counters, wrapped keys.
   Same create-if-absent and compare-and-swap contract, and the same conformance suite, as S3.
 - **It survives the promised failure by majority alone,** since no register sits above it: 9 voters,
@@ -2054,8 +2064,9 @@ shipped); or measured gp3 commits miss NFR-V2 (then io2 becomes the default log 
 - **Voter addresses are node configuration,** never looked up through the membership it stores.
 - **Each group's Raft configuration names its voters' volumes** (identity and device serial), and a
   voter checks its own before voting. The register group cannot vouch for its own voters.
-- **Losing most register volumes loses the wrapped keys,** so the registers are part of every
-  repository backup, and a cell without a repository is lost in that case.
+- **Losing most register volumes loses the wrapped keys,** so the registers have their own backup
+  (OQ-62), and a cell without it is lost in that case.
+- **Only cells without an object store have this group.** Elsewhere the registers are objects.
 
 **Evidence**
 - After losing 3 voters of one AZ and one more, 5 of 9 remain, a majority; 6 voters would leave 3 `[est]`.
@@ -2075,7 +2086,7 @@ of one group's measured limit (then it is split into ranges).
   group serves; then OQ-2's drain, close and last fold, a logged receive and confirmation by all three
   target holders (or as many as the source counts, if it is `reduced`), one register CAS, and open. A seat moves by
   learner, copy and joint consensus.
-- **Ownership is stored, and a balancer corrects it.** The register group's leader plans from
+- **Ownership is stored, and a balancer corrects it.** The leader of the cell root's group plans from
   per-node totals of disk, CPU and log bytes; the source group's leader picks buckets. The balancer
   is advice, and only the register CAS moves ownership.
 - **A database spreads by size too:** past 60% of a group's log or CPU, or past its share of
@@ -2100,9 +2111,19 @@ a timestamp service run by the spread database's anchor group, as OceanBase's GT
 ### OQ-62: volume-mode history and backup
 
 **Decision**
-- `pitr.local_window` of 24 h on the volumes. A **repository**, optional, an object store or a mounted
-  file system, takes incremental backups by SST id and archived segments, and gives NFR-D2's 7 days.
-- A cell without a repository reports that it has no backup.
+- `pitr.local_window` of 24 h on the volumes.
+- **Two optional backups, set apart.** *Metadata* (the
+  registers, every 60 s when changed, a few hundred MB) lets a cell survive losing its register
+  volumes with its data in place. *Data* (SSTs by id, archived segments) gives NFR-D2's 7 days. Huy
+  asked for the first on 2026-12-22, as opensearch-serverless has it (its ADR 0910).
+- Wrapped keys are backed up in objects of 1,024 databases, replaced in place by conditional write in
+  an unversioned store, so crypto-shredding holds. A new or rewrapped key for existing data is used
+  only once it is backed up; so only databases created since the oldest key not yet backed up can be
+  lost.
+- A register restore raises an incarnation that every group logs as a fence before its state is read,
+  so a decision made under the lost registers cannot take effect afterwards. A closed bucket goes back
+  to its old owner only once the target group is fenced and shows no open.
+- A cell or database without a backup reports it.
 - Not used in v1.x: EBS snapshots as the backup, and EBS multi-AZ volumes as the durable tier.
 
 **Evidence**

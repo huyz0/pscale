@@ -1,6 +1,6 @@
 # pscale: requirements
 
-**Status:** v1.4, 2026-12-21 (§2.14 and §3.10, volume mode, OQ-59 to OQ-62). v1.3, 2026-12-20 (NFR-X8 added and NFR-X4 made concrete, OQ-42). This is the full list of what pscale must do (functional) and how
+**Status:** v1.5, 2026-12-22 (FR-V5 and FR-V6). v1.4, 2026-12-21 (§2.14 and §3.10, volume mode, OQ-59 to OQ-62). v1.3, 2026-12-20 (NFR-X8 added and NFR-X4 made concrete, OQ-42). This is the full list of what pscale must do (functional) and how
 well it must do it (non-functional). Each requirement has a priority, a comparison with the
 field, and the check that proves it. v1.0 was reviewed by two independent reviewers, one on
 Postgres compatibility and one on systems feasibility. Their 58 findings were decided and folded
@@ -249,17 +249,19 @@ builds multi-group transactions in M4, before GA, so they stay in v1.
 | FR-L6 | Multi-region: survive a region loss with RPO 0, and regional rows (CRDB's `REGIONAL BY ROW`) | v2 | — |
 | FR-L7 | A columnar replica of the bottom level, per table (`pscale.columnar`, default off): scans read it merged with the row delta and return exactly what the row scan returns (OQ-55) | v1.x | M8: the row scan as oracle under differential fuzzing (schemas, updates, deletes, snapshots); TPC-H SF10 Q1 and Q6 on columnar tables ≥ 3× pscale's row path per core; column SSTs ≤ 50% of their bottom level's row bytes; an idle columnar database makes zero requests |
 
-### 2.14 Volume mode: no object store (FR-V)
+### 2.14 Storage on volumes (FR-V)
 
 Designed in [volume mode](design/volume-mode.md). Every other row holds in this mode too, except
 those §3.10 replaces.
 
 | ID | Requirement | Pri | Check |
 |---|---|---|---|
-| FR-V1 | A cell formed with `cell.storage = volumes` runs on block volumes alone, with no object store configured and the same SQL results. A node whose configured mode differs refuses to start (OQ-59, OQ-60) | v1.x | M9: the driver, isolation, differential and Elle suites run on a volume cell; the blob meter reads 0 requests; a planted mode mismatch is refused |
+| FR-V1 | A cell formed with `cell.object_store = none` runs on block volumes alone, with no object store configured and the same SQL results. A node whose configured mode differs refuses to start (OQ-59, OQ-60) | v1.x | M9: the driver, isolation, differential and Elle suites run on a volume cell; the blob meter reads 0 requests; a planted mode mismatch is refused |
 | FR-V2 | **Full ACID across nodes at scale:** multi-group transactions, every isolation level and distributed queries (FR-L1 to FR-L4) give the same guarantees while buckets and seats move and nodes join, leave and die (OQ-61) | v1.x | M9: Elle and Jepsen bank on a database spread over 8 groups through continuous moves and faults; TPC-C and TPC-H results equal to the default mode's |
 | FR-V3 | Online scale-out, scale-in and repair: data is balanced by disk and load without operator placement, a leaving node drains first, and a database spreads by size as well as load (OQ-61) | v1.x | M9: simulator join, drain and loss scenarios end balanced, with every bucket on all its holders |
-| FR-V4 | Backup to, and restore from, an optional repository (S3, GCS or a mounted file system), incremental by SST; a cell without one reports it (OQ-62) | v1.x | M9: a lost cell is restored and compared with a reference; the status field is tested both ways |
+| FR-V4 | **Data backup** to, and restore from, an optional store (S3, GCS or a mounted file system), incremental by SST; a cell or database without one reports it (OQ-62) | v1.x | M9.7: a lost cell is restored and compared with a reference; the status field is tested both ways |
+| FR-V5 | **Storage chosen per database:** `pscale.storage` is `object_store`, `volumes` or `volumes_only`, set at creation or changed online, with a cluster default. A kind no cell can hold is refused with `0A000`, as is a change for a one-group database of several buckets until M4 settles how it moves (OQ-59) | v1.x | M9.4: databases of both kinds in one cell; Elle and bank through repeated changes; the hold on writes within NFR-V4 |
+| FR-V6 | **Metadata backup** as its own option for cells without an object store: registers and wrapped keys, every 60 s when changed, no upload when idle, its lag reported; a versioned or soft-deleting store is refused (OQ-62) | v1.x | M9.7: all register volumes wiped, registers restored over the live data volumes, 0 lost acknowledged commits in databases created before the reported lag, with a key rotation, a split and a move just before the loss; a `db_id` is never issued twice, one snapshot restored twice included; a dropped key is absent from the backup within 24 h |
 
 ---
 
@@ -282,7 +284,7 @@ published in [nonfunctional-benchmarks.md](research/nonfunctional-benchmarks.md)
 | NFR-A6 | **Rolling upgrade.** Write pause ≤ 2 s per group, measured from the leader-transfer request. 0 unpinned sessions broken by upgrades of executor nodes. When gateways restart, or sessions are pinned, ≤ 1% of sessions fail their first statement after reconnecting (OQ-24). Transactions older than `drain_timeout` abort under FR-X2 | v1 | Aurora blue/green < 1 min `[mem]` | M7 |
 | NFR-A7 | **Durability settings, stated per mode:** `az_plus_one` (default) gives NFR-A2 and A3. `az` survives the loss of one AZ or one node with RPO 0. `az_witness` survives one AZ with RPO 0, holds writes for ≤ 5 s plus an election, and can lose data if another loss follows while degraded (OQ-15) | v1 | — | simulator scenario per mode |
 | NFR-A8 | **Two AZs lost:** RPO ≤ the segment window (≤ 5 s), after an explicit operator decision | v1 | — | drill |
-| NFR-A9 | **Per-node blast radius:** caps are ⌈1.25 × mean⌉ by bounded load: a node leads ≤ 2 groups (at any time, including after an AZ loss), holds ≤ 4 applier seats and ≤ 8 voter seats. A poison record quarantines one bucket, never a process; a statement that kills two executors is blocked (OQ-36, OQ-38) | v1 | — | simulator placement check and poison-record scenario |
+| NFR-A9 | **Per-node blast radius:** caps are ⌈1.25 × mean⌉ by bounded load: a node leads ≤ 2 groups (at any time, including after an AZ loss), holds ≤ 4 applier seats and ≤ 8 voter seats, groups of both storage kinds counted together (OQ-59). A poison record quarantines one bucket, never a process; a statement that kills two executors is blocked (OQ-36, OQ-38) | v1 | — | simulator placement check and poison-record scenario |
 
 ### 3.2 Durability and recovery points (NFR-D)
 
@@ -380,9 +382,10 @@ group-commit window is ≤ 0.5 ms.
 
 ### 3.10 Volume mode (NFR-V)
 
-For cells with `cell.storage = volumes` (OQ-59). These rows replace NFR-A8, NFR-D3, NFR-E2, NFR-E6,
+For databases with `pscale.storage` `volumes` or `volumes_only` (OQ-59). The readings of FR-M7, FR-S6
+and NFR-X7 below are for cells without an object store. These rows replace NFR-A8, NFR-D3, NFR-E2, NFR-E6,
 NFR-O6, NFR-S2, NFR-E4's scale-in clause and NFR-D2's default window there. In NFR-A5, NFR-X3, NFR-X7,
-FR-M7 and FR-S6, "S3" means the backup repository or the holders' files, as volume mode §1 and §7 say.
+FR-M7 and FR-S6, "S3" means the data backup's store or the holders' files, as volume mode §1 and §7 say.
 Every other row applies as written.
 
 | ID | Target | Pri | Beats or matches | Check |
@@ -393,10 +396,10 @@ Every other row applies as written.
 | NFR-V4 | A new node serves within 60 s and fills at ≥ 80% of `rebalance.max_rate`; in balancer moves, writes and fresh reads of the bucket are held ≤ 2 s p99, drain included, whatever its size; in a forced drain, ≤ 2 s from `bucket_close` | v1.x | TiDB rebuilds after 30 min down | M9 |
 | NFR-V5 | Storage ≤ $0.45 per live GB-month with 3 copies on gp3 (space amplification ≤ 1.3×, 75% full). An idle database costs only those bytes (100 MB: ≤ $0.045 a month) and meets NFR-E1, whose exemption also covers its ≤ 256 B wrapped key on the register voters | v1.x | OceanBase on 3 EBS replicas $0.30 per GB-month before amplification | the cost model, M9 |
 | NFR-V6 | A full disk refuses growing statements with `53100` while deletes, drops and compaction go on; it never loses data or stops the process | v1.x | Postgres stops on a full WAL disk | fault injection |
-| NFR-V7 | With the cell register group down, commits and reads of open buckets continue, except writes, and reads above `ts_floor`, on the ≤ 4 buckets or databases a group has between close and switch; after it returns, waiting changes complete and none is applied twice | v1.x | losing PD stops TiDB | simulator |
-| NFR-V8 | Database size up to 64 groups × `group_disk_target`, about 19 TB at the default; past it `53100`, reported from 80% | v1.x | — | M9.6 by arithmetic and a planted small target |
-| NFR-V9 | Latest restorable time ≤ 10 s p99 behind now from the local window, and ≤ 2 × `backup.segment_window` (120 s by default) from the repository | v1.x | Aurora ~5 min `[mem]` | gate on the archive lag, M9.7 |
-| NFR-V10 | Two AZs lost: writes stop. After an operator decision the group continues from the third AZ's copy with its lag reported, or from the repository with NFR-V9's lag as RPO | v1.x | — | drill, M9 |
+| NFR-V7 | With the cell register group down (for `volumes` databases, the object store down for 24 h), commits and reads of open buckets continue, except writes, and reads above `ts_floor`, on the ≤ 4 buckets or databases a group has between close and switch; after it returns, waiting changes complete and none is applied twice | v1.x | losing PD stops TiDB | simulator, both kinds |
+| NFR-V8 | Database size up to 64 groups × `group_disk_target`, about 19 TB at the default; past it `53100`, reported from 80% | v1.x | — | M9.5 by arithmetic and a planted small target |
+| NFR-V9 | Latest restorable time ≤ 10 s p99 behind now from the local window, and ≤ 2 × `backup.segment_window` (120 s by default) from the data backup | v1.x | Aurora ~5 min `[mem]` | gate on the archive lag, M9.7 |
+| NFR-V10 | Two AZs lost: writes stop. After an operator decision the group continues from the third AZ's copy with its lag reported, or from the data backup with NFR-V9's lag as RPO | v1.x | — | drill, M9 |
 
 ---
 

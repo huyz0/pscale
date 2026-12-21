@@ -46,7 +46,7 @@ Measured there, all provisional (one sandbox, emulated S3):
 
 | There | pscale |
 |---|---|
-| Mode per index. In the end moving shard heads to the group forced the whole cluster, and `hybrid` is refused on it | mode per cell from the start |
+| Mode per index. In the end moving shard heads to the group forced the whole cluster, and `hybrid` is refused on it | a setting per database, but one kind per log group; only cells without an object store have a register group |
 | A new quorum log had to be built | the txlog is already a 4-of-6 Raft quorum, and survives AZ+1 where 2-of-3 survives one failure |
 | Merged segments are copied across zones | folds and compactions are deterministic (OQ-21), so each holder rebuilds |
 | Commit manifests are registers: 20 to 40 GB a voter and about 4,000 swaps a second a cluster, hence ranges and splits | the manifest lives in the owner group's log; registers change only on moves and admin work |
@@ -94,7 +94,7 @@ not the threat; correlated ones are (a bug, an operator, an account), which only
 |---|---|---|---|
 | Unit replicated by consensus | a region (256 MiB by default since v8.4.0, 96 MiB before), millions of groups at scale | a log stream, few per server | a txlog group, about one a node |
 | Unit moved | a region replica, by Raft snapshot | a partition (tablet), by transfer between log streams | a bucket (256 MiB target) between groups, or a whole seat |
-| Who balances | PD: scores each store by data size and free space, moves leaders and peers, and hot regions apart | a balance job per tenant, one at a time | the register group's leader, on per-node totals |
+| Who balances | PD: scores each store by data size and free space, moves leaders and peers, and hot regions apart | a balance job per tenant, one at a time | the leader of the cell root's group, on per-node totals |
 | Dead node | replicas rebuilt after 30 min down by default | `[mem]` permanent offline after a timeout | seat absent after 10 min, reattach or refill |
 | Full disk | PD stops placing peers on a store low on space | tenant log and data disk limits `[mem]` | §6 of the design |
 | Transactions during a move | the region's Raft group carries them | migrated live as part of a logged transaction; one transfer over 5,000 active transactions stalled hundreds of ms, so transfers now wait when too many are open | drained; `40001` past the bound |
