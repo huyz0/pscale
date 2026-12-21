@@ -1,0 +1,233 @@
+//! `transformAExpr`: operators, `IN`, `BETWEEN`, `LIKE`, `IS DISTINCT FROM` and `NULLIF`.
+
+use pg_query::protobuf::node::Node as N;
+use pg_query::protobuf::{AExpr, AExprKind, Node};
+
+use super::{Binder, inner, last_name, location, qualifier};
+use crate::error::{SqlError, SqlResult, SqlState};
+use crate::ir::Expr;
+use crate::resolve::{self};
+use crate::types::{self, BOOL, SqlType, is_supported, type_name};
+
+impl Binder<'_> {
+    /// `transformAExpr`.
+    pub(crate) fn a_expr(&mut self, a: &AExpr) -> SqlResult<Expr> {
+        let kind = AExprKind::try_from(a.kind).unwrap_or(AExprKind::Undefined);
+        let name = last_name(&a.name).to_string();
+        let empty = Node::default();
+        let l = a.lexpr.as_deref();
+        let r = a.rexpr.as_deref().unwrap_or(&empty);
+        match kind {
+            AExprKind::AexprOp => {
+                if let Some(s) = qualifier(&a.name)
+                    && s != "pg_catalog"
+                {
+                    return Err(SqlError::unsupported("operators outside pg_catalog"));
+                }
+                let left = match l {
+                    Some(l) => Some(self.expr(l)?),
+                    None => None,
+                };
+                let right = self.expr(r)?;
+                self.make_op(&name, left, right, a.location)
+            }
+            AExprKind::AexprDistinct | AExprKind::AexprNotDistinct => {
+                let left = self.expr(l.unwrap_or(&empty))?;
+                let right = self.expr(r)?;
+                let Expr::Op { oid, args, .. } =
+                    self.make_op("=", Some(left), right, a.location)?
+                else {
+                    return Err(SqlError::new(SqlState::INTERNAL_ERROR, "= did not bind"));
+                };
+                Ok(Expr::Distinct {
+                    eq: oid,
+                    args,
+                    negated: kind == AExprKind::AexprNotDistinct,
+                })
+            }
+            AExprKind::AexprNullif => {
+                let left = self.expr(l.unwrap_or(&empty))?;
+                let right = self.expr(r)?;
+                let Expr::Op { oid, args, ty: rt } =
+                    self.make_op("=", Some(left), right, a.location)?
+                else {
+                    return Err(SqlError::new(SqlState::INTERNAL_ERROR, "= did not bind"));
+                };
+                if rt.oid != BOOL {
+                    return Err(self.err_at(
+                        SqlState::DATATYPE_MISMATCH,
+                        "NULLIF requires = operator to yield boolean",
+                        a.location,
+                    ));
+                }
+                // The result is the operator's left input type, as transformAExprNullIf makes it.
+                let ty = args[0].ty();
+                Ok(Expr::NullIf { eq: oid, args, ty })
+            }
+            AExprKind::AexprIn => self.in_list(a, &name),
+            AExprKind::AexprLike | AExprKind::AexprIlike => {
+                if let Some(N::FuncCall(_)) = inner(r) {
+                    return Err(SqlError::unsupported("LIKE ... ESCAPE"));
+                }
+                let left = self.expr(l.unwrap_or(&empty))?;
+                let right = self.expr(r)?;
+                self.make_op(&name, Some(left), right, a.location)
+            }
+            AExprKind::AexprBetween
+            | AExprKind::AexprNotBetween
+            | AExprKind::AexprBetweenSym
+            | AExprKind::AexprNotBetweenSym => self.between(a, kind),
+            AExprKind::AexprSimilar => Err(SqlError::unsupported("SIMILAR TO")),
+            AExprKind::AexprOpAny | AExprKind::AexprOpAll => {
+                Err(SqlError::unsupported("ANY and ALL over arrays"))
+            }
+            AExprKind::Undefined => Err(SqlError::new(SqlState::SYNTAX_ERROR, "bad expression")),
+        }
+    }
+
+    /// `x BETWEEN a AND b`: `x >= a AND x <= b`, as Postgres 17 rewrites it.
+    fn between(&mut self, a: &AExpr, kind: AExprKind) -> SqlResult<Expr> {
+        let empty = Node::default();
+        let bounds: Vec<&Node> = match a.rexpr.as_deref().and_then(inner) {
+            Some(N::List(l)) => l.items.iter().collect(),
+            _ => Vec::new(),
+        };
+        let [lo, hi] = bounds.as_slice() else {
+            return Err(SqlError::new(
+                SqlState::SYNTAX_ERROR,
+                "BETWEEN needs two bounds",
+            ));
+        };
+        let x = a.lexpr.as_deref().unwrap_or(&empty);
+        let range = |b: &mut Self, lo: &Node, hi: &Node, not: bool| -> SqlResult<Expr> {
+            let (op1, op2) = if not { ("<", ">") } else { (">=", "<=") };
+            let x1 = b.expr(x)?;
+            let l = b.expr(lo)?;
+            let e1 = b.make_op(op1, Some(x1), l, a.location)?;
+            let x2 = b.expr(x)?;
+            let h = b.expr(hi)?;
+            let e2 = b.make_op(op2, Some(x2), h, a.location)?;
+            Ok(if not {
+                Expr::Or(vec![e1, e2])
+            } else {
+                Expr::And(vec![e1, e2])
+            })
+        };
+        match kind {
+            AExprKind::AexprBetween => range(self, lo, hi, false),
+            AExprKind::AexprNotBetween => range(self, lo, hi, true),
+            AExprKind::AexprBetweenSym => {
+                let e1 = range(self, lo, hi, false)?;
+                let e2 = range(self, hi, lo, false)?;
+                Ok(Expr::Or(vec![e1, e2]))
+            }
+            _ => {
+                let e1 = range(self, lo, hi, true)?;
+                let e2 = range(self, hi, lo, true)?;
+                Ok(Expr::And(vec![e1, e2]))
+            }
+        }
+    }
+
+    /// `transformAExprIn`: one operator over the common type when there is one, else a chain
+    /// of separately resolved operators.
+    fn in_list(&mut self, a: &AExpr, name: &str) -> SqlResult<Expr> {
+        let empty = Node::default();
+        let items: Vec<Node> = match a.rexpr.as_deref().and_then(inner) {
+            Some(N::List(l)) => l.items.clone(),
+            _ => Vec::new(),
+        };
+        let all = name == "<>";
+        let left = self.expr(a.lexpr.as_deref().unwrap_or(&empty))?;
+        let mut list = Vec::with_capacity(items.len());
+        for i in &items {
+            list.push(self.expr(i)?);
+        }
+        let mut types: Vec<u32> = vec![left.ty().oid];
+        types.extend(list.iter().map(|e| e.ty().oid));
+        if let Some(common) = resolve::select_common(&types)
+            && list.len() > 1
+        {
+            let ty = SqlType::new(common);
+            if let Ok(op) = resolve::oper(name, Some(common), common)
+                && op.result == BOOL
+                && op.left == common
+                && op.right == common
+            {
+                let arg = self.coerce_implicit(left, ty, a.location)?;
+                let mut out = Vec::with_capacity(list.len());
+                for (e, n) in list.into_iter().zip(&items) {
+                    out.push(self.coerce_implicit(e, ty, location(n))?);
+                }
+                return Ok(Expr::InList {
+                    arg: Box::new(arg),
+                    list: out,
+                    op: op.oid,
+                    all,
+                });
+            }
+        }
+        let mut terms = Vec::with_capacity(list.len());
+        for e in list {
+            terms.push(self.make_op(name, Some(left.clone()), e, a.location)?);
+        }
+        Ok(match terms.len() {
+            1 => terms.remove(0),
+            _ if all => Expr::And(terms),
+            _ => Expr::Or(terms),
+        })
+    }
+
+    /// `make_op`: resolves the operator and coerces its arguments.
+    pub(crate) fn make_op(
+        &mut self,
+        name: &str,
+        left: Option<Expr>,
+        right: Expr,
+        loc: i32,
+    ) -> SqlResult<Expr> {
+        let lt = left.as_ref().map(|e| e.ty().oid);
+        let rt = right.ty().oid;
+        let op = resolve::oper(name, lt, rt).map_err(|mut e| {
+            e.position = crate::error::char_position(self.sql, loc);
+            e
+        })?;
+        let declared: Vec<u32> = match left {
+            Some(_) => vec![op.left, op.right],
+            None => vec![op.right],
+        };
+        let inputs: Vec<u32> = lt.into_iter().chain([rt]).collect();
+        let result = resolve::resolve_polymorphic(op.result, &inputs, &declared)?;
+        let mut args = Vec::with_capacity(2);
+        for (e, d) in left.into_iter().chain([right]).zip(&declared) {
+            let target = if types::is_polymorphic(*d) {
+                SqlType::new(
+                    resolve::resolve_polymorphic(*d, &inputs, &declared).unwrap_or(e.ty().oid),
+                )
+            } else {
+                SqlType::new(*d)
+            };
+            args.push(self.coerce_implicit(e, target, loc)?);
+        }
+        if !is_supported(result)
+            || declared
+                .iter()
+                .any(|d| !is_supported(*d) && !types::is_polymorphic(*d))
+        {
+            return Err(SqlError::unsupported(&format!(
+                "operator {}({})",
+                name,
+                declared
+                    .iter()
+                    .map(|d| type_name(*d))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )));
+        }
+        Ok(Expr::Op {
+            oid: op.oid,
+            args,
+            ty: SqlType::new(result),
+        })
+    }
+}

@@ -1,0 +1,396 @@
+//! The bound form of a statement: expressions over typed columns with stable ids, and a
+//! logical plan of relations. Names, types, operators and casts are resolved; nothing is
+//! chosen about how to execute it.
+
+use crate::types::{Oid, SqlType};
+
+mod rel;
+pub use rel::Rel;
+
+/// A column's id, unique within one statement. Expressions name columns by id, so rewrites
+/// can move them between relations without renumbering.
+pub type ColId = u32;
+
+/// A literal's value as the grammar gives it, before any input function runs.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Value {
+    /// `NULL`.
+    Null,
+    /// `TRUE` or `FALSE`.
+    Bool(bool),
+    /// An integer literal that fits `int4` (typed `int4`) or `int8` (typed `int8`).
+    Int(i64),
+    /// A numeric literal's text, typed `numeric`.
+    Numeric(String),
+    /// A string literal's text, typed `unknown` until something coerces it.
+    Str(String),
+}
+
+/// How a cast converts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CastKind {
+    /// Same representation.
+    Relabel,
+    /// A `pg_cast` function.
+    Func(Oid),
+    /// Output then input function; from `unknown` it is the target's input function alone.
+    Io,
+    /// The target's length coercion (`varchar(n)`, `numeric(p,s)`): explicit truncates where
+    /// assignment raises.
+    Typmod {
+        /// `CAST` semantics rather than assignment's.
+        explicit: bool,
+    },
+}
+
+/// `IS TRUE` and its kin.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BoolTest {
+    /// `IS TRUE`.
+    IsTrue,
+    /// `IS NOT TRUE`.
+    IsNotTrue,
+    /// `IS FALSE`.
+    IsFalse,
+    /// `IS NOT FALSE`.
+    IsNotFalse,
+    /// `IS UNKNOWN`.
+    IsUnknown,
+    /// `IS NOT UNKNOWN`.
+    IsNotUnknown,
+}
+
+/// A bound scalar expression.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Expr {
+    /// A column of an input relation.
+    Col {
+        /// Its id.
+        id: ColId,
+        /// Its type.
+        ty: SqlType,
+    },
+    /// A literal.
+    Const {
+        /// The value.
+        value: Value,
+        /// `unknown`, `bool`, `int4`, `int8` or `numeric`.
+        ty: SqlType,
+        /// The literal's index among the statement's literal tokens, if the plan cache may
+        /// substitute it (OQ-52); `None` when pinned.
+        slot: Option<u32>,
+    },
+    /// `$n`, from 1.
+    Param {
+        /// The number.
+        n: u32,
+        /// Its type as inferred or declared.
+        ty: SqlType,
+    },
+    /// A cast.
+    Cast {
+        /// The value.
+        arg: Box<Expr>,
+        /// The target type.
+        ty: SqlType,
+        /// How it converts.
+        kind: CastKind,
+    },
+    /// An operator call, by `pg_operator` OID.
+    Op {
+        /// The operator.
+        oid: Oid,
+        /// One or two arguments, already coerced to its declared types.
+        args: Vec<Expr>,
+        /// The result type.
+        ty: SqlType,
+    },
+    /// A function call, by `pg_proc` OID.
+    Func {
+        /// The function.
+        oid: Oid,
+        /// The arguments, coerced.
+        args: Vec<Expr>,
+        /// The result type.
+        ty: SqlType,
+    },
+    /// `AND`, two or more.
+    And(Vec<Expr>),
+    /// `OR`, two or more.
+    Or(Vec<Expr>),
+    /// `NOT`.
+    Not(Box<Expr>),
+    /// `IS [NOT] NULL`.
+    IsNull {
+        /// The value.
+        arg: Box<Expr>,
+        /// `IS NOT NULL`.
+        negated: bool,
+    },
+    /// `IS [NOT] TRUE`, `FALSE`, `UNKNOWN`.
+    BoolTest {
+        /// The value.
+        arg: Box<Expr>,
+        /// Which test.
+        test: BoolTest,
+    },
+    /// `IS [NOT] DISTINCT FROM` through an equality operator.
+    Distinct {
+        /// The `=` operator chosen.
+        eq: Oid,
+        /// The two values, coerced to its arguments.
+        args: Vec<Expr>,
+        /// `IS NOT DISTINCT FROM`.
+        negated: bool,
+    },
+    /// A searched `CASE`; the simple form is bound to this with `operand = value` tests.
+    Case {
+        /// `(condition, result)` pairs.
+        whens: Vec<(Expr, Expr)>,
+        /// `ELSE`, if given.
+        otherwise: Option<Box<Expr>>,
+        /// The result type.
+        ty: SqlType,
+    },
+    /// `COALESCE`.
+    Coalesce {
+        /// The arguments, coerced to the common type.
+        args: Vec<Expr>,
+        /// The common type.
+        ty: SqlType,
+    },
+    /// `NULLIF(a, b)`.
+    NullIf {
+        /// The `=` operator chosen.
+        eq: Oid,
+        /// The two values, coerced to its arguments.
+        args: Vec<Expr>,
+        /// The first argument's type.
+        ty: SqlType,
+    },
+    /// `x IN (list)` (`=` per element, OR-ed) or `x NOT IN (list)` (`<>`, AND-ed), with one
+    /// operator over the common type, as Postgres's `ScalarArrayOpExpr`.
+    InList {
+        /// The value tested, coerced to the common type.
+        arg: Box<Expr>,
+        /// The candidates, coerced.
+        list: Vec<Expr>,
+        /// The operator: `=` for `IN`, `<>` for `NOT IN`.
+        op: Oid,
+        /// `NOT IN`: every element must satisfy `op` (AND); else any (OR).
+        all: bool,
+    },
+    /// An aggregate call, the index into the enclosing select's aggregate list.
+    Agg {
+        /// The index.
+        index: usize,
+        /// Its result type.
+        ty: SqlType,
+    },
+    /// A subquery used as a value.
+    Subquery {
+        /// The form.
+        kind: SubqueryKind,
+        /// The subquery; its output's first column is the value compared or returned.
+        rel: Box<Rel>,
+        /// Its type: `bool` for `EXISTS` and `IN`, the column's for a scalar subquery.
+        ty: SqlType,
+        /// Whether it reads columns of an enclosing query.
+        correlated: bool,
+    },
+}
+
+/// A subquery's form.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SubqueryKind {
+    /// `EXISTS (...)`.
+    Exists,
+    /// `x op ANY (...)`, which `IN` is: true when the operator holds for a row.
+    Any {
+        /// The tested value.
+        arg: Box<Expr>,
+        /// The operator, by `pg_operator` OID.
+        op: Oid,
+    },
+    /// `(SELECT one column)`: its single row's value.
+    Scalar,
+}
+
+/// An aggregate call.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AggCall {
+    /// The `pg_proc` OID; `count(*)` is `count()`.
+    pub oid: Oid,
+    /// The name, as the call wrote it.
+    pub name: &'static str,
+    /// Its argument, if any.
+    pub arg: Option<Expr>,
+    /// `DISTINCT`.
+    pub distinct: bool,
+    /// `FILTER (WHERE ...)`.
+    pub filter: Option<Expr>,
+    /// The result type.
+    pub ty: SqlType,
+}
+
+/// A join's kind, as written; `RIGHT` is kept for describe and swapped by the planner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JoinKind {
+    /// `INNER` or `CROSS`.
+    Inner,
+    /// `LEFT`.
+    Left,
+    /// `RIGHT`.
+    Right,
+    /// `FULL`.
+    Full,
+    /// Rows of the left side with a match (from `EXISTS` and `IN`).
+    Semi,
+    /// Rows of the left side without a match (from `NOT EXISTS`).
+    Anti,
+}
+
+/// One `ORDER BY` key.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SortKey {
+    /// The value.
+    pub expr: Expr,
+    /// `DESC`.
+    pub descending: bool,
+    /// `NULLS FIRST`.
+    pub nulls_first: bool,
+}
+
+impl Expr {
+    /// The expression's type.
+    pub fn ty(&self) -> SqlType {
+        use crate::types::BOOL;
+        match self {
+            Expr::Col { ty, .. }
+            | Expr::Const { ty, .. }
+            | Expr::Param { ty, .. }
+            | Expr::Cast { ty, .. }
+            | Expr::Op { ty, .. }
+            | Expr::Func { ty, .. }
+            | Expr::Case { ty, .. }
+            | Expr::Coalesce { ty, .. }
+            | Expr::NullIf { ty, .. }
+            | Expr::Agg { ty, .. }
+            | Expr::Subquery { ty, .. } => *ty,
+            Expr::And(_)
+            | Expr::Or(_)
+            | Expr::Not(_)
+            | Expr::IsNull { .. }
+            | Expr::BoolTest { .. }
+            | Expr::Distinct { .. }
+            | Expr::InList { .. } => SqlType::new(BOOL),
+        }
+    }
+
+    /// Calls `f` on this expression and each one inside it, subqueries' own expressions
+    /// excluded.
+    pub fn visit(&self, f: &mut impl FnMut(&Expr)) {
+        f(self);
+        self.children().for_each(|c| c.visit(f));
+    }
+
+    /// The direct sub-expressions.
+    pub fn children(&self) -> Box<dyn Iterator<Item = &Expr> + '_> {
+        match self {
+            Expr::Col { .. } | Expr::Const { .. } | Expr::Param { .. } | Expr::Agg { .. } => {
+                Box::new(std::iter::empty())
+            }
+            Expr::Cast { arg, .. }
+            | Expr::Not(arg)
+            | Expr::IsNull { arg, .. }
+            | Expr::BoolTest { arg, .. } => Box::new(std::iter::once(&**arg)),
+            Expr::Op { args, .. }
+            | Expr::Func { args, .. }
+            | Expr::And(args)
+            | Expr::Or(args)
+            | Expr::Distinct { args, .. }
+            | Expr::Coalesce { args, .. }
+            | Expr::NullIf { args, .. } => Box::new(args.iter()),
+            Expr::Case {
+                whens, otherwise, ..
+            } => Box::new(
+                whens
+                    .iter()
+                    .flat_map(|(c, r)| [c, r])
+                    .chain(otherwise.as_deref()),
+            ),
+            Expr::InList { arg, list, .. } => Box::new(std::iter::once(&**arg).chain(list)),
+            Expr::Subquery { kind, .. } => match kind {
+                SubqueryKind::Any { arg, .. } => Box::new(std::iter::once(&**arg)),
+                _ => Box::new(std::iter::empty()),
+            },
+        }
+    }
+
+    /// Mutable access to the direct sub-expressions.
+    pub fn children_mut(&mut self) -> Vec<&mut Expr> {
+        match self {
+            Expr::Col { .. } | Expr::Const { .. } | Expr::Param { .. } | Expr::Agg { .. } => {
+                Vec::new()
+            }
+            Expr::Cast { arg, .. }
+            | Expr::Not(arg)
+            | Expr::IsNull { arg, .. }
+            | Expr::BoolTest { arg, .. } => vec![&mut **arg],
+            Expr::Op { args, .. }
+            | Expr::Func { args, .. }
+            | Expr::And(args)
+            | Expr::Or(args)
+            | Expr::Distinct { args, .. }
+            | Expr::Coalesce { args, .. }
+            | Expr::NullIf { args, .. } => args.iter_mut().collect(),
+            Expr::Case {
+                whens, otherwise, ..
+            } => {
+                let mut v: Vec<&mut Expr> = Vec::new();
+                for (c, r) in whens.iter_mut() {
+                    v.push(c);
+                    v.push(r);
+                }
+                v.extend(otherwise.as_deref_mut());
+                v
+            }
+            Expr::InList { arg, list, .. } => {
+                let mut v = vec![&mut **arg];
+                v.extend(list.iter_mut());
+                v
+            }
+            Expr::Subquery { kind, .. } => match kind {
+                SubqueryKind::Any { arg, .. } => vec![&mut **arg],
+                _ => Vec::new(),
+            },
+        }
+    }
+
+    /// The column ids this expression reads, subqueries' outer references included.
+    pub fn columns(&self, out: &mut Vec<ColId>) {
+        self.visit(&mut |e| match e {
+            Expr::Col { id, .. } => out.push(*id),
+            Expr::Subquery {
+                rel,
+                correlated: true,
+                ..
+            } => rel.free_columns(out),
+            _ => {}
+        });
+    }
+
+    /// `true` when the expression reads no column and holds no aggregate or subquery.
+    pub fn is_constant(&self) -> bool {
+        let mut c = true;
+        self.visit(&mut |e| {
+            if matches!(
+                e,
+                Expr::Col { .. } | Expr::Agg { .. } | Expr::Subquery { .. }
+            ) {
+                c = false;
+            }
+        });
+        c
+    }
+}

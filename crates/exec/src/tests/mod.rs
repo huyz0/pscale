@@ -1,7 +1,13 @@
 //! Types, expression typing and plan schemas against Postgres 17.
 
+mod batch;
 mod expr;
+mod ops;
 mod plan;
+mod row;
+mod scalar;
+mod shapes;
+mod sort;
 
 use crate::types::{Numeric, SqlType, TypeKind, float8_cmp};
 use std::cmp::Ordering;
@@ -87,6 +93,10 @@ fn sqlstates_are_postgres_codes() {
         (SqlState::NumericValueOutOfRange, "22003"),
         (SqlState::DivisionByZero, "22012"),
         (SqlState::InvalidTextRepresentation, "22P02"),
+        (SqlState::InvalidDatetimeFormat, "22007"),
+        (SqlState::SubstringError, "22011"),
+        (SqlState::InvalidArgumentForPowerFunction, "2201F"),
+        (SqlState::InvalidEscapeSequence, "22025"),
         (SqlState::StringDataRightTruncation, "22001"),
         (SqlState::DatetimeFieldOverflow, "22008"),
         (SqlState::InvalidRowCountInLimitClause, "2201W"),
@@ -95,6 +105,7 @@ fn sqlstates_are_postgres_codes() {
         (SqlState::DatatypeMismatch, "42804"),
         (SqlState::UndefinedFunction, "42883"),
         (SqlState::UndefinedColumn, "42703"),
+        (SqlState::UndefinedTable, "42P01"),
         (SqlState::UndefinedParameter, "42P02"),
         (SqlState::OutOfMemory, "53200"),
         (SqlState::DataCorrupted, "XX001"),

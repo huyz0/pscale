@@ -27,8 +27,32 @@ pub trait Out {
         Ok(s)
     }
 
-    /// `len` bytes for the decoded section, beside the scratch as it was left (empty if none).
-    fn page(&mut self, len: usize) -> Result<(&mut [u8], &mut [u8])>;
+    /// `len` bytes for the decoded section, beside the scratch as it was left (empty if none)
+    /// and `work` bytes of workspace, zeroed when the decode ends (zstd's decoding context,
+    /// [`crate::static_zstd`]; 0 when the section needs none). Asking again replaces the page and the
+    /// workspace.
+    fn page(&mut self, len: usize, work: usize) -> Result<Bufs<'_>>;
+}
+
+/// What [`Out::page`] hands a decode: the page, the scratch as it was left, and a workspace.
+/// Its `Debug` shows lengths only: all three can hold plaintext.
+pub struct Bufs<'a> {
+    /// The decoded section's bytes.
+    pub page: &'a mut [u8],
+    /// The scratch, as the decode left it.
+    pub scratch: &'a mut [u8],
+    /// The workspace asked for.
+    pub work: &'a mut [u8],
+}
+
+impl std::fmt::Debug for Bufs<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Bufs")
+            .field("page", &self.page.len())
+            .field("scratch", &self.scratch.len())
+            .field("work", &self.work.len())
+            .finish()
+    }
 }
 
 /// Turns a section's stored bytes into its page, in an [`Out`]: CRC, keyring, AEAD open, codec.
@@ -40,6 +64,7 @@ pub type Decode<'a> = dyn Fn(Handle, &[u8], &mut dyn Out) -> Result<()> + Sync +
 pub struct HeapOut {
     page: Vec<u8>,
     scratch: Vec<u8>,
+    work: Vec<u8>,
 }
 
 impl HeapOut {
@@ -64,9 +89,15 @@ impl Out for HeapOut {
         Ok(&mut self.scratch)
     }
 
-    fn page(&mut self, len: usize) -> Result<(&mut [u8], &mut [u8])> {
+    fn page(&mut self, len: usize, work: usize) -> Result<Bufs<'_>> {
         self.page = vec![0; len];
-        Ok((&mut self.page, &mut self.scratch))
+        self.work.clear();
+        self.work.resize(work, 0);
+        Ok(Bufs {
+            page: &mut self.page,
+            scratch: &mut self.scratch,
+            work: &mut self.work,
+        })
     }
 }
 
@@ -273,7 +304,9 @@ mod tests {
     fn mark(_: Handle, env: &[u8], out: &mut dyn Out) -> Result<()> {
         let s = out.scratch(env.len())?;
         s.copy_from_slice(env);
-        let (page, s) = out.page(env.len() + 1)?;
+        let Bufs {
+            page, scratch: s, ..
+        } = out.page(env.len() + 1, 0)?;
         page[..s.len()].copy_from_slice(s);
         page[s.len()] = b'!';
         Ok(())
@@ -351,13 +384,17 @@ mod tests {
     #[test]
     fn heap_out_keeps_the_scratch_beside_the_page_and_replaces_it_when_asked() {
         let mut out = HeapOut::default();
-        let (p, s) = out.page(2).unwrap();
-        assert_eq!((p.len(), s.len()), (2, 0), "no scratch yet");
+        let b = out.page(2, 0).unwrap();
+        assert_eq!(
+            (b.page.len(), b.scratch.len(), b.work.len()),
+            (2, 0, 0),
+            "no scratch yet"
+        );
         out.scratch(3).unwrap().copy_from_slice(b"abc");
         out.scratch(2).unwrap().copy_from_slice(b"xy");
-        let (p, s) = out.page(2).unwrap();
-        assert_eq!(s, b"xy");
-        p.copy_from_slice(s);
+        let b = out.page(2, 5).unwrap();
+        assert_eq!((&*b.scratch, b.work.len()), (&b"xy"[..], 5));
+        b.page.copy_from_slice(b.scratch);
         assert_eq!(out.page, b"xy");
     }
 }

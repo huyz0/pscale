@@ -306,7 +306,12 @@ fn unclipped_ranges_and_foreign_sets() {
     let mut other = payload.bytes().to_vec();
     other[0] = 9;
     let mut env = Vec::new();
-    pscale_sst::codec::seal(&mut env, &other, Codec::None, &mut Vec::new());
+    pscale_sst::codec::seal(
+        &mut env,
+        &other,
+        Codec::None,
+        &mut pscale_sst::codec::Scratch::default(),
+    );
     assert!(matches!(
         SstSet::decode(&env, keys()),
         Err(Error::Corrupt(_))
@@ -314,7 +319,12 @@ fn unclipped_ranges_and_foreign_sets() {
     let mut long = payload.bytes().to_vec();
     long.push(0);
     let mut env = Vec::new();
-    pscale_sst::codec::seal(&mut env, &long, Codec::None, &mut Vec::new());
+    pscale_sst::codec::seal(
+        &mut env,
+        &long,
+        Codec::None,
+        &mut pscale_sst::codec::Scratch::default(),
+    );
     assert!(matches!(
         SstSet::decode(&env, keys()),
         Err(Error::Corrupt(_))
@@ -338,7 +348,12 @@ fn an_entry_naming_another_ssts_directory_is_refused() {
         .to_vec();
     p[2] ^= 1; // version, count, then the entry's id
     let mut env = Vec::new();
-    pscale_sst::codec::seal(&mut env, &p, Codec::None, &mut Vec::new());
+    pscale_sst::codec::seal(
+        &mut env,
+        &p,
+        Codec::None,
+        &mut pscale_sst::codec::Scratch::default(),
+    );
     assert!(matches!(
         SstSet::decode(&env, keys()),
         Err(Error::Corrupt(_))

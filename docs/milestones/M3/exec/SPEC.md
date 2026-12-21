@@ -106,7 +106,8 @@ about 10% nulls), warm, one core; Postgres with `max_parallel_workers_per_gather
 JIT on and off, timed by `EXPLAIN ANALYZE` execution time; the executor from the memtable at a
 snapshot, rows decoded on the way. Bench names in `benches/ops.rs`: `ops/scan_count`,
 `ops/filter_sum`, `ops/group_by_1k`, `ops/group_by_100k`, `ops/sort_1m`, `ops/top_100`,
-`ops/hash_join`, `ops/distinct`. Each ≥ 1× Postgres (AC-72), goal 2×. Kernels in `benches/kernels.rs`
+`ops/hash_join`, `ops/distinct`, and `ops/scan_filter_project` (`SELECT id, v * 2 FROM t WHERE k < 500`).
+Each ≥ 1× Postgres (AC-72), goal 2×. Kernels in `benches/kernels.rs`
 report ns per value and allocations per batch: 0 per value.
 
 ## Risks
@@ -116,8 +117,18 @@ report ns per value and allocations per batch: 0 per value.
 - `avg` and `sum(int8)` return `numeric`; an `i128` numeric with Postgres's scale rule covers
   the subset; a result past 38 digits fails with `22003` where Postgres would succeed (a known,
   tested difference until a full numeric lands).
-- `numeric` has no `NaN` or `±Infinity` yet (Postgres has them since 14): a cast of a
-  non-finite `float8` to `numeric` fails with `22003`, a tested difference until the full numeric.
+- `numeric` has `NaN` and `±Infinity` with Postgres 14+'s rules (the `i128` mantissa with a
+  reserved scale marks them); only the 38-digit bound differs.
+- Which error a statement reports when two rows fail differently can differ: a kernel runs an
+  operand over every selected row before the next operand, Postgres finishes one row first. Both
+  fail with one of the codes the rows raise (the fuzzer checks that); the order is not matched.
+- Postgres orders a scan's top-level `WHERE` conditions by cost (`order_qual_clauses`), so
+  `10/x > 1 AND x <> 0` filters a zero `x` without an error while the same `AND` in a select list
+  raises `22012`. The executor runs an `AND`'s arms in the order given; the planner orders them
+  as Postgres does (SQL part), and the fuzzer (M3.63) will run `WHERE` predicates as well as
+  projections.
+- `numeric` input reads decimal forms only; Postgres 16+ also reads `0x`, `0o` and `0b` integers
+  as numeric (`'0x1F'::numeric` is 31). Refused with `22P02` until added.
 - Cloud-host timings vary up to 40% (SST track); every number is provisional, run at least three
   times, and reported with its spread.
 

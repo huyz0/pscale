@@ -1,0 +1,168 @@
+//! `coerce_type` and `coerce_type_typmod`: turning an expression into another type the way
+//! Postgres's parser does, with the same failures.
+
+use crate::error::{SqlError, SqlResult, SqlState};
+use crate::ir::{CastKind, Expr};
+use crate::pgcat::pg;
+use crate::resolve::{Ctx, Path, coercion_path};
+use crate::types::{BOOL, SqlType, UNKNOWN, type_name, type_name_with_typmod};
+
+use super::Binder;
+
+impl Binder<'_> {
+    /// `coerce_to_target_type`: `None` when no coercion exists in `ctx`.
+    pub(crate) fn coerce(
+        &mut self,
+        e: Expr,
+        target: SqlType,
+        ctx: Ctx,
+        location: i32,
+    ) -> SqlResult<Option<Expr>> {
+        let source = e.ty();
+        let explicit = ctx == Ctx::Explicit;
+        let base = SqlType::new(target.oid);
+        let converted = if source.oid == target.oid {
+            e
+        } else if source.oid == UNKNOWN {
+            match e {
+                Expr::Param { n, .. } => Expr::Param {
+                    n,
+                    ty: self.set_param(n, base, location)?,
+                },
+                other => Expr::Cast {
+                    arg: Box::new(other),
+                    ty: base,
+                    kind: CastKind::Io,
+                },
+            }
+        } else {
+            let Some(path) = coercion_path(source.oid, target.oid, ctx) else {
+                return Ok(None);
+            };
+            let kind = match path {
+                Path::Relabel => CastKind::Relabel,
+                Path::Func(f) => CastKind::Func(f),
+                Path::Io => CastKind::Io,
+            };
+            Expr::Cast {
+                arg: Box::new(e),
+                ty: base,
+                kind,
+            }
+        };
+        Ok(Some(self.coerce_typmod(converted, target, explicit)))
+    }
+
+    /// `coerce_type_typmod`: applies the target's modifier through its length coercion
+    /// function, when it has one and the value's modifier differs.
+    pub(crate) fn coerce_typmod(&self, e: Expr, target: SqlType, explicit: bool) -> Expr {
+        let ty = e.ty();
+        if target.typmod < 0 || ty.typmod == target.typmod {
+            return e;
+        }
+        let has_length_coercion = pg()
+            .casts
+            .get(&(target.oid, target.oid))
+            .is_some_and(|c| c.func != 0);
+        if !has_length_coercion {
+            return e;
+        }
+        Expr::Cast {
+            arg: Box::new(e),
+            ty: target,
+            kind: CastKind::Typmod { explicit },
+        }
+    }
+
+    /// `coerce_to_target_type` or Postgres's assignment error, for a value stored into a
+    /// column.
+    pub(crate) fn assign(
+        &mut self,
+        e: Expr,
+        target: SqlType,
+        column: &str,
+        location: i32,
+    ) -> SqlResult<Expr> {
+        let source = e.ty();
+        self.coerce(e, target, Ctx::Assignment, location)?
+            .ok_or_else(|| {
+                self.err_at(
+                    SqlState::DATATYPE_MISMATCH,
+                    format!(
+                        "column \"{column}\" is of type {} but expression is of type {}",
+                        type_name_with_typmod(SqlType::new(target.oid)),
+                        type_name(source.oid)
+                    ),
+                    location,
+                )
+                .with_hint("You will need to rewrite or cast the expression.")
+            })
+    }
+
+    /// `coerce_to_boolean`: `argument of WHERE must be type boolean, not type integer`.
+    pub(crate) fn coerce_boolean(&mut self, e: Expr, what: &str, location: i32) -> SqlResult<Expr> {
+        let ty = e.ty();
+        if ty.oid == BOOL {
+            return Ok(e);
+        }
+        match self.coerce(e, SqlType::new(BOOL), Ctx::Assignment, location)? {
+            Some(c) => Ok(c),
+            None => Err(self.err_at(
+                SqlState::DATATYPE_MISMATCH,
+                format!(
+                    "argument of {what} must be type boolean, not type {}",
+                    type_name(ty.oid)
+                ),
+                location,
+            )),
+        }
+    }
+
+    /// `coerce_to_specific_type` for `LIMIT` and `OFFSET`: `bigint`.
+    pub(crate) fn coerce_to(
+        &mut self,
+        e: Expr,
+        target: SqlType,
+        what: &str,
+        location: i32,
+    ) -> SqlResult<Expr> {
+        let ty = e.ty();
+        if ty.oid == target.oid {
+            return Ok(e);
+        }
+        self.coerce(e, target, Ctx::Assignment, location)?
+            .ok_or_else(|| {
+                self.err_at(
+                    SqlState::DATATYPE_MISMATCH,
+                    format!(
+                        "argument of {what} must be type {}, not type {}",
+                        type_name(target.oid),
+                        type_name(ty.oid)
+                    ),
+                    location,
+                )
+            })
+    }
+
+    /// An implicit coercion that must exist (operator and function arguments after
+    /// resolution chose types it can reach).
+    pub(crate) fn coerce_implicit(
+        &mut self,
+        e: Expr,
+        target: SqlType,
+        location: i32,
+    ) -> SqlResult<Expr> {
+        let source = e.ty();
+        self.coerce(e, target, Ctx::Implicit, location)?
+            .ok_or_else(|| {
+                SqlError::new(
+                    SqlState::CANNOT_COERCE,
+                    format!(
+                        "cannot cast type {} to {}",
+                        type_name(source.oid),
+                        type_name(target.oid)
+                    ),
+                )
+            })
+    }
+}

@@ -1,0 +1,124 @@
+//! Sort and top-N under heavy ties: few distinct values, floats with NaN,
+//! `-0`, infinities and nulls, keys that are expressions, and limits small
+//! enough that the top-N cut-off runs (AC-68).
+
+use std::cmp::Ordering;
+
+use super::ops::{key_cmp, run, show, table};
+use crate::expr::{BinaryOp, Expr};
+use crate::memory::MemoryBudget;
+use crate::plan::{PhysicalPlan, SortKey};
+use crate::scalar::eval::{Env, eval_row};
+use crate::testgen::Rng;
+use crate::testgen::source::MemSource;
+use crate::types::{Datum, Field, SqlType};
+
+fn value(rng: &mut Rng, col: usize) -> Datum {
+    if rng.chance(8) {
+        return Datum::Null;
+    }
+    match col {
+        0 => Datum::Int4(rng.below(7) as i32 - 3),
+        1 => {
+            const F: [f64; 7] = [
+                f64::NAN,
+                -0.0,
+                0.0,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                1.5,
+                -2.25,
+            ];
+            Datum::Float8(F[rng.below(F.len() as u64) as usize])
+        }
+        2 => Datum::Text(["", "a", "ab", "b"][rng.below(4) as usize].into()),
+        _ => Datum::Int8(rng.below(5) as i64),
+    }
+}
+
+#[test]
+fn ties_nulls_and_cut_off_equal_a_stable_reference_sort() {
+    let t = table(vec![
+        Field::new("i", SqlType::INT4, true),
+        Field::new("f", SqlType::FLOAT8, true),
+        Field::new("s", SqlType::TEXT, true),
+        Field::new("l", SqlType::INT8, true),
+        Field::new("id", SqlType::INT4, false),
+    ]);
+    for seed in 0..40 {
+        let mut rng = Rng::new(7_000 + seed);
+        let n = if seed % 4 == 0 {
+            9_000
+        } else {
+            3_000 + rng.below(3_000) as usize
+        };
+        let rows: Vec<Vec<Datum>> = (0..n)
+            .map(|r| {
+                let mut row: Vec<Datum> = (0..4).map(|c| value(&mut rng, c)).collect();
+                row.push(Datum::Int4(r as i32));
+                row
+            })
+            .collect();
+        let mut src = MemSource::new();
+        src.insert(&t, &rows).unwrap();
+        // Keys: plain columns and `i * 2 + l`-style expressions.
+        let keys: Vec<SortKey> = (0..1 + rng.below(3))
+            .map(|_| {
+                let expr = match rng.below(5) {
+                    4 => Expr::col(0).binary(BinaryOp::Mul, Expr::lit(Datum::Int4(-1))),
+                    c => Expr::col(c as usize),
+                };
+                SortKey {
+                    expr,
+                    descending: rng.chance(2),
+                    nulls_first: rng.chance(2),
+                }
+            })
+            .collect();
+        let env = Env::default();
+        let key_of = |row: &[Datum]| -> Vec<Datum> {
+            keys.iter()
+                .map(|k| eval_row(&k.expr, row, &env).unwrap())
+                .collect()
+        };
+        let mut want: Vec<(Vec<Datum>, Vec<Datum>)> =
+            rows.iter().map(|r| (key_of(r), r.clone())).collect();
+        want.sort_by(|a, b| {
+            for (k, (x, y)) in keys.iter().zip(a.0.iter().zip(&b.0)) {
+                let o = key_cmp(x, y, k);
+                if o != Ordering::Equal {
+                    return o;
+                }
+            }
+            Ordering::Equal
+        });
+        let want: Vec<Vec<Datum>> = want.into_iter().map(|p| p.1).collect();
+        let scan = PhysicalPlan::SeqScan {
+            table: t.clone(),
+            projection: (0..5).collect(),
+            filter: None,
+        };
+        let sort = PhysicalPlan::Sort {
+            input: Box::new(scan),
+            keys,
+        };
+        let got = run(&sort, &src, &MemoryBudget::new(1 << 30)).unwrap();
+        assert_eq!(show(&got), show(&want), "seed {seed}");
+        for lim in [0i64, 1, 7, 100, 999] {
+            let off = rng.below(3) as i64;
+            let top = PhysicalPlan::Limit {
+                input: Box::new(sort.clone()),
+                limit: Some(Expr::lit(Datum::Int8(lim))),
+                offset: Some(Expr::lit(Datum::Int8(off))),
+            };
+            let got = run(&top, &src, &MemoryBudget::new(1 << 30)).unwrap();
+            let w: Vec<Vec<Datum>> = want
+                .iter()
+                .skip(off as usize)
+                .take(lim as usize)
+                .cloned()
+                .collect();
+            assert_eq!(show(&got), show(&w), "top {lim} offset {off} seed {seed}");
+        }
+    }
+}

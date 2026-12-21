@@ -1,4 +1,5 @@
 use super::*;
+use bytes::Bytes;
 
 fn pages(arena: usize) -> Pages {
     Pages::new(&PageSettings {
@@ -361,4 +362,56 @@ fn a_kept_scratch_survives_the_blocks_allocation_and_goes_with_the_sink() {
     let b = sink.finish().expect("finish");
     assert_eq!(&b[..], b"plain");
     assert_eq!(p.used_bytes(), PAGE, "the scratch went with the sink");
+}
+
+/// AC-101: a decoder's workspace (zstd's context) is managed pages beside the scratch: counted
+/// while the decode runs, freed with the sink, and zero when handed out again.
+#[test]
+fn a_decoders_workspace_is_managed_pages_freed_and_zeroed_with_the_sink() {
+    let p = pages(8 * PAGE);
+    let t = p.begin(1);
+    let mut sink = PageSink::new(&p, &t);
+    sink.scratch(PAGE).expect("scratch").fill(3);
+    {
+        let (out, scratch, work) = sink.alloc_with_work(10, 2 * PAGE).expect("all three");
+        assert_eq!((out.len(), work.len()), (10, 2 * PAGE));
+        assert!(
+            scratch.iter().all(|b| *b == 3),
+            "the scratch is as it was left"
+        );
+        work.fill(0xAB);
+        out.fill(1);
+    }
+    assert_eq!(
+        p.used_bytes(),
+        4 * PAGE,
+        "block, scratch and two workspace pages"
+    );
+    {
+        let (_, _, work) = sink.alloc_with_work(10, 0).expect("no workspace");
+        assert!(work.is_empty());
+    }
+    assert_eq!(
+        p.used_bytes(),
+        2 * PAGE,
+        "asking again replaced the workspace"
+    );
+    sink.alloc_with_work(10, 2 * PAGE)
+        .expect("again")
+        .2
+        .fill(0xCD);
+    let b = sink.finish().expect("finish");
+    assert_eq!(&b[..], &[0u8; 10][..], "the block was replaced too");
+    assert_eq!(
+        p.used_bytes(),
+        PAGE,
+        "the workspace and scratch went with the sink"
+    );
+    drop(b);
+    let mut sink = PageSink::new(&p, &t);
+    let again = sink.alloc(8 * PAGE).expect("every page is free again");
+    assert!(
+        again.iter().all(|b| *b == 0),
+        "the workspace's literals were zeroed"
+    );
 }

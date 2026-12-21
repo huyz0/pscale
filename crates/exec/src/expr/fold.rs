@@ -1,0 +1,334 @@
+//! Plan-time simplification as Postgres's `eval_const_expressions` does it,
+//! so the executor reaches the same rows Postgres's executor reaches: a
+//! strict operator with a null constant input is null without evaluating
+//! the rest; `AND`, `OR`, `CASE`, `COALESCE` and `NULLIF` drop constant
+//! arms; a subtree of constants is evaluated, and its error is the
+//! statement's, raised before any row is read.
+
+use super::{BinaryOp, Expr, UnaryOp};
+use crate::error::Result;
+use crate::scalar::eval::{Env, eval_row};
+use crate::types::{Datum, Field, SqlType, TypeKind};
+
+impl Expr {
+    /// The simplified expression over `input`. `Param` stays a parameter
+    /// (a generic plan); the planner substitutes a custom plan's values
+    /// first if it wants them folded.
+    pub fn fold(&self, input: &[Field]) -> Result<Expr> {
+        let ty = self.ty(input)?;
+        let f = |e: &Expr| e.fold(input);
+        Ok(match self {
+            Expr::Column(_) | Expr::Literal { .. } | Expr::Param { .. } | Expr::InitRef { .. } => {
+                self.clone()
+            }
+            Expr::Unary { op, arg } => {
+                let a = f(arg)?;
+                let strict = matches!(op, UnaryOp::Neg | UnaryOp::Not);
+                rebuild(
+                    Expr::Unary {
+                        op: *op,
+                        arg: Box::new(a),
+                    },
+                    strict,
+                    ty,
+                )?
+            }
+            Expr::Binary { op, left, right } => {
+                let (l, r) = (f(left)?, f(right)?);
+                let strict = !matches!(op, BinaryOp::IsDistinctFrom | BinaryOp::IsNotDistinctFrom);
+                rebuild(
+                    Expr::Binary {
+                        op: *op,
+                        left: Box::new(l),
+                        right: Box::new(r),
+                    },
+                    strict,
+                    ty,
+                )?
+            }
+            Expr::Cast { arg, to } => {
+                let a = f(arg)?;
+                let stable = stable_cast(a.ty(input)?.kind, to.kind);
+                let e = Expr::Cast {
+                    arg: Box::new(a),
+                    to: *to,
+                };
+                if stable {
+                    // A stable function folds only a null input away.
+                    if children(&e).iter().any(|k| is_null(k)) {
+                        Expr::null(ty)
+                    } else {
+                        e
+                    }
+                } else {
+                    rebuild(e, true, ty)?
+                }
+            }
+            Expr::Func { func, args } => {
+                let args = args.iter().map(f).collect::<Result<Vec<_>>>()?;
+                rebuild(Expr::Func { func: *func, args }, true, ty)?
+            }
+            Expr::And(args) | Expr::Or(args) => {
+                let is_and = matches!(self, Expr::And(_));
+                bool_args(args, is_and, input)?
+            }
+            Expr::Case {
+                operand,
+                whens,
+                otherwise,
+            } => case(operand.as_deref(), whens, otherwise.as_deref(), ty, input)?,
+            Expr::InList { arg, list, negated } => {
+                let e = Expr::InList {
+                    arg: Box::new(f(arg)?),
+                    list: list.iter().map(f).collect::<Result<Vec<_>>>()?,
+                    negated: *negated,
+                };
+                rebuild(e, false, ty)?
+            }
+            Expr::Coalesce(args) => {
+                let mut kept = Vec::new();
+                for a in args {
+                    let a = f(a)?;
+                    match &a {
+                        Expr::Literal {
+                            value: Datum::Null, ..
+                        } => continue,
+                        Expr::Literal { .. } => {
+                            kept.push(a);
+                            break;
+                        }
+                        _ => kept.push(a),
+                    }
+                }
+                match kept.len() {
+                    0 => Expr::null(ty),
+                    1 => kept.pop().expect("one argument"),
+                    _ => Expr::Coalesce(kept),
+                }
+            }
+            Expr::NullIf { left, right } => {
+                let (l, r) = (f(left)?, f(right)?);
+                if is_null(&l) || is_null(&r) {
+                    l
+                } else {
+                    rebuild(
+                        Expr::NullIf {
+                            left: Box::new(l),
+                            right: Box::new(r),
+                        },
+                        false,
+                        ty,
+                    )?
+                }
+            }
+        })
+    }
+}
+
+fn is_null(e: &Expr) -> bool {
+    matches!(
+        e,
+        Expr::Literal {
+            value: Datum::Null,
+            ..
+        }
+    )
+}
+
+fn is_const(e: &Expr) -> bool {
+    matches!(e, Expr::Literal { .. })
+}
+
+fn children(e: &Expr) -> Vec<&Expr> {
+    match e {
+        Expr::Unary { arg, .. } | Expr::Cast { arg, .. } => vec![arg],
+        Expr::Binary { left, right, .. } | Expr::NullIf { left, right } => vec![left, right],
+        Expr::Func { args, .. } => args.iter().collect(),
+        Expr::InList { arg, list, .. } => std::iter::once(&**arg).chain(list).collect(),
+        _ => vec![],
+    }
+}
+
+/// A node whose children are folded: null if strict with a null constant
+/// child, its value if every child is constant, else itself.
+/// Casts through `date_in`/`date_out` and `timestamp_in`/`timestamp_out`
+/// are stable in Postgres (they read DateStyle), so the planner leaves a
+/// constant one unevaluated; every other executed cast is immutable.
+fn stable_cast(from: TypeKind, to: TypeKind) -> bool {
+    let text = |k| matches!(k, TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar);
+    let datetime = |k| matches!(k, TypeKind::Date | TypeKind::Timestamp);
+    (text(from) && datetime(to)) || (datetime(from) && text(to))
+}
+
+fn rebuild(e: Expr, strict: bool, ty: SqlType) -> Result<Expr> {
+    let kids = children(&e);
+    if strict && kids.iter().any(|k| is_null(k)) {
+        return Ok(Expr::null(ty));
+    }
+    if kids.iter().all(|k| is_const(k)) {
+        let value = eval_row(&e, &[], &Env::default())?;
+        return Ok(Expr::Literal { value, ty });
+    }
+    Ok(e)
+}
+
+/// `simplify_and_arguments` / `simplify_or_arguments`: nested arms
+/// flattened, the neutral constant dropped, the deciding one decides.
+fn bool_args(args: &[Expr], is_and: bool, input: &[Field]) -> Result<Expr> {
+    let decide = !is_and;
+    let mut kept = Vec::new();
+    let mut have_null = false;
+    let mut pending: Vec<Expr> = args.to_vec();
+    pending.reverse();
+    while let Some(a) = pending.pop() {
+        let a = a.fold(input)?;
+        match &a {
+            Expr::And(inner) if is_and => pending.extend(inner.iter().rev().cloned()),
+            Expr::Or(inner) if !is_and => pending.extend(inner.iter().rev().cloned()),
+            Expr::Literal {
+                value: Datum::Bool(b),
+                ..
+            } if *b == decide => {
+                return Ok(Expr::lit(Datum::Bool(decide)));
+            }
+            Expr::Literal {
+                value: Datum::Bool(_),
+                ..
+            } => {}
+            Expr::Literal { .. } => have_null = true,
+            _ => kept.push(a),
+        }
+    }
+    if have_null {
+        kept.push(Expr::null(SqlType::BOOL));
+    }
+    Ok(match kept.len() {
+        0 => Expr::lit(Datum::Bool(!decide)),
+        1 => kept.pop().expect("one argument"),
+        _ if is_and => Expr::And(kept),
+        _ => Expr::Or(kept),
+    })
+}
+
+/// `CASE`: a constant false or null `WHEN` is dropped, a constant true one
+/// ends the list as the `ELSE`; with no `WHEN` left, the `ELSE`.
+fn case(
+    operand: Option<&Expr>,
+    whens: &[(Expr, Expr)],
+    otherwise: Option<&Expr>,
+    ty: SqlType,
+    input: &[Field],
+) -> Result<Expr> {
+    let operand = operand.map(|o| o.fold(input)).transpose()?;
+    let mut kept = Vec::new();
+    let mut default = None;
+    for (w, t) in whens {
+        let w = w.fold(input)?;
+        let test = match &operand {
+            Some(o) if is_const(o) && is_const(&w) => {
+                let eq = o.clone().binary(BinaryOp::Eq, w.clone());
+                Some(eval_row(&eq, &[], &Env::default())?)
+            }
+            None if is_const(&w) => match &w {
+                Expr::Literal { value, .. } => Some(value.clone()),
+                _ => None,
+            },
+            _ => None,
+        };
+        match test {
+            Some(Datum::Bool(true)) => {
+                default = Some(t.fold(input)?);
+                break;
+            }
+            Some(_) => {}
+            None => kept.push((w, t.fold(input)?)),
+        }
+    }
+    let default = match default {
+        Some(d) => Some(d),
+        None => otherwise.map(|o| o.fold(input)).transpose()?,
+    };
+    if kept.is_empty() {
+        return Ok(default.unwrap_or_else(|| Expr::null(ty)));
+    }
+    Ok(Expr::Case {
+        operand: operand.map(Box::new),
+        whens: kept,
+        otherwise: default.map(Box::new),
+    })
+}
+
+impl Expr {
+    /// Rewrites every `IN` list as Postgres's parser does
+    /// (`transformAExprIn`): when more than one element reads no column,
+    /// those become one array comparison (`= ANY`, every element
+    /// evaluated), and each element that reads a column becomes its own
+    /// `=` (`<>` for `NOT IN`), joined by `OR` (`AND`) after it, evaluated
+    /// lazily. The planner calls this when it lowers `IN`.
+    pub fn lower_in_lists(&self) -> Expr {
+        let mut e = self.clone();
+        e.lower_in_place();
+        e
+    }
+
+    fn lower_in_place(&mut self) {
+        match self {
+            Expr::Column(_) | Expr::Literal { .. } | Expr::Param { .. } | Expr::InitRef { .. } => {}
+            Expr::Unary { arg, .. } | Expr::Cast { arg, .. } => arg.lower_in_place(),
+            Expr::Binary { left, right, .. } | Expr::NullIf { left, right } => {
+                left.lower_in_place();
+                right.lower_in_place();
+            }
+            Expr::And(args) | Expr::Or(args) | Expr::Func { args, .. } | Expr::Coalesce(args) => {
+                args.iter_mut().for_each(Expr::lower_in_place);
+            }
+            Expr::Case {
+                operand,
+                whens,
+                otherwise,
+            } => {
+                operand
+                    .iter_mut()
+                    .chain(otherwise.iter_mut())
+                    .for_each(|e| e.lower_in_place());
+                for (w, t) in whens {
+                    w.lower_in_place();
+                    t.lower_in_place();
+                }
+            }
+            Expr::InList { arg, list, negated } => {
+                arg.lower_in_place();
+                list.iter_mut().for_each(Expr::lower_in_place);
+                let reads_columns = |e: &Expr| {
+                    let mut c = false;
+                    e.visit(&mut |x| c |= matches!(x, Expr::Column(_)));
+                    c
+                };
+                let op = if *negated { BinaryOp::Ne } else { BinaryOp::Eq };
+                let mut parts = Vec::new();
+                let nonvars = list.iter().filter(|e| !reads_columns(e)).count();
+                let singles: Vec<Expr> = if nonvars > 1 {
+                    let (vars, consts): (Vec<Expr>, Vec<Expr>) =
+                        list.drain(..).partition(|e| reads_columns(e));
+                    parts.push(Expr::InList {
+                        arg: arg.clone(),
+                        list: consts,
+                        negated: *negated,
+                    });
+                    vars
+                } else {
+                    // Every element its own comparison, in the order written.
+                    std::mem::take(list)
+                };
+                for e in singles {
+                    parts.push((**arg).clone().binary(op, e));
+                }
+                *self = match parts.len() {
+                    1 => parts.pop().expect("one part"),
+                    _ if *negated => Expr::And(parts),
+                    _ => Expr::Or(parts),
+                };
+            }
+        }
+    }
+}

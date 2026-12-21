@@ -53,7 +53,7 @@ a decode hook that `pscale-cache` calls once per miss; the managed pages, `O_DIR
   for byte (sealed bytes carry module nonces, so they are not compared).
 - AC-32: Through `pscale-cache` (`impl Sections for CachedObject`), every section is decoded once per miss
   straight into managed pages, its plaintext never on the heap (zstd's own decoding context excepted until
-  compaction writes zstd, OQ-48), and every `get` and a full scan answer as
+  compaction writes zstd, OQ-48; since closed, compaction AC-100), and every `get` and a full scan answer as
   `Uncached` does, cold at AC-25's and AC-27's GET counts and warm at none. `Cache::revoke(db)` frees the
   database's pages; once its key is revoked a read is `Error::Revoked(db)`; no managed pages left is
   `PagesExhausted`; damaged bytes are the reader's own error. The same against RustFS 1.0.1 via

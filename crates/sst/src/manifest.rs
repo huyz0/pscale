@@ -388,7 +388,7 @@ impl SstSet {
             p.extend_from_slice(&h.weight.to_le_bytes());
         }
         let mut out = Vec::with_capacity(p.len() + codec::ENVELOPE_TRAILER);
-        codec::seal(&mut out, &p, Codec::None, &mut Vec::new());
+        codec::seal(&mut out, &p, Codec::None, &mut codec::Scratch::default());
         if out.len() > MAX_SET_BYTES {
             return Err(Error::TooLarge("SST set over 2 MiB"));
         }
