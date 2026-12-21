@@ -4,6 +4,7 @@ mod build;
 mod finish;
 mod lower;
 mod paths;
+mod prune;
 mod pushdown;
 mod subquery;
 #[cfg(test)]
@@ -158,7 +159,10 @@ pub fn plan_with(bound: &Bound, settings: &PlanSettings) -> SqlResult<Query> {
     let mut inits = Vec::new();
     subquery::hoist(&mut stmt, &mut inits);
     stmt = rewrite(stmt)?;
-    let mut b = build::Builder::default();
+    let mut b = build::Builder {
+        needed: prune::needed(&stmt, &inits),
+        ..build::Builder::default()
+    };
     for r in &inits {
         let r = pushdown::push(subquery::semi_joins(r.clone())?);
         let built = b.rel(&r)?;

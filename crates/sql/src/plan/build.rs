@@ -38,6 +38,8 @@ pub(crate) struct Builder {
     pub init: Vec<InitValue>,
     /// The secondary indexes of every table scanned.
     pub indexes: super::paths::Indexes,
+    /// The columns the statement reads; a scan produces only these. Empty: all.
+    pub needed: std::collections::BTreeSet<ColId>,
 }
 
 fn name(id: ColId) -> String {
@@ -48,29 +50,7 @@ impl Builder {
     /// Builds `rel`.
     pub(crate) fn rel(&mut self, rel: &Rel) -> SqlResult<Built> {
         Ok(match rel {
-            Rel::Scan { table, cols } => {
-                self.indexes.insert(
-                    u64::from(table.id),
-                    table
-                        .indexes
-                        .iter()
-                        .map(|i| IndexRef {
-                            id: u64::from(i.id),
-                            name: i.name.clone(),
-                            columns: i.columns.clone(),
-                            unique: i.unique,
-                        })
-                        .collect(),
-                );
-                Built {
-                    plan: P::SeqScan {
-                        table: table_ref(table)?,
-                        projection: (0..cols.len()).collect(),
-                        filter: None,
-                    },
-                    layout: cols.clone(),
-                }
-            }
+            Rel::Scan { table, cols } => self.scan(table, cols, None)?,
             Rel::Values { rows, cols } => {
                 let low = Lowerer { layout: &[] };
                 Built {
@@ -86,6 +66,12 @@ impl Builder {
                     },
                     layout: cols.iter().map(|(id, _)| *id).collect(),
                 }
+            }
+            Rel::Filter { input, pred } if matches!(input.as_ref(), Rel::Scan { .. }) => {
+                let Rel::Scan { table, cols } = input.as_ref() else {
+                    unreachable!("matched above")
+                };
+                self.scan(table, cols, Some(pred))?
             }
             Rel::Filter { input, pred } => {
                 let mut b = self.rel(input)?;
@@ -210,6 +196,51 @@ impl Builder {
         })
     }
 
+    /// A scan of `table`'s columns `cols` producing those the statement reads, filtered by
+    /// `pred` over all of them.
+    fn scan(
+        &mut self,
+        table: &TableDef,
+        cols: &[ColId],
+        pred: Option<&crate::ir::Expr>,
+    ) -> SqlResult<Built> {
+        self.indexes.insert(
+            u64::from(table.id),
+            table
+                .indexes
+                .iter()
+                .map(|i| IndexRef {
+                    id: u64::from(i.id),
+                    name: i.name.clone(),
+                    columns: i.columns.clone(),
+                    unique: i.unique,
+                })
+                .collect(),
+        );
+        let filter = pred.map(|p| Lowerer { layout: cols }.expr(p)).transpose()?;
+        let mut projection: Vec<usize> = (0..cols.len())
+            .filter(|&i| self.needed.is_empty() || self.needed.contains(&cols[i]))
+            .collect();
+        // A scan produces at least one column: `count(*)` still counts rows.
+        if projection.is_empty() && !cols.is_empty() {
+            projection.push(
+                table
+                    .primary_key
+                    .as_ref()
+                    .and_then(|k| k.first().copied())
+                    .unwrap_or(0),
+            );
+        }
+        Ok(Built {
+            layout: projection.iter().map(|&i| cols[i]).collect(),
+            plan: P::SeqScan {
+                table: table_ref(table)?,
+                projection,
+                filter,
+            },
+        })
+    }
+
     fn join(
         &mut self,
         kind: JoinKind,
@@ -220,9 +251,11 @@ impl Builder {
         // A right join is the left join with its sides swapped, then put back in order.
         if kind == JoinKind::Right {
             let swapped = self.join(JoinKind::Left, right, left, on)?;
-            let l = left.output().len();
-            let r = right.output().len();
-            let order: Vec<usize> = (r..r + l).chain(0..r).collect();
+            // The swapped join lays out the right side's produced columns, then the left's.
+            let left_ids: Vec<ColId> = left.output().into_iter().map(|(id, _)| id).collect();
+            let (mut order, mut rest): (Vec<usize>, Vec<usize>) =
+                (0..swapped.layout.len()).partition(|&i| left_ids.contains(&swapped.layout[i]));
+            order.append(&mut rest);
             let layout: Vec<ColId> = order.iter().map(|&i| swapped.layout[i]).collect();
             return Ok(Built {
                 plan: P::Project {

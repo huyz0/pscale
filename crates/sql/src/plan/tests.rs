@@ -285,3 +285,28 @@ fn outer_joins_keep_the_nullable_side_and_reduce_when_strict() {
         "{p:?}"
     );
 }
+
+#[test]
+fn scans_read_only_the_columns_used() {
+    let proj = |sql: &str| {
+        let mut found = None;
+        fn walk<'p>(p: &'p P, found: &mut Option<&'p [usize]>) {
+            match p {
+                P::SeqScan { projection, .. }
+                | P::IndexScan { projection, .. }
+                | P::PkGet { projection, .. } => {
+                    found.get_or_insert(projection);
+                }
+                p => p.children().into_iter().for_each(|c| walk(c, found)),
+            }
+        }
+        let p = root(sql, PlanSettings::default()).expect("plans");
+        walk(&p, &mut found);
+        found.map(<[usize]>::to_vec).expect("a scan")
+    };
+    assert_eq!(proj("select c from t where b = 1 and a > 0"), [2]);
+    assert_eq!(proj("select y from t join u on a = x where c = 'q'"), [0]);
+    assert_eq!(proj("select c from t where b = 1"), [2]);
+    assert_eq!(proj("select count(*) from t"), [0]);
+    assert_eq!(proj("select a from t order by c"), [0, 2]);
+}
