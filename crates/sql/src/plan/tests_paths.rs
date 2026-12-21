@@ -118,3 +118,61 @@ fn an_equality_hashes_whichever_side_each_column_is_written() {
         }
     }
 }
+
+#[test]
+fn not_in_hashes_exactly_when_both_sides_are_provably_never_null() {
+    let hashes = |sql: &str| match body(sql, PlanSettings::default()) {
+        P::HashJoin {
+            kind: pscale_exec::plan::JoinKind::Anti,
+            ..
+        } => true,
+        P::NestedLoopJoin {
+            kind: pscale_exec::plan::JoinKind::Anti,
+            ..
+        } => false,
+        p => panic!("{sql}: {p:?}"),
+    };
+    for (sub, want) in [
+        ("select p from k order by p", true),
+        ("select p from k limit 3", true),
+        ("select 1 from k", true),
+        ("select null::int4 from k", false),
+        ("select p + 0 from k", false),
+        ("select max(p) from k", false),
+        ("select p from k group by p", true),
+        ("select r from k group by r", false),
+        ("select k.p from k join u on k.p = u.x", true),
+        ("select k.p from u join k on k.p = u.x", true),
+        ("select k.p from k left join u on k.p = u.x", true),
+        ("select k.p from u left join k on k.p = u.x", false),
+        ("select k.p from k right join u on k.p = u.x", false),
+        (
+            "select p from k where exists (select 1 from u where x = p)",
+            true,
+        ),
+        ("select x from u where y is not null", false),
+        ("select x from u where x is not null and y = 'a'", true),
+    ] {
+        let sql = format!("select a from t where a not in ({sub})");
+        assert_eq!(hashes(&sql), want, "{sql}");
+    }
+    // Cast operands cannot hash, but a cast keeps a never-null operand never null, and
+    // `count` is never null: the test stays plain rather than `IS NOT FALSE`.
+    for (sql, plain) in [
+        (
+            "select a from t where a::int8 not in (select p::int8 from k)",
+            true,
+        ),
+        (
+            "select a from t where a::int8 not in (select count(*) from k)",
+            true,
+        ),
+        (
+            "select a from t where b::int8 not in (select p::int8 from k)",
+            false,
+        ),
+    ] {
+        let p = format!("{:?}", body(sql, PlanSettings::default()));
+        assert_eq!(!p.contains("IsNotFalse"), plain, "{sql}: {p}");
+    }
+}
