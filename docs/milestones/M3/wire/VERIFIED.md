@@ -1,14 +1,14 @@
 # M3 part verified: the Postgres wire protocol front end
 
 Evidence per acceptance criterion. `scripts/gate.sh` printed "gate: ok", exit 0. Run in a cloud session on 4 shared cores; times are that
-machine's and provisional, instruction counts are callgrind's. The oracle is Postgres 17.9
+machine's and provisional, instruction counts are callgrind's. The oracle is Postgres 17.12
 (`scripts/pg17.sh`); its transcripts are in `crates/wire/tests/oracle/` and the test
 `transcripts_equal_postgres_17` (`crates/wire/tests/oracle.rs`) replays all 54 against (and `pipeline_transcripts_equal_postgres_17` 4 more, over the pipeline test engine)
 `pscale-wire` and requires each to be equal. `scripts/wire-oracle.sh --record` re-recorded them
-from a fresh Postgres 17.9 cluster with no change. Against a stub server that answers every
+from a fresh Postgres 17.12 cluster: from 17.9 only `server_version` changed, and `libpq_cursor.txt` gained the `Describe` that crashed 17.9 (`ParameterDescription`, then `34000`), which the wire already answered so. Against a stub server that answers every
 packet with `ReadyForQuery` only, the same test fails.
 
-- AC-1: `transcripts_equal_postgres_17` over `startup_drivers.txt` (psql's parameters, `ParameterStatus` in Postgres 17's order, server_version 17.9), `startup_unknown_parameter.txt` (`42704`) and `startup_unknown_database.txt` (`3D000`).
+- AC-1: `transcripts_equal_postgres_17` over `startup_drivers.txt` (psql's parameters, `ParameterStatus` in Postgres 17's order, server_version 17.12), `startup_unknown_parameter.txt` (`42704`) and `startup_unknown_database.txt` (`3D000`).
 - AC-2: `transcripts_equal_postgres_17` over `startup_negotiates_3_2.txt`, `startup_3_2_without_options.txt`, `startup_3_0_with_an_option.txt` (`NegotiateProtocolVersion`), `startup_major_4.txt` (`0A000`), `startup_major_2.txt` (Postgres's protocol-2 error, byte for byte), `startup_no_user.txt` (`28000`), `startup_short_length.txt` and `startup_long_length.txt` (silent close); unit tests `refuses_as_postgres_does` and `an_absent_or_empty_database_is_the_user_name`.
 - AC-3: `transcripts_equal_postgres_17` over `ssl_then_startup.txt`, `gss_then_ssl_then_startup.txt`, `ssl_twice.txt`, `ssl_with_data_behind.txt` (Postgres's "received unencrypted data after SSL request") and `cancel_unknown_key.txt`.
 - AC-4: `rfc_7677_example_passes` (the RFC's vector, written from the RFC), `a_wrong_proof_and_an_unknown_role_fail_alike`, `refuses_what_postgres_refuses` (each detail as `auth-scram.c` words it); transcripts `auth_wrong_password.txt`, `auth_unknown_role.txt`, `auth_wrong_message.txt`, `auth_unknown_mechanism.txt`, `auth_initial_response_absent.txt` (length -1: an empty `SASLContinue`, then the client's first message), `auth_initial_length_0.txt`, `auth_initial_length_minus_2.txt` and the 13 `scram_first_*` and `scram_final_*` refusals. The SCRAM parser is a port of read_client_first_message and read_client_final_message. libpq is the independent client in AC-15.
@@ -29,15 +29,17 @@ packet with `ReadyForQuery` only, the same test fails.
 - AC-19: `scripts/wire-baseline.sh`, instructions per row in the table below (text and binary).
 - AC-20: `scripts/wire-baseline.sh`, instructions per prepared round trip:
 
-  | | Postgres 17.9 | pscale-wire | ratio |
+  | | Postgres 17.12 | pscale-wire | ratio |
   |---|---:|---:|---:|
-  | row, text (printtup, AC-19) | 1,888 | 594 | 0.31× |
-  | row, binary (printtup, AC-19) | 1,951 | 396 | 0.20× |
-  | prepared `SELECT 1` round trip (AC-20) | 6,823 | 2,872 | 0.42× |
+  | row, text (printtup, AC-19) | 1,888 | 592 | 0.31× |
+  | row, binary (printtup, AC-19) | 1,951 | 395 | 0.20× |
+  | prepared `SELECT 1` round trip (AC-20) | 6,800 | 3,067 | 0.45× |
+
+  Against 17.9, before the second review's fixes, the round trip was 2,872 of 6,823 (0.42×).
 
   All three are under the 0.5× goal. Wall time, `cargo bench -p pscale-wire --features testkit`,
   provisional: 2,048 rows encoded in 58 µs as text and 30 µs as binary, a prepared round trip through `Connection` in 239 ns, frame decoding at 1.2 GiB/s. pgbench `-M prepared` `SELECT 1`, 4 clients, against the release
-  example server: 126,385 TPS; against Postgres 17.9 on the same host: 61,346 TPS (the example
+  example server: 126,385 TPS; against Postgres 17.9 on the same host: 61,346 TPS (measured before the move to 17.12) (the example
   answers from a table, Postgres plans and executes: not a per-core claim).
 - AC-21: coverage (the gate's `cargo llvm-cov --workspace --all-features`, `crates/wire` files) 96.8% of lines, 93.9% of functions. `cargo mutants -p pscale-wire --features testkit` (test-kit files excluded): 606 mutants, 552 caught, 7 timed out (hung, so detected), 37 unviable, 10 missed; the one missed that mattered (a y client sending `c=eSws`) now has a test, seen failing against that mutant. It found three differences from Postgres that the oracle then pinned: a `SASLInitialResponse` of length -1 (Postgres asks for the first message), a `SASLInitialResponse` of length 0, SCRAM error wording and order, and a named `Bind` dropping the unnamed portal. Surviving mutants, none observable:
   - `float.rs` `exp < 0` → `exp <= 0` and `e < 10` → `e <= 10`: the exponent form is used only for exponents below -4 or from 15 up, so neither 0 nor 10 reaches them.

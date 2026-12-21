@@ -8,26 +8,14 @@
 #   scripts/compaction-oracle.sh --baseline  time VACUUM FULL of compact/gc's rows, with and
 #                                            without the key index, 3 runs each
 #
-# Postgres 17 comes from PSCALE_PG17_DIR (default /var/tmp/pscale/pg-17.9.0), fetched from
-# Maven Central's zonky embedded-postgres jar when absent. As root it runs as nobody. System
+# Postgres 17 comes from scripts/pg17.sh (PSCALE_PG17_DIR overrides it). As root it runs as nobody. System
 # psql (any version from 12) is the client. By hand at a milestone, not the gate.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 mode="${1:-check}"
-pg="${PSCALE_PG17_DIR:-/var/tmp/pscale/pg-17.9.0}"
+pg="$(dirname "$(scripts/pg17.sh)")"
 port="${PSCALE_PG_PORT:-55417}"
-jar="https://repo1.maven.org/maven2/io/zonky/test/postgres/embedded-postgres-binaries-linux-amd64/17.9.0/embedded-postgres-binaries-linux-amd64-17.9.0.jar"
-
-if [ ! -x "$pg/bin/postgres" ]; then
-  dl="$(mktemp -d)"
-  curl -fsSL -o "$dl/pg.jar" "$jar"
-  python3 -I -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" \
-    "$dl/pg.jar" "$dl/x"
-  mkdir -p "$pg"
-  tar -xJf "$dl"/x/*.txz -C "$pg"
-  rm -rf "$dl"
-fi
 
 data="$(mktemp -d)"
 as() { if [ "$(id -u)" = 0 ]; then su nobody -s /bin/sh -c "$*"; else sh -c "$*"; fi; }

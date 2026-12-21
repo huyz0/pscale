@@ -15,7 +15,7 @@
 < ParameterStatus standard_conforming_strings=on
 < ParameterStatus session_authorization=postgres
 < ParameterStatus client_encoding=UTF8
-< ParameterStatus server_version=17.9
+< ParameterStatus server_version=17.12
 < ParameterStatus server_encoding=UTF8
 < BackendKeyData
 < ReadyForQuery I
@@ -44,6 +44,11 @@
 > Query "CLOSE cursor_two"
 < CommandComplete CLOSE CURSOR
 < ReadyForQuery T
+> Describe S "f"
+> Sync
+< ParameterDescription []
+< ErrorResponse S=ERROR | C=34000 | M=cursor "cursor_two" does not exist
+< ReadyForQuery E
 > Query "ROLLBACK"
 < CommandComplete ROLLBACK
 < ReadyForQuery I

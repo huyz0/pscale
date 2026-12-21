@@ -16,7 +16,7 @@
 < ParameterStatus standard_conforming_strings=on
 < ParameterStatus session_authorization=postgres
 < ParameterStatus client_encoding=UTF8
-< ParameterStatus server_version=17.9
+< ParameterStatus server_version=17.12
 < ParameterStatus server_encoding=UTF8
 < BackendKeyData
 < ReadyForQuery I

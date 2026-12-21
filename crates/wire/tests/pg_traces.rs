@@ -17,7 +17,7 @@ use pscale_wire::testkit::{
 };
 use pscale_wire::{CancelFlag, Connection, Flow};
 
-/// The traces Postgres 17.9 ships, copied into `tests/pg/libpq_pipeline`.
+/// The traces Postgres 17.12 ships (the same as 17.9's), copied into `tests/pg/libpq_pipeline`.
 const TRACES: [&str; 9] = [
     "disallowed_in_pipeline",
     "multi_pipelines",

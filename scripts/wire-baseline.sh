@@ -23,10 +23,6 @@ cd "$(dirname "$0")/.."
 . scripts/lib/py.sh
 
 command -v valgrind >/dev/null || { echo "wire-baseline: valgrind not on PATH" >&2; exit 2; }
-if [ "$(id -u)" = 0 ]; then
-  # Postgres refuses to run as root and runs as nobody, who cannot read root's cache.
-  export PSCALE_PG17_DIR=${PSCALE_PG17_DIR:-/var/tmp/pscale/pg-17.9.0}
-fi
 bin=$(scripts/pg17.sh)
 work=$(mktemp -d)
 as=()

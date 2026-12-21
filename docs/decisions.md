@@ -1448,7 +1448,7 @@ NFR-S3, NFR-L7.
   "Extended Query" and "Message Flow") `[doc]`. The first three are protocol state; the last is
   the transaction manager's, which in pscale lives with the executor on the group leader (OQ-23).
 - A differential test needs Postgres at hand; CI and cloud sessions have no Docker. Postgres
-  17.9 server binaries are on Maven Central (zonky.io embedded-postgres), and a recorded
+  17 server binaries (17.12 since the move below) are on Maven Central (zonky.io embedded-postgres), and a recorded
   transcript replays with no server at all `[run]`.
 - Postgres accepts a single message up to 1 GB (`PQ_LARGE_MESSAGE_LIMIT`) and 10,000 bytes for
   the small types (`PQ_SMALL_MESSAGE_LIMIT`, `src/include/libpq/libpq.h`); past either it logs
@@ -1498,8 +1498,14 @@ NFR-S3, NFR-L7.
   describing a FETCH statement whose cursor is gone"): `ParameterDescription`, then
   `34000 cursor "c" does not exist`, seen on a 17.12 build.
   pscale raises that, and `scripts/pg-tests.sh` runs 17.12's `libpq_pipeline`, whose new
-  `describe_fetch` test checks it. The oracle transcripts stay on 17.9 (`scripts/pg17.sh`) for
-  now: moving them is a re-record shared with the SQL and compaction oracles.
+  `describe_fetch` test checks it.
+- **The oracle is the newest 17 minor:** `scripts/pg17.sh` pins 17.12 (2026-11-12), as
+  `scripts/pg17-build.sh` already did for the SQL and executor oracles, so every oracle in the
+  tree answers as one Postgres, with 17.12's security fixes. Re-recording from 17.9 changed only
+  `server_version` in the wire transcripts and the version line of the compaction transcripts;
+  `libpq_cursor.txt` now also records the `Describe` that crashed 17.9. A later minor moves the
+  same way: bump both scripts, re-record (`wire-oracle.sh --record`,
+  `compaction-oracle.sh --record`, `pg-oracle.py record`) and review the diff.
 
 **Reopen if:** a driver suite in the M6 gate needs a single message over 64 MiB, a later
 Postgres 17 minor changes what `libpq_pipeline` or its traces expect, the 1 GiB
