@@ -27,7 +27,7 @@ use resultkit::{TextRow, execute, sorted, text};
 fn env() -> Env<'static> {
     Env {
         params: &[],
-        init: &[],
+        init: pscale_exec::scalar::eval::Init::Values(&[]),
         date_style: Default::default(),
         now: None,
     }

@@ -117,19 +117,38 @@ pub fn load(catalog: &MemCatalog, setup: &str) -> Tables {
     tables
 }
 
-/// The statements where init values running before the first row differ from Postgres, which
-/// runs an initplan when a row first reads it: a scalar subquery no row reaches raises nothing
-/// there. Listed by text, so no other `21000` passes as this difference.
-const EAGER_INIT: &[&str] =
-    &["select case when a > 100 then (select z from u) end from t where a < 3"];
+/// Statements whose outcome Postgres decides by the plan's shape: an initplan read as an index
+/// key runs when the scan starts, one in a filter only when a row reaches it. Recorded with
+/// the index Postgres raises; with `enable_indexscan` and `enable_bitmapscan` off it returns
+/// no rows (checked against Postgres 17), as a plan without index scans does here.
+const PLAN_DEPENDENT: &[&str] = &[
+    "select a from t where a < 0 and b = (select z from u)",
+    "select a from t where c = 'none' and b = (select z from u)",
+];
+
+/// Whether succeeding where Postgres raised is the plan-shape difference above, for a plan
+/// made without index scans.
+pub fn plan_dependent(sql: &str, index_scans: bool) -> bool {
+    !index_scans && PLAN_DEPENDENT.contains(&sql)
+}
+
+/// Statements where the executor's filter evaluates an `AND` arm after an earlier arm was null,
+/// as a boolean expression does; Postgres's `ExecQual` stops a qual at the first arm that is
+/// not true. Asked of the executor; the reference evaluator already stops.
+const QUAL_PAST_NULL: &[&str] = &[
+    "select x from u where z = (select b from t) and x > 1000",
+    "select x from u where x + 0 = z - 0 and y > 'z' and z = (select b from t)",
+];
+
+/// Whether an executor error where Postgres succeeds is the qual difference above.
+pub fn exec_qual_past_null(sql: &str, e: &Failure) -> bool {
+    e.code == "21000" && QUAL_PAST_NULL.contains(&sql)
+}
 
 /// A documented executor difference where Postgres succeeds: numeric holds 38 digits (the
-/// executor's spec), and the listed eager-init statements.
-pub fn known_difference(sql: &str, e: &Failure) -> bool {
-    (e.code == "22003" && e.message == "value overflows numeric format")
-        || (e.code == "21000"
-            && e.message == "more than one row returned by a subquery used as an expression"
-            && EAGER_INIT.contains(&sql))
+/// executor's spec).
+pub fn known_difference(_sql: &str, e: &Failure) -> bool {
+    e.code == "22003" && e.message == "value overflows numeric format"
 }
 
 /// The result corpus with its setup loaded into reference tables.

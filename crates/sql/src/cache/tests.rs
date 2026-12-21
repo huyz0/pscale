@@ -25,7 +25,7 @@ fn key(c: &MemCatalog) -> CacheKey {
 fn env() -> Env<'static> {
     Env {
         params: &[],
-        init: &[],
+        init: pscale_exec::scalar::eval::Init::Values(&[]),
         date_style: DateStyle::default(),
         now: None,
     }
