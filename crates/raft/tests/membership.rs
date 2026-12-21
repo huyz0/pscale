@@ -313,3 +313,24 @@ fn an_entry_the_new_voters_hold_commits_when_leaving_joint_commits() {
         "the data entry commits with the leave entry"
     );
 }
+
+#[test]
+fn a_transfer_survives_a_change_that_keeps_its_target_a_voter() {
+    let mut c = Cluster::new(4, 12, Faults::none());
+    let l = c.elect();
+    c.quiesce();
+    let others: Vec<u64> = (1..=4).filter(|&n| n != l).collect();
+    let t = others[0];
+    // The target is behind, so the transfer waits for it.
+    c.cut.insert((l, t));
+    c.cut.insert((t, l));
+    c.raft_mut(l)
+        .change_membership(set(&[l, t, others[1]]), set(&[]))
+        .unwrap();
+    c.flush_ready();
+    c.raft_mut(l).transfer_leader(t).unwrap();
+    let conf = c.raft(l).last_index();
+    c.quiesce();
+    assert!(c.raft(l).commit() >= conf, "the joint config applied");
+    assert!(c.raft(l).transferring(), "its target is still a voter");
+}

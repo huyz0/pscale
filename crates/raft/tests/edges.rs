@@ -113,14 +113,14 @@ fn reads_before_the_term_commits_wait_for_it() {
         }
     }
     assert_eq!(c.raft(other).role(), Role::Leader);
-    if c.raft(other).commit() < c.raft(other).last_index() {
-        c.raft_mut(other).read_index(5).unwrap();
-        c.flush_ready();
-        assert!(!c.reads.contains(&(other, 5)));
-    }
+    assert!(c.raft(other).commit() < c.raft(other).last_index());
+    c.raft_mut(other).read_index(5).unwrap();
+    c.flush_ready();
+    assert!(!c.reads.contains(&(other, 5)));
     c.quiesce();
+    // Served once the term's entry commits.
+    assert!(c.reads.contains(&(other, 5)));
     c.tick_all(3);
-    // Either way the read is served once the term's entry commits.
     c.raft_mut(other).read_index(6).unwrap();
     c.quiesce();
     assert!(c.reads.contains(&(other, 6)));

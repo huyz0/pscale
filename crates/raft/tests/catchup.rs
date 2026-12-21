@@ -94,9 +94,10 @@ fn followers_learn_a_commit_without_waiting_for_a_heartbeat() {
     }
 }
 
-/// Delivers everything until quiet, counting rejects `from` sends `to`.
-fn quiesce_counting(c: &mut Cluster, from: u64, to: u64) -> usize {
-    let mut rejects = 0;
+/// Delivers everything until quiet, counting the rejects `from` sends `to` and the entries
+/// `to` sends `from`.
+fn quiesce_counting(c: &mut Cluster, from: u64, to: u64) -> (usize, usize) {
+    let (mut rejects, mut sent) = (0, 0);
     for _ in 0..10_000 {
         c.flush_ready();
         for id in 1..=5 {
@@ -104,11 +105,16 @@ fn quiesce_counting(c: &mut Cluster, from: u64, to: u64) -> usize {
         }
         c.flush_ready();
         if c.net.is_empty() {
-            return rejects;
+            return (rejects, sent);
         }
         let m = &c.net[0];
         if m.from == from && m.to == to && matches!(m.body, Body::AppendResp { reject: true, .. }) {
             rejects += 1;
+        }
+        if let Body::Append { entries, .. } = &m.body
+            && (m.from, m.to) == (to, from)
+        {
+            sent += entries.len();
         }
         c.deliver(0);
     }
@@ -169,16 +175,27 @@ fn a_follower_with_a_long_conflicting_tail_catches_up_in_two_rejects() {
         }
     };
     assert!(c.raft(b).last_index() > tail + 5);
-    // `f` returns: one reject skips its whole old term, at most one more finds the match.
+    // Where the two logs last agree.
+    let common = (1..=tail)
+        .take_while(|&i| c.raft(f).term_at(i) == c.raft(b).term_at(i))
+        .last()
+        .unwrap_or(0);
+    // `f` returns: one reject skips its whole old term, one more finds the match.
     c.cut.clear();
     c.raft_mut(b).propose(Bytes::from_static(b"poke")).unwrap();
-    let mut rejects = 0;
+    let (mut rejects, mut sent) = (0, 0);
     for _ in 0..10 {
         // The leader's heartbeats probe the returned follower.
         c.raft_mut(b).tick();
-        rejects += quiesce_counting(&mut c, f, b);
+        let (r, s) = quiesce_counting(&mut c, f, b);
+        rejects += r;
+        sent += s;
     }
-    assert!((1..=2).contains(&rejects), "{rejects} rejects");
+    assert_eq!(rejects, 2);
+    // The first probe finds `f` behind and carries nothing; the probe after `f`'s last index
+    // carries all from there; once matched, everything after the match, each entry once.
+    let last = c.raft(b).last_index();
+    assert_eq!(sent as u64, (last - tail) + (last - common));
     assert_eq!(c.raft(f).last_index(), c.raft(b).last_index());
     assert_eq!(c.raft(f).commit(), c.raft(b).commit());
 }

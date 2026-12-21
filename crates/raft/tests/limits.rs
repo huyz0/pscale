@@ -161,6 +161,20 @@ fn the_uncommitted_count_rises_by_each_entry_and_falls_once_it_commits() {
     r.recycle(rd);
     assert_eq!(r.commit(), i);
     assert_eq!(r.uncommitted_bytes(), 0);
+    // Committed one at a time, each entry leaves the count once.
+    let at: Vec<_> = [&b"a"[..], b"bb", b"cccc"]
+        .iter()
+        .map(|d| r.propose(Bytes::copy_from_slice(d)).unwrap())
+        .collect();
+    let rd = r.ready();
+    r.recycle(rd);
+    for (k, left) in [(0, 2 + 4 + 64), (1, 4 + 32), (2, 0)] {
+        r.persisted(at[k].0, at[k].1);
+        let rd = r.ready();
+        r.recycle(rd);
+        assert_eq!(r.commit(), at[k].1);
+        assert_eq!(r.uncommitted_bytes(), left, "after committing entry {k}");
+    }
 }
 
 /// Sets one field of a ready.
