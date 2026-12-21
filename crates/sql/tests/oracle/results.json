@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "f06557e93b4f1aef464f01abd1e8944207e3ec6c3140cf707334999366e76120", "cases": [
+{"server_version": 170012, "corpus_sha256": "63e859cb9fcd46cd9fff50da553bced5004f1bda9377307a665dd49fd4d78a1c", "cases": [
 {"mode": "rows", "sql": "select a, b from t", "describe": {"columns": [["a", 23, -1], ["b", 23, -1]], "params": []}, "rows": [["1", "10"], ["2", "20"], ["3", "10"], ["4", null], ["5", "30"], ["6", "20"], ["7", "-2147483648"], ["8", "2147483647"], ["9", "20"], ["10", null]]},
 {"mode": "rows", "sql": "select a from t order by a", "args": "ordered", "describe": {"columns": [["a", 23, -1]], "params": []}, "rows": [["1"], ["2"], ["3"], ["4"], ["5"], ["6"], ["7"], ["8"], ["9"], ["10"]]},
 {"mode": "rows", "sql": "select a, b from t order by b, a", "args": "ordered", "describe": {"columns": [["a", 23, -1], ["b", 23, -1]], "params": []}, "rows": [["7", "-2147483648"], ["1", "10"], ["3", "10"], ["2", "20"], ["6", "20"], ["9", "20"], ["5", "30"], ["8", "2147483647"], ["4", null], ["10", null]]},
@@ -613,5 +613,8 @@
 {"mode": "rows", "sql": "select t.a, u.y from t left join u on u.x = t.a where (u.y = 'one') is true", "describe": {"columns": [["a", 23, -1], ["y", 25, -1]], "params": []}, "rows": [["1", "one"]]},
 {"mode": "rows", "sql": "select a from t where a < 0 and b = (select z from u)", "describe": {"columns": [["a", 23, -1]], "params": []}, "error": {"code": "21000", "message": "more than one row returned by a subquery used as an expression", "position": null}},
 {"mode": "rows", "sql": "select case when a > 100 then (select z from u) end from t where a < 3", "describe": {"columns": [["case", 23, -1]], "params": []}, "rows": [[null], [null]]},
-{"mode": "rows", "sql": "select a from t where c = 'none' and b = (select z from u)", "describe": {"columns": [["a", 23, -1]], "params": []}, "error": {"code": "21000", "message": "more than one row returned by a subquery used as an expression", "position": null}}
+{"mode": "rows", "sql": "select a from t where c = 'none' and b = (select z from u)", "describe": {"columns": [["a", 23, -1]], "params": []}, "error": {"code": "21000", "message": "more than one row returned by a subquery used as an expression", "position": null}},
+{"mode": "rows", "sql": "select x from u where x > 1000 and x = 1 / 0", "describe": {"columns": [["x", 23, -1]], "params": []}, "error": {"code": "22012", "message": "division by zero", "position": null}},
+{"mode": "rows", "sql": "select x from u where x > 1000 and x = 1 / 1", "describe": {"columns": [["x", 23, -1]], "params": []}, "rows": []},
+{"mode": "rows", "sql": "select case when a > 100 then 1 / 0 end from t where a < 3", "describe": {"columns": [["case", 23, -1]], "params": []}, "error": {"code": "22012", "message": "division by zero", "position": null}}
 ]}

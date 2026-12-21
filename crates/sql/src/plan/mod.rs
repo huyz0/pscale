@@ -2,6 +2,7 @@
 
 mod build;
 mod finish;
+mod generic;
 mod joinorder;
 mod lower;
 mod paths;
@@ -21,6 +22,7 @@ use crate::bind::{Bound, OutputColumn, Statement};
 use crate::error::{SqlError, SqlResult};
 use crate::ir::{ColId, Expr, Rel};
 
+pub use generic::{Generic, Slot, plan_generic};
 pub use lower::from_exec;
 
 /// `built`, which must produce exactly the columns `want` in that order: every statement's

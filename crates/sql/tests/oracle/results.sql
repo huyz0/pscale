@@ -1250,3 +1250,9 @@ select a from t where a < 0 and b = (select z from u)
 select case when a > 100 then (select z from u) end from t where a < 3
 --# rows
 select a from t where c = 'none' and b = (select z from u)
+--# rows
+select x from u where x > 1000 and x = 1 / 0
+--# rows
+select x from u where x > 1000 and x = 1 / 1
+--# rows
+select case when a > 100 then 1 / 0 end from t where a < 3

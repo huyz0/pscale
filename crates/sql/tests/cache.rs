@@ -1,0 +1,175 @@
+//! The plan cache against fresh plans (AC-46): every result-corpus statement run through the
+//! cache returns Postgres 17's answer, and each of its literal mutations, served by the
+//! normalised entry, returns the same rows or the same SQLSTATE as planning the mutated text
+//! afresh. The tables after DML are compared too.
+
+#[path = "support/corpus.rs"]
+#[allow(
+    dead_code,
+    reason = "these tests read the corpus, not the difference registry"
+)]
+mod corpus;
+#[path = "support/refeval.rs"]
+mod refeval;
+#[path = "support/resultkit.rs"]
+#[allow(dead_code, reason = "the result oracle uses the rest")]
+mod resultkit;
+
+use std::io::Write as _;
+
+use pscale_exec::scalar::eval::Env;
+use pscale_sql::cache::{CacheKey, PlanCache};
+use pscale_sql::plan::PlanSettings;
+use pscale_sql::{Catalog, Settings};
+use refeval::{Failure, Tables};
+use resultkit::{TextRow, execute, sorted, text};
+
+fn env() -> Env<'static> {
+    Env {
+        params: &[],
+        init: &[],
+        date_style: Default::default(),
+        now: None,
+    }
+}
+
+fn key(catalog: &dyn Catalog) -> CacheKey {
+    CacheKey {
+        database: 1,
+        catalog_version: catalog.version(),
+        search_path: vec!["public".into()],
+        role: 10,
+        row_security: true,
+        standard_conforming_strings: true,
+        plan: PlanSettings::default(),
+    }
+}
+
+/// Rows, then each table's rows, as text (`NaN` compares equal to itself there).
+type Outcome = Result<(Vec<TextRow>, Vec<Vec<TextRow>>), String>;
+
+fn as_text(tables: &Tables) -> Vec<Vec<TextRow>> {
+    tables.values().map(|rows| text(rows)).collect()
+}
+
+fn cached(cache: &mut PlanCache, catalog: &dyn Catalog, tables: &Tables, sql: &str) -> Outcome {
+    let mut tables = tables.clone();
+    let hit = cache
+        .plan(catalog, &Settings::default(), &key(catalog), sql, &env())
+        .map_err(|e| e.code.as_str().to_string())?;
+    hit.plan
+        .generic
+        .query
+        .schema()
+        .map_err(|e| format!("invalid plan: {e:?}"))?;
+    let rows = refeval::run(&hit.plan.generic.query, &mut tables, &hit.params)
+        .map_err(|e: Failure| e.code)?;
+    Ok((sorted(text(&rows)), as_text(&tables)))
+}
+
+fn fresh(catalog: &pscale_sql::MemCatalog, tables: &Tables, sql: &str) -> Outcome {
+    let mut tables = tables.clone();
+    let (_, rows) =
+        execute(catalog, &mut tables, sql, &PlanSettings::default()).map_err(|e| e.code)?;
+    Ok((sorted(text(&rows)), as_text(&tables)))
+}
+
+/// `sql` with its literals changed: integers by `step` (zero becomes one), strings by their
+/// last character, fractions to another fraction.
+fn mutate(sql: &str, step: i64) -> String {
+    let s = sql.as_bytes();
+    let mut out = String::with_capacity(sql.len());
+    let mut i = 0;
+    let ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    while i < s.len() {
+        let b = s[i];
+        let prev = i > 0 && ident(s[i - 1]);
+        if b == b'\'' && !prev {
+            let mut j = i + 1;
+            while j < s.len() && !(s[j] == b'\'' && s.get(j + 1) != Some(&b'\'')) {
+                j += if s[j] == b'\'' { 2 } else { 1 };
+            }
+            let inner = &sql[i + 1..j.min(s.len())];
+            let changed = match inner.chars().last() {
+                Some(c) if c.is_ascii_digit() => {
+                    let d = (c as u8 - b'0' + 1) % 10;
+                    format!("{}{d}", &inner[..inner.len() - 1])
+                }
+                Some(_) | None => format!("{inner}{}", if step > 0 { "x" } else { "" }),
+            };
+            out.push('\'');
+            out.push_str(&changed);
+            out.push('\'');
+            i = j + 1;
+        } else if b.is_ascii_digit() && !prev {
+            let mut j = i;
+            while j < s.len() && (s[j].is_ascii_digit() || s[j] == b'.') {
+                j += 1;
+            }
+            let lit = &sql[i..j];
+            if lit.contains('.') {
+                out.push_str(if step > 0 { "2.5" } else { "0.25" });
+            } else if let Ok(v) = lit.parse::<i64>() {
+                let n = if v == 0 { 1 } else { v.saturating_add(step) };
+                out.push_str(&n.to_string());
+            } else {
+                out.push_str(lit);
+            }
+            i = j;
+        } else {
+            out.push(b as char);
+            i += 1;
+        }
+    }
+    out
+}
+
+#[test]
+fn mutated_literals_answer_as_fresh_plans() {
+    let (c, base) = resultkit::base();
+    let mut cache = PlanCache::new(64 << 20);
+    let (mut checked, mut mutated, mut failures) = (0usize, 0usize, Vec::new());
+    for case in &c.cases {
+        let sql = case["sql"].as_str().unwrap_or_default();
+        let theirs = fresh(&c.catalog, &base, sql);
+        if matches!(&theirs, Err(code) if code == "0A000") {
+            continue;
+        }
+        checked += 1;
+        let ours = cached(&mut cache, &c.catalog, &base, sql);
+        if ours != theirs {
+            failures.push(format!(
+                "{sql}\n    cached {:?}\n    fresh {:?}",
+                ours.map(|o| o.0),
+                theirs.map(|o| o.0)
+            ));
+        }
+        for step in [1, -1] {
+            let m = mutate(sql, step);
+            if m == sql {
+                continue;
+            }
+            mutated += 1;
+            let theirs = fresh(&c.catalog, &base, &m);
+            let ours = cached(&mut cache, &c.catalog, &base, &m);
+            if ours != theirs {
+                failures.push(format!(
+                    "{m}\n    cached {:?}\n    fresh {:?}",
+                    ours.map(|o| o.0),
+                    theirs.map(|o| o.0)
+                ));
+            }
+        }
+    }
+    let (hits, misses) = cache.stats();
+    let summary = format!(
+        "plan cache: {checked} statements, {mutated} mutations, {hits} hits, {misses} misses, {} failed",
+        failures.len()
+    );
+    let _ = writeln!(std::io::stderr(), "{summary}");
+    assert!(failures.is_empty(), "{summary}:\n{}", failures.join("\n"));
+    assert!(
+        hits as usize * 3 >= mutated,
+        "{summary}: too few normalised hits"
+    );
+}

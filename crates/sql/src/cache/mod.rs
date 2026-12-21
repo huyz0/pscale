@@ -1,0 +1,381 @@
+//! The plan cache (OQ-52): plans generic over their literals, found first by the statement's
+//! exact text and then by its text with the literals normalised to their value classes, under
+//! a key of everything else a plan depends on. Bounded in bytes; one cache serves one database.
+
+mod scan;
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use pscale_exec::scalar::eval::Env;
+use pscale_exec::types::Datum;
+
+use crate::bind::Settings;
+use crate::catalog::Catalog;
+use crate::error::SqlResult;
+use crate::ir::Value;
+use crate::plan::{Generic, PlanSettings, plan_generic};
+use crate::{Bound, OutputColumn, bind_sql};
+use scan::{Class, Scan, Template};
+
+/// Everything besides the text that a plan depends on: no lookup returns an entry built under
+/// another key.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CacheKey {
+    /// The database.
+    pub database: u64,
+    /// The catalog version the plan was built under.
+    pub catalog_version: u64,
+    /// `search_path`, schemas in order.
+    pub search_path: Vec<String>,
+    /// The role names resolve and permissions check as.
+    pub role: u64,
+    /// `row_security`.
+    pub row_security: bool,
+    /// `standard_conforming_strings`.
+    pub standard_conforming_strings: bool,
+    /// The planner settings.
+    pub plan: PlanSettings,
+}
+
+impl CacheKey {
+    fn hash(&self) -> u64 {
+        let mut h = 0xcbf2_9ce4_8422_2325_u64;
+        let mut eat = |bytes: &[u8]| {
+            for &b in bytes {
+                h = (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
+            }
+        };
+        eat(&self.database.to_le_bytes());
+        eat(&self.catalog_version.to_le_bytes());
+        eat(&self.role.to_le_bytes());
+        for s in &self.search_path {
+            eat(s.as_bytes());
+            eat(&[0]);
+        }
+        eat(&[
+            u8::from(self.row_security),
+            u8::from(self.standard_conforming_strings),
+            u8::from(self.plan.indexscan),
+            u8::from(self.plan.seqscan),
+            u8::from(self.plan.hashjoin),
+            u8::from(self.plan.nestloop),
+        ]);
+        h
+    }
+}
+
+/// A cached statement: its plan, generic over its slots, and what describe reports.
+#[derive(Debug)]
+pub struct Cached {
+    /// The plan and its slots.
+    pub generic: Generic,
+    /// The result columns.
+    pub columns: Vec<OutputColumn>,
+}
+
+/// A lookup's answer: the statement's plan and its slot values, converted for this execution.
+pub struct Hit {
+    /// The plan.
+    pub plan: Arc<Cached>,
+    /// The parameters to run it with: the statement's own (none for a simple query) and then
+    /// one per slot.
+    pub params: Vec<Datum>,
+}
+
+/// A template-tier entry's normal form: the template, each slot's literal index, and the
+/// pinned literals' indices and texts.
+type Normalised = (Template, Vec<usize>, Vec<(usize, String)>);
+
+struct Entry {
+    key: CacheKey,
+    plan: Arc<Cached>,
+    /// The text it was planned from, and its slot values there.
+    text: String,
+    values: Vec<Value>,
+    /// The normalised text, when every slot is a literal the scanner found: for each slot,
+    /// the index of its literal; literals that are not slots are pinned to their text.
+    template: Option<Normalised>,
+    bytes: usize,
+    used: bool,
+}
+
+/// A byte-bounded plan cache for one database.
+pub struct PlanCache {
+    budget: usize,
+    held: usize,
+    next: u64,
+    entries: BTreeMap<u64, Entry>,
+    by_text: BTreeMap<u64, Vec<u64>>,
+    by_template: BTreeMap<u64, Vec<u64>>,
+    hand: u64,
+    hits: u64,
+    misses: u64,
+}
+
+fn text_hash(text: &str, key: u64) -> u64 {
+    let mut h = key;
+    for &b in text.as_bytes() {
+        h = (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h
+}
+
+/// A literal's value as the binder reads it.
+fn value(text: &str, class: Class) -> Value {
+    match class {
+        Class::Int4 | Class::Int8 => text
+            .parse()
+            .map_or_else(|_| Value::Numeric(text.into()), Value::Int),
+        Class::Numeric => Value::Numeric(text.into()),
+        Class::Str => Value::Str(scan::unquote(text)),
+    }
+}
+
+impl PlanCache {
+    /// An empty cache holding at most `budget` bytes of plans.
+    pub fn new(budget: usize) -> PlanCache {
+        PlanCache {
+            budget,
+            held: 0,
+            next: 0,
+            entries: BTreeMap::new(),
+            by_text: BTreeMap::new(),
+            by_template: BTreeMap::new(),
+            hand: 0,
+            hits: 0,
+            misses: 0,
+        }
+    }
+
+    /// Bytes held.
+    pub fn held(&self) -> usize {
+        self.held
+    }
+
+    /// Entries held.
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Whether the cache holds nothing.
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// Lookups answered and missed so far.
+    pub fn stats(&self) -> (u64, u64) {
+        (self.hits, self.misses)
+    }
+
+    /// The plan for `text` under `key`, from the cache or planned and cached, with its
+    /// parameters converted under `env` (`env.params` are ignored: a simple query has none).
+    pub fn plan(
+        &mut self,
+        catalog: &dyn Catalog,
+        settings: &Settings,
+        key: &CacheKey,
+        text: &str,
+        env: &Env<'_>,
+    ) -> SqlResult<Hit> {
+        if key.catalog_version != catalog.version()
+            || key.search_path != settings.search_path
+            || key.standard_conforming_strings != settings.standard_conforming_strings
+        {
+            return Err(crate::SqlError::internal(
+                "the cache key disagrees with the session",
+            ));
+        }
+        let kh = key.hash();
+        if let Some(hit) = self.lookup(key, kh, text, env) {
+            self.hits += 1;
+            return hit;
+        }
+        self.misses += 1;
+        let bound = bind_sql(catalog, settings, text, &[])?;
+        let (cached, values) = prepare(bound, &key.plan)?;
+        let params = convert(&cached, &values, env)?;
+        let plan = Arc::new(cached);
+        self.insert(key.clone(), kh, text, Arc::clone(&plan), values);
+        Ok(Hit { plan, params })
+    }
+
+    fn lookup(
+        &mut self,
+        key: &CacheKey,
+        kh: u64,
+        text: &str,
+        env: &Env<'_>,
+    ) -> Option<SqlResult<Hit>> {
+        let th = text_hash(text, kh);
+        if let Some(ids) = self.by_text.get(&th) {
+            for id in ids {
+                let e = self.entries.get_mut(id)?;
+                if e.text == text && e.key == *key {
+                    e.used = true;
+                    let plan = Arc::clone(&e.plan);
+                    return Some(convert(&plan, &e.values, env).map(|params| Hit { plan, params }));
+                }
+            }
+        }
+        let scan = scan::scan(text)?;
+        let ids = self.by_template.get(&(scan.hash ^ kh))?;
+        for id in ids {
+            let e = self.entries.get_mut(id)?;
+            let Some((template, slot_lits, pinned)) = &e.template else {
+                continue;
+            };
+            if e.key != *key || !scan::matches(text, &scan, template) {
+                continue;
+            }
+            let lits = scan.lits();
+            let lit_text = |i: usize| &text[lits[i].start as usize..lits[i].end as usize];
+            if pinned.iter().any(|(i, t)| lit_text(*i) != t) {
+                continue;
+            }
+            e.used = true;
+            let plan = Arc::clone(&e.plan);
+            let values: Vec<Value> = slot_lits
+                .iter()
+                .map(|&i| value(lit_text(i), lits[i].class))
+                .collect();
+            return Some(convert(&plan, &values, env).map(|params| Hit { plan, params }));
+        }
+        None
+    }
+
+    fn insert(
+        &mut self,
+        key: CacheKey,
+        kh: u64,
+        text: &str,
+        plan: Arc<Cached>,
+        values: Vec<Value>,
+    ) {
+        let template = scan::scan(text).and_then(|s| normalise(text, &s, &plan));
+        let bytes = text.len()
+            + std::mem::size_of::<Entry>()
+            + template.as_ref().map_or(0, |(t, s, p)| {
+                t.bytes() + s.len() * 8 + p.iter().map(|(_, s)| s.len() + 32).sum::<usize>()
+            })
+            + plan_bytes(&plan);
+        if bytes > self.budget {
+            return;
+        }
+        while self.held + bytes > self.budget && !self.entries.is_empty() {
+            self.evict_one();
+        }
+        let id = self.next;
+        self.next += 1;
+        self.by_text
+            .entry(text_hash(text, kh))
+            .or_default()
+            .push(id);
+        if let Some(s) = scan::scan(text)
+            && template.is_some()
+        {
+            self.by_template.entry(s.hash ^ kh).or_default().push(id);
+        }
+        self.held += bytes;
+        self.entries.insert(
+            id,
+            Entry {
+                key,
+                plan,
+                text: text.to_string(),
+                values,
+                template,
+                bytes,
+                used: false,
+            },
+        );
+    }
+
+    /// Evicts one entry by the clock: the first after the hand not used since the hand passed.
+    fn evict_one(&mut self) {
+        loop {
+            let id = match self.entries.range(self.hand..).next() {
+                Some((&id, _)) => id,
+                None => match self.entries.keys().next() {
+                    Some(&id) => id,
+                    None => return,
+                },
+            };
+            self.hand = id + 1;
+            let e = self.entries.get_mut(&id).expect("listed");
+            if e.used {
+                e.used = false;
+                continue;
+            }
+            let e = self.entries.remove(&id).expect("listed");
+            self.held -= e.bytes;
+            let kh = e.key.hash();
+            unlist(&mut self.by_text, text_hash(&e.text, kh), id);
+            if let Some(s) = scan::scan(&e.text) {
+                unlist(&mut self.by_template, s.hash ^ kh, id);
+            }
+            return;
+        }
+    }
+}
+
+fn unlist(map: &mut BTreeMap<u64, Vec<u64>>, h: u64, id: u64) {
+    if let Some(v) = map.get_mut(&h) {
+        v.retain(|x| *x != id);
+        if v.is_empty() {
+            map.remove(&h);
+        }
+    }
+}
+
+/// A rough size of a plan: its debug rendering's length, which grows with its nodes and
+/// expressions.
+fn plan_bytes(plan: &Cached) -> usize {
+    format!("{:?}", plan.generic.query).len()
+}
+
+/// The plan for `bound`, generic over its slots, and the slot values in its text.
+fn prepare(bound: Bound, settings: &PlanSettings) -> SqlResult<(Cached, Vec<Value>)> {
+    let columns = bound.columns().into_iter().cloned().collect();
+    let generic = plan_generic(bound, settings)?;
+    let values = generic.slots.iter().map(|s| s.value.clone()).collect();
+    Ok((Cached { generic, columns }, values))
+}
+
+/// `values` converted to the plan's slot types under `env`.
+fn convert(plan: &Cached, values: &[Value], env: &Env<'_>) -> SqlResult<Vec<Datum>> {
+    plan.generic
+        .slots
+        .iter()
+        .zip(values)
+        .map(|(s, v)| s.datum(v, env))
+        .collect()
+}
+
+/// The template tier's entry for `text`: every slot must start at a literal the scanner found
+/// with the value the binder read; the scanner's other literals are pinned.
+fn normalise(text: &str, scan: &Scan, plan: &Cached) -> Option<Normalised> {
+    let lits = scan.lits();
+    let mut slot_lits = Vec::with_capacity(plan.generic.slots.len());
+    for s in &plan.generic.slots {
+        let i = lits.iter().position(|l| l.start == s.loc)?;
+        let l = lits[i];
+        if value(&text[l.start as usize..l.end as usize], l.class) != s.value {
+            return None;
+        }
+        slot_lits.push(i);
+    }
+    let pinned = (0..lits.len())
+        .filter(|i| !slot_lits.contains(i))
+        .map(|i| {
+            (
+                i,
+                text[lits[i].start as usize..lits[i].end as usize].to_string(),
+            )
+        })
+        .collect();
+    Some((Template::new(text, scan), slot_lits, pinned))
+}
+
+#[cfg(test)]
+mod tests;
