@@ -67,6 +67,47 @@ fn a_node_without_a_leader_starts_a_recovery() {
 }
 
 #[test]
+fn windows_in_flight_together_all_apply_and_none_is_dropped() {
+    let (mut n, mut h) = leader();
+    for r in [b"a", b"b", b"c"] {
+        n.submit(&mut h, G, 10, r).unwrap();
+        n.close_windows(&mut h);
+    }
+    assert_eq!(h.proposed.len(), 3);
+    settle(&mut n, &mut h);
+    assert_eq!(h.applied.len(), 3);
+    assert!(h.dropped.is_empty(), "{:?}", h.dropped);
+}
+
+#[test]
+fn an_own_window_after_a_config_entry_applies_and_is_not_dropped() {
+    let (mut a, mut ha, mut b, mut hb) = pair();
+    a.change_membership(&mut ha, G, BTreeSet::from([1]), BTreeSet::new())
+        .unwrap();
+    a.config_read(
+        &mut ha,
+        G,
+        Default::default(),
+        pscale_blob::Version::new("1"),
+    );
+    let Some(ConfigRequest::Cas { origin, .. }) = ha.config.pop() else {
+        panic!("the leader writes the record first");
+    };
+    a.cas_done(&mut ha, G, origin, Some(pscale_blob::Version::new("2")));
+    // The joint entry is in the log, not committed; the window goes after it.
+    let joint = a.raft(G).unwrap().last_index();
+    a.submit(&mut ha, G, 10, b"w").unwrap();
+    a.close_windows(&mut ha);
+    assert_eq!(ha.proposed[0].2, joint + 1);
+    for _ in 0..5 {
+        exchange(&mut a, &mut ha, &mut b, &mut hb);
+        a.tick(&mut ha);
+    }
+    assert!(ha.dropped.is_empty(), "{:?}", ha.dropped);
+    assert_eq!(ha.applied.len(), 1);
+}
+
+#[test]
 fn a_full_window_closes_at_its_byte_bound() {
     let (mut n, mut h) = leader();
     let big = vec![1u8; Settings::default().window_bytes];
@@ -388,19 +429,32 @@ fn a_window_overwritten_by_a_later_leader_is_dropped() {
     h.sent.clear();
     let (_, t, i) = h.proposed[0];
     let new = lead(&mut ns, &[old]);
-    let (n, h) = &mut ns[new];
-    n.submit(h, G, 20, b"kept").unwrap();
-    n.close_windows(h);
-    route(&mut ns, &[old]);
-    // The old leader rejoins: its entry at `i` is replaced, and the window is dropped.
+    // The old leader rejoins: the new leader's first entry replaces its entry at `i`, and
+    // the window is dropped as that entry commits, before any later one.
     for _ in 0..300 {
         for (n, h) in ns.iter_mut() {
             n.tick(h);
         }
         route(&mut ns, &[]);
     }
+    let last = ns[old].0.raft(G).unwrap().commit();
+    assert_eq!(last, i, "nothing past the overwriting entry committed yet");
+    assert_eq!(
+        ns[old].1.dropped,
+        [(0, Dropped::Overwritten)],
+        "entry ({t}, {i})"
+    );
+    let (n, h) = &mut ns[new];
+    n.submit(h, G, 20, b"kept").unwrap();
+    n.close_windows(h);
+    for _ in 0..50 {
+        for (n, h) in ns.iter_mut() {
+            n.tick(h);
+        }
+        route(&mut ns, &[]);
+    }
     let h = &ns[old].1;
-    assert_eq!(h.dropped, [(0, Dropped::Overwritten)], "entry ({t}, {i})");
+    assert_eq!(h.dropped.len(), 1);
     assert!(h.applied.iter().all(|r| &r.3[..] != b"lost"));
     assert!(h.applied.iter().any(|r| &r.3[..] == b"kept"));
 }

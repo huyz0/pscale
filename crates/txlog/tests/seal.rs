@@ -222,6 +222,19 @@ fn unknown_keys_and_malformed_payloads_are_refused() {
 }
 
 #[test]
+fn a_segment_of_exactly_its_overhead_is_read_and_its_tag_checked() {
+    // No records and no body: the smallest segment, which goes on to authentication.
+    let mut p = vec![VERSION, 0, 0, 0, 1];
+    p.extend_from_slice(&10u64.to_be_bytes());
+    p.extend_from_slice(&[0; 4 + 4 + 12 + 16]);
+    let mut s = sealer();
+    assert_eq!(
+        open(&mut s, 7, 3, 42, &p),
+        Err(SealError::Auth { segment: 0 })
+    );
+}
+
+#[test]
 fn a_revoked_databases_segment_is_skipped_and_the_rest_opens() {
     let mut s = sealer();
     let p = seal(&mut s, 7, 3, 42);
