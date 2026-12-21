@@ -1304,3 +1304,5 @@ select x from (values (1), (3)) l (x) left join (values (2), (3)) r (x) using (x
 select b, count(*) from t group by b having exists (select 1 from u where x = b) order by b
 --# rows
 select b from t group by b having not exists (select 1 from u where z = b) order by b
+--# rows
+select a from t where b not between 20 and 10 order by a

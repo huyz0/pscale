@@ -721,3 +721,7 @@ select (select y.bb from t x) from t y
 select (select x.bb from w x) from t x
 --# describe
 select q.p, count(*) from (select 1 as x, 2 as y) q (p, r) group by q.r
+--# describe
+select distinct on (a) a, a from t order by 2
+--# describe
+select distinct on (a + 0) a + 0, a + 0 from t order by 2

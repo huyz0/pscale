@@ -84,14 +84,10 @@ impl Binder<'_> {
                     location(n),
                 ));
             }
-            let matches =
-                |a: usize, b: usize| a == b || self.same(&targets[a].expr, &targets[b].expr);
-            let skipped = order
-                .iter()
-                .any(|k| !on.iter().any(|&(d, _)| matches(d, k.0)));
-            let unmatched = on
-                .iter()
-                .find(|&&(d, _)| !order.iter().any(|k| matches(d, k.0)));
+            // Postgres matches select-list entries, not equal expressions: an ORDER BY
+            // position naming a second copy of the DISTINCT ON expression does not match.
+            let skipped = order.iter().any(|k| !on.iter().any(|&(d, _)| d == k.0));
+            let unmatched = on.iter().find(|&&(d, _)| !order.iter().any(|k| d == k.0));
             if skipped && let Some(&(_, loc)) = unmatched {
                 return Err(self.err_at(
                     SqlState::INVALID_COLUMN_REFERENCE,
