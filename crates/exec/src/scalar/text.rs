@@ -99,22 +99,60 @@ pub fn parse_int(s: &str, kind: TypeKind) -> Result<i64> {
 
 /// `strtod`'s hexadecimal form: `0x` digits, an optional `.` and fraction
 /// digits, an optional binary exponent `p[+-]n`; sign already removed.
+/// The first 15 significant hex digits (60 bits) are kept with a sticky
+/// bit for the rest, so the one conversion to `f64` rounds once.
 fn parse_hex_float(h: &str) -> Option<f64> {
     let (mant, exp) = match h.find(['p', 'P']) {
-        Some(i) => (&h[..i], h[i + 1..].parse::<i32>().ok()?),
+        Some(i) => {
+            let t = &h[i + 1..];
+            let (neg, d) = match t.as_bytes().first() {
+                Some(b'-') => (true, &t[1..]),
+                Some(b'+') => (false, &t[1..]),
+                _ => (false, t),
+            };
+            if d.is_empty() || !d.bytes().all(|c| c.is_ascii_digit()) {
+                return None;
+            }
+            let mag = d
+                .bytes()
+                .fold(0i64, |a, c| (a * 10 + i64::from(c - b'0')).min(1 << 40));
+            (&h[..i], if neg { -mag } else { mag })
+        }
         None => (h, 0),
     };
     let (int, frac) = mant.split_once('.').unwrap_or((mant, ""));
     if int.is_empty() && frac.is_empty() {
         return None;
     }
-    let mut v = 0f64;
-    for c in int.chars().chain(frac.chars()) {
-        v = v * 16.0 + f64::from(c.to_digit(16)?);
+    let (mut m, mut kept, mut sticky, mut shift) = (0u64, 0, false, exp);
+    for (c, in_frac) in int
+        .chars()
+        .map(|c| (c, false))
+        .chain(frac.chars().map(|c| (c, true)))
+    {
+        let d = u64::from(c.to_digit(16)?);
+        if m == 0 && d == 0 {
+            if in_frac {
+                shift -= 4;
+            }
+            continue;
+        }
+        if kept < 15 {
+            m = m * 16 + d;
+            kept += 1;
+            if in_frac {
+                shift -= 4;
+            }
+        } else {
+            sticky |= d != 0;
+            if !in_frac {
+                shift += 4;
+            }
+        }
     }
-    let shift = i64::from(exp) - 4 * frac.len() as i64;
-    // Scaled in steps, each exact while the result stays normal.
+    let v = (m | u64::from(sticky)) as f64;
     let mut k = shift.clamp(-3000, 3000) as i32;
+    let mut v = v;
     while k != 0 {
         let step = k.clamp(-1000, 1000);
         v *= 2f64.powi(step);

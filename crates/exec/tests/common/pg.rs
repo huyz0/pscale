@@ -1,7 +1,6 @@
 //! Runs SQL on a real Postgres 17 through `psql`, the oracle's only
 //! dependency: no driver, no crypto crate.
 
-use std::io::Write;
 use std::process::{Command, Stdio};
 
 /// The connection string in `PSCALE_PG17` (for example
@@ -14,7 +13,13 @@ pub fn conninfo() -> Option<String> {
 /// nulls shown as `\N`.
 pub fn run(conn: &str, script: &str) -> String {
     let psql = std::env::var("PSCALE_PSQL").unwrap_or_else(|_| "psql".into());
-    let mut child = Command::new(psql)
+    // The script goes in a file: written to psql's stdin, a large output
+    // can fill its pipe before the script is read, and both sides wait.
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let file = std::env::temp_dir().join(format!("pscale-oracle-{}-{n}.sql", std::process::id()));
+    std::fs::write(&file, script).expect("script written");
+    let child = Command::new(psql)
         .args([
             "-X",
             "-q",
@@ -26,19 +31,16 @@ pub fn run(conn: &str, script: &str) -> String {
             "null=\\N",
             "-d",
             conn,
+            "-f",
         ])
-        .stdin(Stdio::piped())
+        .arg(&file)
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .expect("psql runs");
-    child
-        .stdin
-        .take()
-        .expect("stdin")
-        .write_all(script.as_bytes())
-        .expect("script written");
     let out = child.wait_with_output().expect("psql finishes");
+    let _ = std::fs::remove_file(&file);
     assert!(
         out.status.success(),
         "psql failed: {}",

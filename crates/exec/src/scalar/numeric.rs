@@ -116,9 +116,28 @@ pub fn mul(a: Numeric, b: Numeric) -> Result<Numeric> {
             }
         });
     }
-    let scale = checked_scale(i32::from(a.scale) + i32::from(b.scale))?;
     let m = a.mantissa.checked_mul(b.mantissa).ok_or_else(overflow)?;
-    Ok(Numeric { mantissa: m, scale })
+    let scale = i32::from(a.scale) + i32::from(b.scale);
+    // Postgres caps the product's scale at its largest display scale and
+    // rounds the rest away (half away from zero), as `numeric_mul` does.
+    let excess = scale - DSCALE_MAX;
+    if excess <= 0 {
+        return Ok(Numeric {
+            mantissa: m,
+            scale: scale as u16,
+        });
+    }
+    let mantissa = if excess > 38 {
+        0
+    } else {
+        let d = 10i128.pow(excess as u32);
+        let (q, r) = (m / d, m % d);
+        q + if r.abs() * 2 >= d { m.signum() } else { 0 }
+    };
+    Ok(Numeric {
+        mantissa,
+        scale: DSCALE_MAX as u16,
+    })
 }
 
 /// The base-10000 weight of the first nonzero digit group and that group,
@@ -388,7 +407,32 @@ pub fn parse(s: &str) -> Result<Numeric> {
     }
     let (mant, exp) = match body.find(['e', 'E']) {
         Some(i) => {
-            let e: i32 = body[i + 1..].parse().map_err(|_| bad())?;
+            // Underscores between digits, as in the mantissa; an exponent
+            // too large for any numeric saturates and overflows below.
+            let t = &body[i + 1..];
+            let (eneg, digits) = match t.as_bytes().first() {
+                Some(b'-') => (true, &t[1..]),
+                Some(b'+') => (false, &t[1..]),
+                _ => (false, t),
+            };
+            let d = digits.as_bytes();
+            let ok = !d.is_empty()
+                && d.iter().enumerate().all(|(k, &c)| {
+                    c.is_ascii_digit()
+                        || (c == b'_'
+                            && k > 0
+                            && d[k - 1].is_ascii_digit()
+                            && d.get(k + 1).is_some_and(u8::is_ascii_digit))
+                });
+            if !ok {
+                return Err(bad());
+            }
+            let mag = d.iter().filter(|c| c.is_ascii_digit()).fold(0i32, |a, &c| {
+                (a.saturating_mul(10))
+                    .saturating_add(i32::from(c - b'0'))
+                    .min(1_000_000)
+            });
+            let e = if eneg { -mag } else { mag };
             (&body[..i], e)
         }
         None => (body, 0),
@@ -417,6 +461,14 @@ pub fn parse(s: &str) -> Result<Numeric> {
             .checked_mul(10)
             .and_then(|m| m.checked_add(i128::from(b - b'0')))
             .ok_or_else(overflow)?;
+    }
+    if m == 0 && exp > 0 {
+        // Zero with any positive exponent is plain zero (scale cannot go
+        // below 0), however large the exponent.
+        return Ok(Numeric {
+            mantissa: 0,
+            scale: (frac.bytes().filter(|b| *b != b'_').count() as i32 - exp).max(0) as u16,
+        });
     }
     let frac_len = frac.bytes().filter(|b| *b != b'_').count() as i32;
     let scale = frac_len - exp;

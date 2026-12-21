@@ -117,6 +117,11 @@ fn cases() -> Vec<Expr> {
         "0xg",
         "0x",
         "+0XAp-2",
+        "0x1.00000000000008000001p0",
+        "0x1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000p-396",
+        "0x1p99999999999",
+        "0x1p-99999999999",
+        "0x0.0000000000000000000001p88",
     ];
     for s in floats {
         out.push(cast(text(s), SqlType::FLOAT8));
@@ -152,6 +157,10 @@ fn cases() -> Vec<Expr> {
         "0e-16384",
         "0e-65535",
         "1e-20",
+        "1_0e1_0",
+        "1e1__0",
+        "0e100000",
+        "1e-100000",
     ];
     for s in numerics {
         out.push(cast(text(s), SqlType::NUMERIC));
@@ -337,6 +346,9 @@ fn cases() -> Vec<Expr> {
     ] {
         out.push(f(a).binary(op, f(b)));
     }
+    out.push(num("1e-10000").binary(BinaryOp::Mul, num("1e-10000")));
+    out.push(num("1.5e-8192").binary(BinaryOp::Mul, num("1e-8192")));
+    out.push(num("-2.5e-8192").binary(BinaryOp::Mul, num("1e-8192")));
     for (k, a, op, b) in [
         (SqlType::INT2, "32767", BinaryOp::Add, "1"),
         (SqlType::INT2, "-32768", BinaryOp::Div, "-1"),

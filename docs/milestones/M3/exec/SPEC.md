@@ -124,8 +124,10 @@ report ns per value and allocations per batch: 0 per value.
 - Postgres orders a scan's top-level `WHERE` conditions by cost (`order_qual_clauses`), so
   `10/x > 1 AND x <> 0` filters a zero `x` without an error while the same `AND` in a select list
   raises `22012`. The executor runs an `AND`'s arms in the order given; the planner orders them
-  as Postgres does (SQL part), and the fuzzer (M3.63) runs `WHERE` predicates as well as
+  as Postgres does (SQL part), and the fuzzer (M3.63) will run `WHERE` predicates as well as
   projections.
+- `numeric` input reads decimal forms only; Postgres 16+ also reads `0x`, `0o` and `0b` integers
+  as numeric (`'0x1F'::numeric` is 31). Refused with `22P02` until added.
 - Cloud-host timings vary up to 40% (SST track); every number is provisional, run at least three
   times, and reported with its spread.
 

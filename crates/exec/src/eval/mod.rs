@@ -100,7 +100,9 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
                 _ => generic::per_row(e, SqlType::BOOL, batch, sel, env)?,
             }
         }
-        Expr::Cast { arg, to } if to.kind == crate::types::TypeKind::Text => {
+        Expr::Cast { arg, to }
+            if to.kind == crate::types::TypeKind::Text && arg_kind(arg, batch)?.is_integer() =>
+        {
             match eval(arg, batch, sel, env)? {
                 Val::Col(c) => match text::int_to_text(&c, batch.len)? {
                     Some(v) => v,
@@ -112,13 +114,19 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
         Expr::Unary {
             op: UnaryOp::Neg,
             arg,
-        } => match eval(arg, batch, sel, env)? {
-            Val::Col(c) => match arith::neg(&c, batch.len, sel)? {
-                Some(v) => v,
-                None => generic::per_row(e, ty()?, batch, sel, env)?,
-            },
-            Val::Const(d, t) => Val::Const(if d.is_null() { d } else { ops::neg(&d)? }, t),
-        },
+        } if {
+            let k = arg_kind(arg, batch)?;
+            k.is_integer() || k == crate::types::TypeKind::Float8
+        } =>
+        {
+            match eval(arg, batch, sel, env)? {
+                Val::Col(c) => match arith::neg(&c, batch.len, sel)? {
+                    Some(v) => v,
+                    None => generic::per_row(e, ty()?, batch, sel, env)?,
+                },
+                Val::Const(d, t) => Val::Const(if d.is_null() { d } else { ops::neg(&d)? }, t),
+            }
+        }
         Expr::And(args) => logic::and_or(args, true, batch, sel, env)?,
         Expr::Or(args) => logic::and_or(args, false, batch, sel, env)?,
         Expr::Unary { op, arg } if *op != UnaryOp::Neg => {
@@ -182,6 +190,14 @@ fn select_true(v: &[u8], sel: Sel<'_>, out: &mut Vec<u32>) {
             out.truncate(k);
         }
     }
+}
+
+/// The kind of a sub-expression, to choose a kernel before evaluating it.
+fn arg_kind(arg: &Expr, batch: &Batch) -> Result<crate::types::TypeKind> {
+    Ok(match arg {
+        Expr::Column(i) => batch.columns[*i].ty.kind,
+        _ => arg.ty(&schema_of(batch))?.kind,
+    })
 }
 
 /// The batch's columns as a schema, for typing.
