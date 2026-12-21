@@ -115,6 +115,7 @@ fn ours(t: &Table, keys: &[Expr], aggs: &[AggExpr]) -> (String, String) {
     let cx = Context {
         env: Env::default(),
         source: &src,
+        interrupt: None,
     };
     let rows = build(&plan, &budget).and_then(|mut op| collect(op.as_mut(), &cx));
     match rows {

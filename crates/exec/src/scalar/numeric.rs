@@ -345,12 +345,10 @@ pub fn cmp(a: Numeric, b: Numeric) -> Ordering {
     let scale = a.scale.max(b.scale);
     match (widen(a, scale), widen(b, scale)) {
         (Ok(x), Ok(y)) => x.cmp(&y),
-        // A side too large to widen is the larger in magnitude.
-        _ => {
-            let fa = to_f64(a);
-            let fb = to_f64(b);
-            fa.partial_cmp(&fb).unwrap_or(Ordering::Equal)
-        }
+        // The side of the smaller scale does not fit at the other's, which is as it was: it is
+        // the larger in magnitude, and its sign decides.
+        (Err(_), _) => a.mantissa.cmp(&0),
+        (_, Err(_)) => 0.cmp(&b.mantissa),
     }
 }
 

@@ -8,7 +8,7 @@ use super::ops::table;
 use crate::error::Result;
 use crate::expr::{BinaryOp, Expr};
 use crate::memory::MemoryBudget;
-use crate::ops::{Context, Join, SeqScan, collect};
+use crate::ops::{Access, Context, Join, Scan, collect};
 use crate::plan::{JoinKind, PhysicalPlan, TableRef};
 use crate::scalar::eval::{Env, eval_row};
 use crate::scalar::ops;
@@ -172,6 +172,7 @@ fn joins_equal_the_nested_loop_model() {
             let cx = Context {
                 env: Env::default(),
                 source: &src,
+                interrupt: None,
             };
             for (name, plan) in [("hash", &hash), ("nested", &nested)] {
                 let mut op = crate::ops::build(plan, &budget).unwrap();
@@ -179,14 +180,16 @@ fn joins_equal_the_nested_loop_model() {
                 assert_eq!(got, want, "seed {seed} {kind:?} {name} {ty}");
             }
             let colliding = Join::new(
-                Box::new(SeqScan::new(
+                Box::new(Scan::new(
                     lt.clone(),
+                    Access::All,
                     vec![0, 1],
                     None,
                     hash.children()[0].schema().unwrap(),
                 )),
-                Box::new(SeqScan::new(
+                Box::new(Scan::new(
                     rt.clone(),
+                    Access::All,
                     vec![0, 1],
                     None,
                     hash.children()[1].schema().unwrap(),
@@ -198,7 +201,7 @@ fn joins_equal_the_nested_loop_model() {
                 &budget,
             )
             .with_hash_mask(3);
-            let mut op: Box<dyn crate::ops::Operator<'_>> = Box::new(colliding);
+            let mut op: Box<dyn crate::ops::Operator> = Box::new(colliding);
             let got = sorted(collect(op.as_mut(), &cx).unwrap());
             assert_eq!(got, want, "seed {seed} {kind:?} colliding {ty}");
         }
@@ -245,6 +248,7 @@ fn a_semi_join_stops_at_its_first_kept_pair() {
         let cx = Context {
             env: Env::default(),
             source: &src,
+            interrupt: None,
         };
         let mut op = crate::ops::build(&plan, &budget).unwrap();
         let got = collect(op.as_mut(), &cx);
@@ -277,6 +281,7 @@ fn a_join_build_past_its_budget_is_refused() {
     let cx = Context {
         env: Env::default(),
         source: &src,
+        interrupt: None,
     };
     for (limit, ok) in [(256 * 1024, false), (64 << 20, true)] {
         let budget = MemoryBudget::new(limit);
@@ -305,6 +310,7 @@ fn an_empty_side_leaves_the_other_unread() {
     let cx = Context {
         env: Env::default(),
         source: &src,
+        interrupt: None,
     };
     let budget = MemoryBudget::new(1 << 20);
     let run = |left: &TableRef, right: &TableRef, kind, lkey: Expr, rkey: Expr| {
@@ -379,6 +385,7 @@ fn a_nested_loop_reads_its_left_side_whole() {
     let cx = Context {
         env: Env::default(),
         source: &src,
+        interrupt: None,
     };
     let go = |p: &PhysicalPlan| {
         crate::ops::build(p, &budget).and_then(|mut op| collect(op.as_mut(), &cx))
@@ -461,6 +468,7 @@ fn a_failing_left_row_waits_for_the_rows_before_it() {
     let cx = Context {
         env: Env::default(),
         source: &src,
+        interrupt: None,
     };
     for (kind, keys, residual, first) in cases {
         let join = PhysicalPlan::HashJoin {

@@ -329,7 +329,11 @@ impl Db {
                     src.insert(t, rows)?;
                 }
                 let budget = MemoryBudget::new(64 << 20);
-                let cx = Context { env, source: &src };
+                let cx = Context {
+                    env,
+                    source: &src,
+                    interrupt: None,
+                };
                 let mut op = build(&plan, &budget).map_err(Stop::from)?;
                 let rows = collect(op.as_mut(), &cx)?;
                 let show = |d: &Datum| {

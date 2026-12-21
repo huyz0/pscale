@@ -13,3 +13,4 @@ crates/txlog/benches/txlog.rs  benchmarks the production seal path, ModuleAead
 crates/txn/benches/replica.rs  benchmarks the commit path with the production seal, ModuleAead
 crates/store/tests/threads.rs  runs sessions as tasks on a multi-threaded Tokio runtime: shared flushes and wakes across threads exist only there
 crates/store/benches/store.rs  benchmarks the commit path with the production seal, ModuleAead
+crates/exec/src/tests/run.rs  a session cancels a query from another thread while a semi join is inside one call; only a second thread can

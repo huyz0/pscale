@@ -45,6 +45,7 @@ pub(super) fn run(
     let cx = Context {
         env: Env::default(),
         source: src,
+        interrupt: None,
     };
     let mut op = build(plan, budget)?;
     collect(op.as_mut(), &cx)

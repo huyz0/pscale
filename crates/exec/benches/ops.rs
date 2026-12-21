@@ -24,6 +24,7 @@ fn drain(plan: &PhysicalPlan, src: &MemSource, out: &mut Batch) -> usize {
     let cx = Context {
         env: Env::default(),
         source: src,
+        interrupt: None,
     };
     let mut op = build(plan, &budget).unwrap();
     let mut n = 0;

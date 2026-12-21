@@ -11,7 +11,9 @@ mod plan;
 mod plan_sql;
 mod query;
 mod row;
+mod run;
 mod scalar;
+mod scan;
 mod shapes;
 mod sort;
 
