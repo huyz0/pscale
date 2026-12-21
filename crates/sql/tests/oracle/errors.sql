@@ -701,3 +701,23 @@ select t.b, t.a from t group by t.b
 select * from w group by a
 --# describe
 select 1, w.* from w group by a
+--# describe
+select t.zz from t, (select 1 as zz) longname
+--# describe
+select t.zz from t, (select 1 as zz) lo
+--# describe
+select * from t full join generate_series(1, t.a) s on true
+--# describe
+select * from t right join generate_series(1, a) s on true
+--# describe
+select * from t full join generate_series(1, zz) s on true
+--# describe
+select * from t full join generate_series(1, nosuch.a) s on true
+--# describe
+select (select x.bb from t x) from t x
+--# describe
+select (select y.bb from t x) from t y
+--# describe
+select (select x.bb from w x) from t x
+--# describe
+select q.p, count(*) from (select 1 as x, 2 as y) q (p, r) group by q.r

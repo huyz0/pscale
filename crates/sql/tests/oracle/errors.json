@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "d74a71d7406cb0e5e9d6a8cc10323cd53ecda9d7a62f3cc56b7db0ab996e6d50", "cases": [
+{"server_version": 170012, "corpus_sha256": "a3dca5c5e4be56c95bea1924420b8b7b88ec98f45b367b206388cf640733999f", "cases": [
 {"mode": "describe", "sql": "select nope from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
 {"mode": "describe", "sql": "select t.nope from t", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 8}},
 {"mode": "describe", "sql": "select a from nope", "error": {"code": "42P01", "message": "relation \"nope\" does not exist", "position": 15}},
@@ -345,5 +345,15 @@
 {"mode": "describe", "sql": "select column1, count(*) from (values (1, 2)) group by column2", "error": {"code": "42803", "message": "column \"unnamed_subquery.column1\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 8}},
 {"mode": "describe", "sql": "select t.b, t.a from t group by t.b", "error": {"code": "42803", "message": "column \"t.a\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 13}},
 {"mode": "describe", "sql": "select * from w group by a", "error": {"code": "42803", "message": "column \"w.b\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 8}},
-{"mode": "describe", "sql": "select 1, w.* from w group by a", "error": {"code": "42803", "message": "column \"w.b\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 11}}
+{"mode": "describe", "sql": "select 1, w.* from w group by a", "error": {"code": "42803", "message": "column \"w.b\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 11}},
+{"mode": "describe", "sql": "select t.zz from t, (select 1 as zz) longname", "error": {"code": "42703", "message": "column t.zz does not exist", "position": 8}},
+{"mode": "describe", "sql": "select t.zz from t, (select 1 as zz) lo", "error": {"code": "42703", "message": "column t.zz does not exist", "position": 8, "hint": "Perhaps you meant to reference the column \"lo.zz\"."}},
+{"mode": "describe", "sql": "select * from t full join generate_series(1, t.a) s on true", "error": {"code": "42P10", "message": "invalid reference to FROM-clause entry for table \"t\"", "position": 46, "detail": "The combining JOIN type must be INNER or LEFT for a LATERAL reference."}},
+{"mode": "describe", "sql": "select * from t right join generate_series(1, a) s on true", "error": {"code": "42P10", "message": "invalid reference to FROM-clause entry for table \"t\"", "position": 47, "detail": "The combining JOIN type must be INNER or LEFT for a LATERAL reference."}},
+{"mode": "describe", "sql": "select * from t full join generate_series(1, zz) s on true", "error": {"code": "42703", "message": "column \"zz\" does not exist", "position": 46}},
+{"mode": "describe", "sql": "select * from t full join generate_series(1, nosuch.a) s on true", "error": {"code": "42P01", "message": "missing FROM-clause entry for table \"nosuch\"", "position": 46}},
+{"mode": "describe", "sql": "select (select x.bb from t x) from t x", "error": {"code": "42703", "message": "column x.bb does not exist", "position": 16, "hint": "Perhaps you meant to reference the column \"x.b\" or the column \"x.b\"."}},
+{"mode": "describe", "sql": "select (select y.bb from t x) from t y", "error": {"code": "42703", "message": "column y.bb does not exist", "position": 16, "hint": "Perhaps you meant to reference the column \"y.b\"."}},
+{"mode": "describe", "sql": "select (select x.bb from w x) from t x", "error": {"code": "42703", "message": "column x.bb does not exist", "position": 16, "hint": "Perhaps you meant to reference the column \"x.b\" or the column \"x.b\"."}},
+{"mode": "describe", "sql": "select q.p, count(*) from (select 1 as x, 2 as y) q (p, r) group by q.r", "error": {"code": "42803", "message": "column \"q.p\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 8}}
 ]}
