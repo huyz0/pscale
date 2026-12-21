@@ -68,18 +68,23 @@ decisions OQ-10, OQ-12, OQ-35 and OQ-50.
   finish within an election timeout is abandoned.
 - AC-6: Linearizable reads: a ReadIndex read is served only after a quorum confirms the leader
   in its term and the state machine has applied the read index; a lease read only while the
-  lease holds, at most 0.9 s from the heartbeat a quorum acknowledged, scaled by
-  (1 − max drift rate). In the simulator no read returns a value older than one already
-  acknowledged, across leader changes.
+  lease holds, at most 0.9 s from the send time of a heartbeat that a quorum acknowledged,
+  scaled by (1 − max drift rate). In the simulator no read returns a value older than one
+  already acknowledged, across leader changes.
 - AC-7: The promise (rule 3 and the model's first finding): a voter persists its promise of
   epoch e before reporting its log; from then on it refuses appends, votes and pre-votes from
   any epoch below e, and if it led the old configuration it neither appends nor acknowledges.
 - AC-8: Recovery (rules 2, 4, 6): the recoverer needs promises from at least max(3, n − ⌊n/2⌋)
-  voters of the configuration the record names; it chooses the most up-to-date reported log;
-  every participating survivor persists that log before the CAS; the CAS installs the survivors
-  at a term above every reported term; racing recoverers cannot both install; the new leader
-  serves no read until one lease duration has passed since the promises. Fewer than three
-  survivors are never recovered automatically.
+  voters of the record's quorum set (its outgoing set while it names a joint configuration,
+  else its voters); it chooses the most up-to-date reported log; every participating survivor
+  persists that log before the CAS; the CAS installs the survivors at a term above every
+  reported term; racing recoverers cannot both install; the new leader serves no read until
+  one lease duration has passed since the promises. Fewer than three survivors are never
+  recovered automatically. A promise is bound to one recoverer and the record version it read:
+  a survivor takes `adopt` and `install` only from the recoverer it last promised to, never
+  after it has installed that epoch, and once it has adopted it refuses other promises of the
+  same epoch; a recoverer that loses its CAS to a version of the same epoch releases its
+  survivors' promises.
 - AC-9: Bounds: a leader refuses proposals with a backpressure error once its uncommitted log
   passes `txlog.max_uncommitted_bytes` (a setting, 64 MiB default); an append message carries at
   most `txlog.max_append_bytes` (1 MiB); the in-memory log holds only entries above the purge
@@ -109,11 +114,14 @@ decisions OQ-10, OQ-12, OQ-35 and OQ-50.
 - AC-16: The fault matrix in `pscale-sim`, at least 100 seeds per CI run, six voters two per AZ
   on the Tokyo profile: loss, duplication, reordering, asymmetric partitions, crash-restart
   with lost unsynced writes and torn writes, a whole AZ lost, AZ plus one node lost with
-  automatic recovery, a partitioned old leader returning. After every event the model's
-  invariants hold on the simulated state (`AckedAgree`, `AckSurvives`, `LeaderComplete`), and at
-  the end every acknowledged commit is in every live current voter's applied log. Each of
-  the promise, adopting the chosen log and the three-recoverer minimum, turned off by a test
-  switch, makes some seed lose an acknowledged commit: seen red.
+  automatic recovery, racing recoverers sharing survivors, a partitioned old leader returning,
+  and AZ+1 during a membership change in both windows (record joint before the joint entry
+  commits; record new before leaving joint commits). After every event the model's invariants
+  hold on the simulated state (`AckedAgree`, `AckSurvives`, `LeaderComplete`), and at the end
+  every acknowledged commit is in every live current voter's applied log. Each of the promise,
+  adopting the chosen log, the three-recoverer minimum, the promise's binding to one recoverer
+  and counting promises in the outgoing set (switched to the incoming set), turned off by a
+  test switch, makes some seed lose an acknowledged commit: seen red.
 - AC-17: The config record through `pscale-blob`: read with GET and written with `If-Match`
   (create-only for the first); an ambiguous write is read back; a membership change costs 2
   conditional PUTs, a recovery 1 GET and 1 conditional PUT per recoverer, and nothing scales

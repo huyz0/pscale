@@ -1402,12 +1402,25 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
 - **Recovery quorum:** max(3, n − ⌊n/2⌋) promises; a node starts recovery after
   `txlog.recovery_timeout` (a setting, 10 s default) with no leader it can reach and no quorum
   of its own; racing recoverers are settled by the CAS.
+- **Promises are bound:** a promise names its recoverer and the record version it read. The
+  model makes adopt and CAS one atomic step, so it cannot see a losing recoverer's late `adopt`
+  overwrite a survivor the winner already installed, after the new leader committed on it. So a
+  survivor takes `adopt` and `install` only from the recoverer it last promised to and never
+  once it has installed that epoch, and after adopting it refuses other promises of that epoch.
+  A recoverer whose CAS fails against a record of the same epoch (a membership change won)
+  sends its survivors a release, which drops their promise back to their epoch; a newer epoch
+  on the record keeps them fenced, which is safe since the winner's survivors already block
+  every old-configuration quorum. The simulator's racing recoverers share survivors and a test
+  switch removes the binding.
 - **Log store blocks:** each flush pads to a 4 KiB boundary and the next starts on a fresh
   block; a synced block is never written again. Files are 64 MiB; at each new file every group's
   hard state and purge point are written again, so an old file holds nothing a reopen needs once
   every group has purged past it.
 - **Model conformance:** M2 checks the model's invariants after every simulator event and each
-  recovery rule's planted failure; TLC trace validation of simulator traces is M3's.
+  recovery rule's planted failure; TLC trace validation of simulator traces is M3's. The model
+  has no joint configuration, so counting promises in the outgoing set is checked only by the
+  simulator, with AZ+1 in both windows of a change and a switch that counts the incoming set
+  instead; M3 adds the joint configuration to `TxlogRecovery.tla` with that mutant.
 
 **Reopen if:** padding exceeds 25% of log bytes written under the M3 benchmark mix (then a
 ping-pong tail block); recovery after AZ+1 measures above 30 s p99 in M7; or M3's trace
