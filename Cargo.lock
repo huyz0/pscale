@@ -1405,6 +1405,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "pscale-wire"
+version = "0.1.0"
+dependencies = [
+ "criterion 0.8.2",
+ "memchr",
+ "proptest",
+ "pscale-crypto",
+ "stats_alloc",
+ "tokio",
+]
+
+[[package]]
 name = "quick-error"
 version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

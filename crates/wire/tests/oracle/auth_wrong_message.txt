@@ -1,0 +1,5 @@
+> StartupMessage 3.0 user=postgres database=postgres
+< AuthenticationSASL SCRAM-SHA-256
+> Query "SELECT 1"
+< ErrorResponse S=FATAL | C=08P01 | M=expected SASL response, got message type 81
+< (closed)

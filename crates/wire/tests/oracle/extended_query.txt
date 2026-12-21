@@ -1,0 +1,102 @@
+> StartupMessage 3.0 user=postgres database=postgres
+< AuthenticationSASL SCRAM-SHA-256
+< AuthenticationSASLContinue
+< AuthenticationSASLFinal
+< AuthenticationOk
+< ParameterStatus in_hot_standby=off
+< ParameterStatus integer_datetimes=on
+< ParameterStatus TimeZone=Etc/UTC
+< ParameterStatus IntervalStyle=postgres
+< ParameterStatus is_superuser=on
+< ParameterStatus application_name=
+< ParameterStatus default_transaction_read_only=off
+< ParameterStatus scram_iterations=4096
+< ParameterStatus DateStyle=ISO, MDY
+< ParameterStatus standard_conforming_strings=on
+< ParameterStatus session_authorization=postgres
+< ParameterStatus client_encoding=UTF8
+< ParameterStatus server_version=17.9
+< ParameterStatus server_encoding=UTF8
+< BackendKeyData
+< ReadyForQuery I
+> Parse "s1" "SELECT $1::int4 AS v" [23]
+> Describe S "s1"
+> Bind "" "s1" formats=[0] params=[Some([52, 50])] results=[1]
+> Describe P ""
+> Execute "" 0
+> Sync
+< ParseComplete
+< ParameterDescription [23]
+< RowDescription [v:0:0:23:4:-1:0]
+< BindComplete
+< RowDescription [v:0:0:23:4:-1:1]
+< DataRow [x'0000002a']
+< CommandComplete SELECT 1
+< ReadyForQuery I
+> Parse "" "SELECT 1" []
+> Bind "" "" formats=[] params=[] results=[]
+> Describe P ""
+> Execute "" 0
+> Parse "" "SELECT 2" []
+> Bind "" "" formats=[] params=[] results=[]
+> Execute "" 0
+> Sync
+< ParseComplete
+< BindComplete
+< RowDescription [?column?:0:0:23:4:-1:0]
+< DataRow ["1"]
+< CommandComplete SELECT 1
+< ParseComplete
+< BindComplete
+< DataRow ["2"]
+< CommandComplete SELECT 1
+< ReadyForQuery I
+> Parse "" "" []
+> Bind "" "" formats=[] params=[] results=[]
+> Describe P ""
+> Execute "" 0
+> Sync
+< ParseComplete
+< BindComplete
+< NoData
+< EmptyQueryResponse
+< ReadyForQuery I
+> Parse "" "BEGIN" []
+> Describe S ""
+> Bind "" "" formats=[] params=[] results=[]
+> Execute "" 0
+> Sync
+< ParseComplete
+< ParameterDescription []
+< NoData
+< BindComplete
+< CommandComplete BEGIN
+< ReadyForQuery T
+> Parse "" "COMMIT" []
+> Bind "" "" formats=[] params=[] results=[]
+> Execute "" 0
+> Sync
+< ParseComplete
+< BindComplete
+< CommandComplete COMMIT
+< ReadyForQuery I
+> Bind "" "s1" formats=[1] params=[Some([0, 0, 0, 7])] results=[]
+> Execute "" 0
+> Bind "" "s1" formats=[] params=[None] results=[]
+> Execute "" 0
+> Close S "s1"
+> Close P ""
+> Sync
+< BindComplete
+< DataRow ["7"]
+< CommandComplete SELECT 1
+< BindComplete
+< DataRow [NULL]
+< CommandComplete SELECT 1
+< CloseComplete
+< CloseComplete
+< ReadyForQuery I
+> Bind "" "s1" formats=[] params=[None] results=[]
+> Sync
+< ErrorResponse S=ERROR | C=26000 | M=prepared statement "s1" does not exist
+< ReadyForQuery I

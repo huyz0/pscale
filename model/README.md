@@ -10,6 +10,7 @@ that reason.
 |---|---|---|
 | `TxlogRecovery.tla` (checked through `MC_TxlogRecovery.tla`, which adds node symmetry) | one txlog group, six voters, majority commit, and the S3-fenced recovery after AZ+1 ([AZ safety](../docs/design/az-safety-and-reliability.md) §2, OQ-12). Invariant `NoLostAck`: no two acknowledged commits at one index, every one held by a live voter of the current configuration, and every one held by any current leader of a later term. Two configurations: `TxlogRaft.cfg` (Raft alone) and `TxlogRecovery.cfg` (loss and recovery) | Raft, each breaking `AckedAgree` (two different commits acknowledged at one index): `CurrentTermCommit` (ack an old-term entry by count), `WeakQuorum` (commit on 3 of 6). Recovery, each breaking `AckSurvives` (an acknowledged commit no current voter holds): `WeakQuorum`, `UsePromise`, `MinRecoverers` = 2, `AdoptBest` |
 | `BucketHandover.tla` | a bucket moving from group X to group Y by `bucket_close`, fold, manifest CAS and `bucket_open` (OQ-2). Invariants `NoLostAck`, `NoWriteBelowRead` and `WriteOrder` (Y commits above every commit X acknowledged) | `RejectAfterClose` and `FoldBeforeMove` break `NoLostAck`, `UseTsFloor` breaks `NoWriteBelowRead`, `FloorCoversWrites` breaks `WriteOrder` |
+| `WireExtended.tla` | a pipelined extended-query exchange with errors, as pscale-wire and Postgres 17's `PostgresMain` run it (OQ-51): the client sends up to six `Parse`, `Bind`, `Execute` (any may fail) and `Sync` ahead of the replies. Invariants `ReplyOrder` (replies in request order), `OneReadyPerSync` (each `Sync` one `ReadyForQuery`, nothing else one), `NothingAfterError` (nothing acted on between an error and the next `Sync`) and `CommitAtCleanSync` (an `Execute` commits only at its `Sync`, only if its implicit transaction had no error) | `InOrder` breaks `ReplyOrder`, `SkipUntilSync` breaks `NothingAfterError`, `ReadyOnlyAtSync` breaks `OneReadyPerSync`, `AbortOnError` breaks `CommitAtCleanSync` |
 
 ## Bounds, and what they leave out
 
@@ -57,3 +58,7 @@ now rules there; the third was a gap in OQ-2's handover:
    write X had already acknowledged: two buckets' commits then lose their real-time order, and a
    snapshot can see Y's later write without X's earlier one. `bucket_close` now carries the higher
    of the two.
+- **WireExtended:** six messages, each handled as one atomic step. `Describe` and `Close` fail
+  and recover as `Bind` does, and `Flush` sends without changing state, so they are left out, as
+  are named portals and the simple-query path. The oracle transcripts check the same rules
+  against Postgres 17 on concrete conversations; this checks every interleaving of six.
