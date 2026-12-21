@@ -24,7 +24,9 @@ one-voter log node behind one mutex, and a `Txn` is one session's open transacti
   the error. The process restarts and replays.
 - **Bounds:** the engine's: `max_memory_bytes` for committed data and every transaction's buffered
   writes and locks together (`53200`), `max_write_bytes` for one transaction (`54000`). The log's
-  uncommitted bound is raised to hold the largest transaction.
+  uncommitted bound is raised to hold the largest transaction. The log's own copies in memory
+  (Raft's entries until purged, the flush and window buffers) are outside these bounds until the
+  storage path purges applied entries.
 
 The runtime calls `Store::tick` every 10 ms. Not here: more than one node or group, reads below
 the memtable.

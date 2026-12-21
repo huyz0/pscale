@@ -8,7 +8,7 @@ use common::H;
 use pscale_clock::Timestamp;
 use pscale_txn::Isolation::{ReadCommitted, RepeatableRead, Serializable};
 use pscale_txn::LockMode::{NoKeyUpdate, Share, Update};
-use pscale_txn::{Step, TxnError, TxnId, View};
+use pscale_txn::{Settings, Step, TxnError, TxnId, View};
 
 const DONE: Result<Step<()>, TxnError> = Ok(Step::Done(()));
 
@@ -219,4 +219,41 @@ fn the_version_at_a_view_waits_for_a_commit_below_it() {
         h.e.version_at(after, new, b"v"),
         Ok(Step::Done(log.0[0].commit_ts))
     );
+}
+
+#[test]
+fn a_scan_waits_only_for_a_commit_inside_its_range() {
+    let mut h = H::with(Settings::default());
+    let early = h.begin(RepeatableRead);
+    assert_eq!(h.read(early, b"b"), None);
+    let w = h.begin(ReadCommitted);
+    h.write(w, b"b", b"1");
+    h.write(w, b"d", b"2");
+    h.e.commit(w, &mut common::VecLog::default()).unwrap();
+    let late = h.begin(ReadCommitted);
+    let k = |s: &'static str| s.as_bytes();
+    let (inc, exc) = (Bound::Included::<&[u8]>, Bound::Excluded::<&[u8]>);
+    let mut waits = |t, lo, hi| {
+        h.e.scan(t, lo, hi, |_, _| ControlFlow::Continue(()))
+            .unwrap()
+            == Step::Wait(w)
+    };
+    for (lo, hi) in [
+        (inc(k("b")), exc(k("c"))),
+        (exc(k("b")), inc(k("d"))),
+        (inc(k("d")), Bound::Unbounded),
+        (Bound::Unbounded, inc(k("b"))),
+    ] {
+        assert!(waits(late, lo, hi), "{lo:?} {hi:?}");
+        assert!(!waits(early, lo, hi), "its snapshot is older");
+    }
+    for (lo, hi) in [
+        (exc(k("b")), exc(k("d"))),
+        (inc(k("c")), exc(k("d"))),
+        (exc(k("d")), Bound::Unbounded),
+        (Bound::Unbounded, exc(k("b"))),
+        (inc(k("d")), exc(k("b"))),
+    ] {
+        assert!(!waits(late, lo, hi), "{lo:?} {hi:?}");
+    }
 }
