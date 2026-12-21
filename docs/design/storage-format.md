@@ -262,8 +262,9 @@ the stale version, and a skipped block's tombstones would be lost the same way. 
   restore skip unchanged blocks.
 
 **Analytical queries**
-- Large tables get a **columnar replica** later (PAX or Arrow-style column chunks), as TiFlash and
-  AlloyDB's columnar engine do. The stateless compactor builds it from the same SSTs.
+- Tables that opt in get a **columnar replica** of the bottom level in v1.x, as TiFlash and
+  AlloyDB's columnar engine do: column SSTs built by the stateless compactor from the bottom
+  SSTs and merged at read with the row delta ([columnar](columnar.md), OQ-55).
 - v1 keeps row blocks, which OLTP and ORM workloads need.
 
 ## 6. What the NVMe and RAM caches hold

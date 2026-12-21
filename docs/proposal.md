@@ -231,8 +231,8 @@ tool; safety comes from Raft terms and the manifest epoch CAS. Lease rules are i
 - **Budget:** a cold query on an idle database may take at most 3 sequential S3 round trips
   before the first row (directory → bucket manifest → SST footer/index+block). This is R7 and
   pstore's D-34 discipline transplanted: fan-out within a round is free, depth is not.
-- Analytical scans use the same morsel executor over SST blocks; a columnar replica (TiFlash,
-  AlloyDB columnar engine) is a later milestone, not v1.
+- Analytical scans use the same morsel executor over SST blocks; a columnar replica of the
+  bottom level (TiFlash, AlloyDB columnar engine) is v1.x, milestone M8 (OQ-55).
 
 ### 4.4 Metadata without a metadata service
 
@@ -417,6 +417,7 @@ jobs, audit log (BYOK moved to v1, OQ-48). **v2:** event triggers, GiST, a PostG
 | **M5 Density** | 10M databases on a test cluster, mostly idle | idle database requests = 0; empty database ≤ 2 KB; cold first query p99 ≤ 100 ms |
 | **M6 Compatibility tier** | the §9 driver/ORM gate | every listed suite runs in CI with a shrink-only failure list; TPC-H SF1, warm, one core, against Postgres 17 on the same instance: every query ≥ 1×, the 2× goal reported per query (NFR-L7) |
 | **M7 Operations** | branching, PITR, backups, cells, admission control | game days: lose an AZ; lose an AZ then one more node; isolate an AZ; slow an AZ 10×; skew a clock. Zero acked commits lost, write hold ≤ 5 s p99 *(est.)* |
+| **M8 Columnar (v1.x)** | column SSTs for the bottom level, column build job, column scan merged with the row delta, `pscale.columnar` (OQ-55) | FR-L7's checks: row-scan oracle under fuzzing; TPC-H SF10 Q1 and Q6 ≥ 3× the row path per core; storage ≤ 50% of bottom row bytes |
 
 ---
 
