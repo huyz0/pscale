@@ -19,7 +19,7 @@ const MAX_DIGITS: u32 = 38;
 /// is `22003`, and it stays clear of `Numeric::SPECIAL`.
 const DSCALE_MAX: i32 = 0x3FFF;
 
-fn checked_scale(scale: i32) -> Result<u16> {
+pub(super) fn checked_scale(scale: i32) -> Result<u16> {
     if !(0..=DSCALE_MAX).contains(&scale) {
         return Err(overflow());
     }
@@ -33,7 +33,7 @@ pub(crate) fn overflow() -> ExecError {
     )
 }
 
-fn pow10(n: u32) -> Result<i128> {
+pub(super) fn pow10(n: u32) -> Result<i128> {
     10i128.checked_pow(n).ok_or_else(overflow)
 }
 
@@ -379,114 +379,4 @@ pub fn from_f64(v: f64) -> Result<Numeric> {
     Ok(normalize(n))
 }
 
-/// Parses `numeric_in`'s decimal syntax: optional sign, digits with an
-/// optional point, an optional exponent, surrounding whitespace.
-pub fn parse(s: &str) -> Result<Numeric> {
-    let bad = || {
-        ExecError::new(
-            SqlState::InvalidTextRepresentation,
-            format!("invalid input syntax for type numeric: \"{s}\""),
-        )
-    };
-    let t = s.trim_matches(|c: char| c.is_ascii_whitespace());
-    let (neg, body) = match t.as_bytes().first() {
-        Some(b'-') => (true, &t[1..]),
-        Some(b'+') => (false, &t[1..]),
-        _ => (false, t),
-    };
-    match body.to_ascii_lowercase().as_str() {
-        "nan" if t.len() == body.len() => return Ok(Numeric::NAN),
-        "infinity" | "inf" => {
-            return Ok(if neg {
-                Numeric::NEG_INFINITY
-            } else {
-                Numeric::INFINITY
-            });
-        }
-        _ => {}
-    }
-    let (mant, exp) = match body.find(['e', 'E']) {
-        Some(i) => {
-            // Underscores between digits, as in the mantissa; an exponent
-            // too large for any numeric saturates and overflows below.
-            let t = &body[i + 1..];
-            let (eneg, digits) = match t.as_bytes().first() {
-                Some(b'-') => (true, &t[1..]),
-                Some(b'+') => (false, &t[1..]),
-                _ => (false, t),
-            };
-            let d = digits.as_bytes();
-            let ok = !d.is_empty()
-                && d.iter().enumerate().all(|(k, &c)| {
-                    c.is_ascii_digit()
-                        || (c == b'_'
-                            && k > 0
-                            && d[k - 1].is_ascii_digit()
-                            && d.get(k + 1).is_some_and(u8::is_ascii_digit))
-                });
-            if !ok {
-                return Err(bad());
-            }
-            let mag = d.iter().filter(|c| c.is_ascii_digit()).fold(0i32, |a, &c| {
-                (a.saturating_mul(10))
-                    .saturating_add(i32::from(c - b'0'))
-                    .min(1_000_000)
-            });
-            let e = if eneg { -mag } else { mag };
-            (&body[..i], e)
-        }
-        None => (body, 0),
-    };
-    let (int, frac) = match mant.find('.') {
-        Some(i) => (&mant[..i], &mant[i + 1..]),
-        None => (mant, ""),
-    };
-    // An underscore only between two digits, as `numeric_in` allows.
-    let digits_ok = |p: &str| {
-        let b = p.as_bytes();
-        b.iter().enumerate().all(|(i, &c)| {
-            c.is_ascii_digit()
-                || (c == b'_'
-                    && i > 0
-                    && b[i - 1].is_ascii_digit()
-                    && b.get(i + 1).is_some_and(u8::is_ascii_digit))
-        })
-    };
-    if (int.is_empty() && frac.is_empty()) || !digits_ok(int) || !digits_ok(frac) {
-        return Err(bad());
-    }
-    let mut m: i128 = 0;
-    for b in int.bytes().chain(frac.bytes()).filter(|b| *b != b'_') {
-        m = m
-            .checked_mul(10)
-            .and_then(|m| m.checked_add(i128::from(b - b'0')))
-            .ok_or_else(overflow)?;
-    }
-    if m == 0 && exp > 0 {
-        // Zero with any positive exponent is plain zero (scale cannot go
-        // below 0), however large the exponent.
-        return Ok(Numeric {
-            mantissa: 0,
-            scale: (frac.bytes().filter(|b| *b != b'_').count() as i32 - exp).max(0) as u16,
-        });
-    }
-    let frac_len = frac.bytes().filter(|b| *b != b'_').count() as i32;
-    let scale = frac_len - exp;
-    let n = if scale >= 0 {
-        Numeric {
-            mantissa: m,
-            scale: checked_scale(scale)?,
-        }
-    } else {
-        Numeric {
-            mantissa: m
-                .checked_mul(pow10((-scale) as u32)?)
-                .ok_or_else(overflow)?,
-            scale: 0,
-        }
-    };
-    Ok(Numeric {
-        mantissa: if neg { -n.mantissa } else { n.mantissa },
-        scale: n.scale,
-    })
-}
+pub use super::numeric_in::parse;

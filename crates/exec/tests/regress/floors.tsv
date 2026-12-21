@@ -1,0 +1,10 @@
+# Statements of each Postgres 17 regression file the harness runs on the
+# executor. A floor only rises: raise it when more statements are ported.
+int2	63
+int4	80
+int8	123
+float8	61
+numeric	120
+boolean	85
+date	167
+strings	38

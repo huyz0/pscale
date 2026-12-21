@@ -1,0 +1,119 @@
+# Accepted differences from Postgres 17's regression output, one per statement:
+# <file>:<statement index><TAB><reason>. The test fails if a listed statement starts
+# to match (remove its line) or an unlisted one differs. Each reason names the work
+# that removes it.
+
+date:18	date output: DateStyle other than ISO (EncodeDateOnly), FR-T6
+date:19	date output: DateStyle other than ISO (EncodeDateOnly), FR-T6
+date:20	date output: DateStyle other than ISO (EncodeDateOnly), FR-T6
+date:23	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:26	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:27	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:28	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:29	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:30	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:31	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:32	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:33	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:34	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:35	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:36	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:37	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:38	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:39	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:40	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:43	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:44	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:45	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:46	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:47	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:48	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:49	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:50	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:51	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:53	date input: DateStyle field order and range checks (DecodeDateTime), FR-T6
+date:54	date input: DateStyle field order and range checks (DecodeDateTime), FR-T6
+date:55	date input: DateStyle field order and range checks (DecodeDateTime), FR-T6
+date:56	date input: DateStyle field order and range checks (DecodeDateTime), FR-T6
+date:57	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:59	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:60	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:61	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:62	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:63	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:64	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:65	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:66	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:68	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:71	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:72	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:73	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:74	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:75	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:76	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:77	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:78	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:79	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:80	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:81	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:82	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:83	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:84	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:85	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:88	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:89	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:90	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:91	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:92	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:93	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:95	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:98	date output: DateStyle other than ISO (EncodeDateOnly), FR-T6
+date:99	date output: DateStyle other than ISO (EncodeDateOnly), FR-T6
+date:100	date output: DateStyle other than ISO (EncodeDateOnly), FR-T6
+date:101	date output: DateStyle other than ISO (EncodeDateOnly), FR-T6
+date:104	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:105	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:106	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:107	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:108	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:109	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:110	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:111	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:113	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:116	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:117	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:118	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:119	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:120	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:121	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:122	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:123	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:124	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:125	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:126	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:127	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:128	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:129	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:130	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:134	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:135	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:136	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:137	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:138	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:140	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:149	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:150	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:151	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:152	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:153	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:154	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:155	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:156	date input: forms beyond ISO and MDY numerics (datetime.c DecodeDateTime), FR-T6
+date:169	date input: special values today/yesterday/tomorrow (datetime.c DecodeSpecial), FR-T6
+date:170	date input: special values today/yesterday/tomorrow (datetime.c DecodeSpecial), FR-T6
+date:171	date input: special values today/yesterday/tomorrow (datetime.c DecodeSpecial), FR-T6
+date:172	date input: special values today/yesterday/tomorrow (datetime.c DecodeSpecial), FR-T6
+date:173	date input: special values today/yesterday/tomorrow (datetime.c DecodeSpecial), FR-T6
+date:174	date input: special values today/yesterday/tomorrow (datetime.c DecodeSpecial), FR-T6
+date:238	date input: special values today/yesterday/tomorrow (datetime.c DecodeSpecial), FR-T6
+date:239	date input: special values today/yesterday/tomorrow (datetime.c DecodeSpecial), FR-T6
