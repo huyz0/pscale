@@ -1,0 +1,537 @@
+create table t (a int primary key, b text, c numeric(10,2), d boolean, e bigint, f float8, g varchar(20), h date, i smallint, j timestamp, k char(5), r real);
+create table u (x int, y text, z numeric, primary key (x, y));
+create table v (id bigint primary key, a int not null, s varchar(10) default 'none', n numeric(6,3));
+create table w (a int, b text, c int);
+create table "Mixed" ("Col" int, other text);
+create schema s2;
+create table s2.t (a int8, q text);
+create index t_b on t (b);
+create index v_a on v (a);
+--# describe
+select nope from t
+--# describe
+select t.nope from t
+--# describe
+select a from nope
+--# describe
+select a from s9.t
+--# describe
+select * from s9.t
+--# describe
+select x from t
+--# describe
+select a from t, w
+--# describe
+select b from t join w on true
+--# describe
+select t.a from t as x
+--# describe
+select a from t where nope = 1
+--# describe
+select a from t order by nope
+--# describe
+select a from t group by nope
+--# describe
+select count(nope) from t
+--# describe
+select a, b from t group by a
+--# describe
+select b, count(*) from t group by a
+--# describe
+select a from t having count(*) > 1
+--# describe
+select a from t where count(*) > 1
+--# describe
+select sum(count(*)) from t
+--# describe
+select a from t group by count(*)
+--# describe
+select sum(a) from t group by 1
+--# describe
+select a from t order by count(*)
+--# describe
+select a, count(*) from t
+--# describe
+select max(a), b from t
+--# describe
+select avg(b) from t
+--# describe
+select sum(b) from t
+--# describe
+select sum(d) from t
+--# describe
+select avg(h) from t
+--# describe
+select bool_and(a) from t
+--# describe
+select a + b from t
+--# describe
+select a + 'x' from t
+--# describe
+select b + 1 from t
+--# describe
+select a = b from t
+--# describe
+select d + 1 from t
+--# describe
+select h + j from t
+--# describe
+select b * g from t
+--# describe
+select - b from t
+--# describe
+select not a from t
+--# describe
+select a from t where a
+--# describe
+select a from t where b
+--# describe
+select a from t where 1
+--# describe
+select a from t where null::int
+--# describe
+select case when a then 1 end from t
+--# describe
+select case when d then 1 else 'x' end from t
+--# describe
+select case when d then a else b end from t
+--# describe
+select case a when 'x' then 1 end from t
+--# describe
+select coalesce(a, b) from t
+--# describe
+select coalesce(a, 'x') from t
+--# describe
+select nullif(a, b) from t
+--# describe
+select a in (b) from t
+--# describe
+select a in ('x') from t
+--# describe
+select a between b and c from t
+--# describe
+select b like 1 from t
+--# describe
+select abs(b) from t
+--# describe
+select abs() from t
+--# describe
+select abs(a, a) from t
+--# describe
+select upper(a) from t
+--# describe
+select nosuchfunc(a) from t
+--# describe
+select length(a) from t
+--# describe
+select round(b) from t
+--# describe
+select sqrt(b) from t
+--# describe
+select substr(b) from t
+--# describe
+select substr(a, 1) from t
+--# describe
+select count(*, a) from t
+--# describe
+select count(a, b) from t
+--# describe
+select sum(a, a) from t
+--# describe
+select a::date from t
+--# describe
+select h::int from t
+--# describe
+select d::int8 from t
+--# describe
+select b::bytea::int from t
+--# describe
+select 'x'::nosuchtype
+--# describe
+select a::nosuchtype from t
+--# describe
+select cast(a as nosuch) from t
+--# describe
+select 1::varchar(0)
+--# describe
+select 1::numeric(1001)
+--# describe
+select 1::numeric(5,6)
+--# describe
+select 1::numeric(0)
+--# describe
+select 1::char(0)
+--# describe
+select $1
+--# describe
+select $1 from t
+--# describe
+select a from t where $1
+--# describe
+select a from t where $1 = $2
+--# describe
+select a from t where a = $1 and b = $1
+--# describe
+select a from t where a = $1 or $1 = b
+--# describe
+select $1 + $2
+--# describe
+select a from t limit 'x'
+--# describe
+select a from t limit a
+--# describe
+select a from t offset b
+--# describe
+select a from t limit count(*)
+--# describe
+select distinct b from t order by a
+--# describe
+select distinct on (b) a, b from t order by a
+--# describe
+select a from t order by 0
+--# describe
+select a from t order by 3
+--# describe
+select a from t group by 5
+--# describe
+select a from t group by 0
+--# describe
+select a, b from t order by 1, 9
+--# describe
+insert into t (nope) values (1)
+--# describe
+insert into t (a, a) values (1, 2)
+--# describe
+insert into t (a) values (1, 2)
+--# describe
+insert into t (a, b) values (1)
+--# describe
+insert into t values (1, 'x', 1, true, 1, 1, 'x', '2024-01-01', 1, '2024-01-01', 'x', 1, 99)
+--# describe
+insert into t (a) values ('x'::text)
+--# describe
+insert into t (a) values (true)
+--# describe
+insert into t (h) values (1)
+--# describe
+insert into t (d) values (1)
+--# describe
+insert into t (a) select b from t
+--# describe
+insert into t (a, b) select 1
+--# describe
+insert into nope values (1)
+--# describe
+insert into t (a) values (1) returning nope
+--# describe
+insert into t (a) values (1) returning count(*)
+--# describe
+insert into v (id, a) values (1)
+--# describe
+update t set nope = 1
+--# describe
+update t set a = 1, a = 2
+--# describe
+update t set a = 'x'::text
+--# describe
+update t set d = 1
+--# describe
+update t set h = a
+--# describe
+update nope set a = 1
+--# describe
+update t set a = 1 where nope
+--# describe
+update t set a = 1 where a
+--# describe
+update t set a = 1 returning nope
+--# describe
+update t set a = count(*)
+--# describe
+update t set a = 1 where count(*) > 1
+--# describe
+update t set t.a = 1
+--# describe
+delete from nope
+--# describe
+delete from t where nope = 1
+--# describe
+delete from t where b
+--# describe
+delete from t returning nope
+--# describe
+delete from t where sum(a) > 1
+--# describe
+select a from t where a in (select x, y from u)
+--# describe
+select a from t where a = (select x, y from u)
+--# describe
+select (select x, y from u)
+--# describe
+select a from t where a in (select y from u)
+--# describe
+select a from t where exists (select nope from u)
+--# describe
+select a from t where b = any (select x from u)
+--# describe
+select a from t where a > all (select y from u)
+--# describe
+select (select nope)
+--# describe
+select * from t join u on nope
+--# describe
+select * from t join u on t.a
+--# describe
+select * from t join u on a = y
+--# describe
+select * from t join w using (nope)
+--# describe
+select * from t join w using (a, a)
+--# describe
+select * from t join u using (x)
+--# describe
+select * from t join v using (a) join w using (a)
+--# describe
+select * from t, t
+--# describe
+select * from t a, u a
+--# describe
+select * from t natural join t
+--# describe
+select * from (select a from t)
+--# describe
+select * from (select a, b from t) s (p, q, r)
+--# describe
+select * from t as x (p, q, r, s, tt, uu, vv, ww, xx, yy, zz, aa, bb)
+--# describe
+select * from (values (1), ('x')) v
+--# describe
+select * from (values (1, 2), (3)) v
+--# describe
+values (1, 2), (3)
+--# describe
+values (1), ('x'::text)
+--# describe
+values (a)
+--# describe
+select 1 from t where a = 1 group by b having a > 1
+--# describe
+select b from t group by b order by a
+--# describe
+select a + 1 from t group by a + 2
+--# describe
+select count(*) from t group by a order by b
+--# describe
+select avg(a) filter (where a) from t
+--# describe
+select count(*) filter (where nope) from t
+--# describe
+select sum(a) filter (where count(*) > 1) from t
+--# describe
+select count(distinct *) from t
+--# describe
+select a from t where a = 1 and b
+--# describe
+select a from t where d and a
+--# describe
+select a from t where not b
+--# describe
+select a from t where a is true
+--# describe
+select a from t where b is unknown
+--# describe
+selec a from t
+--# describe
+select a from t wher a = 1
+--# describe
+select a,, b from t
+--# describe
+select a from t where
+--# describe
+select (a from t
+--# describe
+select a from t)
+--# describe
+select 'unterminated
+--# describe
+select a from t order by
+--# describe
+select * from t join u
+--# describe
+insert into t values
+--# describe
+update t set
+--# describe
+delete t
+--# describe
+select a from t limit 1 limit 2
+--# describe
+select from from t
+--# describe
+select a b c from t
+--# describe
+select 1 +
+--# describe
+select a from t group
+--# describe
+select * from t where a = = 1
+--# describe
+select a::int[ from t
+--# describe
+select 1 order by 1 order by 1
+--# describe
+select a from t where a ==== b
+--# describe
+select a from t where (((((a = 1)))
+--# describe
+select count(*)) from t
+--# describe
+select $0
+--# describe
+select a from t where a = $0
+--# describe
+select 'x'::int
+--# describe
+select '99999999999'::int
+--# describe
+select '2024-13-01'::date
+--# describe
+select 'notadate'::date
+--# describe
+select '2024-01-01 25:00'::timestamp
+--# describe
+select 'maybe'::bool
+--# describe
+select '1.5'::int
+--# describe
+select '70000'::int2
+--# describe
+select 'abc'::numeric
+--# describe
+select a from t where a = 'x'
+--# describe
+select a from t where h = 'yesterday-ish'
+--# describe
+insert into t (a) values ('x')
+--# describe
+insert into t (a, i) values (1, '99999')
+--# describe
+update t set c = 'abc'
+--# describe
+select 1 / 0
+--# describe
+select 1 % 0
+--# describe
+select 2147483647 + 1
+--# describe
+select 'abc'::varchar(2)::text
+--# describe
+select a from t where $1 is null
+--# describe
+select count(*) from t where $1 is not null
+--# describe
+select a from t where $2 = a
+--# describe
+select a from t where a = $1::int and $1 is null
+--# describe
+select b, (select max(x) from u where u.x = t.a) from t group by b
+--# describe
+select (select a) from t group by b
+--# describe
+select a from t where a <-> any (select x from u)
+--# describe
+select a from t where a + any (select x from u)
+--# describe
+select upper(distinct b) from t
+--# describe
+select upper(b) filter (where true) from t
+--# describe
+select upper(b order by b) from t
+--# describe
+select sum(*) from t
+--# describe
+select upper(*) from t
+--# describe
+select count(*) filter (where a) from t
+--# describe
+insert into t (a) values (1) returning sum(a)
+--# describe
+update t set a = default where a = sum(a)
+--# describe
+insert into t (a, b) select 1, 2, 3
+--# describe
+insert into t (a, b) values (1, 2, 3)
+--# describe
+values (1) order by 2
+--# describe
+select a from t join w on t.a = w.a join u using (a)
+--# describe
+select a from t where a in (select x from u where y = $1 and x = $1)
+--# describe
+select max(a, b) from t
+--# describe
+select count(distinct) from t
+--# describe
+select a from t group by a order by count(b, a)
+--# describe
+select * from t where a = (select x from u) and b = (select x from u)
+--# describe
+select * from t join w using (b, nope)
+--# describe
+select 1 from t where a = all (select y from u)
+--# describe
+select coalesce(a, h) from t
+--# describe
+select case when d then h else j end from t
+--# describe
+select case when d then h else 1 end from t
+--# describe
+select nullif(h, 1) from t
+--# describe
+select greatest(a, b) from t
+--# describe
+select a from t where b in (1, 2)
+--# describe
+select a from t where a in (1, 'x')
+--# describe
+select a from t where a between 'x' and 2
+--# describe
+select a from t where a like b
+--# describe
+select a from t where d is true and a
+--# describe
+update t set a = a + 'x'
+--# describe
+insert into t (a, h) values (1, 1)
+--# describe
+insert into v (id, a, n) values (1, 2, 'x'::text)
+--# describe
+delete from t using u where t.a = u.x
+--# describe
+update t set b = 'x' from u where t.a = u.x
+--# describe
+select a from t for update of u
+--# describe
+select * from t, (select a from t) s where a = 1
+--# describe
+select t.a from t, t
+--# describe
+select a from t where a = $1::nosuchtype
+--# describe
+select abs($1)
+--# describe
+select upper($1)
+--# describe
+select a from t limit $1::text
+--# describe
+select * from s2.nope
+--# describe
+insert into s2.nope values (1)
+--# describe
+select * from t natural join (select 1 as a, 'x' as a) s
+--# describe
+select 1 from t group by b having sum(a) > 'x'
+--# describe
+select a from t where exists (select 1 from u group by nope)
+--# describe
+select b, sum(a) over (partition by b) from t group by b

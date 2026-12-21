@@ -3,3 +3,4 @@
 # of this file is the unsafe audit. Adding a line is a reviewed decision (unsafe-code skill).
 crates/sst/tests/alloc.rs  a test-only counting GlobalAlloc that forwards to System: implementing GlobalAlloc has no safe form
 crates/cache/src/pages/arena.rs  hands out disjoint runs of one locked mapping as slices (Send/Sync on the arena, raw slices per run): one mlock and one madvise at start instead of three syscalls and a mapping per decoded block, whose count would pass vm.max_map_count; the invariant is that the free list never hands out a page twice
+crates/sql/src/ffi.rs  FFI into libpg_query (Postgres's own grammar, OQ-52) for the error's cursor position and the parser options pg_query's safe API drops; no safe form exists. The invariant: the C result is read only before it is freed, and freed once

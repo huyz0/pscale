@@ -1,0 +1,227 @@
+//! Postgres 17's catalog rows that name and type resolution read: every type, operator and
+//! cast, and the subset's functions. `scripts/pg-oracle.py catalog` writes them from a real
+//! server into `pgcat/*.tsv`; they are parsed once, at first use.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
+
+use crate::types::Oid;
+
+/// A `pg_type` row.
+#[derive(Debug)]
+pub(crate) struct TypeRow {
+    pub oid: Oid,
+    pub name: &'static str,
+    pub category: u8,
+    pub preferred: bool,
+    /// `typtype`: `b` base, `p` pseudo, `e` enum, `r` range, `m` multirange, `d` domain.
+    pub kind: u8,
+    /// `typelem`: nonzero for an array type.
+    pub elem: Oid,
+}
+
+/// A `pg_operator` row with its function's volatility and strictness.
+#[derive(Debug)]
+pub(crate) struct OpRow {
+    pub oid: Oid,
+    pub name: &'static str,
+    /// `l` for a prefix operator, `b` for a binary one.
+    pub kind: u8,
+    pub left: Oid,
+    pub right: Oid,
+    pub result: Oid,
+    #[expect(
+        dead_code,
+        reason = "read by the planner: folding needs volatility, join reordering the commutator"
+    )]
+    pub proc: Oid,
+    #[expect(
+        dead_code,
+        reason = "read by the planner: folding needs volatility, join reordering the commutator"
+    )]
+    pub commutator: Oid,
+    #[expect(
+        dead_code,
+        reason = "read by the planner: folding needs volatility, join reordering the commutator"
+    )]
+    pub negator: Oid,
+    #[expect(
+        dead_code,
+        reason = "read by the planner: folding needs volatility, join reordering the commutator"
+    )]
+    pub volatility: u8,
+}
+
+/// A `pg_cast` row.
+#[derive(Debug)]
+pub(crate) struct CastRow {
+    pub func: Oid,
+    /// `i` implicit, `a` assignment, `e` explicit.
+    pub context: u8,
+    /// `f` function, `i` input/output, `b` binary.
+    pub method: u8,
+}
+
+/// A `pg_proc` row.
+#[derive(Debug)]
+pub(crate) struct ProcRow {
+    pub oid: Oid,
+    pub name: &'static str,
+    pub args: Vec<Oid>,
+    pub result: Oid,
+    /// `f` function, `a` aggregate, `w` window.
+    pub kind: u8,
+    #[expect(
+        dead_code,
+        reason = "read by the planner: folding needs volatility, join reordering the commutator"
+    )]
+    pub volatility: u8,
+    pub variadic: Oid,
+    pub retset: bool,
+}
+
+/// The parsed tables and their indexes.
+pub(crate) struct PgCatalog {
+    pub types: BTreeMap<Oid, TypeRow>,
+    pub operators: Vec<OpRow>,
+    pub ops_by_name: BTreeMap<&'static str, Vec<usize>>,
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "read by the planner: folding needs volatility, join reordering the commutator"
+        )
+    )]
+    pub op_by_oid: BTreeMap<Oid, usize>,
+    pub casts: BTreeMap<(Oid, Oid), CastRow>,
+    pub procs: Vec<ProcRow>,
+    pub procs_by_name: BTreeMap<&'static str, Vec<usize>>,
+    /// Every `pg_catalog` function name, the subset's and the rest.
+    pub proc_names: BTreeSet<&'static str>,
+    /// Type OIDs by name.
+    pub types_by_name: BTreeMap<&'static str, Oid>,
+}
+
+const TYPES: &str = include_str!("pgcat/types.tsv");
+const OPERATORS: &str = include_str!("pgcat/operators.tsv");
+const CASTS: &str = include_str!("pgcat/casts.tsv");
+const PROCS: &str = include_str!("pgcat/procs.tsv");
+const PROCNAMES: &str = include_str!("pgcat/procnames.tsv");
+
+/// The catalog, parsed on first use.
+pub(crate) fn pg() -> &'static PgCatalog {
+    static PG: OnceLock<PgCatalog> = OnceLock::new();
+    PG.get_or_init(load)
+}
+
+fn rows(text: &'static str) -> impl Iterator<Item = Vec<&'static str>> {
+    text.lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+        .map(|l| l.split('\t').collect())
+}
+
+fn oid(s: &str) -> Oid {
+    s.parse().unwrap_or(0)
+}
+
+fn byte(s: &str) -> u8 {
+    s.as_bytes().first().copied().unwrap_or(b'?')
+}
+
+fn load() -> PgCatalog {
+    let types: BTreeMap<Oid, TypeRow> = rows(TYPES)
+        .map(|r| {
+            let t = TypeRow {
+                oid: oid(r[0]),
+                name: r[1],
+                category: byte(r[2]),
+                preferred: r[3] == "t",
+                kind: byte(r[4]),
+                elem: oid(r[5]),
+            };
+            (t.oid, t)
+        })
+        .collect();
+    let operators: Vec<OpRow> = rows(OPERATORS)
+        .map(|r| OpRow {
+            oid: oid(r[0]),
+            name: r[1],
+            kind: byte(r[2]),
+            left: oid(r[3]),
+            right: oid(r[4]),
+            result: oid(r[5]),
+            proc: oid(r[6]),
+            commutator: oid(r[7]),
+            negator: oid(r[8]),
+            volatility: byte(r[9]),
+        })
+        .collect();
+    let mut ops_by_name: BTreeMap<&'static str, Vec<usize>> = BTreeMap::new();
+    let mut op_by_oid = BTreeMap::new();
+    for (i, o) in operators.iter().enumerate() {
+        ops_by_name.entry(o.name).or_default().push(i);
+        op_by_oid.insert(o.oid, i);
+    }
+    let casts = rows(CASTS)
+        .map(|r| {
+            (
+                (oid(r[0]), oid(r[1])),
+                CastRow {
+                    func: oid(r[2]),
+                    context: byte(r[3]),
+                    method: byte(r[4]),
+                },
+            )
+        })
+        .collect();
+    let procs: Vec<ProcRow> = rows(PROCS)
+        .map(|r| ProcRow {
+            oid: oid(r[0]),
+            name: r[1],
+            args: r[2].split(',').filter(|a| !a.is_empty()).map(oid).collect(),
+            result: oid(r[3]),
+            kind: byte(r[4]),
+            volatility: byte(r[5]),
+            variadic: oid(r[7]),
+            retset: r[8] == "t",
+        })
+        .collect();
+    let mut procs_by_name: BTreeMap<&'static str, Vec<usize>> = BTreeMap::new();
+    for (i, p) in procs.iter().enumerate() {
+        procs_by_name.entry(p.name).or_default().push(i);
+    }
+    let proc_names = rows(PROCNAMES).map(|r| r[0]).collect();
+    let types_by_name = types.values().map(|t: &TypeRow| (t.name, t.oid)).collect();
+    PgCatalog {
+        types_by_name,
+        proc_names,
+        types,
+        operators,
+        ops_by_name,
+        op_by_oid,
+        casts,
+        procs,
+        procs_by_name,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tables_load_and_index() {
+        let pg = pg();
+        assert_eq!(pg.types[&23].name, "int4");
+        assert!(pg.types[&1007].elem == 23, "int4[] is an array of int4");
+        let eq = &pg.ops_by_name["="];
+        assert!(
+            eq.iter()
+                .any(|&i| pg.operators[i].left == 23 && pg.operators[i].right == 23)
+        );
+        assert_eq!(pg.operators[pg.op_by_oid[&96]].name, "=");
+        assert_eq!(pg.casts[&(23, 20)].context, b'i');
+        assert!(pg.procs_by_name["count"].len() >= 2);
+        assert!(pg.procs.iter().all(|p| !p.name.is_empty()));
+    }
+}

@@ -1,0 +1,36 @@
+# pscale-sql
+
+The SQL front of the executor: parse with Postgres 17's own grammar, bind names and types by
+Postgres's rules, describe a statement as Postgres would, and (next) plan it into
+`pscale-exec`'s plan types and cache the plans. Decision: OQ-52. Spec:
+[M3 SQL part](../../docs/milestones/M3/sql/SPEC.md).
+
+## What is here
+
+| Module | Holds |
+|---|---|
+| `ffi` | the one call into libpg_query that keeps the error position and takes `standard_conforming_strings` |
+| `parse` | `parse`: SQL text to `pg_query`'s protobuf statements, grammar errors as `42601` with Postgres's message and position |
+| `pgcat` | Postgres 17's `pg_type`, `pg_operator`, `pg_cast` and `pg_proc` rows, recorded by `scripts/pg-oracle.py catalog` into `src/pgcat/*.tsv` |
+| `types` | type OIDs, names as `format_type` prints them, type-name resolution and `typmod` input |
+| `resolve` | `func_select_candidate`, `oper`, `can_coerce_type`, `find_coercion_pathway`, `select_common_type` over those rows |
+| `catalog` | the `Catalog` trait the binder reads tables through; `MemCatalog` for tests and benches |
+| `ddl` | `MemCatalog::apply_ddl`: `CREATE TABLE` and `CREATE INDEX` into a `MemCatalog` |
+| `bind` | parse analysis: scopes, columns, operators, functions, aggregates, subqueries, `SELECT`, `VALUES`, `INSERT`, `UPDATE`, `DELETE`, parameter type inference |
+| `ir` | the bound form: typed expressions over column ids and a logical `Rel` plan |
+| `error` | `SqlError` with SQLSTATE, Postgres's primary message, position, detail and hint |
+
+## The oracle
+
+`tests/oracle/*.sql` are corpora; `scripts/pg-oracle.py record` runs each against a real
+Postgres 17 (`scripts/pg17-build.sh` builds and starts one) and writes the `.json` fixture beside it,
+with the corpus hash, so `cargo test` needs no Postgres and a corpus edited without
+re-recording fails. `tests/oracle.rs` compares describe output, errors, operator resolution and
+the depth limits. `tests/oracle/differences.toml` lists every feature the subset refuses with
+`0A000`. `tests/robustness.rs` binds 212,000 mutated statements and asserts none panics.
+
+## Stack
+
+Parsing and binding recurse once per nesting level. A thread that parses needs
+`STACK_BYTES` (64 MiB of address space, measured optimised); the executor pool's threads
+provide it.

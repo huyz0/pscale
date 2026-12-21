@@ -1,0 +1,769 @@
+create table t (a int primary key, b text, c numeric(10,2), d boolean, e bigint, f float8, g varchar(20), h date, i smallint, j timestamp, k char(5), r real);
+create table u (x int, y text, z numeric, primary key (x, y));
+create table v (id bigint primary key, a int not null, s varchar(10) default 'none', n numeric(6,3));
+create table w (a int, b text, c int);
+create table "Mixed" ("Col" int, other text);
+create schema s2;
+create table s2.t (a int8, q text);
+create index t_b on t (b);
+create index v_a on v (a);
+--# describe
+select * from t
+--# describe
+select a, b from t
+--# describe
+select t.a, t.* from t
+--# describe
+select a as x, b as "Y", c from t
+--# describe
+select 1
+--# describe
+select 1, 2.5, 'x', null, true, false
+--# describe
+select 2147483647, 2147483648, 9223372036854775807, 9223372036854775808
+--# describe
+select 1e5, 1.0e-3, .5, 5., 0.0
+--# describe
+select -1, -2147483648, - 2.5, +3
+--# describe
+select 'abc'::text, 'abc'::varchar, 'abc'::varchar(2), 'abc'::char(2), 'abc'::bpchar
+--# describe
+select '1'::int, '1'::int2, '1'::int8, '1'::numeric, '1'::numeric(5,2), '1'::float4, '1'::float8
+--# describe
+select '2024-01-02'::date, '2024-01-02 03:04:05'::timestamp, 'true'::bool
+--# describe
+select cast('1' as integer), cast(1 as text), cast(2.5 as int), cast(a as numeric(4,1)) from t
+--# describe
+select a::text, c::int, f::numeric, b::varchar(3), g::text, i::int8, e::int2, k::text from t
+--# describe
+select a + 1, a - e, a * c, a / f, a % 2, e + i, i + i, c + f, r + f, r + c from t
+--# describe
+select a = 1, a < e, c > f, b = g, g = k, b < 'x', h = '2024-01-01', j > h from t
+--# describe
+select b || g, b || a, a || b, g || g, k || k, b || null from t
+--# describe
+select a + null, null + a, null::int + null, b || 'x' from t
+--# describe
+select abs(a), abs(c), abs(f), abs(i), abs(e), abs(r) from t
+--# describe
+select round(c), round(c, 1), round(f), round(a), trunc(c), trunc(f), floor(c), ceil(f), ceiling(a) from t
+--# describe
+select sqrt(f), sqrt(c), sqrt(a), power(a, 2), power(c, 2), mod(a, 3), mod(e, a), sign(c), div(c, 2) from t
+--# describe
+select lower(b), upper(g), length(b), length(k), char_length(g), octet_length(b) from t
+--# describe
+select substr(b, 2), substr(b, 2, 3), substring(b from 2 for 3), substring(b, 1, 2) from t
+--# describe
+select btrim(b), ltrim(b, 'x'), rtrim(g), replace(b, 'a', 'b'), strpos(b, 'a'), left(b, 2), right(g, 1) from t
+--# describe
+select repeat(b, 2), reverse(g), starts_with(b, 'a'), initcap(b), lpad(b, 5), rpad(g, 3, '*') from t
+--# describe
+select split_part(b, ',', 1), translate(b, 'ab', 'cd'), ascii(b), chr(65), concat(a, b, c), concat_ws(',', a, b) from t
+--# describe
+select gcd(a, 4), lcm(e, 2), trim_scale(c), scale(c), pi(), degrees(f), radians(f), exp(f), ln(c), log10(f), cbrt(f) from t
+--# describe
+select coalesce(a, e), coalesce(b, 'x'), coalesce(null, 1), coalesce(c, a, f), coalesce(g, b) from t
+--# describe
+select nullif(a, 1), nullif(b, g), nullif(c, 0), nullif(1, 2.5) from t
+--# describe
+select case when a > 1 then 'x' else 'y' end, case a when 1 then 1.5 when 2 then 2 end from t
+--# describe
+select case when d then a else e end, case when d then g else b end, case when d then null end from t
+--# describe
+select case when d then 1 else null end, case b when 'x' then true else false end from t
+--# describe
+select a is null, b is not null, d is true, d is not false, d is unknown, a is distinct from e from t
+--# describe
+select a in (1, 2, 3), b in ('x', 'y'), a not in (1, e), c in (1, 2.5), g in (b, 'z') from t
+--# describe
+select a between 1 and 10, c not between 0 and a, b between 'a' and 'z', a between symmetric 5 and 1 from t
+--# describe
+select b like 'a%', b not like '%x', b ilike 'A%', g like 'x', k like 'a%' from t
+--# describe
+select not d, d and a > 1, d or b = 'x', not (a = 1 or e = 2) from t
+--# describe
+select count(*) from t
+--# describe
+select count(*), count(a), count(distinct b), sum(a), sum(e), sum(i), sum(c), sum(f), sum(r) from t
+--# describe
+select avg(a), avg(e), avg(i), avg(c), avg(f), avg(r) from t
+--# describe
+select min(a), max(b), min(c), max(h), min(j), max(g), min(k), max(f) from t
+--# describe
+select bool_and(d), bool_or(d), every(d), string_agg(b, ',') from t
+--# describe
+select count(*) filter (where a > 1), sum(a) filter (where d) from t
+--# describe
+select b, count(*) from t group by b
+--# describe
+select b, g, sum(c) from t group by b, g having sum(c) > 0
+--# describe
+select b as bb, count(*) from t group by bb
+--# describe
+select b, count(*) from t group by 1 order by 2 desc
+--# describe
+select a, b, c from t group by a
+--# describe
+select a + 1 from t group by a + 1
+--# describe
+select count(*) from t having count(*) > 1
+--# describe
+select 1 from t having true
+--# describe
+select distinct b from t
+--# describe
+select distinct b, g from t order by b
+--# describe
+select distinct on (b) b, a from t order by b, a
+--# describe
+select a from t order by b
+--# describe
+select a, b from t order by 1, 2 desc nulls first
+--# describe
+select a from t order by a + 1 desc
+--# describe
+select a as z from t order by z
+--# describe
+select a from t limit 10
+--# describe
+select a from t limit 10 offset 5
+--# describe
+select a from t offset 3
+--# describe
+select a from t limit null
+--# describe
+select a from t limit all
+--# describe
+select a from t limit 2.5
+--# describe
+select * from t, u
+--# describe
+select * from t join u on t.a = u.x
+--# describe
+select * from t left join u on t.a = u.x
+--# describe
+select * from t right join u on t.a = u.x
+--# describe
+select * from t full join u on t.a = u.x
+--# describe
+select * from t cross join v
+--# describe
+select * from t join w using (a)
+--# describe
+select * from t join w using (a, b)
+--# describe
+select * from t natural join w
+--# describe
+select a, b from t natural join w
+--# describe
+select t.a, w.a from t join w using (a)
+--# describe
+select * from t left join w using (a)
+--# describe
+select * from t as x join t as y on x.a = y.e
+--# describe
+select x.a, y.b from t x, t y where x.a = y.a
+--# describe
+select * from t join u on a = x join v on v.a = t.a
+--# describe
+select * from (select a, b from t) as s
+--# describe
+select * from (select a, b from t) as s (p, q)
+--# describe
+select * from t as tt (p, q)
+--# describe
+select p, q, c from t as tt (p, q)
+--# describe
+select * from (values (1, 'a'), (2, 'b')) as v (n, m)
+--# describe
+select * from (values (1), (2.5)) as v
+--# describe
+select * from (values (1, null), (null, 'x')) v
+--# describe
+values (1, 2), (3, 4)
+--# describe
+values (1), (2.5), (null)
+--# describe
+values ('a'), ('b')
+--# describe
+values (1, 'x')
+--# describe
+select * from s2.t
+--# describe
+select a, q from s2.t
+--# describe
+select "Col", other from "Mixed"
+--# describe
+select * from "Mixed"
+--# describe
+select "Mixed"."Col" from "Mixed"
+--# describe
+select exists (select 1 from u)
+--# describe
+select a from t where exists (select 1 from u where u.x = t.a)
+--# describe
+select a from t where a in (select x from u)
+--# describe
+select a from t where a not in (select x from u)
+--# describe
+select a from t where e in (select x from u)
+--# describe
+select a, (select max(x) from u) from t
+--# describe
+select (select b from t limit 1)
+--# describe
+select a, (select count(*) from u where u.x = t.a) as n from t
+--# describe
+select a from t where a > any (select x from u)
+--# describe
+select a from t where a = all (select x from u)
+--# describe
+select a from t where b = any (select y from u)
+--# describe
+select (select 1) + 1
+--# describe
+select a from t where a = $1
+--# describe
+select a from t where a = $1 and b = $2
+--# describe
+select $1::int
+--# describe
+select $1::text, $2::numeric(5,2)
+--# describe
+select a + $1 from t
+--# describe
+select b || $1 from t
+--# describe
+select a from t where c > $1
+--# describe
+select a from t where e = $1
+--# describe
+select a from t where f < $1
+--# describe
+select a from t where h = $1
+--# describe
+select a from t where j >= $1
+--# describe
+select a from t where g = $1
+--# describe
+select a from t where k = $1
+--# describe
+select a from t where d = $1
+--# describe
+select a from t where d and $1
+--# describe
+select a from t limit $1
+--# describe
+select a from t limit $1 offset $2
+--# describe
+select a from t where a in ($1, $2)
+--# describe
+select a from t where a between $1 and $2
+--# describe
+select a from t where b like $1
+--# describe
+select coalesce(a, $1) from t
+--# describe
+select case when $1 then 1 else 2 end
+--# describe
+select a from t where $1 = a and $1 = e
+--# describe
+select $1 = a from t
+--# describe
+select abs($1::int)
+--# describe
+select a from t where a = $1 + 1
+--# describe
+select a from t where c = $1 * 2
+--# describe
+select count(*) from t where a > $1
+--# describe
+insert into t values (1)
+--# describe
+insert into t (a, b) values (1, 'x')
+--# describe
+insert into t (a, b) values (1, 'x') returning *
+--# describe
+insert into t (a, b) values (1, 'x') returning a, b as bb, c + 1
+--# describe
+insert into t values ($1, $2, $3)
+--# describe
+insert into t (a, c) values ($1, $2)
+--# describe
+insert into t (a, g) values ($1, $2)
+--# describe
+insert into t (a, k) values (1, 'abcdefg')
+--# describe
+insert into t (a, c) values (1, 1.234)
+--# describe
+insert into t (a, e) values (1, 2), (2, 3)
+--# describe
+insert into t (a) select x from u
+--# describe
+insert into t (a, b) select x, y from u returning a
+--# describe
+insert into v (id, a) values (1, 2) returning *
+--# describe
+insert into v (id, a, s) values (1, 2, default) returning s
+--# describe
+insert into v values (1, 2, default, default) returning n
+--# describe
+insert into v (id, a) values (1, 2.7) returning a
+--# describe
+insert into v (id, a) values ($1, $2) returning id
+--# describe
+insert into t (a, d) values (1, 'true')
+--# describe
+insert into t (a, h) values (1, '2024-01-01')
+--# describe
+insert into t (a, j) values (1, '2024-01-01 00:00')
+--# describe
+update t set b = 'x'
+--# describe
+update t set b = 'x' where a = 1
+--# describe
+update t set b = $1 where a = $2
+--# describe
+update t set c = c + 1 returning c
+--# describe
+update t set c = 1.555 where a = 1 returning c
+--# describe
+update t set a = a + 1, e = e * 2 where d returning a, e, b
+--# describe
+update t set g = b where a = 1 returning g
+--# describe
+update t set k = 'x' returning k
+--# describe
+update v set a = $1 where id = $2 returning *
+--# describe
+update t as tt set b = 'y' where tt.a = 1 returning tt.b
+--# describe
+update t set b = default where a = 1
+--# describe
+delete from t
+--# describe
+delete from t where a = 1
+--# describe
+delete from t where a = $1 returning *
+--# describe
+delete from t where b like 'x%' returning a, b
+--# describe
+delete from v where id in (select x from u) returning id
+--# describe
+delete from t as tt where tt.a = 1 returning tt.a
+--# describe
+select upper(b) from t
+--# describe
+select count(*) as n from t
+--# describe
+select sum(a) as total, max(b) from t
+--# describe
+select a, a from t
+--# describe
+select *, a from t
+--# describe
+select t.* from t join u on t.a = u.x
+--# describe
+select u.* , t.a from t join u on t.a = u.x
+--# describe
+select a from t where a = 1
+--# describe
+select a from t where a = 1 and b = 'x' or c > 1
+--# describe
+select a from t where b is null
+--# describe
+select a from t where d
+--# describe
+select a from t where not d
+--# describe
+select a from t where a = e
+--# describe
+select a from t where c = f
+--# describe
+select a from t where h < j
+--# describe
+select a from t where b = 1::text
+--# describe
+select a from t where a::text = b
+--# describe
+select a from t where g = k
+--# describe
+select a from t where k = 'abc'
+--# describe
+select a from t where b in (select y from u where u.x > t.a)
+--# describe
+select a, b from t where (a, b) is not null
+--# describe
+select length('abc'), upper('x'), lower(null)
+--# describe
+select 'a' || 'b', 'a' || 1, 1 || 'a'
+--# describe
+select 1 + 1, 1 - 2.5, 3 * 1e2, 7 / 2, 7 % 3, 2 ^ 3
+--# describe
+select 1 = 1, 1 < 2.5, 'a' < 'b', true = false
+--# describe
+select 1 + '1', '1' + 1, 2.5 + '1'
+--# describe
+select date '2024-01-01', timestamp '2024-01-01 00:00'
+--# describe
+select int '1', numeric '1.5', text 'x', varchar 'x', bool 'true'
+--# describe
+select interval '1 day'
+--# describe
+select now()
+--# describe
+select current_date
+--# describe
+select current_timestamp
+--# describe
+select random()
+--# describe
+select row(1, 2)
+--# describe
+select array[1, 2]
+--# describe
+select a from t for update
+--# describe
+select a from t where a = 1 for share
+--# describe
+select count(*) over () from t
+--# describe
+select a, rank() over (order by a) from t
+--# describe
+with c as (select a from t) select * from c
+--# describe
+with recursive r(n) as (select 1 union all select n + 1 from r where n < 3) select * from r
+--# describe
+select a from t union select x from u
+--# describe
+select a from t union all select x from u
+--# describe
+select a from t intersect select x from u
+--# describe
+select a from t except select x from u
+--# describe
+select a from t where a = 1 union select 2
+--# describe
+select * from t, lateral (select t.a) s
+--# describe
+select * from generate_series(1, 3)
+--# describe
+select * from t tablesample system (10)
+--# describe
+select a from t group by rollup (a)
+--# describe
+select a from t group by cube (a, b)
+--# describe
+select a from t group by grouping sets ((a), ())
+--# describe
+select b, array_agg(a) from t group by b
+--# describe
+select json_build_object('a', 1)
+--# describe
+select a from only t
+--# describe
+select greatest(1, 2), least(a, e) from t
+--# describe
+select a from t where a = some (array[1, 2])
+--# describe
+select a from t fetch first 3 rows only
+--# describe
+select a from t order by a fetch first 3 rows with ties
+--# describe
+select a::regclass from t
+--# describe
+select pg_typeof(a) from t
+--# describe
+select a collate "C" from t
+--# describe
+select b collate "C" from t
+--# describe
+select b from t order by b collate "C"
+--# describe
+select a from t where b similar to 'x%'
+--# describe
+select a from t where b ~ 'x'
+--# describe
+select a from t where b ~* 'x'
+--# describe
+select xmin from t
+--# describe
+select ctid, a from t
+--# describe
+select tableoid from t
+--# describe
+select a from t t1 where a = (select max(a) from t t2 where t2.b = t1.b)
+--# describe
+select a from t where (select count(*) from u) > 0
+--# describe
+select max(a) + 1 from t
+--# describe
+select sum(a) / count(*) from t
+--# describe
+select avg(c)::numeric(10,2) from t
+--# describe
+select count(*) + sum(i) from t
+--# describe
+select b, sum(a) from t group by b order by sum(a) desc limit 3
+--# describe
+select b, max(c) - min(c) from t group by b
+--# describe
+select count(distinct a), count(distinct (a + 1)) from t
+--# describe
+select sum(distinct c) from t
+--# describe
+select b, count(*) filter (where d) as nd from t group by b
+--# describe
+select a from t where a = 1 group by a
+--# describe
+select a, count(*) from t group by a having a > 1
+--# describe
+select e, count(*) from t group by e order by e
+--# describe
+select h, count(*) from t group by h
+--# describe
+select j from t group by j
+--# describe
+select k, g, count(*) from t group by k, g
+--# describe
+select a + e from t group by a, e
+--# describe
+select case when a > 0 then 'p' else 'n' end as s, count(*) from t group by 1
+--# describe
+select lower(b) as lb, count(*) from t group by lower(b)
+--# describe
+select v.a, count(*) from v group by v.a
+--# describe
+select x, y, count(*) from u group by x, y
+--# describe
+select x, y, z from u group by x, y
+--# describe
+select a, b from t group by a order by b
+--# describe
+select id, s from v group by id
+--# describe
+select a from t group by a, b having count(b) > 1
+--# describe
+select 1 from t group by ()
+--# describe
+select a.a from t a
+--# describe
+select sum(a.a) from t a
+--# describe
+select v.* from v
+--# describe
+select n, n + 1, n * n, n / 2 from v
+--# describe
+select s, s || 'x', length(s) from v
+--# describe
+select x + z, x * 2, z / 3 from u
+--# describe
+select y || x from u
+--# describe
+select a * 1.0, a / 2.0, a + 0.5, e * 1.5 from t
+--# describe
+select f * 2, f + c, r * 2, r + 1 from t
+--# describe
+select i * i, i + 1, i / 2, i - e from t
+--# describe
+select -a, -c, -f, +a, @ a from t
+--# describe
+select ~ a, a & 1, a | 2, a # 3, a << 1, a >> 1 from t
+--# describe
+select abs(-1), abs(-1.5), abs(-1e3)
+--# describe
+select round(2.5), round(2.567, 2), round(2.5::float8)
+--# describe
+select substr('hello', 2, 3), length('hello'), upper('x')
+--# describe
+select coalesce(null, null), coalesce(null, 'x'), coalesce(1, 2.5)
+--# describe
+select nullif('a', 'b'), nullif(1, 1)
+--# describe
+select case when true then 1 end, case when false then 'a' else 'b' end
+--# describe
+select case 1 when 1 then 'a' end
+--# describe
+select 1 in (1, 2), 'a' in ('a', 'b'), null in (1)
+--# describe
+select 1 between 0 and 2, 'b' between 'a' and 'c'
+--# describe
+select 'abc' like 'a%', 'abc' ilike 'A%'
+--# describe
+select true and false, true or null, not true
+--# describe
+select null is null, 1 is not null, true is true
+--# describe
+select 1 is distinct from 2, null is not distinct from null
+--# describe
+select (1), ((2)), (((a))) from t
+--# describe
+select a from (select a from t) s where a > 1
+--# describe
+select s.a from (select a from t where a > 1) s join u on s.a = u.x
+--# describe
+select * from (select a, count(*) from t group by a) s
+--# describe
+select * from (select a, count(*) as n from t group by a) s where n > 1
+--# describe
+select * from (select distinct b from t) s
+--# describe
+select * from (select a from t order by a limit 5) s
+--# describe
+select * from (select * from t) s (a1, b1)
+--# describe
+select z.* from (select 1 as one, 'x' as two) z
+--# describe
+select a, b from t where a = 1 order by b limit 1
+--# describe
+select t.a from t, u where t.a = u.x and u.y = 'x'
+--# describe
+select t.a, v.s from t join v on t.a = v.a where v.id > 10
+--# describe
+select t.a from t left join u on t.a = u.x where u.x is null
+--# describe
+select t.a, u.y from t left join u on t.a = u.x and u.y = 'x'
+--# describe
+select * from t join u on true
+--# describe
+select * from w join (select a, max(c) from w group by a) m using (a)
+--# describe
+select count(*) from t join u on t.a = u.x join v on v.a = u.x join w on w.a = t.a
+--# describe
+select a from t where a = 1 and a = 2
+--# describe
+select * from v where id = 1
+--# describe
+select * from v where id = $1
+--# describe
+select * from v where a = $1 and s = $2
+--# describe
+select * from u where x = $1 and y = $2
+--# describe
+select n from v where n > $1
+--# describe
+select b, (select count(*) from u where u.y = t.b) from t group by b
+--# describe
+select b, exists (select 1 from u where u.y = t.b order by x limit 1) from t group by b
+--# describe
+select b from t group by b having exists (select 1 from u join v on u.x = v.a where u.y = t.b)
+--# describe
+select b, (select x from (values (1)) vv (x) where x = length(t.b)) from t group by b
+--# describe
+select count(*), (select count(*) from u) from t
+--# describe
+select b, (select max(x) from u where u.y = t.b group by u.y) from t group by b
+--# describe
+select b, (select sum(z) filter (where u.y = t.b) from u) from t group by b
+--# describe
+select max(a) from t where (select count(*) from u) > 1
+--# describe
+select b, (select t.b) from t group by b
+--# describe
+select upper(b), substr('abc', $1) from t
+--# describe
+select coalesce($1, 1)
+--# describe
+select round($1::numeric, 2)
+--# describe
+select length($1)
+--# describe
+select a from t where a in (select x from u where x > $1)
+--# describe
+select array(select 1)
+--# describe
+select count(a order by a) from t
+--# describe
+select percentile_cont(0.5) within group (order by a) from t
+--# describe
+insert into t (a) values (default)
+--# describe
+insert into v (id, a) select x, x from u returning s, n
+--# describe
+insert into t select * from t
+--# describe
+insert into t (a, b) values ($1, $2), ($3, $4)
+--# describe
+update t set (b, g) = ('x', 'y')
+--# describe
+update t set b = (select y from u limit 1) where a = 1
+--# describe
+delete from t where a in (select x from u where u.y = t.b)
+--# describe
+values (1, 'a') order by 1
+--# describe
+values (2), (1) limit 1 offset 1
+--# describe
+select * from (values (1), (2)) vv (x) order by x desc limit 1
+--# describe
+values ($1::int), (2)
+--# describe
+select a from t where d is not true or d is false or d is not unknown
+--# describe
+select a from t where b not ilike 'x'
+--# describe
+select a from t where a not between symmetric 1 and 2
+--# describe
+select a from t where a is not distinct from e
+--# describe
+select nullif(null, 1), nullif('a', 'a')
+--# describe
+select a from t where b like 'x' escape '!'
+--# describe
+select 1 from t t1 join t t2 using (a) join w using (a)
+--# describe
+select * from t full join w using (a)
+--# describe
+select * from t left join w on true right join v on true
+--# describe
+select * from (t join w using (a)) as j
+--# describe
+select j.a from (t join w using (a)) as j
+--# describe
+select * from u natural left join w
+--# describe
+select x from u where x = (select a from t where t.a = u.x)
+--# describe
+select x.* from u x
+--# describe
+select u from u
+--# describe
+select * from w where (a, b) = (1, 'x')
+--# describe
+select a from t where a = 1 and exists (select 1 from u where u.x = t.a and u.y = t.b)
+--# describe
+select x, count(*) from u group by x having count(*) > (select count(*) from v where v.a = u.x)
+--# describe
+select a from t where c > (select avg(z) from u)
+--# describe
+select a::int2, a::float4, a::bool from t
+--# describe
+select e::int4, i::numeric(3,0), f::int8, r::float8, c::float8 from t
+--# describe
+select b::int, g::date, k::varchar from t
+--# describe
+select h::timestamp, j::date, h::text, j::text from t
+--# describe
+select d::text, d::int, a::bytea from t
+--# describe
+select 'x'::bytea, '\x00'::bytea
+--# describe
+select a from t order by b collate "C"
+--# describe
+select a from t where a = 1 order by a nulls last limit 5
+--# describe
+select a from t order by a using <
+--# describe
+select count(*) from t group by ()
+--# describe
+select a from w natural join (select a, 1 as z from t) s
+--# describe
+select * from t inner join u on t.a = u.x left outer join v on v.a = u.x
+--# describe
+select current_user
+--# describe
+select session_user
+--# describe
+select current_schema
+--# describe
+select localtimestamp
