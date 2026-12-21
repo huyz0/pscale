@@ -117,14 +117,19 @@ pub fn load(catalog: &MemCatalog, setup: &str) -> Tables {
     tables
 }
 
-/// A documented executor difference where Postgres succeeds: numeric holds 38 digits
-/// (the executor's spec).
-pub fn known_difference(e: &Failure) -> bool {
+/// The statements where init values running before the first row differ from Postgres, which
+/// runs an initplan when a row first reads it: a scalar subquery no row reaches raises nothing
+/// there. Listed by text, so no other `21000` passes as this difference.
+const EAGER_INIT: &[&str] =
+    &["select case when a > 100 then (select z from u) end from t where a < 3"];
+
+/// A documented executor difference where Postgres succeeds: numeric holds 38 digits (the
+/// executor's spec), and the listed eager-init statements.
+pub fn known_difference(sql: &str, e: &Failure) -> bool {
     (e.code == "22003" && e.message == "value overflows numeric format")
-        // Init values run before the first row; Postgres runs an initplan when a row first
-        // reads it, so a scalar subquery no row reaches raises nothing there.
         || (e.code == "21000"
-            && e.message == "more than one row returned by a subquery used as an expression")
+            && e.message == "more than one row returned by a subquery used as an expression"
+            && EAGER_INIT.contains(&sql))
 }
 
 /// The result corpus with its setup loaded into reference tables.

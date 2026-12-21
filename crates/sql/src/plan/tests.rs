@@ -424,5 +424,35 @@ fn wide_joins() {
         let q = root(&sql, PlanSettings::default()).expect("plans");
         q.schema()
             .unwrap_or_else(|e| panic!("{n} relations: {e:?}"));
+        // Every relation joined, every condition kept, none a cross product.
+        fn count(p: &P, joins: &mut usize, conds: &mut usize, cross: &mut bool) {
+            let n = |e: &Option<X>| match e {
+                Some(X::And(v)) => v.len(),
+                Some(_) => 1,
+                None => 0,
+            };
+            match p {
+                P::HashJoin { keys, residual, .. } => {
+                    *joins += 1;
+                    *conds += keys.len() + n(residual);
+                }
+                P::NestedLoopJoin { predicate, .. } => {
+                    *joins += 1;
+                    *conds += n(predicate);
+                    *cross |= predicate.is_none();
+                }
+                _ => {}
+            }
+            for c in p.children() {
+                count(c, joins, conds, cross);
+            }
+        }
+        let (mut joins, mut conds, mut cross) = (0, 0, false);
+        count(&q, &mut joins, &mut conds, &mut cross);
+        assert_eq!(
+            (joins, conds, cross),
+            (n - 1, n - 1, false),
+            "{n} relations"
+        );
     }
 }

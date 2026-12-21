@@ -90,7 +90,7 @@ fn result_oracle() {
                         unsupported.push(format!("{sql}: {}", e.message));
                     }
                 }
-                (Err(e), None) if known_difference(e) => {
+                (Err(e), None) if known_difference(sql, e) => {
                     if settings == PlanSettings::default() {
                         known.push(format!("{sql}: {}", e.message));
                     }
@@ -247,7 +247,7 @@ fn executor_oracle() {
                     ));
                 }
             }
-            (Err(e), None) if known_difference(e) => {}
+            (Err(e), None) if known_difference(sql, e) => {}
             (Err(e), None) => {
                 ran += 1;
                 failures.push(format!("{sql}\n    error {e:?}, Postgres succeeds"));
