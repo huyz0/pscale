@@ -304,3 +304,59 @@ fn adopting_waits_out_the_gather_window_unless_every_survivor_adopted() {
     assert_eq!(r.phase(), RecoveryPhase::Cas);
     assert_eq!(r.survivors().len(), 3, "only adopters join");
 }
+
+#[test]
+fn a_recoverer_gives_up_after_ten_resends_without_progress_but_never_while_installing() {
+    use pscale_raft::GIVE_UP_RETRIES;
+    let retry = 3;
+    let limit = GIVE_UP_RETRIES * retry;
+    // Promising with too few reports.
+    let mut r = Recoverer::new(100, record(), 0, retry);
+    r.step(report(1, 1, 1));
+    for _ in 0..limit {
+        r.tick();
+    }
+    assert_eq!(
+        r.phase(),
+        RecoveryPhase::Promising,
+        "still trying at the limit"
+    );
+    r.tick();
+    assert_eq!(r.phase(), RecoveryPhase::Abandoned);
+    // Adopting while the chosen holder never answers; the clock restarts with the phase.
+    let mut r = Recoverer::new(100, record(), 0, retry);
+    for _ in 0..5 {
+        r.tick();
+    }
+    for s in 1..=3 {
+        r.step(report(s, 1, s));
+    }
+    assert_eq!(r.phase(), RecoveryPhase::Adopting, "entered at tick 5");
+    for _ in 0..limit {
+        r.tick();
+    }
+    assert_eq!(r.phase(), RecoveryPhase::Adopting);
+    r.tick();
+    assert_eq!(r.phase(), RecoveryPhase::Abandoned);
+    // Installing: the record is written, so it keeps resending.
+    let mut r = Recoverer::new(100, record(), 0, retry);
+    for s in 1..=3 {
+        r.step(report(s, 1, 3));
+    }
+    for s in 1..=3 {
+        r.step(msg(
+            s,
+            100,
+            Body::Adopted {
+                epoch: 1,
+                last_index: 3,
+            },
+        ));
+    }
+    r.take_cas().unwrap();
+    r.cas_done(true);
+    for _ in 0..limit * 3 {
+        r.tick();
+    }
+    assert_eq!(r.phase(), RecoveryPhase::Installing);
+}

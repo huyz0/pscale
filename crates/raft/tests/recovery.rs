@@ -1,4 +1,6 @@
-//! One scenario per rule: AC-7 to AC-9, the promise, recovery and the bounds.
+//! One scenario per rule: AC-7 to AC-9, the promise, recovery and the bounds. These run
+//! without check-quorum, so that a voter still hearing a leader takes a promise; with it, the
+//! refusal is `edges.rs`'s.
 
 mod common;
 
@@ -12,7 +14,7 @@ use pscale_raft::{Body, EntryKind, ProposeError, ReadError, RecoveryPhase, Role}
 
 #[test]
 fn a_promised_leader_stops_and_the_promise_refuses_the_old_epoch() {
-    let mut c = Cluster::new(6, 13, Faults::none());
+    let mut c = Cluster::with_cfg(6, 13, Faults::none(), common::no_check_quorum);
     let l = c.elect();
     c.recover(100);
     // Deliver only the promise to the leader and make it durable.
@@ -72,7 +74,7 @@ fn commit_some(c: &mut Cluster, n: usize) {
 
 #[test]
 fn recovery_after_az_plus_one_keeps_every_acknowledged_commit() {
-    let mut c = Cluster::new(6, 14, Faults::none());
+    let mut c = Cluster::with_cfg(6, 14, Faults::none(), common::no_check_quorum);
     commit_some(&mut c, 5);
     let acked = c.acked.clone();
     assert!(!acked.is_empty());
@@ -134,7 +136,7 @@ fn recovery_after_az_plus_one_keeps_every_acknowledged_commit() {
 
 #[test]
 fn fewer_than_three_survivors_are_never_recovered() {
-    let mut c = Cluster::new(6, 15, Faults::none());
+    let mut c = Cluster::with_cfg(6, 15, Faults::none(), common::no_check_quorum);
     commit_some(&mut c, 2);
     for n in 1..=4 {
         c.crash(n);
@@ -151,7 +153,7 @@ fn fewer_than_three_survivors_are_never_recovered() {
 
 #[test]
 fn racing_recoverers_cannot_both_install_and_a_loser_cannot_adopt_late() {
-    let mut c = Cluster::new(6, 16, Faults::none());
+    let mut c = Cluster::with_cfg(6, 16, Faults::none(), common::no_check_quorum);
     commit_some(&mut c, 3);
     let l = c.leader().unwrap();
     let lost: Vec<u64> = std::iter::once(l)
@@ -198,7 +200,7 @@ fn racing_recoverers_cannot_both_install_and_a_loser_cannot_adopt_late() {
 
 #[test]
 fn recovery_counts_promises_in_the_outgoing_set_while_joint() {
-    let mut c = Cluster::new(6, 17, Faults::none());
+    let mut c = Cluster::with_cfg(6, 17, Faults::none(), common::no_check_quorum);
     commit_some(&mut c, 1);
     c.record.voters = set(&[1, 2, 3, 4, 5, 6, 7, 8, 9]);
     c.record.outgoing = set(&[1, 2, 3, 4, 5, 6]);
@@ -268,7 +270,7 @@ fn proposals_past_the_uncommitted_bound_back_off() {
 
 #[test]
 fn a_follower_behind_the_purge_point_is_reported_never_served() {
-    let mut c = Cluster::new(3, 19, Faults::none());
+    let mut c = Cluster::with_cfg(3, 19, Faults::none(), common::no_check_quorum);
     let l = c.elect();
     let f = (1..=3).find(|&n| n != l).unwrap();
     c.crash(f);
@@ -300,7 +302,7 @@ fn a_follower_behind_the_purge_point_is_reported_never_served() {
 
 #[test]
 fn config_entries_apply_on_commit_and_survive_restart() {
-    let mut c = Cluster::new(4, 20, Faults::none());
+    let mut c = Cluster::with_cfg(4, 20, Faults::none(), common::no_check_quorum);
     let l = c.elect();
     let f = (1..=4).find(|&n| n != l).unwrap();
     c.raft_mut(l)
@@ -327,7 +329,7 @@ fn config_entries_apply_on_commit_and_survive_restart() {
 #[test]
 fn without_the_binding_a_racing_recoverer_rewrites_an_adopted_survivor() {
     fn cfg(id: u64) -> pscale_raft::Config {
-        let mut c = common::default_cfg(id);
+        let mut c = common::no_check_quorum(id);
         c.rules.promise_binding = false;
         c
     }
@@ -383,7 +385,7 @@ fn without_the_binding_a_racing_recoverer_rewrites_an_adopted_survivor() {
 
 #[test]
 fn a_lagging_survivor_adopts_the_chosen_log_before_the_install() {
-    let mut c = Cluster::new(6, 21, Faults::none());
+    let mut c = Cluster::with_cfg(6, 21, Faults::none(), common::no_check_quorum);
     let l = c.elect();
     let others: Vec<u64> = (1..=6).filter(|&n| n != l).collect();
     let lag = others[0];

@@ -127,6 +127,14 @@ pub fn default_cfg(id: NodeId) -> Config {
     c
 }
 
+/// Without check-quorum a node cannot tell a live leader, so it takes every promise: for
+/// scenarios that drive a recovery while a leader may still be heard.
+pub fn no_check_quorum(id: NodeId) -> Config {
+    let mut c = default_cfg(id);
+    c.check_quorum = false;
+    c
+}
+
 impl Cluster {
     pub fn new(n: u64, seed: u64, faults: Faults) -> Self {
         Self::with_cfg(n, seed, faults, default_cfg)
@@ -244,10 +252,20 @@ impl Cluster {
                 let Some(raft) = node.raft.as_mut() else {
                     break;
                 };
-                if !raft.has_ready() {
+                // `has_ready` is exact: true exactly when a ready would carry something.
+                let expected = raft.has_ready();
+                let rd = raft.ready();
+                assert_eq!(
+                    expected,
+                    !rd.is_empty(),
+                    "node {id}: has_ready was {expected}"
+                );
+                // The commit index alone is written only when the hard state is not.
+                assert!(rd.hard_state.is_none() || rd.commit.is_none());
+                if rd.is_empty() {
+                    raft.recycle(rd);
                     break;
                 }
-                let rd = raft.ready();
                 self.handle(id, rd);
             }
         }

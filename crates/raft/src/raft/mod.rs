@@ -396,6 +396,17 @@ impl Raft {
             && self.committed_in_term()
     }
 
+    /// Whether a follower heard from its leader within an election timeout.
+    fn hears_leader(&self) -> bool {
+        self.leader.is_some() && self.election_elapsed < self.cfg.election_ticks
+    }
+
+    /// Whether this node neither leads nor heard from a leader within an election timeout:
+    /// what a node counts before it starts a recovery.
+    pub fn without_leader(&self) -> bool {
+        self.role != Role::Leader && !self.hears_leader()
+    }
+
     fn promotable(&self) -> bool {
         self.membership.is_voter(self.cfg.id) && self.promised <= self.epoch
     }

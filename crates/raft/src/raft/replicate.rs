@@ -99,9 +99,8 @@ impl Raft {
 
     /// Raft's term rules; false drops the message.
     pub(super) fn check_term(&mut self, m: &Message) -> bool {
-        let in_lease = self.cfg.check_quorum
-            && ((self.leader.is_some() && self.election_elapsed < self.cfg.election_ticks)
-                || self.now < self.restart_lease_until);
+        let in_lease =
+            self.cfg.check_quorum && (self.hears_leader() || self.now < self.restart_lease_until);
         if m.term > self.term {
             match m.body {
                 Body::PreVote { .. } => return !in_lease,

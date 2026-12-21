@@ -54,10 +54,15 @@ pub struct Recoverer {
     cas: Option<ConfigRecord>,
 }
 
+/// Resends a recoverer makes in one phase, promising or adopting, before it gives up.
+pub const GIVE_UP_RETRIES: u64 = 10;
+
 impl Recoverer {
     /// A recovery of the group whose record is `record`, run by `me`: it raises the epoch by
     /// one. Waits up to `gather_ticks` for more survivors once it has enough, and resends
-    /// every `retry_ticks`.
+    /// every `retry_ticks`. Gives up ([`RecoveryPhase::Abandoned`]) after
+    /// [`GIVE_UP_RETRIES`] resends without leaving promising or adopting: the chosen holder may
+    /// have died, and a fresh recovery can then start.
     pub fn new(me: NodeId, record: ConfigRecord, gather_ticks: u64, retry_ticks: u64) -> Self {
         Self::with_rules(
             me,
@@ -289,6 +294,16 @@ impl Recoverer {
     pub fn tick(&mut self) {
         self.now += 1;
         self.advance();
+        if matches!(
+            self.phase,
+            RecoveryPhase::Promising | RecoveryPhase::Adopting
+        ) && self.now - self.phase_started > GIVE_UP_RETRIES * self.retry_ticks
+        {
+            // Nothing in this phase changes what a later recovery may do: a promise without an
+            // adoption rebinds to the next recoverer.
+            self.enter(RecoveryPhase::Abandoned);
+            return;
+        }
         if self.now > self.phase_started
             && (self.now - self.phase_started).is_multiple_of(self.retry_ticks)
         {

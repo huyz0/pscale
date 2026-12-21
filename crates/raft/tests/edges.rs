@@ -143,8 +143,31 @@ fn reads_before_the_term_commits_wait_for_it() {
 }
 
 #[test]
-fn a_promised_voter_refuses_client_work() {
+fn a_leader_and_followers_that_hear_it_ignore_a_promise() {
     let mut c = Cluster::new(3, 4, Faults::none());
+    let l = c.elect();
+    let f = (1..=3).find(|&n| n != l).unwrap();
+    for n in [l, f] {
+        c.raft_mut(n).step(msg(100, n, Body::Promise { epoch: 1 }));
+        assert_eq!(c.raft(n).promised(), 0, "node {n} promised");
+    }
+    assert_eq!(c.raft(l).role(), Role::Leader);
+    assert!(!c.raft(l).without_leader());
+    assert!(!c.raft(f).without_leader());
+    // Cut off from the leader for an election timeout, the follower takes the promise.
+    c.cut.insert((l, f));
+    c.cut.insert((f, l));
+    for _ in 0..common::default_cfg(f).election_ticks {
+        c.raft_mut(f).tick();
+    }
+    assert!(c.raft(f).without_leader());
+    c.raft_mut(f).step(msg(100, f, Body::Promise { epoch: 1 }));
+    assert_eq!(c.raft(f).promised(), 1);
+}
+
+#[test]
+fn a_promised_voter_refuses_client_work() {
+    let mut c = Cluster::with_cfg(3, 4, Faults::none(), common::no_check_quorum);
     let l = c.elect();
     c.raft_mut(l).step(msg(100, l, Body::Promise { epoch: 1 }));
     // The stepped-down leader refuses, naming no leader.
@@ -166,7 +189,7 @@ fn a_promised_voter_refuses_client_work() {
 #[test]
 fn without_the_promise_fence_a_promised_leader_keeps_leading() {
     fn cfg(id: u64) -> pscale_raft::Config {
-        let mut c = common::default_cfg(id);
+        let mut c = common::no_check_quorum(id);
         c.rules.promise_fences = false;
         c
     }
@@ -183,7 +206,7 @@ fn without_the_promise_fence_a_promised_leader_keeps_leading() {
 
 #[test]
 fn adoption_refusals_and_repeated_installs() {
-    let mut c = Cluster::new(3, 6, Faults::none());
+    let mut c = Cluster::with_cfg(3, 6, Faults::none(), common::no_check_quorum);
     let l = c.elect();
     c.raft_mut(l).propose(Bytes::from_static(b"a")).unwrap();
     c.quiesce();

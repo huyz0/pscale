@@ -1402,11 +1402,24 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
 - **Recovery quorum:** max(3, n − ⌊n/2⌋) promises; a node starts recovery after
   `txlog.recovery_timeout` (a setting, 10 s default) with no leader it can reach and no quorum
   of its own; racing recoverers are settled by the CAS.
+- **Only a leaderless group is recovered** (found by the M2 fault matrix): a node cut off alone
+  from a working leader reached the other voters, and its promises unseated that leader. With
+  check-quorum on, a leader, and a follower that heard its leader within an election timeout,
+  ignore a promise. To the model that is a lost message: the promises a recovery does get still
+  meet every commit quorum, and a leader without a quorum steps down within an election
+  timeout, so AZ+1 recovery is delayed by at most that.
+- **A stalled recovery gives up:** a recoverer that stays promising or adopting for ten resends
+  (`GIVE_UP_RETRIES`) abandons, so that one whose chosen holder died does not hold the group
+  fenced; a promise without an adoption rebinds to the next recoverer of the epoch. Once the
+  record is CASed it never gives up: it resends the install until every survivor answers.
 - **Promises are bound:** a promise names its recoverer and the record version it read. The
   model makes adopt and CAS one atomic step, so it cannot see a losing recoverer's late `adopt`
   overwrite a survivor the winner already installed, after the new leader committed on it. So a
   survivor takes `adopt` and `install` only from the recoverer it last promised to and never
-  once it has installed that epoch, and after adopting it refuses other promises of that epoch.
+  once it has installed that epoch, and after adopting it refuses other promises of that epoch. A
+  promise repeated by the same recoverer (a resend, or the network's duplicate) keeps the
+  binding and the adoption: found by mutation testing, where resetting the adoption let a
+  duplicated promise free the survivor for a racing recoverer.
   A promise is never released: a release must itself be bound to the recoverer and record
   version, or it reopens the old configuration under a live recovery; until that change lands,
   a survivor stays fenced until it installs an epoch. The simulator's racing recoverers share survivors and a test

@@ -13,9 +13,19 @@ impl Raft {
                 if epoch <= self.epoch || epoch < self.promised {
                     return;
                 }
+                if self.cfg.check_quorum && (self.role == Role::Leader || self.hears_leader()) {
+                    // A group with a working leader needs no recovery: a node cut off from it
+                    // alone must not unseat it. Staying silent is a lost message to the model:
+                    // the promises a recovery gets still meet every commit quorum, and a
+                    // leader without a quorum steps down within an election timeout.
+                    return;
+                }
                 if epoch == self.promised {
                     match self.promised_to {
-                        Some((r, adopted)) if r != m.from && adopted && binding => return,
+                        // The same recoverer again (a resend or a duplicate): the binding and
+                        // any adoption stand; it gets its report again.
+                        Some((r, _)) if r == m.from => {}
+                        Some((_, true)) if binding => return,
                         _ => self.promised_to = Some((m.from, false)),
                     }
                 } else {

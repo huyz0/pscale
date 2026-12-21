@@ -82,7 +82,8 @@ fn a_recycled_ready_comes_back_empty() {
 
 #[test]
 fn a_voter_bound_to_one_recoverer_tells_another_it_will_not_adopt() {
-    let mut c = Cluster::new(3, 6, Faults::none());
+    // Without check-quorum, so that a follower of a live leader takes the promise.
+    let mut c = Cluster::with_cfg(3, 6, Faults::none(), common::no_check_quorum);
     let l = c.elect();
     c.raft_mut(l).propose(Bytes::from_static(b"a")).unwrap();
     c.quiesce();
@@ -220,4 +221,78 @@ fn a_restored_group_may_hold_exactly_max_voters_on_each_side_of_a_joint_change()
     assert!(restore(1..=max, (2..=max + 1).collect()).is_ok());
     assert!(restore(1..=max, (2..=max + 2).collect()).is_err());
     assert!(restore(1..=max + 1, vec![]).is_err());
+}
+
+#[test]
+fn a_duplicated_promise_does_not_release_an_adopted_survivor() {
+    let mut c = Cluster::with_cfg(3, 7, Faults::none(), common::no_check_quorum);
+    let l = c.elect();
+    c.raft_mut(l).propose(Bytes::from_static(b"a")).unwrap();
+    c.quiesce();
+    let s = (1..=3).find(|&n| n != l).unwrap();
+    c.raft_mut(s).step(msg(100, s, Body::Promise { epoch: 1 }));
+    c.quiesce();
+    let last = c.raft(s).last_index();
+    let lt = c.raft(s).term_at(last).unwrap();
+    c.raft_mut(s).step(msg(
+        100,
+        s,
+        Body::AdoptFrom {
+            epoch: 1,
+            last_term: lt,
+            last_index: last,
+            targets: vec![(s, last)],
+            recoverer: 100,
+        },
+    ));
+    let rd = c.raft_mut(s).ready();
+    c.raft_mut(s).recycle(rd);
+    // The network delivers 100's promise again, then 101 races for the same epoch.
+    c.raft_mut(s).step(msg(100, s, Body::Promise { epoch: 1 }));
+    let rd = c.raft_mut(s).ready();
+    c.raft_mut(s).recycle(rd);
+    c.raft_mut(s).step(msg(101, s, Body::Promise { epoch: 1 }));
+    let rd = c.raft_mut(s).ready();
+    assert!(
+        !rd.persisted_messages
+            .iter()
+            .chain(&rd.messages)
+            .any(|m| m.to == 101),
+        "still bound to 100: 101 gets no report"
+    );
+}
+
+#[test]
+fn persisted_ignores_stale_unhanded_and_wrong_term_reports() {
+    let mut r = single_leader(common::default_cfg(1));
+    let (t, i) = r.propose(Bytes::from_static(b"a")).unwrap();
+    let (t2, i2) = r.propose(Bytes::from_static(b"b")).unwrap();
+    // Not handed out yet: a report of it is ignored.
+    r.persisted(t2, i2);
+    assert_eq!(r.stable_index(), i - 1);
+    let rd = r.ready();
+    r.recycle(rd);
+    // The wrong term for the index: ignored.
+    r.persisted(t + 7, i);
+    assert_eq!(r.stable_index(), i - 1);
+    r.persisted(t2, i2);
+    assert_eq!(r.stable_index(), i2);
+    // An older report after a newer one never lowers it.
+    r.persisted(t, i);
+    assert_eq!(r.stable_index(), i2);
+}
+
+#[test]
+fn a_recycled_buffer_at_exactly_the_cap_is_kept() {
+    let mut r = single_leader(common::default_cfg(1));
+    r.propose(Bytes::from_static(b"a")).unwrap();
+    let rd = Ready {
+        entries: Vec::with_capacity(256),
+        ..Ready::default()
+    };
+    let cap = rd.entries.capacity();
+    r.recycle(rd);
+    let rd = r.ready();
+    assert_eq!(rd.entries.len(), 1);
+    assert_eq!(rd.entries.capacity(), cap, "kept at the cap of 256");
 }
