@@ -2,6 +2,7 @@
 //! the twin tests, the oracle and the fuzzer. Seeded, so a failure names
 //! its seed.
 
+pub mod source;
 pub mod sql;
 
 use crate::batch::{Batch, Column};

@@ -12,6 +12,7 @@ mod arith;
 mod cmp;
 mod generic;
 mod logic;
+mod select;
 mod text;
 
 use std::borrow::Cow;
@@ -145,6 +146,9 @@ pub fn filter(
     env: &Env<'_>,
     out: &mut Vec<u32>,
 ) -> Result<()> {
+    if select::try_select(e, batch, sel, out) {
+        return Ok(());
+    }
     out.clear();
     match eval(e, batch, sel, env)? {
         Val::Const(Datum::Bool(true), _) => sel.for_each(|i| out.push(i as u32)),
@@ -229,5 +233,7 @@ pub(crate) fn is_distinct_op(op: BinaryOp) -> bool {
 
 #[cfg(test)]
 mod kernel_tests;
+#[cfg(test)]
+mod select_tests;
 #[cfg(test)]
 mod tests;

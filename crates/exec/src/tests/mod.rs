@@ -2,9 +2,12 @@
 
 mod batch;
 mod expr;
+mod ops;
 mod plan;
+mod row;
 mod scalar;
 mod shapes;
+mod sort;
 
 use crate::types::{Numeric, SqlType, TypeKind, float8_cmp};
 use std::cmp::Ordering;
@@ -102,6 +105,7 @@ fn sqlstates_are_postgres_codes() {
         (SqlState::DatatypeMismatch, "42804"),
         (SqlState::UndefinedFunction, "42883"),
         (SqlState::UndefinedColumn, "42703"),
+        (SqlState::UndefinedTable, "42P01"),
         (SqlState::UndefinedParameter, "42P02"),
         (SqlState::OutOfMemory, "53200"),
         (SqlState::DataCorrupted, "XX001"),

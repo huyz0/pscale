@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Times pscale-exec's operator suite (crates/exec/benches/ops.rs) on Postgres 17
+# on this machine: the same table shape (t: id int8, k int4, g int4, v float8,
+# s text; 10^6 rows, about 10% nulls in k, v and s) and the same queries, one
+# core (max_parallel_workers_per_gather = 0), warm, the execution time of
+# EXPLAIN ANALYZE, best of five, with JIT off and on. Then runs the executor's
+# bench for the ratio.
+#
+#   PSCALE_PG17="host=/tmp port=5417 user=pg dbname=postgres" scripts/exec-vs-pg.sh
+#   PSCALE_PG17=... scripts/exec-vs-pg.sh --pg-only    Postgres's side alone
+#
+# Not a gate: it needs a Postgres 17 server; numbers on a shared cloud host are
+# provisional. It creates (and replaces) table t in that database.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+conn="${PSCALE_PG17:?set PSCALE_PG17 to a Postgres 17 conninfo}"
+command -v psql >/dev/null || { echo "exec-vs-pg.sh: needs psql" >&2; exit 2; }
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+psql "$conn" -qAt -c 'SHOW server_version' | grep -q '^17\.' ||
+  { echo "exec-vs-pg.sh: the server is not Postgres 17" >&2; exit 2; }
+
+cat >"$tmp/setup.sql" <<'SQL'
+SET client_min_messages = warning;
+DROP TABLE IF EXISTS t;
+SELECT setseed(0.42);
+CREATE TABLE t AS SELECT i::int8 AS id,
+  CASE WHEN random() < 0.1 THEN NULL ELSE (random() * 999)::int4 END AS k,
+  (random() * 999)::int4 AS g,
+  CASE WHEN random() < 0.1 THEN NULL ELSE random() END AS v,
+  CASE WHEN random() < 0.1 THEN NULL
+       ELSE 's' || lpad(((random() * 99999)::int)::text, 5, '0') END AS s
+FROM generate_series(0, 999999) i;
+VACUUM ANALYZE t;
+SQL
+psql "$conn" -q -f "$tmp/setup.sql" >/dev/null
+
+# name|query, in the bench's order.
+queries=(
+  "scan_filter_project|SELECT id, v * 2 FROM t WHERE k < 500"
+  "sort_1m|SELECT id, v FROM t ORDER BY v, id"
+  "top_100|SELECT id, v FROM t ORDER BY v, id LIMIT 100"
+)
+
+for q in "${queries[@]}"; do
+  name="${q%%|*}" sql="${q#*|}" best=""
+  for jit in off on; do
+    {
+      echo "SET max_parallel_workers_per_gather = 0; SET work_mem = '1GB';"
+      echo "SET jit = $jit; SET jit_above_cost = 0;"
+      echo "SELECT count(*) FROM t;"  # warm the buffers
+      for _ in 1 2 3 4 5; do echo "EXPLAIN (ANALYZE, TIMING OFF) $sql;"; done
+    } >"$tmp/q.sql"
+    ms="$(psql "$conn" -qAt -f "$tmp/q.sql" | sed -n 's/^Execution Time: \([0-9.]*\) ms$/\1/p' | sort -g | head -1)"
+    echo "postgres ops/$name jit=$jit best ${ms} ms"
+    if [[ -z "$best" ]] || awk "BEGIN{exit !($ms < $best)}"; then best="$ms"; fi
+  done
+  echo "postgres ops/$name best ${best} ms"
+done
+
+[[ "${1:-}" == "--pg-only" ]] && exit
+cargo bench -p pscale-exec --bench ops 2>&1 | grep -E '^ops/|time:' | grep -v '%'

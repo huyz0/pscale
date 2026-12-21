@@ -40,6 +40,8 @@ pub enum SqlState {
     UndefinedFunction,
     /// `42703`: a column reference past the input's columns.
     UndefinedColumn,
+    /// `42P01`: a table that does not exist.
+    UndefinedTable,
     /// `42P02`: a `$n` parameter that was not supplied.
     UndefinedParameter,
     /// `53200`: the query's memory budget is spent.
@@ -69,6 +71,7 @@ impl SqlState {
             SqlState::DatatypeMismatch => "42804",
             SqlState::UndefinedFunction => "42883",
             SqlState::UndefinedColumn => "42703",
+            SqlState::UndefinedTable => "42P01",
             SqlState::UndefinedParameter => "42P02",
             SqlState::OutOfMemory => "53200",
             SqlState::DataCorrupted => "XX001",

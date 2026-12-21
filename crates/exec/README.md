@@ -20,11 +20,22 @@ The vectorized executor (OQ-53): what a planned query runs on.
   kernel is tested against.
 - `eval`: vectorized kernels over a selection: dense compare and arithmetic loops with an
   OR-reduced error flag (errors only for selected, valid rows), lazy `AND`/`OR`, `LIKE` matchers;
-  anything else falls back to the scalar evaluator per row.
+  anything else falls back to the scalar evaluator per row. A filter that is a fixed-width column
+  against a constant, or an `AND` of such, narrows the selection directly (`eval::select`).
+- `row`: the row value a table stores (null bitmap, then little-endian values) and its decoder,
+  which appends only the wanted columns to a batch with no per-row allocation.
+- `ops`: pull operators, each filling the caller's batch and reusing its buffers: `VALUES`, scan
+  (decode, filter, project), filter, project, sort (normalized first key, stable; top-N with a
+  cut-off when a constant `LIMIT` sits on it) and `LIMIT`/`OFFSET`. `build` refuses nodes, types
+  and expressions it does not run with `0A000`. Rows read through `TableSource`.
+- `memory`: `MemoryBudget`, the per-query byte budget; a sort past it fails with `53200` and
+  gives its bytes back when dropped.
 - `testgen`: random schemas, batches and typed expressions, and their SQL, for the twin tests and
-  the Postgres oracle (`tests/scalar_oracle.rs` recorded, `tests/expr_vs_pg.rs` live).
+  the Postgres oracle; `MemSource`, an in-memory `TableSource` (`tests/scalar_oracle.rs` recorded, `tests/expr_vs_pg.rs` live).
 
-Benchmarks: `cargo bench -p pscale-exec --bench kernels` (time per row, allocations per batch).
+Benchmarks: `cargo bench -p pscale-exec --bench kernels` (time per row, allocations per batch) and
+`--bench ops` (the operator suite over 10⁶ rows; asserts at most 2 allocations per batch for a
+scan, filter and project pipeline). `scripts/exec-vs-pg.sh` times the same queries on Postgres 17.
 
 Design: [decisions](../../docs/decisions.md) OQ-53, OQ-40; spec
 [M3 exec](../../docs/milestones/M3/exec/SPEC.md).
