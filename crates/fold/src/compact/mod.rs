@@ -11,14 +11,14 @@ mod input;
 mod output;
 mod plan;
 
-pub use plan::{Policy, plan};
+pub use plan::{Policy, l0_files, plan};
 
 use heap::{Head, Heap};
 use input::{Chain, Input};
 use pscale_sst::codec::Codec;
 use pscale_sst::entry::KeyRange;
 use pscale_sst::error::{Error, Result};
-use pscale_sst::manifest::{DropRange, SstEntry};
+use pscale_sst::manifest::{DropRange, SstEntry, sorted_files};
 use pscale_sst::meta::SstMeta;
 use pscale_sst::zone::ZoneExtractor;
 use pscale_sst::{Keyring, Sections, Sst, WriterOptions};
@@ -86,6 +86,18 @@ pub trait Outputs {
 
     /// The next output's id and sink.
     fn next(&mut self) -> Result<(u128, Self::W)>;
+
+    /// Takes an output as soon as it is finished, before the next grows: a caller that PUTs it
+    /// here and hands back an empty sink holds one output at a time. Kept as it is by default.
+    fn store(
+        &mut self,
+        out: Output<Self::W>,
+    ) -> impl Future<Output = Result<Output<Self::W>>> + Send
+    where
+        Self::W: Send,
+    {
+        async { Ok(out) }
+    }
 }
 
 /// One finished output.
@@ -194,27 +206,18 @@ impl<S: Sections> Head for Chain<'_, S> {
     }
 }
 
-/// Groups the inputs into chains: each L0 SST alone, and the others, a sorted run, by their
-/// extents ([`pscale_sst::manifest::chains`]). Outputs share the job's range as their clip, so
-/// the extents, not the clip, tell a run's SSTs apart. Returns input indices.
+/// Groups the inputs into chains, sorted files read one SST after another. Outputs share the job's
+/// range as their clip, so the extents, not the clip, tell one job's SSTs apart. Returns input
+/// indices.
 fn chains(job: &Job) -> Vec<Vec<usize>> {
-    let (l0, run): (Vec<usize>, Vec<usize>) =
-        (0..job.inputs.len()).partition(|&i| job.inputs[i].level == 0);
-    let extents: Vec<KeyRange> = run
-        .iter()
-        .map(|&i| job.inputs[i].extent().intersect(&job.range))
-        .collect();
-    let run = pscale_sst::manifest::chains(&extents)
-        .into_iter()
-        .map(|c| c.into_iter().map(|i| run[i]).collect());
-    l0.into_iter().map(|i| vec![i]).chain(run).collect()
+    sorted_files(&job.inputs.iter().collect::<Vec<_>>(), &job.range)
 }
 
 /// Runs `job`: reads each input through its `Sections` (`sources[i]` for `job.inputs[i]`),
 /// merges, filters at the horizon and writes outputs to `outs`. A database whose key is
 /// revoked when the job starts is left out and pinned; one revoked during the run fails it as
 /// [`Error::Revoked`], and the caller runs it again. `drops` are the set's manifest drops.
-pub async fn run<S: Sections, Z: ZoneExtractor + Clone, O: Outputs>(
+pub async fn run<S: Sections, Z: ZoneExtractor + Clone, O: Outputs<W: Send>>(
     job: &Job,
     drops: &[DropRange],
     sources: &[&S],
@@ -284,7 +287,12 @@ pub async fn run<S: Sections, Z: ZoneExtractor + Clone, O: Outputs>(
         let e = inputs[i].entry();
         stats.read += 1;
         match filter.judge(&e) {
-            gc::Verdict::Keep => writer.add(e)?,
+            gc::Verdict::Keep => {
+                writer.add(e)?;
+                if writer.waiting() {
+                    writer.store().await?;
+                }
+            }
             gc::Verdict::Duplicate => stats.duplicates += 1,
             gc::Verdict::Shadowed => stats.shadowed += 1,
             gc::Verdict::Delete => stats.deletes += 1,
@@ -295,7 +303,7 @@ pub async fn run<S: Sections, Z: ZoneExtractor + Clone, O: Outputs>(
     }
     stats.written = writer.entries;
     stats.peak_input_bytes = inputs.iter().map(Chain::peak).sum();
-    let (outputs, peak) = writer.close()?;
+    let (outputs, peak) = writer.close().await?;
     stats.peak_writer_bytes = peak;
     let entries = outputs
         .iter()

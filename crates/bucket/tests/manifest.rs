@@ -12,7 +12,8 @@ use pollster::block_on;
 use proptest::prelude::*;
 use pscale_blob::Version;
 use pscale_bucket::manifest::{
-    Fence, Loaded, MAX_BYTES, MAX_RETIRED, Manifest, ManifestError, Manifests, Retired, Written,
+    Fence, Fold, Loaded, MAX_BYTES, MAX_FOLDS, MAX_RETIRED, Manifest, ManifestError, Manifests,
+    Retired, Written,
 };
 use pscale_bucket::store::{ManifestStore, ObjectManifests, StoreError, Swap, manifest_key};
 use pscale_sst::KeyRange;
@@ -126,6 +127,14 @@ fn client(store: &Fake, writer: u64) -> Manifests {
     Manifests::new(Arc::new(store.clone()), keys, mac(), BUCKET, writer, 100)
 }
 
+fn fold(freeze_index: u64) -> Fold {
+    Fold {
+        freeze_index,
+        id: u128::from(freeze_index) << 80,
+        digest: [freeze_index as u8; 32],
+    }
+}
+
 fn full() -> Manifest {
     let mut w = World::new(4096);
     let row = |t| vec![(key(1, 1, 1), t, Some(vec![t as u8; 9]))];
@@ -135,6 +144,7 @@ fn full() -> Manifest {
     (m.owner_group, m.freeze_index, m.gc_horizon) = (4, 9, 1);
     m.retire(1 << 90, 33);
     m.retire(1 << 90, 44);
+    m.folds = vec![fold(8), fold(9)];
     m
 }
 
@@ -245,13 +255,18 @@ fn neither_reads_nor_writes_an_oversized_manifest() {
     let mut most = full();
     let more = (0..).map(|i| Retired { id: i, at: 1 });
     most.retired = more.clone().take(MAX_RETIRED).collect();
+    most.folds = (0..MAX_FOLDS as u64).map(fold).collect();
     let fake = Fake::default();
     let l = committed(block_on(client(&fake, 1).write(None, most.clone(), ME)));
     assert!(block_on(client(&fake, 2).load(ME)).unwrap().is_some());
-    most.retired = more.take(MAX_RETIRED + 1).collect();
     let calls = fake.with(|i| i.calls);
-    let e = block_on(client(&fake, 1).write(Some(&l), most, ME)).unwrap_err();
-    assert!(matches!(e, ManifestError::TooLarge), "{e}");
+    let mut folds = most.clone();
+    folds.folds.push(fold(1_000));
+    most.retired = more.take(MAX_RETIRED + 1).collect();
+    for m in [most, folds] {
+        let e = block_on(client(&fake, 1).write(Some(&l), m, ME)).unwrap_err();
+        assert!(matches!(e, ManifestError::TooLarge), "{e}");
+    }
     assert_eq!(fake.with(|i| i.calls), calls, "refused before any request");
 }
 

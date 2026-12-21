@@ -72,7 +72,7 @@ Design: [storage format](../../../design/storage-format.md) §2 and §3,
 - AC-109: Bounded memory: a job holds at most one round of reads per input, at most
   `Options::window` × `Options::max_blocks` decoded blocks (≤ 4 MiB) per input, plus the
   writer's `held()`. A job's bound is that times its inputs: `plan` takes at most the oldest
-  `l0_files_max` L0 files, and the run SSTs they overlap are read one after another in as few
+  `l0_files_max` L0 files (OQ-58: one job's outputs count as one), and the run SSTs they overlap are read one after another in as few
   chains as their extents allow (OQ-54), so a job over a disjoint run holds at most
   `l0_files_max` + 1 inputs' blocks. Asserted by the job's peak held-block bytes against the per-input bound, by a
   job over a long run, and by a planner test of an L0 backlog.

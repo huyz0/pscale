@@ -1,6 +1,16 @@
 # pscale-fold
 
-Storage work that consumes a bucket's log: today, compaction of its SSTs.
+Storage work that consumes a bucket's log: folding its frozen memory into SSTs, compacting them
+and deleting what no manifest names (decision OQ-58).
+
+- `maintain` is one round of a leader's work on a bucket, over a `Host` (the node's engine and
+  log): freeze when due, fold, compact, log the install record, sweep. A bucket with nothing new
+  makes no request.
+- `Folder` does the object-store half under one `Tenure`, a term this node leads: it PUTs SSTs
+  under ids derived from a logged random base, and edits the manifest by compare-and-swap.
+- `Record` is what goes into the log; `Ledger` is what every node keeps from it: which freezes are
+  folded, from where the log is still needed, and which objects a leader may have left behind.
+- `flush::flush` builds the L0 SST of one frozen part, a pure function of its rows.
 
 - `compact::plan` picks a job from an `SstSet`: L0 into the run when L0's bytes reach
   `l0_ratio_pct` of the run they overlap or L0 holds `l0_files_max` files, else L0 into L0 at
@@ -11,9 +21,9 @@ Storage work that consumes a bucket's log: today, compaction of its SSTs.
   leaves out revoked databases (their rows stay in pinned entries) and data under manifest
   drops. The caller PUTs the outputs and applies `SstSet::replace` by CAS.
 
-Not here yet: fold records and the SST build from the log, GC scheduling, the stateless
-compactor pool.
+Not here yet: the `Host` of a real node (`pscale-txn`), the stateless compactor pool.
 
 Design: [storage format](../../docs/design/storage-format.md) §3, [architecture](../../docs/architecture.md)
-§5.4, [decisions](../../docs/decisions.md) OQ-34, OQ-48, OQ-54; spec
-[M2 compaction](../../docs/milestones/M2/compaction/SPEC.md).
+§5.4, [decisions](../../docs/decisions.md) OQ-34, OQ-48, OQ-54, OQ-58;
+specs [M2 compaction](../../docs/milestones/M2/compaction/SPEC.md) and
+[M2 storage](../../docs/milestones/M2/storage/SPEC.md).

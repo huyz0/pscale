@@ -3,18 +3,22 @@
 //! same inputs at a horizon above every commit, so the GC filter drops each overwritten
 //! version and the deletes. Throughput is input versions. Allocation counts are asserted in
 //! `tests/alloc.rs`; `scripts/compaction-oracle.sh --baseline` times Postgres 17's `VACUUM FULL` of the
-//! same rows for the comparison.
+//! same rows for the comparison. `flush/rows` builds the L0 SST of a frozen part of 100-byte rows
+//! (AC-139; its measure is `COPY` into a table with a primary key).
 
 #[path = "../tests/common/mod.rs"]
 mod common;
 
 use common::{Commit, Op, Store, TestKeys, key};
 use criterion::{Criterion, Throughput, criterion_main};
+use pscale_bucket::Memtable;
+use pscale_clock::Timestamp;
 use pscale_fold::compact::{self, Job, Options, Policy, plan};
-use pscale_sst::Uncached;
+use pscale_fold::flush::flush;
 use pscale_sst::manifest::SstSet;
 use pscale_sst::read::MemObject;
 use pscale_sst::zone::NoZones;
+use pscale_sst::{Uncached, WriterOptions};
 use std::hint::black_box;
 
 /// Rows in the run; each of the eight L0 SSTs rewrites an eighth of them.
@@ -104,9 +108,34 @@ fn job_bench(c: &mut Criterion, name: &str, horizon: u64, s: &(Store, SstSet, Te
     g.finish();
 }
 
+fn flush_bench(c: &mut Criterion) {
+    let keys = TestKeys::new();
+    let mut table = Memtable::new();
+    for i in 0..2 * ROWS {
+        // Commits arrive in no key order.
+        let k = i.wrapping_mul(7_919) % (2 * ROWS);
+        let ts = Timestamp::from_u64(u64::from(i) + 1);
+        table
+            .apply(&key(1, 0, k), ts, Some(&value(k, 0)[..100]))
+            .unwrap();
+    }
+    let opts = WriterOptions {
+        boundary_len: 12,
+        ..WriterOptions::default()
+    };
+    let mut g = c.benchmark_group("flush");
+    g.sample_size(10);
+    g.throughput(Throughput::Elements(u64::from(2 * ROWS)));
+    g.bench_function("rows", |b| {
+        b.iter(|| black_box(flush(&table, 1, &opts, NoZones, &keys).unwrap()));
+    });
+    g.finish();
+}
+
 /// Runs every benchmark of the crate.
 pub fn benches() {
     let mut c = Criterion::default().configure_from_args();
+    flush_bench(&mut c);
     let s = setup();
     job_bench(&mut c, "merge", 0, &s);
     let top = s.3;

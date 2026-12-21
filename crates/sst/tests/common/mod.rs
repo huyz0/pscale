@@ -92,11 +92,11 @@ pub fn build_digest(
     tombs: &[RangeTombstone],
     opts: WriterOptions,
 ) -> (SstMeta, Bytes, [u8; 32]) {
-    let digest = std::rc::Rc::new(std::cell::RefCell::new(pscale_crypto::Sha256::new()));
+    let digest = std::sync::Arc::new(std::sync::Mutex::new(pscale_crypto::Sha256::new()));
     let sink = digest.clone();
     let mut w = SstWriter::new(Vec::new(), opts, Col7, id, keys)
         .unwrap()
-        .with_digest(Box::new(move |b: &[u8]| sink.borrow_mut().update(b)));
+        .with_digest(Box::new(move |b: &[u8]| sink.lock().unwrap().update(b)));
     for (k, ts, kind, v) in rows {
         w.add(EntryRef {
             key: k,
@@ -110,11 +110,7 @@ pub fn build_digest(
         w.add_tombstone(t.clone()).unwrap();
     }
     let (m, out) = w.finish().unwrap();
-    let d = std::rc::Rc::try_unwrap(digest)
-        .ok()
-        .expect("the writer is gone")
-        .into_inner()
-        .finish();
+    let d = std::mem::take(&mut *digest.lock().unwrap()).finish();
     (m, Bytes::from(out), d)
 }
 

@@ -15,6 +15,9 @@ use crate::meta::{MAX_TOP_INDEX, SstMeta};
 use crate::reader::successor;
 
 mod edit;
+mod files;
+
+pub use files::{chains, sorted_files};
 
 /// The encoding version.
 pub const SET_VERSION: u8 = 2;
@@ -282,30 +285,6 @@ impl SstEntry {
         let range = range.intersect(&self.clip.bounds());
         self.spans.iter().any(|s| range.meets(s))
     }
-}
-
-/// Groups ranges into as few chains as a greedy pass finds, each in key order with disjoint
-/// ranges: one for a sorted run, more only where ranges overlap (a large database split across
-/// SSTs whose span is its whole id range). Returns indices into `extents`.
-pub fn chains(extents: &[KeyRange]) -> Vec<Vec<usize>> {
-    let mut order: Vec<usize> = (0..extents.len()).collect();
-    order.sort_by(|&a, &b| extents[a].start.cmp(&extents[b].start));
-    let mut out: Vec<Vec<usize>> = Vec::new();
-    for i in order {
-        // The first chain whose last range ends at or before this one starts.
-        let fits = out.iter_mut().find(|c| {
-            let last = *c.last().expect("a chain is never empty");
-            extents[last]
-                .end
-                .as_ref()
-                .is_some_and(|end| *end <= extents[i].start)
-        });
-        match fits {
-            Some(c) => c.push(i),
-            None => out.push(vec![i]),
-        }
-    }
-    out
 }
 
 /// A manifest-level drop: `DROP TABLE` or `DROP DATABASE`.

@@ -3,15 +3,15 @@
 //! into the output open when the merge passes their start.
 
 use super::{Options, Output, Outputs};
-use pscale_crypto::Sha256;
+use crate::digest::Digest;
 use pscale_sst::bound::db_of;
 use pscale_sst::entry::{EntryRef, RangeTombstone};
 use pscale_sst::error::{Error, Result};
 use pscale_sst::zone::ZoneExtractor;
 use pscale_sst::{Keyring, SstWriter};
 use std::io::Write;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
 
 /// A sink that counts the bytes written through it.
 #[derive(Debug)]
@@ -35,7 +35,7 @@ impl<W: Write> Write for Counted<W> {
 struct Open<'k, W: Write, Z: ZoneExtractor> {
     writer: SstWriter<'k, Counted<W>, Z>,
     bytes: Arc<AtomicU64>,
-    digest: Arc<Mutex<Sha256>>,
+    digest: Digest,
     id: u128,
 }
 
@@ -46,6 +46,8 @@ pub(crate) struct Writer<'k, 'o, O: Outputs, Z: ZoneExtractor + Clone> {
     keys: &'k dyn Keyring,
     outs: &'o mut O,
     open: Option<Open<'k, O::W, Z>>,
+    /// Finished, not handed over yet.
+    closed: Vec<Output<O::W>>,
     done: Vec<Output<O::W>>,
     tombs: Vec<RangeTombstone>,
     next_tomb: usize,
@@ -70,6 +72,7 @@ impl<'k, 'o, O: Outputs, Z: ZoneExtractor + Clone> Writer<'k, 'o, O, Z> {
             keys,
             outs,
             open: None,
+            closed: Vec::new(),
             done: Vec::new(),
             tombs,
             next_tomb: 0,
@@ -83,8 +86,7 @@ impl<'k, 'o, O: Outputs, Z: ZoneExtractor + Clone> Writer<'k, 'o, O, Z> {
     fn start(&mut self) -> Result<()> {
         let (id, sink) = self.outs.next()?;
         let bytes = Arc::new(AtomicU64::new(0));
-        let digest = Arc::new(Mutex::new(Sha256::new()));
-        let d = Arc::clone(&digest);
+        let digest = Digest::default();
         let sink = Counted {
             inner: sink,
             bytes: Arc::clone(&bytes),
@@ -96,9 +98,7 @@ impl<'k, 'o, O: Outputs, Z: ZoneExtractor + Clone> Writer<'k, 'o, O, Z> {
             id,
             self.keys,
         )?
-        .with_digest(Box::new(move |b: &[u8]| {
-            d.lock().unwrap_or_else(|p| p.into_inner()).update(b)
-        }));
+        .with_digest(digest.sink());
         self.open = Some(Open {
             writer,
             bytes,
@@ -115,15 +115,10 @@ impl<'k, 'o, O: Outputs, Z: ZoneExtractor + Clone> Writer<'k, 'o, O, Z> {
         };
         let (meta, sink) = o.writer.finish()?;
         debug_assert_eq!(meta.sst_id, o.id);
-        let digest = Arc::try_unwrap(o.digest)
-            .map_err(|_| Error::Corrupt("the digest sink outlived its writer"))?
-            .into_inner()
-            .unwrap_or_else(|p| p.into_inner())
-            .finish();
-        self.done.push(Output {
+        self.closed.push(Output {
             meta,
             sink: sink.inner,
-            digest,
+            digest: o.digest.finish(),
         });
         Ok(())
     }
@@ -185,10 +180,30 @@ impl<'k, 'o, O: Outputs, Z: ZoneExtractor + Clone> Writer<'k, 'o, O, Z> {
 
     /// Writes what is left and returns every output, and the most bytes the writer held (as
     /// each output was about to finish: what it holds grows until then).
-    pub(crate) fn close(mut self) -> Result<(Vec<Output<O::W>>, usize)> {
+    pub(crate) async fn close(mut self) -> Result<(Vec<Output<O::W>>, usize)>
+    where
+        O::W: Send,
+    {
         self.tombstones_before(None)?;
         self.finish()?;
+        self.store().await?;
         Ok((self.done, self.peak))
+    }
+
+    /// Whether finished outputs wait to be handed over.
+    pub(crate) fn waiting(&self) -> bool {
+        !self.closed.is_empty()
+    }
+
+    /// Hands the finished outputs to the caller.
+    pub(crate) async fn store(&mut self) -> Result<()>
+    where
+        O::W: Send,
+    {
+        for o in std::mem::take(&mut self.closed) {
+            self.done.push(self.outs.store(o).await?);
+        }
+        Ok(())
     }
 
     /// Bytes the open writer holds in memory.
