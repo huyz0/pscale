@@ -7,6 +7,7 @@
 
 use pscale_exec::expr::{BinaryOp, Expr, UnaryOp};
 use pscale_exec::plan::TableRef;
+use pscale_exec::scalar::eval::Env;
 use pscale_exec::scalar::ops;
 use pscale_exec::types::{Datum, Field, SqlType, TypeKind};
 
@@ -69,6 +70,7 @@ pub fn sql_type(name: &str) -> R<SqlType> {
         ("bool" | "boolean", []) => SqlType::BOOL,
         ("date", []) => SqlType::DATE,
         ("timestamp", []) => SqlType::TIMESTAMP,
+        ("timestamp", [p]) if (0..=6).contains(p) => SqlType::timestamp(*p),
         _ => return unsupported(format!("type {name}")),
     };
     Ok(t)
@@ -76,7 +78,7 @@ pub fn sql_type(name: &str) -> R<SqlType> {
 
 /// A string literal read as `t`: the type's input function, or the text
 /// itself (cast to a `varchar(n)`) for the string types.
-pub fn input(s: &str, t: SqlType) -> R<Expr> {
+pub fn input(s: &str, t: SqlType, env: &Env<'_>) -> R<Expr> {
     if t.kind.is_string() {
         let lit = Expr::lit(Datum::Text(s.into()));
         return Ok(if t == SqlType::TEXT {
@@ -89,7 +91,7 @@ pub fn input(s: &str, t: SqlType) -> R<Expr> {
         });
     }
     Ok(Expr::Literal {
-        value: ops::parse(s, t)?,
+        value: ops::parse(s, t, env)?,
         ty: t,
     })
 }
@@ -116,11 +118,16 @@ fn number(n: &str) -> R<(Datum, SqlType)> {
             return Ok((Datum::Int8(v), SqlType::INT8));
         }
     }
-    Ok((ops::parse(&plain, SqlType::NUMERIC)?, SqlType::NUMERIC))
+    Ok((
+        ops::parse(&plain, SqlType::NUMERIC, &Env::default())?,
+        SqlType::NUMERIC,
+    ))
 }
 
 pub struct Scope<'a> {
     pub table: Option<(&'a TableRef, Option<&'a str>)>,
+    /// The session's settings literals are read under.
+    pub env: Env<'static>,
 }
 
 impl Scope<'_> {
@@ -164,7 +171,7 @@ impl Scope<'_> {
                 match self.resolve(arg)? {
                     // `type 'literal'` and `'literal'::type` are input
                     // functions run at parse time.
-                    Op::Unknown(s) => Op::Typed(input(&s, to)?, to),
+                    Op::Unknown(s) => Op::Typed(input(&s, to, &self.env)?, to),
                     Op::Typed(e, _) => Op::Typed(
                         Expr::Cast {
                             arg: Box::new(e),
@@ -320,7 +327,7 @@ impl Scope<'_> {
     /// implicitly (numeric promotion, strings, date to timestamp).
     pub(super) fn typed(&self, a: &Ast, want: Option<SqlType>) -> R<(Expr, SqlType)> {
         match (self.resolve(a)?, want) {
-            (Op::Unknown(s), Some(t)) => Ok((input(&s, t)?, t)),
+            (Op::Unknown(s), Some(t)) => Ok((input(&s, t, &self.env)?, t)),
             (Op::Unknown(s), None) => Ok((Expr::lit(Datum::Text(s.into())), SqlType::TEXT)),
             (
                 Op::Typed(

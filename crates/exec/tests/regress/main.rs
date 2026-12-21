@@ -26,7 +26,7 @@ use plan::Stop;
 use script::{Expected, cell, expected, pair, split};
 use stmt::parse;
 
-const FILES: [(&str, &str, &str); 8] = [
+const FILES: [(&str, &str, &str); 9] = [
     (
         "int2",
         include_str!("pg17/int2.sql"),
@@ -66,6 +66,11 @@ const FILES: [(&str, &str, &str); 8] = [
         "strings",
         include_str!("pg17/strings.sql"),
         include_str!("pg17/strings.out"),
+    ),
+    (
+        "timestamp",
+        include_str!("pg17/timestamp.sql"),
+        include_str!("pg17/timestamp.out"),
     ),
 ];
 
@@ -156,7 +161,7 @@ enum Outcome {
 }
 
 fn run_one(db: &mut Db, text: &str, want: &Expected) -> Outcome {
-    if let Some(why) = db.session_differs(text) {
+    if let Some(why) = db.session_differs() {
         return Outcome::NotPorted(why);
     }
     if db.reads_tainted(text) {
