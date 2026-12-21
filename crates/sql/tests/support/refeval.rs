@@ -53,7 +53,7 @@ pub fn run(q: &Query, tables: &mut Tables, params: &[Datum]) -> Result<Vec<Vec<D
         let d = {
             let env = Env {
                 params,
-                init: &init,
+                init: init[..].into(),
                 date_style: Default::default(),
                 now: None,
             };
@@ -79,7 +79,7 @@ pub fn run(q: &Query, tables: &mut Tables, params: &[Datum]) -> Result<Vec<Vec<D
     }
     let env = Env {
         params,
-        init: &init,
+        init: init[..].into(),
         date_style: Default::default(),
         now: None,
     };
