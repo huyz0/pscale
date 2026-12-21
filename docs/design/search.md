@@ -42,8 +42,8 @@ commit ──txlog──> memtable (rows) ──fold──> row SSTs            
   failed, was not ready when the SSTs were, or left out a database whose key is revoked, the
   edit marks the index *behind* from that range, and searches scan. The missing part is built from
   that fold's SSTs, or from the parked file once it is folded: they hold the same versions and
-  timestamps. Only if compaction has already dropped versions the index still needs is the whole
-  index rebuilt.
+  timestamps. If compaction has already replaced that fold's SSTs, its rows can no longer be told
+  apart from other folds', and the whole index is rebuilt.
 - **Search packs.** What one fold seals for a bucket goes into one object, sealed per database
   (OQ-48). Requests scale with folds and bytes, not with indexes.
 - **Small indexes have no segments.** Under about 1,000 rows, or 400,000 vector components, a search
@@ -82,6 +82,9 @@ rule. `lucene-mvcc` implements this:
 2. It waits for, or resolves, every transaction already committing or prepared on the table at or
    below `s`. A prepared transaction can still commit at its prepare timestamp.
 3. It waits until the index has applied the log up to the group's commit index, read after step 2.
+   For a zone replica the leader waits for the transactions already being appended at or below `s`
+   before ReadIndex(t) returns the commit index. The replica applies up to it, then waits for or
+   resolves the prepared transactions it finds, and searches once their outcomes are applied.
 
 In a database spread over groups, step 2 covers transactions up to `s + max_offset`: one committed there
 may have been acknowledged before the search began, by a faster clock. The index then reports the
@@ -94,18 +97,26 @@ it; the commit stands, and the index is marked invalid and rebuilt.
 - **The row has the last word.** The executor fetches each hit's row at the snapshot anyway, and
   drops a hit whose row is gone or fails its quals.
 - **READ COMMITTED** re-evaluates a changed row before updating it, as Postgres does.
-- **SERIALIZABLE.** In a one-group database a GIN search takes SIREAD locks on the query's terms, as
-  Postgres's GIN does `[mem]`, so it aborts no more often (FR-X1). A ranked search (BM25, vectors) depends
-  on rows that could appear anywhere, so it locks the whole relation, as Postgres does for index
-  types without predicate locks `[mem]`. In a spread database a search enters the timestamp cache for
-  the same terms or the whole table, and its refresh fails if a row there changed.
+- **SERIALIZABLE.** In a one-group database a GIN search takes SIREAD locks on what it reads in the
+  term index: each term looked up, present or not; the whole term range of a prefix; and the whole
+  index when the query can match a row holding none of its terms (`!a`, `a | !b`). A write conflicts if
+  any term of the row's new version is covered. Postgres's GIN locks the pages holding the same
+  entries `[mem]`, so pscale aborts no more often (FR-X1). A ranked search (BM25, vectors) depends on
+  rows that could appear anywhere, so it locks the whole index, as Postgres does for index types
+  without predicate locks `[mem]`: a write conflicts if it would insert into the index in Postgres, so
+  a HOT update does not. Rows fetched are locked by key, as in any read. In a spread database a search
+  enters the timestamp cache for the same terms, ranges or whole index, and its refresh fails if a
+  write there changed them.
 - **Statistics.** BM25 counts exactly the visible documents of the buffer. A sealed segment counts
   the dead versions it still holds, so scores drift until a merge, as Lucene's do. A segment is due
   for a merge once 20% of it is dead. The set of matching rows is exact always.
 - **Horizon.** The index keeps far less history than the rows, whose GC horizon (OQ-54) covers PITR: a
   row updated often would otherwise fill it with a week of dead versions. The leader sets the
   index's horizon to the oldest snapshot it knows of, and at least `search.horizon_lag` (60 s) behind
-  its clock; for a build it is the snapshot the build read. **Correctness does not rest on it,** since the leader
+  its clock; for a build it is the snapshot the build read. The manifest edit that
+  attaches a segment records the horizon it was sealed or merged under. A search compares its snapshot
+  with the highest horizon among the segments it opened, on the leader, a replica or a new leader alike.
+  **Correctness does not rest on it,** since the leader
   cannot know every snapshot in use (another group's, a replica's not yet reported). A search below
   the horizon does not use the index and scans the rows, whose versions are still there. A branch or
   restore at an older time rebuilds.
@@ -143,8 +154,9 @@ NFR-L3 is about an app's first query and does not promise it for a search. Heads
 **Filters** (`WHERE tenant = 7 ORDER BY v <-> q LIMIT 10`) have three plans, chosen by estimated
 selectivity:
 1. few rows pass: use the B-tree, then exact distances;
-2. the filter's columns are in the index: fetch the filter's postings in the same rounds as the
-   clusters, and apply them to the codes before rescoring;
+2. the filter's columns are in the index: fetch the filter's dictionary blocks with the clusters and
+   its postings a round later, and apply them to the codes before rescoring. The number of clusters
+   is raised by the filter's estimated selectivity; if too few rows still pass, more are read;
 3. otherwise: search, check rows, and continue with twice the depth until `LIMIT` is met; each step
    adds rounds, so the planner takes it only when most rows pass.
 
@@ -201,6 +213,7 @@ graph does not, and a warm RAM graph can beat centroids at high recall.
   splits, online builds, crashes, handovers, a key revoked and granted again, and snapshots below the
   index's horizon; each search compared with a sequential scan at the same snapshot. Text sets
   equal; vector hits visible, with exact distances.
+- **Isolation:** write skew at SERIALIZABLE through negated, prefix and absent terms.
 - **Scores:** on a fully merged index, BM25's top 100 and scores equal a reference BM25 over the same tokens.
 - **Postgres 17:** `tsearch.sql` and pgvector's `hnsw_*` and `ivfflat_*` regression tests, less those that print a plan.
   The jsonb, array and trigram halves of FR-I3 (`gin.sql`, `jsonb.sql`) are M10's last part.
@@ -210,4 +223,5 @@ graph does not, and a warm RAM graph can beat centroids at high recall.
   recall and GIN plus `ts_rank` on the same machine: ≥ 1×, goal 2× (NFR-L7); and commit throughput with an index
   against Postgres with the same index.
 - **Cost:** an idle database with indexes makes no request; a cold search takes at
-  most three sequential rounds to its candidates (four with filter plan 2), and three more for the rows.
+  most three sequential rounds to its candidates (four with filter plan 2 when the first clusters hold
+  `LIMIT` passing rows), and three more for the rows.

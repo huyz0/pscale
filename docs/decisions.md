@@ -2164,8 +2164,9 @@ do the same or better. Design: [design/search.md](design/search.md). Research:
   pgvector's index types the DDL names. An HNSW graph only over the RAM buffer.
 - **Two text surfaces.** `USING gin` on `tsvector` returns what Postgres returns, rechecked on the row.
   `USING bm25` adds ranked top k with phrases. Both use pscale's port of Postgres's text parser.
-- **SERIALIZABLE** locks the query's terms for GIN and the whole relation for a ranked search; a database
-  spread over groups uses the timestamp cache for the same (OQ-16).
+- **SERIALIZABLE** locks the terms and term ranges a GIN search reads (the whole index if the query has
+  no required term), and the whole index for a ranked search; a database spread over groups uses the
+  timestamp cache for the same (OQ-16).
 - **When:** v1.x, milestone M10, after M6.
 
 **Evidence**
