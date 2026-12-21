@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "4f0899ebcbf9146ff870425c4301f24de590548376e2b8ed2e2a7ecb50394fa2", "cases": [
+{"server_version": 170012, "corpus_sha256": "e49071bf56a279b5d96770886c0dbfdb1fadddaa5c8404f429d9f5ce9237ff4e", "cases": [
 {"mode": "describe", "sql": "select nope from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
 {"mode": "describe", "sql": "select t.nope from t", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 8}},
 {"mode": "describe", "sql": "select a from nope", "error": {"code": "42P01", "message": "relation \"nope\" does not exist", "position": 15}},
@@ -339,5 +339,6 @@
 {"mode": "describe", "sql": "insert into w overriding user value values (1)", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "insert into w overriding system value values (1)", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "insert into w select 'x'::text, 1", "error": {"code": "42804", "message": "column \"a\" is of type integer but expression is of type text", "position": 22, "hint": "You will need to rewrite or cast the expression."}},
-{"mode": "describe", "sql": "insert into w values ('x'::text, 'y', 2)", "error": {"code": "42804", "message": "column \"a\" is of type integer but expression is of type text", "position": 23, "hint": "You will need to rewrite or cast the expression."}}
+{"mode": "describe", "sql": "insert into w values ('x'::text, 'y', 2)", "error": {"code": "42804", "message": "column \"a\" is of type integer but expression is of type text", "position": 23, "hint": "You will need to rewrite or cast the expression."}},
+{"mode": "describe", "sql": "select * from t join (select 'x'::text as a) s using (a)", "error": {"code": "42883", "message": "operator does not exist: integer = text", "position": null, "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."}}
 ]}

@@ -314,10 +314,11 @@ impl Binder<'_> {
                 let r = find(&rcols, "right")?;
                 let le = Expr::Col { id: l.id, ty: l.ty };
                 let re = Expr::Col { id: r.id, ty: r.ty };
-                // buildMergedJoinVar: the merged column has the common type and modifier, and
-                // the side it shows is coerced to it when either differs.
-                let ty = self.common_type(&[le.clone(), re.clone()], &[], "JOIN/USING")?;
-                conds.push(self.make_op("=", Some(le), re, -1)?);
+                // transformJoinUsingClause builds the equality first; then buildMergedJoinVar:
+                // the merged column has the common type and modifier, and the side it shows is
+                // coerced to it when either differs.
+                conds.push(self.make_op("=", Some(le.clone()), re.clone(), -1)?);
+                let ty = self.common_type(&[le, re], &[], "JOIN/USING")?;
                 let mut shown = if kind == JoinKind::Right { r } else { l };
                 if let Some((id, e)) = self.merged_join_col(&shown, ty)? {
                     merged.push((id, e));

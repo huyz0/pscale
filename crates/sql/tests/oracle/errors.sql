@@ -689,3 +689,5 @@ insert into w overriding system value values (1)
 insert into w select 'x'::text, 1
 --# describe
 insert into w values ('x'::text, 'y', 2)
+--# describe
+select * from t join (select 'x'::text as a) s using (a)

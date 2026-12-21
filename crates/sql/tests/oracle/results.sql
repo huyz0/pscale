@@ -1296,3 +1296,7 @@ select x from u where not exists (select 1 from t where b = -1)
 select '2024-01-01 12:00:00.6'::timestamp(0)
 --# rows
 select w::timestamp(0) from s
+--# rows
+select x from (values (1), (3)) l (x) right join (values (2), (3)) r (x) using (x)
+--# rows
+select x from (values (1), (3)) l (x) left join (values (2), (3)) r (x) using (x)
