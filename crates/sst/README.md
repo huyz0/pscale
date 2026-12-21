@@ -23,7 +23,9 @@ Design: [storage format](../../docs/design/storage-format.md). Bytes:
 | `footer` | the header and the footer that names the directory |
 | `writer` | `SstWriter`: streams sorted entries, sealing each section under its database's key |
 | `read` | `RangeRead`, the only way bytes come in; `MemObject` and `Counting` for tests |
-| `source` | `Sections`, the decoded-section boundary `pscale-cache` implements; `Uncached`, `Memo` |
+| `source` | `Sections`, the decoded-section boundary; `Out`, where a decode writes; `Uncached`, `Memo`, `HeapOut` |
+| `decode` | the decode hooks: open in the `Out`'s scratch, write the page (codec, a section's table) |
+| `cached` | `impl Sections for pscale_cache::CachedObject`: decoded once per miss into managed pages |
 | `reader` | `open` from the object alone; `Sst::get`: two reads for a small database, three for a large one |
 | `scan` | scan planning: MVCC-safe block skips, coalesced reads, rounds of bounded width |
 | `manifest` | `SstSet`: the bucket manifest's SSTs, drops and heat hints, with sealed bounds |
@@ -31,12 +33,12 @@ Design: [storage format](../../docs/design/storage-format.md). Bytes:
 
 ## What is not here yet
 
-Out-of-line large values, compaction and folds, and the `Sections` adapter over `pscale-cache`'s
-managed pages (with its RustFS run, AC-32).
+Out-of-line large values, compaction and folds. The adapter puts every section under the object's
+one cache class; metadata sections in the meta pool want a second handle.
 
 ## Benchmarks
 
 `cargo bench -p pscale-sst`: `block/seek_32k`, `block/iter_32k`, `filter/ribbon_query`,
 `read/get_warm` (every section opened on each get), `read/get_decoded` (sections already decoded,
-as on a managed-page hit), `read/open_sealed_32k` (CRC, AEAD and LZ4 of one block, as on a miss),
-`write/sst_8mib`.
+in a `Memo`), `read/get_cached` (every section a hit in `pscale-cache`'s managed pages), `read/open_sealed_32k` (CRC, AEAD and LZ4 of one block, as on a miss),
+`write/sst_8mib`. `scripts/rustfs.sh` also runs `tests/endpoint.rs` against RustFS.

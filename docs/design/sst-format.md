@@ -29,6 +29,9 @@ ciphertext(payload ‖ codec: u8) ‖ tag: 16 B ‖ nonce: 12 B ‖ crc32c(every
 
 `codec` is `0` none, `1` lz4 (block format), `2` zstd. A compressed payload starts with its
 uncompressed length as a varint and is kept only when it saves at least 1/8; otherwise codec 0.
+A database section is always stored with codec 0 (readers refuse another): its page's position
+table is sized from the opened plaintext before the page is allocated, so a reader decoding into
+managed pages needs no second buffer.
 Compression runs before encryption, since ciphertext does not compress.
 
 The seal is AES-256-GCM through `pscale-crypto` under the **SST key of the section's database**,

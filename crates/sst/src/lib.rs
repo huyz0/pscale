@@ -16,8 +16,10 @@
 
 pub mod block;
 pub mod bound;
+mod cached;
 pub mod codec;
 pub mod crypt;
+mod decode;
 pub mod entry;
 pub mod error;
 pub mod footer;
@@ -41,7 +43,7 @@ pub use error::{Error, Result};
 pub use meta::SstMeta;
 pub use read::RangeRead;
 pub use reader::{Lookup, Sst};
-pub use source::{Sections, Uncached};
+pub use source::{HeapOut, Out, Sections, Uncached};
 pub use writer::{SstWriter, WriterOptions};
 
 #[cfg(test)]

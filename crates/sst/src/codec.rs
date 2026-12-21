@@ -197,19 +197,25 @@ pub fn compress(out: &mut Vec<u8>, payload: &[u8], codec: Codec, scratch: &mut V
 /// Decompresses `src` (after its length varint) into exactly `n` bytes.
 pub fn decompress(codec: Codec, src: &[u8], n: usize) -> Result<Vec<u8>> {
     let mut v = vec![0u8; n];
+    decompress_into(codec, src, &mut v)?;
+    Ok(v)
+}
+
+/// Decompresses `src` (after its length varint) into `dst`, which it must fill exactly.
+pub fn decompress_into(codec: Codec, src: &[u8], dst: &mut [u8]) -> Result<()> {
     let got = match codec {
         Codec::None => return Err(Error::Corrupt("decompress of a raw payload")),
         Codec::Lz4 => {
-            lz4_flex::block::decompress_into(src, &mut v).map_err(|_| Error::Corrupt("lz4"))?
+            lz4_flex::block::decompress_into(src, dst).map_err(|_| Error::Corrupt("lz4"))?
         }
         Codec::Zstd => {
-            zstd::bulk::decompress_to_buffer(src, &mut v).map_err(|_| Error::Corrupt("zstd"))?
+            zstd::bulk::decompress_to_buffer(src, dst).map_err(|_| Error::Corrupt("zstd"))?
         }
     };
-    if got != n {
+    if got != dst.len() {
         return Err(Error::Corrupt("decompressed length differs"));
     }
-    Ok(v)
+    Ok(())
 }
 
 /// Seals `payload` into an unencrypted envelope appended to `out` (the directory and the SST

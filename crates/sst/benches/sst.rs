@@ -1,5 +1,6 @@
 //! Benchmarks of the SST hot paths: seeking and iterating a cached 32 KiB block, a Ribbon
-//! query, point reads with sections decoded on each get and already decoded, opening one sealed
+//! query, point reads with sections decoded on each get, already decoded, and hits in
+//! `pscale-cache`'s managed pages, opening one sealed
 //! block, and building an SST. Allocation counts are asserted in `tests/alloc.rs`.
 
 use bytes::Bytes;
@@ -21,7 +22,10 @@ use testkit::TestKeys;
 
 const SST_ID: u128 = 0x5157;
 const DB: u64 = 1;
+use pscale_blob::{Blob, BlobSettings, MemStore, ObjectKey, VirtualTime, block_on};
+use pscale_cache::{Cache, CacheClass, CacheSettings, CachedObject, PageLock, PageSettings};
 use std::hint::black_box;
+use std::sync::Arc;
 
 /// 200-byte rows: a 16-byte key and a 170-byte value, as an OLTP row.
 fn row(i: u32) -> (Vec<u8>, Vec<u8>) {
@@ -151,6 +155,18 @@ fn read_benches(c: &mut Criterion) {
             black_box(pollster::block_on(sst.get(&memo, black_box(&keys[i]), 9)).unwrap())
         });
     });
+    // Every section a hit in pscale-cache's managed pages: the production warm read (AC-32).
+    let cached = cached_object(&obj.0.0);
+    for k in &keys {
+        block_on(&cached.0, sst.get(&cached.1, k, 9)).unwrap();
+    }
+    g.bench_function("get_cached", |b| {
+        let mut i = 0usize;
+        b.iter(|| {
+            i = (i + 1) & 4095;
+            black_box(block_on(&cached.0, sst.get(&cached.1, black_box(&keys[i]), 9)).unwrap())
+        });
+    });
     // One sealed 32 KiB LZ4 block opened: CRC, AEAD and LZ4, as on a miss (AC-39: at most 25 µs).
     let (block, _) = block();
     let place = Place {
@@ -177,6 +193,34 @@ fn read_benches(c: &mut Criterion) {
         b.iter(|| black_box(open_section(black_box(&sealed), 1 << 20, &*cipher, &place).unwrap()));
     });
     g.finish();
+}
+
+/// The SST in a `MemStore` behind a cache whose pages hold every section it is asked for.
+fn cached_object(bytes: &Bytes) -> (VirtualTime, CachedObject) {
+    let time = VirtualTime::new();
+    let store = MemStore::new(Arc::new(time.clone()), 3);
+    let name = ObjectKey::new("c1/b1/sst/0001").unwrap();
+    store.poke(&name, bytes.clone());
+    let blob = Blob::new(
+        Arc::new(store),
+        Arc::new(time.clone()),
+        BlobSettings::default(),
+        9,
+    );
+    let settings = CacheSettings {
+        ram_data_bytes: 256 << 20,
+        ram_meta_bytes: 128 << 20,
+        ram_shards: 64,
+        pages: PageSettings {
+            arena_bytes: 512 << 20,
+            overflow_bytes: 64 << 20,
+            lock: PageLock::AllowUnlocked,
+        },
+        ..CacheSettings::default()
+    };
+    let cache = Cache::new(blob, None, &settings).unwrap();
+    let obj = cache.object(name, Some(bytes.len() as u64), CacheClass::Data);
+    (time, obj)
 }
 
 fn write_benches(c: &mut Criterion) {

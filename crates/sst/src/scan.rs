@@ -3,10 +3,11 @@
 //! [SST format](../../../docs/design/sst-format.md) §4).
 
 use crate::crypt::SectionKind;
+use crate::decode::section_decoder;
 use crate::entry::{KeyRange, RangeTombstone};
 use crate::error::Result;
 use crate::index::{self, BlockMeta, Handle};
-use crate::reader::{MAX_BLOCK, MAX_PARTITION, Sst, section_decoder, successor};
+use crate::reader::{MAX_BLOCK, MAX_PARTITION, Sst, successor};
 use crate::source::Sections;
 use crate::zone::{ZonePred, may_match};
 

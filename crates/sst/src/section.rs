@@ -141,50 +141,8 @@ impl DbSection {
     }
 }
 
-/// Validates a section's plaintext (every partition handle in `[lo, hi)`) and appends its
-/// position table, in place.
-pub fn page(mut plain: Vec<u8>, lo: u64, hi: u64) -> Result<Vec<u8>> {
-    let len = plain.len();
-    let len32 = u32::try_from(len).map_err(|_| Error::TooLarge("section"))?;
-    let mut pos: Vec<u32> = Vec::new();
-    let mut c = Cursor::new(&plain);
-    let entries = c.varint()?;
-    c.bytes(MAX_KEY)?;
-    c.bytes(MAX_KEY)?;
-    let nidx = c.len(len / 21)?;
-    for _ in 0..nidx {
-        pos.push(c.pos() as u32);
-        c.bytes(MAX_KEY)?;
-        c.u64()?;
-        Handle::decode(&mut c)?.within(lo, hi)?;
-    }
-    let nfil = c.len(len / 14)?;
-    for _ in 0..nfil {
-        pos.push(c.pos() as u32);
-        c.bytes(MAX_KEY)?;
-        c.bytes(MAX_KEY)?;
-        Handle::decode(&mut c)?.within(lo, hi)?;
-    }
-    let ntomb = c.len(MAX_TOMBSTONES)?;
-    for _ in 0..ntomb {
-        pos.push(c.pos() as u32);
-        c.bytes(MAX_KEY)?;
-        c.bytes(MAX_KEY)?;
-        c.u64()?;
-    }
-    if !c.is_empty() {
-        return Err(Error::Corrupt("database section length"));
-    }
-    plain.reserve_exact(pos.len() * 4 + TRAILER);
-    for p in pos {
-        plain.extend_from_slice(&p.to_le_bytes());
-    }
-    plain.extend_from_slice(&entries.to_le_bytes());
-    for n in [len32, nidx as u32, nfil as u32, ntomb as u32] {
-        plain.extend_from_slice(&n.to_le_bytes());
-    }
-    Ok(plain)
-}
+mod table;
+pub use table::{page, partitions, table_len, write_table};
 
 /// A section page, borrowed.
 #[derive(Clone, Copy, Debug)]
@@ -448,6 +406,23 @@ mod tests {
         let n = lie.len();
         lie[n - 4] = 200;
         assert!(SectionView::parse(&lie).is_err());
+    }
+
+    #[test]
+    fn a_table_of_the_wrong_size_is_refused_and_partitions_are_listed() {
+        let mut plain = Vec::new();
+        section().encode(&mut plain);
+        let n = plain.len();
+        let extra = table_len(&plain, 100, 140).unwrap();
+        for size in [n + extra - 1, n + extra + 1, n + 3] {
+            let mut p = plain.clone();
+            p.resize(size, 0);
+            assert!(write_table(&mut p, n, 100, 140).is_err(), "{size}");
+        }
+        assert!(write_table(&mut plain.clone(), n + 1, 100, 140).is_err());
+        let mut got = Vec::new();
+        partitions(&plain, 100, 140, &mut |h, f| got.push((h.offset, f))).unwrap();
+        assert_eq!(got, [(100, false), (110, false), (120, true), (130, true)]);
     }
 
     #[test]

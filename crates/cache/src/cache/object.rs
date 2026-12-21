@@ -213,9 +213,10 @@ impl CachedObject {
         Ok(out.into_iter().flatten().collect())
     }
 
-    /// Decode `sealed`, bytes the caller already holds for `len` bytes at `offset` (such as a
-    /// section the manifest carries), into managed pages and keep it as that block's decoded
-    /// entry, as a decoded read would have. Nothing is fetched and nothing goes to NVMe.
+    /// The decoded entry for `len` bytes at `offset`, decoding `sealed` (bytes the caller
+    /// already holds, such as a section the manifest carries) into managed pages and keeping it
+    /// as that entry only on a miss, as a decoded read would. A hit decodes nothing. Nothing is
+    /// fetched and nothing goes to NVMe.
     pub fn seed_decoded<D>(
         &self,
         db: u64,
@@ -228,6 +229,15 @@ impl CachedObject {
         D: Fn(Bytes, &mut PageSink<'_>) -> Result<(), BlobError> + ?Sized,
     {
         let key = BlockKey::new(self.key.clone(), offset, len);
+        let dkey = key.decoded();
+        if let Some(b) = self.cache.0.ram.get(&dkey, dkey.hash64()) {
+            self.cache
+                .0
+                .counters
+                .ram_hits
+                .fetch_add(1, Ordering::Relaxed);
+            return Ok(b);
+        }
         let ticket = self.cache.0.pages.begin(db);
         self.cache
             .decode_and_admit(&key, sealed, Source::Seeded, self.class, &ticket, decode)

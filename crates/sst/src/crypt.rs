@@ -128,38 +128,86 @@ pub fn crc_ok(env: &[u8]) -> bool {
     }
 }
 
-/// Opens a sealed section: CRC, then the tag under `cipher` and `place`, then the codec,
-/// refusing a payload larger than `max`. Returns the plaintext payload.
-pub fn open_section(env: &[u8], max: usize, cipher: &dyn Cipher, place: &Place) -> Result<Vec<u8>> {
-    if env.len() < SEALED_TRAILER + 1 {
+/// Opens a sealed section in place: `buf` holds its stored bytes, CRC first, then the tag under
+/// `cipher` and `place`. Returns `n`: `buf[..n]` is the plaintext `payload ‖ codec`. On an error
+/// the bytes must not be used.
+pub fn open_in_place(buf: &mut [u8], cipher: &dyn Cipher, place: &Place) -> Result<usize> {
+    if buf.len() < SEALED_TRAILER + 1 {
         return Err(Error::Corrupt("sealed section shorter than its trailer"));
     }
-    if !crc_ok(env) {
+    if !crc_ok(buf) {
         return Err(Error::Checksum);
     }
-    let sealed_len = env.len() - NONCE_LEN - 4;
+    let sealed_len = buf.len() - NONCE_LEN - 4;
     let mut nonce = [0u8; NONCE_LEN];
-    nonce.copy_from_slice(&env[sealed_len..sealed_len + NONCE_LEN]);
-    let mut buf = env[..sealed_len].to_vec();
-    let n = cipher.open(&nonce, &place.aad(), &mut buf)?;
-    buf.truncate(n);
-    let Some((&codec, body)) = buf.split_last() else {
+    nonce.copy_from_slice(&buf[sealed_len..sealed_len + NONCE_LEN]);
+    let n = cipher.open(&nonce, &place.aad(), &mut buf[..sealed_len])?;
+    if n == 0 || n > sealed_len {
         return Err(Error::Corrupt("empty section"));
-    };
-    match Codec::from_byte(codec)? {
-        Codec::None => {
-            buf.pop();
-            if buf.len() > max {
-                return Err(Error::TooLarge("section payload"));
+    }
+    Ok(n)
+}
+
+/// What an opened section's plaintext holds: its codec, the payload's decoded length, and
+/// where the stored payload starts (after a compressed payload's length varint).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Payload {
+    /// The codec byte.
+    pub codec: Codec,
+    /// Bytes the payload decodes to.
+    pub len: usize,
+    at: usize,
+}
+
+impl Payload {
+    /// Reads `plain` (`payload ‖ codec`), refusing a payload that decodes past `max`.
+    pub fn of(plain: &[u8], max: usize) -> Result<Payload> {
+        let Some((&codec, body)) = plain.split_last() else {
+            return Err(Error::Corrupt("empty section"));
+        };
+        match Codec::from_byte(codec)? {
+            Codec::None if body.len() > max => Err(Error::TooLarge("section payload")),
+            Codec::None => Ok(Payload {
+                codec: Codec::None,
+                len: body.len(),
+                at: 0,
+            }),
+            c => {
+                let mut cur = Cursor::new(body);
+                let len = cur.len(max)?;
+                Ok(Payload {
+                    codec: c,
+                    len,
+                    at: cur.pos(),
+                })
             }
-            Ok(buf)
-        }
-        c => {
-            let mut cur = Cursor::new(body);
-            let n = cur.len(max)?;
-            codec::decompress(c, &body[cur.pos()..], n)
         }
     }
+
+    /// Writes the payload of `plain` (as [`Payload::of`] read it) into `dst`, of
+    /// [`Payload::len`] bytes: copied, or decompressed.
+    pub fn write(&self, plain: &[u8], dst: &mut [u8]) -> Result<()> {
+        let body = &plain[..plain.len() - 1];
+        match self.codec {
+            Codec::None => {
+                dst.copy_from_slice(body);
+                Ok(())
+            }
+            c => codec::decompress_into(c, &body[self.at..], dst),
+        }
+    }
+}
+
+/// Opens a sealed section onto the heap: CRC, then the tag under `cipher` and `place`, then the
+/// codec, refusing a payload larger than `max`. Returns the plaintext payload. Readers decode
+/// into a [`crate::source::Out`] instead; this is for tools and tests.
+pub fn open_section(env: &[u8], max: usize, cipher: &dyn Cipher, place: &Place) -> Result<Vec<u8>> {
+    let mut buf = env.to_vec();
+    let n = open_in_place(&mut buf, cipher, place)?;
+    let p = Payload::of(&buf[..n], max)?;
+    let mut out = vec![0u8; p.len];
+    p.write(&buf[..n], &mut out)?;
+    Ok(out)
 }
 
 #[cfg(test)]

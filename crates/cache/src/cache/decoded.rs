@@ -80,7 +80,7 @@ impl Cache {
         D: Fn(Bytes, &mut PageSink<'_>) -> Result<(), BlobError> + ?Sized,
     {
         let hash = key.hash64();
-        let mut sink = PageSink::new(&self.0.pages, ticket);
+        let mut sink = PageSink::new(&self.0.pages, ticket).at(key.offset);
         if let Err(e) = decode(raw.clone(), &mut sink) {
             // Only the decoder's own verdict condemns the bytes: running out of pages or a
             // revocation says nothing about them.

@@ -1,0 +1,139 @@
+//! [`Sections`] over `pscale-cache` (decision OQ-48, BYOK): every section is decoded once per miss
+//! straight into the cache's managed pages (locked, never swapped or dumped, zeroed when freed),
+//! and a hit is the decoded page itself. Plaintext never touches the heap: the decode hook opens
+//! the sealed bytes in the sink's managed scratch and writes the page there. `Cache::revoke(db)`
+//! drops a database's pages; its key's revocation makes the next miss fail as
+//! [`Error::Revoked`].
+
+use crate::error::{Error, Result};
+use crate::index::Handle;
+use crate::scan::{Action, DEFAULT_GAP, coalesce};
+use crate::source::{Decode, Out, Sections};
+use bytes::Bytes;
+use futures_util::future::try_join_all;
+use pscale_blob::BlobError;
+use pscale_cache::{CachedObject, PageSink};
+use std::sync::Mutex;
+
+/// An [`Out`] over a cache decode's [`PageSink`].
+struct SinkOut<'s, 'p>(&'s mut PageSink<'p>);
+
+fn blob(e: BlobError) -> Error {
+    Error::Read(Box::new(e))
+}
+
+impl Out for SinkOut<'_, '_> {
+    fn scratch(&mut self, len: usize) -> Result<&mut [u8]> {
+        self.0.scratch(len).map_err(blob)
+    }
+
+    fn page(&mut self, len: usize) -> Result<(&mut [u8], &mut [u8])> {
+        self.0.alloc_keeping_scratch(len).map_err(blob)
+    }
+}
+
+/// One read's decode hook in the cache's terms. The cache sees an integrity failure as such (so
+/// it drops a bad NVMe entry), while the reader's own error is kept in `failed` and reported as
+/// it was, not as the cache's rewording.
+struct Hook<'a> {
+    decode: &'a Decode<'a>,
+    failed: Mutex<Option<Error>>,
+}
+
+impl<'a> Hook<'a> {
+    fn new(decode: &'a Decode<'a>) -> Self {
+        Hook {
+            decode,
+            failed: Mutex::new(None),
+        }
+    }
+
+    fn run(&self, raw: Bytes, sink: &mut PageSink<'_>) -> std::result::Result<(), BlobError> {
+        let h = Handle {
+            offset: sink.offset(),
+            len: u32::try_from(raw.len()).map_err(|_| BlobError::InvalidRange)?,
+        };
+        let e = match (self.decode)(h, &raw, &mut SinkOut(sink)) {
+            Ok(()) => return Ok(()),
+            Err(Error::Read(e)) => match e.downcast::<BlobError>() {
+                // The sink's own refusal (no pages left, revoked): the cache's to report.
+                Ok(b) => return Err(*b),
+                Err(e) => Error::Read(e),
+            },
+            Err(e) => e,
+        };
+        let to_cache = match e {
+            Error::Revoked(_) => BlobError::Revoked,
+            ref e => BlobError::Integrity(e.to_string()),
+        };
+        *self.failed.lock().unwrap_or_else(|p| p.into_inner()) = Some(e);
+        Err(to_cache)
+    }
+
+    /// The read's result in the reader's terms.
+    fn finish<T>(self, db: u64, r: std::result::Result<T, BlobError>) -> Result<T> {
+        r.map_err(|e| {
+            let kept = self.failed.into_inner().unwrap_or_else(|p| p.into_inner());
+            kept.unwrap_or(match e {
+                BlobError::Revoked => Error::Revoked(db),
+                e => blob(e),
+            })
+        })
+    }
+}
+
+impl Sections for CachedObject {
+    type Page = Bytes;
+
+    async fn read_suffix(&self, len: u32) -> Result<Bytes> {
+        CachedObject::read_suffix(self, len).await.map_err(blob)
+    }
+
+    /// One round: the handles coalesce as [`crate::Uncached`] coalesces them, and each run is
+    /// one `read_blocks_decoded` (one GET for its misses), all runs at once.
+    async fn pages(&self, db: u64, handles: &[Handle], decode: &Decode<'_>) -> Result<Vec<Bytes>> {
+        let mut sorted: Vec<(u64, u32, Action)> = handles
+            .iter()
+            .map(|h| (h.offset, h.len, Action::Read))
+            .collect();
+        sorted.sort_unstable_by_key(|b| (b.0, b.1));
+        sorted.dedup_by_key(|b| (b.0, b.1));
+        let runs = coalesce(&sorted, DEFAULT_GAP);
+        let hook = Hook::new(decode);
+        let run = |raw: Bytes, sink: &mut PageSink<'_>| hook.run(raw, sink);
+        let blocks: Vec<Vec<(u64, u32)>> = runs
+            .iter()
+            .map(|r| {
+                r.blocks
+                    .iter()
+                    .map(|&(off, len, _)| (r.offset + u64::from(off), len))
+                    .collect()
+            })
+            .collect();
+        let got = try_join_all(blocks.iter().map(|b| self.read_blocks_decoded(db, b, &run))).await;
+        let got: Vec<Bytes> = hook.finish(db, got)?.into_iter().flatten().collect();
+        let flat: Vec<(u64, u32)> = blocks.into_iter().flatten().collect();
+        handles
+            .iter()
+            .map(|h| {
+                flat.binary_search(&(h.offset, h.len))
+                    .map(|i| got[i].clone())
+                    .map_err(|_| Error::Corrupt("no page"))
+            })
+            .collect()
+    }
+
+    async fn page(&self, db: u64, h: Handle, decode: &Decode<'_>) -> Result<Bytes> {
+        let hook = Hook::new(decode);
+        let run = |raw: Bytes, sink: &mut PageSink<'_>| hook.run(raw, sink);
+        let got = self.read_decoded(db, h.offset, h.len, &run).await;
+        hook.finish(db, got)
+    }
+
+    fn seeded(&self, db: u64, h: Handle, sealed: &[u8], decode: &Decode<'_>) -> Result<Bytes> {
+        let hook = Hook::new(decode);
+        let run = |raw: Bytes, sink: &mut PageSink<'_>| hook.run(raw, sink);
+        let got = self.seed_decoded(db, h.offset, h.len, Bytes::copy_from_slice(sealed), &run);
+        hook.finish(db, got)
+    }
+}

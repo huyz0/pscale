@@ -267,3 +267,29 @@ fn the_nvme_tier_works_on_a_direct_device_across_a_restart() {
     );
     assert_eq!(cache.stats().nvme_hits, 4);
 }
+
+#[test]
+fn a_decoder_learns_each_blocks_offset_whether_fetched_from_nvme_or_seeded() {
+    let r = rig();
+    let o = r.cache.object(obj(), None, CacheClass::Data);
+    let b = u64::from(BLOCK);
+    let at = |raw: Bytes, out: &mut PageSink<'_>| -> Result<(), BlobError> {
+        let offset = out.offset();
+        out.alloc(8)?.copy_from_slice(&offset.to_le_bytes());
+        drop(raw);
+        Ok(())
+    };
+    let got = block_on(
+        &r.time,
+        o.read_blocks_decoded(DB, &[(b, BLOCK), (3 * b, BLOCK)], &at),
+    )
+    .unwrap();
+    assert_eq!(&got[0][..], &b.to_le_bytes()[..]);
+    assert_eq!(&got[1][..], &(3 * b).to_le_bytes()[..]);
+    let one = block_on(&r.time, o.read_decoded(DB, 5 * b, BLOCK, &at)).unwrap();
+    assert_eq!(&one[..], &(5 * b).to_le_bytes()[..]);
+    let seeded = o
+        .seed_decoded(DB, 7 * b, BLOCK, Bytes::from_static(b"x"), &at)
+        .unwrap();
+    assert_eq!(&seeded[..], &(7 * b).to_le_bytes()[..]);
+}
