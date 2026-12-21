@@ -320,3 +320,63 @@ fn posix_tz(s: &[u8]) -> bool {
     };
     parse().is_some()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::zone;
+
+    /// What Postgres 17.12 answers to `SET TIME ZONE '<spec>'` (`pg_tzset`),
+    /// recorded live: date input splits a field at `,` so these rules never
+    /// reach `tzparse` from a date literal.
+    #[test]
+    fn posix_zone_specs_follow_tzparse() {
+        let ok = [
+            "EST5EDT,M3.2.0,M11.1.0",
+            "EST5EDT,M3.2.0/2,M11.1.0/2:30:00",
+            "<+03>-3",
+            "<+0330>-3:30<+0430>,J79/24,J263/24",
+            "EST5EDT,60,300",
+            "EST5EDT4,M3.2.0,M11.1.0",
+            "<>3",
+            "FOO5BAR",
+            "FOO5:30:60",
+            "FOO-5BAR-4",
+            "FOO5BAR,J1/-2,J2/+3",
+            "FOO5BAR,J1/24:59,J2",
+            "FOO5BAR,0,365",
+            "FO5",
+            "FOO5<BAR>",
+            "FOO5<BAR>4,M3.2.0,M11.1.0",
+            "FOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO5",
+            "america/new_york",
+            "America/New_York",
+        ];
+        let bad = [
+            "EST5EDT,J60,J300,",
+            "EST5EDT;M3.2.0,M11.1.0",
+            "EST5EDT,M13.2.0,M11.1.0",
+            "EST5EDT,M3.6.0,M11.1.0",
+            "EST5EDT,M3.2.7,M11.1.0",
+            "EST5EDT,J0,J300",
+            "EST5EDT,366,300",
+            "EST5EDT,X3,300",
+            "EST5EDT,M3.2.0",
+            "EST5EDT,M3.2,M11.1.0",
+            "<+03",
+            "FOO5:30:61",
+            "FOO5BAR,J1/168,J2",
+            "FOO5BAR,J1/169,J2",
+            "FOO5BAR,M3.2.0/2",
+            "FOO5BAR,M3.2.0,",
+            "FOO",
+            "FOO5<BAR",
+            "FOO5BAR4:00:00:00",
+        ];
+        for z in ok {
+            assert!(zone(z.as_bytes()), "{z} should be accepted");
+        }
+        for z in bad {
+            assert!(!zone(z.as_bytes()), "{z} should be refused");
+        }
+    }
+}

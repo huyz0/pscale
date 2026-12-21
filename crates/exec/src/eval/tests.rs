@@ -358,3 +358,58 @@ fn filter_keeps_the_true_rows() {
         }
     }
 }
+
+/// Text to date and timestamp casts, and back, against the row evaluator:
+/// valid and invalid values, nulls, selections, every `DateStyle` order.
+#[test]
+fn date_and_timestamp_casts_equal_the_row_evaluator() {
+    use crate::scalar::datetime::{DateOrder, DateOutput, DateStyle};
+    let texts = [
+        Some("1999-01-08"),
+        None,
+        Some("1/8/1999 04:05:06.789"),
+        Some("08 Jan 1999 PST"),
+        Some("2000-02-29 23:59:59.999999"),
+    ];
+    let bad = [Some("1999-01-08"), Some("garbage"), None];
+    let col = |v: &[Option<&str>]| {
+        let d: Vec<Datum> = v
+            .iter()
+            .map(|s| s.map_or(Datum::Null, |s| Datum::Text(s.into())))
+            .collect();
+        Batch::new(
+            vec![Column::from_datums(SqlType::TEXT, &d).unwrap()],
+            v.len(),
+        )
+    };
+    let targets = [SqlType::DATE, SqlType::TIMESTAMP, SqlType::timestamp(2)];
+    for output in [
+        DateOutput::Iso,
+        DateOutput::Postgres,
+        DateOutput::Sql,
+        DateOutput::German,
+    ] {
+        for order in [DateOrder::Mdy, DateOrder::Dmy, DateOrder::Ymd] {
+            let env = Env {
+                date_style: DateStyle { output, order },
+                ..Env::default()
+            };
+            for to in targets {
+                let e = Expr::col(0).cast(to);
+                for b in [col(&texts), col(&bad)] {
+                    compare_one(&e, &b, None, &env);
+                    compare_one(&e, &b, Some(&[0, 2]), &env);
+                }
+                let back = Expr::col(0).cast(to).cast(SqlType::TEXT);
+                compare_one(&back, &col(&texts[..3]), None, &env);
+            }
+        }
+    }
+    // A cast the vectorized kernel does not own falls through to the rows.
+    compare_one(
+        &Expr::col(0).cast(SqlType::INT4),
+        &col(&[Some("12"), None]),
+        None,
+        &Env::default(),
+    );
+}
