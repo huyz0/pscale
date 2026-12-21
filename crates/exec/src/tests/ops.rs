@@ -85,8 +85,17 @@ fn scan_filter_project_limit_equal_the_row_model() {
         };
         // The model: row by row.
         let env = Env::default();
+        // Postgres stops pulling rows once OFFSET + LIMIT are out, so a
+        // row past them never raises.
         let mut want = Ok(Vec::new());
+        let window = (off + lim) as usize;
         for r in &rows {
+            if want
+                .as_ref()
+                .is_ok_and(|w: &Vec<Vec<Datum>>| w.len() >= window)
+            {
+                break;
+            }
             let keep = match eval_row(&pred, r, &env) {
                 Ok(Datum::Bool(true)) => true,
                 Ok(_) => false,
@@ -120,9 +129,7 @@ fn scan_filter_project_limit_equal_the_row_model() {
                     .collect();
                 assert_eq!(show(&g), show(&w), "seed {seed}");
             }
-            // Errors may come from a different row once vectorized, but
-            // both must fail.
-            (Err(_), Err(_)) => {}
+            (Err(g), Err(w)) => assert_eq!(g.state, w.state, "seed {seed}: {g:?} vs {w:?}"),
             (g, w) => panic!("seed {seed}: {g:?} vs {w:?}"),
         }
     }
@@ -235,6 +242,34 @@ fn a_sort_past_its_budget_fails_with_53200_and_gives_it_back() {
     let roomy = MemoryBudget::new(64 << 20);
     assert_eq!(run(&sort, &src, &roomy).unwrap().len(), 5_000);
     assert_eq!(roomy.used(), 0);
+}
+
+/// Narrow rows: the kept column fits the budget, but the sort's own
+/// arrays (24 bytes a row) do not, and are charged too.
+#[test]
+fn a_sort_charges_its_own_arrays() {
+    let t = table(vec![Field::new("a", SqlType::INT4, false)]);
+    let rows: Vec<Vec<Datum>> = (0..200_000).map(|i| vec![Datum::Int4(i % 977)]).collect();
+    let mut src = MemSource::new();
+    src.insert(&t, &rows).unwrap();
+    let sort = PhysicalPlan::Sort {
+        input: Box::new(PhysicalPlan::SeqScan {
+            table: t,
+            projection: vec![0],
+            filter: None,
+        }),
+        keys: vec![SortKey::asc(Expr::col(0))],
+    };
+    // 200,000 four-byte values with doubling fit in 2 MiB; with the
+    // arrays they need about 6.6 MiB.
+    let budget = MemoryBudget::new(3 << 20);
+    assert_eq!(
+        run(&sort, &src, &budget).unwrap_err().state,
+        SqlState::OutOfMemory
+    );
+    assert_eq!(budget.used(), 0);
+    let roomy = MemoryBudget::new(8 << 20);
+    assert_eq!(run(&sort, &src, &roomy).unwrap().len(), 200_000);
 }
 
 #[test]
@@ -371,4 +406,86 @@ fn unsupported_plans_fail_with_0a000_at_build() {
         build(&cast, &b).err().map(|e| e.state),
         Some(SqlState::FeatureNotSupported)
     );
+}
+
+/// Postgres 17: `SELECT k FROM generate_series(1, 2000) k WHERE
+/// 1 / (k - 1500) < 1 LIMIT 1` returns 1, and so does the same division in
+/// the select list; the failing row is past the limit. Asked for every
+/// row, both fail with 22012.
+#[test]
+fn a_row_past_the_limit_never_raises() {
+    let t = table(vec![Field::new("k", SqlType::INT4, false)]);
+    let rows: Vec<Vec<Datum>> = (1..=2_000).map(|k| vec![Datum::Int4(k)]).collect();
+    let mut src = MemSource::new();
+    src.insert(&t, &rows).unwrap();
+    let div = || {
+        Expr::lit(Datum::Int4(1)).binary(
+            BinaryOp::Div,
+            Expr::col(0).binary(BinaryOp::Sub, Expr::lit(Datum::Int4(1_500))),
+        )
+    };
+    let scan = |filter| {
+        Box::new(PhysicalPlan::SeqScan {
+            table: t.clone(),
+            projection: vec![0],
+            filter,
+        })
+    };
+    let b = MemoryBudget::new(1 << 20);
+    let limited = |input| PhysicalPlan::Limit {
+        input,
+        limit: Some(Expr::lit(Datum::Int8(1))),
+        offset: None,
+    };
+    let filtered = || PhysicalPlan::Filter {
+        input: scan(None),
+        predicate: div().binary(BinaryOp::Lt, Expr::lit(Datum::Int4(1))),
+    };
+    let in_scan = || scan(Some(div().binary(BinaryOp::Lt, Expr::lit(Datum::Int4(1)))));
+    let projected = || PhysicalPlan::Project {
+        input: scan(None),
+        exprs: vec![(div(), "d".into())],
+    };
+    assert_eq!(
+        run(&limited(in_scan()), &src, &b).unwrap(),
+        vec![vec![Datum::Int4(1)]]
+    );
+    assert_eq!(
+        run(&limited(Box::new(filtered())), &src, &b).unwrap(),
+        vec![vec![Datum::Int4(1)]]
+    );
+    assert_eq!(
+        run(&limited(Box::new(projected())), &src, &b).unwrap(),
+        vec![vec![Datum::Int4(0)]]
+    );
+    // The rows before the failing one are handed out first.
+    let near = PhysicalPlan::Limit {
+        input: Box::new(projected()),
+        limit: Some(Expr::lit(Datum::Int8(1_499))),
+        offset: None,
+    };
+    assert_eq!(run(&near, &src, &b).unwrap().len(), 1_499);
+    for plan in [
+        PhysicalPlan::SeqScan {
+            table: t.clone(),
+            projection: vec![0],
+            filter: Some(div().binary(BinaryOp::Lt, Expr::lit(Datum::Int4(1)))),
+        },
+        filtered(),
+        projected(),
+    ] {
+        assert_eq!(
+            run(&plan, &src, &b).unwrap_err().state,
+            SqlState::DivisionByZero
+        );
+        let at = PhysicalPlan::Limit {
+            input: Box::new(plan),
+            limit: Some(Expr::lit(Datum::Int8(1_500))),
+            offset: None,
+        };
+        assert_eq!(
+            run(&at, &src, &b).unwrap_err().state,
+            SqlState::DivisionByZero
+        );
+    }
 }

@@ -1,15 +1,16 @@
 //! Streaming operators: `VALUES`, the table scan, filter, projection and
 //! `LIMIT`/`OFFSET`. None keeps rows; each reuses the caller's batch.
 
+use super::prefix::first_failure;
 use super::{BoxedOp, Context, OUT_ROWS, Operator, RowCursor};
 use crate::batch::{Batch, Column, Sel};
-use crate::error::{ExecError, Result, SqlState};
+use crate::error::{ExecError, Result};
 use crate::eval::{Val, eval, filter};
 use crate::expr::Expr;
 use crate::plan::TableRef;
 use crate::row::decode_into;
-use crate::scalar::eval::eval_row;
-use crate::types::{Datum, Field, Schema};
+use crate::scalar::eval::{Env, eval_row};
+use crate::types::{Field, Schema};
 
 /// Empties `c` for refilling, keeping its buffers.
 fn reset(c: &mut Column) {
@@ -23,6 +24,26 @@ fn reset(c: &mut Column) {
     if let Some(b) = &mut c.validity {
         b.clear();
     }
+}
+
+/// Fills `out` with the rows of `sel` where `f` is true. When a row fails,
+/// `out` gets the rows before it and its error goes to `pending`, raised
+/// only if more rows are asked for.
+fn filter_or_defer(
+    f: &Expr,
+    batch: &Batch,
+    sel: Sel<'_>,
+    env: &Env<'_>,
+    out: &mut Vec<u32>,
+    pending: &mut Option<ExecError>,
+) -> Result<()> {
+    if let Err(e) = filter(f, batch, sel, env, out) {
+        let mut scratch = Vec::new();
+        let (rows, e) = first_failure(sel, e, |s| filter(f, batch, s, env, &mut scratch));
+        filter(f, batch, Sel::Some(&rows), env, out)?;
+        *pending = Some(e);
+    }
+    Ok(())
 }
 
 /// `VALUES (..), (..)`: constant rows, evaluated when first read.
@@ -82,6 +103,8 @@ pub struct SeqScan<'q> {
     /// The table's columns, refilled per batch (unread ones stay empty).
     cols: Vec<Column>,
     sel: Vec<u32>,
+    /// An error held back until more rows are asked for.
+    pending: Option<ExecError>,
 }
 
 impl<'q> SeqScan<'q> {
@@ -112,6 +135,7 @@ impl<'q> SeqScan<'q> {
             done: false,
             cols: Vec::new(),
             sel: Vec::new(),
+            pending: None,
         }
     }
 }
@@ -122,6 +146,9 @@ impl<'q> Operator<'q> for SeqScan<'q> {
     }
 
     fn next(&mut self, cx: &Context<'q>, out: &mut Batch) -> Result<bool> {
+        if let Some(e) = self.pending.take() {
+            return Err(e);
+        }
         if self.done {
             return Ok(false);
         }
@@ -167,7 +194,14 @@ impl<'q> Operator<'q> for SeqScan<'q> {
                 len: n,
                 sel: None,
             };
-            let r = filter(f, &view, Sel::All(n), &cx.env, &mut self.sel);
+            let r = filter_or_defer(
+                f,
+                &view,
+                Sel::All(n),
+                &cx.env,
+                &mut self.sel,
+                &mut self.pending,
+            );
             self.cols = view.columns;
             r?;
             sel = Some(std::mem::take(&mut self.sel));
@@ -219,6 +253,7 @@ pub struct Filter<'q> {
     input: BoxedOp<'q>,
     predicate: Expr,
     sel: Vec<u32>,
+    pending: Option<ExecError>,
 }
 
 impl<'q> Filter<'q> {
@@ -228,6 +263,7 @@ impl<'q> Filter<'q> {
             input,
             predicate,
             sel: Vec::new(),
+            pending: None,
         }
     }
 }
@@ -238,10 +274,20 @@ impl<'q> Operator<'q> for Filter<'q> {
     }
 
     fn next(&mut self, cx: &Context<'q>, out: &mut Batch) -> Result<bool> {
+        if let Some(e) = self.pending.take() {
+            return Err(e);
+        }
         if !self.input.next(cx, out)? {
             return Ok(false);
         }
-        filter(&self.predicate, out, out.live(), &cx.env, &mut self.sel)?;
+        filter_or_defer(
+            &self.predicate,
+            out,
+            out.live(),
+            &cx.env,
+            &mut self.sel,
+            &mut self.pending,
+        )?;
         let s = std::mem::take(&mut self.sel);
         self.sel = out.sel.replace(s).unwrap_or_default();
         Ok(true)
@@ -262,6 +308,8 @@ pub struct Project<'q> {
     shared: Vec<bool>,
     /// Computed columns, refilled per batch.
     computed: Vec<Option<Column>>,
+    /// An error held back until more rows are asked for.
+    pending: Option<ExecError>,
 }
 
 impl<'q> Project<'q> {
@@ -286,6 +334,7 @@ impl<'q> Project<'q> {
             batch: Batch::empty(),
             picks,
             shared,
+            pending: None,
         }
     }
 }
@@ -296,22 +345,24 @@ impl<'q> Operator<'q> for Project<'q> {
     }
 
     fn next(&mut self, cx: &Context<'q>, out: &mut Batch) -> Result<bool> {
+        if let Some(e) = self.pending.take() {
+            return Err(e);
+        }
         if !self.input.next(cx, &mut self.batch)? {
             return Ok(false);
         }
         let n = self.batch.len;
-        let sel = self.batch.live();
         // Plain column references move (or, read twice, clone); the rest
         // evaluate over the live rows, all before any column moves.
-        self.computed.clear();
-        for e in &self.exprs {
-            self.computed.push(match e {
-                Expr::Column(_) => None,
-                _ => Some(match eval(e, &self.batch, sel, &cx.env)? {
-                    Val::Col(c) => c.into_owned(),
-                    Val::Const(d, ty) => crate::eval::broadcast(&d, ty, n)?,
-                }),
+        let (exprs, batch, env) = (&self.exprs, &self.batch, &cx.env);
+        if let Err(e) = compute(exprs, batch, batch.live(), env, &mut self.computed) {
+            let mut scratch = Vec::new();
+            let (rows, e) = first_failure(batch.live(), e, |s| {
+                compute(exprs, batch, s, env, &mut scratch)
             });
+            compute(exprs, batch, Sel::Some(&rows), env, &mut self.computed)?;
+            self.batch.sel = Some(rows);
+            self.pending = Some(e);
         }
         out.columns.truncate(self.exprs.len());
         for k in 0..self.exprs.len() {
@@ -339,92 +390,23 @@ impl<'q> Operator<'q> for Project<'q> {
     }
 }
 
-/// `LIMIT` and `OFFSET`, each evaluated once before the first row.
-pub struct Limit<'q> {
-    input: BoxedOp<'q>,
-    limit: Option<Expr>,
-    offset: Option<Expr>,
-    /// Rows still to skip and to pass; `None` until evaluated.
-    counts: Option<(u64, u64)>,
-    sel: Vec<u32>,
-}
-
-impl<'q> Limit<'q> {
-    /// The first `limit` rows of `input` after skipping `offset`.
-    pub fn new(input: BoxedOp<'q>, limit: Option<Expr>, offset: Option<Expr>) -> Limit<'q> {
-        Limit {
-            input,
-            limit,
-            offset,
-            counts: None,
-            sel: Vec::new(),
-        }
-    }
-}
-
-/// Evaluates a LIMIT or OFFSET: null is no bound, a negative one an error.
-fn count(e: Option<&Expr>, cx: &Context<'_>, state: SqlState, what: &str) -> Result<Option<u64>> {
-    let Some(e) = e else { return Ok(None) };
-    match eval_row(e, &[], &cx.env)? {
-        Datum::Null => Ok(None),
-        Datum::Int8(n) if n >= 0 => Ok(Some(n as u64)),
-        Datum::Int4(n) if n >= 0 => Ok(Some(n as u64)),
-        Datum::Int8(_) | Datum::Int4(_) => Err(ExecError::new(
-            state,
-            format!("{what} must not be negative"),
-        )),
-        d => Err(ExecError::new(
-            SqlState::DatatypeMismatch,
-            format!("{what} of {d:?}"),
-        )),
-    }
-}
-
-impl<'q> Operator<'q> for Limit<'q> {
-    fn schema(&self) -> &[Field] {
-        self.input.schema()
-    }
-
-    fn next(&mut self, cx: &Context<'q>, out: &mut Batch) -> Result<bool> {
-        if self.counts.is_none() {
-            let l = count(
-                self.limit.as_ref(),
-                cx,
-                SqlState::InvalidRowCountInLimitClause,
-                "LIMIT",
-            )?;
-            let o = count(
-                self.offset.as_ref(),
-                cx,
-                SqlState::InvalidRowCountInResultOffsetClause,
-                "OFFSET",
-            )?;
-            self.counts = Some((o.unwrap_or(0), l.unwrap_or(u64::MAX)));
-        }
-        let Some((skip, left)) = self.counts.as_mut() else {
-            unreachable!("set above")
-        };
-        if *left == 0 || !self.input.next(cx, out)? {
-            return Ok(false);
-        }
-        let live = out.rows() as u64;
-        if *skip == 0 && live <= *left {
-            *left -= live;
-            return Ok(true);
-        }
-        self.sel.clear();
-        let from = (*skip).min(live);
-        let mut k = 0u64;
-        out.live().for_each(|i| {
-            if k >= from && k - from < *left {
-                self.sel.push(i as u32);
-            }
-            k += 1;
+/// Evaluates every expression that is not a plain column over `sel`.
+fn compute(
+    exprs: &[Expr],
+    batch: &Batch,
+    sel: Sel<'_>,
+    env: &Env<'_>,
+    out: &mut Vec<Option<Column>>,
+) -> Result<()> {
+    out.clear();
+    for e in exprs {
+        out.push(match e {
+            Expr::Column(_) => None,
+            _ => Some(match eval(e, batch, sel, env)? {
+                Val::Col(c) => c.into_owned(),
+                Val::Const(d, ty) => crate::eval::broadcast(&d, ty, batch.len)?,
+            }),
         });
-        *skip -= from;
-        *left -= self.sel.len() as u64;
-        let s = std::mem::take(&mut self.sel);
-        self.sel = out.sel.replace(s).unwrap_or_default();
-        Ok(true)
     }
+    Ok(())
 }

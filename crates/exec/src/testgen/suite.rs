@@ -1,0 +1,116 @@
+//! The operator suite's table, shared by `benches/ops.rs`, the allocation
+//! test and `scripts/exec-vs-pg.sh` (which builds the same shape on
+//! Postgres): `t(id int8, k int4, g int4, v float8, s text)`, `k` in
+//! 0..1,000, `g` 1,000 groups, `v` in [0, 1), about 10% nulls in `k`, `v`
+//! and `s`.
+
+use super::source::MemSource;
+use crate::expr::{BinaryOp, Expr};
+use crate::plan::{PhysicalPlan, SortKey, TableRef};
+use crate::types::{Datum, Field, SqlType};
+
+/// The suite's table definition.
+pub fn table() -> TableRef {
+    TableRef {
+        id: 1,
+        name: "t".into(),
+        columns: vec![
+            Field::new("id", SqlType::INT8, false),
+            Field::new("k", SqlType::INT4, true),
+            Field::new("g", SqlType::INT4, false),
+            Field::new("v", SqlType::FLOAT8, true),
+            Field::new("s", SqlType::TEXT, true),
+        ],
+        primary_key: vec![0],
+    }
+}
+
+/// `rows` rows of the suite's table, the same for the same count.
+pub fn source(t: &TableRef, rows: usize) -> MemSource {
+    let mut x = 0x9E37_79B9_7F4A_7C15u64;
+    let mut next = move || {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        x
+    };
+    let mut all = Vec::with_capacity(rows);
+    for i in 0..rows {
+        let r = next();
+        let null = |bit: u32| (r >> bit).is_multiple_of(10);
+        all.push(vec![
+            Datum::Int8(i as i64),
+            if null(40) {
+                Datum::Null
+            } else {
+                Datum::Int4((r % 1_000) as i32)
+            },
+            Datum::Int4(((r >> 10) % 1_000) as i32),
+            if null(44) {
+                Datum::Null
+            } else {
+                Datum::Float8((r >> 11) as f64 / (1u64 << 53) as f64)
+            },
+            if null(48) {
+                Datum::Null
+            } else {
+                Datum::Text(format!("s{:05}", (r >> 20) % 100_000).into())
+            },
+        ]);
+    }
+    let mut src = MemSource::new();
+    src.insert(t, &all).expect("suite rows fit the table");
+    src
+}
+
+/// The suite's queries over [`table`], by bench name; the comment above
+/// each is its SQL, which `scripts/exec-vs-pg.sh` runs on Postgres.
+pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
+    let scan = |projection: Vec<usize>, filter: Option<Expr>| {
+        Box::new(PhysicalPlan::SeqScan {
+            table: t.clone(),
+            projection,
+            filter,
+        })
+    };
+    let by_v = vec![SortKey::asc(Expr::Column(1)), SortKey::asc(Expr::Column(0))];
+    vec![
+        // SELECT id, v * 2 FROM t WHERE k < 500
+        (
+            "scan_filter_project",
+            PhysicalPlan::Project {
+                input: scan(
+                    vec![0, 3],
+                    Some(Expr::Column(1).binary(BinaryOp::Lt, Expr::lit(Datum::Int4(500)))),
+                ),
+                exprs: vec![
+                    (Expr::Column(0), "id".into()),
+                    (
+                        Expr::Column(1).binary(BinaryOp::Mul, Expr::lit(Datum::Float8(2.0))),
+                        "v2".into(),
+                    ),
+                ],
+            },
+        ),
+        // SELECT id, v FROM t ORDER BY v, id
+        (
+            "sort_1m",
+            PhysicalPlan::Sort {
+                input: scan(vec![0, 3], None),
+                keys: by_v.clone(),
+            },
+        ),
+        // SELECT id, v FROM t ORDER BY v, id LIMIT 100
+        (
+            "top_100",
+            PhysicalPlan::Limit {
+                input: Box::new(PhysicalPlan::Sort {
+                    input: scan(vec![0, 3], None),
+                    keys: by_v,
+                }),
+                limit: Some(Expr::lit(Datum::Int8(100))),
+                offset: None,
+            },
+        ),
+    ]
+}

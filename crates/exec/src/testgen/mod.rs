@@ -4,6 +4,7 @@
 
 pub mod source;
 pub mod sql;
+pub mod suite;
 
 use crate::batch::{Batch, Column};
 use crate::expr::{BinaryOp, Expr, Func, UnaryOp};

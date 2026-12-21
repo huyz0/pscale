@@ -17,6 +17,10 @@ use crate::memory::{MemoryBudget, Reservation};
 use crate::plan::SortKey;
 use crate::types::{Field, Schema};
 
+/// Bytes per kept row the sort itself uses: a `u32` in the order, a
+/// `(u64, u32)` normalized key and a `u32` in the null split.
+const SORT_BYTES_PER_ROW: usize = 4 + 16 + 4;
+
 /// The sort operator.
 pub struct Sort<'q> {
     input: BoxedOp<'q>,
@@ -24,6 +28,8 @@ pub struct Sort<'q> {
     bound: Option<u64>,
     schema: Schema,
     reservation: Reservation,
+    /// The sort's own arrays.
+    work: Reservation,
     /// Kept rows: the input's columns, then one column per key that is
     /// not a plain input column.
     rows: Vec<Column>,
@@ -67,6 +73,7 @@ impl<'q> Sort<'q> {
             bound,
             schema,
             reservation: budget.reservation(),
+            work: budget.reservation(),
             rows: Vec::new(),
             key_at,
             kept: 0,
@@ -137,6 +144,10 @@ impl<'q> Sort<'q> {
                 }
             };
             for (j, dst) in self.rows.iter_mut().enumerate() {
+                // Charged before the buffers grow, so a sort past its
+                // budget fails before taking the memory.
+                let r = &mut self.reservation;
+                dst.reserve_for(src(j), take, |bytes| r.grow(bytes))?;
                 dst.extend_from(src(j), take)?;
             }
             self.kept += take.len();
@@ -145,7 +156,7 @@ impl<'q> Sort<'q> {
             if let Some(bound) = self.bound
                 && self.kept as u64 > bound.saturating_mul(2).max(OUT_ROWS as u64)
             {
-                self.sort();
+                self.sort()?;
                 self.order.truncate(bound as usize);
                 self.compact()?;
                 self.threshold = Some(self.kept - 1);
@@ -154,8 +165,10 @@ impl<'q> Sort<'q> {
         Ok(())
     }
 
-    /// Sorts the kept rows' numbers, stably.
-    fn sort(&mut self) {
+    /// Sorts the kept rows' numbers, stably, after reserving the sort's
+    /// own arrays: the order, the normalized keys and the null split.
+    fn sort(&mut self) -> Result<()> {
+        self.work.resize(self.kept * SORT_BYTES_PER_ROW)?;
         let keys: Vec<Key<'_>> = self
             .key_at
             .iter()
@@ -163,9 +176,14 @@ impl<'q> Sort<'q> {
             .zip(&self.keys)
             .collect();
         sort_rows(&keys, self.kept, &mut self.order, &mut self.scratch);
+        Ok(())
     }
+
     /// Keeps only the rows in `order`, in that order.
     fn compact(&mut self) -> Result<()> {
+        // The copies live beside the old columns until each is replaced.
+        let copies = self.rows.iter().map(|c| c.gather_bytes(&self.order)).sum();
+        self.reservation.grow(copies)?;
         for c in &mut self.rows {
             *c = c.gather(&self.order);
         }
@@ -185,7 +203,7 @@ impl<'q> Operator<'q> for Sort<'q> {
         if !self.sorted {
             self.absorb(cx)?;
             if self.kept > 0 {
-                self.sort();
+                self.sort()?;
                 if let Some(bound) = self.bound {
                     self.order.truncate(bound.min(self.kept as u64) as usize);
                 }

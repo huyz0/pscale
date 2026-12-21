@@ -7,7 +7,9 @@
 //! (see [`crate::row`]) for a table as of the query's snapshot.
 
 mod basic;
+mod limit;
 mod order;
+mod prefix;
 mod sort;
 
 use crate::batch::{BATCH_ROWS, Batch};
@@ -18,7 +20,8 @@ use crate::plan::{PhysicalPlan, TableRef};
 use crate::scalar::eval::Env;
 use crate::types::{Datum, Field};
 
-pub use basic::{Filter, Limit, Project, SeqScan, ValuesOp};
+pub use basic::{Filter, Project, SeqScan, ValuesOp};
+pub use limit::Limit;
 pub use sort::Sort;
 
 /// A cursor over a table's row values, in key order.

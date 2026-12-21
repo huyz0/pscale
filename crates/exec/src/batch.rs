@@ -217,6 +217,83 @@ impl Column {
             .map_or(0, |b| b.len().div_ceil(64) * 8)
     }
 
+    /// Grows the buffers so that `extend_from(src, sel)` allocates
+    /// nothing, at least doubling a buffer that grows. `before` is told
+    /// the bytes first and may refuse, so a budget is charged before the
+    /// memory is taken.
+    pub fn reserve_for(
+        &mut self,
+        src: &Column,
+        sel: Sel<'_>,
+        before: impl FnOnce(usize) -> Result<()>,
+    ) -> Result<()> {
+        fn plan(len: usize, cap: usize, add: usize) -> usize {
+            if len + add <= cap {
+                0
+            } else {
+                (len + add).max(2 * cap) - len
+            }
+        }
+        let rows = sel.len();
+        let (len, cap, width) = match &self.values {
+            Values::Bool(v) => (v.len(), v.capacity(), 1),
+            Values::I16(v) => (v.len(), v.capacity(), 2),
+            Values::I32(v) => (v.len(), v.capacity(), 4),
+            Values::I64(v) => (v.len(), v.capacity(), 8),
+            Values::F64(v) => (v.len(), v.capacity(), 8),
+            Values::Numeric(v) => (v.len(), v.capacity(), std::mem::size_of::<Numeric>()),
+            Values::Bytes { offsets, .. } => (offsets.len(), offsets.capacity(), 4),
+        };
+        let more = plan(len, cap, rows);
+        let (mut data_more, mut data_bytes) = (0, 0);
+        if let Values::Bytes { data, .. } = &self.values {
+            let mut add = 0;
+            sel.for_each(|i| add += src.values.bytes(i).len());
+            data_more = plan(data.len(), data.capacity(), add);
+            data_bytes = data_more.saturating_sub(data.capacity() - data.len());
+        }
+        // A bitmap word per 64 rows, doubled as a vector grows.
+        let bits = if self.validity.is_some() || src.validity.is_some() {
+            2 * (rows.div_ceil(64) + 1) * 8
+        } else {
+            0
+        };
+        before(more.saturating_sub(cap - len) * width + data_bytes + bits)?;
+        match &mut self.values {
+            Values::Bool(v) => v.reserve(more),
+            Values::I16(v) => v.reserve(more),
+            Values::I32(v) => v.reserve(more),
+            Values::I64(v) => v.reserve(more),
+            Values::F64(v) => v.reserve(more),
+            Values::Numeric(v) => v.reserve(more),
+            Values::Bytes { offsets, data } => {
+                offsets.reserve(more);
+                data.reserve(data_more);
+            }
+        }
+        Ok(())
+    }
+
+    /// The bytes `gather(sel)` allocates.
+    pub fn gather_bytes(&self, sel: &[u32]) -> usize {
+        let rows = sel.len();
+        let v = match &self.values {
+            Values::Bool(_) => rows,
+            Values::I16(_) => rows * 2,
+            Values::I32(_) => rows * 4,
+            Values::I64(_) | Values::F64(_) => rows * 8,
+            Values::Numeric(_) => rows * std::mem::size_of::<Numeric>(),
+            Values::Bytes { .. } => {
+                (rows + 1) * 4
+                    + sel
+                        .iter()
+                        .map(|&i| self.values.bytes(i as usize).len())
+                        .sum::<usize>()
+            }
+        };
+        v + self.validity.as_ref().map_or(0, |_| rows.div_ceil(64) * 8)
+    }
+
     /// Appends `src`'s rows at `sel`, in order; `src` has this type.
     pub fn extend_from(&mut self, src: &Column, sel: Sel<'_>) -> Result<()> {
         let start = self.len();

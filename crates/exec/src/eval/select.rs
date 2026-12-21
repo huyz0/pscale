@@ -44,7 +44,7 @@ fn tests<'e>(e: &'e Expr, batch: &Batch, out: &mut [Option<Test<'e>>; 8]) -> Opt
         fits.then_some(Test { col, op, value })
     };
     match e {
-        Expr::And(args) if args.len() <= out.len() => {
+        Expr::And(args) if !args.is_empty() && args.len() <= out.len() => {
             for (slot, a) in out.iter_mut().zip(args) {
                 *slot = Some(one(a)?);
             }

@@ -105,7 +105,9 @@ fn shapes_the_kernels_refuse() {
             BinaryOp::IsDistinctFrom,
             lit(Datum::Float8(1.0), SqlType::FLOAT8),
         ),
-        // An AND with one arm the kernels refuse, and one past eight arms.
+        // An empty AND (true), an AND with one arm the kernels refuse, and
+        // one past eight arms.
+        Expr::And(vec![]),
         Expr::And(vec![
             Expr::col(f).binary(BinaryOp::Lt, lit(Datum::Float8(1.0), SqlType::FLOAT8)),
             Expr::col(f).binary(BinaryOp::Lt, Expr::col(f)),

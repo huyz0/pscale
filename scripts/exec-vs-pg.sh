@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Times pscale-exec's operator suite (crates/exec/benches/ops.rs) on Postgres 17
 # on this machine: the same table shape (t: id int8, k int4, g int4, v float8,
-# s text; 10^6 rows, about 10% nulls in k, v and s) and the same queries, one
+# s text; 10^6 rows, crates/exec/src/testgen/suite.rs, about 10% nulls in k, v and s) and the same queries, one
 # core (max_parallel_workers_per_gather = 0), warm, the execution time of
 # EXPLAIN ANALYZE, best of five, with JIT off and on. Then runs the executor's
-# bench for the ratio.
+# bench and prints each query's ratio (Postgres time / executor time); exits 1
+# if any query is slower than Postgres (AC-72).
 #
 #   PSCALE_PG17="host=/tmp port=5417 user=pg dbname=postgres" scripts/exec-vs-pg.sh
 #   PSCALE_PG17=... scripts/exec-vs-pg.sh --pg-only    Postgres's side alone
@@ -43,6 +44,7 @@ queries=(
   "top_100|SELECT id, v FROM t ORDER BY v, id LIMIT 100"
 )
 
+declare -A pg
 for q in "${queries[@]}"; do
   name="${q%%|*}" sql="${q#*|}" best=""
   for jit in off on; do
@@ -56,8 +58,19 @@ for q in "${queries[@]}"; do
     echo "postgres ops/$name jit=$jit best ${ms} ms"
     if [[ -z "$best" ]] || awk "BEGIN{exit !($ms < $best)}"; then best="$ms"; fi
   done
-  echo "postgres ops/$name best ${best} ms"
+  pg[$name]="$best"
 done
 
 [[ "${1:-}" == "--pg-only" ]] && exit
-cargo bench -p pscale-exec --bench ops 2>&1 | grep -E '^ops/|time:' | grep -v '%'
+cargo bench -q -p pscale-exec --bench ops -- --output-format bencher 2>/dev/null >"$tmp/bench.txt"
+slow=0
+for q in "${queries[@]}"; do
+  name="${q%%|*}"
+  ns="$(sed -n "s|^test ops/$name \.\.\. bench: *\([0-9,]*\) ns/iter.*|\1|p" "$tmp/bench.txt" | tr -d ,)"
+  [[ -n "$ns" ]] || { echo "exec-vs-pg.sh: no bench result for ops/$name" >&2; exit 2; }
+  ratio="$(awk "BEGIN{printf \"%.2f\", ${pg[$name]} * 1e6 / $ns}")"
+  printf 'ops/%-22s postgres %9.1f ms  pscale-exec %9.1f ms  %sx\n' \
+    "$name" "${pg[$name]}" "$(awk "BEGIN{print $ns / 1e6}")" "$ratio"
+  awk "BEGIN{exit !($ratio < 1)}" && slow=1
+done
+exit "$slow"
