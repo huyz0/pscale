@@ -10,6 +10,7 @@ that reason.
 |---|---|---|
 | `TxlogRecovery.tla` (checked through `MC_TxlogRecovery.tla`, which adds node symmetry) | one txlog group, six voters, majority commit, and the S3-fenced recovery after AZ+1 ([AZ safety](../docs/design/az-safety-and-reliability.md) §2, OQ-12). Invariant `NoLostAck`: no two acknowledged commits at one index, every one held by a live voter of the current configuration, and every one held by any current leader of a later term. Two configurations: `TxlogRaft.cfg` (Raft alone) and `TxlogRecovery.cfg` (loss and recovery) | Raft, each breaking `AckedAgree` (two different commits acknowledged at one index): `CurrentTermCommit` (ack an old-term entry by count), `WeakQuorum` (commit on 3 of 6). Recovery, each breaking `AckSurvives` (an acknowledged commit no current voter holds): `WeakQuorum`, `UsePromise`, `MinRecoverers` = 2, `AdoptBest` |
 | `BucketHandover.tla` | a bucket moving from group X to group Y by `bucket_close`, fold, manifest CAS and `bucket_open` (OQ-2). Invariants `NoLostAck`, `NoWriteBelowRead` and `WriteOrder` (Y commits above every commit X acknowledged) | `RejectAfterClose` and `FoldBeforeMove` break `NoLostAck`, `UseTsFloor` breaks `NoWriteBelowRead`, `FloorCoversWrites` breaks `WriteOrder` |
+| `Compaction.tla` | one bucket's compaction against concurrent folds, commits logged out of timestamp order and a moving GC horizon (OQ-54). A compaction picks input SSTs, computes its output under the GC rules and replaces its inputs by a conditional manifest write. Invariant `SnapshotStable`: at every snapshot at or above the horizon every key reads as the full commit history says | each breaking `SnapshotStable`: `KeepNewestBelow` (drop every version at or below the horizon), `DeletesAtBottom` (drop deletes below the horizon above the bottom), `BottomCoversAll` (call a compaction bottom when only older SSTs are left out), `CapHorizon` (let the horizon pass an unfolded commit), `UseTsFloor` (commit at or below the horizon), `UseCas` (write back the manifest read, minus the inputs) |
 
 ## Bounds, and what they leave out
 
@@ -38,11 +39,17 @@ that reason.
   leader serves reads). The model stops at the three-voter configuration that recovery installs.
 - **BucketHandover:** each group is one totally ordered log, which TxlogRecovery justifies;
   three commits, clocks up to 3, Y's clock may lag X's.
+- **Compaction:** two keys, timestamps 1 to 3 (unique per commit), at most three SSTs, two
+  compactions in flight on any inputs (one whose inputs another replaced aborts); every SST may hold every key, so key-range overlap is not modelled and
+  "bottom" means every SST. Range tombstones cover every key. Values stand for their timestamps.
+  A fold moves any set of unfolded commits, which covers every log order. Revoked databases and
+  clips are not modelled: they change which rows a compaction may read, not the GC rules.
 
 ## What the models found
 
 The first two were gaps in the recovery rules as written in v0.4 of AZ safety §2, and both are
-now rules there; the third was a gap in OQ-2's handover:
+now rules there; the third was a gap in OQ-2's handover; the fourth, in a RocksDB-style
+compaction rule, is OQ-54:
 
 1. **A promise must stop the promiser leading.** A survivor that promised the new configuration
    but was itself the old configuration's leader could still append and acknowledge as that
@@ -57,3 +64,7 @@ now rules there; the third was a gap in OQ-2's handover:
    write X had already acknowledged: two buckets' commits then lose their real-time order, and a
    snapshot can see Y's later write without X's earlier one. `bucket_close` now carries the higher
    of the two.
+4. **A compaction's "bottom" must count newer SSTs, and its horizon must not pass an unfolded
+   commit** (OQ-54). Commits are logged out of timestamp order, so a newer L0 can hold an older
+   version: a RocksDB-style bottom that leaves out only older files drops the delete that hid it,
+   and so does a horizon above a commit still in the memtable.

@@ -64,6 +64,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-50 | The txlog's own mechanics: the config record holds the joint configuration while a change runs and recovery counts survivors in its outgoing set; recovery needs max(3, n − ⌊n/2⌋) promises and starts after `txlog.recovery_timeout` (10 s) without a quorum; the log store pads each flush to 4 KiB under `O_DIRECT` and never rewrites a synced block; TLA+ trace validation moves to M3, M2 checks the model's invariants on every simulator event |
 | OQ-52 | SQL front of the executor: `pg_query` 6.2.1 (Postgres 17's grammar) behind `pscale-sql` only; binding with Postgres's resolution rules over tables generated from Postgres 17's catalogs; a cost-based planner (Postgres's default selectivities, dynamic programming to 8 relations, greedy beyond) lowering into `pscale-exec`'s plan types; a two-level plan cache (exact text, then literals normalised to slots with pinned literals) keyed by database, catalog version, settings and role |
 | OQ-53 | The executor: pull-based operators over Arrow-shaped batches of 2,048 rows with a selection vector; plan, expression and type definitions live in `pscale-exec` and the planner lowers to them; Postgres 17 is the oracle (recorded fixtures checked in, re-run against Postgres by a script; differential fuzzing); own open-addressing hash tables with a fixed seed; memory reserved from a per-query budget, `53200` past it; numeric as `i128` with Postgres's scale rules until a full numeric |
+| OQ-54 | Compaction rules: a version is dropped only when a newer version or tombstone at or below the job's horizon shadows it; a delete or range tombstone at or below the horizon only in a bottom job, one whose inputs are every SST touching its range; the horizon is ≤ the GC horizon and never passes an unfolded commit, and commits at or below it are refused; the manifest edit replaces inputs in the current set and fails if one is gone; outputs are zstd, cut at database prefixes, decoded on a static context in managed scratch |
 
 ## Detail
 
@@ -1537,3 +1538,60 @@ benchmarks, profiles and optimisation before calling it done.
 **Reopen if:** an operator in the M3 suite stays below 1× Postgres after profiling (then its
 design, not the target); the wire or SQL track needs a layout this one cannot give without a copy;
 or a TPC-H query in M6 needs numeric past 38 digits.
+### OQ-54: compaction rules
+
+Compaction merges a bucket's SSTs and drops what no reader can see. Which versions it may drop
+decides whether an old snapshot still reads what Postgres would; the rules are checked by
+`model/Compaction.tla`, each of the six turned off in turn. Serves NFR-O9, NFR-X3 and OQ-34.
+Spec: [M2 compaction](milestones/M2/compaction/SPEC.md).
+
+**Evidence**
+- Reads are by timestamp, not by SST age: a read at snapshot s takes the newest version at or
+  below s across the memtable and every SST ([storage format](design/storage-format.md) §4, §5).
+  Commits can be logged out of timestamp order, so a fold can bring an L0 SST holding a version
+  older than one already compacted; `Compaction.tla` folds any set of unfolded commits `[model]`.
+- CockroachDB drops versions below its GC threshold and refuses writes below it ("batch
+  timestamp must be after replica GC threshold"), and drops a deletion tombstone only once no
+  older version remains below it in the LSM; RocksDB drops deletes only at the bottommost level
+  or when no file below the output overlaps the key (`KeyNotExistsBeyondOutputLevel` in its
+  compaction iterator) `[doc]`.
+- The model found the two conditions a RocksDB-style rule misses here: with "bottom" meaning
+  only that no older SST is left out, a newer L0 holding an older version is resurrected; and a
+  horizon that passes an unfolded commit lets a bottom job drop the delete that hid it `[model]`.
+
+**Decision**
+- **Keep the newest below the horizon:** a version v is kept iff the oldest version or range
+  tombstone of its key newer than v is above the job's horizon H (or none exists): only then can
+  a snapshot at or above H see it.
+- **Deletes and range tombstones go only at the bottom:** one at or below H is dropped only when
+  the job is bottom; above H, or in any other job, it is kept, since it may hide a version in an
+  SST outside the job. A range tombstone is clipped to the job's range.
+- **Bottom means every SST that touches the range,** newer ones included, not only older ones.
+- **The horizon's contract, the caller's to hold:** H ≤ the bucket's GC horizon (the oldest active
+  snapshot, branches, PITR) and ≤ the fold's closed timestamp, below which every commit is in an
+  SST; the bucket refuses commits at or below H (as CockroachDB refuses below its GC threshold).
+- **The manifest edit** (`SstSet::replace`) removes the inputs from the set as it is at the CAS,
+  not as the job read it, and fails if any input is gone (another compaction won); SSTs folded
+  meanwhile stay. The model checks that the edit uses the current set; the refusal itself, which
+  avoids outputs that duplicate another's, is held by AC-107. L0 inputs are a contiguous run of seq, so the output, at the run's newest seq,
+  keeps the order of every L0 file left out.
+- **The zone-map skip shares the premise, and is not fixed here:** `SstSet::has_older_overlap`
+  decides "older" by seq, so a predicate scan can skip a block whose SST is newer by seq while an
+  older version of its key is in a newer-seq L0 or still in the memtable, and return that stale
+  version. The fix (skip only when every overlapping SST's versions and every unfolded commit
+  are newer than the block's, the latter by the fold's closed timestamp) is its own change,
+  task M2.104 of the compaction part; until it lands, storage-format §5 and sst-format §4
+  overstate when a skip is safe.
+- **Excluded:** a revoked database's rows stay in pinned entries of the inputs (OQ-48); data
+  under a manifest drop is omitted, without a key when the drop covers the whole database.
+- **Outputs** are zstd (OQ-17's codec for compacted levels), cut at database prefixes (OQ-34),
+  a database over `max_bytes` between keys; the same job, inputs and ids give the same plaintext
+  digests, so zone replicas rebuild them (OQ-21).
+- **zstd decodes in managed scratch:** `ZSTD_initStaticDCtx` over `ZSTD_estimateDCtxSize` bytes
+  (96,000 at zstd 1.6.0) of the decode's managed workspace, zeroed at its end, so OQ-48's gap
+  closes before compaction writes zstd.
+
+**Reopen if:** AC-104's Postgres oracle or AC-102's model property finds a snapshot that reads
+differently after a compaction; the workspace's zeroing makes `codec/zstd_decode_32k` more than
+10% slower than the heap context; or M5 measures write amplification above 10 under the pooled
+L0 policy.
