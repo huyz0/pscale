@@ -1736,11 +1736,25 @@ Spec: [M2 compaction](milestones/M2/compaction/SPEC.md).
   per call: a 32 KiB decode is 18.4 µs fresh and 3.8 µs on a kept decoder), the Ribbon filter
   banded in near-sorted order (64K keys 5.0 → 3.1 ms), and inline key compares. What remains is
   zstd compress (~25%), the Ribbon build (~9%), zeroing new pages (~7%) and SHA-256.
-- **Kept decoders off the BYOK path only, for now:** `HeapOut` (`Uncached`, compaction's
-  reads) keeps one `static_zstd::Decoder` per round, wiped on drop. The cache's decode still
-  lays a fresh context in managed pages per miss and so pays the ~14 µs setup per zstd block;
-  a decoder kept per worker in a managed page, wiped on revocation, is the follow-up for cold
-  reads.
+- **Kept decoders, on and off the BYOK path:** `HeapOut` (`Uncached`, compaction's reads)
+  keeps one `static_zstd::HeapDecoder` per round, wiped on drop. The cache keeps decoders'
+  workspaces in managed pages between misses, a pool of at most `KEPT_MAX` (64, one per decode
+  running at once) rather than one per thread: a pool is reachable by `Cache::revoke`, a
+  thread-local is not. Each workspace is tagged, as a decoded page is, with the database and
+  generation of its last decode, so `pinned` counts it; a revocation drops (zeroes) the idle
+  ones of its database, and a decode that held one when the revocation came drops it rather
+  than giving it back (the check is made under the pool's lock, which the revocation's sweep
+  takes after bumping the generation). The literals of a database's last block so stay only
+  in locked, wiped, revocable pages, like its decoded blocks. A workspace is handed back as set
+  up only to the decoder kind (a private `static`'s address) that set it up, which is what
+  makes resuming a context there sound, and only to a decode of the database that last used
+  it: another database's decode gets it zeroed and sets it up again (the old cost, ~14 µs plus
+  the zeroing), so one database's literals never sit under another's tag, out of its
+  revocation's reach. A pool prefers the asking database's own workspace. The cache clears the
+  pool when it is dropped (each kept page holds a handle on the pages), and an allocation that
+  finds no pages left gives the idle workspaces up before refusing. A cold zstd point read of
+  one database went 84.0 → 42.8 µs; misses that alternate between more databases than there
+  are kept workspaces gain nothing.
 **Reopen if:** AC-104's Postgres oracle or AC-102's model property finds a snapshot that reads
 differently after a compaction; `compact/gc` falls below `VACUUM FULL` with the key index; the workspace's zeroing makes `codec/zstd_decode_32k` more than
 10% slower than the heap context; a job's held bytes are measured above its per-input bound times its inputs; or M5 measures write amplification above 10 under the pooled

@@ -8,6 +8,7 @@
 //! raced it, and count the pages readers still hold.
 
 mod arena;
+mod kept;
 mod sink;
 
 use std::collections::BTreeMap;
@@ -20,6 +21,7 @@ use pscale_blob::BlobError;
 
 pub use arena::PAGE;
 use arena::{Arena, Locker, Run};
+pub use kept::{KEPT_MAX, KeptKind, KeptWork};
 pub use sink::PageSink;
 
 /// Whether managed pages must be locked in RAM.
@@ -136,6 +138,8 @@ struct Inner {
     epochs: Mutex<Epochs>,
     /// Live pages by (db, generation).
     live: Mutex<BTreeMap<(u64, u64), u64>>,
+    /// Decoders' workspaces kept for the next decode.
+    kept: Mutex<Vec<kept::Kept>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -169,6 +173,7 @@ impl Pages {
             overflow_blocks: AtomicU64::new(0),
             epochs: Mutex::new(Epochs::default()),
             live: Mutex::new(BTreeMap::new()),
+            kept: Mutex::new(Vec::new()),
         })))
     }
 
@@ -238,7 +243,16 @@ impl Pages {
         decoding + pages
     }
 
+    /// `len` bytes of managed pages for `ticket`'s decode; when none are left, the idle kept
+    /// workspaces are given up first, then the decode is refused.
     fn alloc(&self, ticket: &Ticket, len: usize) -> Result<Page, BlobError> {
+        match self.alloc_once(ticket, len) {
+            Err(BlobError::PagesExhausted) if self.clear_kept() > 0 => self.alloc_once(ticket, len),
+            r => r,
+        }
+    }
+
+    fn alloc_once(&self, ticket: &Ticket, len: usize) -> Result<Page, BlobError> {
         let pages = len.div_ceil(PAGE);
         let body = if pages == 0 {
             Body::Empty
@@ -295,6 +309,13 @@ impl Pages {
         map.advise(memmap2::Advice::DontDump)
             .map_err(|e| BlobError::Refused(e.to_string()))?;
         Ok(map)
+    }
+
+    /// Whether these pages are still alive, for tests.
+    #[cfg(test)]
+    pub fn watch(&self) -> impl Fn() -> bool + use<> {
+        let w = Arc::downgrade(&self.0);
+        move || w.upgrade().is_some()
     }
 
     /// Where the arena starts, for tests.
@@ -369,6 +390,15 @@ impl Page {
         }
     }
 
+    /// Counts the page for `ticket`'s database and generation from now on.
+    fn retag(&mut self, ticket: &Ticket) {
+        let mut live = lock(&self.pages.0.live);
+        forget(&mut live, (self.db, self.generation));
+        *live.entry((ticket.db, ticket.generation)).or_default() += 1;
+        self.db = ticket.db;
+        self.generation = ticket.generation;
+    }
+
     /// The bytes a decoder fills.
     fn fill(&mut self) -> &mut [u8] {
         let len = self.len;
@@ -406,13 +436,16 @@ impl Drop for Page {
                 .fetch_sub(m.len() as u64, Ordering::Relaxed);
             p.overflow_blocks.fetch_sub(1, Ordering::Relaxed);
         }
-        let mut live = lock(&self.pages.0.live);
-        let k = (self.db, self.generation);
-        if let Some(n) = live.get_mut(&k) {
-            *n -= 1;
-            if *n == 0 {
-                live.remove(&k);
-            }
+        forget(&mut lock(&self.pages.0.live), (self.db, self.generation));
+    }
+}
+
+/// One live page fewer for `k`.
+fn forget(live: &mut BTreeMap<(u64, u64), u64>, k: (u64, u64)) {
+    if let Some(n) = live.get_mut(&k) {
+        *n -= 1;
+        if *n == 0 {
+            live.remove(&k);
         }
     }
 }

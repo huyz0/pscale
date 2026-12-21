@@ -45,7 +45,7 @@ pub struct Bufs<'a> {
     pub work: &'a mut [u8],
     /// A zstd decoder the `Out` keeps across decodes, in place of a workspace: see
     /// [`crate::static_zstd::Decoder`].
-    pub zstd: Option<&'a mut crate::static_zstd::Decoder>,
+    pub zstd: Option<crate::static_zstd::Decoder<'a>>,
 }
 
 impl std::fmt::Debug for Bufs<'_> {
@@ -68,7 +68,7 @@ pub type Decode<'a> = dyn Fn(Handle, &[u8], &mut dyn Out) -> Result<()> + Sync +
 pub struct HeapOut {
     page: Vec<u8>,
     scratch: Vec<u8>,
-    zstd: Option<crate::static_zstd::Decoder>,
+    zstd: Option<crate::static_zstd::HeapDecoder>,
 }
 
 impl HeapOut {
@@ -101,13 +101,16 @@ impl Out for HeapOut {
     fn page(&mut self, len: usize, work: usize) -> Result<Bufs<'_>> {
         self.page = vec![0; len];
         if work > 0 && self.zstd.is_none() {
-            self.zstd = Some(crate::static_zstd::Decoder::new()?);
+            self.zstd = Some(crate::static_zstd::HeapDecoder::new()?);
         }
         Ok(Bufs {
             page: &mut self.page,
             scratch: &mut self.scratch,
             work: &mut [],
-            zstd: if work > 0 { self.zstd.as_mut() } else { None },
+            zstd: match work {
+                0 => None,
+                _ => self.zstd.as_mut().map(|d| d.decoder()),
+            },
         })
     }
 }

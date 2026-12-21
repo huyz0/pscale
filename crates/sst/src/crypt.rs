@@ -205,7 +205,7 @@ impl Payload {
         plain: &[u8],
         dst: &mut [u8],
         work: &mut [u8],
-        kept: Option<&mut crate::static_zstd::Decoder>,
+        kept: Option<&mut crate::static_zstd::Decoder<'_>>,
     ) -> Result<()> {
         let body = &plain[..plain.len() - 1];
         match (self.codec, kept) {

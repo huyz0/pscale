@@ -1,6 +1,6 @@
 //! Benchmarks of the SST hot paths: seeking and iterating a cached 32 KiB block, a Ribbon
-//! query, point reads with sections decoded on each get, already decoded, and hits in
-//! `pscale-cache`'s managed pages, zstd decoding of a block, opening one sealed
+//! query, point reads with sections decoded on each get, already decoded, hits in
+//! `pscale-cache`'s managed pages and zstd misses through it, zstd decoding of a block, opening one sealed
 //! block, and building an SST. Allocation counts are asserted in `tests/alloc.rs`.
 
 use bytes::Bytes;
@@ -201,10 +201,50 @@ fn read_benches(c: &mut Criterion) {
         b.iter(|| black_box(open_section(black_box(&sealed), 1 << 20, &*cipher, &place).unwrap()));
     });
     g.finish();
+    cold_benches(c, &ring, &keys);
+}
+
+/// A point read whose data block misses the cache every time: its zstd block is fetched,
+/// opened and decompressed into managed pages (the cold read), with index and filter warm.
+fn cold_benches(c: &mut Criterion, ring: &TestKeys, keys: &[Vec<u8>]) {
+    let opts = WriterOptions {
+        codec: Codec::Zstd,
+        ..WriterOptions::default()
+    };
+    let mut w = SstWriter::new(Vec::new(), opts, NoZones, SST_ID, ring).unwrap();
+    for i in 0..300_000u32 {
+        let (k, v) = row(i);
+        w.add(EntryRef {
+            key: &k,
+            ts: 5,
+            kind: Kind::Put,
+            value: &v,
+        })
+        .unwrap();
+    }
+    let (meta, bytes) = w.finish().unwrap();
+    let sst = Sst::new(&meta, ring);
+    // RAM for one data block: each get's block is evicted before its key comes round again.
+    let cold = cached_object_with(&Bytes::from(bytes), 48 << 10);
+    let mut g = c.benchmark_group("read");
+    g.throughput(Throughput::Elements(1));
+    g.bench_function("get_cold_zstd", |b| {
+        let mut i = 0usize;
+        b.iter(|| {
+            i = (i + 1) & 4095;
+            black_box(block_on(&cold.0, sst.get(&cold.1, black_box(&keys[i]), 9)).unwrap())
+        });
+    });
+    g.finish();
 }
 
 /// The SST in a `MemStore` behind a cache whose pages hold every section it is asked for.
 fn cached_object(bytes: &Bytes) -> (VirtualTime, CachedObject) {
+    cached_object_with(bytes, 256 << 20)
+}
+
+/// The SST in a `MemStore` behind a cache with `ram_data_bytes` of RAM for data blocks.
+fn cached_object_with(bytes: &Bytes, ram_data_bytes: usize) -> (VirtualTime, CachedObject) {
     let time = VirtualTime::new();
     let store = MemStore::new(Arc::new(time.clone()), 3);
     let name = ObjectKey::new("c1/b1/sst/0001").unwrap();
@@ -216,7 +256,7 @@ fn cached_object(bytes: &Bytes) -> (VirtualTime, CachedObject) {
         9,
     );
     let settings = CacheSettings {
-        ram_data_bytes: 256 << 20,
+        ram_data_bytes,
         ram_meta_bytes: 128 << 20,
         ram_shards: 64,
         pages: PageSettings {
@@ -285,7 +325,7 @@ fn codec_benches(c: &mut Criterion) {
             black_box(dst[0])
         });
     });
-    let mut kept = pscale_sst::static_zstd::Decoder::new().unwrap();
+    let mut kept = pscale_sst::static_zstd::HeapDecoder::new().unwrap();
     g.bench_function("zstd_decode_32k_kept", |b| {
         b.iter(|| {
             kept.decompress(black_box(&frame), &mut dst).unwrap();

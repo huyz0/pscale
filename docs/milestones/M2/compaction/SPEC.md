@@ -95,6 +95,13 @@ Design: [storage format](../../../design/storage-format.md) §2 and §3,
   lower seq than the older ones, predicate scans equal the model at every snapshot (seen red
   with skips decided by seq); `has_older_overlap` equals a brute force over timestamps and the
   fold's closed timestamp, and reports every SST that really holds an older version.
+- AC-117: Kept decoders on cache misses: zstd misses through `pscale-cache` decode on a context
+  set up once in a managed workspace the cache keeps between them (at most `KEPT_MAX`, handed
+  back as set up only to the decoder kind that set it up, and only to a decode of the database
+  that last used it, else zeroed and set up again); `Cache::revoke(db)` drops and zeroes
+  the idle ones last used for `db`, and one in use when it came is dropped, not kept, when its
+  decode ends (seen red with the sweep removed); a dropped cache gives its pool up. `read/get_cold_zstd` (a point read whose zstd
+  data block misses every time) measured before and after, with a profile.
 
 ## Test plan
 
@@ -137,4 +144,5 @@ M2.100 this spec, OQ-54 and the TLA+ model (AC-112). M2.101 zstd in managed scra
 AC-101, the zstd half of AC-115). M2.102 `pscale-fold` compaction, `SstSet::replace`, the
 block cursor (AC-102 to AC-111, AC-114). M2.104 the zone-map
 skip by timestamps (OQ-54, AC-116), its own change. M2.103 the Postgres oracle, benchmarks, profile and
-mutation testing (AC-104, AC-113, AC-115).
+mutation testing (AC-104, AC-113, AC-115). M2.105 kept zstd decoders on cache misses
+(AC-117).
