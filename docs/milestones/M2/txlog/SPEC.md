@@ -154,8 +154,10 @@ Hot paths, each with a benchmark reporting time and allocations per operation: t
 work per entry (`raft/propose_commit`: propose, persist, 3 acks, commit), a follower's append
 handling (`raft/follower_append`), a log store flush of a 64 KiB window (`logstore/append_flush`,
 bytes/s on the simulated and the real file system), and sealing a window of 100 records of 200
-bytes (`txlog/seal_window`). Targets: at most 2 allocations per entry on the leader and 0 per
-record in the log store's encode; the whole txlog CPU per commit below Postgres 17's
+bytes (`txlog/seal_window`). Targets: at most 10 allocations per entry on the leader (6 voters:
+the entry, its shared slice, one append per follower and the acks) and 5 per entry on a
+follower, which a window of many commits amortises to well under one per commit; 0 per record in
+the log store's encode; the whole txlog CPU per commit below Postgres 17's
 `XLogInsert` plus commit-record cost per transaction, about 2 µs `[mem]`, goal half of it.
 The Postgres run on the same machine is M3's; numbers here are provisional and relative.
 

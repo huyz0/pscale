@@ -32,8 +32,9 @@ Vacuous until the first crate lands, then binding from that commit on:
   it is in `Cargo.lock` and no pscale crate's normal dependency. The
   TiKV Raft crates (`raft`, `raft-proto`, `raft-engine`) are refused with no
   exception (OQ-10). No crate takes `pscale-crypto`'s `sim` feature (seeded,
-  insecure randomness and sealing) in a normal dependency, forwards it from its
-  own `[features]`, or gets it from `[workspace.dependencies]`.
+  insecure randomness and sealing) or `pscale-raft`'s `mutants` feature
+  (switches that turn a safety rule off) in a normal dependency, forwards it
+  from its own `[features]`, or gets it from `[workspace.dependencies]`.
 - In crates/blob/, the one crate that can reach a store, every `.list(`,
   `list_objects` or `list_with_delimiter` call has a `// LIST:` reason on
   its line or the three above it.
@@ -297,28 +298,41 @@ def crypto_allow(hits):
     return out
 
 
+# Features that make a crate unsafe or insecure on purpose, for tests: seeded crypto, and the
+# Raft core's switches that turn a safety rule off (planted failures). Dev-dependencies only.
+TEST_ONLY_FEATURES = {CRYPTO_CRATE: ("sim", "seeded randomness is not secret"),
+                      "pscale-raft": ("mutants", "its switches turn Raft's safety rules off")}
+
+
 def sim_crypto(d, data, hits):
-    """`pscale-crypto`'s `sim` feature only in dev-dependencies."""
+    """Test-only features (`pscale-crypto`'s `sim`, `pscale-raft`'s `mutants`) only in dev-dependencies."""
     for table in [data] + list(data.get("target", {}).values()):
         for key in ("dependencies", "build-dependencies"):
             for dep, spec in table.get(key, {}).items():
-                if isinstance(spec, dict) and spec.get("package", dep) == CRYPTO_CRATE and "sim" in spec.get("features", []):
-                    hits.append(f"{d}/Cargo.toml: takes {CRYPTO_CRATE}'s sim feature in [{key}]; seeded "
-                                "randomness is not secret, so only dev-dependencies may")
-    if data.get("package", {}).get("name") != CRYPTO_CRATE:
-        for feature, enables in data.get("features", {}).items():
-            for item in enables:
-                if item.replace("?", "") == f"{CRYPTO_CRATE}/sim":
-                    hits.append(f"{d}/Cargo.toml: feature {feature} forwards {CRYPTO_CRATE}'s sim feature; "
-                                "a normal dependent could turn seeded crypto on in production")
+                if not isinstance(spec, dict):
+                    continue
+                crate = spec.get("package", dep)
+                if crate in TEST_ONLY_FEATURES:
+                    feat, why = TEST_ONLY_FEATURES[crate]
+                    if feat in spec.get("features", []):
+                        hits.append(f"{d}/Cargo.toml: takes {crate}'s {feat} feature in [{key}]; {why}, "
+                                    "so only dev-dependencies may")
+    own = data.get("package", {}).get("name")
+    for feature, enables in data.get("features", {}).items():
+        for item in enables:
+            for crate, (feat, _) in TEST_ONLY_FEATURES.items():
+                if crate != own and item.replace("?", "") == f"{crate}/{feat}":
+                    hits.append(f"{d}/Cargo.toml: feature {feature} forwards {crate}'s {feat} feature; "
+                                "a normal dependent could turn it on in production")
 
 
 def sim_crypto_workspace(root, hits):
-    """No `sim` on pscale-crypto in [workspace.dependencies], which members inherit as normal ones."""
-    spec = root.get("workspace", {}).get("dependencies", {}).get(CRYPTO_CRATE)
-    if isinstance(spec, dict) and "sim" in spec.get("features", []):
-        hits.append(f"Cargo.toml: [workspace.dependencies] gives {CRYPTO_CRATE} its sim feature; "
-                    "members inherit it as a normal dependency")
+    """No test-only feature in [workspace.dependencies], which members inherit as normal ones."""
+    for crate, (feat, _) in TEST_ONLY_FEATURES.items():
+        spec = root.get("workspace", {}).get("dependencies", {}).get(crate)
+        if isinstance(spec, dict) and feat in spec.get("features", []):
+            hits.append(f"Cargo.toml: [workspace.dependencies] gives {crate} its {feat} feature; "
+                        "members inherit it as a normal dependency")
 
 
 def crypto_deps(d, name, normal, deps, hits):
