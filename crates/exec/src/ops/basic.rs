@@ -254,7 +254,7 @@ pub struct Filter<'q> {
     /// The conjuncts that read columns, tested on each row.
     predicate: Option<Expr>,
     /// The conjuncts over no column, evaluated once before the input.
-    gate: Option<Expr>,
+    gate: Vec<Expr>,
     /// Whether the gate held, once evaluated.
     open: Option<bool>,
     sel: Vec<u32>,
@@ -288,16 +288,22 @@ impl<'q> Operator<'q> for Filter<'q> {
         if let Some(e) = self.pending.take() {
             return Err(e);
         }
-        if let Some(g) = &self.gate {
-            let open = match self.open {
-                Some(open) => open,
-                None => *self
-                    .open
-                    .insert(eval_row(g, &[], &cx.env)? == Datum::Bool(true)),
-            };
-            if !open {
-                return Ok(false);
+        let open = match self.open {
+            Some(open) => open,
+            None => {
+                let mut open = true;
+                for g in &self.gate {
+                    // Like ExecQual: stop at the first false or null.
+                    if eval_row(g, &[], &cx.env)? != Datum::Bool(true) {
+                        open = false;
+                        break;
+                    }
+                }
+                *self.open.insert(open)
             }
+        };
+        if !open {
+            return Ok(false);
         }
         let Some(predicate) = &self.predicate else {
             return self.input.next(cx, out);

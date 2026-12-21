@@ -339,3 +339,16 @@ fn a_kept_subquery_value_is_charged_to_the_budget() {
     let r = run_query(&q, &MemoryBudget::new(4 << 20), Env::default(), &src);
     assert_eq!(r.unwrap().len(), 3);
 }
+
+#[test]
+fn the_gate_closes_at_a_null_conjunct() {
+    // select a from t where (select null::int8) = 1 and (select z from u) = 1:
+    // no rows, as ExecQual stops at a null qual before the 21000
+    let p = Expr::And(vec![
+        Expr::null(SqlType::INT8).binary(BinaryOp::Eq, int(1)),
+        sub().binary(BinaryOp::Eq, int(1)),
+    ]);
+    let (r, scans) = run(U, filter(scan(T), p));
+    assert_eq!(r.unwrap(), ints(&[]));
+    assert_eq!(scans, 0);
+}

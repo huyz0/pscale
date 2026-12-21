@@ -155,7 +155,7 @@ fn build_node<'q>(plan: &PhysicalPlan, budget: &MemoryBudget) -> Result<BoxedOp<
             // A pushed-down qual over no column gates the scan, as above.
             let (gate, filter) = match filter.clone().map(gate::split) {
                 Some((gate, rows)) => (gate, rows),
-                None => (None, None),
+                None => (Vec::new(), None),
             };
             let scan = Box::new(SeqScan::new(
                 table.clone(),
@@ -163,9 +163,10 @@ fn build_node<'q>(plan: &PhysicalPlan, budget: &MemoryBudget) -> Result<BoxedOp<
                 filter,
                 schema,
             ));
-            match gate {
-                Some(g) => Box::new(Filter::new(scan, g)),
-                None => scan,
+            if gate.is_empty() {
+                scan
+            } else {
+                Box::new(Filter::new(scan, Expr::And(gate)))
             }
         }
         PhysicalPlan::Filter { input, predicate } => {

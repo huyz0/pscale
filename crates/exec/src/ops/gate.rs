@@ -18,14 +18,15 @@ fn and(mut args: Vec<Expr>) -> Option<Expr> {
     }
 }
 
-/// Splits `predicate` into the conjuncts over no column (the gate) and
-/// the rest, each in its original order.
-pub(super) fn split(predicate: Expr) -> (Option<Expr>, Option<Expr>) {
+/// Splits `predicate` into the conjuncts over no column (the gate, a list
+/// tested in order like `ExecQual`, closed at the first that is not true)
+/// and the rest, each in its original order.
+pub(super) fn split(predicate: Expr) -> (Vec<Expr>, Option<Expr>) {
     let args = match predicate {
         Expr::And(args) => args,
-        e if reads_columns(&e) => return (None, Some(e)),
-        e => return (Some(e), None),
+        e if reads_columns(&e) => return (Vec::new(), Some(e)),
+        e => return (vec![e], None),
     };
     let (rows, gate): (Vec<Expr>, Vec<Expr>) = args.into_iter().partition(reads_columns);
-    (and(gate), and(rows))
+    (gate, and(rows))
 }
