@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "8b1cf15a6f27443acfddac88560ce6abb0dd17d822e1560a8a8288d7c09ba89d", "cases": [
+{"server_version": 170012, "corpus_sha256": "0caa95bb7f55164e52d7e0d2e3a97a34902348753b9b3ff5ce01ddd077b215bd", "cases": [
 {"mode": "describe", "sql": "SELECT 1 AS one WHERE 1 IN (SELECT 1)", "describe": {"columns": [["one", 23, -1]], "params": []}},
 {"mode": "describe", "sql": "SELECT 1 AS zero WHERE 1 NOT IN (SELECT 1)", "describe": {"columns": [["zero", 23, -1]], "params": []}},
 {"mode": "describe", "sql": "SELECT 1 AS zero WHERE 1 IN (SELECT 2)", "describe": {"columns": [["zero", 23, -1]], "params": []}},
@@ -102,10 +102,10 @@
 {"mode": "describe", "sql": "select 'foo'::text in (select 'bar'::name union all select 'bar'::name)", "describe": {"columns": [["?column?", 16, -1]], "params": []}},
 {"mode": "describe", "sql": "select row(row(row(1))) = any (select row(row(1)))", "describe": {"columns": [["?column?", 16, -1]], "params": []}},
 {"mode": "describe", "sql": "select '1'::text in (select '1'::name union all select '1'::name)", "describe": {"columns": [["?column?", 16, -1]], "params": []}},
-{"mode": "describe", "sql": "select * from int8_tbl where q1 in (select c1 from inner_text)", "error": {"code": "42883", "message": "operator does not exist: bigint = text", "position": 33}},
-{"mode": "describe", "sql": "select * from int8_tbl where q1 in (select c1 from inner_text)", "error": {"code": "42883", "message": "operator does not exist: bigint = text", "position": 33}},
-{"mode": "describe", "sql": "select * from int8_tbl where q1 in (select c1 from inner_text)", "error": {"code": "42883", "message": "operator does not exist: bigint = text", "position": 33}},
-{"mode": "describe", "sql": "select * from int8_tbl where q1 in (select c1 from inner_text)", "error": {"code": "42883", "message": "operator does not exist: bigint = text", "position": 33}},
+{"mode": "describe", "sql": "select * from int8_tbl where q1 in (select c1 from inner_text)", "error": {"code": "42883", "message": "operator does not exist: bigint = text", "position": 33, "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select * from int8_tbl where q1 in (select c1 from inner_text)", "error": {"code": "42883", "message": "operator does not exist: bigint = text", "position": 33, "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select * from int8_tbl where q1 in (select c1 from inner_text)", "error": {"code": "42883", "message": "operator does not exist: bigint = text", "position": 33, "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select * from int8_tbl where q1 in (select c1 from inner_text)", "error": {"code": "42883", "message": "operator does not exist: bigint = text", "position": 33, "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."}},
 {"mode": "describe", "sql": "insert into notinouter values (null), (1)", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "select * from notinouter where a not in (select b from notininner)", "describe": {"columns": [["a", 23, -1]], "params": []}},
 {"mode": "describe", "sql": "select exists(select * from nocolumns)", "describe": {"columns": [["exists", 16, -1]], "params": []}},

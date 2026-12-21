@@ -12,7 +12,7 @@ use crate::resolve::Ctx;
 use crate::types::{self, BOOL, INT4, INT8, NUMERIC, SqlType, UNKNOWN, type_name};
 
 /// Postgres's system columns, which every table has and pscale does not expose.
-const SYSTEM_COLUMNS: [&str; 6] = ["ctid", "xmin", "xmax", "cmin", "cmax", "tableoid"];
+pub(super) const SYSTEM_COLUMNS: [&str; 6] = ["ctid", "xmin", "xmax", "cmin", "cmax", "tableoid"];
 
 impl Binder<'_> {
     /// Binds an expression.
@@ -288,93 +288,10 @@ impl Binder<'_> {
                 if SYSTEM_COLUMNS.contains(&col) {
                     return Err(SqlError::unsupported("system columns"));
                 }
-                return Err(self.err_at(
-                    SqlState::UNDEFINED_COLUMN,
-                    format!("column {r}.{col} does not exist"),
-                    loc,
-                ));
+                return Err(self.missing_column(Some(r), col, loc));
             }
         }
-        let blocked = self
-            .scopes
-            .iter()
-            .flat_map(|s| &s.blocked)
-            .find(|i| match rel {
-                Some(r) => i.rel_visible && i.name.as_deref() == Some(r),
-                None => i.cols_visible && i.cols.iter().any(|c| c.name == col),
-            })
-            .and_then(|i| i.name.clone());
-        if let Some(name) = blocked {
-            return Err(self
-                .err_at(
-                    SqlState::INVALID_COLUMN_REFERENCE,
-                    format!("invalid reference to FROM-clause entry for table \"{name}\""),
-                    loc,
-                )
-                .with_detail(
-                    "The combining JOIN type must be INNER or LEFT for a LATERAL reference.",
-                ));
-        }
-        match rel {
-            Some(r) => {
-                // errorMissingRTE: searchRangeTableForRel finds an entry by its name, visible
-                // or not, or a table by its own name behind an alias.
-                let entry = self
-                    .scopes
-                    .iter()
-                    .flat_map(|s| s.items.iter().chain(&s.hidden))
-                    .find(|i| {
-                        i.name.as_deref() == Some(r)
-                            || (i.table.as_deref() == Some(r) && i.name.is_some())
-                    })
-                    .map(|i| i.name.clone().unwrap_or_default());
-                Err(match entry {
-                    Some(a) => {
-                        let hint = if a == r {
-                            format!(
-                                "There is an entry for table \"{r}\", but it cannot be referenced from this part of the query."
-                            )
-                        } else {
-                            format!("Perhaps you meant to reference the table alias \"{a}\".")
-                        };
-                        self.err_at(
-                            SqlState::UNDEFINED_TABLE,
-                            format!("invalid reference to FROM-clause entry for table \"{r}\""),
-                            loc,
-                        )
-                        .with_hint(hint)
-                    }
-                    None => self.err_at(
-                        SqlState::UNDEFINED_TABLE,
-                        format!("missing FROM-clause entry for table \"{r}\""),
-                        loc,
-                    ),
-                })
-            }
-            None => {
-                let is_rel = self
-                    .scopes
-                    .iter()
-                    .flat_map(|s| &s.items)
-                    .any(|i| i.rel_visible && i.name.as_deref() == Some(col));
-                if is_rel {
-                    return Err(SqlError::unsupported("whole-row references"));
-                }
-                let has_table = self
-                    .scopes
-                    .iter()
-                    .flat_map(|s| &s.items)
-                    .any(|i| i.table.is_some());
-                if has_table && SYSTEM_COLUMNS.contains(&col) {
-                    return Err(SqlError::unsupported("system columns"));
-                }
-                Err(self.err_at(
-                    SqlState::UNDEFINED_COLUMN,
-                    format!("column \"{col}\" does not exist"),
-                    loc,
-                ))
-            }
-        }
+        Err(self.unresolved(rel, col, loc))
     }
 
     /// `transformTypeCast`.

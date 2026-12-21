@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "e201fced0855c662c3353b1b711db174ef401538d1c64aae181f31ed684c41e7", "cases": [
+{"server_version": 170012, "corpus_sha256": "a69ac7c423c4e7d13bbe2696341d6cf04724ec29a94150ff97b96e6c281039d9", "cases": [
 {"mode": "describe", "sql": "INSERT INTO INT2_TBL(f1) VALUES ('34.5')", "error": {"code": "22P02", "message": "invalid input syntax for type smallint: \"34.5\"", "position": 34}},
 {"mode": "describe", "sql": "INSERT INTO INT2_TBL(f1) VALUES ('100000')", "error": {"code": "22003", "message": "value \"100000\" is out of range for type smallint", "position": 34}},
 {"mode": "describe", "sql": "INSERT INTO INT2_TBL(f1) VALUES ('asdf')", "error": {"code": "22P02", "message": "invalid input syntax for type smallint: \"asdf\"", "position": 34}},

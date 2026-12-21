@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "bf081f5c287d935a3af160b15144449acfb38101f5d907d30b5f1f88fc3460a9", "cases": [
+{"server_version": 170012, "corpus_sha256": "7ff7d99b2286a8d92139c172d40dd5ac293ba5659e175211e48cc611c9a40ed0", "cases": [
 {"mode": "describe", "sql": "INSERT INTO CASE_TBL VALUES (1, 10.1)", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "INSERT INTO CASE_TBL VALUES (2, 20.2)", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "INSERT INTO CASE_TBL VALUES (3, -30.3)", "describe": {"columns": [], "params": []}},

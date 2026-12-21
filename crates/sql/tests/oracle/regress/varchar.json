@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "7189db42315a1af9e157eb2d973f6470b03f30b945d1655b4b9765887e308d93", "cases": [
+{"server_version": 170012, "corpus_sha256": "d6a97fcddf73e616300d82c0094af471b61619e700ae464ee50f033d8f99b6ec", "cases": [
 {"mode": "describe", "sql": "INSERT INTO VARCHAR_TBL (f1) VALUES ('a')", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "INSERT INTO VARCHAR_TBL (f1) VALUES ('A')", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "INSERT INTO VARCHAR_TBL (f1) VALUES ('1')", "describe": {"columns": [], "params": []}},

@@ -1,7 +1,8 @@
 -- Ported from PostgreSQL 17 src/test/regress/sql/aggregates.sql (PostgreSQL
 -- Licence) by scripts/pg-oracle.py regress: its tables pscale can hold, then
--- each query statement, described; 97 left out that fail in Postgres
--- only for an object of the suite not ported.
+-- each query statement, described; 97 left out that use a psql
+-- variable (0) or fail in Postgres only for an object of the suite
+-- not ported.
 CREATE TABLE CHAR_TBL(f1 char(4));
 CREATE TABLE FLOAT8_TBL(f1 float8);
 CREATE TABLE INT2_TBL(f1 int2);
@@ -23,6 +24,13 @@ create table minmaxtest(f1 int);
 create temp table t1 (a int, b int, c int, d int, primary key (a, b));
 create temp table t2 (x int, y int, z int, primary key (x, y));
 create temp table t3 (a int, b int, c int, primary key(a, b) deferrable);
+create temp table p_t1 (
+  a int,
+  b int,
+  c int,
+  d int,
+  primary key(a,b)
+) partition by list(a);
 create table bytea_test_table(v bytea);
 CREATE TABLE agg_sort_order (c1 int PRIMARY KEY, c2 int);
 --# describe

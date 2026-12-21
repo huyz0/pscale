@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "30c906c28ba8a7845e5d609e9181907808a3e940f71e4dce5418420c2bcc11c0", "cases": [
+{"server_version": 170012, "corpus_sha256": "adffcc53451853368a57113b5456e3e88b2b6814f5777fe2351e4bded58fcab1", "cases": [
 {"mode": "describe", "sql": "INSERT INTO update_test VALUES (5, 10, 'foo')", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "INSERT INTO update_test(b, a) VALUES (15, 10)", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "SELECT * FROM update_test", "describe": {"columns": [["a", 23, -1], ["b", 23, -1], ["c", 25, -1]], "params": []}},
@@ -8,10 +8,10 @@
 {"mode": "describe", "sql": "SELECT * FROM update_test", "describe": {"columns": [["a", 23, -1], ["b", 23, -1], ["c", 25, -1]], "params": []}},
 {"mode": "describe", "sql": "UPDATE update_test t SET b = t.b + 10 WHERE t.a = 10", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "SELECT * FROM update_test", "describe": {"columns": [["a", 23, -1], ["b", 23, -1], ["c", 25, -1]], "params": []}},
-{"mode": "describe", "sql": "UPDATE update_test t SET t.b = t.b + 10 WHERE t.a = 10", "error": {"code": "42703", "message": "column \"t\" of relation \"update_test\" does not exist", "position": 26}},
+{"mode": "describe", "sql": "UPDATE update_test t SET t.b = t.b + 10 WHERE t.a = 10", "error": {"code": "42703", "message": "column \"t\" of relation \"update_test\" does not exist", "position": 26, "hint": "SET target columns cannot be qualified with the relation name."}},
 {"mode": "describe", "sql": "UPDATE update_test SET a=v.i FROM (VALUES(100, 20)) AS v(i, j)\n  WHERE update_test.b = v.j", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "SELECT * FROM update_test", "describe": {"columns": [["a", 23, -1], ["b", 23, -1], ["c", 25, -1]], "params": []}},
-{"mode": "describe", "sql": "UPDATE update_test SET a = v.* FROM (VALUES(100, 20)) AS v(i, j)\n  WHERE update_test.b = v.j", "error": {"code": "42804", "message": "column \"a\" is of type integer but expression is of type record", "position": 28}},
+{"mode": "describe", "sql": "UPDATE update_test SET a = v.* FROM (VALUES(100, 20)) AS v(i, j)\n  WHERE update_test.b = v.j", "error": {"code": "42804", "message": "column \"a\" is of type integer but expression is of type record", "position": 28, "hint": "You will need to rewrite or cast the expression."}},
 {"mode": "describe", "sql": "INSERT INTO update_test SELECT a,b+1,c FROM update_test", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "SELECT * FROM update_test", "describe": {"columns": [["a", 23, -1], ["b", 23, -1], ["c", 25, -1]], "params": []}},
 {"mode": "describe", "sql": "UPDATE update_test SET (c,b,a) = ('bugle', b+11, DEFAULT) WHERE c = 'foo'", "describe": {"columns": [], "params": []}},
@@ -28,7 +28,7 @@
 {"mode": "describe", "sql": "SELECT * FROM update_test", "describe": {"columns": [["a", 23, -1], ["b", 23, -1], ["c", 25, -1]], "params": []}},
 {"mode": "describe", "sql": "UPDATE update_test SET (a,b) = ROW(v.*) FROM (VALUES(21, 100)) AS v(i, j)\n  WHERE update_test.a = v.i", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "UPDATE update_test SET (a,b) = (v.*) FROM (VALUES(21, 101)) AS v(i, j)\n  WHERE update_test.a = v.i", "error": {"code": "0A000", "message": "source for a multiple-column UPDATE item must be a sub-SELECT or ROW() expression", "position": 33}},
-{"mode": "describe", "sql": "UPDATE update_test AS t SET b = update_test.b + 10 WHERE t.a = 10", "error": {"code": "42P01", "message": "invalid reference to FROM-clause entry for table \"update_test\"", "position": 33}},
+{"mode": "describe", "sql": "UPDATE update_test AS t SET b = update_test.b + 10 WHERE t.a = 10", "error": {"code": "42P01", "message": "invalid reference to FROM-clause entry for table \"update_test\"", "position": 33, "hint": "Perhaps you meant to reference the table alias \"t\"."}},
 {"mode": "describe", "sql": "UPDATE update_test SET c = repeat('x', 10000) WHERE c = 'car'", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "SELECT a, b, char_length(c) FROM update_test", "describe": {"columns": [["a", 23, -1], ["b", 23, -1], ["char_length", 23, -1]], "params": []}},
 {"mode": "describe", "sql": "UPDATE update_test t\n  SET (a, b) = (SELECT b, a FROM update_test s WHERE s.a = t.a)\n  WHERE CURRENT_USER = SESSION_USER", "describe": {"columns": [], "params": []}},

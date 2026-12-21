@@ -21,7 +21,7 @@ is one statement; a leading `--# <mode>` line picks what is recorded:
   describe  result columns (name, type OID, typmod) and inferred parameter type OIDs, by
             PQprepare and PQdescribePrepared, or the error
   rows      the same plus every result row as text (NULL as null), or the error
-  error     the error only (code, message, position)
+  error     the error only (code, message, position, detail and hint when set)
   oper      the OID of the operator Postgres resolves for the statement's first output
             expression, read from the rule of a temporary view over it, or the error
 A mode's arguments follow it; `--# describe parse` marks a statement the tests only parse.
@@ -91,8 +91,12 @@ class Pq:
         if self.lib.PQresultStatus(res) not in (1, 2):  # COMMAND_OK, TUPLES_OK
             field = lambda c: (self.lib.PQresultErrorField(res, ord(c)) or b"").decode()
             pos = field("P")
-            return {"code": field("C"), "message": field("M"),
-                    "position": int(pos) if pos else None}
+            err = {"code": field("C"), "message": field("M"),
+                   "position": int(pos) if pos else None}
+            for key, c in (("detail", "D"), ("hint", "H")):
+                if field(c):
+                    err[key] = field(c)
+            return err
         return None
 
     def run(self, sql):
@@ -304,16 +308,21 @@ REGRESS = ["errors", "select", "select_implicit", "select_having", "select_disti
 SUPPORTED = re.compile(r"^(bool|boolean|int2|smallint|int4|int|integer|int8|bigint|float4|real|"
                        r"float8|float|double precision|numeric|decimal|text|varchar|"
                        r"character varying|char|character|bpchar|date|timestamp|timestamptz|"
-                       r"timestamp with(out)? time zone|bytea)(\s*\([0-9, ]+\))?$", re.I)
+                       r"timestamp(\s*\(\d+\))? with(out)? time zone|bytea)(\s*\([0-9, ]+\))?$", re.I)
 QUERY = re.compile(r"^\(*\s*(select|with|values|table|insert|update|delete)\b", re.I)
 SIMPLE_TABLE = re.compile(r"^create\s+(temp\s+|temporary\s+)?table\s+([\w.]+)\s*\((.*)\)\s*$",
                           re.I | re.S)
 
 
+class PsqlVar(str):
+    """A statement that interpolates a psql variable (`:name`, `:'name'`, `:"name"`)."""
+
+
 def split_sql(text):
     """Statements of a psql script, as psql splits them; psql meta-commands mark their
-    statement as one to skip (None)."""
-    out, cur, i, n, meta = [], [], 0, len(text), False
+    statement as one to skip (None), and a statement that uses a psql variable outside its
+    quotes comes back as a PsqlVar."""
+    out, cur, i, n, meta, var = [], [], 0, len(text), False, False
     while i < n:
         c = text[i]
         if c == "-" and text.startswith("--", i):
@@ -350,11 +359,16 @@ def split_sql(text):
             i = n if j < 0 else j
             if "".join(cur).strip():
                 out.append(None)
-                cur, meta = [], False
+                cur, meta, var = [], False, False
+        elif c == ":" and not text.startswith("::", i) and text[i - 1:i] != ":" and \
+                re.match(r"['\"A-Za-z_]", text[i + 1:i + 2]):
+            var = True
+            cur.append(c)
+            i += 1
         elif c == ";":
             stmt = "".join(cur).strip()
-            out.append(None if meta else stmt)
-            cur, meta, i = [], False, i + 1
+            out.append(None if meta else PsqlVar(stmt) if var else stmt)
+            cur, meta, var, i = [], False, False, i + 1
         else:
             cur.append(c)
             i += 1
@@ -365,14 +379,15 @@ def simple_table(stmt):
     """A CREATE TABLE of plain columns of supported types (what pscale's catalog loads),
     else None."""
     m = SIMPLE_TABLE.match(stmt)
-    if not m or re.search(r"\b(inherits|partition|like|tablespace|with|as)\b", stmt[m.end(2):], re.I):
+    if not m or re.search(r"\b(inherits|partition|like|tablespace|with|as)\b", stmt[m.end(3):], re.I):
         return None
     for col in re.split(r",(?![^(]*\))", m.group(3)):
         words = col.split()
         if not words or words[0].lower() in ("primary", "unique", "check", "constraint", "foreign"):
             continue
-        ty = re.sub(r"\b(not\s+null|null|primary\s+key|unique|default\s+\S+)\b.*$", "",
-                    " ".join(words[1:]), flags=re.I).strip()
+        ty = re.sub(r"\b(constraint\s+\w+\s+)?(not\s+null|null|primary\s+key|unique|"
+                    r"references|default\s+\S+)\b.*$", "", " ".join(words[1:]),
+                    flags=re.I).strip()
         if not SUPPORTED.match(ty):
             return None
     return m.group(2).lower()
@@ -387,7 +402,7 @@ def regress(pq, src):
     out_dir.mkdir(exist_ok=True)
     def tables(name):
         return [(t, s) for s in split_sql((sql_dir / f"{name}.sql").read_text())
-                if s and (t := simple_table(s))]
+                if s and not isinstance(s, PsqlVar) and (t := simple_table(s))]
     base = tables("test_setup")
     for name in REGRESS:
         stmts = split_sql((sql_dir / f"{name}.sql").read_text())
@@ -401,8 +416,9 @@ def regress(pq, src):
             if err is None:
                 seen.add(t)
                 setup.append(s + ";")
-        queries = [s for s in stmts if s and QUERY.match(s) and len(s) < 20_000
-                   and not re.search(r"(?<!:):['\"A-Za-z_]", s)]
+        queries = [s for s in stmts if s and QUERY.match(s) and len(s) < 20_000]
+        uses_var = sum(isinstance(q, PsqlVar) for q in queries)
+        queries = [q for q in queries if not isinstance(q, PsqlVar)]
         # The suite builds objects pscale's catalog cannot hold (views, functions, types,
         # tables of other types); a statement that fails only because one is missing tests
         # the port, not Postgres, so it is left out.
@@ -426,11 +442,12 @@ def regress(pq, src):
             if not (missing and missing.group(2).lower().split(".")[-1] in made):
                 kept.append(q)
         pq.must("rollback")
-        dropped, queries = len(queries) - len(kept), kept
+        dropped, queries = len(queries) - len(kept) + uses_var, kept
         head = (f"-- Ported from PostgreSQL 17 src/test/regress/sql/{name}.sql (PostgreSQL\n"
                 f"-- Licence) by scripts/pg-oracle.py regress: its tables pscale can hold, then\n"
-                f"-- each query statement, described; {dropped} left out that fail in Postgres\n"
-                f"-- only for an object of the suite not ported.\n")
+                f"-- each query statement, described; {dropped} left out that use a psql\n"
+                f"-- variable ({uses_var}) or fail in Postgres only for an object of the suite\n"
+                f"-- not ported.\n")
         body = "".join(f"--# describe\n{q}\n" for q in queries)
         path = out_dir / f"{name}.sql"
         path.write_text(head + "\n".join(setup) + "\n" + body)

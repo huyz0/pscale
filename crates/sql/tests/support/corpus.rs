@@ -105,26 +105,30 @@ pub(crate) fn load(name: &'static str) -> Corpus {
 
 /// Per refused feature, the Postgres SQLSTATEs its refusal may stand in for: errors Postgres
 /// raises inside the feature itself (a recursive WITH's own rules, say), which pscale cannot
-/// raise before it implements the feature. A row's `masks = [..]` lists them.
+/// raise before it implements the feature. A row's `masks = [..]` lists them, each `CODE` or
+/// `CODE:text` for only the messages starting with that text.
 pub(crate) fn masks() -> &'static BTreeMap<String, Vec<String>> {
     static MASKS: std::sync::OnceLock<BTreeMap<String, Vec<String>>> = std::sync::OnceLock::new();
     MASKS.get_or_init(|| {
         let text = std::fs::read_to_string(oracle_dir().join("differences.toml"))
             .expect("differences.toml");
-        let mut out = BTreeMap::new();
+        let mut out: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut feature = String::new();
+        let mut open = false;
         for l in text.lines().map(str::trim) {
             if let Some(f) = l.strip_prefix("feature = \"") {
                 feature = f.trim_end_matches('"').to_string();
-            } else if let Some(m) = l.strip_prefix("masks = [") {
-                let codes = m
-                    .trim_end_matches(']')
-                    .split(',')
-                    .map(|c| c.trim().trim_matches('"').to_string())
-                    .filter(|c| !c.is_empty())
-                    .collect();
-                out.insert(feature.clone(), codes);
+                continue;
             }
+            let list = match l.strip_prefix("masks = [") {
+                Some(rest) => rest,
+                None if open => l,
+                None => continue,
+            };
+            // The quoted entries are every other piece between quotes.
+            let codes = list.split('"').skip(1).step_by(2).map(str::to_string);
+            out.entry(feature.clone()).or_default().extend(codes);
+            open = !list.ends_with(']');
         }
         out
     })

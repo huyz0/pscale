@@ -25,19 +25,17 @@ impl Binder<'_> {
         if f.agg_within_group {
             return self.within_group(f, name);
         }
-        if !f.agg_order.is_empty() {
-            self.agg_order(f)?;
-        }
         if f.args.len() > 1 {
             // Resolve first, so a call no aggregate matches fails as Postgres fails it.
             self.scope().in_agg = true;
             let args: SqlResult<Vec<Expr>> = f.args.iter().map(|a| self.expr(a)).collect();
             self.scope().in_agg = false;
             let inputs: Vec<u32> = args?.iter().map(|e| e.ty().oid).collect();
-            resolve::func(name, &inputs).map_err(|mut e| {
-                e.position = crate::error::char_position(self.sql, f.location);
-                e
-            })?;
+            resolve::func(name, &inputs).map_err(|e| self.lookup_error(f, e))?;
+            // transformAggregateCall binds the ORDER BY only once the aggregate is found.
+            if !f.agg_order.is_empty() {
+                self.agg_order(f)?;
+            }
             return Err(SqlError::unsupported(&format!(
                 "{name} with several arguments"
             )));
@@ -75,10 +73,10 @@ impl Binder<'_> {
         // `agg(*)` is `agg()`: only count has a zero-argument form, so the lookup below fails
         // for the rest as Postgres's does.
         let inputs: Vec<u32> = arg.iter().map(|e| e.ty().oid).collect();
-        let p = resolve::func(name, &inputs).map_err(|mut e| {
-            e.position = crate::error::char_position(self.sql, f.location);
-            e
-        })?;
+        let p = resolve::func(name, &inputs).map_err(|e| self.lookup_error(f, e))?;
+        if !f.agg_order.is_empty() {
+            self.agg_order(f)?;
+        }
         let result = resolve::resolve_polymorphic(p.result, &inputs, &p.args)?;
         if !is_supported(result) {
             return Err(SqlError::unsupported(&format!(
@@ -189,10 +187,7 @@ impl Binder<'_> {
         })();
         self.scope().in_agg = false;
         bound?;
-        resolve::func(name, &inputs).map_err(|mut e| {
-            e.position = crate::error::char_position(self.sql, f.location);
-            e
-        })?;
+        resolve::func(name, &inputs).map_err(|e| self.lookup_error(f, e))?;
         Err(self.err_at(
             SqlState::WRONG_OBJECT_TYPE,
             format!("{name} is not an ordered-set aggregate, so it cannot have WITHIN GROUP"),

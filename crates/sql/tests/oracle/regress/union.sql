@@ -1,7 +1,8 @@
 -- Ported from PostgreSQL 17 src/test/regress/sql/union.sql (PostgreSQL
 -- Licence) by scripts/pg-oracle.py regress: its tables pscale can hold, then
--- each query statement, described; 9 left out that fail in Postgres
--- only for an object of the suite not ported.
+-- each query statement, described; 9 left out that use a psql
+-- variable (0) or fail in Postgres only for an object of the suite
+-- not ported.
 CREATE TABLE CHAR_TBL(f1 char(4));
 CREATE TABLE FLOAT8_TBL(f1 float8);
 CREATE TABLE INT2_TBL(f1 int2);

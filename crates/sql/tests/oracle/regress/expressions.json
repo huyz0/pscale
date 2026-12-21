@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "2138118e3ef19d29eb5e465f5859eb1b3643d0698b944ae90fb3dd4847de9d03", "cases": [
+{"server_version": 170012, "corpus_sha256": "c5180ea4e240a8c611c41c50b1aaeb6df76be72cc2fd788fe332963f6f474856", "cases": [
 {"mode": "describe", "sql": "SELECT date(now())::text = current_date::text", "describe": {"columns": [["?column?", 16, -1]], "params": []}},
 {"mode": "describe", "sql": "SELECT now()::timetz::text = current_time::text", "describe": {"columns": [["?column?", 16, -1]], "params": []}},
 {"mode": "describe", "sql": "SELECT now()::timetz(4)::text = current_time(4)::text", "describe": {"columns": [["?column?", 16, -1]], "params": []}},
@@ -15,5 +15,5 @@
 {"mode": "describe", "sql": "SELECT current_schema", "describe": {"columns": [["current_schema", 19, -1]], "params": []}},
 {"mode": "describe", "sql": "SELECT current_schema", "describe": {"columns": [["current_schema", 19, -1]], "params": []}},
 {"mode": "describe", "sql": "SELECT current_schema", "describe": {"columns": [["current_schema", 19, -1]], "params": []}},
-{"mode": "describe", "sql": "select '(0,0)'::point in ('(0,0,0,0)'::box, point(0,0))", "error": {"code": "42883", "message": "operator does not exist: point = box", "position": 23}}
+{"mode": "describe", "sql": "select '(0,0)'::point in ('(0,0,0,0)'::box, point(0,0))", "error": {"code": "42883", "message": "operator does not exist: point = box", "position": 23, "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."}}
 ]}

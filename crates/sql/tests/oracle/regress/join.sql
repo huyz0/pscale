@@ -1,7 +1,8 @@
 -- Ported from PostgreSQL 17 src/test/regress/sql/join.sql (PostgreSQL
 -- Licence) by scripts/pg-oracle.py regress: its tables pscale can hold, then
--- each query statement, described; 65 left out that fail in Postgres
--- only for an object of the suite not ported.
+-- each query statement, described; 63 left out that use a psql
+-- variable (0) or fail in Postgres only for an object of the suite
+-- not ported.
 CREATE TABLE CHAR_TBL(f1 char(4));
 CREATE TABLE FLOAT8_TBL(f1 float8);
 CREATE TABLE INT2_TBL(f1 int2);
@@ -53,6 +54,7 @@ create temp table nt1 (
 create temp table t_append (a int not null, b int);
 create temp table t (a int unique);
 CREATE TEMP TABLE d (a int, b int);
+CREATE TEMP TABLE parted_b (id int PRIMARY KEY) partition by range(id);
 create temp table parent (k int primary key, pd int);
 create temp table child (k int unique, cd int);
 create temp table innertab (id int8 primary key, dat1 int8);
@@ -60,6 +62,7 @@ create temp table uniquetbl (f1 text unique);
 create temp table items (id text, owner text);
 create temp table follows (item_id text, user_id text,
                            unique (user_id, item_id));
+create temp table parttbl (a integer primary key) partition by range (a);
 create table join_ut1 (a int, b int, c varchar);
 create table fkest (x integer, x10 integer, x10b integer, x100 integer);
 create table fkest1 (a int, b int, primary key(a,b));
@@ -917,6 +920,13 @@ from t t1
   on true
   left join t t4 on true
 where s.a < s.c
+--# describe
+insert into parttbl values (11), (12)
+--# describe
+select * from
+  (select *, 12 as phv from parttbl) as ss
+  right join int4_tbl on true
+where ss.a = ss.phv and f1 = 0
 --# describe
 select * from
   int8_tbl x join (int4_tbl x cross join int4_tbl y) j on q1 = f1

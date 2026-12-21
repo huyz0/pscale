@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "40fd18fc53e44d7a6cfd1fd8ee8f675c68959caea626ca584031af2226f3a7dc", "cases": [
+{"server_version": 170012, "corpus_sha256": "52a659e6e623cd5a6bc0544e70c90d4cf2f4c60193db2f94c6930bad2b934106", "cases": [
 {"mode": "describe", "sql": "INSERT INTO num_exp_add VALUES (0,0,'0')", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "INSERT INTO num_exp_sub VALUES (0,0,'0')", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "INSERT INTO num_exp_mul VALUES (0,0,'0')", "describe": {"columns": [], "params": []}},

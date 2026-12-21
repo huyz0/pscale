@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "10600cfc5eb9320ae7873f9c32c65f21998866b4c212e192c38de9b007c684c5", "cases": [
+{"server_version": 170012, "corpus_sha256": "4257b985658deeb88b802b94f543bf332bdf94ee65bee367d095e8e5553201ad", "cases": [
 {"mode": "describe", "sql": "INSERT INTO INT4_TBL(f1) VALUES ('34.5')", "error": {"code": "22P02", "message": "invalid input syntax for type integer: \"34.5\"", "position": 34}},
 {"mode": "describe", "sql": "INSERT INTO INT4_TBL(f1) VALUES ('1000000000000')", "error": {"code": "22003", "message": "value \"1000000000000\" is out of range for type integer", "position": 34}},
 {"mode": "describe", "sql": "INSERT INTO INT4_TBL(f1) VALUES ('asdf')", "error": {"code": "22P02", "message": "invalid input syntax for type integer: \"asdf\"", "position": 34}},

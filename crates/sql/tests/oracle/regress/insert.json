@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "5447c9c15bd17879709dab94a0ab4045aa7817f6debaf861b274e4014dc90a4f", "cases": [
+{"server_version": 170012, "corpus_sha256": "be6b72fbb5eaf5b2cca52d2b405faeb244c2aa09866606d908ac8c0e8f669301", "cases": [
 {"mode": "describe", "sql": "insert into inserttest (col1, col2, col3) values (DEFAULT, DEFAULT, DEFAULT)", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "insert into inserttest (col2, col3) values (3, DEFAULT)", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "insert into inserttest (col1, col2, col3) values (DEFAULT, 5, DEFAULT)", "describe": {"columns": [], "params": []}},
@@ -29,5 +29,6 @@
 {"mode": "describe", "sql": "insert into inserttest (f4[1].if2[1], f4[1].if2[2]) values ('foo', 'bar')", "error": {"code": "42703", "message": "column \"f4\" of relation \"inserttest\" does not exist", "position": 25}},
 {"mode": "describe", "sql": "insert into inserttest (f4[1].if2[1], f4[1].if2[2]) values ('foo', 'bar'), ('baz', 'quux')", "error": {"code": "42703", "message": "column \"f4\" of relation \"inserttest\" does not exist", "position": 25}},
 {"mode": "describe", "sql": "insert into inserttest (f4[1].if2[1], f4[1].if2[2]) select 'bear', 'beer'", "error": {"code": "42703", "message": "column \"f4\" of relation \"inserttest\" does not exist", "position": 25}},
-{"mode": "describe", "sql": "select * from inserttest", "describe": {"columns": [["col1", 23, -1], ["col2", 23, -1], ["col3", 25, -1]], "params": []}}
+{"mode": "describe", "sql": "select * from inserttest", "describe": {"columns": [["col1", 23, -1], ["col2", 23, -1], ["col3", 25, -1]], "params": []}},
+{"mode": "describe", "sql": "insert into mlparted1 (a, b) values (2, 3)", "describe": {"columns": [], "params": []}}
 ]}

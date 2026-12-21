@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "cfaca2b76fbda572bfc2c0a3feb36ea78177c7ac2c27910f655979ce24d8f782", "cases": [
+{"server_version": 170012, "corpus_sha256": "3866317a285630431f8903183869f4a3b3c57b38ed31ca4e8b56abe59f065a37", "cases": [
 {"mode": "describe", "sql": "INSERT INTO test_having VALUES (0, 1, 'XXXX', 'A')", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "INSERT INTO test_having VALUES (1, 2, 'AAAA', 'b')", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "INSERT INTO test_having VALUES (2, 2, 'AAAA', 'c')", "describe": {"columns": [], "params": []}},

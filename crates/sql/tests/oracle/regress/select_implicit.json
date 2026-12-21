@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "f0dd980328c95150551a2ed18e2abc75c2b40f5e25d3f29856448c6cb9b6ae0a", "cases": [
+{"server_version": 170012, "corpus_sha256": "33e4cf1d026cc9d122a63055129d42aa3471d29af967f1f96e5cb7715034cbe8", "cases": [
 {"mode": "describe", "sql": "INSERT INTO test_missing_target VALUES (0, 1, 'XXXX', 'A')", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "INSERT INTO test_missing_target VALUES (1, 2, 'ABAB', 'b')", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "INSERT INTO test_missing_target VALUES (2, 2, 'ABAB', 'c')", "describe": {"columns": [], "params": []}},

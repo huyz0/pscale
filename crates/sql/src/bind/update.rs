@@ -63,14 +63,19 @@ impl Binder<'_> {
                 }
             }
             let Some(col) = table.columns.iter().position(|c| c.name == r.name) else {
-                return Err(self.err_at(
+                let e = self.err_at(
                     SqlState::UNDEFINED_COLUMN,
                     format!(
                         "column \"{}\" of relation \"{}\" does not exist",
                         r.name, table.name
                     ),
                     r.location,
-                ));
+                );
+                return Err(if !r.indirection.is_empty() && r.name == alias {
+                    e.with_hint("SET target columns cannot be qualified with the relation name.")
+                } else {
+                    e
+                });
             };
             if !r.indirection.is_empty() {
                 return Err(SqlError::unsupported(

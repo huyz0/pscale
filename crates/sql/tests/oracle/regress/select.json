@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "96d4038c3d045c482f2196fda03832b8b7441c19b6a41c355233cefd34d20bcc", "cases": [
+{"server_version": 170012, "corpus_sha256": "642fc68b8db559b6e1dc9c366b008b73e91fab05acc1061581bbeefd2629bc6a", "cases": [
 {"mode": "describe", "sql": "select foo from (select 1 offset 0) as foo", "describe": {"columns": [["foo", 2249, -1]], "params": []}},
 {"mode": "describe", "sql": "select foo from (select null offset 0) as foo", "describe": {"columns": [["foo", 2249, -1]], "params": []}},
 {"mode": "describe", "sql": "select foo from (select 'xyzzy',1,null offset 0) as foo", "describe": {"columns": [["foo", 2249, -1]], "params": []}},

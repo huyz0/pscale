@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "b26bbb0991342fe8c56b44d2fd284dcad207719a34b7c80cfaa3d8bf24088531", "cases": [
+{"server_version": 170012, "corpus_sha256": "321ba5df82ea8c5d4da026baac90b1181a53ec47dd17d231c5a97e2561ad40f0", "cases": [
 {"mode": "describe", "sql": "select 1", "describe": {"columns": [["?column?", 23, -1]], "params": []}},
 {"mode": "describe", "sql": "select", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "select * from nonesuch", "error": {"code": "42P01", "message": "relation \"nonesuch\" does not exist", "position": 15}},

@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "07e629ec624d081f3f3cd33bcf1bae5d8a3843ba6f639fda545c2d12dce90728", "cases": [
+{"server_version": 170012, "corpus_sha256": "9bbf9ab0e9c8209399094d2870c7510c010f1e803ae2c64e41707db8678dd3c7", "cases": [
 {"mode": "describe", "sql": "SELECT 1 AS two UNION SELECT 2 ORDER BY 1", "describe": {"columns": [["two", 23, -1]], "params": []}},
 {"mode": "describe", "sql": "SELECT 1 AS one UNION SELECT 1 ORDER BY 1", "describe": {"columns": [["one", 23, -1]], "params": []}},
 {"mode": "describe", "sql": "SELECT 1 AS two UNION ALL SELECT 2", "describe": {"columns": [["two", 23, -1]], "params": []}},
@@ -61,7 +61,7 @@
 {"mode": "describe", "sql": "SELECT q1 FROM int8_tbl UNION ALL (((SELECT q2 FROM int8_tbl EXCEPT SELECT q1 FROM int8_tbl ORDER BY 1)))", "describe": {"columns": [["q1", 20, -1]], "params": []}},
 {"mode": "describe", "sql": "(((SELECT q1 FROM int8_tbl UNION ALL SELECT q2 FROM int8_tbl))) EXCEPT SELECT q1 FROM int8_tbl ORDER BY 1", "describe": {"columns": [["q1", 20, -1]], "params": []}},
 {"mode": "describe", "sql": "SELECT q1,q2 FROM int8_tbl EXCEPT SELECT q2,q1 FROM int8_tbl\nORDER BY q2,q1", "describe": {"columns": [["q1", 20, -1], ["q2", 20, -1]], "params": []}},
-{"mode": "describe", "sql": "SELECT q1 FROM int8_tbl EXCEPT SELECT q2 FROM int8_tbl ORDER BY q2 LIMIT 1", "error": {"code": "42703", "message": "column \"q2\" does not exist", "position": 65}},
+{"mode": "describe", "sql": "SELECT q1 FROM int8_tbl EXCEPT SELECT q2 FROM int8_tbl ORDER BY q2 LIMIT 1", "error": {"code": "42703", "message": "column \"q2\" does not exist", "position": 65, "detail": "There is a column named \"q2\" in table \"*SELECT* 2\", but it cannot be referenced from this part of the query."}},
 {"mode": "describe", "sql": "SELECT q1 FROM int8_tbl EXCEPT (((SELECT q2 FROM int8_tbl ORDER BY q2 LIMIT 1))) ORDER BY 1", "describe": {"columns": [["q1", 20, -1]], "params": []}},
 {"mode": "describe", "sql": "(((((select * from int8_tbl)))))", "describe": {"columns": [["q1", 20, -1], ["q2", 20, -1]], "params": []}},
 {"mode": "describe", "sql": "select union select", "describe": {"columns": [], "params": []}},

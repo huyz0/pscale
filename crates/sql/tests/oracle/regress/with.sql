@@ -1,7 +1,8 @@
 -- Ported from PostgreSQL 17 src/test/regress/sql/with.sql (PostgreSQL
 -- Licence) by scripts/pg-oracle.py regress: its tables pscale can hold, then
--- each query statement, described; 58 left out that fail in Postgres
--- only for an object of the suite not ported.
+-- each query statement, described; 41 left out that use a psql
+-- variable (0) or fail in Postgres only for an object of the suite
+-- not ported.
 CREATE TABLE CHAR_TBL(f1 char(4));
 CREATE TABLE FLOAT8_TBL(f1 float8);
 CREATE TABLE INT2_TBL(f1 int2);
@@ -9,6 +10,15 @@ CREATE TABLE INT4_TBL(f1 int4);
 CREATE TABLE INT8_TBL(q1 int8, q2 int8);
 CREATE TABLE TEXT_TBL (f1 text);
 CREATE TABLE VARCHAR_TBL(f1 varchar(4));
+CREATE TEMP TABLE department (
+	id INTEGER PRIMARY KEY,  
+	parent_department INTEGER REFERENCES department, 
+	name TEXT 
+);
+CREATE TEMPORARY TABLE tree(
+    id INTEGER PRIMARY KEY,
+    parent_id INTEGER REFERENCES tree(id)
+);
 CREATE TEMP TABLE duplicates (a INT NOT NULL);
 create temp table graph0( f int, t int, label text );
 create temp table graph( f int, t int, label text );
@@ -127,6 +137,68 @@ WITH RECURSIVE outermost(x) AS (
  )
  SELECT * FROM outermost ORDER BY 1
 --# describe
+INSERT INTO department VALUES (0, NULL, 'ROOT')
+--# describe
+INSERT INTO department VALUES (1, 0, 'A')
+--# describe
+INSERT INTO department VALUES (2, 1, 'B')
+--# describe
+INSERT INTO department VALUES (3, 2, 'C')
+--# describe
+INSERT INTO department VALUES (4, 2, 'D')
+--# describe
+INSERT INTO department VALUES (5, 0, 'E')
+--# describe
+INSERT INTO department VALUES (6, 4, 'F')
+--# describe
+INSERT INTO department VALUES (7, 5, 'G')
+--# describe
+WITH RECURSIVE subdepartment AS
+(
+	
+	SELECT name as root_name, * FROM department WHERE name = 'A'
+
+	UNION ALL
+
+	
+	SELECT sd.root_name, d.* FROM department AS d, subdepartment AS sd
+		WHERE d.parent_department = sd.id
+)
+SELECT * FROM subdepartment ORDER BY name
+--# describe
+WITH RECURSIVE subdepartment(level, id, parent_department, name) AS
+(
+	
+	SELECT 1, * FROM department WHERE name = 'A'
+
+	UNION ALL
+
+	
+	SELECT sd.level + 1, d.* FROM department AS d, subdepartment AS sd
+		WHERE d.parent_department = sd.id
+)
+SELECT * FROM subdepartment ORDER BY name
+--# describe
+WITH RECURSIVE subdepartment(level, id, parent_department, name) AS
+(
+	
+	SELECT 1, * FROM department WHERE name = 'A'
+
+	UNION ALL
+
+	
+	SELECT sd.level + 1, d.* FROM department AS d, subdepartment AS sd
+		WHERE d.parent_department = sd.id
+)
+SELECT * FROM subdepartment WHERE level >= 2 ORDER BY name
+--# describe
+WITH RECURSIVE subdepartment AS
+(
+	
+	SELECT * FROM department WHERE name = 'A'
+)
+SELECT * FROM subdepartment ORDER BY name
+--# describe
 SELECT count(*) FROM (
     WITH RECURSIVE t(n) AS (
         SELECT 1 UNION ALL SELECT n + 1 FROM t WHERE n < 500
@@ -139,6 +211,18 @@ SELECT count(*) FROM (
             SELECT * FROM t WHERE n < 50000
          ) AS t WHERE n < 100)
 --# describe
+with recursive q as (
+      select * from department
+    union all
+      (with recursive x as (
+           select * from department
+         union all
+           (select * from q union all select * from x)
+        )
+       select * from x)
+    )
+select * from q limit 32
+--# describe
 WITH RECURSIVE t(i,j) AS (
 	VALUES (1,2)
 	UNION ALL
@@ -147,6 +231,44 @@ WITH RECURSIVE t(i,j) AS (
 		JOIN t ON (t2.i = t.i+1))
 
 	SELECT * FROM t
+--# describe
+INSERT INTO tree
+VALUES (1, NULL), (2, 1), (3,1), (4,2), (5,2), (6,2), (7,3), (8,3),
+       (9,4), (10,4), (11,7), (12,7), (13,7), (14, 9), (15,11), (16,11)
+--# describe
+WITH RECURSIVE t(id, path) AS (
+    VALUES(1,ARRAY[]::integer[])
+UNION ALL
+    SELECT tree.id, t.path || tree.id
+    FROM tree JOIN t ON (tree.parent_id = t.id)
+)
+SELECT t1.*, t2.* FROM t AS t1 JOIN t AS t2 ON
+	(t1.path[1] = t2.path[1] AND
+	array_upper(t1.path,1) = 1 AND
+	array_upper(t2.path,1) > 1)
+	ORDER BY t1.id, t2.id
+--# describe
+WITH RECURSIVE t(id, path) AS (
+    VALUES(1,ARRAY[]::integer[])
+UNION ALL
+    SELECT tree.id, t.path || tree.id
+    FROM tree JOIN t ON (tree.parent_id = t.id)
+)
+SELECT t1.id, count(t2.*) FROM t AS t1 JOIN t AS t2 ON
+	(t1.path[1] = t2.path[1] AND
+	array_upper(t1.path,1) = 1 AND
+	array_upper(t2.path,1) > 1)
+	GROUP BY t1.id
+	ORDER BY t1.id
+--# describe
+WITH RECURSIVE t(id, path) AS (
+    VALUES(1,ARRAY[]::integer[])
+UNION ALL
+    SELECT tree.id, t.path || tree.id
+    FROM tree JOIN t ON (tree.parent_id = t.id)
+)
+SELECT t1.id, t2.path, t2 FROM t AS t1 JOIN t AS t2 ON
+(t1.id=t2.id)
 --# describe
 INSERT INTO duplicates VALUES(1), (1)
 --# describe

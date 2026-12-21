@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "413cfd0d3a0fbe6d5d3ec4c64fccee12d599b7f06da91087a0db628a373c2581", "cases": [
+{"server_version": 170012, "corpus_sha256": "bf6e3719a94640f2aa332809739088451bc4ef04f8aacc396fec2e332976d84b", "cases": [
 {"mode": "describe", "sql": "INSERT INTO joinme VALUES('more', 12345)", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "INSERT INTO joinme VALUES('zoo2', 54321)", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "INSERT INTO joinme VALUES('other', 0)", "describe": {"columns": [], "params": []}}

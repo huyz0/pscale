@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "1a5c7da6519ab1ea1df2b8e57b69ca4a188258868cdd21b8bf3f4c2544d1fb63", "cases": [
+{"server_version": 170012, "corpus_sha256": "9e5391799a876c10cefc8f70d126e2d63a608b420e0b8579363cc2c6619e4844", "cases": [
 {"mode": "describe", "sql": "SELECT char 'c' = char 'c' AS true", "describe": {"columns": [["true", 16, -1]], "params": []}},
 {"mode": "describe", "sql": "INSERT INTO CHAR_TBL (f1) VALUES ('a')", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "INSERT INTO CHAR_TBL (f1) VALUES ('A')", "describe": {"columns": [], "params": []}},

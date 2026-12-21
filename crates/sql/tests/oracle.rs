@@ -12,13 +12,17 @@ use std::io::Write as _;
 
 /// The literal-conversion errors Postgres raises at parse analysis and pscale at execution
 /// start: invalid text representation, out of range, invalid datetime format, datetime field
-/// out of range.
-const DEFERRED: [&str; 4] = ["22P02", "22003", "22007", "22008"];
+/// out of range, invalid time zone displacement.
+const DEFERRED: [&str; 5] = ["22P02", "22003", "22007", "22008", "22009"];
 
 /// Whether Postgres's error is one pscale raises at execution start: a [`DEFERRED`] code, or
-/// bytea's invalid hexadecimal input, which byteain reports as `22023`.
+/// a `22023` that input conversion raises: bytea's invalid hexadecimal input, or a timestamptz
+/// literal's unknown time zone.
 fn deferred(code: &str, message: &str) -> bool {
-    DEFERRED.contains(&code) || (code == "22023" && message.starts_with("invalid hexadecimal"))
+    DEFERRED.contains(&code)
+        || (code == "22023"
+            && (message.starts_with("invalid hexadecimal")
+                || (message.starts_with("time zone \"") && message.ends_with("\" not recognized"))))
 }
 
 use pscale_sql::ir::{Expr, Rel};
@@ -87,21 +91,20 @@ fn expected_error(case: &Value) -> Option<(&str, &str, Option<u64>)> {
 /// A refusal stands in for Postgres's answer only where Postgres accepts the statement (or
 /// fails converting a literal, which happens at execution here): where Postgres rejects it,
 /// the binder must reject it the same way before it refuses.
-fn check_error(
-    r: &mut Report,
-    c: &Corpus,
-    sql: &str,
-    got: &SqlError,
-    want: Option<(&str, &str, Option<u64>)>,
-) {
+fn check_error(r: &mut Report, c: &Corpus, case: &Value, got: &SqlError) {
+    let sql = case["sql"].as_str().unwrap_or_default();
+    let want = expected_error(case);
     let feature = got
         .message
         .strip_suffix(" is not supported")
         .unwrap_or(&got.message);
-    let masked = want.is_some_and(|(code, _, _)| {
-        masks()
-            .get(feature)
-            .is_some_and(|m| m.iter().any(|c| c == code))
+    let masked = want.is_some_and(|(code, message, _)| {
+        masks().get(feature).is_some_and(|m| {
+            m.iter().any(|mask| match mask.split_once(':') {
+                Some((c, prefix)) => c == code && message.starts_with(prefix),
+                None => mask == code,
+            })
+        })
     });
     let pg_rejects = want.is_some_and(|(code, m, _)| !deferred(code, m));
     if got.code.as_str() == "0A000" && (!pg_rejects || masked) {
@@ -118,6 +121,18 @@ fn check_error(
                         "error {} \"{}\", Postgres {code} \"{message}\"",
                         got.code, got.message
                     ),
+                );
+            } else if let Some((what, pg, ours)) = [
+                ("detail", &case["error"]["detail"], &got.detail),
+                ("hint", &case["error"]["hint"], &got.hint),
+            ]
+            .into_iter()
+            .find(|(_, pg, ours)| pg.as_str() != ours.as_deref())
+            {
+                r.fail(
+                    c.name,
+                    sql,
+                    format!("{what} {ours:?}, Postgres {:?}", pg.as_str()),
                 );
             } else if code == "42601" && position.map(|p| p as u32) != got.position {
                 r.fail(
@@ -150,7 +165,7 @@ fn check_describe(r: &mut Report, c: &Corpus, case: &Value) {
         let got = pscale_sql::parse::parse(sql, true);
         match (got, want) {
             (Ok(_), Some(("42601", m, _))) => r.fail(c.name, sql, format!("parses, Postgres: {m}")),
-            (Err(e), w) => check_error(r, c, sql, &e, w),
+            (Err(e), _) => check_error(r, c, case, &e),
             (Ok(_), _) => {}
         }
         return;
@@ -162,7 +177,7 @@ fn check_describe(r: &mut Report, c: &Corpus, case: &Value) {
             sql,
             format!("binds as {:?}, Postgres {code} \"{m}\"", describe(&b)),
         ),
-        (Err(e), w) => check_error(r, c, sql, &e, w),
+        (Err(e), _) => check_error(r, c, case, &e),
         (Ok(b), None) => {
             let got = describe(&b);
             let d = &case["describe"];
@@ -230,7 +245,7 @@ fn check_oper(r: &mut Report, c: &Corpus, case: &Value) {
     let sql = case["sql"].as_str().unwrap_or_default();
     r.checked += 1;
     match bind(c, sql) {
-        Err(e) => check_error(r, c, sql, &e, expected_error(case)),
+        Err(e) => check_error(r, c, case, &e),
         Ok(b) => {
             let want = case["oper"].as_array().map(|o| {
                 (

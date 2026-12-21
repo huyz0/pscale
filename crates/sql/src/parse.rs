@@ -33,6 +33,17 @@ fn grammar_code(message: &str, from_scanner: bool) -> SqlState {
         .map_or(SqlState::SYNTAX_ERROR, |(_, c)| SqlState(**c))
 }
 
+/// The hint the grammar gives with a message: an invalid Unicode escape names the forms of
+/// the string it was in, an `E''` string's from the scanner or a `U&''` string's from
+/// `parser.c`.
+fn grammar_hint(message: &str, from_scanner: bool) -> Option<&'static str> {
+    (message == "invalid Unicode escape").then_some(if from_scanner {
+        "Unicode escapes must be \\uXXXX or \\UXXXXXXXX."
+    } else {
+        "Unicode escapes must be \\XXXX or \\+XXXXXX."
+    })
+}
+
 /// Parses `sql` into its statements.
 pub fn parse(sql: &str, standard_conforming_strings: bool) -> SqlResult<Vec<RawStmt>> {
     if crate::chain::too_long(sql, standard_conforming_strings) {
@@ -44,9 +55,9 @@ pub fn parse(sql: &str, standard_conforming_strings: bool) -> SqlResult<Vec<RawS
         Err(e) => Err(SqlError {
             code: grammar_code(&e.message, e.from_scanner),
             position: u32::try_from(e.cursorpos).ok().filter(|p| *p > 0),
+            hint: grammar_hint(&e.message, e.from_scanner).map(str::to_string),
             message: e.message,
             detail: None,
-            hint: None,
         }),
     }
 }

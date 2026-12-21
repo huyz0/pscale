@@ -1,7 +1,8 @@
 -- Ported from PostgreSQL 17 src/test/regress/sql/timestamptz.sql (PostgreSQL
 -- Licence) by scripts/pg-oracle.py regress: its tables pscale can hold, then
--- each query statement, described; 110 left out that fail in Postgres
--- only for an object of the suite not ported.
+-- each query statement, described; 0 left out that use a psql
+-- variable (0) or fail in Postgres only for an object of the suite
+-- not ported.
 CREATE TABLE CHAR_TBL(f1 char(4));
 CREATE TABLE FLOAT8_TBL(f1 float8);
 CREATE TABLE INT2_TBL(f1 int2);
@@ -9,20 +10,125 @@ CREATE TABLE INT4_TBL(f1 int4);
 CREATE TABLE INT8_TBL(q1 int8, q2 int8);
 CREATE TABLE TEXT_TBL (f1 text);
 CREATE TABLE VARCHAR_TBL(f1 varchar(4));
+CREATE TABLE TIMESTAMPTZ_TBL (d1 timestamp(2) with time zone);
 CREATE TABLE TIMESTAMPTZ_TST (a int , b timestamptz);
 create temp table tmptz (f1 timestamptz primary key);
 --# describe
-SELECT pg_sleep(0.1)
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('today')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('yesterday')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('tomorrow')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('tomorrow EST')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('tomorrow zulu')
+--# describe
+SELECT count(*) AS One FROM TIMESTAMPTZ_TBL WHERE d1 = timestamp with time zone 'today'
+--# describe
+SELECT count(*) AS One FROM TIMESTAMPTZ_TBL WHERE d1 = timestamp with time zone 'tomorrow'
+--# describe
+SELECT count(*) AS One FROM TIMESTAMPTZ_TBL WHERE d1 = timestamp with time zone 'yesterday'
+--# describe
+SELECT count(*) AS One FROM TIMESTAMPTZ_TBL WHERE d1 = timestamp with time zone 'tomorrow EST'
+--# describe
+SELECT count(*) AS One FROM TIMESTAMPTZ_TBL WHERE d1 = timestamp with time zone 'tomorrow zulu'
+--# describe
+DELETE FROM TIMESTAMPTZ_TBL
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('now')
 --# describe
 SELECT pg_sleep(0.1)
 --# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('now')
+--# describe
 SELECT pg_sleep(0.1)
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('now')
+--# describe
+SELECT pg_sleep(0.1)
+--# describe
+SELECT count(*) AS two FROM TIMESTAMPTZ_TBL WHERE d1 = timestamp(2) with time zone 'now'
+--# describe
+SELECT count(d1) AS three, count(DISTINCT d1) AS two FROM TIMESTAMPTZ_TBL
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('-infinity')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('infinity')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('epoch')
 --# describe
 SELECT timestamptz 'infinity' = timestamptz '+infinity' AS t
 --# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Mon Feb 10 17:32:01 1997 PST')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Mon Feb 10 17:32:01.000001 1997 PST')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Mon Feb 10 17:32:01.999999 1997 PST')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Mon Feb 10 17:32:01.4 1997 PST')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Mon Feb 10 17:32:01.5 1997 PST')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Mon Feb 10 17:32:01.6 1997 PST')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('1997-01-02')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('1997-01-02 03:04:05')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('1997-02-10 17:32:01-08')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('1997-02-10 17:32:01-0800')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('1997-02-10 17:32:01 -08:00')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('19970210 173201 -0800')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('1997-06-10 17:32:01 -07:00')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('2001-09-22T18:19:20')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('2000-03-15 08:14:01 GMT+8')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('2000-03-15 13:14:02 GMT-1')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('2000-03-15 12:14:03 GMT-2')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('2000-03-15 03:14:04 PST+8')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('2000-03-15 02:14:05 MST+7:00')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb 10 17:32:01 1997 -0800')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb 10 17:32:01 1997')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb 10 5:32PM 1997')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('1997/02/10 17:32:01-0800')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('1997-02-10 17:32:01 PST')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb-10-1997 17:32:01 PST')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('02-10-1997 17:32:01 PST')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('19970210 173201 PST')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('97FEB10 5:32:01PM UTC')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('97/02/10 17:32:01 UTC')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('1997.041 17:32:01 UTC')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('19970210 173201 America/New_York')
+--# describe
 SELECT '19970210 173201' AT TIME ZONE 'America/New_York'
 --# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('19970710 173201 America/New_York')
+--# describe
 SELECT '19970710 173201' AT TIME ZONE 'America/New_York'
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('19970710 173201 America/Does_not_exist')
 --# describe
 SELECT '19970710 173201' AT TIME ZONE 'America/Does_not_exist'
 --# describe
@@ -44,6 +150,74 @@ SELECT * FROM pg_input_error_info('garbage', 'timestamptz')
 --# describe
 SELECT * FROM pg_input_error_info('2001-01-01 00:00 Nehwon/Lankhmar', 'timestamptz')
 --# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('1997-06-10 18:32:01 PDT')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb 10 17:32:01 1997')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb 11 17:32:01 1997')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb 12 17:32:01 1997')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb 13 17:32:01 1997')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb 14 17:32:01 1997')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb 15 17:32:01 1997')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb 16 17:32:01 1997')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb 16 17:32:01 0097 BC')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb 16 17:32:01 0097')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb 16 17:32:01 0597')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb 16 17:32:01 1097')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb 16 17:32:01 1697')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb 16 17:32:01 1797')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb 16 17:32:01 1897')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb 16 17:32:01 1997')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb 16 17:32:01 2097')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb 28 17:32:01 1996')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb 29 17:32:01 1996')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Mar 01 17:32:01 1996')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Dec 30 17:32:01 1996')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Dec 31 17:32:01 1996')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Jan 01 17:32:01 1997')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb 28 17:32:01 1997')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb 29 17:32:01 1997')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Mar 01 17:32:01 1997')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Dec 30 17:32:01 1997')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Dec 31 17:32:01 1997')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Dec 31 17:32:01 1999')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Jan 01 17:32:01 2000')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Dec 31 17:32:01 2000')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Jan 01 17:32:01 2001')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb 16 17:32:01 -0097')
+--# describe
+INSERT INTO TIMESTAMPTZ_TBL VALUES ('Feb 16 17:32:01 5097 BC')
+--# describe
 SELECT 'Wed Jul 11 10:51:14 America/New_York 2001'::timestamptz
 --# describe
 SELECT 'Wed Jul 11 10:51:14 GMT-4 2001'::timestamptz
@@ -53,6 +227,8 @@ SELECT 'Wed Jul 11 10:51:14 GMT+4 2001'::timestamptz
 SELECT 'Wed Jul 11 10:51:14 PST-03:00 2001'::timestamptz
 --# describe
 SELECT 'Wed Jul 11 10:51:14 PST+03:00 2001'::timestamptz
+--# describe
+SELECT d1 FROM TIMESTAMPTZ_TBL
 --# describe
 SELECT '4714-11-24 00:00:00+00 BC'::timestamptz
 --# describe
@@ -69,6 +245,27 @@ SELECT '294276-12-31 15:59:59-08'::timestamptz
 SELECT '294277-01-01 00:00:00+00'::timestamptz
 --# describe
 SELECT '294277-12-31 16:00:00-08'::timestamptz
+--# describe
+SELECT d1 FROM TIMESTAMPTZ_TBL
+   WHERE d1 > timestamp with time zone '1997-01-02'
+--# describe
+SELECT d1 FROM TIMESTAMPTZ_TBL
+   WHERE d1 < timestamp with time zone '1997-01-02'
+--# describe
+SELECT d1 FROM TIMESTAMPTZ_TBL
+   WHERE d1 = timestamp with time zone '1997-01-02'
+--# describe
+SELECT d1 FROM TIMESTAMPTZ_TBL
+   WHERE d1 != timestamp with time zone '1997-01-02'
+--# describe
+SELECT d1 FROM TIMESTAMPTZ_TBL
+   WHERE d1 <= timestamp with time zone '1997-01-02'
+--# describe
+SELECT d1 FROM TIMESTAMPTZ_TBL
+   WHERE d1 >= timestamp with time zone '1997-01-02'
+--# describe
+SELECT d1 - timestamp with time zone '1997-01-02' AS diff
+   FROM TIMESTAMPTZ_TBL WHERE d1 BETWEEN '1902-01-01' AND '2038-01-01'
 --# describe
 SELECT date_trunc( 'week', timestamp with time zone '2004-02-29 15:44:17.71393' ) AS week_trunc
 --# describe
@@ -129,6 +326,49 @@ select date_bin('200000000 days'::interval, '2024-02-01'::timestamptz, '2024-01-
 --# describe
 select date_bin('365000 days'::interval, '4400-01-01 BC'::timestamptz, '4000-01-01 BC'::timestamptz)
 --# describe
+SELECT d1 - timestamp with time zone '1997-01-02' AS diff
+  FROM TIMESTAMPTZ_TBL
+  WHERE d1 BETWEEN timestamp with time zone '1902-01-01' AND timestamp with time zone '2038-01-01'
+--# describe
+SELECT d1 as timestamptz,
+   date_part( 'year', d1) AS year, date_part( 'month', d1) AS month,
+   date_part( 'day', d1) AS day, date_part( 'hour', d1) AS hour,
+   date_part( 'minute', d1) AS minute, date_part( 'second', d1) AS second
+   FROM TIMESTAMPTZ_TBL
+--# describe
+SELECT d1 as timestamptz,
+   date_part( 'quarter', d1) AS quarter, date_part( 'msec', d1) AS msec,
+   date_part( 'usec', d1) AS usec
+   FROM TIMESTAMPTZ_TBL
+--# describe
+SELECT d1 as timestamptz,
+   date_part( 'isoyear', d1) AS isoyear, date_part( 'week', d1) AS week,
+   date_part( 'isodow', d1) AS isodow, date_part( 'dow', d1) AS dow,
+   date_part( 'doy', d1) AS doy
+   FROM TIMESTAMPTZ_TBL
+--# describe
+SELECT d1 as timestamptz,
+   date_part( 'decade', d1) AS decade,
+   date_part( 'century', d1) AS century,
+   date_part( 'millennium', d1) AS millennium,
+   round(date_part( 'julian', d1)) AS julian,
+   date_part( 'epoch', d1) AS epoch
+   FROM TIMESTAMPTZ_TBL
+--# describe
+SELECT d1 as timestamptz,
+   date_part( 'timezone', d1) AS timezone,
+   date_part( 'timezone_hour', d1) AS timezone_hour,
+   date_part( 'timezone_minute', d1) AS timezone_minute
+   FROM TIMESTAMPTZ_TBL
+--# describe
+SELECT d1 as "timestamp",
+   extract(microseconds from d1) AS microseconds,
+   extract(milliseconds from d1) AS milliseconds,
+   extract(seconds from d1) AS seconds,
+   round(extract(julian from d1)) AS julian,
+   extract(epoch from d1) AS epoch
+   FROM TIMESTAMPTZ_TBL
+--# describe
 SELECT date_part('epoch', '294270-01-01 00:00:00+00'::timestamptz)
 --# describe
 SELECT extract(epoch from '294270-01-01 00:00:00+00'::timestamptz)
@@ -139,6 +379,39 @@ SELECT timestamptz '294276-12-31 23:59:59 UTC' - timestamptz '1999-12-23 19:59:0
 --# describe
 SELECT timestamptz '294276-12-31 23:59:59 UTC' - timestamptz '1999-12-23 19:59:04.224192 UTC' AS overflows
 --# describe
+SELECT to_char(d1, 'DAY Day day DY Dy dy MONTH Month month RM MON Mon mon')
+   FROM TIMESTAMPTZ_TBL
+--# describe
+SELECT to_char(d1, 'FMDAY FMDay FMday FMMONTH FMMonth FMmonth FMRM')
+   FROM TIMESTAMPTZ_TBL
+--# describe
+SELECT to_char(d1, 'Y,YYY YYYY YYY YY Y CC Q MM WW DDD DD D J')
+   FROM TIMESTAMPTZ_TBL
+--# describe
+SELECT to_char(d1, 'FMY,YYY FMYYYY FMYYY FMYY FMY FMCC FMQ FMMM FMWW FMDDD FMDD FMD FMJ')
+   FROM TIMESTAMPTZ_TBL
+--# describe
+SELECT to_char(d1, 'HH HH12 HH24 MI SS SSSS')
+   FROM TIMESTAMPTZ_TBL
+--# describe
+SELECT to_char(d1, E'"HH:MI:SS is" HH:MI:SS "\\"text between quote marks\\""')
+   FROM TIMESTAMPTZ_TBL
+--# describe
+SELECT to_char(d1, 'HH24--text--MI--text--SS')
+   FROM TIMESTAMPTZ_TBL
+--# describe
+SELECT to_char(d1, 'YYYYTH YYYYth Jth')
+   FROM TIMESTAMPTZ_TBL
+--# describe
+SELECT to_char(d1, 'YYYY A.D. YYYY a.d. YYYY bc HH:MI:SS P.M. HH:MI:SS p.m. HH:MI:SS pm')
+   FROM TIMESTAMPTZ_TBL
+--# describe
+SELECT to_char(d1, 'IYYY IYY IY I IW IDDD ID')
+   FROM TIMESTAMPTZ_TBL
+--# describe
+SELECT to_char(d1, 'FMIYYY FMIYY FMIY FMI FMIW FMIDDD FMID')
+   FROM TIMESTAMPTZ_TBL
+--# describe
 SELECT to_char(d, 'FF1 FF2 FF3 FF4 FF5 FF6  ff1 ff2 ff3 ff4 ff5 ff6  MS US')
    FROM (VALUES
        ('2018-11-02 12:34:56'::timestamptz),
@@ -146,6 +419,42 @@ SELECT to_char(d, 'FF1 FF2 FF3 FF4 FF5 FF6  ff1 ff2 ff3 ff4 ff5 ff6  MS US')
        ('2018-11-02 12:34:56.78901'),
        ('2018-11-02 12:34:56.78901234')
    ) d(d)
+--# describe
+SELECT to_char(now(), 'OF') as "OF", to_char(now(), 'TZH:TZM') as "TZH:TZM"
+--# describe
+SELECT to_char(now(), 'OF') as "OF", to_char(now(), 'TZH:TZM') as "TZH:TZM"
+--# describe
+SELECT to_char(now(), 'OF') as "OF", to_char(now(), 'TZH:TZM') as "TZH:TZM"
+--# describe
+SELECT to_char(now(), 'OF') as "OF", to_char(now(), 'TZH:TZM') as "TZH:TZM"
+--# describe
+SELECT to_char(now(), 'OF') as "OF", to_char(now(), 'TZH:TZM') as "TZH:TZM"
+--# describe
+SELECT to_char(now(), 'OF') as "OF", to_char(now(), 'TZH:TZM') as "TZH:TZM"
+--# describe
+SELECT to_char(now(), 'OF') as "OF", to_char(now(), 'TZH:TZM') as "TZH:TZM"
+--# describe
+SELECT to_char(now(), 'OF') as "OF", to_char(now(), 'TZH:TZM') as "TZH:TZM"
+--# describe
+SELECT to_char(now(), 'OF') as "OF", to_char(now(), 'TZH:TZM') as "TZH:TZM"
+--# describe
+SELECT to_char(now(), 'of') as "Of", to_char(now(), 'tzh:tzm') as "tzh:tzm"
+--# describe
+SELECT to_char(now(), 'of') as "of", to_char(now(), 'tzh:tzm') as "tzh:tzm"
+--# describe
+SELECT to_char(now(), 'of') as "of", to_char(now(), 'tzh:tzm') as "tzh:tzm"
+--# describe
+SELECT to_char(now(), 'of') as "of", to_char(now(), 'tzh:tzm') as "tzh:tzm"
+--# describe
+SELECT to_char(now(), 'of') as "of", to_char(now(), 'tzh:tzm') as "tzh:tzm"
+--# describe
+SELECT to_char(now(), 'of') as "of", to_char(now(), 'tzh:tzm') as "tzh:tzm"
+--# describe
+SELECT to_char(now(), 'of') as "of", to_char(now(), 'tzh:tzm') as "tzh:tzm"
+--# describe
+SELECT to_char(now(), 'of') as "of", to_char(now(), 'tzh:tzm') as "tzh:tzm"
+--# describe
+SELECT to_char(now(), 'of') as "of", to_char(now(), 'tzh:tzm') as "tzh:tzm"
 --# describe
 INSERT INTO TIMESTAMPTZ_TST VALUES(1, 'Sat Mar 12 23:58:48 1000 IST')
 --# describe
@@ -166,6 +475,13 @@ SELECT make_timestamptz(1973, 07, 15, 08, 15, 55.33)
 SELECT make_timestamptz(1973, 07, 15, 08, 15, 55.33, '+2')
 --# describe
 SELECT make_timestamptz(1973, 07, 15, 08, 15, 55.33, '-2')
+--# describe
+WITH tzs (tz) AS (VALUES
+    ('+1'), ('+1:'), ('+1:0'), ('+100'), ('+1:00'), ('+01:00'),
+    ('+10'), ('+1000'), ('+10:'), ('+10:0'), ('+10:00'), ('+10:00:'),
+    ('+10:00:1'), ('+10:00:01'),
+    ('+10:00:10'))
+     SELECT make_timestamptz(2010, 2, 27, 3, 45, 00, tz), tz FROM tzs
 --# describe
 SELECT make_timestamptz(1973, 07, 15, 08, 15, 55.33, '2')
 --# describe

@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "e303c81fcbbd6837ddcd27c9994e16260d9179799bc300c704cf65abc2426a48", "cases": [
+{"server_version": 170012, "corpus_sha256": "e4e3e0c16b0462f6d861644bf03caa20fa3f156be9bb478fc3439564222ed546", "cases": [
 {"mode": "describe", "sql": "INSERT INTO DISTTABLE VALUES(1)", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "INSERT INTO DISTTABLE VALUES(2)", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "INSERT INTO DISTTABLE VALUES(3)", "describe": {"columns": [], "params": []}},

@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "10279ea43cbd847a3ea38e25ed252bca1044795e4f58f4180a5b05ec57f16ea0", "cases": [
+{"server_version": 170012, "corpus_sha256": "458d8db9b0b065f6158594c69c8d54ba057c384f361d2ac5f250ed6d60e5cad6", "cases": [
 {"mode": "describe", "sql": "SELECT 1 AS one", "describe": {"columns": [["one", 23, -1]], "params": []}},
 {"mode": "describe", "sql": "SELECT true AS true", "describe": {"columns": [["true", 16, -1]], "params": []}},
 {"mode": "describe", "sql": "SELECT false AS false", "describe": {"columns": [["false", 16, -1]], "params": []}},

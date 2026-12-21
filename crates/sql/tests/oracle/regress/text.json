@@ -1,11 +1,11 @@
-{"server_version": 170012, "corpus_sha256": "64f7c1245aa553b4a28e352a4080793ae9bf4ac27192dbdef703fd979f77517e", "cases": [
+{"server_version": 170012, "corpus_sha256": "7fb20ac58294ff477cb1e4225e42c68254474faeef11a4eda8e367881406d48e", "cases": [
 {"mode": "describe", "sql": "SELECT text 'this is a text string' = text 'this is a text string' AS true", "describe": {"columns": [["true", 16, -1]], "params": []}},
 {"mode": "describe", "sql": "SELECT text 'this is a text string' = text 'this is a text strin' AS false", "describe": {"columns": [["false", 16, -1]], "params": []}},
 {"mode": "describe", "sql": "SELECT * FROM TEXT_TBL", "describe": {"columns": [["f1", 25, -1]], "params": []}},
-{"mode": "describe", "sql": "select length(42)", "error": {"code": "42883", "message": "function length(integer) does not exist", "position": 8}},
+{"mode": "describe", "sql": "select length(42)", "error": {"code": "42883", "message": "function length(integer) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
 {"mode": "describe", "sql": "select 'four: '::text || 2+2", "describe": {"columns": [["?column?", 25, -1]], "params": []}},
 {"mode": "describe", "sql": "select 'four: ' || 2+2", "describe": {"columns": [["?column?", 25, -1]], "params": []}},
-{"mode": "describe", "sql": "select 3 || 4.0", "error": {"code": "42883", "message": "operator does not exist: integer || numeric", "position": 10}},
+{"mode": "describe", "sql": "select 3 || 4.0", "error": {"code": "42883", "message": "operator does not exist: integer || numeric", "position": 10, "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."}},
 {"mode": "describe", "sql": "select concat('one')", "describe": {"columns": [["concat", 25, -1]], "params": []}},
 {"mode": "describe", "sql": "select concat(1,2,3,'hello',true, false, to_date('20100309','YYYYMMDD'))", "describe": {"columns": [["concat", 25, -1]], "params": []}},
 {"mode": "describe", "sql": "select concat_ws('#','one')", "describe": {"columns": [["concat_ws", 25, -1]], "params": []}},

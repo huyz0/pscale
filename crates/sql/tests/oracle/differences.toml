@@ -2,7 +2,9 @@
 # be a row here; the oracle test fails on a refusal with no row and on a row nothing refuses.
 # `feature` is the text before " is not supported" in the error message. `masks` lists the
 # SQLSTATEs Postgres raises inside that feature itself (a recursive WITH's own rules, say): where
-# the statement uses the feature, its refusal stands in for those errors until it is built.
+# the statement uses the feature, its refusal stands in for those errors until it is built. An
+# entry `"CODE:text"` masks only messages starting with that text; use it wherever the code is
+# one pscale raises itself, so a mask cannot hide a real divergence.
 
 [[refused]]
 feature = "ALL (subquery)"
@@ -61,7 +63,9 @@ masks = ["0A000", "42703"]
 [[refused]]
 feature = "WITH"
 reason = "FR-Q2 (v1), after the M3 subset"
-masks = ["0A000", "42601", "42701", "42804", "42883", "42P01", "42P10", "42P19"]
+masks = ["0A000", "42601:cycle ", "42601:search ", "42601:with a SEARCH", "42701:cycle ",
+         "42701:search ", "42804:CYCLE ", "42804:recursive query", "42883", "42P01",
+         "42P10:WITH query", "42P19"]
 
 [[refused]]
 feature = "arrays"
@@ -138,7 +142,8 @@ reason = "object identifier types are outside the M3 types"
 [[refused]]
 feature = "window functions"
 reason = "FR-Q2 (v1), after the M3 subset"
-masks = ["0A000", "42809", "42P20"]
+masks = ["0A000:RANGE with offset", "42809:OVER specified", "42P20:GROUPS mode",
+         "42P20:RANGE with offset", "42P20:window functions are not allowed in window definitions"]
 
 [[refused]]
 feature = "ARRAY (subquery)"

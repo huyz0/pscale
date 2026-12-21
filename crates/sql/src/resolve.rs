@@ -388,9 +388,11 @@ pub fn oper(name: &str, left: Option<Oid>, right: Oid) -> SqlResult<&'static OpR
             SqlState::UNDEFINED_FUNCTION,
             format!("operator does not exist: {}", op_signature(name, left, right)),
         )
-        .with_hint(
-            "No operator matches the given name and argument types. You might need to add explicit type casts.",
-        )
+        .with_hint(if left.is_none() {
+            "No operator matches the given name and argument type. You might need to add an explicit type cast."
+        } else {
+            "No operator matches the given name and argument types. You might need to add explicit type casts."
+        })
     })
 }
 
@@ -464,37 +466,8 @@ fn func_of(name: &str, inputs: &[Oid], window: bool) -> SqlResult<&'static ProcR
     }
 }
 
-/// The result type of a polymorphic call: the type its `anyelement` or `anycompatible`
-/// family resolved to (`enforce_generic_type_consistency`, for non-array results).
-pub fn resolve_polymorphic(result: Oid, inputs: &[Oid], declared: &[Oid]) -> SqlResult<Oid> {
-    if !is_polymorphic(result) {
-        return Ok(result);
-    }
-    let elem: Vec<Oid> = inputs
-        .iter()
-        .zip(declared)
-        .filter(|(i, d)| **i != UNKNOWN && matches!(**d, 2283 | 2776 | 3500))
-        .map(|(i, _)| *i)
-        .collect();
-    let compat: Vec<Oid> = inputs
-        .iter()
-        .zip(declared)
-        .filter(|(_, d)| matches!(**d, 5077 | 5079))
-        .map(|(i, _)| *i)
-        .collect();
-    match result {
-        2283 | 2776 | 3500 => elem.first().copied().ok_or_else(|| {
-            SqlError::new(
-                SqlState::DATATYPE_MISMATCH,
-                "could not determine polymorphic type because input has type unknown",
-            )
-        }),
-        5077 | 5079 => select_common_type(&compat, "polymorphic"),
-        _ => Err(SqlError::unsupported(
-            "a polymorphic array, range or enum result",
-        )),
-    }
-}
+mod polymorphic;
+pub use polymorphic::resolve_polymorphic;
 
 #[cfg(test)]
 mod tests;

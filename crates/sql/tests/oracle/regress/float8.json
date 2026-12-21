@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "01da8237ad9a9546eff585a115c769470b8b97f53164dda780c27aeef59542c6", "cases": [
+{"server_version": 170012, "corpus_sha256": "9b395944190da0a2dd599af8cbccd714a904d3d29b6c2c467635055a9c46fc03", "cases": [
 {"mode": "describe", "sql": "INSERT INTO FLOAT8_TBL(f1) VALUES ('    0.0   ')", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "INSERT INTO FLOAT8_TBL(f1) VALUES ('1004.30  ')", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "INSERT INTO FLOAT8_TBL(f1) VALUES ('   -34.84')", "describe": {"columns": [], "params": []}},

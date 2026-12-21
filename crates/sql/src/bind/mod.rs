@@ -10,6 +10,7 @@ mod common;
 mod dml;
 mod expr;
 mod from;
+mod missing;
 mod ops;
 mod select;
 mod target;
@@ -148,6 +149,8 @@ pub(crate) struct Item {
     pub rel_visible: bool,
     /// Its columns reachable unqualified.
     pub cols_visible: bool,
+    /// A join's own entry, which the column hints skip as Postgres skips `RTE_JOIN`.
+    pub join: bool,
 }
 
 /// Where an aggregate may appear, for Postgres's messages.
@@ -174,12 +177,30 @@ impl Clause {
             Clause::Where => "aggregate functions are not allowed in WHERE",
             Clause::JoinOn => "aggregate functions are not allowed in JOIN conditions",
             Clause::GroupBy => "aggregate functions are not allowed in GROUP BY",
-            Clause::Limit | Clause::Offset => "aggregate functions are not allowed in LIMIT",
+            Clause::Limit => "aggregate functions are not allowed in LIMIT",
+            Clause::Offset => "aggregate functions are not allowed in OFFSET",
             Clause::Values => "aggregate functions are not allowed in VALUES",
             Clause::Returning => "aggregate functions are not allowed in RETURNING",
             Clause::UpdateSet => "aggregate functions are not allowed in UPDATE",
             Clause::Filter => "aggregate functions are not allowed in FILTER",
             Clause::Select | Clause::Having | Clause::OrderBy | Clause::Other => return None,
+        })
+    }
+
+    /// transformWindowFuncCall's refusal of a window function in this clause.
+    fn window_error(self) -> Option<&'static str> {
+        Some(match self {
+            Clause::Where => "window functions are not allowed in WHERE",
+            Clause::JoinOn => "window functions are not allowed in JOIN conditions",
+            Clause::GroupBy => "window functions are not allowed in GROUP BY",
+            Clause::Having => "window functions are not allowed in HAVING",
+            Clause::Limit => "window functions are not allowed in LIMIT",
+            Clause::Offset => "window functions are not allowed in OFFSET",
+            Clause::Values => "window functions are not allowed in VALUES",
+            Clause::Returning => "window functions are not allowed in RETURNING",
+            Clause::UpdateSet => "window functions are not allowed in UPDATE",
+            Clause::Filter => "window functions are not allowed in FILTER",
+            Clause::Select | Clause::OrderBy | Clause::Other => return None,
         })
     }
 }
@@ -219,6 +240,8 @@ pub(crate) struct Binder<'a> {
     /// A refusal held until the statement is fully analysed, so that an error Postgres raises
     /// for the same statement wins over the `0A000`.
     pub pending: Option<SqlError>,
+    /// Window function calls bound so far, so a target can say whether it holds one.
+    pub window_calls: usize,
 }
 
 /// The deepest expression nesting bound before `54001`. Postgres's analyser, on its default
@@ -250,6 +273,7 @@ pub fn bind(
         names: Vec::new(),
         depth: 0,
         pending: None,
+        window_calls: 0,
     };
     let node = raw
         .stmt

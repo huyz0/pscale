@@ -120,6 +120,7 @@ impl Binder<'_> {
             cols,
             rel_visible: true,
             cols_visible: true,
+            join: false,
         };
         Ok((Rel::Scan { table, cols: ids }, vec![item]))
     }
@@ -184,6 +185,7 @@ impl Binder<'_> {
             cols,
             rel_visible: true,
             cols_visible: true,
+            join: false,
         };
         Ok((
             Rel::Values {
@@ -238,6 +240,7 @@ impl Binder<'_> {
             table: None,
             cols,
             cols_visible: true,
+            join: false,
         };
         Ok((rel, vec![item]))
     }
@@ -421,6 +424,7 @@ impl Binder<'_> {
                 cols: cols[..using.len().min(cols.len())].to_vec(),
                 rel_visible: true,
                 cols_visible: false,
+                join: true,
             });
         }
         items.push(Item {
@@ -429,6 +433,7 @@ impl Binder<'_> {
             table: None,
             cols,
             cols_visible: true,
+            join: true,
         });
         let mut rel = Rel::Join {
             kind,

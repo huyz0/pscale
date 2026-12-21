@@ -1,7 +1,8 @@
 -- Ported from PostgreSQL 17 src/test/regress/sql/insert.sql (PostgreSQL
 -- Licence) by scripts/pg-oracle.py regress: its tables pscale can hold, then
--- each query statement, described; 154 left out that fail in Postgres
--- only for an object of the suite not ported.
+-- each query statement, described; 153 left out that use a psql
+-- variable (0) or fail in Postgres only for an object of the suite
+-- not ported.
 CREATE TABLE CHAR_TBL(f1 char(4));
 CREATE TABLE FLOAT8_TBL(f1 float8);
 CREATE TABLE INT2_TBL(f1 int2);
@@ -11,6 +12,7 @@ CREATE TABLE TEXT_TBL (f1 text);
 CREATE TABLE VARCHAR_TBL(f1 varchar(4));
 create table inserttest (col1 int4, col2 int4 NOT NULL, col3 text default 'testing');
 create table inserttest2 (f1 bigint, f2 text);
+create table mlparted1 (b int not null, a int not null) partition by range ((b+0));
 create table mlparted2 (b int not null, a int not null);
 create table mlparted5a (a int not null, c text, b int not null);
 create table mlparted5_b (d int, b int, c text, a int);
@@ -81,3 +83,5 @@ insert into inserttest (f4[1].if2[1], f4[1].if2[2]) values ('foo', 'bar'), ('baz
 insert into inserttest (f4[1].if2[1], f4[1].if2[2]) select 'bear', 'beer'
 --# describe
 select * from inserttest
+--# describe
+insert into mlparted1 (a, b) values (2, 3)

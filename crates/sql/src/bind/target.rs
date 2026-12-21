@@ -16,6 +16,8 @@ pub(crate) struct Target {
     pub name: String,
     /// Added for `ORDER BY` or `GROUP BY`, not returned.
     pub junk: bool,
+    /// Whether the select list's expression calls a window function.
+    pub window: bool,
 }
 
 /// `FigureColname`: a result column's name, and how strongly the expression suggests it.
@@ -116,7 +118,9 @@ impl Binder<'_> {
             }
             let empty = Node::default();
             let val = r.val.as_deref().unwrap_or(&empty);
+            let calls = self.window_calls;
             let expr = self.expr(val)?;
+            let window = self.window_calls != calls;
             let name = if r.name.is_empty() {
                 figure_colname(val).0.to_string()
             } else {
@@ -126,6 +130,7 @@ impl Binder<'_> {
                 expr,
                 name,
                 junk: false,
+                window,
             });
         }
         Ok(out)
@@ -178,6 +183,7 @@ impl Binder<'_> {
                     expr: Expr::Col { id: c.id, ty: c.ty },
                     name: c.name,
                     junk: false,
+                    window: false,
                 })
                 .collect(),
         ))
@@ -253,6 +259,7 @@ impl Binder<'_> {
             expr: e,
             name: "?column?".to_string(),
             junk: true,
+            window: false,
         });
         Ok(targets.len() - 1)
     }
@@ -307,6 +314,13 @@ impl Binder<'_> {
                 return Err(self.err_at(
                     SqlState::GROUPING_ERROR,
                     "aggregate functions are not allowed in GROUP BY",
+                    location(n),
+                ));
+            }
+            if targets[i].window {
+                return Err(self.err_at(
+                    SqlState::WINDOWING_ERROR,
+                    "window functions are not allowed in GROUP BY",
                     location(n),
                 ));
             }

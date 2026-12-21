@@ -51,6 +51,7 @@ impl Binder<'_> {
                 .collect(),
             rel_visible: true,
             cols_visible: true,
+            join: false,
         }
     }
 
