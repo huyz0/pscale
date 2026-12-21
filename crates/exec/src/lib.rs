@@ -5,10 +5,14 @@
 //! with Postgres 17's OID and typmod.
 
 pub mod batch;
+mod bitmap;
 pub mod error;
 pub mod eval;
 pub mod expr;
+pub mod memory;
+pub mod ops;
 pub mod plan;
+pub mod row;
 pub mod scalar;
 pub mod testgen;
 pub mod types;

@@ -22,5 +22,9 @@ bench = false
 name = "kernels"
 harness = false
 
+[[bench]]
+name = "ops"
+harness = false
+
 [lints]
 workspace = true

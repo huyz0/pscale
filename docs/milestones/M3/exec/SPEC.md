@@ -106,7 +106,8 @@ about 10% nulls), warm, one core; Postgres with `max_parallel_workers_per_gather
 JIT on and off, timed by `EXPLAIN ANALYZE` execution time; the executor from the memtable at a
 snapshot, rows decoded on the way. Bench names in `benches/ops.rs`: `ops/scan_count`,
 `ops/filter_sum`, `ops/group_by_1k`, `ops/group_by_100k`, `ops/sort_1m`, `ops/top_100`,
-`ops/hash_join`, `ops/distinct`. Each ≥ 1× Postgres (AC-72), goal 2×. Kernels in `benches/kernels.rs`
+`ops/hash_join`, `ops/distinct`, and `ops/scan_filter_project` (`SELECT id, v * 2 FROM t WHERE k < 500`).
+Each ≥ 1× Postgres (AC-72), goal 2×. Kernels in `benches/kernels.rs`
 report ns per value and allocations per batch: 0 per value.
 
 ## Risks

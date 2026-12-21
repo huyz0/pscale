@@ -9,104 +9,10 @@
 use crate::error::{ExecError, Result, SqlState};
 use crate::types::{Datum, Numeric, SqlType, TypeKind};
 
+pub use crate::bitmap::Bitmap;
+
 /// Rows per batch the operators aim for.
 pub const BATCH_ROWS: usize = 2048;
-
-/// A validity bitmap, least significant bit first.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Bitmap {
-    words: Vec<u64>,
-    len: usize,
-}
-
-impl Bitmap {
-    /// `len` bits, all set.
-    pub fn all_set(len: usize) -> Bitmap {
-        let mut words = vec![u64::MAX; len.div_ceil(64)];
-        if !len.is_multiple_of(64)
-            && let Some(last) = words.last_mut()
-        {
-            *last = (1u64 << (len % 64)) - 1;
-        }
-        Bitmap { words, len }
-    }
-
-    /// `len` bits, all clear.
-    pub fn all_clear(len: usize) -> Bitmap {
-        Bitmap {
-            words: vec![0; len.div_ceil(64)],
-            len,
-        }
-    }
-
-    /// The number of bits.
-    pub fn len(&self) -> usize {
-        self.len
-    }
-
-    /// Whether there are no bits.
-    pub fn is_empty(&self) -> bool {
-        self.len == 0
-    }
-
-    /// Bit `i`.
-    #[inline]
-    pub fn get(&self, i: usize) -> bool {
-        debug_assert!(i < self.len);
-        (self.words[i / 64] >> (i % 64)) & 1 == 1
-    }
-
-    /// Sets bit `i` to `v`.
-    #[inline]
-    pub fn set(&mut self, i: usize, v: bool) {
-        debug_assert!(i < self.len);
-        let w = &mut self.words[i / 64];
-        let m = 1u64 << (i % 64);
-        if v {
-            *w |= m;
-        } else {
-            *w &= !m;
-        }
-    }
-
-    /// Appends a bit.
-    pub fn push(&mut self, v: bool) {
-        if self.len.is_multiple_of(64) {
-            self.words.push(0);
-        }
-        self.len += 1;
-        self.set(self.len - 1, v);
-    }
-
-    /// The words, the last one's unused high bits clear.
-    pub fn words(&self) -> &[u64] {
-        &self.words
-    }
-
-    /// Clears every bit clear in `other` (both the same length).
-    pub fn and_with(&mut self, other: &Bitmap) {
-        debug_assert_eq!(self.len, other.len);
-        for (a, b) in self.words.iter_mut().zip(&other.words) {
-            *a &= *b;
-        }
-    }
-
-    /// Whether every bit is set.
-    pub fn all(&self) -> bool {
-        self.count_ones() == self.len
-    }
-
-    /// The number of set bits.
-    pub fn count_ones(&self) -> usize {
-        self.words.iter().map(|w| w.count_ones() as usize).sum()
-    }
-
-    /// Empties it, keeping the allocation.
-    pub fn clear(&mut self) {
-        self.words.clear();
-        self.len = 0;
-    }
-}
 
 /// A column's values, by physical representation.
 #[derive(Clone, Debug, PartialEq)]
@@ -294,6 +200,145 @@ impl Column {
         Ok(c)
     }
 
+    /// Heap bytes the column holds (capacity, not length), for budgets.
+    pub fn heap_bytes(&self) -> usize {
+        let v = match &self.values {
+            Values::Bool(v) => v.capacity(),
+            Values::I16(v) => v.capacity() * 2,
+            Values::I32(v) => v.capacity() * 4,
+            Values::I64(v) => v.capacity() * 8,
+            Values::F64(v) => v.capacity() * 8,
+            Values::Numeric(v) => v.capacity() * std::mem::size_of::<Numeric>(),
+            Values::Bytes { offsets, data } => offsets.capacity() * 4 + data.capacity(),
+        };
+        v + self
+            .validity
+            .as_ref()
+            .map_or(0, |b| b.len().div_ceil(64) * 8)
+    }
+
+    /// Grows the buffers so that `extend_from(src, sel)` allocates
+    /// nothing, at least doubling a buffer that grows. `before` is told
+    /// the bytes first and may refuse, so a budget is charged before the
+    /// memory is taken.
+    pub fn reserve_for(
+        &mut self,
+        src: &Column,
+        sel: Sel<'_>,
+        before: impl FnOnce(usize) -> Result<()>,
+    ) -> Result<()> {
+        fn plan(len: usize, cap: usize, add: usize) -> usize {
+            if len + add <= cap {
+                0
+            } else {
+                (len + add).max(2 * cap) - len
+            }
+        }
+        let rows = sel.len();
+        let (len, cap, width) = match &self.values {
+            Values::Bool(v) => (v.len(), v.capacity(), 1),
+            Values::I16(v) => (v.len(), v.capacity(), 2),
+            Values::I32(v) => (v.len(), v.capacity(), 4),
+            Values::I64(v) => (v.len(), v.capacity(), 8),
+            Values::F64(v) => (v.len(), v.capacity(), 8),
+            Values::Numeric(v) => (v.len(), v.capacity(), std::mem::size_of::<Numeric>()),
+            Values::Bytes { offsets, .. } => (offsets.len(), offsets.capacity(), 4),
+        };
+        let more = plan(len, cap, rows);
+        let (mut data_more, mut data_bytes) = (0, 0);
+        if let Values::Bytes { data, .. } = &self.values {
+            let mut add = 0;
+            sel.for_each(|i| add += src.values.bytes(i).len());
+            data_more = plan(data.len(), data.capacity(), add);
+            data_bytes = data_more.saturating_sub(data.capacity() - data.len());
+        }
+        // A bitmap word per 64 rows, doubled as a vector grows.
+        let bits = if self.validity.is_none() && src.validity.is_some() {
+            // The first null: a bitmap over every row kept so far.
+            2 * (len + rows).div_ceil(64) * 8 + 8
+        } else if self.validity.is_some() || src.validity.is_some() {
+            2 * (rows.div_ceil(64) + 1) * 8
+        } else {
+            0
+        };
+        before(more.saturating_sub(cap - len) * width + data_bytes + bits)?;
+        match &mut self.values {
+            Values::Bool(v) => v.reserve(more),
+            Values::I16(v) => v.reserve(more),
+            Values::I32(v) => v.reserve(more),
+            Values::I64(v) => v.reserve(more),
+            Values::F64(v) => v.reserve(more),
+            Values::Numeric(v) => v.reserve(more),
+            Values::Bytes { offsets, data } => {
+                offsets.reserve(more);
+                data.reserve(data_more);
+            }
+        }
+        Ok(())
+    }
+
+    /// The bytes `gather(sel)` allocates.
+    pub fn gather_bytes(&self, sel: &[u32]) -> usize {
+        let rows = sel.len();
+        let v = match &self.values {
+            Values::Bool(_) => rows,
+            Values::I16(_) => rows * 2,
+            Values::I32(_) => rows * 4,
+            Values::I64(_) | Values::F64(_) => rows * 8,
+            Values::Numeric(_) => rows * std::mem::size_of::<Numeric>(),
+            Values::Bytes { .. } => {
+                (rows + 1) * 4
+                    + sel
+                        .iter()
+                        .map(|&i| self.values.bytes(i as usize).len())
+                        .sum::<usize>()
+            }
+        };
+        v + self.validity.as_ref().map_or(0, |_| rows.div_ceil(64) * 8)
+    }
+
+    /// Appends `src`'s rows at `sel`, in order; `src` has this type.
+    pub fn extend_from(&mut self, src: &Column, sel: Sel<'_>) -> Result<()> {
+        let start = self.len();
+        macro_rules! fixed {
+            ($out:expr, $v:expr) => {{
+                match sel {
+                    Sel::All(n) => $out.extend_from_slice(&$v[..n]),
+                    Sel::Some(s) => $out.extend(s.iter().map(|&i| $v[i as usize])),
+                }
+            }};
+        }
+        match (&mut self.values, &src.values) {
+            (Values::Bool(o), Values::Bool(v)) => fixed!(o, v),
+            (Values::I16(o), Values::I16(v)) => fixed!(o, v),
+            (Values::I32(o), Values::I32(v)) => fixed!(o, v),
+            (Values::I64(o), Values::I64(v)) => fixed!(o, v),
+            (Values::F64(o), Values::F64(v)) => fixed!(o, v),
+            (Values::Numeric(o), Values::Numeric(v)) => fixed!(o, v),
+            (Values::Bytes { offsets, data }, Values::Bytes { .. }) => {
+                let mut r = Ok(());
+                sel.for_each(|i| {
+                    data.extend_from_slice(src.values.bytes(i));
+                    if r.is_ok() {
+                        r = offset(data.len()).map(|o| offsets.push(o));
+                    }
+                });
+                r?;
+            }
+            _ => {
+                return Err(ExecError::new(
+                    SqlState::DatatypeMismatch,
+                    format!("a {} column appended to a {} one", src.ty, self.ty),
+                ));
+            }
+        }
+        if self.validity.is_some() || src.validity.is_some() {
+            let bits = self.validity.get_or_insert_with(|| Bitmap::all_set(start));
+            sel.for_each(|i| bits.push(src.is_valid(i)));
+        }
+        Ok(())
+    }
+
     /// The rows at `sel`, in order, as a new column.
     pub fn gather(&self, sel: &[u32]) -> Column {
         let values = match &self.values {
@@ -306,7 +351,11 @@ impl Column {
             Values::Bytes { .. } => {
                 let mut offsets = Vec::with_capacity(sel.len() + 1);
                 offsets.push(0u32);
-                let mut data = Vec::new();
+                let total = sel
+                    .iter()
+                    .map(|&i| self.values.bytes(i as usize).len())
+                    .sum();
+                let mut data = Vec::with_capacity(total);
                 for &i in sel {
                     data.extend_from_slice(self.values.bytes(i as usize));
                     offsets.push(data.len() as u32);
@@ -360,6 +409,15 @@ pub struct Batch {
 }
 
 impl Batch {
+    /// A batch with no columns and no rows, for an operator to fill.
+    pub fn empty() -> Batch {
+        Batch {
+            columns: Vec::new(),
+            len: 0,
+            sel: None,
+        }
+    }
+
     /// A batch with every row live.
     pub fn new(columns: Vec<Column>, len: usize) -> Batch {
         debug_assert!(columns.iter().all(|c| c.len() == len));

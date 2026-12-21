@@ -31,20 +31,97 @@ pub(super) fn arith(
         (Val::Const(a, ty), _) | (_, Val::Const(a, ty)) if a.is_null() => {
             Ok(Val::Const(Datum::Null, ty))
         }
+        (Val::Col(c), Val::Const(d, _)) if fixed(&c.values) => {
+            let values = kernel(
+                op,
+                c.ty,
+                Arg::Col(&c.values),
+                Arg::K(&d),
+                n,
+                sel,
+                c.validity.as_ref(),
+            )?;
+            Ok(owned(c.ty, values, c.validity.clone()))
+        }
+        (Val::Const(d, _), Val::Col(c)) if fixed(&c.values) => {
+            let values = kernel(
+                op,
+                c.ty,
+                Arg::K(&d),
+                Arg::Col(&c.values),
+                n,
+                sel,
+                c.validity.as_ref(),
+            )?;
+            Ok(owned(c.ty, values, c.validity.clone()))
+        }
         (l, r) => {
-            // Constants are broadcast: one pass of the kernel either way,
-            // and the column-column loop is the one tuned.
+            // `numeric` constants are broadcast: that kernel goes row by row.
             let a = as_col(l, n)?;
             let b = as_col(r, n)?;
             let validity = and_validity(a.validity.as_ref(), b.validity.as_ref());
-            let values = kernel(op, a.ty, &a.values, &b.values, n, sel, validity.as_ref())?;
-            Ok(Val::Col(Cow::Owned(Column {
-                ty: SqlType::of(a.ty.kind),
-                values,
-                validity,
-            })))
+            let values = kernel(
+                op,
+                a.ty,
+                Arg::Col(&a.values),
+                Arg::Col(&b.values),
+                n,
+                sel,
+                validity.as_ref(),
+            )?;
+            Ok(owned(a.ty, values, validity))
         }
     }
+}
+
+fn owned(ty: SqlType, values: Values, validity: Option<Bitmap>) -> Val<'static> {
+    Val::Col(Cow::Owned(Column {
+        ty: SqlType::of(ty.kind),
+        values,
+        validity,
+    }))
+}
+
+/// Whether the dense kernels take a constant beside this column as is.
+fn fixed(v: &Values) -> bool {
+    matches!(
+        v,
+        Values::I16(_) | Values::I32(_) | Values::I64(_) | Values::F64(_)
+    )
+}
+
+/// One operand of a kernel: a column's values or a constant.
+#[derive(Clone, Copy)]
+enum Arg<'a> {
+    Col(&'a Values),
+    K(&'a Datum),
+}
+
+/// An operand as one physical type.
+#[derive(Clone, Copy)]
+enum Side<'a, T> {
+    Col(&'a [T]),
+    K(T),
+}
+
+impl<T: Copy> Side<'_, T> {
+    #[inline]
+    fn at(&self, i: usize) -> T {
+        match self {
+            Side::Col(v) => v[i],
+            Side::K(x) => *x,
+        }
+    }
+}
+
+macro_rules! side {
+    ($arg:expr, $variant:ident, $($pat:ident)|+, $n:expr) => {
+        match $arg {
+            Arg::Col(Values::$variant(v)) => Side::Col(&v[..$n]),
+            $(Arg::K(Datum::$pat(x)) => Side::K(*x),)+
+            _ => unreachable!("operands of one kind"),
+        }
+    };
 }
 
 fn as_col(v: Val<'_>, n: usize) -> Result<Cow<'_, Column>> {
@@ -74,38 +151,64 @@ fn checked_rows(
     r
 }
 
-/// One dense pass of `f` over two slices into a new vector, OR-ing the
-/// error flag `f` returns: no branch and no bounds check in the loop.
+/// One dense pass of `f` over `n` rows of two operands into a new vector,
+/// OR-ing the error flag `f` returns: no branch and no bounds check in the
+/// loop, one loop per shape so each vectorizes.
 #[inline]
 fn dense<T: Copy, R: Copy + Default>(
-    x: &[T],
-    y: &[T],
+    x: Side<'_, T>,
+    y: Side<'_, T>,
+    n: usize,
     f: impl Fn(T, T) -> (R, bool),
 ) -> (Vec<R>, bool) {
-    let mut out = vec![R::default(); x.len()];
+    let mut out = vec![R::default(); n];
     let mut bad = false;
-    for ((o, &a), &b) in out.iter_mut().zip(x).zip(y) {
-        let (v, e) = f(a, b);
-        *o = v;
-        bad |= e;
+    match (x, y) {
+        (Side::Col(x), Side::Col(y)) => {
+            for ((o, &a), &b) in out.iter_mut().zip(x).zip(y) {
+                let (v, e) = f(a, b);
+                *o = v;
+                bad |= e;
+            }
+        }
+        (Side::Col(x), Side::K(b)) => {
+            for (o, &a) in out.iter_mut().zip(x) {
+                let (v, e) = f(a, b);
+                *o = v;
+                bad |= e;
+            }
+        }
+        (Side::K(a), Side::Col(y)) => {
+            for (o, &b) in out.iter_mut().zip(y) {
+                let (v, e) = f(a, b);
+                *o = v;
+                bad |= e;
+            }
+        }
+        (Side::K(a), Side::K(b)) => {
+            let (v, e) = f(a, b);
+            out.fill(v);
+            bad = e;
+        }
     }
     (out, bad)
 }
 
 macro_rules! int_kernel {
     ($t:ty, $kind:expr, $op:expr, $x:expr, $y:expr, $n:expr, $sel:expr, $valid:expr) => {{
-        let (x, y): (&[$t], &[$t]) = (&$x[..$n], &$y[..$n]);
+        let (x, y): (Side<'_, $t>, Side<'_, $t>) = ($x, $y);
+        let n = $n;
         let (out, bad) = match $op {
-            BinaryOp::Add => dense(x, y, |a: $t, b| a.overflowing_add(b)),
-            BinaryOp::Sub => dense(x, y, |a: $t, b| a.overflowing_sub(b)),
-            BinaryOp::Mul => dense(x, y, |a: $t, b| a.overflowing_mul(b)),
+            BinaryOp::Add => dense(x, y, n, |a: $t, b| a.overflowing_add(b)),
+            BinaryOp::Sub => dense(x, y, n, |a: $t, b| a.overflowing_sub(b)),
+            BinaryOp::Mul => dense(x, y, n, |a: $t, b| a.overflowing_mul(b)),
             // A zero divisor is replaced by 1 so the pass cannot trap, and
             // MIN % -1 is 0 as in Postgres.
-            BinaryOp::Div => dense(x, y, |a: $t, b| {
+            BinaryOp::Div => dense(x, y, n, |a: $t, b| {
                 let (v, o) = a.overflowing_div(if b == 0 { 1 } else { b });
                 (v, o | (b == 0))
             }),
-            _ => dense(x, y, |a: $t, b| {
+            _ => dense(x, y, n, |a: $t, b| {
                 let v = if b == -1 {
                     0
                 } else {
@@ -118,7 +221,7 @@ macro_rules! int_kernel {
             // Rare: find the first selected valid row that fails, with the
             // scalar operation and its own error.
             checked_rows($sel, $valid, |i| {
-                ops::int_arith($op, $kind, i64::from(x[i]), i64::from(y[i])).map(|_| ())
+                ops::int_arith($op, $kind, i64::from(x.at(i)), i64::from(y.at(i))).map(|_| ())
             })?;
         }
         out
@@ -140,51 +243,90 @@ fn float_bad(op: BinaryOp, a: f64, b: f64, r: f64) -> bool {
 fn kernel(
     op: BinaryOp,
     ty: SqlType,
-    a: &Values,
-    b: &Values,
+    a: Arg<'_>,
+    b: Arg<'_>,
     n: usize,
     sel: Sel<'_>,
     valid: Option<&Bitmap>,
 ) -> Result<Values> {
-    Ok(match (a, b) {
-        (Values::I16(x), Values::I16(y)) => {
-            Values::I16(int_kernel!(i16, TypeKind::Int2, op, x, y, n, sel, valid))
-        }
-        (Values::I32(x), Values::I32(y)) => {
-            Values::I32(int_kernel!(i32, TypeKind::Int4, op, x, y, n, sel, valid))
-        }
-        (Values::I64(x), Values::I64(y)) => {
-            Values::I64(int_kernel!(i64, TypeKind::Int8, op, x, y, n, sel, valid))
-        }
-        (Values::F64(x), Values::F64(y)) => {
-            let (x, y) = (&x[..n], &y[..n]);
+    // The physical type of the column operand (a date is `I32`, a
+    // timestamp `I64`).
+    let col = match (a, b) {
+        (Arg::Col(v), _) | (_, Arg::Col(v)) => v,
+        _ => unreachable!("one operand is a column"),
+    };
+    Ok(match col {
+        Values::I16(_) => Values::I16(int_kernel!(
+            i16,
+            TypeKind::Int2,
+            op,
+            side!(a, I16, Int2, n),
+            side!(b, I16, Int2, n),
+            n,
+            sel,
+            valid
+        )),
+        Values::I32(_) => Values::I32(int_kernel!(
+            i32,
+            TypeKind::Int4,
+            op,
+            side!(a, I32, Int4, n),
+            side!(b, I32, Int4, n),
+            n,
+            sel,
+            valid
+        )),
+        Values::I64(_) => Values::I64(int_kernel!(
+            i64,
+            TypeKind::Int8,
+            op,
+            side!(a, I64, Int8, n),
+            side!(b, I64, Int8, n),
+            n,
+            sel,
+            valid
+        )),
+        Values::F64(_) => {
+            let (x, y) = (side!(a, F64, Float8, n), side!(b, F64, Float8, n));
             let (out, bad) = match op {
-                BinaryOp::Add => dense(x, y, |a, b| (a + b, float_bad(BinaryOp::Add, a, b, a + b))),
-                BinaryOp::Sub => dense(x, y, |a, b| (a - b, float_bad(BinaryOp::Sub, a, b, a - b))),
-                BinaryOp::Mul => dense(x, y, |a, b| (a * b, float_bad(BinaryOp::Mul, a, b, a * b))),
-                _ => dense(x, y, |a, b| (a / b, float_bad(BinaryOp::Div, a, b, a / b))),
+                BinaryOp::Add => dense(x, y, n, |a, b| {
+                    (a + b, float_bad(BinaryOp::Add, a, b, a + b))
+                }),
+                BinaryOp::Sub => dense(x, y, n, |a, b| {
+                    (a - b, float_bad(BinaryOp::Sub, a, b, a - b))
+                }),
+                BinaryOp::Mul => dense(x, y, n, |a, b| {
+                    (a * b, float_bad(BinaryOp::Mul, a, b, a * b))
+                }),
+                _ => dense(x, y, n, |a, b| {
+                    (a / b, float_bad(BinaryOp::Div, a, b, a / b))
+                }),
             };
             if bad {
-                checked_rows(sel, valid, |i| ops::float_arith(op, x[i], y[i]).map(|_| ()))?;
+                checked_rows(sel, valid, |i| {
+                    ops::float_arith(op, x.at(i), y.at(i)).map(|_| ())
+                })?;
             }
             Values::F64(out)
         }
-        (Values::Numeric(x), Values::Numeric(y)) => {
-            let f = match op {
-                BinaryOp::Add => numeric::add,
-                BinaryOp::Sub => numeric::sub,
-                BinaryOp::Mul => numeric::mul,
-                BinaryOp::Div => numeric::div,
-                _ => numeric::rem,
-            };
-            let mut out = vec![crate::types::Numeric::from_i64(0); n];
-            checked_rows(sel, valid, |i| {
-                out[i] = f(x[i], y[i])?;
-                Ok(())
-            })?;
-            Values::Numeric(out)
-        }
-        _ => unreachable!("arithmetic on {ty}"),
+        _ => match (a, b) {
+            (Arg::Col(Values::Numeric(x)), Arg::Col(Values::Numeric(y))) => {
+                let f = match op {
+                    BinaryOp::Add => numeric::add,
+                    BinaryOp::Sub => numeric::sub,
+                    BinaryOp::Mul => numeric::mul,
+                    BinaryOp::Div => numeric::div,
+                    _ => numeric::rem,
+                };
+                let mut out = vec![crate::types::Numeric::from_i64(0); n];
+                checked_rows(sel, valid, |i| {
+                    out[i] = f(x[i], y[i])?;
+                    Ok(())
+                })?;
+                Values::Numeric(out)
+            }
+            _ => unreachable!("arithmetic on {ty}"),
+        },
     })
 }
 
