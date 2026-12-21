@@ -55,9 +55,19 @@ impl P {
         } else {
             None
         };
-        if self.word("group") || self.word("having") {
-            return Err("GROUP BY".into());
+        let mut group_by = Vec::new();
+        if self.eat_word("group") {
+            self.expect_word("by")?;
+            group_by.push(self.expr()?);
+            while self.eat_op(",") {
+                group_by.push(self.expr()?);
+            }
         }
+        let having = if self.eat_word("having") {
+            Some(self.expr()?)
+        } else {
+            None
+        };
         let mut order = Vec::new();
         if self.eat_word("order") {
             self.expect_word("by")?;
@@ -97,6 +107,8 @@ impl P {
             targets,
             from,
             filter,
+            group_by,
+            having,
             order,
             limit,
         })
@@ -149,7 +161,7 @@ impl P {
             }
             Stmt::Insert(name, cols, rows)
         } else if self.word("select") {
-            Stmt::Select(self.select()?)
+            Stmt::Select(Box::new(self.select()?))
         } else if self.eat_word("begin") {
             if !self.eat_word("transaction") {
                 self.eat_word("work");

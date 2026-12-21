@@ -10,8 +10,10 @@
 //! ported per file, which may only rise, and `known.tsv` lists each
 //! accepted difference with its reason.
 
+mod copy;
 mod db;
 mod funcs;
+mod group;
 mod lex;
 mod plan;
 mod query;
@@ -24,9 +26,10 @@ use std::collections::BTreeMap;
 use db::Db;
 use plan::Stop;
 use script::{Expected, cell, expected, pair, split};
+use sql::Stmt;
 use stmt::parse;
 
-const FILES: [(&str, &str, &str); 10] = [
+const FILES: [(&str, &str, &str); 11] = [
     (
         "int2",
         include_str!("pg17/int2.sql"),
@@ -77,12 +80,22 @@ const FILES: [(&str, &str, &str); 10] = [
         include_str!("pg17/varchar.sql"),
         include_str!("pg17/varchar.out"),
     ),
+    (
+        "aggregates",
+        include_str!("pg17/aggregates.sql"),
+        include_str!("pg17/aggregates.out"),
+    ),
 ];
 
 fn setup() -> Db {
     let mut db = Db::new();
     for s in split(include_str!("pg17/test_setup.sql")) {
-        if let Ok(stmt) = parse(&s) {
+        if let Some(file) = copy::set_filename(&s) {
+            db.filename = Some(file);
+            continue;
+        }
+        let parsed = copy::parse(&s, db.filename.as_deref()).unwrap_or_else(|| parse(&s));
+        if let Ok(stmt) = parsed {
             let _ = db.run(&stmt);
         }
     }
@@ -172,17 +185,25 @@ fn run_one(db: &mut Db, text: &str, want: &Expected) -> Outcome {
     if db.reads_tainted(text) {
         return Outcome::NotPorted("reads a table an unported statement changed".into());
     }
-    let stmt = match parse(text) {
+    let parsed = copy::parse(text, db.filename.as_deref()).unwrap_or_else(|| parse(text));
+    let stmt = match parsed {
         Ok(s) => s,
         Err(why) => return Outcome::NotPorted(why),
     };
+    // Groups come out in an order neither side promises (Postgres's
+    // depends on its plan): compare them as multisets.
+    let unordered =
+        matches!(&stmt, Stmt::Select(s) if !s.group_by.is_empty() && s.order.is_empty());
     match db.run(&stmt) {
-        Ok(got) => {
+        Ok(mut got) => {
             let Expected::Rows(rows) = want else {
                 return Outcome::Compared(got.result);
             };
-            if !matches!(got.result, Expected::Rows(_)) {
+            let Expected::Rows(got_rows) = &mut got.result else {
                 return Outcome::Compared(got.result);
+            };
+            if unordered {
+                got_rows.sort();
             }
             // Read Postgres's cells with the alignment of our columns.
             let want_rows = rows
@@ -193,7 +214,11 @@ fn run_one(db: &mut Db, text: &str, want: &Expected) -> Outcome {
                         .map(|(i, c)| cell(c, got.right_aligned.get(i).copied().unwrap_or(true)))
                         .collect()
                 })
-                .collect();
+                .collect::<Vec<Vec<String>>>();
+            let mut want_rows = want_rows;
+            if unordered {
+                want_rows.sort();
+            }
             if got.result == Expected::Rows(want_rows) {
                 return Outcome::Compared(want.clone());
             }
@@ -227,6 +252,10 @@ fn postgres_regression_statements_match() {
                 continue;
             }
             if db.setting(&text) {
+                continue;
+            }
+            if let Some(file) = copy::set_filename(&text) {
+                db.filename = Some(file);
                 continue;
             }
             let Some(chunk) = chunk else {
