@@ -230,6 +230,33 @@ fn inputs_are_read_once_in_bounded_rounds() {
     assert!(out.stats.peak_writer_bytes >= 64 << 10);
 }
 
+/// AC-109: values that compress to nothing count for what they decode to.
+#[test]
+fn inputs_of_large_values_are_bounded_too() {
+    let keys = TestKeys::new();
+    let (mut set, mut store) = (SstSet::default(), Store::default());
+    store.block_size = 32 << 10;
+    for f in 0..2u32 {
+        let put = |k: u32| {
+            let v = vec![f as u8; 1 << 20];
+            (u64::from(f + 1), Op::Put(key(1, 1, k * 2 + f), v))
+        };
+        let commits: Vec<Commit> = (0..12).map(put).collect();
+        store.fold(&mut set, &commits, u64::from(f + 1), &keys);
+    }
+    let job = plan(&set, &merge2(), 0).unwrap();
+    let opts = Options::default();
+    let out = store.run(&job, &set, &keys, &opts).unwrap();
+    let each = (opts.window * opts.max_blocks * (32 << 10)) as u64;
+    assert!(
+        out.stats.peak_input_bytes as u64 <= 2 * each,
+        "{} bytes of input blocks held",
+        out.stats.peak_input_bytes
+    );
+    out.edit(&job, &mut set).unwrap();
+    assert_eq!(store.read(&set, &keys, 9).len(), 24);
+}
+
 /// AC-109: a run of many SSTs is read as one stream, so a job over two L0 SSTs and the whole
 /// run holds three inputs' blocks at most, and the result equals the model.
 #[test]

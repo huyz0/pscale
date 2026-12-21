@@ -1,6 +1,6 @@
 //! Committed versions, one chain per key, read at a timestamp.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, btree_map};
 use std::fmt;
 use std::ops::Bound;
 
@@ -49,6 +49,13 @@ pub enum ApplyError {
         /// The key's newest version.
         newest: Timestamp,
     },
+    /// A version at or below the last freeze's cut: its part takes no more.
+    Frozen {
+        /// The timestamp offered.
+        ts: Timestamp,
+        /// The highest timestamp frozen.
+        cut: Timestamp,
+    },
     /// [`Timestamp::MAX`] is the read-everything snapshot, never a commit.
     ReservedTimestamp,
 }
@@ -61,6 +68,9 @@ impl fmt::Display for ApplyError {
                     f,
                     "version at {ts} is not above the key's newest at {newest}"
                 )
+            }
+            ApplyError::Frozen { ts, cut } => {
+                write!(f, "version at {ts} is not above the freeze's cut at {cut}")
             }
             ApplyError::ReservedTimestamp => write!(f, "Timestamp::MAX is not a commit timestamp"),
         }
@@ -75,6 +85,7 @@ pub struct Memtable {
     keys: BTreeMap<Box<[u8]>, Vec<Version>>,
     bytes: usize,
     versions: usize,
+    newest: Timestamp,
 }
 
 impl Memtable {
@@ -91,6 +102,18 @@ impl Memtable {
     /// Versions held.
     pub fn versions(&self) -> usize {
         self.versions
+    }
+
+    /// The highest commit timestamp applied, whatever its key; zero when empty.
+    pub fn newest(&self) -> Timestamp {
+        self.newest
+    }
+
+    /// Every version in the SST format's order: key ascending, then newest first.
+    pub fn iter(&self) -> impl Iterator<Item = (&[u8], VersionRef<'_>)> {
+        self.keys
+            .iter()
+            .flat_map(|(key, chain)| chain.iter().rev().map(move |v| (&**key, version_ref(v))))
     }
 
     /// Adds a committed version; `None` is a delete. Versions of one key
@@ -121,6 +144,7 @@ impl Memtable {
             self.bytes += size + key.len();
         }
         self.versions += 1;
+        self.newest = self.newest.max(ts);
         Ok(())
     }
 
@@ -148,12 +172,11 @@ impl Memtable {
         start: Bound<&[u8]>,
         end: Bound<&[u8]>,
         ts: Timestamp,
-    ) -> impl Iterator<Item = Entry<'a>> + 'a {
-        self.range(start, end).map(move |(key, chain)| Entry {
-            key,
-            visible: visible(chain, ts),
-            newest: chain.last().map_or(Timestamp::ZERO, |v| v.ts),
-        })
+    ) -> ScanVersions<'a> {
+        ScanVersions {
+            range: self.range(start, end),
+            ts,
+        }
     }
 
     /// The live values visible at `ts` in the range, in key order: keys whose
@@ -172,11 +195,7 @@ impl Memtable {
 
     /// The chains in a key range; an empty or inverted range yields nothing
     /// (`BTreeMap::range` would panic on it).
-    fn range<'a>(
-        &'a self,
-        start: Bound<&[u8]>,
-        end: Bound<&[u8]>,
-    ) -> std::collections::btree_map::Range<'a, Box<[u8]>, Vec<Version>> {
+    fn range<'a>(&'a self, start: Bound<&[u8]>, end: Bound<&[u8]>) -> Chains<'a> {
         if is_empty_range(start, end) {
             let none: &[u8] = &[];
             return self
@@ -184,6 +203,28 @@ impl Memtable {
                 .range::<[u8], _>((Bound::Included(none), Bound::Excluded(none)));
         }
         self.keys.range::<[u8], _>((start, end))
+    }
+}
+
+type Chains<'a> = btree_map::Range<'a, Box<[u8]>, Vec<Version>>;
+
+/// The entries of a key range at a timestamp ([`Memtable::scan_versions`]).
+#[derive(Debug)]
+pub struct ScanVersions<'a> {
+    range: Chains<'a>,
+    ts: Timestamp,
+}
+
+impl<'a> Iterator for ScanVersions<'a> {
+    type Item = Entry<'a>;
+
+    fn next(&mut self) -> Option<Entry<'a>> {
+        let (key, chain) = self.range.next()?;
+        Some(Entry {
+            key,
+            visible: visible(chain, self.ts),
+            newest: chain.last().map_or(Timestamp::ZERO, |v| v.ts),
+        })
     }
 }
 

@@ -81,17 +81,20 @@ impl<'a> Cursor<'a> {
     }
 
     /// The next `n` bytes.
+    #[inline]
     pub fn take(&mut self, n: usize) -> Result<&'a [u8]> {
-        let end = self.pos.checked_add(n).filter(|&e| e <= self.buf.len());
-        let end = end.ok_or(Error::Corrupt("section ends early"))?;
-        let s = &self.buf[self.pos..end];
-        self.pos = end;
+        // `let else`, not `ok_or`: that builds and drops the error on every good call.
+        let Some(s) = self.buf.get(self.pos..).and_then(|rest| rest.get(..n)) else {
+            return Err(Error::Corrupt("section ends early"));
+        };
+        self.pos += n;
         Ok(s)
     }
 
     /// One byte.
+    #[inline]
     pub fn u8(&mut self) -> Result<u8> {
-        Ok(self.take(1)?[0])
+        Ok(self.array::<1>()?[0])
     }
 
     /// A little-endian u16.
@@ -110,19 +113,33 @@ impl<'a> Cursor<'a> {
     }
 
     /// A big-endian u64.
+    #[inline]
     pub fn u64_be(&mut self) -> Result<u64> {
         Ok(u64::from_be_bytes(self.array()?))
     }
 
+    #[inline]
     fn array<const N: usize>(&mut self) -> Result<[u8; N]> {
-        let s = self.take(N)?;
-        let mut a = [0u8; N];
-        a.copy_from_slice(s);
-        Ok(a)
+        let Some(a) = self.buf.get(self.pos..).and_then(<[u8]>::first_chunk) else {
+            return Err(Error::Corrupt("section ends early"));
+        };
+        self.pos += N;
+        Ok(*a)
     }
 
-    /// A LEB128 u64.
+    /// A LEB128 u64. Lengths in blocks are nearly always one byte: that case is inlined.
+    #[inline]
     pub fn varint(&mut self) -> Result<u64> {
+        match self.buf.get(self.pos) {
+            Some(&b) if b < 0x80 => {
+                self.pos += 1;
+                Ok(u64::from(b))
+            }
+            _ => self.long_varint(),
+        }
+    }
+
+    fn long_varint(&mut self) -> Result<u64> {
         let mut v = 0u64;
         for shift in (0..64).step_by(7) {
             let b = self.u8()?;
@@ -138,6 +155,7 @@ impl<'a> Cursor<'a> {
     }
 
     /// A varint that must fit a `usize` no larger than `max`.
+    #[inline]
     pub fn len(&mut self, max: usize) -> Result<usize> {
         let v = self.varint()?;
         usize::try_from(v)

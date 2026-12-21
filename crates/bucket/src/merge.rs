@@ -1,0 +1,267 @@
+//! A range scan over memory and files.
+//!
+//! It goes chunk by chunk. For each, the engine copies the memory part (what the transaction
+//! sees there, its own writes included, deletes too) into the scan's [`Chunk`] and hands over
+//! the bucket's view, in one step; the scan then merges the two outside the engine. Memory and
+//! files are taken together each time (decision OQ-58), so a long scan pins neither, and a fold
+//! that moves rows from one to the other between chunks loses none.
+
+use std::cmp::Ordering;
+use std::sync::Arc;
+
+use pscale_clock::Timestamp;
+use pscale_sst::entry::cmp_key;
+use pscale_sst::{KeyRange, Result};
+
+use crate::cursor::{At, Cursor};
+use crate::view::View;
+
+/// Rows a chunk's memory part holds at most, unless its caller stops it earlier.
+pub const CHUNK_ROWS: usize = 2048;
+/// Bytes a chunk's memory part may reach before it is cut.
+pub const CHUNK_BYTES: usize = 64 * 1024;
+
+#[derive(Clone, Copy, Debug)]
+struct Slot {
+    key: usize,
+    value: usize,
+    end: usize,
+    live: bool,
+}
+
+/// The memory part of one step of a scan: rows and deletes in key order, in one buffer that is
+/// kept from chunk to chunk.
+#[derive(Debug, Default)]
+pub struct Chunk {
+    buf: Vec<u8>,
+    slots: Vec<Slot>,
+    cut: bool,
+}
+
+impl Chunk {
+    /// Adds `key` with its visible version, a delete for none. False once the chunk is full:
+    /// this row is its last, and the caller stops here.
+    #[must_use = "a full chunk takes no more"]
+    pub fn push(&mut self, key: &[u8], value: Option<&[u8]>) -> bool {
+        debug_assert!(!self.cut, "a cut chunk takes no more");
+        let at = self.buf.len();
+        self.buf.extend_from_slice(key);
+        let mid = self.buf.len();
+        self.buf.extend_from_slice(value.unwrap_or(&[]));
+        self.slots.push(Slot {
+            key: at,
+            value: mid,
+            end: self.buf.len(),
+            live: value.is_some(),
+        });
+        self.cut = self.slots.len() >= CHUNK_ROWS || self.buf.len() >= CHUNK_BYTES;
+        !self.cut
+    }
+
+    fn key(&self, i: usize) -> Option<&[u8]> {
+        self.slots.get(i).map(|s| &self.buf[s.key..s.value])
+    }
+
+    fn clear(&mut self) {
+        self.buf.clear();
+        self.slots.clear();
+        self.cut = false;
+    }
+}
+
+/// Which side the current row is on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Side {
+    Memory,
+    Files,
+}
+
+/// A scan of one key range at one snapshot over memory and files.
+#[derive(Debug)]
+pub struct MergeScan {
+    /// What later chunks have left to cover; none after the last.
+    rest: Option<KeyRange>,
+    ts: Timestamp,
+    chunk: Chunk,
+    /// The next memory row.
+    at: usize,
+    cursor: Option<Cursor>,
+    /// The cursor is on a row not returned yet.
+    held: bool,
+    /// The cursor is past its last row.
+    dry: bool,
+    row: Option<Side>,
+}
+
+impl MergeScan {
+    /// A scan of `range` at snapshot `ts`, before its first chunk.
+    pub fn new(range: KeyRange, ts: Timestamp) -> Self {
+        MergeScan {
+            rest: (!range.is_empty()).then_some(range),
+            ts,
+            chunk: Chunk::default(),
+            at: 0,
+            cursor: None,
+            held: false,
+            dry: false,
+            row: None,
+        }
+    }
+
+    /// The snapshot.
+    pub fn ts(&self) -> Timestamp {
+        self.ts
+    }
+
+    /// The keys the next chunk starts from and may reach to; none once the scan is over.
+    pub fn rest(&self) -> Option<&KeyRange> {
+        self.rest.as_ref()
+    }
+
+    /// Starts the next chunk: `fill` pushes the memory part of the range it is given, in key
+    /// order, until the range or the chunk ends, and returns the bucket's view as of the same
+    /// moment (none: the bucket has no files).
+    pub fn chunk<E>(
+        &mut self,
+        fill: impl FnOnce(&KeyRange, &mut Chunk) -> std::result::Result<Option<Arc<View>>, E>,
+    ) -> std::result::Result<(), E> {
+        self.chunk.clear();
+        (self.at, self.row) = (0, None);
+        let Some(rest) = &self.rest else {
+            return Ok(());
+        };
+        let view = fill(rest, &mut self.chunk)?;
+        let same = match (&self.cursor, &view) {
+            (Some(c), Some(v)) => Arc::ptr_eq(c.view(), v),
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            self.cursor = view.map(|v| Cursor::new(v, rest.clone(), self.ts));
+            (self.held, self.dry) = (false, false);
+        }
+        Ok(())
+    }
+
+    /// Moves to the next live row of the chunk. [`At::End`] is the chunk's end: the scan's too
+    /// if nothing is left ([`MergeScan::rest`]).
+    pub fn advance(&mut self) -> Result<At> {
+        if self.row.take() == Some(Side::Files) {
+            self.held = false;
+        }
+        loop {
+            if !self.held
+                && !self.dry
+                && let Some(c) = &mut self.cursor
+            {
+                match c.advance()? {
+                    At::Row => self.held = true,
+                    At::Fill => return Ok(At::Fill),
+                    At::End => self.dry = true,
+                }
+            }
+            let file = match &self.cursor {
+                Some(c) if self.held => Some(c.row().0),
+                _ => None,
+            };
+            let side = match (self.chunk.key(self.at), file) {
+                (None, Some(_)) if !self.chunk.cut => Side::Files,
+                (None, _) => {
+                    self.end_chunk();
+                    return Ok(At::End);
+                }
+                (Some(_), None) => Side::Memory,
+                (Some(m), Some(f)) => match cmp_key(m, f) {
+                    Ordering::Less => Side::Memory,
+                    Ordering::Greater => Side::Files,
+                    Ordering::Equal => {
+                        // Memory's version is the newer.
+                        self.held = false;
+                        Side::Memory
+                    }
+                },
+            };
+            self.row = Some(side);
+            if side == Side::Files {
+                return Ok(At::Row);
+            }
+            self.at += 1;
+            if self.chunk.slots[self.at - 1].live {
+                return Ok(At::Row);
+            }
+        }
+    }
+
+    fn end_chunk(&mut self) {
+        let last = self.chunk.cut.then(|| self.chunk.slots.len() - 1);
+        match last.and_then(|i| self.chunk.key(i)) {
+            Some(k) => self.go_on([k, &[0]].concat()),
+            None => self.rest = None,
+        }
+        // The rows are done with: a second end does not move the range again.
+        self.chunk.clear();
+        self.at = 0;
+    }
+
+    /// The next chunk starts at `key`.
+    fn go_on(&mut self, key: Vec<u8>) {
+        if let Some(rest) = &mut self.rest {
+            rest.start = key;
+            if rest.is_empty() {
+                self.rest = None;
+            }
+        }
+    }
+
+    /// Fetches the blocks [`At::Fill`] asked for.
+    pub async fn fill(&mut self) -> Result<()> {
+        match &mut self.cursor {
+            Some(c) => c.fill().await,
+            None => Ok(()),
+        }
+    }
+
+    /// After a failed [`MergeScan::fill`]: drops the chunk and the files, so that the next chunk
+    /// goes on after the last row returned, with a view taken anew.
+    pub fn retake(&mut self) {
+        // The files' side may be ahead of the memory's, over deleted keys: then the next memory
+        // row, or the end of what memory was taken for, is where to go on.
+        let after = |k: &[u8]| [k, &[0]].concat();
+        let file = self.cursor.as_ref().and_then(Cursor::settled);
+        let past = self.at.checked_sub(1).and_then(|i| self.chunk.key(i));
+        let done = past.max(file).map(after);
+        let known = match self.chunk.key(self.at) {
+            Some(k) => Some(k.to_vec()),
+            None if self.chunk.cut => past.map(after),
+            None => None,
+        };
+        let from = match (done, known) {
+            (Some(d), Some(k)) => Some(d.min(k)),
+            (d, _) => d,
+        };
+        if let Some(from) = from {
+            self.go_on(from);
+        }
+        self.cursor = None;
+        self.chunk.clear();
+        (self.at, self.held, self.dry, self.row) = (0, false, false, None);
+    }
+
+    /// The key and value of the row the last [`MergeScan::advance`] stopped on.
+    ///
+    /// # Panics
+    ///
+    /// If it did not stop on a row.
+    pub fn row(&self) -> (&[u8], &[u8]) {
+        match self.row.expect("on a row") {
+            Side::Files => self.cursor.as_ref().expect("a row of the files").row(),
+            Side::Memory => {
+                let s = self.chunk.slots[self.at - 1];
+                (
+                    &self.chunk.buf[s.key..s.value],
+                    &self.chunk.buf[s.value..s.end],
+                )
+            }
+        }
+    }
+}

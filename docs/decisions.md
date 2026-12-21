@@ -2101,6 +2101,9 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   exists.
 - **Two seams** for a mode without an object store: SST bytes go through `pscale-blob`'s
   `Transport`, and the manifest through a `ManifestStore` trait whose version is opaque.
+- **A scan's bytes:** the index entry of a block says what it decodes to (SST format v3), so a
+  scan bounds what it holds before it reads, at 8 MiB shared by its chains; a guess from the last
+  round's blocks held 146 MB where small rows turned into large compressible ones.
 
 **Reopen if:** TLC or the simulator finds a history these rules do not cover; a point read through
 memory and files is slower than Postgres 17's index probe per core, or a scan slower than its
