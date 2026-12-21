@@ -1,0 +1,248 @@
+//! Building the physical plan from the logical one, node by node: each node's columns are
+//! laid out by ordinal, and its expressions are lowered over its input's layout.
+
+use pscale_exec::expr::{AggExpr, AggFunc, Expr as X};
+use pscale_exec::plan::{
+    InitValue, JoinKind as XJoin, PhysicalPlan as P, SortKey as XSort, TableRef,
+};
+use pscale_exec::types::Field;
+
+use super::lower::{Lowerer, agg_func, ty};
+use crate::catalog::TableDef;
+use crate::error::{SqlError, SqlResult};
+use crate::ir::{ColId, JoinKind, Rel};
+
+/// A built node and the ids of its output columns, by ordinal.
+pub(crate) struct Built {
+    pub plan: P,
+    pub layout: Vec<ColId>,
+}
+
+/// The executor's reference to a table.
+pub(crate) fn table_ref(t: &TableDef) -> SqlResult<TableRef> {
+    Ok(TableRef {
+        id: u64::from(t.id),
+        name: t.name.clone(),
+        columns: t
+            .columns
+            .iter()
+            .map(|c| Ok(Field::new(c.name.clone(), ty(c.ty)?, !c.not_null)))
+            .collect::<SqlResult<_>>()?,
+        primary_key: t.primary_key.clone().unwrap_or_default(),
+    })
+}
+
+/// Builds plans; init values (uncorrelated subqueries) collect here.
+#[derive(Default)]
+pub(crate) struct Builder {
+    pub init: Vec<InitValue>,
+}
+
+fn name(id: ColId) -> String {
+    format!("c{id}")
+}
+
+impl Builder {
+    /// Builds `rel`.
+    pub(crate) fn rel(&mut self, rel: &Rel) -> SqlResult<Built> {
+        Ok(match rel {
+            Rel::Scan { table, cols } => Built {
+                plan: P::SeqScan {
+                    table: table_ref(table)?,
+                    projection: (0..cols.len()).collect(),
+                    filter: None,
+                },
+                layout: cols.clone(),
+            },
+            Rel::Values { rows, cols } => {
+                let low = Lowerer { layout: &[] };
+                Built {
+                    plan: P::Values {
+                        schema: cols
+                            .iter()
+                            .map(|(id, t)| Ok(Field::new(name(*id), ty(*t)?, true)))
+                            .collect::<SqlResult<_>>()?,
+                        rows: rows
+                            .iter()
+                            .map(|r| r.iter().map(|e| low.expr(e)).collect())
+                            .collect::<SqlResult<_>>()?,
+                    },
+                    layout: cols.iter().map(|(id, _)| *id).collect(),
+                }
+            }
+            Rel::Filter { input, pred } => {
+                let mut b = self.rel(input)?;
+                let p = Lowerer { layout: &b.layout }.expr(pred)?;
+                b.plan = match b.plan {
+                    P::SeqScan {
+                        table,
+                        projection,
+                        filter: None,
+                    } if projection.iter().copied().eq(0..table.columns.len()) => P::SeqScan {
+                        table,
+                        projection,
+                        filter: Some(p),
+                    },
+                    plan => P::Filter {
+                        input: Box::new(plan),
+                        predicate: p,
+                    },
+                };
+                b
+            }
+            Rel::Project { input, exprs } => {
+                let b = self.rel(input)?;
+                let low = Lowerer { layout: &b.layout };
+                Built {
+                    plan: P::Project {
+                        input: Box::new(b.plan),
+                        exprs: exprs
+                            .iter()
+                            .map(|(id, e)| Ok((low.expr(e)?, name(*id))))
+                            .collect::<SqlResult<_>>()?,
+                    },
+                    layout: exprs.iter().map(|(id, _)| *id).collect(),
+                }
+            }
+            Rel::Join {
+                kind,
+                left,
+                right,
+                on,
+            } => self.join(*kind, left, right, on.as_ref())?,
+            Rel::Aggregate {
+                input,
+                groups,
+                aggs,
+            } => {
+                let b = self.rel(input)?;
+                let low = Lowerer { layout: &b.layout };
+                let group_by = groups
+                    .iter()
+                    .map(|(id, e)| Ok((low.expr(e)?, name(*id))))
+                    .collect::<SqlResult<_>>()?;
+                let aggs_x = aggs
+                    .iter()
+                    .map(|(id, a)| {
+                        let func = agg_func(a.name, a.arg.is_none())?;
+                        let arg = a.arg.as_ref().map(|e| low.expr(e)).transpose()?;
+                        if func != AggFunc::CountStar && arg.is_none() {
+                            return Err(SqlError::internal("an aggregate without its argument"));
+                        }
+                        Ok((
+                            AggExpr {
+                                func,
+                                arg,
+                                distinct: a.distinct,
+                                filter: a.filter.as_ref().map(|f| low.expr(f)).transpose()?,
+                            },
+                            name(*id),
+                        ))
+                    })
+                    .collect::<SqlResult<_>>()?;
+                Built {
+                    plan: P::HashAggregate {
+                        input: Box::new(b.plan),
+                        group_by,
+                        aggs: aggs_x,
+                    },
+                    layout: groups
+                        .iter()
+                        .map(|(id, _)| *id)
+                        .chain(aggs.iter().map(|(id, _)| *id))
+                        .collect(),
+                }
+            }
+            Rel::Sort { input, keys } => {
+                let b = self.rel(input)?;
+                let low = Lowerer { layout: &b.layout };
+                let keys = keys
+                    .iter()
+                    .map(|k| {
+                        Ok(XSort {
+                            expr: low.expr(&k.expr)?,
+                            descending: k.descending,
+                            nulls_first: k.nulls_first,
+                        })
+                    })
+                    .collect::<SqlResult<_>>()?;
+                Built {
+                    plan: P::Sort {
+                        input: Box::new(b.plan),
+                        keys,
+                    },
+                    layout: b.layout,
+                }
+            }
+            Rel::Limit {
+                input,
+                limit,
+                offset,
+            } => {
+                let b = self.rel(input)?;
+                let low = Lowerer { layout: &[] };
+                Built {
+                    plan: P::Limit {
+                        input: Box::new(b.plan),
+                        limit: limit.as_ref().map(|e| low.expr(e)).transpose()?,
+                        offset: offset.as_ref().map(|e| low.expr(e)).transpose()?,
+                    },
+                    layout: b.layout,
+                }
+            }
+        })
+    }
+
+    fn join(
+        &mut self,
+        kind: JoinKind,
+        left: &Rel,
+        right: &Rel,
+        on: Option<&crate::ir::Expr>,
+    ) -> SqlResult<Built> {
+        // A right join is the left join with its sides swapped, then put back in order.
+        if kind == JoinKind::Right {
+            let swapped = self.join(JoinKind::Left, right, left, on)?;
+            let l = left.output().len();
+            let r = right.output().len();
+            let order: Vec<usize> = (r..r + l).chain(0..r).collect();
+            let layout: Vec<ColId> = order.iter().map(|&i| swapped.layout[i]).collect();
+            return Ok(Built {
+                plan: P::Project {
+                    input: Box::new(swapped.plan),
+                    exprs: order
+                        .iter()
+                        .map(|&i| (X::Column(i), name(swapped.layout[i])))
+                        .collect(),
+                },
+                layout,
+            });
+        }
+        let xkind = match kind {
+            JoinKind::Inner => XJoin::Inner,
+            JoinKind::Left => XJoin::Left,
+            JoinKind::Semi => XJoin::Semi,
+            JoinKind::Anti => XJoin::Anti,
+            JoinKind::Full => return Err(SqlError::unsupported("FULL JOIN in the executor")),
+            JoinKind::Right => unreachable!("handled above"),
+        };
+        let l = self.rel(left)?;
+        let r = self.rel(right)?;
+        let both: Vec<ColId> = l.layout.iter().chain(&r.layout).copied().collect();
+        let predicate = on.map(|e| Lowerer { layout: &both }.expr(e)).transpose()?;
+        let layout = if matches!(xkind, XJoin::Semi | XJoin::Anti) {
+            l.layout
+        } else {
+            both
+        };
+        Ok(Built {
+            plan: P::NestedLoopJoin {
+                left: Box::new(l.plan),
+                right: Box::new(r.plan),
+                kind: xkind,
+                predicate,
+            },
+            layout,
+        })
+    }
+}

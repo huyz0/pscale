@@ -1,0 +1,340 @@
+//! Lowering bound expressions to the executor's: column ids become ordinals of the input,
+//! Postgres's operator and function OIDs become the executor's operators and functions, and
+//! literals become typed values. What the executor cannot express is refused with `0A000`.
+
+use pscale_exec::expr::{AggFunc, BinaryOp, Expr as X, Func, UnaryOp};
+use pscale_exec::types::{Datum, SqlType as XType, TypeKind};
+
+use crate::error::{SqlError, SqlResult};
+use crate::ir::{BoolTest, CastKind, ColId, Expr, Value};
+use crate::pgcat::pg;
+use crate::types::{self, Oid, SqlType};
+
+/// The executor's type for a bound type, or `0A000`.
+pub(crate) fn ty(t: SqlType) -> SqlResult<XType> {
+    let oid = if t.oid == types::UNKNOWN {
+        types::TEXT
+    } else {
+        t.oid
+    };
+    let kind = TypeKind::ALL
+        .into_iter()
+        .find(|k| k.oid() == oid)
+        .ok_or_else(|| SqlError::unsupported(&format!("type {}", types::type_name(oid))))?;
+    Ok(XType {
+        kind,
+        typmod: t.typmod,
+    })
+}
+
+/// The executor's error as the statement's.
+pub fn from_exec(e: pscale_exec::ExecError) -> SqlError {
+    let code: [u8; 5] = e.state.code().as_bytes().try_into().unwrap_or(*b"XX000");
+    SqlError::new(crate::error::SqlState(code), e.message)
+}
+
+/// Lowers expressions over one input whose columns are `layout`, in order.
+pub(crate) struct Lowerer<'a> {
+    /// The input's column ids, by ordinal.
+    pub layout: &'a [ColId],
+}
+
+impl Lowerer<'_> {
+    fn col(&self, id: ColId) -> SqlResult<usize> {
+        self.layout
+            .iter()
+            .position(|c| *c == id)
+            .ok_or_else(|| SqlError::internal(&format!("column {id} is not in the input")))
+    }
+
+    /// Lowers `e`.
+    pub(crate) fn expr(&self, e: &Expr) -> SqlResult<X> {
+        Ok(match e {
+            Expr::Col { id, .. } => X::Column(self.col(*id)?),
+            Expr::Const { value, ty: t, .. } => literal(value, *t)?,
+            Expr::Param { n, ty: t } => X::Param {
+                index: *n,
+                ty: ty(*t)?,
+            },
+            Expr::Cast { arg, ty: t, kind } => {
+                let a = self.expr(arg)?;
+                match kind {
+                    CastKind::Relabel if arg.ty().oid == t.oid => a,
+                    _ => a.cast(ty(*t)?),
+                }
+            }
+            Expr::Op { oid, args, ty: t } => self.op(*oid, args, *t)?,
+            Expr::Func { oid, args, ty: t } => self.func(*oid, args, *t)?,
+            Expr::And(args) => X::And(self.list(args)?),
+            Expr::Or(args) => X::Or(self.list(args)?),
+            Expr::Not(a) => self.expr(a)?.unary(UnaryOp::Not),
+            Expr::IsNull { arg, negated } => self.expr(arg)?.unary(if *negated {
+                UnaryOp::IsNotNull
+            } else {
+                UnaryOp::IsNull
+            }),
+            Expr::BoolTest { arg, test } => {
+                let a = self.expr(arg)?;
+                a.unary(match test {
+                    BoolTest::IsTrue => UnaryOp::IsTrue,
+                    BoolTest::IsNotTrue => UnaryOp::IsNotTrue,
+                    BoolTest::IsFalse => UnaryOp::IsFalse,
+                    BoolTest::IsNotFalse => UnaryOp::IsNotFalse,
+                    BoolTest::IsUnknown => UnaryOp::IsNull,
+                    BoolTest::IsNotUnknown => UnaryOp::IsNotNull,
+                })
+            }
+            Expr::Distinct { eq, args, negated } => {
+                let (l, r) = self.pair(*eq, args)?;
+                l.binary(
+                    if *negated {
+                        BinaryOp::IsNotDistinctFrom
+                    } else {
+                        BinaryOp::IsDistinctFrom
+                    },
+                    r,
+                )
+            }
+            Expr::Case {
+                whens, otherwise, ..
+            } => X::Case {
+                operand: None,
+                whens: whens
+                    .iter()
+                    .map(|(c, r)| Ok((self.expr(c)?, self.expr(r)?)))
+                    .collect::<SqlResult<_>>()?,
+                otherwise: otherwise
+                    .as_deref()
+                    .map(|o| self.expr(o).map(Box::new))
+                    .transpose()?,
+            },
+            Expr::Coalesce { args, .. } => X::Coalesce(self.list(args)?),
+            Expr::NullIf { eq, args, .. } => {
+                let (l, r) = self.pair(*eq, args)?;
+                X::NullIf {
+                    left: Box::new(l),
+                    right: Box::new(r),
+                }
+            }
+            Expr::InList { arg, list, op, all } => {
+                let name = op_row(*op)?.name;
+                let negated = match (name, *all) {
+                    ("=", false) => false,
+                    ("<>", true) => true,
+                    _ => return Err(SqlError::unsupported("this IN list in the executor")),
+                };
+                X::InList {
+                    arg: Box::new(self.expr(arg)?),
+                    list: self.list(list)?,
+                    negated,
+                }
+            }
+            Expr::Init { index, ty: t } => X::InitRef {
+                index: *index,
+                ty: ty(*t)?,
+            },
+            Expr::Agg { .. } => return Err(SqlError::internal("an aggregate outside its node")),
+            Expr::Subquery { .. } => {
+                return Err(SqlError::unsupported("this subquery in the executor"));
+            }
+        })
+    }
+
+    fn list(&self, args: &[Expr]) -> SqlResult<Vec<X>> {
+        args.iter().map(|a| self.expr(a)).collect()
+    }
+
+    /// The two operands of a comparison, cast to one kind as the operator compares them.
+    fn pair(&self, op: Oid, args: &[Expr]) -> SqlResult<(X, X)> {
+        let [l, r] = args else {
+            return Err(SqlError::internal("a comparison takes two operands"));
+        };
+        let row = op_row(op)?;
+        let common = common_kind(row.left, row.right)?;
+        Ok((
+            widen(self.expr(l)?, l.ty(), common)?,
+            widen(self.expr(r)?, r.ty(), common)?,
+        ))
+    }
+
+    fn op(&self, oid: Oid, args: &[Expr], result: SqlType) -> SqlResult<X> {
+        let row = op_row(oid)?;
+        if row.kind == b'l' {
+            let [a] = args else {
+                return Err(SqlError::internal("a prefix operator takes one operand"));
+            };
+            return match row.name {
+                "-" if ty(a.ty())?.kind.is_numeric() => Ok(self.expr(a)?.unary(UnaryOp::Neg)),
+                "+" => self.expr(a),
+                _ => Err(unsupported_op(row.name, &[a.ty().oid])),
+            };
+        }
+        let op = match row.name {
+            "=" => BinaryOp::Eq,
+            "<>" => BinaryOp::Ne,
+            "<" => BinaryOp::Lt,
+            "<=" => BinaryOp::Le,
+            ">" => BinaryOp::Gt,
+            ">=" => BinaryOp::Ge,
+            "+" => BinaryOp::Add,
+            "-" => BinaryOp::Sub,
+            "*" => BinaryOp::Mul,
+            "/" => BinaryOp::Div,
+            "%" => BinaryOp::Mod,
+            "||" => BinaryOp::Concat,
+            "~~" => BinaryOp::Like,
+            "!~~" => BinaryOp::NotLike,
+            "~~*" => BinaryOp::ILike,
+            "!~~*" => BinaryOp::NotILike,
+            _ => return Err(unsupported_op(row.name, &[row.left, row.right])),
+        };
+        let common = common_kind(row.left, row.right)?;
+        // Arithmetic yields its operands' kind: an operator whose result is another kind
+        // (date + integer, say) is not one the executor's operators express.
+        if op.is_arithmetic() && ty(result)?.kind != common {
+            return Err(unsupported_op(row.name, &[row.left, row.right]));
+        }
+        let (l, r) = self.pair(oid, args)?;
+        Ok(l.binary(op, r))
+    }
+
+    fn func(&self, oid: Oid, args: &[Expr], _result: SqlType) -> SqlResult<X> {
+        let p =
+            pg().procs.iter().find(|p| p.oid == oid).ok_or_else(|| {
+                SqlError::internal(&format!("function {oid} is not in the catalog"))
+            })?;
+        let func = match p.name {
+            "abs" => Func::Abs,
+            "lower" => Func::Lower,
+            "upper" => Func::Upper,
+            "length" | "char_length" | "character_length" => Func::CharLength,
+            "octet_length" => Func::OctetLength,
+            "substr" | "substring" => Func::Substr,
+            "floor" => Func::Floor,
+            "ceil" | "ceiling" => Func::Ceil,
+            "round" => Func::Round,
+            "sqrt" => Func::Sqrt,
+            _ => return Err(unsupported_func(p.name, &p.args)),
+        };
+        let lowered = self.list(args)?;
+        let kinds: Vec<XType> = args.iter().map(|a| ty(a.ty())).collect::<SqlResult<_>>()?;
+        if func.result_type(&kinds).is_err() {
+            return Err(unsupported_func(p.name, &p.args));
+        }
+        Ok(X::Func {
+            func,
+            args: lowered,
+        })
+    }
+}
+
+/// The executor's aggregate for a `pg_proc` aggregate.
+pub(crate) fn agg_func(name: &str, star: bool) -> SqlResult<AggFunc> {
+    Ok(match name {
+        "count" if star => AggFunc::CountStar,
+        "count" => AggFunc::Count,
+        "sum" => AggFunc::Sum,
+        "avg" => AggFunc::Avg,
+        "min" => AggFunc::Min,
+        "max" => AggFunc::Max,
+        "bool_and" | "every" => AggFunc::BoolAnd,
+        "bool_or" => AggFunc::BoolOr,
+        _ => {
+            return Err(SqlError::unsupported(&format!(
+                "aggregate {name} in the executor"
+            )));
+        }
+    })
+}
+
+fn op_row(oid: Oid) -> SqlResult<&'static crate::pgcat::OpRow> {
+    let pg = pg();
+    pg.op_by_oid
+        .get(&oid)
+        .map(|&i| &pg.operators[i])
+        .ok_or_else(|| SqlError::internal(&format!("operator {oid} is not in the catalog")))
+}
+
+fn unsupported_op(name: &str, args: &[Oid]) -> SqlError {
+    let a: Vec<&str> = args.iter().map(|&t| types::type_name(t)).collect();
+    SqlError::unsupported(&format!(
+        "operator {name}({}) in the executor",
+        a.join(", ")
+    ))
+}
+
+fn unsupported_func(name: &str, args: &[Oid]) -> SqlError {
+    SqlError::unsupported(&format!(
+        "function {} in the executor",
+        crate::resolve::func_signature(name, args)
+    ))
+}
+
+/// The kind both operands of an operator declared over `l` and `r` are compared in: the
+/// wider of a cross-type integer or float pair, a date widened to the timestamp it meets.
+fn common_kind(l: Oid, r: Oid) -> SqlResult<TypeKind> {
+    let (a, b) = (ty(SqlType::new(l))?.kind, ty(SqlType::new(r))?.kind);
+    if a == b {
+        return Ok(a);
+    }
+    let rank = |k: TypeKind| match k {
+        TypeKind::Int2 => Some((0, 1)),
+        TypeKind::Int4 => Some((0, 2)),
+        TypeKind::Int8 => Some((0, 3)),
+        TypeKind::Float4 => Some((1, 1)),
+        TypeKind::Float8 => Some((1, 2)),
+        TypeKind::Date => Some((2, 1)),
+        TypeKind::Timestamp => Some((2, 2)),
+        TypeKind::TimestampTz => Some((2, 3)),
+        _ => None,
+    };
+    match (rank(a), rank(b)) {
+        (Some((fa, ra)), Some((fb, rb))) if fa == fb => Ok(if ra >= rb { a } else { b }),
+        _ => Err(unsupported_op("a cross-type operator", &[l, r])),
+    }
+}
+
+/// `e`, of type `from`, cast to `kind` when it is another kind.
+fn widen(e: X, from: SqlType, kind: TypeKind) -> SqlResult<X> {
+    Ok(if ty(from)?.kind == kind {
+        e
+    } else {
+        e.cast(XType::of(kind))
+    })
+}
+
+/// A bound literal as the executor's: a string of a non-text type is cast from text, so
+/// its conversion error is raised when the plan is folded.
+fn literal(value: &Value, t: SqlType) -> SqlResult<X> {
+    let xt = ty(t)?;
+    let text = |s: &str| X::Literal {
+        value: Datum::Text(s.into()),
+        ty: XType::TEXT,
+    };
+    Ok(match value {
+        Value::Null => X::null(xt),
+        Value::Bool(b) => X::Literal {
+            value: Datum::Bool(*b),
+            ty: xt,
+        },
+        Value::Int(i) => {
+            let value = match xt.kind {
+                TypeKind::Int2 => i16::try_from(*i).ok().map(Datum::Int2),
+                TypeKind::Int4 => i32::try_from(*i).ok().map(Datum::Int4),
+                TypeKind::Int8 => Some(Datum::Int8(*i)),
+                _ => None,
+            };
+            match value {
+                Some(value) => X::Literal { value, ty: xt },
+                None => text(&i.to_string()).cast(xt),
+            }
+        }
+        Value::Numeric(s) | Value::Str(s) => {
+            if matches!(xt.kind, TypeKind::Text) && xt.typmod < 0 {
+                text(s)
+            } else {
+                text(s).cast(xt)
+            }
+        }
+    })
+}

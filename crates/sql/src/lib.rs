@@ -9,6 +9,7 @@ mod error;
 mod ffi;
 pub mod parse;
 mod pgcat;
+pub mod plan;
 pub(crate) mod resolve;
 pub mod types;
 
