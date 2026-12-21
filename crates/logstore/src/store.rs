@@ -69,9 +69,12 @@ pub struct LogStore<D: LogDisk> {
     /// Marks of the pending flush, and of the flush written and not yet synced.
     marks: Vec<Mark>,
     inflight_marks: Vec<Mark>,
-    /// The flush written and not yet synced: its file, and whether it was the file's first.
+    /// The flush written and not yet synced: its file, and whether it holds the file's
+    /// restatement of every group.
     inflight: Option<(u64, bool)>,
-    /// The newest file whose first flush (restating every group) is synced: every older file
+    /// Whether the pending flush holds a restatement of every group.
+    restating: bool,
+    /// The newest file whose restatement of every group is synced: every older file
     /// may go once its entries are purged.
     restated: u64,
     failed: bool,
@@ -105,6 +108,7 @@ impl<D: LogDisk> LogStore<D> {
             marks: Vec::new(),
             inflight_marks: Vec::new(),
             inflight: None,
+            restating: false,
             restated: 0,
             failed: false,
         };
@@ -140,6 +144,7 @@ impl<D: LogDisk> LogStore<D> {
 
     /// Writes every group's hard state and purge point into the pending flush.
     fn restate(&mut self) {
+        self.restating = true;
         let groups = std::mem::take(&mut self.groups);
         for (&g, st) in &groups {
             if let Some(hs) = &st.hard_state {
@@ -218,8 +223,12 @@ impl<D: LogDisk> LogStore<D> {
     /// longer keeps a file alive.
     pub fn forget(&mut self, group: u64) {
         self.groups.remove(&group);
-        // A group of the same id made later starts from nothing.
+        // A group of the same id made later starts from nothing: no purge of this one may
+        // count for it.
         self.durable_purged.remove(&group);
+        let stale = |m: &Mark| matches!(m, Mark::Purge(g, _) if *g == group);
+        self.marks.retain(|m| !stale(m));
+        self.inflight_marks.retain(|m| !stale(m));
         let mut held = Vec::new();
         for (&f, groups) in &mut self.files {
             if groups.remove(&group).is_some() {
@@ -275,10 +284,10 @@ impl<D: LogDisk> LogStore<D> {
         if self.failed {
             return Err(io::Error::other("log store failed earlier"));
         }
-        let Some((file, first)) = self.inflight else {
+        let Some((file, restating)) = self.inflight else {
             return Ok(());
         };
-        let r = self.sync(file, first);
+        let r = self.sync(file, restating);
         if r.is_err() {
             self.failed = true;
         }
@@ -297,7 +306,7 @@ impl<D: LogDisk> LogStore<D> {
         let len = self.buf.len() as u64;
         self.disk
             .write_at(self.file, self.offset, self.buf.data())?;
-        self.inflight = Some((self.file, self.offset == 0));
+        self.inflight = Some((self.file, std::mem::take(&mut self.restating)));
         std::mem::swap(&mut self.marks, &mut self.inflight_marks);
         self.offset += len;
         self.buf.clear();
@@ -314,10 +323,10 @@ impl<D: LogDisk> LogStore<D> {
         Ok(())
     }
 
-    fn sync(&mut self, file: u64, first: bool) -> io::Result<()> {
+    fn sync(&mut self, file: u64, restating: bool) -> io::Result<()> {
         self.disk.sync(file)?;
         self.inflight = None;
-        if first {
+        if restating {
             self.restated = file;
         }
         for m in self.inflight_marks.drain(..) {

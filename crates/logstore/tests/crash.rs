@@ -432,3 +432,52 @@ fn a_torn_flush_after_a_cut_tail_is_cut_again_never_called_corrupt() {
         }
     }
 }
+
+#[test]
+fn a_crash_after_a_reopen_that_cut_a_tail_keeps_every_hard_state() {
+    use pscale_sim::LogDisk;
+    let opts = Options {
+        file_bytes: 1 << 20,
+    };
+    let (mut store, _) = LogStore::open(SimDisk::new(), opts).unwrap();
+    let hs = pscale_raft::HardState {
+        term: 5,
+        vote: Some(1),
+        ..Default::default()
+    };
+    store.append(0, None, &[entry_of(1, 10)], Some(&hs), None);
+    store.flush().unwrap();
+    store.purge(0, 1, 1);
+    store.flush().unwrap();
+    let mut disk = store.into_disk();
+    // Garbage after the last flush: the reopen cuts it with a resume flush of its own.
+    disk.write_at(1, 8192, &[0xAB; 4096]).unwrap();
+    disk.sync(1).unwrap();
+    let (store, found) = LogStore::open(disk, opts).unwrap();
+    assert_eq!(found[&0].hard_state.vote, Some(1));
+    // Dead before its restatement is flushed: the only file holding the vote must stay.
+    let (_, again) = LogStore::open(store.into_disk(), opts).unwrap();
+    assert_eq!(again.get(&0).map(|g| g.hard_state.vote), Some(Some(1)));
+}
+
+#[test]
+fn a_purge_of_a_forgotten_group_never_counts_for_a_new_one_of_its_id() {
+    let opts = Options {
+        file_bytes: 8 << 10,
+    };
+    let (mut store, _) = LogStore::open(SimDisk::new(), opts).unwrap();
+    store.append(9, None, &[entry_of(1, 10), entry_of(2, 10)], None, None);
+    store.flush().unwrap();
+    store.purge(9, 2, 1);
+    store.forget(9);
+    store.append(9, None, &[entry_of(1, 10)], None, None);
+    store.flush().unwrap();
+    for i in 1..=6 {
+        store.append(0, None, &[entry_of(i, 3000)], None, None);
+        store.flush().unwrap();
+        store.purge(0, i, 1);
+        store.flush().unwrap();
+    }
+    let (_, found) = LogStore::open(store.into_disk(), opts).unwrap();
+    assert_eq!(found.get(&9).map(|g| g.entries.len()), Some(1));
+}
