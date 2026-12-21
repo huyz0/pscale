@@ -1,7 +1,7 @@
 //! Differential fuzzing of expressions (AC-66, the expression half): random
 //! typed expressions over random tables, on Postgres 17 and on the
-//! executor's vectorized kernels. Needs `PSCALE_PG17`; `scripts/pg-oracle.sh`
-//! sets it. Run with `--ignored`.
+//! executor's vectorized kernels. Needs `PSCALE_PG17` (a connection string
+//! to Postgres 17). Run with `--ignored`.
 
 mod common;
 

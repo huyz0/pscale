@@ -184,3 +184,55 @@ pub(super) fn like(
         validity: c.validity.clone(),
     })))
 }
+
+/// Writes `v` in decimal into `out`, as `int8out` does.
+#[inline]
+fn push_int(out: &mut Vec<u8>, v: i64) {
+    let mut buf = [0u8; 20];
+    let mut i = buf.len();
+    let mut m = v.unsigned_abs();
+    loop {
+        i -= 1;
+        buf[i] = b'0' + (m % 10) as u8;
+        m /= 10;
+        if m == 0 {
+            break;
+        }
+    }
+    if v < 0 {
+        out.push(b'-');
+    }
+    out.extend_from_slice(&buf[i..]);
+}
+
+/// An integer column cast to `text`: digits written straight into the
+/// result's byte buffer, no allocation per row. `None` for other kinds.
+pub(super) fn int_to_text(c: &Column, n: usize) -> Result<Option<Val<'static>>> {
+    if !c.ty.kind.is_integer() {
+        return Ok(None); // dates and timestamps share the integer layouts
+    }
+    let values = match &c.values {
+        Values::I16(v) => ints_to_bytes(&v[..n], c)?,
+        Values::I32(v) => ints_to_bytes(&v[..n], c)?,
+        Values::I64(v) => ints_to_bytes(&v[..n], c)?,
+        _ => return Ok(None),
+    };
+    Ok(Some(Val::Col(Cow::Owned(Column {
+        ty: SqlType::TEXT,
+        values,
+        validity: c.validity.clone(),
+    }))))
+}
+
+fn ints_to_bytes<T: Copy + Into<i64>>(v: &[T], c: &Column) -> Result<Values> {
+    let mut offsets = Vec::with_capacity(v.len() + 1);
+    offsets.push(0u32);
+    let mut data = Vec::with_capacity(v.len() * 8);
+    for (i, &x) in v.iter().enumerate() {
+        if c.is_valid(i) {
+            push_int(&mut data, x.into());
+        }
+        offsets.push(crate::batch::offset(data.len())?);
+    }
+    Ok(Values::Bytes { offsets, data })
+}

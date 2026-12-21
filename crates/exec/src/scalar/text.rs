@@ -97,16 +97,57 @@ pub fn parse_int(s: &str, kind: TypeKind) -> Result<i64> {
     Ok(v as i64)
 }
 
-/// `float8in`: `strtod`'s decimal syntax and `NaN`, `Infinity`, `inf`
-/// in any case; a finite value that overflows or underflows is `22003`.
+/// `strtod`'s hexadecimal form: `0x` digits, an optional `.` and fraction
+/// digits, an optional binary exponent `p[+-]n`; sign already removed.
+fn parse_hex_float(h: &str) -> Option<f64> {
+    let (mant, exp) = match h.find(['p', 'P']) {
+        Some(i) => (&h[..i], h[i + 1..].parse::<i32>().ok()?),
+        None => (h, 0),
+    };
+    let (int, frac) = mant.split_once('.').unwrap_or((mant, ""));
+    if int.is_empty() && frac.is_empty() {
+        return None;
+    }
+    let mut v = 0f64;
+    for c in int.chars().chain(frac.chars()) {
+        v = v * 16.0 + f64::from(c.to_digit(16)?);
+    }
+    let shift = i64::from(exp) - 4 * frac.len() as i64;
+    // Scaled in steps, each exact while the result stays normal.
+    let mut k = shift.clamp(-3000, 3000) as i32;
+    while k != 0 {
+        let step = k.clamp(-1000, 1000);
+        v *= 2f64.powi(step);
+        k -= step;
+    }
+    Some(v)
+}
+
+/// `float8in`: `strtod`'s decimal and hexadecimal syntax and `NaN`,
+/// `Infinity`, `inf` in any case; a finite value that overflows or
+/// underflows is `22003`.
 pub fn parse_float8(s: &str) -> Result<f64> {
     let t = s.trim_matches(|c: char| c.is_ascii_whitespace());
-    let v: f64 = t.parse().map_err(|_| invalid(TypeKind::Float8, s))?;
+    let unsigned = t.trim_start_matches(['+', '-']);
+    let hex = unsigned.len() + 1 == t.len() || unsigned.len() == t.len();
+    let v: f64 = match unsigned
+        .strip_prefix("0x")
+        .or_else(|| unsigned.strip_prefix("0X"))
+    {
+        Some(h) if hex => {
+            let v = parse_hex_float(h).ok_or_else(|| invalid(TypeKind::Float8, s))?;
+            if t.starts_with('-') { -v } else { v }
+        }
+        _ => t.parse().map_err(|_| invalid(TypeKind::Float8, s))?,
+    };
     let body = t.trim_start_matches(['+', '-']).to_ascii_lowercase();
     let named = matches!(body.as_str(), "inf" | "infinity" | "nan");
     if !named {
-        let mantissa = body.split(['e']).next().unwrap_or("");
-        let nonzero = mantissa.bytes().any(|b| (b'1'..=b'9').contains(&b));
+        let mantissa = match body.strip_prefix("0x") {
+            Some(h) => h.split('p').next().unwrap_or(""),
+            None => body.split('e').next().unwrap_or(""),
+        };
+        let nonzero = mantissa.bytes().any(|b| b.is_ascii_hexdigit() && b != b'0');
         if v.is_infinite() || (v == 0.0 && nonzero) {
             return Err(ExecError::new(
                 SqlState::NumericValueOutOfRange,

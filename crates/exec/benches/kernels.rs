@@ -78,6 +78,20 @@ fn bench(c: &mut Criterion) {
             col(2).binary(BinaryOp::Gt, Expr::lit(Datum::Float8(0.5))),
         ),
         ("cmp_i64_col_col", col(1).binary(BinaryOp::Le, col(1))),
+        (
+            "neg_i64",
+            Expr::Unary {
+                op: pscale_exec::expr::UnaryOp::Neg,
+                arg: Box::new(col(1)),
+            },
+        ),
+        (
+            "cast_i32_to_text",
+            Expr::Cast {
+                arg: Box::new(col(0)),
+                to: SqlType::TEXT,
+            },
+        ),
         ("add_i64", col(1).binary(BinaryOp::Add, col(1))),
         ("mul_f64", col(2).binary(BinaryOp::Mul, col(2))),
         ("add_numeric", col(3).binary(BinaryOp::Add, col(3))),
@@ -99,10 +113,12 @@ fn bench(c: &mut Criterion) {
         let mut run = || {
             black_box(eval(e, &b, Sel::All(b.len), &env).unwrap());
         };
-        let budget = if *name == "and_two_cmp" {
-            3 * ALLOCS_PER_BATCH
-        } else {
-            ALLOCS_PER_BATCH
+        // AND keeps its open rows and two arms' results; LIKE builds its
+        // matcher once per batch; a cast to text has offsets and bytes.
+        let budget = match *name {
+            "and_two_cmp" | "like_prefix" => 3,
+            "cast_i32_to_text" => 2,
+            _ => ALLOCS_PER_BATCH,
         };
         allocations(name, budget, &mut run);
         g.bench_function(*name, |bn| bn.iter(&mut run));

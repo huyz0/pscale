@@ -140,13 +140,31 @@ fn era(t: &str) -> (&str, bool) {
 }
 
 /// `YYYY-MM-DD` to days, BC applied; `None` when it is not that shape.
+/// A first field of one or two digits is a month, as Postgres's default
+/// `DateStyle` (`ISO, MDY`) reads it: `MM-DD-YY[YY]`, a two-digit year
+/// below 70 in the 2000s and from 70 in the 1900s (`AdjustYear`).
 fn parse_ymd(p: &str, bc: bool, s: &str) -> Result<Option<i64>> {
     let mut it = p.split('-');
-    let (Some(y), Some(m), Some(d), None) = (it.next(), it.next(), it.next(), it.next()) else {
+    let (Some(a), Some(b), Some(c), None) = (it.next(), it.next(), it.next(), it.next()) else {
         return Ok(None);
     };
-    let (Some(y), Some(m), Some(d)) = (number(y, 1..=9), number(m, 1..=2), number(d, 1..=2)) else {
-        return Ok(None);
+    let (y, m, d) = if a.len() <= 2 {
+        let (Some(m), Some(d), Some(y)) = (number(a, 1..=2), number(b, 1..=2), number(c, 1..=9))
+        else {
+            return Ok(None);
+        };
+        let y = match (c.len(), bc) {
+            (1..=2, false) if y < 70 => y + 2000,
+            (1..=2, false) => y + 1900,
+            _ => y,
+        };
+        (y, m, d)
+    } else {
+        let (Some(y), Some(m), Some(d)) = (number(a, 3..=9), number(b, 1..=2), number(c, 1..=2))
+        else {
+            return Ok(None);
+        };
+        (y, m, d)
     };
     if y == 0 {
         return Err(field_overflow(s));
@@ -198,7 +216,8 @@ fn parse_time(time: &str, s: &str, kind: TypeKind) -> Result<i64> {
 }
 
 /// `date_in` for ISO input: `YYYY-MM-DD [time] [BC]`, `infinity`, `-infinity`,
-/// `epoch`. Other `DateStyle` forms are not read yet (`22007`).
+/// `epoch`, and `MM-DD-YY` as the default `DateStyle` reads it. Other
+/// forms (month names, `YYYYMMDD`) are not read yet (`22007`).
 pub fn parse_date(s: &str) -> Result<i32> {
     let t = s.trim_matches(|c: char| c.is_ascii_whitespace());
     match t.to_ascii_lowercase().as_str() {

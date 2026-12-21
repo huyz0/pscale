@@ -20,6 +20,7 @@ use crate::batch::{Batch, Bitmap, Column, Sel, Values};
 use crate::error::Result;
 use crate::expr::{BinaryOp, Expr, UnaryOp};
 use crate::scalar::eval::{Env, param};
+use crate::scalar::ops;
 use crate::types::{Datum, SqlType};
 
 /// An evaluated operand: a column (borrowed from the batch or computed) or
@@ -99,6 +100,25 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
                 _ => generic::per_row(e, SqlType::BOOL, batch, sel, env)?,
             }
         }
+        Expr::Cast { arg, to } if to.kind == crate::types::TypeKind::Text => {
+            match eval(arg, batch, sel, env)? {
+                Val::Col(c) => match text::int_to_text(&c, batch.len)? {
+                    Some(v) => v,
+                    None => generic::per_row(e, ty()?, batch, sel, env)?,
+                },
+                Val::Const(..) => generic::per_row(e, ty()?, batch, sel, env)?,
+            }
+        }
+        Expr::Unary {
+            op: UnaryOp::Neg,
+            arg,
+        } => match eval(arg, batch, sel, env)? {
+            Val::Col(c) => match arith::neg(&c, batch.len, sel)? {
+                Some(v) => v,
+                None => generic::per_row(e, ty()?, batch, sel, env)?,
+            },
+            Val::Const(d, t) => Val::Const(if d.is_null() { d } else { ops::neg(&d)? }, t),
+        },
         Expr::And(args) => logic::and_or(args, true, batch, sel, env)?,
         Expr::Or(args) => logic::and_or(args, false, batch, sel, env)?,
         Expr::Unary { op, arg } if *op != UnaryOp::Neg => {

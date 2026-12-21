@@ -187,3 +187,43 @@ fn kernel(
         _ => unreachable!("arithmetic on {ty}"),
     })
 }
+
+/// Unary minus on an integer or float column, dense; an integer's minimum
+/// has no negation (`22003`) on a selected valid row. `None` for other
+/// kinds, which go row by row.
+pub(super) fn neg(c: &Column, n: usize, sel: Sel<'_>) -> Result<Option<Val<'static>>> {
+    macro_rules! int_neg {
+        ($v:expr, $kind:expr, $variant:ident) => {{
+            let v = &$v[..n];
+            let mut bad = false;
+            let out: Vec<_> = v
+                .iter()
+                .map(|&a| {
+                    let (r, o) = a.overflowing_neg();
+                    bad |= o;
+                    r
+                })
+                .collect();
+            if bad {
+                checked_rows(sel, c.validity.as_ref(), |i| {
+                    v[i].checked_neg()
+                        .map(|_| ())
+                        .ok_or_else(|| ops::int_out_of_range($kind))
+                })?;
+            }
+            Values::$variant(out)
+        }};
+    }
+    let values = match &c.values {
+        Values::I16(v) => int_neg!(v, TypeKind::Int2, I16),
+        Values::I32(v) => int_neg!(v, TypeKind::Int4, I32),
+        Values::I64(v) => int_neg!(v, TypeKind::Int8, I64),
+        Values::F64(v) => Values::F64(v[..n].iter().map(|x| -x).collect()),
+        _ => return Ok(None),
+    };
+    Ok(Some(Val::Col(Cow::Owned(Column {
+        ty: c.ty,
+        values,
+        validity: c.validity.clone(),
+    }))))
+}

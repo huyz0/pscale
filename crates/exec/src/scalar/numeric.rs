@@ -15,6 +15,17 @@ const MAX_DISPLAY_SCALE: i32 = 1000;
 /// Digits an `i128` always holds.
 const MAX_DIGITS: u32 = 38;
 
+/// Postgres's largest display scale (`NUMERIC_DSCALE_MAX`); a larger one
+/// is `22003`, and it stays clear of `Numeric::SPECIAL`.
+const DSCALE_MAX: i32 = 0x3FFF;
+
+fn checked_scale(scale: i32) -> Result<u16> {
+    if !(0..=DSCALE_MAX).contains(&scale) {
+        return Err(overflow());
+    }
+    Ok(scale as u16)
+}
+
 pub(crate) fn overflow() -> ExecError {
     ExecError::new(
         SqlState::NumericValueOutOfRange,
@@ -105,7 +116,7 @@ pub fn mul(a: Numeric, b: Numeric) -> Result<Numeric> {
             }
         });
     }
-    let scale = a.scale.checked_add(b.scale).ok_or_else(overflow)?;
+    let scale = checked_scale(i32::from(a.scale) + i32::from(b.scale))?;
     let m = a.mantissa.checked_mul(b.mantissa).ok_or_else(overflow)?;
     Ok(Numeric { mantissa: m, scale })
 }
@@ -386,7 +397,17 @@ pub fn parse(s: &str) -> Result<Numeric> {
         Some(i) => (&mant[..i], &mant[i + 1..]),
         None => (mant, ""),
     };
-    let digits_ok = |p: &str| p.bytes().all(|b| b.is_ascii_digit() || b == b'_');
+    // An underscore only between two digits, as `numeric_in` allows.
+    let digits_ok = |p: &str| {
+        let b = p.as_bytes();
+        b.iter().enumerate().all(|(i, &c)| {
+            c.is_ascii_digit()
+                || (c == b'_'
+                    && i > 0
+                    && b[i - 1].is_ascii_digit()
+                    && b.get(i + 1).is_some_and(u8::is_ascii_digit))
+        })
+    };
     if (int.is_empty() && frac.is_empty()) || !digits_ok(int) || !digits_ok(frac) {
         return Err(bad());
     }
@@ -402,7 +423,7 @@ pub fn parse(s: &str) -> Result<Numeric> {
     let n = if scale >= 0 {
         Numeric {
             mantissa: m,
-            scale: u16::try_from(scale).map_err(|_| overflow())?,
+            scale: checked_scale(scale)?,
         }
     } else {
         Numeric {
