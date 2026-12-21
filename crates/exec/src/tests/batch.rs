@@ -149,3 +149,23 @@ fn batches_select_compact_and_read_rows() {
     assert!(!Sel::All(0).any(|_| true));
     assert!(Sel::Some(&[]).is_empty());
 }
+
+#[test]
+fn extending_a_bitmap_sets_the_new_bits_a_word_at_a_time() {
+    for from in [0usize, 1, 63, 64, 65, 100, 128] {
+        for to in [0usize, 1, 2, 63, 64, 65, 127, 128, 129, 200] {
+            let mut model = Bitmap::all_clear(from);
+            let mut b = Bitmap::all_clear(from);
+            while model.len() < to {
+                model.push(true);
+            }
+            b.extend_set(to);
+            assert_eq!(b, model, "from {from} to {to}");
+            assert_eq!(
+                b.count_ones(),
+                to.saturating_sub(from),
+                "from {from} to {to}"
+            );
+        }
+    }
+}

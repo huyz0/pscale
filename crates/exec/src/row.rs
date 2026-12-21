@@ -72,6 +72,7 @@ fn encode_row(row: &[Datum], schema: &[Field], out: &mut Vec<u8>) -> Result<()> 
     Ok(())
 }
 
+#[cold]
 fn corrupt(what: String) -> ExecError {
     ExecError::new(
         SqlState::DataCorrupted,
@@ -79,124 +80,223 @@ fn corrupt(what: String) -> ExecError {
     )
 }
 
-/// A cursor over one encoded value.
+/// A cursor over one encoded value: the bytes not read yet.
 struct Reader<'a> {
-    b: &'a [u8],
-    at: usize,
+    rest: &'a [u8],
 }
 
 impl<'a> Reader<'a> {
     #[inline]
     fn take(&mut self, n: usize) -> Result<&'a [u8]> {
-        let end = self
-            .at
-            .checked_add(n)
-            .filter(|&e| e <= self.b.len())
-            .ok_or_else(|| corrupt("truncated".into()))?;
-        let s = &self.b[self.at..end];
-        self.at = end;
+        if n > self.rest.len() {
+            return Err(truncated());
+        }
+        let (s, rest) = self.rest.split_at(n);
+        self.rest = rest;
         Ok(s)
+    }
+
+    /// A string's `u32` length.
+    #[inline]
+    fn len(&mut self) -> Result<usize> {
+        Ok(usize::try_from(u32::from_le_bytes(self.array()?)).unwrap_or(usize::MAX))
     }
 
     #[inline]
     fn array<const N: usize>(&mut self) -> Result<[u8; N]> {
-        let s = self.take(N)?;
-        let mut a = [0u8; N];
-        a.copy_from_slice(s);
-        Ok(a)
+        let (a, rest) = self.rest.split_first_chunk::<N>().ok_or_else(truncated)?;
+        self.rest = rest;
+        Ok(*a)
+    }
+}
+
+#[cold]
+fn truncated() -> ExecError {
+    corrupt("truncated".into())
+}
+
+/// How one column of a row value is read: skipped (fixed width or
+/// length-prefixed), or appended to its column as one of the layouts.
+#[derive(Clone, Copy, Debug)]
+enum Step {
+    Skip(usize),
+    SkipVar,
+    Bool,
+    I16,
+    I32,
+    I64,
+    F64,
+    Numeric,
+    Bytes,
+}
+
+/// Decodes row values of one table into its columns, planned once per
+/// table: each value is read by a step chosen when the decoder was made,
+/// and nulls are noted and written to the validity bitmaps once per
+/// batch instead of a bit per value.
+#[derive(Debug)]
+pub struct Decoder {
+    steps: Vec<Step>,
+    /// `(column, row)` of each null appended since the last `finish`.
+    nulls: Vec<(u32, u32)>,
+}
+
+impl Decoder {
+    /// A decoder for `schema`'s rows that appends the `wanted` columns.
+    pub fn new(schema: &[Field], wanted: &[bool]) -> Result<Decoder> {
+        let steps = schema
+            .iter()
+            .zip(wanted)
+            .map(|(f, &keep)| {
+                Ok(match (f.ty.kind, keep) {
+                    (TypeKind::Bool, false) => Step::Skip(1),
+                    (TypeKind::Int2, false) => Step::Skip(2),
+                    (TypeKind::Int4 | TypeKind::Date, false) => Step::Skip(4),
+                    (TypeKind::Int8 | TypeKind::Timestamp | TypeKind::Float8, false) => {
+                        Step::Skip(8)
+                    }
+                    (TypeKind::Numeric, false) => Step::Skip(18),
+                    (TypeKind::Text | TypeKind::Varchar, false) => Step::SkipVar,
+                    (TypeKind::Bool, true) => Step::Bool,
+                    (TypeKind::Int2, true) => Step::I16,
+                    (TypeKind::Int4 | TypeKind::Date, true) => Step::I32,
+                    (TypeKind::Int8 | TypeKind::Timestamp, true) => Step::I64,
+                    (TypeKind::Float8, true) => Step::F64,
+                    (TypeKind::Numeric, true) => Step::Numeric,
+                    (TypeKind::Text | TypeKind::Varchar, true) => Step::Bytes,
+                    (k, _) => return Err(ExecError::unsupported(format!("type {}", k.name()))),
+                })
+            })
+            .collect::<Result<_>>()?;
+        Ok(Decoder {
+            steps,
+            nulls: Vec::new(),
+        })
+    }
+
+    /// Forgets the nulls noted since the last `finish`: for columns emptied
+    /// after a row failed.
+    pub fn restart(&mut self) {
+        self.nulls.clear();
+    }
+
+    /// Decodes one row value and appends it to `cols` (the table's
+    /// columns in order; only the wanted ones are touched). On an error
+    /// the columns may hold part of the row: the batch is abandoned.
+    /// `finish` must run before the columns are read.
+    #[inline]
+    pub fn row(&mut self, bytes: &[u8], cols: &mut [Column]) -> Result<()> {
+        let mut r = Reader { rest: bytes };
+        let n = usize::from(u16::from_le_bytes(r.array()?));
+        if n != self.steps.len() || n > cols.len() {
+            return Err(corrupt(format!(
+                "{n} columns where the table has {}",
+                self.steps.len()
+            )));
+        }
+        let nulls = r.take(n.div_ceil(8))?;
+        for (i, (&step, c)) in self.steps.iter().zip(cols.iter_mut()).enumerate() {
+            if nulls[i / 8] >> (i % 8) & 1 == 1 {
+                if !matches!(step, Step::Skip(_) | Step::SkipVar) {
+                    self.nulls.push((i as u32, c.len() as u32));
+                    push_default(&mut c.values);
+                }
+                continue;
+            }
+            match (step, &mut c.values) {
+                (Step::Skip(w), _) => {
+                    r.take(w)?;
+                }
+                (Step::SkipVar, _) => {
+                    let len = r.len()?;
+                    r.take(len)?;
+                }
+                (Step::Bool, Values::Bool(out)) => {
+                    let [b] = r.array()?;
+                    if b > 1 {
+                        return Err(corrupt("a boolean byte past 1".into()));
+                    }
+                    out.push(b);
+                }
+                (Step::I16, Values::I16(out)) => out.push(i16::from_le_bytes(r.array()?)),
+                (Step::I32, Values::I32(out)) => out.push(i32::from_le_bytes(r.array()?)),
+                (Step::I64, Values::I64(out)) => out.push(i64::from_le_bytes(r.array()?)),
+                (Step::F64, Values::F64(out)) => out.push(f64::from_le_bytes(r.array()?)),
+                (Step::Numeric, Values::Numeric(out)) => {
+                    let mantissa = i128::from_le_bytes(r.array()?);
+                    let scale = u16::from_le_bytes(r.array()?);
+                    out.push(Numeric { mantissa, scale });
+                }
+                (Step::Bytes, Values::Bytes { offsets, data }) => {
+                    let len = r.len()?;
+                    let v = r.take(len)?;
+                    // ASCII, checked a word at a time inline, is UTF-8.
+                    if !v.is_ascii() && std::str::from_utf8(v).is_err() {
+                        return Err(corrupt("a string that is not UTF-8".into()));
+                    }
+                    data.extend_from_slice(v);
+                    offsets.push(offset(data.len())?);
+                }
+                _ => return Err(corrupt("a column of another type".into())),
+            }
+        }
+        if !r.rest.is_empty() {
+            return Err(corrupt(format!(
+                "{} bytes past the last column",
+                r.rest.len()
+            )));
+        }
+        Ok(())
+    }
+
+    /// Brings the wanted columns' validity up to their length: the rows
+    /// appended since the last call are valid unless noted null. A bitmap
+    /// is made only for a column that has a null; one already there keeps
+    /// its buffer.
+    pub fn finish(&mut self, cols: &mut [Column]) {
+        for (i, c) in cols.iter_mut().enumerate() {
+            if matches!(
+                self.steps.get(i),
+                None | Some(Step::Skip(_) | Step::SkipVar)
+            ) {
+                continue;
+            }
+            let len = c.len();
+            if let Some(b) = &mut c.validity {
+                b.extend_set(len);
+            }
+        }
+        for &(c, row) in &self.nulls {
+            let col = &mut cols[c as usize];
+            let len = col.len();
+            col.validity
+                .get_or_insert_with(|| Bitmap::all_set(len))
+                .set(row as usize, false);
+        }
+        self.nulls.clear();
     }
 }
 
 /// Decodes one row value and appends it to `cols`, which hold the table's
 /// columns in order (`cols[i]` has `schema[i]`'s type). Only the columns
-/// whose `wanted` flag is set are appended to; the rest are skipped.
+/// whose `wanted` flag is set are appended to; the rest are skipped. For
+/// many rows, a `Decoder` plans the table once.
 pub fn decode_into(
     bytes: &[u8],
     schema: &[Field],
     wanted: &[bool],
     cols: &mut [Column],
 ) -> Result<()> {
-    let mut r = Reader { b: bytes, at: 0 };
-    let n = usize::from(u16::from_le_bytes(r.array()?));
-    if n != schema.len() {
-        return Err(corrupt(format!(
-            "{n} columns where the table has {}",
-            schema.len()
-        )));
-    }
-    let nulls = r.take(n.div_ceil(8))?;
-    for i in 0..n {
-        let null = nulls[i / 8] >> (i % 8) & 1 == 1;
-        let keep = wanted[i];
-        if null {
-            if keep {
-                push_null(&mut cols[i]);
-            }
-            continue;
-        }
-        let kind = schema[i].ty.kind;
-        let width = match kind {
-            TypeKind::Bool => 1,
-            TypeKind::Int2 => 2,
-            TypeKind::Int4 | TypeKind::Date => 4,
-            TypeKind::Int8 | TypeKind::Timestamp | TypeKind::Float8 => 8,
-            TypeKind::Numeric => 18,
-            TypeKind::Text | TypeKind::Varchar => {
-                usize::try_from(u32::from_le_bytes(r.array()?)).unwrap_or(usize::MAX)
-            }
-            k => return Err(ExecError::unsupported(format!("type {}", k.name()))),
-        };
-        let v = r.take(width)?;
-        if !keep {
-            continue;
-        }
-        let c = &mut cols[i];
-        let len = c.len();
-        match &mut c.values {
-            Values::Bool(out) => out.push(match v[0] {
-                0 | 1 => v[0],
-                _ => return Err(corrupt("a boolean byte past 1".into())),
-            }),
-            Values::I16(out) => out.push(i16::from_le_bytes([v[0], v[1]])),
-            Values::I32(out) => out.push(i32::from_le_bytes([v[0], v[1], v[2], v[3]])),
-            Values::I64(out) => out.push(i64::from_le_bytes(
-                v.try_into().map_err(|_| corrupt("width".into()))?,
-            )),
-            Values::F64(out) => out.push(f64::from_le_bytes(
-                v.try_into().map_err(|_| corrupt("width".into()))?,
-            )),
-            Values::Numeric(out) => {
-                let mantissa =
-                    i128::from_le_bytes(v[..16].try_into().map_err(|_| corrupt("width".into()))?);
-                let scale = u16::from_le_bytes([v[16], v[17]]);
-                out.push(Numeric { mantissa, scale });
-            }
-            Values::Bytes { offsets, data } => {
-                if std::str::from_utf8(v).is_err() {
-                    return Err(corrupt("a string that is not UTF-8".into()));
-                }
-                data.extend_from_slice(v);
-                offsets.push(offset(data.len())?);
-            }
-        }
-        if let Some(bits) = &mut c.validity {
-            debug_assert_eq!(bits.len(), len);
-            bits.push(true);
-        }
-    }
-    if r.at != bytes.len() {
-        return Err(corrupt(format!(
-            "{} bytes past the last column",
-            bytes.len() - r.at
-        )));
-    }
-    Ok(())
+    let mut d = Decoder::new(schema, wanted)?;
+    let r = d.row(bytes, cols);
+    d.finish(cols);
+    r
 }
 
-/// Appends a null without building a value.
-fn push_null(c: &mut Column) {
-    let n = c.len();
-    match &mut c.values {
+/// Appends an arbitrary value for a null row.
+#[inline]
+fn push_default(v: &mut Values) {
+    match v {
         Values::Bool(v) => v.push(0),
         Values::I16(v) => v.push(0),
         Values::I32(v) => v.push(0),
@@ -205,7 +305,4 @@ fn push_null(c: &mut Column) {
         Values::Numeric(v) => v.push(Numeric::from_i64(0)),
         Values::Bytes { offsets, .. } => offsets.push(offsets.last().copied().unwrap_or(0)),
     }
-    c.validity
-        .get_or_insert_with(|| Bitmap::all_set(n))
-        .push(false);
 }
