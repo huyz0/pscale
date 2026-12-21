@@ -1422,8 +1422,10 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   duplicated promise free the survivor for a racing recoverer.
   A promise is never released: a release must itself be bound to the recoverer and record
   version, or it reopens the old configuration under a live recovery; until that change lands,
-  a survivor stays fenced until it installs an epoch. The simulator's racing recoverers share survivors and a test
-  switch removes the binding.
+  a survivor stays fenced until it installs an epoch. The simulator's racing recoverers share survivors, and a test
+  switch removes both halves of the binding: a losing recoverer's adoption, held until the
+  winner installed and the new leader committed, then erases that commit (`pscale-raft`'s
+  late-adoption test; the fault matrix's racing seeds lose one too).
 - **Log store blocks:** each flush pads to a 4 KiB boundary and the next starts on a fresh
   block; a synced block is never written again. Files are 64 MiB; at each new file every group's
   hard state and purge point are written again, so an old file holds nothing a reopen needs once

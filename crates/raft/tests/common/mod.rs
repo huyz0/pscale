@@ -7,6 +7,7 @@
 mod drive;
 mod faults;
 mod oracle;
+mod recover;
 
 #[allow(unused_imports)]
 pub use drive::{deliver_only, set};
@@ -141,8 +142,19 @@ impl Cluster {
     }
 
     pub fn with_cfg(n: u64, seed: u64, faults: Faults, cfg: fn(NodeId) -> Config) -> Self {
+        Self::with_voters(n, n, seed, faults, cfg)
+    }
+
+    /// Nodes 1 to `n`, of which 1 to `voters` are the group's voters; the rest stand by.
+    pub fn with_voters(
+        n: u64,
+        voters: u64,
+        seed: u64,
+        faults: Faults,
+        cfg: fn(NodeId) -> Config,
+    ) -> Self {
         let mut rng = Entropy::new(seed);
-        let membership = Membership::new(1..=n);
+        let membership = Membership::new(1..=voters);
         let mut nodes = BTreeMap::new();
         for id in 1..=n {
             let raft = Raft::new(cfg(id), membership.clone(), 0, rng.fork()).unwrap();
@@ -172,7 +184,7 @@ impl Cluster {
             cfg,
             proposals: 0,
             record: ConfigRecord {
-                voters: (1..=n).collect(),
+                voters: (1..=voters).collect(),
                 ..ConfigRecord::default()
             },
             cas_log: Vec::new(),
@@ -182,46 +194,6 @@ impl Cluster {
             refuse_cas: 0,
             events: 0,
         }
-    }
-
-    /// Starts a recovery run by `rid` against the record as it stands.
-    pub fn recover(&mut self, rid: NodeId) {
-        let r = Recoverer::new(rid, self.record.clone(), 5, 10);
-        self.add_recoverer(rid, r);
-    }
-
-    pub fn add_recoverer(&mut self, rid: NodeId, mut r: Recoverer) {
-        self.net.extend(r.take_messages());
-        self.recoverers.insert(rid, r);
-    }
-
-    fn drain_recoverers(&mut self) {
-        let ids: Vec<NodeId> = self.recoverers.keys().copied().collect();
-        for rid in ids {
-            let r = self.recoverers.get_mut(&rid).unwrap();
-            let msgs = r.take_messages();
-            let cas = r.take_cas();
-            self.net.extend(msgs);
-            if let Some(rec) = cas {
-                // If-Match on the version it read: its seq is one above.
-                let ok = rec.seq == self.record.seq + 1;
-                if ok {
-                    self.record = rec;
-                }
-                self.cas_log.push((rid, ok));
-                let r = self.recoverers.get_mut(&rid).unwrap();
-                r.cas_done(ok);
-                let msgs = r.take_messages();
-                self.net.extend(msgs);
-            }
-        }
-    }
-
-    pub fn tick_recoverers(&mut self) {
-        for r in self.recoverers.values_mut() {
-            r.tick();
-        }
-        self.drain_recoverers();
     }
 
     pub fn raft(&self, id: NodeId) -> &Raft {

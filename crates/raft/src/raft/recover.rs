@@ -142,10 +142,12 @@ impl Raft {
     }
 
     pub(super) fn bound_to(&self, epoch: Epoch, recoverer: NodeId, binding: bool) -> bool {
-        if epoch <= self.epoch || epoch != self.promised {
+        if epoch < self.epoch || epoch != self.promised {
             return false;
         }
-        !binding || self.promised_to.is_some_and(|(r, _)| r == recoverer)
+        // Unbound (the planted failure), a survivor takes any recoverer's word for the epoch,
+        // even once it has installed it.
+        !binding || (epoch > self.epoch && self.promised_to.is_some_and(|(r, _)| r == recoverer))
     }
 
     pub(super) fn adopt(&mut self, epoch: Epoch, recoverer: NodeId, last_index: Index) {
