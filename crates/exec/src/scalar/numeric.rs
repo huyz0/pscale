@@ -200,25 +200,61 @@ pub fn div(a: Numeric, b: Numeric) -> Result<Numeric> {
     let rscale = div_scale(a, b);
     // a/b at rscale = a.m * 10^(rscale - a.s + b.s) / b.m.
     let shift = rscale - i32::from(a.scale) + i32::from(b.scale);
-    let (num, den) = if shift >= 0 {
-        (
-            a.mantissa
-                .checked_mul(pow10(shift as u32)?)
-                .ok_or_else(overflow)?,
-            b.mantissa,
-        )
+    let mantissa = if shift >= 0 {
+        long_div(a.mantissa, b.mantissa, shift as u32)?
     } else {
-        (
-            a.mantissa,
-            b.mantissa
-                .checked_mul(pow10((-shift) as u32)?)
-                .ok_or_else(overflow)?,
-        )
+        let den = b
+            .mantissa
+            .checked_mul(pow10((-shift) as u32)?)
+            .ok_or_else(overflow)?;
+        div_round(a.mantissa, den)
     };
     Ok(Numeric {
-        mantissa: div_round(num, den),
+        mantissa,
         scale: u16::try_from(rscale).map_err(|_| overflow())?,
     })
+}
+
+/// `n * 10^shift / d` rounded half away from zero, one decimal digit at a
+/// time, so only the quotient must fit: `n * 10^shift` may not.
+fn long_div(n: i128, d: i128, shift: u32) -> Result<i128> {
+    let neg = (n < 0) != (d < 0);
+    let (n, d) = (n.unsigned_abs(), d.unsigned_abs());
+    let limit = 10u128.pow(MAX_DIGITS);
+    let (mut q, mut r) = (n / d, n % d);
+    for _ in 0..shift {
+        let digit;
+        (digit, r) = times_ten(r, d);
+        q = q.checked_mul(10).ok_or_else(overflow)? + digit;
+        if q >= limit {
+            return Err(overflow());
+        }
+    }
+    if r >= d - r {
+        q += 1;
+    }
+    if q >= limit {
+        return Err(overflow());
+    }
+    let q = q as i128;
+    Ok(if neg { -q } else { q })
+}
+
+/// `(10 r / d, 10 r % d)` for `r < d`. `10 r` overflows u128 once `d`
+/// passes 3.4e37; then ten additions, each below `2 d`, give the same.
+fn times_ten(r: u128, d: u128) -> (u128, u128) {
+    if let Some(wide) = r.checked_mul(10) {
+        return (wide / d, wide % d);
+    }
+    let (mut digit, mut acc) = (0, 0u128);
+    for _ in 0..10 {
+        acc += r;
+        if acc >= d {
+            acc -= d;
+            digit += 1;
+        }
+    }
+    (digit, acc)
 }
 
 /// `a % b`: the sign of `a`, scale the larger; `22012` when `b` is zero.

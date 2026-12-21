@@ -1,5 +1,4 @@
-//! Statements: `CREATE TABLE`, `INSERT ... VALUES` and `SELECT`; and the
-//! split of a script into statements.
+//! Statements: `CREATE TABLE`, `INSERT ... VALUES` and `SELECT`.
 
 use super::lex::{Tok, lex};
 use super::sql::{P, RESERVED, Select, Stmt, Target, Unsupported};
@@ -166,47 +165,4 @@ impl P {
 pub fn parse(s: &str) -> Result<Stmt, Unsupported> {
     let mut p = P { t: lex(s)?, at: 0 };
     p.stmt()
-}
-
-/// Splits a script into statements: each ends at a `;` outside quotes.
-/// Comment-only text is dropped; psql meta-commands are kept as
-/// statements (they are not ported).
-pub fn split(script: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut cur = String::new();
-    let mut quote = false;
-    for line in script.lines() {
-        let t = line.trim_start();
-        if !quote && cur.trim().is_empty() && (t.starts_with("--") || t.is_empty()) {
-            continue;
-        }
-        if !quote && cur.trim().is_empty() && t.starts_with('\\') {
-            out.push(line.to_string());
-            continue;
-        }
-        if !cur.is_empty() {
-            cur.push('\n');
-        }
-        cur.push_str(line);
-        let mut ended = false;
-        let mut chars = line.chars().peekable();
-        while let Some(c) = chars.next() {
-            if quote {
-                quote = c != '\'';
-            } else if c == '\'' {
-                quote = true;
-            } else if c == '-' && chars.peek() == Some(&'-') {
-                break;
-            } else if c == ';' {
-                ended = true;
-            }
-        }
-        if ended && !quote {
-            out.push(std::mem::take(&mut cur));
-        }
-    }
-    if !cur.trim().is_empty() {
-        out.push(cur);
-    }
-    out
 }

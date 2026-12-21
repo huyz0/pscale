@@ -4,30 +4,27 @@
 //! `pg17/`). Each statement the harness can plan runs on the executor
 //! (`VALUES`, or a table scan with filter, sort, projection and limit),
 //! and its rows or its error message must equal Postgres's expected
-//! output. A statement outside the harness's SQL subset is not ported;
-//! `floors.tsv` holds the count ported per file, which may only rise, and
-//! `known.tsv` lists each accepted difference with its reason.
+//! output. A statement outside the harness's SQL subset, under a session
+//! setting it does not model, or refused by the executor with `0A000`
+//! where Postgres succeeds, is not ported; `floors.tsv` holds the count
+//! ported per file, which may only rise, and `known.tsv` lists each
+//! accepted difference with its reason.
 
+mod db;
 mod funcs;
 mod lex;
 mod plan;
 mod query;
+mod script;
 mod sql;
 mod stmt;
 
 use std::collections::BTreeMap;
 
-use pscale_exec::memory::MemoryBudget;
-use pscale_exec::ops::{Context, build, collect};
-use pscale_exec::plan::TableRef;
-use pscale_exec::scalar::eval::Env;
-use pscale_exec::scalar::ops;
-use pscale_exec::testgen::source::MemSource;
-use pscale_exec::types::{Datum, Field};
-
+use db::Db;
 use plan::Stop;
-use sql::Stmt;
-use stmt::{parse, split};
+use script::{Expected, cell, expected, pair, split};
+use stmt::parse;
 
 const FILES: [(&str, &str, &str); 8] = [
     (
@@ -72,192 +69,8 @@ const FILES: [(&str, &str, &str); 8] = [
     ),
 ];
 
-/// What Postgres printed for one statement.
-#[derive(Debug, PartialEq)]
-enum Expected {
-    Rows(Vec<Vec<String>>),
-    Error(String),
-    Nothing,
-}
-
-/// Parses psql's aligned output for one statement: the first `ERROR:`
-/// line, or the rows between the dashes and the `(n rows)` footer.
-fn expected(chunk: &str) -> Expected {
-    let lines: Vec<&str> = chunk.lines().collect();
-    if let Some(e) = lines.iter().find_map(|l| l.strip_prefix("ERROR:  ")) {
-        return Expected::Error(e.to_string());
-    }
-    // The separator under a header; a comment line of dashes has no
-    // header above it.
-    let Some(dash) = (1..lines.len()).find(|&i| {
-        let l = lines[i];
-        l.len() > 2 && l.chars().all(|c| c == '-' || c == '+') && lines[i - 1].starts_with(' ')
-    }) else {
-        return Expected::Nothing;
-    };
-    let mut rows = Vec::new();
-    for l in &lines[dash + 1..] {
-        if l.starts_with('(') && l.ends_with(')') && (l.contains(" row")) {
-            break;
-        }
-        rows.push(l.split('|').map(|c| c.trim().to_string()).collect());
-    }
-    Expected::Rows(rows)
-}
-
-struct Db {
-    tables: BTreeMap<String, (TableRef, Vec<Vec<Datum>>)>,
-    /// Tables a statement the harness does not run may have changed: a
-    /// statement reading one is not ported.
-    tainted: Vec<String>,
-    /// How psql shows a null (`\pset null`).
-    null: String,
-}
-
-impl Db {
-    /// Notes a statement that was not run: the tables it names may now
-    /// differ from Postgres's, unless it only reads.
-    fn skipped(&mut self, text: &str) {
-        let lower = text.to_ascii_lowercase();
-        if lower.trim_start().starts_with("select") {
-            return;
-        }
-        let words: Vec<&str> = lower
-            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-            .filter(|w| !w.is_empty())
-            .collect();
-        for (i, w) in words.iter().enumerate() {
-            // A table this statement makes, or one it may change.
-            let made = i > 0 && words[i - 1] == "table";
-            if made || self.tables.contains_key(*w) {
-                self.tainted.push((*w).to_string());
-            }
-        }
-    }
-
-    /// Whether the statement reads a table that may differ.
-    fn reads_tainted(&self, text: &str) -> bool {
-        let lower = text.to_ascii_lowercase();
-        lower
-            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-            .any(|w| self.tainted.iter().any(|t| t == w))
-    }
-}
-
-impl Db {
-    fn run(&mut self, stmt: &Stmt) -> Result<Expected, Stop> {
-        match stmt {
-            Stmt::Create(name, cols) => {
-                let columns = cols
-                    .iter()
-                    .map(|(c, t)| Ok(Field::new(c.clone(), plan::sql_type(t)?, true)))
-                    .collect::<Result<Vec<_>, Stop>>()?;
-                self.tainted.retain(|t| t != name);
-                let id = self.tables.len() as u64 + 1;
-                let t = TableRef {
-                    id,
-                    name: name.clone(),
-                    columns,
-                    primary_key: vec![],
-                };
-                self.tables.insert(name.clone(), (t, Vec::new()));
-                Ok(Expected::Nothing)
-            }
-            Stmt::Insert(name, cols, rows) => {
-                let Some((t, stored)) = self.tables.get_mut(name) else {
-                    return Err(Stop::Unsupported(format!("table {name}")));
-                };
-                let cols: Vec<usize> = match cols {
-                    None => (0..t.columns.len()).collect(),
-                    Some(c) => c
-                        .iter()
-                        .map(|n| {
-                            t.columns
-                                .iter()
-                                .position(|f| &f.name == n)
-                                .ok_or_else(|| Stop::Unsupported(n.clone()))
-                        })
-                        .collect::<Result<_, _>>()?,
-                };
-                let mut new = Vec::new();
-                for r in rows {
-                    new.push(query::insert_row(t, &cols[..r.len().min(cols.len())], r)?);
-                }
-                stored.extend(new);
-                Ok(Expected::Nothing)
-            }
-            Stmt::Select(s) => {
-                let table = match &s.from {
-                    None => None,
-                    Some((n, _)) => Some(
-                        self.tables
-                            .get(n)
-                            .ok_or_else(|| Stop::Unsupported(format!("table {n}")))?,
-                    ),
-                };
-                let plan = query::select(s, table.map(|t| &t.0))?;
-                let mut src = MemSource::new();
-                if let Some((t, rows)) = table {
-                    src.insert(t, rows)?;
-                }
-                let budget = MemoryBudget::new(64 << 20);
-                let cx = Context {
-                    env: Env::default(),
-                    source: &src,
-                };
-                let mut op = build(&plan, &budget)
-                    .map_err(|e| Stop::Unsupported(format!("build: {}", e.message)))?;
-                let rows = collect(op.as_mut(), &cx)?;
-                Ok(Expected::Rows(
-                    rows.iter()
-                        .map(|r| {
-                            r.iter()
-                                .map(|d| {
-                                    let mut s = String::new();
-                                    if d.is_null() {
-                                        s.push_str(&self.null);
-                                    } else {
-                                        ops::output(d, &mut s);
-                                    }
-                                    s
-                                })
-                                .collect()
-                        })
-                        .collect(),
-                ))
-            }
-        }
-    }
-}
-
-/// The statements of a script with the output Postgres printed after
-/// each (the text up to the next statement's echo).
-fn pair<'a>(script: &str, out: &'a str) -> Vec<(String, &'a str)> {
-    let stmts = split(script);
-    let mut at = 0;
-    let mut found: Vec<(String, usize, usize)> = Vec::new();
-    for s in stmts {
-        let Some(i) = out[at..].find(s.as_str()) else {
-            continue;
-        };
-        let start = at + i;
-        at = start + s.len();
-        found.push((s, start, at));
-    }
-    (0..found.len())
-        .map(|k| {
-            let end = found.get(k + 1).map_or(out.len(), |n| n.1);
-            (found[k].0.clone(), &out[found[k].2..end])
-        })
-        .collect()
-}
-
 fn setup() -> Db {
-    let mut db = Db {
-        tables: BTreeMap::new(),
-        tainted: Vec::new(),
-        null: String::new(),
-    };
+    let mut db = Db::new();
     for s in split(include_str!("pg17/test_setup.sql")) {
         if let Ok(stmt) = parse(&s) {
             let _ = db.run(&stmt);
@@ -278,6 +91,115 @@ fn table(path: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
+/// Digits the widest number in `s` needs: its significant digits, plus
+/// the zeros an exponent (`4.4e131071`, `1e-16383`) puts beside them.
+fn longest_number(s: &str) -> usize {
+    let b = s.as_bytes();
+    let mut widest = 0;
+    let mut i = 0;
+    while i < b.len() {
+        let starts = (b[i].is_ascii_digit() || b[i] == b'.')
+            && (i == 0 || !(b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_'));
+        if !starts {
+            i += 1;
+            continue;
+        }
+        let at = i;
+        while i < b.len() && (b[i].is_ascii_digit() || b[i] == b'.' || b[i] == b'_') {
+            i += 1;
+        }
+        let digits = s[at..i]
+            .chars()
+            .filter(char::is_ascii_digit)
+            .skip_while(|&c| c == '0')
+            .count();
+        let mut exp = 0usize;
+        if i < b.len() && (b[i] == b'e' || b[i] == b'E') {
+            let mut j = i + 1;
+            if j < b.len() && (b[j] == b'+' || b[j] == b'-') {
+                j += 1;
+            }
+            let from = j;
+            while j < b.len() && b[j].is_ascii_digit() {
+                j += 1;
+            }
+            if j > from {
+                exp = s[from..j].parse().unwrap_or(usize::MAX / 2);
+                i = j;
+            }
+        }
+        widest = widest.max(digits.saturating_add(exp));
+    }
+    widest
+}
+
+/// Whether a statement is past the executor's 38-digit numeric: Postgres
+/// succeeded on a number longer than that, in the statement or its result.
+fn past_38_digits(text: &str, want: &Expected) -> bool {
+    let rows = match want {
+        Expected::Rows(r) => r
+            .iter()
+            .flatten()
+            .map(|c| longest_number(c))
+            .max()
+            .unwrap_or(0),
+        Expected::Nothing => 0,
+        Expected::Error(_) => return false,
+    };
+    rows.max(longest_number(text)) > 38
+}
+
+/// One statement's outcome.
+enum Outcome {
+    NotPorted(String),
+    Compared(Expected),
+}
+
+fn run_one(db: &mut Db, text: &str, want: &Expected) -> Outcome {
+    if let Some(why) = db.session_differs(text) {
+        return Outcome::NotPorted(why);
+    }
+    if db.reads_tainted(text) {
+        return Outcome::NotPorted("reads a table an unported statement changed".into());
+    }
+    let stmt = match parse(text) {
+        Ok(s) => s,
+        Err(why) => return Outcome::NotPorted(why),
+    };
+    match db.run(&stmt) {
+        Ok(got) => {
+            let Expected::Rows(rows) = want else {
+                return Outcome::Compared(got.result);
+            };
+            if !matches!(got.result, Expected::Rows(_)) {
+                return Outcome::Compared(got.result);
+            }
+            // Read Postgres's cells with the alignment of our columns.
+            let want_rows = rows
+                .iter()
+                .map(|r| {
+                    r.iter()
+                        .enumerate()
+                        .map(|(i, c)| cell(c, got.right_aligned.get(i).copied().unwrap_or(true)))
+                        .collect()
+                })
+                .collect();
+            if got.result == Expected::Rows(want_rows) {
+                return Outcome::Compared(want.clone());
+            }
+            Outcome::Compared(got.result)
+        }
+        Err(Stop::Unsupported(why)) => Outcome::NotPorted(why),
+        // Postgres raises 0A000 too (`cannot convert NaN to smallint`):
+        // compare when it failed, else the executor does not run this yet.
+        Err(Stop::Refused(m)) if matches!(want, Expected::Error(_)) => {
+            Outcome::Compared(Expected::Error(m))
+        }
+        Err(Stop::Refused(m)) => Outcome::NotPorted(format!("executor refuses: {m}")),
+        Err(Stop::Error(m)) => Outcome::Compared(Expected::Error(m)),
+    }
+}
+
 #[test]
 fn postgres_regression_statements_match() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/regress");
@@ -289,52 +211,52 @@ fn postgres_regression_statements_match() {
     for (name, script, out) in FILES {
         let mut db = setup();
         let (mut ported, mut skipped) = (0usize, BTreeMap::<String, usize>::new());
-        for (k, (stmt_text, chunk)) in pair(script, out).into_iter().enumerate() {
-            let want = expected(chunk);
-            if let Some(v) = stmt_text.trim().strip_prefix("\\pset null ") {
+        for (k, (text, chunk)) in pair(script, out).into_iter().enumerate() {
+            if let Some(v) = text.trim().strip_prefix("\\pset null ") {
                 db.null = v.trim().trim_matches('\'').replace("\\\\", "\\");
                 continue;
             }
-            let got = if db.reads_tainted(&stmt_text) {
-                Err(Stop::Unsupported(
-                    "reads a table an unported statement changed".into(),
-                ))
-            } else {
-                match parse(&stmt_text) {
-                    Err(why) => Err(Stop::Unsupported(why)),
-                    Ok(stmt) => db.run(&stmt),
-                }
-            };
-            if matches!(got, Err(Stop::Unsupported(_))) {
-                db.skipped(&stmt_text);
+            if db.setting(&text) {
+                continue;
             }
-            let got = match got {
-                Ok(rows) => rows,
-                Err(Stop::Error(e)) => Expected::Error(e),
-                Err(Stop::Unsupported(why)) => {
-                    let key: String = why.chars().take(40).collect();
-                    *skipped.entry(key).or_default() += 1;
+            let Some(chunk) = chunk else {
+                *skipped
+                    .entry("statement not found in the expected output".into())
+                    .or_default() += 1;
+                db.skipped(&text);
+                continue;
+            };
+            let want = expected(chunk);
+            let got = match run_one(&mut db, &text, &want) {
+                Outcome::NotPorted(why) => {
+                    *skipped.entry(why.chars().take(48).collect()).or_default() += 1;
+                    db.skipped(&text);
                     continue;
                 }
+                Outcome::Compared(got) => got,
             };
             // Past 38 digits the executor fails with 22003 where Postgres
-            // succeeds: the documented numeric limit (OQ-53), not ported.
+            // succeeds: the documented numeric limit (OQ-53).
             if got == Expected::Error("value overflows numeric format".into())
-                && !matches!(want, Expected::Error(_))
+                && past_38_digits(&text, &want)
             {
                 *skipped.entry("numeric past 38 digits".into()).or_default() += 1;
-                db.skipped(&stmt_text);
+                db.skipped(&text);
                 continue;
             }
             ported += 1;
             let id = format!("{name}:{k}");
-            let same = got == want;
-            match (same, known.contains_key(&id)) {
+            match (got == want, known.contains_key(&id)) {
                 (true, true) => failures.push(format!("{id}: listed in known.tsv but now matches")),
-                (false, true) => seen_known.push(id),
+                (false, true) => {
+                    seen_known.push(id);
+                    // An accepted difference in a write leaves its table
+                    // unlike Postgres's.
+                    db.skipped(&text);
+                }
                 (false, false) => failures.push(format!(
                     "{id}: {}\n  postgres: {want:?}\n  pscale:   {got:?}",
-                    stmt_text.lines().next().unwrap_or("")
+                    text.lines().next().unwrap_or("")
                 )),
                 (true, false) => {}
             }

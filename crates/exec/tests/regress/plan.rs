@@ -12,20 +12,20 @@ use pscale_exec::types::{Datum, Field, SqlType, TypeKind};
 
 use super::sql::{Ast, Unsupported};
 
-/// Why planning stopped: the statement is outside what the harness
-/// ports, or Postgres's parse analysis raises (the message).
+/// Why a statement stopped: it is outside what the harness ports, the
+/// executor refused it with `0A000` (a type or feature it does not run
+/// yet, AC-76), or it raised an error (the message).
 #[derive(Debug)]
 pub enum Stop {
     Unsupported(Unsupported),
+    Refused(String),
     Error(String),
 }
 
 impl From<pscale_exec::error::ExecError> for Stop {
-    /// An error, except the executor's `0A000` refusal of a type or
-    /// feature it does not run yet (AC-76): that statement is not ported.
     fn from(e: pscale_exec::error::ExecError) -> Stop {
         if e.state == pscale_exec::error::SqlState::FeatureNotSupported {
-            Stop::Unsupported(format!("executor refuses: {}", e.message))
+            Stop::Refused(e.message)
         } else {
             Stop::Error(e.message)
         }

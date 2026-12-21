@@ -230,26 +230,28 @@ impl P {
             let hi = self.other()?;
             return Ok(Ast::Between(Box::new(l), Box::new(lo), Box::new(hi), not));
         }
-        for (op, name) in [
-            ("~~", "like"),
-            ("!~~", "not like"),
-            ("~~*", "ilike"),
-            ("!~~*", "not ilike"),
-        ] {
-            if !not && self.eat_op(op) {
-                let r = self.other()?;
-                return Ok(Ast::Binary(name.into(), Box::new(l), Box::new(r)));
-            }
-        }
         self.at = save;
         Ok(l)
     }
     pub(super) fn other(&mut self) -> Result<Ast, Unsupported> {
+        // Postgres parses `||` and the `~~` family as one generic operator
+        // level, left-associative, above comparison and below `+`.
         let mut l = self.add()?;
-        while self.eat_op("||") {
-            l = Ast::Binary("||".into(), Box::new(l), Box::new(self.add()?));
+        loop {
+            let name = [
+                ("||", "||"),
+                ("~~", "like"),
+                ("!~~", "not like"),
+                ("~~*", "ilike"),
+                ("!~~*", "not ilike"),
+            ]
+            .into_iter()
+            .find(|(op, _)| self.eat_op(op));
+            let Some((_, name)) = name else {
+                return Ok(l);
+            };
+            l = Ast::Binary(name.into(), Box::new(l), Box::new(self.add()?));
         }
-        Ok(l)
     }
     pub(super) fn add(&mut self) -> Result<Ast, Unsupported> {
         let mut l = self.mul()?;
