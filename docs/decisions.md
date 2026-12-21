@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -68,6 +68,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-54 | Compaction rules: a version is dropped only when a newer version or tombstone at or below the job's horizon shadows it; a delete or range tombstone at or below the horizon only in a bottom job, one whose inputs are every SST touching its range; the horizon is ≤ the GC horizon and never passes an unfolded commit, and commits at or below it are refused; the manifest edit replaces inputs in the current set and fails if one is gone; outputs are zstd, cut at database prefixes, decoded on a static context in managed scratch |
 | OQ-55 | Columnar in v1.x as a **derived replica of the bottom level**, per table (`pscale.columnar`, default off): one column SST per bottom SST, granules of 8,192 rows, lucene-rust's verified adaptive encodings and window statistics, merged at read with the row delta by key and timestamp; rows stay the system of record |
 | OQ-56 | The node's heap allocator is jemalloc (`tikv-jemallocator`), to be the node binary's global allocator when that binary lands (C code such as libpg_query stays on glibc's malloc); benchmarks of per-statement paths count allocations over it, so their numbers are the node's |
+| OQ-57 | The first server: `pscale-store` puts one group's engine and log node behind one mutex with waits as futures and the flush outside it; statements run on the I/O runtime's threads (64 MiB stacks) and hand the thread over when a scan is long; the catalog is ordinary rows versioned by commit timestamp, DML takes a shared and DDL an exclusive key lock per table; tables without a primary key get a hidden clock-ordered row id |
 | OQ-59 | **Volume mode** (v1.x, M9): a cell may keep all data on block volumes (EBS) with no object store. Each group's three applier seats hold a full copy, one per AZ, each built locally from logged jobs; the log is truncated only when every counted holder has the data. Per cell, fixed at formation; S3 or GCS stays the default |
 | OQ-60 | Volume-mode metadata: bucket manifests live in the owner group's log; ownership, group config, membership and wrapped keys are compare-and-swap registers in one Raft group per cell (9 voters for `az_plus_one`, 3 for `az`); losing it stops cell changes, not commits |
 | OQ-61 | Volume mode scales out like TiDB and OceanBase with ACID, distributed transactions and queries unchanged: buckets and seats move by copying inside an AZ, then OQ-2's handover with one register CAS; ownership is stored and corrected by a balancer; a database spreads by size as well as load |
@@ -1902,6 +1903,98 @@ lowers their price, it does not excuse them.
 **Reopen if:** a profile of a node under load shows the allocator above 10% of CPU, or its
 resident memory exceeds the budgets' reservations by more than 20%; or the FIPS boundary
 (OQ-42) comes to cover allocator code.
+
+### OQ-57: how the first server joins the parts
+
+**Question.** The wire is async, the executor is synchronous and pull-based, the transaction engine
+is sans-I/O and single-threaded, and the log needs `fdatasync`. What holds them together, where does
+a statement run, and how is the catalog stored and kept consistent with concurrent writers?
+
+**Decision**
+- **Store:** one mutex per group around the `Replica` and its log `Node`, held for one operation or
+  one chunk of a scan, never across I/O. `Step::Wait` becomes a future woken by `take_woken`. The log
+  writes to a `LogDisk` that stages them; the session whose commit starts a flush takes the staged
+  writes, writes and syncs them outside the mutex, and only then reports the node synced; commits that arrive
+  meanwhile share the next one (adaptive group commit, architecture §5.3), so there is no log
+  thread to hand off to.
+- **Where statements run:** on the I/O runtime's worker threads, whose stacks are `STACK_BYTES`. A
+  scan past its first chunk, a flush and a wait inside the executor tell the runtime to move its
+  other tasks to another thread (`block_in_place`). The separate executor pool of architecture §4
+  comes with morsel scheduling.
+- **Portals:** an executing query owns what it reads (plan, parameters, source) and its **view**: the
+  snapshot timestamp and the length of the transaction's write log when the statement began (what
+  Postgres's command id does). Every read of the run names that view, so a portal resumed after other
+  statements, or a statement scanning a table it writes, sees neither newer commits nor later writes
+  of its own. `ROLLBACK TO` closes the portals opened after the savepoint; an older one's view is a
+  prefix of what remains.
+- **Keys:** `db_id u64 | table_id u32 | index_id u32 | columns`, big-endian and order-preserving;
+  `index_id` 0 is the primary key, whose value is the executor's row value. An index entry of a
+  unique index with no NULL is keyed by its columns alone; any other also by the primary key.
+- **Row ids:** a table with no primary key has a hidden last `int8` column as its key, from the
+  group's hybrid clock: unique, rising, needing no stored counter, and in insertion order as
+  Postgres's heap is.
+- **Catalog:** ordinary rows under the database's own prefix: one per relation name (a second
+  creator of a name waits for the first, as on a unique key), table and index. Every DDL also writes
+  one version row, without a lock; the **version is that row's commit timestamp**, so it never
+  repeats and DDL on unrelated objects never conflicts. Name lookup reads the newest committed
+  catalog and the transaction's own changes at every isolation level, as Postgres's catalog
+  snapshots do. A transaction with uncommitted DDL uses a private catalog and no shared plan.
+- **Order of view, locks and catalog:** at READ COMMITTED a writing statement locks its table, then
+  the statement takes its view and reads the catalog version at that view in one step, waiting for a
+  DDL still committing below it; a version other than the plan's, or a wait after the view was taken,
+  plans again under a new view. At REPEATABLE READ and SERIALIZABLE the view is the transaction's and
+  the catalog the newest.
+- **Ids** come from an in-memory counter per database, advanced under the group's mutex, never
+  returned on rollback, and seeded after replay from the highest live or dropped id. `DROP TABLE`
+  replaces the table's row with a marker kept until the storage below has reclaimed its rows, and
+  the highest marker stays, so an id is never reused. `DROP INDEX` is refused for now: it must first
+  carry the index's predicate locks to the table, as `index_drop` does.
+- **DDL against writers:** a writing statement locks two keys of its table shared, its existence and
+  its shape. A table gone reports `42P01`, indexes added are maintained; it never fails with `40001`
+  for DDL. `CREATE INDEX` locks the shape exclusively, `DROP TABLE` both. These locks ignore the
+  snapshot and queue in arrival order, as `LockAcquire`'s wait mask does, so a stream of writers
+  cannot starve DDL; a transaction that already holds the key goes ahead of the queue, as in
+  `ProcSleep`, and the deadlock check follows the queue's edges.
+- **Derived writes:** index entries and catalog rows are written past the snapshot check: the base
+  row's lock and check, or the object lock, already decided the conflict.
+- **Building an index** reads the newest committed version of every row and the transaction's own
+  writes, after the shape lock is granted, never the snapshot. A plan uses an index only if the
+  index's commit is at or below its view, and never one that its own REPEATABLE READ or SERIALIZABLE
+  transaction built (Postgres's `indcheckxmin`).
+- **Unique keys:** an insert waits for an uncommitted writer of the key, not for a row locker, then
+  looks at the newest version, not the snapshot: `23505` if live, else it proceeds; at SERIALIZABLE
+  the SSI check comes first, as in Postgres.
+- **Following a changed row:** a READ COMMITTED waiter walks from the version its view saw, one commit
+  at a time: an update goes on at the same key, a move of the primary key at the new key from that
+  commit on, and a delete ends the walk even if the key is live again. Moves are kept in memory by
+  (old key, commit timestamp) until every transaction that began before them has ended, charged to
+  the memtable's cap. Postgres follows `t_ctid` the same way.
+- **No lock for readers:** ids are never reused and a drop removes no row at once, so a `SELECT` that
+  planned before the drop stays right.
+- **Keys at rest:** one local master key file per data directory, every database's key derived from
+  it, until the KMS hierarchy of [security](design/security.md) exists.
+
+**Evidence**
+- A thread hand-off costs two context switches, several microseconds, beside a point `SELECT`
+  whose whole Postgres backend cost is about 20 µs `[mem]`; `block_in_place` pays it only for long
+  work `[doc]`. AC-107 measures it.
+- Postgres takes the same shape: `AccessShare` conflicts only with `AccessExclusive`, `RowExclusive`
+  conflicts with `CREATE INDEX`'s `Share` (`lock.c`, `LockConflicts`), and each backend flushes the
+  log itself, others waiting on it (`XLogFlush`) `[src]`.
+- A pull-based tree borrows its plan and source, so a suspended portal needs either an owned run or a
+  thread per portal; a thread per portal pins one per idle cursor.
+
+**Not chosen**
+- *A log thread:* one more hand-off on every commit at low load; revisit with the pinned txlog
+  runtime.
+- *Relation locks for readers:* a lock per `SELECT` to give `DROP TABLE` a wait nobody relies on;
+  the difference (a drop does not wait for readers) is listed in the server part's spec.
+- *A stored, locked version row or id counter:* every DDL of a database would wait for every other
+  open one.
+- *A sequence for row ids:* a hot key per table.
+
+**Reopen if:** the mutex shows above 10% of CPU or caps 8-client throughput below Postgres's on the
+same cores; a slow client holds a thread; or the storage path cannot complete a read outside it.
 
 ### OQ-59: a cell on block volumes, without an object store
 

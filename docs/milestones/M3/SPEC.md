@@ -18,3 +18,4 @@ catalog's key layout: the executor part runs it once the SQL part defines it.
 | [wire](wire/SPEC.md) | Postgres wire protocol front end | `pscale-wire` |
 | [sql](sql/SPEC.md) | SQL parser, binder, planner and plan cache (OQ-52) | `pscale-sql` |
 | [exec](exec/SPEC.md) | Vectorized executor (OQ-53) | `pscale-exec` |
+| [server](server/SPEC.md) | First working single-node server (OQ-57) | `pscale-store`, `pscale-catalog`, `pscale-gateway`, `pscale-node` |
