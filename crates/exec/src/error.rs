@@ -58,6 +58,8 @@ pub enum SqlState {
     AdminShutdown,
     /// `XX001`: stored bytes that do not decode.
     DataCorrupted,
+    /// An error of the [`TableSource`](crate::ops::TableSource), with a code of its own.
+    Source(&'static str),
 }
 
 impl SqlState {
@@ -90,6 +92,7 @@ impl SqlState {
             SqlState::QueryCanceled => "57014",
             SqlState::AdminShutdown => "57P01",
             SqlState::DataCorrupted => "XX001",
+            SqlState::Source(code) => code,
         }
     }
 }
@@ -101,6 +104,10 @@ pub struct ExecError {
     pub state: SqlState,
     /// The primary message.
     pub message: String,
+    /// Postgres's detail line, if any.
+    pub detail: Option<Box<str>>,
+    /// Postgres's hint line, if any.
+    pub hint: Option<&'static str>,
 }
 
 impl ExecError {
@@ -109,7 +116,15 @@ impl ExecError {
         ExecError {
             state,
             message: message.into(),
+            detail: None,
+            hint: None,
         }
+    }
+
+    /// Adds Postgres's detail line.
+    pub fn with_detail(mut self, detail: impl Into<Box<str>>) -> ExecError {
+        self.detail = Some(detail.into());
+        self
     }
 
     /// `0A000` naming what is not supported.

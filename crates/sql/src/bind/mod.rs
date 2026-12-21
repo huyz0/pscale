@@ -5,6 +5,7 @@
 
 mod agg;
 mod call;
+mod clause;
 mod coerce;
 mod common;
 mod dml;
@@ -21,10 +22,11 @@ mod values;
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{Node, RawStmt};
 
-use crate::catalog::{Catalog, TableDef};
+use crate::catalog::{Catalog, ColumnDef, TableDef};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ColId, Expr, Rel};
 use crate::types::{SqlType, UNKNOWN, type_name};
+pub(crate) use clause::Clause;
 pub use names::Names;
 use std::sync::Arc;
 
@@ -155,58 +157,6 @@ pub(crate) struct Item {
     pub join: bool,
 }
 
-/// Where an aggregate may appear, for Postgres's messages.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Clause {
-    Select,
-    Where,
-    JoinOn,
-    Having,
-    GroupBy,
-    OrderBy,
-    Limit,
-    Offset,
-    Values,
-    Returning,
-    UpdateSet,
-    Filter,
-    Other,
-}
-
-impl Clause {
-    fn aggregate_error(self) -> Option<&'static str> {
-        Some(match self {
-            Clause::Where => "aggregate functions are not allowed in WHERE",
-            Clause::JoinOn => "aggregate functions are not allowed in JOIN conditions",
-            Clause::GroupBy => "aggregate functions are not allowed in GROUP BY",
-            Clause::Limit => "aggregate functions are not allowed in LIMIT",
-            Clause::Offset => "aggregate functions are not allowed in OFFSET",
-            Clause::Values => "aggregate functions are not allowed in VALUES",
-            Clause::Returning => "aggregate functions are not allowed in RETURNING",
-            Clause::UpdateSet => "aggregate functions are not allowed in UPDATE",
-            Clause::Filter => "aggregate functions are not allowed in FILTER",
-            Clause::Select | Clause::Having | Clause::OrderBy | Clause::Other => return None,
-        })
-    }
-
-    /// transformWindowFuncCall's refusal of a window function in this clause.
-    fn window_error(self) -> Option<&'static str> {
-        Some(match self {
-            Clause::Where => "window functions are not allowed in WHERE",
-            Clause::JoinOn => "window functions are not allowed in JOIN conditions",
-            Clause::GroupBy => "window functions are not allowed in GROUP BY",
-            Clause::Having => "window functions are not allowed in HAVING",
-            Clause::Limit => "window functions are not allowed in LIMIT",
-            Clause::Offset => "window functions are not allowed in OFFSET",
-            Clause::Values => "window functions are not allowed in VALUES",
-            Clause::Returning => "window functions are not allowed in RETURNING",
-            Clause::UpdateSet => "window functions are not allowed in UPDATE",
-            Clause::Filter => "window functions are not allowed in FILTER",
-            Clause::Select | Clause::OrderBy | Clause::Other => return None,
-        })
-    }
-}
-
 /// One query level's names and aggregates.
 #[derive(Debug, Default)]
 pub(crate) struct Scope {
@@ -265,23 +215,11 @@ pub fn bind(
     raw: &RawStmt,
     param_types: &[SqlType],
 ) -> SqlResult<Bound> {
-    let mut b = Binder {
-        catalog,
-        settings,
-        sql,
-        next_col: 0,
-        params: param_types
-            .iter()
-            .map(|t| (t.oid != 0).then_some(*t))
-            .collect(),
-        scopes: Vec::new(),
-        clause: Clause::Other,
-        names: Names::default(),
-        depth: 0,
-        pending: None,
-        window_calls: Vec::new(),
-        pinned: std::cell::RefCell::default(),
-    };
+    let mut b = Binder::new(catalog, settings, sql);
+    b.params = param_types
+        .iter()
+        .map(|t| (t.oid != 0).then_some(*t))
+        .collect();
     let node = raw
         .stmt
         .as_deref()
@@ -313,6 +251,32 @@ pub fn bind(
     })
 }
 
+/// Binds the `DEFAULT` that `CREATE TABLE` gives `column`, where `sql` holds it, as
+/// `cookDefault` does.
+pub(crate) fn bind_default(sql: &str, default: &Node, column: &ColumnDef) -> SqlResult<Expr> {
+    let (catalog, settings) = (crate::MemCatalog::new(), Settings::default());
+    let mut b = Binder::new(&catalog, &settings, sql);
+    b.clause = Clause::Default;
+    let e = b.expr(default)?;
+    let from = e.ty().oid;
+    let e = b.assign(e, column.ty, &column.name, -1).map_err(|e| {
+        if e.code != SqlState::DATATYPE_MISMATCH {
+            return e;
+        }
+        SqlError::new(
+            SqlState::DATATYPE_MISMATCH,
+            format!(
+                "column \"{}\" is of type {} but default expression is of type {}",
+                column.name,
+                type_name(column.ty.oid),
+                type_name(from)
+            ),
+        )
+        .with_hint("You will need to rewrite or cast the expression.")
+    })?;
+    b.pending.map_or(Ok(e), Err)
+}
+
 /// Postgres's command tag for a statement kind the binder does not take (`cmdtaglist.h`).
 fn statement_name(node: &N) -> &'static str {
     match node {
@@ -337,6 +301,25 @@ fn statement_name(node: &N) -> &'static str {
         N::LockStmt(_) => "LOCK TABLE",
         N::VacuumStmt(_) => "VACUUM",
         _ => "this statement",
+    }
+}
+
+impl<'a> Binder<'a> {
+    fn new(catalog: &'a dyn Catalog, settings: &'a Settings, sql: &'a str) -> Self {
+        Binder {
+            catalog,
+            settings,
+            sql,
+            next_col: 0,
+            params: Vec::new(),
+            scopes: Vec::new(),
+            clause: Clause::Other,
+            names: Names::default(),
+            depth: 0,
+            pending: None,
+            window_calls: Vec::new(),
+            pinned: std::cell::RefCell::default(),
+        }
     }
 }
 

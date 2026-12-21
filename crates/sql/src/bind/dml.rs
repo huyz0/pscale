@@ -43,6 +43,7 @@ impl Binder<'_> {
                 .columns
                 .iter()
                 .zip(ids)
+                .filter(|(c, _)| !c.is_hidden())
                 .map(|(c, id)| ScopeCol {
                     name: c.name.clone(),
                     id: *id,
@@ -141,7 +142,11 @@ impl Binder<'_> {
         }
         let explicit = !columns.is_empty();
         if !explicit {
-            columns = (0..table.columns.len()).map(|i| (i, -1)).collect();
+            let shown = |i: &usize| !table.columns[*i].is_hidden();
+            columns = (0..table.columns.len())
+                .filter(shown)
+                .map(|i| (i, -1))
+                .collect();
         }
         // The source rows, each a list of expressions (with DEFAULT markers) or a query.
         let source_node = s.select_stmt.as_deref().and_then(inner);

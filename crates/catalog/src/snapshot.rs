@@ -1,0 +1,204 @@
+//! The catalog as of one version.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use pscale_exec::plan::TableRef;
+use pscale_sql::plan::table_ref;
+use pscale_sql::types::SqlType;
+use pscale_sql::{Catalog, ColumnDef, IndexDef, TableDef};
+use pscale_store::Txn;
+
+use crate::Error;
+use crate::stored::{At, COLUMNS, Cursor, INDEXES, TABLES, corrupt};
+
+/// A table with what the planner need not know.
+#[derive(Debug)]
+pub struct Table {
+    /// What plans are made from: without the indexes that the reader's snapshot is older than.
+    pub def: Arc<TableDef>,
+    /// Its columns and key, for the executor and for encoding rows.
+    pub rows: TableRef,
+    /// The name of its primary key, unless it is keyed by the hidden row id.
+    pub primary_key_name: Option<String>,
+    /// The id of its primary key, likewise.
+    pub primary_key_id: Option<u32>,
+    /// Every index, all of which a writer keeps up to date.
+    pub indexes: Vec<IndexDef>,
+}
+
+impl Table {
+    /// Whether its key is the hidden row id, its last column.
+    pub fn has_row_id(&self) -> bool {
+        self.primary_key_name.is_none()
+    }
+}
+
+/// Every table of a database as of one version.
+#[derive(Debug, Default)]
+pub struct Snapshot {
+    version: u64,
+    names: BTreeMap<String, BTreeMap<String, Arc<Table>>>,
+    ids: BTreeMap<u32, Arc<Table>>,
+}
+
+impl Snapshot {
+    /// The table `name` in `schema`.
+    pub fn find(&self, schema: &str, name: &str) -> Option<&Arc<Table>> {
+        self.names.get(schema)?.get(name)
+    }
+
+    /// The table with this id.
+    pub fn by_id(&self, id: u32) -> Option<&Arc<Table>> {
+        self.ids.get(&id)
+    }
+
+    /// Its tables, by id.
+    pub fn tables(&self) -> impl Iterator<Item = &Arc<Table>> {
+        self.ids.values()
+    }
+
+    /// Table `id` alone.
+    pub(crate) fn into_table(mut self, id: u32) -> Option<Table> {
+        self.names.clear();
+        Arc::into_inner(self.ids.remove(&id)?)
+    }
+
+    fn insert(&mut self, t: Arc<Table>) {
+        let schema = self.names.entry(t.def.schema.clone()).or_default();
+        schema.insert(t.def.name.clone(), Arc::clone(&t));
+        self.ids.insert(t.def.id, t);
+    }
+
+    /// The same catalog under `version`, its planner not told of the indexes that `hidden`
+    /// picks by table and id.
+    pub(crate) fn hiding(
+        &self,
+        version: u64,
+        mut hidden: impl FnMut(u32, u32) -> Result<bool, Error>,
+    ) -> Result<Snapshot, Error> {
+        let mut out = Snapshot {
+            version,
+            ..Snapshot::default()
+        };
+        for t in self.tables() {
+            let mut shown = Vec::with_capacity(t.indexes.len());
+            for i in &t.indexes {
+                if !hidden(t.def.id, i.id)? {
+                    shown.push(i.clone());
+                }
+            }
+            out.insert(if shown.len() == t.indexes.len() {
+                Arc::clone(t)
+            } else {
+                Arc::new(Table {
+                    def: Arc::new(TableDef {
+                        indexes: shown,
+                        ..(*t.def).clone()
+                    }),
+                    rows: t.rows.clone(),
+                    primary_key_name: t.primary_key_name.clone(),
+                    primary_key_id: t.primary_key_id,
+                    indexes: t.indexes.clone(),
+                })
+            });
+        }
+        Ok(out)
+    }
+
+    /// Reads the catalog of `db` as `at` sees it, or table `only` of it.
+    pub(crate) async fn load(
+        txn: &Txn,
+        db: u64,
+        at: At,
+        only: Option<u32>,
+        version: u64,
+    ) -> Result<Self, Error> {
+        let mut columns: BTreeMap<u32, Vec<ColumnDef>> = BTreeMap::new();
+        for row in COLUMNS.all(txn, db, at, only).await?.iter() {
+            let mut c = Cursor::new(row);
+            let of = columns.entry(c.id()?).or_default();
+            if usize::try_from(c.int()?) != Ok(of.len()) {
+                return Err(corrupt());
+            }
+            of.push(ColumnDef {
+                name: c.text()?.into(),
+                ty: SqlType::with_typmod(c.id()?, c.int()?),
+                not_null: c.flag()?,
+                default: c.text_or_null()?,
+                stats: None,
+            });
+        }
+        let mut indexes: BTreeMap<u32, Vec<IndexDef>> = BTreeMap::new();
+        for row in INDEXES.all(txn, db, at, only).await?.iter() {
+            let mut c = Cursor::new(row);
+            let table = c.id()?;
+            let width = columns.get(&table).map_or(0, Vec::len);
+            indexes.entry(table).or_default().push(IndexDef {
+                id: c.id()?,
+                name: c.text()?,
+                unique: c.flag()?,
+                columns: {
+                    c.flag()?;
+                    c.ordinals(width)?
+                },
+            });
+        }
+        let mut out = Snapshot {
+            version,
+            ..Snapshot::default()
+        };
+        for row in TABLES.all(txn, db, at, only).await?.iter() {
+            let mut c = Cursor::new(row);
+            let id = c.id()?;
+            if c.flag()? {
+                continue;
+            }
+            let (schema, name) = (c.text()?, c.text()?);
+            let width = usize::try_from(c.int()?).map_err(|_| corrupt())?;
+            let (primary_key_id, primary_key_name) = (c.id_or_null()?, c.text_or_null()?);
+            let columns = columns.remove(&id).unwrap_or_default();
+            if columns.len() != width || primary_key_id.is_some() != primary_key_name.is_some() {
+                return Err(corrupt());
+            }
+            let primary_key = Some(c.ordinals(columns.len())?);
+            let indexes = indexes.remove(&id).unwrap_or_default();
+            let def = TableDef {
+                id,
+                schema,
+                name,
+                columns,
+                primary_key,
+                indexes: indexes.clone(),
+                rows: None,
+            };
+            out.insert(Arc::new(Table {
+                rows: table_ref(&def)?,
+                def: Arc::new(def),
+                primary_key_name,
+                primary_key_id,
+                indexes,
+            }));
+        }
+        // What is left belongs to no table.
+        if columns.is_empty() && indexes.is_empty() {
+            Ok(out)
+        } else {
+            Err(corrupt())
+        }
+    }
+}
+
+impl Catalog for Snapshot {
+    fn version(&self) -> u64 {
+        self.version
+    }
+
+    fn table(&self, schema: &str, name: &str) -> Option<Arc<TableDef>> {
+        self.find(schema, name).map(|t| Arc::clone(&t.def))
+    }
+
+    fn schema_exists(&self, schema: &str) -> bool {
+        matches!(schema, "public" | "pg_catalog")
+    }
+}

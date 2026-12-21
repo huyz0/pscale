@@ -239,3 +239,28 @@ fn numerics_that_share_no_scale_compare_exactly() {
     assert_eq!(numeric::cmp(n(-whole, 0), n(1, 38)), Less);
     assert_eq!(numeric::cmp(n(1, 38), n(-whole, 0)), Greater);
 }
+
+#[test]
+fn a_numeric_past_its_precision_says_what_fits() {
+    let detail = |v: &str, p, s| {
+        let n = crate::scalar::numeric::parse(v).expect(v);
+        let e = crate::scalar::numeric::apply_typmod(n, p, s).expect_err(v);
+        assert_eq!(
+            (e.state.code(), &*e.message),
+            ("22003", "numeric field overflow")
+        );
+        e.detail.expect("a detail")
+    };
+    assert_eq!(
+        &*detail("12345.6", 6, 2),
+        "A field with precision 6, scale 2 must round to an absolute value less than 10^4."
+    );
+    assert_eq!(
+        &*detail("1", 2, 2),
+        "A field with precision 2, scale 2 must round to an absolute value less than 1."
+    );
+    assert_eq!(
+        &*detail("-Infinity", 6, 2),
+        "A field with precision 6, scale 2 cannot hold an infinite value."
+    );
+}

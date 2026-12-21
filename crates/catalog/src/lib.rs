@@ -1,0 +1,26 @@
+//! What a database's tables are and where their rows live.
+//!
+//! - [`key`]: the order-preserving encoding of rows and index entries, and [`entry`], which
+//!   builds a row's own keys with it.
+//! - [`Database`]: the catalog stored as ordinary rows under the database's prefix, read as a
+//!   [`Snapshot`] at a view and cached by version, and the definitions that change it.
+//! - [`Directory`]: the databases of a group.
+//!
+//! Design: decision OQ-57.
+
+mod database;
+mod define;
+mod directory;
+pub mod entry;
+mod error;
+pub mod key;
+mod names;
+mod remove;
+mod snapshot;
+mod stored;
+
+pub use database::{Database, TxnCatalog};
+pub use define::{Notice, key_text};
+pub use directory::Directory;
+pub use error::{Error, Violation};
+pub use snapshot::{Snapshot, Table};

@@ -23,6 +23,14 @@ pub struct ColumnDef {
     pub stats: Option<ColumnStats>,
 }
 
+impl ColumnDef {
+    /// Whether no statement can name it: the row id that is the key of a table without a
+    /// primary key. Its name is empty, which no identifier is.
+    pub fn is_hidden(&self) -> bool {
+        self.name.is_empty()
+    }
+}
+
 /// Per-column statistics in Postgres's terms (`pg_statistic`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ColumnStats {

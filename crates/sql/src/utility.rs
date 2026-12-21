@@ -1,0 +1,291 @@
+//! The commands that are not planned: transactions, settings and definitions, as typed values.
+//!
+//! [`text_of`] finds the statements of a simple query's text and [`utility`] reads one. What a
+//! command does is its runner's business; what its text alone decides (a wrong modifier, a
+//! column named twice) is refused here with Postgres's error.
+
+mod default;
+mod define;
+mod index;
+
+use pg_query::protobuf::node::Node as N;
+use pg_query::protobuf::{
+    DefElem, DiscardMode, Node, RawStmt, TransactionStmt, TransactionStmtKind, VariableSetKind,
+    VariableSetStmt, a_const,
+};
+
+pub use define::{CreateTable, KeyDef, NewTable, TableName, is_system_column, on_system_column};
+pub use index::{CreateIndex, DropTable};
+
+use crate::bind::{inner, string};
+use crate::error::{SqlError, SqlResult, SqlState};
+
+/// The isolation levels `SET TRANSACTION` names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Level {
+    /// Run as `READ COMMITTED`, as Postgres does.
+    ReadUncommitted,
+    /// `READ COMMITTED`.
+    ReadCommitted,
+    /// `REPEATABLE READ`.
+    RepeatableRead,
+    /// `SERIALIZABLE`.
+    Serializable,
+}
+
+/// One transaction mode, in the order written: a later one of the same kind wins.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// `ISOLATION LEVEL ...`.
+    Isolation(Level),
+    /// `READ ONLY` or `READ WRITE`.
+    ReadOnly(bool),
+    /// `[NOT] DEFERRABLE`.
+    Deferrable(bool),
+}
+
+/// A value of a `SET` list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SetValue {
+    /// A string or a bare word.
+    Text(String),
+    /// A number, as written.
+    Number(String),
+}
+
+impl SetValue {
+    /// Its text.
+    pub fn as_str(&self) -> &str {
+        match self {
+            SetValue::Text(s) | SetValue::Number(s) => s,
+        }
+    }
+}
+
+/// A command the planner does not take.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Utility {
+    /// `BEGIN` or `START TRANSACTION`; `start` is the latter, which only its tag tells apart.
+    Begin {
+        /// Written `START TRANSACTION`.
+        start: bool,
+        /// The modes.
+        modes: Vec<Mode>,
+    },
+    /// `COMMIT` or `END`.
+    Commit {
+        /// `AND CHAIN`.
+        chain: bool,
+    },
+    /// `ROLLBACK` or `ABORT`.
+    Rollback {
+        /// `AND CHAIN`.
+        chain: bool,
+    },
+    /// `SAVEPOINT name`.
+    Savepoint(String),
+    /// `RELEASE [SAVEPOINT] name`.
+    Release(String),
+    /// `ROLLBACK TO [SAVEPOINT] name`.
+    RollbackTo(String),
+    /// `SET [LOCAL] TRANSACTION modes`.
+    SetTransaction(Vec<Mode>),
+    /// `SET SESSION CHARACTERISTICS AS TRANSACTION modes`.
+    SetCharacteristics(Vec<Mode>),
+    /// `SET [LOCAL] name = values`.
+    Set {
+        /// The setting, as written.
+        name: String,
+        /// Its values; empty for `DEFAULT`.
+        values: Vec<SetValue>,
+        /// `LOCAL`.
+        local: bool,
+    },
+    /// `RESET name`.
+    Reset(String),
+    /// `RESET ALL`.
+    ResetAll,
+    /// `SHOW name`; `SHOW ALL` has the name `all`.
+    Show(String),
+    /// `DISCARD ALL`.
+    DiscardAll,
+    /// `DISCARD PLANS`, `SEQUENCES` or `TEMP`, by its tag.
+    Discard(&'static str),
+    /// `CREATE TABLE`.
+    CreateTable(Box<CreateTable>),
+    /// `CREATE INDEX`.
+    CreateIndex(Box<CreateIndex>),
+    /// `DROP TABLE`.
+    DropTable(DropTable),
+    /// `CREATE DATABASE name`.
+    CreateDatabase(String),
+}
+
+impl Utility {
+    /// The command tag Postgres answers when it succeeds; a failed `COMMIT` answers `ROLLBACK`.
+    pub fn tag(&self) -> &'static str {
+        match self {
+            Utility::Begin { start: false, .. } => "BEGIN",
+            Utility::Begin { start: true, .. } => "START TRANSACTION",
+            Utility::Commit { .. } => "COMMIT",
+            Utility::Rollback { .. } | Utility::RollbackTo(_) => "ROLLBACK",
+            Utility::Savepoint(_) => "SAVEPOINT",
+            Utility::Release(_) => "RELEASE",
+            Utility::SetTransaction(_) | Utility::SetCharacteristics(_) | Utility::Set { .. } => {
+                "SET"
+            }
+            Utility::Reset(_) | Utility::ResetAll => "RESET",
+            Utility::Show(_) => "SHOW",
+            Utility::DiscardAll => "DISCARD ALL",
+            Utility::Discard(tag) => tag,
+            Utility::CreateTable(_) => "CREATE TABLE",
+            Utility::CreateIndex(_) => "CREATE INDEX",
+            Utility::DropTable(_) => "DROP TABLE",
+            Utility::CreateDatabase(_) => "CREATE DATABASE",
+        }
+    }
+
+    /// Whether it may run in a transaction that has failed: only its end, or a return to a
+    /// savepoint (`IsTransactionExitStmt`).
+    pub fn ends_failed_block(&self) -> bool {
+        matches!(
+            self,
+            Utility::Commit { .. } | Utility::Rollback { .. } | Utility::RollbackTo(_)
+        )
+    }
+}
+
+/// The text of a statement within `sql`, as the grammar bounded it.
+pub fn text_of<'a>(sql: &'a str, raw: &RawStmt) -> &'a str {
+    let start = usize::try_from(raw.stmt_location).unwrap_or(0);
+    let end = match usize::try_from(raw.stmt_len) {
+        Ok(n) if n > 0 => start + n,
+        _ => sql.len(),
+    };
+    sql.get(start..end).unwrap_or(sql)
+}
+
+/// The command `raw` is, or `None` if the binder takes it or refuses it. `sql` is the text it
+/// was parsed from, for the positions in errors.
+pub fn utility(raw: &RawStmt, sql: &str) -> SqlResult<Option<Utility>> {
+    let Some(node) = raw.stmt.as_deref().and_then(inner) else {
+        return Ok(None);
+    };
+    Ok(Some(match node {
+        N::TransactionStmt(t) => transaction(t)?,
+        N::VariableSetStmt(s) => set(s)?,
+        N::VariableShowStmt(s) => Utility::Show(s.name.clone()),
+        N::DiscardStmt(d) => match DiscardMode::try_from(d.target) {
+            Ok(DiscardMode::DiscardPlans) => Utility::Discard("DISCARD PLANS"),
+            Ok(DiscardMode::DiscardSequences) => Utility::Discard("DISCARD SEQUENCES"),
+            Ok(DiscardMode::DiscardTemp) => Utility::Discard("DISCARD TEMP"),
+            _ => Utility::DiscardAll,
+        },
+        N::CreateStmt(c) => Utility::CreateTable(Box::new(define::create_table(c, sql)?)),
+        N::IndexStmt(i) => Utility::CreateIndex(Box::new(index::create_index(sql, i)?)),
+        N::DropStmt(d) => Utility::DropTable(index::drop_table(d)?),
+        N::CreatedbStmt(c) => {
+            if !c.options.is_empty() {
+                return Err(SqlError::unsupported("CREATE DATABASE with options"));
+            }
+            Utility::CreateDatabase(c.dbname.clone())
+        }
+        _ => return Ok(None),
+    }))
+}
+
+fn transaction(t: &TransactionStmt) -> SqlResult<Utility> {
+    use TransactionStmtKind as K;
+    let name = || t.savepoint_name.clone();
+    Ok(match K::try_from(t.kind) {
+        Ok(k @ (K::TransStmtBegin | K::TransStmtStart)) => Utility::Begin {
+            start: k == K::TransStmtStart,
+            modes: modes(&t.options)?,
+        },
+        Ok(K::TransStmtCommit) => Utility::Commit { chain: t.chain },
+        Ok(K::TransStmtRollback) => Utility::Rollback { chain: t.chain },
+        Ok(K::TransStmtSavepoint) => Utility::Savepoint(name()),
+        Ok(K::TransStmtRelease) => Utility::Release(name()),
+        Ok(K::TransStmtRollbackTo) => Utility::RollbackTo(name()),
+        _ => return Err(SqlError::unsupported("two-phase commit")),
+    })
+}
+
+/// A constant's value in a `SET` list or an option.
+fn constant(n: &Node) -> Option<SetValue> {
+    let N::AConst(c) = inner(n)? else {
+        return string(n).map(|s| SetValue::Text(s.to_string()));
+    };
+    Some(match c.val.as_ref()? {
+        a_const::Val::Ival(i) => SetValue::Number(i.ival.to_string()),
+        a_const::Val::Fval(f) => SetValue::Number(f.fval.clone()),
+        a_const::Val::Sval(s) => SetValue::Text(s.sval.clone()),
+        a_const::Val::Boolval(b) => SetValue::Text(b.boolval.to_string()),
+        a_const::Val::Bsval(_) => return None,
+    })
+}
+
+/// The modes of a `BEGIN` or a `SET TRANSACTION`, which the grammar gives as options.
+fn modes(options: &[Node]) -> SqlResult<Vec<Mode>> {
+    let one = |d: &DefElem| {
+        let v = d.arg.as_deref().and_then(constant);
+        let v = v.as_ref().map_or("", SetValue::as_str);
+        Some(match d.defname.as_str() {
+            "transaction_isolation" => Mode::Isolation(match v {
+                "read uncommitted" => Level::ReadUncommitted,
+                "read committed" => Level::ReadCommitted,
+                "repeatable read" => Level::RepeatableRead,
+                "serializable" => Level::Serializable,
+                _ => return None,
+            }),
+            "transaction_read_only" => Mode::ReadOnly(v != "0"),
+            "transaction_deferrable" => Mode::Deferrable(v != "0"),
+            _ => return None,
+        })
+    };
+    options
+        .iter()
+        .map(|n| match inner(n) {
+            Some(N::DefElem(d)) => one(d),
+            _ => None,
+        })
+        .map(|m| m.ok_or_else(|| SqlError::unsupported("this transaction mode")))
+        .collect()
+}
+
+fn set(s: &VariableSetStmt) -> SqlResult<Utility> {
+    use VariableSetKind as K;
+    let name = s.name.clone();
+    Ok(match K::try_from(s.kind) {
+        Ok(K::VarSetValue) => Utility::Set {
+            values: s
+                .args
+                .iter()
+                .map(|a| constant(a).ok_or_else(|| SqlError::unsupported("this SET value")))
+                .collect::<SqlResult<_>>()?,
+            name,
+            local: s.is_local,
+        },
+        Ok(K::VarSetDefault) => Utility::Set {
+            name,
+            values: Vec::new(),
+            local: s.is_local,
+        },
+        Ok(K::VarSetMulti) => match name.as_str() {
+            "TRANSACTION" => Utility::SetTransaction(modes(&s.args)?),
+            "SESSION CHARACTERISTICS" => Utility::SetCharacteristics(modes(&s.args)?),
+            _ => return Err(SqlError::unsupported("SET TRANSACTION SNAPSHOT")),
+        },
+        Ok(K::VarReset) => Utility::Reset(name),
+        Ok(K::VarResetAll) => Utility::ResetAll,
+        _ => return Err(SqlError::unsupported("SET ... FROM CURRENT")),
+    })
+}
+
+/// `42601` as Postgres raises it past the grammar.
+fn syntax(message: impl Into<String>, sql: &str, location: i32) -> SqlError {
+    SqlError::at(SqlState::SYNTAX_ERROR, message, sql, location)
+}
+
+#[cfg(test)]
+mod tests;
