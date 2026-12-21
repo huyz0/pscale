@@ -194,17 +194,12 @@ impl Raft {
         if self.now < self.read_blocked_until {
             return;
         }
-        let mut i = 0;
-        while i < self.reads_pending.len() {
-            if self.reads_pending[i].ctx <= q {
-                let r = self.reads_pending.remove(i);
-                self.out_reads.push(ReadState {
-                    id: r.id,
-                    index: r.index,
-                });
-            } else {
-                i += 1;
-            }
-        }
+        // Reads are queued in heartbeat order, so the confirmed ones are a prefix.
+        let n = self.reads_pending.partition_point(|r| r.ctx <= q);
+        self.out_reads
+            .extend(self.reads_pending.drain(..n).map(|r| ReadState {
+                id: r.id,
+                index: r.index,
+            }));
     }
 }

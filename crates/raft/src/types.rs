@@ -349,3 +349,14 @@ pub struct ReadState {
     /// Serve once applied reaches this.
     pub index: Index,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::min_recoverers;
+
+    #[test]
+    fn a_recovery_needs_a_majority_and_never_fewer_than_three() {
+        let got: Vec<usize> = (2..=9).map(min_recoverers).collect();
+        assert_eq!(got, [3, 3, 3, 3, 3, 4, 4, 5]);
+    }
+}

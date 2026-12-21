@@ -360,3 +360,62 @@ fn a_restarted_voter_does_not_break_the_lease_it_acknowledged() {
         }
     }
 }
+
+#[test]
+fn a_late_ack_extends_the_lease_from_the_heartbeat_it_answers_not_a_later_one() {
+    let mut c = Cluster::new(3, 14, Faults::none());
+    let l = c.elect();
+    c.quiesce();
+    let lease = common::default_cfg(l).lease_ticks;
+    // Heartbeat one goes out; the followers' answers are held back.
+    c.raft_mut(l).read_index(1).unwrap();
+    c.flush_ready();
+    let first = c.raft(l).now();
+    let beats: Vec<_> = std::mem::take(&mut c.net);
+    for m in beats {
+        c.net.push(m);
+        c.deliver(0);
+    }
+    settle_writes(&mut c);
+    let held: Vec<_> = std::mem::take(&mut c.net);
+    assert!(!held.is_empty(), "the followers answered");
+    // Heartbeat two goes out three ticks later and is lost.
+    for _ in 0..3 {
+        c.raft_mut(l).tick();
+    }
+    c.raft_mut(l).read_index(2).unwrap();
+    c.flush_ready();
+    c.net.clear();
+    // The answers to heartbeat one arrive now: the lease runs from heartbeat one.
+    for m in held {
+        c.net.push(m);
+        c.deliver(0);
+    }
+    c.flush_ready();
+    c.net.clear();
+    for o in (1..=3).filter(|&n| n != l) {
+        c.cut.insert((l, o));
+        c.cut.insert((o, l));
+    }
+    assert!(c.raft(l).has_lease());
+    while c.raft(l).now() < first + lease - 1 {
+        c.raft_mut(l).tick();
+        c.quiesce();
+    }
+    assert!(c.raft(l).has_lease());
+    c.raft_mut(l).tick();
+    assert!(
+        !c.raft(l).has_lease(),
+        "the lease ends lease_ticks after heartbeat one was sent"
+    );
+}
+
+/// Completes every pending write, without delivering anything.
+fn settle_writes(c: &mut Cluster) {
+    for _ in 0..10 {
+        c.flush_ready();
+        for id in 1..=3 {
+            while c.durable(id) {}
+        }
+    }
+}
