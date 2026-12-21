@@ -332,8 +332,8 @@ fn assignment_to_a_length_limited_string_raises_or_drops_spaces() {
     )
     .expect("fits");
     root("insert into s select v from s", PlanSettings::default()).expect("same type");
-    let e = root("update s set v = v || 'x'", PlanSettings::default()).expect_err("0A000");
-    assert_eq!(e.code.as_str(), "0A000", "{e:?}");
+    root("update s set v = v || 'x'", PlanSettings::default())
+        .expect("a computed value is checked when it is assigned");
 }
 
 /// A small deterministic generator for the join-order checks.

@@ -54,6 +54,8 @@ pub fn run(q: &Query, tables: &mut Tables, params: &[Datum]) -> Result<Vec<Vec<D
             let env = Env {
                 params,
                 init: &init,
+                date_style: Default::default(),
+                now: None,
             };
             match v {
                 InitValue::Expr(e) => eval_row(e, &[], &env).map_err(Failure::from)?,
@@ -78,6 +80,8 @@ pub fn run(q: &Query, tables: &mut Tables, params: &[Datum]) -> Result<Vec<Vec<D
     let env = Env {
         params,
         init: &init,
+        date_style: Default::default(),
+        now: None,
     };
     Eval { env, tables }.node(&q.root)
 }

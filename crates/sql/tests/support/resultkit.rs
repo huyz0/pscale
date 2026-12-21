@@ -20,7 +20,7 @@ pub fn text(rows: &[Vec<Datum>]) -> Vec<TextRow> {
                 .map(|d| {
                     (!d.is_null()).then(|| {
                         let mut s = String::new();
-                        ops::output(d, &mut s);
+                        ops::output(d, Default::default(), &mut s);
                         s
                     })
                 })

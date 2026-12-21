@@ -5,7 +5,7 @@
 use pscale_exec::expr::{AggFunc, BinaryOp, Expr as X, Func, UnaryOp};
 use pscale_exec::types::{Datum, SqlType as XType, TypeKind};
 
-use crate::error::{SqlError, SqlResult, SqlState};
+use crate::error::{SqlError, SqlResult};
 use crate::ir::{BoolTest, CastKind, ColId, Expr, Value};
 use crate::pgcat::pg;
 use crate::types::{self, Oid, SqlType};
@@ -63,7 +63,7 @@ impl Lowerer<'_> {
                     // join column of differing typmods does, shows in the plan's types.
                     CastKind::Relabel if arg.ty() == *t => a,
                     CastKind::Relabel if arg.ty().oid == t.oid => a.cast(ty(*t)?),
-                    CastKind::Typmod { explicit: false } => assign_string(a, ty(*t)?)?,
+                    CastKind::Typmod { explicit: false } => a.assign_cast(ty(*t)?),
                     _ => a.cast(ty(*t)?),
                 }
             }
@@ -237,34 +237,6 @@ impl Lowerer<'_> {
 /// `22001` when the value is longer than the limit unless the excess is all spaces, which
 /// assignment drops; the executor's cast only truncates, so a constant is checked here and any
 /// other value is refused until the executor has an assignment cast.
-fn assign_string(a: X, to: XType) -> SqlResult<X> {
-    let Some(n) = to.max_chars() else {
-        return Ok(a.cast(to));
-    };
-    let mut constant = true;
-    a.visit(&mut |x| {
-        constant &= !matches!(x, X::Column(_) | X::Param { .. } | X::InitRef { .. });
-    });
-    if !constant {
-        return Err(SqlError::unsupported(&format!(
-            "assignment of a computed value to {to} in the executor"
-        )));
-    }
-    if let X::Literal {
-        value: Datum::Text(s),
-        ..
-    } = a.lower_in_lists().fold(&[]).map_err(from_exec)?
-        && let Some((at, _)) = s.char_indices().nth(usize::try_from(n).unwrap_or(0))
-        && s[at..].chars().any(|c| c != ' ')
-    {
-        return Err(SqlError::new(
-            SqlState::STRING_DATA_RIGHT_TRUNCATION,
-            format!("value too long for type {to}"),
-        ));
-    }
-    Ok(a.cast(to))
-}
-
 pub(crate) fn agg_func(name: &str, star: bool) -> SqlResult<AggFunc> {
     Ok(match name {
         "count" if star => AggFunc::CountStar,

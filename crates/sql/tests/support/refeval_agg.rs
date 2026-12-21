@@ -104,7 +104,7 @@ impl Eval<'_, '_> {
                 if a.func == AggFunc::Avg && acc_ty == SqlType::FLOAT8 {
                     let mut sq = 0.0_f64;
                     for v in &vals {
-                        let Datum::Float8(x) = ops::cast(v, acc_ty)? else {
+                        let Datum::Float8(x) = ops::cast(v, acc_ty, &self.env)? else {
                             unreachable!("cast to float8")
                         };
                         let next = sq + x * x;
@@ -114,9 +114,9 @@ impl Eval<'_, '_> {
                         sq = next;
                     }
                 }
-                let mut sum = ops::cast(&vals[0], acc_ty)?;
+                let mut sum = ops::cast(&vals[0], acc_ty, &self.env)?;
                 for v in &vals[1..] {
-                    sum = ops::binary(BinaryOp::Add, &sum, &ops::cast(v, acc_ty)?)?;
+                    sum = ops::binary(BinaryOp::Add, &sum, &ops::cast(v, acc_ty, &self.env)?)?;
                 }
                 if a.func == AggFunc::Sum {
                     sum
@@ -124,7 +124,7 @@ impl Eval<'_, '_> {
                     let n = vals.len() as i64;
                     match sum {
                         Datum::Numeric(s) => {
-                            let c = ops::cast(&Datum::Int8(n), SqlType::NUMERIC)?;
+                            let c = ops::cast(&Datum::Int8(n), SqlType::NUMERIC, &self.env)?;
                             let Datum::Numeric(c) = c else { unreachable!() };
                             Datum::Numeric(numeric::div(s, c)?)
                         }

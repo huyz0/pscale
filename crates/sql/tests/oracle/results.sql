@@ -1230,3 +1230,11 @@ select a from t where a not in (select count(*) from u group by y)
 select a from t where 1 / (b - 10) > 0 and a <> 1 and a <> 3 and a <> 7
 --# rows
 select a from t where b - 10 <> 0 and 100 / (b - 10) > 1 and a <> 7
+--# rows after=s
+update s set v = v || 'xxxx' where k = 1 returning k, v
+--# rows after=s
+update s set v = v || 'x         ' returning k, v
+--# rows after=s
+insert into s (k, v) select a, c || '         ' from t where a < 4 returning k, v
+--# rows after=s
+insert into s (k, v) select a, c || 'xxxxxxxxxx' from t where a < 3 returning k, v

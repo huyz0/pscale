@@ -174,6 +174,8 @@ fn run_exec(q: &Query, tables: &Tables) -> Result<Vec<Vec<Datum>>, Failure> {
         let env = Env {
             params: &[],
             init: &init,
+            date_style: Default::default(),
+            now: None,
         };
         let d = match v {
             InitValue::Expr(e) => eval_row(e, &[], &env)?,
@@ -200,6 +202,8 @@ fn run_exec(q: &Query, tables: &Tables) -> Result<Vec<Vec<Datum>>, Failure> {
         env: Env {
             params: &[],
             init: &init,
+            date_style: Default::default(),
+            now: None,
         },
         source: &src,
     };

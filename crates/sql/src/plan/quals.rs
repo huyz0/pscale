@@ -41,7 +41,7 @@ fn cost(e: &X) -> u64 {
 /// Calls `f` on each direct sub-expression of `e`.
 fn children(e: &X, f: &mut impl FnMut(&X)) {
     match e {
-        X::Unary { arg, .. } | X::Cast { arg, .. } => f(arg),
+        X::Unary { arg, .. } | X::Cast { arg, .. } | X::AssignCast { arg, .. } => f(arg),
         X::Binary { left, right, .. } | X::NullIf { left, right } => {
             f(left);
             f(right);
