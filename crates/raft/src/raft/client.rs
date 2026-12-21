@@ -9,9 +9,6 @@ impl Raft {
         if self.role != Role::Leader {
             return Err(ProposeError::NotLeader(self.leader));
         }
-        if self.fenced() {
-            return Err(ProposeError::Fenced);
-        }
         if self.transfer.is_some() {
             return Err(ProposeError::Transferring);
         }
@@ -154,9 +151,6 @@ impl Raft {
         if self.role != Role::Leader {
             return Err(ReadError::NotLeader(self.leader));
         }
-        if self.fenced() {
-            return Err(ReadError::Fenced);
-        }
         if !self.committed_in_term() {
             self.reads_waiting_commit.push(id);
             return Ok(());
@@ -175,9 +169,6 @@ impl Raft {
     pub fn read_lease(&mut self, id: u64) -> Result<(), ReadError> {
         if self.role != Role::Leader {
             return Err(ReadError::NotLeader(self.leader));
-        }
-        if self.fenced() {
-            return Err(ReadError::Fenced);
         }
         if !self.has_lease() {
             return Err(ReadError::NoLease);

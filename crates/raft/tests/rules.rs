@@ -276,6 +276,33 @@ fn read_index_waits_for_a_quorum_and_lease_reads_only_inside_the_lease() {
 }
 
 #[test]
+fn the_lease_ends_exactly_lease_ticks_after_the_last_acknowledged_heartbeat_was_sent() {
+    let mut c = Cluster::new(3, 13, Faults::none());
+    let l = c.elect();
+    let lease = common::default_cfg(l).lease_ticks;
+    // A ReadIndex heartbeat sent now and acknowledged at once.
+    c.raft_mut(l).read_index(1).unwrap();
+    c.quiesce();
+    let sent = c.raft(l).now();
+    for o in (1..=3).filter(|&n| n != l) {
+        c.cut.insert((l, o));
+        c.cut.insert((o, l));
+    }
+    for _ in 1..lease {
+        c.raft_mut(l).tick();
+        c.quiesce();
+    }
+    assert_eq!(c.raft(l).now(), sent + lease - 1);
+    assert!(
+        c.raft(l).has_lease(),
+        "held through the last tick of the lease"
+    );
+    c.raft_mut(l).tick();
+    assert_eq!(c.raft(l).now(), sent + lease);
+    assert!(!c.raft(l).has_lease(), "gone at sent + lease_ticks");
+}
+
+#[test]
 fn the_old_leaders_lease_ends_before_a_new_leader_is_elected() {
     for seed in 0..50 {
         let mut c = Cluster::new(3, 100 + seed, Faults::none());

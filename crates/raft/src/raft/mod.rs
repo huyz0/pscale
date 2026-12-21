@@ -46,8 +46,6 @@ pub enum ProposeError {
     Transferring,
     /// The uncommitted log is at `max_uncommitted_bytes`: back off (SQLSTATE 53000 class).
     Backpressure,
-    /// This voter promised a recovery and refuses its old configuration.
-    Fenced,
     /// A membership change is already running.
     ChangeInProgress,
     /// A leader installed by recovery waits one lease before it serves (AZ safety §2).
@@ -63,8 +61,6 @@ pub enum ReadError {
     NotLeader(Option<NodeId>),
     /// The lease does not hold now; use ReadIndex.
     NoLease,
-    /// This voter promised a recovery.
-    Fenced,
 }
 
 /// What the caller must do after any input, in this order: truncate the log after
@@ -400,12 +396,8 @@ impl Raft {
             && self.committed_in_term()
     }
 
-    fn fenced(&self) -> bool {
-        self.promised > self.epoch && self.rules().promise_fences
-    }
-
     fn promotable(&self) -> bool {
-        self.membership.is_voter(self.cfg.id) && !self.fenced() && self.promised <= self.epoch
+        self.membership.is_voter(self.cfg.id) && self.promised <= self.epoch
     }
 
     /// The highest value a quorum of every voter set has reached: `mine` for this voter,

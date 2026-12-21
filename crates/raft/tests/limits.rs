@@ -1,5 +1,6 @@
-//! Bounds and buffers: an undersized size hint, the voter cap, recycled readies, and a bound
-//! voter refusing a racing recoverer.
+//! Bounds and buffers: an undersized size hint, the uncommitted byte count, the voter cap,
+//! recycled readies and what each of their fields asks of the driver, and a bound voter
+//! refusing a racing recoverer.
 
 mod common;
 
@@ -7,7 +8,10 @@ use std::collections::BTreeSet;
 
 use bytes::Bytes;
 use common::{Cluster, Faults};
-use pscale_raft::{Body, Membership, Message, ProposeError, Raft, Ready, Role};
+use pscale_raft::{
+    Body, ConfigRecord, Entry, EntryKind, HardState, Membership, Message, ProposeError, Raft,
+    ReadState, Ready, Role,
+};
 use pscale_sim::Entropy;
 
 fn msg(from: u64, to: u64, body: Body) -> Message {
@@ -141,4 +145,79 @@ fn a_large_recycled_ready_is_not_kept() {
     let rd = r.ready();
     assert_eq!(rd.entries.len(), 1);
     assert!(rd.entries.capacity() < 10_000);
+}
+
+#[test]
+fn the_uncommitted_count_rises_by_each_entry_and_falls_once_it_commits() {
+    let mut r = single_leader(common::default_cfg(1));
+    let before = r.uncommitted_bytes();
+    let (t, i) = r.propose(Bytes::from_static(b"abc")).unwrap();
+    assert_eq!(r.uncommitted_bytes(), before + 3 + 32);
+    let rd = r.ready();
+    r.recycle(rd);
+    r.persisted(t, i);
+    let rd = r.ready();
+    r.recycle(rd);
+    assert_eq!(r.commit(), i);
+    assert_eq!(r.uncommitted_bytes(), 0);
+}
+
+/// Sets one field of a ready.
+type Fill = fn(&mut Ready, &Entry, &Message);
+
+#[test]
+fn every_ready_field_alone_makes_it_non_empty_and_only_log_state_must_persist() {
+    let entry = Entry {
+        term: 1,
+        index: 1,
+        kind: EntryKind::Normal,
+        data: Bytes::new(),
+    };
+    let m = msg(1, 2, Body::TimeoutNow);
+    let fill: [(Fill, bool); 11] = [
+        (|r, _, _| r.hard_state = Some(HardState::default()), true),
+        (|r, _, _| r.commit = Some(1), true),
+        (|r, _, _| r.truncate_after = Some(1), true),
+        (|r, e, _| r.entries.push(e.clone()), true),
+        (|r, _, m| r.messages.push(m.clone()), false),
+        (|r, _, m| r.persisted_messages.push(m.clone()), false),
+        (|r, e, _| r.committed.push(e.clone()), false),
+        (|r, _, _| r.cas = Some(ConfigRecord::default()), false),
+        (|r, _, _| r.reads.push(ReadState { id: 1, index: 1 }), false),
+        (|r, _, _| r.failed_reads.push(1), false),
+        (|r, _, _| r.behind.push(2), false),
+    ];
+    for (i, (set, persist)) in fill.iter().enumerate() {
+        let mut rd = Ready::default();
+        set(&mut rd, &entry, &m);
+        assert!(!rd.is_empty(), "field {i}");
+        assert_eq!(rd.must_persist(), *persist, "field {i}");
+    }
+}
+
+#[test]
+fn a_restored_group_may_hold_exactly_max_voters_on_each_side_of_a_joint_change() {
+    let max = pscale_raft::MAX_VOTERS as u64;
+    let restore = |voters: std::ops::RangeInclusive<u64>, outgoing: Vec<u64>| {
+        let hs = HardState {
+            membership: Membership {
+                voters: voters.collect(),
+                outgoing: outgoing.into_iter().collect(),
+                learners: BTreeSet::new(),
+            },
+            ..HardState::default()
+        };
+        Raft::restore(
+            common::default_cfg(1),
+            hs,
+            0,
+            0,
+            Vec::new(),
+            Entropy::new(1),
+        )
+    };
+    assert!(restore(1..=max, vec![]).is_ok());
+    assert!(restore(1..=max, (2..=max + 1).collect()).is_ok());
+    assert!(restore(1..=max, (2..=max + 2).collect()).is_err());
+    assert!(restore(1..=max + 1, vec![]).is_err());
 }

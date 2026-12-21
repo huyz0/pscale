@@ -1,4 +1,4 @@
-//! Edge paths: accessors, refusals while fenced, reads before the leader's term commits,
+//! Edge paths: accessors, refusals once promised, reads before the leader's term commits,
 //! failed adoptions, repeated installs and abandoned recoveries.
 
 mod common;
