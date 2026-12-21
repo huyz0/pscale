@@ -1276,3 +1276,7 @@ select x from u where x > 1000 and abs(1 / 0) = x
 select x from u where x > 1000 and case when x = 1 then 1 / 0 end = x
 --# rows
 select case when a > 100 then 1 / 0 end from t where a < 3
+--# rows
+select every(f), bool_and(f), bool_or(f) from t where f is not null
+--# rows
+select +b, -b, -d from t where a < 4
