@@ -16,9 +16,17 @@ pub enum SqlState {
     DivisionByZero,
     /// `22P02`: text that does not parse as the target type.
     InvalidTextRepresentation,
+    /// `22007`: text that does not parse as a date or time.
+    InvalidDatetimeFormat,
+    /// `22011`: a negative substring length.
+    SubstringError,
+    /// `2201F`: the square root of a negative number.
+    InvalidArgumentForPowerFunction,
+    /// `22025`: a `LIKE` pattern ending in its escape character.
+    InvalidEscapeSequence,
     /// `22001`: a string longer than its `varchar(n)` or `char(n)`.
     StringDataRightTruncation,
-    /// `22008`: a date or timestamp out of range.
+    /// `22008`: a date or timestamp, or one of its fields, out of range.
     DatetimeFieldOverflow,
     /// `2201W`: a negative `LIMIT`.
     InvalidRowCountInLimitClause,
@@ -49,6 +57,10 @@ impl SqlState {
             SqlState::NumericValueOutOfRange => "22003",
             SqlState::DivisionByZero => "22012",
             SqlState::InvalidTextRepresentation => "22P02",
+            SqlState::InvalidDatetimeFormat => "22007",
+            SqlState::SubstringError => "22011",
+            SqlState::InvalidArgumentForPowerFunction => "2201F",
+            SqlState::InvalidEscapeSequence => "22025",
             SqlState::StringDataRightTruncation => "22001",
             SqlState::DatetimeFieldOverflow => "22008",
             SqlState::InvalidRowCountInLimitClause => "2201W",

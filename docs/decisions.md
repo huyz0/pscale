@@ -1532,8 +1532,8 @@ benchmarks, profiles and optimisation before calling it done.
   per-query `MemoryBudget` (fed later by the per-database budget, OQ-4) first and fails with
   `53200` past it. Spill to NVMe is later.
 - **Numeric** is an `i128` with a per-value scale, enough for `sum` and `avg` over integers with
-  Postgres's result scale; a value past 38 digits, or a non-finite value (`NaN`, `±Infinity`, which
-  Postgres's numeric has since 14), fails with `22003`. A full arbitrary-precision
+  Postgres's result scale and `NaN`/`±Infinity` with Postgres 14+'s rules; a value past 38 digits
+  fails with `22003`. A full arbitrary-precision
   numeric replaces it with FR-T1.
 - **TLA+ does not apply:** the executor has no protocol, replication or concurrency of its own.
   The scalar twin of every kernel, the recorded oracle and the fuzzer are its proof.

@@ -1,0 +1,9 @@
+//! Values one at a time: Postgres's input and output functions, `numeric`,
+//! dates, and the row-at-a-time evaluator that is the kernels' twin.
+
+pub mod datetime;
+pub mod eval;
+pub mod like;
+pub mod numeric;
+pub mod ops;
+pub mod text;

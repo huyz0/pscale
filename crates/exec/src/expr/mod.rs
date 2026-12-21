@@ -5,6 +5,7 @@
 //! [`Expr::ty`] checks that and gives the result type.
 
 mod agg;
+mod fold;
 mod typing;
 
 pub use agg::{AggExpr, AggFunc};
