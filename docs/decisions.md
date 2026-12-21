@@ -1610,7 +1610,24 @@ Spec: [M2 compaction](milestones/M2/compaction/SPEC.md).
   context's (31.4 against 18.6 µs); with the wipe 1.06x and 1.15x in two runs (provisional,
   noisy 4-core cloud host).
 
+- **A job's memory is bounded by its input count:** each input holds at most `window` ×
+  `max_blocks` decoded blocks (4 MiB at the defaults), and `plan` takes at most the oldest
+  `l0_files_max` L0 files (a contiguous prefix), so an L0 backlog does not widen a job. The run
+  SSTs the L0 files overlap are each an input too, which is not yet capped; since the run's
+  SSTs have disjoint ranges, reading them as one concatenated input (RocksDB's level iterator)
+  would make the bound (`l0_files_max` + 1) inputs, and is the follow-up.
+- **The Postgres baseline is `VACUUM FULL` of the table with its primary key** (AC-115): an
+  output SST is the rows sorted by key with their block index and filter, so the same work in
+  Postgres rewrites the heap and rebuilds its key index. Without the index Postgres only copies
+  live tuples in heap order, uncompressed and unencrypted; both numbers are recorded. Postgres
+  gets its cheapest rewrite: fsync off, `wal_level=minimal`, no parallel maintenance workers.
+  Measured (provisional, 4 cores): `compact/gc` 3.45 M versions/s, `VACUUM FULL` 2.03 M/s with
+  the key index (1.70×; `compact/merge` 1.28×) and 6.04 M/s without (0.57×), so the 2× goal is
+  not yet met. Reusing one zstd context per writer raised it from
+  2.58 M/s (a fresh context reset its tables per block: 36% of the instructions). The rest is
+  zstd, the Ribbon build and SHA-256; the merge and filter are under 10%.
+
 **Reopen if:** AC-104's Postgres oracle or AC-102's model property finds a snapshot that reads
-differently after a compaction; the workspace's zeroing makes `codec/zstd_decode_32k` more than
-10% slower than the heap context; or M5 measures write amplification above 10 under the pooled
+differently after a compaction; `compact/gc` falls below `VACUUM FULL` with the key index; the workspace's zeroing makes `codec/zstd_decode_32k` more than
+10% slower than the heap context; a job's held bytes are measured above its per-input bound times its inputs; or M5 measures write amplification above 10 under the pooled
 L0 policy.

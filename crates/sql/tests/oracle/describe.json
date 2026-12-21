@@ -358,7 +358,7 @@
 {"mode": "describe", "sql": "select * from u natural left join w", "describe": {"columns": [["x", 23, -1], ["y", 25, -1], ["z", 1700, -1], ["a", 23, -1], ["b", 25, -1], ["c", 23, -1]], "params": []}},
 {"mode": "describe", "sql": "select x from u where x = (select a from t where t.a = u.x)", "describe": {"columns": [["x", 23, -1]], "params": []}},
 {"mode": "describe", "sql": "select x.* from u x", "describe": {"columns": [["x", 23, -1], ["y", 25, -1], ["z", 1700, -1]], "params": []}},
-{"mode": "describe", "sql": "select u from u", "describe": {"columns": [["u", 37370, -1]], "params": []}},
+{"mode": "describe", "sql": "select u from u", "describe": {"columns": [["u", 60021, -1]], "params": []}},
 {"mode": "describe", "sql": "select * from w where (a, b) = (1, 'x')", "describe": {"columns": [["a", 23, -1], ["b", 25, -1], ["c", 23, -1]], "params": []}},
 {"mode": "describe", "sql": "select a from t where a = 1 and exists (select 1 from u where u.x = t.a and u.y = t.b)", "describe": {"columns": [["a", 23, -1]], "params": []}},
 {"mode": "describe", "sql": "select x, count(*) from u group by x having count(*) > (select count(*) from v where v.a = u.x)", "describe": {"columns": [["x", 23, -1], ["count", 20, -1]], "params": []}},

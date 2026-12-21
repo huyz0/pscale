@@ -26,6 +26,14 @@ impl Binder<'_> {
             return Err(SqlError::unsupported("WITH"));
         }
         if s.op != SetOperation::SetopNone as i32 && s.op != 0 {
+            // transformSetOperationTree analyses each leg as its own query first, so a leg's
+            // own errors are Postgres's; the set operation is refused after.
+            for leg in [s.larg.as_deref(), s.rarg.as_deref()].into_iter().flatten() {
+                self.scopes.push(super::Scope::default());
+                let bound = self.select_stmt(leg, None);
+                self.scopes.pop();
+                bound?;
+            }
             return Err(SqlError::unsupported("UNION, INTERSECT and EXCEPT"));
         }
         if s.into_clause.is_some() {

@@ -186,21 +186,24 @@ pub fn resolve_type_name(
             format!("type \"{s}.{name}\" does not exist"),
         ));
     }
+    // Only pg_type names: the grammar spells the SQL keywords (`integer`, `char`, `real`) as
+    // `pg_catalog.int4` and so on, so a quoted `"char"` is the one-byte type `char` and a
+    // quoted `"integer"` names no type, as in Postgres.
     let oid = match name {
-        "bool" | "boolean" => BOOL,
+        "bool" => BOOL,
         "bytea" => BYTEA,
-        "int8" | "bigint" => INT8,
-        "int2" | "smallint" => INT2,
-        "int4" | "int" | "integer" => INT4,
+        "int8" => INT8,
+        "int2" => INT2,
+        "int4" => INT4,
         "text" => TEXT,
-        "float4" | "real" => FLOAT4,
+        "float4" => FLOAT4,
         "float8" => FLOAT8,
-        "bpchar" | "char" | "character" => BPCHAR,
+        "bpchar" => BPCHAR,
         "varchar" => VARCHAR,
         "date" => DATE,
         "timestamp" => TIMESTAMP,
         "timestamptz" => TIMESTAMPTZ,
-        "numeric" | "decimal" => NUMERIC,
+        "numeric" => NUMERIC,
         _ if crate::pgcat::pg().types_by_name.contains_key(name) => {
             return Err(SqlError::unsupported(&format!("type {name}")));
         }

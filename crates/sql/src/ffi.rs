@@ -91,6 +91,9 @@ pub(crate) struct RawError {
     pub cursorpos: i32,
     /// The tree nests deeper than [`crate::MAX_TREE_DEPTH`]: Postgres's `54001`.
     pub too_deep: bool,
+    /// Raised by the scanner (`scan.l`), not the grammar or `parser.c`, which reuse some of its
+    /// messages with another SQLSTATE.
+    pub from_scanner: bool,
 }
 
 /// Parses `sql` with Postgres 17's grammar into `pg_query`'s protobuf AST.
@@ -101,6 +104,7 @@ pub(crate) fn parse(sql: &str, standard_conforming_strings: bool) -> Result<Pars
         message: "invalid byte sequence for encoding \"UTF8\": 0x00".to_string(),
         cursorpos: i32::try_from(sql[..e.nul_position()].chars().count() + 1).unwrap_or(0),
         too_deep: false,
+        from_scanner: false,
     })?;
     let options = if standard_conforming_strings {
         0
@@ -131,10 +135,16 @@ fn read(result: &PgQueryProtobufParseResult) -> Result<ParseResult, RawError> {
                 .to_string_lossy()
                 .into_owned()
         };
+        // SAFETY: `filename`, when set, is a NUL-terminated string owned by the error.
+        let from_scanner = !error.filename.is_null()
+            && unsafe { CStr::from_ptr(error.filename) }
+                .to_bytes()
+                .ends_with(b"scan.l");
         return Err(RawError {
             message,
             cursorpos: error.cursorpos,
             too_deep: false,
+            from_scanner,
         });
     }
     let data = result.parse_tree.data.cast::<u8>().cast_const();
@@ -151,12 +161,14 @@ fn read(result: &PgQueryProtobufParseResult) -> Result<ParseResult, RawError> {
             message: "stack depth limit exceeded".to_string(),
             cursorpos: 0,
             too_deep: true,
+            from_scanner: false,
         });
     }
     ParseResult::decode(bytes).map_err(|e| RawError {
         message: format!("could not decode the parse tree: {e}"),
         cursorpos: 0,
         too_deep: false,
+        from_scanner: false,
     })
 }
 

@@ -6,6 +6,9 @@ use crate::entry::{EntryRef, Kind, MAX_KEY, MAX_VALUE, cmp_entry};
 use crate::error::{Error, Result};
 use std::cmp::Ordering;
 
+mod cursor;
+pub use cursor::BlockCursor;
+
 /// Entries between restart points.
 pub const RESTART_INTERVAL: usize = 16;
 /// The uncompressed size a block is cut at.
@@ -122,6 +125,11 @@ impl<'a> Block<'a> {
             prev = r;
         }
         Ok(block)
+    }
+
+    /// The entries, without the restart array: what a [`BlockCursor`] steps through.
+    pub fn entries(&self) -> &'a [u8] {
+        self.entries
     }
 
     fn restarts(&self) -> usize {

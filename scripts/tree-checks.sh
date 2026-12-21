@@ -14,6 +14,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 checks="
 selftest-checks.py
+selftest-affected.py
 check-harness.py
 check-links.py
 check-design.py

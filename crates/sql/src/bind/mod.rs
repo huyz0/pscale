@@ -3,12 +3,14 @@
 //! `resolve`; the output is a [`Bound`] statement whose describe answers what
 //! Postgres's `RowDescription` and `ParameterDescription` would.
 
+mod agg;
 mod call;
 mod coerce;
 mod common;
 mod dml;
 mod expr;
 mod from;
+mod missing;
 mod ops;
 mod select;
 mod target;
@@ -147,6 +149,8 @@ pub(crate) struct Item {
     pub rel_visible: bool,
     /// Its columns reachable unqualified.
     pub cols_visible: bool,
+    /// A join's own entry, which the column hints skip as Postgres skips `RTE_JOIN`.
+    pub join: bool,
 }
 
 /// Where an aggregate may appear, for Postgres's messages.
@@ -173,12 +177,30 @@ impl Clause {
             Clause::Where => "aggregate functions are not allowed in WHERE",
             Clause::JoinOn => "aggregate functions are not allowed in JOIN conditions",
             Clause::GroupBy => "aggregate functions are not allowed in GROUP BY",
-            Clause::Limit | Clause::Offset => "aggregate functions are not allowed in LIMIT",
+            Clause::Limit => "aggregate functions are not allowed in LIMIT",
+            Clause::Offset => "aggregate functions are not allowed in OFFSET",
             Clause::Values => "aggregate functions are not allowed in VALUES",
             Clause::Returning => "aggregate functions are not allowed in RETURNING",
             Clause::UpdateSet => "aggregate functions are not allowed in UPDATE",
             Clause::Filter => "aggregate functions are not allowed in FILTER",
             Clause::Select | Clause::Having | Clause::OrderBy | Clause::Other => return None,
+        })
+    }
+
+    /// transformWindowFuncCall's refusal of a window function in this clause.
+    fn window_error(self) -> Option<&'static str> {
+        Some(match self {
+            Clause::Where => "window functions are not allowed in WHERE",
+            Clause::JoinOn => "window functions are not allowed in JOIN conditions",
+            Clause::GroupBy => "window functions are not allowed in GROUP BY",
+            Clause::Having => "window functions are not allowed in HAVING",
+            Clause::Limit => "window functions are not allowed in LIMIT",
+            Clause::Offset => "window functions are not allowed in OFFSET",
+            Clause::Values => "window functions are not allowed in VALUES",
+            Clause::Returning => "window functions are not allowed in RETURNING",
+            Clause::UpdateSet => "window functions are not allowed in UPDATE",
+            Clause::Filter => "window functions are not allowed in FILTER",
+            Clause::Select | Clause::OrderBy | Clause::Other => return None,
         })
     }
 }
@@ -192,6 +214,12 @@ pub(crate) struct Scope {
     pub in_agg: bool,
     /// Whether any expression of this level read a column of an outer level.
     pub outer_ref: bool,
+    /// FROM items bound so far but not yet visible, for errorMissingRTE's search.
+    /// Each with whether a LATERAL could reach it (`p_lateral_only && p_lateral_ok`).
+    pub hidden: Vec<(Item, bool)>,
+    /// Items a LATERAL reference may not reach: the left side of a RIGHT or FULL join
+    /// (check_lateral_ref_ok).
+    pub blocked: Vec<Item>,
 }
 
 /// The binder's state for one statement.
@@ -213,6 +241,9 @@ pub(crate) struct Binder<'a> {
     /// A refusal held until the statement is fully analysed, so that an error Postgres raises
     /// for the same statement wins over the `0A000`.
     pub pending: Option<SqlError>,
+    /// Where each window function call bound so far starts, in the order they finished, so
+    /// an expression can tell whether it holds one and where (`locate_windowfunc`).
+    pub window_calls: Vec<i32>,
 }
 
 /// The deepest expression nesting bound before `54001`. Postgres's analyser, on its default
@@ -244,6 +275,7 @@ pub fn bind(
         names: Vec::new(),
         depth: 0,
         pending: None,
+        window_calls: Vec::new(),
     };
     let node = raw
         .stmt
@@ -377,6 +409,11 @@ impl Binder<'_> {
             // missing relation.
             self.catalog.table(schema, name)
         };
+        let system = matches!(schema, "" | "pg_catalog" | "information_schema")
+            && crate::pgcat::pg().system_relations.contains(name);
+        if found.is_none() && system {
+            return Err(SqlError::unsupported("system catalogs"));
+        }
         found.ok_or_else(|| {
             let shown = if schema.is_empty() {
                 name.to_string()
@@ -437,6 +474,7 @@ pub fn location(n: &Node) -> i32 {
         Some(N::SortBy(s)) => s.location,
         Some(N::MinMaxExpr(m)) => m.location,
         Some(N::SqlvalueFunction(f)) => f.location,
+        Some(N::SetToDefault(d)) => d.location,
         _ => -1,
     }
 }

@@ -1560,6 +1560,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "pscale-fold"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "criterion 0.7.0",
+ "pollster",
+ "proptest",
+ "pscale-crypto",
+ "pscale-sim",
+ "pscale-sst",
+]
+
+[[package]]
 name = "pscale-sim"
 version = "0.1.0"
 dependencies = [

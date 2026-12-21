@@ -1,0 +1,27 @@
+[package]
+name = "pscale-fold"
+version = "0.1.0"
+description = "Log consumers' storage work: compaction of a bucket's SSTs (fold records and GC scheduling join later)"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pscale-crypto = { path = "../crypto" }
+pscale-sst = { path = "../sst" }
+
+[dev-dependencies]
+pscale-crypto = { path = "../crypto", features = ["sim"] }
+bytes = "1.11"
+criterion = { version = "0.7", default-features = false }
+pollster = "0.4"
+pscale-sim = { path = "../sim" }
+proptest = "1.7"
+
+[[bench]]
+name = "compact"
+harness = false
+
+[lints]
+workspace = true

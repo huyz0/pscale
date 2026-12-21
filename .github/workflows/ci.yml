@@ -1,6 +1,12 @@
-# The gate on GitHub. scripts/gate.sh is the definition; this job only runs
-# it on a clean runner, plus the message rules on the PR's commits and title
+# The gate on GitHub. scripts/gate.sh is the definition; this workflow only
+# runs it on a clean runner, plus the message rules on the PR's commits and title
 # (PRs are squash-merged, so the title and body become the commit on main).
+#
+# What runs where (scripts/affected.py derives "what a change can break"):
+#   pull request   the gate on the crates the PR changed and every crate that
+#                  depends on them; the TLA+ models only if model/ changed
+#   push to main   the whole gate; the models only if model/ changed
+#   nightly        the whole gate and the models, whatever changed
 name: ci
 
 on:
@@ -8,19 +14,73 @@ on:
     types: [opened, synchronize, reopened, edited, ready_for_review]
   push:
     branches: [main]
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
-  # A title or body edit must not cancel a running model job it will then skip.
+  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  # A title or body edit queues behind a running gate instead of cancelling it.
   cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'edited' }}
 
 permissions:
   contents: read
 
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+
 jobs:
-  gate:
+  # Which parts of the tree this event can break. Seconds: git and
+  # `cargo metadata`, no build.
+  changes:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 10
+    outputs:
+      rust: ${{ steps.affected.outputs.rust }}
+      model: ${{ steps.affected.outputs.model }}
+      base: ${{ steps.affected.outputs.base }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: affected crates and models
+        id: affected
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request) base=$PR_BASE ;;
+            push) base=$BEFORE ;;
+            *) base= ;;
+          esac
+          # A push that created the branch has an all-zero `before`: no base.
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "no base for $EVENT: everything"
+            { echo "rust=all"; echo "model=true"; echo "base="; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          scripts/affected.py --base "$base"
+          if [ "$EVENT" = pull_request ]; then
+            scripts/affected.py --base "$base" --format github >> "$GITHUB_OUTPUT"
+          else
+            # main runs the whole gate: only the model flag comes from the diff.
+            scripts/affected.py --base "$base" --format github | grep -v '^rust=' >> "$GITHUB_OUTPUT"
+            echo "rust=all" >> "$GITHUB_OUTPUT"
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+
+  gate:
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,22 +105,48 @@ jobs:
             scripts/check-commit-msg.sh --ci "$RUNNER_TEMP/msg.txt"
           done
 
-      - name: rust toolchain and coverage tool
+      # The gate runs on an edit of the title, body or base too: a run that
+      # checked only the message would replace a red gate with a green one.
+      - name: rust toolchain
         if: hashFiles('Cargo.toml') != ''
         run: |
           rustup show active-toolchain || rustup toolchain install
           rustup component add rustfmt clippy llvm-tools-preview
-          cargo install cargo-llvm-cov --locked
+
+      # Prebuilt binaries, seconds instead of a minute of `cargo install`.
+      - uses: taiki-e/install-action@v2
+        if: hashFiles('Cargo.toml') != '' && needs.changes.outputs.rust != 'none'
+        with:
+          tool: cargo-llvm-cov,cargo-nextest
+
+      # Dependencies built once per Cargo.lock and toolchain, then reused: a PR
+      # compiles only the workspace crates it tests. Only main writes the cache,
+      # so the five branches in flight do not evict each other's.
+      - uses: Swatinem/rust-cache@v2
+        if: hashFiles('Cargo.toml') != '' && needs.changes.outputs.rust != 'none'
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: gate
-        run: scripts/gate.sh
+        env:
+          BASE: ${{ needs.changes.outputs.base }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ] && [ -n "$BASE" ]; then
+            scripts/gate.sh --base "$BASE"
+          else
+            scripts/gate.sh --all
+          fi
 
-  # The TLA+ models: about half an hour of TLC, so a job of its own beside
-  # the gate rather than a step of the pre-push gate. scripts/model-check.sh
-  # is the definition; model/README.md says what each spec checks.
+  # The TLA+ models: about half an hour of TLC, so a job of its own, run when
+  # model/ or its script changed and every night. scripts/model-check.sh is
+  # the definition; model/README.md says what each spec checks.
   model:
-    # A title or body edit changes no model; the gate job still rechecks the message.
-    if: github.event.action != 'edited'
+    needs: changes
+    if: >-
+      github.event.action != 'edited' &&
+      (needs.changes.outputs.model == 'true' ||
+       github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:

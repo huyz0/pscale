@@ -3,17 +3,31 @@
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{FuncCall, Node, SubLink, SubLinkType};
 
-use super::{Binder, Clause, inner, last_name, location, qualifier};
+use super::{Binder, Clause, inner, last_name, qualifier};
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::ir::{AggCall, Expr, SubqueryKind, Value};
+use crate::ir::{Expr, SubqueryKind, Value};
 use crate::resolve::{self};
 use crate::types::{self, BOOL, SqlType, UNKNOWN, is_supported, type_name};
 
 impl Binder<'_> {
+    /// A failed function lookup, placed at the call; an aggregate call with several ORDER BY
+    /// keys gets ParseFuncOrColumn's hint that the ORDER BY may be misplaced.
+    pub(super) fn lookup_error(&self, f: &FuncCall, mut e: SqlError) -> SqlError {
+        e.position = crate::error::char_position(self.sql, f.location);
+        if e.code == SqlState::UNDEFINED_FUNCTION && f.agg_order.len() > 1 && !f.agg_within_group {
+            e.hint = Some(
+                "No aggregate function matches the given name and argument types. Perhaps you misplaced ORDER BY; ORDER BY must appear after all regular arguments of the aggregate."
+                    .into(),
+            );
+        }
+        e
+    }
+
     /// A window function call: its arguments are bound as ordinary expressions (so grouping
     /// errors are Postgres's), then the call is refused once analysis ends. The placeholder
     /// keeps the arguments and the aggregate's result type where it has one.
     fn window_call(&mut self, f: &FuncCall) -> SqlResult<Expr> {
+        let before = self.window_calls.len();
         let args = f
             .args
             .iter()
@@ -21,12 +35,70 @@ impl Binder<'_> {
             .collect::<SqlResult<Vec<Expr>>>()?;
         let name = last_name(&f.funcname);
         let inputs: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
-        let ty = match resolve::func(name, &inputs) {
-            Ok(p) if is_supported(p.result) => SqlType::new(p.result),
+        let p = resolve::window_func(name, &inputs).map_err(|e| self.lookup_error(f, e))?;
+        if p.kind != b'w' && p.kind != b'a' {
+            return Err(self.err_at(
+                SqlState::WRONG_OBJECT_TYPE,
+                format!(
+                    "OVER specified, but {name} is not a window function nor an aggregate function"
+                ),
+                f.location,
+            ));
+        }
+        // ParseFuncOrColumn's refusals for a window call, in its order.
+        let agg = p.kind == b'a';
+        let refusal = if f.agg_distinct {
+            Some("DISTINCT is not implemented for window functions")
+        } else if agg && args.is_empty() && !f.agg_star {
+            return Err(self.err_at(
+                SqlState::WRONG_OBJECT_TYPE,
+                format!("{name}(*) must be used to call a parameterless aggregate function"),
+                f.location,
+            ));
+        } else if !f.agg_order.is_empty() {
+            Some("aggregate ORDER BY is not implemented for window functions")
+        } else if !agg && f.agg_filter.is_some() {
+            Some("FILTER is not implemented for non-aggregate window functions")
+        } else {
+            None
+        };
+        if let Some(msg) = refusal {
+            return Err(self.err_at(SqlState::FEATURE_NOT_SUPPORTED, msg, f.location));
+        }
+        // transformWindowFuncCall.
+        if let Some(&inner_loc) = self.window_calls.get(before) {
+            return Err(self.err_at(
+                SqlState::WINDOWING_ERROR,
+                "window function calls cannot be nested",
+                inner_loc,
+            ));
+        }
+        if let Some(msg) = self.clause.window_error() {
+            return Err(self.err_at(SqlState::WINDOWING_ERROR, msg, f.location));
+        }
+        let ty = match resolve::resolve_polymorphic(p.result, &inputs, &p.args) {
+            Ok(r) if is_supported(r) => SqlType::new(r),
             _ => SqlType::new(UNKNOWN),
         };
+        self.window_calls.push(f.location);
         self.refuse_later("window functions");
         Ok(Expr::Coalesce { args, ty })
+    }
+
+    /// A window function's name called without `OVER`: ParseFuncOrColumn looks it up first
+    /// (an unknown signature is `42883`), then refuses a window function, or a
+    /// hypothetical-set aggregate of the same name called without `WITHIN GROUP`.
+    fn window_without_over(&self, name: &str, args: &[Expr], loc: i32, agg: bool) -> SqlError {
+        let inputs: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
+        let message = match resolve::window_func(name, &inputs) {
+            Ok(p) if p.kind == b'w' => format!("window function {name} requires an OVER clause"),
+            Err(mut e) if !agg => {
+                e.position = crate::error::char_position(self.sql, loc);
+                return e;
+            }
+            _ => format!("WITHIN GROUP is required for ordered-set aggregate {name}"),
+        };
+        self.err_at(SqlState::WRONG_OBJECT_TYPE, message, loc)
     }
 
     /// Function calls, aggregates included.
@@ -45,36 +117,46 @@ impl Binder<'_> {
         }
         let name = last_name(&f.funcname).to_string();
         let pg = crate::pgcat::pg();
-        let is_agg = pg
-            .procs_by_name
-            .get(name.as_str())
-            .is_some_and(|v| v.iter().any(|&i| pg.procs[i].kind == b'a'));
-        if is_agg {
+        let kinds = |k: u8| {
+            pg.procs_by_name
+                .get(name.as_str())
+                .is_some_and(|v| v.iter().any(|&i| pg.procs[i].kind == k))
+        };
+        // `rank` and its kin are both window functions and hypothetical-set aggregates: only
+        // WITHIN GROUP makes them aggregates.
+        let window = kinds(b'w');
+        if kinds(b'a') && !(window && !f.agg_within_group) {
             return self.aggregate(f, &name);
         }
-        if !pg.procs_by_name.contains_key(name.as_str()) && pg.proc_names.contains(name.as_str()) {
-            return Err(SqlError::unsupported(&format!("function {name}")));
-        }
-        if f.agg_star {
+        if f.agg_star && !window {
             // `f(*)` is `f()` to ParseFuncOrColumn: it must exist before it can be refused.
-            resolve::func(&name, &[]).map_err(|mut e| {
-                e.position = crate::error::char_position(self.sql, f.location);
-                e
-            })?;
+            resolve::func(&name, &[]).map_err(|e| self.lookup_error(f, e))?;
             return Err(self.err_at(
                 SqlState::WRONG_OBJECT_TYPE,
                 format!("{name}(*) specified, but {name} is not an aggregate function"),
                 f.location,
             ));
         }
-        if f.agg_distinct {
-            return Err(self.err_at(
-                SqlState::WRONG_OBJECT_TYPE,
-                format!("DISTINCT specified, but {name} is not an aggregate function"),
-                f.location,
-            ));
+        if f.func_variadic {
+            return Err(SqlError::unsupported("VARIADIC"));
         }
-        let misuse = if f.agg_within_group {
+        // transformFuncCall binds the arguments before ParseFuncOrColumn looks the name up.
+        let mut args = Vec::with_capacity(f.args.len());
+        for a in &f.args {
+            if let Some(N::NamedArgExpr(_)) = inner(a) {
+                return Err(SqlError::unsupported("named arguments"));
+            }
+            args.push(self.expr(a)?);
+        }
+        if !pg.procs_by_name.contains_key(name.as_str()) && pg.proc_names.contains(name.as_str()) {
+            return Err(SqlError::unsupported(&format!("function {name}")));
+        }
+        if window && !f.agg_within_group {
+            return Err(self.window_without_over(&name, &args, f.location, kinds(b'a')));
+        }
+        let misuse = if f.agg_distinct {
+            Some("DISTINCT")
+        } else if f.agg_within_group {
             Some("WITHIN GROUP")
         } else if !f.agg_order.is_empty() {
             Some("ORDER BY")
@@ -84,21 +166,24 @@ impl Binder<'_> {
             None
         };
         if let Some(what) = misuse {
+            // Only a function that exists is misused: an unknown name is 42883 first. Under
+            // WITHIN GROUP the ordering expressions are arguments too.
+            let mut inputs: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
+            if f.agg_within_group {
+                for o in &f.agg_order {
+                    if let Some(N::SortBy(sb)) = inner(o)
+                        && let Some(n) = sb.node.as_deref()
+                    {
+                        inputs.push(self.expr(n)?.ty().oid);
+                    }
+                }
+            }
+            resolve::func(&name, &inputs).map_err(|e| self.lookup_error(f, e))?;
             return Err(self.err_at(
                 SqlState::WRONG_OBJECT_TYPE,
                 format!("{what} specified, but {name} is not an aggregate function"),
                 f.location,
             ));
-        }
-        if f.func_variadic {
-            return Err(SqlError::unsupported("VARIADIC"));
-        }
-        let mut args = Vec::with_capacity(f.args.len());
-        for a in &f.args {
-            if let Some(N::NamedArgExpr(_)) = inner(a) {
-                return Err(SqlError::unsupported("named arguments"));
-            }
-            args.push(self.expr(a)?);
         }
         self.make_func(&name, args, f.location)
     }
@@ -163,120 +248,6 @@ impl Binder<'_> {
         })
     }
 
-    /// An aggregate call: bound in the current level's aggregate list.
-    fn aggregate(&mut self, f: &FuncCall, name: &str) -> SqlResult<Expr> {
-        if let Some(msg) = self.clause.aggregate_error() {
-            return Err(self.err_at(SqlState::GROUPING_ERROR, msg, f.location));
-        }
-        if self.scope().in_agg {
-            return Err(self.err_at(
-                SqlState::GROUPING_ERROR,
-                "aggregate function calls cannot be nested",
-                f.location,
-            ));
-        }
-        if !f.agg_order.is_empty() || f.agg_within_group {
-            return Err(SqlError::unsupported(
-                "ORDER BY and WITHIN GROUP in aggregates",
-            ));
-        }
-        if f.args.len() > 1 {
-            // Resolve first, so a call no aggregate matches fails as Postgres fails it.
-            self.scope().in_agg = true;
-            let args: SqlResult<Vec<Expr>> = f.args.iter().map(|a| self.expr(a)).collect();
-            self.scope().in_agg = false;
-            let inputs: Vec<u32> = args?.iter().map(|e| e.ty().oid).collect();
-            resolve::func(name, &inputs).map_err(|mut e| {
-                e.position = crate::error::char_position(self.sql, f.location);
-                e
-            })?;
-            return Err(SqlError::unsupported(&format!(
-                "{name} with several arguments"
-            )));
-        }
-        self.scope().in_agg = true;
-        let arg = match f.args.first() {
-            Some(a) => match self.expr(a) {
-                Ok(e) => Some(e),
-                Err(e) => {
-                    self.scope().in_agg = false;
-                    return Err(e);
-                }
-            },
-            None => None,
-        };
-        let saved = self.clause;
-        let filter = match f.agg_filter.as_deref() {
-            Some(fl) => {
-                self.clause = Clause::Filter;
-                let r = self
-                    .expr(fl)
-                    .and_then(|e| self.coerce_boolean(e, "FILTER", location(fl)));
-                self.clause = saved;
-                match r {
-                    Ok(e) => Some(e),
-                    Err(e) => {
-                        self.scope().in_agg = false;
-                        return Err(e);
-                    }
-                }
-            }
-            None => None,
-        };
-        self.scope().in_agg = false;
-        // `agg(*)` is `agg()`: only count has a zero-argument form, so the lookup below fails
-        // for the rest as Postgres's does.
-        let inputs: Vec<u32> = arg.iter().map(|e| e.ty().oid).collect();
-        let p = resolve::func(name, &inputs).map_err(|mut e| {
-            e.position = crate::error::char_position(self.sql, f.location);
-            e
-        })?;
-        let result = resolve::resolve_polymorphic(p.result, &inputs, &p.args)?;
-        if !is_supported(result) {
-            return Err(SqlError::unsupported(&format!(
-                "aggregate {}",
-                resolve::func_signature(name, &p.args)
-            )));
-        }
-        let arg = match arg {
-            Some(e) => {
-                let d = p.args[0];
-                let target = if d == types::ANY || types::is_polymorphic(d) {
-                    e.ty().oid
-                } else {
-                    d
-                };
-                let e = if target == UNKNOWN {
-                    self.resolve_unknown_as_text(e)
-                } else {
-                    e
-                };
-                let t = SqlType::new(e.ty().oid).oid;
-                let t = if target == UNKNOWN { t } else { target };
-                Some(self.coerce_implicit(e, SqlType::new(t), f.location)?)
-            }
-            None => None,
-        };
-        let ty = SqlType::new(result);
-        let call = AggCall {
-            oid: p.oid,
-            name: p.name,
-            arg,
-            distinct: f.agg_distinct,
-            filter,
-            ty,
-        };
-        let scope = self.scope();
-        let index = match scope.aggs.iter().position(|a| *a == call) {
-            Some(i) => i,
-            None => {
-                scope.aggs.push(call);
-                scope.aggs.len() - 1
-            }
-        };
-        Ok(Expr::Agg { index, ty })
-    }
-
     /// `transformSubLink`.
     pub(crate) fn sublink(&mut self, s: &SubLink) -> SqlResult<Expr> {
         let kind = SubLinkType::try_from(s.sub_link_type).unwrap_or(SubLinkType::Undefined);
@@ -314,6 +285,18 @@ impl Binder<'_> {
                 })
             }
             SubLinkType::AnySublink | SubLinkType::AllSublink => {
+                // A row on the left compares column by column (make_row_comparison_op).
+                if let Some(N::RowExpr(r)) = s.testexpr.as_deref().and_then(inner) {
+                    if r.args.len() == output.len() {
+                        return Err(SqlError::unsupported("row constructors"));
+                    }
+                    let msg = if output.len() > r.args.len() {
+                        "subquery has too many columns"
+                    } else {
+                        "subquery has too few columns"
+                    };
+                    return Err(self.err_at(SqlState::SYNTAX_ERROR, msg, s.location));
+                }
                 if output.len() != 1 {
                     let msg = if output.len() > 1 {
                         "subquery has too many columns"
