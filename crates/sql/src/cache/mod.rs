@@ -238,11 +238,14 @@ impl PlanCache {
             }
             e.used = true;
             let plan = Arc::clone(&e.plan);
-            let values: Vec<Value> = slot_lits
+            let params: SqlResult<Vec<Datum>> = plan
+                .generic
+                .slots
                 .iter()
-                .map(|&i| value(lit_text(i), lits[i].class))
+                .zip(slot_lits)
+                .map(|(s, &i)| s.datum(&value(lit_text(i), lits[i].class), env))
                 .collect();
-            return Some(convert(&plan, &values, env).map(|params| Hit { plan, params }));
+            return Some(params.map(|params| Hit { plan, params }));
         }
         None
     }
@@ -255,13 +258,14 @@ impl PlanCache {
         plan: Arc<Cached>,
         values: Vec<Value>,
     ) {
-        let template = scan::scan(text).and_then(|s| normalise(text, &s, &plan));
+        let scanned = scan::scan(text);
+        let template = scanned.as_ref().and_then(|s| normalise(text, s, &plan));
         let bytes = text.len()
             + std::mem::size_of::<Entry>()
             + template.as_ref().map_or(0, |(t, s, p)| {
                 t.bytes() + s.len() * 8 + p.iter().map(|(_, s)| s.len() + 32).sum::<usize>()
             })
-            + plan_bytes(&plan);
+            + plan.generic.bytes;
         if bytes > self.budget {
             return;
         }
@@ -274,7 +278,7 @@ impl PlanCache {
             .entry(text_hash(text, kh))
             .or_default()
             .push(id);
-        if let Some(s) = scan::scan(text)
+        if let Some(s) = &scanned
             && template.is_some()
         {
             self.by_template.entry(s.hash ^ kh).or_default().push(id);
@@ -329,12 +333,6 @@ fn unlist(map: &mut BTreeMap<u64, Vec<u64>>, h: u64, id: u64) {
             map.remove(&h);
         }
     }
-}
-
-/// A rough size of a plan: its debug rendering's length, which grows with its nodes and
-/// expressions.
-fn plan_bytes(plan: &Cached) -> usize {
-    format!("{:?}", plan.generic.query).len()
 }
 
 /// The plan for `bound`, generic over its slots, and the slot values in its text.

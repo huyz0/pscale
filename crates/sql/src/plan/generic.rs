@@ -60,6 +60,9 @@ pub struct Generic {
     pub first: u32,
     /// The slots, in parameter order.
     pub slots: Vec<Slot>,
+    /// A rough size of the plan in bytes, for a cache's budget: its expression nodes, each
+    /// counted twice for what they own, over a fixed floor for the plan nodes.
+    pub bytes: usize,
 }
 
 /// Plans `bound` generic over its slotted literals.
@@ -72,10 +75,12 @@ pub fn plan_generic(mut bound: Bound, settings: &PlanSettings) -> SqlResult<Gene
     });
     let mut query = plan_with(&bound, settings)?;
     hoist(&mut query, first);
+    let bytes = weight(&mut query);
     Ok(Generic {
         query,
         first,
         slots,
+        bytes,
     })
 }
 
@@ -236,6 +241,23 @@ fn hoist_expr(e: &mut X, first: u32, base: usize, extra: &mut Vec<InitValue>) {
         return;
     }
     children_mut(e, &mut |c| hoist_expr(c, first, base, extra));
+}
+
+fn weight(q: &mut Query) -> usize {
+    fn count(e: &mut X, n: &mut usize) {
+        *n += 1;
+        children_mut(e, &mut |c| count(c, n));
+    }
+    let mut n = 0;
+    let mut f = |e: &mut X| count(e, &mut n);
+    for v in &mut q.init {
+        match v {
+            InitValue::Subquery(p) => each_expr(p, &mut f),
+            InitValue::Expr(e) => f(e),
+        }
+    }
+    each_expr(&mut q.root, &mut f);
+    1024 + 2 * n * std::mem::size_of::<X>()
 }
 
 fn hoist(q: &mut Query, first: u32) {

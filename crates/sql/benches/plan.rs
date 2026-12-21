@@ -2,9 +2,77 @@
 //! three-way join with aggregation, and of a 12-way join, then the same through the planner.
 
 use std::hint::black_box;
+use std::io::Write as _;
+
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use criterion::{Criterion, criterion_main};
-use pscale_sql::{MemCatalog, Settings, bind_sql};
+use pscale_exec::scalar::eval::Env;
+use pscale_sql::cache::{CacheKey, PlanCache};
+use pscale_sql::plan::PlanSettings;
+use pscale_sql::{Catalog, MemCatalog, Settings, bind_sql};
+
+/// Counts heap allocations, so a benchmark can report them per operation.
+struct Counting;
+
+static ALLOCS: AtomicU64 = AtomicU64::new(0);
+
+// SAFETY: forwards every call to the system allocator unchanged; only counts.
+#[allow(unsafe_code)]
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+        ALLOCS.fetch_add(1, Ordering::Relaxed);
+        // SAFETY: the caller's contract is the system allocator's.
+        unsafe { System.alloc(l) }
+    }
+    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+        // SAFETY: as above.
+        unsafe { System.dealloc(p, l) }
+    }
+    unsafe fn realloc(&self, p: *mut u8, l: Layout, n: usize) -> *mut u8 {
+        ALLOCS.fetch_add(1, Ordering::Relaxed);
+        // SAFETY: as above.
+        unsafe { System.realloc(p, l, n) }
+    }
+}
+
+#[global_allocator]
+static GLOBAL: Counting = Counting;
+
+fn key(c: &MemCatalog) -> CacheKey {
+    CacheKey {
+        database: 1,
+        catalog_version: c.version(),
+        search_path: vec!["public".into()],
+        role: 10,
+        row_security: true,
+        standard_conforming_strings: true,
+        plan: PlanSettings::default(),
+    }
+}
+
+const ENV: Env<'static> = Env {
+    params: &[],
+    init: &[],
+    date_style: pscale_exec::scalar::datetime::DateStyle {
+        output: pscale_exec::scalar::datetime::DateOutput::Iso,
+        order: pscale_exec::scalar::datetime::DateOrder::Mdy,
+    },
+    now: None,
+};
+
+/// `pgbench -S`'s statement with 1,024 different literals, as `-M simple` sends it.
+fn points() -> Vec<String> {
+    (0..1024)
+        .map(|i| {
+            format!(
+                "SELECT abalance FROM pgbench_accounts WHERE aid = {}",
+                48_213 + i * 7
+            )
+        })
+        .collect()
+}
 
 /// `pgbench -S`'s statement, with a literal for its parameter.
 const POINT: &str = "SELECT abalance FROM pgbench_accounts WHERE aid = 48213";
@@ -74,7 +142,50 @@ fn front_benches(c: &mut Criterion) {
             b.iter(|| black_box(pscale_sql::plan::plan(black_box(&bound)).expect("plan")))
         });
     }
+    // A plan-cache hit on the normalised entry: a new literal each time (AC-51).
+    let points = points();
+    let mut cache = PlanCache::new(1 << 20);
+    let k = key(&catalog);
+    cache
+        .plan(&catalog, &settings, &k, POINT, &ENV)
+        .expect("warm");
+    let mut i = 0usize;
+    g.bench_function("plan/hit_point", |b| {
+        b.iter(|| {
+            i = (i + 1) % points.len();
+            black_box(
+                cache
+                    .plan(&catalog, &settings, &k, black_box(&points[i]), &ENV)
+                    .expect("hit"),
+            )
+        })
+    });
+    // A miss through the cache: parse, bind, generic plan and insert.
+    for (name, sql) in [
+        ("plan/miss_point", POINT),
+        ("plan/miss_join3_agg", JOIN3_AGG),
+    ] {
+        g.bench_function(name, |b| {
+            b.iter(|| {
+                let mut cache = PlanCache::new(1 << 20);
+                black_box(
+                    cache
+                        .plan(&catalog, &settings, &k, black_box(sql), &ENV)
+                        .expect("miss"),
+                )
+            })
+        });
+    }
     g.finish();
+    let before = ALLOCS.load(Ordering::Relaxed);
+    for p in &points {
+        black_box(cache.plan(&catalog, &settings, &k, p, &ENV).expect("hit"));
+    }
+    let per = (ALLOCS.load(Ordering::Relaxed) - before) as f64 / points.len() as f64;
+    let _ = writeln!(
+        std::io::stderr(),
+        "plan/hit_point: {per:.1} heap allocations per hit"
+    );
 }
 
 /// `PSCALE_SQL_LOOP=<name>:<n>` runs one statement's parse, bind and plan `n` times and
@@ -85,6 +196,35 @@ fn loop_mode(spec: &str) {
     let catalog = schema();
     let settings = Settings::default();
     let join12 = join12();
+    if name == "miss" {
+        let k = key(&catalog);
+        for _ in 0..n {
+            let mut cache = PlanCache::new(1 << 20);
+            black_box(
+                cache
+                    .plan(&catalog, &settings, &k, black_box(POINT), &ENV)
+                    .expect("miss"),
+            );
+        }
+        return;
+    }
+    if name == "hit" {
+        let points = points();
+        let mut cache = PlanCache::new(1 << 20);
+        let k = key(&catalog);
+        cache
+            .plan(&catalog, &settings, &k, POINT, &ENV)
+            .expect("warm");
+        for i in 0..n {
+            let p = &points[i % points.len()];
+            black_box(
+                cache
+                    .plan(&catalog, &settings, &k, black_box(p), &ENV)
+                    .expect("hit"),
+            );
+        }
+        return;
+    }
     let sql = match name {
         "point" => POINT,
         "join3_agg" => JOIN3_AGG,
