@@ -225,7 +225,10 @@ fn long_div(n: i128, d: i128, shift: u32) -> Result<i128> {
     for _ in 0..shift {
         let digit;
         (digit, r) = times_ten(r, d);
-        q = q.checked_mul(10).ok_or_else(overflow)? + digit;
+        q = q
+            .checked_mul(10)
+            .and_then(|x| x.checked_add(digit))
+            .ok_or_else(overflow)?;
         if q >= limit {
             return Err(overflow());
         }
