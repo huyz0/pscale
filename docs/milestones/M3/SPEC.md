@@ -8,10 +8,12 @@ match; the per-core comparison with Postgres 17 shows every core path ≥ 1× (N
 M3 is built by parallel tracks. Each writes its own part spec, with every section and the size
 caps of a milestone spec, and owns an AC range so ids never collide: **Wire** AC-1..29, **SQL**
 AC-30..59, **Executor** AC-60..89, later parts from AC-90. Each track records its decision in
-[decisions](../../decisions.md). A track adds its row below with its part.
+[decisions](../../decisions.md). A track adds its row below with its part. The exit's index lookup needs the
+catalog's key layout: the executor part runs it once the SQL part defines it.
 
 ## Parts
 
 | Part | Track | Crates |
 |---|---|---|
 | [sql](sql/SPEC.md) | SQL parser, binder, planner and plan cache (OQ-52) | `pscale-sql` |
+| [exec](exec/SPEC.md) | Vectorized executor (OQ-53) | `pscale-exec` |
