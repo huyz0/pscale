@@ -1,0 +1,295 @@
+//! The planner: a bound statement to the executor's [`Query`].
+
+mod build;
+mod finish;
+pub(crate) mod generic;
+mod joinorder;
+mod lower;
+mod paths;
+mod prune;
+mod pushdown;
+mod quals;
+mod subquery;
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod tests_rewrite;
+
+use pscale_exec::expr::Expr as X;
+use pscale_exec::plan::{PhysicalPlan as P, Query};
+
+use crate::bind::{Bound, OutputColumn, Statement};
+use crate::error::{SqlError, SqlResult};
+use crate::ir::{ColId, Expr, Rel};
+
+pub use generic::{Generic, Slot, plan_generic};
+pub use lower::from_exec;
+
+/// `built`, which must produce exactly the columns `want` in that order: every statement's
+/// relation ends in the projection that orders them.
+fn reorder(built: build::Built, want: &[ColId]) -> SqlResult<P> {
+    if built.layout != want {
+        return Err(SqlError::internal(
+            "the plan's columns are not the statement's",
+        ));
+    }
+    Ok(built.plan)
+}
+
+/// A projection of bare columns over another projection, as the one projection it amounts to.
+fn compose(p: P) -> P {
+    match p {
+        P::Project { input, exprs }
+            if matches!(*input, P::Project { .. })
+                && exprs.iter().all(|(e, _)| matches!(e, X::Column(_))) =>
+        {
+            let P::Project {
+                input: inner,
+                exprs: inner_exprs,
+            } = *input
+            else {
+                unreachable!("matched above")
+            };
+            // An inner expression read once moves to the outer one; one read more is cloned.
+            let mut reads = vec![0u32; inner_exprs.len()];
+            for (e, _) in &exprs {
+                if let X::Column(i) = e {
+                    reads[*i] += 1;
+                }
+            }
+            let mut inner_exprs: Vec<Option<X>> =
+                inner_exprs.into_iter().map(|(e, _)| Some(e)).collect();
+            let exprs = exprs
+                .into_iter()
+                .map(|(e, n)| match e {
+                    X::Column(i) => {
+                        reads[i] -= 1;
+                        let x = if reads[i] == 0 {
+                            inner_exprs[i].take()
+                        } else {
+                            inner_exprs[i].clone()
+                        };
+                        (x.expect("each read is counted"), n)
+                    }
+                    e => (e, n),
+                })
+                .collect();
+            P::Project {
+                input: inner,
+                exprs,
+            }
+        }
+        p => p,
+    }
+}
+
+fn returning(r: &[(OutputColumn, Expr)], row: &[ColId]) -> SqlResult<Vec<(X, String)>> {
+    let low = lower::Lowerer { layout: row };
+    r.iter()
+        .map(|(c, e)| Ok((low.expr(e)?, c.name.clone())))
+        .collect()
+}
+
+/// The statement's relations rewritten: subquery tests into semi and anti joins.
+/// A relation rewritten for planning: subquery tests into semi and anti joins, filters pushed
+/// down, inner joins reordered.
+fn prepare(rel: Rel, settings: &PlanSettings) -> SqlResult<Rel> {
+    let rel = pushdown::push(subquery::semi_joins(rel)?);
+    Ok(joinorder::order(rel, settings.join_order.as_deref()))
+}
+
+fn rewrite(stmt: Statement, settings: &PlanSettings) -> SqlResult<Statement> {
+    Ok(match stmt {
+        Statement::Select { rel, output } => Statement::Select {
+            rel: prepare(rel, settings)?,
+            output,
+        },
+        Statement::Insert {
+            table,
+            source,
+            returning,
+            row,
+        } => Statement::Insert {
+            table,
+            source: prepare(source, settings)?,
+            returning,
+            row,
+        },
+        Statement::Update {
+            table,
+            source,
+            cols,
+            assignments,
+            returning,
+            row,
+        } => Statement::Update {
+            table,
+            source: prepare(source, settings)?,
+            cols,
+            assignments,
+            returning,
+            row,
+        },
+        Statement::Delete {
+            table,
+            source,
+            cols,
+            returning,
+        } => Statement::Delete {
+            table,
+            source: prepare(source, settings)?,
+            cols,
+            returning,
+        },
+    })
+}
+
+/// The planner's `enable_*` settings. As in Postgres, turning a path off makes it a last
+/// resort, not impossible: a plan that has no other way still uses it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlanSettings {
+    /// `enable_indexscan`: primary-key gets and index ranges.
+    pub indexscan: bool,
+    /// `enable_seqscan`: whole-table scans.
+    pub seqscan: bool,
+    /// `enable_hashjoin`.
+    pub hashjoin: bool,
+    /// `enable_nestloop`.
+    pub nestloop: bool,
+    /// A fixed left-deep order for every inner-join tree of exactly this many relations, by
+    /// their position in the query; for plan forcing in tests.
+    pub join_order: Option<Vec<usize>>,
+}
+
+impl Default for PlanSettings {
+    fn default() -> Self {
+        PlanSettings {
+            indexscan: true,
+            seqscan: true,
+            hashjoin: true,
+            nestloop: true,
+            join_order: None,
+        }
+    }
+}
+
+/// Plans `bound` under the default settings.
+pub fn plan(bound: &Bound) -> SqlResult<Query> {
+    plan_with(bound, &PlanSettings::default())
+}
+
+/// Plans `bound` under `settings`.
+pub fn plan_with(bound: &Bound, settings: &PlanSettings) -> SqlResult<Query> {
+    plan_statement(bound.stmt.clone(), settings)
+}
+
+/// Plans a bound statement it may consume.
+pub(crate) fn plan_statement(mut stmt: Statement, settings: &PlanSettings) -> SqlResult<Query> {
+    let mut inits = Vec::new();
+    subquery::hoist(&mut stmt, &mut inits);
+    stmt = rewrite(stmt, settings)?;
+    let mut b = build::Builder {
+        needed: prune::needed(&stmt, &inits),
+        ..build::Builder::default()
+    };
+    for r in &inits {
+        let r = pushdown::push(subquery::semi_joins(r.clone())?);
+        let built = b.rel(&r)?;
+        let first = r.output().first().map(|(id, _)| *id);
+        let plan = reorder(built, &first.into_iter().collect::<Vec<_>>())?;
+        b.init
+            .push(pscale_exec::plan::InitValue::Subquery(Box::new(plan)));
+    }
+    let root = match stmt {
+        Statement::Select { rel, output } => {
+            let built = b.rel(&rel)?;
+            let ids: Vec<ColId> = output.iter().map(|c| c.id).collect();
+            let plan = reorder(built, &ids)?;
+            // The client's column names, whatever the node above named them.
+            match compose(plan) {
+                P::Project { input, exprs } => P::Project {
+                    input,
+                    exprs: exprs
+                        .into_iter()
+                        .zip(output)
+                        .map(|((e, _), c)| (e, c.name))
+                        .collect(),
+                },
+                plan => P::Project {
+                    input: Box::new(plan),
+                    exprs: output
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, c)| (X::Column(i), c.name))
+                        .collect(),
+                },
+            }
+        }
+        Statement::Insert {
+            table,
+            source,
+            returning: ret,
+            row,
+        } => {
+            let built = b.rel(&source)?;
+            let ids: Vec<ColId> = source.output().iter().map(|(id, _)| *id).collect();
+            P::Insert {
+                table: build::table_ref(&table)?,
+                columns: (0..table.columns.len()).collect(),
+                source: Box::new(reorder(built, &ids)?),
+                returning: returning(&ret, &row)?,
+            }
+        }
+        Statement::Update {
+            table,
+            source,
+            cols,
+            assignments,
+            returning: ret,
+            row,
+        } => {
+            let built = b.rel(&source)?;
+            let low = lower::Lowerer { layout: &cols };
+            let assignments = assignments
+                .iter()
+                .map(|(c, e)| Ok((*c, low.expr(e)?)))
+                .collect::<SqlResult<_>>()?;
+            P::Update {
+                table: build::table_ref(&table)?,
+                assignments,
+                source: Box::new(reorder(built, &cols)?),
+                returning: returning(&ret, &row)?,
+            }
+        }
+        Statement::Delete {
+            table,
+            source,
+            cols,
+            returning: ret,
+        } => {
+            let built = b.rel(&source)?;
+            P::Delete {
+                table: build::table_ref(&table)?,
+                source: Box::new(reorder(built, &cols)?),
+                returning: returning(&ret, &cols)?,
+            }
+        }
+    };
+    let mut root = root;
+    let mut init = b.init;
+    for v in &mut init {
+        if let pscale_exec::plan::InitValue::Subquery(p) = v {
+            finish::finish(p)?;
+            let empty = P::Values {
+                schema: Vec::new(),
+                rows: Vec::new(),
+            };
+            **p = paths::choose(std::mem::replace(p, empty), &b.indexes, settings);
+            quals::order_quals(p);
+        }
+    }
+    finish::finish(&mut root)?;
+    let mut root = paths::choose(root, &b.indexes, settings);
+    quals::order_quals(&mut root);
+    Ok(Query { init, root })
+}

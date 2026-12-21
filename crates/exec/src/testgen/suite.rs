@@ -5,8 +5,8 @@
 //! and `s`.
 
 use super::source::MemSource;
-use crate::expr::{BinaryOp, Expr};
-use crate::plan::{PhysicalPlan, SortKey, TableRef};
+use crate::expr::{AggExpr, AggFunc, BinaryOp, Expr};
+use crate::plan::{JoinKind, PhysicalPlan, SortKey, TableRef};
 use crate::types::{Datum, Field, SqlType};
 
 /// The suite's table definition.
@@ -74,6 +74,22 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
         })
     };
     let by_v = vec![SortKey::asc(Expr::Column(1)), SortKey::asc(Expr::Column(0))];
+    // An anti join on g with a residual over v, the left side's ids below
+    // `ids`: columns (a.g, a.v, b.g, b.v).
+    let anti = |ids: i64, residual: Expr| PhysicalPlan::HashAggregate {
+        input: Box::new(PhysicalPlan::HashJoin {
+            left: scan(
+                vec![2, 3],
+                Some(Expr::Column(0).binary(BinaryOp::Lt, Expr::lit(Datum::Int8(ids)))),
+            ),
+            right: scan(vec![2, 3], None),
+            kind: JoinKind::Anti,
+            keys: vec![(Expr::Column(0), Expr::Column(0))],
+            residual: Some(residual),
+        }),
+        group_by: vec![],
+        aggs: vec![(AggExpr::new(AggFunc::CountStar, None), "count".into())],
+    };
     vec![
         // SELECT id, v * 2 FROM t WHERE k < 500
         (
@@ -111,6 +127,144 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
                 limit: Some(Expr::lit(Datum::Int8(100))),
                 offset: None,
             },
+        ),
+        // SELECT g, count(*), sum(k), avg(v) FROM t GROUP BY g
+        (
+            "group_by_1k",
+            PhysicalPlan::HashAggregate {
+                input: scan(vec![1, 2, 3], None),
+                group_by: vec![(Expr::Column(1), "g".into())],
+                aggs: vec![
+                    (AggExpr::new(AggFunc::CountStar, None), "count".into()),
+                    (
+                        AggExpr::new(AggFunc::Sum, Some(Expr::Column(0))),
+                        "sum".into(),
+                    ),
+                    (
+                        AggExpr::new(AggFunc::Avg, Some(Expr::Column(2))),
+                        "avg".into(),
+                    ),
+                ],
+            },
+        ),
+        // SELECT s, count(*) FROM t GROUP BY s
+        (
+            "group_by_100k",
+            PhysicalPlan::HashAggregate {
+                input: scan(vec![4], None),
+                group_by: vec![(Expr::Column(0), "s".into())],
+                aggs: vec![(AggExpr::new(AggFunc::CountStar, None), "count".into())],
+            },
+        ),
+        // SELECT DISTINCT g FROM t
+        (
+            "distinct",
+            PhysicalPlan::HashAggregate {
+                input: scan(vec![2], None),
+                group_by: vec![(Expr::Column(0), "g".into())],
+                aggs: vec![],
+            },
+        ),
+        // SELECT count(*), sum(k), avg(v), max(s) FROM t
+        (
+            "plain_agg",
+            PhysicalPlan::HashAggregate {
+                input: scan(vec![1, 3, 4], None),
+                group_by: vec![],
+                aggs: vec![
+                    (AggExpr::new(AggFunc::CountStar, None), "count".into()),
+                    (
+                        AggExpr::new(AggFunc::Sum, Some(Expr::Column(0))),
+                        "sum".into(),
+                    ),
+                    (
+                        AggExpr::new(AggFunc::Avg, Some(Expr::Column(1))),
+                        "avg".into(),
+                    ),
+                    (
+                        AggExpr::new(AggFunc::Max, Some(Expr::Column(2))),
+                        "max".into(),
+                    ),
+                ],
+            },
+        ),
+        // SELECT count(*) FROM t a JOIN t b ON a.id = b.id
+        (
+            "hash_join_1m",
+            PhysicalPlan::HashAggregate {
+                input: Box::new(PhysicalPlan::HashJoin {
+                    left: scan(vec![0], None),
+                    right: scan(vec![0], None),
+                    kind: JoinKind::Inner,
+                    keys: vec![(Expr::Column(0), Expr::Column(0))],
+                    residual: None,
+                }),
+                group_by: vec![],
+                aggs: vec![(AggExpr::new(AggFunc::CountStar, None), "count".into())],
+            },
+        ),
+        // SELECT count(*), sum(b.v) FROM t a JOIN t b ON a.g = b.k WHERE b.id < 1000
+        (
+            "join_fanout",
+            PhysicalPlan::HashAggregate {
+                input: Box::new(PhysicalPlan::HashJoin {
+                    left: scan(vec![2], None),
+                    right: scan(
+                        vec![1, 3],
+                        Some(Expr::Column(0).binary(BinaryOp::Lt, Expr::lit(Datum::Int8(1_000)))),
+                    ),
+                    kind: JoinKind::Inner,
+                    keys: vec![(Expr::Column(0), Expr::Column(0))],
+                    residual: None,
+                }),
+                group_by: vec![],
+                aggs: vec![
+                    (AggExpr::new(AggFunc::CountStar, None), "count".into()),
+                    (
+                        AggExpr::new(AggFunc::Sum, Some(Expr::Column(2))),
+                        "sum".into(),
+                    ),
+                ],
+            },
+        ),
+        // SELECT count(*) FROM t a WHERE EXISTS (SELECT 1 FROM t b WHERE b.id = a.k)
+        (
+            "semi_join",
+            PhysicalPlan::HashAggregate {
+                input: Box::new(PhysicalPlan::HashJoin {
+                    left: scan(vec![1], None),
+                    right: scan(vec![0], None),
+                    kind: JoinKind::Semi,
+                    keys: vec![(
+                        Expr::Column(0).cast(crate::types::SqlType::INT8),
+                        Expr::Column(0),
+                    )],
+                    residual: None,
+                }),
+                group_by: vec![],
+                aggs: vec![(AggExpr::new(AggFunc::CountStar, None), "count".into())],
+            },
+        ),
+        // SELECT count(*) FROM t a WHERE a.id < 200000 AND NOT EXISTS
+        //   (SELECT 1 FROM t b WHERE b.g = a.g AND b.v > a.v)
+        (
+            "anti_residual",
+            anti(
+                200_000,
+                Expr::Column(3).binary(BinaryOp::Gt, Expr::Column(1)),
+            ),
+        ),
+        // SELECT count(*) FROM t a WHERE a.id < 20000 AND NOT EXISTS
+        //   (SELECT 1 FROM t b WHERE b.g = a.g AND b.v > a.v + 1)
+        (
+            "anti_never",
+            anti(
+                20_000,
+                Expr::Column(3).binary(
+                    BinaryOp::Gt,
+                    Expr::Column(1).binary(BinaryOp::Add, Expr::lit(Datum::Float8(1.0))),
+                ),
+            ),
         ),
     ]
 }

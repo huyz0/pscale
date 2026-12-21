@@ -9,7 +9,7 @@ use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ColId, Expr, Rel, SortKey, Value};
 use crate::types::{SqlType, UNKNOWN};
 
-use super::target::{Target, same};
+use super::target::Target;
 
 impl Binder<'_> {
     /// Binds a `SELECT` (or `VALUES`) at the current query level, which the caller has
@@ -86,7 +86,8 @@ impl Binder<'_> {
                     location(n),
                 ));
             }
-            let matches = |a: usize, b: usize| a == b || same(&targets[a].expr, &targets[b].expr);
+            let matches =
+                |a: usize, b: usize| a == b || self.same(&targets[a].expr, &targets[b].expr);
             let skipped = order
                 .iter()
                 .any(|k| !on.iter().any(|&(d, _)| matches(d, k.0)));
@@ -106,7 +107,7 @@ impl Binder<'_> {
             for k in &order {
                 let in_list = targets
                     .iter()
-                    .any(|t| !t.junk && same(&t.expr, &targets[k.0].expr));
+                    .any(|t| !t.junk && self.same(&t.expr, &targets[k.0].expr));
                 if targets[k.0].junk && !in_list {
                     return Err(self.err_at(
                         SqlState::INVALID_COLUMN_REFERENCE,
@@ -354,7 +355,7 @@ impl Binder<'_> {
         aggs: &[(ColId, crate::ir::AggCall)],
         produced: &[ColId],
     ) -> SqlResult<Expr> {
-        if let Some((id, g)) = groups.iter().find(|(_, g)| same(g, e)) {
+        if let Some((id, g)) = groups.iter().find(|(_, g)| self.same(g, e)) {
             return Ok(Expr::Col {
                 id: *id,
                 ty: g.ty(),
@@ -366,9 +367,9 @@ impl Binder<'_> {
                 ty: *ty,
             }),
             Expr::Col { id, .. } if produced.contains(id) => {
-                let (rel, col) = &self.names[*id as usize];
+                let (rel, col) = self.names.get(*id);
                 let shown = if rel.is_empty() {
-                    col.clone()
+                    col.to_string()
                 } else {
                     format!("{rel}.{col}")
                 };
@@ -392,7 +393,7 @@ impl Binder<'_> {
                             .iter()
                             .any(|(_, g)| matches!(g, Expr::Col { id: g, .. } if g == *id))
                 }) {
-                    let (r, col) = &self.names[*id as usize];
+                    let (r, col) = self.names.get(*id);
                     return Err(SqlError::new(
                         SqlState::GROUPING_ERROR,
                         format!("subquery uses ungrouped column \"{r}.{col}\" from outer query"),

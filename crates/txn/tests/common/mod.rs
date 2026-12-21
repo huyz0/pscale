@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 pub mod dsg;
+pub mod txlog;
 
 use std::ops::{Bound, ControlFlow};
 
@@ -26,7 +27,8 @@ impl CommitLog for VecLog {
 
 pub struct H {
     pub e: Engine,
-    pub log: VecLog,
+    /// A real three-node txlog group: every commit goes through it.
+    pub log: txlog::TxlogLog,
     t: u64,
 }
 
@@ -47,7 +49,7 @@ impl H {
     pub fn with(settings: Settings) -> Self {
         H {
             e: Engine::new(settings, Timestamp::ZERO),
-            log: VecLog::default(),
+            log: txlog::TxlogLog::new(),
             t: 0,
         }
     }
@@ -144,6 +146,7 @@ impl H {
         let c = self.e.commit(t, &mut self.log)?;
         if let Commit::Pending(_) = c {
             self.e.on_durable(t);
+            self.log.check_followers(&self.e);
         }
         Ok(c)
     }

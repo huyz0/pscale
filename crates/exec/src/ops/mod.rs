@@ -6,10 +6,15 @@
 //! (AC-76). Rows come from a [`TableSource`], which hands out row values
 //! (see [`crate::row`]) for a table as of the query's snapshot.
 
+mod agg;
 mod basic;
+mod gate;
+mod hash;
+mod join;
 mod limit;
 mod order;
 mod prefix;
+mod query;
 mod sort;
 
 use crate::batch::{BATCH_ROWS, Batch};
@@ -20,8 +25,11 @@ use crate::plan::{PhysicalPlan, TableRef};
 use crate::scalar::eval::Env;
 use crate::types::{Datum, Field};
 
+pub use agg::HashAggregate;
 pub use basic::{Filter, Project, SeqScan, ValuesOp};
+pub use join::Join;
 pub use limit::Limit;
+pub use query::run_query;
 pub use sort::Sort;
 
 /// A cursor over a table's row values, in key order.
@@ -81,7 +89,10 @@ fn check(plan: &PhysicalPlan) -> Result<()> {
         | PhysicalPlan::Filter { .. }
         | PhysicalPlan::Project { .. }
         | PhysicalPlan::Sort { .. }
-        | PhysicalPlan::Limit { .. } => {}
+        | PhysicalPlan::HashAggregate { .. }
+        | PhysicalPlan::Limit { .. }
+        | PhysicalPlan::HashJoin { .. }
+        | PhysicalPlan::NestedLoopJoin { .. } => {}
         other => {
             return Err(ExecError::unsupported(format!(
                 "plan node {}",
@@ -145,11 +156,52 @@ fn build_node<'q>(plan: &PhysicalPlan, budget: &MemoryBudget) -> Result<BoxedOp<
             table,
             projection,
             filter,
-        } => Box::new(SeqScan::new(
-            table.clone(),
-            projection.clone(),
-            filter.clone(),
+        } => {
+            // A pushed-down qual over no column gates the scan, as above.
+            let (gate, filter) = match filter.clone().map(gate::split) {
+                Some((gate, rows)) => (gate, rows),
+                None => (Vec::new(), None),
+            };
+            let scan = Box::new(SeqScan::new(
+                table.clone(),
+                projection.clone(),
+                filter,
+                schema,
+            ));
+            if gate.is_empty() {
+                scan
+            } else {
+                Box::new(Filter::new(scan, Expr::And(gate)))
+            }
+        }
+        PhysicalPlan::HashJoin {
+            left,
+            right,
+            kind,
+            keys,
+            residual,
+        } => Box::new(Join::new(
+            build_node(left, budget)?,
+            build_node(right, budget)?,
+            *kind,
+            keys.clone(),
+            residual.clone(),
             schema,
+            budget,
+        )),
+        PhysicalPlan::NestedLoopJoin {
+            left,
+            right,
+            kind,
+            predicate,
+        } => Box::new(Join::new(
+            build_node(left, budget)?,
+            build_node(right, budget)?,
+            *kind,
+            Vec::new(),
+            predicate.clone(),
+            schema,
+            budget,
         )),
         PhysicalPlan::Filter { input, predicate } => {
             Box::new(Filter::new(build_node(input, budget)?, predicate.clone()))
@@ -159,6 +211,17 @@ fn build_node<'q>(plan: &PhysicalPlan, budget: &MemoryBudget) -> Result<BoxedOp<
             exprs.iter().map(|(e, _)| e.clone()).collect(),
             schema,
         )),
+        PhysicalPlan::HashAggregate {
+            input,
+            group_by,
+            aggs,
+        } => Box::new(HashAggregate::new(
+            build_node(input, budget)?,
+            group_by.iter().map(|(e, _)| e.clone()).collect(),
+            aggs.iter().map(|(a, _)| a.clone()).collect(),
+            schema,
+            budget,
+        )?),
         PhysicalPlan::Sort { input, keys } => Box::new(Sort::new(
             build_node(input, budget)?,
             keys.clone(),

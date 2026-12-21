@@ -41,7 +41,7 @@ fn check(seed: u64) {
     }
 }
 
-fn compare_one(e: &Expr, batch: &Batch, sel: Option<&[u32]>, env: &Env<'_>) {
+pub(super) fn compare_one(e: &Expr, batch: &Batch, sel: Option<&[u32]>, env: &Env<'_>) {
     let rows: Vec<usize> = match sel {
         Some(s) => s.iter().map(|&i| i as usize).collect(),
         None => (0..batch.len).collect(),

@@ -92,6 +92,7 @@ fn build_from(scratch: &mut Scratch, out: &mut Vec<u8>, mut m: usize) {
 pub struct Scratch {
     /// The current partition's hashes.
     pub hashes: Vec<u64>,
+    sorted: Vec<u64>,
     coeff: Vec<u128>,
     result: Vec<u8>,
 }
@@ -99,7 +100,37 @@ pub struct Scratch {
 impl Scratch {
     /// Bytes held, for the writer's memory bound.
     pub fn held(&self) -> usize {
-        self.hashes.capacity() * 8 + self.coeff.capacity() * 16 + self.result.capacity()
+        (self.hashes.capacity() + self.sorted.capacity()) * 8
+            + self.coeff.capacity() * 16
+            + self.result.capacity()
+    }
+}
+
+/// Bits of a seeded hash that bucket it for banding.
+const BUCKET_BITS: u32 = 12;
+
+/// Fills `out` with the seeded hashes in order of their top [`BUCKET_BITS`] bits, one counting
+/// sort pass. A row's start is monotone in its hash, so banding in this order walks the table
+/// nearly in order: a 64K-key partition's 1.1 MB of coefficients stops missing the cache at
+/// every key.
+fn by_start(hashes: &[u64], seed: u32, out: &mut Vec<u64>) {
+    let mut count = [0u32; 1 << BUCKET_BITS];
+    for &h in hashes {
+        count[(seeded(h, seed) >> (64 - BUCKET_BITS)) as usize] += 1;
+    }
+    let mut at = 0u32;
+    for c in &mut count {
+        let n = *c;
+        *c = at;
+        at += n;
+    }
+    out.clear();
+    out.resize(hashes.len(), 0);
+    for &h in hashes {
+        let x = seeded(h, seed);
+        let b = &mut count[(x >> (64 - BUCKET_BITS)) as usize];
+        out[*b as usize] = x;
+        *b += 1;
     }
 }
 
@@ -110,8 +141,9 @@ fn band(seed: u32, m: usize, s: &mut Scratch) -> bool {
     s.coeff.resize(m, 0);
     s.result.clear();
     s.result.resize(m, 0);
-    'keys: for &h in &s.hashes {
-        let (mut i, mut c, mut r) = row(seeded(h, seed), m);
+    by_start(&s.hashes, seed, &mut s.sorted);
+    'keys: for &h in &s.sorted {
+        let (mut i, mut c, mut r) = row(h, m);
         loop {
             if s.coeff[i] == 0 {
                 s.coeff[i] = c;
@@ -144,15 +176,22 @@ fn encode(n: usize, m: usize, seed: u32, s: &Scratch, out: &mut Vec<u8>) {
     let base = out.len();
     out.resize(base + usize::from(RESULT_BITS) * w * 8, 0);
     let mut state = [0u128; RESULT_BITS as usize];
+    // Each plane's current 64-slot word, filled from its top bit down as `i` falls.
+    let mut word = [0u64; RESULT_BITS as usize];
     for i in (0..m).rev() {
         let c = s.coeff[i];
-        for (b, st) in state.iter_mut().enumerate() {
-            *st <<= 1;
-            let bit = ((s.result[i] >> b) & 1) ^ ((c & *st).count_ones() & 1) as u8;
-            *st |= u128::from(bit);
-            if bit == 1 {
-                let byte = base + (b * w + i / 64) * 8 + (i % 64) / 8;
-                out[byte] |= 1 << (i % 8);
+        let r = s.result[i];
+        for b in 0..usize::from(RESULT_BITS) {
+            let st = state[b] << 1;
+            let bit = u32::from((r >> b) & 1) ^ ((c & st).count_ones() & 1);
+            state[b] = st | u128::from(bit);
+            word[b] |= u64::from(bit) << (i % 64);
+        }
+        if i % 64 == 0 {
+            for (b, wd) in word.iter_mut().enumerate() {
+                let at = base + (b * w + i / 64) * 8;
+                out[at..at + 8].copy_from_slice(&wd.to_le_bytes());
+                *wd = 0;
             }
         }
     }

@@ -164,3 +164,46 @@ fn comparisons_of_every_kind_equal_the_scalar_ones() {
         }
     }
 }
+
+#[test]
+fn integer_casts_equal_the_row_evaluator() {
+    let env = Env::default();
+    let cols = [
+        (
+            SqlType::INT2,
+            vec![
+                Datum::Int2(i16::MIN),
+                Datum::Null,
+                Datum::Int2(-1),
+                Datum::Int2(i16::MAX),
+            ],
+        ),
+        (
+            SqlType::INT4,
+            vec![
+                Datum::Int4(i32::MIN),
+                Datum::Int4(7),
+                Datum::Null,
+                Datum::Int4(i32::MAX),
+            ],
+        ),
+        (
+            SqlType::INT8,
+            vec![
+                Datum::Int8(i64::MAX),
+                Datum::Null,
+                Datum::Int8(-3),
+                Datum::Int8((1 << 53) + 1),
+            ],
+        ),
+    ];
+    for (ty, d) in &cols {
+        let b = Batch::new(vec![Column::from_datums(*ty, d).unwrap()], d.len());
+        for to in [SqlType::INT2, SqlType::INT4, SqlType::INT8, SqlType::FLOAT8] {
+            for e in [Expr::col(0).cast(to), Expr::col(0).assign_cast(to)] {
+                super::tests::compare_one(&e, &b, None, &env);
+                super::tests::compare_one(&e, &b, Some(&[1, 2]), &env);
+            }
+        }
+    }
+}

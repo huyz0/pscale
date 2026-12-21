@@ -76,7 +76,9 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
         Expr::Column(i) => Val::Col(Cow::Borrowed(&batch.columns[*i])),
         Expr::Literal { value, ty } => Val::Const(value.clone(), *ty),
         Expr::Param { index, ty } => Val::Const(param(env, *index)?.clone(), *ty),
-        Expr::InitRef { index, ty } => Val::Const(env.init[*index].clone(), *ty),
+        // No row reads it, so a lazy init value is not computed yet.
+        Expr::InitRef { ty, .. } if sel.is_empty() => Val::Const(Datum::Null, *ty),
+        Expr::InitRef { index, ty } => Val::Const(env.init.get(*index)?, *ty),
         Expr::Binary { op, left, right } if op.is_comparison() && !is_distinct_op(*op) => {
             let l = eval(left, batch, sel, env)?;
             let r = eval(right, batch, sel, env)?;
@@ -100,6 +102,18 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
                     text::like(&c, p.as_bytes(), ci, negate, batch.len, sel)?
                 }
                 _ => generic::per_row(e, SqlType::BOOL, batch, sel, env)?,
+            }
+        }
+        Expr::Cast { arg, to } | Expr::AssignCast { arg, to }
+            if arg_kind(arg, batch)?.is_integer()
+                && matches!(to.kind, TypeKind::Int4 | TypeKind::Int8 | TypeKind::Float8) =>
+        {
+            match eval(arg, batch, sel, env)? {
+                Val::Col(c) => match arith::widen(&c, *to, batch.len) {
+                    Some(v) => v,
+                    None => generic::per_row(e, *to, batch, sel, env)?,
+                },
+                Val::Const(..) => generic::per_row(e, *to, batch, sel, env)?,
             }
         }
         Expr::Cast { arg, to } | Expr::AssignCast { arg, to }
@@ -176,7 +190,41 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
     })
 }
 
-/// Evaluates a predicate and returns the selected rows where it is true.
+/// [`filter`] for a qual (`WHERE`, a scan filter, a join condition), as
+/// Postgres's `ExecQual` runs it: a top-level `AND`'s arms are tested in
+/// order, each on the rows every earlier arm found true, so a null arm
+/// stops a row as a false one does. Only an arm that may raise can tell
+/// the two apart, so otherwise the `AND` runs whole.
+pub fn qual(
+    e: &Expr,
+    batch: &Batch,
+    sel: Sel<'_>,
+    env: &Env<'_>,
+    out: &mut Vec<u32>,
+) -> Result<()> {
+    if let Expr::And(args) = e
+        && args.len() > 1
+        && args[1..].iter().any(|a| logic::raises(a, env))
+    {
+        let mut rows: Vec<u32> = Vec::with_capacity(sel.len());
+        sel.for_each(|i| rows.push(i as u32));
+        for a in args {
+            qual(a, batch, Sel::Some(&rows), env, out)?;
+            std::mem::swap(&mut rows, out);
+            if rows.is_empty() {
+                break;
+            }
+        }
+        out.clear();
+        out.extend_from_slice(&rows);
+        return Ok(());
+    }
+    filter(e, batch, sel, env, out)
+}
+
+/// Evaluates a predicate and returns the selected rows where it is true,
+/// as a boolean expression (an aggregate's `FILTER`): every `AND` arm runs
+/// on every row.
 pub fn filter(
     e: &Expr,
     batch: &Batch,

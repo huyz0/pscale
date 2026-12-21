@@ -7,6 +7,7 @@ mod dt_fields;
 mod dt_parse;
 mod dt_tables;
 pub mod eval;
+pub mod init;
 pub mod like;
 pub mod numeric;
 mod numeric_in;

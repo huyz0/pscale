@@ -103,7 +103,7 @@ impl Binder<'_> {
             });
             let mut exact = false;
             for c in &item.cols {
-                exact |= c.name == col;
+                exact |= *c.name == *col;
                 f.update(penalty, item, &c.name, col);
             }
             if exact && penalty == 0 {
@@ -163,7 +163,7 @@ impl Binder<'_> {
             .flat_map(|s| &s.blocked)
             .find(|i| match rel {
                 Some(r) => i.rel_visible && i.name.as_deref() == Some(r),
-                None => i.cols_visible && i.cols.iter().any(|c| c.name == col),
+                None => i.cols_visible && i.cols.iter().any(|c| *c.name == *col),
             })
             .and_then(|i| i.name.clone());
         if let Some(name) = blocked {

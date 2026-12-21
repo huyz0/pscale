@@ -1,0 +1,100 @@
+//! The group table: open addressing with linear probing over a power of
+//! two of slots, each 0 (empty) or a group number plus one; each group's
+//! full hash is kept, so growing rehashes nothing and a probe compares
+//! keys only where the hashes are equal.
+
+/// Groups found by hash, key equality decided by the caller.
+#[derive(Default)]
+pub(super) struct GroupTable {
+    slots: Vec<u32>,
+    hashes: Vec<u64>,
+}
+
+impl GroupTable {
+    /// The number of groups.
+    pub(super) fn len(&self) -> usize {
+        self.hashes.len()
+    }
+
+    /// Bytes held: slots and hashes.
+    pub(super) fn bytes(&self) -> usize {
+        self.slots.capacity() * 4 + self.hashes.capacity() * 8
+    }
+
+    /// Makes room for `groups` groups without growing during inserts,
+    /// telling `charge` the bytes first so a budget can refuse them.
+    pub(super) fn reserve(
+        &mut self,
+        groups: usize,
+        charge: impl FnOnce(usize) -> crate::error::Result<()>,
+    ) -> crate::error::Result<()> {
+        let slots = (groups * 2).next_power_of_two().max(16);
+        let grow_slots = slots > self.slots.len();
+        let hashes = if groups > self.hashes.capacity() {
+            groups.max(2 * self.hashes.capacity())
+        } else {
+            self.hashes.capacity()
+        };
+        let more = if grow_slots { slots * 4 } else { 0 } + (hashes - self.hashes.capacity()) * 8;
+        if more == 0 {
+            return Ok(());
+        }
+        charge(more)?;
+        self.hashes.reserve_exact(hashes - self.hashes.len());
+        if grow_slots {
+            self.rehash(slots);
+        }
+        Ok(())
+    }
+
+    /// The group whose key hashes to `h` and satisfies `eq`, or a new
+    /// group numbered `len()`; true when new.
+    #[inline]
+    pub(super) fn find_or_insert(
+        &mut self,
+        h: u64,
+        mut eq: impl FnMut(u32) -> bool,
+    ) -> (u32, bool) {
+        if (self.hashes.len() + 1) * 2 > self.slots.len() {
+            self.grow();
+        }
+        let mask = self.slots.len() - 1;
+        let mut at = (h as usize) & mask;
+        loop {
+            match self.slots[at] {
+                0 => {
+                    let g = self.hashes.len() as u32;
+                    self.slots[at] = g + 1;
+                    self.hashes.push(h);
+                    return (g, true);
+                }
+                s => {
+                    let g = s - 1;
+                    if self.hashes[g as usize] == h && eq(g) {
+                        return (g, false);
+                    }
+                }
+            }
+            at = (at + 1) & mask;
+        }
+    }
+
+    /// Doubles the slots (at least 16) and places every group again.
+    fn grow(&mut self) {
+        self.rehash((self.slots.len() * 2).max(16));
+    }
+
+    /// `n` slots, a power of two, with every group placed again.
+    fn rehash(&mut self, n: usize) {
+        self.slots = Vec::new();
+        self.slots.resize(n, 0);
+        let mask = n - 1;
+        for (g, &h) in self.hashes.iter().enumerate() {
+            let mut at = (h as usize) & mask;
+            while self.slots[at] != 0 {
+                at = (at + 1) & mask;
+            }
+            self.slots[at] = g as u32 + 1;
+        }
+    }
+}

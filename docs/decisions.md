@@ -67,6 +67,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-53 | The executor: pull-based operators over Arrow-shaped batches of 2,048 rows with a selection vector; plan, expression and type definitions live in `pscale-exec` and the planner lowers to them; Postgres 17 is the oracle (recorded fixtures checked in, re-run against Postgres by a script; differential fuzzing); own open-addressing hash tables with a fixed seed; memory reserved from a per-query budget, `53200` past it; numeric as `i128` with Postgres's scale rules until a full numeric |
 | OQ-54 | Compaction rules: a version is dropped only when a newer version or tombstone at or below the job's horizon shadows it; a delete or range tombstone at or below the horizon only in a bottom job, one whose inputs are every SST touching its range; the horizon is ≤ the GC horizon and never passes an unfolded commit, and commits at or below it are refused; the manifest edit replaces inputs in the current set and fails if one is gone; outputs are zstd, cut at database prefixes, decoded on a static context in managed scratch |
 | OQ-55 | Columnar in v1.x as a **derived replica of the bottom level**, per table (`pscale.columnar`, default off): one column SST per bottom SST, granules of 8,192 rows, lucene-rust's verified adaptive encodings and window statistics, merged at read with the row delta by key and timestamp; rows stay the system of record |
+| OQ-56 | The node's heap allocator is jemalloc (`tikv-jemallocator`), to be the node binary's global allocator when that binary lands (C code such as libpg_query stays on glibc's malloc); benchmarks of per-statement paths count allocations over it, so their numbers are the node's |
 
 ## Detail
 
@@ -1440,6 +1441,38 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   switch removes both halves of the binding: a losing recoverer's adoption, held until the
   winner installed and the new leader committed, then erases that commit (`pscale-raft`'s
   late-adoption test; the fault matrix's racing seeds lose one too).
+- **One seal per database per window** (found by the M2 txlog benchmark): sealing each record
+  alone cost 0.58 µs a record, two thirds of it the module's nonce draw (`RAND_bytes`), and the
+  leader opened its own entries again at apply. Each database's records of a window are now one
+  segment, one AES-GCM seal under the entry key with one module-chosen nonce; the leader applies
+  its own windows from the plaintext it sealed. Sealing 100 records of 200 bytes over three
+  databases fell from 58 µs to 7 µs, the leader's whole round (seal, Raft, log store encode and
+  flush, apply) to 11 µs, 0.11 µs a record, against the 2 µs per commit budget (provisional,
+  noisy shared host). The cost: a damaged segment loses that database's whole window, which was
+  so already for the entry; and apply order across databases within one window is by database,
+  not arrival, which no transaction can see (one database each).
+- **The engine on the log (AC-18):** one engine per group on each node (`pscale_txn::Replica`).
+  A commit is acknowledged only when its own record is applied; the leader hands out its
+  engine only once it applied every entry up to the start of its term and only while it holds
+  its Raft read lease, so a deposed leader never takes a snapshot that misses a newer leader's
+  acknowledged commit (its read-only commits included). This is the read lease the principles
+  allow under OQ-7's clock bounds, as OQ-22 uses it; writes never rest on it, since a deposed
+  leader's records cannot commit. A commit has one of three outcomes:
+  acknowledged; failed for certain (`40001`, or `53000` when the log is at its uncommitted
+  bound), when its record was refused or its window dropped or overwritten, ending only that
+  transaction; or unknown, when the leader stepped down after handing the record to Raft, as
+  a Postgres client sees when the server dies during `COMMIT`. An open window is dropped as
+  soon as its term ends on that node, so no record of an ended transaction is proposed by a
+  later term. A record that fails to replay stops the engine for good (the node replays).
+- **A revoked key parks its database, never the group:** a follower that opens a committed entry
+  holding a segment of a database whose key is revoked (`Ciphers::revoked`) skips that segment,
+  applies the rest and reports the database parked (`Host::parked`). A key merely unknown on
+  this node still stops the group, since those records may be durable nowhere but the log; so
+  does a segment that fails authentication or is malformed, as damage. The leader applies its own windows from plaintext
+  before any follower opens them, so a revocation between seal and open is enforced by the
+  cache's page revocation (OQ-49), not by the log: a parked database is rebuilt from the object
+  store before it is served again. Stopping the group instead would let one tenant's revocation
+  halt up to 1,024 databases.
 - **Log store blocks:** each flush pads to a 4 KiB boundary and the next starts on a fresh
   block; a synced block is never written again. Files are 64 MiB; at each new file every group's
   hard state and purge point are written again, so an old file holds nothing a reopen needs once
@@ -1450,11 +1483,14 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   simulator, with AZ+1 in both windows of a change and a switch that counts the incoming set
   instead; M3 adds the joint configuration to `TxlogRecovery.tla` with that mutant.
 
-**Reopen if:** padding exceeds 25% of log bytes written under the M3 benchmark mix (then a
+**Reopen if:** HKDF per database per entry passes a fifth of the commit path in a profile with
+many databases per window (then cache each DEK's extracted key and only expand per entry);
+padding exceeds 25% of log bytes written under the M3 benchmark mix (then a
 ping-pong tail block); recovery after AZ+1 measures above 30 s p99 in M7; a recovery stalls in operation because
 the recoverer that bound an adopted survivor cannot run again under its node id (then build
-the bound release); or M3's trace
-validation finds a simulator trace the model forbids.
+the bound release); M3's trace
+validation finds a simulator trace the model forbids; or a deployment cannot hold OQ-7's clock
+bound, so the read lease is unsound (then confirm each snapshot by ReadIndex, batched per tick).
 
 ### OQ-51: the wire protocol front end
 
@@ -1722,20 +1758,45 @@ Spec: [M2 compaction](milestones/M2/compaction/SPEC.md).
 - **A job's memory is bounded by its input count:** each input holds at most `window` ×
   `max_blocks` decoded blocks (4 MiB at the defaults), and `plan` takes at most the oldest
   `l0_files_max` L0 files (a contiguous prefix), so an L0 backlog does not widen a job. The run
-  SSTs the L0 files overlap are each an input too, which is not yet capped; since the run's
-  SSTs have disjoint ranges, reading them as one concatenated input (RocksDB's level iterator)
-  would make the bound (`l0_files_max` + 1) inputs, and is the follow-up.
+  SSTs the L0 files overlap are read as chains, one SST after another (RocksDB's level
+  iterator), as few as the hulls of their spans allow: one when they are disjoint, so a job
+  holds at most (`l0_files_max` + 1) inputs' blocks. A large database split across outputs whose
+  span is its whole id range (it has range tombstones, or its key is revoked) overlaps its
+  neighbour and starts a second chain. Extents come from the spans, not the clip, since a job's
+  outputs all take the job's range as their clip.
 - **The Postgres baseline is `VACUUM FULL` of the table with its primary key** (AC-115): an
   output SST is the rows sorted by key with their block index and filter, so the same work in
   Postgres rewrites the heap and rebuilds its key index. Without the index Postgres only copies
-  live tuples in heap order, uncompressed and unencrypted; both numbers are recorded. Postgres
-  gets its cheapest rewrite: fsync off, `wal_level=minimal`, no parallel maintenance workers.
-  Measured (provisional, 4 cores): `compact/gc` 3.45 M versions/s, `VACUUM FULL` 2.03 M/s with
-  the key index (1.70×; `compact/merge` 1.28×) and 6.04 M/s without (0.57×), so the 2× goal is
-  not yet met. Reusing one zstd context per writer raised it from
-  2.58 M/s (a fresh context reset its tables per block: 36% of the instructions). The rest is
-  zstd, the Ribbon build and SHA-256; the merge and filter are under 10%.
-
+  live tuples in heap order, uncompressed, unencrypted, unsorted and with nothing to find a key
+  by: a different job, recorded but not the bar. Postgres gets its cheapest rewrite: fsync off,
+  `wal_level=minimal`, no parallel maintenance workers. Measured (provisional, 4 cores, one
+  core each): `compact/gc` 4.37 M versions/s, `VACUUM FULL` 2.03 M/s with the key index
+  (2.15×, the goal; `compact/merge` 3.11 M/s, 1.53×) and 5.67 M/s without (0.77×; with lz4
+  outputs instead of zstd 5.3 M/s, 0.93×). The steps: one zstd context per writer (2.58 →
+  3.30 M/s; a fresh one reset its tables per block, 36% of the instructions), one zstd decoder
+  per read round (`ZSTD_initStaticDCtx` probes the CPU with a `CPUID` and sets the context up
+  per call: a 32 KiB decode is 18.4 µs fresh and 3.8 µs on a kept decoder), the Ribbon filter
+  banded in near-sorted order (64K keys 5.0 → 3.1 ms), and inline key compares. What remains is
+  zstd compress (~25%), the Ribbon build (~9%), zeroing new pages (~7%) and SHA-256.
+- **Kept decoders, on and off the BYOK path:** `HeapOut` (`Uncached`, compaction's reads)
+  keeps one `static_zstd::HeapDecoder` per round, wiped on drop. The cache keeps decoders'
+  workspaces in managed pages between misses, a pool of at most `KEPT_MAX` (64, one per decode
+  running at once) rather than one per thread: a pool is reachable by `Cache::revoke`, a
+  thread-local is not. Each workspace is tagged, as a decoded page is, with the database and
+  generation of its last decode, so `pinned` counts it; a revocation drops (zeroes) the idle
+  ones of its database, and a decode that held one when the revocation came drops it rather
+  than giving it back (the check is made under the pool's lock, which the revocation's sweep
+  takes after bumping the generation). The literals of a database's last block so stay only
+  in locked, wiped, revocable pages, like its decoded blocks. A workspace is handed back as set
+  up only to the decoder kind (a private `static`'s address) that set it up, which is what
+  makes resuming a context there sound, and only to a decode of the database that last used
+  it: another database's decode gets it zeroed and sets it up again (the old cost, ~14 µs plus
+  the zeroing), so one database's literals never sit under another's tag, out of its
+  revocation's reach. A pool prefers the asking database's own workspace. The cache clears the
+  pool when it is dropped (each kept page holds a handle on the pages), and an allocation that
+  finds no pages left gives the idle workspaces up before refusing. A cold zstd point read of
+  one database went 84.0 → 42.8 µs; misses that alternate between more databases than there
+  are kept workspaces gain nothing.
 **Reopen if:** AC-104's Postgres oracle or AC-102's model property finds a snapshot that reads
 differently after a compaction; `compact/gc` falls below `VACUUM FULL` with the key index; the workspace's zeroing makes `codec/zstd_decode_32k` more than
 10% slower than the heap context; a job's held bytes are measured above its per-input bound times its inputs; or M5 measures write amplification above 10 under the pooled
@@ -1804,3 +1865,37 @@ data in columns as well. Design: [design/columnar.md](design/columnar.md). Resea
 core on Q1 and Q6, or column SSTs exceed 50% of their bottom level's row bytes; or M6's row path
 misses 1× Postgres on more than 3 TPC-H queries whose plan is a sequential scan reading at most
 a third of its table's columns (then columnar moves into v1).
+
+### OQ-56: the node's heap allocator
+
+**Question.** Which allocator does a node's process use? A statement's front end (parse, bind,
+plan) allocates about 120 times on a cache miss, the prost tree and the plan nodes, and glibc's
+`malloc` and `free` took a third of its instructions.
+
+**Decision.** jemalloc through `tikv-jemallocator`, the node binary's `#[global_allocator]` once there is a node binary; until then only the benchmarks set it. The crate's symbols are prefixed, so C code (libpg_query, the parse writer, zstd) keeps glibc's `malloc`: its allocations stay off the Rust heap's counters, as the SST track already measures them.
+Benchmarks of per-statement paths count allocations over it (`crates/sql/benches/plan.rs`);
+crate tests keep the system allocator. Fewer allocations stay the rule (NFR-L7): the allocator
+lowers their price, it does not excuse them.
+
+**Evidence**
+- Callgrind, instructions per `pgbench -S` statement through the plan cache on a miss (parse,
+  bind, plan, insert): glibc 73.2K, mimalloc 61.5K, jemalloc 58.6K; plain parse, bind and plan
+  53.5K on jemalloc. Postgres 17.12's parse, analyse and plan of the same statement, counted the
+  same way, is 55.9K (`postgres --single`, a PL/pgSQL loop of `EXPLAIN` by `EXECUTE` less the
+  loop on `SELECT 1`) `[run]`.
+- TiKV and Databend ship `tikv-jemallocator`; Polars uses jemalloc on Linux `[mem]`. jemalloc
+  keeps per-thread caches and size classes (an allocation's fast path is a few dozen
+  instructions), purges dirty pages by decay, and reports heap statistics (`mallctl`) to check the
+  per-database memory budgets against `[doc]`.
+
+**Not chosen**
+- *glibc malloc:* 25% more instructions per planned statement, and arenas that hold memory after
+  bursts.
+- *mimalloc:* within 5% of jemalloc here, with fewer statistics to account memory by.
+- *A per-statement arena:* prost's tree and the plan escape the statement into the cache, so a
+  bump arena would need every type rebuilt over it.
+
+**Reopen if:** a profile of a node under load shows the allocator above 10% of CPU, or its
+resident memory exceeds the budgets' reservations by more than 20%; or the FIPS boundary
+(OQ-42) comes to cover allocator code.
+

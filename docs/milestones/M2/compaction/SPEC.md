@@ -72,9 +72,10 @@ Design: [storage format](../../../design/storage-format.md) §2 and §3,
 - AC-109: Bounded memory: a job holds at most one round of reads per input, at most
   `Options::window` × `Options::max_blocks` decoded blocks (≤ 4 MiB) per input, plus the
   writer's `held()`. A job's bound is that times its inputs: `plan` takes at most the oldest
-  `l0_files_max` L0 files, plus the run SSTs they overlap (not capped: one concatenated run
-  input is the follow-up, OQ-54). Asserted by the job's peak held-block bytes against the
-  per-input bound, and by a planner test of an L0 backlog.
+  `l0_files_max` L0 files, and the run SSTs they overlap are read one after another in as few
+  chains as their extents allow (OQ-54), so a job over a disjoint run holds at most
+  `l0_files_max` + 1 inputs' blocks. Asserted by the job's peak held-block bytes against the per-input bound, by a
+  job over a long run, and by a planner test of an L0 backlog.
 - AC-110: Requests: each input block is read once (a counting `RangeRead`), no LIST, and each
   output is one object.
 - AC-111: Determinism: the same job, inputs, options and output ids give identical content
@@ -94,6 +95,13 @@ Design: [storage format](../../../design/storage-format.md) §2 and §3,
   lower seq than the older ones, predicate scans equal the model at every snapshot (seen red
   with skips decided by seq); `has_older_overlap` equals a brute force over timestamps and the
   fold's closed timestamp, and reports every SST that really holds an older version.
+- AC-117: Kept decoders on cache misses: zstd misses through `pscale-cache` decode on a context
+  set up once in a managed workspace the cache keeps between them (at most `KEPT_MAX`, handed
+  back as set up only to the decoder kind that set it up, and only to a decode of the database
+  that last used it, else zeroed and set up again); `Cache::revoke(db)` drops and zeroes
+  the idle ones last used for `db`, and one in use when it came is dropped, not kept, when its
+  decode ends (seen red with the sweep removed); a dropped cache gives its pool up. `read/get_cold_zstd` (a point read whose zstd
+  data block misses every time) measured before and after, with a profile.
 
 ## Test plan
 
@@ -136,4 +144,5 @@ M2.100 this spec, OQ-54 and the TLA+ model (AC-112). M2.101 zstd in managed scra
 AC-101, the zstd half of AC-115). M2.102 `pscale-fold` compaction, `SstSet::replace`, the
 block cursor (AC-102 to AC-111, AC-114). M2.104 the zone-map
 skip by timestamps (OQ-54, AC-116), its own change. M2.103 the Postgres oracle, benchmarks, profile and
-mutation testing (AC-104, AC-113, AC-115).
+mutation testing (AC-104, AC-113, AC-115). M2.105 kept zstd decoders on cache misses
+(AC-117).

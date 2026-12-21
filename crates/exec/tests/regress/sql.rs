@@ -26,7 +26,15 @@ pub enum Ast {
     InList(Box<Ast>, Vec<Ast>, bool),
     Between(Box<Ast>, Box<Ast>, Box<Ast>, bool),
     Case(Option<Box<Ast>>, Vec<(Ast, Ast)>, Option<Box<Ast>>),
+    /// An aggregate call: its name, argument (none for `count(*)`) and
+    /// `FILTER (WHERE ..)`.
+    Agg(String, Option<Box<Ast>>, Option<Box<Ast>>),
 }
+
+/// The aggregates the executor runs.
+pub const AGGREGATES: [&str; 8] = [
+    "count", "sum", "avg", "min", "max", "bool_and", "bool_or", "every",
+];
 
 #[derive(Clone, Debug)]
 pub enum Target {
@@ -39,6 +47,8 @@ pub struct Select {
     pub targets: Vec<Target>,
     pub from: Option<(String, Option<String>)>,
     pub filter: Option<Ast>,
+    pub group_by: Vec<Ast>,
+    pub having: Option<Ast>,
     pub order: Vec<(Ast, bool, Option<bool>)>,
     pub limit: Option<Ast>,
 }
@@ -47,7 +57,7 @@ pub struct Select {
 pub enum Stmt {
     Create(String, Vec<(String, String)>),
     Insert(String, Option<Vec<String>>, Vec<Vec<Ast>>),
-    Select(Select),
+    Select(Box<Select>),
     /// `BEGIN` or `START TRANSACTION`.
     Begin,
     /// `COMMIT` or `END`.
@@ -63,10 +73,10 @@ pub(super) struct P {
     pub(super) at: usize,
 }
 
-pub(super) const RESERVED: [&str; 25] = [
-    "for", "from", "where", "order", "limit", "as", "and", "or", "not", "is", "in", "like",
-    "ilike", "between", "then", "else", "end", "when", "by", "asc", "desc", "nulls", "values",
-    "select", "offset",
+pub(super) const RESERVED: [&str; 27] = [
+    "group", "having", "for", "from", "where", "order", "limit", "as", "and", "or", "not", "is",
+    "in", "like", "ilike", "between", "then", "else", "end", "when", "by", "asc", "desc", "nulls",
+    "values", "select", "offset",
 ];
 
 impl P {
@@ -397,6 +407,33 @@ impl P {
                         }
                         self.expect_op(")")?;
                         return Ok(Ast::Func("substr".into(), args));
+                    }
+                    if AGGREGATES.contains(&w.as_str()) && self.eat_op("(") {
+                        if self.word("distinct") || self.word("all") {
+                            return Err("aggregate DISTINCT or ALL".into());
+                        }
+                        let arg = if w == "count" && self.eat_op("*") {
+                            None
+                        } else {
+                            Some(Box::new(self.expr()?))
+                        };
+                        if self.op(",") || self.word("order") {
+                            return Err("aggregate arguments".into());
+                        }
+                        self.expect_op(")")?;
+                        let filter = if self.eat_word("filter") {
+                            self.expect_op("(")?;
+                            self.expect_word("where")?;
+                            let f = self.expr()?;
+                            self.expect_op(")")?;
+                            Some(Box::new(f))
+                        } else {
+                            None
+                        };
+                        if self.word("over") || self.word("within") {
+                            return Err("window aggregate".into());
+                        }
+                        return Ok(Ast::Agg(w, arg, filter));
                     }
                     if self.eat_op("(") {
                         let args = if self.eat_op(")") {

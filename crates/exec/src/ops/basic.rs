@@ -5,15 +5,15 @@ use super::prefix::first_failure;
 use super::{BoxedOp, Context, OUT_ROWS, Operator, RowCursor};
 use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, Result};
-use crate::eval::{Val, eval, filter};
+use crate::eval::{Val, eval, qual};
 use crate::expr::Expr;
 use crate::plan::TableRef;
 use crate::row::decode_into;
 use crate::scalar::eval::{Env, eval_row};
-use crate::types::{Field, Schema};
+use crate::types::{Datum, Field, Schema};
 
 /// Empties `c` for refilling, keeping its buffers.
-fn reset(c: &mut Column) {
+pub(super) fn reset(c: &mut Column) {
     c.values.clear();
     if let crate::batch::Values::Bytes { offsets, .. } = &mut c.values
         && offsets.is_empty()
@@ -29,7 +29,7 @@ fn reset(c: &mut Column) {
 /// Fills `out` with the rows of `sel` where `f` is true. When a row fails,
 /// `out` gets the rows before it and its error goes to `pending`, raised
 /// only if more rows are asked for.
-fn filter_or_defer(
+pub(super) fn filter_or_defer(
     f: &Expr,
     batch: &Batch,
     sel: Sel<'_>,
@@ -37,10 +37,10 @@ fn filter_or_defer(
     out: &mut Vec<u32>,
     pending: &mut Option<ExecError>,
 ) -> Result<()> {
-    if let Err(e) = filter(f, batch, sel, env, out) {
+    if let Err(e) = qual(f, batch, sel, env, out) {
         let mut scratch = Vec::new();
-        let (rows, e) = first_failure(sel, e, |s| filter(f, batch, s, env, &mut scratch));
-        filter(f, batch, Sel::Some(&rows), env, out)?;
+        let (rows, e) = first_failure(sel, e, |s| qual(f, batch, s, env, &mut scratch));
+        qual(f, batch, Sel::Some(&rows), env, out)?;
         *pending = Some(e);
     }
     Ok(())
@@ -251,17 +251,28 @@ fn set(out: &mut Batch, k: usize, c: Column) {
 /// is true.
 pub struct Filter<'q> {
     input: BoxedOp<'q>,
-    predicate: Expr,
+    /// The conjuncts that read columns, tested on each row.
+    predicate: Option<Expr>,
+    /// The conjuncts over no column, evaluated once before the input.
+    gate: Vec<Expr>,
+    /// Whether the gate held, once evaluated.
+    open: Option<bool>,
     sel: Vec<u32>,
     pending: Option<ExecError>,
 }
 
 impl<'q> Filter<'q> {
-    /// Rows of `input` where `predicate` is true.
+    /// Rows of `input` where `predicate` is true. Its conjuncts over no
+    /// column are evaluated once, before the input is read, as Postgres's
+    /// gating `Result` evaluates pseudoconstant quals: their error is
+    /// raised even over an empty input, and a false one reads nothing.
     pub fn new(input: BoxedOp<'q>, predicate: Expr) -> Filter<'q> {
+        let (gate, predicate) = super::gate::split(predicate);
         Filter {
             input,
             predicate,
+            gate,
+            open: None,
             sel: Vec::new(),
             pending: None,
         }
@@ -277,11 +288,31 @@ impl<'q> Operator<'q> for Filter<'q> {
         if let Some(e) = self.pending.take() {
             return Err(e);
         }
+        let open = match self.open {
+            Some(open) => open,
+            None => {
+                let mut open = true;
+                for g in &self.gate {
+                    // Like ExecQual: stop at the first false or null.
+                    if eval_row(g, &[], &cx.env)? != Datum::Bool(true) {
+                        open = false;
+                        break;
+                    }
+                }
+                *self.open.insert(open)
+            }
+        };
+        if !open {
+            return Ok(false);
+        }
+        let Some(predicate) = &self.predicate else {
+            return self.input.next(cx, out);
+        };
         if !self.input.next(cx, out)? {
             return Ok(false);
         }
         filter_or_defer(
-            &self.predicate,
+            predicate,
             out,
             out.live(),
             &cx.env,

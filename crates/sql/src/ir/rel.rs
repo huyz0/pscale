@@ -108,33 +108,70 @@ impl Rel {
     }
 
     /// The direct inputs.
-    pub fn inputs(&self) -> Vec<&Rel> {
-        match self {
-            Rel::Scan { .. } | Rel::Values { .. } => Vec::new(),
+    pub fn inputs(&self) -> impl Iterator<Item = &Rel> {
+        let pair: [Option<&Rel>; 2] = match self {
+            Rel::Scan { .. } | Rel::Values { .. } => [None, None],
             Rel::Filter { input, .. }
             | Rel::Project { input, .. }
             | Rel::Aggregate { input, .. }
             | Rel::Sort { input, .. }
-            | Rel::Limit { input, .. } => vec![input],
-            Rel::Join { left, right, .. } => vec![left, right],
+            | Rel::Limit { input, .. } => [Some(input), None],
+            Rel::Join { left, right, .. } => [Some(left), Some(right)],
+        };
+        pair.into_iter().flatten()
+    }
+
+    /// Calls `f` on every expression this node holds (not its inputs').
+    pub fn each_expr<'a>(&'a self, mut f: impl FnMut(&'a Expr)) {
+        match self {
+            Rel::Scan { .. } => {}
+            Rel::Values { rows, .. } => rows.iter().flatten().for_each(f),
+            Rel::Filter { pred, .. } => f(pred),
+            Rel::Project { exprs, .. } => exprs.iter().for_each(|(_, e)| f(e)),
+            Rel::Join { on, .. } => on.iter().for_each(f),
+            Rel::Aggregate { groups, aggs, .. } => {
+                groups.iter().for_each(|(_, e)| f(e));
+                aggs.iter()
+                    .flat_map(|(_, a)| a.arg.iter().chain(&a.filter))
+                    .for_each(f);
+            }
+            Rel::Sort { keys, .. } => keys.iter().for_each(|k| f(&k.expr)),
+            Rel::Limit { limit, offset, .. } => limit.iter().chain(offset).for_each(f),
         }
     }
 
-    /// Every expression this node holds (not its inputs').
-    pub fn exprs(&self) -> Vec<&Expr> {
+    /// The direct inputs, mutably.
+    pub fn inputs_mut(&mut self) -> impl Iterator<Item = &mut Rel> {
+        let pair: [Option<&mut Rel>; 2] = match self {
+            Rel::Scan { .. } | Rel::Values { .. } => [None, None],
+            Rel::Filter { input, .. }
+            | Rel::Project { input, .. }
+            | Rel::Aggregate { input, .. }
+            | Rel::Sort { input, .. }
+            | Rel::Limit { input, .. } => [Some(input), None],
+            Rel::Join { left, right, .. } => [Some(left), Some(right)],
+        };
+        pair.into_iter().flatten()
+    }
+
+    /// Calls `f` on every expression this node holds, mutably.
+    pub fn each_expr_mut(&mut self, mut f: impl FnMut(&mut Expr)) {
         match self {
-            Rel::Scan { .. } => Vec::new(),
-            Rel::Values { rows, .. } => rows.iter().flatten().collect(),
-            Rel::Filter { pred, .. } => vec![pred],
-            Rel::Project { exprs, .. } => exprs.iter().map(|(_, e)| e).collect(),
-            Rel::Join { on, .. } => on.iter().collect(),
-            Rel::Aggregate { groups, aggs, .. } => groups
-                .iter()
-                .map(|(_, e)| e)
-                .chain(aggs.iter().flat_map(|(_, a)| a.arg.iter().chain(&a.filter)))
-                .collect(),
-            Rel::Sort { keys, .. } => keys.iter().map(|k| &k.expr).collect(),
-            Rel::Limit { limit, offset, .. } => limit.iter().chain(offset).collect(),
+            Rel::Scan { .. } => {}
+            Rel::Values { rows, .. } => rows.iter_mut().flatten().for_each(f),
+            Rel::Filter { pred, .. } => f(pred),
+            Rel::Project { exprs, .. } => exprs.iter_mut().for_each(|(_, e)| f(e)),
+            Rel::Join { on, .. } => on.iter_mut().for_each(f),
+            Rel::Aggregate { groups, aggs, .. } => {
+                groups.iter_mut().for_each(|(_, e)| f(e));
+                aggs.iter_mut()
+                    .flat_map(|(_, a)| a.arg.iter_mut().chain(a.filter.iter_mut()))
+                    .for_each(f);
+            }
+            Rel::Sort { keys, .. } => keys.iter_mut().for_each(|k| f(&mut k.expr)),
+            Rel::Limit { limit, offset, .. } => {
+                limit.iter_mut().chain(offset.iter_mut()).for_each(f)
+            }
         }
     }
 
@@ -148,9 +185,7 @@ impl Rel {
             if let Rel::Aggregate { aggs, .. } = r {
                 produced.extend(aggs.iter().map(|(id, _)| *id));
             }
-            for e in r.exprs() {
-                e.columns(&mut read);
-            }
+            r.each_expr(|e| e.columns(&mut read));
         });
         out.extend(read.into_iter().filter(|c| !produced.contains(c)));
     }

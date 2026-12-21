@@ -1,0 +1,238 @@
+//! `GROUP BY`, aggregates and `DISTINCT`: Postgres's `HashAggregate`.
+//! Every input batch is hashed a column at a time, each live row probed
+//! into the group table, new groups' keys appended to the key columns in
+//! one go, then each aggregate's state updated over the batch's group
+//! numbers. Output is the groups in the order first seen (Postgres's hash
+//! order differs; SQL promises none). A plain aggregate has one group and
+//! gives one row even over no input. Memory is held against the budget
+//! (`53200` when it runs out).
+
+mod reserve;
+mod state;
+mod table;
+
+use std::borrow::Cow;
+
+use super::{BoxedOp, Context, OUT_ROWS, Operator, hash};
+use crate::batch::{Batch, Column, Sel, Values};
+use crate::error::{ExecError, Result};
+use crate::eval::{Val, broadcast, eval, filter};
+use crate::expr::{AggExpr, Expr};
+use crate::memory::{MemoryBudget, Reservation};
+use crate::types::{Field, Schema};
+use state::State;
+use table::GroupTable;
+
+/// The hash aggregate operator.
+pub struct HashAggregate<'q> {
+    input: BoxedOp<'q>,
+    group_by: Vec<Expr>,
+    aggs: Vec<AggExpr>,
+    schema: Schema,
+    states: Vec<State>,
+    /// One row per group: its key as first seen.
+    keys: Vec<Column>,
+    table: GroupTable,
+    /// Bits of the hash kept: all but in tests that force collisions.
+    hash_mask: u64,
+    reservation: Reservation,
+    rows: Vec<u32>,
+    hashes: Vec<u64>,
+    gid: Vec<u32>,
+    new_rows: Vec<u32>,
+    passed: Vec<u32>,
+    range: Vec<u32>,
+    absorbed: bool,
+    at: usize,
+}
+
+impl<'q> HashAggregate<'q> {
+    /// Groups `input` by `group_by` and computes `aggs`; `schema` is the
+    /// node's output.
+    pub fn new(
+        input: BoxedOp<'q>,
+        group_by: Vec<Expr>,
+        aggs: Vec<AggExpr>,
+        schema: Schema,
+        budget: &MemoryBudget,
+    ) -> Result<HashAggregate<'q>> {
+        let in_schema = input.schema().to_vec();
+        let mut states = aggs
+            .iter()
+            .map(|a| {
+                if a.distinct {
+                    return Err(ExecError::unsupported("DISTINCT in an aggregate"));
+                }
+                let arg = a.arg.as_ref().map(|e| e.ty(&in_schema)).transpose()?;
+                State::new(a.func, arg)
+            })
+            .collect::<Result<Vec<_>>>()?;
+        if group_by.is_empty() {
+            states.iter_mut().for_each(|s| s.resize(1));
+        }
+        let keys = schema[..group_by.len()]
+            .iter()
+            .map(|f| Column::with_capacity(f.ty, 0))
+            .collect::<Result<_>>()?;
+        Ok(HashAggregate {
+            input,
+            group_by,
+            aggs,
+            schema,
+            states,
+            keys,
+            table: GroupTable::default(),
+            hash_mask: u64::MAX,
+            reservation: budget.reservation(),
+            rows: Vec::new(),
+            hashes: Vec::new(),
+            gid: Vec::new(),
+            new_rows: Vec::new(),
+            passed: Vec::new(),
+            range: Vec::new(),
+            absorbed: false,
+            at: 0,
+        })
+    }
+
+    /// Keeps only the hash bits in `mask`, so that distinct keys collide.
+    #[cfg(test)]
+    pub(crate) fn with_hash_mask(mut self, mask: u64) -> HashAggregate<'q> {
+        self.hash_mask = mask;
+        self
+    }
+
+    fn groups(&self) -> usize {
+        if self.group_by.is_empty() {
+            1
+        } else {
+            self.table.len()
+        }
+    }
+
+    fn absorb(&mut self, cx: &Context<'q>) -> Result<()> {
+        let mut b = Batch::empty();
+        while self.input.next(cx, &mut b)? {
+            let sel = b.live();
+            self.rows.clear();
+            sel.for_each(|i| self.rows.push(i as u32));
+            self.gid.clear();
+            self.gid.resize(b.len, 0);
+            if !self.group_by.is_empty() {
+                self.group(&b, cx)?;
+            }
+            let groups = self.groups();
+            for (a, s) in self.aggs.iter().zip(&mut self.states) {
+                // The argument is evaluated only on rows that pass FILTER,
+                // as Postgres does: elsewhere it may raise.
+                let (rows, at) = match &a.filter {
+                    Some(f) => {
+                        filter(f, &b, sel, &cx.env, &mut self.passed)?;
+                        (&self.passed, Sel::Some(&self.passed))
+                    }
+                    None => (&self.rows, sel),
+                };
+                let arg = match &a.arg {
+                    None => None,
+                    Some(e) => Some(match eval(e, &b, at, &cx.env)? {
+                        Val::Col(c) => c,
+                        Val::Const(d, ty) => Cow::Owned(broadcast(&d, ty, b.len)?),
+                    }),
+                };
+                let strings = arg.as_deref().map_or(0, |c| match &c.values {
+                    Values::Bytes { data, .. } => data.len(),
+                    _ => 0,
+                });
+                let reservation = &mut self.reservation;
+                s.reserve(groups, strings, rows.len(), &mut |n| reservation.grow(n))?;
+                s.resize(groups);
+                s.update(arg.as_deref(), rows, &self.gid)?;
+            }
+            let held = self.table.bytes()
+                + self.keys.iter().map(Column::heap_bytes).sum::<usize>()
+                + self.states.iter().map(State::bytes).sum::<usize>();
+            self.reservation.resize(held)?;
+        }
+        Ok(())
+    }
+
+    /// Finds or makes the group of every live row of `b`.
+    fn group(&mut self, b: &Batch, cx: &Context<'q>) -> Result<()> {
+        let sel = b.live();
+        let cols = self
+            .group_by
+            .iter()
+            .map(|e| {
+                Ok(match eval(e, b, sel, &cx.env)? {
+                    Val::Col(c) => c,
+                    Val::Const(d, ty) => Cow::Owned(broadcast(&d, ty, b.len)?),
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        // Room for every row to be a new group, charged before it is taken.
+        let reservation = &mut self.reservation;
+        self.table
+            .reserve(self.table.len() + self.rows.len(), |n| reservation.grow(n))?;
+        for (k, c) in self.keys.iter_mut().zip(&cols) {
+            k.reserve_for(c, Sel::Some(&self.rows), |n| reservation.grow(n))?;
+        }
+        self.hashes.clear();
+        self.hashes.resize(self.rows.len(), 0);
+        for c in &cols {
+            hash::hash_column(c, &self.rows, &mut self.hashes);
+        }
+        let committed = self.table.len();
+        self.new_rows.clear();
+        let (keys, new_rows) = (&self.keys, &mut self.new_rows);
+        for (&r, &h) in self.rows.iter().zip(&self.hashes) {
+            let r = r as usize;
+            let (g, new) = self
+                .table
+                .find_or_insert(hash::finish(h) & self.hash_mask, |g| {
+                    let g = g as usize;
+                    if g < committed {
+                        cols.iter().zip(keys).all(|(c, k)| hash::eq_at(c, r, k, g))
+                    } else {
+                        let j = new_rows[g - committed] as usize;
+                        cols.iter().all(|c| hash::eq_at(c, r, c, j))
+                    }
+                });
+            if new {
+                new_rows.push(r as u32);
+            }
+            self.gid[r] = g;
+        }
+        for (k, c) in self.keys.iter_mut().zip(&cols) {
+            k.extend_from(c, Sel::Some(&self.new_rows))?;
+        }
+        Ok(())
+    }
+}
+
+impl<'q> Operator<'q> for HashAggregate<'q> {
+    fn schema(&self) -> &[Field] {
+        &self.schema
+    }
+
+    fn next(&mut self, cx: &Context<'q>, out: &mut Batch) -> Result<bool> {
+        if !self.absorbed {
+            self.absorb(cx)?;
+            self.absorbed = true;
+        }
+        let total = self.groups();
+        if self.at >= total {
+            return Ok(false);
+        }
+        let to = (self.at + OUT_ROWS).min(total);
+        self.range.clear();
+        self.range.extend(self.at as u32..to as u32);
+        let mut columns: Vec<Column> = self.keys.iter().map(|k| k.gather(&self.range)).collect();
+        let n_keys = columns.len();
+        for (i, s) in self.states.iter().enumerate() {
+            columns.push(s.finish(self.at, to, self.schema[n_keys + i].ty)?);
+        }
+        *out = Batch::new(columns, to - self.at);
+        self.at = to;
+        Ok(true)
+    }
+}

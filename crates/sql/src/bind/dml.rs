@@ -115,7 +115,7 @@ impl Binder<'_> {
             let Some(N::ResTarget(r)) = inner(n) else {
                 continue;
             };
-            let Some(i) = table.columns.iter().position(|c| c.name == r.name) else {
+            let Some(i) = table.columns.iter().position(|c| *c.name == *r.name) else {
                 return Err(self.err_at(
                     SqlState::UNDEFINED_COLUMN,
                     format!(
@@ -323,7 +323,7 @@ impl Binder<'_> {
                     let id = self.new_col("", &c.name);
                     out.push((
                         OutputColumn {
-                            name: c.name.clone(),
+                            name: c.name.to_string(),
                             ty: c.ty,
                             id,
                         },
@@ -358,6 +358,21 @@ pub(crate) fn unreachable_rows() -> Rel {
     Rel::Values {
         rows: Vec::new(),
         cols: Vec::new(),
+    }
+}
+
+/// Drops the slot of every literal in `e` at a location in `pinned`.
+pub(crate) fn unslot(e: &mut Expr, pinned: &[u32]) {
+    if let Expr::Const { slot, .. } = e
+        && slot.is_some_and(|l| pinned.contains(&l))
+    {
+        *slot = None;
+    }
+    for c in e.children_mut() {
+        unslot(c, pinned);
+    }
+    if let Expr::Subquery { rel, .. } = e {
+        crate::plan::generic::for_each_rel_expr(rel, &mut |x| unslot(x, pinned));
     }
 }
 

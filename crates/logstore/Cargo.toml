@@ -1,0 +1,33 @@
+[package]
+name = "pscale-logstore"
+version = "0.1.0"
+description = "The txlog's local log: every group's Raft entries and hard state in one append-only file set per node, direct I/O"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+bytes = "1.11"
+crc-fast = "1.10"
+pscale-raft = { path = "../raft" }
+pscale-sim = { path = "../sim" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+criterion = { version = "=0.8.2", default-features = false }
+proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
+stats_alloc = "=0.1.10"
+tempfile = "3"
+
+[lib]
+bench = false
+
+[[bench]]
+name = "logstore"
+harness = false
+
+[lints]
+workspace = true

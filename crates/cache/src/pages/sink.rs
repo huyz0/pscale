@@ -1,7 +1,8 @@
 //! [`PageSink`]: where a decode hook writes a block's plaintext, its scratch and its
 //! workspace, all in managed pages.
 
-use super::{Page, Pages, Ticket};
+use super::kept::Kept;
+use super::{KeptKind, KeptWork, Page, Pages, Ticket};
 use bytes::Bytes;
 use pscale_blob::BlobError;
 
@@ -12,6 +13,7 @@ pub struct PageSink<'a> {
     out: Option<Page>,
     scratch: Option<Page>,
     work: Option<Page>,
+    kept: Option<Kept>,
     offset: u64,
 }
 
@@ -23,6 +25,7 @@ impl<'a> PageSink<'a> {
             out: None,
             scratch: None,
             work: None,
+            kept: None,
             offset: 0,
         }
     }
@@ -86,6 +89,42 @@ impl<'a> PageSink<'a> {
         Ok((out.fill(), s, w))
     }
 
+    /// [`PageSink::alloc_keeping_scratch`], plus `work` bytes of managed workspace for a
+    /// decoder of `kind` that keeps its state across decodes (zstd's decoding context): one a
+    /// decoder of `kind` set up and left, at the same address, or zeroed pages. It goes back to
+    /// the node's pool when the decode ends, if the decoder set `ready`, and is zeroed when a
+    /// revocation of the database it last decoded for drops it. Asking again in one decode
+    /// replaces the block's bytes and keeps the workspace.
+    #[allow(clippy::type_complexity)]
+    pub fn alloc_with_kept(
+        &mut self,
+        len: usize,
+        kind: &'static KeptKind,
+        work: usize,
+    ) -> Result<(&mut [u8], &mut [u8], KeptWork<'_>), BlobError> {
+        self.out = None;
+        if let Some(k) = self.kept.take_if(|k| !k.fits(kind, work)) {
+            self.pages.give_back(self.ticket, k);
+        }
+        if self.kept.is_none() {
+            self.kept = Some(self.pages.take_kept(self.ticket, kind, work)?);
+        }
+        let out = self.out.insert(self.pages.alloc(self.ticket, len)?);
+        let s: &mut [u8] = match &mut self.scratch {
+            Some(s) => s.fill(),
+            None => &mut [],
+        };
+        let k = self.kept.as_mut().expect("taken above");
+        Ok((
+            out.fill(),
+            s,
+            KeptWork {
+                buf: k.page.fill(),
+                ready: &mut k.ready,
+            },
+        ))
+    }
+
     /// `len` zero bytes in managed pages for the decoded block. Asking again replaces (and
     /// zeroes) what was given before.
     pub fn alloc(&mut self, len: usize) -> Result<&mut [u8], BlobError> {
@@ -117,5 +156,13 @@ impl<'a> PageSink<'a> {
             None => self.pages.alloc(self.ticket, 0)?,
         };
         Ok(Bytes::from_owner(page))
+    }
+}
+
+impl Drop for PageSink<'_> {
+    fn drop(&mut self) {
+        if let Some(k) = self.kept.take() {
+            self.pages.give_back(self.ticket, k);
+        }
     }
 }

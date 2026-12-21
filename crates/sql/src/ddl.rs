@@ -62,7 +62,7 @@ impl MemCatalog {
                     };
                     let ty = types::resolve_type_name(schema, name, &mods, false)?;
                     let mut col = ColumnDef {
-                        name: d.colname.clone(),
+                        name: d.colname.as_str().into(),
                         ty,
                         not_null: d.is_not_null,
                         default: None,
@@ -90,7 +90,7 @@ impl MemCatalog {
                     for n in k.keys.iter().filter_map(string) {
                         let i = columns
                             .iter()
-                            .position(|c: &ColumnDef| c.name == n)
+                            .position(|c: &ColumnDef| *c.name == *n)
                             .ok_or_else(|| {
                                 SqlError::new(
                                     SqlState::UNDEFINED_COLUMN,
@@ -148,7 +148,7 @@ impl MemCatalog {
                 let c = t
                     .columns
                     .iter()
-                    .position(|c| c.name == e.name)
+                    .position(|c| *c.name == *e.name)
                     .ok_or_else(|| {
                         SqlError::new(
                             SqlState::UNDEFINED_COLUMN,
@@ -245,6 +245,33 @@ mod tests {
         assert_eq!(
             c.table("public", "u").unwrap().primary_key,
             Some(vec![0, 1])
+        );
+    }
+
+    #[test]
+    fn schemas_unnamed_indexes_and_failures() {
+        let mut c = MemCatalog::new();
+        c.apply_ddl(
+            "CREATE TABLE s.t (a serial UNIQUE, b bigserial CHECK (b > 0), c pg_catalog.int4, d float(10));
+             CREATE INDEX ON s.t (c);",
+        )
+        .unwrap();
+        let t = c.table("s", "t").unwrap();
+        assert_eq!(t.indexes[0].name, "t_idx0");
+        assert_eq!(t.indexes[0].columns, vec![2]);
+        let code = |sql: &str| {
+            MemCatalog::new()
+                .apply_ddl(sql)
+                .expect_err(sql)
+                .code
+                .as_str()
+                .to_string()
+        };
+        assert_eq!(code("CREATE TABLE t (a int, PRIMARY KEY (z))"), "42703");
+        assert_eq!(code("CREATE INDEX i ON missing (a)"), "42P01");
+        assert_eq!(
+            code("CREATE TABLE t (a int); CREATE INDEX i ON t (z)"),
+            "42703"
         );
     }
 }

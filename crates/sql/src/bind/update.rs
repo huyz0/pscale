@@ -62,7 +62,7 @@ impl Binder<'_> {
                     }
                 }
             }
-            let Some(col) = table.columns.iter().position(|c| c.name == r.name) else {
+            let Some(col) = table.columns.iter().position(|c| *c.name == *r.name) else {
                 let e = self.err_at(
                     SqlState::UNDEFINED_COLUMN,
                     format!(

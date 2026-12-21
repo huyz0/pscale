@@ -213,6 +213,40 @@ fn revoking_a_database_drops_its_pages_and_its_key_stops_every_read() {
     assert_eq!(get(&k).unwrap(), want, "readable once the key is back");
 }
 
+/// AC-117: zstd misses decode on one context the cache keeps in a managed workspace between
+/// them, and revoking the database drops (and zeroes) it with the database's pages.
+#[test]
+fn zstd_misses_share_a_kept_workspace_that_revocation_drops() {
+    let (m, bytes) = build(&rows(6000, 40), &[], opts(Codec::Zstd));
+    let r = Rig::roomy(&bytes);
+    let plain = mem(&bytes);
+    let check = |i: u32| {
+        let k = key(DB, format!("k{i:06}").as_bytes());
+        let want = pollster::block_on(Sst::new(&m, keys()).get(&plain, &k, 9)).unwrap();
+        assert_eq!(r.get(&m, &k, 9).unwrap(), want);
+    };
+    assert_eq!(r.cache.stats().kept_workspaces, 0);
+    let misses = r.cache.stats().misses;
+    for i in (0..6000).step_by(397) {
+        check(i);
+    }
+    let s = r.cache.stats();
+    assert!(s.misses - misses >= 4, "several blocks missed");
+    assert_eq!(
+        s.kept_workspaces, 1,
+        "one decode at a time: one workspace, reused"
+    );
+    r.cache.revoke(DB);
+    let s = r.cache.stats();
+    assert_eq!(
+        (s.kept_workspaces, s.page_bytes),
+        (0, 0),
+        "dropped with the database's pages"
+    );
+    check(5);
+    assert_eq!(r.cache.stats().kept_workspaces, 1, "set up afresh");
+}
+
 /// AC-32: with no managed pages left a read fails as `PagesExhausted`, a refusal of the moment,
 /// not of the bytes: the sealed bytes stay on NVMe, and once pages are free the read succeeds
 /// from them with no GET.

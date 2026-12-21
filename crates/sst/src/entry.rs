@@ -43,8 +43,29 @@ pub struct EntryRef<'a> {
 }
 
 /// Orders `(key, ts)` pairs as entries are stored: key ascending, then ts descending.
+#[inline]
 pub fn cmp_entry(a_key: &[u8], a_ts: u64, b_key: &[u8], b_ts: u64) -> Ordering {
-    a_key.cmp(b_key).then(b_ts.cmp(&a_ts))
+    cmp_key(a_key, b_key).then(b_ts.cmp(&a_ts))
+}
+
+/// Byte order of two keys, as `[u8]::cmp`, eight bytes at a time: a key starts with an 8-byte
+/// database id and is short, so a merge compares it inline rather than through a `memcmp`
+/// call.
+#[inline]
+pub fn cmp_key(a: &[u8], b: &[u8]) -> Ordering {
+    for (x, y) in a.chunks_exact(8).zip(b.chunks_exact(8)) {
+        let (x, y) = (word(x), word(y));
+        if x != y {
+            return x.cmp(&y);
+        }
+    }
+    let done = a.len().min(b.len()) / 8 * 8;
+    a[done..].cmp(&b[done..])
+}
+
+#[inline]
+fn word(c: &[u8]) -> u64 {
+    u64::from_be_bytes(c.try_into().expect("an 8-byte chunk"))
 }
 
 /// Checks an entry against the format's bounds.
@@ -151,6 +172,22 @@ impl KeyRange {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
+
+    proptest! {
+        /// The word-at-a-time order is byte order, shared prefixes and every length included.
+        #[test]
+        fn cmp_key_is_byte_order(
+            prefix in proptest::collection::vec(0u8..3, 0..20),
+            a in proptest::collection::vec(0u8..3, 0..12),
+            b in proptest::collection::vec(0u8..3, 0..12),
+        ) {
+            let (a, b) = ([prefix.clone(), a].concat(), [prefix, b].concat());
+            prop_assert_eq!(cmp_key(&a, &b), a.cmp(&b));
+            prop_assert_eq!(cmp_key(&b, &a), b.cmp(&a));
+            prop_assert_eq!(cmp_key(&a, &a), Ordering::Equal);
+        }
+    }
 
     #[test]
     fn newer_versions_sort_first_within_a_key() {

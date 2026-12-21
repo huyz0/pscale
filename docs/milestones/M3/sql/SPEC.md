@@ -65,7 +65,10 @@ Design: [architecture](../../../architecture.md) §4 and §4.1 (layer 6), [routi
 - AC-36: Result oracle: the result corpus (≥ 500 queries over a fixed schema whose data holds
   NULLs, duplicates, ties, negative and extreme values and empty strings), planned here and run
   by the reference evaluator, returns Postgres 17's rows: as multisets, and in order where the
-  `ORDER BY` fixes the order.
+  `ORDER BY` fixes the order. Two executor differences are listed in the oracle, not masked
+  silently: numeric beyond 38 digits (`22003`), and an uncorrelated scalar subquery runs as an
+  init value before the first row, where Postgres runs its initplan when a row first reads it, so
+  a subquery no row reaches still raises its `21000` here.
 - AC-37: The same corpus run by `pscale-exec` returns the same rows, for every query whose plan
   the executor supports; the queries it does not are counted and listed.
 - AC-38: Plan forcing: each result-corpus query planned under every combination of
@@ -80,8 +83,10 @@ Design: [architecture](../../../architecture.md) §4 and §4.1 (layer 6), [routi
   into it. `enable_*` settings as Postgres: off makes a path cost-prohibitive, not impossible.
 - AC-41: Rewrites: a filter moves below a join to the side it reads, never into the nullable side
   of an outer join; a strict filter on the nullable side turns the outer join inner; `IN` and
-  `EXISTS` become semi joins, `NOT EXISTS` an anti join, `NOT IN` only when both sides are
-  provably non-null; scans read only the columns the query uses.
+  `EXISTS` become semi joins, `NOT EXISTS` an anti join, `NOT IN` an anti join whose test is
+  hashable only when both sides are provably non-null (otherwise `test IS NOT FALSE`, a nested
+  loop); scans read only the columns the query uses; each node's conjuncts in Postgres's
+  `order_qual_clauses` order (by cost, stable), since that order decides which row raises.
 - AC-42: Join order: up to 8 relations, dynamic programming finds the cheapest order under the
   cost model (checked against brute force); never a cross product when a connected order exists;
   more than 8 relations, greedy; planning a 12-relation join takes ≤ 5 ms.
@@ -153,13 +158,22 @@ Hot paths, each in `benches/plan.rs` with time and allocations per operation:
 the statement by `EXECUTE` (replanned each time) less the same loop on its cached static plan,
 cross-checked by `pgbench -S -M simple` against `-M prepared` on one core.
 
+`plan/miss_point_steady` adds misses on a long-lived cache that evicts. On a miss for the point
+query, parsing is about 45% of the instructions: Postgres's own raw parse, the protobuf the
+writer makes of its nodes, and the decode into `pg_query`'s types, in roughly equal parts. A
+binder that reads Postgres's nodes in place would remove the last two. That is a rewrite of
+the binder's 5,000 lines against C structs, so it waits until the miss path must go past
+parity toward 2×; until then the miss path meets AC-52 by cutting copies and allocations.
+
 ## Risks
 
 `pg_query` returns the AST as protobuf, decoded into owned Rust structs. prost stops decoding at
 100 levels, which a 60-term `+` chain passes, so prost's `no-recursion-limit` feature is on and
-the depth limit is the grammar's and the binder's own (AC-31). A miss pays the copy, which may
-lose AC-52; the exit is walking libpg_query's C tree directly (Polars-style `unsafe`,
-listed in `scripts/unsafe-files.txt`). Normalising literals could change a statement's meaning;
+the depth limit is the grammar's and the binder's own (AC-31). `csrc/write.c` writes the
+protobuf straight from Postgres's nodes in one back-to-front pass (libpg_query's generated
+walk under its own macros) and measures the tree's nesting as it goes; the copy into prost's
+structs remains, about a quarter of a miss. If that still loses AC-52, the exit is walking
+libpg_query's C tree directly (Polars-style `unsafe`, listed in `scripts/unsafe-files.txt`). Normalising literals could change a statement's meaning;
 AC-46's pinning rules and its property test over the result corpus guard it. The reference
 evaluator could share a bug with the planner; the corpus answers come from Postgres, not from it.
 

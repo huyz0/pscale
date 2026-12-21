@@ -26,9 +26,11 @@ The vectorized executor (OQ-53): what a planned query runs on.
   which appends only the wanted columns to a batch with no per-row allocation.
 - `ops`: pull operators, each filling the caller's batch and reusing its buffers: `VALUES`, scan
   (decode, filter, project), filter, project, sort (normalized first key, stable; top-N with a
-  cut-off when a constant `LIMIT` sits on it) and `LIMIT`/`OFFSET`. `build` refuses nodes, types
+  cut-off when a constant `LIMIT` sits on it), `LIMIT`/`OFFSET` and `HashAggregate` (keys hashed a
+  column at a time into an open-addressing group table, aggregate states in per-group vectors
+  updated a batch at a time; `tests/agg_vs_pg.rs` against Postgres). `build` refuses nodes, types
   and expressions it does not run with `0A000`. Rows read through `TableSource`.
-- `memory`: `MemoryBudget`, the per-query byte budget; a sort past it fails with `53200` and
+- `memory`: `MemoryBudget`, the per-query byte budget; a sort or group table past it fails with `53200` and
   gives its bytes back when dropped.
 - `testgen`: random schemas, batches and typed expressions, and their SQL, for the twin tests and
   the Postgres oracle; `MemSource`, an in-memory `TableSource` (`tests/scalar_oracle.rs` recorded, `tests/expr_vs_pg.rs` live).

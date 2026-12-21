@@ -2,11 +2,12 @@
 # executor. A floor only rises: raise it when more statements are ported.
 int2	63
 int4	80
-int8	123
+int8	125
 float8	59
-numeric	144
+numeric	145
 boolean	85
 date	161
-strings	41
-timestamp	96
+strings	47
+timestamp	100
 varchar	16
+aggregates	40

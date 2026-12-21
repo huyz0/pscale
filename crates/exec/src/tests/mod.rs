@@ -1,9 +1,13 @@
 //! Types, expression typing and plan schemas against Postgres 17.
 
+mod agg;
+mod agg_edges;
 mod batch;
 mod expr;
+mod join;
 mod ops;
 mod plan;
+mod query;
 mod row;
 mod scalar;
 mod shapes;
