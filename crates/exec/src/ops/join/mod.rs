@@ -8,14 +8,20 @@
 //! right columns null (a null row kept after the right's rows); a semi or
 //! anti join narrows the left batch's selection.
 //!
-//! As Postgres's `ExecHashJoin`: the right side is read only once a left
-//! row is (an empty left side leaves it unread), and an empty right side
-//! ends a hash inner or semi join after that first left batch, its keys
-//! unevaluated. A nested loop reads every left row, as `ExecNestLoop`.
+//! The right side is read only once a left row is (an empty left side
+//! leaves it unread), as `ExecHashJoin` does when it fetches the outer side
+//! first; it builds first instead when the outer's startup cost is high,
+//! which a plan without costs cannot tell, so such a plan's build-side
+//! error may go unraised here (a recorded difference, AC-82). An empty
+//! right side ends a hash inner or semi join after that first left batch,
+//! its keys unevaluated; a nested loop reads every left row, as
+//! `ExecNestLoop`. A left row whose key or residual raises waits for the
+//! rows before it to be handed out, as in the other operators.
 
 mod probe;
 
 use super::basic::{filter_or_defer, reset};
+use super::prefix::first_failure;
 use super::{BoxedOp, Context, OUT_ROWS, Operator, hash};
 use crate::batch::{BATCH_ROWS, Batch, Column, Sel};
 use crate::error::{ExecError, Result};
@@ -77,6 +83,8 @@ pub struct Join<'q> {
     pr: Vec<u32>,
     sel: Vec<u32>,
     pending: Option<ExecError>,
+    /// An error of a left row: raised once the rows before it are out.
+    held: Option<ExecError>,
 }
 
 impl<'q> Join<'q> {
@@ -119,6 +127,7 @@ impl<'q> Join<'q> {
             pr: Vec::new(),
             sel: Vec::new(),
             pending: None,
+            held: None,
         }
     }
 
@@ -214,14 +223,31 @@ impl<'q> Join<'q> {
     fn start(&mut self, cx: &Context<'q>) -> Result<()> {
         self.rows.clear();
         self.probe.live().for_each(|i| self.rows.push(i as u32));
-        let sel = self.probe.live();
+        // A key that raises on a row: the rows before it are probed, and
+        // its error is held until they are out, as Postgres raises it on
+        // reaching that row.
+        let (probe, env) = (&self.probe, &cx.env);
+        let computed = |sel: Sel<'_>| -> Result<()> {
+            for e in &self.left_keys {
+                if !matches!(e, Expr::Column(_)) {
+                    eval(e, probe, sel, env)?;
+                }
+            }
+            Ok(())
+        };
+        if let Err(e) = computed(Sel::Some(&self.rows)) {
+            let (rows, e) = first_failure(Sel::Some(&self.rows), e, computed);
+            self.rows = rows;
+            self.held = Some(e);
+        }
         self.pkeys.clear();
         for e in &self.left_keys {
             self.pkeys.push(match e {
                 Expr::Column(i) => KeyCol::Probe(*i),
-                _ => {
-                    KeyCol::Owned(eval(e, &self.probe, sel, &cx.env)?.into_column(self.probe.len)?)
-                }
+                _ => KeyCol::Owned(
+                    eval(e, &self.probe, Sel::Some(&self.rows), &cx.env)?
+                        .into_column(self.probe.len)?,
+                ),
             });
         }
         self.phashes.clear();
@@ -326,30 +352,34 @@ impl<'q> Join<'q> {
     /// a time in order, each row's skipped once it has a kept pair, so the
     /// error is raised only where Postgres, stopping a row at its first
     /// kept pair, would reach it.
-    fn decide(&mut self, b: &Batch, cx: &Context<'q>) -> Result<()> {
+    /// Returns the failing left row's position in `rows` and its error.
+    fn decide(&mut self, b: &Batch, cx: &Context<'q>) -> Option<(usize, ExecError)> {
         let Some(f) = &self.residual else {
             for &l in &self.pl {
                 self.matched[l as usize] = true;
             }
-            return Ok(());
+            return None;
         };
         if qual(f, b, b.live(), &cx.env, &mut self.sel).is_ok() {
             for &j in &self.sel {
                 self.matched[self.pl[j as usize] as usize] = true;
             }
-            return Ok(());
+            return None;
         }
         for j in 0..self.pl.len() {
             let l = self.pl[j] as usize;
             if self.matched[l] {
                 continue;
             }
-            qual(f, b, Sel::Some(&[j as u32]), &cx.env, &mut self.sel)?;
+            if let Err(e) = qual(f, b, Sel::Some(&[j as u32]), &cx.env, &mut self.sel) {
+                // `rows` is in order and holds `l`.
+                return Some((self.rows.partition_point(|&r| (r as usize) < l), e));
+            }
             if !self.sel.is_empty() {
                 self.matched[l] = true;
             }
         }
-        Ok(())
+        None
     }
 }
 
@@ -414,6 +444,9 @@ impl<'q> Operator<'q> for Join<'q> {
                         return Ok(true);
                     }
                     self.probing = false;
+                    if let Some(e) = self.held.take() {
+                        return Err(e);
+                    }
                 }
                 JoinKind::Semi | JoinKind::Anti => {
                     while self.tries() {
@@ -421,9 +454,12 @@ impl<'q> Operator<'q> for Join<'q> {
                         self.pairs(&mut b)?;
                         let r = self.decide(&b, cx);
                         self.scratch = b;
-                        if let Err(e) = r {
-                            self.probing = false;
-                            return Err(e);
+                        if let Some((at, e)) = r {
+                            // The rows before the failing one are decided
+                            // first; the error waits for them.
+                            self.rows.truncate(at);
+                            self.open.retain(|&i| (i as usize) < at);
+                            self.held = Some(e);
                         }
                     }
                     let want = self.kind == JoinKind::Semi;
@@ -434,6 +470,7 @@ impl<'q> Operator<'q> for Join<'q> {
                         }
                     }
                     self.probing = false;
+                    self.pending = self.held.take();
                     std::mem::swap(out, &mut self.probe);
                     let s = std::mem::take(&mut self.sel);
                     self.sel = out.sel.replace(s).unwrap_or_default();

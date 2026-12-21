@@ -124,13 +124,14 @@ New crate `pscale-exec` (layer 6, [architecture](../../../architecture.md) §4.1
   pseudoconstant quals. A subquery's plan reads only earlier init values. Postgres 17's answers over
   the same tables are tests (`src/tests/query.rs`), each seen red with its rule removed.
 - AC-82: `HashJoin` and `NestedLoopJoin` (inner, left, semi, anti) equal a nested-loop model on
-  keys of every hashed type (null never matching, `NaN = NaN`, `-0 = 0`, `1.0 = 1.00`) with and
-  without a residual, with every hash chain colliding, and match Postgres 17's answers for random
-  tables and keys (`tests/join_vs_pg.rs`: 1,000 recorded queries, each run as both joins, and a
-  live run over more). As `ExecHashJoin`: chains run newest first, a semi or anti join stops a row
-  at its first kept pair, an empty side leaves the other unread where Postgres does. A top-level
-  `AND` in a filter is a qual (`ExecQual`, a null arm stops its row). The build is charged
-  (`53200`), a probe batch allocates at most twice, each suite join is ≥ 1× Postgres (goal 2×).
+  keys of every hashed type (null never matching, `NaN = NaN`, `-0 = 0`, `1.0 = 1.00`), with and
+  without a residual and colliding chains, and match Postgres 17 on random tables
+  (`tests/join_vs_pg.rs`: 1,000 recorded queries as both joins, a live run over more). As
+  `ExecHashJoin`: chains run newest first, semi and anti stop a row at its first kept pair, a
+  failing left row waits for the rows before it, the left side is read first (Postgres builds
+  first when the outer's startup cost is high; a plan has no costs: a recorded difference). A
+  qual's top-level `AND` stops a row at a null arm (`ExecQual`); an aggregate's `FILTER` does not.
+  The build is charged (`53200`), a probe batch allocates ≤ 2×, each suite join is ≥ 1× Postgres.
 
 ## Test plan
 
