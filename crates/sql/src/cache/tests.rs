@@ -288,3 +288,137 @@ fn a_literal_compared_with_itself_still_varies() {
     );
     assert!(Arc::ptr_eq(&a.plan, &b.plan));
 }
+
+#[test]
+fn hashes_spread_texts_and_keys() {
+    // The hashes only pick a B-tree range, so a collision costs a comparison, not a wrong
+    // plan; still, distinct texts and keys should land apart.
+    let texts: Vec<String> = (0..2_000)
+        .map(|i| format!("select b from t where a = {i}"))
+        .chain((0..500).map(|i| format!("select c{i} from t")))
+        .collect();
+    let hashes: std::collections::BTreeSet<u64> = texts.iter().map(|t| text_hash(t, 7)).collect();
+    assert_eq!(hashes.len(), texts.len());
+    assert_ne!(text_hash("select 1", 7), text_hash("select 1", 8));
+    let c = catalog();
+    let base = key(&c);
+    let variants = [
+        CacheKey {
+            database: 2,
+            ..base.clone()
+        },
+        CacheKey {
+            catalog_version: 99,
+            ..base.clone()
+        },
+        CacheKey {
+            role: 11,
+            ..base.clone()
+        },
+        CacheKey {
+            search_path: vec!["s2".into()],
+            ..base.clone()
+        },
+        CacheKey {
+            row_security: false,
+            ..base.clone()
+        },
+        CacheKey {
+            standard_conforming_strings: false,
+            ..base.clone()
+        },
+    ];
+    let mut seen = std::collections::BTreeSet::from([base.hash()]);
+    for v in &variants {
+        assert!(seen.insert(v.hash()), "{v:?}");
+    }
+}
+
+#[test]
+fn a_key_disagreeing_with_the_session_in_any_part_is_refused() {
+    let c = catalog();
+    let k = key(&c);
+    let mut cache = PlanCache::new(1 << 20);
+    let text = "select b from t where a = 5";
+    for (key, settings) in [
+        (
+            CacheKey {
+                search_path: vec!["s2".into()],
+                ..k.clone()
+            },
+            Settings::default(),
+        ),
+        (
+            k.clone(),
+            Settings {
+                standard_conforming_strings: false,
+                ..Settings::default()
+            },
+        ),
+    ] {
+        let Err(e) = cache.plan(&c, &settings, &key, text, &env()) else {
+            panic!("a disagreeing key was looked up");
+        };
+        assert_eq!(e.code.as_str(), "XX000");
+    }
+    assert!(cache.is_empty());
+}
+
+#[test]
+fn an_entry_counts_each_part_it_holds() {
+    let c = catalog();
+    let k = key(&c);
+    let mut cache = PlanCache::new(1 << 20);
+    let text = "select b, c from t where a = 5 and c = 'xy'";
+    run(&mut cache, &c, &k, text);
+    let e = cache.entries.values().next().expect("one entry");
+    let slots: usize = e
+        .plan
+        .generic
+        .slots
+        .iter()
+        .map(|s| value_bytes(&s.value))
+        .sum();
+    let columns: usize = e
+        .plan
+        .columns
+        .iter()
+        .map(|c| std::mem::size_of_val(c) + c.name.len())
+        .sum();
+    let template = e.template.as_ref().map_or(0, Template::bytes);
+    assert!(template > 0 && slots > 0 && columns > 0);
+    let expected = text.len()
+        + std::mem::size_of::<Entry>()
+        + template
+        + e.plan.generic.bytes
+        + slots
+        + columns
+        + 64;
+    assert_eq!((e.bytes, cache.held()), (expected, expected));
+}
+
+#[test]
+fn a_budget_holds_exactly_what_fits() {
+    let c = catalog();
+    let k = key(&c);
+    let texts = ["select b from t where a = 0", "select c from t where a = 0"];
+    let mut probe = PlanCache::new(1 << 20);
+    run(&mut probe, &c, &k, texts[0]);
+    let one = probe.held();
+    run(&mut probe, &c, &k, texts[1]);
+    let two = probe.held();
+    // An entry as large as the whole budget is kept.
+    let mut exact = PlanCache::new(one);
+    run(&mut exact, &c, &k, texts[0]);
+    assert_eq!((exact.len(), exact.held()), (1, one));
+    // Two entries that exactly fill it are both kept.
+    let mut both = PlanCache::new(two);
+    run(&mut both, &c, &k, texts[0]);
+    run(&mut both, &c, &k, texts[1]);
+    assert_eq!((both.len(), both.held()), (2, two));
+    // One byte less evicts the first, and what is held is what remains.
+    let mut less = PlanCache::new(two - 1);
+    run(&mut less, &c, &k, texts[0]);
+    run(&mut less, &c, &k, texts[1]);
+    assert_eq!((less.len(), less.held()), (1, two - one));
+}

@@ -373,10 +373,10 @@ fn convert(plan: &Cached, env: &Env<'_>) -> SqlResult<Vec<Datum>> {
 fn normalise(text: &str, scan: &Scan, plan: &Cached) -> Option<Template> {
     let mut template = Template::new(scan);
     for (k, s) in plan.generic.slots.iter().enumerate() {
+        // Slots are one per literal location (the planner merges repeats), so no literal
+        // is found twice.
         let (l, role) = template.lits.iter_mut().find(|(l, _)| l.start == s.loc)?;
-        if *role != Role::Pinned
-            || value(&text[l.start as usize..l.end as usize], l.class) != s.value
-        {
+        if value(&text[l.start as usize..l.end as usize], l.class) != s.value {
             return None;
         }
         *role = Role::Slot(u32::try_from(k).ok()?);

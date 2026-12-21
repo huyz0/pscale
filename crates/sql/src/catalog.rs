@@ -143,6 +143,18 @@ impl Catalog for MemCatalog {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn schemas_exist_built_in_or_by_their_tables() {
+        let mut c = MemCatalog::new();
+        assert!(c.schema_exists("public") && c.schema_exists("pg_catalog"));
+        assert!(!c.schema_exists("s2"));
+        c.apply_ddl("create schema s2; create table s2.t (a int4)")
+            .expect("ddl");
+        assert!(c.schema_exists("s2"));
+        assert!(c.drop_table("s2", "t") && !c.drop_table("s2", "t"));
+        assert!(!c.schema_exists("s2") && c.schema_exists("public"));
+    }
+
     use super::*;
     use crate::types::{INT4, SqlType};
 

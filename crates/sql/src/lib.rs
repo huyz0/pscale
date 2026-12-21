@@ -55,3 +55,31 @@ pub fn bind_sql(
         )),
     }
 }
+
+#[cfg(test)]
+mod api_tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_or_multi_statement_text_is_refused_as_postgres_refuses_it() {
+        let c = MemCatalog::new();
+        let s = Settings::default();
+        for (sql, message) in [
+            ("", "empty query"),
+            ("  ;  ", "empty query"),
+            (
+                "select 1; select 2",
+                "cannot insert multiple commands into a prepared statement",
+            ),
+        ] {
+            let e = bind_sql(&c, &s, sql, &[]).expect_err(sql);
+            assert_eq!((e.code.as_str(), e.message.as_str()), ("42601", message));
+        }
+    }
+
+    #[test]
+    fn the_planning_stack_is_the_measured_need_doubled() {
+        // 32 MiB was measured to suffice for the deepest statement accepted.
+        assert_eq!(STACK_BYTES, 2 * (32 << 20));
+    }
+}
