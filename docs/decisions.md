@@ -69,6 +69,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-55 | Columnar in v1.x as a **derived replica of the bottom level**, per table (`pscale.columnar`, default off): one column SST per bottom SST, granules of 8,192 rows, lucene-rust's verified adaptive encodings and window statistics, merged at read with the row delta by key and timestamp; rows stay the system of record |
 | OQ-56 | The node's heap allocator is jemalloc (`tikv-jemallocator`), to be the node binary's global allocator when that binary lands (C code such as libpg_query stays on glibc's malloc); benchmarks of per-statement paths count allocations over it, so their numbers are the node's |
 | OQ-57 | The first server: `pscale-store` puts one group's engine and log node behind one mutex with waits as futures and the flush outside it; statements run on the I/O runtime's threads (64 MiB stacks) and hand the thread over when a scan is long; the catalog is ordinary rows versioned by commit timestamp, DML takes a shared and DDL an exclusive key lock per table; tables without a primary key get a hidden clock-ordered row id |
+| OQ-58 | The storage path: a logged `Freeze` record cuts a bucket's memtable at one log position on every node; the leader folds the frozen part into an L0 SST outside the engine's lock and installs it by manifest CAS; a logged `Installed` record lets nodes drop it and purge the log; a read takes its memory part and an immutable file set in one step and reads the files outside the engine; SST ids are derived from a logged base, so the next leader can name what a dead one wrote; a manifest carries its writer's term, which fences a deposed leader; objects are deleted only after a manifest write retired them |
 | OQ-59 | **Storage on volumes** (v1.x, M9): a database may keep its data on block volumes (EBS), and a cell of such databases needs no object store. Each group's three applier seats hold a full copy, one per AZ, each built locally from logged jobs; the log is truncated only when every counted holder has the data. Chosen **per database** (`pscale.storage`), one kind per group; S3 or GCS stays the default |
 | OQ-60 | Metadata: a volume bucket's manifest lives in the owner group's log. Ownership, group config, membership and wrapped keys stay objects changed by CAS where the cell has an object store; without one they are registers in one Raft group per cell (9 voters for `az_plus_one`, 3 for `az`); losing it stops cell changes, not commits |
 | OQ-61 | Volume mode scales out like TiDB and OceanBase with ACID, distributed transactions and queries unchanged: buckets and seats move by copying inside an AZ, then OQ-2's handover with one register CAS; ownership is stored and corrected by a balancer; a database spreads by size as well as load |
@@ -494,6 +495,7 @@ can still lead, after replaying its short tail. Details:
 ### OQ-21: freshly folded data is built, not downloaded
 
 > Amended by OQ-48: the SHA-256 is a content digest over the plaintext sections, since sealed bytes carry module nonces.
+> Amended by OQ-58: the fold record is two, `Freeze` before the build and `Installed` with ids and digests after it.
 
 **Decision:** the leader's fold record names every input of the fold (log range, excluded
 prepared intents, format version, codec, level and dictionary id) and the resulting SST's id,
@@ -1998,6 +2000,113 @@ a statement run, and how is the catalog stored and kept consistent with concurre
 
 **Reopen if:** the mutex shows above 10% of CPU or caps 8-client throughput below Postgres's on the
 same cores; a slow client holds a thread; or the storage path cannot complete a read outside it.
+
+### OQ-58: the storage path, from memory to the object store and back
+
+OQ-21 and architecture §5.4 say that a fold is logged, built, PUT and CASed; building it (M2
+storage part) needed the exact order of steps, what a read holds while it leaves the engine, and
+what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 and NFR-L7. Spec:
+[M2 storage](milestones/M2/storage/SPEC.md).
+
+**Evidence**
+- `model/Flush.tla` runs commits, freezes, folds, drops, purges, compaction and deletion against
+  leader changes, restarts and a deposed leader that keeps applying the log and writing to the
+  object store. Each rule marked `[model]` is a flag whose removal TLC shows to break an invariant.
+  The model and the review of this decision found these to be missing from the first draft: drop
+  frozen parts oldest first; fence the manifest by term and stop a node that applied a later term's
+  entry, or a deposed leader compacts away what the new leader's snapshot reads; check the horizon
+  on falling back to a newer manifest, at the timestamp the files are read at; and read files no
+  higher than the newest commit of the file set the read began with, or it sees half of a later
+  leader's commit. A second review found three more: a node elected again reads through the file set
+  of its earlier term, a job begun in that term installs an object since deleted, and a statement
+  longer than the deletion delay is refused on a healthy leader.
+- A commit timestamp is a fresh tick above every one this leader applied, and a new leader's clock
+  starts above all it replayed (OQ-44, OQ-50), so timestamps grow along a group's log from entry to
+  entry; within one entry records are applied by database id (OQ-50) `[code]`.
+- Trimming a `BTreeMap` entry by entry under the engine's lock costs time in proportion to what was
+  folded; dropping a whole frozen table costs one pointer move `[design]`.
+- DELETE is free on S3 and GCS; a PUT and a LIST are not (OQ-34) `[doc]`. **Decision**
+- **Freeze:** the leader logs `Freeze{bucket, base}`, a record of database id 0, which no user
+  database has and no commit writes, so it sorts before every commit of its entry. On apply every
+  node moves the bucket's active memtable, exactly the commits of earlier entries, into a frozen
+  part named by that log index. The fold is so a pure function of the log (OQ-21), and every later
+  commit has a higher timestamp.
+- **Fold:** the leader, once it serves, builds the oldest frozen part into one L0 SST (lz4) outside
+  the engine's lock, PUTs it with `If-None-Match: *`, then CASes the manifest `[model]` with the new
+  entry, `folded_through` (the newest commit timestamp folded) and `freeze_index`.
+- **Term fence:** a manifest carries the Raft term its writer led in. A node writes the manifest, or
+  takes it for writing, only if that term is at most its own `[model]`, and stops folding and
+  compacting once it applied an entry of a later term, until it is elected again `[model]`. An
+  elected node forgets the file sets it held `[model]`, and a fold or compaction is bound to the
+  term it began in: in any other it neither PUTs nor CASes `[model]`. So is a manifest GET: an
+  answer that arrives in a later term is thrown away, and a leader refuses any file set whose
+  `freeze_index` is below the bucket's newest applied `Installed`. No edit adds a retired id. The
+  epoch (OQ-2) fences groups and the term the leaders of one: the pair is compared in that order,
+  since a new owner's group has its own terms.
+- **Installed:** the leader then logs `Installed{bucket, freeze_index, folds, floor, settled,
+  purge}`: per fold the SST id and OQ-21's content digest, the newest commit timestamp it applied,
+  the log index below which the bucket's `Freeze` and `Compact` records are settled, and how far the
+  log may go. A node drops a frozen part once an applied `Installed` or its own manifest covers it
+  `[model]`, oldest first `[model]`. A serving leader needs its own file set to cover it, since its
+  reads go there, and no open snapshot below the part's newest commit `[model]`: write conflicts and
+  SSI look for newer versions in memory alone. A transaction begun READ ONLY, not SERIALIZABLE, that
+  can never become read-write makes neither check, so for it only the second condition is waived
+  `[model]`: it holds the compaction horizon but no memory, and `pg_dump` stops no writer. One made
+  READ ONLY later, which `ROLLBACK TO` can undo, holds memory like any other; so must a read-write
+  transaction that imports a snapshot, and the import is refused if a part with a newer commit was
+  already dropped. A row lock in an exempt transaction fails with `25006`. Another long snapshot
+  holds memory: past `storage.memtable_max_bytes` (256 MiB a group) commits fail with `53200`. A
+  READ COMMITTED statement gives its snapshot up when it ends, as in Postgres.
+- **Purge:** up to, not including, the lowest of: each bucket's oldest commit no applied `Installed`
+  covers `[model]` (a bucket without one does not hold the log, however long idle); the newest
+  `Installed`; and any `Freeze` or `Compact` no `Installed` calls settled. Never past what every
+  voter and learner holds: a member cannot yet be rebuilt from the object store, so adding or
+  replacing one after a purge waits for that work (`Raft` reports it `behind`).
+- **A new leader** starts its clock above every commit it applied and every `Installed` floor
+  `[model]`, so buckets may load lazily. It reads a bucket's files only once it holds its manifest
+  `[model]` (one GET per bucket touched), then drops what the manifest covers and folds the rest.
+- **A read** takes its memory part and an `Arc` of the bucket's file set in one engine step. If
+  memory holds a version at or below the snapshot, that is the answer: every file is older. A scan
+  does this again for every chunk, memory and file set together, so a long one holds neither. Else
+  the files are read outside the engine at `min(snapshot, folded_through)` of that file set
+  `[model]`. A leader deletes no object that a file set still held by a read of its own names
+  `[model]`, so a statement of any length ends on one leader. An object that is gone means another
+  leader compacted: the read takes the current manifest and goes on at the same timestamp, unless
+  that timestamp `[model]`, not the snapshot `[model]`, is below the manifest's `gc_horizon`: then
+  it fails with `40001`. No deletion delay is relied on for correctness.
+- **Compaction horizon:** the lower of `folded_through` and the oldest open snapshot `[model]`,
+  recorded in the manifest as `gc_horizon`.
+- **SST ids** are the first 16 bytes of SHA-256 over a base (128 random bits, logged in `Freeze` or
+  `Compact{bucket, base, outputs}`), the leader's term and the output's number. This amends "chosen
+  at random": it is as unique, and the next leader can name what an earlier one may have written. A
+  record is settled when the manifest lists as retired every id that any term with entries in the
+  log since could have written for it, but those the manifest names; the leader's own lost attempts
+  count. A `Freeze` settles as its part is folded, by the same write. A new leader settles the
+  unfinished `Compact` records of a bucket, an idle one too, with one manifest write; that write
+  carries its term, so an earlier leader can no longer name them `[model]`. Replaced inputs are
+  retired the same way. A retired object is deleted `storage.retire_after` (1 h) later, once, later
+  still if a read holds it, and leaves the list at the next manifest write after its deletion; a
+  DELETE is free, so an idle bucket stays free. A PUT that lands after that delay, from a leader
+  paused for longer, leaks one object: bytes, never correctness. Nothing sweeps such a leak yet; the
+  sweep belongs with PITR's versioning.
+- **Manifest:** `<hh>/manifest/<bucket>`, one object holding the bucket's identity, epoch, the
+  fields above, the retired list and the `SstSet`, MACed under the cell integrity key with its
+  writer and a nonce. A manifest with a lower epoch or sequence number than one already seen is
+  refused.
+- **Revoked databases, not solved here:** a bucket that holds a record of a revoked database, in
+  memory or refused at apply (OQ-48), is neither folded nor purged past it. That stops the folds of
+  its bucket and, at the memory cap, its co-tenants' commits. Folding without it loses its newest
+  commits unless their sealed log entries are kept somewhere bounded (OQ-48 drops the rows from
+  memory). No code revokes a key yet; the customer-KMS adapter must not ship before that parking
+  exists.
+- **Two seams** for a mode without an object store: SST bytes go through `pscale-blob`'s
+  `Transport`, and the manifest through a `ManifestStore` trait whose version is opaque.
+
+**Reopen if:** TLC or the simulator finds a history these rules do not cover; a point read through
+memory and files is slower than Postgres 17's index probe per core, or a scan slower than its
+sequential scan; frozen parts held by long snapshots cause `53200` in the M5 workloads (then keep
+only their keys and timestamps); or followers fall behind the purge point often enough that holding
+the log for them costs more than rebuilding them from the object store.
 
 ### OQ-59: databases on block volumes, and cells without an object store
 

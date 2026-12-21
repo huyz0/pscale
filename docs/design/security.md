@@ -59,10 +59,11 @@ cell key (KMS, never leaves KMS)
 - **SST sections:** AES-256-GCM under the SST key of the section's database, with a 96-bit nonce
   generated inside the crypto module and stored with the section (OQ-48): AWS-LC's FIPS service
   indicator approves GCM sealing only with an internal IV (`e_aes.c`, SP 800-38D §8.2.2), and
-  one SST key seals far fewer than 2³² sections. The SST id is 128 random bits chosen by the
-  folding leader and named in the logged fold record, so a zone replica rebuilding the SST derives
-  the same keys and checks the fold record's content digest over the plaintext sections
-  (OQ-21). The PUT carries `If-None-Match: *`; a collision is refused, never overwritten.
+  one SST key seals far fewer than 2³² sections. The SST id is the
+  first 128 bits of SHA-256 over a random 128-bit base logged in the `Freeze` or `Compact` record,
+  the leader's term and the output's number (OQ-58), so a zone replica rebuilding the SST can
+  derive the same keys, and checks the `Installed` record's content digest over the plaintext
+  sections (OQ-21). The PUT carries `If-None-Match: *`; a collision is refused, never overwritten.
 - **Log records:** AES-256-GCM under the entry key, with a nonce generated inside the crypto
   module and stored beside the ciphertext, by the same FIPS rule (OQ-31, OQ-42 rule 5). Each
   database's records of one entry are sealed together as one segment, so an entry costs one nonce
@@ -90,7 +91,7 @@ bound: (sst_id, offset) already names one place, and an index or filter partitio
 
 - Manifests, directory entries, project records, group config records, the cell membership
   record and fold records carry a MAC under the cell integrity key, covering their epoch and
-  `applied_lsn`.
+  what they have folded (`folded_through` and `freeze_index`, OQ-58).
 - Readers remember the highest epoch they have seen per bucket and refuse a lower one, so
   restoring an old S3 version is detected.
 - Txlog segments carry a MAC chained over the previous segment of the same group.
