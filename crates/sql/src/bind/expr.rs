@@ -38,7 +38,7 @@ impl Binder<'_> {
                 // Postgres allows numbers up to MaxAllocSize / 4 here, so `$70000` alone fails
                 // there with 42P18 at the end; the protocol binds at most 65,535 parameters, and
                 // a higher number would size the parameter list by the text, so it is 42P02 here.
-                if p.number < 1 || p.number > 65_535 {
+                if p.number < 1 || p.number > 65_535 || self.clause == super::Clause::Default {
                     return Err(self.err_at(
                         SqlState::UNDEFINED_PARAMETER,
                         format!("there is no parameter ${}", p.number),
@@ -227,6 +227,13 @@ impl Binder<'_> {
 
     /// `transformColumnRef`.
     fn column_ref(&mut self, c: &ColumnRef) -> SqlResult<Expr> {
+        if self.clause == super::Clause::Default {
+            return Err(self.err_at(
+                SqlState::FEATURE_NOT_SUPPORTED,
+                "cannot use column reference in DEFAULT expression",
+                c.location,
+            ));
+        }
         let names: Vec<&str> = c.fields.iter().filter_map(string).collect();
         if names.len() != c.fields.len() {
             return Err(SqlError::unsupported("whole-row references"));

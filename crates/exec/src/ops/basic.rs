@@ -1,14 +1,11 @@
-//! Streaming operators: `VALUES`, the table scan, filter, projection and
-//! `LIMIT`/`OFFSET`. None keeps rows; each reuses the caller's batch.
+//! Streaming operators: `VALUES`, filter and projection. None keeps rows; each reuses the caller's batch.
 
 use super::prefix::first_failure;
-use super::{BoxedOp, Context, OUT_ROWS, Operator, RowCursor};
+use super::{BoxedOp, Context, OUT_ROWS, Operator};
 use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, Result};
 use crate::eval::{Val, eval, qual};
 use crate::expr::Expr;
-use crate::plan::TableRef;
-use crate::row::decode_into;
 use crate::scalar::eval::{Env, eval_row};
 use crate::types::{Datum, Field, Schema};
 
@@ -64,12 +61,13 @@ impl ValuesOp {
     }
 }
 
-impl<'q> Operator<'q> for ValuesOp {
+impl Operator for ValuesOp {
     fn schema(&self) -> &[Field] {
         &self.schema
     }
 
-    fn next(&mut self, cx: &Context<'q>, out: &mut Batch) -> Result<bool> {
+    fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {
+        cx.check()?;
         if self.at >= self.rows.len() {
             return Ok(false);
         }
@@ -90,137 +88,10 @@ impl<'q> Operator<'q> for ValuesOp {
     }
 }
 
-/// A full scan of a table's rows with an optional filter, decoding only
-/// the columns the filter and the projection read.
-pub struct SeqScan<'q> {
-    table: TableRef,
-    projection: Vec<usize>,
-    filter: Option<Expr>,
-    schema: Schema,
-    wanted: Vec<bool>,
-    cursor: Option<Box<dyn RowCursor + 'q>>,
-    done: bool,
-    /// The table's columns, refilled per batch (unread ones stay empty).
-    cols: Vec<Column>,
-    sel: Vec<u32>,
-    /// An error held back until more rows are asked for.
-    pending: Option<ExecError>,
-}
-
-impl<'q> SeqScan<'q> {
-    /// A scan of `table` yielding `projection`'s columns where `filter`
-    /// (over the table's columns) is true.
-    pub fn new(
-        table: TableRef,
-        projection: Vec<usize>,
-        filter: Option<Expr>,
-        schema: Schema,
-    ) -> SeqScan<'q> {
-        let mut wanted = vec![false; table.columns.len()];
-        projection.iter().for_each(|&i| wanted[i] = true);
-        if let Some(f) = &filter {
-            f.visit(&mut |x| {
-                if let Expr::Column(i) = x {
-                    wanted[*i] = true;
-                }
-            });
-        }
-        SeqScan {
-            table,
-            projection,
-            filter,
-            schema,
-            wanted,
-            cursor: None,
-            done: false,
-            cols: Vec::new(),
-            sel: Vec::new(),
-            pending: None,
-        }
-    }
-}
-
-impl<'q> Operator<'q> for SeqScan<'q> {
-    fn schema(&self) -> &[Field] {
-        &self.schema
-    }
-
-    fn next(&mut self, cx: &Context<'q>, out: &mut Batch) -> Result<bool> {
-        if let Some(e) = self.pending.take() {
-            return Err(e);
-        }
-        if self.done {
-            return Ok(false);
-        }
-        if self.cursor.is_none() {
-            self.cursor = Some(cx.source.scan(&self.table)?);
-            self.cols = self
-                .table
-                .columns
-                .iter()
-                .map(|f| Column::with_capacity(f.ty, OUT_ROWS))
-                .collect::<Result<_>>()?;
-        }
-        let Some(cursor) = self.cursor.as_mut() else {
-            unreachable!("opened above")
-        };
-        self.cols
-            .iter_mut()
-            .zip(&self.wanted)
-            .filter(|(_, w)| **w)
-            .for_each(|(c, _)| reset(c));
-        let mut n = 0;
-        while n < OUT_ROWS {
-            match cursor.next_row()? {
-                Some(bytes) => {
-                    decode_into(bytes, &self.table.columns, &self.wanted, &mut self.cols)?
-                }
-                None => {
-                    self.done = true;
-                    break;
-                }
-            }
-            n += 1;
-        }
-        if n == 0 {
-            return Ok(false);
-        }
-        let mut sel = None;
-        if let Some(f) = &self.filter {
-            // The filter reads the table's columns by ordinal; unread ones
-            // are empty and never touched.
-            let view = Batch {
-                columns: std::mem::take(&mut self.cols),
-                len: n,
-                sel: None,
-            };
-            let r = filter_or_defer(
-                f,
-                &view,
-                Sel::All(n),
-                &cx.env,
-                &mut self.sel,
-                &mut self.pending,
-            );
-            self.cols = view.columns;
-            r?;
-            sel = Some(std::mem::take(&mut self.sel));
-        }
-        place(out, &mut self.cols, &self.projection, n)?;
-        if let Some(s) = sel {
-            // Hand the selection over and take the old one back to reuse.
-            self.sel = out.sel.replace(s).unwrap_or_default();
-        } else {
-            out.sel = None;
-        }
-        Ok(true)
-    }
-}
-
 /// Moves the columns at `picks` from `from` into `out` (swapping buffers,
 /// so `from` gets `out`'s old ones back to refill), cloning a column
 /// picked twice.
-fn place(out: &mut Batch, from: &mut [Column], picks: &[usize], n: usize) -> Result<()> {
+pub(super) fn place(out: &mut Batch, from: &mut [Column], picks: &[usize], n: usize) -> Result<()> {
     out.columns.truncate(picks.len());
     for (k, &i) in picks.iter().enumerate() {
         let twice = picks[..k].contains(&i);
@@ -249,8 +120,8 @@ fn set(out: &mut Batch, k: usize, c: Column) {
 
 /// `WHERE`: narrows the batch's selection to the rows where the predicate
 /// is true.
-pub struct Filter<'q> {
-    input: BoxedOp<'q>,
+pub struct Filter {
+    input: BoxedOp,
     /// The conjuncts that read columns, tested on each row.
     predicate: Option<Expr>,
     /// The conjuncts over no column, evaluated once before the input.
@@ -261,12 +132,12 @@ pub struct Filter<'q> {
     pending: Option<ExecError>,
 }
 
-impl<'q> Filter<'q> {
+impl Filter {
     /// Rows of `input` where `predicate` is true. Its conjuncts over no
     /// column are evaluated once, before the input is read, as Postgres's
     /// gating `Result` evaluates pseudoconstant quals: their error is
     /// raised even over an empty input, and a false one reads nothing.
-    pub fn new(input: BoxedOp<'q>, predicate: Expr) -> Filter<'q> {
+    pub fn new(input: BoxedOp, predicate: Expr) -> Filter {
         let (gate, predicate) = super::gate::split(predicate);
         Filter {
             input,
@@ -279,12 +150,12 @@ impl<'q> Filter<'q> {
     }
 }
 
-impl<'q> Operator<'q> for Filter<'q> {
+impl Operator for Filter {
     fn schema(&self) -> &[Field] {
         self.input.schema()
     }
 
-    fn next(&mut self, cx: &Context<'q>, out: &mut Batch) -> Result<bool> {
+    fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {
         if let Some(e) = self.pending.take() {
             return Err(e);
         }
@@ -326,8 +197,8 @@ impl<'q> Operator<'q> for Filter<'q> {
 }
 
 /// The select list: one column per expression over the input's columns.
-pub struct Project<'q> {
-    input: BoxedOp<'q>,
+pub struct Project {
+    input: BoxedOp,
     exprs: Vec<Expr>,
     schema: Schema,
     batch: Batch,
@@ -343,9 +214,9 @@ pub struct Project<'q> {
     pending: Option<ExecError>,
 }
 
-impl<'q> Project<'q> {
+impl Project {
     /// `exprs` over `input`'s columns.
-    pub fn new(input: BoxedOp<'q>, exprs: Vec<Expr>, schema: Schema) -> Project<'q> {
+    pub fn new(input: BoxedOp, exprs: Vec<Expr>, schema: Schema) -> Project {
         let picks: Vec<usize> = exprs
             .iter()
             .map(|e| match e {
@@ -370,12 +241,12 @@ impl<'q> Project<'q> {
     }
 }
 
-impl<'q> Operator<'q> for Project<'q> {
+impl Operator for Project {
     fn schema(&self) -> &[Field] {
         &self.schema
     }
 
-    fn next(&mut self, cx: &Context<'q>, out: &mut Batch) -> Result<bool> {
+    fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {
         if let Some(e) = self.pending.take() {
             return Err(e);
         }

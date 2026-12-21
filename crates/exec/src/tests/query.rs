@@ -8,8 +8,8 @@ use std::cell::Cell;
 use crate::error::{Result, SqlState};
 use crate::expr::{BinaryOp, Expr};
 use crate::memory::MemoryBudget;
-use crate::ops::{RowCursor, TableSource, run_query};
-use crate::plan::{InitValue, PhysicalPlan, Query, TableRef};
+use crate::ops::{KeyEnd, RowCursor, TableSource, run_query};
+use crate::plan::{IndexRef, InitValue, PhysicalPlan, Query, TableRef};
 use crate::scalar::eval::Env;
 use crate::testgen::source::MemSource;
 use crate::types::{Datum, Field, SqlType};
@@ -35,11 +35,25 @@ struct Counting {
 }
 
 impl TableSource for Counting {
-    fn scan<'s>(&'s self, table: &TableRef) -> Result<Box<dyn RowCursor + 's>> {
+    fn scan(&self, table: &TableRef) -> Result<Box<dyn RowCursor + Send>> {
         if matches!(table.id, U | O) {
             self.subquery_scans.set(self.subquery_scans.get() + 1);
         }
         self.rows.scan(table)
+    }
+
+    fn get(&self, table: &TableRef, key: &[Datum], row: &mut Vec<u8>) -> Result<bool> {
+        self.rows.get(table, key, row)
+    }
+
+    fn range(
+        &self,
+        table: &TableRef,
+        index: &IndexRef,
+        lo: Option<KeyEnd<'_>>,
+        hi: Option<KeyEnd<'_>>,
+    ) -> Result<Box<dyn RowCursor + Send>> {
+        self.rows.range(table, index, lo, hi)
     }
 }
 

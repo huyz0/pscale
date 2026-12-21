@@ -59,13 +59,16 @@ cell key (KMS, never leaves KMS)
 - **SST sections:** AES-256-GCM under the SST key of the section's database, with a 96-bit nonce
   generated inside the crypto module and stored with the section (OQ-48): AWS-LC's FIPS service
   indicator approves GCM sealing only with an internal IV (`e_aes.c`, SP 800-38D §8.2.2), and
-  one SST key seals far fewer than 2³² sections. The SST id is 128 random bits chosen by the
-  folding leader and named in the logged fold record, so a zone replica rebuilding the SST derives
-  the same keys and checks the fold record's content digest over the plaintext sections
-  (OQ-21). The PUT carries `If-None-Match: *`; a collision is refused, never overwritten.
+  one SST key seals far fewer than 2³² sections. The SST id is the
+  first 128 bits of SHA-256 over a random 128-bit base logged in the `Freeze` or `Compact` record,
+  the leader's term and the output's number (OQ-58), so a zone replica rebuilding the SST can
+  derive the same keys, and checks the `Installed` record's content digest over the plaintext
+  sections (OQ-21). The PUT carries `If-None-Match: *`; a collision is refused, never overwritten.
 - **Log records:** AES-256-GCM under the entry key, with a nonce generated inside the crypto
-  module and stored in the record, by the same FIPS rule (OQ-31, OQ-42 rule 5). A new term gives
-  a new key, and one entry key seals only that entry's records, far below 2³².
+  module and stored beside the ciphertext, by the same FIPS rule (OQ-31, OQ-42 rule 5). Each
+  database's records of one entry are sealed together as one segment, so an entry costs one nonce
+  draw per database, not per record (OQ-50). A new term gives a new key, and one entry key seals
+  only that entry's one segment of its database, far below 2³².
 - **Memtable spill and NVMe cache entries:** spill uses a per-spill-file random key; cache
   entries are stored as the sealed sections they came from, never decrypted on disk.
 - **A simulator property** asserts that no (key, nonce) pair is ever used for two different
@@ -88,7 +91,7 @@ bound: (sst_id, offset) already names one place, and an index or filter partitio
 
 - Manifests, directory entries, project records, group config records, the cell membership
   record and fold records carry a MAC under the cell integrity key, covering their epoch and
-  `applied_lsn`.
+  what they have folded (`folded_through` and `freeze_index`, OQ-58).
 - Readers remember the highest epoch they have seen per bucket and refuse a lower one, so
   restoring an old S3 version is detected.
 - Txlog segments carry a MAC chained over the previous segment of the same group.
@@ -129,7 +132,7 @@ bound: (sst_id, offset) already names one place, and an index or filter partitio
 
 ### 3.6 Crypto-shredding (OQ-33)
 
-- Wrapped DEKs and bucket keys live in a separate key-store bucket per cell, **unversioned and
+- Wrapped DEKs and bucket keys live in a separate key-store bucket per cell, **unversioned, without soft delete, and
   without Object Lock**. `DROP DATABASE` past retention deletes its wrapped DEK there, the only
   copy; with no DEK the database's SSTs and log records are unreadable, wherever their versions
   are kept. This meets FR-M8's 24 h without waiting on KMS key deletion (≥ 7 days).

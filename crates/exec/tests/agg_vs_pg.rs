@@ -13,7 +13,7 @@ mod common;
 use std::collections::BTreeMap;
 
 use common::pg;
-use pscale_exec::expr::{AggExpr, Expr};
+use pscale_exec::expr::{AggExpr, AggFunc, Expr};
 use pscale_exec::memory::MemoryBudget;
 use pscale_exec::ops::{Context, build, collect};
 use pscale_exec::plan::{PhysicalPlan, TableRef};
@@ -21,7 +21,7 @@ use pscale_exec::scalar::eval::Env;
 use pscale_exec::scalar::ops;
 use pscale_exec::testgen::source::MemSource;
 use pscale_exec::testgen::{Rng, random_aggs, random_batch, sql};
-use pscale_exec::types::{Datum, Field};
+use pscale_exec::types::{Datum, Field, TypeKind};
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/agg.tsv");
 const RECORDED: u64 = 300;
@@ -48,7 +48,25 @@ fn table(seed: u64) -> Table {
             let keys = (0..rng.below(3))
                 .map(|_| Expr::col(rng.below(schema.len() as u64) as usize))
                 .collect();
-            (keys, random_aggs(&mut rng, &schema))
+            let mut keys: Vec<Expr> = keys;
+            let mut aggs = random_aggs(&mut rng, &schema);
+            if aggs.iter().any(|a| a.distinct) {
+                // Postgres sorts a group's input for `DISTINCT`, so equal
+                // float and numeric values arrive in another order: which
+                // of `-0` and `0` (or `1.0` and `1.00`) a key or `min`
+                // shows, and a float sum's rounding, follow that order.
+                // Both answers are right; these columns stay out.
+                let exact = |e: &Expr| {
+                    e.ty(&schema)
+                        .is_ok_and(|t| !matches!(t.kind, TypeKind::Float8 | TypeKind::Numeric))
+                };
+                keys.retain(|k: &Expr| exact(k));
+                aggs.retain(|a: &AggExpr| a.arg.as_ref().is_none_or(exact));
+                if aggs.is_empty() {
+                    aggs.push(AggExpr::new(AggFunc::CountStar, None));
+                }
+            }
+            (keys, aggs)
         })
         .collect();
     Table {
@@ -97,6 +115,7 @@ fn ours(t: &Table, keys: &[Expr], aggs: &[AggExpr]) -> (String, String) {
     let cx = Context {
         env: Env::default(),
         source: &src,
+        interrupt: None,
     };
     let rows = build(&plan, &budget).and_then(|mut op| collect(op.as_mut(), &cx));
     match rows {

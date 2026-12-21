@@ -4,13 +4,13 @@
 #
 #   scripts/pg17.sh              download once, verify, print the bin directory
 #
-# The binaries are the zonky.io embedded-postgres build of Postgres 17.9, from
+# The binaries are the zonky.io embedded-postgres build of Postgres 17.12, from
 # Maven Central, pinned by SHA-256. No Docker, no apt repository. Clients come
 # from the system: any psql or pgbench of version 14 or newer speaks to 17.
 set -euo pipefail
 
-PG_VERSION=17.9.0
-JAR_SHA256=57b8f1c7eedfbbe6dae6b8f6bf329223832866c845e9b83b79627b94215dd162
+PG_VERSION=17.12.0
+JAR_SHA256=7a8951dc117490f2d4161600836c8b1055306aff86e0a472aad55457651e5cbd
 URL="https://repo1.maven.org/maven2/io/zonky/test/postgres/embedded-postgres-binaries-linux-amd64/${PG_VERSION}/embedded-postgres-binaries-linux-amd64-${PG_VERSION}.jar"
 
 case "$(uname -s)-$(uname -m)" in
@@ -18,7 +18,13 @@ case "$(uname -s)-$(uname -m)" in
   *) echo "pg17.sh: only Linux x86-64 binaries are pinned" >&2; exit 2 ;;
 esac
 
-root="${PSCALE_PG17_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/pscale/pg-${PG_VERSION}}"
+# As root the server runs as nobody, who cannot read root's cache: a shared directory then.
+if [ "$(id -u)" = 0 ]; then
+  default="/var/tmp/pscale/pg-${PG_VERSION}"
+else
+  default="${XDG_CACHE_HOME:-$HOME/.cache}/pscale/pg-${PG_VERSION}"
+fi
+root="${PSCALE_PG17_DIR:-$default}"
 if [ ! -x "$root/bin/postgres" ]; then
   mkdir -p "$root"
   tmp=$(mktemp -d)

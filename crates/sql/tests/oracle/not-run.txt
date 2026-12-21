@@ -36,11 +36,6 @@ select a, b::float4 from t: cast from integer to real is not supported
 select a, g - '2024-01-01' from t where g is not null: operator -(date, date) in the executor is not supported
 select a, g - 1 from t where g is not null and a <> 7: operator a cross-type operator(date, integer) in the executor is not supported
 select a, x from t full join u on a = x: FULL JOIN in the executor is not supported
-select count(distinct b), count(distinct c) from t: DISTINCT in an aggregate is not supported yet
-select count(distinct d) from t: DISTINCT in an aggregate is not supported yet
-select count(distinct f) from t: DISTINCT in an aggregate is not supported yet
-select sum(distinct b) from t where a < 7: DISTINCT in an aggregate is not supported yet
-select y, count(distinct x) from u group by y: DISTINCT in an aggregate is not supported yet
 update s set k = k + 1 where k = 32767: DML
 update s set v = v || 'x         ' returning k, v: DML
 update s set v = v || 'xxxx' where k = 1 returning k, v: DML

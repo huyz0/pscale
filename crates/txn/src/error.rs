@@ -19,6 +19,10 @@ pub enum TxnError {
     WriteSetTooLarge,
     /// `53200`: SIREAD state passed its budget.
     OutOfPredicateLocks,
+    /// `53200`: the node's data in memory is at `max_memory_bytes`; reads go on.
+    OutOfMemory,
+    /// `53000`: the group's log is at its uncommitted bound; retry later.
+    LogBackpressure,
     /// `25006`: a write in a `READ ONLY` transaction.
     ReadOnlyTransaction,
     /// `25P02`: the transaction already failed; only a rollback is accepted.
@@ -38,6 +42,8 @@ impl TxnError {
             TxnError::LockNotAvailable => "55P03",
             TxnError::WriteSetTooLarge => "54000",
             TxnError::OutOfPredicateLocks => "53200",
+            TxnError::OutOfMemory => "53200",
+            TxnError::LogBackpressure => "53000",
             TxnError::ReadOnlyTransaction => "25006",
             TxnError::InFailedTransaction => "25P02",
             TxnError::NoSuchTxn => "25P01",
@@ -54,6 +60,8 @@ impl fmt::Display for TxnError {
             TxnError::LockNotAvailable => "could not obtain lock on row",
             TxnError::WriteSetTooLarge => "transaction write set exceeds max_write_bytes",
             TxnError::OutOfPredicateLocks => "out of shared memory for predicate locks",
+            TxnError::OutOfMemory => "out of memory for new data",
+            TxnError::LogBackpressure => "the commit log is full; retry the transaction",
             TxnError::ReadOnlyTransaction => "cannot execute a write in a read-only transaction",
             TxnError::InFailedTransaction => {
                 "current transaction is aborted, commands ignored until end of transaction block"

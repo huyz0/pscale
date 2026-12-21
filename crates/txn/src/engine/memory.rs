@@ -1,0 +1,42 @@
+//! What the engine holds in memory: every transaction's writes and locks beside the committed
+//! data, against one bound.
+
+use super::Engine;
+use crate::txn::Txn;
+use crate::{TxnError, TxnId};
+
+impl Engine {
+    /// Brings the total of buffered bytes up to what `id` holds now.
+    pub(super) fn recharge(&mut self, id: TxnId) {
+        if let Some(txn) = self.txns.get_mut(&id) {
+            let now = txn.writes.bytes() + txn.lock_bytes;
+            self.buffered = self.buffered - txn.charged + now;
+            txn.charged = now;
+        }
+    }
+
+    /// Charges what `id` just took, failing it past its own limit or the node's.
+    pub(super) fn charge(&mut self, id: TxnId) -> Result<(), TxnError> {
+        self.recharge(id);
+        if self.txns[&id].charged > self.settings.max_write_bytes {
+            return Err(self.fail(id, TxnError::WriteSetTooLarge));
+        }
+        if self.memory_bytes() > self.settings.max_memory_bytes {
+            return Err(self.fail(id, TxnError::OutOfMemory));
+        }
+        Ok(())
+    }
+
+    /// Bytes of committed data, moved rows, and every transaction's writes and locks.
+    pub fn memory_bytes(&self) -> usize {
+        self.memtable.bytes() + self.moved_bytes() + self.buffered
+    }
+
+    /// Takes `id` out of the open transactions, with what it was charged.
+    pub(super) fn remove(&mut self, id: TxnId) -> Option<Txn> {
+        let txn = self.txns.remove(&id)?;
+        self.buffered -= txn.charged;
+        self.committing.remove(&id);
+        Some(txn)
+    }
+}

@@ -1532,6 +1532,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "pscale-catalog"
+version = "0.1.0"
+dependencies = [
+ "criterion 0.8.2",
+ "proptest",
+ "pscale-crypto",
+ "pscale-exec",
+ "pscale-sim",
+ "pscale-sql",
+ "pscale-store",
+ "pscale-txlog",
+ "pscale-txn",
+ "serde_json",
+ "stats_alloc",
+ "tokio",
+]
+
+[[package]]
 name = "pscale-clock"
 version = "0.1.0"
 dependencies = [
@@ -1643,13 +1661,47 @@ dependencies = [
 ]
 
 [[package]]
+name = "pscale-store"
+version = "0.1.0"
+dependencies = [
+ "criterion 0.8.2",
+ "pscale-clock",
+ "pscale-crypto",
+ "pscale-logstore",
+ "pscale-raft",
+ "pscale-sim",
+ "pscale-txlog",
+ "pscale-txn",
+ "stats_alloc",
+ "tokio",
+]
+
+[[package]]
+name = "pscale-txlog"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "criterion 0.8.2",
+ "pscale-blob",
+ "pscale-crypto",
+ "pscale-logstore",
+ "pscale-raft",
+ "pscale-sim",
+ "stats_alloc",
+]
+
+[[package]]
 name = "pscale-txn"
 version = "0.1.0"
 dependencies = [
  "criterion 0.8.2",
+ "pscale-blob",
  "pscale-bucket",
  "pscale-clock",
+ "pscale-crypto",
+ "pscale-raft",
  "pscale-sim",
+ "pscale-txlog",
  "stats_alloc",
 ]
 

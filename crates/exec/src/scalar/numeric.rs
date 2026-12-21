@@ -311,10 +311,9 @@ pub fn apply_typmod(n: Numeric, precision: i32, scale: i32) -> Result<Numeric> {
         if n.is_nan() {
             return Ok(n);
         }
-        return Err(ExecError::new(
-            SqlState::NumericValueOutOfRange,
-            "numeric field overflow",
-        ));
+        return Err(field_overflow(format!(
+            "A field with precision {precision}, scale {scale} cannot hold an infinite value."
+        )));
     }
     let r = rescale(n, scale as u16)?;
     let int_digits = {
@@ -322,12 +321,18 @@ pub fn apply_typmod(n: Numeric, precision: i32, scale: i32) -> Result<Numeric> {
         if int == 0 { 0 } else { int.ilog10() as i32 + 1 }
     };
     if int_digits > precision - scale {
-        return Err(ExecError::new(
-            SqlState::NumericValueOutOfRange,
-            "numeric field overflow",
-        ));
+        let digits = precision - scale;
+        let bound = if digits > 0 { "10^" } else { "" };
+        return Err(field_overflow(format!(
+            "A field with precision {precision}, scale {scale} must round to an absolute value less than {bound}{}.",
+            if digits > 0 { digits } else { 1 }
+        )));
     }
     Ok(r)
+}
+
+fn field_overflow(detail: String) -> ExecError {
+    ExecError::new(SqlState::NumericValueOutOfRange, "numeric field overflow").with_detail(detail)
 }
 
 /// Total order by value: `1.0 = 1.00`; `-Infinity` below every number,
@@ -345,12 +350,10 @@ pub fn cmp(a: Numeric, b: Numeric) -> Ordering {
     let scale = a.scale.max(b.scale);
     match (widen(a, scale), widen(b, scale)) {
         (Ok(x), Ok(y)) => x.cmp(&y),
-        // A side too large to widen is the larger in magnitude.
-        _ => {
-            let fa = to_f64(a);
-            let fb = to_f64(b);
-            fa.partial_cmp(&fb).unwrap_or(Ordering::Equal)
-        }
+        // The side of the smaller scale does not fit at the other's, which is as it was: it is
+        // the larger in magnitude, and its sign decides.
+        (Err(_), _) => a.mantissa.cmp(&0),
+        (_, Err(_)) => 0.cmp(&b.mantissa),
     }
 }
 

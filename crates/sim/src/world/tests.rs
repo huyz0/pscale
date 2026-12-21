@@ -195,3 +195,18 @@ fn a_running_node_cannot_restart() {
     let mut w = world(0, Config::new(5));
     w.restart(0, |_, _| {});
 }
+
+#[test]
+fn a_checked_run_sees_the_world_after_every_event() {
+    let mut w = world(2, Config::new(1));
+    let mut seen = Vec::new();
+    let ran = w.run_until_checked(SimTime::from_nanos(1_000_000), |w| {
+        seen.push((w.trace().events(), w.node(1).got.len()));
+    });
+    assert_eq!(ran, w.trace().events());
+    assert_eq!(seen.len() as u64, ran);
+    for (i, (events, _)) in seen.iter().enumerate() {
+        assert_eq!(*events, i as u64 + 1, "after event {}", i + 1);
+    }
+    assert_eq!(seen.last().map(|s| s.1), Some(2));
+}

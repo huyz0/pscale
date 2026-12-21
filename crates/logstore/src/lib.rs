@@ -12,6 +12,7 @@ mod format;
 mod replay;
 mod store;
 
+pub use aligned::AlignedBuf;
 pub use direct::DirDisk;
 pub use format::BLOCK;
 pub use replay::{GroupLog, OpenError};

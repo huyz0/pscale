@@ -181,10 +181,17 @@ pub fn resolve_type_name(
     if let Some(s) = schema
         && s != "pg_catalog"
     {
-        return Err(SqlError::new(
-            SqlState::UNDEFINED_OBJECT,
-            format!("type \"{s}.{name}\" does not exist"),
-        ));
+        return Err(if matches!(s, "public" | "information_schema") {
+            SqlError::new(
+                SqlState::UNDEFINED_OBJECT,
+                format!("type \"{s}.{name}\" does not exist"),
+            )
+        } else {
+            SqlError::new(
+                SqlState::INVALID_SCHEMA_NAME,
+                format!("schema \"{s}\" does not exist"),
+            )
+        });
     }
     // Only pg_type names: the grammar spells the SQL keywords (`integer`, `char`, `real`) as
     // `pg_catalog.int4` and so on, so a quoted `"char"` is the one-byte type `char` and a
@@ -309,7 +316,9 @@ mod tests {
         let e = resolve_type_name(None, "nosuch", &[], true).unwrap_err();
         assert_eq!(e.code, SqlState::UNDEFINED_OBJECT);
         let e = resolve_type_name(Some("x"), "int4", &[], true).unwrap_err();
-        assert_eq!(e.message, "type \"x.int4\" does not exist");
+        assert_eq!(e.message, "schema \"x\" does not exist");
+        let e = resolve_type_name(Some("public"), "int4", &[], true).unwrap_err();
+        assert_eq!(e.message, "type \"public.int4\" does not exist");
         let e = resolve_type_name(None, "varchar", &[0], true).unwrap_err();
         assert_eq!(e.message, "length for type varchar must be at least 1");
         let e = resolve_type_name(None, "numeric", &[0], true).unwrap_err();

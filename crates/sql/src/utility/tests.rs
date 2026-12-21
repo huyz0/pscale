@@ -1,0 +1,274 @@
+use super::*;
+use crate::parse::parse;
+use crate::types::{INT4, NUMERIC};
+use pscale_exec::scalar::datetime::DateStyle;
+
+fn one(sql: &str) -> SqlResult<Option<Utility>> {
+    let stmts = parse(sql, true).expect(sql);
+    utility(&stmts[0], sql)
+}
+
+fn ok(sql: &str) -> Utility {
+    one(sql).expect(sql).expect(sql)
+}
+
+fn err(sql: &str) -> (String, String, Option<u32>) {
+    let e = match one(sql) {
+        Ok(Some(Utility::CreateTable(t))) => t
+            .read()
+            .and_then(|mut n| n.settle(DateStyle::default(), Some(0)))
+            .expect_err(sql),
+        r => r.expect_err(sql),
+    };
+    (e.code.to_string(), e.message, e.position)
+}
+
+#[test]
+fn transaction_commands() {
+    use {Level::*, Mode::*};
+    let begin = |start, modes| Utility::Begin { start, modes };
+    assert_eq!(ok("begin"), begin(false, vec![]));
+    assert_eq!(
+        ok("start transaction isolation level serializable, read only, not deferrable"),
+        begin(
+            true,
+            vec![Isolation(Serializable), ReadOnly(true), Deferrable(false)]
+        )
+    );
+    for (text, level) in [
+        ("read uncommitted", ReadUncommitted),
+        ("read committed", ReadCommitted),
+        ("repeatable read", RepeatableRead),
+    ] {
+        assert_eq!(
+            ok(&format!("set transaction isolation level {text}")),
+            Utility::SetTransaction(vec![Isolation(level)])
+        );
+    }
+    assert_eq!(
+        ok("set session characteristics as transaction read write, deferrable"),
+        Utility::SetCharacteristics(vec![ReadOnly(false), Deferrable(true)])
+    );
+    for (sql, chain) in [("commit", false), ("end and chain", true)] {
+        assert_eq!(ok(sql), Utility::Commit { chain });
+    }
+    for (sql, chain) in [("abort", false), ("rollback and chain", true)] {
+        assert_eq!(ok(sql), Utility::Rollback { chain });
+    }
+    assert_eq!(ok("savepoint \"A b\""), Utility::Savepoint("A b".into()));
+    assert_eq!(ok("release a"), Utility::Release("a".into()));
+    assert_eq!(
+        ok("rollback to savepoint a"),
+        Utility::RollbackTo("a".into())
+    );
+    assert_eq!(err("prepare transaction 'x'").0, "0A000");
+    assert_eq!(err("set transaction snapshot 'x'").0, "0A000");
+}
+
+#[test]
+fn settings_commands() {
+    let set = |name: &str, values: &[SetValue], local| Utility::Set {
+        name: name.into(),
+        values: values.to_vec(),
+        local,
+    };
+    let text = |s: &str| SetValue::Text(s.into());
+    let number = |s: &str| SetValue::Number(s.into());
+    assert_eq!(
+        ok("set search_path = a, 'B', public"),
+        set(
+            "search_path",
+            &[text("a"), text("B"), text("public")],
+            false
+        )
+    );
+    assert_eq!(
+        ok("set local statement_timeout to -5"),
+        set("statement_timeout", &[number("-5")], true)
+    );
+    assert_eq!(ok("set a.b = 1.50"), set("a.b", &[number("1.50")], false));
+    assert_eq!(ok("set x = on"), set("x", &[text("on")], false));
+    assert_eq!(ok("set x to default"), set("x", &[], false));
+    assert_eq!(
+        ok("set time zone 'UTC'"),
+        set("timezone", &[text("UTC")], false)
+    );
+    assert_eq!(err("set time zone interval '1' hour").0, "0A000");
+    assert_eq!(ok("reset x"), Utility::Reset("x".into()));
+    assert_eq!(ok("reset all"), Utility::ResetAll);
+    assert_eq!(
+        ok("show Server_Version"),
+        Utility::Show("server_version".into())
+    );
+    assert_eq!(ok("show all"), Utility::Show("all".into()));
+    assert_eq!(ok("discard all"), Utility::DiscardAll);
+    assert_eq!(ok("discard plans"), Utility::Discard("DISCARD PLANS"));
+    assert_eq!(ok("discard sequences").tag(), "DISCARD SEQUENCES");
+    assert_eq!(ok("discard temp").tag(), "DISCARD TEMP");
+}
+
+#[test]
+fn a_table_with_its_keys() {
+    let Utility::CreateTable(t) = ok(
+        "create table if not exists s.t (a int primary key, b numeric(5,2) default 1 + 2,
+         c text not null default 'it''s', unique (b, c), unique (a), constraint k unique (b, c))
+         with (fillfactor = 90)",
+    ) else {
+        panic!()
+    };
+    assert_eq!(t.table.to_string(), "s.t");
+    assert!(t.if_not_exists);
+    let mut n = t.read().expect("reads");
+    n.settle(DateStyle::default(), None).expect("settles");
+    let columns: Vec<_> = n.columns.iter().map(|c| (&*c.name, c.ty.oid)).collect();
+    assert_eq!(columns[..2], [("a", INT4), ("b", NUMERIC)]);
+    let not_null: Vec<_> = n.columns.iter().map(|c| c.not_null).collect();
+    assert_eq!(not_null, [true, false, true]);
+    assert_eq!(n.columns[1].default.as_deref(), Some("1 + 2"));
+    assert_eq!(n.columns[2].default.as_deref(), Some("'it''s'"));
+    let key = |name: Option<&str>, columns: &[usize]| KeyDef {
+        name: name.map(Into::into),
+        columns: columns.to_vec(),
+    };
+    // A key repeated gives its name to the first.
+    assert_eq!(n.primary_key, Some(key(None, &[0])));
+    assert_eq!(n.uniques, [key(Some("k"), &[1, 2])]);
+}
+
+#[test]
+fn an_index_and_a_drop() {
+    assert_eq!(
+        ok("create unique index if not exists i on s.t (b, a asc nulls last)"),
+        Utility::CreateIndex(Box::new(CreateIndex {
+            name: Some("i".into()),
+            table: TableName {
+                schema: Some("s".into()),
+                name: "t".into(),
+                position: Some(40),
+            },
+            unique: true,
+            if_not_exists: true,
+            columns: vec!["b".into(), "a".into()],
+        }))
+    );
+    let Utility::DropTable(d) = ok("drop table if exists a, s.b cascade") else {
+        panic!()
+    };
+    assert!(d.if_exists && d.cascade);
+    let names: Vec<_> = d.tables.iter().map(TableName::to_string).collect();
+    assert_eq!(names, ["a", "s.b"]);
+    assert_eq!(ok("create database d"), Utility::CreateDatabase("d".into()));
+}
+
+#[test]
+fn what_is_not_supported_says_so() {
+    for sql in [
+        "create temp table t (a int)",
+        "create unlogged table t (a int)",
+        "create table t ()",
+        "create table t (a int) inherits (u)",
+        "create table t (a int) partition by hash (a)",
+        "create table t (a int) tablespace x",
+        "create table t (a int) with (autovacuum_enabled = off)",
+        "create table t (like u)",
+        "create table t (a serial)",
+        "create table t (a int[])",
+        "create table t (a json)",
+        "create table t (a float4)",
+        "create table t (a text collate \"C\")",
+        "create table t (a text storage external)",
+        "create table t (a int check (a > 0))",
+        "create table t (a int references u)",
+        "create table t (a int unique deferrable)",
+        "create table t (a int unique nulls not distinct)",
+        "create table t (a int, unique (a) include (a))",
+        "create table t (a int generated always as identity)",
+        "create table t (a int generated always as (1) stored)",
+        "create table t (a int, exclude (a with =))",
+        "create table d.s.t (a int)",
+        "create index concurrently i on t (a)",
+        "create index i on t (a) where a > 0",
+        "create index i on t (a) include (b)",
+        "create index i on t (a desc)",
+        "create index i on t (a nulls first)",
+        "create index i on t ((a + 1))",
+        "create index i on t (a collate \"C\")",
+        "create index i on t (a text_ops)",
+        "create index i on t using hash (a)",
+        "create index i on t (a) with (fillfactor = 70)",
+        "create unique index i on t (a) nulls not distinct",
+        "drop index i",
+        "drop view v",
+        "create database d template x",
+    ] {
+        assert_eq!(err(sql).0, "0A000", "{sql}");
+    }
+    assert_eq!(one("select 1"), Ok(None));
+    assert_eq!(one("vacuum"), Ok(None));
+}
+
+#[test]
+fn tags_and_the_end_of_a_failed_block() {
+    for (sql, tag, ends) in [
+        ("begin", "BEGIN", false),
+        ("start transaction", "START TRANSACTION", false),
+        ("end", "COMMIT", true),
+        ("abort", "ROLLBACK", true),
+        ("rollback to a", "ROLLBACK", true),
+        ("savepoint a", "SAVEPOINT", false),
+        ("release a", "RELEASE", false),
+        ("set transaction read only", "SET", false),
+        (
+            "set session characteristics as transaction read only",
+            "SET",
+            false,
+        ),
+        ("set a = 1", "SET", false),
+        ("reset a", "RESET", false),
+        ("reset all", "RESET", false),
+        ("show a", "SHOW", false),
+        ("discard all", "DISCARD ALL", false),
+        ("create table t (a int)", "CREATE TABLE", false),
+        ("create index on t (a)", "CREATE INDEX", false),
+        ("drop table t", "DROP TABLE", false),
+        ("create database d", "CREATE DATABASE", false),
+    ] {
+        let u = ok(sql);
+        assert_eq!((u.tag(), u.ends_failed_block()), (tag, ends), "{sql}");
+    }
+}
+
+#[test]
+fn each_statement_of_a_text() {
+    let sql = "select 'é'; begin;  commit";
+    let texts: Vec<_> = parse(sql, true)
+        .expect("parses")
+        .iter()
+        .map(|r| text_of(sql, r).trim().to_string())
+        .collect();
+    assert_eq!(texts, ["select 'é'", "begin", "commit"]);
+}
+
+#[test]
+fn a_default_converts_when_it_is_defined() {
+    let refused = |code: &str, message: &str, position| (code.into(), message.into(), position);
+    assert_eq!(
+        err("create table t (a int, b int default 'zz')"),
+        refused(
+            "22P02",
+            "invalid input syntax for type integer: \"zz\"",
+            Some(38)
+        )
+    );
+    // A date is kept in the one form every session reads alike; a length is applied as a row is
+    // stored.
+    let Utility::CreateTable(t) = ok(
+        "create table t (a date default '12/31/2024', b varchar(1) default 'zz', c int default '7')",
+    ) else {
+        panic!()
+    };
+    let mut n = t.read().expect("reads");
+    n.settle(DateStyle::default(), None).expect("settles");
+    let all: Vec<_> = n.columns.iter().map(|c| c.default.as_deref()).collect();
+    assert_eq!(all, [Some("'2024-12-31'"), Some("'zz'"), Some("'7'")]);
+}

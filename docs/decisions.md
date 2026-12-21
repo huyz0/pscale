@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -68,6 +68,14 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-54 | Compaction rules: a version is dropped only when a newer version or tombstone at or below the job's horizon shadows it; a delete or range tombstone at or below the horizon only in a bottom job, one whose inputs are every SST touching its range; the horizon is ≤ the GC horizon and never passes an unfolded commit, and commits at or below it are refused; the manifest edit replaces inputs in the current set and fails if one is gone; outputs are zstd, cut at database prefixes, decoded on a static context in managed scratch |
 | OQ-55 | Columnar in v1.x as a **derived replica of the bottom level**, per table (`pscale.columnar`, default off): one column SST per bottom SST, granules of 8,192 rows, lucene-rust's verified adaptive encodings and window statistics, merged at read with the row delta by key and timestamp; rows stay the system of record |
 | OQ-56 | The node's heap allocator is jemalloc (`tikv-jemallocator`), to be the node binary's global allocator when that binary lands (C code such as libpg_query stays on glibc's malloc); benchmarks of per-statement paths count allocations over it, so their numbers are the node's |
+| OQ-57 | The first server: `pscale-store` puts one group's engine and log node behind one mutex with waits as futures and the flush outside it; statements run on the I/O runtime's threads (64 MiB stacks) and hand the thread over when a scan is long; the catalog is ordinary rows versioned by commit timestamp, DML takes a shared and DDL an exclusive key lock per table; tables without a primary key get a hidden clock-ordered row id |
+| OQ-58 | The storage path: a logged `Freeze` record cuts a bucket's memtable at one log position on every node; the leader folds the frozen part into an L0 SST outside the engine's lock and installs it by manifest CAS; a logged `Installed` record lets nodes drop it and purge the log; a read takes its memory part and an immutable file set in one step and reads the files outside the engine; SST ids are derived from a logged base, so the next leader can name what a dead one wrote; a manifest carries its writer's term, which fences a deposed leader; objects are deleted only after a manifest write retired them |
+| OQ-59 | **Storage on volumes** (v1.x, M9): a database may keep its data on block volumes (EBS), and a cell of such databases needs no object store. Each group's three applier seats hold a full copy, one per AZ, each built locally from logged jobs; the log is truncated only when every counted holder has the data. Chosen **per database** (`pscale.storage`), one kind per group; S3 or GCS stays the default |
+| OQ-60 | Metadata: a volume bucket's manifest lives in the owner group's log. Ownership, group config, membership and wrapped keys stay objects changed by CAS where the cell has an object store; without one they are registers in one Raft group per cell (9 voters for `az_plus_one`, 3 for `az`); losing it stops cell changes, not commits |
+| OQ-61 | Volume mode scales out like TiDB and OceanBase with ACID, distributed transactions and queries unchanged: buckets and seats move by copying inside an AZ, then OQ-2's handover with one register CAS; ownership is stored and corrected by a balancer; a database spreads by size as well as load |
+| OQ-62 | Volume-mode history: 24 h of PITR on the volumes, two optional backups: metadata (registers and wrapped keys) to an object store, data and longer PITR to an object store or file system; EBS snapshots and EBS multi-AZ volumes are not used |
+| OQ-63 | **Vector and full-text indexes** (v1.x, M10): derived from the rows with their own LSM per bucket and index, searched at the statement's snapshot with the transaction's own writes; IVF on storage and a graph only in the buffer, for both of pgvector's index types; GIN matches Postgres, BM25 is its own index type |
+| OQ-64 | `pscale-search` **depends on lucene-rust** by git revision, through its new `lucene-mvcc` crate, which keeps versions over the buffer structures of lucene-rust's realtime search; columnar encodings stay ported (OQ-55) |
 
 ## Detail
 
@@ -487,6 +495,7 @@ can still lead, after replaying its short tail. Details:
 ### OQ-21: freshly folded data is built, not downloaded
 
 > Amended by OQ-48: the SHA-256 is a content digest over the plaintext sections, since sealed bytes carry module nonces.
+> Amended by OQ-58: the fold record is two, `Freeze` before the build and `Installed` with ids and digests after it.
 
 **Decision:** the leader's fold record names every input of the fold (log range, excluded
 prepared intents, format version, codec, level and dictionary id) and the resulting SST's id,
@@ -733,7 +742,7 @@ key broker that checks placement before unwrapping is designed.
 ### OQ-33: crypto-shredding
 
 **Decision:** wrapped database and bucket keys live in a per-cell key-store bucket that is
-unversioned and has no Object Lock; deleting a database's wrapped key there is the shred.
+unversioned and has no Object Lock and no soft delete (GCS's default is 7 days); deleting a database's wrapped key there is the shred.
 Object Lock covers only txlog segments, manifests and config records for the PITR window, and
 the data bucket expires noncurrent versions after ≤ 30 days. A branch or PITR child pins its
 parent's key; the parent is shredded only after the last child is rewritten or dropped.
@@ -1441,6 +1450,38 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   switch removes both halves of the binding: a losing recoverer's adoption, held until the
   winner installed and the new leader committed, then erases that commit (`pscale-raft`'s
   late-adoption test; the fault matrix's racing seeds lose one too).
+- **One seal per database per window** (found by the M2 txlog benchmark): sealing each record
+  alone cost 0.58 µs a record, two thirds of it the module's nonce draw (`RAND_bytes`), and the
+  leader opened its own entries again at apply. Each database's records of a window are now one
+  segment, one AES-GCM seal under the entry key with one module-chosen nonce; the leader applies
+  its own windows from the plaintext it sealed. Sealing 100 records of 200 bytes over three
+  databases fell from 58 µs to 7 µs, the leader's whole round (seal, Raft, log store encode and
+  flush, apply) to 11 µs, 0.11 µs a record, against the 2 µs per commit budget (provisional,
+  noisy shared host). The cost: a damaged segment loses that database's whole window, which was
+  so already for the entry; and apply order across databases within one window is by database,
+  not arrival, which no transaction can see (one database each).
+- **The engine on the log (AC-18):** one engine per group on each node (`pscale_txn::Replica`).
+  A commit is acknowledged only when its own record is applied; the leader hands out its
+  engine only once it applied every entry up to the start of its term and only while it holds
+  its Raft read lease, so a deposed leader never takes a snapshot that misses a newer leader's
+  acknowledged commit (its read-only commits included). This is the read lease the principles
+  allow under OQ-7's clock bounds, as OQ-22 uses it; writes never rest on it, since a deposed
+  leader's records cannot commit. A commit has one of three outcomes:
+  acknowledged; failed for certain (`40001`, or `53000` when the log is at its uncommitted
+  bound), when its record was refused or its window dropped or overwritten, ending only that
+  transaction; or unknown, when the leader stepped down after handing the record to Raft, as
+  a Postgres client sees when the server dies during `COMMIT`. An open window is dropped as
+  soon as its term ends on that node, so no record of an ended transaction is proposed by a
+  later term. A record that fails to replay stops the engine for good (the node replays).
+- **A revoked key parks its database, never the group:** a follower that opens a committed entry
+  holding a segment of a database whose key is revoked (`Ciphers::revoked`) skips that segment,
+  applies the rest and reports the database parked (`Host::parked`). A key merely unknown on
+  this node still stops the group, since those records may be durable nowhere but the log; so
+  does a segment that fails authentication or is malformed, as damage. The leader applies its own windows from plaintext
+  before any follower opens them, so a revocation between seal and open is enforced by the
+  cache's page revocation (OQ-49), not by the log: a parked database is rebuilt from the object
+  store before it is served again. Stopping the group instead would let one tenant's revocation
+  halt up to 1,024 databases.
 - **Log store blocks:** each flush pads to a 4 KiB boundary and the next starts on a fresh
   block; a synced block is never written again. Files are 64 MiB; at each new file every group's
   hard state and purge point are written again, so an old file holds nothing a reopen needs once
@@ -1451,11 +1492,14 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   simulator, with AZ+1 in both windows of a change and a switch that counts the incoming set
   instead; M3 adds the joint configuration to `TxlogRecovery.tla` with that mutant.
 
-**Reopen if:** padding exceeds 25% of log bytes written under the M3 benchmark mix (then a
+**Reopen if:** HKDF per database per entry passes a fifth of the commit path in a profile with
+many databases per window (then cache each DEK's extracted key and only expand per entry);
+padding exceeds 25% of log bytes written under the M3 benchmark mix (then a
 ping-pong tail block); recovery after AZ+1 measures above 30 s p99 in M7; a recovery stalls in operation because
 the recoverer that bound an adopted survivor cannot run again under its node id (then build
-the bound release); or M3's trace
-validation finds a simulator trace the model forbids.
+the bound release); M3's trace
+validation finds a simulator trace the model forbids; or a deployment cannot hold OQ-7's clock
+bound, so the read lease is unsound (then confirm each snapshot by ReadIndex, batched per tick).
 
 ### OQ-51: the wire protocol front end
 
@@ -1475,7 +1519,7 @@ NFR-S3, NFR-L7.
   "Extended Query" and "Message Flow") `[doc]`. The first three are protocol state; the last is
   the transaction manager's, which in pscale lives with the executor on the group leader (OQ-23).
 - A differential test needs Postgres at hand; CI and cloud sessions have no Docker. Postgres
-  17.9 server binaries are on Maven Central (zonky.io embedded-postgres), and a recorded
+  17 server binaries (17.12 since the move below) are on Maven Central (zonky.io embedded-postgres), and a recorded
   transcript replays with no server at all `[run]`.
 - Postgres accepts a single message up to 1 GB (`PQ_LARGE_MESSAGE_LIMIT`) and 10,000 bytes for
   the small types (`PQ_SMALL_MESSAGE_LIMIT`, `src/include/libpq/libpq.h`); past either it logs
@@ -1525,8 +1569,14 @@ NFR-S3, NFR-L7.
   describing a FETCH statement whose cursor is gone"): `ParameterDescription`, then
   `34000 cursor "c" does not exist`, seen on a 17.12 build.
   pscale raises that, and `scripts/pg-tests.sh` runs 17.12's `libpq_pipeline`, whose new
-  `describe_fetch` test checks it. The oracle transcripts stay on 17.9 (`scripts/pg17.sh`) for
-  now: moving them is a re-record shared with the SQL and compaction oracles.
+  `describe_fetch` test checks it.
+- **The oracle is the newest 17 minor:** `scripts/pg17.sh` pins 17.12 (2026-11-12), as
+  `scripts/pg17-build.sh` already did for the SQL and executor oracles, so every oracle in the
+  tree answers as one Postgres, with 17.12's security fixes. Re-recording from 17.9 changed only
+  `server_version` in the wire transcripts and the version line of the compaction transcripts;
+  `libpq_cursor.txt` now also records the `Describe` that crashed 17.9. A later minor moves the
+  same way: bump both scripts, re-record (`wire-oracle.sh --record`,
+  `compaction-oracle.sh --record`, `pg-oracle.py record`) and review the diff.
 
 **Reopen if:** a driver suite in the M6 gate needs a single message over 64 MiB, a later
 Postgres 17 minor changes what `libpq_pipeline` or its traces expect, the 1 GiB
@@ -1858,3 +1908,446 @@ lowers their price, it does not excuse them.
 resident memory exceeds the budgets' reservations by more than 20%; or the FIPS boundary
 (OQ-42) comes to cover allocator code.
 
+### OQ-57: how the first server joins the parts
+
+**Question.** The wire is async, the executor is synchronous and pull-based, the transaction engine
+is sans-I/O and single-threaded, and the log needs `fdatasync`. What holds them together, where does
+a statement run, and how is the catalog stored and kept consistent with concurrent writers?
+
+**Decision**
+- **Store:** one mutex per group around the `Replica` and its log `Node`, held for one operation or
+  one chunk of a scan, never across I/O. `Step::Wait` becomes a future woken by `take_woken`. The log
+  writes to a `LogDisk` that stages them; the session whose commit starts a flush takes the staged
+  writes, writes and syncs them outside the mutex, and only then reports the node synced; commits that arrive
+  meanwhile share the next one (adaptive group commit, architecture §5.3), so there is no log
+  thread to hand off to.
+- **Where statements run:** on the I/O runtime's worker threads, whose stacks are `STACK_BYTES`. A
+  scan past its first chunk, a flush and a wait inside the executor tell the runtime to move its
+  other tasks to another thread (`block_in_place`). The separate executor pool of architecture §4
+  comes with morsel scheduling.
+- **Portals:** an executing query owns what it reads (plan, parameters, source) and its **view**: the
+  snapshot timestamp and the length of the transaction's write log when the statement began (what
+  Postgres's command id does). Every read of the run names that view, so a portal resumed after other
+  statements, or a statement scanning a table it writes, sees neither newer commits nor later writes
+  of its own. `ROLLBACK TO` closes the portals opened after the savepoint; an older one's view is a
+  prefix of what remains.
+- **Keys:** `db_id u64 | table_id u32 | index_id u32 | columns`, big-endian and order-preserving;
+  `index_id` 0 is the primary key, whose value is the executor's row value. An index entry of a
+  unique index with no NULL is keyed by its columns alone; any other also by the primary key.
+- **Row ids:** a table with no primary key has a hidden last `int8` column as its key, from the
+  group's hybrid clock: unique, rising, needing no stored counter, and in insertion order as
+  Postgres's heap is.
+- **Catalog:** ordinary rows under the database's own prefix: one per relation name (a second
+  creator of a name waits for the first, as on a unique key), table and index. Every DDL also writes
+  one version row, without a lock; the **version is that row's commit timestamp**, so it never
+  repeats and DDL on unrelated objects never conflicts. Name lookup reads the newest committed
+  catalog and the transaction's own changes at every isolation level, as Postgres's catalog
+  snapshots do. A transaction with uncommitted DDL uses a private catalog and no shared plan.
+- **Order of view, locks and catalog:** at READ COMMITTED a writing statement locks its table, then
+  the statement takes its view and reads the catalog version at that view in one step, waiting for a
+  DDL still committing below it; a version other than the plan's, or a wait after the view was taken,
+  plans again under a new view. At REPEATABLE READ and SERIALIZABLE the view is the transaction's and
+  the catalog the newest.
+- **Ids** come from an in-memory counter per database, advanced under the group's mutex, never
+  returned on rollback, and seeded after replay from the highest live or dropped id. `DROP TABLE`
+  replaces the table's row with a marker kept until the storage below has reclaimed its rows, and
+  the highest marker stays, so an id is never reused. `DROP INDEX` is refused for now: it must first
+  carry the index's predicate locks to the table, as `index_drop` does.
+- **DDL against writers:** a writing statement locks its table's key `SHARE`. A table gone reports
+  `42P01`, indexes added are maintained; it never fails with `40001` for DDL. `CREATE INDEX` takes
+  `NO KEY UPDATE` (so two on one table run one after the other, where Postgres runs both), `DROP
+  TABLE` takes `UPDATE`. These locks ignore the
+  snapshot and queue in arrival order, as `LockAcquire`'s wait mask does, so a stream of writers
+  cannot starve DDL; a transaction that already holds the key goes ahead of the queue, as in
+  `ProcSleep`, and the deadlock check follows the queue's edges.
+- **Derived writes:** index entries and catalog rows are written past the snapshot check: the base
+  row's lock and check, or the object lock, already decided the conflict.
+- **Building an index** reads the newest committed version of every row and the transaction's own
+  writes, after the table's lock is granted, never the snapshot. A plan uses an index only if the
+  index's commit is at or below its view, and never one that its own REPEATABLE READ or SERIALIZABLE
+  transaction built (Postgres's `indcheckxmin`).
+- **Unique keys:** an insert waits for an uncommitted writer of the key, not for a row locker, then
+  looks at the newest version, not the snapshot: `23505` if live, else it proceeds; at SERIALIZABLE
+  the SSI check comes first, as in Postgres.
+- **Following a changed row:** a READ COMMITTED waiter walks from the version its view saw, one commit
+  at a time: an update goes on at the same key, a move of the primary key at the new key from that
+  commit on, and a delete ends the walk even if the key is live again. Moves are kept in memory by
+  (old key, commit timestamp) until every transaction that began before them has ended, charged to
+  the memtable's cap. Postgres follows `t_ctid` the same way.
+- **No lock for readers:** ids are never reused and a drop removes no row at once, so a `SELECT` that
+  planned before the drop stays right.
+- **Keys at rest:** one local master key file per data directory, every database's key derived from
+  it, until the KMS hierarchy of [security](design/security.md) exists.
+
+**Evidence**
+- A thread hand-off costs two context switches, several microseconds, beside a point `SELECT`
+  whose whole Postgres backend cost is about 20 µs `[mem]`; `block_in_place` pays it only for long
+  work `[doc]`. AC-107 measures it.
+- Postgres takes the same shape: `AccessShare` conflicts only with `AccessExclusive`, `RowExclusive`
+  conflicts with `CREATE INDEX`'s `Share` (`lock.c`, `LockConflicts`), and each backend flushes the
+  log itself, others waiting on it (`XLogFlush`) `[src]`.
+- A pull-based tree borrows its plan and source, so a suspended portal needs either an owned run or a
+  thread per portal; a thread per portal pins one per idle cursor.
+
+**Not chosen**
+- *A log thread:* one more hand-off on every commit at low load; revisit with the pinned txlog
+  runtime.
+- *Relation locks for readers:* a lock per `SELECT` to give `DROP TABLE` a wait nobody relies on;
+  the difference (a drop does not wait for readers) is listed in the server part's spec.
+- *A stored, locked version row or id counter:* every DDL of a database would wait for every other
+  open one.
+- *A sequence for row ids:* a hot key per table.
+
+**Reopen if:** the mutex shows above 10% of CPU or caps 8-client throughput below Postgres's on the
+same cores; a slow client holds a thread; or the storage path cannot complete a read outside it.
+
+### OQ-58: the storage path, from memory to the object store and back
+
+OQ-21 and architecture §5.4 say that a fold is logged, built, PUT and CASed; building it (M2
+storage part) needed the exact order of steps, what a read holds while it leaves the engine, and
+what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 and NFR-L7. Spec:
+[M2 storage](milestones/M2/storage/SPEC.md).
+
+**Evidence**
+- `model/Flush.tla` runs commits, freezes, folds, drops, purges, compaction and deletion against
+  leader changes, restarts and a deposed leader that keeps applying the log and writing to the
+  object store. Each rule marked `[model]` is a flag whose removal TLC shows to break an invariant.
+  The model and the review of this decision found these to be missing from the first draft: drop
+  frozen parts oldest first; fence the manifest by term and stop a node that applied a later term's
+  entry, or a deposed leader compacts away what the new leader's snapshot reads; check the horizon
+  on falling back to a newer manifest, at the timestamp the files are read at; and read files no
+  higher than the newest commit of the file set the read began with, or it sees half of a later
+  leader's commit. A second review found three more: a node elected again reads through the file set
+  of its earlier term, a job begun in that term installs an object since deleted, and a statement
+  longer than the deletion delay is refused on a healthy leader.
+- A commit timestamp is a fresh tick above every one this leader applied, and a new leader's clock
+  starts above all it replayed (OQ-44, OQ-50), so timestamps grow along a group's log from entry to
+  entry; within one entry records are applied by database id (OQ-50) `[code]`.
+- Trimming a `BTreeMap` entry by entry under the engine's lock costs time in proportion to what was
+  folded; dropping a whole frozen table costs one pointer move `[design]`.
+- DELETE is free on S3 and GCS; a PUT and a LIST are not (OQ-34) `[doc]`. **Decision**
+- **Freeze:** the leader logs `Freeze{bucket, base}`, a record of database id 0, which no user
+  database has and no commit writes, so it sorts before every commit of its entry. On apply every
+  node moves the bucket's active memtable, exactly the commits of earlier entries, into a frozen
+  part named by that log index. The fold is so a pure function of the log (OQ-21), and every later
+  commit has a higher timestamp.
+- **Fold:** the leader, once it serves, builds the oldest frozen part into one L0 SST (lz4) outside
+  the engine's lock, PUTs it with `If-None-Match: *`, then CASes the manifest `[model]` with the new
+  entry, `folded_through` (the newest commit timestamp folded) and `freeze_index`.
+- **Term fence:** a manifest carries the Raft term its writer led in. A node writes the manifest, or
+  takes it for writing, only if that term is at most its own `[model]`, and stops folding and
+  compacting once it applied an entry of a later term, until it is elected again `[model]`. An
+  elected node forgets the file sets it held `[model]`, and a fold or compaction is bound to the
+  term it began in: in any other it neither PUTs nor CASes `[model]`. So is a manifest GET: an
+  answer that arrives in a later term is thrown away, and a leader refuses any file set whose
+  `freeze_index` is below the bucket's newest applied `Installed`. No edit adds a retired id. The
+  epoch (OQ-2) fences groups and the term the leaders of one: the pair is compared in that order,
+  since a new owner's group has its own terms.
+- **Installed:** the leader then logs `Installed{bucket, freeze_index, folds, floor, settled,
+  purge}`: per fold the SST id and OQ-21's content digest, the newest commit timestamp it applied,
+  the log index below which the bucket's `Freeze` and `Compact` records are settled, and how far the
+  log may go. A node drops a frozen part once an applied `Installed` or its own manifest covers it
+  `[model]`, oldest first `[model]`. A serving leader needs its own file set to cover it, since its
+  reads go there, and no open snapshot below the part's newest commit `[model]`: write conflicts and
+  SSI look for newer versions in memory alone. A transaction begun READ ONLY, not SERIALIZABLE, that
+  can never become read-write makes neither check, so for it only the second condition is waived
+  `[model]`: it holds the compaction horizon but no memory, and `pg_dump` stops no writer. One made
+  READ ONLY later, which `ROLLBACK TO` can undo, holds memory like any other; so must a read-write
+  transaction that imports a snapshot, and the import is refused if a part with a newer commit was
+  already dropped. A row lock in an exempt transaction fails with `25006`. Another long snapshot
+  holds memory: past `storage.memtable_max_bytes` (256 MiB a group) commits fail with `53200`. A
+  READ COMMITTED statement gives its snapshot up when it ends, as in Postgres.
+- **Purge:** up to, not including, the lowest of: each bucket's oldest commit no applied `Installed`
+  covers `[model]` (a bucket without one does not hold the log, however long idle); the newest
+  `Installed`; and any `Freeze` or `Compact` no `Installed` calls settled. Never past what every
+  voter and learner holds: a member cannot yet be rebuilt from the object store, so adding or
+  replacing one after a purge waits for that work (`Raft` reports it `behind`).
+- **A new leader** starts its clock above every commit it applied and every `Installed` floor
+  `[model]`, so buckets may load lazily. It reads a bucket's files only once it holds its manifest
+  `[model]` (one GET per bucket touched), then drops what the manifest covers and folds the rest.
+- **A read** takes its memory part and an `Arc` of the bucket's file set in one engine step. If
+  memory holds a version at or below the snapshot, that is the answer: every file is older. A scan
+  does this again for every chunk, memory and file set together, so a long one holds neither. Else
+  the files are read outside the engine at `min(snapshot, folded_through)` of that file set
+  `[model]`. A leader deletes no object that a file set still held by a read of its own names
+  `[model]`, so a statement of any length ends on one leader. An object that is gone means another
+  leader compacted: the read takes the current manifest and goes on at the same timestamp, unless
+  that timestamp `[model]`, not the snapshot `[model]`, is below the manifest's `gc_horizon`: then
+  it fails with `40001`. No deletion delay is relied on for correctness.
+- **Compaction horizon:** the lower of `folded_through` and the oldest open snapshot `[model]`,
+  recorded in the manifest as `gc_horizon`.
+- **SST ids** are the first 16 bytes of SHA-256 over a base (128 random bits, logged in `Freeze` or
+  `Compact{bucket, base, outputs}`), the leader's term and the output's number. This amends "chosen
+  at random": it is as unique, and the next leader can name what an earlier one may have written. A
+  record is settled when the manifest lists as retired every id that any term with entries in the
+  log since could have written for it, but those the manifest names; the leader's own lost attempts
+  count. A `Freeze` settles as its part is folded, by the same write. A new leader settles the
+  unfinished `Compact` records of a bucket, an idle one too, with one manifest write; that write
+  carries its term, so an earlier leader can no longer name them `[model]`. Replaced inputs are
+  retired the same way. A retired object is deleted `storage.retire_after` (1 h) later, once, later
+  still if a read holds it, and leaves the list at the next manifest write after its deletion; a
+  DELETE is free, so an idle bucket stays free. A PUT that lands after that delay, from a leader
+  paused for longer, leaks one object: bytes, never correctness. Nothing sweeps such a leak yet; the
+  sweep belongs with PITR's versioning.
+- **Manifest:** `<hh>/manifest/<bucket>`, one object holding the bucket's identity, epoch, the
+  fields above, the retired list and the `SstSet`, MACed under the cell integrity key with its
+  writer and a nonce. A manifest with a lower epoch or sequence number than one already seen is
+  refused.
+- **Revoked databases, not solved here:** a bucket that holds a record of a revoked database, in
+  memory or refused at apply (OQ-48), is neither folded nor purged past it. That stops the folds of
+  its bucket and, at the memory cap, its co-tenants' commits. Folding without it loses its newest
+  commits unless their sealed log entries are kept somewhere bounded (OQ-48 drops the rows from
+  memory). No code revokes a key yet; the customer-KMS adapter must not ship before that parking
+  exists.
+- **Two seams** for a mode without an object store: SST bytes go through `pscale-blob`'s
+  `Transport`, and the manifest through a `ManifestStore` trait whose version is opaque.
+
+**Reopen if:** TLC or the simulator finds a history these rules do not cover; a point read through
+memory and files is slower than Postgres 17's index probe per core, or a scan slower than its
+sequential scan; frozen parts held by long snapshots cause `53200` in the M5 workloads (then keep
+only their keys and timestamps); or followers fall behind the purge point often enough that holding
+the log for them costs more than rebuilding them from the object store.
+
+### OQ-59: databases on block volumes, and cells without an object store
+
+**Asked by Huy (2026-12-21):** see whether pscale can offer opensearch-serverless's EBS-only mode;
+the key point is that it scales and keeps full ACID with distributed transactions and queries, like
+OceanBase and TiDB. Design: [design/volume-mode.md](design/volume-mode.md). Research:
+[research/ebs-only-mode.md](research/ebs-only-mode.md).
+
+**Decision**
+- **Yes, chosen per database** by `pscale.storage = object_store | volumes | volumes_only`, in v1.x
+  (milestone M9), with a cluster default of `object_store`. (Per cell in the first version of this
+  decision; Huy asked for per database on 2026-12-22.)
+- **A txlog group has one storage kind,** fixed at its formation, and so do its buckets. Volume
+  databases share volume groups. Mixing kinds in one log would let an S3 outage pin databases that do
+  not use S3. The number of groups stays about one a node over both kinds, under NFR-A9's caps.
+- **`volumes` lives in a cell with an object store,** which keeps the registers and wrapped keys:
+  no register group, and changing kind is an online move inside the cell. **`volumes_only`** needs a
+  cell formed without an object store (`cell.object_store = none`; a node set otherwise refuses to
+  start) and the register group of OQ-60.
+- **The three applier seats hold the data,** one full copy per AZ. Folds and compactions are logged
+  jobs that each holder runs itself and compares by content digest (OQ-21 extended to
+  compaction in this mode); a mismatch copies the file from another holder.
+- **Truncation rule:** a voter drops a log entry only when its own synced group-state snapshot and
+  every counted holder's snapshot and installed files cover it. The snapshot holds all
+  replicated state not yet in confirmed files: manifests, holder states, outcomes, prepared writes. A revoked database's tail is parked as a
+  sealed file on the holders. A holder gone for 10 min is marked absent by a logged change and must
+  re-sync before it counts again; until then the group survives one node, not AZ+1, and says so.
+- **Seams, not a fork:** SST bytes, manifest edits, registers and "durable up to LSN" become
+  interfaces with an object-store and a volume implementation.
+
+**Evidence**
+- Commits, 2PC, isolation and query routing rest on txlog groups, not on S3 (ACID, routing) `[design]`.
+- opensearch-serverless ships the mode with no acknowledged write lost in its zone-loss runs, but
+  copies 2.3 to 9.3 bytes across zones per byte ingested `[code]`; rebuilding costs roughly 4% of a
+  core per MB/s ingested instead of about $1,040 a month `[est]`.
+- Three gp3 copies cost about $0.42 per live GB-month against $0.03 on S3 `[est]`, and S3 requests
+  only about $17 a node-month (NFR-E5), so the mode is for cells that cannot or should not use an
+  object store, not for density. OceanBase's own comparison has the same direction `[src]`.
+- gp3 commits are estimated at 4.9 ms p99 on Tokyo's worst AZ pair and 3.3 ms in Osaka, inside
+  NFR-L1's p99; Osaka's p50 of 2.4 ms misses its 2 ms, so NFR-V2 allows 2.5 `[est]`.
+
+**Not chosen**
+- *An S3-compatible store on the volumes:* fine for development; in production a second
+  distributed system whose compare-and-swap becomes our fencing.
+- *Mixing storage kinds in one group,* as opensearch-serverless mixes index modes on one node: see
+  above.
+- *`volumes` as the only kind, always without S3:* the register group and its backup would then be a
+  condition for every volume database, though most sites have an object store.
+- *Raft per range,* as TiKV: millions of groups at 10M databases.
+
+**Reopen if:** volume groups at their minimum of one a cell cost more than 5% of a mixed cell's nodes;
+or in M9 holder builds mismatch more than 0.01% of the time outside rolling upgrades,
+or the holders' extra compaction CPU passes 15% of a node at the reference load (then outputs are
+shipped); or measured gp3 commits miss NFR-V2 (then io2 becomes the default log volume).
+
+### OQ-60: metadata on volumes and without an object store
+
+**Decision**
+- **The manifest is state of the owner group's log,** edited by logged installs and snapshotted
+  beside the files. Raft's term and the bucket's close record fence it, as in OQ-2.
+- **One register group per cell without an object store,** on `pscale-raft` holds what must live outside any group: bucket
+  ownership and epoch, group config records, membership, counters, wrapped keys.
+  Same create-if-absent and compare-and-swap contract, and the same conformance suite, as S3.
+- **It survives the promised failure by majority alone,** since no register sits above it: 9 voters,
+  3 per AZ, for `az_plus_one`; 3 voters for `az`. A cell with fewer than 3 nodes per AZ is allowed
+  and reported: AZ+1 loses nothing there but may wait for a node.
+- **Voter addresses are node configuration,** never looked up through the membership it stores.
+- **Each group's Raft configuration names its voters' volumes** (identity and device serial), and a
+  voter checks its own before voting. The register group cannot vouch for its own voters.
+- **Losing most register volumes loses the wrapped keys,** so the registers have their own backup
+  (OQ-62), and a cell without it is lost in that case.
+- **Only cells without an object store have this group.** Elsewhere the registers are objects.
+
+**Evidence**
+- After losing 3 voters of one AZ and one more, 5 of 9 remain, a majority; 6 voters would leave 3 `[est]`.
+- opensearch-serverless keeps manifests and leases in its register groups: 20 to 40 GB a voter,
+  about 4,000 swaps a second, and a quorum loss that stops the cluster `[code]`. Without those,
+  pscale's registers are a few hundred MB at 1M databases and change at admin rate `[est]`.
+
+**Reopen if:** the register set passes 2 GB a voter at 1M databases, or its write rate passes half
+of one group's measured limit (then it is split into ranges).
+
+### OQ-61: scaling a cell that owns its data
+
+**Decision**
+- **Unchanged above the storage:** 1PC and 2PC (ACID §2), all isolation levels, statement routing,
+  colocation, reference tables, scatter-gather (OQ-16, OQ-23, OQ-26, OQ-27).
+- **Planned moves copy inside an AZ,** because each AZ has a full copy. A bucket is copied while its
+  group serves; then OQ-2's drain, close and last fold, a logged receive and confirmation by all three
+  target holders (or as many as the source counts, if it is `reduced`), one register CAS, and open. A seat moves by
+  learner, copy and joint consensus.
+- **Ownership is stored, and a balancer corrects it.** The leader of the cell root's group plans from
+  per-node totals of disk, CPU and log bytes; the source group's leader picks buckets. The balancer
+  is advice, and only the register CAS moves ownership.
+- **A database spreads by size too:** past 60% of a group's log or CPU, or past its share of
+  `group_disk_target` (300 GB). Colocation sets move whole.
+- **A one-group database moves whole,** its registers switched by one command, since SSI needs one
+  leader (OQ-16). Spreading it is a separate step at a quiesce point. The default mode has no
+  multi-object CAS and OQ-2 does not cover this case: M4's spec must settle it there.
+- **Clocks as OQ-7:** a spread database needs ClockBound or PTP. Elsewhere it stays in one group.
+
+**Evidence**
+- TiDB and OceanBase scale the same way: 2PC between consensus groups, and bounded units moved
+  between them; OceanBase reports near-linear TPC-C from 2 to 8 nodes with transfers running
+  `[src]`.
+- Draining instead of migrating live transactions avoids the stalls of hundreds of ms OceanBase
+  saw above 5,000 active ones `[src]`.
+- A hash placement, right for S3, would move data on every membership change `[design]`.
+
+**Reopen if:** in M9 moves raise a victim's p99 above 2× or `40001` above FR-X2's rate (then migrate
+live transactions); or a deployment off EC2 without PTP needs databases larger than one group (then
+a timestamp service run by the spread database's anchor group, as OceanBase's GTS).
+
+### OQ-62: volume-mode history and backup
+
+**Decision**
+- `pitr.local_window` of 24 h on the volumes.
+- **Two optional backups, set apart.** *Metadata* (the
+  registers, every 60 s when changed, a few hundred MB) lets a cell survive losing its register
+  volumes with its data in place. *Data* (SSTs by id, archived segments) gives NFR-D2's 7 days. Huy
+  asked for the first on 2026-12-22, as opensearch-serverless has it (its ADR 0910).
+- Wrapped keys are backed up in objects of 1,024 databases, replaced in place by conditional write in
+  an unversioned store, so crypto-shredding holds. A new or rewrapped key for existing data is used
+  only once it is backed up; so only databases created since the oldest key not yet backed up can be
+  lost.
+- A register restore raises an incarnation that every group logs as a fence before its state is read,
+  so a decision made under the lost registers cannot take effect afterwards. A closed bucket goes back
+  to its old owner only once the target group is fenced and shows no open.
+- A cell or database without a backup reports it.
+- Not used in v1.x: EBS snapshots as the backup, and EBS multi-AZ volumes as the durable tier.
+
+**Evidence**
+- History on three gp3 copies costs about 14 times its S3 price `[est]`. Independent loss of three
+  volumes is negligible (about 6 × 10⁻¹⁵ a year per trio) `[est]`; the threats left are correlated
+  ones, which replicas do not answer.
+- Snapshots of one AZ's volumes were never a quorum, so restoring them is a forced recovery `[design]`.
+- A multi-AZ volume costs twice a single one, keeps acknowledging writes in one AZ while its standby
+  is out of sync, fails over only by an API call, and covers two AZs `[src]`.
+
+**Reopen if:** over 20% of volume cells on AWS still report no backup 30 days after formation (then coordinated snapshots across a
+group's holders); or EBS multi-AZ volumes gain a mode that stops writes when the standby is out of
+sync.
+
+### OQ-63: vector and full-text indexes
+
+**Asked by Huy (2026-12-21):** support vector and full-text search, study OceanBase and others, and
+do the same or better. Design: [design/search.md](design/search.md). Research:
+[research/search-vector-and-fulltext.md](research/search-vector-and-fulltext.md).
+
+**Decision**
+- **Derived, never the record.** Only committed rows reach an index, after the acknowledgement; no
+  index bytes go in the txlog. A seal covers a fold's log range and is
+  attached by the same manifest edit, so the index recovers with the memtable. It never holds up a
+  fold, truncation or garbage collection: an index may be marked behind, and searches scan until
+  the missing part is built.
+- **Exact visibility.** Each document is a row version with a begin and an end timestamp. A search
+  first raises the table's timestamp floor to its snapshot, then waits for transactions committing or
+  prepared at or below it, then for the index to apply them; it overlays the transaction's own
+  writes. No asynchronous mode is offered.
+- **The index has its own, short horizon,** not the GC horizon: history for PITR stays in the rows. A
+  search below it scans the rows, so a snapshot the leader did not know of is slow, never wrong.
+- **An LSM per bucket and index,** sealed segments packed into one object per fold. Small indexes have
+  no segments, so an idle or small database costs nothing.
+- **Centroids for vectors on storage** (IVF with 1-bit codes and exact rescoring), whichever of
+  pgvector's index types the DDL names. An HNSW graph only over the RAM buffer.
+- **Two text surfaces.** `USING gin` on `tsvector` returns what Postgres returns, rechecked on the row.
+  `USING bm25` adds ranked top k with phrases. Both use pscale's port of Postgres's text parser.
+- **SERIALIZABLE** locks the terms and term ranges a GIN search reads (the whole index if the query has
+  no required term), and the whole index for a ranked search; a database spread over groups uses the
+  timestamp cache for the same (OQ-16).
+- **When:** v1.x, milestone M10, after M6.
+
+**Evidence**
+- Every system read keeps a write buffer beside an immutable base and settles visibility at read,
+  except Spanner and CockroachDB, which write the index in the transaction `[src]`.
+- seekdb's default leaves table and index briefly inconsistent, and its own proposal lists orphans
+  of rolled-back inserts `[src]`.
+- turbopuffer, Neon and pstore chose centroids on object storage `[src]`.
+- A commit plus a snapshot that sees it takes about 10 µs in `lucene-mvcc`'s benchmark, provisional; its
+  answers equal a brute-force model's over 40 random histories `[code]`. Merges, IVF segments,
+  handover and prepared transactions are not covered by that.
+
+**Not chosen**
+- *Index entries as ordinary KV rows* (OceanBase's text index, C-SPANN): transactional for free, but
+  each word is a row in the txlog and block-max pruning has no blocks to skip.
+- *A segment per bottom SST* (as OQ-55 does for columns): a top-k search would visit hundreds.
+- *HNSW on storage:* a round trip per hop, or the whole graph in RAM.
+- *An asynchronous index:* cheaper, and it breaks read-your-writes.
+
+**Reopen if:** in M10 a warm top 10 at recall 0.95 is slower per core than pgvector's HNSW (then a graph
+format for warm databases); or waiting for the index adds over 5 ms p99 to a search under the write
+load of NFR-L1's test; or an index costs commits more throughput than the same index costs Postgres.
+
+### OQ-64: pscale depends on lucene-rust for search
+
+**Decision**
+- **Depend, not port.** A new crate `pscale-search` uses lucene-rust by git revision, as
+  opensearch-serverless does. OQ-55 keeps porting its two encoding files.
+- **What a database needs is added there as a new crate,** `lucene-mvcc`, over the existing ones.
+  Existing crates change only additively for pscale, so opensearch-serverless is unaffected.
+- **Versions in `lucene-mvcc`, storage from realtime search** (revised 2026-12-22, asked by Huy).
+  `lucene-mvcc` keeps its timestamps, commit gate, own writes, seals and horizon. Its own buffer is
+  replaced by a standalone append-only `VersionBuffer` in `lucene-index`, a child module of
+  realtime search built from the same postings, packed fields and columns, without the writer's
+  slots, delete log or flushes. Until it passes the same model test, today's buffer stays, then
+  serves as the test oracle.
+- **Statistics:** a search filters the buffer's postings by its snapshot before scoring, so both the
+  field totals and each term's document count are exact. Exact totals are never mixed with raw
+  counts: BM25's idf turns negative once a term's count passes the number of rows.
+- **The boundary is one crate.** Its storage adapter goes through `pscale-blob` and `pscale-cache`;
+  `lucene-store-crypto` is never pulled in (OQ-42).
+
+**Evidence**
+- Porting two files (about 1,000 lines) and porting a search engine are different jobs: codecs, index,
+  search and IVF are most of a 46-crate workspace under the same owner `[code]`.
+- `cargo tree` for `lucene-mvcc`, normal and build edges, shows no cryptography crate `[code]`.
+- Three subagents each argued one option from the measurements and the code, and a fourth judged. The
+  advocates of extending realtime search and of a separate buffer both ended up against their own
+  option. Realtime's buffers take 344 to 563 B a version against 2,987 B, provisional, and carry the
+  columns that sorting and aggregations need
+  ([measurements](research/search-vector-and-fulltext.md#realtime-search-or-a-crate-of-its-own)).
+- **The cost:** opening a view took 160 to 180 µs against 1, and without `lucene-engine`'s chunk cache
+  open plus search was slower on all three queries. The faster cached searches used statistics that count
+  dead versions, so they do not show this design's speed.
+
+**Not chosen**
+- *Tantivy:* no vector index, and a commit model as unaware of timestamps as Lucene's `[mem]`.
+- *Our own inverted index and ANN in `pscale-exec`:* years of codec and pruning work already done.
+- *Timestamps inside realtime search:* its deletes are bits without a time, resolved by term, so they
+  would change in the write path, flush and merge the OpenSearch plugin runs on, for a rule only
+  pscale needs. opensearch-serverless does not use realtime search, but shares the crates.
+- *`lucene-mvcc` with its own buffer, grown:* it would rebuild realtime's columns, points and
+  patterns (5,000 to 8,000 lines `[est]`) and keep two of each.
+- *Versions over `ConcurrentIndexWriter` as it is* (the prototype measured): it flushes on the committing
+  thread at its hard cap, drops acknowledged documents when a flush fails, and writes out every dead
+  version `[code]`.
+
+**Reopen if:** the adapter cannot keep reads metered or decoded bytes in managed pages (OQ-48)
+without changing Lucene's readers; or pscale's builds take over 5 min longer for it; or a needed
+change would alter existing behaviour or an existing function's body in a crate opensearch-serverless
+uses. For the buffer: on the research note's 100,000-row workload `VersionBuffer` takes over 1 KB a version,
+or opening and searching after a commit is slower than with today's buffer, with exact statistics and
+any cache built for it (then keep today's and compact it), or cannot be built without editing the body of an
+existing function (then copy the parts it needs).

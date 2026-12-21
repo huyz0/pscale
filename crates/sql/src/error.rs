@@ -35,6 +35,10 @@ states! {
     INVALID_SCHEMA_NAME = b"3F000", "`invalid_schema_name`";
     WRONG_OBJECT_TYPE = b"42809", "`wrong_object_type`";
     AMBIGUOUS_ALIAS = b"42P09", "`ambiguous_alias`";
+    INVALID_TABLE_DEFINITION = b"42P16", "`invalid_table_definition`";
+    DUPLICATE_TABLE = b"42P07", "`duplicate_table`";
+    DUPLICATE_DATABASE = b"42P04", "`duplicate_database`";
+    UNIQUE_VIOLATION = b"23505", "`unique_violation`";
     INVALID_RECURSION = b"42P19", "`invalid_recursion`";
     GENERATED_ALWAYS = b"428C9", "`generated_always`";
     INSUFFICIENT_PRIVILEGE = b"42501", "`insufficient_privilege`";

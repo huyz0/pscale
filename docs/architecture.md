@@ -14,7 +14,9 @@ fault matrix, oracles per layer).
 **S3 means the cell's object store.** pscale runs on Amazon S3 or Google Cloud Storage, one per
 cell, behind one client (`pscale-blob`) whose contract both meet (OQ-47). Where this page and the
 design notes say S3, read either; where they name an S3-only feature (an `x-amz-` header,
-S3 Express), it says so.
+S3 Express), it says so. A database can also keep its data on **EBS
+volumes** (v1.x, OQ-59), and a cell of such databases needs no object store. This page describes the default mode; [volume mode](design/volume-mode.md) lists every
+difference.
 
 ## 1. Goals and constraints
 
@@ -22,7 +24,7 @@ S3 Express), it says so.
 |---|---|---|
 | 10M databases per cluster, ≤ 1% active | R1, R2, NFR-S1 | A database is a key prefix, not a process. Its unit of placement is a bucket |
 | Idle database = 0 requests, 0 RAM, 0 tasks | R3, NFR-E1 | No per-database timer, cache residency or connection. Every reservation and task carries a `db_id` tag, so idle residency is measured, not assumed (§8.3). The one bounded exemption: its directory entry and project record, ≤ 256 B, cell metadata |
-| S3 is the only durable tier | scope | NVMe and RAM are caches. A node can be replaced at any time |
+| S3 is the only durable tier (default mode; a volume group keeps three copies on its nodes instead, OQ-59) | scope | NVMe and RAM are caches. A node can be replaced at any time |
 | No acknowledged commit lost under AZ + 1 | R4, NFR-A3, NFR-D1 | Commit is a quorum append across AZs, never a write to S3 |
 | Commit p99 ≤ 5 ms | R6, NFR-L1 | S3 stays off the commit path. The quorum lives on NVMe, on its own runtime and device queue (§9.1) |
 | Postgres semantics | FR-X1, principles | A Rust front end with Postgres's grammar. Postgres is the test oracle |
@@ -96,8 +98,9 @@ state ([cost](#7-cost-architecture)).
 - **`db_id`:** 64 bits = cell id (16) ‖ per-cell counter (48). A node takes counter blocks of
   1,024 by a CAS on `cell/<id>/db_id_block`, so allocation needs no central service and an
   unused block only leaves a gap.
-- **SST id:** 128 random bits, chosen by the folding leader and named in the logged fold record,
-  so zone replicas that rebuild the SST use the same id. Every SST PUT carries `If-None-Match: *`
+- **SST id:** 128 bits, hashed from a random base in the logged `Freeze` or `Compact` record, the
+  writer's term and the output's number, and named in `Installed` (OQ-58), so zone replicas that
+  rebuild the SST use the same id. Every SST PUT carries `If-None-Match: *`
   ([security §3](design/security.md)).
 
 ## 4. Node anatomy
@@ -145,11 +148,11 @@ build N of them in one process (§8.3). A thin `main` wraps it.
 |---|---|---|
 | 0 Foundations | `pscale-core` (ids, errors, SQLSTATEs, budgets, `DbScoped<K>`), `pscale-sim` (the runtime traits: clock, spawn and executor, thread pools, entropy, network, file system, object store, KMS, CA; a real implementation and a deterministic one; security randomness is `pscale-crypto`'s `SecureRandom`, seeded from this entropy in simulation), `pscale-clock` (HLC, ClockBound, leases on `CLOCK_BOOTTIME`) | std; tokio only inside `pscale-sim`'s real implementation |
 | 1 I/O | `pscale-blob` (object store, S3 or GCS, metered; the only crate that imports `object_store`; also the small SigV4 client for KMS and ACM Private CA, signed through `pscale-crypto`, OQ-42), `pscale-cache` (own RAM + NVMe cache on a `BlockDevice`, OQ-45), `pscale-crypto` (key hierarchy, AEAD, MAC, security randomness; the only crate that depends on aws-lc-rs, OQ-42), `pscale-rpc` (inter-node streams over mTLS, forwarding) | 0 |
-| 2 Storage | `pscale-raft` (sans-I/O consensus core: no I/O, clock or threads), `pscale-logstore` (the NVMe log engine on the sim file system; stores records already encrypted), `pscale-sst` (format), `pscale-columnar` (column SSTs, v1.x, OQ-55), `pscale-txlog` (wires the two: transport, group commit, segments), `pscale-bucket` (memtable, MVCC, manifest, epoch); both Raft crates are our own (OQ-10) | 0–1 |
+| 2 Storage | `pscale-raft` (sans-I/O consensus core: no I/O, clock or threads), `pscale-logstore` (the NVMe log engine on the sim file system; stores records already encrypted), `pscale-sst` (format), `pscale-columnar` (column SSTs, v1.x, OQ-55), `pscale-txlog` (wires the two: transport, group commit, segments), `pscale-bucket` (memtable, MVCC, manifest, epoch); both Raft crates are our own (OQ-10). Planned for volume mode (M9): `pscale-volume` (SST files, holder reads, scrub) and `pscale-registers` (the cell register group) | 0–1 |
 | 3 Log consumers | `pscale-fold` (fold records, SST build, compaction, GC), `pscale-replica` (zone-replica apply and local fold) | 0–2 |
-| 4 Transactions | `pscale-txn` (timestamp cache, lock table, intents, SSI, timestamp ordering, 2PC participant; reaches other groups only through a `ParticipantResolver` trait) | 0–3 |
+| 4 Transactions | `pscale-txn` (timestamp cache, lock table, intents, SSI, timestamp ordering, 2PC participant; reaches other groups only through a `ParticipantResolver` trait), `pscale-store` (the async handle over one group: the engine and log behind one mutex, waits as futures, group commit, replay; OQ-57) | 0–3 |
 | 5 Placement and metadata | `pscale-placement` (gossip, rendezvous, bounded load, leader preferences), `pscale-meta` (directory, meta ranges, project records, cell membership, settings), `pscale-handover` (bucket move: drain, close, fold, CAS with `ts_floor`, open) | 0–4 |
-| 6 SQL | `pscale-catalog`, `pscale-sql` (pg_query binding, binder, planner), `pscale-exec` (executor, distributed fragments, 2PC coordinator), `pscale-plpgsql` | 0–5 |
+| 6 SQL | `pscale-catalog`, `pscale-sql` (pg_query binding, binder, planner), `pscale-exec` (executor, distributed fragments, 2PC coordinator), `pscale-search` (vector and text indexes over lucene-rust, v1.x, OQ-64), `pscale-plpgsql` | 0–5 |
 | 7 Front | `pscale-wire` (on pgprox-proto), `pscale-gateway` (sessions, routing, auth) | 0–6 |
 | 8 Node | `pscale-obs` (metrics, per-db_id accounting, audit), `pscale-node` (wiring; implements `ParticipantResolver` from placement and meta; operator API) | all |
 
@@ -248,16 +251,19 @@ database, and early lock release with commit-dependency tracking is the planned 
    buckets.
 2. A bucket folds when its memtable crosses its byte trigger, or the group's 256 MiB memtable cap
    forces it, or its age reaches **15 min** (never sooner by age alone: OQ-34). The leader first
-   commits a **fold record** naming the inputs, the SST id and the SHA-256. Then it builds the
-   SST, PUTs it, and CASes the bucket manifest with the new `applied_lsn`. Zone replicas build the
-   same SST from the same record and check the SHA independently; the leader does not wait for
-   them (OQ-21). Replicas drop memtable entries only after they apply the manifest CAS.
+   commits a **`Freeze` record**, which cuts the memtable at one log index on every node and
+   carries the base the SST id is derived from. Then it builds the SST, PUTs it, CASes the bucket
+   manifest with the new `folded_through`, and commits an **`Installed` record** with the content
+   digest. Zone replicas build the same SST from the same frozen part and check the digest
+   independently; the leader does not wait for them (OQ-21). A node drops a frozen part only once
+   an applied `Installed` or its own manifest covers it; the exact order and fences are OQ-58's.
 3. **During an S3 outage** the SST is written to NVMe with its SHA ("folded locally, pending
    upload"), the memtable is dropped, and the log is kept until upload and CAS. NVMe, not the
    memtable cap, then bounds how long commits continue (NFR-O6). After the outage, the backlog
    uploads oldest first, paced at the burst ceiling.
-4. The Raft log is truncated at min(lowest `applied_lsn` of the group's buckets, last uploaded
-   segment, oldest open large-transaction chunk, oldest unresolved prepare). Session advisory
+4. The Raft log is truncated at min(each bucket's oldest commit that no applied `Installed` covers,
+   the newest `Installed`, any `Freeze` or `Compact` with unsettled objects, what every member
+   holds (OQ-58), last uploaded segment, oldest open large-transaction chunk, oldest unresolved prepare). Session advisory
    locks are checkpointed into the fold record, so no lock pins the log.
 5. **Compaction in pooled buckets:** SST boundaries are cut at database prefixes (files of
    8–32 MiB); L0 merges into L0 first, and into the run only when L0 bytes reach 10–25% of the
@@ -543,7 +549,7 @@ The full design is in [design/security.md](design/security.md). This is its summ
 
 **Encryption and integrity (OQ-31, OQ-33)**
 - Key hierarchy: cell key in KMS → per-bucket key → per-database data key (DEK). Wrapped DEKs
-  live in a separate **unversioned key-store bucket** with no Object Lock, so a crypto-shred
+  live in a separate **unversioned key-store bucket** with no Object Lock or soft delete, so a crypto-shred
   deletes the only wrapped copy within 24 h (FR-M8).
 - SST sections: a per-SST key HKDF(DEK, sst_id) of the section's database, with a
   module-generated GCM nonce stored in the section (the only FIPS-approved GCM sealing, OQ-48).
@@ -556,7 +562,7 @@ The full design is in [design/security.md](design/security.md). This is its summ
   indexes, zone maps, filters, footers' key ranges and dictionaries are encrypted under the DEK
   of their database; the manifest carries key bounds only encrypted.
 - Manifests, directory entries, project records, config records and the membership record carry
-  a MAC under a cell integrity key, covering the epoch and `applied_lsn`. A reader refuses a
+  a MAC under a cell integrity key, covering the epoch and what was folded (OQ-58). A reader refuses a
   manifest whose epoch is below the last it saw.
 - Log-only voters hold no keys while they only vote: they store ciphertext they cannot read.
   A voter unwraps its bucket keys only when it takes an applier seat or leadership.
@@ -670,4 +676,5 @@ key broker (OQ-32's reopen), a pure-Rust parser.
 [security](design/security.md) · [test strategy](design/test-strategy.md) ·
 [txlog and buckets](design/txlog-and-buckets.md) · [AZ safety](design/az-safety-and-reliability.md) ·
 [ACID](design/acid.md) · [storage format](design/storage-format.md) ·
-[zone replicas](design/zone-replicas.md) · [routing and scale-out](design/routing-and-scale-out.md)
+[zone replicas](design/zone-replicas.md) · [volume mode](design/volume-mode.md) · [search](design/search.md) ·
+[routing and scale-out](design/routing-and-scale-out.md)

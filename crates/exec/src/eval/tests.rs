@@ -456,3 +456,27 @@ fn varchar_casts_equal_the_row_evaluator() {
         &env,
     );
 }
+
+/// `LIKE` with a pattern of literal pieces (no wildcard at all, or several
+/// `%`): the piece finder against the row evaluator, on texts where a
+/// piece repeats and overlaps.
+#[test]
+fn like_pieces_equal_the_row_evaluator() {
+    let texts = [
+        "abc", "abcabc", "ab", "xabyabz", "aab", "abab", "ababab", "", "c", "abxab",
+    ];
+    let d: Vec<Datum> = texts.iter().map(|s| Datum::Text((*s).into())).collect();
+    let b = Batch::new(
+        vec![Column::from_datums(SqlType::TEXT, &d).unwrap()],
+        d.len(),
+    );
+    let env = Env::default();
+    for p in [
+        "abc", "ab", "", "a%b%c", "%ab%ab%", "ab%ab", "%b%", "a%%c", "%abab%",
+    ] {
+        for op in [BinaryOp::Like, BinaryOp::NotLike, BinaryOp::ILike] {
+            let e = Expr::col(0).binary(op, Expr::lit(Datum::Text(p.into())));
+            compare_one(&e, &b, None, &env);
+        }
+    }
+}

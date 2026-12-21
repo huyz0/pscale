@@ -5,11 +5,15 @@ mod agg_edges;
 mod batch;
 mod expr;
 mod join;
+mod join_gate;
 mod ops;
 mod plan;
+mod plan_sql;
 mod query;
 mod row;
+mod run;
 mod scalar;
+mod scan;
 mod shapes;
 mod sort;
 

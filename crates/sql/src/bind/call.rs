@@ -10,8 +10,6 @@ use crate::resolve::{self};
 use crate::types::{self, BOOL, SqlType, UNKNOWN, is_supported, type_name};
 
 impl Binder<'_> {
-    /// A failed function lookup, placed at the call; an aggregate call with several ORDER BY
-    /// keys gets ParseFuncOrColumn's hint that the ORDER BY may be misplaced.
     /// `get_namespace_oid`: Postgres's `3F000` for a schema that does not exist.
     pub(super) fn known_schema(&self, schema: &str, location: i32) -> SqlResult<()> {
         if self.catalog.schema_exists(schema) {
@@ -24,6 +22,8 @@ impl Binder<'_> {
         ))
     }
 
+    /// A failed function lookup, placed at the call; an aggregate call with several ORDER BY
+    /// keys gets ParseFuncOrColumn's hint that the ORDER BY may be misplaced.
     pub(super) fn lookup_error(&self, f: &FuncCall, mut e: SqlError) -> SqlError {
         e.position = crate::error::char_position(self.sql, f.location);
         if e.code == SqlState::UNDEFINED_FUNCTION && f.agg_order.len() > 1 && !f.agg_within_group {
@@ -275,6 +275,13 @@ impl Binder<'_> {
 
     /// `transformSubLink`.
     pub(crate) fn sublink(&mut self, s: &SubLink) -> SqlResult<Expr> {
+        if self.clause == Clause::Default {
+            return Err(self.err_at(
+                SqlState::FEATURE_NOT_SUPPORTED,
+                "cannot use subquery in DEFAULT expression",
+                s.location,
+            ));
+        }
         let kind = SubLinkType::try_from(s.sub_link_type).unwrap_or(SubLinkType::Undefined);
         let Some(N::SelectStmt(sel)) = s.subselect.as_deref().and_then(inner) else {
             return Err(SqlError::new(SqlState::SYNTAX_ERROR, "subquery expected"));

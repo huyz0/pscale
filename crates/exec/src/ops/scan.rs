@@ -1,0 +1,243 @@
+//! The table scans: every row, an index's range, or one primary key.
+
+use super::basic::{filter_or_defer, place, reset};
+use super::{Context, KeyEnd, OUT_ROWS, Operator, RowCursor};
+use crate::batch::{Batch, Column, Sel};
+use crate::error::{ExecError, Result};
+use crate::expr::Expr;
+use crate::plan::{IndexRef, KeyBound, TableRef};
+use crate::row::Decoder;
+use crate::scalar::eval::{Env, eval_row};
+use crate::types::{Datum, Field, Schema};
+
+/// Which rows of its table a scan reads.
+#[derive(Clone, Debug)]
+pub enum Access {
+    /// Every one.
+    All,
+    /// Those in a range of an index; the bounds are evaluated once, when
+    /// the scan opens, and a null one is a range without rows.
+    Range {
+        /// The index.
+        index: IndexRef,
+        /// The low end, or unbounded.
+        lo: Option<KeyBound>,
+        /// The high end, or unbounded.
+        hi: Option<KeyBound>,
+    },
+    /// The one with this primary key; a null value is a key no row has.
+    Key(Vec<Expr>),
+}
+
+/// The rows an opened scan has left.
+enum Rows {
+    Cursor(Box<dyn RowCursor + Send>),
+    /// A primary key's row, not handed out yet.
+    One(Vec<u8>),
+    None,
+}
+
+impl Rows {
+    fn next(&mut self, decoder: &mut Decoder, cols: &mut [Column]) -> Result<bool> {
+        match self {
+            Rows::Cursor(c) => match c.next_row()? {
+                Some(row) => decoder.row(row, cols).map(|()| true),
+                None => {
+                    *self = Rows::None;
+                    Ok(false)
+                }
+            },
+            Rows::One(row) => {
+                let r = decoder.row(row, cols);
+                *self = Rows::None;
+                r.map(|()| true)
+            }
+            Rows::None => Ok(false),
+        }
+    }
+}
+
+/// The values of a key prefix, `None` if one is null.
+fn key_values(exprs: &[Expr], env: &Env<'_>) -> Result<Option<Vec<Datum>>> {
+    let values = exprs
+        .iter()
+        .map(|e| eval_row(e, &[], env))
+        .collect::<Result<Vec<_>>>()?;
+    Ok((!values.iter().any(Datum::is_null)).then_some(values))
+}
+
+/// One end's values: `Ok(None)` if it is unbounded, `Err` for a null.
+type End = std::result::Result<Option<Vec<Datum>>, ()>;
+
+fn end_values(end: Option<&KeyBound>, env: &Env<'_>) -> Result<End> {
+    Ok(match end {
+        None => Ok(None),
+        Some(b) => key_values(&b.values, env)?.map(Some).ok_or(()),
+    })
+}
+
+fn key_end<'a>(values: &'a Option<Vec<Datum>>, bound: &Option<KeyBound>) -> Option<KeyEnd<'a>> {
+    let (values, bound) = (values.as_deref()?, bound.as_ref()?);
+    Some(KeyEnd {
+        values,
+        inclusive: bound.inclusive,
+    })
+}
+
+/// A scan of a table's rows, all or those an index finds, with an optional
+/// filter, decoding only the columns the filter and the projection read.
+pub struct Scan {
+    table: TableRef,
+    projection: Vec<usize>,
+    filter: Option<Expr>,
+    schema: Schema,
+    wanted: Vec<bool>,
+    access: Access,
+    /// What is left to read, once opened.
+    rows: Rows,
+    /// Reads the table's row values, planned when the scan opens.
+    decoder: Option<Decoder>,
+    /// The table's columns, refilled per batch (unread ones stay empty).
+    cols: Vec<Column>,
+    sel: Vec<u32>,
+    /// An error held back until more rows are asked for.
+    pending: Option<ExecError>,
+}
+
+impl Scan {
+    /// A scan of `table`'s rows by `access`, yielding `projection`'s columns where `filter`
+    /// (over the table's columns) is true.
+    pub fn new(
+        table: TableRef,
+        access: Access,
+        projection: Vec<usize>,
+        filter: Option<Expr>,
+        schema: Schema,
+    ) -> Scan {
+        let mut wanted = vec![false; table.columns.len()];
+        projection.iter().for_each(|&i| wanted[i] = true);
+        if let Some(f) = &filter {
+            f.visit(&mut |x| {
+                if let Expr::Column(i) = x {
+                    wanted[*i] = true;
+                }
+            });
+        }
+        Scan {
+            table,
+            projection,
+            filter,
+            schema,
+            wanted,
+            access,
+            rows: Rows::None,
+            decoder: None,
+            cols: Vec::new(),
+            sel: Vec::new(),
+            pending: None,
+        }
+    }
+}
+
+impl Scan {
+    /// Finds the rows and plans their decoding.
+    fn open(&mut self, cx: &Context<'_>) -> Result<()> {
+        let mut capacity = OUT_ROWS;
+        self.rows = match &self.access {
+            Access::All => Rows::Cursor(cx.source.scan(&self.table)?),
+            Access::Range { index, lo, hi } => {
+                let (l, h) = (
+                    end_values(lo.as_ref(), &cx.env)?,
+                    end_values(hi.as_ref(), &cx.env)?,
+                );
+                match (l, h) {
+                    (Ok(l), Ok(h)) => Rows::Cursor(cx.source.range(
+                        &self.table,
+                        index,
+                        key_end(&l, lo),
+                        key_end(&h, hi),
+                    )?),
+                    _ => Rows::None,
+                }
+            }
+            Access::Key(key) => {
+                capacity = 1;
+                let mut row = Vec::new();
+                match key_values(key, &cx.env)? {
+                    Some(k) if cx.source.get(&self.table, &k, &mut row)? => Rows::One(row),
+                    _ => Rows::None,
+                }
+            }
+        };
+        self.cols = self
+            .table
+            .columns
+            .iter()
+            .map(|f| Column::with_capacity(f.ty, capacity))
+            .collect::<Result<_>>()?;
+        self.decoder = Some(Decoder::new(&self.table.columns, &self.wanted)?);
+        Ok(())
+    }
+}
+
+impl Operator for Scan {
+    fn schema(&self) -> &[Field] {
+        &self.schema
+    }
+
+    fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {
+        if let Some(e) = self.pending.take() {
+            return Err(e);
+        }
+        cx.check()?;
+        if self.decoder.is_none() {
+            self.open(cx)?;
+        }
+        let Some(decoder) = self.decoder.as_mut() else {
+            unreachable!("opened above")
+        };
+        decoder.restart();
+        self.cols
+            .iter_mut()
+            .zip(&self.wanted)
+            .filter(|(_, w)| **w)
+            .for_each(|(c, _)| reset(c));
+        let mut n = 0;
+        while n < OUT_ROWS && self.rows.next(decoder, &mut self.cols)? {
+            n += 1;
+        }
+        decoder.finish(&mut self.cols);
+        if n == 0 {
+            return Ok(false);
+        }
+        let mut sel = None;
+        if let Some(f) = &self.filter {
+            // The filter reads the table's columns by ordinal; unread ones
+            // are empty and never touched.
+            let view = Batch {
+                columns: std::mem::take(&mut self.cols),
+                len: n,
+                sel: None,
+            };
+            let r = filter_or_defer(
+                f,
+                &view,
+                Sel::All(n),
+                &cx.env,
+                &mut self.sel,
+                &mut self.pending,
+            );
+            self.cols = view.columns;
+            r?;
+            sel = Some(std::mem::take(&mut self.sel));
+        }
+        place(out, &mut self.cols, &self.projection, n)?;
+        if let Some(s) = sel {
+            // Hand the selection over and take the old one back to reuse.
+            self.sel = out.sel.replace(s).unwrap_or_default();
+        } else {
+            out.sel = None;
+        }
+        Ok(true)
+    }
+}

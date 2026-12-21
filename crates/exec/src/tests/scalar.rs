@@ -2,10 +2,11 @@
 //! for the cases the differential fuzzer found.
 
 use crate::error::SqlState;
-use crate::expr::Expr;
+use crate::expr::{BinaryOp, Expr};
+use crate::scalar::numeric;
 use crate::scalar::ops::like;
 use crate::scalar::text::{format_float8, parse_int};
-use crate::types::{Datum, Field, SqlType, TypeKind};
+use crate::types::{Datum, Field, Numeric, SqlType, TypeKind};
 
 fn state<T: std::fmt::Debug>(r: crate::error::Result<T>) -> SqlState {
     r.expect_err("an error").state
@@ -162,5 +163,104 @@ fn assignment_casts_refuse_what_cast_truncates() {
             value: Datum::Text("ab".into()),
             ty: v2
         }
+    );
+}
+
+/// `simplify_and_arguments` / `simplify_or_arguments`: an `AND` under an
+/// `AND` (an `OR` under an `OR`) is flattened into its parent, and only
+/// then; an `OR` under an `AND` stays whole.
+#[test]
+fn nested_boolean_arms_flatten_only_into_their_own_kind() {
+    let input = super::plan::t().columns;
+    let (b, k) = (Expr::col(4), || {
+        Expr::col(1).binary(BinaryOp::Gt, Expr::lit(Datum::Int4(0)))
+    });
+    let and = Expr::And(vec![b.clone(), Expr::And(vec![k(), b.clone()])]);
+    assert_eq!(
+        and.fold(&input).unwrap(),
+        Expr::And(vec![b.clone(), k(), b.clone()])
+    );
+    let or = Expr::Or(vec![b.clone(), Expr::Or(vec![k(), b.clone()])]);
+    assert_eq!(
+        or.fold(&input).unwrap(),
+        Expr::Or(vec![b.clone(), k(), b.clone()])
+    );
+    let mixed = Expr::And(vec![b.clone(), Expr::Or(vec![k(), b.clone()])]);
+    assert_eq!(mixed.fold(&input).unwrap(), mixed);
+    let mixed = Expr::Or(vec![b.clone(), Expr::And(vec![k(), b.clone()])]);
+    assert_eq!(mixed.fold(&input).unwrap(), mixed);
+}
+
+/// A `CASE` arm whose test folds false is dropped before its result is
+/// folded, so `CASE 1 WHEN 2 THEN 1/0 END` is null, as on Postgres; an arm
+/// that compares a column is kept, whichever side the constant is on.
+#[test]
+fn case_drops_constant_false_arms_unfolded_and_keeps_column_arms() {
+    let input = super::plan::t().columns;
+    let one = || Expr::lit(Datum::Int4(1));
+    let boom = || one().binary(BinaryOp::Div, Expr::lit(Datum::Int4(0)));
+    let dead = Expr::Case {
+        operand: Some(Box::new(one())),
+        whens: vec![(Expr::lit(Datum::Int4(2)), boom())],
+        otherwise: None,
+    };
+    assert!(matches!(
+        dead.fold(&input).unwrap(),
+        Expr::Literal {
+            value: Datum::Null,
+            ..
+        }
+    ));
+    let k = || Expr::col(1);
+    for (operand, when) in [(one(), k()), (k(), one())] {
+        let live = Expr::Case {
+            operand: Some(Box::new(operand)),
+            whens: vec![(when, one())],
+            otherwise: None,
+        };
+        assert_eq!(live.fold(&input).unwrap(), live);
+    }
+}
+
+/// A side whose digits do not fit at the other's scale is compared exactly. Postgres 17:
+/// `SELECT 17014118346046923173168730371588410573 > 17014118346046923173168730371588410572.7`.
+#[test]
+fn numerics_that_share_no_scale_compare_exactly() {
+    use std::cmp::Ordering::{Greater, Less};
+    let n = |mantissa, scale| Numeric { mantissa, scale };
+    let (whole, tenths) = (
+        17_014_118_346_046_923_173_168_730_371_588_410_573,
+        i128::MAX,
+    );
+    assert_eq!(numeric::cmp(n(whole, 0), n(tenths, 1)), Greater);
+    assert_eq!(numeric::cmp(n(tenths, 1), n(whole, 0)), Less);
+    assert_eq!(numeric::cmp(n(-whole, 0), n(-tenths, 1)), Less);
+    assert_eq!(numeric::cmp(n(-tenths, 1), n(-whole, 0)), Greater);
+    assert_eq!(numeric::cmp(n(-whole, 0), n(1, 38)), Less);
+    assert_eq!(numeric::cmp(n(1, 38), n(-whole, 0)), Greater);
+}
+
+#[test]
+fn a_numeric_past_its_precision_says_what_fits() {
+    let detail = |v: &str, p, s| {
+        let n = crate::scalar::numeric::parse(v).expect(v);
+        let e = crate::scalar::numeric::apply_typmod(n, p, s).expect_err(v);
+        assert_eq!(
+            (e.state.code(), &*e.message),
+            ("22003", "numeric field overflow")
+        );
+        e.detail.expect("a detail")
+    };
+    assert_eq!(
+        &*detail("12345.6", 6, 2),
+        "A field with precision 6, scale 2 must round to an absolute value less than 10^4."
+    );
+    assert_eq!(
+        &*detail("1", 2, 2),
+        "A field with precision 2, scale 2 must round to an absolute value less than 1."
+    );
+    assert_eq!(
+        &*detail("-Infinity", 6, 2),
+        "A field with precision 6, scale 2 cannot hold an infinite value."
     );
 }

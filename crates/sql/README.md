@@ -29,6 +29,12 @@ re-recording fails. `tests/oracle.rs` compares describe output, errors, operator
 the depth limits. `tests/oracle/differences.toml` lists every feature the subset refuses with
 `0A000`. `tests/robustness.rs` binds 212,000 mutated statements and asserts none panics.
 
+## Commands
+
+`utility` reads the commands that are not planned (transactions, settings, definitions) into typed
+values, refusing what their text alone decides. A table without a primary key has a hidden last
+column with an empty name, its row id: no statement can name it and `*` leaves it out.
+
 ## Stack
 
 Parsing and binding recurse once per nesting level. A thread that parses needs

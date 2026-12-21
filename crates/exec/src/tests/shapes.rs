@@ -432,4 +432,19 @@ fn undefined_operators_name_the_postgres_symbol() {
             "{op:?}: {err:?}"
         );
     }
+    // Postgres 17's messages, word for word.
+    let msg = |e: Expr| e.ty(&input).unwrap_err().message;
+    let date = || Expr::lit(Datum::Date(1));
+    assert_eq!(
+        msg(Expr::col(0).binary(BinaryOp::Add, date())),
+        "operator does not exist: boolean + date"
+    );
+    assert_eq!(
+        msg(Expr::col(0).binary(BinaryOp::Like, date())),
+        "operator does not exist: boolean ~~ date"
+    );
+    assert_eq!(
+        msg(Expr::col(0).unary(crate::expr::UnaryOp::Neg)),
+        "operator does not exist: - boolean"
+    );
 }

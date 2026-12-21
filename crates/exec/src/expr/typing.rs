@@ -139,11 +139,18 @@ pub(super) fn mismatch(message: String) -> ExecError {
     ExecError::new(SqlState::DatatypeMismatch, message)
 }
 
+/// Postgres's message: `boolean + date`, or `- boolean` for a prefix one.
 fn undefined_op(op: &str, tys: &[SqlType]) -> ExecError {
-    let names: Vec<String> = tys.iter().map(ToString::to_string).collect();
+    let shown = match tys {
+        [l, r] => format!("{l} {op} {r}"),
+        _ => {
+            let names: Vec<String> = tys.iter().map(ToString::to_string).collect();
+            format!("{op} {}", names.join(" "))
+        }
+    };
     ExecError::new(
         SqlState::UndefinedFunction,
-        format!("operator does not exist: {op} {}", names.join(" ")),
+        format!("operator does not exist: {shown}"),
     )
 }
 

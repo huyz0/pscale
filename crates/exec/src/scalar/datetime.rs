@@ -218,10 +218,17 @@ pub fn format_timestamp(us: i64, style: DateStyle, out: &mut String) {
 fn parse_error(e: DtErr, f: Option<&Fields>, datatype: &str, s: &[u8]) -> ExecError {
     let s = String::from_utf8_lossy(s);
     match e {
-        DtErr::FieldOverflow | DtErr::MdFieldOverflow => ExecError::new(
-            SqlState::DatetimeFieldOverflow,
-            format!("date/time field value out of range: \"{s}\""),
-        ),
+        DtErr::FieldOverflow | DtErr::MdFieldOverflow => {
+            let hint = matches!(e, DtErr::MdFieldOverflow)
+                .then_some("Perhaps you need a different \"datestyle\" setting.");
+            ExecError {
+                hint,
+                ..ExecError::new(
+                    SqlState::DatetimeFieldOverflow,
+                    format!("date/time field value out of range: \"{s}\""),
+                )
+            }
+        }
         DtErr::TzDispOverflow => ExecError::new(
             SqlState::InvalidTimeZoneDisplacementValue,
             format!("time zone displacement out of range: \"{s}\""),

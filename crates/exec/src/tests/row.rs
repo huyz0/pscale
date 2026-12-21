@@ -3,7 +3,7 @@
 
 use crate::batch::Column;
 use crate::error::SqlState;
-use crate::row::{decode_into, encode};
+use crate::row::{Decoder, decode_into, encode};
 use crate::testgen::{Rng, random_batch};
 use crate::types::{Datum, Field, Numeric, SqlType};
 
@@ -133,4 +133,68 @@ fn encoding_checks_the_row_against_the_schema() {
     );
     encode(&[Datum::Null], &schema, &mut out).unwrap();
     assert_eq!(out, vec![1, 0, 1]);
+}
+
+/// A decoder reused across batches, as a scan does: each batch's validity
+/// matches its rows whether earlier batches had nulls or not.
+#[test]
+fn a_decoder_keeps_validity_right_across_batches() {
+    let schema = [
+        Field::new("a", SqlType::INT4, true),
+        Field::new("s", SqlType::TEXT, true),
+        Field::new("skip", SqlType::INT8, true),
+    ];
+    let wanted = [true, true, false];
+    let mut d = Decoder::new(&schema, &wanted).unwrap();
+    let mut cols = columns(&schema);
+    let mut rng = Rng::new(5);
+    let mut buf = Vec::new();
+    // Batches with no nulls between ones with nulls, of lengths around a
+    // bitmap word.
+    for (batch, n) in [(0, 70), (1, 64), (2, 130), (3, 1), (4, 65)] {
+        for c in cols.iter_mut() {
+            c.values.clear();
+            if let Some(b) = &mut c.validity {
+                b.clear();
+            }
+        }
+        d.restart();
+        let mut want = Vec::new();
+        for i in 0..n {
+            let null = batch % 2 == 0 && rng.below(3) == 0;
+            let row = if null {
+                [Datum::Null, Datum::Null, Datum::Null]
+            } else {
+                [
+                    Datum::Int4(i),
+                    Datum::Text(format!("v{i}").into()),
+                    Datum::Int8(i64::from(i)),
+                ]
+            };
+            buf.clear();
+            encode(&row, &schema, &mut buf).unwrap();
+            d.row(&buf, &mut cols).unwrap();
+            want.push(row);
+        }
+        d.finish(&mut cols);
+        assert!(cols[2].is_empty());
+        for (i, row) in want.iter().enumerate() {
+            for c in 0..2 {
+                assert_eq!(
+                    format!("{:?}", cols[c].datum(i)),
+                    format!("{:?}", row[c]),
+                    "batch {batch} row {i} col {c}"
+                );
+            }
+        }
+    }
+    // A row that fails leaves its noted nulls to `restart`.
+    let mut cols = columns(&schema);
+    buf.clear();
+    encode(&[Datum::Null, Datum::Null, Datum::Null], &schema, &mut buf).unwrap();
+    buf.push(0);
+    assert!(d.row(&buf, &mut cols).is_err());
+    d.restart();
+    d.finish(&mut cols);
+    assert!(cols[0].validity.is_none());
 }

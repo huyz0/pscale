@@ -89,9 +89,71 @@ impl Bitmap {
         self.words.iter().map(|w| w.count_ones() as usize).sum()
     }
 
+    /// Grows it to `len` bits, the new ones set, a word at a time.
+    pub fn extend_set(&mut self, len: usize) {
+        if len <= self.len {
+            return;
+        }
+        self.words.resize(len.div_ceil(64), 0);
+        let mut i = self.len;
+        // The rest of a partial last word, whose unused bits are clear.
+        if !i.is_multiple_of(64) {
+            let upto = len.min(i - i % 64 + 64);
+            self.words[i / 64] |= mask(i % 64, upto - (i - i % 64));
+            i = upto;
+        }
+        while i + 64 <= len {
+            self.words[i / 64] = u64::MAX;
+            i += 64;
+        }
+        if i < len {
+            self.words[i / 64] = mask(0, len - i);
+        }
+        self.len = len;
+    }
+
+    /// Heap bytes held: the words' capacity.
+    pub fn heap_bytes(&self) -> usize {
+        self.words.capacity() * 8
+    }
+
+    /// The bytes `make_room(bits, len, add)` takes: words for `len + add`
+    /// bits past those held, at least doubling.
+    pub fn room_bytes(bits: Option<&Bitmap>, len: usize, add: usize) -> usize {
+        let cap = bits.map_or(0, |b| b.words.capacity());
+        let need = (len + add).div_ceil(64);
+        if need <= cap {
+            0
+        } else {
+            (need.max(2 * cap) - cap) * 8
+        }
+    }
+
+    /// Room for `add` more bits, so pushing them allocates nothing; with
+    /// no bitmap yet, one over `len` set bits.
+    pub fn make_room(bits: &mut Option<Bitmap>, len: usize, add: usize) {
+        let cap = bits.as_ref().map_or(0, |b| b.words.capacity());
+        let target = cap + Bitmap::room_bytes(bits.as_ref(), len, add) / 8;
+        let b = bits.get_or_insert_with(|| {
+            let mut b = Bitmap {
+                words: Vec::with_capacity(target),
+                len: 0,
+            };
+            b.extend_set(len);
+            b
+        });
+        b.words.reserve_exact(target - b.words.len());
+    }
+
     /// Empties it, keeping the allocation.
     pub fn clear(&mut self) {
         self.words.clear();
         self.len = 0;
     }
+}
+
+/// Bits `from..to` of a word set (`to` ≤ 64).
+fn mask(from: usize, to: usize) -> u64 {
+    let high = if to == 64 { u64::MAX } else { (1u64 << to) - 1 };
+    high & !((1u64 << from) - 1)
 }

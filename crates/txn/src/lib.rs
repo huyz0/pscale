@@ -11,6 +11,8 @@
 mod engine;
 mod error;
 mod lock;
+mod record;
+mod replica;
 mod ssi;
 mod txn;
 
@@ -18,9 +20,11 @@ use std::time::Duration;
 
 use pscale_clock::Timestamp;
 
-pub use engine::{Commit, Engine, LatestReader, RowLock, Settings};
+pub use engine::{Commit, Current, Engine, Insert, LatestReader, RowLock, Settings, View};
 pub use error::TxnError;
 pub use lock::{LockMode, WaitPolicy};
+pub use record::RecordError;
+pub use replica::{Replica, ReplicaHost};
 
 /// A transaction's id on its leader.
 pub type TxnId = u64;

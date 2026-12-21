@@ -1,6 +1,6 @@
 //! The engine: one per group leader, single-threaded and sans-I/O.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound;
 
 use pscale_bucket::{ApplyError, Memtable};
@@ -9,14 +9,17 @@ use pscale_sim::{Clock, SimTime};
 
 use crate::lock::LockTable;
 use crate::ssi::Ssi;
-use crate::txn::{State, Txn};
-use crate::{BeginOptions, CommitLog, CommitRecord, Isolation, Step, TxnError, TxnId};
+use crate::txn::{State, Txn, WriteSet};
+use crate::{BeginOptions, CommitLog, CommitRecord, Isolation, TxnError, TxnId};
 
 /// The engine's limits, settings of the database or cluster.
 #[derive(Clone, Copy, Debug)]
 pub struct Settings {
     /// `txn.max_write_bytes`: a buffered write set past it fails with `54000`.
     pub max_write_bytes: usize,
+    /// `txn.max_memory_bytes`: past this much committed data, moved rows and buffered writes and
+    /// locks of every transaction together, a write or a lock fails with `53200`.
+    pub max_memory_bytes: usize,
     /// SIREAD state budget for the leader; past it, `53200`.
     pub siread_budget: usize,
     /// The HLC's `max_offset` (OQ-7).
@@ -27,6 +30,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             max_write_bytes: 256 << 20,
+            max_memory_bytes: 4 << 30,
             siread_budget: 64 << 20,
             max_offset: std::time::Duration::from_millis(10),
         }
@@ -58,10 +62,18 @@ pub enum Commit {
     RolledBack,
 }
 
+mod log;
+mod memory;
+mod object;
 mod read;
+mod row;
+mod view;
+mod wait;
 mod write;
 
 pub use read::LatestReader;
+pub use row::{Current, Insert};
+pub use view::View;
 
 struct Now(SimTime);
 
@@ -87,6 +99,14 @@ pub struct Engine {
     /// Readers waiting for a committing writer, by writer.
     read_waits: BTreeMap<TxnId, Vec<TxnId>>,
     woken: Vec<TxnId>,
+    /// Rows moved to another key by commits some open transaction may not have seen.
+    moves: row::Moves,
+    /// Views kept beyond their statement, by snapshot ([`Engine::pin`]).
+    pins: BTreeMap<Timestamp, u32>,
+    /// Transactions whose record is in the log, not yet durable.
+    committing: BTreeSet<TxnId>,
+    /// Bytes every transaction together holds in writes and locks, records in the log included.
+    buffered: usize,
 }
 
 impl Engine {
@@ -107,6 +127,10 @@ impl Engine {
             pending: BTreeMap::new(),
             read_waits: BTreeMap::new(),
             woken: Vec::new(),
+            moves: row::Moves::default(),
+            pins: BTreeMap::new(),
+            committing: BTreeSet::new(),
+            buffered: 0,
         }
     }
 
@@ -125,15 +149,28 @@ impl Engine {
     /// version) is accepted; one older than a key's newest version means the
     /// log is out of order, and is refused.
     pub fn replay(&mut self, record: &CommitRecord) -> Result<(), ApplyError> {
-        self.hlc.raise_floor(record.commit_ts);
+        self.raise_floor(record.commit_ts);
         for (key, value) in &record.writes {
-            match self.memtable.apply(key, record.commit_ts, value.as_deref()) {
-                Ok(()) => {}
-                Err(ApplyError::OutOfOrder { ts, newest }) if ts == newest => {}
-                Err(e) => return Err(e),
-            }
+            self.replay_write(key, record.commit_ts, value.as_deref())?;
         }
         Ok(())
+    }
+
+    pub(crate) fn raise_floor(&mut self, ts: Timestamp) {
+        self.hlc.raise_floor(ts);
+    }
+
+    /// One replayed write: a repeat of the key's newest version is accepted.
+    pub(crate) fn replay_write(
+        &mut self,
+        key: &[u8],
+        ts: Timestamp,
+        value: Option<&[u8]>,
+    ) -> Result<(), ApplyError> {
+        match self.memtable.apply(key, ts, value) {
+            Err(ApplyError::OutOfOrder { ts, newest }) if ts == newest => Ok(()),
+            r => r,
+        }
     }
 
     /// Open transactions, for tests and metrics.
@@ -233,14 +270,22 @@ impl Engine {
         };
         txn.state = State::Failed;
         if let Some((key, _)) = txn.waiting.take() {
-            self.locks.dequeue(&key, id);
+            self.locks.dequeue(&key, id, false, &mut self.woken);
         }
         if let Some(pos) = txn.savepoints.len().checked_sub(1) {
             self.drop_after(id, pos);
         } else {
+            // It reads nothing more: its snapshot holds back no version.
+            txn.snapshot = None;
             self.release_all(id);
+            let txn = self.txns.get_mut(&id).expect("failed above");
+            txn.writes = WriteSet::default();
+            txn.moves.clear();
+            txn.lock_bytes = 0;
+            self.recharge(id);
             self.ssi.abort(id);
             self.ssi.cleanup();
+            self.prune_moves();
         }
         err
     }
@@ -251,11 +296,11 @@ impl Engine {
         };
         let locked = std::mem::take(&mut txn.locked);
         if let Some((key, _)) = txn.waiting.take() {
-            self.locks.dequeue(&key, id);
+            self.locks.dequeue(&key, id, false, &mut self.woken);
         }
         let written: Vec<Box<[u8]>> = txn
             .writes
-            .range(Bound::Unbounded, Bound::Unbounded)
+            .range(Bound::Unbounded, Bound::Unbounded, usize::MAX)
             .map(|(k, _)| Box::from(k))
             .collect();
         for key in &locked {
@@ -293,25 +338,6 @@ impl Engine {
         Ok(())
     }
 
-    /// A committing writer of `key` at or below `ts` that a reader must wait for.
-    fn committing_below(&self, writers: &[TxnId], ts: Timestamp) -> Option<TxnId> {
-        writers
-            .iter()
-            .copied()
-            .find(|w| match self.txns.get(w).map(|t| &t.state) {
-                Some(State::Committing(r)) => r.commit_ts <= ts,
-                _ => false,
-            })
-    }
-
-    fn wait_for_commit(&mut self, id: TxnId, writer: TxnId) -> Step<()> {
-        let readers = self.read_waits.entry(writer).or_default();
-        if !readers.contains(&id) {
-            readers.push(id);
-        }
-        Step::Wait(writer)
-    }
-
     /// `ROLLBACK`: ends the transaction and releases what it holds.
     pub fn rollback(&mut self, id: TxnId) -> Result<(), TxnError> {
         match self.txns.get(&id).map(|t| &t.state) {
@@ -320,8 +346,9 @@ impl Engine {
         }
         self.release_all(id);
         self.ssi.abort(id);
-        self.txns.remove(&id);
+        self.remove(id);
         self.ssi.cleanup();
+        self.prune_moves();
         Ok(())
     }
 
@@ -347,8 +374,9 @@ impl Engine {
         let txn = self.txns.get_mut(&id).expect("active");
         if txn.writes.is_empty() {
             self.release_all(id);
-            self.txns.remove(&id);
+            self.remove(id);
             self.ssi.cleanup();
+            self.prune_moves();
             return Ok(Commit::Done(commit_ts));
         }
         let writes = std::mem::take(&mut txn.writes).into_writes();
@@ -365,17 +393,20 @@ impl Engine {
         };
         log.append(&record);
         self.txns.get_mut(&id).expect("active").state = State::Committing(record);
+        self.committing.insert(id);
         Ok(Commit::Pending(commit_ts))
     }
 
     /// The log holds `id`'s record durably: apply it and release its locks.
     pub fn on_durable(&mut self, id: TxnId) {
-        let Some(txn) = self.txns.remove(&id) else {
+        if !self.committing.contains(&id) {
+            return;
+        }
+        let Some(txn) = self.remove(id) else {
             return;
         };
         let State::Committing(record) = txn.state else {
-            self.txns.insert(id, txn);
-            return;
+            unreachable!("it is committing")
         };
         for (key, value) in &record.writes {
             self.memtable
@@ -383,6 +414,7 @@ impl Engine {
                 .expect("one leader issues increasing commit timestamps");
             self.unpend(key, id);
         }
+        self.record_moves(txn.moves, record.commit_ts);
         for key in &txn.locked {
             self.locks.release(key, id, None, &mut self.woken);
         }
@@ -390,29 +422,6 @@ impl Engine {
             self.woken.extend(readers);
         }
         self.ssi.cleanup();
-    }
-
-    /// Called when a waiter's `deadlock_timeout` expires: if its wait closes
-    /// a cycle, it fails with `40P01`, as the waiter does in Postgres.
-    pub fn check_deadlock(&mut self, id: TxnId) -> Result<(), TxnError> {
-        let Some((key, mode)) = self.txns.get(&id).and_then(|t| t.waiting.clone()) else {
-            return Ok(());
-        };
-        let mut stack: Vec<TxnId> = self.locks.blockers(&key, id, mode).collect();
-        let mut seen: Vec<TxnId> = Vec::new();
-        while let Some(t) = stack.pop() {
-            if t == id {
-                return Err(self.fail(id, TxnError::Deadlock));
-            }
-            if seen.contains(&t) {
-                continue;
-            }
-            seen.push(t);
-            if let Some((k, m)) = self.txns.get(&t).and_then(|x| x.waiting.as_ref()) {
-                stack.extend(self.locks.blockers(k, t, *m));
-            }
-        }
-        Ok(())
     }
 }
 

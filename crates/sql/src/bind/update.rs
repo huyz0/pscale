@@ -125,7 +125,7 @@ impl Binder<'_> {
             .iter()
             .map(|c| self.new_col(&alias, &c.name.clone()))
             .collect();
-        self.scope().items = vec![Self::table_item(&table, &row, &alias, unaliased)];
+        self.scope().items[0] = Self::table_item(&table, &row, &alias, unaliased);
         let returning = self.returning(&s.returning_list)?;
         self.scopes.pop();
         Ok(Statement::Update {

@@ -26,6 +26,8 @@ use crate::bind::{Bound, OutputColumn, Statement};
 use crate::error::{SqlError, SqlResult};
 use crate::ir::{ColId, Expr, Rel};
 
+pub use build::table_ref;
+pub(crate) use generic::literals;
 pub use generic::{Generic, Slot, plan_generic};
 pub use lower::from_exec;
 

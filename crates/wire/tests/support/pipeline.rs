@@ -83,9 +83,9 @@ pub fn conversations(v: &mut Vec<(&'static str, Vec<Act>)>) {
     }
     v.push(("libpq_insert", c));
 
-    // A cursor fetched through the extended protocol, then closed twice.
-    // Describing the FETCH statement once its cursor is gone crashes
-    // Postgres 17.9, so `tests/connection.rs` pins what the wire does.
+    // A cursor fetched through the extended protocol, then closed twice;
+    // its FETCH statement described once it is gone (Postgres 17.9 crashed
+    // here, 17.12 answers 34000 after the parameters).
     let mut c = login();
     c.extend([
         q("BEGIN"),
@@ -101,6 +101,9 @@ pub fn conversations(v: &mut Vec<(&'static str, Vec<Act>)>) {
         q("FETCH 1 FROM cursor_two"),
         ready(1),
         q("CLOSE cursor_two"),
+        ready(1),
+        describe(b'S', "f"),
+        sync(),
         ready(1),
         q("ROLLBACK"),
         ready(1),

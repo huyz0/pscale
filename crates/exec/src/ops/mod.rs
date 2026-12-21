@@ -15,21 +15,24 @@ mod limit;
 mod order;
 mod prefix;
 mod query;
+mod scan;
 mod sort;
 
 use crate::batch::{BATCH_ROWS, Batch};
 use crate::error::{ExecError, Result};
 use crate::expr::Expr;
+use crate::interrupt::Interrupt;
 use crate::memory::MemoryBudget;
-use crate::plan::{PhysicalPlan, TableRef};
+use crate::plan::{IndexRef, JoinKind, PhysicalPlan, TableRef};
 use crate::scalar::eval::Env;
 use crate::types::{Datum, Field};
 
 pub use agg::HashAggregate;
-pub use basic::{Filter, Project, SeqScan, ValuesOp};
+pub use basic::{Filter, Project, ValuesOp};
 pub use join::Join;
 pub use limit::Limit;
-pub use query::run_query;
+pub use query::{Run, Settings, run_query};
+pub use scan::{Access, Scan};
 pub use sort::Sort;
 
 /// A cursor over a table's row values, in key order.
@@ -38,38 +41,75 @@ pub trait RowCursor {
     fn next_row(&mut self) -> Result<Option<&[u8]>>;
 }
 
-/// Where scans read rows: the storage layer's view of each table at the
-/// query's snapshot.
-pub trait TableSource {
-    /// A cursor over every row of `table`.
-    fn scan<'s>(&'s self, table: &TableRef) -> Result<Box<dyn RowCursor + 's>>;
+/// One end of a key range: values for a prefix of the index's columns, of
+/// the columns' types and none null, and whether keys that begin with them
+/// are in the range.
+#[derive(Clone, Copy, Debug)]
+pub struct KeyEnd<'a> {
+    /// The prefix.
+    pub values: &'a [Datum],
+    /// Whether keys equal to the prefix are in the range.
+    pub inclusive: bool,
 }
 
-/// What every operator reads while running: parameters, init values and
-/// the table source.
+/// Where scans read rows: the storage layer's view of each table at the
+/// query's snapshot. A cursor owns what it reads, so a query suspended
+/// between batches borrows nothing.
+pub trait TableSource {
+    /// A cursor over every row of `table`.
+    fn scan(&self, table: &TableRef) -> Result<Box<dyn RowCursor + Send>>;
+
+    /// The row of `table` whose whole primary key is `key` (no value null),
+    /// written over `row`; false if there is none.
+    fn get(&self, table: &TableRef, key: &[Datum], row: &mut Vec<u8>) -> Result<bool>;
+
+    /// A cursor over the rows of `table` between `lo` and `hi` of `index`,
+    /// in the index's order. A row with a null in one of the columns an end
+    /// gives a value for is in no range, as `NULL < x` is not true.
+    fn range(
+        &self,
+        table: &TableRef,
+        index: &IndexRef,
+        lo: Option<KeyEnd<'_>>,
+        hi: Option<KeyEnd<'_>>,
+    ) -> Result<Box<dyn RowCursor + Send>>;
+}
+
+/// What every operator reads while running: parameters, init values, the
+/// table source and whether to stop.
 pub struct Context<'a> {
     /// Parameters and init values for expressions.
     pub env: Env<'a>,
     /// Table rows.
     pub source: &'a dyn TableSource,
+    /// Asked between batches; a query nobody can interrupt has none.
+    pub interrupt: Option<&'a Interrupt>,
 }
 
-/// A running operator over a context that lives for `'q`.
-pub trait Operator<'q> {
+impl Context<'_> {
+    /// Fails if the query was asked to stop.
+    fn check(&self) -> Result<()> {
+        self.interrupt.map_or(Ok(()), Interrupt::check)
+    }
+}
+
+/// A running operator. It borrows nothing between calls, so a query can
+/// be suspended and resumed, on another thread too.
+pub trait Operator {
     /// The output columns.
     fn schema(&self) -> &[Field];
     /// Fills `out` with the next batch and returns true, or returns false
     /// when done. `out` is the caller's: an operator overwrites all of it
     /// and reuses its buffers, so a pipeline allocates nothing per batch
     /// once warm. A batch may have no live rows.
-    fn next(&mut self, cx: &Context<'q>, out: &mut Batch) -> Result<bool>;
+    fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool>;
 }
 
 /// An operator tree ready to run.
-pub type BoxedOp<'q> = Box<dyn Operator<'q> + 'q>;
+pub type BoxedOp = Box<dyn Operator + Send>;
 
 /// Builds `plan` into operators that keep rows against `budget`.
-pub fn build<'q>(plan: &PhysicalPlan, budget: &MemoryBudget) -> Result<BoxedOp<'q>> {
+pub fn build(plan: &PhysicalPlan, budget: &MemoryBudget) -> Result<BoxedOp> {
     check(plan)?;
     build_node(plan, budget)
 }
@@ -86,6 +126,8 @@ fn check(plan: &PhysicalPlan) -> Result<()> {
     match plan {
         PhysicalPlan::Values { .. }
         | PhysicalPlan::SeqScan { .. }
+        | PhysicalPlan::IndexScan { .. }
+        | PhysicalPlan::PkGet { .. }
         | PhysicalPlan::Filter { .. }
         | PhysicalPlan::Project { .. }
         | PhysicalPlan::Sort { .. }
@@ -103,7 +145,9 @@ fn check(plan: &PhysicalPlan) -> Result<()> {
     for e in plan.exprs() {
         check_expr(e)?;
     }
-    if let PhysicalPlan::SeqScan { table, .. } = plan
+    if let PhysicalPlan::SeqScan { table, .. }
+    | PhysicalPlan::IndexScan { table, .. }
+    | PhysicalPlan::PkGet { table, .. } = plan
         && let Some(f) = table.columns.iter().find(|f| !f.ty.kind.is_executed())
     {
         return Err(ExecError::unsupported(format!(
@@ -136,11 +180,6 @@ fn check_expr(e: &Expr) -> Result<()> {
 
 fn node_name(p: &PhysicalPlan) -> &'static str {
     match p {
-        PhysicalPlan::IndexScan { .. } => "IndexScan",
-        PhysicalPlan::PkGet { .. } => "PkGet",
-        PhysicalPlan::HashAggregate { .. } => "HashAggregate",
-        PhysicalPlan::HashJoin { .. } => "HashJoin",
-        PhysicalPlan::NestedLoopJoin { .. } => "NestedLoopJoin",
         PhysicalPlan::Insert { .. } => "Insert",
         PhysicalPlan::Update { .. } => "Update",
         PhysicalPlan::Delete { .. } => "Delete",
@@ -148,7 +187,66 @@ fn node_name(p: &PhysicalPlan) -> &'static str {
     }
 }
 
-fn build_node<'q>(plan: &PhysicalPlan, budget: &MemoryBudget) -> Result<BoxedOp<'q>> {
+/// A join. Of an inner or semi join's condition, the conjuncts over no
+/// column gate the join, tested once before either side is read, as
+/// Postgres's planner makes them a gating `Result` (`create_gating_plan`);
+/// an outer or anti join keeps them, as every left row is still emitted.
+fn join(
+    left: &PhysicalPlan,
+    right: &PhysicalPlan,
+    kind: JoinKind,
+    keys: Vec<(Expr, Expr)>,
+    cond: &Option<Expr>,
+    schema: Vec<Field>,
+    budget: &MemoryBudget,
+) -> Result<BoxedOp> {
+    let (gate, cond) = match cond.clone() {
+        Some(c) if matches!(kind, JoinKind::Inner | JoinKind::Semi) => gate::split(c),
+        c => (Vec::new(), c),
+    };
+    let j: BoxedOp = Box::new(Join::new(
+        build_node(left, budget)?,
+        build_node(right, budget)?,
+        kind,
+        keys,
+        cond,
+        schema,
+        budget,
+    ));
+    Ok(if gate.is_empty() {
+        j
+    } else {
+        Box::new(Filter::new(j, Expr::And(gate)))
+    })
+}
+
+/// A scan. A pushed-down qual over no column gates it, as a join's does.
+fn scan(
+    table: &TableRef,
+    access: Access,
+    projection: &[usize],
+    filter: &Option<Expr>,
+    schema: Vec<Field>,
+) -> BoxedOp {
+    let (gate, filter) = match filter.clone().map(gate::split) {
+        Some((gate, rows)) => (gate, rows),
+        None => (Vec::new(), None),
+    };
+    let scan = Box::new(Scan::new(
+        table.clone(),
+        access,
+        projection.to_vec(),
+        filter,
+        schema,
+    ));
+    if gate.is_empty() {
+        scan
+    } else {
+        Box::new(Filter::new(scan, Expr::And(gate)))
+    }
+}
+
+fn build_node(plan: &PhysicalPlan, budget: &MemoryBudget) -> Result<BoxedOp> {
     let schema = plan.schema()?;
     Ok(match plan {
         PhysicalPlan::Values { rows, .. } => Box::new(ValuesOp::new(schema, rows.clone())),
@@ -156,53 +254,41 @@ fn build_node<'q>(plan: &PhysicalPlan, budget: &MemoryBudget) -> Result<BoxedOp<
             table,
             projection,
             filter,
+        } => scan(table, Access::All, projection, filter, schema),
+        PhysicalPlan::IndexScan {
+            table,
+            index,
+            lo,
+            hi,
+            projection,
+            filter,
         } => {
-            // A pushed-down qual over no column gates the scan, as above.
-            let (gate, filter) = match filter.clone().map(gate::split) {
-                Some((gate, rows)) => (gate, rows),
-                None => (Vec::new(), None),
+            let access = Access::Range {
+                index: index.clone(),
+                lo: lo.clone(),
+                hi: hi.clone(),
             };
-            let scan = Box::new(SeqScan::new(
-                table.clone(),
-                projection.clone(),
-                filter,
-                schema,
-            ));
-            if gate.is_empty() {
-                scan
-            } else {
-                Box::new(Filter::new(scan, Expr::And(gate)))
-            }
+            scan(table, access, projection, filter, schema)
         }
+        PhysicalPlan::PkGet {
+            table,
+            key,
+            projection,
+            filter,
+        } => scan(table, Access::Key(key.clone()), projection, filter, schema),
         PhysicalPlan::HashJoin {
             left,
             right,
             kind,
             keys,
             residual,
-        } => Box::new(Join::new(
-            build_node(left, budget)?,
-            build_node(right, budget)?,
-            *kind,
-            keys.clone(),
-            residual.clone(),
-            schema,
-            budget,
-        )),
+        } => join(left, right, *kind, keys.clone(), residual, schema, budget)?,
         PhysicalPlan::NestedLoopJoin {
             left,
             right,
             kind,
             predicate,
-        } => Box::new(Join::new(
-            build_node(left, budget)?,
-            build_node(right, budget)?,
-            *kind,
-            Vec::new(),
-            predicate.clone(),
-            schema,
-            budget,
-        )),
+        } => join(left, right, *kind, Vec::new(), predicate, schema, budget)?,
         PhysicalPlan::Filter { input, predicate } => {
             Box::new(Filter::new(build_node(input, budget)?, predicate.clone()))
         }
@@ -287,7 +373,7 @@ fn const_count(e: Option<&Expr>) -> Option<Option<u64>> {
 
 /// Runs `op` to the end and returns every live row, for tests and the
 /// oracle.
-pub fn collect<'q>(op: &mut dyn Operator<'q>, cx: &Context<'q>) -> Result<Vec<Vec<Datum>>> {
+pub fn collect(op: &mut dyn Operator, cx: &Context<'_>) -> Result<Vec<Vec<Datum>>> {
     let mut rows = Vec::new();
     let mut b = Batch::empty();
     while op.next(cx, &mut b)? {

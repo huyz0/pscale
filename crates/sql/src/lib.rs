@@ -14,6 +14,7 @@ mod pgcat;
 pub mod plan;
 pub(crate) mod resolve;
 pub mod types;
+pub mod utility;
 
 pub use catalog::{Catalog, ColumnDef, ColumnStats, IndexDef, MemCatalog, TableDef};
 pub use error::{SqlError, SqlResult, SqlState};

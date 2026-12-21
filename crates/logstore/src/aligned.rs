@@ -4,9 +4,9 @@
 
 use crate::format::BLOCK;
 
-/// See the module docs.
+/// A byte buffer whose contents start on a 4 KiB boundary (see the module docs).
 #[derive(Debug, Default)]
-pub(crate) struct AlignedBuf {
+pub struct AlignedBuf {
     raw: Vec<u8>,
     start: usize,
 }
@@ -15,6 +15,11 @@ impl AlignedBuf {
     /// The vector to append to; its bytes before the current contents are not data.
     pub fn vec(&mut self) -> &mut Vec<u8> {
         &mut self.raw
+    }
+
+    /// Whether nothing was appended since the last clear.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
     }
 
     /// The bytes appended since the last clear.
@@ -78,6 +83,6 @@ mod tests {
             assert!(d[..10_000].iter().enumerate().all(|(i, &v)| v == i as u8));
         }
         b.clear();
-        assert_eq!(b.len(), 0);
+        assert!(b.is_empty());
     }
 }
