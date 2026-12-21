@@ -681,3 +681,7 @@ select a from t where row(a) in (select x, z from u)
 select a from t where a in (select x, z from u)
 --# describe
 select a from t where a in (select from u)
+--# describe
+insert into w overriding user value values (1)
+--# describe
+insert into w overriding system value values (1)

@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "012e56701a054f466402edafe5d4bb1181296963262f3e4a6febc12be739494d", "cases": [
+{"server_version": 170012, "corpus_sha256": "821752b63be09242ea5d083465758c9899996b1810698c3c7ca61845657e33c8", "cases": [
 {"mode": "describe", "sql": "select nope from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
 {"mode": "describe", "sql": "select t.nope from t", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 8}},
 {"mode": "describe", "sql": "select a from nope", "error": {"code": "42P01", "message": "relation \"nope\" does not exist", "position": 15}},
@@ -335,5 +335,7 @@
 {"mode": "describe", "sql": "select a from t where (a, b) in (select x from u)", "error": {"code": "42601", "message": "subquery has too few columns", "position": 30}},
 {"mode": "describe", "sql": "select a from t where row(a) in (select x, z from u)", "error": {"code": "42601", "message": "subquery has too many columns", "position": 30}},
 {"mode": "describe", "sql": "select a from t where a in (select x, z from u)", "error": {"code": "42601", "message": "subquery has too many columns", "position": 25}},
-{"mode": "describe", "sql": "select a from t where a in (select from u)", "error": {"code": "42601", "message": "subquery has too few columns", "position": 25}}
+{"mode": "describe", "sql": "select a from t where a in (select from u)", "error": {"code": "42601", "message": "subquery has too few columns", "position": 25}},
+{"mode": "describe", "sql": "insert into w overriding user value values (1)", "describe": {"columns": [], "params": []}},
+{"mode": "describe", "sql": "insert into w overriding system value values (1)", "describe": {"columns": [], "params": []}}
 ]}
