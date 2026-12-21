@@ -1,0 +1,1313 @@
+# Recorded from Postgres 17 by crates/exec/tests/scalar_oracle.rs (PSCALE_RECORD=1).
+SELECT CAST(CAST('0'::text AS smallint) AS text)	0
+SELECT CAST(CAST('-0'::text AS smallint) AS text)	0
+SELECT CAST(CAST('+5'::text AS smallint) AS text)	5
+SELECT CAST(CAST(' 7 '::text AS smallint) AS text)	7
+SELECT CAST(CAST('12a'::text AS smallint) AS text)	ERROR 22P02
+SELECT CAST(CAST(''::text AS smallint) AS text)	ERROR 22P02
+SELECT CAST(CAST('-'::text AS smallint) AS text)	ERROR 22P02
+SELECT CAST(CAST('0x1F'::text AS smallint) AS text)	31
+SELECT CAST(CAST('0X1f'::text AS smallint) AS text)	31
+SELECT CAST(CAST('0o17'::text AS smallint) AS text)	15
+SELECT CAST(CAST('0b101'::text AS smallint) AS text)	5
+SELECT CAST(CAST('0x'::text AS smallint) AS text)	ERROR 22P02
+SELECT CAST(CAST('1_000'::text AS smallint) AS text)	1000
+SELECT CAST(CAST('1__0'::text AS smallint) AS text)	ERROR 22P02
+SELECT CAST(CAST('_1'::text AS smallint) AS text)	ERROR 22P02
+SELECT CAST(CAST('1_'::text AS smallint) AS text)	ERROR 22P02
+SELECT CAST(CAST('0x_1F'::text AS smallint) AS text)	31
+SELECT CAST(CAST('32767'::text AS smallint) AS text)	32767
+SELECT CAST(CAST('32768'::text AS smallint) AS text)	ERROR 22003
+SELECT CAST(CAST('-32768'::text AS smallint) AS text)	-32768
+SELECT CAST(CAST('-32769'::text AS smallint) AS text)	ERROR 22003
+SELECT CAST(CAST('2147483647'::text AS smallint) AS text)	ERROR 22003
+SELECT CAST(CAST('2147483648'::text AS smallint) AS text)	ERROR 22003
+SELECT CAST(CAST('-2147483648'::text AS smallint) AS text)	ERROR 22003
+SELECT CAST(CAST('-2147483649'::text AS smallint) AS text)	ERROR 22003
+SELECT CAST(CAST('9223372036854775807'::text AS smallint) AS text)	ERROR 22003
+SELECT CAST(CAST('9223372036854775808'::text AS smallint) AS text)	ERROR 22003
+SELECT CAST(CAST('-9223372036854775808'::text AS smallint) AS text)	ERROR 22003
+SELECT CAST(CAST('79752.1'::text AS smallint) AS text)	ERROR 22003
+SELECT CAST(CAST('1e3'::text AS smallint) AS text)	ERROR 22P02
+SELECT CAST(CAST(' -12 '::text AS smallint) AS text)	-12
+SELECT CAST(CAST('0'::text AS integer) AS text)	0
+SELECT CAST(CAST('-0'::text AS integer) AS text)	0
+SELECT CAST(CAST('+5'::text AS integer) AS text)	5
+SELECT CAST(CAST(' 7 '::text AS integer) AS text)	7
+SELECT CAST(CAST('12a'::text AS integer) AS text)	ERROR 22P02
+SELECT CAST(CAST(''::text AS integer) AS text)	ERROR 22P02
+SELECT CAST(CAST('-'::text AS integer) AS text)	ERROR 22P02
+SELECT CAST(CAST('0x1F'::text AS integer) AS text)	31
+SELECT CAST(CAST('0X1f'::text AS integer) AS text)	31
+SELECT CAST(CAST('0o17'::text AS integer) AS text)	15
+SELECT CAST(CAST('0b101'::text AS integer) AS text)	5
+SELECT CAST(CAST('0x'::text AS integer) AS text)	ERROR 22P02
+SELECT CAST(CAST('1_000'::text AS integer) AS text)	1000
+SELECT CAST(CAST('1__0'::text AS integer) AS text)	ERROR 22P02
+SELECT CAST(CAST('_1'::text AS integer) AS text)	ERROR 22P02
+SELECT CAST(CAST('1_'::text AS integer) AS text)	ERROR 22P02
+SELECT CAST(CAST('0x_1F'::text AS integer) AS text)	31
+SELECT CAST(CAST('32767'::text AS integer) AS text)	32767
+SELECT CAST(CAST('32768'::text AS integer) AS text)	32768
+SELECT CAST(CAST('-32768'::text AS integer) AS text)	-32768
+SELECT CAST(CAST('-32769'::text AS integer) AS text)	-32769
+SELECT CAST(CAST('2147483647'::text AS integer) AS text)	2147483647
+SELECT CAST(CAST('2147483648'::text AS integer) AS text)	ERROR 22003
+SELECT CAST(CAST('-2147483648'::text AS integer) AS text)	-2147483648
+SELECT CAST(CAST('-2147483649'::text AS integer) AS text)	ERROR 22003
+SELECT CAST(CAST('9223372036854775807'::text AS integer) AS text)	ERROR 22003
+SELECT CAST(CAST('9223372036854775808'::text AS integer) AS text)	ERROR 22003
+SELECT CAST(CAST('-9223372036854775808'::text AS integer) AS text)	ERROR 22003
+SELECT CAST(CAST('79752.1'::text AS integer) AS text)	ERROR 22P02
+SELECT CAST(CAST('1e3'::text AS integer) AS text)	ERROR 22P02
+SELECT CAST(CAST(' -12 '::text AS integer) AS text)	-12
+SELECT CAST(CAST('0'::text AS bigint) AS text)	0
+SELECT CAST(CAST('-0'::text AS bigint) AS text)	0
+SELECT CAST(CAST('+5'::text AS bigint) AS text)	5
+SELECT CAST(CAST(' 7 '::text AS bigint) AS text)	7
+SELECT CAST(CAST('12a'::text AS bigint) AS text)	ERROR 22P02
+SELECT CAST(CAST(''::text AS bigint) AS text)	ERROR 22P02
+SELECT CAST(CAST('-'::text AS bigint) AS text)	ERROR 22P02
+SELECT CAST(CAST('0x1F'::text AS bigint) AS text)	31
+SELECT CAST(CAST('0X1f'::text AS bigint) AS text)	31
+SELECT CAST(CAST('0o17'::text AS bigint) AS text)	15
+SELECT CAST(CAST('0b101'::text AS bigint) AS text)	5
+SELECT CAST(CAST('0x'::text AS bigint) AS text)	ERROR 22P02
+SELECT CAST(CAST('1_000'::text AS bigint) AS text)	1000
+SELECT CAST(CAST('1__0'::text AS bigint) AS text)	ERROR 22P02
+SELECT CAST(CAST('_1'::text AS bigint) AS text)	ERROR 22P02
+SELECT CAST(CAST('1_'::text AS bigint) AS text)	ERROR 22P02
+SELECT CAST(CAST('0x_1F'::text AS bigint) AS text)	31
+SELECT CAST(CAST('32767'::text AS bigint) AS text)	32767
+SELECT CAST(CAST('32768'::text AS bigint) AS text)	32768
+SELECT CAST(CAST('-32768'::text AS bigint) AS text)	-32768
+SELECT CAST(CAST('-32769'::text AS bigint) AS text)	-32769
+SELECT CAST(CAST('2147483647'::text AS bigint) AS text)	2147483647
+SELECT CAST(CAST('2147483648'::text AS bigint) AS text)	2147483648
+SELECT CAST(CAST('-2147483648'::text AS bigint) AS text)	-2147483648
+SELECT CAST(CAST('-2147483649'::text AS bigint) AS text)	-2147483649
+SELECT CAST(CAST('9223372036854775807'::text AS bigint) AS text)	9223372036854775807
+SELECT CAST(CAST('9223372036854775808'::text AS bigint) AS text)	ERROR 22003
+SELECT CAST(CAST('-9223372036854775808'::text AS bigint) AS text)	-9223372036854775808
+SELECT CAST(CAST('79752.1'::text AS bigint) AS text)	ERROR 22P02
+SELECT CAST(CAST('1e3'::text AS bigint) AS text)	ERROR 22P02
+SELECT CAST(CAST(' -12 '::text AS bigint) AS text)	-12
+SELECT CAST(CAST('0'::text AS double precision) AS text)	0
+SELECT CAST(CAST('-0'::text AS double precision) AS text)	-0
+SELECT CAST(CAST('1.5'::text AS double precision) AS text)	1.5
+SELECT CAST(CAST('1e308'::text AS double precision) AS text)	1e+308
+SELECT CAST(CAST('1e309'::text AS double precision) AS text)	ERROR 22003
+SELECT CAST(CAST('-1e309'::text AS double precision) AS text)	ERROR 22003
+SELECT CAST(CAST('1e-320'::text AS double precision) AS text)	1e-320
+SELECT CAST(CAST('1e-400'::text AS double precision) AS text)	ERROR 22003
+SELECT CAST(CAST('NaN'::text AS double precision) AS text)	NaN
+SELECT CAST(CAST('nan'::text AS double precision) AS text)	NaN
+SELECT CAST(CAST('Infinity'::text AS double precision) AS text)	Infinity
+SELECT CAST(CAST('-inf'::text AS double precision) AS text)	-Infinity
+SELECT CAST(CAST('inf'::text AS double precision) AS text)	Infinity
+SELECT CAST(CAST('+Infinity'::text AS double precision) AS text)	Infinity
+SELECT CAST(CAST('1.7976931348623157e308'::text AS double precision) AS text)	1.7976931348623157e+308
+SELECT CAST(CAST('0.1'::text AS double precision) AS text)	0.1
+SELECT CAST(CAST('123456789012345678'::text AS double precision) AS text)	1.2345678901234568e+17
+SELECT CAST(CAST('1e15'::text AS double precision) AS text)	1e+15
+SELECT CAST(CAST('1e14'::text AS double precision) AS text)	100000000000000
+SELECT CAST(CAST('1e-4'::text AS double precision) AS text)	0.0001
+SELECT CAST(CAST('1e-5'::text AS double precision) AS text)	1e-05
+SELECT CAST(CAST(' 3.25 '::text AS double precision) AS text)	3.25
+SELECT CAST(CAST('abc'::text AS double precision) AS text)	ERROR 22P02
+SELECT CAST(CAST('1.0.0'::text AS double precision) AS text)	ERROR 22P02
+SELECT CAST(CAST('.5'::text AS double precision) AS text)	0.5
+SELECT CAST(CAST('5.'::text AS double precision) AS text)	5
+SELECT CAST(CAST('-.5e-3'::text AS double precision) AS text)	-0.0005
+SELECT CAST(CAST('100'::text AS double precision) AS text)	100
+SELECT CAST(CAST('123456789012345'::text AS double precision) AS text)	123456789012345
+SELECT CAST(CAST('1234567890123456'::text AS double precision) AS text)	1.234567890123456e+15
+SELECT CAST(CAST('0.000123'::text AS double precision) AS text)	0.000123
+SELECT CAST(CAST('2.5e-7'::text AS double precision) AS text)	2.5e-07
+SELECT CAST(CAST('68719476735.9921875'::text AS double precision) AS text)	68719476735.99219
+SELECT CAST(CAST('0'::text AS numeric) AS text)	0
+SELECT CAST(CAST('-0'::text AS numeric) AS text)	0
+SELECT CAST(CAST('0.000'::text AS numeric) AS text)	0.000
+SELECT CAST(CAST('1.50'::text AS numeric) AS text)	1.50
+SELECT CAST(CAST('-1.5e3'::text AS numeric) AS text)	-1500
+SELECT CAST(CAST('1e-3'::text AS numeric) AS text)	0.001
+SELECT CAST(CAST('.5'::text AS numeric) AS text)	0.5
+SELECT CAST(CAST('5.'::text AS numeric) AS text)	5
+SELECT CAST(CAST('NaN'::text AS numeric) AS text)	NaN
+SELECT CAST(CAST('nan'::text AS numeric) AS text)	NaN
+SELECT CAST(CAST('Infinity'::text AS numeric) AS text)	Infinity
+SELECT CAST(CAST('-Infinity'::text AS numeric) AS text)	-Infinity
+SELECT CAST(CAST('inf'::text AS numeric) AS text)	Infinity
+SELECT CAST(CAST('abc'::text AS numeric) AS text)	ERROR 22P02
+SELECT CAST(CAST('1e'::text AS numeric) AS text)	ERROR 22P02
+SELECT CAST(CAST('12345678901234567890123456789.123456789'::text AS numeric) AS text)	12345678901234567890123456789.123456789
+SELECT CAST(CAST(' 12.30 '::text AS numeric) AS text)	12.30
+SELECT CAST(CAST('-0.00100'::text AS numeric) AS text)	-0.00100
+SELECT CAST(CAST('99999999999999999999999999999999999999'::text AS numeric) AS text)	99999999999999999999999999999999999999
+SELECT CAST(CAST('1e37'::text AS numeric) AS text)	10000000000000000000000000000000000000
+SELECT CAST(CAST('-7.5E+2'::text AS numeric) AS text)	-750
+SELECT CAST((CAST('0'::text AS numeric) + CAST('0'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('0'::text AS numeric) - CAST('0'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('0'::text AS numeric) * CAST('0'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('0'::text AS numeric) / CAST('0'::text AS numeric)) AS text)	ERROR 22012
+SELECT CAST((CAST('0'::text AS numeric) % CAST('0'::text AS numeric)) AS text)	ERROR 22012
+SELECT CAST((CAST('0'::text AS numeric) + CAST('1'::text AS numeric)) AS text)	1
+SELECT CAST((CAST('0'::text AS numeric) - CAST('1'::text AS numeric)) AS text)	-1
+SELECT CAST((CAST('0'::text AS numeric) * CAST('1'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('0'::text AS numeric) / CAST('1'::text AS numeric)) AS text)	0.00000000000000000000
+SELECT CAST((CAST('0'::text AS numeric) % CAST('1'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('0'::text AS numeric) + CAST('-1'::text AS numeric)) AS text)	-1
+SELECT CAST((CAST('0'::text AS numeric) - CAST('-1'::text AS numeric)) AS text)	1
+SELECT CAST((CAST('0'::text AS numeric) * CAST('-1'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('0'::text AS numeric) / CAST('-1'::text AS numeric)) AS text)	0.00000000000000000000
+SELECT CAST((CAST('0'::text AS numeric) % CAST('-1'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('0'::text AS numeric) + CAST('3'::text AS numeric)) AS text)	3
+SELECT CAST((CAST('0'::text AS numeric) - CAST('3'::text AS numeric)) AS text)	-3
+SELECT CAST((CAST('0'::text AS numeric) * CAST('3'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('0'::text AS numeric) / CAST('3'::text AS numeric)) AS text)	0.00000000000000000000
+SELECT CAST((CAST('0'::text AS numeric) % CAST('3'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('0'::text AS numeric) + CAST('7'::text AS numeric)) AS text)	7
+SELECT CAST((CAST('0'::text AS numeric) - CAST('7'::text AS numeric)) AS text)	-7
+SELECT CAST((CAST('0'::text AS numeric) * CAST('7'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('0'::text AS numeric) / CAST('7'::text AS numeric)) AS text)	0.00000000000000000000
+SELECT CAST((CAST('0'::text AS numeric) % CAST('7'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('0'::text AS numeric) + CAST('0.1'::text AS numeric)) AS text)	0.1
+SELECT CAST((CAST('0'::text AS numeric) - CAST('0.1'::text AS numeric)) AS text)	-0.1
+SELECT CAST((CAST('0'::text AS numeric) * CAST('0.1'::text AS numeric)) AS text)	0.0
+SELECT CAST((CAST('0'::text AS numeric) / CAST('0.1'::text AS numeric)) AS text)	0.0000000000000000
+SELECT CAST((CAST('0'::text AS numeric) % CAST('0.1'::text AS numeric)) AS text)	0.0
+SELECT CAST((CAST('0'::text AS numeric) + CAST('2.50'::text AS numeric)) AS text)	2.50
+SELECT CAST((CAST('0'::text AS numeric) - CAST('2.50'::text AS numeric)) AS text)	-2.50
+SELECT CAST((CAST('0'::text AS numeric) * CAST('2.50'::text AS numeric)) AS text)	0.00
+SELECT CAST((CAST('0'::text AS numeric) / CAST('2.50'::text AS numeric)) AS text)	0.00000000000000000000
+SELECT CAST((CAST('0'::text AS numeric) % CAST('2.50'::text AS numeric)) AS text)	0.00
+SELECT CAST((CAST('0'::text AS numeric) + CAST('-12.345'::text AS numeric)) AS text)	-12.345
+SELECT CAST((CAST('0'::text AS numeric) - CAST('-12.345'::text AS numeric)) AS text)	12.345
+SELECT CAST((CAST('0'::text AS numeric) * CAST('-12.345'::text AS numeric)) AS text)	0.000
+SELECT CAST((CAST('0'::text AS numeric) / CAST('-12.345'::text AS numeric)) AS text)	0.00000000000000000000
+SELECT CAST((CAST('0'::text AS numeric) % CAST('-12.345'::text AS numeric)) AS text)	0.000
+SELECT CAST((CAST('0'::text AS numeric) + CAST('1e10'::text AS numeric)) AS text)	10000000000
+SELECT CAST((CAST('0'::text AS numeric) - CAST('1e10'::text AS numeric)) AS text)	-10000000000
+SELECT CAST((CAST('0'::text AS numeric) * CAST('1e10'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('0'::text AS numeric) / CAST('1e10'::text AS numeric)) AS text)	0.0000000000000000000000000000
+SELECT CAST((CAST('0'::text AS numeric) % CAST('1e10'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('0'::text AS numeric) + CAST('123456789.123456789'::text AS numeric)) AS text)	123456789.123456789
+SELECT CAST((CAST('0'::text AS numeric) - CAST('123456789.123456789'::text AS numeric)) AS text)	-123456789.123456789
+SELECT CAST((CAST('0'::text AS numeric) * CAST('123456789.123456789'::text AS numeric)) AS text)	0.000000000
+SELECT CAST((CAST('0'::text AS numeric) / CAST('123456789.123456789'::text AS numeric)) AS text)	0.0000000000000000000000000000
+SELECT CAST((CAST('0'::text AS numeric) % CAST('123456789.123456789'::text AS numeric)) AS text)	0.000000000
+SELECT CAST((CAST('0'::text AS numeric) + CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('0'::text AS numeric) - CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('0'::text AS numeric) * CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('0'::text AS numeric) / CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('0'::text AS numeric) % CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('0'::text AS numeric) + CAST('Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('0'::text AS numeric) - CAST('Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('0'::text AS numeric) * CAST('Infinity'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('0'::text AS numeric) / CAST('Infinity'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('0'::text AS numeric) % CAST('Infinity'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('0'::text AS numeric) + CAST('-Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('0'::text AS numeric) - CAST('-Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('0'::text AS numeric) * CAST('-Infinity'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('0'::text AS numeric) / CAST('-Infinity'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('0'::text AS numeric) % CAST('-Infinity'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('1'::text AS numeric) + CAST('0'::text AS numeric)) AS text)	1
+SELECT CAST((CAST('1'::text AS numeric) - CAST('0'::text AS numeric)) AS text)	1
+SELECT CAST((CAST('1'::text AS numeric) * CAST('0'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('1'::text AS numeric) / CAST('0'::text AS numeric)) AS text)	ERROR 22012
+SELECT CAST((CAST('1'::text AS numeric) % CAST('0'::text AS numeric)) AS text)	ERROR 22012
+SELECT CAST((CAST('1'::text AS numeric) + CAST('1'::text AS numeric)) AS text)	2
+SELECT CAST((CAST('1'::text AS numeric) - CAST('1'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('1'::text AS numeric) * CAST('1'::text AS numeric)) AS text)	1
+SELECT CAST((CAST('1'::text AS numeric) / CAST('1'::text AS numeric)) AS text)	1.00000000000000000000
+SELECT CAST((CAST('1'::text AS numeric) % CAST('1'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('1'::text AS numeric) + CAST('-1'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('1'::text AS numeric) - CAST('-1'::text AS numeric)) AS text)	2
+SELECT CAST((CAST('1'::text AS numeric) * CAST('-1'::text AS numeric)) AS text)	-1
+SELECT CAST((CAST('1'::text AS numeric) / CAST('-1'::text AS numeric)) AS text)	-1.00000000000000000000
+SELECT CAST((CAST('1'::text AS numeric) % CAST('-1'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('1'::text AS numeric) + CAST('3'::text AS numeric)) AS text)	4
+SELECT CAST((CAST('1'::text AS numeric) - CAST('3'::text AS numeric)) AS text)	-2
+SELECT CAST((CAST('1'::text AS numeric) * CAST('3'::text AS numeric)) AS text)	3
+SELECT CAST((CAST('1'::text AS numeric) / CAST('3'::text AS numeric)) AS text)	0.33333333333333333333
+SELECT CAST((CAST('1'::text AS numeric) % CAST('3'::text AS numeric)) AS text)	1
+SELECT CAST((CAST('1'::text AS numeric) + CAST('7'::text AS numeric)) AS text)	8
+SELECT CAST((CAST('1'::text AS numeric) - CAST('7'::text AS numeric)) AS text)	-6
+SELECT CAST((CAST('1'::text AS numeric) * CAST('7'::text AS numeric)) AS text)	7
+SELECT CAST((CAST('1'::text AS numeric) / CAST('7'::text AS numeric)) AS text)	0.14285714285714285714
+SELECT CAST((CAST('1'::text AS numeric) % CAST('7'::text AS numeric)) AS text)	1
+SELECT CAST((CAST('1'::text AS numeric) + CAST('0.1'::text AS numeric)) AS text)	1.1
+SELECT CAST((CAST('1'::text AS numeric) - CAST('0.1'::text AS numeric)) AS text)	0.9
+SELECT CAST((CAST('1'::text AS numeric) * CAST('0.1'::text AS numeric)) AS text)	0.1
+SELECT CAST((CAST('1'::text AS numeric) / CAST('0.1'::text AS numeric)) AS text)	10.0000000000000000
+SELECT CAST((CAST('1'::text AS numeric) % CAST('0.1'::text AS numeric)) AS text)	0.0
+SELECT CAST((CAST('1'::text AS numeric) + CAST('2.50'::text AS numeric)) AS text)	3.50
+SELECT CAST((CAST('1'::text AS numeric) - CAST('2.50'::text AS numeric)) AS text)	-1.50
+SELECT CAST((CAST('1'::text AS numeric) * CAST('2.50'::text AS numeric)) AS text)	2.50
+SELECT CAST((CAST('1'::text AS numeric) / CAST('2.50'::text AS numeric)) AS text)	0.40000000000000000000
+SELECT CAST((CAST('1'::text AS numeric) % CAST('2.50'::text AS numeric)) AS text)	1.00
+SELECT CAST((CAST('1'::text AS numeric) + CAST('-12.345'::text AS numeric)) AS text)	-11.345
+SELECT CAST((CAST('1'::text AS numeric) - CAST('-12.345'::text AS numeric)) AS text)	13.345
+SELECT CAST((CAST('1'::text AS numeric) * CAST('-12.345'::text AS numeric)) AS text)	-12.345
+SELECT CAST((CAST('1'::text AS numeric) / CAST('-12.345'::text AS numeric)) AS text)	-0.08100445524503847712
+SELECT CAST((CAST('1'::text AS numeric) % CAST('-12.345'::text AS numeric)) AS text)	1.000
+SELECT CAST((CAST('1'::text AS numeric) + CAST('1e10'::text AS numeric)) AS text)	10000000001
+SELECT CAST((CAST('1'::text AS numeric) - CAST('1e10'::text AS numeric)) AS text)	-9999999999
+SELECT CAST((CAST('1'::text AS numeric) * CAST('1e10'::text AS numeric)) AS text)	10000000000
+SELECT CAST((CAST('1'::text AS numeric) / CAST('1e10'::text AS numeric)) AS text)	0.0000000001000000000000000000
+SELECT CAST((CAST('1'::text AS numeric) % CAST('1e10'::text AS numeric)) AS text)	1
+SELECT CAST((CAST('1'::text AS numeric) + CAST('123456789.123456789'::text AS numeric)) AS text)	123456790.123456789
+SELECT CAST((CAST('1'::text AS numeric) - CAST('123456789.123456789'::text AS numeric)) AS text)	-123456788.123456789
+SELECT CAST((CAST('1'::text AS numeric) * CAST('123456789.123456789'::text AS numeric)) AS text)	123456789.123456789
+SELECT CAST((CAST('1'::text AS numeric) / CAST('123456789.123456789'::text AS numeric)) AS text)	0.0000000081000000656100006052
+SELECT CAST((CAST('1'::text AS numeric) % CAST('123456789.123456789'::text AS numeric)) AS text)	1.000000000
+SELECT CAST((CAST('1'::text AS numeric) + CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('1'::text AS numeric) - CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('1'::text AS numeric) * CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('1'::text AS numeric) / CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('1'::text AS numeric) % CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('1'::text AS numeric) + CAST('Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('1'::text AS numeric) - CAST('Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('1'::text AS numeric) * CAST('Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('1'::text AS numeric) / CAST('Infinity'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('1'::text AS numeric) % CAST('Infinity'::text AS numeric)) AS text)	1
+SELECT CAST((CAST('1'::text AS numeric) + CAST('-Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('1'::text AS numeric) - CAST('-Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('1'::text AS numeric) * CAST('-Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('1'::text AS numeric) / CAST('-Infinity'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('1'::text AS numeric) % CAST('-Infinity'::text AS numeric)) AS text)	1
+SELECT CAST((CAST('-1'::text AS numeric) + CAST('0'::text AS numeric)) AS text)	-1
+SELECT CAST((CAST('-1'::text AS numeric) - CAST('0'::text AS numeric)) AS text)	-1
+SELECT CAST((CAST('-1'::text AS numeric) * CAST('0'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('-1'::text AS numeric) / CAST('0'::text AS numeric)) AS text)	ERROR 22012
+SELECT CAST((CAST('-1'::text AS numeric) % CAST('0'::text AS numeric)) AS text)	ERROR 22012
+SELECT CAST((CAST('-1'::text AS numeric) + CAST('1'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('-1'::text AS numeric) - CAST('1'::text AS numeric)) AS text)	-2
+SELECT CAST((CAST('-1'::text AS numeric) * CAST('1'::text AS numeric)) AS text)	-1
+SELECT CAST((CAST('-1'::text AS numeric) / CAST('1'::text AS numeric)) AS text)	-1.00000000000000000000
+SELECT CAST((CAST('-1'::text AS numeric) % CAST('1'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('-1'::text AS numeric) + CAST('-1'::text AS numeric)) AS text)	-2
+SELECT CAST((CAST('-1'::text AS numeric) - CAST('-1'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('-1'::text AS numeric) * CAST('-1'::text AS numeric)) AS text)	1
+SELECT CAST((CAST('-1'::text AS numeric) / CAST('-1'::text AS numeric)) AS text)	1.00000000000000000000
+SELECT CAST((CAST('-1'::text AS numeric) % CAST('-1'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('-1'::text AS numeric) + CAST('3'::text AS numeric)) AS text)	2
+SELECT CAST((CAST('-1'::text AS numeric) - CAST('3'::text AS numeric)) AS text)	-4
+SELECT CAST((CAST('-1'::text AS numeric) * CAST('3'::text AS numeric)) AS text)	-3
+SELECT CAST((CAST('-1'::text AS numeric) / CAST('3'::text AS numeric)) AS text)	-0.33333333333333333333
+SELECT CAST((CAST('-1'::text AS numeric) % CAST('3'::text AS numeric)) AS text)	-1
+SELECT CAST((CAST('-1'::text AS numeric) + CAST('7'::text AS numeric)) AS text)	6
+SELECT CAST((CAST('-1'::text AS numeric) - CAST('7'::text AS numeric)) AS text)	-8
+SELECT CAST((CAST('-1'::text AS numeric) * CAST('7'::text AS numeric)) AS text)	-7
+SELECT CAST((CAST('-1'::text AS numeric) / CAST('7'::text AS numeric)) AS text)	-0.14285714285714285714
+SELECT CAST((CAST('-1'::text AS numeric) % CAST('7'::text AS numeric)) AS text)	-1
+SELECT CAST((CAST('-1'::text AS numeric) + CAST('0.1'::text AS numeric)) AS text)	-0.9
+SELECT CAST((CAST('-1'::text AS numeric) - CAST('0.1'::text AS numeric)) AS text)	-1.1
+SELECT CAST((CAST('-1'::text AS numeric) * CAST('0.1'::text AS numeric)) AS text)	-0.1
+SELECT CAST((CAST('-1'::text AS numeric) / CAST('0.1'::text AS numeric)) AS text)	-10.0000000000000000
+SELECT CAST((CAST('-1'::text AS numeric) % CAST('0.1'::text AS numeric)) AS text)	0.0
+SELECT CAST((CAST('-1'::text AS numeric) + CAST('2.50'::text AS numeric)) AS text)	1.50
+SELECT CAST((CAST('-1'::text AS numeric) - CAST('2.50'::text AS numeric)) AS text)	-3.50
+SELECT CAST((CAST('-1'::text AS numeric) * CAST('2.50'::text AS numeric)) AS text)	-2.50
+SELECT CAST((CAST('-1'::text AS numeric) / CAST('2.50'::text AS numeric)) AS text)	-0.40000000000000000000
+SELECT CAST((CAST('-1'::text AS numeric) % CAST('2.50'::text AS numeric)) AS text)	-1.00
+SELECT CAST((CAST('-1'::text AS numeric) + CAST('-12.345'::text AS numeric)) AS text)	-13.345
+SELECT CAST((CAST('-1'::text AS numeric) - CAST('-12.345'::text AS numeric)) AS text)	11.345
+SELECT CAST((CAST('-1'::text AS numeric) * CAST('-12.345'::text AS numeric)) AS text)	12.345
+SELECT CAST((CAST('-1'::text AS numeric) / CAST('-12.345'::text AS numeric)) AS text)	0.08100445524503847712
+SELECT CAST((CAST('-1'::text AS numeric) % CAST('-12.345'::text AS numeric)) AS text)	-1.000
+SELECT CAST((CAST('-1'::text AS numeric) + CAST('1e10'::text AS numeric)) AS text)	9999999999
+SELECT CAST((CAST('-1'::text AS numeric) - CAST('1e10'::text AS numeric)) AS text)	-10000000001
+SELECT CAST((CAST('-1'::text AS numeric) * CAST('1e10'::text AS numeric)) AS text)	-10000000000
+SELECT CAST((CAST('-1'::text AS numeric) / CAST('1e10'::text AS numeric)) AS text)	-0.0000000001000000000000000000
+SELECT CAST((CAST('-1'::text AS numeric) % CAST('1e10'::text AS numeric)) AS text)	-1
+SELECT CAST((CAST('-1'::text AS numeric) + CAST('123456789.123456789'::text AS numeric)) AS text)	123456788.123456789
+SELECT CAST((CAST('-1'::text AS numeric) - CAST('123456789.123456789'::text AS numeric)) AS text)	-123456790.123456789
+SELECT CAST((CAST('-1'::text AS numeric) * CAST('123456789.123456789'::text AS numeric)) AS text)	-123456789.123456789
+SELECT CAST((CAST('-1'::text AS numeric) / CAST('123456789.123456789'::text AS numeric)) AS text)	-0.0000000081000000656100006052
+SELECT CAST((CAST('-1'::text AS numeric) % CAST('123456789.123456789'::text AS numeric)) AS text)	-1.000000000
+SELECT CAST((CAST('-1'::text AS numeric) + CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-1'::text AS numeric) - CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-1'::text AS numeric) * CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-1'::text AS numeric) / CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-1'::text AS numeric) % CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-1'::text AS numeric) + CAST('Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('-1'::text AS numeric) - CAST('Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-1'::text AS numeric) * CAST('Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-1'::text AS numeric) / CAST('Infinity'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('-1'::text AS numeric) % CAST('Infinity'::text AS numeric)) AS text)	-1
+SELECT CAST((CAST('-1'::text AS numeric) + CAST('-Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-1'::text AS numeric) - CAST('-Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('-1'::text AS numeric) * CAST('-Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('-1'::text AS numeric) / CAST('-Infinity'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('-1'::text AS numeric) % CAST('-Infinity'::text AS numeric)) AS text)	-1
+SELECT CAST((CAST('3'::text AS numeric) + CAST('0'::text AS numeric)) AS text)	3
+SELECT CAST((CAST('3'::text AS numeric) - CAST('0'::text AS numeric)) AS text)	3
+SELECT CAST((CAST('3'::text AS numeric) * CAST('0'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('3'::text AS numeric) / CAST('0'::text AS numeric)) AS text)	ERROR 22012
+SELECT CAST((CAST('3'::text AS numeric) % CAST('0'::text AS numeric)) AS text)	ERROR 22012
+SELECT CAST((CAST('3'::text AS numeric) + CAST('1'::text AS numeric)) AS text)	4
+SELECT CAST((CAST('3'::text AS numeric) - CAST('1'::text AS numeric)) AS text)	2
+SELECT CAST((CAST('3'::text AS numeric) * CAST('1'::text AS numeric)) AS text)	3
+SELECT CAST((CAST('3'::text AS numeric) / CAST('1'::text AS numeric)) AS text)	3.0000000000000000
+SELECT CAST((CAST('3'::text AS numeric) % CAST('1'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('3'::text AS numeric) + CAST('-1'::text AS numeric)) AS text)	2
+SELECT CAST((CAST('3'::text AS numeric) - CAST('-1'::text AS numeric)) AS text)	4
+SELECT CAST((CAST('3'::text AS numeric) * CAST('-1'::text AS numeric)) AS text)	-3
+SELECT CAST((CAST('3'::text AS numeric) / CAST('-1'::text AS numeric)) AS text)	-3.0000000000000000
+SELECT CAST((CAST('3'::text AS numeric) % CAST('-1'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('3'::text AS numeric) + CAST('3'::text AS numeric)) AS text)	6
+SELECT CAST((CAST('3'::text AS numeric) - CAST('3'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('3'::text AS numeric) * CAST('3'::text AS numeric)) AS text)	9
+SELECT CAST((CAST('3'::text AS numeric) / CAST('3'::text AS numeric)) AS text)	1.00000000000000000000
+SELECT CAST((CAST('3'::text AS numeric) % CAST('3'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('3'::text AS numeric) + CAST('7'::text AS numeric)) AS text)	10
+SELECT CAST((CAST('3'::text AS numeric) - CAST('7'::text AS numeric)) AS text)	-4
+SELECT CAST((CAST('3'::text AS numeric) * CAST('7'::text AS numeric)) AS text)	21
+SELECT CAST((CAST('3'::text AS numeric) / CAST('7'::text AS numeric)) AS text)	0.42857142857142857143
+SELECT CAST((CAST('3'::text AS numeric) % CAST('7'::text AS numeric)) AS text)	3
+SELECT CAST((CAST('3'::text AS numeric) + CAST('0.1'::text AS numeric)) AS text)	3.1
+SELECT CAST((CAST('3'::text AS numeric) - CAST('0.1'::text AS numeric)) AS text)	2.9
+SELECT CAST((CAST('3'::text AS numeric) * CAST('0.1'::text AS numeric)) AS text)	0.3
+SELECT CAST((CAST('3'::text AS numeric) / CAST('0.1'::text AS numeric)) AS text)	30.0000000000000000
+SELECT CAST((CAST('3'::text AS numeric) % CAST('0.1'::text AS numeric)) AS text)	0.0
+SELECT CAST((CAST('3'::text AS numeric) + CAST('2.50'::text AS numeric)) AS text)	5.50
+SELECT CAST((CAST('3'::text AS numeric) - CAST('2.50'::text AS numeric)) AS text)	0.50
+SELECT CAST((CAST('3'::text AS numeric) * CAST('2.50'::text AS numeric)) AS text)	7.50
+SELECT CAST((CAST('3'::text AS numeric) / CAST('2.50'::text AS numeric)) AS text)	1.2000000000000000
+SELECT CAST((CAST('3'::text AS numeric) % CAST('2.50'::text AS numeric)) AS text)	0.50
+SELECT CAST((CAST('3'::text AS numeric) + CAST('-12.345'::text AS numeric)) AS text)	-9.345
+SELECT CAST((CAST('3'::text AS numeric) - CAST('-12.345'::text AS numeric)) AS text)	15.345
+SELECT CAST((CAST('3'::text AS numeric) * CAST('-12.345'::text AS numeric)) AS text)	-37.035
+SELECT CAST((CAST('3'::text AS numeric) / CAST('-12.345'::text AS numeric)) AS text)	-0.24301336573511543135
+SELECT CAST((CAST('3'::text AS numeric) % CAST('-12.345'::text AS numeric)) AS text)	3.000
+SELECT CAST((CAST('3'::text AS numeric) + CAST('1e10'::text AS numeric)) AS text)	10000000003
+SELECT CAST((CAST('3'::text AS numeric) - CAST('1e10'::text AS numeric)) AS text)	-9999999997
+SELECT CAST((CAST('3'::text AS numeric) * CAST('1e10'::text AS numeric)) AS text)	30000000000
+SELECT CAST((CAST('3'::text AS numeric) / CAST('1e10'::text AS numeric)) AS text)	0.0000000003000000000000000000
+SELECT CAST((CAST('3'::text AS numeric) % CAST('1e10'::text AS numeric)) AS text)	3
+SELECT CAST((CAST('3'::text AS numeric) + CAST('123456789.123456789'::text AS numeric)) AS text)	123456792.123456789
+SELECT CAST((CAST('3'::text AS numeric) - CAST('123456789.123456789'::text AS numeric)) AS text)	-123456786.123456789
+SELECT CAST((CAST('3'::text AS numeric) * CAST('123456789.123456789'::text AS numeric)) AS text)	370370367.370370367
+SELECT CAST((CAST('3'::text AS numeric) / CAST('123456789.123456789'::text AS numeric)) AS text)	0.000000024300000196830002
+SELECT CAST((CAST('3'::text AS numeric) % CAST('123456789.123456789'::text AS numeric)) AS text)	3.000000000
+SELECT CAST((CAST('3'::text AS numeric) + CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('3'::text AS numeric) - CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('3'::text AS numeric) * CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('3'::text AS numeric) / CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('3'::text AS numeric) % CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('3'::text AS numeric) + CAST('Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('3'::text AS numeric) - CAST('Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('3'::text AS numeric) * CAST('Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('3'::text AS numeric) / CAST('Infinity'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('3'::text AS numeric) % CAST('Infinity'::text AS numeric)) AS text)	3
+SELECT CAST((CAST('3'::text AS numeric) + CAST('-Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('3'::text AS numeric) - CAST('-Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('3'::text AS numeric) * CAST('-Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('3'::text AS numeric) / CAST('-Infinity'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('3'::text AS numeric) % CAST('-Infinity'::text AS numeric)) AS text)	3
+SELECT CAST((CAST('7'::text AS numeric) + CAST('0'::text AS numeric)) AS text)	7
+SELECT CAST((CAST('7'::text AS numeric) - CAST('0'::text AS numeric)) AS text)	7
+SELECT CAST((CAST('7'::text AS numeric) * CAST('0'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('7'::text AS numeric) / CAST('0'::text AS numeric)) AS text)	ERROR 22012
+SELECT CAST((CAST('7'::text AS numeric) % CAST('0'::text AS numeric)) AS text)	ERROR 22012
+SELECT CAST((CAST('7'::text AS numeric) + CAST('1'::text AS numeric)) AS text)	8
+SELECT CAST((CAST('7'::text AS numeric) - CAST('1'::text AS numeric)) AS text)	6
+SELECT CAST((CAST('7'::text AS numeric) * CAST('1'::text AS numeric)) AS text)	7
+SELECT CAST((CAST('7'::text AS numeric) / CAST('1'::text AS numeric)) AS text)	7.0000000000000000
+SELECT CAST((CAST('7'::text AS numeric) % CAST('1'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('7'::text AS numeric) + CAST('-1'::text AS numeric)) AS text)	6
+SELECT CAST((CAST('7'::text AS numeric) - CAST('-1'::text AS numeric)) AS text)	8
+SELECT CAST((CAST('7'::text AS numeric) * CAST('-1'::text AS numeric)) AS text)	-7
+SELECT CAST((CAST('7'::text AS numeric) / CAST('-1'::text AS numeric)) AS text)	-7.0000000000000000
+SELECT CAST((CAST('7'::text AS numeric) % CAST('-1'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('7'::text AS numeric) + CAST('3'::text AS numeric)) AS text)	10
+SELECT CAST((CAST('7'::text AS numeric) - CAST('3'::text AS numeric)) AS text)	4
+SELECT CAST((CAST('7'::text AS numeric) * CAST('3'::text AS numeric)) AS text)	21
+SELECT CAST((CAST('7'::text AS numeric) / CAST('3'::text AS numeric)) AS text)	2.3333333333333333
+SELECT CAST((CAST('7'::text AS numeric) % CAST('3'::text AS numeric)) AS text)	1
+SELECT CAST((CAST('7'::text AS numeric) + CAST('7'::text AS numeric)) AS text)	14
+SELECT CAST((CAST('7'::text AS numeric) - CAST('7'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('7'::text AS numeric) * CAST('7'::text AS numeric)) AS text)	49
+SELECT CAST((CAST('7'::text AS numeric) / CAST('7'::text AS numeric)) AS text)	1.00000000000000000000
+SELECT CAST((CAST('7'::text AS numeric) % CAST('7'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('7'::text AS numeric) + CAST('0.1'::text AS numeric)) AS text)	7.1
+SELECT CAST((CAST('7'::text AS numeric) - CAST('0.1'::text AS numeric)) AS text)	6.9
+SELECT CAST((CAST('7'::text AS numeric) * CAST('0.1'::text AS numeric)) AS text)	0.7
+SELECT CAST((CAST('7'::text AS numeric) / CAST('0.1'::text AS numeric)) AS text)	70.0000000000000000
+SELECT CAST((CAST('7'::text AS numeric) % CAST('0.1'::text AS numeric)) AS text)	0.0
+SELECT CAST((CAST('7'::text AS numeric) + CAST('2.50'::text AS numeric)) AS text)	9.50
+SELECT CAST((CAST('7'::text AS numeric) - CAST('2.50'::text AS numeric)) AS text)	4.50
+SELECT CAST((CAST('7'::text AS numeric) * CAST('2.50'::text AS numeric)) AS text)	17.50
+SELECT CAST((CAST('7'::text AS numeric) / CAST('2.50'::text AS numeric)) AS text)	2.8000000000000000
+SELECT CAST((CAST('7'::text AS numeric) % CAST('2.50'::text AS numeric)) AS text)	2.00
+SELECT CAST((CAST('7'::text AS numeric) + CAST('-12.345'::text AS numeric)) AS text)	-5.345
+SELECT CAST((CAST('7'::text AS numeric) - CAST('-12.345'::text AS numeric)) AS text)	19.345
+SELECT CAST((CAST('7'::text AS numeric) * CAST('-12.345'::text AS numeric)) AS text)	-86.415
+SELECT CAST((CAST('7'::text AS numeric) / CAST('-12.345'::text AS numeric)) AS text)	-0.56703118671526933981
+SELECT CAST((CAST('7'::text AS numeric) % CAST('-12.345'::text AS numeric)) AS text)	7.000
+SELECT CAST((CAST('7'::text AS numeric) + CAST('1e10'::text AS numeric)) AS text)	10000000007
+SELECT CAST((CAST('7'::text AS numeric) - CAST('1e10'::text AS numeric)) AS text)	-9999999993
+SELECT CAST((CAST('7'::text AS numeric) * CAST('1e10'::text AS numeric)) AS text)	70000000000
+SELECT CAST((CAST('7'::text AS numeric) / CAST('1e10'::text AS numeric)) AS text)	0.0000000007000000000000000000
+SELECT CAST((CAST('7'::text AS numeric) % CAST('1e10'::text AS numeric)) AS text)	7
+SELECT CAST((CAST('7'::text AS numeric) + CAST('123456789.123456789'::text AS numeric)) AS text)	123456796.123456789
+SELECT CAST((CAST('7'::text AS numeric) - CAST('123456789.123456789'::text AS numeric)) AS text)	-123456782.123456789
+SELECT CAST((CAST('7'::text AS numeric) * CAST('123456789.123456789'::text AS numeric)) AS text)	864197523.864197523
+SELECT CAST((CAST('7'::text AS numeric) / CAST('123456789.123456789'::text AS numeric)) AS text)	0.000000056700000459270004
+SELECT CAST((CAST('7'::text AS numeric) % CAST('123456789.123456789'::text AS numeric)) AS text)	7.000000000
+SELECT CAST((CAST('7'::text AS numeric) + CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('7'::text AS numeric) - CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('7'::text AS numeric) * CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('7'::text AS numeric) / CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('7'::text AS numeric) % CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('7'::text AS numeric) + CAST('Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('7'::text AS numeric) - CAST('Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('7'::text AS numeric) * CAST('Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('7'::text AS numeric) / CAST('Infinity'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('7'::text AS numeric) % CAST('Infinity'::text AS numeric)) AS text)	7
+SELECT CAST((CAST('7'::text AS numeric) + CAST('-Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('7'::text AS numeric) - CAST('-Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('7'::text AS numeric) * CAST('-Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('7'::text AS numeric) / CAST('-Infinity'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('7'::text AS numeric) % CAST('-Infinity'::text AS numeric)) AS text)	7
+SELECT CAST((CAST('0.1'::text AS numeric) + CAST('0'::text AS numeric)) AS text)	0.1
+SELECT CAST((CAST('0.1'::text AS numeric) - CAST('0'::text AS numeric)) AS text)	0.1
+SELECT CAST((CAST('0.1'::text AS numeric) * CAST('0'::text AS numeric)) AS text)	0.0
+SELECT CAST((CAST('0.1'::text AS numeric) / CAST('0'::text AS numeric)) AS text)	ERROR 22012
+SELECT CAST((CAST('0.1'::text AS numeric) % CAST('0'::text AS numeric)) AS text)	ERROR 22012
+SELECT CAST((CAST('0.1'::text AS numeric) + CAST('1'::text AS numeric)) AS text)	1.1
+SELECT CAST((CAST('0.1'::text AS numeric) - CAST('1'::text AS numeric)) AS text)	-0.9
+SELECT CAST((CAST('0.1'::text AS numeric) * CAST('1'::text AS numeric)) AS text)	0.1
+SELECT CAST((CAST('0.1'::text AS numeric) / CAST('1'::text AS numeric)) AS text)	0.10000000000000000000
+SELECT CAST((CAST('0.1'::text AS numeric) % CAST('1'::text AS numeric)) AS text)	0.1
+SELECT CAST((CAST('0.1'::text AS numeric) + CAST('-1'::text AS numeric)) AS text)	-0.9
+SELECT CAST((CAST('0.1'::text AS numeric) - CAST('-1'::text AS numeric)) AS text)	1.1
+SELECT CAST((CAST('0.1'::text AS numeric) * CAST('-1'::text AS numeric)) AS text)	-0.1
+SELECT CAST((CAST('0.1'::text AS numeric) / CAST('-1'::text AS numeric)) AS text)	-0.10000000000000000000
+SELECT CAST((CAST('0.1'::text AS numeric) % CAST('-1'::text AS numeric)) AS text)	0.1
+SELECT CAST((CAST('0.1'::text AS numeric) + CAST('3'::text AS numeric)) AS text)	3.1
+SELECT CAST((CAST('0.1'::text AS numeric) - CAST('3'::text AS numeric)) AS text)	-2.9
+SELECT CAST((CAST('0.1'::text AS numeric) * CAST('3'::text AS numeric)) AS text)	0.3
+SELECT CAST((CAST('0.1'::text AS numeric) / CAST('3'::text AS numeric)) AS text)	0.03333333333333333333
+SELECT CAST((CAST('0.1'::text AS numeric) % CAST('3'::text AS numeric)) AS text)	0.1
+SELECT CAST((CAST('0.1'::text AS numeric) + CAST('7'::text AS numeric)) AS text)	7.1
+SELECT CAST((CAST('0.1'::text AS numeric) - CAST('7'::text AS numeric)) AS text)	-6.9
+SELECT CAST((CAST('0.1'::text AS numeric) * CAST('7'::text AS numeric)) AS text)	0.7
+SELECT CAST((CAST('0.1'::text AS numeric) / CAST('7'::text AS numeric)) AS text)	0.01428571428571428571
+SELECT CAST((CAST('0.1'::text AS numeric) % CAST('7'::text AS numeric)) AS text)	0.1
+SELECT CAST((CAST('0.1'::text AS numeric) + CAST('0.1'::text AS numeric)) AS text)	0.2
+SELECT CAST((CAST('0.1'::text AS numeric) - CAST('0.1'::text AS numeric)) AS text)	0.0
+SELECT CAST((CAST('0.1'::text AS numeric) * CAST('0.1'::text AS numeric)) AS text)	0.01
+SELECT CAST((CAST('0.1'::text AS numeric) / CAST('0.1'::text AS numeric)) AS text)	1.00000000000000000000
+SELECT CAST((CAST('0.1'::text AS numeric) % CAST('0.1'::text AS numeric)) AS text)	0.0
+SELECT CAST((CAST('0.1'::text AS numeric) + CAST('2.50'::text AS numeric)) AS text)	2.60
+SELECT CAST((CAST('0.1'::text AS numeric) - CAST('2.50'::text AS numeric)) AS text)	-2.40
+SELECT CAST((CAST('0.1'::text AS numeric) * CAST('2.50'::text AS numeric)) AS text)	0.250
+SELECT CAST((CAST('0.1'::text AS numeric) / CAST('2.50'::text AS numeric)) AS text)	0.04000000000000000000
+SELECT CAST((CAST('0.1'::text AS numeric) % CAST('2.50'::text AS numeric)) AS text)	0.10
+SELECT CAST((CAST('0.1'::text AS numeric) + CAST('-12.345'::text AS numeric)) AS text)	-12.245
+SELECT CAST((CAST('0.1'::text AS numeric) - CAST('-12.345'::text AS numeric)) AS text)	12.445
+SELECT CAST((CAST('0.1'::text AS numeric) * CAST('-12.345'::text AS numeric)) AS text)	-1.2345
+SELECT CAST((CAST('0.1'::text AS numeric) / CAST('-12.345'::text AS numeric)) AS text)	-0.00810044552450384771
+SELECT CAST((CAST('0.1'::text AS numeric) % CAST('-12.345'::text AS numeric)) AS text)	0.100
+SELECT CAST((CAST('0.1'::text AS numeric) + CAST('1e10'::text AS numeric)) AS text)	10000000000.1
+SELECT CAST((CAST('0.1'::text AS numeric) - CAST('1e10'::text AS numeric)) AS text)	-9999999999.9
+SELECT CAST((CAST('0.1'::text AS numeric) * CAST('1e10'::text AS numeric)) AS text)	1000000000.0
+SELECT CAST((CAST('0.1'::text AS numeric) / CAST('1e10'::text AS numeric)) AS text)	0.0000000000100000000000000000
+SELECT CAST((CAST('0.1'::text AS numeric) % CAST('1e10'::text AS numeric)) AS text)	0.1
+SELECT CAST((CAST('0.1'::text AS numeric) + CAST('123456789.123456789'::text AS numeric)) AS text)	123456789.223456789
+SELECT CAST((CAST('0.1'::text AS numeric) - CAST('123456789.123456789'::text AS numeric)) AS text)	-123456789.023456789
+SELECT CAST((CAST('0.1'::text AS numeric) * CAST('123456789.123456789'::text AS numeric)) AS text)	12345678.9123456789
+SELECT CAST((CAST('0.1'::text AS numeric) / CAST('123456789.123456789'::text AS numeric)) AS text)	0.0000000008100000065610000605
+SELECT CAST((CAST('0.1'::text AS numeric) % CAST('123456789.123456789'::text AS numeric)) AS text)	0.100000000
+SELECT CAST((CAST('0.1'::text AS numeric) + CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('0.1'::text AS numeric) - CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('0.1'::text AS numeric) * CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('0.1'::text AS numeric) / CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('0.1'::text AS numeric) % CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('0.1'::text AS numeric) + CAST('Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('0.1'::text AS numeric) - CAST('Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('0.1'::text AS numeric) * CAST('Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('0.1'::text AS numeric) / CAST('Infinity'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('0.1'::text AS numeric) % CAST('Infinity'::text AS numeric)) AS text)	0.1
+SELECT CAST((CAST('0.1'::text AS numeric) + CAST('-Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('0.1'::text AS numeric) - CAST('-Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('0.1'::text AS numeric) * CAST('-Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('0.1'::text AS numeric) / CAST('-Infinity'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('0.1'::text AS numeric) % CAST('-Infinity'::text AS numeric)) AS text)	0.1
+SELECT CAST((CAST('2.50'::text AS numeric) + CAST('0'::text AS numeric)) AS text)	2.50
+SELECT CAST((CAST('2.50'::text AS numeric) - CAST('0'::text AS numeric)) AS text)	2.50
+SELECT CAST((CAST('2.50'::text AS numeric) * CAST('0'::text AS numeric)) AS text)	0.00
+SELECT CAST((CAST('2.50'::text AS numeric) / CAST('0'::text AS numeric)) AS text)	ERROR 22012
+SELECT CAST((CAST('2.50'::text AS numeric) % CAST('0'::text AS numeric)) AS text)	ERROR 22012
+SELECT CAST((CAST('2.50'::text AS numeric) + CAST('1'::text AS numeric)) AS text)	3.50
+SELECT CAST((CAST('2.50'::text AS numeric) - CAST('1'::text AS numeric)) AS text)	1.50
+SELECT CAST((CAST('2.50'::text AS numeric) * CAST('1'::text AS numeric)) AS text)	2.50
+SELECT CAST((CAST('2.50'::text AS numeric) / CAST('1'::text AS numeric)) AS text)	2.5000000000000000
+SELECT CAST((CAST('2.50'::text AS numeric) % CAST('1'::text AS numeric)) AS text)	0.50
+SELECT CAST((CAST('2.50'::text AS numeric) + CAST('-1'::text AS numeric)) AS text)	1.50
+SELECT CAST((CAST('2.50'::text AS numeric) - CAST('-1'::text AS numeric)) AS text)	3.50
+SELECT CAST((CAST('2.50'::text AS numeric) * CAST('-1'::text AS numeric)) AS text)	-2.50
+SELECT CAST((CAST('2.50'::text AS numeric) / CAST('-1'::text AS numeric)) AS text)	-2.5000000000000000
+SELECT CAST((CAST('2.50'::text AS numeric) % CAST('-1'::text AS numeric)) AS text)	0.50
+SELECT CAST((CAST('2.50'::text AS numeric) + CAST('3'::text AS numeric)) AS text)	5.50
+SELECT CAST((CAST('2.50'::text AS numeric) - CAST('3'::text AS numeric)) AS text)	-0.50
+SELECT CAST((CAST('2.50'::text AS numeric) * CAST('3'::text AS numeric)) AS text)	7.50
+SELECT CAST((CAST('2.50'::text AS numeric) / CAST('3'::text AS numeric)) AS text)	0.83333333333333333333
+SELECT CAST((CAST('2.50'::text AS numeric) % CAST('3'::text AS numeric)) AS text)	2.50
+SELECT CAST((CAST('2.50'::text AS numeric) + CAST('7'::text AS numeric)) AS text)	9.50
+SELECT CAST((CAST('2.50'::text AS numeric) - CAST('7'::text AS numeric)) AS text)	-4.50
+SELECT CAST((CAST('2.50'::text AS numeric) * CAST('7'::text AS numeric)) AS text)	17.50
+SELECT CAST((CAST('2.50'::text AS numeric) / CAST('7'::text AS numeric)) AS text)	0.35714285714285714286
+SELECT CAST((CAST('2.50'::text AS numeric) % CAST('7'::text AS numeric)) AS text)	2.50
+SELECT CAST((CAST('2.50'::text AS numeric) + CAST('0.1'::text AS numeric)) AS text)	2.60
+SELECT CAST((CAST('2.50'::text AS numeric) - CAST('0.1'::text AS numeric)) AS text)	2.40
+SELECT CAST((CAST('2.50'::text AS numeric) * CAST('0.1'::text AS numeric)) AS text)	0.250
+SELECT CAST((CAST('2.50'::text AS numeric) / CAST('0.1'::text AS numeric)) AS text)	25.0000000000000000
+SELECT CAST((CAST('2.50'::text AS numeric) % CAST('0.1'::text AS numeric)) AS text)	0.00
+SELECT CAST((CAST('2.50'::text AS numeric) + CAST('2.50'::text AS numeric)) AS text)	5.00
+SELECT CAST((CAST('2.50'::text AS numeric) - CAST('2.50'::text AS numeric)) AS text)	0.00
+SELECT CAST((CAST('2.50'::text AS numeric) * CAST('2.50'::text AS numeric)) AS text)	6.2500
+SELECT CAST((CAST('2.50'::text AS numeric) / CAST('2.50'::text AS numeric)) AS text)	1.00000000000000000000
+SELECT CAST((CAST('2.50'::text AS numeric) % CAST('2.50'::text AS numeric)) AS text)	0.00
+SELECT CAST((CAST('2.50'::text AS numeric) + CAST('-12.345'::text AS numeric)) AS text)	-9.845
+SELECT CAST((CAST('2.50'::text AS numeric) - CAST('-12.345'::text AS numeric)) AS text)	14.845
+SELECT CAST((CAST('2.50'::text AS numeric) * CAST('-12.345'::text AS numeric)) AS text)	-30.86250
+SELECT CAST((CAST('2.50'::text AS numeric) / CAST('-12.345'::text AS numeric)) AS text)	-0.20251113811259619279
+SELECT CAST((CAST('2.50'::text AS numeric) % CAST('-12.345'::text AS numeric)) AS text)	2.500
+SELECT CAST((CAST('2.50'::text AS numeric) + CAST('1e10'::text AS numeric)) AS text)	10000000002.50
+SELECT CAST((CAST('2.50'::text AS numeric) - CAST('1e10'::text AS numeric)) AS text)	-9999999997.50
+SELECT CAST((CAST('2.50'::text AS numeric) * CAST('1e10'::text AS numeric)) AS text)	25000000000.00
+SELECT CAST((CAST('2.50'::text AS numeric) / CAST('1e10'::text AS numeric)) AS text)	0.0000000002500000000000000000
+SELECT CAST((CAST('2.50'::text AS numeric) % CAST('1e10'::text AS numeric)) AS text)	2.50
+SELECT CAST((CAST('2.50'::text AS numeric) + CAST('123456789.123456789'::text AS numeric)) AS text)	123456791.623456789
+SELECT CAST((CAST('2.50'::text AS numeric) - CAST('123456789.123456789'::text AS numeric)) AS text)	-123456786.623456789
+SELECT CAST((CAST('2.50'::text AS numeric) * CAST('123456789.123456789'::text AS numeric)) AS text)	308641972.80864197250
+SELECT CAST((CAST('2.50'::text AS numeric) / CAST('123456789.123456789'::text AS numeric)) AS text)	0.000000020250000164025002
+SELECT CAST((CAST('2.50'::text AS numeric) % CAST('123456789.123456789'::text AS numeric)) AS text)	2.500000000
+SELECT CAST((CAST('2.50'::text AS numeric) + CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('2.50'::text AS numeric) - CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('2.50'::text AS numeric) * CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('2.50'::text AS numeric) / CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('2.50'::text AS numeric) % CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('2.50'::text AS numeric) + CAST('Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('2.50'::text AS numeric) - CAST('Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('2.50'::text AS numeric) * CAST('Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('2.50'::text AS numeric) / CAST('Infinity'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('2.50'::text AS numeric) % CAST('Infinity'::text AS numeric)) AS text)	2.50
+SELECT CAST((CAST('2.50'::text AS numeric) + CAST('-Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('2.50'::text AS numeric) - CAST('-Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('2.50'::text AS numeric) * CAST('-Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('2.50'::text AS numeric) / CAST('-Infinity'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('2.50'::text AS numeric) % CAST('-Infinity'::text AS numeric)) AS text)	2.50
+SELECT CAST((CAST('-12.345'::text AS numeric) + CAST('0'::text AS numeric)) AS text)	-12.345
+SELECT CAST((CAST('-12.345'::text AS numeric) - CAST('0'::text AS numeric)) AS text)	-12.345
+SELECT CAST((CAST('-12.345'::text AS numeric) * CAST('0'::text AS numeric)) AS text)	0.000
+SELECT CAST((CAST('-12.345'::text AS numeric) / CAST('0'::text AS numeric)) AS text)	ERROR 22012
+SELECT CAST((CAST('-12.345'::text AS numeric) % CAST('0'::text AS numeric)) AS text)	ERROR 22012
+SELECT CAST((CAST('-12.345'::text AS numeric) + CAST('1'::text AS numeric)) AS text)	-11.345
+SELECT CAST((CAST('-12.345'::text AS numeric) - CAST('1'::text AS numeric)) AS text)	-13.345
+SELECT CAST((CAST('-12.345'::text AS numeric) * CAST('1'::text AS numeric)) AS text)	-12.345
+SELECT CAST((CAST('-12.345'::text AS numeric) / CAST('1'::text AS numeric)) AS text)	-12.3450000000000000
+SELECT CAST((CAST('-12.345'::text AS numeric) % CAST('1'::text AS numeric)) AS text)	-0.345
+SELECT CAST((CAST('-12.345'::text AS numeric) + CAST('-1'::text AS numeric)) AS text)	-13.345
+SELECT CAST((CAST('-12.345'::text AS numeric) - CAST('-1'::text AS numeric)) AS text)	-11.345
+SELECT CAST((CAST('-12.345'::text AS numeric) * CAST('-1'::text AS numeric)) AS text)	12.345
+SELECT CAST((CAST('-12.345'::text AS numeric) / CAST('-1'::text AS numeric)) AS text)	12.3450000000000000
+SELECT CAST((CAST('-12.345'::text AS numeric) % CAST('-1'::text AS numeric)) AS text)	-0.345
+SELECT CAST((CAST('-12.345'::text AS numeric) + CAST('3'::text AS numeric)) AS text)	-9.345
+SELECT CAST((CAST('-12.345'::text AS numeric) - CAST('3'::text AS numeric)) AS text)	-15.345
+SELECT CAST((CAST('-12.345'::text AS numeric) * CAST('3'::text AS numeric)) AS text)	-37.035
+SELECT CAST((CAST('-12.345'::text AS numeric) / CAST('3'::text AS numeric)) AS text)	-4.1150000000000000
+SELECT CAST((CAST('-12.345'::text AS numeric) % CAST('3'::text AS numeric)) AS text)	-0.345
+SELECT CAST((CAST('-12.345'::text AS numeric) + CAST('7'::text AS numeric)) AS text)	-5.345
+SELECT CAST((CAST('-12.345'::text AS numeric) - CAST('7'::text AS numeric)) AS text)	-19.345
+SELECT CAST((CAST('-12.345'::text AS numeric) * CAST('7'::text AS numeric)) AS text)	-86.415
+SELECT CAST((CAST('-12.345'::text AS numeric) / CAST('7'::text AS numeric)) AS text)	-1.7635714285714286
+SELECT CAST((CAST('-12.345'::text AS numeric) % CAST('7'::text AS numeric)) AS text)	-5.345
+SELECT CAST((CAST('-12.345'::text AS numeric) + CAST('0.1'::text AS numeric)) AS text)	-12.245
+SELECT CAST((CAST('-12.345'::text AS numeric) - CAST('0.1'::text AS numeric)) AS text)	-12.445
+SELECT CAST((CAST('-12.345'::text AS numeric) * CAST('0.1'::text AS numeric)) AS text)	-1.2345
+SELECT CAST((CAST('-12.345'::text AS numeric) / CAST('0.1'::text AS numeric)) AS text)	-123.4500000000000000
+SELECT CAST((CAST('-12.345'::text AS numeric) % CAST('0.1'::text AS numeric)) AS text)	-0.045
+SELECT CAST((CAST('-12.345'::text AS numeric) + CAST('2.50'::text AS numeric)) AS text)	-9.845
+SELECT CAST((CAST('-12.345'::text AS numeric) - CAST('2.50'::text AS numeric)) AS text)	-14.845
+SELECT CAST((CAST('-12.345'::text AS numeric) * CAST('2.50'::text AS numeric)) AS text)	-30.86250
+SELECT CAST((CAST('-12.345'::text AS numeric) / CAST('2.50'::text AS numeric)) AS text)	-4.9380000000000000
+SELECT CAST((CAST('-12.345'::text AS numeric) % CAST('2.50'::text AS numeric)) AS text)	-2.345
+SELECT CAST((CAST('-12.345'::text AS numeric) + CAST('-12.345'::text AS numeric)) AS text)	-24.690
+SELECT CAST((CAST('-12.345'::text AS numeric) - CAST('-12.345'::text AS numeric)) AS text)	0.000
+SELECT CAST((CAST('-12.345'::text AS numeric) * CAST('-12.345'::text AS numeric)) AS text)	152.399025
+SELECT CAST((CAST('-12.345'::text AS numeric) / CAST('-12.345'::text AS numeric)) AS text)	1.00000000000000000000
+SELECT CAST((CAST('-12.345'::text AS numeric) % CAST('-12.345'::text AS numeric)) AS text)	0.000
+SELECT CAST((CAST('-12.345'::text AS numeric) + CAST('1e10'::text AS numeric)) AS text)	9999999987.655
+SELECT CAST((CAST('-12.345'::text AS numeric) - CAST('1e10'::text AS numeric)) AS text)	-10000000012.345
+SELECT CAST((CAST('-12.345'::text AS numeric) * CAST('1e10'::text AS numeric)) AS text)	-123450000000.000
+SELECT CAST((CAST('-12.345'::text AS numeric) / CAST('1e10'::text AS numeric)) AS text)	-0.0000000012345000000000000000
+SELECT CAST((CAST('-12.345'::text AS numeric) % CAST('1e10'::text AS numeric)) AS text)	-12.345
+SELECT CAST((CAST('-12.345'::text AS numeric) + CAST('123456789.123456789'::text AS numeric)) AS text)	123456776.778456789
+SELECT CAST((CAST('-12.345'::text AS numeric) - CAST('123456789.123456789'::text AS numeric)) AS text)	-123456801.468456789
+SELECT CAST((CAST('-12.345'::text AS numeric) * CAST('123456789.123456789'::text AS numeric)) AS text)	-1524074061.729074060205
+SELECT CAST((CAST('-12.345'::text AS numeric) / CAST('123456789.123456789'::text AS numeric)) AS text)	-0.000000099994500809955457
+SELECT CAST((CAST('-12.345'::text AS numeric) % CAST('123456789.123456789'::text AS numeric)) AS text)	-12.345000000
+SELECT CAST((CAST('-12.345'::text AS numeric) + CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-12.345'::text AS numeric) - CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-12.345'::text AS numeric) * CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-12.345'::text AS numeric) / CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-12.345'::text AS numeric) % CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-12.345'::text AS numeric) + CAST('Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('-12.345'::text AS numeric) - CAST('Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-12.345'::text AS numeric) * CAST('Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-12.345'::text AS numeric) / CAST('Infinity'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('-12.345'::text AS numeric) % CAST('Infinity'::text AS numeric)) AS text)	-12.345
+SELECT CAST((CAST('-12.345'::text AS numeric) + CAST('-Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-12.345'::text AS numeric) - CAST('-Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('-12.345'::text AS numeric) * CAST('-Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('-12.345'::text AS numeric) / CAST('-Infinity'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('-12.345'::text AS numeric) % CAST('-Infinity'::text AS numeric)) AS text)	-12.345
+SELECT CAST((CAST('1e10'::text AS numeric) + CAST('0'::text AS numeric)) AS text)	10000000000
+SELECT CAST((CAST('1e10'::text AS numeric) - CAST('0'::text AS numeric)) AS text)	10000000000
+SELECT CAST((CAST('1e10'::text AS numeric) * CAST('0'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('1e10'::text AS numeric) / CAST('0'::text AS numeric)) AS text)	ERROR 22012
+SELECT CAST((CAST('1e10'::text AS numeric) % CAST('0'::text AS numeric)) AS text)	ERROR 22012
+SELECT CAST((CAST('1e10'::text AS numeric) + CAST('1'::text AS numeric)) AS text)	10000000001
+SELECT CAST((CAST('1e10'::text AS numeric) - CAST('1'::text AS numeric)) AS text)	9999999999
+SELECT CAST((CAST('1e10'::text AS numeric) * CAST('1'::text AS numeric)) AS text)	10000000000
+SELECT CAST((CAST('1e10'::text AS numeric) / CAST('1'::text AS numeric)) AS text)	10000000000.00000000
+SELECT CAST((CAST('1e10'::text AS numeric) % CAST('1'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('1e10'::text AS numeric) + CAST('-1'::text AS numeric)) AS text)	9999999999
+SELECT CAST((CAST('1e10'::text AS numeric) - CAST('-1'::text AS numeric)) AS text)	10000000001
+SELECT CAST((CAST('1e10'::text AS numeric) * CAST('-1'::text AS numeric)) AS text)	-10000000000
+SELECT CAST((CAST('1e10'::text AS numeric) / CAST('-1'::text AS numeric)) AS text)	-10000000000.00000000
+SELECT CAST((CAST('1e10'::text AS numeric) % CAST('-1'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('1e10'::text AS numeric) + CAST('3'::text AS numeric)) AS text)	10000000003
+SELECT CAST((CAST('1e10'::text AS numeric) - CAST('3'::text AS numeric)) AS text)	9999999997
+SELECT CAST((CAST('1e10'::text AS numeric) * CAST('3'::text AS numeric)) AS text)	30000000000
+SELECT CAST((CAST('1e10'::text AS numeric) / CAST('3'::text AS numeric)) AS text)	3333333333.33333333
+SELECT CAST((CAST('1e10'::text AS numeric) % CAST('3'::text AS numeric)) AS text)	1
+SELECT CAST((CAST('1e10'::text AS numeric) + CAST('7'::text AS numeric)) AS text)	10000000007
+SELECT CAST((CAST('1e10'::text AS numeric) - CAST('7'::text AS numeric)) AS text)	9999999993
+SELECT CAST((CAST('1e10'::text AS numeric) * CAST('7'::text AS numeric)) AS text)	70000000000
+SELECT CAST((CAST('1e10'::text AS numeric) / CAST('7'::text AS numeric)) AS text)	1428571428.57142857
+SELECT CAST((CAST('1e10'::text AS numeric) % CAST('7'::text AS numeric)) AS text)	4
+SELECT CAST((CAST('1e10'::text AS numeric) + CAST('0.1'::text AS numeric)) AS text)	10000000000.1
+SELECT CAST((CAST('1e10'::text AS numeric) - CAST('0.1'::text AS numeric)) AS text)	9999999999.9
+SELECT CAST((CAST('1e10'::text AS numeric) * CAST('0.1'::text AS numeric)) AS text)	1000000000.0
+SELECT CAST((CAST('1e10'::text AS numeric) / CAST('0.1'::text AS numeric)) AS text)	100000000000.00000000
+SELECT CAST((CAST('1e10'::text AS numeric) % CAST('0.1'::text AS numeric)) AS text)	0.0
+SELECT CAST((CAST('1e10'::text AS numeric) + CAST('2.50'::text AS numeric)) AS text)	10000000002.50
+SELECT CAST((CAST('1e10'::text AS numeric) - CAST('2.50'::text AS numeric)) AS text)	9999999997.50
+SELECT CAST((CAST('1e10'::text AS numeric) * CAST('2.50'::text AS numeric)) AS text)	25000000000.00
+SELECT CAST((CAST('1e10'::text AS numeric) / CAST('2.50'::text AS numeric)) AS text)	4000000000.00000000
+SELECT CAST((CAST('1e10'::text AS numeric) % CAST('2.50'::text AS numeric)) AS text)	0.00
+SELECT CAST((CAST('1e10'::text AS numeric) + CAST('-12.345'::text AS numeric)) AS text)	9999999987.655
+SELECT CAST((CAST('1e10'::text AS numeric) - CAST('-12.345'::text AS numeric)) AS text)	10000000012.345
+SELECT CAST((CAST('1e10'::text AS numeric) * CAST('-12.345'::text AS numeric)) AS text)	-123450000000.000
+SELECT CAST((CAST('1e10'::text AS numeric) / CAST('-12.345'::text AS numeric)) AS text)	-810044552.45038477
+SELECT CAST((CAST('1e10'::text AS numeric) % CAST('-12.345'::text AS numeric)) AS text)	5.560
+SELECT CAST((CAST('1e10'::text AS numeric) + CAST('1e10'::text AS numeric)) AS text)	20000000000
+SELECT CAST((CAST('1e10'::text AS numeric) - CAST('1e10'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('1e10'::text AS numeric) * CAST('1e10'::text AS numeric)) AS text)	100000000000000000000
+SELECT CAST((CAST('1e10'::text AS numeric) / CAST('1e10'::text AS numeric)) AS text)	1.00000000000000000000
+SELECT CAST((CAST('1e10'::text AS numeric) % CAST('1e10'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('1e10'::text AS numeric) + CAST('123456789.123456789'::text AS numeric)) AS text)	10123456789.123456789
+SELECT CAST((CAST('1e10'::text AS numeric) - CAST('123456789.123456789'::text AS numeric)) AS text)	9876543210.876543211
+SELECT CAST((CAST('1e10'::text AS numeric) * CAST('123456789.123456789'::text AS numeric)) AS text)	1234567891234567890.000000000
+SELECT CAST((CAST('1e10'::text AS numeric) / CAST('123456789.123456789'::text AS numeric)) AS text)	81.0000006561000061
+SELECT CAST((CAST('1e10'::text AS numeric) % CAST('123456789.123456789'::text AS numeric)) AS text)	81.000000091
+SELECT CAST((CAST('1e10'::text AS numeric) + CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('1e10'::text AS numeric) - CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('1e10'::text AS numeric) * CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('1e10'::text AS numeric) / CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('1e10'::text AS numeric) % CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('1e10'::text AS numeric) + CAST('Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('1e10'::text AS numeric) - CAST('Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('1e10'::text AS numeric) * CAST('Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('1e10'::text AS numeric) / CAST('Infinity'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('1e10'::text AS numeric) % CAST('Infinity'::text AS numeric)) AS text)	10000000000
+SELECT CAST((CAST('1e10'::text AS numeric) + CAST('-Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('1e10'::text AS numeric) - CAST('-Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('1e10'::text AS numeric) * CAST('-Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('1e10'::text AS numeric) / CAST('-Infinity'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('1e10'::text AS numeric) % CAST('-Infinity'::text AS numeric)) AS text)	10000000000
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) + CAST('0'::text AS numeric)) AS text)	123456789.123456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) - CAST('0'::text AS numeric)) AS text)	123456789.123456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) * CAST('0'::text AS numeric)) AS text)	0.000000000
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) / CAST('0'::text AS numeric)) AS text)	ERROR 22012
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) % CAST('0'::text AS numeric)) AS text)	ERROR 22012
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) + CAST('1'::text AS numeric)) AS text)	123456790.123456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) - CAST('1'::text AS numeric)) AS text)	123456788.123456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) * CAST('1'::text AS numeric)) AS text)	123456789.123456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) / CAST('1'::text AS numeric)) AS text)	123456789.123456789000
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) % CAST('1'::text AS numeric)) AS text)	0.123456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) + CAST('-1'::text AS numeric)) AS text)	123456788.123456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) - CAST('-1'::text AS numeric)) AS text)	123456790.123456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) * CAST('-1'::text AS numeric)) AS text)	-123456789.123456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) / CAST('-1'::text AS numeric)) AS text)	-123456789.123456789000
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) % CAST('-1'::text AS numeric)) AS text)	0.123456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) + CAST('3'::text AS numeric)) AS text)	123456792.123456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) - CAST('3'::text AS numeric)) AS text)	123456786.123456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) * CAST('3'::text AS numeric)) AS text)	370370367.370370367
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) / CAST('3'::text AS numeric)) AS text)	41152263.041152263000
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) % CAST('3'::text AS numeric)) AS text)	0.123456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) + CAST('7'::text AS numeric)) AS text)	123456796.123456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) - CAST('7'::text AS numeric)) AS text)	123456782.123456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) * CAST('7'::text AS numeric)) AS text)	864197523.864197523
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) / CAST('7'::text AS numeric)) AS text)	17636684.160493827000
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) % CAST('7'::text AS numeric)) AS text)	1.123456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) + CAST('0.1'::text AS numeric)) AS text)	123456789.223456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) - CAST('0.1'::text AS numeric)) AS text)	123456789.023456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) * CAST('0.1'::text AS numeric)) AS text)	12345678.9123456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) / CAST('0.1'::text AS numeric)) AS text)	1234567891.234567890
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) % CAST('0.1'::text AS numeric)) AS text)	0.023456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) + CAST('2.50'::text AS numeric)) AS text)	123456791.623456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) - CAST('2.50'::text AS numeric)) AS text)	123456786.623456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) * CAST('2.50'::text AS numeric)) AS text)	308641972.80864197250
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) / CAST('2.50'::text AS numeric)) AS text)	49382715.649382715600
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) % CAST('2.50'::text AS numeric)) AS text)	1.623456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) + CAST('-12.345'::text AS numeric)) AS text)	123456776.778456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) - CAST('-12.345'::text AS numeric)) AS text)	123456801.468456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) * CAST('-12.345'::text AS numeric)) AS text)	-1524074061.729074060205
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) / CAST('-12.345'::text AS numeric)) AS text)	-10000549.949247208505
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) % CAST('-12.345'::text AS numeric)) AS text)	11.718456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) + CAST('1e10'::text AS numeric)) AS text)	10123456789.123456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) - CAST('1e10'::text AS numeric)) AS text)	-9876543210.876543211
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) * CAST('1e10'::text AS numeric)) AS text)	1234567891234567890.000000000
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) / CAST('1e10'::text AS numeric)) AS text)	0.01234567891234567890
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) % CAST('1e10'::text AS numeric)) AS text)	123456789.123456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) + CAST('123456789.123456789'::text AS numeric)) AS text)	246913578.246913578
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) - CAST('123456789.123456789'::text AS numeric)) AS text)	0.000000000
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) * CAST('123456789.123456789'::text AS numeric)) AS text)	15241578780673678.515622620750190521
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) / CAST('123456789.123456789'::text AS numeric)) AS text)	1.00000000000000000000
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) % CAST('123456789.123456789'::text AS numeric)) AS text)	0.000000000
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) + CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) - CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) * CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) / CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) % CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) + CAST('Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) - CAST('Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) * CAST('Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) / CAST('Infinity'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) % CAST('Infinity'::text AS numeric)) AS text)	123456789.123456789
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) + CAST('-Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) - CAST('-Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) * CAST('-Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) / CAST('-Infinity'::text AS numeric)) AS text)	0
+SELECT CAST((CAST('123456789.123456789'::text AS numeric) % CAST('-Infinity'::text AS numeric)) AS text)	123456789.123456789
+SELECT CAST((CAST('NaN'::text AS numeric) + CAST('0'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) - CAST('0'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) * CAST('0'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) / CAST('0'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) % CAST('0'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) + CAST('1'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) - CAST('1'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) * CAST('1'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) / CAST('1'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) % CAST('1'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) + CAST('-1'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) - CAST('-1'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) * CAST('-1'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) / CAST('-1'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) % CAST('-1'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) + CAST('3'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) - CAST('3'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) * CAST('3'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) / CAST('3'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) % CAST('3'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) + CAST('7'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) - CAST('7'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) * CAST('7'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) / CAST('7'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) % CAST('7'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) + CAST('0.1'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) - CAST('0.1'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) * CAST('0.1'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) / CAST('0.1'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) % CAST('0.1'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) + CAST('2.50'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) - CAST('2.50'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) * CAST('2.50'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) / CAST('2.50'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) % CAST('2.50'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) + CAST('-12.345'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) - CAST('-12.345'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) * CAST('-12.345'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) / CAST('-12.345'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) % CAST('-12.345'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) + CAST('1e10'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) - CAST('1e10'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) * CAST('1e10'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) / CAST('1e10'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) % CAST('1e10'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) + CAST('123456789.123456789'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) - CAST('123456789.123456789'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) * CAST('123456789.123456789'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) / CAST('123456789.123456789'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) % CAST('123456789.123456789'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) + CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) - CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) * CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) / CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) % CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) + CAST('Infinity'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) - CAST('Infinity'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) * CAST('Infinity'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) / CAST('Infinity'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) % CAST('Infinity'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) + CAST('-Infinity'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) - CAST('-Infinity'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) * CAST('-Infinity'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) / CAST('-Infinity'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('NaN'::text AS numeric) % CAST('-Infinity'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('Infinity'::text AS numeric) + CAST('0'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) - CAST('0'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) * CAST('0'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('Infinity'::text AS numeric) / CAST('0'::text AS numeric)) AS text)	ERROR 22012
+SELECT CAST((CAST('Infinity'::text AS numeric) % CAST('0'::text AS numeric)) AS text)	ERROR 22012
+SELECT CAST((CAST('Infinity'::text AS numeric) + CAST('1'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) - CAST('1'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) * CAST('1'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) / CAST('1'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) % CAST('1'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('Infinity'::text AS numeric) + CAST('-1'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) - CAST('-1'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) * CAST('-1'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) / CAST('-1'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) % CAST('-1'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('Infinity'::text AS numeric) + CAST('3'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) - CAST('3'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) * CAST('3'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) / CAST('3'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) % CAST('3'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('Infinity'::text AS numeric) + CAST('7'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) - CAST('7'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) * CAST('7'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) / CAST('7'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) % CAST('7'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('Infinity'::text AS numeric) + CAST('0.1'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) - CAST('0.1'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) * CAST('0.1'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) / CAST('0.1'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) % CAST('0.1'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('Infinity'::text AS numeric) + CAST('2.50'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) - CAST('2.50'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) * CAST('2.50'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) / CAST('2.50'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) % CAST('2.50'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('Infinity'::text AS numeric) + CAST('-12.345'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) - CAST('-12.345'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) * CAST('-12.345'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) / CAST('-12.345'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) % CAST('-12.345'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('Infinity'::text AS numeric) + CAST('1e10'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) - CAST('1e10'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) * CAST('1e10'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) / CAST('1e10'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) % CAST('1e10'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('Infinity'::text AS numeric) + CAST('123456789.123456789'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) - CAST('123456789.123456789'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) * CAST('123456789.123456789'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) / CAST('123456789.123456789'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) % CAST('123456789.123456789'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('Infinity'::text AS numeric) + CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('Infinity'::text AS numeric) - CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('Infinity'::text AS numeric) * CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('Infinity'::text AS numeric) / CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('Infinity'::text AS numeric) % CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('Infinity'::text AS numeric) + CAST('Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) - CAST('Infinity'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('Infinity'::text AS numeric) * CAST('Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) / CAST('Infinity'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('Infinity'::text AS numeric) % CAST('Infinity'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('Infinity'::text AS numeric) + CAST('-Infinity'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('Infinity'::text AS numeric) - CAST('-Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) * CAST('-Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('Infinity'::text AS numeric) / CAST('-Infinity'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('Infinity'::text AS numeric) % CAST('-Infinity'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-Infinity'::text AS numeric) + CAST('0'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) - CAST('0'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) * CAST('0'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-Infinity'::text AS numeric) / CAST('0'::text AS numeric)) AS text)	ERROR 22012
+SELECT CAST((CAST('-Infinity'::text AS numeric) % CAST('0'::text AS numeric)) AS text)	ERROR 22012
+SELECT CAST((CAST('-Infinity'::text AS numeric) + CAST('1'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) - CAST('1'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) * CAST('1'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) / CAST('1'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) % CAST('1'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-Infinity'::text AS numeric) + CAST('-1'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) - CAST('-1'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) * CAST('-1'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) / CAST('-1'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) % CAST('-1'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-Infinity'::text AS numeric) + CAST('3'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) - CAST('3'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) * CAST('3'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) / CAST('3'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) % CAST('3'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-Infinity'::text AS numeric) + CAST('7'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) - CAST('7'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) * CAST('7'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) / CAST('7'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) % CAST('7'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-Infinity'::text AS numeric) + CAST('0.1'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) - CAST('0.1'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) * CAST('0.1'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) / CAST('0.1'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) % CAST('0.1'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-Infinity'::text AS numeric) + CAST('2.50'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) - CAST('2.50'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) * CAST('2.50'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) / CAST('2.50'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) % CAST('2.50'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-Infinity'::text AS numeric) + CAST('-12.345'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) - CAST('-12.345'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) * CAST('-12.345'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) / CAST('-12.345'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) % CAST('-12.345'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-Infinity'::text AS numeric) + CAST('1e10'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) - CAST('1e10'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) * CAST('1e10'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) / CAST('1e10'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) % CAST('1e10'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-Infinity'::text AS numeric) + CAST('123456789.123456789'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) - CAST('123456789.123456789'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) * CAST('123456789.123456789'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) / CAST('123456789.123456789'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) % CAST('123456789.123456789'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-Infinity'::text AS numeric) + CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-Infinity'::text AS numeric) - CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-Infinity'::text AS numeric) * CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-Infinity'::text AS numeric) / CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-Infinity'::text AS numeric) % CAST('NaN'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-Infinity'::text AS numeric) + CAST('Infinity'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-Infinity'::text AS numeric) - CAST('Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) * CAST('Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) / CAST('Infinity'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-Infinity'::text AS numeric) % CAST('Infinity'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-Infinity'::text AS numeric) + CAST('-Infinity'::text AS numeric)) AS text)	-Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) - CAST('-Infinity'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-Infinity'::text AS numeric) * CAST('-Infinity'::text AS numeric)) AS text)	Infinity
+SELECT CAST((CAST('-Infinity'::text AS numeric) / CAST('-Infinity'::text AS numeric)) AS text)	NaN
+SELECT CAST((CAST('-Infinity'::text AS numeric) % CAST('-Infinity'::text AS numeric)) AS text)	NaN
+SELECT CAST(CAST(CAST('1.005'::text AS numeric) AS numeric(5,2)) AS text)	1.01
+SELECT CAST(CAST(CAST('-1.005'::text AS numeric) AS numeric(5,2)) AS text)	-1.01
+SELECT CAST(CAST(CAST('999.995'::text AS numeric) AS numeric(5,2)) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('123.4'::text AS numeric) AS numeric(5,2)) AS text)	123.40
+SELECT CAST(CAST(CAST('0.05'::text AS numeric) AS numeric(5,2)) AS text)	0.05
+SELECT CAST(CAST(CAST('NaN'::text AS numeric) AS numeric(5,2)) AS text)	NaN
+SELECT CAST(CAST(CAST('Infinity'::text AS numeric) AS numeric(5,2)) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('12345'::text AS numeric) AS numeric(5,2)) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('-0.004'::text AS numeric) AS numeric(5,2)) AS text)	0.00
+SELECT CAST(CAST(CAST('1.005'::text AS numeric) AS numeric(3,0)) AS text)	1
+SELECT CAST(CAST(CAST('-1.005'::text AS numeric) AS numeric(3,0)) AS text)	-1
+SELECT CAST(CAST(CAST('999.995'::text AS numeric) AS numeric(3,0)) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('123.4'::text AS numeric) AS numeric(3,0)) AS text)	123
+SELECT CAST(CAST(CAST('0.05'::text AS numeric) AS numeric(3,0)) AS text)	0
+SELECT CAST(CAST(CAST('NaN'::text AS numeric) AS numeric(3,0)) AS text)	NaN
+SELECT CAST(CAST(CAST('Infinity'::text AS numeric) AS numeric(3,0)) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('12345'::text AS numeric) AS numeric(3,0)) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('-0.004'::text AS numeric) AS numeric(3,0)) AS text)	0
+SELECT CAST(CAST(CAST('1.005'::text AS numeric) AS numeric(10,4)) AS text)	1.0050
+SELECT CAST(CAST(CAST('-1.005'::text AS numeric) AS numeric(10,4)) AS text)	-1.0050
+SELECT CAST(CAST(CAST('999.995'::text AS numeric) AS numeric(10,4)) AS text)	999.9950
+SELECT CAST(CAST(CAST('123.4'::text AS numeric) AS numeric(10,4)) AS text)	123.4000
+SELECT CAST(CAST(CAST('0.05'::text AS numeric) AS numeric(10,4)) AS text)	0.0500
+SELECT CAST(CAST(CAST('NaN'::text AS numeric) AS numeric(10,4)) AS text)	NaN
+SELECT CAST(CAST(CAST('Infinity'::text AS numeric) AS numeric(10,4)) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('12345'::text AS numeric) AS numeric(10,4)) AS text)	12345.0000
+SELECT CAST(CAST(CAST('-0.004'::text AS numeric) AS numeric(10,4)) AS text)	-0.0040
+SELECT CAST(CAST(CAST('1.005'::text AS numeric) AS numeric(2,1)) AS text)	1.0
+SELECT CAST(CAST(CAST('-1.005'::text AS numeric) AS numeric(2,1)) AS text)	-1.0
+SELECT CAST(CAST(CAST('999.995'::text AS numeric) AS numeric(2,1)) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('123.4'::text AS numeric) AS numeric(2,1)) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('0.05'::text AS numeric) AS numeric(2,1)) AS text)	0.1
+SELECT CAST(CAST(CAST('NaN'::text AS numeric) AS numeric(2,1)) AS text)	NaN
+SELECT CAST(CAST(CAST('Infinity'::text AS numeric) AS numeric(2,1)) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('12345'::text AS numeric) AS numeric(2,1)) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('-0.004'::text AS numeric) AS numeric(2,1)) AS text)	0.0
+SELECT CAST(CAST(CAST('0.5'::text AS numeric) AS smallint) AS text)	1
+SELECT CAST(CAST(CAST('1.5'::text AS numeric) AS smallint) AS text)	2
+SELECT CAST(CAST(CAST('2.5'::text AS numeric) AS smallint) AS text)	3
+SELECT CAST(CAST(CAST('-0.5'::text AS numeric) AS smallint) AS text)	-1
+SELECT CAST(CAST(CAST('-2.5'::text AS numeric) AS smallint) AS text)	-3
+SELECT CAST(CAST(CAST('32767.4'::text AS numeric) AS smallint) AS text)	32767
+SELECT CAST(CAST(CAST('32767.5'::text AS numeric) AS smallint) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('NaN'::text AS numeric) AS smallint) AS text)	ERROR 0A000
+SELECT CAST(CAST(CAST('Infinity'::text AS numeric) AS smallint) AS text)	ERROR 0A000
+SELECT CAST(CAST(CAST('1e20'::text AS numeric) AS smallint) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('-123.456'::text AS numeric) AS smallint) AS text)	-123
+SELECT CAST(CAST(CAST('0.5'::text AS numeric) AS integer) AS text)	1
+SELECT CAST(CAST(CAST('1.5'::text AS numeric) AS integer) AS text)	2
+SELECT CAST(CAST(CAST('2.5'::text AS numeric) AS integer) AS text)	3
+SELECT CAST(CAST(CAST('-0.5'::text AS numeric) AS integer) AS text)	-1
+SELECT CAST(CAST(CAST('-2.5'::text AS numeric) AS integer) AS text)	-3
+SELECT CAST(CAST(CAST('32767.4'::text AS numeric) AS integer) AS text)	32767
+SELECT CAST(CAST(CAST('32767.5'::text AS numeric) AS integer) AS text)	32768
+SELECT CAST(CAST(CAST('NaN'::text AS numeric) AS integer) AS text)	ERROR 0A000
+SELECT CAST(CAST(CAST('Infinity'::text AS numeric) AS integer) AS text)	ERROR 0A000
+SELECT CAST(CAST(CAST('1e20'::text AS numeric) AS integer) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('-123.456'::text AS numeric) AS integer) AS text)	-123
+SELECT CAST(CAST(CAST('0.5'::text AS numeric) AS bigint) AS text)	1
+SELECT CAST(CAST(CAST('1.5'::text AS numeric) AS bigint) AS text)	2
+SELECT CAST(CAST(CAST('2.5'::text AS numeric) AS bigint) AS text)	3
+SELECT CAST(CAST(CAST('-0.5'::text AS numeric) AS bigint) AS text)	-1
+SELECT CAST(CAST(CAST('-2.5'::text AS numeric) AS bigint) AS text)	-3
+SELECT CAST(CAST(CAST('32767.4'::text AS numeric) AS bigint) AS text)	32767
+SELECT CAST(CAST(CAST('32767.5'::text AS numeric) AS bigint) AS text)	32768
+SELECT CAST(CAST(CAST('NaN'::text AS numeric) AS bigint) AS text)	ERROR 0A000
+SELECT CAST(CAST(CAST('Infinity'::text AS numeric) AS bigint) AS text)	ERROR 0A000
+SELECT CAST(CAST(CAST('1e20'::text AS numeric) AS bigint) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('-123.456'::text AS numeric) AS bigint) AS text)	-123
+SELECT CAST(CAST(CAST('0.5'::text AS numeric) AS double precision) AS text)	0.5
+SELECT CAST(CAST(CAST('1.5'::text AS numeric) AS double precision) AS text)	1.5
+SELECT CAST(CAST(CAST('2.5'::text AS numeric) AS double precision) AS text)	2.5
+SELECT CAST(CAST(CAST('-0.5'::text AS numeric) AS double precision) AS text)	-0.5
+SELECT CAST(CAST(CAST('-2.5'::text AS numeric) AS double precision) AS text)	-2.5
+SELECT CAST(CAST(CAST('32767.4'::text AS numeric) AS double precision) AS text)	32767.4
+SELECT CAST(CAST(CAST('32767.5'::text AS numeric) AS double precision) AS text)	32767.5
+SELECT CAST(CAST(CAST('NaN'::text AS numeric) AS double precision) AS text)	NaN
+SELECT CAST(CAST(CAST('Infinity'::text AS numeric) AS double precision) AS text)	Infinity
+SELECT CAST(CAST(CAST('1e20'::text AS numeric) AS double precision) AS text)	1e+20
+SELECT CAST(CAST(CAST('-123.456'::text AS numeric) AS double precision) AS text)	-123.456
+SELECT CAST(CAST(CAST('0.1'::text AS double precision) AS numeric) AS text)	0.1
+SELECT CAST(CAST(CAST('1e30'::text AS double precision) AS numeric) AS text)	1000000000000000000000000000000
+SELECT CAST(CAST(CAST('1e-308'::text AS double precision) AS numeric) AS text)	0.00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
+SELECT CAST(CAST(CAST('NaN'::text AS double precision) AS numeric) AS text)	NaN
+SELECT CAST(CAST(CAST('Infinity'::text AS double precision) AS numeric) AS text)	Infinity
+SELECT CAST(CAST(CAST('-0'::text AS double precision) AS numeric) AS text)	0
+SELECT CAST(CAST(CAST('123.456'::text AS double precision) AS numeric) AS text)	123.456
+SELECT CAST(CAST(CAST('1e15'::text AS double precision) AS numeric) AS text)	1000000000000000
+SELECT CAST(CAST(CAST('1e16'::text AS double precision) AS numeric) AS text)	10000000000000000
+SELECT CAST(CAST(CAST('2.5'::text AS double precision) AS numeric) AS text)	2.5
+SELECT CAST(CAST(CAST('1e-5'::text AS double precision) AS numeric) AS text)	0.00001
+SELECT CAST(CAST(CAST('0.5'::text AS double precision) AS smallint) AS text)	0
+SELECT CAST(CAST(CAST('1.5'::text AS double precision) AS smallint) AS text)	2
+SELECT CAST(CAST(CAST('2.5'::text AS double precision) AS smallint) AS text)	2
+SELECT CAST(CAST(CAST('-2.5'::text AS double precision) AS smallint) AS text)	-2
+SELECT CAST(CAST(CAST('32767.5'::text AS double precision) AS smallint) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('-32768.5'::text AS double precision) AS smallint) AS text)	-32768
+SELECT CAST(CAST(CAST('2147483647.5'::text AS double precision) AS smallint) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('NaN'::text AS double precision) AS smallint) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('Infinity'::text AS double precision) AS smallint) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('9.2233720368547758e18'::text AS double precision) AS smallint) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('0.5'::text AS double precision) AS integer) AS text)	0
+SELECT CAST(CAST(CAST('1.5'::text AS double precision) AS integer) AS text)	2
+SELECT CAST(CAST(CAST('2.5'::text AS double precision) AS integer) AS text)	2
+SELECT CAST(CAST(CAST('-2.5'::text AS double precision) AS integer) AS text)	-2
+SELECT CAST(CAST(CAST('32767.5'::text AS double precision) AS integer) AS text)	32768
+SELECT CAST(CAST(CAST('-32768.5'::text AS double precision) AS integer) AS text)	-32768
+SELECT CAST(CAST(CAST('2147483647.5'::text AS double precision) AS integer) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('NaN'::text AS double precision) AS integer) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('Infinity'::text AS double precision) AS integer) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('9.2233720368547758e18'::text AS double precision) AS integer) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('0.5'::text AS double precision) AS bigint) AS text)	0
+SELECT CAST(CAST(CAST('1.5'::text AS double precision) AS bigint) AS text)	2
+SELECT CAST(CAST(CAST('2.5'::text AS double precision) AS bigint) AS text)	2
+SELECT CAST(CAST(CAST('-2.5'::text AS double precision) AS bigint) AS text)	-2
+SELECT CAST(CAST(CAST('32767.5'::text AS double precision) AS bigint) AS text)	32768
+SELECT CAST(CAST(CAST('-32768.5'::text AS double precision) AS bigint) AS text)	-32768
+SELECT CAST(CAST(CAST('2147483647.5'::text AS double precision) AS bigint) AS text)	2147483648
+SELECT CAST(CAST(CAST('NaN'::text AS double precision) AS bigint) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('Infinity'::text AS double precision) AS bigint) AS text)	ERROR 22003
+SELECT CAST(CAST(CAST('9.2233720368547758e18'::text AS double precision) AS bigint) AS text)	ERROR 22003
+SELECT CAST(CAST('2024-02-29'::text AS date) AS text)	2024-02-29
+SELECT CAST(CAST(CAST('2024-02-29'::text AS date) AS timestamp without time zone) AS text)	2024-02-29 00:00:00
+SELECT CAST(CAST('2023-02-29'::text AS date) AS text)	ERROR 22008
+SELECT CAST(CAST(CAST('2023-02-29'::text AS date) AS timestamp without time zone) AS text)	ERROR 22008
+SELECT CAST(CAST('2024-13-01'::text AS date) AS text)	ERROR 22008
+SELECT CAST(CAST(CAST('2024-13-01'::text AS date) AS timestamp without time zone) AS text)	ERROR 22008
+SELECT CAST(CAST('0001-01-01'::text AS date) AS text)	0001-01-01
+SELECT CAST(CAST(CAST('0001-01-01'::text AS date) AS timestamp without time zone) AS text)	0001-01-01 00:00:00
+SELECT CAST(CAST('infinity'::text AS date) AS text)	infinity
+SELECT CAST(CAST(CAST('infinity'::text AS date) AS timestamp without time zone) AS text)	infinity
+SELECT CAST(CAST('-infinity'::text AS date) AS text)	-infinity
+SELECT CAST(CAST(CAST('-infinity'::text AS date) AS timestamp without time zone) AS text)	-infinity
+SELECT CAST(CAST('2024-1-5'::text AS date) AS text)	2024-01-05
+SELECT CAST(CAST(CAST('2024-1-5'::text AS date) AS timestamp without time zone) AS text)	2024-01-05 00:00:00
+SELECT CAST(CAST('2024-01-05 10:00'::text AS date) AS text)	2024-01-05
+SELECT CAST(CAST(CAST('2024-01-05 10:00'::text AS date) AS timestamp without time zone) AS text)	2024-01-05 00:00:00
+SELECT CAST(CAST('garbage'::text AS date) AS text)	ERROR 22007
+SELECT CAST(CAST(CAST('garbage'::text AS date) AS timestamp without time zone) AS text)	ERROR 22007
+SELECT CAST(CAST('1999-12-31'::text AS date) AS text)	1999-12-31
+SELECT CAST(CAST(CAST('1999-12-31'::text AS date) AS timestamp without time zone) AS text)	1999-12-31 00:00:00
+SELECT CAST(CAST('2000-01-01'::text AS date) AS text)	2000-01-01
+SELECT CAST(CAST(CAST('2000-01-01'::text AS date) AS timestamp without time zone) AS text)	2000-01-01 00:00:00
+SELECT CAST(CAST('1970-01-01'::text AS date) AS text)	1970-01-01
+SELECT CAST(CAST(CAST('1970-01-01'::text AS date) AS timestamp without time zone) AS text)	1970-01-01 00:00:00
+SELECT CAST(CAST('9999-12-31'::text AS date) AS text)	9999-12-31
+SELECT CAST(CAST(CAST('9999-12-31'::text AS date) AS timestamp without time zone) AS text)	9999-12-31 00:00:00
+SELECT CAST(CAST('2024-01-05 10:20:30'::text AS timestamp without time zone) AS text)	2024-01-05 10:20:30
+SELECT CAST(CAST(CAST('2024-01-05 10:20:30'::text AS timestamp without time zone) AS date) AS text)	2024-01-05
+SELECT CAST(CAST('2024-01-05T10:20:30.123456'::text AS timestamp without time zone) AS text)	2024-01-05 10:20:30.123456
+SELECT CAST(CAST(CAST('2024-01-05T10:20:30.123456'::text AS timestamp without time zone) AS date) AS text)	2024-01-05
+SELECT CAST(CAST('2024-01-05 10:20:30.5'::text AS timestamp without time zone) AS text)	2024-01-05 10:20:30.5
+SELECT CAST(CAST(CAST('2024-01-05 10:20:30.5'::text AS timestamp without time zone) AS date) AS text)	2024-01-05
+SELECT CAST(CAST('2024-01-05'::text AS timestamp without time zone) AS text)	2024-01-05 00:00:00
+SELECT CAST(CAST(CAST('2024-01-05'::text AS timestamp without time zone) AS date) AS text)	2024-01-05
+SELECT CAST(CAST('2024-01-05 24:00:00'::text AS timestamp without time zone) AS text)	2024-01-06 00:00:00
+SELECT CAST(CAST(CAST('2024-01-05 24:00:00'::text AS timestamp without time zone) AS date) AS text)	2024-01-06
+SELECT CAST(CAST('2024-01-05 25:00'::text AS timestamp without time zone) AS text)	ERROR 22008
+SELECT CAST(CAST(CAST('2024-01-05 25:00'::text AS timestamp without time zone) AS date) AS text)	ERROR 22008
+SELECT CAST(CAST('infinity'::text AS timestamp without time zone) AS text)	infinity
+SELECT CAST(CAST(CAST('infinity'::text AS timestamp without time zone) AS date) AS text)	infinity
+SELECT CAST(CAST('-infinity'::text AS timestamp without time zone) AS text)	-infinity
+SELECT CAST(CAST(CAST('-infinity'::text AS timestamp without time zone) AS date) AS text)	-infinity
+SELECT CAST(CAST('1970-01-01 00:00:00'::text AS timestamp without time zone) AS text)	1970-01-01 00:00:00
+SELECT CAST(CAST(CAST('1970-01-01 00:00:00'::text AS timestamp without time zone) AS date) AS text)	1970-01-01
+SELECT CAST(CAST('1969-12-31 23:59:59.999999'::text AS timestamp without time zone) AS text)	1969-12-31 23:59:59.999999
+SELECT CAST(CAST(CAST('1969-12-31 23:59:59.999999'::text AS timestamp without time zone) AS date) AS text)	1969-12-31
+SELECT CAST(CAST('2024-01-05 10:61'::text AS timestamp without time zone) AS text)	ERROR 22008
+SELECT CAST(CAST(CAST('2024-01-05 10:61'::text AS timestamp without time zone) AS date) AS text)	ERROR 22008
+SELECT CAST(CAST('t'::text AS boolean) AS text)	true
+SELECT CAST(CAST('true'::text AS boolean) AS text)	true
+SELECT CAST(CAST('TRUE'::text AS boolean) AS text)	true
+SELECT CAST(CAST('yes'::text AS boolean) AS text)	true
+SELECT CAST(CAST('y'::text AS boolean) AS text)	true
+SELECT CAST(CAST('on'::text AS boolean) AS text)	true
+SELECT CAST(CAST('1'::text AS boolean) AS text)	true
+SELECT CAST(CAST('f'::text AS boolean) AS text)	false
+SELECT CAST(CAST('false'::text AS boolean) AS text)	false
+SELECT CAST(CAST('no'::text AS boolean) AS text)	false
+SELECT CAST(CAST('n'::text AS boolean) AS text)	false
+SELECT CAST(CAST('off'::text AS boolean) AS text)	false
+SELECT CAST(CAST('0'::text AS boolean) AS text)	false
+SELECT CAST(CAST('o'::text AS boolean) AS text)	ERROR 22P02
+SELECT CAST(CAST('of'::text AS boolean) AS text)	false
+SELECT CAST(CAST('tru'::text AS boolean) AS text)	true
+SELECT CAST(CAST('2'::text AS boolean) AS text)	ERROR 22P02
+SELECT CAST(CAST(''::text AS boolean) AS text)	ERROR 22P02
+SELECT CAST(CAST(' t '::text AS boolean) AS text)	true
+SELECT CAST(floor(CAST('-1.5'::text AS double precision)) AS text)	-2
+SELECT CAST(ceil(CAST('-1.5'::text AS double precision)) AS text)	-1
+SELECT CAST(round(CAST('-1.5'::text AS double precision)) AS text)	-2
+SELECT CAST(sqrt(CAST('-1.5'::text AS double precision)) AS text)	ERROR 2201F
+SELECT CAST(abs(CAST('-1.5'::text AS double precision)) AS text)	1.5
+SELECT CAST(floor(CAST('2.5'::text AS double precision)) AS text)	2
+SELECT CAST(ceil(CAST('2.5'::text AS double precision)) AS text)	3
+SELECT CAST(round(CAST('2.5'::text AS double precision)) AS text)	2
+SELECT CAST(sqrt(CAST('2.5'::text AS double precision)) AS text)	1.5811388300841898
+SELECT CAST(abs(CAST('2.5'::text AS double precision)) AS text)	2.5
+SELECT CAST(floor(CAST('0.5'::text AS double precision)) AS text)	0
+SELECT CAST(ceil(CAST('0.5'::text AS double precision)) AS text)	1
+SELECT CAST(round(CAST('0.5'::text AS double precision)) AS text)	0
+SELECT CAST(sqrt(CAST('0.5'::text AS double precision)) AS text)	0.7071067811865476
+SELECT CAST(abs(CAST('0.5'::text AS double precision)) AS text)	0.5
+SELECT CAST(floor(CAST('-0.5'::text AS double precision)) AS text)	-1
+SELECT CAST(ceil(CAST('-0.5'::text AS double precision)) AS text)	-0
+SELECT CAST(round(CAST('-0.5'::text AS double precision)) AS text)	-0
+SELECT CAST(sqrt(CAST('-0.5'::text AS double precision)) AS text)	ERROR 2201F
+SELECT CAST(abs(CAST('-0.5'::text AS double precision)) AS text)	0.5
+SELECT CAST(floor(CAST('-1'::text AS double precision)) AS text)	-1
+SELECT CAST(ceil(CAST('-1'::text AS double precision)) AS text)	-1
+SELECT CAST(round(CAST('-1'::text AS double precision)) AS text)	-1
+SELECT CAST(sqrt(CAST('-1'::text AS double precision)) AS text)	ERROR 2201F
+SELECT CAST(abs(CAST('-1'::text AS double precision)) AS text)	1
+SELECT CAST(floor(CAST('4'::text AS double precision)) AS text)	4
+SELECT CAST(ceil(CAST('4'::text AS double precision)) AS text)	4
+SELECT CAST(round(CAST('4'::text AS double precision)) AS text)	4
+SELECT CAST(sqrt(CAST('4'::text AS double precision)) AS text)	2
+SELECT CAST(abs(CAST('4'::text AS double precision)) AS text)	4
+SELECT CAST(floor(CAST('NaN'::text AS double precision)) AS text)	NaN
+SELECT CAST(ceil(CAST('NaN'::text AS double precision)) AS text)	NaN
+SELECT CAST(round(CAST('NaN'::text AS double precision)) AS text)	NaN
+SELECT CAST(sqrt(CAST('NaN'::text AS double precision)) AS text)	NaN
+SELECT CAST(abs(CAST('NaN'::text AS double precision)) AS text)	NaN
+SELECT CAST(floor(CAST('Infinity'::text AS double precision)) AS text)	Infinity
+SELECT CAST(ceil(CAST('Infinity'::text AS double precision)) AS text)	Infinity
+SELECT CAST(round(CAST('Infinity'::text AS double precision)) AS text)	Infinity
+SELECT CAST(sqrt(CAST('Infinity'::text AS double precision)) AS text)	Infinity
+SELECT CAST(abs(CAST('Infinity'::text AS double precision)) AS text)	Infinity
+SELECT CAST(floor(CAST('-Infinity'::text AS double precision)) AS text)	-Infinity
+SELECT CAST(ceil(CAST('-Infinity'::text AS double precision)) AS text)	-Infinity
+SELECT CAST(round(CAST('-Infinity'::text AS double precision)) AS text)	-Infinity
+SELECT CAST(sqrt(CAST('-Infinity'::text AS double precision)) AS text)	ERROR 2201F
+SELECT CAST(abs(CAST('-Infinity'::text AS double precision)) AS text)	Infinity
+SELECT CAST(floor(CAST('1e300'::text AS double precision)) AS text)	1e+300
+SELECT CAST(ceil(CAST('1e300'::text AS double precision)) AS text)	1e+300
+SELECT CAST(round(CAST('1e300'::text AS double precision)) AS text)	1e+300
+SELECT CAST(sqrt(CAST('1e300'::text AS double precision)) AS text)	1e+150
+SELECT CAST(abs(CAST('1e300'::text AS double precision)) AS text)	1e+300
+SELECT CAST(floor(CAST('-0'::text AS double precision)) AS text)	-0
+SELECT CAST(ceil(CAST('-0'::text AS double precision)) AS text)	-0
+SELECT CAST(round(CAST('-0'::text AS double precision)) AS text)	-0
+SELECT CAST(sqrt(CAST('-0'::text AS double precision)) AS text)	-0
+SELECT CAST(abs(CAST('-0'::text AS double precision)) AS text)	0
+SELECT CAST(abs(CAST('-32768'::text AS smallint)) AS text)	ERROR 22003
+SELECT CAST((- CAST('-32768'::text AS smallint)) AS text)	ERROR 22003
+SELECT CAST(abs(CAST('-2147483648'::text AS integer)) AS text)	ERROR 22003
+SELECT CAST((- CAST('-2147483648'::text AS integer)) AS text)	ERROR 22003
+SELECT CAST(abs(CAST('-9223372036854775808'::text AS bigint)) AS text)	ERROR 22003
+SELECT CAST((- CAST('-9223372036854775808'::text AS bigint)) AS text)	ERROR 22003
+SELECT CAST(abs(CAST('-5'::text AS integer)) AS text)	5
+SELECT CAST((- CAST('-5'::text AS integer)) AS text)	5
+SELECT CAST(lower('Abc'::text) AS text)	abc
+SELECT CAST(upper('Abc'::text) AS text)	ABC
+SELECT CAST(char_length('Abc'::text) AS text)	3
+SELECT CAST(octet_length('Abc'::text) AS text)	3
+SELECT CAST(substr('Abc'::text, '1'::integer) AS text)	Abc
+SELECT CAST(substr('Abc'::text, '2'::integer, '2'::integer) AS text)	bc
+SELECT CAST(substr('Abc'::text, '0'::integer, '2'::integer) AS text)	A
+SELECT CAST(substr('Abc'::text, '-1'::integer, '3'::integer) AS text)	A
+SELECT CAST(substr('Abc'::text, '3'::integer, '-1'::integer) AS text)	ERROR 22011
+SELECT CAST(substr('Abc'::text, '10'::integer, '1'::integer) AS text)	
+SELECT CAST(lower('ÉÀé'::text) AS text)	ÉÀé
+SELECT CAST(upper('ÉÀé'::text) AS text)	ÉÀé
+SELECT CAST(char_length('ÉÀé'::text) AS text)	3
+SELECT CAST(octet_length('ÉÀé'::text) AS text)	6
+SELECT CAST(substr('ÉÀé'::text, '1'::integer) AS text)	ÉÀé
+SELECT CAST(substr('ÉÀé'::text, '2'::integer, '2'::integer) AS text)	Àé
+SELECT CAST(substr('ÉÀé'::text, '0'::integer, '2'::integer) AS text)	É
+SELECT CAST(substr('ÉÀé'::text, '-1'::integer, '3'::integer) AS text)	É
+SELECT CAST(substr('ÉÀé'::text, '3'::integer, '-1'::integer) AS text)	ERROR 22011
+SELECT CAST(substr('ÉÀé'::text, '10'::integer, '1'::integer) AS text)	
+SELECT CAST(lower(''::text) AS text)	
+SELECT CAST(upper(''::text) AS text)	
+SELECT CAST(char_length(''::text) AS text)	0
+SELECT CAST(octet_length(''::text) AS text)	0
+SELECT CAST(substr(''::text, '1'::integer) AS text)	
+SELECT CAST(substr(''::text, '2'::integer, '2'::integer) AS text)	
+SELECT CAST(substr(''::text, '0'::integer, '2'::integer) AS text)	
+SELECT CAST(substr(''::text, '-1'::integer, '3'::integer) AS text)	
+SELECT CAST(substr(''::text, '3'::integer, '-1'::integer) AS text)	ERROR 22011
+SELECT CAST(substr(''::text, '10'::integer, '1'::integer) AS text)	
+SELECT CAST(lower('straße'::text) AS text)	straße
+SELECT CAST(upper('straße'::text) AS text)	STRAßE
+SELECT CAST(char_length('straße'::text) AS text)	6
+SELECT CAST(octet_length('straße'::text) AS text)	7
+SELECT CAST(substr('straße'::text, '1'::integer) AS text)	straße
+SELECT CAST(substr('straße'::text, '2'::integer, '2'::integer) AS text)	tr
+SELECT CAST(substr('straße'::text, '0'::integer, '2'::integer) AS text)	s
+SELECT CAST(substr('straße'::text, '-1'::integer, '3'::integer) AS text)	s
+SELECT CAST(substr('straße'::text, '3'::integer, '-1'::integer) AS text)	ERROR 22011
+SELECT CAST(substr('straße'::text, '10'::integer, '1'::integer) AS text)	
+SELECT CAST(lower('ǅ'::text) AS text)	ǅ
+SELECT CAST(upper('ǅ'::text) AS text)	ǅ
+SELECT CAST(char_length('ǅ'::text) AS text)	1
+SELECT CAST(octet_length('ǅ'::text) AS text)	2
+SELECT CAST(substr('ǅ'::text, '1'::integer) AS text)	ǅ
+SELECT CAST(substr('ǅ'::text, '2'::integer, '2'::integer) AS text)	
+SELECT CAST(substr('ǅ'::text, '0'::integer, '2'::integer) AS text)	ǅ
+SELECT CAST(substr('ǅ'::text, '-1'::integer, '3'::integer) AS text)	ǅ
+SELECT CAST(substr('ǅ'::text, '3'::integer, '-1'::integer) AS text)	ERROR 22011
+SELECT CAST(substr('ǅ'::text, '10'::integer, '1'::integer) AS text)	
+SELECT CAST((CAST('1e308'::text AS double precision) * CAST('10'::text AS double precision)) AS text)	ERROR 22003
+SELECT CAST((CAST('1e-308'::text AS double precision) * CAST('1e-308'::text AS double precision)) AS text)	ERROR 22003
+SELECT CAST((CAST('1'::text AS double precision) / CAST('0'::text AS double precision)) AS text)	ERROR 22012
+SELECT CAST((CAST('0'::text AS double precision) / CAST('0'::text AS double precision)) AS text)	ERROR 22012
+SELECT CAST((CAST('NaN'::text AS double precision) / CAST('0'::text AS double precision)) AS text)	NaN
+SELECT CAST((CAST('Infinity'::text AS double precision) - CAST('Infinity'::text AS double precision)) AS text)	NaN
+SELECT CAST((CAST('1e308'::text AS double precision) + CAST('1e308'::text AS double precision)) AS text)	ERROR 22003
+SELECT CAST((CAST('1e-300'::text AS double precision) / CAST('1e300'::text AS double precision)) AS text)	ERROR 22003
+SELECT CAST((CAST('Infinity'::text AS double precision) * CAST('0'::text AS double precision)) AS text)	NaN
+SELECT CAST((CAST('-0'::text AS double precision) + CAST('0'::text AS double precision)) AS text)	0
+SELECT CAST((CAST('32767'::text AS smallint) + CAST('1'::text AS smallint)) AS text)	ERROR 22003
+SELECT CAST((CAST('-32768'::text AS smallint) / CAST('-1'::text AS smallint)) AS text)	ERROR 22003
+SELECT CAST((CAST('-2147483648'::text AS integer) / CAST('-1'::text AS integer)) AS text)	ERROR 22003
+SELECT CAST((CAST('-2147483648'::text AS integer) % CAST('-1'::text AS integer)) AS text)	0
+SELECT CAST((CAST('-9223372036854775808'::text AS bigint) % CAST('-1'::text AS bigint)) AS text)	0
+SELECT CAST((CAST('9223372036854775807'::text AS bigint) * CAST('2'::text AS bigint)) AS text)	ERROR 22003
+SELECT CAST((CAST('7'::text AS integer) % CAST('0'::text AS integer)) AS text)	ERROR 22012
+SELECT CAST((CAST('-7'::text AS integer) % CAST('3'::text AS integer)) AS text)	-1
+SELECT CAST((CAST('-7'::text AS integer) / CAST('2'::text AS integer)) AS text)	-3

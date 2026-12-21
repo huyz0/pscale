@@ -4,9 +4,13 @@
 //! expressions are [`expr::Expr`] and its types [`types::SqlType`], each
 //! with Postgres 17's OID and typmod.
 
+pub mod batch;
 pub mod error;
+pub mod eval;
 pub mod expr;
 pub mod plan;
+pub mod scalar;
+pub mod testgen;
 pub mod types;
 
 pub use error::{ExecError, Result, SqlState};

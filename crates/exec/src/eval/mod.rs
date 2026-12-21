@@ -1,0 +1,197 @@
+//! Vectorized expression evaluation over a batch.
+//!
+//! An expression evaluates over a selection of a batch's physical rows and
+//! yields a column of the batch's physical length: values at rows outside
+//! the selection are unspecified. Errors are raised only for selected rows
+//! with valid inputs, so a row a filter removed, or that an earlier `AND`
+//! arm made false, never raises (AC-63). Fixed-width kernels run dense over
+//! every physical row, which the compiler vectorizes, and check errors only
+//! where they count.
+
+mod arith;
+mod cmp;
+mod generic;
+mod logic;
+mod text;
+
+use std::borrow::Cow;
+
+use crate::batch::{Batch, Bitmap, Column, Sel, Values};
+use crate::error::Result;
+use crate::expr::{BinaryOp, Expr, UnaryOp};
+use crate::scalar::eval::{Env, param};
+use crate::types::{Datum, SqlType};
+
+/// An evaluated operand: a column (borrowed from the batch or computed) or
+/// one value for every row.
+#[derive(Debug)]
+pub enum Val<'b> {
+    /// One value per physical row.
+    Col(Cow<'b, Column>),
+    /// The same value on every row.
+    Const(Datum, SqlType),
+}
+
+impl Val<'_> {
+    /// The value as a full column of `n` rows.
+    pub fn into_column(self, n: usize) -> Result<Column> {
+        match self {
+            Val::Col(c) => Ok(c.into_owned()),
+            Val::Const(d, ty) => broadcast(&d, ty, n),
+        }
+    }
+}
+
+/// A column of `n` copies of `d`.
+pub fn broadcast(d: &Datum, ty: SqlType, n: usize) -> Result<Column> {
+    let mut c = Column::with_capacity(ty, n)?;
+    if d.is_null() {
+        for _ in 0..n {
+            c.push(&Datum::Null)?;
+        }
+        return Ok(c);
+    }
+    match (&mut c.values, d) {
+        (Values::Bool(v), Datum::Bool(b)) => v.resize(n, u8::from(*b)),
+        (Values::I16(v), Datum::Int2(x)) => v.resize(n, *x),
+        (Values::I32(v), Datum::Int4(x) | Datum::Date(x)) => v.resize(n, *x),
+        (Values::I64(v), Datum::Int8(x) | Datum::Timestamp(x)) => v.resize(n, *x),
+        (Values::F64(v), Datum::Float8(x)) => v.resize(n, *x),
+        _ => {
+            for _ in 0..n {
+                c.push(d)?;
+            }
+        }
+    }
+    Ok(c)
+}
+
+/// Evaluates `e` over the rows `sel` of `batch`.
+pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Result<Val<'b>> {
+    let ty = || e.ty(&schema_of(batch));
+    Ok(match e {
+        Expr::Column(i) => Val::Col(Cow::Borrowed(&batch.columns[*i])),
+        Expr::Literal { value, ty } => Val::Const(value.clone(), *ty),
+        Expr::Param { index, ty } => Val::Const(param(env, *index)?.clone(), *ty),
+        Expr::InitRef { index, ty } => Val::Const(env.init[*index].clone(), *ty),
+        Expr::Binary { op, left, right } if op.is_comparison() && !is_distinct_op(*op) => {
+            let l = eval(left, batch, sel, env)?;
+            let r = eval(right, batch, sel, env)?;
+            cmp::compare(*op, l, r, batch.len, sel)?
+        }
+        Expr::Binary { op, left, right } if op.is_arithmetic() => {
+            let l = eval(left, batch, sel, env)?;
+            let r = eval(right, batch, sel, env)?;
+            arith::arith(*op, l, r, batch.len, sel)?
+        }
+        Expr::Binary { op, left, right } if op.is_pattern() => {
+            let l = eval(left, batch, sel, env)?;
+            let r = eval(right, batch, sel, env)?;
+            let ci = matches!(op, BinaryOp::ILike | BinaryOp::NotILike);
+            let negate = matches!(op, BinaryOp::NotLike | BinaryOp::NotILike);
+            match (l, r) {
+                (_, Val::Const(Datum::Null, _)) | (Val::Const(Datum::Null, _), _) => {
+                    Val::Const(Datum::Null, SqlType::BOOL)
+                }
+                (Val::Col(c), Val::Const(Datum::Text(p), _)) => {
+                    text::like(&c, p.as_bytes(), ci, negate, batch.len, sel)?
+                }
+                _ => generic::per_row(e, SqlType::BOOL, batch, sel, env)?,
+            }
+        }
+        Expr::And(args) => logic::and_or(args, true, batch, sel, env)?,
+        Expr::Or(args) => logic::and_or(args, false, batch, sel, env)?,
+        Expr::Unary { op, arg } if *op != UnaryOp::Neg => {
+            let v = eval(arg, batch, sel, env)?;
+            logic::unary(*op, v, batch.len)?
+        }
+        _ => generic::per_row(e, ty()?, batch, sel, env)?,
+    })
+}
+
+/// Evaluates a predicate and returns the selected rows where it is true.
+pub fn filter(
+    e: &Expr,
+    batch: &Batch,
+    sel: Sel<'_>,
+    env: &Env<'_>,
+    out: &mut Vec<u32>,
+) -> Result<()> {
+    out.clear();
+    match eval(e, batch, sel, env)? {
+        Val::Const(Datum::Bool(true), _) => sel.for_each(|i| out.push(i as u32)),
+        Val::Const(..) => {}
+        Val::Col(c) => {
+            let Values::Bool(v) = &c.values else {
+                unreachable!("a predicate is boolean")
+            };
+            match &c.validity {
+                None => select_true(v, sel, out),
+                Some(valid) => sel.for_each(|i| {
+                    if v[i] != 0 && valid.get(i) {
+                        out.push(i as u32);
+                    }
+                }),
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Appends the rows of `sel` where `v` is 1, branch-free.
+fn select_true(v: &[u8], sel: Sel<'_>, out: &mut Vec<u32>) {
+    match sel {
+        Sel::All(n) => {
+            out.reserve(n);
+            let mut k = out.len();
+            // Branch-free compaction: write every index, advance by the bit.
+            out.resize(k + n, 0);
+            for (i, &b) in v[..n].iter().enumerate() {
+                out[k] = i as u32;
+                k += usize::from(b & 1);
+            }
+            out.truncate(k);
+        }
+        Sel::Some(s) => {
+            let mut k = out.len();
+            out.resize(k + s.len(), 0);
+            for &i in s {
+                out[k] = i;
+                k += usize::from(v[i as usize] & 1);
+            }
+            out.truncate(k);
+        }
+    }
+}
+
+/// The batch's columns as a schema, for typing.
+fn schema_of(batch: &Batch) -> Vec<crate::types::Field> {
+    batch
+        .columns
+        .iter()
+        .map(|c| crate::types::Field::new("", c.ty, true))
+        .collect()
+}
+
+/// The AND of two optional validity bitmaps.
+pub(crate) fn and_validity(a: Option<&Bitmap>, b: Option<&Bitmap>) -> Option<Bitmap> {
+    match (a, b) {
+        (None, None) => None,
+        (Some(x), None) | (None, Some(x)) => Some(x.clone()),
+        (Some(x), Some(y)) => {
+            let mut z = x.clone();
+            z.and_with(y);
+            Some(z)
+        }
+    }
+}
+
+/// Whether the op is one the comparison kernels own.
+pub(crate) fn is_distinct_op(op: BinaryOp) -> bool {
+    matches!(op, BinaryOp::IsDistinctFrom | BinaryOp::IsNotDistinctFrom)
+}
+
+#[cfg(test)]
+mod kernel_tests;
+#[cfg(test)]
+mod tests;
