@@ -201,7 +201,7 @@ impl PlanCache {
         self.misses += 1;
         let bound = bind_sql(catalog, settings, text, &[])?;
         let plan = prepare(bound, &key.plan)?;
-        let params = convert(&plan, env)?;
+        let params = convert(&plan, env, text)?;
         self.insert(key.clone(), kh, text, scanned, Arc::clone(&plan));
         Ok(Hit { plan, params })
     }
@@ -220,7 +220,7 @@ impl PlanCache {
             if e.text == text && e.key == *key {
                 e.used = true;
                 let plan = Arc::clone(&e.plan);
-                return Some(convert(&plan, env).map(|params| Hit { plan, params }));
+                return Some(convert(&plan, env, text).map(|params| Hit { plan, params }));
             }
         }
         let scan = scanned?;
@@ -250,10 +250,8 @@ impl PlanCache {
                     let (l, _) = pairs()
                         .find(|(_, (_, r))| *r == Role::Slot(k))
                         .ok_or_else(|| crate::SqlError::internal("a slot without its literal"))?;
-                    slot.datum(
-                        &value(&text[l.start as usize..l.end as usize], l.class),
-                        env,
-                    )
+                    let v = value(&text[l.start as usize..l.end as usize], l.class);
+                    slot.read(&v, env, text, l.start)
                 })
                 .collect();
             return Some(params.map(|params| Hit { plan, params }));
@@ -359,12 +357,12 @@ fn prepare(bound: Bound, settings: &PlanSettings) -> SqlResult<Arc<Cached>> {
     Ok(Arc::new(Cached { generic, columns }))
 }
 
-/// The plan's slot values, as its text read them, converted under `env`.
-fn convert(plan: &Cached, env: &Env<'_>) -> SqlResult<Vec<Datum>> {
+/// The plan's slot values, as its `text` read them, converted under `env`.
+fn convert(plan: &Cached, env: &Env<'_>, text: &str) -> SqlResult<Vec<Datum>> {
     plan.generic
         .slots
         .iter()
-        .map(|s| s.datum(&s.value, env))
+        .map(|s| s.read(&s.value, env, text, s.loc))
         .collect()
 }
 

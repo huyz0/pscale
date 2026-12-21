@@ -149,24 +149,27 @@ pub fn begin_with(s: &Store, iso: Isolation, limits: Limits) -> Result<Txn, Stor
     s.begin(BeginOptions::new(iso), limits)
 }
 
-/// A commit another session makes, polled by hand.
-pub type Commit = Pin<Box<dyn Future<Output = Result<Ended, StoreError>> + Send>>;
+/// What another session does, polled by hand.
+pub type Pinned<T> = Pin<Box<dyn Future<Output = T> + Send>>;
+/// A commit another session makes.
+pub type Commit = Pinned<Result<Ended, StoreError>>;
 
 /// Polls `f` once.
-pub fn poll<T>(f: &mut Pin<Box<dyn Future<Output = T> + Send>>) -> Option<T> {
+pub fn poll<T>(f: &mut Pinned<T>) -> Option<T> {
     match f.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
         Poll::Ready(t) => Some(t),
         Poll::Pending => None,
     }
 }
 
-/// Runs `f` on a single-threaded runtime: deterministic.
+/// Runs `f` on a single-threaded runtime: deterministic. One that waits for ever fails.
 pub fn run<F: Future>(f: F) -> F::Output {
     tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()
         .unwrap()
-        .block_on(f)
+        .block_on(async { tokio::time::timeout(Duration::from_secs(60), f).await })
+        .expect("the test hangs")
 }
 
 /// Every row of the database, as text.

@@ -73,18 +73,23 @@ impl Binder<'_> {
             .alias
             .as_ref()
             .map_or(r.relname.clone(), |a| a.aliasname.clone());
+        let shown = table.columns.iter().filter(|c| !c.is_hidden());
         let names = self.alias_names(
-            table.columns.iter().map(|c| c.name.clone()).collect(),
+            shown.map(|c| c.name.clone()).collect(),
             r.alias.as_ref(),
             "table",
             r.location,
         )?;
         let mut cols = Vec::with_capacity(names.len());
-        let mut ids = Vec::with_capacity(names.len());
+        let mut ids = Vec::with_capacity(table.columns.len());
         for (name, c) in names.into_iter().zip(&table.columns) {
             let id = self.new_col(&alias, &name);
             ids.push(id);
             cols.push(ScopeCol { name, id, ty: c.ty });
+        }
+        // The hidden column is the last.
+        if ids.len() < table.columns.len() {
+            ids.push(self.new_col(&alias, ""));
         }
         let item = Item {
             name: Some(alias),

@@ -16,9 +16,9 @@ use pscale_exec::types::{Datum, SqlType as XType};
 use super::PlanSettings;
 use super::lower::{from_exec, literal, ty};
 use crate::bind::{Bound, Statement};
-use crate::error::SqlResult;
-use crate::ir::{Expr, Rel, Value};
-use crate::types::SqlType;
+use crate::error::{SqlResult, char_position};
+use crate::ir::{CastKind, Expr, Rel, Value};
+use crate::types::{Oid, SqlType, UNKNOWN};
 
 /// A literal the plan reads as a parameter: where it starts in the text, the value it had when
 /// planned, and the type the statement gave it.
@@ -49,6 +49,30 @@ impl Slot {
         }
         eval_row(&literal(value, self.ty)?, &[], env).map_err(from_exec)
     }
+
+    /// [`datum`](Self::datum) of the literal at `start` in `text`: where Postgres reads a string
+    /// as its type, and only there, an error tells the string's position.
+    pub(crate) fn read(
+        &self,
+        value: &Value,
+        env: &Env<'_>,
+        text: &str,
+        start: u32,
+    ) -> SqlResult<Datum> {
+        self.datum(value, env).map_err(|mut e| {
+            if matches!(value, Value::Str(_)) {
+                e.position = char_position(text, i32::try_from(start).unwrap_or(-1));
+            }
+            e
+        })
+    }
+}
+
+/// The literals of `e`, each with the type it is read as, leaving parameters in their place.
+pub(crate) fn literals(e: &mut Expr) -> Vec<Slot> {
+    let mut slots = Vec::new();
+    slot_to_param(e, 0, &mut slots, &mut BTreeMap::new());
+    slots
 }
 
 /// A plan generic over its slots, and the slots by parameter number past `first`.
@@ -69,7 +93,7 @@ pub struct Generic {
 pub fn plan_generic(mut bound: Bound, settings: &PlanSettings) -> SqlResult<Generic> {
     let first = u32::try_from(bound.params.len()).unwrap_or(u32::MAX);
     let mut slots: Vec<Slot> = Vec::new();
-    let mut by_loc: BTreeMap<u32, u32> = BTreeMap::new();
+    let mut by_loc = BTreeMap::new();
     for_each_expr(&mut bound.stmt, &mut |e| {
         slot_to_param(e, first, &mut slots, &mut by_loc)
     });
@@ -84,23 +108,38 @@ pub fn plan_generic(mut bound: Bound, settings: &PlanSettings) -> SqlResult<Gene
     })
 }
 
-fn slot_to_param(e: &mut Expr, first: u32, slots: &mut Vec<Slot>, by_loc: &mut BTreeMap<u32, u32>) {
+fn slot_to_param(
+    e: &mut Expr,
+    first: u32,
+    slots: &mut Vec<Slot>,
+    by_loc: &mut BTreeMap<(u32, Oid), u32>,
+) {
+    // `coerce_type`: a string whose type is still unknown is read by its new type's input, as
+    // part of the literal.
+    let (literal, ty) = match &*e {
+        Expr::Cast {
+            arg,
+            ty,
+            kind: CastKind::Io,
+        } if arg.ty().oid == UNKNOWN => (&**arg, *ty),
+        e => (e, e.ty()),
+    };
     if let Expr::Const {
         value,
-        ty,
         slot: Some(loc),
-    } = e
+        ..
+    } = literal
         && !matches!(value, Value::Null)
     {
-        let n = *by_loc.entry(*loc).or_insert_with(|| {
+        let n = *by_loc.entry((*loc, ty.oid)).or_insert_with(|| {
             slots.push(Slot {
                 loc: *loc,
                 value: value.clone(),
-                ty: *ty,
+                ty,
             });
             first + u32::try_from(slots.len()).unwrap_or(u32::MAX)
         });
-        *e = Expr::Param { n, ty: *ty };
+        *e = Expr::Param { n, ty };
         return;
     }
     for c in e.children_mut() {

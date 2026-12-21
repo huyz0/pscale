@@ -1532,6 +1532,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "pscale-catalog"
+version = "0.1.0"
+dependencies = [
+ "criterion 0.8.2",
+ "proptest",
+ "pscale-crypto",
+ "pscale-exec",
+ "pscale-sim",
+ "pscale-sql",
+ "pscale-store",
+ "pscale-txlog",
+ "pscale-txn",
+ "serde_json",
+ "stats_alloc",
+ "tokio",
+]
+
+[[package]]
 name = "pscale-clock"
 version = "0.1.0"
 dependencies = [

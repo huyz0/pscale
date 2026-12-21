@@ -1,0 +1,28 @@
+# pscale-catalog
+
+What a database's tables are and where their rows live (decision OQ-57).
+
+- `key`: the order-preserving keys of rows and index entries. Comparing keys as bytes compares the
+  values as Postgres's btree does, nulls last; `range` turns an index scan's ends into keys.
+- `entry`: the keys of one row, its own and one per index, and the way back from an entry to its row.
+- `Database`: the catalog as ordinary rows (`stored.rs` lists its tables), read as a `Snapshot` at a
+  view and cached by version; `CREATE TABLE`, `CREATE INDEX` and `DROP TABLE` as writes of the
+  transaction that runs them. `TxnCatalog` is the catalog as one transaction sees it, its own
+  uncommitted definitions included.
+- `Directory`: the group's databases by name.
+
+A change of the catalog reads all of it again, in proportion to the tables of that database. The
+sessions of a database share one copy of each version in use, read by one of them; a transaction
+with definitions of its own holds a copy more until it ends. A definition retries that read when
+another session's definition commits during it. An index build holds all its entries in one
+transaction, bounded by `max_write_bytes`.
+
+A default is stored as text that reads the same in every session: a date or time in it is read
+once, by the session that defines it.
+
+Tests: `tests/define.rs` runs definitions in concurrent sessions over a store;
+`tests/ddl_oracle.rs` compares the answer of each statement in `tests/oracle/ddl.sql` with
+Postgres 17's (recorded with `scripts/pg-oracle.py record`); `tests/defaults.rs` stored defaults;
+`tests/key_order.rs` against the order Postgres 17 gives random and edge values of every
+executed type (recorded; the file says how to record again), `tests/key_range.rs` ranges against
+the comparisons they stand for. Benchmark: `benches/key.rs`.

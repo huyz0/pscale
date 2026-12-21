@@ -250,6 +250,13 @@ impl Binder<'_> {
 
     /// `transformSubLink`.
     pub(crate) fn sublink(&mut self, s: &SubLink) -> SqlResult<Expr> {
+        if self.clause == Clause::Default {
+            return Err(self.err_at(
+                SqlState::FEATURE_NOT_SUPPORTED,
+                "cannot use subquery in DEFAULT expression",
+                s.location,
+            ));
+        }
         let kind = SubLinkType::try_from(s.sub_link_type).unwrap_or(SubLinkType::Undefined);
         let Some(N::SelectStmt(sel)) = s.subselect.as_deref().and_then(inner) else {
             return Err(SqlError::new(SqlState::SYNTAX_ERROR, "subquery expected"));

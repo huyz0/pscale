@@ -128,26 +128,33 @@ fn literals_convert_under_each_executions_settings() {
         .plan(&c, &Settings::default(), &k, text, &dmy_env)
         .expect("plans");
     assert!(Arc::ptr_eq(&mdy.plan, &dmy.plan));
-    // The literal reaches the plan as text; its conversion to date runs before the first row,
-    // under the execution's settings.
-    let [pscale_exec::plan::InitValue::Expr(convert)] = mdy.plan.generic.query.init.as_slice()
-    else {
-        panic!("{:?}", mdy.plan.generic.query)
+    // The conversion to date is the literal's own, under the execution's settings.
+    assert_eq!(mdy.params, [Datum::Date(8767)]);
+    assert_eq!(dmy.params, [Datum::Date(8797)]);
+}
+
+#[test]
+fn a_literal_that_does_not_convert_is_told_where_it_stands() {
+    let c = catalog();
+    let k = key(&c);
+    let mut cache = PlanCache::new(1 << 20);
+    let shape = "select a from t where c = 'x' and g = '2024-01-01'";
+    run(&mut cache, &c, &k, shape);
+    let mut refused = |text: &str| {
+        let e = cache.plan(&c, &Settings::default(), &k, text, &env()).err();
+        let e = e.expect(text);
+        (e.code.to_string(), e.position)
     };
-    let at = |e: &Env<'_>, params: &[Datum]| {
-        let env = Env { params, ..*e };
-        pscale_exec::scalar::eval::eval_row(convert, &[], &env).expect("converts")
-    };
-    assert_ne!(at(&env(), &mdy.params), at(&dmy_env, &dmy.params));
-    // A literal that does not convert fails there too, on the normalised entry.
-    let bad = run(&mut cache, &c, &k, "select a from t where g = 'nope'");
-    assert!(Arc::ptr_eq(&mdy.plan, &bad.plan));
-    let env = Env {
-        params: &bad.params,
-        ..env()
-    };
-    let e = pscale_exec::scalar::eval::eval_row(convert, &[], &env).expect_err("22007");
-    assert_eq!(e.state.code(), "22007");
+    let at = |code: &str, position| (code.to_string(), position);
+    // Both find the plan by its shape.
+    let first = "select a from t where c = 'é' and g = 'nope'";
+    assert_eq!(refused(first), at("22007", Some(39)));
+    let second = "select a from t where c = 'éé' and g = 'nope'";
+    assert_eq!(refused(second), at("22007", Some(40)));
+    // This one is new.
+    let third = "select b from t where g = 'nope'";
+    assert_eq!(refused(third), at("22007", Some(27)));
+    assert_eq!(cache.stats(), (2, 2));
 }
 
 #[test]
@@ -287,4 +294,14 @@ fn a_literal_compared_with_itself_still_varies() {
         "select b % 4, count(*) from t group by 1",
     );
     assert!(Arc::ptr_eq(&a.plan, &b.plan));
+}
+
+#[test]
+fn returning_sees_the_other_tables_of_an_update() {
+    let c = catalog();
+    let mut cache = PlanCache::new(1 << 20);
+    let text = "update t set b = x.v from (values (1, 2)) x(k, v) where a = x.k returning a, x.v";
+    let e = cache.plan(&c, &Settings::default(), &key(&c), text, &env());
+    let e = e.err().expect("refused");
+    assert_eq!(e.message, "UPDATE ... FROM is not supported");
 }

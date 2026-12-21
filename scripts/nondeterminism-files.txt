@@ -14,3 +14,4 @@ crates/txn/benches/replica.rs  benchmarks the commit path with the production se
 crates/store/tests/threads.rs  runs sessions as tasks on a multi-threaded Tokio runtime: shared flushes and wakes across threads exist only there
 crates/store/benches/store.rs  benchmarks the commit path with the production seal, ModuleAead
 crates/exec/src/tests/run.rs  a session cancels a query from another thread while a semi join is inside one call; only a second thread can
+crates/catalog/tests/define.rs  one session defines tables on another thread while a second reads the newest catalog in parts; only real threads interleave them there
