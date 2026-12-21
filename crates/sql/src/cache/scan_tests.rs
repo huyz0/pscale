@@ -81,3 +81,35 @@ fn texts_differing_only_in_literals_share_a_template() {
     }
     assert_eq!(unquote("'it''s'"), "it's");
 }
+
+#[test]
+fn operators_like_the_forms_it_gives_up_on_still_scan() {
+    for text in [
+        "select a - 1 from t",
+        "select 4 / 2 * 3",
+        "select 2 */ 3",
+        "select a$b from t",
+        "select x from t where a = 1 - -1",
+    ] {
+        assert!(scan(text).is_some(), "{text}");
+    }
+    // A string glued to a name in any script is a typed literal: not modelled.
+    assert!(scan("select é'a'").is_none());
+}
+
+#[test]
+fn distinct_texts_hash_apart() {
+    let texts = [
+        "select a from t",
+        "select b from t",
+        "select a from u",
+        "select a from t where a = 1",
+        "select a from t where a = '1'",
+        "select a from t where a = 1.5",
+        "select a from t where b = 1",
+        "select \"a\" from t",
+    ];
+    let hashes: std::collections::BTreeSet<u64> =
+        texts.iter().map(|t| scan(t).expect("scans").hash).collect();
+    assert_eq!(hashes.len(), texts.len());
+}

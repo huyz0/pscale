@@ -110,6 +110,23 @@ mod api_tests {
         };
         let b = bind_sql(&c, &s, sql, &[int4]).expect("binds");
         assert_eq!(b.params[0].oid, types::INT4);
+        // Later uses agree with the first type, or are untyped; each $n up to the highest
+        // needs a type (Postgres 17.12's answers).
+        let oids = |sql: &str| -> Result<Vec<u32>, String> {
+            bind_sql(&c, &s, sql, &[])
+                .map(|b| b.params.iter().map(|t| t.oid).collect())
+                .map_err(|e| format!("{} {}", e.code.as_str(), e.message))
+        };
+        assert_eq!(oids("select $1::int4, $1"), Ok(vec![types::INT4]));
+        assert_eq!(oids("select $1 = 1 and $1 = 2"), Ok(vec![types::INT4]));
+        assert_eq!(oids("select $1::int4, $1::text"), Ok(vec![types::INT4]));
+        assert_eq!(oids("select $1"), Ok(vec![types::TEXT]));
+        let undetermined = "42P18 could not determine data type of parameter $1";
+        assert_eq!(oids("select $2::int4"), Err(undetermined.to_string()));
+        assert_eq!(
+            oids("select 1 where $1 is null"),
+            Err(undetermined.to_string())
+        );
     }
 
     #[test]

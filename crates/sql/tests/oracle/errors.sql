@@ -609,3 +609,15 @@ select count() over () from t
 select sum(row_number() over ()) over () from t
 --# describe
 select a, row_number() over () from t group by 2
+--# describe
+select nosuch.abs(1)
+--# describe
+select public.abs(a, 'x') from t
+--# describe
+select 1 operator(nosuch.+) 1
+--# describe
+select 1::nosuch.int4
+--# describe
+select 1::public.int4
+--# describe
+select * from nosuch.t

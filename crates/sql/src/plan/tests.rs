@@ -7,7 +7,7 @@ use pscale_exec::types::Datum;
 use super::{PlanSettings, plan_with};
 use crate::{MemCatalog, Settings, bind_sql};
 
-const DDL: &str = "create table t (a int4 primary key, b int4, c text);
+pub(super) const DDL: &str = "create table t (a int4 primary key, b int4, c text);
     create index t_b on t (b);
     create table u (x int4, y text);
     create table k (p int4, q int4, r int4, primary key (p, q));

@@ -135,3 +135,41 @@ fn filters_pass_through_sorts_limits_and_aggregates_into_their_inputs() {
             .unwrap_or_else(|e| panic!("{sql}: {e:?}"));
     }
 }
+
+/// Plans `sql` over the test schema and checks the plan's expressions against its inputs.
+fn validates(sql: &str) {
+    let mut c = crate::MemCatalog::new();
+    c.apply_ddl(super::tests::DDL).expect("ddl");
+    let b = crate::bind_sql(&c, &crate::Settings::default(), sql, &[]).expect("binds");
+    let q = super::plan_with(&b, &PlanSettings::default()).expect("plans");
+    q.schema().unwrap_or_else(|e| panic!("{sql}: {e:?}"));
+}
+
+#[test]
+fn in_subqueries_group_their_left_side() {
+    // IN's left side is an argument like any other: grouped, then read from the group.
+    validates("select b from t group by b having b in (select x from u)");
+    validates("select b, count(*) from t group by b having b + 1 in (select x from u)");
+    let mut c = crate::MemCatalog::new();
+    c.apply_ddl(super::tests::DDL).expect("ddl");
+    let sql = "select b from t group by b having a in (select x from u)";
+    let e = crate::bind_sql(&c, &crate::Settings::default(), sql, &[]).expect_err(sql);
+    assert_eq!(e.code.as_str(), "42803", "{sql}");
+}
+
+#[test]
+fn constants_are_expressions_without_columns() {
+    use crate::ir::{Expr, Value};
+    use crate::types::{INT4, SqlType};
+    let one = Expr::Const {
+        value: Value::Int(1),
+        ty: SqlType::new(INT4),
+        slot: None,
+    };
+    assert!(one.is_constant());
+    let col = Expr::Col {
+        id: 0,
+        ty: SqlType::new(INT4),
+    };
+    assert!(!col.is_constant());
+}

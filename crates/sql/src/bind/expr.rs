@@ -352,6 +352,11 @@ impl Binder<'_> {
         }
         // The grammar writes `char` with no length as pg_catalog.bpchar with typmod 1, and the
         // bare name `bpchar` with none; both arrive here with their modifiers spelled out.
+        if let Some(s) = qualifier(&t.names)
+            && s != "pg_catalog"
+        {
+            self.known_schema(s, t.location)?;
+        }
         types::resolve_type_name(qualifier(&t.names), name, &mods, false).map_err(|mut e| {
             if e.position.is_none() {
                 e.position = crate::error::char_position(self.sql, t.location);
