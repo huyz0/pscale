@@ -7,6 +7,7 @@ mod lower;
 mod paths;
 mod prune;
 mod pushdown;
+mod quals;
 mod subquery;
 #[cfg(test)]
 mod tests;
@@ -268,9 +269,11 @@ pub fn plan_with(bound: &Bound, settings: &PlanSettings) -> SqlResult<Query> {
                 rows: Vec::new(),
             };
             **p = paths::choose(std::mem::replace(p, empty), &b.indexes, settings);
+            quals::order_quals(p);
         }
     }
     finish::finish(&mut root)?;
-    let root = paths::choose(root, &b.indexes, settings);
+    let mut root = paths::choose(root, &b.indexes, settings);
+    quals::order_quals(&mut root);
     Ok(Query { init, root })
 }

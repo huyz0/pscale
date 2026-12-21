@@ -1,0 +1,157 @@
+//! Orders each node's conjuncts by evaluation cost, as Postgres's `order_qual_clauses` does:
+//! a stable sort by the per-tuple cost `cost_qual_eval` gives each clause, so a cheap test that
+//! rejects a row runs before a costly one, and before one that would raise an error on that
+//! row. The executor evaluates `AND` arms in plan order, so this order is visible: with
+//! `1 / (b - 10) > 0 AND a <> 1` Postgres never divides on the row where `a = 1`.
+//!
+//! Costs are in units of `cpu_operator_cost`: an operator, function or cast counts 1, an
+//! `IN` list half an operator per element (Postgres's estimate for a `ScalarArrayOpExpr`),
+//! and columns, constants, parameters, `AND`, `OR`, `NOT`, null and boolean tests,
+//! `CASE` and `COALESCE` count nothing beyond their arguments. A cast counts 1 whatever its
+//! kind; Postgres counts a binary-compatible relabelling 0 and an I/O cast 2, which reorders
+//! only conjuncts that differ by nothing else.
+
+use pscale_exec::expr::{Expr as X, UnaryOp};
+use pscale_exec::plan::PhysicalPlan as P;
+
+/// The per-row cost of evaluating `e`, in operator units, doubled so that the half-operator
+/// `IN` element stays an integer.
+fn cost(e: &X) -> u64 {
+    let own = match e {
+        X::Unary {
+            op: UnaryOp::Neg, ..
+        }
+        | X::Binary { .. }
+        | X::Func { .. }
+        | X::Cast { .. } => 2,
+        X::NullIf { .. } => 2,
+        X::InList { list, .. } => list.len() as u64,
+        X::Case {
+            operand: Some(_),
+            whens,
+            ..
+        } => 2 * whens.len() as u64,
+        _ => 0,
+    };
+    let mut sum = own;
+    children(e, &mut |c| sum += cost(c));
+    sum
+}
+
+/// Calls `f` on each direct sub-expression of `e`.
+fn children(e: &X, f: &mut impl FnMut(&X)) {
+    match e {
+        X::Unary { arg, .. } | X::Cast { arg, .. } => f(arg),
+        X::Binary { left, right, .. } | X::NullIf { left, right } => {
+            f(left);
+            f(right);
+        }
+        X::And(es) | X::Or(es) | X::Coalesce(es) | X::Func { args: es, .. } => {
+            es.iter().for_each(f)
+        }
+        X::InList { arg, list, .. } => {
+            f(arg);
+            list.iter().for_each(f);
+        }
+        X::Case {
+            operand,
+            whens,
+            otherwise,
+        } => {
+            operand.iter().for_each(|o| f(o));
+            for (w, t) in whens {
+                f(w);
+                f(t);
+            }
+            otherwise.iter().for_each(|o| f(o));
+        }
+        _ => {}
+    }
+}
+
+/// `e` with its top-level conjuncts in cost order, ties kept in written order.
+fn order(e: &mut X) {
+    if let X::And(arms) = e {
+        arms.sort_by_cached_key(cost);
+    }
+}
+
+fn order_opt(e: &mut Option<X>) {
+    if let Some(e) = e {
+        order(e);
+    }
+}
+
+/// Orders the conjuncts of every scan filter, filter and join predicate in `p`.
+pub(crate) fn order_quals(p: &mut P) {
+    match p {
+        P::SeqScan { filter, .. } | P::IndexScan { filter, .. } | P::PkGet { filter, .. } => {
+            order_opt(filter)
+        }
+        P::Filter { input, predicate } => {
+            order(predicate);
+            order_quals(input);
+        }
+        P::HashJoin {
+            left,
+            right,
+            residual: pred,
+            ..
+        }
+        | P::NestedLoopJoin {
+            left,
+            right,
+            predicate: pred,
+            ..
+        } => {
+            order_opt(pred);
+            order_quals(left);
+            order_quals(right);
+        }
+        P::Project { input, .. }
+        | P::HashAggregate { input, .. }
+        | P::Sort { input, .. }
+        | P::Limit { input, .. } => order_quals(input),
+        P::Insert { source, .. } | P::Update { source, .. } | P::Delete { source, .. } => {
+            order_quals(source)
+        }
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pscale_exec::expr::BinaryOp;
+    use pscale_exec::types::Datum;
+
+    #[test]
+    fn cheap_conjuncts_run_first_and_ties_keep_their_order() {
+        let div = X::lit(Datum::Int4(1))
+            .binary(
+                BinaryOp::Div,
+                X::col(1).binary(BinaryOp::Sub, X::lit(Datum::Int4(10))),
+            )
+            .binary(BinaryOp::Gt, X::lit(Datum::Int4(0)));
+        let ne1 = X::col(0).binary(BinaryOp::Ne, X::lit(Datum::Int4(1)));
+        let ne3 = X::col(0).binary(BinaryOp::Ne, X::lit(Datum::Int4(3)));
+        let null = X::col(2).unary(UnaryOp::IsNull);
+        let mut e = X::And(vec![div.clone(), ne1.clone(), null.clone(), ne3.clone()]);
+        order(&mut e);
+        assert_eq!(e, X::And(vec![null, ne1, ne3, div]));
+    }
+
+    #[test]
+    fn in_lists_cost_half_an_operator_per_element() {
+        let list = |n: i32| X::InList {
+            arg: Box::new(X::col(0)),
+            list: (0..n).map(|i| X::lit(Datum::Int4(i))).collect(),
+            negated: false,
+        };
+        assert_eq!(cost(&list(2)), 2);
+        assert_eq!(cost(&list(5)), 5);
+        let neg = X::col(0).unary(UnaryOp::Neg);
+        assert_eq!(cost(&neg), 2);
+        assert_eq!(cost(&X::col(0).unary(UnaryOp::Not)), 0);
+    }
+}

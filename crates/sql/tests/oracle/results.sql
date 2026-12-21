@@ -1216,3 +1216,17 @@ delete from t
 delete from u where x = 2 returning y
 --# rows after=s
 delete from s where w < '2000-01-01' returning k
+--# rows
+select a from t where a not in (select k from s)
+--# rows
+select k from s where k not in (select a from t)
+--# rows
+select k from s where k not in (select b from t)
+--# rows
+select k from s where k not in (select b from t where b is not null)
+--# rows
+select a from t where a not in (select count(*) from u group by y)
+--# rows
+select a from t where 1 / (b - 10) > 0 and a <> 1 and a <> 3 and a <> 7
+--# rows
+select a from t where b - 10 <> 0 and 100 / (b - 10) > 1 and a <> 7

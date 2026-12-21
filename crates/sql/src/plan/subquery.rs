@@ -144,6 +144,66 @@ fn decorrelate(rel: Rel, outer: &[ColId]) -> Option<(Rel, Vec<Expr>)> {
     }
 }
 
+/// Whether `e`, over `r`'s rows, is never null: a non-null constant, or a column that cannot
+/// be null in `r`, through casts.
+fn non_null(e: &Expr, r: &Rel) -> bool {
+    match e {
+        Expr::Const { value, .. } => !matches!(value, crate::ir::Value::Null),
+        Expr::Col { id, .. } => col_non_null(*id, r),
+        Expr::Cast { arg, .. } => non_null(arg, r),
+        _ => false,
+    }
+}
+
+/// Whether column `id` of `r` is never null: a `NOT NULL` table column not on the nullable
+/// side of an outer join, or one a filter tests `IS NOT NULL`, or `count`.
+fn col_non_null(id: ColId, r: &Rel) -> bool {
+    let has = |r: &Rel| r.output().iter().any(|(c, _)| *c == id);
+    match r {
+        Rel::Scan { table, cols } => cols
+            .iter()
+            .position(|c| *c == id)
+            .is_some_and(|i| table.columns[i].not_null),
+        Rel::Filter { input, pred } => {
+            let mut cs = Vec::new();
+            conjuncts(pred.clone(), &mut cs);
+            cs.iter().any(|c| {
+                matches!(c, Expr::IsNull { arg, negated: true }
+                    if matches!(**arg, Expr::Col { id: x, .. } if x == id))
+            }) || col_non_null(id, input)
+        }
+        Rel::Sort { input, .. } | Rel::Limit { input, .. } => col_non_null(id, input),
+        Rel::Project { input, exprs } => exprs
+            .iter()
+            .find(|(c, _)| *c == id)
+            .is_some_and(|(_, e)| non_null(e, input)),
+        Rel::Join {
+            kind, left, right, ..
+        } => {
+            if has(left) {
+                matches!(
+                    kind,
+                    JoinKind::Inner | JoinKind::Left | JoinKind::Semi | JoinKind::Anti
+                ) && col_non_null(id, left)
+            } else {
+                *kind == JoinKind::Inner && col_non_null(id, right)
+            }
+        }
+        Rel::Aggregate {
+            input,
+            groups,
+            aggs,
+        } => {
+            groups
+                .iter()
+                .find(|(c, _)| *c == id)
+                .is_some_and(|(_, e)| non_null(e, input))
+                || aggs.iter().any(|(c, a)| *c == id && a.name == "count")
+        }
+        Rel::Values { .. } => false,
+    }
+}
+
 /// The semi or anti join a `WHERE` conjunct stands for, if it is a subquery test.
 fn as_join(c: &Expr, left: &Rel) -> SqlResult<Option<(JoinKind, Rel, Option<Expr>)>> {
     let (negated, sub) = match c {
@@ -191,11 +251,16 @@ fn as_join(c: &Expr, left: &Rel) -> SqlResult<Option<(JoinKind, Rel, Option<Expr
             };
             if negated {
                 // `x NOT IN (s)` in a `WHERE` keeps a row only when no row of `s` makes the
-                // test true or null: an anti join on `test IS NOT FALSE`.
-                on.push(Expr::BoolTest {
-                    arg: Box::new(test),
-                    test: BoolTest::IsNotFalse,
-                });
+                // test true or null: an anti join on `test IS NOT FALSE`, or on the test itself
+                // when neither side can be null (then it can hash).
+                if non_null(arg, left) && col_non_null(id, &right) {
+                    on.push(test);
+                } else {
+                    on.push(Expr::BoolTest {
+                        arg: Box::new(test),
+                        test: BoolTest::IsNotFalse,
+                    });
+                }
                 JoinKind::Anti
             } else {
                 on.push(test);

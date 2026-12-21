@@ -412,3 +412,52 @@ fn twelve_relation_join_plans_in_bounded_time() {
     }
     assert_eq!(joins(&p), 11, "{p:?}");
 }
+
+#[test]
+fn not_in_hashes_only_when_both_sides_are_never_null() {
+    let p = body(
+        "select a from t where a not in (select p from k)",
+        PlanSettings::default(),
+    );
+    assert!(
+        matches!(
+            &p,
+            P::HashJoin {
+                kind: JoinKind::Anti,
+                ..
+            }
+        ),
+        "{p:?}"
+    );
+    for sql in [
+        "select a from t where b not in (select p from k)",
+        "select a from t where a not in (select x from u)",
+        "select a from t where a not in (select y.p from t left join k y on a = y.p)",
+    ] {
+        let p = body(sql, PlanSettings::default());
+        assert!(
+            matches!(
+                &p,
+                P::NestedLoopJoin {
+                    kind: JoinKind::Anti,
+                    ..
+                }
+            ),
+            "{sql}: {p:?}"
+        );
+    }
+    let p = body(
+        "select a from t where a not in (select x from u where x is not null)",
+        PlanSettings::default(),
+    );
+    assert!(
+        matches!(
+            &p,
+            P::HashJoin {
+                kind: JoinKind::Anti,
+                ..
+            }
+        ),
+        "{p:?}"
+    );
+}
