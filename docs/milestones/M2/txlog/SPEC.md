@@ -74,13 +74,17 @@ decisions OQ-10, OQ-12, OQ-35 and OQ-50.
 - AC-7: The promise (rule 3 and the model's first finding): a voter persists its promise of
   epoch e before reporting its log; from then on it refuses appends, votes and pre-votes from
   any epoch below e, and if it led the old configuration it neither appends nor acknowledges.
+  With check-quorum on (the default), a leader, and a follower that heard its leader within an
+  election timeout, ignore the promise: recovery waits for the lease to run out on their side,
+  and still completes after an AZ plus one loss.
 - AC-8: Recovery (rules 2, 4, 6): the recoverer needs promises from at least max(3, n − ⌊n/2⌋)
   voters of the record's quorum set (its outgoing set while it names a joint configuration,
   else its voters); it chooses the most up-to-date reported log; every participating survivor
   persists that log before the CAS; the CAS installs the survivors at a term above every
   reported term; racing recoverers cannot both install; the new leader serves nothing, no read
   and no write, until one lease duration has passed since the promises. Fewer than three survivors are never
-  recovered automatically. A promise is bound to one recoverer and the record version it read:
+  recovered automatically. A recoverer still promising or adopting after ten resends (counted
+  after its gathering wait) abandons, and a second recoverer then completes. A promise is bound to one recoverer and the record version it read:
   a survivor takes `adopt` and `install` only from the recoverer it last promised to, never
   after it has installed that epoch, and once it has adopted it refuses other promises of the
   same epoch. A promise is never released: a survivor stays fenced until it installs an epoch.

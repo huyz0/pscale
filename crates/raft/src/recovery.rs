@@ -61,8 +61,9 @@ impl Recoverer {
     /// A recovery of the group whose record is `record`, run by `me`: it raises the epoch by
     /// one. Waits up to `gather_ticks` for more survivors once it has enough, and resends
     /// every `retry_ticks`. Gives up ([`RecoveryPhase::Abandoned`]) after
-    /// [`GIVE_UP_RETRIES`] resends without leaving promising or adopting: the chosen holder may
-    /// have died, and a fresh recovery can then start.
+    /// [`GIVE_UP_RETRIES`] resends without leaving promising or adopting, counted after the
+    /// gathering wait while promising: the chosen holder may have died, and a fresh recovery
+    /// can then start.
     pub fn new(me: NodeId, record: ConfigRecord, gather_ticks: u64, retry_ticks: u64) -> Self {
         Self::with_rules(
             me,
@@ -297,7 +298,7 @@ impl Recoverer {
         if matches!(
             self.phase,
             RecoveryPhase::Promising | RecoveryPhase::Adopting
-        ) && self.now - self.phase_started > GIVE_UP_RETRIES * self.retry_ticks
+        ) && self.now - self.phase_started > self.give_up_after()
         {
             // Nothing in this phase changes what a later recovery may do: a promise without an
             // adoption rebinds to the next recoverer.
@@ -314,6 +315,17 @@ impl Recoverer {
                 _ => {}
             }
         }
+    }
+
+    /// Ticks in the current phase before giving up: the resends, plus the gathering wait
+    /// while promising, so that a long wait for more survivors is never cut short.
+    fn give_up_after(&self) -> u64 {
+        let gather = if self.phase == RecoveryPhase::Promising {
+            self.gather_ticks
+        } else {
+            0
+        };
+        gather + GIVE_UP_RETRIES * self.retry_ticks
     }
 
     fn gathered(&self) -> bool {

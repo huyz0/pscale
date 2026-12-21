@@ -208,3 +208,108 @@ fn bad_membership_requests_are_refused() {
         Err(ProposeError::NotLeader(_))
     ));
 }
+
+/// A leader of voters 1 to 4 elected by hand, its no-op acknowledged by all.
+fn hand_leader() -> pscale_raft::Raft {
+    use pscale_raft::{Body, Config, Membership, Raft};
+    let mut r = Raft::new(
+        Config::new(1, 1),
+        Membership::new(1..=4),
+        0,
+        pscale_sim::Entropy::new(1),
+    )
+    .unwrap();
+    while r.role() != Role::PreCandidate {
+        r.tick();
+    }
+    let t = r.term() + 1;
+    for p in 2..=3 {
+        r.step(msg(p, t, Body::PreVoteResp { granted: true }));
+    }
+    let t = r.term();
+    for p in 2..=3 {
+        r.step(msg(p, t, Body::VoteResp { granted: true }));
+    }
+    assert_eq!(r.role(), Role::Leader);
+    persist(&mut r);
+    let last = r.last_index();
+    for p in 2..=4 {
+        ack(&mut r, p, last);
+    }
+    r
+}
+
+fn msg(from: u64, term: u64, body: pscale_raft::Body) -> pscale_raft::Message {
+    pscale_raft::Message {
+        from,
+        to: 1,
+        term,
+        epoch: 0,
+        body,
+    }
+}
+
+fn ack(r: &mut pscale_raft::Raft, from: u64, index: u64) {
+    let t = r.term();
+    r.step(msg(
+        from,
+        t,
+        pscale_raft::Body::AppendResp {
+            reject: false,
+            index,
+            ctx: 0,
+        },
+    ));
+    persist(r);
+}
+
+/// Hands the ready back as durable, answering a config CAS with success.
+fn persist(r: &mut pscale_raft::Raft) {
+    let rd = r.ready();
+    if let Some(rec) = &rd.cas {
+        let term = rec.term;
+        r.recycle(rd);
+        r.cas_done(term, true);
+        return persist(r);
+    }
+    let last = rd.last_entry();
+    r.recycle(rd);
+    if let Some((t, i)) = last {
+        r.persisted(t, i);
+        persist(r);
+    }
+}
+
+#[test]
+fn an_entry_the_new_voters_hold_commits_when_leaving_joint_commits() {
+    // Voters 1..4 to {1, 2}. The leave entry and a data entry follow; node 2 holds both,
+    // node 3 only the leave entry. Node 3's ack commits the leave entry, and the group is
+    // {1, 2}, which already holds the data entry: it commits with no further message.
+    let mut r = hand_leader();
+    r.change_membership(set(&[1, 2]), BTreeSet::new()).unwrap();
+    persist(&mut r);
+    let enter = r.last_index();
+    for p in 2..=4 {
+        ack(&mut r, p, enter);
+    }
+    assert!(
+        !r.membership().is_joint() || r.last_index() > enter,
+        "leave proposed"
+    );
+    let leave = r.last_index();
+    assert!(leave > enter);
+    let (_, data) = r.propose(Bytes::from_static(b"d")).unwrap();
+    persist(&mut r);
+    ack(&mut r, 2, data);
+    assert!(
+        r.commit() < leave,
+        "joint: the outgoing set has no quorum yet"
+    );
+    ack(&mut r, 3, leave);
+    assert_eq!(r.membership().voters, set(&[1, 2]));
+    assert_eq!(
+        r.commit(),
+        data,
+        "the data entry commits with the leave entry"
+    );
+}

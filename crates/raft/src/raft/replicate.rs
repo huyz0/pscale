@@ -389,15 +389,25 @@ impl Raft {
     /// Model: Ack. The leader commits the highest index a quorum holds durably, if it is of
     /// its own term (Raft §5.4.2; the model's `CurrentTermCommit`).
     pub(super) fn maybe_commit(&mut self) {
-        let q = self.quorum_by(self.log.stable, |p| p.matched);
-        if q <= self.commit || q > self.log.last() {
-            return;
+        let mut moved = false;
+        loop {
+            let q = self.quorum_by(self.log.stable, |p| p.matched);
+            if q <= self.commit || q > self.log.last() {
+                break;
+            }
+            if self.rules().current_term_commit && self.log.term(q) != Some(self.term) {
+                break;
+            }
+            let conf = self.conf_index;
+            self.advance_commit(q);
+            moved = true;
+            // A configuration applied on the way changes whose acks count: count again, or an
+            // entry the new voters already hold waits for a write that may never come.
+            if self.conf_index == conf || self.role != Role::Leader {
+                break;
+            }
         }
-        if self.rules().current_term_commit && self.log.term(q) != Some(self.term) {
-            return;
-        }
-        self.advance_commit(q);
-        if self.role == Role::Leader {
+        if moved && self.role == Role::Leader {
             self.broadcast_commit();
             if self.committed_in_term() && !self.reads_waiting_commit.is_empty() {
                 let waiting = std::mem::take(&mut self.reads_waiting_commit);

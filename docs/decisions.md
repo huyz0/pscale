@@ -1410,8 +1410,16 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   timeout, so AZ+1 recovery is delayed by at most that.
 - **A stalled recovery gives up:** a recoverer that stays promising or adopting for ten resends
   (`GIVE_UP_RETRIES`) abandons, so that one whose chosen holder died does not hold the group
-  fenced; a promise without an adoption rebinds to the next recoverer of the epoch. Once the
-  record is CASed it never gives up: it resends the install until every survivor answers.
+  fenced; while promising the count starts after the gathering wait, so a long wait for more
+  survivors is never cut short. A promise without an adoption rebinds to the next recoverer of
+  the epoch. Once the record is CASed it never gives up: it resends the install until every
+  survivor answers.
+  A survivor that adopted stays bound to its recoverer if that recoverer dies before the CAS:
+  only a recoverer with the same node id resumes it (a restarted recovery process takes its
+  node's id). With exactly three survivors and one of them adopted, a different node cannot
+  recover the group until that id runs again; the operator restarts recovery on the same node
+  id. Releasing the binding safely needs the release itself bound to recoverer and record
+  version, which is not built.
 - **Promises are bound:** a promise names its recoverer and the record version it read. The
   model makes adopt and CAS one atomic step, so it cannot see a losing recoverer's late `adopt`
   overwrite a survivor the winner already installed, after the new leader committed on it. So a
@@ -1437,5 +1445,7 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   instead; M3 adds the joint configuration to `TxlogRecovery.tla` with that mutant.
 
 **Reopen if:** padding exceeds 25% of log bytes written under the M3 benchmark mix (then a
-ping-pong tail block); recovery after AZ+1 measures above 30 s p99 in M7; or M3's trace
+ping-pong tail block); recovery after AZ+1 measures above 30 s p99 in M7; a recovery stalls in operation because
+the recoverer that bound an adopted survivor cannot run again under its node id (then build
+the bound release); or M3's trace
 validation finds a simulator trace the model forbids.
