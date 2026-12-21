@@ -10,7 +10,7 @@ use pscale_sim::{Clock, SimTime};
 use crate::lock::LockTable;
 use crate::ssi::Ssi;
 use crate::txn::{State, Txn};
-use crate::{BeginOptions, CommitLog, CommitRecord, Isolation, Step, TxnError, TxnId};
+use crate::{BeginOptions, CommitLog, CommitRecord, Isolation, LockMode, Step, TxnError, TxnId};
 
 /// The engine's limits, settings of the database or cluster.
 #[derive(Clone, Copy, Debug)]
@@ -59,10 +59,15 @@ pub enum Commit {
 }
 
 mod log;
+mod object;
 mod read;
+mod row;
+mod view;
 mod write;
 
 pub use read::LatestReader;
+pub use row::{Current, Insert};
+pub use view::View;
 
 struct Now(SimTime);
 
@@ -88,6 +93,10 @@ pub struct Engine {
     /// Readers waiting for a committing writer, by writer.
     read_waits: BTreeMap<TxnId, Vec<TxnId>>,
     woken: Vec<TxnId>,
+    /// Rows moved to another key by commits some open transaction may not have seen.
+    moves: row::Moves,
+    /// Views kept beyond their statement, by snapshot ([`Engine::pin`]).
+    pins: BTreeMap<Timestamp, u32>,
 }
 
 impl Engine {
@@ -108,6 +117,8 @@ impl Engine {
             pending: BTreeMap::new(),
             read_waits: BTreeMap::new(),
             woken: Vec::new(),
+            moves: row::Moves::default(),
+            pins: BTreeMap::new(),
         }
     }
 
@@ -247,16 +258,28 @@ impl Engine {
         };
         txn.state = State::Failed;
         if let Some((key, _)) = txn.waiting.take() {
-            self.locks.dequeue(&key, id);
+            self.locks.dequeue(&key, id, false, &mut self.woken);
         }
         if let Some(pos) = txn.savepoints.len().checked_sub(1) {
             self.drop_after(id, pos);
         } else {
+            // It reads nothing more: its snapshot holds back no version.
+            txn.snapshot = None;
             self.release_all(id);
             self.ssi.abort(id);
             self.ssi.cleanup();
+            self.prune_moves();
         }
         err
+    }
+
+    /// `id` got `mode` on `key`: it no longer waits, for it or for what it asked before.
+    fn stop_waiting(&mut self, id: TxnId, key: &[u8], mode: LockMode) {
+        let txn = self.txns.get_mut(&id).expect("active");
+        if let Some((k, m)) = txn.waiting.take() {
+            let granted = *k == *key && m == mode;
+            self.locks.dequeue(&k, id, granted, &mut self.woken);
+        }
     }
 
     fn release_all(&mut self, id: TxnId) {
@@ -265,11 +288,11 @@ impl Engine {
         };
         let locked = std::mem::take(&mut txn.locked);
         if let Some((key, _)) = txn.waiting.take() {
-            self.locks.dequeue(&key, id);
+            self.locks.dequeue(&key, id, false, &mut self.woken);
         }
         let written: Vec<Box<[u8]>> = txn
             .writes
-            .range(Bound::Unbounded, Bound::Unbounded)
+            .range(Bound::Unbounded, Bound::Unbounded, usize::MAX)
             .map(|(k, _)| Box::from(k))
             .collect();
         for key in &locked {
@@ -336,6 +359,7 @@ impl Engine {
         self.ssi.abort(id);
         self.txns.remove(&id);
         self.ssi.cleanup();
+        self.prune_moves();
         Ok(())
     }
 
@@ -363,6 +387,7 @@ impl Engine {
             self.release_all(id);
             self.txns.remove(&id);
             self.ssi.cleanup();
+            self.prune_moves();
             return Ok(Commit::Done(commit_ts));
         }
         let writes = std::mem::take(&mut txn.writes).into_writes();
@@ -397,6 +422,7 @@ impl Engine {
                 .expect("one leader issues increasing commit timestamps");
             self.unpend(key, id);
         }
+        self.record_moves(txn.moves, record.commit_ts);
         for key in &txn.locked {
             self.locks.release(key, id, None, &mut self.woken);
         }

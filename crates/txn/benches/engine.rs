@@ -9,7 +9,7 @@ use std::hint::black_box;
 use criterion::{Criterion, criterion_group, criterion_main};
 use pscale_clock::Timestamp;
 use pscale_sim::SimTime;
-use pscale_txn::{BeginOptions, CommitLog, CommitRecord, Engine, Isolation, Settings};
+use pscale_txn::{BeginOptions, CommitLog, CommitRecord, Engine, Isolation, LockMode, Settings};
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
 
 #[global_allocator]
@@ -94,6 +94,29 @@ fn bench(c: &mut Criterion) {
         c.bench_function(&format!("engine/write_txn/{iso:?}"), |b| {
             b.iter(&mut write_txn)
         });
+
+        // What a one-row UPDATE and INSERT ask of the engine: the table's lock, the row
+        // where the view saw it, the new version, a unique key.
+        let mut e = loaded();
+        let mut next = KEYS;
+        let mut dml_txn = || {
+            i = (i + 7_919) % KEYS;
+            next += 1;
+            now += 1_000;
+            e.advance(SimTime::from_nanos(now));
+            let t = e.begin(BeginOptions::new(iso));
+            e.lock_object(t, b"tbl1", LockMode::Share).unwrap();
+            let view = e.view(t).unwrap();
+            let k = key(i);
+            black_box(e.lock_current(t, view, &k, LockMode::NoKeyUpdate).unwrap());
+            e.write(t, &k, Some(&[2; 100]), false).unwrap();
+            black_box(e.insert_unique(t, &key(next), &[3; 100]).unwrap());
+            black_box(e.commit(t, &mut Discard).unwrap());
+            e.on_durable(t);
+        };
+        // Two buffered writes and three locks, each with its own key copies.
+        per_op("dml txn", 60, &mut dml_txn);
+        c.bench_function(&format!("engine/dml_txn/{iso:?}"), |b| b.iter(&mut dml_txn));
     }
 }
 

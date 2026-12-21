@@ -70,7 +70,8 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
             let g = self.groups.get_mut(&group).expect("a group");
             drop_stale_window(host, group, g);
         }
-        if !self.store.in_flight() && self.store.is_dirty() {
+        // A commit index alone waits for the next entry's flush: no message acknowledges it.
+        if !self.store.in_flight() && self.store.is_urgent() {
             // Dirty, so it writes: what is buffered waits on this flush's sync.
             match self.store.begin_flush() {
                 Ok(_) => {
@@ -81,8 +82,8 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
                 Err(_) => self.stop_all(),
             }
         } else if !self.store.in_flight() && !self.buffered.is_empty() {
-            // Nothing to write and nothing being written: what the held messages wait on
-            // is already durable, so they go now rather than wait for the next write.
+            // Nothing due and nothing being written: what the held messages wait on is
+            // already durable, so they go now rather than wait for the next write.
             self.release_buffered();
             // Raft may have more to do now that it knows the entries are durable.
             return self.pump(host);

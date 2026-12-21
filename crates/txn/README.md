@@ -16,6 +16,14 @@ bucket's memtable.
   `deadlock_timeout` fires (`check_deadlock`), the waiter gets `40P01`.
 - **Concurrent changes:** READ COMMITTED returns `RowLock::Changed` for a re-check
   (`read_latest`) or `Deleted`; REPEATABLE READ and SERIALIZABLE fail with `40001`.
+- **Views:** a statement reads at a `View`, its snapshot and the length of its transaction's
+  writes when it began, so a resumed query never sees later commits or writes; `pin` keeps one
+  past its statement, `oldest_view` bounds what compaction may drop.
+- **Rows:** `insert_unique` answers from the newest version at every level, `lock_current`
+  follows a row through updates, moves to another key (`note_move`) and deletes, as Postgres
+  follows `t_ctid`. Moves are kept only while an older snapshot is open.
+- **Objects:** `lock_object` is a table lock: past the snapshot, in arrival order; `write_derived`
+  and `scan_latest` write and read past the snapshot under it (index entries, the catalog).
 - **SERIALIZABLE:** Postgres's SSI on keys and scanned ranges, with the commit-order and
   read-only rules and a summarised conflict-out for dropped transactions; SIREAD state is
   bounded (`53200`).
@@ -33,5 +41,5 @@ waiter on the key, so arrival order among conflicting waiters is not strict and 
 costs O(n²) retries; a serializable write checks every range SIREAD lock linearly.
 
 Design: [acid](../../docs/design/acid.md) §2.1, §4; [decisions](../../docs/decisions.md) OQ-16,
-OQ-44. Tests: `tests/hermitage.rs` (Hermitage's Postgres matrix), `tests/rules.rs`,
+OQ-44. Tests: `tests/hermitage.rs` (Hermitage's Postgres matrix), `tests/objects.rs`, `tests/rows.rs`, `tests/rules.rs`,
 `tests/simulation.rs` (the simulator with a dependency-graph oracle).
