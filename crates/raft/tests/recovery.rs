@@ -380,3 +380,33 @@ fn without_the_binding_a_racing_recoverer_rewrites_an_adopted_survivor() {
         "the unbound survivor took the loser's log"
     );
 }
+
+#[test]
+fn a_lagging_survivor_adopts_the_chosen_log_before_the_install() {
+    let mut c = Cluster::new(6, 21, Faults::none());
+    let l = c.elect();
+    let others: Vec<u64> = (1..=6).filter(|&n| n != l).collect();
+    let lag = others[0];
+    // `lag` misses the last commits: they are acknowledged on four other copies.
+    c.cut.insert((l, lag));
+    c.cut.insert((lag, l));
+    commit_some(&mut c, 4);
+    let acked = c.acked.clone();
+    assert!(c.raft(lag).last_index() < *acked.keys().next_back().unwrap());
+    // The leader and two of the copies are lost; `lag` survives with the last copy holder.
+    for &n in [l, others[1], others[2]].iter() {
+        c.crash(n);
+    }
+    c.cut.clear();
+    c.recover(100);
+    for _ in 0..300 {
+        c.tick_recoverers();
+        c.quiesce();
+    }
+    assert_eq!(c.recoverers[&100].phase(), RecoveryPhase::Done);
+    assert!(c.record.voters.contains(&lag), "the laggard is a survivor");
+    for (i, (t, d)) in &acked {
+        let e = c.raft(lag).entry(*i).expect("adopted");
+        assert_eq!((&e.term, &e.data), (t, d));
+    }
+}

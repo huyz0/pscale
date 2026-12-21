@@ -139,6 +139,11 @@ impl Raft {
     }
 
     pub(super) fn adopt(&mut self, epoch: Epoch, recoverer: NodeId, last_index: Index) {
+        if self.log.last() < last_index {
+            // The chosen log did not arrive whole: never claim to hold it.
+            self.send(recoverer, Body::AdoptFailed { epoch });
+            return;
+        }
         self.log.truncate_after(last_index);
         if let Some(p) = self.promised_to.as_mut() {
             p.1 = true;

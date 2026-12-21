@@ -20,8 +20,6 @@ pub(crate) struct RaftLog {
     pub(crate) stable: Index,
     /// A truncation not yet handed to persistence: the log now ends at this index.
     pub(crate) truncated: Option<Index>,
-    /// Bytes held, for the bounds.
-    pub(crate) bytes: usize,
 }
 
 impl RaftLog {
@@ -34,7 +32,6 @@ impl RaftLog {
             handed: base,
             stable: base,
             truncated: None,
-            bytes: 0,
         }
     }
 
@@ -43,7 +40,6 @@ impl RaftLog {
         let mut log = Self::new(base, base_term);
         for e in entries {
             assert_eq!(e.index, log.last() + 1, "restored entries are contiguous");
-            log.bytes += e.size();
             log.entries.push_back(e);
         }
         log.handed = log.last();
@@ -128,16 +124,13 @@ impl RaftLog {
     /// Appends one entry at `last() + 1`.
     pub(crate) fn push(&mut self, e: Entry) {
         debug_assert_eq!(e.index, self.last() + 1);
-        self.bytes += e.size();
         self.entries.push_back(e);
     }
 
     /// Drops every entry after `i`.
     pub(crate) fn truncate_after(&mut self, i: Index) {
-        while self.last() > i {
-            let e = self.entries.pop_back().expect("last > i >= first - 1");
-            self.bytes -= e.size();
-        }
+        let keep = i.saturating_sub(self.first - 1) as usize;
+        self.entries.truncate(keep);
         if self.handed > i {
             self.handed = i;
             self.truncated = Some(self.truncated.map_or(i, |t| t.min(i)));
@@ -177,7 +170,6 @@ impl RaftLog {
         while self.first <= i && !self.entries.is_empty() {
             let e = self.entries.pop_front().expect("not empty");
             self.base_term = e.term;
-            self.bytes -= e.size();
             self.first += 1;
         }
     }
