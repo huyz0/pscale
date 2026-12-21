@@ -4,10 +4,19 @@ use crate::ir::ColId;
 
 /// `(relation, column)` names per column id, in one buffer: a statement binds every column of
 /// every table it reads, and two strings per column were most of the binder's allocations.
-#[derive(Default)]
 pub struct Names {
     text: String,
     spans: Vec<[u32; 3]>,
+}
+
+impl Default for Names {
+    /// Room for a few tables' columns, so that binding one rarely grows the buffers.
+    fn default() -> Self {
+        Names {
+            text: String::with_capacity(256),
+            spans: Vec::with_capacity(16),
+        }
+    }
 }
 
 impl Names {

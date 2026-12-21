@@ -4,7 +4,7 @@
 use std::hint::black_box;
 use std::io::Write as _;
 
-use std::alloc::{GlobalAlloc, Layout, System};
+use std::alloc::{GlobalAlloc, Layout};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use criterion::{Criterion, criterion_main};
@@ -13,27 +13,29 @@ use pscale_sql::cache::{CacheKey, PlanCache};
 use pscale_sql::plan::PlanSettings;
 use pscale_sql::{Catalog, MemCatalog, Settings, bind_sql};
 
-/// Counts heap allocations, so a benchmark can report them per operation.
+/// Counts heap allocations, so a benchmark can report them per operation, over jemalloc: the
+/// node's allocator (OQ-56), so the numbers are the ones a node pays.
 struct Counting;
 
 static ALLOCS: AtomicU64 = AtomicU64::new(0);
+static JEMALLOC: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
-// SAFETY: forwards every call to the system allocator unchanged; only counts.
+// SAFETY: forwards every call to jemalloc unchanged; only counts.
 #[allow(unsafe_code)]
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, l: Layout) -> *mut u8 {
         ALLOCS.fetch_add(1, Ordering::Relaxed);
-        // SAFETY: the caller's contract is the system allocator's.
-        unsafe { System.alloc(l) }
+        // SAFETY: the caller's contract is the allocator's.
+        unsafe { JEMALLOC.alloc(l) }
     }
     unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
         // SAFETY: as above.
-        unsafe { System.dealloc(p, l) }
+        unsafe { JEMALLOC.dealloc(p, l) }
     }
     unsafe fn realloc(&self, p: *mut u8, l: Layout, n: usize) -> *mut u8 {
         ALLOCS.fetch_add(1, Ordering::Relaxed);
         // SAFETY: as above.
-        unsafe { System.realloc(p, l, n) }
+        unsafe { JEMALLOC.realloc(p, l, n) }
     }
 }
 

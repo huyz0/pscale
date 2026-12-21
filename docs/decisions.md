@@ -67,6 +67,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-53 | The executor: pull-based operators over Arrow-shaped batches of 2,048 rows with a selection vector; plan, expression and type definitions live in `pscale-exec` and the planner lowers to them; Postgres 17 is the oracle (recorded fixtures checked in, re-run against Postgres by a script; differential fuzzing); own open-addressing hash tables with a fixed seed; memory reserved from a per-query budget, `53200` past it; numeric as `i128` with Postgres's scale rules until a full numeric |
 | OQ-54 | Compaction rules: a version is dropped only when a newer version or tombstone at or below the job's horizon shadows it; a delete or range tombstone at or below the horizon only in a bottom job, one whose inputs are every SST touching its range; the horizon is ≤ the GC horizon and never passes an unfolded commit, and commits at or below it are refused; the manifest edit replaces inputs in the current set and fails if one is gone; outputs are zstd, cut at database prefixes, decoded on a static context in managed scratch |
 | OQ-55 | Columnar in v1.x as a **derived replica of the bottom level**, per table (`pscale.columnar`, default off): one column SST per bottom SST, granules of 8,192 rows, lucene-rust's verified adaptive encodings and window statistics, merged at read with the row delta by key and timestamp; rows stay the system of record |
+| OQ-56 | The node's heap allocator is jemalloc (`tikv-jemallocator`), set as the node binary's global allocator; benchmarks of per-statement paths count allocations over it, so their numbers are the node's |
 
 ## Detail
 
@@ -1823,3 +1824,37 @@ data in columns as well. Design: [design/columnar.md](design/columnar.md). Resea
 core on Q1 and Q6, or column SSTs exceed 50% of their bottom level's row bytes; or M6's row path
 misses 1× Postgres on more than 3 TPC-H queries whose plan is a sequential scan reading at most
 a third of its table's columns (then columnar moves into v1).
+
+### OQ-56: the node's heap allocator
+
+**Question.** Which allocator does a node's process use? A statement's front end (parse, bind,
+plan) allocates about 120 times on a cache miss, the prost tree and the plan nodes, and glibc's
+`malloc` and `free` took a third of its instructions.
+
+**Decision.** jemalloc through `tikv-jemallocator`, the node binary's `#[global_allocator]`.
+Benchmarks of per-statement paths count allocations over it (`crates/sql/benches/plan.rs`);
+crate tests keep the system allocator. Fewer allocations stay the rule (NFR-L7): the allocator
+lowers their price, it does not excuse them.
+
+**Evidence**
+- Callgrind, instructions per `pgbench -S` statement through the plan cache on a miss (parse,
+  bind, plan, insert): glibc 73.2K, mimalloc 61.5K, jemalloc 58.6K; plain parse, bind and plan
+  53.5K on jemalloc. Postgres 17.12's parse, analyse and plan of the same statement, counted the
+  same way, is 55.9K (`postgres --single`, a PL/pgSQL loop of `EXPLAIN` by `EXECUTE` less the
+  loop on `SELECT 1`) `[run]`.
+- TiKV and Databend ship `tikv-jemallocator`; Polars uses jemalloc on Linux `[mem]`. jemalloc
+  keeps per-thread caches and size classes (an allocation's fast path is a few dozen
+  instructions), purges dirty pages by decay, and reports heap statistics (`mallctl`) to check the
+  per-database memory budgets against `[doc]`.
+
+**Not chosen**
+- *glibc malloc:* 25% more instructions per planned statement, and arenas that hold memory after
+  bursts.
+- *mimalloc:* within 5% of jemalloc here, with fewer statistics to account memory by.
+- *A per-statement arena:* prost's tree and the plan escape the statement into the cache, so a
+  bump arena would need every type rebuilt over it.
+
+**Reopen if:** a profile of a node under load shows the allocator above 10% of CPU, or its
+resident memory exceeds the budgets' reservations by more than 20%; or the FIPS boundary
+(OQ-42) comes to cover allocator code.
+
