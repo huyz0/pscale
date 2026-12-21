@@ -128,6 +128,14 @@ mod api_tests {
             oids("select 1 where $1 is null"),
             Err(undetermined.to_string())
         );
+        // The protocol's highest parameter number binds; past it there is no parameter.
+        assert_eq!(oids("select $65535::int4"), Err(undetermined.to_string()));
+        for n in [65_536, 70_000] {
+            assert_eq!(
+                oids(&format!("select ${n}::int4")),
+                Err(format!("42P02 there is no parameter ${n}"))
+            );
+        }
     }
 
     #[test]
