@@ -214,8 +214,7 @@ fn executor_oracle() {
                     ));
                 }
             }
-            (Err(e), None)
-                if known_difference(sql, e) || resultkit::exec_qual_past_null(sql, e) => {}
+            (Err(e), None) if known_difference(sql, e) => {}
             (Err(e), None) => {
                 ran += 1;
                 failures.push(format!("{sql}\n    error {e:?}, Postgres succeeds"));

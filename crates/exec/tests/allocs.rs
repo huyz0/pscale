@@ -92,3 +92,35 @@ fn grouped_aggregate_allocates_at_most_two_times_an_input_batch() {
         "allocated {allocs} times, {per} per input batch, budget {ALLOCS_PER_BATCH}"
     );
 }
+
+/// A hash join probed by 200,000 rows (98 batches) against a 1,000-row
+/// build, counted with the aggregate above it: every allocation of the
+/// whole run, build included, per probe batch.
+#[test]
+fn hash_join_allocates_at_most_two_times_a_probe_batch() {
+    const ROWS: usize = 200_000;
+    let _one = ONE_AT_A_TIME
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let t = suite::table();
+    let src = suite::source(&t, ROWS);
+    let (_, plan) = suite::queries(&t)
+        .into_iter()
+        .find(|(n, _)| *n == "join_fanout")
+        .expect("the suite joins");
+    let budget = MemoryBudget::new(1 << 30);
+    let cx = Context {
+        env: Env::default(),
+        source: &src,
+    };
+    let mut op = build(&plan, &budget).unwrap();
+    let mut out = Batch::empty();
+    let region = Region::new(GLOBAL);
+    while op.next(&cx, &mut out).unwrap() {}
+    let allocs = region.change().allocations;
+    let per = allocs as f64 / ROWS.div_ceil(pscale_exec::batch::BATCH_ROWS) as f64;
+    assert!(
+        per <= ALLOCS_PER_BATCH,
+        "allocated {allocs} times, {per} per probe batch, budget {ALLOCS_PER_BATCH}"
+    );
+}

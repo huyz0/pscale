@@ -9,6 +9,8 @@
 mod agg;
 mod basic;
 mod gate;
+mod hash;
+mod join;
 mod limit;
 mod order;
 mod prefix;
@@ -25,6 +27,7 @@ use crate::types::{Datum, Field};
 
 pub use agg::HashAggregate;
 pub use basic::{Filter, Project, SeqScan, ValuesOp};
+pub use join::Join;
 pub use limit::Limit;
 pub use query::run_query;
 pub use sort::Sort;
@@ -87,7 +90,9 @@ fn check(plan: &PhysicalPlan) -> Result<()> {
         | PhysicalPlan::Project { .. }
         | PhysicalPlan::Sort { .. }
         | PhysicalPlan::HashAggregate { .. }
-        | PhysicalPlan::Limit { .. } => {}
+        | PhysicalPlan::Limit { .. }
+        | PhysicalPlan::HashJoin { .. }
+        | PhysicalPlan::NestedLoopJoin { .. } => {}
         other => {
             return Err(ExecError::unsupported(format!(
                 "plan node {}",
@@ -169,6 +174,35 @@ fn build_node<'q>(plan: &PhysicalPlan, budget: &MemoryBudget) -> Result<BoxedOp<
                 Box::new(Filter::new(scan, Expr::And(gate)))
             }
         }
+        PhysicalPlan::HashJoin {
+            left,
+            right,
+            kind,
+            keys,
+            residual,
+        } => Box::new(Join::new(
+            build_node(left, budget)?,
+            build_node(right, budget)?,
+            *kind,
+            keys.clone(),
+            residual.clone(),
+            schema,
+            budget,
+        )),
+        PhysicalPlan::NestedLoopJoin {
+            left,
+            right,
+            kind,
+            predicate,
+        } => Box::new(Join::new(
+            build_node(left, budget)?,
+            build_node(right, budget)?,
+            *kind,
+            Vec::new(),
+            predicate.clone(),
+            schema,
+            budget,
+        )),
         PhysicalPlan::Filter { input, predicate } => {
             Box::new(Filter::new(build_node(input, budget)?, predicate.clone()))
         }

@@ -147,3 +147,42 @@ fn filter_comes_before_the_argument() {
     let got = run(&agg_plan(&t, &[], &[a]), &src, &budget).unwrap();
     assert_eq!(got, vec![vec![Datum::Int8(1)]]);
 }
+
+/// `FILTER` is a boolean expression, not a qual: over `q(a, b) = {(null,
+/// 0)}`, Postgres 17 runs `count(*) FILTER (WHERE a > 1 AND 1 / b > 0)` to
+/// `22012`, while `WHERE a > 1 AND 1 / b > 0` stops at the null arm.
+#[test]
+fn an_aggregate_filter_runs_every_and_arm() {
+    use crate::expr::BinaryOp;
+    let t = table(vec![
+        Field::new("a", SqlType::INT4, true),
+        Field::new("b", SqlType::INT4, true),
+    ]);
+    let mut src = MemSource::new();
+    src.insert(&t, &[vec![Datum::Null, Datum::Int4(0)]])
+        .unwrap();
+    let int = |v| Expr::lit(Datum::Int4(v));
+    let p = Expr::And(vec![
+        Expr::col(0).binary(BinaryOp::Gt, int(1)),
+        int(1)
+            .binary(BinaryOp::Div, Expr::col(1))
+            .binary(BinaryOp::Gt, int(0)),
+    ]);
+    let mut a = AggExpr::new(AggFunc::CountStar, None);
+    a.filter = Some(p.clone());
+    let budget = MemoryBudget::new(1 << 20);
+    let err = run(&agg_plan(&t, &[], &[a]), &src, &budget).unwrap_err();
+    assert_eq!(err.state, crate::error::SqlState::DivisionByZero);
+    let filtered = crate::plan::PhysicalPlan::Filter {
+        input: Box::new(crate::plan::PhysicalPlan::SeqScan {
+            table: t.clone(),
+            projection: vec![0, 1],
+            filter: None,
+        }),
+        predicate: p,
+    };
+    assert_eq!(
+        run(&filtered, &src, &budget).unwrap(),
+        Vec::<Vec<Datum>>::new()
+    );
+}

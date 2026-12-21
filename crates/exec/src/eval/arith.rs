@@ -369,3 +369,28 @@ pub(super) fn neg(c: &Column, n: usize, sel: Sel<'_>) -> Result<Option<Val<'stat
         validity: c.validity.clone(),
     }))))
 }
+
+/// A cast that cannot fail: an integer to a wider integer (`int24`,
+/// `int28`, `int48`) or to `float8` (`i2tod`, `i4tod`, `i8tod`, rounding to
+/// nearest). `None` for any other pair, which goes row by row.
+pub(super) fn widen(c: &Column, to: SqlType, n: usize) -> Option<Val<'static>> {
+    macro_rules! map {
+        ($v:expr, $variant:ident, $t:ty) => {
+            Values::$variant($v[..n].iter().map(|&x| x as $t).collect())
+        };
+    }
+    let values = match (&c.values, to.kind) {
+        (Values::I16(v), TypeKind::Int4) => map!(v, I32, i32),
+        (Values::I16(v), TypeKind::Int8) => map!(v, I64, i64),
+        (Values::I32(v), TypeKind::Int8) => map!(v, I64, i64),
+        (Values::I16(v), TypeKind::Float8) => map!(v, F64, f64),
+        (Values::I32(v), TypeKind::Float8) => map!(v, F64, f64),
+        (Values::I64(v), TypeKind::Float8) => map!(v, F64, f64),
+        _ => return None,
+    };
+    Some(Val::Col(Cow::Owned(Column {
+        ty: to,
+        values,
+        validity: c.validity.clone(),
+    })))
+}

@@ -123,6 +123,15 @@ New crate `pscale-exec` (layer 6, [architecture](../../../architecture.md) §4.1
   read no column are evaluated once before the input, as Postgres's gating `Result` evaluates
   pseudoconstant quals. A subquery's plan reads only earlier init values. Postgres 17's answers over
   the same tables are tests (`src/tests/query.rs`), each seen red with its rule removed.
+- AC-82: `HashJoin` and `NestedLoopJoin` (inner, left, semi, anti) equal a nested-loop model on
+  keys of every hashed type (null never matching, `NaN = NaN`, `-0 = 0`, `1.0 = 1.00`), with and
+  without a residual and colliding chains, and match Postgres 17 on random tables
+  (`tests/join_vs_pg.rs`: 1,000 recorded queries as both joins, a live run over more). As
+  `ExecHashJoin`: chains run newest first, semi and anti stop a row at its first kept pair, a
+  failing left row waits for the rows before it, the left side is read first (Postgres builds
+  first when the outer's startup cost is high; a plan has no costs: a recorded difference). A
+  qual's top-level `AND` stops a row at a null arm (`ExecQual`); an aggregate's `FILTER` does not.
+  The build is charged (`53200`), a probe batch allocates ≤ 2×, each suite join is ≥ 1× Postgres.
 
 ## Test plan
 
@@ -175,12 +184,6 @@ report ns per value and allocations per batch: 0 per value.
   raises `22012`. The executor runs an `AND`'s arms in the order given; the planner orders them
   as Postgres does (SQL part), and the fuzzer (M3.63) will run `WHERE` predicates as well as
   projections.
-- A scan's or join's filter runs its `AND` as one boolean expression, so an arm after one that
-  was null still runs; Postgres's `ExecQual` stops a qual at its first arm that is not true.
-  Where a later arm raises (a scalar subquery returning two rows, `21000`), the executor fails
-  where Postgres returns rows. The planner orders scan quals as Postgres does, which makes this
-  reachable; the SQL part's executor oracle lists the statements (`QUAL_PAST_NULL`) until
-  M3.71 gives filters and join residuals `ExecQual`'s stop.
 - Cloud-host timings vary up to 40% (SST track); every number is provisional, run at least three
   times, and reported with its spread.
 
@@ -194,5 +197,4 @@ M3.65 coverage and mutation sweep, VERIFIED.md (AC-74, AC-75). M3.66 Postgres's 
 (AC-77), then the date input and `DateStyle` port they call for (AC-78, M3.67). M3.68
 assignment casts for the planner's `INSERT` and `UPDATE` (AC-79). M3.69 `HashAggregate`
 (AC-67, AC-69, AC-70, AC-80). M3.70 init values computed on first read, for the planner's
-scalar subqueries (AC-81). M3.71 filters and join residuals stop at a qual's first arm that is
-not true, as `ExecQual` does.
+scalar subqueries (AC-81). M3.71 joins (AC-67, AC-69, AC-82).

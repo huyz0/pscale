@@ -132,20 +132,6 @@ pub fn plan_dependent(sql: &str, index_scans: bool) -> bool {
     !index_scans && PLAN_DEPENDENT.contains(&sql)
 }
 
-/// Statements where the executor's filter evaluates an `AND` arm after an earlier arm was null,
-/// as a boolean expression does; Postgres's `ExecQual` stops a qual at the first arm that is
-/// not true. A documented executor difference (the executor spec's Risks, with a task to
-/// remove it); the reference evaluator already stops.
-const QUAL_PAST_NULL: &[&str] = &[
-    "select x from u where z = (select b from t) and x > 1000",
-    "select x from u where x + 0 = z - 0 and y > 'z' and z = (select b from t)",
-];
-
-/// Whether an executor error where Postgres succeeds is the qual difference above.
-pub fn exec_qual_past_null(sql: &str, e: &Failure) -> bool {
-    e.code == "21000" && QUAL_PAST_NULL.contains(&sql)
-}
-
 /// A documented executor difference where Postgres succeeds: numeric holds 38 digits (the
 /// executor's spec).
 pub fn known_difference(_sql: &str, e: &Failure) -> bool {
