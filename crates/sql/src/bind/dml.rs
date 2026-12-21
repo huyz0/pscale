@@ -115,7 +115,7 @@ impl Binder<'_> {
             let Some(N::ResTarget(r)) = inner(n) else {
                 continue;
             };
-            let Some(i) = table.columns.iter().position(|c| c.name == r.name) else {
+            let Some(i) = table.columns.iter().position(|c| *c.name == *r.name) else {
                 return Err(self.err_at(
                     SqlState::UNDEFINED_COLUMN,
                     format!(
@@ -323,7 +323,7 @@ impl Binder<'_> {
                     let id = self.new_col("", &c.name);
                     out.push((
                         OutputColumn {
-                            name: c.name.clone(),
+                            name: c.name.to_string(),
                             ty: c.ty,
                             id,
                         },

@@ -67,9 +67,9 @@ fn texts_differing_only_in_literals_share_a_template() {
     let b = "select * from t where a = 70 and c = 'other'";
     let (sa, sb) = (scan(a).unwrap(), scan(b).unwrap());
     assert_eq!(sa.hash, sb.hash);
-    let t = Template::new(a, &sa);
-    assert!(matches(b, &sb, &t));
-    assert!(t.bytes() >= t.text.len());
+    let t = Template::new(&sa);
+    assert!(matches(b, &sb, a, &t));
+    assert!(t.bytes() >= 2 * std::mem::size_of::<Lit>());
     for other in [
         "select * from t where a = 5000000000 and c = 'x'",
         "select * from t where b = 5 and c = 'x'",
@@ -77,7 +77,7 @@ fn texts_differing_only_in_literals_share_a_template() {
         "select * from t where a = 5",
     ] {
         let so = scan(other).unwrap();
-        assert!(!matches(other, &so, &t), "{other}");
+        assert!(!matches(other, &so, a, &t), "{other}");
     }
     assert_eq!(unquote("'it''s'"), "it's");
 }

@@ -271,8 +271,19 @@ fn as_join(c: &Expr, left: &Rel) -> SqlResult<Option<(JoinKind, Rel, Option<Expr
 }
 
 /// Rewrites every filter's subquery conjuncts into semi and anti joins under it.
+fn holds_subquery(e: &Expr) -> bool {
+    let mut found = false;
+    e.visit(&mut |e| found |= matches!(e, Expr::Subquery { .. }));
+    found
+}
+
 pub(crate) fn semi_joins(rel: Rel) -> SqlResult<Rel> {
     Ok(match rel {
+        // A filter with no subquery has no conjunct to turn into a join.
+        Rel::Filter { input, pred } if !holds_subquery(&pred) => Rel::Filter {
+            input: Box::new(semi_joins(*input)?),
+            pred,
+        },
         Rel::Filter { input, pred } => {
             let mut left = semi_joins(*input)?;
             let mut cs = Vec::new();

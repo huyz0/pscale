@@ -158,6 +158,13 @@ Hot paths, each in `benches/plan.rs` with time and allocations per operation:
 the statement by `EXECUTE` (replanned each time) less the same loop on its cached static plan,
 cross-checked by `pgbench -S -M simple` against `-M prepared` on one core.
 
+`plan/miss_point_steady` adds misses on a long-lived cache that evicts. On a miss for the point
+query, parsing is about 45% of the instructions: Postgres's own raw parse, the protobuf the
+writer makes of its nodes, and the decode into `pg_query`'s types, in roughly equal parts. A
+binder that reads Postgres's nodes in place would remove the last two. That is a rewrite of
+the binder's 5,000 lines against C structs, so it waits until the miss path must go past
+parity toward 2×; until then the miss path meets AC-52 by cutting copies and allocations.
+
 ## Risks
 
 `pg_query` returns the AST as protobuf, decoded into owned Rust structs. prost stops decoding at

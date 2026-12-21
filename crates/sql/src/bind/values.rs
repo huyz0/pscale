@@ -92,7 +92,7 @@ impl Binder<'_> {
             cols: output
                 .iter()
                 .map(|c| super::ScopeCol {
-                    name: c.name.clone(),
+                    name: c.name.as_str().into(),
                     id: c.id,
                     ty: c.ty,
                 })

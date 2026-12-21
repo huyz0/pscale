@@ -2,6 +2,7 @@
 
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{JoinExpr, JoinType, Node, RangeFunction, RangeSubselect, RangeVar};
+use std::sync::Arc;
 
 use super::{Binder, Clause, Item, ScopeCol, inner, string};
 use crate::error::{SqlError, SqlResult, SqlState};
@@ -64,35 +65,6 @@ impl Binder<'_> {
             Some(N::RangeTableSample(_)) => Err(SqlError::unsupported("TABLESAMPLE")),
             _ => Err(SqlError::unsupported("this FROM item")),
         }
-    }
-
-    /// Column names after an alias's column list, with Postgres's error when it has too many.
-    fn alias_names(
-        &self,
-        base: Vec<String>,
-        alias: Option<&pg_query::protobuf::Alias>,
-        what: &str,
-        location: i32,
-    ) -> SqlResult<Vec<String>> {
-        let Some(a) = alias else { return Ok(base) };
-        let given: Vec<&str> = a.colnames.iter().filter_map(string).collect();
-        if given.len() > base.len() {
-            return Err(self.err_at(
-                SqlState::INVALID_COLUMN_REFERENCE,
-                format!(
-                    "{what} \"{}\" has {} columns available but {} columns specified",
-                    a.aliasname,
-                    base.len(),
-                    given.len()
-                ),
-                location,
-            ));
-        }
-        Ok(base
-            .into_iter()
-            .enumerate()
-            .map(|(i, n)| given.get(i).map_or(n, |g| (*g).to_string()))
-            .collect())
     }
 
     pub(crate) fn range_var(&mut self, r: &RangeVar) -> SqlResult<(Rel, Vec<Item>)> {
@@ -164,10 +136,10 @@ impl Binder<'_> {
             .alias
             .as_ref()
             .map_or(name.clone(), |a| a.aliasname.clone());
-        let mut base = vec![item_name.clone()];
+        let mut base: Vec<Arc<str>> = vec![item_name.as_str().into()];
         let mut types = vec![SqlType::new(result)];
         if f.ordinality {
-            base.push("ordinality".to_string());
+            base.push("ordinality".into());
             types.push(SqlType::new(crate::types::INT8));
         }
         let names = self.alias_names(base, f.alias.as_ref(), "table", -1)?;
@@ -212,7 +184,7 @@ impl Binder<'_> {
         let (rel, output) = bound?;
         let alias = s.alias.as_ref().map(|a| a.aliasname.clone());
         let names = self.alias_names(
-            output.iter().map(|c| c.name.clone()).collect(),
+            output.iter().map(|c| c.name.as_str().into()).collect(),
             s.alias.as_ref(),
             "table",
             -1,
@@ -301,7 +273,7 @@ impl Binder<'_> {
             using = lcols
                 .iter()
                 .filter(|l| rcols.iter().any(|r| r.name == l.name))
-                .map(|l| l.name.clone())
+                .map(|l| l.name.to_string())
                 .collect();
         }
         let mut on: Option<Expr> = None;
@@ -320,7 +292,7 @@ impl Binder<'_> {
                     ));
                 }
                 let find = |cs: &[ScopeCol], side: &str| -> SqlResult<ScopeCol> {
-                    let mut m = cs.iter().filter(|c| &c.name == name);
+                    let mut m = cs.iter().filter(|c| *c.name == **name);
                     let first = m.next().cloned().ok_or_else(|| {
                         SqlError::new(
                             SqlState::UNDEFINED_COLUMN,
@@ -361,8 +333,16 @@ impl Binder<'_> {
                 1 => conds.pop(),
                 _ => Some(Expr::And(conds)),
             };
-            cols.extend(lcols.into_iter().filter(|c| !using.contains(&c.name)));
-            cols.extend(rcols.into_iter().filter(|c| !using.contains(&c.name)));
+            cols.extend(
+                lcols
+                    .into_iter()
+                    .filter(|c| !using.iter().any(|u| **u == *c.name)),
+            );
+            cols.extend(
+                rcols
+                    .into_iter()
+                    .filter(|c| !using.iter().any(|u| **u == *c.name)),
+            );
         } else {
             if let Some(q) = j.quals.as_deref() {
                 // ON sees the two sides only (and outer query levels).

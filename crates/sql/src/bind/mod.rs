@@ -132,7 +132,7 @@ impl Bound {
 /// A column a name can resolve to.
 #[derive(Clone, Debug)]
 pub(crate) struct ScopeCol {
-    pub name: String,
+    pub name: std::sync::Arc<str>,
     pub id: ColId,
     pub ty: SqlType,
 }

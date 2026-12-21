@@ -195,7 +195,7 @@ impl Binder<'_> {
             cols.into_iter()
                 .map(|c| Target {
                     expr: Expr::Col { id: c.id, ty: c.ty },
-                    name: c.name,
+                    name: c.name.to_string(),
                     junk: false,
                     window: None,
                 })

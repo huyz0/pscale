@@ -93,14 +93,20 @@ static inline uint8_t *room(W *w, size_t n)
 
 static inline void put_varint(W *w, uint64_t v)
 {
-    uint8_t t[10];
-    size_t n = 0;
+    /* Most varints (tags, short lengths) are one byte. */
+    if (v < 0x80) {
+        *room(w, 1) = (uint8_t) v;
+        return;
+    }
+    size_t n = 1;
+    for (uint64_t r = v >> 7; r; r >>= 7)
+        n++;
+    uint8_t *p = room(w, n);
     while (v >= 0x80) {
-        t[n++] = (uint8_t) (v | 0x80);
+        *p++ = (uint8_t) (v | 0x80);
         v >>= 7;
     }
-    t[n++] = (uint8_t) v;
-    memcpy(room(w, n), t, n);
+    *p = (uint8_t) v;
 }
 
 static inline void put_tag(W *w, uint32_t id, unsigned wire)

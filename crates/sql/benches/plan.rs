@@ -79,6 +79,13 @@ fn points() -> Vec<String> {
 /// `pgbench -S`'s statement, with a literal for its parameter.
 const POINT: &str = "SELECT abalance FROM pgbench_accounts WHERE aid = 48213";
 
+/// `n` texts of the point query, each with its own column alias.
+fn aliased(n: usize) -> Vec<String> {
+    (0..n)
+        .map(|i| format!("SELECT abalance AS c{i} FROM pgbench_accounts WHERE aid = 48213"))
+        .collect()
+}
+
 const JOIN3_AGG: &str = "SELECT b.bid, count(*), sum(a.abalance) FROM pgbench_accounts a \
     JOIN pgbench_branches b ON a.bid = b.bid JOIN pgbench_tellers t ON t.bid = b.bid \
     WHERE a.aid < 1000 GROUP BY b.bid ORDER BY 2 DESC LIMIT 10";
@@ -162,6 +169,21 @@ fn front_benches(c: &mut Criterion) {
             )
         })
     });
+    // Misses on a long-lived cache that evicts: the steady state of a cache too small for
+    // its workload.
+    let texts = aliased(100_000);
+    let mut cache = PlanCache::new(1 << 20);
+    let mut i = 0;
+    g.bench_function("plan/miss_point_steady", |b| {
+        b.iter(|| {
+            i = (i + 1) % texts.len();
+            black_box(
+                cache
+                    .plan(&catalog, &settings, &k, black_box(&texts[i]), &ENV)
+                    .expect("miss"),
+            )
+        })
+    });
     // A miss through the cache: parse, bind, generic plan and insert.
     for (name, sql) in [
         ("plan/miss_point", POINT),
@@ -205,6 +227,27 @@ fn loop_mode(spec: &str) {
             black_box(
                 cache
                     .plan(&catalog, &settings, &k, black_box(POINT), &ENV)
+                    .expect("miss"),
+            );
+        }
+        return;
+    }
+    if name == "steady" {
+        // Misses on a long-lived cache, evicting once full: the same point query aliased
+        // differently each time, so neither tier hits. The texts are made for any `n` alike.
+        let texts = aliased(2_000);
+        let k = key(&catalog);
+        let mut cache = PlanCache::new(1 << 20);
+        for i in 0..n {
+            black_box(
+                cache
+                    .plan(
+                        &catalog,
+                        &settings,
+                        &k,
+                        black_box(&texts[i % texts.len()]),
+                        &ENV,
+                    )
                     .expect("miss"),
             );
         }

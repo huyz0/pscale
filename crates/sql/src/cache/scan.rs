@@ -51,14 +51,39 @@ fn mix(h: u64, b: u8) -> u64 {
     (h ^ u64::from(b)).wrapping_mul(FNV_PRIME)
 }
 
-fn ident(b: u8) -> bool {
+const fn ident(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_' || b == b'$' || b >= 0x80
 }
 
-/// Scans `text`; `None` when it holds a form the scanner does not model.
-pub(crate) fn scan(text: &str) -> Option<Scan> {
-    let s = text.as_bytes();
-    let mut out = Scan {
+/// The bytes the scanner looks at; every other byte is hashed as it is.
+const SPECIAL: [bool; 256] = {
+    let mut t = [false; 256];
+    let mut b = 0;
+    while b < 256 {
+        let c = b as u8;
+        t[b] = matches!(
+            c,
+            b'-' | b'/' | b'$' | b'\'' | b'"' | b'0'..=b'9' | b'.' | b';'
+        );
+        b += 1;
+    }
+    t
+};
+
+/// [`ident`] by table.
+const IDENT: [bool; 256] = {
+    let mut t = [false; 256];
+    let mut b = 0;
+    while b < 256 {
+        t[b] = ident(b as u8);
+        b += 1;
+    }
+    t
+};
+
+impl Scan {
+    /// No literals yet.
+    pub(crate) const EMPTY: Scan = Scan {
         lits: [Lit {
             start: 0,
             end: 0,
@@ -67,6 +92,30 @@ pub(crate) fn scan(text: &str) -> Option<Scan> {
         len: 0,
         hash: FNV_OFFSET,
     };
+}
+
+/// Scans `text`; `None` when it holds a form the scanner does not model.
+#[cfg(test)]
+pub(crate) fn scan(text: &str) -> Option<Scan> {
+    let mut out = Scan::EMPTY;
+    scan_into(text, &mut out).then_some(out)
+}
+
+/// Scans `text` into `out`, in place (a scan is too large to move cheaply); false when it
+/// holds a form the scanner does not model.
+pub(crate) fn scan_into(text: &str, out: &mut Scan) -> bool {
+    out.len = 0;
+    match scan_hash(text, out) {
+        Some(h) => {
+            out.hash = h;
+            true
+        }
+        None => false,
+    }
+}
+
+fn scan_hash(text: &str, out: &mut Scan) -> Option<u64> {
+    let s = text.as_bytes();
     let mut h = FNV_OFFSET;
     let mut i = 0;
     let push = |out: &mut Scan, h: &mut u64, start: usize, end: usize, class: Class| {
@@ -86,8 +135,15 @@ pub(crate) fn scan(text: &str) -> Option<Scan> {
         return None;
     }
     while i < s.len() {
-        let b = s[i];
-        let prev_ident = i > 0 && ident(s[i - 1]);
+        // Plain bytes, the most of any statement, are only hashed.
+        while let Some(&b) = s.get(i)
+            && !SPECIAL[usize::from(b)]
+        {
+            h = mix(h, b);
+            i += 1;
+        }
+        let Some(&b) = s.get(i) else { break };
+        let prev_ident = i > 0 && IDENT[usize::from(s[i - 1])];
         match b {
             b'-' if s.get(i + 1) == Some(&b'-') => return None,
             b'/' if s.get(i + 1) == Some(&b'*') => return None,
@@ -122,7 +178,7 @@ pub(crate) fn scan(text: &str) -> Option<Scan> {
                 if newline && s.get(j) == Some(&b'\'') {
                     return None;
                 }
-                if !push(&mut out, &mut h, start, i, Class::Str) {
+                if !push(out, &mut h, start, i, Class::Str) {
                     return None;
                 }
                 continue;
@@ -194,7 +250,7 @@ pub(crate) fn scan(text: &str) -> Option<Scan> {
                         Err(_) => Class::Numeric,
                     }
                 };
-                if !push(&mut out, &mut h, start, i, class) {
+                if !push(out, &mut h, start, i, class) {
                     return None;
                 }
                 continue;
@@ -212,58 +268,54 @@ pub(crate) fn scan(text: &str) -> Option<Scan> {
         h = mix(h, b);
         i += 1;
     }
-    out.hash = h;
-    Some(out)
+    Some(h)
 }
 
-/// Whether `text`, scanned as `scan`, normalises to `template`: the same bytes outside the
-/// literals, and literals of the same classes in the same places.
-pub(crate) fn matches(text: &str, scan: &Scan, template: &Template) -> bool {
+/// Whether `text`, scanned as `scan`, normalises as the template of `own`, its entry's text:
+/// the same bytes outside the literals, and literals of the same classes in the same places.
+pub(crate) fn matches(text: &str, scan: &Scan, own: &str, template: &Template) -> bool {
     if scan.len != template.lits.len() {
         return false;
     }
-    let s = text.as_bytes();
-    let mut at = 0usize;
-    let mut t = 0usize;
-    for (l, (gap, class)) in scan.lits().iter().zip(&template.lits) {
-        let seg = &s[at..l.start as usize];
-        if l.class != *class || seg.len() != *gap || template.text.get(t..t + gap) != Some(seg) {
+    let (s, o) = (text.as_bytes(), own.as_bytes());
+    let (mut at, mut ot) = (0usize, 0usize);
+    for (l, (m, _)) in scan.lits().iter().zip(&template.lits) {
+        if l.class != m.class || s[at..l.start as usize] != o[ot..m.start as usize] {
             return false;
         }
-        t += gap;
         at = l.end as usize;
+        ot = m.end as usize;
     }
-    template.text.get(t..) == Some(&s[at..])
+    s[at..] == o[ot..]
 }
 
-/// A normalised statement: its text outside the literals, and for each literal the length of
-/// the text before it (since the previous one) and its class.
+/// What a literal of a template-tier entry is: the slot it supplies, or pinned to its text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Role {
+    /// Supplies the plan's slot of this index.
+    Slot(u32),
+    /// Must read as the entry's text does.
+    Pinned,
+}
+
+/// A normalised statement: the scanner's literals in its own text, each with its role. The
+/// text outside them is the entry's text, so a template holds no copy of it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Template {
-    pub text: Vec<u8>,
-    pub lits: Vec<(usize, Class)>,
+    pub lits: Vec<(Lit, Role)>,
 }
 
 impl Template {
-    pub(crate) fn new(text: &str, scan: &Scan) -> Template {
-        let s = text.as_bytes();
-        let mut out = Template {
-            text: Vec::with_capacity(s.len()),
-            lits: Vec::with_capacity(scan.len),
-        };
-        let mut at = 0;
-        for l in scan.lits() {
-            out.text.extend_from_slice(&s[at..l.start as usize]);
-            out.lits.push((l.start as usize - at, l.class));
-            at = l.end as usize;
+    /// Every literal of `scan` pinned.
+    pub(crate) fn new(scan: &Scan) -> Template {
+        Template {
+            lits: scan.lits().iter().map(|&l| (l, Role::Pinned)).collect(),
         }
-        out.text.extend_from_slice(&s[at..]);
-        out
     }
 
     /// Bytes held, for the cache's bound.
     pub(crate) fn bytes(&self) -> usize {
-        self.text.capacity() + self.lits.capacity() * std::mem::size_of::<(usize, Class)>()
+        self.lits.capacity() * std::mem::size_of::<(Lit, Role)>()
     }
 }
 
