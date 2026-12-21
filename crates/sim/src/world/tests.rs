@@ -154,3 +154,38 @@ fn one_az_per_node() {
         Config::new(6),
     );
 }
+
+#[test]
+fn a_restarted_node_starts_again_and_its_earlier_timers_and_writes_never_fire() {
+    let mut w = world(2, Config::new(4));
+    // Both started; node 0's timer is due at 5 µs, the pings land at 100 µs.
+    w.run_until(SimTime::from_nanos(1_000));
+    w.crash(0);
+    assert!(w.is_down(0));
+    w.restart(0, |a, _| a.n = 0);
+    assert!(!w.is_down(0));
+    // Node 1 has the pings and their fsyncs are due at 150 µs: it crashes before.
+    w.run_until(SimTime::from_nanos(120_000));
+    assert_eq!(w.node(1).got.len(), 2);
+    w.crash(1);
+    w.restart(1, |a, _| *a = Ping::default());
+    w.node_mut(1).n = 0;
+    w.run_until(SimTime::from_nanos(1_000_000));
+    assert_eq!(
+        w.node(0).timers,
+        vec![9],
+        "the first life's timer never fires"
+    );
+    assert!(
+        w.node(1).durable.is_empty(),
+        "the first life's writes never complete"
+    );
+    assert!(w.trace().lines().iter().any(|l| l.contains(" restart 1")));
+}
+
+#[test]
+#[should_panic(expected = "only a crashed node restarts")]
+fn a_running_node_cannot_restart() {
+    let mut w = world(0, Config::new(5));
+    w.restart(0, |_, _| {});
+}
