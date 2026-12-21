@@ -58,13 +58,41 @@ fn run(seed: u64) {
             assert!(store.in_flight());
             let attempted = model.clone();
             if rng.chance(0.5) {
-                let more = model.random_op(&mut rng, 5);
-                if !matches!(more, Op::Flush) {
-                    model.apply(&more, &mut store).unwrap();
+                // Appends, purges and forgets for the next flush meanwhile.
+                for _ in 0..1 + rng.below(4) {
+                    let more = model.random_op(&mut rng, 5);
+                    if !matches!(more, Op::Flush) {
+                        model.apply(&more, &mut store).unwrap();
+                    }
                 }
             }
+            if rng.chance(0.3) {
+                // The flush finishes: it is synced, and a file may go on its records alone.
+                store.finish_flush().unwrap();
+                synced = attempted.clone();
+            }
             let mut disk = store.into_disk();
-            disk.crash(&mut rng);
+            if rng.chance(0.3) {
+                // Only the process died: its unsynced write is still readable, and what the
+                // reopen returns must then survive a power loss.
+                let (s, found) = LogStore::open(disk, small()).unwrap();
+                assert!(
+                    same(&found, &attempted),
+                    "seed {seed} step {step}: a process crash lost a written flush\n{}",
+                    first_diff(&found, &attempted)
+                );
+                disk = s.into_disk();
+                disk.crash(&mut rng);
+                let (_, again) = LogStore::open(disk.clone(), small()).unwrap();
+                assert!(
+                    same(&again, &attempted),
+                    "seed {seed} step {step}: a power loss after a reopen lost what it returned\n{}",
+                    first_diff(&again, &attempted)
+                );
+                synced = attempted.clone();
+            } else {
+                disk.crash(&mut rng);
+            }
             let (s, found) = LogStore::open(disk, small()).unwrap();
             assert!(
                 same(&found, &synced) || same(&found, &attempted),
@@ -333,4 +361,74 @@ fn a_file_is_deleted_only_once_the_next_files_restatement_is_synced() {
     assert_eq!(g.hard_state.term, 5);
     assert!(g.entries.is_empty());
     assert!(g.base > 0);
+}
+
+#[test]
+fn a_forget_or_purge_deletes_no_file_before_its_own_flush_is_synced() {
+    for forget in [true, false] {
+        let opts = Options {
+            file_bytes: 8 << 10,
+        };
+        let (mut store, _) = LogStore::open(SimDisk::new(), opts).unwrap();
+        store.append(9, None, &[entry_of(1, 100)], None, None);
+        for i in 1..=12 {
+            store.append(0, None, &[entry_of(i, 3000)], None, None);
+            store.flush().unwrap();
+            store.purge(0, i, 1);
+        }
+        if !forget {
+            store.flush().unwrap();
+        }
+        let first = store.files()[0];
+        // A flush in flight; the record that frees the first file comes after it.
+        store.append(0, None, &[entry_of(13, 10)], None, None);
+        assert!(store.begin_flush().unwrap());
+        if forget {
+            store.forget(9);
+        } else {
+            store.purge(9, 1, 1);
+        }
+        store.finish_flush().unwrap();
+        assert_eq!(store.files()[0], first, "kept until the record is synced");
+        store.flush().unwrap();
+        assert_ne!(store.files()[0], first, "forget {forget}: gone once it is");
+    }
+}
+
+#[test]
+fn a_torn_flush_after_a_cut_tail_is_cut_again_never_called_corrupt() {
+    // With many groups the flush after a reopen restates several blocks; tearing it must not
+    // make the earlier cut look like damage.
+    let opts = Options {
+        file_bytes: 1 << 20,
+    };
+    // Before the cut's own synced flush, seed 1135 was reported corrupt.
+    for seed in 0..1200 {
+        let mut rng = Entropy::new(seed);
+        let (mut store, _) = LogStore::open(SimDisk::new(), opts).unwrap();
+        let mut model = Model::default();
+        for group in 0..300 {
+            // Hard states of varied sizes, so some frame starts on a block boundary.
+            let term = rng.below(100);
+            model
+                .apply(&Op::HardState { group, term }, &mut store)
+                .unwrap();
+        }
+        store.flush().unwrap();
+        for i in 1..=8 {
+            store.append(0, None, &[entry_of(i, 3000)], None, None);
+        }
+        assert!(store.begin_flush().unwrap());
+        let mut disk = store.into_disk();
+        disk.crash(&mut rng);
+        let (mut store, _) = LogStore::open(disk, opts).unwrap();
+        if store.is_dirty() {
+            assert!(store.begin_flush().unwrap());
+        }
+        let mut disk = store.into_disk();
+        disk.crash(&mut rng);
+        if let Err(e) = LogStore::open(disk, opts) {
+            panic!("seed {seed}: {e}");
+        }
+    }
 }

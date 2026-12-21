@@ -39,6 +39,16 @@ struct Group {
     purged: (Index, Term),
 }
 
+/// A purge or forget waiting for the flush that holds its record to be synced: until then no
+/// file may be deleted on its account.
+#[derive(Clone, Debug)]
+enum Mark {
+    /// A group's purge point.
+    Purge(u64, Index),
+    /// A group left: the files its entries keep alive.
+    Forget(Vec<u64>),
+}
+
 /// The log store of one node (see the module docs).
 #[derive(Debug)]
 pub struct LogStore<D: LogDisk> {
@@ -52,6 +62,13 @@ pub struct LogStore<D: LogDisk> {
     groups: BTreeMap<u64, Group>,
     /// Per live file, each group's highest entry index in it.
     files: BTreeMap<u64, BTreeMap<u64, Index>>,
+    /// Each group's purge point as synced: what file deletion goes by.
+    durable_purged: BTreeMap<u64, Index>,
+    /// Per file, how many forgotten groups' entries keep it until their record is synced.
+    pinned: BTreeMap<u64, u32>,
+    /// Marks of the pending flush, and of the flush written and not yet synced.
+    marks: Vec<Mark>,
+    inflight_marks: Vec<Mark>,
     /// The flush written and not yet synced: its file, and whether it was the file's first.
     inflight: Option<(u64, bool)>,
     /// The newest file whose first flush (restating every group) is synced: every older file
@@ -62,8 +79,15 @@ pub struct LogStore<D: LogDisk> {
 
 impl<D: LogDisk> LogStore<D> {
     /// Opens the store on `disk`: replays every file and returns each group's persisted log.
+    ///
+    /// Everything replayed is synced first: after a process crash the unsynced writes of the
+    /// last flush may still be readable, and what a reopen returns must survive a power loss.
+    /// A torn tail is then marked as cut by a flush of its own, synced before any other.
     pub fn open(mut disk: D, opts: Options) -> Result<(Self, BTreeMap<u64, GroupLog>), OpenError> {
         let r = replay(&mut disk)?;
+        for &f in r.files.keys() {
+            disk.sync(f)?;
+        }
         let file = r.files.keys().next_back().map_or(1, |f| f + 1);
         disk.create(file)?;
         let mut s = Self {
@@ -76,14 +100,20 @@ impl<D: LogDisk> LogStore<D> {
             records: 0,
             groups: BTreeMap::new(),
             files: r.files,
+            durable_purged: r.groups.iter().map(|(&g, st)| (g, st.log.base)).collect(),
+            pinned: BTreeMap::new(),
+            marks: Vec::new(),
+            inflight_marks: Vec::new(),
             inflight: None,
             restated: 0,
             failed: false,
         };
         s.files.insert(file, BTreeMap::new());
         if let Some((f, o)) = r.cut {
+            // Alone in one block: no torn part of it can survive to look like a later flush.
             s.enc().resume(f, o);
             s.records += 1;
+            s.flush()?;
         }
         let groups: BTreeMap<u64, GroupLog> =
             r.groups.into_iter().map(|(g, st)| (g, st.log)).collect();
@@ -181,15 +211,23 @@ impl<D: LogDisk> LogStore<D> {
         st.purged = (index, term);
         self.enc().purge(group, index, term);
         self.records += 1;
+        self.marks.push(Mark::Purge(group, index));
     }
 
     /// Records that `group` left this node: its entries and state are dropped, and it no
     /// longer keeps a file alive.
     pub fn forget(&mut self, group: u64) {
         self.groups.remove(&group);
-        for f in self.files.values_mut() {
-            f.remove(&group);
+        // A group of the same id made later starts from nothing.
+        self.durable_purged.remove(&group);
+        let mut held = Vec::new();
+        for (&f, groups) in &mut self.files {
+            if groups.remove(&group).is_some() {
+                *self.pinned.entry(f).or_default() += 1;
+                held.push(f);
+            }
         }
+        self.marks.push(Mark::Forget(held));
         self.enc().forget(group);
         self.records += 1;
     }
@@ -260,6 +298,7 @@ impl<D: LogDisk> LogStore<D> {
         self.disk
             .write_at(self.file, self.offset, self.buf.data())?;
         self.inflight = Some((self.file, self.offset == 0));
+        std::mem::swap(&mut self.marks, &mut self.inflight_marks);
         self.offset += len;
         self.buf.clear();
         self.records = 0;
@@ -281,18 +320,36 @@ impl<D: LogDisk> LogStore<D> {
         if first {
             self.restated = file;
         }
+        for m in self.inflight_marks.drain(..) {
+            match m {
+                Mark::Purge(g, index) => {
+                    let p = self.durable_purged.entry(g).or_default();
+                    *p = (*p).max(index);
+                }
+                Mark::Forget(files) => {
+                    for f in files {
+                        if let Some(n) = self.pinned.get_mut(&f) {
+                            *n -= 1;
+                            if *n == 0 {
+                                self.pinned.remove(&f);
+                            }
+                        }
+                    }
+                }
+            }
+        }
         self.delete_purged()
     }
 
     /// Deletes the oldest files whose entries every group has purged.
     fn delete_purged(&mut self) -> io::Result<()> {
         while let Some((&f, groups)) = self.files.first_key_value() {
-            if f >= self.restated {
+            if f >= self.restated || self.pinned.contains_key(&f) {
                 break;
             }
             let purged = groups
                 .iter()
-                .all(|(g, &max)| self.groups.get(g).is_some_and(|st| st.purged.0 >= max));
+                .all(|(g, &max)| self.durable_purged.get(g).is_some_and(|&p| p >= max));
             if !purged {
                 break;
             }

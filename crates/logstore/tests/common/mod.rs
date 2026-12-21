@@ -37,6 +37,10 @@ pub enum Op {
         group: u64,
         index: Index,
     },
+    /// The group leaves the node.
+    Forget {
+        group: u64,
+    },
     Flush,
 }
 
@@ -91,6 +95,7 @@ impl Model {
                 group,
                 index: base + 1 + rng.below(last - base),
             },
+            8 if rng.chance(0.05) => Op::Forget { group },
             _ => Op::Flush,
         }
     }
@@ -158,6 +163,10 @@ impl Model {
                 log.base = index;
                 log.base_term = term;
                 store.purge(group, index, term);
+            }
+            Op::Forget { group } => {
+                self.groups.remove(&group);
+                store.forget(group);
             }
             Op::Flush => store.flush()?,
         }

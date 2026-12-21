@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
-use std::io;
+use std::io::{self, Read};
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 
@@ -104,8 +104,7 @@ impl LogDisk for DirDisk {
 
     fn read_all(&mut self, file: u64, out: &mut Vec<u8>) -> io::Result<()> {
         out.clear();
-        let bytes = fs::read(self.path(file))?;
-        out.extend_from_slice(&bytes);
+        File::open(self.path(file))?.read_to_end(out)?;
         Ok(())
     }
 

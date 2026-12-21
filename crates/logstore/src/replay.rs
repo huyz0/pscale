@@ -178,6 +178,10 @@ fn scan(id: u64, img: &Bytes, r: &mut Replayed) -> Stop {
             Read::Bad => return Stop::Bad(pos, flush_seq),
             Read::Frame(seq, rec, len) => {
                 r.max_seq = r.max_seq.max(seq);
+                // Every frame of a flush, its end included, carries the flush's number.
+                if !pending.is_empty() && seq != flush_seq {
+                    return Stop::Bad(pos, flush_seq);
+                }
                 flush_seq = seq;
                 if let Record::End(n) = rec {
                     if n != pending.len() as u64 {
@@ -271,5 +275,56 @@ fn apply(file: u64, rec: Record, r: &mut Replayed) {
             }
         }
         Record::Resume(..) | Record::End(_) => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::format::Encoder;
+    use pscale_raft::EntryKind;
+
+    fn scanned(end_seq: u64) -> (bool, usize) {
+        let mut buf = Vec::new();
+        let e = Entry {
+            term: 1,
+            index: 1,
+            kind: EntryKind::Normal,
+            data: Bytes::from_static(b"x"),
+        };
+        Encoder {
+            out: &mut buf,
+            seq: 5,
+        }
+        .entry(3, &e);
+        let at = buf.len();
+        Encoder {
+            out: &mut buf,
+            seq: end_seq,
+        }
+        .end(1);
+        buf.resize(BLOCK, 0);
+        let mut r = Replayed {
+            last_seq: 4,
+            ..Replayed::default()
+        };
+        let stop = scan(1, &Bytes::from(buf), &mut r);
+        (
+            r.groups.contains_key(&3),
+            match stop {
+                Stop::End => usize::MAX,
+                Stop::Bad(pos, _) => {
+                    assert_eq!(pos, at);
+                    pos
+                }
+            },
+        )
+    }
+
+    #[test]
+    fn an_end_frame_closes_only_the_frames_of_its_own_flush() {
+        assert_eq!(scanned(5), (true, usize::MAX));
+        let (applied, _) = scanned(6);
+        assert!(!applied, "an end from another flush applies nothing");
     }
 }
