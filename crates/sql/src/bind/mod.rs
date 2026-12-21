@@ -215,11 +215,11 @@ pub(crate) struct Binder<'a> {
     pub pending: Option<SqlError>,
 }
 
-/// The deepest expression nesting bound before `54001`. Postgres's analyser refuses a `+` chain
-/// between 8,164 and 8,203 terms on its default `max_stack_depth` and accepts 3,300 nested
-/// subqueries and `abs` nested 4,900 deep; this sits just under the chain limit, above what the
-/// others need, and inside [`crate::STACK_BYTES`].
-pub const MAX_DEPTH: u32 = 8_000;
+/// The deepest expression nesting bound before `54001`. Postgres's analyser, on its default
+/// `max_stack_depth`, accepts a `+` chain of 8,164 terms and refuses one of 8,203
+/// (`tests/oracle/depth.sql`); this sits between, above the 3,300 nested subqueries and `abs`
+/// nested 4,900 deep that it also accepts, and inside [`crate::STACK_BYTES`].
+pub const MAX_DEPTH: u32 = 8_200;
 
 /// Binds one parsed statement. `param_types` declares `$1..` (zero for unknown), as a
 /// protocol `Parse` message does; the rest are inferred.

@@ -1470,8 +1470,8 @@ FR-W5, NFR-L7 and OQ-40.
   quadratic time: a million terms overflowed the stack in C `[run]`. So three bounds give
   `54001`: a lexer over the text refuses more than `MAX_CHAIN` (20,000) operators on one
   nesting path before parsing; the encoded tree is measured without recursion before decoding
-  (`MAX_TREE_DEPTH`); the binder stops at 8,000 nested expressions, just under Postgres 17's
-  own limit (a `+` chain fails there between 8,164 and 8,203 terms) and above what it accepts
+  (`MAX_TREE_DEPTH`); the binder stops at 8,200 nested expressions, inside Postgres 17's own
+  bracket (it accepts a `+` chain of 8,164 terms and refuses 8,203) and above what it accepts
   otherwise (3,300 nested subqueries, `abs` 4,900 deep) `[run]`. Parsing runs on the executor
   pool's large-stack threads (architecture §11): `pscale_sql::STACK_BYTES`, 64 MiB of address
   space, twice the 32 MiB the depth corpus needed optimised (24 MiB overflowed) `[run]`.

@@ -275,6 +275,8 @@ def depth(path):
         "select " + nest(5000, "abs(", ")"),
         "select " + nest(3000, "(select ", ")"),
         "select " + " + ".join(["1"] * 5000),
+        "select " + " + ".join(["1"] * 8164),
+        "select " + " + ".join(["1"] * 8203),
         "select " + " + ".join(["1"] * 10000),
         "select 1" + "::int" * 19999,
         "select " + nest(3300, "(select ", ")"),

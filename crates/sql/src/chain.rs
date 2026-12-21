@@ -134,6 +134,9 @@ impl Levels {
 }
 
 /// Whether some nesting path of `sql` holds more than [`MAX_CHAIN`] operators.
+///
+/// The lexer must never end a literal or comment later than Postgres's scanner (`scan.l`), nor
+/// read a separator where Postgres reads a name: either would hide operators from the count.
 pub(crate) fn too_long(sql: &str, standard_conforming_strings: bool) -> bool {
     let b = sql.as_bytes();
     // Every operator takes at least two bytes with its operand.
@@ -146,18 +149,34 @@ pub(crate) fn too_long(sql: &str, standard_conforming_strings: bool) -> bool {
         total: 0,
     };
     let mut p = 0usize;
+    // The last token was `.`: a keyword after it is a name (`attr_name: ColLabel`).
+    let mut after_dot = false;
     while p < b.len() {
         let c = b[p];
+        let dot = std::mem::take(&mut after_dot);
         match c {
+            c if c.is_ascii_whitespace() => {
+                after_dot = dot;
+                p += 1;
+            }
             b'\'' => p = quoted(b, p, b'\'', !standard_conforming_strings),
             b'"' => p = quoted(b, p, b'"', false),
             b'-' if b.get(p + 1) == Some(&b'-') => {
+                // A line comment ends at either newline character (`non_newline`).
+                after_dot = dot;
                 p = b[p..]
                     .iter()
-                    .position(|c| *c == b'\n')
+                    .position(|c| *c == b'\n' || *c == b'\r')
                     .map_or(b.len(), |i| p + i);
             }
-            b'/' if b.get(p + 1) == Some(&b'*') => p = block_comment(b, p),
+            b'/' if b.get(p + 1) == Some(&b'*') => {
+                after_dot = dot;
+                p = block_comment(b, p);
+            }
+            b'.' => {
+                after_dot = true;
+                p += 1;
+            }
             b'$' => match dollar_quoted(b, p) {
                 Some(end) => p = end,
                 None => p += 1,
@@ -196,21 +215,38 @@ pub(crate) fn too_long(sql: &str, standard_conforming_strings: bool) -> bool {
                 while p < b.len() && ident_cont(b[p]) {
                     p += 1;
                 }
-                let word = &sql[start..p];
-                if p - start == 1 && b.get(p) == Some(&b'\'') && word.eq_ignore_ascii_case("e") {
-                    p = quoted(b, p, b'\'', true);
-                } else if word.eq_ignore_ascii_case("case") {
-                    l.push(b'c');
-                } else if word.eq_ignore_ascii_case("end") {
-                    l.pop(b'c');
-                } else if SEPARATOR_WORDS.iter().any(|w| word.eq_ignore_ascii_case(w)) {
-                    l.separate();
-                } else if OPERATOR_WORDS.iter().any(|w| word.eq_ignore_ascii_case(w)) && l.op() {
+                if word_ends_chain(&mut l, &sql[start..p], b, &mut p, dot) {
                     return true;
                 }
             }
             _ => p += 1,
         }
+    }
+    false
+}
+
+/// Reads the word ending at `*p`: a literal prefix, a bracket keyword, a separator or an
+/// operator. Returns whether the count passed the bound.
+fn word_ends_chain(l: &mut Levels, word: &str, b: &[u8], p: &mut usize, dot: bool) -> bool {
+    let prefix = match word.as_bytes() {
+        [c] if b.get(*p) == Some(&b'\'') => c.to_ascii_lowercase(),
+        _ => 0,
+    };
+    if prefix == b'e' {
+        *p = quoted(b, *p, b'\'', true);
+    } else if prefix == b'b' || prefix == b'x' {
+        // Bit strings (`xbinside`, `xhinside`) take no escapes, whatever the setting.
+        *p = quoted(b, *p, b'\'', false);
+    } else if dot {
+        // A name after `.`, whatever the word.
+    } else if word.eq_ignore_ascii_case("case") {
+        l.push(b'c');
+    } else if word.eq_ignore_ascii_case("end") {
+        l.pop(b'c');
+    } else if SEPARATOR_WORDS.iter().any(|w| word.eq_ignore_ascii_case(w)) {
+        l.separate();
+    } else if OPERATOR_WORDS.iter().any(|w| word.eq_ignore_ascii_case(w)) {
+        return l.op();
     }
     false
 }
@@ -285,5 +321,38 @@ mod tests {
         assert!(!too_long(&format!("select $q$ {ops}"), true));
         assert!(!too_long(&format!("select /* {ops}"), true));
         assert!(too_long(&format!("select a$b {ops}"), true));
+    }
+
+    #[test]
+    fn nothing_postgres_reads_as_a_chain_is_hidden() {
+        let n = MAX_CHAIN + 2;
+        // A `--` comment ends at a carriage return too.
+        assert!(too_long(
+            &format!("select 1 --\r{}", " + 1".repeat(n)),
+            true
+        ));
+        // Keywords after `.` are column labels, not separators, with or without spaces.
+        assert!(too_long(
+            &format!("select t.and{}", " + t.and".repeat(n)),
+            true
+        ));
+        assert!(too_long(
+            &format!("select t. /* c */ or{}", " + t . -- c\n or".repeat(n)),
+            true
+        ));
+        assert!(too_long(
+            &format!("select t.case{}", " + t.end".repeat(n)),
+            true
+        ));
+        // Bit strings take no backslash escapes, even without standard_conforming_strings.
+        for prefix in ["b", "X"] {
+            let text = format!("select {prefix}'\\'{} + 'x'", " + 1".repeat(n));
+            assert!(too_long(&text, false), "{prefix}");
+        }
+        // A national string follows the setting like a plain one.
+        assert!(!too_long(
+            &format!("select n'\\'{} + 'x'", " + 1".repeat(n)),
+            false
+        ));
     }
 }
