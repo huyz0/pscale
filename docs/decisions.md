@@ -2148,17 +2148,23 @@ do the same or better. Design: [design/search.md](design/search.md). Research:
 
 **Decision**
 - **Derived, never the record.** Only committed rows reach an index, after the acknowledgement; no
-  index bytes go in the txlog. It is rebuilt from its segments plus the rows committed since.
-- **Exact visibility.** Each document is a row version with a begin and an end timestamp. A search at
-  a snapshot waits until the index has applied every commit up to it, and overlays the
-  transaction's own writes. No asynchronous mode is offered.
+  index bytes go in the txlog. A seal covers a fold's log range and is
+  attached by the same manifest edit, so the index recovers with the memtable. It never holds up a
+  fold, truncation or garbage collection.
+- **Exact visibility.** Each document is a row version with a begin and an end timestamp. A search
+  first raises the table's timestamp floor to its snapshot, then waits for transactions committing or
+  prepared at or below it, then for the index to apply them; it overlays the transaction's own
+  writes. No asynchronous mode is offered.
+- **The index's own horizon** is the oldest open snapshot, not the GC horizon: history for PITR stays in
+  the rows. Branches and restores in the past rebuild.
 - **An LSM per bucket and index,** sealed segments packed into one object per fold. Small indexes have
   no segments, so an idle or small database costs nothing.
 - **Centroids for vectors on storage** (IVF with 1-bit codes and exact rescoring), whichever of
   pgvector's index types the DDL names. An HNSW graph only over the RAM buffer.
 - **Two text surfaces.** `USING gin` on `tsvector` returns what Postgres returns, rechecked on the row.
   `USING bm25` adds ranked top k with phrases. Both use pscale's port of Postgres's text parser.
-- **SERIALIZABLE** takes a relation-level SIREAD lock for a ranked scan.
+- **SERIALIZABLE** treats any index search as a read of the whole table: a relation-level SIREAD lock, or
+  a table-wide timestamp-cache entry when the database spans groups (OQ-16).
 - **When:** v1.x, milestone M10, after M6.
 
 **Evidence**
@@ -2168,7 +2174,8 @@ do the same or better. Design: [design/search.md](design/search.md). Research:
   of rolled-back inserts `[src]`.
 - turbopuffer, Neon and pstore chose centroids on object storage `[src]`.
 - A commit plus a snapshot that sees it takes about 10 µs in `lucene-mvcc`'s benchmark, provisional; its
-  answers equal a brute-force model's over 40 random histories `[code]`.
+  answers equal a brute-force model's over 40 random histories `[code]`. Merges, IVF segments,
+  handover and prepared transactions are not covered by that.
 
 **Not chosen**
 - *Index entries as ordinary KV rows* (OceanBase's text index, C-SPANN): transactional for free, but
@@ -2177,7 +2184,7 @@ do the same or better. Design: [design/search.md](design/search.md). Research:
 - *HNSW on storage:* a round trip per hop, or the whole graph in RAM.
 - *An asynchronous index:* cheaper, and it breaks read-your-writes.
 
-**Reopen if:** in M10 warm recall@10 of 0.95 costs over 2× pgvector's HNSW time per core (then a graph
+**Reopen if:** in M10 a warm top 10 at recall 0.95 is slower per core than pgvector's HNSW (then a graph
 format for warm databases); or waiting for the index adds over 5 ms p99 to a search under the write
 load of NFR-L1's test; or an index costs commits more throughput than the same index costs Postgres.
 

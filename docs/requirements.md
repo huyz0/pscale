@@ -163,10 +163,10 @@ cheap, and cuts the second.
 | FR-I1 | B-tree semantics on the ordered LSM index: unique, partial, expression, multi-column, `INCLUDE`, `DESC`/`NULLS FIRST`, index-only scans | v1 | broad | `create_index.sql`, plus planner differential tests |
 | FR-I2 | `hash` and `brin` are accepted and mapped (zone maps make BRIN free) | v1 | — | `brin.sql`, `hash_index.sql` (DDL parts) |
 | FR-I3 | GIN for jsonb (`jsonb_path_ops`), arrays, trigram and `tsvector`. `USING gin` DDL is accepted in v1 with correct results and a notice; the inverted index arrives in v1.x | v1 DDL; v1.x index | DSQL, Span N | `gin.sql`, `jsonb.sql` |
-| FR-I4 | Vector ANN indexes (HNSW and IVF with pgvector's syntax, both stored as centroids, OQ-63). The DDL is accepted in v1 like FR-I3 | v1.x | CRDB P; YB Y; DSQL N | M10: pgvector's tests; recall@10 ≥ 0.95 at default depth on two public sets, also under 1% and 10% filters |
+| FR-I4 | Vector ANN indexes (HNSW and IVF with pgvector's syntax, both stored as centroids, OQ-63). The DDL is accepted in v1 like FR-I3 | v1.x | CRDB P; YB Y; DSQL N | M10: pgvector's tests; recall@10 ≥ 0.95 at default depth on SIFT1M and GIST1M, also under filters passing 1% and 10% |
 | FR-I5 | GiST, SP-GiST, exclusion constraints | v2 | cut almost everywhere | — |
-| FR-I6 | BM25 index (`USING bm25`, `<@>`): ranked top k with phrases and in-index filters, which also makes hybrid text and vector queries plain SQL (OQ-63) | v1.x | Neon, ParadeDB and pg_textsearch have one | M10: matching rows equal a sequential scan's under random histories; warm top 10 ≥ 1× Postgres 17's GIN plus `ts_rank` per core |
-| FR-I7 | A search on any index sees exactly its snapshot: every commit at or below it, the transaction's own writes, nothing rolled back. No asynchronous mode (OQ-63) | v1.x | seekdb's default is briefly stale | M10: random transactions, seals, merges, crashes and handovers against a sequential scan at the same snapshot |
+| FR-I6 | BM25 index (`USING bm25`, `<@>`): ranked top k with phrases and in-index filters, which also makes hybrid text and vector queries plain SQL (OQ-63) | v1.x | Neon, ParadeDB and pg_textsearch have one | M10: matching rows equal a sequential scan's under random histories; top 100 and scores equal a reference BM25 on a merged index; warm top 10 ≥ 1× Postgres 17's GIN plus `ts_rank` per core |
+| FR-I7 | A search on any index sees exactly its snapshot: every commit at or below it, the transaction's own writes, nothing rolled back. No asynchronous mode (OQ-63) | v1.x | seekdb's default is briefly stale | M10: random transactions (prepared ones included), seals, merges, crashes and handovers against a sequential scan at the same snapshot |
 
 ### 2.7 Transactions and concurrency (FR-X)
 
