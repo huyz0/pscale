@@ -107,6 +107,19 @@ pub fn conversations(v: &mut Vec<(&'static str, Vec<Act>)>) {
         q("CLOSE cursor_two"),
         ready(1),
     ]);
+    // A portal cannot take a SQL cursor's name.
+    c.extend([
+        q("BEGIN"),
+        ready(1),
+        q("DECLARE cursor_three CURSOR FOR SELECT 1"),
+        ready(1),
+        parse("", "SELECT 1", &[]),
+        bind("cursor_three", "", &[], &[], &[]),
+        sync(),
+        ready(1),
+        q("ROLLBACK"),
+        ready(1),
+    ]);
     v.push(("libpq_cursor", c));
 
     // Suspended portals, an empty query, a prepared statement's four

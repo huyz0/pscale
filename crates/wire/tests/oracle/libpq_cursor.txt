@@ -50,3 +50,18 @@
 > Query "CLOSE cursor_two"
 < ErrorResponse S=ERROR | C=34000 | M=cursor "cursor_two" does not exist
 < ReadyForQuery I
+> Query "BEGIN"
+< CommandComplete BEGIN
+< ReadyForQuery T
+> Query "DECLARE cursor_three CURSOR FOR SELECT 1"
+< CommandComplete DECLARE CURSOR
+< ReadyForQuery T
+> Parse "" "SELECT 1" []
+> Bind "cursor_three" "" formats=[] params=[] results=[]
+> Sync
+< ParseComplete
+< ErrorResponse S=ERROR | C=42P03 | M=cursor "cursor_three" already exists
+< ReadyForQuery E
+> Query "ROLLBACK"
+< CommandComplete ROLLBACK
+< ReadyForQuery I

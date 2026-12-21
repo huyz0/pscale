@@ -153,8 +153,10 @@ impl<S: Service> Connection<S> {
 
     /// Makes room for a message of `need` bytes starting at `pos`, first
     /// taking from the node budget what it holds beyond the idle buffer.
-    /// False, growing nothing, when the budget cannot cover it.
-    pub(crate) fn make_room(&mut self, pos: usize, need: usize) -> bool {
+    /// Messages already handled are dropped first, moving `pos` to 0, so the
+    /// buffer never holds more than was charged. False, growing nothing,
+    /// when the budget cannot cover it.
+    pub(crate) fn make_room(&mut self, pos: &mut usize, need: usize) -> bool {
         let extra = need.saturating_sub(IDLE_BUFFER);
         if extra > self.charged {
             if let Some(budget) = &self.budget
@@ -164,7 +166,12 @@ impl<S: Service> Connection<S> {
             }
             self.charged = extra;
         }
-        let have = self.input.len() - pos;
+        let have = self.input.len() - *pos;
+        if self.input.capacity() - *pos < need && *pos > 0 {
+            // Only the partial message moves: `have` bytes.
+            self.input.drain(..*pos);
+            *pos = 0;
+        }
         self.input.reserve_exact(need.saturating_sub(have));
         true
     }
@@ -215,8 +222,9 @@ impl<S: Service> Connection<S> {
             };
             match step {
                 // Replies to a long pipeline go out as they pile up, as
-                // Postgres sends whenever its buffer fills.
-                Step::More if self.out.len() >= FLUSH_AT => {
+                // Postgres sends whenever its buffer fills, and at once after
+                // `ReadyForQuery` or an error, which Postgres flushes.
+                Step::More if self.out.urgent() || self.out.len() >= FLUSH_AT => {
                     io.write_all(self.out.bytes()).await?;
                     self.out.clear();
                 }

@@ -160,9 +160,14 @@ impl<S: Service> Server<S> {
     ) -> io::Result<()> {
         loop {
             let input = conn.input();
-            // At least half an idle buffer free for the read, grown exactly:
-            // a large message has already reserved its own length.
-            input.reserve_exact(IDLE_BUFFER / 2);
+            // Room for the read, grown exactly: half an idle buffer free in
+            // an idle-sized buffer; a large message's buffer, which already
+            // holds its own length, only once full, as growing it again
+            // would copy it uncharged.
+            let spare = input.capacity() - input.len();
+            if spare == 0 || (spare < IDLE_BUFFER / 2 && input.capacity() <= IDLE_BUFFER) {
+                input.reserve_exact(IDLE_BUFFER / 2);
+            }
             if stream.read_buf(input).await? == 0 {
                 return Ok(());
             }

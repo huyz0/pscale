@@ -123,7 +123,9 @@ fn a_failing_transport_is_an_error_not_a_panic() {
 }
 
 #[test]
-fn a_small_result_is_one_write() {
+fn each_ready_for_query_goes_out_at_once() {
+    // As Postgres flushes at `ReadyForQuery`: the first query's reply does
+    // not wait for the second query to run, and is one write.
     let svc = service();
     let mut conn = ready(svc, 1 << 20);
     let mut io = Writes::default();
@@ -131,12 +133,11 @@ fn a_small_result_is_one_write() {
     m.extend(query("SELECT 0"));
     conn.feed(&m);
     now(conn.process(&svc, &mut CountingRandom(0), &mut io)).unwrap();
-    assert_eq!(
-        io.0.len(),
-        1,
-        "replies to a batch of input go out in one write"
-    );
-    assert_eq!(tags(&io), b"TCZTCZ");
+    let writes: Vec<Vec<u8>> =
+        io.0.iter()
+            .map(|w| messages(w).iter().map(|m| m.0).collect())
+            .collect();
+    assert_eq!(writes, [b"TCZ".to_vec(), b"TCZ".to_vec()]);
 }
 
 #[test]
@@ -243,7 +244,7 @@ fn a_larger_message_behind_a_large_one_takes_only_the_difference() {
     let mut conn = ready(svc, 1 << 22).with_budget(Arc::clone(&budget));
     let (a, b) = (query(&"x".repeat(600_000)), query(&"y".repeat(900_000)));
     // A small message, the first large one whole, then the second's head:
-    // its room is reserved from where it starts, not from the buffer's start.
+    // the handled messages are dropped before the room for it is reserved.
     let mut first = query("a");
     first.extend_from_slice(&a);
     first.extend_from_slice(&b[..1_000]);
@@ -251,6 +252,13 @@ fn a_larger_message_behind_a_large_one_takes_only_the_difference() {
     conn.feed(&first);
     now(conn.process(&svc, &mut CountingRandom(0), &mut io)).unwrap();
     assert_eq!(budget.left(), (1 << 21) - (b.len() - IDLE_BUFFER));
+    // What the buffers hold beyond their idle size is what was charged.
+    let charged = (1 << 21) - budget.left();
+    assert!(
+        conn.buffer_capacity() <= charged + 2 * IDLE_BUFFER,
+        "{} held for {charged} charged",
+        conn.buffer_capacity()
+    );
     let before = conn.buffer_capacity();
     conn.feed(&b[1_000..]);
     assert_eq!(

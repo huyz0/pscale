@@ -46,7 +46,7 @@ impl<S: Service> Connection<S> {
             Header::Unknown(e) => return Ok(self.fatal(&e)),
             Header::Frame { tag, len } => (tag, len),
         };
-        if 5 + len > IDLE_BUFFER && !self.make_room(*pos, 5 + len) {
+        if 5 + len > IDLE_BUFFER && !self.make_room(pos, 5 + len) {
             let e = PgError::fatal(code::OUT_OF_MEMORY, "out of memory")
                 .with_detail(format!("Failed on request of size {}.", 5 + len));
             return Ok(self.fatal(&e));
@@ -237,7 +237,14 @@ impl<S: Service> Connection<S> {
             )
             .into());
         }
-        if !portal.is_empty() && self.portals.contains_key(portal) {
+        // SQL cursors share the portal namespace (one table in Postgres).
+        if !portal.is_empty()
+            && (self.portals.contains_key(portal)
+                || self
+                    .session
+                    .as_ref()
+                    .is_some_and(|s| s.cursor_fields(portal).is_some()))
+        {
             return Err(PgError::error(
                 code::DUPLICATE_CURSOR,
                 format!("cursor \"{portal}\" already exists"),

@@ -1482,11 +1482,13 @@ NFR-S3, NFR-L7.
 - **Postgres's own tests:** what the wire ports from Postgres is also held to Postgres's tests
   of it (`scripts/pg-tests.sh`): `libpq_pipeline` unchanged with its shipped traces, and the
   SCRAM cases of `src/test/authentication`. They moved four calls: output is written when
-  Postgres writes it (at `ReadyForQuery`, an error or notice, `Flush`, or 32 KiB), not after
-  every read; the engine hears of every `ERROR` sent (`Session::error_sent`), as an error the
+  Postgres writes it (at once after `ReadyForQuery` or an error, at `Flush`, or at 32 KiB),
+  not after every read, so one statement's reply never waits for the next statement to run; the engine hears of every `ERROR` sent (`Session::error_sent`), as an error the
   wire raises must abort the transaction too; `Describe` of a statement asks the engine to
   revalidate it, and `Describe`/`Close` of a name the wire does not hold go to the engine's SQL
-  cursors, as Postgres keeps one portal table; `Service::open` receives the process id. Errors
+  cursors, and `Bind` to a SQL cursor's name is `42P03`, as Postgres keeps one portal table
+  (`Execute` of a SQL cursor's name, which Postgres runs, is `34000` here until the SQL engine
+  has cursors: no driver sends it); `Service::open` receives the process id. Errors
   can name their object (`ErrorObject`: Postgres's `s`, `t`, `c`, `d`, `n` fields), as a unique
   violation does. The shipped traces also replay inside `cargo test` (`tests/pg_traces.rs`).
 - **Where Postgres crashed:** `Describe` of a prepared `FETCH` whose cursor has been closed
