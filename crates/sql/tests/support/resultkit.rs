@@ -61,8 +61,30 @@ pub fn execute(
     };
     let bound = bind_sql(catalog, &Settings::default(), sql, &[]).map_err(failure)?;
     let q = pscale_sql::plan::plan_with(&bound, settings).map_err(failure)?;
+    validate(&bound, &q, sql);
     let rows = refeval::run(&q, tables, &[])?;
     Ok((bound, rows))
+}
+
+/// Every expression of `q` type-checks against its input, and the plan's output types are the
+/// statement's described types: a lowering bug fails here, before any row is compared.
+pub fn validate(bound: &Bound, q: &pscale_exec::plan::Query, sql: &str) {
+    let fields = q
+        .schema()
+        .unwrap_or_else(|e| panic!("{sql}: plan does not validate: {e:?}"));
+    let planned: Vec<(u32, i32)> = fields.iter().map(|f| (f.ty.oid(), f.ty.typmod)).collect();
+    let described: Vec<(u32, i32)> = bound
+        .columns()
+        .iter()
+        .map(|c| (c.ty.oid, c.ty.typmod))
+        .collect();
+    let dml_without_returning = described.is_empty() && table_id(bound).is_some();
+    if !dml_without_returning {
+        assert_eq!(
+            planned, described,
+            "{sql}: plan output types differ from describe"
+        );
+    }
 }
 
 /// The table a DML statement writes, for `after=`.

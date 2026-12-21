@@ -59,7 +59,10 @@ impl Lowerer<'_> {
             Expr::Cast { arg, ty: t, kind } => {
                 let a = self.expr(arg)?;
                 match kind {
-                    CastKind::Relabel if arg.ty().oid == t.oid => a,
+                    // A relabelling changes no value; only one that drops a typmod, as a merged
+                    // join column of differing typmods does, shows in the plan's types.
+                    CastKind::Relabel if arg.ty() == *t => a,
+                    CastKind::Relabel if arg.ty().oid == t.oid => a.cast(ty(*t)?),
                     CastKind::Typmod { explicit: false } => assign_string(a, ty(*t)?)?,
                     _ => a.cast(ty(*t)?),
                 }

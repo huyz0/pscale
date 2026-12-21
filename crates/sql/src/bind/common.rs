@@ -131,4 +131,30 @@ impl Binder<'_> {
         }
         Ok(out)
     }
+
+    /// `buildMergedJoinVar`'s coercion of the side a `USING` column shows to the common type
+    /// `ty`: `None` when it already has it, else a new column and its expression. A side that
+    /// differs only in its modifier is relabelled, as Postgres does.
+    pub(crate) fn merged_join_col(
+        &mut self,
+        shown: &super::ScopeCol,
+        ty: crate::types::SqlType,
+    ) -> SqlResult<Option<(crate::ir::ColId, Expr)>> {
+        if shown.ty == ty {
+            return Ok(None);
+        }
+        let from = Expr::Col {
+            id: shown.id,
+            ty: shown.ty,
+        };
+        let mut e = self.coerce_implicit(from, ty, -1)?;
+        if e.ty() != ty {
+            e = Expr::Cast {
+                arg: Box::new(e),
+                ty,
+                kind: crate::ir::CastKind::Relabel,
+            };
+        }
+        Ok(Some((self.new_col("", &shown.name), e)))
+    }
 }
