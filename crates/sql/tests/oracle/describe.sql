@@ -767,3 +767,13 @@ select session_user
 select current_schema
 --# describe
 select localtimestamp
+--# describe
+select g from t union all select g from t
+--# describe
+select g from t union select s from v
+--# describe
+select g from t union select k from t
+--# describe
+select s from v union select 'x'::char(10)
+--# describe
+select case when d then g else g end, coalesce(g, g), coalesce(g, s) from t, v

@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "846eb976652d9c90eadf413774ac37676b90509358a24ffb9343e0bf8e6652b6", "cases": [
+{"server_version": 170012, "corpus_sha256": "0807e6f74fc54c6f2da480b830a4a32bc454b4a9a92fcfacc8a375ea84b992c4", "cases": [
 {"mode": "describe", "sql": "select * from t", "describe": {"columns": [["a", 23, -1], ["b", 25, -1], ["c", 1700, 655366], ["d", 16, -1], ["e", 20, -1], ["f", 701, -1], ["g", 1043, 24], ["h", 1082, -1], ["i", 21, -1], ["j", 1114, -1], ["k", 1042, 9], ["r", 700, -1]], "params": []}},
 {"mode": "describe", "sql": "select a, b from t", "describe": {"columns": [["a", 23, -1], ["b", 25, -1]], "params": []}},
 {"mode": "describe", "sql": "select t.a, t.* from t", "describe": {"columns": [["a", 23, -1], ["a", 23, -1], ["b", 25, -1], ["c", 1700, 655366], ["d", 16, -1], ["e", 20, -1], ["f", 701, -1], ["g", 1043, 24], ["h", 1082, -1], ["i", 21, -1], ["j", 1114, -1], ["k", 1042, 9], ["r", 700, -1]], "params": []}},
@@ -378,5 +378,10 @@
 {"mode": "describe", "sql": "select current_user", "describe": {"columns": [["current_user", 19, -1]], "params": []}},
 {"mode": "describe", "sql": "select session_user", "describe": {"columns": [["session_user", 19, -1]], "params": []}},
 {"mode": "describe", "sql": "select current_schema", "describe": {"columns": [["current_schema", 19, -1]], "params": []}},
-{"mode": "describe", "sql": "select localtimestamp", "describe": {"columns": [["localtimestamp", 1114, -1]], "params": []}}
+{"mode": "describe", "sql": "select localtimestamp", "describe": {"columns": [["localtimestamp", 1114, -1]], "params": []}},
+{"mode": "describe", "sql": "select g from t union all select g from t", "describe": {"columns": [["g", 1043, 24]], "params": []}},
+{"mode": "describe", "sql": "select g from t union select s from v", "describe": {"columns": [["g", 1043, -1]], "params": []}},
+{"mode": "describe", "sql": "select g from t union select k from t", "describe": {"columns": [["g", 1043, -1]], "params": []}},
+{"mode": "describe", "sql": "select s from v union select 'x'::char(10)", "describe": {"columns": [["s", 1043, -1]], "params": []}},
+{"mode": "describe", "sql": "select case when d then g else g end, coalesce(g, g), coalesce(g, s) from t, v", "describe": {"columns": [["g", 1043, 24], ["coalesce", 1043, 24], ["coalesce", 1043, -1]], "params": []}}
 ]}
