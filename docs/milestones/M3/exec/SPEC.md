@@ -123,6 +123,14 @@ New crate `pscale-exec` (layer 6, [architecture](../../../architecture.md) §4.1
   read no column are evaluated once before the input, as Postgres's gating `Result` evaluates
   pseudoconstant quals. A subquery's plan reads only earlier init values. Postgres 17's answers over
   the same tables are tests (`src/tests/query.rs`), each seen red with its rule removed.
+- AC-82: `HashJoin` and `NestedLoopJoin` (inner, left, semi, anti) equal a nested-loop model on
+  keys of every hashed type (null never matching, `NaN = NaN`, `-0 = 0`, `1.0 = 1.00`) with and
+  without a residual, with every hash chain colliding, and match Postgres 17's answers for random
+  tables and keys (`tests/join_vs_pg.rs`: 1,000 recorded queries, each run as both joins, and a
+  live run over more). As `ExecHashJoin`: chains run newest first, a semi or anti join stops a row
+  at its first kept pair, an empty side leaves the other unread where Postgres does. A top-level
+  `AND` in a filter is a qual (`ExecQual`, a null arm stops its row). The build is charged
+  (`53200`), a probe batch allocates at most twice, each suite join is ≥ 1× Postgres (goal 2×).
 
 ## Test plan
 
@@ -188,4 +196,4 @@ M3.65 coverage and mutation sweep, VERIFIED.md (AC-74, AC-75). M3.66 Postgres's 
 (AC-77), then the date input and `DateStyle` port they call for (AC-78, M3.67). M3.68
 assignment casts for the planner's `INSERT` and `UPDATE` (AC-79). M3.69 `HashAggregate`
 (AC-67, AC-69, AC-70, AC-80). M3.70 init values computed on first read, for the planner's
-scalar subqueries (AC-81).
+scalar subqueries (AC-81). M3.71 joins (AC-67, AC-69, AC-82).

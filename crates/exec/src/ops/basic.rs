@@ -13,7 +13,7 @@ use crate::scalar::eval::{Env, eval_row};
 use crate::types::{Datum, Field, Schema};
 
 /// Empties `c` for refilling, keeping its buffers.
-fn reset(c: &mut Column) {
+pub(super) fn reset(c: &mut Column) {
     c.values.clear();
     if let crate::batch::Values::Bytes { offsets, .. } = &mut c.values
         && offsets.is_empty()
@@ -29,7 +29,7 @@ fn reset(c: &mut Column) {
 /// Fills `out` with the rows of `sel` where `f` is true. When a row fails,
 /// `out` gets the rows before it and its error goes to `pending`, raised
 /// only if more rows are asked for.
-fn filter_or_defer(
+pub(super) fn filter_or_defer(
     f: &Expr,
     batch: &Batch,
     sel: Sel<'_>,

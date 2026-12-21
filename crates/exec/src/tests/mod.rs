@@ -4,6 +4,7 @@ mod agg;
 mod agg_edges;
 mod batch;
 mod expr;
+mod join;
 mod ops;
 mod plan;
 mod query;

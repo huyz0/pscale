@@ -7,14 +7,13 @@
 //! gives one row even over no input. Memory is held against the budget
 //! (`53200` when it runs out).
 
-mod hash;
 mod reserve;
 mod state;
 mod table;
 
 use std::borrow::Cow;
 
-use super::{BoxedOp, Context, OUT_ROWS, Operator};
+use super::{BoxedOp, Context, OUT_ROWS, Operator, hash};
 use crate::batch::{Batch, Column, Sel, Values};
 use crate::error::{ExecError, Result};
 use crate::eval::{Val, broadcast, eval, filter};

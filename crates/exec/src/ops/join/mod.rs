@@ -1,0 +1,398 @@
+//! `HashJoin` and `NestedLoopJoin`: the right side is read whole into
+//! columns (its rows with a null key dropped, as no equality matches
+//! them), hashed on its keys into chains; each left batch is probed row by
+//! row. A nested loop is the same join with no keys, every right row a
+//! candidate. Candidate pairs are gathered into batches of at most
+//! `OUT_ROWS` rows, left columns then right, and the residual condition
+//! is tested on them. A left join adds each left row no pair kept, its
+//! right columns null (a null row kept after the right's rows); a semi or
+//! anti join narrows the left batch's selection.
+//!
+//! As Postgres's `ExecHashJoin`: an empty left side never reads the right
+//! one, and an empty right side ends an inner or semi join without reading
+//! the left.
+
+mod probe;
+
+use super::basic::{filter_or_defer, reset};
+use super::{BoxedOp, Context, OUT_ROWS, Operator, hash};
+use crate::batch::{Batch, Column, Sel};
+use crate::error::{ExecError, Result};
+use crate::eval::eval;
+use crate::expr::Expr;
+use crate::memory::{MemoryBudget, Reservation};
+use crate::plan::JoinKind;
+use crate::types::{Datum, Field, Schema};
+
+const NONE: u32 = u32::MAX;
+
+/// The right side, read whole.
+#[derive(Default)]
+struct Build {
+    /// Key columns, one per key.
+    keys: Vec<Column>,
+    /// Every right column, plus one null row at the end.
+    cols: Vec<Column>,
+    /// Chain heads by hash slot, and each row's next row in its chain.
+    heads: Vec<u32>,
+    next: Vec<u32>,
+    hashes: Vec<u64>,
+    rows: usize,
+}
+
+/// A join of two inputs (see the module documentation).
+pub struct Join<'q> {
+    left: BoxedOp<'q>,
+    right: Option<BoxedOp<'q>>,
+    kind: JoinKind,
+    left_keys: Vec<Expr>,
+    right_keys: Vec<Expr>,
+    residual: Option<Expr>,
+    schema: Schema,
+    hash_mask: u64,
+    build: Build,
+    reservation: Reservation,
+    /// The left batch being probed and its state.
+    probe: Batch,
+    probing: bool,
+    rows: Vec<u32>,
+    /// The left keys: a probe column's number, or a computed column.
+    pkeys: Vec<KeyCol>,
+    /// Pairs gathered for a semi or anti join's residual.
+    scratch: Batch,
+    phashes: Vec<u64>,
+    /// The next row of `rows` and its next candidate (`NONE`: start).
+    at: usize,
+    chain: u32,
+    /// Per position in `rows`: the next right row to try (semi, anti).
+    tried: Vec<u32>,
+    /// Per left row: a pair of it was kept.
+    matched: Vec<bool>,
+    /// Left rows to null-extend, after the pairs (left joins).
+    tail: usize,
+    pl: Vec<u32>,
+    pr: Vec<u32>,
+    sel: Vec<u32>,
+    pending: Option<ExecError>,
+}
+
+impl<'q> Join<'q> {
+    /// A join of `left` and `right` on `keys` (`left = right`, null never
+    /// matching) and then `residual` over both sides' columns.
+    pub fn new(
+        left: BoxedOp<'q>,
+        right: BoxedOp<'q>,
+        kind: JoinKind,
+        keys: Vec<(Expr, Expr)>,
+        residual: Option<Expr>,
+        schema: Schema,
+        budget: &MemoryBudget,
+    ) -> Join<'q> {
+        let (left_keys, right_keys) = keys.into_iter().unzip();
+        Join {
+            left,
+            right: Some(right),
+            kind,
+            left_keys,
+            right_keys,
+            residual,
+            schema,
+            hash_mask: u64::MAX,
+            build: Build::default(),
+            reservation: budget.reservation(),
+            probe: Batch::empty(),
+            probing: false,
+            rows: Vec::new(),
+            pkeys: Vec::new(),
+            scratch: Batch::empty(),
+            phashes: Vec::new(),
+            at: 0,
+            chain: NONE,
+            tried: Vec::new(),
+            matched: Vec::new(),
+            tail: 0,
+            pl: Vec::new(),
+            pr: Vec::new(),
+            sel: Vec::new(),
+            pending: None,
+        }
+    }
+
+    /// Cuts every hash to `mask`'s bits, so that tests make chains collide.
+    #[cfg(test)]
+    pub(crate) fn with_hash_mask(mut self, mask: u64) -> Join<'q> {
+        self.hash_mask = mask;
+        self
+    }
+
+    /// Reads the right side into `build` and chains it.
+    fn build(&mut self, mut right: BoxedOp<'q>, cx: &Context<'q>) -> Result<()> {
+        let b = &mut self.build;
+        let r = &mut self.reservation;
+        b.cols = right
+            .schema()
+            .iter()
+            .map(|f| Column::with_capacity(f.ty, 0))
+            .collect::<Result<_>>()?;
+        let mut batch = Batch::empty();
+        let mut kept = Vec::new();
+        while right.next(cx, &mut batch)? {
+            let sel = batch.live();
+            if sel.is_empty() {
+                continue;
+            }
+            let keys = key_columns(&self.right_keys, &batch, sel, cx)?;
+            kept.clear();
+            sel.for_each(|i| {
+                if keys.iter().all(|k| k.is_valid(i)) {
+                    kept.push(i as u32);
+                }
+            });
+            if kept.is_empty() {
+                continue;
+            }
+            if b.keys.is_empty() {
+                b.keys = keys
+                    .iter()
+                    .map(|k| Column::with_capacity(k.ty, 0))
+                    .collect::<Result<_>>()?;
+            }
+            let at = Sel::Some(&kept);
+            for (k, c) in b.keys.iter_mut().zip(&keys) {
+                k.reserve_for(c, at, |n| r.grow(n))?;
+                k.extend_from(c, at)?;
+            }
+            for (k, c) in b.cols.iter_mut().zip(&batch.columns) {
+                k.reserve_for(c, at, |n| r.grow(n))?;
+                k.extend_from(c, at)?;
+            }
+            b.rows += kept.len();
+        }
+        let n = b.rows;
+        let slots = if self.right_keys.is_empty() {
+            0
+        } else {
+            (2 * n).next_power_of_two().max(16)
+        };
+        r.grow(slots * 4 + n * 12)?;
+        b.heads = vec![NONE; slots];
+        b.next = vec![NONE; n];
+        b.hashes = vec![0; n];
+        if slots > 0 {
+            let all: Vec<u32> = (0..n as u32).collect();
+            for k in &b.keys {
+                hash::hash_column(k, &all, &mut b.hashes);
+            }
+            // Each row pushed on its chain's head, so a chain runs newest
+            // first as Postgres's hash buckets do: a semi join stops at
+            // the same pair.
+            for i in 0..n {
+                let h = hash::finish(b.hashes[i]) & self.hash_mask;
+                b.hashes[i] = h;
+                let s = (h as usize) & (slots - 1);
+                b.next[i] = b.heads[s];
+                b.heads[s] = i as u32;
+            }
+        }
+        for c in &mut b.cols {
+            c.push(&Datum::Null)?;
+        }
+        Ok(())
+    }
+
+    /// Starts probing the left batch in `probe`.
+    fn start(&mut self, cx: &Context<'q>) -> Result<()> {
+        self.rows.clear();
+        self.probe.live().for_each(|i| self.rows.push(i as u32));
+        let sel = self.probe.live();
+        self.pkeys.clear();
+        for e in &self.left_keys {
+            self.pkeys.push(match e {
+                Expr::Column(i) => KeyCol::Probe(*i),
+                _ => {
+                    KeyCol::Owned(eval(e, &self.probe, sel, &cx.env)?.into_column(self.probe.len)?)
+                }
+            });
+        }
+        self.phashes.clear();
+        self.phashes.resize(self.rows.len(), 0);
+        for k in &self.pkeys {
+            let c = match k {
+                KeyCol::Probe(i) => &self.probe.columns[*i],
+                KeyCol::Owned(c) => c,
+            };
+            hash::hash_column(c, &self.rows, &mut self.phashes);
+        }
+        for h in &mut self.phashes {
+            *h = hash::finish(*h) & self.hash_mask;
+        }
+        self.matched.clear();
+        self.matched.resize(self.probe.len, false);
+        self.at = 0;
+        self.chain = NONE;
+        self.tail = 0;
+        self.tried.clear();
+        if matches!(self.kind, JoinKind::Semi | JoinKind::Anti) {
+            for i in 0..self.rows.len() {
+                let c = self.first(i);
+                self.tried.push(c);
+            }
+        }
+        self.probing = true;
+        Ok(())
+    }
+
+    /// Left key `k`'s column.
+    fn pkey(&self, k: usize) -> &Column {
+        match &self.pkeys[k] {
+            KeyCol::Probe(i) => &self.probe.columns[*i],
+            KeyCol::Owned(c) => c,
+        }
+    }
+
+    /// The pairs in `pl`/`pr` as `out`'s rows, left columns then right,
+    /// refilling `out`'s columns in place.
+    fn pairs(&mut self, out: &mut Batch) -> Result<()> {
+        let srcs = self.probe.columns.iter().chain(&self.build.cols);
+        let fits = out.columns.len() == self.probe.columns.len() + self.build.cols.len()
+            && out
+                .columns
+                .iter()
+                .zip(srcs.clone())
+                .all(|(o, c)| o.ty == c.ty);
+        if !fits {
+            out.columns = srcs
+                .clone()
+                .map(|c| Column::with_capacity(c.ty, OUT_ROWS))
+                .collect::<Result<_>>()?;
+        }
+        let w = self.probe.columns.len();
+        for (n, (o, c)) in out.columns.iter_mut().zip(srcs).enumerate() {
+            reset(o);
+            let at = if n < w { &self.pl } else { &self.pr };
+            o.extend_from(c, Sel::Some(at))?;
+        }
+        out.len = self.pl.len();
+        // A selection's buffer is kept for the residual's next one.
+        if let Some(s) = out.sel.take()
+            && self.sel.capacity() == 0
+        {
+            self.sel = s;
+        }
+        Ok(())
+    }
+
+    /// Tests the residual on `out`'s rows, marks the kept pairs' left rows
+    /// and leaves the kept rows as `out`'s selection.
+    fn keep(&mut self, out: &mut Batch, cx: &Context<'q>) -> Result<()> {
+        if let Some(f) = &self.residual {
+            filter_or_defer(
+                f,
+                out,
+                out.live(),
+                &cx.env,
+                &mut self.sel,
+                &mut self.pending,
+            )?;
+            for &i in &self.sel {
+                self.matched[self.pl[i as usize] as usize] = true;
+            }
+            let s = std::mem::take(&mut self.sel);
+            self.sel = out.sel.replace(s).unwrap_or_default();
+        } else {
+            for &l in &self.pl {
+                self.matched[l as usize] = true;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A left key's values.
+enum KeyCol {
+    /// The probe batch's column.
+    Probe(usize),
+    /// Computed over the probe batch.
+    Owned(Column),
+}
+
+/// The key expressions' values over `sel` of `batch`, as full columns.
+fn key_columns(
+    keys: &[Expr],
+    batch: &Batch,
+    sel: Sel<'_>,
+    cx: &Context<'_>,
+) -> Result<Vec<Column>> {
+    keys.iter()
+        .map(|e| eval(e, batch, sel, &cx.env)?.into_column(batch.len))
+        .collect()
+}
+
+impl<'q> Operator<'q> for Join<'q> {
+    fn schema(&self) -> &[Field] {
+        &self.schema
+    }
+
+    fn next(&mut self, cx: &Context<'q>, out: &mut Batch) -> Result<bool> {
+        loop {
+            if let Some(e) = self.pending.take() {
+                return Err(e);
+            }
+            if !self.probing {
+                if !self.left.next(cx, &mut self.probe)? {
+                    return Ok(false);
+                }
+                if self.probe.rows() == 0 {
+                    continue;
+                }
+                if let Some(right) = self.right.take() {
+                    self.build(right, cx)?;
+                }
+                if self.build.rows == 0 && matches!(self.kind, JoinKind::Inner | JoinKind::Semi) {
+                    return Ok(false);
+                }
+                self.start(cx)?;
+            }
+            match self.kind {
+                JoinKind::Inner | JoinKind::Left => {
+                    if self.candidates() {
+                        self.pairs(out)?;
+                        self.keep(out, cx)?;
+                        return Ok(true);
+                    }
+                    if self.kind == JoinKind::Left && self.null_extend() {
+                        self.pairs(out)?;
+                        return Ok(true);
+                    }
+                    self.probing = false;
+                }
+                JoinKind::Semi | JoinKind::Anti => {
+                    while self.tries() {
+                        let mut b = std::mem::replace(&mut self.scratch, Batch::empty());
+                        self.pairs(&mut b)?;
+                        self.keep(&mut b, cx)?;
+                        self.scratch = b;
+                        if let Some(e) = self.pending.take() {
+                            // Raised at once: which left rows were decided
+                            // before the failing pair is not kept.
+                            self.probing = false;
+                            return Err(e);
+                        }
+                    }
+                    let want = self.kind == JoinKind::Semi;
+                    self.sel.clear();
+                    for &l in &self.rows {
+                        if self.matched[l as usize] == want {
+                            self.sel.push(l);
+                        }
+                    }
+                    self.probing = false;
+                    std::mem::swap(out, &mut self.probe);
+                    let s = std::mem::take(&mut self.sel);
+                    self.sel = out.sel.replace(s).unwrap_or_default();
+                    return Ok(true);
+                }
+            }
+        }
+    }
+}

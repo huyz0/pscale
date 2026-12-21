@@ -78,7 +78,7 @@ pub(super) fn and_or<'b>(
 /// shapes whose kernels cannot fail (comparisons, `LIKE` with a constant
 /// pattern free of escapes, boolean logic and null tests over columns and
 /// constants). Conservative: anything else may raise.
-pub(super) fn raises(e: &Expr, env: &Env<'_>) -> bool {
+pub(crate) fn raises(e: &Expr, env: &Env<'_>) -> bool {
     match e {
         Expr::Column(_) | Expr::Literal { .. } | Expr::Param { .. } => false,
         // A lazy init value not yet computed may raise when it is.

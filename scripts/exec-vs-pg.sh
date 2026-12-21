@@ -46,6 +46,9 @@ queries=(
   "group_by_100k|SELECT s, count(*) FROM t GROUP BY s"
   "distinct|SELECT DISTINCT g FROM t"
   "plain_agg|SELECT count(*), sum(k), avg(v), max(s) FROM t"
+  "hash_join_1m|SELECT count(*) FROM t a JOIN t b ON a.id = b.id"
+  "join_fanout|SELECT count(*), sum(b.v) FROM t a JOIN t b ON a.g = b.k WHERE b.id < 1000"
+  "semi_join|SELECT count(*) FROM t a WHERE EXISTS (SELECT 1 FROM t b WHERE b.id = a.k)"
 )
 
 declare -A pg

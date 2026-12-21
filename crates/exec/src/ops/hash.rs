@@ -1,4 +1,5 @@
-//! Hashing and equality of group keys under Postgres's grouping rules:
+//! Hashing and equality of hash keys (group keys and join keys) under
+//! Postgres's rules:
 //! nulls form one group, `-0` and `0` are one value and so is every `NaN`
 //! (`float8eq`), numerics compare by value (`1.0 = 1.00`), strings
 //! bytewise (the `C` collation). Equal keys hash alike.

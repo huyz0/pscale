@@ -105,6 +105,18 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
             }
         }
         Expr::Cast { arg, to } | Expr::AssignCast { arg, to }
+            if arg_kind(arg, batch)?.is_integer()
+                && matches!(to.kind, TypeKind::Int4 | TypeKind::Int8 | TypeKind::Float8) =>
+        {
+            match eval(arg, batch, sel, env)? {
+                Val::Col(c) => match arith::widen(&c, *to, batch.len) {
+                    Some(v) => v,
+                    None => generic::per_row(e, *to, batch, sel, env)?,
+                },
+                Val::Const(..) => generic::per_row(e, *to, batch, sel, env)?,
+            }
+        }
+        Expr::Cast { arg, to } | Expr::AssignCast { arg, to }
             if to.is_varchar_n()
                 && matches!(arg_kind(arg, batch)?, TypeKind::Text | TypeKind::Varchar) =>
         {
@@ -178,7 +190,8 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
     })
 }
 
-/// Evaluates a predicate and returns the selected rows where it is true.
+/// Evaluates a predicate and returns the selected rows where it is true;
+/// a top-level `AND` is a qual, its arms tested in order.
 pub fn filter(
     e: &Expr,
     batch: &Batch,
@@ -187,6 +200,26 @@ pub fn filter(
     out: &mut Vec<u32>,
 ) -> Result<()> {
     if select::try_select(e, batch, sel, out) {
+        return Ok(());
+    }
+    // A qual's top-level AND, as Postgres's ExecQual: each arm runs only on
+    // the rows every earlier arm found true, so a null arm stops a row as
+    // a false one does. Only an arm that may raise can tell the difference.
+    if let Expr::And(args) = e
+        && args.len() > 1
+        && args[1..].iter().any(|a| logic::raises(a, env))
+    {
+        let mut rows: Vec<u32> = Vec::with_capacity(sel.len());
+        sel.for_each(|i| rows.push(i as u32));
+        for a in args {
+            filter(a, batch, Sel::Some(&rows), env, out)?;
+            std::mem::swap(&mut rows, out);
+            if rows.is_empty() {
+                break;
+            }
+        }
+        out.clear();
+        out.extend_from_slice(&rows);
         return Ok(());
     }
     out.clear();

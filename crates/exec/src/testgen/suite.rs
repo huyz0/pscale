@@ -6,7 +6,7 @@
 
 use super::source::MemSource;
 use crate::expr::{AggExpr, AggFunc, BinaryOp, Expr};
-use crate::plan::{PhysicalPlan, SortKey, TableRef};
+use crate::plan::{JoinKind, PhysicalPlan, SortKey, TableRef};
 use crate::types::{Datum, Field, SqlType};
 
 /// The suite's table definition.
@@ -170,6 +170,63 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
                         "max".into(),
                     ),
                 ],
+            },
+        ),
+        // SELECT count(*) FROM t a JOIN t b ON a.id = b.id
+        (
+            "hash_join_1m",
+            PhysicalPlan::HashAggregate {
+                input: Box::new(PhysicalPlan::HashJoin {
+                    left: scan(vec![0], None),
+                    right: scan(vec![0], None),
+                    kind: JoinKind::Inner,
+                    keys: vec![(Expr::Column(0), Expr::Column(0))],
+                    residual: None,
+                }),
+                group_by: vec![],
+                aggs: vec![(AggExpr::new(AggFunc::CountStar, None), "count".into())],
+            },
+        ),
+        // SELECT count(*), sum(b.v) FROM t a JOIN t b ON a.g = b.k WHERE b.id < 1000
+        (
+            "join_fanout",
+            PhysicalPlan::HashAggregate {
+                input: Box::new(PhysicalPlan::HashJoin {
+                    left: scan(vec![2], None),
+                    right: scan(
+                        vec![1, 3],
+                        Some(Expr::Column(0).binary(BinaryOp::Lt, Expr::lit(Datum::Int8(1_000)))),
+                    ),
+                    kind: JoinKind::Inner,
+                    keys: vec![(Expr::Column(0), Expr::Column(0))],
+                    residual: None,
+                }),
+                group_by: vec![],
+                aggs: vec![
+                    (AggExpr::new(AggFunc::CountStar, None), "count".into()),
+                    (
+                        AggExpr::new(AggFunc::Sum, Some(Expr::Column(2))),
+                        "sum".into(),
+                    ),
+                ],
+            },
+        ),
+        // SELECT count(*) FROM t a WHERE EXISTS (SELECT 1 FROM t b WHERE b.id = a.k)
+        (
+            "semi_join",
+            PhysicalPlan::HashAggregate {
+                input: Box::new(PhysicalPlan::HashJoin {
+                    left: scan(vec![1], None),
+                    right: scan(vec![0], None),
+                    kind: JoinKind::Semi,
+                    keys: vec![(
+                        Expr::Column(0).cast(crate::types::SqlType::INT8),
+                        Expr::Column(0),
+                    )],
+                    residual: None,
+                }),
+                group_by: vec![],
+                aggs: vec![(AggExpr::new(AggFunc::CountStar, None), "count".into())],
             },
         ),
     ]
