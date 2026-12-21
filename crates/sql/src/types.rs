@@ -238,12 +238,14 @@ fn typmod_in(oid: Oid, mods: &[i32], bpchar_default_one: bool) -> SqlResult<i32>
         (NUMERIC, [p, s]) => numeric_typmod(*p, *s),
         (TIMESTAMP | TIMESTAMPTZ, [p]) => {
             if *p < 0 {
-                let t = if oid == TIMESTAMP {
-                    "TIMESTAMP"
+                let zone = if oid == TIMESTAMP {
+                    ""
                 } else {
-                    "TIMESTAMP WITH TIME ZONE"
+                    " WITH TIME ZONE"
                 };
-                bad(format!("{t}({p}) precision must not be negative"))
+                bad(format!(
+                    "TIMESTAMP({p}){zone} precision must not be negative"
+                ))
             } else {
                 Ok((*p).min(6))
             }
@@ -295,6 +297,11 @@ mod tests {
         assert_eq!(n.numeric_precision_scale(), Some((5, -2)));
         let t = resolve_type_name(None, "timestamptz", &[9], true).unwrap();
         assert_eq!(type_name_with_typmod(t), "timestamp(6) with time zone");
+        let t = resolve_type_name(None, "timestamp", &[], true).unwrap();
+        assert_eq!(type_name_with_typmod(t), "timestamp without time zone");
+        let i = resolve_type_name(None, "int4", &[], true).unwrap();
+        assert_eq!(type_name_with_typmod(i), "integer");
+        assert_eq!(type_name(ANY), "\"any\"");
     }
 
     #[test]
@@ -309,6 +316,21 @@ mod tests {
         assert_eq!(e.message, "NUMERIC precision 0 must be between 1 and 1000");
         let e = resolve_type_name(None, "int4", &[3], true).unwrap_err();
         assert_eq!(e.code, SqlState::SYNTAX_ERROR);
+        let ok = |n, m: &[i32]| resolve_type_name(None, n, m, true).map(|t| t.typmod);
+        assert_eq!(ok("varchar", &[10_485_760]), Ok(10_485_760 + VARHDRSZ));
+        let e = ok("varchar", &[10_485_761]).unwrap_err();
+        assert_eq!(e.message, "length for type varchar cannot exceed 10485760");
+        assert_eq!(ok("timestamp", &[0]), Ok(0));
+        assert_eq!(ok("timestamptz", &[9]), Ok(6));
+        let e = ok("timestamptz", &[-1]).unwrap_err();
+        assert_eq!(
+            e.message,
+            "TIMESTAMP(-1) WITH TIME ZONE precision must not be negative"
+        );
+        let e = ok("timestamp", &[-1]).unwrap_err();
+        assert_eq!(e.message, "TIMESTAMP(-1) precision must not be negative");
+        let e = ok("numeric", &[1, 2, 3]).unwrap_err();
+        assert_eq!(e.message, "invalid NUMERIC type modifier");
     }
 
     #[test]
