@@ -248,3 +248,61 @@ impl Binder<'_> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn levenshtein_counts_insertions_deletions_and_substitutions() {
+        assert_eq!(levenshtein("kitten", "sitting"), 3);
+        assert_eq!(levenshtein("abc", ""), 3);
+        assert_eq!(levenshtein("", "ab"), 2);
+        assert_eq!(levenshtein("a", "ab"), 1);
+        assert_eq!(levenshtein("xab", "ab"), 1);
+        assert_eq!(levenshtein("same", "same"), 0);
+    }
+
+    fn item(name: &str) -> Item {
+        Item {
+            name: Some(name.to_string()),
+            table: None,
+            schema: None,
+            cols: Vec::new(),
+            rel_visible: true,
+            cols_visible: true,
+            join: false,
+        }
+    }
+
+    fn fuzzy() -> Fuzzy<'static> {
+        Fuzzy {
+            distance: MAX_FUZZY_DISTANCE + 1,
+            first: None,
+            second: None,
+            exact: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_penalty_equal_to_the_best_distance_still_ties() {
+        let (p, q) = (item("p"), item("q"));
+        let mut f = fuzzy();
+        f.update(0, &p, "abcd", "abce");
+        assert_eq!(f.distance, 1);
+        // An exact name behind a penalty of the best distance ties with it (Postgres returns
+        // early only for a penalty above the distance).
+        f.update(1, &q, "abce", "abce");
+        assert_eq!(f.second.map(|(_, c)| c), Some("abce"));
+        // An empty name is never offered, at any penalty.
+        let mut g = fuzzy();
+        g.update(0, &p, "", "");
+        assert!(g.first.is_none());
+        // A penalty past the distance is skipped even for an exact name.
+        g.update(MAX_FUZZY_DISTANCE + 2, &p, "abce", "abce");
+        assert!(g.first.is_none());
+        // Only spellings within half the wanted name's length are offered.
+        g.update(0, &p, "zzzz", "abce");
+        assert!(g.first.is_none());
+    }
+}
