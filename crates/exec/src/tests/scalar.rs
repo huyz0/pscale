@@ -2,7 +2,7 @@
 //! for the cases the differential fuzzer found.
 
 use crate::error::SqlState;
-use crate::expr::Expr;
+use crate::expr::{BinaryOp, Expr};
 use crate::scalar::ops::like;
 use crate::scalar::text::{format_float8, parse_int};
 use crate::types::{Datum, Field, SqlType, TypeKind};
@@ -163,4 +163,60 @@ fn assignment_casts_refuse_what_cast_truncates() {
             ty: v2
         }
     );
+}
+
+/// `simplify_and_arguments` / `simplify_or_arguments`: an `AND` under an
+/// `AND` (an `OR` under an `OR`) is flattened into its parent, and only
+/// then; an `OR` under an `AND` stays whole.
+#[test]
+fn nested_boolean_arms_flatten_only_into_their_own_kind() {
+    let input = super::plan::t().columns;
+    let (b, k) = (Expr::col(4), || {
+        Expr::col(1).binary(BinaryOp::Gt, Expr::lit(Datum::Int4(0)))
+    });
+    let and = Expr::And(vec![b.clone(), Expr::And(vec![k(), b.clone()])]);
+    assert_eq!(
+        and.fold(&input).unwrap(),
+        Expr::And(vec![b.clone(), k(), b.clone()])
+    );
+    let or = Expr::Or(vec![b.clone(), Expr::Or(vec![k(), b.clone()])]);
+    assert_eq!(
+        or.fold(&input).unwrap(),
+        Expr::Or(vec![b.clone(), k(), b.clone()])
+    );
+    let mixed = Expr::And(vec![b.clone(), Expr::Or(vec![k(), b.clone()])]);
+    assert_eq!(mixed.fold(&input).unwrap(), mixed);
+    let mixed = Expr::Or(vec![b.clone(), Expr::And(vec![k(), b.clone()])]);
+    assert_eq!(mixed.fold(&input).unwrap(), mixed);
+}
+
+/// A `CASE` arm whose test folds false is dropped before its result is
+/// folded, so `CASE 1 WHEN 2 THEN 1/0 END` is null, as on Postgres; an arm
+/// that compares a column is kept, whichever side the constant is on.
+#[test]
+fn case_drops_constant_false_arms_unfolded_and_keeps_column_arms() {
+    let input = super::plan::t().columns;
+    let one = || Expr::lit(Datum::Int4(1));
+    let boom = || one().binary(BinaryOp::Div, Expr::lit(Datum::Int4(0)));
+    let dead = Expr::Case {
+        operand: Some(Box::new(one())),
+        whens: vec![(Expr::lit(Datum::Int4(2)), boom())],
+        otherwise: None,
+    };
+    assert!(matches!(
+        dead.fold(&input).unwrap(),
+        Expr::Literal {
+            value: Datum::Null,
+            ..
+        }
+    ));
+    let k = || Expr::col(1);
+    for (operand, when) in [(one(), k()), (k(), one())] {
+        let live = Expr::Case {
+            operand: Some(Box::new(operand)),
+            whens: vec![(when, one())],
+            otherwise: None,
+        };
+        assert_eq!(live.fold(&input).unwrap(), live);
+    }
 }

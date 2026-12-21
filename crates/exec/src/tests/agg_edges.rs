@@ -186,3 +186,14 @@ fn an_aggregate_filter_runs_every_and_arm() {
         Vec::<Vec<Datum>>::new()
     );
 }
+
+/// `sum(real)` is `real` and `avg(real)` `double precision` on Postgres 17
+/// (`float4pl`, `float4_accum`), though `real` is not executed yet.
+#[test]
+fn real_sums_stay_real_and_average_as_double() {
+    use crate::types::TypeKind;
+    let input = [Field::new("r", SqlType::of(TypeKind::Float4), true)];
+    let ty = |f| AggExpr::new(f, Some(Expr::col(0))).ty(&input).unwrap();
+    assert_eq!(ty(AggFunc::Sum), SqlType::of(TypeKind::Float4));
+    assert_eq!(ty(AggFunc::Avg), SqlType::FLOAT8);
+}

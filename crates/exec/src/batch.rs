@@ -262,16 +262,17 @@ impl Column {
             0
         };
         before(more.saturating_sub(cap - len) * width + data_bytes + bits)?;
+        // Exact: `plan` already doubles; `reserve` rounds small vectors up.
         match &mut self.values {
-            Values::Bool(v) => v.reserve(more),
-            Values::I16(v) => v.reserve(more),
-            Values::I32(v) => v.reserve(more),
-            Values::I64(v) => v.reserve(more),
-            Values::F64(v) => v.reserve(more),
-            Values::Numeric(v) => v.reserve(more),
+            Values::Bool(v) => v.reserve_exact(more),
+            Values::I16(v) => v.reserve_exact(more),
+            Values::I32(v) => v.reserve_exact(more),
+            Values::I64(v) => v.reserve_exact(more),
+            Values::F64(v) => v.reserve_exact(more),
+            Values::Numeric(v) => v.reserve_exact(more),
             Values::Bytes { offsets, data } => {
-                offsets.reserve(more);
-                data.reserve(data_more);
+                offsets.reserve_exact(more);
+                data.reserve_exact(data_more);
             }
         }
         Ok(())

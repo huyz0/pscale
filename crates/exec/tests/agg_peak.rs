@@ -3,6 +3,7 @@
 //! query holds never passes the budget by more than its input batch.
 
 use std::alloc::{GlobalAlloc, Layout, System};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use pscale_exec::error::SqlState;
@@ -54,11 +55,17 @@ unsafe impl GlobalAlloc for Peak {
 #[global_allocator]
 static GLOBAL: Peak = Peak;
 
+/// The counters are process-wide: one test measures at a time.
+static SERIAL: Mutex<()> = Mutex::new(());
+
 /// Room for the scan's batch and the operators' small scratch.
 const SLACK: usize = 512 * 1024;
 
 #[test]
 fn a_group_table_never_takes_memory_past_its_budget() {
+    let _one = SERIAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let t = suite::table();
     let src = suite::source(&t, 300_000);
     // SELECT id, count(*), max(s) FROM t GROUP BY id: every row a group.
@@ -100,6 +107,9 @@ fn a_group_table_never_takes_memory_past_its_budget() {
 /// before they are copied.
 #[test]
 fn kept_strings_never_take_memory_past_the_budget() {
+    let _one = SERIAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let t = TableRef {
         id: 2,
         name: "w".into(),
@@ -143,4 +153,47 @@ fn kept_strings_never_take_memory_past_the_budget() {
         peak <= limit + 2_048 * 1_000 + SLACK,
         "the query held {peak} bytes"
     );
+}
+
+/// `SELECT count(DISTINCT id), count(DISTINCT s) FROM t`: one group, every
+/// value new, so the `DISTINCT` sets alone pass the budget, charged before
+/// they grow.
+#[test]
+fn a_distinct_set_never_takes_memory_past_its_budget() {
+    let _one = SERIAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let t = suite::table();
+    let src = suite::source(&t, 300_000);
+    let distinct = |c: usize| {
+        let mut a = AggExpr::new(AggFunc::Count, Some(Expr::Column(c)));
+        a.distinct = true;
+        (a, format!("d{c}"))
+    };
+    let plan = PhysicalPlan::HashAggregate {
+        input: Box::new(PhysicalPlan::SeqScan {
+            table: t.clone(),
+            projection: vec![0, 4],
+            filter: None,
+        }),
+        group_by: vec![],
+        aggs: vec![distinct(0), distinct(1)],
+    };
+    for limit in [1 << 20, 3 << 20, 7 << 20] {
+        let budget = MemoryBudget::new(limit);
+        let cx = Context {
+            env: Env::default(),
+            source: &src,
+        };
+        let base = LIVE.load(Ordering::Relaxed);
+        PEAK.store(base, Ordering::Relaxed);
+        let r = build(&plan, &budget).and_then(|mut op| collect(op.as_mut(), &cx));
+        let peak = PEAK.load(Ordering::Relaxed) - base;
+        assert_eq!(r.unwrap_err().state, SqlState::OutOfMemory);
+        assert!(
+            peak <= limit + SLACK,
+            "budget {limit}: the query held {peak} bytes"
+        );
+        assert_eq!(budget.used(), 0);
+    }
 }

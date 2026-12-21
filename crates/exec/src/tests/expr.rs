@@ -238,3 +238,31 @@ fn nullability_is_conservative_but_exact_where_postgres_guarantees_it() {
         .nullable(&s)
     );
 }
+
+/// A negation is as nullable as its argument, and a `CASE` is nullable
+/// when any result is, even with a non-null `ELSE`.
+#[test]
+fn negation_and_case_results_carry_their_arguments_nulls() {
+    let s = t().columns;
+    assert!(Expr::col(1).unary(UnaryOp::Neg).nullable(&s));
+    assert!(!Expr::col(0).unary(UnaryOp::Neg).nullable(&s));
+    assert!(Expr::col(4).unary(UnaryOp::Not).nullable(&s));
+    let case = |then: usize| Expr::Case {
+        operand: None,
+        whens: vec![(Expr::col(4), Expr::col(then))],
+        otherwise: Some(Box::new(Expr::col(0))),
+    };
+    assert!(case(1).nullable(&s));
+    assert!(!case(0).nullable(&s));
+}
+
+/// The executor casts to and from text only for the kinds it runs; any
+/// other kind is refused when the plan is built.
+#[test]
+fn text_casts_cover_only_executed_kinds() {
+    use crate::expr::can_cast;
+    use crate::types::TypeKind::{Bytea, Int4, Text, Varchar};
+    assert!(can_cast(Int4, Text) && can_cast(Text, Int4));
+    assert!(!can_cast(Bytea, Text) && !can_cast(Bytea, Varchar));
+    assert!(!can_cast(Text, Bytea) && !can_cast(Varchar, Bytea));
+}
