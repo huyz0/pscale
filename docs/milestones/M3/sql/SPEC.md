@@ -40,8 +40,10 @@ Design: [architecture](../../../architecture.md) §4 and §4.1 (layer 6), [routi
 
 - AC-30: Every statement of the parse corpus that Postgres 17 accepts parses; every one it
   rejects fails with `42601`, the same primary message and the same cursor position.
-- AC-31: Nesting 100,000 deep fails with `54001` as Postgres 17 does, on a thread with the
-  documented stack size, never a crash.
+- AC-31: Depth: chains of 1,000 terms of `+`, `AND` and `OR`, and 1,000 nested subqueries,
+  parse and bind as Postgres 17 does; 100,000 nested parentheses fail with `42601` "memory
+  exhausted" (the grammar's own limit) and a depth the grammar accepts but binding cannot fails
+  with `54001`, each as the recorded Postgres 17 output, never a crash on the documented stack.
 - AC-32: Describe oracle: for every statement of the describe corpus (≥ 300, hand-written and
   generated), the result column names, type OIDs and typmods, and the inferred type OID of each
   `$n`, equal Postgres 17's.
@@ -87,13 +89,18 @@ Design: [architecture](../../../architecture.md) §4 and §4.1 (layer 6), [routi
   `text` into `int4` fails with `42804`); the result oracle covers `INSERT`, `UPDATE` and
   `DELETE`: `RETURNING` rows and the table afterwards equal Postgres 17's.
 - AC-46: Plan cache: the same text hits the exact entry; text differing only in slot literals
-  hits the normalised entry and returns the same rows as a fresh plan (property test over the
-  result corpus with literal values mutated); a literal whose meaning depends on more than its
-  own token (an ordinal in `ORDER BY` or `GROUP BY`, a typmod, a literal next to a unary minus)
-  is pinned and a different value misses.
-- AC-47: The cache key holds database, catalog version, `search_path`, role, `row_security` and
-  the planner settings; no lookup returns an entry built under another key (property test); the
-  cache is bounded in bytes per database and evicts at the bound (tests at the bound and past it).
+  hits the normalised entry and returns the same rows or the same SQLSTATE as a fresh plan
+  (property test over the result and error corpora with literal values mutated, including
+  `WHERE x = 1/0` on an empty table and its mutation to `1/1`); a literal whose meaning depends on
+  more than its own token (an ordinal in `ORDER BY` or `GROUP BY`, a typmod, a literal next to a
+  unary minus) is pinned and a different value misses. Expressions over slots and constants only
+  are evaluated once at execution start, before any row, and raise their errors there.
+- AC-47: The cache key holds database, catalog version, `search_path`, role, `row_security`,
+  `standard_conforming_strings` and the planner settings; no lookup returns an entry built under
+  another key (property test). No cached plan holds a literal converted from text: conversion
+  runs at execution start under the session's settings, so `SET TimeZone` or `DateStyle`
+  between two runs of the same text gives Postgres 17's answer each time and `'now'` advances.
+  The cache is bounded in bytes per database and evicts at the bound (tests at it and past it).
 - AC-48: A prepared statement is replanned after a catalog version change; when its result
   columns change it fails with `0A000` "cached plan must not change result type", as Postgres 17.
 - AC-49: `model/PlanCache.tla`: no execution uses a plan built under a catalog version other than
@@ -136,8 +143,10 @@ cross-checked by `pgbench -S -M simple` against `-M prepared` on one core.
 
 ## Risks
 
-`pg_query` returns the AST as protobuf, decoded into owned Rust structs: a miss pays that copy,
-which may lose AC-52; the exit is walking libpg_query's C tree directly (Polars-style `unsafe`,
+`pg_query` returns the AST as protobuf, decoded into owned Rust structs. prost stops decoding at
+100 levels, which a 60-term `+` chain passes, so prost's `no-recursion-limit` feature is on and
+the depth limit is the grammar's and the binder's own (AC-31). A miss pays the copy, which may
+lose AC-52; the exit is walking libpg_query's C tree directly (Polars-style `unsafe`,
 listed in `scripts/unsafe-files.txt`). Normalising literals could change a statement's meaning;
 AC-46's pinning rules and its property test over the result corpus guard it. The reference
 evaluator could share a bug with the planner; the corpus answers come from Postgres, not from it.
