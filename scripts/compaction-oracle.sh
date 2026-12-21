@@ -14,7 +14,8 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 mode="${1:-check}"
-pg="$(dirname "$(scripts/pg17.sh)")"
+bin="$(scripts/pg17.sh)"
+pg="${bin%/bin}"
 port="${PSCALE_PG_PORT:-55417}"
 
 data="$(mktemp -d)"
