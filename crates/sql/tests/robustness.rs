@@ -1,5 +1,5 @@
-//! AC-50: mutated statements from the oracle corpora go through parse and bind and come back as
-//! a result or an error, never a panic.
+//! AC-50: mutated statements from the oracle corpora go through parse, bind, plan and the plan
+//! cache and come back as a result or an error, never a panic.
 //!
 //! The mutator is seeded and deterministic, so a failure reproduces: each statement is cut into
 //! tokens, and each mutant drops, repeats, swaps or replaces tokens, or truncates the text.
@@ -7,7 +7,21 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
-use pscale_sql::{MemCatalog, Settings, bind_sql};
+use pscale_exec::scalar::eval::{Env, Init};
+use pscale_sql::cache::{CacheKey, PlanCache};
+use pscale_sql::plan::PlanSettings;
+use pscale_sql::{Catalog, MemCatalog, Settings, bind_sql};
+
+/// The execution settings the cache converts literals under.
+const ENV: Env<'static> = Env {
+    params: &[],
+    init: Init::Values(&[]),
+    date_style: pscale_exec::scalar::datetime::DateStyle {
+        output: pscale_exec::scalar::datetime::DateOutput::Iso,
+        order: pscale_exec::scalar::datetime::DateOrder::Mdy,
+    },
+    now: None,
+};
 
 /// Mutants per corpus statement; over the describe and error corpora this is ≥ 100,000.
 const PER_STATEMENT: usize = 200;
@@ -224,6 +238,7 @@ fn mutated_statements_never_panic() {
         stmts.extend(s);
     }
     let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
+    let mut cache = PlanCache::new(8 << 20);
     let (mut total, mut ok, mut panics) = (0usize, 0usize, Vec::new());
     for base in &stmts {
         let toks = tokens(base);
@@ -236,7 +251,22 @@ fn mutated_statements_never_panic() {
                 };
                 total += 1;
                 match catch_unwind(AssertUnwindSafe(|| {
-                    bind_sql(&catalog, &settings, &sql, &[])
+                    let bound = bind_sql(&catalog, &settings, &sql, &[])?;
+                    // Plan what binds, then through the cache, whose scanner and normaliser
+                    // read the same text.
+                    pscale_sql::plan::plan_with(&bound, &PlanSettings::default())?;
+                    let key = CacheKey {
+                        database: 1,
+                        catalog_version: catalog.version(),
+                        search_path: settings.search_path.clone(),
+                        role: 10,
+                        row_security: true,
+                        standard_conforming_strings: scs,
+                        plan: PlanSettings::default(),
+                    };
+                    cache
+                        .plan(&catalog, &settings, &key, &sql, &ENV)
+                        .map(|_| ())
                 })) {
                     Ok(Ok(_)) => ok += 1,
                     Ok(Err(e)) => assert!(!e.message.is_empty(), "{sql}: an error with no message"),

@@ -1,9 +1,11 @@
 //! SQL front of the executor (OQ-52): Postgres 17's grammar through `pg_query`, binding with
 //! Postgres's name and type resolution, describe, planning and the plan cache.
 
+pub mod cache;
 mod catalog;
 mod chain;
 mod ddl;
+#[cfg(test)]
 mod depth;
 mod error;
 mod ffi;

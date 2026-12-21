@@ -162,9 +162,11 @@ cross-checked by `pgbench -S -M simple` against `-M prepared` on one core.
 
 `pg_query` returns the AST as protobuf, decoded into owned Rust structs. prost stops decoding at
 100 levels, which a 60-term `+` chain passes, so prost's `no-recursion-limit` feature is on and
-the depth limit is the grammar's and the binder's own (AC-31). A miss pays the copy, which may
-lose AC-52; the exit is walking libpg_query's C tree directly (Polars-style `unsafe`,
-listed in `scripts/unsafe-files.txt`). Normalising literals could change a statement's meaning;
+the depth limit is the grammar's and the binder's own (AC-31). `csrc/write.c` writes the
+protobuf straight from Postgres's nodes in one back-to-front pass (libpg_query's generated
+walk under its own macros) and measures the tree's nesting as it goes; the copy into prost's
+structs remains, about a quarter of a miss. If that still loses AC-52, the exit is walking
+libpg_query's C tree directly (Polars-style `unsafe`, listed in `scripts/unsafe-files.txt`). Normalising literals could change a statement's meaning;
 AC-46's pinning rules and its property test over the result corpus guard it. The reference
 evaluator could share a bug with the planner; the corpus answers come from Postgres, not from it.
 

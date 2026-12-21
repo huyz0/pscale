@@ -224,7 +224,7 @@ impl Binder<'_> {
             .into_iter()
             .zip(&output)
             .map(|(name, c)| {
-                self.names[c.id as usize] = (rel_name.clone(), name.clone());
+                self.names.set(c.id, &rel_name, &name);
                 ScopeCol {
                     name,
                     id: c.id,

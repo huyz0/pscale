@@ -1,6 +1,6 @@
 //! Compiles the C shims in `csrc/`, which link against libpg_query from `pg_query`:
-//! `scan.c` (the scanner under a setting) and `parse.c` with `pack.c` (the parser with a
-//! linear-time protobuf packer), the last compiling libpg_query's own message builder from
+//! `scan.c` (the scanner under a setting) and `write.c` (the parser writing protobuf straight
+//! from Postgres's nodes), the last compiling libpg_query's generated node walk from
 //! `pg_query`'s sources.
 
 use std::path::PathBuf;
@@ -29,7 +29,7 @@ fn libpg_query() -> PathBuf {
 }
 
 fn main() {
-    for f in ["csrc/scan.c", "csrc/parse.c", "csrc/pack.c"] {
+    for f in ["csrc/scan.c", "csrc/write.c"] {
         println!("cargo::rerun-if-changed={f}");
     }
     cc::Build::new()
@@ -43,8 +43,7 @@ fn main() {
     {
         b.define("USE_ASSERT_CHECKING", None);
     }
-    b.file("csrc/parse.c")
-        .file("csrc/pack.c")
+    b.file("csrc/write.c")
         .include(&lib)
         .include(lib.join("vendor"))
         .include(lib.join("src/postgres/include"))

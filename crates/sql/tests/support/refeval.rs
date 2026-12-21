@@ -1,18 +1,20 @@
 //! The reference evaluator: a row-at-a-time interpreter of the executor's plan, written for
 //! clarity, which runs the result oracle's plans (the answers come from Postgres, not from it).
 
+use std::cell::{OnceCell, RefCell};
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use pscale_exec::expr::Expr;
 use pscale_exec::plan::{InitValue, JoinKind, KeyBound, PhysicalPlan as P, Query, SortKey};
-use pscale_exec::scalar::eval::{Env, eval_row};
+use pscale_exec::scalar::eval::{Env, Init, eval_row};
+use pscale_exec::scalar::init::LazyValues;
 use pscale_exec::scalar::ops;
 use pscale_exec::types::Datum;
 use pscale_exec::{ExecError, SqlState};
 
 /// An error as the client sees it: SQLSTATE and message.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Failure {
     /// The SQLSTATE.
     pub code: String,
@@ -46,44 +48,96 @@ mod dml;
 /// Tables by id, each its rows in key order.
 pub type Tables = BTreeMap<u64, Vec<Vec<Datum>>>;
 
-/// A query's result rows.
+/// A query's result rows. Init expressions run first, in order; an init subquery runs when
+/// a row first reads it, as Postgres runs an initplan, over the tables as they were before
+/// the statement.
 pub fn run(q: &Query, tables: &mut Tables, params: &[Datum]) -> Result<Vec<Vec<Datum>>> {
-    let mut init = Vec::with_capacity(q.init.len());
-    for v in &q.init {
-        let d = {
-            let env = Env {
-                params,
-                init: init[..].into(),
-                date_style: Default::default(),
-                now: None,
-            };
-            match v {
-                InitValue::Expr(e) => eval_row(e, &[], &env).map_err(Failure::from)?,
-                InitValue::Subquery(p) => {
-                    let rows = Eval { env, tables }.node(p)?;
-                    match rows.as_slice() {
-                        [] => Datum::Null,
-                        [r] => r[0].clone(),
-                        _ => {
-                            return Err(ExecError::new(
-                                SqlState::CardinalityViolation,
-                                "more than one row returned by a subquery used as an expression",
-                            )
-                            .into());
-                        }
-                    }
+    let lazy = RefLazy {
+        init: &q.init,
+        values: q.init.iter().map(|_| OnceCell::new()).collect(),
+        params,
+        before: tables.clone(),
+        failed: RefCell::new(None),
+    };
+    let outcome = (|| {
+        for (i, v) in q.init.iter().enumerate() {
+            if matches!(v, InitValue::Expr(_)) {
+                lazy.get(i)?;
+            }
+        }
+        let env = Env {
+            params,
+            init: Init::Lazy(&lazy),
+            date_style: Default::default(),
+            now: None,
+        };
+        Eval { env, tables }.node(&q.root)
+    })();
+    // A failure inside an init subquery crossed the executor's error type: report it as raised.
+    outcome.map_err(|e| lazy.failed.borrow_mut().take().unwrap_or(e))
+}
+
+/// Init values computed on first read, by this evaluator.
+struct RefLazy<'q> {
+    init: &'q [InitValue],
+    values: Vec<OnceCell<std::result::Result<Datum, Failure>>>,
+    params: &'q [Datum],
+    before: Tables,
+    /// The first failure raised inside an init value, kept whole.
+    failed: RefCell<Option<Failure>>,
+}
+
+impl RefLazy<'_> {
+    fn compute(&self, index: usize) -> Result<Datum> {
+        let env = Env {
+            params: self.params,
+            init: Init::Lazy(self),
+            date_style: Default::default(),
+            now: None,
+        };
+        match &self.init[index] {
+            InitValue::Expr(e) => eval_row(e, &[], &env).map_err(Failure::from),
+            InitValue::Subquery(p) => {
+                let mut tables = self.before.clone();
+                let rows = Eval {
+                    env,
+                    tables: &mut tables,
+                }
+                .node(p)?;
+                match rows.as_slice() {
+                    [] => Ok(Datum::Null),
+                    [r] => Ok(r[0].clone()),
+                    _ => Err(ExecError::new(
+                        SqlState::CardinalityViolation,
+                        "more than one row returned by a subquery used as an expression",
+                    )
+                    .into()),
                 }
             }
-        };
-        init.push(d);
+        }
     }
-    let env = Env {
-        params,
-        init: init[..].into(),
-        date_style: Default::default(),
-        now: None,
-    };
-    Eval { env, tables }.node(&q.root)
+
+    fn get(&self, index: usize) -> Result<Datum> {
+        if let Some(v) = self.values[index].get() {
+            return v.clone();
+        }
+        let v = self.compute(index);
+        self.values[index].get_or_init(|| v).clone()
+    }
+}
+
+impl LazyValues for RefLazy<'_> {
+    fn get(&self, index: usize) -> pscale_exec::Result<Datum> {
+        RefLazy::get(self, index).map_err(|f| {
+            let e = ExecError::new(SqlState::DataCorrupted, f.message.clone());
+            self.failed.borrow_mut().get_or_insert(f);
+            e
+        })
+    }
+
+    fn ready(&self, index: usize) -> bool {
+        matches!(self.values[index].get(), Some(Ok(_)))
+    }
 }
 
 struct Eval<'a, 't> {
@@ -136,11 +190,21 @@ impl Eval<'_, '_> {
         Ok(eval_row(e, row, &self.env)?)
     }
 
+    /// A qual as Postgres's `ExecQual` runs it: its top-level `AND` arms in order, stopping at
+    /// the first that is not true (false or null), so a later arm is never evaluated.
     fn keep(&self, filter: Option<&Expr>, row: &[Datum]) -> Result<bool> {
-        Ok(match filter {
-            Some(f) => truthy(&self.eval(f, row)?),
-            None => true,
-        })
+        match filter {
+            Some(Expr::And(arms)) => {
+                for a in arms {
+                    if !truthy(&self.eval(a, row)?) {
+                        return Ok(false);
+                    }
+                }
+                Ok(true)
+            }
+            Some(f) => Ok(truthy(&self.eval(f, row)?)),
+            None => Ok(true),
+        }
     }
 
     fn scan(
@@ -261,7 +325,7 @@ impl Eval<'_, '_> {
                 let rows = self.node(input)?;
                 let mut out = Vec::new();
                 for r in rows {
-                    if truthy(&self.eval(predicate, &r)?) {
+                    if self.keep(Some(predicate), &r)? {
                         out.push(r);
                     }
                 }

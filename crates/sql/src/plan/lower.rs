@@ -313,7 +313,7 @@ fn widen(e: X, from: SqlType, kind: TypeKind) -> SqlResult<X> {
 
 /// A bound literal as the executor's: a string of a non-text type is cast from text, so
 /// its conversion error is raised when the plan is folded.
-fn literal(value: &Value, t: SqlType) -> SqlResult<X> {
+pub(crate) fn literal(value: &Value, t: SqlType) -> SqlResult<X> {
     let xt = ty(t)?;
     let text = |s: &str| X::Literal {
         value: Datum::Text(s.into()),

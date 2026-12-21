@@ -16,9 +16,8 @@ mod resultkit;
 use std::io::Write as _;
 
 use pscale_exec::memory::MemoryBudget;
-use pscale_exec::ops::{Context, collect};
 use pscale_exec::plan::{InitValue, PhysicalPlan, Query};
-use pscale_exec::scalar::eval::{Env, eval_row};
+use pscale_exec::scalar::eval::Env;
 use pscale_exec::testgen::source::MemSource;
 use pscale_exec::types::Datum;
 use pscale_sql::plan::PlanSettings;
@@ -98,6 +97,7 @@ fn result_oracle() {
                 (Err(e), None) => {
                     failures.push(format!("{sql}\n    error {e:?}, Postgres succeeds"))
                 }
+                (Ok(_), Some(_)) if resultkit::plan_dependent(sql, settings.indexscan) => {}
                 (Ok(_), Some(want)) => {
                     failures.push(format!("{sql}\n    succeeds, Postgres {want}"))
                 }
@@ -169,46 +169,13 @@ fn run_exec(q: &Query, tables: &Tables) -> Result<Vec<Vec<Datum>>, Failure> {
     }
     source(&q.root, tables, &mut src, &mut seen);
     let budget = MemoryBudget::new(1 << 30);
-    let mut init = Vec::with_capacity(q.init.len());
-    for v in &q.init {
-        let env = Env {
-            params: &[],
-            init: init[..].into(),
-            date_style: Default::default(),
-            now: None,
-        };
-        let d = match v {
-            InitValue::Expr(e) => eval_row(e, &[], &env)?,
-            InitValue::Subquery(p) => {
-                let cx = Context { env, source: &src };
-                let mut op = pscale_exec::ops::build(p, &budget)?;
-                let rows = collect(op.as_mut(), &cx)?;
-                if rows.len() > 1 {
-                    return Err(Failure {
-                        code: "21000".into(),
-                        message: "more than one row returned by a subquery used as an expression"
-                            .into(),
-                    });
-                }
-                rows.into_iter()
-                    .next()
-                    .and_then(|r| r.into_iter().next())
-                    .unwrap_or(Datum::Null)
-            }
-        };
-        init.push(d);
-    }
-    let cx = Context {
-        env: Env {
-            params: &[],
-            init: init[..].into(),
-            date_style: Default::default(),
-            now: None,
-        },
-        source: &src,
+    let env = Env {
+        params: &[],
+        init: pscale_exec::scalar::eval::Init::Values(&[]),
+        date_style: Default::default(),
+        now: None,
     };
-    let mut op = pscale_exec::ops::build(&q.root, &budget)?;
-    Ok(collect(op.as_mut(), &cx)?)
+    Ok(pscale_exec::ops::run_query(q, &budget, env, &src)?)
 }
 
 /// AC-37: the result corpus's queries run by `pscale-exec` return Postgres's rows; the ones it
@@ -252,6 +219,7 @@ fn executor_oracle() {
                 ran += 1;
                 failures.push(format!("{sql}\n    error {e:?}, Postgres succeeds"));
             }
+            (Ok(_), Some(_)) if resultkit::plan_dependent(sql, false) => ran += 1,
             (Ok(_), Some(want)) => {
                 ran += 1;
                 failures.push(format!("{sql}\n    succeeds, Postgres {want}"));

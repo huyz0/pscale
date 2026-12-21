@@ -123,6 +123,12 @@ for rule in KeepNewestBelow DeletesAtBottom BottomCoversAll CapHorizon UseTsFloo
   mutant Compaction Compaction.cfg SnapshotStable "$rule" FALSE
 done
 
+# The plan cache and prepared statements against concurrent DDL (OQ-52): two
+# sessions, two tables, three DDL commits.
+tlc PlanCache model/PlanCache.cfg ok PlanCache
+mutant PlanCache PlanCache.cfg NoStalePlan KeyByVersion FALSE
+mutant PlanCache PlanCache.cfg NoStalePlan CheckTables FALSE
+
 # Raft inside one configuration: five terms, two entries, two values, no
 # loss; long enough for an old-term entry to be overwritten.
 tlc MC_TxlogRecovery model/TxlogRaft.cfg ok TxlogRaft
