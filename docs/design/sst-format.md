@@ -94,7 +94,8 @@ still a lower bound; a truncated `max` is marked, and a reader treats it as "eve
 this prefix". Only the columns the caller chooses are mapped.
 
 **When a block may be skipped (§5 of [storage format](storage-format.md)):** by its zone map only
-if the SST has no older overlapping data in the bucket (`SstSet::has_older_overlap`) and the
+if no other SST touching its range holds a version older than this SST's newest, at any level
+or seq (`SstSet::has_older_overlap`, by timestamps: seq order is not timestamp order, OQ-54) and the
 block's `continues` flag is clear, so skipping it cannot expose an older version of one of its
 keys in the next block. Otherwise the scan keeps the block for its keys, versions and tombstones
 and skips only value evaluation. By `min_ts > read_ts` a block is always skippable: every version

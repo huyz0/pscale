@@ -110,7 +110,7 @@ mutant BucketHandover BucketHandover.cfg NoWriteBelowRead UseTsFloor FALSE
 mutant BucketHandover BucketHandover.cfg WriteOrder FloorCoversWrites FALSE
 
 # Compaction against concurrent folds, out-of-order commits and a moving GC
-# horizon (OQ-54): two keys, four timestamps, three SSTs.
+# horizon (OQ-54): two keys, three timestamps, three SSTs, two jobs in flight.
 tlc Compaction model/Compaction.cfg ok Compaction
 for rule in KeepNewestBelow DeletesAtBottom BottomCoversAll CapHorizon UseTsFloor UseCas; do
   mutant Compaction Compaction.cfg SnapshotStable "$rule" FALSE

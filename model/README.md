@@ -39,8 +39,8 @@ that reason.
   leader serves reads). The model stops at the three-voter configuration that recovery installs.
 - **BucketHandover:** each group is one totally ordered log, which TxlogRecovery justifies;
   three commits, clocks up to 3, Y's clock may lag X's.
-- **Compaction:** two keys, timestamps 1 to 4 (unique per commit), at most three SSTs, one
-  compaction in flight; every SST may hold every key, so key-range overlap is not modelled and
+- **Compaction:** two keys, timestamps 1 to 3 (unique per commit), at most three SSTs, two
+  compactions in flight on any inputs (one whose inputs another replaced aborts); every SST may hold every key, so key-range overlap is not modelled and
   "bottom" means every SST. Range tombstones cover every key. Values stand for their timestamps.
   A fold moves any set of unfolded commits, which covers every log order. Revoked databases and
   clips are not modelled: they change which rows a compaction may read, not the GC rules.

@@ -41,7 +41,6 @@ CONSTANTS
 All == "*"                    \* the key of a range tombstone over every key
 Ts == 1..MaxTs
 Commit == [key: Keys, ts: Ts, kind: {"put", "del"}] \cup [key: {All}, ts: Ts, kind: {"range"}]
-None == [none |-> TRUE]
 
 VARIABLES
     hist,      \* every commit made
@@ -49,9 +48,9 @@ VARIABLES
     ssts,      \* the manifest: a set of [id, vers]
     nextId,    \* ids order L0 by age: higher is newer
     horizon,   \* the GC horizon
-    job        \* a compaction between its pick and its manifest edit, or None
+    jobs       \* compactions between their pick and their manifest edit
 
-vars == <<hist, mem, ssts, nextId, horizon, job>>
+vars == <<hist, mem, ssts, nextId, horizon, jobs>>
 
 Stored == mem \cup UNION {s.vers : s \in ssts}
 
@@ -90,7 +89,7 @@ Init ==
     /\ ssts = {}
     /\ nextId = 1
     /\ horizon = 0
-    /\ job = None
+    /\ jobs = {}
 
 \* A transaction commits at a timestamp no other commit has, logged in any
 \* order relative to other timestamps.
@@ -99,7 +98,7 @@ Write(c) ==
     /\ UseTsFloor => c.ts > horizon
     /\ hist' = hist \cup {c}
     /\ mem' = mem \cup {c}
-    /\ UNCHANGED <<ssts, nextId, horizon, job>>
+    /\ UNCHANGED <<ssts, nextId, horizon, jobs>>
 
 \* A fold moves some unfolded commits into a new, newest L0 SST.
 Fold(S) ==
@@ -108,43 +107,42 @@ Fold(S) ==
     /\ ssts' = ssts \cup {[id |-> nextId, vers |-> S]}
     /\ mem' = mem \ S
     /\ nextId' = nextId + 1
-    /\ UNCHANGED <<hist, horizon, job>>
+    /\ UNCHANGED <<hist, horizon, jobs>>
 
 \* The horizon moves up; with CapHorizon, never past an unfolded commit.
 Advance(h) ==
     /\ h > horizon
     /\ CapHorizon => \A v \in mem : v.ts > h
     /\ horizon' = h
-    /\ UNCHANGED <<hist, mem, ssts, nextId, job>>
+    /\ UNCHANGED <<hist, mem, ssts, nextId, jobs>>
 
-\* A compaction reads the manifest and computes its output.
+\* A compaction reads the manifest and computes its output; two may be in
+\* flight at once, on overlapping inputs.
 Pick(S) ==
-    /\ job = None
+    /\ Cardinality(jobs) < 2
     /\ S # {}
     /\ LET bottom == IF BottomCoversAll THEN S = ssts
                      ELSE \A o \in ssts \ S : \A i \in S : o.id > i.id
            out == Gc(UNION {i.vers : i \in S}, horizon, bottom)
-       IN job' = [inputs |-> S, out |-> out, base |-> ssts,
-                  id |-> CHOOSE n \in {i.id : i \in S} : \A i \in S : n >= i.id]
+       IN jobs' = jobs \cup {[inputs |-> S, out |-> out, base |-> ssts,
+                  id |-> CHOOSE n \in {i.id : i \in S} : \A i \in S : n >= i.id]}
     /\ UNCHANGED <<hist, mem, ssts, nextId, horizon>>
 
 \* The manifest edit. With UseCas it applies only if every input is still
 \* listed, and edits the current manifest; without, it writes back the
 \* manifest it read, minus its inputs.
-Install ==
-    /\ job # None
+Install(job) ==
     /\ UseCas => job.inputs \subseteq ssts
     /\ LET from == IF UseCas THEN ssts ELSE job.base
            out == IF job.out = {} THEN {} ELSE {[id |-> job.id, vers |-> job.out]}
        IN ssts' = (from \ job.inputs) \cup out
-    /\ job' = None
+    /\ jobs' = jobs \ {job}
     /\ UNCHANGED <<hist, mem, nextId, horizon>>
 
 \* A compaction whose inputs another compaction replaced gives up.
-Abort ==
-    /\ job # None
+Abort(job) ==
     /\ ~(job.inputs \subseteq ssts)
-    /\ job' = None
+    /\ jobs' = jobs \ {job}
     /\ UNCHANGED <<hist, mem, ssts, nextId, horizon>>
 
 Next ==
@@ -152,8 +150,8 @@ Next ==
     \/ \E S \in SUBSET mem : Fold(S)
     \/ \E h \in Ts : Advance(h)
     \/ \E S \in SUBSET ssts : Pick(S)
-    \/ Install
-    \/ Abort
+    \/ \E j \in jobs : Install(j)
+    \/ \E j \in jobs : Abort(j)
 
 Spec == Init /\ [][Next]_vars
 

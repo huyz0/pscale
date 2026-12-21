@@ -1572,8 +1572,13 @@ Spec: [M2 compaction](milestones/M2/compaction/SPEC.md).
   SST; the bucket refuses commits at or below H (as CockroachDB refuses below its GC threshold).
 - **The manifest edit** (`SstSet::replace`) removes the inputs from the set as it is at the CAS,
   not as the job read it, and fails if any input is gone (another compaction won); SSTs folded
-  meanwhile stay. L0 inputs are a contiguous run of seq, so the output, at the run's newest seq,
+  meanwhile stay. The model checks that the edit uses the current set; the refusal itself, which
+  avoids outputs that duplicate another's, is held by AC-107. L0 inputs are a contiguous run of seq, so the output, at the run's newest seq,
   keeps the order of every L0 file left out.
+- **The zone-map skip shares the premise:** a block may be skipped outright only when no other
+  SST touching its range holds a version older than the block's SST's newest (its `min_ts` below
+  that `max_ts`), at any level or seq; deciding "older" by seq would resurrect a version the
+  same way a seq-based bottom does.
 - **Excluded:** a revoked database's rows stay in pinned entries of the inputs (OQ-48); data
   under a manifest drop is omitted, without a key when the drop covers the whole database.
 - **Outputs** are zstd (OQ-17's codec for compacted levels), cut at database prefixes (OQ-34),

@@ -19,7 +19,9 @@ Design: [storage format](../../../design/storage-format.md) §2 and §3,
   heap; `Out` gains the workspace and `pscale-cache`'s `PageSink` holds it in managed pages,
   zeroed when the decode ends. This closes OQ-48's zstd gap before any compaction writes zstd.
 - `pscale-sst`: a block cursor that keeps its position without borrowing the block, so a merge
-  holds one per input; `SstSet::replace`, the manifest edit of a compaction.
+  holds one per input; `SstSet::replace`, the manifest edit of a compaction; and the zone-map
+  skip's "older overlapping data" decided by timestamps, since OQ-54's premise (seq order is
+  not timestamp order) breaks the seq rule there too.
 - New crate `pscale-fold` (layer 3), module `compact`: `plan` picks a job from an `SstSet`
   (L0 into L0, or L0 into the run), `run` streams its inputs through a k-way merge, applies the
   GC rules of OQ-54 at the job's horizon, and writes zstd outputs cut at database prefixes
@@ -49,7 +51,9 @@ Design: [storage format](../../../design/storage-format.md) §2 and §3,
   `DROP TABLE` over three databases of two tables run in Postgres 17, each table read after each
   transaction; the same writes, as versions at timestamp = transaction number, folded into L0,
   compacted L0 into L0 and then L0 into the run at a horizon mid-history: reads at every
-  timestamp from the horizon on equal Postgres's rows; 3 seeds × 400 transactions
+  timestamp from the horizon on equal Postgres's rows; a table dropped at timestamp d is a
+  manifest drop, which hides its rows at every snapshot, so it is compared below d on the set
+  before the drop is added and at and after d as empty; 3 seeds × 400 transactions
   (run by the oracle script M2.103 adds).
 - AC-105: Cuts: outputs are cut only between databases while a database fits the target; an
   output closes at the first database boundary past `target_bytes`; a database larger than
@@ -77,6 +81,11 @@ Design: [storage format](../../../design/storage-format.md) §2 and §3,
 - AC-113: `cargo mutants` over `pscale-fold` and the zstd decode: every mutant is caught or listed
   in VERIFIED.md as equivalent with its reason.
 - AC-114: `pscale-fold` holds the 95% line floor in the gate.
+- AC-116: A zone map skips a block outright only when no other SST touching its range, of any
+  level or seq, holds a version older than the block's SST's newest (`min_ts` below its
+  `max_ts`): `SstSet::has_older_overlap` decides by timestamps, not by seq, and a predicate scan
+  over an L0 folded after a compaction that holds an older version returns the visible row (seen
+  red with the seq rule).
 - AC-115: Benchmarks with allocation counts: `codec/zstd_decode_32k` (static context) within 10%
   of the heap context; `compact/merge` (8 L0 SSTs over a run, 200 B rows) and `compact/gc`
   (versions per second through the GC filter); the merge's input rows per second per core ≥
@@ -122,5 +131,5 @@ adds ~94 KiB of `memset` per zstd miss: measured in AC-115.
 
 M2.100 this spec, OQ-54 and the TLA+ model (AC-112). M2.101 zstd in managed scratch (AC-100,
 AC-101, the zstd half of AC-115). M2.102 `pscale-fold` compaction, `SstSet::replace`, the
-block cursor (AC-102 to AC-111, AC-114). M2.103 the Postgres oracle, benchmarks, profile and
+block cursor, the zone-map skip by timestamps (AC-102 to AC-111, AC-114, AC-116). M2.103 the Postgres oracle, benchmarks, profile and
 mutation testing (AC-104, AC-113, AC-115).
