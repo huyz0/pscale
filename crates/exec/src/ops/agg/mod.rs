@@ -7,6 +7,7 @@
 //! gives one row even over no input. Memory is held against the budget
 //! (`53200` when it runs out).
 
+mod distinct;
 mod reserve;
 mod state;
 mod table;
@@ -20,6 +21,7 @@ use crate::eval::{Val, broadcast, eval, filter};
 use crate::expr::{AggExpr, Expr};
 use crate::memory::{MemoryBudget, Reservation};
 use crate::types::{Field, Schema};
+use distinct::Distinct;
 use state::State;
 use table::GroupTable;
 
@@ -30,6 +32,10 @@ pub struct HashAggregate<'q> {
     aggs: Vec<AggExpr>,
     schema: Schema,
     states: Vec<State>,
+    /// Per aggregate, the values seen when it is `DISTINCT`.
+    distinct: Vec<Option<Distinct>>,
+    /// The rows a `DISTINCT` aggregate keeps.
+    kept: Vec<u32>,
     /// One row per group: its key as first seen.
     keys: Vec<Column>,
     table: GroupTable,
@@ -57,16 +63,17 @@ impl<'q> HashAggregate<'q> {
         budget: &MemoryBudget,
     ) -> Result<HashAggregate<'q>> {
         let in_schema = input.schema().to_vec();
-        let mut states = aggs
-            .iter()
-            .map(|a| {
-                if a.distinct {
-                    return Err(ExecError::unsupported("DISTINCT in an aggregate"));
-                }
-                let arg = a.arg.as_ref().map(|e| e.ty(&in_schema)).transpose()?;
-                State::new(a.func, arg)
-            })
-            .collect::<Result<Vec<_>>>()?;
+        let mut states = Vec::with_capacity(aggs.len());
+        let mut distinct = Vec::with_capacity(aggs.len());
+        for a in &aggs {
+            let arg = a.arg.as_ref().map(|e| e.ty(&in_schema)).transpose()?;
+            states.push(State::new(a.func, arg)?);
+            distinct.push(match (a.distinct, arg) {
+                (true, Some(ty)) => Some(Distinct::new(ty)?),
+                (true, None) => return Err(ExecError::unsupported("count(DISTINCT *)")),
+                (false, _) => None,
+            });
+        }
         if group_by.is_empty() {
             states.iter_mut().for_each(|s| s.resize(1));
         }
@@ -80,6 +87,8 @@ impl<'q> HashAggregate<'q> {
             aggs,
             schema,
             states,
+            distinct,
+            kept: Vec::new(),
             keys,
             table: GroupTable::default(),
             hash_mask: u64::MAX,
@@ -122,7 +131,12 @@ impl<'q> HashAggregate<'q> {
                 self.group(&b, cx)?;
             }
             let groups = self.groups();
-            for (a, s) in self.aggs.iter().zip(&mut self.states) {
+            for ((a, s), d) in self
+                .aggs
+                .iter()
+                .zip(&mut self.states)
+                .zip(&mut self.distinct)
+            {
                 // The argument is evaluated only on rows that pass FILTER,
                 // as Postgres does: elsewhere it may raise.
                 let (rows, at) = match &a.filter {
@@ -144,13 +158,28 @@ impl<'q> HashAggregate<'q> {
                     _ => 0,
                 });
                 let reservation = &mut self.reservation;
+                let rows = match (d, arg.as_deref()) {
+                    (Some(d), Some(c)) => {
+                        d.keep_new(c, rows, &self.gid, &mut self.kept, &mut |n| {
+                            reservation.grow(n)
+                        })?;
+                        &self.kept
+                    }
+                    _ => rows,
+                };
                 s.reserve(groups, strings, rows.len(), &mut |n| reservation.grow(n))?;
                 s.resize(groups);
                 s.update(arg.as_deref(), rows, &self.gid)?;
             }
             let held = self.table.bytes()
                 + self.keys.iter().map(Column::heap_bytes).sum::<usize>()
-                + self.states.iter().map(State::bytes).sum::<usize>();
+                + self.states.iter().map(State::bytes).sum::<usize>()
+                + self
+                    .distinct
+                    .iter()
+                    .flatten()
+                    .map(Distinct::bytes)
+                    .sum::<usize>();
             self.reservation.resize(held)?;
         }
         Ok(())

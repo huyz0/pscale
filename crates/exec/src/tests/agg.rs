@@ -192,6 +192,11 @@ fn model(
                         None => Datum::Bool(true),
                     });
                 }
+                if a.distinct {
+                    // Each value once (by group-key equality), nulls dropped.
+                    let mut seen = std::collections::BTreeSet::new();
+                    vals.retain(|v| !v.is_null() && seen.insert(Key(vec![v.clone()])));
+                }
                 let arg_ty = a
                     .arg
                     .as_ref()
@@ -400,12 +405,12 @@ fn a_group_table_past_its_budget_fails_with_53200() {
 }
 
 #[test]
-fn distinct_aggregates_and_unexecuted_kinds_are_refused_before_rows() {
+fn a_distinct_aggregate_without_an_argument_is_refused_before_rows() {
     let t = table(vec![Field::new("b", SqlType::BOOL, true)]);
     let mut src = MemSource::new();
     src.insert(&t, &[]).unwrap();
     let budget = MemoryBudget::new(1 << 20);
-    let mut a = AggExpr::new(AggFunc::Count, Some(Expr::col(0)));
+    let mut a = AggExpr::new(AggFunc::CountStar, None);
     a.distinct = true;
     let err = run(&agg_plan(&t, &[], &[a]), &src, &budget).unwrap_err();
     assert_eq!(err.state, SqlState::FeatureNotSupported);

@@ -2,6 +2,7 @@
 //! the twin tests, the oracle and the fuzzer. Seeded, so a failure names
 //! its seed.
 
+pub mod plan_sql;
 pub mod source;
 pub mod sql;
 pub mod suite;
@@ -311,7 +312,8 @@ fn small_int(rng: &mut Rng) -> Expr {
 }
 
 /// One to four random aggregates over [`schema`]'s columns, a quarter
-/// with a `FILTER` on a boolean column.
+/// with a `FILTER` on a boolean column, a fifth of those with an argument
+/// `DISTINCT`.
 pub fn random_aggs(rng: &mut Rng, schema: &[Field]) -> Vec<AggExpr> {
     let col = |rng: &mut Rng, kinds: &[TypeKind]| {
         let cs: Vec<usize> = (0..schema.len())
@@ -353,6 +355,9 @@ pub fn random_aggs(rng: &mut Rng, schema: &[Field]) -> Vec<AggExpr> {
             };
             if rng.chance(4) {
                 a.filter = Some(col(rng, &[T::Bool]));
+            }
+            if a.arg.is_some() && rng.chance(5) {
+                a.distinct = true;
             }
             a
         })
