@@ -51,9 +51,9 @@ fn open_into(
         page,
         scratch: s,
         work,
-        zstd,
+        mut zstd,
     } = out.page(p.len + extra, p.work())?;
-    p.write_to(&s[..n], &mut page[..p.len], work, zstd)?;
+    p.write_to(&s[..n], &mut page[..p.len], work, zstd.as_mut())?;
     if let Some((lo, hi)) = table {
         section::write_table(page, p.len, lo, hi)?;
     }
@@ -199,7 +199,7 @@ pub(crate) fn region_decoder<'a>(
                 plain,
                 &mut page[at..at + p.payload.len],
                 work,
-                zstd.as_deref_mut(),
+                zstd.as_mut(),
             )?;
             at += p.payload.len;
         }

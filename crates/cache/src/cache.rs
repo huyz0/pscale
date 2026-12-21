@@ -67,6 +67,8 @@ pub struct CacheStats {
     pub overflow_bytes: u64,
     /// Blocks in mappings of their own.
     pub overflow_blocks: u64,
+    /// Decoders' workspaces kept for the next miss (in `page_bytes`), at most `KEPT_MAX`.
+    pub kept_workspaces: u64,
     /// The NVMe tier's own counters.
     pub nvme: NvmeStats,
     /// Whether the NVMe tier still admits entries (false without one, or after a write error).
@@ -215,6 +217,7 @@ impl Cache {
             page_bytes: self.0.pages.used_bytes() as u64,
             overflow_bytes: self.0.pages.overflow().0,
             overflow_blocks: self.0.pages.overflow().1,
+            kept_workspaces: self.0.pages.kept() as u64,
             nvme: self
                 .0
                 .nvme

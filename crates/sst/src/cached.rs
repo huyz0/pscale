@@ -2,7 +2,8 @@
 //! straight into the cache's managed pages (locked, never swapped or dumped, zeroed when freed),
 //! and a hit is the decoded page itself. The decode hook opens the sealed bytes in the sink's
 //! managed scratch and writes the page there, with zstd's decoding context in a managed
-//! workspace beside it (decision OQ-54), so no plaintext reaches the heap. `Cache::revoke(db)`
+//! workspace the cache keeps from one miss to the next (decision OQ-54), so no plaintext
+//! reaches the heap and the context is set up once. `Cache::revoke(db)`
 //! drops a database's pages; its key's revocation makes the next miss fail as
 //! [`Error::Revoked`].
 
@@ -28,13 +29,24 @@ impl Out for SinkOut<'_, '_> {
         self.0.scratch(len).map_err(blob)
     }
 
+    /// A zstd section's decoder is one the cache keeps between misses, in a managed workspace,
+    /// so its context is set up once rather than on every miss.
     fn page(&mut self, len: usize, work: usize) -> Result<Bufs<'_>> {
-        let (page, scratch, work) = self.0.alloc_with_work(len, work).map_err(blob)?;
+        if work == 0 {
+            let (page, scratch, work) = self.0.alloc_with_work(len, 0).map_err(blob)?;
+            return Ok(Bufs {
+                page,
+                scratch,
+                work,
+                zstd: None,
+            });
+        }
+        let (page, scratch, d) = crate::static_zstd::kept_page(self.0, len)?;
         Ok(Bufs {
             page,
             scratch,
-            work,
-            zstd: None,
+            work: &mut [],
+            zstd: Some(d),
         })
     }
 }
