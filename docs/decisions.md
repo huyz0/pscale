@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -61,6 +61,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-47 | The object store is backend-neutral: S3 and GCS behind one `Transport` contract (create-only and compare-and-swap on an opaque `Version`, S3's ETag or GCS's generation; 412 for any failed condition, a missing object included), one `object_store` adapter, the same budgets by price class; GCS sends no client checksum and deletes one object per request |
 | OQ-48 | BYOK in v1: every SST section sealed under its own database's key with a module-generated GCM nonce (format v2, partitions cut per database, a clear MAC'd directory of ids only; OQ-21 compares a plaintext digest); decoded sections only in the cache's mlocked managed pages, decoded once per miss; NVMe holds sealed bytes through `O_DIRECT`; `revoke(db_id)` zeroizes the database's unpinned pages at once and pinned ones at their last guard; folds exclude a revoked database |
 | OQ-49 | The cache's managed pages: one arena mapped, locked and marked non-dumpable at start, handed out as runs of whole pages (best fit, a locked mapping of its own when none fits); decoded blocks reach readers as `Bytes` owned by their pages, zeroed by the last clone; revocation by generation per database, checked under the RAM shard lock at insert; `O_DIRECT` through aligned bounce buffers |
+| OQ-50 | The txlog's own mechanics: the config record holds the joint configuration while a change runs and recovery counts survivors in its outgoing set; recovery needs max(3, n − ⌊n/2⌋) promises and starts after `txlog.recovery_timeout` (10 s) without a quorum; the log store pads each flush to 4 KiB under `O_DIRECT` and never rewrites a synced block; TLA+ trace validation moves to M3, M2 checks the model's invariants on every simulator event |
 
 ## Detail
 
@@ -316,7 +317,8 @@ up beyond FIPS, and what it costs; OQ-42 holds the FIPS rules themselves.
 - `pscale-txlog` wires the two with the transport, segments and group commit. Transport is our
   own, over the node-to-node channel, and batches across groups.
 - The TLA+ specs are the specification: each handler names the action it implements, and the
-  simulator validates traces against the model in M2.
+  simulator validates traces against the model (moved to M3 by OQ-50; M2 checks the model's
+  invariants on every simulator event).
 - `check-rust.py` refuses the crates `raft`, `raft-proto` and `raft-engine` in any manifest or
   in `Cargo.lock`, so this decision cannot be undone by a dependency.
 
@@ -1362,3 +1364,63 @@ how. Serves NFR-X3, NFR-O9 and NFR-L7. Design: [cache and blob](design/cache-and
 pass 1% of decoded blocks under a production mix; `revoke` of one database takes over 10 ms at
 the node's entry count; or the I/O pool (io_uring) lands, when reads go straight into aligned
 destinations.
+
+### OQ-50: the txlog's own mechanics
+
+OQ-10 chose to write the consensus core and log engine; building them (M2 txlog part) needed
+five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
+
+**Evidence**
+- Joint consensus commits an entry only with a majority of both the outgoing and the incoming
+  set (Raft dissertation §4.3) `[mem]`. A record that names the joint configuration from before
+  the joint entry is proposed until after the group has left it is therefore never behind the
+  group: while it says joint, every commit the group can make has a majority of the outgoing
+  set; once it says the new set, every commit has a majority of the new one. Survivors that meet
+  every majority of the set the record names meet every commit; their promises leave fewer than
+  a majority of it able to acknowledge `[design]`.
+- Survivors S meet every majority of n voters when |S| ≥ n − ⌊n/2⌋ (6 → 3, 3 → 2). AZ safety §2
+  rule 2 forbids automatic recovery from fewer than three, so the minimum is max(3, n − ⌊n/2⌋);
+  the M1 model's `MinRecoverers = 2` mutant loses a commit `[run]`.
+- `O_DIRECT` needs 4 KiB-aligned offsets and lengths (open(2)) `[doc]`; NVMe guarantees atomicity
+  only up to its atomic write unit, which a drive may report as one 512-byte sector (NVMe base
+  specification, AWUPF) `[mem]`. Rewriting a partly filled tail block to append to it could
+  tear records already acknowledged. Padding wastes at most 4 KiB per flush: at 2,000 flushes a
+  second that is 8 MiB/s, small against a drive's write bandwidth `[est]`.
+- Recovery after AZ+1 is budgeted at ≤ 30 s p99 (NFR-A3); an election timeout is at most 2.1 s
+  (OQ-35). A recovery started before several elections have failed would fence groups that a
+  slow network, not a loss, had stalled `[design]`.
+- TLA+ trace validation needs a mapping from message-level simulator events to the model's
+  atomic elections and copies, a tool in itself; the model's invariants (`AckedAgree`,
+  `AckSurvives`, `LeaderComplete`) can be evaluated on the simulator's state directly `[design]`.
+
+**Decision**
+- **Config record:** `txlog/<group_id>/config` holds `{epoch, seq, outgoing, incoming, learners,
+  term}`, CASed with `If-Match` (create-only once). A change CASes it to the joint configuration,
+  then proposes entering joint; once that commits, CASes it to the new set, then proposes
+  leaving joint. Recovery counts promises in the outgoing set while it names a joint
+  configuration, else in its voters.
+- **Recovery quorum:** max(3, n − ⌊n/2⌋) promises; a node starts recovery after
+  `txlog.recovery_timeout` (a setting, 10 s default) with no leader it can reach and no quorum
+  of its own; racing recoverers are settled by the CAS.
+- **Promises are bound:** a promise names its recoverer and the record version it read. The
+  model makes adopt and CAS one atomic step, so it cannot see a losing recoverer's late `adopt`
+  overwrite a survivor the winner already installed, after the new leader committed on it. So a
+  survivor takes `adopt` and `install` only from the recoverer it last promised to and never
+  once it has installed that epoch, and after adopting it refuses other promises of that epoch.
+  A promise is never released: a release must itself be bound to the recoverer and record
+  version, or it reopens the old configuration under a live recovery; until that change lands,
+  a survivor stays fenced until it installs an epoch. The simulator's racing recoverers share survivors and a test
+  switch removes the binding.
+- **Log store blocks:** each flush pads to a 4 KiB boundary and the next starts on a fresh
+  block; a synced block is never written again. Files are 64 MiB; at each new file every group's
+  hard state and purge point are written again, so an old file holds nothing a reopen needs once
+  every group has purged past it.
+- **Model conformance:** M2 checks the model's invariants after every simulator event and each
+  recovery rule's planted failure; TLC trace validation of simulator traces is M3's. The model
+  has no joint configuration, so counting promises in the outgoing set is checked only by the
+  simulator, with AZ+1 in both windows of a change and a switch that counts the incoming set
+  instead; M3 adds the joint configuration to `TxlogRecovery.tla` with that mutant.
+
+**Reopen if:** padding exceeds 25% of log bytes written under the M3 benchmark mix (then a
+ping-pong tail block); recovery after AZ+1 measures above 30 s p99 in M7; or M3's trace
+validation finds a simulator trace the model forbids.
