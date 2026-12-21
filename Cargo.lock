@@ -1643,6 +1643,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "pscale-txlog"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "criterion 0.8.2",
+ "pscale-blob",
+ "pscale-crypto",
+ "pscale-logstore",
+ "pscale-raft",
+ "pscale-sim",
+ "stats_alloc",
+]
+
+[[package]]
 name = "pscale-txn"
 version = "0.1.0"
 dependencies = [

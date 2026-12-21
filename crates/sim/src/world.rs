@@ -473,9 +473,16 @@ impl<A: Actor> World<A> {
     /// Processes events until the queue is empty or the next one is later
     /// than `until`; returns how many ran.
     pub fn run_until(&mut self, until: SimTime) -> u64 {
+        self.run_until_checked(until, |_| {})
+    }
+
+    /// [`Self::run_until`], calling `check` on the world after every event: where an
+    /// invariant over the simulated state is asserted.
+    pub fn run_until_checked(&mut self, until: SimTime, mut check: impl FnMut(&Self)) -> u64 {
         let mut ran = 0;
         while self.queue.peek().is_some_and(|Reverse(s)| s.at <= until) {
             self.step();
+            check(self);
             ran += 1;
         }
         if self.now < until {

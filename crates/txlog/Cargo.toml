@@ -1,0 +1,32 @@
+[package]
+name = "pscale-txlog"
+version = "0.1.0"
+description = "A node's transaction log: Raft groups over one log store, records sealed per database, group commit and AZ+1 recovery"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+bytes = "1.11"
+pscale-blob = { path = "../blob" }
+pscale-crypto = { path = "../crypto" }
+pscale-logstore = { path = "../logstore" }
+pscale-raft = { path = "../raft" }
+pscale-sim = { path = "../sim" }
+
+[dev-dependencies]
+criterion = { version = "=0.8.2", default-features = false }
+pscale-crypto = { path = "../crypto", features = ["sim"] }
+pscale-raft = { path = "../raft", features = ["mutants"] }
+stats_alloc = "=0.1.10"
+
+[lib]
+bench = false
+
+[[bench]]
+name = "txlog"
+harness = false
+
+[lints]
+workspace = true

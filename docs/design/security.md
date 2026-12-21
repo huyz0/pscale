@@ -64,8 +64,10 @@ cell key (KMS, never leaves KMS)
   the same keys and checks the fold record's content digest over the plaintext sections
   (OQ-21). The PUT carries `If-None-Match: *`; a collision is refused, never overwritten.
 - **Log records:** AES-256-GCM under the entry key, with a nonce generated inside the crypto
-  module and stored in the record, by the same FIPS rule (OQ-31, OQ-42 rule 5). A new term gives
-  a new key, and one entry key seals only that entry's records, far below 2³².
+  module and stored beside the ciphertext, by the same FIPS rule (OQ-31, OQ-42 rule 5). Each
+  database's records of one entry are sealed together as one segment, so an entry costs one nonce
+  draw per database, not per record (OQ-50). A new term gives a new key, and one entry key seals
+  only that entry's one segment of its database, far below 2³².
 - **Memtable spill and NVMe cache entries:** spill uses a per-spill-file random key; cache
   entries are stored as the sealed sections they came from, never decrypted on disk.
 - **A simulator property** asserts that no (key, nonce) pair is ever used for two different

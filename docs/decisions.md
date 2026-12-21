@@ -1441,6 +1441,25 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   switch removes both halves of the binding: a losing recoverer's adoption, held until the
   winner installed and the new leader committed, then erases that commit (`pscale-raft`'s
   late-adoption test; the fault matrix's racing seeds lose one too).
+- **One seal per database per window** (found by the M2 txlog benchmark): sealing each record
+  alone cost 0.58 µs a record, two thirds of it the module's nonce draw (`RAND_bytes`), and the
+  leader opened its own entries again at apply. Each database's records of a window are now one
+  segment, one AES-GCM seal under the entry key with one module-chosen nonce; the leader applies
+  its own windows from the plaintext it sealed. Sealing 100 records of 200 bytes over three
+  databases fell from 58 µs to 7 µs, the leader's whole round (seal, Raft, log store encode and
+  flush, apply) to 11 µs, 0.11 µs a record, against the 2 µs per commit budget (provisional,
+  noisy shared host). The cost: a damaged segment loses that database's whole window, which was
+  so already for the entry; and apply order across databases within one window is by database,
+  not arrival, which no transaction can see (one database each).
+- **A revoked key parks its database, never the group:** a follower that opens a committed entry
+  holding a segment of a database whose key is revoked (`Ciphers::revoked`) skips that segment,
+  applies the rest and reports the database parked (`Host::parked`). A key merely unknown on
+  this node still stops the group, since those records may be durable nowhere but the log; so
+  does a segment that fails authentication or is malformed, as damage. The leader applies its own windows from plaintext
+  before any follower opens them, so a revocation between seal and open is enforced by the
+  cache's page revocation (OQ-49), not by the log: a parked database is rebuilt from the object
+  store before it is served again. Stopping the group instead would let one tenant's revocation
+  halt up to 1,024 databases.
 - **Log store blocks:** each flush pads to a 4 KiB boundary and the next starts on a fresh
   block; a synced block is never written again. Files are 64 MiB; at each new file every group's
   hard state and purge point are written again, so an old file holds nothing a reopen needs once
@@ -1451,7 +1470,9 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   simulator, with AZ+1 in both windows of a change and a switch that counts the incoming set
   instead; M3 adds the joint configuration to `TxlogRecovery.tla` with that mutant.
 
-**Reopen if:** padding exceeds 25% of log bytes written under the M3 benchmark mix (then a
+**Reopen if:** HKDF per database per entry passes a fifth of the commit path in a profile with
+many databases per window (then cache each DEK's extracted key and only expand per entry);
+padding exceeds 25% of log bytes written under the M3 benchmark mix (then a
 ping-pong tail block); recovery after AZ+1 measures above 30 s p99 in M7; a recovery stalls in operation because
 the recoverer that bound an adopted survivor cannot run again under its node id (then build
 the bound release); or M3's trace

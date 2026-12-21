@@ -103,11 +103,13 @@ decisions OQ-10, OQ-12, OQ-35 and OQ-50.
 - AC-12: Group commit: one flush issues one `fdatasync` for the appends of every group since the
   last flush; on Linux the real file system writes with `O_DIRECT` in 4 KiB-aligned blocks,
   padding a partial block and never rewriting a synced one (OQ-50), tested on a real directory.
-- AC-13: Records are sealed above the engine: each record of a window is sealed by
-  `pscale-crypto` under `entry_key(DEK of its database, group, term, index)` with a nonce the
-  module chose, stored in the record, and associated data binding group, term, index, database
-  and ordinal; a record moved to another place fails to open; a plaintext marker written through
-  the txlog never appears in the log store's files.
+- AC-13: Records are sealed above the engine: each database's records of a window are sealed
+  together as one segment by `pscale-crypto` under `entry_key(DEK of the database, group, term,
+  index)` with a nonce the module chose, stored in the segment, and associated data binding
+  group, term, index, database and the segment's position; a segment moved to another place
+  fails to open and stops the group; a segment whose database's key is revoked is skipped and
+  the database reported parked while the group goes on (OQ-50); a plaintext marker written
+  through the txlog never appears in the log store's files.
 - AC-14: Across every simulator seed of AC-16, no (key, nonce) pair seals two different
   plaintexts, through failover, overwrite of uncommitted entries and recovery (security §3.2).
 - AC-15: Group commit and batching, counted in the simulator: a window closes at
