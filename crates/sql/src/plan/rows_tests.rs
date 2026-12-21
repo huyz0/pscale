@@ -90,3 +90,31 @@ fn joins_estimate_by_their_kind() {
         close(estimate(&c, sql), want, sql);
     }
 }
+
+/// Sets the first join's kind, as the semi- and anti-join rewrites do.
+fn set_kind(r: &mut crate::ir::Rel, to: crate::ir::JoinKind) -> bool {
+    if let crate::ir::Rel::Join { kind, .. } = r {
+        *kind = to;
+        return true;
+    }
+    r.inputs_mut().any(|i| set_kind(i, to))
+}
+
+#[test]
+fn semi_and_anti_joins_keep_half_their_left_side() {
+    let c = catalog(50.0);
+    for kind in [crate::ir::JoinKind::Semi, crate::ir::JoinKind::Anti] {
+        let mut b = bind_sql(
+            &c,
+            &Settings::default(),
+            "select 1 from t join u on u.x = t.b",
+            &[],
+        )
+        .expect("binds");
+        let Statement::Select { rel, .. } = &mut b.stmt else {
+            panic!("not a query");
+        };
+        assert!(set_kind(rel, kind));
+        close(rows(rel), 5_000.0, "semi");
+    }
+}
