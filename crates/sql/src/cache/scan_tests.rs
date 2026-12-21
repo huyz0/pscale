@@ -141,3 +141,10 @@ fn numbers_end_where_postgres_lexer_ends_them() {
     assert_eq!(spans("select 1e+5"), vec![(7, 11, Class::Numeric)]);
     assert_eq!(spans("select 2E-3"), vec![(7, 11, Class::Numeric)]);
 }
+
+#[test]
+fn a_doubled_quote_stays_inside_its_string() {
+    let s = scan("select 'it''s', 1").expect("scans");
+    let spans: Vec<(u32, u32)> = s.lits().iter().map(|l| (l.start, l.end)).collect();
+    assert_eq!(spans, vec![(7, 14), (16, 17)]);
+}
