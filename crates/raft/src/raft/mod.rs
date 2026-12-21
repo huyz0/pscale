@@ -20,8 +20,8 @@ use pscale_sim::Entropy;
 use crate::config::Config;
 use crate::log::RaftLog;
 use crate::types::{
-    Body, ConfigRecord, Entry, EntryKind, Epoch, HardState, Index, Membership, Message, NodeId,
-    ReadState, Term,
+    Body, ConfigRecord, Entry, EntryKind, Epoch, HardState, Index, MAX_VOTERS, Membership, Message,
+    NodeId, ReadState, Term,
 };
 
 /// What a voter is doing.
@@ -50,6 +50,8 @@ pub enum ProposeError {
     Fenced,
     /// A membership change is already running.
     ChangeInProgress,
+    /// A leader installed by recovery waits one lease before it serves (AZ safety §2).
+    Starting,
     /// The request names a node that cannot take that role.
     Invalid,
 }
@@ -71,8 +73,11 @@ pub enum ReadError {
 /// `persisted_messages`; apply `committed`; CAS `cas`; serve `reads` once applied.
 #[derive(Debug, Default)]
 pub struct Ready {
-    /// The hard state to persist, when it changed.
+    /// The hard state to persist, when anything but the commit index changed.
     pub hard_state: Option<HardState>,
+    /// The commit index to persist, when only it changed (most readies: it saves rewriting
+    /// the membership per window).
+    pub commit: Option<Index>,
     /// Drop every persisted entry after this index before appending.
     pub truncate_after: Option<Index>,
     /// Entries to persist; the first may overwrite a persisted index.
@@ -97,6 +102,7 @@ impl Ready {
     /// Whether there is nothing to do.
     pub fn is_empty(&self) -> bool {
         self.hard_state.is_none()
+            && self.commit.is_none()
             && self.truncate_after.is_none()
             && self.entries.is_empty()
             && self.messages.is_empty()
@@ -110,7 +116,10 @@ impl Ready {
 
     /// Whether anything must reach the disk.
     pub fn must_persist(&self) -> bool {
-        self.hard_state.is_some() || self.truncate_after.is_some() || !self.entries.is_empty()
+        self.hard_state.is_some()
+            || self.commit.is_some()
+            || self.truncate_after.is_some()
+            || !self.entries.is_empty()
     }
 
     /// The last entry to persist, to report to [`Raft::persisted`] once durable.
@@ -178,6 +187,8 @@ pub struct Raft {
     membership: Membership,
     conf_index: Index,
     hs_dirty: bool,
+    /// The commit index moved and nothing else in the hard state did.
+    commit_dirty: bool,
 
     role: Role,
     leader: Option<NodeId>,
@@ -192,6 +203,11 @@ pub struct Raft {
     ctx: u64,
     ctx_sent: VecDeque<(u64, u64)>,
     lease_until: u64,
+    /// A `TimeoutNow` went out this term: no lease until the next leadership.
+    lease_void: bool,
+    /// Until this tick a restarted voter refuses votes as if in a lease: it may have
+    /// acknowledged a heartbeat that a leader's lease rests on.
+    restart_lease_until: u64,
     read_blocked_until: u64,
     reads_pending: Vec<PendingRead>,
     reads_waiting_commit: Vec<u64>,
@@ -210,6 +226,10 @@ pub struct Raft {
     append_cache: Option<(Index, Index, Arc<[Entry]>)>,
     /// One empty slice, shared by every heartbeat.
     no_entries: Arc<[Entry]>,
+    /// Buffers of a recycled [`Ready`], reused by the next one.
+    spare: Ready,
+    /// Scratch list of peers for a broadcast.
+    peers: Vec<NodeId>,
 }
 
 impl Raft {
@@ -240,6 +260,7 @@ impl Raft {
             membership: hard_state.membership,
             conf_index: hard_state.conf_index,
             hs_dirty: false,
+            commit_dirty: false,
             role: Role::Follower,
             leader: None,
             log,
@@ -252,6 +273,8 @@ impl Raft {
             ctx: 0,
             ctx_sent: VecDeque::new(),
             lease_until: 0,
+            lease_void: false,
+            restart_lease_until: 0,
             read_blocked_until: 0,
             reads_pending: Vec::new(),
             reads_waiting_commit: Vec::new(),
@@ -267,9 +290,13 @@ impl Raft {
             pending_report: None,
             append_cache: None,
             no_entries: Arc::from([]),
+            spare: Ready::default(),
+            peers: Vec::new(),
         };
         r.advance_commit(commit);
         r.hs_dirty = false;
+        r.commit_dirty = false;
+        r.restart_lease_until = r.cfg.election_ticks;
         r.randomize_timeout();
         Ok(r)
     }
@@ -363,6 +390,7 @@ impl Raft {
     pub fn has_lease(&self) -> bool {
         self.role == Role::Leader
             && self.now < self.lease_until
+            && !self.lease_void
             && self.now >= self.read_blocked_until
             && self.transfer.is_none()
             && self.committed_in_term()

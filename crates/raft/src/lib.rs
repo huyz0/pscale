@@ -17,6 +17,6 @@ pub use config::{Config, Rules};
 pub use raft::{ProposeError, Raft, ReadError, Ready, Role};
 pub use recovery::{Recoverer, RecoveryPhase};
 pub use types::{
-    Body, ConfigRecord, Entry, EntryKind, Epoch, HardState, Index, Membership, Message, NodeId,
-    ReadState, Term, min_recoverers,
+    Body, ConfigRecord, Entry, EntryKind, Epoch, HardState, Index, MAX_VOTERS, Membership, Message,
+    NodeId, ReadState, Term, min_recoverers,
 };

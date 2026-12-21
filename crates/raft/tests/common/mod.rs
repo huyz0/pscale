@@ -5,6 +5,7 @@
 #![allow(dead_code)]
 
 mod drive;
+mod faults;
 mod oracle;
 
 #[allow(unused_imports)]
@@ -38,6 +39,9 @@ impl Disk {
         if let Some(hs) = &w.hs {
             self.hs = hs.clone();
         }
+        if let Some(c) = w.commit {
+            self.hs.commit = c;
+        }
     }
 }
 
@@ -46,6 +50,7 @@ struct Write {
     truncate: Option<Index>,
     entries: Vec<Entry>,
     hs: Option<HardState>,
+    commit: Option<Index>,
     last: Option<(Term, Index)>,
     after: Vec<Message>,
 }
@@ -107,6 +112,10 @@ pub struct Cluster {
     pub recoverers: BTreeMap<NodeId, Recoverer>,
     /// Reads every node said may be served.
     pub reads: Vec<(NodeId, u64)>,
+    /// Reads the sweep issued: (node, id) -> the highest index acknowledged before it.
+    pub read_floor: BTreeMap<(NodeId, u64), Index>,
+    /// Refuse the next this many leader CASes, as another writer would.
+    pub refuse_cas: usize,
     events: u64,
 }
 
@@ -161,6 +170,8 @@ impl Cluster {
             cas_log: Vec::new(),
             recoverers: BTreeMap::new(),
             reads: Vec::new(),
+            read_floor: BTreeMap::new(),
+            refuse_cas: 0,
             events: 0,
         }
     }
@@ -266,7 +277,8 @@ impl Cluster {
         for e in &rd.committed {
             if let Some(prev) = node.applied.iter().find(|a| a.index == e.index) {
                 assert_eq!(
-                    prev.term, e.term,
+                    (prev.term, &prev.data),
+                    (e.term, &e.data),
                     "node {id} applied two entries at {}",
                     e.index
                 );
@@ -275,10 +287,23 @@ impl Cluster {
             }
         }
         self.net.extend(rd.messages);
+        for r in &rd.reads {
+            if let Some(&floor) = self.read_floor.get(&(id, r.id)) {
+                assert!(
+                    r.index >= floor,
+                    "node {id} served read {} at {} below the acknowledged {floor}",
+                    r.id,
+                    r.index
+                );
+            }
+        }
         self.reads.extend(rd.reads.iter().map(|r| (id, r.id)));
         if let Some(mut rec) = rd.cas {
             // A leader's CAS: accepted while the record is at its epoch and term.
-            let ok = rec.epoch == self.record.epoch && rec.term >= self.record.term;
+            let ok = rec.epoch == self.record.epoch
+                && rec.term >= self.record.term
+                && self.refuse_cas == 0;
+            self.refuse_cas = self.refuse_cas.saturating_sub(1);
             if ok {
                 rec.seq = self.record.seq + 1;
                 self.record = rec;
@@ -290,6 +315,7 @@ impl Cluster {
             truncate: rd.truncate_after,
             entries: rd.entries,
             hs: rd.hard_state,
+            commit: rd.commit,
             last: None,
             after: rd.persisted_messages,
         };
@@ -372,18 +398,7 @@ impl Cluster {
             }
         } else if roll < self.faults.crash + self.faults.partition {
             if self.cut.is_empty() {
-                let other = ids[self.rng.below(ids.len() as u64) as usize];
-                for &x in &ids {
-                    if x != pick && x != other {
-                        continue;
-                    }
-                }
-                for &x in &ids {
-                    if x != pick {
-                        self.cut.insert((pick, x));
-                        self.cut.insert((x, pick));
-                    }
-                }
+                self.partition(&ids, pick);
             } else {
                 self.cut.clear();
             }
@@ -402,6 +417,8 @@ impl Cluster {
             self.durable(pick);
         } else if roll < 0.62 {
             self.propose();
+        } else if roll < 0.64 {
+            self.read(pick);
         } else if self.nodes[&pick].raft.is_some() {
             self.raft_mut(pick).tick();
         } else {

@@ -78,8 +78,8 @@ decisions OQ-10, OQ-12, OQ-35 and OQ-50.
   voters of the record's quorum set (its outgoing set while it names a joint configuration,
   else its voters); it chooses the most up-to-date reported log; every participating survivor
   persists that log before the CAS; the CAS installs the survivors at a term above every
-  reported term; racing recoverers cannot both install; the new leader serves no read until
-  one lease duration has passed since the promises. Fewer than three survivors are never
+  reported term; racing recoverers cannot both install; the new leader serves nothing, no read
+  and no write, until one lease duration has passed since the promises. Fewer than three survivors are never
   recovered automatically. A promise is bound to one recoverer and the record version it read:
   a survivor takes `adopt` and `install` only from the recoverer it last promised to, never
   after it has installed that epoch, and once it has adopted it refuses other promises of the
@@ -154,10 +154,10 @@ Hot paths, each with a benchmark reporting time and allocations per operation: t
 work per entry (`raft/propose_commit`: propose, persist, 3 acks, commit), a follower's append
 handling (`raft/follower_append`), a log store flush of a 64 KiB window (`logstore/append_flush`,
 bytes/s on the simulated and the real file system), and sealing a window of 100 records of 200
-bytes (`txlog/seal_window`). Targets: at most 10 allocations per entry on the leader (6 voters:
-the entry, its shared slice, one append per follower and the acks) and 5 per entry on a
-follower, which a window of many commits amortises to well under one per commit; 0 per record in
-the log store's encode; the whole txlog CPU per commit below Postgres 17's
+bytes (`txlog/seal_window`). Targets: at most 2 allocations per entry on the leader and none on a
+follower beyond the received message's own (the driver hands each `Ready` back with
+`Raft::recycle`, and the hard state is rewritten only when more than the commit index moved); 0
+per record in the log store's encode; the whole txlog CPU per commit below Postgres 17's
 `XLogInsert` plus commit-record cost per transaction, about 2 µs `[mem]`, goal half of it.
 The Postgres run on the same machine is M3's; numbers here are provisional and relative.
 

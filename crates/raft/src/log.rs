@@ -2,6 +2,7 @@
 //! handed to persistence and what is persisted.
 
 use std::collections::VecDeque;
+use std::sync::Arc;
 
 use crate::types::{Entry, Index, Term};
 
@@ -88,18 +89,40 @@ impl RaftLog {
     /// Entries `lo..=hi`, at most `max_bytes` of them (always at least one).
     pub(crate) fn slice(&self, lo: Index, hi: Index, max_bytes: usize) -> Vec<Entry> {
         let mut out = Vec::new();
-        let mut size = 0;
-        let mut i = lo.max(self.first);
-        while i <= hi.min(self.last()) {
-            let e = &self.entries[(i - self.first) as usize];
-            if !out.is_empty() && size + e.size() > max_bytes {
-                break;
-            }
-            size += e.size();
-            out.push(e.clone());
-            i += 1;
-        }
+        self.slice_into(lo, hi, max_bytes, &mut out);
         out
+    }
+
+    /// The held entries in `lo..=hi`, at least one and at most `max_bytes` after the first.
+    fn bounded(&self, lo: Index, hi: Index, max_bytes: usize) -> impl Iterator<Item = &Entry> {
+        let from = lo.max(self.first);
+        let to = hi.min(self.last());
+        let mut n = 0;
+        let mut size = 0;
+        if from <= to {
+            for e in self
+                .entries
+                .range((from - self.first) as usize..=(to - self.first) as usize)
+            {
+                if n > 0 && size + e.size() > max_bytes {
+                    break;
+                }
+                size += e.size();
+                n += 1;
+            }
+        }
+        let start = (from.saturating_sub(self.first)) as usize;
+        self.entries.range(start..start + n)
+    }
+
+    /// Appends the entries [`RaftLog::slice`] would return to `out`.
+    pub(crate) fn slice_into(&self, lo: Index, hi: Index, max_bytes: usize, out: &mut Vec<Entry>) {
+        out.extend(self.bounded(lo, hi, max_bytes).cloned());
+    }
+
+    /// The entries [`RaftLog::slice`] would return, in one allocation.
+    pub(crate) fn shared_slice(&self, lo: Index, hi: Index, max_bytes: usize) -> Arc<[Entry]> {
+        self.bounded(lo, hi, max_bytes).cloned().collect()
     }
 
     /// Appends one entry at `last() + 1`.
@@ -143,11 +166,10 @@ impl RaftLog {
     }
 
     /// Entries not yet handed to persistence; marks them handed.
-    pub(crate) fn take_unhanded(&mut self) -> Vec<Entry> {
+    pub(crate) fn take_unhanded(&mut self, out: &mut Vec<Entry>) {
         let from = self.handed + 1;
-        let out: Vec<Entry> = self.slice(from, self.last(), usize::MAX);
+        self.slice_into(from, self.last(), usize::MAX, out);
         self.handed = self.last();
-        out
     }
 
     /// Drops entries up to `i`, keeping the term at `i`.

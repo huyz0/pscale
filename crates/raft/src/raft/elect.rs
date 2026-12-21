@@ -145,6 +145,7 @@ impl Raft {
         self.transfer = None;
         self.conf_step = None;
         self.lease_until = 0;
+        self.lease_void = false;
         self.heartbeat_elapsed = 0;
         self.election_elapsed = 0;
         self.ctx_sent.clear();
@@ -178,5 +179,8 @@ impl Raft {
         self.uncommitted += noop.size();
         self.log.push(noop);
         self.broadcast_append();
+        if self.membership.is_joint() && self.pending_conf == 0 {
+            self.leave_joint();
+        }
     }
 }

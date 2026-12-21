@@ -10,8 +10,8 @@ Raft for one txlog group, as a sans-I/O state machine: one `Raft` per voter, dri
 - **Replication:** probe then pipelined appends, at most `max_inflight` in flight and
   `max_append_bytes` each; one shared entry slice per broadcast. A leader counts its own copy
   only once durable. Six voters, two per AZ, commit on four.
-- **Membership:** joint consensus, one change at a time, learners that catch up before they
-  vote; the config record is CASed before the joint entry and before leaving joint (OQ-50), and
+- **Membership:** joint consensus, one change at a time, learners, which the caller promotes
+  once `matched` shows them caught up; at most `MAX_VOTERS` (16) voters; the config record is CASed before the joint entry and before leaving joint (OQ-50), and
   a refused CAS makes the leader step down.
 - **Leader transfer** and **reads:** ReadIndex by a heartbeat round, and lease reads timed from
   the send time of a heartbeat a quorum acknowledged.
@@ -21,7 +21,9 @@ Raft for one txlog group, as a sans-I/O state machine: one `Raft` per voter, dri
   stops a promised leader and binds the voter to one recoverer; it is never released.
 
 Not here: storage (`pscale-logstore`), sealing, batching and transport (`pscale-txlog`),
-snapshots beyond the purge point, trace validation against the model (M3).
+snapshots beyond the purge point, trace validation against the model (M3), chunking of the
+recovery `Adopt` message (it carries the chosen log's tail above the target's match in one
+message; the transport bounds it).
 
 Design: [txlog and buckets](../../docs/design/txlog-and-buckets.md),
 [AZ safety](../../docs/design/az-safety-and-reliability.md) §2;

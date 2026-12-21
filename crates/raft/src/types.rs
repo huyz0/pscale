@@ -73,12 +73,15 @@ fn majority(set: &BTreeSet<NodeId>, yes: &impl Fn(NodeId) -> bool) -> bool {
     set.iter().filter(|&&n| yes(n)).count() > set.len() / 2
 }
 
+/// The most voters a configuration may have: quorums are counted in a fixed array.
+pub const MAX_VOTERS: usize = 16;
+
 fn quorum_of(set: &BTreeSet<NodeId>, matched: &impl Fn(NodeId) -> Index) -> Index {
     if set.is_empty() {
         return Index::MAX;
     }
     // Small sets (six voters): a fixed array, no allocation.
-    let mut m = [0 as Index; 16];
+    let mut m = [0 as Index; MAX_VOTERS];
     let n = set.len().min(m.len());
     for (slot, &id) in m.iter_mut().zip(set.iter()) {
         *slot = matched(id);

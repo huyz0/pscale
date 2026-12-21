@@ -100,8 +100,8 @@ impl Raft {
     /// Raft's term rules; false drops the message.
     pub(super) fn check_term(&mut self, m: &Message) -> bool {
         let in_lease = self.cfg.check_quorum
-            && self.leader.is_some()
-            && self.election_elapsed < self.cfg.election_ticks;
+            && ((self.leader.is_some() && self.election_elapsed < self.cfg.election_ticks)
+                || self.now < self.restart_lease_until);
         if m.term > self.term {
             match m.body {
                 Body::PreVote { .. } => return !in_lease,
@@ -253,7 +253,7 @@ impl Raft {
                 && caught_up
                 && !sent
             {
-                self.send(from, Body::TimeoutNow);
+                self.send_timeout_now(from);
                 if let Some(t) = self.transfer.as_mut() {
                     t.2 = true;
                 }
@@ -291,10 +291,9 @@ impl Raft {
             match &self.append_cache {
                 Some((from, to, e)) if *from == next && *to == self.log.last() => e.clone(),
                 _ => {
-                    let e: Arc<[Entry]> = self
+                    let e = self
                         .log
-                        .slice(next, self.log.last(), self.cfg.max_append_bytes)
-                        .into();
+                        .shared_slice(next, self.log.last(), self.cfg.max_append_bytes);
                     self.append_cache = Some((next, self.log.last(), e.clone()));
                     e
                 }
@@ -321,18 +320,28 @@ impl Raft {
         );
     }
 
+    /// The peers, in a reused buffer; give it back with `self.peers = peers`.
+    fn take_peers(&mut self) -> Vec<NodeId> {
+        let mut peers = std::mem::take(&mut self.peers);
+        peers.clear();
+        peers.extend(self.progress.keys().copied());
+        peers
+    }
+
     pub(super) fn broadcast_append(&mut self) {
-        let peers: Vec<NodeId> = self.progress.keys().copied().collect();
-        for p in peers {
+        let peers = self.take_peers();
+        for &p in &peers {
             self.send_append(p, false);
         }
+        self.peers = peers;
     }
 
     pub(super) fn broadcast_commit(&mut self) {
-        let peers: Vec<NodeId> = self.progress.keys().copied().collect();
-        for p in peers {
+        let peers = self.take_peers();
+        for &p in &peers {
             self.send_append(p, true);
         }
+        self.peers = peers;
     }
 
     pub(super) fn broadcast_heartbeat(&mut self) {
@@ -341,10 +350,12 @@ impl Raft {
         if self.ctx_sent.len() > 64 {
             self.ctx_sent.pop_front();
         }
-        let peers: Vec<NodeId> = self.progress.keys().copied().collect();
-        for p in peers {
+        let peers = self.take_peers();
+        for &p in &peers {
             let pr = &self.progress[&p];
-            let prev_index = pr.matched;
+            // A probing peer's match is unknown: ask at the probe's position, which the leader
+            // holds, rather than at 0, which a purged log no longer does.
+            let prev_index = if pr.probing { pr.next - 1 } else { pr.matched };
             let Some(prev_term) = self.log.term(prev_index) else {
                 self.out_behind.insert(p);
                 continue;
@@ -364,6 +375,7 @@ impl Raft {
                 },
             );
         }
+        self.peers = peers;
         self.process_reads();
     }
 
@@ -402,7 +414,7 @@ impl Raft {
     pub(super) fn advance_commit(&mut self, c: Index) {
         let old = self.commit;
         self.commit = c;
-        self.hs_dirty = true;
+        self.commit_dirty = true;
         for i in old + 1..=c {
             let Some(e) = self.log.entry(i) else { continue };
             if self.role == Role::Leader {
@@ -440,17 +452,23 @@ impl Raft {
             self.transfer = None;
         }
         if self.membership.is_joint() {
-            // Leave joint: the record names the new set first (OQ-50).
-            let target = Membership {
-                voters: self.membership.voters.clone(),
-                outgoing: BTreeSet::new(),
-                learners: self.membership.learners.clone(),
-            };
-            self.out_cas = Some(self.record_for(&target));
-            self.conf_step = Some((ConfStep::Leave, target));
+            self.leave_joint();
         } else if !self.membership.is_voter(self.cfg.id) {
             self.become_follower(self.term, None);
         }
+    }
+
+    /// Starts leaving joint: the record names the new set first (OQ-50). Any leader of a
+    /// joint configuration with no config entry in flight does this, so a refused CAS or a
+    /// leader lost in the joint window never leaves the group joint.
+    pub(super) fn leave_joint(&mut self) {
+        let target = Membership {
+            voters: self.membership.voters.clone(),
+            outgoing: BTreeSet::new(),
+            learners: self.membership.learners.clone(),
+        };
+        self.out_cas = Some(self.record_for(&target));
+        self.conf_step = Some((ConfStep::Leave, target));
     }
 
     pub(super) fn record_for(&self, m: &Membership) -> ConfigRecord {

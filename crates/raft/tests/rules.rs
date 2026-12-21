@@ -259,6 +259,34 @@ fn a_removed_leader_steps_down_after_leaving_joint() {
 }
 
 #[test]
+fn a_refused_leave_cas_does_not_leave_the_group_joint() {
+    let mut c = Cluster::new(4, 8, Faults::none());
+    let l = c.elect();
+    let rest: BTreeSet<u64> = (1..=4).filter(|&n| n != l).collect();
+    c.raft_mut(l)
+        .change_membership(rest.clone(), set(&[]))
+        .unwrap();
+    c.flush_ready();
+    // The enter CAS went through; the leave CAS is refused and the leader steps down.
+    c.refuse_cas = 1;
+    c.quiesce();
+    assert_eq!(c.cas_log.last(), Some(&(l, false)));
+    assert!(c.record.outgoing.contains(&l), "the record is joint");
+    for _ in 0..50 {
+        c.tick_all(10);
+        if c.record.outgoing.is_empty() {
+            break;
+        }
+    }
+    let nl = c.elect();
+    let m = c.raft(nl).membership().clone();
+    assert!(!m.is_joint(), "still joint: {m:?}");
+    assert_eq!(m.voters, rest);
+    assert_eq!(c.record.voters, rest);
+    assert!(c.record.outgoing.is_empty());
+}
+
+#[test]
 fn bad_membership_requests_are_refused() {
     let mut c = Cluster::new(3, 9, Faults::none());
     let l = c.elect();
@@ -327,6 +355,36 @@ fn a_transfer_that_cannot_finish_is_abandoned() {
     assert!(!c.raft(l).transferring());
     assert_eq!(c.raft(l).role(), Role::Leader);
     assert!(c.raft_mut(l).propose(Bytes::from_static(b"b")).is_ok());
+}
+
+#[test]
+fn a_leader_that_sent_timeout_now_holds_no_lease_for_the_rest_of_its_term() {
+    let mut c = Cluster::new(3, 12, Faults::none());
+    let l = c.elect();
+    c.tick_all(4);
+    assert!(c.raft(l).has_lease());
+    let t = (1..=3).find(|&n| n != l).unwrap();
+    c.raft_mut(l).transfer_leader(t).unwrap();
+    c.flush_ready();
+    let i = c
+        .net
+        .iter()
+        .position(|m| matches!(m.body, Body::TimeoutNow))
+        .expect("the target is caught up");
+    // The TimeoutNow is delayed past the transfer's abandonment.
+    let late = c.net.swap_remove(i);
+    let e = common::default_cfg(l).election_ticks as usize;
+    for _ in 0..2 * e {
+        c.raft_mut(l).tick();
+        c.quiesce();
+    }
+    assert!(!c.raft(l).transferring());
+    assert_eq!(c.raft(l).role(), Role::Leader);
+    assert!(!c.raft(l).has_lease(), "a late TimeoutNow bypasses leases");
+    assert_eq!(c.raft_mut(l).read_lease(9), Err(ReadError::NoLease));
+    c.net.push(late);
+    c.quiesce();
+    assert_eq!(c.raft(t).role(), Role::Leader);
 }
 
 // ---- AC-6 ----------------------------------------------------------------------------
@@ -399,6 +457,38 @@ fn the_old_leaders_lease_ends_before_a_new_leader_is_elected() {
                 assert!(
                     !c.raft(l).has_lease(),
                     "seed {seed}: two leaders could serve reads"
+                );
+                break;
+            }
+        }
+    }
+}
+
+#[test]
+fn a_restarted_voter_does_not_break_the_lease_it_acknowledged() {
+    // The leader keeps `a` and loses `b`; `a` crashes late and restarts with no leader known.
+    // Granting `b` its vote at once would elect `b` inside the old leader's lease.
+    for seed in 0..100 {
+        let mut c = Cluster::new(3, 300 + seed, Faults::none());
+        let l = c.elect();
+        c.tick_all(4);
+        let others: Vec<u64> = (1..=3).filter(|&n| n != l).collect();
+        let (a, b) = (others[0], others[1]);
+        c.cut.insert((l, b));
+        c.cut.insert((b, l));
+        let crash_at = 10 + seed % 15;
+        for t in 0..400 {
+            if t == crash_at {
+                c.crash(a);
+                c.restart(a);
+                // The leader's heartbeats to `a` are lost from now on.
+                c.cut.insert((l, a));
+            }
+            c.tick_all(1);
+            if c.raft(b).role() == Role::Leader {
+                assert!(
+                    !c.raft(l).has_lease(),
+                    "seed {seed}: elected inside the old leader's lease"
                 );
                 break;
             }

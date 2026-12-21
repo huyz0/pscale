@@ -109,6 +109,16 @@ fn recovery_after_az_plus_one_keeps_every_acknowledged_commit() {
         let e = c.raft(nl).entry(*i).expect("acked entry survives");
         assert_eq!((&e.term, &e.data), (t, d));
     }
+    // Nor a write: the old leader may still hold a lease on its side (AZ safety §2 rule 6).
+    assert_eq!(
+        c.raft_mut(nl).propose(Bytes::from_static(b"early")),
+        Err(ProposeError::Starting)
+    );
+    c.tick_all(20);
+    assert!(
+        c.reads.contains(&(nl, 2)),
+        "the held ReadIndex is served after the lease"
+    );
     // The new configuration commits on 2 of 3.
     let (_, idx) = c
         .raft_mut(nl)
@@ -116,11 +126,6 @@ fn recovery_after_az_plus_one_keeps_every_acknowledged_commit() {
         .unwrap();
     c.quiesce();
     assert!(c.raft(nl).commit() >= idx);
-    c.tick_all(20);
-    assert!(
-        c.reads.contains(&(nl, 2)),
-        "the held ReadIndex is served after the lease"
-    );
     assert!(
         c.raft_mut(nl).read_lease(3).is_ok(),
         "reads resume after the lease"
@@ -165,6 +170,7 @@ fn racing_recoverers_cannot_both_install_and_a_loser_cannot_adopt_late() {
     assert_eq!(wins, 1, "exactly one recoverer installs: {:?}", c.cas_log);
     assert_eq!(c.record.epoch, 1);
     let nl = c.leader().unwrap();
+    c.tick_all(20);
     let (_, idx) = c.raft_mut(nl).propose(Bytes::from_static(b"new")).unwrap();
     c.quiesce();
     assert!(c.raft(nl).commit() >= idx);
@@ -315,4 +321,62 @@ fn config_entries_apply_on_commit_and_survive_restart() {
         })
         .count();
     assert_eq!(kinds, 1, "a learner-only change is one entry");
+}
+
+#[cfg(feature = "mutants")]
+#[test]
+fn without_the_binding_a_racing_recoverer_rewrites_an_adopted_survivor() {
+    fn cfg(id: u64) -> pscale_raft::Config {
+        let mut c = common::default_cfg(id);
+        c.rules.promise_binding = false;
+        c
+    }
+    let mut c = Cluster::with_cfg(3, 6, Faults::none(), cfg);
+    commit_some(&mut c, 2);
+    let l = c.leader().unwrap();
+    let s = (1..=3).find(|&n| n != l).unwrap();
+    let send = |c: &mut Cluster, from: u64, body: Body| {
+        c.raft_mut(s).step(pscale_raft::Message {
+            from,
+            to: s,
+            term: 0,
+            epoch: 0,
+            body,
+        });
+    };
+    send(&mut c, 100, Body::Promise { epoch: 1 });
+    c.quiesce();
+    let last = c.raft(s).last_index();
+    let lt = c.raft(s).term_at(last).unwrap();
+    // Adopted for 100: bound to it.
+    send(
+        &mut c,
+        100,
+        Body::AdoptFrom {
+            epoch: 1,
+            last_term: lt,
+            last_index: last,
+            targets: vec![(s, last)],
+            recoverer: 100,
+        },
+    );
+    c.quiesce();
+    // 101, racing for the same epoch, chose a shorter log.
+    send(&mut c, 101, Body::Promise { epoch: 1 });
+    send(
+        &mut c,
+        101,
+        Body::Adopt {
+            epoch: 1,
+            prev_index: 0,
+            prev_term: 0,
+            entries: Vec::new(),
+            last_index: 0,
+            recoverer: 101,
+        },
+    );
+    assert!(
+        c.raft(s).last_index() < last,
+        "the unbound survivor took the loser's log"
+    );
 }

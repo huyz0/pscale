@@ -15,6 +15,9 @@ impl Raft {
         if self.transfer.is_some() {
             return Err(ProposeError::Transferring);
         }
+        if self.now < self.read_blocked_until {
+            return Err(ProposeError::Starting);
+        }
         Ok(())
     }
 
@@ -26,15 +29,21 @@ impl Raft {
         data: impl FnOnce(Term, Index) -> Bytes,
     ) -> Result<(Term, Index), ProposeError> {
         self.check_leading()?;
-        if self.uncommitted + size_hint + 32 > self.cfg.max_uncommitted_bytes {
+        let fits = |size: usize| self.uncommitted + size + 32 <= self.cfg.max_uncommitted_bytes;
+        if !fits(size_hint) {
             return Err(ProposeError::Backpressure);
         }
         let (term, index) = (self.term, self.log.last() + 1);
+        let data = data(term, index);
+        if !fits(data.len()) {
+            // An undersized hint: refused after all, so the bound holds.
+            return Err(ProposeError::Backpressure);
+        }
         let e = Entry {
             term,
             index,
             kind: EntryKind::Normal,
-            data: data(term, index),
+            data,
         };
         self.uncommitted += e.size();
         self.log.push(e);
@@ -62,7 +71,7 @@ impl Raft {
         {
             return Err(ProposeError::ChangeInProgress);
         }
-        if voters.is_empty() || !voters.is_disjoint(&learners) {
+        if voters.is_empty() || voters.len() > MAX_VOTERS || !voters.is_disjoint(&learners) {
             return Err(ProposeError::Invalid);
         }
         let (step, target) = if voters == self.membership.voters {
@@ -123,7 +132,7 @@ impl Raft {
         self.transfer = Some((to, self.now, false));
         self.lease_until = 0;
         if self.progress[&to].matched >= self.log.last() {
-            self.send(to, Body::TimeoutNow);
+            self.send_timeout_now(to);
             if let Some(t) = self.transfer.as_mut() {
                 t.2 = true;
             }

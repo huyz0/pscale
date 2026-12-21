@@ -1,7 +1,8 @@
 //! The consensus core's hot paths, per entry: the leader's work (propose, its own persistence,
 //! three acknowledgements, commit) in a six-voter group, and a follower's handling of one
 //! append. Reports time (criterion); allocations per entry are measured and asserted against
-//! a budget. An entry is a group-commit window, so per commit these divide by the window's
+//! a budget (the follower's counts the received message's slice, which the bench builds). An
+//! entry is a group-commit window, so per commit these divide by the window's
 //! commits.
 
 use std::alloc::System;
@@ -73,6 +74,10 @@ fn msg(from: u64, term: u64, body: Body) -> Message {
 }
 
 fn per_op(label: &str, budget: usize, mut f: impl FnMut()) {
+    // Warm up: recycled buffers reach their working size first.
+    for _ in 0..16 {
+        f();
+    }
     let region = Region::new(GLOBAL);
     for _ in 0..1_000 {
         f();
@@ -80,8 +85,8 @@ fn per_op(label: &str, budget: usize, mut f: impl FnMut()) {
     let n = region.change().allocations;
     assert!(
         n <= budget * 1_000,
-        "{label}: {} allocations per entry, budget {budget}",
-        n / 1_000
+        "{label}: {} allocations per 1,000 entries, budget {budget} per entry",
+        n
     );
 }
 
@@ -92,6 +97,7 @@ fn bench(c: &mut Criterion) {
         let (t, i) = l.propose(data.clone()).unwrap();
         let rd = l.ready();
         black_box(&rd);
+        l.recycle(rd);
         l.persisted(t, i);
         for p in 2..=4 {
             l.step(msg(
@@ -106,10 +112,11 @@ fn bench(c: &mut Criterion) {
         }
         let rd = l.ready();
         assert_eq!(rd.committed.last().map(|e| e.index), Some(i));
-        black_box(rd);
+        black_box(&rd);
+        l.recycle(rd);
         l.purge(i);
     };
-    per_op("raft/propose_commit", 10, &mut leader_entry);
+    per_op("raft/propose_commit", 2, &mut leader_entry);
     c.bench_function("raft/propose_commit", |b| b.iter(&mut leader_entry));
 
     let m = Membership::new(1..=6);
@@ -138,10 +145,11 @@ fn bench(c: &mut Criterion) {
         });
         let rd = f.ready();
         f.persisted(1, i);
-        black_box(rd);
+        black_box(&rd);
+        f.recycle(rd);
         f.purge(i - 1);
     };
-    per_op("raft/follower_append", 5, &mut follower_append);
+    per_op("raft/follower_append", 1, &mut follower_append);
     c.bench_function("raft/follower_append", |b| b.iter(&mut follower_append));
 }
 

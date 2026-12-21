@@ -37,6 +37,7 @@ impl Raft {
                 recoverer,
             } => {
                 if !self.bound_to(epoch, recoverer, binding) {
+                    self.refuse_adoption(epoch, recoverer);
                     return;
                 }
                 if self.log.term(last_index) != Some(last_term) {
@@ -75,6 +76,7 @@ impl Raft {
                 recoverer,
             } => {
                 if !self.bound_to(epoch, recoverer, binding) {
+                    self.refuse_adoption(epoch, recoverer);
                     return;
                 }
                 if self.log.term(prev_index) != Some(prev_term) {
@@ -108,14 +110,24 @@ impl Raft {
                 self.conf_index = self.log.last();
                 self.hs_dirty = true;
                 if leader == self.cfg.id {
-                    self.become_leader();
+                    // AZ safety §2 rule 6: nothing is served, written or read, until the old
+                    // leader's lease has run out.
                     self.read_blocked_until = self.now + self.cfg.lease_ticks;
+                    self.become_leader();
                 } else {
                     self.become_follower(self.term, Some(leader));
                 }
                 self.send_persisted(m.from, Body::Installed { epoch });
             }
             _ => {}
+        }
+    }
+
+    /// A recoverer of the epoch this voter promised, but not the one it is bound to, is told
+    /// so, so that it abandons instead of waiting (an older epoch is ignored).
+    fn refuse_adoption(&mut self, epoch: Epoch, recoverer: NodeId) {
+        if epoch == self.promised && epoch > self.epoch {
+            self.send(recoverer, Body::AdoptFailed { epoch });
         }
     }
 

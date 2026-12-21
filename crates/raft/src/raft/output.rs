@@ -6,6 +6,7 @@ impl Raft {
     /// Whether [`Raft::ready`] has anything.
     pub fn has_ready(&self) -> bool {
         self.hs_dirty
+            || self.commit_dirty
             || self.log.truncated.is_some()
             || self.log.handed < self.log.last()
             || !self.out_msgs.is_empty()
@@ -22,7 +23,9 @@ impl Raft {
     pub fn ready(&mut self) -> Ready {
         self.append_cache = None;
         let truncate_after = self.log.truncated.take();
-        let entries = self.log.take_unhanded();
+        let mut spare = std::mem::take(&mut self.spare);
+        let mut entries = std::mem::take(&mut spare.entries);
+        self.log.take_unhanded(&mut entries);
         if let Some(to) = self.pending_report.take() {
             let last_index = self.log.handed;
             let body = Body::Report {
@@ -39,25 +42,47 @@ impl Raft {
         } else {
             None
         };
-        let committed = if self.applied < self.commit {
-            let c = self.log.slice(self.applied + 1, self.commit, usize::MAX);
+        let commit = (self.commit_dirty && hard_state.is_none()).then_some(self.commit);
+        self.commit_dirty = false;
+        let mut committed = std::mem::take(&mut spare.committed);
+        if self.applied < self.commit {
+            self.log
+                .slice_into(self.applied + 1, self.commit, usize::MAX, &mut committed);
             self.applied = self.commit;
-            c
-        } else {
-            Vec::new()
-        };
+        }
         Ready {
             hard_state,
+            commit,
             truncate_after,
             entries,
-            messages: std::mem::take(&mut self.out_msgs),
-            persisted_messages: std::mem::take(&mut self.out_persisted),
+            messages: std::mem::replace(&mut self.out_msgs, spare.messages),
+            persisted_messages: std::mem::replace(
+                &mut self.out_persisted,
+                spare.persisted_messages,
+            ),
             committed,
             cas: self.out_cas.take(),
-            reads: std::mem::take(&mut self.out_reads),
-            failed_reads: std::mem::take(&mut self.out_failed),
+            reads: std::mem::replace(&mut self.out_reads, spare.reads),
+            failed_reads: std::mem::replace(&mut self.out_failed, spare.failed_reads),
             behind: std::mem::take(&mut self.out_behind).into_iter().collect(),
         }
+    }
+
+    /// Hands back a [`Ready`] the caller is done with, so that the next one reuses its
+    /// buffers instead of allocating. Optional.
+    pub fn recycle(&mut self, mut rd: Ready) {
+        rd.entries.clear();
+        rd.messages.clear();
+        rd.persisted_messages.clear();
+        rd.committed.clear();
+        rd.reads.clear();
+        rd.failed_reads.clear();
+        rd.behind.clear();
+        rd.hard_state = None;
+        rd.commit = None;
+        rd.cas = None;
+        rd.truncate_after = None;
+        self.spare = rd;
     }
 
     /// Entries up to (`term`, `index`) are durable here.
@@ -76,6 +101,13 @@ impl Raft {
     /// Drops entries up to `index` (at most the applied index): the object store holds them.
     pub fn purge(&mut self, index: Index) {
         self.log.purge(index.min(self.applied).min(self.log.stable));
+    }
+
+    /// Tells `to` to campaign now. Its vote request bypasses the voters' leases whenever it
+    /// arrives, so this leader holds no lease for the rest of its term.
+    pub(super) fn send_timeout_now(&mut self, to: NodeId) {
+        self.lease_void = true;
+        self.send(to, Body::TimeoutNow);
     }
 
     pub(super) fn send(&mut self, to: NodeId, body: Body) {
