@@ -673,3 +673,11 @@ select now(*)
 select lower(*)
 --# describe
 select row_number(*)
+--# describe
+select a from t where (a, b) in (select x from u)
+--# describe
+select a from t where row(a) in (select x, z from u)
+--# describe
+select a from t where a in (select x, z from u)
+--# describe
+select a from t where a in (select from u)

@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "59f317fd0118f7e429a320ef71cf1796f98db389d8b1c643a7889d3e0114706f", "cases": [
+{"server_version": 170012, "corpus_sha256": "012e56701a054f466402edafe5d4bb1181296963262f3e4a6febc12be739494d", "cases": [
 {"mode": "describe", "sql": "select nope from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
 {"mode": "describe", "sql": "select t.nope from t", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 8}},
 {"mode": "describe", "sql": "select a from nope", "error": {"code": "42P01", "message": "relation \"nope\" does not exist", "position": 15}},
@@ -331,5 +331,9 @@
 {"mode": "describe", "sql": "select percent_rank(1, 2) from t", "error": {"code": "42809", "message": "WITHIN GROUP is required for ordered-set aggregate percent_rank", "position": 8}},
 {"mode": "describe", "sql": "select now(*)", "error": {"code": "42809", "message": "now(*) specified, but now is not an aggregate function", "position": 8}},
 {"mode": "describe", "sql": "select lower(*)", "error": {"code": "42883", "message": "function lower() does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
-{"mode": "describe", "sql": "select row_number(*)", "error": {"code": "42809", "message": "window function row_number requires an OVER clause", "position": 8}}
+{"mode": "describe", "sql": "select row_number(*)", "error": {"code": "42809", "message": "window function row_number requires an OVER clause", "position": 8}},
+{"mode": "describe", "sql": "select a from t where (a, b) in (select x from u)", "error": {"code": "42601", "message": "subquery has too few columns", "position": 30}},
+{"mode": "describe", "sql": "select a from t where row(a) in (select x, z from u)", "error": {"code": "42601", "message": "subquery has too many columns", "position": 30}},
+{"mode": "describe", "sql": "select a from t where a in (select x, z from u)", "error": {"code": "42601", "message": "subquery has too many columns", "position": 25}},
+{"mode": "describe", "sql": "select a from t where a in (select from u)", "error": {"code": "42601", "message": "subquery has too few columns", "position": 25}}
 ]}

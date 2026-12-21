@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "309c2b3dc350f2d4a69d9960b081f1ad06600d1ed86e1219752a074a325c39c2", "cases": [
+{"server_version": 170012, "corpus_sha256": "30444e7e25012f80695bdaa8965e4ad31031848925f664c7980d52a1083ba182", "cases": [
 {"mode": "rows", "sql": "select a, b from t", "describe": {"columns": [["a", 23, -1], ["b", 23, -1]], "params": []}, "rows": [["1", "10"], ["2", "20"], ["3", "10"], ["4", null], ["5", "30"], ["6", "20"], ["7", "-2147483648"], ["8", "2147483647"], ["9", "20"], ["10", null]]},
 {"mode": "rows", "sql": "select a from t order by a", "args": "ordered", "describe": {"columns": [["a", 23, -1]], "params": []}, "rows": [["1"], ["2"], ["3"], ["4"], ["5"], ["6"], ["7"], ["8"], ["9"], ["10"]]},
 {"mode": "rows", "sql": "select a, b from t order by b, a", "args": "ordered", "describe": {"columns": [["a", 23, -1], ["b", 23, -1]], "params": []}, "rows": [["7", "-2147483648"], ["1", "10"], ["3", "10"], ["2", "20"], ["6", "20"], ["9", "20"], ["5", "30"], ["8", "2147483647"], ["4", null], ["10", null]]},
@@ -634,5 +634,7 @@
 {"mode": "rows", "sql": "select a from t where a / 0 > 1 and exists (select 1 from u where x = -999)", "describe": {"columns": [["a", 23, -1]], "params": []}, "rows": []},
 {"mode": "rows", "sql": "select a from t where a / 0 > 1 and not exists (select 1 from u)", "describe": {"columns": [["a", 23, -1]], "params": []}, "rows": []},
 {"mode": "rows", "sql": "select a from t where exists (select 1 from u where z = 5)", "describe": {"columns": [["a", 23, -1]], "params": []}, "rows": [["1"], ["2"], ["3"], ["4"], ["5"], ["6"], ["7"], ["8"], ["9"], ["10"]]},
-{"mode": "rows", "sql": "select x from u where not exists (select 1 from t where b = -1)", "describe": {"columns": [["x", 23, -1]], "params": []}, "rows": [["1"], ["2"], ["2"], ["3"], [null], ["11"], ["6"], ["6"]]}
+{"mode": "rows", "sql": "select x from u where not exists (select 1 from t where b = -1)", "describe": {"columns": [["x", 23, -1]], "params": []}, "rows": [["1"], ["2"], ["2"], ["3"], [null], ["11"], ["6"], ["6"]]},
+{"mode": "rows", "sql": "select '2024-01-01 12:00:00.6'::timestamp(0)", "describe": {"columns": [["timestamp", 1114, 0]], "params": []}, "rows": [["2024-01-01 12:00:01"]]},
+{"mode": "rows", "sql": "select w::timestamp(0) from s", "describe": {"columns": [["w", 1114, 0]], "params": []}, "rows": [["2024-01-01 10:00:00"], ["2024-01-01 10:00:01"], [null], ["1970-01-01 00:00:00"], ["2038-01-19 03:14:07"]]}
 ]}

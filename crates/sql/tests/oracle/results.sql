@@ -1292,3 +1292,7 @@ select a from t where a / 0 > 1 and not exists (select 1 from u)
 select a from t where exists (select 1 from u where z = 5)
 --# rows
 select x from u where not exists (select 1 from t where b = -1)
+--# rows
+select '2024-01-01 12:00:00.6'::timestamp(0)
+--# rows
+select w::timestamp(0) from s
