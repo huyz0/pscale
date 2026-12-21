@@ -1,0 +1,108 @@
+//! Scalar conversions and operators against answers taken from Postgres 17,
+//! for the cases the differential fuzzer found.
+
+use crate::error::SqlState;
+use crate::expr::Expr;
+use crate::scalar::ops::like;
+use crate::scalar::text::{format_float8, parse_int};
+use crate::types::{Datum, Field, SqlType, TypeKind};
+
+fn state<T: std::fmt::Debug>(r: crate::error::Result<T>) -> SqlState {
+    r.expect_err("an error").state
+}
+
+/// `SELECT x::float8` printed by Postgres 17: Ryu breaks an exact tie
+/// between two shortest candidates toward the even digit.
+#[test]
+fn float8_output_breaks_ties_to_even() {
+    for (v, pg) in [
+        (68_719_476_735.992_19, "68719476735.99219"),
+        (137_438_953_471.984_38, "137438953471.98438"),
+        (274_877_906_943.984_38, "274877906943.98438"),
+        (274_877_906_943.953_13, "274877906943.95312"),
+        (0.1, "0.1"),
+        (-1.5e-7, "-1.5e-07"),
+    ] {
+        let mut s = String::new();
+        format_float8(v, &mut s);
+        assert_eq!(s, pg, "{v:e}");
+    }
+}
+
+/// MatchText raises the trailing-escape error only when matching reaches
+/// it: `'abc' LIKE 'x\'` and `'x' LIKE 'x\'` are false, `'abc' LIKE '%\'`
+/// is an error.
+#[test]
+fn like_escape_error_is_lazy() {
+    assert_eq!(like(b"abc", b"x\\", false), Ok(false));
+    assert_eq!(like(b"x", b"x\\", false), Ok(false));
+    assert_eq!(
+        state(like(b"abc", b"%\\", false)),
+        SqlState::InvalidEscapeSequence
+    );
+    assert_eq!(
+        state(like(b"x", b"\\", false)),
+        SqlState::InvalidEscapeSequence
+    );
+    assert_eq!(like(b"abc", b"A%c", true), Ok(true));
+    assert_eq!(like(b"a%c", b"a\\%c", false), Ok(true));
+    assert_eq!(like(b"abc", b"a\\%c", false), Ok(false));
+    assert_eq!(like(b"ab", b"%_%_%", false), Ok(true));
+    assert_eq!(like(b"a", b"%_%_%", false), Ok(false));
+    assert_eq!(like("é1".as_bytes(), b"_1", false), Ok(true));
+}
+
+/// `pg_strtoint*`: digits are accumulated before trailing characters are
+/// read, so an overflow wins over a syntax error.
+#[test]
+fn int_input_follows_pg_strtoint() {
+    use TypeKind::{Int2, Int4, Int8};
+    assert_eq!(
+        state(parse_int("79752.1", Int2)),
+        SqlState::NumericValueOutOfRange
+    );
+    assert_eq!(
+        state(parse_int("1__0", Int4)),
+        SqlState::InvalidTextRepresentation
+    );
+    assert_eq!(
+        state(parse_int("_1", Int4)),
+        SqlState::InvalidTextRepresentation
+    );
+    assert_eq!(
+        state(parse_int("0x", Int4)),
+        SqlState::InvalidTextRepresentation
+    );
+    assert_eq!(
+        state(parse_int("9223372036854775808", Int8)),
+        SqlState::NumericValueOutOfRange
+    );
+    assert_eq!(parse_int("0x_1F", Int4), Ok(31));
+    assert_eq!(parse_int(" 12 ", Int2), Ok(12));
+    assert_eq!(parse_int("-32768", Int2), Ok(-32768));
+    assert_eq!(parse_int("-9223372036854775808", Int8), Ok(i64::MIN));
+}
+
+/// A cast through date_in or date_out is stable, so a constant one stays
+/// for the executor and a CASE arm after it still raises at plan time.
+#[test]
+fn stable_casts_are_not_folded() {
+    let d = Expr::lit(Datum::Date(0));
+    let cast = Expr::Cast {
+        arg: Box::new(d),
+        to: SqlType::TEXT,
+    };
+    let folded = cast.fold(&[] as &[Field]).unwrap();
+    assert!(matches!(folded, Expr::Cast { .. }), "{folded:?}");
+    let null = Expr::Cast {
+        arg: Box::new(Expr::null(SqlType::DATE)),
+        to: SqlType::TEXT,
+    };
+    assert!(matches!(
+        null.fold(&[]).unwrap(),
+        Expr::Literal {
+            value: Datum::Null,
+            ..
+        }
+    ));
+}

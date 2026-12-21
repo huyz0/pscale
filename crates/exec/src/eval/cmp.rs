@@ -1,0 +1,221 @@
+//! Comparison kernels: `= <> < <= > >=` on two operands of one kind, with
+//! Postgres's float order (NaN equal to itself and above everything) and
+//! bytewise strings (the `C` collation).
+
+use std::borrow::Cow;
+use std::cmp::Ordering;
+
+use super::{Val, and_validity};
+use crate::batch::{Column, Sel, Values};
+use crate::error::Result;
+use crate::expr::BinaryOp;
+use crate::scalar::{numeric, ops};
+use crate::types::{Datum, SqlType};
+
+/// `l op r` as a boolean operand.
+pub(super) fn compare(
+    op: BinaryOp,
+    l: Val<'_>,
+    r: Val<'_>,
+    n: usize,
+    sel: Sel<'_>,
+) -> Result<Val<'static>> {
+    match (l, r) {
+        (Val::Const(a, _), Val::Const(b, _)) => Ok(Val::Const(
+            if a.is_null() || b.is_null() {
+                Datum::Null
+            } else {
+                Datum::Bool(ops::compare(op, ops::cmp(&a, &b)))
+            },
+            SqlType::BOOL,
+        )),
+        (Val::Col(c), Val::Const(d, _)) => col_const(op, &c, &d, n, sel),
+        (Val::Const(d, _), Val::Col(c)) => col_const(flip(op), &c, &d, n, sel),
+        (Val::Col(a), Val::Col(b)) => col_col(op, &a, &b, n, sel),
+    }
+}
+
+/// The operator with its operands swapped: `c < x` is `x > c`.
+fn flip(op: BinaryOp) -> BinaryOp {
+    match op {
+        BinaryOp::Lt => BinaryOp::Gt,
+        BinaryOp::Le => BinaryOp::Ge,
+        BinaryOp::Gt => BinaryOp::Lt,
+        BinaryOp::Ge => BinaryOp::Le,
+        o => o,
+    }
+}
+
+fn bool_col(values: Vec<u8>, validity: Option<crate::batch::Bitmap>) -> Val<'static> {
+    Val::Col(Cow::Owned(Column {
+        ty: SqlType::BOOL,
+        values: Values::Bool(values),
+        validity,
+    }))
+}
+
+/// Runs `f` on every physical row of `v`: dense over a slice, with no
+/// bounds check in the loop, so it vectorizes.
+#[inline]
+fn dense<T: Copy>(v: &[T], n: usize, f: impl Fn(T) -> bool) -> Vec<u8> {
+    v[..n].iter().map(|&a| u8::from(f(a))).collect()
+}
+
+/// `dense` over two columns.
+#[inline]
+fn dense2<T: Copy>(x: &[T], y: &[T], n: usize, f: impl Fn(T, T) -> bool) -> Vec<u8> {
+    x[..n]
+        .iter()
+        .zip(&y[..n])
+        .map(|(&a, &b)| u8::from(f(a, b)))
+        .collect()
+}
+
+/// Runs `f(i)` for the selected rows only, leaving others 0.
+fn sparse(n: usize, sel: Sel<'_>, f: impl Fn(usize) -> bool) -> Vec<u8> {
+    let mut out = vec![0u8; n];
+    sel.for_each(|i| out[i] = u8::from(f(i)));
+    out
+}
+
+macro_rules! ord_kernel {
+    ($op:expr, $a:expr, $b:expr) => {
+        match $op {
+            BinaryOp::Eq => $a == $b,
+            BinaryOp::Ne => $a != $b,
+            BinaryOp::Lt => $a < $b,
+            BinaryOp::Le => $a <= $b,
+            BinaryOp::Gt => $a > $b,
+            _ => $a >= $b,
+        }
+    };
+}
+
+/// Postgres's float comparison, branch-free: NaN = NaN, NaN above all.
+/// Always inlined, so the match on a constant operator folds away in
+/// each kernel's loop.
+#[inline(always)]
+fn float_op(op: BinaryOp, a: f64, b: f64) -> bool {
+    let (an, bn) = (a.is_nan(), b.is_nan());
+    let eq = (a == b) | (an & bn);
+    let lt = !an & (bn | (a < b));
+    match op {
+        BinaryOp::Eq => eq,
+        BinaryOp::Ne => !eq,
+        BinaryOp::Lt => lt,
+        BinaryOp::Le => lt | eq,
+        BinaryOp::Gt => !(lt | eq),
+        _ => !lt,
+    }
+}
+
+/// A float column against a constant: with the constant not NaN, each
+/// operator is one IEEE compare (a NaN row fails every ordered compare,
+/// which is where Postgres puts it, above everything), so the loop
+/// vectorizes; a NaN constant is equal only to NaN rows.
+fn float_const(op: BinaryOp, v: &[f64], x: f64, n: usize) -> Vec<u8> {
+    if x.is_nan() {
+        return match op {
+            BinaryOp::Eq | BinaryOp::Ge => dense(v, n, |a: f64| a.is_nan()),
+            BinaryOp::Ne | BinaryOp::Lt => dense(v, n, |a: f64| !a.is_nan()),
+            BinaryOp::Le => vec![1; n],
+            _ => vec![0; n],
+        };
+    }
+    match op {
+        BinaryOp::Eq => dense(v, n, |a| a == x),
+        BinaryOp::Ne => dense(v, n, |a| a != x),
+        BinaryOp::Lt => dense(v, n, |a| a < x),
+        BinaryOp::Le => dense(v, n, |a| a <= x),
+        BinaryOp::Gt => dense(v, n, |a| (a > x) | a.is_nan()),
+        _ => dense(v, n, |a| (a >= x) | a.is_nan()),
+    }
+}
+
+/// Monomorphised over the operator so each loop is a plain compare.
+macro_rules! per_op {
+    ($op:expr, |$o:ident| $body:expr) => {
+        match $op {
+            BinaryOp::Eq => {
+                let $o = BinaryOp::Eq;
+                $body
+            }
+            BinaryOp::Ne => {
+                let $o = BinaryOp::Ne;
+                $body
+            }
+            BinaryOp::Lt => {
+                let $o = BinaryOp::Lt;
+                $body
+            }
+            BinaryOp::Le => {
+                let $o = BinaryOp::Le;
+                $body
+            }
+            BinaryOp::Gt => {
+                let $o = BinaryOp::Gt;
+                $body
+            }
+            _ => {
+                let $o = BinaryOp::Ge;
+                $body
+            }
+        }
+    };
+}
+
+fn col_const(op: BinaryOp, c: &Column, d: &Datum, n: usize, sel: Sel<'_>) -> Result<Val<'static>> {
+    if d.is_null() {
+        return Ok(Val::Const(Datum::Null, SqlType::BOOL));
+    }
+    let v = per_op!(op, |o| match (&c.values, d) {
+        (Values::I64(v), Datum::Int8(x) | Datum::Timestamp(x)) => {
+            let x = *x;
+            dense(v, n, |a| ord_kernel!(o, a, x))
+        }
+        (Values::I32(v), Datum::Int4(x) | Datum::Date(x)) => {
+            let x = *x;
+            dense(v, n, |a| ord_kernel!(o, a, x))
+        }
+        (Values::I16(v), Datum::Int2(x)) => {
+            let x = *x;
+            dense(v, n, |a| ord_kernel!(o, a, x))
+        }
+        (Values::Bool(v), Datum::Bool(x)) => {
+            let x = u8::from(*x);
+            dense(v, n, |a| ord_kernel!(o, a, x))
+        }
+        (Values::F64(v), Datum::Float8(x)) => float_const(o, v, *x, n),
+        (Values::Numeric(v), Datum::Numeric(x)) => {
+            sparse(n, sel, |i| ops::compare(o, numeric::cmp(v[i], *x)))
+        }
+        (Values::Bytes { .. }, Datum::Text(x)) => {
+            let x = x.as_bytes();
+            sparse(n, sel, |i| ops::compare(o, c.values.bytes(i).cmp(x)))
+        }
+        _ => unreachable!("comparison of {:?} with {d:?}", c.ty),
+    });
+    Ok(bool_col(v, c.validity.clone()))
+}
+
+fn col_col(op: BinaryOp, a: &Column, b: &Column, n: usize, sel: Sel<'_>) -> Result<Val<'static>> {
+    let v = per_op!(op, |o| match (&a.values, &b.values) {
+        (Values::I64(x), Values::I64(y)) => dense2(x, y, n, |a, b| ord_kernel!(o, a, b)),
+        (Values::I32(x), Values::I32(y)) => dense2(x, y, n, |a, b| ord_kernel!(o, a, b)),
+        (Values::I16(x), Values::I16(y)) => dense2(x, y, n, |a, b| ord_kernel!(o, a, b)),
+        (Values::Bool(x), Values::Bool(y)) => dense2(x, y, n, |a, b| ord_kernel!(o, a, b)),
+        (Values::F64(x), Values::F64(y)) => dense2(x, y, n, |a, b| float_op(o, a, b)),
+        (Values::Numeric(x), Values::Numeric(y)) => {
+            sparse(n, sel, |i| ops::compare(o, numeric::cmp(x[i], y[i])))
+        }
+        (Values::Bytes { .. }, Values::Bytes { .. }) => sparse(n, sel, |i| {
+            let ord: Ordering = a.values.bytes(i).cmp(b.values.bytes(i));
+            ops::compare(o, ord)
+        }),
+        _ => unreachable!("comparison of {:?} with {:?}", a.ty, b.ty),
+    });
+    Ok(bool_col(
+        v,
+        and_validity(a.validity.as_ref(), b.validity.as_ref()),
+    ))
+}

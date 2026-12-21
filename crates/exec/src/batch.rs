@@ -1,0 +1,441 @@
+//! Arrow-shaped columns and batches (OQ-53).
+//!
+//! A column holds `len` physical rows: fixed-width values in one buffer,
+//! variable-length values as `len + 1` `u32` offsets into one byte buffer,
+//! and an optional validity bitmap (bit set = valid; none = all valid).
+//! `boolean` is one byte per value, 0 or 1. A batch adds a selection: the
+//! physical rows that are live, ascending; without one, every row is.
+
+use crate::error::{ExecError, Result, SqlState};
+use crate::types::{Datum, Numeric, SqlType, TypeKind};
+
+/// Rows per batch the operators aim for.
+pub const BATCH_ROWS: usize = 2048;
+
+/// A validity bitmap, least significant bit first.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Bitmap {
+    words: Vec<u64>,
+    len: usize,
+}
+
+impl Bitmap {
+    /// `len` bits, all set.
+    pub fn all_set(len: usize) -> Bitmap {
+        let mut words = vec![u64::MAX; len.div_ceil(64)];
+        if !len.is_multiple_of(64)
+            && let Some(last) = words.last_mut()
+        {
+            *last = (1u64 << (len % 64)) - 1;
+        }
+        Bitmap { words, len }
+    }
+
+    /// `len` bits, all clear.
+    pub fn all_clear(len: usize) -> Bitmap {
+        Bitmap {
+            words: vec![0; len.div_ceil(64)],
+            len,
+        }
+    }
+
+    /// The number of bits.
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    /// Whether there are no bits.
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    /// Bit `i`.
+    #[inline]
+    pub fn get(&self, i: usize) -> bool {
+        debug_assert!(i < self.len);
+        (self.words[i / 64] >> (i % 64)) & 1 == 1
+    }
+
+    /// Sets bit `i` to `v`.
+    #[inline]
+    pub fn set(&mut self, i: usize, v: bool) {
+        debug_assert!(i < self.len);
+        let w = &mut self.words[i / 64];
+        let m = 1u64 << (i % 64);
+        if v {
+            *w |= m;
+        } else {
+            *w &= !m;
+        }
+    }
+
+    /// Appends a bit.
+    pub fn push(&mut self, v: bool) {
+        if self.len.is_multiple_of(64) {
+            self.words.push(0);
+        }
+        self.len += 1;
+        self.set(self.len - 1, v);
+    }
+
+    /// The words, the last one's unused high bits clear.
+    pub fn words(&self) -> &[u64] {
+        &self.words
+    }
+
+    /// Clears every bit clear in `other` (both the same length).
+    pub fn and_with(&mut self, other: &Bitmap) {
+        debug_assert_eq!(self.len, other.len);
+        for (a, b) in self.words.iter_mut().zip(&other.words) {
+            *a &= *b;
+        }
+    }
+
+    /// Whether every bit is set.
+    pub fn all(&self) -> bool {
+        self.count_ones() == self.len
+    }
+
+    /// The number of set bits.
+    pub fn count_ones(&self) -> usize {
+        self.words.iter().map(|w| w.count_ones() as usize).sum()
+    }
+
+    /// Empties it, keeping the allocation.
+    pub fn clear(&mut self) {
+        self.words.clear();
+        self.len = 0;
+    }
+}
+
+/// A column's values, by physical representation.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Values {
+    /// `boolean`, 0 or 1 per row.
+    Bool(Vec<u8>),
+    /// `smallint`.
+    I16(Vec<i16>),
+    /// `integer` and `date` (days since 2000-01-01).
+    I32(Vec<i32>),
+    /// `bigint` and `timestamp` (microseconds since 2000-01-01).
+    I64(Vec<i64>),
+    /// `double precision`.
+    F64(Vec<f64>),
+    /// `numeric`.
+    Numeric(Vec<Numeric>),
+    /// Strings: `len + 1` offsets into `data`.
+    Bytes {
+        /// Start of row `i` is `offsets[i]`, end `offsets[i + 1]`.
+        offsets: Vec<u32>,
+        /// The bytes, UTF-8 for strings.
+        data: Vec<u8>,
+    },
+}
+
+impl Values {
+    /// Empty values for a type, with room for `cap` rows.
+    pub fn with_capacity(ty: SqlType, cap: usize) -> Result<Values> {
+        Ok(match ty.kind {
+            TypeKind::Bool => Values::Bool(Vec::with_capacity(cap)),
+            TypeKind::Int2 => Values::I16(Vec::with_capacity(cap)),
+            TypeKind::Int4 | TypeKind::Date => Values::I32(Vec::with_capacity(cap)),
+            TypeKind::Int8 | TypeKind::Timestamp => Values::I64(Vec::with_capacity(cap)),
+            TypeKind::Float8 => Values::F64(Vec::with_capacity(cap)),
+            TypeKind::Numeric => Values::Numeric(Vec::with_capacity(cap)),
+            TypeKind::Text | TypeKind::Varchar => {
+                let mut offsets = Vec::with_capacity(cap + 1);
+                offsets.push(0);
+                Values::Bytes {
+                    offsets,
+                    data: Vec::new(),
+                }
+            }
+            _ => return Err(ExecError::unsupported(format!("type {ty}"))),
+        })
+    }
+
+    /// The number of rows.
+    pub fn len(&self) -> usize {
+        match self {
+            Values::Bool(v) => v.len(),
+            Values::I16(v) => v.len(),
+            Values::I32(v) => v.len(),
+            Values::I64(v) => v.len(),
+            Values::F64(v) => v.len(),
+            Values::Numeric(v) => v.len(),
+            Values::Bytes { offsets, .. } => offsets.len() - 1,
+        }
+    }
+
+    /// Whether there are no rows.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Row `i` of a byte column.
+    #[inline]
+    pub fn bytes(&self, i: usize) -> &[u8] {
+        match self {
+            Values::Bytes { offsets, data } => &data[offsets[i] as usize..offsets[i + 1] as usize],
+            _ => panic!("not a byte column"),
+        }
+    }
+
+    /// Empties it, keeping the allocations.
+    pub fn clear(&mut self) {
+        match self {
+            Values::Bool(v) => v.clear(),
+            Values::I16(v) => v.clear(),
+            Values::I32(v) => v.clear(),
+            Values::I64(v) => v.clear(),
+            Values::F64(v) => v.clear(),
+            Values::Numeric(v) => v.clear(),
+            Values::Bytes { offsets, data } => {
+                offsets.truncate(1);
+                data.clear();
+            }
+        }
+    }
+}
+
+/// A typed column.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Column {
+    /// Its type.
+    pub ty: SqlType,
+    /// Its values; a null row holds an arbitrary value.
+    pub values: Values,
+    /// Which rows are valid, or `None` when all are.
+    pub validity: Option<Bitmap>,
+}
+
+impl Column {
+    /// An empty column with room for `cap` rows.
+    pub fn with_capacity(ty: SqlType, cap: usize) -> Result<Column> {
+        Ok(Column {
+            ty,
+            values: Values::with_capacity(ty, cap)?,
+            validity: None,
+        })
+    }
+
+    /// The number of rows.
+    pub fn len(&self) -> usize {
+        self.values.len()
+    }
+
+    /// Whether there are no rows.
+    pub fn is_empty(&self) -> bool {
+        self.values.is_empty()
+    }
+
+    /// Whether row `i` is valid (not null).
+    #[inline]
+    pub fn is_valid(&self, i: usize) -> bool {
+        self.validity.as_ref().is_none_or(|v| v.get(i))
+    }
+
+    /// Row `i` as a value.
+    pub fn datum(&self, i: usize) -> Datum {
+        if !self.is_valid(i) {
+            return Datum::Null;
+        }
+        match (&self.values, self.ty.kind) {
+            (Values::Bool(v), _) => Datum::Bool(v[i] != 0),
+            (Values::I16(v), _) => Datum::Int2(v[i]),
+            (Values::I32(v), TypeKind::Date) => Datum::Date(v[i]),
+            (Values::I32(v), _) => Datum::Int4(v[i]),
+            (Values::I64(v), TypeKind::Timestamp) => Datum::Timestamp(v[i]),
+            (Values::I64(v), _) => Datum::Int8(v[i]),
+            (Values::F64(v), _) => Datum::Float8(v[i]),
+            (Values::Numeric(v), _) => Datum::Numeric(v[i]),
+            (Values::Bytes { .. }, _) => {
+                Datum::Text(String::from_utf8_lossy(self.values.bytes(i)).into())
+            }
+        }
+    }
+
+    /// Appends a value, which must fit the column's type.
+    pub fn push(&mut self, d: &Datum) -> Result<()> {
+        let n = self.len();
+        let valid = !d.is_null();
+        match (&mut self.values, d) {
+            (Values::Bool(v), Datum::Bool(b)) => v.push(u8::from(*b)),
+            (Values::I16(v), Datum::Int2(x)) => v.push(*x),
+            (Values::I32(v), Datum::Int4(x) | Datum::Date(x)) => v.push(*x),
+            (Values::I64(v), Datum::Int8(x) | Datum::Timestamp(x)) => v.push(*x),
+            (Values::F64(v), Datum::Float8(x)) => v.push(*x),
+            (Values::Numeric(v), Datum::Numeric(x)) => v.push(*x),
+            (Values::Bytes { offsets, data }, Datum::Text(s)) => {
+                data.extend_from_slice(s.as_bytes());
+                offsets.push(offset(data.len())?);
+            }
+            (values, Datum::Null) => push_default(values)?,
+            (_, d) => {
+                return Err(ExecError::new(
+                    SqlState::DatatypeMismatch,
+                    format!("{d:?} does not fit a column of type {}", self.ty),
+                ));
+            }
+        }
+        if !valid || self.validity.is_some() {
+            let bits = self.validity.get_or_insert_with(|| Bitmap::all_set(n));
+            bits.push(valid);
+        }
+        Ok(())
+    }
+
+    /// A column of these values.
+    pub fn from_datums(ty: SqlType, datums: &[Datum]) -> Result<Column> {
+        let mut c = Column::with_capacity(ty, datums.len())?;
+        for d in datums {
+            c.push(d)?;
+        }
+        Ok(c)
+    }
+
+    /// The rows at `sel`, in order, as a new column.
+    pub fn gather(&self, sel: &[u32]) -> Column {
+        let values = match &self.values {
+            Values::Bool(v) => Values::Bool(sel.iter().map(|&i| v[i as usize]).collect()),
+            Values::I16(v) => Values::I16(sel.iter().map(|&i| v[i as usize]).collect()),
+            Values::I32(v) => Values::I32(sel.iter().map(|&i| v[i as usize]).collect()),
+            Values::I64(v) => Values::I64(sel.iter().map(|&i| v[i as usize]).collect()),
+            Values::F64(v) => Values::F64(sel.iter().map(|&i| v[i as usize]).collect()),
+            Values::Numeric(v) => Values::Numeric(sel.iter().map(|&i| v[i as usize]).collect()),
+            Values::Bytes { .. } => {
+                let mut offsets = Vec::with_capacity(sel.len() + 1);
+                offsets.push(0u32);
+                let mut data = Vec::new();
+                for &i in sel {
+                    data.extend_from_slice(self.values.bytes(i as usize));
+                    offsets.push(data.len() as u32);
+                }
+                Values::Bytes { offsets, data }
+            }
+        };
+        let validity = self.validity.as_ref().and_then(|v| {
+            let mut out = Bitmap::all_clear(sel.len());
+            for (j, &i) in sel.iter().enumerate() {
+                out.set(j, v.get(i as usize));
+            }
+            (!out.all()).then_some(out)
+        });
+        Column {
+            ty: self.ty,
+            values,
+            validity,
+        }
+    }
+}
+
+/// An offset into a byte column's data, which stays under 4 GiB.
+pub(crate) fn offset(len: usize) -> Result<u32> {
+    u32::try_from(len)
+        .map_err(|_| ExecError::new(SqlState::OutOfMemory, "a batch's string data passed 4 GiB"))
+}
+
+fn push_default(values: &mut Values) -> Result<()> {
+    match values {
+        Values::Bool(v) => v.push(0),
+        Values::I16(v) => v.push(0),
+        Values::I32(v) => v.push(0),
+        Values::I64(v) => v.push(0),
+        Values::F64(v) => v.push(0.0),
+        Values::Numeric(v) => v.push(Numeric::from_i64(0)),
+        Values::Bytes { offsets, data } => offsets.push(offset(data.len())?),
+    }
+    Ok(())
+}
+
+/// Columns of equal length, and the live rows among them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Batch {
+    /// The columns.
+    pub columns: Vec<Column>,
+    /// Physical rows in every column.
+    pub len: usize,
+    /// Live rows, ascending; `None` means all `len`.
+    pub sel: Option<Vec<u32>>,
+}
+
+impl Batch {
+    /// A batch with every row live.
+    pub fn new(columns: Vec<Column>, len: usize) -> Batch {
+        debug_assert!(columns.iter().all(|c| c.len() == len));
+        Batch {
+            columns,
+            len,
+            sel: None,
+        }
+    }
+
+    /// The number of live rows.
+    pub fn rows(&self) -> usize {
+        self.sel.as_ref().map_or(self.len, Vec::len)
+    }
+
+    /// The live rows' physical indexes.
+    pub fn live(&self) -> Sel<'_> {
+        match &self.sel {
+            Some(s) => Sel::Some(s),
+            None => Sel::All(self.len),
+        }
+    }
+
+    /// The live rows only, as a batch without a selection.
+    pub fn compact(&self) -> Batch {
+        match &self.sel {
+            None => self.clone(),
+            Some(s) => Batch::new(self.columns.iter().map(|c| c.gather(s)).collect(), s.len()),
+        }
+    }
+
+    /// Live row `i` (counting live rows) as values.
+    pub fn row(&self, i: usize) -> Vec<Datum> {
+        let p = self.sel.as_ref().map_or(i, |s| s[i] as usize);
+        self.columns.iter().map(|c| c.datum(p)).collect()
+    }
+}
+
+/// A set of physical rows: all of the first `n`, or a list.
+#[derive(Clone, Copy, Debug)]
+pub enum Sel<'a> {
+    /// Rows `0..n`.
+    All(usize),
+    /// These rows, ascending.
+    Some(&'a [u32]),
+}
+
+impl Sel<'_> {
+    /// The number of rows.
+    pub fn len(&self) -> usize {
+        match self {
+            Sel::All(n) => *n,
+            Sel::Some(s) => s.len(),
+        }
+    }
+
+    /// Whether it holds no rows.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Calls `f` on each row index.
+    #[inline]
+    pub fn for_each(&self, mut f: impl FnMut(usize)) {
+        match self {
+            Sel::All(n) => (0..*n).for_each(f),
+            Sel::Some(s) => s.iter().for_each(|&i| f(i as usize)),
+        }
+    }
+
+    /// Whether `f` holds for any row.
+    #[inline]
+    pub fn any(&self, mut f: impl FnMut(usize) -> bool) -> bool {
+        match self {
+            Sel::All(n) => (0..*n).any(f),
+            Sel::Some(s) => s.iter().any(|&i| f(i as usize)),
+        }
+    }
+}
