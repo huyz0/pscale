@@ -211,10 +211,7 @@ impl Column {
             Values::Numeric(v) => v.capacity() * std::mem::size_of::<Numeric>(),
             Values::Bytes { offsets, data } => offsets.capacity() * 4 + data.capacity(),
         };
-        v + self
-            .validity
-            .as_ref()
-            .map_or(0, |b| b.len().div_ceil(64) * 8)
+        v + self.validity.as_ref().map_or(0, Bitmap::heap_bytes)
     }
 
     /// Grows the buffers so that `extend_from(src, sel)` allocates
@@ -252,15 +249,11 @@ impl Column {
             data_more = plan(data.len(), data.capacity(), add);
             data_bytes = data_more.saturating_sub(data.capacity() - data.len());
         }
-        // A bitmap word per 64 rows, doubled as a vector grows.
-        let bits = if self.validity.is_none() && src.validity.is_some() {
-            // The first null: a bitmap over every row kept so far.
-            2 * (len + rows).div_ceil(64) * 8 + 8
-        } else if self.validity.is_some() || src.validity.is_some() {
-            2 * (rows.div_ceil(64) + 1) * 8
-        } else {
-            0
-        };
+        // A bitmap once either side has one, as `extend_from` makes it.
+        let has_bits = self.validity.is_some() || src.validity.is_some();
+        let rows_now = self.len();
+        let bits = Bitmap::room_bytes(self.validity.as_ref(), rows_now, rows);
+        let bits = if has_bits { bits } else { 0 };
         before(more.saturating_sub(cap - len) * width + data_bytes + bits)?;
         // Exact: `plan` already doubles; `reserve` rounds small vectors up.
         match &mut self.values {
@@ -274,6 +267,9 @@ impl Column {
                 offsets.reserve_exact(more);
                 data.reserve_exact(data_more);
             }
+        }
+        if has_bits {
+            Bitmap::make_room(&mut self.validity, rows_now, rows);
         }
         Ok(())
     }

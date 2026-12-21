@@ -1,14 +1,15 @@
 //! A column's byte accounting against the heap it really takes, counted
 //! by a global allocator (AC-69): `gather_bytes` is what `gather`
 //! allocates, `heap_bytes` what a gathered column holds, and what
-//! `reserve_for` charges covers what it and the `extend_from` after it
-//! take, within its bitmap estimate.
+//! `reserve_for` charges is exactly what it and the `extend_from` after
+//! it take, bitmap included.
 
 use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use pscale_exec::batch::{Column, Sel};
+use pscale_exec::batch::Sel;
 use pscale_exec::testgen::{Rng, random_batch};
 
 /// Counts live heap bytes and every byte allocated.
@@ -17,25 +18,41 @@ struct Counting;
 static LIVE: AtomicUsize = AtomicUsize::new(0);
 static TAKEN: AtomicUsize = AtomicUsize::new(0);
 
+thread_local! {
+    /// Set while this thread measures: the harness's own threads allocate
+    /// too, and their bytes are not the column's.
+    static COUNTING: Cell<bool> = const { Cell::new(false) };
+}
+
+fn counting() -> bool {
+    COUNTING.with(Cell::get)
+}
+
 // SAFETY: every call forwards to `System` with the caller's layout; the
 // counters only observe.
 #[allow(unsafe_code)]
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, l: Layout) -> *mut u8 {
-        LIVE.fetch_add(l.size(), Ordering::Relaxed);
-        TAKEN.fetch_add(l.size(), Ordering::Relaxed);
+        if counting() {
+            LIVE.fetch_add(l.size(), Ordering::Relaxed);
+            TAKEN.fetch_add(l.size(), Ordering::Relaxed);
+        }
         // SAFETY: the caller's contract, passed on.
         unsafe { System.alloc(l) }
     }
     unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
-        LIVE.fetch_sub(l.size(), Ordering::Relaxed);
+        if counting() {
+            LIVE.fetch_sub(l.size(), Ordering::Relaxed);
+        }
         // SAFETY: the caller's contract, passed on.
         unsafe { System.dealloc(p, l) }
     }
     unsafe fn realloc(&self, p: *mut u8, l: Layout, new: usize) -> *mut u8 {
-        LIVE.fetch_add(new, Ordering::Relaxed);
-        LIVE.fetch_sub(l.size(), Ordering::Relaxed);
-        TAKEN.fetch_add(new.saturating_sub(l.size()), Ordering::Relaxed);
+        if counting() {
+            LIVE.fetch_add(new, Ordering::Relaxed);
+            LIVE.fetch_sub(l.size(), Ordering::Relaxed);
+            TAKEN.fetch_add(new.saturating_sub(l.size()), Ordering::Relaxed);
+        }
         // SAFETY: the caller's contract, passed on.
         unsafe { System.realloc(p, l, new) }
     }
@@ -44,23 +61,22 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static GLOBAL: Counting = Counting;
 
-/// The counters are process-wide: one test measures at a time.
+/// The counters are process-wide: one test measures at a time, and only
+/// its own thread counts.
 static SERIAL: Mutex<()> = Mutex::new(());
 
 /// `(live, taken)` change over `f`.
 fn measure<T>(f: impl FnOnce() -> T) -> (T, isize, usize) {
     let (live, taken) = (LIVE.load(Ordering::Relaxed), TAKEN.load(Ordering::Relaxed));
+    COUNTING.with(|c| c.set(true));
     let out = f();
+    COUNTING.with(|c| c.set(false));
     let live = LIVE.load(Ordering::Relaxed) as isize - live as isize;
     (out, live, TAKEN.load(Ordering::Relaxed) - taken)
 }
 
 fn selection(rng: &mut Rng, n: usize) -> Vec<u32> {
     (0..n as u32).filter(|_| !rng.chance(3)).collect()
-}
-
-fn nulls(c: &Column, sel: &[u32]) -> bool {
-    sel.iter().any(|&i| !c.is_valid(i as usize))
 }
 
 #[test]
@@ -111,20 +127,7 @@ fn reserve_for_charges_what_the_append_takes() {
             });
             r.unwrap();
             let live = live as usize;
-            let ty = src.ty;
-            assert!(charged >= live, "{ty}: charged {charged}, took {live}");
-            let all = |c: &Column| (0..c.len() as u32).collect::<Vec<_>>();
-            // A bitmap exists once either side has a null anywhere.
-            if !nulls(&d, &all(&d)) && !nulls(src, &all(src)) {
-                assert_eq!(charged, live, "{ty}: no nulls, so exactly");
-            } else {
-                // The bitmap is estimated: twice its words, plus one.
-                let words = (keep.len() + sel.len()).div_ceil(64) + 1;
-                assert!(
-                    charged <= live + 2 * words * 8 + 8,
-                    "{ty}: charged {charged}, took {live}"
-                );
-            }
+            assert_eq!(charged, live, "{}: charged exactly what it took", src.ty);
         }
     }
 }
