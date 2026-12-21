@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "ed15b6af94e6a9c872ea2f4aa7225b0751a37a3433b9d8d07614ed2c3d83a1c9", "cases": [
+{"server_version": 170012, "corpus_sha256": "a8823a0930df9bbc8721d3f28516e03a2f9ba5fc1dd262d2317fa823017a236b", "cases": [
 {"mode": "describe", "sql": "select nope from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
 {"mode": "describe", "sql": "select t.nope from t", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 8}},
 {"mode": "describe", "sql": "select a from nope", "error": {"code": "42P01", "message": "relation \"nope\" does not exist", "position": 15}},
@@ -326,5 +326,7 @@
 {"mode": "describe", "sql": "select 1 from t where $1::int4 + 1", "error": {"code": "42804", "message": "argument of WHERE must be type boolean, not type integer", "position": 23}},
 {"mode": "describe", "sql": "select 1 from t limit d", "error": {"code": "42804", "message": "argument of LIMIT must be type bigint, not type boolean", "position": 23}},
 {"mode": "describe", "sql": "insert into w (a) values (1, 2)", "error": {"code": "42601", "message": "INSERT has more expressions than target columns", "position": 30}},
-{"mode": "describe", "sql": "insert into w (a) select 1, 2", "error": {"code": "42601", "message": "INSERT has more expressions than target columns", "position": 29}}
+{"mode": "describe", "sql": "insert into w (a) select 1, 2", "error": {"code": "42601", "message": "INSERT has more expressions than target columns", "position": 29}},
+{"mode": "describe", "sql": "select rank(1)", "error": {"code": "42809", "message": "WITHIN GROUP is required for ordered-set aggregate rank", "position": 8}},
+{"mode": "describe", "sql": "select percent_rank(1, 2) from t", "error": {"code": "42809", "message": "WITHIN GROUP is required for ordered-set aggregate percent_rank", "position": 8}}
 ]}

@@ -663,3 +663,7 @@ select 1 from t limit d
 insert into w (a) values (1, 2)
 --# describe
 insert into w (a) select 1, 2
+--# describe
+select rank(1)
+--# describe
+select percent_rank(1, 2) from t
