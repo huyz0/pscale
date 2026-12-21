@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "2599631d8b58377b349b0f862f7fb4cb6fa31ae0647731382f3d7e57eb7293ea", "cases": [
+{"server_version": 170012, "corpus_sha256": "1cf0ef6fd10f8fa7471209e59b26683d0cecfb4ad69473c739416636d11c89e9", "cases": [
 {"mode": "describe", "sql": "select * from t", "describe": {"columns": [["a", 23, -1], ["b", 25, -1], ["c", 1700, 655366], ["d", 16, -1], ["e", 20, -1], ["f", 701, -1], ["g", 1043, 24], ["h", 1082, -1], ["i", 21, -1], ["j", 1114, -1], ["k", 1042, 9], ["r", 700, -1]], "params": []}},
 {"mode": "describe", "sql": "select a, b from t", "describe": {"columns": [["a", 23, -1], ["b", 25, -1]], "params": []}},
 {"mode": "describe", "sql": "select t.a, t.* from t", "describe": {"columns": [["a", 23, -1], ["a", 23, -1], ["b", 25, -1], ["c", 1700, 655366], ["d", 16, -1], ["e", 20, -1], ["f", 701, -1], ["g", 1043, 24], ["h", 1082, -1], ["i", 21, -1], ["j", 1114, -1], ["k", 1042, 9], ["r", 700, -1]], "params": []}},
@@ -391,5 +391,7 @@
 {"mode": "describe", "sql": "select public.t.a from public.t", "describe": {"columns": [["a", 23, -1]], "params": []}},
 {"mode": "describe", "sql": "update w set a = 1 returning public.w.a", "describe": {"columns": [["a", 23, -1]], "params": []}},
 {"mode": "describe", "sql": "update w x set a = 1 returning public.w.a", "error": {"code": "42P01", "message": "invalid reference to FROM-clause entry for table \"w\"", "position": 32, "hint": "Perhaps you meant to reference the table alias \"x\"."}},
-{"mode": "describe", "sql": "select nosuch.t.a from t", "error": {"code": "42P01", "message": "invalid reference to FROM-clause entry for table \"t\"", "position": 8, "detail": "There is an entry for table \"t\", but it cannot be referenced from this part of the query."}}
+{"mode": "describe", "sql": "select nosuch.t.a from t", "error": {"code": "42P01", "message": "invalid reference to FROM-clause entry for table \"t\"", "position": 8, "detail": "There is an entry for table \"t\", but it cannot be referenced from this part of the query."}},
+{"mode": "describe", "sql": "select '1'::t.a%type", "error": {"code": "3F000", "message": "schema \"t\" does not exist", "position": 13}},
+{"mode": "describe", "sql": "select '1'::v.s%type", "error": {"code": "3F000", "message": "schema \"v\" does not exist", "position": 13}}
 ]}

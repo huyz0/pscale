@@ -793,3 +793,7 @@ update w set a = 1 returning public.w.a
 update w x set a = 1 returning public.w.a
 --# describe
 select nosuch.t.a from t
+--# describe
+select '1'::t.a%type
+--# describe
+select '1'::v.s%type
