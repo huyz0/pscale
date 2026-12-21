@@ -55,14 +55,17 @@ proptest! {
     #![proptest_config(config(64))]
 
     /// AC-30: a set round-trips through its encoding, and `has_older_overlap` equals a brute
-    /// force over a finite key universe: some key inside the range and both clips lies in a
-    /// database an older SST holds. It is also sound: an older SST that really holds such a
-    /// key is always reported.
+    /// force over a finite key universe: the SST is newer than the folded commits, or some key
+    /// inside the range and both clips lies in a database another SST holds whose oldest version
+    /// is older than this one's newest (by timestamp, whatever the seq). It is also sound,
+    /// checked without that rule: an SST that really holds a version of one of this one's keys
+    /// older than this one's version, or an unfolded commit that could, is always reported.
     #[test]
     fn sets_round_trip_and_overlap_matches_brute_force(
         specs in proptest::collection::vec((rows_over(12, 4, 5, 4), tombs_over(2, 5), 0u8..3, key_range()), 1..5),
         range in key_range(),
         drop_ts in 1u64..40,
+        folded in 0u64..45,
     ) {
         let mut set = SstSet::default();
         for (i, (rows, tombs, level, clip)) in specs.iter().enumerate() {
@@ -76,36 +79,26 @@ proptest! {
         for i in 0..set.ssts.len() {
             let me = &set.ssts[i];
             let clip = |e: &SstEntry, k: &[u8]| e.clip.bounds().contains(k);
-            let older = |held: &dyn Fn(usize, &SstEntry, &Vec<u8>) -> bool| {
-                set.ssts.iter().enumerate().any(|(j, o)| {
-                    j != i && o.older_than(me) && universe.iter().any(|k| {
-                        held(j, o, k) && range.contains(k) && clip(me, k) && clip(o, k)
-                    })
+            let seen = |k: &[u8]| range.contains(k) && clip(me, k);
+            let in_dbs = set.ssts.iter().enumerate().any(|(j, o)| {
+                j != i && o.meta.min_ts < me.meta.max_ts && universe.iter().any(|k| {
+                    seen(k) && clip(o, k)
+                        && pscale_sst::bound::db_of(k).is_some_and(|d| o.meta.row(d).is_some())
                 })
-            };
-            let covered = |j: usize, k: &Vec<u8>| specs[j].1.iter().any(|t| t.covers(k));
-            let in_dbs = older(&|_, o, k| {
-                pscale_sst::bound::db_of(k).is_some_and(|d| o.meta.row(d).is_some())
             });
-            let really = older(&|j, _, k| specs[j].0.iter().any(|r| &r.0 == k) || covered(j, k));
-            let got = set.has_older_overlap(i, &range);
-            prop_assert_eq!(got, in_dbs, "sst {}", i);
-            prop_assert!(got || !really, "sst {} misses a real older key", i);
+            let got = set.has_older_overlap(i, &range, folded);
+            prop_assert_eq!(got, me.meta.max_ts > folded || in_dbs, "sst {}", i);
+            // Soundness from the rows themselves: a version of a key `me` holds, older than
+            // `me`'s, in another SST; or room for an unfolded commit below one of `me`'s.
+            let older_row = specs[i].0.iter().any(|(k, t, ..)| {
+                seen(k) && specs.iter().enumerate().any(|(j, (rows, ..))| {
+                    j != i && clip(&set.ssts[j], k) && rows.iter().any(|r| &r.0 == k && r.1 < *t)
+                })
+            });
+            let unfolded_room = specs[i].0.iter().any(|(_, t, ..)| *t > folded.saturating_add(1));
+            prop_assert!(got || !(older_row || unfolded_room), "sst {} misses an older version", i);
         }
     }
-}
-
-/// AC-30: older-than follows levels and L0 order.
-#[test]
-fn levels_and_l0_order_decide_age() {
-    let m = sst(&[(key(DB, b"a"), 1, Kind::Put, vec![])], &[]);
-    let e = |level, seq| entry(level, seq, &KeyRange::all(), m.clone());
-    assert!(e(0, 1).older_than(&e(0, 2)) && !e(0, 2).older_than(&e(0, 1)));
-    assert!(e(1, 9).older_than(&e(0, 1)) && e(2, 0).older_than(&e(1, 0)));
-    assert!(
-        !e(1, 0).older_than(&e(1, 1)),
-        "one level below L0 holds no older data for itself"
-    );
 }
 
 /// AC-30: the set refuses over 64 heat hints and over 2 MiB, and refuses damaged bytes.

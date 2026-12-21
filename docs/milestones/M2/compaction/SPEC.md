@@ -90,6 +90,10 @@ Design: [storage format](../../../design/storage-format.md) §2 and §3,
   Postgres 17's `VACUUM FULL` of the same rows with half of them dead, the table with its
   primary key (OQ-54; ≥ 1×, goal 2×; the number without the index and `compact/merge`'s
   ratio recorded too), with a profile of the job in the PR.
+- AC-116: Zone-map skips by timestamps: with the newer versions in an L0 SST of
+  lower seq than the older ones, predicate scans equal the model at every snapshot (seen red
+  with skips decided by seq); `has_older_overlap` equals a brute force over timestamps and the
+  fold's closed timestamp, and reports every SST that really holds an older version.
 
 ## Test plan
 
@@ -131,5 +135,5 @@ adds ~94 KiB of `memset` per zstd miss: measured in AC-115.
 M2.100 this spec, OQ-54 and the TLA+ model (AC-112). M2.101 zstd in managed scratch (AC-100,
 AC-101, the zstd half of AC-115). M2.102 `pscale-fold` compaction, `SstSet::replace`, the
 block cursor (AC-102 to AC-111, AC-114). M2.104 the zone-map
-skip by timestamps (OQ-54), its own change: amends this spec with its criterion first. M2.103 the Postgres oracle, benchmarks, profile and
+skip by timestamps (OQ-54, AC-116), its own change. M2.103 the Postgres oracle, benchmarks, profile and
 mutation testing (AC-104, AC-113, AC-115).
