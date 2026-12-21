@@ -31,9 +31,7 @@ pub(crate) fn rel(r: &Rel, out: &mut BTreeSet<ColId>) {
             });
             return;
         }
-        for e in n.exprs() {
-            expr(e, out);
-        }
+        n.each_expr(|e| expr(e, out));
     });
 }
 

@@ -80,18 +80,20 @@ pub(crate) fn figure_colname(n: &Node) -> (&str, u8) {
 pub(crate) fn same(a: &Expr, b: &Expr) -> bool {
     fn strip(e: &Expr) -> Expr {
         let mut e = e.clone();
-        fn go(e: &mut Expr) {
-            if let Expr::Const { slot, .. } = e {
-                *slot = None;
-            }
-            for c in e.children_mut() {
-                go(c);
-            }
-        }
-        go(&mut e);
+        super::dml::strip_slots(&mut e);
         e
     }
     strip(a) == strip(b)
+}
+
+/// Every slot `e` holds, outside subqueries (whose literals `same` compares as well).
+fn slots_of(e: &Expr, out: &mut Vec<u32>) {
+    if let Expr::Const { slot: Some(l), .. } = e {
+        out.push(*l);
+    }
+    for c in e.children() {
+        slots_of(c, out);
+    }
 }
 
 fn ival(n: &Node) -> Option<i32> {
@@ -105,6 +107,18 @@ fn ival(n: &Node) -> Option<i32> {
 }
 
 impl Binder<'_> {
+    /// [`same`], pinning the literals of both when they match: the statement's meaning now
+    /// rests on their values being equal, so a cached plan must not take other values for them.
+    pub(crate) fn same(&self, a: &Expr, b: &Expr) -> bool {
+        let m = same(a, b);
+        if m && a != b {
+            let mut p = self.pinned.borrow_mut();
+            slots_of(a, &mut p);
+            slots_of(b, &mut p);
+        }
+        m
+    }
+
     /// `transformTargetList`, with `*` expanded.
     pub(crate) fn target_list(&mut self, list: &[Node]) -> SqlResult<Vec<Target>> {
         let mut out = Vec::with_capacity(list.len());
@@ -223,7 +237,7 @@ impl Binder<'_> {
             for (i, t) in targets.iter().enumerate().filter(|(_, t)| !t.junk) {
                 if t.name == name {
                     match found {
-                        Some(f) if !same(&targets[f].expr, &t.expr) => {
+                        Some(f) if !self.same(&targets[f].expr, &t.expr) => {
                             return Err(self.err_at(
                                 SqlState::AMBIGUOUS_COLUMN,
                                 format!("{what} \"{name}\" is ambiguous"),
@@ -252,7 +266,7 @@ impl Binder<'_> {
         }
         let e = self.expr(n)?;
         let e = self.resolve_unknown_as_text(e);
-        if let Some(i) = targets.iter().position(|t| same(&t.expr, &e)) {
+        if let Some(i) = targets.iter().position(|t| self.same(&t.expr, &e)) {
             return Ok(i);
         }
         targets.push(Target {

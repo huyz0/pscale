@@ -11,6 +11,7 @@ mod dml;
 mod expr;
 mod from;
 mod missing;
+mod names;
 mod ops;
 mod select;
 mod target;
@@ -24,6 +25,7 @@ use crate::catalog::{Catalog, TableDef};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ColId, Expr, Rel};
 use crate::types::{SqlType, UNKNOWN, type_name};
+pub use names::Names;
 use std::sync::Arc;
 
 /// Session settings that change how a statement binds.
@@ -235,7 +237,7 @@ pub(crate) struct Binder<'a> {
     /// The clause being bound, for the aggregate rules.
     pub clause: Clause,
     /// Names for messages: `(relation, column)` per column id.
-    pub names: Vec<(String, String)>,
+    pub names: Names,
     /// Nesting depth of expressions, against the stack.
     pub depth: u32,
     /// A refusal held until the statement is fully analysed, so that an error Postgres raises
@@ -244,6 +246,8 @@ pub(crate) struct Binder<'a> {
     /// Where each window function call bound so far starts, in the order they finished, so
     /// an expression can tell whether it holds one and where (`locate_windowfunc`).
     pub window_calls: Vec<i32>,
+    /// Slots whose literals a decision compared ([`Binder::same`]): bound as plain constants.
+    pub pinned: std::cell::RefCell<Vec<u32>>,
 }
 
 /// The deepest expression nesting bound before `54001`. Postgres's analyser, on its default
@@ -272,10 +276,11 @@ pub fn bind(
             .collect(),
         scopes: Vec::new(),
         clause: Clause::Other,
-        names: Vec::new(),
+        names: Names::default(),
         depth: 0,
         pending: None,
         window_calls: Vec::new(),
+        pinned: std::cell::RefCell::default(),
     };
     let node = raw
         .stmt
@@ -295,6 +300,11 @@ pub fn bind(
     let params = b.finish_params()?;
     if let Some(e) = b.pending {
         return Err(e);
+    }
+    let mut stmt = stmt;
+    let pinned = b.pinned.into_inner();
+    if !pinned.is_empty() {
+        crate::plan::generic::for_each_expr(&mut stmt, &mut |e| dml::unslot(e, &pinned));
     }
     Ok(Bound {
         stmt,
@@ -341,7 +351,7 @@ impl Binder<'_> {
     pub fn new_col(&mut self, rel: &str, name: &str) -> ColId {
         let id = self.next_col;
         self.next_col += 1;
-        self.names.push((rel.to_string(), name.to_string()));
+        self.names.push(rel, name);
         id
     }
 
