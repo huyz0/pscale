@@ -1,0 +1,17 @@
+[package]
+name = "pscale-exec"
+version = "0.1.0"
+description = "The vectorized executor: physical plans, Arrow-shaped batches, expression kernels and operators"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
+
+[package.metadata.pscale]
+cold = "types-only so far: the plan, expression and type definitions; kernels and operators land with benches/ in the next change"
+
+[lints]
+workspace = true

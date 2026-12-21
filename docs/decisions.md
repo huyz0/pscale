@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -63,6 +63,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-49 | The cache's managed pages: one arena mapped, locked and marked non-dumpable at start, handed out as runs of whole pages (best fit, a locked mapping of its own when none fits); decoded blocks reach readers as `Bytes` owned by their pages, zeroed by the last clone; revocation by generation per database, checked under the RAM shard lock at insert; `O_DIRECT` through aligned bounce buffers |
 | OQ-50 | The txlog's own mechanics: the config record holds the joint configuration while a change runs and recovery counts survivors in its outgoing set; recovery needs max(3, n − ⌊n/2⌋) promises and starts after `txlog.recovery_timeout` (10 s) without a quorum; the log store pads each flush to 4 KiB under `O_DIRECT` and never rewrites a synced block; TLA+ trace validation moves to M3, M2 checks the model's invariants on every simulator event |
 | OQ-52 | SQL front of the executor: `pg_query` 6.2.1 (Postgres 17's grammar) behind `pscale-sql` only; binding with Postgres's resolution rules over tables generated from Postgres 17's catalogs; a cost-based planner (Postgres's default selectivities, dynamic programming to 8 relations, greedy beyond) lowering into `pscale-exec`'s plan types; a two-level plan cache (exact text, then literals normalised to slots with pinned literals) keyed by database, catalog version, settings and role |
+| OQ-53 | The executor: pull-based operators over Arrow-shaped batches of 2,048 rows with a selection vector; plan, expression and type definitions live in `pscale-exec` and the planner lowers to them; Postgres 17 is the oracle (recorded fixtures checked in, re-run against Postgres by a script; differential fuzzing); own open-addressing hash tables with a fixed seed; memory reserved from a per-query budget, `53200` past it; numeric as `i128` with Postgres's scale rules until a full numeric |
 
 ## Detail
 
@@ -1491,3 +1492,48 @@ FR-W5, NFR-L7 and OQ-40.
 **Reopen if:** a miss costs more than Postgres's parse, analyse and plan after the AST is read
 from libpg_query's C tree directly; any oracle difference traced to a normalised-cache hit; a
 12-relation join plans in more than 5 ms; Postgres 18's grammar becomes the oracle (FR-W6).
+
+### OQ-53: the executor's shape
+
+**Asked by Huy (2026-12-21):** build the batch, SIMD executor, with an oracle against Postgres and
+benchmarks, profiles and optimisation before calling it done.
+
+**Decision**
+- **Pull-based, one batch per call.** Each operator's `next()` returns a batch of up to 2,048 rows
+  with an optional selection vector of `u32` row indices. Filters narrow the selection instead of
+  copying; a pipeline breaker (aggregate, sort, join build) compacts. Morsel parallelism across
+  cores comes later and needs no change to the operators: a morsel is a scan range.
+- **Arrow-shaped columns.** Fixed-width values in one buffer, a validity bitmap (bit set = valid),
+  variable-length values as `n + 1` `u32` offsets plus bytes. The wire track encodes `DataRow`
+  from the same buffers, and a later columnar replica can share the layout.
+- **The plan interface lives in `pscale-exec`.** `pscale-sql` lowers to `PhysicalPlan` and depends
+  on `pscale-exec`; the reverse would pull libpg_query's C code into the executor. Types carry the
+  Postgres OID and typmod, so describe needs no second table.
+- **Postgres is the oracle, recorded.** Oracle queries and their Postgres 17 results are checked in,
+  so `cargo test` needs no Postgres; `pg-oracle.sh --check` (added with the oracle) re-runs them on Postgres 17,
+  which proves the fixtures came from it. A fuzzer compares random queries live.
+- **Hash tables are ours:** open addressing with linear probing on a fixed-seed hash, hashes
+  computed per batch into a column. std's `HashMap` is refused by the determinism check and costs
+  a hasher call and a probe per row through one entry API.
+- **Bounded memory.** Every growth of a hash table, sort buffer or join build reserves from a
+  per-query `MemoryBudget` (fed later by the per-database budget, OQ-4) first and fails with
+  `53200` past it. Spill to NVMe is later.
+- **Numeric** is an `i128` with a per-value scale, enough for `sum` and `avg` over integers with
+  Postgres's result scale; a value past 38 digits, or a non-finite value (`NaN`, `±Infinity`, which
+  Postgres's numeric has since 14), fails with `22003`. A full arbitrary-precision
+  numeric replaces it with FR-T1.
+- **TLA+ does not apply:** the executor has no protocol, replication or concurrency of its own.
+  The scalar twin of every kernel, the recorded oracle and the fuzzer are its proof.
+
+**Evidence**
+- DuckDB and Velox run vectorized pull or push pipelines over ~2,048-value vectors with selection
+  vectors; Postgres evaluates one tuple at a time with an interpreted or JIT-compiled expression
+  `[mem]`. The comparison is measured in M3 (AC-72), not assumed.
+- Arrow's layout is what Polars, DataFusion and Velox share, and what the wire thread asked for, so
+  `DataRow` encoding reads the buffers directly `[design]`.
+- Postgres's `select_div_scale` gives `avg` at least 16 significant digits and the inputs' scales;
+  reproducing it is a few lines over `i128` `[mem]`, checked by the oracle.
+
+**Reopen if:** an operator in the M3 suite stays below 1× Postgres after profiling (then its
+design, not the target); the wire or SQL track needs a layout this one cannot give without a copy;
+or a TPC-H query in M6 needs numeric past 38 digits.

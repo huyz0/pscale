@@ -1,0 +1,258 @@
+//! The physical plan: the tree `pscale-sql`'s planner lowers a statement to.
+//!
+//! Expressions in a node refer to its input's columns by ordinal. A scan's
+//! filter refers to the table's columns, before its projection. A join's
+//! output is the left input's columns then the right's (the left's alone
+//! for semi and anti joins), and its key and residual expressions refer to
+//! that concatenation.
+
+mod schema;
+
+use crate::expr::{AggExpr, Expr};
+use crate::types::{Field, Schema};
+
+/// A table's identity and columns, as the catalog resolved them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TableRef {
+    /// The table's id in its database's catalog.
+    pub id: u64,
+    /// Its name, for errors and `EXPLAIN`.
+    pub name: String,
+    /// Every column, in attribute order.
+    pub columns: Vec<Field>,
+    /// The primary key's columns, by ordinal in `columns`.
+    pub primary_key: Vec<usize>,
+}
+
+/// A secondary or primary index of a table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IndexRef {
+    /// The index's id in the catalog.
+    pub id: u64,
+    /// Its name.
+    pub name: String,
+    /// The indexed columns, by ordinal in the table.
+    pub columns: Vec<usize>,
+    /// Whether it is unique.
+    pub unique: bool,
+}
+
+/// One end of an index range: a key prefix and whether it is included.
+#[derive(Clone, Debug, PartialEq)]
+pub struct KeyBound {
+    /// Values for a prefix of the index's columns.
+    pub values: Vec<Expr>,
+    /// Whether keys equal to the prefix are in the range.
+    pub inclusive: bool,
+}
+
+/// A join's kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum JoinKind {
+    /// Rows that match.
+    Inner,
+    /// Every left row; the right's columns null where nothing matched.
+    Left,
+    /// Left rows with at least one match (`EXISTS`, `IN`); left columns only.
+    Semi,
+    /// Left rows with no match (`NOT EXISTS`); left columns only.
+    Anti,
+}
+
+/// One `ORDER BY` key.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SortKey {
+    /// The value sorted on.
+    pub expr: Expr,
+    /// `DESC`.
+    pub descending: bool,
+    /// `NULLS FIRST`; Postgres's default is nulls last for `ASC`, first for `DESC`.
+    pub nulls_first: bool,
+}
+
+impl SortKey {
+    /// `expr ASC` with Postgres's default `NULLS LAST`.
+    pub fn asc(expr: Expr) -> SortKey {
+        SortKey {
+            expr,
+            descending: false,
+            nulls_first: false,
+        }
+    }
+
+    /// `expr DESC` with Postgres's default `NULLS FIRST`.
+    pub fn desc(expr: Expr) -> SortKey {
+        SortKey {
+            expr,
+            descending: true,
+            nulls_first: true,
+        }
+    }
+}
+
+/// A plan node.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum PhysicalPlan {
+    /// Literal rows (`VALUES`, or a `SELECT` with no `FROM` as one row).
+    Values {
+        /// The output columns.
+        schema: Schema,
+        /// Rows of expressions over no input.
+        rows: Vec<Vec<Expr>>,
+    },
+    /// Every visible row of a table at the statement's snapshot.
+    SeqScan {
+        /// The table.
+        table: TableRef,
+        /// The columns produced, by ordinal in the table.
+        projection: Vec<usize>,
+        /// Rows kept, over the table's columns.
+        filter: Option<Expr>,
+    },
+    /// The rows of an index range.
+    IndexScan {
+        /// The table.
+        table: TableRef,
+        /// The index.
+        index: IndexRef,
+        /// The low end, or unbounded.
+        lo: Option<KeyBound>,
+        /// The high end, or unbounded.
+        hi: Option<KeyBound>,
+        /// The columns produced, by ordinal in the table.
+        projection: Vec<usize>,
+        /// Rows kept, over the table's columns.
+        filter: Option<Expr>,
+    },
+    /// At most one row, by its whole primary key.
+    PkGet {
+        /// The table.
+        table: TableRef,
+        /// One value per primary-key column.
+        key: Vec<Expr>,
+        /// The columns produced, by ordinal in the table.
+        projection: Vec<usize>,
+        /// Kept only if true, over the table's columns.
+        filter: Option<Expr>,
+    },
+    /// Rows where the predicate is true.
+    Filter {
+        /// The input.
+        input: Box<PhysicalPlan>,
+        /// The predicate.
+        predicate: Expr,
+    },
+    /// Computed columns.
+    Project {
+        /// The input.
+        input: Box<PhysicalPlan>,
+        /// One expression per output column, with its name.
+        exprs: Vec<(Expr, String)>,
+    },
+    /// Groups and aggregates: output is the group columns then the
+    /// aggregates. No group keys is a plain aggregate: one row, even over
+    /// no input. No aggregates is `DISTINCT`.
+    HashAggregate {
+        /// The input.
+        input: Box<PhysicalPlan>,
+        /// Group keys with their names.
+        group_by: Vec<(Expr, String)>,
+        /// Aggregates with their names.
+        aggs: Vec<(AggExpr, String)>,
+    },
+    /// Rows in key order.
+    Sort {
+        /// The input.
+        input: Box<PhysicalPlan>,
+        /// Keys, most significant first.
+        keys: Vec<SortKey>,
+    },
+    /// `OFFSET` then `LIMIT`.
+    Limit {
+        /// The input.
+        input: Box<PhysicalPlan>,
+        /// Rows kept, or all; an `int8` expression without columns.
+        limit: Option<Expr>,
+        /// Rows skipped first; an `int8` expression without columns.
+        offset: Option<Expr>,
+    },
+    /// An equi-join: the right side is built into a hash table.
+    HashJoin {
+        /// The probe side.
+        left: Box<PhysicalPlan>,
+        /// The build side.
+        right: Box<PhysicalPlan>,
+        /// The kind.
+        kind: JoinKind,
+        /// Key pairs `(left expr, right expr)`, each over its own side; null never matches.
+        keys: Vec<(Expr, Expr)>,
+        /// Further condition over both sides' columns.
+        residual: Option<Expr>,
+    },
+    /// Any join condition, by trying every pair.
+    NestedLoopJoin {
+        /// The outer side.
+        left: Box<PhysicalPlan>,
+        /// The inner side, rescanned.
+        right: Box<PhysicalPlan>,
+        /// The kind.
+        kind: JoinKind,
+        /// The condition over both sides' columns, or a cross join.
+        predicate: Option<Expr>,
+    },
+    /// `INSERT`: the source yields the values of `columns`, in order.
+    Insert {
+        /// The table.
+        table: TableRef,
+        /// The columns written, by ordinal; the others take their defaults.
+        columns: Vec<usize>,
+        /// The rows.
+        source: Box<PhysicalPlan>,
+        /// `RETURNING`, over the table's columns as inserted.
+        returning: Vec<(Expr, String)>,
+    },
+    /// `UPDATE`: the source yields whole rows of the table, as read.
+    Update {
+        /// The table.
+        table: TableRef,
+        /// `(column, value)`: each value over the source's columns.
+        assignments: Vec<(usize, Expr)>,
+        /// The rows to change.
+        source: Box<PhysicalPlan>,
+        /// `RETURNING`, over the table's columns as updated.
+        returning: Vec<(Expr, String)>,
+    },
+    /// `DELETE`: the source yields whole rows of the table, as read.
+    Delete {
+        /// The table.
+        table: TableRef,
+        /// The rows to delete.
+        source: Box<PhysicalPlan>,
+        /// `RETURNING`, over the table's columns as deleted.
+        returning: Vec<(Expr, String)>,
+    },
+}
+
+/// One value computed once at execution start, before any row is read, in
+/// order: an uncorrelated scalar subquery, or an expression over parameters
+/// and constants that Postgres folds at plan time (so its error, such as
+/// `22012` from `$1 / 0`, is raised even over an empty table).
+#[derive(Clone, Debug, PartialEq)]
+pub enum InitValue {
+    /// An expression over no columns; it may read earlier init values.
+    Expr(Expr),
+    /// A plan of one column: its single row's value, null for no row,
+    /// `21000` for more than one.
+    Subquery(Box<PhysicalPlan>),
+}
+
+/// A statement's plan: init values, then the tree that reads them through
+/// [`Expr::InitRef`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Query {
+    /// Values computed first, in order.
+    pub init: Vec<InitValue>,
+    /// The plan.
+    pub root: PhysicalPlan,
+}

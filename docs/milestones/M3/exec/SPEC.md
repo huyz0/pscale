@@ -1,0 +1,130 @@
+# M3 part: the vectorized executor
+
+Part of [M3](../SPEC.md); owns AC-60..89.
+
+## Serves
+
+NFR-L7 (expression evaluation, scans, filters, aggregates, sort and hash join at ≥ 1× Postgres 17
+per core, goal 2×), OQ-40 (batches, SIMD, no per-row allocation, `unsafe` where measured), FR-Q1
+(the operators a `SELECT` lowers to), FR-T1 (type OIDs and text output for the executed types),
+FR-Q8 (`ORDER BY` under the `C` collation; ICU is later), NFR-C4 (differential testing against
+Postgres), OQ-4 (bounded memory per query), decided as OQ-53.
+
+## Delta
+
+New crate `pscale-exec` (layer 6, [architecture](../../../architecture.md) §4.1). It depends on
+`pscale-bucket` and `pscale-clock` only: not on Raft, the txlog, the wire or the SQL crates.
+- **Plan interface** (`plan`, `expr`, `types`): the physical plan the SQL track's planner lowers
+  to (`pscale-sql` depends on `pscale-exec`, never the reverse). Every node reports its output
+  schema; every type its Postgres OID and typmod. Variants exist for the whole CRUD subset; those
+  not executed yet fail with `0A000` when the executor builds the plan, never at run time.
+- **Batches** (`batch`): Arrow-shaped columns, about 2,048 rows, a validity bitmap, `u32` offsets
+  plus bytes for variable-length values, and a selection vector; the wire track encodes `DataRow`
+  from them without a copy.
+- **Row values** (`row`): the byte layout of a table row's value in the KV store, decoded straight
+  into columns. Keys stay the catalog's.
+- **Kernels and operators:** vectorized expressions with Postgres's three-valued logic and error
+  codes; scan of the memtable at a snapshot timestamp, filter, project, hash aggregate (plain,
+  grouped, `DISTINCT`, `FILTER`), sort and top-N, limit and offset, hash join (inner, left, semi,
+  anti), nested-loop join, values. Pull-based: `next()` returns one batch.
+- **Memory:** hash tables, sort buffers and join builds reserve from a per-query `MemoryBudget`
+  before growing and fail with `53200` past it (no spill yet).
+- Not here: index scans and point gets (need the catalog's key layout), DML execution, SST scans,
+  parallel morsels across cores, spill to NVMe, ICU collations, numeric beyond 38 digits, window
+  functions. No TLA+ model: the executor is a deterministic single-threaded computation with no
+  protocol or replicated state; the differential oracle and property twins carry its proof.
+
+## Acceptance criteria
+
+- AC-60: Every `SqlType` reports Postgres 17's type OID, `typlen` and typmod rules (`varchar(n)`,
+  `numeric(p,s)`); every plan node's `schema()` gives its output types and nullability, with
+  Postgres 17's aggregate and operator result types.
+- AC-76: Building an executable operator tree from a plan with a node, expression or type the
+  executor does not run yet fails with `0A000` before any row is read.
+- AC-61: Row values round-trip: encode then decode into columns equals the input for random rows
+  of every executed type with nulls (proptest); a truncated or corrupt value is an error, never a
+  panic.
+- AC-62: Each expression kernel, vectorized over random batches with nulls and a random
+  selection vector, equals a row-at-a-time scalar evaluator of the same `Expr` (the twin), for
+  every operator and executed type: comparison, arithmetic, boolean (three-valued), `IS [NOT]
+  NULL`, `IS [NOT] DISTINCT FROM`, `CASE`, `IN` lists, `COALESCE`, `NULLIF`, casts and the
+  scalar functions.
+- AC-63: Errors as Postgres: integer overflow in `+ - * /`, unary minus and `abs` is `22003`;
+  division or modulo by zero `22012`; an invalid cast `22P02` or `22003`; an error is raised only
+  for rows the expression reaches (a row removed by the selection, or by an earlier `AND` arm
+  that is false, never raises).
+- AC-64: Oracle: at least 80 queries over seeded tables with nulls, duplicates, negative zero,
+  NaN and infinities: scans, filters, projections, every aggregate (`count`, `sum`, `avg`, `min`,
+  `max`, `bool_and`, `bool_or`, `DISTINCT`, `FILTER`), grouping on nullable keys, sorts (ASC,
+  DESC, NULLS FIRST/LAST, multi-key, `C` text), limit and offset, joins of each kind with null
+  keys. Results are recorded from Postgres 17 by `pg-oracle.sh`, a script added with the oracle; the executor's output,
+  rendered in Postgres's text format, equals them exactly (in order where `ORDER BY` fixes it, as
+  a multiset otherwise), result types included (`sum(int4)` is `int8`, `avg(int8)` is `numeric`
+  with Postgres's scale).
+- AC-65: `pg-oracle.sh --check` (added with the oracle) re-runs every oracle query on Postgres 17 and finds the
+  recorded results unchanged.
+- AC-66: Differential fuzzing: 10,000 random queries (random filters, projections, groupings,
+  sorts and joins over random tables) run on Postgres 17 and the executor with 0 unexplained
+  differences.
+- AC-67: Hash tables (aggregate and join) equal a `BTreeMap` model under random keys of every
+  executed type, nulls, collisions forced by a weak hash, and growth past several resizes.
+- AC-68: Sort equals a stable reference sort under Postgres's comparator (NaN above every number,
+  `-0 = 0`, nulls by `NULLS FIRST/LAST`); top-N equals a full sort then limit.
+- AC-69: A query whose hash table, sort buffer or join build passes its `MemoryBudget` fails with
+  `53200`, and the budget reads 0 after the operator is dropped; a query within it never fails.
+- AC-70: No per-row heap allocation: a scan, filter, project, grouped aggregate pipeline over
+  10⁶ rows of fixed-width columns makes at most 2 allocations per batch after warm-up (a counting
+  allocator in the test).
+- AC-71: Every `unsafe` or SIMD kernel has a safe twin it equals on random input (proptest), runs
+  under Miri for its module's tests, and is listed in `scripts/unsafe-files.txt` with its gain.
+- AC-72: The operator suite (below) runs on the executor and on Postgres 17 on the same machine,
+  one core each; every query is ≥ 1× Postgres's speed, and the ratio for each is reported.
+- AC-73: Each benchmark in the suite has a profile (`perf`) whose top frames are recorded in
+  VERIFIED.md with what was changed because of it.
+- AC-74: `pscale-exec` holds the 95% line floor in the gate.
+- AC-75: `cargo mutants` over `pscale-exec` leaves no surviving mutant that is not listed in
+  VERIFIED.md with why it is equivalent.
+
+## Test plan
+
+AC-60, AC-61: unit tests and proptests, written before the types, failing on a wrong OID or a
+lost null. AC-62, AC-63: the scalar evaluator is written first and is the oracle for every
+kernel; a planted wrong null rule or a skipped overflow check fails it. AC-64, AC-65: oracle
+fixtures under `crates/exec/tests/oracle/`, run by `cargo test` without Postgres; the script
+proves they came from Postgres 17. AC-66: an `#[ignore]` test that needs `PSCALE_PG17`, run by
+the script. AC-67, AC-68: model tests. AC-69, AC-70: tiny budgets and a counting allocator.
+AC-72, AC-73: `exec-vs-pg.sh` (added with the comparison) and `cargo bench -p pscale-exec`.
+
+## Request budget
+
+None: the executor makes no object-store request. Its scan reads the memtable in memory.
+
+## Performance budget
+
+The operator suite, 10⁶ rows (`t(id int8, k int4, g int4 with 1,000 groups, v float8, s text)`,
+about 10% nulls), warm, one core; Postgres with `max_parallel_workers_per_gather = 0`, the better of
+JIT on and off, timed by `EXPLAIN ANALYZE` execution time; the executor from the memtable at a
+snapshot, rows decoded on the way. Bench names in `benches/ops.rs`: `ops/scan_count`,
+`ops/filter_sum`, `ops/group_by_1k`, `ops/group_by_100k`, `ops/sort_1m`, `ops/top_100`,
+`ops/hash_join`, `ops/distinct`. Each ≥ 1× Postgres (AC-72), goal 2×. Kernels in `benches/kernels.rs`
+report ns per value and allocations per batch: 0 per value.
+
+## Risks
+
+- Float sums depend on order: Postgres adds in heap order, the executor in key order. The oracle
+  uses values whose sums are exact; the fuzzer compares floats to 1e-12 relative.
+- `avg` and `sum(int8)` return `numeric`; an `i128` numeric with Postgres's scale rule covers
+  the subset; a result past 38 digits fails with `22003` where Postgres would succeed (a known,
+  tested difference until a full numeric lands).
+- `numeric` has no `NaN` or `±Infinity` yet (Postgres has them since 14): a cast of a
+  non-finite `float8` to `numeric` fails with `22003`, a tested difference until the full numeric.
+- Cloud-host timings vary up to 40% (SST track); every number is provisional, run at least three
+  times, and reported with its spread.
+
+## Tasks
+
+M3.60 this spec, the plan, expression and type definitions (AC-60). M3.61 batches, row values,
+the scalar evaluator and expression kernels (AC-61 to AC-63). M3.62 operators, hash tables,
+sort, memory budget, the oracle and its script (AC-64, AC-65, AC-67 to AC-70, AC-76). M3.63 the
+fuzzer (AC-66). M3.64 the Postgres comparison, profiles and optimisation (AC-71 to AC-73).
+M3.65 coverage and mutation sweep, VERIFIED.md (AC-74, AC-75).

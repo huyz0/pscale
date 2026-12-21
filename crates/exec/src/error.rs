@@ -1,0 +1,103 @@
+//! Executor errors, each with the SQLSTATE Postgres raises for it.
+
+use std::fmt;
+
+/// A Postgres SQLSTATE the executor raises.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum SqlState {
+    /// `0A000`: a feature this executor does not run yet.
+    FeatureNotSupported,
+    /// `21000`: a scalar subquery returned more than one row.
+    CardinalityViolation,
+    /// `22003`: a value out of its type's range (integer overflow).
+    NumericValueOutOfRange,
+    /// `22012`: division or modulo by zero.
+    DivisionByZero,
+    /// `22P02`: text that does not parse as the target type.
+    InvalidTextRepresentation,
+    /// `22001`: a string longer than its `varchar(n)` or `char(n)`.
+    StringDataRightTruncation,
+    /// `22008`: a date or timestamp out of range.
+    DatetimeFieldOverflow,
+    /// `2201W`: a negative `LIMIT`.
+    InvalidRowCountInLimitClause,
+    /// `2201X`: a negative `OFFSET`.
+    InvalidRowCountInResultOffsetClause,
+    /// `42601`: a subquery used as an expression has more than one column.
+    SyntaxError,
+    /// `42804`: an expression whose type does not fit where it is used.
+    DatatypeMismatch,
+    /// `42883`: no operator or function for these argument types.
+    UndefinedFunction,
+    /// `42703`: a column reference past the input's columns.
+    UndefinedColumn,
+    /// `42P02`: a `$n` parameter that was not supplied.
+    UndefinedParameter,
+    /// `53200`: the query's memory budget is spent.
+    OutOfMemory,
+    /// `XX001`: stored bytes that do not decode.
+    DataCorrupted,
+}
+
+impl SqlState {
+    /// The five-character code.
+    pub fn code(self) -> &'static str {
+        match self {
+            SqlState::FeatureNotSupported => "0A000",
+            SqlState::CardinalityViolation => "21000",
+            SqlState::NumericValueOutOfRange => "22003",
+            SqlState::DivisionByZero => "22012",
+            SqlState::InvalidTextRepresentation => "22P02",
+            SqlState::StringDataRightTruncation => "22001",
+            SqlState::DatetimeFieldOverflow => "22008",
+            SqlState::InvalidRowCountInLimitClause => "2201W",
+            SqlState::InvalidRowCountInResultOffsetClause => "2201X",
+            SqlState::SyntaxError => "42601",
+            SqlState::DatatypeMismatch => "42804",
+            SqlState::UndefinedFunction => "42883",
+            SqlState::UndefinedColumn => "42703",
+            SqlState::UndefinedParameter => "42P02",
+            SqlState::OutOfMemory => "53200",
+            SqlState::DataCorrupted => "XX001",
+        }
+    }
+}
+
+/// An error with its SQLSTATE and Postgres's message text where there is one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExecError {
+    /// The SQLSTATE.
+    pub state: SqlState,
+    /// The primary message.
+    pub message: String,
+}
+
+impl ExecError {
+    /// An error.
+    pub fn new(state: SqlState, message: impl Into<String>) -> ExecError {
+        ExecError {
+            state,
+            message: message.into(),
+        }
+    }
+
+    /// `0A000` naming what is not supported.
+    pub fn unsupported(what: impl fmt::Display) -> ExecError {
+        ExecError::new(
+            SqlState::FeatureNotSupported,
+            format!("{what} is not supported yet"),
+        )
+    }
+}
+
+impl fmt::Display for ExecError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {}", self.state.code(), self.message)
+    }
+}
+
+impl std::error::Error for ExecError {}
+
+/// The executor's result.
+pub type Result<T, E = ExecError> = std::result::Result<T, E>;
