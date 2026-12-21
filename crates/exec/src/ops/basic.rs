@@ -251,38 +251,30 @@ fn set(out: &mut Batch, k: usize, c: Column) {
 /// is true.
 pub struct Filter<'q> {
     input: BoxedOp<'q>,
-    predicate: Expr,
+    /// The conjuncts that read columns, tested on each row.
+    predicate: Option<Expr>,
+    /// The conjuncts over no column, evaluated once before the input.
+    gate: Option<Expr>,
+    /// Whether the gate held, once evaluated.
+    open: Option<bool>,
     sel: Vec<u32>,
     pending: Option<ExecError>,
-    /// For a predicate over no column: unknown until the first call, then
-    /// whether it held.
-    gate: Gate,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Gate {
-    /// The predicate reads columns: test each row.
-    Rows,
-    /// Over no column, not yet evaluated.
-    Unknown,
-    Open,
-    Shut,
 }
 
 impl<'q> Filter<'q> {
-    /// Rows of `input` where `predicate` is true. A predicate over no
-    /// column is evaluated once, before the input is read, as Postgres's
-    /// gating `Result` evaluates a pseudoconstant qual: its error is
+    /// Rows of `input` where `predicate` is true. Its conjuncts over no
+    /// column are evaluated once, before the input is read, as Postgres's
+    /// gating `Result` evaluates pseudoconstant quals: their error is
     /// raised even over an empty input, and a false one reads nothing.
     pub fn new(input: BoxedOp<'q>, predicate: Expr) -> Filter<'q> {
-        let mut columns = false;
-        predicate.visit(&mut |e| columns |= matches!(e, Expr::Column(_)));
+        let (gate, predicate) = super::gate::split(predicate);
         Filter {
             input,
             predicate,
+            gate,
+            open: None,
             sel: Vec::new(),
             pending: None,
-            gate: if columns { Gate::Rows } else { Gate::Unknown },
         }
     }
 }
@@ -296,20 +288,25 @@ impl<'q> Operator<'q> for Filter<'q> {
         if let Some(e) = self.pending.take() {
             return Err(e);
         }
-        if self.gate == Gate::Unknown {
-            let held = eval_row(&self.predicate, &[], &cx.env)? == Datum::Bool(true);
-            self.gate = if held { Gate::Open } else { Gate::Shut };
+        if let Some(g) = &self.gate {
+            let open = match self.open {
+                Some(open) => open,
+                None => *self
+                    .open
+                    .insert(eval_row(g, &[], &cx.env)? == Datum::Bool(true)),
+            };
+            if !open {
+                return Ok(false);
+            }
         }
-        match self.gate {
-            Gate::Shut => return Ok(false),
-            Gate::Open => return self.input.next(cx, out),
-            _ => {}
-        }
+        let Some(predicate) = &self.predicate else {
+            return self.input.next(cx, out);
+        };
         if !self.input.next(cx, out)? {
             return Ok(false);
         }
         filter_or_defer(
-            &self.predicate,
+            predicate,
             out,
             out.live(),
             &cx.env,

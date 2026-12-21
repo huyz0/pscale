@@ -8,6 +8,7 @@
 
 mod agg;
 mod basic;
+mod gate;
 mod limit;
 mod order;
 mod prefix;
@@ -150,12 +151,23 @@ fn build_node<'q>(plan: &PhysicalPlan, budget: &MemoryBudget) -> Result<BoxedOp<
             table,
             projection,
             filter,
-        } => Box::new(SeqScan::new(
-            table.clone(),
-            projection.clone(),
-            filter.clone(),
-            schema,
-        )),
+        } => {
+            // A pushed-down qual over no column gates the scan, as above.
+            let (gate, filter) = match filter.clone().map(gate::split) {
+                Some((gate, rows)) => (gate, rows),
+                None => (None, None),
+            };
+            let scan = Box::new(SeqScan::new(
+                table.clone(),
+                projection.clone(),
+                filter,
+                schema,
+            ));
+            match gate {
+                Some(g) => Box::new(Filter::new(scan, g)),
+                None => scan,
+            }
+        }
         PhysicalPlan::Filter { input, predicate } => {
             Box::new(Filter::new(build_node(input, budget)?, predicate.clone()))
         }

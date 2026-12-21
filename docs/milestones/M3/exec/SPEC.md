@@ -115,12 +115,14 @@ New crate `pscale-exec` (layer 6, [architecture](../../../architecture.md) §4.1
   past 38 digits (OQ-53). Postgres's `aggregates` regression file follows once the regress harness
   plans `GROUP BY`.
 - AC-81: `run_query` computes a query's init values as Postgres runs initplans: an expression
-  before the first row (its error raised over an empty input, as Postgres folds it), a scalar
-  subquery the first time a row reads it and never again, so a `CASE` arm no row takes, an `AND` or
-  `OR` decided by an earlier argument, a batch with no live row and an empty input never run it nor
-  raise its `21000`. A `Filter` whose predicate reads no column is evaluated once before its input,
-  as Postgres's gating `Result` evaluates a pseudoconstant qual. Postgres 17's answers over the same
-  tables are tests (`src/tests/query.rs`), each seen red with its rule removed.
+  before the first row (its error raised over an empty input, as Postgres folds it; one reading a
+  subquery forces it, which the planner never emits), a scalar subquery the first time a row reads
+  it and never again, its value or its error kept and its bytes charged to the budget, so a `CASE`
+  arm no row takes, an `AND` or `OR` decided by an earlier argument, a batch with no live row and an
+  empty input never run it nor raise its `21000`. The conjuncts of a `Filter` or scan predicate that
+  read no column are evaluated once before the input, as Postgres's gating `Result` evaluates
+  pseudoconstant quals. A subquery's plan reads only earlier init values. Postgres 17's answers over
+  the same tables are tests (`src/tests/query.rs`), each seen red with its rule removed.
 
 ## Test plan
 

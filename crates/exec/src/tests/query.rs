@@ -252,3 +252,90 @@ fn an_init_expression_runs_before_the_first_row() {
         SqlState::DatatypeMismatch
     );
 }
+
+#[test]
+fn a_failing_subquery_runs_once() {
+    // select a from t where a = (select z from u): 21000, one run although
+    // the batch is probed for its first failing row
+    let (r, scans) = run(U, filter(scan(T), a().binary(BinaryOp::Eq, sub())));
+    assert_eq!(refused(r), SqlState::CardinalityViolation);
+    assert_eq!(scans, 1);
+}
+
+#[test]
+fn pseudoconstant_conjuncts_gate_before_the_rest() {
+    // select a from t where 100 / (a - 1) = 1 and (select z from o) = 1:
+    // no rows and no 22012, as Postgres tests the gate first
+    let p = Expr::And(vec![
+        int(100)
+            .binary(BinaryOp::Div, a().binary(BinaryOp::Sub, int(1)))
+            .binary(BinaryOp::Eq, int(1)),
+        sub().binary(BinaryOp::Eq, int(1)),
+    ]);
+    let (r, _) = run(O, filter(scan(T), p.clone()));
+    assert_eq!(r.unwrap(), ints(&[]));
+    // the same pushed into the scan
+    let pushed = |p: Expr| PhysicalPlan::SeqScan {
+        table: tab(T, "t"),
+        projection: vec![0],
+        filter: Some(p),
+    };
+    let (r, _) = run(O, pushed(p));
+    assert_eq!(r.unwrap(), ints(&[]));
+    // with the gate open the rest is tested on each row
+    let p = Expr::And(vec![
+        sub().binary(BinaryOp::Eq, int(7)),
+        a().binary(BinaryOp::Gt, int(1)),
+    ]);
+    let (r, _) = run(O, pushed(p));
+    assert_eq!(r.unwrap(), ints(&[Some(2), Some(200)]));
+    // select a from e where (select z from u) = 1, pushed into the scan
+    let (r, _) = run(U, {
+        let mut s = pushed(sub().binary(BinaryOp::Eq, int(1)));
+        if let PhysicalPlan::SeqScan { table, .. } = &mut s {
+            *table = tab(E, "e");
+        }
+        s
+    });
+    assert_eq!(refused(r), SqlState::CardinalityViolation);
+}
+
+#[test]
+fn a_subquery_reads_only_earlier_init_values() {
+    let src = source();
+    let budget = MemoryBudget::new(1 << 20);
+    let itself = Query {
+        init: vec![InitValue::Subquery(Box::new(project(scan(O), sub())))],
+        root: project(scan(T), sub()),
+    };
+    assert_eq!(
+        run_query(&itself, &budget, Env::default(), &src)
+            .unwrap_err()
+            .state,
+        SqlState::DatatypeMismatch
+    );
+}
+
+#[test]
+fn a_kept_subquery_value_is_charged_to_the_budget() {
+    let src = source();
+    let text = || PhysicalPlan::Values {
+        schema: vec![Field::new("s", SqlType::TEXT, true)],
+        rows: vec![vec![Expr::lit(Datum::Text("x".repeat(100_000).into()))]],
+    };
+    let q = Query {
+        init: vec![InitValue::Subquery(Box::new(text()))],
+        root: project(
+            scan(T),
+            Expr::InitRef {
+                index: 0,
+                ty: SqlType::TEXT,
+            }
+            .binary(BinaryOp::Concat, Expr::lit(Datum::Text("".into()))),
+        ),
+    };
+    let r = run_query(&q, &MemoryBudget::new(64 * 1024), Env::default(), &src);
+    assert_eq!(refused(r), SqlState::OutOfMemory);
+    let r = run_query(&q, &MemoryBudget::new(4 << 20), Env::default(), &src);
+    assert_eq!(r.unwrap().len(), 3);
+}

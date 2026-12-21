@@ -1,0 +1,31 @@
+//! Pseudoconstant quals: the conjuncts of a `WHERE` that read no column,
+//! which Postgres moves into a gating `Result` evaluated once before its
+//! input (`create_gating_plan`).
+
+use crate::expr::Expr;
+
+fn reads_columns(e: &Expr) -> bool {
+    let mut columns = false;
+    e.visit(&mut |x| columns |= matches!(x, Expr::Column(_)));
+    columns
+}
+
+fn and(mut args: Vec<Expr>) -> Option<Expr> {
+    match args.len() {
+        0 => None,
+        1 => args.pop(),
+        _ => Some(Expr::And(args)),
+    }
+}
+
+/// Splits `predicate` into the conjuncts over no column (the gate) and
+/// the rest, each in its original order.
+pub(super) fn split(predicate: Expr) -> (Option<Expr>, Option<Expr>) {
+    let args = match predicate {
+        Expr::And(args) => args,
+        e if reads_columns(&e) => return (None, Some(e)),
+        e => return (Some(e), None),
+    };
+    let (rows, gate): (Vec<Expr>, Vec<Expr>) = args.into_iter().partition(reads_columns);
+    (and(gate), and(rows))
+}

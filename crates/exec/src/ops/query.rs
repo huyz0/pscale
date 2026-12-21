@@ -4,20 +4,23 @@
 //! so a `CASE` arm, an `AND` decided earlier or an empty input never runs
 //! it (and never raises its `21000`).
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 
 use super::{Context, TableSource, build};
 use crate::batch::Batch;
 use crate::error::{ExecError, Result, SqlState};
-use crate::memory::MemoryBudget;
+use crate::memory::{MemoryBudget, Reservation};
 use crate::plan::{InitValue, Query};
 use crate::scalar::eval::{Env, Init, LazyValues, eval_row};
 use crate::types::Datum;
 
-/// The init values of one run, each computed once.
+/// The init values of one run, each computed once: its value or its
+/// error, so a failing subquery is not run again by a later read.
 struct Lazy<'q> {
     init: &'q [InitValue],
-    values: Vec<OnceCell<Datum>>,
+    values: Vec<OnceCell<Result<Datum>>>,
+    /// The kept values' heap bytes.
+    held: RefCell<Reservation>,
     env: Env<'q>,
     source: &'q dyn TableSource,
     budget: &'q MemoryBudget,
@@ -59,14 +62,25 @@ impl Lazy<'_> {
 impl LazyValues for Lazy<'_> {
     fn get(&self, index: usize) -> Result<Datum> {
         if let Some(v) = self.values[index].get() {
-            return Ok(v.clone());
+            return v.clone();
         }
-        let v = self.compute(index)?;
-        Ok(self.values[index].get_or_init(|| v).clone())
+        let v = self.compute(index).and_then(|d| {
+            self.held.borrow_mut().grow(heap_bytes(&d))?;
+            Ok(d)
+        });
+        self.values[index].get_or_init(|| v).clone()
     }
 
     fn ready(&self, index: usize) -> bool {
-        self.values[index].get().is_some()
+        matches!(self.values[index].get(), Some(Ok(_)))
+    }
+}
+
+fn heap_bytes(d: &Datum) -> usize {
+    match d {
+        Datum::Text(s) => s.len(),
+        Datum::Bytea(b) => b.len(),
+        _ => 0,
     }
 }
 
@@ -85,6 +99,7 @@ pub fn run_query(
         env,
         source,
         budget,
+        held: RefCell::new(budget.reservation()),
     };
     for (i, v) in q.init.iter().enumerate() {
         if matches!(v, InitValue::Expr(_)) {
