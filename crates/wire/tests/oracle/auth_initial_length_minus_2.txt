@@ -1,0 +1,5 @@
+> StartupMessage 3.0 user=postgres database=postgres
+< AuthenticationSASL SCRAM-SHA-256
+> SASLInitialResponse SCRAM-SHA-256 length -2
+< ErrorResponse S=FATAL | C=08P01 | M=insufficient data left in message
+< (closed)

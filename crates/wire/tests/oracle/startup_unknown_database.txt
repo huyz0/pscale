@@ -1,0 +1,7 @@
+> StartupMessage 3.0 user=postgres database=nope
+< AuthenticationSASL SCRAM-SHA-256
+< AuthenticationSASLContinue
+< AuthenticationSASLFinal
+< AuthenticationOk
+< ErrorResponse S=FATAL | C=3D000 | M=database "nope" does not exist
+< (closed)

@@ -1,0 +1,80 @@
+> StartupMessage 3.0 user=postgres database=postgres
+< AuthenticationSASL SCRAM-SHA-256
+< AuthenticationSASLContinue
+< AuthenticationSASLFinal
+< AuthenticationOk
+< ParameterStatus in_hot_standby=off
+< ParameterStatus integer_datetimes=on
+< ParameterStatus TimeZone=Etc/UTC
+< ParameterStatus IntervalStyle=postgres
+< ParameterStatus is_superuser=on
+< ParameterStatus application_name=
+< ParameterStatus default_transaction_read_only=off
+< ParameterStatus scram_iterations=4096
+< ParameterStatus DateStyle=ISO, MDY
+< ParameterStatus standard_conforming_strings=on
+< ParameterStatus session_authorization=postgres
+< ParameterStatus client_encoding=UTF8
+< ParameterStatus server_version=17.9
+< ParameterStatus server_encoding=UTF8
+< BackendKeyData
+< ReadyForQuery I
+> Parse "" "SELECT generate_series(1,5) AS n" []
+> Bind "" "" formats=[] params=[] results=[]
+> Execute "" 2
+> Execute "" 2
+> Execute "" 2
+> Execute "" 2
+> Sync
+< ParseComplete
+< BindComplete
+< DataRow ["1"]
+< DataRow ["2"]
+< PortalSuspended
+< DataRow ["3"]
+< DataRow ["4"]
+< PortalSuspended
+< DataRow ["5"]
+< CommandComplete SELECT 1
+< CommandComplete SELECT 0
+< ReadyForQuery I
+> Parse "" "SELECT generate_series(1,2) AS n" []
+> Bind "" "" formats=[] params=[] results=[]
+> Execute "" 2
+> Execute "" 2
+> Sync
+< ParseComplete
+< BindComplete
+< DataRow ["1"]
+< DataRow ["2"]
+< PortalSuspended
+< CommandComplete SELECT 0
+< ReadyForQuery I
+> Parse "g" "SELECT generate_series(1,3) AS n" []
+> Bind "p" "g" formats=[] params=[] results=[]
+> Sync
+> Execute "p" 1
+> Sync
+< ParseComplete
+< BindComplete
+< ReadyForQuery I
+< ErrorResponse S=ERROR | C=34000 | M=portal "p" does not exist
+< ReadyForQuery I
+> Query "BEGIN"
+< CommandComplete BEGIN
+< ReadyForQuery T
+> Bind "p" "g" formats=[] params=[] results=[]
+> Execute "p" 1
+> Sync
+> Execute "p" 1
+> Sync
+> Query "COMMIT"
+< BindComplete
+< DataRow ["1"]
+< PortalSuspended
+< ReadyForQuery T
+< DataRow ["2"]
+< PortalSuspended
+< ReadyForQuery T
+< CommandComplete COMMIT
+< ReadyForQuery I

@@ -1,0 +1,78 @@
+> StartupMessage 3.0 user=postgres database=postgres
+< AuthenticationSASL SCRAM-SHA-256
+< AuthenticationSASLContinue
+< AuthenticationSASLFinal
+< AuthenticationOk
+< ParameterStatus in_hot_standby=off
+< ParameterStatus integer_datetimes=on
+< ParameterStatus TimeZone=Etc/UTC
+< ParameterStatus IntervalStyle=postgres
+< ParameterStatus is_superuser=on
+< ParameterStatus application_name=
+< ParameterStatus default_transaction_read_only=off
+< ParameterStatus scram_iterations=4096
+< ParameterStatus DateStyle=ISO, MDY
+< ParameterStatus standard_conforming_strings=on
+< ParameterStatus session_authorization=postgres
+< ParameterStatus client_encoding=UTF8
+< ParameterStatus server_version=17.9
+< ParameterStatus server_encoding=UTF8
+< BackendKeyData
+< ReadyForQuery I
+> Query "drop table if exists ppln_uniqviol;create table ppln_uniqviol(id bigint primary key, idata bigint)"
+< NoticeResponse S=NOTICE | C=00000 | M=table "ppln_uniqviol" does not exist, skipping
+< CommandComplete DROP TABLE
+< CommandComplete CREATE TABLE
+< ReadyForQuery I
+> Query "begin"
+< CommandComplete BEGIN
+< ReadyForQuery T
+> Parse "insertion" "insert into ppln_uniqviol values ($1, $2) returning id" [20, 20]
+> Sync
+< ParseComplete
+< ReadyForQuery T
+> Bind "" "insertion" formats=[] params=[Some([49]), Some([52, 50])] results=[]
+> Execute "" 0
+> Bind "" "insertion" formats=[] params=[Some([50]), Some([52, 50])] results=[]
+> Execute "" 0
+> Bind "" "insertion" formats=[] params=[Some([49]), Some([52, 50])] results=[]
+> Execute "" 0
+> Bind "" "insertion" formats=[] params=[Some([51]), Some([52, 50])] results=[]
+> Execute "" 0
+> Sync
+< BindComplete
+< DataRow ["1"]
+< CommandComplete INSERT 0 1
+< BindComplete
+< DataRow ["2"]
+< CommandComplete INSERT 0 1
+< BindComplete
+< ErrorResponse S=ERROR | C=23505 | M=duplicate key value violates unique constraint "ppln_uniqviol_pkey" | D=Key (id)=(1) already exists. | s=public | t=ppln_uniqviol | n=ppln_uniqviol_pkey
+< ReadyForQuery E
+> Query "SELECT 1"
+< ErrorResponse S=ERROR | C=25P02 | M=current transaction is aborted, commands ignored until end of transaction block
+< ReadyForQuery E
+> Query "rollback"
+< CommandComplete ROLLBACK
+< ReadyForQuery I
+> Query "SELECT id FROM ppln_uniqviol"
+< RowDescription [id:rel:1:20:8:-1:0]
+< CommandComplete SELECT 0
+< ReadyForQuery I
+> Query "commit"
+< NoticeResponse S=WARNING | C=25P01 | M=there is no transaction in progress
+< CommandComplete COMMIT
+< ReadyForQuery I
+> Query "begin"
+< CommandComplete BEGIN
+< ReadyForQuery T
+> Query "begin"
+< NoticeResponse S=WARNING | C=25001 | M=there is already a transaction in progress
+< CommandComplete BEGIN
+< ReadyForQuery T
+> Query "commit"
+< CommandComplete COMMIT
+< ReadyForQuery I
+> Query "drop table if exists ppln_uniqviol"
+< CommandComplete DROP TABLE
+< ReadyForQuery I

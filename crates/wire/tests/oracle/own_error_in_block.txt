@@ -1,0 +1,44 @@
+> StartupMessage 3.0 user=postgres database=postgres
+< AuthenticationSASL SCRAM-SHA-256
+< AuthenticationSASLContinue
+< AuthenticationSASLFinal
+< AuthenticationOk
+< ParameterStatus in_hot_standby=off
+< ParameterStatus integer_datetimes=on
+< ParameterStatus TimeZone=Etc/UTC
+< ParameterStatus IntervalStyle=postgres
+< ParameterStatus is_superuser=on
+< ParameterStatus application_name=
+< ParameterStatus default_transaction_read_only=off
+< ParameterStatus scram_iterations=4096
+< ParameterStatus DateStyle=ISO, MDY
+< ParameterStatus standard_conforming_strings=on
+< ParameterStatus session_authorization=postgres
+< ParameterStatus client_encoding=UTF8
+< ParameterStatus server_version=17.9
+< ParameterStatus server_encoding=UTF8
+< BackendKeyData
+< ReadyForQuery I
+> Query "BEGIN"
+< CommandComplete BEGIN
+< ReadyForQuery T
+> Describe P "nope"
+> Sync
+< ErrorResponse S=ERROR | C=34000 | M=portal "nope" does not exist
+< ReadyForQuery E
+> Query "SELECT 1"
+< ErrorResponse S=ERROR | C=25P02 | M=current transaction is aborted, commands ignored until end of transaction block
+< ReadyForQuery E
+> Query "ROLLBACK"
+< CommandComplete ROLLBACK
+< ReadyForQuery I
+> Query "BEGIN"
+< CommandComplete BEGIN
+< ReadyForQuery T
+> Bind "" "nope" formats=[] params=[] results=[]
+> Sync
+< ErrorResponse S=ERROR | C=26000 | M=prepared statement "nope" does not exist
+< ReadyForQuery E
+> Query "ROLLBACK"
+< CommandComplete ROLLBACK
+< ReadyForQuery I

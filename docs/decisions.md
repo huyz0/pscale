@@ -62,6 +62,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-48 | BYOK in v1: every SST section sealed under its own database's key with a module-generated GCM nonce (format v2, partitions cut per database, a clear MAC'd directory of ids only; OQ-21 compares a plaintext digest); decoded sections only in the cache's mlocked managed pages, decoded once per miss; NVMe holds sealed bytes through `O_DIRECT`; `revoke(db_id)` zeroizes the database's unpinned pages at once and pinned ones at their last guard; folds exclude a revoked database |
 | OQ-49 | The cache's managed pages: one arena mapped, locked and marked non-dumpable at start, handed out as runs of whole pages (best fit, a locked mapping of its own when none fits); decoded blocks reach readers as `Bytes` owned by their pages, zeroed by the last clone; revocation by generation per database, checked under the RAM shard lock at insert; `O_DIRECT` through aligned bounce buffers |
 | OQ-50 | The txlog's own mechanics: the config record holds the joint configuration while a change runs and recovery counts survivors in its outgoing set; recovery needs max(3, n − ⌊n/2⌋) promises and starts after `txlog.recovery_timeout` (10 s) without a quorum; the log store pads each flush to 4 KiB under `O_DIRECT` and never rewrites a synced block; TLA+ trace validation moves to M3, M2 checks the model's invariants on every simulator event |
+| OQ-51 | The wire front end: `pscale-wire` ports `pgprox-proto`'s decoders rather than depending on the pgprox repository; a sans-I/O `Connection` over the `Service` and `Session` traits (wire owns statement and portal maps, error recovery and pipelining; the engine owns SQL, parameters, results and transaction status); Arrow-shaped batches encoded straight to `DataRow`; Postgres 17 is the oracle through recorded transcripts re-checked live by script; one message is at most `max_message_bytes` (64 MiB, then a silent close as Postgres does past 1 GB) |
 | OQ-52 | SQL front of the executor: `pg_query` 6.2.1 (Postgres 17's grammar) behind `pscale-sql` only; binding with Postgres's resolution rules over tables generated from Postgres 17's catalogs; a cost-based planner (Postgres's default selectivities, dynamic programming to 8 relations, greedy beyond) lowering into `pscale-exec`'s plan types; a two-level plan cache (exact text, then literals normalised to slots with pinned literals) keyed by database, catalog version, settings and role |
 | OQ-53 | The executor: pull-based operators over Arrow-shaped batches of 2,048 rows with a selection vector; plan, expression and type definitions live in `pscale-exec` and the planner lowers to them; Postgres 17 is the oracle (recorded fixtures checked in, re-run against Postgres by a script; differential fuzzing); own open-addressing hash tables with a fixed seed; memory reserved from a per-query budget, `53200` past it; numeric as `i128` with Postgres's scale rules until a full numeric |
 | OQ-54 | Compaction rules: a version is dropped only when a newer version or tombstone at or below the job's horizon shadows it; a delete or range tombstone at or below the horizon only in a bottom job, one whose inputs are every SST touching its range; the horizon is ≤ the GC horizon and never passes an unfolded commit, and commits at or below it are refused; the manifest edit replaces inputs in the current set and fails if one is gone; outputs are zstd, cut at database prefixes, decoded on a static context in managed scratch |
@@ -1428,6 +1429,83 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
 **Reopen if:** padding exceeds 25% of log bytes written under the M3 benchmark mix (then a
 ping-pong tail block); recovery after AZ+1 measures above 30 s p99 in M7; or M3's trace
 validation finds a simulator trace the model forbids.
+
+### OQ-51: the wire protocol front end
+
+M3's wire part (OQ-24 named `pgprox-proto` as the codec) needed four calls. Serves FR-W1,
+NFR-S3, NFR-L7.
+
+**Evidence**
+- `pgprox-proto` is a proxy's codec: it decodes the frontend messages a pooler must rewrite and
+  treats the rest, `DataRow` above all, as opaque frames; it encodes few backend messages
+  (`crates/pgprox-proto/src/lib.rs`, "never parse `DataRow`") `[code]`. A server must decode
+  every frontend message and encode every backend message, and its hot path is the encoding
+  `pgprox-proto` never does. Depending on the pgprox workspace would also bring `pgprox-core`
+  and its lints, toolchain and dependency set into pscale's `Cargo.lock`, where `check-rust.py`
+  holds the crypto and determinism rules `[code]`.
+- Postgres keeps prepared statements and portals per backend, discards input after an error
+  until `Sync`, and reports transaction status in `ReadyForQuery` (protocol documentation,
+  "Extended Query" and "Message Flow") `[doc]`. The first three are protocol state; the last is
+  the transaction manager's, which in pscale lives with the executor on the group leader (OQ-23).
+- A differential test needs Postgres at hand; CI and cloud sessions have no Docker. Postgres
+  17.9 server binaries are on Maven Central (zonky.io embedded-postgres), and a recorded
+  transcript replays with no server at all `[run]`.
+- Postgres accepts a single message up to 1 GB (`PQ_LARGE_MESSAGE_LIMIT`) and 10,000 bytes for
+  the small types (`PQ_SMALL_MESSAGE_LIMIT`, `src/include/libpq/libpq.h`); past either it logs
+  `invalid message length` and closes with no reply (`pq_getmessage`) `[src]`. At 100,000
+  connections a node (NFR-S3) a 1 GB bound per connection is unbounded in practice; the bounded
+  memory principle wants a reservation before the body is read.
+
+**Decision**
+- **Port, do not depend:** `pscale-wire` takes `pgprox-proto`'s frame and field decoders as
+  source, credited in the crate README, and adds the server side.
+- **Split:** a sans-I/O `Connection` (bytes in, bytes out) drives the engine through the
+  `Service` and `Session` traits. The wire owns startup, authentication, statement and portal
+  maps, error recovery, pipelining and `ReadyForQuery`; the engine owns parsing, planning,
+  parameter decoding, execution, results and the transaction status the wire reports.
+- **Results:** the engine hands Arrow-shaped column batches (the executor's layout), encoded
+  straight to `DataRow` bytes, so no row object exists between executor and socket.
+- **Oracle:** conversations recorded from Postgres 17 as normalised transcripts (backend key,
+  error file, line and routine removed) live beside the tests and replay with no server;
+  `scripts/wire-oracle.sh` re-records them against a live Postgres 17 and fails on drift.
+- **Message bound:** `max_message_bytes`, 64 MiB by default; a longer declared length closes the
+  connection with no reply, as Postgres does past 1 GB, before the body is buffered; the
+  small-message limit is Postgres's 10,000 bytes.
+- **Node budget:** a message longer than the 8 KiB idle buffer reserves its length, less that
+  buffer, from one `MemoryBudget` the listener's connections share (1 GiB by default) before the
+  buffer grows, and grows it to that length exactly; it gives the bytes back once the buffer is
+  idle again or the connection ends. A reservation the budget cannot cover is refused with
+  FATAL `53200` "out of memory" and the connection closes, so at 100,000 connections large
+  messages hold at most the budget, not 64 MiB each. Output is written whenever 32 KiB is
+  pending, after any message, as Postgres sends whenever its buffer fills.
+
+- **Postgres's own tests:** what the wire ports from Postgres is also held to Postgres's tests
+  of it (`scripts/pg-tests.sh`): `libpq_pipeline` unchanged with its shipped traces, and the
+  SCRAM cases of `src/test/authentication`. They moved four calls: output is written when
+  Postgres writes it (at once after `ReadyForQuery` or an error, at `Flush`, or at 32 KiB),
+  not after every read, so one statement's reply never waits for the next statement to run; the engine hears of every `ERROR` sent (`Session::error_sent`), as an error the
+  wire raises must abort the transaction too; `Describe` of a statement asks the engine to
+  revalidate it, and `Describe`/`Close` of a name the wire does not hold go to the engine's SQL
+  cursors, and `Bind` to a SQL cursor's name is `42P03`, as Postgres keeps one portal table
+  (`Execute` of a SQL cursor's name, which Postgres runs, is `34000` here until the SQL engine
+  has cursors: no driver sends it); `Service::open` receives the process id. Errors
+  can name their object (`ErrorObject`: Postgres's `s`, `t`, `c`, `d`, `n` fields), as a unique
+  violation does. The shipped traces also replay inside `cargo test` (`tests/pg_traces.rs`).
+- **Where Postgres crashed:** `Describe` of a prepared `FETCH` whose cursor has been closed
+  kills a Postgres 17.9 backend with SIGSEGV, and the postmaster then restarts every session
+  (`exec_describe_statement_message` revalidates the statement, which loses its result, then
+  sends the NULL description). Postgres fixed it in 17.12 (2026-11-12, "Avoid crash when
+  describing a FETCH statement whose cursor is gone"): `ParameterDescription`, then
+  `34000 cursor "c" does not exist`, seen on a 17.12 build.
+  pscale raises that, and `scripts/pg-tests.sh` runs 17.12's `libpq_pipeline`, whose new
+  `describe_fetch` test checks it. The oracle transcripts stay on 17.9 (`scripts/pg17.sh`) for
+  now: moving them is a re-record shared with the SQL and compaction oracles.
+
+**Reopen if:** a driver suite in the M6 gate needs a single message over 64 MiB, a later
+Postgres 17 minor changes what `libpq_pipeline` or its traces expect, the 1 GiB
+budget refuses messages under a load test's steady state, or the
+engine boundary costs more than 10% of `session/extended_roundtrip` once the gateway implements
+it.
 
 ### OQ-52: the SQL front: parser, binder, planner and plan cache
 

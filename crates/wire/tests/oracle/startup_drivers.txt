@@ -1,0 +1,26 @@
+> StartupMessage 3.0 user=postgres database=postgres application_name=psql client_encoding=UTF8 DateStyle=ISO TimeZone=Etc/UTC extra_float_digits=2
+< AuthenticationSASL SCRAM-SHA-256
+< AuthenticationSASLContinue
+< AuthenticationSASLFinal
+< AuthenticationOk
+< ParameterStatus in_hot_standby=off
+< ParameterStatus integer_datetimes=on
+< ParameterStatus TimeZone=Etc/UTC
+< ParameterStatus IntervalStyle=postgres
+< ParameterStatus is_superuser=on
+< ParameterStatus application_name=psql
+< ParameterStatus default_transaction_read_only=off
+< ParameterStatus scram_iterations=4096
+< ParameterStatus DateStyle=ISO, MDY
+< ParameterStatus standard_conforming_strings=on
+< ParameterStatus session_authorization=postgres
+< ParameterStatus client_encoding=UTF8
+< ParameterStatus server_version=17.9
+< ParameterStatus server_encoding=UTF8
+< BackendKeyData
+< ReadyForQuery I
+> Query "SELECT 1"
+< RowDescription [?column?:0:0:23:4:-1:0]
+< DataRow ["1"]
+< CommandComplete SELECT 1
+< ReadyForQuery I
