@@ -186,6 +186,7 @@ fn a_distinct_set_never_takes_memory_past_its_budget() {
         let cx = Context {
             env: Env::default(),
             source: &src,
+            interrupt: None,
         };
         let base = LIVE.load(Ordering::Relaxed);
         PEAK.store(base, Ordering::Relaxed);
