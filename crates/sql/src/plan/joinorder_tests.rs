@@ -194,3 +194,55 @@ fn a_forced_order_is_left_deep() {
     let rows = (200.0f64 * 1000.0 * 0.001 * 0.001).max(1.0);
     check(&b, rows, first + 1000.0 + 200_000.0 + rows, "((2 0) 1)");
 }
+
+#[test]
+fn a_forced_order_masks_each_join_by_every_relation_so_far() {
+    // 0 then 1, then 2 through the condition on {1, 2}: one row, not a cross product.
+    let b = chain().forced(&[0, 1, 2]);
+    assert_eq!(shape(&b.tree), "((0 1) 2)");
+    assert!((b.rows - 1.0).abs() < 1e-9, "{}", b.rows);
+}
+
+#[test]
+fn each_condition_reads_its_relations_and_estimates_from_their_statistics() {
+    use crate::catalog::{Catalog, ColumnStats, MemCatalog};
+    let mut c = MemCatalog::new();
+    c.apply_ddl("create table t (a int4, b int4); create table u (x int4)")
+        .expect("ddl");
+    let mut t = (*c.table("public", "t").expect("t")).clone();
+    t.rows = Some(10_000.0);
+    t.columns[1].stats = Some(ColumnStats {
+        null_frac: 0.0,
+        n_distinct: 500.0,
+    });
+    let scan = |table: crate::catalog::TableDef, cols: Vec<u32>| Rel::Scan {
+        table: std::sync::Arc::new(table),
+        cols,
+    };
+    let u = (*c.table("public", "u").expect("u")).clone();
+    let rels = vec![
+        scan(u, vec![1]),
+        Rel::Values {
+            rows: Vec::new(),
+            cols: vec![(5, INT4)],
+        },
+        scan(t, vec![2, 3]),
+    ];
+    let g = super::group(
+        rels,
+        vec![op(EQ, 1, 3), op(LT, 1, 5), op(EQ, 2, 2), op(EQ, 1, 2)],
+    );
+    let got: Vec<(u64, f64)> = g.conds.iter().map(|c| (c.rels, c.sel)).collect();
+    // t.b's 500 distinct values against u.x's default 200; a has no statistics.
+    let want = [
+        (0b101, 1.0 / 500.0),
+        (0b011, 1.0 / 3.0),
+        (0b100, 0.5),
+        (0b101, 1.0 / 200.0),
+    ];
+    assert_eq!(got.len(), want.len());
+    for ((rels, sel), (wr, ws)) in got.iter().zip(want) {
+        assert_eq!(*rels, wr);
+        assert!((sel - ws).abs() < 1e-12, "{sel} want {ws}");
+    }
+}
