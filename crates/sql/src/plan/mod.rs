@@ -4,6 +4,7 @@ mod build;
 mod finish;
 mod lower;
 mod paths;
+mod pushdown;
 mod subquery;
 #[cfg(test)]
 mod tests;
@@ -78,7 +79,7 @@ fn returning(r: &[(OutputColumn, Expr)], row: &[ColId]) -> SqlResult<Vec<(X, Str
 fn rewrite(stmt: Statement) -> SqlResult<Statement> {
     Ok(match stmt {
         Statement::Select { rel, output } => Statement::Select {
-            rel: subquery::semi_joins(rel)?,
+            rel: pushdown::push(subquery::semi_joins(rel)?),
             output,
         },
         Statement::Insert {
@@ -88,7 +89,7 @@ fn rewrite(stmt: Statement) -> SqlResult<Statement> {
             row,
         } => Statement::Insert {
             table,
-            source: subquery::semi_joins(source)?,
+            source: pushdown::push(subquery::semi_joins(source)?),
             returning,
             row,
         },
@@ -101,7 +102,7 @@ fn rewrite(stmt: Statement) -> SqlResult<Statement> {
             row,
         } => Statement::Update {
             table,
-            source: subquery::semi_joins(source)?,
+            source: pushdown::push(subquery::semi_joins(source)?),
             cols,
             assignments,
             returning,
@@ -114,7 +115,7 @@ fn rewrite(stmt: Statement) -> SqlResult<Statement> {
             returning,
         } => Statement::Delete {
             table,
-            source: subquery::semi_joins(source)?,
+            source: pushdown::push(subquery::semi_joins(source)?),
             cols,
             returning,
         },
@@ -159,7 +160,7 @@ pub fn plan_with(bound: &Bound, settings: &PlanSettings) -> SqlResult<Query> {
     stmt = rewrite(stmt)?;
     let mut b = build::Builder::default();
     for r in &inits {
-        let r = subquery::semi_joins(r.clone())?;
+        let r = pushdown::push(subquery::semi_joins(r.clone())?);
         let built = b.rel(&r)?;
         let first = r.output().first().map(|(id, _)| *id);
         let plan = reorder(built, &first.into_iter().collect::<Vec<_>>())?;

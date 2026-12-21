@@ -1,7 +1,7 @@
 //! Plan shapes: the access path, join method and folding each rule promises (AC-40, AC-43).
 
 use pscale_exec::expr::Expr as X;
-use pscale_exec::plan::{KeyBound, PhysicalPlan as P};
+use pscale_exec::plan::{JoinKind, KeyBound, PhysicalPlan as P};
 use pscale_exec::types::Datum;
 
 use super::{PlanSettings, plan_with};
@@ -182,5 +182,106 @@ fn constants_fold_at_plan_time() {
     assert_eq!(
         exprs[0].0,
         X::col(0).binary(pscale_exec::expr::BinaryOp::Add, int(6))
+    );
+}
+
+/// The join under the output projection and any filter left above it.
+fn join_of(p: &P) -> (&P, bool) {
+    match p {
+        P::Filter { input, .. } => (join_of(input).0, true),
+        p => (p, false),
+    }
+}
+
+#[test]
+fn filters_move_below_joins_to_the_side_they_read() {
+    let p = body(
+        "select a from t, u where a = x and b > 3 and y = 'q'",
+        PlanSettings::default(),
+    );
+    let (j, above) = join_of(&p);
+    assert!(!above, "{p:?}");
+    let P::HashJoin {
+        left,
+        right,
+        kind: JoinKind::Inner,
+        residual: None,
+        ..
+    } = j
+    else {
+        panic!("{p:?}")
+    };
+    assert!(matches!(**left, P::IndexScan { .. }), "{left:?}");
+    assert!(
+        matches!(
+            **right,
+            P::SeqScan {
+                filter: Some(_),
+                ..
+            }
+        ),
+        "{right:?}"
+    );
+}
+
+#[test]
+fn outer_joins_keep_the_nullable_side_and_reduce_when_strict() {
+    // Strict on the nullable side: the left join is inner.
+    let p = body(
+        "select a from t left join u on a = x where y = 'q'",
+        PlanSettings::default(),
+    );
+    assert!(
+        matches!(
+            join_of(&p),
+            (
+                P::HashJoin {
+                    kind: JoinKind::Inner,
+                    ..
+                },
+                false
+            )
+        ),
+        "{p:?}"
+    );
+    // Not strict: stays left, the filter above.
+    let p = body(
+        "select a from t left join u on a = x where y is null",
+        PlanSettings::default(),
+    );
+    assert!(
+        matches!(
+            join_of(&p),
+            (
+                P::HashJoin {
+                    kind: JoinKind::Left,
+                    ..
+                },
+                true
+            )
+        ),
+        "{p:?}"
+    );
+    // A condition on the preserved side stays in the condition; one on the nullable side
+    // filters that side first.
+    let p = body(
+        "select a from t left join u on a = x and b = 1 and y = 'q'",
+        PlanSettings::default(),
+    );
+    let (j, above) = join_of(&p);
+    assert!(!above, "{p:?}");
+    assert!(
+        matches!(j, P::HashJoin { kind: JoinKind::Left, residual: Some(_), right, .. }
+            if matches!(**right, P::SeqScan { filter: Some(_), .. })),
+        "{p:?}"
+    );
+    // A filter on the preserved side moves below.
+    let p = body(
+        "select a from t left join u on a = x where b = 1",
+        PlanSettings::default(),
+    );
+    assert!(
+        matches!(join_of(&p), (P::HashJoin { left, .. }, false) if matches!(**left, P::IndexScan { .. })),
+        "{p:?}"
     );
 }
