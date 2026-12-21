@@ -260,6 +260,7 @@ mod tests {
         assert_eq!(levenshtein("", "ab"), 2);
         assert_eq!(levenshtein("a", "ab"), 1);
         assert_eq!(levenshtein("xab", "ab"), 1);
+        assert_eq!(levenshtein("ab", "a"), 1);
         assert_eq!(levenshtein("same", "same"), 0);
     }
 

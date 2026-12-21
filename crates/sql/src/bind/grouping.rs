@@ -201,6 +201,7 @@ impl Binder<'_> {
                 _ => None,
             })
             .min()
+            .filter(|_| !self.merged.contains(&id))
             .unwrap_or(-1);
         self.err_at(SqlState::GROUPING_ERROR, message, at)
     }

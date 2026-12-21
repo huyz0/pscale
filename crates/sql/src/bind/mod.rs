@@ -203,6 +203,9 @@ pub(crate) struct Binder<'a> {
     pub window_calls: Vec<i32>,
     /// Every aggregate call's location, in binding order.
     pub agg_calls: Vec<i32>,
+    /// JOIN USING columns coerced to a common type: an error about one has no position, as
+    /// the input column Postgres reports sits inside a coercion.
+    pub merged: Vec<ColId>,
     /// Slots whose literals a decision compared ([`Binder::same`]): bound as plain constants.
     pub pinned: std::cell::RefCell<Vec<u32>>,
 }
@@ -326,6 +329,7 @@ impl<'a> Binder<'a> {
             pending: None,
             window_calls: Vec::new(),
             agg_calls: Vec::new(),
+            merged: Vec::new(),
             pinned: std::cell::RefCell::default(),
         }
     }

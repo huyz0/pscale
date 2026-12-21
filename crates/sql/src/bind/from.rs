@@ -324,7 +324,13 @@ impl Binder<'_> {
                 // coerced to it when either differs.
                 conds.push(self.make_op("=", Some(le.clone()), re.clone(), -1)?);
                 let ty = self.common_type(&[le, re], &[], "JOIN/USING")?;
-                let mut shown = if kind == JoinKind::Right { r } else { l };
+                // buildMergedJoinVar: a right join shows its right column; an inner join
+                // prefers whichever side needs no coercion, the left when both do or neither.
+                let mut shown = match kind {
+                    JoinKind::Right => r,
+                    JoinKind::Inner if l.ty != ty && r.ty == ty => r,
+                    _ => l,
+                };
                 if let Some((id, e)) = self.merged_join_col(&shown, ty)? {
                     merged.push((id, e));
                     shown = ScopeCol {

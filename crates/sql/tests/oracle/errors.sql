@@ -735,3 +735,17 @@ select * from t for no key update of nosuch
 select * from t for update of nosuch
 --# describe
 select a x, b x from t order by x
+--# describe
+select q.abcdef from (select 1 as abcxyz) q
+--# describe
+select * from t, generate_series(1, t.bb) g
+--# describe
+select t.b || w.b from t, w group by t.b
+--# describe
+select a, count(*) from t join (select 1::int8 as a) s using (a) group by t.b
+--# describe
+select a, count(*) from t left join (select 1::int8 as a) s using (a) group by t.b
+--# describe
+select a, count(*) from t right join (select 1::int8 as a) s using (a) group by t.b
+--# describe
+select a, count(*) from (select 1::int8 as a) s join t using (a) group by t.b

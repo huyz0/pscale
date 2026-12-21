@@ -196,7 +196,12 @@ impl Binder<'_> {
                 kind: crate::ir::CastKind::Relabel,
             };
         }
-        Ok(Some((self.new_col("", &shown.name), e)))
+        // Messages name a merged column by the input column it reads, as Postgres finds that
+        // column's Var inside the merged expression.
+        let rel = self.names.get(shown.id).0.to_string();
+        let id = self.new_col(&rel, &shown.name);
+        self.merged.push(id);
+        Ok(Some((id, e)))
     }
 }
 
