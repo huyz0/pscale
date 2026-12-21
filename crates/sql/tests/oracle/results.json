@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "79616ff7f4e2e8c1825d4cb51f97b025603fc9efc8f02e9613568bc1b091cd02", "cases": [
+{"server_version": 170012, "corpus_sha256": "309c2b3dc350f2d4a69d9960b081f1ad06600d1ed86e1219752a074a325c39c2", "cases": [
 {"mode": "rows", "sql": "select a, b from t", "describe": {"columns": [["a", 23, -1], ["b", 23, -1]], "params": []}, "rows": [["1", "10"], ["2", "20"], ["3", "10"], ["4", null], ["5", "30"], ["6", "20"], ["7", "-2147483648"], ["8", "2147483647"], ["9", "20"], ["10", null]]},
 {"mode": "rows", "sql": "select a from t order by a", "args": "ordered", "describe": {"columns": [["a", 23, -1]], "params": []}, "rows": [["1"], ["2"], ["3"], ["4"], ["5"], ["6"], ["7"], ["8"], ["9"], ["10"]]},
 {"mode": "rows", "sql": "select a, b from t order by b, a", "args": "ordered", "describe": {"columns": [["a", 23, -1], ["b", 23, -1]], "params": []}, "rows": [["7", "-2147483648"], ["1", "10"], ["3", "10"], ["2", "20"], ["6", "20"], ["9", "20"], ["5", "30"], ["8", "2147483647"], ["4", null], ["10", null]]},
@@ -628,5 +628,11 @@
 {"mode": "rows", "sql": "select x from u where x > 1000 and case when x = 1 then 1 / 0 end = x", "describe": {"columns": [["x", 23, -1]], "params": []}, "error": {"code": "22012", "message": "division by zero", "position": null}},
 {"mode": "rows", "sql": "select case when a > 100 then 1 / 0 end from t where a < 3", "describe": {"columns": [["case", 23, -1]], "params": []}, "error": {"code": "22012", "message": "division by zero", "position": null}},
 {"mode": "rows", "sql": "select every(f), bool_and(f), bool_or(f) from t where f is not null", "describe": {"columns": [["every", 16, -1], ["bool_and", 16, -1], ["bool_or", 16, -1]], "params": []}, "rows": [["f", "f", "t"]]},
-{"mode": "rows", "sql": "select +b, -b, -d from t where a < 4", "describe": {"columns": [["?column?", 23, -1], ["?column?", 23, -1], ["?column?", 1700, -1]], "params": []}, "rows": [["10", "-10", "-1.50"], ["20", "-20", "2.25"], ["10", "-10", "0.00"]]}
+{"mode": "rows", "sql": "select +b, -b, -d from t where a < 4", "describe": {"columns": [["?column?", 23, -1], ["?column?", 23, -1], ["?column?", 1700, -1]], "params": []}, "rows": [["10", "-10", "-1.50"], ["20", "-20", "2.25"], ["10", "-10", "0.00"]]},
+{"mode": "rows", "sql": "select * from (select a from t where a > 1 / 0 offset 0) s where false", "describe": {"columns": [["a", 23, -1]], "params": []}, "rows": []},
+{"mode": "rows", "sql": "select * from (select a from t where a > 1 / 0 offset 0) s where null", "describe": {"columns": [["a", 23, -1]], "params": []}, "rows": []},
+{"mode": "rows", "sql": "select a from t where a / 0 > 1 and exists (select 1 from u where x = -999)", "describe": {"columns": [["a", 23, -1]], "params": []}, "rows": []},
+{"mode": "rows", "sql": "select a from t where a / 0 > 1 and not exists (select 1 from u)", "describe": {"columns": [["a", 23, -1]], "params": []}, "rows": []},
+{"mode": "rows", "sql": "select a from t where exists (select 1 from u where z = 5)", "describe": {"columns": [["a", 23, -1]], "params": []}, "rows": [["1"], ["2"], ["3"], ["4"], ["5"], ["6"], ["7"], ["8"], ["9"], ["10"]]},
+{"mode": "rows", "sql": "select x from u where not exists (select 1 from t where b = -1)", "describe": {"columns": [["x", 23, -1]], "params": []}, "rows": [["1"], ["2"], ["2"], ["3"], [null], ["11"], ["6"], ["6"]]}
 ]}

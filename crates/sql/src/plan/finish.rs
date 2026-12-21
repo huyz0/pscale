@@ -65,9 +65,14 @@ fn fold_node(p: &mut P) -> SqlResult<()> {
     match p {
         P::Values { rows, .. } => rows.iter_mut().flatten().try_for_each(|e| fold(e, &[])),
         P::SeqScan { table, filter, .. } => fold_opt(filter, &table.columns),
+        // The predicate first: one that folds to `false` or null leaves its input unplanned,
+        // as Postgres plans nothing under a restriction it has folded so.
         P::Filter { input, predicate } => {
-            finish(input)?;
-            fold(predicate, &schema(input)?)
+            fold(predicate, &schema(input)?)?;
+            if never(predicate) {
+                return Ok(());
+            }
+            finish(input)
         }
         P::Project { input, exprs } => {
             finish(input)?;

@@ -197,3 +197,40 @@ fn a_right_join_condition_on_its_nullable_side_filters_that_side() {
         "{p:?}"
     );
 }
+
+#[test]
+fn an_uncorrelated_exists_is_an_init_value_and_a_correlated_one_a_join() {
+    let plan = |sql: &str| {
+        let mut c = crate::MemCatalog::new();
+        c.apply_ddl(super::tests::DDL).expect("ddl");
+        let b = crate::bind_sql(&c, &crate::Settings::default(), sql, &[]).expect("binds");
+        super::plan_with(&b, &PlanSettings::default()).expect("plans")
+    };
+    for sql in [
+        "select a from t where exists (select 1 from u where x = 5)",
+        "select a from t where not exists (select from u)",
+        "select exists (select 1 from u), a from t",
+    ] {
+        let q = plan(sql);
+        assert_eq!(q.init.len(), 1, "{sql}");
+        assert!(
+            !matches!(
+                join_of(&body(sql, PlanSettings::default())).0,
+                P::HashJoin { .. } | P::NestedLoopJoin { .. }
+            ),
+            "{sql}"
+        );
+    }
+    let sql = "select a from t where exists (select 1 from u where x = a)";
+    assert!(plan(sql).init.is_empty(), "{sql}");
+    assert!(
+        matches!(
+            join_of(&body(sql, PlanSettings::default())).0,
+            P::HashJoin {
+                kind: JoinKind::Semi,
+                ..
+            }
+        ),
+        "{sql}"
+    );
+}

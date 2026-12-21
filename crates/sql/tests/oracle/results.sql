@@ -1280,3 +1280,15 @@ select case when a > 100 then 1 / 0 end from t where a < 3
 select every(f), bool_and(f), bool_or(f) from t where f is not null
 --# rows
 select +b, -b, -d from t where a < 4
+--# rows
+select * from (select a from t where a > 1 / 0 offset 0) s where false
+--# rows
+select * from (select a from t where a > 1 / 0 offset 0) s where null
+--# rows
+select a from t where a / 0 > 1 and exists (select 1 from u where x = -999)
+--# rows
+select a from t where a / 0 > 1 and not exists (select 1 from u)
+--# rows
+select a from t where exists (select 1 from u where z = 5)
+--# rows
+select x from u where not exists (select 1 from t where b = -1)

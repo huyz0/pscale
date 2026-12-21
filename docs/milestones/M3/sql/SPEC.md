@@ -83,7 +83,10 @@ Design: [architecture](../../../architecture.md) §4 and §4.1 (layer 6), [routi
   into it. `enable_*` settings as Postgres: off makes a path cost-prohibitive, not impossible.
 - AC-41: Rewrites: a filter moves below a join to the side it reads, never into the nullable side
   of an outer join; a strict filter on the nullable side turns the outer join inner; `IN` and
-  `EXISTS` become semi joins, `NOT EXISTS` an anti join, `NOT IN` an anti join whose test is
+  a correlated `EXISTS` become semi joins, a correlated `NOT EXISTS` an anti join, an
+  uncorrelated `EXISTS` an init value that gates the query before its input is read (Postgres's
+  initplan), a filter folded to `false` or null leaves its input unplanned (Postgres's dummy
+  relation), `NOT IN` an anti join whose test is
   hashable only when both sides are provably non-null (otherwise `test IS NOT FALSE`, a nested
   loop); scans read only the columns the query uses; each node's conjuncts in Postgres's
   `order_qual_clauses` order (by cost, stable), since that order decides which row raises.

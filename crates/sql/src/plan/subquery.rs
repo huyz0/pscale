@@ -1,23 +1,33 @@
-//! Subqueries: an uncorrelated scalar subquery becomes an init value computed once, and an
-//! `EXISTS`, `IN` or `= ANY` conjunct of a `WHERE` a semi join (its negation an anti join),
-//! with the subquery's correlated conjuncts moved into the join's condition.
+//! Subqueries: an uncorrelated scalar subquery becomes an init value computed once, as does an
+//! uncorrelated `EXISTS` (Postgres's initplan, which gates the query before its input is read);
+//! an `EXISTS`, `IN` or `= ANY` conjunct of a `WHERE` that reads the outer query becomes a semi
+//! join (its negation an anti join), with the subquery's correlated conjuncts moved into the
+//! join's condition.
 
 use crate::bind::Statement;
 use crate::error::{SqlError, SqlResult};
-use crate::ir::{BoolTest, ColId, Expr, JoinKind, Rel, SubqueryKind};
+use crate::ir::{BoolTest, ColId, Expr, JoinKind, Rel, SubqueryKind, Value};
+use crate::types::{self, SqlType};
 
-/// Replaces every uncorrelated scalar subquery in `rel` with [`Expr::Init`], pushing its
-/// relation to `init` (inner ones first, so an init value reads only earlier ones).
-pub(crate) fn hoist_rel(rel: &mut Rel, init: &mut Vec<Rel>) {
+/// Where hoisted subqueries go: the init relations, and the next unused column id.
+pub(crate) struct Inits<'a> {
+    pub rels: &'a mut Vec<Rel>,
+    pub next_col: ColId,
+}
+
+/// Replaces every uncorrelated scalar or `EXISTS` subquery in `rel` with [`Expr::Init`],
+/// pushing its relation to the inits (inner ones first, so an init value reads only earlier
+/// ones).
+fn hoist_rel(rel: &mut Rel, init: &mut Inits) {
     rel.each_expr_mut(|e| hoist_expr(e, init));
     for i in rel.inputs_mut() {
         hoist_rel(i, init);
     }
 }
 
-fn hoist_expr(e: &mut Expr, init: &mut Vec<Rel>) {
+fn hoist_expr(e: &mut Expr, init: &mut Inits) {
     if let Expr::Subquery {
-        kind: SubqueryKind::Scalar,
+        kind: kind @ (SubqueryKind::Scalar | SubqueryKind::Exists),
         rel,
         ty,
         correlated: false,
@@ -25,10 +35,43 @@ fn hoist_expr(e: &mut Expr, init: &mut Vec<Rel>) {
     {
         let mut r = (**rel).clone();
         hoist_rel(&mut r, init);
-        init.push(r);
-        *e = Expr::Init {
-            index: init.len() - 1,
+        let exists = matches!(kind, SubqueryKind::Exists);
+        if exists {
+            // `true` from the first row, if any: null when there is none, so `IS TRUE`.
+            let id = init.next_col;
+            init.next_col += 1;
+            r = Rel::Project {
+                input: Box::new(Rel::Limit {
+                    input: Box::new(r),
+                    limit: Some(Expr::Const {
+                        value: Value::Int(1),
+                        ty: SqlType::new(types::INT8),
+                        slot: None,
+                    }),
+                    offset: None,
+                }),
+                exprs: vec![(
+                    id,
+                    Expr::Const {
+                        value: Value::Bool(true),
+                        ty: SqlType::new(types::BOOL),
+                        slot: None,
+                    },
+                )],
+            };
+        }
+        init.rels.push(r);
+        let value = Expr::Init {
+            index: init.rels.len() - 1,
             ty: *ty,
+        };
+        *e = if exists {
+            Expr::BoolTest {
+                arg: Box::new(value),
+                test: BoolTest::IsTrue,
+            }
+        } else {
+            value
         };
         return;
     }
@@ -41,7 +84,7 @@ fn hoist_expr(e: &mut Expr, init: &mut Vec<Rel>) {
 }
 
 /// Hoists the scalar subqueries of every relation and expression of `stmt`.
-pub(crate) fn hoist(stmt: &mut Statement, init: &mut Vec<Rel>) {
+pub(crate) fn hoist(stmt: &mut Statement, init: &mut Inits) {
     let (rel, exprs): (&mut Rel, Vec<&mut Expr>) = match stmt {
         Statement::Select { rel, .. } => (rel, Vec::new()),
         Statement::Insert {
