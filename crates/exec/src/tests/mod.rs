@@ -83,6 +83,7 @@ fn sqlstates_are_postgres_codes() {
     use crate::error::{ExecError, SqlState};
     let codes = [
         (SqlState::FeatureNotSupported, "0A000"),
+        (SqlState::CardinalityViolation, "21000"),
         (SqlState::NumericValueOutOfRange, "22003"),
         (SqlState::DivisionByZero, "22012"),
         (SqlState::InvalidTextRepresentation, "22P02"),
@@ -90,6 +91,7 @@ fn sqlstates_are_postgres_codes() {
         (SqlState::DatetimeFieldOverflow, "22008"),
         (SqlState::InvalidRowCountInLimitClause, "2201W"),
         (SqlState::InvalidRowCountInResultOffsetClause, "2201X"),
+        (SqlState::SyntaxError, "42601"),
         (SqlState::DatatypeMismatch, "42804"),
         (SqlState::UndefinedFunction, "42883"),
         (SqlState::UndefinedColumn, "42703"),

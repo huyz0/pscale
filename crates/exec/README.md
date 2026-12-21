@@ -8,7 +8,8 @@ The vectorized executor (OQ-53): what a planned query runs on.
   three-valued logic; `AggExpr` for aggregates. `Expr::ty` types an expression against an input
   schema.
 - `plan`: `PhysicalPlan`, the tree the planner in `pscale-sql` lowers to. Every node reports its
-  output `schema()`.
+  output `schema()`. A `Query` adds init values computed once before any row is read (scalar
+  subqueries, expressions Postgres folds at plan time), read by `Expr::InitRef`.
 
 Design: [decisions](../../docs/decisions.md) OQ-53, OQ-40; spec
 [M3 exec](../../docs/milestones/M3/exec/SPEC.md).

@@ -8,6 +8,8 @@ use std::fmt;
 pub enum SqlState {
     /// `0A000`: a feature this executor does not run yet.
     FeatureNotSupported,
+    /// `21000`: a scalar subquery returned more than one row.
+    CardinalityViolation,
     /// `22003`: a value out of its type's range (integer overflow).
     NumericValueOutOfRange,
     /// `22012`: division or modulo by zero.
@@ -22,6 +24,8 @@ pub enum SqlState {
     InvalidRowCountInLimitClause,
     /// `2201X`: a negative `OFFSET`.
     InvalidRowCountInResultOffsetClause,
+    /// `42601`: a subquery used as an expression has more than one column.
+    SyntaxError,
     /// `42804`: an expression whose type does not fit where it is used.
     DatatypeMismatch,
     /// `42883`: no operator or function for these argument types.
@@ -41,6 +45,7 @@ impl SqlState {
     pub fn code(self) -> &'static str {
         match self {
             SqlState::FeatureNotSupported => "0A000",
+            SqlState::CardinalityViolation => "21000",
             SqlState::NumericValueOutOfRange => "22003",
             SqlState::DivisionByZero => "22012",
             SqlState::InvalidTextRepresentation => "22P02",
@@ -48,6 +53,7 @@ impl SqlState {
             SqlState::DatetimeFieldOverflow => "22008",
             SqlState::InvalidRowCountInLimitClause => "2201W",
             SqlState::InvalidRowCountInResultOffsetClause => "2201X",
+            SqlState::SyntaxError => "42601",
             SqlState::DatatypeMismatch => "42804",
             SqlState::UndefinedFunction => "42883",
             SqlState::UndefinedColumn => "42703",

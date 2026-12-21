@@ -233,3 +233,26 @@ pub enum PhysicalPlan {
         returning: Vec<(Expr, String)>,
     },
 }
+
+/// One value computed once at execution start, before any row is read, in
+/// order: an uncorrelated scalar subquery, or an expression over parameters
+/// and constants that Postgres folds at plan time (so its error, such as
+/// `22012` from `$1 / 0`, is raised even over an empty table).
+#[derive(Clone, Debug, PartialEq)]
+pub enum InitValue {
+    /// An expression over no columns; it may read earlier init values.
+    Expr(Expr),
+    /// A plan of one column: its single row's value, null for no row,
+    /// `21000` for more than one.
+    Subquery(Box<PhysicalPlan>),
+}
+
+/// A statement's plan: init values, then the tree that reads them through
+/// [`Expr::InitRef`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Query {
+    /// Values computed first, in order.
+    pub init: Vec<InitValue>,
+    /// The plan.
+    pub root: PhysicalPlan,
+}

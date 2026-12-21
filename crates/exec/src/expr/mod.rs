@@ -204,6 +204,14 @@ pub enum Expr {
         /// Its type as the statement was prepared.
         ty: SqlType,
     },
+    /// The result of the query's init value at this index, computed once
+    /// before any row is read ([`crate::plan::Query::init`]).
+    InitRef {
+        /// The index in `Query::init`.
+        index: usize,
+        /// Its type.
+        ty: SqlType,
+    },
     /// A unary operator.
     Unary {
         /// The operator.
@@ -317,6 +325,37 @@ impl Expr {
         Expr::Cast {
             arg: Box::new(self),
             to,
+        }
+    }
+
+    /// Calls `f` on this expression and every expression inside it.
+    pub fn visit(&self, f: &mut impl FnMut(&Expr)) {
+        f(self);
+        match self {
+            Expr::Column(_) | Expr::Literal { .. } | Expr::Param { .. } | Expr::InitRef { .. } => {}
+            Expr::Unary { arg, .. } | Expr::Cast { arg, .. } => arg.visit(f),
+            Expr::Binary { left, right, .. } | Expr::NullIf { left, right } => {
+                left.visit(f);
+                right.visit(f);
+            }
+            Expr::And(args) | Expr::Or(args) | Expr::Func { args, .. } | Expr::Coalesce(args) => {
+                args.iter().for_each(|a| a.visit(f));
+            }
+            Expr::Case {
+                operand,
+                whens,
+                otherwise,
+            } => {
+                operand.iter().chain(otherwise).for_each(|e| e.visit(f));
+                for (w, t) in whens {
+                    w.visit(f);
+                    t.visit(f);
+                }
+            }
+            Expr::InList { arg, list, .. } => {
+                arg.visit(f);
+                list.iter().for_each(|e| e.visit(f));
+            }
         }
     }
 }

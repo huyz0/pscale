@@ -22,7 +22,7 @@ impl Expr {
                     Err(mismatch(format!("literal {value:?} is not of type {ty}")))
                 }
             }
-            Expr::Param { ty, .. } => Ok(*ty),
+            Expr::Param { ty, .. } | Expr::InitRef { ty, .. } => Ok(*ty),
             Expr::Unary { op, arg } => {
                 let t = arg.ty(input)?;
                 match op {
@@ -107,7 +107,7 @@ impl Expr {
         match self {
             Expr::Column(i) => input.get(*i).is_none_or(|f| f.nullable),
             Expr::Literal { value, .. } => value.is_null(),
-            Expr::Param { .. } => true,
+            Expr::Param { .. } | Expr::InitRef { .. } => true,
             Expr::Unary { op, arg } => match op {
                 UnaryOp::Neg | UnaryOp::Not => arg.nullable(input),
                 _ => false,

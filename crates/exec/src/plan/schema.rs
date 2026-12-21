@@ -1,6 +1,6 @@
 //! Output schemas of plan nodes, type-checking their expressions.
 
-use super::{JoinKind, PhysicalPlan, TableRef};
+use super::{InitValue, JoinKind, PhysicalPlan, Query, TableRef};
 use crate::error::{ExecError, Result, SqlState};
 use crate::expr::Expr;
 use crate::types::{Datum, Field, Schema, SqlType};
@@ -195,6 +195,50 @@ impl PhysicalPlan {
         }
     }
 
+    /// The expressions the node itself holds, not its inputs'.
+    pub fn exprs(&self) -> Vec<&Expr> {
+        match self {
+            PhysicalPlan::Values { rows, .. } => rows.iter().flatten().collect(),
+            PhysicalPlan::SeqScan { filter, .. } => filter.iter().collect(),
+            PhysicalPlan::IndexScan { lo, hi, filter, .. } => lo
+                .iter()
+                .chain(hi)
+                .flat_map(|b| &b.values)
+                .chain(filter)
+                .collect(),
+            PhysicalPlan::PkGet { key, filter, .. } => key.iter().chain(filter).collect(),
+            PhysicalPlan::Filter { predicate, .. } => vec![predicate],
+            PhysicalPlan::Project { exprs, .. } => named_exprs(exprs),
+            PhysicalPlan::HashAggregate { group_by, aggs, .. } => {
+                let mut v = named_exprs(group_by);
+                for (a, _) in aggs {
+                    v.extend(a.arg.iter().chain(&a.filter));
+                }
+                v
+            }
+            PhysicalPlan::Sort { keys, .. } => keys.iter().map(|k| &k.expr).collect(),
+            PhysicalPlan::Limit { limit, offset, .. } => limit.iter().chain(offset).collect(),
+            PhysicalPlan::HashJoin { keys, residual, .. } => keys
+                .iter()
+                .flat_map(|(l, r)| [l, r])
+                .chain(residual)
+                .collect(),
+            PhysicalPlan::NestedLoopJoin { predicate, .. } => predicate.iter().collect(),
+            PhysicalPlan::Insert { returning, .. } | PhysicalPlan::Delete { returning, .. } => {
+                named_exprs(returning)
+            }
+            PhysicalPlan::Update {
+                assignments,
+                returning,
+                ..
+            } => {
+                let mut v: Vec<&Expr> = assignments.iter().map(|(_, e)| e).collect();
+                v.extend(named_exprs(returning));
+                v
+            }
+        }
+    }
+
     /// The node's inputs, left to right.
     pub fn children(&self) -> Vec<&PhysicalPlan> {
         match self {
@@ -302,4 +346,64 @@ fn returning_schema(columns: &[Field], returning: &[(Expr, String)]) -> Result<S
         .iter()
         .map(|(e, name)| field(e, name, columns))
         .collect()
+}
+
+impl Query {
+    /// The root's output columns, after type-checking every init value: a
+    /// subquery yields one column, an init expression reads no column, and
+    /// an `InitRef` names an earlier init value of its type.
+    pub fn schema(&self) -> Result<Schema> {
+        let mut types = Vec::with_capacity(self.init.len());
+        for v in &self.init {
+            let ty = match v {
+                InitValue::Expr(e) => {
+                    check_init_refs(e, &types)?;
+                    e.ty(&[])?
+                }
+                InitValue::Subquery(p) => {
+                    let s = p.schema()?;
+                    if s.len() != 1 {
+                        return Err(ExecError::new(
+                            SqlState::SyntaxError,
+                            "subquery must return only one column",
+                        ));
+                    }
+                    s[0].ty
+                }
+            };
+            types.push(ty);
+        }
+        check_plan_init_refs(&self.root, &types)?;
+        self.root.schema()
+    }
+}
+
+fn check_init_refs(e: &Expr, types: &[SqlType]) -> Result<()> {
+    let mut bad = None;
+    e.visit(&mut |x| {
+        if let Expr::InitRef { index, ty } = x
+            && types.get(*index).is_none_or(|t| !same_values(*t, *ty))
+        {
+            bad.get_or_insert(*index);
+        }
+    });
+    match bad {
+        None => Ok(()),
+        Some(i) => Err(mismatch(format!(
+            "init value {i} is not an earlier init value of that type"
+        ))),
+    }
+}
+
+fn check_plan_init_refs(p: &PhysicalPlan, types: &[SqlType]) -> Result<()> {
+    for e in p.exprs() {
+        check_init_refs(e, types)?;
+    }
+    p.children()
+        .into_iter()
+        .try_for_each(|c| check_plan_init_refs(c, types))
+}
+
+fn named_exprs(v: &[(Expr, String)]) -> Vec<&Expr> {
+    v.iter().map(|(e, _)| e).collect()
 }
