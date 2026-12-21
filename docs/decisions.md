@@ -1478,10 +1478,11 @@ FR-W5, NFR-L7 and OQ-40.
   narrowest of `int4`, `int8`, `numeric` it fits) is part of the key; a literal whose meaning
   depends on more than its own token (an ordinal in `ORDER BY` or `GROUP BY`, a typmod, a literal
   after a unary minus) is pinned by the binder and compared by value. Plans are generic over
-  slots: an expression over slots and constants only is evaluated once at execution start,
+  slots: an immutable expression over slots and constants only is evaluated once at execution start, in Postgres's folding order with its short-circuits,
   before any row is read, so it raises Postgres's plan-time error and a false filter still reads
-  nothing. No cached plan, in either tier, holds a literal converted from text; conversion runs
-  at execution start under the session's settings. The key adds database, catalog version,
+  nothing. No cached plan of the text cache, in either tier, holds a literal converted from text;
+  conversion runs at execution start under the session's settings. A prepared statement
+  converts its literals once, at Parse, as Postgres does. The key adds database, catalog version,
   `search_path`, role, `row_security`, `standard_conforming_strings` and the planner settings;
   the cache is bounded per database in bytes.
 - **Postgres baseline for planning cost:** a PL/pgSQL loop running the statement through

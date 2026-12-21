@@ -93,12 +93,13 @@ Design: [architecture](../../../architecture.md) §4 and §4.1 (layer 6), [routi
   (property test over the result and error corpora with literal values mutated, including
   `WHERE x = 1/0` on an empty table and its mutation to `1/1`); a literal whose meaning depends on
   more than its own token (an ordinal in `ORDER BY` or `GROUP BY`, a typmod, a literal next to a
-  unary minus) is pinned and a different value misses. Expressions over slots and constants only
-  are evaluated once at execution start, before any row, and raise their errors there.
+  unary minus) is pinned and a different value misses. Immutable expressions over slots and constants
+  only are evaluated once at execution start, before any row, and raise their errors there.
 - AC-47: The cache key holds database, catalog version, `search_path`, role, `row_security`,
   `standard_conforming_strings` and the planner settings; no lookup returns an entry built under
-  another key (property test). No cached plan holds a literal converted from text: conversion
-  runs at execution start under the session's settings, so `SET TimeZone` or `DateStyle`
+  another key (property test). No cached simple-protocol plan holds a literal converted from text
+  (a prepared statement converts once, at Parse, as Postgres does): conversion runs at
+  execution start under the session's settings, so `SET TimeZone` or `DateStyle`
   between two runs of the same text gives Postgres 17's answer each time and `'now'` advances.
   The cache is bounded in bytes per database and evicts at the bound (tests at it and past it).
 - AC-48: A prepared statement is replanned after a catalog version change; when its result
