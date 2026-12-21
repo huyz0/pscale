@@ -54,11 +54,16 @@ impl Distinct {
         self.values
             .reserve_for(arg, Sel::Some(rows), &mut *charge)?;
         debug_assert_eq!(self.groups.len(), committed);
-        // `groups` holds one entry per committed value: room for every row
-        // is charged, then taken exactly, so no push reallocates.
-        let more = (committed + rows.len()).saturating_sub(self.groups.capacity());
-        charge(more * 4)?;
-        self.groups.reserve_exact(rows.len());
+        // `groups` holds one entry per committed value: room for every row,
+        // grown by doubling, is charged and then taken exactly, so no push
+        // reallocates uncharged.
+        let cap = self.groups.capacity();
+        let needed = committed + rows.len();
+        if needed > cap {
+            let to = needed.max(2 * cap);
+            charge((to - cap) * 4)?;
+            self.groups.reserve_exact(to - committed);
+        }
         self.hashes.clear();
         self.hashes.resize(rows.len(), 0);
         hash::hash_column(arg, rows, &mut self.hashes);
