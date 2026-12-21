@@ -1,5 +1,8 @@
 # Storage format: query S3 data without downloading it
 
+> OQ-58 settles the write path around this format (freeze, fold, install, drop, purge) and derives
+> SST ids from a logged random base instead of drawing each one at random.
+
 **Status:** proposal v0.6, 2026-12-20; §2 encryption revised by the architecture review (OQ-31).
 **Asked for by Huy:** "if we store data in S3 as primary, how do we avoid downloading all data to
 disk before we can query? Should we redesign the Postgres data file so it can be downloaded by

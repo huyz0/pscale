@@ -134,7 +134,8 @@ Two uploads, both one-PUT-per-node-per-window, off the commit path:
    requests (oss invariant I-4, pstore's "never per index per unit time").
 
 Raft truncates below `min(applied_lsn)` of the buckets in that log; a bucket that is never
-written does not hold the log back because it has no records in it.
+written does not hold the log back because it has no records in it. The exact purge rule, and what
+stands in for `applied_lsn`, is OQ-58's.
 
 ## 4. Latency and cost *(est.)*
 

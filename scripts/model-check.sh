@@ -123,6 +123,25 @@ for rule in KeepNewestBelow DeletesAtBottom BottomCoversAll CapHorizon UseTsFloo
   mutant Compaction Compaction.cfg SnapshotStable "$rule" FALSE
 done
 
+# The storage path (OQ-58): one leader with three timestamps, two leaders with
+# a compaction, two leaders with a restart.
+tlc Flush model/Flush.cfg ok Flush
+tlc Flush model/FlushFailover.cfg ok FlushFailover
+tlc Flush model/FlushRestart.cfg ok FlushRestart
+for rule in DropInstalled DropOldest HorizonOpen; do
+  mutant Flush Flush.cfg SnapshotReads "$rule" FALSE
+done
+mutant Flush Flush.cfg NewerInMemory DropUnseen FALSE
+for rule in StopAtTerm CheckHorizon CheckReadTs ReadAtFolded; do
+  mutant Flush FlushFailover.cfg SnapshotReads "$rule" FALSE
+done
+for rule in TermFence UseCas RetireFirst; do
+  mutant Flush FlushFailover.cfg NoDangling "$rule" FALSE
+done
+mutant Flush FlushRestart.cfg SnapshotReads LoadFirst FALSE
+mutant Flush FlushRestart.cfg NothingLost PurgeInstalled FALSE
+mutant Flush FlushRestart.cfg Ordered FloorLogged FALSE
+
 # The plan cache and prepared statements against concurrent DDL (OQ-52): two
 # sessions, two tables, three DDL commits.
 tlc PlanCache model/PlanCache.cfg ok PlanCache
