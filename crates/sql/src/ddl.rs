@@ -62,7 +62,7 @@ impl MemCatalog {
                     };
                     let ty = types::resolve_type_name(schema, name, &mods, false)?;
                     let mut col = ColumnDef {
-                        name: d.colname.clone(),
+                        name: d.colname.as_str().into(),
                         ty,
                         not_null: d.is_not_null,
                         default: None,
@@ -90,7 +90,7 @@ impl MemCatalog {
                     for n in k.keys.iter().filter_map(string) {
                         let i = columns
                             .iter()
-                            .position(|c: &ColumnDef| c.name == n)
+                            .position(|c: &ColumnDef| *c.name == *n)
                             .ok_or_else(|| {
                                 SqlError::new(
                                     SqlState::UNDEFINED_COLUMN,
@@ -148,7 +148,7 @@ impl MemCatalog {
                 let c = t
                     .columns
                     .iter()
-                    .position(|c| c.name == e.name)
+                    .position(|c| *c.name == *e.name)
                     .ok_or_else(|| {
                         SqlError::new(
                             SqlState::UNDEFINED_COLUMN,

@@ -4,13 +4,42 @@
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{CaseExpr, Node};
 
-use super::{Binder, inner, location};
+use super::{Binder, inner, location, string};
 use crate::error::{SqlResult, SqlState};
 use crate::ir::Expr;
 use crate::resolve::{self, Ctx};
 use crate::types::{SqlType, UNKNOWN, type_name};
 
 impl Binder<'_> {
+    /// Column names after an alias's column list, with Postgres's error when it has too many.
+    pub(crate) fn alias_names(
+        &self,
+        base: Vec<std::sync::Arc<str>>,
+        alias: Option<&pg_query::protobuf::Alias>,
+        what: &str,
+        location: i32,
+    ) -> SqlResult<Vec<std::sync::Arc<str>>> {
+        let Some(a) = alias else { return Ok(base) };
+        let given: Vec<&str> = a.colnames.iter().filter_map(string).collect();
+        if given.len() > base.len() {
+            return Err(self.err_at(
+                SqlState::INVALID_COLUMN_REFERENCE,
+                format!(
+                    "{what} \"{}\" has {} columns available but {} columns specified",
+                    a.aliasname,
+                    base.len(),
+                    given.len()
+                ),
+                location,
+            ));
+        }
+        Ok(base
+            .into_iter()
+            .enumerate()
+            .map(|(i, n)| given.get(i).map_or(n, |g| std::sync::Arc::from(*g)))
+            .collect())
+    }
+
     /// `transformCaseExpr`.
     pub(crate) fn case_expr(&mut self, c: &CaseExpr) -> SqlResult<Expr> {
         let operand = match c.arg.as_deref() {

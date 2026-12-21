@@ -265,8 +265,8 @@ fn a_long_literal_is_counted_each_time_it_is_held() {
         &k,
         &format!("select c from t where c = '{long}'"),
     );
-    // The text, the slot's value and the plan's literal each hold it.
-    assert!(cache.held() >= 3 * long.len(), "held {}", cache.held());
+    // The text and the slot's value each hold it (the template points into the text).
+    assert!(cache.held() >= 2 * long.len(), "held {}", cache.held());
 }
 
 #[test]

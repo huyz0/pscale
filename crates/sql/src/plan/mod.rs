@@ -50,10 +50,27 @@ fn compose(p: P) -> P {
             else {
                 unreachable!("matched above")
             };
+            // An inner expression read once moves to the outer one; one read more is cloned.
+            let mut reads = vec![0u32; inner_exprs.len()];
+            for (e, _) in &exprs {
+                if let X::Column(i) = e {
+                    reads[*i] += 1;
+                }
+            }
+            let mut inner_exprs: Vec<Option<X>> =
+                inner_exprs.into_iter().map(|(e, _)| Some(e)).collect();
             let exprs = exprs
                 .into_iter()
                 .map(|(e, n)| match e {
-                    X::Column(i) => (inner_exprs[i].0.clone(), n),
+                    X::Column(i) => {
+                        reads[i] -= 1;
+                        let x = if reads[i] == 0 {
+                            inner_exprs[i].take()
+                        } else {
+                            inner_exprs[i].clone()
+                        };
+                        (x.expect("each read is counted"), n)
+                    }
                     e => (e, n),
                 })
                 .collect();
@@ -183,9 +200,9 @@ pub(crate) fn plan_statement(mut stmt: Statement, settings: &PlanSettings) -> Sq
         b.init
             .push(pscale_exec::plan::InitValue::Subquery(Box::new(plan)));
     }
-    let root = match &stmt {
+    let root = match stmt {
         Statement::Select { rel, output } => {
-            let built = b.rel(rel)?;
+            let built = b.rel(&rel)?;
             let ids: Vec<ColId> = output.iter().map(|c| c.id).collect();
             let plan = reorder(built, &ids)?;
             // The client's column names, whatever the node above named them.
@@ -195,15 +212,15 @@ pub(crate) fn plan_statement(mut stmt: Statement, settings: &PlanSettings) -> Sq
                     exprs: exprs
                         .into_iter()
                         .zip(output)
-                        .map(|((e, _), c)| (e, c.name.clone()))
+                        .map(|((e, _), c)| (e, c.name))
                         .collect(),
                 },
                 plan => P::Project {
                     input: Box::new(plan),
                     exprs: output
-                        .iter()
+                        .into_iter()
                         .enumerate()
-                        .map(|(i, c)| (X::Column(i), c.name.clone()))
+                        .map(|(i, c)| (X::Column(i), c.name))
                         .collect(),
                 },
             }
@@ -214,13 +231,13 @@ pub(crate) fn plan_statement(mut stmt: Statement, settings: &PlanSettings) -> Sq
             returning: ret,
             row,
         } => {
-            let built = b.rel(source)?;
+            let built = b.rel(&source)?;
             let ids: Vec<ColId> = source.output().iter().map(|(id, _)| *id).collect();
             P::Insert {
-                table: build::table_ref(table)?,
+                table: build::table_ref(&table)?,
                 columns: (0..table.columns.len()).collect(),
                 source: Box::new(reorder(built, &ids)?),
-                returning: returning(ret, row)?,
+                returning: returning(&ret, &row)?,
             }
         }
         Statement::Update {
@@ -231,17 +248,17 @@ pub(crate) fn plan_statement(mut stmt: Statement, settings: &PlanSettings) -> Sq
             returning: ret,
             row,
         } => {
-            let built = b.rel(source)?;
-            let low = lower::Lowerer { layout: cols };
+            let built = b.rel(&source)?;
+            let low = lower::Lowerer { layout: &cols };
             let assignments = assignments
                 .iter()
                 .map(|(c, e)| Ok((*c, low.expr(e)?)))
                 .collect::<SqlResult<_>>()?;
             P::Update {
-                table: build::table_ref(table)?,
+                table: build::table_ref(&table)?,
                 assignments,
-                source: Box::new(reorder(built, cols)?),
-                returning: returning(ret, row)?,
+                source: Box::new(reorder(built, &cols)?),
+                returning: returning(&ret, &row)?,
             }
         }
         Statement::Delete {
@@ -250,11 +267,11 @@ pub(crate) fn plan_statement(mut stmt: Statement, settings: &PlanSettings) -> Sq
             cols,
             returning: ret,
         } => {
-            let built = b.rel(source)?;
+            let built = b.rel(&source)?;
             P::Delete {
-                table: build::table_ref(table)?,
-                source: Box::new(reorder(built, cols)?),
-                returning: returning(ret, cols)?,
+                table: build::table_ref(&table)?,
+                source: Box::new(reorder(built, &cols)?),
+                returning: returning(&ret, &cols)?,
             }
         }
     };

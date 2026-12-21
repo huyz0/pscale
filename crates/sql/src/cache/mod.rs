@@ -19,7 +19,7 @@ use crate::error::SqlResult;
 use crate::ir::Value;
 use crate::plan::{Generic, PlanSettings, plan_generic};
 use crate::{Bound, OutputColumn, bind_sql};
-use scan::{Class, Scan, Template};
+use scan::{Class, Role, Scan, Template};
 
 /// Everything besides the text that a plan depends on: no lookup returns an entry built under
 /// another key.
@@ -86,19 +86,14 @@ pub struct Hit {
     pub params: Vec<Datum>,
 }
 
-/// A template-tier entry's normal form: the template, each slot's literal index, and the
-/// pinned literals' indices and texts.
-type Normalised = (Template, Vec<usize>, Vec<(usize, String)>);
-
 struct Entry {
     key: CacheKey,
     plan: Arc<Cached>,
-    /// The text it was planned from, and its slot values there.
+    /// The text it was planned from (its slot values there are the plan's slots' own).
     text: String,
-    values: Vec<Value>,
-    /// The normalised text, when every slot is a literal the scanner found: for each slot,
-    /// the index of its literal; literals that are not slots are pinned to their text.
-    template: Option<Normalised>,
+    /// The normalised text, when every slot is a literal the scanner found; literals that are
+    /// not slots are pinned to their text.
+    template: Option<Template>,
     /// The template's hash under the key, as `by_template` lists the entry.
     template_hash: Option<u64>,
     bytes: usize,
@@ -196,28 +191,18 @@ impl PlanCache {
         let kh = key.hash();
         // With `standard_conforming_strings` off a string reads backslash escapes, which the
         // scanner does not model: such a text is cached by its exact text alone.
-        let scanned = if key.standard_conforming_strings {
-            scan::scan(text)
-        } else {
-            None
-        };
-        if let Some(hit) = self.lookup(key, kh, text, scanned.as_ref(), env) {
+        let mut sc = Scan::EMPTY;
+        let scanned =
+            (key.standard_conforming_strings && scan::scan_into(text, &mut sc)).then_some(&sc);
+        if let Some(hit) = self.lookup(key, kh, text, scanned, env) {
             self.hits += 1;
             return hit;
         }
         self.misses += 1;
         let bound = bind_sql(catalog, settings, text, &[])?;
-        let (cached, values) = prepare(bound, &key.plan)?;
-        let params = convert(&cached, &values, env)?;
-        let plan = Arc::new(cached);
-        self.insert(
-            key.clone(),
-            kh,
-            text,
-            scanned.as_ref(),
-            Arc::clone(&plan),
-            values,
-        );
+        let plan = prepare(bound, &key.plan)?;
+        let params = convert(&plan, env)?;
+        self.insert(key.clone(), kh, text, scanned, Arc::clone(&plan));
         Ok(Hit { plan, params })
     }
 
@@ -235,32 +220,41 @@ impl PlanCache {
             if e.text == text && e.key == *key {
                 e.used = true;
                 let plan = Arc::clone(&e.plan);
-                return Some(convert(&plan, &e.values, env).map(|params| Hit { plan, params }));
+                return Some(convert(&plan, env).map(|params| Hit { plan, params }));
             }
         }
         let scan = scanned?;
         let h = scan.hash ^ kh;
         for (_, id) in self.by_template.range((h, 0)..=(h, u64::MAX)) {
             let e = self.entries.get_mut(id)?;
-            let Some((template, slot_lits, pinned)) = &e.template else {
+            let Some(template) = &e.template else {
                 continue;
             };
-            if e.key != *key || !scan::matches(text, scan, template) {
+            if e.key != *key || !scan::matches(text, scan, &e.text, template) {
                 continue;
             }
-            let lits = scan.lits();
-            let lit_text = |i: usize| &text[lits[i].start as usize..lits[i].end as usize];
-            if pinned.iter().any(|(i, t)| lit_text(*i) != t) {
+            let pairs = || scan.lits().iter().zip(&template.lits);
+            if pairs().any(|(l, (m, r))| {
+                *r == Role::Pinned
+                    && text[l.start as usize..l.end as usize]
+                        != e.text[m.start as usize..m.end as usize]
+            }) {
                 continue;
             }
             e.used = true;
             let plan = Arc::clone(&e.plan);
-            let params: SqlResult<Vec<Datum>> = plan
-                .generic
-                .slots
-                .iter()
-                .zip(slot_lits)
-                .map(|(s, &i)| s.datum(&value(lit_text(i), lits[i].class), env))
+            // Converted in slot order, as a fresh plan converts them.
+            let params: SqlResult<Vec<Datum>> = (0u32..)
+                .zip(&plan.generic.slots)
+                .map(|(k, slot)| {
+                    let (l, _) = pairs()
+                        .find(|(_, (_, r))| *r == Role::Slot(k))
+                        .ok_or_else(|| crate::SqlError::internal("a slot without its literal"))?;
+                    slot.datum(
+                        &value(&text[l.start as usize..l.end as usize], l.class),
+                        env,
+                    )
+                })
                 .collect();
             return Some(params.map(|params| Hit { plan, params }));
         }
@@ -274,16 +268,18 @@ impl PlanCache {
         text: &str,
         scanned: Option<&scan::Scan>,
         plan: Arc<Cached>,
-        values: Vec<Value>,
     ) {
         let template = scanned.and_then(|s| normalise(text, s, &plan));
         let bytes = text.len()
             + std::mem::size_of::<Entry>()
-            + template.as_ref().map_or(0, |(t, s, p)| {
-                t.bytes() + s.len() * 8 + p.iter().map(|(_, s)| s.len() + 32).sum::<usize>()
-            })
+            + template.as_ref().map_or(0, Template::bytes)
             + plan.generic.bytes
-            + values.iter().map(value_bytes).sum::<usize>()
+            + plan
+                .generic
+                .slots
+                .iter()
+                .map(|s| value_bytes(&s.value))
+                .sum::<usize>()
             + plan
                 .columns
                 .iter()
@@ -311,7 +307,6 @@ impl PlanCache {
                 key,
                 plan,
                 text: text.to_string(),
-                values,
                 template,
                 template_hash,
                 bytes,
@@ -357,47 +352,36 @@ fn value_bytes(v: &Value) -> usize {
         }
 }
 
-/// The plan for `bound`, generic over its slots, and the slot values in its text.
-fn prepare(bound: Bound, settings: &PlanSettings) -> SqlResult<(Cached, Vec<Value>)> {
+/// The plan for `bound`, generic over its slots.
+fn prepare(bound: Bound, settings: &PlanSettings) -> SqlResult<Arc<Cached>> {
     let columns = bound.columns().into_iter().cloned().collect();
     let generic = plan_generic(bound, settings)?;
-    let values = generic.slots.iter().map(|s| s.value.clone()).collect();
-    Ok((Cached { generic, columns }, values))
+    Ok(Arc::new(Cached { generic, columns }))
 }
 
-/// `values` converted to the plan's slot types under `env`.
-fn convert(plan: &Cached, values: &[Value], env: &Env<'_>) -> SqlResult<Vec<Datum>> {
+/// The plan's slot values, as its text read them, converted under `env`.
+fn convert(plan: &Cached, env: &Env<'_>) -> SqlResult<Vec<Datum>> {
     plan.generic
         .slots
         .iter()
-        .zip(values)
-        .map(|(s, v)| s.datum(v, env))
+        .map(|s| s.datum(&s.value, env))
         .collect()
 }
 
 /// The template tier's entry for `text`: every slot must start at a literal the scanner found
 /// with the value the binder read; the scanner's other literals are pinned.
-fn normalise(text: &str, scan: &Scan, plan: &Cached) -> Option<Normalised> {
-    let lits = scan.lits();
-    let mut slot_lits = Vec::with_capacity(plan.generic.slots.len());
-    for s in &plan.generic.slots {
-        let i = lits.iter().position(|l| l.start == s.loc)?;
-        let l = lits[i];
-        if value(&text[l.start as usize..l.end as usize], l.class) != s.value {
+fn normalise(text: &str, scan: &Scan, plan: &Cached) -> Option<Template> {
+    let mut template = Template::new(scan);
+    for (k, s) in plan.generic.slots.iter().enumerate() {
+        let (l, role) = template.lits.iter_mut().find(|(l, _)| l.start == s.loc)?;
+        if *role != Role::Pinned
+            || value(&text[l.start as usize..l.end as usize], l.class) != s.value
+        {
             return None;
         }
-        slot_lits.push(i);
+        *role = Role::Slot(u32::try_from(k).ok()?);
     }
-    let pinned = (0..lits.len())
-        .filter(|i| !slot_lits.contains(i))
-        .map(|i| {
-            (
-                i,
-                text[lits[i].start as usize..lits[i].end as usize].to_string(),
-            )
-        })
-        .collect();
-    Some((Template::new(text, scan), slot_lits, pinned))
+    Some(template)
 }
 
 #[cfg(test)]

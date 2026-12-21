@@ -26,7 +26,7 @@ pub(crate) fn table_ref(t: &TableDef) -> SqlResult<TableRef> {
         columns: t
             .columns
             .iter()
-            .map(|c| Ok(Field::new(c.name.clone(), ty(c.ty)?, !c.not_null)))
+            .map(|c| Ok(Field::new(c.name.to_string(), ty(c.ty)?, !c.not_null)))
             .collect::<SqlResult<_>>()?,
         primary_key: t.primary_key.clone().unwrap_or_default(),
     })
@@ -42,8 +42,25 @@ pub(crate) struct Builder {
     pub needed: std::collections::BTreeSet<ColId>,
 }
 
+/// `c<id>`, written without the formatting machinery (a projection names every column).
 fn name(id: ColId) -> String {
-    format!("c{id}")
+    let mut digits = [0u8; 10];
+    let mut n = id;
+    let mut i = digits.len();
+    loop {
+        i -= 1;
+        digits[i] = b'0' + (n % 10) as u8;
+        n /= 10;
+        if n == 0 {
+            break;
+        }
+    }
+    let mut s = String::with_capacity(1 + digits.len() - i);
+    s.push('c');
+    for &d in &digits[i..] {
+        s.push(char::from(d));
+    }
+    s
 }
 
 impl Builder {

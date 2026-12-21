@@ -12,7 +12,7 @@ use crate::types::SqlType;
 #[derive(Clone, Debug, PartialEq)]
 pub struct ColumnDef {
     /// Its name.
-    pub name: String,
+    pub name: std::sync::Arc<str>,
     /// Its type and modifier.
     pub ty: SqlType,
     /// `NOT NULL`.
@@ -79,7 +79,8 @@ pub trait Catalog {
 #[derive(Clone, Debug, Default)]
 pub struct MemCatalog {
     version: u64,
-    tables: BTreeMap<(String, String), Arc<TableDef>>,
+    /// By schema, then name: a lookup by `&str` allocates nothing.
+    tables: BTreeMap<String, BTreeMap<String, Arc<TableDef>>>,
 }
 
 impl MemCatalog {
@@ -95,15 +96,22 @@ impl MemCatalog {
     pub fn put(&mut self, table: TableDef) {
         self.version += 1;
         self.tables
-            .insert((table.schema.clone(), table.name.clone()), Arc::new(table));
+            .entry(table.schema.clone())
+            .or_default()
+            .insert(table.name.clone(), Arc::new(table));
     }
 
     /// Removes a table, moving to the next version.
     pub fn drop_table(&mut self, schema: &str, name: &str) -> bool {
         self.version += 1;
-        self.tables
-            .remove(&(schema.to_string(), name.to_string()))
-            .is_some()
+        let Some(in_schema) = self.tables.get_mut(schema) else {
+            return false;
+        };
+        let removed = in_schema.remove(name).is_some();
+        if in_schema.is_empty() {
+            self.tables.remove(schema);
+        }
+        removed
     }
 
     /// The next free table or index id.
@@ -111,6 +119,7 @@ impl MemCatalog {
         let top = self
             .tables
             .values()
+            .flat_map(BTreeMap::values)
             .flat_map(|t| std::iter::once(t.id).chain(t.indexes.iter().map(|i| i.id)))
             .max()
             .unwrap_or(16_383);
@@ -124,13 +133,11 @@ impl Catalog for MemCatalog {
     }
 
     fn table(&self, schema: &str, name: &str) -> Option<Arc<TableDef>> {
-        self.tables
-            .get(&(schema.to_string(), name.to_string()))
-            .cloned()
+        self.tables.get(schema)?.get(name).cloned()
     }
 
     fn schema_exists(&self, schema: &str) -> bool {
-        matches!(schema, "public" | "pg_catalog") || self.tables.keys().any(|(s, _)| s == schema)
+        matches!(schema, "public" | "pg_catalog") || self.tables.contains_key(schema)
     }
 }
 
