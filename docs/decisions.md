@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -65,6 +65,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-52 | SQL front of the executor: `pg_query` 6.2.1 (Postgres 17's grammar) behind `pscale-sql` only; binding with Postgres's resolution rules over tables generated from Postgres 17's catalogs; a cost-based planner (Postgres's default selectivities, dynamic programming to 8 relations, greedy beyond) lowering into `pscale-exec`'s plan types; a two-level plan cache (exact text, then literals normalised to slots with pinned literals) keyed by database, catalog version, settings and role |
 | OQ-53 | The executor: pull-based operators over Arrow-shaped batches of 2,048 rows with a selection vector; plan, expression and type definitions live in `pscale-exec` and the planner lowers to them; Postgres 17 is the oracle (recorded fixtures checked in, re-run against Postgres by a script; differential fuzzing); own open-addressing hash tables with a fixed seed; memory reserved from a per-query budget, `53200` past it; numeric as `i128` with Postgres's scale rules until a full numeric |
 | OQ-54 | Compaction rules: a version is dropped only when a newer version or tombstone at or below the job's horizon shadows it; a delete or range tombstone at or below the horizon only in a bottom job, one whose inputs are every SST touching its range; the horizon is ≤ the GC horizon and never passes an unfolded commit, and commits at or below it are refused; the manifest edit replaces inputs in the current set and fails if one is gone; outputs are zstd, cut at database prefixes, decoded on a static context in managed scratch |
+| OQ-55 | Columnar in v1.x as a **derived replica of the bottom level**, per table (`pscale.columnar`, default off): one column SST per bottom SST, granules of 8,192 rows, lucene-rust's verified adaptive encodings and window statistics, merged at read with the row delta by key and timestamp; rows stay the system of record |
 
 ## Detail
 
@@ -1614,3 +1615,65 @@ Spec: [M2 compaction](milestones/M2/compaction/SPEC.md).
 differently after a compaction; the workspace's zeroing makes `codec/zstd_decode_32k` more than
 10% slower than the heap context; or M5 measures write amplification above 10 under the pooled
 L0 policy.
+
+### OQ-55: a columnar replica
+
+**Asked by Huy (2026-12-21):** check lucene-rust and ClickHouse to see whether pscale can store
+data in columns as well. Design: [design/columnar.md](design/columnar.md). Research:
+[research/columnar-lucene-rust-clickhouse.md](research/columnar-lucene-rust-clickhouse.md).
+
+**Decision**
+- **Yes, as a replica, not a replacement.** Row SSTs stay the only system of record. A column
+  copy is derived from them, can be dropped and rebuilt, and is never needed for durability or
+  for any OLTP path.
+- **The bottom level only.** One column SST per bottom-level SST, built from it by a column build
+  job after the bottom compaction's manifest edit, attached by a second manifest CAS. Memtable
+  and upper levels stay rows and act as the delta (TiFlash's delta and stable layers, without
+  learner nodes, because the compactor is stateless and S3 is shared).
+- **MVCC by key and timestamp.** A column SST mirrors its SST row for row, including commit
+  timestamps, deletes and range tombstones. A scan masks base rows with the executor's
+  selection vector wherever the delta holds the same key, resolving by timestamp, never by
+  level, as ClickHouse applies patch parts at read. A *plain* granule (no delta overlap, no
+  delete, no repeated key, all versions at or below the snapshot) needs no masking, and its
+  window statistics answer `count`, `min`, `max`, `sum` and `avg`.
+- **Layout from ClickHouse:** granules of 8,192 rows (smaller if a column's granule passes
+  1 MiB), a sparse key index and marks per granule, each column contiguous within one object,
+  PREWHERE-style late reading of non-filter columns.
+- **Encodings from lucene-rust:** 128-value adaptive blocks (constant, delta, offset, GCD, ALP
+  decimal, then bit-packing), each candidate decoded and compared before it is kept; statistics
+  per 2,048-row window (one executor batch); per-granule string dictionaries; zstd only where it
+  saves 10%. Ported into a new `pscale-columnar` crate with their tests, not depended on, since
+  lucene-rust's crates bring Lucene's model and their own crypto (OQ-42).
+- **A switch, default off:** `pscale.columnar` per table, then database, then cluster
+  `columnar.default = off`. `auto` comes once measured.
+- **When:** v1.x, milestone M8, after M6's TPC-H harness exists to measure it (FR-L7). The
+  exchange half of the old FR-L5 stays v2.
+
+**Evidence**
+- lucene-rust's adaptive doc values: aggregations 0.54× and 0.61× stock Lucene's time on clustered
+  1M-document indices, stores 27% and 38% smaller, and up to 1.5× slower filtered metrics on
+  shuffled data, hence its `auto` setting `[code]`.
+- ClickHouse reads by granule (8,192 rows) through a sparse in-memory primary index and per-column
+  marks `[src]`; since 25.7 it takes `UPDATE` as patch parts applied at read "like an implicit
+  FINAL" and folded in by merges `[src]`; a lookup on a key outside `ORDER BY` read 2,200× the
+  data of a sorted one in PostHog's example `[src]`, which is why rows stay the system of record.
+- TiFlash's columnar replicas follow Raft as learners and reach snapshot isolation by Raft index
+  `[src]`; AlloyDB keeps a column cache beside the row store `[mem]`.
+- pscale's bottom level already holds most bytes and is rewritten least (OQ-18, OQ-54), and the
+  executor already runs on Arrow-shaped batches with selection vectors (OQ-53) `[design]`.
+
+**Not chosen**
+- *Column-major (PAX) data blocks in the row SST:* 32 KiB blocks are too small for column
+  encodings and skipping to pay, and it would change format v2 under every OLTP read.
+- *Columns only, as ClickHouse:* a point read would cost one range read per column; NFR-L2 and
+  NFR-L3 rest on one block per row.
+- *Learner replicas on their own nodes, as TiFlash:* more nodes and log copies (OQ-6) for what a
+  stateless compactor can build from S3.
+- *Parquet:* its footer and page layout would carry pscale's per-database sealing (OQ-48), its
+  determinism (OQ-21) and its codecs only by working around it, and adds `arrow-rs`'s dependency
+  tree for a format pscale writes and reads alone.
+
+**Reopen if:** in M8, TPC-H SF10 on columnar tables is not at least 3× pscale's own row path per
+core on Q1 and Q6, or column SSTs exceed 50% of their bottom level's row bytes; or M6's row path
+misses 1× Postgres on more than 3 TPC-H queries for lack of columns (then columnar moves into
+v1).
