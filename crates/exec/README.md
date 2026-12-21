@@ -33,6 +33,10 @@ The vectorized executor (OQ-53): what a planned query runs on.
 - `testgen`: random schemas, batches and typed expressions, and their SQL, for the twin tests and
   the Postgres oracle; `MemSource`, an in-memory `TableSource` (`tests/scalar_oracle.rs` recorded, `tests/expr_vs_pg.rs` live).
 
+Postgres 17's own regression files for the ported types (`tests/regress/pg17/`) run on the
+executor through a small SQL-subset harness (`tests/regress/`); `PSCALE_REGRESS_REPORT=1 cargo
+test -p pscale-exec --test regress -- --nocapture` lists what is not ported yet and why.
+
 Benchmarks: `cargo bench -p pscale-exec --bench kernels` (time per row, allocations per batch) and
 `--bench ops` (the operator suite over 10⁶ rows; asserts at most 2 allocations per batch for a
 scan, filter and project pipeline). `scripts/exec-vs-pg.sh` times the same queries on Postgres 17.

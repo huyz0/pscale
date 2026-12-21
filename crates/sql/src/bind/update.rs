@@ -13,30 +13,69 @@ impl Binder<'_> {
         if s.with_clause.is_some() {
             return Err(SqlError::unsupported("WITH"));
         }
-        if !s.from_clause.is_empty() {
-            return Err(SqlError::unsupported("UPDATE ... FROM"));
-        }
         self.scopes.push(super::Scope::default());
         let (table, ids, alias) = self.target(s.relation.as_ref())?;
         self.scope().items = vec![Self::table_item(&table, &ids, &alias)];
+        if !s.from_clause.is_empty() {
+            // Bound for its names and errors, then refused once analysis ends.
+            self.bind_from(&s.from_clause)?;
+            self.refuse_later("UPDATE ... FROM");
+        }
         let mut assignments: Vec<(usize, Expr)> = Vec::new();
         self.clause = Clause::UpdateSet;
         for n in &s.target_list {
             let Some(N::ResTarget(r)) = inner(n) else {
                 continue;
             };
-            if matches!(r.val.as_deref().and_then(inner), Some(N::MultiAssignRef(_))) {
-                return Err(SqlError::unsupported("multiple-column assignment"));
+            // `(a, b) = ROW(x, y)` is a = x, b = y (transformMultiAssignRef); a sub-SELECT
+            // source is refused.
+            let mut val_node = r.val.as_deref();
+            if let Some(N::MultiAssignRef(m)) = r.val.as_deref().and_then(inner) {
+                match m.source.as_deref().and_then(inner) {
+                    Some(N::RowExpr(row)) => {
+                        let star = row.args.iter().any(|a| {
+                            matches!(inner(a), Some(N::ColumnRef(c))
+                                if c.fields.iter().any(|f| matches!(inner(f), Some(N::AStar(_)))))
+                        });
+                        if star {
+                            return Err(SqlError::unsupported("whole-row references"));
+                        }
+                        if m.colno == 1 && row.args.len() != m.ncolumns as usize {
+                            return Err(self.err_at(
+                                SqlState::SYNTAX_ERROR,
+                                "number of columns does not match number of values",
+                                row.location,
+                            ));
+                        }
+                        val_node = row.args.get(m.colno as usize - 1);
+                    }
+                    Some(N::SubLink(_)) => {
+                        return Err(SqlError::unsupported("multiple-column assignment"));
+                    }
+                    _ => {
+                        let loc = m.source.as_deref().map_or(-1, location);
+                        return Err(self.err_at(
+                            SqlState::FEATURE_NOT_SUPPORTED,
+                            "source for a multiple-column UPDATE item must be a sub-SELECT or ROW() expression",
+                            loc,
+                        ));
+                    }
+                }
             }
             let Some(col) = table.columns.iter().position(|c| c.name == r.name) else {
-                return Err(self.err_at(
+                let e = self.err_at(
                     SqlState::UNDEFINED_COLUMN,
                     format!(
                         "column \"{}\" of relation \"{}\" does not exist",
                         r.name, table.name
                     ),
                     r.location,
-                ));
+                );
+                return Err(if !r.indirection.is_empty() && r.name == alias {
+                    e.with_hint("SET target columns cannot be qualified with the relation name.")
+                } else {
+                    e
+                });
             };
             if !r.indirection.is_empty() {
                 return Err(SqlError::unsupported(
@@ -51,7 +90,7 @@ impl Binder<'_> {
                 ));
             }
             let empty = Node::default();
-            let val = r.val.as_deref().unwrap_or(&empty);
+            let val = val_node.unwrap_or(&empty);
             let e = if matches!(inner(val), Some(N::SetToDefault(_))) {
                 self.default_value(&table, col)?
             } else {
@@ -104,12 +143,13 @@ impl Binder<'_> {
         if s.with_clause.is_some() {
             return Err(SqlError::unsupported("WITH"));
         }
-        if !s.using_clause.is_empty() {
-            return Err(SqlError::unsupported("DELETE ... USING"));
-        }
         self.scopes.push(super::Scope::default());
         let (table, ids, alias) = self.target(s.relation.as_ref())?;
         self.scope().items = vec![Self::table_item(&table, &ids, &alias)];
+        if !s.using_clause.is_empty() {
+            self.bind_from(&s.using_clause)?;
+            self.refuse_later("DELETE ... USING");
+        }
         self.clause = Clause::Where;
         let pred = match s.where_clause.as_deref() {
             Some(w) => {

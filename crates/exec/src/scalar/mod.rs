@@ -5,5 +5,6 @@ pub mod datetime;
 pub mod eval;
 pub mod like;
 pub mod numeric;
+mod numeric_in;
 pub mod ops;
 pub mod text;

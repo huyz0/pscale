@@ -25,6 +25,7 @@ states! {
     DATATYPE_MISMATCH = b"42804", "`datatype_mismatch`";
     CANNOT_COERCE = b"42846", "`cannot_coerce`";
     GROUPING_ERROR = b"42803", "`grouping_error`";
+    WINDOWING_ERROR = b"42P20", "`windowing_error`";
     INVALID_COLUMN_REFERENCE = b"42P10", "`invalid_column_reference`";
     UNDEFINED_PARAMETER = b"42P02", "`undefined_parameter`";
     INDETERMINATE_DATATYPE = b"42P18", "`indeterminate_datatype`";

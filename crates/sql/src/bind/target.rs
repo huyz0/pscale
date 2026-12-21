@@ -16,6 +16,8 @@ pub(crate) struct Target {
     pub name: String,
     /// Added for `ORDER BY` or `GROUP BY`, not returned.
     pub junk: bool,
+    /// Where the select list's expression first calls a window function, if it does.
+    pub window: Option<i32>,
 }
 
 /// `FigureColname`: a result column's name, and how strongly the expression suggests it.
@@ -116,7 +118,9 @@ impl Binder<'_> {
             }
             let empty = Node::default();
             let val = r.val.as_deref().unwrap_or(&empty);
+            let calls = self.window_calls.len();
             let expr = self.expr(val)?;
+            let window = self.window_calls.get(calls).copied();
             let name = if r.name.is_empty() {
                 figure_colname(val).0.to_string()
             } else {
@@ -126,6 +130,7 @@ impl Binder<'_> {
                 expr,
                 name,
                 junk: false,
+                window,
             });
         }
         Ok(out)
@@ -178,6 +183,7 @@ impl Binder<'_> {
                     expr: Expr::Col { id: c.id, ty: c.ty },
                     name: c.name,
                     junk: false,
+                    window: None,
                 })
                 .collect(),
         ))
@@ -253,6 +259,7 @@ impl Binder<'_> {
             expr: e,
             name: "?column?".to_string(),
             junk: true,
+            window: None,
         });
         Ok(targets.len() - 1)
     }
@@ -310,6 +317,13 @@ impl Binder<'_> {
                     location(n),
                 ));
             }
+            if let Some(at) = targets[i].window {
+                return Err(self.err_at(
+                    SqlState::WINDOWING_ERROR,
+                    "window functions are not allowed in GROUP BY",
+                    at,
+                ));
+            }
             if !out.contains(&i) {
                 out.push(i);
             }
@@ -324,8 +338,16 @@ impl Binder<'_> {
         // transformLimitClause coerces first, then refuses variables.
         let e = self.coerce_to(e, SqlType::new(INT8), what, location(n))?;
         if !e.is_constant() || matches!(e, Expr::Subquery { .. }) {
+            // Only this query level's columns (contain_vars_of_level 0): an outer one is a
+            // parameter of the subquery.
+            let local: Vec<_> = self
+                .scope()
+                .items
+                .iter()
+                .flat_map(|i| i.cols.iter().map(|c| c.id))
+                .collect();
             let mut has_col = false;
-            e.visit(&mut |x| has_col |= matches!(x, Expr::Col { .. }));
+            e.visit(&mut |x| has_col |= matches!(x, Expr::Col { id, .. } if local.contains(id)));
             if has_col {
                 return Err(self.err_at(
                     SqlState::INVALID_COLUMN_REFERENCE,

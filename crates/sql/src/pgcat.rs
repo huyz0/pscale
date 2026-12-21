@@ -98,6 +98,8 @@ pub(crate) struct PgCatalog {
     pub procs_by_name: BTreeMap<&'static str, Vec<usize>>,
     /// Every `pg_catalog` function name, the subset's and the rest.
     pub proc_names: BTreeSet<&'static str>,
+    /// Every relation in `pg_catalog` and `information_schema`, which pscale does not expose.
+    pub system_relations: BTreeSet<&'static str>,
     /// Type OIDs by name.
     pub types_by_name: BTreeMap<&'static str, Oid>,
 }
@@ -107,6 +109,7 @@ const OPERATORS: &str = include_str!("pgcat/operators.tsv");
 const CASTS: &str = include_str!("pgcat/casts.tsv");
 const PROCS: &str = include_str!("pgcat/procs.tsv");
 const PROCNAMES: &str = include_str!("pgcat/procnames.tsv");
+const RELNAMES: &str = include_str!("pgcat/relnames.tsv");
 
 /// The catalog, parsed on first use.
 pub(crate) fn pg() -> &'static PgCatalog {
@@ -191,10 +194,12 @@ fn load() -> PgCatalog {
         procs_by_name.entry(p.name).or_default().push(i);
     }
     let proc_names = rows(PROCNAMES).map(|r| r[0]).collect();
+    let system_relations = rows(RELNAMES).map(|r| r[0]).collect();
     let types_by_name = types.values().map(|t: &TypeRow| (t.name, t.oid)).collect();
     PgCatalog {
         types_by_name,
         proc_names,
+        system_relations,
         types,
         operators,
         ops_by_name,

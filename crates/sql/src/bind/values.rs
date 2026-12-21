@@ -83,6 +83,7 @@ impl Binder<'_> {
                 expr: Expr::Col { id: c.id, ty: c.ty },
                 name: c.name.clone(),
                 junk: false,
+                window: None,
             })
             .collect();
         self.scope().items.push(super::Item {
@@ -98,6 +99,7 @@ impl Binder<'_> {
                 .collect(),
             rel_visible: true,
             cols_visible: true,
+            join: false,
         });
         let order = self.sort_clause(&s.sort_clause, &mut targets)?;
         if targets.len() > output.len() {
