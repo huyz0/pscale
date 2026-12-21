@@ -69,7 +69,7 @@ fn compose(p: P) -> P {
                         } else {
                             inner_exprs[i].clone()
                         };
-                        (x.unwrap_or(X::Column(i)), n)
+                        (x.expect("each read is counted"), n)
                     }
                     e => (e, n),
                 })
