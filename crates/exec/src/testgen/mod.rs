@@ -7,7 +7,7 @@ pub mod sql;
 pub mod suite;
 
 use crate::batch::{Batch, Column};
-use crate::expr::{BinaryOp, Expr, Func, UnaryOp};
+use crate::expr::{AggExpr, AggFunc, BinaryOp, Expr, Func, UnaryOp};
 use crate::types::{Datum, Field, Numeric, Schema, SqlType, TypeKind};
 
 /// xorshift64*: small, seeded, good enough to pick test cases.
@@ -308,4 +308,53 @@ pub fn random_expr(rng: &mut Rng, schema: &[Field], ty: SqlType, depth: u32) -> 
 
 fn small_int(rng: &mut Rng) -> Expr {
     Expr::lit(Datum::Int4(rng.below(7) as i32 - 2))
+}
+
+/// One to four random aggregates over [`schema`]'s columns, a quarter
+/// with a `FILTER` on a boolean column.
+pub fn random_aggs(rng: &mut Rng, schema: &[Field]) -> Vec<AggExpr> {
+    let col = |rng: &mut Rng, kinds: &[TypeKind]| {
+        let cs: Vec<usize> = (0..schema.len())
+            .filter(|&i| kinds.contains(&schema[i].ty.kind))
+            .collect();
+        Expr::col(rng.pick(&cs))
+    };
+    use TypeKind as T;
+    let nums = [T::Int2, T::Int4, T::Int8, T::Float8, T::Numeric];
+    let ordered = [
+        T::Int2,
+        T::Int4,
+        T::Int8,
+        T::Float8,
+        T::Numeric,
+        T::Text,
+        T::Date,
+    ];
+    (0..1 + rng.below(4))
+        .map(|_| {
+            let mut a = match rng.below(7) {
+                0 => AggExpr::new(AggFunc::CountStar, None),
+                1 => AggExpr::new(AggFunc::Count, Some(col(rng, &ordered))),
+                2 => AggExpr::new(AggFunc::Sum, Some(col(rng, &nums))),
+                3 => AggExpr::new(
+                    AggFunc::Avg,
+                    Some(col(rng, &[T::Int2, T::Int4, T::Int8, T::Numeric])),
+                ),
+                4 => AggExpr::new(AggFunc::Min, Some(col(rng, &ordered))),
+                5 => AggExpr::new(AggFunc::Max, Some(col(rng, &ordered))),
+                _ => AggExpr::new(
+                    if rng.chance(2) {
+                        AggFunc::BoolAnd
+                    } else {
+                        AggFunc::BoolOr
+                    },
+                    Some(col(rng, &[T::Bool])),
+                ),
+            };
+            if rng.chance(4) {
+                a.filter = Some(col(rng, &[T::Bool]));
+            }
+            a
+        })
+        .collect()
 }

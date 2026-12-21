@@ -105,6 +105,15 @@ New crate `pscale-exec` (layer 6, [architecture](../../../architecture.md) §4.1
   answers for multibyte, space and non-string inputs are tests; the batch kernel equals the row
   evaluator under random selections, with no allocation per row, and is ≥ 1× Postgres's
   `varchar()` per value (goal 2×); `varchar` joins the regression files of AC-77.
+- AC-80: `HashAggregate` groups by Postgres's equality (nulls together, `-0 = 0`, `NaN = NaN`,
+  `1.0 = 1.00`, each group showing its first key) and computes `count`, `sum`, `avg`, `min`, `max`,
+  `bool_and` and `bool_or` with `FILTER` as Postgres 17's transition and final functions do
+  (`int8_avg_accum`'s 128-bit sum, `float8pl` and `float8_accum` with their overflow checks, a tie
+  in `min`/`max` keeping the newer value); a plain aggregate gives one row over no input; `DISTINCT`
+  in an aggregate is `0A000` until built. Random tables, keys and aggregates match recorded Postgres
+  answers (`tests/agg_vs_pg.rs`, 1,200 queries) and a live run over 2,800 more, apart from numerics
+  past 38 digits (OQ-53). Postgres's `aggregates` regression file follows once the regress harness
+  plans `GROUP BY`.
 
 ## Test plan
 
@@ -168,4 +177,5 @@ sort, memory budget, the oracle and its script (AC-64, AC-65, AC-67 to AC-70, AC
 fuzzer (AC-66). M3.64 the Postgres comparison, profiles and optimisation (AC-71 to AC-73).
 M3.65 coverage and mutation sweep, VERIFIED.md (AC-74, AC-75). M3.66 Postgres's regression files
 (AC-77), then the date input and `DateStyle` port they call for (AC-78, M3.67). M3.68
-assignment casts for the planner's `INSERT` and `UPDATE` (AC-79).
+assignment casts for the planner's `INSERT` and `UPDATE` (AC-79). M3.69 `HashAggregate`
+(AC-67, AC-69, AC-70, AC-80).

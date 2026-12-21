@@ -31,7 +31,7 @@ pub fn division_by_zero() -> ExecError {
     ExecError::new(SqlState::DivisionByZero, "division by zero")
 }
 
-fn float_overflow() -> ExecError {
+pub(crate) fn float_overflow() -> ExecError {
     ExecError::new(
         SqlState::NumericValueOutOfRange,
         "value out of range: overflow",

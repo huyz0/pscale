@@ -163,3 +163,29 @@ pub const FUZZ_KINDS: [TypeKind; 8] = [
     TypeKind::Text,
     TypeKind::Date,
 ];
+
+/// An aggregate as SQL: `sum("i") FILTER (WHERE "b")`.
+pub fn agg(a: &crate::expr::AggExpr, schema: &[Field]) -> String {
+    use crate::expr::AggFunc;
+    let name = match a.func {
+        AggFunc::CountStar | AggFunc::Count => "count",
+        AggFunc::Sum => "sum",
+        AggFunc::Avg => "avg",
+        AggFunc::Min => "min",
+        AggFunc::Max => "max",
+        AggFunc::BoolAnd => "bool_and",
+        AggFunc::BoolOr => "bool_or",
+    };
+    let arg = match &a.arg {
+        None => "*".to_string(),
+        Some(e) => format!(
+            "{}{}",
+            if a.distinct { "DISTINCT " } else { "" },
+            expr(e, schema, &[])
+        ),
+    };
+    match &a.filter {
+        None => format!("{name}({arg})"),
+        Some(f) => format!("{name}({arg}) FILTER (WHERE {})", expr(f, schema, &[])),
+    }
+}

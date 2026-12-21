@@ -6,6 +6,7 @@
 //! (AC-76). Rows come from a [`TableSource`], which hands out row values
 //! (see [`crate::row`]) for a table as of the query's snapshot.
 
+mod agg;
 mod basic;
 mod limit;
 mod order;
@@ -20,6 +21,7 @@ use crate::plan::{PhysicalPlan, TableRef};
 use crate::scalar::eval::Env;
 use crate::types::{Datum, Field};
 
+pub use agg::HashAggregate;
 pub use basic::{Filter, Project, SeqScan, ValuesOp};
 pub use limit::Limit;
 pub use sort::Sort;
@@ -81,6 +83,7 @@ fn check(plan: &PhysicalPlan) -> Result<()> {
         | PhysicalPlan::Filter { .. }
         | PhysicalPlan::Project { .. }
         | PhysicalPlan::Sort { .. }
+        | PhysicalPlan::HashAggregate { .. }
         | PhysicalPlan::Limit { .. } => {}
         other => {
             return Err(ExecError::unsupported(format!(
@@ -159,6 +162,17 @@ fn build_node<'q>(plan: &PhysicalPlan, budget: &MemoryBudget) -> Result<BoxedOp<
             exprs.iter().map(|(e, _)| e.clone()).collect(),
             schema,
         )),
+        PhysicalPlan::HashAggregate {
+            input,
+            group_by,
+            aggs,
+        } => Box::new(HashAggregate::new(
+            build_node(input, budget)?,
+            group_by.iter().map(|(e, _)| e.clone()).collect(),
+            aggs.iter().map(|(a, _)| a.clone()).collect(),
+            schema,
+            budget,
+        )?),
         PhysicalPlan::Sort { input, keys } => Box::new(Sort::new(
             build_node(input, budget)?,
             keys.clone(),

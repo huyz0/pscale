@@ -5,7 +5,7 @@
 //! and `s`.
 
 use super::source::MemSource;
-use crate::expr::{BinaryOp, Expr};
+use crate::expr::{AggExpr, AggFunc, BinaryOp, Expr};
 use crate::plan::{PhysicalPlan, SortKey, TableRef};
 use crate::types::{Datum, Field, SqlType};
 
@@ -110,6 +110,66 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
                 }),
                 limit: Some(Expr::lit(Datum::Int8(100))),
                 offset: None,
+            },
+        ),
+        // SELECT g, count(*), sum(k), avg(v) FROM t GROUP BY g
+        (
+            "group_by_1k",
+            PhysicalPlan::HashAggregate {
+                input: scan(vec![1, 2, 3], None),
+                group_by: vec![(Expr::Column(1), "g".into())],
+                aggs: vec![
+                    (AggExpr::new(AggFunc::CountStar, None), "count".into()),
+                    (
+                        AggExpr::new(AggFunc::Sum, Some(Expr::Column(0))),
+                        "sum".into(),
+                    ),
+                    (
+                        AggExpr::new(AggFunc::Avg, Some(Expr::Column(2))),
+                        "avg".into(),
+                    ),
+                ],
+            },
+        ),
+        // SELECT s, count(*) FROM t GROUP BY s
+        (
+            "group_by_100k",
+            PhysicalPlan::HashAggregate {
+                input: scan(vec![4], None),
+                group_by: vec![(Expr::Column(0), "s".into())],
+                aggs: vec![(AggExpr::new(AggFunc::CountStar, None), "count".into())],
+            },
+        ),
+        // SELECT DISTINCT g FROM t
+        (
+            "distinct",
+            PhysicalPlan::HashAggregate {
+                input: scan(vec![2], None),
+                group_by: vec![(Expr::Column(0), "g".into())],
+                aggs: vec![],
+            },
+        ),
+        // SELECT count(*), sum(k), avg(v), max(s) FROM t
+        (
+            "plain_agg",
+            PhysicalPlan::HashAggregate {
+                input: scan(vec![1, 3, 4], None),
+                group_by: vec![],
+                aggs: vec![
+                    (AggExpr::new(AggFunc::CountStar, None), "count".into()),
+                    (
+                        AggExpr::new(AggFunc::Sum, Some(Expr::Column(0))),
+                        "sum".into(),
+                    ),
+                    (
+                        AggExpr::new(AggFunc::Avg, Some(Expr::Column(1))),
+                        "avg".into(),
+                    ),
+                    (
+                        AggExpr::new(AggFunc::Max, Some(Expr::Column(2))),
+                        "max".into(),
+                    ),
+                ],
             },
         ),
     ]

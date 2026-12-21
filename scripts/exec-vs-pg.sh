@@ -42,6 +42,10 @@ queries=(
   "scan_filter_project|SELECT id, v * 2 FROM t WHERE k < 500"
   "sort_1m|SELECT id, v FROM t ORDER BY v, id"
   "top_100|SELECT id, v FROM t ORDER BY v, id LIMIT 100"
+  "group_by_1k|SELECT g, count(*), sum(k), avg(v) FROM t GROUP BY g"
+  "group_by_100k|SELECT s, count(*) FROM t GROUP BY s"
+  "distinct|SELECT DISTINCT g FROM t"
+  "plain_agg|SELECT count(*), sum(k), avg(v), max(s) FROM t"
 )
 
 declare -A pg
