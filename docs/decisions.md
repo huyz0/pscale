@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -73,6 +73,8 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-60 | Metadata: a volume bucket's manifest lives in the owner group's log. Ownership, group config, membership and wrapped keys stay objects changed by CAS where the cell has an object store; without one they are registers in one Raft group per cell (9 voters for `az_plus_one`, 3 for `az`); losing it stops cell changes, not commits |
 | OQ-61 | Volume mode scales out like TiDB and OceanBase with ACID, distributed transactions and queries unchanged: buckets and seats move by copying inside an AZ, then OQ-2's handover with one register CAS; ownership is stored and corrected by a balancer; a database spreads by size as well as load |
 | OQ-62 | Volume-mode history: 24 h of PITR on the volumes, two optional backups: metadata (registers and wrapped keys) to an object store, data and longer PITR to an object store or file system; EBS snapshots and EBS multi-AZ volumes are not used |
+| OQ-63 | **Vector and full-text indexes** (v1.x, M10): derived from the rows with their own LSM per bucket and index, searched at the statement's snapshot with the transaction's own writes; IVF on storage and a graph only in the buffer, for both of pgvector's index types; GIN matches Postgres, BM25 is its own index type |
+| OQ-64 | `pscale-search` **depends on lucene-rust** by git revision, through its new `lucene-mvcc` crate; columnar encodings stay ported (OQ-55) |
 
 ## Detail
 
@@ -2137,3 +2139,78 @@ a timestamp service run by the spread database's anchor group, as OceanBase's GT
 **Reopen if:** over 20% of volume cells on AWS still report no backup 30 days after formation (then coordinated snapshots across a
 group's holders); or EBS multi-AZ volumes gain a mode that stops writes when the standby is out of
 sync.
+
+### OQ-63: vector and full-text indexes
+
+**Asked by Huy (2026-12-21):** support vector and full-text search, study OceanBase and others, and
+do the same or better. Design: [design/search.md](design/search.md). Research:
+[research/search-vector-and-fulltext.md](research/search-vector-and-fulltext.md).
+
+**Decision**
+- **Derived, never the record.** Only committed rows reach an index, after the acknowledgement; no
+  index bytes go in the txlog. A seal covers a fold's log range and is
+  attached by the same manifest edit, so the index recovers with the memtable. It never holds up a
+  fold, truncation or garbage collection: an index may be marked behind, and searches scan until
+  the missing part is built.
+- **Exact visibility.** Each document is a row version with a begin and an end timestamp. A search
+  first raises the table's timestamp floor to its snapshot, then waits for transactions committing or
+  prepared at or below it, then for the index to apply them; it overlays the transaction's own
+  writes. No asynchronous mode is offered.
+- **The index has its own, short horizon,** not the GC horizon: history for PITR stays in the rows. A
+  search below it scans the rows, so a snapshot the leader did not know of is slow, never wrong.
+- **An LSM per bucket and index,** sealed segments packed into one object per fold. Small indexes have
+  no segments, so an idle or small database costs nothing.
+- **Centroids for vectors on storage** (IVF with 1-bit codes and exact rescoring), whichever of
+  pgvector's index types the DDL names. An HNSW graph only over the RAM buffer.
+- **Two text surfaces.** `USING gin` on `tsvector` returns what Postgres returns, rechecked on the row.
+  `USING bm25` adds ranked top k with phrases. Both use pscale's port of Postgres's text parser.
+- **SERIALIZABLE** locks the terms and term ranges a GIN search reads (the whole index if the query has
+  no required term), and the whole index for a ranked search; a database spread over groups uses the
+  timestamp cache for the same (OQ-16).
+- **When:** v1.x, milestone M10, after M6.
+
+**Evidence**
+- Every system read keeps a write buffer beside an immutable base and settles visibility at read,
+  except Spanner and CockroachDB, which write the index in the transaction `[src]`.
+- seekdb's default leaves table and index briefly inconsistent, and its own proposal lists orphans
+  of rolled-back inserts `[src]`.
+- turbopuffer, Neon and pstore chose centroids on object storage `[src]`.
+- A commit plus a snapshot that sees it takes about 10 µs in `lucene-mvcc`'s benchmark, provisional; its
+  answers equal a brute-force model's over 40 random histories `[code]`. Merges, IVF segments,
+  handover and prepared transactions are not covered by that.
+
+**Not chosen**
+- *Index entries as ordinary KV rows* (OceanBase's text index, C-SPANN): transactional for free, but
+  each word is a row in the txlog and block-max pruning has no blocks to skip.
+- *A segment per bottom SST* (as OQ-55 does for columns): a top-k search would visit hundreds.
+- *HNSW on storage:* a round trip per hop, or the whole graph in RAM.
+- *An asynchronous index:* cheaper, and it breaks read-your-writes.
+
+**Reopen if:** in M10 a warm top 10 at recall 0.95 is slower per core than pgvector's HNSW (then a graph
+format for warm databases); or waiting for the index adds over 5 ms p99 to a search under the write
+load of NFR-L1's test; or an index costs commits more throughput than the same index costs Postgres.
+
+### OQ-64: pscale depends on lucene-rust for search
+
+**Decision**
+- **Depend, not port.** A new crate `pscale-search` uses lucene-rust by git revision, as
+  opensearch-serverless does. OQ-55 keeps porting its two encoding files.
+- **What a database needs is added there as a new crate,** `lucene-mvcc`, over the existing ones.
+  Existing crates change only additively for pscale, so opensearch-serverless is unaffected.
+- **The boundary is one crate.** Its storage adapter goes through `pscale-blob` and `pscale-cache`;
+  `lucene-store-crypto` is never pulled in (OQ-42).
+
+**Evidence**
+- Porting two files (about 1,000 lines) and porting a search engine are different jobs: codecs, index,
+  search and IVF are most of a 46-crate workspace under the same owner `[code]`.
+- `cargo tree` for `lucene-mvcc`, normal and build edges, shows no cryptography crate `[code]`.
+
+**Not chosen**
+- *Tantivy:* no vector index, and a commit model as unaware of timestamps as Lucene's `[mem]`.
+- *Our own inverted index and ANN in `pscale-exec`:* years of codec and pruning work already done.
+- *Changing `ConcurrentIndexWriter`'s refresh into snapshots:* it would put opensearch-serverless's hot
+  path at risk for a rule only pscale needs.
+
+**Reopen if:** the adapter cannot keep reads metered or decoded bytes in managed pages (OQ-48)
+without changing Lucene's readers; or pscale's builds take over 5 min longer for it; or a needed
+change would alter a crate opensearch-serverless uses.
