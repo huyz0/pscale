@@ -422,7 +422,7 @@ fn initial_response(body: &[u8]) -> Result<Option<&[u8]>, PgError> {
         .map_err(|_| bad("insufficient data left in message"))?;
     let data = match n {
         -1 => None,
-        n if n < 0 => return Err(bad("insufficient data left in message")),
+        // Any other negative length reads as a huge one and fails as Postgres's does.
         n => Some(
             r.bytes(n as usize)
                 .map_err(|_| bad("insufficient data left in message"))?,

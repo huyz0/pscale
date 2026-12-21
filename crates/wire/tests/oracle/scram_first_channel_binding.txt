@@ -1,0 +1,5 @@
+> StartupMessage 3.0 user=postgres database=postgres
+< AuthenticationSASL SCRAM-SHA-256
+> SASLInitialResponse "p=tls-server-end-point,,n=,r=abc"
+< ErrorResponse S=FATAL | C=08P01 | M=malformed SCRAM message | D=The client selected SCRAM-SHA-256 without channel binding, but the SCRAM message includes channel binding data.
+< (closed)

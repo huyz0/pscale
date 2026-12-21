@@ -1,0 +1,5 @@
+> StartupMessage 3.0 user=postgres database=postgres
+< AuthenticationSASL SCRAM-SHA-256
+> SASLInitialResponse "n,,m=ext,n=,r=abc"
+< ErrorResponse S=FATAL | C=0A000 | M=client requires an unsupported SCRAM extension
+< (closed)

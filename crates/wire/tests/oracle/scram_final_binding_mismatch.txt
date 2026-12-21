@@ -1,0 +1,7 @@
+> StartupMessage 3.0 user=postgres database=postgres
+< AuthenticationSASL SCRAM-SHA-256
+> SASLInitialResponse "n,,n=,r=abc"
+< AuthenticationSASLContinue
+> SASLResponse "c=eSws,r=wrong,p=AAAA"
+< ErrorResponse S=FATAL | C=08P01 | M=unexpected SCRAM channel-binding attribute in client-final-message
+< (closed)

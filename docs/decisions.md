@@ -1473,6 +1473,7 @@ NFR-S3, NFR-L7.
 **Reopen if:** a driver suite in the M6 gate needs a single message over 64 MiB, or the
 engine boundary costs more than 10% of `session/extended_roundtrip` once the gateway implements
 it.
+
 ### OQ-52: the SQL front: parser, binder, planner and plan cache
 
 M3 needs SQL text turned into the executor's plans, with Postgres 17's behaviour as the oracle

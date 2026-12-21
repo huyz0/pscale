@@ -106,29 +106,56 @@ fn refuses_what_postgres_refuses() {
         first_err(MECHANISM, "x,,n=,r=abc").1,
         "malformed SCRAM message"
     );
-    assert_eq!(first_err(MECHANISM, "").1, "malformed SCRAM message");
-    assert_eq!(first_err(MECHANISM, "n").1, "malformed SCRAM message");
+    assert_eq!(
+        first_err(MECHANISM, "").2.as_deref(),
+        Some("The message is empty.")
+    );
+    assert_eq!(
+        first_err(MECHANISM, "n,,n=\0,r=abc").2.as_deref(),
+        Some("Message length does not match input length.")
+    );
+    // Details as `read_client_first_message` words them (auth-scram.c, Postgres 17).
+    let detail = |msg: &str| first_err(MECHANISM, msg).2.unwrap_or_default();
+    assert_eq!(detail("n"), "Comma expected, but found character \"0x00\".");
+    assert_eq!(
+        detail("x,,n=,r=a"),
+        "Unexpected channel-binding flag \"'x'\"."
+    );
     assert_eq!(first_err(MECHANISM, "n,a=x,n=,r=abc").0, "0A000");
-    assert_eq!(first_err(MECHANISM, "n,x").1, "malformed SCRAM message");
+    assert_eq!(
+        detail("n,x"),
+        "Unexpected attribute \"'x'\" in client-first-message."
+    );
     assert_eq!(first_err(MECHANISM, "n,,m=x,n=,r=abc").0, "0A000");
     assert_eq!(
-        first_err(MECHANISM, "n,,r=abc").2.unwrap(),
-        "Expected attribute \"n\"."
+        detail("n,,r=abc"),
+        "Expected attribute \"n\" but found \"'r'\"."
     );
     assert_eq!(
-        first_err(MECHANISM, "n,,n=").2.unwrap(),
-        "Expected attribute \"r\"."
+        detail("n,,n"),
+        "Expected character \"=\" for attribute \"n\"."
     );
+    assert_eq!(
+        detail("n,,n="),
+        "Expected attribute \"r\" but found \"0x00\"."
+    );
+    // A trailing comma ends the nonce and leaves nothing to read: accepted, as in Postgres.
     assert!(
-        first_err(MECHANISM, "n,,n=,r=")
-            .2
-            .unwrap()
-            .contains("invalid characters")
+        rfc_exchange()
+            .client_first(MECHANISM, b"n,,n=,r=a,")
+            .is_ok()
     );
     assert_eq!(
-        first_err(MECHANISM, "\u{0}\u{ff}").1,
-        "malformed SCRAM message"
+        detail("n,,n=,r=a,1=x"),
+        "Attribute expected, but found invalid character \"'1'\"."
     );
+    assert_eq!(
+        first_err(MECHANISM, "n,,n=,r=a\u{7f}").1,
+        "non-printable characters in SCRAM nonce"
+    );
+    // An empty nonce and extensions after it are accepted, as Postgres accepts them.
+    let mut x = rfc_exchange();
+    assert!(x.client_first(MECHANISM, b"y,,n=,r=,e=f").is_ok());
     assert_eq!(
         Exchange::new(None, "u", &[0; 32], &mut Broken)
             .unwrap_err()
@@ -136,6 +163,7 @@ fn refuses_what_postgres_refuses() {
         "XX000"
     );
 
+    // Details as `read_client_final_message` words them.
     let final_err = |msg: &str| {
         let mut x = rfc_exchange();
         x.client_first(MECHANISM, CLIENT_FIRST.as_bytes()).unwrap();
@@ -148,27 +176,64 @@ fn refuses_what_postgres_refuses() {
         )
     };
     let nonce = "r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0";
-    assert_eq!(final_err("c=biws").1, "Expected attribute \"p\".");
+    let proof = format!("p={}", base64_encode(&[0; 32]));
+    assert_eq!(
+        final_err("c=biws").1,
+        "Expected attribute \"r\" but found \"0x00\"."
+    );
+    assert_eq!(
+        final_err(&format!("c=biws,{nonce}")).1,
+        "Attribute expected, but found end of string."
+    );
     assert_eq!(
         final_err(&format!("x=biws,{nonce},p=AAAA")).1,
-        "Expected attribute \"c\"."
+        "Expected attribute \"c\" but found \"'x'\"."
     );
-    assert_eq!(final_err(&format!("c=cD10bHM=,{nonce},p=AAAA")).0, "28000");
-    assert_eq!(final_err("c=biws,p=AAAA").1, "Expected attribute \"r\".");
+    // The channel-binding input must match the client's flag: "n" sent "biws".
+    assert_eq!(
+        final_err(&format!("c=eSws,{nonce},{proof}")).1,
+        "unexpected SCRAM channel-binding attribute in client-final-message"
+    );
+    assert_eq!(
+        final_err(&format!("c=biws,{nonce},p=!!!!")).1,
+        "Malformed proof in client-final-message."
+    );
+    assert_eq!(
+        final_err(&format!("c=biws,{nonce},p=AAAA")).1,
+        "Malformed proof in client-final-message."
+    );
+    assert_eq!(
+        final_err(&format!("c=biws,{nonce},{proof},x=y")).1,
+        "Garbage found at the end of client-final-message."
+    );
+    // The proof's form is checked before the nonce, as in Postgres.
     assert_eq!(
         final_err("c=biws,r=wrong,p=AAAA").1,
-        "Nonce does not match."
+        "Malformed proof in client-final-message."
     );
-    assert!(
-        final_err(&format!("c=biws,{nonce},p=!!!!"))
-            .1
-            .contains("Malformed proof")
-    );
-    assert!(
-        final_err(&format!("c=biws,{nonce},p=AAAA"))
-            .1
-            .contains("Malformed proof")
-    );
+    let mut x = rfc_exchange();
+    x.client_first(MECHANISM, CLIENT_FIRST.as_bytes()).unwrap();
+    let e = x
+        .client_final(format!("c=biws,r=wrong,{proof}").as_bytes(), "user")
+        .unwrap_err();
+    assert_eq!(e.message, "invalid SCRAM response");
+    assert_eq!(e.detail.as_deref(), Some("Nonce does not match."));
+    assert_eq!(final_err("").1, "The message is empty.");
+    // Attributes between the nonce and the proof are skipped.
+    assert_eq!(final_err(&format!("c=biws,{nonce},e=f,{proof}")).0, "28P01");
+
+    // A "y" client must send "eSws" and nothing else.
+    let y_final = |cbind: &str| {
+        let mut x = rfc_exchange();
+        x.client_first(MECHANISM, CLIENT_FIRST.replacen('n', "y", 1).as_bytes())
+            .unwrap();
+        let e = x
+            .client_final(format!("c={cbind},{nonce},{proof}").as_bytes(), "user")
+            .unwrap_err();
+        e.sqlstate().to_owned()
+    };
+    assert_eq!(y_final("eSws"), "28P01");
+    assert_eq!(y_final("biws"), "08P01");
 }
 
 #[test]

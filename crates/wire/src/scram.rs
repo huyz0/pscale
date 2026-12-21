@@ -3,6 +3,7 @@
 //! exchange for an unknown role that fails exactly as a wrong password does.
 //! Every primitive goes through `pscale-crypto` (OQ-42).
 
+use std::borrow::Cow;
 use std::num::NonZeroU32;
 
 use pscale_crypto::{SHA256_LEN, SecureRandom, ct_eq, hmac_sha256, pbkdf2_hmac_sha256, sha256};
@@ -58,7 +59,7 @@ impl Verifier {
     }
 }
 
-fn malformed(detail: &'static str) -> PgError {
+fn malformed(detail: impl Into<Cow<'static, str>>) -> PgError {
     PgError::fatal(code::PROTOCOL_VIOLATION, "malformed SCRAM message").with_detail(detail)
 }
 
@@ -70,14 +71,98 @@ pub fn auth_failed(user: &str) -> PgError {
     )
 }
 
+/// A byte as Postgres's `sanitize_char` shows it in an error.
+fn sanitize_char(c: u8) -> String {
+    if (0x21..=0x7e).contains(&c) {
+        format!("'{}'", c as char)
+    } else {
+        format!("0x{c:02x}")
+    }
+}
+
+/// Reads a client message as Postgres's `auth-scram.c` reads its NUL-terminated
+/// copy: one attribute at a time, the end of input reading as a NUL.
+struct Scan<'a> {
+    s: &'a [u8],
+    at: usize,
+}
+
+impl<'a> Scan<'a> {
+    fn peek(&self) -> u8 {
+        self.s.get(self.at).copied().unwrap_or(0)
+    }
+
+    fn rest(&self) -> &'a [u8] {
+        self.s.get(self.at..).unwrap_or_default()
+    }
+
+    /// The value after `=`, up to a comma (consumed) or the end.
+    fn value_after(&mut self, attr: u8) -> Result<&'a [u8], PgError> {
+        self.at += 1;
+        if self.peek() != b'=' {
+            return Err(malformed(format!(
+                "Expected character \"=\" for attribute \"{}\".",
+                attr as char
+            )));
+        }
+        self.at += 1;
+        let rest = self.rest();
+        let end = rest.iter().position(|&c| c == b',').unwrap_or(rest.len());
+        // Past the comma; at the end this steps over the implicit NUL, which
+        // `peek` and `rest` read as the end again.
+        self.at += end + 1;
+        Ok(&rest[..end])
+    }
+
+    /// `read_attr_value`: attribute `attr`, then its value.
+    fn value(&mut self, attr: u8) -> Result<&'a [u8], PgError> {
+        if self.peek() != attr {
+            return Err(malformed(format!(
+                "Expected attribute \"{}\" but found \"{}\".",
+                attr as char,
+                sanitize_char(self.peek())
+            )));
+        }
+        self.value_after(attr)
+    }
+
+    /// `read_any_attr`: any letter attribute and its value.
+    fn any(&mut self) -> Result<(u8, &'a [u8]), PgError> {
+        let attr = self.peek();
+        if attr == 0 {
+            return Err(malformed("Attribute expected, but found end of string."));
+        }
+        if !attr.is_ascii_alphabetic() {
+            return Err(malformed(format!(
+                "Attribute expected, but found invalid character \"{}\".",
+                sanitize_char(attr)
+            )));
+        }
+        Ok((attr, self.value_after(attr)?))
+    }
+}
+
 /// One SCRAM exchange in progress.
 #[derive(Debug)]
 pub struct Exchange {
     verifier: Verifier,
     real: bool,
     server_nonce: String,
-    client_first_bare: String,
+    cbind_flag: u8,
+    client_nonce: String,
+    client_first_bare: Vec<u8>,
     server_first: String,
+}
+
+/// Checks a client message as Postgres's `scram_exchange` does before parsing it.
+fn input(data: &[u8]) -> Result<&[u8], PgError> {
+    if data.is_empty() {
+        return Err(malformed("The message is empty."));
+    }
+    if data.contains(&0) {
+        return Err(malformed("Message length does not match input length."));
+    }
+    Ok(data)
 }
 
 impl Exchange {
@@ -106,12 +191,15 @@ impl Exchange {
             verifier,
             real,
             server_nonce: base64_encode(&raw),
-            client_first_bare: String::new(),
+            cbind_flag: 0,
+            client_nonce: String::new(),
+            client_first_bare: Vec::new(),
             server_first: String::new(),
         })
     }
 
-    /// Reads `client-first-message` for `mechanism`; returns `server-first-message`.
+    /// Reads `client-first-message` for `mechanism`; returns
+    /// `server-first-message`. Follows `read_client_first_message`.
     pub fn client_first(&mut self, mechanism: &str, data: &[u8]) -> Result<Vec<u8>, PgError> {
         if mechanism != MECHANISM {
             return Err(PgError::fatal(
@@ -119,52 +207,75 @@ impl Exchange {
                 "client selected an invalid SASL authentication mechanism",
             ));
         }
-        let msg =
-            std::str::from_utf8(data).map_err(|_| malformed("Message is not valid UTF-8."))?;
-        let (flag, rest) = msg
-            .split_at_checked(1)
-            .ok_or_else(|| malformed("Unexpected end of input."))?;
-        match flag {
-            "n" | "y" => {}
-            "p" => {
+        let mut p = Scan {
+            s: input(data)?,
+            at: 0,
+        };
+        self.cbind_flag = p.peek();
+        match p.peek() {
+            b'n' | b'y' => {
+                p.at += 1;
+                if p.peek() != b',' {
+                    return Err(malformed(format!(
+                        "Comma expected, but found character \"{}\".",
+                        sanitize_char(p.peek())
+                    )));
+                }
+                p.at += 1;
+            }
+            b'p' => {
                 return Err(malformed(
                     "The client selected SCRAM-SHA-256 without channel binding, but the SCRAM message includes channel binding data.",
                 ));
             }
-            _ => return Err(malformed("Unexpected channel-binding flag.")),
+            c => {
+                return Err(malformed(format!(
+                    "Unexpected channel-binding flag \"{}\".",
+                    sanitize_char(c)
+                )));
+            }
         }
-        let rest = rest
-            .strip_prefix(',')
-            .ok_or_else(|| malformed("Comma expected."))?;
-        if rest.starts_with("a=") {
+        if p.peek() == b'a' {
             return Err(PgError::fatal(
                 code::FEATURE_NOT_SUPPORTED,
                 "client uses authorization identity, but it is not supported",
             ));
         }
-        let bare = rest
-            .strip_prefix(',')
-            .ok_or_else(|| malformed("Comma expected."))?;
-        if bare.starts_with("m=") {
+        if p.peek() != b',' {
+            return Err(malformed(format!(
+                "Unexpected attribute \"{}\" in client-first-message.",
+                sanitize_char(p.peek())
+            )));
+        }
+        p.at += 1;
+        let bare = p.rest();
+        if p.peek() == b'm' {
             return Err(PgError::fatal(
                 code::FEATURE_NOT_SUPPORTED,
                 "client requires an unsupported SCRAM extension",
             ));
         }
-        let mut parts = bare.split(',');
-        if !parts.next().is_some_and(|p| p.starts_with("n=")) {
-            return Err(malformed("Expected attribute \"n\"."));
+        // The user name is read and ignored: the startup packet's is used.
+        p.value(b'n')?;
+        let nonce = p.value(b'r')?;
+        if !nonce
+            .iter()
+            .all(|c| (0x21..=0x7e).contains(c) && *c != b',')
+        {
+            return Err(PgError::fatal(
+                code::PROTOCOL_VIOLATION,
+                "non-printable characters in SCRAM nonce",
+            ));
         }
-        let nonce = parts
-            .next()
-            .and_then(|p| p.strip_prefix("r="))
-            .ok_or_else(|| malformed("Expected attribute \"r\"."))?;
-        if nonce.is_empty() || !nonce.bytes().all(|b| (0x21..=0x7e).contains(&b)) {
-            return Err(malformed("Client nonce contains invalid characters."));
+        while p.peek() != 0 {
+            p.any()?;
         }
-        self.client_first_bare = bare.to_owned();
+        // Printable ASCII, checked above.
+        self.client_nonce = nonce.iter().map(|&c| c as char).collect();
+        self.client_first_bare = bare.to_vec();
         self.server_first = format!(
-            "r={nonce}{},s={},i={}",
+            "r={}{},s={},i={}",
+            self.client_nonce,
             self.server_nonce,
             base64_encode(&self.verifier.salt),
             self.verifier.iterations
@@ -173,49 +284,56 @@ impl Exchange {
     }
 
     /// Reads `client-final-message`; returns `server-final-message`, or the
-    /// error to send. `user` names the role in the failure message.
+    /// error to send. `user` names the role in the failure message. Follows
+    /// `read_client_final_message`, then `verify_final_nonce` and
+    /// `verify_client_proof`.
     pub fn client_final(&mut self, data: &[u8], user: &str) -> Result<Vec<u8>, PgError> {
-        let msg =
-            std::str::from_utf8(data).map_err(|_| malformed("Message is not valid UTF-8."))?;
-        let (without_proof, proof) = msg
-            .rsplit_once(",p=")
-            .ok_or_else(|| malformed("Expected attribute \"p\"."))?;
-        let mut parts = without_proof.split(',');
-        let cbind = parts
-            .next()
-            .and_then(|p| p.strip_prefix("c="))
-            .ok_or_else(|| malformed("Expected attribute \"c\"."))?;
+        let msg = input(data)?;
+        let mut p = Scan { s: msg, at: 0 };
         // Without TLS the only binding inputs are the bare GS2 headers "n,," and "y,,".
-        if cbind != "biws" && cbind != "eSws" {
+        let cbind = p.value(b'c')?;
+        if !(cbind == b"biws" && self.cbind_flag == b'n'
+            || cbind == b"eSws" && self.cbind_flag == b'y')
+        {
             return Err(PgError::fatal(
-                code::INVALID_AUTHORIZATION,
-                "SCRAM channel binding check failed",
+                code::PROTOCOL_VIOLATION,
+                "unexpected SCRAM channel-binding attribute in client-final-message",
             ));
         }
-        let nonce = parts
-            .next()
-            .and_then(|p| p.strip_prefix("r="))
-            .ok_or_else(|| malformed("Expected attribute \"r\"."))?;
-        let want_nonce = self
-            .server_first
-            .split(',')
-            .next()
-            .unwrap_or("")
-            .strip_prefix("r=")
-            .unwrap_or("");
-        if nonce != want_nonce {
-            return Err(malformed("Nonce does not match."));
-        }
-        let proof = base64_decode(proof.as_bytes())
+        let nonce = p.value(b'r')?;
+        let (proof_at, proof) = loop {
+            let at = p.at;
+            let (attr, value) = p.any()?;
+            if attr == b'p' {
+                break (at, value);
+            }
+        };
+        let proof = base64_decode(proof)
+            .filter(|v| v.len() == SHA256_LEN)
             .ok_or_else(|| malformed("Malformed proof in client-final-message."))?;
-        if proof.len() != SHA256_LEN {
-            return Err(malformed("Malformed proof in client-final-message."));
+        if p.peek() != 0 {
+            return Err(malformed(
+                "Garbage found at the end of client-final-message.",
+            ));
         }
-        let auth_message = format!(
-            "{},{},{}",
-            self.client_first_bare, self.server_first, without_proof
+        let want = [self.client_nonce.as_bytes(), self.server_nonce.as_bytes()].concat();
+        if nonce != want {
+            return Err(
+                PgError::fatal(code::PROTOCOL_VIOLATION, "invalid SCRAM response")
+                    .with_detail("Nonce does not match."),
+            );
+        }
+        // The message without ",p=...": everything before the comma ahead of the proof.
+        let without_proof = &msg[..proof_at - 1];
+        let mut auth_message = Vec::with_capacity(
+            self.client_first_bare.len() + self.server_first.len() + without_proof.len() + 2,
         );
-        let signature = hmac_sha256(&self.verifier.stored_key, auth_message.as_bytes());
+        auth_message.extend_from_slice(&self.client_first_bare);
+        auth_message.push(b',');
+        auth_message.extend_from_slice(self.server_first.as_bytes());
+        auth_message.push(b',');
+        auth_message.extend_from_slice(without_proof);
+        let signature = hmac_sha256(&self.verifier.stored_key, &auth_message);
         let mut client_key = [0u8; SHA256_LEN];
         for (k, (p, s)) in client_key.iter_mut().zip(proof.iter().zip(signature)) {
             *k = p ^ s;
@@ -223,7 +341,7 @@ impl Exchange {
         if ct_eq(&sha256(&client_key), &self.verifier.stored_key).is_err() || !self.real {
             return Err(auth_failed(user));
         }
-        let server_signature = hmac_sha256(&self.verifier.server_key, auth_message.as_bytes());
+        let server_signature = hmac_sha256(&self.verifier.server_key, &auth_message);
         Ok(format!("v={}", base64_encode(&server_signature)).into_bytes())
     }
 }

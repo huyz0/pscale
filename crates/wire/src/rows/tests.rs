@@ -251,9 +251,39 @@ fn a_selection_repeating_a_long_row_fits_the_estimate() {
     assert_eq!(got[3][0].as_deref(), Some(&long[..]));
     assert_eq!(got[3][1].as_ref().map(Vec::len), Some(2 + 600));
     assert_eq!(got[4][0].as_deref(), Some(&b"a"[..]));
-    // The estimate is exact here, so the buffer grew to what was written.
+    // The estimate is exact here, so the buffer grew to exactly what was written.
     assert_eq!(out.len(), 4 + 3688);
-    assert!(out.capacity() < 2 * out.len(), "{}", out.capacity());
+    assert_eq!(out.capacity(), out.len());
+    // A sliced column, offsets not starting at 0, with no selection: exact too.
+    let sliced = [1, 301];
+    let cols = [
+        Column {
+            values: Values::Text {
+                offsets: &sliced,
+                data: &data,
+            },
+            validity: None,
+        },
+        Column {
+            values: Values::Bytea {
+                offsets: &sliced,
+                data: &data,
+            },
+            validity: None,
+        },
+    ];
+    let mut out = Vec::new();
+    encode(
+        &mut out,
+        &Batch {
+            columns: &cols,
+            rows: 1,
+            selection: None,
+        },
+        &[Format::Text],
+    );
+    assert_eq!((out.len(), out.capacity()), (917, 917));
+    assert_eq!(rows(&out)[0][0].as_deref(), Some(&long[..]));
 }
 
 #[test]

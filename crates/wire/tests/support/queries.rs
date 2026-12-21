@@ -281,6 +281,7 @@ pub fn conversations(v: &mut Vec<(&'static str, Vec<Act>)>) {
             ready(1),
             parse("", sql, &[]),
             bind("", "", &[], &[], &[1]),
+            describe(b'P', ""),
             execute("", 0),
             sync(),
             ready(1),

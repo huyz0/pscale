@@ -393,6 +393,7 @@ pub fn conversations() -> Vec<(&'static str, Vec<Act>)> {
     for (name, mech, len) in [
         ("auth_unknown_mechanism", "SCRAM-SHA-1", -2),
         ("auth_initial_length_minus_2", "SCRAM-SHA-256", -2),
+        ("auth_initial_length_0", "SCRAM-SHA-256", 0_i32),
     ] {
         v.push((
             name,
@@ -401,9 +402,71 @@ pub fn conversations() -> Vec<(&'static str, Vec<Act>)> {
                 Act::Read(Until::Count(1)),
                 send(&format!("SASLInitialResponse {mech} length {len}"), {
                     let mut b = cstr(mech);
-                    b.extend((len as i32).to_be_bytes());
+                    b.extend(len.to_be_bytes());
                     msg(b'p', &b)
                 }),
+                Act::Read(Until::Closed),
+            ],
+        ));
+    }
+    // SCRAM messages Postgres refuses, each checked against its words.
+    let initial = |data: &[u8]| {
+        let mut b = cstr("SCRAM-SHA-256");
+        b.extend((data.len() as i32).to_be_bytes());
+        b.extend_from_slice(data);
+        send(
+            &format!("SASLInitialResponse {:?}", String::from_utf8_lossy(data)),
+            msg(b'p', &b),
+        )
+    };
+    let firsts: [(&str, &[u8]); 9] = [
+        ("scram_first_bad_flag", b"x,,n=,r=abc"),
+        ("scram_first_truncated", b"n"),
+        ("scram_first_authzid", b"n,a=bob,n=,r=abc"),
+        ("scram_first_extension", b"n,,m=ext,n=,r=abc"),
+        ("scram_first_empty_nonce", b"n,,n=,r="),
+        ("scram_first_nonce_control", b"n,,n=,r=ab\x07c"),
+        (
+            "scram_first_channel_binding",
+            b"p=tls-server-end-point,,n=,r=abc",
+        ),
+        ("scram_first_no_user", b"n,,r=abc"),
+        ("scram_first_nul", b"n,,n=\0,r=abc"),
+    ];
+    for (name, data) in firsts {
+        v.push((
+            name,
+            vec![
+                startup(&LOGIN),
+                Act::Read(Until::Count(1)),
+                initial(data),
+                // An empty nonce is accepted: read the challenge, not a close.
+                Act::Read(if data.ends_with(b"r=") {
+                    Until::Count(1)
+                } else {
+                    Until::Closed
+                }),
+            ],
+        ));
+    }
+    let finals: [(&str, &[u8]); 4] = [
+        ("scram_final_garbage", b"garbage"),
+        ("scram_final_no_proof", b"c=biws"),
+        ("scram_final_wrong_nonce", b"c=biws,r=wrong,p=AAAA"),
+        ("scram_final_binding_mismatch", b"c=eSws,r=wrong,p=AAAA"),
+    ];
+    for (name, data) in finals {
+        v.push((
+            name,
+            vec![
+                startup(&LOGIN),
+                Act::Read(Until::Count(1)),
+                initial(b"n,,n=,r=abc"),
+                Act::Read(Until::Count(1)),
+                send(
+                    &format!("SASLResponse {:?}", String::from_utf8_lossy(data)),
+                    msg(b'p', data),
+                ),
                 Act::Read(Until::Closed),
             ],
         ));
