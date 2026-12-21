@@ -667,3 +667,9 @@ insert into w (a) select 1, 2
 select rank(1)
 --# describe
 select percent_rank(1, 2) from t
+--# describe
+select now(*)
+--# describe
+select lower(*)
+--# describe
+select row_number(*)
