@@ -11,6 +11,7 @@ mod basic;
 mod limit;
 mod order;
 mod prefix;
+mod query;
 mod sort;
 
 use crate::batch::{BATCH_ROWS, Batch};
@@ -24,6 +25,7 @@ use crate::types::{Datum, Field};
 pub use agg::HashAggregate;
 pub use basic::{Filter, Project, SeqScan, ValuesOp};
 pub use limit::Limit;
+pub use query::run_query;
 pub use sort::Sort;
 
 /// A cursor over a table's row values, in key order.

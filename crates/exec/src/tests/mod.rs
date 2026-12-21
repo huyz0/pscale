@@ -6,6 +6,7 @@ mod batch;
 mod expr;
 mod ops;
 mod plan;
+mod query;
 mod row;
 mod scalar;
 mod shapes;

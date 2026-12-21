@@ -10,7 +10,7 @@ use crate::expr::Expr;
 use crate::plan::TableRef;
 use crate::row::decode_into;
 use crate::scalar::eval::{Env, eval_row};
-use crate::types::{Field, Schema};
+use crate::types::{Datum, Field, Schema};
 
 /// Empties `c` for refilling, keeping its buffers.
 fn reset(c: &mut Column) {
@@ -254,16 +254,35 @@ pub struct Filter<'q> {
     predicate: Expr,
     sel: Vec<u32>,
     pending: Option<ExecError>,
+    /// For a predicate over no column: unknown until the first call, then
+    /// whether it held.
+    gate: Gate,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Gate {
+    /// The predicate reads columns: test each row.
+    Rows,
+    /// Over no column, not yet evaluated.
+    Unknown,
+    Open,
+    Shut,
 }
 
 impl<'q> Filter<'q> {
-    /// Rows of `input` where `predicate` is true.
+    /// Rows of `input` where `predicate` is true. A predicate over no
+    /// column is evaluated once, before the input is read, as Postgres's
+    /// gating `Result` evaluates a pseudoconstant qual: its error is
+    /// raised even over an empty input, and a false one reads nothing.
     pub fn new(input: BoxedOp<'q>, predicate: Expr) -> Filter<'q> {
+        let mut columns = false;
+        predicate.visit(&mut |e| columns |= matches!(e, Expr::Column(_)));
         Filter {
             input,
             predicate,
             sel: Vec::new(),
             pending: None,
+            gate: if columns { Gate::Rows } else { Gate::Unknown },
         }
     }
 }
@@ -276,6 +295,15 @@ impl<'q> Operator<'q> for Filter<'q> {
     fn next(&mut self, cx: &Context<'q>, out: &mut Batch) -> Result<bool> {
         if let Some(e) = self.pending.take() {
             return Err(e);
+        }
+        if self.gate == Gate::Unknown {
+            let held = eval_row(&self.predicate, &[], &cx.env)? == Datum::Bool(true);
+            self.gate = if held { Gate::Open } else { Gate::Shut };
+        }
+        match self.gate {
+            Gate::Shut => return Ok(false),
+            Gate::Open => return self.input.next(cx, out),
+            _ => {}
         }
         if !self.input.next(cx, out)? {
             return Ok(false);

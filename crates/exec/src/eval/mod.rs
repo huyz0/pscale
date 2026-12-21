@@ -76,7 +76,9 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
         Expr::Column(i) => Val::Col(Cow::Borrowed(&batch.columns[*i])),
         Expr::Literal { value, ty } => Val::Const(value.clone(), *ty),
         Expr::Param { index, ty } => Val::Const(param(env, *index)?.clone(), *ty),
-        Expr::InitRef { index, ty } => Val::Const(env.init[*index].clone(), *ty),
+        // No row reads it, so a lazy init value is not computed yet.
+        Expr::InitRef { ty, .. } if sel.is_empty() => Val::Const(Datum::Null, *ty),
+        Expr::InitRef { index, ty } => Val::Const(env.init.get(*index)?, *ty),
         Expr::Binary { op, left, right } if op.is_comparison() && !is_distinct_op(*op) => {
             let l = eval(left, batch, sel, env)?;
             let r = eval(right, batch, sel, env)?;
