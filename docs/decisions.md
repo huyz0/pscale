@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -75,7 +75,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-61 | Volume mode scales out like TiDB and OceanBase with ACID, distributed transactions and queries unchanged: buckets and seats move by copying inside an AZ, then OQ-2's handover with one register CAS; ownership is stored and corrected by a balancer; a database spreads by size as well as load |
 | OQ-62 | Volume-mode history: 24 h of PITR on the volumes, two optional backups: metadata (registers and wrapped keys) to an object store, data and longer PITR to an object store or file system; EBS snapshots and EBS multi-AZ volumes are not used |
 | OQ-63 | **Vector and full-text indexes** (v1.x, M10): derived from the rows with their own LSM per bucket and index, searched at the statement's snapshot with the transaction's own writes; IVF on storage and a graph only in the buffer, for both of pgvector's index types; GIN matches Postgres, BM25 is its own index type |
-| OQ-64 | `pscale-search` **depends on lucene-rust** by git revision, through its new `lucene-mvcc` crate; columnar encodings stay ported (OQ-55) |
+| OQ-64 | `pscale-search` **depends on lucene-rust** by git revision, through its new `lucene-mvcc` crate, which keeps versions over the buffer structures of lucene-rust's realtime search; columnar encodings stay ported (OQ-55) |
 
 ## Detail
 
@@ -2307,6 +2307,15 @@ load of NFR-L1's test; or an index costs commits more throughput than the same i
   opensearch-serverless does. OQ-55 keeps porting its two encoding files.
 - **What a database needs is added there as a new crate,** `lucene-mvcc`, over the existing ones.
   Existing crates change only additively for pscale, so opensearch-serverless is unaffected.
+- **Versions in `lucene-mvcc`, storage from realtime search** (revised 2026-12-22, asked by Huy).
+  `lucene-mvcc` keeps its timestamps, commit gate, own writes, seals and horizon. Its own buffer is
+  replaced by a standalone append-only `VersionBuffer` in `lucene-index`, a child module of
+  realtime search built from the same postings, packed fields and columns, without the writer's
+  slots, delete log or flushes. Until it passes the same model test, today's buffer stays, then
+  serves as the test oracle.
+- **Statistics:** a search filters the buffer's postings by its snapshot before scoring, so both the
+  field totals and each term's document count are exact. Exact totals are never mixed with raw
+  counts: BM25's idf turns negative once a term's count passes the number of rows.
 - **The boundary is one crate.** Its storage adapter goes through `pscale-blob` and `pscale-cache`;
   `lucene-store-crypto` is never pulled in (OQ-42).
 
@@ -2314,13 +2323,31 @@ load of NFR-L1's test; or an index costs commits more throughput than the same i
 - Porting two files (about 1,000 lines) and porting a search engine are different jobs: codecs, index,
   search and IVF are most of a 46-crate workspace under the same owner `[code]`.
 - `cargo tree` for `lucene-mvcc`, normal and build edges, shows no cryptography crate `[code]`.
+- Three subagents each argued one option from the measurements and the code, and a fourth judged. The
+  advocates of extending realtime search and of a separate buffer both ended up against their own
+  option. Realtime's buffers take 344 to 563 B a version against 2,987 B, provisional, and carry the
+  columns that sorting and aggregations need
+  ([measurements](research/search-vector-and-fulltext.md#realtime-search-or-a-crate-of-its-own)).
+- **The cost:** opening a view took 160 to 180 µs against 1, and without `lucene-engine`'s chunk cache
+  open plus search was slower on all three queries. The faster cached searches used statistics that count
+  dead versions, so they do not show this design's speed.
 
 **Not chosen**
 - *Tantivy:* no vector index, and a commit model as unaware of timestamps as Lucene's `[mem]`.
 - *Our own inverted index and ANN in `pscale-exec`:* years of codec and pruning work already done.
-- *Changing `ConcurrentIndexWriter`'s refresh into snapshots:* it would put opensearch-serverless's hot
-  path at risk for a rule only pscale needs.
+- *Timestamps inside realtime search:* its deletes are bits without a time, resolved by term, so they
+  would change in the write path, flush and merge the OpenSearch plugin runs on, for a rule only
+  pscale needs. opensearch-serverless does not use realtime search, but shares the crates.
+- *`lucene-mvcc` with its own buffer, grown:* it would rebuild realtime's columns, points and
+  patterns (5,000 to 8,000 lines `[est]`) and keep two of each.
+- *Versions over `ConcurrentIndexWriter` as it is* (the prototype measured): it flushes on the committing
+  thread at its hard cap, drops acknowledged documents when a flush fails, and writes out every dead
+  version `[code]`.
 
 **Reopen if:** the adapter cannot keep reads metered or decoded bytes in managed pages (OQ-48)
 without changing Lucene's readers; or pscale's builds take over 5 min longer for it; or a needed
-change would alter a crate opensearch-serverless uses.
+change would alter existing behaviour or an existing function's body in a crate opensearch-serverless
+uses. For the buffer: on the research note's 100,000-row workload `VersionBuffer` takes over 1 KB a version,
+or opening and searching after a commit is slower than with today's buffer, with exact statistics and
+any cache built for it (then keep today's and compact it), or cannot be built without editing the body of an
+existing function (then copy the parts it needs).
