@@ -81,7 +81,8 @@ pub trait Host {
     /// A window was proposed as entry (`term`, `index`); its records are acknowledged once
     /// applied, or [`Dropped::Overwritten`] if another entry commits at `index`.
     fn proposed(&mut self, group: GroupId, window: u64, term: Term, index: Index);
-    /// A window was not proposed: none of its records will commit.
+    /// A window's records will never commit: it was not proposed, or its entry was
+    /// overwritten.
     fn dropped(&mut self, group: GroupId, window: u64, why: Dropped);
     /// A request to the config store.
     fn config(&mut self, req: ConfigRequest);
@@ -95,7 +96,7 @@ pub trait Host {
     fn change_refused(&mut self, group: GroupId, why: ProposeError);
 }
 
-/// Why a window was not proposed.
+/// Why a window's records will never commit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dropped {
     /// Raft refused it: not the leader, a transfer, a full log.

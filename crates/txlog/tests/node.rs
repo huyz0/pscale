@@ -180,6 +180,9 @@ fn a_leader_whose_sync_fails_stops_so_its_follower_campaigns() {
     }
     // Two voters: b cannot win without a, but it stops following it.
     assert_ne!(b.raft(G).unwrap().role(), Role::Follower, "b campaigns");
+    ha.sent.clear();
+    a.tick(&mut ha);
+    assert!(ha.sent.is_empty(), "a stopped leader sends nothing");
     assert!(ha.applied.is_empty());
 }
 
@@ -219,7 +222,7 @@ fn a_window_interleaving_databases_applies_in_one_order_on_leader_and_follower()
 #[test]
 fn a_follower_without_a_databases_key_parks_it_and_the_group_goes_on() {
     let (mut a, mut ha, mut b, mut hb) = pair();
-    b.ciphers_mut().deks.remove(&20);
+    b.ciphers_mut().revoke(20);
     a.submit(&mut ha, G, 20, b"y").unwrap();
     a.submit(&mut ha, G, 10, b"x").unwrap();
     a.close_windows(&mut ha);
@@ -241,6 +244,23 @@ fn a_follower_without_a_databases_key_parks_it_and_the_group_goes_on() {
     exchange(&mut a, &mut ha, &mut b, &mut hb);
     assert_eq!(hb.applied.last().map(|r| &r.3[..]), Some(&b"z"[..]));
     assert_eq!(hb.parked.len(), 1);
+}
+
+#[test]
+fn a_follower_that_does_not_know_a_databases_key_yet_stops_the_group() {
+    // Unknown, not revoked: the records may be durable nowhere but the log, so they are
+    // never skipped.
+    let (mut a, mut ha, mut b, mut hb) = pair();
+    b.ciphers_mut().deks.remove(&20);
+    a.submit(&mut ha, G, 20, b"y").unwrap();
+    a.submit(&mut ha, G, 10, b"x").unwrap();
+    a.close_windows(&mut ha);
+    exchange(&mut a, &mut ha, &mut b, &mut hb);
+    a.tick(&mut ha);
+    exchange(&mut a, &mut ha, &mut b, &mut hb);
+    let i = ha.proposed[0].2;
+    assert_eq!(hb.faults, [(i, SealError::NoKey(20))]);
+    assert!(hb.applied.is_empty() && hb.parked.is_empty());
 }
 
 #[test]

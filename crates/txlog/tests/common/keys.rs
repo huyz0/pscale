@@ -16,6 +16,8 @@ pub type SealLog = Rc<RefCell<BTreeMap<([u8; 32], [u8; 12]), [u8; 32]>>>;
 /// DEKs by database, ciphers with seeded nonces, and the shared seal log.
 pub struct TestCiphers {
     pub deks: BTreeMap<u64, Key>,
+    /// Databases whose key was revoked; a key merely absent from `deks` is unknown.
+    pub revoked: std::collections::BTreeSet<u64>,
     pub rng: Entropy,
     pub log: SealLog,
 }
@@ -33,9 +35,16 @@ impl TestCiphers {
             .collect();
         Self {
             deks,
+            revoked: Default::default(),
             rng: Entropy::new(seed),
             log,
         }
+    }
+
+    /// Revokes `db`'s key: its DEK is gone for good.
+    pub fn revoke(&mut self, db: u64) {
+        self.deks.remove(&db);
+        self.revoked.insert(db);
     }
 }
 
@@ -76,6 +85,10 @@ impl Ciphers for TestCiphers {
 
     fn dek(&self, db: u64) -> Option<Key> {
         self.deks.get(&db).cloned()
+    }
+
+    fn revoked(&self, db: u64) -> bool {
+        self.revoked.contains(&db)
     }
 
     fn aead(&mut self, key: &Key) -> Logged {

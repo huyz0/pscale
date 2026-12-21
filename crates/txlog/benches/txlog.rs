@@ -47,6 +47,9 @@ impl Ciphers for Prod {
     fn dek(&self, db: u64) -> Option<Key> {
         self.deks.get(&db).cloned()
     }
+    fn revoked(&self, _: u64) -> bool {
+        false
+    }
     fn aead(&mut self, key: &Key) -> ModuleAead {
         ModuleAead::new(key)
     }

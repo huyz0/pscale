@@ -29,6 +29,10 @@ pub trait Ciphers {
     type Aead: Aead;
     /// The current DEK of `db`, or `None` when the database is unknown or its key revoked.
     fn dek(&self, db: u64) -> Option<Key>;
+    /// Whether `db`'s key was revoked (crypto-shredded), as against not known here yet: a
+    /// committed segment of a revoked database is skipped, one of an unknown database stops
+    /// the group, since its records may exist nowhere else yet.
+    fn revoked(&self, db: u64) -> bool;
     /// A cipher under `key`.
     fn aead(&mut self, key: &Key) -> Self::Aead;
 }
@@ -36,8 +40,10 @@ pub trait Ciphers {
 /// Why a record could not be sealed or opened.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SealError {
-    /// No DEK for this database (unknown, or revoked).
+    /// No DEK for this database: unknown here, or revoked.
     NoKey(u64),
+    /// The database's key was revoked: what was sealed under it is shredded.
+    Revoked(u64),
     /// The payload is not a sealed window of this format.
     Malformed,
     /// A segment failed to authenticate: moved, altered or sealed under another key.
@@ -110,7 +116,13 @@ impl<C: Ciphers> Sealer<C> {
         index: Index,
         db: u64,
     ) -> Result<C::Aead, SealError> {
-        let dek = self.ciphers.dek(db).ok_or(SealError::NoKey(db))?;
+        let Some(dek) = self.ciphers.dek(db) else {
+            return Err(if self.ciphers.revoked(db) {
+                SealError::Revoked(db)
+            } else {
+                SealError::NoKey(db)
+            });
+        };
         Ok(self.ciphers.aead(&entry_key(&dek, group, term, index)))
     }
 
@@ -208,7 +220,7 @@ impl<C: Ciphers> Sealer<C> {
 
     /// Opens entry `index` of `group` in `term`, calling `f(db, ordinal, plaintext)` for each
     /// record, segment by segment. Every segment is authenticated before any record is handed
-    /// out, except the segment of a database with no key (revoked): it is skipped, and
+    /// out, except the segment of a database whose key is revoked: it is skipped, and
     /// [`Self::parked`] lists its database, while the rest of the entry opens.
     pub fn open(
         &mut self,
@@ -261,7 +273,7 @@ impl<C: Ciphers> Sealer<C> {
             n.copy_from_slice(&rest[16..16 + NONCE_LEN]);
             let aead = match self.cipher(group, term, index, db) {
                 Ok(a) => a,
-                Err(SealError::NoKey(_)) => {
+                Err(SealError::Revoked(_)) => {
                     self.skipped.push(segment);
                     self.parked.push(db);
                     at = end;

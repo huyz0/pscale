@@ -1451,9 +1451,10 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   so already for the entry; and apply order across databases within one window is by database,
   not arrival, which no transaction can see (one database each).
 - **A revoked key parks its database, never the group:** a follower that opens a committed entry
-  holding a segment of a database with no key skips that segment, applies the rest and reports
-  the database parked (`Host::parked`); only a segment that fails authentication or is
-  malformed stops the group, as damage. The leader applies its own windows from plaintext
+  holding a segment of a database whose key is revoked (`Ciphers::revoked`) skips that segment,
+  applies the rest and reports the database parked (`Host::parked`). A key merely unknown on
+  this node still stops the group, since those records may be durable nowhere but the log; so
+  does a segment that fails authentication or is malformed, as damage. The leader applies its own windows from plaintext
   before any follower opens them, so a revocation between seal and open is enforced by the
   cache's page revocation (OQ-49), not by the log: a parked database is rebuilt from the object
   store before it is served again. Stopping the group instead would let one tenant's revocation

@@ -227,15 +227,20 @@ fn a_revoked_databases_segment_is_skipped_and_the_rest_opens() {
     let p = seal(&mut s, 7, 3, 42);
     let all = open(&mut s, 7, 3, 42, &p).unwrap();
     assert!(s.parked().is_empty());
-    s.ciphers_mut().deks.remove(&20);
+    s.ciphers_mut().revoke(20);
     let got = open(&mut s, 7, 3, 42, &p).unwrap();
     let want: Vec<_> = all.iter().filter(|r| r.0 == 10).cloned().collect();
     assert_eq!(got, want, "only database 10's records, as before");
     assert_eq!(s.parked(), [20]);
     // Both revoked: nothing is handed out, both are parked.
-    s.ciphers_mut().deks.remove(&10);
+    s.ciphers_mut().revoke(10);
     assert_eq!(open(&mut s, 7, 3, 42, &p), Ok(Vec::new()));
     assert_eq!(s.parked(), [10, 20]);
+    // An unknown key is not a revoked one: the entry is refused, nothing is skipped.
+    s.ciphers_mut().revoked.remove(&10);
+    assert_eq!(open(&mut s, 7, 3, 42, &p), Err(SealError::NoKey(10)));
+    assert!(s.parked().is_empty());
+    s.ciphers_mut().revoked.insert(10);
     // A later failure clears what an earlier open parked.
     assert_eq!(open(&mut s, 7, 3, 42, &[]), Err(SealError::Malformed));
     assert!(s.parked().is_empty());
