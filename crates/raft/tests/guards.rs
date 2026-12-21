@@ -196,3 +196,111 @@ fn only_installs_of_this_epoch_after_the_cas_count() {
     }
     assert_eq!(r.phase(), RecoveryPhase::Done);
 }
+
+/// What a recoverer sent, as (destination, kind) pairs.
+fn sent(r: &mut Recoverer) -> Vec<(u64, &'static str)> {
+    r.take_messages()
+        .iter()
+        .map(|m| {
+            let kind = match m.body {
+                Body::Promise { .. } => "promise",
+                Body::AdoptFrom { .. } => "adopt",
+                Body::Install { .. } => "install",
+                _ => "other",
+            };
+            (m.to, kind)
+        })
+        .collect()
+}
+
+#[test]
+fn a_recoverer_resends_each_phase_every_retry_ticks_counted_from_the_phase_start() {
+    // Gathers 4 ticks once it has three reports, resends every 3.
+    let mut r = Recoverer::new(100, record(), 4, 3);
+    assert_eq!(sent(&mut r).len(), 6);
+    r.step(report(1, 1, 1));
+    r.tick();
+    r.tick();
+    assert!(sent(&mut r).is_empty());
+    r.tick();
+    let again: Vec<u64> = sent(&mut r).iter().map(|m| m.0).collect();
+    assert_eq!(
+        again,
+        vec![2, 3, 4, 5, 6],
+        "promises resent to the silent at tick 3"
+    );
+    r.step(report(2, 1, 2));
+    r.step(report(3, 1, 3));
+    // Three reports at tick 3; the gather window counts from the phase start (tick 0).
+    r.tick();
+    assert_eq!(r.phase(), RecoveryPhase::Adopting, "gathered at tick 4");
+    assert_eq!(
+        sent(&mut r),
+        vec![(3, "adopt")],
+        "one AdoptFrom on entering, no resend"
+    );
+    for _ in 0..2 {
+        r.tick();
+        assert!(sent(&mut r).is_empty());
+    }
+    r.tick();
+    assert_eq!(
+        sent(&mut r),
+        vec![(3, "adopt")],
+        "resent 3 ticks after the phase began"
+    );
+}
+
+#[test]
+fn adopting_waits_out_the_gather_window_unless_every_survivor_adopted() {
+    // Every survivor adopted: on at once, with no tick.
+    let mut r = Recoverer::new(100, record(), 10, 3);
+    for s in 1..=6 {
+        r.step(report(s, 1, s));
+    }
+    assert_eq!(
+        r.phase(),
+        RecoveryPhase::Adopting,
+        "all six reported: no wait"
+    );
+    for s in 1..=6 {
+        r.step(msg(
+            s,
+            100,
+            Body::Adopted {
+                epoch: 1,
+                last_index: 6,
+            },
+        ));
+    }
+    assert_eq!(r.phase(), RecoveryPhase::Cas);
+
+    // Three of four adopted, the chosen holder among them: waits the gather window counted
+    // from the start of adopting, then goes on without the fourth.
+    let mut r = Recoverer::new(100, record(), 2, 50);
+    for s in 1..=4 {
+        r.step(report(s, 1, s));
+    }
+    r.tick();
+    r.tick();
+    assert_eq!(r.phase(), RecoveryPhase::Adopting);
+    for s in 2..=4 {
+        r.step(msg(
+            s,
+            100,
+            Body::Adopted {
+                epoch: 1,
+                last_index: 4,
+            },
+        ));
+    }
+    r.tick();
+    assert_eq!(
+        r.phase(),
+        RecoveryPhase::Adopting,
+        "one tick into a window of two"
+    );
+    r.tick();
+    assert_eq!(r.phase(), RecoveryPhase::Cas);
+    assert_eq!(r.survivors().len(), 3, "only adopters join");
+}
