@@ -68,7 +68,7 @@ pub enum ReadError {
 }
 
 /// What the caller must do after any input, in this order: truncate the log after
-/// `truncate_after` and append `entries` and `hard_state` to storage; send `messages` now;
+/// `truncate_after` and append `entries`, `hard_state` and `commit` to storage, as one write; send `messages` now;
 /// once this persistence and every earlier one are durable, report [`Raft::persisted`] and send
 /// `persisted_messages`; apply `committed`; CAS `cas`; serve `reads` once applied.
 #[derive(Debug, Default)]
@@ -244,6 +244,10 @@ impl Raft {
         rng: Entropy,
     ) -> Result<Self, &'static str> {
         cfg.validate()?;
+        let m = &hard_state.membership;
+        if m.voters.len() > MAX_VOTERS || m.outgoing.len() > MAX_VOTERS {
+            return Err("more voters than MAX_VOTERS");
+        }
         let log = RaftLog::restored(base, base_term, entries);
         let commit = hard_state.commit.min(log.last()).max(base);
         let mut r = Self {

@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use bytes::Bytes;
 use common::{Cluster, Faults};
-use pscale_raft::{Body, Membership, Message, ProposeError, Raft, Role};
+use pscale_raft::{Body, Membership, Message, ProposeError, Raft, Ready, Role};
 use pscale_sim::Entropy;
 
 fn msg(from: u64, to: u64, body: Body) -> Message {
@@ -123,4 +123,22 @@ fn a_voter_bound_to_one_recoverer_tells_another_it_will_not_adopt() {
         },
     ));
     assert!(c.raft_mut(s).ready().messages.is_empty());
+}
+
+#[test]
+fn a_group_of_more_voters_than_a_quorum_array_holds_is_refused() {
+    let m = Membership::new(1..=pscale_raft::MAX_VOTERS as u64 + 1);
+    assert!(Raft::new(common::default_cfg(1), m, 0, Entropy::new(1)).is_err());
+}
+
+#[test]
+fn a_large_recycled_ready_is_not_kept() {
+    let mut r = single_leader(common::default_cfg(1));
+    r.propose(Bytes::from_static(b"a")).unwrap();
+    let mut big = Ready::default();
+    big.entries.reserve(10_000);
+    r.recycle(big);
+    let rd = r.ready();
+    assert_eq!(rd.entries.len(), 1);
+    assert!(rd.entries.capacity() < 10_000);
 }

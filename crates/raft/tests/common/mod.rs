@@ -253,7 +253,7 @@ impl Cluster {
         }
     }
 
-    fn handle(&mut self, id: NodeId, rd: Ready) {
+    fn handle(&mut self, id: NodeId, mut rd: Ready) {
         let node = self.nodes.get_mut(&id).unwrap();
         let raft = node.raft.as_ref().unwrap();
         if raft.role() == Role::Leader {
@@ -286,7 +286,7 @@ impl Cluster {
                 node.applied.push(e.clone());
             }
         }
-        self.net.extend(rd.messages);
+        self.net.append(&mut rd.messages);
         for r in &rd.reads {
             if let Some(&floor) = self.read_floor.get(&(id, r.id)) {
                 assert!(
@@ -298,7 +298,8 @@ impl Cluster {
             }
         }
         self.reads.extend(rd.reads.iter().map(|r| (id, r.id)));
-        if let Some(mut rec) = rd.cas {
+        if let Some(mut rec) = rd.cas.take() {
+            let term = rec.term;
             // A leader's CAS: accepted while the record is at its epoch and term.
             let ok = rec.epoch == self.record.epoch
                 && rec.term >= self.record.term
@@ -309,18 +310,22 @@ impl Cluster {
                 self.record = rec;
             }
             self.cas_log.push((id, ok));
-            node.raft.as_mut().unwrap().cas_done(ok);
+            node.raft.as_mut().unwrap().cas_done(term, ok);
         }
         let w = Write {
             truncate: rd.truncate_after,
-            entries: rd.entries,
-            hs: rd.hard_state,
+            entries: rd.entries.clone(),
+            hs: rd.hard_state.take(),
             commit: rd.commit,
             last: None,
-            after: rd.persisted_messages,
+            after: rd.persisted_messages.drain(..).collect(),
         };
         let last = w.entries.last().map(|e| (e.term, e.index));
         node.writes.push_back(Write { last, ..w });
+        // Drivers recycle readies; the sweep does too, so the reused buffers run under faults.
+        if let Some(r) = node.raft.as_mut() {
+            r.recycle(rd);
+        }
     }
 
     /// Completes the oldest pending write of `id`.

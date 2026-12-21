@@ -29,4 +29,4 @@ Design: [txlog and buckets](../../docs/design/txlog-and-buckets.md),
 [AZ safety](../../docs/design/az-safety-and-reliability.md) §2;
 [decisions](../../docs/decisions.md) OQ-10, OQ-12, OQ-35, OQ-50. Spec:
 [M2 txlog](../../docs/milestones/M2/txlog/SPEC.md). Tests: `tests/safety.rs` (seeded fault
-sweeps), `tests/figure8.rs`, `tests/rules.rs`, `tests/recovery.rs`, `tests/edges.rs`.
+sweeps), `tests/figure8.rs`, `tests/rules.rs`, `tests/membership.rs`, `tests/recovery.rs`, `tests/edges.rs`.

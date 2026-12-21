@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// The most elements a recycled buffer keeps room for.
+const RECYCLE_CAP: usize = 256;
+
 impl Raft {
     /// Whether [`Raft::ready`] has anything.
     pub fn has_ready(&self) -> bool {
@@ -71,6 +74,17 @@ impl Raft {
     /// Hands back a [`Ready`] the caller is done with, so that the next one reuses its
     /// buffers instead of allocating. Optional.
     pub fn recycle(&mut self, mut rd: Ready) {
+        // A catch-up ready can be large; its buffers are not kept past a cap.
+        fn keep<T>(v: &mut Vec<T>) {
+            v.clear();
+            if v.capacity() > RECYCLE_CAP {
+                *v = Vec::new();
+            }
+        }
+        keep(&mut rd.entries);
+        keep(&mut rd.messages);
+        keep(&mut rd.persisted_messages);
+        keep(&mut rd.committed);
         rd.entries.clear();
         rd.messages.clear();
         rd.persisted_messages.clear();

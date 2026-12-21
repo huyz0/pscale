@@ -99,14 +99,16 @@ impl Raft {
     }
 
     /// The config record CAS of the running change finished: on success the change's entry
-    /// is proposed; on a refusal the change is abandoned and this leader steps down.
-    pub fn cas_done(&mut self, ok: bool) {
+    /// is proposed; on a refusal the change is abandoned and this leader steps down. `term` is
+    /// the CASed record's: an answer to an earlier leadership's CAS is ignored, since this
+    /// leadership's own CAS has not landed.
+    pub fn cas_done(&mut self, term: Term, ok: bool) {
+        if self.role != Role::Leader || term != self.term || self.conf_step.is_none() {
+            return;
+        }
         let Some((_, target)) = self.conf_step.take() else {
             return;
         };
-        if self.role != Role::Leader {
-            return;
-        }
         if !ok {
             self.become_follower(self.term, None);
             return;
