@@ -185,6 +185,7 @@ pub fn ours(plan: &PhysicalPlan, ordered: bool, src: &MemSource) -> (String, Str
     let cx = Context {
         env: Env::default(),
         source: src,
+        interrupt: None,
     };
     let run = prepare(plan).and_then(|p| {
         let mut op = build(&p, &budget)?;

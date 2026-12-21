@@ -38,6 +38,7 @@ fn scan_filter_project_allocates_at_most_two_times_a_batch() {
     let cx = Context {
         env: Env::default(),
         source: &src,
+        interrupt: None,
     };
     let mut op = build(&plan, &budget).unwrap();
     let mut out = Batch::empty();
@@ -76,6 +77,7 @@ fn grouped_aggregate_allocates_at_most_two_times_an_input_batch() {
     let cx = Context {
         env: Env::default(),
         source: &src,
+        interrupt: None,
     };
     let mut op = build(&plan, &budget).unwrap();
     let mut out = Batch::empty();
@@ -112,6 +114,7 @@ fn hash_join_allocates_at_most_two_times_a_probe_batch() {
     let cx = Context {
         env: Env::default(),
         source: &src,
+        interrupt: None,
     };
     let mut op = build(&plan, &budget).unwrap();
     let mut out = Batch::empty();

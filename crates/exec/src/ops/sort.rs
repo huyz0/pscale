@@ -22,8 +22,8 @@ use crate::types::{Field, Schema};
 const SORT_BYTES_PER_ROW: usize = 4 + 16 + 4;
 
 /// The sort operator.
-pub struct Sort<'q> {
-    input: BoxedOp<'q>,
+pub struct Sort {
+    input: BoxedOp,
     keys: Vec<SortKey>,
     bound: Option<u64>,
     schema: Schema,
@@ -46,15 +46,15 @@ pub struct Sort<'q> {
     at: usize,
 }
 
-impl<'q> Sort<'q> {
+impl Sort {
     /// Sorts `input` by `keys`; with `bound`, only the first `bound` rows
     /// in order are needed.
     pub fn new(
-        input: BoxedOp<'q>,
+        input: BoxedOp,
         keys: Vec<SortKey>,
         bound: Option<u64>,
         budget: &MemoryBudget,
-    ) -> Sort<'q> {
+    ) -> Sort {
         let schema = input.schema().to_vec();
         let mut computed = schema.len();
         let key_at = keys
@@ -86,7 +86,7 @@ impl<'q> Sort<'q> {
         }
     }
 
-    fn absorb(&mut self, cx: &Context<'q>) -> Result<()> {
+    fn absorb(&mut self, cx: &Context<'_>) -> Result<()> {
         let mut b = Batch::empty();
         if self.bound == Some(0) {
             return Ok(());
@@ -194,12 +194,13 @@ impl<'q> Sort<'q> {
     }
 }
 
-impl<'q> Operator<'q> for Sort<'q> {
+impl Operator for Sort {
     fn schema(&self) -> &[Field] {
         &self.schema
     }
 
-    fn next(&mut self, cx: &Context<'q>, out: &mut Batch) -> Result<bool> {
+    fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {
+        cx.check()?;
         if !self.sorted {
             self.absorb(cx)?;
             if self.kept > 0 {

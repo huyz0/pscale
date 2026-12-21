@@ -50,6 +50,12 @@ pub enum SqlState {
     UndefinedParameter,
     /// `53200`: the query's memory budget is spent.
     OutOfMemory,
+    /// `54000`: a key longer than the store takes.
+    ProgramLimitExceeded,
+    /// `57014`: the user cancelled the query, or `statement_timeout` passed.
+    QueryCanceled,
+    /// `57P01`: the server ends the session.
+    AdminShutdown,
     /// `XX001`: stored bytes that do not decode.
     DataCorrupted,
 }
@@ -80,6 +86,9 @@ impl SqlState {
             SqlState::UndefinedTable => "42P01",
             SqlState::UndefinedParameter => "42P02",
             SqlState::OutOfMemory => "53200",
+            SqlState::ProgramLimitExceeded => "54000",
+            SqlState::QueryCanceled => "57014",
+            SqlState::AdminShutdown => "57P01",
             SqlState::DataCorrupted => "XX001",
         }
     }

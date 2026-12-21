@@ -11,7 +11,7 @@ use super::ops::{run, table};
 use crate::error::{Result, SqlState};
 use crate::expr::{AggExpr, AggFunc, BinaryOp, Expr};
 use crate::memory::MemoryBudget;
-use crate::ops::{Context, HashAggregate, SeqScan, collect};
+use crate::ops::{Access, Context, HashAggregate, Scan, collect};
 use crate::plan::{PhysicalPlan, TableRef};
 use crate::scalar::eval::{Env, eval_row};
 use crate::scalar::{numeric, ops};
@@ -275,8 +275,15 @@ fn hash_aggregate_equals_the_btreemap_model() {
         let cx = Context {
             env: Env::default(),
             source: &src,
+            interrupt: None,
         };
-        let scan = SeqScan::new(t.clone(), (0..schema.len()).collect(), None, schema.clone());
+        let scan = Scan::new(
+            t.clone(),
+            Access::All,
+            (0..schema.len()).collect(),
+            None,
+            schema.clone(),
+        );
         let weak = HashAggregate::new(
             Box::new(scan),
             keys.clone(),

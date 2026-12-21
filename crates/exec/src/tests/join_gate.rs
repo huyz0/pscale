@@ -37,6 +37,7 @@ fn run(src: &MemSource, plan: &PhysicalPlan) -> Result<Vec<Vec<Datum>>> {
     let cx = Context {
         env: Env::default(),
         source: src,
+        interrupt: None,
     };
     let budget = MemoryBudget::new(1 << 20);
     crate::ops::build(plan, &budget).and_then(|mut op| collect(op.as_mut(), &cx))
