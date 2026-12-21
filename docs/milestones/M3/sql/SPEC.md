@@ -47,15 +47,17 @@ Design: [architecture](../../../architecture.md) §4 and §4.1 (layer 6), [routi
 - AC-32: Describe oracle: for every statement of the describe corpus (≥ 300, hand-written and
   generated), the result column names, type OIDs and typmods, and the inferred type OID of each
   `$n`, equal Postgres 17's.
-- AC-33: Error oracle: for every statement of the error corpus (≥ 150), the SQLSTATE and primary
-  message equal Postgres 17's, covering at least `42601`, `42P01`, `42703`, `42702`, `42883`,
+- AC-33: Error oracle: for every statement of the error corpus (≥ 150), the SQLSTATE, primary
+  message, DETAIL and HINT equal Postgres 17's, covering at least `42601`, `42P01`, `42703`, `42702`, `42883`,
   `42725`, `42804`, `42803`, `42P10`, `42P02`, `42P18`, `22023`. The literal-conversion codes
-  Postgres raises at parse analysis (`22P02`, `22003`, `22007`, `22008`) are raised at execution
-  start here (OQ-52): the binder accepts those statements, and the result oracle (AC-36) checks
-  each of them, and `22012`, which Postgres raises only when planning or executing.
+  Postgres raises at parse analysis (`22P02`, `22003`, `22007`, `22008`, `22009`, and `22023`
+  for bytea hex input and unknown time zones) are raised at execution start here (OQ-52): the
+  binder accepts those statements, and the result oracle (AC-36) checks each of them, and `22012`, which Postgres raises only when planning or executing.
 - AC-34: A statement outside the subset fails with `0A000` and names the feature; each feature
   so refused is a row of `crates/sql/tests/oracle/differences.toml`, and a test fails if the
-  corpus meets a refusal with no row.
+  corpus meets a refusal with no row. A refusal stands in for a Postgres error only where the
+  row lists that SQLSTATE under `masks`: an error Postgres raises inside the refused feature.
+  Where pscale raises that SQLSTATE itself, the mask names the message's start too.
 - AC-35: Operator, function and cast resolution over the supported types is generated from
   Postgres 17's `pg_operator`, `pg_proc` and `pg_cast`; for every binary operator of the subset
   and every pair of supported types plus `unknown`, the resolved operator OID and result type
@@ -120,6 +122,12 @@ Design: [architecture](../../../architecture.md) §4 and §4.1 (layer 6), [routi
 - AC-53: `pscale-sql` holds the 95% line floor in the gate.
 - AC-54: `cargo mutants` over `pscale-sql` catches ≥ 90% of viable mutants; every survivor is
   listed in VERIFIED.md with why it is equivalent or which test now catches it.
+- AC-55: Postgres's own tests for what this part ports: every query statement of ≥ 30 files of
+  Postgres 17's `src/test/regress/sql` (parse analysis, expressions, the subset's types),
+  ported with the suite's tables by `scripts/pg-oracle.py regress` and recorded from Postgres 17,
+  describes or fails as Postgres does under AC-32 to AC-34; a statement is left out only when
+  it interpolates a psql variable or Postgres itself fails it for want of an object the port
+  cannot create, and the port says how many of each. The result oracle (AC-36) reuses these statements once plans run.
 
 ## Test plan
 

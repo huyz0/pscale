@@ -535,3 +535,77 @@ select 1 from t group by b having sum(a) > 'x'
 select a from t where exists (select 1 from u group by nope)
 --# describe
 select b, sum(a) over (partition by b) from t group by b
+--# describe
+select row_number(1) from t
+--# describe
+select lag() from t
+--# describe
+select rank(1) from t
+--# describe
+select rank() from t
+--# describe
+select row_number() filter (where true) from t
+--# describe
+select row_number() over (), count(*) from t group by 1
+--# describe
+select sum(distinct a::text order by a) from t
+--# describe
+select a from t offset count(*)
+--# describe
+select a from t offset row_number() over ()
+--# describe
+select a from t where row_number() over () > 1
+--# describe
+select count(*) from t having row_number() over () > 1
+--# describe
+select abs(a) over () from t
+--# describe
+select a from t where nosuch = 1 union select 1
+--# describe
+select 1 union select nosuch from t
+--# describe
+select aa from t
+--# describe
+select t.aa from t
+--# describe
+select x.a from t x, (select t.a) s
+--# describe
+select * from t x, (select a) s
+--# describe
+select * from t, u where xx = 1
+--# describe
+select string_agg(b order by a, ',') from t
+--# describe
+select - 'x'::text
+--# describe
+select * from t x, w y, (select a) s
+--# describe
+select aa from t x, w y
+--# describe
+select aa from t x, w y, u z
+--# describe
+select xx.c from t x
+--# describe
+select * from t x where exists (select 1 from t y where t.a = 1)
+--# describe
+select * from t x, u join t y on t.a = 1
+--# describe
+select * from t x, u join t y on x.a = 1
+--# describe
+select * from t full join (select t.a) s on true
+--# describe
+select * from t right join (select b) s on true
+--# describe
+select * from t left join (select b) s on true
+--# describe
+select a from t where sum(distinct a) over () > 1
+--# describe
+select first_value(a order by b) over () from t
+--# describe
+select row_number() filter (where true) over () from t
+--# describe
+select count() over () from t
+--# describe
+select sum(row_number() over ()) over () from t
+--# describe
+select a, row_number() over () from t group by 2

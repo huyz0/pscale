@@ -21,12 +21,13 @@ is one statement; a leading `--# <mode>` line picks what is recorded:
   describe  result columns (name, type OID, typmod) and inferred parameter type OIDs, by
             PQprepare and PQdescribePrepared, or the error
   rows      the same plus every result row as text (NULL as null), or the error
-  error     the error only (code, message, position)
+  error     the error only (code, message, position, detail and hint when set)
   oper      the OID of the operator Postgres resolves for the statement's first output
             expression, read from the rule of a temporary view over it, or the error
 A mode's arguments follow it; `--# describe parse` marks a statement the tests only parse.
-`scripts/pg-oracle.py operators` writes the generated operator corpus (operators.sql), and
-`scripts/pg-oracle.py depth` the depth corpus (depth.sql).
+`scripts/pg-oracle.py operators` writes the generated operator corpus (operators.sql),
+`scripts/pg-oracle.py depth` the depth corpus (depth.sql), and `scripts/pg-oracle.py regress`
+the corpora ported from Postgres's own regression suite (regress/*.sql, see `regress`).
 A corpus runs in one transaction rolled back at its end, each statement in a savepoint rolled
 back after it, so DML leaves the data as it was and a corpus leaves no table behind;
 `rows` of a DML statement record its RETURNING rows and then `table <name>` after it when the
@@ -90,8 +91,12 @@ class Pq:
         if self.lib.PQresultStatus(res) not in (1, 2):  # COMMAND_OK, TUPLES_OK
             field = lambda c: (self.lib.PQresultErrorField(res, ord(c)) or b"").decode()
             pos = field("P")
-            return {"code": field("C"), "message": field("M"),
-                    "position": int(pos) if pos else None}
+            err = {"code": field("C"), "message": field("M"),
+                   "position": int(pos) if pos else None}
+            for key, c in (("detail", "D"), ("hint", "H")):
+                if field(c):
+                    err[key] = field(c)
+            return err
         return None
 
     def run(self, sql):
@@ -135,7 +140,9 @@ def catalog(pq, out_dir):
 
     All operators, casts and types are written, not only the supported ones: Postgres picks an
     operator from every candidate of that name, so a missing candidate changes the answer. The
-    binder refuses with 0A000 a resolution that lands on an unsupported type."""
+    binder refuses with 0A000 a resolution that lands on an unsupported type. Functions are the
+    subset's, plus window and set-returning functions, so a refused call still has Postgres's
+    result type and the rest of the statement is analysed."""
     tables = {
         "types": """select oid, typname, typcategory, typispreferred, typtype, typelem, typlen
                     from pg_type where typtype <> 'c' or typrelid = 0 order by oid""",
@@ -148,11 +155,18 @@ def catalog(pq, out_dir):
         "procs": f"""select p.oid, p.proname, array_to_string(p.proargtypes::oid[], ','),
                      p.prorettype, p.prokind, p.provolatile, p.proisstrict, p.provariadic,
                      p.proretset from pg_proc p
-                     where p.proname in ({",".join(f"'{n}'" for n in FUNCTIONS)})
+                     where (p.proname in ({",".join(f"'{n}'" for n in FUNCTIONS)})
+                            or p.proname in (select proname from pg_proc where prokind = 'w')
+                            or p.proretset)
                      and p.pronamespace = 'pg_catalog'::regnamespace order by p.oid""",
         # Every function name, so a call outside the subset is refused (0A000), not unknown.
         "procnames": """select distinct proname from pg_proc
                         where pronamespace = 'pg_catalog'::regnamespace order by 1""",
+        # Every system relation, so a query of one is refused (0A000), not a missing table.
+        "relnames": """select distinct relname from pg_class
+                       where relnamespace in ('pg_catalog'::regnamespace,
+                                              'information_schema'::regnamespace)
+                       and relkind in ('r', 'v', 'm', 'p', 'f') order by 1""",
     }
     out_dir.mkdir(parents=True, exist_ok=True)
     version = f"{pq.version // 10000}.{pq.version % 10000}"
@@ -286,8 +300,166 @@ def depth(path):
     print(f"pg-oracle: {path.relative_to(ROOT)}: {len(stmts)} statements")
 
 
+REGRESS = ["errors", "select", "select_implicit", "select_having", "select_distinct",
+           "select_distinct_on", "case", "insert", "update", "delete", "returning", "limit",
+           "subselect", "aggregates", "expressions", "join", "union", "with", "window",
+           "boolean", "int2", "int4", "int8", "float4", "float8", "numeric", "text", "strings",
+           "varchar", "char", "date", "timestamp", "timestamptz", "numerology", "functional_deps"]
+SUPPORTED = re.compile(r"^(bool|boolean|int2|smallint|int4|int|integer|int8|bigint|float4|real|"
+                       r"float8|float|double precision|numeric|decimal|text|varchar|"
+                       r"character varying|char|character|bpchar|date|timestamp|timestamptz|"
+                       r"timestamp(\s*\(\d+\))? with(out)? time zone|bytea)(\s*\([0-9, ]+\))?$", re.I)
+QUERY = re.compile(r"^\(*\s*(select|with|values|table|insert|update|delete)\b", re.I)
+SIMPLE_TABLE = re.compile(r"^create\s+(temp\s+|temporary\s+)?table\s+([\w.]+)\s*\((.*)\)\s*$",
+                          re.I | re.S)
+
+
+class PsqlVar(str):
+    """A statement that interpolates a psql variable (`:name`, `:'name'`, `:"name"`)."""
+
+
+def split_sql(text):
+    """Statements of a psql script, as psql splits them; psql meta-commands mark their
+    statement as one to skip (None), and a statement that uses a psql variable outside its
+    quotes comes back as a PsqlVar."""
+    out, cur, i, n, meta, var = [], [], 0, len(text), False, False
+    while i < n:
+        c = text[i]
+        if c == "-" and text.startswith("--", i):
+            j = text.find("\n", i)
+            i = n if j < 0 else j
+        elif c == "/" and text.startswith("/*", i):
+            depth, j = 0, i
+            while j < n:
+                if text.startswith("/*", j):
+                    depth, j = depth + 1, j + 2
+                elif text.startswith("*/", j):
+                    depth, j = depth - 1, j + 2
+                    if depth == 0:
+                        break
+                else:
+                    j += 1
+            i = j
+        elif c in "'\"":
+            j = i + 1
+            while j < n and not (text[j] == c and not text.startswith(c * 2, j)):
+                j += 2 if text.startswith(c * 2, j) or (c == "'" and text[j] == "\\") else 1
+            cur.append(text[i:j + 1])
+            i = j + 1
+        elif c == "$" and (m := re.match(r"\$([A-Za-z_]\w*)?\$", text[i:])) and \
+                not (cur and re.match(r"\w", cur[-1][-1:])):
+            tag = m.group(0)
+            j = text.find(tag, i + len(tag))
+            j = n if j < 0 else j + len(tag)
+            cur.append(text[i:j])
+            i = j
+        elif c == "\\":
+            meta = True
+            j = text.find("\n", i)
+            i = n if j < 0 else j
+            if "".join(cur).strip():
+                out.append(None)
+                cur, meta, var = [], False, False
+        elif c == ":" and not text.startswith("::", i) and text[i - 1:i] != ":" and \
+                re.match(r"['\"A-Za-z_]", text[i + 1:i + 2]):
+            var = True
+            cur.append(c)
+            i += 1
+        elif c == ";":
+            stmt = "".join(cur).strip()
+            out.append(None if meta else PsqlVar(stmt) if var else stmt)
+            cur, meta, var, i = [], False, False, i + 1
+        else:
+            cur.append(c)
+            i += 1
+    return [s for s in out if s != ""]
+
+
+def simple_table(stmt):
+    """A CREATE TABLE of plain columns of supported types (what pscale's catalog loads),
+    else None."""
+    m = SIMPLE_TABLE.match(stmt)
+    # A clause after the column list (WITH, INHERITS, PARTITION BY) lands in the last
+    # column's type text, which SUPPORTED then refuses.
+    if not m or re.search(r"\blike\b", m.group(3), re.I):
+        return None
+    for col in re.split(r",(?![^(]*\))", m.group(3)):
+        words = col.split()
+        if not words or words[0].lower() in ("primary", "unique", "check", "constraint", "foreign"):
+            continue
+        ty = re.sub(r"\b(constraint\s+\w+\s+)?(not\s+null|null|primary\s+key|unique|"
+                    r"references|default\s+\S+)\b.*$", "", " ".join(words[1:]),
+                    flags=re.I).strip()
+        if not SUPPORTED.match(ty):
+            return None
+    return m.group(2).lower()
+
+
+def regress(pq, src):
+    """Port Postgres's regression tests for parse analysis: every query statement of each
+    REGRESS file, recorded in describe mode over the suite's own tables that pscale's catalog
+    can hold. The setup keeps only tables both sides accept; Postgres checks each."""
+    sql_dir = Path(src) / "src" / "test" / "regress" / "sql"
+    out_dir = ORACLE / "regress"
+    out_dir.mkdir(exist_ok=True)
+    def tables(name):
+        return [(t, s) for s in split_sql((sql_dir / f"{name}.sql").read_text())
+                if s and not isinstance(s, PsqlVar) and (t := simple_table(s))]
+    base = tables("test_setup")
+    for name in REGRESS:
+        stmts = split_sql((sql_dir / f"{name}.sql").read_text())
+        setup, seen = [], set()
+        for t, s in base + tables(name):
+            if t in seen:
+                continue
+            pq.must("begin")
+            err, _ = pq.run(s)
+            pq.must("rollback")
+            if err is None:
+                seen.add(t)
+                setup.append(s + ";")
+        queries = [s for s in stmts if s and QUERY.match(s) and len(s) < 20_000]
+        uses_var = sum(isinstance(q, PsqlVar) for q in queries)
+        queries = [q for q in queries if not isinstance(q, PsqlVar)]
+        # The suite builds objects pscale's catalog cannot hold (views, functions, types,
+        # tables of other types); a statement that fails only because one is missing tests
+        # the port, not Postgres, so it is left out.
+        made = {m.group(2).lower().split(".")[-1] for f in ("test_setup", "create_table", name)
+                for s in split_sql((sql_dir / f"{f}.sql").read_text()) if s
+                for m in [re.match(r"create\s+(?:or\s+replace\s+)?(?:temp\w*\s+|unlogged\s+|"
+                                   r"materialized\s+|recursive\s+)*(?:table|view|function|"
+                                   r"aggregate|type|domain|sequence|operator|procedure)\s+"
+                                   r"(?:if\s+not\s+exists\s+)?([\"\w.]+\.)?\"?(\w+)", s, re.I)]
+                if m}
+        pq.must("begin")
+        for st in setup:
+            pq.must(st)
+        kept = []
+        for q in queries:
+            pq.must("savepoint port")
+            err, _ = pq.describe(q)
+            pq.must("rollback to savepoint port")
+            missing = err and err["code"] in ("42P01", "42883", "42704") and \
+                re.match(r'(relation|function|type) "?([\w.]+)', err["message"])
+            if not (missing and missing.group(2).lower().split(".")[-1] in made):
+                kept.append(q)
+        pq.must("rollback")
+        dropped, queries = len(queries) - len(kept) + uses_var, kept
+        head = (f"-- Ported from PostgreSQL 17 src/test/regress/sql/{name}.sql (PostgreSQL\n"
+                f"-- Licence) by scripts/pg-oracle.py regress: its tables pscale can hold, then\n"
+                f"-- each query statement, described; {dropped} left out that use a psql\n"
+                f"-- variable ({uses_var}) or fail in Postgres only for an object of the suite\n"
+                f"-- not ported.\n")
+        body = "".join(f"--# describe\n{q}\n" for q in queries)
+        path = out_dir / f"{name}.sql"
+        path.write_text(head + "\n".join(setup) + "\n" + body)
+        print(f"pg-oracle: {path.relative_to(ROOT)}: {len(setup)} tables, {len(queries)} statements,"
+              f" {dropped} left out")
+
+
 def main():
-    if len(sys.argv) < 2 or sys.argv[1] not in ("catalog", "record", "operators", "depth"):
+    if len(sys.argv) < 2 or sys.argv[1] not in ("catalog", "record", "operators", "depth",
+                                                 "regress"):
         sys.exit(__doc__)
     if sys.argv[1] == "operators":
         operators(ORACLE / "operators.sql")
@@ -296,6 +468,9 @@ def main():
         depth(ORACLE / "depth.sql")
         return
     pq = Pq(CONNINFO)
+    if sys.argv[1] == "regress":
+        regress(pq, sys.argv[2] if len(sys.argv) > 2 else "/opt/src/postgresql-17.12")
+        return
     if sys.argv[1] == "catalog":
         catalog(pq, ROOT / "crates" / "sql" / "src" / "pgcat")
         return
