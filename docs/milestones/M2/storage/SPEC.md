@@ -37,7 +37,8 @@ decision OQ-58.
   histories compares reads, `latest`, `first_after` and scans of the bucket with a model map.
 - AC-122: Drop: a frozen part goes only when covered by an applied `Installed` or the node's
   manifest, oldest first, and on a leader only when its own file set covers it and
-  no open snapshot is below its newest commit; a READ ONLY, not SERIALIZABLE one does not hold it.
+  no open snapshot is below its newest commit; one of a transaction begun
+  READ ONLY and not SERIALIZABLE does not hold it, and a row lock in such a transaction fails `25006`.
 - AC-123: Manifest: encode and decode round-trip; one changed byte, another bucket's manifest, a
   lower epoch or a lower sequence number is refused; a node of a lower (epoch, term) neither writes
   it nor takes it for writing; an edit that names a retired id is refused; a CAS that lost returns the winner's manifest
@@ -70,7 +71,9 @@ decision OQ-58.
 - AC-133: Missing object: a read whose file set was compacted away by another leader answers from
   the current manifest, or fails with `40001` when the timestamp it reads files at is below the horizon, even if
   its snapshot is above it; never with a wrong row. Without a leader change no read is refused: a scan
-  that outlives `storage.retire_after` across a compaction ends with every row.
+  that outlives `storage.retire_after` across a fold, a drop and a compaction ends with every row. A leader
+  elected again, with its old file set or a manifest GET of its earlier term still to arrive, reads
+  every acknowledged commit.
 - AC-134: Restart: a node that lost its memory replays its log from the purge point, loads the
   manifest and reads every acknowledged commit; the log holds no entry below the purge point.
 - AC-135: Purge never passes a voter's or learner's matched index, an unfolded commit or the newest
@@ -105,7 +108,8 @@ every n; AC-137's oracle is Postgres, recorded by the existing scripts.
 ## Request budget
 
 Flush: 2 PUT. Compaction: its input reads (each block once), one PUT an output, one manifest PUT;
-one DELETE per replaced or orphaned object, once. New leader: 1 GET per bucket touched. Reads: storage format §4. No
+one DELETE per replaced or orphaned object, once. New leader: 1 GET per bucket touched, and 1 GET and 1 PUT per bucket
+left with an unfinished `Compact`. Reads: storage format §4. No
 LIST anywhere. Nothing per database or per elapsed time; an idle bucket makes none.
 
 ## Performance budget

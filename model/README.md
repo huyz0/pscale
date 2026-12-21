@@ -52,7 +52,8 @@ that reason.
   (readers wait for commits in flight). A node's memory appears only once it has led; a deposed
   leader applies one entry of the later term, which stops its folder, and the rest once elected again.
   Three elections come with one timestamp, one freeze and no restart. Deletion may follow retirement at once: the design's delay is not
-  needed for safety. Which orphans exist is read from the model's own state, not derived from the
+  needed for safety. A manifest load is one step, so a stalled GET is not
+  modelled, nor is a leader retiring its own lost attempts. Which orphans exist is read from the model's own state, not derived from the
   log as the code must, and there is one bucket (a leader may serve before it loads the manifest,
   which stands for the group's other buckets): both are the simulator's to check.
 
