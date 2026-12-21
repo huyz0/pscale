@@ -9,6 +9,8 @@ mod paths;
 mod prune;
 mod pushdown;
 mod quals;
+#[cfg(test)]
+mod rows_tests;
 mod subquery;
 #[cfg(test)]
 mod tests;
