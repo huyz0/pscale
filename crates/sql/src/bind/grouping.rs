@@ -25,6 +25,17 @@ fn refers_to(c: &ColumnRef, rel: &str, col: &str) -> bool {
     }
 }
 
+/// A `*` or `rel.*` that expands to columns of `rel`: Postgres places an ungrouped column
+/// taken from a star at the star.
+fn star_of(c: &ColumnRef, rel: &str) -> bool {
+    let star = matches!(
+        c.fields.last().and_then(|f| f.node.as_ref()),
+        Some(pg_query::NodeEnum::AStar(_))
+    );
+    let names: Vec<&str> = c.fields.iter().filter_map(super::string).collect();
+    star && (names.is_empty() || names.last() == Some(&rel))
+}
+
 impl Binder<'_> {
     /// The aggregation: group keys and aggregates become columns, and every expression above
     /// reads them. Raises Postgres's grouping error for an ungrouped column.
@@ -87,13 +98,12 @@ impl Binder<'_> {
             .collect();
         // check_ungrouped_columns walks the select list, then the targets ORDER BY added,
         // then HAVING: an error is placed at the column's reference in that part.
-        let listed = raw.target_list.len();
-        for (i, t) in targets.iter_mut().enumerate() {
+        for t in targets.iter_mut() {
             t.expr = self
                 .regroup(&t.expr, &group_cols, &agg_cols, &produced)
-                .map_err(|u| match raw.target_list.get(i) {
-                    Some(n) if i < listed => self.ungrouped(u, &[n]),
-                    _ => self.ungrouped(u, &raw.sort_clause.iter().collect::<Vec<_>>()),
+                .map_err(|u| match t.source.and_then(|i| raw.target_list.get(i)) {
+                    Some(n) => self.ungrouped(u, &[n]),
+                    None => self.ungrouped(u, &raw.sort_clause.iter().collect::<Vec<_>>()),
                 })?;
         }
         if let Some(h) = having.as_mut() {
@@ -185,7 +195,9 @@ impl Binder<'_> {
             .filter_map(|n| n.node.as_ref())
             .flat_map(|n| n.nodes())
             .filter_map(|(n, ..)| match n {
-                NodeRef::ColumnRef(c) if refers_to(c, rel, col) => Some(c.location),
+                NodeRef::ColumnRef(c) if refers_to(c, rel, col) || star_of(c, rel) => {
+                    Some(c.location)
+                }
                 _ => None,
             })
             .min()

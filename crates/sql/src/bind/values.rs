@@ -86,6 +86,7 @@ impl Binder<'_> {
                 junk: false,
                 window: None,
                 agg: None,
+                source: None,
             })
             .collect();
         self.scope().items.push(super::Item {

@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "e49071bf56a279b5d96770886c0dbfdb1fadddaa5c8404f429d9f5ce9237ff4e", "cases": [
+{"server_version": 170012, "corpus_sha256": "d74a71d7406cb0e5e9d6a8cc10323cd53ecda9d7a62f3cc56b7db0ab996e6d50", "cases": [
 {"mode": "describe", "sql": "select nope from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
 {"mode": "describe", "sql": "select t.nope from t", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 8}},
 {"mode": "describe", "sql": "select a from nope", "error": {"code": "42P01", "message": "relation \"nope\" does not exist", "position": 15}},
@@ -340,5 +340,10 @@
 {"mode": "describe", "sql": "insert into w overriding system value values (1)", "describe": {"columns": [], "params": []}},
 {"mode": "describe", "sql": "insert into w select 'x'::text, 1", "error": {"code": "42804", "message": "column \"a\" is of type integer but expression is of type text", "position": 22, "hint": "You will need to rewrite or cast the expression."}},
 {"mode": "describe", "sql": "insert into w values ('x'::text, 'y', 2)", "error": {"code": "42804", "message": "column \"a\" is of type integer but expression is of type text", "position": 23, "hint": "You will need to rewrite or cast the expression."}},
-{"mode": "describe", "sql": "select * from t join (select 'x'::text as a) s using (a)", "error": {"code": "42883", "message": "operator does not exist: integer = text", "position": null, "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."}}
+{"mode": "describe", "sql": "select * from t join (select 'x'::text as a) s using (a)", "error": {"code": "42883", "message": "operator does not exist: integer = text", "position": null, "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select x, count(*) from (select 1 as x, 2 as y) group by y", "error": {"code": "42803", "message": "column \"unnamed_subquery.x\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 8}},
+{"mode": "describe", "sql": "select column1, count(*) from (values (1, 2)) group by column2", "error": {"code": "42803", "message": "column \"unnamed_subquery.column1\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 8}},
+{"mode": "describe", "sql": "select t.b, t.a from t group by t.b", "error": {"code": "42803", "message": "column \"t.a\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 13}},
+{"mode": "describe", "sql": "select * from w group by a", "error": {"code": "42803", "message": "column \"w.b\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 8}},
+{"mode": "describe", "sql": "select 1, w.* from w group by a", "error": {"code": "42803", "message": "column \"w.b\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 11}}
 ]}

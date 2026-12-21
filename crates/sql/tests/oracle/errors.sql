@@ -691,3 +691,13 @@ insert into w select 'x'::text, 1
 insert into w values ('x'::text, 'y', 2)
 --# describe
 select * from t join (select 'x'::text as a) s using (a)
+--# describe
+select x, count(*) from (select 1 as x, 2 as y) group by y
+--# describe
+select column1, count(*) from (values (1, 2)) group by column2
+--# describe
+select t.b, t.a from t group by t.b
+--# describe
+select * from w group by a
+--# describe
+select 1, w.* from w group by a

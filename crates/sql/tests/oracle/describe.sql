@@ -797,3 +797,5 @@ select nosuch.t.a from t
 select '1'::t.a%type
 --# describe
 select '1'::v.s%type
+--# describe
+select a, (select count(*) from u group by y having count(*) > a limit 1) from t
