@@ -1,0 +1,37 @@
+//! The Postgres wire protocol front end (OQ-51): startup, SCRAM-SHA-256,
+//! simple and extended query with pipelining and error recovery, and
+//! `DataRow` encoding straight from column batches.
+//!
+//! The protocol is a [`Connection`]: bytes in through [`Connection::feed`],
+//! bytes out through a [`Transport`], and calls into a [`Service`] and its
+//! [`Session`]s, which the gateway implements over the SQL engine. [`Server`]
+//! runs connections over TCP. Postgres 17 is the oracle: `tests/oracle.rs`
+//! replays conversations recorded from it.
+
+pub mod budget;
+mod conn;
+mod engine;
+mod error;
+mod extended;
+mod float;
+pub mod frontend;
+mod net;
+mod out;
+mod output;
+pub mod read;
+pub mod rows;
+pub mod scram;
+pub mod startup;
+#[cfg(feature = "testkit")]
+pub mod testkit;
+
+pub use conn::{Config, Connection, DEFAULT_MAX_MESSAGE, Flow, IDLE_BUFFER, Transport};
+pub use engine::{
+    CancelFlag, Field, Format, Param, ParamIter, Params, Progress, Service, Session, StatementDesc,
+    TxStatus,
+};
+pub use error::{ErrorObject, PgError, Severity, code};
+pub use net::{DEFAULT_MESSAGE_BUDGET, Server};
+pub use out::Out;
+pub use output::Output;
+pub use rows::{Batch, Column, Values};

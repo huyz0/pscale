@@ -1,0 +1,65 @@
+[package]
+name = "pscale-wire"
+version = "0.1.0"
+description = "The Postgres wire protocol front end: startup, SCRAM, simple and extended query, DataRow encoding from column batches"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# A test engine that answers the statements of the oracle conversations as
+# Postgres 17 does, for the tests, the benches and the example server. Never
+# in a normal dependency.
+testkit = ["tokio/time"]
+
+[dependencies]
+memchr = "2.8"
+unicode-normalization = { version = "0.1.24", default-features = false }
+pscale-crypto = { path = "../crypto" }
+tokio = { version = "1", default-features = false, features = ["net", "rt", "io-util", "sync", "time"] }
+
+[dev-dependencies]
+criterion = { version = "=0.8.2", default-features = false }
+proptest = "1.7"
+stats_alloc = "=0.1.10"
+tokio = { version = "1", default-features = false, features = ["net", "rt", "rt-multi-thread", "io-util", "sync", "macros", "time"] }
+
+[lib]
+bench = false
+
+[[bench]]
+name = "wire"
+harness = false
+required-features = ["testkit"]
+
+[[example]]
+name = "wire_server"
+required-features = ["testkit"]
+
+[[test]]
+name = "oracle"
+required-features = ["testkit"]
+
+[[test]]
+name = "alloc"
+required-features = ["testkit"]
+
+[[test]]
+name = "connection"
+required-features = ["testkit"]
+
+[[test]]
+name = "random_input"
+required-features = ["testkit"]
+
+[[test]]
+name = "clients"
+required-features = ["testkit"]
+
+[[test]]
+name = "pg_traces"
+required-features = ["testkit"]
+
+[lints]
+workspace = true

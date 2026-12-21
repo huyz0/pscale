@@ -1,0 +1,5 @@
+> StartupMessage 3.0 user=postgres database=postgres
+< AuthenticationSASL SCRAM-SHA-256
+> SASLInitialResponse "x,,n=,r=abc"
+< ErrorResponse S=FATAL | C=08P01 | M=malformed SCRAM message | D=Unexpected channel-binding flag "'x'".
+< (closed)

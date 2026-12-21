@@ -1,0 +1,5 @@
+> StartupMessage 3.0 user=ghost database=postgres
+< AuthenticationSASL SCRAM-SHA-256
+< AuthenticationSASLContinue
+< ErrorResponse S=FATAL | C=28P01 | M=password authentication failed for user "ghost"
+< (closed)

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
-# The whole gate before anything reaches GitHub; CI runs the same script.
+# The gate before anything reaches GitHub, on what this branch changed since
+# origin/main (scripts/affected.py); CI runs the same script on the PR, and
+# --all on main and nightly.
 set -euo pipefail
 exec "$(git rev-parse --show-toplevel)/scripts/gate.sh"

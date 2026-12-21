@@ -1,0 +1,5 @@
+> StartupMessage 3.0 user=postgres database=postgres
+< AuthenticationSASL SCRAM-SHA-256
+> SASLInitialResponse "n,,n=,r=ab\u{7}c"
+< ErrorResponse S=FATAL | C=08P01 | M=non-printable characters in SCRAM nonce
+< (closed)

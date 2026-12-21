@@ -31,13 +31,17 @@ pub struct ScanSpec {
     pub read_ts: u64,
     /// Zone predicates the rows must satisfy (a conjunction).
     pub preds: Vec<ZonePred>,
-    /// True when no older SST in the bucket overlaps this one's keys (`SstSet::has_older_overlap`
-    /// is false): only then may a zone map skip a block outright.
+    /// True when no older version of this SST's keys can exist outside it
+    /// (`SstSet::has_older_overlap` is false, by timestamps and the fold's closed timestamp):
+    /// only then may a zone map skip a block outright.
     pub no_older_overlap: bool,
     /// Coalescing gap, clamped to [`GAP_BOUNDS`].
     pub gap: u64,
     /// Reads per round, clamped to `1..=MAX_WINDOW`.
     pub window: usize,
+    /// The most blocks one coalesced read holds: bounds a round's decoded bytes when blocks
+    /// compress well (a compaction's input); unbounded by default.
+    pub max_blocks: usize,
 }
 
 impl ScanSpec {
@@ -50,6 +54,7 @@ impl ScanSpec {
             no_older_overlap: false,
             gap: DEFAULT_GAP,
             window: DEFAULT_WINDOW,
+            max_blocks: usize::MAX,
         }
     }
 }
@@ -103,13 +108,22 @@ pub fn plan_blocks(spec: &ScanSpec, blocks: &[BlockMeta]) -> Vec<(usize, Action)
 /// Coalesces block ranges (sorted by offset): adjacent ones whose gap is under `gap` share a
 /// read, and no read exceeds [`MAX_READ`] unless one block does.
 pub fn coalesce(blocks: &[(u64, u32, Action)], gap: u64) -> Vec<Read> {
+    coalesce_capped(blocks, gap, usize::MAX)
+}
+
+/// [`coalesce`], with at most `max_blocks` blocks in one read.
+pub fn coalesce_capped(blocks: &[(u64, u32, Action)], gap: u64, max_blocks: usize) -> Vec<Read> {
     let gap = gap.clamp(GAP_BOUNDS.0, GAP_BOUNDS.1);
     let mut out: Vec<Read> = Vec::new();
     for &(off, len, action) in blocks {
         let end = off + u64::from(len);
         if let Some(r) = out.last_mut() {
             let r_end = r.offset + u64::from(r.len);
-            if off >= r_end && off - r_end < gap && end - r.offset <= MAX_READ {
+            if off >= r_end
+                && off - r_end < gap
+                && end - r.offset <= MAX_READ
+                && r.blocks.len() < max_blocks
+            {
                 r.blocks.push(((off - r.offset) as u32, len, action));
                 r.len = (end - r.offset) as u32;
                 continue;
@@ -216,7 +230,7 @@ impl Scan {
                     }
                 }
             }
-            let reads = coalesce(&wanted, spec.gap);
+            let reads = coalesce_capped(&wanted, spec.gap, spec.max_blocks.max(1));
             let mut it = reads.into_iter().peekable();
             while it.peek().is_some() {
                 rounds.push(Round {
@@ -310,6 +324,12 @@ mod tests {
         let run: Vec<_> = (0..300u64)
             .map(|i| (i * 32 * k, 32 * 1024u32, Action::Read))
             .collect();
+        let capped = coalesce_capped(&run, DEFAULT_GAP, 3);
+        assert!(capped.iter().all(|r| r.blocks.len() <= 3));
+        assert_eq!(
+            capped.iter().map(|r| r.blocks.len()).sum::<usize>(),
+            run.len()
+        );
         let r = coalesce(&run, DEFAULT_GAP);
         assert!(r.iter().all(|r| u64::from(r.len) <= MAX_READ));
         assert_eq!(r.len(), 3);

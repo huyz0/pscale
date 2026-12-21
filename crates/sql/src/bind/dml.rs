@@ -1,0 +1,381 @@
+//! `INSERT` (`transformInsertStmt`) and what the three DML statements share: the target
+//! table, defaults and `RETURNING`.
+
+use std::sync::Arc;
+
+use pg_query::protobuf::node::Node as N;
+use pg_query::protobuf::{InsertStmt, Node, RangeVar};
+
+use super::{Binder, Clause, Item, OutputColumn, ScopeCol, Statement, inner, location, string};
+use crate::catalog::TableDef;
+use crate::error::{SqlError, SqlResult, SqlState};
+use crate::ir::{ColId, Expr, Rel, Value};
+use crate::types::{SqlType, UNKNOWN};
+
+impl Binder<'_> {
+    /// The target table of a DML statement, as a scope item.
+    pub(crate) fn target(
+        &mut self,
+        r: Option<&RangeVar>,
+    ) -> SqlResult<(Arc<TableDef>, Vec<ColId>, String)> {
+        let r = r.ok_or_else(|| SqlError::new(SqlState::SYNTAX_ERROR, "missing target table"))?;
+        if !r.inh {
+            return Err(SqlError::unsupported("ONLY"));
+        }
+        let table = self.table(&r.schemaname, &r.relname, r.location)?;
+        let alias = r
+            .alias
+            .as_ref()
+            .map_or(r.relname.clone(), |a| a.aliasname.clone());
+        let ids: Vec<ColId> = table
+            .columns
+            .iter()
+            .map(|c| self.new_col(&alias, &c.name))
+            .collect();
+        Ok((table, ids, alias))
+    }
+
+    pub(crate) fn table_item(table: &TableDef, ids: &[ColId], alias: &str) -> Item {
+        Item {
+            name: Some(alias.to_string()),
+            table: Some(table.name.clone()),
+            cols: table
+                .columns
+                .iter()
+                .zip(ids)
+                .map(|(c, id)| ScopeCol {
+                    name: c.name.clone(),
+                    id: *id,
+                    ty: c.ty,
+                })
+                .collect(),
+            rel_visible: true,
+            cols_visible: true,
+            join: false,
+        }
+    }
+
+    /// The default value of a column: its `DEFAULT` bound as an expression, or a typed NULL.
+    pub(crate) fn default_value(&mut self, table: &TableDef, col: usize) -> SqlResult<Expr> {
+        let c = &table.columns[col];
+        let Some(sql) = c.default.clone() else {
+            return Ok(Expr::Const {
+                value: Value::Null,
+                ty: c.ty,
+                slot: None,
+            });
+        };
+        let parsed = crate::ffi::parse(&format!("SELECT {sql}"), true).map_err(|e| {
+            SqlError::new(
+                SqlState::INTERNAL_ERROR,
+                format!("bad default for {}: {}", c.name, e.message),
+            )
+        })?;
+        let target = parsed
+            .stmts
+            .first()
+            .and_then(|s| s.stmt.as_deref())
+            .and_then(inner)
+            .and_then(|n| match n {
+                N::SelectStmt(s) => s.target_list.first().cloned(),
+                _ => None,
+            })
+            .and_then(|t| match t.node {
+                Some(N::ResTarget(r)) => r.val.map(|v| *v),
+                _ => None,
+            })
+            .ok_or_else(|| SqlError::new(SqlState::INTERNAL_ERROR, "bad default"))?;
+        // A default's literals are the catalog's, not the statement's: never cache slots.
+        let saved_sql = self.sql;
+        let e = self.expr(&target);
+        self.sql = saved_sql;
+        let mut e = e?;
+        strip_slots(&mut e);
+        let name = c.name.clone();
+        let ty = c.ty;
+        self.assign(e, ty, &name, -1)
+    }
+
+    /// `INSERT`.
+    pub(crate) fn insert(&mut self, s: &InsertStmt) -> SqlResult<Statement> {
+        if s.with_clause.is_some() {
+            return Err(SqlError::unsupported("WITH"));
+        }
+        if s.on_conflict_clause.is_some() {
+            return Err(SqlError::unsupported("ON CONFLICT"));
+        }
+        if s.r#override != 0 && s.r#override != 1 {
+            return Err(SqlError::unsupported("OVERRIDING"));
+        }
+        self.scopes.push(super::Scope::default());
+        let (table, _, alias) = self.target(s.relation.as_ref())?;
+        // The column list.
+        let mut columns: Vec<(usize, i32)> = Vec::new();
+        for n in &s.cols {
+            let Some(N::ResTarget(r)) = inner(n) else {
+                continue;
+            };
+            let Some(i) = table.columns.iter().position(|c| c.name == r.name) else {
+                return Err(self.err_at(
+                    SqlState::UNDEFINED_COLUMN,
+                    format!(
+                        "column \"{}\" of relation \"{}\" does not exist",
+                        r.name, table.name
+                    ),
+                    r.location,
+                ));
+            };
+            if !r.indirection.is_empty() {
+                return Err(SqlError::unsupported(
+                    "assignment to subfields and array elements",
+                ));
+            }
+            if columns.iter().any(|(c, _)| *c == i) {
+                return Err(self.err_at(
+                    SqlState::DUPLICATE_COLUMN,
+                    format!("column \"{}\" specified more than once", r.name),
+                    r.location,
+                ));
+            }
+            columns.push((i, r.location));
+        }
+        let explicit = !columns.is_empty();
+        if !explicit {
+            columns = (0..table.columns.len()).map(|i| (i, -1)).collect();
+        }
+        // The source rows, each a list of expressions (with DEFAULT markers) or a query.
+        let source_node = s.select_stmt.as_deref().and_then(inner);
+        let rows: Option<Vec<Vec<Option<Expr>>>>;
+        let mut query: Option<(Rel, Vec<OutputColumn>)> = None;
+        match source_node {
+            None => rows = Some(vec![vec![None; 0]]),
+            Some(N::SelectStmt(sel))
+                if !sel.values_lists.is_empty()
+                    && sel.sort_clause.is_empty()
+                    && sel.limit_count.is_none()
+                    && sel.limit_offset.is_none()
+                    && sel.with_clause.is_none() =>
+            {
+                self.clause = Clause::Values;
+                let mut out = Vec::with_capacity(sel.values_lists.len());
+                for l in &sel.values_lists {
+                    let Some(N::List(items)) = inner(l) else {
+                        continue;
+                    };
+                    if items.items.len() > columns.len() {
+                        return Err(self.err_at(
+                            SqlState::SYNTAX_ERROR,
+                            "INSERT has more expressions than target columns",
+                            location(&items.items[columns.len()]),
+                        ));
+                    }
+                    if explicit && items.items.len() < columns.len() {
+                        return Err(self.err_at(
+                            SqlState::SYNTAX_ERROR,
+                            "INSERT has more target columns than expressions",
+                            columns[items.items.len()].1,
+                        ));
+                    }
+                    let mut row = Vec::with_capacity(items.items.len());
+                    for i in &items.items {
+                        if matches!(inner(i), Some(N::SetToDefault(_))) {
+                            row.push(None);
+                        } else {
+                            row.push(Some((self.expr(i)?, location(i))));
+                        }
+                    }
+                    out.push(row);
+                }
+                self.clause = Clause::Other;
+                // Postgres binds every row before coercing, so a later bad name wins over an
+                // earlier type error only if it comes first in the text; coerce now.
+                let mut coerced = Vec::with_capacity(out.len());
+                for row in out {
+                    let mut r = Vec::with_capacity(row.len());
+                    for (k, v) in row.into_iter().enumerate() {
+                        let col = columns[k].0;
+                        r.push(match v {
+                            None => None,
+                            Some((e, loc)) => {
+                                let c = &table.columns[col];
+                                let (ty, name) = (c.ty, c.name.clone());
+                                Some(self.assign(e, ty, &name, loc)?)
+                            }
+                        });
+                    }
+                    coerced.push(r);
+                }
+                rows = Some(coerced);
+            }
+            Some(N::SelectStmt(sel)) => {
+                self.scopes.push(super::Scope::default());
+                let q = self.select_stmt(sel, Some(columns.len()));
+                self.scopes.pop();
+                let (rel, output) = q?;
+                if output.len() > columns.len() {
+                    // At the first extra expression, as exprLocation finds it.
+                    let loc = match sel.target_list.get(columns.len()).and_then(inner) {
+                        Some(N::ResTarget(r)) => r.val.as_deref().map_or(r.location, location),
+                        _ => -1,
+                    };
+                    return Err(self.err_at(
+                        SqlState::SYNTAX_ERROR,
+                        "INSERT has more expressions than target columns",
+                        loc,
+                    ));
+                }
+                if output.len() < columns.len() && explicit {
+                    return Err(self.err_at(
+                        SqlState::SYNTAX_ERROR,
+                        "INSERT has more target columns than expressions",
+                        columns[output.len()].1,
+                    ));
+                }
+                query = Some((rel, output));
+                rows = None;
+            }
+            Some(_) => return Err(SqlError::unsupported("this INSERT source")),
+        }
+        let width = table.columns.len();
+        let out_ids: Vec<ColId> = (0..width)
+            .map(|i| self.new_col("*INSERT*", &table.columns[i].name.clone()))
+            .collect();
+        let source = match (rows, query) {
+            (Some(rows), _) => {
+                let mut full_rows = Vec::with_capacity(rows.len());
+                for row in rows {
+                    let mut full: Vec<Option<Expr>> = vec![None; width];
+                    for (k, v) in row.into_iter().enumerate() {
+                        full[columns[k].0] = v;
+                    }
+                    let mut vals = Vec::with_capacity(width);
+                    for (i, v) in full.into_iter().enumerate() {
+                        vals.push(match v {
+                            Some(e) => e,
+                            None => self.default_value(&table, i)?,
+                        });
+                    }
+                    full_rows.push(vals);
+                }
+                Rel::Values {
+                    rows: full_rows,
+                    cols: out_ids
+                        .iter()
+                        .zip(&table.columns)
+                        .map(|(id, c)| (*id, c.ty))
+                        .collect(),
+                }
+            }
+            (None, Some((rel, output))) => {
+                let mut exprs = Vec::with_capacity(width);
+                let mut given: Vec<Option<Expr>> = vec![None; width];
+                for (k, c) in output.iter().enumerate() {
+                    let col = columns[k].0;
+                    let e = Expr::Col { id: c.id, ty: c.ty };
+                    let (ty, name) = (table.columns[col].ty, table.columns[col].name.clone());
+                    given[col] = Some(self.assign(e, ty, &name, -1)?);
+                }
+                for (i, g) in given.into_iter().enumerate() {
+                    let e = match g {
+                        Some(e) => e,
+                        None => self.default_value(&table, i)?,
+                    };
+                    exprs.push((out_ids[i], e));
+                }
+                Rel::Project {
+                    input: Box::new(rel),
+                    exprs,
+                }
+            }
+            (None, None) => unreachable_rows(),
+        };
+        // RETURNING sees the inserted row under the table's name.
+        let item = Self::table_item(&table, &out_ids, &alias);
+        self.scope().items = vec![item];
+        let returning = self.returning(&s.returning_list)?;
+        self.scopes.pop();
+        Ok(Statement::Insert {
+            table,
+            source,
+            returning,
+            row: out_ids,
+        })
+    }
+
+    /// `RETURNING`.
+    pub(crate) fn returning(&mut self, list: &[Node]) -> SqlResult<Vec<(OutputColumn, Expr)>> {
+        if list.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.clause = Clause::Returning;
+        let mut out = Vec::new();
+        for n in list {
+            let Some(N::ResTarget(r)) = inner(n) else {
+                continue;
+            };
+            let empty = Node::default();
+            let val = r.val.as_deref().unwrap_or(&empty);
+            if let Some(N::ColumnRef(c)) = inner(val)
+                && matches!(c.fields.last().and_then(inner), Some(N::AStar(_)))
+            {
+                let items = self.scope().items.clone();
+                for c in items.iter().flat_map(|i| i.cols.iter()) {
+                    let id = self.new_col("", &c.name);
+                    out.push((
+                        OutputColumn {
+                            name: c.name.clone(),
+                            ty: c.ty,
+                            id,
+                        },
+                        Expr::Col { id: c.id, ty: c.ty },
+                    ));
+                }
+                continue;
+            }
+            let e = self.expr(val)?;
+            let e = self.resolve_unknown_as_text(e);
+            let name = if r.name.is_empty() {
+                super::target::figure_colname(val).0.to_string()
+            } else {
+                r.name.clone()
+            };
+            let id = self.new_col("", &name);
+            out.push((
+                OutputColumn {
+                    name,
+                    ty: e.ty(),
+                    id,
+                },
+                e,
+            ));
+        }
+        self.clause = Clause::Other;
+        Ok(out)
+    }
+}
+
+pub(crate) fn unreachable_rows() -> Rel {
+    Rel::Values {
+        rows: Vec::new(),
+        cols: Vec::new(),
+    }
+}
+
+pub(crate) fn strip_slots(e: &mut Expr) {
+    if let Expr::Const { slot, .. } = e {
+        *slot = None;
+    }
+    for c in e.children_mut() {
+        strip_slots(c);
+    }
+}
+
+#[allow(dead_code)]
+pub(crate) fn unknown() -> SqlType {
+    SqlType::new(UNKNOWN)
+}
+
+#[allow(dead_code)]
+pub(crate) fn name_of(n: &Node) -> Option<&str> {
+    string(n)
+}

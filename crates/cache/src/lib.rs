@@ -21,5 +21,5 @@ pub use cache::{
 pub use device::{ALIGN, BlockDevice, FileDevice, MemDevice};
 pub use key::{BlockKey, CacheClass};
 pub use nvme::{NvmeSettings, NvmeStats};
-pub use pages::{CacheError, PAGE, PageLock, PageSettings, PageSink, RevokeReport};
+pub use pages::{CacheError, PAGE, PageLock, PageSettings, PageSink, RevokeReport, wipe};
 pub use ram::{ENTRY_OVERHEAD, Ram};

@@ -1,0 +1,5 @@
+# Accepted differences from Postgres 17's regression output, one per statement:
+# <file>:<statement index><TAB><reason>. The test fails if a listed statement starts
+# to match (remove its line) or an unlisted one differs. Each reason names the work
+# that removes it.
+

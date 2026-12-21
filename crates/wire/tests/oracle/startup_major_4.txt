@@ -1,0 +1,3 @@
+> StartupMessage 4.0 user=postgres
+< ErrorResponse S=FATAL | C=0A000 | M=unsupported frontend protocol 4.0: server supports 3.0 to 3.0
+< (closed)

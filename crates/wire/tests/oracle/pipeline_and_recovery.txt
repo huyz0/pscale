@@ -1,0 +1,80 @@
+> StartupMessage 3.0 user=postgres database=postgres
+< AuthenticationSASL SCRAM-SHA-256
+< AuthenticationSASLContinue
+< AuthenticationSASLFinal
+< AuthenticationOk
+< ParameterStatus in_hot_standby=off
+< ParameterStatus integer_datetimes=on
+< ParameterStatus TimeZone=Etc/UTC
+< ParameterStatus IntervalStyle=postgres
+< ParameterStatus is_superuser=on
+< ParameterStatus application_name=
+< ParameterStatus default_transaction_read_only=off
+< ParameterStatus scram_iterations=4096
+< ParameterStatus DateStyle=ISO, MDY
+< ParameterStatus standard_conforming_strings=on
+< ParameterStatus session_authorization=postgres
+< ParameterStatus client_encoding=UTF8
+< ParameterStatus server_version=17.9
+< ParameterStatus server_encoding=UTF8
+< BackendKeyData
+< ReadyForQuery I
+> Parse "" "SELECT 1" []
+> Bind "" "" formats=[] params=[] results=[]
+> Execute "" 0
+> Parse "" "SELECT 1/0" []
+> Bind "" "" formats=[] params=[] results=[]
+> Execute "" 0
+> Parse "" "SELECT 2" []
+> Bind "" "" formats=[] params=[] results=[]
+> Execute "" 0
+> Query "SELECT 2"
+> Sync
+< ParseComplete
+< BindComplete
+< DataRow ["1"]
+< CommandComplete SELECT 1
+< ParseComplete
+< ErrorResponse S=ERROR | C=22012 | M=division by zero
+< ReadyForQuery I
+> Parse "" "SELECT 2" []
+> Flush
+< ParseComplete
+> Bind "" "" formats=[] params=[] results=[]
+> Execute "" 0
+> Sync
+< BindComplete
+< DataRow ["2"]
+< CommandComplete SELECT 1
+< ReadyForQuery I
+> Parse "" "SELEC" []
+> CopyDone outside COPY
+> Flush
+> Sync
+> Sync
+< ErrorResponse S=ERROR | C=42601 | M=syntax error at or near "SELEC" | P=1
+< ReadyForQuery I
+< ReadyForQuery I
+> CopyData outside COPY
+> Sync
+< ReadyForQuery I
+> Parse "" "BEGIN" []
+> Bind "" "" formats=[] params=[] results=[]
+> Execute "" 0
+> Parse "" "SELECT 1/0" []
+> Bind "" "" formats=[] params=[] results=[]
+> Execute "" 0
+> Sync
+< ParseComplete
+< BindComplete
+< CommandComplete BEGIN
+< ParseComplete
+< ErrorResponse S=ERROR | C=22012 | M=division by zero
+< ReadyForQuery E
+> Parse "" "SELECT 1" []
+> Sync
+> Query "ROLLBACK"
+< ErrorResponse S=ERROR | C=25P02 | M=current transaction is aborted, commands ignored until end of transaction block
+< ReadyForQuery E
+< CommandComplete ROLLBACK
+< ReadyForQuery I

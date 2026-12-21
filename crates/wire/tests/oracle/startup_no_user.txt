@@ -1,0 +1,3 @@
+> StartupMessage 3.0 database=postgres
+< ErrorResponse S=FATAL | C=28000 | M=no PostgreSQL user name specified in startup packet
+< (closed)

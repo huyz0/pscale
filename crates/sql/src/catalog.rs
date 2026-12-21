@@ -1,0 +1,178 @@
+//! What the binder and planner need to know about a database's schema.
+//!
+//! `Catalog` is the seam to `pscale-catalog`, which stores the catalog and implements DDL;
+//! `MemCatalog` is a plain in-memory one for tests and benchmarks.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use crate::types::SqlType;
+
+/// A table's column.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ColumnDef {
+    /// Its name.
+    pub name: String,
+    /// Its type and modifier.
+    pub ty: SqlType,
+    /// `NOT NULL`.
+    pub not_null: bool,
+    /// The `DEFAULT` expression as SQL text, bound when an `INSERT` needs it.
+    pub default: Option<String>,
+    /// Statistics, if collected.
+    pub stats: Option<ColumnStats>,
+}
+
+/// Per-column statistics in Postgres's terms (`pg_statistic`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ColumnStats {
+    /// The fraction of rows that are NULL.
+    pub null_frac: f64,
+    /// Distinct non-NULL values: positive is a count, negative a fraction of the rows, as
+    /// `pg_stats.n_distinct`.
+    pub n_distinct: f64,
+}
+
+/// A B-tree index on the ordered store.
+#[derive(Clone, Debug, PartialEq)]
+pub struct IndexDef {
+    /// Its id, which the executor uses to read it.
+    pub id: u32,
+    /// Its name.
+    pub name: String,
+    /// The indexed columns, by table ordinal, in key order.
+    pub columns: Vec<usize>,
+    /// `UNIQUE` (the primary key is unique and listed separately).
+    pub unique: bool,
+}
+
+/// A table.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TableDef {
+    /// Its id (`pg_class.oid`), which the executor uses to read it.
+    pub id: u32,
+    /// Its schema.
+    pub schema: String,
+    /// Its name.
+    pub name: String,
+    /// Its columns in order.
+    pub columns: Vec<ColumnDef>,
+    /// The primary key's columns by ordinal, if it has one. The rows are stored in its order.
+    pub primary_key: Option<Vec<usize>>,
+    /// Secondary indexes.
+    pub indexes: Vec<IndexDef>,
+    /// The estimated row count (`pg_class.reltuples`), if known.
+    pub rows: Option<f64>,
+}
+
+/// The catalog as of one version: everything a plan built under it may rely on.
+pub trait Catalog {
+    /// The catalog version; a plan built under one version is never used under another.
+    fn version(&self) -> u64;
+    /// The table `name` in `schema`.
+    fn table(&self, schema: &str, name: &str) -> Option<Arc<TableDef>>;
+    /// Whether `schema` exists.
+    fn schema_exists(&self, schema: &str) -> bool;
+}
+
+/// An in-memory catalog.
+#[derive(Clone, Debug, Default)]
+pub struct MemCatalog {
+    version: u64,
+    tables: BTreeMap<(String, String), Arc<TableDef>>,
+}
+
+impl MemCatalog {
+    /// An empty catalog at version 1 with the `public` schema.
+    pub fn new() -> Self {
+        MemCatalog {
+            version: 1,
+            tables: BTreeMap::new(),
+        }
+    }
+
+    /// Adds or replaces a table, moving to the next version.
+    pub fn put(&mut self, table: TableDef) {
+        self.version += 1;
+        self.tables
+            .insert((table.schema.clone(), table.name.clone()), Arc::new(table));
+    }
+
+    /// Removes a table, moving to the next version.
+    pub fn drop_table(&mut self, schema: &str, name: &str) -> bool {
+        self.version += 1;
+        self.tables
+            .remove(&(schema.to_string(), name.to_string()))
+            .is_some()
+    }
+
+    /// The next free table or index id.
+    pub fn next_id(&self) -> u32 {
+        let top = self
+            .tables
+            .values()
+            .flat_map(|t| std::iter::once(t.id).chain(t.indexes.iter().map(|i| i.id)))
+            .max()
+            .unwrap_or(16_383);
+        top + 1
+    }
+}
+
+impl Catalog for MemCatalog {
+    fn version(&self) -> u64 {
+        self.version
+    }
+
+    fn table(&self, schema: &str, name: &str) -> Option<Arc<TableDef>> {
+        self.tables
+            .get(&(schema.to_string(), name.to_string()))
+            .cloned()
+    }
+
+    fn schema_exists(&self, schema: &str) -> bool {
+        matches!(schema, "public" | "pg_catalog") || self.tables.keys().any(|(s, _)| s == schema)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::{INT4, SqlType};
+
+    fn t(name: &str, id: u32) -> TableDef {
+        TableDef {
+            id,
+            schema: "public".into(),
+            name: name.into(),
+            columns: vec![ColumnDef {
+                name: "a".into(),
+                ty: SqlType::new(INT4),
+                not_null: true,
+                default: None,
+                stats: None,
+            }],
+            primary_key: Some(vec![0]),
+            indexes: vec![IndexDef {
+                id: id + 1,
+                name: format!("{name}_i"),
+                columns: vec![0],
+                unique: false,
+            }],
+            rows: None,
+        }
+    }
+
+    #[test]
+    fn versions_move_on_every_change() {
+        let mut c = MemCatalog::new();
+        assert_eq!(c.next_id(), 16_384);
+        c.put(t("x", 20_000));
+        assert_eq!((c.version(), c.next_id()), (2, 20_002));
+        assert!(c.table("public", "x").is_some());
+        assert!(c.table("other", "x").is_none());
+        assert!(c.schema_exists("public") && !c.schema_exists("nope"));
+        assert!(c.drop_table("public", "x"));
+        assert!(!c.drop_table("public", "x"));
+        assert_eq!(c.version(), 4);
+    }
+}

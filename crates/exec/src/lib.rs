@@ -1,0 +1,23 @@
+//! The vectorized executor (OQ-53).
+//!
+//! [`plan::PhysicalPlan`] is what `pscale-sql`'s planner lowers to; its
+//! expressions are [`expr::Expr`] and its types [`types::SqlType`], each
+//! with Postgres 17's OID and typmod.
+
+pub mod batch;
+mod bitmap;
+pub mod error;
+pub mod eval;
+pub mod expr;
+pub mod memory;
+pub mod ops;
+pub mod plan;
+pub mod row;
+pub mod scalar;
+pub mod testgen;
+pub mod types;
+
+pub use error::{ExecError, Result, SqlState};
+
+#[cfg(test)]
+mod tests;

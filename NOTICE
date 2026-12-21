@@ -2,3 +2,14 @@ pscale
 Copyright 2026 The pscale Authors
 
 This product is licensed under the Apache License, Version 2.0.
+
+crates/exec/tests/regress/pg17/ holds regression test files copied from
+PostgreSQL 17 (src/test/regress), under the PostgreSQL License:
+Portions Copyright (c) 1996-2026, PostgreSQL Global Development Group.
+Portions Copyright (c) 1994, The Regents of the University of California.
+See crates/exec/tests/regress/pg17/README.md for the full licence text.
+
+crates/exec/src/scalar/dt_abbrevs.txt lists the abbreviations of PostgreSQL's
+src/timezone/tznames/Default (PostgreSQL License, as above), and
+crates/exec/src/scalar/dt_zones.txt the zone names of its
+src/timezone/data/tzdata.zi (tzdata 2026f), from the IANA tz database (public domain).

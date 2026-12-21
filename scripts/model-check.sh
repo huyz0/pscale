@@ -109,6 +109,20 @@ mutant BucketHandover BucketHandover.cfg NoLostAck FoldBeforeMove FALSE
 mutant BucketHandover BucketHandover.cfg NoWriteBelowRead UseTsFloor FALSE
 mutant BucketHandover BucketHandover.cfg WriteOrder FloorCoversWrites FALSE
 
+# A pipelined extended-query exchange with errors (OQ-51): six messages.
+tlc WireExtended model/WireExtended.cfg ok WireExtended
+mutant WireExtended WireExtended.cfg ReplyOrder InOrder FALSE
+mutant WireExtended WireExtended.cfg NothingAfterError SkipUntilSync FALSE
+mutant WireExtended WireExtended.cfg OneReadyPerSync ReadyOnlyAtSync FALSE
+mutant WireExtended WireExtended.cfg CommitAtCleanSync AbortOnError FALSE
+
+# Compaction against concurrent folds, out-of-order commits and a moving GC
+# horizon (OQ-54): two keys, three timestamps, three SSTs, two jobs in flight.
+tlc Compaction model/Compaction.cfg ok Compaction
+for rule in KeepNewestBelow DeletesAtBottom BottomCoversAll CapHorizon UseTsFloor UseCas; do
+  mutant Compaction Compaction.cfg SnapshotStable "$rule" FALSE
+done
+
 # Raft inside one configuration: five terms, two entries, two values, no
 # loss; long enough for an old-term entry to be overwritten.
 tlc MC_TxlogRecovery model/TxlogRaft.cfg ok TxlogRaft

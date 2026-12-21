@@ -249,8 +249,12 @@ amplification is expensive.
 nothing older could be resurrected by the skip. Suppose a newer SST holds row r at `price = 50`
 and an older one holds r at `price = 150`. Skipping the newer block for `price > 100` would return
 the stale version, and a skipped block's tombstones would be lost the same way. So:
-- A block may be skipped outright only where **no older data overlaps its key range**: the
-  bottom of the run, or an SST with no older overlapping SST.
+- A block may be skipped outright only where **no older data overlaps its key range**:
+  an SST with no older overlapping data; the bottom of the run alone does not qualify, since
+  a newer L0 SST can hold older versions. "Older" is by commit timestamp,
+  not by level or seq, because commits fold out of timestamp order (OQ-54): no other SST of
+  its databases may hold a version older than its newest, and every commit up to its newest is
+  folded (the fold's closed timestamp), so none waits in the memtable.
 - Elsewhere, the scan still merges the block's keys, versions and tombstones (a key-only pass,
   which needs no value decoding), and uses the zone map only to skip decoding values.
 - **Per-block min/max commit timestamps** let a snapshot read skip blocks made entirely of
@@ -258,8 +262,9 @@ the stale version, and a skipped block's tombstones would be lost the same way. 
   restore skip unchanged blocks.
 
 **Analytical queries**
-- Large tables get a **columnar replica** later (PAX or Arrow-style column chunks), as TiFlash and
-  AlloyDB's columnar engine do. The stateless compactor builds it from the same SSTs.
+- Tables that opt in get a **columnar replica** of the bottom level in v1.x, as TiFlash and
+  AlloyDB's columnar engine do: column SSTs built by the stateless compactor from the bottom
+  SSTs and merged at read with the row delta ([columnar](columnar.md), OQ-55).
 - v1 keeps row blocks, which OLTP and ORM workloads need.
 
 ## 6. What the NVMe and RAM caches hold

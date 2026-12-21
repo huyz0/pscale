@@ -1,15 +1,15 @@
 //! [`Sections`] over `pscale-cache` (decision OQ-48, BYOK): every section is decoded once per miss
 //! straight into the cache's managed pages (locked, never swapped or dumped, zeroed when freed),
 //! and a hit is the decoded page itself. The decode hook opens the sealed bytes in the sink's
-//! managed scratch and writes the page there; only zstd's own decoding context is on the heap
-//! (decision OQ-48 records that gap and when it closes). `Cache::revoke(db)`
+//! managed scratch and writes the page there, with zstd's decoding context in a managed
+//! workspace beside it (decision OQ-54), so no plaintext reaches the heap. `Cache::revoke(db)`
 //! drops a database's pages; its key's revocation makes the next miss fail as
 //! [`Error::Revoked`].
 
 use crate::error::{Error, Result};
 use crate::index::Handle;
 use crate::scan::{Action, DEFAULT_GAP, coalesce};
-use crate::source::{Decode, Out, Sections};
+use crate::source::{Bufs, Decode, Out, Sections};
 use bytes::Bytes;
 use futures_util::future::try_join_all;
 use pscale_blob::BlobError;
@@ -28,8 +28,13 @@ impl Out for SinkOut<'_, '_> {
         self.0.scratch(len).map_err(blob)
     }
 
-    fn page(&mut self, len: usize) -> Result<(&mut [u8], &mut [u8])> {
-        self.0.alloc_keeping_scratch(len).map_err(blob)
+    fn page(&mut self, len: usize, work: usize) -> Result<Bufs<'_>> {
+        let (page, scratch, work) = self.0.alloc_with_work(len, work).map_err(blob)?;
+        Ok(Bufs {
+            page,
+            scratch,
+            work,
+        })
     }
 }
 
@@ -65,6 +70,8 @@ impl<'a> Hook<'a> {
         };
         let to_cache = match e {
             Error::Revoked(_) => BlobError::Revoked,
+            // A bug of ours, not a verdict on the bytes: refused, so they are not condemned.
+            Error::Internal(_) => BlobError::Refused(e.to_string()),
             ref e => BlobError::Integrity(e.to_string()),
         };
         // The first failure is the one reported; later runs of the same call only repeat it.
@@ -82,6 +89,7 @@ impl<'a> Hook<'a> {
             let kept = self.failed.into_inner().unwrap_or_else(|p| p.into_inner());
             match (e, kept) {
                 (BlobError::Integrity(_) | BlobError::Revoked, Some(mine)) => mine,
+                (BlobError::Refused(_), Some(mine @ Error::Internal(_))) => mine,
                 (BlobError::Revoked, None) => Error::Revoked(db),
                 (e, _) => blob(e),
             }

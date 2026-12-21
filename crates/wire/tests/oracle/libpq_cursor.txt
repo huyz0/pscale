@@ -1,0 +1,67 @@
+> StartupMessage 3.0 user=postgres database=postgres
+< AuthenticationSASL SCRAM-SHA-256
+< AuthenticationSASLContinue
+< AuthenticationSASLFinal
+< AuthenticationOk
+< ParameterStatus in_hot_standby=off
+< ParameterStatus integer_datetimes=on
+< ParameterStatus TimeZone=Etc/UTC
+< ParameterStatus IntervalStyle=postgres
+< ParameterStatus is_superuser=on
+< ParameterStatus application_name=
+< ParameterStatus default_transaction_read_only=off
+< ParameterStatus scram_iterations=4096
+< ParameterStatus DateStyle=ISO, MDY
+< ParameterStatus standard_conforming_strings=on
+< ParameterStatus session_authorization=postgres
+< ParameterStatus client_encoding=UTF8
+< ParameterStatus server_version=17.9
+< ParameterStatus server_encoding=UTF8
+< BackendKeyData
+< ReadyForQuery I
+> Query "BEGIN"
+< CommandComplete BEGIN
+< ReadyForQuery T
+> Query "DECLARE cursor_two CURSOR FOR SELECT 1"
+< CommandComplete DECLARE CURSOR
+< ReadyForQuery T
+> Parse "f" "FETCH 1 FROM cursor_two" []
+> Describe S "f"
+> Bind "" "f" formats=[] params=[] results=[]
+> Execute "" 0
+> Sync
+< ParseComplete
+< ParameterDescription []
+< RowDescription [?column?:0:0:23:4:-1:0]
+< BindComplete
+< DataRow ["1"]
+< CommandComplete FETCH 1
+< ReadyForQuery T
+> Query "FETCH 1 FROM cursor_two"
+< RowDescription [?column?:0:0:23:4:-1:0]
+< CommandComplete FETCH 0
+< ReadyForQuery T
+> Query "CLOSE cursor_two"
+< CommandComplete CLOSE CURSOR
+< ReadyForQuery T
+> Query "ROLLBACK"
+< CommandComplete ROLLBACK
+< ReadyForQuery I
+> Query "CLOSE cursor_two"
+< ErrorResponse S=ERROR | C=34000 | M=cursor "cursor_two" does not exist
+< ReadyForQuery I
+> Query "BEGIN"
+< CommandComplete BEGIN
+< ReadyForQuery T
+> Query "DECLARE cursor_three CURSOR FOR SELECT 1"
+< CommandComplete DECLARE CURSOR
+< ReadyForQuery T
+> Parse "" "SELECT 1" []
+> Bind "cursor_three" "" formats=[] params=[] results=[]
+> Sync
+< ParseComplete
+< ErrorResponse S=ERROR | C=42P03 | M=cursor "cursor_three" already exists
+< ReadyForQuery E
+> Query "ROLLBACK"
+< CommandComplete ROLLBACK
+< ReadyForQuery I

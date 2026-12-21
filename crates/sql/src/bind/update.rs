@@ -1,0 +1,181 @@
+//! `UPDATE` and `DELETE` (`transformUpdateStmt`, `transformDeleteStmt`).
+
+use pg_query::protobuf::node::Node as N;
+use pg_query::protobuf::{DeleteStmt, Node, UpdateStmt};
+
+use super::{Binder, Clause, Statement, inner, location};
+use crate::error::{SqlError, SqlResult, SqlState};
+use crate::ir::{ColId, Expr, Rel};
+
+impl Binder<'_> {
+    /// `UPDATE`.
+    pub(crate) fn update(&mut self, s: &UpdateStmt) -> SqlResult<Statement> {
+        if s.with_clause.is_some() {
+            return Err(SqlError::unsupported("WITH"));
+        }
+        self.scopes.push(super::Scope::default());
+        let (table, ids, alias) = self.target(s.relation.as_ref())?;
+        self.scope().items = vec![Self::table_item(&table, &ids, &alias)];
+        if !s.from_clause.is_empty() {
+            // Bound for its names and errors, then refused once analysis ends.
+            self.bind_from(&s.from_clause)?;
+            self.refuse_later("UPDATE ... FROM");
+        }
+        let mut assignments: Vec<(usize, Expr)> = Vec::new();
+        self.clause = Clause::UpdateSet;
+        for n in &s.target_list {
+            let Some(N::ResTarget(r)) = inner(n) else {
+                continue;
+            };
+            // `(a, b) = ROW(x, y)` is a = x, b = y (transformMultiAssignRef); a sub-SELECT
+            // source is refused.
+            let mut val_node = r.val.as_deref();
+            if let Some(N::MultiAssignRef(m)) = r.val.as_deref().and_then(inner) {
+                match m.source.as_deref().and_then(inner) {
+                    Some(N::RowExpr(row)) => {
+                        let star = row.args.iter().any(|a| {
+                            matches!(inner(a), Some(N::ColumnRef(c))
+                                if c.fields.iter().any(|f| matches!(inner(f), Some(N::AStar(_)))))
+                        });
+                        if star {
+                            return Err(SqlError::unsupported("whole-row references"));
+                        }
+                        if m.colno == 1 && row.args.len() != m.ncolumns as usize {
+                            return Err(self.err_at(
+                                SqlState::SYNTAX_ERROR,
+                                "number of columns does not match number of values",
+                                row.location,
+                            ));
+                        }
+                        val_node = row.args.get(m.colno as usize - 1);
+                    }
+                    Some(N::SubLink(_)) => {
+                        return Err(SqlError::unsupported("multiple-column assignment"));
+                    }
+                    _ => {
+                        let loc = m.source.as_deref().map_or(-1, location);
+                        return Err(self.err_at(
+                            SqlState::FEATURE_NOT_SUPPORTED,
+                            "source for a multiple-column UPDATE item must be a sub-SELECT or ROW() expression",
+                            loc,
+                        ));
+                    }
+                }
+            }
+            let Some(col) = table.columns.iter().position(|c| c.name == r.name) else {
+                let e = self.err_at(
+                    SqlState::UNDEFINED_COLUMN,
+                    format!(
+                        "column \"{}\" of relation \"{}\" does not exist",
+                        r.name, table.name
+                    ),
+                    r.location,
+                );
+                return Err(if !r.indirection.is_empty() && r.name == alias {
+                    e.with_hint("SET target columns cannot be qualified with the relation name.")
+                } else {
+                    e
+                });
+            };
+            if !r.indirection.is_empty() {
+                return Err(SqlError::unsupported(
+                    "assignment to subfields and array elements",
+                ));
+            }
+            if assignments.iter().any(|(c, _)| *c == col) {
+                // Raised without a position, as transformUpdateTargetList does.
+                return Err(SqlError::new(
+                    SqlState::SYNTAX_ERROR,
+                    format!("multiple assignments to same column \"{}\"", r.name),
+                ));
+            }
+            let empty = Node::default();
+            let val = val_node.unwrap_or(&empty);
+            let e = if matches!(inner(val), Some(N::SetToDefault(_))) {
+                self.default_value(&table, col)?
+            } else {
+                let e = self.expr(val)?;
+                let (ty, name) = (table.columns[col].ty, table.columns[col].name.clone());
+                self.assign(e, ty, &name, location(val))?
+            };
+            assignments.push((col, e));
+        }
+        self.clause = Clause::Where;
+        let pred = match s.where_clause.as_deref() {
+            Some(w) => {
+                let e = self.expr(w)?;
+                Some(self.coerce_boolean(e, "WHERE", location(w))?)
+            }
+            None => None,
+        };
+        self.clause = Clause::Other;
+        let mut source = Rel::Scan {
+            table: table.clone(),
+            cols: ids.clone(),
+        };
+        if let Some(p) = pred {
+            source = Rel::Filter {
+                input: Box::new(source),
+                pred: p,
+            };
+        }
+        // RETURNING sees the new row.
+        let row: Vec<ColId> = table
+            .columns
+            .iter()
+            .map(|c| self.new_col(&alias, &c.name.clone()))
+            .collect();
+        self.scope().items = vec![Self::table_item(&table, &row, &alias)];
+        let returning = self.returning(&s.returning_list)?;
+        self.scopes.pop();
+        Ok(Statement::Update {
+            table,
+            source,
+            cols: ids,
+            assignments,
+            returning,
+            row,
+        })
+    }
+
+    /// `DELETE`.
+    pub(crate) fn delete(&mut self, s: &DeleteStmt) -> SqlResult<Statement> {
+        if s.with_clause.is_some() {
+            return Err(SqlError::unsupported("WITH"));
+        }
+        self.scopes.push(super::Scope::default());
+        let (table, ids, alias) = self.target(s.relation.as_ref())?;
+        self.scope().items = vec![Self::table_item(&table, &ids, &alias)];
+        if !s.using_clause.is_empty() {
+            self.bind_from(&s.using_clause)?;
+            self.refuse_later("DELETE ... USING");
+        }
+        self.clause = Clause::Where;
+        let pred = match s.where_clause.as_deref() {
+            Some(w) => {
+                let e = self.expr(w)?;
+                Some(self.coerce_boolean(e, "WHERE", location(w))?)
+            }
+            None => None,
+        };
+        self.clause = Clause::Other;
+        let mut source = Rel::Scan {
+            table: table.clone(),
+            cols: ids.clone(),
+        };
+        if let Some(p) = pred {
+            source = Rel::Filter {
+                input: Box::new(source),
+                pred: p,
+            };
+        }
+        let returning = self.returning(&s.returning_list)?;
+        self.scopes.pop();
+        Ok(Statement::Delete {
+            table,
+            source,
+            cols: ids,
+            returning,
+        })
+    }
+}

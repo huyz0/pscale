@@ -1,0 +1,5 @@
+> StartupMessage 3.0 user=postgres database=postgres
+< AuthenticationSASL SCRAM-SHA-256
+> SASLInitialResponse "n,,r=abc"
+< ErrorResponse S=FATAL | C=08P01 | M=malformed SCRAM message | D=Expected attribute "n" but found "'r'".
+< (closed)

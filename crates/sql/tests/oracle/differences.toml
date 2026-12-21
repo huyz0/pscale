@@ -1,0 +1,597 @@
+# Features the M3 subset refuses with 0A000 (AC-34). Each refusal the oracle corpus meets must
+# be a row here; the oracle test fails on a refusal with no row and on a row nothing refuses.
+# `feature` is the text before " is not supported" in the error message. `masks` lists the
+# SQLSTATEs Postgres raises inside that feature itself (a recursive WITH's own rules, say): where
+# the statement uses the feature, its refusal stands in for those errors until it is built. An
+# entry `"CODE:text"` masks only messages starting with that text; use it wherever the code is
+# one pscale raises itself, so a mask cannot hide a real divergence.
+
+[[refused]]
+feature = "ALL (subquery)"
+reason = "bound and type-checked, then refused; the planner gains it with anti-join lowering in M3.32"
+
+[[refused]]
+feature = "ANY and ALL over arrays"
+reason = "no array type in the M3 subset"
+
+[[refused]]
+feature = "COLLATE"
+reason = "one collation (C) in v1 storage; checked for a collatable type, then refused"
+
+[[refused]]
+feature = "DISTINCT ON"
+reason = "FR-Q1 (v1), after the M3 subset; checked against ORDER BY as Postgres does, then refused"
+
+[[refused]]
+feature = "FETCH ... WITH TIES"
+reason = "needs a ties-aware limit operator in the executor"
+
+[[refused]]
+feature = "FOR UPDATE and FOR SHARE"
+reason = "row locks arrive with the transaction wiring of the SQL front"
+
+[[refused]]
+feature = "GREATEST and LEAST"
+reason = "not in the executor's expression set yet"
+
+[[refused]]
+feature = "GROUPING SETS, ROLLUP and CUBE"
+reason = "FR-Q1 (v1), after the M3 subset"
+
+[[refused]]
+feature = "LATERAL"
+reason = "FR-Q1 (v1), after the M3 subset"
+masks = ["42P09"]
+
+[[refused]]
+feature = "SIMILAR TO"
+reason = "no regular expression support in the executor yet"
+
+[[refused]]
+feature = "SQL value functions"
+reason = "CURRENT_DATE and the like need the session clock wiring"
+
+[[refused]]
+feature = "TABLESAMPLE"
+reason = "outside the M3 subset; no requirement row asks for it"
+
+[[refused]]
+feature = "UNION, INTERSECT and EXCEPT"
+reason = "FR-Q1 (v1), after the M3 subset: needs an append operator in the executor"
+masks = ["0A000", "42703"]
+
+[[refused]]
+feature = "WITH"
+reason = "FR-Q2 (v1), after the M3 subset"
+masks = ["0A000", "42601:cycle ", "42601:search ", "42601:with a SEARCH", "42701:cycle ",
+         "42701:search ", "42804:CYCLE ", "42804:recursive query", "42883", "42P01",
+         "42P10:WITH query", "42P19"]
+
+[[refused]]
+feature = "arrays"
+reason = "no array type in the M3 subset"
+
+[[refused]]
+feature = "function array_agg"
+reason = "no array type in the M3 subset"
+
+[[refused]]
+feature = "function json_build_object"
+reason = "no json types in the M3 subset"
+
+[[refused]]
+feature = "function pg_typeof"
+reason = "regtype is outside the M3 types"
+
+[[refused]]
+feature = "functions in FROM"
+reason = "set-returning functions, outside the M3 subset"
+
+[[refused]]
+feature = "operator +(interval, timestamp with time zone)"
+reason = "interval is outside the M3 types"
+
+[[refused]]
+feature = "operator +(interval, timestamp without time zone)"
+reason = "interval is outside the M3 types"
+
+[[refused]]
+feature = "operator +(timestamp with time zone, interval)"
+reason = "interval is outside the M3 types"
+
+[[refused]]
+feature = "operator +(timestamp without time zone, interval)"
+reason = "interval is outside the M3 types"
+
+[[refused]]
+feature = "operator -(jsonb, text)"
+reason = "unknown - text resolves to jsonb - text in Postgres; jsonb is outside the M3 types"
+
+[[refused]]
+feature = "operator -(timestamp with time zone, timestamp with time zone)"
+reason = "returns interval, outside the M3 types"
+
+[[refused]]
+feature = "operator -(timestamp without time zone, timestamp without time zone)"
+reason = "returns interval, outside the M3 types"
+
+[[refused]]
+feature = "row constructors"
+reason = "no composite types in the M3 subset"
+
+[[refused]]
+feature = "string_agg with several arguments"
+reason = "resolved, then refused: not in the executor's aggregates"
+
+[[refused]]
+feature = "system columns"
+reason = "ctid, xmin and the rest have no meaning in pscale's storage"
+
+[[refused]]
+feature = "the variadic function concat"
+reason = "variadic calls are outside the M3 subset"
+
+[[refused]]
+feature = "type interval"
+reason = "outside the M3 types"
+
+[[refused]]
+feature = "type regclass"
+reason = "object identifier types are outside the M3 types"
+
+[[refused]]
+feature = "window functions"
+reason = "FR-Q2 (v1), after the M3 subset"
+masks = ["0A000:RANGE with offset", "42809:OVER specified", "42P20:GROUPS mode",
+         "42P20:RANGE with offset", "42P20:window functions are not allowed in window definitions"]
+
+[[refused]]
+feature = "ARRAY (subquery)"
+reason = "no array type in the M3 subset"
+
+[[refused]]
+feature = "DELETE ... USING"
+reason = "FR-Q3 (v1), after the M3 subset"
+
+[[refused]]
+feature = "UPDATE ... FROM"
+reason = "FR-Q3 (v1), after the M3 subset"
+
+[[refused]]
+feature = "FULL JOIN with USING or NATURAL"
+reason = "the merged column is a COALESCE of both sides; lands with FULL JOIN in the executor"
+
+[[refused]]
+feature = "LIKE ... ESCAPE"
+reason = "the executor's LIKE has no escape character yet"
+
+[[refused]]
+feature = "ORDER BY ... USING"
+reason = "needs operator-class lookup the M3 catalog tables do not carry"
+
+[[refused]]
+feature = "ORDER BY and WITHIN GROUP in aggregates"
+reason = "ordered-set and ordered aggregates, FR-Q1 (v1), after the M3 subset"
+masks = ["42803", "42804", "42P21"]
+
+[[refused]]
+feature = "function percentile_cont"
+reason = "ordered-set aggregates, FR-Q1 (v1), after the M3 subset"
+masks = ["42809"]
+
+[[refused]]
+feature = "multiple-column assignment"
+reason = "UPDATE ... SET (a, b) = (...), after the M3 subset"
+
+[[refused]]
+feature = "whole-row references"
+reason = "no composite types in the M3 subset"
+masks = ["42804"]
+
+# Met by the regression tests ported from Postgres (tests/oracle/regress).
+
+[[refused]]
+feature = "MERGE"
+reason = "MERGE is outside the M3 statements"
+masks = ["42601"]
+
+[[refused]]
+feature = "ON CONFLICT"
+reason = "upsert arrives with the executor's unique-index probes; parse-only until then"
+
+[[refused]]
+feature = "VARIADIC"
+reason = "no array type in the M3 subset, and VARIADIC passes an array"
+masks = ["42804", "42883"]
+
+[[refused]]
+feature = "WINDOW"
+reason = "named windows arrive with window functions"
+masks = ["0A000"]
+
+[[refused]]
+feature = "function acosh"
+reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
+
+[[refused]]
+feature = "function age"
+reason = "date and time constructors arrive with the executor's date kernels"
+
+[[refused]]
+feature = "function any_value"
+reason = "statistical aggregates arrive with the executor's aggregate kernels"
+
+[[refused]]
+feature = "function asind"
+reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
+
+[[refused]]
+feature = "function asinh"
+reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
+
+[[refused]]
+feature = "function atand"
+reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
+
+[[refused]]
+feature = "function atanh"
+reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
+
+[[refused]]
+feature = "function bit_count"
+reason = "bytea and bit functions arrive with the executor's bytea kernels"
+
+[[refused]]
+feature = "function booland_statefunc"
+reason = "an internal support function; never callable in pscale"
+
+[[refused]]
+feature = "function booleq"
+reason = "an internal support function; never callable in pscale"
+
+[[refused]]
+feature = "function boolne"
+reason = "an internal support function; never callable in pscale"
+
+[[refused]]
+feature = "function boolor_statefunc"
+reason = "an internal support function; never callable in pscale"
+
+[[refused]]
+feature = "function corr"
+reason = "statistical aggregates arrive with the executor's aggregate kernels"
+
+[[refused]]
+feature = "function cosd"
+reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
+
+[[refused]]
+feature = "function cosh"
+reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
+
+[[refused]]
+feature = "function covar_pop"
+reason = "statistical aggregates arrive with the executor's aggregate kernels"
+
+[[refused]]
+feature = "function date"
+reason = "date and time constructors arrive with the executor's date kernels"
+
+[[refused]]
+feature = "function decode"
+reason = "bytea and bit functions arrive with the executor's bytea kernels"
+
+[[refused]]
+feature = "function encode"
+reason = "bytea and bit functions arrive with the executor's bytea kernels"
+
+[[refused]]
+feature = "function erf"
+reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
+
+[[refused]]
+feature = "function factorial"
+reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
+
+[[refused]]
+feature = "function float4send"
+reason = "an internal support function; never callable in pscale"
+
+[[refused]]
+feature = "function float8"
+reason = "function-style casts to types outside M3 or not yet routed through the cast table"
+
+[[refused]]
+feature = "function float8send"
+reason = "an internal support function; never callable in pscale"
+
+[[refused]]
+feature = "function format"
+reason = "formatting functions arrive with the type I/O work"
+
+[[refused]]
+feature = "function generate_series(integer, integer)"
+reason = "set-returning functions arrive with functions in FROM"
+
+[[refused]]
+feature = "function get_bit"
+reason = "bytea and bit functions arrive with the executor's bytea kernels"
+
+[[refused]]
+feature = "function get_byte"
+reason = "bytea and bit functions arrive with the executor's bytea kernels"
+
+[[refused]]
+feature = "function int2"
+reason = "function-style casts to types outside M3 or not yet routed through the cast table"
+
+[[refused]]
+feature = "function int4"
+reason = "function-style casts to types outside M3 or not yet routed through the cast table"
+
+[[refused]]
+feature = "function isfinite"
+reason = "date and time constructors arrive with the executor's date kernels"
+
+[[refused]]
+feature = "function log"
+reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
+
+[[refused]]
+feature = "function make_date"
+reason = "date and time constructors arrive with the executor's date kernels"
+
+[[refused]]
+feature = "function make_time"
+reason = "date and time constructors arrive with the executor's date kernels"
+
+[[refused]]
+feature = "function make_timestamp"
+reason = "date and time constructors arrive with the executor's date kernels"
+
+[[refused]]
+feature = "function make_timestamptz"
+reason = "date and time constructors arrive with the executor's date kernels"
+
+[[refused]]
+feature = "function min_scale"
+reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
+
+[[refused]]
+feature = "function overlay"
+reason = "formatting functions arrive with the type I/O work"
+
+[[refused]]
+feature = "function percentile_disc"
+reason = "statistical aggregates arrive with the executor's aggregate kernels"
+masks = ["42803"]
+
+[[refused]]
+feature = "function pg_get_viewdef"
+reason = "a system administration function; outside pscale's SQL surface"
+
+[[refused]]
+feature = "function pg_input_error_info"
+reason = "a system administration function; outside pscale's SQL surface"
+
+[[refused]]
+feature = "function pg_input_is_valid"
+reason = "a system administration function; outside pscale's SQL surface"
+
+[[refused]]
+feature = "function pg_lsn"
+reason = "a system administration function; outside pscale's SQL surface"
+
+[[refused]]
+feature = "function pg_sleep"
+reason = "a system administration function; outside pscale's SQL surface"
+
+[[refused]]
+feature = "function position"
+reason = "formatting functions arrive with the type I/O work"
+
+[[refused]]
+feature = "function quote_literal"
+reason = "formatting functions arrive with the type I/O work"
+
+[[refused]]
+feature = "function regexp_count"
+reason = "regular expressions arrive with a regex engine decision (later milestone)"
+
+[[refused]]
+feature = "function regexp_instr"
+reason = "regular expressions arrive with a regex engine decision (later milestone)"
+
+[[refused]]
+feature = "function regexp_like"
+reason = "regular expressions arrive with a regex engine decision (later milestone)"
+
+[[refused]]
+feature = "function regexp_matches(text, text)"
+reason = "regular expressions arrive with a regex engine decision (later milestone)"
+
+[[refused]]
+feature = "function regexp_matches(text, text, text)"
+reason = "regular expressions arrive with a regex engine decision (later milestone)"
+
+[[refused]]
+feature = "function regexp_replace"
+reason = "regular expressions arrive with a regex engine decision (later milestone)"
+
+[[refused]]
+feature = "function regexp_split_to_array"
+reason = "regular expressions arrive with a regex engine decision (later milestone)"
+
+[[refused]]
+feature = "function regexp_substr"
+reason = "regular expressions arrive with a regex engine decision (later milestone)"
+
+[[refused]]
+feature = "function regr_avgx"
+reason = "statistical aggregates arrive with the executor's aggregate kernels"
+
+[[refused]]
+feature = "function regr_count"
+reason = "statistical aggregates arrive with the executor's aggregate kernels"
+
+[[refused]]
+feature = "function regr_r2"
+reason = "statistical aggregates arrive with the executor's aggregate kernels"
+
+[[refused]]
+feature = "function regr_slope"
+reason = "statistical aggregates arrive with the executor's aggregate kernels"
+
+[[refused]]
+feature = "function regr_sxx"
+reason = "statistical aggregates arrive with the executor's aggregate kernels"
+
+[[refused]]
+feature = "function regr_sxy"
+reason = "statistical aggregates arrive with the executor's aggregate kernels"
+
+[[refused]]
+feature = "function regr_syy"
+reason = "statistical aggregates arrive with the executor's aggregate kernels"
+
+[[refused]]
+feature = "function set_bit"
+reason = "bytea and bit functions arrive with the executor's bytea kernels"
+
+[[refused]]
+feature = "function set_byte"
+reason = "bytea and bit functions arrive with the executor's bytea kernels"
+
+[[refused]]
+feature = "function sha224"
+reason = "bytea and bit functions arrive with the executor's bytea kernels"
+
+[[refused]]
+feature = "function sha256"
+reason = "bytea and bit functions arrive with the executor's bytea kernels"
+
+[[refused]]
+feature = "function sha384"
+reason = "bytea and bit functions arrive with the executor's bytea kernels"
+
+[[refused]]
+feature = "function sha512"
+reason = "bytea and bit functions arrive with the executor's bytea kernels"
+
+[[refused]]
+feature = "function sind"
+reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
+
+[[refused]]
+feature = "function sinh"
+reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
+
+[[refused]]
+feature = "function stddev"
+reason = "statistical aggregates arrive with the executor's aggregate kernels"
+
+[[refused]]
+feature = "function stddev_pop"
+reason = "statistical aggregates arrive with the executor's aggregate kernels"
+
+[[refused]]
+feature = "function stddev_samp"
+reason = "statistical aggregates arrive with the executor's aggregate kernels"
+
+[[refused]]
+feature = "function tand"
+reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
+
+[[refused]]
+feature = "function tanh"
+reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
+
+[[refused]]
+feature = "function to_bin"
+reason = "formatting functions arrive with the type I/O work"
+
+[[refused]]
+feature = "function to_char"
+reason = "formatting functions arrive with the type I/O work"
+
+[[refused]]
+feature = "function to_date"
+reason = "formatting functions arrive with the type I/O work"
+
+[[refused]]
+feature = "function to_hex"
+reason = "formatting functions arrive with the type I/O work"
+
+[[refused]]
+feature = "function to_number"
+reason = "formatting functions arrive with the type I/O work"
+
+[[refused]]
+feature = "function to_oct"
+reason = "formatting functions arrive with the type I/O work"
+
+[[refused]]
+feature = "function to_timestamp"
+reason = "formatting functions arrive with the type I/O work"
+
+[[refused]]
+feature = "function unistr"
+reason = "formatting functions arrive with the type I/O work"
+
+[[refused]]
+feature = "function var_pop"
+reason = "statistical aggregates arrive with the executor's aggregate kernels"
+
+[[refused]]
+feature = "function var_samp"
+reason = "statistical aggregates arrive with the executor's aggregate kernels"
+
+[[refused]]
+feature = "function variance"
+reason = "statistical aggregates arrive with the executor's aggregate kernels"
+
+[[refused]]
+feature = "function width_bucket"
+reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
+
+[[refused]]
+feature = "system catalogs"
+reason = "pscale exposes no pg_catalog or information_schema relations in M3"
+masks = ["0A000", "42703"]
+
+[[refused]]
+feature = "the expression JsonArrayConstructor"
+reason = "no json types in the M3 subset"
+
+[[refused]]
+feature = "the variadic function concat_ws"
+reason = "variadic calls need arrays, outside the M3 subset"
+
+[[refused]]
+feature = "type char"
+reason = "outside the M3 types (requirements: the v1 type list)"
+
+[[refused]]
+feature = "type money"
+reason = "outside the M3 types (requirements: the v1 type list)"
+
+[[refused]]
+feature = "type name"
+reason = "outside the M3 types (requirements: the v1 type list)"
+
+[[refused]]
+feature = "type oid"
+reason = "outside the M3 types (requirements: the v1 type list)"
+
+[[refused]]
+feature = "type point"
+reason = "outside the M3 types (requirements: the v1 type list)"
+masks = ["42883"]
+
+[[refused]]
+feature = "type time"
+reason = "outside the M3 types (requirements: the v1 type list)"
+
+[[refused]]
+feature = "type timetz"
+reason = "outside the M3 types (requirements: the v1 type list)"

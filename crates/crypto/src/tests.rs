@@ -288,3 +288,19 @@ fn derivation_info_is_the_length_prefixed_format() {
     hkdf_sha256(dek.expose_secret(), &[], &[&info], &mut want).unwrap();
     assert_eq!(entry_key(&dek, 1, 2, 3).expose_secret(), &want);
 }
+
+#[test]
+fn pbkdf2_matches_rfc_7914_section_11() {
+    // RFC 7914 §11, PBKDF2-HMAC-SHA256 (P="passwd", S="salt", c=1): the first 32 of its 64 bytes.
+    let want = hex("55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc");
+    let got = pbkdf2_hmac_sha256(b"passwd", b"salt", std::num::NonZeroU32::new(1).unwrap());
+    assert_eq!(got.to_vec(), want);
+}
+
+#[test]
+fn ct_eq_accepts_equal_and_refuses_any_difference() {
+    assert!(ct_eq(b"abcdef", b"abcdef").is_ok());
+    assert!(ct_eq(b"abcdef", b"abcdeg").is_err());
+    assert!(ct_eq(b"abcdef", b"abcde").is_err());
+    assert!(ct_eq(b"", b"x").is_err());
+}

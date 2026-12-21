@@ -1,0 +1,20 @@
+# M3: wire and SQL subset
+
+**Roadmap:** [proposal §10](../../proposal.md): the wire protocol, `pg_query`, the planner, the
+executor for CRUD, gateway forwarding to the leader, the per-database catalog, RC, RR and in-group
+SSI. Exit: psql, pgx and psycopg 3 connect and run CRUD; Postgres's isolation specs and Hermitage
+match; the per-core comparison with Postgres 17 shows every core path ≥ 1× (NFR-L7).
+
+M3 is built by parallel tracks. Each writes its own part spec, with every section and the size
+caps of a milestone spec, and owns an AC range so ids never collide: **Wire** AC-1..29, **SQL**
+AC-30..59, **Executor** AC-60..89, later parts from AC-90. Each track records its decision in
+[decisions](../../decisions.md). A track adds its row below with its part. The exit's index lookup needs the
+catalog's key layout: the executor part runs it once the SQL part defines it.
+
+## Parts
+
+| Part | Track | Crates |
+|---|---|---|
+| [wire](wire/SPEC.md) | Postgres wire protocol front end | `pscale-wire` |
+| [sql](sql/SPEC.md) | SQL parser, binder, planner and plan cache (OQ-52) | `pscale-sql` |
+| [exec](exec/SPEC.md) | Vectorized executor (OQ-53) | `pscale-exec` |

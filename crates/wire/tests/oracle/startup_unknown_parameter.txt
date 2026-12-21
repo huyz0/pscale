@@ -1,0 +1,7 @@
+> StartupMessage 3.0 user=postgres database=postgres no_such_setting=1
+< AuthenticationSASL SCRAM-SHA-256
+< AuthenticationSASLContinue
+< AuthenticationSASLFinal
+< AuthenticationOk
+< ErrorResponse S=FATAL | C=42704 | M=unrecognized configuration parameter "no_such_setting"
+< (closed)

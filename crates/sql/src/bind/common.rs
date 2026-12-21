@@ -1,0 +1,134 @@
+//! `transformCaseExpr` and `select_common_type` over bound expressions: `CASE`, and the
+//! common type that `COALESCE`, `VALUES` and `USING` share.
+
+use pg_query::protobuf::node::Node as N;
+use pg_query::protobuf::{CaseExpr, Node};
+
+use super::{Binder, inner, location};
+use crate::error::{SqlResult, SqlState};
+use crate::ir::Expr;
+use crate::resolve::{self, Ctx};
+use crate::types::{SqlType, UNKNOWN, type_name};
+
+impl Binder<'_> {
+    /// `transformCaseExpr`.
+    pub(crate) fn case_expr(&mut self, c: &CaseExpr) -> SqlResult<Expr> {
+        let operand = match c.arg.as_deref() {
+            Some(a) => {
+                let e = self.expr(a)?;
+                Some(self.case_operand(e, location(a))?)
+            }
+            None => None,
+        };
+        let mut conds = Vec::with_capacity(c.args.len());
+        let mut results = Vec::with_capacity(c.args.len() + 1);
+        let mut result_locs = Vec::with_capacity(c.args.len() + 1);
+        let empty = Node::default();
+        for w in &c.args {
+            let Some(N::CaseWhen(w)) = inner(w) else {
+                continue;
+            };
+            let when_node = w.expr.as_deref().unwrap_or(&empty);
+            let cond = match &operand {
+                Some(op) => {
+                    let v = self.expr(when_node)?;
+                    self.make_op("=", Some(op.clone()), v, w.location)?
+                }
+                None => self.expr(when_node)?,
+            };
+            conds.push(self.coerce_boolean(cond, "CASE/WHEN", location(when_node))?);
+            let r = w.result.as_deref().unwrap_or(&empty);
+            results.push(self.expr(r)?);
+            result_locs.push(location(r));
+        }
+        let otherwise = match c.defresult.as_deref() {
+            Some(d) => {
+                result_locs.push(location(d));
+                Some(self.expr(d)?)
+            }
+            None => None,
+        };
+        // transformCaseExpr puts the ELSE first when it picks the common type.
+        let has_else = otherwise.is_some();
+        let mut all: Vec<Expr> = otherwise.into_iter().collect();
+        all.extend(results);
+        if has_else {
+            result_locs.rotate_right(1);
+        }
+        let ty = self.common_type(&all, "CASE", c.location)?;
+        let mut coerced = self.coerce_all(all, ty, &result_locs, "CASE")?;
+        let otherwise = if has_else {
+            Some(Box::new(coerced.remove(0)))
+        } else {
+            None
+        };
+        Ok(Expr::Case {
+            whens: conds.into_iter().zip(coerced).collect(),
+            otherwise,
+            ty,
+        })
+    }
+
+    /// A CASE operand of type unknown is coerced to text first, as transformCaseExpr does.
+    fn case_operand(&mut self, e: Expr, location: i32) -> SqlResult<Expr> {
+        if e.ty().oid != UNKNOWN {
+            return Ok(e);
+        }
+        self.coerce_implicit(e, SqlType::new(crate::types::TEXT), location)
+    }
+
+    /// `select_common_type` over bound expressions.
+    pub(crate) fn common_type(&mut self, es: &[Expr], what: &str, loc: i32) -> SqlResult<SqlType> {
+        let types: Vec<u32> = es.iter().map(|e| e.ty().oid).collect();
+        let oid = resolve::select_common_type(&types, what).map_err(|mut e| {
+            e.position = crate::error::char_position(self.sql, loc);
+            e
+        })?;
+        // A single input keeps its modifier, as select_common_typmod does when all agree.
+        let mods: Vec<i32> = es.iter().map(|e| e.ty().typmod).collect();
+        let typmod =
+            if es.iter().all(|e| e.ty().oid == oid) && mods.windows(2).all(|w| w[0] == w[1]) {
+                mods.first().copied().unwrap_or(-1)
+            } else {
+                -1
+            };
+        Ok(SqlType::with_typmod(oid, typmod))
+    }
+
+    /// `coerce_to_common_type` for each.
+    pub(crate) fn coerce_all(
+        &mut self,
+        es: Vec<Expr>,
+        ty: SqlType,
+        locations: &[i32],
+        what: &str,
+    ) -> SqlResult<Vec<Expr>> {
+        let mut out = Vec::with_capacity(es.len());
+        for (i, e) in es.into_iter().enumerate() {
+            let loc = locations.get(i).copied().unwrap_or(-1);
+            let from = e.ty();
+            let c = self
+                .coerce(e, SqlType::new(ty.oid), Ctx::Implicit, loc)?
+                .ok_or_else(|| {
+                    self.err_at(
+                        SqlState::CANNOT_COERCE,
+                        format!(
+                            "{what} could not convert type {} to {}",
+                            type_name(from.oid),
+                            type_name(ty.oid)
+                        ),
+                        loc,
+                    )
+                })?;
+            // Keep a shared modifier through the relabel.
+            out.push(match c {
+                Expr::Cast { arg, kind, .. } if ty.typmod >= 0 && arg.ty() == ty => {
+                    let _ = kind;
+                    *arg
+                }
+                other => other,
+            });
+        }
+        Ok(out)
+    }
+}
