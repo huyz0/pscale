@@ -13,6 +13,7 @@ that reason.
 | `WireExtended.tla` | a pipelined extended-query exchange with errors, as pscale-wire and Postgres 17's `PostgresMain` run it (OQ-51): the client sends up to six `Parse`, `Bind`, `Execute` (any may fail) and `Sync` ahead of the replies. Invariants `ReplyOrder` (replies in request order), `OneReadyPerSync` (each `Sync` one `ReadyForQuery`, nothing else one), `NothingAfterError` (nothing acted on between an error and the next `Sync`) and `CommitAtCleanSync` (an `Execute` commits only at its `Sync`, only if its implicit transaction had no error) | `InOrder` breaks `ReplyOrder`, `SkipUntilSync` breaks `NothingAfterError`, `ReadyOnlyAtSync` breaks `OneReadyPerSync`, `AbortOnError` breaks `CommitAtCleanSync` |
 | `PlanCache.tla` | pscale-sql's plan cache and prepared statements against concurrent DDL (OQ-52): each DDL commit changes one table and moves the catalog version; a transaction plans against the snapshot it took at its start; the text cache keys entries by catalog version, a prepared statement keeps its tables' versions and replans when one differs; entries are evicted at any time. Invariants `NoStalePlan` (no execution runs a plan built from table definitions other than its snapshot's) and `OnePlanPerVersion` | `KeyByVersion` (a lookup ignores the version) and `CheckTables` (a prepared statement never compares its tables) each break `NoStalePlan` |
 | `Compaction.tla` | one bucket's compaction against concurrent folds, commits logged out of timestamp order and a moving GC horizon (OQ-54). A compaction picks input SSTs, computes its output under the GC rules and replaces its inputs by a conditional manifest write. Invariant `SnapshotStable`: at every snapshot at or above the horizon every key reads as the full commit history says | each breaking `SnapshotStable`: `KeepNewestBelow` (drop every version at or below the horizon), `DeletesAtBottom` (drop deletes below the horizon above the bottom), `BottomCoversAll` (call a compaction bottom when only older SSTs are left out), `CapHorizon` (let the horizon pass an unfolded commit), `UseTsFloor` (commit at or below the horizon), `UseCas` (write back the manifest read, minus the inputs) |
+| `Flush.tla` | one bucket's storage path (OQ-58): commits frozen by a logged record, folded into an SST, installed by manifest CAS, dropped from memory, purged from the log, compacted and deleted, against leader changes, a restart and a deposed leader still writing to the object store. Invariants `SnapshotReads` (every open snapshot, and every read between its two steps, sees what the log says or is refused), `NewerInMemory` (a leader sees in memory every commit above an open snapshot), `NothingLost`, `NoDangling` (the manifest names no missing object) `Ordered` (timestamps grow along the log) and, with one leader, `NeverRefused` (no read finds an object gone). Four configurations: `Flush.cfg` (one leader, three timestamps, read-only snapshots), `FlushFailover.cfg` (two leaders, a compaction), `FlushRestart.cfg` (two leaders, a restart that loses memory) and `FlushReelect.cfg` (a node elected again with its memory and jobs) | `DropInstalled`, `DropOldest`, `HorizonOpen`, `LoadFirst`, `StopAtTerm`, `ForgetFiles`, `CheckHorizon`, `CheckReadTs` and `ReadAtFolded` break `SnapshotReads`; `DropUnseen` breaks `NewerInMemory`; `PurgeInstalled` breaks `NothingLost`; `FloorLogged` breaks `Ordered`; `TermFence`, `JobTerm`, `UseCas` and `RetireFirst` break `NoDangling`; `DeleteUnread` breaks `NeverRefused` |
 
 ## Bounds, and what they leave out
 
@@ -46,6 +47,15 @@ that reason.
   "bottom" means every SST. Range tombstones cover every key. Values stand for their timestamps.
   A fold moves any set of unfolded commits, which covers every log order. Revoked databases and
   clips are not modelled: they change which rows a compaction may read, not the GC rules.
+- **Flush:** one key, two freezes, one compaction, one open snapshot and one read between its steps
+  at a time. The log holds committed entries only, and a leader applies what it appends at once
+  (readers wait for commits in flight). A node's memory appears only once it has led; a deposed
+  leader applies one entry of the later term, which stops its folder, and the rest once elected again.
+  Three elections come with one timestamp, one freeze and no restart. Deletion may follow retirement at once: the design's delay is not
+  needed for safety. A manifest load is one step, so a stalled GET is not
+  modelled, nor is a leader retiring its own lost attempts. Which orphans exist is read from the model's own state, not derived from the
+  log as the code must, and there is one bucket (a leader may serve before it loads the manifest,
+  which stands for the group's other buckets): both are the simulator's to check.
 
 ## What the models found
 
@@ -70,6 +80,14 @@ compaction rule, is OQ-54:
    commit** (OQ-54). Commits are logged out of timestamp order, so a newer L0 can hold an older
    version: a RocksDB-style bottom that leaves out only older files drops the delete that hid it,
    and so does a horizon above a commit still in the memtable.
+5. **Rules of the storage path** (OQ-58): drop frozen memory oldest first, or a read stops at an
+   older version still in memory; fence the manifest by its writer's term, and stop a node that
+   applied a later term's entry, or a deposed leader compacts at a horizon above the new leader's
+   open snapshots; check the horizon on falling back to a newer manifest, at the timestamp the
+   files are read at; read files no higher than the newest commit of the file set the read
+   began with, or it sees a later leader's commit in the files and not in memory; and bind file
+   sets and jobs to the term they began in, or a node elected again misses commits or installs a
+   deleted object.
 
 - **PlanCache:** two sessions, two tables, three DDL commits, one statement text. Every statement reads every table; per-table reads are the Rust tests' (`cache/prepared.rs`).
 - **WireExtended:** six messages, each handled as one atomic step. `Describe` and `Close` fail

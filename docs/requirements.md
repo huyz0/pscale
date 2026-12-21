@@ -1,6 +1,6 @@
 # pscale: requirements
 
-**Status:** v1.5, 2026-12-22 (FR-V5 and FR-V6). v1.4, 2026-12-21 (§2.14 and §3.10, volume mode, OQ-59 to OQ-62). v1.3, 2026-12-20 (NFR-X8 added and NFR-X4 made concrete, OQ-42). This is the full list of what pscale must do (functional) and how
+**Status:** v1.7, 2026-12-22 (FR-I8, OQ-64). v1.6, 2026-12-22 (FR-I6 and FR-I7, OQ-63). v1.5, 2026-12-22 (FR-V5 and FR-V6). v1.4, 2026-12-21 (§2.14 and §3.10, volume mode, OQ-59 to OQ-62). v1.3, 2026-12-20 (NFR-X8 added and NFR-X4 made concrete, OQ-42). This is the full list of what pscale must do (functional) and how
 well it must do it (non-functional). Each requirement has a priority, a comparison with the
 field, and the check that proves it. v1.0 was reviewed by two independent reviewers, one on
 Postgres compatibility and one on systems feasibility. Their 58 findings were decided and folded
@@ -125,7 +125,7 @@ cheap, and cuts the second.
 | FR-Q6 | Cursors: `DECLARE`, `FETCH`, `MOVE`, `WITH HOLD` in v1; `SCROLL` in v1.x | v1 | CRDB forward only | `portals.sql` |
 | FR-Q7 | `EXPLAIN` and `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` in Postgres's shape, with pscale's own plan nodes added | v1 | tools parse it | parse fixtures from pganalyze and pgAdmin |
 | FR-Q8 | Text comparison and `ORDER BY` follow the database's collation. ICU collations (icu4x) are deterministic and versioned. libc locale names map to their ICU equivalents. Nondeterministic collations come in v1.x | v1 | DSQL supports C only | `collate.icu.utf8.sql` plus a documented list of deviations |
-| FR-Q9 | Full-text search: `tsvector`, `tsquery`, ranking, built-in dictionaries | v1.x | CRDB P | `tsearch.sql` |
+| FR-Q9 | Full-text search: `tsvector`, `tsquery`, ranking, built-in dictionaries; the index is FR-I3's (OQ-63) | v1.x | CRDB P | `tsearch.sql` |
 | FR-Q10 | Cross-database queries inside one cluster | No | PG forbids them | Postgres semantics |
 
 ### 2.4 DDL and schema (FR-D)
@@ -162,9 +162,12 @@ cheap, and cuts the second.
 |---|---|---|---|---|
 | FR-I1 | B-tree semantics on the ordered LSM index: unique, partial, expression, multi-column, `INCLUDE`, `DESC`/`NULLS FIRST`, index-only scans | v1 | broad | `create_index.sql`, plus planner differential tests |
 | FR-I2 | `hash` and `brin` are accepted and mapped (zone maps make BRIN free) | v1 | — | `brin.sql`, `hash_index.sql` (DDL parts) |
-| FR-I3 | GIN for jsonb (`jsonb_path_ops`), arrays and trigram. `USING gin` DDL is accepted in v1 with correct results and a notice; the inverted index arrives in v1.x | v1 DDL; v1.x index | DSQL, Span N | `gin.sql`, `jsonb.sql` |
-| FR-I4 | Vector ANN indexes (HNSW and IVF with pgvector's syntax), built on pstore's research. The DDL is accepted in v1 like FR-I3 | v1.x | CRDB P; YB Y; DSQL N | pgvector's tests plus a recall floor |
+| FR-I3 | GIN for jsonb (`jsonb_path_ops`), arrays, trigram and `tsvector`. `USING gin` DDL is accepted in v1 with correct results and a notice; the inverted index arrives in v1.x | v1 DDL; v1.x index | DSQL, Span N | `gin.sql`, `jsonb.sql` |
+| FR-I4 | Vector ANN indexes (HNSW and IVF with pgvector's syntax, both stored as centroids, OQ-63). The DDL is accepted in v1 like FR-I3 | v1.x | CRDB P; YB Y; DSQL N | M10: pgvector's tests; recall@10 ≥ 0.95 at default depth on SIFT1M and GIST1M, also under filters passing 1% and 10% |
 | FR-I5 | GiST, SP-GiST, exclusion constraints | v2 | cut almost everywhere | — |
+| FR-I6 | BM25 index (`USING bm25`, `<@>`): ranked top k with phrases and in-index filters, which also makes hybrid text and vector queries plain SQL (OQ-63) | v1.x | Neon, ParadeDB and pg_textsearch have one | M10: matching rows equal a sequential scan's under random histories; top 100 and scores equal a reference BM25 on a merged index; warm top 10 ≥ 1× Postgres 17's GIN plus `ts_rank` per core |
+| FR-I7 | A search on any index sees exactly its snapshot: every commit at or below it, the transaction's own writes, nothing rolled back. No asynchronous mode (OQ-63) | v1.x | seekdb's default is briefly stale | M10: random transactions (prepared ones included), seals, merges, crashes and handovers against a sequential scan at the same snapshot |
+| FR-I8 | A search can be sorted by a column, counted, grouped and highlighted (`ts_headline`), with the same answers as from the rows; the index gives sorting and aggregates itself where that is cheaper (OQ-64) | v1.x | OpenSearch and ParadeDB answer these from the index | After M10: random queries equal the same queries over a sequential scan; `ts_headline` equals Postgres 17's |
 
 ### 2.7 Transactions and concurrency (FR-X)
 

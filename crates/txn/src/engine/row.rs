@@ -1,0 +1,227 @@
+//! Row operations of `INSERT`, `UPDATE` and `DELETE`: the unique insert, and finding what
+//! became of a row since the statement's view.
+
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+use pscale_clock::Timestamp;
+
+use super::{Engine, View};
+use crate::txn::Move;
+use crate::{Isolation, LockMode, Step, TxnError, TxnId};
+
+/// Bytes charged per moved row on top of its two keys.
+const MOVE_OVERHEAD: usize = 96;
+
+/// What a moved row is charged: the old key is held twice.
+pub(super) fn move_bytes(old: &[u8], new: &[u8]) -> usize {
+    MOVE_OVERHEAD + 2 * old.len() + new.len()
+}
+
+/// A unique insert's outcome.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Insert {
+    /// Written.
+    Inserted,
+    /// The key is live: `23505`, for the caller to report.
+    Exists,
+}
+
+/// Where a row the statement saw is now ([`Engine::lock_current`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Current {
+    /// Locked, and as the view saw it.
+    Same,
+    /// READ COMMITTED: changed since, locked under this key; re-check its newest version
+    /// ([`Engine::read_latest`]).
+    Changed(Box<[u8]>),
+    /// READ COMMITTED: deleted since; skip it.
+    Deleted,
+    /// This transaction wrote it after the view: Postgres's `TM_SelfModified`, skipped too.
+    SelfModified,
+}
+
+type MovedAt = (Box<[u8]>, Timestamp);
+
+/// Rows that commits gave another key, until no open transaction has an older snapshot.
+#[derive(Debug, Default)]
+pub(super) struct Moves {
+    /// By old key and commit.
+    to: BTreeMap<MovedAt, Box<[u8]>>,
+    order: VecDeque<(Timestamp, Box<[u8]>)>,
+    bytes: usize,
+}
+
+impl Moves {
+    fn insert(&mut self, old: Box<[u8]>, ts: Timestamp, new: Box<[u8]>) {
+        self.bytes += move_bytes(&old, &new);
+        self.order.push_back((ts, old.clone()));
+        self.to.insert((old, ts), new);
+    }
+
+    /// Forgets the moves at or below `ts`: every open snapshot saw them.
+    fn prune(&mut self, ts: Timestamp) {
+        while let Some((_, old)) = self.order.pop_front_if(|(at, _)| *at <= ts) {
+            // One move per key and commit: `record_moves` sees to it.
+            let first = self
+                .to
+                .range((old.clone(), Timestamp::ZERO)..=(old.clone(), ts))
+                .next()
+                .map(|(k, _)| k.clone());
+            if let Some(new) = first.and_then(|k| self.to.remove(&k)) {
+                self.bytes -= move_bytes(&old, &new);
+            }
+        }
+    }
+}
+
+impl Engine {
+    /// `INSERT` of a row or a unique index entry: waits for an uncommitted write of `key`, not
+    /// for a transaction that only locked it, then answers from the newest version at every
+    /// isolation level, as Postgres's unique check does. At SERIALIZABLE a dangerous structure
+    /// fails with `40001` before the duplicate is reported.
+    pub fn insert_unique(
+        &mut self,
+        id: TxnId,
+        key: &[u8],
+        value: &[u8],
+    ) -> Result<Step<Insert>, TxnError> {
+        self.writable(id)?;
+        let own = self.txns[&id].writes.get(key).map(|v| v.is_some());
+        let live =
+            own.unwrap_or_else(|| self.memtable.latest(key).is_some_and(|v| v.value.is_some()));
+        let written = self.pending.get(key);
+        let contended = written.is_some_and(|ws| ws.iter().any(|w| *w != id));
+        if live && !contended {
+            if self.is_serializable(id) {
+                self.snapshot(id)?;
+                self.conflict_in(id, key)?;
+            }
+            self.stop_waiting(id, key, LockMode::Update);
+            return Ok(Step::Done(Insert::Exists));
+        }
+        if let Some(blocker) = self.locks.blocker(key, id, LockMode::Update) {
+            self.locks.enqueue(key, id);
+            let txn = self.txns.get_mut(&id).expect("active");
+            txn.waiting = Some((Box::from(key), LockMode::Update));
+            return Ok(Step::Wait(blocker));
+        }
+        self.snapshot(id)?;
+        self.stop_waiting(id, key, LockMode::Update);
+        self.hold(id, key, LockMode::Update)?;
+        self.put(id, key, Some(value))?;
+        Ok(Step::Done(Insert::Inserted))
+    }
+
+    /// Locks the row `view` saw under `key` where it is now. It walks the row's changes since
+    /// the view one commit at a time: an update leaves it under its key, a changed primary key
+    /// moves it ([`Engine::note_move`]), and a delete ends it even if the key is live again,
+    /// as Postgres follows `t_ctid`. At REPEATABLE READ and SERIALIZABLE any change fails with
+    /// `40001`.
+    pub fn lock_current(
+        &mut self,
+        id: TxnId,
+        view: View,
+        key: &[u8],
+        mode: LockMode,
+    ) -> Result<Step<Current>, TxnError> {
+        self.active(id)?;
+        let mut at: Box<[u8]> = Box::from(key);
+        let mut seen = view.ts;
+        let mut changed = false;
+        loop {
+            if let Some(blocker) = self.locks.blocker(&at, id, mode) {
+                self.locks.enqueue(&at, id);
+                let txn = self.txns.get_mut(&id).expect("active");
+                txn.waiting = Some((at, mode));
+                return Ok(Step::Wait(blocker));
+            }
+            self.stop_waiting(id, &at, mode);
+            let txn = &self.txns[&id];
+            // An own write is the row's newest version, and this transaction holds its lock.
+            if txn.writes.written_after(&at, view.mark) {
+                return Ok(Step::Done(Current::SelfModified));
+            }
+            if txn.writes.get(&at).is_some() {
+                break;
+            }
+            let Some(next) = self.memtable.first_after(&at, seen) else {
+                break;
+            };
+            let txn = &self.txns[&id];
+            if txn.opts.isolation >= Isolation::RepeatableRead {
+                return Err(self.fail(id, TxnError::SerializationFailure));
+            }
+            changed = true;
+            seen = next;
+            if let Some(new) = self.moves.to.get(&(at.clone(), next)) {
+                // The move's own commit wrote the new key last: what follows is later.
+                at = new.clone();
+            }
+            if self.is_deleted(&at, next) {
+                return Ok(Step::Done(Current::Deleted));
+            }
+        }
+        self.hold(id, &at, mode)?;
+        Ok(Step::Done(if changed {
+            Current::Changed(at)
+        } else {
+            Current::Same
+        }))
+    }
+
+    fn is_deleted(&self, key: &[u8], ts: Timestamp) -> bool {
+        self.memtable.get(key, ts).is_none_or(|v| v.value.is_none())
+    }
+
+    /// Tells the engine that an `UPDATE` of `id` gave the row under `old` the key `new`: it
+    /// wrote both. Charged against `max_write_bytes`.
+    pub fn note_move(&mut self, id: TxnId, old: &[u8], new: &[u8]) -> Result<(), TxnError> {
+        let txn = self.active(id)?;
+        txn.moves
+            .push((txn.writes.len(), Box::from(old), Box::from(new)));
+        txn.lock_bytes += move_bytes(old, new);
+        self.charge(id)
+    }
+
+    /// Bytes the leader holds for moved rows: they count against the memtable's cap.
+    pub fn moved_bytes(&self) -> usize {
+        self.moves.bytes
+    }
+
+    /// Records a commit's moves for waiters whose view is older, each row's from its key before
+    /// the transaction to its key after it.
+    pub(super) fn record_moves(&mut self, moves: Vec<Move>, ts: Timestamp) {
+        if moves.is_empty() {
+            return self.prune_moves();
+        }
+        // Current key to the key before the transaction, none for a row it inserted itself: a
+        // row that leaves a key whose first row already left. One row holds a key at a time.
+        let mut origin: BTreeMap<Box<[u8]>, Option<Box<[u8]>>> = BTreeMap::new();
+        let mut vacated: BTreeSet<Box<[u8]>> = BTreeSet::new();
+        for (_, old, new) in moves {
+            let first = match origin.remove(&old) {
+                Some(first) => first,
+                None => vacated.insert(old.clone()).then_some(old),
+            };
+            origin.insert(new, first);
+        }
+        for (new, old) in origin {
+            if let Some(old) = old
+                && new != old
+            {
+                self.moves.insert(old, ts, new);
+            }
+        }
+        self.prune_moves();
+    }
+
+    /// Drops the moves every open transaction's snapshot and every pinned view has seen. A
+    /// transaction with no snapshot yet takes one above every commit.
+    pub(super) fn prune_moves(&mut self) {
+        if self.moves.order.is_empty() {
+            return;
+        }
+        let oldest = self.oldest_view().unwrap_or(Timestamp::MAX);
+        self.moves.prune(oldest);
+    }
+}

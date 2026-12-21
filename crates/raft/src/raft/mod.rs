@@ -72,7 +72,8 @@ pub struct Ready {
     /// The hard state to persist, when anything but the commit index changed.
     pub hard_state: Option<HardState>,
     /// The commit index to persist, when only it changed (most readies: it saves rewriting
-    /// the membership per window).
+    /// the membership per window). A driver may write it with any later persistence: a restart
+    /// that finds an older one commits the rest again through the next leader.
     pub commit: Option<Index>,
     /// Drop every persisted entry after this index before appending.
     pub truncate_after: Option<Index>,

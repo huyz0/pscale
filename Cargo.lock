@@ -1643,6 +1643,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "pscale-store"
+version = "0.1.0"
+dependencies = [
+ "criterion 0.8.2",
+ "pscale-clock",
+ "pscale-crypto",
+ "pscale-logstore",
+ "pscale-raft",
+ "pscale-sim",
+ "pscale-txlog",
+ "pscale-txn",
+ "stats_alloc",
+ "tokio",
+]
+
+[[package]]
 name = "pscale-txlog"
 version = "0.1.0"
 dependencies = [

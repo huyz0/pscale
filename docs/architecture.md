@@ -98,8 +98,9 @@ state ([cost](#7-cost-architecture)).
 - **`db_id`:** 64 bits = cell id (16) ‖ per-cell counter (48). A node takes counter blocks of
   1,024 by a CAS on `cell/<id>/db_id_block`, so allocation needs no central service and an
   unused block only leaves a gap.
-- **SST id:** 128 random bits, chosen by the folding leader and named in the logged fold record,
-  so zone replicas that rebuild the SST use the same id. Every SST PUT carries `If-None-Match: *`
+- **SST id:** 128 bits, hashed from a random base in the logged `Freeze` or `Compact` record, the
+  writer's term and the output's number, and named in `Installed` (OQ-58), so zone replicas that
+  rebuild the SST use the same id. Every SST PUT carries `If-None-Match: *`
   ([security §3](design/security.md)).
 
 ## 4. Node anatomy
@@ -151,7 +152,7 @@ build N of them in one process (§8.3). A thin `main` wraps it.
 | 3 Log consumers | `pscale-fold` (fold records, SST build, compaction, GC), `pscale-replica` (zone-replica apply and local fold) | 0–2 |
 | 4 Transactions | `pscale-txn` (timestamp cache, lock table, intents, SSI, timestamp ordering, 2PC participant; reaches other groups only through a `ParticipantResolver` trait), `pscale-store` (the async handle over one group: the engine and log behind one mutex, waits as futures, group commit, replay; OQ-57) | 0–3 |
 | 5 Placement and metadata | `pscale-placement` (gossip, rendezvous, bounded load, leader preferences), `pscale-meta` (directory, meta ranges, project records, cell membership, settings), `pscale-handover` (bucket move: drain, close, fold, CAS with `ts_floor`, open) | 0–4 |
-| 6 SQL | `pscale-catalog`, `pscale-sql` (pg_query binding, binder, planner), `pscale-exec` (executor, distributed fragments, 2PC coordinator), `pscale-plpgsql` | 0–5 |
+| 6 SQL | `pscale-catalog`, `pscale-sql` (pg_query binding, binder, planner), `pscale-exec` (executor, distributed fragments, 2PC coordinator), `pscale-search` (vector and text indexes over lucene-rust, v1.x, OQ-64), `pscale-plpgsql` | 0–5 |
 | 7 Front | `pscale-wire` (on pgprox-proto), `pscale-gateway` (sessions, routing, auth) | 0–6 |
 | 8 Node | `pscale-obs` (metrics, per-db_id accounting, audit), `pscale-node` (wiring; implements `ParticipantResolver` from placement and meta; operator API) | all |
 
@@ -250,16 +251,19 @@ database, and early lock release with commit-dependency tracking is the planned 
    buckets.
 2. A bucket folds when its memtable crosses its byte trigger, or the group's 256 MiB memtable cap
    forces it, or its age reaches **15 min** (never sooner by age alone: OQ-34). The leader first
-   commits a **fold record** naming the inputs, the SST id and the SHA-256. Then it builds the
-   SST, PUTs it, and CASes the bucket manifest with the new `applied_lsn`. Zone replicas build the
-   same SST from the same record and check the SHA independently; the leader does not wait for
-   them (OQ-21). Replicas drop memtable entries only after they apply the manifest CAS.
+   commits a **`Freeze` record**, which cuts the memtable at one log index on every node and
+   carries the base the SST id is derived from. Then it builds the SST, PUTs it, CASes the bucket
+   manifest with the new `folded_through`, and commits an **`Installed` record** with the content
+   digest. Zone replicas build the same SST from the same frozen part and check the digest
+   independently; the leader does not wait for them (OQ-21). A node drops a frozen part only once
+   an applied `Installed` or its own manifest covers it; the exact order and fences are OQ-58's.
 3. **During an S3 outage** the SST is written to NVMe with its SHA ("folded locally, pending
    upload"), the memtable is dropped, and the log is kept until upload and CAS. NVMe, not the
    memtable cap, then bounds how long commits continue (NFR-O6). After the outage, the backlog
    uploads oldest first, paced at the burst ceiling.
-4. The Raft log is truncated at min(lowest `applied_lsn` of the group's buckets, last uploaded
-   segment, oldest open large-transaction chunk, oldest unresolved prepare). Session advisory
+4. The Raft log is truncated at min(each bucket's oldest commit that no applied `Installed` covers,
+   the newest `Installed`, any `Freeze` or `Compact` with unsettled objects, what every member
+   holds (OQ-58), last uploaded segment, oldest open large-transaction chunk, oldest unresolved prepare). Session advisory
    locks are checkpointed into the fold record, so no lock pins the log.
 5. **Compaction in pooled buckets:** SST boundaries are cut at database prefixes (files of
    8–32 MiB); L0 merges into L0 first, and into the run only when L0 bytes reach 10–25% of the
@@ -558,7 +562,7 @@ The full design is in [design/security.md](design/security.md). This is its summ
   indexes, zone maps, filters, footers' key ranges and dictionaries are encrypted under the DEK
   of their database; the manifest carries key bounds only encrypted.
 - Manifests, directory entries, project records, config records and the membership record carry
-  a MAC under a cell integrity key, covering the epoch and `applied_lsn`. A reader refuses a
+  a MAC under a cell integrity key, covering the epoch and what was folded (OQ-58). A reader refuses a
   manifest whose epoch is below the last it saw.
 - Log-only voters hold no keys while they only vote: they store ciphertext they cannot read.
   A voter unwraps its bucket keys only when it takes an applier seat or leadership.
@@ -672,5 +676,5 @@ key broker (OQ-32's reopen), a pure-Rust parser.
 [security](design/security.md) · [test strategy](design/test-strategy.md) ·
 [txlog and buckets](design/txlog-and-buckets.md) · [AZ safety](design/az-safety-and-reliability.md) ·
 [ACID](design/acid.md) · [storage format](design/storage-format.md) ·
-[zone replicas](design/zone-replicas.md) · [volume mode](design/volume-mode.md) ·
+[zone replicas](design/zone-replicas.md) · [volume mode](design/volume-mode.md) · [search](design/search.md) ·
 [routing and scale-out](design/routing-and-scale-out.md)

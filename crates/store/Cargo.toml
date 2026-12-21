@@ -1,0 +1,33 @@
+[package]
+name = "pscale-store"
+version = "0.1.0"
+description = "The async handle over one group: engine and log behind one mutex, waits as futures, group commit, replay"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pscale-clock = { path = "../clock" }
+pscale-crypto = { path = "../crypto" }
+pscale-logstore = { path = "../logstore" }
+pscale-raft = { path = "../raft" }
+pscale-sim = { path = "../sim" }
+pscale-txlog = { path = "../txlog" }
+pscale-txn = { path = "../txn" }
+tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "sync", "time", "macros"] }
+
+[dev-dependencies]
+pscale-crypto = { path = "../crypto", features = ["sim"] }
+criterion = { version = "=0.8.2", default-features = false }
+stats_alloc = "=0.1.10"
+
+[lib]
+bench = false
+
+[[bench]]
+name = "store"
+harness = false
+
+[lints]
+workspace = true

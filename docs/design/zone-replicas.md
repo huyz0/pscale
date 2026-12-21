@@ -57,6 +57,10 @@ client COMMIT → leader (AZ a) ── txlog batch ──► 5 voters (2 per AZ)
 When the leader folds a bucket's tail into SSTs on S3, the other AZs could fetch the new blocks
 from S3 on first use. Instead, zone replicas rebuild them.
 
+> Amended by OQ-58: the record is split. `Freeze` cuts the memtable at a log index, which fixes the
+> range and its inputs; `Installed` names the SSTs and their digests. Codec and level are fixed by the
+> format version; intents left out arrive with 2PC and revoked databases with their parking.
+
 **The fold record makes the build reproducible.** It is the log record the leader commits for a
 fold, and it names every input:
 - the exact log range;

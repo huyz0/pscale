@@ -420,6 +420,7 @@ jobs, audit log (BYOK moved to v1, OQ-48). **v2:** event triggers, GiST, a PostG
 | **M7 Operations** | branching, PITR, backups, cells, admission control | game days: lose an AZ; lose an AZ then one more node; isolate an AZ; slow an AZ 10×; skew a clock. Zero acked commits lost, write hold ≤ 5 s p99 *(est.)* |
 | **M8 Columnar (v1.x)** | column SSTs for the bottom level, column build job, column scan merged with the row delta, `pscale.columnar` (OQ-55) | FR-L7's checks: row-scan oracle under fuzzing; TPC-H SF10 Q1 and Q6 ≥ 3× the row path per core; storage ≤ 50% of bottom row bytes |
 | **M9 Volume mode (v1.x)** | storage on EBS chosen per database, and cells with no object store at all: holders, bucket and seat moves, balancer, register group, metadata and data backup ([volume mode](design/volume-mode.md), OQ-59 to OQ-62) | FR-V1 to FR-V6 and NFR-V1 to NFR-V10: 0 lost acknowledged commits under AZ+1 and bad volumes; Elle and bank clean on 8 groups while data moves; TPC-C ≥ 1.3× from 6 to 9 nodes; 0 object-store requests |
+| **M10 Search (v1.x)** | `pscale-search` over lucene-rust: `tsvector` GIN, BM25 and vector indexes at the statement's snapshot, search packs, merges, filtered plans ([search](design/search.md), OQ-63, OQ-64) | FR-Q9, FR-I3, FR-I4, FR-I6 and FR-I7's checks: results equal a sequential scan under random histories; recall@10 ≥ 0.95; warm top 10 ≥ 1× Postgres 17 with GIN and pgvector per core; an idle indexed database makes zero requests |
 
 ---
 
