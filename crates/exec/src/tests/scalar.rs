@@ -3,9 +3,10 @@
 
 use crate::error::SqlState;
 use crate::expr::{BinaryOp, Expr};
+use crate::scalar::numeric;
 use crate::scalar::ops::like;
 use crate::scalar::text::{format_float8, parse_int};
-use crate::types::{Datum, Field, SqlType, TypeKind};
+use crate::types::{Datum, Field, Numeric, SqlType, TypeKind};
 
 fn state<T: std::fmt::Debug>(r: crate::error::Result<T>) -> SqlState {
     r.expect_err("an error").state
@@ -219,4 +220,22 @@ fn case_drops_constant_false_arms_unfolded_and_keeps_column_arms() {
         };
         assert_eq!(live.fold(&input).unwrap(), live);
     }
+}
+
+/// A side whose digits do not fit at the other's scale is compared exactly. Postgres 17:
+/// `SELECT 17014118346046923173168730371588410573 > 17014118346046923173168730371588410572.7`.
+#[test]
+fn numerics_that_share_no_scale_compare_exactly() {
+    use std::cmp::Ordering::{Greater, Less};
+    let n = |mantissa, scale| Numeric { mantissa, scale };
+    let (whole, tenths) = (
+        17_014_118_346_046_923_173_168_730_371_588_410_573,
+        i128::MAX,
+    );
+    assert_eq!(numeric::cmp(n(whole, 0), n(tenths, 1)), Greater);
+    assert_eq!(numeric::cmp(n(tenths, 1), n(whole, 0)), Less);
+    assert_eq!(numeric::cmp(n(-whole, 0), n(-tenths, 1)), Less);
+    assert_eq!(numeric::cmp(n(-tenths, 1), n(-whole, 0)), Greater);
+    assert_eq!(numeric::cmp(n(-whole, 0), n(1, 38)), Less);
+    assert_eq!(numeric::cmp(n(1, 38), n(-whole, 0)), Greater);
 }

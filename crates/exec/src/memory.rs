@@ -4,38 +4,39 @@
 //! `work_mem`-bounded memory cannot spill. A reservation gives its bytes
 //! back when dropped, so the budget reads 0 once the operators are gone.
 
-use std::cell::Cell;
-use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use crate::error::{ExecError, Result, SqlState};
 
-/// One query's budget, shared by its operators (one thread runs a query's
-/// operator tree, so the count needs no atomics).
+/// One query's budget, shared by its operators (one thread at a time
+/// runs a query's operator tree, but not always the same one, so the count
+/// is an atomic that nobody contends for).
 #[derive(Clone, Debug)]
 pub struct MemoryBudget {
-    inner: Rc<Inner>,
+    inner: Arc<Inner>,
 }
 
 #[derive(Debug)]
 struct Inner {
     limit: usize,
-    used: Cell<usize>,
+    used: AtomicUsize,
 }
 
 impl MemoryBudget {
     /// A budget of `limit` bytes.
     pub fn new(limit: usize) -> MemoryBudget {
         MemoryBudget {
-            inner: Rc::new(Inner {
+            inner: Arc::new(Inner {
                 limit,
-                used: Cell::new(0),
+                used: AtomicUsize::new(0),
             }),
         }
     }
 
     /// Bytes reserved now.
     pub fn used(&self) -> usize {
-        self.inner.used.get()
+        self.inner.used.load(Relaxed)
     }
 
     /// The budget's size.
@@ -64,10 +65,10 @@ impl Reservation {
     /// reservation as it was.
     pub fn grow(&mut self, n: usize) -> Result<()> {
         let inner = &self.budget.inner;
-        let used = inner.used.get();
+        let used = inner.used.load(Relaxed);
         match used.checked_add(n).filter(|&u| u <= inner.limit) {
             Some(u) => {
-                inner.used.set(u);
+                inner.used.store(u, Relaxed);
                 self.bytes += n;
                 Ok(())
             }
@@ -87,7 +88,7 @@ impl Reservation {
             self.grow(n - self.bytes)
         } else {
             let inner = &self.budget.inner;
-            inner.used.set(inner.used.get() - (self.bytes - n));
+            inner.used.fetch_sub(self.bytes - n, Relaxed);
             self.bytes = n;
             Ok(())
         }
@@ -102,6 +103,6 @@ impl Reservation {
 impl Drop for Reservation {
     fn drop(&mut self) {
         let inner = &self.budget.inner;
-        inner.used.set(inner.used.get() - self.bytes);
+        inner.used.fetch_sub(self.bytes, Relaxed);
     }
 }

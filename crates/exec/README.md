@@ -25,11 +25,15 @@ The vectorized executor (OQ-53): what a planned query runs on.
 - `row`: the row value a table stores (null bitmap, then little-endian values) and its decoder,
   which appends only the wanted columns to a batch with no per-row allocation.
 - `ops`: pull operators, each filling the caller's batch and reusing its buffers: `VALUES`, scan
-  (decode, filter, project), filter, project, sort (normalized first key, stable; top-N with a
+  (every row, an index's range or one primary key; decode, filter, project), filter, project, sort (normalized first key, stable; top-N with a
   cut-off when a constant `LIMIT` sits on it), `LIMIT`/`OFFSET` and `HashAggregate` (keys hashed a
   column at a time into an open-addressing group table, aggregate states in per-group vectors
   updated a batch at a time; `tests/agg_vs_pg.rs` against Postgres). `build` refuses nodes, types
-  and expressions it does not run with `0A000`. Rows read through `TableSource`.
+  and expressions it does not run with `0A000`. Rows are read through `TableSource`,
+  whose cursors own what they read. `Run` is a query pulled a batch at a time: it borrows nothing,
+  so a session keeps it as a portal; `run_query` runs one to its end.
+- `interrupt`: a session's request to stop (cancel, `statement_timeout`, shutdown), looked at
+  between batches (`57014`, `57P01`).
 - `memory`: `MemoryBudget`, the per-query byte budget; a sort or group table past it fails with `53200` and
   gives its bytes back when dropped.
 - `testgen`: random schemas, batches and typed expressions, and their SQL, for the twin tests and

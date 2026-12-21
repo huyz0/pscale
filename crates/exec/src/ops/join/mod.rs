@@ -48,9 +48,9 @@ struct Build {
 }
 
 /// A join of two inputs (see the module documentation).
-pub struct Join<'q> {
-    left: BoxedOp<'q>,
-    right: Option<BoxedOp<'q>>,
+pub struct Join {
+    left: BoxedOp,
+    right: Option<BoxedOp>,
     kind: JoinKind,
     left_keys: Vec<Expr>,
     right_keys: Vec<Expr>,
@@ -87,18 +87,18 @@ pub struct Join<'q> {
     held: Option<ExecError>,
 }
 
-impl<'q> Join<'q> {
+impl Join {
     /// A join of `left` and `right` on `keys` (`left = right`, null never
     /// matching) and then `residual` over both sides' columns.
     pub fn new(
-        left: BoxedOp<'q>,
-        right: BoxedOp<'q>,
+        left: BoxedOp,
+        right: BoxedOp,
         kind: JoinKind,
         keys: Vec<(Expr, Expr)>,
         residual: Option<Expr>,
         schema: Schema,
         budget: &MemoryBudget,
-    ) -> Join<'q> {
+    ) -> Join {
         let (left_keys, right_keys) = keys.into_iter().unzip();
         Join {
             left,
@@ -133,13 +133,13 @@ impl<'q> Join<'q> {
 
     /// Cuts every hash to `mask`'s bits, so that tests make chains collide.
     #[cfg(test)]
-    pub(crate) fn with_hash_mask(mut self, mask: u64) -> Join<'q> {
+    pub(crate) fn with_hash_mask(mut self, mask: u64) -> Join {
         self.hash_mask = mask;
         self
     }
 
     /// Reads the right side into `build` and chains it.
-    fn build(&mut self, mut right: BoxedOp<'q>, cx: &Context<'q>) -> Result<()> {
+    fn build(&mut self, mut right: BoxedOp, cx: &Context<'_>) -> Result<()> {
         let b = &mut self.build;
         let r = &mut self.reservation;
         b.cols = right
@@ -220,7 +220,7 @@ impl<'q> Join<'q> {
     }
 
     /// Starts probing the left batch in `probe`.
-    fn start(&mut self, cx: &Context<'q>) -> Result<()> {
+    fn start(&mut self, cx: &Context<'_>) -> Result<()> {
         self.rows.clear();
         self.probe.live().for_each(|i| self.rows.push(i as u32));
         // A key that raises on a row: the rows before it are probed, and
@@ -322,7 +322,7 @@ impl<'q> Join<'q> {
 
     /// Tests the residual on `out`'s rows, marks the kept pairs' left rows
     /// and leaves the kept rows as `out`'s selection.
-    fn keep(&mut self, out: &mut Batch, cx: &Context<'q>) -> Result<()> {
+    fn keep(&mut self, out: &mut Batch, cx: &Context<'_>) -> Result<()> {
         if let Some(f) = &self.residual {
             filter_or_defer(
                 f,
@@ -346,14 +346,14 @@ impl<'q> Join<'q> {
     }
 }
 
-impl<'q> Join<'q> {
+impl Join {
     /// Marks the left rows of the pairs in `b` that the residual keeps
     /// (semi, anti). If the residual raises, the pairs are retried one at
     /// a time in order, each row's skipped once it has a kept pair, so the
     /// error is raised only where Postgres, stopping a row at its first
     /// kept pair, would reach it.
     /// Returns the failing left row's position in `rows` and its error.
-    fn decide(&mut self, b: &Batch, cx: &Context<'q>) -> Option<(usize, ExecError)> {
+    fn decide(&mut self, b: &Batch, cx: &Context<'_>) -> Option<(usize, ExecError)> {
         let Some(f) = &self.residual else {
             for &l in &self.pl {
                 self.matched[l as usize] = true;
@@ -403,16 +403,17 @@ fn key_columns(
         .collect()
 }
 
-impl<'q> Operator<'q> for Join<'q> {
+impl Operator for Join {
     fn schema(&self) -> &[Field] {
         &self.schema
     }
 
-    fn next(&mut self, cx: &Context<'q>, out: &mut Batch) -> Result<bool> {
+    fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {
         loop {
             if let Some(e) = self.pending.take() {
                 return Err(e);
             }
+            cx.check()?;
             if !self.probing {
                 if !self.left.next(cx, &mut self.probe)? {
                     return Ok(false);
@@ -450,6 +451,7 @@ impl<'q> Operator<'q> for Join<'q> {
                 }
                 JoinKind::Semi | JoinKind::Anti => {
                     while self.tries() {
+                        cx.check()?;
                         let mut b = std::mem::replace(&mut self.scratch, Batch::empty());
                         self.pairs(&mut b)?;
                         let r = self.decide(&b, cx);

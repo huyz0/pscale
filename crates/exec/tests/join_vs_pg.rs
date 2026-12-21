@@ -215,6 +215,7 @@ fn ours(c: &Case, kind: JoinKind) -> [String; 2] {
     let cx = Context {
         env: Env::default(),
         source: &src,
+        interrupt: None,
     };
     [&hash, &nested].map(|p| text(build(p, &budget).and_then(|mut op| collect(op.as_mut(), &cx))))
 }

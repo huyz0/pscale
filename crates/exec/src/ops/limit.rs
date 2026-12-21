@@ -10,8 +10,8 @@ use crate::scalar::eval::eval_row;
 use crate::types::{Datum, Field};
 
 /// `LIMIT` and `OFFSET`, each evaluated once before the first row.
-pub struct Limit<'q> {
-    input: BoxedOp<'q>,
+pub struct Limit {
+    input: BoxedOp,
     limit: Option<Expr>,
     offset: Option<Expr>,
     /// Rows still to skip and to pass; `None` until evaluated.
@@ -19,9 +19,9 @@ pub struct Limit<'q> {
     sel: Vec<u32>,
 }
 
-impl<'q> Limit<'q> {
+impl Limit {
     /// The first `limit` rows of `input` after skipping `offset`.
-    pub fn new(input: BoxedOp<'q>, limit: Option<Expr>, offset: Option<Expr>) -> Limit<'q> {
+    pub fn new(input: BoxedOp, limit: Option<Expr>, offset: Option<Expr>) -> Limit {
         Limit {
             input,
             limit,
@@ -50,12 +50,12 @@ fn count(e: Option<&Expr>, cx: &Context<'_>, state: SqlState, what: &str) -> Res
     }
 }
 
-impl<'q> Operator<'q> for Limit<'q> {
+impl Operator for Limit {
     fn schema(&self) -> &[Field] {
         self.input.schema()
     }
 
-    fn next(&mut self, cx: &Context<'q>, out: &mut Batch) -> Result<bool> {
+    fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {
         if self.counts.is_none() {
             let l = count(
                 self.limit.as_ref(),

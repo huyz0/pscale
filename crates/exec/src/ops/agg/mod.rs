@@ -28,8 +28,8 @@ use state::State;
 use table::GroupTable;
 
 /// The hash aggregate operator.
-pub struct HashAggregate<'q> {
-    input: BoxedOp<'q>,
+pub struct HashAggregate {
+    input: BoxedOp,
     group_by: Vec<Expr>,
     aggs: Vec<AggExpr>,
     schema: Schema,
@@ -54,16 +54,16 @@ pub struct HashAggregate<'q> {
     at: usize,
 }
 
-impl<'q> HashAggregate<'q> {
+impl HashAggregate {
     /// Groups `input` by `group_by` and computes `aggs`; `schema` is the
     /// node's output.
     pub fn new(
-        input: BoxedOp<'q>,
+        input: BoxedOp,
         group_by: Vec<Expr>,
         aggs: Vec<AggExpr>,
         schema: Schema,
         budget: &MemoryBudget,
-    ) -> Result<HashAggregate<'q>> {
+    ) -> Result<HashAggregate> {
         let in_schema = input.schema().to_vec();
         let mut states = Vec::with_capacity(aggs.len());
         let mut distinct = Vec::with_capacity(aggs.len());
@@ -108,7 +108,7 @@ impl<'q> HashAggregate<'q> {
 
     /// Keeps only the hash bits in `mask`, so that distinct keys collide.
     #[cfg(test)]
-    pub(crate) fn with_hash_mask(mut self, mask: u64) -> HashAggregate<'q> {
+    pub(crate) fn with_hash_mask(mut self, mask: u64) -> HashAggregate {
         self.hash_mask = mask;
         self
     }
@@ -121,7 +121,7 @@ impl<'q> HashAggregate<'q> {
         }
     }
 
-    fn absorb(&mut self, cx: &Context<'q>) -> Result<()> {
+    fn absorb(&mut self, cx: &Context<'_>) -> Result<()> {
         let mut b = Batch::empty();
         while self.input.next(cx, &mut b)? {
             let sel = b.live();
@@ -193,7 +193,7 @@ impl<'q> HashAggregate<'q> {
     }
 
     /// Finds or makes the group of every live row of `b`.
-    fn group(&mut self, b: &Batch, cx: &Context<'q>) -> Result<()> {
+    fn group(&mut self, b: &Batch, cx: &Context<'_>) -> Result<()> {
         let sel = b.live();
         let cols = self
             .group_by
@@ -245,12 +245,13 @@ impl<'q> HashAggregate<'q> {
     }
 }
 
-impl<'q> Operator<'q> for HashAggregate<'q> {
+impl Operator for HashAggregate {
     fn schema(&self) -> &[Field] {
         &self.schema
     }
 
-    fn next(&mut self, cx: &Context<'q>, out: &mut Batch) -> Result<bool> {
+    fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {
+        cx.check()?;
         if !self.absorbed {
             self.absorb(cx)?;
             self.absorbed = true;

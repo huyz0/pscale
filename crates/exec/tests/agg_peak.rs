@@ -89,6 +89,7 @@ fn a_group_table_never_takes_memory_past_its_budget() {
         let cx = Context {
             env: Env::default(),
             source: &src,
+            interrupt: None,
         };
         let base = LIVE.load(Ordering::Relaxed);
         PEAK.store(base, Ordering::Relaxed);
@@ -141,6 +142,7 @@ fn kept_strings_never_take_memory_past_the_budget() {
     let cx = Context {
         env: Env::default(),
         source: &src,
+        interrupt: None,
     };
     let base = LIVE.load(Ordering::Relaxed);
     PEAK.store(base, Ordering::Relaxed);

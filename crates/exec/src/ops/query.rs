@@ -5,40 +5,72 @@
 //! it (and never raises its `21000`).
 
 use std::cell::{OnceCell, RefCell};
+use std::sync::Arc;
 
-use super::{Context, TableSource, build};
+use super::{BoxedOp, Context, TableSource, build};
 use crate::batch::Batch;
 use crate::error::{ExecError, Result, SqlState};
+use crate::interrupt::Interrupt;
 use crate::memory::{MemoryBudget, Reservation};
 use crate::plan::{InitValue, Query};
+use crate::scalar::datetime::DateStyle;
 use crate::scalar::eval::{Env, Init, LazyValues, eval_row};
-use crate::types::Datum;
+use crate::types::{Datum, Schema};
 
 /// The init values of one run, each computed once: its value or its
 /// error, so a failing subquery is not run again by a later read.
-struct Lazy<'q> {
-    init: &'q [InitValue],
+struct Values {
     values: Vec<OnceCell<Result<Datum>>>,
     /// The kept values' heap bytes.
     held: RefCell<Reservation>,
+}
+
+impl Values {
+    fn new(q: &Query, budget: &MemoryBudget) -> Values {
+        Values {
+            values: q.init.iter().map(|_| OnceCell::new()).collect(),
+            held: RefCell::new(budget.reservation()),
+        }
+    }
+}
+
+/// The init values with what computing them reads, for one call.
+struct Lazy<'q> {
+    init: &'q [InitValue],
+    kept: &'q Values,
     env: Env<'q>,
     source: &'q dyn TableSource,
+    interrupt: Option<&'q Interrupt>,
     budget: &'q MemoryBudget,
 }
 
 impl Lazy<'_> {
+    fn context(&self) -> Context<'_> {
+        Context {
+            env: Env {
+                init: Init::Lazy(self),
+                ..self.env
+            },
+            source: self.source,
+            interrupt: self.interrupt,
+        }
+    }
+
+    /// Computes the expressions, before the first row.
+    fn start(&self) -> Result<()> {
+        for (i, v) in self.init.iter().enumerate() {
+            if matches!(v, InitValue::Expr(_)) {
+                self.get(i)?;
+            }
+        }
+        Ok(())
+    }
+
     fn compute(&self, index: usize) -> Result<Datum> {
-        let env = Env {
-            init: Init::Lazy(self),
-            ..self.env
-        };
+        let cx = self.context();
         match &self.init[index] {
-            InitValue::Expr(e) => eval_row(e, &[], &env),
+            InitValue::Expr(e) => eval_row(e, &[], &cx.env),
             InitValue::Subquery(p) => {
-                let cx = Context {
-                    env,
-                    source: self.source,
-                };
                 let mut op = build(p, self.budget)?;
                 let mut b = Batch::empty();
                 let mut value = None;
@@ -61,18 +93,19 @@ impl Lazy<'_> {
 
 impl LazyValues for Lazy<'_> {
     fn get(&self, index: usize) -> Result<Datum> {
-        if let Some(v) = self.values[index].get() {
+        let kept = &self.kept.values[index];
+        if let Some(v) = kept.get() {
             return v.clone();
         }
         let v = self.compute(index).and_then(|d| {
-            self.held.borrow_mut().grow(heap_bytes(&d))?;
+            self.kept.held.borrow_mut().grow(heap_bytes(&d))?;
             Ok(d)
         });
-        self.values[index].get_or_init(|| v).clone()
+        kept.get_or_init(|| v).clone()
     }
 
     fn ready(&self, index: usize) -> bool {
-        matches!(self.values[index].get(), Some(Ok(_)))
+        matches!(self.kept.values[index].get(), Some(Ok(_)))
     }
 }
 
@@ -81,6 +114,83 @@ fn heap_bytes(d: &Datum) -> usize {
         Datum::Text(s) => s.len(),
         Datum::Bytea(b) => b.len(),
         _ => 0,
+    }
+}
+
+/// What a [`Run`] reads besides its tables.
+#[derive(Clone, Debug)]
+pub struct Settings {
+    /// `$1` is `params[0]`.
+    pub params: Arc<[Datum]>,
+    /// The session's `DateStyle`.
+    pub date_style: DateStyle,
+    /// The transaction's start ([`Env::now`]).
+    pub now: Option<i64>,
+    /// What its operators may keep in memory.
+    pub budget: MemoryBudget,
+    /// The session's request to stop.
+    pub interrupt: Option<Arc<Interrupt>>,
+}
+
+/// A query being read a batch at a time. It owns everything it needs, so
+/// a session keeps it between messages (a portal) and moves it between
+/// threads.
+pub struct Run {
+    query: Arc<Query>,
+    schema: Schema,
+    settings: Settings,
+    source: Arc<dyn TableSource + Send + Sync>,
+    kept: Values,
+    op: BoxedOp,
+    started: bool,
+}
+
+impl Run {
+    /// Checks `query` and builds its operators; no row is read before the
+    /// first [`Run::next`].
+    pub fn new(
+        query: Arc<Query>,
+        settings: Settings,
+        source: Arc<dyn TableSource + Send + Sync>,
+    ) -> Result<Run> {
+        Ok(Run {
+            schema: query.schema()?,
+            kept: Values::new(&query, &settings.budget),
+            op: build(&query.root, &settings.budget)?,
+            query,
+            settings,
+            source,
+            started: false,
+        })
+    }
+
+    /// The output columns.
+    pub fn schema(&self) -> &Schema {
+        &self.schema
+    }
+
+    /// Fills `out` with the next batch and returns true, or returns false
+    /// at the end; a batch may have no live rows. After an error the run is
+    /// only dropped.
+    pub fn next(&mut self, out: &mut Batch) -> Result<bool> {
+        let s = &self.settings;
+        let lazy = Lazy {
+            init: &self.query.init,
+            kept: &self.kept,
+            env: Env {
+                params: &s.params,
+                init: Init::default(),
+                date_style: s.date_style,
+                now: s.now,
+            },
+            source: &*self.source,
+            interrupt: s.interrupt.as_deref(),
+            budget: &s.budget,
+        };
+        if !std::mem::replace(&mut self.started, true) {
+            lazy.start()?;
+        }
+        self.op.next(&lazy.context(), out)
     }
 }
 
@@ -95,24 +205,13 @@ pub fn run_query(
     q.schema()?;
     let lazy = Lazy {
         init: &q.init,
-        values: q.init.iter().map(|_| OnceCell::new()).collect(),
+        kept: &Values::new(q, budget),
         env,
         source,
+        interrupt: None,
         budget,
-        held: RefCell::new(budget.reservation()),
     };
-    for (i, v) in q.init.iter().enumerate() {
-        if matches!(v, InitValue::Expr(_)) {
-            lazy.get(i)?;
-        }
-    }
-    let cx = Context {
-        env: Env {
-            init: Init::Lazy(&lazy),
-            ..env
-        },
-        source,
-    };
+    lazy.start()?;
     let mut op = build(&q.root, budget)?;
-    super::collect(op.as_mut(), &cx)
+    super::collect(op.as_mut(), &lazy.context())
 }

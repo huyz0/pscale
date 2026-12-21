@@ -4,7 +4,7 @@
 use super::{Join, NONE};
 use crate::ops::{OUT_ROWS, hash};
 
-impl Join<'_> {
+impl Join {
     /// The first right row in the chain of the left row at `rows[i]`.
     pub(super) fn first(&self, i: usize) -> u32 {
         let b = &self.build;
