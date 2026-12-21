@@ -41,8 +41,11 @@ pub struct Bufs<'a> {
     pub page: &'a mut [u8],
     /// The scratch, as the decode left it.
     pub scratch: &'a mut [u8],
-    /// The workspace asked for.
+    /// The workspace asked for; empty when `zstd` is given instead.
     pub work: &'a mut [u8],
+    /// A zstd decoder the `Out` keeps across decodes, in place of a workspace: see
+    /// [`crate::static_zstd::Decoder`].
+    pub zstd: Option<&'a mut crate::static_zstd::Decoder>,
 }
 
 impl std::fmt::Debug for Bufs<'_> {
@@ -51,6 +54,7 @@ impl std::fmt::Debug for Bufs<'_> {
             .field("page", &self.page.len())
             .field("scratch", &self.scratch.len())
             .field("work", &self.work.len())
+            .field("zstd", &self.zstd.is_some())
             .finish()
     }
 }
@@ -64,15 +68,20 @@ pub type Decode<'a> = dyn Fn(Handle, &[u8], &mut dyn Out) -> Result<()> + Sync +
 pub struct HeapOut {
     page: Vec<u8>,
     scratch: Vec<u8>,
-    work: Vec<u8>,
+    zstd: Option<crate::static_zstd::Decoder>,
 }
 
 impl HeapOut {
     /// Runs `decode` on the stored bytes `env` of the section at `h`; returns its page.
     pub fn decode(decode: &Decode<'_>, h: Handle, env: &[u8]) -> Result<Vec<u8>> {
-        let mut out = HeapOut::default();
-        decode(h, env, &mut out)?;
-        Ok(std::mem::take(&mut out.page))
+        HeapOut::default().run(decode, h, env)
+    }
+
+    /// [`HeapOut::decode`] on this `Out`, so its scratch and zstd decoder serve the next
+    /// section too.
+    pub fn run(&mut self, decode: &Decode<'_>, h: Handle, env: &[u8]) -> Result<Vec<u8>> {
+        decode(h, env, self)?;
+        Ok(std::mem::take(&mut self.page))
     }
 }
 
@@ -91,12 +100,14 @@ impl Out for HeapOut {
 
     fn page(&mut self, len: usize, work: usize) -> Result<Bufs<'_>> {
         self.page = vec![0; len];
-        self.work.clear();
-        self.work.resize(work, 0);
+        if work > 0 && self.zstd.is_none() {
+            self.zstd = Some(crate::static_zstd::Decoder::new()?);
+        }
         Ok(Bufs {
             page: &mut self.page,
             scratch: &mut self.scratch,
-            work: &mut self.work,
+            work: &mut [],
+            zstd: if work > 0 { self.zstd.as_mut() } else { None },
         })
     }
 }
@@ -181,6 +192,8 @@ impl<R: RangeRead> Sections for Uncached<R> {
             .await
             .map_err(read_err)?;
         let mut out: Vec<Option<Bytes>> = vec![None; handles.len()];
+        // One `Out` for the round: its zstd decoder is set up once, not once per block.
+        let mut heap = HeapOut::default();
         let mut k = 0;
         for (r, b) in reads.iter().zip(got) {
             if b.len() != r.len as usize {
@@ -190,7 +203,7 @@ impl<R: RangeRead> Sections for Uncached<R> {
                 let (_, _, i) = sorted[k];
                 k += 1;
                 let env = &b[off as usize..(off + len) as usize];
-                out[i] = Some(Bytes::from(HeapOut::decode(decode, handles[i], env)?));
+                out[i] = Some(Bytes::from(heap.run(decode, handles[i], env)?));
             }
         }
         Ok(out
@@ -390,10 +403,18 @@ mod tests {
             (2, 0, 0),
             "no scratch yet"
         );
+        assert!(
+            b.zstd.is_none(),
+            "no decoder unless a workspace is asked for"
+        );
         out.scratch(3).unwrap().copy_from_slice(b"abc");
         out.scratch(2).unwrap().copy_from_slice(b"xy");
         let b = out.page(2, 5).unwrap();
-        assert_eq!((&*b.scratch, b.work.len()), (&b"xy"[..], 5));
+        // A workspace asked for is the kept zstd decoder, not bytes.
+        assert_eq!(
+            (&*b.scratch, b.work.len(), b.zstd.is_some()),
+            (&b"xy"[..], 0, true)
+        );
         b.page.copy_from_slice(b.scratch);
         assert_eq!(out.page, b"xy");
     }

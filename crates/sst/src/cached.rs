@@ -34,6 +34,7 @@ impl Out for SinkOut<'_, '_> {
             page,
             scratch,
             work,
+            zstd: None,
         })
     }
 }

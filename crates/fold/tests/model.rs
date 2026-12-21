@@ -59,50 +59,97 @@ fn small() -> Options {
     }
 }
 
+/// AC-102: after any sequence of folds and jobs, at every snapshot from the horizon to past
+/// the newest commit, the set reads as the model of every folded commit. The horizon never
+/// passes an unfolded commit (OQ-54's contract), whatever the log order.
+fn reads_equal_the_model(
+    commits: Vec<Commit>,
+    chunks: Vec<usize>,
+    steps: Vec<(Policy, u8)>,
+) -> Result<(), TestCaseError> {
+    let keys = TestKeys::new();
+    let mut set = SstSet::default();
+    let mut store = Store::default();
+    let opts = small();
+    let max_ts = commits.len() as u64;
+    let (mut at, mut seq, mut horizon) = (0usize, 0u64, 0u64);
+    let mut steps = steps.into_iter().cycle();
+    for c in chunks {
+        if at == commits.len() {
+            break;
+        }
+        let end = (at + c).min(commits.len());
+        seq += 1;
+        store.fold(&mut set, &commits[at..end], seq, &keys);
+        at = end;
+        for _ in 0..2 {
+            let (policy, frac) = steps.next().expect("cycled");
+            let bound = commits[at..]
+                .iter()
+                .map(|(t, _)| t - 1)
+                .min()
+                .unwrap_or(max_ts + 1);
+            if bound > horizon {
+                horizon += (bound - horizon) * u64::from(frac) / 255;
+            }
+            let Some(job) = plan(&set, &policy, horizon) else {
+                continue;
+            };
+            let out = store.run(&job, &set, &keys, &opts).unwrap();
+            out.edit(&job, &mut set).unwrap();
+            for s in horizon..=max_ts + 1 {
+                prop_assert_eq!(
+                    store.read(&set, &keys, s),
+                    model(&commits[..at], &[], s),
+                    "snapshot {} after a job at horizon {} (bottom {})",
+                    s,
+                    horizon,
+                    job.bottom
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+// AC-102's 1,000 cases as four tests of 250, so each finishes inside a test runner's per-test
+// limit under coverage instrumentation, and they run in parallel.
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(1000))]
-    /// AC-102: after any sequence of folds and jobs, at every snapshot from the horizon to past
-    /// the newest commit, the set reads as the model of every folded commit. The horizon never
-    /// passes an unfolded commit (OQ-54's contract), whatever the log order.
+    #![proptest_config(ProptestConfig::with_cases(250))]
     #[test]
-    fn reads_at_every_retained_snapshot_equal_the_model(
+    fn reads_at_every_retained_snapshot_equal_the_model_1(
         commits in history(),
         chunks in proptest::collection::vec(1usize..12, 1..10),
         steps in proptest::collection::vec(step(), 1..12),
     ) {
-        let keys = TestKeys::new();
-        let mut set = SstSet::default();
-        let mut store = Store::default();
-        let opts = small();
-        let max_ts = commits.len() as u64;
-        let (mut at, mut seq, mut horizon) = (0usize, 0u64, 0u64);
-        let mut steps = steps.into_iter().cycle();
-        for c in chunks {
-            if at == commits.len() {
-                break;
-            }
-            let end = (at + c).min(commits.len());
-            seq += 1;
-            store.fold(&mut set, &commits[at..end], seq, &keys);
-            at = end;
-            for _ in 0..2 {
-                let (policy, frac) = steps.next().expect("cycled");
-                let bound = commits[at..].iter().map(|(t, _)| t - 1).min().unwrap_or(max_ts + 1);
-                if bound > horizon {
-                    horizon += (bound - horizon) * u64::from(frac) / 255;
-                }
-                let Some(job) = plan(&set, &policy, horizon) else { continue };
-                let out = store.run(&job, &set, &keys, &opts).unwrap();
-                out.edit(&job, &mut set).unwrap();
-                for s in horizon..=max_ts + 1 {
-                    prop_assert_eq!(
-                        store.read(&set, &keys, s),
-                        model(&commits[..at], &[], s),
-                        "snapshot {} after a job at horizon {} (bottom {})", s, horizon, job.bottom
-                    );
-                }
-            }
-        }
+        reads_equal_the_model(commits, chunks, steps)?;
+    }
+
+    #[test]
+    fn reads_at_every_retained_snapshot_equal_the_model_2(
+        commits in history(),
+        chunks in proptest::collection::vec(1usize..12, 1..10),
+        steps in proptest::collection::vec(step(), 1..12),
+    ) {
+        reads_equal_the_model(commits, chunks, steps)?;
+    }
+
+    #[test]
+    fn reads_at_every_retained_snapshot_equal_the_model_3(
+        commits in history(),
+        chunks in proptest::collection::vec(1usize..12, 1..10),
+        steps in proptest::collection::vec(step(), 1..12),
+    ) {
+        reads_equal_the_model(commits, chunks, steps)?;
+    }
+
+    #[test]
+    fn reads_at_every_retained_snapshot_equal_the_model_4(
+        commits in history(),
+        chunks in proptest::collection::vec(1usize..12, 1..10),
+        steps in proptest::collection::vec(step(), 1..12),
+    ) {
+        reads_equal_the_model(commits, chunks, steps)?;
     }
 }
 
