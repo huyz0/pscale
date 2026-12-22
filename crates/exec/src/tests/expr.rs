@@ -237,6 +237,16 @@ fn nullability_is_conservative_but_exact_where_postgres_guarantees_it() {
         }
         .nullable(&s)
     );
+    // `x IN (...)` is null when `x` is, or when no candidate matches and
+    // one is null.
+    let in_list = |arg: Expr, item: Expr| Expr::InList {
+        arg: Box::new(arg),
+        list: vec![Expr::lit(Datum::Int8(1)), item],
+        negated: false,
+    };
+    assert!(in_list(Expr::col(1), Expr::lit(Datum::Int8(2))).nullable(&s));
+    assert!(in_list(Expr::col(0), Expr::null(SqlType::INT8)).nullable(&s));
+    assert!(!in_list(Expr::col(0), Expr::lit(Datum::Int8(2))).nullable(&s));
 }
 
 /// A negation is as nullable as its argument, and a `CASE` is nullable
