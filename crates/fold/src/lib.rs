@@ -22,7 +22,7 @@ mod tenure;
 pub use error::FoldError;
 pub use files::{Files, Replaced, Shared};
 pub use folder::{Folder, Planned, later};
-pub use ledger::{Claim, Ledger};
+pub use ledger::{Claim, Ledger, Logged};
 pub use maintain::{Host, Work, maintain};
 pub use record::{Installed, MAX_OUTPUTS, Record, sst_id};
 pub use settings::{Settings, Storage};

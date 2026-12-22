@@ -30,7 +30,7 @@ use pscale_cache::{Cache, CacheSettings, PageLock, PageSettings};
 use pscale_clock::Timestamp;
 use pscale_crypto::{Key, MacKey, SeededAead, SeededRandom};
 use pscale_fold::compact::{Options, Policy};
-use pscale_fold::{Files, FoldError, Record, Shared, Storage, Tenure, Work};
+use pscale_fold::{Files, FoldError, Logged, Record, Shared, Storage, Tenure, Work};
 use pscale_raft::{Config, Index, Membership, NodeId, ProposeError, Term};
 use pscale_sim::{Entropy, SimDisk, SimTime};
 use pscale_sst::WriterOptions;
@@ -324,7 +324,8 @@ fn check_objects(w: &mut World, seed: u64) {
         let (mut named, mut listed) = (BTreeSet::new(), BTreeSet::new());
         for bucket in layout().buckets() {
             let files = Files::new(bucket, shared.clone());
-            let v = files.load(&tenure, 0).await.unwrap();
+            // Read by no node of the group: there is no log to hold it against.
+            let v = files.load(&tenure, &Logged::unheard()).await.unwrap();
             let v = v.expect("every bucket was folded");
             let m = v.manifest();
             let key = |id| sst_key(bucket, id).to_string();

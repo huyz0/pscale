@@ -97,6 +97,9 @@ pub enum ManifestError {
     Integrity,
     /// Older than one this node saw: a restored or replayed object.
     Regressed,
+    /// It names a fold that the group's log does not: another group with this one's keys, such as
+    /// a copy of its disk, writes it too.
+    Foreign,
     /// Written under a higher epoch or term than this node's.
     Fenced(Fence),
     /// An edit names an object that is, or was, on its way to deletion.
@@ -115,6 +118,7 @@ impl std::fmt::Display for ManifestError {
             Self::Store(e) => write!(f, "manifest store: {e}"),
             Self::Integrity => write!(f, "not this bucket's manifest"),
             Self::Regressed => write!(f, "a manifest older than one already seen"),
+            Self::Foreign => write!(f, "a manifest with a fold that is not in the log"),
             Self::Fenced(by) => write!(f, "fenced by epoch {} term {}", by.epoch, by.term),
             Self::Retired(id) => write!(f, "SST {id:032x} is retired"),
             Self::TooLarge => write!(f, "the manifest is too large"),

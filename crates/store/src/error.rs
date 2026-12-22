@@ -70,6 +70,9 @@ fn cause(e: &FoldError) -> &'static str {
             "their contents are damaged"
         }
         FoldError::Manifest(ManifestError::Regressed) => "an object they name is gone",
+        FoldError::Manifest(ManifestError::Foreign) => {
+            "another node writes them, from a copy of this one's log"
+        }
         FoldError::Contended => "they were replaced on every try",
         _ => "internal error",
     }

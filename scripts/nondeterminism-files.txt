@@ -25,4 +25,5 @@ crates/gateway/tests/limits.rs  times how long a cancel takes to end a running q
 crates/node/src/clock.rs  the machine's wall clock behind the Clock trait, for commit timestamps in the binary
 crates/node/src/keys.rs  the production seal (ModuleAead) and the module's DRBG (ModuleRandom) that makes the master key
 crates/node/src/node.rs  the binary's wiring: the thread that ticks the store's clock from Instant, and the listener's Tokio task
+crates/node/tests/files.rs  how long a stopping node takes, and waiting for its thread that folds
 crates/node/tests/kill.rs  writers on real threads while the binary is killed under them

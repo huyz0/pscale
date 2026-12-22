@@ -3,7 +3,8 @@
 #
 #   scripts/server-oracle.sh            replay what was recorded against the server: sessions over
 #                                       the wire, Postgres's regression files and isolation specs,
-#                                       and psql against the binary
+#                                       and psql against the binary; all but psql once more with
+#                                       the rows in files of an object store
 #   scripts/server-oracle.sh --record   start Postgres 17 (scripts/pg17.sh), re-record all of it,
 #                                       fail if anything changed, then replay
 #
@@ -49,3 +50,5 @@ fi
 
 cargo test -q -p pscale-gateway --test oracle --test regress --test isolation
 cargo test -q -p pscale-node --test psql
+# Again with the rows in files, folded at every 64 KiB.
+PSCALE_GATEWAY_FILES=65536 cargo test -q -p pscale-gateway --test oracle --test regress --test isolation

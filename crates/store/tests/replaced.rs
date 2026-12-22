@@ -210,10 +210,16 @@ fn a_file_missing_though_the_manifest_names_it_is_an_error() {
         get(&t, v, &row(0)).await.unwrap();
         let shared = c.shared(3);
         let bucket = c.layout.buckets().next().unwrap();
-        let files = pscale_fold::Files::new(bucket, shared.clone());
-        let tenure = Tenure::new(Fence { epoch: 9, term: 9 });
-        let view = files.load(&tenure, 0).await.unwrap().unwrap();
-        let object = sst_key(bucket, view.manifest().set.ssts[0].id);
+        let mut manifests = Manifests::new(
+            shared.manifests.clone(),
+            shared.storage.keys.clone(),
+            shared.mac.clone(),
+            bucket,
+            3,
+            0,
+        );
+        let now = manifests.load(Fence { epoch: 9, term: 9 }).await.unwrap();
+        let object = sst_key(bucket, now.unwrap().manifest.set.ssts[0].id);
         let blob = &shared.storage.blob;
         blob.delete(&object, Priority::Background).await.unwrap();
         let e = get(&t, v, &row(ROWS / 2)).await.unwrap_err();

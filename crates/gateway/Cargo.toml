@@ -18,8 +18,14 @@ pscale-wire = { path = "../wire" }
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "sync"] }
 
 [dev-dependencies]
+bytes = "1.11"
 criterion = { version = "=0.8.2", default-features = false }
+pscale-blob = { path = "../blob" }
+pscale-bucket = { path = "../bucket" }
+pscale-cache = { path = "../cache" }
 pscale-crypto = { path = "../crypto", features = ["sim"] }
+pscale-fold = { path = "../fold" }
+pscale-sst = { path = "../sst" }
 pscale-txlog = { path = "../txlog" }
 pscale-wire = { path = "../wire", features = ["testkit"] }
 stats_alloc = "=0.1.10"

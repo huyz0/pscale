@@ -1607,12 +1607,18 @@ dependencies = [
 name = "pscale-gateway"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "criterion 0.8.2",
+ "pscale-blob",
+ "pscale-bucket",
+ "pscale-cache",
  "pscale-catalog",
  "pscale-crypto",
  "pscale-exec",
+ "pscale-fold",
  "pscale-sim",
  "pscale-sql",
+ "pscale-sst",
  "pscale-store",
  "pscale-txlog",
  "pscale-txn",
@@ -1640,14 +1646,21 @@ dependencies = [
 name = "pscale-node"
 version = "0.1.0"
 dependencies = [
+ "bytes",
+ "pscale-blob",
+ "pscale-bucket",
+ "pscale-cache",
  "pscale-catalog",
  "pscale-crypto",
+ "pscale-fold",
  "pscale-gateway",
  "pscale-logstore",
  "pscale-sim",
  "pscale-sql",
+ "pscale-sst",
  "pscale-store",
  "pscale-txlog",
+ "pscale-txn",
  "pscale-wire",
  "tikv-jemallocator",
  "tokio",

@@ -88,6 +88,8 @@ pub(crate) struct State {
     shared_until: SimTime,
     /// A session is writing a flush outside the mutex.
     flushing: bool,
+    /// The record that the replica could not apply.
+    fault: Option<pscale_txn::RecordError>,
     /// The log or the replay failed: nothing is served until a restart.
     pub(crate) stopped: bool,
 }
@@ -174,6 +176,7 @@ impl Store {
             session: None,
             shared_until: SimTime::ZERO,
             flushing: false,
+            fault: None,
             stopped: false,
         };
         s.start(&clock)?;
@@ -379,14 +382,15 @@ impl State {
             }
             self.settle();
             if self.stopped {
-                let why = match self.events.fault {
-                    Some(SealError::Version(v)) => {
-                        format!("the log's entries are in format {v}, which is not read any more")
+                let why = match (self.events.fault, self.fault) {
+                    (Some(SealError::Version(v)), _) => {
+                        format!("its entries are in format {v}, which is not read any more")
                     }
-                    Some(e) => format!("the log does not replay: {e:?}"),
-                    None => "the log does not replay".to_owned(),
+                    (Some(e), _) => format!("{e:?}"),
+                    (None, Some(f)) => f.to_string(),
+                    (None, None) => "the log failed".to_owned(),
                 };
-                return Err(io::Error::other(why));
+                return Err(io::Error::other(format!("the log does not replay: {why}")));
             }
             if self.replica.engine().is_some() {
                 return Ok(());
@@ -400,8 +404,8 @@ impl State {
     pub(crate) fn settle(&mut self) {
         self.replica.observe(&self.node);
         self.replica.purge(&mut self.node, &mut self.events);
-        if self.node.failed() || self.events.fault.is_some() || self.replica.take_fault().is_some()
-        {
+        self.fault = self.replica.take_fault().or(self.fault);
+        if self.node.failed() || self.events.fault.is_some() || self.fault.is_some() {
             self.stop();
         }
         let mut settled = std::mem::take(&mut self.settled);

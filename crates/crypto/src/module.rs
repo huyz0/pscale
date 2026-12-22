@@ -41,14 +41,23 @@ impl ModuleAead {
                 .expect("a 32-byte key is always valid for AES-256-GCM"),
         )
     }
-}
 
-impl Aead for ModuleAead {
-    fn seal(&mut self, aad: &[u8], buf: &mut [u8]) -> Result<(Nonce, [u8; TAG_LEN]), CryptoError> {
+    /// [`Aead::seal`] by several threads at once: the module draws each nonce.
+    pub fn seal_shared(
+        &self,
+        aad: &[u8],
+        buf: &mut [u8],
+    ) -> Result<(Nonce, [u8; TAG_LEN]), CryptoError> {
         let (nonce, tag) = self
             .0
             .seal_in_place_separate_tag(aead::Aad::from(aad), buf)?;
         Ok((Nonce::from_module(nonce), tag_bytes(tag)))
+    }
+}
+
+impl Aead for ModuleAead {
+    fn seal(&mut self, aad: &[u8], buf: &mut [u8]) -> Result<(Nonce, [u8; TAG_LEN]), CryptoError> {
+        self.seal_shared(aad, buf)
     }
 
     fn open<'a>(

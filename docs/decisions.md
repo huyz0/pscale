@@ -2134,6 +2134,14 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   at most: a backlog is reported in pieces) and the `SstSet`, MACed under the cell integrity key with its
   writer and a nonce. A manifest with a lower epoch or sequence number than one already seen is
   refused.
+- **One log per bucket's files:** two nodes started from copies of one log, or from an older state
+  of it, write one manifest in one term, and their indexes meet though their rows do not: each
+  would drop what the other's fold is said to hold `[test]`. The manifest names the folds that no
+  applied `Installed` does, and each fold's id comes from its logged `Freeze`; so a leader refuses a
+  manifest with a fold past its newest `Installed` that no `Freeze` in its log claims. A fold below
+  the start of its log is taken as the group's, since a bucket idle for long holds no record there
+  `[simulator]`. The refused node keeps its rows in memory and log. A log with storage records does
+  not open without an object store.
 - **Revoked databases, not solved here:** a bucket that holds a record of a revoked database, in
   memory or refused at apply (OQ-48), is neither folded nor purged past it (a part frozen before it still is folded; and if a
   later leader holds the key and folds it, this node goes on). That stops the folds of
