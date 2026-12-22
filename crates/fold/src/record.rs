@@ -33,6 +33,10 @@ pub struct Installed {
     /// The bucket's freezes and compactions logged at or below this index have no object left
     /// that no manifest names.
     pub settled: u64,
+    /// The first log index the bucket needs beyond these folds: of a commit they lack, or of a
+    /// prepare whose outcome was not known. A node that skipped an entry it may not read learns
+    /// here whether the files hold what was in it.
+    pub needs: u64,
     /// The log may be purged up to, not including, this index.
     pub purge: u64,
 }
@@ -117,6 +121,7 @@ impl Record {
                     i.freeze_index,
                     i.floor.as_u64(),
                     i.settled,
+                    i.needs,
                     i.purge,
                 ] {
                     out.extend_from_slice(&v.to_be_bytes());
@@ -153,6 +158,7 @@ impl Record {
                     folds: Vec::new(),
                     floor: Timestamp::from_u64(r.u64()?),
                     settled: r.u64()?,
+                    needs: r.u64()?,
                     purge: r.u64()?,
                 };
                 for _ in 0..r.u32()? {
@@ -197,6 +203,7 @@ mod tests {
                 folds: vec![fold(38), fold(40)],
                 floor: Timestamp::from_u64(77),
                 settled: 41,
+                needs: 42,
                 purge: 39,
             }),
         ];

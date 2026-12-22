@@ -22,11 +22,11 @@ use pscale_clock::Timestamp;
 
 pub use engine::{
     Base, Commit, Current, Engine, Insert, Known, LatestReader, Layout, Memory, RowLock, Settings,
-    View,
+    Standing, TxnParts, View,
 };
 pub use error::TxnError;
 pub use lock::{LockMode, WaitPolicy};
-pub use record::RecordError;
+pub use record::{Branch, MAX_GROUPS, MovedRow, Outcome, Prepare, RecordError};
 pub use replica::{Replica, ReplicaHost};
 
 /// A transaction's id on its leader.

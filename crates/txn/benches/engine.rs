@@ -79,6 +79,8 @@ fn key_share(c: &mut Criterion) {
         let r = e.lock_current(t, view, &key(1), LockMode::KeyShare);
         assert!(matches!(r, Ok(Step::Done(Current::Same))));
     };
+    // The first takes the lock; each one after finds it held.
+    lock();
     per_op("key share", 2, &mut lock);
     c.bench_function("engine/key_share/2000_updates", |b| b.iter(&mut lock));
 }

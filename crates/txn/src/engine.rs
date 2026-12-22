@@ -10,7 +10,7 @@ use pscale_sim::{Clock, SimTime};
 use crate::lock::LockTable;
 use crate::ssi::Ssi;
 use crate::txn::{State, Txn, WriteSet};
-use crate::{BeginOptions, CommitLog, CommitRecord, Isolation, TxnError, TxnId};
+use crate::{BeginOptions, CommitRecord, Isolation, TxnError, TxnId};
 
 /// The engine's limits, settings of the database or cluster.
 #[derive(Clone, Copy, Debug)]
@@ -32,6 +32,10 @@ pub struct Settings {
     pub fold_bytes: usize,
     /// `storage.fold_age`: and once its oldest commit is this old.
     pub fold_age: std::time::Duration,
+    /// `txn.snapshot_keep`: how long versions, moved rows and compaction horizons are kept for
+    /// snapshots of other groups that this one has not seen yet (decision OQ-65), while memory
+    /// allows. Zero in a group that no transaction of another reaches.
+    pub snapshot_keep: std::time::Duration,
 }
 
 impl Default for Settings {
@@ -44,6 +48,7 @@ impl Default for Settings {
             memtable_max_bytes: 256 << 20,
             fold_bytes: 64 << 20,
             fold_age: std::time::Duration::from_secs(15 * 60),
+            snapshot_keep: std::time::Duration::ZERO,
         }
     }
 }
@@ -73,20 +78,24 @@ pub enum Commit {
     RolledBack,
 }
 
+mod commit;
 mod data;
 mod log;
 mod memory;
 mod object;
+mod prepared;
 mod read;
 mod row;
 mod scan;
 mod shared;
+mod snapshot;
 mod storage;
 mod view;
 mod wait;
 mod write;
 
 pub use data::{Base, Known, Layout, Memory};
+pub use prepared::{Parts as TxnParts, Standing};
 pub use read::LatestReader;
 pub use row::{Current, Insert};
 pub use view::View;
@@ -123,8 +132,10 @@ pub struct Engine {
     /// Views kept beyond their statement, by snapshot and whether it holds memory
     /// ([`Engine::pin`]).
     pins: BTreeMap<(Timestamp, bool), u32>,
-    /// Transactions whose record is in the log, not yet durable.
+    /// Transactions whose commit or prepare is in the log and whose outcome is not known.
     committing: BTreeSet<TxnId>,
+    /// Those of them that prepared for other groups, by name.
+    doubt: prepared::Doubt,
     /// Bytes every transaction together holds in writes and locks, records in the log included.
     buffered: usize,
 }
@@ -160,6 +171,7 @@ impl Engine {
             moves: row::Moves::default(),
             pins: BTreeMap::new(),
             committing: BTreeSet::new(),
+            doubt: prepared::Doubt::default(),
             buffered: 0,
         }
     }
@@ -197,6 +209,8 @@ impl Engine {
         ts: Timestamp,
         value: Option<&[u8]>,
     ) -> Result<(), ApplyError> {
+        // The record of a one-group commit does not say which rows moved.
+        self.moves.forget(ts);
         match self.apply(key, ts, value) {
             Err(ApplyError::OutOfOrder { ts, newest }) if ts == newest => Ok(()),
             r => r,
@@ -261,8 +275,8 @@ impl Engine {
         match self.txns.get(&id).map(|t| &t.state) {
             None => return Err(TxnError::NoSuchTxn),
             Some(State::Failed) => return Err(TxnError::InFailedTransaction),
-            Some(State::Committing(_)) => return Err(TxnError::NoSuchTxn),
             Some(State::Active) => {}
+            Some(_) => return Err(TxnError::NoSuchTxn),
         }
         if doomed {
             return Err(self.fail(id, TxnError::SerializationFailure));
@@ -366,9 +380,8 @@ impl Engine {
 
     /// `ROLLBACK`: ends the transaction and releases what it holds.
     pub fn rollback(&mut self, id: TxnId) -> Result<(), TxnError> {
-        match self.txns.get(&id).map(|t| &t.state) {
-            None | Some(State::Committing(_)) => return Err(TxnError::NoSuchTxn),
-            Some(_) => {}
+        if !self.txns.get(&id).is_some_and(|t| t.state.is_open()) {
+            return Err(TxnError::NoSuchTxn);
         }
         self.release_all(id);
         self.ssi.abort(id);
@@ -376,98 +389,6 @@ impl Engine {
         self.ssi.cleanup();
         self.prune_moves();
         Ok(())
-    }
-
-    /// `COMMIT`: read-only transactions commit at once; others append one
-    /// record to `log` and commit when [`Engine::on_durable`] is called.
-    pub fn commit(&mut self, id: TxnId, log: &mut impl CommitLog) -> Result<Commit, TxnError> {
-        match self.txns.get(&id).map(|t| &t.state) {
-            None | Some(State::Committing(_)) => return Err(TxnError::NoSuchTxn),
-            Some(State::Failed) => {
-                self.rollback(id)?;
-                return Ok(Commit::RolledBack);
-            }
-            Some(State::Active) => {}
-        }
-        if self.ssi.is_doomed(id) {
-            let err = self.fail(id, TxnError::SerializationFailure);
-            self.rollback(id)?;
-            return Err(err);
-        }
-        if self.memory_is_full() && !self.txns[&id].writes.is_empty() {
-            let err = self.fail(id, TxnError::OutOfMemory);
-            self.rollback(id)?;
-            return Err(err);
-        }
-        let commit_ts = self.hlc.now(&Now(self.now));
-        // A doomed pivot is not ours: dooming another never fails this commit.
-        let _ = self.ssi.commit(id, commit_ts);
-        let txn = self.txns.get_mut(&id).expect("active");
-        if txn.writes.is_empty() {
-            self.release_all(id);
-            self.remove(id);
-            self.ssi.cleanup();
-            self.prune_moves();
-            return Ok(Commit::Done(commit_ts));
-        }
-        let writes = std::mem::take(&mut txn.writes).into_writes();
-        // Keys stay pending until durable: readers at or above commit_ts wait.
-        for (key, _) in &writes {
-            if !self.pending.get(&**key).is_some_and(|w| w.contains(&id)) {
-                self.pending.entry(key.clone()).or_default().push(id);
-            }
-        }
-        let record = CommitRecord {
-            txn: id,
-            commit_ts,
-            writes,
-        };
-        log.append(&record);
-        self.txns.get_mut(&id).expect("active").state = State::Committing(record);
-        self.committing.insert(id);
-        Ok(Commit::Pending(commit_ts))
-    }
-
-    /// The log holds `id`'s record durably: apply it and release its locks.
-    pub fn on_durable(&mut self, id: TxnId) {
-        if !self.committing.contains(&id) {
-            return;
-        }
-        let Some(txn) = self.remove(id) else {
-            return;
-        };
-        let State::Committing(record) = txn.state else {
-            unreachable!("it is committing")
-        };
-        for (key, value) in &record.writes {
-            self.apply(key, record.commit_ts, value.as_deref())
-                .expect("one leader issues increasing commit timestamps");
-            self.unpend(key, id);
-        }
-        self.record_moves(txn.moves, record.commit_ts);
-        for key in &txn.locked {
-            if !self.locks.release(key, id, None, &mut self.woken) {
-                continue;
-            }
-            // Not only who is next: whoever has its answer now need not wait for the row.
-            let writes = &record.writes;
-            let Ok(at) = writes.binary_search_by(|(k, _)| (**k).cmp(key)) else {
-                continue;
-            };
-            let (gone, txns) = (
-                writes[at].1.is_none() || self.moves.left(key, record.commit_ts),
-                &self.txns,
-            );
-            let told = |t: &TxnId| {
-                let level = txns.get(t).map(|t| t.opts.isolation);
-                gone || level.is_some_and(|l| l >= Isolation::RepeatableRead)
-            };
-            self.woken.extend(self.locks.waiting(key).filter(told));
-        }
-        if let Some(readers) = self.read_waits.remove(&id) {
-            self.woken.extend(readers);
-        }
-        self.ssi.cleanup();
     }
 }
 

@@ -8,6 +8,7 @@
 #[allow(dead_code)]
 mod dsg;
 mod node;
+mod prepared;
 mod scripted;
 mod session;
 mod testkit {
@@ -199,10 +200,7 @@ type Chain = Vec<(Timestamp, Option<u64>, u64)>;
 fn versions(w: &World) -> BTreeMap<u8, Chain> {
     let mut e = Engine::new(Settings::default(), Timestamp::ZERO);
     let truth = w.truth.lock().unwrap();
-    for (db, data) in truth.values().filter(|(db, _)| *db != 0) {
-        assert!(*db >= 10);
-        e.replay_encoded(data).unwrap();
-    }
+    prepared::commits(truth.values(), &mut |c| e.replay(c).unwrap());
     let chain = |k: u8| {
         let key = session::key(k);
         let (mut ts, mut out) = (Timestamp::ZERO, Chain::new());
@@ -223,7 +221,13 @@ fn at(chain: &Chain, ts: Timestamp) -> Option<&(Timestamp, Option<u64>, u64)> {
 
 /// Checks what the clients saw against what the log holds; how many commits were acknowledged.
 fn check_history(w: &World, seed: u64, truth: &BTreeMap<u8, Chain>) -> usize {
-    let history = w.history.lock().unwrap();
+    let mut history = w.history.lock().unwrap();
+    if let Some(rest) = &w.rest {
+        let rest = rest.lock().unwrap();
+        for t in history.iter_mut() {
+            t.at = t.branch.map_or(t.at, |b| *rest.decided.get(&b)?);
+        }
+    }
     let mut committed = Vec::new();
     let mut acked = 0;
     for t in history.iter() {
@@ -350,8 +354,7 @@ fn check_objects(w: &mut World, seed: u64) {
 }
 
 /// Runs `seed` and checks it; how many commits were acknowledged, and what the run went through.
-fn run(seed: u64) -> (usize, Counts) {
-    let mut w = World::new(seed);
+fn run(mut w: World, seed: u64) -> (usize, Counts) {
     for _ in 0..NOISE {
         w.step();
     }
@@ -368,15 +371,18 @@ fn run(seed: u64) -> (usize, Counts) {
     }
     check_leader(&mut w, seed);
     check_objects(&mut w, seed);
+    if w.rest.is_some() {
+        scripted::the_log_goes_past_every_outcome(&mut w, seed);
+    }
     (acked, w.counts())
 }
 
 /// Runs the seeds and checks that together they went through what they are for.
-fn sweep(seeds: std::ops::Range<u64>) {
+fn sweep(seeds: std::ops::Range<u64>, world: fn(u64) -> World) -> Counts {
     let n = seeds.end - seeds.start;
     let (mut acked, mut all) = (0, Counts::default());
     for seed in seeds {
-        let (a, c) = run(seed);
+        let (a, c) = run(world(seed), seed);
         acked += a;
         all += c;
     }
@@ -395,18 +401,30 @@ fn sweep(seeds: std::ops::Range<u64>) {
         least.iter().all(|&c| c >= n / 2),
         "a run too quiet: {all:?}"
     );
+    all
+}
+
+/// AC-5: the same with transactions that prepare and wait for other groups.
+fn sweep_spread(seeds: std::ops::Range<u64>) {
+    let n = seeds.end - seeds.start;
+    let all = sweep(seeds.clone(), World::spread);
+    assert!(all.outcomes > 20 * n, "few prepared: {all:?}");
+    assert!(all.locks_only > n, "all wrote: {all:?}");
+    assert!(all.needed > n, "no fold met a prepare: {all:?}");
+    assert!(all.taken > 5 * n && all.too_old > n, "{all:?}");
 }
 
 macro_rules! sweeps {
-    ($($name:ident $part:literal)*) => {
+    ($sweep:expr; $($name:ident $part:literal)*) => {
         $(#[test]
         fn $name() {
-            sweep(20 * $part..20 * ($part + 1));
+            ($sweep)(20 * $part..20 * ($part + 1));
         })*
     };
 }
 
 sweeps! {
+    |seeds| _ = sweep(seeds, World::new);
     storage_path_seeds_0_to_19 0
     storage_path_seeds_20_to_39 1
     storage_path_seeds_40_to_59 2
@@ -419,13 +437,29 @@ sweeps! {
     storage_path_seeds_180_to_199 9
 }
 
+sweeps! {
+    sweep_spread;
+    prepared_seeds_0_to_19 0
+    prepared_seeds_20_to_39 1
+    prepared_seeds_40_to_59 2
+    prepared_seeds_60_to_79 3
+    prepared_seeds_80_to_99 4
+    prepared_seeds_100_to_119 5
+    prepared_seeds_120_to_139 6
+    prepared_seeds_140_to_159 7
+    prepared_seeds_160_to_179 8
+    prepared_seeds_180_to_199 9
+}
+
 /// `SEEDS=200..1200 cargo test --release -p pscale-txn --test storage -- --ignored`
 #[test]
 #[ignore = "a long sweep, run by hand"]
 fn long_sweep() {
     let range = std::env::var("SEEDS").unwrap_or("200..1200".into());
     let (from, to) = range.split_once("..").expect("from..to");
-    sweep(from.parse().unwrap()..to.parse().unwrap());
+    let seeds = from.parse().unwrap()..to.parse().unwrap();
+    sweep(seeds.clone(), World::new);
+    sweep_spread(seeds);
 }
 
 #[test]

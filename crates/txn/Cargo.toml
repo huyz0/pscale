@@ -22,6 +22,7 @@ pscale-blob = { path = "../blob" }
 pscale-cache = { path = "../cache" }
 pscale-crypto = { path = "../crypto", features = ["sim"] }
 criterion = { version = "=0.8.2", default-features = false }
+proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 stats_alloc = "=0.1.10"
 
 [lib]

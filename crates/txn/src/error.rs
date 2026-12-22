@@ -2,8 +2,8 @@
 
 use std::fmt;
 
-/// Why an operation failed. Every variant but [`TxnError::NoSuchTxn`] and
-/// [`TxnError::NoSuchSavepoint`] leaves the transaction failed until
+/// Why an operation failed. Every variant but [`TxnError::NoSuchTxn`],
+/// [`TxnError::NoSuchSavepoint`] and [`TxnError::SnapshotTooOld`] leaves the transaction failed until
 /// `ROLLBACK`, or until `ROLLBACK TO` a savepoint taken before the error, as
 /// in Postgres.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -13,6 +13,9 @@ pub enum TxnError {
     SerializationFailure,
     /// `40001`: the row to change was deleted since the transaction's snapshot.
     ConcurrentDelete,
+    /// `40001`: a snapshot of another group is older than what this one can still check. Nothing
+    /// changed: a READ COMMITTED statement that did nothing yet may take a newer one.
+    SnapshotTooOld,
     /// `40P01`: this waiter closed a cycle of lock waits.
     Deadlock,
     /// `55P03`: `NOWAIT` met a conflicting lock.
@@ -30,6 +33,10 @@ pub enum TxnError {
     LogBackpressure,
     /// `25006`: a write or a row lock in a `READ ONLY` transaction.
     ReadOnlyTransaction,
+    /// `0A000`: SERIALIZABLE over several groups.
+    SerializableAcrossGroups,
+    /// `54000`: a transaction over more groups than one record may name.
+    TooManyGroups,
     /// `25P02`: the transaction already failed; only a rollback is accepted.
     InFailedTransaction,
     /// No such open transaction on this leader.
@@ -42,15 +49,19 @@ impl TxnError {
     /// The Postgres SQLSTATE.
     pub fn sqlstate(self) -> &'static str {
         match self {
-            TxnError::SerializationFailure | TxnError::ConcurrentDelete => "40001",
+            TxnError::SerializationFailure
+            | TxnError::ConcurrentDelete
+            | TxnError::SnapshotTooOld => "40001",
             TxnError::Deadlock => "40P01",
             TxnError::LockNotAvailable => "55P03",
             TxnError::WriteSetTooLarge => "54000",
             TxnError::RowTooLarge => "54000",
+            TxnError::TooManyGroups => "54000",
             TxnError::OutOfPredicateLocks => "53200",
             TxnError::OutOfMemory => "53200",
             TxnError::LogBackpressure => "53000",
             TxnError::ReadOnlyTransaction => "25006",
+            TxnError::SerializableAcrossGroups => "0A000",
             TxnError::InFailedTransaction => "25P02",
             TxnError::NoSuchTxn => "25P01",
             TxnError::NoSuchSavepoint => "3B001",
@@ -64,6 +75,7 @@ impl TxnError {
         match self {
             TxnError::SerializationFailure => "could not serialize access",
             TxnError::ConcurrentDelete => "could not serialize access due to concurrent delete",
+            TxnError::SnapshotTooOld => "could not serialize access: snapshot too old",
             TxnError::Deadlock => "deadlock detected",
             TxnError::LockNotAvailable => "could not obtain lock on row",
             TxnError::WriteSetTooLarge => "transaction write set exceeds max_write_bytes",
@@ -72,6 +84,10 @@ impl TxnError {
             TxnError::OutOfMemory => "out of memory for new data",
             TxnError::LogBackpressure => "the commit log is full; retry the transaction",
             TxnError::ReadOnlyTransaction => "cannot write or lock rows in a read-only transaction",
+            TxnError::SerializableAcrossGroups => {
+                "SERIALIZABLE is not supported for a transaction over several groups"
+            }
+            TxnError::TooManyGroups => "transaction spans too many groups: at most 64",
             TxnError::InFailedTransaction => {
                 "current transaction is aborted, commands ignored until end of transaction block"
             }

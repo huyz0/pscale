@@ -1,9 +1,11 @@
 //! A bucket's memory: the memtable that takes commits and the frozen ones waiting to be folded
 //! and dropped (decision OQ-58).
 //!
-//! A logged freeze cuts the memory at one point of the log on every node. Commit timestamps
-//! grow along the log, so every version of a newer part is above every version of an older one:
-//! a read asks the parts newest first and stops at the first answer.
+//! A logged freeze cuts the memory at one point of the log on every node. The commits of one key
+//! grow along the log, so its versions in a newer part are above those in an older one: a read
+//! asks the parts newest first and stops at the first answer. Commits of different keys need not
+//! (decision OQ-65): a prepared transaction's timestamp may be below commits logged before its
+//! outcome, and its locks keep every other version of its keys away meanwhile.
 
 use std::ops::Bound;
 use std::sync::Arc;
@@ -37,7 +39,8 @@ pub struct Parts {
     active: Memtable,
     /// Oldest first.
     frozen: Vec<Arc<Frozen>>,
-    /// The highest timestamp in a frozen part, or that a dropped one held.
+    /// The highest timestamp in a frozen part, or that a dropped one held: a commit above it is
+    /// above every frozen version of its key, unasked.
     cut: Timestamp,
     frozen_bytes: usize,
 }
@@ -69,19 +72,19 @@ impl Parts {
         &self.frozen
     }
 
-    /// Adds a committed version, as [`Memtable::apply`]. One at or below the last freeze's cut
-    /// is refused: its part takes no more.
+    /// Adds a committed version to the active part. One at or below the key's newest version, in
+    /// whichever part, is refused.
     pub fn apply(
         &mut self,
         key: &[u8],
         ts: Timestamp,
         value: Option<&[u8]>,
     ) -> Result<(), ApplyError> {
-        if ts <= self.cut {
-            return Err(match self.latest(key) {
-                Some(v) if v.ts >= ts => ApplyError::OutOfOrder { ts, newest: v.ts },
-                _ => ApplyError::Frozen { ts, cut: self.cut },
-            });
+        if ts <= self.cut
+            && let Some(newest) = self.latest(key).map(|v| v.ts)
+            && ts <= newest
+        {
+            return Err(ApplyError::OutOfOrder { ts, newest });
         }
         self.active.apply(key, ts, value)
     }
@@ -112,6 +115,13 @@ impl Parts {
         let gone: Vec<_> = self.frozen.drain(..n).collect();
         self.frozen_bytes -= gone.iter().map(|f| f.table.bytes()).sum::<usize>();
         gone
+    }
+
+    /// The lowest commit timestamp in the parts that no freeze up to `folded` cut.
+    pub fn oldest_after(&self, folded: u64) -> Option<Timestamp> {
+        let frozen = self.frozen.iter().filter(|f| f.index > folded);
+        let frozen = frozen.filter_map(|f| f.table.oldest());
+        frozen.chain(self.active.oldest()).min()
     }
 
     /// The parts, newest first.

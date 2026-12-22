@@ -5,6 +5,7 @@
 use std::task::{Context, Poll, Waker};
 
 use super::node::*;
+use super::prepared::{self, Rest};
 use super::session::*;
 use super::*;
 
@@ -65,6 +66,14 @@ pub struct Counts {
     pub compactions: u64,
     /// Install records that let the log go.
     pub purges: u64,
+    /// Outcomes of transactions over several groups.
+    pub outcomes: u64,
+    pub locks_only: u64,
+    /// Install records and prepares they name as not in the files.
+    pub needed: u64,
+    /// Snapshots of other groups taken here, and refused.
+    pub taken: u64,
+    pub too_old: u64,
 }
 
 impl std::ops::AddAssign for Counts {
@@ -77,12 +86,19 @@ impl std::ops::AddAssign for Counts {
         self.folds += o.folds;
         self.compactions += o.compactions;
         self.purges += o.purges;
+        self.outcomes += o.outcomes;
+        self.locks_only += o.locks_only;
+        self.needed += o.needed;
+        self.taken += o.taken;
+        self.too_old += o.too_old;
     }
 }
 
 pub struct World {
     pub cell: Cell,
     pub truth: Truth,
+    /// The other groups, if transactions reach them.
+    pub rest: Option<Rest>,
     pub history: History,
     counts: Counts,
     pub serializable: bool,
@@ -100,12 +116,33 @@ pub struct World {
 
 impl World {
     pub fn new(seed: u64) -> Self {
+        Self::with(seed, None, Duration::ZERO)
+    }
+
+    /// Some transactions prepare for a commit with other groups.
+    pub fn spread(seed: u64) -> Self {
+        // Half of them keep things for snapshots they have not seen.
+        let keep = Duration::from_millis(500 * (1 - seed % 2));
+        let mut w = Self::with(seed, Some(Rest::default()), keep);
+        w.serializable = false;
+        w
+    }
+
+    fn with(seed: u64, rest: Option<Rest>, keep: Duration) -> Self {
         let mut rng = Entropy::new(seed);
-        let cell = Cell::new(rng.next_u64());
+        let mut cell = Cell::new(rng.next_u64());
+        cell.txn.snapshot_keep = keep;
         let truth = Truth::default();
         let machines = (1..=3)
             .map(|id| Machine {
-                p: Process::start(id, SimDisk::new(), &cell, &truth, rng.next_u64()),
+                p: Process::start(
+                    id,
+                    SimDisk::new(),
+                    &cell,
+                    &truth,
+                    rest.as_ref(),
+                    rng.next_u64(),
+                ),
                 disk: None,
                 until: 0,
                 missed_ticks: 0,
@@ -121,6 +158,7 @@ impl World {
         Self {
             cell,
             truth,
+            rest,
             history: History::default(),
             counts: Counts::default(),
             serializable: seed.is_multiple_of(2),
@@ -137,7 +175,12 @@ impl World {
 
     /// Without faults or clients.
     pub fn quiet(seed: u64) -> Self {
-        let mut w = Self::new(seed);
+        Self::keeping(seed, Duration::ZERO)
+    }
+
+    /// The same, with `txn.snapshot_keep`.
+    pub fn keeping(seed: u64, keep: Duration) -> Self {
+        let mut w = Self::with(seed, None, keep);
         w.chaos = false;
         w.cell.calm();
         w
@@ -153,10 +196,16 @@ impl World {
         let mut c = self.counts;
         let mut purged = 0;
         for (db, data) in self.truth.lock().unwrap().values() {
+            let p = pscale_txn::Prepare::decode(data);
+            c.locks_only += u64::from(p.is_some_and(|p| p.writes.is_empty()));
             if *db != 0 {
                 continue;
             }
-            match Record::decode(data).unwrap() {
+            let Some(record) = Record::decode(data) else {
+                c.outcomes += 1;
+                continue;
+            };
+            match record {
                 Record::Freeze { .. } => c.folds += 1,
                 Record::Compact { .. } => c.compactions += 1,
                 Record::Installed(i) => {
@@ -164,6 +213,11 @@ impl World {
                     purged = purged.max(i.purge);
                 }
             }
+        }
+        if let Some(rest) = &self.rest {
+            let rest = rest.lock().unwrap();
+            (c.taken, c.too_old) = (rest.taken, rest.too_old);
+            c.needed = super::prepared::check_needs(self);
         }
         let terms = |m: &Machine| Some(m.p.state().node.as_ref()?.raft(G)?.term());
         c.leaders = self.machines.iter().filter_map(terms).max().unwrap_or(0);
@@ -244,7 +298,7 @@ impl World {
             m.missed_ticks = 0;
             let id = i as NodeId + 1;
             let seed = self.rng.next_u64();
-            m.p = Process::start(id, disk, &self.cell, &self.truth, seed);
+            m.p = Process::start(id, disk, &self.cell, &self.truth, self.rest.as_ref(), seed);
         }
         // A process that was stopped first learns how long.
         for _ in 0..std::mem::take(&mut m.missed_ticks) + u64::from(tick) {
@@ -258,6 +312,9 @@ impl World {
             self.call(i, Call::Synced);
         }
         self.serve(i);
+        if let Some(rest) = &self.rest {
+            prepared::step(&mut self.machines[i].p.state(), rest, &mut self.rng);
+        }
         let m = &mut self.machines[i];
         m.clients.retain_mut(|c| poll(c).is_none());
         self.fold(i);
@@ -359,6 +416,7 @@ impl World {
     pub fn calm(&mut self) {
         self.chaos = false;
         self.cell.calm();
+        self.rest.iter().for_each(prepared::calm);
         self.cut.clear();
         for m in &mut self.machines {
             m.until = m.until.min(self.step);

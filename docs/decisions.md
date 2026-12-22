@@ -2085,9 +2085,9 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   epoch (OQ-2) fences groups and the term the leaders of one: the pair is compared in that order,
   since a new owner's group has its own terms.
 - **Installed:** the leader then logs `Installed{bucket, freeze_index, folds, floor, settled,
-  purge}`: per fold the SST id and OQ-21's content digest, the newest commit timestamp it applied,
-  the log index below which the bucket's `Freeze` and `Compact` records are settled, and how far the
-  log may go. A node drops a frozen part once an applied `Installed` or its own manifest covers it
+  needs, purge}`: per fold the SST id and OQ-21's content digest, the newest commit timestamp it applied,
+  the log index below which the bucket's `Freeze` and `Compact` records are settled, the first one the
+  bucket needs beyond these folds, and how far the log may go. A node drops a frozen part once an applied `Installed` or its own manifest covers it
   `[model]`, oldest first `[model]`. A serving leader needs its own file set to cover it, since its
   reads go there, and no open snapshot below the part's newest commit `[model]`: write conflicts and
   SSI look for newer versions in memory alone. A transaction begun READ ONLY, not SERIALIZABLE, that
@@ -2155,7 +2155,10 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   not open without an object store.
 - **Revoked databases, not solved here:** a bucket that holds a record of a revoked database, in
   memory or refused at apply (OQ-48), is neither folded nor purged past it (a part frozen before it still is folded; and if a
-  later leader holds the key and folds it, this node goes on). That stops the folds of
+  later leader holds the key and folds it, this node goes on). What was refused may have been a prepare
+  (OQ-65), whose writes are in no fold before its outcome, and the node cannot tell; so it goes on only
+  past what `needs` in an install record says the files hold. If the bucket is idle from then on it stays
+  held on this node until the next fold. That stops the folds of
   its bucket and, at the memory cap, its co-tenants' commits. Folding without it loses its newest
   commits unless their sealed log entries are kept somewhere bounded (OQ-48 drops the rows from
   memory). No code revokes a key yet; the customer-KMS adapter must not ship before that parking
@@ -2465,13 +2468,16 @@ answered once every prepare is durable) and replaces its recovery rules with sim
   the same when the first write moves the coordinator.
 - **The log is held** from a prepare until its outcome is applied and what it wrote is folded, and in K
   from the outcome until every other group has logged its own. An outcome names the oldest one K still
-  keeps, so followers forget the rest. No compaction horizon reaches a prepare or an outcome not folded.
+  keeps or may have on its way, so followers forget the rest. No compaction horizon reaches a prepare or an outcome not folded.
 - **Outcomes are logged under database 0,** as storage records are: they hold no user data, and a key
   revoked after the prepares must not leave them in doubt.
 - **"Aborted" is told only when final:** K never prepared, or its abort is durable. If the
   coordinator loses its leadership before either, the client gets `08007` (outcome unknown).
 - **A prepare logs every lock, not only the writes:** a foreign key's `KEY SHARE` on a parent in another
   group must outlive that group's leader, as Postgres's `PREPARE TRANSACTION` keeps row and table locks.
+- **A key written without a lock** is only the catalog's version row (OQ-57). While a prepared
+  transaction with DDL is in doubt, another commit that wrote the row is refused with `40001`: the two
+  outcomes could otherwise land in the wrong order. Two one-group DDL never meet this.
 - **Readers** at or above a prepare timestamp wait for the outcome. A group's clock follows every
   snapshot it serves.
 - **A snapshot of a spread database is the clock's latest time, never a group's HLC,** which can run
@@ -2487,9 +2493,10 @@ answered once every prepare is durable) and replaces its recovery rules with sim
   which keeps only what known snapshots need. Each bucket knows the lowest snapshot it can still
   check: the highest of the newest version dropped from memory (`folded_through` after a restart), the
   newest moved row forgotten (for a new leader, everything it replayed: moves of one-group commits are not in
-  the log), and the horizon of any compaction installed or running. A snapshot is held against that at its
-  first touch of each bucket, and from then on the bucket keeps what it needs; until the bucket's manifest is
-  loaded it waits. One below is refused with `40001` (FR-X2). A READ COMMITTED statement refused so before it
+  the log), and the horizon of any compaction installed or running. A transaction gives a
+  group its snapshot before it reads a database there, and the group holds it against every bucket of that
+  database, once their manifests are loaded; from then on all of them keep what it needs. A READ ONLY
+  transaction looks for no conflicts, so only the horizon counts for it. One below is refused with `40001` (FR-X2). A READ COMMITTED statement refused so before it
   wrote or sent anything is run again at a fresh snapshot; one that had fails. A spread database's groups try to keep versions, moved rows and
   the horizon for `snapshot_keep` (60 s), but let go earlier rather than refuse a commit for memory.
 - **Real-time order by commit wait, not read restarts.** Timestamps start from the clock's latest time; a

@@ -95,6 +95,7 @@ fn a_follower_hands_out_the_part_an_install_record_covers_once() {
         floor: Timestamp::ZERO,
         settled: freeze_index,
         purge: 0,
+        needs: u64::MAX,
     };
     log(&mut t, &Record::Installed(installed));
     let gone: Vec<Index> = t.reps[b].take_gone().iter().map(|f| f.index()).collect();

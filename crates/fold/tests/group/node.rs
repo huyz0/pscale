@@ -205,10 +205,11 @@ impl Host for Node {
         folds: Vec<Fold>,
         settled: u64,
     ) -> Result<(), FoldError> {
-        let (floor, purge) = {
+        let (floor, needs, purge) = {
             let s = self.state();
             let holds = s.ledger.holds().unwrap_or(u64::MAX);
-            (ts(s.floor), holds.min(s.installed_at))
+            let needs = s.ledger.needs_after(freeze_index).unwrap_or(u64::MAX);
+            (ts(s.floor), needs, holds.min(s.installed_at))
         };
         self.append(
             tenure,
@@ -218,6 +219,7 @@ impl Host for Node {
                 folds,
                 floor,
                 settled,
+                needs,
                 purge,
             }),
         )?;

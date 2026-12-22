@@ -116,6 +116,7 @@ fn a_folder_is_wanted_until_everything_is_settled() {
         floor: Timestamp::from_u64(1 << 40),
         settled,
         purge: 0,
+        needs: u64::MAX,
     };
     // Folded and not settled, then settled.
     e.installed(&installed(2, 0), 3);
@@ -178,6 +179,7 @@ fn a_gap_closes_once_the_files_hold_it() {
             floor: Timestamp::ZERO,
             settled: 0,
             purge: 0,
+            needs: u64::MAX,
         };
         e.installed(&i, freeze_index + 5);
         assert_eq!(e.data.bucket(1).unwrap().parked.is_some(), open);
@@ -308,6 +310,7 @@ fn the_log_is_needed_from_the_oldest_unfolded_commit() {
         floor: Timestamp::ZERO,
         settled: 0,
         purge: 0,
+        needs: u64::MAX,
     };
     e.installed(&floor, 9);
     assert_eq!(e.log_needed_from(), 5);

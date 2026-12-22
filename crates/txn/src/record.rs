@@ -2,12 +2,17 @@
 //! leader without building the record: `commit_ts u64 | writes u32 | (klen u32 | key |
 //! vlen u32 | value)*`, big-endian, `vlen` of `u32::MAX` for a delete.
 
+mod prepare;
+
 use std::fmt;
 
 use pscale_bucket::ApplyError;
 use pscale_clock::Timestamp;
 
 use crate::{CommitRecord, Engine};
+
+pub(crate) use prepare::is_marked;
+pub use prepare::{Branch, MAX_GROUPS, MovedRow, Outcome, Prepare};
 
 const DELETE: u32 = u32::MAX;
 
@@ -21,6 +26,8 @@ pub enum RecordError {
     /// The log goes with files, and this replica was opened without: it would answer without
     /// the rows that are in them.
     NoFiles,
+    /// An outcome whose prepare this log should have and did not.
+    NoPrepare,
 }
 
 impl fmt::Display for RecordError {
@@ -28,6 +35,7 @@ impl fmt::Display for RecordError {
         match self {
             RecordError::Malformed => f.write_str("malformed commit record"),
             RecordError::NoFiles => f.write_str("the log goes with files that were not given"),
+            RecordError::NoPrepare => f.write_str("the outcome of a transaction never prepared"),
             RecordError::OutOfOrder(e) => write!(f, "commit record out of order: {e}"),
         }
     }

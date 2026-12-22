@@ -49,13 +49,6 @@ pub enum ApplyError {
         /// The key's newest version.
         newest: Timestamp,
     },
-    /// A version at or below the last freeze's cut: its part takes no more.
-    Frozen {
-        /// The timestamp offered.
-        ts: Timestamp,
-        /// The highest timestamp frozen.
-        cut: Timestamp,
-    },
     /// [`Timestamp::MAX`] is the read-everything snapshot, never a commit.
     ReservedTimestamp,
 }
@@ -68,9 +61,6 @@ impl fmt::Display for ApplyError {
                     f,
                     "version at {ts} is not above the key's newest at {newest}"
                 )
-            }
-            ApplyError::Frozen { ts, cut } => {
-                write!(f, "version at {ts} is not above the freeze's cut at {cut}")
             }
             ApplyError::ReservedTimestamp => write!(f, "Timestamp::MAX is not a commit timestamp"),
         }
@@ -86,6 +76,7 @@ pub struct Memtable {
     bytes: usize,
     versions: usize,
     newest: Timestamp,
+    oldest: Option<Timestamp>,
 }
 
 impl Memtable {
@@ -107,6 +98,11 @@ impl Memtable {
     /// The highest commit timestamp applied, whatever its key; zero when empty.
     pub fn newest(&self) -> Timestamp {
         self.newest
+    }
+
+    /// The lowest commit timestamp applied, whatever its key; none when empty.
+    pub fn oldest(&self) -> Option<Timestamp> {
+        self.oldest
     }
 
     /// Every version in the SST format's order: key ascending, then newest first.
@@ -145,6 +141,7 @@ impl Memtable {
         }
         self.versions += 1;
         self.newest = self.newest.max(ts);
+        self.oldest = Some(self.oldest.map_or(ts, |t| t.min(ts)));
         Ok(())
     }
 

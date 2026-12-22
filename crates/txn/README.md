@@ -40,14 +40,24 @@ buckets' memory, and the `Replica` that puts it on a txlog group.
   `Replica` applies the storage records of the log, tells a leader's folder what to do, drops
   memory and purges the log once the files hold it. Past `memtable_max_bytes` commits fail `53200`;
   a key over 8 KiB or a value over 1 MiB fails `54000`.
+- **Over several groups** (decision OQ-65): `prepare` logs a group's part with its writes, locks and
+  moves, `resolve` applies the outcome, at a timestamp that may be below later commits of other keys.
+  Every node holds what is prepared with its locks, so it outlives its leader; readers at or above
+  its timestamp wait. The deciding group keeps outcomes others may ask for (`standing`,
+  `kept_outcomes`). `snapshot_at` takes another group's snapshot, or refuses one too old to check
+  (`40001`); `snapshot_keep` keeps versions and moves for those not seen yet. Who decides, and the
+  messages between groups, are not here yet.
 - **Waits are values:** an operation returns `Step::Wait(txn)`; `take_woken` lists who may retry.
 
-Not here: multi-group timestamp ordering and 2PC, SIREAD summarisation (coarser locks under
+Not here: multi-group timestamp ordering, SIREAD summarisation (coarser locks under
 pressure), advisory locks, large-transaction chunks, the `(bucket, epoch)` check at apply, the
-rebuild of a member behind the purge point. Known costs to measure before M3: a commit that deletes a hot row wakes
-everyone who waits for it; a serializable write checks every range SIREAD lock linearly.
+rebuild of a member behind the purge point. Known costs to measure before M3: a commit that deletes
+a hot row wakes everyone who waits for it; a serializable write checks every range SIREAD lock
+linearly.
 
 Design: [acid](../../docs/design/acid.md) §2.1, §4; [decisions](../../docs/decisions.md) OQ-16,
-OQ-44. Tests: `tests/hermitage.rs` (Hermitage's Postgres matrix), `tests/objects.rs`, `tests/rows.rs`, `tests/rules.rs`,
+OQ-44. Tests: `tests/hermitage.rs` (Hermitage's Postgres matrix), `tests/objects.rs`,
+`tests/rows.rs`, `tests/rules.rs`,
+`tests/prepared.rs`, `tests/snapshots.rs`, `tests/prepared_replica.rs` (several groups),
 `tests/simulation` (the simulator with a dependency-graph oracle), `tests/replicated.rs` (on the
 replicated log), `tests/storage` (three nodes folding into a faulty object store).

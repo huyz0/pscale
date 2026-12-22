@@ -6,7 +6,7 @@ use std::ops::Bound;
 use pscale_bucket::{At, MergeScan, is_gone};
 use pscale_fold::Replaced;
 use pscale_sst::KeyRange;
-use pscale_txn::View as Snapshot;
+use pscale_txn::{Branch, View as Snapshot, WaitPolicy};
 
 use super::node::*;
 use super::*;
@@ -26,6 +26,8 @@ pub struct Txn {
     /// The last write of each key; none deletes.
     pub writes: BTreeMap<u8, Option<u64>>,
     pub at: Option<Timestamp>,
+    /// Its name, if it prepared for a commit with other groups: `at` is theirs to say.
+    pub branch: Option<Branch>,
     /// How it ended; none if it never came to its commit.
     pub end: Option<Outcome>,
 }
@@ -207,6 +209,15 @@ impl Client {
             (id, e.view(id).expect("a new transaction"))
         };
         self.id = id;
+        let view = match self.snapshot_elsewhere(view, &o).await {
+            Ok(view) => view,
+            Err(Gone) => {
+                if let Some(e) = self.p.state().engine() {
+                    let _ = e.rollback(id);
+                }
+                return;
+            }
+        };
         let mut t = Txn {
             snapshot: view.ts(),
             read_committed,
@@ -214,9 +225,20 @@ impl Client {
             inserts: BTreeSet::new(),
             writes: BTreeMap::new(),
             at: None,
+            branch: None,
             end: None,
         };
         if self.statements(&mut t, read_only).await.is_ok() {
+            let spread = self.p.state().rest.is_some();
+            // One that wrote nothing may have locked something.
+            let prepares = spread && !read_only && self.rng.chance(0.5);
+            let k = key(self.rng.below(6) as u8);
+            let lock =
+                |e: &mut Engine, id| Ok(e.lock_object(id, &k, LockMode::Share)?.map(Memory::Has));
+            if prepares && (!t.writes.is_empty() || self.ask(lock).await.is_ok()) {
+                return self.commit_with_others(t, history).await;
+            }
+            let id = self.id;
             let c = self.p.state().commit(id);
             match c {
                 Ok(Commit::Done(_)) => t.end = Some(Outcome::Committed),
@@ -236,9 +258,67 @@ impl Client {
                 Ok(Commit::RolledBack) | Err(_) => {}
             }
         } else if let Some(e) = self.p.state().engine() {
-            let _ = e.rollback(id);
+            let _ = e.rollback(self.id);
         }
         history.lock().unwrap().push(t);
+    }
+
+    /// The view of a transaction that began in another group a while ago, or `view`.
+    async fn snapshot_elsewhere(
+        &mut self,
+        view: Snapshot,
+        o: &BeginOptions,
+    ) -> Result<Snapshot, Gone> {
+        let Some(rest) = self.p.state().rest.clone() else {
+            return Ok(view);
+        };
+        let ts = {
+            let known = &mut rest.lock().unwrap().snapshots;
+            known.push(view.ts());
+            let recent = known.len().min(150) as u64;
+            known[known.len() - 1 - self.rng.below(recent) as usize]
+        };
+        if o.isolation != Isolation::RepeatableRead || self.rng.chance(0.5) {
+            return Ok(view);
+        }
+        // Another transaction, whose snapshot this group has not seen.
+        let old = self.id;
+        {
+            let mut s = self.p.state();
+            let e = s.engine().ok_or(Gone)?;
+            e.rollback(old)?;
+            self.id = e.begin(*o);
+        }
+        for db in [db_of(0), db_of(3)] {
+            let give = |e: &mut Engine, id| match e.snapshot_at(id, db, ts) {
+                Ok(m) => Ok(Step::Done(m)),
+                Err(e) => Err(e),
+            };
+            if self.ask(give).await.is_err() {
+                rest.lock().unwrap().too_old += 1;
+                return Err(Gone);
+            }
+        }
+        rest.lock().unwrap().taken += 1;
+        let view = self.p.state().engine().ok_or(Gone)?.view(self.id)?;
+        assert_eq!(view.ts(), ts);
+        Ok(view)
+    }
+
+    async fn commit_with_others(mut self, mut t: Txn, history: History) {
+        t.branch = self.p.state().prepare(self.id, self.rng.chance(0.5));
+        let Some(b) = t.branch else {
+            history.lock().unwrap().push(t);
+            return;
+        };
+        t.end = Some(Outcome::Unknown);
+        let i = {
+            let mut h = history.lock().unwrap();
+            h.push(t);
+            h.len() - 1
+        };
+        let end = super::prepared::decided(&self.p, self.id, b, &mut self.rng).await;
+        history.lock().unwrap()[i].end = Some(end);
     }
 
     /// Writes one row and commits it; none if the node does not serve or refused.
@@ -296,6 +376,16 @@ impl Client {
                 e.view(self.id)?
             };
             let new = self.tag << 8 | n;
+            if self.p.state().rest.is_some() && !read_only && self.rng.chance(0.2) {
+                let mode = [LockMode::KeyShare, LockMode::Share][self.rng.below(2) as usize];
+                let key = key(k);
+                let lock = |e: &mut Engine, id| {
+                    let step = e.lock_row(id, &key, mode, WaitPolicy::Block)?;
+                    Ok(step.map(Memory::Has))
+                };
+                self.ask(lock).await?;
+                continue;
+            }
             match self.rng.below(14) {
                 0..5 => {
                     let v = self.read(view, k).await?;

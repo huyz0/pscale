@@ -5,7 +5,7 @@ machine's and provisional. Postgres is 17.12 (`scripts/pg17.sh`) on the same mac
 `scripts/gate.sh` printed "gate: ok", exit 0.
 
 - AC-120: `scripts/model-check.sh`: `Flush.cfg` 840,797 distinct states, `FlushFailover.cfg` 6,960,209, `FlushRestart.cfg` 171,123, `FlushReelect.cfg` 228,855, no error; each of the seventeen rules turned off violates its invariant.
-- AC-121: `a_freeze_cuts_at_its_index`, `reads_over_parts_equal_the_model` and `a_commit_below_the_cut_is_refused_even_after_its_part_is_gone`; on followers, `followers_rebuild_what_an_install_record_names` and the simulator, which compares every node with the history.
+- AC-121: `a_freeze_cuts_at_its_index`, `reads_over_parts_equal_the_model` and `a_commit_below_the_cut_goes_in_unless_its_key_has_a_newer_version`; on followers, `followers_rebuild_what_an_install_record_names` and the simulator, which compares every node with the history.
 - AC-122: `only_covered_and_unseen_parts_go`, `the_oldest_view_counts_open_and_pinned_ones`, `an_insert_waits_for_an_uncommitted_delete_but_not_for_a_locker`; a row lock in a READ ONLY transaction fails `25006`: `a_full_memory_fails_commits_until_it_is_folded`. The rules turned off: see below.
 - AC-123: `damage_and_another_buckets_manifest_are_refused`, `an_earlier_epochs_manifest_is_refused_whatever_its_seq`, `a_lower_epoch_or_term_neither_takes_nor_writes_it`, `an_edit_never_names_a_retired_object`, `a_lost_race_returns_the_winner`, `an_outcome_is_never_told_wrong`, `an_older_manifest_than_one_seen_is_refused`.
 - AC-124: `point_reads_and_scans_equal_the_history` (three databases in active and frozen parts, L0 and the run), `a_history_reads_the_same_from_memory_and_files_0` and `a_history_reads_the_same_from_memory_and_files_1` through the store.
