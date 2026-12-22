@@ -10,7 +10,7 @@
 //! ```
 
 use crate::codec::{Cursor, put_bytes, put_varint};
-use crate::entry::{KeyRange, MAX_KEY, RangeTombstone, cmp_entry};
+use crate::entry::{KeyRange, MAX_KEY, RangeTombstone, cmp_entry, cmp_key};
 use crate::error::{Error, Result};
 use crate::index::Handle;
 use crate::meta::MAX_TOMBSTONES;
@@ -262,7 +262,7 @@ impl<'a> SectionView<'a> {
         let (mut lo, mut hi) = (0, self.nfil);
         while lo < hi {
             let mid = (lo + hi) / 2;
-            if self.filter(mid)?.1 < key {
+            if cmp_key(self.filter(mid)?.1, key) == Ordering::Less {
                 lo = mid + 1;
             } else {
                 hi = mid;
@@ -272,7 +272,7 @@ impl<'a> SectionView<'a> {
             return Ok(None);
         }
         let (first, _, h) = self.filter(lo)?;
-        Ok((first <= key).then_some(h))
+        Ok((cmp_key(first, key) != Ordering::Greater).then_some(h))
     }
 
     /// The timestamp of the newest range tombstone covering `key` at or below `ts`.

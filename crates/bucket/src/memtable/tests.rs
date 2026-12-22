@@ -133,6 +133,24 @@ fn empty_and_inverted_ranges_yield_nothing() {
 }
 
 #[test]
+fn first_delete_from_passes_over_updates() {
+    let mut m = Memtable::new();
+    for (t, v) in [
+        (10, Some(&b"v"[..])),
+        (20, None),
+        (30, Some(b"w")),
+        (40, None),
+    ] {
+        m.apply(b"k", ts(t), v).unwrap();
+    }
+    assert_eq!(m.first_delete_from(b"k", ts(10)), Some(ts(20)));
+    assert_eq!(m.first_delete_from(b"k", ts(20)), Some(ts(20)));
+    assert_eq!(m.first_delete_from(b"k", ts(21)), Some(ts(40)));
+    assert_eq!(m.first_delete_from(b"k", ts(41)), None);
+    assert_eq!(m.first_delete_from(b"x", ts(0)), None);
+}
+
+#[test]
 fn first_after_names_the_first_unseen_change() {
     let mut m = Memtable::new();
     for t in [10, 20, 30] {

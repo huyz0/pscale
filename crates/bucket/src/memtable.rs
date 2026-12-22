@@ -166,6 +166,14 @@ impl Memtable {
         chain.get(i).map(|v| v.ts)
     }
 
+    /// The timestamp of the oldest delete of `key` at `ts` or later.
+    pub fn first_delete_from(&self, key: &[u8], ts: Timestamp) -> Option<Timestamp> {
+        let chain = self.keys.get(key)?;
+        let i = chain.partition_point(|v| v.ts < ts);
+        let gone = chain[i..].iter().find(|v| v.value.is_none())?;
+        Some(gone.ts)
+    }
+
     /// Every key in `[start, end)` that has a version, with the one visible at `ts`.
     pub fn scan_versions<'a>(
         &'a self,

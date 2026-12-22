@@ -133,8 +133,9 @@ impl WriteSet {
     }
 }
 
-/// A row given another key: the writes before the note, its old key and its new one.
-pub(crate) type Move = (usize, Box<[u8]>, Box<[u8]>);
+/// A row given another key, or none: deleted, before another row took its key. The writes before
+/// the note, its old key and its new one.
+pub(crate) type Move = (usize, Box<[u8]>, Option<Box<[u8]>>);
 
 #[derive(Debug)]
 pub(crate) struct Txn {
@@ -153,7 +154,7 @@ pub(crate) struct Txn {
     /// Its bytes counted in the engine's total.
     pub(crate) charged: usize,
     pub(crate) waiting: Option<(Box<[u8]>, LockMode)>,
-    /// Rows this transaction gave another key.
+    /// Rows this transaction gave another key, or took theirs from.
     pub(crate) moves: Vec<Move>,
 }
 

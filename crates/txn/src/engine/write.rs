@@ -34,21 +34,15 @@ impl Engine {
         // Its snapshot need not hold memory, so a newer version could go unseen ([`View`]).
         self.writable(id)?;
         let ts = self.snapshot(id)?;
-        if let Some(blocker) = self.locks.row_blocker(key, id, mode) {
-            return match policy {
-                WaitPolicy::NoWait => Err(self.fail(id, TxnError::LockNotAvailable)),
-                WaitPolicy::SkipLocked => Ok(Step::Done(RowLock::Skipped)),
-                WaitPolicy::Block => Ok(self.wait_for(id, key, mode, blocker)),
-            };
-        }
-        let txn = self.txns.get_mut(&id).expect("active");
-        let iso = txn.opts.isolation;
+        let txn = &self.txns[&id];
+        let newest = self.data.newest_held(key).filter(|v| v.ts > ts);
         let mut outcome = RowLock::Locked;
-        if let Some(newest) = self.data.newest_held(key)
-            && newest.ts > ts
+        if let Some(newest) = newest
             && txn.writes.get(key).is_none()
+            && (mode != LockMode::KeyShare || self.changed_after(key, ts, mode).is_some())
         {
-            if iso >= Isolation::RepeatableRead {
+            // Committed already: it fails whoever holds the row now, NOWAIT too.
+            if txn.opts.isolation >= Isolation::RepeatableRead {
                 return Err(self.fail(id, TxnError::SerializationFailure));
             }
             outcome = if newest.value.is_none() && !for_write {
@@ -60,6 +54,13 @@ impl Engine {
         if outcome == RowLock::Deleted {
             self.cancel_wait(id);
             return Ok(Step::Done(outcome));
+        }
+        if let Some(blocker) = self.locks.row_blocker(key, id, mode) {
+            return match policy {
+                WaitPolicy::NoWait => Err(self.fail(id, TxnError::LockNotAvailable)),
+                WaitPolicy::SkipLocked => Ok(Step::Done(RowLock::Skipped)),
+                WaitPolicy::Block => Ok(self.wait_for(id, key, mode, blocker)),
+            };
         }
         self.stop_waiting(id, key, mode);
         self.hold(id, key, mode)?;
@@ -176,7 +177,7 @@ impl Engine {
         let dropped = txn.writes.truncate(len);
         let kept = txn.moves.partition_point(|(at, _, _)| *at <= len);
         for (_, old, new) in txn.moves.drain(kept..) {
-            txn.lock_bytes -= super::row::move_bytes(&old, &new);
+            txn.lock_bytes -= super::row::move_bytes(&old, new.as_deref());
         }
         let locked: Vec<Box<[u8]>> = txn.locked.iter().cloned().collect();
         for key in &locked {

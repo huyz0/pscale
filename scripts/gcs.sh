@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs pscale-blob's real-endpoint GCS test (crates/blob/tests/endpoint.rs)
+# Runs pscale-blob's and pscale-store's real-endpoint GCS tests (crates/*/tests/endpoint.rs)
 # against scripts/gcs-emulator.py started here on loopback, then stops it.
 #
 #   scripts/gcs.sh                    start the emulator, run the test
@@ -14,8 +14,13 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-if [[ -n "${PSCALE_GCS_BUCKET:-}" ]]; then
+run_test() {
   cargo test -p pscale-blob --test endpoint gcs -- --nocapture
+  cargo test -p pscale-store --test endpoint gcs -- --nocapture
+}
+
+if [[ -n "${PSCALE_GCS_BUCKET:-}" ]]; then
+  run_test
   exit
 fi
 
@@ -31,4 +36,4 @@ done
 echo "gcs.sh: scripts/gcs-emulator.py on http://127.0.0.1:$port"
 PSCALE_GCS_BUCKET=pscale-blob PSCALE_GCS_BASE_URL="http://127.0.0.1:$port" \
   NO_PROXY="127.0.0.1,localhost" \
-  cargo test -p pscale-blob --test endpoint gcs -- --nocapture
+  run_test

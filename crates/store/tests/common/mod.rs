@@ -176,7 +176,7 @@ pub fn poll<T>(f: &mut Pinned<T>) -> Option<T> {
 /// Runs `f` on a single-threaded runtime: deterministic. One that waits for ever fails.
 pub fn run<F: Future>(f: F) -> F::Output {
     tokio::runtime::Builder::new_current_thread()
-        .enable_time()
+        .enable_all()
         .build()
         .unwrap()
         .block_on(async { tokio::time::timeout(Duration::from_secs(60), f).await })

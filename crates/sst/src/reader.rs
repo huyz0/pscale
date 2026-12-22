@@ -7,7 +7,7 @@ use crate::block::{Block, Point};
 use crate::bound::db_of;
 use crate::crypt::{Keyring, SectionKind};
 use crate::decode::{database_decoder, raw, region_decoder, section_decoder};
-use crate::entry::{KeyRange, Kind, MAX_KEY, MAX_VALUE};
+use crate::entry::{KeyRange, Kind, MAX_KEY, MAX_VALUE, cmp_key};
 use crate::error::{Error, Result};
 use crate::index::{Handle, PartitionView};
 use crate::meta::{self, DbRow, FOOTER_LEN, MAX_TOP_INDEX, OPEN_SUFFIX, SstMeta};
@@ -16,6 +16,7 @@ use crate::ribbon::{self, Filter};
 use crate::section::SectionView;
 use crate::source::Sections;
 use bytes::Bytes;
+use std::cmp::Ordering;
 
 /// The largest data block payload a reader accepts: one maximal entry.
 pub const MAX_BLOCK: usize = MAX_VALUE + MAX_KEY + 64 * 1024;
@@ -224,7 +225,7 @@ impl<'m> Sst<'m> {
             return Ok(None);
         }
         let (min, max) = sec.key_range()?;
-        if key < min || key > max {
+        if cmp_key(key, min) == Ordering::Less || cmp_key(key, max) == Ordering::Greater {
             return Ok(None);
         }
         let Some(fh) = sec.find_filter(key)? else {
@@ -275,7 +276,7 @@ impl<'m> Sst<'m> {
         let page = self
             .page(src, row, handle, SectionKind::Block, MAX_BLOCK)
             .await?;
-        match Block::parse(page.as_ref())?.find(key, ts)? {
+        match Block::open(page.as_ref())?.find(key, ts)? {
             Point::At { ts, kind, value } => {
                 let value = (kind == Kind::Put).then(|| Bytes::copy_from_slice(value));
                 Ok(Some((ts, value)))
