@@ -87,14 +87,14 @@ impl Logged {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Unfolded {
     freeze: u64,
-    /// The log index of the part's oldest commit.
+    /// The lowest log index one of its commits is in.
     first: u64,
 }
 
 /// One bucket's state in the log.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Ledger {
-    /// The oldest commit since the last freeze.
+    /// The lowest log index of the commits applied since the last freeze.
     active: Option<u64>,
     unfolded: VecDeque<Unfolded>,
     claims: VecDeque<Claim>,
@@ -107,9 +107,10 @@ impl Ledger {
         Self::default()
     }
 
-    /// The entry at `index` holds a commit to the bucket.
+    /// The entry at `index` holds the writes of a commit to the bucket. A prepared transaction's
+    /// come when its outcome is applied, and are in its prepare: indexes do not grow then.
     pub fn commit(&mut self, index: u64) {
-        self.active.get_or_insert(index);
+        self.active = Some(self.active.map_or(index, |first| first.min(index)));
     }
 
     /// The log goes on in `term`: its leader may fold again what is unsettled. Told of every
@@ -176,9 +177,9 @@ impl Ledger {
 
     /// The lowest index the bucket needs the log from; none if it needs no entry of it.
     pub fn holds(&self) -> Option<u64> {
-        let commits = self.unfolded.front().map(|u| u.first).or(self.active);
+        let commits = self.unfolded.iter().map(|u| u.first).chain(self.active);
         let claims = self.claims.front().map(|c| c.index);
-        [commits, claims].into_iter().flatten().min()
+        commits.chain(claims).min()
     }
 }
 
@@ -226,6 +227,26 @@ mod tests {
         // An older leader's record, repeated, takes nothing back.
         l.installed(&installed(9, 9));
         assert_eq!((l.holds(), l.folded()), (None, 13));
+    }
+
+    #[test]
+    fn an_outcome_holds_the_log_from_its_prepare() {
+        let mut l = Ledger::new();
+        l.commit(5);
+        // Prepared at 3, before what is already here.
+        l.commit(3);
+        assert_eq!(l.holds(), Some(3));
+        l.freeze(6, 1, 60);
+        // Prepared at 2: the later part holds the log from further back than the earlier.
+        l.commit(8);
+        l.commit(2);
+        assert_eq!(l.holds(), Some(2));
+        l.freeze(9, 1, 90);
+        assert_eq!(l.holds(), Some(2));
+        l.installed(&installed(6, 6));
+        assert_eq!(l.holds(), Some(2), "its own part is not folded");
+        l.installed(&installed(9, 9));
+        assert_eq!(l.holds(), None);
     }
 
     #[test]
