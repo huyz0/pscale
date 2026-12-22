@@ -16,6 +16,11 @@ pub struct Others {
     asking: BTreeSet<Branch>,
     /// The log index of each outcome here.
     logged: BTreeMap<Branch, Index>,
+    /// Snapshots taken before, which transactions bring from elsewhere: each may be new to this
+    /// group. How many it took, and how many were too old.
+    pub snapshots: Vec<Timestamp>,
+    pub taken: u64,
+    pub too_old: u64,
 }
 
 pub type Rest = Arc<Mutex<Others>>;

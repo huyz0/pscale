@@ -1,6 +1,7 @@
 //! Row operations of `INSERT`, `UPDATE` and `DELETE`: the unique insert, and finding what
 //! became of a row since the statement's view.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
@@ -43,14 +44,16 @@ pub enum Current {
 
 type MovedAt = (Box<[u8]>, Timestamp);
 
-/// Rows whose keys commits changed: to another primary key, the same one, or none where another row took it, until no open
-/// transaction has an older snapshot.
+/// Rows whose keys commits changed: to another primary key, the same one, or none where another
+/// row took it, until no open transaction has an older snapshot.
 #[derive(Debug, Default)]
 pub(super) struct Moves {
     /// By old key and commit.
     to: BTreeMap<MovedAt, Option<Box<[u8]>>>,
     order: VecDeque<(Timestamp, Box<[u8]>)>,
     bytes: usize,
+    /// Of commits up to here, moves may be missing.
+    forgotten: Timestamp,
 }
 
 impl Moves {
@@ -79,9 +82,25 @@ impl Moves {
         self.to.insert((old, ts), new);
     }
 
+    /// Moves of commits up to `ts` may be missing.
+    pub(super) fn forget(&mut self, ts: Timestamp) {
+        self.forgotten = self.forgotten.max(ts);
+    }
+
+    /// The oldest snapshot whose later moves are all here.
+    pub(super) fn known_from(&self) -> Timestamp {
+        self.forgotten
+    }
+
+    /// Forgets all.
+    pub(super) fn clear(&mut self) {
+        self.prune(Timestamp::MAX);
+    }
+
     /// Forgets the moves at or below `ts`: every open snapshot saw them.
     fn prune(&mut self, ts: Timestamp) {
-        while let Some((_, old)) = self.order.pop_front_if(|(at, _)| *at <= ts) {
+        while let Some((at, old)) = self.order.pop_front_if(|(at, _)| *at <= ts) {
+            self.forget(at);
             // One move per key and commit: `record_moves` sees to it.
             let first = self
                 .to
@@ -170,7 +189,7 @@ impl Engine {
         mode: LockMode,
     ) -> Result<Step<Current>, TxnError> {
         self.writable(id)?;
-        let mut at: Box<[u8]> = Box::from(key);
+        let mut at = Cow::Borrowed(key);
         let mut seen = view.ts;
         let mut changed = false;
         loop {
@@ -195,10 +214,10 @@ impl Engine {
                 break;
             };
             // The move's own commit wrote the new key last: what follows is later.
-            let to = match self.moves.to.get(&(at.clone(), next)) {
+            let to = match self.moves.to.get(&(Box::from(&*at), next)) {
                 Some(to) => to.clone(),
                 None if self.is_deleted(&at, next) => None,
-                None => Some(at.clone()),
+                None => Some(Box::from(&*at)),
             };
             // A waiter is told so sooner than by Postgres, which goes on waiting for later
             // holders (FR-X1).
@@ -214,12 +233,12 @@ impl Engine {
                 self.cancel_wait(id);
                 return Ok(Step::Done(Current::Deleted));
             };
-            (changed, seen, at) = (true, next, to);
+            (changed, seen, at) = (true, next, Cow::Owned(to.into_vec()));
         }
         self.stop_waiting(id, &at, mode);
         self.hold(id, &at, mode)?;
         Ok(Step::Done(if changed {
-            Current::Changed(at)
+            Current::Changed(at.into())
         } else {
             Current::Same
         }))
@@ -306,7 +325,8 @@ impl Engine {
         if self.moves.order.is_empty() {
             return;
         }
-        let oldest = self.oldest_view().unwrap_or(Timestamp::MAX);
-        self.moves.prune(oldest);
+        let oldest = self.oldest_view().into_iter();
+        let oldest = oldest.chain(self.moves_kept_from()).min();
+        self.moves.prune(oldest.unwrap_or(Timestamp::MAX));
     }
 }

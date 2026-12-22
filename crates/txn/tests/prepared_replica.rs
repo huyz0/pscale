@@ -23,7 +23,7 @@ fn prepare(t: &mut Three, l: usize, id: TxnId) -> Result<Branch, TxnError> {
         others: vec![far(branch)],
     };
     let (n, h) = (&mut t.nodes[l], &mut t.hosts[l]);
-    assert_eq!(t.reps[l].prepare(id, parts, n, h)?, true);
+    assert!(t.reps[l].prepare(id, parts, n, h)?);
     Ok(branch)
 }
 

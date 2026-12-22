@@ -201,18 +201,18 @@ impl Engine {
     }
 
     fn end(&mut self, id: TxnId, commit_ts: Option<Timestamp>) -> Result<(), RecordError> {
-        let mut txn = self.remove(id).expect("in doubt");
+        let txn = self.remove(id).expect("in doubt");
         let Some(ts) = commit_ts else {
             self.give_up(id, &txn);
             return Ok(());
         };
-        let State::Prepared(p, index) = std::mem::replace(&mut txn.state, State::Failed) else {
+        let State::Prepared(p, index) = txn.state else {
             return Err(RecordError::NoPrepare);
         };
         // The writes are in the prepare: a bucket needs the log from there until it is folded.
         self.logged(index);
         let moves = p.moves.into_iter().map(|(old, new)| (0, old, new));
-        self.finish(id, &txn, &p.writes, moves.collect(), ts)
+        self.finish(id, &txn.locked, &p.writes, moves.collect(), ts)
             .map_err(RecordError::OutOfOrder)
     }
 

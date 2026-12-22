@@ -128,3 +128,54 @@ fn a_group_that_starts_again_with_a_lagging_clock_stays_above_what_it_let_go() {
     assert!(Some(after) > newest);
     check_leader(&mut w, 2);
 }
+
+/// AC-18.
+#[test]
+fn a_leader_started_from_the_rest_of_the_log_refuses_a_snapshot_it_cannot_check() {
+    let mut w = World::keeping(3, Duration::from_secs(3_600));
+    for tag in 1..300 {
+        put(&mut w, BUSY.1, tag);
+    }
+    let all = &versions(&w)[&BUSY.1];
+    let (early, newest) = (all[100].0, all.last().unwrap().0);
+    let give = |w: &mut World, ts: Timestamp, read_only: bool| {
+        let l = w.leader();
+        let p = w.process(l);
+        w.block_on(async move {
+            let mut o = BeginOptions::new(Isolation::RepeatableRead);
+            o.read_only = read_only;
+            let id = p.state().engine().unwrap().begin(o);
+            loop {
+                let r = p.state().engine().unwrap().snapshot_at(id, 10, ts);
+                match r {
+                    Ok(Memory::Below(b)) => p.load(b.bucket).await.unwrap(),
+                    r => {
+                        p.state().engine().unwrap().rollback(id).unwrap();
+                        return r.map(|_| ());
+                    }
+                }
+            }
+        })
+    };
+    // It keeps for an hour what a snapshot may need.
+    assert_eq!(give(&mut w, early, false), Ok(()));
+    // Until every commit is folded and out of the log.
+    for _ in 0..5_000 {
+        w.step();
+    }
+    let last = {
+        let log = w.truth.lock().unwrap();
+        let commits = log.iter().filter(|(_, (db, _))| *db != 0);
+        commits.map(|(at, _)| at.0).max().unwrap()
+    };
+    let firsts: Vec<Index> = logs(&w).iter().map(|l| l.0).collect();
+    assert!(
+        firsts.iter().all(|f| *f > last),
+        "{firsts:?}, to be past {last}"
+    );
+    restart(&mut w);
+    // The files hold every version, and memory cannot say who changed what since.
+    assert_eq!(give(&mut w, early, true), Ok(()));
+    assert_eq!(give(&mut w, early, false), Err(TxnError::SnapshotTooOld));
+    assert_eq!(give(&mut w, newest, false), Ok(()));
+}

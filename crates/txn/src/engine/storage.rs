@@ -103,7 +103,12 @@ impl Engine {
     /// Lets go of the memory the files cover, a leader's as far as its open snapshots allow.
     pub(crate) fn trim(&mut self, leading: bool) {
         if self.data.all().iter().any(|b| !b.parts.frozen().is_empty()) {
-            let held = leading.then(|| self.oldest_held());
+            let held = || {
+                self.oldest_held()
+                    .into_iter()
+                    .chain(self.versions_kept_from())
+            };
+            let held = leading.then(|| held().min());
             self.data.trim(held);
         }
     }
@@ -162,7 +167,14 @@ impl Engine {
         let coming = self.doubt_from().into_iter();
         let coming = coming.chain(b.parts.oldest_after(folded));
         let oldest = self.oldest_view().into_iter();
-        let oldest = oldest.chain(coming.map(Timestamp::prev)).min();
+        let oldest = oldest.chain(coming.map(Timestamp::prev));
+        let oldest = oldest.chain(self.kept_from()).min();
+        let through = b.files().map_or(0, |f| f.manifest().folded_through);
+        let horizon = oldest.unwrap_or(Timestamp::MAX);
+        let horizon = horizon.min(Timestamp::from_u64(through));
+        let log_from = self.data.log_from.unwrap_or(0);
+        let b = self.data.bucket_mut(bucket)?;
+        b.horizon = b.horizon.max(horizon);
         // Nor does it hear of a claim it cannot tell to be over: settled, it is folded by nobody.
         let first = b.parked.map_or(u64::MAX, |(first, _)| first);
         let claims = b.ledger.claims().take_while(|c| c.index < first);
@@ -170,7 +182,7 @@ impl Engine {
             frozen: b.whole().to_vec(),
             claims: claims.cloned().collect(),
             folded: b.ledger.folded(),
-            known: b.ledger.known(self.data.log_from.unwrap_or(0)),
+            known: b.ledger.known(log_from),
             oldest,
             now,
         })

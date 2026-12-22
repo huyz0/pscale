@@ -2,8 +2,8 @@
 
 use std::fmt;
 
-/// Why an operation failed. Every variant but [`TxnError::NoSuchTxn`] and
-/// [`TxnError::NoSuchSavepoint`] leaves the transaction failed until
+/// Why an operation failed. Every variant but [`TxnError::NoSuchTxn`],
+/// [`TxnError::NoSuchSavepoint`] and [`TxnError::SnapshotTooOld`] leaves the transaction failed until
 /// `ROLLBACK`, or until `ROLLBACK TO` a savepoint taken before the error, as
 /// in Postgres.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -13,6 +13,9 @@ pub enum TxnError {
     SerializationFailure,
     /// `40001`: the row to change was deleted since the transaction's snapshot.
     ConcurrentDelete,
+    /// `40001`: a snapshot of another group is older than what this one can still check. Nothing
+    /// changed: a READ COMMITTED statement that did nothing yet may take a newer one.
+    SnapshotTooOld,
     /// `40P01`: this waiter closed a cycle of lock waits.
     Deadlock,
     /// `55P03`: `NOWAIT` met a conflicting lock.
@@ -44,7 +47,9 @@ impl TxnError {
     /// The Postgres SQLSTATE.
     pub fn sqlstate(self) -> &'static str {
         match self {
-            TxnError::SerializationFailure | TxnError::ConcurrentDelete => "40001",
+            TxnError::SerializationFailure
+            | TxnError::ConcurrentDelete
+            | TxnError::SnapshotTooOld => "40001",
             TxnError::Deadlock => "40P01",
             TxnError::LockNotAvailable => "55P03",
             TxnError::WriteSetTooLarge => "54000",
@@ -67,6 +72,7 @@ impl TxnError {
         match self {
             TxnError::SerializationFailure => "could not serialize access",
             TxnError::ConcurrentDelete => "could not serialize access due to concurrent delete",
+            TxnError::SnapshotTooOld => "could not serialize access: snapshot too old",
             TxnError::Deadlock => "deadlock detected",
             TxnError::LockNotAvailable => "could not obtain lock on row",
             TxnError::WriteSetTooLarge => "transaction write set exceeds max_write_bytes",

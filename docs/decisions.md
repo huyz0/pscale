@@ -2465,7 +2465,7 @@ answered once every prepare is durable) and replaces its recovery rules with sim
   the same when the first write moves the coordinator.
 - **The log is held** from a prepare until its outcome is applied and what it wrote is folded, and in K
   from the outcome until every other group has logged its own. An outcome names the oldest one K still
-  keeps, so followers forget the rest. No compaction horizon reaches a prepare or an outcome not folded.
+  keeps or may have on its way, so followers forget the rest. No compaction horizon reaches a prepare or an outcome not folded.
 - **Outcomes are logged under database 0,** as storage records are: they hold no user data, and a key
   revoked after the prepares must not leave them in doubt.
 - **"Aborted" is told only when final:** K never prepared, or its abort is durable. If the
@@ -2487,9 +2487,10 @@ answered once every prepare is durable) and replaces its recovery rules with sim
   which keeps only what known snapshots need. Each bucket knows the lowest snapshot it can still
   check: the highest of the newest version dropped from memory (`folded_through` after a restart), the
   newest moved row forgotten (for a new leader, everything it replayed: moves of one-group commits are not in
-  the log), and the horizon of any compaction installed or running. A snapshot is held against that at its
-  first touch of each bucket, and from then on the bucket keeps what it needs; until the bucket's manifest is
-  loaded it waits. One below is refused with `40001` (FR-X2). A READ COMMITTED statement refused so before it
+  the log), and the horizon of any compaction installed or running. A transaction gives a
+  group its snapshot before it reads a database there, and the group holds it against every bucket of that
+  database, once their manifests are loaded; from then on all of them keep what it needs. A READ ONLY
+  transaction looks for no conflicts, so only the horizon counts for it. One below is refused with `40001` (FR-X2). A READ COMMITTED statement refused so before it
   wrote or sent anything is run again at a fresh snapshot; one that had fails. A spread database's groups try to keep versions, moved rows and
   the horizon for `snapshot_keep` (60 s), but let go earlier rather than refuse a commit for memory.
 - **Real-time order by commit wait, not read restarts.** Timestamps start from the clock's latest time; a

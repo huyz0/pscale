@@ -1,5 +1,7 @@
 //! `COMMIT` in one group: one record, applied once it is durable.
 
+use std::collections::BTreeSet;
+
 use pscale_bucket::ApplyError;
 use pscale_clock::Timestamp;
 
@@ -17,14 +19,14 @@ impl Engine {
         let commit_ts = self.hlc.now(&Now(self.now));
         // A doomed pivot is not ours: dooming another never fails this commit.
         let _ = self.ssi.commit(id, commit_ts);
-        if self.txns[&id].writes.is_empty() {
+        let writes = self.take_writes(id);
+        if writes.is_empty() {
             self.release_all(id);
             self.remove(id);
             self.ssi.cleanup();
             self.prune_moves();
             return Ok(Commit::Done(commit_ts));
         }
-        let writes = self.take_writes(id);
         let record = CommitRecord {
             txn: id,
             commit_ts,
@@ -38,6 +40,7 @@ impl Engine {
 
     /// Whether `id` may go to the log: false if it had failed, and is rolled back now. It is too
     /// on an error.
+    #[inline]
     pub(super) fn may_commit(&mut self, id: TxnId) -> Result<bool, TxnError> {
         match self.txns.get(&id).map(|t| &t.state) {
             Some(State::Active) => {}
@@ -61,6 +64,7 @@ impl Engine {
 
     /// The writes of `id`, for its record. Their keys stay pending until its outcome: readers at
     /// or above its timestamp wait.
+    #[inline]
     pub(super) fn take_writes(&mut self, id: TxnId) -> Vec<Write> {
         let txn = self.txns.get_mut(&id).expect("active");
         let writes = std::mem::take(&mut txn.writes).into_writes();
@@ -78,22 +82,22 @@ impl Engine {
         if !matches!(committing, Some(State::Committing(_))) {
             return;
         }
-        let mut txn = self.remove(id).expect("just seen");
-        let State::Committing(record) = std::mem::replace(&mut txn.state, State::Failed) else {
+        let txn = self.remove(id).expect("just seen");
+        let State::Committing(record) = txn.state else {
             unreachable!("it is committing")
         };
-        let moves = std::mem::take(&mut txn.moves);
-        self.finish(id, &txn, &record.writes, moves, record.commit_ts)
+        self.finish(id, &txn.locked, &record.writes, txn.moves, record.commit_ts)
             .expect("one leader issues increasing commit timestamps");
         self.ssi.cleanup();
     }
 
-    /// `txn`, taken out of the open ones, committed at `ts`: applies its writes, releases its
-    /// locks and wakes who waited.
+    /// `id`, taken out of the open ones, committed at `ts`: applies its writes, releases the keys
+    /// it `locked` and wakes who waited.
+    #[inline]
     pub(super) fn finish(
         &mut self,
         id: TxnId,
-        txn: &Txn,
+        locked: &BTreeSet<Box<[u8]>>,
         writes: &[Write],
         moves: Vec<Move>,
         ts: Timestamp,
@@ -103,7 +107,7 @@ impl Engine {
             self.unpend(key, id);
         }
         self.record_moves(moves, ts);
-        for key in &txn.locked {
+        for key in locked {
             if !self.locks.release(key, id, None, &mut self.woken) {
                 continue;
             }

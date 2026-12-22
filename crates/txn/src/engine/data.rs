@@ -132,6 +132,12 @@ pub(super) struct Bucket {
     /// The first and last log index of a commit skipped since its database is revoked, until the
     /// files hold them: this node lacks data only the log has.
     pub(super) parked: Option<(u64, u64)>,
+    /// The newest version memory let go: conflicts with older ones than it are not seen here.
+    dropped: Timestamp,
+    /// Its files were known once.
+    met: bool,
+    /// The highest horizon a compaction of this leader's may have.
+    pub(super) horizon: Timestamp,
 }
 
 impl Bucket {
@@ -171,6 +177,18 @@ impl Bucket {
 
     pub(super) fn is_unknown(&self) -> bool {
         matches!(self.below, Below::Unknown)
+    }
+
+    /// The oldest snapshot that memory finds every later version for, if it `looks` for them, and
+    /// that the files are whole for.
+    pub(super) fn whole_from(&self, looks: bool) -> Timestamp {
+        let files = self.files().map_or(0, |f| f.manifest().gc_horizon);
+        let files = self.horizon.max(Timestamp::from_u64(files));
+        if looks {
+            files.max(self.dropped)
+        } else {
+            files
+        }
     }
 
     /// The files known, if any.
@@ -215,6 +233,9 @@ impl Data {
             ledger: Ledger::new(),
             since: SimTime::ZERO,
             parked: None,
+            dropped: Timestamp::ZERO,
+            met: false,
+            horizon: Timestamp::ZERO,
         };
         Self {
             list: layout.0.iter().map(bucket).collect(),
@@ -332,6 +353,15 @@ impl Data {
         &self.list[first..=last.max(first)]
     }
 
+    /// The buckets of database `db`.
+    pub(super) fn of_db(&self, db: u64) -> &[Bucket] {
+        let end = db.checked_add(1).map(u64::to_be_bytes);
+        let end = end
+            .as_ref()
+            .map_or(Bound::Unbounded, |e| Bound::Excluded(&e[..]));
+        self.over(Bound::Included(&db.to_be_bytes()), end)
+    }
+
     /// Whether a range meets one bucket only.
     pub(super) fn is_one(&self, start: Bound<&[u8]>, end: Bound<&[u8]>) -> bool {
         self.over(start, end).len() == 1
@@ -361,7 +391,14 @@ impl Data {
 
     /// Reads of `bucket` go to `files` from now on.
     pub(super) fn show(&mut self, bucket: u64, files: Option<Arc<Files>>) {
+        let whole = self.log_from.is_none_or(|first| first <= 1);
         if let Some(b) = self.bucket_mut(bucket) {
+            if let Some(f) = files.as_ref().filter(|_| !whole && !b.met) {
+                // What the log let go before this node started is in files only.
+                let through = Timestamp::from_u64(f.manifest().folded_through);
+                b.dropped = b.dropped.max(through);
+            }
+            b.met = true;
             b.below = Below::Known(files);
         }
     }
@@ -388,6 +425,8 @@ impl Data {
                 None => (b.ledger.folded(), None),
             };
             let gone = b.parts.take_covered(through, pinned);
+            let newest = gone.iter().map(|f| f.table().newest()).max();
+            b.dropped = b.dropped.max(newest.unwrap_or_default());
             self.bytes -= gone.iter().map(|f| f.table().bytes()).sum::<usize>();
             self.gone.extend(gone);
         }

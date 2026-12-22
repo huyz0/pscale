@@ -83,7 +83,7 @@ none. Decision OQ-65 has the protocol and its reasons; [ACID](../../../design/ac
   files keep, fails with `40001`, never with a lost update or a stale read. One younger than
   `snapshot_keep` fails for this only after a leader change or when the group is at half of
   `memtable_max_bytes` (versions) or of `max_memory_bytes` (moved rows); commits at either cap are not
-  refused for the sake of `snapshot_keep`. A second bucket of a group whose first accepted the snapshot
+  refused for the sake of `snapshot_keep`. A second database of a group whose first accepted the snapshot
   checks it too, and so does a leader restarted from a purged log or with a compaction running. A READ
   COMMITTED statement refused before it wrote or sent anything is retried at a fresh snapshot and
   succeeds; one that had written fails with `40001`.

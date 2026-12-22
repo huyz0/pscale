@@ -406,6 +406,7 @@ fn sweep_spread(seeds: std::ops::Range<u64>) {
     let n = seeds.end - seeds.start;
     let all = sweep(seeds, World::spread);
     assert!(all.outcomes > 20 * n, "few prepared: {all:?}");
+    assert!(all.taken > 5 * n && all.too_old > n, "{all:?}");
 }
 
 macro_rules! sweeps {

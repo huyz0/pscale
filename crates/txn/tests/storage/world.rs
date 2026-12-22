@@ -68,6 +68,9 @@ pub struct Counts {
     pub purges: u64,
     /// Outcomes of transactions over several groups.
     pub outcomes: u64,
+    /// Snapshots of other groups taken here, and refused.
+    pub taken: u64,
+    pub too_old: u64,
 }
 
 impl std::ops::AddAssign for Counts {
@@ -81,6 +84,8 @@ impl std::ops::AddAssign for Counts {
         self.compactions += o.compactions;
         self.purges += o.purges;
         self.outcomes += o.outcomes;
+        self.taken += o.taken;
+        self.too_old += o.too_old;
     }
 }
 
@@ -106,19 +111,22 @@ pub struct World {
 
 impl World {
     pub fn new(seed: u64) -> Self {
-        Self::with(seed, None)
+        Self::with(seed, None, Duration::ZERO)
     }
 
     /// Some transactions prepare for a commit with other groups.
     pub fn spread(seed: u64) -> Self {
-        let mut w = Self::with(seed, Some(Rest::default()));
+        // Half of them keep things for snapshots they have not seen.
+        let keep = Duration::from_millis(500 * (1 - seed % 2));
+        let mut w = Self::with(seed, Some(Rest::default()), keep);
         w.serializable = false;
         w
     }
 
-    fn with(seed: u64, rest: Option<Rest>) -> Self {
+    fn with(seed: u64, rest: Option<Rest>, keep: Duration) -> Self {
         let mut rng = Entropy::new(seed);
-        let cell = Cell::new(rng.next_u64());
+        let mut cell = Cell::new(rng.next_u64());
+        cell.txn.snapshot_keep = keep;
         let truth = Truth::default();
         let machines = (1..=3)
             .map(|id| Machine {
@@ -162,7 +170,12 @@ impl World {
 
     /// Without faults or clients.
     pub fn quiet(seed: u64) -> Self {
-        let mut w = Self::new(seed);
+        Self::keeping(seed, Duration::ZERO)
+    }
+
+    /// The same, with `txn.snapshot_keep`.
+    pub fn keeping(seed: u64, keep: Duration) -> Self {
+        let mut w = Self::with(seed, None, keep);
         w.chaos = false;
         w.cell.calm();
         w
@@ -193,6 +206,10 @@ impl World {
                     purged = purged.max(i.purge);
                 }
             }
+        }
+        if let Some(rest) = &self.rest {
+            let rest = rest.lock().unwrap();
+            (c.taken, c.too_old) = (rest.taken, rest.too_old);
         }
         let terms = |m: &Machine| Some(m.p.state().node.as_ref()?.raft(G)?.term());
         c.leaders = self.machines.iter().filter_map(terms).max().unwrap_or(0);

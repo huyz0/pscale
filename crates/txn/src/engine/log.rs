@@ -44,7 +44,7 @@ impl Engine {
         self.insert_waits.clear();
         self.pins.clear();
         self.woken.clear();
-        self.moves = super::row::Moves::default();
+        self.moves.clear();
         unknown
     }
 }

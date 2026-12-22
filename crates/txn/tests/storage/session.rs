@@ -209,6 +209,15 @@ impl Client {
             (id, e.view(id).expect("a new transaction"))
         };
         self.id = id;
+        let view = match self.snapshot_elsewhere(view, &o).await {
+            Ok(view) => view,
+            Err(Gone) => {
+                if let Some(e) = self.p.state().engine() {
+                    let _ = e.rollback(id);
+                }
+                return;
+            }
+        };
         let mut t = Txn {
             snapshot: view.ts(),
             read_committed,
@@ -224,6 +233,7 @@ impl Client {
             if spread && !t.writes.is_empty() && self.rng.chance(0.5) {
                 return self.commit_with_others(t, history).await;
             }
+            let id = self.id;
             let c = self.p.state().commit(id);
             match c {
                 Ok(Commit::Done(_)) => t.end = Some(Outcome::Committed),
@@ -243,9 +253,51 @@ impl Client {
                 Ok(Commit::RolledBack) | Err(_) => {}
             }
         } else if let Some(e) = self.p.state().engine() {
-            let _ = e.rollback(id);
+            let _ = e.rollback(self.id);
         }
         history.lock().unwrap().push(t);
+    }
+
+    /// The view of a transaction that began in another group a while ago, or `view`.
+    async fn snapshot_elsewhere(
+        &mut self,
+        view: Snapshot,
+        o: &BeginOptions,
+    ) -> Result<Snapshot, Gone> {
+        let Some(rest) = self.p.state().rest.clone() else {
+            return Ok(view);
+        };
+        let ts = {
+            let known = &mut rest.lock().unwrap().snapshots;
+            known.push(view.ts());
+            let recent = known.len().min(150) as u64;
+            known[known.len() - 1 - self.rng.below(recent) as usize]
+        };
+        if o.isolation != Isolation::RepeatableRead || self.rng.chance(0.5) {
+            return Ok(view);
+        }
+        // Another transaction, whose snapshot this group has not seen.
+        let old = self.id;
+        {
+            let mut s = self.p.state();
+            let e = s.engine().ok_or(Gone)?;
+            e.rollback(old)?;
+            self.id = e.begin(*o);
+        }
+        for db in [db_of(0), db_of(3)] {
+            let give = |e: &mut Engine, id| match e.snapshot_at(id, db, ts) {
+                Ok(m) => Ok(Step::Done(m)),
+                Err(e) => Err(e),
+            };
+            if self.ask(give).await.is_err() {
+                rest.lock().unwrap().too_old += 1;
+                return Err(Gone);
+            }
+        }
+        rest.lock().unwrap().taken += 1;
+        let view = self.p.state().engine().ok_or(Gone)?.view(self.id)?;
+        assert_eq!(view.ts(), ts);
+        Ok(view)
     }
 
     async fn commit_with_others(mut self, mut t: Txn, history: History) {

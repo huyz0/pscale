@@ -32,6 +32,10 @@ pub struct Settings {
     pub fold_bytes: usize,
     /// `storage.fold_age`: and once its oldest commit is this old.
     pub fold_age: std::time::Duration,
+    /// `txn.snapshot_keep`: how long versions, moved rows and compaction horizons are kept for
+    /// snapshots of other groups that this one has not seen yet (decision OQ-65), while memory
+    /// allows. Zero in a group that no transaction of another reaches.
+    pub snapshot_keep: std::time::Duration,
 }
 
 impl Default for Settings {
@@ -44,6 +48,7 @@ impl Default for Settings {
             memtable_max_bytes: 256 << 20,
             fold_bytes: 64 << 20,
             fold_age: std::time::Duration::from_secs(15 * 60),
+            snapshot_keep: std::time::Duration::ZERO,
         }
     }
 }
@@ -83,6 +88,7 @@ mod read;
 mod row;
 mod scan;
 mod shared;
+mod snapshot;
 mod storage;
 mod view;
 mod wait;
@@ -203,6 +209,8 @@ impl Engine {
         ts: Timestamp,
         value: Option<&[u8]>,
     ) -> Result<(), ApplyError> {
+        // The record of a one-group commit does not say which rows moved.
+        self.moves.forget(ts);
         match self.apply(key, ts, value) {
             Err(ApplyError::OutOfOrder { ts, newest }) if ts == newest => Ok(()),
             r => r,
