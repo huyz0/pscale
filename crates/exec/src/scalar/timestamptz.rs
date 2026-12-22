@@ -193,7 +193,9 @@ fn add_months(local: i64, months: i32) -> Option<i64> {
 /// `local` moved by days; `None` out of range. `first` is the earliest
 /// Julian day.
 fn add_days(local: i64, days: i32, first: i64) -> Option<i64> {
-    let to = local.checked_add(i64::from(days).checked_mul(USECS_PER_DAY)?)?;
+    // The days alone may be more than an `i64` of microseconds holds.
+    let to = i128::from(local) + i128::from(days) * i128::from(USECS_PER_DAY);
+    let to = i64::try_from(to).ok()?;
     (to >= (first - datetime::EPOCH_JD) * USECS_PER_DAY).then_some(to)
 }
 
