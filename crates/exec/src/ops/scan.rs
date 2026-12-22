@@ -206,6 +206,13 @@ impl Operator for Scan {
             .filter(|(_, w)| **w)
             .for_each(|(c, _)| reset(c));
         let mut n = 0;
+        if let Rows::Cursor(c) = &mut self.rows {
+            let (got, end) = decoder.rows(c.as_mut(), &mut self.cols, OUT_ROWS)?;
+            n = got;
+            if end {
+                self.rows = Rows::None;
+            }
+        }
         while n < OUT_ROWS && self.rows.next(decoder, &mut self.cols)? {
             n += 1;
         }

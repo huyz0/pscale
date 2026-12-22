@@ -197,6 +197,9 @@ impl State {
     /// for each of `rows`. Null arguments are skipped, as for a strict
     /// transition function.
     pub(super) fn update(&mut self, arg: Option<&Column>, rows: &[u32], gid: &[u32]) -> Result<()> {
+        if self.update_single(arg, rows)? {
+            return Ok(());
+        }
         let Some(c) = arg else {
             if let State::Count { n, .. } = self {
                 for &r in rows {
