@@ -82,8 +82,10 @@ client ──TLS──▶ gateway (any node, client's AZ)
 - Serializable work never runs on a replica, whether it is a single statement or a fragment
   (§4.4).
 
-**Session state.** Session state stays at the gateway. The executor holds only what lives
-inside a transaction.
+**Session state.** *Since OQ-69 the first server relays whole sessions: the state below lives at the
+anchor group's leader, and the gateway keeps a copy of the settings and prepared statements to open
+the session at the next leader. What follows is the shape once reads run on zone replicas.*
+Session state stays at the gateway. The executor holds only what lives inside a transaction.
 - *The gateway holds:* settings (GUCs), the mapping from prepared-statement names to text,
   sequence caches, `currval` and `lastval`. Each statement carries the settings that affect it.
 - *Changes flow back:* the executor returns setting changes (`set_config()`, `SET LOCAL`) and
