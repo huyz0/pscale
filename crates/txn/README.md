@@ -14,6 +14,10 @@ buckets' memory, and the `Replica` that puts it on a txlog group.
 - **Row locks:** Postgres's four modes and conflict table, compatible requests granted ahead of
   waiting conflicting ones, `NOWAIT`, `SKIP LOCKED`; deadlocks checked when the waiter's own
   `deadlock_timeout` fires (`check_deadlock`), the waiter gets `40P01`.
+- **Keys in use:** one hash table (`keys.rs`, decision OQ-71) holds, per key that an open transaction
+  has to do with, its locks and queue, its writers and the inserts that wait for them, so a row is
+  looked up once and then named by its place. `Settings::key_seed` must be random in production.
+  A transaction's own writes are put in key order when it first scans a range.
 - **Concurrent changes:** READ COMMITTED returns `RowLock::Changed` for a re-check
   (`read_latest`) or `Deleted`; REPEATABLE READ and SERIALIZABLE fail with `40001`.
 - **Views:** a statement reads at a `View`, its snapshot and the length of its transaction's

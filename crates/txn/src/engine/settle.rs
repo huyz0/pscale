@@ -9,6 +9,7 @@ use pscale_clock::{Bounds, Timestamp};
 use pscale_sim::SimTime;
 
 use super::Engine;
+use crate::keys::{KeyId, Writer};
 use crate::txn::{Settling, State, Txn};
 use crate::{BeginOptions, Isolation, TxnError, TxnId, Write};
 
@@ -151,14 +152,14 @@ impl Engine {
     pub(super) fn hold_back(
         &mut self,
         id: TxnId,
-        locked: BTreeSet<Box<[u8]>>,
+        touched: Vec<KeyId>,
         charged: usize,
         writes: Vec<Write>,
         ts: Timestamp,
         answer: bool,
     ) {
         let mut txn = Txn::new(BeginOptions::new(Isolation::ReadCommitted));
-        (txn.locked, txn.charged) = (locked, charged);
+        (txn.touched, txn.charged) = (touched, charged);
         txn.state = State::Settling(Box::new(Settling { ts, writes, answer }));
         self.buffered += charged;
         self.committing.insert(id);
@@ -173,10 +174,7 @@ impl Engine {
         };
         if let State::Settling(s) = txn.state {
             let Settling { ts, writes, answer } = *s;
-            for (key, _) in &writes {
-                self.unpend(key, id);
-            }
-            self.let_go(id, &txn.locked, &writes, ts);
+            self.let_go(id, &txn.touched, &writes, ts);
             self.settle.done.extend(answer.then_some(id));
         }
     }
@@ -188,12 +186,11 @@ impl Engine {
 
     /// The transaction that committed a write of `key` which may not be shown yet.
     #[inline]
-    pub(super) fn settling_writer(&self, key: &[u8]) -> Option<TxnId> {
+    pub(super) fn settling_writer(&self, writers: &[Writer]) -> Option<TxnId> {
         if self.settle.waiting.is_empty() {
             return None;
         }
-        let writers = self.pending.get(key)?;
-        writers.iter().copied().find(|w| {
+        writers.iter().map(|w| w.txn).find(|w| {
             let state = self.txns.get(w).map(|t| &t.state);
             matches!(state, Some(State::Settling(_)))
         })

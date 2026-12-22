@@ -1,11 +1,10 @@
 //! `COMMIT` in one group: one record, applied once it is durable.
 
-use std::collections::BTreeSet;
-
 use pscale_bucket::ApplyError;
 use pscale_clock::Timestamp;
 
 use super::{Commit, Engine, Now};
+use crate::keys::KeyId;
 use crate::txn::{Move, State, Txn};
 use crate::{CommitLog, CommitRecord, Isolation, TxnError, TxnId, Write};
 
@@ -85,52 +84,45 @@ impl Engine {
         };
         let ts = record.commit_ts;
         let waits = self.note_commit(record.writes.first().map(|(k, _)| &**k), ts);
-        self.land(id, &record.writes, txn.moves, ts, waits)
+        self.land(&record.writes, txn.moves, ts)
             .expect("one leader issues increasing commit timestamps");
         if waits {
-            self.hold_back(id, txn.locked, txn.charged, record.writes, ts, true);
+            self.hold_back(id, txn.touched, txn.charged, record.writes, ts, true);
         } else {
-            self.let_go(id, &txn.locked, &record.writes, ts);
+            self.let_go(id, &txn.touched, &record.writes, ts);
         }
         self.ssi.cleanup();
         !waits
     }
 
-    /// `id` committed at `ts`: applies its writes, which stay pending if it `waits`.
+    /// A transaction committed at `ts`: applies its writes.
     #[inline]
     pub(super) fn land(
         &mut self,
-        id: TxnId,
         writes: &[Write],
         moves: Vec<Move>,
         ts: Timestamp,
-        waits: bool,
     ) -> Result<(), ApplyError> {
         for (key, value) in writes {
             self.apply(key, ts, value.as_deref())?;
-            if !waits {
-                self.unpend(key, id);
-            }
         }
         self.record_moves(moves, ts);
         Ok(())
     }
 
     /// `id`, taken out of the open ones, committed `writes` at `ts`: releases the keys it
-    /// `locked` and wakes who waited.
+    /// `touched` and wakes who waited.
     #[inline]
-    pub(super) fn let_go(
-        &mut self,
-        id: TxnId,
-        locked: &BTreeSet<Box<[u8]>>,
-        writes: &[Write],
-        ts: Timestamp,
-    ) {
-        for key in locked {
-            if !self.locks.release(key, id, None, &mut self.woken) {
+    pub(super) fn let_go(&mut self, id: TxnId, touched: &[KeyId], writes: &[Write], ts: Timestamp) {
+        for &at in touched {
+            let slot = &mut self.keys[at];
+            slot.unwrite(id, &mut self.woken);
+            if !slot.locks.release(id, None, &mut self.woken) {
+                self.keys.tidy(at);
                 continue;
             }
             // Not only who is next: whoever has its answer now need not wait for the row.
+            let key = slot.key();
             let Ok(at) = writes.binary_search_by(|(k, _)| (**k).cmp(key)) else {
                 continue;
             };
@@ -142,7 +134,7 @@ impl Engine {
                 let level = txns.get(t).map(|t| t.opts.isolation);
                 gone || level.is_some_and(|l| l >= Isolation::RepeatableRead)
             };
-            self.woken.extend(self.locks.waiting(key).filter(told));
+            self.woken.extend(slot.locks.waiting().filter(told));
         }
         self.woken
             .extend(self.read_waits.remove(&id).unwrap_or_default());
@@ -151,13 +143,6 @@ impl Engine {
     /// `txn`, taken out of the open ones, will never commit: releases its locks and wakes who
     /// waited.
     pub(super) fn give_up(&mut self, id: TxnId, txn: &Txn) {
-        for (key, _) in txn.state.logged().map_or(&[][..], |(_, writes)| writes) {
-            self.unpend(key, id);
-        }
-        for key in &txn.locked {
-            self.locks.release(key, id, None, &mut self.woken);
-        }
-        self.woken
-            .extend(self.read_waits.remove(&id).unwrap_or_default());
+        self.leave(id, &txn.touched);
     }
 }

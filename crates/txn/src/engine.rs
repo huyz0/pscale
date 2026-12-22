@@ -7,7 +7,7 @@ use pscale_bucket::{ApplyError, Parts};
 use pscale_clock::{Hlc, Timestamp};
 use pscale_sim::{Clock, SimTime};
 
-use crate::lock::LockTable;
+use crate::keys::Keys;
 use crate::ssi::Ssi;
 use crate::txn::{State, Txn, WriteSet};
 use crate::{BeginOptions, CommitRecord, Isolation, TxnError, TxnId};
@@ -39,6 +39,9 @@ pub struct Settings {
     /// `txn.participant_timeout`: how long a part of a transaction over several groups lives
     /// without its session's node naming it, and how long its coordinator waits for the others.
     pub participant_timeout: std::time::Duration,
+    /// Seeds the hash of the keys in use. Whoever writes keys must not know it, or could choose
+    /// ones that collide and slow every session of the node down.
+    pub key_seed: u64,
 }
 
 impl Default for Settings {
@@ -53,6 +56,7 @@ impl Default for Settings {
             fold_age: std::time::Duration::from_secs(15 * 60),
             snapshot_keep: std::time::Duration::ZERO,
             participant_timeout: std::time::Duration::from_secs(10),
+            key_seed: 0,
         }
     }
 }
@@ -122,15 +126,11 @@ pub struct Engine {
     hlc: Hlc,
     now: SimTime,
     data: data::Data,
-    locks: LockTable,
+    /// Who locks, waits for and writes each key.
+    keys: Keys,
     ssi: Ssi,
     txns: BTreeMap<TxnId, Txn>,
     next_id: TxnId,
-    /// Keys with a buffered write, by writer, until the writer ends.
-    pending: BTreeMap<Box<[u8]>, Vec<TxnId>>,
-    /// Unique inserts waiting for a key's writer, by key: they hear of its end whoever is next
-    /// in the row's queue, since the key may be taken then.
-    insert_waits: BTreeMap<Box<[u8]>, Vec<TxnId>>,
     /// Waits begun so far.
     waits: u32,
     /// Readers waiting for a committing writer, by writer.
@@ -171,13 +171,11 @@ impl Engine {
             hlc,
             now: SimTime::ZERO,
             data: data::Data::new(layout, stored),
-            locks: LockTable::default(),
+            keys: Keys::new(settings.key_seed),
             ssi: Ssi::new(settings.siread_budget),
             txns: BTreeMap::new(),
             next_id: 1,
-            pending: BTreeMap::new(),
             waits: 0,
-            insert_waits: BTreeMap::new(),
             read_waits: BTreeMap::new(),
             woken: Vec::new(),
             moves: row::Moves::default(),
@@ -220,7 +218,7 @@ impl Engine {
     pub(crate) fn holds_nothing(&self, id: TxnId) -> bool {
         let txn = self.txns.get(&id);
         txn.filter(|t| matches!(t.state, State::Active))
-            .is_some_and(|t| t.writes.is_empty() && t.locked.is_empty())
+            .is_some_and(|t| t.touched.is_empty())
     }
 
     /// The first bucket's committed data in memory, for tests and metrics.
@@ -363,9 +361,8 @@ impl Engine {
             return err;
         };
         txn.state = State::Failed;
-        if let Some(w) = txn.waiting.take() {
-            self.locks.dequeue(&w.key, id, false, &mut self.woken);
-        }
+        self.cancel_wait(id);
+        let txn = self.txns.get_mut(&id).expect("failed above");
         if let Some(pos) = txn.savepoints.len().checked_sub(1) {
             self.drop_after(id, pos);
         } else {
@@ -388,24 +385,9 @@ impl Engine {
         let Some(txn) = self.txns.get_mut(&id) else {
             return;
         };
-        let locked = std::mem::take(&mut txn.locked);
-        if let Some(w) = txn.waiting.take() {
-            self.locks.dequeue(&w.key, id, false, &mut self.woken);
-        }
-        let written: Vec<Box<[u8]>> = txn
-            .writes
-            .range(Bound::Unbounded, Bound::Unbounded, usize::MAX)
-            .map(|(k, _)| Box::from(k))
-            .collect();
-        for key in &locked {
-            self.locks.release(key, id, None, &mut self.woken);
-        }
-        for key in &written {
-            self.unpend(key, id);
-        }
-        if let Some(readers) = self.read_waits.remove(&id) {
-            self.woken.extend(readers);
-        }
+        let touched = std::mem::take(&mut txn.touched);
+        self.cancel_wait(id);
+        self.leave(id, &touched);
     }
 
     /// Records SSI edges and fails `id` if it is a victim; dooms others.
@@ -447,7 +429,7 @@ pub(crate) fn is_empty_range(start: Bound<&[u8]>, end: Bound<&[u8]>) -> bool {
     }
 }
 
-fn bounds_or_empty<'a>(
+pub(crate) fn bounds_or_empty<'a>(
     start: Bound<&'a [u8]>,
     end: Bound<&'a [u8]>,
 ) -> (Bound<&'a [u8]>, Bound<&'a [u8]>) {

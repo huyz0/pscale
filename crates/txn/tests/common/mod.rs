@@ -52,8 +52,18 @@ pub fn shared_read(e: &mut Engine, t: TxnId, k: &[u8]) -> Option<Option<Vec<u8>>
     Some(got.has().expect(NO_FILES).map(<[u8]>::to_vec))
 }
 
-/// [`shared_read`] for a scan of everything.
+/// [`shared_read`] for a scan of everything. Own writes made out of key order are put in order
+/// by the first scan alone: where there is no answer it asks again after one, of no rows.
 pub fn shared_scan(e: &mut Engine, t: TxnId) -> Option<Vec<(Vec<u8>, Vec<u8>)>> {
+    scan_beside(e, t).or_else(|| {
+        let none = (Bound::Included(&b""[..]), Bound::Excluded(&b""[..]));
+        let one = |_: &[u8], _: &[u8]| panic!("a row of an empty range");
+        e.scan_latest(t, none.0, none.1, one).ok()?;
+        scan_beside(e, t)
+    })
+}
+
+fn scan_beside(e: &mut Engine, t: TxnId) -> Option<Vec<(Vec<u8>, Vec<u8>)>> {
     let view = e.view(t).ok()?;
     let mut rows = Vec::new();
     let got = e.shared_scan(t, view, Bound::Unbounded, Bound::Unbounded, |k, v| {

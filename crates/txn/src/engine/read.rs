@@ -15,11 +15,8 @@ impl Engine {
         ts: Timestamp,
         pairs: &mut Vec<(TxnId, TxnId)>,
     ) {
-        for &w in self.pending.get(key).map(Vec::as_slice).unwrap_or(&[]) {
-            if w != id {
-                pairs.push((id, w));
-            }
-        }
+        let others = self.writers(key).iter().filter(|w| w.txn != id);
+        pairs.extend(others.map(|w| (id, w.txn)));
         let seen = self.data.held(key, ts).map_or(Timestamp::ZERO, |v| v.ts);
         self.ssi_unseen(id, key, seen, pairs);
     }
@@ -56,9 +53,8 @@ impl Engine {
     ) -> Result<Step<Memory<Option<&[u8]>>>, TxnError> {
         self.active(id)?;
         let View { ts, mark, .. } = view;
-        if self.txns[&id].writes.get_at(key, mark).is_none() {
-            let writers = self.pending.get(key).map(Vec::as_slice).unwrap_or(&[]);
-            if let Some(w) = self.committing_below(writers, ts) {
+        if self.own_write(id, key, mark).is_none() {
+            if let Some(w) = self.committing_below(self.writers(key), ts) {
                 return Ok(self.wait_for_commit(id, w));
             }
             if self.is_serializable(id) {
@@ -70,7 +66,7 @@ impl Engine {
                 self.edges(id, &pairs)?;
             }
         }
-        if let Some(own) = self.txns[&id].writes.get_at(key, mark) {
+        if let Some(own) = self.own_write(id, key, mark) {
             return Ok(Step::Done(Memory::Has(own)));
         }
         let seen = self.data.get(key, ts);
@@ -95,13 +91,13 @@ pub struct LatestReader<'a> {
 impl LatestReader<'_> {
     /// Whether the transaction's own newest write of `key` is a live value.
     pub fn own(&self, key: &[u8]) -> bool {
-        let own = self.engine.txns[&self.id].writes.get(key);
+        let own = self.engine.own_write(self.id, key, usize::MAX);
         own.is_some_and(|v| v.is_some())
     }
 
     /// The newest version of `key`: the transaction's own write, else the newest committed.
     pub fn get(&self, key: &[u8]) -> Memory<Option<&[u8]>> {
-        if let Some(own) = self.engine.txns[&self.id].writes.get(key) {
+        if let Some(own) = self.engine.own_write(self.id, key, usize::MAX) {
             return Memory::Has(own);
         }
         let newest = self.engine.data.latest(key);
