@@ -3,6 +3,8 @@
 
 mod common;
 
+use std::ops::Bound;
+
 use common::{H, LEVELS};
 use pscale_txn::Isolation::{ReadCommitted, RepeatableRead, Serializable};
 use pscale_txn::LockMode::{NoKeyUpdate, Update};
@@ -446,4 +448,17 @@ fn a_derived_write_joins_ssi_from_its_first_operation() {
     h.commit(a);
     assert_eq!(h.e.shared_version(b, view, b"1"), None, "it is to fail");
     assert_eq!(h.try_commit(b), Err(TxnError::SerializationFailure));
+}
+
+#[test]
+fn a_read_that_ssi_tracks_is_never_made_beside_others() {
+    let mut h = H::hermitage();
+    let t = h.begin(Serializable);
+    let view = h.e.view(t).unwrap();
+    assert_eq!(h.e.shared_read(t, view, b"1"), None);
+    let all = (Bound::Unbounded, Bound::Unbounded);
+    let scan =
+        h.e.shared_scan(t, view, all.0, all.1, |_, _| panic!("a row"));
+    assert_eq!(scan, None);
+    assert!(!h.e.is_untracked(t));
 }

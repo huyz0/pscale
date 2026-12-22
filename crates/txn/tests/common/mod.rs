@@ -66,7 +66,8 @@ pub fn shared_scan(e: &mut Engine, t: TxnId) -> Option<Vec<(Vec<u8>, Vec<u8>)>> 
 }
 
 /// A read beside others answers what the read alone does, and nothing exactly where that has
-/// more to do: it waits, or SSI tracks it.
+/// more to do: it waits. One that SSI tracks is not asked beside others here: taking its view
+/// would be the operation that a doomed transaction fails at.
 pub fn agrees<T: PartialEq + Debug>(shared: Option<T>, alone: &Step<T>, tracked: bool) {
     match alone {
         Step::Done(a) if !tracked => assert_eq!(shared.as_ref(), Some(a)),
@@ -118,12 +119,13 @@ impl H {
 
     pub fn try_read(&mut self, t: TxnId, k: &[u8]) -> Result<Step<Option<Vec<u8>>>, TxnError> {
         self.tick();
-        let shared = shared_read(&mut self.e, t, k);
+        let tracked = self.tracked.contains(&t);
+        let shared = (!tracked).then(|| shared_read(&mut self.e, t, k)).flatten();
         let read = match self.e.read(t, k)? {
             Step::Done(v) => Step::Done(v.has().expect(NO_FILES).map(<[u8]>::to_vec)),
             Step::Wait(w) => Step::Wait(w),
         };
-        agrees(shared, &read, self.tracked.contains(&t));
+        agrees(shared, &read, tracked);
         Ok(read)
     }
 
@@ -137,7 +139,8 @@ impl H {
 
     pub fn scan(&mut self, t: TxnId) -> Result<Step<Vec<(String, String)>>, TxnError> {
         self.tick();
-        let shared = shared_scan(&mut self.e, t);
+        let tracked = self.tracked.contains(&t);
+        let shared = (!tracked).then(|| shared_scan(&mut self.e, t)).flatten();
         let mut rows = Vec::new();
         let step = self.e.scan(t, Bound::Unbounded, Bound::Unbounded, |k, v| {
             rows.push((
@@ -155,7 +158,7 @@ impl H {
         };
         let text = |b: Vec<u8>| String::from_utf8(b).unwrap();
         let shared = shared.map(|r| r.into_iter().map(|(k, v)| (text(k), text(v))).collect());
-        agrees(shared, &scan, self.tracked.contains(&t));
+        agrees(shared, &scan, tracked);
         Ok(scan)
     }
 

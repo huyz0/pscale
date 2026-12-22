@@ -171,7 +171,9 @@ impl Leader {
         if self.iso == Isolation::ReadCommitted {
             let _ = self.engine.statement(id);
         }
+        let tracked = self.iso == Isolation::Serializable;
         let beside = match op {
+            _ if tracked => None,
             Op::Read(k) => {
                 shared_read(&mut self.engine, id, &[k]).map(|v| vec![(k, v.map(|v| decode(&v)))])
             }
@@ -214,7 +216,7 @@ impl Leader {
                 }),
         };
         if is_read && let Ok(step) = &result {
-            agrees(beside, step, self.iso == Isolation::Serializable);
+            agrees(beside, step, tracked);
         }
         match result {
             Err(e) => self.fail(ctx, id, e),

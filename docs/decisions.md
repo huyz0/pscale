@@ -2016,8 +2016,10 @@ a statement run, and how is the catalog stored and kept consistent with concurre
 - Reads sharing the lock, 8 clients on 4 cores, three interleaved runs of each (provisional):
   `agg_scan` 6 to 18 per second (Postgres 13); `select_pk` 46 to 44 µs of CPU each (Postgres 50),
   31,176 to 31,466 per second (Postgres 41,364). About 18% of the machine is idle during the last:
-  waits for the lock and the waking of threads are not told apart yet, so the reopen condition holds
-  for key lookups.
+  the lock puts a thread to sleep in one lookup of twelve, and parked workers are woken in one of
+  six (`strace`). An event loop per core, tried, gave no more. With more clients the workers stay
+  awake: 24 clients 36,645 per second (Postgres 37,568), 64 clients 30,861 (26,727) at 48 µs of CPU
+  each (86). So the reopen condition holds for key lookups by few clients only.
 - Postgres takes the same shape: `AccessShare` conflicts only with `AccessExclusive`, `RowExclusive`
   conflicts with `CREATE INDEX`'s `Share` (`lock.c`, `LockConflicts`), and each backend flushes the
   log itself, others waiting on it (`XLogFlush`) `[src]`.
