@@ -195,7 +195,8 @@ opensearch-serverless against the branch before it merges. M10 needs rows 1 to 6
 | 6, done | a key filter per segment; the newest commit after a snapshot that changed a row a filter matches (without a use since OQ-65: no read restarts); attaching segments backfilled from the table's rows under commits already applied; an index of a key range over a larger one's segments, after a split | the model test, with splits, and with three nodes that take commits, seal, merge and restart before each attaches the backfill, at another time. No test splits an index while it is being built (row 6b) |
 | 6b | in `pscale-search`, the storage adapter; the size of the changes a build keeps | §7's oracle; a split during a build; bytes and requests read at open; a leader deposed between its seal and the manifest edit |
 | 7, done | cached column chunks over the buffer; a snapshot gives readers and masks | the model test: columns of every type equal the visible rows' values, buffered, sealed and merged, with and without a filter |
-| 8 | sorting; aggregations, put together in `pscale-search` | equal to a sort of the visible rows, ties included, and to aggregates over them |
+| 8, done | sorting by columns and the score | the model test: equal to a sort of the visible rows, ties and nulls included, buffered, sealed and merged |
+| 8b | aggregations, put together in `pscale-search` | equal to aggregates over the visible rows |
 | 9 | highlighting, in `pscale-search`, from the fetched row's text | `ts_headline` equals Postgres 17's; never text of a hidden version |
 
 **Sharing segments between nodes** (row 4). The applier calls `freeze(position)` at a log position every
@@ -224,11 +225,32 @@ segment is read as it is. Buffered rows come in runs of up to 65,536, encoded on
 then shared, whichever snapshot asks; after a commit only the last, small run is made again.
 
 - A run may hold rows committed after the snapshot: a caller looks only at the documents it is told to.
-- A run has no skip index, and its fields say so. A sort or a count would take a field that claims one and has none to be empty.
+- A run has a skip index only for a number that rises or falls with the rows, such as a creation time, and its fields say which.
 - Values are at most 32,766 bytes, and `buffered_bytes()` tells the caller what the buffer holds, to seal in time.
 - Over 200,000 buffered rows (provisional, one core): the first `sum` of a column takes 13 ms and later ones 0.8, the same as from
   a sealed segment; Postgres 16 takes 21 ms each time. Counting by a column of 1,000 values takes 33 ms, then 2 to 5; Postgres 44.
   After a commit the columns are ready again in about 0.1 ms.
+
+**Sorting** (row 8). `search_sorted(query, keys, k)` on a snapshot gives the first `k` rows by any number of
+columns and the BM25 score, ascending or descending, with nulls first or last, as SQL's `ORDER BY ... LIMIT` asks. Equal
+rows come in the order they were indexed. Of a column with several values the least counts, or the greatest when descending.
+It needs no index on the column: a search skips what cannot be among the first `k`, by the points or the skip index.
+
+- A null is told apart from the least and the greatest `bigint` only when a hit holds one of them, so most sorts pay nothing for nulls.
+- With a single key and nulls first, rows without a value are collected first and the rest is searched with nulls last,
+  which can skip. A few nulls would otherwise stop all skipping.
+- There is no paging key yet: a caller asks for a larger `k`. Strings sort by their bytes, so the planner may use this for
+  text only under the `C` collation. A `double precision` column sorts right once it is stored as an integer in the same order.
+- The first 10 of 200,000 buffered rows (provisional, one noisy VM; the first sort after the rows arrive also builds the runs, 45 to 210 ms):
+
+| Order by | Buffered | Postgres 16, no index on the column |
+|---|---|---|
+| a random number | 2.5 ms | 74 ms |
+| newest first | 1.9 ms | 65 ms |
+| a rating, descending, a fifth of them null | 0.04 ms | 52 ms |
+| city, then price | 4.5 ms | 57 ms |
+| price, of rows with a word | 1.6 ms | 29 ms |
+| score (`ts_rank` in Postgres), then price, of rows with a word | 8.3 ms | 698 ms |
 
 **Building an index over existing rows** (row 6). The backfill reads at a timestamp `B`, after §3's three
 steps for a search at `B`: the index skips changes at or below `B`, so a transaction still able to commit there
