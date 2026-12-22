@@ -81,6 +81,34 @@ fn aggregate_edges_follow_postgres() {
         one(SqlType::FLOAT8, f(&[1e200, 1e200]), AggFunc::Avg).unwrap(),
         "1e+200"
     );
+    // `Sxx` passes the largest double only on the fourth value, though
+    // no single square does.
+    let a = 1.3e154;
+    assert_eq!(
+        one(SqlType::FLOAT8, f(&[0.0, a, 0.0]), AggFunc::Avg).unwrap(),
+        "4.333333333333333e+153"
+    );
+    assert_eq!(
+        one(SqlType::FLOAT8, f(&[0.0, a, 0.0, a]), AggFunc::Avg),
+        overflow
+    );
+    assert_eq!(
+        one(SqlType::FLOAT8, f(&[1e154, 0.0, 1e154, 0.0]), AggFunc::Avg),
+        overflow
+    );
+    let (b, c) = (1.2e153, 5e153);
+    assert_eq!(
+        one(SqlType::FLOAT8, f(&[0.0, b, 0.0, b, 0.0]), AggFunc::Avg).unwrap(),
+        "4.8e+152"
+    );
+    assert_eq!(
+        one(SqlType::FLOAT8, f(&[0.0, c, 0.0, c, 0.0]), AggFunc::Avg).unwrap(),
+        "2e+153"
+    );
+    assert_eq!(
+        one(SqlType::FLOAT8, f(&[0.0, 0.0, 0.0, c]), AggFunc::Avg),
+        overflow
+    );
     assert_eq!(
         one(SqlType::FLOAT8, f(&[f64::INFINITY, 1.0]), AggFunc::Avg).unwrap(),
         "Infinity"
