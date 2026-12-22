@@ -767,3 +767,7 @@ select nosuch.t.a from t x
 select public.t.a from t x
 --# describe
 select s2.t.a from t x
+--# describe
+select * from t join w using (a, nosuch)
+--# describe
+select * from t join (select 1 as a, 1.5 as b) d using (b, a)

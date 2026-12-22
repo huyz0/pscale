@@ -306,17 +306,45 @@ fn weight(q: &mut Query) -> usize {
     1024 + 2 * n * std::mem::size_of::<X>()
 }
 
+/// Hoists every expression over slots alone into an init value. A hoisted value reads no init
+/// value, and a subquery init value may read one, so the hoisted values go first and the plan's
+/// own move past them: every init value then reads only earlier ones.
 fn hoist(q: &mut Query, first: u32) {
-    let base = q.init.len();
+    let own = q.init.len();
     let mut extra = Vec::new();
-    let mut f = |e: &mut X| hoist_expr(e, first, base, &mut extra);
+    let mut f = |e: &mut X| hoist_expr(e, first, own, &mut extra);
     for v in &mut q.init {
         if let InitValue::Subquery(p) = v {
             each_expr(p, &mut f);
         }
     }
     each_expr(&mut q.root, &mut f);
-    q.init.extend(extra);
+    if extra.is_empty() {
+        return;
+    }
+    let moved = extra.len();
+    let mut renumber = |e: &mut X| shift_inits(e, own, moved);
+    for v in &mut q.init {
+        match v {
+            InitValue::Subquery(p) => each_expr(p, &mut renumber),
+            InitValue::Expr(e) => renumber(e),
+        }
+    }
+    each_expr(&mut q.root, &mut renumber);
+    q.init.splice(0..0, extra);
+}
+
+/// Renumbers init references for `moved` hoisted values placed before the `own` there were.
+fn shift_inits(e: &mut X, own: usize, moved: usize) {
+    if let X::InitRef { index, .. } = e {
+        *index = if *index < own {
+            *index + moved
+        } else {
+            *index - own
+        };
+        return;
+    }
+    children_mut(e, &mut |c| shift_inits(c, own, moved));
 }
 
 /// Calls `f` on every expression of `p` and its inputs.

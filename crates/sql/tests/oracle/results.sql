@@ -1324,3 +1324,9 @@ select count(*) from t group by b, 1/0 having null
 select * from t join u on 1/0 = 1 where false
 --# rows
 select * from (select a from t where a > 1 / 0 limit 5) s join u on true where false
+--# rows
+select * from (select sum(1/0) from t) x where false
+--# rows
+select * from (select a from t where a > 1/0 order by a) x where false
+--# rows
+select * from u where false and x = (select a from t where a > 1/0 limit 1)

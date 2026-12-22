@@ -319,13 +319,13 @@ impl Binder<'_> {
                     }
                     Ok(first)
                 };
-                let l = find(&lcols, "left")?;
-                let r = find(&rcols, "right")?;
+                pairs.push((find(&lcols, "left")?, find(&rcols, "right")?));
+            }
+            // transformJoinUsingClause finds every column, then builds every equality.
+            for (l, r) in &pairs {
                 let le = Expr::Col { id: l.id, ty: l.ty };
                 let re = Expr::Col { id: r.id, ty: r.ty };
-                // transformJoinUsingClause builds every equality first.
                 conds.push(self.make_op("=", Some(le), re, -1)?);
-                pairs.push((l, r));
             }
             // Then buildMergedJoinVar per column: the merged column has the common type and
             // modifier, and the side it shows is coerced to it when either differs.

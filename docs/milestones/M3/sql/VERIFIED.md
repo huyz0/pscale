@@ -7,7 +7,7 @@ and the server version, so a stale or non-17 fixture fails `cargo test -p pscale
 Postgres. `scripts/gate.sh` passed on the final tree (2026-12-22).
 
 - AC-30: `error_oracle` (the error corpus holds the syntax errors; no separate parse corpus)
-  compares code, message, detail, hint and cursor position on all 380 of its
+  compares code, message, detail, hint and cursor position on all 382 of its
   cases, 45 of them `42601`; every other corpus statement parses as it did in Postgres.
   `syntax_errors_carry_code_and_position`, `parses_and_reports_cursor_positions`.
 - AC-31: `depth_oracle` over 16 recorded cases (3 × `54001`, 2 × `42601` "memory exhausted")
@@ -16,7 +16,7 @@ Postgres. `scripts/gate.sh` passed on the final tree (2026-12-22).
   `a_separator_ends_only_its_own_bracket_level`.
 - AC-32: `describe_oracle`, 401 statements; a `schema.table.column` reference reaches only an
   unaliased table of that schema, as in Postgres.
-- AC-33: `error_oracle`, 380 statements, every required code present. Positions were compared
+- AC-33: `error_oracle`, 382 statements, every required code present. Positions were compared
   only for `42601` until mutation testing showed the binder's placement went unchecked; all are
   compared now, and casts, operators, tests, CASE/COALESCE/VALUES mismatches, grouping errors and
   INSERT ... SELECT are placed as Postgres does (`nodes_are_placed_at_their_leftmost_part`).
@@ -27,7 +27,7 @@ Postgres. `scripts/gate.sh` passed on the final tree (2026-12-22).
   `io_casts_and_array_coercions_follow_the_catalog`. Mutation testing found and fixed `point`
   coercing to `float8[]` (Postgres: "cannot cast type point to double precision[]") and the
   message for a negative timestamptz precision.
-- AC-36: `result_oracle`, 652 statements (602 SELECT, 2 VALUES, 21 INSERT, 18 UPDATE, 9 DELETE); the two
+- AC-36: `result_oracle`, 655 statements (605 SELECT, 2 VALUES, 21 INSERT, 18 UPDATE, 9 DELETE); the two
   listed differences (numeric past 38 digits; the init value's `21000`, each statement checked in
   Postgres with index and bitmap scans off) are named in the test support.
 - AC-37: `executor_oracle`: the same corpus through `pscale-exec`; the statements not planned
@@ -53,7 +53,7 @@ Postgres. `scripts/gate.sh` passed on the final tree (2026-12-22).
   `joins_past_the_mask_width_keep_their_written_shape`, `a_forced_order_is_left_deep`;
   `cargo bench -p pscale-sql --bench plan` plans the 12-relation join in 137 µs (1.26M
   instructions), against 5 ms.
-- AC-43: `constants_fold_at_plan_time`, the result corpus's `1 / 0` statements; gap: an ON folded with `where false` (2).
+- AC-43: `constants_fold_at_plan_time`, the result corpus's `1 / 0` statements; gap: 4 left unplanned by Postgres under a false WHERE.
 - AC-44: every describe, error and regress plan (`describe_oracle`, `error_oracle`,
   `regress_oracle`) and every result plan (`result_oracle`) is checked against its inputs'
   schemas and describe's types before any row is compared.
