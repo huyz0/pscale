@@ -161,4 +161,22 @@ fn join_pairs_come_out_in_batches_of_at_most_batch_rows() {
         let got = drain(&plan, &src);
         assert_eq!(got.len(), 3 * (3 * BATCH_ROWS + 1), "{plan:?}");
     }
+    // Left rows no right row matches, null-extended or kept by an anti
+    // join, come out in batches of at most `BATCH_ROWS` too.
+    let mut src = MemSource::new();
+    let many: Vec<Vec<Datum>> = (1..=2 * BATCH_ROWS as i64 + 5)
+        .map(|i| vec![Datum::Int8(i)])
+        .collect();
+    src.insert(&l, &many).unwrap();
+    src.insert(&r, &[vec![Datum::Int8(0)]]).unwrap();
+    for kind in [JoinKind::Left, JoinKind::Anti] {
+        let plan = PhysicalPlan::HashJoin {
+            left: Box::new(scan(&l)),
+            right: Box::new(scan(&r)),
+            kind,
+            keys: vec![(Expr::col(0), Expr::col(0))],
+            residual: None,
+        };
+        assert_eq!(drain(&plan, &src).len(), many.len(), "{kind:?}");
+    }
 }

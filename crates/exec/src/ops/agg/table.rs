@@ -98,3 +98,39 @@ impl GroupTable {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::GroupTable;
+
+    /// `reserve` charges what the table grows by plus, while it rehashes,
+    /// the old slots it still holds; inserts up to the reserved count
+    /// never grow it uncharged.
+    #[test]
+    fn reserve_charges_exactly_what_the_table_takes() {
+        let mut t = GroupTable::default();
+        let mut groups = 0usize;
+        for round in 0..40 {
+            groups += 1 + round * 37 % 300;
+            let (before, old_slots) = (t.bytes(), t.slots.len() * 4);
+            let mut call = 0;
+            t.reserve(groups, |b| {
+                call += b;
+                Ok(())
+            })
+            .unwrap();
+            let rehashed = if t.slots.len() * 4 != old_slots {
+                old_slots
+            } else {
+                0
+            };
+            assert_eq!(call, t.bytes() - before + rehashed, "round {round}");
+            let held = t.bytes();
+            while t.len() < groups {
+                let h = (t.len() as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+                assert!(t.find_or_insert(h, |_| false).1);
+            }
+            assert_eq!(t.bytes(), held, "round {round}: inserts grew it");
+        }
+    }
+}
