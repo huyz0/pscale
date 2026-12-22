@@ -7,6 +7,7 @@ mod batches;
 mod expr;
 mod join;
 mod join_gate;
+mod numeric;
 mod ops;
 mod plan;
 mod plan_sql;
