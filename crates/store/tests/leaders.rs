@@ -295,9 +295,9 @@ async fn half_lost(seed: u64, with_records: bool) -> (World, Vec<u64>) {
         for &id in &left {
             cell.shared(id);
             let blob = cell.blob.clone().unwrap();
-            let client = ConfigClient::new(blob, mac(), id, id << 32);
+            let client = ConfigClient::new(blob, 7, mac(), id, id << 32);
             let s = w.store(id, 1);
-            keepers.push(Box::pin(async move { s.keep_config(client).await }));
+            keepers.push(Box::pin(async move { s.keep_config(client, drop).await }));
         }
     }
     w.cell = None;
@@ -330,7 +330,7 @@ async fn half_lost(seed: u64, with_records: bool) -> (World, Vec<u64>) {
         assert!(t < 15_000, "seed {seed}: served after {t} ms");
         let [gets, puts, _, lists] = cell.served();
         assert!(gets > 0 && puts > 0 && lists == 0);
-        let (r, record) = (cell.blob.as_ref().unwrap(), config::key(1));
+        let (r, record) = (cell.blob.as_ref().unwrap(), config::key(7, 1));
         let r = r.get(
             &record,
             pscale_blob::ByteRange::Full,
@@ -378,9 +378,9 @@ fn without_an_object_store_it_waits_for_its_quorum() {
         // It asked three times, and would be answered once.
         let mut cell = Cell::default();
         cell.shared(9);
-        let client = ConfigClient::new(cell.blob.clone().unwrap(), mac(), 9, 1);
+        let client = ConfigClient::new(cell.blob.clone().unwrap(), 7, mac(), 9, 1);
         let asked = w.store(left[0], 1);
-        let mut keeper: Pinned<()> = Box::pin(async move { asked.keep_config(client).await });
+        let mut keeper: Pinned<()> = Box::pin(async move { asked.keep_config(client, drop).await });
         for _ in 0..100 {
             assert!(poll(&mut keeper).is_none());
             tokio::task::yield_now().await;

@@ -5,6 +5,7 @@ use std::fs;
 use std::net::TcpListener;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU16, Ordering};
 
 use rcgen::{BasicConstraints, CertificateParams, CertifiedIssuer, IsCa, KeyPair};
 
@@ -29,10 +30,15 @@ impl Files {
         let mut p = CertificateParams::new([]).unwrap();
         p.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
         let ca = CertifiedIssuer::self_signed(p, KeyPair::generate().unwrap()).unwrap();
-        // Held together, so that no two are the same.
-        let ports: Vec<_> = (0..n)
-            .map(|_| TcpListener::bind("127.0.0.1:0").unwrap())
-            .collect();
+        // Not the system's own choice: it would give one to another while its node is down. Held
+        // together, so that no two are the same.
+        static TRIED: AtomicU16 = AtomicU16::new(0);
+        let first = 10_000 + (std::process::id() % 1_000) as u16 * 20;
+        let ports: Vec<_> =
+            std::iter::repeat_with(|| first + TRIED.fetch_add(1, Ordering::Relaxed))
+                .filter_map(|port| TcpListener::bind(("127.0.0.1", port)).ok())
+                .take(n as usize)
+                .collect();
         let mut text = String::new();
         let mut group = "group 1".to_string();
         for (i, l) in (1..).zip(&ports) {

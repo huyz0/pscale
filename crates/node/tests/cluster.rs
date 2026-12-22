@@ -11,6 +11,7 @@ mod running;
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -29,9 +30,9 @@ struct Nodes {
 }
 
 impl Nodes {
-    fn new(name: &str) -> Nodes {
+    fn new(name: &str, n: u64) -> Nodes {
         Nodes {
-            files: Files::new(directory(name), 3),
+            files: Files::new(directory(name), n),
             up: BTreeMap::new(),
             objects: None,
         }
@@ -79,7 +80,7 @@ impl Nodes {
     fn login(&self) -> (u64, Client) {
         let start = Instant::now();
         let mut said = Vec::new();
-        while start.elapsed() < Duration::from_secs(30) {
+        while start.elapsed() < Duration::from_secs(60) {
             for (n, (node, _)) in &self.up {
                 match Client::login(&node.address().to_string(), &[("database", "postgres")]) {
                     Ok(c) => return (*n, c),
@@ -111,7 +112,7 @@ fn numbers(c: &mut Client, sql: &str) -> Vec<i64> {
 
 #[test]
 fn the_next_leader_serves_what_the_last_acknowledged() {
-    let mut nodes = Nodes::new("three");
+    let mut nodes = Nodes::new("three", 3);
     (1..=3).for_each(|n| nodes.start(n));
     let (first, mut c) = nodes.login();
     c.query("create table t (a int primary key)");
@@ -121,10 +122,19 @@ fn the_next_leader_serves_what_the_last_acknowledged() {
     // The others say who serves.
     let other = nodes.up.keys().find(|n| **n != first).unwrap();
     let address = nodes.up[other].0.address().to_string();
-    let e = Client::login(&address, &[("database", "postgres")]);
-    let e = e.err().expect("a node that does not lead");
     let hint = format!("Node {first} serves the databases.");
-    assert!(e.contains("57P03") && e.contains(&hint), "{e}");
+    let start = Instant::now();
+    loop {
+        let e = Client::login(&address, &[("database", "postgres")]);
+        let e = e.err().expect("a node that does not lead");
+        assert!(e.contains("57P03"), "{e}");
+        if e.contains(&hint) {
+            break;
+        }
+        // It has not heard of the leader yet.
+        assert!(start.elapsed() < Duration::from_secs(30), "{e}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
     drop(c);
     nodes.stop(first);
 
@@ -149,7 +159,7 @@ fn the_next_leader_serves_what_the_last_acknowledged() {
 
 #[test]
 fn the_next_leader_reads_the_files_too() {
-    let mut nodes = Nodes::new("three-files");
+    let mut nodes = Nodes::new("three-files", 3);
     let store = MemStore::new(Arc::new(TokioTimer::new()), 1);
     nodes.objects = Some(Objects {
         url: "s3://rows".into(),
@@ -180,7 +190,7 @@ fn the_next_leader_reads_the_files_too() {
 
 #[test]
 fn a_node_that_cannot_be_one_of_them_does_not_start() {
-    let mut nodes = Nodes::new("not-one");
+    let mut nodes = Nodes::new("not-one", 3);
     let refused = |nodes: &Nodes, n| nodes.try_start(n).err().unwrap().to_string();
     nodes.start(1);
     nodes.stop(1);
@@ -188,8 +198,28 @@ fn a_node_that_cannot_be_one_of_them_does_not_start() {
     // A node's vote is its own for good.
     fs::rename(&data, &other).unwrap();
     let e = refused(&nodes, 2);
-    assert_eq!(e, format!("{} is the data of node 1", other.display()));
+    let made = |dir: &Path, line| {
+        let dir = dir.display();
+        format!("{dir} was made for \"{line}\", which cannot change")
+    };
+    assert_eq!(e, made(&other, "node 1"));
     fs::rename(&other, &data).unwrap();
+    // Among other voters its log would be one of two.
+    let text = nodes.files.text.clone();
+    let cluster = nodes.files.path("cluster");
+    let write = |text: &str| fs::write(&cluster, text).unwrap();
+    write(&text.replace("group 1 1 2 3", "group 1 1 3"));
+    assert_eq!(refused(&nodes, 1), made(&data, "group 1 1 2 3"));
+    // Nor is it known what a log is that nothing is said about.
+    write(&text);
+    fs::rename(data.join("node"), data.join("lost")).unwrap();
+    let e = refused(&nodes, 1);
+    assert!(e.contains("/node: No such file"), "{e}");
+    fs::rename(data.join("lost"), data.join("node")).unwrap();
+    // A group more changes nothing for those it has.
+    write(&format!("{text}\ngroup 2 1 2 3"));
+    nodes.start(1);
+    nodes.stop(1);
     // Nor does it go on alone.
     let mut alone = nodes.config(1);
     alone.cluster = None;
@@ -208,8 +238,6 @@ fn a_node_that_cannot_be_one_of_them_does_not_start() {
         "{e}"
     );
 
-    let text = nodes.files.text.clone();
-    let write = |text: &str| fs::write(nodes.files.path("cluster"), text).unwrap();
     write(&text.replace("group 1 1 2 3", "group 1 1 3"));
     assert_eq!(refused(&nodes, 2), "node 2 must be one of group 1's");
     write(&text.replace("node 2", "node 4").replace("1 2 3", "1 3 4"));
@@ -219,4 +247,25 @@ fn a_node_that_cannot_be_one_of_them_does_not_start() {
     let _ = fs::remove_dir_all(nodes.files.data(3));
     let e = refused(&nodes, 3);
     assert!(e.starts_with("the node's certificate and key"), "{e}");
+}
+
+/// Three of six are no quorum, but enough to know what any quorum acknowledged.
+#[test]
+fn what_is_left_of_a_lost_quorum_goes_on_with_an_object_store() {
+    let mut nodes = Nodes::new("six", 6);
+    nodes.objects = Some(Objects {
+        url: "s3://rows".into(),
+        transport: Arc::new(MemStore::new(Arc::new(TokioTimer::new()), 1)),
+    });
+    (1..=6).for_each(|n| nodes.start(n));
+    let (first, mut c) = nodes.login();
+    c.query("create table t (a int primary key)");
+    assert_eq!(c.query("insert into t values (1)")[0], "done INSERT 0 1");
+    drop(c);
+    nodes.stop(first);
+    let others: Vec<u64> = nodes.up.keys().copied().take(2).collect();
+    others.into_iter().for_each(|n| nodes.stop(n));
+    let (_, mut c) = nodes.login();
+    assert_eq!(numbers(&mut c, "select a from t"), [1]);
+    assert_eq!(c.query("insert into t values (2)")[0], "done INSERT 0 1");
 }

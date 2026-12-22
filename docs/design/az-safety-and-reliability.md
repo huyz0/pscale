@@ -46,7 +46,7 @@ pscale does the same.
 - **After AZ+1** only 3 voters remain: no quorum, so writes to that group's buckets stop rather
   than risk loss. Recovery is automatic, and safe only under these rules:
   1. **Every** configuration change of the group, normal joint-consensus ones included, also
-     CASes the group's config record on S3 (`txlog/<group_id>/config`: configuration epoch,
+     CASes the group's config record on S3 (`txlog/<cluster>/<group_id>/config`: configuration epoch,
      voter set, highest term; during a joint change both sets, OQ-50). The record is therefore never stale.
   2. Recovery requires **at least 3 voters of the current configuration**. Fewer than 3 (two AZs
      lost, or an isolated AZ's 2 voters) is never recovered automatically: 2 + 4 is not > 6, so

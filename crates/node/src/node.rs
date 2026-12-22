@@ -19,7 +19,7 @@ use tokio::task::JoinSet;
 use crate::clock::{SystemClock, Uptime};
 use crate::keys::random;
 use crate::links::{self, Links};
-use crate::opened::{Opened, Secrets};
+use crate::opened::{Opened, Secrets, proof};
 use crate::said::Said;
 use crate::threads::{State, lock, maintain, tick};
 use crate::{Config, Error, Membership};
@@ -133,13 +133,13 @@ impl Node {
         let mut o = Opened::open(&config, &ids).await?;
         o.settings.seed = random() as u64;
         let secrets = Secrets::of(&config, &o.key);
-        let proof = o.key.secret(b"cluster", c.file.meaning().as_bytes());
+        let proof = proof(&o.key, &c.file, config.objects.as_ref());
         // Any group's way to the object store is the node's.
         let blob = o.files.values().next();
         let blob = blob.map(|f| f.shared.storage.blob.clone());
         let config_records = blob.map(|blob| {
             let nonce = random() as u64;
-            ConfigClient::new(blob, o.key.config_records(), c.node, nonce)
+            ConfigClient::new(blob, o.key.cluster(), o.key.config_records(), c.node, nonce)
         });
         let with_files = config_records.is_some();
         let groups = mine.into_iter().map(|(id, voters)| GroupSettings {
@@ -175,8 +175,11 @@ impl Node {
         (self._network, self._tasks) = (Some(network), tasks);
         if let Some(client) = config_records {
             let store = store.clone();
-            self._tasks
-                .spawn(async move { store.keep_config(client).await });
+            self._tasks.spawn(async move {
+                let mut said = Said::default();
+                let failed = |e| said.say(&format!("a group's config record: {e}"));
+                store.keep_config(client, failed).await;
+            });
         }
         let group = |id| store.group(id).expect("one of its groups");
         let gateway = Arc::new(secrets.gateway(group(DIRECTORY), config.sql));

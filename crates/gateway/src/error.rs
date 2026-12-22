@@ -102,8 +102,11 @@ impl From<StoreError> for Failure {
                 "could not serialize access due to read/write dependencies among transactions",
             ))
             .with_hint("The transaction might succeed if retried."),
-            // Nobody can use this session's store again, nor tell what its commit did.
-            StoreError::Stopped => PgError::fatal(code, e.to_string()).into(),
+            // Nobody can use this session's store again: it stopped, or another node leads and what
+            // the session knows may be old.
+            StoreError::Stopped | StoreError::NotServing => {
+                PgError::fatal(code, e.to_string()).into()
+            }
             StoreError::Txn(e) if e != TxnError::NoSuchTxn => {
                 PgError::error(code, e.message()).into()
             }
@@ -131,8 +134,9 @@ mod tests {
 
     #[test]
     fn a_stopped_store_ends_the_session() {
-        let e = Failure::from(StoreError::Stopped).0;
-        assert_eq!(e.severity, Severity::Fatal);
+        for e in [StoreError::Stopped, StoreError::NotServing] {
+            assert_eq!(Failure::from(e).0.severity, Severity::Fatal);
+        }
         let e = Failure::from(StoreError::Txn(TxnError::ReadOnlyTransaction)).0;
         assert_eq!(e.severity, Severity::Error);
         assert_eq!(e.message, TxnError::ReadOnlyTransaction.message());

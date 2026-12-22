@@ -185,7 +185,7 @@ fn a_node_with_another_key_or_file_is_refused_and_both_say_why() {
     c.query("create table t (a int primary key)");
     let (key, file) = (nodes.files.path("key"), nodes.files.path("cluster"));
     let text = fs::read_to_string(&file).unwrap();
-    let why = "its cluster key or cluster file is another one";
+    let why = "its cluster key, cluster file or object store is another one";
     for (path, was, other) in [
         (&key, vec![7; 32], vec![8; 32]),
         (

@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 
+use pscale_crypto::sha256;
 use pscale_gateway::Gateway;
 use pscale_logstore::DirDisk;
 use pscale_store::{FileSettings, Store};
@@ -12,7 +13,7 @@ use pscale_wire::scram::Verifier;
 use crate::clock::SystemClock;
 use crate::files;
 use crate::keys::{MasterKey, sync, sync_above};
-use crate::{Config, Error};
+use crate::{ClusterFile, Config, Error, Objects};
 
 /// Postgres's `scram_iterations`.
 const ITERATIONS: u32 = 4096;
@@ -61,7 +62,7 @@ impl Opened {
         let log = config.data.join("log");
         fs::create_dir_all(&config.data)?;
         let key = match &config.cluster {
-            Some(c) => MasterKey::of_cluster(&config.data, &c.key, c.node)?,
+            Some(c) => MasterKey::of_cluster(&config.data, &log, c)?,
             None => MasterKey::load(&config.data, &log)?,
         };
         let pinned = files::is_pinned(&config.data, config.objects.as_ref())?;
@@ -95,6 +96,14 @@ impl Opened {
     }
 }
 
+/// What only nodes with the same key, the same cluster file and the same object store can say. One
+/// that keeps its rows elsewhere could not go on from what the others wrote.
+pub(crate) fn proof(key: &MasterKey, file: &ClusterFile, objects: Option<&Objects>) -> [u8; 32] {
+    let url = objects.map_or("none", |o| &o.url);
+    let same = format!("{}store {url}\n", file.meaning());
+    key.secret(b"cluster", &sha256(same.as_bytes()))
+}
+
 /// Memory of `held` bytes is let go in parts: what waits to be written is a part of what may be
 /// held.
 fn let_go_in_parts(settings: &mut pscale_store::Settings, held: usize) {
@@ -106,6 +115,30 @@ fn let_go_in_parts(settings: &mut pscale_store::Settings, held: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nodes_with_other_keys_files_or_stores_prove_other_things() {
+        let dir = std::env::temp_dir().join(format!("pscale-proof-{}", std::process::id()));
+        let key = |name: &str| {
+            let dir = dir.join(name);
+            fs::create_dir_all(&dir).unwrap();
+            MasterKey::load(&dir, &dir.join("log")).unwrap()
+        };
+        let (a, b) = (key("a"), key("b"));
+        let file = |zone| ClusterFile::parse(&format!("node 1 a:1 {zone}\ngroup 1 1")).unwrap();
+        let store = |url| Objects::connect(url, |_| None, |_| Ok(String::new())).unwrap();
+        let (rows, others) = (store("s3://rows"), store("s3://others"));
+        let all = [
+            proof(&a, &file("x"), None),
+            proof(&b, &file("x"), None),
+            proof(&a, &file("y"), None),
+            proof(&a, &file("x"), Some(&rows)),
+            proof(&a, &file("x"), Some(&others)),
+        ];
+        assert_eq!(all[3], proof(&a, &file("x"), Some(&rows)));
+        assert_eq!(std::collections::BTreeSet::from(all).len(), 5);
+        fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn a_fold_takes_a_quarter_of_the_memory_at_most() {

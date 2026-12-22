@@ -106,6 +106,20 @@ impl ClusterFile {
         }
     }
 
+    /// What `node`'s data directory holds, a line each: who it is, and its groups with their voters.
+    /// Data of a group is only good among those it was made with.
+    pub(crate) fn held_by(&self, node: u64) -> String {
+        let mut s = format!("node {node}\n");
+        for (g, voters) in self.groups.iter().filter(|(_, v)| v.contains(&node)) {
+            let _ = write!(s, "group {g}");
+            for n in voters {
+                let _ = write!(s, " {n}");
+            }
+            s.push('\n');
+        }
+        s
+    }
+
     /// What it says, in one way: files that differ in nothing else than order, spaces and remarks
     /// give the same.
     pub(crate) fn meaning(&self) -> String {

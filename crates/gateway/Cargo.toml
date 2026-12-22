@@ -26,6 +26,7 @@ pscale-bucket = { path = "../bucket" }
 pscale-cache = { path = "../cache" }
 pscale-crypto = { path = "../crypto", features = ["sim"] }
 pscale-fold = { path = "../fold" }
+pscale-raft = { path = "../raft" }
 pscale-sst = { path = "../sst" }
 pscale-txlog = { path = "../txlog" }
 pscale-wire = { path = "../wire", features = ["testkit"] }

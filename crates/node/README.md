@@ -69,12 +69,18 @@ Clients also need the same user and password on every node.
 - **For now a client must reach the node that leads.** The others refuse it (`57P03`) and name that node in
   the error's hint.
 - `cluster.key` takes the place of `master.key`: what is stored is sealed under it, so losing it loses the
-  data. A node whose key or cluster file differs is refused by the others, and both sides say so on standard error.
-- `node` in the data directory says whose data it is: a node does not start with another's, and a server
-  of one node does not become one of several, nor the other way.
-- `--data-memory` is what a node's groups share. All nodes of a cluster need the same `--store`, or all none.
-- With an object store, a group that lost its quorum for good can be recovered through its config record
-  there (OQ-50); without one it waits until two of the three are back.
+  data. A node whose key or cluster file differs is refused by the others, and both sides say so on standard error, the same reason once in ten minutes.
+- **A group's voters cannot be changed yet, not even with all nodes stopped.** `node` in the data directory says
+  which node's it is and who votes in its groups; a node does not start with another's data or among other voters.
+  Nodes with new directories cannot tell, so do not try: two that are new in a group of three elect a leader
+  without the data. For the same reason a server of one node does not become one of several.
+- **A node that lost its data directory must not start again under its number.** It has forgotten what it
+  voted for and what it acknowledged, and with it as one of two a commit could be lost. The two others go on
+  without it.
+- `--data-memory` is what a node's groups share. All nodes need the same `--store`, or all none: one with
+  another is refused like one with another key.
+- With an object store, a group that lost its quorum for good goes on if it has six nodes and three
+  are left (OQ-50). Any other waits until enough are back.
 - While a node is down the others keep the log that it misses, in memory and on disk, without a bound (AC-43).
 
 Not here yet: TLS for clients, moving a leader without an error, changing the cluster file while it runs. Without `--store` all rows are in memory, up to

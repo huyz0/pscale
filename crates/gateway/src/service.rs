@@ -190,10 +190,11 @@ impl Gateway {
 
     /// What was read in this term, read now if this is its first use.
     async fn tenure(&self) -> std::result::Result<Arc<Tenure>, pscale_catalog::Error> {
+        let refused = || StoreError::NotServing;
+        // Not only under the lock: a client at the wrong node must not wait for a catalog.
+        self.store.in_this_term().ok_or_else(refused)?;
         let mut last = self.tenure.lock().await;
-        let Some((term, store)) = self.store.in_this_term() else {
-            return Err(StoreError::NotServing.into());
-        };
+        let (term, store) = self.store.in_this_term().ok_or_else(refused)?;
         if let Some(t) = &*last
             && t.term == term
         {
@@ -225,7 +226,10 @@ impl Gateway {
     fn elsewhere(&self, e: pscale_catalog::Error) -> Failure {
         let refused = matches!(e, pscale_catalog::Error::Store(StoreError::NotServing));
         let mut e = PgError::from(Failure::from(e));
-        if refused && let Some(n) = self.store.leader() {
+        if refused
+            && !self.store.leads()
+            && let Some(n) = self.store.leader()
+        {
             e.hint = Some(format!("Node {n} serves the databases.").into());
         }
         e.into()
@@ -239,7 +243,8 @@ impl Gateway {
             return crate::error::fail(b"53300", "sorry, too many clients already");
         }
         let tenure = self.tenure().await.map_err(|e| self.elsewhere(e))?;
-        let Some(data) = tenure.directory.find(&startup.database).await? else {
+        let found = tenure.directory.find(&startup.database).await;
+        let Some(data) = found.map_err(|e| self.elsewhere(e))? else {
             let e = format!("database \"{}\" does not exist", startup.database);
             return crate::error::fail(b"3D000", e);
         };

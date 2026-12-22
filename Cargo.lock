@@ -1754,6 +1754,7 @@ dependencies = [
  "pscale-crypto",
  "pscale-exec",
  "pscale-fold",
+ "pscale-raft",
  "pscale-sim",
  "pscale-sql",
  "pscale-sst",

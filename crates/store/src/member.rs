@@ -137,6 +137,12 @@ impl Store {
         g.node.raft(g.groups[self.at].id)?.leader()
     }
 
+    /// Whether the group's leader is this node, though it may not serve yet or not for the moment.
+    pub fn leads(&self) -> bool {
+        let me = self.all.member.as_ref().map(|m| m.node);
+        me.is_none() || self.leader() == me
+    }
+
     /// Whether this node serves the group now.
     pub fn serves(&self) -> bool {
         self.with(|_| ()).is_ok()
@@ -175,8 +181,9 @@ impl Store {
 
     /// Reads and writes the groups' config records on the object store when a group has lost its
     /// quorum (OQ-50). The runtime runs it beside [`Store::tick`] for as long as the node runs;
-    /// without it such a group waits for its quorum. It makes no request before.
-    pub async fn keep_config(&self, mut client: ConfigClient) {
+    /// without it such a group waits for its quorum. It makes no request before. A request that fails
+    /// is told to `failed`, and made again when the group asks again.
+    pub async fn keep_config(&self, mut client: ConfigClient, mut failed: impl FnMut(ConfigError)) {
         let Some(member) = &self.all.member else {
             return;
         };
@@ -188,7 +195,9 @@ impl Store {
             for ask in asks {
                 // One that fails is as good as lost: a node that sees no leader asks again, and a
                 // recovery without an answer gives up.
-                let _ = self.answer(member, &mut client, ask).await;
+                if let Err(e) = self.answer(member, &mut client, ask).await {
+                    failed(e);
+                }
             }
         }
     }
