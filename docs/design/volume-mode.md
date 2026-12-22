@@ -73,15 +73,16 @@ roughly 4% of one core on the two extra holders to rebuild *(est.)*. Copying rem
 **Not everything in the log ends in an SST.** Each voter also keeps a synced **group-state
 snapshot**: *all* replicated state of the group plus its Raft configuration, except rows already in
 installed files that every counted holder has confirmed. That includes manifests, epochs, floors, pins,
-moves in progress, holder states, advisory locks, and transaction outcomes for their retention window
+moves in progress, holder states, advisory locks, and the outcomes a deciding group still keeps
 (ACID §2.2). Every voter writes it, log-only ones too. Rules that follow from it:
 - *Revoked databases (NFR-X3).* Rows whose key is gone cannot be folded. The job writes their sealed
   log records unchanged to a **parked file**, listed in the manifest. It counts as installed, so one
   tenant's revoked key never pins the shared log. It moves and syncs like an SST, lies outside the
   PITR window, and is dropped with the database. After a re-grant the database stays refused until
   the file has been folded into an installed SST, since its rows are committed.
-- *Two-phase commit.* A participant that forgot an outcome could answer "no" for a transaction that
-  committed. So outcomes live in the snapshot before their log records may go. A prepare's writes are
+- *Two-phase commit.* The deciding group answers "abort" for a transaction it has no record
+  of. So its outcomes live in the snapshot before their log records may go, until every other group
+  has logged its own (OQ-65). A prepare's writes are
   only in its own record (the later commit carries none), so they stay in the snapshot until the
   transaction aborts or every counted holder has confirmed a file that contains them. Resolving it is
   not enough.

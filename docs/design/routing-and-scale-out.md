@@ -348,7 +348,7 @@ routing: statements go to their data's leader, and the coordinator handles `COMM
 
 **Failures and stuck transactions**
 - *Deadlocks across groups* are found by edge-chasing probes (acid.md §4.2).
-- *A participant whose coordinator stops answering* for `participant_timeout` (10 s, a setting) drops
+- *A participant whose coordinator stops answering* (no keepalive names it) for `participant_timeout` (10 s, a setting) drops
   the branch if it is not prepared, which releases its locks. No prepare for that branch can
   succeed later (acid.md §2.2), so a coordinator that was only partitioned can never commit writes
   whose locks another transaction has since taken. If it is prepared, it asks the deciding group.
@@ -380,7 +380,7 @@ before shuffle joins paid off, and pscale's columnar replica is already a later 
 
 | Query | Root | Leaf fragments | Snapshot *t* |
 |---|---|---|---|
-| read-only, not serializable | the anchor group's zone replica in the client's AZ | each group's zone replica in that AZ, so rows never cross AZs and leaders stay free for writes | chosen once by the root from its HLC, no lower than ClockBound's latest time, so it is above every commit already acknowledged (`commit_wait` guarantees that); registered with every group by ReadIndex(t) (zone-replicas.md §4.2); acid.md §4.1's uncertainty rule still applies |
+| read-only, not serializable | the anchor group's zone replica in the client's AZ | each group's zone replica in that AZ, so rows never cross AZs and leaders stay free for writes | chosen once by the root: its clock's latest time, never an HLC, so it is above every commit already acknowledged or seen (the commit wait guarantees that, OQ-65); registered with every group by ReadIndex(t) (zone-replicas.md §4.2) |
 | inside a read-write transaction | the coordinator (§4.3) | the leaders, which hold the transaction's intents and locks | the transaction's own |
 | serializable, read-only included | the coordinator | the leaders, which hold the timestamp caches serializable needs (OQ-22) | the transaction's own |
 

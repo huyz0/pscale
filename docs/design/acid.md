@@ -71,9 +71,10 @@ pscale adopts it with these rules ([decisions](../decisions.md) OQ-65, checked b
 - **"No" is final without a log record.** A branch is named by its group, the term of the leader that
   opened it and its id there, and lives in that leader's memory until prepared. A participant asked
   about a branch it has no prepare for ends the branch and says no; no later prepare can match the
-  name. An answer counts only from a leader of that term or a later one, so a deposed leader that
-  never heard of the transaction cannot give a wrong one. OceanBase needs a retention window and the
-  answer "unknown" here `[src]`; CockroachDB prevents a late write by a push.
+  name. While its prepare is on its way to the log it says nothing.
+- **Only a leader that must know may say no**: one of the branch's term or later, with a durable record
+  of its own term, that skipped nothing of the database for a revoked key. OceanBase needs a
+  retention window and the answer "unknown" here `[src]`; CockroachDB prevents a late write by a push.
 - **Participants are groups, not buckets.** Several buckets in one group are one participant,
   so a group's prepare is one append (OceanBase's lesson: per-partition participants reached
   7.5 s commits at 10,000 participants; per-log-stream stayed ~60 ms `[src]`).
@@ -107,17 +108,17 @@ pooled database.
   `= max(HLC now, highest timestamp read or written on the keys, ts_floor) + ε`. Every
   transaction of a database inside one group is ordered by one leader, so pscale gives
   Postgres's guarantee, a single real-time order, **with no clock assumption in steady state**.
-- **Leader changes keep the order.** In a database inside one group no snapshot outlives its leader.
-  In a spread one it can, in another group, so a new leader starts its clock at its latest time plus
-  twice `max_offset`, above every snapshot the old one can have served (OQ-65). The old leader may have served reads at timestamps it never
+- **Leader changes keep the order.** The old leader may have served reads at timestamps it never
   logged, so the old leader refuses reads at timestamps at or above its lease expiry, and a new
   leader starts its clock above that expiry and serves nothing before it (CockroachDB's rule on
   lease change). Only here does correctness lean on a
   clock, and only on bounded drift *rate* over one lease, as in
-  [AZ safety](az-safety-and-reliability.md) §5.
+  [AZ safety](az-safety-and-reliability.md) §5. In a spread database a snapshot can outlive the
+  leader that served it, in another group, so its new leaders also start at least twice
+  `max_offset` above their own latest time (OQ-65).
 - **Databases spread over several groups** (only those that outgrew one) need a clock with a known error
-  bound (ClockBound or PTP, [decisions](../decisions.md) OQ-7, OQ-61). Every snapshot and timestamp is
-  the latest time that bound allows, a group's clock follows every snapshot it serves, and a
+  bound (ClockBound or PTP, [decisions](../decisions.md) OQ-7, OQ-61). A snapshot is
+  the latest time that bound allows, never a group's HLC; a group's clock follows every snapshot it serves, and a
   cross-group commit's timestamp is the highest of its prepare timestamps.
 - **Real-time order across groups by commit wait**, as Spanner does: a commit of a spread database, a
   one-group one included, is neither answered nor visible until the earliest possible time passes its

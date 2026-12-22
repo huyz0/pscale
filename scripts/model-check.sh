@@ -146,14 +146,16 @@ mutant Flush FlushRestart.cfg SnapshotReads LoadFirst FALSE
 mutant Flush FlushRestart.cfg NothingLost PurgeInstalled FALSE
 mutant Flush FlushRestart.cfg Ordered FloorLogged FALSE
 
-# Two-phase commit across groups (OQ-65): two groups with two leader changes,
-# three groups with one; and real-time order by commit wait.
+# Two-phase commit across groups (OQ-65): two groups with one leader change
+# each, two with up to three leaders, three groups with one change; and real-time order by commit wait.
 tlc TwoPhase model/TwoPhase.cfg ok TwoPhase
+tlc TwoPhase model/TwoPhaseTerms.cfg ok TwoPhaseTerms
 tlc TwoPhase model/TwoPhaseThree.cfg ok TwoPhaseThree
-for rule in LogFirst KeepUntilAcked AckTerm; do
+mutant TwoPhase TwoPhaseTerms.cfg ToldTruth AnswerReady FALSE
+for rule in LogFirst LogAbortFirst KeepUntilAcked AckLogged AckTerm; do
   mutant TwoPhase TwoPhase.cfg Atomic "$rule" FALSE
 done
-for rule in NoEndsBranch SilentInLog VoteTerm InquireTerm AbortDurable; do
+for rule in NoEndsBranch SilentInLog SilentK VoteTerm InquireTerm AbortDurable; do
   mutant TwoPhase TwoPhase.cfg ToldTruth "$rule" FALSE
 done
 for rule in UseMax WaitPrepared ObserveRead LeaderFloor; do

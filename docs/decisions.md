@@ -240,10 +240,10 @@ than 2×.
   typical bound.
 - 250 ms elsewhere.
 - A node whose ClockBound error exceeds 80% of `max_offset` steps down and stops serving reads.
-- The smaller offset shrinks the uncertainty window, which cuts read restarts and makes
-  commit-wait affordable if SERIALIZABLE ever needs it.
+- Spread databases order commits by waiting out the clock's error, not by restarting reads (OQ-65,
+  2026-12-22), so they need a node with a known error bound.
 
-**Reopen if:** in the M1 simulator, read restarts exceed 0.1% of reads at 10 ms.
+**Reopen if:** ClockBound's error passes 1 ms at p99 on the instances used, since commits then wait for it.
 
 ### OQ-8: other clouds
 
@@ -1093,7 +1093,7 @@ Decided while specifying M2's MVCC and transaction track; serves FR-X1 to FR-X7 
   the leader; a commit is one record through a `CommitLog` trait (the txlog behind it), applied
   to the memtable when durable. A blocked operation returns `Wait(txn)` and the engine reports
   whom a release wakes, so the simulator drives it like any other actor.
-- **Order:** a snapshot is the HLC's current value; a commit timestamp is a fresh tick, so it is
+- **Order:** a snapshot is the HLC's current value (in a spread database the clock's latest time, OQ-65); a commit timestamp is a fresh tick, so it is
   above every snapshot already taken. A reader that meets a committing write at or below its
   snapshot waits for the outcome (acid.md §2.1).
 - **Locks:** Postgres's four row-lock modes and conflict table; a request compatible with the
@@ -2063,7 +2063,7 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   longer than the deletion delay is refused on a healthy leader.
 - A commit timestamp is a fresh tick above every one this leader applied, and a new leader's clock
   starts above all it replayed (OQ-44, OQ-50), so timestamps grow along a group's log from entry to
-  entry; within one entry records are applied by database id (OQ-50) `[code]`.
+  entry (only per key once two-phase outcomes are logged, OQ-65); within one entry records are applied by database id (OQ-50) `[code]`.
 - Trimming a `BTreeMap` entry by entry under the engine's lock costs time in proportion to what was
   folded; dropping a whole frozen table costs one pointer move `[design]`.
 - DELETE is free on S3 and GCS; a PUT and a LIST are not (OQ-34) `[doc]`. **Decision**
@@ -2071,7 +2071,7 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   database has and no commit writes, so it sorts before every commit of its entry. On apply every
   node moves the bucket's active memtable, exactly the commits of earlier entries, into a frozen
   part named by that log index. The fold is so a pure function of the log (OQ-21), and every later
-  commit has a higher timestamp.
+  commit of a key has a higher timestamp than its versions there.
 - **Fold:** the leader, once it serves, builds the oldest frozen part into one L0 SST (lz4) outside
   the engine's lock, PUTs it with `If-None-Match: *`, then CASes the manifest `[model]` with the new
   entry, `folded_through` (the newest commit timestamp folded) and `freeze_index`.
@@ -2448,30 +2448,59 @@ answered once every prepare is durable) and replaces its recovery rules with sim
   in that leader's memory until it is prepared. A group with no prepare for that name can never have
   one later, so its "no" is final without a log record. This replaces the logged abort before "no", the
   30-minute retention and the answer "unknown".
-- **An answer counts only from a leader of the branch's term or later.** An older leader that does not
-  know it was deposed may never have heard of the transaction. Terms decide, not leases.
+- **"No", "abort" and "resolved" follow from having no record,** so they count only from a leader
+  - whose term is the branch's or later (an older one may never have heard of it),
+  - that has a durable record of its own term and has applied everything before it (or an earlier
+    leader's prepare may still come back),
+  - with no record of the branch on its way to the log, and in K none still open,
+  - and that skipped nothing of the database for a revoked key.
+
+  Any other stays silent and is asked again. Terms decide, not leases.
 - **In doubt:** a new leader of K asks every group and decides by the same rule. Another group with a
-  prepare asks K, which answers "abort" if it has no record. An unprepared branch whose coordinator is
-  silent for `participant_timeout` (10 s) is dropped, in memory.
+  prepare asks K, which answers "abort" if it has no record.
+- **An unprepared branch** is dropped, in memory, once no keepalive has named its coordinator for
+  `participant_timeout` (10 s). The coordinator's node sends one keepalive per second and node pair naming the
+  coordinators it still runs, so a session idle in its transaction keeps its branches.
+- **The log is held** from a prepare until its outcome is applied and what it wrote is folded, and in K
+  from the outcome until every other group has logged its own. An outcome names the oldest one K still
+  keeps, so followers forget the rest. No compaction horizon reaches a prepare or an outcome not folded.
+- **Outcomes are logged under database 0,** as storage records are: they hold no user data, and a key
+  revoked after the prepares must not leave them in doubt.
 - **"Aborted" is told only when final:** K never prepared, or its abort is durable. If the
   coordinator loses its leadership before either, the client gets `08007` (outcome unknown).
 - **A prepare logs every lock, not only the writes:** a foreign key's `KEY SHARE` on a parent in another
   group must outlive that group's leader, as Postgres's `PREPARE TRANSACTION` keeps row and table locks.
 - **Readers** at or above a prepare timestamp wait for the outcome. A group's clock follows every
-  snapshot it serves. A new leader of a spread database starts its clock above every snapshot the old
-  one can have served: its own latest time plus twice `max_offset`.
-- **Real-time order by commit wait, not read restarts.** Snapshots and timestamps are the latest time
-  the clock's bound allows; a commit is neither answered nor visible until the earliest time passes
-  it. Applies to every commit of a spread database, one-group ones too. A spread database needs a
-  bounded clock (OQ-61), so uncertainty windows and `commit_wait = off` are not built.
+  snapshot it serves.
+- **A snapshot of a spread database is the clock's latest time, never a group's HLC,** which can run
+  ahead (this amends OQ-44 there). It is at most true time plus twice the error, so a new leader
+  whose clock starts at its own latest time plus twice `max_offset` is above every one its
+  predecessor served.
+- **A timestamp from another group** can be several `max_offset` ahead after a failover. Snapshots keep
+  a limit, three times the clock's error ahead of physical time; outcomes have none, since they are
+  decided. A leader whose own HLC is ahead by more than twice `max_offset` plus that refuses to prepare.
+- **A snapshot a group sees for the first time may be too old there:** conflicts are looked for in memory,
+  which keeps only what known snapshots need. Each bucket knows the lowest snapshot it can still
+  check, and refuses a new one below that with `40001` (FR-X2). A READ COMMITTED statement refused so
+  before it wrote or sent anything is run again at a fresh snapshot. A spread database's groups try to keep versions, moved rows and
+  the horizon for `snapshot_keep` (60 s), but let go earlier rather than refuse a commit for memory;
+  and a new leader has only what its log and memory still hold.
+- **Real-time order by commit wait, not read restarts.** Timestamps start from the clock's latest time; a
+  commit is neither answered nor visible until the clock's earliest time passes it. This applies to every
+  commit of a spread database, one-group ones too, and to what a new leader replays. A spread
+  database needs a bounded clock (OQ-61), so uncertainty windows and `commit_wait = off` are not built.
+- **Timestamps grow per key, no longer along a group's log:** an outcome can land below commits
+  already applied, or frozen (this amends OQ-58). The key's lock keeps its own versions in order.
 - **One group touched:** today's one-phase commit. A group only read from is no participant.
 - **The protocol lives in `pscale-txn`,** in the replica, not in `pscale-exec`: a new leader finishes
   transactions no statement of its own began. `pscale-exec` keeps running the statements.
 
 **Evidence**
-- `model/TwoPhase.tla`: 2.7 million states with three groups, none bad; 12 rules, each shown to be
-  needed. The first version let a coordinator that had decided to abort still answer "committed" once
-  the last late "yes" arrived; TLC found it in 11 steps `[code]`.
+- `model/TwoPhase.tla`: 5.8 million states with three groups and 3.9 million with three leaders a group,
+  none bad; 16 rules, each shown to be needed. The first version let a coordinator that had decided to abort still answer "committed" once
+  the last late "yes" arrived; TLC found it in 11 steps.
+  Two reviews found what the first text left out: silence while a record is on its way, a leader without
+  a record of its term, snapshots from an HLC `[code]`.
 - `model/CommitWait.tla`: showing a commit before the wait lets one client read it and the next,
   on another node, miss it, even if its own client was answered after the wait `[code]`.
 - OceanBase answers when all prepares are durable and lets the coordinator write no record; it pays

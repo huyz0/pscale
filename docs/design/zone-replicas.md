@@ -134,7 +134,8 @@ below *t* on those keys. So every replica read goes through the leader's timesta
 | **Bounded staleness** (`pscale.max_staleness = '50ms'`, like Postgres hot-standby reads) | **closed timestamps**: each log batch carries the leader's promise that nothing will commit at or below T (CockroachDB's mechanism) | none | dashboards and reports that ask for it |
 
 **Closed timestamps under 2PC.**
-- A cross-group commit's timestamp is fixed at prepare, and its commit record may land later.
+- A cross-group commit's timestamp is the highest of its prepares', so at or above this group's
+  `prepare_ts`, and its outcome may land later.
 - So the leader closes T only below every unresolved `prepare_ts` in the group.
 - A slow 2PC holds T back, and staleness reads then wait or fail, rather than miss a commit.
 - A replica whose T falls further behind than `max_staleness` refuses or redirects.
