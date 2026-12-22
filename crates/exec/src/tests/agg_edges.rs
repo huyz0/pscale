@@ -82,7 +82,7 @@ fn aggregate_edges_follow_postgres() {
         "1e+200"
     );
     // `Sxx` passes the largest double only on the fourth value, though
-    // no single square does.
+    // no single input's square does.
     let a = 1.3e154;
     assert_eq!(
         one(SqlType::FLOAT8, f(&[0.0, a, 0.0]), AggFunc::Avg).unwrap(),

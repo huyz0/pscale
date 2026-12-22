@@ -78,8 +78,6 @@ fn quotients_take_postgres_scale() {
     }
 }
 
-/// `numeric(38, s)` is the widest the executor holds; wider or a negative
-/// scale is refused with `0A000`.
 /// A dividend with more fractional digits than the result's scale, which
 /// is clamped to 1000, is rounded at that scale; past `u128` it is 0.
 #[test]
@@ -107,6 +105,8 @@ fn quotients_of_tiny_dividends_round_at_the_display_scale() {
     }
 }
 
+/// `numeric(38, s)` is the widest the executor holds; wider or a negative
+/// scale is refused with `0A000`.
 #[test]
 fn typmods_past_38_digits_are_refused() {
     let x = lit("12.5");

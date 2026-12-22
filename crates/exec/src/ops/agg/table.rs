@@ -103,11 +103,12 @@ impl GroupTable {
 mod tests {
     use super::GroupTable;
 
-    /// `reserve` charges what the table grows by plus, while it rehashes,
-    /// the old slots it still holds; inserts up to the reserved count
-    /// never grow it uncharged.
+    /// `reserve` charges what the table grows by, and on a rehash the new
+    /// slots whole, the old ones included (a deliberate overcharge: the
+    /// aggregate resizes its reservation to the bytes held after each
+    /// batch); inserts up to the reserved count never grow it uncharged.
     #[test]
-    fn reserve_charges_exactly_what_the_table_takes() {
+    fn reserve_charges_its_growth_and_new_slots_whole() {
         let mut t = GroupTable::default();
         let mut groups = 0usize;
         for round in 0..40 {
