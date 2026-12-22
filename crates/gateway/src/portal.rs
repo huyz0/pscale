@@ -75,8 +75,6 @@ pub(crate) struct Bound {
     pub(crate) params: Arc<[Datum]>,
     pub(crate) formats: Vec<Format>,
     pub(crate) rows: Option<Rows>,
-    /// An `Execute` of it began.
-    pub(crate) begun: bool,
     /// What returns no rows ran to its end: it does not run again.
     pub(crate) done: bool,
     /// Its part of the session's memory.

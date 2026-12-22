@@ -84,8 +84,6 @@ pub(crate) struct Mark(u64);
 /// The session's transaction.
 pub(crate) struct Block {
     state: State,
-    /// Whether an earlier `Execute` of this batch ran in it.
-    piped: bool,
     txn: Option<Arc<Txn>>,
     /// The catalog as it sees it.
     pub(crate) catalog: TxnCatalog,
@@ -101,6 +99,8 @@ pub(crate) struct Block {
     /// The transaction's first count, and the ranges that `ROLLBACK TO` undid.
     first: u64,
     undone: Vec<(u64, u64)>,
+    /// The range whose portals a failed block has forgotten.
+    lost: (u64, u64),
 }
 
 fn warning(code: &[u8; 5], message: &'static str) -> PgError {
@@ -117,7 +117,6 @@ impl Block {
     pub(crate) fn new(session: u64) -> Self {
         Block {
             state: State::Idle,
-            piped: false,
             txn: None,
             catalog: TxnCatalog::default(),
             modes: Modes {
@@ -132,6 +131,7 @@ impl Block {
             session,
             first: 0,
             undone: Vec::new(),
+            lost: (0, 0),
         }
     }
 
@@ -165,6 +165,13 @@ impl Block {
         self.now
     }
 
+    /// Whether the failure of the block took what was made at `mark`: all since the newest
+    /// savepoint. Postgres forgets what those portals run (`AtSubAbort_Portals`), so not even a
+    /// `ROLLBACK` among them runs any more.
+    pub(crate) fn has_lost(&self, mark: Mark) -> bool {
+        self.state == State::Failed && (self.lost.0..=self.lost.1).contains(&mark.0)
+    }
+
     /// Refuses a statement in a failed block.
     pub(crate) fn check_failed(&self) -> Result<()> {
         if self.state != State::Failed {
@@ -196,13 +203,6 @@ impl Block {
     pub(crate) fn share(&mut self) {
         if self.state == State::Single {
             self.state = State::Implicit;
-        }
-    }
-
-    /// An `Execute` begins: after another in the same batch the batch is an implicit block.
-    pub(crate) fn pipe(&mut self) {
-        if std::mem::replace(&mut self.piped, true) {
-            self.share();
         }
     }
 
@@ -311,7 +311,6 @@ impl Block {
     /// Ends the transaction, its settings kept or undone.
     fn leave(&mut self, gucs: &mut Gucs, kept: bool) {
         self.state = State::Idle;
-        self.piped = false;
         self.txn = None;
         self.catalog = TxnCatalog::default();
         self.savepoints.clear();
@@ -465,6 +464,8 @@ impl Block {
             State::Failed => {}
             State::Block => {
                 self.state = State::Failed;
+                let from = self.savepoints.last().map_or(self.first, |s| s.mark + 1);
+                self.lost = (from, self.clock);
                 if let Some(t) = &self.txn {
                     // A store that serves no more fails every later use of it too.
                     let _ = t.fail_statement();
@@ -477,3 +478,6 @@ impl Block {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

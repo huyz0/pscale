@@ -184,9 +184,11 @@ pub fn run(addr: &str, text: &str, theirs: &[Step]) -> Vec<Step> {
                 .collect();
             let options: Vec<(&str, &str)> = options.iter().map(|(k, v)| (&**k, &**v)).collect();
             let answer = match login(&options) {
-                Ok(c) => {
+                Ok(mut c) => {
+                    let mut answer = std::mem::take(&mut c.told);
+                    answer.push("connected".into());
                     all.insert(who.into(), c);
-                    vec!["connected".into()]
+                    answer
                 }
                 Err(e) => vec![e],
             };

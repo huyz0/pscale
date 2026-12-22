@@ -515,3 +515,64 @@ ready E
 > rollback
 done ROLLBACK
 ready I
+> create table clock (n int, at timestamp)
+done CREATE TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> insert into clock values (1, 'now')
+done INSERT 0 1
+ready T
+> create table later (n int, at timestamp default 'now')
+done CREATE TABLE
+ready T
+> insert into later values (2)
+done INSERT 0 1
+ready T
+> select at = 'now' as same, at between '1999-12-31 23:59:59' and '2000-01-01 00:00:01' as unset from clock
+columns same:16:1:-1:0 unset:16:1:-1:0
+row t | f
+done SELECT 1
+ready T
+> select at = 'now' as same from later
+columns same:16:1:-1:0
+row t
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> select at < 'now' as earlier from clock
+columns earlier:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select 1; commit; set local work_mem = '3MB'
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done COMMIT
+done SET
+ready I
+> show work_mem
+columns work_mem:25:-1:-1:0
+row 4MB
+done SHOW
+ready I
+> begin
+done BEGIN
+ready T
+> select 1/0
+error | S ERROR | C 22012 | M division by zero
+ready E
+> select frm where
+error | S ERROR | C 42601 | M syntax error at end of input | P 17
+ready E
+> select 1
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> rollback
+done ROLLBACK
+ready I

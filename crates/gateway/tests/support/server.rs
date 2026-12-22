@@ -47,6 +47,11 @@ pub fn start(settings: Settings) -> Running {
     };
     let mut store = cell::small();
     store.txn.fold_bytes = bytes.parse().expect("a number of bytes");
+    start_on(over_files(store), settings)
+}
+
+/// A store that writes its rows to files.
+pub fn over_files(store: pscale_store::Settings) -> Store {
     let mut cell = cell::Cell::default();
     if store.txn.fold_bytes > 4 << 10 {
         let policy = cell.fold.policy;
@@ -54,7 +59,7 @@ pub fn start(settings: Settings) -> Running {
         cell.fold.policy = policy;
         cell.cache_bytes = 64 << 20;
     }
-    start_on(cell.open(store), settings)
+    cell.open(store)
 }
 
 pub fn start_on(store: Store, settings: Settings) -> Running {

@@ -36,6 +36,24 @@
 \execute - 0
 \bind - num [x'00000000f0000020'] [1]
 \execute - 0
+\bind - num [x'0001000000000000270f']
+\execute - 0
+\bind - num [x'0000007f00000000']
+\execute - 0
+\bind - num [x'0000000000003fff'] [1]
+\execute - 0
+\bind - num ['-1.5'] [1]
+\execute - 0
+\bind - num ['0.05'] [1]
+\execute - 0
+\bind - num ['0.000'] [1]
+\execute - 0
+\bind - num ['0.00005'] [1]
+\execute - 0
+\bind - num ['10000.0'] [1]
+\execute - 0
+\bind - num ['99999999999999999999999999999999999.999'] [1]
+\execute - 0
 \sync
 \bind - num [x'0001000000010000000a']
 \sync
@@ -92,6 +110,8 @@
 \bind - texts [x'61c3' null]
 \sync
 \bind - texts [x'e28228' null]
+\sync
+\bind - texts [x'c328' null]
 \sync
 \bind - texts [x'f0908080' null] [1]
 \execute - 0

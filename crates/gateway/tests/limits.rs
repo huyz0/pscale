@@ -129,6 +129,10 @@ fn returned_rows_past_the_querys_memory_fail_the_write() {
     let server = start(settings);
     let mut c = login(&server);
     thousand(&mut c, ", c text");
+    // Short rows fit: each takes its bytes and what holds them.
+    let short = "x".repeat(80);
+    let end = c.query(&format!("update t set c = '{short}' returning a"));
+    assert_eq!(end[end.len() - 2], "done UPDATE 1000");
     let long = "x".repeat(4_000);
     c.query(&format!("update t set c = '{long}'"));
     for sql in [
@@ -221,16 +225,53 @@ fn portals_and_savepoints_count_against_the_sessions_memory() {
         c.until_ready()
     });
     assert!((5..11).contains(&bound), "{bound}");
+    // So does the room for many parameters without a value.
+    let many: Vec<String> = (1..=1_000).map(|i| format!("${i}")).collect();
+    let sql = format!(
+        "n\0insert into t select 1 where 'x' in ({})\0\0\0",
+        many.join(",")
+    );
+    c.send(b'P', sql.as_bytes());
+    c.send(b'S', &[]);
+    c.until_ready();
+    let nulls = refused(&mut c, &mut |c, i| {
+        let mut b = format!("p{i}\0n\0\0\0").into_bytes();
+        b.extend_from_slice(&1_000u16.to_be_bytes());
+        b.extend_from_slice(&[0xFF; 4_000]);
+        b.extend_from_slice(&[0, 0]);
+        c.send(b'B', &b);
+        c.send(b'S', &[]);
+        c.until_ready()
+    });
+    assert!((10..60).contains(&nulls), "{nulls}");
+    c.query("deallocate all");
+    // A prepared command keeps its text.
+    let commands = refused(&mut c, &mut |c, i| {
+        c.send(b'P', format!("c{i}\0set a.b = '{long}'\0\0\0").as_bytes());
+        c.send(b'S', &[]);
+        c.until_ready()
+    });
+    assert_eq!(commands, 2, "each counts four times its text");
+    c.query("deallocate all");
+    let name = "s".repeat(58);
     let path: Vec<String> = (0..2_000).map(|i| format!("s{i}")).collect();
     for set in [
         format!("set application_name = '{long}'"),
         format!("set search_path = {}", path.join(",")),
     ] {
         let points = refused(&mut c, &mut |c, i| {
-            c.query(&format!("{set}; savepoint s{i}"))
+            c.query(&format!("{set}; savepoint {name}{i}"))
         });
         assert!((2..11).contains(&points), "{points}");
     }
+    // What the block sets and what the session keeps after it both count.
+    let both = refused(&mut c, &mut |c, i| {
+        c.query(&format!(
+            "set application_name = '{long}{i}'; set local application_name = '{long}yy{i}'; \
+             savepoint a"
+        ))
+    });
+    assert!((2..7).contains(&both), "{both}");
     // A plan made anew is charged for, as is the one that a portal still runs.
     let ones = "1+1,".repeat(300) + "1";
     c.send(b'P', format!("w\0select {ones}\0\0\0").as_bytes());
@@ -259,9 +300,26 @@ fn portals_and_savepoints_count_against_the_sessions_memory() {
     // Savepoints that change no setting are cheap.
     c.query("begin");
     for i in 0..500 {
-        assert_eq!(c.query(&format!("savepoint s{i}"))[0], "done SAVEPOINT");
+        let end = c.query(&format!("savepoint {name}{i}"));
+        assert_eq!(end[0], "done SAVEPOINT");
     }
     c.query("rollback");
+    // Nor do those after a setting that both the block and the session keep.
+    c.query(&format!("set application_name = '{long}'"));
+    c.query(&format!(
+        "begin; set local application_name = '{long}y'; savepoint a"
+    ));
+    for i in 0..50 {
+        let end = c.query(&format!("savepoint s{i}"));
+        assert_eq!(end[0], "done SAVEPOINT", "{i}");
+    }
+    c.query("rollback; reset application_name");
+    // A setting takes its name's length and its value's, not more.
+    let long = vec![name.as_str(); 34].join(".");
+    for i in 0..10 {
+        let end = c.query(&format!("set a.{long}.s{i} = '{long}'"));
+        assert_eq!(end[0], "done SET", "{end:?}");
+    }
     // All of it was given back.
     assert_eq!(c.query("begin; savepoint a; select 1; commit")[3], "row 1");
 }
@@ -372,7 +430,7 @@ fn connections_past_the_cap_are_refused_until_one_ends() {
         .unwrap();
     let want = "S FATAL | C 53300 | M sorry, too many clients already";
     assert!(refused.contains(want), "{refused}");
-    assert_eq!(second.query("select 1")[1], "row 1");
+    assert_eq!(second.query("show max_connections")[1], "row 2");
     drop(first);
     let again = (0..200).any(|_| {
         std::thread::sleep(Duration::from_millis(10));

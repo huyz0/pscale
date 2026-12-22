@@ -803,3 +803,15 @@ ready I
 > drop table rv
 done DROP TABLE
 ready I
+> create table long_row (a int not null, b text)
+done CREATE TABLE
+ready I
+> insert into long_row values (null, 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx')
+error | S ERROR | C 23502 | M null value in column "a" of relation "long_row" violates not-null constraint | D Failing row contains (null, xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx). | s public | t long_row | c a
+ready I
+> insert into long_row values (null, 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx')
+error | S ERROR | C 23502 | M null value in column "a" of relation "long_row" violates not-null constraint | D Failing row contains (null, xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...). | s public | t long_row | c a
+ready I
+> insert into long_row values (null, 'éééééééééééééééééééééééééééééééééééééééé')
+error | S ERROR | C 23502 | M null value in column "a" of relation "long_row" violates not-null constraint | D Failing row contains (null, éééééééééééééééééééééééééééééééé...). | s public | t long_row | c a
+ready I

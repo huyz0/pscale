@@ -253,3 +253,8 @@ commit
 @B rollback
 select * from rv order by id
 drop table rv
+# A long value of the failing row is cut.
+create table long_row (a int not null, b text)
+insert into long_row values (null, 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx')
+insert into long_row values (null, 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx')
+insert into long_row values (null, 'éééééééééééééééééééééééééééééééééééééééé')

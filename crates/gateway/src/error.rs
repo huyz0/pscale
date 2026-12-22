@@ -122,3 +122,22 @@ pub(crate) fn concurrent_update(e: StoreError) -> Failure {
         e => e.into(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pscale_wire::Severity;
+
+    #[test]
+    fn a_stopped_store_ends_the_session() {
+        let e = Failure::from(StoreError::Stopped).0;
+        assert_eq!(e.severity, Severity::Fatal);
+        let e = Failure::from(StoreError::Txn(TxnError::ReadOnlyTransaction)).0;
+        assert_eq!(e.severity, Severity::Error);
+        assert_eq!(e.message, TxnError::ReadOnlyTransaction.message());
+        // A transaction the store no longer has is not one the client never began.
+        let e = StoreError::Txn(TxnError::NoSuchTxn);
+        assert_eq!(Failure::from(e).0.message, e.to_string());
+        assert_ne!(e.to_string(), TxnError::NoSuchTxn.message());
+    }
+}
