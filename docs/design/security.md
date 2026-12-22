@@ -104,6 +104,8 @@ bound: (sst_id, offset) already names one place, and an index or filter partitio
   zeroized when a page is freed. A page is tagged with its database and that database's key
   epoch. A node that cannot lock the arena (`RLIMIT_MEMLOCK`, no `CAP_IPC_LOCK`) refuses to start,
   unless the node-local setting `allow_unlocked_pages` is on (tests and development only).
+- **Search segments** (OQ-72) are decrypted into managed memory under the same rules: locked, left out of
+  dumps, charged, tagged, zeroized when freed. An open index holds its files, so revoking also closes it.
 - **No SST bytes through the kernel page cache:** the NVMe tier stores only sealed sections and
   reads and writes them with `O_DIRECT` into 4 KiB-aligned buffers; no data file is mapped. S3
   bodies go from the socket to a reused buffer to the decode hook.

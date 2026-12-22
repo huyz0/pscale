@@ -1,7 +1,9 @@
 # Vector and full-text search over transactional rows
 
-**Status:** v0.3, 2026-12-22 (§5: rows 1 to 6 of the plan are built, in lucene-rust). Decisions: [OQ-63](../decisions.md#oq-63-vector-and-full-text-indexes)
-and [OQ-64](../decisions.md#oq-64-pscale-depends-on-lucene-rust-for-search). Requirements: FR-Q9, FR-I3,
+**Status:** v0.4, 2026-12-22 (§5: the plan's rows in lucene-rust are built; M10's [storage part](../milestones/M10/storage/SPEC.md)
+is specified). Decisions: [OQ-63](../decisions.md#oq-63-vector-and-full-text-indexes),
+[OQ-64](../decisions.md#oq-64-pscale-depends-on-lucene-rust-for-search) and
+[OQ-72](../decisions.md#oq-72-how-a-search-reads-its-files-from-the-object-store). Requirements: FR-Q9, FR-I3,
 FR-I4, FR-I6, FR-I7, FR-I8 (v1.x, milestone M10). Evidence:
 [research/search-vector-and-fulltext.md](../research/search-vector-and-fulltext.md).
 
@@ -168,6 +170,7 @@ No plan returns fewer rows than exist without having scanned to the end.
   other pscale crate names a Lucene type.
 - **Reads** go through a `Directory` and range source over `pscale-cache` and `pscale-blob`, so every
   request is metered, sealed bytes stay sealed on NVMe, and decoded bytes stay in managed pages (OQ-48).
+  M10's storage part reads segments whole into those pages; reading by page is the part after it (OQ-72).
 - **Heap copies.** Buffers, key filters, postings decoded for a query and Lucene's query cache are on the heap,
   outside those pages. They count against the database's budget, the query cache is off, and a
   revoked database's buffers are dropped with its memtable.
@@ -282,8 +285,8 @@ level with it. The first phrase search for terms not asked for before went from 
 buffer took about 11. A seal of 110,000 versions had gone from 0.77 s to 1.17; it now takes a quarter of the time it did,
 because it writes the segment's postings straight from the buffer's, which are by term already.
 
-**Limits of a merge.** It copies its sources into the new directory first, so it needs their size again on
-local disk. A vector merge holds about twice the merged segment's size in RAM. The caller bounds a merged
+**Limits of a merge.** It copies its sources into the new directory first. pscale merges in RAM, so no plaintext
+reaches a disk (OQ-72), and that copy is in RAM too. A vector merge holds about twice the merged segment's size in RAM. The caller bounds a merged
 segment by both.
 
 SQL reaches sorting and aggregations through the executor; the index answers them only where the planner
