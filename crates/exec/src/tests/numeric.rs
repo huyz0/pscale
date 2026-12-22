@@ -106,3 +106,32 @@ fn special_values_order_around_every_number() {
     assert_eq!(cmp(inf, Numeric::NAN), Less);
     assert_eq!(cmp(ninf, inf), Less);
 }
+
+/// Text input, Postgres 17.12: a zero's scale after its exponent counts
+/// digits, not underscores; hex and binary with underscores; the widest
+/// value the executor holds is 38 nines, one more is 22003 (Postgres
+/// takes it: numeric past 38 digits is the documented difference).
+#[test]
+fn numeric_text_input_scales_and_limits() {
+    use crate::scalar::numeric::parse;
+    for (s, want) in [
+        ("0.00_0e1", "0.00"),
+        ("0.000e2", "0.0"),
+        ("0.0000e2", "0.00"),
+        ("0e5", "0"),
+        ("0x_ff", "255"),
+        ("0b1_01", "5"),
+        (
+            "0x4B3B4CA85A86C47A098A223FFFFFFFFF",
+            "99999999999999999999999999999999999999",
+        ),
+    ] {
+        assert_eq!(parse(s).unwrap().to_string(), want, "{s}");
+    }
+    assert_eq!(
+        parse("0x4B3B4CA85A86C47A098A224000000000")
+            .unwrap_err()
+            .state,
+        SqlState::NumericValueOutOfRange
+    );
+}
