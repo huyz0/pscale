@@ -26,6 +26,8 @@ pub enum SqlState {
     InvalidArgumentForLog,
     /// `2201G`
     InvalidArgumentForWidthBucket,
+    /// `22000`
+    DataException,
     /// `2202E`
     ArraySubscriptError,
     /// `22004`
@@ -88,6 +90,7 @@ impl SqlState {
             SqlState::InvalidArgumentForPowerFunction => "2201F",
             SqlState::InvalidArgumentForLog => "2201E",
             SqlState::InvalidArgumentForWidthBucket => "2201G",
+            SqlState::DataException => "22000",
             SqlState::ArraySubscriptError => "2202E",
             SqlState::NullValueNotAllowed => "22004",
             SqlState::InvalidEscapeSequence => "22025",

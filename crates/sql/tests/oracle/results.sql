@@ -29,6 +29,16 @@ insert into m values
   (5, '-infinity', null, '08:00:00.000001+00', '-infinity', '-infinity'),
   (6, null, '02:30', null, null, '1 mon'),
   (7, '4714-11-24 BC', '23:59:59.999999', '03:00-05', '4714-11-24 00:00+00 BC', null);
+create table r (k int4 primary key, a int4[], b text[], n numeric(5,1)[], v varchar(3)[], d date[]);
+insert into r values
+  (1, '{1,2,3}', '{a,b}', '{1.5,2.25}', '{abc,d}', '{2024-02-29}'),
+  (2, '{}', '{}', '{}', '{}', '{}'),
+  (3, null, null, null, null, null),
+  (4, '{3,null,1}', '{null,"NULL",""}', '{null}', '{null}', '{null,infinity}'),
+  (5, '{{1,2},{3,4}}', '{{a,b},{c,d}}', '{{1,2}}', '{{a},{b}}', '{{2000-01-01,2000-01-02}}'),
+  (6, '[0:2]={1,2,3}', '[-1:0]={"a b","c,d"}', '[2:2]={7}', '{abc,d}', '{2024-02-29}'),
+  (7, '{1,2,3}', '{a,b}', '{1.5,2.3}', '{d,abc}', '{1999-12-31,2024-02-29}'),
+  (8, '{2}', '{B}', '{99.9}', '{é}', '{0001-01-01}');
 --# rows
 select a, b from t
 --# rows ordered
@@ -1711,3 +1721,301 @@ select extract(day from iv) as d, extract(quarter from iv) from m where iv is no
 select pg_catalog.abs('x'::text)
 --# rows
 select pg_catalog.date_part('day', date '2024-01-05')
+--# rows
+select array[1, 2, 3], array['a', null, 'b'], array[1.5, 2], array[[1, 2], [3, 4]], array[1, null::int8]
+--# rows
+select array[]
+--# rows
+select array[]::int4[], array[]::text[] || 'x'::text, array[array[]::int4[]]
+--# rows
+select array[1, 'x']
+--# rows
+select array[1, '2'], array['1', 2.5]
+--# rows
+select array[true, 1]
+--# rows
+select array[[1, 2], [3]]
+--# rows
+select array[[1], array[2.5]], array[array[1], '{2}']
+--# rows
+select array[1, 2, 300]::int2[], array['1', '2']::int8[], array[1.234, 5.678]::numeric(5,1)[], array['abcdef', 'x']::varchar(3)[]
+--# rows
+select array['ab', 'c']::char(3)[], '{ab,c}'::char(3)[], array[['ab'], ['c']]::char(1)[]
+--# rows
+select array[1, 'x']::int4[]
+--# rows
+select array[1, 2]::bool[]
+--# rows
+select array[1, 2]::date[]
+--# rows
+select array[[1, 2], [3, 4]]::text[], cast(array['{1}'] as int4[])
+--# rows
+select array[[[[[[[1]]]]]]]
+--# rows
+select '{1,2,3}'::int4[], '{1,2'::int4[]
+--# rows
+select '{1,x}'::int4[]
+--# rows
+select '{1,2,3}'::_int4, '{1.25,2}'::_numeric, 'x'::_nope
+--# rows
+select '{1,2,3}'::int4[3], '{{1,2,3}}'::int4[3][3], '{1}'::integer array, '{1}'::int4 array[5]
+--# rows
+select null::int4[], null::int4[] is null, '{null}'::int4[] is null
+--# rows ordered
+select k, a, b, n, v, d from r order by k
+--# rows ordered
+select k, a[1], a[2], a[0], b[1], n[1], d[1], a[k - 3] from r order by k
+--# rows ordered
+select k, a[1][2], b[2][1], a[1][2][3], a[null], (a)[1] from r order by k
+--# rows ordered
+select k, a[1:2], a[:2], a[2:], a[:], a[1:1][2:2], a[2][1:1], a[null:1], a[5:9] from r order by k
+--# rows
+select (array[1, 2, 3])[2], (array[1, 2, 3])[2:3], ('{1,2,3}'::int4[])[1], ((array[[1, 2], [3, 4]])[1:1])[1][2]
+--# rows
+select ('{1,2}')[1]
+--# rows
+select k[1] from r
+--# rows
+select a['x'] from r
+--# rows
+select a['1'], a[1.4], a[1::int8] from r where k = 1
+--# rows
+select a[true] from r
+--# rows
+select a[1][1][1][1][1][1][1] from r
+--# rows
+select a[1:1][1][1][1][1][1][1] from r
+--# rows
+select a.x from r
+--# rows
+select (a).x from r
+--# rows ordered
+select k from r where 2 = any (a) order by k
+--# rows ordered
+select k from r where 2 <> all (a) order by k
+--# rows ordered
+select k, 2 = any (a), 2 < any (a), 2 >= all (a), 9 = all (a), null = any (a), null = all (a) from r order by k
+--# rows ordered
+select k, 'a' = any (b), 'a' like any (b), 'B' ilike all (b), k = any (a), k <= all (a) from r order by k
+--# rows ordered
+select k, 1.5 = any (n), 2 = any (n), 'abc' = any (v), k * 1.0 > all (a), '2024-02-29' = any (d) from r order by k
+--# rows ordered
+select a from t where a = any (array[1, 3, null, 9]) order by a
+--# rows ordered
+select a from t where a = any ('{1,3,5}') order by a
+--# rows ordered
+select a from t where a = some (array[1, 2]) or b = any (array[30.0]) order by a
+--# rows ordered
+select a from t where a <> all (array[1, 3, 5]) order by a
+--# rows ordered
+select a from t where a <> all (array[1, 3, null]) order by a
+--# rows ordered
+select a from t where c = any (array['apple', 'cherry']) order by a
+--# rows ordered
+select a from t where c <> all ('{apple,cherry}') order by a
+--# rows ordered
+select a from t where h = any ('{100,42}'::int4[]) order by a
+--# rows ordered
+select a from t where g = any ('{2024-01-01,1999-12-31}'::timestamp[]) order by a
+--# rows ordered
+select a from t where g < any (array['2000-01-01', null]::date[]) order by a
+--# rows ordered
+select a from t where e = any (array[1.5, 'NaN']::float8[]) order by a
+--# rows ordered
+select a from t where 10 / a = any (array[10, 5]) order by a
+--# rows ordered
+select a from t where b = any (array(select z from u)) order by a
+--# rows
+select 1 = any (1)
+--# rows
+select 1 = any ('{a}')
+--# rows
+select 1 = any ('{1,2}'::text[])
+--# rows
+select 1 + any (array[1])
+--# rows
+select 1 = any (array[[1, 2], [3, 4]]), array[1] = any (array[[1], [2]])
+--# rows
+select 'a' ~~ any ('{%}'), 'a'::char(3) = any ('{a}'::char(3)[]), 'a'::char(3) = any ('{a,b}'), 'a'::varchar = any ('{a}'::text[])
+--# rows
+select a from t where a = any (null)
+--# rows
+select a from t where a = any (null::int4[])
+--# rows ordered
+select k, k in (1, 2, null), k not in (1, 2), k not in (1, null), a in ('{1,2,3}', '{2}') from r order by k
+--# rows ordered
+select a from t where c in ('apple', 'date', 'apple') and a not in (1, 2, 3, 4, 5) order by a
+--# rows ordered
+select r.k, s.k, r.a = s.a, r.a <> s.a, r.a < s.a, r.a <= s.a, r.a > s.a, r.a >= s.a from r, r s where r.k <= s.k order by 1, 2
+--# rows ordered
+select k from r order by a, k
+--# rows ordered
+select k from r order by b desc nulls last, k
+--# rows ordered
+select k from r order by n, v desc, d, k
+--# rows ordered
+select a, count(*), min(k), max(b), min(b) from r group by a order by a
+--# rows ordered
+select distinct v from r order by v
+--# rows
+select min(a), max(a), min(v), max(n), min(d), count(a), count(distinct a), any_value(a) is null from r where k <> 3
+--# rows ordered
+select x.k, y.k from r x join r y on x.a = y.a order by 1, 2
+--# rows ordered
+select k from r where a = array[1, 2, 3] order by k
+--# rows ordered
+select k from r where a is distinct from '{1,2,3}' order by k
+--# rows ordered
+select k, a from r where a > '{2}' order by k
+--# rows
+select array[1, 2] = array[1, 2]::int8[]
+--# rows
+select array[1, 2] = '{1,2}', array['a'] = '{a}', array[1.0] = array[1.00], array['a']::varchar[] = array['a']
+--# rows ordered
+select k, a || 9, 9 || a, a || a, a || array[8, 7], a || null::int4, a || '{5}' from r where k <> 5 order by k
+--# rows
+select a || 9 from r where k = 5
+--# rows
+select a || array[9, 9], array[9, 9] || a, a || a from r where k = 5
+--# rows
+select a || array[9] from r where k = 5
+--# rows
+select 1 || array[2.5], array[1] || 2.5, array[1] || array[2.5], array['a'] || 'b', 'a' || array['b'], array['a'] || null
+--# rows
+select array[1] || 'x'
+--# rows
+select array[1] || 'x'::text
+--# rows
+select array[1] || true
+--# rows
+select null || array[1], array[1] || null::int4[], null::int4[] || null::int4[]
+--# rows ordered
+select k, a @> '{1}', a <@ '{1,2,3,4}', a && '{2,9}', a @> '{}', b @> array['a'], n @> '{1.50}' from r order by k
+--# rows
+select array[1, 2] @> array['a']
+--# rows
+select array[1, 2] @> 1
+--# rows
+select '{1}' @> '{1}'
+--# rows ordered
+select k, array_length(a, 1), array_length(a, 2), array_lower(a, 1), array_upper(a, 1), array_ndims(a), array_dims(a), cardinality(a) from r order by k
+--# rows ordered
+select k, array_to_string(a, ','), array_to_string(b, '|', '?'), array_to_string(d, ' ') from r order by k
+--# rows ordered
+select k, array_append(b, 'z'), array_prepend('z', b), array_cat(n, '{1}') from r where k <> 5 order by k
+--# rows ordered
+select k, array_remove(a, 1), array_remove(b, null) from r where k <> 5 order by k
+--# rows ordered
+select k, array_replace(a, 1, 7), array_replace(a, null, 0), array_position(a, 3), array_positions(a, 1), array_position(b, 'b', 2) from r where k <> 5 order by k
+--# rows
+select array_remove(a, 1) from r where k = 5
+--# rows
+select array_position(a, 1) from r where k = 5
+--# rows
+select array_fill(7, array[2, 3]), array_fill('x'::text, '{2}', '{0}'), array_fill(null::int4, '{1}')
+--# rows
+select array_fill(1, null)
+--# rows
+select array_fill(1, array[1, null])
+--# rows
+select array_fill('x', '{1}')
+--# rows
+select array_fill(1, array[100000, 100000])
+--# rows
+select trim_array(array[1, 2, 3], 1), trim_array(array[1, 2, 3], 0), trim_array(array[1, 2, 3], 3)
+--# rows
+select trim_array(array[1, 2, 3], 4)
+--# rows
+select string_to_array('a,b,,c', ','), string_to_array('abc', null), string_to_array('', ','), string_to_array('a,b', ''), string_to_array('a,b,,c', ',', ''), string_to_array(null, ',')
+--# rows
+select width_bucket(5, array[1, 3, 5, 10]), width_bucket(5.5, array[1, 3, 5, 10]), width_bucket(null, array[1]), width_bucket('b'::text, '{a,b,c}')
+--# rows
+select width_bucket(5, array[[1]])
+--# rows
+select array_append(array[1], 2.5), array_append(null, 1), array_append(null::int4[], null), array_append('{1}', 'x'::text)
+--# rows
+select array_append(array[1], 'x')
+--# rows
+select array_append(1, 2)
+--# rows
+select array_length('{1}', 1)
+--# rows
+select array_append(null, null)
+--# rows
+select array_larger(array[1, 2], array[1, 3]), array_smaller(array[1, 2], array[1, 3])
+--# rows
+select array_shuffle(array[7, 7]), array_sample(array[7, 7, 7], 2), cardinality(array_shuffle(array[1, 2, 3]))
+--# rows
+select array_sample(array[7], 2)
+--# rows
+select a::text, b::text::text[], a::int8[], a::text[]::int4[], n::int4[], d::timestamp[] from r where k = 1
+--# rows
+select b::int4[] from r where k = 1
+--# rows
+select a::int4 from r
+--# rows
+select k::int4[] from r
+--# rows
+select a::date[] from r
+--# rows
+select n::numeric(3,1)[], v::text[], '{12.345}'::numeric(4,1)[] from r where k = 7
+--# rows
+select '{99999}'::numeric(3,1)[]
+--# rows
+select coalesce(a, '{0}'), case when k = 1 then a else '{}' end, nullif(a, '{1,2,3}') from r where k in (1, 3)
+--# rows ordered
+select a from r union select '{42}' union select array[1.5::int4] order by 1
+--# rows
+select concat(a, b), concat_ws('-', k, a), quote_literal(a), format('%s %L', a, b), num_nulls(a, null) from r where k = 1
+--# rows
+values (array[1, 2]), ('{3}'), (null)
+--# rows
+select k from r where a[1] = 1 and a[2] is not null and k = 5
+--# rows
+select x from (select a as x from r where k = 1) q where x[2] = 2
+--# rows
+select array[k, k + 1], array[a, a] from r where k = 1
+--# rows
+select array[k, 1 / (k - 1)] from r where k = 1
+--# rows
+select array[v[1], b[1], 'q'] from r where k = 1
+--# rows
+select array[date '2024-01-01', '2024-01-02'], array[time '12:00'], array[interval '1 day', '2 hours'], array[true, false], array['\x01'::bytea]
+--# rows
+select length(array[1])
+--# rows
+select sum(a) from r
+--# rows
+select avg(a[1]), sum(a[2] + 1), sum(cardinality(a)) from r
+--# rows
+select a + 1 from r
+--# rows
+select a like 'x' from r
+--# rows
+select -a from r
+--# rows
+select extract(year from d[1]) from r where k = 1
+--# rows
+select a from r where a
+--# rows
+select upper(b[1]) || v[2] from r where k = 1
+--# rows ordered
+select k, (select u.y from u where u.x = any (r.a) order by u.y limit 1) from r order by k
+--# rows ordered
+select k from r where exists (select 1 from u where u.x = any (r.a)) order by k
+--# rows ordered
+select k, a[1] in (select x from u) from r order by k
+--# rows ordered
+select k from r where 1 / (k - 1) = 1 and k = any ('{2}') order by k
+--# rows ordered
+select k from r where 1 / (k - 1) < 1 and k <> all ('{1}') order by k
+--# rows ordered
+select k from r where 1 / (k - 1) = 1 and k in (2, 3, 4, 5, 6, 7, 8, 9, 10, 11) order by k
+--# rows ordered
+select k from r where 1 / (k - 1) = 1 and k = any ('{2,3,4,5,6,7,8,9,10,11}') order by k
+--# rows ordered
+select k from r where 1 / (k - 1) = 1 and k = any (array[2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) order by k
+--# rows ordered
+select k from r where 1 / (k - 1) < 1 and k not in (1, 13, 14, 15, 16, 17, 18, 19, 10, 11) order by k
+--# rows ordered
+select x from u where 1 / (z - 10) = 0 and z = any ((select array[20])::int[]) order by x

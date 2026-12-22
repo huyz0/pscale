@@ -5,7 +5,7 @@
 
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::pgcat::{OpRow, pg};
-use crate::types::{ANY, Oid, UNKNOWN, category, is_polymorphic, row, type_name};
+use crate::types::{ANY, Oid, UNKNOWN, category, element_type, is_polymorphic, row, type_name};
 
 /// How strong a coercion may be (`CoercionContext`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -48,10 +48,9 @@ pub fn coercion_path(source: Oid, target: Oid, ctx: Ctx) -> Option<Path> {
             _ => Path::Relabel,
         });
     }
-    // `point` has an element type but is not an array: Postgres's test is the subscript
-    // handler, which the array category stands for here.
+    // `point` has an element type but is not an array.
     if is_array(target) && is_array(source) {
-        // Array coercion; arrays are outside the subset, so the binder refuses it later.
+        // The executor's cast of an array casts each element.
         let (s, t) = (
             row(source).map_or(0, |r| r.elem),
             row(target).map_or(0, |r| r.elem),
@@ -89,7 +88,7 @@ pub fn can_coerce(inputs: &[Oid], targets: &[Oid], ctx: Ctx) -> bool {
 }
 
 fn is_array(oid: Oid) -> bool {
-    row(oid).is_some_and(|t| t.elem != 0 && t.category == b'A')
+    element_type(oid).is_some()
 }
 
 fn kind(oid: Oid) -> u8 {

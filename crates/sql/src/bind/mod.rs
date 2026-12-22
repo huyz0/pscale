@@ -4,6 +4,7 @@
 //! Postgres's `RowDescription` and `ParameterDescription` would.
 
 mod agg;
+mod array;
 mod call;
 mod clause;
 mod coerce;

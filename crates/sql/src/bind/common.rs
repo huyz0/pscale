@@ -87,7 +87,11 @@ impl Binder<'_> {
         if has_else {
             result_locs.rotate_right(1);
         }
-        let ty = self.common_type(&all, &result_locs, "CASE")?;
+        let mut ty = self.common_type(&all, &result_locs, "CASE")?;
+        if !has_else {
+            // The null in its place has no modifier.
+            ty.typmod = -1;
+        }
         let mut coerced = self.coerce_all(all, ty, &result_locs, "CASE")?;
         let otherwise = if has_else {
             Some(Box::new(coerced.remove(0)))
@@ -239,6 +243,9 @@ pub fn location(n: &Node) -> i32 {
         Some(N::MinMaxExpr(m)) => m.location,
         Some(N::SqlvalueFunction(f)) => f.location,
         Some(N::SetToDefault(d)) => d.location,
+        Some(N::AArrayExpr(a)) => a.location,
+        // A subscripted value is placed where the value is.
+        Some(N::AIndirection(a)) => a.arg.as_deref().map_or(-1, location),
         _ => -1,
     }
 }

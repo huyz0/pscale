@@ -60,7 +60,8 @@ impl MemCatalog {
                         "bigserial" => ("int8", mods),
                         n => (n, mods),
                     };
-                    let ty = types::resolve_type_name(schema, name, &mods, false)?;
+                    let ty = types::resolve_type_name(schema, name, &mods, false);
+                    let ty = types::bounded(ty, tn.is_some_and(|t| !t.array_bounds.is_empty()))?;
                     let mut col = ColumnDef {
                         name: d.colname.as_str().into(),
                         ty,

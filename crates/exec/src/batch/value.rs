@@ -1,0 +1,91 @@
+//! One value of a column: as a datum, packed, and as its bytes compare.
+
+use std::cmp::Ordering;
+
+use super::{Column, Values};
+use crate::types::{Datum, TimeTz, TypeKind, array, bpchar_trim, packed};
+
+impl Column {
+    /// Row `i` of a byte column as comparisons, hashes and sorts see it:
+    /// a `char(n)` without its trailing blanks.
+    #[inline]
+    pub fn key_bytes(&self, i: usize) -> &[u8] {
+        let b = self.values.bytes(i);
+        if self.ty.kind == TypeKind::Bpchar {
+            bpchar_trim(b)
+        } else {
+            b
+        }
+    }
+
+    /// Whether row `i` of a byte column equals row `j` of `other`, of this
+    /// type; both are valid.
+    #[inline]
+    pub fn bytes_equal(&self, i: usize, other: &Column, j: usize) -> bool {
+        if self.ty.kind.is_array() {
+            return array::equal(self.values.bytes(i), other.values.bytes(j));
+        }
+        self.key_bytes(i) == other.key_bytes(j)
+    }
+
+    /// Postgres's order of the same two.
+    #[inline]
+    pub fn compare_bytes(&self, i: usize, other: &Column, j: usize) -> Ordering {
+        if self.ty.kind.is_array() {
+            return array::compare(self.values.bytes(i), other.values.bytes(j));
+        }
+        self.key_bytes(i).cmp(other.key_bytes(j))
+    }
+
+    /// Appends row `i`, which is valid, as arrays pack it.
+    pub(crate) fn pack(&self, i: usize, out: &mut Vec<u8>) {
+        match (&self.values, self.ty.kind) {
+            (Values::Bool(v), _) => out.push(v[i]),
+            (Values::I16(v), _) => out.extend_from_slice(&v[i].to_le_bytes()),
+            (Values::I32(v), _) => out.extend_from_slice(&v[i].to_le_bytes()),
+            (Values::I64(v), TypeKind::Oid) => out.extend_from_slice(&(v[i] as u32).to_le_bytes()),
+            (Values::I64(v), _) => out.extend_from_slice(&v[i].to_le_bytes()),
+            (Values::F32(v), _) => out.extend_from_slice(&v[i].to_le_bytes()),
+            (Values::F64(v), _) => out.extend_from_slice(&v[i].to_le_bytes()),
+            (Values::U128(v), TypeKind::TimeTz) => {
+                packed::pack_timetz(TimeTz::from_key(v[i]), out);
+            }
+            (Values::U128(v), _) => out.extend_from_slice(&v[i].to_be_bytes()),
+            (Values::Interval(v), _) => packed::pack_interval(v[i], out),
+            (Values::Numeric(v), _) => packed::pack_numeric(v[i], out),
+            (Values::Bytes { .. }, _) => out.extend_from_slice(self.values.bytes(i)),
+        }
+    }
+
+    /// Row `i` as a value.
+    pub fn datum(&self, i: usize) -> Datum {
+        if !self.is_valid(i) {
+            return Datum::Null;
+        }
+        match (&self.values, self.ty.kind) {
+            (Values::Bool(v), _) => Datum::Bool(v[i] != 0),
+            (Values::I16(v), _) => Datum::Int2(v[i]),
+            (Values::I32(v), TypeKind::Date) => Datum::Date(v[i]),
+            (Values::I32(v), _) => Datum::Int4(v[i]),
+            (Values::I64(v), TypeKind::Timestamp) => Datum::Timestamp(v[i]),
+            (Values::I64(v), TypeKind::TimestampTz) => Datum::TimestampTz(v[i]),
+            (Values::I64(v), TypeKind::Time) => Datum::Time(v[i]),
+            (Values::I64(v), TypeKind::Oid) => Datum::Oid(v[i] as u32),
+            (Values::I64(v), _) => Datum::Int8(v[i]),
+            (Values::F32(v), _) => Datum::Float4(v[i]),
+            (Values::F64(v), _) => Datum::Float8(v[i]),
+            (Values::Numeric(v), _) => Datum::Numeric(v[i]),
+            (Values::Interval(v), _) => Datum::Interval(v[i]),
+            (Values::U128(v), TypeKind::TimeTz) => Datum::TimeTz(TimeTz::from_key(v[i])),
+            (Values::U128(v), _) => Datum::Uuid(v[i].to_be_bytes()),
+            (Values::Bytes { .. }, TypeKind::Bytea) => Datum::Bytea(self.values.bytes(i).into()),
+            (Values::Bytes { .. }, TypeKind::Array(_)) => Datum::Array(self.values.bytes(i).into()),
+            (Values::Bytes { .. }, TypeKind::Bpchar) => {
+                Datum::Bpchar(String::from_utf8_lossy(self.values.bytes(i)).into())
+            }
+            (Values::Bytes { .. }, _) => {
+                Datum::Text(String::from_utf8_lossy(self.values.bytes(i)).into())
+            }
+        }
+    }
+}

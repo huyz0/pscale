@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use pscale_exec::arrays::ArrayFunc;
 use pscale_exec::expr::Func;
 
 use crate::pgcat::pg;
@@ -20,7 +21,8 @@ fn a_function_that_does_not_run_is_listed() {
         .iter()
         .filter(|p| p.kind == b'f' && !p.retset && is_supported(p.result))
         .filter(|p| p.args.iter().all(|a| is_supported(*a)))
-        .filter(|p| Func::by_oid(p.oid).is_none() && !inlined.contains(&p.oid))
+        .filter(|p| Func::by_oid(p.oid).is_none() && ArrayFunc::by_oid(p.oid).is_none())
+        .filter(|p| !inlined.contains(&p.oid))
         .map(|p| func_signature(p.name, &p.args))
         .collect();
     let listed: BTreeSet<String> = REFUSED
@@ -43,10 +45,24 @@ fn functions_are_as_stable_as_postgres_s() {
     let more: Vec<String> = pg()
         .procs
         .iter()
-        .filter_map(|p| Some((p, Func::by_oid(p.oid)?.is_stable())))
+        .filter_map(|p| {
+            let array = || ArrayFunc::by_oid(p.oid).map(ArrayFunc::is_stable);
+            let stable = Func::by_oid(p.oid).map(Func::is_stable).or_else(array);
+            Some((p, stable?))
+        })
         .filter(|(p, stable)| (p.volatility != b'i') != *stable)
         .map(|(p, stable)| format!("{} {stable}", func_signature(p.name, &p.args)))
         .collect();
     let age = "age(timestamp with time zone, timestamp with time zone) true";
     assert_eq!(more, [age]);
+}
+
+/// The executor's functions on arrays are the catalog's, by the same names.
+#[test]
+fn array_functions_are_the_catalog_s() {
+    for f in ArrayFunc::all() {
+        let p = pg().procs.iter().find(|p| p.oid == f.oid());
+        let p = p.expect("a function of `pg_proc`");
+        assert_eq!((p.name, p.volatility == b'v'), (f.name(), f.is_volatile()));
+    }
 }

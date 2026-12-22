@@ -19,7 +19,7 @@ use crate::scalar::fmt::date_out::{self, Moment};
 use crate::scalar::fmt::number::NumberTemplate;
 use crate::scalar::fmt::shown::Digits;
 use crate::scalar::fmt::{DateTemplate, date_make, number_in};
-use crate::types::{Datum, TypeKind};
+use crate::types::{Datum, SqlType, TypeKind};
 
 /// What a function reads its template into.
 trait Template: Sized {
@@ -135,7 +135,7 @@ macro_rules! moments {
                         }
                         Ok(())
                     })?;
-                    Ok(out.column(TypeKind::Text, offsets, Some(valid)))
+                    Ok(out.column(SqlType::TEXT, offsets, Some(valid)))
                 },
                 |args, $env| {
                     let $v = <$k as Arg>::of(&args[0]);

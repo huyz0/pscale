@@ -1,0 +1,450 @@
+//! Arrays against recorded answers of Postgres 17: reading and printing
+//! them, casts, comparisons, `ARRAY[..]`, subscripts and slices, `ANY` and
+//! `ALL`, and every function, over elements of every kind (AC-206).
+
+mod common;
+
+use common::recorded;
+use pscale_exec::arrays::{ArrayFunc, ArrayOp, Bounds, Test};
+use pscale_exec::expr::{BinaryOp, Expr};
+use pscale_exec::testgen::Rng;
+use pscale_exec::types::{Datum, SqlType, TypeKind};
+
+/// Elements of a kind as text, none of which needs quotes or has them.
+fn elements(kind: TypeKind) -> [&'static str; 5] {
+    match kind {
+        TypeKind::Bool => ["t", "f", "t", "f", "t"],
+        TypeKind::Int2 | TypeKind::Int4 | TypeKind::Int8 => ["1", "2", "-3", "10", "32767"],
+        TypeKind::Oid => ["1", "2", "3", "10", "4294967295"],
+        TypeKind::Float4 | TypeKind::Float8 => ["1.5", "-0", "0", "NaN", "-Infinity"],
+        TypeKind::Numeric => ["1.50", "1.5", "-2", "NaN", "Infinity"],
+        TypeKind::Text | TypeKind::Varchar => ["a", "B b", "é", "ab", "x%"],
+        TypeKind::Bpchar => ["a", "a  ", "é", "ab", "x%"],
+        TypeKind::Bytea => ["abc", "", "\\\\xff00", "ab", "b"],
+        TypeKind::Uuid => [
+            "00000000-0000-0000-0000-000000000001",
+            "ffffffff-0000-0000-0000-000000000001",
+            "00000000-0000-0000-0000-0000000000ff",
+            "00000000-0000-0000-0000-000000000002",
+            "80000000-0000-0000-0000-000000000001",
+        ],
+        TypeKind::Date => [
+            "2024-02-29",
+            "1999-12-31",
+            "infinity",
+            "0001-01-01",
+            "2000-01-01",
+        ],
+        TypeKind::Time => ["00:00:00", "24:00:00", "12:34:56.7", "01:02:03", "04:05:06"],
+        TypeKind::TimeTz => [
+            "10:00:00+00",
+            "12:00:00+02",
+            "09:00:00-01",
+            "24:00:00+00",
+            "01:00:00+15",
+        ],
+        TypeKind::Timestamp => [
+            "2024-02-29 01:02:03",
+            "infinity",
+            "-infinity",
+            "1999-12-31 00:00:00",
+            "2000-01-01 00:00:00.5",
+        ],
+        TypeKind::TimestampTz => [
+            "2024-02-29 01:02:03+00",
+            "infinity",
+            "-infinity",
+            "1999-12-31 00:00:00+00",
+            "2000-01-01 00:00:00.5+00",
+        ],
+        TypeKind::Interval => ["1 mon", "30 days", "-1 day", "720:00:00", "infinity"],
+        other => unreachable!("no elements of {other:?}"),
+    }
+}
+
+/// The type a kind's elements have here.
+fn typed(kind: TypeKind) -> SqlType {
+    match kind {
+        TypeKind::Bpchar => SqlType::bpchar(4),
+        _ => SqlType::of(kind),
+    }
+}
+
+fn array_of(ty: SqlType) -> SqlType {
+    SqlType {
+        kind: ty.kind.array().expect("it has arrays"),
+        ..ty
+    }
+}
+
+/// The text `v` read as a value of a type.
+fn read(v: &str, ty: SqlType) -> Expr {
+    Expr::lit(Datum::Text(v.into())).cast(ty)
+}
+
+fn number(v: i32) -> Expr {
+    Expr::lit(Datum::Int4(v))
+}
+
+/// Arrays as text: `0` to `4` stand for elements, `n` for a null.
+const SHAPES: [&str; 14] = [
+    "{}",
+    "{0}",
+    "{n}",
+    "{0,1,2}",
+    "{3,n,0,0,4}",
+    "[0:1]={1,2}",
+    "[-2:0]={0,n,1}",
+    "{{0,1},{2,3}}",
+    "{{0,n}}",
+    "{{0},{1}}",
+    "[2:3][-1:0]={{0,1},{2,4}}",
+    "{{{0,1},{1,2}},{{2,3},{n,0}}}",
+    "{4,3,2,1,0,0,1,2,3,4,n,1,2}",
+    "{2,2}",
+];
+
+fn shape(s: &str, kind: TypeKind) -> String {
+    let e = elements(kind);
+    let mut out = String::new();
+    // The bounds stay as they are.
+    let (bounds, items) = s.split_at(s.find('=').map_or(0, |i| i + 1));
+    out.push_str(bounds);
+    for c in items.chars() {
+        match c {
+            'n' => out.push_str("NULL"),
+            '0'..='4' => out.push_str(&format!("\"{}\"", e[c as usize - '0' as usize])),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// An array of elements of this kind, seldom a null one.
+fn array(rng: &mut Rng, kind: TypeKind) -> Expr {
+    let ty = array_of(typed(kind));
+    match rng.chance(12) {
+        true => Expr::null(ty),
+        false => read(&shape(rng.pick(&SHAPES), kind), ty),
+    }
+}
+
+fn element(rng: &mut Rng, kind: TypeKind) -> Expr {
+    match rng.chance(6) {
+        true => Expr::null(typed(kind)),
+        false => read(rng.pick(&elements(kind)), typed(kind)),
+    }
+}
+
+fn kinds() -> impl Iterator<Item = TypeKind> {
+    TypeKind::ALL
+        .iter()
+        .copied()
+        .filter(|k| k.array().is_some() && k.is_executed())
+}
+
+fn call(op: ArrayOp, args: Vec<Expr>, ty: SqlType) -> Expr {
+    Expr::Array { op, args, ty }
+}
+
+#[test]
+fn text_forms_match_recorded_postgres() {
+    let texts = [
+        "{}",
+        " { } ",
+        "{1,2,3}",
+        "{ 1 , 2 }",
+        "{1,,2}",
+        "{1,2,}",
+        "{,1}",
+        "{1 2}",
+        "{1}x",
+        "1",
+        "",
+        "{",
+        "}",
+        "{1",
+        "{1}}",
+        "{{1},{2}}",
+        "{{1},2}",
+        "{1,{2}}",
+        "{{1,2},{3}}",
+        "{{},{}}",
+        "{{}}",
+        "{{1},{}}",
+        "{null,NULL,\"NULL\",nUll}",
+        "[1:2]={1,2}",
+        "[0:1]={1,2}",
+        "[2]={1,2}",
+        "[2:1]={}",
+        "[1:2]={1}",
+        "[1:2]{1,2}",
+        "[1:2] = {1,2}",
+        "[1:2][1:1]={{1},{2}}",
+        "[1:2]={{1},{2}}",
+        "[1:]={1}",
+        "[:1]={1}",
+        "[a:b]={1}",
+        "[1:2147483647]={1}",
+        "[1:99999999999]={1}",
+        "[-1:0]={1,2}",
+        "[+1:2]={1,2}",
+        "[2147483647:2147483647]={1}",
+        "[1:1][1:1][1:1][1:1][1:1][1:1][1:1]={{{{{{{1}}}}}}}",
+        "{{{{{{{1}}}}}}}",
+        "{{{{{{1}}}}}}",
+        "{\"1\"}",
+        "{\"1\"2}",
+        "{1\"2\"}",
+        "{\"1}",
+        "{\\1}",
+        "{1\\",
+        "{\"1\\",
+        "\u{b}{1}\t\n",
+        "x{1}",
+        "[1:2]",
+        "[",
+        "[1",
+        "[1:2]=",
+        "[1 : 2]={1,2}",
+        "{1;2}",
+        "{'1'}",
+        "{nul}",
+        "{ null }",
+    ];
+    let strings = [
+        "{a,b}",
+        "{ a b , c}",
+        "{\"a,b\",\"{c}\"}",
+        "{\"\"}",
+        "{\"a\\\"b\\\\\"}",
+        "{a\\,b}",
+        "{a\\ }",
+        "{\\ a}",
+        "{\"a\" }",
+        "{\"null\"}",
+        "{NULL}",
+        "{\\NULL}",
+        "{é, ü}",
+        "{\" \"}",
+        "{a'b}",
+        "{\"a\nb\"}",
+        "{\"\\x\"}",
+        "{a\"b\"}",
+        "{[1:2]}",
+        "{a=b}",
+        "{\u{a0}}",
+    ];
+    let mut out: Vec<Expr> = Vec::new();
+    let of = |k: TypeKind| array_of(SqlType::of(k));
+    texts
+        .iter()
+        .for_each(|t| out.push(read(t, of(TypeKind::Int4))));
+    texts
+        .iter()
+        .for_each(|t| out.push(read(t, of(TypeKind::Text))));
+    strings
+        .iter()
+        .for_each(|t| out.push(read(t, of(TypeKind::Text))));
+    strings
+        .iter()
+        .for_each(|t| out.push(read(t, array_of(SqlType::bpchar(2)))));
+    for k in kinds() {
+        SHAPES
+            .iter()
+            .for_each(|s| out.push(read(&shape(s, k), array_of(typed(k)))));
+        out.push(read("{x}", of(k)));
+        out.push(read("{\"\"}", of(k)));
+    }
+    let to = [
+        of(TypeKind::Text),
+        of(TypeKind::Int8),
+        of(TypeKind::Int2),
+        of(TypeKind::Bool),
+        of(TypeKind::Float8),
+        of(TypeKind::Date),
+        array_of(SqlType::bpchar(1)),
+        array_of(SqlType::varchar(1)),
+        array_of(SqlType::numeric(3, 1)),
+        of(TypeKind::Numeric),
+        of(TypeKind::Timestamp),
+    ];
+    for k in kinds() {
+        for t in to {
+            let e = read(&shape("{{0,n},{1,2}}", k), array_of(typed(k)));
+            let e = e.cast(t);
+            if e.ty(&[]).is_ok() && pscale_exec::expr::can_cast(k, t.kind.element().expect("array"))
+            {
+                out.push(e);
+            }
+        }
+    }
+    recorded::check("arrays_text", &out);
+}
+
+const COMPARISONS: [BinaryOp; 6] = [
+    BinaryOp::Eq,
+    BinaryOp::Ne,
+    BinaryOp::Lt,
+    BinaryOp::Le,
+    BinaryOp::Gt,
+    BinaryOp::Ge,
+];
+
+#[test]
+fn comparisons_match_recorded_postgres() {
+    let mut rng = Rng::new(2);
+    let rng = &mut rng;
+    let mut out: Vec<Expr> = Vec::new();
+    for k in kinds() {
+        for _ in 0..30 {
+            let ops = [
+                &COMPARISONS[..],
+                &[BinaryOp::IsDistinctFrom, BinaryOp::IsNotDistinctFrom],
+            ];
+            let op = rng.pick(&ops.concat());
+            out.push(array(rng, k).binary(op, array(rng, k)));
+        }
+        for _ in 0..60 {
+            let (op, all) = (rng.pick(&COMPARISONS), rng.chance(2));
+            let test = Test::Op(op);
+            let args = vec![element(rng, k), array(rng, k)];
+            out.push(call(ArrayOp::Any { test, all }, args, SqlType::BOOL));
+        }
+    }
+    for _ in 0..60 {
+        let ops = [
+            BinaryOp::Like,
+            BinaryOp::NotLike,
+            BinaryOp::ILike,
+            BinaryOp::NotILike,
+        ];
+        let (test, all) = (Test::Op(rng.pick(&ops)), rng.chance(2));
+        let args = vec![element(rng, TypeKind::Text), array(rng, TypeKind::Text)];
+        out.push(call(ArrayOp::Any { test, all }, args, SqlType::BOOL));
+    }
+    recorded::check("arrays_compare", &out);
+}
+
+#[test]
+fn constructors_and_subscripts_match_recorded_postgres() {
+    let mut rng = Rng::new(3);
+    let rng = &mut rng;
+    let mut out: Vec<Expr> = Vec::new();
+    for k in kinds() {
+        let ty = array_of(typed(k));
+        for n in 0..8 {
+            let args = (0..n).map(|_| element(rng, k)).collect();
+            out.push(call(ArrayOp::Build { nested: false }, args, ty));
+            let one = array(rng, k);
+            let args = (0..n % 4)
+                .map(|_| match rng.chance(4) {
+                    true => array(rng, k),
+                    false => one.clone(),
+                })
+                .collect();
+            out.push(call(ArrayOp::Build { nested: true }, args, ty));
+        }
+        for _ in 0..30 {
+            let mut at = |least: i32| match rng.chance(15) {
+                true => Expr::null(SqlType::INT4),
+                false => number(rng.below(6) as i32 - least),
+            };
+            let subscripts: Vec<Expr> = (0..3).map(|_| at(2)).collect();
+            let n = 1 + rng.below(3) as usize;
+            let mut args = vec![array(rng, k)];
+            args.extend_from_slice(&subscripts[..n]);
+            out.push(call(ArrayOp::Element, args, typed(k)));
+            let mut args = vec![array(rng, k)];
+            let mut bounds = Vec::new();
+            for s in &subscripts[..n] {
+                let b = Bounds {
+                    lower: rng.chance(2),
+                    upper: rng.chance(2),
+                };
+                if b.lower {
+                    args.push(number(rng.below(4) as i32 - 2));
+                }
+                if b.upper {
+                    args.push(s.clone());
+                }
+                bounds.push(b);
+            }
+            out.push(call(ArrayOp::Slice(bounds.into()), args, ty));
+        }
+    }
+    recorded::check("arrays_parts", &out);
+}
+
+#[test]
+fn functions_match_recorded_postgres() {
+    let mut rng = Rng::new(4);
+    let rng = &mut rng;
+    let mut out: Vec<Expr> = Vec::new();
+    let ints = array_of(SqlType::INT4);
+    // What each function's own arguments are taken from.
+    let texts = [
+        ",",
+        "",
+        "b",
+        " ",
+        "é",
+        "NULL",
+        "a,b,,NULL,b",
+        "é,ü",
+        ",,",
+        "xbyb",
+    ];
+    for f in ArrayFunc::all().filter(|f| !f.is_volatile()) {
+        let general = f.args(TypeKind::Int4) != f.args(TypeKind::Text);
+        let calls = if general { 12 } else { 80 };
+        for k in kinds().filter(|k| general || *k == TypeKind::Date) {
+            // The lengths and the sizes of an array to fill are integers' own.
+            let fills = f.name() == "array_fill";
+            for _ in 0..calls {
+                let args = f.args(k).expect("every kind has arrays");
+                let mut i = 0;
+                let args: Vec<Expr> = args
+                    .into_iter()
+                    .map(|a| {
+                        i += 1;
+                        match a {
+                            _ if fills && i > 1 => {
+                                let shapes = [
+                                    "{2}", "{2,3}", "{}", "{0}", "{1,2,1}", "{{1,2}}", "{2,NULL}",
+                                    "{-1}",
+                                ];
+                                match rng.chance(10) {
+                                    true => Expr::null(ints),
+                                    false => read(rng.pick(&shapes), ints),
+                                }
+                            }
+                            a if a == k => element(rng, k),
+                            a if a == k.array().expect("array") => array(rng, k),
+                            TypeKind::Text => match rng.chance(8) {
+                                true => Expr::null(SqlType::TEXT),
+                                false => read(rng.pick(&texts), SqlType::TEXT),
+                            },
+                            _ => match rng.chance(10) {
+                                true => Expr::null(SqlType::INT4),
+                                false => number(rng.below(6) as i32 - 1),
+                            },
+                        }
+                    })
+                    .collect();
+                let ty = match f.name() {
+                    "array_to_string" | "array_dims" => SqlType::TEXT,
+                    "string_to_array" => array_of(SqlType::TEXT),
+                    "array_positions" => ints,
+                    "array_append" | "array_prepend" | "array_cat" | "array_remove"
+                    | "array_replace" | "array_fill" | "trim_array" | "array_larger"
+                    | "array_smaller" => array_of(typed(k)),
+                    "arrayoverlap" | "arraycontains" | "arraycontained" => SqlType::BOOL,
+                    _ => SqlType::INT4,
+                };
+                out.push(call(ArrayOp::Call(f), args, ty));
+            }
+        }
+    }
+    recorded::check("arrays_functions", &out);
+}

@@ -6,13 +6,16 @@
 
 mod agg;
 mod fold;
+mod in_list;
 mod typing;
 
 pub use crate::func::Func;
 pub use agg::{AggExpr, AggFunc, Regr};
 pub use fold::Folding;
+pub(crate) use typing::binary_type;
 pub use typing::can_cast;
 
+use crate::arrays::ArrayOp;
 use crate::types::{Datum, SqlType};
 
 /// A binary operator.
@@ -193,6 +196,15 @@ pub enum Expr {
         /// `ELSE`, or null.
         otherwise: Option<Box<Expr>>,
     },
+    /// An operation on arrays.
+    Array {
+        /// The operation.
+        op: ArrayOp,
+        /// Its arguments.
+        args: Vec<Expr>,
+        /// Its result's type.
+        ty: SqlType,
+    },
     /// `arg [NOT] IN (list)`, null when no element matches and one is null.
     InList {
         /// The tested value.
@@ -287,7 +299,11 @@ impl Expr {
                 left.visit(f);
                 right.visit(f);
             }
-            Expr::And(args) | Expr::Or(args) | Expr::Func { args, .. } | Expr::Coalesce(args) => {
+            Expr::And(args)
+            | Expr::Or(args)
+            | Expr::Func { args, .. }
+            | Expr::Array { args, .. }
+            | Expr::Coalesce(args) => {
                 args.iter().for_each(|a| a.visit(f));
             }
             Expr::Case {

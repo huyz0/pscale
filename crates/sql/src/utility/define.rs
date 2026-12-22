@@ -326,6 +326,15 @@ pub(super) fn column_type(t: Option<&TypeName>, sql: &str) -> SqlResult<Option<S
             "smallserial" | "serial2" | "serial" | "serial4" | "bigserial" | "serial8"
         )
     {
+        if !t.array_bounds.is_empty() {
+            let message = "array of serial is not implemented";
+            return Err(SqlError::at(
+                SqlState::FEATURE_NOT_SUPPORTED,
+                message,
+                sql,
+                t.location,
+            ));
+        }
         return Ok(None);
     }
     let mut mods = Vec::with_capacity(t.typmods.len());
@@ -338,7 +347,8 @@ pub(super) fn column_type(t: Option<&TypeName>, sql: &str) -> SqlResult<Option<S
             _ => return Err(SqlError::unsupported("this type modifier")),
         }
     }
-    let ty = match types::resolve_type_name(schema, name, &mods, false) {
+    let named = types::resolve_type_name(schema, name, &mods, false);
+    let ty = match types::bounded(named, !t.array_bounds.is_empty()) {
         Ok(ty) => ty,
         Err(e) if e.code == SqlState::FEATURE_NOT_SUPPORTED => return Ok(None),
         Err(e) if e.position.is_none() => {
@@ -346,10 +356,8 @@ pub(super) fn column_type(t: Option<&TypeName>, sql: &str) -> SqlResult<Option<S
         }
         Err(e) => return Err(e),
     };
-    let stored = TypeKind::ALL
-        .iter()
-        .any(|k| k.oid() == ty.oid && k.is_executed());
-    Ok((stored && t.array_bounds.is_empty() && !t.setof && !t.pct_type).then_some(ty))
+    let stored = TypeKind::of_oid(ty.oid).is_some_and(TypeKind::is_executed);
+    Ok((stored && !t.setof && !t.pct_type).then_some(ty))
 }
 
 pub(super) fn create_table(c: &CreateStmt, sql: &str) -> SqlResult<CreateTable> {

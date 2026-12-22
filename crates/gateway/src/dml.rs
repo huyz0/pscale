@@ -5,8 +5,10 @@ use pscale_catalog::entry::{index_entry, row_key};
 use pscale_catalog::{Table, Violation, key_text};
 use pscale_exec::batch::Batch;
 use pscale_exec::row::encode;
+use pscale_exec::scalar::array;
 use pscale_exec::scalar::ops::output;
 use pscale_exec::types::Datum;
+use pscale_exec::types::array::ArrayRef;
 use pscale_sql::plan::program::{Write, WriteKind};
 use pscale_sql::{SqlError, SqlState};
 use pscale_txn::{Current, Insert, LockMode};
@@ -328,6 +330,11 @@ impl Target<'_> {
             let mut one = String::new();
             match v {
                 Datum::Null => one.push_str("null"),
+                Datum::Array(b) => {
+                    ArrayRef::new(b)
+                        .iter()
+                        .for_each(|a| array::output(a, &self.st.style, 64, &mut one));
+                }
                 v => output(v, &self.st.style, &mut one),
             }
             if one.len() > 64 {

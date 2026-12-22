@@ -2,6 +2,8 @@
 //! logical plan of relations. Names, types, operators and casts are resolved; nothing is
 //! chosen about how to execute it.
 
+use pscale_exec::arrays::ArrayFunc;
+pub use pscale_exec::arrays::Bounds;
 use pscale_exec::expr::Func;
 
 use crate::types::{Oid, SqlType};
@@ -186,6 +188,15 @@ pub enum Expr {
         /// `NOT IN`: every element must satisfy `op` (AND); else any (OR).
         all: bool,
     },
+    /// An operation on arrays.
+    Array {
+        /// The operation.
+        form: ArrayForm,
+        /// Its operands, coerced.
+        args: Vec<Expr>,
+        /// The result type.
+        ty: SqlType,
+    },
     /// An aggregate call, the index into the enclosing select's aggregate list.
     Agg {
         /// The index.
@@ -211,6 +222,27 @@ pub enum Expr {
         ty: SqlType,
         /// Whether it reads columns of an enclosing query.
         correlated: bool,
+    },
+}
+
+/// What an [`Expr::Array`] does with its operands.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ArrayForm {
+    /// `ARRAY[..]`: elements, or, `nested`, arrays of the result's own type.
+    Build {
+        /// Whether they are arrays.
+        nested: bool,
+    },
+    /// `a[i][j]`: the array and a subscript for each dimension.
+    Element,
+    /// `a[i:j]`: the array and the bounds that are given.
+    Slice(Vec<Bounds>),
+    /// `x op ANY (a)`, or `x op ALL (a)`: the value and the array.
+    Any {
+        /// The operator, by `pg_operator` OID.
+        op: Oid,
+        /// Whether it is `ALL`.
+        all: bool,
     },
 }
 
@@ -298,6 +330,7 @@ impl Expr {
             | Expr::Cast { ty, .. }
             | Expr::Op { ty, .. }
             | Expr::Func { ty, .. }
+            | Expr::Array { ty, .. }
             | Expr::Case { ty, .. }
             | Expr::Coalesce { ty, .. }
             | Expr::NullIf { ty, .. }
@@ -335,6 +368,7 @@ impl Expr {
             | Expr::BoolTest { arg, .. } => Box::new(std::iter::once(&**arg)),
             Expr::Op { args, .. }
             | Expr::Func { args, .. }
+            | Expr::Array { args, .. }
             | Expr::And(args)
             | Expr::Or(args)
             | Expr::Distinct { args, .. }
@@ -374,6 +408,7 @@ impl Expr {
             | Expr::BoolTest { arg, .. } => vec![&mut **arg],
             Expr::Op { args, .. }
             | Expr::Func { args, .. }
+            | Expr::Array { args, .. }
             | Expr::And(args)
             | Expr::Or(args)
             | Expr::Distinct { args, .. }
@@ -424,7 +459,8 @@ impl Expr {
         let mut volatile = false;
         self.visit(&mut |e| {
             volatile |= matches!(e, Expr::Func { oid, .. }
-                if Func::by_oid(*oid).is_some_and(Func::is_volatile));
+                if Func::by_oid(*oid).is_some_and(Func::is_volatile)
+                    || ArrayFunc::by_oid(*oid).is_some_and(ArrayFunc::is_volatile));
         });
         volatile
     }

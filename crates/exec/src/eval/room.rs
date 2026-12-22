@@ -39,6 +39,7 @@ impl<'a> Held<'a> {
 }
 
 /// The reservation of one column while it is built.
+#[derive(Debug)]
 pub(crate) struct Room<'a> {
     budget: Option<&'a MemoryBudget>,
     held: Option<Reservation>,
@@ -77,6 +78,11 @@ impl<'a> Room<'a> {
         let mut other = Room::new(self.budget);
         other.fit(bytes)?;
         Ok(other.held)
+    }
+
+    /// The budget, if there is one.
+    pub(crate) fn budget(&self) -> Option<&'a MemoryBudget> {
+        self.budget
     }
 
     /// The reservation, for the finished column to hold.

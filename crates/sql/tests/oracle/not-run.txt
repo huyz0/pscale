@@ -30,6 +30,9 @@ insert into t values (20, 20, 'twenty', 20, 20, true, '2020-02-20', 20): DML
 insert into u values (null, null, null) returning *: DML
 select a from t where exists (select 1 from u where x = a) or b = 30: this subquery in the executor is not supported
 select a, x from t full join u on a = x: FULL JOIN in the executor is not supported
+select array_shuffle(array[7, 7]), array_sample(array[7, 7, 7], 2), cardinality(array_shuffle(array[1, 2, 3])): a volatile function outside a session is not supported yet
+select k, (select u.y from u where u.x = any (r.a) order by u.y limit 1) from r order by k: this subquery in the executor is not supported
+select k, a[1] in (select x from u) from r order by k: this subquery in the executor is not supported
 update s set k = k + 1 where k = 32767: DML
 update s set v = v || 'x         ' returning k, v: DML
 update s set v = v || 'xxxx' where k = 1 returning k, v: DML

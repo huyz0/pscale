@@ -5,7 +5,7 @@ use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{CastKind, Expr};
 use crate::pgcat::pg;
 use crate::resolve::{Ctx, Path, coercion_path};
-use crate::types::{BOOL, SqlType, UNKNOWN, type_name, type_name_with_typmod};
+use crate::types::{BOOL, SqlType, UNKNOWN, element_type, type_name, type_name_with_typmod};
 
 use super::Binder;
 
@@ -60,9 +60,10 @@ impl Binder<'_> {
         if target.typmod < 0 || ty.typmod == target.typmod {
             return e;
         }
+        let coerced = element_type(target.oid).unwrap_or(target.oid);
         let has_length_coercion = pg()
             .casts
-            .get(&(target.oid, target.oid))
+            .get(&(coerced, coerced))
             .is_some_and(|c| c.func != 0);
         if !has_length_coercion {
             return e;

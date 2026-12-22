@@ -6,12 +6,12 @@
 //! the same.
 
 use super::accum::float8_accum;
-use super::pick::Kept;
+use super::pick::{Kept, byte_order};
 use super::state::State;
 use crate::batch::{Column, Values};
 use crate::error::Result;
 use crate::expr::AggFunc;
-use crate::types::{TypeKind, bpchar_trim, float8_cmp};
+use crate::types::float8_cmp;
 
 impl State {
     /// Folds `rows` of `arg` into group 0 when the state has exactly one
@@ -80,23 +80,20 @@ impl State {
                         }
                     }
                     (Kept::Bytes(o, heap), Values::Bytes { .. }) => {
-                        let padded = c.ty.kind == TypeKind::Bpchar;
-                        fn key(b: &[u8], padded: bool) -> &[u8] {
-                            if padded { bpchar_trim(b) } else { b }
-                        }
+                        let compare = byte_order(c.ty.kind);
                         // The batch's winner is kept as a row and copied once.
                         let mut best: Option<usize> = None;
                         for r in live {
-                            let x = key(c.values.bytes(r), padded);
+                            let x = c.values.bytes(r);
                             let held = match best {
-                                Some(b) => key(c.values.bytes(b), padded),
-                                None if set[0] => key(&o[0], padded),
+                                Some(b) => c.values.bytes(b),
+                                None if set[0] => &o[0],
                                 None => {
                                     best = Some(r);
                                     continue;
                                 }
                             };
-                            if keep(x.cmp(held)) {
+                            if keep(compare(x, held)) {
                                 best = Some(r);
                             }
                         }

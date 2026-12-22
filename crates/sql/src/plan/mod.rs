@@ -7,6 +7,7 @@ mod functions_tests;
 pub(crate) mod generic;
 mod joinorder;
 pub(crate) mod lower;
+mod lower_array;
 mod paths;
 pub mod program;
 mod prune;

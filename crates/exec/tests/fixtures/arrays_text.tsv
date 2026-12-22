@@ -1,0 +1,589 @@
+# Recorded from Postgres 17 (PSCALE_RECORD=1).
+SELECT CAST(CAST('{}'::text AS integer[]) AS text)	{}
+SELECT CAST(CAST(' { } '::text AS integer[]) AS text)	{}
+SELECT CAST(CAST('{1,2,3}'::text AS integer[]) AS text)	{1,2,3}
+SELECT CAST(CAST('{ 1 , 2 }'::text AS integer[]) AS text)	{1,2}
+SELECT CAST(CAST('{1,,2}'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "{1,,2}"
+SELECT CAST(CAST('{1,2,}'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "{1,2,}"
+SELECT CAST(CAST('{,1}'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "{,1}"
+SELECT CAST(CAST('{1 2}'::text AS integer[]) AS text)	ERROR 22P02 invalid input syntax for type integer: "1 2"
+SELECT CAST(CAST('{1}x'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "{1}x"
+SELECT CAST(CAST('1'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "1"
+SELECT CAST(CAST(''::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: ""
+SELECT CAST(CAST('{'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "{"
+SELECT CAST(CAST('}'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "}"
+SELECT CAST(CAST('{1'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "{1"
+SELECT CAST(CAST('{1}}'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "{1}}"
+SELECT CAST(CAST('{{1},{2}}'::text AS integer[]) AS text)	{{1},{2}}
+SELECT CAST(CAST('{{1},2}'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "{{1},2}"
+SELECT CAST(CAST('{1,{2}}'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "{1,{2}}"
+SELECT CAST(CAST('{{1,2},{3}}'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "{{1,2},{3}}"
+SELECT CAST(CAST('{{},{}}'::text AS integer[]) AS text)	{}
+SELECT CAST(CAST('{{}}'::text AS integer[]) AS text)	{}
+SELECT CAST(CAST('{{1},{}}'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "{{1},{}}"
+SELECT CAST(CAST('{null,NULL,"NULL",nUll}'::text AS integer[]) AS text)	ERROR 22P02 invalid input syntax for type integer: "NULL"
+SELECT CAST(CAST('[1:2]={1,2}'::text AS integer[]) AS text)	{1,2}
+SELECT CAST(CAST('[0:1]={1,2}'::text AS integer[]) AS text)	[0:1]={1,2}
+SELECT CAST(CAST('[2]={1,2}'::text AS integer[]) AS text)	{1,2}
+SELECT CAST(CAST('[2:1]={}'::text AS integer[]) AS text)	ERROR 2202E upper bound cannot be less than lower bound
+SELECT CAST(CAST('[1:2]={1}'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "[1:2]={1}"
+SELECT CAST(CAST('[1:2]{1,2}'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "[1:2]{1,2}"
+SELECT CAST(CAST('[1:2] = {1,2}'::text AS integer[]) AS text)	{1,2}
+SELECT CAST(CAST('[1:2][1:1]={{1},{2}}'::text AS integer[]) AS text)	{{1},{2}}
+SELECT CAST(CAST('[1:2]={{1},{2}}'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "[1:2]={{1},{2}}"
+SELECT CAST(CAST('[1:]={1}'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "[1:]={1}"
+SELECT CAST(CAST('[:1]={1}'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "[:1]={1}"
+SELECT CAST(CAST('[a:b]={1}'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "[a:b]={1}"
+SELECT CAST(CAST('[1:2147483647]={1}'::text AS integer[]) AS text)	ERROR 54000 array upper bound is too large: 2147483647
+SELECT CAST(CAST('[1:99999999999]={1}'::text AS integer[]) AS text)	ERROR 54000 array bound is out of integer range
+SELECT CAST(CAST('[-1:0]={1,2}'::text AS integer[]) AS text)	[-1:0]={1,2}
+SELECT CAST(CAST('[+1:2]={1,2}'::text AS integer[]) AS text)	{1,2}
+SELECT CAST(CAST('[2147483647:2147483647]={1}'::text AS integer[]) AS text)	ERROR 54000 array upper bound is too large: 2147483647
+SELECT CAST(CAST('[1:1][1:1][1:1][1:1][1:1][1:1][1:1]={{{{{{{1}}}}}}}'::text AS integer[]) AS text)	ERROR 54000 number of array dimensions exceeds the maximum allowed (6)
+SELECT CAST(CAST('{{{{{{{1}}}}}}}'::text AS integer[]) AS text)	ERROR 54000 number of array dimensions exceeds the maximum allowed (6)
+SELECT CAST(CAST('{{{{{{1}}}}}}'::text AS integer[]) AS text)	{{{{{{1}}}}}}
+SELECT CAST(CAST('{"1"}'::text AS integer[]) AS text)	{1}
+SELECT CAST(CAST('{"1"2}'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "{"1"2}"
+SELECT CAST(CAST('{1"2"}'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "{1"2"}"
+SELECT CAST(CAST('{"1}'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "{"1}"
+SELECT CAST(CAST('{\\1}'::text AS integer[]) AS text)	{1}
+SELECT CAST(CAST('{1\\'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "{1\\"
+SELECT CAST(CAST('{"1\\'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "{"1\\"
+SELECT CAST(CAST('{1}\t\n'::text AS integer[]) AS text)	{1}
+SELECT CAST(CAST('x{1}'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "x{1}"
+SELECT CAST(CAST('[1:2]'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "[1:2]"
+SELECT CAST(CAST('['::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "["
+SELECT CAST(CAST('[1'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "[1"
+SELECT CAST(CAST('[1:2]='::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "[1:2]="
+SELECT CAST(CAST('[1 : 2]={1,2}'::text AS integer[]) AS text)	ERROR 22P02 malformed array literal: "[1 : 2]={1,2}"
+SELECT CAST(CAST('{1;2}'::text AS integer[]) AS text)	ERROR 22P02 invalid input syntax for type integer: "1;2"
+SELECT CAST(CAST('{''1''}'::text AS integer[]) AS text)	ERROR 22P02 invalid input syntax for type integer: "'1'"
+SELECT CAST(CAST('{nul}'::text AS integer[]) AS text)	ERROR 22P02 invalid input syntax for type integer: "nul"
+SELECT CAST(CAST('{ null }'::text AS integer[]) AS text)	{NULL}
+SELECT CAST(CAST('{}'::text AS text[]) AS text)	{}
+SELECT CAST(CAST(' { } '::text AS text[]) AS text)	{}
+SELECT CAST(CAST('{1,2,3}'::text AS text[]) AS text)	{1,2,3}
+SELECT CAST(CAST('{ 1 , 2 }'::text AS text[]) AS text)	{1,2}
+SELECT CAST(CAST('{1,,2}'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "{1,,2}"
+SELECT CAST(CAST('{1,2,}'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "{1,2,}"
+SELECT CAST(CAST('{,1}'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "{,1}"
+SELECT CAST(CAST('{1 2}'::text AS text[]) AS text)	{"1 2"}
+SELECT CAST(CAST('{1}x'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "{1}x"
+SELECT CAST(CAST('1'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "1"
+SELECT CAST(CAST(''::text AS text[]) AS text)	ERROR 22P02 malformed array literal: ""
+SELECT CAST(CAST('{'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "{"
+SELECT CAST(CAST('}'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "}"
+SELECT CAST(CAST('{1'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "{1"
+SELECT CAST(CAST('{1}}'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "{1}}"
+SELECT CAST(CAST('{{1},{2}}'::text AS text[]) AS text)	{{1},{2}}
+SELECT CAST(CAST('{{1},2}'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "{{1},2}"
+SELECT CAST(CAST('{1,{2}}'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "{1,{2}}"
+SELECT CAST(CAST('{{1,2},{3}}'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "{{1,2},{3}}"
+SELECT CAST(CAST('{{},{}}'::text AS text[]) AS text)	{}
+SELECT CAST(CAST('{{}}'::text AS text[]) AS text)	{}
+SELECT CAST(CAST('{{1},{}}'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "{{1},{}}"
+SELECT CAST(CAST('{null,NULL,"NULL",nUll}'::text AS text[]) AS text)	{NULL,NULL,"NULL",NULL}
+SELECT CAST(CAST('[1:2]={1,2}'::text AS text[]) AS text)	{1,2}
+SELECT CAST(CAST('[0:1]={1,2}'::text AS text[]) AS text)	[0:1]={1,2}
+SELECT CAST(CAST('[2]={1,2}'::text AS text[]) AS text)	{1,2}
+SELECT CAST(CAST('[2:1]={}'::text AS text[]) AS text)	ERROR 2202E upper bound cannot be less than lower bound
+SELECT CAST(CAST('[1:2]={1}'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "[1:2]={1}"
+SELECT CAST(CAST('[1:2]{1,2}'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "[1:2]{1,2}"
+SELECT CAST(CAST('[1:2] = {1,2}'::text AS text[]) AS text)	{1,2}
+SELECT CAST(CAST('[1:2][1:1]={{1},{2}}'::text AS text[]) AS text)	{{1},{2}}
+SELECT CAST(CAST('[1:2]={{1},{2}}'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "[1:2]={{1},{2}}"
+SELECT CAST(CAST('[1:]={1}'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "[1:]={1}"
+SELECT CAST(CAST('[:1]={1}'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "[:1]={1}"
+SELECT CAST(CAST('[a:b]={1}'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "[a:b]={1}"
+SELECT CAST(CAST('[1:2147483647]={1}'::text AS text[]) AS text)	ERROR 54000 array upper bound is too large: 2147483647
+SELECT CAST(CAST('[1:99999999999]={1}'::text AS text[]) AS text)	ERROR 54000 array bound is out of integer range
+SELECT CAST(CAST('[-1:0]={1,2}'::text AS text[]) AS text)	[-1:0]={1,2}
+SELECT CAST(CAST('[+1:2]={1,2}'::text AS text[]) AS text)	{1,2}
+SELECT CAST(CAST('[2147483647:2147483647]={1}'::text AS text[]) AS text)	ERROR 54000 array upper bound is too large: 2147483647
+SELECT CAST(CAST('[1:1][1:1][1:1][1:1][1:1][1:1][1:1]={{{{{{{1}}}}}}}'::text AS text[]) AS text)	ERROR 54000 number of array dimensions exceeds the maximum allowed (6)
+SELECT CAST(CAST('{{{{{{{1}}}}}}}'::text AS text[]) AS text)	ERROR 54000 number of array dimensions exceeds the maximum allowed (6)
+SELECT CAST(CAST('{{{{{{1}}}}}}'::text AS text[]) AS text)	{{{{{{1}}}}}}
+SELECT CAST(CAST('{"1"}'::text AS text[]) AS text)	{1}
+SELECT CAST(CAST('{"1"2}'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "{"1"2}"
+SELECT CAST(CAST('{1"2"}'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "{1"2"}"
+SELECT CAST(CAST('{"1}'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "{"1}"
+SELECT CAST(CAST('{\\1}'::text AS text[]) AS text)	{1}
+SELECT CAST(CAST('{1\\'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "{1\\"
+SELECT CAST(CAST('{"1\\'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "{"1\\"
+SELECT CAST(CAST('{1}\t\n'::text AS text[]) AS text)	{1}
+SELECT CAST(CAST('x{1}'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "x{1}"
+SELECT CAST(CAST('[1:2]'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "[1:2]"
+SELECT CAST(CAST('['::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "["
+SELECT CAST(CAST('[1'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "[1"
+SELECT CAST(CAST('[1:2]='::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "[1:2]="
+SELECT CAST(CAST('[1 : 2]={1,2}'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "[1 : 2]={1,2}"
+SELECT CAST(CAST('{1;2}'::text AS text[]) AS text)	{1;2}
+SELECT CAST(CAST('{''1''}'::text AS text[]) AS text)	{'1'}
+SELECT CAST(CAST('{nul}'::text AS text[]) AS text)	{nul}
+SELECT CAST(CAST('{ null }'::text AS text[]) AS text)	{NULL}
+SELECT CAST(CAST('{a,b}'::text AS text[]) AS text)	{a,b}
+SELECT CAST(CAST('{ a b , c}'::text AS text[]) AS text)	{"a b",c}
+SELECT CAST(CAST('{"a,b","{c}"}'::text AS text[]) AS text)	{"a,b","{c}"}
+SELECT CAST(CAST('{""}'::text AS text[]) AS text)	{""}
+SELECT CAST(CAST('{"a\\"b\\\\"}'::text AS text[]) AS text)	{"a\\"b\\\\"}
+SELECT CAST(CAST('{a\\,b}'::text AS text[]) AS text)	{"a,b"}
+SELECT CAST(CAST('{a\\ }'::text AS text[]) AS text)	{"a "}
+SELECT CAST(CAST('{\\ a}'::text AS text[]) AS text)	{" a"}
+SELECT CAST(CAST('{"a" }'::text AS text[]) AS text)	{a}
+SELECT CAST(CAST('{"null"}'::text AS text[]) AS text)	{"null"}
+SELECT CAST(CAST('{NULL}'::text AS text[]) AS text)	{NULL}
+SELECT CAST(CAST('{\\NULL}'::text AS text[]) AS text)	{"NULL"}
+SELECT CAST(CAST('{é, ü}'::text AS text[]) AS text)	{é,ü}
+SELECT CAST(CAST('{" "}'::text AS text[]) AS text)	{" "}
+SELECT CAST(CAST('{a''b}'::text AS text[]) AS text)	{a'b}
+SELECT CAST(CAST('{"a\nb"}'::text AS text[]) AS text)	{"a\nb"}
+SELECT CAST(CAST('{"\\x"}'::text AS text[]) AS text)	{x}
+SELECT CAST(CAST('{a"b"}'::text AS text[]) AS text)	ERROR 22P02 malformed array literal: "{a"b"}"
+SELECT CAST(CAST('{[1:2]}'::text AS text[]) AS text)	{[1:2]}
+SELECT CAST(CAST('{a=b}'::text AS text[]) AS text)	{a=b}
+SELECT CAST(CAST('{ }'::text AS text[]) AS text)	{ }
+SELECT CAST(CAST('{a,b}'::text AS character(2)[]) AS text)	{"a ","b "}
+SELECT CAST(CAST('{ a b , c}'::text AS character(2)[]) AS text)	{"a ","c "}
+SELECT CAST(CAST('{"a,b","{c}"}'::text AS character(2)[]) AS text)	{"a,","{c"}
+SELECT CAST(CAST('{""}'::text AS character(2)[]) AS text)	{"  "}
+SELECT CAST(CAST('{"a\\"b\\\\"}'::text AS character(2)[]) AS text)	{"a\\""}
+SELECT CAST(CAST('{a\\,b}'::text AS character(2)[]) AS text)	{"a,"}
+SELECT CAST(CAST('{a\\ }'::text AS character(2)[]) AS text)	{"a "}
+SELECT CAST(CAST('{\\ a}'::text AS character(2)[]) AS text)	{" a"}
+SELECT CAST(CAST('{"a" }'::text AS character(2)[]) AS text)	{"a "}
+SELECT CAST(CAST('{"null"}'::text AS character(2)[]) AS text)	{nu}
+SELECT CAST(CAST('{NULL}'::text AS character(2)[]) AS text)	{NULL}
+SELECT CAST(CAST('{\\NULL}'::text AS character(2)[]) AS text)	{NU}
+SELECT CAST(CAST('{é, ü}'::text AS character(2)[]) AS text)	{"é ","ü "}
+SELECT CAST(CAST('{" "}'::text AS character(2)[]) AS text)	{"  "}
+SELECT CAST(CAST('{a''b}'::text AS character(2)[]) AS text)	{a'}
+SELECT CAST(CAST('{"a\nb"}'::text AS character(2)[]) AS text)	{"a\n"}
+SELECT CAST(CAST('{"\\x"}'::text AS character(2)[]) AS text)	{"x "}
+SELECT CAST(CAST('{a"b"}'::text AS character(2)[]) AS text)	ERROR 22P02 malformed array literal: "{a"b"}"
+SELECT CAST(CAST('{[1:2]}'::text AS character(2)[]) AS text)	{[1}
+SELECT CAST(CAST('{a=b}'::text AS character(2)[]) AS text)	{a=}
+SELECT CAST(CAST('{ }'::text AS character(2)[]) AS text)	{"  "}
+SELECT CAST(CAST('{}'::text AS boolean[]) AS text)	{}
+SELECT CAST(CAST('{"t"}'::text AS boolean[]) AS text)	{t}
+SELECT CAST(CAST('{NULL}'::text AS boolean[]) AS text)	{NULL}
+SELECT CAST(CAST('{"t","f","t"}'::text AS boolean[]) AS text)	{t,f,t}
+SELECT CAST(CAST('{"f",NULL,"t","t","t"}'::text AS boolean[]) AS text)	{f,NULL,t,t,t}
+SELECT CAST(CAST('[0:1]={"f","t"}'::text AS boolean[]) AS text)	[0:1]={f,t}
+SELECT CAST(CAST('[-2:0]={"t",NULL,"f"}'::text AS boolean[]) AS text)	[-2:0]={t,NULL,f}
+SELECT CAST(CAST('{{"t","f"},{"t","f"}}'::text AS boolean[]) AS text)	{{t,f},{t,f}}
+SELECT CAST(CAST('{{"t",NULL}}'::text AS boolean[]) AS text)	{{t,NULL}}
+SELECT CAST(CAST('{{"t"},{"f"}}'::text AS boolean[]) AS text)	{{t},{f}}
+SELECT CAST(CAST('[2:3][-1:0]={{"t","f"},{"t","t"}}'::text AS boolean[]) AS text)	[2:3][-1:0]={{t,f},{t,t}}
+SELECT CAST(CAST('{{{"t","f"},{"f","t"}},{{"t","f"},{NULL,"t"}}}'::text AS boolean[]) AS text)	{{{t,f},{f,t}},{{t,f},{NULL,t}}}
+SELECT CAST(CAST('{"t","f","t","f","t","t","f","t","f","t",NULL,"f","t"}'::text AS boolean[]) AS text)	{t,f,t,f,t,t,f,t,f,t,NULL,f,t}
+SELECT CAST(CAST('{"t","t"}'::text AS boolean[]) AS text)	{t,t}
+SELECT CAST(CAST('{x}'::text AS boolean[]) AS text)	ERROR 22P02 invalid input syntax for type boolean: "x"
+SELECT CAST(CAST('{""}'::text AS boolean[]) AS text)	ERROR 22P02 invalid input syntax for type boolean: ""
+SELECT CAST(CAST('{}'::text AS smallint[]) AS text)	{}
+SELECT CAST(CAST('{"1"}'::text AS smallint[]) AS text)	{1}
+SELECT CAST(CAST('{NULL}'::text AS smallint[]) AS text)	{NULL}
+SELECT CAST(CAST('{"1","2","-3"}'::text AS smallint[]) AS text)	{1,2,-3}
+SELECT CAST(CAST('{"10",NULL,"1","1","32767"}'::text AS smallint[]) AS text)	{10,NULL,1,1,32767}
+SELECT CAST(CAST('[0:1]={"2","-3"}'::text AS smallint[]) AS text)	[0:1]={2,-3}
+SELECT CAST(CAST('[-2:0]={"1",NULL,"2"}'::text AS smallint[]) AS text)	[-2:0]={1,NULL,2}
+SELECT CAST(CAST('{{"1","2"},{"-3","10"}}'::text AS smallint[]) AS text)	{{1,2},{-3,10}}
+SELECT CAST(CAST('{{"1",NULL}}'::text AS smallint[]) AS text)	{{1,NULL}}
+SELECT CAST(CAST('{{"1"},{"2"}}'::text AS smallint[]) AS text)	{{1},{2}}
+SELECT CAST(CAST('[2:3][-1:0]={{"1","2"},{"-3","32767"}}'::text AS smallint[]) AS text)	[2:3][-1:0]={{1,2},{-3,32767}}
+SELECT CAST(CAST('{{{"1","2"},{"2","-3"}},{{"-3","10"},{NULL,"1"}}}'::text AS smallint[]) AS text)	{{{1,2},{2,-3}},{{-3,10},{NULL,1}}}
+SELECT CAST(CAST('{"32767","10","-3","2","1","1","2","-3","10","32767",NULL,"2","-3"}'::text AS smallint[]) AS text)	{32767,10,-3,2,1,1,2,-3,10,32767,NULL,2,-3}
+SELECT CAST(CAST('{"-3","-3"}'::text AS smallint[]) AS text)	{-3,-3}
+SELECT CAST(CAST('{x}'::text AS smallint[]) AS text)	ERROR 22P02 invalid input syntax for type smallint: "x"
+SELECT CAST(CAST('{""}'::text AS smallint[]) AS text)	ERROR 22P02 invalid input syntax for type smallint: ""
+SELECT CAST(CAST('{}'::text AS integer[]) AS text)	{}
+SELECT CAST(CAST('{"1"}'::text AS integer[]) AS text)	{1}
+SELECT CAST(CAST('{NULL}'::text AS integer[]) AS text)	{NULL}
+SELECT CAST(CAST('{"1","2","-3"}'::text AS integer[]) AS text)	{1,2,-3}
+SELECT CAST(CAST('{"10",NULL,"1","1","32767"}'::text AS integer[]) AS text)	{10,NULL,1,1,32767}
+SELECT CAST(CAST('[0:1]={"2","-3"}'::text AS integer[]) AS text)	[0:1]={2,-3}
+SELECT CAST(CAST('[-2:0]={"1",NULL,"2"}'::text AS integer[]) AS text)	[-2:0]={1,NULL,2}
+SELECT CAST(CAST('{{"1","2"},{"-3","10"}}'::text AS integer[]) AS text)	{{1,2},{-3,10}}
+SELECT CAST(CAST('{{"1",NULL}}'::text AS integer[]) AS text)	{{1,NULL}}
+SELECT CAST(CAST('{{"1"},{"2"}}'::text AS integer[]) AS text)	{{1},{2}}
+SELECT CAST(CAST('[2:3][-1:0]={{"1","2"},{"-3","32767"}}'::text AS integer[]) AS text)	[2:3][-1:0]={{1,2},{-3,32767}}
+SELECT CAST(CAST('{{{"1","2"},{"2","-3"}},{{"-3","10"},{NULL,"1"}}}'::text AS integer[]) AS text)	{{{1,2},{2,-3}},{{-3,10},{NULL,1}}}
+SELECT CAST(CAST('{"32767","10","-3","2","1","1","2","-3","10","32767",NULL,"2","-3"}'::text AS integer[]) AS text)	{32767,10,-3,2,1,1,2,-3,10,32767,NULL,2,-3}
+SELECT CAST(CAST('{"-3","-3"}'::text AS integer[]) AS text)	{-3,-3}
+SELECT CAST(CAST('{x}'::text AS integer[]) AS text)	ERROR 22P02 invalid input syntax for type integer: "x"
+SELECT CAST(CAST('{""}'::text AS integer[]) AS text)	ERROR 22P02 invalid input syntax for type integer: ""
+SELECT CAST(CAST('{}'::text AS bigint[]) AS text)	{}
+SELECT CAST(CAST('{"1"}'::text AS bigint[]) AS text)	{1}
+SELECT CAST(CAST('{NULL}'::text AS bigint[]) AS text)	{NULL}
+SELECT CAST(CAST('{"1","2","-3"}'::text AS bigint[]) AS text)	{1,2,-3}
+SELECT CAST(CAST('{"10",NULL,"1","1","32767"}'::text AS bigint[]) AS text)	{10,NULL,1,1,32767}
+SELECT CAST(CAST('[0:1]={"2","-3"}'::text AS bigint[]) AS text)	[0:1]={2,-3}
+SELECT CAST(CAST('[-2:0]={"1",NULL,"2"}'::text AS bigint[]) AS text)	[-2:0]={1,NULL,2}
+SELECT CAST(CAST('{{"1","2"},{"-3","10"}}'::text AS bigint[]) AS text)	{{1,2},{-3,10}}
+SELECT CAST(CAST('{{"1",NULL}}'::text AS bigint[]) AS text)	{{1,NULL}}
+SELECT CAST(CAST('{{"1"},{"2"}}'::text AS bigint[]) AS text)	{{1},{2}}
+SELECT CAST(CAST('[2:3][-1:0]={{"1","2"},{"-3","32767"}}'::text AS bigint[]) AS text)	[2:3][-1:0]={{1,2},{-3,32767}}
+SELECT CAST(CAST('{{{"1","2"},{"2","-3"}},{{"-3","10"},{NULL,"1"}}}'::text AS bigint[]) AS text)	{{{1,2},{2,-3}},{{-3,10},{NULL,1}}}
+SELECT CAST(CAST('{"32767","10","-3","2","1","1","2","-3","10","32767",NULL,"2","-3"}'::text AS bigint[]) AS text)	{32767,10,-3,2,1,1,2,-3,10,32767,NULL,2,-3}
+SELECT CAST(CAST('{"-3","-3"}'::text AS bigint[]) AS text)	{-3,-3}
+SELECT CAST(CAST('{x}'::text AS bigint[]) AS text)	ERROR 22P02 invalid input syntax for type bigint: "x"
+SELECT CAST(CAST('{""}'::text AS bigint[]) AS text)	ERROR 22P02 invalid input syntax for type bigint: ""
+SELECT CAST(CAST('{}'::text AS real[]) AS text)	{}
+SELECT CAST(CAST('{"1.5"}'::text AS real[]) AS text)	{1.5}
+SELECT CAST(CAST('{NULL}'::text AS real[]) AS text)	{NULL}
+SELECT CAST(CAST('{"1.5","-0","0"}'::text AS real[]) AS text)	{1.5,-0,0}
+SELECT CAST(CAST('{"NaN",NULL,"1.5","1.5","-Infinity"}'::text AS real[]) AS text)	{NaN,NULL,1.5,1.5,-Infinity}
+SELECT CAST(CAST('[0:1]={"-0","0"}'::text AS real[]) AS text)	[0:1]={-0,0}
+SELECT CAST(CAST('[-2:0]={"1.5",NULL,"-0"}'::text AS real[]) AS text)	[-2:0]={1.5,NULL,-0}
+SELECT CAST(CAST('{{"1.5","-0"},{"0","NaN"}}'::text AS real[]) AS text)	{{1.5,-0},{0,NaN}}
+SELECT CAST(CAST('{{"1.5",NULL}}'::text AS real[]) AS text)	{{1.5,NULL}}
+SELECT CAST(CAST('{{"1.5"},{"-0"}}'::text AS real[]) AS text)	{{1.5},{-0}}
+SELECT CAST(CAST('[2:3][-1:0]={{"1.5","-0"},{"0","-Infinity"}}'::text AS real[]) AS text)	[2:3][-1:0]={{1.5,-0},{0,-Infinity}}
+SELECT CAST(CAST('{{{"1.5","-0"},{"-0","0"}},{{"0","NaN"},{NULL,"1.5"}}}'::text AS real[]) AS text)	{{{1.5,-0},{-0,0}},{{0,NaN},{NULL,1.5}}}
+SELECT CAST(CAST('{"-Infinity","NaN","0","-0","1.5","1.5","-0","0","NaN","-Infinity",NULL,"-0","0"}'::text AS real[]) AS text)	{-Infinity,NaN,0,-0,1.5,1.5,-0,0,NaN,-Infinity,NULL,-0,0}
+SELECT CAST(CAST('{"0","0"}'::text AS real[]) AS text)	{0,0}
+SELECT CAST(CAST('{x}'::text AS real[]) AS text)	ERROR 22P02 invalid input syntax for type real: "x"
+SELECT CAST(CAST('{""}'::text AS real[]) AS text)	ERROR 22P02 invalid input syntax for type real: ""
+SELECT CAST(CAST('{}'::text AS double precision[]) AS text)	{}
+SELECT CAST(CAST('{"1.5"}'::text AS double precision[]) AS text)	{1.5}
+SELECT CAST(CAST('{NULL}'::text AS double precision[]) AS text)	{NULL}
+SELECT CAST(CAST('{"1.5","-0","0"}'::text AS double precision[]) AS text)	{1.5,-0,0}
+SELECT CAST(CAST('{"NaN",NULL,"1.5","1.5","-Infinity"}'::text AS double precision[]) AS text)	{NaN,NULL,1.5,1.5,-Infinity}
+SELECT CAST(CAST('[0:1]={"-0","0"}'::text AS double precision[]) AS text)	[0:1]={-0,0}
+SELECT CAST(CAST('[-2:0]={"1.5",NULL,"-0"}'::text AS double precision[]) AS text)	[-2:0]={1.5,NULL,-0}
+SELECT CAST(CAST('{{"1.5","-0"},{"0","NaN"}}'::text AS double precision[]) AS text)	{{1.5,-0},{0,NaN}}
+SELECT CAST(CAST('{{"1.5",NULL}}'::text AS double precision[]) AS text)	{{1.5,NULL}}
+SELECT CAST(CAST('{{"1.5"},{"-0"}}'::text AS double precision[]) AS text)	{{1.5},{-0}}
+SELECT CAST(CAST('[2:3][-1:0]={{"1.5","-0"},{"0","-Infinity"}}'::text AS double precision[]) AS text)	[2:3][-1:0]={{1.5,-0},{0,-Infinity}}
+SELECT CAST(CAST('{{{"1.5","-0"},{"-0","0"}},{{"0","NaN"},{NULL,"1.5"}}}'::text AS double precision[]) AS text)	{{{1.5,-0},{-0,0}},{{0,NaN},{NULL,1.5}}}
+SELECT CAST(CAST('{"-Infinity","NaN","0","-0","1.5","1.5","-0","0","NaN","-Infinity",NULL,"-0","0"}'::text AS double precision[]) AS text)	{-Infinity,NaN,0,-0,1.5,1.5,-0,0,NaN,-Infinity,NULL,-0,0}
+SELECT CAST(CAST('{"0","0"}'::text AS double precision[]) AS text)	{0,0}
+SELECT CAST(CAST('{x}'::text AS double precision[]) AS text)	ERROR 22P02 invalid input syntax for type double precision: "x"
+SELECT CAST(CAST('{""}'::text AS double precision[]) AS text)	ERROR 22P02 invalid input syntax for type double precision: ""
+SELECT CAST(CAST('{}'::text AS numeric[]) AS text)	{}
+SELECT CAST(CAST('{"1.50"}'::text AS numeric[]) AS text)	{1.50}
+SELECT CAST(CAST('{NULL}'::text AS numeric[]) AS text)	{NULL}
+SELECT CAST(CAST('{"1.50","1.5","-2"}'::text AS numeric[]) AS text)	{1.50,1.5,-2}
+SELECT CAST(CAST('{"NaN",NULL,"1.50","1.50","Infinity"}'::text AS numeric[]) AS text)	{NaN,NULL,1.50,1.50,Infinity}
+SELECT CAST(CAST('[0:1]={"1.5","-2"}'::text AS numeric[]) AS text)	[0:1]={1.5,-2}
+SELECT CAST(CAST('[-2:0]={"1.50",NULL,"1.5"}'::text AS numeric[]) AS text)	[-2:0]={1.50,NULL,1.5}
+SELECT CAST(CAST('{{"1.50","1.5"},{"-2","NaN"}}'::text AS numeric[]) AS text)	{{1.50,1.5},{-2,NaN}}
+SELECT CAST(CAST('{{"1.50",NULL}}'::text AS numeric[]) AS text)	{{1.50,NULL}}
+SELECT CAST(CAST('{{"1.50"},{"1.5"}}'::text AS numeric[]) AS text)	{{1.50},{1.5}}
+SELECT CAST(CAST('[2:3][-1:0]={{"1.50","1.5"},{"-2","Infinity"}}'::text AS numeric[]) AS text)	[2:3][-1:0]={{1.50,1.5},{-2,Infinity}}
+SELECT CAST(CAST('{{{"1.50","1.5"},{"1.5","-2"}},{{"-2","NaN"},{NULL,"1.50"}}}'::text AS numeric[]) AS text)	{{{1.50,1.5},{1.5,-2}},{{-2,NaN},{NULL,1.50}}}
+SELECT CAST(CAST('{"Infinity","NaN","-2","1.5","1.50","1.50","1.5","-2","NaN","Infinity",NULL,"1.5","-2"}'::text AS numeric[]) AS text)	{Infinity,NaN,-2,1.5,1.50,1.50,1.5,-2,NaN,Infinity,NULL,1.5,-2}
+SELECT CAST(CAST('{"-2","-2"}'::text AS numeric[]) AS text)	{-2,-2}
+SELECT CAST(CAST('{x}'::text AS numeric[]) AS text)	ERROR 22P02 invalid input syntax for type numeric: "x"
+SELECT CAST(CAST('{""}'::text AS numeric[]) AS text)	ERROR 22P02 invalid input syntax for type numeric: ""
+SELECT CAST(CAST('{}'::text AS text[]) AS text)	{}
+SELECT CAST(CAST('{"a"}'::text AS text[]) AS text)	{a}
+SELECT CAST(CAST('{NULL}'::text AS text[]) AS text)	{NULL}
+SELECT CAST(CAST('{"a","B b","é"}'::text AS text[]) AS text)	{a,"B b",é}
+SELECT CAST(CAST('{"ab",NULL,"a","a","x%"}'::text AS text[]) AS text)	{ab,NULL,a,a,x%}
+SELECT CAST(CAST('[0:1]={"B b","é"}'::text AS text[]) AS text)	[0:1]={"B b",é}
+SELECT CAST(CAST('[-2:0]={"a",NULL,"B b"}'::text AS text[]) AS text)	[-2:0]={a,NULL,"B b"}
+SELECT CAST(CAST('{{"a","B b"},{"é","ab"}}'::text AS text[]) AS text)	{{a,"B b"},{é,ab}}
+SELECT CAST(CAST('{{"a",NULL}}'::text AS text[]) AS text)	{{a,NULL}}
+SELECT CAST(CAST('{{"a"},{"B b"}}'::text AS text[]) AS text)	{{a},{"B b"}}
+SELECT CAST(CAST('[2:3][-1:0]={{"a","B b"},{"é","x%"}}'::text AS text[]) AS text)	[2:3][-1:0]={{a,"B b"},{é,x%}}
+SELECT CAST(CAST('{{{"a","B b"},{"B b","é"}},{{"é","ab"},{NULL,"a"}}}'::text AS text[]) AS text)	{{{a,"B b"},{"B b",é}},{{é,ab},{NULL,a}}}
+SELECT CAST(CAST('{"x%","ab","é","B b","a","a","B b","é","ab","x%",NULL,"B b","é"}'::text AS text[]) AS text)	{x%,ab,é,"B b",a,a,"B b",é,ab,x%,NULL,"B b",é}
+SELECT CAST(CAST('{"é","é"}'::text AS text[]) AS text)	{é,é}
+SELECT CAST(CAST('{x}'::text AS text[]) AS text)	{x}
+SELECT CAST(CAST('{""}'::text AS text[]) AS text)	{""}
+SELECT CAST(CAST('{}'::text AS character varying[]) AS text)	{}
+SELECT CAST(CAST('{"a"}'::text AS character varying[]) AS text)	{a}
+SELECT CAST(CAST('{NULL}'::text AS character varying[]) AS text)	{NULL}
+SELECT CAST(CAST('{"a","B b","é"}'::text AS character varying[]) AS text)	{a,"B b",é}
+SELECT CAST(CAST('{"ab",NULL,"a","a","x%"}'::text AS character varying[]) AS text)	{ab,NULL,a,a,x%}
+SELECT CAST(CAST('[0:1]={"B b","é"}'::text AS character varying[]) AS text)	[0:1]={"B b",é}
+SELECT CAST(CAST('[-2:0]={"a",NULL,"B b"}'::text AS character varying[]) AS text)	[-2:0]={a,NULL,"B b"}
+SELECT CAST(CAST('{{"a","B b"},{"é","ab"}}'::text AS character varying[]) AS text)	{{a,"B b"},{é,ab}}
+SELECT CAST(CAST('{{"a",NULL}}'::text AS character varying[]) AS text)	{{a,NULL}}
+SELECT CAST(CAST('{{"a"},{"B b"}}'::text AS character varying[]) AS text)	{{a},{"B b"}}
+SELECT CAST(CAST('[2:3][-1:0]={{"a","B b"},{"é","x%"}}'::text AS character varying[]) AS text)	[2:3][-1:0]={{a,"B b"},{é,x%}}
+SELECT CAST(CAST('{{{"a","B b"},{"B b","é"}},{{"é","ab"},{NULL,"a"}}}'::text AS character varying[]) AS text)	{{{a,"B b"},{"B b",é}},{{é,ab},{NULL,a}}}
+SELECT CAST(CAST('{"x%","ab","é","B b","a","a","B b","é","ab","x%",NULL,"B b","é"}'::text AS character varying[]) AS text)	{x%,ab,é,"B b",a,a,"B b",é,ab,x%,NULL,"B b",é}
+SELECT CAST(CAST('{"é","é"}'::text AS character varying[]) AS text)	{é,é}
+SELECT CAST(CAST('{x}'::text AS character varying[]) AS text)	{x}
+SELECT CAST(CAST('{""}'::text AS character varying[]) AS text)	{""}
+SELECT CAST(CAST('{}'::text AS character(4)[]) AS text)	{}
+SELECT CAST(CAST('{"a"}'::text AS character(4)[]) AS text)	{"a   "}
+SELECT CAST(CAST('{NULL}'::text AS character(4)[]) AS text)	{NULL}
+SELECT CAST(CAST('{"a","a  ","é"}'::text AS character(4)[]) AS text)	{"a   ","a   ","é   "}
+SELECT CAST(CAST('{"ab",NULL,"a","a","x%"}'::text AS character(4)[]) AS text)	{"ab  ",NULL,"a   ","a   ","x%  "}
+SELECT CAST(CAST('[0:1]={"a  ","é"}'::text AS character(4)[]) AS text)	[0:1]={"a   ","é   "}
+SELECT CAST(CAST('[-2:0]={"a",NULL,"a  "}'::text AS character(4)[]) AS text)	[-2:0]={"a   ",NULL,"a   "}
+SELECT CAST(CAST('{{"a","a  "},{"é","ab"}}'::text AS character(4)[]) AS text)	{{"a   ","a   "},{"é   ","ab  "}}
+SELECT CAST(CAST('{{"a",NULL}}'::text AS character(4)[]) AS text)	{{"a   ",NULL}}
+SELECT CAST(CAST('{{"a"},{"a  "}}'::text AS character(4)[]) AS text)	{{"a   "},{"a   "}}
+SELECT CAST(CAST('[2:3][-1:0]={{"a","a  "},{"é","x%"}}'::text AS character(4)[]) AS text)	[2:3][-1:0]={{"a   ","a   "},{"é   ","x%  "}}
+SELECT CAST(CAST('{{{"a","a  "},{"a  ","é"}},{{"é","ab"},{NULL,"a"}}}'::text AS character(4)[]) AS text)	{{{"a   ","a   "},{"a   ","é   "}},{{"é   ","ab  "},{NULL,"a   "}}}
+SELECT CAST(CAST('{"x%","ab","é","a  ","a","a","a  ","é","ab","x%",NULL,"a  ","é"}'::text AS character(4)[]) AS text)	{"x%  ","ab  ","é   ","a   ","a   ","a   ","a   ","é   ","ab  ","x%  ",NULL,"a   ","é   "}
+SELECT CAST(CAST('{"é","é"}'::text AS character(4)[]) AS text)	{"é   ","é   "}
+SELECT CAST(CAST('{x}'::text AS bpchar[]) AS text)	{x}
+SELECT CAST(CAST('{""}'::text AS bpchar[]) AS text)	{""}
+SELECT CAST(CAST('{}'::text AS bytea[]) AS text)	{}
+SELECT CAST(CAST('{"abc"}'::text AS bytea[]) AS text)	{"\\\\x616263"}
+SELECT CAST(CAST('{NULL}'::text AS bytea[]) AS text)	{NULL}
+SELECT CAST(CAST('{"abc","","\\\\xff00"}'::text AS bytea[]) AS text)	{"\\\\x616263","\\\\x","\\\\xff00"}
+SELECT CAST(CAST('{"ab",NULL,"abc","abc","b"}'::text AS bytea[]) AS text)	{"\\\\x6162",NULL,"\\\\x616263","\\\\x616263","\\\\x62"}
+SELECT CAST(CAST('[0:1]={"","\\\\xff00"}'::text AS bytea[]) AS text)	[0:1]={"\\\\x","\\\\xff00"}
+SELECT CAST(CAST('[-2:0]={"abc",NULL,""}'::text AS bytea[]) AS text)	[-2:0]={"\\\\x616263",NULL,"\\\\x"}
+SELECT CAST(CAST('{{"abc",""},{"\\\\xff00","ab"}}'::text AS bytea[]) AS text)	{{"\\\\x616263","\\\\x"},{"\\\\xff00","\\\\x6162"}}
+SELECT CAST(CAST('{{"abc",NULL}}'::text AS bytea[]) AS text)	{{"\\\\x616263",NULL}}
+SELECT CAST(CAST('{{"abc"},{""}}'::text AS bytea[]) AS text)	{{"\\\\x616263"},{"\\\\x"}}
+SELECT CAST(CAST('[2:3][-1:0]={{"abc",""},{"\\\\xff00","b"}}'::text AS bytea[]) AS text)	[2:3][-1:0]={{"\\\\x616263","\\\\x"},{"\\\\xff00","\\\\x62"}}
+SELECT CAST(CAST('{{{"abc",""},{"","\\\\xff00"}},{{"\\\\xff00","ab"},{NULL,"abc"}}}'::text AS bytea[]) AS text)	{{{"\\\\x616263","\\\\x"},{"\\\\x","\\\\xff00"}},{{"\\\\xff00","\\\\x6162"},{NULL,"\\\\x616263"}}}
+SELECT CAST(CAST('{"b","ab","\\\\xff00","","abc","abc","","\\\\xff00","ab","b",NULL,"","\\\\xff00"}'::text AS bytea[]) AS text)	{"\\\\x62","\\\\x6162","\\\\xff00","\\\\x","\\\\x616263","\\\\x616263","\\\\x","\\\\xff00","\\\\x6162","\\\\x62",NULL,"\\\\x","\\\\xff00"}
+SELECT CAST(CAST('{"\\\\xff00","\\\\xff00"}'::text AS bytea[]) AS text)	{"\\\\xff00","\\\\xff00"}
+SELECT CAST(CAST('{x}'::text AS bytea[]) AS text)	{"\\\\x78"}
+SELECT CAST(CAST('{""}'::text AS bytea[]) AS text)	{"\\\\x"}
+SELECT CAST(CAST('{}'::text AS date[]) AS text)	{}
+SELECT CAST(CAST('{"2024-02-29"}'::text AS date[]) AS text)	{2024-02-29}
+SELECT CAST(CAST('{NULL}'::text AS date[]) AS text)	{NULL}
+SELECT CAST(CAST('{"2024-02-29","1999-12-31","infinity"}'::text AS date[]) AS text)	{2024-02-29,1999-12-31,infinity}
+SELECT CAST(CAST('{"0001-01-01",NULL,"2024-02-29","2024-02-29","2000-01-01"}'::text AS date[]) AS text)	{0001-01-01,NULL,2024-02-29,2024-02-29,2000-01-01}
+SELECT CAST(CAST('[0:1]={"1999-12-31","infinity"}'::text AS date[]) AS text)	[0:1]={1999-12-31,infinity}
+SELECT CAST(CAST('[-2:0]={"2024-02-29",NULL,"1999-12-31"}'::text AS date[]) AS text)	[-2:0]={2024-02-29,NULL,1999-12-31}
+SELECT CAST(CAST('{{"2024-02-29","1999-12-31"},{"infinity","0001-01-01"}}'::text AS date[]) AS text)	{{2024-02-29,1999-12-31},{infinity,0001-01-01}}
+SELECT CAST(CAST('{{"2024-02-29",NULL}}'::text AS date[]) AS text)	{{2024-02-29,NULL}}
+SELECT CAST(CAST('{{"2024-02-29"},{"1999-12-31"}}'::text AS date[]) AS text)	{{2024-02-29},{1999-12-31}}
+SELECT CAST(CAST('[2:3][-1:0]={{"2024-02-29","1999-12-31"},{"infinity","2000-01-01"}}'::text AS date[]) AS text)	[2:3][-1:0]={{2024-02-29,1999-12-31},{infinity,2000-01-01}}
+SELECT CAST(CAST('{{{"2024-02-29","1999-12-31"},{"1999-12-31","infinity"}},{{"infinity","0001-01-01"},{NULL,"2024-02-29"}}}'::text AS date[]) AS text)	{{{2024-02-29,1999-12-31},{1999-12-31,infinity}},{{infinity,0001-01-01},{NULL,2024-02-29}}}
+SELECT CAST(CAST('{"2000-01-01","0001-01-01","infinity","1999-12-31","2024-02-29","2024-02-29","1999-12-31","infinity","0001-01-01","2000-01-01",NULL,"1999-12-31","infinity"}'::text AS date[]) AS text)	{2000-01-01,0001-01-01,infinity,1999-12-31,2024-02-29,2024-02-29,1999-12-31,infinity,0001-01-01,2000-01-01,NULL,1999-12-31,infinity}
+SELECT CAST(CAST('{"infinity","infinity"}'::text AS date[]) AS text)	{infinity,infinity}
+SELECT CAST(CAST('{x}'::text AS date[]) AS text)	ERROR 22007 invalid input syntax for type date: "x"
+SELECT CAST(CAST('{""}'::text AS date[]) AS text)	ERROR 22007 invalid input syntax for type date: ""
+SELECT CAST(CAST('{}'::text AS time without time zone[]) AS text)	{}
+SELECT CAST(CAST('{"00:00:00"}'::text AS time without time zone[]) AS text)	{00:00:00}
+SELECT CAST(CAST('{NULL}'::text AS time without time zone[]) AS text)	{NULL}
+SELECT CAST(CAST('{"00:00:00","24:00:00","12:34:56.7"}'::text AS time without time zone[]) AS text)	{00:00:00,24:00:00,12:34:56.7}
+SELECT CAST(CAST('{"01:02:03",NULL,"00:00:00","00:00:00","04:05:06"}'::text AS time without time zone[]) AS text)	{01:02:03,NULL,00:00:00,00:00:00,04:05:06}
+SELECT CAST(CAST('[0:1]={"24:00:00","12:34:56.7"}'::text AS time without time zone[]) AS text)	[0:1]={24:00:00,12:34:56.7}
+SELECT CAST(CAST('[-2:0]={"00:00:00",NULL,"24:00:00"}'::text AS time without time zone[]) AS text)	[-2:0]={00:00:00,NULL,24:00:00}
+SELECT CAST(CAST('{{"00:00:00","24:00:00"},{"12:34:56.7","01:02:03"}}'::text AS time without time zone[]) AS text)	{{00:00:00,24:00:00},{12:34:56.7,01:02:03}}
+SELECT CAST(CAST('{{"00:00:00",NULL}}'::text AS time without time zone[]) AS text)	{{00:00:00,NULL}}
+SELECT CAST(CAST('{{"00:00:00"},{"24:00:00"}}'::text AS time without time zone[]) AS text)	{{00:00:00},{24:00:00}}
+SELECT CAST(CAST('[2:3][-1:0]={{"00:00:00","24:00:00"},{"12:34:56.7","04:05:06"}}'::text AS time without time zone[]) AS text)	[2:3][-1:0]={{00:00:00,24:00:00},{12:34:56.7,04:05:06}}
+SELECT CAST(CAST('{{{"00:00:00","24:00:00"},{"24:00:00","12:34:56.7"}},{{"12:34:56.7","01:02:03"},{NULL,"00:00:00"}}}'::text AS time without time zone[]) AS text)	{{{00:00:00,24:00:00},{24:00:00,12:34:56.7}},{{12:34:56.7,01:02:03},{NULL,00:00:00}}}
+SELECT CAST(CAST('{"04:05:06","01:02:03","12:34:56.7","24:00:00","00:00:00","00:00:00","24:00:00","12:34:56.7","01:02:03","04:05:06",NULL,"24:00:00","12:34:56.7"}'::text AS time without time zone[]) AS text)	{04:05:06,01:02:03,12:34:56.7,24:00:00,00:00:00,00:00:00,24:00:00,12:34:56.7,01:02:03,04:05:06,NULL,24:00:00,12:34:56.7}
+SELECT CAST(CAST('{"12:34:56.7","12:34:56.7"}'::text AS time without time zone[]) AS text)	{12:34:56.7,12:34:56.7}
+SELECT CAST(CAST('{x}'::text AS time without time zone[]) AS text)	ERROR 22007 invalid input syntax for type time: "x"
+SELECT CAST(CAST('{""}'::text AS time without time zone[]) AS text)	ERROR 22007 invalid input syntax for type time: ""
+SELECT CAST(CAST('{}'::text AS time with time zone[]) AS text)	{}
+SELECT CAST(CAST('{"10:00:00+00"}'::text AS time with time zone[]) AS text)	{10:00:00+00}
+SELECT CAST(CAST('{NULL}'::text AS time with time zone[]) AS text)	{NULL}
+SELECT CAST(CAST('{"10:00:00+00","12:00:00+02","09:00:00-01"}'::text AS time with time zone[]) AS text)	{10:00:00+00,12:00:00+02,09:00:00-01}
+SELECT CAST(CAST('{"24:00:00+00",NULL,"10:00:00+00","10:00:00+00","01:00:00+15"}'::text AS time with time zone[]) AS text)	{24:00:00+00,NULL,10:00:00+00,10:00:00+00,01:00:00+15}
+SELECT CAST(CAST('[0:1]={"12:00:00+02","09:00:00-01"}'::text AS time with time zone[]) AS text)	[0:1]={12:00:00+02,09:00:00-01}
+SELECT CAST(CAST('[-2:0]={"10:00:00+00",NULL,"12:00:00+02"}'::text AS time with time zone[]) AS text)	[-2:0]={10:00:00+00,NULL,12:00:00+02}
+SELECT CAST(CAST('{{"10:00:00+00","12:00:00+02"},{"09:00:00-01","24:00:00+00"}}'::text AS time with time zone[]) AS text)	{{10:00:00+00,12:00:00+02},{09:00:00-01,24:00:00+00}}
+SELECT CAST(CAST('{{"10:00:00+00",NULL}}'::text AS time with time zone[]) AS text)	{{10:00:00+00,NULL}}
+SELECT CAST(CAST('{{"10:00:00+00"},{"12:00:00+02"}}'::text AS time with time zone[]) AS text)	{{10:00:00+00},{12:00:00+02}}
+SELECT CAST(CAST('[2:3][-1:0]={{"10:00:00+00","12:00:00+02"},{"09:00:00-01","01:00:00+15"}}'::text AS time with time zone[]) AS text)	[2:3][-1:0]={{10:00:00+00,12:00:00+02},{09:00:00-01,01:00:00+15}}
+SELECT CAST(CAST('{{{"10:00:00+00","12:00:00+02"},{"12:00:00+02","09:00:00-01"}},{{"09:00:00-01","24:00:00+00"},{NULL,"10:00:00+00"}}}'::text AS time with time zone[]) AS text)	{{{10:00:00+00,12:00:00+02},{12:00:00+02,09:00:00-01}},{{09:00:00-01,24:00:00+00},{NULL,10:00:00+00}}}
+SELECT CAST(CAST('{"01:00:00+15","24:00:00+00","09:00:00-01","12:00:00+02","10:00:00+00","10:00:00+00","12:00:00+02","09:00:00-01","24:00:00+00","01:00:00+15",NULL,"12:00:00+02","09:00:00-01"}'::text AS time with time zone[]) AS text)	{01:00:00+15,24:00:00+00,09:00:00-01,12:00:00+02,10:00:00+00,10:00:00+00,12:00:00+02,09:00:00-01,24:00:00+00,01:00:00+15,NULL,12:00:00+02,09:00:00-01}
+SELECT CAST(CAST('{"09:00:00-01","09:00:00-01"}'::text AS time with time zone[]) AS text)	{09:00:00-01,09:00:00-01}
+SELECT CAST(CAST('{x}'::text AS time with time zone[]) AS text)	ERROR 22007 invalid input syntax for type time with time zone: "x"
+SELECT CAST(CAST('{""}'::text AS time with time zone[]) AS text)	ERROR 22007 invalid input syntax for type time with time zone: ""
+SELECT CAST(CAST('{}'::text AS timestamp without time zone[]) AS text)	{}
+SELECT CAST(CAST('{"2024-02-29 01:02:03"}'::text AS timestamp without time zone[]) AS text)	{"2024-02-29 01:02:03"}
+SELECT CAST(CAST('{NULL}'::text AS timestamp without time zone[]) AS text)	{NULL}
+SELECT CAST(CAST('{"2024-02-29 01:02:03","infinity","-infinity"}'::text AS timestamp without time zone[]) AS text)	{"2024-02-29 01:02:03",infinity,-infinity}
+SELECT CAST(CAST('{"1999-12-31 00:00:00",NULL,"2024-02-29 01:02:03","2024-02-29 01:02:03","2000-01-01 00:00:00.5"}'::text AS timestamp without time zone[]) AS text)	{"1999-12-31 00:00:00",NULL,"2024-02-29 01:02:03","2024-02-29 01:02:03","2000-01-01 00:00:00.5"}
+SELECT CAST(CAST('[0:1]={"infinity","-infinity"}'::text AS timestamp without time zone[]) AS text)	[0:1]={infinity,-infinity}
+SELECT CAST(CAST('[-2:0]={"2024-02-29 01:02:03",NULL,"infinity"}'::text AS timestamp without time zone[]) AS text)	[-2:0]={"2024-02-29 01:02:03",NULL,infinity}
+SELECT CAST(CAST('{{"2024-02-29 01:02:03","infinity"},{"-infinity","1999-12-31 00:00:00"}}'::text AS timestamp without time zone[]) AS text)	{{"2024-02-29 01:02:03",infinity},{-infinity,"1999-12-31 00:00:00"}}
+SELECT CAST(CAST('{{"2024-02-29 01:02:03",NULL}}'::text AS timestamp without time zone[]) AS text)	{{"2024-02-29 01:02:03",NULL}}
+SELECT CAST(CAST('{{"2024-02-29 01:02:03"},{"infinity"}}'::text AS timestamp without time zone[]) AS text)	{{"2024-02-29 01:02:03"},{infinity}}
+SELECT CAST(CAST('[2:3][-1:0]={{"2024-02-29 01:02:03","infinity"},{"-infinity","2000-01-01 00:00:00.5"}}'::text AS timestamp without time zone[]) AS text)	[2:3][-1:0]={{"2024-02-29 01:02:03",infinity},{-infinity,"2000-01-01 00:00:00.5"}}
+SELECT CAST(CAST('{{{"2024-02-29 01:02:03","infinity"},{"infinity","-infinity"}},{{"-infinity","1999-12-31 00:00:00"},{NULL,"2024-02-29 01:02:03"}}}'::text AS timestamp without time zone[]) AS text)	{{{"2024-02-29 01:02:03",infinity},{infinity,-infinity}},{{-infinity,"1999-12-31 00:00:00"},{NULL,"2024-02-29 01:02:03"}}}
+SELECT CAST(CAST('{"2000-01-01 00:00:00.5","1999-12-31 00:00:00","-infinity","infinity","2024-02-29 01:02:03","2024-02-29 01:02:03","infinity","-infinity","1999-12-31 00:00:00","2000-01-01 00:00:00.5",NULL,"infinity","-infinity"}'::text AS timestamp without time zone[]) AS text)	{"2000-01-01 00:00:00.5","1999-12-31 00:00:00",-infinity,infinity,"2024-02-29 01:02:03","2024-02-29 01:02:03",infinity,-infinity,"1999-12-31 00:00:00","2000-01-01 00:00:00.5",NULL,infinity,-infinity}
+SELECT CAST(CAST('{"-infinity","-infinity"}'::text AS timestamp without time zone[]) AS text)	{-infinity,-infinity}
+SELECT CAST(CAST('{x}'::text AS timestamp without time zone[]) AS text)	ERROR 22007 invalid input syntax for type timestamp: "x"
+SELECT CAST(CAST('{""}'::text AS timestamp without time zone[]) AS text)	ERROR 22007 invalid input syntax for type timestamp: ""
+SELECT CAST(CAST('{}'::text AS timestamp with time zone[]) AS text)	{}
+SELECT CAST(CAST('{"2024-02-29 01:02:03+00"}'::text AS timestamp with time zone[]) AS text)	{"2024-02-29 01:02:03+00"}
+SELECT CAST(CAST('{NULL}'::text AS timestamp with time zone[]) AS text)	{NULL}
+SELECT CAST(CAST('{"2024-02-29 01:02:03+00","infinity","-infinity"}'::text AS timestamp with time zone[]) AS text)	{"2024-02-29 01:02:03+00",infinity,-infinity}
+SELECT CAST(CAST('{"1999-12-31 00:00:00+00",NULL,"2024-02-29 01:02:03+00","2024-02-29 01:02:03+00","2000-01-01 00:00:00.5+00"}'::text AS timestamp with time zone[]) AS text)	{"1999-12-31 00:00:00+00",NULL,"2024-02-29 01:02:03+00","2024-02-29 01:02:03+00","2000-01-01 00:00:00.5+00"}
+SELECT CAST(CAST('[0:1]={"infinity","-infinity"}'::text AS timestamp with time zone[]) AS text)	[0:1]={infinity,-infinity}
+SELECT CAST(CAST('[-2:0]={"2024-02-29 01:02:03+00",NULL,"infinity"}'::text AS timestamp with time zone[]) AS text)	[-2:0]={"2024-02-29 01:02:03+00",NULL,infinity}
+SELECT CAST(CAST('{{"2024-02-29 01:02:03+00","infinity"},{"-infinity","1999-12-31 00:00:00+00"}}'::text AS timestamp with time zone[]) AS text)	{{"2024-02-29 01:02:03+00",infinity},{-infinity,"1999-12-31 00:00:00+00"}}
+SELECT CAST(CAST('{{"2024-02-29 01:02:03+00",NULL}}'::text AS timestamp with time zone[]) AS text)	{{"2024-02-29 01:02:03+00",NULL}}
+SELECT CAST(CAST('{{"2024-02-29 01:02:03+00"},{"infinity"}}'::text AS timestamp with time zone[]) AS text)	{{"2024-02-29 01:02:03+00"},{infinity}}
+SELECT CAST(CAST('[2:3][-1:0]={{"2024-02-29 01:02:03+00","infinity"},{"-infinity","2000-01-01 00:00:00.5+00"}}'::text AS timestamp with time zone[]) AS text)	[2:3][-1:0]={{"2024-02-29 01:02:03+00",infinity},{-infinity,"2000-01-01 00:00:00.5+00"}}
+SELECT CAST(CAST('{{{"2024-02-29 01:02:03+00","infinity"},{"infinity","-infinity"}},{{"-infinity","1999-12-31 00:00:00+00"},{NULL,"2024-02-29 01:02:03+00"}}}'::text AS timestamp with time zone[]) AS text)	{{{"2024-02-29 01:02:03+00",infinity},{infinity,-infinity}},{{-infinity,"1999-12-31 00:00:00+00"},{NULL,"2024-02-29 01:02:03+00"}}}
+SELECT CAST(CAST('{"2000-01-01 00:00:00.5+00","1999-12-31 00:00:00+00","-infinity","infinity","2024-02-29 01:02:03+00","2024-02-29 01:02:03+00","infinity","-infinity","1999-12-31 00:00:00+00","2000-01-01 00:00:00.5+00",NULL,"infinity","-infinity"}'::text AS timestamp with time zone[]) AS text)	{"2000-01-01 00:00:00.5+00","1999-12-31 00:00:00+00",-infinity,infinity,"2024-02-29 01:02:03+00","2024-02-29 01:02:03+00",infinity,-infinity,"1999-12-31 00:00:00+00","2000-01-01 00:00:00.5+00",NULL,infinity,-infinity}
+SELECT CAST(CAST('{"-infinity","-infinity"}'::text AS timestamp with time zone[]) AS text)	{-infinity,-infinity}
+SELECT CAST(CAST('{x}'::text AS timestamp with time zone[]) AS text)	ERROR 22007 invalid input syntax for type timestamp with time zone: "x"
+SELECT CAST(CAST('{""}'::text AS timestamp with time zone[]) AS text)	ERROR 22007 invalid input syntax for type timestamp with time zone: ""
+SELECT CAST(CAST('{}'::text AS interval[]) AS text)	{}
+SELECT CAST(CAST('{"1 mon"}'::text AS interval[]) AS text)	{"1 mon"}
+SELECT CAST(CAST('{NULL}'::text AS interval[]) AS text)	{NULL}
+SELECT CAST(CAST('{"1 mon","30 days","-1 day"}'::text AS interval[]) AS text)	{"1 mon","30 days","-1 days"}
+SELECT CAST(CAST('{"720:00:00",NULL,"1 mon","1 mon","infinity"}'::text AS interval[]) AS text)	{720:00:00,NULL,"1 mon","1 mon",infinity}
+SELECT CAST(CAST('[0:1]={"30 days","-1 day"}'::text AS interval[]) AS text)	[0:1]={"30 days","-1 days"}
+SELECT CAST(CAST('[-2:0]={"1 mon",NULL,"30 days"}'::text AS interval[]) AS text)	[-2:0]={"1 mon",NULL,"30 days"}
+SELECT CAST(CAST('{{"1 mon","30 days"},{"-1 day","720:00:00"}}'::text AS interval[]) AS text)	{{"1 mon","30 days"},{"-1 days",720:00:00}}
+SELECT CAST(CAST('{{"1 mon",NULL}}'::text AS interval[]) AS text)	{{"1 mon",NULL}}
+SELECT CAST(CAST('{{"1 mon"},{"30 days"}}'::text AS interval[]) AS text)	{{"1 mon"},{"30 days"}}
+SELECT CAST(CAST('[2:3][-1:0]={{"1 mon","30 days"},{"-1 day","infinity"}}'::text AS interval[]) AS text)	[2:3][-1:0]={{"1 mon","30 days"},{"-1 days",infinity}}
+SELECT CAST(CAST('{{{"1 mon","30 days"},{"30 days","-1 day"}},{{"-1 day","720:00:00"},{NULL,"1 mon"}}}'::text AS interval[]) AS text)	{{{"1 mon","30 days"},{"30 days","-1 days"}},{{"-1 days",720:00:00},{NULL,"1 mon"}}}
+SELECT CAST(CAST('{"infinity","720:00:00","-1 day","30 days","1 mon","1 mon","30 days","-1 day","720:00:00","infinity",NULL,"30 days","-1 day"}'::text AS interval[]) AS text)	{infinity,720:00:00,"-1 days","30 days","1 mon","1 mon","30 days","-1 days",720:00:00,infinity,NULL,"30 days","-1 days"}
+SELECT CAST(CAST('{"-1 day","-1 day"}'::text AS interval[]) AS text)	{"-1 days","-1 days"}
+SELECT CAST(CAST('{x}'::text AS interval[]) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SELECT CAST(CAST('{""}'::text AS interval[]) AS text)	ERROR 22007 invalid input syntax for type interval: ""
+SELECT CAST(CAST('{}'::text AS uuid[]) AS text)	{}
+SELECT CAST(CAST('{"00000000-0000-0000-0000-000000000001"}'::text AS uuid[]) AS text)	{00000000-0000-0000-0000-000000000001}
+SELECT CAST(CAST('{NULL}'::text AS uuid[]) AS text)	{NULL}
+SELECT CAST(CAST('{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[]) AS text)	{00000000-0000-0000-0000-000000000001,ffffffff-0000-0000-0000-000000000001,00000000-0000-0000-0000-0000000000ff}
+SELECT CAST(CAST('{"00000000-0000-0000-0000-000000000002",NULL,"00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","80000000-0000-0000-0000-000000000001"}'::text AS uuid[]) AS text)	{00000000-0000-0000-0000-000000000002,NULL,00000000-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000001,80000000-0000-0000-0000-000000000001}
+SELECT CAST(CAST('[0:1]={"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[]) AS text)	[0:1]={ffffffff-0000-0000-0000-000000000001,00000000-0000-0000-0000-0000000000ff}
+SELECT CAST(CAST('[-2:0]={"00000000-0000-0000-0000-000000000001",NULL,"ffffffff-0000-0000-0000-000000000001"}'::text AS uuid[]) AS text)	[-2:0]={00000000-0000-0000-0000-000000000001,NULL,ffffffff-0000-0000-0000-000000000001}
+SELECT CAST(CAST('{{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001"},{"00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-000000000002"}}'::text AS uuid[]) AS text)	{{00000000-0000-0000-0000-000000000001,ffffffff-0000-0000-0000-000000000001},{00000000-0000-0000-0000-0000000000ff,00000000-0000-0000-0000-000000000002}}
+SELECT CAST(CAST('{{"00000000-0000-0000-0000-000000000001",NULL}}'::text AS uuid[]) AS text)	{{00000000-0000-0000-0000-000000000001,NULL}}
+SELECT CAST(CAST('{{"00000000-0000-0000-0000-000000000001"},{"ffffffff-0000-0000-0000-000000000001"}}'::text AS uuid[]) AS text)	{{00000000-0000-0000-0000-000000000001},{ffffffff-0000-0000-0000-000000000001}}
+SELECT CAST(CAST('[2:3][-1:0]={{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001"},{"00000000-0000-0000-0000-0000000000ff","80000000-0000-0000-0000-000000000001"}}'::text AS uuid[]) AS text)	[2:3][-1:0]={{00000000-0000-0000-0000-000000000001,ffffffff-0000-0000-0000-000000000001},{00000000-0000-0000-0000-0000000000ff,80000000-0000-0000-0000-000000000001}}
+SELECT CAST(CAST('{{{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001"},{"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}},{{"00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-000000000002"},{NULL,"00000000-0000-0000-0000-000000000001"}}}'::text AS uuid[]) AS text)	{{{00000000-0000-0000-0000-000000000001,ffffffff-0000-0000-0000-000000000001},{ffffffff-0000-0000-0000-000000000001,00000000-0000-0000-0000-0000000000ff}},{{00000000-0000-0000-0000-0000000000ff,00000000-0000-0000-0000-000000000002},{NULL,00000000-0000-0000-0000-000000000001}}}
+SELECT CAST(CAST('{"80000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002","00000000-0000-0000-0000-0000000000ff","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-000000000002","80000000-0000-0000-0000-000000000001",NULL,"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[]) AS text)	{80000000-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000002,00000000-0000-0000-0000-0000000000ff,ffffffff-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000001,ffffffff-0000-0000-0000-000000000001,00000000-0000-0000-0000-0000000000ff,00000000-0000-0000-0000-000000000002,80000000-0000-0000-0000-000000000001,NULL,ffffffff-0000-0000-0000-000000000001,00000000-0000-0000-0000-0000000000ff}
+SELECT CAST(CAST('{"00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[]) AS text)	{00000000-0000-0000-0000-0000000000ff,00000000-0000-0000-0000-0000000000ff}
+SELECT CAST(CAST('{x}'::text AS uuid[]) AS text)	ERROR 22P02 invalid input syntax for type uuid: "x"
+SELECT CAST(CAST('{""}'::text AS uuid[]) AS text)	ERROR 22P02 invalid input syntax for type uuid: ""
+SELECT CAST(CAST('{}'::text AS oid[]) AS text)	{}
+SELECT CAST(CAST('{"1"}'::text AS oid[]) AS text)	{1}
+SELECT CAST(CAST('{NULL}'::text AS oid[]) AS text)	{NULL}
+SELECT CAST(CAST('{"1","2","3"}'::text AS oid[]) AS text)	{1,2,3}
+SELECT CAST(CAST('{"10",NULL,"1","1","4294967295"}'::text AS oid[]) AS text)	{10,NULL,1,1,4294967295}
+SELECT CAST(CAST('[0:1]={"2","3"}'::text AS oid[]) AS text)	[0:1]={2,3}
+SELECT CAST(CAST('[-2:0]={"1",NULL,"2"}'::text AS oid[]) AS text)	[-2:0]={1,NULL,2}
+SELECT CAST(CAST('{{"1","2"},{"3","10"}}'::text AS oid[]) AS text)	{{1,2},{3,10}}
+SELECT CAST(CAST('{{"1",NULL}}'::text AS oid[]) AS text)	{{1,NULL}}
+SELECT CAST(CAST('{{"1"},{"2"}}'::text AS oid[]) AS text)	{{1},{2}}
+SELECT CAST(CAST('[2:3][-1:0]={{"1","2"},{"3","4294967295"}}'::text AS oid[]) AS text)	[2:3][-1:0]={{1,2},{3,4294967295}}
+SELECT CAST(CAST('{{{"1","2"},{"2","3"}},{{"3","10"},{NULL,"1"}}}'::text AS oid[]) AS text)	{{{1,2},{2,3}},{{3,10},{NULL,1}}}
+SELECT CAST(CAST('{"4294967295","10","3","2","1","1","2","3","10","4294967295",NULL,"2","3"}'::text AS oid[]) AS text)	{4294967295,10,3,2,1,1,2,3,10,4294967295,NULL,2,3}
+SELECT CAST(CAST('{"3","3"}'::text AS oid[]) AS text)	{3,3}
+SELECT CAST(CAST('{x}'::text AS oid[]) AS text)	ERROR 22P02 invalid input syntax for type oid: "x"
+SELECT CAST(CAST('{""}'::text AS oid[]) AS text)	ERROR 22P02 invalid input syntax for type oid: ""
+SELECT CAST(CAST(CAST('{{"t",NULL},{"f","t"}}'::text AS boolean[]) AS text[]) AS text)	{{true,NULL},{false,true}}
+SELECT CAST(CAST(CAST('{{"t",NULL},{"f","t"}}'::text AS boolean[]) AS boolean[]) AS text)	{{t,NULL},{f,t}}
+SELECT CAST(CAST(CAST('{{"t",NULL},{"f","t"}}'::text AS boolean[]) AS character(1)[]) AS text)	{{t,NULL},{f,t}}
+SELECT CAST(CAST(CAST('{{"t",NULL},{"f","t"}}'::text AS boolean[]) AS character varying(1)[]) AS text)	{{t,NULL},{f,t}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","-3"}}'::text AS smallint[]) AS text[]) AS text)	{{1,NULL},{2,-3}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","-3"}}'::text AS smallint[]) AS bigint[]) AS text)	{{1,NULL},{2,-3}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","-3"}}'::text AS smallint[]) AS smallint[]) AS text)	{{1,NULL},{2,-3}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","-3"}}'::text AS smallint[]) AS double precision[]) AS text)	{{1,NULL},{2,-3}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","-3"}}'::text AS smallint[]) AS character(1)[]) AS text)	{{1,NULL},{2,-}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","-3"}}'::text AS smallint[]) AS character varying(1)[]) AS text)	{{1,NULL},{2,-}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","-3"}}'::text AS smallint[]) AS numeric(3,1)[]) AS text)	{{1.0,NULL},{2.0,-3.0}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","-3"}}'::text AS smallint[]) AS numeric[]) AS text)	{{1,NULL},{2,-3}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","-3"}}'::text AS integer[]) AS text[]) AS text)	{{1,NULL},{2,-3}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","-3"}}'::text AS integer[]) AS bigint[]) AS text)	{{1,NULL},{2,-3}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","-3"}}'::text AS integer[]) AS smallint[]) AS text)	{{1,NULL},{2,-3}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","-3"}}'::text AS integer[]) AS boolean[]) AS text)	{{t,NULL},{t,t}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","-3"}}'::text AS integer[]) AS double precision[]) AS text)	{{1,NULL},{2,-3}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","-3"}}'::text AS integer[]) AS character(1)[]) AS text)	{{1,NULL},{2,-}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","-3"}}'::text AS integer[]) AS character varying(1)[]) AS text)	{{1,NULL},{2,-}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","-3"}}'::text AS integer[]) AS numeric(3,1)[]) AS text)	{{1.0,NULL},{2.0,-3.0}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","-3"}}'::text AS integer[]) AS numeric[]) AS text)	{{1,NULL},{2,-3}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","-3"}}'::text AS bigint[]) AS text[]) AS text)	{{1,NULL},{2,-3}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","-3"}}'::text AS bigint[]) AS bigint[]) AS text)	{{1,NULL},{2,-3}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","-3"}}'::text AS bigint[]) AS smallint[]) AS text)	{{1,NULL},{2,-3}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","-3"}}'::text AS bigint[]) AS double precision[]) AS text)	{{1,NULL},{2,-3}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","-3"}}'::text AS bigint[]) AS character(1)[]) AS text)	{{1,NULL},{2,-}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","-3"}}'::text AS bigint[]) AS character varying(1)[]) AS text)	{{1,NULL},{2,-}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","-3"}}'::text AS bigint[]) AS numeric(3,1)[]) AS text)	{{1.0,NULL},{2.0,-3.0}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","-3"}}'::text AS bigint[]) AS numeric[]) AS text)	{{1,NULL},{2,-3}}
+SELECT CAST(CAST(CAST('{{"1.5",NULL},{"-0","0"}}'::text AS real[]) AS text[]) AS text)	{{1.5,NULL},{-0,0}}
+SELECT CAST(CAST(CAST('{{"1.5",NULL},{"-0","0"}}'::text AS real[]) AS bigint[]) AS text)	{{2,NULL},{0,0}}
+SELECT CAST(CAST(CAST('{{"1.5",NULL},{"-0","0"}}'::text AS real[]) AS smallint[]) AS text)	{{2,NULL},{0,0}}
+SELECT CAST(CAST(CAST('{{"1.5",NULL},{"-0","0"}}'::text AS real[]) AS double precision[]) AS text)	{{1.5,NULL},{-0,0}}
+SELECT CAST(CAST(CAST('{{"1.5",NULL},{"-0","0"}}'::text AS real[]) AS character(1)[]) AS text)	{{1,NULL},{-,0}}
+SELECT CAST(CAST(CAST('{{"1.5",NULL},{"-0","0"}}'::text AS real[]) AS character varying(1)[]) AS text)	{{1,NULL},{-,0}}
+SELECT CAST(CAST(CAST('{{"1.5",NULL},{"-0","0"}}'::text AS real[]) AS numeric(3,1)[]) AS text)	{{1.5,NULL},{0.0,0.0}}
+SELECT CAST(CAST(CAST('{{"1.5",NULL},{"-0","0"}}'::text AS real[]) AS numeric[]) AS text)	{{1.5,NULL},{0,0}}
+SELECT CAST(CAST(CAST('{{"1.5",NULL},{"-0","0"}}'::text AS double precision[]) AS text[]) AS text)	{{1.5,NULL},{-0,0}}
+SELECT CAST(CAST(CAST('{{"1.5",NULL},{"-0","0"}}'::text AS double precision[]) AS bigint[]) AS text)	{{2,NULL},{0,0}}
+SELECT CAST(CAST(CAST('{{"1.5",NULL},{"-0","0"}}'::text AS double precision[]) AS smallint[]) AS text)	{{2,NULL},{0,0}}
+SELECT CAST(CAST(CAST('{{"1.5",NULL},{"-0","0"}}'::text AS double precision[]) AS double precision[]) AS text)	{{1.5,NULL},{-0,0}}
+SELECT CAST(CAST(CAST('{{"1.5",NULL},{"-0","0"}}'::text AS double precision[]) AS character(1)[]) AS text)	{{1,NULL},{-,0}}
+SELECT CAST(CAST(CAST('{{"1.5",NULL},{"-0","0"}}'::text AS double precision[]) AS character varying(1)[]) AS text)	{{1,NULL},{-,0}}
+SELECT CAST(CAST(CAST('{{"1.5",NULL},{"-0","0"}}'::text AS double precision[]) AS numeric(3,1)[]) AS text)	{{1.5,NULL},{0.0,0.0}}
+SELECT CAST(CAST(CAST('{{"1.5",NULL},{"-0","0"}}'::text AS double precision[]) AS numeric[]) AS text)	{{1.5,NULL},{0,0}}
+SELECT CAST(CAST(CAST('{{"1.50",NULL},{"1.5","-2"}}'::text AS numeric[]) AS text[]) AS text)	{{1.50,NULL},{1.5,-2}}
+SELECT CAST(CAST(CAST('{{"1.50",NULL},{"1.5","-2"}}'::text AS numeric[]) AS bigint[]) AS text)	{{2,NULL},{2,-2}}
+SELECT CAST(CAST(CAST('{{"1.50",NULL},{"1.5","-2"}}'::text AS numeric[]) AS smallint[]) AS text)	{{2,NULL},{2,-2}}
+SELECT CAST(CAST(CAST('{{"1.50",NULL},{"1.5","-2"}}'::text AS numeric[]) AS double precision[]) AS text)	{{1.5,NULL},{1.5,-2}}
+SELECT CAST(CAST(CAST('{{"1.50",NULL},{"1.5","-2"}}'::text AS numeric[]) AS character(1)[]) AS text)	{{1,NULL},{1,-}}
+SELECT CAST(CAST(CAST('{{"1.50",NULL},{"1.5","-2"}}'::text AS numeric[]) AS character varying(1)[]) AS text)	{{1,NULL},{1,-}}
+SELECT CAST(CAST(CAST('{{"1.50",NULL},{"1.5","-2"}}'::text AS numeric[]) AS numeric(3,1)[]) AS text)	{{1.5,NULL},{1.5,-2.0}}
+SELECT CAST(CAST(CAST('{{"1.50",NULL},{"1.5","-2"}}'::text AS numeric[]) AS numeric[]) AS text)	{{1.50,NULL},{1.5,-2}}
+SELECT CAST(CAST(CAST('{{"a",NULL},{"B b","é"}}'::text AS text[]) AS text[]) AS text)	{{a,NULL},{"B b",é}}
+SELECT CAST(CAST(CAST('{{"a",NULL},{"B b","é"}}'::text AS text[]) AS bigint[]) AS text)	ERROR 22P02 invalid input syntax for type bigint: "a"
+SELECT CAST(CAST(CAST('{{"a",NULL},{"B b","é"}}'::text AS text[]) AS smallint[]) AS text)	ERROR 22P02 invalid input syntax for type smallint: "a"
+SELECT CAST(CAST(CAST('{{"a",NULL},{"B b","é"}}'::text AS text[]) AS boolean[]) AS text)	ERROR 22P02 invalid input syntax for type boolean: "a"
+SELECT CAST(CAST(CAST('{{"a",NULL},{"B b","é"}}'::text AS text[]) AS double precision[]) AS text)	ERROR 22P02 invalid input syntax for type double precision: "a"
+SELECT CAST(CAST(CAST('{{"a",NULL},{"B b","é"}}'::text AS text[]) AS date[]) AS text)	ERROR 22007 invalid input syntax for type date: "a"
+SELECT CAST(CAST(CAST('{{"a",NULL},{"B b","é"}}'::text AS text[]) AS character(1)[]) AS text)	{{a,NULL},{B,é}}
+SELECT CAST(CAST(CAST('{{"a",NULL},{"B b","é"}}'::text AS text[]) AS character varying(1)[]) AS text)	{{a,NULL},{B,é}}
+SELECT CAST(CAST(CAST('{{"a",NULL},{"B b","é"}}'::text AS text[]) AS numeric(3,1)[]) AS text)	ERROR 22P02 invalid input syntax for type numeric: "a"
+SELECT CAST(CAST(CAST('{{"a",NULL},{"B b","é"}}'::text AS text[]) AS numeric[]) AS text)	ERROR 22P02 invalid input syntax for type numeric: "a"
+SELECT CAST(CAST(CAST('{{"a",NULL},{"B b","é"}}'::text AS text[]) AS timestamp without time zone[]) AS text)	ERROR 22007 invalid input syntax for type timestamp: "a"
+SELECT CAST(CAST(CAST('{{"a",NULL},{"B b","é"}}'::text AS character varying[]) AS text[]) AS text)	{{a,NULL},{"B b",é}}
+SELECT CAST(CAST(CAST('{{"a",NULL},{"B b","é"}}'::text AS character varying[]) AS bigint[]) AS text)	ERROR 22P02 invalid input syntax for type bigint: "a"
+SELECT CAST(CAST(CAST('{{"a",NULL},{"B b","é"}}'::text AS character varying[]) AS smallint[]) AS text)	ERROR 22P02 invalid input syntax for type smallint: "a"
+SELECT CAST(CAST(CAST('{{"a",NULL},{"B b","é"}}'::text AS character varying[]) AS boolean[]) AS text)	ERROR 22P02 invalid input syntax for type boolean: "a"
+SELECT CAST(CAST(CAST('{{"a",NULL},{"B b","é"}}'::text AS character varying[]) AS double precision[]) AS text)	ERROR 22P02 invalid input syntax for type double precision: "a"
+SELECT CAST(CAST(CAST('{{"a",NULL},{"B b","é"}}'::text AS character varying[]) AS date[]) AS text)	ERROR 22007 invalid input syntax for type date: "a"
+SELECT CAST(CAST(CAST('{{"a",NULL},{"B b","é"}}'::text AS character varying[]) AS character(1)[]) AS text)	{{a,NULL},{B,é}}
+SELECT CAST(CAST(CAST('{{"a",NULL},{"B b","é"}}'::text AS character varying[]) AS character varying(1)[]) AS text)	{{a,NULL},{B,é}}
+SELECT CAST(CAST(CAST('{{"a",NULL},{"B b","é"}}'::text AS character varying[]) AS numeric(3,1)[]) AS text)	ERROR 22P02 invalid input syntax for type numeric: "a"
+SELECT CAST(CAST(CAST('{{"a",NULL},{"B b","é"}}'::text AS character varying[]) AS numeric[]) AS text)	ERROR 22P02 invalid input syntax for type numeric: "a"
+SELECT CAST(CAST(CAST('{{"a",NULL},{"B b","é"}}'::text AS character varying[]) AS timestamp without time zone[]) AS text)	ERROR 22007 invalid input syntax for type timestamp: "a"
+SELECT CAST(CAST(CAST('{{"a",NULL},{"a  ","é"}}'::text AS character(4)[]) AS text[]) AS text)	{{a,NULL},{a,é}}
+SELECT CAST(CAST(CAST('{{"a",NULL},{"a  ","é"}}'::text AS character(4)[]) AS bigint[]) AS text)	ERROR 22P02 invalid input syntax for type bigint: "a   "
+SELECT CAST(CAST(CAST('{{"a",NULL},{"a  ","é"}}'::text AS character(4)[]) AS smallint[]) AS text)	ERROR 22P02 invalid input syntax for type smallint: "a   "
+SELECT CAST(CAST(CAST('{{"a",NULL},{"a  ","é"}}'::text AS character(4)[]) AS boolean[]) AS text)	ERROR 22P02 invalid input syntax for type boolean: "a   "
+SELECT CAST(CAST(CAST('{{"a",NULL},{"a  ","é"}}'::text AS character(4)[]) AS double precision[]) AS text)	ERROR 22P02 invalid input syntax for type double precision: "a   "
+SELECT CAST(CAST(CAST('{{"a",NULL},{"a  ","é"}}'::text AS character(4)[]) AS date[]) AS text)	ERROR 22007 invalid input syntax for type date: "a   "
+SELECT CAST(CAST(CAST('{{"a",NULL},{"a  ","é"}}'::text AS character(4)[]) AS character(1)[]) AS text)	{{a,NULL},{a,é}}
+SELECT CAST(CAST(CAST('{{"a",NULL},{"a  ","é"}}'::text AS character(4)[]) AS character varying(1)[]) AS text)	{{a,NULL},{a,é}}
+SELECT CAST(CAST(CAST('{{"a",NULL},{"a  ","é"}}'::text AS character(4)[]) AS numeric(3,1)[]) AS text)	ERROR 22P02 invalid input syntax for type numeric: "a   "
+SELECT CAST(CAST(CAST('{{"a",NULL},{"a  ","é"}}'::text AS character(4)[]) AS numeric[]) AS text)	ERROR 22P02 invalid input syntax for type numeric: "a   "
+SELECT CAST(CAST(CAST('{{"a",NULL},{"a  ","é"}}'::text AS character(4)[]) AS timestamp without time zone[]) AS text)	ERROR 22007 invalid input syntax for type timestamp: "a   "
+SELECT CAST(CAST(CAST('{{"abc",NULL},{"","\\\\xff00"}}'::text AS bytea[]) AS text[]) AS text)	{{"\\\\x616263",NULL},{"\\\\x","\\\\xff00"}}
+SELECT CAST(CAST(CAST('{{"abc",NULL},{"","\\\\xff00"}}'::text AS bytea[]) AS character(1)[]) AS text)	{{"\\\\",NULL},{"\\\\","\\\\"}}
+SELECT CAST(CAST(CAST('{{"abc",NULL},{"","\\\\xff00"}}'::text AS bytea[]) AS character varying(1)[]) AS text)	{{"\\\\",NULL},{"\\\\","\\\\"}}
+SELECT CAST(CAST(CAST('{{"2024-02-29",NULL},{"1999-12-31","infinity"}}'::text AS date[]) AS text[]) AS text)	{{2024-02-29,NULL},{1999-12-31,infinity}}
+SELECT CAST(CAST(CAST('{{"2024-02-29",NULL},{"1999-12-31","infinity"}}'::text AS date[]) AS date[]) AS text)	{{2024-02-29,NULL},{1999-12-31,infinity}}
+SELECT CAST(CAST(CAST('{{"2024-02-29",NULL},{"1999-12-31","infinity"}}'::text AS date[]) AS character(1)[]) AS text)	{{2,NULL},{1,i}}
+SELECT CAST(CAST(CAST('{{"2024-02-29",NULL},{"1999-12-31","infinity"}}'::text AS date[]) AS character varying(1)[]) AS text)	{{2,NULL},{1,i}}
+SELECT CAST(CAST(CAST('{{"2024-02-29",NULL},{"1999-12-31","infinity"}}'::text AS date[]) AS timestamp without time zone[]) AS text)	{{"2024-02-29 00:00:00",NULL},{"1999-12-31 00:00:00",infinity}}
+SELECT CAST(CAST(CAST('{{"00:00:00",NULL},{"24:00:00","12:34:56.7"}}'::text AS time without time zone[]) AS text[]) AS text)	{{00:00:00,NULL},{24:00:00,12:34:56.7}}
+SELECT CAST(CAST(CAST('{{"00:00:00",NULL},{"24:00:00","12:34:56.7"}}'::text AS time without time zone[]) AS character(1)[]) AS text)	{{0,NULL},{2,1}}
+SELECT CAST(CAST(CAST('{{"00:00:00",NULL},{"24:00:00","12:34:56.7"}}'::text AS time without time zone[]) AS character varying(1)[]) AS text)	{{0,NULL},{2,1}}
+SELECT CAST(CAST(CAST('{{"10:00:00+00",NULL},{"12:00:00+02","09:00:00-01"}}'::text AS time with time zone[]) AS text[]) AS text)	{{10:00:00+00,NULL},{12:00:00+02,09:00:00-01}}
+SELECT CAST(CAST(CAST('{{"10:00:00+00",NULL},{"12:00:00+02","09:00:00-01"}}'::text AS time with time zone[]) AS character(1)[]) AS text)	{{1,NULL},{1,0}}
+SELECT CAST(CAST(CAST('{{"10:00:00+00",NULL},{"12:00:00+02","09:00:00-01"}}'::text AS time with time zone[]) AS character varying(1)[]) AS text)	{{1,NULL},{1,0}}
+SELECT CAST(CAST(CAST('{{"2024-02-29 01:02:03",NULL},{"infinity","-infinity"}}'::text AS timestamp without time zone[]) AS text[]) AS text)	{{"2024-02-29 01:02:03",NULL},{infinity,-infinity}}
+SELECT CAST(CAST(CAST('{{"2024-02-29 01:02:03",NULL},{"infinity","-infinity"}}'::text AS timestamp without time zone[]) AS date[]) AS text)	{{2024-02-29,NULL},{infinity,-infinity}}
+SELECT CAST(CAST(CAST('{{"2024-02-29 01:02:03",NULL},{"infinity","-infinity"}}'::text AS timestamp without time zone[]) AS character(1)[]) AS text)	{{2,NULL},{i,-}}
+SELECT CAST(CAST(CAST('{{"2024-02-29 01:02:03",NULL},{"infinity","-infinity"}}'::text AS timestamp without time zone[]) AS character varying(1)[]) AS text)	{{2,NULL},{i,-}}
+SELECT CAST(CAST(CAST('{{"2024-02-29 01:02:03",NULL},{"infinity","-infinity"}}'::text AS timestamp without time zone[]) AS timestamp without time zone[]) AS text)	{{"2024-02-29 01:02:03",NULL},{infinity,-infinity}}
+SELECT CAST(CAST(CAST('{{"2024-02-29 01:02:03+00",NULL},{"infinity","-infinity"}}'::text AS timestamp with time zone[]) AS text[]) AS text)	{{"2024-02-29 01:02:03+00",NULL},{infinity,-infinity}}
+SELECT CAST(CAST(CAST('{{"2024-02-29 01:02:03+00",NULL},{"infinity","-infinity"}}'::text AS timestamp with time zone[]) AS date[]) AS text)	{{2024-02-29,NULL},{infinity,-infinity}}
+SELECT CAST(CAST(CAST('{{"2024-02-29 01:02:03+00",NULL},{"infinity","-infinity"}}'::text AS timestamp with time zone[]) AS character(1)[]) AS text)	{{2,NULL},{i,-}}
+SELECT CAST(CAST(CAST('{{"2024-02-29 01:02:03+00",NULL},{"infinity","-infinity"}}'::text AS timestamp with time zone[]) AS character varying(1)[]) AS text)	{{2,NULL},{i,-}}
+SELECT CAST(CAST(CAST('{{"2024-02-29 01:02:03+00",NULL},{"infinity","-infinity"}}'::text AS timestamp with time zone[]) AS timestamp without time zone[]) AS text)	{{"2024-02-29 01:02:03",NULL},{infinity,-infinity}}
+SELECT CAST(CAST(CAST('{{"1 mon",NULL},{"30 days","-1 day"}}'::text AS interval[]) AS text[]) AS text)	{{"1 mon",NULL},{"30 days","-1 days"}}
+SELECT CAST(CAST(CAST('{{"1 mon",NULL},{"30 days","-1 day"}}'::text AS interval[]) AS character(1)[]) AS text)	{{1,NULL},{3,-}}
+SELECT CAST(CAST(CAST('{{"1 mon",NULL},{"30 days","-1 day"}}'::text AS interval[]) AS character varying(1)[]) AS text)	{{1,NULL},{3,-}}
+SELECT CAST(CAST(CAST('{{"00000000-0000-0000-0000-000000000001",NULL},{"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}}'::text AS uuid[]) AS text[]) AS text)	{{00000000-0000-0000-0000-000000000001,NULL},{ffffffff-0000-0000-0000-000000000001,00000000-0000-0000-0000-0000000000ff}}
+SELECT CAST(CAST(CAST('{{"00000000-0000-0000-0000-000000000001",NULL},{"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}}'::text AS uuid[]) AS character(1)[]) AS text)	{{0,NULL},{f,0}}
+SELECT CAST(CAST(CAST('{{"00000000-0000-0000-0000-000000000001",NULL},{"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}}'::text AS uuid[]) AS character varying(1)[]) AS text)	{{0,NULL},{f,0}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","3"}}'::text AS oid[]) AS text[]) AS text)	{{1,NULL},{2,3}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","3"}}'::text AS oid[]) AS bigint[]) AS text)	{{1,NULL},{2,3}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","3"}}'::text AS oid[]) AS character(1)[]) AS text)	{{1,NULL},{2,3}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"2","3"}}'::text AS oid[]) AS character varying(1)[]) AS text)	{{1,NULL},{2,3}}

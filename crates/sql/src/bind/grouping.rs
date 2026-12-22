@@ -15,6 +15,30 @@ enum Ungrouped {
     Outer(ColId),
 }
 
+/// Every node in `n`, those in arrays and subscripts too, which `nodes` leaves out.
+fn within(n: &Node) -> Vec<NodeRef<'_>> {
+    let mut all = Vec::new();
+    let mut todo = vec![n];
+    while let Some(n) = todo.pop() {
+        for (n, ..) in n.node.iter().flat_map(|n| n.nodes()) {
+            match n {
+                NodeRef::AArrayExpr(a) => todo.extend(&a.elements),
+                NodeRef::AIndirection(a) => {
+                    todo.extend(a.arg.as_deref());
+                    todo.extend(&a.indirection);
+                }
+                NodeRef::AIndices(a) => {
+                    todo.extend(a.lidx.as_deref());
+                    todo.extend(a.uidx.as_deref());
+                }
+                _ => {}
+            }
+            all.push(n);
+        }
+    }
+    all
+}
+
 /// Whether `c` names `rel.col`, written bare or qualified (by any relation when `rel` is
 /// `None`).
 fn refers_to(c: &ColumnRef, rel: Option<&str>, col: &str) -> bool {
@@ -191,15 +215,13 @@ impl Binder<'_> {
         let nested: Vec<i32> = match u {
             Ungrouped::Column(_) => raw
                 .iter()
-                .filter_map(|n| n.node.as_ref())
-                .flat_map(|n| n.nodes())
-                .filter_map(|(n, ..)| match n {
+                .flat_map(|n| within(n))
+                .filter_map(|n| match n {
                     NodeRef::SubLink(s) => s.subselect.as_deref(),
                     _ => None,
                 })
-                .filter_map(|n| n.node.as_ref())
-                .flat_map(|n| n.nodes())
-                .filter_map(|(n, ..)| match n {
+                .flat_map(within)
+                .filter_map(|n| match n {
                     NodeRef::ColumnRef(c) => Some(c.location),
                     _ => None,
                 })
@@ -210,9 +232,8 @@ impl Binder<'_> {
         // the message names the table.
         let find = |by_rel: bool| {
             raw.iter()
-                .filter_map(|n| n.node.as_ref())
-                .flat_map(|n| n.nodes())
-                .filter_map(|(n, ..)| match n {
+                .flat_map(|n| within(n))
+                .filter_map(|n| match n {
                     NodeRef::ColumnRef(c)
                         if (refers_to(c, by_rel.then_some(rel), col) || is_star(c))
                             && !nested.contains(&c.location) =>

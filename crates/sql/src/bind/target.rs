@@ -95,6 +95,11 @@ pub(crate) fn figure_colname(n: &Node) -> (&str, u8) {
         Some(N::CoalesceExpr(_)) => ("coalesce", 2),
         Some(N::MinMaxExpr(m)) => (if m.op == 1 { "greatest" } else { "least" }, 2),
         Some(N::AArrayExpr(_)) => ("array", 2),
+        // The last field's name, or what is subscripted.
+        Some(N::AIndirection(a)) => match a.indirection.iter().rev().find_map(string) {
+            Some(field) => (field, 2),
+            None => a.arg.as_deref().map_or(unnamed, figure_colname),
+        },
         Some(N::RowExpr(_)) => ("row", 2),
         Some(N::SqlvalueFunction(f)) => (value_function_name(f.op), 2),
         _ => unnamed,

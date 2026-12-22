@@ -5,12 +5,13 @@
 //! `1 / (b - 10) > 0 AND a <> 1` Postgres never divides on the row where `a = 1`.
 //!
 //! Costs are in units of `cpu_operator_cost`, and an expression that reads no column costs
-//! nothing: Postgres has folded it to a constant. Otherwise an operator, function or cast counts 1, an
-//! `IN` list half an operator per element (Postgres's estimate for a `ScalarArrayOpExpr`),
-//! and columns, constants, parameters, `AND`, `OR`, `NOT`, null and boolean tests,
+//! nothing: Postgres has folded it to a constant. Otherwise an operator, function or cast counts 1,
+//! an `IN` list or an `ANY` half an operator per element (Postgres's estimate for a
+//! `ScalarArrayOpExpr`), or 2 where Postgres hashes the elements, and columns, constants, parameters, `AND`, `OR`, `NOT`, null and boolean tests,
 //! `CASE` and `COALESCE` count nothing beyond their arguments. A cast counts 1 whatever its
 //! kind; Postgres counts a binary-compatible relabelling 0 and an I/O cast 2, which reorders
-//! only conjuncts that differ by nothing else.
+//! only conjuncts that differ by nothing else. Postgres does not hash the elements where the two
+//! sides are of different types, which are cast to one here.
 //!
 //! A scan's filter first takes the order of Postgres's `baserestrictinfo`: an equality that
 //! reads the scanned row (against a constant, a parameter, an init value or another
@@ -18,8 +19,11 @@
 //! derived clause after the others (`generate_base_implied_equalities`). So
 //! `z = 5 AND x > 1000` runs `x > 1000` first even at equal cost.
 
+use pscale_exec::arrays::{ArrayOp, Test};
 use pscale_exec::expr::{BinaryOp, Expr as X, UnaryOp};
 use pscale_exec::plan::PhysicalPlan as P;
+use pscale_exec::types::Datum;
+use pscale_exec::types::array::ArrayRef;
 
 /// The per-row cost of evaluating `e`, in operator units, doubled so that the half-operator
 /// `IN` element stays an integer.
@@ -37,7 +41,26 @@ fn cost(e: &X) -> u64 {
         | X::Func { .. }
         | X::Cast { .. } => 2,
         X::NullIf { .. } => 2,
-        X::InList { list, .. } => list.len() as u64,
+        X::InList { list, .. } => {
+            let fixed = !list.iter().any(reads_columns);
+            elements(list.len() as u64, fixed)
+        }
+        X::Array {
+            op: ArrayOp::Any { test, all },
+            args,
+            ..
+        } => {
+            let equal = match all {
+                false => Test::Op(BinaryOp::Eq),
+                true => Test::Op(BinaryOp::Ne),
+            };
+            let hashed = *test == equal && is_folded(&args[1]);
+            elements(array_len(&args[1]), hashed)
+        }
+        X::Array {
+            op: ArrayOp::Call(_),
+            ..
+        } => 2,
         X::Case {
             operand: Some(_),
             whens,
@@ -50,6 +73,34 @@ fn cost(e: &X) -> u64 {
     sum
 }
 
+/// What comparing with each of `n` elements costs, or, from `MIN_ARRAY_SIZE_FOR_HASHED_SAOP`
+/// elements on, looking a value up among those that can be `hashed`.
+fn elements(n: u64, hashed: bool) -> u64 {
+    match hashed && n >= 9 {
+        true => 4,
+        false => n,
+    }
+}
+
+/// `estimate_array_length`. Postgres knows the array that a parameter or a literal of a cached
+/// plan holds and this plan does not: most are short.
+fn array_len(e: &X) -> u64 {
+    match e {
+        X::Literal {
+            value: Datum::Array(b),
+            ..
+        } => ArrayRef::new(b).map_or(0, |a| a.len() as u64),
+        X::Array {
+            op: ArrayOp::Build { nested: false },
+            args,
+            ..
+        } => args.len() as u64,
+        X::Param { .. } => 1,
+        X::Cast { arg, .. } => array_len(arg),
+        _ => 10,
+    }
+}
+
 /// Calls `f` on each direct sub-expression of `e`.
 fn children(e: &X, f: &mut impl FnMut(&X)) {
     match e {
@@ -58,9 +109,11 @@ fn children(e: &X, f: &mut impl FnMut(&X)) {
             f(left);
             f(right);
         }
-        X::And(es) | X::Or(es) | X::Coalesce(es) | X::Func { args: es, .. } => {
-            es.iter().for_each(f)
-        }
+        X::And(es)
+        | X::Or(es)
+        | X::Coalesce(es)
+        | X::Func { args: es, .. }
+        | X::Array { args: es, .. } => es.iter().for_each(f),
         X::InList { arg, list, .. } => {
             f(arg);
             list.iter().for_each(f);
@@ -92,6 +145,13 @@ fn order_opt(e: &mut Option<X>) {
     if let Some(e) = e {
         order(e);
     }
+}
+
+/// Whether Postgres has the value of `e` when it plans.
+fn is_folded(e: &X) -> bool {
+    let mut any = false;
+    e.visit(&mut |x| any |= matches!(x, X::Column(_) | X::InitRef { .. }));
+    !any
 }
 
 fn reads_columns(e: &X) -> bool {
@@ -162,7 +222,7 @@ pub(crate) fn order_quals(p: &mut P) {
 mod tests {
     use super::*;
     use pscale_exec::expr::Func;
-    use pscale_exec::types::{Datum, TypeKind};
+    use pscale_exec::types::{Datum, SqlType, TypeKind};
 
     #[test]
     fn scan_filters_put_class_equalities_after_the_rest() {
@@ -228,9 +288,58 @@ mod tests {
         };
         assert_eq!(cost(&list(2)), 2);
         assert_eq!(cost(&list(5)), 5);
+        assert_eq!(cost(&list(8)), 8);
+        // Hashed.
+        assert_eq!(cost(&list(9)), 4);
         let neg = X::col(0).unary(UnaryOp::Neg);
         assert_eq!(cost(&neg), 2);
         assert_eq!(cost(&X::col(0).unary(UnaryOp::Not)), 0);
+    }
+
+    #[test]
+    fn an_array_costs_as_many_elements_as_it_has() {
+        let ints = TypeKind::Int4.array().expect("an array type");
+        let any = |test: &Test, all, array| X::Array {
+            op: ArrayOp::Any {
+                test: test.clone(),
+                all,
+            },
+            args: vec![X::col(0), array],
+            ty: SqlType::of(TypeKind::Bool),
+        };
+        let build = |n| X::Array {
+            op: ArrayOp::Build { nested: false },
+            args: vec![X::lit(Datum::Int4(1)); n],
+            ty: SqlType::of(ints),
+        };
+        let fixed = |n| {
+            let e = pscale_exec::scalar::eval::eval_row(&build(n), &[], &Default::default());
+            X::lit(e.expect("an array"))
+        };
+        let (eq, ne) = (Test::Op(BinaryOp::Eq), Test::Op(BinaryOp::Ne));
+        for (test, all, hashed) in [
+            (&eq, false, 4),
+            (&ne, true, 4),
+            (&ne, false, 20),
+            (&eq, true, 20),
+        ] {
+            assert_eq!(cost(&any(test, all, fixed(20))), hashed);
+            assert_eq!(cost(&any(test, all, fixed(8))), 8);
+            // Postgres folds it.
+            assert_eq!(cost(&any(test, all, build(20))), hashed);
+        }
+        let param = X::Param {
+            index: 0,
+            ty: SqlType::of(ints),
+        };
+        assert_eq!(cost(&any(&eq, false, param.clone())), 1);
+        assert_eq!(cost(&any(&eq, false, param.cast(SqlType::of(ints)))), 1);
+        assert_eq!(cost(&any(&eq, false, X::col(1))), 10);
+        // A subquery's, which is known once the query runs.
+        let ty = SqlType::of(ints);
+        let subquery = X::InitRef { index: 0, ty };
+        assert_eq!(cost(&any(&eq, false, subquery.clone())), 10);
+        assert_eq!(cost(&any(&eq, false, subquery.cast(ty))), 10);
     }
 
     #[test]

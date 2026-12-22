@@ -267,5 +267,6 @@ fn has_min_max(k: TypeKind) -> bool {
             | TypeKind::TimestampTz
             | TypeKind::Interval
             | TypeKind::Oid
+            | TypeKind::Array(_)
     )
 }

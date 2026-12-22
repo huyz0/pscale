@@ -43,6 +43,10 @@ name = "formats"
 harness = false
 
 [[bench]]
+name = "arrays"
+harness = false
+
+[[bench]]
 name = "ops"
 harness = false
 

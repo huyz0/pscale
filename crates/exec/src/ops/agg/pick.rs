@@ -8,7 +8,7 @@ use crate::batch::{Column, Values};
 use crate::error::Result;
 use crate::expr::AggFunc;
 use crate::scalar::numeric;
-use crate::types::{Interval, Numeric, SqlType, TypeKind, bpchar_trim, float8_cmp};
+use crate::types::{Interval, Numeric, SqlType, TypeKind, array, bpchar_trim, float8_cmp};
 
 /// Values by physical kind.
 pub(super) enum Kept {
@@ -43,7 +43,7 @@ impl Pick {
                 T::Bool if any => Kept::Ints(Vec::new()),
                 T::Float4 | T::Float8 => Kept::Floats(Vec::new()),
                 T::Numeric => Kept::Nums(Vec::new()),
-                T::Text | T::Varchar | T::Bpchar => Kept::Bytes(Vec::new(), 0),
+                T::Text | T::Varchar | T::Bpchar | T::Array(_) => Kept::Bytes(Vec::new(), 0),
                 T::Bytea if any => Kept::Bytes(Vec::new(), 0),
                 T::Uuid if any => Kept::Wides(Vec::new()),
                 _ => return None,
@@ -132,14 +132,11 @@ impl Pick {
                     .cmp(&b.span()))
             }
             (Kept::Bytes(o, heap), Values::Bytes { .. }) => {
-                let padded = c.ty.kind == TypeKind::Bpchar;
-                fn key(b: &[u8], padded: bool) -> &[u8] {
-                    if padded { bpchar_trim(b) } else { b }
-                }
+                let compare = byte_order(c.ty.kind);
                 for r in rows {
                     let g = gid[r] as usize;
                     let x = c.values.bytes(r);
-                    if !set[g] || replaces(key(x, padded).cmp(key(&o[g], padded))) {
+                    if !set[g] || replaces(compare(x, &o[g])) {
                         let before = o[g].capacity();
                         o[g].clear();
                         o[g].extend_from_slice(x);
@@ -182,6 +179,15 @@ impl Pick {
                 Values::Bytes { offsets, data }
             }
         })
+    }
+}
+
+/// Postgres's order of two values in a byte column of a kind.
+pub(super) fn byte_order(kind: TypeKind) -> fn(&[u8], &[u8]) -> Ordering {
+    match kind {
+        TypeKind::Bpchar => |a, b| bpchar_trim(a).cmp(bpchar_trim(b)),
+        TypeKind::Array(_) => array::compare,
+        _ => |a, b| a.cmp(b),
     }
 }
 

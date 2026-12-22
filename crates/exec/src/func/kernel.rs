@@ -13,9 +13,9 @@ use crate::memory::MemoryBudget;
 use crate::types::{self, Datum, Numeric, SqlType, TypeKind};
 
 /// The longest value: Postgres's `MaxAllocSize` less its header.
-const LONGEST: usize = 0x3FFF_FFFF - 4;
+pub(crate) const LONGEST: usize = 0x3FFF_FFFF - 4;
 
-pub(super) fn too_long() -> ExecError {
+pub(crate) fn too_long() -> ExecError {
     ExecError::new(SqlState::ProgramLimitExceeded, "requested length too large")
 }
 
@@ -317,25 +317,25 @@ pub(super) fn partial<R: Ret>(
 }
 
 /// Where a function writes its string: behind the rows before it.
-pub(super) struct Out<'a> {
+pub(crate) struct Out<'a> {
     data: Vec<u8>,
     /// Where this row's value starts.
     from: usize,
-    room: Room<'a>,
+    pub(super) room: Room<'a>,
     /// A value printed on its way into the string.
     pub(super) scratch: String,
 }
 
 impl<'a> Out<'a> {
     /// The rows written, as a column.
-    pub(super) fn column(
+    pub(crate) fn column(
         self,
-        ty: TypeKind,
+        ty: SqlType,
         offsets: Vec<u32>,
         validity: Option<Bitmap>,
     ) -> Val<'static> {
         Val::Col(Cow::Owned(Column {
-            ty: SqlType::of(ty),
+            ty,
             values: Values::Bytes {
                 offsets,
                 data: self.data,
@@ -345,7 +345,7 @@ impl<'a> Out<'a> {
         }))
     }
 
-    fn new(budget: Option<&'a MemoryBudget>) -> Out<'a> {
+    pub(crate) fn new(budget: Option<&'a MemoryBudget>) -> Out<'a> {
         Out {
             data: Vec::new(),
             from: 0,
@@ -358,7 +358,7 @@ impl<'a> Out<'a> {
 impl Out<'_> {
     /// Makes room for `n` more bytes of this value, or refuses it:
     /// `54000` past a gigabyte, `53200` past the query's memory.
-    pub(super) fn reserve(&mut self, n: usize) -> Result<()> {
+    pub(crate) fn reserve(&mut self, n: usize) -> Result<()> {
         if self.len().saturating_add(n) > LONGEST {
             return Err(too_long());
         }
@@ -369,7 +369,7 @@ impl Out<'_> {
 
     /// The buffer, with room for `n` more bytes.
     #[inline]
-    pub(super) fn spare(&mut self, n: usize) -> Result<&mut Vec<u8>> {
+    pub(crate) fn spare(&mut self, n: usize) -> Result<&mut Vec<u8>> {
         if self.data.capacity() - self.data.len() < n {
             self.reserve(n)?;
         }
@@ -377,24 +377,30 @@ impl Out<'_> {
     }
 
     /// Counts `bytes` that a function keeps beside its result.
-    pub(super) fn beside(&self, bytes: usize) -> Result<impl Sized + use<>> {
+    pub(crate) fn beside(&self, bytes: usize) -> Result<impl Sized + use<>> {
         self.room.beside(bytes)
     }
 
+    /// Forgets what is written.
+    pub(crate) fn clear(&mut self) {
+        self.data.clear();
+        self.from = 0;
+    }
+
     /// This value's length so far.
-    pub(super) fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.data.len() - self.from
     }
 
     /// Appends `b`, once there is room for it as [`Out::reserve`] says.
     #[inline]
-    pub(super) fn put(&mut self, b: &[u8]) -> Result<()> {
+    pub(crate) fn put(&mut self, b: &[u8]) -> Result<()> {
         self.spare(b.len())?.extend_from_slice(b);
         Ok(())
     }
 
     #[inline]
-    pub(super) fn byte(&mut self, b: u8) -> Result<()> {
+    pub(crate) fn byte(&mut self, b: u8) -> Result<()> {
         self.put(&[b])
     }
 
@@ -403,7 +409,7 @@ impl Out<'_> {
     }
 
     /// This value's bytes so far.
-    pub(super) fn written(&mut self) -> &mut [u8] {
+    pub(crate) fn written(&mut self) -> &mut [u8] {
         &mut self.data[self.from..]
     }
 
@@ -423,7 +429,7 @@ impl Out<'_> {
     }
 
     /// For functions that append to a buffer they have reserved room in.
-    pub(super) fn buffer(&mut self) -> &mut Vec<u8> {
+    pub(crate) fn buffer(&mut self) -> &mut Vec<u8> {
         &mut self.data
     }
 }
@@ -445,12 +451,12 @@ pub(super) fn bytes(
         }
         Ok(())
     })?;
-    Ok(out.column(ty, offsets, validity))
+    Ok(out.column(SqlType::of(ty), offsets, validity))
 }
 
 /// Has `f` write the string of each selected row; the others are empty.
 #[inline]
-pub(super) fn write_rows<'a>(
+pub(crate) fn write_rows<'a>(
     n: usize,
     sel: Sel<'_>,
     budget: Option<&'a MemoryBudget>,

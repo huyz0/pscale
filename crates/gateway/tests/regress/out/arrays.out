@@ -1,0 +1,2273 @@
+> 0 CREATE TABLE arrtest (
+done CREATE TABLE
+ready I
+> 1 CREATE TABLE array_op_test (
+done CREATE TABLE
+ready I
+> 2 COPY array_op_test FROM :'filename'
+done INSERT 0 103
+ready I
+> 3 ANALYZE array_op_test
+done ANALYZE
+ready I
+> 4 INSERT INTO arrtest (a[1:5], b[1:1][1:2][1:2], c, d, f, g)
+done INSERT 0 1
+ready I
+> 5 UPDATE arrtest SET e[0] = '1.1'
+done UPDATE 1
+ready I
+> 6 UPDATE arrtest SET e[1] = '2.2'
+done UPDATE 1
+ready I
+> 7 INSERT INTO arrtest (f)
+error | S ERROR | C 22001 | M value too long for type character(5)
+ready I
+> 8 INSERT INTO arrtest (a, b[1:2][1:2], c, d, e, f, g)
+done INSERT 0 1
+ready I
+> 9 INSERT INTO arrtest (a, b[1:2], c, d[1:2])
+done INSERT 0 1
+ready I
+> 10 INSERT INTO arrtest (b[2]) VALUES(now())
+error | S ERROR | C 42804 | M subscripted assignment to "b" requires type integer but expression is of type timestamp with time zone | H You will need to rewrite or cast the expression. | P 22
+ready I
+> 11 INSERT INTO arrtest (b[1:2]) VALUES(now())
+error | S ERROR | C 42804 | M subscripted assignment to "b" requires type integer[] but expression is of type timestamp with time zone | H You will need to rewrite or cast the expression. | P 22
+ready I
+> 12 SELECT * FROM arrtest
+columns a:1005:-1:-1:0 b:1007:-1:-1:0 c:1003:-1:-1:0 d:1009:-1:-1:0 e:1022:-1:-1:0 f:1014:-1:9:0 g:1015:-1:9:0
+row {1,2,3,4,5} | {{{0,0},{1,2}}} | {} | {} | [0:1]={1.1,2.2} | {} | {}
+row {11,12,23} | {{3,4},{4,5}} | {foobar} | {{elt1,elt2}} | {3.4,6.7} | {"abc  ",abcde} | {abc,abcde}
+row {} | {3,4} | {foo,bar} | {bar,foo} | null | null | null
+done SELECT 3
+ready I
+> 13 SELECT arrtest.a[1],
+columns a:21:2:-1:0 b:23:4:-1:0 c:19:64:-1:0 d:25:-1:-1:0 e:701:8:-1:0
+row 1 | 0 | null | null | 1.1
+row 11 | null | foobar | elt1 | null
+row null | null | foo | null | null
+done SELECT 3
+ready I
+> 14 SELECT a[1], b[1][1][1], c[1], d[1][1], e[0]
+columns a:21:2:-1:0 b:23:4:-1:0 c:19:64:-1:0 d:25:-1:-1:0 e:701:8:-1:0
+row 1 | 0 | null | null | 1.1
+row 11 | null | foobar | elt1 | null
+row null | null | foo | null | null
+done SELECT 3
+ready I
+> 15 SELECT a[1:3],
+columns a:1005:-1:-1:0 b:1007:-1:-1:0 c:1003:-1:-1:0 d:1009:-1:-1:0
+row {1,2,3} | {{{0,0},{1,2}}} | {} | {}
+row {11,12,23} | {} | {foobar} | {{elt1,elt2}}
+row {} | {} | {foo,bar} | {}
+done SELECT 3
+ready I
+> 16 SELECT array_ndims(a) AS a,array_ndims(b) AS b,array_ndims(c) AS c
+columns a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0
+row 1 | 2 | 1
+row 1 | 3 | null
+row null | 1 | 1
+done SELECT 3
+ready I
+> 17 SELECT array_dims(a) AS a,array_dims(b) AS b,array_dims(c) AS c
+columns a:25:-1:-1:0 b:25:-1:-1:0 c:25:-1:-1:0
+row [1:3] | [1:2][1:2] | [1:1]
+row [1:5] | [1:1][1:2][1:2] | null
+row null | [1:2] | [1:2]
+done SELECT 3
+ready I
+> 18 SELECT *
+columns a:1005:-1:-1:0 b:1007:-1:-1:0 c:1003:-1:-1:0 d:1009:-1:-1:0 e:1022:-1:-1:0 f:1014:-1:9:0 g:1015:-1:9:0
+done SELECT 0
+ready I
+> 19 UPDATE arrtest
+done UPDATE 2
+ready I
+> 20 UPDATE arrtest
+done UPDATE 1
+ready I
+> 21 UPDATE arrtest
+done UPDATE 2
+ready I
+> 22 SELECT a,b,c FROM arrtest
+columns a:1005:-1:-1:0 b:1007:-1:-1:0 c:1003:-1:-1:0
+row {16,25,23} | {{3,4},{4,5}} | {foobar,new_word}
+row {16,25,3,4,5} | {{{113,142},{1,147}}} | {}
+row {} | {3,4} | {foo,new_word}
+done SELECT 3
+ready I
+> 23 SELECT a[1:3],
+columns a:1005:-1:-1:0 b:1007:-1:-1:0 c:1003:-1:-1:0 d:1009:-1:-1:0
+row {16,25,23} | {} | {foobar,new_word} | {{elt2}}
+row {16,25,3} | {{{113,142},{1,147}}} | {} | {}
+row {} | {} | {foo,new_word} | {}
+done SELECT 3
+ready I
+> 24 SELECT b[1:1][2][2],
+columns b:1007:-1:-1:0 d:1009:-1:-1:0
+row {{{113,142},{1,147}}} | {}
+row {} | {{elt1,elt2}}
+row {} | {}
+done SELECT 3
+ready I
+> 25 INSERT INTO arrtest(a) VALUES('{1,null,3}')
+done INSERT 0 1
+ready I
+> 26 SELECT a FROM arrtest
+columns a:1005:-1:-1:0
+row {1,NULL,3}
+row {16,25,23}
+row {16,25,3,4,5}
+row {}
+done SELECT 4
+ready I
+> 27 UPDATE arrtest SET a[4] = NULL WHERE a[2] IS NULL
+done UPDATE 2
+ready I
+> 28 SELECT a FROM arrtest WHERE a[2] IS NULL
+columns a:1005:-1:-1:0
+row [4:4]={NULL}
+row {1,NULL,3,NULL}
+done SELECT 2
+ready I
+> 29 DELETE FROM arrtest WHERE a[2] IS NULL AND b IS NULL
+done DELETE 1
+ready I
+> 30 SELECT a,b,c FROM arrtest
+columns a:1005:-1:-1:0 b:1007:-1:-1:0 c:1003:-1:-1:0
+row [4:4]={NULL} | {3,4} | {foo,new_word}
+row {16,25,23} | {{3,4},{4,5}} | {foobar,new_word}
+row {16,25,3,4,5} | {{{113,142},{1,147}}} | {}
+done SELECT 3
+ready I
+> 31 SELECT pg_input_is_valid('{1,2,3}', 'integer[]')
+columns pg_input_is_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 32 SELECT pg_input_is_valid('{1,2', 'integer[]')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 33 SELECT pg_input_is_valid('{1,zed}', 'integer[]')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 34 SELECT * FROM pg_input_error_info('{1,zed}', 'integer[]')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row invalid input syntax for type integer: "zed" | null | null | 22P02
+done SELECT 1
+ready I
+> 35 select '{{1,2,3},{4,5,6},{7,8,9}}'::int[]
+columns int4:1007:-1:-1:0
+row {{1,2,3},{4,5,6},{7,8,9}}
+done SELECT 1
+ready I
+> 36 select ('{{1,2,3},{4,5,6},{7,8,9}}'::int[])[1:2][2]
+columns int4:1007:-1:-1:0
+row {{1,2},{4,5}}
+done SELECT 1
+ready I
+> 37 select '[0:2][0:2]={{1,2,3},{4,5,6},{7,8,9}}'::int[]
+columns int4:1007:-1:-1:0
+row [0:2][0:2]={{1,2,3},{4,5,6},{7,8,9}}
+done SELECT 1
+ready I
+> 38 select ('[0:2][0:2]={{1,2,3},{4,5,6},{7,8,9}}'::int[])[1:2][2]
+columns int4:1007:-1:-1:0
+row {{5,6},{8,9}}
+done SELECT 1
+ready I
+> 39 SELECT ('{}'::int[])[1][2][3][4][5][6][7]
+error | S ERROR | C 54000 | M number of array dimensions (7) exceeds the maximum allowed (6)
+ready I
+> 40 SELECT ('{{{1},{2},{3}},{{4},{5},{6}}}'::int[])[1][NULL][1]
+columns int4:23:4:-1:0
+row null
+done SELECT 1
+ready I
+> 41 SELECT ('{{{1},{2},{3}},{{4},{5},{6}}}'::int[])[1][NULL:1][1]
+columns int4:1007:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 42 SELECT ('{{{1},{2},{3}},{{4},{5},{6}}}'::int[])[1][1:NULL][1]
+columns int4:1007:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 43 UPDATE arrtest
+error | S ERROR | C 22004 | M array subscript in assignment must not be null
+ready I
+> 44 UPDATE arrtest
+error | S ERROR | C 22004 | M array subscript in assignment must not be null
+ready I
+> 45 UPDATE arrtest
+error | S ERROR | C 22004 | M array subscript in assignment must not be null
+ready I
+> 46 SELECT (now())[1]
+error | S ERROR | C 42804 | M cannot subscript type timestamp with time zone because it does not support subscripting | P 9
+ready I
+> 47 CREATE TEMP TABLE arrtest_s (
+done CREATE TABLE
+ready I
+> 48 INSERT INTO arrtest_s VALUES ('{1,2,3,4,5}', '{{1,2,3}, {4,5,6}, {7,8,9}}')
+done INSERT 0 1
+ready I
+> 49 INSERT INTO arrtest_s VALUES ('[0:4]={1,2,3,4,5}', '[0:2][0:2]={{1,2,3}, {4,5,6}, {7,8,9}}')
+done INSERT 0 1
+ready I
+> 50 SELECT * FROM arrtest_s
+columns a:1005:-1:-1:0 b:1005:-1:-1:0
+row [0:4]={1,2,3,4,5} | [0:2][0:2]={{1,2,3},{4,5,6},{7,8,9}}
+row {1,2,3,4,5} | {{1,2,3},{4,5,6},{7,8,9}}
+done SELECT 2
+ready I
+> 51 SELECT a[:3], b[:2][:2] FROM arrtest_s
+columns a:1005:-1:-1:0 b:1005:-1:-1:0
+row {1,2,3,4} | {{1,2,3},{4,5,6},{7,8,9}}
+row {1,2,3} | {{1,2},{4,5}}
+done SELECT 2
+ready I
+> 52 SELECT a[2:], b[2:][2:] FROM arrtest_s
+columns a:1005:-1:-1:0 b:1005:-1:-1:0
+row {2,3,4,5} | {{5,6},{8,9}}
+row {3,4,5} | {{9}}
+done SELECT 2
+ready I
+> 53 SELECT a[:], b[:] FROM arrtest_s
+columns a:1005:-1:-1:0 b:1005:-1:-1:0
+row {1,2,3,4,5} | {{1,2,3},{4,5,6},{7,8,9}}
+row {1,2,3,4,5} | {{1,2,3},{4,5,6},{7,8,9}}
+done SELECT 2
+ready I
+> 54 UPDATE arrtest_s SET a[:3] = '{11, 12, 13}', b[:2][:2] = '{{11,12}, {14,15}}'
+done UPDATE 1
+ready I
+> 55 SELECT * FROM arrtest_s
+columns a:1005:-1:-1:0 b:1005:-1:-1:0
+row [0:4]={1,2,3,4,5} | [0:2][0:2]={{1,2,3},{4,5,6},{7,8,9}}
+row {11,12,13,4,5} | {{11,12,3},{14,15,6},{7,8,9}}
+done SELECT 2
+ready I
+> 56 UPDATE arrtest_s SET a[3:] = '{23, 24, 25}', b[2:][2:] = '{{25,26}, {28,29}}'
+done UPDATE 2
+ready I
+> 57 SELECT * FROM arrtest_s
+columns a:1005:-1:-1:0 b:1005:-1:-1:0
+row [0:4]={1,2,3,23,24} | [0:2][0:2]={{1,2,3},{4,5,6},{7,8,25}}
+row {11,12,23,24,25} | {{11,12,3},{14,25,26},{7,28,29}}
+done SELECT 2
+ready I
+> 58 UPDATE arrtest_s SET a[:] = '{11, 12, 13, 14, 15}'
+done UPDATE 2
+ready I
+> 59 SELECT * FROM arrtest_s
+columns a:1005:-1:-1:0 b:1005:-1:-1:0
+row [0:4]={11,12,13,14,15} | [0:2][0:2]={{1,2,3},{4,5,6},{7,8,25}}
+row {11,12,13,14,15} | {{11,12,3},{14,25,26},{7,28,29}}
+done SELECT 2
+ready I
+> 60 UPDATE arrtest_s SET a[:] = '{23, 24, 25}'
+error | S ERROR | C 2202E | M source array too small
+ready I
+> 61 INSERT INTO arrtest_s VALUES(NULL, NULL)
+done INSERT 0 1
+ready I
+> 62 UPDATE arrtest_s SET a[:] = '{11, 12, 13, 14, 15}'
+error | S ERROR | C 2202E | M array slice subscript must provide both boundaries | D When assigning to a slice of an empty array value, slice boundaries must be fully specified.
+ready I
+> 63 CREATE TEMP TABLE point_tbl AS SELECT * FROM public.point_tbl
+error | S ERROR | C 42P01 | M relation "public.point_tbl" does not exist | P 46
+ready I
+> 64 INSERT INTO POINT_TBL(f1) VALUES (NULL)
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 13
+ready I
+> 65 SELECT f1[0:1] FROM POINT_TBL
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 21
+ready I
+> 66 SELECT f1[0:] FROM POINT_TBL
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 20
+ready I
+> 67 SELECT f1[:1] FROM POINT_TBL
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 20
+ready I
+> 68 SELECT f1[:] FROM POINT_TBL
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 19
+ready I
+> 69 UPDATE point_tbl SET f1[0] = 10 WHERE f1 IS NULL RETURNING *
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 8
+ready I
+> 70 INSERT INTO point_tbl(f1[0]) VALUES(0) RETURNING *
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 13
+ready I
+> 71 UPDATE point_tbl SET f1[0] = NULL WHERE f1::text = '(10,10)'::point::text RETURNING *
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 8
+ready I
+> 72 UPDATE point_tbl SET f1[0] = -10, f1[1] = -10 WHERE f1::text = '(10,10)'::point::text RETURNING *
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 8
+ready I
+> 73 UPDATE point_tbl SET f1[3] = 10 WHERE f1::text = '(-10,-10)'::point::text RETURNING *
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 8
+ready I
+> 74 CREATE TEMP TABLE arrtest1 (i int[], t text[])
+done CREATE TABLE
+ready I
+> 75 insert into arrtest1 values(array[1,2,null,4], array['one','two',null,'four'])
+done INSERT 0 1
+ready I
+> 76 select * from arrtest1
+columns i:1007:-1:-1:0 t:1009:-1:-1:0
+row {1,2,NULL,4} | {one,two,NULL,four}
+done SELECT 1
+ready I
+> 77 update arrtest1 set i[2] = 22, t[2] = 'twenty-two'
+done UPDATE 1
+ready I
+> 78 select * from arrtest1
+columns i:1007:-1:-1:0 t:1009:-1:-1:0
+row {1,22,NULL,4} | {one,twenty-two,NULL,four}
+done SELECT 1
+ready I
+> 79 update arrtest1 set i[5] = 5, t[5] = 'five'
+done UPDATE 1
+ready I
+> 80 select * from arrtest1
+columns i:1007:-1:-1:0 t:1009:-1:-1:0
+row {1,22,NULL,4,5} | {one,twenty-two,NULL,four,five}
+done SELECT 1
+ready I
+> 81 update arrtest1 set i[8] = 8, t[8] = 'eight'
+done UPDATE 1
+ready I
+> 82 select * from arrtest1
+columns i:1007:-1:-1:0 t:1009:-1:-1:0
+row {1,22,NULL,4,5,NULL,NULL,8} | {one,twenty-two,NULL,four,five,NULL,NULL,eight}
+done SELECT 1
+ready I
+> 83 update arrtest1 set i[0] = 0, t[0] = 'zero'
+done UPDATE 1
+ready I
+> 84 select * from arrtest1
+columns i:1007:-1:-1:0 t:1009:-1:-1:0
+row [0:8]={0,1,22,NULL,4,5,NULL,NULL,8} | [0:8]={zero,one,twenty-two,NULL,four,five,NULL,NULL,eight}
+done SELECT 1
+ready I
+> 85 update arrtest1 set i[-3] = -3, t[-3] = 'minus-three'
+done UPDATE 1
+ready I
+> 86 select * from arrtest1
+columns i:1007:-1:-1:0 t:1009:-1:-1:0
+row [-3:8]={-3,NULL,NULL,0,1,22,NULL,4,5,NULL,NULL,8} | [-3:8]={minus-three,NULL,NULL,zero,one,twenty-two,NULL,four,five,NULL,NULL,eight}
+done SELECT 1
+ready I
+> 87 update arrtest1 set i[0:2] = array[10,11,12], t[0:2] = array['ten','eleven','twelve']
+done UPDATE 1
+ready I
+> 88 select * from arrtest1
+columns i:1007:-1:-1:0 t:1009:-1:-1:0
+row [-3:8]={-3,NULL,NULL,10,11,12,NULL,4,5,NULL,NULL,8} | [-3:8]={minus-three,NULL,NULL,ten,eleven,twelve,NULL,four,five,NULL,NULL,eight}
+done SELECT 1
+ready I
+> 89 update arrtest1 set i[8:10] = array[18,null,20], t[8:10] = array['p18',null,'p20']
+done UPDATE 1
+ready I
+> 90 select * from arrtest1
+columns i:1007:-1:-1:0 t:1009:-1:-1:0
+row [-3:10]={-3,NULL,NULL,10,11,12,NULL,4,5,NULL,NULL,18,NULL,20} | [-3:10]={minus-three,NULL,NULL,ten,eleven,twelve,NULL,four,five,NULL,NULL,p18,NULL,p20}
+done SELECT 1
+ready I
+> 91 update arrtest1 set i[11:12] = array[null,22], t[11:12] = array[null,'p22']
+done UPDATE 1
+ready I
+> 92 select * from arrtest1
+columns i:1007:-1:-1:0 t:1009:-1:-1:0
+row [-3:12]={-3,NULL,NULL,10,11,12,NULL,4,5,NULL,NULL,18,NULL,20,NULL,22} | [-3:12]={minus-three,NULL,NULL,ten,eleven,twelve,NULL,four,five,NULL,NULL,p18,NULL,p20,NULL,p22}
+done SELECT 1
+ready I
+> 93 update arrtest1 set i[15:16] = array[null,26], t[15:16] = array[null,'p26']
+done UPDATE 1
+ready I
+> 94 select * from arrtest1
+columns i:1007:-1:-1:0 t:1009:-1:-1:0
+row [-3:16]={-3,NULL,NULL,10,11,12,NULL,4,5,NULL,NULL,18,NULL,20,NULL,22,NULL,NULL,NULL,26} | [-3:16]={minus-three,NULL,NULL,ten,eleven,twelve,NULL,four,five,NULL,NULL,p18,NULL,p20,NULL,p22,NULL,NULL,NULL,p26}
+done SELECT 1
+ready I
+> 95 update arrtest1 set i[-5:-3] = array[-15,-14,-13], t[-5:-3] = array['m15','m14','m13']
+done UPDATE 1
+ready I
+> 96 select * from arrtest1
+columns i:1007:-1:-1:0 t:1009:-1:-1:0
+row [-5:16]={-15,-14,-13,NULL,NULL,10,11,12,NULL,4,5,NULL,NULL,18,NULL,20,NULL,22,NULL,NULL,NULL,26} | [-5:16]={m15,m14,m13,NULL,NULL,ten,eleven,twelve,NULL,four,five,NULL,NULL,p18,NULL,p20,NULL,p22,NULL,NULL,NULL,p26}
+done SELECT 1
+ready I
+> 97 update arrtest1 set i[-7:-6] = array[-17,null], t[-7:-6] = array['m17',null]
+done UPDATE 1
+ready I
+> 98 select * from arrtest1
+columns i:1007:-1:-1:0 t:1009:-1:-1:0
+row [-7:16]={-17,NULL,-15,-14,-13,NULL,NULL,10,11,12,NULL,4,5,NULL,NULL,18,NULL,20,NULL,22,NULL,NULL,NULL,26} | [-7:16]={m17,NULL,m15,m14,m13,NULL,NULL,ten,eleven,twelve,NULL,four,five,NULL,NULL,p18,NULL,p20,NULL,p22,NULL,NULL,NULL,p26}
+done SELECT 1
+ready I
+> 99 update arrtest1 set i[-12:-10] = array[-22,null,-20], t[-12:-10] = array['m22',null,'m20']
+done UPDATE 1
+ready I
+> 100 select * from arrtest1
+columns i:1007:-1:-1:0 t:1009:-1:-1:0
+row [-12:16]={-22,NULL,-20,NULL,NULL,-17,NULL,-15,-14,-13,NULL,NULL,10,11,12,NULL,4,5,NULL,NULL,18,NULL,20,NULL,22,NULL,NULL,NULL,26} | [-12:16]={m22,NULL,m20,NULL,NULL,m17,NULL,m15,m14,m13,NULL,NULL,ten,eleven,twelve,NULL,four,five,NULL,NULL,p18,NULL,p20,NULL,p22,NULL,NULL,NULL,p26}
+done SELECT 1
+ready I
+> 101 delete from arrtest1
+done DELETE 1
+ready I
+> 102 insert into arrtest1 values(array[1,2,null,4], array['one','two',null,'four'])
+done INSERT 0 1
+ready I
+> 103 select * from arrtest1
+columns i:1007:-1:-1:0 t:1009:-1:-1:0
+row {1,2,NULL,4} | {one,two,NULL,four}
+done SELECT 1
+ready I
+> 104 update arrtest1 set i[0:5] = array[0,1,2,null,4,5], t[0:5] = array['z','p1','p2',null,'p4','p5']
+done UPDATE 1
+ready I
+> 105 select * from arrtest1
+columns i:1007:-1:-1:0 t:1009:-1:-1:0
+row [0:5]={0,1,2,NULL,4,5} | [0:5]={z,p1,p2,NULL,p4,p5}
+done SELECT 1
+ready I
+> 106 CREATE TEMP TABLE arrtest2 (i integer ARRAY[4], f float8[], n numeric[], t text[], d timestamp[])
+done CREATE TABLE
+ready I
+> 107 INSERT INTO arrtest2 VALUES(
+done INSERT 0 1
+ready I
+> 108 CREATE TEMP TABLE arrtest_f (f0 int, f1 text, f2 float8)
+done CREATE TABLE
+ready I
+> 109 insert into arrtest_f values(1,'cat1',1.21)
+done INSERT 0 1
+ready I
+> 110 insert into arrtest_f values(2,'cat1',1.24)
+done INSERT 0 1
+ready I
+> 111 insert into arrtest_f values(3,'cat1',1.18)
+done INSERT 0 1
+ready I
+> 112 insert into arrtest_f values(4,'cat1',1.26)
+done INSERT 0 1
+ready I
+> 113 insert into arrtest_f values(5,'cat1',1.15)
+done INSERT 0 1
+ready I
+> 114 insert into arrtest_f values(6,'cat2',1.15)
+done INSERT 0 1
+ready I
+> 115 insert into arrtest_f values(7,'cat2',1.26)
+done INSERT 0 1
+ready I
+> 116 insert into arrtest_f values(8,'cat2',1.32)
+done INSERT 0 1
+ready I
+> 117 insert into arrtest_f values(9,'cat2',1.30)
+done INSERT 0 1
+ready I
+> 118 CREATE TEMP TABLE arrtest_i (f0 int, f1 text, f2 int)
+done CREATE TABLE
+ready I
+> 119 insert into arrtest_i values(1,'cat1',21)
+done INSERT 0 1
+ready I
+> 120 insert into arrtest_i values(2,'cat1',24)
+done INSERT 0 1
+ready I
+> 121 insert into arrtest_i values(3,'cat1',18)
+done INSERT 0 1
+ready I
+> 122 insert into arrtest_i values(4,'cat1',26)
+done INSERT 0 1
+ready I
+> 123 insert into arrtest_i values(5,'cat1',15)
+done INSERT 0 1
+ready I
+> 124 insert into arrtest_i values(6,'cat2',15)
+done INSERT 0 1
+ready I
+> 125 insert into arrtest_i values(7,'cat2',26)
+done INSERT 0 1
+ready I
+> 126 insert into arrtest_i values(8,'cat2',32)
+done INSERT 0 1
+ready I
+> 127 insert into arrtest_i values(9,'cat2',30)
+done INSERT 0 1
+ready I
+> 128 SELECT t.f[1][3][1] AS "131", t.f[2][2][1] AS "221" FROM (
+columns 131:23:4:-1:0 221:23:4:-1:0
+row 131 | 221
+done SELECT 1
+ready I
+> 129 SELECT ARRAY[[[[[['hello'],['world']]]]]]
+columns array:1009:-1:-1:0
+row {{{{{{hello},{world}}}}}}
+done SELECT 1
+ready I
+> 130 SELECT ARRAY[ARRAY['hello'],ARRAY['world']]
+columns array:1009:-1:-1:0
+row {{hello},{world}}
+done SELECT 1
+ready I
+> 131 SELECT ARRAY(select f2 from arrtest_f order by f2) AS "ARRAY"
+columns ARRAY:1022:-1:-1:0
+row {1.15,1.15,1.18,1.21,1.24,1.26,1.26,1.3,1.32}
+done SELECT 1
+ready I
+> 132 SELECT '{1,null,3}'::int[]
+columns int4:1007:-1:-1:0
+row {1,NULL,3}
+done SELECT 1
+ready I
+> 133 SELECT ARRAY[1,NULL,3]
+columns array:1007:-1:-1:0
+row {1,NULL,3}
+done SELECT 1
+ready I
+> 134 SELECT array_append(array[42], 6) AS "{42,6}"
+columns {42,6}:1007:-1:-1:0
+row {42,6}
+done SELECT 1
+ready I
+> 135 SELECT array_prepend(6, array[42]) AS "{6,42}"
+columns {6,42}:1007:-1:-1:0
+row {6,42}
+done SELECT 1
+ready I
+> 136 SELECT array_cat(ARRAY[1,2], ARRAY[3,4]) AS "{1,2,3,4}"
+columns {1,2,3,4}:1007:-1:-1:0
+row {1,2,3,4}
+done SELECT 1
+ready I
+> 137 SELECT array_cat(ARRAY[1,2], ARRAY[[3,4],[5,6]]) AS "{{1,2},{3,4},{5,6}}"
+columns {{1,2},{3,4},{5,6}}:1007:-1:-1:0
+row {{1,2},{3,4},{5,6}}
+done SELECT 1
+ready I
+> 138 SELECT array_cat(ARRAY[[3,4],[5,6]], ARRAY[1,2]) AS "{{3,4},{5,6},{1,2}}"
+columns {{3,4},{5,6},{1,2}}:1007:-1:-1:0
+row {{3,4},{5,6},{1,2}}
+done SELECT 1
+ready I
+> 139 SELECT array_position(ARRAY[1,2,3,4,5], 4)
+columns array_position:23:4:-1:0
+row 4
+done SELECT 1
+ready I
+> 140 SELECT array_position(ARRAY[5,3,4,2,1], 4)
+columns array_position:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> 141 SELECT array_position(ARRAY[[1,2],[3,4]], 3)
+error | S ERROR | C 0A000 | M searching for elements in multidimensional arrays is not supported
+ready I
+> 142 SELECT array_position(ARRAY['sun','mon','tue','wed','thu','fri','sat'], 'mon')
+columns array_position:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> 143 SELECT array_position(ARRAY['sun','mon','tue','wed','thu','fri','sat'], 'sat')
+columns array_position:23:4:-1:0
+row 7
+done SELECT 1
+ready I
+> 144 SELECT array_position(ARRAY['sun','mon','tue','wed','thu','fri','sat'], NULL)
+columns array_position:23:4:-1:0
+row null
+done SELECT 1
+ready I
+> 145 SELECT array_position(ARRAY['sun','mon','tue','wed','thu',NULL,'fri','sat'], NULL)
+columns array_position:23:4:-1:0
+row 6
+done SELECT 1
+ready I
+> 146 SELECT array_position(ARRAY['sun','mon','tue','wed','thu',NULL,'fri','sat'], 'sat')
+columns array_position:23:4:-1:0
+row 8
+done SELECT 1
+ready I
+> 147 SELECT array_positions(NULL, 10)
+columns array_positions:1007:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 148 SELECT array_positions(NULL, NULL::int)
+columns array_positions:1007:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 149 SELECT array_positions(ARRAY[1,2,3,4,5,6,1,2,3,4,5,6], 4)
+columns array_positions:1007:-1:-1:0
+row {4,10}
+done SELECT 1
+ready I
+> 150 SELECT array_positions(ARRAY[[1,2],[3,4]], 4)
+error | S ERROR | C 0A000 | M searching for elements in multidimensional arrays is not supported
+ready I
+> 151 SELECT array_positions(ARRAY[1,2,3,4,5,6,1,2,3,4,5,6], NULL)
+columns array_positions:1007:-1:-1:0
+row {}
+done SELECT 1
+ready I
+> 152 SELECT array_positions(ARRAY[1,2,3,NULL,5,6,1,2,3,NULL,5,6], NULL)
+columns array_positions:1007:-1:-1:0
+row {4,10}
+done SELECT 1
+ready I
+> 153 SELECT array_length(array_positions(ARRAY(SELECT 'AAAAAAAAAAAAAAAAAAAAAAAAA'::text || i % 10
+columns array_length:23:4:-1:0
+row 10
+done SELECT 1
+ready I
+> 154 DO $$
+notice | S NOTICE | C 00000 | M 2 | W PL/pgSQL function inline_code_block line 9 at RAISE
+notice | S NOTICE | C 00000 | M 4 | W PL/pgSQL function inline_code_block line 9 at RAISE
+notice | S NOTICE | C 00000 | M 7 | W PL/pgSQL function inline_code_block line 9 at RAISE
+done DO
+ready I
+> 155 SELECT array_position('[2:4]={1,2,3}'::int[], 1)
+columns array_position:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> 156 SELECT array_positions('[2:4]={1,2,3}'::int[], 1)
+columns array_positions:1007:-1:-1:0
+row {2}
+done SELECT 1
+ready I
+> 157 SELECT
+columns array_position:23:4:-1:0 array_positions:1007:-1:-1:0
+row 1 | {1}
+row 2 | {2}
+done SELECT 2
+ready I
+> 158 SELECT a FROM arrtest WHERE b = ARRAY[[[113,142],[1,147]]]
+columns a:1005:-1:-1:0
+row {16,25,3,4,5}
+done SELECT 1
+ready I
+> 159 SELECT NOT ARRAY[1.1,1.2,1.3] = ARRAY[1.1,1.2,1.3] AS "FALSE"
+columns FALSE:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 160 SELECT ARRAY[1,2] || 3 AS "{1,2,3}"
+columns {1,2,3}:1007:-1:-1:0
+row {1,2,3}
+done SELECT 1
+ready I
+> 161 SELECT 0 || ARRAY[1,2] AS "{0,1,2}"
+columns {0,1,2}:1007:-1:-1:0
+row {0,1,2}
+done SELECT 1
+ready I
+> 162 SELECT ARRAY[1,2] || ARRAY[3,4] AS "{1,2,3,4}"
+columns {1,2,3,4}:1007:-1:-1:0
+row {1,2,3,4}
+done SELECT 1
+ready I
+> 163 SELECT ARRAY[[['hello','world']]] || ARRAY[[['happy','birthday']]] AS "ARRAY"
+columns ARRAY:1009:-1:-1:0
+row {{{hello,world}},{{happy,birthday}}}
+done SELECT 1
+ready I
+> 164 SELECT ARRAY[[1,2],[3,4]] || ARRAY[5,6] AS "{{1,2},{3,4},{5,6}}"
+columns {{1,2},{3,4},{5,6}}:1007:-1:-1:0
+row {{1,2},{3,4},{5,6}}
+done SELECT 1
+ready I
+> 165 SELECT ARRAY[0,0] || ARRAY[1,1] || ARRAY[2,2] AS "{0,0,1,1,2,2}"
+columns {0,0,1,1,2,2}:1007:-1:-1:0
+row {0,0,1,1,2,2}
+done SELECT 1
+ready I
+> 166 SELECT 0 || ARRAY[1,2] || 3 AS "{0,1,2,3}"
+columns {0,1,2,3}:1007:-1:-1:0
+row {0,1,2,3}
+done SELECT 1
+ready I
+> 167 SELECT ARRAY[1.1] || ARRAY[2,3,4]
+columns ?column?:1231:-1:-1:0
+row {1.1,2,3,4}
+done SELECT 1
+ready I
+> 168 SELECT array_agg(x) || array_agg(x) FROM (VALUES (ROW(1,2)), (ROW(3,4))) v(x)
+columns ?column?:2287:-1:-1:0
+row {"(1,2)","(3,4)","(1,2)","(3,4)"}
+done SELECT 1
+ready I
+> 169 SELECT ROW(1,2) || array_agg(x) FROM (VALUES (ROW(3,4)), (ROW(5,6))) v(x)
+columns ?column?:2287:-1:-1:0
+row {"(1,2)","(3,4)","(5,6)"}
+done SELECT 1
+ready I
+> 170 SELECT * FROM array_op_test WHERE i @> '{32}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+row 6 | {39,35,5,94,17,92,60,32} | {AAAAAAAAAAAAAAA35875,AAAAAAAAAAAAAAAA23657}
+row 74 | {32} | {AAAAAAAAAAAAAAAA1729,AAAAAAAAAAAAA22860,AAAAAA99807,AAAAA17383,AAAAAAAAAAAAAAA67062,AAAAAAAAAAA15165,AAAAAAAAAAA50956}
+row 77 | {97,15,32,17,55,59,18,37,50,39} | {AAAAAAAAAAAA67946,AAAAAA54032,AAAAAAAA81587,55847,AAAAAAAAAAAAAA28620,AAAAAAAAAAAAAAAAA43052,AAAAAA75463,AAAA49534,AAAAAAAA44066}
+row 89 | {40,32,17,6,30,88} | {AA44673,AAAAAAAAAAA6119,AAAAAAAAAAAAAAAA23657,AAAAAAAAAAAAAAAAAA47955,AAAAAAAAAAAAAAAA33598,AAAAAAAAAAA33576,AA44673}
+row 98 | {38,34,32,89} | {AAAAAAAAAAAAAAAAAA71621,AAAA8857,AAAAAAAAAAAAAAAAAAA65037,AAAAAAAAAAAAAAAA31334,AAAAAAAAAA48845}
+row 100 | {85,32,57,39,49,84,32,3,30} | {AAAAAAA80240,AAAAAAAAAAAAAAAA1729,AAAAA60038,AAAAAAAAAAA92631,AAAAAAAA9523}
+done SELECT 6
+ready I
+> 171 SELECT * FROM array_op_test WHERE i && '{32}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+row 6 | {39,35,5,94,17,92,60,32} | {AAAAAAAAAAAAAAA35875,AAAAAAAAAAAAAAAA23657}
+row 74 | {32} | {AAAAAAAAAAAAAAAA1729,AAAAAAAAAAAAA22860,AAAAAA99807,AAAAA17383,AAAAAAAAAAAAAAA67062,AAAAAAAAAAA15165,AAAAAAAAAAA50956}
+row 77 | {97,15,32,17,55,59,18,37,50,39} | {AAAAAAAAAAAA67946,AAAAAA54032,AAAAAAAA81587,55847,AAAAAAAAAAAAAA28620,AAAAAAAAAAAAAAAAA43052,AAAAAA75463,AAAA49534,AAAAAAAA44066}
+row 89 | {40,32,17,6,30,88} | {AA44673,AAAAAAAAAAA6119,AAAAAAAAAAAAAAAA23657,AAAAAAAAAAAAAAAAAA47955,AAAAAAAAAAAAAAAA33598,AAAAAAAAAAA33576,AA44673}
+row 98 | {38,34,32,89} | {AAAAAAAAAAAAAAAAAA71621,AAAA8857,AAAAAAAAAAAAAAAAAAA65037,AAAAAAAAAAAAAAAA31334,AAAAAAAAAA48845}
+row 100 | {85,32,57,39,49,84,32,3,30} | {AAAAAAA80240,AAAAAAAAAAAAAAAA1729,AAAAA60038,AAAAAAAAAAA92631,AAAAAAAA9523}
+done SELECT 6
+ready I
+> 172 SELECT * FROM array_op_test WHERE i @> '{17}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+row 6 | {39,35,5,94,17,92,60,32} | {AAAAAAAAAAAAAAA35875,AAAAAAAAAAAAAAAA23657}
+row 12 | {17,99,18,52,91,72,0,43,96,23} | {AAAAA33250,AAAAAAAAAAAAAAAAAAA85420,AAAAAAAAAAA33576}
+row 15 | {17,14,16,63,67} | {AA6416,AAAAAAAAAA646,AAAAA95309}
+row 19 | {52,82,17,74,23,46,69,51,75} | {AAAAAAAAAAAAA73084,AAAAA75968,AAAAAAAAAAAAAAAA14047,AAAAAAA80240,AAAAAAAAAAAAAAAAAAA1205,A68938}
+row 53 | {38,17} | {AAAAAAAAAAA21658}
+row 65 | {61,5,76,59,17} | {AAAAAA99807,AAAAA64741,AAAAAAAAAAA53908,AA21643,AAAAAAAAA10012}
+row 77 | {97,15,32,17,55,59,18,37,50,39} | {AAAAAAAAAAAA67946,AAAAAA54032,AAAAAAAA81587,55847,AAAAAAAAAAAAAA28620,AAAAAAAAAAAAAAAAA43052,AAAAAA75463,AAAA49534,AAAAAAAA44066}
+row 89 | {40,32,17,6,30,88} | {AA44673,AAAAAAAAAAA6119,AAAAAAAAAAAAAAAA23657,AAAAAAAAAAAAAAAAAA47955,AAAAAAAAAAAAAAAA33598,AAAAAAAAAAA33576,AA44673}
+done SELECT 8
+ready I
+> 173 SELECT * FROM array_op_test WHERE i && '{17}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+row 6 | {39,35,5,94,17,92,60,32} | {AAAAAAAAAAAAAAA35875,AAAAAAAAAAAAAAAA23657}
+row 12 | {17,99,18,52,91,72,0,43,96,23} | {AAAAA33250,AAAAAAAAAAAAAAAAAAA85420,AAAAAAAAAAA33576}
+row 15 | {17,14,16,63,67} | {AA6416,AAAAAAAAAA646,AAAAA95309}
+row 19 | {52,82,17,74,23,46,69,51,75} | {AAAAAAAAAAAAA73084,AAAAA75968,AAAAAAAAAAAAAAAA14047,AAAAAAA80240,AAAAAAAAAAAAAAAAAAA1205,A68938}
+row 53 | {38,17} | {AAAAAAAAAAA21658}
+row 65 | {61,5,76,59,17} | {AAAAAA99807,AAAAA64741,AAAAAAAAAAA53908,AA21643,AAAAAAAAA10012}
+row 77 | {97,15,32,17,55,59,18,37,50,39} | {AAAAAAAAAAAA67946,AAAAAA54032,AAAAAAAA81587,55847,AAAAAAAAAAAAAA28620,AAAAAAAAAAAAAAAAA43052,AAAAAA75463,AAAA49534,AAAAAAAA44066}
+row 89 | {40,32,17,6,30,88} | {AA44673,AAAAAAAAAAA6119,AAAAAAAAAAAAAAAA23657,AAAAAAAAAAAAAAAAAA47955,AAAAAAAAAAAAAAAA33598,AAAAAAAAAAA33576,AA44673}
+done SELECT 8
+ready I
+> 174 SELECT * FROM array_op_test WHERE i @> '{32,17}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+row 6 | {39,35,5,94,17,92,60,32} | {AAAAAAAAAAAAAAA35875,AAAAAAAAAAAAAAAA23657}
+row 77 | {97,15,32,17,55,59,18,37,50,39} | {AAAAAAAAAAAA67946,AAAAAA54032,AAAAAAAA81587,55847,AAAAAAAAAAAAAA28620,AAAAAAAAAAAAAAAAA43052,AAAAAA75463,AAAA49534,AAAAAAAA44066}
+row 89 | {40,32,17,6,30,88} | {AA44673,AAAAAAAAAAA6119,AAAAAAAAAAAAAAAA23657,AAAAAAAAAAAAAAAAAA47955,AAAAAAAAAAAAAAAA33598,AAAAAAAAAAA33576,AA44673}
+done SELECT 3
+ready I
+> 175 SELECT * FROM array_op_test WHERE i && '{32,17}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+row 6 | {39,35,5,94,17,92,60,32} | {AAAAAAAAAAAAAAA35875,AAAAAAAAAAAAAAAA23657}
+row 12 | {17,99,18,52,91,72,0,43,96,23} | {AAAAA33250,AAAAAAAAAAAAAAAAAAA85420,AAAAAAAAAAA33576}
+row 15 | {17,14,16,63,67} | {AA6416,AAAAAAAAAA646,AAAAA95309}
+row 19 | {52,82,17,74,23,46,69,51,75} | {AAAAAAAAAAAAA73084,AAAAA75968,AAAAAAAAAAAAAAAA14047,AAAAAAA80240,AAAAAAAAAAAAAAAAAAA1205,A68938}
+row 53 | {38,17} | {AAAAAAAAAAA21658}
+row 65 | {61,5,76,59,17} | {AAAAAA99807,AAAAA64741,AAAAAAAAAAA53908,AA21643,AAAAAAAAA10012}
+row 74 | {32} | {AAAAAAAAAAAAAAAA1729,AAAAAAAAAAAAA22860,AAAAAA99807,AAAAA17383,AAAAAAAAAAAAAAA67062,AAAAAAAAAAA15165,AAAAAAAAAAA50956}
+row 77 | {97,15,32,17,55,59,18,37,50,39} | {AAAAAAAAAAAA67946,AAAAAA54032,AAAAAAAA81587,55847,AAAAAAAAAAAAAA28620,AAAAAAAAAAAAAAAAA43052,AAAAAA75463,AAAA49534,AAAAAAAA44066}
+row 89 | {40,32,17,6,30,88} | {AA44673,AAAAAAAAAAA6119,AAAAAAAAAAAAAAAA23657,AAAAAAAAAAAAAAAAAA47955,AAAAAAAAAAAAAAAA33598,AAAAAAAAAAA33576,AA44673}
+row 98 | {38,34,32,89} | {AAAAAAAAAAAAAAAAAA71621,AAAA8857,AAAAAAAAAAAAAAAAAAA65037,AAAAAAAAAAAAAAAA31334,AAAAAAAAAA48845}
+row 100 | {85,32,57,39,49,84,32,3,30} | {AAAAAAA80240,AAAAAAAAAAAAAAAA1729,AAAAA60038,AAAAAAAAAAA92631,AAAAAAAA9523}
+done SELECT 11
+ready I
+> 176 SELECT * FROM array_op_test WHERE i <@ '{38,34,32,89}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+row 40 | {34} | {AAAAAAAAAAAAAA10611,AAAAAAAAAAAAAAAAAAA1205,AAAAAAAAAAA50956,AAAAAAAAAAAAAAAA31334,AAAAA70466,AAAAAAAA81587,AAAAAAA74623}
+row 74 | {32} | {AAAAAAAAAAAAAAAA1729,AAAAAAAAAAAAA22860,AAAAAA99807,AAAAA17383,AAAAAAAAAAAAAAA67062,AAAAAAAAAAA15165,AAAAAAAAAAA50956}
+row 98 | {38,34,32,89} | {AAAAAAAAAAAAAAAAAA71621,AAAA8857,AAAAAAAAAAAAAAAAAAA65037,AAAAAAAAAAAAAAAA31334,AAAAAAAAAA48845}
+row 101 | {} | {}
+done SELECT 4
+ready I
+> 177 SELECT * FROM array_op_test WHERE i = '{}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+row 101 | {} | {}
+done SELECT 1
+ready I
+> 178 SELECT * FROM array_op_test WHERE i @> '{}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+row 1 | {92,75,71,52,64,83} | {AAAAAAAA44066,AAAAAA1059,AAAAAAAAAAA176,AAAAAAA48038}
+row 2 | {3,6} | {AAAAAA98232,AAAAAAAA79710,AAAAAAAAAAAAAAAAA69675,AAAAAAAAAAAAAAAA55798,AAAAAAAAA12793}
+row 3 | {37,64,95,43,3,41,13,30,11,43} | {AAAAAAAAAA48845,AAAAA75968,AAAAA95309,AAA54451,AAAAAAAAAA22292,AAAAAAA99836,A96617,AA17009,AAAAAAAAAAAAAA95246}
+row 4 | {71,39,99,55,33,75,45} | {AAAAAAAAA53663,AAAAAAAAAAAAAAA67062,AAAAAAAAAA64777,AAA99043,AAAAAAAAAAAAAAAAAAA91804,39557}
+row 5 | {50,42,77,50,4} | {AAAAAAAAAAAAAAAAA26540,AAAAAAA79710,AAAAAAAAAAAAAAAAAAA1205,AAAAAAAAAAA176,AAAAA95309,AAAAAAAAAAA46154,AAAAAA66777,AAAAAAAAA27249,AAAAAAAAAA64777,AAAAAAAAAAAAAAAAAAA70104}
+row 6 | {39,35,5,94,17,92,60,32} | {AAAAAAAAAAAAAAA35875,AAAAAAAAAAAAAAAA23657}
+row 7 | {12,51,88,64,8} | {AAAAAAAAAAAAAAAAAA12591,AAAAAAAAAAAAAAAAA50407,AAAAAAAAAAAA67946}
+row 8 | {60,84} | {AAAAAAA81898,AAAAAA1059,AAAAAAAAAAAA81511,AAAAA961,AAAAAAAAAAAAAAAA31334,AAAAA64741,AA6416,AAAAAAAAAAAAAAAAAA32918,AAAAAAAAAAAAAAAAA50407}
+row 9 | {56,52,35,27,80,44,81,22} | {AAAAAAAAAAAAAAA73034,AAAAAAAAAAAAA7929,AAAAAAA66161,AA88409,39557,A27153,AAAAAAAA9523,AAAAAAAAAAA99000}
+row 10 | {71,5,45} | {AAAAAAAAAAA21658,AAAAAAAAAAAA21089,AAA54451,AAAAAAAAAAAAAAAAAA54141,AAAAAAAAAAAAAA28620,AAAAAAAAAAA21658,AAAAAAAAAAA74076,AAAAAAAAA27249}
+row 11 | {41,86,74,48,22,74,47,50} | {AAAAAAAA9523,AAAAAAAAAAAA37562,AAAAAAAAAAAAAAAA14047,AAAAAAAAAAA46154,AAAA41702,AAAAAAAAAAAAAAAAA764,AAAAA62737,39557}
+... 93 more lines, 8d517ebe5c5b5c28
+ready I
+> 179 SELECT * FROM array_op_test WHERE i && '{}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 180 SELECT * FROM array_op_test WHERE i <@ '{}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+row 101 | {} | {}
+done SELECT 1
+ready I
+> 181 SELECT * FROM array_op_test WHERE i = '{NULL}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+row 102 | {NULL} | {NULL}
+done SELECT 1
+ready I
+> 182 SELECT * FROM array_op_test WHERE i @> '{NULL}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 183 SELECT * FROM array_op_test WHERE i && '{NULL}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 184 SELECT * FROM array_op_test WHERE i <@ '{NULL}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+row 101 | {} | {}
+done SELECT 1
+ready I
+> 185 SELECT * FROM array_op_test WHERE t @> '{AAAAAAAA72908}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+row 22 | {11,6,56,62,53,30} | {AAAAAAAA72908}
+row 45 | {99,45} | {AAAAAAAA72908,AAAAAAAAAAAAAAAAAAA17075,AA88409,AAAAAAAAAAAAAAAAAA36842,AAAAAAA48038,AAAAAAAAAAAAAA10611}
+row 72 | {22,1,16,78,20,91,83} | {47735,AAAAAAA56483,AAAAAAAAAAAAA93788,AA42406,AAAAAAAAAAAAA73084,AAAAAAAA72908,AAAAAAAAAAAAAAAAAA61286,AAAAA66674,AAAAAAAAAAAAAAAAA50407}
+row 79 | {45} | {AAAAAAAAAA646,AAAAAAAAAAAAAAAAAAA70415,AAAAAA43678,AAAAAAAA72908}
+done SELECT 4
+ready I
+> 186 SELECT * FROM array_op_test WHERE t && '{AAAAAAAA72908}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+row 22 | {11,6,56,62,53,30} | {AAAAAAAA72908}
+row 45 | {99,45} | {AAAAAAAA72908,AAAAAAAAAAAAAAAAAAA17075,AA88409,AAAAAAAAAAAAAAAAAA36842,AAAAAAA48038,AAAAAAAAAAAAAA10611}
+row 72 | {22,1,16,78,20,91,83} | {47735,AAAAAAA56483,AAAAAAAAAAAAA93788,AA42406,AAAAAAAAAAAAA73084,AAAAAAAA72908,AAAAAAAAAAAAAAAAAA61286,AAAAA66674,AAAAAAAAAAAAAAAAA50407}
+row 79 | {45} | {AAAAAAAAAA646,AAAAAAAAAAAAAAAAAAA70415,AAAAAA43678,AAAAAAAA72908}
+done SELECT 4
+ready I
+> 187 SELECT * FROM array_op_test WHERE t @> '{AAAAAAAAAA646}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+row 15 | {17,14,16,63,67} | {AA6416,AAAAAAAAAA646,AAAAA95309}
+row 79 | {45} | {AAAAAAAAAA646,AAAAAAAAAAAAAAAAAAA70415,AAAAAA43678,AAAAAAAA72908}
+row 96 | {23,97,43} | {AAAAAAAAAA646,A87088}
+done SELECT 3
+ready I
+> 188 SELECT * FROM array_op_test WHERE t && '{AAAAAAAAAA646}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+row 15 | {17,14,16,63,67} | {AA6416,AAAAAAAAAA646,AAAAA95309}
+row 79 | {45} | {AAAAAAAAAA646,AAAAAAAAAAAAAAAAAAA70415,AAAAAA43678,AAAAAAAA72908}
+row 96 | {23,97,43} | {AAAAAAAAAA646,A87088}
+done SELECT 3
+ready I
+> 189 SELECT * FROM array_op_test WHERE t @> '{AAAAAAAA72908,AAAAAAAAAA646}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+row 79 | {45} | {AAAAAAAAAA646,AAAAAAAAAAAAAAAAAAA70415,AAAAAA43678,AAAAAAAA72908}
+done SELECT 1
+ready I
+> 190 SELECT * FROM array_op_test WHERE t && '{AAAAAAAA72908,AAAAAAAAAA646}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+row 15 | {17,14,16,63,67} | {AA6416,AAAAAAAAAA646,AAAAA95309}
+row 22 | {11,6,56,62,53,30} | {AAAAAAAA72908}
+row 45 | {99,45} | {AAAAAAAA72908,AAAAAAAAAAAAAAAAAAA17075,AA88409,AAAAAAAAAAAAAAAAAA36842,AAAAAAA48038,AAAAAAAAAAAAAA10611}
+row 72 | {22,1,16,78,20,91,83} | {47735,AAAAAAA56483,AAAAAAAAAAAAA93788,AA42406,AAAAAAAAAAAAA73084,AAAAAAAA72908,AAAAAAAAAAAAAAAAAA61286,AAAAA66674,AAAAAAAAAAAAAAAAA50407}
+row 79 | {45} | {AAAAAAAAAA646,AAAAAAAAAAAAAAAAAAA70415,AAAAAA43678,AAAAAAAA72908}
+row 96 | {23,97,43} | {AAAAAAAAAA646,A87088}
+done SELECT 6
+ready I
+> 191 SELECT * FROM array_op_test WHERE t <@ '{AAAAAAAA72908,AAAAAAAAAAAAAAAAAAA17075,AA88409,AAAAAAAAAAAAAAAAAA36842,AAAAAAA48038,AAAAAAAAAAAAAA10611}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+row 22 | {11,6,56,62,53,30} | {AAAAAAAA72908}
+row 45 | {99,45} | {AAAAAAAA72908,AAAAAAAAAAAAAAAAAAA17075,AA88409,AAAAAAAAAAAAAAAAAA36842,AAAAAAA48038,AAAAAAAAAAAAAA10611}
+row 101 | {} | {}
+done SELECT 3
+ready I
+> 192 SELECT * FROM array_op_test WHERE t = '{}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+row 101 | {} | {}
+done SELECT 1
+ready I
+> 193 SELECT * FROM array_op_test WHERE t @> '{}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+row 1 | {92,75,71,52,64,83} | {AAAAAAAA44066,AAAAAA1059,AAAAAAAAAAA176,AAAAAAA48038}
+row 2 | {3,6} | {AAAAAA98232,AAAAAAAA79710,AAAAAAAAAAAAAAAAA69675,AAAAAAAAAAAAAAAA55798,AAAAAAAAA12793}
+row 3 | {37,64,95,43,3,41,13,30,11,43} | {AAAAAAAAAA48845,AAAAA75968,AAAAA95309,AAA54451,AAAAAAAAAA22292,AAAAAAA99836,A96617,AA17009,AAAAAAAAAAAAAA95246}
+row 4 | {71,39,99,55,33,75,45} | {AAAAAAAAA53663,AAAAAAAAAAAAAAA67062,AAAAAAAAAA64777,AAA99043,AAAAAAAAAAAAAAAAAAA91804,39557}
+row 5 | {50,42,77,50,4} | {AAAAAAAAAAAAAAAAA26540,AAAAAAA79710,AAAAAAAAAAAAAAAAAAA1205,AAAAAAAAAAA176,AAAAA95309,AAAAAAAAAAA46154,AAAAAA66777,AAAAAAAAA27249,AAAAAAAAAA64777,AAAAAAAAAAAAAAAAAAA70104}
+row 6 | {39,35,5,94,17,92,60,32} | {AAAAAAAAAAAAAAA35875,AAAAAAAAAAAAAAAA23657}
+row 7 | {12,51,88,64,8} | {AAAAAAAAAAAAAAAAAA12591,AAAAAAAAAAAAAAAAA50407,AAAAAAAAAAAA67946}
+row 8 | {60,84} | {AAAAAAA81898,AAAAAA1059,AAAAAAAAAAAA81511,AAAAA961,AAAAAAAAAAAAAAAA31334,AAAAA64741,AA6416,AAAAAAAAAAAAAAAAAA32918,AAAAAAAAAAAAAAAAA50407}
+row 9 | {56,52,35,27,80,44,81,22} | {AAAAAAAAAAAAAAA73034,AAAAAAAAAAAAA7929,AAAAAAA66161,AA88409,39557,A27153,AAAAAAAA9523,AAAAAAAAAAA99000}
+row 10 | {71,5,45} | {AAAAAAAAAAA21658,AAAAAAAAAAAA21089,AAA54451,AAAAAAAAAAAAAAAAAA54141,AAAAAAAAAAAAAA28620,AAAAAAAAAAA21658,AAAAAAAAAAA74076,AAAAAAAAA27249}
+row 11 | {41,86,74,48,22,74,47,50} | {AAAAAAAA9523,AAAAAAAAAAAA37562,AAAAAAAAAAAAAAAA14047,AAAAAAAAAAA46154,AAAA41702,AAAAAAAAAAAAAAAAA764,AAAAA62737,39557}
+... 93 more lines, 8d517ebe5c5b5c28
+ready I
+> 194 SELECT * FROM array_op_test WHERE t && '{}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 195 SELECT * FROM array_op_test WHERE t <@ '{}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+row 101 | {} | {}
+done SELECT 1
+ready I
+> 196 SELECT ARRAY[1,2,3]::text[]::int[]::float8[] AS "{1,2,3}"
+columns {1,2,3}:1022:-1:-1:0
+row {1,2,3}
+done SELECT 1
+ready I
+> 197 SELECT pg_typeof(ARRAY[1,2,3]::text[]::int[]::float8[]) AS "double precision[]"
+columns double precision[]:2206:4:-1:0
+row double precision[]
+done SELECT 1
+ready I
+> 198 SELECT ARRAY[['a','bc'],['def','hijk']]::text[]::varchar[] AS "{{a,bc},{def,hijk}}"
+columns {{a,bc},{def,hijk}}:1015:-1:-1:0
+row {{a,bc},{def,hijk}}
+done SELECT 1
+ready I
+> 199 SELECT pg_typeof(ARRAY[['a','bc'],['def','hijk']]::text[]::varchar[]) AS "character varying[]"
+columns character varying[]:2206:4:-1:0
+row character varying[]
+done SELECT 1
+ready I
+> 200 SELECT CAST(ARRAY[[[[[['a','bb','ccc']]]]]] as text[]) as "{{{{{{a,bb,ccc}}}}}}"
+columns {{{{{{a,bb,ccc}}}}}}:1009:-1:-1:0
+row {{{{{{a,bb,ccc}}}}}}
+done SELECT 1
+ready I
+> 201 SELECT NULL::text[]::int[] AS "NULL"
+columns NULL:1007:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 202 select 33 = any ('{1,2,3}')
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 203 select 33 = any ('{1,2,33}')
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 204 select 33 = all ('{1,2,33}')
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 205 select 33 >= all ('{1,2,33}')
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 206 select null::int >= all ('{1,2,33}')
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 207 select null::int >= all ('{}')
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 208 select null::int >= any ('{}')
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 209 select 33.4 = any (array[1,2,3])
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 210 select 33.4 > all (array[1,2,3])
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 211 select 33 * any ('{1,2,3}')
+error | S ERROR | C 42809 | M op ANY/ALL (array) requires operator to yield boolean | P 11
+ready I
+> 212 select 33 * any (44)
+error | S ERROR | C 42809 | M op ANY/ALL (array) requires array on right side | P 11
+ready I
+> 213 select 33 = any (null::int[])
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 214 select null::int = any ('{1,2,3}')
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 215 select 33 = any ('{1,null,3}')
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 216 select 33 = any ('{1,null,33}')
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 217 select 33 = all (null::int[])
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 218 select null::int = all ('{1,2,3}')
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 219 select 33 = all ('{1,null,3}')
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 220 select 33 = all ('{33,null,33}')
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 221 SELECT -1 != ALL(ARRAY(SELECT NULLIF(g.i, 900) FROM generate_series(1,1000) g(i)))
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 222 create temp table arr_tbl (f1 int[] unique)
+done CREATE TABLE
+ready I
+> 223 insert into arr_tbl values ('{1,2,3}')
+done INSERT 0 1
+ready I
+> 224 insert into arr_tbl values ('{1,2}')
+done INSERT 0 1
+ready I
+> 225 insert into arr_tbl values ('{1,2,3}')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "arr_tbl_f1_key" | D Key (f1)=({1,2,3}) already exists. | s pg_temp_59 | t arr_tbl | n arr_tbl_f1_key
+ready I
+> 226 insert into arr_tbl values ('{2,3,4}')
+done INSERT 0 1
+ready I
+> 227 insert into arr_tbl values ('{1,5,3}')
+done INSERT 0 1
+ready I
+> 228 insert into arr_tbl values ('{1,2,10}')
+done INSERT 0 1
+ready I
+> 229 set enable_seqscan to off
+done SET
+ready I
+> 230 set enable_bitmapscan to off
+done SET
+ready I
+> 231 select * from arr_tbl where f1 > '{1,2,3}' and f1 <= '{1,5,3}'
+columns f1:1007:-1:-1:0
+row {1,2,10}
+row {1,5,3}
+done SELECT 2
+ready I
+> 232 select * from arr_tbl where f1 >= '{1,2,3}' and f1 < '{1,5,3}'
+columns f1:1007:-1:-1:0
+row {1,2,10}
+row {1,2,3}
+done SELECT 2
+ready I
+> 233 create temp table arr_pk_tbl (pk int4 primary key, f1 int[])
+done CREATE TABLE
+ready I
+> 234 insert into arr_pk_tbl values (1, '{1,2,3}')
+done INSERT 0 1
+ready I
+> 235 insert into arr_pk_tbl values (1, '{3,4,5}') on conflict (pk)
+columns pk:23:4:-1:0 f1:1007:-1:-1:0
+row 1 | {3,2,5}
+done INSERT 0 1
+ready I
+> 236 insert into arr_pk_tbl(pk, f1[1:2]) values (1, '{6,7,8}') on conflict (pk)
+columns pk:23:4:-1:0 f1:1007:-1:-1:0
+row 1 | {6,7,NULL}
+done INSERT 0 1
+ready I
+> 237 reset enable_seqscan
+done RESET
+ready I
+> 238 reset enable_bitmapscan
+done RESET
+ready I
+> 239 insert into arr_pk_tbl values(10, '[-2147483648:-2147483647]={1,2}')
+done INSERT 0 1
+ready I
+> 240 update arr_pk_tbl set f1[2147483647] = 42 where pk = 10
+error | S ERROR | C 54000 | M array size exceeds the maximum allowed (134217727)
+ready I
+> 241 update arr_pk_tbl set f1[2147483646:2147483647] = array[4,2] where pk = 10
+error | S ERROR | C 54000 | M array size exceeds the maximum allowed (134217727)
+ready I
+> 242 insert into arr_pk_tbl(pk, f1[0:2147483647]) values (2, '{}')
+error | S ERROR | C 54000 | M array size exceeds the maximum allowed (134217727)
+ready I
+> 243 insert into arr_pk_tbl(pk, f1[-2147483648:2147483647]) values (2, '{}')
+error | S ERROR | C 54000 | M array size exceeds the maximum allowed (134217727)
+ready I
+> 244 do $$ declare a int[];
+error | S ERROR | C 54000 | M array size exceeds the maximum allowed (134217727) | W PL/pgSQL function inline_code_block line 4 at assignment
+ready I
+> 245 select 'foo' like any (array['%a', '%o'])
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 246 select 'foo' like any (array['%a', '%b'])
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 247 select 'foo' like all (array['f%', '%o'])
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 248 select 'foo' like all (array['f%', '%b'])
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 249 select 'foo' not like any (array['%a', '%b'])
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 250 select 'foo' not like all (array['%a', '%o'])
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 251 select 'foo' ilike any (array['%A', '%O'])
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 252 select 'foo' ilike all (array['F%', '%O'])
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 253 select '{{1,{2}},{2,3}}'::text[]
+error | S ERROR | C 22P02 | M malformed array literal: "{{1,{2}},{2,3}}" | D Multidimensional arrays must have sub-arrays with matching dimensions. | P 8
+ready I
+> 254 select E'{{1,2},\\{2,3}}'::text[]
+error | S ERROR | C 22P02 | M malformed array literal: "{{1,2},\{2,3}}" | D Multidimensional arrays must have sub-arrays with matching dimensions. | P 8
+ready I
+> 255 select '{"a"b}'::text[]
+error | S ERROR | C 22P02 | M malformed array literal: "{"a"b}" | D Incorrectly quoted array element. | P 8
+ready I
+> 256 select '{a"b"}'::text[]
+error | S ERROR | C 22P02 | M malformed array literal: "{a"b"}" | D Incorrectly quoted array element. | P 8
+ready I
+> 257 select '{"a""b"}'::text[]
+error | S ERROR | C 22P02 | M malformed array literal: "{"a""b"}" | D Incorrectly quoted array element. | P 8
+ready I
+> 258 select '{{"1 2" x},{3}}'::text[]
+error | S ERROR | C 22P02 | M malformed array literal: "{{"1 2" x},{3}}" | D Incorrectly quoted array element. | P 8
+ready I
+> 259 select '{{"1 2"} x,{3}}'::text[]
+error | S ERROR | C 22P02 | M malformed array literal: "{{"1 2"} x,{3}}" | D Unexpected array element. | P 8
+ready I
+> 260 select '{}}'::text[]
+error | S ERROR | C 22P02 | M malformed array literal: "{}}" | D Junk after closing right brace. | P 8
+ready I
+> 261 select '{ }}'::text[]
+error | S ERROR | C 22P02 | M malformed array literal: "{ }}" | D Junk after closing right brace. | P 8
+ready I
+> 262 select '}{'::text[]
+error | S ERROR | C 22P02 | M malformed array literal: "}{" | D Array value must start with "{" or dimension information. | P 8
+ready I
+> 263 select '{foo{}}'::text[]
+error | S ERROR | C 22P02 | M malformed array literal: "{foo{}}" | D Unexpected "{" character. | P 8
+ready I
+> 264 select '{"foo"{}}'::text[]
+error | S ERROR | C 22P02 | M malformed array literal: "{"foo"{}}" | D Unexpected "{" character. | P 8
+ready I
+> 265 select '{foo,,bar}'::text[]
+error | S ERROR | C 22P02 | M malformed array literal: "{foo,,bar}" | D Unexpected "," character. | P 8
+ready I
+> 266 select '{{1},{{2}}}'::text[]
+error | S ERROR | C 22P02 | M malformed array literal: "{{1},{{2}}}" | D Multidimensional arrays must have sub-arrays with matching dimensions. | P 8
+ready I
+> 267 select '{{{1}},{2}}'::text[]
+error | S ERROR | C 22P02 | M malformed array literal: "{{{1}},{2}}" | D Multidimensional arrays must have sub-arrays with matching dimensions. | P 8
+ready I
+> 268 select '{{},{{}}}'::text[]
+error | S ERROR | C 22P02 | M malformed array literal: "{{},{{}}}" | D Multidimensional arrays must have sub-arrays with matching dimensions. | P 8
+ready I
+> 269 select '{{{}},{}}'::text[]
+error | S ERROR | C 22P02 | M malformed array literal: "{{{}},{}}" | D Multidimensional arrays must have sub-arrays with matching dimensions. | P 8
+ready I
+> 270 select '{{1},{}}'::text[]
+error | S ERROR | C 22P02 | M malformed array literal: "{{1},{}}" | D Multidimensional arrays must have sub-arrays with matching dimensions. | P 8
+ready I
+> 271 select '{{},{1}}'::text[]
+error | S ERROR | C 22P02 | M malformed array literal: "{{},{1}}" | D Multidimensional arrays must have sub-arrays with matching dimensions. | P 8
+ready I
+> 272 select '[1:0]={}'::int[]
+error | S ERROR | C 2202E | M upper bound cannot be less than lower bound | P 8
+ready I
+> 273 select '[2147483646:2147483647]={1,2}'::int[]
+error | S ERROR | C 54000 | M array upper bound is too large: 2147483647 | P 8
+ready I
+> 274 select '[1:-1]={}'::int[]
+error | S ERROR | C 2202E | M upper bound cannot be less than lower bound | P 8
+ready I
+> 275 select '[2]={1}'::int[]
+error | S ERROR | C 22P02 | M malformed array literal: "[2]={1}" | D Specified array dimensions do not match array contents. | P 8
+ready I
+> 276 select '[1:]={1}'::int[]
+error | S ERROR | C 22P02 | M malformed array literal: "[1:]={1}" | D Missing array dimension value. | P 8
+ready I
+> 277 select '[:1]={1}'::int[]
+error | S ERROR | C 22P02 | M malformed array literal: "[:1]={1}" | D "[" must introduce explicitly-specified array dimensions. | P 8
+ready I
+> 278 select array[]
+error | S ERROR | C 42P18 | M cannot determine type of empty array | H Explicitly cast to the desired type, for example ARRAY[]::integer[]. | P 8
+ready I
+> 279 select '{{1,},{1},}'::text[]
+error | S ERROR | C 22P02 | M malformed array literal: "{{1,},{1},}" | D Unexpected "}" character. | P 8
+ready I
+> 280 select '{{1,},{1}}'::text[]
+error | S ERROR | C 22P02 | M malformed array literal: "{{1,},{1}}" | D Unexpected "}" character. | P 8
+ready I
+> 281 select '{{1,}}'::text[]
+error | S ERROR | C 22P02 | M malformed array literal: "{{1,}}" | D Unexpected "}" character. | P 8
+ready I
+> 282 select '{1,}'::text[]
+error | S ERROR | C 22P02 | M malformed array literal: "{1,}" | D Unexpected "}" character. | P 8
+ready I
+> 283 select '[21474836488:21474836489]={1,2}'::int[]
+error | S ERROR | C 54000 | M array bound is out of integer range | P 8
+ready I
+> 284 select '[-2147483649:-2147483648]={1,2}'::int[]
+error | S ERROR | C 54000 | M array bound is out of integer range | P 8
+ready I
+> 285 select '{}'::text[]
+columns text:1009:-1:-1:0
+row {}
+done SELECT 1
+ready I
+> 286 select '{{},{}}'::text[]
+columns text:1009:-1:-1:0
+row {}
+done SELECT 1
+ready I
+> 287 select '{{{1,2,3,4},{2,3,4,5}},{{3,4,5,6},{4,5,6,7}}}'::text[]
+columns text:1009:-1:-1:0
+row {{{1,2,3,4},{2,3,4,5}},{{3,4,5,6},{4,5,6,7}}}
+done SELECT 1
+ready I
+> 288 select '{null,n\ull,"null"}'::text[]
+columns text:1009:-1:-1:0
+row {NULL,"null","null"}
+done SELECT 1
+ready I
+> 289 select '{ ab\c , "ab\"c" }'::text[]
+columns text:1009:-1:-1:0
+row {abc,"ab\"c"}
+done SELECT 1
+ready I
+> 290 select '{0 second  ,0 second}'::interval[]
+columns interval:1187:-1:-1:0
+row {00:00:00,00:00:00}
+done SELECT 1
+ready I
+> 291 select '{ { "," } , { 3 } }'::text[]
+columns text:1009:-1:-1:0
+row {{","},{3}}
+done SELECT 1
+ready I
+> 292 select '  {   {  "  0 second  "   ,  0 second  }   }'::text[]
+columns text:1009:-1:-1:0
+row {{"  0 second  ","0 second"}}
+done SELECT 1
+ready I
+> 293 select '{
+columns interval:1187:-1:-1:0
+row {00:00:00,01:42:20}
+done SELECT 1
+ready I
+> 294 select array[]::text[]
+columns array:1009:-1:-1:0
+row {}
+done SELECT 1
+ready I
+> 295 select '[2]={1,7}'::int[]
+columns int4:1007:-1:-1:0
+row {1,7}
+done SELECT 1
+ready I
+> 296 select '[0:1]={1.1,2.2}'::float8[]
+columns float8:1022:-1:-1:0
+row [0:1]={1.1,2.2}
+done SELECT 1
+ready I
+> 297 select '[2147483646:2147483646]={1}'::int[]
+columns int4:1007:-1:-1:0
+row [2147483646:2147483646]={1}
+done SELECT 1
+ready I
+> 298 select '[-2147483648:-2147483647]={1,2}'::int[]
+columns int4:1007:-1:-1:0
+row [-2147483648:-2147483647]={1,2}
+done SELECT 1
+ready I
+> 299 select array[]::oidvector
+columns array:30:-1:-1:0
+error | S ERROR | C 42804 | M array is not a valid oidvector
+ready I
+> 300 select array[]::int2vector
+columns array:22:-1:-1:0
+error | S ERROR | C 42804 | M array is not a valid int2vector
+ready I
+> 301 CREATE TEMP TABLE arraggtest ( f1 INT[], f2 TEXT[][], f3 FLOAT[])
+done CREATE TABLE
+ready I
+> 302 INSERT INTO arraggtest (f1, f2, f3) VALUES
+done INSERT 0 1
+ready I
+> 303 INSERT INTO arraggtest (f1, f2, f3) VALUES
+done INSERT 0 1
+ready I
+> 304 SELECT max(f1), min(f1), max(f2), min(f2), max(f3), min(f3) FROM arraggtest
+columns max:1007:-1:-1:0 min:1007:-1:-1:0 max:1009:-1:-1:0 min:1009:-1:-1:0 max:1022:-1:-1:0 min:1022:-1:-1:0
+row {1,2,3,4} | {1,2,3} | {{grey,red},{grey,blue}} | {{grey,red},{blue,blue}} | {1.6,0} | {1.6}
+done SELECT 1
+ready I
+> 305 INSERT INTO arraggtest (f1, f2, f3) VALUES
+done INSERT 0 1
+ready I
+> 306 SELECT max(f1), min(f1), max(f2), min(f2), max(f3), min(f3) FROM arraggtest
+columns max:1007:-1:-1:0 min:1007:-1:-1:0 max:1009:-1:-1:0 min:1009:-1:-1:0 max:1022:-1:-1:0 min:1022:-1:-1:0
+row {3,3,2,4,5,6} | {1,2,3} | {{white,yellow},{pink,orange}} | {{grey,red},{blue,blue}} | {2.1,3.3,1.8,1.7,1.6} | {1.6}
+done SELECT 1
+ready I
+> 307 INSERT INTO arraggtest (f1, f2, f3) VALUES
+done INSERT 0 1
+ready I
+> 308 SELECT max(f1), min(f1), max(f2), min(f2), max(f3), min(f3) FROM arraggtest
+columns max:1007:-1:-1:0 min:1007:-1:-1:0 max:1009:-1:-1:0 min:1009:-1:-1:0 max:1022:-1:-1:0 min:1022:-1:-1:0
+row {3,3,2,4,5,6} | {1,2,3} | {{white,yellow},{pink,orange}} | {{black,red},{green,orange}} | {2.1,3.3,1.8,1.7,1.6} | {1.6}
+done SELECT 1
+ready I
+> 309 INSERT INTO arraggtest (f1, f2, f3) VALUES
+done INSERT 0 1
+ready I
+> 310 SELECT max(f1), min(f1), max(f2), min(f2), max(f3), min(f3) FROM arraggtest
+columns max:1007:-1:-1:0 min:1007:-1:-1:0 max:1009:-1:-1:0 min:1009:-1:-1:0 max:1022:-1:-1:0 min:1022:-1:-1:0
+row {4,2,6,7,8,1} | {1,2,3} | {{white,yellow},{pink,orange}} | {{black,red},{green,orange}} | {2.1,3.3,1.8,1.7,1.6} | {1.6}
+done SELECT 1
+ready I
+> 311 INSERT INTO arraggtest (f1, f2, f3) VALUES
+done INSERT 0 1
+ready I
+> 312 SELECT max(f1), min(f1), max(f2), min(f2), max(f3), min(f3) FROM arraggtest
+columns max:1007:-1:-1:0 min:1007:-1:-1:0 max:1009:-1:-1:0 min:1009:-1:-1:0 max:1022:-1:-1:0 min:1022:-1:-1:0
+row {4,2,6,7,8,1} | {} | {{white,yellow},{pink,orange}} | {{black,red},{green,orange}} | {2.1,3.3,1.8,1.7,1.6} | {1.6}
+done SELECT 1
+ready I
+> 313 create type comptype as (f1 int, f2 text)
+done CREATE TYPE
+ready I
+> 314 create table comptable (c1 comptype, c2 comptype[])
+done CREATE TABLE
+ready I
+> 315 insert into comptable
+done INSERT 0 1
+ready I
+> 316 create type _comptype as enum('fooey')
+done CREATE TYPE
+ready I
+> 317 select * from comptable
+columns c1:16905:-1:-1:0 c2:16904:-1:-1:0
+row (1,foo) | {"(2,bar)","(3,baz)"}
+done SELECT 1
+ready I
+> 318 select c2[2].f2 from comptable
+columns f2:25:-1:-1:0
+row baz
+done SELECT 1
+ready I
+> 319 drop type _comptype
+done DROP TYPE
+ready I
+> 320 drop table comptable
+done DROP TABLE
+ready I
+> 321 drop type comptype
+done DROP TYPE
+ready I
+> 322 create or replace function unnest1(anyarray)
+done CREATE FUNCTION
+ready I
+> 323 create or replace function unnest2(anyarray)
+done CREATE FUNCTION
+ready I
+> 324 select * from unnest1(array[1,2,3])
+columns unnest1:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> 325 select * from unnest2(array[[1,2,3],[4,5,6]])
+columns unnest2:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+row 6
+done SELECT 6
+ready I
+> 326 drop function unnest1(anyarray)
+done DROP FUNCTION
+ready I
+> 327 drop function unnest2(anyarray)
+done DROP FUNCTION
+ready I
+> 328 select array_fill(null::integer, array[3,3],array[2,2])
+columns array_fill:1007:-1:-1:0
+row [2:4][2:4]={{NULL,NULL,NULL},{NULL,NULL,NULL},{NULL,NULL,NULL}}
+done SELECT 1
+ready I
+> 329 select array_fill(null::integer, array[3,3])
+columns array_fill:1007:-1:-1:0
+row {{NULL,NULL,NULL},{NULL,NULL,NULL},{NULL,NULL,NULL}}
+done SELECT 1
+ready I
+> 330 select array_fill(null::text, array[3,3],array[2,2])
+columns array_fill:1009:-1:-1:0
+row [2:4][2:4]={{NULL,NULL,NULL},{NULL,NULL,NULL},{NULL,NULL,NULL}}
+done SELECT 1
+ready I
+> 331 select array_fill(null::text, array[3,3])
+columns array_fill:1009:-1:-1:0
+row {{NULL,NULL,NULL},{NULL,NULL,NULL},{NULL,NULL,NULL}}
+done SELECT 1
+ready I
+> 332 select array_fill(7, array[3,3],array[2,2])
+columns array_fill:1007:-1:-1:0
+row [2:4][2:4]={{7,7,7},{7,7,7},{7,7,7}}
+done SELECT 1
+ready I
+> 333 select array_fill(7, array[3,3])
+columns array_fill:1007:-1:-1:0
+row {{7,7,7},{7,7,7},{7,7,7}}
+done SELECT 1
+ready I
+> 334 select array_fill('juhu'::text, array[3,3],array[2,2])
+columns array_fill:1009:-1:-1:0
+row [2:4][2:4]={{juhu,juhu,juhu},{juhu,juhu,juhu},{juhu,juhu,juhu}}
+done SELECT 1
+ready I
+> 335 select array_fill('juhu'::text, array[3,3])
+columns array_fill:1009:-1:-1:0
+row {{juhu,juhu,juhu},{juhu,juhu,juhu},{juhu,juhu,juhu}}
+done SELECT 1
+ready I
+> 336 select a, a = '{}' as is_eq, array_dims(a)
+columns a:1007:-1:-1:0 is_eq:16:1:-1:0 array_dims:25:-1:-1:0
+row {} | t | null
+done SELECT 1
+ready I
+> 337 select a, a = '{}' as is_eq, array_dims(a)
+columns a:1007:-1:-1:0 is_eq:16:1:-1:0 array_dims:25:-1:-1:0
+row {} | t | null
+done SELECT 1
+ready I
+> 338 select a, a = '{}' as is_eq, array_dims(a)
+columns a:1007:-1:-1:0 is_eq:16:1:-1:0 array_dims:25:-1:-1:0
+row {} | t | null
+done SELECT 1
+ready I
+> 339 select array_fill(1, null, array[2,2])
+error | S ERROR | C 22004 | M dimension array or low bound array cannot be null
+ready I
+> 340 select array_fill(1, array[2,2], null)
+error | S ERROR | C 22004 | M dimension array or low bound array cannot be null
+ready I
+> 341 select array_fill(1, array[2,2], '{}')
+error | S ERROR | C 2202E | M wrong number of array subscripts | D Low bound array has different size than dimensions array.
+ready I
+> 342 select array_fill(1, array[3,3], array[1,1,1])
+error | S ERROR | C 2202E | M wrong number of array subscripts | D Low bound array has different size than dimensions array.
+ready I
+> 343 select array_fill(1, array[1,2,null])
+error | S ERROR | C 22004 | M dimension values cannot be null
+ready I
+> 344 select array_fill(1, array[[1,2],[3,4]])
+error | S ERROR | C 2202E | M wrong number of array subscripts | D Dimension array must be one dimensional.
+ready I
+> 345 select string_to_array('1|2|3', '|')
+columns string_to_array:1009:-1:-1:0
+row {1,2,3}
+done SELECT 1
+ready I
+> 346 select string_to_array('1|2|3|', '|')
+columns string_to_array:1009:-1:-1:0
+row {1,2,3,""}
+done SELECT 1
+ready I
+> 347 select string_to_array('1||2|3||', '||')
+columns string_to_array:1009:-1:-1:0
+row {1,2|3,""}
+done SELECT 1
+ready I
+> 348 select string_to_array('1|2|3', '')
+columns string_to_array:1009:-1:-1:0
+row {1|2|3}
+done SELECT 1
+ready I
+> 349 select string_to_array('', '|')
+columns string_to_array:1009:-1:-1:0
+row {}
+done SELECT 1
+ready I
+> 350 select string_to_array('1|2|3', NULL)
+columns string_to_array:1009:-1:-1:0
+row {1,|,2,|,3}
+done SELECT 1
+ready I
+> 351 select string_to_array(NULL, '|') IS NULL
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 352 select string_to_array('abc', '')
+columns string_to_array:1009:-1:-1:0
+row {abc}
+done SELECT 1
+ready I
+> 353 select string_to_array('abc', '', 'abc')
+columns string_to_array:1009:-1:-1:0
+row {NULL}
+done SELECT 1
+ready I
+> 354 select string_to_array('abc', ',')
+columns string_to_array:1009:-1:-1:0
+row {abc}
+done SELECT 1
+ready I
+> 355 select string_to_array('abc', ',', 'abc')
+columns string_to_array:1009:-1:-1:0
+row {NULL}
+done SELECT 1
+ready I
+> 356 select string_to_array('1,2,3,4,,6', ',')
+columns string_to_array:1009:-1:-1:0
+row {1,2,3,4,"",6}
+done SELECT 1
+ready I
+> 357 select string_to_array('1,2,3,4,,6', ',', '')
+columns string_to_array:1009:-1:-1:0
+row {1,2,3,4,NULL,6}
+done SELECT 1
+ready I
+> 358 select string_to_array('1,2,3,4,*,6', ',', '*')
+columns string_to_array:1009:-1:-1:0
+row {1,2,3,4,NULL,6}
+done SELECT 1
+ready I
+> 359 select v, v is null as "is null" from string_to_table('1|2|3', '|') g(v)
+columns v:25:-1:-1:0 is null:16:1:-1:0
+row 1 | f
+row 2 | f
+row 3 | f
+done SELECT 3
+ready I
+> 360 select v, v is null as "is null" from string_to_table('1|2|3|', '|') g(v)
+columns v:25:-1:-1:0 is null:16:1:-1:0
+row  | f
+row 1 | f
+row 2 | f
+row 3 | f
+done SELECT 4
+ready I
+> 361 select v, v is null as "is null" from string_to_table('1||2|3||', '||') g(v)
+columns v:25:-1:-1:0 is null:16:1:-1:0
+row  | f
+row 1 | f
+row 2|3 | f
+done SELECT 3
+ready I
+> 362 select v, v is null as "is null" from string_to_table('1|2|3', '') g(v)
+columns v:25:-1:-1:0 is null:16:1:-1:0
+row 1|2|3 | f
+done SELECT 1
+ready I
+> 363 select v, v is null as "is null" from string_to_table('', '|') g(v)
+columns v:25:-1:-1:0 is null:16:1:-1:0
+done SELECT 0
+ready I
+> 364 select v, v is null as "is null" from string_to_table('1|2|3', NULL) g(v)
+columns v:25:-1:-1:0 is null:16:1:-1:0
+row 1 | f
+row 2 | f
+row 3 | f
+row | | f
+row | | f
+done SELECT 5
+ready I
+> 365 select v, v is null as "is null" from string_to_table(NULL, '|') g(v)
+columns v:25:-1:-1:0 is null:16:1:-1:0
+done SELECT 0
+ready I
+> 366 select v, v is null as "is null" from string_to_table('abc', '') g(v)
+columns v:25:-1:-1:0 is null:16:1:-1:0
+row abc | f
+done SELECT 1
+ready I
+> 367 select v, v is null as "is null" from string_to_table('abc', '', 'abc') g(v)
+columns v:25:-1:-1:0 is null:16:1:-1:0
+row null | t
+done SELECT 1
+ready I
+> 368 select v, v is null as "is null" from string_to_table('abc', ',') g(v)
+columns v:25:-1:-1:0 is null:16:1:-1:0
+row abc | f
+done SELECT 1
+ready I
+> 369 select v, v is null as "is null" from string_to_table('abc', ',', 'abc') g(v)
+columns v:25:-1:-1:0 is null:16:1:-1:0
+row null | t
+done SELECT 1
+ready I
+> 370 select v, v is null as "is null" from string_to_table('1,2,3,4,,6', ',') g(v)
+columns v:25:-1:-1:0 is null:16:1:-1:0
+row  | f
+row 1 | f
+row 2 | f
+row 3 | f
+row 4 | f
+row 6 | f
+done SELECT 6
+ready I
+> 371 select v, v is null as "is null" from string_to_table('1,2,3,4,,6', ',', '') g(v)
+columns v:25:-1:-1:0 is null:16:1:-1:0
+row 1 | f
+row 2 | f
+row 3 | f
+row 4 | f
+row 6 | f
+row null | t
+done SELECT 6
+ready I
+> 372 select v, v is null as "is null" from string_to_table('1,2,3,4,*,6', ',', '*') g(v)
+columns v:25:-1:-1:0 is null:16:1:-1:0
+row 1 | f
+row 2 | f
+row 3 | f
+row 4 | f
+row 6 | f
+row null | t
+done SELECT 6
+ready I
+> 373 select array_to_string(NULL::int4[], ',') IS NULL
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 374 select array_to_string('{}'::int4[], ',')
+columns array_to_string:25:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 375 select array_to_string(array[1,2,3,4,NULL,6], ',')
+columns array_to_string:25:-1:-1:0
+row 1,2,3,4,6
+done SELECT 1
+ready I
+> 376 select array_to_string(array[1,2,3,4,NULL,6], ',', '*')
+columns array_to_string:25:-1:-1:0
+row 1,2,3,4,*,6
+done SELECT 1
+ready I
+> 377 select array_to_string(array[1,2,3,4,NULL,6], NULL)
+columns array_to_string:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 378 select array_to_string(array[1,2,3,4,NULL,6], ',', NULL)
+columns array_to_string:25:-1:-1:0
+row 1,2,3,4,6
+done SELECT 1
+ready I
+> 379 select array_to_string(string_to_array('1|2|3', '|'), '|')
+columns array_to_string:25:-1:-1:0
+row 1|2|3
+done SELECT 1
+ready I
+> 380 select array_length(array[1,2,3], 1)
+columns array_length:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> 381 select array_length(array[[1,2,3], [4,5,6]], 0)
+columns array_length:23:4:-1:0
+row null
+done SELECT 1
+ready I
+> 382 select array_length(array[[1,2,3], [4,5,6]], 1)
+columns array_length:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> 383 select array_length(array[[1,2,3], [4,5,6]], 2)
+columns array_length:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> 384 select array_length(array[[1,2,3], [4,5,6]], 3)
+columns array_length:23:4:-1:0
+row null
+done SELECT 1
+ready I
+> 385 select cardinality(NULL::int[])
+columns cardinality:23:4:-1:0
+row null
+done SELECT 1
+ready I
+> 386 select cardinality('{}'::int[])
+columns cardinality:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 387 select cardinality(array[1,2,3])
+columns cardinality:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> 388 select cardinality('[2:4]={5,6,7}'::int[])
+columns cardinality:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> 389 select cardinality('{{1,2}}'::int[])
+columns cardinality:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> 390 select cardinality('{{1,2},{3,4},{5,6}}'::int[])
+columns cardinality:23:4:-1:0
+row 6
+done SELECT 1
+ready I
+> 391 select cardinality('{{{1,9},{5,6}},{{2,3},{3,4}}}'::int[])
+columns cardinality:23:4:-1:0
+row 8
+done SELECT 1
+ready I
+> 392 select array_agg(unique1) from (select unique1 from tenk1 where unique1 < 15 order by unique1) ss
+columns array_agg:1007:-1:-1:0
+row {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14}
+done SELECT 1
+ready I
+> 393 select array_agg(ten) from (select ten from tenk1 where unique1 < 15 order by unique1) ss
+columns array_agg:1007:-1:-1:0
+row {0,1,2,3,4,5,6,7,8,9,0,1,2,3,4}
+done SELECT 1
+ready I
+> 394 select array_agg(nullif(ten, 4)) from (select ten from tenk1 where unique1 < 15 order by unique1) ss
+columns array_agg:1007:-1:-1:0
+row {0,1,2,3,NULL,5,6,7,8,9,0,1,2,3,NULL}
+done SELECT 1
+ready I
+> 395 select array_agg(unique1) from tenk1 where unique1 < -15
+columns array_agg:1007:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 396 select array_agg(ar)
+columns array_agg:1007:-1:-1:0
+row {{1,2},{3,4}}
+done SELECT 1
+ready I
+> 397 select array_agg(distinct ar order by ar desc)
+columns array_agg:1007:-1:-1:0
+row {{5},{4},{3},{2},{1},{0}}
+done SELECT 1
+ready I
+> 398 select array_agg(ar)
+columns array_agg:1007:-1:-1:0
+row {{{1,2,0},{2,3,1}}}
+done SELECT 1
+ready I
+> 399 select array_agg(array[i+1.2, i+1.3, i+1.4]) from generate_series(1,3) g(i)
+columns array_agg:1231:-1:-1:0
+row {{2.2,2.3,2.4},{3.2,3.3,3.4},{4.2,4.3,4.4}}
+done SELECT 1
+ready I
+> 400 select array_agg(array['Hello', i::text]) from generate_series(9,11) g(i)
+columns array_agg:1009:-1:-1:0
+row {{Hello,9},{Hello,10},{Hello,11}}
+done SELECT 1
+ready I
+> 401 select array_agg(array[i, nullif(i, 3), i+1]) from generate_series(1,4) g(i)
+columns array_agg:1007:-1:-1:0
+row {{1,1,2},{2,2,3},{3,NULL,4},{4,4,5}}
+done SELECT 1
+ready I
+> 402 select array_agg('{}'::int[]) from generate_series(1,2)
+columns array_agg:1007:-1:-1:0
+error | S ERROR | C 2202E | M cannot accumulate empty arrays
+ready I
+> 403 select array_agg(null::int[]) from generate_series(1,2)
+columns array_agg:1007:-1:-1:0
+error | S ERROR | C 22004 | M cannot accumulate null arrays
+ready I
+> 404 select array_agg(ar)
+columns array_agg:1007:-1:-1:0
+error | S ERROR | C 2202E | M cannot accumulate arrays of different dimensionality
+ready I
+> 405 select unnest(array[1,2,3])
+columns unnest:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> 406 select * from unnest(array[1,2,3])
+columns unnest:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> 407 select unnest(array[1,2,3,4.5]::float8[])
+columns unnest:701:8:-1:0
+row 1
+row 2
+row 3
+row 4.5
+done SELECT 4
+ready I
+> 408 select unnest(array[1,2,3,4.5]::numeric[])
+columns unnest:1700:-1:-1:0
+row 1
+row 2
+row 3
+row 4.5
+done SELECT 4
+ready I
+> 409 select unnest(array[1,2,3,null,4,null,null,5,6])
+columns unnest:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+row 6
+row null
+row null
+row null
+done SELECT 9
+ready I
+> 410 select unnest(array[1,2,3,null,4,null,null,5,6]::text[])
+columns unnest:25:-1:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+row 6
+row null
+row null
+row null
+done SELECT 9
+ready I
+> 411 select abs(unnest(array[1,2,null,-3]))
+columns abs:23:4:-1:0
+row 1
+row 2
+row 3
+row null
+done SELECT 4
+ready I
+> 412 select array_remove(array[1,2,2,3], 2)
+columns array_remove:1007:-1:-1:0
+row {1,3}
+done SELECT 1
+ready I
+> 413 select array_remove(array[1,2,2,3], 5)
+columns array_remove:1007:-1:-1:0
+row {1,2,2,3}
+done SELECT 1
+ready I
+> 414 select array_remove(array[1,NULL,NULL,3], NULL)
+columns array_remove:1007:-1:-1:0
+row {1,3}
+done SELECT 1
+ready I
+> 415 select array_remove(array['A','CC','D','C','RR'], 'RR')
+columns array_remove:1009:-1:-1:0
+row {A,CC,D,C}
+done SELECT 1
+ready I
+> 416 select array_remove(array[1.0, 2.1, 3.3], 1)
+columns array_remove:1231:-1:-1:0
+row {2.1,3.3}
+done SELECT 1
+ready I
+> 417 select array_remove('{{1,2,2},{1,4,3}}', 2)
+error | S ERROR | C 0A000 | M removing elements from multidimensional arrays is not supported
+ready I
+> 418 select array_remove(array['X','X','X'], 'X') = '{}'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 419 select array_replace(array[1,2,5,4],5,3)
+columns array_replace:1007:-1:-1:0
+row {1,2,3,4}
+done SELECT 1
+ready I
+> 420 select array_replace(array[1,2,5,4],5,NULL)
+columns array_replace:1007:-1:-1:0
+row {1,2,NULL,4}
+done SELECT 1
+ready I
+> 421 select array_replace(array[1,2,NULL,4,NULL],NULL,5)
+columns array_replace:1007:-1:-1:0
+row {1,2,5,4,5}
+done SELECT 1
+ready I
+> 422 select array_replace(array['A','B','DD','B'],'B','CC')
+columns array_replace:1009:-1:-1:0
+row {A,CC,DD,CC}
+done SELECT 1
+ready I
+> 423 select array_replace(array[1,NULL,3],NULL,NULL)
+columns array_replace:1007:-1:-1:0
+row {1,NULL,3}
+done SELECT 1
+ready I
+> 424 select array_replace(array['AB',NULL,'CDE'],NULL,'12')
+columns array_replace:1009:-1:-1:0
+row {AB,12,CDE}
+done SELECT 1
+ready I
+> 425 select array(select array[i,i/2] from generate_series(1,5) i)
+columns array:1007:-1:-1:0
+row {{1,0},{2,1},{3,1},{4,2},{5,2}}
+done SELECT 1
+ready I
+> 426 select array(select array['Hello', i::text] from generate_series(9,11) i)
+columns array:1009:-1:-1:0
+row {{Hello,9},{Hello,10},{Hello,11}}
+done SELECT 1
+ready I
+> 427 select pg_typeof(array(select '11 22 33'::int2vector from generate_series(1,5)))
+columns pg_typeof:2206:4:-1:0
+row int2vector[]
+done SELECT 1
+ready I
+> 428 select array(select '11 22 33'::int2vector from generate_series(1,5))
+columns array:1006:-1:-1:0
+row {"11 22 33","11 22 33","11 22 33","11 22 33","11 22 33"}
+done SELECT 1
+ready I
+> 429 select unnest(array(select '11 22 33'::int2vector from generate_series(1,5)))
+columns unnest:22:-1:-1:0
+row 11 22 33
+row 11 22 33
+row 11 22 33
+row 11 22 33
+row 11 22 33
+done SELECT 5
+ready I
+> 430 select pg_typeof(array(select '11 22 33'::oidvector from generate_series(1,5)))
+columns pg_typeof:2206:4:-1:0
+row oidvector[]
+done SELECT 1
+ready I
+> 431 select array(select '11 22 33'::oidvector from generate_series(1,5))
+columns array:1013:-1:-1:0
+row {"11 22 33","11 22 33","11 22 33","11 22 33","11 22 33"}
+done SELECT 1
+ready I
+> 432 select unnest(array(select '11 22 33'::oidvector from generate_series(1,5)))
+columns unnest:30:-1:-1:0
+row 11 22 33
+row 11 22 33
+row 11 22 33
+row 11 22 33
+row 11 22 33
+done SELECT 5
+ready I
+> 433 select pg_typeof(array['11 22 33'::int2vector])
+columns pg_typeof:2206:4:-1:0
+row int2vector[]
+done SELECT 1
+ready I
+> 434 select array['11 22 33'::int2vector]
+columns array:1006:-1:-1:0
+row {"11 22 33"}
+done SELECT 1
+ready I
+> 435 select pg_typeof(unnest(array['11 22 33'::int2vector]))
+columns pg_typeof:2206:4:-1:0
+row int2vector
+done SELECT 1
+ready I
+> 436 select unnest(array['11 22 33'::int2vector])
+columns unnest:22:-1:-1:0
+row 11 22 33
+done SELECT 1
+ready I
+> 437 select pg_typeof(unnest('11 22 33'::int2vector))
+columns pg_typeof:2206:4:-1:0
+row smallint
+row smallint
+row smallint
+done SELECT 3
+ready I
+> 438 select unnest('11 22 33'::int2vector)
+columns unnest:21:2:-1:0
+row 11
+row 22
+row 33
+done SELECT 3
+ready I
+> 439 select pg_typeof(array['11 22 33'::oidvector])
+columns pg_typeof:2206:4:-1:0
+row oidvector[]
+done SELECT 1
+ready I
+> 440 select array['11 22 33'::oidvector]
+columns array:1013:-1:-1:0
+row {"11 22 33"}
+done SELECT 1
+ready I
+> 441 select pg_typeof(unnest(array['11 22 33'::oidvector]))
+columns pg_typeof:2206:4:-1:0
+row oidvector
+done SELECT 1
+ready I
+> 442 select unnest(array['11 22 33'::oidvector])
+columns unnest:30:-1:-1:0
+row 11 22 33
+done SELECT 1
+ready I
+> 443 select pg_typeof(unnest('11 22 33'::oidvector))
+columns pg_typeof:2206:4:-1:0
+row oid
+row oid
+row oid
+done SELECT 3
+ready I
+> 444 select unnest('11 22 33'::oidvector)
+columns unnest:26:4:-1:0
+row 11
+row 22
+row 33
+done SELECT 3
+ready I
+> 445 create temp table t1 (f1 int8_tbl[])
+done CREATE TABLE
+ready I
+> 446 insert into t1 (f1[5].q1) values(42)
+done INSERT 0 1
+ready I
+> 447 select * from t1
+columns f1:16834:-1:-1:0
+row [5:5]={"(42,)"}
+done SELECT 1
+ready I
+> 448 update t1 set f1[5].q2 = 43
+done UPDATE 1
+ready I
+> 449 select * from t1
+columns f1:16834:-1:-1:0
+row [5:5]={"(42,43)"}
+done SELECT 1
+ready I
+> 450 create temp table src (f1 text)
+done CREATE TABLE
+ready I
+> 451 insert into src
+done INSERT 0 1
+ready I
+> 452 create type textandtext as (c1 text, c2 text)
+done CREATE TYPE
+ready I
+> 453 create temp table dest (f1 textandtext[])
+done CREATE TABLE
+ready I
+> 454 insert into dest select array[row(f1,f1)::textandtext] from src
+done INSERT 0 1
+ready I
+> 455 select length(fipshash((f1[1]).c2)) from dest
+error | S ERROR | C 42883 | M function fipshash(text) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 15
+ready I
+> 456 delete from src
+done DELETE 1
+ready I
+> 457 select length(fipshash((f1[1]).c2)) from dest
+error | S ERROR | C 42883 | M function fipshash(text) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 15
+ready I
+> 458 truncate table src
+done TRUNCATE TABLE
+ready I
+> 459 drop table src
+done DROP TABLE
+ready I
+> 460 select length(fipshash((f1[1]).c2)) from dest
+error | S ERROR | C 42883 | M function fipshash(text) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 15
+ready I
+> 461 drop table dest
+done DROP TABLE
+ready I
+> 462 drop type textandtext
+done DROP TYPE
+ready I
+> 463 SELECT
+columns op:1700:-1:-1:0 wb_n1:23:4:-1:0 wb_n2:23:4:-1:0 wb_n3:23:4:-1:0 wb_f1:23:4:-1:0 wb_f2:23:4:-1:0 wb_f3:23:4:-1:0
+row -0.0000000001 | 0 | 0 | 2 | 0 | 0 | 2
+row -5.2 | 0 | 0 | 1 | 0 | 0 | 1
+row 0.000000000001 | 0 | 1 | 2 | 0 | 1 | 2
+row 1 | 1 | 1 | 2 | 1 | 1 | 2
+row 1.99999999999999 | 1 | 1 | 2 | 1 | 1 | 2
+row 10 | 4 | 3 | 3 | 4 | 3 | 3
+row 10.0000000000001 | 4 | 3 | 3 | 4 | 3 | 3
+row 2 | 1 | 1 | 3 | 1 | 1 | 3
+row 2.00000000000001 | 1 | 1 | 3 | 1 | 1 | 3
+row 3 | 2 | 1 | 3 | 2 | 1 | 3
+row 4 | 2 | 1 | 3 | 2 | 1 | 3
+row 4.5 | 2 | 1 | 3 | 2 | 1 | 3
+row 5 | 3 | 1 | 3 | 3 | 1 | 3
+row 5.5 | 3 | 2 | 3 | 3 | 2 | 3
+row 6 | 3 | 2 | 3 | 3 | 2 | 3
+row 7 | 3 | 2 | 3 | 3 | 2 | 3
+row 8 | 3 | 2 | 3 | 3 | 2 | 3
+row 9 | 3 | 2 | 3 | 3 | 2 | 3
+row 9.99999999999999 | 3 | 3 | 3 | 3 | 3 | 3
+done SELECT 19
+ready I
+> 464 SELECT
+columns op:701:8:-1:0 wb:23:4:-1:0
+row -5.2 | 0
+row 4 | 2
+row 77 | 3
+row NaN | 5
+done SELECT 4
+ready I
+> 465 SELECT
+columns op:23:4:-1:0 wb_1:23:4:-1:0
+row 0 | 0
+row 1 | 1
+row 10 | 4
+row 11 | 4
+row 2 | 1
+row 3 | 2
+row 4 | 2
+row 5 | 3
+row 6 | 3
+row 7 | 3
+row 8 | 3
+row 9 | 3
+done SELECT 12
+ready I
+> 466 SELECT width_bucket(now(),
+columns width_bucket:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> 467 SELECT width_bucket(5, ARRAY[3])
+columns width_bucket:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 468 SELECT width_bucket(5, '{}')
+columns width_bucket:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 469 SELECT width_bucket('5'::text, ARRAY[3, 4]::integer[])
+error | S ERROR | C 42883 | M function width_bucket(text, integer[]) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> 470 SELECT width_bucket(5, ARRAY[3, 4, NULL])
+error | S ERROR | C 22004 | M thresholds array must not contain NULLs
+ready I
+> 471 SELECT width_bucket(5, ARRAY[ARRAY[1, 2], ARRAY[3, 4]])
+error | S ERROR | C 2202E | M thresholds must be one-dimensional array
+ready I
+> 472 SELECT arr, trim_array(arr, 2)
+columns arr:1016:-1:-1:0 trim_array:1016:-1:-1:0
+row [-15:-10]={1,2,3,4,5,6} | {1,2,3,4}
+row [10:16]={1,2,3,4,5,6,7} | {1,2,3,4,5}
+row {1,2,3,4,5,6} | {1,2,3,4}
+row {1,2} | {}
+row {{1,10},{2,20},{3,30},{4,40}} | {{1,10},{2,20}}
+done SELECT 5
+ready I
+> 473 SELECT trim_array(ARRAY[1, 2, 3], -1)
+error | S ERROR | C 2202E | M number of elements to trim must be between 0 and 3
+ready I
+> 474 SELECT trim_array(ARRAY[1, 2, 3], 10)
+error | S ERROR | C 2202E | M number of elements to trim must be between 0 and 3
+ready I
+> 475 SELECT trim_array(ARRAY[]::int[], 1)
+error | S ERROR | C 2202E | M number of elements to trim must be between 0 and 0
+ready I
+> 476 SELECT array_shuffle('{1,2,3,4,5,6}'::int[]) <@ '{1,2,3,4,5,6}'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 477 SELECT array_shuffle('{1,2,3,4,5,6}'::int[]) @> '{1,2,3,4,5,6}'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 478 SELECT array_dims(array_shuffle('[-1:2][2:3]={{1,2},{3,NULL},{5,6},{7,8}}'::int[]))
+columns array_dims:25:-1:-1:0
+row [-1:2][2:3]
+done SELECT 1
+ready I
+> 479 SELECT array_dims(array_shuffle('{{{1,2},{3,NULL}},{{5,6},{7,8}},{{9,10},{11,12}}}'::int[]))
+columns array_dims:25:-1:-1:0
+row [1:3][1:2][1:2]
+done SELECT 1
+ready I
+> 480 SELECT array_sample('{1,2,3,4,5,6}'::int[], 3) <@ '{1,2,3,4,5,6}'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 481 SELECT array_length(array_sample('{1,2,3,4,5,6}'::int[], 3), 1)
+columns array_length:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> 482 SELECT array_dims(array_sample('[-1:2][2:3]={{1,2},{3,NULL},{5,6},{7,8}}'::int[], 3))
+columns array_dims:25:-1:-1:0
+row [1:3][2:3]
+done SELECT 1
+ready I
+> 483 SELECT array_dims(array_sample('{{{1,2},{3,NULL}},{{5,6},{7,8}},{{9,10},{11,12}}}'::int[], 2))
+columns array_dims:25:-1:-1:0
+row [1:2][1:2][1:2]
+done SELECT 1
+ready I
+> 484 SELECT array_sample('{1,2,3,4,5,6}'::int[], -1)
+columns array_sample:1007:-1:-1:0
+error | S ERROR | C 22023 | M sample size must be between 0 and 6
+ready I
+> 485 SELECT array_sample('{1,2,3,4,5,6}'::int[], 7)
+columns array_sample:1007:-1:-1:0
+error | S ERROR | C 22023 | M sample size must be between 0 and 6
+ready I

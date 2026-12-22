@@ -80,7 +80,7 @@ impl Binder<'_> {
             | AExprKind::AexprNotBetweenSym => self.between(a, kind),
             AExprKind::AexprSimilar => Err(SqlError::unsupported("SIMILAR TO")),
             AExprKind::AexprOpAny | AExprKind::AexprOpAll => {
-                Err(SqlError::unsupported("ANY and ALL over arrays"))
+                self.any_all(a, &name, kind == AExprKind::AexprOpAll)
             }
             AExprKind::Undefined => Err(SqlError::new(SqlState::SYNTAX_ERROR, "bad expression")),
         }

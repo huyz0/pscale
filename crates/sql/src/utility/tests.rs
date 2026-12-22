@@ -177,7 +177,7 @@ fn what_is_not_supported_says_so() {
         "create table t (a int) with (autovacuum_enabled = off)",
         "create table t (like u)",
         "create table t (a serial)",
-        "create table t (a int[])",
+        "create table t (a json[])",
         "create table t (a json)",
         "create table t (a text collate \"C\")",
         "create table t (a text storage external)",

@@ -377,11 +377,82 @@ ready I
 why = '''each condition draws for a batch of rows before the next one does'''
 
 [[difference]]
-file = '''draws'''
-line = '''\sync'''
+file = '''arrays'''
+line = '''create table y1 (a int, i int default (coalesce(null::int[], array[7,8]))[2])'''
 ours = '''
-parsed
-error | S ERROR | C 0A000 | M a parameter of type void is not supported
+error | S ERROR | C 0A000 | M this DEFAULT expression is not supported
 ready I
 '''
-why = '''no value of type void is stored or sent'''
+why = '''a DEFAULT is kept as text, and the printer leaves out the parentheses that a CASE or COALESCE needs before a subscript'''
+
+[[difference]]
+file = '''arrays'''
+line = '''insert into y1 (a) values (1) returning i'''
+ours = '''
+error | S ERROR | C 42P01 | M relation "y1" does not exist | P 13
+ready I
+'''
+why = '''the table was refused above'''
+
+[[difference]]
+file = '''arrays'''
+line = '''create table y2 (a int, i int default (case when true then array[5,6] end)[1])'''
+ours = '''
+error | S ERROR | C 0A000 | M this DEFAULT expression is not supported
+ready I
+'''
+why = '''a DEFAULT is kept as text, and the printer leaves out the parentheses that a CASE or COALESCE needs before a subscript'''
+
+[[difference]]
+file = '''arrays'''
+line = '''insert into y2 (a) values (1) returning i'''
+ours = '''
+error | S ERROR | C 42P01 | M relation "y2" does not exist | P 13
+ready I
+'''
+why = '''the table was refused above'''
+
+[[difference]]
+file = '''arrays'''
+line = '''select '2024-01-01'::timestamp = any ('{5000000-01-01}'::date[])'''
+ours = '''
+error | S ERROR | C 22008 | M date out of range for timestamp
+ready I
+'''
+why = '''the elements are cast to the type of the comparison: a date past the last timestamp has no such value, and is refused rather than compared'''
+
+[[difference]]
+file = '''arrays'''
+line = '''create table z1 (a int, b bool default ((not true) is null))'''
+ours = '''
+error | S ERROR | C 0A000 | M this DEFAULT expression is not supported
+ready I
+'''
+why = '''a DEFAULT is kept as text, and the printer leaves out the parentheses that a NOT, AND or OR needs as an operand'''
+
+[[difference]]
+file = '''arrays'''
+line = '''create table z2 (a int, b bool default ((true or null) is null))'''
+ours = '''
+error | S ERROR | C 0A000 | M this DEFAULT expression is not supported
+ready I
+'''
+why = '''a DEFAULT is kept as text, and the printer leaves out the parentheses that a NOT, AND or OR needs as an operand'''
+
+[[difference]]
+file = '''arrays'''
+line = '''create table z3 (a int, b bool default ((not true) = any (array[true])))'''
+ours = '''
+error | S ERROR | C 0A000 | M this DEFAULT expression is not supported
+ready I
+'''
+why = '''a DEFAULT is kept as text, and the printer leaves out the parentheses that a NOT, AND or OR needs as an operand'''
+
+[[difference]]
+file = '''arrays'''
+line = '''insert into z1 (a) values (1) returning b'''
+ours = '''
+error | S ERROR | C 42P01 | M relation "z1" does not exist | P 13
+ready I
+'''
+why = '''the table was refused above'''

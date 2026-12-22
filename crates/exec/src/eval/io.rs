@@ -9,10 +9,13 @@ use std::borrow::Cow;
 use super::Val;
 use crate::batch::{Column, Sel, Values, offset};
 use crate::error::Result;
+use crate::func::kernel::write_rows;
+use crate::scalar::array::{Input, Printer};
 use crate::scalar::eval::Env;
 use crate::scalar::{
     bytes, datetime, format_interval, interval, interval_in, text, time, timestamptz,
 };
+use crate::types::array::ArrayRef;
 use crate::types::{SqlType, TimeTz, TypeKind};
 
 /// Whether [`from_text`] reads `kind` and [`to_text`] writes it.
@@ -23,6 +26,7 @@ pub(super) fn reads(kind: TypeKind) -> bool {
             kind,
             Date | Interval | Time | TimeTz | Timestamp | TimestampTz
         )
+        || kind.is_array()
 }
 
 /// A text column read as `to`; `None` for other casts.
@@ -66,6 +70,7 @@ pub(super) fn from_text(
             bytes::parse_uuid(&utf8(b)).map(u128::from_be_bytes)
         })?),
         TypeKind::Bytea => read_bytea(c, n, sel)?,
+        TypeKind::Array(_) => return arrays_in(c, to, n, sel, env),
         _ => return Ok(None),
     };
     Ok(Some(Val::Col(Cow::Owned(Column {
@@ -133,16 +138,58 @@ fn read_bytea(c: &Column, n: usize, sel: Sel<'_>) -> Result<Values> {
     Ok(Values::Bytes { offsets, data })
 }
 
-/// A column written as `text` in the session's output style; `None` for
+/// Array literals read as the type `to`; `None` if it gives its elements a
+/// length, which are read first and cut then.
+fn arrays_in(
+    c: &Column,
+    to: SqlType,
+    n: usize,
+    sel: Sel<'_>,
+    env: &Env<'_>,
+) -> Result<Option<Val<'static>>> {
+    let Some(element) = to.element().filter(|e| !e.has_length()) else {
+        return Ok(None);
+    };
+    let mut input = Input::new(element, env);
+    let (offsets, out) = write_rows(n, sel, env.budget, |i, out| {
+        if !c.is_valid(i) {
+            return Ok(());
+        }
+        let literal = c.values.bytes(i);
+        input.read(literal, out.spare(literal.len())?)
+    })?;
+    Ok(Some(out.column(to, offsets, c.validity.clone())))
+}
+
+/// Arrays written as `text`.
+fn arrays_out(c: &Column, n: usize, sel: Sel<'_>, env: &Env<'_>) -> Result<Val<'static>> {
+    let (mut text, mut printer) = (String::new(), Printer::new(env.budget));
+    let (offsets, out) = write_rows(n, sel, env.budget, |i, out| {
+        if !c.is_valid(i) {
+            return Ok(());
+        }
+        text.clear();
+        printer.print(&ArrayRef::of(c.values.bytes(i)), env.style, &mut text)?;
+        out.put(text.as_bytes())
+    })?;
+    Ok(out.column(SqlType::TEXT, offsets, c.validity.clone()))
+}
+
+/// A column written as `text` in the session's output style, every row of
+/// it but those of an array not in `sel`, which have no value; `None` for
 /// other casts.
 pub(super) fn to_text(
     c: &Column,
     to: SqlType,
     n: usize,
+    sel: Sel<'_>,
     env: &Env<'_>,
 ) -> Result<Option<Val<'static>>> {
     if to != SqlType::TEXT {
         return Ok(None);
+    }
+    if c.ty.kind.is_array() {
+        return arrays_out(c, n, sel, env).map(Some);
     }
     let style = env.style;
     let digits = style.float_digits;

@@ -9,7 +9,8 @@ use super::string::{chars, put};
 use super::{Entry, Run};
 use crate::error::{ExecError, Result, SqlState};
 use crate::scalar::eval::Env;
-use crate::scalar::{Style, ops};
+use crate::scalar::{Style, array, ops};
+use crate::types::array::ArrayRef;
 use crate::types::{Datum, SqlType, TypeKind};
 
 /// A function that writes a text, `stable` where it prints values of any
@@ -277,6 +278,10 @@ fn as_width(v: &Cell<'_>, style: &Style) -> Result<i32> {
         Cell::Null => return Ok(0),
         Cell::Other(Datum::Int4(n)) => return Ok(*n),
         Cell::Other(Datum::Int2(n)) => return Ok((*n).into()),
+        // No array is a number, whatever is behind its first elements.
+        Cell::Other(Datum::Array(b)) => {
+            array::output(&ArrayRef::of(b), style, 1 << 20, &mut text);
+        }
         Cell::Other(d) => ops::output(d, style, &mut text),
         Cell::Text(s) | Cell::Bpchar(s) => text.push_str(&String::from_utf8_lossy(s)),
     }

@@ -124,3 +124,29 @@ pub fn parse_bool(s: &str) -> Result<bool> {
 pub fn format_bool(v: bool) -> &'static str {
     if v { "t" } else { "f" }
 }
+
+/// `v` in decimal, as `int8out` writes it.
+#[inline]
+pub(crate) fn int_text(v: i64, buf: &mut [u8; 20]) -> &str {
+    let mut i = buf.len();
+    let mut m = v.unsigned_abs();
+    loop {
+        i -= 1;
+        buf[i] = b'0' + (m % 10) as u8;
+        m /= 10;
+        if m == 0 {
+            break;
+        }
+    }
+    if v < 0 {
+        i -= 1;
+        buf[i] = b'-';
+    }
+    std::str::from_utf8(&buf[i..]).unwrap_or_default()
+}
+
+/// Appends `v` in decimal.
+#[inline]
+pub(crate) fn push_int(out: &mut Vec<u8>, v: i64) {
+    out.extend_from_slice(int_text(v, &mut [0; 20]).as_bytes());
+}

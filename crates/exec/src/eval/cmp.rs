@@ -9,7 +9,7 @@ use crate::batch::{Column, Sel, Values};
 use crate::error::Result;
 use crate::expr::BinaryOp;
 use crate::scalar::{numeric, ops};
-use crate::types::{Datum, SqlType, bpchar_trim};
+use crate::types::{Datum, SqlType, array, bpchar_trim};
 
 /// `l op r` as a boolean operand.
 pub(super) fn compare(
@@ -161,6 +161,16 @@ fn bytes_op(op: BinaryOp, a: &[u8], b: &[u8]) -> bool {
     }
 }
 
+/// Two arrays of one type. A null row holds no bytes, and no array is so.
+fn array_op(op: BinaryOp, a: &[u8], b: &[u8]) -> bool {
+    match op {
+        _ if a.is_empty() || b.is_empty() => false,
+        BinaryOp::Eq => array::equal(a, b),
+        BinaryOp::Ne => !array::equal(a, b),
+        _ => ops::compare(op, array::compare(a, b)),
+    }
+}
+
 /// Monomorphised over the operator so each loop is a plain compare.
 macro_rules! per_op {
     ($op:expr, |$o:ident| $body:expr) => {
@@ -245,6 +255,9 @@ fn col_const(op: BinaryOp, c: &Column, d: &Datum, n: usize, sel: Sel<'_>) -> Res
         (Values::Bytes { .. }, Datum::Bytea(x)) => {
             sparse(n, sel, |i| bytes_op(o, c.values.bytes(i), x))
         }
+        (Values::Bytes { .. }, Datum::Array(x)) => {
+            sparse(n, sel, |i| array_op(o, c.values.bytes(i), x))
+        }
         (Values::Bytes { .. }, Datum::Bpchar(x)) => {
             let x = bpchar_trim(x.as_bytes());
             sparse(n, sel, |i| bytes_op(o, bpchar_trim(c.values.bytes(i)), x))
@@ -268,6 +281,11 @@ fn col_col(op: BinaryOp, a: &Column, b: &Column, n: usize, sel: Sel<'_>) -> Resu
         (Values::F64(x), Values::F64(y)) => dense2(x, y, n, |a, b| float_op(o, a, b)),
         (Values::Numeric(x), Values::Numeric(y)) => {
             sparse(n, sel, |i| ops::compare(o, numeric::cmp(x[i], y[i])))
+        }
+        (Values::Bytes { .. }, Values::Bytes { .. }) if a.ty.kind.is_array() => {
+            sparse(n, sel, |i| {
+                array_op(o, a.values.bytes(i), b.values.bytes(i))
+            })
         }
         (Values::Bytes { .. }, Values::Bytes { .. }) => sparse(n, sel, |i| {
             let (x, y) = (a.values.bytes(i), b.values.bytes(i));

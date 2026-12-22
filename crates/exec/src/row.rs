@@ -7,13 +7,15 @@
 //! `date` 4, `float4` and `oid` 4, `int8`, `timestamp` and `float8` 8, `uuid`
 //! its 16 bytes, `numeric` a 16-byte mantissa and a 2-byte scale, strings a
 //! `u32` length and the UTF-8 bytes (`char(n)` with its padding), `bytea` the
-//! same with any bytes.
+//! same with any bytes, an array the same with those of `types::array`.
 //! Decoding appends straight into column buffers: no value is built on the
 //! heap per row, and a short or malformed value is `XX001`, never a panic.
 
 use crate::batch::{Bitmap, Column, Values, offset, push_default};
 use crate::error::{ExecError, Result, SqlState};
-use crate::types::{Datum, Field, Interval, Numeric, TimeTz, TypeKind};
+use crate::types::array::ArrayRef;
+use crate::types::packed::{self, le};
+use crate::types::{Datum, Field, TypeKind};
 
 /// Appends the encoding of `row` (one value per field of `schema`); on an
 /// error `out` is left as it was.
@@ -43,44 +45,16 @@ fn encode_row(row: &[Datum], schema: &[Field], out: &mut Vec<u8>) -> Result<()> 
             out[start + i / 8] |= 1 << (i % 8);
             continue;
         }
-        match (schema[i].ty.kind, d) {
-            (TypeKind::Bool, Datum::Bool(b)) => out.push(u8::from(*b)),
-            (TypeKind::Int2, Datum::Int2(x)) => out.extend_from_slice(&x.to_le_bytes()),
-            (TypeKind::Int4, Datum::Int4(x)) | (TypeKind::Date, Datum::Date(x)) => {
-                out.extend_from_slice(&x.to_le_bytes())
-            }
-            (TypeKind::Int8, Datum::Int8(x))
-            | (TypeKind::Time, Datum::Time(x))
-            | (TypeKind::Timestamp, Datum::Timestamp(x))
-            | (TypeKind::TimestampTz, Datum::TimestampTz(x)) => {
-                out.extend_from_slice(&x.to_le_bytes());
-            }
-            (TypeKind::TimeTz, Datum::TimeTz(x)) => {
-                out.extend_from_slice(&x.micros.to_le_bytes());
-                out.extend_from_slice(&x.zone.to_le_bytes());
-            }
-            (TypeKind::Interval, Datum::Interval(x)) => {
-                out.extend_from_slice(&x.micros.to_le_bytes());
-                out.extend_from_slice(&x.days.to_le_bytes());
-                out.extend_from_slice(&x.months.to_le_bytes());
-            }
-            (TypeKind::Oid, Datum::Oid(x)) => out.extend_from_slice(&x.to_le_bytes()),
-            (TypeKind::Float4, Datum::Float4(x)) => out.extend_from_slice(&x.to_le_bytes()),
-            (TypeKind::Uuid, Datum::Uuid(x)) => out.extend_from_slice(x),
-            (TypeKind::Float8, Datum::Float8(x)) => out.extend_from_slice(&x.to_le_bytes()),
-            (TypeKind::Numeric, Datum::Numeric(x)) => {
-                out.extend_from_slice(&x.mantissa.to_le_bytes());
-                out.extend_from_slice(&x.scale.to_le_bytes());
-            }
-            (TypeKind::Text | TypeKind::Varchar | TypeKind::Void, Datum::Text(s))
-            | (TypeKind::Bpchar, Datum::Bpchar(s)) => push_bytes(out, s.as_bytes())?,
-            (TypeKind::Bytea, Datum::Bytea(b)) => push_bytes(out, b)?,
-            (k, d) => {
-                return Err(ExecError::new(
-                    SqlState::DatatypeMismatch,
-                    format!("{d:?} does not fit a column of type {}", k.name()),
-                ));
-            }
+        let ty = schema[i].ty;
+        if !d.fits(ty) || matches!(ty.kind, TypeKind::Json | TypeKind::Jsonb) {
+            return Err(ExecError::new(
+                SqlState::DatatypeMismatch,
+                format!("{d:?} does not fit a column of type {}", ty.kind.name()),
+            ));
+        }
+        match d.bytes() {
+            Some(b) => push_bytes(out, b)?,
+            None => packed::pack(d, out),
         }
     }
     Ok(())
@@ -158,6 +132,8 @@ enum Step {
     Bytes,
     /// Any bytes.
     Bytea,
+    /// An array of elements of this kind, checked.
+    Array(TypeKind),
 }
 
 /// Decodes row values of one table into its columns, planned once per
@@ -199,7 +175,7 @@ fn width(step: Step) -> Option<usize> {
         Step::TimeTz => 12,
         Step::Uuid | Step::Interval => 16,
         Step::Numeric => 18,
-        Step::SkipVar | Step::Bytes | Step::Bytea => return None,
+        Step::SkipVar | Step::Bytes | Step::Bytea | Step::Array(_) => return None,
     })
 }
 
@@ -210,43 +186,31 @@ impl Decoder {
             .iter()
             .zip(wanted)
             .map(|(f, &keep)| {
-                Ok(match (f.ty.kind, keep) {
-                    (TypeKind::Bool, false) => Step::Skip(1),
-                    (TypeKind::Int2, false) => Step::Skip(2),
-                    (TypeKind::Int4 | TypeKind::Date | TypeKind::Float4 | TypeKind::Oid, false) => {
-                        Step::Skip(4)
-                    }
-                    (TypeKind::Uuid | TypeKind::Interval, false) => Step::Skip(16),
-                    (TypeKind::TimeTz, false) => Step::Skip(12),
-                    (TypeKind::TimeTz, true) => Step::TimeTz,
-                    (TypeKind::Interval, true) => Step::Interval,
-                    (TypeKind::Float4, true) => Step::F32,
-                    (TypeKind::Oid, true) => Step::Oid,
-                    (TypeKind::Uuid, true) => Step::Uuid,
-                    (TypeKind::Bytea, true) => Step::Bytea,
-                    (TypeKind::Int8 | TypeKind::Float8 | TypeKind::Time, false) => Step::Skip(8),
-                    (TypeKind::Timestamp | TypeKind::TimestampTz, false) => Step::Skip(8),
-                    (TypeKind::Numeric, false) => Step::Skip(18),
-                    (
-                        TypeKind::Text
-                        | TypeKind::Varchar
-                        | TypeKind::Void
-                        | TypeKind::Bpchar
-                        | TypeKind::Bytea,
-                        false,
-                    ) => Step::SkipVar,
-                    (TypeKind::Bool, true) => Step::Bool,
-                    (TypeKind::Int2, true) => Step::I16,
-                    (TypeKind::Int4 | TypeKind::Date, true) => Step::I32,
-                    (TypeKind::Int8 | TypeKind::Time, true) => Step::I64,
-                    (TypeKind::Timestamp | TypeKind::TimestampTz, true) => Step::I64,
-                    (TypeKind::Float8, true) => Step::F64,
-                    (TypeKind::Numeric, true) => Step::Numeric,
-                    (
-                        TypeKind::Text | TypeKind::Varchar | TypeKind::Void | TypeKind::Bpchar,
-                        true,
-                    ) => Step::Bytes,
-                    (k, _) => return Err(ExecError::unsupported(format!("type {}", k.name()))),
+                let kind = f.ty.kind;
+                if !kind.is_executed() {
+                    return Err(ExecError::unsupported(format!("type {}", kind.name())));
+                }
+                if !keep {
+                    return Ok(packed::width(kind).map_or(Step::SkipVar, Step::Skip));
+                }
+                Ok(match kind {
+                    TypeKind::Bool => Step::Bool,
+                    TypeKind::Int2 => Step::I16,
+                    TypeKind::Int4 | TypeKind::Date => Step::I32,
+                    TypeKind::Int8
+                    | TypeKind::Time
+                    | TypeKind::Timestamp
+                    | TypeKind::TimestampTz => Step::I64,
+                    TypeKind::Float4 => Step::F32,
+                    TypeKind::Float8 => Step::F64,
+                    TypeKind::Oid => Step::Oid,
+                    TypeKind::Uuid => Step::Uuid,
+                    TypeKind::TimeTz => Step::TimeTz,
+                    TypeKind::Interval => Step::Interval,
+                    TypeKind::Numeric => Step::Numeric,
+                    TypeKind::Bytea => Step::Bytea,
+                    TypeKind::Array(_) => Step::Array(kind.element().unwrap_or(kind)),
+                    _ => Step::Bytes,
                 })
             })
             .collect::<Result<Vec<Step>>>()?;
@@ -387,6 +351,15 @@ impl Decoder {
                     data.extend_from_slice(r.take(len)?);
                     offsets.push(offset(data.len())?);
                 }
+                (Step::Array(element), Values::Bytes { offsets, data }) => {
+                    let len = r.len()?;
+                    let v = r.take(len)?;
+                    if ArrayRef::checked(v, element).is_none() {
+                        return Err(corrupt("a malformed array".into()));
+                    }
+                    data.extend_from_slice(v);
+                    offsets.push(offset(data.len())?);
+                }
                 (_, values) => match width(step) {
                     Some(w) => fixed(step, r.take(w)?, values)?,
                     None => return Err(corrupt("a column of another type".into())),
@@ -434,11 +407,6 @@ impl Decoder {
 /// the step's width) to `out`.
 #[inline(always)]
 fn fixed(step: Step, v: &[u8], out: &mut Values) -> Result<()> {
-    fn le<const N: usize>(v: &[u8]) -> [u8; N] {
-        let mut a = [0; N];
-        a.copy_from_slice(&v[..N]);
-        a
-    }
     match (step, out) {
         (Step::Bool, Values::Bool(out)) => {
             if v[0] > 1 {
@@ -454,18 +422,10 @@ fn fixed(step: Step, v: &[u8], out: &mut Values) -> Result<()> {
         (Step::Oid, Values::I64(out)) => out.push(i64::from(u32::from_le_bytes(le(v)))),
         (Step::Uuid, Values::U128(out)) => out.push(u128::from_be_bytes(le(v))),
         (Step::TimeTz, Values::U128(out)) => {
-            let (micros, zone) = (i64::from_le_bytes(le(v)), i32::from_le_bytes(le(&v[8..])));
-            out.push(TimeTz { micros, zone }.key());
+            out.push(packed::timetz(v).key());
         }
-        (Step::Interval, Values::Interval(out)) => out.push(Interval {
-            micros: i64::from_le_bytes(le(v)),
-            days: i32::from_le_bytes(le(&v[8..])),
-            months: i32::from_le_bytes(le(&v[12..])),
-        }),
-        (Step::Numeric, Values::Numeric(out)) => out.push(Numeric {
-            mantissa: i128::from_le_bytes(le(v)),
-            scale: u16::from_le_bytes(le(&v[16..])),
-        }),
+        (Step::Interval, Values::Interval(out)) => out.push(packed::interval(v)),
+        (Step::Numeric, Values::Numeric(out)) => out.push(packed::numeric(v)),
         _ => return Err(corrupt("a column of another type".into())),
     }
     Ok(())

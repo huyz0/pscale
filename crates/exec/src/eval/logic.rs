@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 
 use super::{Val, eval};
+use crate::arrays::ArrayOp;
 use crate::batch::{Batch, Bitmap, Column, Sel, Values};
 use crate::error::Result;
 use crate::expr::{Expr, UnaryOp};
@@ -91,6 +92,11 @@ pub(crate) fn raises(e: &Expr, env: &Env<'_>) -> bool {
             let escape_free = matches!(&**right, Expr::Literal { value: Datum::Text(p), .. } if !p.contains('\\'));
             !escape_free || raises(left, env)
         }
+        Expr::Array {
+            op: ArrayOp::Any { test, .. },
+            args,
+            ..
+        } if test.is_comparison() => args.iter().any(|a| raises(a, env)),
         Expr::And(args) | Expr::Or(args) => args.iter().any(|a| raises(a, env)),
         Expr::Unary { op, arg } if *op != UnaryOp::Neg => raises(arg, env),
         _ => true,

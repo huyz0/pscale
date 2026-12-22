@@ -12,6 +12,8 @@ pub use super::like::like;
 use super::{bytes, numeric, text, time, timestamptz};
 use crate::error::{ExecError, Result, SqlState};
 use crate::expr::BinaryOp;
+use crate::func::kernel::LONGEST;
+use crate::types::array::{self, ArrayRef};
 use crate::types::{Datum, Numeric, TypeKind, bpchar_trim, float8_cmp};
 
 /// `22003` with the message `int2pl` and friends raise.
@@ -162,6 +164,7 @@ pub fn cmp(a: &Datum, b: &Datum) -> Ordering {
         (Datum::Float8(x), Datum::Float8(y)) => float8_cmp(*x, *y),
         (Datum::Uuid(x), Datum::Uuid(y)) => x.cmp(y),
         (Datum::Bytea(x), Datum::Bytea(y)) => x.cmp(y),
+        (Datum::Array(x), Datum::Array(y)) => array::compare(x, y),
         (Datum::Bpchar(x), Datum::Bpchar(y)) => {
             bpchar_trim(x.as_bytes()).cmp(bpchar_trim(y.as_bytes()))
         }
@@ -278,6 +281,7 @@ pub fn output(d: &Datum, style: &Style, out: &mut String) {
         Datum::Time(x) => time::format_time(*x, out),
         Datum::TimeTz(x) => time::format_timetz(*x, out),
         Datum::Interval(x) => super::format_interval(*x, style.interval, out),
+        Datum::Array(b) => super::array::output(&ArrayRef::of(b), style, LONGEST, out),
     }
 }
 
