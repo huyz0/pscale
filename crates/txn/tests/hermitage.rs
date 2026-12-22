@@ -173,7 +173,13 @@ fn pmp_write_predicates() {
         let retried = h.lock(t2, b"2", LockMode::Update, WaitPolicy::Block);
         if iso == ReadCommitted {
             assert_eq!(retried, Ok(Step::Done(RowLock::Changed)));
-            let latest = h.e.read_latest(t2).unwrap().get(b"2").map(<[u8]>::to_vec);
+            let latest =
+                h.e.read_latest(t2)
+                    .unwrap()
+                    .get(b"2")
+                    .has()
+                    .unwrap()
+                    .map(<[u8]>::to_vec);
             assert_eq!(
                 latest.as_deref(),
                 Some(&b"30"[..]),

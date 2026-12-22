@@ -21,6 +21,10 @@ pub enum FoldError {
     Unclaimed,
     /// The bucket has a folder in this tenure already.
     Taken,
+    /// A read below what compactions keep: `40001`.
+    Stale,
+    /// The group's log refused a record.
+    Log,
 }
 
 impl std::fmt::Display for FoldError {
@@ -32,6 +36,8 @@ impl std::fmt::Display for FoldError {
             Self::Sst(e) => e.fmt(f),
             Self::Contended => f.write_str("the manifest changed on every try"),
             Self::Taken => f.write_str("a second folder of one bucket in one term"),
+            Self::Stale => f.write_str("the versions read were compacted away"),
+            Self::Log => f.write_str("the group's log refused the record"),
             Self::Unclaimed => f.write_str("a frozen part without its freeze record"),
         }
     }

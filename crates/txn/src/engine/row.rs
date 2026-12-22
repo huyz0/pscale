@@ -2,10 +2,11 @@
 //! became of a row since the statement's view.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::sync::Arc;
 
 use pscale_clock::Timestamp;
 
-use super::{Engine, View};
+use super::{Engine, Known, Memory, View};
 use crate::txn::Move;
 use crate::{Isolation, LockMode, Step, TxnError, TxnId};
 
@@ -79,25 +80,40 @@ impl Engine {
     /// for a transaction that only locked it, then answers from the newest version at every
     /// isolation level, as Postgres's unique check does. At SERIALIZABLE a dangerous structure
     /// fails with `40001` before the duplicate is reported.
+    ///
+    /// [`Memory::Below`]: nothing was done, and the newest version is in the files, if there is
+    /// one. The caller reads them and calls again with what they said, `known`, which counts
+    /// only while the files are the same.
     pub fn insert_unique(
         &mut self,
         id: TxnId,
         key: &[u8],
         value: &[u8],
-    ) -> Result<Step<Insert>, TxnError> {
+        known: Option<&Known>,
+    ) -> Result<Step<Memory<Insert>>, TxnError> {
         self.writable(id)?;
-        let own = self.txns[&id].writes.get(key).map(|v| v.is_some());
-        let live =
-            own.unwrap_or_else(|| self.memtable.latest(key).is_some_and(|v| v.value.is_some()));
         let written = self.pending.get(key);
         let contended = written.is_some_and(|ws| ws.iter().any(|w| *w != id));
+        let own = self.txns[&id].writes.get(key).map(|v| v.is_some());
+        let live = match own {
+            Some(own) => own,
+            // It waits below, and then looks again.
+            None if contended => false,
+            None => match self.data.latest(key) {
+                Memory::Has(v) => v.is_some_and(|v| v.value.is_some()),
+                Memory::Below(base) => match (known, &base.files) {
+                    (Some(k), Some(f)) if Arc::ptr_eq(&k.files, f) => k.live,
+                    _ => return Ok(Step::Done(Memory::Below(base))),
+                },
+            },
+        };
         if live && !contended {
             if self.is_serializable(id) {
                 self.snapshot(id)?;
                 self.conflict_in(id, key)?;
             }
             self.cancel_wait(id);
-            return Ok(Step::Done(Insert::Exists));
+            return Ok(Step::Done(Memory::Has(Insert::Exists)));
         }
         if let Some(blocker) = self.locks.row_blocker(key, id, LockMode::Update) {
             return Ok(self.wait_for(id, key, LockMode::Update, blocker));
@@ -107,14 +123,14 @@ impl Engine {
         self.stop_waiting(id, key, LockMode::Update);
         self.hold(id, key, LockMode::Update)?;
         self.put(id, key, Some(value))?;
-        Ok(Step::Done(Insert::Inserted))
+        Ok(Step::Done(Memory::Has(Insert::Inserted)))
     }
 
     /// Locks the row `view` saw under `key` where it is now. It walks the row's changes since
     /// the view one commit at a time: an update leaves it under its key, a changed primary key
     /// moves it ([`Engine::note_move`]), and a delete ends it even if the key is live again,
     /// as Postgres follows `t_ctid`. At REPEATABLE READ and SERIALIZABLE any change fails with
-    /// `40001`.
+    /// `40001`, and in a READ ONLY transaction the lock itself with `25006`.
     pub fn lock_current(
         &mut self,
         id: TxnId,
@@ -122,7 +138,7 @@ impl Engine {
         key: &[u8],
         mode: LockMode,
     ) -> Result<Step<Current>, TxnError> {
-        self.active(id)?;
+        self.writable(id)?;
         let mut at: Box<[u8]> = Box::from(key);
         let mut seen = view.ts;
         let mut changed = false;
@@ -132,7 +148,7 @@ impl Engine {
             // too, may have put another row under it once the one it looks for was gone. Only an
             // own write that the view sees kept every other from the key.
             let own = txn.writes.get_at(&at, view.mark).is_some();
-            let next = self.memtable.first_after(&at, seen).filter(|_| !own);
+            let next = self.data.first_after(&at, seen).filter(|_| !own);
             let Some(next) = next else {
                 if txn.writes.written_after(&at, view.mark) {
                     self.cancel_wait(id);
@@ -174,7 +190,7 @@ impl Engine {
     }
 
     fn is_deleted(&self, key: &[u8], ts: Timestamp) -> bool {
-        self.memtable.get(key, ts).is_none_or(|v| v.value.is_none())
+        self.data.held(key, ts).is_none_or(|v| v.value.is_none())
     }
 
     /// Tells the engine that an `UPDATE` of `id` gave the row under `old` the key `new`: it

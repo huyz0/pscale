@@ -39,7 +39,7 @@ fn a_record_the_node_refuses_fails_alone_with_40001() {
     let e = t.reps[l].engine().unwrap();
     let id = e.begin(BeginOptions::new(Isolation::Serializable));
     let v = e.read(id, &key(0)).unwrap().done().expect("no wait");
-    assert_eq!(v, Some(&[1u8][..]));
+    assert_eq!(v.has(), Some(Some(&[1u8][..])));
 }
 
 #[test]
@@ -160,7 +160,7 @@ fn a_follower_whose_key_is_revoked_parks_the_database_and_the_group_goes_on() {
         "the leader applied its plaintext"
     );
     assert_eq!(t.reps[f].parked(), &BTreeSet::from([DB]));
-    assert!(t.reps[f].memtable().latest(&key(0)).is_none(), "skipped");
+    assert!(t.reps[f].memory().latest(&key(0)).is_none(), "skipped");
     assert_eq!(t.hosts[f].parked.len(), 1, "forwarded to the runtime");
     // Another group's report is not this replica's.
     let o = (l + 2) % 3;

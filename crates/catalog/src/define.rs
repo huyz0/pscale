@@ -141,7 +141,7 @@ impl Database {
     }
 
     /// Finds a relation by name in the newest catalog and this transaction's own changes.
-    fn find(
+    async fn find(
         &self,
         txn: &Txn,
         name: &TableName,
@@ -150,7 +150,7 @@ impl Database {
         let given = name.schema.as_ref().map(std::slice::from_ref);
         for schema in given.unwrap_or(path) {
             let key = [text(schema), text(&name.name)];
-            if let Some(row) = RELATIONS.latest(txn, self.id(), &key)? {
+            if let Some(row) = RELATIONS.latest(txn, self.id(), &key).await? {
                 let mut c = Cursor::new(row);
                 for _ in 0..2 {
                     c.text()?;
@@ -176,7 +176,7 @@ impl Database {
         mode: LockMode,
     ) -> Result<Option<Relation>, Error> {
         loop {
-            let Some(found) = self.find(txn, name, path)? else {
+            let Some(found) = self.find(txn, name, path).await? else {
                 return Ok(None);
             };
             if !found.is_table {
@@ -184,7 +184,8 @@ impl Database {
             }
             self.lock_table(txn, found.id, mode).await?;
             if self
-                .find(txn, name, path)?
+                .find(txn, name, path)
+                .await?
                 .is_some_and(|r| r.id == found.id)
             {
                 return Ok(Some(found));
@@ -402,14 +403,14 @@ impl Database {
             columns,
             unique: c.unique,
         };
-        self.build(txn, &table, &index, style)?;
+        self.build(txn, &table, &index, style).await?;
         self.put_index(txn, found.id, &index, false)?;
         self.bump(txn)?;
         Ok(None)
     }
 
     /// Writes an entry for every row of `table`, whose lock keeps writers out.
-    fn build(
+    async fn build(
         &self,
         txn: &Txn,
         table: &Table,
@@ -442,7 +443,7 @@ impl Database {
             row_key(&mut own, self.id(), rows, &row)?;
             let alone = index_entry(&mut key, &mut value, self.id(), rows, index, &row, &own)?;
             // Nobody else writes under a new index's id.
-            if alone && txn.read_latest(&key, |v| v.is_some())? {
+            if alone && txn.wrote(&key)? {
                 return Err(Error::Violation(Box::new(Violation {
                     error: SqlError::new(
                         SqlState::UNIQUE_VIOLATION,
@@ -461,6 +462,7 @@ impl Database {
             txn.write(&key, Some(&value))?;
             Ok(ControlFlow::Continue(()))
         })
+        .await
     }
 }
 

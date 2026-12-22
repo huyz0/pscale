@@ -224,7 +224,7 @@ impl Host for Node {
         Ok(())
     }
 
-    fn show(&self, view: Option<Arc<View>>) {
+    fn show(&self, _: &Tenure, view: Option<Arc<View>>) {
         let s = &mut *self.state();
         if s.tenure.as_ref().is_some_and(|t| !t.is_over()) {
             s.view = view;

@@ -19,13 +19,16 @@ pub enum TxnError {
     LockNotAvailable,
     /// `54000`: the buffered write set passed `max_write_bytes`.
     WriteSetTooLarge,
+    /// `54000`: a key over 8 KiB or a value over 1 MiB.
+    RowTooLarge,
     /// `53200`: SIREAD state passed its budget.
     OutOfPredicateLocks,
-    /// `53200`: the node's data in memory is at `max_memory_bytes`; reads go on.
+    /// `53200`: the node's data in memory is at `max_memory_bytes`, or its committed part at
+    /// `memtable_max_bytes`; reads go on.
     OutOfMemory,
     /// `53000`: the group's log is at its uncommitted bound; retry later.
     LogBackpressure,
-    /// `25006`: a write in a `READ ONLY` transaction.
+    /// `25006`: a write or a row lock in a `READ ONLY` transaction.
     ReadOnlyTransaction,
     /// `25P02`: the transaction already failed; only a rollback is accepted.
     InFailedTransaction,
@@ -43,6 +46,7 @@ impl TxnError {
             TxnError::Deadlock => "40P01",
             TxnError::LockNotAvailable => "55P03",
             TxnError::WriteSetTooLarge => "54000",
+            TxnError::RowTooLarge => "54000",
             TxnError::OutOfPredicateLocks => "53200",
             TxnError::OutOfMemory => "53200",
             TxnError::LogBackpressure => "53000",
@@ -63,10 +67,11 @@ impl TxnError {
             TxnError::Deadlock => "deadlock detected",
             TxnError::LockNotAvailable => "could not obtain lock on row",
             TxnError::WriteSetTooLarge => "transaction write set exceeds max_write_bytes",
+            TxnError::RowTooLarge => "row is too big: maximum key size 8 kB, maximum size 1 MB",
             TxnError::OutOfPredicateLocks => "out of shared memory for predicate locks",
             TxnError::OutOfMemory => "out of memory for new data",
             TxnError::LogBackpressure => "the commit log is full; retry the transaction",
-            TxnError::ReadOnlyTransaction => "cannot execute a write in a read-only transaction",
+            TxnError::ReadOnlyTransaction => "cannot write or lock rows in a read-only transaction",
             TxnError::InFailedTransaction => {
                 "current transaction is aborted, commands ignored until end of transaction block"
             }

@@ -5,7 +5,6 @@
 //! [`Cursor::fill`] fetches for all that have, at once. A cursor starts with one block a chain
 //! and doubles, so a scan stopped early reads little.
 
-use std::cmp::Ordering;
 use std::sync::Arc;
 
 use bytes::Bytes;
@@ -269,12 +268,10 @@ impl Cursor {
         Ok(())
     }
 
+    /// No two sources hold one version of a key.
     fn less(&self, a: usize, b: usize) -> bool {
         let (x, y) = (&self.sources[a].cur, &self.sources[b].cur);
-        match cmp_entry(x.key(), x.ts(), y.key(), y.ts()) {
-            Ordering::Equal => a < b,
-            o => o.is_lt(),
-        }
+        cmp_entry(x.key(), x.ts(), y.key(), y.ts()).is_lt()
     }
 
     /// Finds the two smallest sources; false when one is dry.
@@ -306,10 +303,6 @@ impl Cursor {
         self.sources[t].step()?;
         match self.sources[t].state {
             State::On if self.second.is_none_or(|s| self.less(t, s)) => Ok(true),
-            State::Dry => {
-                self.top = None;
-                Ok(false)
-            }
             _ => Ok(self.rank()),
         }
     }

@@ -10,7 +10,7 @@ use pscale_clock::Timestamp;
 use pscale_txn::Isolation::{ReadCommitted, RepeatableRead, Serializable};
 use pscale_txn::LockMode::{KeyShare, Share, Update};
 use pscale_txn::WaitPolicy::Block;
-use pscale_txn::{BeginOptions, Commit, Engine, RowLock, Settings, Step, TxnError};
+use pscale_txn::{BeginOptions, Commit, Engine, Memory, RowLock, Settings, Step, TxnError};
 
 fn s(v: &str) -> Option<String> {
     Some(v.to_string())
@@ -303,7 +303,7 @@ fn scans_merge_own_writes_and_stop_where_the_visitor_breaks() {
         Bound::Excluded(&b"1"[..]),
         |_, _| ControlFlow::Continue(()),
     );
-    assert_eq!(step, Ok(Step::Done(())));
+    assert_eq!(step, Ok(Step::Done(Memory::Has(()))));
 }
 
 #[test]
@@ -449,7 +449,7 @@ fn a_new_leader_replays_the_log_and_commits_above_it() {
     }
     let last = records.last().unwrap().commit_ts;
     assert_eq!(
-        e.memtable().get(b"1", Timestamp::MAX).unwrap().value,
+        e.memory().get(b"1", Timestamp::MAX).unwrap().value,
         Some(&b"11"[..])
     );
     let t = e.begin(BeginOptions::new(ReadCommitted));

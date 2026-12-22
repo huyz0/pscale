@@ -1,4 +1,6 @@
-//! Rows copied out of the engine in one hold of the mutex.
+//! Rows copied out of the engine in one hold of the mutex, or out of it and the files.
+
+use crate::merge::Merge;
 
 /// How far a scan goes before it lets others in.
 const CHUNK_BYTES: usize = 64 << 10;
@@ -15,6 +17,8 @@ pub struct Chunk {
     /// The last key taken, when the range may hold more.
     resume: Vec<u8>,
     at: At,
+    /// The scan goes on over memory and files together.
+    pub(crate) merge: Option<Box<Merge>>,
 }
 
 /// Where the scan stands.
@@ -55,9 +59,16 @@ impl Chunk {
         self.at == At::Middle
     }
 
+    /// Gives up the files a scan holds open, for one that rests for long (a suspended portal):
+    /// it goes on after the last row all the same.
+    pub fn rest(&mut self) {
+        self.merge = None;
+    }
+
     /// Goes back to the start of a scan, keeping the buffers.
     pub fn restart(&mut self) {
         self.clear();
+        self.merge = None;
         self.at = At::Start;
     }
 
@@ -88,6 +99,9 @@ impl Chunk {
     /// Ends a fill: `full` if it stopped before the range's end.
     pub(crate) fn finish(&mut self, full: bool) {
         self.at = if full { At::Middle } else { At::End };
+        if !full {
+            self.merge = None;
+        }
         if full {
             let last = self.ends.len() - 1;
             let mut resume = std::mem::take(&mut self.resume);

@@ -29,7 +29,12 @@ impl Engine {
 
     /// Bytes of committed data, moved rows, and every transaction's writes and locks.
     pub fn memory_bytes(&self) -> usize {
-        self.memtable.bytes() + self.moved_bytes() + self.buffered
+        self.data.bytes() + self.moved_bytes() + self.buffered
+    }
+
+    /// Whether committed data is past `storage.memtable_max_bytes`, until folds free it.
+    pub(super) fn memory_is_full(&self) -> bool {
+        self.data.stored() && self.data.bytes() > self.settings.memtable_max_bytes
     }
 
     /// Takes `id` out of the open transactions, with what it was charged.

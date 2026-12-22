@@ -1,0 +1,200 @@
+//! Reads that memory does not answer: points and scans that go on in the files.
+
+use std::ops::Bound;
+use std::sync::Arc;
+
+use pscale_bucket::{At, Found, MergeScan, View as Files, is_gone};
+use pscale_fold::{FoldError, Replaced};
+use pscale_sst::KeyRange;
+use pscale_txn::{Base, Engine, Memory, Step, TxnError, TxnId, View};
+
+use crate::txn::{Txn, Waits};
+use crate::{Chunk, StoreError};
+
+/// A scan of memory and files, between two chunks of rows.
+#[derive(Debug)]
+pub(crate) struct Merge {
+    scan: MergeScan,
+    /// The memory part and the files were taken, and are not used up.
+    taken: bool,
+    files: Option<Arc<Files>>,
+    replaced: Replaced,
+}
+
+impl Merge {
+    fn new(range: KeyRange, view: View) -> Self {
+        Self {
+            scan: MergeScan::new(range, view.ts()),
+            taken: false,
+            files: None,
+            replaced: Replaced::default(),
+        }
+    }
+
+    /// Takes memory's part of the next chunk, and the files as of the same moment.
+    fn take(
+        &mut self,
+        e: &mut Engine,
+        id: TxnId,
+        view: View,
+    ) -> Result<Step<Memory<()>>, TxnError> {
+        let mut other = None;
+        let replaced = &self.replaced;
+        let r = self.scan.chunk(|range, rows| {
+            let step = e.scan_chunk(id, view, range, rows).map_err(Some)?;
+            if let Step::Done(Memory::Has(files)) = step {
+                return Ok(files.map(|f| replaced.current(f)));
+            }
+            other = Some(step.map(|m| m.map(|_| ())));
+            Err(None)
+        });
+        match r {
+            Ok(()) => {
+                self.taken = true;
+                self.files = self.scan.files().cloned();
+                Ok(Step::Done(Memory::Has(())))
+            }
+            Err(None) => Ok(other.expect("set above")),
+            Err(Some(e)) => Err(e),
+        }
+    }
+}
+
+/// `k` and what follows it: the first key after it.
+fn after(k: &[u8]) -> Vec<u8> {
+    [k, &[0]].concat()
+}
+
+fn range(start: Bound<&[u8]>, end: Bound<&[u8]>) -> KeyRange {
+    KeyRange {
+        start: match start {
+            Bound::Included(k) => k.to_vec(),
+            Bound::Excluded(k) => after(k),
+            Bound::Unbounded => Vec::new(),
+        },
+        end: match end {
+            Bound::Included(k) => Some(after(k)),
+            Bound::Excluded(k) => Some(k.to_vec()),
+            Bound::Unbounded => None,
+        },
+    }
+}
+
+impl Txn {
+    /// Retries `op` until memory answers or names the files to read on in, loading what the
+    /// leader does not know yet.
+    pub(crate) async fn ask<T>(
+        &self,
+        waits: Waits,
+        mut op: impl FnMut(&mut Engine, TxnId) -> Result<Step<Memory<T>>, TxnError>,
+    ) -> Result<Memory<T>, StoreError> {
+        loop {
+            match self.wait(waits, &mut op).await? {
+                Memory::Below(Base {
+                    bucket,
+                    files: None,
+                    ..
+                }) => {
+                    let loaded = self.store.load(bucket).await;
+                    self.checked(loaded)?;
+                }
+                answer => return Ok(answer),
+            }
+        }
+    }
+
+    /// What the files say of `key`.
+    pub(crate) async fn below(&self, base: &Base, key: &[u8]) -> Result<Option<Found>, StoreError> {
+        let files = base.files.as_ref().expect("asked until they are known");
+        let bucket = self.store.0.files.of(base.bucket);
+        let got = bucket.get(files, key, base.ts).await;
+        self.checked(got.map_err(|e| StoreError::from(&e)))
+    }
+
+    /// Fails the statement if a file failed it: the engine knows nothing of that.
+    fn checked<T>(&self, r: Result<T, StoreError>) -> Result<T, StoreError> {
+        if r.is_err() {
+            let _ = self.fail_statement();
+        }
+        r
+    }
+
+    /// The next rows of a scan whose range has files; `noted` for SSI to know of them.
+    pub(crate) async fn fill_merged(
+        &self,
+        view: View,
+        start: Bound<&[u8]>,
+        end: Bound<&[u8]>,
+        noted: bool,
+        chunk: &mut Chunk,
+    ) -> Result<(), StoreError> {
+        let from = chunk.after().map(<[u8]>::to_vec);
+        let from = from.as_deref().map_or(start, Bound::Excluded);
+        // Out of the chunk while it runs: a scan given up halfway goes on after the last chunk.
+        let m = chunk.merge.take();
+        let mut m = m.unwrap_or_else(|| Box::new(Merge::new(range(from, end), view)));
+        let full = self.fill_from(&mut m, view, chunk).await?;
+        if noted {
+            let end = match full {
+                true => Bound::Included(chunk.row(chunk.len() - 1).0),
+                false => end,
+            };
+            self.now(|e, id| e.note_scan(id, view, from, end))?;
+        }
+        chunk.merge = Some(m);
+        chunk.finish(full);
+        Ok(())
+    }
+
+    /// Whether `chunk` is full, rather than the scan over.
+    async fn fill_from(
+        &self,
+        m: &mut Merge,
+        view: View,
+        chunk: &mut Chunk,
+    ) -> Result<bool, StoreError> {
+        loop {
+            if !m.taken {
+                if m.scan.rest().is_none() {
+                    return Ok(false);
+                }
+                self.ask(Waits::Commit, |e, id| m.take(e, id, view)).await?;
+            }
+            loop {
+                let r = match m.scan.advance() {
+                    Ok(At::Row) => {
+                        let (k, v) = m.scan.row();
+                        if chunk.push(k, v) {
+                            continue;
+                        }
+                        return Ok(true);
+                    }
+                    Ok(At::Fill) => m.scan.fill().await,
+                    Ok(At::End) => {
+                        m.taken = false;
+                        break;
+                    }
+                    Err(e) => Err(e),
+                };
+                let Err(e) = r else {
+                    continue;
+                };
+                let files = m.files.clone().filter(|_| is_gone(&e));
+                let failed = StoreError::from(&FoldError::Sst(e));
+                let files = self.checked(files.ok_or(failed))?;
+                // The leader may show newer files by now: only if not is it for others to say.
+                m.scan.retake();
+                self.ask(Waits::Commit, |e, id| m.take(e, id, view)).await?;
+                if !m.files.as_ref().is_some_and(|f| Arc::ptr_eq(f, &files)) {
+                    break;
+                }
+                let bucket = self.store.0.files.of(files.manifest().bucket);
+                let new = bucket.replace(&files, m.scan.ts(), &mut m.replaced).await;
+                self.checked(new.map_err(|e| StoreError::from(&e)))?;
+                m.scan.retake();
+                m.taken = false;
+                break;
+            }
+        }
+    }
+}

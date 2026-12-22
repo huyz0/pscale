@@ -42,7 +42,9 @@ impl Directory {
 
     /// The database `name`, `None` if there is none. An open one costs one read in memory.
     pub async fn find(&self, name: &str) -> Result<Option<Arc<Database>>, Error> {
-        let row = DATABASES.latest(&begin(&self.store)?, DIRECTORY, &[text(name)])?;
+        let row = DATABASES
+            .latest(&begin(&self.store)?, DIRECTORY, &[text(name)])
+            .await?;
         let Some(id) = row.map(id_of).transpose()? else {
             return Ok(None);
         };

@@ -141,3 +141,19 @@ fn elapsed(w: &World) -> Duration {
     use pscale_blob::Timer;
     Duration::from_nanos(w.time.now().as_nanos())
 }
+
+/// A file beside one a thousand times larger still reads more than a block at a time, and one
+/// written after the snapshot is not read at all.
+#[test]
+fn a_small_file_is_read_in_few_requests_and_a_newer_one_in_none() {
+    let mut w = World::new(1024);
+    w.file(0, &table(1, 100, 1 << 20, 1), &KeyRange::all());
+    w.file(0, &table(2, 800, 500, 2), &KeyRange::all());
+    w.file(0, &table(2, 800, 500, 5), &KeyRange::all());
+    let small = KeyRange::new(&key(2, 0, 0), &key(3, 0, 0));
+    let before = w.gets();
+    let mut c = Cursor::new(w.view(), small, ts(3));
+    assert_eq!(w.run(common::rows(&mut c, 1_000)).len(), 800);
+    let gets = w.gets() - before;
+    assert!(gets <= 14, "{gets} requests for 400 KiB");
+}

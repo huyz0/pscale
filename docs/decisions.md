@@ -2075,10 +2075,13 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   does this again for every chunk, memory and file set together, so a long one holds neither. Else
   the files are read outside the engine at `min(snapshot, folded_through)` of that file set
   `[model]`. A leader deletes no object that a file set still held by a read of its own names
-  `[model]`, so a statement of any length ends on one leader. An object that is gone means another
+  `[model]`, so a statement of any length ends on one leader. A chunk looks at 16,384 keys at most
+  whose versions are all newer than the snapshot, since it does so under the engine's lock. An object that is gone means another
   leader compacted: the read takes the current manifest and goes on at the same timestamp, unless
   that timestamp `[model]`, not the snapshot `[model]`, is below the manifest's `gc_horizon`: then
-  it fails with `40001`. No deletion delay is relied on for correctness.
+  it fails with `40001`. What it reads instead stands in for the file set its own leader still
+  shows and for no other: once that leader shows a newer one, a later chunk reads that, since memory
+  was let go for it `[test]`. No deletion delay is relied on for correctness.
 - **Compaction horizon:** the lower of `folded_through` and the oldest open snapshot `[model]`,
   recorded in the manifest as `gc_horizon`.
 - **SST ids** are the first 16 bytes of SHA-256 over a base (128 random bits, logged in `Freeze` or
@@ -2092,7 +2095,9 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   carries its term, so an earlier leader can no longer name them `[model]`. Replaced inputs are
   retired the same way. A retired object is deleted `storage.retire_after` (1 h) later, once, later
   still if a read holds it, and leaves the list at the next manifest write after its deletion; a
-  DELETE is free, so an idle bucket stays free. A PUT that lands after that delay, from a leader
+  DELETE is free, so an idle bucket stays free. A new leader does not read an idle bucket's
+  manifest, and so not the list; if its log still names a fold of the bucket, it looks once,
+  `storage.retire_after` after its election, and else the objects wait for the bucket's next fold. A PUT that lands after that delay, from a leader
   paused for longer, leaks one object: bytes, never correctness. Nothing sweeps such a leak yet; the
   sweep belongs with PITR's versioning.
 - **Manifest:** `<hh>/manifest/<bucket>`, one object holding the bucket's identity, epoch, the
@@ -2101,7 +2106,8 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   writer and a nonce. A manifest with a lower epoch or sequence number than one already seen is
   refused.
 - **Revoked databases, not solved here:** a bucket that holds a record of a revoked database, in
-  memory or refused at apply (OQ-48), is neither folded nor purged past it. That stops the folds of
+  memory or refused at apply (OQ-48), is neither folded nor purged past it (a part frozen before it still is folded; and if a
+  later leader holds the key and folds it, this node goes on). That stops the folds of
   its bucket and, at the memory cap, its co-tenants' commits. Folding without it loses its newest
   commits unless their sealed log entries are kept somewhere bounded (OQ-48 drops the rows from
   memory). No code revokes a key yet; the customer-KMS adapter must not ship before that parking
@@ -2111,6 +2117,13 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   before it logs another, and waits 10 s, doubled each time up to 1 h. L0's files are counted as
   reads see them, the SSTs one job wrote side by side as one, and a job that left as many is not
   repeated until L0 changes: otherwise a merge into 8 files calls for the next one for ever.
+- **Buckets of a group** are contiguous ranges of database ids (`Layout`), fixed for an engine's
+  life; until OQ-2's handover is built every bucket is at epoch 1. A commit that writes to
+  databases of two buckets (`CREATE DATABASE`) holds the log for both: noting it for the bucket of
+  its first key alone lost the other's rows once that key's bucket was folded `[simulator]`.
+- **Fold triggers:** `storage.fold_bytes` (64 MiB of active memory: a quarter of the group's cap,
+  so that folding and one held part fit below it, and one L0 file of about 30 MiB), `storage.fold_age`
+  (15 min, OQ-34), or the group at half its cap, the largest bucket first.
 - **Two seams** for a mode without an object store: SST bytes go through `pscale-blob`'s
   `Transport`, and the manifest through a `ManifestStore` trait whose version is opaque.
 - **A scan's bytes:** the index entry of a block says what it decodes to (SST format v3), so a

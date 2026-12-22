@@ -7,10 +7,11 @@ use common::{H, LEVELS};
 use pscale_txn::Isolation::{ReadCommitted, RepeatableRead, Serializable};
 use pscale_txn::LockMode::{KeyShare, NoKeyUpdate, Update};
 use pscale_txn::WaitPolicy::Block;
-use pscale_txn::{Current, Insert, Settings, Step, TxnError, TxnId, View};
+use pscale_txn::{Current, Insert, Memory, Settings, Step, TxnError, TxnId, View};
 
-const INSERTED: Result<Step<Insert>, TxnError> = Ok(Step::Done(Insert::Inserted));
-const EXISTS: Result<Step<Insert>, TxnError> = Ok(Step::Done(Insert::Exists));
+const INSERTED: Result<Step<Memory<Insert>>, TxnError> =
+    Ok(Step::Done(Memory::Has(Insert::Inserted)));
+const EXISTS: Result<Step<Memory<Insert>>, TxnError> = Ok(Step::Done(Memory::Has(Insert::Exists)));
 
 fn changed(key: &[u8]) -> Result<Step<Current>, TxnError> {
     Ok(Step::Done(Current::Changed(Box::from(key))))
@@ -20,7 +21,7 @@ fn changed(key: &[u8]) -> Result<Step<Current>, TxnError> {
 fn mv(h: &mut H, t: TxnId, old: &[u8], new: &[u8]) {
     let v = h.read(t, old).expect("a row to move");
     assert_eq!(h.e.write(t, old, None, true), Ok(Step::Done(())));
-    assert_eq!(h.e.insert_unique(t, new, v.as_bytes()), INSERTED);
+    assert_eq!(h.e.insert_unique(t, new, v.as_bytes(), None), INSERTED);
     h.e.note_move(t, old, new).unwrap();
 }
 
@@ -44,11 +45,19 @@ fn a_live_key_exists_and_a_deleted_one_is_free_at_every_level() {
         let d = h.begin(ReadCommitted);
         h.try_write(d, b"2", None).unwrap();
         h.commit(d);
-        assert_eq!(h.e.insert_unique(t, b"3", b"x"), EXISTS, "{iso:?}");
-        assert_eq!(h.e.insert_unique(t, b"2", b"new"), INSERTED, "{iso:?}");
-        assert_eq!(h.e.insert_unique(t, b"2", b"again"), EXISTS, "own row");
+        assert_eq!(h.e.insert_unique(t, b"3", b"x", None), EXISTS, "{iso:?}");
+        assert_eq!(
+            h.e.insert_unique(t, b"2", b"new", None),
+            INSERTED,
+            "{iso:?}"
+        );
+        assert_eq!(
+            h.e.insert_unique(t, b"2", b"again", None),
+            EXISTS,
+            "own row"
+        );
         h.try_write(t, b"2", None).unwrap();
-        assert_eq!(h.e.insert_unique(t, b"2", b"third"), INSERTED);
+        assert_eq!(h.e.insert_unique(t, b"2", b"third", None), INSERTED);
         h.commit(t);
     }
 }
@@ -59,8 +68,8 @@ fn an_insert_waits_for_an_uncommitted_one() {
         for commit in [true, false] {
             let mut h = H::hermitage();
             let [a, b] = [(); 2].map(|()| h.begin(iso));
-            assert_eq!(h.e.insert_unique(a, b"3", b"a"), INSERTED);
-            assert_eq!(h.e.insert_unique(b, b"3", b"b"), Ok(Step::Wait(a)));
+            assert_eq!(h.e.insert_unique(a, b"3", b"a", None), INSERTED);
+            assert_eq!(h.e.insert_unique(b, b"3", b"b", None), Ok(Step::Wait(a)));
             if commit {
                 h.commit(a);
             } else {
@@ -68,7 +77,7 @@ fn an_insert_waits_for_an_uncommitted_one() {
             }
             assert_eq!(h.woken(), vec![b]);
             let want = if commit { EXISTS } else { INSERTED };
-            assert_eq!(h.e.insert_unique(b, b"3", b"b"), want, "{iso:?}");
+            assert_eq!(h.e.insert_unique(b, b"3", b"b", None), want, "{iso:?}");
         }
     }
 }
@@ -79,10 +88,10 @@ fn an_insert_waits_for_an_uncommitted_delete_but_not_for_a_locker() {
     let [a, b] = [(); 2].map(|()| h.begin(ReadCommitted));
     h.lock(a, b"1", Update, Block).unwrap();
     h.try_write(a, b"2", None).unwrap();
-    assert_eq!(h.e.insert_unique(b, b"1", b"x"), EXISTS, "FOR UPDATE");
-    assert_eq!(h.e.insert_unique(b, b"2", b"x"), Ok(Step::Wait(a)));
+    assert_eq!(h.e.insert_unique(b, b"1", b"x", None), EXISTS, "FOR UPDATE");
+    assert_eq!(h.e.insert_unique(b, b"2", b"x", None), Ok(Step::Wait(a)));
     h.commit(a);
-    assert_eq!(h.e.insert_unique(b, b"2", b"x"), INSERTED);
+    assert_eq!(h.e.insert_unique(b, b"2", b"x", None), INSERTED);
 }
 
 #[test]
@@ -92,11 +101,11 @@ fn serializable_reports_the_cycle_before_the_duplicate() {
     let [a, b] = [(); 2].map(|()| h.begin(Serializable));
     assert_eq!(h.read(a, b"3"), None);
     assert_eq!(h.read(b, b"3"), None);
-    assert_eq!(h.e.insert_unique(a, b"3", b"a"), INSERTED);
-    assert_eq!(h.e.insert_unique(b, b"3", b"b"), Ok(Step::Wait(a)));
+    assert_eq!(h.e.insert_unique(a, b"3", b"a", None), INSERTED);
+    assert_eq!(h.e.insert_unique(b, b"3", b"b", None), Ok(Step::Wait(a)));
     h.commit(a);
     assert_eq!(
-        h.e.insert_unique(b, b"3", b"b"),
+        h.e.insert_unique(b, b"3", b"b", None),
         Err(TxnError::SerializationFailure)
     );
 }
@@ -135,7 +144,10 @@ fn an_updated_row_is_waited_for_and_changed() {
     h.commit(w);
     assert_eq!(h.woken(), vec![t]);
     assert_eq!(h.e.lock_current(t, view, b"1", NoKeyUpdate), changed(b"1"));
-    assert_eq!(h.e.read_latest(t).unwrap().get(b"1"), Some(&b"11"[..]));
+    assert_eq!(
+        h.e.read_latest(t).unwrap().get(b"1"),
+        Memory::Has(Some(&b"11"[..]))
+    );
 }
 
 #[test]
@@ -195,7 +207,10 @@ fn a_moved_row_is_followed_past_a_neighbour_that_took_its_key() {
     h.commit(u);
     assert!(h.e.moved_bytes() > 0);
     assert_eq!(h.e.lock_current(t, view, b"2", Update), changed(b"1"));
-    assert_eq!(h.e.read_latest(t).unwrap().get(b"1"), Some(&b"20"[..]));
+    assert_eq!(
+        h.e.read_latest(t).unwrap().get(b"1"),
+        Memory::Has(Some(&b"20"[..]))
+    );
     h.commit(t);
     assert_eq!(h.e.moved_bytes(), 0, "no open view needs them");
 }
@@ -310,7 +325,7 @@ fn two_rows_that_leave_one_key_in_one_commit_are_told_apart() {
     let (mut h, t, view) = waiter();
     let u = h.begin(ReadCommitted);
     mv(&mut h, u, b"1", b"5");
-    assert_eq!(h.e.insert_unique(u, b"1", b"born"), INSERTED);
+    assert_eq!(h.e.insert_unique(u, b"1", b"born", None), INSERTED);
     mv(&mut h, u, b"1", b"6");
     h.commit(u);
     assert_eq!(h.e.lock_current(t, view, b"1", Update), changed(b"5"));
@@ -360,7 +375,7 @@ fn unseen_writers(read: impl FnOnce(&mut H, TxnId) -> Result<(), TxnError>) {
     let t1 = h.begin(Serializable);
     h.e.write_derived(t1, b"a", None).unwrap();
     h.commit(t1);
-    assert_eq!(h.e.insert_unique(t2, b"a", b"row y"), INSERTED);
+    assert_eq!(h.e.insert_unique(t2, b"a", b"row y", None), INSERTED);
     h.commit(t2);
     let got = read(&mut h, r).and_then(|()| h.try_commit(r).map(|_| ()));
     assert_eq!(got, Err(TxnError::SerializationFailure));

@@ -165,6 +165,7 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
                 break;
             }
             let (term, index) = (e.term, e.index);
+            host.entry(group, term, index);
             // Own windows before this entry, or at it under another term, were overwritten:
             // their records never commit.
             while let Some((_, _, w)) = g

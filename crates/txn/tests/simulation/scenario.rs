@@ -172,7 +172,7 @@ impl Leader {
         }
         let result = match op {
             Op::Read(k) => self.engine.read(id, &[k]).map(|st| match st {
-                Step::Done(v) => Step::Done(vec![(k, v.map(decode))]),
+                Step::Done(v) => Step::Done(vec![(k, v.has().expect("no files").map(decode))]),
                 Step::Wait(w) => Step::Wait(w),
             }),
             Op::Scan => {
@@ -183,7 +183,10 @@ impl Leader {
                         ControlFlow::Continue(())
                     })
                     .map(|st| match st {
-                        Step::Done(()) => Step::Done(seen),
+                        Step::Done(m) => {
+                            m.has().expect("no files");
+                            Step::Done(seen)
+                        }
                         Step::Wait(w) => Step::Wait(w),
                     })
             }
@@ -381,7 +384,7 @@ pub fn run(seed: u64, iso: Isolation) -> Run {
     for k in 0..KEYS as u8 {
         if let Some(v) = l
             .engine
-            .memtable()
+            .memory()
             .get(&[k], Timestamp::MAX)
             .and_then(|v| v.value)
         {
@@ -416,6 +419,7 @@ pub fn run(seed: u64, iso: Isolation) -> Run {
                         reads: reads.clone(),
                         writes,
                         own,
+                        born: Vec::new(),
                     });
                 }
                 Outcome::Unknown
@@ -425,6 +429,7 @@ pub fn run(seed: u64, iso: Isolation) -> Run {
                         reads: Vec::new(),
                         writes,
                         own,
+                        born: Vec::new(),
                     });
                 }
                 Outcome::Aborted("40001") => aborted_40001 += 1,

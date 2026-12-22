@@ -291,7 +291,7 @@ pub enum Written {
 pub struct Manifests {
     store: Arc<dyn ManifestStore>,
     keys: Arc<dyn Keyring>,
-    mac: MacKey,
+    mac: Arc<MacKey>,
     bucket: u64,
     writer: u64,
     nonce: u64,
@@ -315,7 +315,7 @@ impl Manifests {
     pub fn new(
         store: Arc<dyn ManifestStore>,
         keys: Arc<dyn Keyring>,
-        mac: MacKey,
+        mac: Arc<MacKey>,
         bucket: u64,
         writer: u64,
         nonce: u64,

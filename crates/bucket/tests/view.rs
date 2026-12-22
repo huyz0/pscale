@@ -293,3 +293,48 @@ fn a_scan_of_many_files_holds_a_bounded_part_of_them() {
     assert_eq!(n, 30_000);
     assert!(most <= SCAN_BYTES, "{most} bytes held in equal shares");
 }
+
+/// Files another leader wrote stand in for older ones only as far as those went, whatever the
+/// snapshot: memory was taken with the older ones.
+#[test]
+fn files_that_stand_in_for_others_show_nothing_newer_than_those_did() {
+    let mut w = World::new(96);
+    let k = key(1, 1, 1);
+    let row = |t: u64| (k.clone(), t, Some(vec![t as u8; 8]));
+    w.file(0, &[row(3)], &KeyRange::all());
+    let old = w.view();
+    w.file(0, &[row(5)], &KeyRange::all());
+    let new = || std::sync::Arc::into_inner(w.view()).unwrap();
+    for s in [ts(9), pscale_clock::Timestamp::MAX] {
+        let newest = w.run(new().get(&k, s)).unwrap().unwrap();
+        assert_eq!(newest.ts, ts(5));
+        let now = std::sync::Arc::new(new().instead_of(&old));
+        let found = w.run(now.get(&k, s)).unwrap().unwrap();
+        assert_eq!(found.ts, ts(3));
+        // And so do files that stand in for those.
+        let next = new().instead_of(&now);
+        assert_eq!(w.run(next.get(&k, s)).unwrap().unwrap().ts, ts(3));
+    }
+}
+
+/// Versions of one key side by side in a block, the first of them too new.
+#[test]
+fn a_version_below_one_too_new_in_its_block_is_found() {
+    let mut w = World::new(4096);
+    let rows = |k: u32| {
+        (1..4u64)
+            .rev()
+            .map(move |t| (key(1, 1, k), t, Some(vec![t as u8; 4])))
+    };
+    w.file(
+        0,
+        &(0..40).flat_map(rows).collect::<Vec<_>>(),
+        &KeyRange::all(),
+    );
+    for s in 1..4u64 {
+        let mut c = Cursor::new(w.view(), KeyRange::all(), ts(s));
+        let got = w.run(common::rows(&mut c, 1000));
+        let want: Vec<_> = (0..40).map(|k| (key(1, 1, k), vec![s as u8; 4])).collect();
+        assert_eq!(got, want);
+    }
+}

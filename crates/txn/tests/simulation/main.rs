@@ -106,6 +106,7 @@ fn the_checker_catches_each_anomaly() {
             reads: vec![(0, Some(99))],
             writes: vec![],
             own: None,
+            born: Vec::new(),
         }],
         &order,
     );
@@ -115,16 +116,19 @@ fn the_checker_catches_each_anomaly() {
         reads: vec![(0, Some(1)), (1, Some(4))],
         writes: vec![],
         own: None,
+        born: Vec::new(),
     };
     let t1 = Observed {
         reads: vec![],
         writes: vec![(0, 2), (1, 4)],
         own: None,
+        born: Vec::new(),
     };
     let w = Observed {
         reads: vec![],
         writes: vec![(0, 1), (1, 3)],
         own: None,
+        born: Vec::new(),
     };
     let g = Graph::build(&[t0, t1, w], &order);
     assert!(g.g_single().is_some());
@@ -134,11 +138,13 @@ fn the_checker_catches_each_anomaly() {
         reads: vec![(1, Some(3))],
         writes: vec![(0, 2)],
         own: None,
+        born: Vec::new(),
     };
     let b = Observed {
         reads: vec![(0, Some(1))],
         writes: vec![(1, 4)],
         own: None,
+        born: Vec::new(),
     };
     let g = Graph::build(
         &[
@@ -148,6 +154,7 @@ fn the_checker_catches_each_anomaly() {
                 reads: vec![],
                 writes: vec![(0, 1), (1, 3)],
                 own: None,
+                born: Vec::new(),
             },
         ],
         &order,
@@ -159,11 +166,38 @@ fn the_checker_catches_each_anomaly() {
         reads: vec![],
         writes: vec![(0, 1), (1, 4)],
         own: None,
+        born: Vec::new(),
     };
     let b = Observed {
         reads: vec![],
         writes: vec![(0, 2), (1, 3)],
         own: None,
+        born: Vec::new(),
     };
     assert!(Graph::build(&[a, b], &order).g1().is_some());
+}
+
+/// One deletes a row, another who does not see that inserts it anew: no dependency between the
+/// two, but whoever read the old row precedes both.
+#[test]
+fn a_row_born_again_depends_on_no_delete_but_its_readers_precede_it() {
+    let order: BTreeMap<u8, Vec<u64>> = [(0, vec![1, 2, 3]), (1, vec![4, 5])].into();
+    let txn = |reads: &[(u8, u64)], writes: &[(u8, u64)], born: &[u8]| Observed {
+        reads: reads.iter().map(|&(k, v)| (k, Some(v))).collect(),
+        writes: writes.to_vec(),
+        own: None,
+        born: born.to_vec(),
+    };
+    let first = txn(&[], &[(0, 1), (1, 4)], &[]);
+    let both = txn(&[], &[(0, 2), (1, 5)], &[]);
+    let inserter = |born: &[u8]| txn(&[(1, 4)], &[(0, 3)], born);
+    let g = Graph::build(&[first.clone(), both.clone(), inserter(&[0])], &order);
+    assert!(g.any_cycle().is_none());
+    let g = Graph::build(&[first.clone(), both, inserter(&[])], &order);
+    assert!(g.g_single().is_some());
+    // Write skew: it reads key 1 and inserts key 0, the reader of the old key 0 writes key 1.
+    let deleter = txn(&[], &[(0, 2)], &[]);
+    let reader = txn(&[(0, 1)], &[(1, 5)], &[]);
+    let g = Graph::build(&[first, deleter, inserter(&[0]), reader], &order);
+    assert!(g.any_cycle().is_some());
 }
