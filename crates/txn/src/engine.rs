@@ -211,10 +211,11 @@ impl Engine {
         txn.is_some_and(|t| matches!(t.state, State::Active))
     }
 
-    /// Whether `id` wrote and locked nothing, or is not open.
+    /// Whether `id` is open, has not failed, and wrote and locked nothing.
     pub(crate) fn holds_nothing(&self, id: TxnId) -> bool {
-        let txn = self.txns.get(&id).filter(|t| t.state.is_open());
-        txn.is_none_or(|t| t.writes.is_empty() && t.locked.is_empty())
+        let txn = self.txns.get(&id);
+        txn.filter(|t| matches!(t.state, State::Active))
+            .is_some_and(|t| t.writes.is_empty() && t.locked.is_empty())
     }
 
     /// The first bucket's committed data in memory, for tests and metrics.

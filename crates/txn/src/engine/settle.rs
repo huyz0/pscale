@@ -9,7 +9,7 @@ use pscale_clock::{Bounds, Timestamp};
 use pscale_sim::SimTime;
 
 use super::Engine;
-use crate::txn::{State, Txn};
+use crate::txn::{Settling, State, Txn};
 use crate::{BeginOptions, Isolation, TxnError, TxnId, Write};
 
 /// Commits that wait for the clocks.
@@ -159,7 +159,7 @@ impl Engine {
     ) {
         let mut txn = Txn::new(BeginOptions::new(Isolation::ReadCommitted));
         (txn.locked, txn.charged) = (locked, charged);
-        txn.state = State::Settling { ts, writes, answer };
+        txn.state = State::Settling(Box::new(Settling { ts, writes, answer }));
         self.buffered += charged;
         self.committing.insert(id);
         self.txns.insert(id, txn);
@@ -171,7 +171,8 @@ impl Engine {
         let Some(txn) = self.remove(id) else {
             return;
         };
-        if let State::Settling { ts, writes, answer } = txn.state {
+        if let State::Settling(s) = txn.state {
+            let Settling { ts, writes, answer } = *s;
             for (key, _) in &writes {
                 self.unpend(key, id);
             }
@@ -194,7 +195,7 @@ impl Engine {
         let writers = self.pending.get(key)?;
         writers.iter().copied().find(|w| {
             let state = self.txns.get(w).map(|t| &t.state);
-            matches!(state, Some(State::Settling { .. }))
+            matches!(state, Some(State::Settling(_)))
         })
     }
 }

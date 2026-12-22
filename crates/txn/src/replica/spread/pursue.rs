@@ -82,7 +82,7 @@ impl Replica {
                 let why = d.refused.unwrap_or(TxnError::SerializationFailure);
                 self.failed.extend(d.client.then_some((d.id, why)));
                 let others: Vec<Branch> = d.others.into_keys().collect();
-                self.abandon(b, d.db, &others);
+                self.abort_others(b, d.db, &others);
             }
             // The client may have to wait for the clocks still.
             _ if d.client => {
@@ -174,7 +174,7 @@ impl Replica {
                 && d.outcome.is_none()
             {
                 let others: Vec<Branch> = d.others.into_keys().collect();
-                self.abandon(b, d.db, &others);
+                self.abort_others(b, d.db, &others);
             }
         }
         for (b, ts, others) in conclude {

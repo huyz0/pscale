@@ -80,6 +80,12 @@ fn a_new_leader_prepares_above_every_snapshot_of_the_one_before() {
             s.heal();
             s.cut(g, l);
             s.until(|s| s.leader(g).is_some_and(|n| n != l));
+            // Nor does the new leader refuse it, though it is behind.
+            let e = s.rep(g).engine().unwrap();
+            let id = e.begin(BeginOptions::new(RR));
+            let r = e.snapshot_at(id, DB, ts);
+            assert!(r.is_ok(), "a valid snapshot is refused: {r:?}");
+            e.rollback(id).unwrap();
         }
         let n = name(u64::from(round));
         let parts = [s.write(0, n, round, 1), s.write(1, n, round, 1)];

@@ -21,12 +21,16 @@ pub(crate) enum State {
     /// The prepare is the log's entry at this index: only its outcome ends it.
     Prepared(Box<Prepare>, u64),
     /// Committed and applied, not to be shown before every clock is past `ts`.
-    Settling {
-        ts: Timestamp,
-        writes: Vec<Write>,
-        /// A one-group commit, whose client is answered then.
-        answer: bool,
-    },
+    Settling(Box<Settling>),
+}
+
+/// See [`State::Settling`].
+#[derive(Debug)]
+pub(crate) struct Settling {
+    pub(crate) ts: Timestamp,
+    pub(crate) writes: Vec<Write>,
+    /// A one-group commit, whose client is answered then.
+    pub(crate) answer: bool,
 }
 
 impl State {
@@ -42,7 +46,7 @@ impl State {
             State::Active | State::Failed => None,
             State::Committing(r) => Some((r.commit_ts, &r.writes)),
             State::Preparing(p) | State::Prepared(p, _) => Some((p.ts, &p.writes)),
-            State::Settling { ts, writes, .. } => Some((*ts, writes)),
+            State::Settling(s) => Some((s.ts, &s.writes)),
         }
     }
 

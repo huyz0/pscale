@@ -197,10 +197,10 @@ fn failed_and_undone_parts_end_as_in_postgres() {
     let e = r.engine().unwrap();
     let sp = e.savepoint(id).unwrap();
     e.write(id, &key(1), Some(&[7]), false).unwrap();
-    assert!(s.rep(1).takes_part(b.id));
+    assert_eq!(s.rep(1).takes_part(&b), Ok(true));
     s.rep(1).engine().unwrap().rollback_to(id, sp).unwrap();
-    assert!(!s.rep(1).takes_part(b.id));
-    assert!(s.rep(0).takes_part(a.id));
+    assert_eq!(s.rep(1).takes_part(&b), Ok(false));
+    assert_eq!(s.rep(0).takes_part(&a), Ok(true));
     // Then one group is left: one record.
     assert_eq!(s.commit(0, &[a]), Ok(true));
     s.until(|s| s.end(a).is_some());

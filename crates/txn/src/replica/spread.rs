@@ -126,14 +126,23 @@ impl Replica {
         }
     }
 
-    /// Whether `id` wrote or locked something that no savepoint took back, so that its group is to
-    /// be part of the commit. Asked at `COMMIT`: a `ROLLBACK TO` changes the answer.
-    pub fn takes_part(&self, id: TxnId) -> bool {
-        !self.engine.holds_nothing(id)
+    /// Whether the part `b` wrote or locked something that no savepoint took back, so that its group
+    /// is to be part of the commit. Asked at `COMMIT`: a `ROLLBACK TO` changes the answer.
+    ///
+    /// # Errors
+    ///
+    /// The part failed, or ended with its leader or because nobody named it: what it wrote is gone,
+    /// so the whole transaction is to be rolled back.
+    pub fn takes_part(&self, b: &Branch) -> Result<bool, TxnError> {
+        match self.open_part(b) {
+            None => Err(TxnError::SerializationFailure),
+            Some(id) if !self.engine.is_active(id) => Err(TxnError::InFailedTransaction),
+            Some(id) => Ok(!self.engine.holds_nothing(id)),
+        }
     }
 
     /// `COMMIT` of `id` with its parts in the groups of `others`, all that [`Replica::takes_part`]
-    /// is true of; this group, the first of them, decides. True: the answer comes like that of
+    /// says yes to; this group, the first of them, decides. True: the answer comes like that of
     /// [`Replica::commit`], by [`Replica::take_acked`], [`Replica::take_failed`] or
     /// [`Replica::take_unknown`]. False: the transaction had failed, and is rolled back like the
     /// other parts, as after any error but [`TxnError::NoSuchTxn`]: that says nothing of a commit
@@ -171,7 +180,7 @@ impl Replica {
         };
         let r = self.prepare_part(id, db, parts, node, host);
         if !matches!(r, Ok(true)) {
-            self.abandon(branch, db, &others);
+            self.abort_others(branch, db, &others);
             return r;
         }
         let now = self.engine.time();
@@ -210,7 +219,7 @@ impl Replica {
         self.engine.set_spread(db, true);
         let refused = if !self.engine.is_bounded() {
             TxnError::ClockUnbounded
-        } else if self.engine.is_active(id) && self.engine.holds_nothing(id) {
+        } else if self.engine.holds_nothing(id) {
             TxnError::NoSuchTxn
         } else {
             return self.prepare(id, parts, node, host);
@@ -221,13 +230,19 @@ impl Replica {
 
     /// Tells the other parts of `branch`'s transaction that it ended before it was prepared: a
     /// `ROLLBACK`, or an error. One that does not hear it ends by itself. Does nothing once its
-    /// commit was asked for here.
+    /// commit was asked for here, nor after this leader's term: it may be in the log then, and the
+    /// next leader commits it.
     pub fn abandon(&mut self, branch: Branch, db: u64, others: &[Branch]) {
+        let ours = branch.group == self.group && self.leading == Some(branch.term);
         let asked = self.spread.deciding.contains_key(&branch)
             || self.engine.standing(&branch) != Standing::None;
-        if asked {
-            return;
+        if ours && !asked {
+            self.abort_others(branch, db, others);
         }
+    }
+
+    /// `branch`'s transaction is aborted for good: the other parts may end.
+    fn abort_others(&mut self, branch: Branch, db: u64, others: &[Branch]) {
         for &o in others {
             self.spread.say(o, branch, db, Say::Abort);
         }

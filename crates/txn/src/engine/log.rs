@@ -35,10 +35,10 @@ impl Engine {
         let unknown = self
             .txns
             .iter()
-            .filter(|(_, t)| match t.state {
+            .filter(|(_, t)| match &t.state {
                 State::Committing(_) | State::Preparing(_) => true,
                 // It stands, but nobody may hear of it yet.
-                State::Settling { answer, .. } => answer,
+                State::Settling(s) => s.answer,
                 _ => false,
             })
             .map(|(&id, _)| id)

@@ -122,6 +122,10 @@ impl Groups {
                 for (id, end) in acked.chain(failed).chain(unknown) {
                     let old = self.ends.insert((t.group, i, id), end);
                     assert_eq!(old, None, "told twice of {id:?}");
+                    // Only a node that was asked says yes: ids are each node's own.
+                    let mut asked = self.by.iter();
+                    let ours = asked.any(|(b, by)| (b.group, *by, b.id) == (t.group, i, id));
+                    assert!(ours || end != End::Committed, "{id:?} told by node {i}");
                 }
             }
         }
