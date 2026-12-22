@@ -18,8 +18,8 @@ use pscale_txn::Isolation::ReadCommitted;
 
 use crate::chunk::{CHUNK_BYTES, CHUNK_ROWS, Chunk};
 use crate::disk::{SPARE_BYTES, SharedDisk, StagedDisk};
-use crate::group::Committing;
 use crate::merge::{Merge, range};
+use crate::store::Committing;
 use crate::{BoxedAead, Keys, Settings, Store, StoreError};
 
 #[test]
@@ -72,7 +72,7 @@ fn a_flush_buffer_is_kept_unless_a_large_commit_grew_it() {
     let mut disk = SimDisk::default();
     disk.create(1).unwrap();
     let mut disk = StagedDisk::new(SharedDisk::new(Box::new(disk)));
-    disk.start_staging();
+    disk.stage(true);
     assert_eq!(SPARE_BYTES, 8 * 1024 * 1024);
     assert_eq!(kept(&mut disk, 4096), 4096);
     assert_eq!(kept(&mut disk, SPARE_BYTES), SPARE_BYTES);
@@ -155,6 +155,9 @@ fn a_fold_leaves_nobody_waiting_behind() {
         s.maintain().await.unwrap();
         assert!(cell.served()[1] > 0, "it folded");
         let g = s.lock();
-        assert_eq!((g.sessions.len(), g.committing.len()), (0, 0));
+        assert_eq!(
+            (g.groups[0].sessions.len(), g.groups[0].committing.len()),
+            (0, 0)
+        );
     });
 }

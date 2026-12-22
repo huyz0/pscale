@@ -295,6 +295,11 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
         self.pump(host);
     }
 
+    /// Whether [`Node::close_windows`] has something to close.
+    pub fn has_open_window(&self) -> bool {
+        self.groups.values().any(|g| !g.window.recs.is_empty())
+    }
+
     /// Closes every open window: one entry per group (the `txlog.window` timer).
     pub fn close_windows(&mut self, host: &mut impl Host) {
         self.ids.clear();
@@ -416,7 +421,11 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
         let (gather, retry) = (self.settings.gather_ticks, self.settings.retry_ticks);
         let make = self.settings.recoverer;
         if let Some(g) = self.groups.get_mut(&group) {
-            g.version = Some(version);
+            // A running recovery goes by the record it began with: its CAS must fail if a rival has
+            // replaced that one since.
+            if g.recoverer.is_none() {
+                g.version = Some(version);
+            }
             if let Some((voters, learners)) = g.change.take()
                 && let Err(why) = g.raft.change_membership(voters, learners)
             {

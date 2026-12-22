@@ -15,9 +15,9 @@ use tokio::sync::Notify;
 use tokio::time::sleep;
 
 use crate::chunk::fill;
-use crate::group::{Committing, Store};
 use crate::merge::is_known;
 use crate::pin::Pin;
+use crate::store::{Committing, Store};
 use crate::{Chunk, StoreError};
 
 /// How long a transaction waits for a lock. They stand in for
@@ -474,8 +474,7 @@ struct Leave<'a>(&'a Txn);
 
 impl Drop for Leave<'_> {
     fn drop(&mut self) {
-        // A stopped store has no queues.
-        let _ = self.0.store.with(|e| e.cancel_wait(self.0.id));
+        self.0.store.release(|e| e.cancel_wait(self.0.id));
     }
 }
 

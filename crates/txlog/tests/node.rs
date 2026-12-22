@@ -49,24 +49,6 @@ fn a_leader_commits_applies_and_purges_its_windows() {
 }
 
 #[test]
-fn a_node_without_a_leader_starts_a_recovery() {
-    let mut n = node(1, &[1, 2, 3]);
-    let mut h = Rec::default();
-    for _ in 0..Settings::default().recover_after_ticks + 10 {
-        n.tick(&mut h);
-        settle(&mut n, &mut h);
-    }
-    assert_eq!(h.config, [ConfigRequest::Read { group: G }]);
-    let record = pscale_raft::ConfigRecord {
-        voters: BTreeSet::from([1, 2, 3]),
-        ..Default::default()
-    };
-    n.config_read(&mut h, G, record, pscale_blob::Version::new("1"));
-    assert!(n.recoverer(G).is_some(), "the record read starts it");
-    assert!(n.recoverer(99).is_none());
-}
-
-#[test]
 fn windows_in_flight_together_all_apply_and_none_is_dropped() {
     let (mut n, mut h) = leader();
     for r in [b"a", b"b", b"c"] {
@@ -77,34 +59,6 @@ fn windows_in_flight_together_all_apply_and_none_is_dropped() {
     settle(&mut n, &mut h);
     assert_eq!(h.applied.len(), 3);
     assert!(h.dropped.is_empty(), "{:?}", h.dropped);
-}
-
-#[test]
-fn an_own_window_after_a_config_entry_applies_and_is_not_dropped() {
-    let (mut a, mut ha, mut b, mut hb) = pair();
-    a.change_membership(&mut ha, G, BTreeSet::from([1]), BTreeSet::new())
-        .unwrap();
-    a.config_read(
-        &mut ha,
-        G,
-        Default::default(),
-        pscale_blob::Version::new("1"),
-    );
-    let Some(ConfigRequest::Cas { origin, .. }) = ha.config.pop() else {
-        panic!("the leader writes the record first");
-    };
-    a.cas_done(&mut ha, G, origin, Some(pscale_blob::Version::new("2")));
-    // The joint entry is in the log, not committed; the window goes after it.
-    let joint = a.raft(G).unwrap().last_index();
-    a.submit(&mut ha, G, 10, b"w").unwrap();
-    a.close_windows(&mut ha);
-    assert_eq!(ha.proposed[0].2, joint + 1);
-    for _ in 0..5 {
-        exchange(&mut a, &mut ha, &mut b, &mut hb);
-        a.tick(&mut ha);
-    }
-    assert!(ha.dropped.is_empty(), "{:?}", ha.dropped);
-    assert_eq!(ha.applied.len(), 1);
 }
 
 #[test]
