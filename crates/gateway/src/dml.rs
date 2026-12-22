@@ -12,7 +12,7 @@ use pscale_sql::{SqlError, SqlState};
 use pscale_txn::{Current, Insert, LockMode};
 
 use crate::error::{Failure, Result, concurrent_update};
-use crate::run::{Statement, is_long, step};
+use crate::run::{Statement, Written, is_long, step};
 
 /// The table of a write, and how its rows are keyed.
 struct Target<'a> {
@@ -21,7 +21,7 @@ struct Target<'a> {
     /// The columns that a primary key or a unique index has.
     keyed: Vec<usize>,
     /// The rows written, encoded, when `RETURNING` reads them.
-    written: Option<Vec<Vec<u8>>>,
+    written: Option<Written>,
 }
 
 /// Runs `w`; returns how many rows it wrote and, for `RETURNING`, those rows.
@@ -29,7 +29,7 @@ pub(crate) async fn write(
     st: &Statement,
     w: &Write,
     table: &Table,
-) -> Result<(u64, Option<Vec<Vec<u8>>>)> {
+) -> Result<(u64, Option<Written>)> {
     let mut keyed = table.rows.primary_key.clone();
     for i in table.indexes.iter().filter(|i| i.unique) {
         keyed.extend(&i.columns);
@@ -38,9 +38,9 @@ pub(crate) async fn write(
         st,
         table,
         keyed,
-        written: w.returning.is_some().then(Vec::new),
+        written: w.returning.is_some().then(|| Written::new(st)),
     };
-    let mut run = st.run(&w.source, Vec::new())?;
+    let mut run = st.run(&w.source, Written::new(st))?;
     let (mut batch, mut count) = (Batch::empty(), 0);
     let long = is_long(&w.source);
     while step(&mut run, &mut batch, long)? {
@@ -77,7 +77,7 @@ impl Target<'_> {
             key = self.key(&row)?;
         }
         self.index(None, Some((&row, &key))).await?;
-        self.keep(value);
+        self.keep(value)?;
         Ok(true)
     }
 
@@ -115,7 +115,7 @@ impl Target<'_> {
             self.st.txn.note_move(&key, &to)?;
         }
         self.index(Some((&old, &key)), Some((&new, &to))).await?;
-        self.keep(value);
+        self.keep(value)?;
         Ok(true)
     }
 
@@ -136,7 +136,7 @@ impl Target<'_> {
         if self.written.is_some() {
             let mut value = Vec::new();
             encode(&row, &self.table.rows.columns, &mut value)?;
-            self.keep(value);
+            self.keep(value)?;
         }
         Ok(true)
     }
@@ -162,6 +162,10 @@ impl Target<'_> {
                 continue;
             }
             if let (Some(alone), Some((row, _))) = (has, new) {
+                if alone && same {
+                    // The row's key changed under it: whoever inserts the same key waits.
+                    self.lock_entry(&to).await?;
+                }
                 if !alone || same {
                     self.st.txn.write(&to, Some(&to_value))?;
                 } else if !self.claim(&to, &to_value).await? {
@@ -171,13 +175,18 @@ impl Target<'_> {
             if let (Some(alone), false) = (had, same) {
                 if alone {
                     // Whoever inserts the same key waits for this row's fate.
-                    let locked = self.st.txn.lock_object(&from, LockMode::Update);
-                    self.st.stop.unless(locked).await?;
+                    self.lock_entry(&from).await?;
                 }
                 self.st.txn.write(&from, None)?;
             }
         }
         Ok(())
+    }
+
+    /// Locks a unique index's entry, before it is written other than by [`Self::claim`].
+    async fn lock_entry(&self, entry: &[u8]) -> Result<()> {
+        let locked = self.st.txn.lock_object(entry, LockMode::Update);
+        self.st.stop.unless(locked).await
     }
 
     fn key(&self, row: &[Datum]) -> Result<Vec<u8>> {
@@ -220,7 +229,9 @@ impl Target<'_> {
         let (Some(now), Some(query)) = (now, &w.recheck) else {
             return Ok(None);
         };
-        let mut run = self.st.run(query, vec![now])?;
+        let mut changed = Written::new(self.st);
+        changed.push(now)?;
+        let mut run = self.st.run(query, changed)?;
         let mut batch = Batch::empty();
         while step(&mut run, &mut batch, is_long(query))? {
             // The first, if a join gives several: which one is not defined.
@@ -237,9 +248,10 @@ impl Target<'_> {
         }
     }
 
-    fn keep(&mut self, value: Vec<u8>) {
-        if let Some(all) = &mut self.written {
-            all.push(value);
+    fn keep(&mut self, value: Vec<u8>) -> Result<()> {
+        match &mut self.written {
+            Some(all) => all.push(value),
+            None => Ok(()),
         }
     }
 

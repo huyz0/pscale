@@ -293,3 +293,12 @@ parsed
 error | S ERROR | C 0A000 | M a parameter of type json is not supported
 ready I
 '''
+
+[[difference]]
+file = '''settings'''
+line = '''set timezone = 'Europe/Paris2''''
+ours = '''
+error | S ERROR | C 0A000 | M the POSIX time zone Europe/Paris2 is not supported
+ready I
+'''
+why = '''a zone spelled as its rules, not named: not supported yet, and refused as such'''

@@ -12,6 +12,7 @@ mod error;
 mod guc;
 mod options;
 mod params;
+mod portal;
 mod rows;
 mod run;
 mod service;
@@ -19,6 +20,7 @@ mod session;
 mod source;
 mod stop;
 
+pub use portal::{Portal, Statement};
 pub use service::{Gateway, Settings};
-pub use session::{Portal, Session, Statement};
+pub use session::Session;
 pub use stop::Deadlines;

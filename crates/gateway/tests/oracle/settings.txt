@@ -211,3 +211,17 @@ rollback
 @H set work_mem='3MB'
 @H reset work_mem
 @H show work_mem
+# Time zones and locales by name.
+set timezone = 'america/new_york'
+show timezone
+set timezone = 'Mars/Olympus'
+set timezone = 'Europe/Paris2'
+set timezone = 'est5edt'
+show timezone
+reset timezone
+set lc_messages = 'POSIX'
+set lc_messages = 'xx_YY'
+set lc_monetary = 'nope'
+set lc_time = 'C'
+reset lc_messages
+reset lc_time

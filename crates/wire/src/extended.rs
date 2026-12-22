@@ -111,7 +111,15 @@ impl<S: Service> Connection<S> {
         body: &[u8],
         io: &mut T,
     ) -> Result<Option<Flow>, Failure> {
-        match frontend::decode(tag, body)? {
+        let msg = frontend::decode(tag, body)?;
+        if let Msg::Bind { portal: name, .. }
+        | Msg::Describe(Target::Portal, name)
+        | Msg::Execute { portal: name, .. }
+        | Msg::Close(Target::Portal, name) = &msg
+        {
+            self.drop_dead_portal(name);
+        }
+        match msg {
             Msg::Query(sql) => self.query(sql, io).await?,
             Msg::Parse { name, sql, types } => self.parse(name, sql, types).await?,
             Msg::Bind {
@@ -160,6 +168,25 @@ impl<S: Service> Connection<S> {
         Ok(None)
     }
 
+    /// Forgets the portal `name` if its transaction or subtransaction took it along.
+    fn drop_dead_portal(&mut self, name: &str) {
+        let slot = if name.is_empty() {
+            self.unnamed_portal.as_ref()
+        } else {
+            self.portals.get(name)
+        };
+        let session = self.session.as_ref();
+        if let (Some(slot), Some(session)) = (slot, session)
+            && !session.has_portal(&slot.portal)
+        {
+            if name.is_empty() {
+                self.unnamed_portal = None;
+            } else {
+                self.portals.remove(name);
+            }
+        }
+    }
+
     fn session_mut(&mut self) -> &mut S::Session {
         self.session
             .as_mut()
@@ -182,6 +209,9 @@ impl<S: Service> Connection<S> {
             if progress == Progress::Done {
                 break;
             }
+        }
+        if session.dropped_statements() {
+            self.statements.clear();
         }
         let status = self.tx_status();
         self.ready(status);
@@ -442,6 +472,8 @@ impl<S: Service> Connection<S> {
             } else {
                 self.portals.remove(name);
             }
+        } else if session.dropped_statements() {
+            self.statements.clear();
         }
         Ok(result?)
     }

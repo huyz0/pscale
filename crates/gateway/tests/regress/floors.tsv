@@ -1,31 +1,32 @@
-# How many statements of each file match Postgres 17. A number only rises: raise it when more match.
-aggregates	148
-boolean	93
-case	43
-create_index	158
-date	166
-delete	0
-float8	57
-functional_deps	0
-guc	81
-insert	40
-int2	67
-int4	82
-int8	127
-join	236
-limit	14
-numeric	166
-returning	0
-select	28
-select_distinct	43
-select_distinct_on	1
-select_having	0
-select_implicit	0
-strings	98
-subselect	55
-text	5
-timestamp	94
-transactions	358
-union	32
-update	63
-varchar	8
+# How many statements of each file match Postgres 17, and how many could not be compared since they
+# depend on one refused. The first only rises, the second only falls: note it when they do.
+aggregates	148	120
+boolean	93	0
+case	43	13
+create_index	158	150
+date	166	0
+delete	0	9
+float8	57	14
+functional_deps	0	15
+guc	81	70
+insert	40	181
+int2	67	0
+int4	82	0
+int8	127	0
+join	236	207
+limit	14	36
+numeric	166	477
+returning	0	58
+select	28	24
+select_distinct	43	14
+select_distinct_on	1	0
+select_having	0	22
+select_implicit	0	41
+strings	98	19
+subselect	55	72
+text	5	0
+timestamp	94	9
+transactions	358	45
+union	32	12
+update	63	91
+varchar	8	10

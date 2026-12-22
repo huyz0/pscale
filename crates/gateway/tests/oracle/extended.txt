@@ -268,3 +268,112 @@ create table g (a int, b text, c int)
 \close s z
 \bind - z ['1']
 \sync
+# A portal lasts as long as the subtransaction or the transaction it was made in.
+create table u (a int primary key)
+\parse iu insert into u values ($1) returning a
+\parse b begin
+\parse c commit
+\parse sp savepoint s
+\parse rs rollback to s
+\parse r rollback
+begin
+savepoint s
+\bind keep iu ['1']
+\sync
+\bind lost iu ['2']
+rollback to s
+\execute lost 0
+\sync
+rollback
+begin
+\bind before iu ['3']
+\sync
+savepoint s
+\bind lost iu ['4']
+\sync
+rollback to s
+\describe p lost
+\sync
+rollback
+begin
+\bind before iu ['5']
+\sync
+savepoint s
+\bind lost iu ['6']
+\sync
+rollback to s
+\execute before 0
+\sync
+\bind lost iu ['7']
+\execute lost 0
+\sync
+commit
+select a from u order by a
+\bind - b
+\execute - 0
+\bind p iu ['8']
+\bind - c
+\execute - 0
+\bind - b
+\execute - 0
+\execute p 0
+\sync
+rollback
+\bind - b
+\execute - 0
+\bind p iu ['9']
+\bind back r
+\bind - rs
+\execute back 0
+\execute back 0
+\sync
+rollback
+# A portal run to its end.
+begin
+\bind done iu ['10']
+\execute done 0
+\execute done 0
+\sync
+rollback
+# Statements dropped by a command.
+\parse d1 select 1
+\parse da deallocate all
+\bind - da
+\execute - 0
+\bind - d1
+\sync
+\parse d1 select 2
+deallocate all
+\bind - d1
+\sync
+\parse d1 select 3
+discard all
+\bind - d1
+\sync
+\parse d1 select 4
+begin
+deallocate all
+rollback
+\bind - d1
+\sync
+# Literals are read when the statement is parsed.
+\parse e1 select 'abc'::int
+\sync
+\parse e1 select date '2020-13-01'
+\sync
+\parse e1 select 1 = 'x'
+\sync
+\parse e1 select cast('9999999999' as int)
+\sync
+\parse e1 select 1/0
+\describe s e1
+\bind - e1
+\execute - 0
+\sync
+set datestyle to iso, dmy
+\parse day select '01/02/2020'::date, $1::date
+\sync
+set datestyle to iso, mdy
+\bind - day ['01/02/2020']
+\execute - 0
+\sync

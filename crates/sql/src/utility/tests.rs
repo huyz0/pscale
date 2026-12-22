@@ -102,6 +102,7 @@ fn settings_commands() {
     );
     assert_eq!(ok("show all"), Utility::Show("all".into()));
     assert_eq!(ok("discard all"), Utility::DiscardAll);
+    assert_eq!(ok("deallocate prepare all").tag(), "DEALLOCATE ALL");
     assert_eq!(ok("discard plans"), Utility::Discard("DISCARD PLANS"));
     assert_eq!(ok("discard sequences").tag(), "DISCARD SEQUENCES");
     assert_eq!(ok("discard temp").tag(), "DISCARD TEMP");
@@ -271,4 +272,36 @@ fn a_default_converts_when_it_is_defined() {
     n.settle(DateStyle::default(), None).expect("settles");
     let all: Vec<_> = n.columns.iter().map(|c| c.default.as_deref()).collect();
     assert_eq!(all, [Some("'2024-12-31'"), Some("'zz'"), Some("'7'")]);
+}
+
+/// `'01/02/2020'` and `'now'` in a default are what they were when the table was made.
+#[test]
+fn a_default_is_read_under_the_sessions_date_style_and_time() {
+    use pscale_exec::scalar::datetime::DateOrder;
+    let Utility::CreateTable(t) = ok("create table t (a date default '01/02/2020',
+         b timestamp default 'now', c date default 'tomorrow')")
+    else {
+        panic!()
+    };
+    let default_of = |order, now| {
+        let mut n = t.read().expect("reads");
+        let style = DateStyle {
+            order,
+            ..DateStyle::default()
+        };
+        n.settle(style, Some(now)).expect("settles");
+        let texts = n.columns.into_iter().map(|c| c.default.expect("set"));
+        texts.collect::<Vec<_>>()
+    };
+    let day = 86_400_000_000;
+    let dmy = default_of(DateOrder::Dmy, 0);
+    let mdy = default_of(DateOrder::Mdy, day);
+    assert_eq!(
+        dmy,
+        ["'2020-02-01'", "'2000-01-01 00:00:00'", "'2000-01-02'"]
+    );
+    assert_eq!(
+        mdy,
+        ["'2020-01-02'", "'2000-01-02 00:00:00'", "'2000-01-03'"]
+    );
 }

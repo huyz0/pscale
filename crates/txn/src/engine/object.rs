@@ -27,9 +27,9 @@ impl Engine {
 
     /// Writes `key` past the snapshot check, without a lock of its own: an index entry, whose
     /// row's lock already decided the conflict, or a catalog row under its object's lock. The
-    /// newest commit wins where nothing guards the key (the catalog's version row). Deleting a
-    /// unique index's entry takes [`Engine::lock_object`] on it first, so an insert of the same
-    /// key waits for this transaction.
+    /// newest commit wins where nothing guards the key (the catalog's version row). Rewriting or
+    /// deleting a unique index's entry takes [`Engine::lock_object`] on it first, so an insert of
+    /// the same key waits for this transaction.
     pub fn write_derived(
         &mut self,
         id: TxnId,

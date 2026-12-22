@@ -1,12 +1,11 @@
 //! One client's session: the wire's messages as statements in transactions (`postgres.c`).
 
 use std::collections::VecDeque;
-use std::ops::Range;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use pscale_exec::interrupt::Reason;
+use pscale_exec::memory::{MemoryBudget, Reservation};
 use pscale_exec::scalar::eval::Env;
-use pscale_exec::types::Datum;
 use pscale_sql::cache::{CacheKey, Prepared};
 use pscale_sql::parse::{RawStmt, parse};
 use pscale_sql::types::SqlType;
@@ -23,8 +22,9 @@ use crate::error::{Failure, Result, fail};
 use crate::guc::Gucs;
 use crate::options::split_options;
 use crate::params;
+use crate::portal::{Bound, Kind, Part, Portal, Run, Simple, Statement, is_plain};
 use crate::rows::{Sender, fields};
-use crate::run::{Last, Rows, Text};
+use crate::run::{Last, Text, planning};
 use crate::service::{Open, Place, Shared};
 use crate::stop::{Deadline, Stop};
 
@@ -41,67 +41,11 @@ pub struct Session {
     cancel: CancelFlag,
     deadline: Option<Deadline>,
     sender: Sender,
+    /// `DISCARD ALL` or `DEALLOCATE ALL` ran.
+    pub(crate) dropped: bool,
+    /// What prepared statements, savepoints and settings of the client's own making may take.
+    pub(crate) memory: MemoryBudget,
     _place: Place,
-}
-
-/// A prepared statement.
-pub struct Statement(Arc<Kind>);
-
-/// Always behind an `Arc`, so its size is copied nowhere.
-#[expect(clippy::large_enum_variant)]
-enum Kind {
-    /// Nothing but spaces and comments.
-    Empty,
-    Command(Utility),
-    Planned(Mutex<Prepared>),
-}
-
-/// A bound statement, or a simple query's statements.
-pub struct Portal(Run);
-
-enum Run {
-    Simple(Box<Simple>),
-    Bound(Box<Bound>),
-}
-
-struct Simple {
-    sql: Box<str>,
-    /// What is left to run.
-    rest: VecDeque<Part>,
-    /// The statement being sent.
-    rows: Option<Rows>,
-}
-
-/// One statement of a simple query.
-struct Part {
-    text: Range<usize>,
-    /// The command it is, or why it is refused once its turn comes.
-    command: std::result::Result<Option<Utility>, SqlError>,
-}
-
-struct Bound {
-    name: Box<str>,
-    statement: Arc<Kind>,
-    params: Arc<[Datum]>,
-    formats: Vec<Format>,
-    rows: Option<Rows>,
-    /// An `Execute` of it began.
-    begun: bool,
-    /// What returns no rows ran to its end: it does not run again.
-    done: bool,
-}
-
-/// Whether `sql` is one planned statement and nothing else, seen without parsing it.
-fn is_plain(sql: &str) -> bool {
-    let sql = sql.trim_ascii_start();
-    let word = sql
-        .find(|c: char| !c.is_ascii_alphabetic())
-        .map_or(sql, |end| &sql[..end]);
-    let planned = ["select", "insert", "update", "delete", "with", "values"];
-    planned.iter().any(|w| w.eq_ignore_ascii_case(word))
-        && sql
-            .find(';')
-            .is_none_or(|at| sql[at + 1..].trim_ascii().is_empty())
 }
 
 impl Session {
@@ -122,6 +66,7 @@ impl Session {
                 gucs.set_at_startup(name, value)?;
             }
         }
+        let memory = MemoryBudget::new(node.settings.session_memory);
         let stop = Arc::<Stop>::default();
         let asked = Arc::clone(&stop);
         cancel.on_cancel(move || asked.ask(Reason::Cancel));
@@ -146,27 +91,27 @@ impl Session {
             cancel,
             deadline: None,
             sender: Sender::default(),
+            dropped: false,
+            memory,
         })
     }
 
     /// `start_xact_command`: a statement, or a message that belongs to one, begins.
-    fn enter(&mut self) {
+    fn enter(&mut self) -> Result<()> {
         let node = &self.node;
         self.block.enter(&self.gucs, || node.now());
-        if self.deadline.is_none()
-            && let Some(t) = self.gucs.get().statement_timeout
-        {
-            self.deadline = Some(node.deadlines.arm(t, &self.stop));
-        }
-        self.listen();
-    }
-
-    /// Forgets a stop asked of an earlier statement, unless it is this one's cancel.
-    fn listen(&self) {
+        // What was asked of an earlier statement or message is forgotten, but the time of a batch
+        // runs on between its messages.
         self.stop.interrupt.clear();
+        match (&self.deadline, self.gucs.get().statement_timeout) {
+            (Some(d), _) if d.is_over() => return Err(Reason::Timeout.error().into()),
+            (None, Some(t)) => self.deadline = Some(node.deadlines.arm(t, &self.stop)),
+            _ => {}
+        }
         if self.cancel.is_cancelled() {
             self.stop.ask(Reason::Cancel);
         }
+        Ok(())
     }
 
     fn notify(&self, notices: &[PgError], out: &mut Output<'_>) {
@@ -180,6 +125,28 @@ impl Session {
             if shown {
                 out.notice(n);
             }
+        }
+    }
+
+    /// Reserves `n` bytes of what the session may keep.
+    pub(crate) fn hold(&self, n: usize) -> Result<Reservation> {
+        let mut held = self.memory.reservation();
+        if held.grow(n).is_err() {
+            let e = PgError::error(*b"53200", "out of memory").with_detail(format!(
+                "The session's {} bytes for prepared statements and savepoints are used up.",
+                self.memory.limit()
+            ));
+            return Err(e.into());
+        }
+        Ok(held)
+    }
+
+    /// What reading a literal or a parameter depends on.
+    pub(crate) fn env(&self) -> Env<'static> {
+        Env {
+            date_style: self.gucs.get().date_style,
+            now: Some(self.block.now()),
+            ..Env::default()
         }
     }
 
@@ -200,7 +167,10 @@ impl Session {
                 command: utility(raw, sql),
             }
         };
-        Ok(parse(sql, strings)?.iter().map(part).collect())
+        Ok(planning(sql, || parse(sql, strings))?
+            .iter()
+            .map(part)
+            .collect())
     }
 
     /// Runs a simple query one batch further.
@@ -216,7 +186,7 @@ impl Session {
             if !command.as_ref().is_some_and(Utility::ends_failed_block) {
                 self.block.check_failed()?;
             }
-            self.enter();
+            self.enter()?;
             if !q.rest.is_empty() || part.text.start > 0 {
                 self.block.share();
             }
@@ -268,14 +238,7 @@ impl Session {
             self.block.check_failed()?;
         }
         if out.rows() == 0 {
-            self.enter();
-        }
-        if let Some(r) = &p.rows
-            && !p.done
-            && !self.block.has(r.mark)
-        {
-            let e = format!("portal \"{}\" does not exist", p.name);
-            return fail(b"34000", e);
+            self.enter()?;
         }
         if !std::mem::replace(&mut p.begun, true) {
             self.block.pipe();
@@ -323,9 +286,15 @@ impl Session {
 
     async fn prepare(&mut self, sql: &str, types: &[u32]) -> Result<(Statement, StatementDesc)> {
         let strings = self.gucs.get().bind.standard_conforming_strings;
-        let all = parse(sql, strings)?;
+        let all = planning(sql, || parse(sql, strings))?;
         let raw = match all.as_slice() {
-            [] => return Ok((Statement(Arc::new(Kind::Empty)), StatementDesc::default())),
+            [] => {
+                let held = self.hold(256)?;
+                return Ok((
+                    Statement(Arc::new(Kind::Empty), held),
+                    StatementDesc::default(),
+                ));
+            }
             [one] => one,
             _ => {
                 let e = "cannot insert multiple commands into a prepared statement";
@@ -340,16 +309,24 @@ impl Session {
                 params: types.to_vec(),
                 fields: command::fields(&u),
             };
-            return Ok((Statement(Arc::new(Kind::Command(u))), desc));
+            let held = self.hold(512 + 4 * sql.len())?;
+            return Ok((Statement(Arc::new(Kind::Command(u)), held), desc));
         }
         self.block.check_failed()?;
-        self.enter();
+        self.enter()?;
         let seen = self.see().await?;
         let d = self.gucs.get();
         let types: Vec<SqlType> = types.iter().map(|t| SqlType::new(*t)).collect();
-        let p = Prepared::new(&*seen.catalog, &d.bind, &d.plan, sql, &types)?;
+        let env = self.env();
+        let p = planning(sql, || {
+            Prepared::new(&*seen.catalog, &d.bind, &d.plan, sql, &types, &env)
+        })?;
+        let held = self.hold(p.bytes())?;
         let desc = describe(&p);
-        Ok((Statement(Arc::new(Kind::Planned(Mutex::new(p)))), desc))
+        Ok((
+            Statement(Arc::new(Kind::Planned(Mutex::new(p))), held),
+            desc,
+        ))
     }
 
     async fn bind_portal(
@@ -362,10 +339,11 @@ impl Session {
         if !ends && !matches!(*st.0, Kind::Empty) {
             self.block.check_failed()?;
         }
-        self.enter();
+        self.enter()?;
         let mut bound = Bound {
             name: given.portal().into(),
             statement: Arc::clone(&st.0),
+            mark: self.block.mark(),
             params: Arc::default(),
             formats: formats.to_vec(),
             rows: None,
@@ -375,11 +353,7 @@ impl Session {
         if let Kind::Planned(q) = &*st.0 {
             let reads = {
                 let q = q.lock().unwrap_or_else(PoisonError::into_inner);
-                let env = Env {
-                    date_style: self.gucs.get().date_style,
-                    now: Some(self.block.now()),
-                    ..Env::default()
-                };
+                let env = self.env();
                 bound.params = params::decode(given, q.params(), &env)?.into();
                 q.reads()
             };
@@ -405,10 +379,10 @@ impl Session {
         let Kind::Planned(q) = &*st.0 else {
             return Ok(None);
         };
-        self.enter();
+        self.enter()?;
         let seen = self.see().await?;
         let mut q = q.lock().unwrap_or_else(PoisonError::into_inner);
-        q.query(&*seen.catalog, &self.gucs.get().bind)?;
+        q.revalidate(&*seen.catalog, &self.gucs.get().bind, &self.env())?;
         Ok(None)
     }
 }
@@ -439,8 +413,6 @@ impl pscale_wire::Session for Session {
     }
 
     async fn query(&mut self, sql: &str) -> Answer<Portal> {
-        // A simple query ends what an extended batch left open.
-        self.last = None;
         Ok(Portal(Run::Simple(Box::new(Simple {
             rest: self.split(sql)?,
             sql: sql.into(),
@@ -476,6 +448,17 @@ impl pscale_wire::Session for Session {
 
     async fn sync(&mut self) -> Answer<()> {
         Ok(self.end_batch().await?)
+    }
+
+    fn has_portal(&self, portal: &Portal) -> bool {
+        match &portal.0 {
+            Run::Simple(_) => true,
+            Run::Bound(p) => self.block.has(p.mark),
+        }
+    }
+
+    fn dropped_statements(&mut self) -> bool {
+        std::mem::take(&mut self.dropped)
     }
 
     fn error_sent(&mut self) {

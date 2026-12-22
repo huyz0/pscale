@@ -183,3 +183,45 @@ rollback
 select * from c order by id
 create table long (a int not null, b text, c text)
 insert into long values (null, 'abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz', 'ééééééééééééééééééééééééééééééééééééééééé')
+# A unique check meets a change under way.
+create table k (a int primary key, b int unique)
+insert into k values (1,1), (2,2)
+begin
+update k set a = 5 where a = 1
+@B & insert into k values (7, 1)
+commit
+@B ?
+begin
+update k set a = 6 where a = 2
+@B & insert into k values (8, 2)
+rollback
+@B ?
+begin
+update k set a = 6, b = 9 where a = 2
+@B & insert into k values (8, 2)
+commit
+@B ?
+begin
+update k set a = 3 where a = 5
+@B & update k set b = 1 where a = 8
+commit
+@B ?
+@B begin isolation level repeatable read
+@B select * from k order by a
+begin
+update k set a = 4 where a = 3
+@B & insert into k values (10, 1)
+commit
+@B ?
+@B rollback
+select * from k order by a
+# A row that moved before the snapshot of who changes it.
+@B begin isolation level repeatable read
+@B select * from k order by a
+update k set b = 20 where a = 4
+begin
+update k set b = 21 where a = 4
+@B update k set b = 22 where a = 4
+@B rollback
+rollback
+drop table k

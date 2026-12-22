@@ -93,6 +93,14 @@ pub struct Generic {
     pub bytes: usize,
 }
 
+impl Generic {
+    /// The slots' values, as the plan's `text` has them, converted under `env`.
+    pub(crate) fn values(&self, env: &Env<'_>, text: &str) -> SqlResult<Vec<Datum>> {
+        let slots = self.slots.iter();
+        slots.map(|s| s.read(&s.value, env, text, s.loc)).collect()
+    }
+}
+
 /// Plans `bound` generic over its slotted literals.
 pub fn plan_generic(mut bound: Bound, settings: &PlanSettings) -> SqlResult<Generic> {
     let first = u32::try_from(bound.params.len()).unwrap_or(u32::MAX);
@@ -103,10 +111,15 @@ pub fn plan_generic(mut bound: Bound, settings: &PlanSettings) -> SqlResult<Gene
     });
     let mut query = super::plan_statement(bound.stmt, bound.next_col, settings)?;
     hoist(&mut query, first);
-    let bytes = weight(&mut query);
+    let mut bytes = weight(&mut query);
     let query = Arc::new(query);
+    let program = Program::new(&query)?;
+    if let Program::Write(_) = program {
+        // Its source, recheck and `RETURNING` are queries of their own.
+        bytes *= 4;
+    }
     Ok(Generic {
-        program: Program::new(&query)?,
+        program,
         query,
         first,
         slots,

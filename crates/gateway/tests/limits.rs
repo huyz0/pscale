@@ -114,6 +114,104 @@ fn a_query_past_its_memory_fails_alone() {
     }
 }
 
+/// Rows a write returns are kept until it ends.
+#[test]
+fn returned_rows_past_the_querys_memory_fail_the_write() {
+    let settings = Settings {
+        query_memory: 1 << 20,
+        ..Settings::default()
+    };
+    let server = start(settings);
+    let mut c = login(&server);
+    thousand(&mut c, ", c text");
+    let long = "x".repeat(4_000);
+    c.query(&format!("update t set c = '{long}'"));
+    for sql in [
+        "delete from t returning *",
+        "update t set b = 1 returning *",
+    ] {
+        let end = c.query(sql);
+        assert!(end[0].contains("| C 53200 |"), "{sql}: {:.200}", end[0]);
+        assert_eq!(c.query("select count(*) from t")[1], "row 1000");
+    }
+    assert_eq!(c.query("delete from t")[0], "done DELETE 1000");
+}
+
+#[test]
+fn a_session_past_its_memory_refuses_more_statements() {
+    let settings = Settings {
+        session_memory: 1 << 20,
+        ..Settings::default()
+    };
+    let server = start(settings);
+    let mut c = login(&server);
+    let parse = |c: &mut Client, name: &str| {
+        c.send(
+            b'P',
+            format!("{name}\0select {}\0\0\0", "1,".repeat(500) + "1").as_bytes(),
+        );
+        c.send(b'S', &[]);
+        c.until_ready()
+    };
+    let refused = (0..10_000).find_map(|i| {
+        let end = parse(&mut c, &format!("s{i}"));
+        end[0].starts_with("error").then_some((i, end))
+    });
+    let (made, end) = refused.expect("nothing is refused");
+    assert!(end[0].contains("| C 53200 |"), "{end:?}");
+    assert!(made > 5, "only {made}");
+    // Another session has its own, and this one goes on once it drops them.
+    let mut other = login(&server);
+    assert!(parse(&mut other, "s0")[0].starts_with("parse"));
+    assert_eq!(c.query("deallocate all")[0], "done DEALLOCATE ALL");
+    assert!(parse(&mut c, "s0")[0].starts_with("parse"));
+    let long = "x".repeat(100 << 10);
+    let end: Vec<_> = (0..4)
+        .map(|i| c.query(&format!("set a.b{i} = '{long}'"))[0].clone())
+        .collect();
+    assert_eq!(end[..2], ["done SET", "done SET"]);
+    assert!(end[3].contains("| C 53200 |"), "{end:?}");
+}
+
+/// Planning a long text holds neither the plan cache nor a thread that others need.
+#[test]
+fn others_go_on_while_a_long_statement_is_planned() {
+    let server = start(Settings::default());
+    let mut c = login(&server);
+    c.query("create table t (a int, b int)");
+    let mut others: Vec<Client> = (0..2).map(|_| login(&server)).collect();
+    let rows: Vec<String> = (0..60_000).map(|i| format!("({i},{i})")).collect();
+    let sql = format!("insert into t values {}\0", rows.join(","));
+    c.send(b'Q', sql.as_bytes());
+    let mut turns = 0;
+    while !c.answers(Duration::from_millis(1)) {
+        for (i, o) in others.iter_mut().enumerate() {
+            let k = turns * 2 + i;
+            assert_eq!(o.query(&format!("select {k} + 0"))[1], format!("row {k}"));
+        }
+        turns += 1;
+    }
+    assert!(turns > 5, "{turns}");
+    assert_eq!(c.until_ready()[0], "done INSERT 0 60000");
+}
+
+/// The time counts from the first message to the Sync, not from the Execute.
+#[test]
+fn a_timeout_counts_the_wait_between_messages() {
+    let server = start(Settings::default());
+    let mut c = login(&server);
+    c.query("set statement_timeout = 200");
+    c.send(b'P', b"\0select 1\0\0\0");
+    c.send(b'H', &[]);
+    std::thread::sleep(Duration::from_millis(400));
+    c.send(b'B', &[0; 8]);
+    c.send(b'E', &[0; 5]);
+    c.send(b'S', &[]);
+    let end = c.until_ready();
+    assert!(end.iter().any(|l| l.contains("| C 57014 |")), "{end:?}");
+    assert_eq!(c.query("select 1")[1], "row 1");
+}
+
 #[test]
 fn data_past_the_nodes_memory_is_refused_and_reads_go_on() {
     let mut settings = pscale_store::Settings::default();

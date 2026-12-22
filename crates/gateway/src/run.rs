@@ -1,14 +1,14 @@
 //! Planning a statement on the catalog its view sees, and running it.
 
+use std::ops::Deref;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use pscale_catalog::Snapshot;
 use pscale_exec::batch::Batch;
-use pscale_exec::memory::MemoryBudget;
+use pscale_exec::memory::{MemoryBudget, Reservation};
 use pscale_exec::ops::{Run, Settings};
 use pscale_exec::plan::{PhysicalPlan, Query};
 use pscale_exec::scalar::datetime::DateStyle;
-use pscale_exec::scalar::eval::Env;
 use pscale_exec::types::Datum;
 use pscale_sql::cache::{Cached, PlanCache, Prepared};
 use pscale_sql::plan::Program;
@@ -18,7 +18,6 @@ use pscale_store::{Pin, Txn, blocking};
 use pscale_txn::{LockMode, View};
 use pscale_wire::{Format, Output};
 
-use crate::block::Mark;
 use crate::dml;
 use crate::error::{Result, fail};
 use crate::rows::{Sender, fields};
@@ -60,16 +59,47 @@ pub(crate) struct Statement {
     pub(crate) style: DateStyle,
     params: Arc<[Datum]>,
     now: i64,
+    /// What its queries and the rows it keeps may take together.
+    pub(crate) budget: MemoryBudget,
+}
+
+/// The rows a write keeps for its `RETURNING`, encoded and charged to the statement.
+pub(crate) struct Written {
+    rows: Vec<Vec<u8>>,
+    held: Reservation,
+}
+
+impl Written {
+    pub(crate) fn new(st: &Statement) -> Self {
+        Written {
+            rows: Vec::new(),
+            held: st.budget.reservation(),
+        }
+    }
+
+    pub(crate) fn push(&mut self, row: Vec<u8>) -> Result<()> {
+        self.held.grow(size_of::<Vec<u8>>() + row.capacity())?;
+        self.rows.push(row);
+        Ok(())
+    }
+}
+
+impl Deref for Written {
+    type Target = [Vec<u8>];
+
+    fn deref(&self) -> &Self::Target {
+        &self.rows
+    }
 }
 
 impl Statement {
     /// `query`, ready to be read from; `rows` are those a changed or written row's query reads.
-    pub(crate) fn run(&self, query: &Arc<Query>, rows: Vec<Vec<u8>>) -> Result<Run> {
+    pub(crate) fn run(&self, query: &Arc<Query>, rows: Written) -> Result<Run> {
         let settings = Settings {
             params: Arc::clone(&self.params),
             date_style: self.style,
             now: Some(self.now),
-            budget: MemoryBudget::new(self.node.settings.query_memory),
+            budget: self.budget.clone(),
             interrupt: Some(Arc::clone(&self.stop.interrupt)),
         };
         let source = Reader {
@@ -79,6 +109,16 @@ impl Statement {
             rows: Arc::new(rows),
         };
         Ok(Run::new(Arc::clone(query), settings, Arc::new(source))?)
+    }
+}
+
+/// Parses or plans `text`; one so long that it takes a while moves the other sessions' tasks off
+/// the thread first.
+pub(crate) fn planning<T>(text: &str, f: impl FnOnce() -> T) -> T {
+    if text.len() > 16 << 10 {
+        blocking(f)
+    } else {
+        f()
     }
 }
 
@@ -116,7 +156,6 @@ pub(crate) struct Rows {
     sent: u64,
     style: DateStyle,
     columns: Option<Arc<Cached>>,
-    pub(crate) mark: Mark,
     /// Keeps what the statement sees once another begins, until its last row is read.
     kept: Option<Arc<Kept>>,
 }
@@ -153,7 +192,7 @@ fn takes_long(p: &PhysicalPlan) -> bool {
 
 impl Rows {
     /// Rows in memory, which `tag` follows.
-    pub(crate) fn kept(batch: Batch, tag: Tag, mark: Mark) -> Self {
+    pub(crate) fn kept(batch: Batch, tag: Tag) -> Self {
         Rows {
             run: None,
             long: false,
@@ -164,7 +203,6 @@ impl Rows {
             sent: 0,
             style: DateStyle::default(),
             columns: None,
-            mark,
             kept: None,
         }
     }
@@ -285,11 +323,7 @@ impl Session {
         let d = self.gucs.get();
         Ok(match text {
             Text::Simple(sql) => {
-                let env = Env {
-                    date_style: d.date_style,
-                    now: Some(self.block.now()),
-                    ..Env::default()
-                };
+                let env = self.env();
                 let key = &mut self.key;
                 key.catalog_version = catalog.version();
                 if key.search_path != d.bind.search_path {
@@ -299,12 +333,13 @@ impl Session {
                 if key.plan != d.plan {
                     key.plan = d.plan.clone();
                 }
-                let hit = if self.block.catalog.is_private() {
-                    PlanCache::new(0).plan(catalog, &d.bind, key, sql, &env)?
-                } else {
-                    let mut plans = self.db.plans.lock().unwrap_or_else(PoisonError::into_inner);
-                    plans.plan(catalog, &d.bind, key, sql, &env)?
-                };
+                let hit = planning(sql, || {
+                    if self.block.catalog.is_private() {
+                        PlanCache::new(0).plan(catalog, &d.bind, key, sql, &env)
+                    } else {
+                        PlanCache::plan_shared(&self.db.plans, catalog, &d.bind, key, sql, &env)
+                    }
+                })?;
                 Planned {
                     program: hit.plan.generic.program.clone(),
                     params: hit.params.into(),
@@ -313,10 +348,15 @@ impl Session {
             }
             Text::Prepared(p, params) => {
                 let mut p = p.lock().unwrap_or_else(PoisonError::into_inner);
-                p.query(catalog, &d.bind)?;
+                p.revalidate(catalog, &d.bind, &self.env())?;
+                let (program, literals) = p.program()?;
                 Planned {
-                    program: p.program()?.clone(),
-                    params: Arc::clone(params),
+                    program: program.clone(),
+                    params: if literals.is_empty() {
+                        Arc::clone(params)
+                    } else {
+                        params.iter().chain(literals).cloned().collect()
+                    },
                     columns: None,
                 }
             }
@@ -333,6 +373,7 @@ impl Session {
             style: self.gucs.get().date_style,
             params,
             now: self.block.now(),
+            budget: MemoryBudget::new(self.node.settings.query_memory),
         }
     }
 
@@ -363,15 +404,18 @@ impl Session {
         }
         let st = self.statement(&seen, planned.params);
         let (query, tag, rows) = match &planned.program {
-            Program::Read(q) => (Some(Arc::clone(q)), Tag::Sent, Vec::new()),
+            Program::Read(q) => (Some(Arc::clone(q)), Tag::Sent, None),
             Program::Write(w) => {
                 let (count, written) = write(&st, w, &seen.catalog).await?;
                 let count = w.returning.is_none().then_some(count);
                 let tag = Tag::Wrote(names(&w.kind).1, count);
-                (w.returning.clone(), tag, written.unwrap_or_default())
+                (w.returning.clone(), tag, written)
             }
         };
-        let mut run = query.as_ref().map(|q| st.run(q, rows)).transpose()?;
+        let mut run = query
+            .as_ref()
+            .map(|q| st.run(q, rows.unwrap_or_else(|| Written::new(&st))))
+            .transpose()?;
         if let Some(run) = &mut run {
             run.start()?;
         }
@@ -391,7 +435,6 @@ impl Session {
             sent: 0,
             style: st.style,
             columns: planned.columns,
-            mark: self.block.mark(),
             kept: Some(kept),
         })
     }
@@ -408,11 +451,7 @@ impl Session {
     }
 }
 
-async fn write(
-    st: &Statement,
-    w: &Write,
-    catalog: &Snapshot,
-) -> Result<(u64, Option<Vec<Vec<u8>>>)> {
+async fn write(st: &Statement, w: &Write, catalog: &Snapshot) -> Result<(u64, Option<Written>)> {
     let table = u32::try_from(w.table.id)
         .ok()
         .and_then(|id| catalog.by_id(id));

@@ -19,7 +19,7 @@ use tokio::runtime::{Builder, Runtime};
 use tokio::sync::Notify;
 
 use crate::clock::SystemClock;
-use crate::keys::MasterKey;
+use crate::keys::{MasterKey, sync};
 
 /// A log tick, which is also how exact a `statement_timeout` is.
 const TICK: Duration = Duration::from_millis(10);
@@ -27,7 +27,7 @@ const TICK: Duration = Duration::from_millis(10);
 const ITERATIONS: u32 = 4096;
 
 /// How a node runs.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Config {
     /// Where it keeps its files.
     pub data: PathBuf,
@@ -47,6 +47,17 @@ pub struct Config {
     pub direct: bool,
     /// The sessions' settings.
     pub sql: pscale_gateway::Settings,
+}
+
+impl fmt::Debug for Config {
+    /// All but the password.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Config")
+            .field("data", &self.data)
+            .field("listen", &self.listen)
+            .field("user", &self.user)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Default for Config {
@@ -129,14 +140,17 @@ impl Node {
     /// Opens the data, listens and serves, on the runtime this is called on.
     pub async fn start(config: Config) -> Result<Node, Error> {
         let log = config.data.join("log");
-        let fresh = !log.try_exists()?;
+        // Refused before anything is written.
+        let listener = TcpListener::bind(&config.listen).await?;
         fs::create_dir_all(&config.data)?;
-        let key = MasterKey::load(&config.data.join("master.key"), fresh)?;
+        let key = MasterKey::load(&config.data, &log)?;
         let disk = if config.direct {
             DirDisk::open_direct(&log)?
         } else {
             DirDisk::open_buffered(&log)?
         };
+        sync(Some(&config.data))?;
+        sync(config.data.parent())?;
         let secret = key.secret(b"scram", b"mock");
         let salt = key.secret(b"scram salt", config.user.as_bytes());
         let verifier = Verifier::from_password(&config.password, &salt[..16], ITERATIONS);
@@ -154,13 +168,11 @@ impl Node {
         let state = Arc::<State>::default();
         // Before the first commit: the log's clock moves only with the ticks.
         let ticker = tick(store, gateway.deadlines(), Arc::clone(&state))?;
-        let node = |address| Node {
-            address,
+        let node = Node {
+            address: listener.local_addr()?,
             ticker: Some(ticker),
             state,
         };
-        let listener = TcpListener::bind(&config.listen).await?;
-        let node = node(listener.local_addr()?);
         let made = gateway.ensure_database(&config.database).await;
         made.map_err(Error::Catalog)?;
         tokio::spawn(Server::new(gateway).run(listener));

@@ -593,3 +593,130 @@ ready I
 > insert into long values (null, 'abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz', 'ééééééééééééééééééééééééééééééééééééééééé')
 error | S ERROR | C 23502 | M null value in column "a" of relation "long" violates not-null constraint | D Failing row contains (null, abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijkl..., éééééééééééééééééééééééééééééééé...). | s public | t long | c a
 ready I
+> create table k (a int primary key, b int unique)
+done CREATE TABLE
+ready I
+> insert into k values (1,1), (2,2)
+done INSERT 0 2
+ready I
+> begin
+done BEGIN
+ready T
+> update k set a = 5 where a = 1
+done UPDATE 1
+ready T
+> @B & insert into k values (7, 1)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k_b_key" | D Key (b)=(1) already exists. | s public | t k | n k_b_key
+ready I
+> begin
+done BEGIN
+ready T
+> update k set a = 6 where a = 2
+done UPDATE 1
+ready T
+> @B & insert into k values (8, 2)
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k_b_key" | D Key (b)=(2) already exists. | s public | t k | n k_b_key
+ready I
+> begin
+done BEGIN
+ready T
+> update k set a = 6, b = 9 where a = 2
+done UPDATE 1
+ready T
+> @B & insert into k values (8, 2)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> update k set a = 3 where a = 5
+done UPDATE 1
+ready T
+> @B & update k set b = 1 where a = 8
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k_b_key" | D Key (b)=(1) already exists. | s public | t k | n k_b_key
+ready I
+> @B begin isolation level repeatable read
+done BEGIN
+ready T
+> @B select * from k order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+row 3 | 1
+row 6 | 9
+row 8 | 2
+done SELECT 3
+ready T
+> begin
+done BEGIN
+ready T
+> update k set a = 4 where a = 3
+done UPDATE 1
+ready T
+> @B & insert into k values (10, 1)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k_b_key" | D Key (b)=(1) already exists. | s public | t k | n k_b_key
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> select * from k order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+row 4 | 1
+row 6 | 9
+row 8 | 2
+done SELECT 3
+ready I
+> @B begin isolation level repeatable read
+done BEGIN
+ready T
+> @B select * from k order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+row 4 | 1
+row 6 | 9
+row 8 | 2
+done SELECT 3
+ready T
+> update k set b = 20 where a = 4
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update k set b = 21 where a = 4
+done UPDATE 1
+ready T
+> @B update k set b = 22 where a = 4
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> rollback
+done ROLLBACK
+ready I
+> drop table k
+done DROP TABLE
+ready I

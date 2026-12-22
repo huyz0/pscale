@@ -316,6 +316,19 @@ pub trait Session: Send {
         out: &mut Output<'_>,
     ) -> impl Future<Output = Result<Progress, PgError>> + Send;
 
+    /// Whether `portal` is still there: one ends with the transaction or the subtransaction it was
+    /// made in. The wire asks before each message that names it.
+    fn has_portal(&self, portal: &Self::Portal) -> bool {
+        let _ = portal;
+        true
+    }
+
+    /// Whether what just ran dropped every named prepared statement (`DISCARD ALL`, `DEALLOCATE
+    /// ALL`); asked once after each statement.
+    fn dropped_statements(&mut self) -> bool {
+        false
+    }
+
     /// `Sync`: ends the implicit transaction of an extended-query batch.
     fn sync(&mut self) -> impl Future<Output = Result<(), PgError>> + Send;
 

@@ -107,7 +107,7 @@ fn an_address_in_use_is_refused() {
     assert!(matches!(e, Error::Io(_)), "{e}");
     stop(running);
     fs::remove_dir_all(&a).unwrap();
-    fs::remove_dir_all(&b).unwrap();
+    assert!(!b.exists(), "nothing is made first");
 }
 
 #[test]

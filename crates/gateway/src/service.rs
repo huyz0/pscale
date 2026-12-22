@@ -23,6 +23,8 @@ pub struct Settings {
     pub query_memory: usize,
     /// What one database's cached plans may hold, in bytes.
     pub plan_cache: usize,
+    /// What one session's prepared statements and savepoints may take, in bytes.
+    pub session_memory: usize,
     /// `max_connections`: sessions past it are refused.
     pub max_connections: usize,
 }
@@ -32,6 +34,7 @@ impl Default for Settings {
         Settings {
             query_memory: 256 << 20,
             plan_cache: 16 << 20,
+            session_memory: 64 << 20,
             max_connections: 100,
         }
     }

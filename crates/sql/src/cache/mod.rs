@@ -8,7 +8,7 @@ mod scan;
 pub use prepared::Prepared;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::types::Datum;
@@ -180,41 +180,34 @@ impl PlanCache {
         text: &str,
         env: &Env<'_>,
     ) -> SqlResult<Hit> {
-        if key.catalog_version != catalog.version()
-            || key.search_path != settings.search_path
-            || key.standard_conforming_strings != settings.standard_conforming_strings
-        {
-            return Err(crate::SqlError::internal(
-                "the cache key disagrees with the session",
-            ));
-        }
-        let kh = key.hash();
-        // With `standard_conforming_strings` off a string reads backslash escapes, which the
-        // scanner does not model: such a text is cached by its exact text alone.
-        let mut sc = Scan::EMPTY;
-        let scanned =
-            (key.standard_conforming_strings && scan::scan_into(text, &mut sc)).then_some(&sc);
-        if let Some(hit) = self.lookup(key, kh, text, scanned, env) {
-            self.hits += 1;
-            return hit;
-        }
-        self.misses += 1;
-        let bound = bind_sql(catalog, settings, text, &[])?;
-        let plan = prepare(bound, &key.plan)?;
-        let params = convert(&plan, env, text)?;
-        self.insert(key.clone(), kh, text, scanned, Arc::clone(&plan));
-        Ok(Hit { plan, params })
+        plan_in(&mut |f| f(self), catalog, settings, key, text, env)
+    }
+
+    /// The same from a cache that sessions share, which is locked for the lookup and for the
+    /// insertion alone: a statement that takes long to plan keeps no other session waiting. Two
+    /// sessions that miss at once both plan.
+    pub fn plan_shared(
+        cache: &Mutex<PlanCache>,
+        catalog: &dyn Catalog,
+        settings: &Settings,
+        key: &CacheKey,
+        text: &str,
+        env: &Env<'_>,
+    ) -> SqlResult<Hit> {
+        let mut with = |f: &mut dyn FnMut(&mut PlanCache)| {
+            f(&mut cache.lock().unwrap_or_else(PoisonError::into_inner));
+        };
+        plan_in(&mut with, catalog, settings, key, text, env)
     }
 
     fn lookup(
         &mut self,
         key: &CacheKey,
-        kh: u64,
+        (kh, th): (u64, u64),
         text: &str,
         scanned: Option<&scan::Scan>,
         env: &Env<'_>,
     ) -> Option<SqlResult<Hit>> {
-        let th = text_hash(text, kh);
         for (_, id) in self.by_text.range((th, 0)..=(th, u64::MAX)) {
             let e = self.entries.get_mut(id)?;
             if e.text == text && e.key == *key {
@@ -261,12 +254,18 @@ impl PlanCache {
 
     fn insert(
         &mut self,
-        key: CacheKey,
-        kh: u64,
+        key: &CacheKey,
+        (kh, th): (u64, u64),
         text: &str,
         scanned: Option<&scan::Scan>,
         plan: Arc<Cached>,
     ) {
+        // Another session may have planned it meanwhile.
+        let same = self.by_text.range((th, 0)..=(th, u64::MAX));
+        let mut same = same.filter_map(|(_, id)| self.entries.get(id));
+        if same.any(|e| e.text == text && e.key == *key) {
+            return;
+        }
         let template = scanned.and_then(|s| normalise(text, s, &plan));
         let bytes = text.len()
             + std::mem::size_of::<Entry>()
@@ -293,7 +292,7 @@ impl PlanCache {
         }
         let id = self.next;
         self.next += 1;
-        self.by_text.insert((text_hash(text, kh), id));
+        self.by_text.insert((th, id));
         let template_hash = scanned.filter(|_| template.is_some()).map(|s| s.hash ^ kh);
         if let Some(h) = template_hash {
             self.by_template.insert((h, id));
@@ -302,7 +301,7 @@ impl PlanCache {
         self.entries.insert(
             id,
             Box::new(Entry {
-                key,
+                key: key.clone(),
                 plan,
                 text: text.to_string(),
                 template,
@@ -341,6 +340,51 @@ impl PlanCache {
     }
 }
 
+/// What to do with the cache once it is locked.
+type OnCache<'a> = &'a mut dyn FnMut(&mut PlanCache);
+
+/// [`PlanCache::plan`] on the cache that `with` gives to what it is called with.
+fn plan_in(
+    with: &mut dyn FnMut(OnCache<'_>),
+    catalog: &dyn Catalog,
+    settings: &Settings,
+    key: &CacheKey,
+    text: &str,
+    env: &Env<'_>,
+) -> SqlResult<Hit> {
+    if key.catalog_version != catalog.version()
+        || key.search_path != settings.search_path
+        || key.standard_conforming_strings != settings.standard_conforming_strings
+    {
+        return Err(crate::SqlError::internal(
+            "the cache key disagrees with the session",
+        ));
+    }
+    let kh = key.hash();
+    let hashes = (kh, text_hash(text, kh));
+    // With `standard_conforming_strings` off a string reads backslash escapes, which the
+    // scanner does not model: such a text is cached by its exact text alone.
+    let mut sc = Scan::EMPTY;
+    let scanned =
+        (key.standard_conforming_strings && scan::scan_into(text, &mut sc)).then_some(&sc);
+    let mut hit = None;
+    with(&mut |cache| {
+        hit = cache.lookup(key, hashes, text, scanned, env);
+        match hit {
+            Some(_) => cache.hits += 1,
+            None => cache.misses += 1,
+        }
+    });
+    if let Some(hit) = hit {
+        return hit;
+    }
+    let bound = bind_sql(catalog, settings, text, &[])?;
+    let plan = prepare(bound, &key.plan)?;
+    let params = convert(&plan, env, text)?;
+    with(&mut |cache| cache.insert(key, hashes, text, scanned, Arc::clone(&plan)));
+    Ok(Hit { plan, params })
+}
+
 /// What `v` holds, inline and on the heap.
 fn value_bytes(v: &Value) -> usize {
     std::mem::size_of::<Value>()
@@ -359,11 +403,7 @@ fn prepare(bound: Bound, settings: &PlanSettings) -> SqlResult<Arc<Cached>> {
 
 /// The plan's slot values, as its `text` read them, converted under `env`.
 fn convert(plan: &Cached, env: &Env<'_>, text: &str) -> SqlResult<Vec<Datum>> {
-    plan.generic
-        .slots
-        .iter()
-        .map(|s| s.read(&s.value, env, text, s.loc))
-        .collect()
+    plan.generic.values(env, text)
 }
 
 /// The template tier's entry for `text`: every slot must start at a literal the scanner found

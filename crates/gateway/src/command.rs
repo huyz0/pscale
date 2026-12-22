@@ -75,7 +75,10 @@ impl Session {
                 }
                 notices.extend(notice);
             }
-            Utility::Savepoint(name) => self.block.savepoint(name.clone(), &self.gucs)?,
+            Utility::Savepoint(name) => {
+                let held = self.hold(512 + name.len() + self.gucs.custom_bytes())?;
+                self.block.savepoint(name.clone(), &self.gucs, held)?;
+            }
             Utility::Release(name) => self.block.release(name)?,
             Utility::RollbackTo(name) => self.block.rollback_to(name, &mut self.gucs)?,
             Utility::SetTransaction(modes) => {
@@ -97,13 +100,14 @@ impl Session {
             Utility::ResetAll => self.gucs.reset_all(),
             Utility::Show(name) => {
                 let rows = self.show(name)?;
-                let mark = self.block.mark();
-                return Ok(Rows::kept(rows, Tag::Plain(tag), mark));
+                return Ok(Rows::kept(rows, Tag::Plain(tag)));
             }
             Utility::DiscardAll => {
                 self.alone("DISCARD ALL")?;
                 self.gucs.reset_all();
+                self.dropped = true;
             }
+            Utility::DeallocateAll => self.dropped = true,
             Utility::Discard(_) => {}
             Utility::CreateTable(c) => {
                 self.check_writable(tag)?;
@@ -143,8 +147,7 @@ impl Session {
                 self.node.directory.create(name).await?;
             }
         }
-        let mark = self.block.mark();
-        Ok(Rows::kept(Batch::empty(), Tag::Plain(tag), mark))
+        Ok(Rows::kept(Batch::empty(), Tag::Plain(tag)))
     }
 
     /// The transaction of a definition, a statement of its own there.

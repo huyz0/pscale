@@ -1,7 +1,7 @@
 //! The node's keys on one machine: a master key in a file, and a key per database derived from
 //! it. The key hierarchy in a key management service (OQ-31) takes the file's place.
 
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
@@ -11,17 +11,48 @@ use pscale_crypto::{Key, SecureRandom};
 use pscale_store::BoxedAead;
 use pscale_txlog::Ciphers;
 
-/// The master key.
-pub(crate) struct MasterKey(Key);
+/// The master key, and the lock on its directory, which so lives as long as the store that uses
+/// the key: a second process that wrote the log would undo what this one acknowledged.
+pub(crate) struct MasterKey {
+    key: Key,
+    _directory: File,
+}
+
+/// Makes a new entry of the directory `dir` durable.
+pub(crate) fn sync(dir: Option<&Path>) -> io::Result<()> {
+    let dir = dir.filter(|d| !d.as_os_str().is_empty());
+    File::open(dir.unwrap_or(Path::new(".")))?.sync_all()
+}
+
+/// Locks `dir` against every other process.
+fn lock(dir: &Path) -> io::Result<File> {
+    let f = File::open(dir)?;
+    f.try_lock().map_err(|e| match e {
+        TryLockError::WouldBlock => {
+            let e = format!("{} is in use by another process", dir.display());
+            io::Error::new(io::ErrorKind::WouldBlock, e)
+        }
+        TryLockError::Error(e) => e,
+    })?;
+    Ok(f)
+}
 
 fn bad(what: String) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, what)
 }
 
 impl MasterKey {
-    /// The key in `path`, made and written there, readable by its owner alone, if `fresh`. A key
-    /// missing beside data that needs it is an error: a new one would not open the data.
-    pub(crate) fn load(path: &Path, fresh: bool) -> io::Result<Self> {
+    /// Locks `dir` and reads the key in it, which is made, readable by its owner alone, if there
+    /// is no `log` yet. A key missing beside a log is an error: a new one would not open it.
+    pub(crate) fn load(dir: &Path, log: &Path) -> io::Result<Self> {
+        let directory = lock(dir)?;
+        Ok(MasterKey {
+            key: Self::read(&dir.join("master.key"), !log.try_exists()?)?,
+            _directory: directory,
+        })
+    }
+
+    fn read(path: &Path, fresh: bool) -> io::Result<Key> {
         match OpenOptions::new().read(true).open(path) {
             Ok(mut f) => {
                 if f.metadata()?.permissions().mode() & 0o077 != 0 {
@@ -34,14 +65,14 @@ impl MasterKey {
                 f.read_to_end(&mut bytes)?;
                 let bytes = <[u8; 32]>::try_from(bytes);
                 let bytes = bytes.map_err(|_| bad(format!("{} is no key", path.display())))?;
-                Ok(MasterKey(Key::from_bytes(bytes)))
+                Ok(Key::from_bytes(bytes))
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound && fresh => Self::create(path),
             Err(e) => Err(io::Error::new(e.kind(), format!("{}: {e}", path.display()))),
         }
     }
 
-    fn create(path: &Path) -> io::Result<Self> {
+    fn create(path: &Path) -> io::Result<Key> {
         let mut bytes = [0; 32];
         let filled = ModuleRandom::new().fill(&mut bytes);
         filled.map_err(|_| io::Error::other("no randomness for the master key"))?;
@@ -53,13 +84,13 @@ impl MasterKey {
         f.write_all(&bytes)?;
         f.sync_all()?;
         fs::rename(&new, path)?;
-        fs::File::open(path.parent().unwrap_or(Path::new(".")))?.sync_all()?;
-        Ok(MasterKey(Key::from_bytes(bytes)))
+        sync(path.parent())?;
+        Ok(Key::from_bytes(bytes))
     }
 
     /// A secret for `label` that stays the same as long as the key does.
     pub(crate) fn secret(&self, label: &[u8], part: &[u8]) -> [u8; 32] {
-        *self.0.derive(label, &[part]).expose_secret()
+        *self.key.derive(label, &[part]).expose_secret()
     }
 }
 
@@ -67,7 +98,7 @@ impl Ciphers for MasterKey {
     type Aead = BoxedAead;
 
     fn dek(&self, db: u64) -> Option<Key> {
-        Some(self.0.derive(b"db", &[&db.to_be_bytes()]))
+        Some(self.key.derive(b"db", &[&db.to_be_bytes()]))
     }
 
     fn revoked(&self, _: u64) -> bool {

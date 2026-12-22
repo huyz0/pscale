@@ -37,6 +37,8 @@ pub(super) enum Kind {
     Enum(&'static [&'static str]),
     /// Any text, control and non-ASCII bytes escaped.
     Text,
+    /// The name of a locale.
+    Locale,
     SearchPath,
     DateStyle,
     TimeZone,
@@ -292,25 +294,25 @@ const OWN: &[Setting] = &[
     ),
     set(
         "lc_messages",
-        Kind::Text,
+        Kind::Locale,
         "C",
         "Sets the language in which messages are displayed.",
     ),
     set(
         "lc_monetary",
-        Kind::Text,
+        Kind::Locale,
         "C",
         "Sets the locale for formatting monetary amounts.",
     ),
     set(
         "lc_numeric",
-        Kind::Text,
+        Kind::Locale,
         "C",
         "Sets the locale for formatting numbers.",
     ),
     set(
         "lc_time",
-        Kind::Text,
+        Kind::Locale,
         "C",
         "Sets the locale for formatting date and time values.",
     ),

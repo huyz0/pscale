@@ -16,14 +16,15 @@ is a node's `Service`, `Session` one client's.
   query looks between batches, a waiting one is woken. `Deadlines::tick` is the clock.
 - **Idle** in a READ COMMITTED block, a session holds no snapshot but that of its open portals.
 - **Bounds:** `query_memory` per query, `max_connections`, `plan_cache` per database; the store
-  bounds rows and buffered writes. Loaded catalogs are not charged yet.
+  bounds rows and buffered writes. What `RETURNING` keeps counts against `query_memory`, a
+  session's prepared statements and savepoints against `session_memory` (64 MiB). Loaded catalogs are not charged yet.
 
 ## Where it differs from Postgres 17
 
 Refused with `0A000`, naming the feature: what `pscale-sql` and `pscale-exec` refuse (`WITH`,
 `UNION`, `UPDATE ... FROM`, `FOR UPDATE`, `EXPLAIN`, `COPY`, SQL cursors and `PREPARE`, `serial`,
 `CHECK`, temporary tables and others), schemas but `public`, two-phase commit, settings that would
-have to act and do not (`idle_in_transaction_session_timeout`), client encodings but UTF8,
+have to act and do not (`idle_in_transaction_session_timeout`), time zones spelled as POSIX rules, client encodings but UTF8,
 `extra_float_digits` below 1.
 
 Answered otherwise:
@@ -37,7 +38,9 @@ Answered otherwise:
   `UPDATE` that waited for it; a REPEATABLE READ transaction that inserts a key deleted since its
   snapshot sees one row under it, not two.
 - `SERIALIZABLE READ ONLY DEFERRABLE` does not wait for a safe snapshot; it is checked as any other.
-- Time-zone names are taken by their form, and `now()`-like values are computed in UTC.
+- `now()`-like values are computed in UTC, whatever `TimeZone` says.
+- A unique check does not wait for a transaction that is changing another column of the row that
+  holds the value: `23505` comes at once, even if that transaction goes on to delete the row.
 - Not sent: the `22P06` warning, the context line "while updating tuple", SSI's reason code, the
   processes in a deadlock's detail.
 

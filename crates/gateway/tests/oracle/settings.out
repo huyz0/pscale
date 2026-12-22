@@ -793,3 +793,50 @@ columns work_mem:25:-1:-1:0
 row 2MB
 done SHOW
 ready I
+> set timezone = 'america/new_york'
+done SET
+parameter TimeZone=America/New_York
+ready I
+> show timezone
+columns TimeZone:25:-1:-1:0
+row America/New_York
+done SHOW
+ready I
+> set timezone = 'Mars/Olympus'
+error | S ERROR | C 22023 | M invalid value for parameter "TimeZone": "Mars/Olympus"
+ready I
+> set timezone = 'Europe/Paris2'
+done SET
+parameter TimeZone=EUROPE/PARIS2
+ready I
+> set timezone = 'est5edt'
+done SET
+parameter TimeZone=EST5EDT
+ready I
+> show timezone
+columns TimeZone:25:-1:-1:0
+row EST5EDT
+done SHOW
+ready I
+> reset timezone
+done RESET
+parameter TimeZone=UTC
+ready I
+> set lc_messages = 'POSIX'
+done SET
+ready I
+> set lc_messages = 'xx_YY'
+error | S ERROR | C 22023 | M invalid value for parameter "lc_messages": "xx_YY"
+ready I
+> set lc_monetary = 'nope'
+error | S ERROR | C 22023 | M invalid value for parameter "lc_monetary": "nope"
+ready I
+> set lc_time = 'C'
+done SET
+ready I
+> reset lc_messages
+done RESET
+ready I
+> reset lc_time
+done RESET
+ready I

@@ -6,6 +6,7 @@
 use std::sync::Arc;
 
 use pscale_catalog::TxnCatalog;
+use pscale_exec::memory::Reservation;
 use pscale_sql::utility::{Level, Mode};
 use pscale_store::{Ended, Limits, Store, Txn};
 use pscale_txn::{BeginOptions, Isolation};
@@ -72,6 +73,8 @@ struct Savepoint {
     modes: Modes,
     /// The statements up to here stay when it is rolled back to.
     mark: u64,
+    /// Its part of the session's memory.
+    _held: Reservation,
 }
 
 /// When a portal was made: it lives until its transaction ends or that point is undone.
@@ -385,7 +388,7 @@ impl Block {
         fail(b"25P01", e)
     }
 
-    pub(crate) fn savepoint(&mut self, name: String, gucs: &Gucs) -> Result<()> {
+    pub(crate) fn savepoint(&mut self, name: String, gucs: &Gucs, held: Reservation) -> Result<()> {
         self.in_block("SAVEPOINT")?;
         let handle = self.txn.as_ref().map(|t| t.savepoint()).transpose()?;
         self.savepoints.push(Savepoint {
@@ -394,6 +397,7 @@ impl Block {
             gucs: gucs.save(),
             modes: self.modes,
             mark: self.clock,
+            _held: held,
         });
         Ok(())
     }
@@ -427,7 +431,11 @@ impl Block {
         let s = &self.savepoints[i];
         gucs.restore(s.gucs.clone());
         self.modes = s.modes;
-        self.undone.push((s.mark + 1, self.clock));
+        // What was undone in it already is part of this, so a range is kept per point gone back to.
+        self.undone.retain(|(a, _)| *a <= s.mark);
+        if s.mark < self.clock {
+            self.undone.push((s.mark + 1, self.clock));
+        }
         if self.catalog.is_private() {
             self.catalog.changed();
         }

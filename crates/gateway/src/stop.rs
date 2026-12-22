@@ -112,6 +112,14 @@ pub(crate) struct Deadline {
     key: (u64, u64),
 }
 
+impl Deadline {
+    /// Whether its time came.
+    pub(crate) fn is_over(&self) -> bool {
+        let due = self.of.due.lock().unwrap_or_else(PoisonError::into_inner);
+        !due.contains_key(&self.key)
+    }
+}
+
 impl Drop for Deadline {
     fn drop(&mut self) {
         let mut due = self.of.due.lock().unwrap_or_else(PoisonError::into_inner);

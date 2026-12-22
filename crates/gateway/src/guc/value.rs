@@ -65,6 +65,22 @@ pub(super) fn check(
             }
         },
         Kind::Text => clean_ascii(v.as_bytes()),
+        Kind::Locale => {
+            // Those of every system: which others Postgres takes hangs on what is installed.
+            let known = [
+                "",
+                "C",
+                "POSIX",
+                "C.UTF-8",
+                "C.utf8",
+                "en_US.UTF-8",
+                "en_US.utf8",
+            ];
+            if !known.contains(&v) {
+                return Err(invalid(s.name, v));
+            }
+            v.into()
+        }
         Kind::SearchPath => {
             let all: Vec<String> = new.iter().map(|v| quoted(v.as_str())).collect();
             all.join(", ")
@@ -388,7 +404,8 @@ fn is_order(w: &str) -> bool {
     matches!(w, "ymd" | "dmy" | "mdy" | "us") || w.starts_with("euro") || w.starts_with("noneuro")
 }
 
-/// A time zone's name. No supported type prints one, so any name of the usual form is taken.
+/// A time zone: hours from UTC, or a name that Postgres 17.12's `pg_timezone_names` lists. No
+/// supported type depends on it yet.
 fn time_zone(name: &str, new: &SetValue) -> Result<String, SqlError> {
     let v = new.as_str();
     let number = |c: char| c.is_ascii_digit() || matches!(c, '+' | '-' | '.' | 'e' | 'E');
@@ -412,32 +429,14 @@ fn time_zone(name: &str, new: &SetValue) -> Result<String, SqlError> {
         let (abbreviation, offset) = if east { ('+', '-') } else { ('-', '+') };
         return Ok(format!("<{abbreviation}{at}>{offset}{at}"));
     }
-    for z in ["UTC", "GMT", "Etc/UTC", "Zulu"] {
-        if v.eq_ignore_ascii_case(z) {
-            return Ok(z.into());
-        }
+    let mut known = include_str!("zones.txt").lines();
+    if let Some(z) = known.find(|z| z.eq_ignore_ascii_case(v)) {
+        return Ok(z.into());
     }
-    let area = v.split('/').next().unwrap_or_default();
-    const AREAS: [&str; 11] = [
-        "Africa",
-        "America",
-        "Antarctica",
-        "Arctic",
-        "Asia",
-        "Atlantic",
-        "Australia",
-        "Etc",
-        "Europe",
-        "Indian",
-        "Pacific",
-    ];
-    let usual = v.len() > area.len() + 1
-        && AREAS.iter().any(|a| a.eq_ignore_ascii_case(area))
-        && v.chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | '-' | '+'));
-    if usual {
-        Ok(v.into())
-    } else {
-        Err(invalid(name, v))
-    }
+    // `tzparse`: three characters or more, then hours, make a zone of their own.
+    let at = v.find(|c: char| c.is_ascii_digit() || matches!(c, '+' | '-' | ','));
+    Err(match at {
+        Some(at) if at >= 3 => SqlError::unsupported(&format!("the POSIX time zone {v}")),
+        _ => invalid(name, v),
+    })
 }

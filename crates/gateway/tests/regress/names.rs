@@ -63,6 +63,38 @@ pub fn targets(sql: &str) -> BTreeSet<String> {
         "public",
         "pg_temp",
     ];
+    const NOT_NAMES: &[&str] = &[
+        "as",
+        "bigint",
+        "bool",
+        "boolean",
+        "by",
+        "char",
+        "commit",
+        "date",
+        "from",
+        "int",
+        "int2",
+        "int4",
+        "int8",
+        "integer",
+        "key",
+        "null",
+        "numeric",
+        "of",
+        "on",
+        "record",
+        "returning",
+        "select",
+        "set",
+        "smallint",
+        "text",
+        "timestamp",
+        "to",
+        "values",
+        "varchar",
+        "with",
+    ];
     let words = words(sql);
     let first = words.first().map_or("", String::as_str);
     let writes = [
@@ -87,7 +119,8 @@ pub fn targets(sql: &str) -> BTreeSet<String> {
             || (w == "from" && i > 0 && words[i - 1] == "delete");
         if after {
             let name = words[i + 1..].iter().find(|w| !SKIPPED.contains(&&***w));
-            out.extend(name.cloned());
+            // Not a name: `INSERT INTO ... SELECT`, `CREATE FUNCTION ... AS`, a type's name.
+            out.extend(name.filter(|n| !NOT_NAMES.contains(&&***n)).cloned());
         }
     }
     // `DROP TABLE a, b` and `TRUNCATE a, b`.
@@ -116,6 +149,11 @@ fn a_statement_tells_what_it_writes() {
         ("drop table a, b cascade", &["a", "b"]),
         ("with x as (delete from t returning *) select 1", &["t"]),
         ("select a from t", &[]),
+        (
+            "create function f(a int) returns table (b int) as 'x' language sql",
+            &["b", "f", "sql"],
+        ),
+        ("alter table t alter column a type int", &["t"]),
         ("set local work_mem to 1", &["work_mem"]),
     ] {
         let want: BTreeSet<String> = want.iter().map(|s| s.to_string()).collect();

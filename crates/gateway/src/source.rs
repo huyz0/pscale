@@ -17,6 +17,8 @@ use pscale_store::{Chunk, StoreError, Txn};
 use pscale_txn::View;
 use tokio::runtime::Handle;
 
+use crate::run::Written;
+
 /// Runs a store operation from the executor, which does not wait: almost always the operation
 /// need not either, and otherwise the thread does, while the runtime moves its other tasks away.
 fn settle<T>(work: impl Future<Output = std::result::Result<T, StoreError>>) -> Result<T> {
@@ -42,7 +44,7 @@ pub(crate) struct Reader {
     pub(crate) view: View,
     pub(crate) db: u64,
     /// What [`CHANGED_ROW`] or [`WRITTEN_ROWS`] stands for.
-    pub(crate) rows: Arc<Vec<Vec<u8>>>,
+    pub(crate) rows: Arc<Written>,
 }
 
 impl Reader {
@@ -180,7 +182,7 @@ impl RowCursor for Indexed {
 
 /// Rows in memory.
 struct Kept {
-    rows: Arc<Vec<Vec<u8>>>,
+    rows: Arc<Written>,
     next: usize,
 }
 

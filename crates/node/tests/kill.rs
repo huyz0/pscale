@@ -96,3 +96,29 @@ fn what_was_acknowledged_outlives_a_kill() {
     drop(server);
     std::fs::remove_dir_all(&data).unwrap();
 }
+
+/// A second server on the directory would write its log over the first one's.
+#[test]
+fn a_directory_has_one_server() {
+    let data = directory("two");
+    let first = Running::start(&data);
+    let mut c = login(&first);
+    c.query("create table t (a int primary key)");
+    c.query("insert into t values (1)");
+    let second = std::process::Command::new(env!("CARGO_BIN_EXE_pscale"))
+        .args(["--listen=127.0.0.1:0", "--buffered", "--data"])
+        .arg(&data)
+        .env("PSCALE_PASSWORD", "secret")
+        .output()
+        .unwrap();
+    assert!(!second.status.success());
+    let said = String::from_utf8(second.stderr).unwrap();
+    assert!(said.contains("is in use by another process"), "{said}");
+    assert_eq!(c.query("insert into t values (2)")[0], "done INSERT 0 1");
+    drop(first);
+    let again = Running::start(&data);
+    let rows = numbers(&login(&again).query("select a from t order by a"));
+    assert_eq!(rows, [1, 2]);
+    drop(again);
+    std::fs::remove_dir_all(&data).unwrap();
+}

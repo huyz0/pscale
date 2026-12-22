@@ -102,6 +102,7 @@ impl Engine {
         if let Some(blocker) = self.locks.row_blocker(key, id, LockMode::Update) {
             return Ok(self.wait_for(id, key, LockMode::Update, blocker));
         }
+        debug_assert!(!contended, "a unique key is written only under its lock");
         self.snapshot(id)?;
         self.stop_waiting(id, key, LockMode::Update);
         self.hold(id, key, LockMode::Update)?;
@@ -126,19 +127,20 @@ impl Engine {
         let mut seen = view.ts;
         let mut changed = false;
         loop {
-            if let Some(blocker) = self.locks.row_blocker(&at, id, mode) {
-                return Ok(self.wait_for(id, &at, mode, blocker));
-            }
             let txn = &self.txns[&id];
             // An own write is the row's newest version, and this transaction holds its lock.
             if txn.writes.written_after(&at, view.mark) {
                 self.cancel_wait(id);
                 return Ok(Step::Done(Current::SelfModified));
             }
-            if txn.writes.get(&at).is_some() {
-                break;
-            }
-            let Some(next) = self.memtable.first_after(&at, seen) else {
+            // A version it did not see comes first: whoever holds the key now may have another row
+            // under it, and the row it looks for moved on.
+            let own = txn.writes.get(&at).is_some();
+            let next = self.memtable.first_after(&at, seen).filter(|_| !own);
+            let Some(next) = next else {
+                if let Some(blocker) = self.locks.row_blocker(&at, id, mode) {
+                    return Ok(self.wait_for(id, &at, mode, blocker));
+                }
                 break;
             };
             let txn = &self.txns[&id];

@@ -281,7 +281,8 @@ fn the_files_answer_as_postgres_does() {
         for r in running {
             let ((n, w), name) = r.join().unwrap();
             wrong += &w;
-            let floor = floors.get(&name).map_or(0, |f| f.parse().unwrap());
+            let floor = floors.get(&name).map_or("0\t0", |f| f);
+            let is = format!("{}\t{}", n.matched, n.depends);
             let _ = writeln!(
                 std::io::stdout(),
                 "{name}\t{} matched, {} refused, {} depend on those, {} listed",
@@ -290,8 +291,8 @@ fn the_files_answer_as_postgres_does() {
                 n.depends,
                 n.known
             );
-            if n.matched != floor {
-                let _ = writeln!(wrong, "{name}: {} match, floors.tsv has {floor}", n.matched);
+            if is != floor {
+                let _ = writeln!(wrong, "{name}: {is} match and depend, floors.tsv: {floor}");
             }
         }
     }

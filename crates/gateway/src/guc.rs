@@ -57,6 +57,13 @@ fn unrecognized(name: &str) -> SqlError {
     )
 }
 
+/// What the settings of a client's own making may take: each change of one copies them all.
+const CUSTOM_MAX: usize = 256 << 10;
+
+fn bytes(custom: &BTreeMap<String, String>) -> usize {
+    custom.iter().map(|(k, v)| 64 + k.len() + v.len()).sum()
+}
+
 /// `valid_custom_variable_name`, and `plpgsql`'s reserved prefix.
 fn check_custom(name: &str) -> Result<(), SqlError> {
     let bad = |detail: &str| {
@@ -149,6 +156,13 @@ impl Gucs {
             check_custom(name)?;
             let all: Vec<&str> = new.iter().map(SetValue::as_str).collect();
             out.custom.insert(name.to_ascii_lowercase(), all.join(", "));
+            if bytes(&out.custom) > CUSTOM_MAX {
+                return Err(
+                    SqlError::new(SqlState(*b"53200"), "out of memory").with_detail(format!(
+                        "The session's own settings may take {CUSTOM_MAX} bytes."
+                    )),
+                );
+            }
             return Ok(out);
         };
         match setting.kind {
@@ -287,6 +301,11 @@ impl Gucs {
             // `GUC_NO_SHOW_ALL`.
             .filter(|(s, _)| s.name != "default_with_oids")
             .map(|(s, v)| [s.name, &**v, s.about])
+    }
+
+    /// What the client's own settings take.
+    pub(crate) fn custom_bytes(&self) -> usize {
+        bytes(&self.now.custom)
     }
 
     /// What to go back to when the transaction or the savepoint rolls back.

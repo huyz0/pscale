@@ -581,3 +581,240 @@ ready I
 closed statement or portal
 error | S ERROR | C 26000 | M prepared statement "z" does not exist
 ready I
+> create table u (a int primary key)
+done CREATE TABLE
+ready I
+> \parse iu insert into u values ($1) returning a
+> \parse b begin
+> \parse c commit
+> \parse sp savepoint s
+> \parse rs rollback to s
+> \parse r rollback
+> begin
+parsed
+error | S ERROR | C 42P05 | M prepared statement "b" already exists
+no answer
+> savepoint s
+no answer
+> \bind keep iu ['1']
+> \sync
+ready I
+> \bind lost iu ['2']
+> rollback to s
+bound
+error | S ERROR | C 25P01 | M ROLLBACK TO SAVEPOINT can only be used in transaction blocks
+ready I
+> \execute lost 0
+> \sync
+error | S ERROR | C 34000 | M portal "lost" does not exist
+ready I
+> rollback
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> \bind before iu ['3']
+> \sync
+bound
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> \bind lost iu ['4']
+> \sync
+bound
+ready T
+> rollback to s
+done ROLLBACK
+ready T
+> \describe p lost
+> \sync
+error | S ERROR | C 34000 | M portal "lost" does not exist
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> \bind before iu ['5']
+> \sync
+bound
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> \bind lost iu ['6']
+> \sync
+bound
+ready T
+> rollback to s
+done ROLLBACK
+ready T
+> \execute before 0
+> \sync
+row 5
+done INSERT 0 1
+ready T
+> \bind lost iu ['7']
+> \execute lost 0
+> \sync
+bound
+row 7
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> select a from u order by a
+columns a:23:4:-1:0
+row 5
+row 7
+done SELECT 2
+ready I
+> \bind - b
+> \execute - 0
+> \bind p iu ['8']
+> \bind - c
+> \execute - 0
+> \bind - b
+> \execute - 0
+> \execute p 0
+> \sync
+bound
+done BEGIN
+bound
+bound
+done COMMIT
+bound
+done BEGIN
+error | S ERROR | C 34000 | M portal "p" does not exist
+ready E
+> rollback
+done ROLLBACK
+ready I
+> \bind - b
+> \execute - 0
+> \bind p iu ['9']
+> \bind back r
+> \bind - rs
+> \execute back 0
+> \execute back 0
+> \sync
+bound
+done BEGIN
+bound
+bound
+error | S ERROR | C 26000 | M prepared statement "rs" does not exist
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> \bind done iu ['10']
+> \execute done 0
+> \execute done 0
+> \sync
+bound
+row 10
+done INSERT 0 1
+done INSERT 0 0
+ready T
+> rollback
+done ROLLBACK
+ready I
+> \parse d1 select 1
+> \parse da deallocate all
+> \bind - da
+> \execute - 0
+> \bind - d1
+> \sync
+parsed
+parsed
+bound
+done DEALLOCATE ALL
+error | S ERROR | C 26000 | M prepared statement "d1" does not exist
+ready I
+> \parse d1 select 2
+> deallocate all
+parsed
+done DEALLOCATE ALL
+ready I
+> \bind - d1
+> \sync
+error | S ERROR | C 26000 | M prepared statement "d1" does not exist
+ready I
+> \parse d1 select 3
+> discard all
+parsed
+done DISCARD ALL
+parameter DateStyle=ISO, MDY
+ready I
+> \bind - d1
+> \sync
+error | S ERROR | C 26000 | M prepared statement "d1" does not exist
+ready I
+> \parse d1 select 4
+> begin
+parsed
+done BEGIN
+ready T
+> deallocate all
+done DEALLOCATE ALL
+ready T
+> rollback
+done ROLLBACK
+ready I
+> \bind - d1
+> \sync
+error | S ERROR | C 26000 | M prepared statement "d1" does not exist
+ready I
+> \parse e1 select 'abc'::int
+> \sync
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "abc" | P 8
+ready I
+> \parse e1 select date '2020-13-01'
+> \sync
+error | S ERROR | C 22008 | M date/time field value out of range: "2020-13-01" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> \parse e1 select 1 = 'x'
+> \sync
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "x" | P 12
+ready I
+> \parse e1 select cast('9999999999' as int)
+> \sync
+error | S ERROR | C 22003 | M value "9999999999" is out of range for type integer | P 13
+ready I
+> \parse e1 select 1/0
+> \describe s e1
+> \bind - e1
+> \execute - 0
+> \sync
+parsed
+parameters 
+columns ?column?:23:4:-1:0
+error | S ERROR | C 22012 | M division by zero
+ready I
+> set datestyle to iso, dmy
+done SET
+parameter DateStyle=ISO, DMY
+ready I
+> \parse day select '01/02/2020'::date, $1::date
+> \sync
+parsed
+ready I
+> set datestyle to iso, mdy
+done SET
+parameter DateStyle=ISO, MDY
+ready I
+> \bind - day ['01/02/2020']
+> \execute - 0
+> \sync
+bound
+row 2020-02-01 | 2020-01-02
+done SELECT 1
+ready I
