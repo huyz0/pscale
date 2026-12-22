@@ -1,8 +1,9 @@
 //! The node's object store: where it is, and what the store needs to keep its files there.
 
+use std::collections::BTreeMap;
 use std::fmt;
-use std::fs::{self, File};
-use std::io::{self, Write};
+use std::fs;
+use std::io;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,13 +17,15 @@ use pscale_cache::{BlockDevice, Cache, CacheSettings, FileDevice, PageLock, Page
 use pscale_fold::{Shared, Storage};
 use pscale_sst::zone::NoZones;
 use pscale_store::FileSettings;
+use pscale_txlog::GroupId;
 use pscale_txn::Layout;
 
-use crate::keys::{MasterKey, random, sync};
+use crate::Config;
+use crate::keys::{MasterKey, random, replace};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
-/// The one node there is.
-const NODE: u64 = 1;
+/// The node that is the only one.
+pub(crate) const NODE: u64 = 1;
 
 /// An object store.
 #[derive(Clone)]
@@ -164,9 +167,13 @@ pub(crate) fn is_pinned(data: &Path, objects: Option<&Objects>) -> io::Result<bo
 
 /// Writes the store's name in the directory, before anything can be folded, once an object could
 /// be written there: a name mistyped must not stay.
-pub(crate) async fn pin(data: &Path, objects: &Objects, files: &FileSettings) -> io::Result<()> {
-    let blob = &files.shared.storage.blob;
-    for bucket in files.layout.buckets() {
+pub(crate) async fn pin(
+    data: &Path,
+    objects: &Objects,
+    files: impl Iterator<Item = &FileSettings>,
+) -> io::Result<()> {
+    let all = files.flat_map(|f| f.layout.buckets().map(move |b| (&f.shared.storage.blob, b)));
+    for (blob, bucket) in all {
         let body = Bytes::from_static(b"pscale");
         match blob
             .put_if_absent(&claim_key(bucket), body, Priority::Foreground)
@@ -177,34 +184,29 @@ pub(crate) async fn pin(data: &Path, objects: &Objects, files: &FileSettings) ->
             Err(e) => return Err(other(format!("--store {}: {e}", objects.url))),
         }
     }
-    let path = data.join("store");
-    // Whole or not there.
-    let new = path.with_extension("new");
-    let mut f = File::create(&new)?;
-    writeln!(f, "{}", objects.url)?;
-    f.sync_all()?;
-    fs::rename(&new, &path)?;
-    sync(Some(data))
+    let name = format!("{}\n", objects.url);
+    replace(&data.join("store"), name.as_bytes(), 0o644)
 }
 
 fn other(e: impl fmt::Display) -> io::Error {
     io::Error::other(e.to_string())
 }
 
-/// What the store needs to keep its files in `objects`.
+/// What the store needs to keep the files of each of `groups` in `objects`.
 pub(crate) fn settings(
-    data: &Path,
+    config: &Config,
     key: &MasterKey,
     objects: &Objects,
-    close: &Close,
-    direct: bool,
-) -> io::Result<FileSettings> {
+    node: u64,
+    groups: &[GroupId],
+) -> io::Result<BTreeMap<GroupId, FileSettings>> {
+    let (data, close, direct) = (&config.data, &config.cache, config.direct);
     let timer = Arc::new(TokioTimer::new());
     let blob = Blob::new(
         Arc::clone(&objects.transport),
         timer,
         BlobSettings::default(),
-        NODE,
+        node,
     );
     let device = |size| -> io::Result<Arc<dyn BlockDevice>> {
         let path = data.join("cache");
@@ -221,22 +223,24 @@ pub(crate) fn settings(
             "the cache: {e} (memory that may not be locked needs --unlocked-cache)"
         ))
     })?;
-    Ok(FileSettings {
-        shared: Shared {
-            manifests: Arc::new(ObjectManifests::new(blob.clone())),
-            storage: Storage {
-                blob,
-                cache,
-                keys: Arc::new(key.files()),
-            },
-            mac: key.manifests().into(),
-            node: NODE,
-            settings: pscale_fold::Settings::default(),
-            zones: NoZones,
-            random: Arc::new(random),
+    let shared = Shared {
+        manifests: Arc::new(ObjectManifests::new(blob.clone())),
+        storage: Storage {
+            blob,
+            cache,
+            keys: Arc::new(key.files()),
         },
-        layout: Layout::one(key.bucket()),
-    })
+        mac: key.manifests().into(),
+        node,
+        settings: pscale_fold::Settings::default(),
+        zones: NoZones,
+        random: Arc::new(random),
+    };
+    let of = |&g| FileSettings {
+        shared: shared.clone(),
+        layout: Layout::one(key.bucket(g)),
+    };
+    Ok(groups.iter().map(|g| (*g, of(g))).collect())
 }
 
 #[cfg(test)]
@@ -324,7 +328,7 @@ mod tests {
         assert_eq!(of(640 * M), ((512 * M, 128 * M), (720 * M, 40 * M)));
     }
 
-    /// The disk keeps blocks only if it is asked to; each node has a bucket of its own.
+    /// The disk keeps blocks only if it is asked to; each key and each group has a bucket of its own.
     #[tokio::test]
     async fn the_disk_is_used_if_asked_for() {
         let rows = connect("s3://rows", &[]).unwrap();
@@ -332,18 +336,26 @@ mod tests {
         for disk in [0, Close::DISK_MIN] {
             let dir = dir(&format!("disk-{disk}"));
             let key = MasterKey::load(&dir, &dir.join("log")).unwrap();
-            let close = Close {
-                memory: 32 << 20,
-                disk,
-                unlocked: true,
+            let config = Config {
+                data: dir.clone(),
+                cache: Close {
+                    memory: 32 << 20,
+                    disk,
+                    unlocked: true,
+                },
+                direct: false,
+                ..Config::default()
             };
-            let s = settings(&dir, &key, &rows, &close, false).unwrap();
+            let s = settings(&config, &key, &rows, 1, &[1, 2]).unwrap();
             let size = fs::metadata(dir.join("cache")).map(|m| m.len());
             assert_eq!(size.ok(), (disk > 0).then_some(disk));
-            buckets.extend(s.layout.buckets());
+            buckets.extend(s.values().flat_map(|f| f.layout.buckets()));
             drop(s);
             fs::remove_dir_all(dir).unwrap();
         }
-        assert!(buckets.len() == 2 && buckets[0] != buckets[1]);
+        assert_eq!(buckets.len(), 4);
+        buckets.sort_unstable();
+        buckets.dedup();
+        assert_eq!(buckets.len(), 4);
     }
 }

@@ -102,8 +102,7 @@ pub fn start_at(
         rt.block_on(async {
             let verifier = Verifier::from_password("secret", b"0123456789abcdef", 4096);
             let users = BTreeMap::from([("postgres".to_string(), verifier)]);
-            let g = Gateway::open(store.clone(), clock, users, [7; 32], random, settings);
-            let g = g.await.unwrap();
+            let g = Gateway::new(store.clone(), clock, users, [7; 32], random, settings);
             g.ensure_database("o").await.unwrap();
             let deadlines = g.deadlines();
             let listener = tokio::net::TcpListener::from_std(listener).unwrap();

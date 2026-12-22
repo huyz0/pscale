@@ -1793,6 +1793,7 @@ dependencies = [
  "pscale-fold",
  "pscale-gateway",
  "pscale-logstore",
+ "pscale-rpc",
  "pscale-sim",
  "pscale-sql",
  "pscale-sst",
@@ -1800,6 +1801,8 @@ dependencies = [
  "pscale-txlog",
  "pscale-txn",
  "pscale-wire",
+ "rcgen",
+ "rustix 1.1.6",
  "tikv-jemallocator",
  "tokio",
 ]

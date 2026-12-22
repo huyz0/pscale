@@ -424,3 +424,38 @@ fn survivors_that_race_to_recover_a_group_are_done_in_time() {
         }
     });
 }
+
+/// What a leader counted in its first term may have been given out by the one between.
+#[test]
+fn a_store_of_one_term_begins_nothing_in_a_later_one() {
+    common::run(async {
+        let mut w = World::new(5, 3, 1);
+        w.start_all();
+        let id = w.elect(1);
+        let all = w.store(id, 1);
+        let (term, first) = all.in_this_term().unwrap();
+        put(&mut w, &first, "a", "1").await.unwrap();
+        w.net.lock().unwrap().alone.insert(id);
+        w.run(seconds(2));
+        assert!(all.in_this_term().is_none());
+        let next = w.elect(1);
+        w.net.lock().unwrap().alone.clear();
+        w.run(seconds(1));
+        // It leads again.
+        w.net.lock().unwrap().alone.extend([next]);
+        while w.serving(1) != [id] {
+            assert!(w.time.ms() < 600_000, "never again");
+            w.run(seconds(1));
+            let other = w.serving(1).first().copied().filter(|&n| n != id);
+            if let Some(other) = other {
+                w.net.lock().unwrap().alone = [other].into();
+            }
+        }
+        let opts = pscale_txn::BeginOptions::new(ReadCommitted);
+        let began = first.begin(opts, pscale_store::Limits::default());
+        assert_eq!(began.err(), Some(StoreError::NotServing));
+        let (later, second) = all.in_this_term().unwrap();
+        assert!(later > term);
+        assert_eq!(get(&mut w, &second, "a").await.as_deref(), Some("1"));
+    });
+}

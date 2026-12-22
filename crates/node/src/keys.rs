@@ -13,7 +13,7 @@ use pscale_crypto::{Aead as _, Key, MacKey, Nonce, SecureRandom, sst_key};
 use pscale_sst::crypt::{Cipher, Keyring, MAC_LEN, NONCE_LEN, TAG_LEN};
 use pscale_sst::error::Error;
 use pscale_store::BoxedAead;
-use pscale_txlog::Ciphers;
+use pscale_txlog::{Ciphers, GroupId};
 
 /// The master key, and the lock on its directory, which so lives as long as the store that uses
 /// the key: a second process that wrote the log would undo what this one acknowledged.
@@ -60,6 +60,18 @@ fn lock(dir: &Path) -> io::Result<File> {
     Ok(f)
 }
 
+/// Writes a file that is whole or not there.
+pub(crate) fn replace(path: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
+    let new = path.with_extension("new");
+    let _ = fs::remove_file(&new);
+    let mut o = OpenOptions::new();
+    let mut f = o.write(true).create_new(true).mode(mode).open(&new)?;
+    f.write_all(bytes)?;
+    f.sync_all()?;
+    fs::rename(&new, path)?;
+    sync(path.parent())
+}
+
 fn bad(what: String) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, what)
 }
@@ -71,6 +83,36 @@ impl MasterKey {
         let directory = lock(dir)?;
         Ok(MasterKey {
             key: Self::read(&dir.join("master.key"), !log.try_exists()?)?,
+            derived: Mutex::default(),
+            _directory: directory,
+        })
+    }
+
+    /// Locks `dir`, which is `node`'s from now on, and reads the cluster's key from the file `path`.
+    pub(crate) fn of_cluster(dir: &Path, path: &Path, node: u64) -> io::Result<Self> {
+        let directory = lock(dir)?;
+        let own = dir.join("master.key");
+        if own.try_exists()? {
+            let e = format!(
+                "{} is there: the data is a server's of one node",
+                own.display()
+            );
+            return Err(bad(e));
+        }
+        let name = dir.join("node");
+        match fs::read_to_string(&name) {
+            Ok(n) if n.trim_end() == node.to_string() => {}
+            Ok(n) => {
+                let e = format!("{} is the data of node {}", dir.display(), n.trim_end());
+                return Err(bad(e));
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                replace(&name, format!("{node}\n").as_bytes(), 0o644)?;
+            }
+            Err(e) => return Err(io::Error::new(e.kind(), format!("{}: {e}", name.display()))),
+        }
+        Ok(MasterKey {
+            key: Self::read(path, false)?,
             derived: Mutex::default(),
             _directory: directory,
         })
@@ -100,15 +142,8 @@ impl MasterKey {
         let mut bytes = [0; 32];
         let filled = ModuleRandom::new().fill(&mut bytes);
         filled.map_err(|_| io::Error::other("no randomness for the master key"))?;
-        // Whole or not there: a torn key would lose what is written under it.
-        let new = path.with_extension("new");
-        let _ = fs::remove_file(&new);
-        let mut o = OpenOptions::new();
-        let mut f = o.write(true).create_new(true).mode(0o600).open(&new)?;
-        f.write_all(&bytes)?;
-        f.sync_all()?;
-        fs::rename(&new, path)?;
-        sync(path.parent())?;
+        // A torn key would lose what is written under it.
+        replace(path, &bytes, 0o600)?;
         Ok(Key::from_bytes(bytes))
     }
 
@@ -132,10 +167,18 @@ impl MasterKey {
         MacKey::new(&self.key.derive(b"manifests", &[]))
     }
 
-    /// The number of the bucket this node keeps its files in, drawn once by drawing the key: two
-    /// nodes may share an object store.
-    pub(crate) fn bucket(&self) -> u64 {
-        let n = self.secret(b"bucket", b"");
+    /// The key that groups' config records are authenticated under.
+    pub(crate) fn config_records(&self) -> MacKey {
+        MacKey::new(&self.key.derive(b"config records", &[]))
+    }
+
+    /// The number of the bucket that `group`'s files are in, drawn once by drawing the key: two
+    /// servers may share an object store. A server of one node has the first group's.
+    pub(crate) fn bucket(&self, group: GroupId) -> u64 {
+        let n = match group {
+            1 => self.secret(b"bucket", b""),
+            g => self.secret(b"bucket", &g.to_be_bytes()),
+        };
         u64::from_be_bytes(std::array::from_fn(|i| n[i]))
     }
 }

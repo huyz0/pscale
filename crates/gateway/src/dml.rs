@@ -435,7 +435,7 @@ impl Target<'_> {
 
     fn put_row_id(&self, row: &mut [Datum]) {
         if let Some(last) = row.last_mut() {
-            *last = Datum::Int8(self.st.node.next_row_id());
+            *last = Datum::Int8(self.st.tenure.next_row_id());
         }
     }
 

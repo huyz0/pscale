@@ -17,6 +17,11 @@ impl Running {
 
     /// With these options too.
     pub fn with(data: &Path, options: &[&str]) -> Running {
+        Self::saying(data, options, Stdio::inherit())
+    }
+
+    /// The same; what it says on standard error goes to `said`.
+    pub fn saying(data: &Path, options: &[&str], said: impl Into<Stdio>) -> Running {
         let mut child = Command::new(env!("CARGO_BIN_EXE_pscale"))
             .args(options)
             .args([
@@ -28,6 +33,7 @@ impl Running {
             .arg(data)
             .env("PSCALE_PASSWORD", "secret")
             .stdout(Stdio::piped())
+            .stderr(said)
             .spawn()
             .unwrap();
         let mut line = String::new();

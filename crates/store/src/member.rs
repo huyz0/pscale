@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use pscale_logstore::OpenError;
-use pscale_raft::{ConfigRecord, NodeId};
+use pscale_raft::{ConfigRecord, NodeId, Term};
 use pscale_sim::{Clock, LogDisk};
 use pscale_txlog::wire::{self, NotABatch};
 use pscale_txlog::{Batch, ConfigClient, ConfigError, ConfigRequest, GroupId, Node};
@@ -113,7 +113,22 @@ impl Store {
         Some(Store {
             all: self.all.clone(),
             at,
+            term: None,
         })
+    }
+
+    /// The term this node serves the group in, and the group for that term alone: once it is over no
+    /// transaction begins there, not even if this node leads again. What a process counts or keeps of
+    /// the group's data holds no longer than that, since another leader may change it. None if
+    /// this node does not serve.
+    pub fn in_this_term(&self) -> Option<(Term, Store)> {
+        let mut g = self.lock();
+        self.turn(&mut g, |_| ()).ok()?;
+        let term = g.groups[self.at].serving?;
+        drop(g);
+        let mut bound = self.clone();
+        bound.term = Some(term);
+        Some((term, bound))
     }
 
     /// Who leads the group, as far as this node knows.

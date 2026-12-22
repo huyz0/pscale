@@ -129,7 +129,7 @@ pub(crate) struct Group {
     /// Scratch of [`Group::settle`].
     settled: Vec<(TxnId, Result<(), StoreError>)>,
     /// The term it serves in.
-    serving: Option<Term>,
+    pub(crate) serving: Option<Term>,
 }
 
 impl Group {

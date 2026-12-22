@@ -31,7 +31,12 @@ crates/gateway/tests/server.rs  gives up on writes that a full memory refuses on
 crates/gateway/tests/limits.rs  times how long a cancel takes to end a running query and waits for connections to close
 crates/node/src/clock.rs  the machine's wall clock behind the Clock trait, for commit timestamps in the binary
 crates/node/src/keys.rs  the production seal (ModuleAead) and the module's DRBG (ModuleRandom) that makes the master key
-crates/node/src/node.rs  the binary's wiring: the thread that ticks the store's clock from Instant, and the listener's Tokio task
+crates/node/src/node.rs  the binary's wiring: the listeners' and the links' Tokio tasks
+crates/node/src/threads.rs  the thread that ticks the store's clock from Instant, and the one that works on files
+crates/node/src/links.rs  the binary's wiring: the Tokio tasks between the store and its peers
+crates/node/src/said.rs  the binary's messages on standard error, one a while, by Instant
+crates/node/tests/cluster.rs  real nodes over TCP, waited for by Instant
+crates/node/tests/cluster_kill.rs  real processes killed under load, timed by Instant
 crates/node/tests/files.rs  how long a stopping node takes, and waiting for its thread that folds
 crates/node/tests/kill.rs  writers on real threads while the binary is killed under them
 crates/rpc/src/network.rs  a Tokio task for each connection to a peer and for each channel a peer opens; the rules they follow are sans-I/O (conn.rs), and the simulator's nodes talk through a Dial of their own

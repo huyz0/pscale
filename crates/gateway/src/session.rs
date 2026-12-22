@@ -29,12 +29,13 @@ use crate::params;
 use crate::portal::{Bound, Kind, Part, Plan, Portal, Run, Simple, Statement, is_plain};
 use crate::rows::{Sender, fields};
 use crate::run::{Last, Text, planning};
-use crate::service::{Open, Place, Shared};
+use crate::service::{Open, Place, Shared, Tenure};
 use crate::stop::{Deadline, Stop};
 
 /// A client's session.
 pub struct Session {
     pub(crate) node: Arc<Shared>,
+    pub(crate) tenure: Arc<Tenure>,
     pub(crate) db: Arc<Open>,
     pub(crate) gucs: Gucs,
     pub(crate) block: Block,
@@ -61,6 +62,7 @@ pub struct Session {
 impl Session {
     pub(crate) fn new(
         place: Place,
+        tenure: Arc<Tenure>,
         db: Arc<Open>,
         startup: &Startup,
         cancel: CancelFlag,
@@ -95,6 +97,7 @@ impl Session {
             calls: node.calls(&lent, &stop),
             lent,
             node,
+            tenure,
             db,
             gucs,
             block: Block::new(place.number()),
