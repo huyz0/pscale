@@ -31,6 +31,8 @@ pub struct Hx {
     pub sent: Vec<(NodeId, Batch)>,
     pub sync: bool,
     pub parked: Vec<(Index, u64)>,
+    /// The newest applied record of the storage path.
+    pub record: Vec<u8>,
 }
 
 impl Host for Hx {
@@ -41,7 +43,11 @@ impl Host for Hx {
         self.sync = true;
     }
     // The replica's host hands it these as they happen.
-    fn apply(&mut self, _: Applied<'_>) {}
+    fn apply(&mut self, a: Applied<'_>) {
+        if a.db == 0 {
+            self.record = a.data.to_vec();
+        }
+    }
     fn proposed(&mut self, _: GroupId, _: u64, _: Term, _: Index) {}
     fn dropped(&mut self, _: GroupId, _: u64, _: Dropped) {}
     fn config(&mut self, _: ConfigRequest) {}
@@ -76,6 +82,11 @@ impl Three {
 
     /// Three voters whose windows close at `window_bytes` of records.
     pub fn with_window(window_bytes: usize) -> Self {
+        Self::with(window_bytes, &Membership::new([1, 2, 3]))
+    }
+
+    /// Three nodes that are `members`.
+    pub fn with(window_bytes: usize, members: &Membership) -> Self {
         let log = SealLog::default();
         let nodes = (1..=3)
             .map(|id| {
@@ -84,14 +95,10 @@ impl Three {
                     window_bytes,
                     ..Settings::default()
                 };
-                let c = TestCiphers::new(id, [DB], log.clone());
+                // Database 0 is where the storage path's records are sealed.
+                let c = TestCiphers::new(id, [0, DB], log.clone());
                 let mut n = Node::open(id, SimDisk::new(), c, s, Entropy::new(id)).unwrap();
-                n.create_group(
-                    G,
-                    Membership::new([1, 2, 3]),
-                    0,
-                    Some(pscale_blob::Version::new("1")),
-                );
+                n.create_group(G, members.clone(), 0, Some(pscale_blob::Version::new("1")));
                 n
             })
             .collect();

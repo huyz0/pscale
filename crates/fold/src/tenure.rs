@@ -72,7 +72,7 @@ impl Held {
     /// Counts `view`, which a read loaded itself; a folder's own are counted already.
     pub fn add(&self, view: &Arc<View>) {
         let mut views = self.views();
-        views.retain(|v| v.strong_count() > 0);
+        forget(&mut views);
         views.push(Arc::downgrade(view));
     }
 
@@ -85,5 +85,22 @@ impl Held {
             .collect::<Vec<_>>();
         let ids = live.iter().flat_map(|v| &v.manifest().set.ssts);
         ids.map(|e| e.id).collect()
+    }
+}
+
+/// Leaves out the views nobody holds any more.
+fn forget(views: &mut Vec<Weak<View>>) {
+    views.retain(|v| v.strong_count() > 0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn views_nobody_holds_are_forgotten() {
+        let mut views = vec![Weak::new(), Weak::new()];
+        forget(&mut views);
+        assert!(views.is_empty());
     }
 }

@@ -213,3 +213,25 @@ fn commits_sharing_a_window_are_acknowledged_together() {
         assert_eq!(r.memory().latest(&key(1)).unwrap().value, Some(&[2u8][..]));
     }
 }
+
+/// A record as large as a window closes the one before it, which is still to be told of when the
+/// record is enlisted.
+#[test]
+fn a_commit_that_closes_the_window_before_it_waits_for_its_own() {
+    let mut t = Three::with_window(256);
+    let a = t.serving(&[0, 1, 2]);
+    let first = t.commit(a, &key(0), 1).unwrap();
+    let e = t.reps[a].engine().unwrap();
+    let second = e.begin(BeginOptions::new(Isolation::Serializable));
+    let row = e.write(second, &key(1), Some(&[2; 512]), false);
+    assert_eq!(row, Ok(Step::Done(())));
+    t.reps[a]
+        .commit(second, &mut t.nodes[a], &mut t.hosts[a])
+        .unwrap();
+    assert!(t.reps[a].take_acked().next().is_none());
+    t.exchange();
+    assert_eq!(
+        t.reps[a].take_acked().collect::<Vec<_>>(),
+        vec![first, second]
+    );
+}

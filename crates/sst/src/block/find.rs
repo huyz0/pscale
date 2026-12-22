@@ -160,4 +160,28 @@ mod tests {
         assert!(hits > 500 && asked > 2 * hits, "{hits} of {asked}");
         assert_eq!(block.find(b"", 1).unwrap(), Point::Absent);
     }
+    /// A key may be as long as a key can be, and a damaged entry may not make it longer.
+    #[test]
+    fn keys_end_at_their_longest() {
+        let key = vec![b'k'; MAX_KEY];
+        let mut b = BlockBuilder::new();
+        for ts in [9, 4] {
+            b.add(&EntryRef {
+                key: &key,
+                ts,
+                kind: Kind::Put,
+                value: b"v",
+            });
+        }
+        let mut bytes = b.finish().to_vec();
+        let found = Block::parse(&bytes).unwrap().find(&key, 4).unwrap();
+        let (ts, kind, value) = (4, Kind::Put, &b"v"[..]);
+        assert_eq!(found, Point::At { ts, kind, value });
+        // The second entry: two bytes of what it shares, then one of what it does not, which was 0.
+        let second = (1 + 2 + 1) + MAX_KEY + (8 + 1 + 1);
+        assert_eq!(bytes[second + 2], 0);
+        bytes[second + 2] = 1;
+        let e = Block::parse(&bytes).unwrap().find(&key, 4).unwrap_err();
+        assert!(matches!(e, Error::Corrupt("shared key prefix")), "{e:?}");
+    }
 }

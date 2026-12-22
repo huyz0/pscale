@@ -151,3 +151,39 @@ fn the_job_carries_its_horizon() {
     let job = plan(&set(0, 2), &by_files(20, 2), 77).unwrap();
     assert_eq!(job.horizon, 77);
 }
+
+/// Without a run the bytes of L0 are no share of anything: only its files count.
+#[test]
+fn without_a_run_the_ratio_asks_for_nothing() {
+    let policy = Policy {
+        l0_ratio_pct: 1,
+        ..by_files(20, 8)
+    };
+    assert!(plan(&set(0, 3), &policy, 0).is_none());
+}
+
+/// A job takes the oldest file at least, whatever the bound.
+#[test]
+fn the_oldest_file_is_always_taken() {
+    let job = plan(&set(0, 3), &by_files(0, 8), 0).unwrap();
+    assert_eq!(job.inputs.iter().map(|e| e.seq).collect::<Vec<_>>(), [2]);
+}
+
+/// The files of one freeze or one merge share a seq: merging them alone gives the same again, so
+/// it is done only where the policy asks for a merge at a single file.
+#[test]
+fn files_of_one_seq_are_not_merged_alone() {
+    let keys = TestKeys::new();
+    let mut store = Store {
+        next_id: 1_000,
+        ..Store::default()
+    };
+    let mut s = set(2_000, 0);
+    for ts in [5_001, 5_002] {
+        let row = vec![(ts, Op::Put(key(1, 0, 0), vec![1; 10]))];
+        store.fold(&mut s, &row, 9, &keys);
+    }
+    assert!(plan(&s, &by_files(20, 2), 0).is_none());
+    let job = plan(&s, &by_files(20, 1), 0).unwrap();
+    assert_eq!((job.level, job.inputs.len(), job.seq), (0, 2, 9));
+}

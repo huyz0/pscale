@@ -95,3 +95,35 @@ impl fmt::Display for StoreError {
 }
 
 impl std::error::Error for StoreError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pscale_blob::BlobError;
+    use pscale_sst::Error as Sst;
+
+    #[test]
+    fn an_error_of_the_files_says_whose_it_is() {
+        for (e, says) in [
+            (FoldError::Sst(Sst::Revoked(5)), "key is not available"),
+            (FoldError::Sst(Sst::Checksum), "damaged"),
+            (FoldError::Blob(BlobError::Timeout), "store failed"),
+            (
+                FoldError::Manifest(ManifestError::Ambiguous),
+                "store failed",
+            ),
+            (FoldError::Manifest(ManifestError::Integrity), "damaged"),
+            (FoldError::Manifest(ManifestError::Regressed), "is gone"),
+            (FoldError::Manifest(ManifestError::Foreign), "another node"),
+            (FoldError::Contended, "on every try"),
+            (FoldError::Unclaimed, "internal error"),
+        ] {
+            let e = StoreError::from(&e);
+            assert_eq!(e.sqlstate(), "58030");
+            assert!(e.to_string().contains(says), "{e}");
+        }
+        let gone = StoreError::from(&FoldError::Stale);
+        assert_eq!(gone.sqlstate(), "40001");
+        assert_eq!(StoreError::from(&FoldError::Over), StoreError::NotServing);
+    }
+}

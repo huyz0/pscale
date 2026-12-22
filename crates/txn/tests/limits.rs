@@ -171,3 +171,21 @@ fn memory_counts_what_every_transaction_holds_until_it_ends() {
     h.e.step_down();
     assert_eq!(h.e.memory_bytes(), data);
 }
+
+/// A key of 8 KiB and a value of 1 MiB are the largest.
+#[test]
+fn a_row_past_its_limits_fails_and_one_at_them_does_not() {
+    const KEY: usize = 8 << 10;
+    const VALUE: usize = 1 << 20;
+    let mut h = H::with(Settings::default());
+    for (key, value, fits) in [
+        (KEY, VALUE, true),
+        (KEY + 1, 1, false),
+        (1, VALUE + 1, false),
+    ] {
+        let t = h.begin(ReadCommitted);
+        let r = h.try_write(t, &vec![7; key], Some(&vec![1; value]));
+        assert_eq!(r.err(), (!fits).then_some(TxnError::RowTooLarge));
+        h.e.rollback(t).unwrap();
+    }
+}

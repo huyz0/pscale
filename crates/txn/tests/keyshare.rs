@@ -138,3 +138,25 @@ fn a_lock_without_a_view_tells_changes_of_the_key_from_others() {
         );
     }
 }
+
+#[test]
+fn a_key_share_lock_without_a_view_finds_a_row_deleted_since_its_snapshot() {
+    for policy in [Block, NoWait, SkipLocked] {
+        let mut h = H::hermitage();
+        let [rc, rr] = [ReadCommitted, RepeatableRead].map(|iso| h.begin(iso));
+        for t in [rc, rr] {
+            h.read(t, b"2");
+        }
+        let d = h.begin(ReadCommitted);
+        h.try_write(d, b"2", None).unwrap();
+        h.commit(d);
+        assert_eq!(
+            h.e.lock_row(rc, b"2", KeyShare, policy),
+            Ok(Step::Done(RowLock::Deleted))
+        );
+        assert_eq!(
+            h.e.lock_row(rr, b"2", KeyShare, policy),
+            Err(TxnError::SerializationFailure)
+        );
+    }
+}

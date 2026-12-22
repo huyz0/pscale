@@ -5,7 +5,7 @@ mod common;
 use common::*;
 use proptest::prelude::*;
 use pscale_sst::codec::Codec;
-use pscale_sst::manifest::{MAX_HEAT_HINTS, SealedRange, SstEntry, SstSet};
+use pscale_sst::manifest::{MAX_HEAT_HINTS, SealedRange, SstEntry, SstSet, sorted_files};
 use pscale_sst::reader::Lookup;
 use pscale_sst::{Error, KeyRange, Kind, RangeTombstone, Sst, SstMeta, WriterOptions};
 
@@ -351,4 +351,39 @@ fn an_entry_naming_another_ssts_directory_is_refused() {
         SstSet::decode(&env, keys()),
         Err(Error::Corrupt(_))
     ));
+}
+
+/// What an entry may hold: from its first database's keys to its last's, inside its clip.
+#[test]
+fn an_extent_is_the_hull_of_the_databases_inside_the_clip() {
+    let rows =
+        [(DB, b"b"), (DB + 1, b"c")].map(|(db, k)| (key(db, k), 1, Kind::Put, b"v".to_vec()));
+    let (first, last) = (key(DB, b"b"), key(DB + 1, b"c"));
+    let e = entry(0, 1, &KeyRange::all(), sst(&rows, &[]));
+    let extent = e.extent();
+    assert!(extent.contains(&first) && extent.contains(&last));
+    assert!(!extent.contains(&key(DB - 1, b"b")) && !extent.contains(&key(DB + 2, b"")));
+    let clip = KeyRange::new(&key(DB, b"a"), &key(DB + 1, b""));
+    let clipped = entry(0, 1, &clip, sst(&rows, &[])).extent();
+    assert!(clipped.contains(&first) && !clipped.contains(&last));
+}
+
+/// Level 0's files come first, oldest first, one for each fold; then the run's, whatever wrote
+/// them.
+#[test]
+fn a_file_is_one_fold_s_outputs_or_the_run() {
+    let at = |level, seq, k: &[u8]| {
+        let clip = KeyRange::new(&key(DB, k), &key(DB, &[k, b"\xff"].concat()));
+        let rows = [(key(DB, k), 1, Kind::Put, b"v".to_vec())];
+        entry(level, seq, &clip, sst(&rows, &[]))
+    };
+    let all = [
+        at(1, 1, b"a"),
+        at(0, 5, b"a"),
+        at(1, 2, b"b"),
+        at(0, 4, b"b"),
+        at(0, 5, b"b"),
+    ];
+    let files = sorted_files(&all.iter().collect::<Vec<_>>(), &KeyRange::all());
+    assert_eq!(files, [vec![3], vec![1, 4], vec![0, 2]]);
 }

@@ -1,4 +1,4 @@
-//! AC-110: the merge allocates per block and per output, never per version.
+//! AC-110, AC-139: the merge and the flush allocate per block and per output, never per version.
 //!
 //! Inputs use the writer's default block size, as compaction's own outputs do; with 512-byte
 //! blocks the per-block costs (a key derivation, a page) would read as per-version ones.
@@ -6,8 +6,13 @@
 mod common;
 
 use common::{Commit, Op, Store, TestKeys, key};
+use pscale_bucket::Memtable;
+use pscale_clock::Timestamp;
 use pscale_fold::compact::{Options, Policy, plan};
+use pscale_fold::flush::flush;
+use pscale_sst::WriterOptions;
 use pscale_sst::manifest::SstSet;
+use pscale_sst::zone::NoZones;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
@@ -77,5 +82,28 @@ fn merging_allocates_per_block_not_per_version() {
     assert!(
         per_1k < 20,
         "{per_1k} allocations per 1000 versions ({small} for {read_small}, {large} for {read_large})"
+    );
+}
+
+/// The allocations of folding `rows` rows of 100 bytes.
+fn flush_allocs(rows: u32) -> u64 {
+    let keys = TestKeys::new();
+    let mut table = Memtable::new();
+    for i in 0..rows {
+        let ts = Timestamp::from_u64(u64::from(i) + 1);
+        table.apply(&key(1, 0, i), ts, Some(&[7; 100])).unwrap();
+    }
+    let before = allocs();
+    flush(&table, 1, &WriterOptions::default(), NoZones, &keys).unwrap();
+    allocs() - before
+}
+
+#[test]
+fn a_flush_allocates_per_block_not_per_row() {
+    let (small, large) = (flush_allocs(2_000), flush_allocs(32_000));
+    let per_1k = (large - small) / 30;
+    assert!(
+        per_1k < 20,
+        "{per_1k} allocations per 1000 rows ({small}, {large})"
     );
 }

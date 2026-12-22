@@ -4,7 +4,7 @@ mod common;
 
 use bytes::Bytes;
 use common::{Commit, Op, Store, TestKeys, key, model, table_range};
-use pscale_fold::compact::{self, Job, Options, Policy, plan};
+use pscale_fold::compact::{self, Job, Options, Output, Policy, plan};
 use pscale_sst::codec::Codec;
 use pscale_sst::entry::KeyRange;
 use pscale_sst::manifest::SstSet;
@@ -340,6 +340,11 @@ fn the_same_job_gives_the_same_digests() {
         digests(2),
         "sealed bytes differ, plaintext does not"
     );
+    let mut each = digests(1);
+    let outputs = each.len();
+    each.sort_unstable();
+    each.dedup();
+    assert_eq!(each.len(), outputs, "other rows, another digest");
 }
 
 /// The writer flushes each output's sink once it is finished, through the byte counter.
@@ -401,6 +406,51 @@ impl compact::Outputs for Flushing {
                 flushed: false,
             },
         ))
+    }
+}
+
+/// An output is handed over before the next grows, so no more than one waits in memory.
+#[test]
+fn an_output_is_handed_over_before_the_next_grows() {
+    let keys = TestKeys::new();
+    let (set, store) = two_l0(&history(40, 300), &keys);
+    let job = plan(&set, &merge2(), 0).unwrap();
+    let srcs = store.sources(&job);
+    let opts = Options {
+        target_bytes: 8 << 10,
+        ..Options::default()
+    };
+    let mut outs = InTurn::default();
+    let done = pollster::block_on(compact::run(
+        &job,
+        &set.drops,
+        &srcs.iter().collect::<Vec<_>>(),
+        &keys,
+        NoZones,
+        &opts,
+        &mut outs,
+    ));
+    let n = done.unwrap().outputs.len();
+    assert!(n > 2);
+    assert_eq!((outs.begun, outs.stored), (n, n));
+}
+
+#[derive(Default)]
+struct InTurn {
+    begun: usize,
+    stored: usize,
+}
+
+impl compact::Outputs for InTurn {
+    type W = Vec<u8>;
+    fn next(&mut self) -> pscale_sst::Result<(u128, Vec<u8>)> {
+        assert!(self.begun <= self.stored + 1, "two wait");
+        self.begun += 1;
+        Ok((self.begun as u128, Vec::new()))
+    }
+    async fn store(&mut self, out: Output<Vec<u8>>) -> pscale_sst::Result<Output<Vec<u8>>> {
+        self.stored += 1;
+        Ok(out)
     }
 }
 
