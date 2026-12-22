@@ -25,7 +25,8 @@ const LATE: Duration = Duration::from_millis(30);
 
 /// The way to the other nodes.
 pub trait Peers: Send + Sync {
-    /// Sends `message` to `to`, or drops it: whoever needs an answer asks again. Never waits.
+    /// Sends `message` to `to`, which may be this node itself, or drops it: whoever needs an answer
+    /// asks again. Never waits, and never calls the store back on the same thread.
     fn send(&self, to: NodeId, message: &[u8]);
 }
 

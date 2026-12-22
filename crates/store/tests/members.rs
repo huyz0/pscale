@@ -202,13 +202,13 @@ fn check_all(w: &World, node: NodeId, group: GroupId, told: &Writers, seed: u64)
 
 const GROUPS: u64 = 2;
 
-/// Half a minute of writes while machines crash, hang and lose each other, one at a time. Answers how long
-/// each lost leader was missed, in milliseconds.
+/// Half a minute of writes while machines crash, hang and lose each other, one at a time. Adds how long
+/// nobody served a group each time, in milliseconds.
 fn faults(seed: u64, missed: &mut Vec<u64>, acks: &mut u64) {
     let mut w = World::new(seed, 3, GROUPS);
     w.start_all();
     let mut writers = Writers::default();
-    // Whom each group misses since when.
+    // Since when nobody serves a group.
     let mut gone: BTreeMap<GroupId, u64> = BTreeMap::new();
     let mut fault: Option<(NodeId, u64)> = None;
     w.net.lock().unwrap().loss = w.rng.unit() * 0.05;
@@ -233,8 +233,12 @@ fn faults(seed: u64, missed: &mut Vec<u64>, acks: &mut u64) {
                     writers.begin(&w, id, group, who);
                 }
             }
-            if gone.contains_key(&group) && !w.serving(group).is_empty() {
-                missed.push(now - gone.remove(&group).unwrap());
+            if w.serving(group).is_empty() {
+                gone.entry(group).or_insert(now);
+            } else if let Some(since) = gone.remove(&group)
+                && since > 3_000
+            {
+                missed.push(now - since);
             }
         }
         match fault {
@@ -252,7 +256,6 @@ fn faults(seed: u64, missed: &mut Vec<u64>, acks: &mut u64) {
                     id = *leader;
                 }
                 let until = now + 500 + w.rng.below(4_000);
-                let led: Vec<_> = (1..=GROUPS).filter(|g| w.serving(*g) == [id]).collect();
                 match w.rng.below(4) {
                     0 | 1 => {
                         if w.rng.chance(0.5) {
@@ -271,12 +274,12 @@ fn faults(seed: u64, missed: &mut Vec<u64>, acks: &mut u64) {
                     }
                     _ => w.nodes.get_mut(&id).unwrap().held_until = until,
                 }
-                gone.extend(led.into_iter().map(|g| (g, now)));
                 fault = Some((id, until));
             }
             _ => {}
         }
     }
+    missed.extend(gone.values().map(|since| end - since));
     // One of them is lost for good; the others have it all.
     w.net.lock().unwrap().alone.clear();
     for id in 1..=3 {

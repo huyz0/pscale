@@ -465,8 +465,7 @@ struct Leave<'a>(&'a Txn);
 
 impl Drop for Leave<'_> {
     fn drop(&mut self) {
-        // A stopped store has no queues.
-        let _ = self.0.store.with(|e| e.cancel_wait(self.0.id));
+        self.0.store.release(|e| e.cancel_wait(self.0.id));
     }
 }
 

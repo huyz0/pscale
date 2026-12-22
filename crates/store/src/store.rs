@@ -5,6 +5,7 @@ use std::ops::{Deref, DerefMut};
 use std::sync::{Arc, RwLock, RwLockWriteGuard};
 use std::time::Duration;
 
+use pscale_clock::Timestamp;
 use pscale_logstore::OpenError;
 use pscale_raft::{Config, Membership, NodeId};
 use pscale_sim::{Clock, Entropy, LogDisk};
@@ -251,6 +252,11 @@ impl Store {
         self.with(|e| e.memory_bytes())
     }
 
+    /// The oldest snapshot some session still reads by: versions of rows since then are kept.
+    pub fn oldest_view(&self) -> Result<Option<Timestamp>, StoreError> {
+        self.with(|e| e.oldest_view())
+    }
+
     /// Advances the log's clock (by one tick of 10 ms, or on a server of several nodes to the time
     /// it is) and flushes what nobody else does: a commit whose session went away. The runtime calls
     /// it on a timer for each node; an error says that the store stopped, and the process must
@@ -325,6 +331,21 @@ impl Store {
         Ok(r)
     }
 
+    /// What a session held is let go, whether or not the group serves now.
+    pub(crate) fn release(&self, f: impl FnOnce(&mut Engine)) {
+        self.let_go(&mut self.lock(), f);
+    }
+
+    fn let_go(&self, s: &mut State, f: impl FnOnce(&mut Engine)) {
+        if s.stopped {
+            return;
+        }
+        let g = &mut s.groups[self.at];
+        g.replica.advance(self.all.clock.now());
+        f(g.replica.letting_go());
+        g.wake();
+    }
+
     /// Before the node counts on its leases: a process that was held up has lost them, and finds out
     /// by its clock.
     fn keep_time(&self, s: &mut State) {
@@ -341,13 +362,11 @@ impl Store {
         let g = &mut s.groups[self.at];
         g.sessions.remove(&id);
         g.outcomes.remove(&id);
-        if rollback && !s.stopped {
-            // Whether or not the group serves: a leader without its lease may get it back, and must
-            // not keep locks for a session that has gone.
-            let g = &mut s.groups[self.at];
-            g.replica.advance(self.all.clock.now());
-            g.replica.rollback(id);
-            g.wake();
+        if rollback {
+            self.let_go(&mut s, |e| {
+                // Refused where a lost leadership ended it.
+                let _ = e.rollback(id);
+            });
         }
         if !s.flushing {
             // The next flush may have been this session's to write.
@@ -392,7 +411,8 @@ impl Store {
     /// Closes the open windows and makes what is staged durable, writing without the lock, until
     /// `id`'s commit has its outcome or waits for others than this disk; then hands the next
     /// window to the session that has waited longest for it, so no session flushes for others
-    /// longer than it waits for itself. With no `id`, it writes until a session can take over.
+    /// longer than it waits for itself. What came meanwhile and no session waits for, a follower's entries, it
+    /// writes once; if they keep coming, whoever brings the next writes them.
     pub(crate) fn flush<'a>(&'a self, mut g: Locked<'a>, id: Option<TxnId>) -> Locked<'a> {
         if g.stopped {
             return g;
@@ -400,6 +420,7 @@ impl Store {
         if !g.io.sync {
             g.call(|node, host| node.close_windows(host));
         }
+        let mut again = false;
         while !g.stopped && std::mem::take(&mut g.io.sync) {
             let Some(mut flush) = g.node.disk_mut().take() else {
                 break;
@@ -427,13 +448,11 @@ impl Store {
             s.groups.iter_mut().for_each(|g| g.replica.advance(now));
             // A failed sync stops the node, which the groups see.
             let _ = s.call(|node, host| node.synced(host));
-            let over = match id {
-                Some(id) => s.groups[self.at].outcomes.contains_key(&id),
-                None => s.groups.iter().any(|g| !g.committing.is_empty()),
-            };
-            if over {
+            let served = id.is_none_or(|id| s.groups[self.at].outcomes.contains_key(&id));
+            if served && (s.next_writer().is_some() || again && id.is_some()) {
                 break;
             }
+            again = served;
         }
         g.hand_over();
         g

@@ -64,6 +64,19 @@ pub struct Net {
     pub delay: u64,
 }
 
+impl Net {
+    /// Loses what is on its way.
+    pub fn clear(&mut self) {
+        self.due.clear();
+    }
+
+    /// What is on its way between two nodes.
+    pub fn take(&mut self, from: NodeId, to: NodeId) -> Vec<Bytes> {
+        let ours = self.due.extract_if(.., |_, m| (m.0, m.1) == (from, to));
+        ours.map(|(_, m)| m.2).collect()
+    }
+}
+
 struct Link {
     from: NodeId,
     time: Time,

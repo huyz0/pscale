@@ -6,6 +6,7 @@ mod cell;
 mod cluster;
 mod common;
 
+use std::task::{Context, Waker};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -92,15 +93,79 @@ fn a_leader_that_did_not_serve_for_a_moment_kept_no_lock_of_who_left() {
         let s = w.store(id, 1);
         let mut left = waiter(&s, "a");
         let left = poll(&mut left).unwrap().unwrap();
+        let stays = begin(&s, ReadCommitted);
+        let a = key("a");
+        let mut waits = Box::pin(stays.lock_object(&a, LockMode::Update));
+        let mut cx = Context::from_waker(Waker::noop());
+        assert!(waits.as_mut().poll(&mut cx).is_pending());
+        // What it reads is kept for it, until it leaves.
+        let before = begin(&s, ReadCommitted);
+        let pin = before.pin(before.view().unwrap()).unwrap();
         w.net.lock().unwrap().alone.insert(id);
         while s.serves() {
             w.step();
         }
-        drop(left);
+        drop((left, waits, pin, before));
         w.net.lock().unwrap().alone.clear();
         w.run(Duration::from_millis(100));
         assert!(s.serves(), "it led all the time");
         assert!(poll(&mut waiter(&s, "a")).unwrap().is_ok());
+        assert_eq!(s.oldest_view(), Ok(None), "old rows are kept for nobody");
+    });
+}
+
+/// A session writes for itself, and nobody else is there to write what a leader of another group sent
+/// meanwhile.
+#[test]
+fn a_follower_s_entries_do_not_wait_for_a_tick() {
+    common::run(async {
+        let mut w = (0..100)
+            .map(|seed| {
+                let mut w = World::new(seed, 3, 2);
+                w.start_all();
+                (w.elect(1), w.elect(2), w)
+            })
+            .find(|(one, two, _)| one != two)
+            .unwrap();
+        let (one, two, w) = (w.0, w.1, &mut w.2);
+        w.run(seconds(1));
+        let (s, other) = (w.store(one, 1), w.store(two, 2));
+        w.net.lock().unwrap().clear();
+        let mut sent: Vec<Pinned<_>> = Vec::new();
+        for i in 0..4 {
+            let t = begin(&other, ReadCommitted);
+            t.write(&key(&format!("{i}")), Some(b"1")).unwrap();
+            sent.push(Box::pin(async move { t.commit().await }));
+            assert!(poll(&mut sent[i]).is_none());
+        }
+        let mut entries = w.net.lock().unwrap().take(two, one);
+        assert_eq!(entries.len(), 4);
+        entries.reverse();
+        let disk = w.nodes[&one].disk.clone();
+        let nodes: Vec<_> = (1..=3).map(|id| (id, w.store(id, 1))).collect();
+        let (net, hears, mut entries) = (w.net.clone(), s.clone(), entries);
+        disk.0.lock().unwrap().during_sync = Some(Box::new(move || {
+            // More come at every flush, and the session does not stay for all of them.
+            if let Some(m) = entries.pop() {
+                hears.receive(two, m).unwrap();
+            }
+            // The other two are faster than this disk, and enough.
+            for (id, follower) in nodes.iter().filter(|(id, _)| *id != one) {
+                let sent = net.lock().unwrap().take(one, *id);
+                sent.into_iter()
+                    .for_each(|m| follower.receive(one, m).unwrap());
+                let acks = net.lock().unwrap().take(*id, one);
+                acks.into_iter()
+                    .for_each(|m| hears.receive(*id, m).unwrap());
+            }
+        }));
+        let before = disk.syncs();
+        let t = begin(&s, ReadCommitted);
+        t.write(&key("a"), Some(b"1")).unwrap();
+        let mut c: Pinned<_> = Box::pin(async move { t.commit().await });
+        assert_eq!(poll(&mut c), Some(Ok(Ended::Committed)));
+        disk.0.lock().unwrap().during_sync = None;
+        assert_eq!(disk.syncs(), before + 2);
     });
 }
 
@@ -265,6 +330,17 @@ fn without_an_object_store_it_waits_for_its_quorum() {
         w.start(lost);
         let s = leader(&mut w, 1);
         assert_eq!(get(&mut w, &s, "a").await.as_deref(), Some("1"));
+        // It asked three times, and would be answered once.
+        let mut cell = Cell::default();
+        cell.shared(9);
+        let client = ConfigClient::new(cell.blob.clone().unwrap(), mac(), 9, 1);
+        let asked = w.store(left[0], 1);
+        let mut keeper: Pinned<()> = Box::pin(async move { asked.keep_config(client).await });
+        for _ in 0..100 {
+            assert!(poll(&mut keeper).is_none());
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(cell.served()[..2], [1, 1]);
     });
 }
 

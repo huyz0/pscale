@@ -39,7 +39,7 @@ fn entries(prev: u64) -> impl Strategy<Value = Vec<Entry>> {
 fn body() -> impl Strategy<Value = Body> {
     let n = any::<u64>;
     let b = any::<bool>;
-    let prev = 0..u64::MAX - 10;
+    let prev = prop_oneof![0..u64::MAX - 10, Just(u64::MAX - 5)];
     let asks = prop_oneof![
         (n(), n()).prop_map(|(last_term, last_index)| Body::PreVote {
             last_term,
@@ -185,6 +185,11 @@ fn a_count_beyond_the_bytes_there_are_is_refused() {
         b.extend([0; 64]);
         assert_eq!(decode(3, 5, b.into()), Err(NotABatch), "{kind}");
     }
+    // The last index there is, and nothing after it.
+    let mut b = head(4, 0);
+    b.extend([255; 8]);
+    b.extend([0; 28]);
+    assert_eq!(decode(3, 5, b.into()).unwrap().len(), 1);
     // Entries whose numbers would run over.
     let mut b = head(4, 0);
     b.extend([255; 8]);

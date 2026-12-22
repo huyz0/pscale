@@ -190,8 +190,8 @@ fn put_body(out: &mut Vec<u8>, body: &Body) {
     }
 }
 
-/// The batch in `bytes`, which `from` sent to `to`. The entries share the memory of `bytes`; nothing is
-/// allocated that `bytes` does not hold.
+/// The batch in `bytes`, which `from` sent to `to`. The entries share the memory of `bytes`; what is
+/// allocated beside it is bounded by a small multiple of its length, since each item takes some of it.
 pub fn decode(from: NodeId, to: NodeId, bytes: Bytes) -> Result<Batch, NotABatch> {
     let mut r = Reader(bytes);
     if r.u8()? != FORMAT {
@@ -249,6 +249,9 @@ impl Reader {
 
     fn entries<C: FromIterator<Entry>>(&mut self, prev: Index) -> Read<C> {
         let n = self.len(9)?;
+        if n == 0 {
+            return Ok(std::iter::empty().collect());
+        }
         let last = prev.checked_add(n as u64).ok_or(NotABatch)?;
         let from = last - n as u64 + 1;
         (0..n as u64).map(|i| self.entry(from + i)).collect()

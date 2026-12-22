@@ -41,7 +41,8 @@ group, its transaction engine. A `Store` is one group of it, and a `Txn` one ses
   writes and locks together (`53200`), `max_write_bytes` for one transaction (`54000`). The log's
   uncommitted bound is raised to hold the largest transaction. The log's own copies in memory
   (Raft's entries until purged, the flush and window buffers) are outside these bounds; with files
-  they are purged as each fold is told to the group.
+  they are purged as each fold is told to the group, but only up to what every voter has. **A voter that
+  is down holds them all**, so the leader's memory grows until it is back (AC-43, not built).
 
 - **Several nodes** (`Store::join`): each group has voters on other nodes too, and serves on the one that leads
   it. What the log's node has to send leaves through `Peers` once the lock is free; what arrives is

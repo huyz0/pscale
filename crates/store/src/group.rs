@@ -38,7 +38,11 @@ impl Host for Events {
     fn proposed(&mut self, _: GroupId, _: u64, _: Term, _: Index) {}
     fn dropped(&mut self, _: GroupId, _: u64, _: Dropped) {}
     fn config(&mut self, req: ConfigRequest) {
-        self.asks.push(req);
+        // A question still waiting is asked once: what it finds is as new as can be.
+        let waits = matches!(req, ConfigRequest::Read { .. }) && self.asks.contains(&req);
+        if !waits {
+            self.asks.push(req);
+        }
     }
     fn fault(&mut self, _: GroupId, _: Index, e: SealError) {
         self.fault = Some(e);
@@ -292,17 +296,19 @@ impl State {
         }
     }
 
-    /// Wakes a session that waits for its commit, to write the next flush if there is one.
-    pub(crate) fn hand_over(&self) {
-        let waits = |g: &Group| !g.committing.is_empty();
-        if !self.groups.iter().any(waits) || !(self.io.sync || self.node.has_open_window()) {
-            return;
-        }
-        let mut waiting = self.groups.iter().filter_map(|g| {
+    /// A session that waits for its commit, to write the next flush.
+    pub(crate) fn next_writer(&self) -> Option<&Arc<Notify>> {
+        self.groups.iter().find_map(|g| {
             let mut ids = g.committing.iter();
             ids.find_map(|id| g.sessions.get(id))
-        });
-        if let Some(n) = waiting.next() {
+        })
+    }
+
+    /// Wakes one if there is something to write.
+    pub(crate) fn hand_over(&self) {
+        if let Some(n) = self.next_writer()
+            && (self.io.sync || self.node.has_open_window())
+        {
             n.notify_one();
         }
     }
