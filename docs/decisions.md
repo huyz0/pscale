@@ -2671,6 +2671,12 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
 - **The constants folded for one statement take at most 1 MiB together;** past it a call stays in the
   plan and runs with the query, under the query's budget. Values kept while a call's other arguments
   are computed count against that budget, and a string is counted before it is written.
+- **Roots, powers and logarithms of `numeric` are computed in 256-bit fixed point** (`scalar/fixed.rs`): an
+  answer has at most 38 digits (OQ-53), so 224 bits after the point hold every one with some 20 digits to
+  spare; a logarithm of a number near 1 has its point moved, so that it keeps as many digits. It is all on the stack, where Postgres allocates digit arrays and repeats series of any length. The scale of an answer is chosen
+  by Postgres's own rules, down to its estimates in `double precision`. An integer power is exact where it fits. The digits differ from
+  Postgres's only where the exact value is within some 1e-8 of the middle between two answers: here it is nearly always the
+  nearer one, there now and then the other.
 
 **Evidence**
 - Postgres 17's `pg_proc` has over 3,000 rows `[code]`. An enum variant per function, as the first ten
@@ -2682,6 +2688,10 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
 - `count(*), sum(g)` over `generate_series(1, 10^6)` takes 3.6 ms here and 257 ms in Postgres 17.12, over
   `t, unnest(ARRAY[k, g])` of 10⁶ rows 317 ms and 1,834 ms (one core, JIT off, provisional) `[measured]`: it is
   the tuplestore, and one executor call for each row, that Postgres pays for.
+- `exp`, `ln`, `log` and `power` of `numeric` take 0.4 to 1.4 µs here and 2.8 to 13 µs in Postgres 17.12,
+  `sqrt` and a cube 0.08 µs and 0.2 µs (provisional) `[measured]`. Over 100,000 random calls, with
+  numbers near 1 and of up to 16,383 decimals among them, fewer
+  than one answer in 5,000 differs, each by one in the last digit `[measured]`.
 - A system `tzdata` changes under a running node when its image is rebuilt, and two nodes of one cell
   could then disagree on an index key computed from a local time. A pinned release cannot.
 

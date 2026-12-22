@@ -5,6 +5,7 @@ use super::table;
 use crate::error::{ExecError, Result, SqlState};
 use crate::func::{Entry, Run};
 use crate::scalar::numeric::{cmp, normalize, overflow, pow10, rem, rescale, widen};
+use crate::scalar::numeric_log;
 use crate::scalar::ops::{division_by_zero, int_out_of_range};
 use crate::types::{Datum, Numeric, TypeKind};
 
@@ -14,18 +15,31 @@ table! {
     2167 "ceiling" (x: Num) -> Num = Ok(whole(x, 1));
     1973 "div" (a: Num, b: Num) -> Num = div(a, b);
     1376 "factorial" (n: Int8) -> Num = factorial(n);
+    1732 "exp" (x: Num) -> Num = numeric_log::exp(x);
     1712 "floor" (x: Num) -> Num = Ok(whole(x, -1));
     5048 "gcd" (a: Num, b: Num) -> Num = gcd(a, b);
     5049 "lcm" (a: Num, b: Num) -> Num = lcm(a, b);
+    1734 "ln" (x: Num) -> Num = numeric_log::ln(x);
+    1736 "log" (b: Num, x: Num) -> Num = numeric_log::log(b, x);
+    1741 "log" (x: Num) -> Num = numeric_log::log(TEN, x);
+    1481 "log10" (x: Num) -> Num = numeric_log::log(TEN, x);
     1728 "mod" (a: Num, b: Num) -> Num = rem(a, b);
+    1738 "pow" (x: Num, y: Num) -> Num = numeric_log::power(x, y);
+    2169 "power" (x: Num, y: Num) -> Num = numeric_log::power(x, y);
     1707 "round" (x: Num, n: Int4) -> Num = round(x, n);
     1708 "round" (x: Num) -> Num = round(x, 0);
     1706 "sign" (x: Num) -> Num = Ok(sign(x));
+    1730 "sqrt" (x: Num) -> Num = numeric_log::sqrt(x);
     5043 "trim_scale" (x: Num) -> Num = Ok(normalize(x));
     1709 "trunc" (x: Num, n: Int4) -> Num = trunc(x, n);
     1710 "trunc" (x: Num) -> Num = trunc(x, 0);
     2170 "width_bucket" (x: Num, lo: Num, hi: Num, n: Int4) -> Int4 = width_bucket(x, lo, hi, n);
 }
+
+const TEN: Numeric = Numeric {
+    mantissa: 10,
+    scale: 0,
+};
 
 /// The functions that are null on some values.
 pub(super) static NULLABLE: &[Entry] = &[

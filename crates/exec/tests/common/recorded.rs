@@ -187,13 +187,59 @@ fn plain(cases: &[Expr]) -> Session {
     }
 }
 
+/// [`check`], where a number of more digits than `numeric` has here is
+/// refused as out of range.
+#[allow(dead_code, reason = "some tests use it")]
+pub fn check_digits(name: &str, cases: &[Expr]) {
+    compare(name, &[plain(cases)], same_digits);
+}
+
+fn same_digits(ours: &str, theirs: &str) -> bool {
+    let digits = theirs.trim_start_matches(['-', '0', '.']);
+    let long = digits.bytes().filter(u8::is_ascii_digit).count() > 38;
+    ours == theirs || long && ours == "ERROR 22003 value overflows numeric format"
+}
+
+/// Whether two numbers of as many digits differ by one unit of the last.
+fn one_apart(a: &str, b: &str) -> bool {
+    let digits = |s: &str| s.replace('.', "").parse::<i128>();
+    a.len() == b.len() && matches!((digits(a), digits(b)), (Ok(a), Ok(b)) if a.abs_diff(b) == 1)
+}
+
+/// [`check_digits`] of a server's answers now, of which one in 5,000 may
+/// round the other way.
+#[allow(dead_code, reason = "some tests use it")]
+pub fn check_live(conn: &str, cases: &[Expr]) {
+    let queries: Vec<String> = cases.iter().map(query).collect();
+    let env = Env::default();
+    let mut close = 0;
+    let differ: Vec<String> = (cases.iter().zip(&queries))
+        .zip(answers(conn, "", &queries))
+        .map(|((e, q), theirs)| (q, show(eval_row(e, &[], &env), &Style::default()), theirs))
+        .filter(|(_, ours, theirs)| {
+            let near = one_apart(ours, theirs);
+            close += usize::from(near);
+            !near && !same_digits(ours, theirs)
+        })
+        .map(|(q, ours, theirs)| format!("{q}\n  postgres: {theirs}\n  ours:     {ours}"))
+        .collect();
+    let n = differ.len();
+    assert!(
+        n == 0 && close * 5_000 <= cases.len(),
+        "{n} of {} differ, {close} by one unit:\n{}",
+        cases.len(),
+        differ.join("\n")
+    );
+}
+
 /// [`check`], where the last bits of a float may differ: they are the C
 /// library's, whose elementary functions change from version to version.
+/// Numbers of too many digits are as in [`check_digits`].
 #[allow(dead_code, reason = "each test uses one of the two")]
 pub fn check_near(name: &str, cases: &[Expr]) {
     compare(name, &[plain(cases)], |ours, theirs| {
         let near = |a: f64, b: f64| (a - b).abs() <= a.abs() * 1e-15;
-        ours == theirs
+        same_digits(ours, theirs)
             || matches!((ours.parse(), theirs.parse()), (Ok(a), Ok(b))
                 if ours.len() > 15 && near(a, b))
     });

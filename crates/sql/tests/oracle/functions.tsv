@@ -1,18 +1,5 @@
 # Functions that bind over v1 types and are refused with 0A000 when planned: they have no
 # entry in the executor's table. A test compares this list with the table.
-erf(double precision)	no error function in Rust's std or the workspace's crates; M3.110 ports one
-erfc(double precision)	as erf
-exp(numeric)	over numeric: needs Postgres's digits past the 38 of a value; M3.110
-float4send(real)	an internal support function
-float8send(double precision)	an internal support function
-ln(numeric)	as exp over numeric
-log(numeric)	as exp over numeric
-log(numeric, numeric)	as exp over numeric
-log10(numeric)	as exp over numeric
-pow(numeric, numeric)	as exp over numeric
-power(numeric, numeric)	as exp over numeric
-sqrt(numeric)	as exp over numeric
 substring(text, text)	with a pattern: regular expressions, M3.108
 substring(text, text, text)	with a pattern: regular expressions, M3.108
-to_ascii(text)	other encodings than UTF-8
-to_ascii(text, integer)	other encodings than UTF-8
+to_ascii(text, integer)	reads text of another encoding than UTF8, which no database here has

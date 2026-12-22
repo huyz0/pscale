@@ -417,13 +417,28 @@ pub fn to_f64(n: Numeric) -> f64 {
             _ => f64::NEG_INFINITY,
         };
     }
+    // Two exact doubles, so one division rounds once.
+    if n.mantissa.unsigned_abs() < 1 << 53
+        && let Some(ten) = TENS.get(usize::from(n.scale))
+    {
+        return n.mantissa as f64 / ten;
+    }
     n.to_string().parse().unwrap_or(f64::NAN)
 }
+
+/// The powers of ten that are exact as a double.
+const TENS: [f64; 23] = [
+    1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16,
+    1e17, 1e18, 1e19, 1e20, 1e21, 1e22,
+];
 
 /// `numeric_float4`: the value's text read as `real`.
 pub fn to_f32(n: Numeric) -> Result<f32> {
     if n.is_special() {
         return Ok(to_f64(n) as f32);
+    }
+    if n.mantissa.unsigned_abs() < 1 << 24 && n.scale <= 10 {
+        return Ok(n.mantissa as f32 / TENS[usize::from(n.scale)] as f32);
     }
     super::text::parse_float4(&n.to_string())
 }
