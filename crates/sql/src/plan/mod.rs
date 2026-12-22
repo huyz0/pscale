@@ -6,12 +6,17 @@ pub(crate) mod generic;
 mod joinorder;
 mod lower;
 mod paths;
+pub mod program;
 mod prune;
 mod pushdown;
 mod quals;
+#[cfg(test)]
+mod rows_tests;
 mod subquery;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_paths;
 #[cfg(test)]
 mod tests_rewrite;
 
@@ -22,8 +27,11 @@ use crate::bind::{Bound, OutputColumn, Statement};
 use crate::error::{SqlError, SqlResult};
 use crate::ir::{ColId, Expr, Rel};
 
+pub use build::table_ref;
+pub(crate) use generic::literals;
 pub use generic::{Generic, Slot, plan_generic};
 pub use lower::from_exec;
+pub use program::Program;
 
 /// `built`, which must produce exactly the columns `want` in that order: every statement's
 /// relation ends in the projection that orders them.
@@ -81,6 +89,34 @@ fn compose(p: P) -> P {
         }
         p => p,
     }
+}
+
+/// `exprs` over `p`: read through `p`'s own projection where that only picks columns.
+pub(crate) fn compose_over(p: P, mut exprs: Vec<(X, String)>) -> P {
+    let input = match p {
+        P::Project {
+            input,
+            exprs: inner,
+        } if inner.iter().all(|(e, _)| matches!(e, X::Column(_))) => {
+            for (e, _) in &mut exprs {
+                renumber(e, &|i| match &inner[i].0 {
+                    X::Column(c) => *c,
+                    _ => i,
+                });
+            }
+            input
+        }
+        p => Box::new(p),
+    };
+    P::Project { input, exprs }
+}
+
+/// Replaces each column of `e` by the one `f` gives.
+fn renumber(e: &mut X, f: &dyn Fn(usize) -> usize) {
+    if let X::Column(i) = e {
+        *i = f(*i);
+    }
+    generic::children_mut(e, &mut |c| renumber(c, f));
 }
 
 fn returning(r: &[(OutputColumn, Expr)], row: &[ColId]) -> SqlResult<Vec<(X, String)>> {
@@ -180,13 +216,23 @@ pub fn plan(bound: &Bound) -> SqlResult<Query> {
 
 /// Plans `bound` under `settings`.
 pub fn plan_with(bound: &Bound, settings: &PlanSettings) -> SqlResult<Query> {
-    plan_statement(bound.stmt.clone(), settings)
+    plan_statement(bound.stmt.clone(), bound.next_col, settings)
 }
 
-/// Plans a bound statement it may consume.
-pub(crate) fn plan_statement(mut stmt: Statement, settings: &PlanSettings) -> SqlResult<Query> {
+/// Plans a bound statement it may consume; `next_col` is the first column id it does not use.
+pub(crate) fn plan_statement(
+    mut stmt: Statement,
+    next_col: ColId,
+    settings: &PlanSettings,
+) -> SqlResult<Query> {
     let mut inits = Vec::new();
-    subquery::hoist(&mut stmt, &mut inits);
+    subquery::hoist(
+        &mut stmt,
+        &mut subquery::Inits {
+            rels: &mut inits,
+            next_col,
+        },
+    );
     stmt = rewrite(stmt, settings)?;
     let mut b = build::Builder {
         needed: prune::needed(&stmt, &inits),

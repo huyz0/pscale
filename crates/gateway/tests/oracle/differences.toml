@@ -1,0 +1,313 @@
+# Steps of the scripts here that answer otherwise than Postgres 17, each with its reason. A row
+# whose step answers as Postgres does fails the test, so one goes when its feature comes.
+
+[[difference]]
+file = '''settings'''
+line = '''select 'a\\b''''
+ours = '''
+columns ?column?:25:-1:-1:0
+row a\b
+done SELECT 1
+ready I
+'''
+why = '''no escape_string_warning'''
+
+[[difference]]
+file = '''statements'''
+line = '''update t set a=x.a from (values (11,99),(12,98)) x(k,a) where x.k=t.id returning t.id, t.a, x.k'''
+ours = '''
+error | S ERROR | C 0A000 | M UPDATE ... FROM is not supported
+ready I
+'''
+why = '''not supported yet, and refused as such'''
+
+[[difference]]
+file = '''statements'''
+line = '''delete from t where id in (select id-10 from t where id>10) returning id'''
+ours = '''
+columns id:23:4:-1:0
+row 1
+row 2
+row 3
+done DELETE 3
+ready I
+'''
+why = '''rows without an order come in the order of the key'''
+
+[[difference]]
+file = '''statements'''
+line = '''truncate w'''
+ours = '''
+error | S ERROR | C 0A000 | M TRUNCATE TABLE is not supported
+ready I
+'''
+why = '''not supported yet, and refused as such'''
+
+[[difference]]
+file = '''statements'''
+line = '''alter table w add b int'''
+ours = '''
+error | S ERROR | C 0A000 | M ALTER TABLE is not supported
+ready I
+'''
+why = '''not supported yet, and refused as such'''
+
+[[difference]]
+file = '''statements'''
+line = '''create view v as select 1'''
+ours = '''
+error | S ERROR | C 0A000 | M CREATE VIEW is not supported
+ready I
+'''
+why = '''not supported yet, and refused as such'''
+
+[[difference]]
+file = '''statements'''
+line = '''explain select 1'''
+ours = '''
+error | S ERROR | C 0A000 | M EXPLAIN is not supported
+ready I
+'''
+why = '''not supported yet, and refused as such'''
+
+[[difference]]
+file = '''statements'''
+line = '''copy w to stdout'''
+ours = '''
+error | S ERROR | C 0A000 | M COPY is not supported
+ready I
+'''
+why = '''not supported yet, and refused as such'''
+
+[[difference]]
+file = '''statements'''
+line = '''vacuum'''
+ours = '''
+error | S ERROR | C 0A000 | M VACUUM is not supported
+ready I
+'''
+why = '''not supported yet, and refused as such'''
+
+[[difference]]
+file = '''statements'''
+line = '''analyze'''
+ours = '''
+error | S ERROR | C 0A000 | M ANALYZE is not supported
+ready I
+'''
+why = '''not supported yet, and refused as such'''
+
+[[difference]]
+file = '''statements'''
+line = '''listen x'''
+ours = '''
+error | S ERROR | C 0A000 | M this statement is not supported
+ready I
+'''
+why = '''not supported yet, and refused as such'''
+
+[[difference]]
+file = '''statements'''
+line = '''create schema q'''
+ours = '''
+error | S ERROR | C 0A000 | M this statement is not supported
+ready I
+'''
+why = '''not supported yet, and refused as such'''
+
+[[difference]]
+file = '''statements'''
+line = '''create sequence s'''
+ours = '''
+error | S ERROR | C 0A000 | M this statement is not supported
+ready I
+'''
+why = '''not supported yet, and refused as such'''
+
+[[difference]]
+file = '''statements'''
+line = '''grant select on w to postgres'''
+ours = '''
+error | S ERROR | C 0A000 | M this statement is not supported
+ready I
+'''
+why = '''not supported yet, and refused as such'''
+
+[[difference]]
+file = '''statements'''
+line = '''lock table w'''
+ours = '''
+error | S ERROR | C 0A000 | M LOCK TABLE is not supported
+ready I
+'''
+why = '''not supported yet, and refused as such'''
+
+[[difference]]
+file = '''statements'''
+line = '''declare c cursor for select 1'''
+ours = '''
+error | S ERROR | C 0A000 | M this statement is not supported
+ready I
+'''
+why = '''not supported yet, and refused as such'''
+
+[[difference]]
+file = '''statements'''
+line = '''prepare p as select 1'''
+ours = '''
+error | S ERROR | C 0A000 | M PREPARE is not supported
+ready I
+'''
+why = '''not supported yet, and refused as such'''
+
+[[difference]]
+file = '''statements'''
+line = '''do $$ begin end $$'''
+ours = '''
+error | S ERROR | C 0A000 | M DO is not supported
+ready I
+'''
+why = '''not supported yet, and refused as such'''
+
+[[difference]]
+file = '''statements'''
+line = '''create function f() returns int as 'select 1' language sql'''
+ours = '''
+error | S ERROR | C 0A000 | M this statement is not supported
+ready I
+'''
+why = '''not supported yet, and refused as such'''
+
+[[difference]]
+file = '''statements'''
+line = '''merge into w using w w2 on true when matched then delete'''
+ours = '''
+error | S ERROR | C 0A000 | M MERGE is not supported
+ready I
+'''
+why = '''not supported yet, and refused as such'''
+
+[[difference]]
+file = '''statements'''
+line = '''select * from w for update'''
+ours = '''
+error | S ERROR | C 0A000 | M FOR UPDATE and FOR SHARE is not supported
+ready I
+'''
+why = '''not supported yet, and refused as such'''
+
+[[difference]]
+file = '''statements'''
+line = '''select current_user'''
+ours = '''
+error | S ERROR | C 0A000 | M SQL value functions is not supported
+ready I
+'''
+why = '''not supported yet, and refused as such'''
+
+[[difference]]
+file = '''statements'''
+line = '''select pg_sleep(0)'''
+ours = '''
+error | S ERROR | C 0A000 | M function pg_sleep is not supported
+ready I
+'''
+why = '''not supported yet, and refused as such'''
+
+[[difference]]
+file = '''statements'''
+line = '''with x as (delete from w returning *) select * from x'''
+ours = '''
+error | S ERROR | C 0A000 | M WITH is not supported
+ready I
+'''
+why = '''not supported yet, and refused as such'''
+
+[[difference]]
+file = '''transactions'''
+line = '''prepare transaction 'x''''
+ours = '''
+error | S ERROR | C 0A000 | M two-phase commit is not supported
+ready I
+'''
+why = '''not supported yet, and refused as such'''
+
+[[difference]]
+file = '''constraints'''
+line = '''@B ?'''
+ours = '''
+columns id:23:4:-1:0 bal:23:4:-1:0 note:25:-1:-1:0
+row 2 | 402 | n
+row 31 | 302 | 300
+done UPDATE 2
+ready I
+'''
+why = '''rows without an order come in the order of the key'''
+
+[[difference]]
+file = '''constraints'''
+line = '''insert into c select id + 10, n from c returning *'''
+ours = '''
+columns id:23:4:-1:0 n:23:4:-1:0
+row 11 | 105
+row 12 | 5
+done INSERT 0 2
+ready I
+'''
+why = '''rows without an order come in the order of the key'''
+
+[[difference]]
+file = '''constraints'''
+line = '''update c set id = id + 1000 returning id'''
+ours = '''
+columns id:23:4:-1:0
+row 1001
+row 1002
+row 1011
+row 1012
+done UPDATE 4
+ready I
+'''
+why = '''rows without an order come in the order of the key'''
+
+[[difference]]
+file = '''constraints'''
+line = '''delete from c where (select count(*) from c) = 4 returning id'''
+ours = '''
+columns id:23:4:-1:0
+row 1001
+row 1002
+row 1011
+row 1012
+done DELETE 4
+ready I
+'''
+why = '''rows without an order come in the order of the key'''
+
+[[difference]]
+file = '''parameters'''
+line = '''\sync'''
+why = '''a parameter of a type the executor has no values of is refused when it is bound'''
+ours = '''
+parsed
+error | S ERROR | C 0A000 | M a parameter of type json is not supported
+ready I
+'''
+
+[[difference]]
+file = '''settings'''
+line = '''set timezone = 'Europe/Paris2''''
+ours = '''
+error | S ERROR | C 0A000 | M the POSIX time zone Europe/Paris2 is not supported
+ready I
+'''
+why = '''a zone spelled as its rules, not named: not supported yet, and refused as such'''
+
+[[difference]]
+file = '''settings'''
+line = '''set timezone = '<+03>-3''''
+ours = '''
+error | S ERROR | C 0A000 | M the POSIX time zone <+03>-3 is not supported
+ready I
+'''
+why = '''a zone spelled as its rules, not named: not supported yet, and refused as such'''

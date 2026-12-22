@@ -609,3 +609,165 @@ select count() over () from t
 select sum(row_number() over ()) over () from t
 --# describe
 select a, row_number() over () from t group by 2
+--# describe
+select nosuch.abs(1)
+--# describe
+select public.abs(a, 'x') from t
+--# describe
+select 1 operator(nosuch.+) 1
+--# describe
+select 1::nosuch.int4
+--# describe
+select 1::public.int4
+--# describe
+select * from nosuch.t
+--# describe
+select a from t where a + 1
+--# describe
+select a from t where b || 'x'
+--# describe
+select a from t where -a
+--# describe
+select a from t where d and a
+--# describe
+select a from t where a is null and a
+--# describe
+select a from t where (a = 1 or d)::int
+--# describe
+select a from t where (a is null)::int
+--# describe
+select a from t where (d is true)::int
+--# describe
+select a from t where (a in (select x from u))::int
+--# describe
+select a from t where not a
+--# describe
+select a from t where (d and d)::int
+--# describe
+select case when a then 1 end from t
+--# describe
+select a from t where abs(a)
+--# describe
+select a from t where case when d then 1 end
+--# describe
+select a from t where coalesce(a, 1)
+--# describe
+select a from t where greatest(a, 1)
+--# describe
+select a from t where a
+--# describe
+select 1 from t where $1::int4 + 1
+--# describe
+select 1 from t limit d
+--# describe
+insert into w (a) values (1, 2)
+--# describe
+insert into w (a) select 1, 2
+--# describe
+select rank(1)
+--# describe
+select percent_rank(1, 2) from t
+--# describe
+select now(*)
+--# describe
+select lower(*)
+--# describe
+select row_number(*)
+--# describe
+select a from t where (a, b) in (select x from u)
+--# describe
+select a from t where row(a) in (select x, z from u)
+--# describe
+select a from t where a in (select x, z from u)
+--# describe
+select a from t where a in (select from u)
+--# describe
+insert into w overriding user value values (1)
+--# describe
+insert into w overriding system value values (1)
+--# describe
+insert into w select 'x'::text, 1
+--# describe
+insert into w values ('x'::text, 'y', 2)
+--# describe
+select * from t join (select 'x'::text as a) s using (a)
+--# describe
+select x, count(*) from (select 1 as x, 2 as y) group by y
+--# describe
+select column1, count(*) from (values (1, 2)) group by column2
+--# describe
+select t.b, t.a from t group by t.b
+--# describe
+select * from w group by a
+--# describe
+select 1, w.* from w group by a
+--# describe
+select t.zz from t, (select 1 as zz) longname
+--# describe
+select t.zz from t, (select 1 as zz) lo
+--# describe
+select * from t full join generate_series(1, t.a) s on true
+--# describe
+select * from t right join generate_series(1, a) s on true
+--# describe
+select * from t full join generate_series(1, zz) s on true
+--# describe
+select * from t full join generate_series(1, nosuch.a) s on true
+--# describe
+select (select x.bb from t x) from t x
+--# describe
+select (select y.bb from t x) from t y
+--# describe
+select (select x.bb from w x) from t x
+--# describe
+select q.p, count(*) from (select 1 as x, 2 as y) q (p, r) group by q.r
+--# describe
+select distinct on (a) a, a from t order by 2
+--# describe
+select distinct on (a + 0) a + 0, a + 0 from t order by 2
+--# describe
+select * from t for key share of nosuch
+--# describe
+select * from t for share of nosuch
+--# describe
+select * from t for no key update of nosuch
+--# describe
+select * from t for update of nosuch
+--# describe
+select a x, b x from t order by x
+--# describe
+select q.abcdef from (select 1 as abcxyz) q
+--# describe
+select * from t, generate_series(1, t.bb) g
+--# describe
+select t.b || w.b from t, w group by t.b
+--# describe
+select a, count(*) from t join (select 1::int8 as a) s using (a) group by t.b
+--# describe
+select a, count(*) from t left join (select 1::int8 as a) s using (a) group by t.b
+--# describe
+select a, count(*) from t right join (select 1::int8 as a) s using (a) group by t.b
+--# describe
+select a, count(*) from (select 1::int8 as a) s join t using (a) group by t.b
+--# describe
+select lag(a, 1, 'x'::text) over () from t
+--# describe
+update t set (b) = (1, 2)
+--# describe
+update t set t = 1
+--# describe
+select coalesce((select t.a from t limit 1), t.a) from t group by b
+--# describe
+select j.* from (t join u on true) j group by b
+--# describe
+select j.a from (t join u on true) j group by b
+--# describe
+select nosuch.t.a from t x
+--# describe
+select public.t.a from t x
+--# describe
+select s2.t.a from t x
+--# describe
+select * from t join w using (a, nosuch)
+--# describe
+select * from t join (select 1 as a, 1.5 as b) d using (b, a)

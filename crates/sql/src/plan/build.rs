@@ -19,7 +19,7 @@ pub(crate) struct Built {
 }
 
 /// The executor's reference to a table.
-pub(crate) fn table_ref(t: &TableDef) -> SqlResult<TableRef> {
+pub fn table_ref(t: &TableDef) -> SqlResult<TableRef> {
     Ok(TableRef {
         id: u64::from(t.id),
         name: t.name.clone(),
@@ -300,5 +300,15 @@ impl Builder {
             },
             layout,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn column_names_are_c_and_the_id() {
+        assert_eq!(super::name(0), "c0");
+        assert_eq!(super::name(7), "c7");
+        assert_eq!(super::name(4_294_967_295), "c4294967295");
     }
 }

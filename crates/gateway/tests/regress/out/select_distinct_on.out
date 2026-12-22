@@ -1,0 +1,43 @@
+> 0 SELECT DISTINCT ON (string4) string4, two, ten
+columns string4:25:-1:-1:0 two:23:4:-1:0 ten:23:4:-1:0
+row AAAAxx | 1 | 1
+row HHHHxx | 1 | 1
+row OOOOxx | 1 | 1
+row VVVVxx | 1 | 1
+done SELECT 4
+ready I
+> 1 SELECT DISTINCT ON (string4, ten) string4, two, ten
+error | S ERROR | C 42P10 | M SELECT DISTINCT ON expressions must match initial ORDER BY expressions | P 30
+ready I
+> 2 SELECT DISTINCT ON (string4, ten) string4, ten, two
+columns string4:25:-1:-1:0 ten:23:4:-1:0 two:23:4:-1:0
+row AAAAxx | 9 | 1
+row AAAAxx | 8 | 0
+row AAAAxx | 7 | 1
+row AAAAxx | 6 | 0
+row AAAAxx | 5 | 1
+row AAAAxx | 4 | 0
+row AAAAxx | 3 | 1
+row AAAAxx | 2 | 0
+row AAAAxx | 1 | 1
+row AAAAxx | 0 | 0
+row HHHHxx | 9 | 1
+... 31 more lines, 735b615c152966a7
+ready I
+> 3 select distinct on (1) floor(random()) as r, f1 from int4_tbl order by 1,2
+columns r:701:8:-1:0 f1:23:4:-1:0
+row 0 | -2147483647
+done SELECT 1
+ready I
+> 4 EXPLAIN (COSTS OFF)
+error | S ERROR | C 42P01 | M relation "tenk1" does not exist | P 64
+ready I
+> 5 SELECT DISTINCT ON (four) four,two
+error | S ERROR | C 42P01 | M relation "tenk1" does not exist | P 44
+ready I
+> 6 EXPLAIN (COSTS OFF)
+error | S ERROR | C 42P01 | M relation "tenk1" does not exist | P 64
+ready I
+> 7 EXPLAIN (COSTS OFF)
+error | S ERROR | C 42P01 | M relation "tenk1" does not exist | P 68
+ready I

@@ -18,6 +18,10 @@ pub(crate) struct Target {
     pub junk: bool,
     /// Where the select list's expression first calls a window function, if it does.
     pub window: Option<i32>,
+    /// Where the select list's expression first calls an aggregate, if it does.
+    pub agg: Option<i32>,
+    /// The select-list entry it came from, a `*` giving several targets; `None` if added.
+    pub source: Option<usize>,
 }
 
 /// `FigureColname`: a result column's name, and how strongly the expression suggests it.
@@ -122,19 +126,20 @@ impl Binder<'_> {
     /// `transformTargetList`, with `*` expanded.
     pub(crate) fn target_list(&mut self, list: &[Node]) -> SqlResult<Vec<Target>> {
         let mut out = Vec::with_capacity(list.len());
-        for n in list {
+        for (source, n) in list.iter().enumerate() {
             let Some(N::ResTarget(r)) = inner(n) else {
                 continue;
             };
-            if let Some(star) = self.star(r)? {
+            if let Some(star) = self.star(r, source)? {
                 out.extend(star);
                 continue;
             }
             let empty = Node::default();
             let val = r.val.as_deref().unwrap_or(&empty);
-            let calls = self.window_calls.len();
+            let (calls, aggs) = (self.window_calls.len(), self.agg_calls.len());
             let expr = self.expr(val)?;
             let window = self.window_calls.get(calls).copied();
+            let agg = self.agg_calls.get(aggs).copied();
             let name = if r.name.is_empty() {
                 figure_colname(val).0.to_string()
             } else {
@@ -145,13 +150,15 @@ impl Binder<'_> {
                 name,
                 junk: false,
                 window,
+                agg,
+                source: Some(source),
             });
         }
         Ok(out)
     }
 
     /// `*` or `t.*`, expanded; `None` for anything else.
-    pub(crate) fn star(&mut self, r: &ResTarget) -> SqlResult<Option<Vec<Target>>> {
+    pub(crate) fn star(&mut self, r: &ResTarget, source: usize) -> SqlResult<Option<Vec<Target>>> {
         let Some(N::ColumnRef(c)) = r.val.as_deref().and_then(inner) else {
             return Ok(None);
         };
@@ -198,6 +205,8 @@ impl Binder<'_> {
                     name: c.name.to_string(),
                     junk: false,
                     window: None,
+                    agg: None,
+                    source: Some(source),
                 })
                 .collect(),
         ))
@@ -274,6 +283,8 @@ impl Binder<'_> {
             name: "?column?".to_string(),
             junk: true,
             window: None,
+            agg: None,
+            source: None,
         });
         Ok(targets.len() - 1)
     }
@@ -302,7 +313,7 @@ impl Binder<'_> {
                 Ok(SortByNulls::SortbyNullsLast) => false,
                 _ => desc,
             };
-            out.push((i, desc, nulls_first, s.location));
+            out.push((i, desc, nulls_first, location(key)));
         }
         Ok(out)
     }
@@ -325,10 +336,11 @@ impl Binder<'_> {
                 .expr
                 .visit(&mut |e| agg |= matches!(e, Expr::Agg { .. }));
             if agg {
+                // locate_agg_of_level: at the target's aggregate call.
                 return Err(self.err_at(
                     SqlState::GROUPING_ERROR,
                     "aggregate functions are not allowed in GROUP BY",
-                    location(n),
+                    targets[i].agg.unwrap_or(location(n)),
                 ));
             }
             if let Some(at) = targets[i].window {

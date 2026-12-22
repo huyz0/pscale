@@ -181,10 +181,17 @@ pub fn resolve_type_name(
     if let Some(s) = schema
         && s != "pg_catalog"
     {
-        return Err(SqlError::new(
-            SqlState::UNDEFINED_OBJECT,
-            format!("type \"{s}.{name}\" does not exist"),
-        ));
+        return Err(if matches!(s, "public" | "information_schema") {
+            SqlError::new(
+                SqlState::UNDEFINED_OBJECT,
+                format!("type \"{s}.{name}\" does not exist"),
+            )
+        } else {
+            SqlError::new(
+                SqlState::INVALID_SCHEMA_NAME,
+                format!("schema \"{s}\" does not exist"),
+            )
+        });
     }
     // Only pg_type names: the grammar spells the SQL keywords (`integer`, `char`, `real`) as
     // `pg_catalog.int4` and so on, so a quoted `"char"` is the one-byte type `char` and a
@@ -238,12 +245,14 @@ fn typmod_in(oid: Oid, mods: &[i32], bpchar_default_one: bool) -> SqlResult<i32>
         (NUMERIC, [p, s]) => numeric_typmod(*p, *s),
         (TIMESTAMP | TIMESTAMPTZ, [p]) => {
             if *p < 0 {
-                let t = if oid == TIMESTAMP {
-                    "TIMESTAMP"
+                let zone = if oid == TIMESTAMP {
+                    ""
                 } else {
-                    "TIMESTAMP WITH TIME ZONE"
+                    " WITH TIME ZONE"
                 };
-                bad(format!("{t}({p}) precision must not be negative"))
+                bad(format!(
+                    "TIMESTAMP({p}){zone} precision must not be negative"
+                ))
             } else {
                 Ok((*p).min(6))
             }
@@ -295,6 +304,11 @@ mod tests {
         assert_eq!(n.numeric_precision_scale(), Some((5, -2)));
         let t = resolve_type_name(None, "timestamptz", &[9], true).unwrap();
         assert_eq!(type_name_with_typmod(t), "timestamp(6) with time zone");
+        let t = resolve_type_name(None, "timestamp", &[], true).unwrap();
+        assert_eq!(type_name_with_typmod(t), "timestamp without time zone");
+        let i = resolve_type_name(None, "int4", &[], true).unwrap();
+        assert_eq!(type_name_with_typmod(i), "integer");
+        assert_eq!(type_name(ANY), "\"any\"");
     }
 
     #[test]
@@ -302,13 +316,30 @@ mod tests {
         let e = resolve_type_name(None, "nosuch", &[], true).unwrap_err();
         assert_eq!(e.code, SqlState::UNDEFINED_OBJECT);
         let e = resolve_type_name(Some("x"), "int4", &[], true).unwrap_err();
-        assert_eq!(e.message, "type \"x.int4\" does not exist");
+        assert_eq!(e.message, "schema \"x\" does not exist");
+        let e = resolve_type_name(Some("public"), "int4", &[], true).unwrap_err();
+        assert_eq!(e.message, "type \"public.int4\" does not exist");
         let e = resolve_type_name(None, "varchar", &[0], true).unwrap_err();
         assert_eq!(e.message, "length for type varchar must be at least 1");
         let e = resolve_type_name(None, "numeric", &[0], true).unwrap_err();
         assert_eq!(e.message, "NUMERIC precision 0 must be between 1 and 1000");
         let e = resolve_type_name(None, "int4", &[3], true).unwrap_err();
         assert_eq!(e.code, SqlState::SYNTAX_ERROR);
+        let ok = |n, m: &[i32]| resolve_type_name(None, n, m, true).map(|t| t.typmod);
+        assert_eq!(ok("varchar", &[10_485_760]), Ok(10_485_760 + VARHDRSZ));
+        let e = ok("varchar", &[10_485_761]).unwrap_err();
+        assert_eq!(e.message, "length for type varchar cannot exceed 10485760");
+        assert_eq!(ok("timestamp", &[0]), Ok(0));
+        assert_eq!(ok("timestamptz", &[9]), Ok(6));
+        let e = ok("timestamptz", &[-1]).unwrap_err();
+        assert_eq!(
+            e.message,
+            "TIMESTAMP(-1) WITH TIME ZONE precision must not be negative"
+        );
+        let e = ok("timestamp", &[-1]).unwrap_err();
+        assert_eq!(e.message, "TIMESTAMP(-1) precision must not be negative");
+        let e = ok("numeric", &[1, 2, 3]).unwrap_err();
+        assert_eq!(e.message, "invalid NUMERIC type modifier");
     }
 
     #[test]

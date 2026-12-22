@@ -1,8 +1,8 @@
 # pscale-sst: notes for agents
 
 - An on-S3 format: an encoding change needs a new format version, a reader for the old one, and
-  golden fixtures that keep decoding (`tests/fixtures.rs`). v1 was retired before any bucket
-  stored an SST (OQ-48), so v2 has no v1 reader.
+  golden fixtures that keep decoding (`tests/fixtures.rs`). v1 and v2 were retired before any
+  bucket stored an SST (OQ-48, OQ-58), so v3 reads neither.
 - Sections are sealed through a `Keyring`; no cipher lives here. Tests and benches use the
   seeded one in `src/testkit.rs`.
 - Plaintext is deterministic (the content digest, OQ-21); sealed bytes are not. No hash map,

@@ -1,0 +1,1250 @@
+> 0 SELECT 1 AS two UNION SELECT 2 ORDER BY 1
+columns two:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> 1 SELECT 1 AS one UNION SELECT 1 ORDER BY 1
+columns one:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 2 SELECT 1 AS two UNION ALL SELECT 2
+columns two:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> 3 SELECT 1 AS two UNION ALL SELECT 1
+columns two:23:4:-1:0
+row 1
+row 1
+done SELECT 2
+ready I
+> 4 SELECT 1 AS three UNION SELECT 2 UNION SELECT 3 ORDER BY 1
+columns three:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> 5 SELECT 1 AS two UNION SELECT 2 UNION SELECT 2 ORDER BY 1
+columns two:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> 6 SELECT 1 AS three UNION SELECT 2 UNION ALL SELECT 2 ORDER BY 1
+columns three:23:4:-1:0
+row 1
+row 2
+row 2
+done SELECT 3
+ready I
+> 7 SELECT 1.1 AS two UNION SELECT 2.2 ORDER BY 1
+columns two:1700:-1:-1:0
+row 1.1
+row 2.2
+done SELECT 2
+ready I
+> 8 SELECT 1.1 AS two UNION SELECT 2 ORDER BY 1
+columns two:1700:-1:-1:0
+row 1.1
+row 2
+done SELECT 2
+ready I
+> 9 SELECT 1 AS two UNION SELECT 2.2 ORDER BY 1
+columns two:1700:-1:-1:0
+row 1
+row 2.2
+done SELECT 2
+ready I
+> 10 SELECT 1 AS one UNION SELECT 1.0::float8 ORDER BY 1
+columns one:701:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 11 SELECT 1.1 AS two UNION ALL SELECT 2 ORDER BY 1
+columns two:1700:-1:-1:0
+row 1.1
+row 2
+done SELECT 2
+ready I
+> 12 SELECT 1.0::float8 AS two UNION ALL SELECT 1 ORDER BY 1
+columns two:701:8:-1:0
+row 1
+row 1
+done SELECT 2
+ready I
+> 13 SELECT 1.1 AS three UNION SELECT 2 UNION SELECT 3 ORDER BY 1
+columns three:1700:-1:-1:0
+row 1.1
+row 2
+row 3
+done SELECT 3
+ready I
+> 14 SELECT 1.1::float8 AS two UNION SELECT 2 UNION SELECT 2.0::float8 ORDER BY 1
+columns two:701:8:-1:0
+row 1.1
+row 2
+done SELECT 2
+ready I
+> 15 SELECT 1.1 AS three UNION SELECT 2 UNION ALL SELECT 2 ORDER BY 1
+columns three:1700:-1:-1:0
+row 1.1
+row 2
+row 2
+done SELECT 3
+ready I
+> 16 SELECT 1.1 AS two UNION (SELECT 2 UNION ALL SELECT 2) ORDER BY 1
+columns two:1700:-1:-1:0
+row 1.1
+row 2
+done SELECT 2
+ready I
+> 17 SELECT f1 AS five FROM FLOAT8_TBL
+columns five:701:8:-1:0
+row -1.2345678901234e+200
+row -1004.3
+row -34.84
+row -1.2345678901234e-200
+row 0
+done SELECT 5
+ready I
+> 18 SELECT f1 AS ten FROM FLOAT8_TBL
+columns ten:701:8:-1:0
+row -1.2345678901234e+200
+row -1.2345678901234e+200
+row -1.2345678901234e-200
+row -1.2345678901234e-200
+row -1004.3
+row -1004.3
+row -34.84
+row -34.84
+row 0
+row 0
+done SELECT 10
+ready I
+> 19 SELECT f1 AS nine FROM FLOAT8_TBL
+columns nine:701:8:-1:0
+row -1.2345678901234e+200
+row -2147483647
+row -123456
+row -1004.3
+row -34.84
+row -1.2345678901234e-200
+row 0
+row 123456
+row 2147483647
+done SELECT 9
+ready I
+> 20 SELECT f1 AS ten FROM FLOAT8_TBL
+columns ten:701:8:-1:0
+row -1.2345678901234e+200
+row -1.2345678901234e-200
+row -1004.3
+row -123456
+row -2147483647
+row -34.84
+row 0
+row 0
+row 123456
+row 2147483647
+done SELECT 10
+ready I
+> 21 SELECT f1 AS five FROM FLOAT8_TBL
+columns five:701:8:-1:0
+row -1004.3
+row -34.84
+row -1.2345678901234e-200
+row 0
+row 123456
+done SELECT 5
+ready I
+> 22 SELECT CAST(f1 AS char(4)) AS three FROM VARCHAR_TBL
+columns three:1042:-1:8:0
+row a   
+row ab  
+row abcd
+done SELECT 3
+ready I
+> 23 SELECT f1 AS three FROM VARCHAR_TBL
+columns three:1043:-1:-1:0
+row a
+row ab
+row abcd
+done SELECT 3
+ready I
+> 24 SELECT f1 AS eight FROM VARCHAR_TBL
+columns eight:1043:-1:-1:0
+row a
+row a
+row ab
+row ab
+row abcd
+row abcd
+row abcd
+row abcd
+done SELECT 8
+ready I
+> 25 SELECT f1 AS five FROM TEXT_TBL
+columns five:25:-1:-1:0
+row a
+row ab
+row abcd
+row doh!
+row hi de ho neighbor
+done SELECT 5
+ready I
+> 26 SELECT q2 FROM int8_tbl INTERSECT SELECT q1 FROM int8_tbl ORDER BY 1
+columns q2:20:8:-1:0
+row 123
+row 4567890123456789
+done SELECT 2
+ready I
+> 27 SELECT q2 FROM int8_tbl INTERSECT ALL SELECT q1 FROM int8_tbl ORDER BY 1
+columns q2:20:8:-1:0
+row 123
+row 4567890123456789
+row 4567890123456789
+done SELECT 3
+ready I
+> 28 SELECT q2 FROM int8_tbl EXCEPT SELECT q1 FROM int8_tbl ORDER BY 1
+columns q2:20:8:-1:0
+row -4567890123456789
+row 456
+done SELECT 2
+ready I
+> 29 SELECT q2 FROM int8_tbl EXCEPT ALL SELECT q1 FROM int8_tbl ORDER BY 1
+columns q2:20:8:-1:0
+row -4567890123456789
+row 456
+done SELECT 2
+ready I
+> 30 SELECT q2 FROM int8_tbl EXCEPT ALL SELECT DISTINCT q1 FROM int8_tbl ORDER BY 1
+columns q2:20:8:-1:0
+row -4567890123456789
+row 456
+row 4567890123456789
+done SELECT 3
+ready I
+> 31 SELECT q1 FROM int8_tbl EXCEPT SELECT q2 FROM int8_tbl ORDER BY 1
+columns q1:20:8:-1:0
+done SELECT 0
+ready I
+> 32 SELECT q1 FROM int8_tbl EXCEPT ALL SELECT q2 FROM int8_tbl ORDER BY 1
+columns q1:20:8:-1:0
+row 123
+row 4567890123456789
+done SELECT 2
+ready I
+> 33 SELECT q1 FROM int8_tbl EXCEPT ALL SELECT DISTINCT q2 FROM int8_tbl ORDER BY 1
+columns q1:20:8:-1:0
+row 123
+row 4567890123456789
+row 4567890123456789
+done SELECT 3
+ready I
+> 34 SELECT q1 FROM int8_tbl EXCEPT ALL SELECT q1 FROM int8_tbl FOR NO KEY UPDATE
+error | S ERROR | C 0A000 | M FOR NO KEY UPDATE is not allowed with UNION/INTERSECT/EXCEPT
+ready I
+> 35 (SELECT 1,2,3 UNION SELECT 4,5,6) INTERSECT SELECT 4,5,6
+columns ?column?:23:4:-1:0 ?column?:23:4:-1:0 ?column?:23:4:-1:0
+row 4 | 5 | 6
+done SELECT 1
+ready I
+> 36 (SELECT 1,2,3 UNION SELECT 4,5,6 ORDER BY 1,2) INTERSECT SELECT 4,5,6
+columns ?column?:23:4:-1:0 ?column?:23:4:-1:0 ?column?:23:4:-1:0
+row 4 | 5 | 6
+done SELECT 1
+ready I
+> 37 (SELECT 1,2,3 UNION SELECT 4,5,6) EXCEPT SELECT 4,5,6
+columns ?column?:23:4:-1:0 ?column?:23:4:-1:0 ?column?:23:4:-1:0
+row 1 | 2 | 3
+done SELECT 1
+ready I
+> 38 (SELECT 1,2,3 UNION SELECT 4,5,6 ORDER BY 1,2) EXCEPT SELECT 4,5,6
+columns ?column?:23:4:-1:0 ?column?:23:4:-1:0 ?column?:23:4:-1:0
+row 1 | 2 | 3
+done SELECT 1
+ready I
+> 39 set enable_hashagg to on
+done SET
+ready I
+> 40 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Seq Scan on tenk1
+row               ->  Seq Scan on tenk1 tenk1_1
+row         ->  Append
+row         Group Key: tenk1.unique1
+row   ->  HashAggregate
+row Aggregate
+done EXPLAIN
+ready I
+> 41 select count(*) from
+columns count:20:8:-1:0
+row 10000
+done SELECT 1
+ready I
+> 42 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                           ->  Seq Scan on tenk1
+row                           ->  Seq Scan on tenk1 tenk1_1
+row                     ->  Subquery Scan on "*SELECT* 1"
+row                     ->  Subquery Scan on "*SELECT* 2"
+row               ->  Append
+row         ->  HashSetOp Intersect
+row   ->  Subquery Scan on ss
+row Aggregate
+done EXPLAIN
+ready I
+> 43 select count(*) from
+columns count:20:8:-1:0
+row 5000
+done SELECT 1
+ready I
+> 44 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                     Filter: (unique2 <> 10)
+row               ->  Seq Scan on tenk1
+row               ->  Seq Scan on tenk1 tenk1_1
+row         ->  Subquery Scan on "*SELECT* 1"
+row         ->  Subquery Scan on "*SELECT* 2"
+row   ->  Append
+row HashSetOp Except
+done EXPLAIN
+ready I
+> 45 select unique1 from tenk1 except select unique2 from tenk1 where unique2 != 10
+columns unique1:23:4:-1:0
+row 10
+done SELECT 1
+ready I
+> 46 set enable_hashagg to off
+done SET
+ready I
+> 47 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                     ->  Seq Scan on tenk1 tenk1_1
+row                     Sort Key: tenk1_1.fivethous
+row               ->  Index Only Scan using tenk1_unique1 on tenk1
+row               ->  Sort
+row               Sort Key: tenk1.unique1
+row         ->  Merge Append
+row   ->  Unique
+row Aggregate
+done EXPLAIN
+ready I
+> 48 select count(*) from
+columns count:20:8:-1:0
+row 10000
+done SELECT 1
+ready I
+> 49 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                                 ->  Seq Scan on tenk1
+row                                 ->  Seq Scan on tenk1 tenk1_1
+row                           ->  Subquery Scan on "*SELECT* 1"
+row                           ->  Subquery Scan on "*SELECT* 2"
+row                     ->  Append
+row                     Sort Key: "*SELECT* 1".unique1
+row               ->  Sort
+row         ->  SetOp Intersect
+row   ->  Subquery Scan on ss
+row Aggregate
+done EXPLAIN
+ready I
+> 50 select count(*) from
+columns count:20:8:-1:0
+row 5000
+done SELECT 1
+ready I
+> 51 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                           Filter: (unique2 <> 10)
+row                     ->  Seq Scan on tenk1
+row                     ->  Seq Scan on tenk1 tenk1_1
+row               ->  Subquery Scan on "*SELECT* 1"
+row               ->  Subquery Scan on "*SELECT* 2"
+row         ->  Append
+row         Sort Key: "*SELECT* 1".unique1
+row   ->  Sort
+row SetOp Except
+done EXPLAIN
+ready I
+> 52 select unique1 from tenk1 except select unique2 from tenk1 where unique2 != 10
+columns unique1:23:4:-1:0
+row 10
+done SELECT 1
+ready I
+> 53 reset enable_hashagg
+done RESET
+ready I
+> 54 set enable_hashagg to on
+done SET
+ready I
+> 55 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Values Scan on "*VALUES*"
+row               ->  Values Scan on "*VALUES*_1"
+row         ->  Append
+row         Sort Key: "*VALUES*".column1
+row   ->  Sort
+row Unique
+done EXPLAIN
+ready I
+> 56 set enable_hashagg to off
+done SET
+ready I
+> 57 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Values Scan on "*VALUES*"
+row               ->  Values Scan on "*VALUES*_1"
+row         ->  Append
+row         Sort Key: "*VALUES*".column1
+row   ->  Sort
+row Unique
+done EXPLAIN
+ready I
+> 58 reset enable_hashagg
+done RESET
+ready I
+> 59 set enable_hashagg to on
+done SET
+ready I
+> 60 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Values Scan on "*VALUES*"
+row         ->  Values Scan on "*VALUES*_1"
+row   ->  Append
+row   Group Key: "*VALUES*".column1
+row HashAggregate
+done EXPLAIN
+ready I
+> 61 select x from (values (array[1, 2]), (array[1, 3])) _(x) union select x from (values (array[1, 2]), (array[1, 4])) _(x)
+columns x:1007:-1:-1:0
+row {1,2}
+row {1,3}
+row {1,4}
+done SELECT 3
+ready I
+> 62 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Values Scan on "*VALUES*"
+row               ->  Values Scan on "*VALUES*_1"
+row         ->  Subquery Scan on "*SELECT* 1"
+row         ->  Subquery Scan on "*SELECT* 2"
+row   ->  Append
+row HashSetOp Intersect
+done EXPLAIN
+ready I
+> 63 select x from (values (array[1, 2]), (array[1, 3])) _(x) intersect select x from (values (array[1, 2]), (array[1, 4])) _(x)
+columns x:1007:-1:-1:0
+row {1,2}
+done SELECT 1
+ready I
+> 64 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Values Scan on "*VALUES*"
+row               ->  Values Scan on "*VALUES*_1"
+row         ->  Subquery Scan on "*SELECT* 1"
+row         ->  Subquery Scan on "*SELECT* 2"
+row   ->  Append
+row HashSetOp Except
+done EXPLAIN
+ready I
+> 65 select x from (values (array[1, 2]), (array[1, 3])) _(x) except select x from (values (array[1, 2]), (array[1, 4])) _(x)
+columns x:1007:-1:-1:0
+row {1,3}
+done SELECT 1
+ready I
+> 66 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Values Scan on "*VALUES*"
+row               ->  Values Scan on "*VALUES*_1"
+row         ->  Append
+row         Sort Key: "*VALUES*".column1
+row   ->  Sort
+row Unique
+done EXPLAIN
+ready I
+> 67 select x from (values (array['10'::varbit]), (array['11'::varbit])) _(x) union select x from (values (array['10'::varbit]), (array['01'::varbit])) _(x)
+columns x:1563:-1:-1:0
+row {01}
+row {10}
+row {11}
+done SELECT 3
+ready I
+> 68 set enable_hashagg to off
+done SET
+ready I
+> 69 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Values Scan on "*VALUES*"
+row               ->  Values Scan on "*VALUES*_1"
+row         ->  Append
+row         Sort Key: "*VALUES*".column1
+row   ->  Sort
+row Unique
+done EXPLAIN
+ready I
+> 70 select x from (values (array[1, 2]), (array[1, 3])) _(x) union select x from (values (array[1, 2]), (array[1, 4])) _(x)
+columns x:1007:-1:-1:0
+row {1,2}
+row {1,3}
+row {1,4}
+done SELECT 3
+ready I
+> 71 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                     ->  Values Scan on "*VALUES*"
+row                     ->  Values Scan on "*VALUES*_1"
+row               ->  Subquery Scan on "*SELECT* 1"
+row               ->  Subquery Scan on "*SELECT* 2"
+row         ->  Append
+row         Sort Key: "*SELECT* 1".x
+row   ->  Sort
+row SetOp Intersect
+done EXPLAIN
+ready I
+> 72 select x from (values (array[1, 2]), (array[1, 3])) _(x) intersect select x from (values (array[1, 2]), (array[1, 4])) _(x)
+columns x:1007:-1:-1:0
+row {1,2}
+done SELECT 1
+ready I
+> 73 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                     ->  Values Scan on "*VALUES*"
+row                     ->  Values Scan on "*VALUES*_1"
+row               ->  Subquery Scan on "*SELECT* 1"
+row               ->  Subquery Scan on "*SELECT* 2"
+row         ->  Append
+row         Sort Key: "*SELECT* 1".x
+row   ->  Sort
+row SetOp Except
+done EXPLAIN
+ready I
+> 74 select x from (values (array[1, 2]), (array[1, 3])) _(x) except select x from (values (array[1, 2]), (array[1, 4])) _(x)
+columns x:1007:-1:-1:0
+row {1,3}
+done SELECT 1
+ready I
+> 75 reset enable_hashagg
+done RESET
+ready I
+> 76 set enable_hashagg to on
+done SET
+ready I
+> 77 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Values Scan on "*VALUES*"
+row               ->  Values Scan on "*VALUES*_1"
+row         ->  Append
+row         Sort Key: "*VALUES*".column1
+row   ->  Sort
+row Unique
+done EXPLAIN
+ready I
+> 78 select x from (values (row(1, 2)), (row(1, 3))) _(x) union select x from (values (row(1, 2)), (row(1, 4))) _(x)
+columns x:2249:-1:-1:0
+row (1,2)
+row (1,3)
+row (1,4)
+done SELECT 3
+ready I
+> 79 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                     ->  Values Scan on "*VALUES*"
+row                     ->  Values Scan on "*VALUES*_1"
+row               ->  Subquery Scan on "*SELECT* 1"
+row               ->  Subquery Scan on "*SELECT* 2"
+row         ->  Append
+row         Sort Key: "*SELECT* 1".x
+row   ->  Sort
+row SetOp Intersect
+done EXPLAIN
+ready I
+> 80 select x from (values (row(1, 2)), (row(1, 3))) _(x) intersect select x from (values (row(1, 2)), (row(1, 4))) _(x)
+columns x:2249:-1:-1:0
+row (1,2)
+done SELECT 1
+ready I
+> 81 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                     ->  Values Scan on "*VALUES*"
+row                     ->  Values Scan on "*VALUES*_1"
+row               ->  Subquery Scan on "*SELECT* 1"
+row               ->  Subquery Scan on "*SELECT* 2"
+row         ->  Append
+row         Sort Key: "*SELECT* 1".x
+row   ->  Sort
+row SetOp Except
+done EXPLAIN
+ready I
+> 82 select x from (values (row(1, 2)), (row(1, 3))) _(x) except select x from (values (row(1, 2)), (row(1, 4))) _(x)
+columns x:2249:-1:-1:0
+row (1,3)
+done SELECT 1
+ready I
+> 83 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Values Scan on "*VALUES*"
+row               ->  Values Scan on "*VALUES*_1"
+row         ->  Append
+row         Sort Key: "*VALUES*".column1
+row   ->  Sort
+row Unique
+done EXPLAIN
+ready I
+> 84 select x from (values (row('10'::varbit)), (row('11'::varbit))) _(x) union select x from (values (row('10'::varbit)), (row('01'::varbit))) _(x)
+columns x:2249:-1:-1:0
+row (01)
+row (10)
+row (11)
+done SELECT 3
+ready I
+> 85 create type ct1 as (f1 varbit)
+done CREATE TYPE
+ready I
+> 86 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Values Scan on "*VALUES*"
+row               ->  Values Scan on "*VALUES*_1"
+row         ->  Append
+row         Sort Key: "*VALUES*".column1
+row   ->  Sort
+row Unique
+done EXPLAIN
+ready I
+> 87 select x from (values (row('10'::varbit)::ct1), (row('11'::varbit)::ct1)) _(x) union select x from (values (row('10'::varbit)::ct1), (row('01'::varbit)::ct1)) _(x)
+columns x:22166:-1:-1:0
+row (01)
+row (10)
+row (11)
+done SELECT 3
+ready I
+> 88 drop type ct1
+done DROP TYPE
+ready I
+> 89 set enable_hashagg to off
+done SET
+ready I
+> 90 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Values Scan on "*VALUES*"
+row               ->  Values Scan on "*VALUES*_1"
+row         ->  Append
+row         Sort Key: "*VALUES*".column1
+row   ->  Sort
+row Unique
+done EXPLAIN
+ready I
+> 91 select x from (values (row(1, 2)), (row(1, 3))) _(x) union select x from (values (row(1, 2)), (row(1, 4))) _(x)
+columns x:2249:-1:-1:0
+row (1,2)
+row (1,3)
+row (1,4)
+done SELECT 3
+ready I
+> 92 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                     ->  Values Scan on "*VALUES*"
+row                     ->  Values Scan on "*VALUES*_1"
+row               ->  Subquery Scan on "*SELECT* 1"
+row               ->  Subquery Scan on "*SELECT* 2"
+row         ->  Append
+row         Sort Key: "*SELECT* 1".x
+row   ->  Sort
+row SetOp Intersect
+done EXPLAIN
+ready I
+> 93 select x from (values (row(1, 2)), (row(1, 3))) _(x) intersect select x from (values (row(1, 2)), (row(1, 4))) _(x)
+columns x:2249:-1:-1:0
+row (1,2)
+done SELECT 1
+ready I
+> 94 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                     ->  Values Scan on "*VALUES*"
+row                     ->  Values Scan on "*VALUES*_1"
+row               ->  Subquery Scan on "*SELECT* 1"
+row               ->  Subquery Scan on "*SELECT* 2"
+row         ->  Append
+row         Sort Key: "*SELECT* 1".x
+row   ->  Sort
+row SetOp Except
+done EXPLAIN
+ready I
+> 95 select x from (values (row(1, 2)), (row(1, 3))) _(x) except select x from (values (row(1, 2)), (row(1, 4))) _(x)
+columns x:2249:-1:-1:0
+row (1,3)
+done SELECT 1
+ready I
+> 96 explain (costs off) select '123'::xid union select '123'::xid
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Result
+row         ->  Result
+row   ->  Append
+row   Group Key: ('123'::xid)
+row HashAggregate
+done EXPLAIN
+ready I
+> 97 reset enable_hashagg
+done RESET
+ready I
+> 98 SELECT f1 FROM float8_tbl INTERSECT SELECT f1 FROM int4_tbl ORDER BY 1
+columns f1:701:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 99 SELECT f1 FROM float8_tbl EXCEPT SELECT f1 FROM int4_tbl ORDER BY 1
+columns f1:701:8:-1:0
+row -1.2345678901234e+200
+row -1004.3
+row -34.84
+row -1.2345678901234e-200
+done SELECT 4
+ready I
+> 100 SELECT q1 FROM int8_tbl INTERSECT SELECT q2 FROM int8_tbl UNION ALL SELECT q2 FROM int8_tbl  ORDER BY 1
+columns q1:20:8:-1:0
+row -4567890123456789
+row 123
+row 123
+row 456
+row 4567890123456789
+row 4567890123456789
+row 4567890123456789
+done SELECT 7
+ready I
+> 101 SELECT q1 FROM int8_tbl INTERSECT (((SELECT q2 FROM int8_tbl UNION ALL SELECT q2 FROM int8_tbl))) ORDER BY 1
+columns q1:20:8:-1:0
+row 123
+row 4567890123456789
+done SELECT 2
+ready I
+> 102 (((SELECT q1 FROM int8_tbl INTERSECT SELECT q2 FROM int8_tbl ORDER BY 1))) UNION ALL SELECT q2 FROM int8_tbl
+columns q1:20:8:-1:0
+row 123
+row 4567890123456789
+row 456
+row 4567890123456789
+row 123
+row 4567890123456789
+row -4567890123456789
+done SELECT 7
+ready I
+> 103 SELECT q1 FROM int8_tbl UNION ALL SELECT q2 FROM int8_tbl EXCEPT SELECT q1 FROM int8_tbl ORDER BY 1
+columns q1:20:8:-1:0
+row -4567890123456789
+row 456
+done SELECT 2
+ready I
+> 104 SELECT q1 FROM int8_tbl UNION ALL (((SELECT q2 FROM int8_tbl EXCEPT SELECT q1 FROM int8_tbl ORDER BY 1)))
+columns q1:20:8:-1:0
+row 123
+row 123
+row 4567890123456789
+row 4567890123456789
+row 4567890123456789
+row -4567890123456789
+row 456
+done SELECT 7
+ready I
+> 105 (((SELECT q1 FROM int8_tbl UNION ALL SELECT q2 FROM int8_tbl))) EXCEPT SELECT q1 FROM int8_tbl ORDER BY 1
+columns q1:20:8:-1:0
+row -4567890123456789
+row 456
+done SELECT 2
+ready I
+> 106 SELECT q1,q2 FROM int8_tbl EXCEPT SELECT q2,q1 FROM int8_tbl
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 4567890123456789 | -4567890123456789
+row 123 | 456
+done SELECT 2
+ready I
+> 107 SELECT q1 FROM int8_tbl EXCEPT SELECT q2 FROM int8_tbl ORDER BY q2 LIMIT 1
+error | S ERROR | C 42703 | M column "q2" does not exist | D There is a column named "q2" in table "*SELECT* 2", but it cannot be referenced from this part of the query. | P 65
+ready I
+> 108 SELECT q1 FROM int8_tbl EXCEPT (((SELECT q2 FROM int8_tbl ORDER BY q2 LIMIT 1))) ORDER BY 1
+columns q1:20:8:-1:0
+row 123
+row 4567890123456789
+done SELECT 2
+ready I
+> 109 (((((select * from int8_tbl)))))
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 123
+row 4567890123456789 | 4567890123456789
+done SELECT 5
+ready I
+> 110 select union select
+columns
+row 
+done SELECT 1
+ready I
+> 111 select intersect select
+columns
+row 
+done SELECT 1
+ready I
+> 112 select except select
+columns
+done SELECT 0
+ready I
+> 113 set enable_hashagg = true
+done SET
+ready I
+> 114 set enable_sort = false
+done SET
+ready I
+> 115 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Function Scan on generate_series
+row               ->  Function Scan on generate_series generate_series_1
+row         ->  Subquery Scan on "*SELECT* 1"
+row         ->  Subquery Scan on "*SELECT* 2"
+row   ->  Append
+row HashSetOp Intersect
+done EXPLAIN
+ready I
+> 116 select from generate_series(1,5) union all select from generate_series(1,3)
+columns
+row 
+row 
+row 
+row 
+row 
+row 
+row 
+row 
+done SELECT 8
+ready I
+> 117 select from generate_series(1,5) intersect select from generate_series(1,3)
+columns
+row 
+done SELECT 1
+ready I
+> 118 select from generate_series(1,5) intersect all select from generate_series(1,3)
+columns
+row 
+row 
+row 
+done SELECT 3
+ready I
+> 119 select from generate_series(1,5) except select from generate_series(1,3)
+columns
+done SELECT 0
+ready I
+> 120 select from generate_series(1,5) except all select from generate_series(1,3)
+columns
+row 
+row 
+done SELECT 2
+ready I
+> 121 set enable_hashagg = false
+done SET
+ready I
+> 122 set enable_sort = true
+done SET
+ready I
+> 123 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Function Scan on generate_series
+row         ->  Function Scan on generate_series generate_series_1
+row   ->  Append
+row Unique
+done EXPLAIN
+ready I
+> 124 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Function Scan on generate_series
+row               ->  Function Scan on generate_series generate_series_1
+row         ->  Subquery Scan on "*SELECT* 1"
+row         ->  Subquery Scan on "*SELECT* 2"
+row   ->  Append
+row SetOp Intersect
+done EXPLAIN
+ready I
+> 125 select from generate_series(1,5) union select from generate_series(1,3)
+columns
+row 
+done SELECT 1
+ready I
+> 126 select from generate_series(1,5) union all select from generate_series(1,3)
+columns
+row 
+row 
+row 
+row 
+row 
+row 
+row 
+row 
+done SELECT 8
+ready I
+> 127 select from generate_series(1,5) intersect select from generate_series(1,3)
+columns
+row 
+done SELECT 1
+ready I
+> 128 select from generate_series(1,5) intersect all select from generate_series(1,3)
+columns
+row 
+row 
+row 
+done SELECT 3
+ready I
+> 129 select from generate_series(1,5) except select from generate_series(1,3)
+columns
+done SELECT 0
+ready I
+> 130 select from generate_series(1,5) except all select from generate_series(1,3)
+columns
+row 
+row 
+done SELECT 2
+ready I
+> 131 with cte as materialized (select s from generate_series(1,5) s)
+columns
+row 
+done SELECT 1
+ready I
+> 132 with cte as not materialized (select s from generate_series(1,5) s)
+columns
+row 
+done SELECT 1
+ready I
+> 133 reset enable_hashagg
+done RESET
+ready I
+> 134 reset enable_sort
+done RESET
+ready I
+> 135 SELECT a.f1 FROM (SELECT 'test' AS f1 FROM varchar_tbl) a
+columns f1:25:-1:-1:0
+row a
+row ab
+row abcd
+row test
+done SELECT 4
+ready I
+> 136 SELECT '3.4'::numeric UNION SELECT 'foo'
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "foo" | P 36
+ready I
+> 137 CREATE TEMP TABLE t1 (a text, b text)
+done CREATE TABLE
+ready I
+> 138 CREATE INDEX t1_ab_idx on t1 ((a || b))
+done CREATE INDEX
+ready I
+> 139 CREATE TEMP TABLE t2 (ab text primary key)
+done CREATE TABLE
+ready I
+> 140 INSERT INTO t1 VALUES ('a', 'b'), ('x', 'y')
+done INSERT 0 2
+ready I
+> 141 INSERT INTO t2 VALUES ('ab'), ('xy')
+done INSERT 0 2
+ready I
+> 142 set enable_seqscan = off
+done SET
+ready I
+> 143 set enable_indexscan = on
+done SET
+ready I
+> 144 set enable_bitmapscan = off
+done SET
+ready I
+> 145 set enable_sort = off
+done SET
+ready I
+> 146 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         Index Cond: ((a || b) = 'ab'::text)
+row         Index Cond: (ab = 'ab'::text)
+row   ->  Index Only Scan using t2_pkey on t2
+row   ->  Index Scan using t1_ab_idx on t1
+row Append
+done EXPLAIN
+ready I
+> 147 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row               Index Cond: ((a || b) = 'ab'::text)
+row               Index Cond: (ab = 'ab'::text)
+row         ->  Index Only Scan using t2_pkey on t2
+row         ->  Index Scan using t1_ab_idx on t1
+row   ->  Append
+row   Group Key: ((t1.a || t1.b))
+row HashAggregate
+done EXPLAIN
+ready I
+> 148 CREATE TEMP TABLE t1c (b text, a text)
+done CREATE TABLE
+ready I
+> 149 ALTER TABLE t1c INHERIT t1
+done ALTER TABLE
+ready I
+> 150 CREATE TEMP TABLE t2c (primary key (ab)) INHERITS (t2)
+done CREATE TABLE
+ready I
+> 151 INSERT INTO t1c VALUES ('v', 'w'), ('c', 'd'), ('m', 'n'), ('e', 'f')
+done INSERT 0 4
+ready I
+> 152 INSERT INTO t2c VALUES ('vw'), ('cd'), ('mn'), ('ef')
+done INSERT 0 4
+ready I
+> 153 CREATE INDEX t1c_ab_idx on t1c ((a || b))
+done CREATE INDEX
+ready I
+> 154 set enable_seqscan = on
+done SET
+ready I
+> 155 set enable_indexonlyscan = off
+done SET
+ready I
+> 156 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Limit
+row   ->  Merge Append
+row         Sort Key: ((t1.a || t1.b))
+row         ->  Index Scan using t1_ab_idx on t1
+row         ->  Index Scan using t1c_ab_idx on t1c t1_1
+row         ->  Index Scan using t2_pkey on t2
+row         ->  Index Scan using t2c_pkey on t2c t2_1
+done EXPLAIN
+ready I
+> 157 SELECT * FROM
+columns ab:25:-1:-1:0
+row ab
+row ab
+row cd
+row dc
+row ef
+row fe
+row mn
+row nm
+done SELECT 8
+ready I
+> 158 reset enable_seqscan
+done RESET
+ready I
+> 159 reset enable_indexscan
+done RESET
+ready I
+> 160 reset enable_bitmapscan
+done RESET
+ready I
+> 161 reset enable_sort
+done RESET
+ready I
+> 162 create table events (event_id int primary key)
+done CREATE TABLE
+ready I
+> 163 create table other_events (event_id int primary key)
+done CREATE TABLE
+ready I
+> 164 create table events_child () inherits (events)
+done CREATE TABLE
+ready I
+> 165 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Merge Append
+row   Sort Key: events.event_id
+row   ->  Index Scan using events_pkey on events
+row   ->  Sort
+row         Sort Key: events_1.event_id
+row         ->  Seq Scan on events_child events_1
+row   ->  Index Scan using other_events_pkey on other_events
+done EXPLAIN
+ready I
+> 166 drop table events_child, events, other_events
+done DROP TABLE
+ready I
+> 167 reset enable_indexonlyscan
+done RESET
+ready I
+> 168 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on tenk1 b
+done EXPLAIN
+ready I
+> 169 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Sort Key: (2)
+row   ->  Unique
+row         ->  Sort
+row               Sort Key: (1), (2)
+row               ->  Append
+row                     ->  Result
+row                     ->  Result
+row                           One-Time Filter: false
+done EXPLAIN
+ready I
+> 170 SELECT * FROM
+columns t:23:4:-1:0 x:23:4:-1:0
+row 1 | 2
+done SELECT 1
+ready I
+> 171 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Sort Key: ss.x
+row   ->  Subquery Scan on ss
+row         Filter: (ss.x < 4)
+row         ->  HashAggregate
+row               Group Key: (1), (generate_series(1, 10))
+row               ->  Append
+row                     ->  ProjectSet
+row                           ->  Result
+row                     ->  Result
+done EXPLAIN
+ready I
+> 172 SELECT * FROM
+columns t:23:4:-1:0 x:23:4:-1:0
+row 1 | 1
+row 1 | 2
+row 1 | 3
+done SELECT 3
+ready I
+> 173 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Sort Key: ss.x
+row   ->  Subquery Scan on ss
+row         Filter: (ss.x > 3)
+row         ->  Unique
+row               ->  Sort
+row                     Sort Key: (1), (((random() * '3'::double precision))::integer)
+row                     ->  Append
+row                           ->  Result
+row                           ->  Result
+done EXPLAIN
+ready I
+> 174 SELECT * FROM
+columns t:23:4:-1:0 x:23:4:-1:0
+row 2 | 4
+done SELECT 1
+ready I
+> 175 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                           Filter: (q2 IS NOT NULL)
+row                           Filter: (q2 IS NOT NULL)
+row                     ->  Seq Scan on int8_tbl i81
+row                     ->  Seq Scan on int8_tbl i82
+row                     Group Key: i81.q1, i81.q2
+row                     Group Key: i82.q1, i82.q2
+row               ->  HashAggregate
+row               ->  HashAggregate
+row         ->  Subquery Scan on "*SELECT* 1"
+row         ->  Subquery Scan on "*SELECT* 2"
+row   ->  Append
+row   Group Key: "*SELECT* 1".q1
+row HashAggregate
+done EXPLAIN
+ready I
+> 176 select distinct q1 from
+columns q1:20:8:-1:0
+row 123
+row 4567890123456789
+done SELECT 2
+ready I
+> 177 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                                 Filter: ((- q1) = q2)
+row                                 Filter: ((- q1) = q2)
+row                           ->  Seq Scan on int8_tbl i81
+row                           ->  Seq Scan on int8_tbl i82
+row                           Sort Key: i81.q1, i81.q2
+row                           Sort Key: i82.q1, i82.q2
+row                     ->  Sort
+row                     ->  Sort
+row               ->  Unique
+row               ->  Unique
+row         ->  Subquery Scan on "*SELECT* 1"
+row         ->  Subquery Scan on "*SELECT* 2"
+row         Sort Key: "*SELECT* 1".q1
+row   ->  Merge Append
+row Unique
+done EXPLAIN
+ready I
+> 178 select distinct q1 from
+columns q1:20:8:-1:0
+row 4567890123456789
+done SELECT 1
+ready I
+> 179 create function expensivefunc(int) returns int
+done CREATE FUNCTION
+ready I
+> 180 create temp table t3 as select generate_series(-1000,1000) as x
+done SELECT 2001
+ready I
+> 181 create index t3i on t3 (expensivefunc(x))
+done CREATE INDEX
+ready I
+> 182 analyze t3
+done ANALYZE
+ready I
+> 183 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row               Index Cond: (expensivefunc(x) = int4_tbl.f1)
+row               Index Cond: (expensivefunc(x) = int4_tbl.f1)
+row         ->  Index Scan using t3i on t3 a
+row         ->  Index Scan using t3i on t3 b
+row   ->  Append
+row   ->  Seq Scan on int4_tbl
+row Nested Loop
+done EXPLAIN
+ready I
+> 184 select * from
+columns x:23:4:-1:0 f1:23:4:-1:0
+row 0 | 0
+row 0 | 0
+done SELECT 2
+ready I
+> 185 drop table t3
+done DROP TABLE
+ready I
+> 186 drop function expensivefunc(int)
+done DROP FUNCTION
+ready I
+> 187 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         Filter: ((q1 >= q2) AND (q1 <= q2))
+row   ->  Seq Scan on int8_tbl a
+row   ->  Seq Scan on int8_tbl b
+row Append
+done EXPLAIN
+ready I
+> 188 select * from
+columns q1:20:8:-1:0 q2:20:8:-1:0 x:23:4:-1:0
+row 123 | 456 | 0
+row 123 | 4567890123456789 | 0
+row 4567890123456789 | -4567890123456789 | 0
+row 4567890123456789 | 123 | 0
+row 4567890123456789 | 4567890123456789 | 0
+row 4567890123456789 | 4567890123456789 | 1
+done SELECT 6
+ready I
+> 189 explain (costs off)
+error | S ERROR | C 42P01 | M relation "tenk2" does not exist | P 64
+ready I
+> 190 explain (costs off)
+error | S ERROR | C 42P01 | M relation "tenk2" does not exist | P 89
+ready I
+> 191 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                     Output: NULL::integer[]
+row                     Output: NULL::integer[]
+row               ->  Result
+row               ->  Result
+row         ->  Append
+row         Output: (NULL::integer[])
+row         Output: NULL::bigint[]
+row   ->  Result
+row   ->  Result
+row Append
+done EXPLAIN
+ready I

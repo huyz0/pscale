@@ -28,18 +28,13 @@ impl Engine {
         for_write: bool,
     ) -> Result<Step<RowLock>, TxnError> {
         let ts = self.snapshot(id)?;
-        if let Some(blocker) = self.locks.blocker(key, id, mode) {
+        if let Some(blocker) = self.locks.row_blocker(key, id, mode) {
             return match policy {
                 WaitPolicy::NoWait => Err(self.fail(id, TxnError::LockNotAvailable)),
                 WaitPolicy::SkipLocked => Ok(Step::Done(RowLock::Skipped)),
-                WaitPolicy::Block => {
-                    self.locks.enqueue(key, id);
-                    self.txns.get_mut(&id).expect("active").waiting = Some((Box::from(key), mode));
-                    Ok(Step::Wait(blocker))
-                }
+                WaitPolicy::Block => Ok(self.wait_for(id, key, mode, blocker)),
             };
         }
-        self.stop_waiting(id, key, mode);
         let txn = self.txns.get_mut(&id).expect("active");
         let iso = txn.opts.isolation;
         let mut outcome = RowLock::Locked;
@@ -57,8 +52,10 @@ impl Engine {
             };
         }
         if outcome == RowLock::Deleted {
+            self.cancel_wait(id);
             return Ok(Step::Done(outcome));
         }
+        self.stop_waiting(id, key, mode);
         self.hold(id, key, mode)?;
         Ok(Step::Done(outcome))
     }

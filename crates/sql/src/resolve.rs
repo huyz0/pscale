@@ -48,9 +48,9 @@ pub fn coercion_path(source: Oid, target: Oid, ctx: Ctx) -> Option<Path> {
             _ => Path::Relabel,
         });
     }
-    let arrays =
-        row(target).is_some_and(|t| t.elem != 0) && row(source).is_some_and(|t| t.elem != 0);
-    if arrays {
+    // `point` has an element type but is not an array: Postgres's test is the subscript
+    // handler, which the array category stands for here.
+    if is_array(target) && is_array(source) {
         // Array coercion; arrays are outside the subset, so the binder refuses it later.
         let (s, t) = (
             row(source).map_or(0, |r| r.elem),

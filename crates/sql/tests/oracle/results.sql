@@ -1265,4 +1265,68 @@ select x from u where x > 1000 and x = 1 / 0
 --# rows
 select x from u where x > 1000 and x = 1 / 1
 --# rows
+select x from u where x > 1000 and (x + 1 / 0)::int8 = 1
+--# rows
+select x from u where x > 1000 and -(1 / 0) = x
+--# rows
+select x from u where x > 1000 and x in (1, 2 / 0)
+--# rows
+select x from u where x > 1000 and abs(1 / 0) = x
+--# rows
+select x from u where x > 1000 and case when x = 1 then 1 / 0 end = x
+--# rows
 select case when a > 100 then 1 / 0 end from t where a < 3
+--# rows
+select every(f), bool_and(f), bool_or(f) from t where f is not null
+--# rows
+select +b, -b, -d from t where a < 4
+--# rows
+select * from (select a from t where a > 1 / 0 offset 0) s where false
+--# rows
+select * from (select a from t where a > 1 / 0 offset 0) s where null
+--# rows
+select a from t where a / 0 > 1 and exists (select 1 from u where x = -999)
+--# rows
+select a from t where a / 0 > 1 and not exists (select 1 from u)
+--# rows
+select a from t where exists (select 1 from u where z = 5)
+--# rows
+select x from u where not exists (select 1 from t where b = -1)
+--# rows
+select '2024-01-01 12:00:00.6'::timestamp(0)
+--# rows
+select w::timestamp(0) from s
+--# rows
+select x from (values (1), (3)) l (x) right join (values (2), (3)) r (x) using (x)
+--# rows
+select x from (values (1), (3)) l (x) left join (values (2), (3)) r (x) using (x)
+--# rows
+select b, count(*) from t group by b having exists (select 1 from u where x = b) order by b
+--# rows
+select b from t group by b having not exists (select 1 from u where z = b) order by b
+--# rows
+select a from t where b not between 20 and 10 order by a
+--# rows
+select a from t where d in (select x from u) order by a
+--# rows
+select a from t where e not in (select z from u where z is not null) order by a
+--# rows
+select a from t where a = any (select k from s) order by a
+--# rows
+values (2), (1) limit 1
+--# rows
+values (2), (1) offset 1
+--# rows
+select sum(1/0) from t having false
+--# rows
+select count(*) from t group by b, 1/0 having null
+--# rows
+select * from t join u on 1/0 = 1 where false
+--# rows
+select * from (select a from t where a > 1 / 0 limit 5) s join u on true where false
+--# rows
+select * from (select sum(1/0) from t) x where false
+--# rows
+select * from (select a from t where a > 1/0 order by a) x where false
+--# rows
+select * from u where false and x = (select a from t where a > 1/0 limit 1)

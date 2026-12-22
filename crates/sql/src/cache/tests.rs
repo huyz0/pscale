@@ -128,26 +128,33 @@ fn literals_convert_under_each_executions_settings() {
         .plan(&c, &Settings::default(), &k, text, &dmy_env)
         .expect("plans");
     assert!(Arc::ptr_eq(&mdy.plan, &dmy.plan));
-    // The literal reaches the plan as text; its conversion to date runs before the first row,
-    // under the execution's settings.
-    let [pscale_exec::plan::InitValue::Expr(convert)] = mdy.plan.generic.query.init.as_slice()
-    else {
-        panic!("{:?}", mdy.plan.generic.query)
+    // The conversion to date is the literal's own, under the execution's settings.
+    assert_eq!(mdy.params, [Datum::Date(8767)]);
+    assert_eq!(dmy.params, [Datum::Date(8797)]);
+}
+
+#[test]
+fn a_literal_that_does_not_convert_is_told_where_it_stands() {
+    let c = catalog();
+    let k = key(&c);
+    let mut cache = PlanCache::new(1 << 20);
+    let shape = "select a from t where c = 'x' and g = '2024-01-01'";
+    run(&mut cache, &c, &k, shape);
+    let mut refused = |text: &str| {
+        let e = cache.plan(&c, &Settings::default(), &k, text, &env()).err();
+        let e = e.expect(text);
+        (e.code.to_string(), e.position)
     };
-    let at = |e: &Env<'_>, params: &[Datum]| {
-        let env = Env { params, ..*e };
-        pscale_exec::scalar::eval::eval_row(convert, &[], &env).expect("converts")
-    };
-    assert_ne!(at(&env(), &mdy.params), at(&dmy_env, &dmy.params));
-    // A literal that does not convert fails there too, on the normalised entry.
-    let bad = run(&mut cache, &c, &k, "select a from t where g = 'nope'");
-    assert!(Arc::ptr_eq(&mdy.plan, &bad.plan));
-    let env = Env {
-        params: &bad.params,
-        ..env()
-    };
-    let e = pscale_exec::scalar::eval::eval_row(convert, &[], &env).expect_err("22007");
-    assert_eq!(e.state.code(), "22007");
+    let at = |code: &str, position| (code.to_string(), position);
+    // Both find the plan by its shape.
+    let first = "select a from t where c = 'é' and g = 'nope'";
+    assert_eq!(refused(first), at("22007", Some(39)));
+    let second = "select a from t where c = 'éé' and g = 'nope'";
+    assert_eq!(refused(second), at("22007", Some(40)));
+    // This one is new.
+    let third = "select b from t where g = 'nope'";
+    assert_eq!(refused(third), at("22007", Some(27)));
+    assert_eq!(cache.stats(), (2, 2));
 }
 
 #[test]
@@ -287,4 +294,150 @@ fn a_literal_compared_with_itself_still_varies() {
         "select b % 4, count(*) from t group by 1",
     );
     assert!(Arc::ptr_eq(&a.plan, &b.plan));
+}
+
+#[test]
+fn hashes_spread_texts_and_keys() {
+    // The hashes only pick a B-tree range, so a collision costs a comparison, not a wrong
+    // plan; still, distinct texts and keys should land apart.
+    let texts: Vec<String> = (0..2_000)
+        .map(|i| format!("select b from t where a = {i}"))
+        .chain((0..500).map(|i| format!("select c{i} from t")))
+        .collect();
+    let hashes: std::collections::BTreeSet<u64> = texts.iter().map(|t| text_hash(t, 7)).collect();
+    assert_eq!(hashes.len(), texts.len());
+    assert_ne!(text_hash("select 1", 7), text_hash("select 1", 8));
+    let c = catalog();
+    let base = key(&c);
+    let variants = [
+        CacheKey {
+            database: 2,
+            ..base.clone()
+        },
+        CacheKey {
+            catalog_version: 99,
+            ..base.clone()
+        },
+        CacheKey {
+            role: 11,
+            ..base.clone()
+        },
+        CacheKey {
+            search_path: vec!["s2".into()],
+            ..base.clone()
+        },
+        CacheKey {
+            row_security: false,
+            ..base.clone()
+        },
+        CacheKey {
+            standard_conforming_strings: false,
+            ..base.clone()
+        },
+    ];
+    let mut seen = std::collections::BTreeSet::from([base.hash()]);
+    for v in &variants {
+        assert!(seen.insert(v.hash()), "{v:?}");
+    }
+}
+
+#[test]
+fn a_key_disagreeing_with_the_session_in_any_part_is_refused() {
+    let c = catalog();
+    let k = key(&c);
+    let mut cache = PlanCache::new(1 << 20);
+    let text = "select b from t where a = 5";
+    for (key, settings) in [
+        (
+            CacheKey {
+                search_path: vec!["s2".into()],
+                ..k.clone()
+            },
+            Settings::default(),
+        ),
+        (
+            k.clone(),
+            Settings {
+                standard_conforming_strings: false,
+                ..Settings::default()
+            },
+        ),
+    ] {
+        let Err(e) = cache.plan(&c, &settings, &key, text, &env()) else {
+            panic!("a disagreeing key was looked up");
+        };
+        assert_eq!(e.code.as_str(), "XX000");
+    }
+    assert!(cache.is_empty());
+}
+
+#[test]
+fn an_entry_counts_each_part_it_holds() {
+    let c = catalog();
+    let k = key(&c);
+    let mut cache = PlanCache::new(1 << 20);
+    let text = "select b, c from t where a = 5 and c = 'xy'";
+    run(&mut cache, &c, &k, text);
+    let e = cache.entries.values().next().expect("one entry");
+    let slots: usize = e
+        .plan
+        .generic
+        .slots
+        .iter()
+        .map(|s| value_bytes(&s.value))
+        .sum();
+    let columns: usize = e
+        .plan
+        .columns
+        .iter()
+        .map(|c| std::mem::size_of_val(c) + c.name.len())
+        .sum();
+    let template = e.template.as_ref().map_or(0, Template::bytes);
+    assert!(path_bytes(&k.search_path) > 40);
+    assert!(template > 0 && slots > 0 && columns > 0);
+    let expected = text.len()
+        + std::mem::size_of::<Entry>()
+        + template
+        + e.plan.generic.bytes
+        + slots
+        + columns
+        + path_bytes(&k.search_path)
+        + 64;
+    assert_eq!((e.bytes, cache.held()), (expected, expected));
+}
+
+#[test]
+fn a_budget_holds_exactly_what_fits() {
+    let c = catalog();
+    let k = key(&c);
+    let texts = ["select b from t where a = 0", "select c from t where a = 0"];
+    let mut probe = PlanCache::new(1 << 20);
+    run(&mut probe, &c, &k, texts[0]);
+    let one = probe.held();
+    run(&mut probe, &c, &k, texts[1]);
+    let two = probe.held();
+    // An entry as large as the whole budget is kept.
+    let mut exact = PlanCache::new(one);
+    run(&mut exact, &c, &k, texts[0]);
+    assert_eq!((exact.len(), exact.held()), (1, one));
+    // Two entries that exactly fill it are both kept.
+    let mut both = PlanCache::new(two);
+    run(&mut both, &c, &k, texts[0]);
+    run(&mut both, &c, &k, texts[1]);
+    assert_eq!((both.len(), both.held()), (2, two));
+    // One byte less evicts the first, and what is held is what remains.
+    let mut less = PlanCache::new(two - 1);
+    run(&mut less, &c, &k, texts[0]);
+    run(&mut less, &c, &k, texts[1]);
+    assert_eq!((less.len(), less.held()), (1, two - one));
+}
+
+#[test]
+fn returning_sees_the_other_tables_of_an_update() {
+    let c = catalog();
+    let mut cache = PlanCache::new(1 << 20);
+    let text = "update t set b = x.v from (values (1, 2)) x(k, v) where a = x.k returning a, x.v";
+    let e = cache.plan(&c, &Settings::default(), &key(&c), text, &env());
+    let e = e.err().expect("refused");
+    assert_eq!(e.message, "UPDATE ... FROM is not supported");
 }

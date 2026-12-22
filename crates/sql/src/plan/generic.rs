@@ -7,6 +7,7 @@
 //! table) at the same point of the statement's life.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use pscale_exec::expr::Expr as X;
 use pscale_exec::plan::{InitValue, PhysicalPlan as P, Query};
@@ -15,10 +16,11 @@ use pscale_exec::types::{Datum, SqlType as XType};
 
 use super::PlanSettings;
 use super::lower::{from_exec, literal, ty};
+use super::program::Program;
 use crate::bind::{Bound, Statement};
-use crate::error::SqlResult;
-use crate::ir::{Expr, Rel, Value};
-use crate::types::SqlType;
+use crate::error::{SqlResult, char_position};
+use crate::ir::{CastKind, Expr, Rel, Value};
+use crate::types::{Oid, SqlType, UNKNOWN};
 
 /// A literal the plan reads as a parameter: where it starts in the text, the value it had when
 /// planned, and the type the statement gave it.
@@ -49,13 +51,39 @@ impl Slot {
         }
         eval_row(&literal(value, self.ty)?, &[], env).map_err(from_exec)
     }
+
+    /// [`datum`](Self::datum) of the literal at `start` in `text`: where Postgres reads a string
+    /// as its type, and only there, an error tells the string's position.
+    pub(crate) fn read(
+        &self,
+        value: &Value,
+        env: &Env<'_>,
+        text: &str,
+        start: u32,
+    ) -> SqlResult<Datum> {
+        self.datum(value, env).map_err(|mut e| {
+            if matches!(value, Value::Str(_)) {
+                e.position = char_position(text, i32::try_from(start).unwrap_or(-1));
+            }
+            e
+        })
+    }
+}
+
+/// The literals of `e`, each with the type it is read as, leaving parameters in their place.
+pub(crate) fn literals(e: &mut Expr) -> Vec<Slot> {
+    let mut slots = Vec::new();
+    slot_to_param(e, 0, &mut slots, &mut BTreeMap::new());
+    slots
 }
 
 /// A plan generic over its slots, and the slots by parameter number past `first`.
 #[derive(Clone, Debug)]
 pub struct Generic {
     /// The plan; slot `k` is parameter `first + k + 1`.
-    pub query: Query,
+    pub query: Arc<Query>,
+    /// The same in the form its runner wants.
+    pub program: Program,
     /// The statement's own parameter count: slots are numbered after them.
     pub first: u32,
     /// The slots, in parameter order.
@@ -65,18 +93,33 @@ pub struct Generic {
     pub bytes: usize,
 }
 
+impl Generic {
+    /// The slots' values, as the plan's `text` has them, converted under `env`.
+    pub(crate) fn values(&self, env: &Env<'_>, text: &str) -> SqlResult<Vec<Datum>> {
+        let slots = self.slots.iter();
+        slots.map(|s| s.read(&s.value, env, text, s.loc)).collect()
+    }
+}
+
 /// Plans `bound` generic over its slotted literals.
 pub fn plan_generic(mut bound: Bound, settings: &PlanSettings) -> SqlResult<Generic> {
     let first = u32::try_from(bound.params.len()).unwrap_or(u32::MAX);
     let mut slots: Vec<Slot> = Vec::new();
-    let mut by_loc: BTreeMap<u32, u32> = BTreeMap::new();
+    let mut by_loc = BTreeMap::new();
     for_each_expr(&mut bound.stmt, &mut |e| {
         slot_to_param(e, first, &mut slots, &mut by_loc)
     });
-    let mut query = super::plan_statement(bound.stmt, settings)?;
+    let mut query = super::plan_statement(bound.stmt, bound.next_col, settings)?;
     hoist(&mut query, first);
-    let bytes = weight(&mut query);
+    let mut bytes = weight(&mut query);
+    let query = Arc::new(query);
+    let program = Program::new(&query)?;
+    if let Program::Write(_) = program {
+        // Its source, recheck and `RETURNING` are queries of their own.
+        bytes *= 4;
+    }
     Ok(Generic {
+        program,
         query,
         first,
         slots,
@@ -84,23 +127,38 @@ pub fn plan_generic(mut bound: Bound, settings: &PlanSettings) -> SqlResult<Gene
     })
 }
 
-fn slot_to_param(e: &mut Expr, first: u32, slots: &mut Vec<Slot>, by_loc: &mut BTreeMap<u32, u32>) {
+fn slot_to_param(
+    e: &mut Expr,
+    first: u32,
+    slots: &mut Vec<Slot>,
+    by_loc: &mut BTreeMap<(u32, Oid), u32>,
+) {
+    // `coerce_type`: a string whose type is still unknown is read by its new type's input, as
+    // part of the literal.
+    let (literal, ty) = match &*e {
+        Expr::Cast {
+            arg,
+            ty,
+            kind: CastKind::Io,
+        } if arg.ty().oid == UNKNOWN => (&**arg, *ty),
+        e => (e, e.ty()),
+    };
     if let Expr::Const {
         value,
-        ty,
         slot: Some(loc),
-    } = e
+        ..
+    } = literal
         && !matches!(value, Value::Null)
     {
-        let n = *by_loc.entry(*loc).or_insert_with(|| {
+        let n = *by_loc.entry((*loc, ty.oid)).or_insert_with(|| {
             slots.push(Slot {
                 loc: *loc,
                 value: value.clone(),
-                ty: *ty,
+                ty,
             });
             first + u32::try_from(slots.len()).unwrap_or(u32::MAX)
         });
-        *e = Expr::Param { n, ty: *ty };
+        *e = Expr::Param { n, ty };
         return;
     }
     for c in e.children_mut() {
@@ -192,7 +250,7 @@ fn children(e: &X, f: &mut impl FnMut(&X)) {
     }
 }
 
-fn children_mut(e: &mut X, f: &mut impl FnMut(&mut X)) {
+pub(super) fn children_mut(e: &mut X, f: &mut impl FnMut(&mut X)) {
     match e {
         X::Unary { arg, .. } | X::Cast { arg, .. } | X::AssignCast { arg, .. } => f(arg),
         X::Binary { left, right, .. } | X::NullIf { left, right } => {
@@ -227,7 +285,7 @@ fn children_mut(e: &mut X, f: &mut impl FnMut(&mut X)) {
 }
 
 /// Replaces each largest expression over slots and constants (not a bare slot or constant)
-/// with an init value numbered from `base`, computed before the first row.
+/// with an init value numbered from `base`.
 fn hoist_expr(e: &mut X, first: u32, base: usize, extra: &mut Vec<InitValue>) {
     if !matches!(e, X::Param { .. } | X::Literal { .. })
         && over_slots(e, first) == Some(true)
@@ -267,17 +325,45 @@ fn weight(q: &mut Query) -> usize {
     1024 + 2 * n * std::mem::size_of::<X>()
 }
 
+/// Hoists every expression over slots alone into an init value. A hoisted value reads no init
+/// value, and a subquery init value may read one, so the hoisted values go first and the plan's
+/// own move past them: every init value then reads only earlier ones.
 fn hoist(q: &mut Query, first: u32) {
-    let base = q.init.len();
+    let own = q.init.len();
     let mut extra = Vec::new();
-    let mut f = |e: &mut X| hoist_expr(e, first, base, &mut extra);
+    let mut f = |e: &mut X| hoist_expr(e, first, own, &mut extra);
     for v in &mut q.init {
         if let InitValue::Subquery(p) = v {
             each_expr(p, &mut f);
         }
     }
     each_expr(&mut q.root, &mut f);
-    q.init.extend(extra);
+    if extra.is_empty() {
+        return;
+    }
+    let moved = extra.len();
+    let mut renumber = |e: &mut X| shift_inits(e, own, moved);
+    for v in &mut q.init {
+        match v {
+            InitValue::Subquery(p) => each_expr(p, &mut renumber),
+            InitValue::Expr(e) => renumber(e),
+        }
+    }
+    each_expr(&mut q.root, &mut renumber);
+    q.init.splice(0..0, extra);
+}
+
+/// Renumbers init references for `moved` hoisted values placed before the `own` there were.
+fn shift_inits(e: &mut X, own: usize, moved: usize) {
+    if let X::InitRef { index, .. } = e {
+        *index = if *index < own {
+            *index + moved
+        } else {
+            *index - own
+        };
+        return;
+    }
+    children_mut(e, &mut |c| shift_inits(c, own, moved));
 }
 
 /// Calls `f` on every expression of `p` and its inputs.
@@ -380,3 +466,11 @@ fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
         _ => {}
     }
 }
+
+#[cfg(test)]
+#[path = "generic_tests.rs"]
+mod weight_tests;
+
+#[cfg(test)]
+#[path = "slot_tests.rs"]
+mod slot_tests;

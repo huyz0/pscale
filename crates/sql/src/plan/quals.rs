@@ -242,4 +242,105 @@ mod tests {
         let co = X::Coalesce(vec![X::col(0), X::col(1).unary(UnaryOp::Neg)]);
         assert_eq!(cost(&co), 2);
     }
+
+    /// Every qual position in `p`: scan filters, filters and join predicates.
+    fn quals<'p>(p: &'p P, out: &mut Vec<&'p X>) {
+        match p {
+            P::SeqScan { filter, .. } | P::IndexScan { filter, .. } | P::PkGet { filter, .. } => {
+                out.extend(filter.iter());
+            }
+            P::Filter { input, predicate } => {
+                out.push(predicate);
+                quals(input, out);
+            }
+            P::HashJoin {
+                left,
+                right,
+                residual: pred,
+                ..
+            }
+            | P::NestedLoopJoin {
+                left,
+                right,
+                predicate: pred,
+                ..
+            } => {
+                out.extend(pred.iter());
+                quals(left, out);
+                quals(right, out);
+            }
+            P::Project { input, .. }
+            | P::HashAggregate { input, .. }
+            | P::Sort { input, .. }
+            | P::Limit { input, .. }
+            | P::Insert { source: input, .. }
+            | P::Update { source: input, .. }
+            | P::Delete { source: input, .. } => quals(input, out),
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn every_qual_position_is_ordered() {
+        // The costly arm is written first everywhere.
+        for sql in [
+            "select * from t join u on a = x and b / (x - 10) > 0 and c <> y",
+            "select * from t left join u on a = x and b / (x - 10) > 0 and c <> y",
+            "select b, count(*) from t group by b having 1 / (count(*) - 10) > 0 and b <> 1",
+            "delete from t where 1 / (b - 10) > 0 and c <> 'x'",
+            "update t set b = 1 where 1 / (b - 10) > 0 and c <> 'x'",
+            "insert into u select a, c from t where 1 / (b - 10) > 0 and c <> 'x'",
+        ] {
+            for settings in [
+                crate::plan::PlanSettings::default(),
+                crate::plan::PlanSettings {
+                    hashjoin: false,
+                    ..crate::plan::PlanSettings::default()
+                },
+            ] {
+                let p = crate::plan::tests::root(sql, settings).expect("plans");
+                let mut found = Vec::new();
+                quals(&p, &mut found);
+                let ands: Vec<&Vec<X>> = found
+                    .into_iter()
+                    .filter_map(|q| match q {
+                        X::And(arms) => Some(arms),
+                        _ => None,
+                    })
+                    .collect();
+                assert!(!ands.is_empty(), "{sql}: no conjunction in {p:?}");
+                for arms in ands {
+                    let costs: Vec<u64> = arms.iter().map(cost).collect();
+                    assert!(costs.is_sorted(), "{sql}: {costs:?} in {p:?}");
+                    assert!(costs[0] < costs[costs.len() - 1], "{sql}: {costs:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn casts_and_in_lists_cost_their_arguments_too() {
+        let sum = X::col(0).binary(BinaryOp::Add, X::col(1));
+        // The cast and the addition.
+        assert_eq!(
+            cost(&sum.clone().cast(pscale_exec::types::SqlType::INT8)),
+            4
+        );
+        assert_eq!(cost(&sum.clone().unary(UnaryOp::Neg)), 4);
+        let list = X::InList {
+            arg: Box::new(sum),
+            list: vec![X::lit(Datum::Int4(1)), X::col(2).unary(UnaryOp::Neg)],
+            negated: false,
+        };
+        // Two elements, the addition and the negation.
+        assert_eq!(cost(&list), 6);
+        let three = X::Case {
+            operand: Some(Box::new(X::col(0))),
+            whens: (0..3)
+                .map(|i| (X::lit(Datum::Int4(i)), X::col(1)))
+                .collect(),
+            otherwise: None,
+        };
+        assert_eq!(cost(&three), 6);
+    }
 }

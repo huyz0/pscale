@@ -1,0 +1,221 @@
+//! `Bind`'s parameters, in text and in binary, as each type's input and receive functions read
+//! them.
+
+use pscale_exec::ExecError;
+use pscale_exec::scalar::eval::Env;
+use pscale_exec::scalar::ops::cast;
+use pscale_exec::types::{Datum, Numeric, SqlType as ExecType, TypeKind};
+use pscale_sql::types::{self, SqlType};
+use pscale_wire::{Format, Params, PgError};
+
+use crate::error::{Failure, Result, fail};
+
+/// The executor's type of a parameter.
+fn kind(oid: u32) -> Result<TypeKind> {
+    Ok(match oid {
+        types::BOOL => TypeKind::Bool,
+        types::INT2 => TypeKind::Int2,
+        types::INT4 => TypeKind::Int4,
+        types::INT8 => TypeKind::Int8,
+        types::FLOAT8 => TypeKind::Float8,
+        types::NUMERIC => TypeKind::Numeric,
+        types::TEXT | types::UNKNOWN => TypeKind::Text,
+        types::VARCHAR => TypeKind::Varchar,
+        types::DATE => TypeKind::Date,
+        types::TIMESTAMP => TypeKind::Timestamp,
+        _ => {
+            let e = format!(
+                "a parameter of type {} is not supported",
+                types::type_name(oid)
+            );
+            return fail(b"0A000", e);
+        }
+    })
+}
+
+/// The parameters' values under their types.
+pub(crate) fn decode(params: Params<'_>, of: &[SqlType], env: &Env<'_>) -> Result<Vec<Datum>> {
+    let one = |(i, (p, ty)): (usize, (pscale_wire::Param<'_>, &SqlType))| {
+        let Some(v) = p.value else {
+            return Ok(Datum::Null);
+        };
+        let kind = kind(ty.oid)?;
+        let (r, shown) = match p.format {
+            Format::Text => {
+                let r = text(utf8(v)?, kind, env).map_err(Failure::from);
+                // `log_parameter_max_length_on_error` is 0: no value is shown.
+                (r, if v.is_empty() { " = ''" } else { " = '...'" })
+            }
+            Format::Binary => (binary(v, kind, i + 1), ""),
+        };
+        r.map_err(|e| {
+            // `bind_param_error_callback`.
+            let portal = match params.portal() {
+                "" => "unnamed portal".into(),
+                name => format!("portal \"{name}\""),
+            };
+            let context = format!("{portal} parameter ${}{shown}", i + 1);
+            e.0.with_context(context).into()
+        })
+    };
+    params.iter().zip(of).enumerate().map(one).collect()
+}
+
+fn utf8(v: &[u8]) -> Result<&str> {
+    let bad = |at: usize| {
+        // `report_invalid_encoding` shows the bytes of the bad character.
+        let len = char_len(v[at]).min(v.len() - at);
+        let hex: Vec<String> = v[at..at + len]
+            .iter()
+            .map(|b| format!("0x{b:02x}"))
+            .collect();
+        fail(
+            b"22021",
+            format!(
+                "invalid byte sequence for encoding \"UTF8\": {}",
+                hex.join(" ")
+            ),
+        )
+    };
+    match std::str::from_utf8(v) {
+        Ok(s) => match v.iter().position(|b| *b == 0) {
+            None => Ok(s),
+            Some(at) => bad(at),
+        },
+        Err(e) => bad(e.valid_up_to()),
+    }
+}
+
+/// `pg_utf_mblen`.
+fn char_len(first: u8) -> usize {
+    match first {
+        0xC0..=0xDF => 2,
+        0xE0..=0xEF => 3,
+        0xF0..=0xF7 => 4,
+        _ => 1,
+    }
+}
+
+fn text(s: &str, kind: TypeKind, env: &Env<'_>) -> std::result::Result<Datum, ExecError> {
+    cast(&Datum::Text(s.into()), ExecType::of(kind), env)
+}
+
+fn binary(v: &[u8], kind: TypeKind, n: usize) -> Result<Datum> {
+    fn fixed<const N: usize>(v: &[u8], n: usize) -> Result<[u8; N]> {
+        if v.len() < N {
+            return fail(b"08P01", "insufficient data left in message");
+        }
+        <[u8; N]>::try_from(v).or_else(|_| {
+            fail(
+                b"22P03",
+                format!("incorrect binary data format in bind parameter {n}"),
+            )
+        })
+    }
+    Ok(match kind {
+        // `pq_getmsgbyte`'s own message.
+        TypeKind::Bool if v.is_empty() => return fail(b"08P01", "no data left in message"),
+        TypeKind::Bool => Datum::Bool(fixed::<1>(v, n)?[0] != 0),
+        TypeKind::Int2 => Datum::Int2(i16::from_be_bytes(fixed(v, n)?)),
+        TypeKind::Int4 => Datum::Int4(i32::from_be_bytes(fixed(v, n)?)),
+        TypeKind::Int8 => Datum::Int8(i64::from_be_bytes(fixed(v, n)?)),
+        TypeKind::Float8 => Datum::Float8(f64::from_be_bytes(fixed(v, n)?)),
+        TypeKind::Date => {
+            let d = i32::from_be_bytes(fixed(v, n)?);
+            if !matches!(d, i32::MIN | i32::MAX) && !(DATE_MIN..DATE_END).contains(&d) {
+                return fail(b"22008", "date out of range");
+            }
+            Datum::Date(d)
+        }
+        TypeKind::Timestamp => {
+            let t = i64::from_be_bytes(fixed(v, n)?);
+            if !matches!(t, i64::MIN | i64::MAX) && !(TIME_MIN..TIME_END).contains(&t) {
+                return fail(b"22008", "timestamp out of range");
+            }
+            Datum::Timestamp(t)
+        }
+        TypeKind::Numeric => Datum::Numeric(numeric_recv(v, n)?),
+        _ => Datum::Text(utf8(v)?.into()),
+    })
+}
+
+/// `IS_VALID_DATE`: from 4714-11-24 BC to before 5874898-01-01, in days since 2000-01-01.
+const DATE_MIN: i32 = -2_451_545;
+const DATE_END: i32 = 2_145_031_949;
+/// `IS_VALID_TIMESTAMP`: from the same day to before 294277-01-01, in microseconds.
+const TIME_MIN: i64 = -211_813_488_000_000_000;
+const TIME_END: i64 = 9_223_371_331_200_000_000;
+
+/// `numeric_recv`, for as many digits as the executor's numeric holds.
+fn numeric_recv(v: &[u8], n: usize) -> Result<Numeric> {
+    let mut words = v.chunks_exact(2).map(|b| u16::from_be_bytes([b[0], b[1]]));
+    let mut word = || match words.next() {
+        Some(w) => Ok(w),
+        None => Err(Failure::from(PgError::error(
+            *b"08P01",
+            "insufficient data left in message",
+        ))),
+    };
+    let (count, weight, sign, scale) = (word()?, word()? as i16, word()?, word()?);
+    let bad = |what: &'static str| {
+        fail(
+            b"22P03",
+            format!("invalid {what} in external \"numeric\" value"),
+        )
+    };
+    if !matches!(sign, 0 | 0x4000 | 0xC000 | 0xD000 | 0xF000) {
+        return bad("sign");
+    }
+    if scale > 0x3FFF {
+        return bad("scale");
+    }
+    let mut digits: i128 = 0;
+    let too_large = || {
+        let e = PgError::error(
+            *b"0A000",
+            "a numeric of more than 38 digits is not supported",
+        );
+        Failure::from(e)
+    };
+    for _ in 0..count {
+        let d = word()?;
+        if d > 9_999 {
+            return bad("digit");
+        }
+        digits = digits
+            .checked_mul(10_000)
+            .and_then(|m| m.checked_add(i128::from(d)))
+            .ok_or_else(too_large)?;
+    }
+    if v.len() != 8 + 2 * usize::from(count) {
+        return fail(
+            b"22P03",
+            format!("incorrect binary data format in bind parameter {n}"),
+        );
+    }
+    match sign {
+        0xC000 => return Ok(Numeric::NAN),
+        0xD000 => return Ok(Numeric::INFINITY),
+        0xF000 => return Ok(Numeric::NEG_INFINITY),
+        _ => {}
+    }
+    // The last group ends `4 * (count - 1 - weight)` digits after the point; the value has
+    // `scale`, those past it cut off (`trunc_var`).
+    let after = 4 * (i32::from(count) - 1 - i32::from(weight));
+    let move_by = i32::from(scale) - after;
+    let unit = 10i128.checked_pow(move_by.unsigned_abs());
+    let mantissa = match (unit, move_by >= 0) {
+        _ if digits == 0 => 0,
+        (Some(u), true) => digits.checked_mul(u).ok_or_else(too_large)?,
+        (Some(u), false) => digits / u,
+        (None, true) => return Err(too_large()),
+        (None, false) => 0,
+    };
+    if mantissa >= 10i128.pow(38) {
+        return Err(too_large());
+    }
+    Ok(Numeric {
+        mantissa: if sign == 0x4000 { -mantissa } else { mantissa },
+        scale,
+    })
+}

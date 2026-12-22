@@ -1,0 +1,78 @@
+permutation r1 r2 w1 w2 c1 c2
+step r1: SELECT COALESCE(MAX(invoice_number) + 1, 1) FROM invoice WHERE year = 2016;
+answer r1
+  columns coalesce:23:4:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step r2: SELECT COALESCE(MAX(invoice_number) + 1, 1) FROM invoice WHERE year = 2016;
+answer r2
+  columns coalesce:23:4:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step w1: INSERT INTO invoice VALUES (2016, 3);
+answer w1
+  done INSERT 0 1
+  ready T
+step w2: INSERT INTO invoice VALUES (2016, 3);
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer w2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready E
+step c2: COMMIT;
+answer c2
+  done ROLLBACK
+  ready I
+permutation r1 w1 w2 c1 c2
+step r1: SELECT COALESCE(MAX(invoice_number) + 1, 1) FROM invoice WHERE year = 2016;
+answer r1
+  columns coalesce:23:4:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step w1: INSERT INTO invoice VALUES (2016, 3);
+answer w1
+  done INSERT 0 1
+  ready T
+step w2: INSERT INTO invoice VALUES (2016, 3);
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer w2
+  error | S ERROR | C 23505 | M duplicate key value violates unique constraint "invoice_pkey" | D Key (year, invoice_number)=(2016, 3) already exists. | s public | t invoice | n invoice_pkey
+  ready E
+step c2: COMMIT;
+answer c2
+  done ROLLBACK
+  ready I
+permutation r2 w1 w2 c1 c2
+step r2: SELECT COALESCE(MAX(invoice_number) + 1, 1) FROM invoice WHERE year = 2016;
+answer r2
+  columns coalesce:23:4:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step w1: INSERT INTO invoice VALUES (2016, 3);
+answer w1
+  done INSERT 0 1
+  ready T
+step w2: INSERT INTO invoice VALUES (2016, 3);
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer w2
+  error | S ERROR | C 23505 | M duplicate key value violates unique constraint "invoice_pkey" | D Key (year, invoice_number)=(2016, 3) already exists. | s public | t invoice | n invoice_pkey
+  ready E
+step c2: COMMIT;
+answer c2
+  done ROLLBACK
+  ready I

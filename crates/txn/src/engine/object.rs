@@ -18,10 +18,7 @@ impl Engine {
     ) -> Result<Step<()>, TxnError> {
         self.active(id)?;
         if let Some(blocker) = self.locks.queued_blocker(key, id, mode) {
-            self.locks.enqueue_mode(key, id, mode);
-            let txn = self.txns.get_mut(&id).expect("active");
-            txn.waiting = Some((Box::from(key), mode));
-            return Ok(Step::Wait(blocker));
+            return Ok(self.wait_for(id, key, mode, blocker));
         }
         self.stop_waiting(id, key, mode);
         self.hold(id, key, mode)?;
@@ -30,9 +27,9 @@ impl Engine {
 
     /// Writes `key` past the snapshot check, without a lock of its own: an index entry, whose
     /// row's lock already decided the conflict, or a catalog row under its object's lock. The
-    /// newest commit wins where nothing guards the key (the catalog's version row). Deleting a
-    /// unique index's entry takes [`Engine::lock_object`] on it first, so an insert of the same
-    /// key waits for this transaction.
+    /// newest commit wins where nothing guards the key (the catalog's version row). Rewriting or
+    /// deleting a unique index's entry takes [`Engine::lock_object`] on it first, so an insert of
+    /// the same key waits for this transaction.
     pub fn write_derived(
         &mut self,
         id: TxnId,

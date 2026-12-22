@@ -1,0 +1,371 @@
+> 0 SELECT DISTINCT two FROM onek ORDER BY 1
+columns two:23:4:-1:0
+row 0
+row 1
+done SELECT 2
+ready I
+> 1 SELECT DISTINCT ten FROM onek ORDER BY 1
+columns ten:23:4:-1:0
+row 0
+row 1
+row 2
+row 3
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 10
+ready I
+> 2 SELECT DISTINCT string4 FROM onek ORDER BY 1
+columns string4:25:-1:-1:0
+row AAAAxx
+row HHHHxx
+row OOOOxx
+row VVVVxx
+done SELECT 4
+ready I
+> 3 SELECT DISTINCT two, string4, ten
+columns two:23:4:-1:0 string4:25:-1:-1:0 ten:23:4:-1:0
+row 0 | AAAAxx | 0
+row 0 | AAAAxx | 2
+row 0 | AAAAxx | 4
+row 0 | AAAAxx | 6
+row 0 | AAAAxx | 8
+row 0 | HHHHxx | 0
+row 0 | HHHHxx | 2
+row 0 | HHHHxx | 4
+row 0 | HHHHxx | 6
+row 0 | HHHHxx | 8
+row 0 | OOOOxx | 0
+... 31 more lines, 058dacd5fad49b7d
+ready I
+> 4 SELECT DISTINCT p.age FROM person* p ORDER BY age using >
+error | S ERROR | C 42P01 | M relation "person" does not exist | P 28
+ready I
+> 5 EXPLAIN (VERBOSE, COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               Output: tenk1.two, tenk1.four, tenk1.two
+row         ->  Seq Scan on public.tenk1
+row         Group Key: tenk1.two, tenk1.four
+row         Output: tenk1.two, tenk1.four, tenk1.two
+row   ->  HashAggregate
+row   Output: count(*)
+row Aggregate
+done EXPLAIN
+ready I
+> 6 SELECT count(*) FROM
+columns count:20:8:-1:0
+row 4
+done SELECT 1
+ready I
+> 7 SET work_mem='64kB'
+done SET
+ready I
+> 8 SET enable_hashagg=FALSE
+done SET
+ready I
+> 9 SET jit_above_cost=0
+done SET
+ready I
+> 10 EXPLAIN (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Function Scan on generate_series g
+row         Sort Key: ((g % 1000))
+row   ->  Sort
+row Unique
+done EXPLAIN
+ready I
+> 11 CREATE TABLE distinct_group_1 AS
+done SELECT 1000
+ready I
+> 12 SET jit_above_cost TO DEFAULT
+done SET
+ready I
+> 13 CREATE TABLE distinct_group_2 AS
+done SELECT 1000
+ready I
+> 14 SET enable_seqscan = 0
+done SET
+ready I
+> 15 EXPLAIN (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Index Scan using tenk1_hundred on tenk1
+row         Presorted Key: hundred
+row         Sort Key: hundred, two
+row   ->  Incremental Sort
+row Unique
+done EXPLAIN
+ready I
+> 16 RESET enable_seqscan
+done RESET
+ready I
+> 17 SET enable_hashagg=TRUE
+done SET
+ready I
+> 18 SET enable_sort=FALSE
+done SET
+ready I
+> 19 SET jit_above_cost=0
+done SET
+ready I
+> 20 EXPLAIN (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Function Scan on generate_series g
+row   Group Key: (g % 1000)
+row HashAggregate
+done EXPLAIN
+ready I
+> 21 CREATE TABLE distinct_hash_1 AS
+done SELECT 1000
+ready I
+> 22 SET jit_above_cost TO DEFAULT
+done SET
+ready I
+> 23 CREATE TABLE distinct_hash_2 AS
+done SELECT 1000
+ready I
+> 24 SET enable_sort=TRUE
+done SET
+ready I
+> 25 SET work_mem TO DEFAULT
+done SET
+ready I
+> 26 (SELECT * FROM distinct_hash_1 EXCEPT SELECT * FROM distinct_group_1)
+columns ?column?:23:4:-1:0
+done SELECT 0
+ready I
+> 27 (SELECT * FROM distinct_hash_1 EXCEPT SELECT * FROM distinct_group_1)
+columns ?column?:23:4:-1:0
+done SELECT 0
+ready I
+> 28 DROP TABLE distinct_hash_1
+done DROP TABLE
+ready I
+> 29 DROP TABLE distinct_hash_2
+done DROP TABLE
+ready I
+> 30 DROP TABLE distinct_group_1
+done DROP TABLE
+ready I
+> 31 DROP TABLE distinct_group_2
+done DROP TABLE
+ready I
+> 32 SET parallel_tuple_cost=0
+done SET
+ready I
+> 33 SET parallel_setup_cost=0
+done SET
+ready I
+> 34 SET min_parallel_table_scan_size=0
+done SET
+ready I
+> 35 SET max_parallel_workers_per_gather=2
+done SET
+ready I
+> 36 EXPLAIN (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Parallel Seq Scan on tenk1
+row               Group Key: four
+row         ->  HashAggregate
+row         Workers Planned: 2
+row   ->  Gather
+row   Group Key: four
+row HashAggregate
+done EXPLAIN
+ready I
+> 37 SELECT DISTINCT four FROM tenk1
+columns four:23:4:-1:0
+row 0
+row 1
+row 2
+row 3
+done SELECT 4
+ready I
+> 38 CREATE OR REPLACE FUNCTION distinct_func(a INT) RETURNS INT AS $$
+done CREATE FUNCTION
+ready I
+> 39 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Seq Scan on tenk1
+row         Sort Key: (distinct_func(1))
+row   ->  Sort
+row Unique
+done EXPLAIN
+ready I
+> 40 CREATE OR REPLACE FUNCTION distinct_func(a INT) RETURNS INT AS $$
+done CREATE FUNCTION
+ready I
+> 41 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row                     ->  Parallel Seq Scan on tenk1
+row                     Sort Key: (distinct_func(1))
+row               ->  Sort
+row         ->  Unique
+row         Workers Planned: 2
+row   ->  Gather Merge
+row Unique
+done EXPLAIN
+ready I
+> 42 RESET max_parallel_workers_per_gather
+done RESET
+ready I
+> 43 RESET min_parallel_table_scan_size
+done RESET
+ready I
+> 44 RESET parallel_setup_cost
+done RESET
+ready I
+> 45 RESET parallel_tuple_cost
+done RESET
+ready I
+> 46 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row         Filter: (four = 0)
+row   ->  Seq Scan on tenk1
+row Limit
+done EXPLAIN
+ready I
+> 47 SELECT DISTINCT four FROM tenk1 WHERE four = 0
+columns four:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 48 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row         Filter: ((two <> 0) AND (four = 0))
+row   ->  Seq Scan on tenk1
+row Limit
+done EXPLAIN
+ready I
+> 49 SELECT DISTINCT four FROM tenk1 WHERE four = 0 AND two <> 0
+columns four:23:4:-1:0
+done SELECT 0
+ready I
+> 50 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row         Filter: (four = 0)
+row   ->  Seq Scan on tenk1
+row Limit
+done EXPLAIN
+ready I
+> 51 SELECT DISTINCT four,1,2,3 FROM tenk1 WHERE four = 0
+columns four:23:4:-1:0 ?column?:23:4:-1:0 ?column?:23:4:-1:0 ?column?:23:4:-1:0
+row 0 | 1 | 2 | 3
+done SELECT 1
+ready I
+> 52 SET parallel_setup_cost=0
+done SET
+ready I
+> 53 SET min_parallel_table_scan_size=0
+done SET
+ready I
+> 54 SET max_parallel_workers_per_gather=2
+done SET
+ready I
+> 55 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               Filter: (four = 10)
+row         ->  Parallel Seq Scan on tenk1
+row         Workers Planned: 2
+row   ->  Gather
+row Limit
+done EXPLAIN
+ready I
+> 56 RESET max_parallel_workers_per_gather
+done RESET
+ready I
+> 57 RESET min_parallel_table_scan_size
+done RESET
+ready I
+> 58 RESET parallel_setup_cost
+done RESET
+ready I
+> 59 CREATE TEMP TABLE disttable (f1 integer)
+done CREATE TABLE
+ready I
+> 60 INSERT INTO DISTTABLE VALUES(1)
+done INSERT 0 1
+ready I
+> 61 INSERT INTO DISTTABLE VALUES(2)
+done INSERT 0 1
+ready I
+> 62 INSERT INTO DISTTABLE VALUES(3)
+done INSERT 0 1
+ready I
+> 63 INSERT INTO DISTTABLE VALUES(NULL)
+done INSERT 0 1
+ready I
+> 64 SELECT f1, f1 IS DISTINCT FROM 2 as "not 2" FROM disttable
+columns f1:23:4:-1:0 not 2:16:1:-1:0
+row 1 | t
+row 2 | f
+row 3 | t
+row null | t
+done SELECT 4
+ready I
+> 65 SELECT f1, f1 IS DISTINCT FROM NULL as "not null" FROM disttable
+columns f1:23:4:-1:0 not null:16:1:-1:0
+row 1 | t
+row 2 | t
+row 3 | t
+row null | f
+done SELECT 4
+ready I
+> 66 SELECT f1, f1 IS DISTINCT FROM f1 as "false" FROM disttable
+columns f1:23:4:-1:0 false:16:1:-1:0
+row 1 | f
+row 2 | f
+row 3 | f
+row null | f
+done SELECT 4
+ready I
+> 67 SELECT f1, f1 IS DISTINCT FROM f1+1 as "not null" FROM disttable
+columns f1:23:4:-1:0 not null:16:1:-1:0
+row 1 | t
+row 2 | t
+row 3 | t
+row null | f
+done SELECT 4
+ready I
+> 68 SELECT 1 IS DISTINCT FROM 2 as "yes"
+columns yes:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 69 SELECT 2 IS DISTINCT FROM 2 as "no"
+columns no:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 70 SELECT 2 IS DISTINCT FROM null as "yes"
+columns yes:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 71 SELECT null IS DISTINCT FROM null as "no"
+columns no:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 72 SELECT 1 IS NOT DISTINCT FROM 2 as "no"
+columns no:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 73 SELECT 2 IS NOT DISTINCT FROM 2 as "yes"
+columns yes:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 74 SELECT 2 IS NOT DISTINCT FROM null as "no"
+columns no:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 75 SELECT null IS NOT DISTINCT FROM null as "yes"
+columns yes:16:1:-1:0
+row t
+done SELECT 1
+ready I

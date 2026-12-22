@@ -1,0 +1,229 @@
+# Settings: units, ranges, names, lists, scopes and what is refused.
+set statement_timeout='5 parsecs'
+set statement_timeout=-1
+set statement_timeout='1.6'
+show statement_timeout
+set statement_timeout='1min'
+show statement_timeout
+set statement_timeout='90s'
+show statement_timeout
+set statement_timeout='99999999999'
+set statement_timeout to 1,2
+set statement_timeout to default
+show statement_timeout
+set statement_timeout=0
+set enable_seqscan='of'
+show enable_seqscan
+set enable_seqscan='o'
+set enable_seqscan=yes
+show enable_seqscan
+set enable_seqscan to 'n'
+show enable_seqscan
+set enable_seqscan=1
+show enable_seqscan
+set enable_seqscan=2
+show nope
+set nope=1
+reset nope
+set a.b='x y'
+show a.b
+reset a.b
+show a.b
+show A.B
+set server_version='1'
+set max_connections=5
+reset max_connections
+reset server_version
+set session_authorization='postgres'
+set datestyle='german'
+show datestyle
+set datestyle='dmy'
+show datestyle
+set datestyle='iso, ymd'
+show datestyle
+set datestyle to postgres, european
+show datestyle
+set datestyle to iso, sql
+set datestyle to 'nope'
+set datestyle to 'default'
+show datestyle
+set DateStyle to sql,mdy
+select date '2020-02-03', timestamp '2020-02-03 04:05:06.7'
+reset datestyle
+set intervalstyle='nope'
+set intervalstyle='ISO_8601'
+show intervalstyle
+reset intervalstyle
+set timezone='utc'
+show timezone
+set time zone 'gmt'
+show timezone
+set time zone 0
+show timezone
+set time zone 5
+show timezone
+set time zone -3.5
+show timezone
+set time zone 'Nope/Zone'
+set time zone local
+show timezone
+set timezone to 'America/New_York'
+show timezone
+reset timezone
+set search_path to a, "B c", public
+show search_path
+set search_path=''
+show search_path
+set search_path='a,b'
+show search_path
+set search_path to "$user", public
+show search_path
+reset search_path
+show search_path
+set work_mem='64MB'
+show work_mem
+set work_mem=1025
+show work_mem
+set work_mem='1.5MB'
+show work_mem
+set work_mem='1kB'
+set work_mem='1 parsec'
+reset work_mem
+show work_mem
+set random_page_cost=-1
+set random_page_cost=1.5
+show random_page_cost
+set random_page_cost='x'
+reset random_page_cost
+show random_page_cost
+set application_name='é'
+show application_name
+set application_name to default
+set client_min_messages=error
+begin
+commit
+commit
+set client_min_messages=warning
+commit
+set client_min_messages='nope'
+reset client_min_messages
+set client_encoding='nope'
+set client_encoding='utf-8'
+show client_encoding
+set names 'utf8'
+show client_encoding
+set plan_cache_mode=force_generic_plan
+show plan_cache_mode
+set default_transaction_isolation='nope'
+set default_transaction_isolation='serializable'
+show transaction_isolation
+reset default_transaction_isolation
+set transaction_isolation='serializable'
+show transaction_isolation
+begin
+set transaction_isolation='serializable'
+show transaction_isolation
+commit
+set transaction_isolation='x'
+reset transaction_isolation
+set transaction_read_only=on
+set transaction_read_only='z'
+set extra_float_digits=4
+set extra_float_digits=3
+show extra_float_digits
+reset extra_float_digits
+set default_statistics_target=0
+set default_statistics_target='1.5'
+show default_statistics_target
+set default_statistics_target='1x'
+set synchronous_commit=true
+show synchronous_commit
+set synchronous_commit='remote_apply'
+show synchronous_commit
+set synchronous_commit=off
+show synchronous_commit
+set standard_conforming_strings=off
+select 'a\\b'
+reset standard_conforming_strings
+select 'a\\b'
+set lock_timeout='1d'
+show lock_timeout
+set lock_timeout='1500ms'
+show lock_timeout
+set lock_timeout='100us'
+show lock_timeout
+reset lock_timeout
+set session work_mem='8MB'
+show work_mem
+reset work_mem
+# Odd spellings of numbers, lists and zones.
+set work_mem='1e'
+set work_mem='1e4'
+show work_mem
+set work_mem='+64kB'
+show work_mem
+set work_mem='x'
+set work_mem=''
+set enable_seqscan=''
+set enable_seqscan='tr'
+show enable_seqscan
+set random_page_cost='-1'
+set random_page_cost=0
+show random_page_cost
+set random_page_cost=1.50
+show random_page_cost
+set timezone='200'
+set timezone='-168'
+set timezone='167.5'
+set time zone -167.999
+set timezone='5.5'
+show timezone
+set timezone='-3.0125'
+show timezone
+set timezone='local'
+set timezone='default'
+set timezone='UTC'
+set search_path='a, b'
+show search_path
+set search_path=a, "B c", 'D'
+show search_path
+reset search_path
+set transaction_isolation='serializable'
+begin
+set transaction_isolation='serializable'
+show transaction_isolation
+set transaction_read_only=on
+show transaction_read_only
+set transaction_deferrable=on
+show transaction_deferrable
+set transaction_isolation='nope'
+rollback
+@C \connect search_path=a,"B""c"
+@C show search_path
+@D \connect search_path=,a
+@E \connect search_path=a,
+@F \connect search_path=
+@F show search_path
+@G \connect search_path="a
+@H \connect options=-c+work_mem=2MB+--statement-timeout=5s
+@H show work_mem
+@H show statement_timeout
+@H set work_mem='3MB'
+@H reset work_mem
+@H show work_mem
+# Time zones and locales by name.
+set timezone = 'america/new_york'
+show timezone
+set timezone = 'Mars/Olympus'
+set timezone = 'Europe/Paris2'
+set timezone = 'est5edt'
+show timezone
+reset timezone
+set lc_messages = 'POSIX'
+set lc_messages = 'xx_YY'
+set lc_monetary = 'nope'
+set lc_time = 'C'
+reset lc_messages
+reset lc_time
+set timezone = 'Mars/Olympus-Mons'
+set timezone = '<+03>-3'

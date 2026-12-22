@@ -33,6 +33,14 @@ pub enum PageLock {
     AllowUnlocked,
 }
 
+/// Whether a mapping that `locked` says was or was not locked may be used.
+fn lock_kept(locked: std::io::Result<()>, lock: PageLock) -> Result<(), BlobError> {
+    match locked {
+        Err(e) if lock == PageLock::Required => Err(BlobError::Refused(e.to_string())),
+        _ => Ok(()),
+    }
+}
+
 /// The managed pages' size and locking: node-local settings.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PageSettings {
@@ -301,7 +309,7 @@ impl Pages {
     fn lock_own(&self, bytes: usize) -> Result<MmapMut, BlobError> {
         let map = MmapMut::map_anon(bytes).map_err(|e| BlobError::Refused(e.to_string()))?;
         if self.0.arena.locked() {
-            map.lock().map_err(|e| BlobError::Refused(e.to_string()))?;
+            lock_kept(map.lock(), self.0.lock)?;
         } else if self.0.lock == PageLock::Required {
             return Err(BlobError::Refused("managed pages are not locked".into()));
         }

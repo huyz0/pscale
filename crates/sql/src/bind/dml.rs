@@ -6,7 +6,7 @@ use std::sync::Arc;
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{InsertStmt, Node, RangeVar};
 
-use super::{Binder, Clause, Item, OutputColumn, ScopeCol, Statement, inner, location, string};
+use super::{Binder, Clause, Item, OutputColumn, ScopeCol, Statement, inner, location};
 use crate::catalog::TableDef;
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ColId, Expr, Rel, Value};
@@ -17,7 +17,7 @@ impl Binder<'_> {
     pub(crate) fn target(
         &mut self,
         r: Option<&RangeVar>,
-    ) -> SqlResult<(Arc<TableDef>, Vec<ColId>, String)> {
+    ) -> SqlResult<(Arc<TableDef>, Vec<ColId>, String, bool)> {
         let r = r.ok_or_else(|| SqlError::new(SqlState::SYNTAX_ERROR, "missing target table"))?;
         if !r.inh {
             return Err(SqlError::unsupported("ONLY"));
@@ -32,17 +32,25 @@ impl Binder<'_> {
             .iter()
             .map(|c| self.new_col(&alias, &c.name))
             .collect();
-        Ok((table, ids, alias))
+        Ok((table, ids, alias, r.alias.is_none()))
     }
 
-    pub(crate) fn table_item(table: &TableDef, ids: &[ColId], alias: &str) -> Item {
+    pub(crate) fn table_item(
+        table: &TableDef,
+        ids: &[ColId],
+        alias: &str,
+        unaliased: bool,
+    ) -> Item {
         Item {
             name: Some(alias.to_string()),
             table: Some(table.name.clone()),
+            schema: unaliased.then(|| table.schema.clone()),
+            table_schema: Some(table.schema.clone()),
             cols: table
                 .columns
                 .iter()
                 .zip(ids)
+                .filter(|(c, _)| !c.is_hidden())
                 .map(|(c, id)| ScopeCol {
                     name: c.name.clone(),
                     id: *id,
@@ -108,7 +116,7 @@ impl Binder<'_> {
             return Err(SqlError::unsupported("OVERRIDING"));
         }
         self.scopes.push(super::Scope::default());
-        let (table, _, alias) = self.target(s.relation.as_ref())?;
+        let (table, _, alias, unaliased) = self.target(s.relation.as_ref())?;
         // The column list.
         let mut columns: Vec<(usize, i32)> = Vec::new();
         for n in &s.cols {
@@ -141,7 +149,11 @@ impl Binder<'_> {
         }
         let explicit = !columns.is_empty();
         if !explicit {
-            columns = (0..table.columns.len()).map(|i| (i, -1)).collect();
+            let shown = |i: &usize| !table.columns[*i].is_hidden();
+            columns = (0..table.columns.len())
+                .filter(shown)
+                .map(|i| (i, -1))
+                .collect();
         }
         // The source rows, each a list of expressions (with DEFAULT markers) or a query.
         let source_node = s.select_stmt.as_deref().and_then(inner);
@@ -269,11 +281,20 @@ impl Binder<'_> {
             (None, Some((rel, output))) => {
                 let mut exprs = Vec::with_capacity(width);
                 let mut given: Vec<Option<Expr>> = vec![None; width];
+                // An assignment error points at the query's output expression.
+                let sel = match source_node {
+                    Some(N::SelectStmt(sel)) => Some(sel),
+                    _ => None,
+                };
                 for (k, c) in output.iter().enumerate() {
                     let col = columns[k].0;
                     let e = Expr::Col { id: c.id, ty: c.ty };
                     let (ty, name) = (table.columns[col].ty, table.columns[col].name.clone());
-                    given[col] = Some(self.assign(e, ty, &name, -1)?);
+                    let loc = match sel.and_then(|s| s.target_list.get(k)).and_then(inner) {
+                        Some(N::ResTarget(r)) => r.val.as_deref().map_or(r.location, location),
+                        _ => -1,
+                    };
+                    given[col] = Some(self.assign(e, ty, &name, loc)?);
                 }
                 for (i, g) in given.into_iter().enumerate() {
                     let e = match g {
@@ -290,7 +311,7 @@ impl Binder<'_> {
             (None, None) => unreachable_rows(),
         };
         // RETURNING sees the inserted row under the table's name.
-        let item = Self::table_item(&table, &out_ids, &alias);
+        let item = Self::table_item(&table, &out_ids, &alias, unaliased);
         self.scope().items = vec![item];
         let returning = self.returning(&s.returning_list)?;
         self.scopes.pop();
@@ -388,9 +409,4 @@ pub(crate) fn strip_slots(e: &mut Expr) {
 #[allow(dead_code)]
 pub(crate) fn unknown() -> SqlType {
     SqlType::new(UNKNOWN)
-}
-
-#[allow(dead_code)]
-pub(crate) fn name_of(n: &Node) -> Option<&str> {
-    string(n)
 }

@@ -1,0 +1,263 @@
+> 0 CREATE TABLE test_missing_target (a int, b int, c char(8), d char)
+done CREATE TABLE
+ready I
+> 1 INSERT INTO test_missing_target VALUES (0, 1, 'XXXX', 'A')
+done INSERT 0 1
+ready I
+> 2 INSERT INTO test_missing_target VALUES (1, 2, 'ABAB', 'b')
+done INSERT 0 1
+ready I
+> 3 INSERT INTO test_missing_target VALUES (2, 2, 'ABAB', 'c')
+done INSERT 0 1
+ready I
+> 4 INSERT INTO test_missing_target VALUES (3, 3, 'BBBB', 'D')
+done INSERT 0 1
+ready I
+> 5 INSERT INTO test_missing_target VALUES (4, 3, 'BBBB', 'e')
+done INSERT 0 1
+ready I
+> 6 INSERT INTO test_missing_target VALUES (5, 3, 'bbbb', 'F')
+done INSERT 0 1
+ready I
+> 7 INSERT INTO test_missing_target VALUES (6, 4, 'cccc', 'g')
+done INSERT 0 1
+ready I
+> 8 INSERT INTO test_missing_target VALUES (7, 4, 'cccc', 'h')
+done INSERT 0 1
+ready I
+> 9 INSERT INTO test_missing_target VALUES (8, 4, 'CCCC', 'I')
+done INSERT 0 1
+ready I
+> 10 INSERT INTO test_missing_target VALUES (9, 4, 'CCCC', 'j')
+done INSERT 0 1
+ready I
+> 11 SELECT c, count(*) FROM test_missing_target GROUP BY test_missing_target.c ORDER BY c
+columns c:1042:-1:12:0 count:20:8:-1:0
+row ABAB     | 2
+row BBBB     | 2
+row CCCC     | 2
+row XXXX     | 1
+row bbbb     | 1
+row cccc     | 2
+done SELECT 6
+ready I
+> 12 SELECT count(*) FROM test_missing_target GROUP BY test_missing_target.c ORDER BY c
+columns count:20:8:-1:0
+row 2
+row 2
+row 2
+row 1
+row 1
+row 2
+done SELECT 6
+ready I
+> 13 SELECT count(*) FROM test_missing_target GROUP BY a ORDER BY b
+error | S ERROR | C 42803 | M column "test_missing_target.b" must appear in the GROUP BY clause or be used in an aggregate function | P 62
+ready I
+> 14 SELECT count(*) FROM test_missing_target GROUP BY b ORDER BY b
+columns count:20:8:-1:0
+row 1
+row 2
+row 3
+row 4
+done SELECT 4
+ready I
+> 15 SELECT test_missing_target.b, count(*)
+columns b:23:4:-1:0 count:20:8:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+done SELECT 4
+ready I
+> 16 SELECT c FROM test_missing_target ORDER BY a
+columns c:1042:-1:12:0
+row XXXX    
+row ABAB    
+row ABAB    
+row BBBB    
+row BBBB    
+row bbbb    
+row cccc    
+row cccc    
+row CCCC    
+row CCCC    
+done SELECT 10
+ready I
+> 17 SELECT count(*) FROM test_missing_target GROUP BY b ORDER BY b desc
+columns count:20:8:-1:0
+row 4
+row 3
+row 2
+row 1
+done SELECT 4
+ready I
+> 18 SELECT count(*) FROM test_missing_target ORDER BY 1 desc
+columns count:20:8:-1:0
+row 10
+done SELECT 1
+ready I
+> 19 SELECT c, count(*) FROM test_missing_target GROUP BY 1 ORDER BY 1
+columns c:1042:-1:12:0 count:20:8:-1:0
+row ABAB     | 2
+row BBBB     | 2
+row CCCC     | 2
+row XXXX     | 1
+row bbbb     | 1
+row cccc     | 2
+done SELECT 6
+ready I
+> 20 SELECT c, count(*) FROM test_missing_target GROUP BY 3
+error | S ERROR | C 42P10 | M GROUP BY position 3 is not in select list | P 54
+ready I
+> 21 SELECT count(*) FROM test_missing_target x, test_missing_target y
+error | S ERROR | C 42702 | M column reference "b" is ambiguous | P 105
+ready I
+> 22 SELECT a, a FROM test_missing_target
+columns a:23:4:-1:0 a:23:4:-1:0
+row 0 | 0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+row 5 | 5
+row 6 | 6
+row 7 | 7
+row 8 | 8
+row 9 | 9
+done SELECT 10
+ready I
+> 23 SELECT a/2, a/2 FROM test_missing_target
+columns ?column?:23:4:-1:0 ?column?:23:4:-1:0
+row 0 | 0
+row 0 | 0
+row 1 | 1
+row 1 | 1
+row 2 | 2
+row 2 | 2
+row 3 | 3
+row 3 | 3
+row 4 | 4
+row 4 | 4
+done SELECT 10
+ready I
+> 24 SELECT a/2, a/2 FROM test_missing_target
+columns ?column?:23:4:-1:0 ?column?:23:4:-1:0
+row 0 | 0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+done SELECT 5
+ready I
+> 25 SELECT x.b, count(*) FROM test_missing_target x, test_missing_target y
+columns b:23:4:-1:0 count:20:8:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+done SELECT 4
+ready I
+> 26 SELECT count(*) FROM test_missing_target x, test_missing_target y
+columns count:20:8:-1:0
+row 1
+row 2
+row 3
+row 4
+done SELECT 4
+ready I
+> 27 CREATE TABLE test_missing_target2 AS
+done SELECT 4
+ready I
+> 28 SELECT * FROM test_missing_target2
+columns count:20:8:-1:0
+row 1
+row 2
+row 3
+row 4
+done SELECT 4
+ready I
+> 29 SELECT a%2, count(b) FROM test_missing_target
+columns ?column?:23:4:-1:0 count:20:8:-1:0
+row 0 | 5
+row 1 | 5
+done SELECT 2
+ready I
+> 30 SELECT count(c) FROM test_missing_target
+columns count:20:8:-1:0
+row 2
+row 3
+row 4
+row 1
+done SELECT 4
+ready I
+> 31 SELECT count(a) FROM test_missing_target GROUP BY a ORDER BY b
+error | S ERROR | C 42803 | M column "test_missing_target.b" must appear in the GROUP BY clause or be used in an aggregate function | P 62
+ready I
+> 32 SELECT count(b) FROM test_missing_target GROUP BY b/2 ORDER BY b/2
+columns count:20:8:-1:0
+row 1
+row 5
+row 4
+done SELECT 3
+ready I
+> 33 SELECT lower(test_missing_target.c), count(c)
+columns lower:25:-1:-1:0 count:20:8:-1:0
+row abab | 2
+row bbbb | 3
+row cccc | 4
+row xxxx | 1
+done SELECT 4
+ready I
+> 34 SELECT a FROM test_missing_target ORDER BY upper(d)
+columns a:23:4:-1:0
+row 0
+row 1
+row 2
+row 3
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 10
+ready I
+> 35 SELECT count(b) FROM test_missing_target
+columns count:20:8:-1:0
+row 7
+row 3
+done SELECT 2
+ready I
+> 36 SELECT count(x.a) FROM test_missing_target x, test_missing_target y
+error | S ERROR | C 42702 | M column reference "b" is ambiguous | P 109
+ready I
+> 37 SELECT x.b/2, count(x.b) FROM test_missing_target x, test_missing_target y
+columns ?column?:23:4:-1:0 count:20:8:-1:0
+row 0 | 1
+row 1 | 5
+row 2 | 4
+done SELECT 3
+ready I
+> 38 SELECT count(b) FROM test_missing_target x, test_missing_target y
+error | S ERROR | C 42702 | M column reference "b" is ambiguous | P 14
+ready I
+> 39 CREATE TABLE test_missing_target3 AS
+done SELECT 3
+ready I
+> 40 SELECT * FROM test_missing_target3
+columns count:20:8:-1:0
+row 1
+row 4
+row 5
+done SELECT 3
+ready I
+> 41 DROP TABLE test_missing_target
+done DROP TABLE
+ready I
+> 42 DROP TABLE test_missing_target2
+done DROP TABLE
+ready I
+> 43 DROP TABLE test_missing_target3
+done DROP TABLE
+ready I

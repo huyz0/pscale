@@ -1,0 +1,75 @@
+//! A gateway over a store in memory, behind the wire's listener. No test uses all of it.
+#![allow(dead_code)]
+
+#[path = "../../../store/tests/common/mod.rs"]
+pub mod common;
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use pscale_gateway::{Gateway, Settings};
+use pscale_sim::{Clock, SimTime};
+use pscale_store::Store;
+use pscale_wire::Server;
+use pscale_wire::scram::Verifier;
+
+/// 2024-02-01 12:00:00 and the time since the start.
+struct Since(Instant);
+
+impl Clock for Since {
+    fn now(&self) -> SimTime {
+        SimTime::from_nanos(1_706_788_800_000_000_000) + self.0.elapsed()
+    }
+}
+
+/// A server that runs until dropped, with an empty database `o`.
+pub struct Running {
+    pub addr: String,
+    stop: Arc<AtomicBool>,
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+pub fn start(settings: Settings) -> Running {
+    start_on(common::open(&common::Disk::default()), settings)
+}
+
+pub fn start_on(store: Store, settings: Settings) -> Running {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    listener.set_nonblocking(true).unwrap();
+    let stop = Arc::<AtomicBool>::default();
+    let stopped = Arc::clone(&stop);
+    std::thread::spawn(move || {
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(4)
+            .thread_stack_size(64 << 20)
+            .enable_all()
+            .build()
+            .unwrap();
+        let start = Instant::now();
+        rt.block_on(async {
+            let verifier = Verifier::from_password("secret", b"0123456789abcdef", 4096);
+            let users = BTreeMap::from([("postgres".to_string(), verifier)]);
+            let g = Gateway::open(store.clone(), Since(start), users, [7; 32], settings);
+            let g = g.await.unwrap();
+            g.ensure_database("o").await.unwrap();
+            let deadlines = g.deadlines();
+            let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+            tokio::spawn(Server::new(g).run(listener));
+            while !stopped.load(Ordering::Relaxed) {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+                deadlines.tick(start.elapsed());
+                store.tick().unwrap();
+            }
+        });
+        rt.shutdown_background();
+    });
+    Running { addr, stop }
+}

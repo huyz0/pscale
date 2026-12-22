@@ -97,6 +97,24 @@ fn same(a: &Datum, b: &Datum) -> bool {
     }
 }
 
+#[test]
+fn a_constant_over_no_rows_is_not_computed() {
+    let batch = Batch {
+        columns: vec![Column::from_datums(SqlType::INT8, &[Datum::Int8(1)]).unwrap()],
+        ..Batch::empty()
+    };
+    let overflow = Expr::Unary {
+        op: UnaryOp::Neg,
+        arg: Box::new(Expr::Literal {
+            value: Datum::Int8(i64::MIN),
+            ty: SqlType::INT8,
+        }),
+    };
+    let env = Env::default();
+    assert!(eval(&overflow, &batch, Sel::Some(&[]), &env).is_ok());
+    assert!(eval(&overflow, &batch, Sel::Some(&[0]), &env).is_err());
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(400))]
     #[test]

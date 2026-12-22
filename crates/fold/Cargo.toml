@@ -1,19 +1,24 @@
 [package]
 name = "pscale-fold"
 version = "0.1.0"
-description = "Log consumers' storage work: compaction of a bucket's SSTs (fold records and GC scheduling join later)"
+description = "Log consumers' storage work: folds of a bucket's memory, compaction of its SSTs, and their clean-up"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+bytes = "1.11"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+pscale-blob = { path = "../blob" }
+pscale-bucket = { path = "../bucket" }
+pscale-cache = { path = "../cache" }
+pscale-clock = { path = "../clock" }
 pscale-crypto = { path = "../crypto" }
 pscale-sst = { path = "../sst" }
 
 [dev-dependencies]
 pscale-crypto = { path = "../crypto", features = ["sim"] }
-bytes = "1.11"
 criterion = { version = "0.7", default-features = false }
 pollster = "0.4"
 pscale-sim = { path = "../sim" }

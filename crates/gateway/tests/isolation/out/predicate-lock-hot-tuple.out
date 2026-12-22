@@ -1,0 +1,39 @@
+permutation b1 b2 r1 r2 w1 w2 c1 c2
+step b1: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer b1
+  done BEGIN
+  ready T
+step b2: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer b2
+  done BEGIN
+  ready T
+step r1: SELECT * FROM test WHERE i IN (5, 7)
+answer r1
+  columns i:23:4:-1:0 t:25:-1:-1:0
+  row 5 | apple
+  row 7 | pear_hot_updated
+  done SELECT 2
+  ready T
+step r2: SELECT * FROM test WHERE i IN (5, 7)
+answer r2
+  columns i:23:4:-1:0 t:25:-1:-1:0
+  row 5 | apple
+  row 7 | pear_hot_updated
+  done SELECT 2
+  ready T
+step w1: UPDATE test SET t = 'pear_xact1' WHERE i = 7
+answer w1
+  done UPDATE 1
+  ready T
+step w2: UPDATE test SET t = 'apple_xact2' WHERE i = 5
+answer w2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I

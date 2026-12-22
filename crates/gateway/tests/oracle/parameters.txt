@@ -1,0 +1,123 @@
+# Parameters in binary, each back in text and in binary.
+\parse num [1700] select $1 as n
+\bind - num [x'0000000000000000']
+\execute - 0
+\bind - num [x'0000000000000002'] [1]
+\execute - 0
+\bind - num [x'00010000000000000001'] [1]
+\execute - 0
+\bind - num [x'0003000140000003000109291a7c'] [1]
+\execute - 0
+\bind - num [x'0003000100000006000109291a7c']
+\execute - 0
+\bind - num [x'0003000100000006000109291a7c'] [1]
+\execute - 0
+\bind - num [x'0001ffff0000000404d2']
+\execute - 0
+\bind - num [x'0001fffe0000000804d2'] [1]
+\execute - 0
+\bind - num [x'0001fffe0000000204d2']
+\execute - 0
+\bind - num [x'000100030000000004d2']
+\execute - 0
+\bind - num [x'000100030000000004d2'] [1]
+\execute - 0
+\bind - num [x'00030000000000020001000204d2']
+\execute - 0
+\bind - num [x'00000000c0000000']
+\execute - 0
+\bind - num [x'00000000c0000000'] [1]
+\execute - 0
+\bind - num [x'00000000d0000000']
+\execute - 0
+\bind - num [x'00000000d0000020'] [1]
+\execute - 0
+\bind - num [x'00000000f0000000']
+\execute - 0
+\bind - num [x'00000000f0000020'] [1]
+\execute - 0
+\sync
+\bind - num [x'0001000000010000000a']
+\sync
+\bind - num [x'0001000000004000000a']
+\sync
+\bind - num [x'00010000000000002710']
+\sync
+\bind - num [x'00020000000000000001']
+\sync
+\bind - num [x'0001000000000000000100']
+\sync
+\bind - num [x'000100000000']
+\sync
+\bind - num [x'']
+\sync
+\bind - num ['']
+\sync
+\bind - num ['12a']
+\sync
+\parse b [16] select $1 as b
+\bind - b [x'00'] [1]
+\execute - 0
+\bind - b [x'02'] [1]
+\execute - 0
+\bind - b ['on']
+\execute - 0
+\sync
+\bind - b [x'0001']
+\sync
+\bind - b [x'']
+\sync
+\parse dates [1082 1114] select $1 as d, $2 as t
+\bind - dates [x'00000000' x'0000000000000000']
+\execute - 0
+\bind - dates [x'ffda97a7' x'fd0f7ac4d4bb8000'] [1]
+\execute - 0
+\bind - dates [x'7fffffff' x'8000000000000000']
+\execute - 0
+\bind - dates [x'80000000' x'7fffffffffffffff'] [1]
+\execute - 0
+\sync
+\bind - dates [x'ffda97a6' null]
+\sync
+\bind - dates [x'7fda97a7' null]
+\sync
+\bind - dates [null x'8000000000000001']
+\sync
+\bind - dates [null x'7ffffffffffffffe']
+\sync
+\parse texts [25 1043] select $1 as t, $2 as v
+\bind - texts [x'' x'c3a9'] [1]
+\execute - 0
+\sync
+\bind - texts [x'61c3' null]
+\sync
+\bind - texts [x'e28228' null]
+\sync
+\bind - texts [x'f0908080' null] [1]
+\execute - 0
+\sync
+\bind - texts [null x'f09080']
+\sync
+\bind - texts [x'6100' null]
+\sync
+\bind - texts [x'80' null]
+\sync
+\parse wide [20 21 701] select $1 as l, $2 as s, $3 as f
+\bind - wide [x'8000000000000000' x'7fff' x'7ff0000000000000'] [1]
+\execute - 0
+\bind - wide [x'8000000000000000' x'7fff' x'7ff8000000000000']
+\execute - 0
+\sync
+\bind - wide [x'00' null null]
+\sync
+\bind - wide [null x'000000' null]
+\sync
+\bind - wide [null '40000' null]
+\sync
+\bind port wide [null null 'x']
+\sync
+# Types it cannot take.
+\parse js [114] select $1 is null as j
+\bind - js ['1']
+\execute - 0
+\sync

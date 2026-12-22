@@ -1,0 +1,102 @@
+permutation rwx1 c1 rwx2 c2
+step rwx1: UPDATE test SET t = 'apple' WHERE t = 'pear';
+answer rwx1
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step rwx2: UPDATE test SET t = 'pear' WHERE t = 'apple'
+answer rwx2
+  done UPDATE 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rwx1 rwx2 c1 c2
+step rwx1: UPDATE test SET t = 'apple' WHERE t = 'pear';
+answer rwx1
+  done UPDATE 1
+  ready T
+step rwx2: UPDATE test SET t = 'pear' WHERE t = 'apple'
+answer rwx2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation rwx1 rwx2 c2 c1
+step rwx1: UPDATE test SET t = 'apple' WHERE t = 'pear';
+answer rwx1
+  done UPDATE 1
+  ready T
+step rwx2: UPDATE test SET t = 'pear' WHERE t = 'apple'
+answer rwx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation rwx2 rwx1 c1 c2
+step rwx2: UPDATE test SET t = 'pear' WHERE t = 'apple'
+answer rwx2
+  done UPDATE 1
+  ready T
+step rwx1: UPDATE test SET t = 'apple' WHERE t = 'pear';
+answer rwx1
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation rwx2 rwx1 c2 c1
+step rwx2: UPDATE test SET t = 'pear' WHERE t = 'apple'
+answer rwx2
+  done UPDATE 1
+  ready T
+step rwx1: UPDATE test SET t = 'apple' WHERE t = 'pear';
+answer rwx1
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation rwx2 c2 rwx1 c1
+step rwx2: UPDATE test SET t = 'pear' WHERE t = 'apple'
+answer rwx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rwx1: UPDATE test SET t = 'apple' WHERE t = 'pear';
+answer rwx1
+  done UPDATE 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I

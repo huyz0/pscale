@@ -1509,9 +1509,17 @@ dependencies = [
 name = "pscale-bucket"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "criterion 0.8.2",
+ "futures-util",
+ "pollster",
  "proptest",
+ "pscale-blob",
+ "pscale-cache",
  "pscale-clock",
+ "pscale-crypto",
+ "pscale-sim",
+ "pscale-sst",
  "stats_alloc",
 ]
 
@@ -1529,6 +1537,24 @@ dependencies = [
  "memmap2",
  "pscale-blob",
  "tempfile",
+]
+
+[[package]]
+name = "pscale-catalog"
+version = "0.1.0"
+dependencies = [
+ "criterion 0.8.2",
+ "proptest",
+ "pscale-crypto",
+ "pscale-exec",
+ "pscale-sim",
+ "pscale-sql",
+ "pscale-store",
+ "pscale-txlog",
+ "pscale-txn",
+ "serde_json",
+ "stats_alloc",
+ "tokio",
 ]
 
 [[package]]
@@ -1565,11 +1591,32 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "criterion 0.7.0",
+ "futures-util",
  "pollster",
  "proptest",
+ "pscale-blob",
+ "pscale-bucket",
+ "pscale-cache",
+ "pscale-clock",
  "pscale-crypto",
  "pscale-sim",
  "pscale-sst",
+]
+
+[[package]]
+name = "pscale-gateway"
+version = "0.1.0"
+dependencies = [
+ "pscale-catalog",
+ "pscale-crypto",
+ "pscale-exec",
+ "pscale-sim",
+ "pscale-sql",
+ "pscale-store",
+ "pscale-txlog",
+ "pscale-txn",
+ "pscale-wire",
+ "tokio",
 ]
 
 [[package]]
@@ -1585,6 +1632,23 @@ dependencies = [
  "pscale-sim",
  "stats_alloc",
  "tempfile",
+]
+
+[[package]]
+name = "pscale-node"
+version = "0.1.0"
+dependencies = [
+ "pscale-catalog",
+ "pscale-crypto",
+ "pscale-gateway",
+ "pscale-logstore",
+ "pscale-sim",
+ "pscale-sql",
+ "pscale-store",
+ "pscale-txlog",
+ "pscale-wire",
+ "tikv-jemallocator",
+ "tokio",
 ]
 
 [[package]]

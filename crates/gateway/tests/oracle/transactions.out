@@ -1,0 +1,517 @@
+> create table t (a int primary key, b text)
+done CREATE TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> begin
+notice | S WARNING | C 25001 | M there is already a transaction in progress
+done BEGIN
+ready T
+> insert into t values (1,'x')
+done INSERT 0 1
+ready T
+> savepoint s1
+done SAVEPOINT
+ready T
+> insert into t values (2,'y')
+done INSERT 0 1
+ready T
+> savepoint s1
+done SAVEPOINT
+ready T
+> insert into t values (2,'z')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (a)=(2) already exists. | s public | t t | n t_pkey
+ready E
+> select 1
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> rollback to s1
+done ROLLBACK
+ready T
+> select * from t order by a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | x
+row 2 | y
+done SELECT 2
+ready T
+> release s1
+done RELEASE
+ready T
+> rollback to s1
+done ROLLBACK
+ready T
+> select * from t order by a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | x
+done SELECT 1
+ready T
+> rollback to nope
+error | S ERROR | C 3B001 | M savepoint "nope" does not exist
+ready E
+> commit
+done ROLLBACK
+ready I
+> select * from t
+columns a:23:4:-1:0 b:25:-1:-1:0
+done SELECT 0
+ready I
+> commit
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done COMMIT
+ready I
+> rollback
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done ROLLBACK
+ready I
+> savepoint x
+error | S ERROR | C 25P01 | M SAVEPOINT can only be used in transaction blocks
+ready I
+> release x
+error | S ERROR | C 25P01 | M RELEASE SAVEPOINT can only be used in transaction blocks
+ready I
+> rollback to x
+error | S ERROR | C 25P01 | M ROLLBACK TO SAVEPOINT can only be used in transaction blocks
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> show transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row serializable
+done SHOW
+ready T
+> set transaction isolation level read committed
+done SET
+ready T
+> show transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row read committed
+done SHOW
+ready T
+> select 1
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> set transaction isolation level serializable
+error | S ERROR | C 25001 | M SET TRANSACTION ISOLATION LEVEL must be called before any query
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint a
+done SAVEPOINT
+ready T
+> set transaction isolation level serializable
+error | S ERROR | C 25001 | M SET TRANSACTION ISOLATION LEVEL must not be called in a subtransaction
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin read only
+done BEGIN
+ready T
+> insert into t values (5,'q')
+error | S ERROR | C 25006 | M cannot execute INSERT in a read-only transaction
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin read only
+done BEGIN
+ready T
+> savepoint a
+done SAVEPOINT
+ready T
+> set transaction read write
+error | S ERROR | C 25001 | M cannot set transaction read-write mode inside a read-only transaction
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin read only
+done BEGIN
+ready T
+> select 1
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> set transaction read write
+error | S ERROR | C 25001 | M transaction read-write mode must be set before any query
+ready E
+> rollback
+done ROLLBACK
+ready I
+> start transaction isolation level repeatable read, read only, deferrable
+done START TRANSACTION
+ready T
+> show transaction_read_only
+columns transaction_read_only:25:-1:-1:0
+row on
+done SHOW
+ready T
+> show transaction_deferrable
+columns transaction_deferrable:25:-1:-1:0
+row on
+done SHOW
+ready T
+> commit and chain
+done COMMIT
+ready T
+> show transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row repeatable read
+done SHOW
+ready T
+> rollback and chain
+done ROLLBACK
+ready T
+> show transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row repeatable read
+done SHOW
+ready T
+> create table nope (a int)
+error | S ERROR | C 25006 | M cannot execute CREATE TABLE in a read-only transaction
+ready E
+> commit
+done ROLLBACK
+ready I
+> commit and chain
+error | S ERROR | C 25P01 | M COMMIT AND CHAIN can only be used in transaction blocks
+ready I
+> rollback and chain
+error | S ERROR | C 25P01 | M ROLLBACK AND CHAIN can only be used in transaction blocks
+ready I
+> set transaction isolation level serializable
+notice | S WARNING | C 25P01 | M SET TRANSACTION can only be used in transaction blocks
+done SET
+ready I
+> set local work_mem='1MB'
+notice | S WARNING | C 25P01 | M SET LOCAL can only be used in transaction blocks
+done SET
+ready I
+> show work_mem
+columns work_mem:25:-1:-1:0
+row 4MB
+done SHOW
+ready I
+> begin
+done BEGIN
+ready T
+> set local work_mem='1MB'
+done SET
+ready T
+> show work_mem
+columns work_mem:25:-1:-1:0
+row 1MB
+done SHOW
+ready T
+> savepoint a
+done SAVEPOINT
+ready T
+> set work_mem='2MB'
+done SET
+ready T
+> show work_mem
+columns work_mem:25:-1:-1:0
+row 2MB
+done SHOW
+ready T
+> rollback to a
+done ROLLBACK
+ready T
+> show work_mem
+columns work_mem:25:-1:-1:0
+row 1MB
+done SHOW
+ready T
+> commit
+done COMMIT
+ready I
+> show work_mem
+columns work_mem:25:-1:-1:0
+row 4MB
+done SHOW
+ready I
+> begin
+done BEGIN
+ready T
+> set work_mem='3MB'
+done SET
+ready T
+> rollback
+done ROLLBACK
+ready I
+> show work_mem
+columns work_mem:25:-1:-1:0
+row 4MB
+done SHOW
+ready I
+> begin
+done BEGIN
+ready T
+> set work_mem='3MB'
+done SET
+ready T
+> set local work_mem='5MB'
+done SET
+ready T
+> show work_mem
+columns work_mem:25:-1:-1:0
+row 5MB
+done SHOW
+ready T
+> commit
+done COMMIT
+ready I
+> show work_mem
+columns work_mem:25:-1:-1:0
+row 3MB
+done SHOW
+ready I
+> select 1;  select 2;  select 3
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+columns ?column?:23:4:-1:0
+row 2
+done SELECT 1
+columns ?column?:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> insert into t values (10,'a');  select 1/0;  insert into t values(11,'b')
+done INSERT 0 1
+error | S ERROR | C 22012 | M division by zero
+ready I
+> select * from t
+columns a:23:4:-1:0 b:25:-1:-1:0
+done SELECT 0
+ready I
+> insert into t values (10,'a');  begin;  insert into t values(11,'b')
+done INSERT 0 1
+done BEGIN
+done INSERT 0 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select * from t
+columns a:23:4:-1:0 b:25:-1:-1:0
+done SELECT 0
+ready I
+> insert into t values (10,'a');  commit;  insert into t values(11,'b');  select 1/0
+done INSERT 0 1
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done COMMIT
+done INSERT 0 1
+error | S ERROR | C 22012 | M division by zero
+ready I
+> select * from t
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 10 | a
+done SELECT 1
+ready I
+> savepoint q;  select 1
+error | S ERROR | C 25P01 | M SAVEPOINT can only be used in transaction blocks
+ready I
+> begin;  select 1/0;  select 2
+done BEGIN
+error | S ERROR | C 22012 | M division by zero
+ready E
+> select 1
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> end
+done ROLLBACK
+ready I
+> abort
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done ROLLBACK
+ready I
+> create database foo;  select 1
+error | S ERROR | C 25001 | M CREATE DATABASE cannot run inside a transaction block
+ready I
+> begin
+done BEGIN
+ready T
+> create database foo
+error | S ERROR | C 25001 | M CREATE DATABASE cannot run inside a transaction block
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> discard all
+error | S ERROR | C 25001 | M DISCARD ALL cannot run inside a transaction block
+ready E
+> rollback
+done ROLLBACK
+ready I
+> discard all
+done DISCARD ALL
+ready I
+> set session characteristics as transaction isolation level serializable, read only
+done SET
+parameter default_transaction_read_only=on
+ready I
+> show default_transaction_isolation
+columns default_transaction_isolation:25:-1:-1:0
+row serializable
+done SHOW
+ready I
+> show transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row serializable
+done SHOW
+ready I
+> show default_transaction_read_only
+columns default_transaction_read_only:25:-1:-1:0
+row on
+done SHOW
+ready I
+> insert into t values (77,'')
+error | S ERROR | C 25006 | M cannot execute INSERT in a read-only transaction
+ready I
+> set session characteristics as transaction read write
+done SET
+parameter default_transaction_read_only=off
+ready I
+> reset all
+done RESET
+ready I
+> prepare transaction 'x'
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> drop table t
+done DROP TABLE
+ready T
+> select * from t
+error | S ERROR | C 42P01 | M relation "t" does not exist | P 15
+ready E
+> rollback
+done ROLLBACK
+ready I
+> select * from t
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 10 | a
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> create table tt(a int)
+done CREATE TABLE
+ready T
+> insert into tt values (1)
+done INSERT 0 1
+ready T
+> savepoint a
+done SAVEPOINT
+ready T
+> create index tti on tt(a)
+done CREATE INDEX
+ready T
+> drop table t
+done DROP TABLE
+ready T
+> rollback to a
+done ROLLBACK
+ready T
+> select * from t
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 10 | a
+done SELECT 1
+ready T
+> select * from tt
+columns a:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> select * from tt
+columns a:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select 1 as "A b", null, true, 1.5::float8, -0.0::float8, 'x'::varchar(3), 1e10::numeric
+columns A b:23:4:-1:0 ?column?:25:-1:-1:0 ?column?:16:1:-1:0 float8:701:8:-1:0 ?column?:701:8:-1:0 varchar:1043:-1:7:0 numeric:1700:-1:-1:0
+row 1 | null | t | 1.5 | -0 | x | 10000000000
+done SELECT 1
+ready I
+> select
+columns
+row 
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint a
+done SAVEPOINT
+ready T
+> set transaction read only
+done SET
+ready T
+> select * from t
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 10 | a
+done SELECT 1
+ready T
+> insert into t values (90,'x')
+error | S ERROR | C 25006 | M cannot execute INSERT in a read-only transaction
+ready E
+> rollback to a
+done ROLLBACK
+ready T
+> set transaction read only
+done SET
+ready T
+> select * from t
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 10 | a
+done SELECT 1
+ready T
+> release a
+done RELEASE
+ready T
+> insert into t values (90,'x')
+done INSERT 0 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin read only
+done BEGIN
+ready T
+> savepoint a
+done SAVEPOINT
+ready T
+> select * from t
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 10 | a
+done SELECT 1
+ready T
+> release a
+done RELEASE
+ready T
+> insert into t values (90,'x')
+error | S ERROR | C 25006 | M cannot execute INSERT in a read-only transaction
+ready E
+> rollback
+done ROLLBACK
+ready I

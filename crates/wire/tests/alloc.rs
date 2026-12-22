@@ -23,6 +23,18 @@ fn turn() -> MutexGuard<'static, ()> {
     TURN.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// The allocations and reallocations of the quietest of three calls of `f`: the test runner's own
+/// thread may allocate during one, and what `f` itself allocates is in all of them.
+fn fewest(mut f: impl FnMut()) -> (usize, usize) {
+    let counted = (0..3).map(|_| {
+        let region = Region::new(GLOBAL);
+        f();
+        let stats = region.change();
+        (stats.allocations, stats.reallocations)
+    });
+    counted.min().expect("three calls")
+}
+
 #[test]
 fn encoding_a_batch_allocates_nothing_once_warm() {
     let _turn = turn();
@@ -36,16 +48,13 @@ fn encoding_a_batch_allocates_nothing_once_warm() {
     for formats in [[Format::Text; 4], [Format::Binary; 4]] {
         let mut out = Vec::new();
         encode(&mut out, &batch, &formats);
-        out.clear();
-        let region = Region::new(GLOBAL);
-        let n = encode(&mut out, &batch, &formats);
-        let stats = region.change();
+        let mut n = 0;
+        let counted = fewest(|| {
+            out.clear();
+            n = encode(&mut out, &batch, &formats);
+        });
         assert_eq!(n, table_rows());
-        assert_eq!(
-            (stats.allocations, stats.reallocations),
-            (0, 0),
-            "{formats:?}"
-        );
+        assert_eq!(counted, (0, 0), "{formats:?}");
     }
 }
 
@@ -85,13 +94,11 @@ fn a_prepared_round_trip_allocates_nothing() {
     };
     run(&mut io);
     run(&mut io);
-    let region = Region::new(GLOBAL);
-    run(&mut io);
-    let stats = region.change();
+    let counted = fewest(|| run(&mut io));
     let tags: Vec<u8> = messages(&io).iter().map(|m| m.0).collect();
     assert_eq!(tags, b"2TDCZ");
     assert_eq!(messages(&io)[2].1, b"\0\x01\0\0\0\x04\0\0\0\x01");
-    assert_eq!((stats.allocations, stats.reallocations), (0, 0));
+    assert_eq!(counted, (0, 0));
 }
 
 /// Two `Bind` + `Execute` of the unnamed portal before one `Sync`: the second
@@ -118,10 +125,8 @@ fn a_pipelined_rebind_allocates_nothing() {
     };
     run(&mut io);
     run(&mut io);
-    let region = Region::new(GLOBAL);
-    run(&mut io);
-    let stats = region.change();
+    let counted = fewest(|| run(&mut io));
     let tags: Vec<u8> = messages(&io).iter().map(|m| m.0).collect();
     assert_eq!(tags, b"2DC2DCZ");
-    assert_eq!((stats.allocations, stats.reallocations), (0, 0));
+    assert_eq!(counted, (0, 0));
 }

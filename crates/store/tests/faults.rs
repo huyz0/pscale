@@ -16,7 +16,7 @@ use pscale_txn::TxnError;
 fn commit(s: &Store, k: &str, bytes: usize) -> Commit {
     let t = begin(s, ReadCommitted);
     t.write(&key(k), Some(&vec![b'v'; bytes])).unwrap();
-    Box::pin(t.commit())
+    Box::pin(async move { t.commit().await })
 }
 
 /// Awaits `f`, which must end.

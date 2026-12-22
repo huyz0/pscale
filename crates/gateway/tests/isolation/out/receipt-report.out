@@ -1,0 +1,7156 @@
+permutation rxwy1 c1 wx2 c2 rx3 ry3 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-23
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  row 3 | 2008-12-22 | 4.00
+  done SELECT 3
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 c1 wx2 rx3 c2 ry3 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  row 3 | 2008-12-22 | 4.00
+  done SELECT 3
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 c1 wx2 rx3 ry3 c2 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  row 3 | 2008-12-22 | 4.00
+  done SELECT 3
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 c1 wx2 rx3 ry3 c3 c2
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  row 3 | 2008-12-22 | 4.00
+  done SELECT 3
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rxwy1 c1 rx3 wx2 c2 ry3 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  row 3 | 2008-12-22 | 4.00
+  done SELECT 3
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 c1 rx3 wx2 ry3 c2 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  row 3 | 2008-12-22 | 4.00
+  done SELECT 3
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 c1 rx3 wx2 ry3 c3 c2
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  row 3 | 2008-12-22 | 4.00
+  done SELECT 3
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rxwy1 c1 rx3 ry3 wx2 c2 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  row 3 | 2008-12-22 | 4.00
+  done SELECT 3
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 c1 rx3 ry3 wx2 c3 c2
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  row 3 | 2008-12-22 | 4.00
+  done SELECT 3
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rxwy1 c1 rx3 ry3 c3 wx2 c2
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  row 3 | 2008-12-22 | 4.00
+  done SELECT 3
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rxwy1 wx2 c1 c2 rx3 ry3 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-23
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  row 3 | 2008-12-22 | 4.00
+  done SELECT 3
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 wx2 c1 rx3 c2 ry3 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  row 3 | 2008-12-22 | 4.00
+  done SELECT 3
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 wx2 c1 rx3 ry3 c2 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  row 3 | 2008-12-22 | 4.00
+  done SELECT 3
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 wx2 c1 rx3 ry3 c3 c2
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  row 3 | 2008-12-22 | 4.00
+  done SELECT 3
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rxwy1 wx2 c2 c1 rx3 ry3 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-23
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  row 3 | 2008-12-22 | 4.00
+  done SELECT 3
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 wx2 c2 rx3 c1 ry3 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-23
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready E
+step c3: COMMIT;
+answer c3
+  done ROLLBACK
+  ready I
+permutation rxwy1 wx2 c2 rx3 ry3 c1 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-23
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 wx2 c2 rx3 ry3 c3 c1
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-23
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation rxwy1 wx2 rx3 c1 c2 ry3 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 wx2 rx3 c1 ry3 c2 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 wx2 rx3 c1 ry3 c3 c2
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rxwy1 wx2 rx3 c2 c1 ry3 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 wx2 rx3 c2 ry3 c1 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 wx2 rx3 c2 ry3 c3 c1
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rxwy1 wx2 rx3 ry3 c1 c2 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 wx2 rx3 ry3 c1 c3 c2
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rxwy1 wx2 rx3 ry3 c2 c1 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 wx2 rx3 ry3 c2 c3 c1
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rxwy1 wx2 rx3 ry3 c3 c1 c2
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rxwy1 wx2 rx3 ry3 c3 c2 c1
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 c1 wx2 c2 ry3 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 c1 wx2 ry3 c2 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 c1 wx2 ry3 c3 c2
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 c1 ry3 wx2 c2 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 c1 ry3 wx2 c3 c2
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 c1 ry3 c3 wx2 c2
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 wx2 c1 c2 ry3 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 wx2 c1 ry3 c2 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 wx2 c1 ry3 c3 c2
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 wx2 c2 c1 ry3 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 wx2 c2 ry3 c1 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 wx2 c2 ry3 c3 c1
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 wx2 ry3 c1 c2 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 wx2 ry3 c1 c3 c2
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 wx2 ry3 c2 c1 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 wx2 ry3 c2 c3 c1
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 wx2 ry3 c3 c1 c2
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 wx2 ry3 c3 c2 c1
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 ry3 c1 wx2 c2 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 ry3 c1 wx2 c3 c2
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 ry3 c1 c3 wx2 c2
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 ry3 wx2 c1 c2 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 ry3 wx2 c1 c3 c2
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 ry3 wx2 c2 c1 c3
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 ry3 wx2 c2 c3 c1
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 ry3 wx2 c3 c1 c2
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 ry3 wx2 c3 c2 c1
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 ry3 c3 c1 wx2 c2
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 ry3 c3 wx2 c1 c2
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rxwy1 rx3 ry3 c3 wx2 c2 c1
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation wx2 rxwy1 c1 c2 rx3 ry3 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-23
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  row 3 | 2008-12-22 | 4.00
+  done SELECT 3
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 rxwy1 c1 rx3 c2 ry3 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  row 3 | 2008-12-22 | 4.00
+  done SELECT 3
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 rxwy1 c1 rx3 ry3 c2 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  row 3 | 2008-12-22 | 4.00
+  done SELECT 3
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 rxwy1 c1 rx3 ry3 c3 c2
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  row 3 | 2008-12-22 | 4.00
+  done SELECT 3
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation wx2 rxwy1 c2 c1 rx3 ry3 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-23
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  row 3 | 2008-12-22 | 4.00
+  done SELECT 3
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 rxwy1 c2 rx3 c1 ry3 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-23
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready E
+step c3: COMMIT;
+answer c3
+  done ROLLBACK
+  ready I
+permutation wx2 rxwy1 c2 rx3 ry3 c1 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-23
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 rxwy1 c2 rx3 ry3 c3 c1
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-23
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation wx2 rxwy1 rx3 c1 c2 ry3 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 rxwy1 rx3 c1 ry3 c2 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 rxwy1 rx3 c1 ry3 c3 c2
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation wx2 rxwy1 rx3 c2 c1 ry3 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 rxwy1 rx3 c2 ry3 c1 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 rxwy1 rx3 c2 ry3 c3 c1
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation wx2 rxwy1 rx3 ry3 c1 c2 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 rxwy1 rx3 ry3 c1 c3 c2
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation wx2 rxwy1 rx3 ry3 c2 c1 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 rxwy1 rx3 ry3 c2 c3 c1
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation wx2 rxwy1 rx3 ry3 c3 c1 c2
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation wx2 rxwy1 rx3 ry3 c3 c2 c1
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation wx2 c2 rxwy1 c1 rx3 ry3 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-23
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 c2 rxwy1 rx3 c1 ry3 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-23
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 c2 rxwy1 rx3 ry3 c1 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-23
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 c2 rxwy1 rx3 ry3 c3 c1
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-23
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation wx2 c2 rx3 rxwy1 c1 ry3 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-23
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 c2 rx3 rxwy1 ry3 c1 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-23
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 c2 rx3 rxwy1 ry3 c3 c1
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-23
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation wx2 c2 rx3 ry3 rxwy1 c1 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-23
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 c2 rx3 ry3 rxwy1 c3 c1
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-23
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation wx2 c2 rx3 ry3 c3 rxwy1 c1
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-23
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation wx2 rx3 rxwy1 c1 c2 ry3 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 rx3 rxwy1 c1 ry3 c2 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 rx3 rxwy1 c1 ry3 c3 c2
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation wx2 rx3 rxwy1 c2 c1 ry3 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 rx3 rxwy1 c2 ry3 c1 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 rx3 rxwy1 c2 ry3 c3 c1
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation wx2 rx3 rxwy1 ry3 c1 c2 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 rx3 rxwy1 ry3 c1 c3 c2
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation wx2 rx3 rxwy1 ry3 c2 c1 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 rx3 rxwy1 ry3 c2 c3 c1
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation wx2 rx3 rxwy1 ry3 c3 c1 c2
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation wx2 rx3 rxwy1 ry3 c3 c2 c1
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation wx2 rx3 c2 rxwy1 c1 ry3 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 rx3 c2 rxwy1 ry3 c1 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 rx3 c2 rxwy1 ry3 c3 c1
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation wx2 rx3 c2 ry3 rxwy1 c1 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 rx3 c2 ry3 rxwy1 c3 c1
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation wx2 rx3 c2 ry3 c3 rxwy1 c1
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation wx2 rx3 ry3 rxwy1 c1 c2 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 rx3 ry3 rxwy1 c1 c3 c2
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation wx2 rx3 ry3 rxwy1 c2 c1 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 rx3 ry3 rxwy1 c2 c3 c1
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation wx2 rx3 ry3 rxwy1 c3 c1 c2
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation wx2 rx3 ry3 rxwy1 c3 c2 c1
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation wx2 rx3 ry3 c2 rxwy1 c1 c3
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation wx2 rx3 ry3 c2 rxwy1 c3 c1
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation wx2 rx3 ry3 c2 c3 rxwy1 c1
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation wx2 rx3 ry3 c3 rxwy1 c1 c2
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation wx2 rx3 ry3 c3 rxwy1 c2 c1
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation wx2 rx3 ry3 c3 c2 rxwy1 c1
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 c1 wx2 c2 ry3 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 c1 wx2 ry3 c2 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 c1 wx2 ry3 c3 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 c1 ry3 wx2 c2 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 c1 ry3 wx2 c3 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 c1 ry3 c3 wx2 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 wx2 c1 c2 ry3 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 wx2 c1 ry3 c2 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 wx2 c1 ry3 c3 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 wx2 c2 c1 ry3 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 wx2 c2 ry3 c1 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 wx2 c2 ry3 c3 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 wx2 ry3 c1 c2 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 wx2 ry3 c1 c3 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 wx2 ry3 c2 c1 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 wx2 ry3 c2 c3 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 wx2 ry3 c3 c1 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 wx2 ry3 c3 c2 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 ry3 c1 wx2 c2 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 ry3 c1 wx2 c3 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 ry3 c1 c3 wx2 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 ry3 wx2 c1 c2 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 ry3 wx2 c1 c3 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 ry3 wx2 c2 c1 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 ry3 wx2 c2 c3 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 ry3 wx2 c3 c1 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 ry3 wx2 c3 c2 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 ry3 c3 c1 wx2 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 ry3 c3 wx2 c1 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 rxwy1 ry3 c3 wx2 c2 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 wx2 rxwy1 c1 c2 ry3 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 wx2 rxwy1 c1 ry3 c2 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 wx2 rxwy1 c1 ry3 c3 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 wx2 rxwy1 c2 c1 ry3 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 wx2 rxwy1 c2 ry3 c1 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 wx2 rxwy1 c2 ry3 c3 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 wx2 rxwy1 ry3 c1 c2 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 wx2 rxwy1 ry3 c1 c3 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 wx2 rxwy1 ry3 c2 c1 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 wx2 rxwy1 ry3 c2 c3 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 wx2 rxwy1 ry3 c3 c1 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 wx2 rxwy1 ry3 c3 c2 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 wx2 c2 rxwy1 c1 ry3 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 wx2 c2 rxwy1 ry3 c1 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 wx2 c2 rxwy1 ry3 c3 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 wx2 c2 ry3 rxwy1 c1 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 wx2 c2 ry3 rxwy1 c3 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 wx2 c2 ry3 c3 rxwy1 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 wx2 ry3 rxwy1 c1 c2 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 wx2 ry3 rxwy1 c1 c3 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 wx2 ry3 rxwy1 c2 c1 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 wx2 ry3 rxwy1 c2 c3 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 wx2 ry3 rxwy1 c3 c1 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 wx2 ry3 rxwy1 c3 c2 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 wx2 ry3 c2 rxwy1 c1 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 wx2 ry3 c2 rxwy1 c3 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 wx2 ry3 c2 c3 rxwy1 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 wx2 ry3 c3 rxwy1 c1 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 wx2 ry3 c3 rxwy1 c2 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 wx2 ry3 c3 c2 rxwy1 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 ry3 rxwy1 c1 wx2 c2 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 ry3 rxwy1 c1 wx2 c3 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 ry3 rxwy1 c1 c3 wx2 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 ry3 rxwy1 wx2 c1 c2 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 ry3 rxwy1 wx2 c1 c3 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 ry3 rxwy1 wx2 c2 c1 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 ry3 rxwy1 wx2 c2 c3 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 ry3 rxwy1 wx2 c3 c1 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 ry3 rxwy1 wx2 c3 c2 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 ry3 rxwy1 c3 c1 wx2 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 ry3 rxwy1 c3 wx2 c1 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 ry3 rxwy1 c3 wx2 c2 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 ry3 wx2 rxwy1 c1 c2 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 ry3 wx2 rxwy1 c1 c3 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 ry3 wx2 rxwy1 c2 c1 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 ry3 wx2 rxwy1 c2 c3 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 ry3 wx2 rxwy1 c3 c1 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 ry3 wx2 rxwy1 c3 c2 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 ry3 wx2 c2 rxwy1 c1 c3
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+permutation rx3 ry3 wx2 c2 rxwy1 c3 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 ry3 wx2 c2 c3 rxwy1 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 ry3 wx2 c3 rxwy1 c1 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 ry3 wx2 c3 rxwy1 c2 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 ry3 wx2 c3 c2 rxwy1 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 ry3 c3 rxwy1 c1 wx2 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 ry3 c3 rxwy1 wx2 c1 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 ry3 c3 rxwy1 wx2 c2 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 ry3 c3 wx2 rxwy1 c1 c2
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx3 ry3 c3 wx2 rxwy1 c2 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation rx3 ry3 c3 wx2 c2 rxwy1 c1
+step rx3: SELECT * FROM ctl WHERE k = 'receipt';
+answer rx3
+  columns k:25:-1:-1:0 deposit_date:1082:4:-1:0
+  row receipt | 2008-12-22
+  done SELECT 1
+  ready T
+step ry3: SELECT * FROM receipt WHERE deposit_date = DATE '2008-12-22';
+answer ry3
+  columns receipt_no:23:4:-1:0 deposit_date:1082:4:-1:0 amount:1700:-1:851974:0
+  row 1 | 2008-12-22 | 1.00
+  row 2 | 2008-12-22 | 2.00
+  done SELECT 2
+  ready T
+step c3: COMMIT;
+answer c3
+  done COMMIT
+  ready I
+step wx2: UPDATE ctl SET deposit_date = DATE '2008-12-23' WHERE k = 'receipt';
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rxwy1: INSERT INTO receipt VALUES (3, (SELECT deposit_date FROM ctl WHERE k = 'receipt'), 4.00);
+answer rxwy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I

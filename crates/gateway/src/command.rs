@@ -1,0 +1,263 @@
+//! The commands that are not planned: transactions, settings and definitions (`utility.c`).
+
+use pscale_catalog::Notice;
+use pscale_exec::batch::{Batch, Column};
+use pscale_exec::types::{Datum, SqlType};
+use pscale_sql::types::TEXT;
+use pscale_sql::utility::{Level, Mode, SetValue, Utility};
+use pscale_wire::{Field, PgError, Severity};
+
+use crate::block::level_name;
+use crate::error::{Result, fail};
+use crate::guc::{Gucs, boolean, level};
+use crate::rows::field;
+use crate::run::{Rows, Tag};
+use crate::session::Session;
+
+/// The transaction's own modes, which `SHOW` and `SET` treat as settings.
+#[derive(Clone, Copy)]
+enum ModeName {
+    Isolation,
+    ReadOnly,
+    Deferrable,
+}
+
+fn mode_name(name: &str) -> Option<ModeName> {
+    Some(match &*name.to_ascii_lowercase() {
+        "transaction_isolation" => ModeName::Isolation,
+        "transaction_read_only" => ModeName::ReadOnly,
+        "transaction_deferrable" => ModeName::Deferrable,
+        _ => return None,
+    })
+}
+
+fn on_off(b: bool) -> &'static str {
+    if b { "on" } else { "off" }
+}
+
+/// The columns of what `SHOW` answers.
+pub(crate) fn fields(u: &Utility) -> Option<Vec<Field>> {
+    let Utility::Show(name) = u else { return None };
+    let names: &[&str] = &["name", "setting", "description"];
+    if name.eq_ignore_ascii_case("all") {
+        return Some(names.iter().map(|n| field(n, TEXT, -1)).collect());
+    }
+    let shown = match mode_name(name) {
+        Some(_) => name.to_ascii_lowercase(),
+        None => Gucs::canonical(name),
+    };
+    Some(vec![field(&shown, TEXT, -1)])
+}
+
+fn warn(message: &'static str) -> PgError {
+    PgError::new(Severity::Warning, *b"25P01", message)
+}
+
+impl Session {
+    /// Runs `u`: its rows and tag, after what it warns of.
+    pub(crate) async fn command(
+        &mut self,
+        u: &Utility,
+        notices: &mut Vec<PgError>,
+    ) -> Result<Rows> {
+        let mut tag = u.tag();
+        match u {
+            Utility::Begin { modes, .. } => notices.extend(self.block.begin(modes)?),
+            Utility::Commit { chain } | Utility::Rollback { chain } => {
+                let commit = matches!(u, Utility::Commit { .. });
+                let node = std::sync::Arc::clone(&self.node);
+                let end = self
+                    .block
+                    .end(commit, *chain, &mut self.gucs, || node.now());
+                let (committed, notice) = end.await?;
+                if !committed {
+                    tag = "ROLLBACK";
+                }
+                notices.extend(notice);
+            }
+            Utility::Savepoint(name) => {
+                let held =
+                    self.hold(512 + name.len() + self.gucs.bytes_since(self.block.saved()))?;
+                self.block.savepoint(name.clone(), &self.gucs, held)?;
+            }
+            Utility::Release(name) => self.block.release(name)?,
+            Utility::RollbackTo(name) => self.block.rollback_to(name, &mut self.gucs)?,
+            Utility::SetTransaction(modes) => {
+                self.needs_block("SET TRANSACTION", notices);
+                self.block.set_modes(modes)?;
+            }
+            Utility::SetCharacteristics(modes) => self.set_defaults(modes)?,
+            Utility::Set {
+                name,
+                values,
+                local,
+            } => {
+                if *local {
+                    self.needs_block("SET LOCAL", notices);
+                }
+                self.set(name, values, *local)?;
+            }
+            Utility::Reset(name) => self.set(name, &[], false)?,
+            Utility::ResetAll => self.gucs.reset_all(),
+            Utility::Show(name) => {
+                let rows = self.show(name)?;
+                return Ok(Rows::kept(rows, Tag::Plain(tag)));
+            }
+            Utility::DiscardAll => {
+                self.alone("DISCARD ALL")?;
+                self.gucs.reset_all();
+                self.dropped = true;
+            }
+            Utility::DeallocateAll => self.dropped = true,
+            Utility::Discard(_) => {}
+            Utility::CreateTable(c) => {
+                self.check_writable(tag)?;
+                let txn = self.define()?;
+                let d = self.gucs.get();
+                let reads = (d.date_style, Some(self.block.now()));
+                let path = &d.bind.search_path;
+                let made = self.db.data.create_table(&txn, c, path, reads);
+                let notice = self.stop.unless(made).await?;
+                self.block.catalog.changed();
+                self.tell(notice, notices);
+            }
+            Utility::CreateIndex(c) => {
+                self.check_writable(tag)?;
+                let txn = self.define()?;
+                let d = self.gucs.get();
+                let path = &d.bind.search_path;
+                let made = self.db.data.create_index(&txn, c, path, d.date_style);
+                let notice = self.stop.unless(made).await?;
+                self.block.catalog.changed();
+                self.tell(notice, notices);
+            }
+            Utility::DropTable(d) => {
+                self.check_writable(tag)?;
+                let txn = self.define()?;
+                let path = &self.gucs.get().bind.search_path;
+                let mut all = Vec::new();
+                let dropped = self.db.data.drop_table(&txn, d, path, &mut all);
+                let done = self.stop.unless(dropped).await;
+                self.tell(all, notices);
+                done?;
+                self.block.catalog.changed();
+            }
+            Utility::CreateDatabase(name) => {
+                self.alone("CREATE DATABASE")?;
+                self.check_writable(tag)?;
+                self.node.directory.create(name).await?;
+            }
+        }
+        Ok(Rows::kept(Batch::empty(), Tag::Plain(tag)))
+    }
+
+    /// The transaction of a definition, a statement of its own there.
+    fn define(&mut self) -> Result<std::sync::Arc<pscale_store::Txn>> {
+        self.keep_last()?;
+        let txn = self.txn()?;
+        txn.statement()?;
+        Ok(txn)
+    }
+
+    fn tell(&self, all: impl IntoIterator<Item = Notice>, notices: &mut Vec<PgError>) {
+        notices.extend(all.into_iter().map(|n| {
+            let mut code = [0; 5];
+            code.copy_from_slice(n.code.as_bytes());
+            PgError::new(Severity::Notice, code, n.message)
+        }));
+    }
+
+    /// `WarnNoTransactionBlock`.
+    fn needs_block(&self, what: &str, notices: &mut Vec<PgError>) {
+        if !self.block.is_shared() {
+            notices.push(match what {
+                "SET LOCAL" => warn("SET LOCAL can only be used in transaction blocks"),
+                _ => warn("SET TRANSACTION can only be used in transaction blocks"),
+            });
+        }
+    }
+
+    /// `PreventInTransactionBlock`.
+    fn alone(&self, what: &str) -> Result<()> {
+        if !self.block.is_shared() {
+            return Ok(());
+        }
+        let e = format!("{what} cannot run inside a transaction block");
+        fail(b"25001", e)
+    }
+
+    /// `SET SESSION CHARACTERISTICS`: the defaults of later transactions.
+    fn set_defaults(&mut self, modes: &[Mode]) -> Result<()> {
+        for m in modes {
+            let (name, value) = match *m {
+                Mode::Isolation(l) => ("default_transaction_isolation", level_name(l)),
+                Mode::ReadOnly(b) => ("default_transaction_read_only", on_off(b)),
+                Mode::Deferrable(b) => ("default_transaction_deferrable", on_off(b)),
+            };
+            let value = SetValue::Text(value.into());
+            self.gucs.set(name, &[value], false)?;
+        }
+        Ok(())
+    }
+
+    fn set(&mut self, name: &str, values: &[SetValue], local: bool) -> Result<()> {
+        let Some(mode) = mode_name(name) else {
+            self.gucs.set(name, values, local)?;
+            if let Some(t) = self.block.begun() {
+                t.set_limits(self.gucs.get().limits);
+            }
+            return Ok(());
+        };
+        let Some(v) = values.first() else {
+            return fail(b"0A000", format!("parameter \"{name}\" cannot be reset"));
+        };
+        let v = v.as_str();
+        let flag = || match boolean(v) {
+            Some(b) => Ok(b),
+            None => fail(
+                b"22023",
+                format!("parameter \"{name}\" requires a Boolean value"),
+            ),
+        };
+        let mode = match mode {
+            ModeName::Isolation => {
+                let l = level(&v.to_ascii_lowercase());
+                if l == Level::ReadCommitted && !v.eq_ignore_ascii_case("read committed") {
+                    let e = PgError::error(
+                        *b"22023",
+                        format!("invalid value for parameter \"{name}\": \"{v}\""),
+                    );
+                    return Err(crate::error::Failure::from(e).with_hint(
+                        "Available values: serializable, repeatable read, read committed, read uncommitted.",
+                    ));
+                }
+                Mode::Isolation(l)
+            }
+            ModeName::ReadOnly => Mode::ReadOnly(flag()?),
+            ModeName::Deferrable => Mode::Deferrable(flag()?),
+        };
+        self.block.set_modes(&[mode])
+    }
+
+    fn show(&self, name: &str) -> Result<Batch> {
+        let text = |s: &str| Datum::Text(s.into());
+        let column = |all: &[Datum]| Column::from_datums(SqlType::TEXT, all);
+        if name.eq_ignore_ascii_case("all") {
+            let rows: Vec<_> = self.gucs.show_all().map(|r| r.map(text)).collect();
+            let mut columns = Vec::new();
+            for i in 0..3 {
+                let all: Vec<Datum> = rows.iter().map(|r| r[i].clone()).collect();
+                columns.push(column(&all)?);
+            }
+            return Ok(Batch::new(columns, rows.len()));
+        }
+        let m = self.block.modes();
+        let value = match mode_name(name) {
+            Some(ModeName::Isolation) => level_name(m.level).to_string(),
+            Some(ModeName::ReadOnly) => on_off(m.read_only).to_string(),
+            Some(ModeName::Deferrable) => on_off(m.deferrable).to_string(),
+            None => self.gucs.show(name)?.1,
+        };
+        Ok(Batch::new(vec![column(&[text(&value)])?], 1))
+    }
+}

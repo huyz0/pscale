@@ -129,13 +129,13 @@ pub(crate) fn replay(disk: &mut impl LogDisk) -> Result<Replayed, OpenError> {
                 i += 1;
             }
             Stop::Bad(at, seq) => {
-                // The next file resuming from exactly here makes this a cut tail: a reopen
-                // that cuts a tail syncs the resume as the first flush of the file it creates.
-                if images
-                    .get(i + 1)
-                    .is_some_and(|(_, next)| resumes_from(next) == Some((*id, at as u64)))
-                {
-                    i += 1;
+                // A later file resuming from exactly here makes this a cut tail: a reopen that
+                // cuts one syncs the resume as the first flush of the file it creates. The files
+                // between hold no flush: one was created for the flush after the torn one, or by
+                // a reopen that died before its resume was synced.
+                let resumed = |(_, img): &(u64, Bytes)| resumes_from(img) == Some((*id, at as u64));
+                if let Some(skip) = images[i + 1..].iter().position(resumed) {
+                    i += 1 + skip;
                     continue;
                 }
                 // A later flush is only written once this one is synced: a frame of one proves
@@ -173,10 +173,9 @@ fn scan(id: u64, img: &Bytes, r: &mut Replayed) -> Stop {
     loop {
         match read_frame(img, pos) {
             // The end of the data: clean only with no flush left open and nothing after.
-            Read::Pad if pos.is_multiple_of(BLOCK) => return end(img, pos, &pending, flush_seq),
+            Read::Pad if pending.is_empty() => return end(img, pos, &pending, flush_seq),
             Read::Bad if pos >= img.len() => return end(img, pos, &pending, flush_seq),
-            Read::Pad => pos = align_up(pos),
-            Read::Bad => return Stop::Bad(pos, flush_seq),
+            Read::Pad | Read::Bad => return Stop::Bad(pos, flush_seq),
             Read::Frame(seq, rec, len) => {
                 r.max_seq = r.max_seq.max(seq);
                 // Every frame of a flush, its end included, carries the flush's number.
@@ -193,10 +192,13 @@ fn scan(id: u64, img: &Bytes, r: &mut Replayed) -> Stop {
                     }
                     r.last_seq = seq;
                     flush_seq = seq + 1;
+                    // The next flush starts on a block. The padding is skipped unread: with
+                    // fewer than four bytes of it, a length read here would run into that block.
+                    pos = align_up(pos + len);
                 } else {
                     pending.push(rec);
+                    pos += len;
                 }
-                pos += len;
             }
         }
     }

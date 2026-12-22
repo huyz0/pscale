@@ -1960,6 +1960,11 @@ a statement run, and how is the catalog stored and kept consistent with concurre
   snapshot and queue in arrival order, as `LockAcquire`'s wait mask does, so a stream of writers
   cannot starve DDL; a transaction that already holds the key goes ahead of the queue, as in
   `ProcSleep`, and the deadlock check follows the queue's edges.
+- **Row locks** go to those who wait in arrival order too, and a release wakes only whom nothing
+  blocks any more. A request that no holder blocks passes the waiters, as in Postgres, where only a
+  waiter takes the row's heavyweight lock.
+- **Idle transactions:** a READ COMMITTED session gives its snapshot up when it answers, keeping
+  only the views of portals still open, so an idle block holds no old version back.
 - **Derived writes:** index entries and catalog rows are written past the snapshot check: the base
   row's lock and check, or the object lock, already decided the conflict.
 - **Building an index** reads the newest committed version of every row and the transaction's own
@@ -2081,7 +2086,8 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   at random": it is as unique, and the next leader can name what an earlier one may have written. A
   record is settled when the manifest lists as retired every id that any term with entries in the
   log since could have written for it, but those the manifest names; the leader's own lost attempts
-  count. A `Freeze` settles as its part is folded, by the same write. A new leader settles the
+  count. A `Compact` is run only by the leader that logged it, so only its term does; it names at
+  most 4,096 outputs. A `Freeze` settles as its part is folded, by the same write. A new leader settles the
   unfinished `Compact` records of a bucket, an idle one too, with one manifest write; that write
   carries its term, so an earlier leader can no longer name them `[model]`. Replaced inputs are
   retired the same way. A retired object is deleted `storage.retire_after` (1 h) later, once, later
@@ -2090,7 +2096,8 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   paused for longer, leaks one object: bytes, never correctness. Nothing sweeps such a leak yet; the
   sweep belongs with PITR's versioning.
 - **Manifest:** `<hh>/manifest/<bucket>`, one object holding the bucket's identity, epoch, the
-  fields above, the retired list and the `SstSet`, MACed under the cell integrity key with its
+  fields above, the retired list, the folds no applied `Installed` names yet (id and digest, 100
+  at most: a backlog is reported in pieces) and the `SstSet`, MACed under the cell integrity key with its
   writer and a nonce. A manifest with a lower epoch or sequence number than one already seen is
   refused.
 - **Revoked databases, not solved here:** a bucket that holds a record of a revoked database, in
@@ -2099,8 +2106,16 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   commits unless their sealed log entries are kept somewhere bounded (OQ-48 drops the rows from
   memory). No code revokes a key yet; the customer-KMS adapter must not ship before that parking
   exists.
+- **Failures:** `Installed` is logged after the folds and before a compaction, so one that keeps
+  failing holds up neither the group's memory nor its log. A leader settles what a failed try left
+  before it logs another, and waits 10 s, doubled each time up to 1 h. L0's files are counted as
+  reads see them, the SSTs one job wrote side by side as one, and a job that left as many is not
+  repeated until L0 changes: otherwise a merge into 8 files calls for the next one for ever.
 - **Two seams** for a mode without an object store: SST bytes go through `pscale-blob`'s
   `Transport`, and the manifest through a `ManifestStore` trait whose version is opaque.
+- **A scan's bytes:** the index entry of a block says what it decodes to (SST format v3), so a
+  scan bounds what it holds before it reads, at 8 MiB shared by its chains; a guess from the last
+  round's blocks held 146 MB where small rows turned into large compressible ones.
 
 **Reopen if:** TLC or the simulator finds a history these rules do not cover; a point read through
 memory and files is slower than Postgres 17's index probe per core, or a scan slower than its

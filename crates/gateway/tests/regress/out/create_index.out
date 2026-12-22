@@ -1,0 +1,2426 @@
+> 0 CREATE INDEX onek_unique1 ON onek USING btree(unique1 int4_ops)
+error | S ERROR | C 42P07 | M relation "onek_unique1" already exists
+ready I
+> 1 CREATE INDEX IF NOT EXISTS onek_unique1 ON onek USING btree(unique1 int4_ops)
+notice | S NOTICE | C 42P07 | M relation "onek_unique1" already exists, skipping
+done CREATE INDEX
+ready I
+> 2 CREATE INDEX IF NOT EXISTS ON onek USING btree(unique1 int4_ops)
+error | S ERROR | C 42601 | M syntax error at or near "ON" | P 28
+ready I
+> 3 CREATE INDEX onek_unique2 ON onek USING btree(unique2 int4_ops)
+done CREATE INDEX
+ready I
+> 4 CREATE INDEX onek_hundred ON onek USING btree(hundred int4_ops)
+done CREATE INDEX
+ready I
+> 5 CREATE INDEX onek_stringu1 ON onek USING btree(stringu1 name_ops)
+error | S ERROR | C 42804 | M operator class "name_ops" does not accept data type text
+ready I
+> 6 CREATE INDEX tenk1_unique1 ON tenk1 USING btree(unique1 int4_ops)
+error | S ERROR | C 42P07 | M relation "tenk1_unique1" already exists
+ready I
+> 7 CREATE INDEX tenk1_unique2 ON tenk1 USING btree(unique2 int4_ops)
+error | S ERROR | C 42P07 | M relation "tenk1_unique2" already exists
+ready I
+> 8 CREATE INDEX tenk1_hundred ON tenk1 USING btree(hundred int4_ops)
+error | S ERROR | C 42P07 | M relation "tenk1_hundred" already exists
+ready I
+> 9 CREATE INDEX tenk1_thous_tenthous ON tenk1 (thousand, tenthous)
+error | S ERROR | C 42P07 | M relation "tenk1_thous_tenthous" already exists
+ready I
+> 10 CREATE INDEX tenk2_unique1 ON tenk2 USING btree(unique1 int4_ops)
+done CREATE INDEX
+ready I
+> 11 CREATE INDEX tenk2_unique2 ON tenk2 USING btree(unique2 int4_ops)
+done CREATE INDEX
+ready I
+> 12 CREATE INDEX tenk2_hundred ON tenk2 USING btree(hundred int4_ops)
+done CREATE INDEX
+ready I
+> 13 CREATE INDEX rix ON road USING btree (name text_ops)
+error | S ERROR | C 42P01 | M relation "road" does not exist
+ready I
+> 14 CREATE INDEX iix ON ihighway USING btree (name text_ops)
+error | S ERROR | C 42P01 | M relation "ihighway" does not exist
+ready I
+> 15 CREATE INDEX six ON shighway USING btree (name text_ops)
+error | S ERROR | C 42P01 | M relation "shighway" does not exist
+ready I
+> 16 COMMENT ON INDEX six_wrong IS 'bad index'
+error | S ERROR | C 42P01 | M relation "six_wrong" does not exist
+ready I
+> 17 COMMENT ON INDEX six IS 'good index'
+error | S ERROR | C 42P01 | M relation "six" does not exist
+ready I
+> 18 COMMENT ON INDEX six IS NULL
+error | S ERROR | C 42P01 | M relation "six" does not exist
+ready I
+> 19 SELECT obj_description('six'::regclass, 'pg_class') IS NULL AS six_comment_is_null
+error | S ERROR | C 42P01 | M relation "six" does not exist | P 24
+ready I
+> 20 COMMENT ON INDEX six IS 'add the comment back'
+error | S ERROR | C 42P01 | M relation "six" does not exist
+ready I
+> 21 COMMENT ON INDEX six IS ''
+error | S ERROR | C 42P01 | M relation "six" does not exist
+ready I
+> 22 SELECT obj_description('six'::regclass, 'pg_class') IS NULL AS six_comment_is_null
+error | S ERROR | C 42P01 | M relation "six" does not exist | P 24
+ready I
+> 23 CREATE INDEX onek2_u1_prtl ON onek2 USING btree(unique1 int4_ops)
+done CREATE INDEX
+ready I
+> 24 CREATE INDEX onek2_u2_prtl ON onek2 USING btree(unique2 int4_ops)
+done CREATE INDEX
+ready I
+> 25 CREATE INDEX onek2_stu1_prtl ON onek2 USING btree(stringu1 name_ops)
+error | S ERROR | C 42804 | M operator class "name_ops" does not accept data type text
+ready I
+> 26 CREATE TABLE slow_emp4000 (
+done CREATE TABLE
+ready I
+> 27 CREATE TABLE fast_emp4000 (
+done CREATE TABLE
+ready I
+> 28 COPY slow_emp4000 FROM :'filename'
+error | S ERROR | C 42601 | M syntax error at or near ":" | P 24
+ready I
+> 29 INSERT INTO fast_emp4000 SELECT * FROM slow_emp4000
+done INSERT 0 0
+ready I
+> 30 ANALYZE slow_emp4000
+done ANALYZE
+ready I
+> 31 ANALYZE fast_emp4000
+done ANALYZE
+ready I
+> 32 CREATE INDEX grect2ind ON fast_emp4000 USING gist (home_base)
+done CREATE INDEX
+ready I
+> 33 CREATE TEMP TABLE point_tbl AS SELECT * FROM public.point_tbl
+error | S ERROR | C 42P01 | M relation "public.point_tbl" does not exist | P 46
+ready I
+> 34 INSERT INTO POINT_TBL(f1) VALUES (NULL)
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 13
+ready I
+> 35 CREATE INDEX gpointind ON point_tbl USING gist (f1)
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist
+ready I
+> 36 CREATE TEMP TABLE gpolygon_tbl AS
+done SELECT 0
+ready I
+> 37 INSERT INTO gpolygon_tbl VALUES ( '(1000,0,0,1000)' )
+done INSERT 0 1
+ready I
+> 38 INSERT INTO gpolygon_tbl VALUES ( '(0,1000,1000,1000)' )
+done INSERT 0 1
+ready I
+> 39 CREATE TEMP TABLE gcircle_tbl AS
+done SELECT 0
+ready I
+> 40 CREATE INDEX ggpolygonind ON gpolygon_tbl USING gist (f1)
+done CREATE INDEX
+ready I
+> 41 CREATE INDEX ggcircleind ON gcircle_tbl USING gist (f1)
+done CREATE INDEX
+ready I
+> 42 SET enable_seqscan = ON
+done SET
+ready I
+> 43 SET enable_indexscan = OFF
+done SET
+ready I
+> 44 SET enable_bitmapscan = OFF
+done SET
+ready I
+> 45 SELECT * FROM fast_emp4000
+columns home_base:603:32:-1:0
+done SELECT 0
+ready I
+> 46 SELECT count(*) FROM fast_emp4000 WHERE home_base && '(1000,1000,0,0)'::box
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 47 SELECT count(*) FROM fast_emp4000 WHERE home_base IS NULL
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 48 SELECT count(*) FROM gpolygon_tbl WHERE f1 && '(1000,1000,0,0)'::polygon
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 49 SELECT count(*) FROM gcircle_tbl WHERE f1 && '<(500,500),500>'::circle
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 50 SELECT count(*) FROM point_tbl WHERE f1 <@ box '(0,0,100,100)'
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 22
+ready I
+> 51 SELECT count(*) FROM point_tbl WHERE box '(0,0,100,100)' @> f1
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 22
+ready I
+> 52 SELECT count(*) FROM point_tbl WHERE f1 <@ polygon '(0,0),(0,100),(100,100),(50,50),(100,0),(0,0)'
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 22
+ready I
+> 53 SELECT count(*) FROM point_tbl WHERE f1 <@ circle '<(50,50),50>'
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 22
+ready I
+> 54 SELECT count(*) FROM point_tbl p WHERE p.f1 << '(0.0, 0.0)'
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 22
+ready I
+> 55 SELECT count(*) FROM point_tbl p WHERE p.f1 >> '(0.0, 0.0)'
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 22
+ready I
+> 56 SELECT count(*) FROM point_tbl p WHERE p.f1 <<| '(0.0, 0.0)'
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 22
+ready I
+> 57 SELECT count(*) FROM point_tbl p WHERE p.f1 |>> '(0.0, 0.0)'
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 22
+ready I
+> 58 SELECT count(*) FROM point_tbl p WHERE p.f1 ~= '(-5, -12)'
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 22
+ready I
+> 59 SELECT * FROM point_tbl ORDER BY f1 <-> '0,1'
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 15
+ready I
+> 60 SELECT * FROM point_tbl WHERE f1 IS NULL
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 15
+ready I
+> 61 SELECT * FROM point_tbl WHERE f1 IS NOT NULL ORDER BY f1 <-> '0,1'
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 15
+ready I
+> 62 SELECT * FROM point_tbl WHERE f1 <@ '(-10,-10),(10,10)':: box ORDER BY f1 <-> '0,1'
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 15
+ready I
+> 63 SELECT * FROM gpolygon_tbl ORDER BY f1 <-> '(0,0)'::point LIMIT 10
+columns f1:604:-1:-1:0
+row ((1000,0),(0,1000))
+row ((0,1000),(1000,1000))
+done SELECT 2
+ready I
+> 64 SELECT circle_center(f1), round(radius(f1)) as radius FROM gcircle_tbl ORDER BY f1 <-> '(200,300)'::point LIMIT 10
+columns circle_center:600:16:-1:0 radius:701:8:-1:0
+done SELECT 0
+ready I
+> 65 SET enable_seqscan = OFF
+done SET
+ready I
+> 66 SET enable_indexscan = ON
+done SET
+ready I
+> 67 SET enable_bitmapscan = OFF
+done SET
+ready I
+> 68 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Sort Key: ((home_base[0])[0])
+row   ->  Index Only Scan using grect2ind on fast_emp4000
+row         Index Cond: (home_base <@ '(2000,1000),(200,200)'::box)
+done EXPLAIN
+ready I
+> 69 SELECT * FROM fast_emp4000
+columns home_base:603:32:-1:0
+done SELECT 0
+ready I
+> 70 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row         Index Cond: (home_base && '(1000,1000),(0,0)'::box)
+row   ->  Index Only Scan using grect2ind on fast_emp4000
+row Aggregate
+done EXPLAIN
+ready I
+> 71 SELECT count(*) FROM fast_emp4000 WHERE home_base && '(1000,1000,0,0)'::box
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 72 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row         Index Cond: (home_base IS NULL)
+row   ->  Index Only Scan using grect2ind on fast_emp4000
+row Aggregate
+done EXPLAIN
+ready I
+> 73 SELECT count(*) FROM fast_emp4000 WHERE home_base IS NULL
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 74 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row         Index Cond: (f1 && '((1000,1000),(0,0))'::polygon)
+row   ->  Index Scan using ggpolygonind on gpolygon_tbl
+row Aggregate
+done EXPLAIN
+ready I
+> 75 SELECT count(*) FROM gpolygon_tbl WHERE f1 && '(1000,1000,0,0)'::polygon
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 76 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row         Index Cond: (f1 && '<(500,500),500>'::circle)
+row   ->  Index Scan using ggcircleind on gcircle_tbl
+row Aggregate
+done EXPLAIN
+ready I
+> 77 SELECT count(*) FROM gcircle_tbl WHERE f1 && '<(500,500),500>'::circle
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 78 EXPLAIN (COSTS OFF)
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 42
+ready I
+> 79 SELECT count(*) FROM point_tbl WHERE f1 <@ box '(0,0,100,100)'
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 22
+ready I
+> 80 EXPLAIN (COSTS OFF)
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 42
+ready I
+> 81 SELECT count(*) FROM point_tbl WHERE box '(0,0,100,100)' @> f1
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 22
+ready I
+> 82 EXPLAIN (COSTS OFF)
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 42
+ready I
+> 83 SELECT count(*) FROM point_tbl WHERE f1 <@ polygon '(0,0),(0,100),(100,100),(50,50),(100,0),(0,0)'
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 22
+ready I
+> 84 EXPLAIN (COSTS OFF)
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 42
+ready I
+> 85 SELECT count(*) FROM point_tbl WHERE f1 <@ circle '<(50,50),50>'
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 22
+ready I
+> 86 EXPLAIN (COSTS OFF)
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 42
+ready I
+> 87 SELECT count(*) FROM point_tbl p WHERE p.f1 << '(0.0, 0.0)'
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 22
+ready I
+> 88 EXPLAIN (COSTS OFF)
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 42
+ready I
+> 89 SELECT count(*) FROM point_tbl p WHERE p.f1 >> '(0.0, 0.0)'
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 22
+ready I
+> 90 EXPLAIN (COSTS OFF)
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 42
+ready I
+> 91 SELECT count(*) FROM point_tbl p WHERE p.f1 <<| '(0.0, 0.0)'
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 22
+ready I
+> 92 EXPLAIN (COSTS OFF)
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 42
+ready I
+> 93 SELECT count(*) FROM point_tbl p WHERE p.f1 |>> '(0.0, 0.0)'
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 22
+ready I
+> 94 EXPLAIN (COSTS OFF)
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 42
+ready I
+> 95 SELECT count(*) FROM point_tbl p WHERE p.f1 ~= '(-5, -12)'
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 22
+ready I
+> 96 EXPLAIN (COSTS OFF)
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 35
+ready I
+> 97 SELECT * FROM point_tbl ORDER BY f1 <-> '0,1'
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 15
+ready I
+> 98 EXPLAIN (COSTS OFF)
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 35
+ready I
+> 99 SELECT * FROM point_tbl WHERE f1 IS NULL
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 15
+ready I
+> 100 EXPLAIN (COSTS OFF)
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 35
+ready I
+> 101 SELECT * FROM point_tbl WHERE f1 IS NOT NULL ORDER BY f1 <-> '0,1'
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 15
+ready I
+> 102 EXPLAIN (COSTS OFF)
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 35
+ready I
+> 103 SELECT * FROM point_tbl WHERE f1 <@ '(-10,-10),(10,10)':: box ORDER BY f1 <-> '0,1'
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 15
+ready I
+> 104 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row Limit
+row   ->  Index Scan using ggpolygonind on gpolygon_tbl
+row         Order By: (f1 <-> '(0,0)'::point)
+done EXPLAIN
+ready I
+> 105 SELECT * FROM gpolygon_tbl ORDER BY f1 <-> '(0,0)'::point LIMIT 10
+columns f1:604:-1:-1:0
+row ((1000,0),(0,1000))
+row ((0,1000),(1000,1000))
+done SELECT 2
+ready I
+> 106 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row Limit
+row   ->  Index Scan using ggcircleind on gcircle_tbl
+row         Order By: (f1 <-> '(200,300)'::point)
+done EXPLAIN
+ready I
+> 107 SELECT circle_center(f1), round(radius(f1)) as radius FROM gcircle_tbl ORDER BY f1 <-> '(200,300)'::point LIMIT 10
+columns circle_center:600:16:-1:0 radius:701:8:-1:0
+done SELECT 0
+ready I
+> 108 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row Function Scan on generate_series x
+row   SubPlan 1
+row     ->  Limit
+row           ->  Index Scan using ggpolygonind on gpolygon_tbl
+row                 Order By: (f1 <-> point((x.x)::double precision, (x.x)::double precision))
+done EXPLAIN
+ready I
+> 109 SELECT point(x,x), (SELECT f1 FROM gpolygon_tbl ORDER BY f1 <-> point(x,x) LIMIT 1) as c FROM generate_series(0,10,1) x
+columns point:600:16:-1:0 c:604:-1:-1:0
+row (0,0) | ((1000,0),(0,1000))
+row (1,1) | ((1000,0),(0,1000))
+row (2,2) | ((1000,0),(0,1000))
+row (3,3) | ((1000,0),(0,1000))
+row (4,4) | ((1000,0),(0,1000))
+row (5,5) | ((1000,0),(0,1000))
+row (6,6) | ((1000,0),(0,1000))
+row (7,7) | ((1000,0),(0,1000))
+row (8,8) | ((1000,0),(0,1000))
+row (9,9) | ((1000,0),(0,1000))
+row (10,10) | ((1000,0),(0,1000))
+done SELECT 11
+ready I
+> 110 SET enable_seqscan = OFF
+done SET
+ready I
+> 111 SET enable_indexscan = OFF
+done SET
+ready I
+> 112 SET enable_bitmapscan = ON
+done SET
+ready I
+> 113 EXPLAIN (COSTS OFF)
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 35
+ready I
+> 114 SELECT * FROM point_tbl WHERE f1 <@ '(-10,-10),(10,10)':: box ORDER BY f1 <-> '0,1'
+error | S ERROR | C 42P01 | M relation "point_tbl" does not exist | P 15
+ready I
+> 115 RESET enable_seqscan
+done RESET
+ready I
+> 116 RESET enable_indexscan
+done RESET
+ready I
+> 117 RESET enable_bitmapscan
+done RESET
+ready I
+> 118 CREATE TABLE array_index_op_test (
+done CREATE TABLE
+ready I
+> 119 COPY array_index_op_test FROM :'filename'
+error | S ERROR | C 42601 | M syntax error at or near ":" | P 31
+ready I
+> 120 ANALYZE array_index_op_test
+done ANALYZE
+ready I
+> 121 SELECT * FROM array_index_op_test WHERE i = '{NULL}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 122 SELECT * FROM array_index_op_test WHERE i @> '{NULL}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 123 SELECT * FROM array_index_op_test WHERE i && '{NULL}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 124 SELECT * FROM array_index_op_test WHERE i <@ '{NULL}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 125 SET enable_seqscan = OFF
+done SET
+ready I
+> 126 SET enable_indexscan = OFF
+done SET
+ready I
+> 127 SET enable_bitmapscan = ON
+done SET
+ready I
+> 128 CREATE INDEX intarrayidx ON array_index_op_test USING gin (i)
+done CREATE INDEX
+ready I
+> 129 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Sort Key: seqno
+row   ->  Bitmap Heap Scan on array_index_op_test
+row         Recheck Cond: (i @> '{32}'::integer[])
+row         ->  Bitmap Index Scan on intarrayidx
+row               Index Cond: (i @> '{32}'::integer[])
+done EXPLAIN
+ready I
+> 130 SELECT * FROM array_index_op_test WHERE i @> '{32}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 131 SELECT * FROM array_index_op_test WHERE i && '{32}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 132 SELECT * FROM array_index_op_test WHERE i @> '{17}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 133 SELECT * FROM array_index_op_test WHERE i && '{17}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 134 SELECT * FROM array_index_op_test WHERE i @> '{32,17}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 135 SELECT * FROM array_index_op_test WHERE i && '{32,17}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 136 SELECT * FROM array_index_op_test WHERE i <@ '{38,34,32,89}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 137 SELECT * FROM array_index_op_test WHERE i = '{47,77}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 138 SELECT * FROM array_index_op_test WHERE i = '{}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 139 SELECT * FROM array_index_op_test WHERE i @> '{}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 140 SELECT * FROM array_index_op_test WHERE i && '{}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 141 SELECT * FROM array_index_op_test WHERE i <@ '{}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 142 CREATE INDEX textarrayidx ON array_index_op_test USING gin (t)
+done CREATE INDEX
+ready I
+> 143 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Sort Key: seqno
+row   ->  Bitmap Heap Scan on array_index_op_test
+row         Recheck Cond: (t @> '{AAAAAAAA72908}'::text[])
+row         ->  Bitmap Index Scan on textarrayidx
+row               Index Cond: (t @> '{AAAAAAAA72908}'::text[])
+done EXPLAIN
+ready I
+> 144 SELECT * FROM array_index_op_test WHERE t @> '{AAAAAAAA72908}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 145 SELECT * FROM array_index_op_test WHERE t && '{AAAAAAAA72908}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 146 SELECT * FROM array_index_op_test WHERE t @> '{AAAAAAAAAA646}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 147 SELECT * FROM array_index_op_test WHERE t && '{AAAAAAAAAA646}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 148 SELECT * FROM array_index_op_test WHERE t @> '{AAAAAAAA72908,AAAAAAAAAA646}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 149 SELECT * FROM array_index_op_test WHERE t && '{AAAAAAAA72908,AAAAAAAAAA646}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 150 SELECT * FROM array_index_op_test WHERE t <@ '{AAAAAAAA72908,AAAAAAAAAAAAAAAAAAA17075,AA88409,AAAAAAAAAAAAAAAAAA36842,AAAAAAA48038,AAAAAAAAAAAAAA10611}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 151 SELECT * FROM array_index_op_test WHERE t = '{AAAAAAAAAA646,A87088}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 152 SELECT * FROM array_index_op_test WHERE t = '{}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 153 SELECT * FROM array_index_op_test WHERE t @> '{}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 154 SELECT * FROM array_index_op_test WHERE t && '{}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 155 SELECT * FROM array_index_op_test WHERE t <@ '{}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 156 DROP INDEX intarrayidx, textarrayidx
+done DROP INDEX
+ready I
+> 157 CREATE INDEX botharrayidx ON array_index_op_test USING gin (i, t)
+done CREATE INDEX
+ready I
+> 158 SELECT * FROM array_index_op_test WHERE i @> '{32}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 159 SELECT * FROM array_index_op_test WHERE i && '{32}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 160 SELECT * FROM array_index_op_test WHERE t @> '{AAAAAAA80240}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 161 SELECT * FROM array_index_op_test WHERE t && '{AAAAAAA80240}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 162 SELECT * FROM array_index_op_test WHERE i @> '{32}' AND t && '{AAAAAAA80240}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 163 SELECT * FROM array_index_op_test WHERE i && '{32}' AND t @> '{AAAAAAA80240}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 164 SELECT * FROM array_index_op_test WHERE t = '{}' ORDER BY seqno
+columns seqno:23:4:-1:0 i:1007:-1:-1:0 t:1009:-1:-1:0
+done SELECT 0
+ready I
+> 165 RESET enable_seqscan
+done RESET
+ready I
+> 166 RESET enable_indexscan
+done RESET
+ready I
+> 167 RESET enable_bitmapscan
+done RESET
+ready I
+> 168 CREATE TABLE array_gin_test (a int[])
+done CREATE TABLE
+ready I
+> 169 INSERT INTO array_gin_test SELECT ARRAY[1, g%5, g] FROM generate_series(1, 10000) g
+done INSERT 0 10000
+ready I
+> 170 CREATE INDEX array_gin_test_idx ON array_gin_test USING gin (a)
+done CREATE INDEX
+ready I
+> 171 SELECT COUNT(*) FROM array_gin_test WHERE a @> '{2}'
+columns count:20:8:-1:0
+row 2000
+done SELECT 1
+ready I
+> 172 DROP TABLE array_gin_test
+done DROP TABLE
+ready I
+> 173 CREATE INDEX gin_relopts_test ON array_index_op_test USING gin (i)
+done CREATE INDEX
+ready I
+> 174 CREATE UNLOGGED TABLE unlogged_hash_table (id int4)
+done CREATE TABLE
+ready I
+> 175 CREATE INDEX unlogged_hash_index ON unlogged_hash_table USING hash (id int4_ops)
+done CREATE INDEX
+ready I
+> 176 DROP TABLE unlogged_hash_table
+done DROP TABLE
+ready I
+> 177 SET maintenance_work_mem = '1MB'
+done SET
+ready I
+> 178 CREATE INDEX hash_tuplesort_idx ON tenk1 USING hash (stringu1 name_ops) WITH (fillfactor = 10)
+error | S ERROR | C 42804 | M operator class "name_ops" does not accept data type text
+ready I
+> 179 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row         Filter: (stringu1 = 'TVAAAA'::text)
+row   ->  Seq Scan on tenk1
+row Aggregate
+done EXPLAIN
+ready I
+> 180 SELECT count(*) FROM tenk1 WHERE stringu1 = 'TVAAAA'
+columns count:20:8:-1:0
+row 14
+done SELECT 1
+ready I
+> 181 DROP INDEX hash_tuplesort_idx
+error | S ERROR | C 42704 | M index "hash_tuplesort_idx" does not exist
+ready I
+> 182 RESET maintenance_work_mem
+done RESET
+ready I
+> 183 CREATE TABLE unique_tbl (i int, t text)
+done CREATE TABLE
+ready I
+> 184 CREATE UNIQUE INDEX unique_idx1 ON unique_tbl (i) NULLS DISTINCT
+done CREATE INDEX
+ready I
+> 185 CREATE UNIQUE INDEX unique_idx2 ON unique_tbl (i) NULLS NOT DISTINCT
+done CREATE INDEX
+ready I
+> 186 INSERT INTO unique_tbl VALUES (1, 'one')
+done INSERT 0 1
+ready I
+> 187 INSERT INTO unique_tbl VALUES (2, 'two')
+done INSERT 0 1
+ready I
+> 188 INSERT INTO unique_tbl VALUES (3, 'three')
+done INSERT 0 1
+ready I
+> 189 INSERT INTO unique_tbl VALUES (4, 'four')
+done INSERT 0 1
+ready I
+> 190 INSERT INTO unique_tbl VALUES (5, 'one')
+done INSERT 0 1
+ready I
+> 191 INSERT INTO unique_tbl (t) VALUES ('six')
+done INSERT 0 1
+ready I
+> 192 INSERT INTO unique_tbl (t) VALUES ('seven')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "unique_idx2" | D Key (i)=(null) already exists. | s public | t unique_tbl | n unique_idx2
+ready I
+> 193 DROP INDEX unique_idx1, unique_idx2
+done DROP INDEX
+ready I
+> 194 INSERT INTO unique_tbl (t) VALUES ('seven')
+done INSERT 0 1
+ready I
+> 195 CREATE UNIQUE INDEX unique_idx3 ON unique_tbl (i) NULLS DISTINCT
+done CREATE INDEX
+ready I
+> 196 CREATE UNIQUE INDEX unique_idx4 ON unique_tbl (i) NULLS NOT DISTINCT
+error | S ERROR | C 23505 | M could not create unique index "unique_idx4" | D Key (i)=(null) is duplicated. | s public | t unique_tbl | n unique_idx4
+ready I
+> 197 DELETE FROM unique_tbl WHERE t = 'seven'
+done DELETE 1
+ready I
+> 198 CREATE UNIQUE INDEX unique_idx4 ON unique_tbl (i) NULLS NOT DISTINCT
+done CREATE INDEX
+ready I
+> 199 SELECT pg_get_indexdef('unique_idx3'::regclass)
+columns pg_get_indexdef:25:-1:-1:0
+row CREATE UNIQUE INDEX unique_idx3 ON public.unique_tbl USING btree (i)
+done SELECT 1
+ready I
+> 200 SELECT pg_get_indexdef('unique_idx4'::regclass)
+columns pg_get_indexdef:25:-1:-1:0
+row CREATE UNIQUE INDEX unique_idx4 ON public.unique_tbl USING btree (i) NULLS NOT DISTINCT
+done SELECT 1
+ready I
+> 201 DROP TABLE unique_tbl
+done DROP TABLE
+ready I
+> 202 CREATE TABLE func_index_heap (f1 text, f2 text)
+done CREATE TABLE
+ready I
+> 203 CREATE UNIQUE INDEX func_index_index on func_index_heap (textcat(f1,f2))
+done CREATE INDEX
+ready I
+> 204 INSERT INTO func_index_heap VALUES('ABC','DEF')
+done INSERT 0 1
+ready I
+> 205 INSERT INTO func_index_heap VALUES('AB','CDEFG')
+done INSERT 0 1
+ready I
+> 206 INSERT INTO func_index_heap VALUES('QWE','RTY')
+done INSERT 0 1
+ready I
+> 207 INSERT INTO func_index_heap VALUES('ABCD', 'EF')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "func_index_index" | D Key (textcat(f1, f2))=(ABCDEF) already exists. | s public | t func_index_heap | n func_index_index
+ready I
+> 208 INSERT INTO func_index_heap VALUES('QWERTY')
+done INSERT 0 1
+ready I
+> 209 DROP TABLE func_index_heap
+done DROP TABLE
+ready I
+> 210 CREATE TABLE func_index_heap (f1 text, f2 text)
+done CREATE TABLE
+ready I
+> 211 CREATE UNIQUE INDEX func_index_index on func_index_heap ((f1 || f2) text_ops)
+done CREATE INDEX
+ready I
+> 212 INSERT INTO func_index_heap VALUES('ABC','DEF')
+done INSERT 0 1
+ready I
+> 213 INSERT INTO func_index_heap VALUES('AB','CDEFG')
+done INSERT 0 1
+ready I
+> 214 INSERT INTO func_index_heap VALUES('QWE','RTY')
+done INSERT 0 1
+ready I
+> 215 INSERT INTO func_index_heap VALUES('ABCD', 'EF')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "func_index_index" | D Key ((f1 || f2))=(ABCDEF) already exists. | s public | t func_index_heap | n func_index_index
+ready I
+> 216 INSERT INTO func_index_heap VALUES('QWERTY')
+done INSERT 0 1
+ready I
+> 217 create index on func_index_heap ((f1 || f2), (row(f1, f2)))
+error | S ERROR | C 42P16 | M column "row" has pseudo-type record
+ready I
+> 218 CREATE TABLE covering_index_heap (f1 int, f2 int, f3 text)
+done CREATE TABLE
+ready I
+> 219 CREATE UNIQUE INDEX covering_index_index on covering_index_heap (f1,f2) INCLUDE(f3)
+done CREATE INDEX
+ready I
+> 220 INSERT INTO covering_index_heap VALUES(1,1,'AAA')
+done INSERT 0 1
+ready I
+> 221 INSERT INTO covering_index_heap VALUES(1,2,'AAA')
+done INSERT 0 1
+ready I
+> 222 INSERT INTO covering_index_heap VALUES(1,2,'BBB')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "covering_index_index" | D Key (f1, f2)=(1, 2) already exists. | s public | t covering_index_heap | n covering_index_index
+ready I
+> 223 INSERT INTO covering_index_heap VALUES(1,4,'AAA')
+done INSERT 0 1
+ready I
+> 224 CREATE UNIQUE INDEX covering_pkey on covering_index_heap (f1,f2) INCLUDE(f3)
+done CREATE INDEX
+ready I
+> 225 ALTER TABLE covering_index_heap ADD CONSTRAINT covering_pkey PRIMARY KEY USING INDEX
+done ALTER TABLE
+ready I
+> 226 DROP TABLE covering_index_heap
+done DROP TABLE
+ready I
+> 227 CREATE TABLE concur_heap (f1 text, f2 text)
+done CREATE TABLE
+ready I
+> 228 CREATE INDEX CONCURRENTLY concur_index1 ON concur_heap(f2,f1)
+done CREATE INDEX
+ready I
+> 229 CREATE INDEX CONCURRENTLY IF NOT EXISTS concur_index1 ON concur_heap(f2,f1)
+notice | S NOTICE | C 42P07 | M relation "concur_index1" already exists, skipping
+done CREATE INDEX
+ready I
+> 230 INSERT INTO concur_heap VALUES  ('a','b')
+done INSERT 0 1
+ready I
+> 231 INSERT INTO concur_heap VALUES  ('b','b')
+done INSERT 0 1
+ready I
+> 232 CREATE UNIQUE INDEX CONCURRENTLY concur_index2 ON concur_heap(f1)
+done CREATE INDEX
+ready I
+> 233 CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS concur_index2 ON concur_heap(f1)
+notice | S NOTICE | C 42P07 | M relation "concur_index2" already exists, skipping
+done CREATE INDEX
+ready I
+> 234 INSERT INTO concur_heap VALUES ('b','x')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "concur_index2" | D Key (f1)=(b) already exists. | s public | t concur_heap | n concur_index2
+ready I
+> 235 CREATE UNIQUE INDEX CONCURRENTLY concur_index3 ON concur_heap(f2)
+error | S ERROR | C 23505 | M could not create unique index "concur_index3" | D Key (f2)=(b) is duplicated. | s public | t concur_heap | n concur_index3
+ready I
+> 236 CREATE INDEX CONCURRENTLY concur_index4 on concur_heap(f2) WHERE f1='a'
+done CREATE INDEX
+ready I
+> 237 CREATE INDEX CONCURRENTLY concur_index5 on concur_heap(f2) WHERE f1='x'
+done CREATE INDEX
+ready I
+> 238 CREATE INDEX CONCURRENTLY on concur_heap((f2||f1))
+done CREATE INDEX
+ready I
+> 239 BEGIN
+done BEGIN
+ready T
+> 240 CREATE INDEX CONCURRENTLY concur_index7 ON concur_heap(f1)
+error | S ERROR | C 25001 | M CREATE INDEX CONCURRENTLY cannot run inside a transaction block
+ready E
+> 241 COMMIT
+done ROLLBACK
+ready I
+> 242 CREATE FUNCTION predicate_stable() RETURNS bool IMMUTABLE
+done CREATE FUNCTION
+ready I
+> 243 CREATE INDEX CONCURRENTLY concur_index8 ON concur_heap (f1)
+done CREATE INDEX
+ready I
+> 244 DROP INDEX concur_index8
+done DROP INDEX
+ready I
+> 245 DROP FUNCTION predicate_stable()
+done DROP FUNCTION
+ready I
+> 246 BEGIN
+done BEGIN
+ready T
+> 247 CREATE INDEX std_index on concur_heap(f2)
+done CREATE INDEX
+ready T
+> 248 COMMIT
+done COMMIT
+ready I
+> 249 VACUUM FULL concur_heap
+done VACUUM
+ready I
+> 250 REINDEX TABLE concur_heap
+error | S ERROR | C 23505 | M could not create unique index "concur_index3" | D Key (f2)=(b) is duplicated. | s public | t concur_heap | n concur_index3
+ready I
+> 251 DELETE FROM concur_heap WHERE f1 = 'b'
+done DELETE 1
+ready I
+> 252 VACUUM FULL concur_heap
+done VACUUM
+ready I
+> 253 REINDEX TABLE concur_heap
+done REINDEX
+ready I
+> 254 CREATE TEMP TABLE concur_temp (f1 int, f2 text)
+done CREATE TABLE
+ready I
+> 255 INSERT INTO concur_temp VALUES (1, 'foo'), (2, 'bar')
+done INSERT 0 2
+ready I
+> 256 CREATE INDEX CONCURRENTLY concur_temp_ind ON concur_temp(f1)
+done CREATE INDEX
+ready I
+> 257 DROP INDEX CONCURRENTLY concur_temp_ind
+done DROP INDEX
+ready I
+> 258 DROP TABLE concur_temp
+done DROP TABLE
+ready I
+> 259 BEGIN
+done BEGIN
+ready T
+> 260 CREATE TEMP TABLE concur_temp (f1 int, f2 text)
+done CREATE TABLE
+ready T
+> 261 INSERT INTO concur_temp VALUES (1, 'foo'), (2, 'bar')
+done INSERT 0 2
+ready T
+> 262 CREATE INDEX CONCURRENTLY concur_temp_ind ON concur_temp(f1)
+error | S ERROR | C 25001 | M CREATE INDEX CONCURRENTLY cannot run inside a transaction block
+ready E
+> 263 COMMIT
+done ROLLBACK
+ready I
+> 264 CREATE TEMP TABLE concur_temp (f1 int, f2 text)
+done CREATE TABLE
+ready I
+> 265 INSERT INTO concur_temp VALUES (1, 'foo'), (2, 'bar')
+done INSERT 0 2
+ready I
+> 266 CREATE INDEX CONCURRENTLY concur_temp_ind ON concur_temp(f1)
+done CREATE INDEX
+ready I
+> 267 DROP INDEX CONCURRENTLY concur_temp_ind
+done DROP INDEX
+ready I
+> 268 DROP TABLE concur_temp
+done DROP TABLE
+ready I
+> 269 DROP INDEX CONCURRENTLY "concur_index2"
+done DROP INDEX
+ready I
+> 270 DROP INDEX CONCURRENTLY IF EXISTS "concur_index2"
+notice | S NOTICE | C 00000 | M index "concur_index2" does not exist, skipping
+done DROP INDEX
+ready I
+> 271 DROP INDEX CONCURRENTLY "concur_index2", "concur_index3"
+error | S ERROR | C 0A000 | M DROP INDEX CONCURRENTLY does not support dropping multiple objects
+ready I
+> 272 BEGIN
+done BEGIN
+ready T
+> 273 DROP INDEX CONCURRENTLY "concur_index5"
+error | S ERROR | C 25001 | M DROP INDEX CONCURRENTLY cannot run inside a transaction block
+ready E
+> 274 ROLLBACK
+done ROLLBACK
+ready I
+> 275 DROP INDEX CONCURRENTLY IF EXISTS "concur_index3"
+done DROP INDEX
+ready I
+> 276 DROP INDEX CONCURRENTLY "concur_index4"
+done DROP INDEX
+ready I
+> 277 DROP INDEX CONCURRENTLY "concur_index5"
+done DROP INDEX
+ready I
+> 278 DROP INDEX CONCURRENTLY "concur_index1"
+done DROP INDEX
+ready I
+> 279 DROP INDEX CONCURRENTLY "concur_heap_expr_idx"
+done DROP INDEX
+ready I
+> 280 DROP TABLE concur_heap
+done DROP TABLE
+ready I
+> 281 CREATE TABLE cwi_test( a int , b varchar(10), c char)
+done CREATE TABLE
+ready I
+> 282 INSERT INTO cwi_test VALUES(1, 2), (3, 4), (5, 6)
+done INSERT 0 3
+ready I
+> 283 CREATE UNIQUE INDEX cwi_uniq_idx ON cwi_test(a , b)
+done CREATE INDEX
+ready I
+> 284 ALTER TABLE cwi_test ADD primary key USING INDEX cwi_uniq_idx
+done ALTER TABLE
+ready I
+> 285 CREATE UNIQUE INDEX cwi_uniq2_idx ON cwi_test(b , a)
+done CREATE INDEX
+ready I
+> 286 ALTER TABLE cwi_test DROP CONSTRAINT cwi_uniq_idx,
+notice | S NOTICE | C 00000 | M ALTER TABLE / ADD CONSTRAINT USING INDEX will rename index "cwi_uniq2_idx" to "cwi_replaced_pkey"
+done ALTER TABLE
+ready I
+> 287 DROP INDEX cwi_replaced_pkey
+error | S ERROR | C 2BP01 | M cannot drop index cwi_replaced_pkey because constraint cwi_replaced_pkey on table cwi_test requires it | H You can drop constraint cwi_replaced_pkey on table cwi_test instead.
+ready I
+> 288 CREATE UNIQUE INDEX cwi_uniq3_idx ON cwi_test(a desc)
+done CREATE INDEX
+ready I
+> 289 ALTER TABLE cwi_test ADD UNIQUE USING INDEX cwi_uniq3_idx
+error | S ERROR | C 42809 | M index "cwi_uniq3_idx" column number 1 does not have default sorting behavior | D Cannot create a primary key or unique constraint using such an index. | P 26
+ready I
+> 290 CREATE UNIQUE INDEX cwi_uniq4_idx ON cwi_test(b collate "POSIX")
+done CREATE INDEX
+ready I
+> 291 ALTER TABLE cwi_test ADD UNIQUE USING INDEX cwi_uniq4_idx
+error | S ERROR | C 42809 | M index "cwi_uniq4_idx" column number 1 does not have default sorting behavior | D Cannot create a primary key or unique constraint using such an index. | P 26
+ready I
+> 292 DROP TABLE cwi_test
+done DROP TABLE
+ready I
+> 293 CREATE TABLE cwi_test(a int) PARTITION BY hash (a)
+done CREATE TABLE
+ready I
+> 294 create unique index on cwi_test (a)
+done CREATE INDEX
+ready I
+> 295 alter table cwi_test add primary key using index cwi_test_a_idx
+error | S ERROR | C 0A000 | M ALTER TABLE / ADD CONSTRAINT USING INDEX is not supported on partitioned tables
+ready I
+> 296 DROP TABLE cwi_test
+done DROP TABLE
+ready I
+> 297 CREATE TABLE cwi_test(a int, b int)
+done CREATE TABLE
+ready I
+> 298 CREATE UNIQUE INDEX cwi_a_nnd ON cwi_test (a) NULLS NOT DISTINCT
+done CREATE INDEX
+ready I
+> 299 ALTER TABLE cwi_test ADD PRIMARY KEY USING INDEX cwi_a_nnd
+error | S ERROR | C 42P16 | M primary keys cannot use NULLS NOT DISTINCT indexes
+ready I
+> 300 DROP TABLE cwi_test
+done DROP TABLE
+ready I
+> 301 CREATE TABLE syscol_table (a INT)
+done CREATE TABLE
+ready I
+> 302 CREATE INDEX ON syscol_table (ctid)
+error | S ERROR | C 0A000 | M index creation on system columns is not supported
+ready I
+> 303 CREATE INDEX ON syscol_table ((ctid >= '(1000,0)'))
+error | S ERROR | C 0A000 | M index creation on system columns is not supported
+ready I
+> 304 CREATE INDEX ON syscol_table (a) WHERE ctid >= '(1000,0)'
+error | S ERROR | C 0A000 | M index creation on system columns is not supported
+ready I
+> 305 DROP TABLE syscol_table
+done DROP TABLE
+ready I
+> 306 CREATE TABLE onek_with_null AS SELECT unique1, unique2 FROM onek
+done SELECT 1000
+ready I
+> 307 INSERT INTO onek_with_null (unique1,unique2) VALUES (NULL, -1), (NULL, NULL)
+done INSERT 0 2
+ready I
+> 308 CREATE UNIQUE INDEX onek_nulltest ON onek_with_null (unique2,unique1)
+done CREATE INDEX
+ready I
+> 309 SET enable_seqscan = OFF
+done SET
+ready I
+> 310 SET enable_indexscan = ON
+done SET
+ready I
+> 311 SET enable_bitmapscan = ON
+done SET
+ready I
+> 312 SELECT count(*) FROM onek_with_null WHERE unique1 IS NULL
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 313 SELECT count(*) FROM onek_with_null WHERE unique1 IS NULL AND unique2 IS NULL
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 314 SELECT count(*) FROM onek_with_null WHERE unique1 IS NOT NULL
+columns count:20:8:-1:0
+row 1000
+done SELECT 1
+ready I
+> 315 SELECT count(*) FROM onek_with_null WHERE unique1 IS NULL AND unique2 IS NOT NULL
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 316 SELECT count(*) FROM onek_with_null WHERE unique1 IS NOT NULL AND unique1 > 500
+columns count:20:8:-1:0
+row 499
+done SELECT 1
+ready I
+> 317 SELECT count(*) FROM onek_with_null WHERE unique1 IS NULL AND unique1 > 500
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 318 DROP INDEX onek_nulltest
+done DROP INDEX
+ready I
+> 319 CREATE UNIQUE INDEX onek_nulltest ON onek_with_null (unique2 desc,unique1)
+done CREATE INDEX
+ready I
+> 320 SELECT count(*) FROM onek_with_null WHERE unique1 IS NULL
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 321 SELECT count(*) FROM onek_with_null WHERE unique1 IS NULL AND unique2 IS NULL
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 322 SELECT count(*) FROM onek_with_null WHERE unique1 IS NOT NULL
+columns count:20:8:-1:0
+row 1000
+done SELECT 1
+ready I
+> 323 SELECT count(*) FROM onek_with_null WHERE unique1 IS NULL AND unique2 IS NOT NULL
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 324 SELECT count(*) FROM onek_with_null WHERE unique1 IS NOT NULL AND unique1 > 500
+columns count:20:8:-1:0
+row 499
+done SELECT 1
+ready I
+> 325 SELECT count(*) FROM onek_with_null WHERE unique1 IS NULL AND unique1 > 500
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 326 SELECT count(*) FROM onek_with_null WHERE unique1 IS NULL AND unique2 IN (-1, 0, 1)
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 327 DROP INDEX onek_nulltest
+done DROP INDEX
+ready I
+> 328 CREATE UNIQUE INDEX onek_nulltest ON onek_with_null (unique2 desc nulls last,unique1)
+done CREATE INDEX
+ready I
+> 329 SELECT count(*) FROM onek_with_null WHERE unique1 IS NULL
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 330 SELECT count(*) FROM onek_with_null WHERE unique1 IS NULL AND unique2 IS NULL
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 331 SELECT count(*) FROM onek_with_null WHERE unique1 IS NOT NULL
+columns count:20:8:-1:0
+row 1000
+done SELECT 1
+ready I
+> 332 SELECT count(*) FROM onek_with_null WHERE unique1 IS NULL AND unique2 IS NOT NULL
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 333 SELECT count(*) FROM onek_with_null WHERE unique1 IS NOT NULL AND unique1 > 500
+columns count:20:8:-1:0
+row 499
+done SELECT 1
+ready I
+> 334 SELECT count(*) FROM onek_with_null WHERE unique1 IS NULL AND unique1 > 500
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 335 DROP INDEX onek_nulltest
+done DROP INDEX
+ready I
+> 336 CREATE UNIQUE INDEX onek_nulltest ON onek_with_null (unique2  nulls first,unique1)
+done CREATE INDEX
+ready I
+> 337 SELECT count(*) FROM onek_with_null WHERE unique1 IS NULL
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 338 SELECT count(*) FROM onek_with_null WHERE unique1 IS NULL AND unique2 IS NULL
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 339 SELECT count(*) FROM onek_with_null WHERE unique1 IS NOT NULL
+columns count:20:8:-1:0
+row 1000
+done SELECT 1
+ready I
+> 340 SELECT count(*) FROM onek_with_null WHERE unique1 IS NULL AND unique2 IS NOT NULL
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 341 SELECT count(*) FROM onek_with_null WHERE unique1 IS NOT NULL AND unique1 > 500
+columns count:20:8:-1:0
+row 499
+done SELECT 1
+ready I
+> 342 SELECT count(*) FROM onek_with_null WHERE unique1 IS NULL AND unique1 > 500
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 343 DROP INDEX onek_nulltest
+done DROP INDEX
+ready I
+> 344 CREATE UNIQUE INDEX onek_nulltest ON onek_with_null (unique2)
+done CREATE INDEX
+ready I
+> 345 SET enable_seqscan = OFF
+done SET
+ready I
+> 346 SET enable_indexscan = ON
+done SET
+ready I
+> 347 SET enable_bitmapscan = OFF
+done SET
+ready I
+> 348 SELECT unique1, unique2 FROM onek_with_null
+columns unique1:23:4:-1:0 unique2:23:4:-1:0
+row null | -1
+row 147 | 0
+done SELECT 2
+ready I
+> 349 SELECT unique1, unique2 FROM onek_with_null WHERE unique2 >= -1
+columns unique1:23:4:-1:0 unique2:23:4:-1:0
+row null | -1
+row 147 | 0
+done SELECT 2
+ready I
+> 350 SELECT unique1, unique2 FROM onek_with_null WHERE unique2 >= 0
+columns unique1:23:4:-1:0 unique2:23:4:-1:0
+row 147 | 0
+row 931 | 1
+done SELECT 2
+ready I
+> 351 SELECT unique1, unique2 FROM onek_with_null
+columns unique1:23:4:-1:0 unique2:23:4:-1:0
+row null | null
+row 278 | 999
+done SELECT 2
+ready I
+> 352 SELECT unique1, unique2 FROM onek_with_null WHERE unique2 >= -1
+columns unique1:23:4:-1:0 unique2:23:4:-1:0
+row 278 | 999
+row 0 | 998
+done SELECT 2
+ready I
+> 353 SELECT unique1, unique2 FROM onek_with_null WHERE unique2 < 999
+columns unique1:23:4:-1:0 unique2:23:4:-1:0
+row 0 | 998
+row 744 | 997
+done SELECT 2
+ready I
+> 354 RESET enable_seqscan
+done RESET
+ready I
+> 355 RESET enable_indexscan
+done RESET
+ready I
+> 356 RESET enable_bitmapscan
+done RESET
+ready I
+> 357 DROP TABLE onek_with_null
+done DROP TABLE
+ready I
+> 358 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               Index Cond: ((thousand = 42) AND (tenthous = 1))
+row               Index Cond: ((thousand = 42) AND (tenthous = 3))
+row               Index Cond: ((thousand = 42) AND (tenthous = 42))
+row         ->  Bitmap Index Scan on tenk1_thous_tenthous
+row         ->  Bitmap Index Scan on tenk1_thous_tenthous
+row         ->  Bitmap Index Scan on tenk1_thous_tenthous
+row   ->  BitmapOr
+row   Recheck Cond: (((thousand = 42) AND (tenthous = 1)) OR ((thousand = 42) AND (tenthous = 3)) OR ((thousand = 42) AND (tenthous = 42)))
+row Bitmap Heap Scan on tenk1
+done EXPLAIN
+ready I
+> 359 SELECT * FROM tenk1
+columns unique1:23:4:-1:0 unique2:23:4:-1:0 two:23:4:-1:0 four:23:4:-1:0 ten:23:4:-1:0 twenty:23:4:-1:0 hundred:23:4:-1:0 thousand:23:4:-1:0 twothousand:23:4:-1:0 fivethous:23:4:-1:0 tenthous:23:4:-1:0 odd:23:4:-1:0 even:23:4:-1:0 stringu1:25:-1:-1:0 stringu2:25:-1:-1:0 string4:25:-1:-1:0
+row 42 | 5530 | 0 | 2 | 2 | 2 | 42 | 42 | 42 | 42 | 42 | 84 | 85 | QBAAAA | SEIAAA | OOOOxx
+done SELECT 1
+ready I
+> 360 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row                           Index Cond: (thousand = 42)
+row                           Index Cond: (thousand = 99)
+row                     ->  Bitmap Index Scan on tenk1_thous_tenthous
+row                     ->  Bitmap Index Scan on tenk1_thous_tenthous
+row                     Index Cond: (hundred = 42)
+row               ->  Bitmap Index Scan on tenk1_hundred
+row               ->  BitmapOr
+row         ->  BitmapAnd
+row         Recheck Cond: ((hundred = 42) AND ((thousand = 42) OR (thousand = 99)))
+row   ->  Bitmap Heap Scan on tenk1
+row Aggregate
+done EXPLAIN
+ready I
+> 361 SELECT count(*) FROM tenk1
+columns count:20:8:-1:0
+row 10
+done SELECT 1
+ready I
+> 362 CREATE TABLE dupindexcols AS
+done SELECT 10000
+ready I
+> 363 CREATE INDEX dupindexcols_i ON dupindexcols (f1, id, f1 text_pattern_ops)
+done CREATE INDEX
+ready I
+> 364 ANALYZE dupindexcols
+done ANALYZE
+ready I
+> 365 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               Index Cond: ((f1 >= 'WA'::text) AND (f1 <= 'ZZZ'::text) AND (id < 1000) AND (f1 ~<~ 'YX'::text))
+row         ->  Bitmap Index Scan on dupindexcols_i
+row         Recheck Cond: ((f1 >= 'WA'::text) AND (f1 <= 'ZZZ'::text) AND (id < 1000) AND (f1 ~<~ 'YX'::text))
+row   ->  Bitmap Heap Scan on dupindexcols
+row Aggregate
+done EXPLAIN
+ready I
+> 366 SELECT count(*) FROM dupindexcols
+columns count:20:8:-1:0
+row 97
+done SELECT 1
+ready I
+> 367 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Sort Key: unique1
+row   ->  Bitmap Heap Scan on tenk1
+row         Recheck Cond: (unique1 = ANY ('{1,42,7}'::integer[]))
+row         ->  Bitmap Index Scan on tenk1_unique1
+row               Index Cond: (unique1 = ANY ('{1,42,7}'::integer[]))
+done EXPLAIN
+ready I
+> 368 SELECT unique1 FROM tenk1
+columns unique1:23:4:-1:0
+row 1
+row 7
+row 42
+done SELECT 3
+ready I
+> 369 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Sort Key: thousand
+row   ->  Bitmap Heap Scan on tenk1
+row         Recheck Cond: ((thousand < 2) AND (tenthous = ANY ('{1001,3000}'::integer[])))
+row         ->  Bitmap Index Scan on tenk1_thous_tenthous
+row               Index Cond: ((thousand < 2) AND (tenthous = ANY ('{1001,3000}'::integer[])))
+done EXPLAIN
+ready I
+> 370 SELECT thousand, tenthous FROM tenk1
+columns thousand:23:4:-1:0 tenthous:23:4:-1:0
+row 0 | 3000
+row 1 | 1001
+done SELECT 2
+ready I
+> 371 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Sort Key: thousand DESC, tenthous DESC
+row   ->  Bitmap Heap Scan on tenk1
+row         Recheck Cond: ((thousand < 2) AND (tenthous = ANY ('{1001,3000}'::integer[])))
+row         ->  Bitmap Index Scan on tenk1_thous_tenthous
+row               Index Cond: ((thousand < 2) AND (tenthous = ANY ('{1001,3000}'::integer[])))
+done EXPLAIN
+ready I
+> 372 SELECT thousand, tenthous FROM tenk1
+columns thousand:23:4:-1:0 tenthous:23:4:-1:0
+row 1 | 1001
+row 0 | 3000
+done SELECT 2
+ready I
+> 373 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         Index Cond: ((unique1 = ANY ('{1,42,7}'::integer[])) AND (unique1 = ANY ('{7,8,9}'::integer[])))
+row   ->  Bitmap Index Scan on tenk1_unique1
+row   Recheck Cond: ((unique1 = ANY ('{1,42,7}'::integer[])) AND (unique1 = ANY ('{7,8,9}'::integer[])))
+row Bitmap Heap Scan on tenk1
+done EXPLAIN
+ready I
+> 374 SELECT unique1 FROM tenk1 WHERE unique1 IN (1, 42, 7) and unique1 = ANY('{7, 8, 9}')
+columns unique1:23:4:-1:0
+row 7
+done SELECT 1
+ready I
+> 375 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row   Index Cond: ((unique1 = ANY ('{7,14,22}'::integer[])) AND (unique1 = ANY ('{33,44}'::bigint[])))
+row Index Only Scan using tenk1_unique1 on tenk1
+done EXPLAIN
+ready I
+> 376 SELECT unique1 FROM tenk1 WHERE unique1 = ANY('{7, 14, 22}') and unique1 = ANY('{33, 44}'::bigint[])
+columns unique1:23:4:-1:0
+done SELECT 0
+ready I
+> 377 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row   Index Cond: ((unique1 = ANY ('{1,42,7}'::integer[])) AND (unique1 = 1))
+row Index Only Scan using tenk1_unique1 on tenk1
+done EXPLAIN
+ready I
+> 378 SELECT unique1 FROM tenk1 WHERE unique1 IN (1, 42, 7) and unique1 = 1
+columns unique1:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 379 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row   Index Cond: ((unique1 = ANY ('{1,42,7}'::integer[])) AND (unique1 = 12345))
+row Index Only Scan using tenk1_unique1 on tenk1
+done EXPLAIN
+ready I
+> 380 SELECT unique1 FROM tenk1 WHERE unique1 IN (1, 42, 7) and unique1 = 12345
+columns unique1:23:4:-1:0
+done SELECT 0
+ready I
+> 381 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         Index Cond: ((unique1 = ANY ('{1,42,7}'::integer[])) AND (unique1 >= 42))
+row   ->  Bitmap Index Scan on tenk1_unique1
+row   Recheck Cond: ((unique1 = ANY ('{1,42,7}'::integer[])) AND (unique1 >= 42))
+row Bitmap Heap Scan on tenk1
+done EXPLAIN
+ready I
+> 382 SELECT unique1 FROM tenk1 WHERE unique1 IN (1, 42, 7) and unique1 >= 42
+columns unique1:23:4:-1:0
+row 42
+done SELECT 1
+ready I
+> 383 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         Index Cond: ((unique1 = ANY ('{1,42,7}'::integer[])) AND (unique1 > 42))
+row   ->  Bitmap Index Scan on tenk1_unique1
+row   Recheck Cond: ((unique1 = ANY ('{1,42,7}'::integer[])) AND (unique1 > 42))
+row Bitmap Heap Scan on tenk1
+done EXPLAIN
+ready I
+> 384 SELECT unique1 FROM tenk1 WHERE unique1 IN (1, 42, 7) and unique1 > 42
+columns unique1:23:4:-1:0
+done SELECT 0
+ready I
+> 385 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         Index Cond: ((unique1 > 9996) AND (unique1 >= 9999))
+row   ->  Bitmap Index Scan on tenk1_unique1
+row   Recheck Cond: ((unique1 > 9996) AND (unique1 >= 9999))
+row Bitmap Heap Scan on tenk1
+done EXPLAIN
+ready I
+> 386 SELECT unique1 FROM tenk1 WHERE unique1 > 9996 and unique1 >= 9999
+columns unique1:23:4:-1:0
+row 9999
+done SELECT 1
+ready I
+> 387 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         Index Cond: ((unique1 < 3) AND (unique1 <= 3))
+row   ->  Bitmap Index Scan on tenk1_unique1
+row   Recheck Cond: ((unique1 < 3) AND (unique1 <= 3))
+row Bitmap Heap Scan on tenk1
+done EXPLAIN
+ready I
+> 388 SELECT unique1 FROM tenk1 WHERE unique1 < 3 and unique1 <= 3
+columns unique1:23:4:-1:0
+row 0
+row 1
+row 2
+done SELECT 3
+ready I
+> 389 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         Index Cond: ((unique1 < 3) AND (unique1 < '-1'::bigint))
+row   ->  Bitmap Index Scan on tenk1_unique1
+row   Recheck Cond: ((unique1 < 3) AND (unique1 < '-1'::bigint))
+row Bitmap Heap Scan on tenk1
+done EXPLAIN
+ready I
+> 390 SELECT unique1 FROM tenk1 WHERE unique1 < 3 and unique1 < (-1)::bigint
+columns unique1:23:4:-1:0
+done SELECT 0
+ready I
+> 391 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         Index Cond: ((unique1 = ANY ('{1,42,7}'::integer[])) AND (unique1 < '-1'::bigint))
+row   ->  Bitmap Index Scan on tenk1_unique1
+row   Recheck Cond: ((unique1 = ANY ('{1,42,7}'::integer[])) AND (unique1 < '-1'::bigint))
+row Bitmap Heap Scan on tenk1
+done EXPLAIN
+ready I
+> 392 SELECT unique1 FROM tenk1 WHERE unique1 IN (1, 42, 7) and unique1 < (-1)::bigint
+columns unique1:23:4:-1:0
+done SELECT 0
+ready I
+> 393 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row   Index Cond: ((thousand = 1) AND (tenthous = 1001))
+row Index Scan using tenk1_thous_tenthous on tenk1
+done EXPLAIN
+ready I
+> 394 create temp table boolindex (b bool, i int, unique(b, i), junk float)
+done CREATE TABLE
+ready I
+> 395 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Limit
+row   ->  Index Scan using boolindex_b_i_key on boolindex
+done EXPLAIN
+ready I
+> 396 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Limit
+row   ->  Index Scan using boolindex_b_i_key on boolindex
+row         Index Cond: (b = true)
+done EXPLAIN
+ready I
+> 397 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Limit
+row   ->  Index Scan Backward using boolindex_b_i_key on boolindex
+row         Index Cond: (b = true)
+done EXPLAIN
+ready I
+> 398 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Limit
+row   ->  Index Scan using boolindex_b_i_key on boolindex
+row         Index Cond: (b = false)
+done EXPLAIN
+ready I
+> 399 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Limit
+row   ->  Index Scan Backward using boolindex_b_i_key on boolindex
+row         Index Cond: (b = true)
+done EXPLAIN
+ready I
+> 400 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Limit
+row   ->  Index Scan Backward using boolindex_b_i_key on boolindex
+row         Index Cond: (b = false)
+done EXPLAIN
+ready I
+> 401 CREATE TABLE reindex_verbose(id integer primary key)
+done CREATE TABLE
+ready I
+> 402 REINDEX (VERBOSE) TABLE reindex_verbose
+notice | S INFO | C 00000 | M index "reindex_verbose_pkey" was reindexed | D CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+done REINDEX
+ready I
+> 403 DROP TABLE reindex_verbose
+done DROP TABLE
+ready I
+> 404 CREATE TABLE concur_reindex_tab (c1 int)
+done CREATE TABLE
+ready I
+> 405 REINDEX TABLE concur_reindex_tab
+notice | S NOTICE | C 00000 | M table "concur_reindex_tab" has no indexes to reindex
+done REINDEX
+ready I
+> 406 REINDEX (CONCURRENTLY) TABLE concur_reindex_tab
+notice | S NOTICE | C 00000 | M table "concur_reindex_tab" has no indexes that can be reindexed concurrently
+done REINDEX
+ready I
+> 407 ALTER TABLE concur_reindex_tab ADD COLUMN c2 text
+done ALTER TABLE
+ready I
+> 408 CREATE UNIQUE INDEX concur_reindex_ind1 ON concur_reindex_tab(c1)
+done CREATE INDEX
+ready I
+> 409 CREATE INDEX concur_reindex_ind2 ON concur_reindex_tab(c2)
+done CREATE INDEX
+ready I
+> 410 CREATE UNIQUE INDEX concur_reindex_ind3 ON concur_reindex_tab(abs(c1))
+done CREATE INDEX
+ready I
+> 411 CREATE INDEX concur_reindex_ind4 ON concur_reindex_tab(c1, c1, c2)
+done CREATE INDEX
+ready I
+> 412 ALTER TABLE concur_reindex_tab ADD PRIMARY KEY USING INDEX concur_reindex_ind1
+done ALTER TABLE
+ready I
+> 413 CREATE TABLE concur_reindex_tab2 (c1 int REFERENCES concur_reindex_tab)
+done CREATE TABLE
+ready I
+> 414 INSERT INTO concur_reindex_tab VALUES  (1, 'a')
+done INSERT 0 1
+ready I
+> 415 INSERT INTO concur_reindex_tab VALUES  (2, 'a')
+done INSERT 0 1
+ready I
+> 416 CREATE TABLE concur_reindex_tab3 (c1 int, c2 int4range, EXCLUDE USING gist (c2 WITH &&))
+done CREATE TABLE
+ready I
+> 417 INSERT INTO concur_reindex_tab3 VALUES  (3, '[1,2]')
+done INSERT 0 1
+ready I
+> 418 REINDEX INDEX CONCURRENTLY  concur_reindex_tab3_c2_excl
+error | S ERROR | C 0A000 | M concurrent index creation for exclusion constraints is not supported
+ready I
+> 419 REINDEX TABLE CONCURRENTLY concur_reindex_tab3
+notice | S WARNING | C 0A000 | M cannot reindex exclusion constraint index "public.concur_reindex_tab3_c2_excl" concurrently, skipping
+done REINDEX
+ready I
+> 420 INSERT INTO concur_reindex_tab3 VALUES  (4, '[2,4]')
+error | S ERROR | C 23P01 | M conflicting key value violates exclusion constraint "concur_reindex_tab3_c2_excl" | D Key (c2)=([2,5)) conflicts with existing key (c2)=([1,3)). | s public | t concur_reindex_tab3 | n concur_reindex_tab3_c2_excl
+ready I
+> 421 CREATE MATERIALIZED VIEW concur_reindex_matview AS SELECT * FROM concur_reindex_tab
+done SELECT 2
+ready I
+> 422 SELECT pg_describe_object(classid, objid, objsubid) as obj,
+columns obj:25:-1:-1:0 objref:25:-1:-1:0 deptype:18:1:-1:0
+row index concur_reindex_ind1 | constraint concur_reindex_ind1 on table concur_reindex_tab | i
+row index concur_reindex_ind2 | column c2 of table concur_reindex_tab | a
+row index concur_reindex_ind3 | column c1 of table concur_reindex_tab | a
+row index concur_reindex_ind3 | table concur_reindex_tab | a
+row index concur_reindex_ind4 | column c1 of table concur_reindex_tab | a
+row index concur_reindex_ind4 | column c2 of table concur_reindex_tab | a
+row materialized view concur_reindex_matview | schema public | n
+row table concur_reindex_tab | schema public | n
+done SELECT 8
+ready I
+> 423 REINDEX INDEX CONCURRENTLY concur_reindex_ind1
+done REINDEX
+ready I
+> 424 REINDEX TABLE CONCURRENTLY concur_reindex_tab
+done REINDEX
+ready I
+> 425 REINDEX TABLE CONCURRENTLY concur_reindex_matview
+done REINDEX
+ready I
+> 426 SELECT pg_describe_object(classid, objid, objsubid) as obj,
+columns obj:25:-1:-1:0 objref:25:-1:-1:0 deptype:18:1:-1:0
+row index concur_reindex_ind1 | constraint concur_reindex_ind1 on table concur_reindex_tab | i
+row index concur_reindex_ind2 | column c2 of table concur_reindex_tab | a
+row index concur_reindex_ind3 | column c1 of table concur_reindex_tab | a
+row index concur_reindex_ind3 | table concur_reindex_tab | a
+row index concur_reindex_ind4 | column c1 of table concur_reindex_tab | a
+row index concur_reindex_ind4 | column c2 of table concur_reindex_tab | a
+row materialized view concur_reindex_matview | schema public | n
+row table concur_reindex_tab | schema public | n
+done SELECT 8
+ready I
+> 427 CREATE TABLE testcomment (i int)
+done CREATE TABLE
+ready I
+> 428 CREATE INDEX testcomment_idx1 ON testcomment (i)
+done CREATE INDEX
+ready I
+> 429 COMMENT ON INDEX testcomment_idx1 IS 'test comment'
+done COMMENT
+ready I
+> 430 SELECT obj_description('testcomment_idx1'::regclass, 'pg_class')
+columns obj_description:25:-1:-1:0
+row test comment
+done SELECT 1
+ready I
+> 431 REINDEX TABLE testcomment
+done REINDEX
+ready I
+> 432 SELECT obj_description('testcomment_idx1'::regclass, 'pg_class')
+columns obj_description:25:-1:-1:0
+row test comment
+done SELECT 1
+ready I
+> 433 REINDEX TABLE CONCURRENTLY testcomment
+done REINDEX
+ready I
+> 434 SELECT obj_description('testcomment_idx1'::regclass, 'pg_class')
+columns obj_description:25:-1:-1:0
+row test comment
+done SELECT 1
+ready I
+> 435 DROP TABLE testcomment
+done DROP TABLE
+ready I
+> 436 CREATE TABLE concur_clustered(i int)
+done CREATE TABLE
+ready I
+> 437 CREATE INDEX concur_clustered_i_idx ON concur_clustered(i)
+done CREATE INDEX
+ready I
+> 438 ALTER TABLE concur_clustered CLUSTER ON concur_clustered_i_idx
+done ALTER TABLE
+ready I
+> 439 REINDEX TABLE CONCURRENTLY concur_clustered
+done REINDEX
+ready I
+> 440 SELECT indexrelid::regclass, indisclustered FROM pg_index
+columns indexrelid:2205:4:-1:0 indisclustered:16:1:-1:0
+row concur_clustered_i_idx | t
+done SELECT 1
+ready I
+> 441 DROP TABLE concur_clustered
+done DROP TABLE
+ready I
+> 442 CREATE TABLE concur_replident(i int NOT NULL)
+done CREATE TABLE
+ready I
+> 443 CREATE UNIQUE INDEX concur_replident_i_idx ON concur_replident(i)
+done CREATE INDEX
+ready I
+> 444 ALTER TABLE concur_replident REPLICA IDENTITY
+done ALTER TABLE
+ready I
+> 445 SELECT indexrelid::regclass, indisreplident FROM pg_index
+columns indexrelid:2205:4:-1:0 indisreplident:16:1:-1:0
+row concur_replident_i_idx | t
+done SELECT 1
+ready I
+> 446 REINDEX TABLE CONCURRENTLY concur_replident
+done REINDEX
+ready I
+> 447 SELECT indexrelid::regclass, indisreplident FROM pg_index
+columns indexrelid:2205:4:-1:0 indisreplident:16:1:-1:0
+row concur_replident_i_idx | t
+done SELECT 1
+ready I
+> 448 DROP TABLE concur_replident
+done DROP TABLE
+ready I
+> 449 CREATE TABLE concur_appclass_tab(i tsvector, j tsvector, k tsvector)
+done CREATE TABLE
+ready I
+> 450 CREATE INDEX concur_appclass_ind on concur_appclass_tab
+done CREATE INDEX
+ready I
+> 451 CREATE INDEX concur_appclass_ind_2 on concur_appclass_tab
+done CREATE INDEX
+ready I
+> 452 REINDEX TABLE CONCURRENTLY concur_appclass_tab
+done REINDEX
+ready I
+> 453 DROP TABLE concur_appclass_tab
+done DROP TABLE
+ready I
+> 454 CREATE TABLE concur_reindex_ddl_tab (i int)
+done CREATE TABLE
+ready I
+> 455 INSERT INTO concur_reindex_ddl_tab VALUES (1)
+done INSERT 0 1
+ready I
+> 456 CREATE FUNCTION concur_reindex_ddl_f() RETURNS void LANGUAGE plpgsql AS
+done CREATE FUNCTION
+ready I
+> 457 CREATE FUNCTION concur_reindex_ddl_im(int) RETURNS int
+done CREATE FUNCTION
+ready I
+> 458 CREATE INDEX concur_reindex_ddl_ind1 ON
+notice | S NOTICE | C 00000 | M index "concur_reindex_ddl_ind2" does not exist, skipping | W SQL statement "DROP INDEX IF EXISTS public.concur_reindex_ddl_ind2"\nPL/pgSQL function concur_reindex_ddl_f() line 1 at SQL statement\nSQL statement "SELECT public.concur_reindex_ddl_f()"\nPL/pgSQL function concur_reindex_ddl_im(integer) line 1 at PERFORM
+done CREATE INDEX
+ready I
+> 459 CREATE INDEX concur_reindex_ddl_ind2 ON concur_reindex_ddl_tab (i)
+done CREATE INDEX
+ready I
+> 460 REINDEX TABLE CONCURRENTLY concur_reindex_ddl_tab
+error | S ERROR | C 55006 | M cannot DROP INDEX "concur_reindex_ddl_ind2" because it is being used by active queries in this session | W SQL statement "DROP INDEX IF EXISTS public.concur_reindex_ddl_ind2"\nPL/pgSQL function concur_reindex_ddl_f() line 1 at SQL statement\nSQL statement "SELECT public.concur_reindex_ddl_f()"\nPL/pgSQL function concur_reindex_ddl_im(integer) line 1 at PERFORM
+ready I
+> 461 REINDEX INDEX CONCURRENTLY concur_reindex_ddl_ind2
+done REINDEX
+ready I
+> 462 REINDEX INDEX CONCURRENTLY concur_reindex_ddl_ind1
+done REINDEX
+ready I
+> 463 REINDEX INDEX CONCURRENTLY concur_reindex_ddl_ind2
+error | S ERROR | C 42P01 | M relation "concur_reindex_ddl_ind2" does not exist
+ready I
+> 464 DROP TABLE concur_reindex_ddl_tab
+done DROP TABLE
+ready I
+> 465 DROP FUNCTION concur_reindex_ddl_im(int)
+done DROP FUNCTION
+ready I
+> 466 DROP FUNCTION concur_reindex_ddl_f()
+done DROP FUNCTION
+ready I
+> 467 CREATE TABLE concur_reindex_part (c1 int, c2 int) PARTITION BY RANGE (c1)
+done CREATE TABLE
+ready I
+> 468 CREATE TABLE concur_reindex_part_0 PARTITION OF concur_reindex_part
+done CREATE TABLE
+ready I
+> 469 CREATE TABLE concur_reindex_part_0_1 PARTITION OF concur_reindex_part_0
+done CREATE TABLE
+ready I
+> 470 CREATE TABLE concur_reindex_part_0_2 PARTITION OF concur_reindex_part_0
+done CREATE TABLE
+ready I
+> 471 CREATE TABLE concur_reindex_part_10 PARTITION OF concur_reindex_part
+done CREATE TABLE
+ready I
+> 472 CREATE INDEX concur_reindex_part_index ON ONLY concur_reindex_part (c1)
+done CREATE INDEX
+ready I
+> 473 CREATE INDEX concur_reindex_part_index_0 ON ONLY concur_reindex_part_0 (c1)
+done CREATE INDEX
+ready I
+> 474 ALTER INDEX concur_reindex_part_index ATTACH PARTITION concur_reindex_part_index_0
+done ALTER INDEX
+ready I
+> 475 CREATE INDEX concur_reindex_part_index_10 ON ONLY concur_reindex_part_10 (c1)
+done CREATE INDEX
+ready I
+> 476 ALTER INDEX concur_reindex_part_index ATTACH PARTITION concur_reindex_part_index_10
+done ALTER INDEX
+ready I
+> 477 CREATE INDEX concur_reindex_part_index_0_1 ON ONLY concur_reindex_part_0_1 (c1)
+done CREATE INDEX
+ready I
+> 478 ALTER INDEX concur_reindex_part_index_0 ATTACH PARTITION concur_reindex_part_index_0_1
+done ALTER INDEX
+ready I
+> 479 CREATE INDEX concur_reindex_part_index_0_2 ON ONLY concur_reindex_part_0_2 (c1)
+done CREATE INDEX
+ready I
+> 480 ALTER INDEX concur_reindex_part_index_0 ATTACH PARTITION concur_reindex_part_index_0_2
+done ALTER INDEX
+ready I
+> 481 SELECT relid, parentrelid, level FROM pg_partition_tree('concur_reindex_part_index')
+columns relid:2205:4:-1:0 parentrelid:2205:4:-1:0 level:23:4:-1:0
+row concur_reindex_part_index | null | 0
+row concur_reindex_part_index_0 | concur_reindex_part_index | 1
+row concur_reindex_part_index_10 | concur_reindex_part_index | 1
+row concur_reindex_part_index_0_1 | concur_reindex_part_index_0 | 2
+row concur_reindex_part_index_0_2 | concur_reindex_part_index_0 | 2
+done SELECT 5
+ready I
+> 482 SELECT relid, parentrelid, level FROM pg_partition_tree('concur_reindex_part_index')
+columns relid:2205:4:-1:0 parentrelid:2205:4:-1:0 level:23:4:-1:0
+row concur_reindex_part_index | null | 0
+row concur_reindex_part_index_0 | concur_reindex_part_index | 1
+row concur_reindex_part_index_10 | concur_reindex_part_index | 1
+row concur_reindex_part_index_0_1 | concur_reindex_part_index_0 | 2
+row concur_reindex_part_index_0_2 | concur_reindex_part_index_0 | 2
+done SELECT 5
+ready I
+> 483 SELECT pg_describe_object(classid, objid, objsubid) as obj,
+columns obj:25:-1:-1:0 objref:25:-1:-1:0 deptype:18:1:-1:0
+row column c1 of table concur_reindex_part | table concur_reindex_part | i
+row column c2 of table concur_reindex_part_0 | table concur_reindex_part_0 | i
+row index concur_reindex_part_index | column c1 of table concur_reindex_part | a
+row index concur_reindex_part_index_0 | column c1 of table concur_reindex_part_0 | a
+row index concur_reindex_part_index_0 | index concur_reindex_part_index | P
+row index concur_reindex_part_index_0 | table concur_reindex_part_0 | S
+row index concur_reindex_part_index_0_1 | column c1 of table concur_reindex_part_0_1 | a
+row index concur_reindex_part_index_0_1 | index concur_reindex_part_index_0 | P
+row index concur_reindex_part_index_0_1 | table concur_reindex_part_0_1 | S
+row index concur_reindex_part_index_0_2 | column c1 of table concur_reindex_part_0_2 | a
+row index concur_reindex_part_index_0_2 | index concur_reindex_part_index_0 | P
+row index concur_reindex_part_index_0_2 | table concur_reindex_part_0_2 | S
+row table concur_reindex_part | schema public | n
+row table concur_reindex_part_0 | schema public | n
+row table concur_reindex_part_0 | table concur_reindex_part | a
+row table concur_reindex_part_0_1 | schema public | n
+row table concur_reindex_part_0_1 | table concur_reindex_part_0 | a
+row table concur_reindex_part_0_2 | schema public | n
+row table concur_reindex_part_0_2 | table concur_reindex_part_0 | a
+done SELECT 19
+ready I
+> 484 REINDEX INDEX CONCURRENTLY concur_reindex_part_index_0_1
+done REINDEX
+ready I
+> 485 REINDEX INDEX CONCURRENTLY concur_reindex_part_index_0_2
+done REINDEX
+ready I
+> 486 SELECT relid, parentrelid, level FROM pg_partition_tree('concur_reindex_part_index')
+columns relid:2205:4:-1:0 parentrelid:2205:4:-1:0 level:23:4:-1:0
+row concur_reindex_part_index | null | 0
+row concur_reindex_part_index_0 | concur_reindex_part_index | 1
+row concur_reindex_part_index_10 | concur_reindex_part_index | 1
+row concur_reindex_part_index_0_1 | concur_reindex_part_index_0 | 2
+row concur_reindex_part_index_0_2 | concur_reindex_part_index_0 | 2
+done SELECT 5
+ready I
+> 487 REINDEX TABLE CONCURRENTLY concur_reindex_part_0_1
+done REINDEX
+ready I
+> 488 REINDEX TABLE CONCURRENTLY concur_reindex_part_0_2
+done REINDEX
+ready I
+> 489 SELECT pg_describe_object(classid, objid, objsubid) as obj,
+columns obj:25:-1:-1:0 objref:25:-1:-1:0 deptype:18:1:-1:0
+row column c1 of table concur_reindex_part | table concur_reindex_part | i
+row column c2 of table concur_reindex_part_0 | table concur_reindex_part_0 | i
+row index concur_reindex_part_index | column c1 of table concur_reindex_part | a
+row index concur_reindex_part_index_0 | column c1 of table concur_reindex_part_0 | a
+row index concur_reindex_part_index_0 | index concur_reindex_part_index | P
+row index concur_reindex_part_index_0 | table concur_reindex_part_0 | S
+row index concur_reindex_part_index_0_1 | column c1 of table concur_reindex_part_0_1 | a
+row index concur_reindex_part_index_0_1 | index concur_reindex_part_index_0 | P
+row index concur_reindex_part_index_0_1 | table concur_reindex_part_0_1 | S
+row index concur_reindex_part_index_0_2 | column c1 of table concur_reindex_part_0_2 | a
+row index concur_reindex_part_index_0_2 | index concur_reindex_part_index_0 | P
+row index concur_reindex_part_index_0_2 | table concur_reindex_part_0_2 | S
+row table concur_reindex_part | schema public | n
+row table concur_reindex_part_0 | schema public | n
+row table concur_reindex_part_0 | table concur_reindex_part | a
+row table concur_reindex_part_0_1 | schema public | n
+row table concur_reindex_part_0_1 | table concur_reindex_part_0 | a
+row table concur_reindex_part_0_2 | schema public | n
+row table concur_reindex_part_0_2 | table concur_reindex_part_0 | a
+done SELECT 19
+ready I
+> 490 SELECT relid, parentrelid, level FROM pg_partition_tree('concur_reindex_part_index')
+columns relid:2205:4:-1:0 parentrelid:2205:4:-1:0 level:23:4:-1:0
+row concur_reindex_part_index | null | 0
+row concur_reindex_part_index_0 | concur_reindex_part_index | 1
+row concur_reindex_part_index_10 | concur_reindex_part_index | 1
+row concur_reindex_part_index_0_1 | concur_reindex_part_index_0 | 2
+row concur_reindex_part_index_0_2 | concur_reindex_part_index_0 | 2
+done SELECT 5
+ready I
+> 491 REINDEX TABLE concur_reindex_part_index
+error | S ERROR | C 42809 | M "concur_reindex_part_index" is not a table or materialized view
+ready I
+> 492 REINDEX TABLE CONCURRENTLY concur_reindex_part_index
+error | S ERROR | C 42809 | M "concur_reindex_part_index" is not a table or materialized view
+ready I
+> 493 REINDEX TABLE concur_reindex_part_index_10
+error | S ERROR | C 42809 | M "concur_reindex_part_index_10" is not a table or materialized view
+ready I
+> 494 REINDEX TABLE CONCURRENTLY concur_reindex_part_index_10
+error | S ERROR | C 42809 | M "concur_reindex_part_index_10" is not a table or materialized view
+ready I
+> 495 BEGIN
+done BEGIN
+ready T
+> 496 REINDEX INDEX concur_reindex_part_index
+error | S ERROR | C 25001 | M REINDEX INDEX cannot run inside a transaction block
+ready E
+> 497 ROLLBACK
+done ROLLBACK
+ready I
+> 498 CREATE OR REPLACE FUNCTION create_relfilenode_part(relname text, indname text)
+done CREATE FUNCTION
+ready I
+> 499 CREATE OR REPLACE FUNCTION compare_relfilenode_part(tabname text)
+done CREATE FUNCTION
+ready I
+> 500 SELECT create_relfilenode_part('reindex_index_status', 'concur_reindex_part_index')
+columns create_relfilenode_part:2278:4:-1:0
+row 
+done SELECT 1
+ready I
+> 501 REINDEX INDEX concur_reindex_part_index
+done REINDEX
+ready I
+> 502 SELECT * FROM compare_relfilenode_part('reindex_index_status')
+columns relname:19:64:-1:0 relkind:18:1:-1:0 state:25:-1:-1:0
+row concur_reindex_part_index | I | relfilenode is unchanged
+row concur_reindex_part_index_0 | I | relfilenode is unchanged
+row concur_reindex_part_index_0_1 | i | relfilenode has changed
+row concur_reindex_part_index_0_2 | i | relfilenode has changed
+row concur_reindex_part_index_10 | I | relfilenode is unchanged
+done SELECT 5
+ready I
+> 503 DROP TABLE reindex_index_status
+done DROP TABLE
+ready I
+> 504 SELECT create_relfilenode_part('reindex_index_status', 'concur_reindex_part_index')
+columns create_relfilenode_part:2278:4:-1:0
+row 
+done SELECT 1
+ready I
+> 505 REINDEX INDEX CONCURRENTLY concur_reindex_part_index
+done REINDEX
+ready I
+> 506 SELECT * FROM compare_relfilenode_part('reindex_index_status')
+columns relname:19:64:-1:0 relkind:18:1:-1:0 state:25:-1:-1:0
+row concur_reindex_part_index | I | relfilenode is unchanged
+row concur_reindex_part_index_0 | I | relfilenode is unchanged
+row concur_reindex_part_index_0_1 | i | relfilenode has changed
+row concur_reindex_part_index_0_2 | i | relfilenode has changed
+row concur_reindex_part_index_10 | I | relfilenode is unchanged
+done SELECT 5
+ready I
+> 507 DROP TABLE reindex_index_status
+done DROP TABLE
+ready I
+> 508 REINDEX INDEX concur_reindex_part
+error | S ERROR | C 42809 | M "concur_reindex_part" is not an index
+ready I
+> 509 REINDEX INDEX CONCURRENTLY concur_reindex_part
+error | S ERROR | C 42809 | M "concur_reindex_part" is not an index
+ready I
+> 510 REINDEX INDEX concur_reindex_part_10
+error | S ERROR | C 42809 | M "concur_reindex_part_10" is not an index
+ready I
+> 511 REINDEX INDEX CONCURRENTLY concur_reindex_part_10
+error | S ERROR | C 42809 | M "concur_reindex_part_10" is not an index
+ready I
+> 512 BEGIN
+done BEGIN
+ready T
+> 513 REINDEX TABLE concur_reindex_part
+error | S ERROR | C 25001 | M REINDEX TABLE cannot run inside a transaction block
+ready E
+> 514 ROLLBACK
+done ROLLBACK
+ready I
+> 515 SELECT create_relfilenode_part('reindex_index_status', 'concur_reindex_part_index')
+columns create_relfilenode_part:2278:4:-1:0
+row 
+done SELECT 1
+ready I
+> 516 REINDEX TABLE concur_reindex_part
+done REINDEX
+ready I
+> 517 SELECT * FROM compare_relfilenode_part('reindex_index_status')
+columns relname:19:64:-1:0 relkind:18:1:-1:0 state:25:-1:-1:0
+row concur_reindex_part_index | I | relfilenode is unchanged
+row concur_reindex_part_index_0 | I | relfilenode is unchanged
+row concur_reindex_part_index_0_1 | i | relfilenode has changed
+row concur_reindex_part_index_0_2 | i | relfilenode has changed
+row concur_reindex_part_index_10 | I | relfilenode is unchanged
+done SELECT 5
+ready I
+> 518 DROP TABLE reindex_index_status
+done DROP TABLE
+ready I
+> 519 SELECT create_relfilenode_part('reindex_index_status', 'concur_reindex_part_index')
+columns create_relfilenode_part:2278:4:-1:0
+row 
+done SELECT 1
+ready I
+> 520 REINDEX TABLE CONCURRENTLY concur_reindex_part
+done REINDEX
+ready I
+> 521 SELECT * FROM compare_relfilenode_part('reindex_index_status')
+columns relname:19:64:-1:0 relkind:18:1:-1:0 state:25:-1:-1:0
+row concur_reindex_part_index | I | relfilenode is unchanged
+row concur_reindex_part_index_0 | I | relfilenode is unchanged
+row concur_reindex_part_index_0_1 | i | relfilenode has changed
+row concur_reindex_part_index_0_2 | i | relfilenode has changed
+row concur_reindex_part_index_10 | I | relfilenode is unchanged
+done SELECT 5
+ready I
+> 522 DROP TABLE reindex_index_status
+done DROP TABLE
+ready I
+> 523 DROP FUNCTION create_relfilenode_part
+done DROP FUNCTION
+ready I
+> 524 DROP FUNCTION compare_relfilenode_part
+done DROP FUNCTION
+ready I
+> 525 DROP TABLE concur_reindex_part
+done DROP TABLE
+ready I
+> 526 BEGIN
+done BEGIN
+ready T
+> 527 REINDEX TABLE CONCURRENTLY concur_reindex_tab
+error | S ERROR | C 25001 | M REINDEX CONCURRENTLY cannot run inside a transaction block
+ready E
+> 528 COMMIT
+done ROLLBACK
+ready I
+> 529 REINDEX TABLE CONCURRENTLY pg_class
+error | S ERROR | C 0A000 | M cannot reindex system catalogs concurrently
+ready I
+> 530 REINDEX INDEX CONCURRENTLY pg_class_oid_index
+error | S ERROR | C 0A000 | M cannot reindex system catalogs concurrently
+ready I
+> 531 REINDEX TABLE CONCURRENTLY pg_toast.pg_toast_1260
+error | S ERROR | C 0A000 | M cannot reindex system catalogs concurrently
+ready I
+> 532 REINDEX INDEX CONCURRENTLY pg_toast.pg_toast_1260_index
+error | S ERROR | C 0A000 | M cannot reindex system catalogs concurrently
+ready I
+> 533 REINDEX SYSTEM CONCURRENTLY postgres
+error | S ERROR | C 0A000 | M cannot reindex system catalogs concurrently
+ready I
+> 534 REINDEX (CONCURRENTLY) SYSTEM postgres
+error | S ERROR | C 0A000 | M cannot reindex system catalogs concurrently
+ready I
+> 535 REINDEX (CONCURRENTLY) SYSTEM
+error | S ERROR | C 0A000 | M cannot reindex system catalogs concurrently
+ready I
+> 536 REINDEX SCHEMA CONCURRENTLY pg_catalog
+notice | S WARNING | C 0A000 | M cannot reindex system catalogs concurrently, skipping all
+done REINDEX
+ready I
+> 537 REINDEX DATABASE not_current_database
+error | S ERROR | C 0A000 | M can only reindex the currently open database
+ready I
+> 538 DROP MATERIALIZED VIEW concur_reindex_matview
+done DROP MATERIALIZED VIEW
+ready I
+> 539 DROP TABLE concur_reindex_tab, concur_reindex_tab2, concur_reindex_tab3
+done DROP TABLE
+ready I
+> 540 CREATE TABLE concur_reindex_tab4 (c1 int)
+done CREATE TABLE
+ready I
+> 541 INSERT INTO concur_reindex_tab4 VALUES (1), (1), (2)
+done INSERT 0 3
+ready I
+> 542 CREATE UNIQUE INDEX CONCURRENTLY concur_reindex_ind5 ON concur_reindex_tab4 (c1)
+error | S ERROR | C 23505 | M could not create unique index "concur_reindex_ind5" | D Key (c1)=(1) is duplicated. | s public | t concur_reindex_tab4 | n concur_reindex_ind5
+ready I
+> 543 REINDEX INDEX CONCURRENTLY concur_reindex_ind5
+error | S ERROR | C 23505 | M could not create unique index "concur_reindex_ind5_ccnew" | D Key (c1)=(1) is duplicated. | s public | t concur_reindex_tab4 | n concur_reindex_ind5_ccnew
+ready I
+> 544 DROP INDEX concur_reindex_ind5_ccnew
+done DROP INDEX
+ready I
+> 545 DELETE FROM concur_reindex_tab4 WHERE c1 = 1
+done DELETE 2
+ready I
+> 546 REINDEX TABLE CONCURRENTLY concur_reindex_tab4
+notice | S WARNING | C 55000 | M skipping reindex of invalid index "public.concur_reindex_ind5" | H Use DROP INDEX or REINDEX INDEX.
+notice | S NOTICE | C 00000 | M table "concur_reindex_tab4" has no indexes that can be reindexed concurrently
+done REINDEX
+ready I
+> 547 REINDEX INDEX CONCURRENTLY concur_reindex_ind5
+done REINDEX
+ready I
+> 548 DROP TABLE concur_reindex_tab4
+done DROP TABLE
+ready I
+> 549 CREATE TABLE concur_exprs_tab (c1 int , c2 boolean)
+done CREATE TABLE
+ready I
+> 550 INSERT INTO concur_exprs_tab (c1, c2) VALUES (1369652450, FALSE),
+done INSERT 0 3
+ready I
+> 551 CREATE UNIQUE INDEX concur_exprs_index_expr
+done CREATE INDEX
+ready I
+> 552 CREATE UNIQUE INDEX concur_exprs_index_pred ON concur_exprs_tab (c1)
+done CREATE INDEX
+ready I
+> 553 CREATE UNIQUE INDEX concur_exprs_index_pred_2
+done CREATE INDEX
+ready I
+> 554 ALTER INDEX concur_exprs_index_expr ALTER COLUMN 1 SET STATISTICS 100
+done ALTER INDEX
+ready I
+> 555 ANALYZE concur_exprs_tab
+done ANALYZE
+ready I
+> 556 SELECT starelid::regclass, count(*) FROM pg_statistic WHERE starelid IN (
+columns starelid:2205:4:-1:0 count:20:8:-1:0
+row concur_exprs_index_expr | 1
+done SELECT 1
+ready I
+> 557 SELECT pg_get_indexdef('concur_exprs_index_expr'::regclass)
+columns pg_get_indexdef:25:-1:-1:0
+row CREATE UNIQUE INDEX concur_exprs_index_expr ON public.concur_exprs_tab USING btree (((c1)::text) COLLATE "C")
+done SELECT 1
+ready I
+> 558 SELECT pg_get_indexdef('concur_exprs_index_pred'::regclass)
+columns pg_get_indexdef:25:-1:-1:0
+row CREATE UNIQUE INDEX concur_exprs_index_pred ON public.concur_exprs_tab USING btree (c1) WHERE ((c1)::text > ((500000000)::text COLLATE "C"))
+done SELECT 1
+ready I
+> 559 SELECT pg_get_indexdef('concur_exprs_index_pred_2'::regclass)
+columns pg_get_indexdef:25:-1:-1:0
+row CREATE UNIQUE INDEX concur_exprs_index_pred_2 ON public.concur_exprs_tab USING btree (((1 / c1))) WHERE ('-H'::text >= ((c2)::text COLLATE "C"))
+done SELECT 1
+ready I
+> 560 REINDEX TABLE CONCURRENTLY concur_exprs_tab
+done REINDEX
+ready I
+> 561 SELECT pg_get_indexdef('concur_exprs_index_expr'::regclass)
+columns pg_get_indexdef:25:-1:-1:0
+row CREATE UNIQUE INDEX concur_exprs_index_expr ON public.concur_exprs_tab USING btree (((c1)::text) COLLATE "C")
+done SELECT 1
+ready I
+> 562 SELECT pg_get_indexdef('concur_exprs_index_pred'::regclass)
+columns pg_get_indexdef:25:-1:-1:0
+row CREATE UNIQUE INDEX concur_exprs_index_pred ON public.concur_exprs_tab USING btree (c1) WHERE ((c1)::text > ((500000000)::text COLLATE "C"))
+done SELECT 1
+ready I
+> 563 SELECT pg_get_indexdef('concur_exprs_index_pred_2'::regclass)
+columns pg_get_indexdef:25:-1:-1:0
+row CREATE UNIQUE INDEX concur_exprs_index_pred_2 ON public.concur_exprs_tab USING btree (((1 / c1))) WHERE ('-H'::text >= ((c2)::text COLLATE "C"))
+done SELECT 1
+ready I
+> 564 ALTER TABLE concur_exprs_tab ALTER c2 TYPE TEXT
+done ALTER TABLE
+ready I
+> 565 SELECT pg_get_indexdef('concur_exprs_index_expr'::regclass)
+columns pg_get_indexdef:25:-1:-1:0
+row CREATE UNIQUE INDEX concur_exprs_index_expr ON public.concur_exprs_tab USING btree (((c1)::text) COLLATE "C")
+done SELECT 1
+ready I
+> 566 SELECT pg_get_indexdef('concur_exprs_index_pred'::regclass)
+columns pg_get_indexdef:25:-1:-1:0
+row CREATE UNIQUE INDEX concur_exprs_index_pred ON public.concur_exprs_tab USING btree (c1) WHERE ((c1)::text > ((500000000)::text COLLATE "C"))
+done SELECT 1
+ready I
+> 567 SELECT pg_get_indexdef('concur_exprs_index_pred_2'::regclass)
+columns pg_get_indexdef:25:-1:-1:0
+row CREATE UNIQUE INDEX concur_exprs_index_pred_2 ON public.concur_exprs_tab USING btree (((1 / c1))) WHERE ('-H'::text >= (c2 COLLATE "C"))
+done SELECT 1
+ready I
+> 568 SELECT starelid::regclass, count(*) FROM pg_statistic WHERE starelid IN (
+columns starelid:2205:4:-1:0 count:20:8:-1:0
+row concur_exprs_index_expr | 1
+done SELECT 1
+ready I
+> 569 SELECT attrelid::regclass, attnum, attstattarget
+columns attrelid:2205:4:-1:0 attnum:21:2:-1:0 attstattarget:21:2:-1:0
+row concur_exprs_index_expr | 1 | 100
+row concur_exprs_index_pred | 1 | null
+row concur_exprs_index_pred_2 | 1 | null
+done SELECT 3
+ready I
+> 570 DROP TABLE concur_exprs_tab
+done DROP TABLE
+ready I
+> 571 CREATE TEMP TABLE concur_temp_tab_1 (c1 int, c2 text)
+done CREATE TABLE
+ready I
+> 572 INSERT INTO concur_temp_tab_1 VALUES (1, 'foo'), (2, 'bar')
+done INSERT 0 2
+ready I
+> 573 CREATE INDEX concur_temp_ind_1 ON concur_temp_tab_1(c2)
+done CREATE INDEX
+ready I
+> 574 REINDEX TABLE CONCURRENTLY concur_temp_tab_1
+done REINDEX
+ready I
+> 575 REINDEX INDEX CONCURRENTLY concur_temp_ind_1
+done REINDEX
+ready I
+> 576 BEGIN
+done BEGIN
+ready T
+> 577 REINDEX INDEX CONCURRENTLY concur_temp_ind_1
+error | S ERROR | C 25001 | M REINDEX CONCURRENTLY cannot run inside a transaction block
+ready E
+> 578 COMMIT
+done ROLLBACK
+ready I
+> 579 CREATE TEMP TABLE concur_temp_tab_2 (c1 int, c2 text)
+done CREATE TABLE
+ready I
+> 580 CREATE INDEX concur_temp_ind_2 ON concur_temp_tab_2(c2)
+done CREATE INDEX
+ready I
+> 581 REINDEX TABLE CONCURRENTLY concur_temp_tab_2
+done REINDEX
+ready I
+> 582 REINDEX INDEX CONCURRENTLY concur_temp_ind_2
+done REINDEX
+ready I
+> 583 BEGIN
+done BEGIN
+ready T
+> 584 CREATE TEMP TABLE concur_temp_tab_3 (c1 int, c2 text)
+done CREATE TABLE
+ready T
+> 585 INSERT INTO concur_temp_tab_3 VALUES (1, 'foo'), (2, 'bar')
+done INSERT 0 2
+ready T
+> 586 CREATE INDEX concur_temp_ind_3 ON concur_temp_tab_3(c2)
+done CREATE INDEX
+ready T
+> 587 REINDEX INDEX CONCURRENTLY concur_temp_ind_3
+error | S ERROR | C 25001 | M REINDEX CONCURRENTLY cannot run inside a transaction block
+ready E
+> 588 COMMIT
+done ROLLBACK
+ready I
+> 589 CREATE TABLE reindex_temp_before AS
+done SELECT 2
+ready I
+> 590 SELECT pg_my_temp_schema()::regnamespace as temp_schema_name
+columns temp_schema_name:4089:4:-1:0
+row pg_temp_20
+done SELECT 1
+ready I
+> 591 REINDEX SCHEMA CONCURRENTLY :temp_schema_name
+error | S ERROR | C 42601 | M syntax error at or near ":" | P 29
+ready I
+> 592 SELECT  b.relname,
+columns relname:19:64:-1:0 relkind:18:1:-1:0 case:25:-1:-1:0
+row concur_temp_ind_1 | i | relfilenode is unchanged
+row concur_temp_ind_2 | i | relfilenode is unchanged
+done SELECT 2
+ready I
+> 593 DROP TABLE concur_temp_tab_1, concur_temp_tab_2, reindex_temp_before
+done DROP TABLE
+ready I
+> 594 REINDEX SCHEMA schema_to_reindex
+error | S ERROR | C 3F000 | M schema "schema_to_reindex" does not exist
+ready I
+> 595 CREATE SCHEMA schema_to_reindex
+done CREATE SCHEMA
+ready I
+> 596 SET search_path = 'schema_to_reindex'
+done SET
+ready I
+> 597 CREATE TABLE table1(col1 SERIAL PRIMARY KEY)
+done CREATE TABLE
+ready I
+> 598 INSERT INTO table1 SELECT generate_series(1,400)
+done INSERT 0 400
+ready I
+> 599 CREATE TABLE table2(col1 SERIAL PRIMARY KEY, col2 TEXT NOT NULL)
+done CREATE TABLE
+ready I
+> 600 INSERT INTO table2 SELECT generate_series(1,400), 'abc'
+done INSERT 0 400
+ready I
+> 601 CREATE INDEX ON table2(col2)
+done CREATE INDEX
+ready I
+> 602 CREATE MATERIALIZED VIEW matview AS SELECT col1 FROM table2
+done SELECT 400
+ready I
+> 603 CREATE INDEX ON matview(col1)
+done CREATE INDEX
+ready I
+> 604 CREATE VIEW view AS SELECT col2 FROM table2
+done CREATE VIEW
+ready I
+> 605 CREATE TABLE reindex_before AS
+done SELECT 10
+ready I
+> 606 INSERT INTO reindex_before
+done INSERT 0 1
+ready I
+> 607 INSERT INTO reindex_before
+done INSERT 0 1
+ready I
+> 608 REINDEX SCHEMA schema_to_reindex
+done REINDEX
+ready I
+> 609 CREATE TABLE reindex_after AS SELECT oid, relname, relfilenode, relkind
+done SELECT 11
+ready I
+> 610 SELECT  b.relname,
+columns relname:19:64:-1:0 relkind:18:1:-1:0 case:25:-1:-1:0
+row matview | m | relfilenode is unchanged
+row matview_col1_idx | i | relfilenode has changed
+row pg_toast_TABLE | t | relfilenode is unchanged
+row pg_toast_TABLE_index | i | relfilenode has changed
+row table1 | r | relfilenode is unchanged
+row table1_col1_seq | S | relfilenode is unchanged
+row table1_pkey | i | relfilenode has changed
+row table2 | r | relfilenode is unchanged
+row table2_col1_seq | S | relfilenode is unchanged
+row table2_col2_idx | i | relfilenode has changed
+row table2_pkey | i | relfilenode has changed
+row view | v | relfilenode is unchanged
+done SELECT 12
+ready I
+> 611 REINDEX SCHEMA schema_to_reindex
+done REINDEX
+ready I
+> 612 BEGIN
+done BEGIN
+ready T
+> 613 REINDEX SCHEMA schema_to_reindex
+error | S ERROR | C 25001 | M REINDEX SCHEMA cannot run inside a transaction block
+ready E
+> 614 END
+done ROLLBACK
+ready I
+> 615 REINDEX SCHEMA CONCURRENTLY schema_to_reindex
+done REINDEX
+ready I
+> 616 CREATE ROLE regress_reindexuser NOLOGIN
+done CREATE ROLE
+ready I
+> 617 SET SESSION ROLE regress_reindexuser
+done SET
+parameter is_superuser=off
+ready I
+> 618 REINDEX SCHEMA schema_to_reindex
+error | S ERROR | C 42501 | M must be owner of schema schema_to_reindex
+ready I
+> 619 RESET ROLE
+done RESET
+parameter is_superuser=on
+ready I
+> 620 GRANT USAGE ON SCHEMA pg_toast TO regress_reindexuser
+done GRANT
+ready I
+> 621 SET SESSION ROLE regress_reindexuser
+done SET
+parameter is_superuser=off
+ready I
+> 622 REINDEX TABLE pg_toast.pg_toast_1260
+error | S ERROR | C 42501 | M permission denied for table pg_toast_1260
+ready I
+> 623 REINDEX INDEX pg_toast.pg_toast_1260_index
+error | S ERROR | C 42501 | M permission denied for index pg_toast_1260_index
+ready I
+> 624 RESET ROLE
+done RESET
+parameter is_superuser=on
+ready I
+> 625 REVOKE USAGE ON SCHEMA pg_toast FROM regress_reindexuser
+done REVOKE
+ready I
+> 626 DROP ROLE regress_reindexuser
+done DROP ROLE
+ready I
+> 627 DROP SCHEMA schema_to_reindex CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 6 other objects | D drop cascades to table table1\ndrop cascades to table table2\ndrop cascades to materialized view matview\ndrop cascades to view view\ndrop cascades to table reindex_before\ndrop cascades to table reindex_after
+done DROP SCHEMA
+ready I

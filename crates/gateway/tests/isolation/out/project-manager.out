@@ -1,0 +1,580 @@
+permutation rx1 wy1 c1 ry2 wx2 c2
+step rx1: SELECT count(*) FROM person WHERE person_id = 1 AND is_project_manager;
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO project VALUES (101, 'Build Great Wall', 1);
+answer wy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry2: SELECT count(*) FROM project WHERE project_manager = 1;
+answer ry2
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wx2: UPDATE person SET is_project_manager = false WHERE person_id = 1;
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx1 wy1 ry2 c1 wx2 c2
+step rx1: SELECT count(*) FROM person WHERE person_id = 1 AND is_project_manager;
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO project VALUES (101, 'Build Great Wall', 1);
+answer wy1
+  done INSERT 0 1
+  ready T
+step ry2: SELECT count(*) FROM project WHERE project_manager = 1;
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: UPDATE person SET is_project_manager = false WHERE person_id = 1;
+answer wx2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready E
+step c2: COMMIT;
+answer c2
+  done ROLLBACK
+  ready I
+permutation rx1 wy1 ry2 wx2 c1 c2
+step rx1: SELECT count(*) FROM person WHERE person_id = 1 AND is_project_manager;
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO project VALUES (101, 'Build Great Wall', 1);
+answer wy1
+  done INSERT 0 1
+  ready T
+step ry2: SELECT count(*) FROM project WHERE project_manager = 1;
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wx2: UPDATE person SET is_project_manager = false WHERE person_id = 1;
+answer wx2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation rx1 wy1 ry2 wx2 c2 c1
+step rx1: SELECT count(*) FROM person WHERE person_id = 1 AND is_project_manager;
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO project VALUES (101, 'Build Great Wall', 1);
+answer wy1
+  done INSERT 0 1
+  ready T
+step ry2: SELECT count(*) FROM project WHERE project_manager = 1;
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wx2: UPDATE person SET is_project_manager = false WHERE person_id = 1;
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation rx1 ry2 wy1 c1 wx2 c2
+step rx1: SELECT count(*) FROM person WHERE person_id = 1 AND is_project_manager;
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step ry2: SELECT count(*) FROM project WHERE project_manager = 1;
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO project VALUES (101, 'Build Great Wall', 1);
+answer wy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: UPDATE person SET is_project_manager = false WHERE person_id = 1;
+answer wx2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready E
+step c2: COMMIT;
+answer c2
+  done ROLLBACK
+  ready I
+permutation rx1 ry2 wy1 wx2 c1 c2
+step rx1: SELECT count(*) FROM person WHERE person_id = 1 AND is_project_manager;
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step ry2: SELECT count(*) FROM project WHERE project_manager = 1;
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO project VALUES (101, 'Build Great Wall', 1);
+answer wy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE person SET is_project_manager = false WHERE person_id = 1;
+answer wx2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation rx1 ry2 wy1 wx2 c2 c1
+step rx1: SELECT count(*) FROM person WHERE person_id = 1 AND is_project_manager;
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step ry2: SELECT count(*) FROM project WHERE project_manager = 1;
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO project VALUES (101, 'Build Great Wall', 1);
+answer wy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE person SET is_project_manager = false WHERE person_id = 1;
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation rx1 ry2 wx2 wy1 c1 c2
+step rx1: SELECT count(*) FROM person WHERE person_id = 1 AND is_project_manager;
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step ry2: SELECT count(*) FROM project WHERE project_manager = 1;
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wx2: UPDATE person SET is_project_manager = false WHERE person_id = 1;
+answer wx2
+  done UPDATE 1
+  ready T
+step wy1: INSERT INTO project VALUES (101, 'Build Great Wall', 1);
+answer wy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation rx1 ry2 wx2 wy1 c2 c1
+step rx1: SELECT count(*) FROM person WHERE person_id = 1 AND is_project_manager;
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step ry2: SELECT count(*) FROM project WHERE project_manager = 1;
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wx2: UPDATE person SET is_project_manager = false WHERE person_id = 1;
+answer wx2
+  done UPDATE 1
+  ready T
+step wy1: INSERT INTO project VALUES (101, 'Build Great Wall', 1);
+answer wy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation rx1 ry2 wx2 c2 wy1 c1
+step rx1: SELECT count(*) FROM person WHERE person_id = 1 AND is_project_manager;
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step ry2: SELECT count(*) FROM project WHERE project_manager = 1;
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wx2: UPDATE person SET is_project_manager = false WHERE person_id = 1;
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step wy1: INSERT INTO project VALUES (101, 'Build Great Wall', 1);
+answer wy1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready E
+step c1: COMMIT;
+answer c1
+  done ROLLBACK
+  ready I
+permutation ry2 rx1 wy1 c1 wx2 c2
+step ry2: SELECT count(*) FROM project WHERE project_manager = 1;
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step rx1: SELECT count(*) FROM person WHERE person_id = 1 AND is_project_manager;
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO project VALUES (101, 'Build Great Wall', 1);
+answer wy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: UPDATE person SET is_project_manager = false WHERE person_id = 1;
+answer wx2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready E
+step c2: COMMIT;
+answer c2
+  done ROLLBACK
+  ready I
+permutation ry2 rx1 wy1 wx2 c1 c2
+step ry2: SELECT count(*) FROM project WHERE project_manager = 1;
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step rx1: SELECT count(*) FROM person WHERE person_id = 1 AND is_project_manager;
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO project VALUES (101, 'Build Great Wall', 1);
+answer wy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE person SET is_project_manager = false WHERE person_id = 1;
+answer wx2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation ry2 rx1 wy1 wx2 c2 c1
+step ry2: SELECT count(*) FROM project WHERE project_manager = 1;
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step rx1: SELECT count(*) FROM person WHERE person_id = 1 AND is_project_manager;
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO project VALUES (101, 'Build Great Wall', 1);
+answer wy1
+  done INSERT 0 1
+  ready T
+step wx2: UPDATE person SET is_project_manager = false WHERE person_id = 1;
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation ry2 rx1 wx2 wy1 c1 c2
+step ry2: SELECT count(*) FROM project WHERE project_manager = 1;
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step rx1: SELECT count(*) FROM person WHERE person_id = 1 AND is_project_manager;
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wx2: UPDATE person SET is_project_manager = false WHERE person_id = 1;
+answer wx2
+  done UPDATE 1
+  ready T
+step wy1: INSERT INTO project VALUES (101, 'Build Great Wall', 1);
+answer wy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation ry2 rx1 wx2 wy1 c2 c1
+step ry2: SELECT count(*) FROM project WHERE project_manager = 1;
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step rx1: SELECT count(*) FROM person WHERE person_id = 1 AND is_project_manager;
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wx2: UPDATE person SET is_project_manager = false WHERE person_id = 1;
+answer wx2
+  done UPDATE 1
+  ready T
+step wy1: INSERT INTO project VALUES (101, 'Build Great Wall', 1);
+answer wy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation ry2 rx1 wx2 c2 wy1 c1
+step ry2: SELECT count(*) FROM project WHERE project_manager = 1;
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step rx1: SELECT count(*) FROM person WHERE person_id = 1 AND is_project_manager;
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wx2: UPDATE person SET is_project_manager = false WHERE person_id = 1;
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step wy1: INSERT INTO project VALUES (101, 'Build Great Wall', 1);
+answer wy1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready E
+step c1: COMMIT;
+answer c1
+  done ROLLBACK
+  ready I
+permutation ry2 wx2 rx1 wy1 c1 c2
+step ry2: SELECT count(*) FROM project WHERE project_manager = 1;
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wx2: UPDATE person SET is_project_manager = false WHERE person_id = 1;
+answer wx2
+  done UPDATE 1
+  ready T
+step rx1: SELECT count(*) FROM person WHERE person_id = 1 AND is_project_manager;
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO project VALUES (101, 'Build Great Wall', 1);
+answer wy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation ry2 wx2 rx1 wy1 c2 c1
+step ry2: SELECT count(*) FROM project WHERE project_manager = 1;
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wx2: UPDATE person SET is_project_manager = false WHERE person_id = 1;
+answer wx2
+  done UPDATE 1
+  ready T
+step rx1: SELECT count(*) FROM person WHERE person_id = 1 AND is_project_manager;
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO project VALUES (101, 'Build Great Wall', 1);
+answer wy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation ry2 wx2 rx1 c2 wy1 c1
+step ry2: SELECT count(*) FROM project WHERE project_manager = 1;
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wx2: UPDATE person SET is_project_manager = false WHERE person_id = 1;
+answer wx2
+  done UPDATE 1
+  ready T
+step rx1: SELECT count(*) FROM person WHERE person_id = 1 AND is_project_manager;
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step wy1: INSERT INTO project VALUES (101, 'Build Great Wall', 1);
+answer wy1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready E
+step c1: COMMIT;
+answer c1
+  done ROLLBACK
+  ready I
+permutation ry2 wx2 c2 rx1 wy1 c1
+step ry2: SELECT count(*) FROM project WHERE project_manager = 1;
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wx2: UPDATE person SET is_project_manager = false WHERE person_id = 1;
+answer wx2
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rx1: SELECT count(*) FROM person WHERE person_id = 1 AND is_project_manager;
+answer rx1
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO project VALUES (101, 'Build Great Wall', 1);
+answer wy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I

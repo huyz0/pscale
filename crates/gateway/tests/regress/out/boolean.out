@@ -1,0 +1,482 @@
+> 0 SELECT 1 AS one
+columns one:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 1 SELECT true AS true
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 2 SELECT false AS false
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 3 SELECT bool 't' AS true
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 4 SELECT bool '   f           ' AS false
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 5 SELECT bool 'true' AS true
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 6 SELECT bool 'test' AS error
+error | S ERROR | C 22P02 | M invalid input syntax for type boolean: "test" | P 13
+ready I
+> 7 SELECT bool 'false' AS false
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 8 SELECT bool 'foo' AS error
+error | S ERROR | C 22P02 | M invalid input syntax for type boolean: "foo" | P 13
+ready I
+> 9 SELECT bool 'y' AS true
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 10 SELECT bool 'yes' AS true
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 11 SELECT bool 'yeah' AS error
+error | S ERROR | C 22P02 | M invalid input syntax for type boolean: "yeah" | P 13
+ready I
+> 12 SELECT bool 'n' AS false
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 13 SELECT bool 'no' AS false
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 14 SELECT bool 'nay' AS error
+error | S ERROR | C 22P02 | M invalid input syntax for type boolean: "nay" | P 13
+ready I
+> 15 SELECT bool 'on' AS true
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 16 SELECT bool 'off' AS false
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 17 SELECT bool 'of' AS false
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 18 SELECT bool 'o' AS error
+error | S ERROR | C 22P02 | M invalid input syntax for type boolean: "o" | P 13
+ready I
+> 19 SELECT bool 'on_' AS error
+error | S ERROR | C 22P02 | M invalid input syntax for type boolean: "on_" | P 13
+ready I
+> 20 SELECT bool 'off_' AS error
+error | S ERROR | C 22P02 | M invalid input syntax for type boolean: "off_" | P 13
+ready I
+> 21 SELECT bool '1' AS true
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 22 SELECT bool '11' AS error
+error | S ERROR | C 22P02 | M invalid input syntax for type boolean: "11" | P 13
+ready I
+> 23 SELECT bool '0' AS false
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 24 SELECT bool '000' AS error
+error | S ERROR | C 22P02 | M invalid input syntax for type boolean: "000" | P 13
+ready I
+> 25 SELECT bool '' AS error
+error | S ERROR | C 22P02 | M invalid input syntax for type boolean: "" | P 13
+ready I
+> 26 SELECT pg_input_is_valid('true', 'bool')
+columns pg_input_is_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 27 SELECT pg_input_is_valid('asdf', 'bool')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 28 SELECT * FROM pg_input_error_info('junk', 'bool')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row invalid input syntax for type boolean: "junk" | null | null | 22P02
+done SELECT 1
+ready I
+> 29 SELECT bool 't' or bool 'f' AS true
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 30 SELECT bool 't' and bool 'f' AS false
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 31 SELECT not bool 'f' AS true
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 32 SELECT bool 't' = bool 'f' AS false
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 33 SELECT bool 't' <> bool 'f' AS true
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 34 SELECT bool 't' > bool 'f' AS true
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 35 SELECT bool 't' >= bool 'f' AS true
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 36 SELECT bool 'f' < bool 't' AS true
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 37 SELECT bool 'f' <= bool 't' AS true
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 38 SELECT 'TrUe'::text::boolean AS true, 'fAlse'::text::boolean AS false
+columns true:16:1:-1:0 false:16:1:-1:0
+row t | f
+done SELECT 1
+ready I
+> 39 SELECT '    true   '::text::boolean AS true,
+columns true:16:1:-1:0 false:16:1:-1:0
+row t | f
+done SELECT 1
+ready I
+> 40 SELECT true::boolean::text AS true, false::boolean::text AS false
+columns true:25:-1:-1:0 false:25:-1:-1:0
+row true | false
+done SELECT 1
+ready I
+> 41 SELECT '  tru e '::text::boolean AS invalid
+error | S ERROR | C 22P02 | M invalid input syntax for type boolean: "  tru e "
+ready I
+> 42 SELECT ''::text::boolean AS invalid
+error | S ERROR | C 22P02 | M invalid input syntax for type boolean: ""
+ready I
+> 43 CREATE TABLE BOOLTBL1 (f1 bool)
+done CREATE TABLE
+ready I
+> 44 INSERT INTO BOOLTBL1 (f1) VALUES (bool 't')
+done INSERT 0 1
+ready I
+> 45 INSERT INTO BOOLTBL1 (f1) VALUES (bool 'True')
+done INSERT 0 1
+ready I
+> 46 INSERT INTO BOOLTBL1 (f1) VALUES (bool 'true')
+done INSERT 0 1
+ready I
+> 47 SELECT BOOLTBL1.* FROM BOOLTBL1
+columns f1:16:1:-1:0
+row t
+row t
+row t
+done SELECT 3
+ready I
+> 48 SELECT BOOLTBL1.*
+columns f1:16:1:-1:0
+row t
+row t
+row t
+done SELECT 3
+ready I
+> 49 SELECT BOOLTBL1.*
+columns f1:16:1:-1:0
+row t
+row t
+row t
+done SELECT 3
+ready I
+> 50 SELECT BOOLTBL1.*
+columns f1:16:1:-1:0
+done SELECT 0
+ready I
+> 51 INSERT INTO BOOLTBL1 (f1) VALUES (bool 'f')
+done INSERT 0 1
+ready I
+> 52 SELECT BOOLTBL1.*
+columns f1:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 53 CREATE TABLE BOOLTBL2 (f1 bool)
+done CREATE TABLE
+ready I
+> 54 INSERT INTO BOOLTBL2 (f1) VALUES (bool 'f')
+done INSERT 0 1
+ready I
+> 55 INSERT INTO BOOLTBL2 (f1) VALUES (bool 'false')
+done INSERT 0 1
+ready I
+> 56 INSERT INTO BOOLTBL2 (f1) VALUES (bool 'False')
+done INSERT 0 1
+ready I
+> 57 INSERT INTO BOOLTBL2 (f1) VALUES (bool 'FALSE')
+done INSERT 0 1
+ready I
+> 58 INSERT INTO BOOLTBL2 (f1)
+error | S ERROR | C 22P02 | M invalid input syntax for type boolean: "XXX" | P 43
+ready I
+> 59 SELECT BOOLTBL2.* FROM BOOLTBL2
+columns f1:16:1:-1:0
+row f
+row f
+row f
+row f
+done SELECT 4
+ready I
+> 60 SELECT BOOLTBL1.*, BOOLTBL2.*
+columns f1:16:1:-1:0 f1:16:1:-1:0
+row t | f
+row t | f
+row t | f
+row t | f
+row t | f
+row t | f
+row t | f
+row t | f
+row t | f
+row t | f
+row t | f
+row t | f
+done SELECT 12
+ready I
+> 61 SELECT BOOLTBL1.*, BOOLTBL2.*
+columns f1:16:1:-1:0 f1:16:1:-1:0
+row t | f
+row t | f
+row t | f
+row t | f
+row t | f
+row t | f
+row t | f
+row t | f
+row t | f
+row t | f
+row t | f
+row t | f
+done SELECT 12
+ready I
+> 62 SELECT BOOLTBL1.*, BOOLTBL2.*
+columns f1:16:1:-1:0 f1:16:1:-1:0
+row f | f
+row f | f
+row f | f
+row f | f
+done SELECT 4
+ready I
+> 63 SELECT BOOLTBL1.*, BOOLTBL2.*
+columns f1:16:1:-1:0 f1:16:1:-1:0
+row f | f
+row f | f
+row f | f
+row f | f
+row t | f
+row t | f
+row t | f
+row t | f
+row t | f
+row t | f
+row t | f
+row t | f
+row t | f
+row t | f
+row t | f
+row t | f
+done SELECT 16
+ready I
+> 64 SELECT f1
+columns f1:16:1:-1:0
+row t
+row t
+row t
+done SELECT 3
+ready I
+> 65 SELECT f1
+columns f1:16:1:-1:0
+row t
+row t
+row t
+done SELECT 3
+ready I
+> 66 SELECT f1
+columns f1:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 67 SELECT f1
+columns f1:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 68 SELECT f1
+columns f1:16:1:-1:0
+done SELECT 0
+ready I
+> 69 SELECT f1
+columns f1:16:1:-1:0
+done SELECT 0
+ready I
+> 70 SELECT f1
+columns f1:16:1:-1:0
+row f
+row f
+row f
+row f
+done SELECT 4
+ready I
+> 71 SELECT f1
+columns f1:16:1:-1:0
+row f
+row f
+row f
+row f
+done SELECT 4
+ready I
+> 72 CREATE TABLE BOOLTBL3 (d text, b bool, o int)
+done CREATE TABLE
+ready I
+> 73 INSERT INTO BOOLTBL3 (d, b, o) VALUES ('true', true, 1)
+done INSERT 0 1
+ready I
+> 74 INSERT INTO BOOLTBL3 (d, b, o) VALUES ('false', false, 2)
+done INSERT 0 1
+ready I
+> 75 INSERT INTO BOOLTBL3 (d, b, o) VALUES ('null', null, 3)
+done INSERT 0 1
+ready I
+> 76 SELECT
+columns d:25:-1:-1:0 istrue:16:1:-1:0 isnottrue:16:1:-1:0 isfalse:16:1:-1:0 isnotfalse:16:1:-1:0 isunknown:16:1:-1:0 isnotunknown:16:1:-1:0
+row true | t | f | f | t | f | t
+row false | f | t | t | f | f | t
+row null | f | t | f | t | t | f
+done SELECT 3
+ready I
+> 77 CREATE TABLE booltbl4(isfalse bool, istrue bool, isnul bool)
+done CREATE TABLE
+ready I
+> 78 INSERT INTO booltbl4 VALUES (false, true, null)
+done INSERT 0 1
+ready I
+> 79 SELECT istrue AND isnul AND istrue FROM booltbl4
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 80 SELECT istrue AND istrue AND isnul FROM booltbl4
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 81 SELECT isnul AND istrue AND istrue FROM booltbl4
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 82 SELECT isfalse AND isnul AND istrue FROM booltbl4
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 83 SELECT istrue AND isfalse AND isnul FROM booltbl4
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 84 SELECT isnul AND istrue AND isfalse FROM booltbl4
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 85 SELECT isfalse OR isnul OR isfalse FROM booltbl4
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 86 SELECT isfalse OR isfalse OR isnul FROM booltbl4
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 87 SELECT isnul OR isfalse OR isfalse FROM booltbl4
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 88 SELECT isfalse OR isnul OR istrue FROM booltbl4
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 89 SELECT istrue OR isfalse OR isnul FROM booltbl4
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 90 SELECT isnul OR istrue OR isfalse FROM booltbl4
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 91 SELECT 0::boolean
+columns bool:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 92 SELECT 1::boolean
+columns bool:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 93 SELECT 2::boolean
+columns bool:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 94 DROP TABLE  BOOLTBL1
+done DROP TABLE
+ready I
+> 95 DROP TABLE  BOOLTBL2
+done DROP TABLE
+ready I
+> 96 DROP TABLE  BOOLTBL3
+done DROP TABLE
+ready I
+> 97 DROP TABLE  BOOLTBL4
+done DROP TABLE
+ready I

@@ -30,7 +30,10 @@ pub(crate) fn ty(t: SqlType) -> SqlResult<XType> {
 /// The executor's error as the statement's.
 pub fn from_exec(e: pscale_exec::ExecError) -> SqlError {
     let code: [u8; 5] = e.state.code().as_bytes().try_into().unwrap_or(*b"XX000");
-    SqlError::new(crate::error::SqlState(code), e.message)
+    let mut out = SqlError::new(crate::error::SqlState(code), e.message);
+    out.detail = e.detail.map(Into::into);
+    out.hint = e.hint.map(Into::into);
+    out
 }
 
 /// Lowers expressions over one input whose columns are `layout`, in order.

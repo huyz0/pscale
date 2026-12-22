@@ -1,9 +1,10 @@
-# SST format v2: the bytes
+# SST format v3: the bytes
 
-**Status:** M2, 2026-12-20; v2 seals every section under its database's key (OQ-48). The byte layout of the table file and of the bucket manifest's SST
+**Status:** M2, 2026-12-20; v2 seals every section under its database's key (OQ-48). v3, 2026-12-21: an index entry
+says what its block decodes to (OQ-58). The byte layout of the table file and of the bucket manifest's SST
 set that [storage format](storage-format.md) designs; the reasons are there and in
-[decisions](../decisions.md) OQ-17 to OQ-19, OQ-43 and OQ-48. Code: `crates/sst`. No v1 object was
-ever stored, so v2 readers refuse v1.
+[decisions](../decisions.md) OQ-17 to OQ-19, OQ-43 and OQ-48. Code: `crates/sst`. No v1 or v2
+object was ever stored, so v3 readers refuse both.
 
 Integers are little-endian unless named `be`. `varint` is LEB128 (u64, at most 10 bytes).
 
@@ -79,13 +80,15 @@ entry's position from the start of the payload: a point read binary-searches the
 without decoding the partition. One entry per data block, in block order:
 
 ```
-entry := last_key_len: varint  last_key  last_ts: u64  handle  entries: u32  min_ts: u64  max_ts: u64
+entry := last_key_len: varint  last_key  last_ts: u64  handle  size: u32  entries: u32  min_ts: u64  max_ts: u64
 flags: u8 (bit 0: the block's last user key continues in the next block)
 zone_count: u8  zone*
 zone := col: u16  nulls: u32  values: u32  min_len: u8  min  max_len: u8  max  max_truncated: u8
 ```
 
-`handle` is `offset: u64 ‖ len: u32` (12 B). A reader refuses a block handle outside the data
+`handle` is `offset: u64 ‖ len: u32` (12 B). `size` is the block's length once opened and
+decompressed: a scan sizes its rounds by it, since a sealed 4 KiB may hold a value of 1 MiB; a
+scan refuses a block that decodes to another length. A reader refuses a block handle outside the data
 region `[16, 16 + data_bytes)`. Partitions are cut at 32 KiB (so 16 to 64 KiB as the design says)
 and at every change of database, so each is sealed under one database's key. `min`/`max` are the
 memcomparable bytes of the column (the SQL layer's order-preserving encoding), from the caller's

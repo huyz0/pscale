@@ -184,3 +184,73 @@ fn mutated_literals_answer_as_fresh_plans() {
         "{summary}: too few normalised hits"
     );
 }
+
+/// Literal-conversion SQLSTATEs: invalid text representation, out of range, invalid datetime
+/// format, datetime field out of range, invalid time zone displacement.
+const CONVERSION: [&str; 5] = ["22P02", "22003", "22007", "22008", "22009"];
+
+/// The error corpus (tables empty, as the corpus leaves them) through the cache: each statement
+/// and its literal mutations run, or fail with the SQLSTATE, as a fresh plan of the same text.
+/// A literal's conversion error comes from execution start on both paths.
+#[test]
+fn error_corpus_mutations_fail_as_fresh_plans() {
+    let c = corpus::load("errors");
+    let mut cache = PlanCache::new(64 << 20);
+    let fresh = |sql: &str| -> Result<(), String> {
+        let code = |e: pscale_sql::SqlError| e.code.as_str().to_string();
+        let bound =
+            pscale_sql::bind_sql(&c.catalog, &Settings::default(), sql, &[]).map_err(code)?;
+        let q = pscale_sql::plan::plan_with(&bound, &PlanSettings::default()).map_err(code)?;
+        refeval::run(&q, &mut Tables::new(), &[])
+            .map(drop)
+            .map_err(|e| e.code)
+    };
+    let (mut checked, mut converted_early, mut failures) = (0usize, 0usize, Vec::new());
+    for case in &c.cases {
+        let sql = case["sql"].as_str().unwrap_or_default();
+        let alone = (0..4).map(|k| (1, Some(k)));
+        let texts = [(0, None), (1, None), (-1, None)].into_iter().chain(alone);
+        for (step, only) in texts {
+            let m = if step == 0 {
+                sql.to_string()
+            } else {
+                mutate(sql, step, only)
+            };
+            if step != 0 && m == sql {
+                continue;
+            }
+            checked += 1;
+            let ours = cache
+                .plan(
+                    &c.catalog,
+                    &Settings::default(),
+                    &key(&c.catalog),
+                    &m,
+                    &env(),
+                )
+                .map_err(|e| e.code.as_str().to_string())
+                .and_then(|hit| {
+                    refeval::run(&hit.plan.generic.query, &mut Tables::new(), &hit.params)
+                        .map(drop)
+                        .map_err(|e| e.code)
+                });
+            let theirs = fresh(&m);
+            // A cached plan converts its literals at execution start, before any row, as
+            // Postgres converts them at parse analysis; a fresh plan folds them into the scan,
+            // so over an empty table it never converts them.
+            let early = matches!((&ours, &theirs), (Err(code), Ok(())) if CONVERSION.contains(&code.as_str()));
+            converted_early += usize::from(early);
+            if ours != theirs && !early {
+                failures.push(format!("{m}\n    cached {ours:?}\n    fresh {theirs:?}"));
+            }
+        }
+    }
+    let (hits, _) = cache.stats();
+    let summary = format!(
+        "error corpus: {checked} texts, {hits} hits, {converted_early} converted early, {} failed",
+        failures.len()
+    );
+    let _ = writeln!(std::io::stderr(), "{summary}");
+    assert!(failures.is_empty(), "{summary}:\n{}", failures.join("\n"));
+    assert!(hits > 0, "{summary}: no text was served from the cache");
+}

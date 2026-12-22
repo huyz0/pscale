@@ -172,13 +172,13 @@ fn front_benches(c: &mut Criterion) {
     // Misses on a long-lived cache that evicts: the steady state of a cache too small for
     // its workload.
     let texts = aliased(100_000);
-    let mut cache = PlanCache::new(1 << 20);
+    let mut steady = PlanCache::new(1 << 20);
     let mut i = 0;
     g.bench_function("plan/miss_point_steady", |b| {
         b.iter(|| {
             i = (i + 1) % texts.len();
             black_box(
-                cache
+                steady
                     .plan(&catalog, &settings, &k, black_box(&texts[i]), &ENV)
                     .expect("miss"),
             )
@@ -201,6 +201,7 @@ fn front_benches(c: &mut Criterion) {
         });
     }
     g.finish();
+    // Counted on the hit benchmark's cache, whose normalised entry every point hits.
     let before = ALLOCS.load(Ordering::Relaxed);
     for p in &points {
         black_box(cache.plan(&catalog, &settings, &k, p, &ENV).expect("hit"));

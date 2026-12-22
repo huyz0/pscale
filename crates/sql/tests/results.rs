@@ -25,6 +25,32 @@ use pscale_sql::{Settings, Statement, bind_sql};
 use refeval::{Failure, Tables};
 use resultkit::{execute, known_difference, recorded, sorted, table_id, text};
 
+/// Checks the statements a stage does not run yet against the list at `path` (relative to the
+/// crate), so a refusal that appears is a failure, not a count. `PSCALE_SQL_PIN=1` rewrites it.
+fn pinned(path: &str, got: &[String]) {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(path);
+    let mut got: Vec<String> = got.iter().map(|s| s.replace('\n', " ")).collect();
+    got.sort();
+    got.dedup();
+    let text = got.iter().map(|s| format!("{s}\n")).collect::<String>();
+    if std::env::var_os("PSCALE_SQL_PIN").is_some() {
+        std::fs::write(&path, &text).expect("write the pinned list");
+        return;
+    }
+    let want = std::fs::read_to_string(&path).unwrap_or_default();
+    let want: Vec<&str> = want.lines().collect();
+    let new: Vec<&String> = got.iter().filter(|s| !want.contains(&s.as_str())).collect();
+    let gone: Vec<&&str> = want
+        .iter()
+        .filter(|s| !got.iter().any(|g| g == **s))
+        .collect();
+    assert!(
+        new.is_empty() && gone.is_empty(),
+        "{}: newly refused {new:#?}\nnow run {gone:#?}\n(PSCALE_SQL_PIN=1 rewrites the list)",
+        path.display()
+    );
+}
+
 /// Every permutation of `0..n`.
 fn permutations(n: usize) -> Vec<Vec<usize>> {
     if n == 0 {
@@ -98,6 +124,7 @@ fn result_oracle() {
                     failures.push(format!("{sql}\n    error {e:?}, Postgres succeeds"))
                 }
                 (Ok(_), Some(_)) if resultkit::plan_dependent(sql, settings.indexscan) => {}
+                (Ok(_), Some(_)) if resultkit::folded_together(sql) => {}
                 (Ok(_), Some(want)) => {
                     failures.push(format!("{sql}\n    succeeds, Postgres {want}"))
                 }
@@ -140,6 +167,7 @@ fn result_oracle() {
         known.join("\n    ")
     );
     assert!(failures.is_empty(), "{summary}:\n{}", failures.join("\n"));
+    pinned("tests/oracle/not-planned.txt", &unsupported);
 }
 
 /// Every table `p` scans, with the reference tables' rows, as the executor reads them.
@@ -179,7 +207,7 @@ fn run_exec(q: &Query, tables: &Tables) -> Result<Vec<Vec<Datum>>, Failure> {
 }
 
 /// AC-37: the result corpus's queries run by `pscale-exec` return Postgres's rows; the ones it
-/// does not run yet are counted.
+/// does not run yet are pinned in `tests/oracle/not-run.txt`.
 #[test]
 fn executor_oracle() {
     let (c, base) = resultkit::base();
@@ -200,10 +228,13 @@ fn executor_oracle() {
             hashjoin: false,
             ..PlanSettings::default()
         };
-        let Ok(q) = pscale_sql::plan::plan_with(&bound, &settings) else {
-            continue;
+        let got = match pscale_sql::plan::plan_with(&bound, &settings) {
+            Ok(q) => run_exec(&q, &base),
+            Err(e) => Err(Failure {
+                code: e.code.as_str().to_string(),
+                message: e.message.clone(),
+            }),
         };
-        let got = run_exec(&q, &base);
         match (&got, case.get("error")) {
             (Err(e), _) if e.code == "0A000" => unsupported.push(format!("{sql}: {}", e.message)),
             (Err(e), Some(want)) => {
@@ -220,6 +251,7 @@ fn executor_oracle() {
                 failures.push(format!("{sql}\n    error {e:?}, Postgres succeeds"));
             }
             (Ok(_), Some(_)) if resultkit::plan_dependent(sql, false) => ran += 1,
+            (Ok(_), Some(_)) if resultkit::folded_together(sql) => ran += 1,
             (Ok(_), Some(want)) => {
                 ran += 1;
                 failures.push(format!("{sql}\n    succeeds, Postgres {want}"));
@@ -250,4 +282,5 @@ fn executor_oracle() {
         unsupported.join("\n    ")
     );
     assert!(failures.is_empty(), "{summary}:\n{}", failures.join("\n"));
+    pinned("tests/oracle/not-run.txt", &unsupported);
 }

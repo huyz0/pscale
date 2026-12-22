@@ -1,0 +1,31 @@
+[package]
+name = "pscale-node"
+version = "0.1.0"
+description = "One node: the store, the SQL service and the listener wired together, and the pscale binary"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pscale-catalog = { path = "../catalog" }
+pscale-crypto = { path = "../crypto" }
+pscale-gateway = { path = "../gateway" }
+pscale-logstore = { path = "../logstore" }
+pscale-sim = { path = "../sim" }
+pscale-sql = { path = "../sql" }
+pscale-store = { path = "../store" }
+pscale-txlog = { path = "../txlog" }
+pscale-wire = { path = "../wire" }
+tikv-jemallocator = "0.6"
+tokio = { version = "1", default-features = false, features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
+
+[[bin]]
+name = "pscale"
+path = "src/main.rs"
+
+[package.metadata.pscale]
+cold = "wiring: each statement runs in the crates it joins; the sessions' benchmarks are pscale-gateway's"
+
+[lints]
+workspace = true

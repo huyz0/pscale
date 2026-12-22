@@ -415,3 +415,12 @@ fn a_decoders_workspace_is_managed_pages_freed_and_zeroed_with_the_sink() {
         "the workspace's literals were zeroed"
     );
 }
+
+/// A block past the memlock limit is refused, or kept unlocked where that is allowed.
+#[test]
+fn a_block_that_cannot_be_locked_follows_the_setting() {
+    let full = || Err(std::io::Error::from(std::io::ErrorKind::OutOfMemory));
+    assert!(lock_kept(full(), PageLock::Required).is_err());
+    assert!(lock_kept(full(), PageLock::AllowUnlocked).is_ok());
+    assert!(lock_kept(Ok(()), PageLock::Required).is_ok());
+}

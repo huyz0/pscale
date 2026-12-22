@@ -1,0 +1,219 @@
+//! A bucket's memory: the memtable that takes commits and the frozen ones waiting to be folded
+//! and dropped (decision OQ-58).
+//!
+//! A logged freeze cuts the memory at one point of the log on every node. Commit timestamps
+//! grow along the log, so every version of a newer part is above every version of an older one:
+//! a read asks the parts newest first and stops at the first answer.
+
+use std::ops::Bound;
+use std::sync::Arc;
+
+use pscale_clock::Timestamp;
+
+use crate::memtable::{ApplyError, Entry, Memtable, ScanVersions, VersionRef};
+
+/// A part of the memory no commit goes into any more: what one fold writes.
+#[derive(Debug)]
+pub struct Frozen {
+    index: u64,
+    table: Memtable,
+}
+
+impl Frozen {
+    /// The log index of the freeze that cut it.
+    pub fn index(&self) -> u64 {
+        self.index
+    }
+
+    /// Its versions.
+    pub fn table(&self) -> &Memtable {
+        &self.table
+    }
+}
+
+/// The memory of one bucket.
+#[derive(Debug, Default)]
+pub struct Parts {
+    active: Memtable,
+    /// Oldest first.
+    frozen: Vec<Arc<Frozen>>,
+    /// The highest timestamp in a frozen part, or that a dropped one held.
+    cut: Timestamp,
+    frozen_bytes: usize,
+}
+
+impl Parts {
+    /// No memory yet.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Bytes held, frozen parts included, for the memory budget.
+    pub fn bytes(&self) -> usize {
+        self.active.bytes() + self.frozen_bytes
+    }
+
+    /// The part that takes commits.
+    pub fn active(&self) -> &Memtable {
+        &self.active
+    }
+
+    /// The frozen parts, oldest first.
+    pub fn frozen(&self) -> &[Arc<Frozen>] {
+        &self.frozen
+    }
+
+    /// Adds a committed version, as [`Memtable::apply`]. One at or below the last freeze's cut
+    /// is refused: its part takes no more.
+    pub fn apply(
+        &mut self,
+        key: &[u8],
+        ts: Timestamp,
+        value: Option<&[u8]>,
+    ) -> Result<(), ApplyError> {
+        if ts <= self.cut {
+            return Err(match self.latest(key) {
+                Some(v) if v.ts >= ts => ApplyError::OutOfOrder { ts, newest: v.ts },
+                _ => ApplyError::Frozen { ts, cut: self.cut },
+            });
+        }
+        self.active.apply(key, ts, value)
+    }
+
+    /// The freeze logged at `index`: the active part, exactly the commits of earlier entries,
+    /// becomes a frozen one. An empty part leaves nothing to fold.
+    pub fn freeze(&mut self, index: u64) {
+        if self.active.versions() == 0 {
+            return;
+        }
+        let table = std::mem::take(&mut self.active);
+        self.cut = self.cut.max(table.newest());
+        self.frozen_bytes += table.bytes();
+        self.frozen.push(Arc::new(Frozen { index, table }));
+    }
+
+    /// Takes out the frozen parts that a fold up to the freeze at `through` covers, oldest first,
+    /// up to the first one with a commit above `pinned`: a snapshot open there still looks for
+    /// newer versions in memory. The caller drops them outside its lock, since freeing a part
+    /// takes time in proportion to its size.
+    #[must_use = "drop the parts outside the lock"]
+    pub fn take_covered(&mut self, through: u64, pinned: Option<Timestamp>) -> Vec<Arc<Frozen>> {
+        let n = self
+            .frozen
+            .iter()
+            .take_while(|f| f.index <= through && pinned.is_none_or(|p| p >= f.table.newest()))
+            .count();
+        let gone: Vec<_> = self.frozen.drain(..n).collect();
+        self.frozen_bytes -= gone.iter().map(|f| f.table.bytes()).sum::<usize>();
+        gone
+    }
+
+    /// The parts, newest first.
+    fn newest_first(&self) -> impl Iterator<Item = &Memtable> {
+        std::iter::once(&self.active).chain(self.frozen.iter().rev().map(|f| &f.table))
+    }
+
+    /// The newest version of `key` in memory committed at or before `ts`.
+    pub fn get(&self, key: &[u8], ts: Timestamp) -> Option<VersionRef<'_>> {
+        self.newest_first().find_map(|p| p.get(key, ts))
+    }
+
+    /// The newest version of `key` in memory, whatever its timestamp.
+    pub fn latest(&self, key: &[u8]) -> Option<VersionRef<'_>> {
+        self.newest_first().find_map(|p| p.latest(key))
+    }
+
+    /// The timestamp of the oldest version of `key` in memory newer than `ts`.
+    pub fn first_after(&self, key: &[u8], ts: Timestamp) -> Option<Timestamp> {
+        self.frozen
+            .iter()
+            .map(|f| &f.table)
+            .chain(std::iter::once(&self.active))
+            .find_map(|p| p.first_after(key, ts))
+    }
+
+    /// Every key in `[start, end)` with a version in memory, with the one visible at `ts`: a
+    /// delete too, since it hides what the files hold.
+    pub fn scan_versions<'a>(
+        &'a self,
+        start: Bound<&[u8]>,
+        end: Bound<&[u8]>,
+        ts: Timestamp,
+    ) -> Merged<'a> {
+        let first = self.active.scan_versions(start, end, ts);
+        if self.frozen.is_empty() {
+            return Merged(Sources::One(first));
+        }
+        let rest = self
+            .frozen
+            .iter()
+            .rev()
+            .map(|f| f.table.scan_versions(start, end, ts));
+        let heads = std::iter::once(first)
+            .chain(rest)
+            .filter_map(|mut from| from.next().map(|entry| Head { entry, from }))
+            .collect();
+        Merged(Sources::Many(heads))
+    }
+
+    /// The live values in memory visible at `ts` in the range, in key order.
+    pub fn scan<'a>(
+        &'a self,
+        start: Bound<&[u8]>,
+        end: Bound<&[u8]>,
+        ts: Timestamp,
+    ) -> impl Iterator<Item = (&'a [u8], &'a [u8])> + 'a {
+        self.scan_versions(start, end, ts)
+            .filter_map(|e| Some((e.key, e.visible?.value?)))
+    }
+}
+
+#[derive(Debug)]
+struct Head<'a> {
+    entry: Entry<'a>,
+    from: ScanVersions<'a>,
+}
+
+#[derive(Debug)]
+enum Sources<'a> {
+    /// Nothing is frozen: no merge, no allocation.
+    One(ScanVersions<'a>),
+    /// Parts with entries left, newest first.
+    Many(Vec<Head<'a>>),
+}
+
+/// The entries of every part in key order, one per key ([`Parts::scan_versions`]).
+#[derive(Debug)]
+pub struct Merged<'a>(Sources<'a>);
+
+impl<'a> Iterator for Merged<'a> {
+    type Item = Entry<'a>;
+
+    fn next(&mut self) -> Option<Entry<'a>> {
+        let heads = match &mut self.0 {
+            Sources::One(only) => return only.next(),
+            Sources::Many(heads) => heads,
+        };
+        let key = heads.iter().map(|h| h.entry.key).min()?;
+        let mut out: Option<Entry<'a>> = None;
+        // Newest part first: the first entry has the newest version, the first visible one is
+        // the version read.
+        heads.retain_mut(|h| {
+            if h.entry.key != key {
+                return true;
+            }
+            match &mut out {
+                None => out = Some(h.entry),
+                Some(o) => o.visible = o.visible.or(h.entry.visible),
+            }
+            match h.from.next() {
+                Some(e) => {
+                    h.entry = e;
+                    true
+                }
+                None => false,
+            }
+        });
+        out
+    }
+}

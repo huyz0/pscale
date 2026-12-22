@@ -14,6 +14,7 @@ mod pgcat;
 pub mod plan;
 pub(crate) mod resolve;
 pub mod types;
+pub mod utility;
 
 pub use catalog::{Catalog, ColumnDef, ColumnStats, IndexDef, MemCatalog, TableDef};
 pub use error::{SqlError, SqlResult, SqlState};
@@ -53,5 +54,111 @@ pub fn bind_sql(
             SqlState::SYNTAX_ERROR,
             "cannot insert multiple commands into a prepared statement",
         )),
+    }
+}
+
+#[cfg(test)]
+mod api_tests {
+    use super::*;
+
+    #[test]
+    fn statements_outside_the_binder_are_refused_by_their_command_tag() {
+        let c = MemCatalog::new();
+        let s = Settings::default();
+        for (sql, tag) in [
+            (
+                "merge into t using u on true when matched then delete",
+                "MERGE",
+            ),
+            ("create table t (a int)", "CREATE TABLE"),
+            ("create table t as select 1", "CREATE TABLE AS"),
+            ("create index on t (a)", "CREATE INDEX"),
+            ("create view v as select 1", "CREATE VIEW"),
+            ("drop table t", "DROP"),
+            ("alter table t add column b int", "ALTER TABLE"),
+            ("truncate t", "TRUNCATE TABLE"),
+            ("begin", "transaction control"),
+            ("set search_path = x", "SET"),
+            ("show search_path", "SHOW"),
+            ("explain select 1", "EXPLAIN"),
+            ("copy t from stdin", "COPY"),
+            ("prepare p as select 1", "PREPARE"),
+            ("execute p", "EXECUTE"),
+            ("deallocate p", "DEALLOCATE"),
+            ("call f()", "CALL"),
+            ("do 'begin end'", "DO"),
+            ("lock t", "LOCK TABLE"),
+            ("vacuum", "VACUUM"),
+            ("listen x", "this statement"),
+        ] {
+            let e = bind_sql(&c, &s, sql, &[]).expect_err(sql);
+            assert_eq!(e.message, format!("{tag} is not supported"), "{sql}");
+        }
+    }
+
+    #[test]
+    fn a_parameter_of_type_zero_is_inferred_and_a_given_one_kept() {
+        let mut c = MemCatalog::new();
+        c.apply_ddl("create table t (a int8)").expect("ddl");
+        let s = Settings::default();
+        let sql = "select a from t where a = $1";
+        let unknown = types::SqlType { oid: 0, typmod: -1 };
+        let b = bind_sql(&c, &s, sql, &[unknown]).expect("binds");
+        assert_eq!(b.params[0].oid, types::INT8);
+        let int4 = types::SqlType {
+            oid: types::INT4,
+            typmod: -1,
+        };
+        let b = bind_sql(&c, &s, sql, &[int4]).expect("binds");
+        assert_eq!(b.params[0].oid, types::INT4);
+        // Later uses agree with the first type, or are untyped; each $n up to the highest
+        // needs a type (Postgres 17.12's answers).
+        let oids = |sql: &str| -> Result<Vec<u32>, String> {
+            bind_sql(&c, &s, sql, &[])
+                .map(|b| b.params.iter().map(|t| t.oid).collect())
+                .map_err(|e| format!("{} {}", e.code.as_str(), e.message))
+        };
+        assert_eq!(oids("select $1::int4, $1"), Ok(vec![types::INT4]));
+        assert_eq!(oids("select $1 = 1 and $1 = 2"), Ok(vec![types::INT4]));
+        assert_eq!(oids("select $1 = $1"), Ok(vec![types::TEXT]));
+        assert_eq!(oids("select $1::int4, $1::text"), Ok(vec![types::INT4]));
+        assert_eq!(oids("select $1"), Ok(vec![types::TEXT]));
+        let undetermined = "42P18 could not determine data type of parameter $1";
+        assert_eq!(oids("select $2::int4"), Err(undetermined.to_string()));
+        assert_eq!(
+            oids("select 1 where $1 is null"),
+            Err(undetermined.to_string())
+        );
+        // The protocol's highest parameter number binds; past it there is no parameter.
+        assert_eq!(oids("select $65535::int4"), Err(undetermined.to_string()));
+        for n in [65_536, 70_000] {
+            assert_eq!(
+                oids(&format!("select ${n}::int4")),
+                Err(format!("42P02 there is no parameter ${n}"))
+            );
+        }
+    }
+
+    #[test]
+    fn an_empty_or_multi_statement_text_is_refused_as_postgres_refuses_it() {
+        let c = MemCatalog::new();
+        let s = Settings::default();
+        for (sql, message) in [
+            ("", "empty query"),
+            ("  ;  ", "empty query"),
+            (
+                "select 1; select 2",
+                "cannot insert multiple commands into a prepared statement",
+            ),
+        ] {
+            let e = bind_sql(&c, &s, sql, &[]).expect_err(sql);
+            assert_eq!((e.code.as_str(), e.message.as_str()), ("42601", message));
+        }
+    }
+
+    #[test]
+    fn the_planning_stack_is_the_measured_need_doubled() {
+        // 32 MiB was measured to suffice for the deepest statement accepted.
+        assert_eq!(STACK_BYTES, 2 * (32 << 20));
     }
 }

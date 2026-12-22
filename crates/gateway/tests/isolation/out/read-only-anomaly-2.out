@@ -1,0 +1,81 @@
+permutation s2rx s2ry s1ry s1wy s1c s2wx s2c s3c
+step s2rx: SELECT balance FROM bank_account WHERE id = 'X';
+answer s2rx
+  columns balance:1700:-1:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step s2ry: SELECT balance FROM bank_account WHERE id = 'Y';
+answer s2ry
+  columns balance:1700:-1:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step s1ry: SELECT balance FROM bank_account WHERE id = 'Y';
+answer s1ry
+  columns balance:1700:-1:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step s1wy: UPDATE bank_account SET balance = 20 WHERE id = 'Y';
+answer s1wy
+  done UPDATE 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2wx: UPDATE bank_account SET balance = -11 WHERE id = 'X';
+answer s2wx
+  done UPDATE 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s3c: COMMIT;
+answer s3c
+  done COMMIT
+  ready I
+permutation s2rx s2ry s1ry s1wy s1c s3r s3c s2wx
+step s2rx: SELECT balance FROM bank_account WHERE id = 'X';
+answer s2rx
+  columns balance:1700:-1:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step s2ry: SELECT balance FROM bank_account WHERE id = 'Y';
+answer s2ry
+  columns balance:1700:-1:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step s1ry: SELECT balance FROM bank_account WHERE id = 'Y';
+answer s1ry
+  columns balance:1700:-1:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step s1wy: UPDATE bank_account SET balance = 20 WHERE id = 'Y';
+answer s1wy
+  done UPDATE 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s3r: SELECT id, balance FROM bank_account WHERE id IN ('X', 'Y') ORDER BY id;
+answer s3r
+  columns id:25:-1:-1:0 balance:1700:-1:-1:0
+  row X | 0
+  row Y | 20
+  done SELECT 2
+  ready T
+step s3c: COMMIT;
+answer s3c
+  done COMMIT
+  ready I
+step s2wx: UPDATE bank_account SET balance = -11 WHERE id = 'X';
+answer s2wx
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready E

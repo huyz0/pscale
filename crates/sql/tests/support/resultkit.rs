@@ -132,10 +132,30 @@ pub fn plan_dependent(sql: &str, index_scans: bool) -> bool {
     !index_scans && PLAN_DEPENDENT.contains(&sql)
 }
 
-/// A documented executor difference where Postgres succeeds: numeric holds 38 digits (the
-/// executor's spec).
-pub fn known_difference(_sql: &str, e: &Failure) -> bool {
-    e.code == "22003" && e.message == "value overflows numeric format"
+/// Statements where Postgres folds a join's ON condition on its own and raises, while the
+/// planner here pushes it into one conjunction with a WHERE that folds to `false`, which
+/// short-circuits it: a known gap of the planner, listed in the sql VERIFIED.md under AC-43.
+const FOLDED_TOGETHER: &[&str] = &["select * from t join u on 1/0 = 1 where false"];
+
+/// Whether succeeding where Postgres raised is the folding difference above.
+pub fn folded_together(sql: &str) -> bool {
+    FOLDED_TOGETHER.contains(&sql)
+}
+
+/// Statements where Postgres plans no subquery under a constant-false restriction on it (any
+/// subquery it cannot pull up, or a sublink in a conjunction with `false`), while the planner
+/// here folds it and raises: a known gap, listed in the sql VERIFIED.md under AC-43.
+const FOLDED_UNDER_FALSE: &[&str] = &[
+    "select * from (select sum(1/0) from t) x where false",
+    "select * from (select a from t where a > 1/0 order by a) x where false",
+    "select * from u where false and x = (select a from t where a > 1/0 limit 1)",
+];
+
+/// A documented difference where Postgres succeeds: numeric holds 38 digits (the executor's
+/// spec), and the folding gap above.
+pub fn known_difference(sql: &str, e: &Failure) -> bool {
+    (e.code == "22003" && e.message == "value overflows numeric format")
+        || (e.code == "22012" && FOLDED_UNDER_FALSE.contains(&sql))
 }
 
 /// The result corpus with its setup loaded into reference tables.
