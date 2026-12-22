@@ -5,7 +5,8 @@ use pg_query::protobuf::{DropBehavior, DropStmt, IndexStmt, ObjectType, SortByDi
 
 use super::define::{MAX_KEYS, TableName, table_name, too_many_keys};
 use crate::bind::{inner, string};
-use crate::error::{SqlError, SqlResult};
+use crate::error::{SqlError, SqlResult, SqlState};
+use crate::types::{Oid, element_type, is_comparable, type_name};
 
 /// `CREATE INDEX`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,6 +82,28 @@ pub(super) fn create_index(sql: &str, i: &IndexStmt) -> SqlResult<CreateIndex> {
         if_not_exists: i.if_not_exists,
         columns,
     })
+}
+
+/// `GetDefaultOpClass`: refuses a type that a key cannot be of, as it has no order.
+pub fn key_type(ty: Oid) -> SqlResult<()> {
+    if element_type(ty).is_some_and(|t| !is_comparable(t)) {
+        // Postgres takes one, and refuses the second row.
+        return Err(SqlError::unsupported(&format!(
+            "a key of type {}",
+            type_name(ty)
+        )));
+    }
+    if is_comparable(ty) {
+        return Ok(());
+    }
+    let message = format!(
+        "data type {} has no default operator class for access method \"btree\"",
+        type_name(ty)
+    );
+    Err(SqlError::new(SqlState::UNDEFINED_OBJECT, message).with_hint(
+        "You must specify an operator class for the index or define a default operator class for \
+         the data type.",
+    ))
 }
 
 pub(super) fn drop_table(d: &DropStmt) -> SqlResult<DropTable> {

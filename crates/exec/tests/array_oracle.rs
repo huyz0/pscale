@@ -3,65 +3,16 @@
 //! `ALL`, and every function, over elements of every kind (AC-206).
 
 mod common;
+#[path = "common/elements.rs"]
+mod elements;
 
 use common::recorded;
+use elements::elements;
 use pscale_exec::arrays::{ArrayFunc, ArrayOp, Bounds, Test};
 use pscale_exec::expr::{BinaryOp, Expr};
 use pscale_exec::scalar::Style;
 use pscale_exec::testgen::Rng;
 use pscale_exec::types::{Datum, SqlType, TypeKind};
-
-/// Elements of a kind as text, none of which needs quotes or has them.
-fn elements(kind: TypeKind) -> [&'static str; 5] {
-    match kind {
-        TypeKind::Bool => ["t", "f", "t", "f", "t"],
-        TypeKind::Int2 | TypeKind::Int4 | TypeKind::Int8 => ["1", "2", "-3", "10", "32767"],
-        TypeKind::Oid => ["1", "2", "3", "10", "4294967295"],
-        TypeKind::Float4 | TypeKind::Float8 => ["1.5", "-0", "0", "NaN", "-Infinity"],
-        TypeKind::Numeric => ["1.50", "1.5", "-2", "NaN", "Infinity"],
-        TypeKind::Text | TypeKind::Varchar => ["a", "B b", "é", "ab", "x%"],
-        TypeKind::Bpchar => ["a", "a  ", "é", "ab", "x%"],
-        TypeKind::Bytea => ["abc", "", "\\\\xff00", "ab", "b"],
-        TypeKind::Uuid => [
-            "00000000-0000-0000-0000-000000000001",
-            "ffffffff-0000-0000-0000-000000000001",
-            "00000000-0000-0000-0000-0000000000ff",
-            "00000000-0000-0000-0000-000000000002",
-            "80000000-0000-0000-0000-000000000001",
-        ],
-        TypeKind::Date => [
-            "2024-02-29",
-            "1999-12-31",
-            "infinity",
-            "0001-01-01",
-            "2000-01-01",
-        ],
-        TypeKind::Time => ["00:00:00", "24:00:00", "12:34:56.7", "01:02:03", "04:05:06"],
-        TypeKind::TimeTz => [
-            "10:00:00+00",
-            "12:00:00+02",
-            "09:00:00-01",
-            "24:00:00+00",
-            "01:00:00+15",
-        ],
-        TypeKind::Timestamp => [
-            "2024-02-29 01:02:03",
-            "infinity",
-            "-infinity",
-            "1999-12-31 00:00:00",
-            "2000-01-01 00:00:00.5",
-        ],
-        TypeKind::TimestampTz => [
-            "2024-02-29 01:02:03+00",
-            "infinity",
-            "-infinity",
-            "1999-12-31 00:00:00+00",
-            "2000-01-01 00:00:00.5+00",
-        ],
-        TypeKind::Interval => ["1 mon", "30 days", "-1 day", "720:00:00", "infinity"],
-        other => unreachable!("no elements of {other:?}"),
-    }
-}
 
 /// The type a kind's elements have here.
 fn typed(kind: TypeKind) -> SqlType {
@@ -138,10 +89,17 @@ fn element(rng: &mut Rng, kind: TypeKind) -> Expr {
 }
 
 fn kinds() -> impl Iterator<Item = TypeKind> {
-    TypeKind::ALL
-        .iter()
-        .copied()
-        .filter(|k| k.array().is_some() && k.is_executed())
+    let kinds = TypeKind::ALL.into_iter();
+    kinds.filter(|k| k.array().is_some() && k.is_comparable())
+}
+
+/// What draws the cases of a kind: `jsonb` came later, and has its own, so
+/// that the cases of the others stay what they were.
+fn drawn<'a>(k: TypeKind, rng: &'a mut Rng, own: &'a mut Rng) -> &'a mut Rng {
+    match k {
+        TypeKind::Jsonb => own,
+        _ => rng,
+    }
 }
 
 fn call(op: ArrayOp, args: Vec<Expr>, ty: SqlType) -> Expr {
@@ -295,9 +253,10 @@ const COMPARISONS: [BinaryOp; 6] = [
 #[test]
 fn comparisons_match_recorded_postgres() {
     let mut rng = Rng::new(2);
-    let rng = &mut rng;
+    let (rng, own) = (&mut rng, &mut Rng::new(107));
     let mut out: Vec<Expr> = Vec::new();
     for k in kinds() {
+        let rng = drawn(k, rng, own);
         for _ in 0..30 {
             let ops = [
                 &COMPARISONS[..],
@@ -330,9 +289,10 @@ fn comparisons_match_recorded_postgres() {
 #[test]
 fn constructors_and_subscripts_match_recorded_postgres() {
     let mut rng = Rng::new(3);
-    let rng = &mut rng;
+    let (rng, own) = (&mut rng, &mut Rng::new(107));
     let mut out: Vec<Expr> = Vec::new();
     for k in kinds() {
+        let rng = drawn(k, rng, own);
         let ty = array_of(typed(k));
         for n in 0..8 {
             let args = (0..n).map(|_| element(rng, k)).collect();
@@ -391,10 +351,11 @@ EXECUTE 'UPDATE one SET a' || at || ' = $1 RETURNING a' INTO a USING v; RETURN a
 #[test]
 fn assignments_match_recorded_postgres() {
     let mut rng = Rng::new(5);
-    let rng = &mut rng;
+    let (rng, own) = (&mut rng, &mut Rng::new(107));
     let mut cases: Vec<Expr> = Vec::new();
     let far = [i32::MIN, i32::MIN + 1, i32::MAX - 1, i32::MAX];
     for k in kinds() {
+        let rng = drawn(k, rng, own);
         let ty = array_of(typed(k));
         for i in 0..60 {
             let mut at = || match rng.below(40) {
@@ -436,7 +397,7 @@ fn assignments_match_recorded_postgres() {
 #[test]
 fn functions_match_recorded_postgres() {
     let mut rng = Rng::new(4);
-    let rng = &mut rng;
+    let (rng, own) = (&mut rng, &mut Rng::new(107));
     let mut out: Vec<Expr> = Vec::new();
     let ints = array_of(SqlType::INT4);
     // What each function's own arguments are taken from.
@@ -446,6 +407,7 @@ fn functions_match_recorded_postgres() {
         let general = f.args(TypeKind::Int4) != f.args(TypeKind::Text);
         let calls = if general { 12 } else { 80 };
         for k in kinds().filter(|k| general || *k == TypeKind::Date) {
+            let rng = drawn(k, rng, own);
             // The lengths and the sizes of an array to fill are integers' own.
             let fills = f.name() == "array_fill";
             for _ in 0..calls {

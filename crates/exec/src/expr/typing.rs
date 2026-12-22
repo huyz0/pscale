@@ -193,7 +193,7 @@ fn unify(result: &mut Option<SqlType>, e: &Expr, input: &[Field]) -> Result<()> 
     );
     match result {
         None => *result = Some(t),
-        Some(r) if comparable(r.kind, t.kind) => {
+        Some(r) if r.kind == t.kind || comparable(r.kind, t.kind) => {
             if r.kind != t.kind && !is_null_lit {
                 *r = SqlType::TEXT;
             } else if r.typmod != t.typmod && !is_null_lit {
@@ -213,12 +213,19 @@ fn unify(result: &mut Option<SqlType>, e: &Expr, input: &[Field]) -> Result<()> 
 
 /// Kinds a comparison accepts on its two sides: equal kinds, or two string kinds.
 fn comparable(a: TypeKind, b: TypeKind) -> bool {
-    a == b || (a.is_string() && b.is_string())
+    (a == b && a.is_comparable()) || (a.is_string() && b.is_string())
 }
 
 pub(crate) fn binary_type(op: BinaryOp, l: SqlType, r: SqlType) -> Result<SqlType> {
     if op.is_comparison() {
         return if comparable(l.kind, r.kind) {
+            Ok(SqlType::BOOL)
+        } else if l.kind.is_array() && l.kind == r.kind {
+            // An operator of all arrays, which finds its elements to have none.
+            l.kind.need(match op {
+                BinaryOp::Eq | BinaryOp::Ne => "an equality operator",
+                _ => "a comparison function",
+            })?;
             Ok(SqlType::BOOL)
         } else {
             Err(undefined_op(op_symbol(op), &[l, r]))
@@ -276,7 +283,7 @@ fn op_symbol(op: BinaryOp) -> &'static str {
 /// Whether the executor has a cast between the two kinds (the same kind is
 /// always one: a typmod change).
 pub fn can_cast(from: TypeKind, to: TypeKind) -> bool {
-    use TypeKind::{Bool, Float4, Float8, Int2, Int4, Int8, Numeric, Oid};
+    use TypeKind::{Bool, Float4, Float8, Int2, Int4, Int8, Json, Jsonb, Numeric, Oid};
     if from == to || (from.is_string() && to.is_string()) {
         return true;
     }
@@ -286,8 +293,8 @@ pub fn can_cast(from: TypeKind, to: TypeKind) -> bool {
     let num = |k: TypeKind| matches!(k, Int2 | Int4 | Int8 | Float4 | Float8 | Numeric);
     match (from, to) {
         (a, b) if num(a) && num(b) => true,
-        (a, b) if b.is_string() => a.is_executed(),
-        (a, b) if a.is_string() => b.is_executed(),
+        (a, b) if a.is_string() || b.is_string() => true,
+        (Json, Jsonb) | (Jsonb, Json) => true,
         (Int4, Bool) | (Bool, Int4) => true,
         (Int2 | Int4 | Int8, Oid) | (Oid, Int4 | Int8) => true,
         _ => Func::casting(from, to).is_some(),

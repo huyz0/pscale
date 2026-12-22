@@ -3,15 +3,18 @@
 //! its seed.
 
 mod aggs;
+mod json;
 pub mod plan_sql;
 pub mod source;
 pub mod sql;
 pub mod suite;
 
 pub use aggs::{random_aggs, random_ordered, random_spreads};
+pub use json::json;
 
 use crate::batch::{Batch, Column};
 use crate::expr::{BinaryOp, Expr, Func, UnaryOp};
+use crate::scalar::json::jsonb_in;
 use crate::types::{Datum, Field, Interval, Numeric, Schema, SqlType, TimeTz, TypeKind};
 
 /// A call of the function of this name on arguments of these kinds.
@@ -221,6 +224,8 @@ pub fn value(rng: &mut Rng, kind: TypeKind) -> Datum {
                 micros: rng.pick(&[0, 0, 1_500_000]),
             }
         }),
+        TypeKind::Json => Datum::Json(json(rng).into()),
+        TypeKind::Jsonb => jsonb_in(&json(rng), None).expect("JSON"),
         _ => unreachable!("no generator for {kind:?}"),
     }
 }

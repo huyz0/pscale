@@ -47,6 +47,10 @@ name = "arrays"
 harness = false
 
 [[bench]]
+name = "json"
+harness = false
+
+[[bench]]
 name = "ops"
 harness = false
 

@@ -65,15 +65,11 @@ masks = ["0A000", "42601:cycle ", "42601:search ", "42601:with a SEARCH", "42701
 
 [[refused]]
 feature = "function json_build_object"
-reason = "no json types in the M3 subset"
+reason = "building documents is a later part of M3.107"
 
 [[refused]]
 feature = "function pg_typeof"
 reason = "regtype is outside the M3 types"
-
-[[refused]]
-feature = "operator -(jsonb, text)"
-reason = "unknown - text resolves to jsonb - text in Postgres; jsonb is outside the M3 types"
 
 [[refused]]
 feature = "row constructors"
@@ -252,7 +248,7 @@ masks = ["0A000", "42703"]
 
 [[refused]]
 feature = "the expression JsonArrayConstructor"
-reason = "no json types in the M3 subset"
+reason = "building documents is a later part of M3.107"
 
 [[refused]]
 feature = "type char"
@@ -298,10 +294,6 @@ reason = "takes the type name, and encodings other than UTF-8; name arrives with
 [[refused]]
 feature = "function interval_hash"
 reason = "hash functions of the access methods are not offered as SQL functions"
-
-[[refused]]
-feature = "type json"
-reason = "FR-T1 (v1): M3.107"
 
 [[refused]]
 feature = "type varbit"

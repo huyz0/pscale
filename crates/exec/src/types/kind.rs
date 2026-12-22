@@ -1,5 +1,7 @@
 //! The kinds of types, and what `pg_type` says of each.
 
+use crate::error::{ExecError, Result, SqlState};
+
 /// Declares [`TypeKind`], and by it each kind's name without a modifier,
 /// its OID, that of its array type (0 for none) and its `typlen`.
 macro_rules! kinds {
@@ -130,13 +132,21 @@ kinds! {
 }
 
 impl TypeKind {
-    /// Whether values of this kind are executed by this crate today. A
-    /// plan over any other kind fails to build with `0A000`.
-    pub fn is_executed(self) -> bool {
-        !matches!(
-            self.element().unwrap_or(self),
-            TypeKind::Json | TypeKind::Jsonb
-        )
+    /// Whether values of this kind can be compared: `json`, a text whose
+    /// spelling is kept, has no equality.
+    pub fn is_comparable(self) -> bool {
+        self.element().unwrap_or(self) != TypeKind::Json
+    }
+
+    /// `42883` for what compares values of a kind that has no comparison, or
+    /// arrays of them: `what` is the operator or function it lacks.
+    pub(crate) fn need(self, what: &str) -> Result<()> {
+        if self.is_comparable() {
+            return Ok(());
+        }
+        let kind = self.element().unwrap_or(self);
+        let message = format!("could not identify {what} for type {}", kind.name());
+        Err(ExecError::new(SqlState::UndefinedFunction, message))
     }
 
     /// Whether this is an array.
@@ -181,7 +191,7 @@ mod tests {
             assert_eq!(TypeKind::of_oid(a.oid()), Some(a));
             assert_eq!((a.element(), a.array(), a.typlen()), (Some(k), None, -1));
             assert_eq!(a.name(), format!("{}[]", k.name()));
-            assert!(a.is_array() && !k.is_array() && a.is_executed() == k.is_executed());
+            assert!(a.is_array() && !k.is_array());
         }
         assert_eq!((TypeKind::of_oid(0), TypeKind::of_oid(705)), (None, None));
     }

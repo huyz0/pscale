@@ -71,7 +71,7 @@ pub enum Values {
     Interval(Vec<Interval>),
     /// `numeric`.
     Numeric(Vec<Numeric>),
-    /// Strings, `bytea` and arrays: `len + 1` offsets into `data`.
+    /// Strings, `bytea`, JSON and arrays: `len + 1` offsets into `data`.
     Bytes {
         /// Start of row `i` is `offsets[i]`, end `offsets[i + 1]`.
         offsets: Vec<u32>,
@@ -102,6 +102,8 @@ impl Values {
             | TypeKind::Void
             | TypeKind::Bpchar
             | TypeKind::Bytea
+            | TypeKind::Json
+            | TypeKind::Jsonb
             | TypeKind::Array(_) => {
                 let mut offsets = Vec::with_capacity(cap + 1);
                 offsets.push(0);
@@ -110,7 +112,6 @@ impl Values {
                     data: Vec::new(),
                 }
             }
-            _ => return Err(ExecError::unsupported(format!("type {ty}"))),
         })
     }
 
@@ -223,11 +224,17 @@ impl Column {
             (Values::U128(v), Datum::TimeTz(x)) => v.push(x.key()),
             (Values::Interval(v), Datum::Interval(x)) => v.push(*x),
             (Values::Numeric(v), Datum::Numeric(x)) => v.push(*x),
-            (Values::Bytes { offsets, data }, Datum::Text(s) | Datum::Bpchar(s)) => {
+            (
+                Values::Bytes { offsets, data },
+                Datum::Text(s) | Datum::Bpchar(s) | Datum::Json(s),
+            ) => {
                 data.extend_from_slice(s.as_bytes());
                 offsets.push(offset(data.len())?);
             }
-            (Values::Bytes { offsets, data }, Datum::Bytea(b) | Datum::Array(b)) => {
+            (
+                Values::Bytes { offsets, data },
+                Datum::Bytea(b) | Datum::Array(b) | Datum::Jsonb(b),
+            ) => {
                 data.extend_from_slice(b);
                 offsets.push(offset(data.len())?);
             }

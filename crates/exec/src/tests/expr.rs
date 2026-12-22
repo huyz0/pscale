@@ -266,15 +266,15 @@ fn negation_and_case_results_carry_their_arguments_nulls() {
     assert!(!case(0).nullable(&s));
 }
 
-/// The executor casts to and from text only for the kinds it runs; any
-/// other kind is refused when the plan is built.
+/// Every kind is cast to and from text, and few to another.
 #[test]
-fn text_casts_cover_only_executed_kinds() {
+fn casts_are_those_of_postgres() {
     use crate::expr::can_cast;
-    use crate::types::TypeKind::{Int4, Jsonb, Text, Varchar};
+    use crate::types::TypeKind::{Int4, Json, Jsonb, Text, Varchar};
     assert!(can_cast(Int4, Text) && can_cast(Text, Int4));
-    assert!(!can_cast(Jsonb, Text) && !can_cast(Jsonb, Varchar));
-    assert!(!can_cast(Text, Jsonb) && !can_cast(Varchar, Jsonb));
+    assert!(can_cast(Jsonb, Text) && can_cast(Varchar, Json));
+    assert!(can_cast(Jsonb, Json) && can_cast(Json, Jsonb));
+    assert!(can_cast(Jsonb, Int4) && !can_cast(Json, Int4) && !can_cast(Int4, Jsonb));
     // `oid` converts to and from the integers and strings alone, `uuid`
     // and `bytea` the strings.
     use crate::types::TypeKind::{Bytea, Float4, Oid, Uuid};

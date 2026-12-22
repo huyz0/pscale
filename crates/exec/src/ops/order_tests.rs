@@ -22,9 +22,8 @@ fn column(rng: &mut Rng, kind: TypeKind, n: usize, nulls: bool) -> Column {
 #[test]
 fn rows_sort_as_the_comparator_says() {
     let mut rng = Rng::new(7);
-    let none = [TypeKind::Varchar, TypeKind::Json, TypeKind::Jsonb];
     let kinds = TypeKind::ALL.into_iter().filter(|k| k.array().is_some());
-    for kind in kinds.filter(|k| !none.contains(k)) {
+    for kind in kinds.filter(|k| *k != TypeKind::Varchar && k.is_comparable()) {
         for round in 0..24 {
             let n = 200;
             let first = column(&mut rng, kind, n, round % 3 > 0);

@@ -127,15 +127,9 @@ pub fn build(plan: &PhysicalPlan, budget: &MemoryBudget) -> Result<BoxedOp> {
     build_node(plan, &check(plan)?, budget)
 }
 
-/// Every node, expression and type is one the executor runs.
+/// Every node is one the executor runs.
 pub(crate) fn check(plan: &PhysicalPlan) -> Result<Node> {
     let schema = plan.schema()?;
-    if let Some(f) = schema.iter().find(|f| !f.ty.kind.is_executed()) {
-        return Err(ExecError::unsupported(format!(
-            "type {} (column {})",
-            f.ty, f.name
-        )));
-    }
     match plan {
         PhysicalPlan::Values { .. }
         | PhysicalPlan::SeqScan { .. }
@@ -156,49 +150,18 @@ pub(crate) fn check(plan: &PhysicalPlan) -> Result<Node> {
             )));
         }
     }
-    for e in plan.exprs() {
-        check_expr(e)?;
-    }
     let table = match plan {
         PhysicalPlan::SeqScan { table, .. }
         | PhysicalPlan::IndexScan { table, .. }
         | PhysicalPlan::PkGet { table, .. } => Some(table),
         _ => None,
     };
-    if let Some(table) = table
-        && let Some(f) = table.columns.iter().find(|f| !f.ty.kind.is_executed())
-    {
-        return Err(ExecError::unsupported(format!(
-            "type {} (column {})",
-            f.ty, f.name
-        )));
-    }
     let children = plan.children().into_iter().map(check);
     Ok(Node {
         schema: Arc::new(schema),
         table: table.cloned().map(Arc::new),
         children: children.collect::<Result<_>>()?,
     })
-}
-
-fn check_expr(e: &Expr) -> Result<()> {
-    let mut bad = None;
-    e.visit(&mut |x| {
-        if let Expr::Literal { ty, .. }
-        | Expr::Param { ty, .. }
-        | Expr::InitRef { ty, .. }
-        | Expr::Cast { to: ty, .. }
-        | Expr::AssignCast { to: ty, .. } = x
-            && !ty.kind.is_executed()
-            && bad.is_none()
-        {
-            bad = Some(*ty);
-        }
-    });
-    match bad {
-        Some(ty) => Err(ExecError::unsupported(format!("type {ty}"))),
-        None => Ok(()),
-    }
 }
 
 fn node_name(p: &PhysicalPlan) -> &'static str {

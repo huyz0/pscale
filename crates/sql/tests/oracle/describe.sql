@@ -1174,3 +1174,61 @@ select * from upper('a'), current_date, length('abc') as n
 select generate_subscripts(a, 1), generate_series(now(), now(), '1 day') from arr
 --# describe
 select string_to_table('a,b', ','), count(*) from t group by 1
+--# describe
+select '1'::json, '1'::jsonb, null::jsonb[], array['1'::json]
+--# describe
+select $1::jsonb, $2::json, $3 = '1'::jsonb
+--# describe
+select '1'::json = '1'::json
+--# describe
+select '1'::json = '1'
+--# describe
+select '1'::json = '1'::jsonb
+--# describe
+select x from (values ('1'::json)) v(x) order by x
+--# describe
+select x from (values ('1'::json)) v(x) group by x
+--# describe
+select distinct x from (values ('1'::json)) v(x)
+--# describe
+select count(distinct x) from (values ('1'::json)) v(x)
+--# describe
+select max('1'::jsonb)
+--# describe
+select '1'::jsonb + 1
+--# describe
+select '1'::jsonb || 'a'::text, 'a'::text || '1'::jsonb, 'a' || '1'::json
+--# describe
+select 1::jsonb
+--# describe
+select true::json
+--# describe
+select '1'::json::int
+--# describe
+select '1'::json in ('1', '2')
+--# describe
+select '1'::json is distinct from '1'::json
+--# describe
+select nullif('1'::json, '1')
+--# describe
+select coalesce('1'::json, '1'::jsonb)
+--# describe
+select '{'::jsonb
+--# describe
+select 'x'::json
+--# describe
+select length('1'::jsonb)
+--# describe
+select '1'::jsonb @> '1'::json
+--# describe
+select '1'::json @> '1'
+--# describe
+select '1'::jsonb between 0 and 1
+--# describe
+select '{1}'::json[] = '{1}'::json[]
+--# describe
+select '{1}'::json[] < '{1}'::json[]
+--# describe
+select x from (values ('{1}'::json[])) v(x) order by x
+--# describe
+select distinct x from (values ('{1}'::json[])) v(x)

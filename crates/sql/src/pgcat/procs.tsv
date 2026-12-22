@@ -467,6 +467,7 @@
 3279	array_positions	5078,5077	1007	f	i	f	0	f		
 3281	scale	1700	23	f	i	t	0	f		
 3297	pg_ls_dir	25,16,16	25	f	v	t	0	t		
+3306	jsonb_pretty	3802	25	f	i	t	0	f		
 3318	pg_stat_get_progress_info	25	2249	f	s	t	0	t	cmdtype	
 3322	unnest	3614	2249	f	i	t	0	t	tsvector	
 3329	pg_show_all_file_settings		2249	f	v	t	0	t		
@@ -529,6 +530,8 @@
 3990	cume_dist	2276	701	a	i	f	2276	f		
 3992	dense_rank	2276	20	a	i	f	2276	f		
 4006	jsonb_path_query	3802,4072,3802,16	3802	f	i	t	0	t	target,path,vars,silent	'{}'::jsonb, false
+4046	jsonb_contains	3802,3802	16	f	i	t	0	f		
+4050	jsonb_contained	3802,3802	16	f	i	t	0	f		
 4053	array_agg	2277	2277	a	i	f	0	f		
 4112	trunc	774	774	f	i	t	0	f		
 4189	max	3220	3220	a	i	f	0	f		

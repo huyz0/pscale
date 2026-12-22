@@ -10,7 +10,7 @@ use super::{MAX, corrupt, split, too_long};
 /// Ends the elements: below every column's marker.
 const END: u8 = 0;
 
-/// Appends the array of a row that is written.
+/// Appends the array or document of a row that is written.
 pub(super) fn push(out: &mut Vec<u8>, value: &Datum) -> Result<()> {
     let bytes = value.bytes().map_or(0, <[u8]>::len);
     super::append(out, value)?;

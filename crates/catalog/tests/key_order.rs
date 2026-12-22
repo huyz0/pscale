@@ -8,6 +8,7 @@ use std::fmt::Write as _;
 use std::process::Command;
 
 use pscale_catalog::key;
+use pscale_exec::SqlState;
 use pscale_exec::expr::Expr;
 use pscale_exec::scalar::datetime::DateStyle;
 use pscale_exec::scalar::eval::{Env, eval_row};
@@ -15,7 +16,7 @@ use pscale_exec::types::{Datum, SqlType, TypeKind};
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/key_order.txt");
 
-const TYPES: [(&str, TypeKind); 24] = [
+const TYPES: [(&str, TypeKind); 25] = [
     ("bool", TypeKind::Bool),
     ("int2", TypeKind::Int2),
     ("int4", TypeKind::Int4),
@@ -40,6 +41,7 @@ const TYPES: [(&str, TypeKind); 24] = [
     ("numeric[]", TypeKind::Numeric.array().unwrap()),
     ("bpchar[]", TypeKind::Bpchar.array().unwrap()),
     ("bool[]", TypeKind::Bool.array().unwrap()),
+    ("jsonb", TypeKind::Jsonb),
 ];
 
 /// SQL that gives values of the type as column `v`: edges, then random ones of every magnitude.
@@ -159,6 +161,23 @@ fn values(name: &str) -> &'static str {
              FROM generate_series(1, 200)
              UNION ALL SELECT (random() - 0.5) * 10 ^ (random() * 5) * interval '1 day 1 mon'
              FROM generate_series(1, 200)"
+        }
+        // Numbers in containers and alone, some of more digits than a `numeric` has here.
+        "jsonb" => {
+            r#"SELECT unnest(ARRAY['null', 'true', 'false', '0', '0.00', '1', '1.0', '-1', '10', '100', '1e50',
+                 '1.00e50', '1.5e50', '-1e50', '-1.5e50', '1e-50', '-1e-50', '1e131071', '1e-16383', '""', '"a"',
+                 '"b"', '"ab"', '"é"', '" "', '[]', '{}', '[[]]', '[{}]', '[null]', '[1]', '[1.0]', '["a"]', '[1,2]',
+                 '[1,[2]]', '[[1],2]', '[[1,2]]', '{"a":1}', '{"a":1.00}', '{"b":1}', '{"aa":1}', '{"a":null}',
+                 '{"a":[]}', '{"a":{}}', '{"":""}', '{"a":1,"b":2}', '{"b":1,"aa":2}', '{"a":{"a":{"a":[[[]]]}}}',
+                 '12345678901234567890123456789012345678901234567890', '0.1', '0.10', '0.01', '0.012',
+                 '12345678901234567890123456789012345678901234567890.5'])::jsonb v
+             UNION ALL SELECT to_jsonb(((random() - 0.5) * 10 ^ ((random() - 0.5) * 30))::numeric)
+             FROM generate_series(1, 200)
+             UNION ALL SELECT jsonb_agg(case when random() < 0.5 then to_jsonb((random() * 3)::int)
+                                             when random() < 0.5 then to_jsonb(left(md5(random()::text), 1))
+                                             else jsonb_build_object(left(md5(random()::text), (random() * 2)::int),
+                                                                     (random() * 2)::int) end)
+             FROM generate_series(1, 200) g, generate_series(1, 1 + g % 3) GROUP BY g"#
         }
         _ => array_values(name),
     }
@@ -314,4 +333,44 @@ fn keys_sort_as_postgres_sorts_the_values() {
         seen += 1;
     }
     assert_eq!(seen, TYPES.len());
+}
+
+/// A damaged key of a document is an error or another document, and never a panic.
+#[test]
+fn a_damaged_key_of_a_document_is_found_out() {
+    let texts = [
+        r#"{"a": [1, -2.5, "x"], "b": {"c": null}, "d": true}"#,
+        "1e300",
+        "[[], {}, -0.001]",
+        r#""y""#,
+    ];
+    for text in texts {
+        let mut good = Vec::new();
+        key::push(&mut good, &parse(TypeKind::Jsonb, text)).unwrap();
+        let state = |b: &[u8]| match key::take(TypeKind::Jsonb, b) {
+            Ok(_) => Ok(()),
+            Err(e) => Err(e.state),
+        };
+        for cut in 0..good.len() {
+            assert_eq!(
+                state(&good[..cut]),
+                Err(SqlState::DataCorrupted),
+                "{text} {cut}"
+            );
+        }
+        for at in 0..good.len() {
+            for bit in 0..8 {
+                let mut bad = good.clone();
+                bad[at] ^= 1 << bit;
+                if let Err(e) = state(&bad) {
+                    assert_eq!(e, SqlState::DataCorrupted, "{text} byte {at} bit {bit}");
+                }
+            }
+        }
+    }
+    let zero = pscale_exec::types::jsonb::Item::string(b"a\0b");
+    let mut made = pscale_exec::types::jsonb::Builder::new(None);
+    made.copy(zero).unwrap();
+    let e = key::push(&mut Vec::new(), &made.build().unwrap()).unwrap_err();
+    assert_eq!(e.state, SqlState::DataCorrupted);
 }

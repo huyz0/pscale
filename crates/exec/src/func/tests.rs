@@ -116,6 +116,7 @@ fn value(kind: TypeKind, rng: &mut Rng) -> Datum {
             v[8] = rng.pick(&[0x80, 0]);
             Datum::Uuid(v)
         }
+        TypeKind::Json | TypeKind::Jsonb => crate::testgen::value(rng, kind),
         other => unreachable!("no function takes {other:?}"),
     }
 }

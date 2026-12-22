@@ -51,8 +51,10 @@ pub(crate) fn pack(d: &Datum, out: &mut Vec<u8>) {
         Datum::Float8(x) => out.extend_from_slice(&x.to_le_bytes()),
         Datum::Uuid(x) => out.extend_from_slice(x),
         Datum::Numeric(x) => pack_numeric(*x, out),
-        Datum::Text(s) | Datum::Bpchar(s) => out.extend_from_slice(s.as_bytes()),
-        Datum::Bytea(b) | Datum::Array(b) => out.extend_from_slice(b),
+        Datum::Text(s) | Datum::Bpchar(s) | Datum::Json(s) => {
+            out.extend_from_slice(s.as_bytes());
+        }
+        Datum::Bytea(b) | Datum::Array(b) | Datum::Jsonb(b) => out.extend_from_slice(b),
     }
 }
 
@@ -121,9 +123,9 @@ pub(crate) fn unpack(kind: TypeKind, b: &[u8]) -> Datum {
         TypeKind::Bytea => Datum::Bytea(b.into()),
         TypeKind::Bpchar => Datum::Bpchar(text()),
         TypeKind::Array(_) => Datum::Array(b.into()),
-        TypeKind::Text | TypeKind::Varchar | TypeKind::Void | TypeKind::Json | TypeKind::Jsonb => {
-            Datum::Text(text())
-        }
+        TypeKind::Json => Datum::Json(text()),
+        TypeKind::Jsonb => Datum::Jsonb(b.into()),
+        TypeKind::Text | TypeKind::Varchar | TypeKind::Void => Datum::Text(text()),
     }
 }
 
@@ -137,6 +139,7 @@ pub(crate) const fn is_bytewise(kind: TypeKind) -> bool {
             | TypeKind::Numeric
             | TypeKind::Interval
             | TypeKind::Bpchar
+            | TypeKind::Jsonb
             | TypeKind::Array(_)
     )
 }
@@ -186,6 +189,10 @@ macro_rules! with_cmp {
             }
             K::Bpchar => {
                 let $cmp = c::bpchar;
+                $body
+            }
+            K::Jsonb => {
+                let $cmp = c::jsonb;
                 $body
             }
             _ => {
@@ -245,6 +252,11 @@ pub(crate) mod compare {
     #[inline(always)]
     pub(crate) fn bpchar(a: &[u8], b: &[u8]) -> Ordering {
         bpchar_trim(a).cmp(bpchar_trim(b))
+    }
+
+    #[inline(always)]
+    pub(crate) fn jsonb(a: &[u8], b: &[u8]) -> Ordering {
+        crate::types::jsonb::compare(a, b)
     }
 
     /// `boolean`, `uuid`, `text` and `bytea`.

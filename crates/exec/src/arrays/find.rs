@@ -7,7 +7,12 @@ use super::call::{Arg, Cx, Sink, array, int};
 use crate::error::{ExecError, Result, SqlState};
 use crate::types::TypeKind;
 use crate::types::array::{ArrayRef, Dim, compare as array_order};
+use crate::types::jsonb;
 use crate::types::packed::{self, le, with_cmp};
+
+/// What a type lacks that has no comparison.
+const EQUALITY: &str = "an equality operator";
+const COMPARISON: &str = "a comparison function";
 
 /// The dimension that the second argument names, the first being 1.
 fn dim(args: &[Arg<'_>]) -> Option<Dim> {
@@ -50,6 +55,7 @@ pub(super) fn compare(_: &Cx<'_>, args: &[Arg<'_>], out: &mut Sink<'_, '_>) -> R
     let [Some(a), Some(b)] = args else {
         return Ok(false);
     };
+    ArrayRef::of(a).element().need(COMPARISON)?;
     out.int(Some(array_order(a, b) as i32))
 }
 
@@ -58,6 +64,7 @@ pub(super) fn pick(greater: bool, args: &[Arg<'_>], out: &mut Sink<'_, '_>) -> R
     let [Some(a), Some(b)] = args else {
         return Ok(false);
     };
+    ArrayRef::of(a).element().need(COMPARISON)?;
     let o = array_order(a, b);
     // `array_larger` gives its second argument on a tie, and so does
     // `array_smaller`.
@@ -75,33 +82,38 @@ pub(super) fn matches<'a>(
     a: ArrayRef<'a>,
     item: Arg<'a>,
     from: usize,
-) -> impl Iterator<Item = usize> + 'a {
-    let same = same(a.element());
-    (from..a.len()).filter(move |&i| match (a.item(i), item) {
+) -> Result<impl Iterator<Item = usize> + 'a> {
+    let same = same(a.element())?;
+    Ok((from..a.len()).filter(move |&i| match (a.item(i), item) {
         (None, None) => true,
         (Some(x), Some(y)) => same(x, y),
         _ => false,
-    })
+    }))
 }
 
-/// Whether two packed values of a kind are equal.
-pub(super) fn same(kind: TypeKind) -> fn(&[u8], &[u8]) -> bool {
+/// A test of two packed values.
+type Same = fn(&[u8], &[u8]) -> bool;
+
+/// What tells whether two packed values of a kind are equal.
+pub(super) fn same(kind: TypeKind) -> Result<Same> {
+    kind.need(EQUALITY)?;
     if packed::is_bytewise(kind) {
-        return match packed::width(kind) {
+        return Ok(match packed::width(kind) {
             Some(1) => |x, y| x[0] == y[0],
             Some(2) => |x, y| le::<2>(x) == le(y),
             Some(4) => |x, y| le::<4>(x) == le(y),
             Some(8) => |x, y| le::<8>(x) == le(y),
             _ => |x, y| x == y,
-        };
+        });
     }
-    match kind {
+    Ok(match kind {
         TypeKind::Float4 => |x, y| packed::compare::float4(x, y).is_eq(),
         TypeKind::Float8 => |x, y| packed::compare::float8(x, y).is_eq(),
         TypeKind::Numeric => |x, y| packed::compare::numeric(x, y).is_eq(),
         TypeKind::Interval => |x, y| packed::compare::interval(x, y).is_eq(),
+        TypeKind::Jsonb => jsonb::equal,
         _ => |x, y| packed::compare::bpchar(x, y).is_eq(),
-    }
+    })
 }
 
 /// `0A000`: a search in more than one dimension.
@@ -134,7 +146,7 @@ pub(super) fn position(_: &Cx<'_>, args: &[Arg<'_>], out: &mut Sink<'_, '_>) -> 
         None => 0,
     };
     let from = usize::try_from(from).unwrap_or(0);
-    let found = matches(a, args[1], from).next();
+    let found = matches(a, args[1], from)?.next();
     out.int(found.map(|i| d.lower + i as i32))
 }
 
@@ -146,7 +158,7 @@ pub(super) fn positions(_: &Cx<'_>, args: &[Arg<'_>], out: &mut Sink<'_, '_>) ->
     searched(&a)?;
     let lower = a.dim(0).map_or(1, |d| d.lower);
     let (writer, data) = out.array(0)?;
-    for i in matches(a, args[1], 0) {
+    for i in matches(a, args[1], 0)? {
         let at = lower + i as i32;
         writer.push(Some(&at.to_le_bytes()), data)?;
     }
@@ -156,12 +168,13 @@ pub(super) fn positions(_: &Cx<'_>, args: &[Arg<'_>], out: &mut Sink<'_, '_>) ->
 
 /// Whether every element of `a` equals one of `b`, or, unless `all`, any
 /// does. Nulls equal nothing (`array_contain_compare`).
-fn within(a: &ArrayRef<'_>, b: &ArrayRef<'_>, all: bool) -> bool {
-    match packed::width(a.element()) {
+fn within(a: &ArrayRef<'_>, b: &ArrayRef<'_>, all: bool) -> Result<bool> {
+    let same = same(a.element())?;
+    Ok(match packed::width(a.element()) {
         Some(4) if a.element() != TypeKind::Float4 => among::<4>(a, b, all),
         Some(8) if a.element() != TypeKind::Float8 => among::<8>(a, b, all),
-        _ => among_by(a, b, all, same(a.element())),
-    }
+        _ => among_by(a, b, all, same),
+    })
 }
 
 /// [`within`] for elements of `W` bytes that are equal if those are.
@@ -193,17 +206,17 @@ fn among_by(
 
 /// `@>`.
 pub(super) fn contains(_: &Cx<'_>, args: &[Arg<'_>], out: &mut Sink<'_, '_>) -> Result<bool> {
-    out.bool(within(&array(args[1]), &array(args[0]), true))
+    out.bool(within(&array(args[1]), &array(args[0]), true)?)
 }
 
 /// `<@`.
 pub(super) fn contained(_: &Cx<'_>, args: &[Arg<'_>], out: &mut Sink<'_, '_>) -> Result<bool> {
-    out.bool(within(&array(args[0]), &array(args[1]), true))
+    out.bool(within(&array(args[0]), &array(args[1]), true)?)
 }
 
 /// `&&`.
 pub(super) fn overlap(_: &Cx<'_>, args: &[Arg<'_>], out: &mut Sink<'_, '_>) -> Result<bool> {
-    out.bool(within(&array(args[0]), &array(args[1]), false))
+    out.bool(within(&array(args[0]), &array(args[1]), false)?)
 }
 
 /// `width_bucket` over the lower bounds of buckets in order: how many of
@@ -218,6 +231,7 @@ pub(super) fn bucket(_: &Cx<'_>, args: &[Arg<'_>], out: &mut Sink<'_, '_>) -> Re
         let message = "thresholds array must not contain NULLs";
         return Err(ExecError::new(SqlState::NullValueNotAllowed, message));
     }
+    a.element().need(COMPARISON)?;
     let (mut left, mut right) = (0, a.len());
     with_cmp!(a.element(), |cmp| while left < right {
         let mid = (left + right) / 2;

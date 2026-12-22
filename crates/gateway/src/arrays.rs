@@ -1,15 +1,23 @@
 //! Arrays as `array_send` writes them and `array_recv` reads them.
 
+use pscale_exec::scalar::array::Printer;
+use pscale_exec::scalar::eval::Env;
 use pscale_exec::types::array::{self, ArrayRef, Dim, MAX_DIMS};
 use pscale_exec::types::{Datum, TypeKind};
 use pscale_sql::types::type_name;
 
 use crate::error::{Result, fail};
 use crate::params::{Of, binary};
-use crate::rows::numeric_send;
+use crate::rows::{JSONB_VERSION, numeric_send};
 
-/// `array_send` of an array whose elements are declared `element`.
-pub(crate) fn send(a: ArrayRef<'_>, element: TypeKind, out: &mut Vec<u8>) {
+/// `array_send` of an array whose elements are declared `element`; `printer` writes those that
+/// are sent as a text far longer than they are.
+pub(crate) fn send(
+    a: ArrayRef<'_>,
+    element: TypeKind,
+    printer: &mut Printer<'_>,
+    out: &mut Vec<u8>,
+) -> Result<()> {
     let mut int = |v: i32| out.extend_from_slice(&v.to_be_bytes());
     int(a.ndim() as i32);
     int(i32::from(a.has_nulls()));
@@ -25,7 +33,13 @@ pub(crate) fn send(a: ArrayRef<'_>, element: TypeKind, out: &mut Vec<u8>) {
             continue;
         }
         match a.item(i) {
-            Some(b) if matches!(element, TypeKind::Bytea) || element.is_string() => {
+            Some(b) if element == TypeKind::Jsonb => {
+                let end = &mut Vec::new();
+                printer.documents([b].into_iter(), &[JSONB_VERSION], (end, out))?;
+            }
+            Some(b)
+                if matches!(element, TypeKind::Bytea | TypeKind::Json) || element.is_string() =>
+            {
                 out.extend_from_slice(b);
             }
             _ => element_send(&a.datum(i), out),
@@ -33,6 +47,7 @@ pub(crate) fn send(a: ArrayRef<'_>, element: TypeKind, out: &mut Vec<u8>) {
         let len = (out.len() - at - 4) as i32;
         out[at..at + 4].copy_from_slice(&len.to_be_bytes());
     }
+    Ok(())
 }
 
 /// A value of a type that is not a string.
@@ -72,7 +87,7 @@ fn int(v: &mut &[u8]) -> Result<i32> {
 }
 
 /// `array_recv` of an array of `element`, which is all of `v`.
-pub(crate) fn recv(mut v: &[u8], element: TypeKind, of: Of) -> Result<Datum> {
+pub(crate) fn recv(mut v: &[u8], element: TypeKind, of: Of, env: &Env<'_>) -> Result<Datum> {
     let v = &mut v;
     let ndim = int(v)?;
     let Ok(n) = usize::try_from(ndim) else {
@@ -115,7 +130,7 @@ pub(crate) fn recv(mut v: &[u8], element: TypeKind, of: Of) -> Result<Datum> {
             return fail(b"22P03", "insufficient data left in message");
         };
         *v = rest;
-        binary(item, element, Of::Element(i + 1))
+        binary(item, element, Of::Element(i + 1), env)
     })?;
     match v.is_empty() {
         true => Ok(Datum::Array(bytes)),

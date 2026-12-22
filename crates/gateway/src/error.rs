@@ -53,6 +53,7 @@ impl From<SqlError> for Failure {
         out.detail = e.detail.map(Into::into);
         out.hint = e.hint.map(Into::into);
         out.position = e.position;
+        out.context = e.context.map(Into::into);
         out.into()
     }
 }

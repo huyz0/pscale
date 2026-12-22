@@ -12,10 +12,11 @@
 //! `1.0` and `1.00` are one key; strings their bytes up to a zero byte, which Postgres refuses
 //! inside one, `char(n)` without its padding; `bytea` its bytes, a zero inside written `0x00
 //! 0xFF`, up to `0x00 0x01`; an array its elements as columns up to a zero byte, then how many
-//! dimensions it has, their lengths and their lower bounds. A key therefore decodes to a value *equal* to the
+//! dimensions it has, their lengths and their lower bounds; a `jsonb` as the module `jsonb` says. A key therefore decodes to a value *equal* to the
 //! one encoded: the row holds the exact one.
 
 mod array;
+mod jsonb;
 
 use std::ops::Bound;
 
@@ -60,7 +61,7 @@ pub fn push(out: &mut Vec<u8>, value: &Datum) -> Result<()> {
         Datum::Bpchar(s) => unpadded(s).len(),
         // A zero byte takes two, and so does the end.
         Datum::Bytea(b) => 1 + b.len() + b.iter().filter(|x| **x == 0).count(),
-        Datum::Array(_) => return array::push(out, value),
+        Datum::Array(_) | Datum::Jsonb(_) => return array::push(out, value),
         _ => 0,
     };
     let size = out.len() + 1 + len;
@@ -113,6 +114,7 @@ fn append(out: &mut Vec<u8>, value: &Datum) -> Result<()> {
         Datum::Uuid(v) => out.extend_from_slice(v),
         Datum::Bytea(b) => push_bytea(out, b),
         Datum::Array(b) => array::append(out, b)?,
+        Datum::Jsonb(b) => jsonb::append(out, b)?,
         Datum::Text(_) | Datum::Bpchar(_) => {
             let s = match value {
                 Datum::Text(s) => s,
@@ -297,6 +299,7 @@ pub fn take(kind: TypeKind, bytes: &[u8]) -> Result<(Datum, &[u8])> {
             (Datum::Uuid(a), rest)
         }
         TypeKind::Bytea => take_bytea(rest)?,
+        TypeKind::Jsonb => jsonb::take(rest)?,
         k if let Some(element) = k.element() => array::take(element, rest)?,
         TypeKind::Float4 => {
             let (a, rest) = split(rest)?;

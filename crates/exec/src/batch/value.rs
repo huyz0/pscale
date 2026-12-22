@@ -3,7 +3,7 @@
 use std::cmp::Ordering;
 
 use super::{Column, Values};
-use crate::types::{Datum, TimeTz, TypeKind, array, bpchar_trim, packed};
+use crate::types::{Datum, TimeTz, TypeKind, array, bpchar_trim, jsonb, packed};
 
 impl Column {
     /// Row `i` of a byte column as comparisons, hashes and sorts see it:
@@ -22,19 +22,25 @@ impl Column {
     /// type; both are valid.
     #[inline]
     pub fn bytes_equal(&self, i: usize, other: &Column, j: usize) -> bool {
-        if self.ty.kind.is_array() {
-            return array::equal(self.values.bytes(i), other.values.bytes(j));
+        let (a, b) = (self.values.bytes(i), other.values.bytes(j));
+        match self.ty.kind {
+            TypeKind::Array(_) => array::equal(a, b),
+            TypeKind::Jsonb => jsonb::equal(a, b),
+            TypeKind::Bpchar => bpchar_trim(a) == bpchar_trim(b),
+            _ => a == b,
         }
-        self.key_bytes(i) == other.key_bytes(j)
     }
 
     /// Postgres's order of the same two.
     #[inline]
     pub fn compare_bytes(&self, i: usize, other: &Column, j: usize) -> Ordering {
-        if self.ty.kind.is_array() {
-            return array::compare(self.values.bytes(i), other.values.bytes(j));
+        let (a, b) = (self.values.bytes(i), other.values.bytes(j));
+        match self.ty.kind {
+            TypeKind::Array(_) => array::compare(a, b),
+            TypeKind::Jsonb => jsonb::compare(a, b),
+            TypeKind::Bpchar => bpchar_trim(a).cmp(bpchar_trim(b)),
+            _ => a.cmp(b),
         }
-        self.key_bytes(i).cmp(other.key_bytes(j))
     }
 
     /// Appends row `i`, which is valid, as arrays pack it.
@@ -80,6 +86,10 @@ impl Column {
             (Values::U128(v), _) => Datum::Uuid(v[i].to_be_bytes()),
             (Values::Bytes { .. }, TypeKind::Bytea) => Datum::Bytea(self.values.bytes(i).into()),
             (Values::Bytes { .. }, TypeKind::Array(_)) => Datum::Array(self.values.bytes(i).into()),
+            (Values::Bytes { .. }, TypeKind::Jsonb) => Datum::Jsonb(self.values.bytes(i).into()),
+            (Values::Bytes { .. }, TypeKind::Json) => {
+                Datum::Json(String::from_utf8_lossy(self.values.bytes(i)).into())
+            }
             (Values::Bytes { .. }, TypeKind::Bpchar) => {
                 Datum::Bpchar(String::from_utf8_lossy(self.values.bytes(i)).into())
             }

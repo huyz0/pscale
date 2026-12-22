@@ -19,6 +19,7 @@ use std::cmp::Ordering;
 mod writer;
 pub(crate) use writer::ArrayWriter;
 
+use super::jsonb::JsonbRef;
 use super::packed::{is_bytewise, le, pack, unpack, width, with_cmp};
 use super::{Datum, TypeKind};
 use crate::error::{ExecError, Result, SqlState};
@@ -122,10 +123,12 @@ impl<'a> ArrayRef<'a> {
         let whole = |i: usize| match (a.item(i), element) {
             (None, _) => true,
             (Some(b), TypeKind::Bool) => b[0] <= 1,
-            (Some(b), k) if k.is_string() => std::str::from_utf8(b).is_ok(),
+            (Some(b), TypeKind::Jsonb) => JsonbRef::checked(b).is_some(),
+            (Some(b), k) if k.is_string() || k == TypeKind::Json => std::str::from_utf8(b).is_ok(),
             _ => true,
         };
-        let checked = element == TypeKind::Bool || element.is_string();
+        let checked = element.is_string()
+            || matches!(element, TypeKind::Bool | TypeKind::Json | TypeKind::Jsonb);
         let whole = a.element == tag(element)
             && in_order
             && a.len <= MAX_ITEMS

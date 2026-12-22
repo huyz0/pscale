@@ -66,7 +66,7 @@ FUNCTIONS = ["abs", "acos", "acosd", "acosh", "age", "any_value", "array_agg", "
              "int2or", "int2shl", "int2shr", "int2xor", "int4and", "int4not", "int4or", "int4shl",
              "int4shr", "int4xor", "int8and", "int8not", "int8or", "int8shl", "int8shr", "int8xor",
              "interval", "interval_div", "interval_mi", "interval_mul", "interval_pl", "isfinite",
-             "justify_days", "justify_hours", "justify_interval", "lcm", "left", "length", "ln",
+             "jsonb_contained", "jsonb_contains", "jsonb_pretty", "justify_days", "justify_hours", "justify_interval", "lcm", "left", "length", "ln",
              "log", "log10", "lower", "lpad", "ltrim", "make_date", "make_interval", "make_time",
              "make_timestamp", "make_timestamptz", "max", "md5", "min", "min_scale", "mod", "now",
              "num_nonnulls", "num_nulls", "octet_length", "overlaps", "overlay", "pi", "position",

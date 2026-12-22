@@ -285,16 +285,6 @@ ready I
 why = '''rows without an order come in the order of the key'''
 
 [[difference]]
-file = '''parameters'''
-line = '''\sync'''
-why = '''a parameter of a type the executor has no values of is refused when it is bound'''
-ours = '''
-parsed
-error | S ERROR | C 0A000 | M a parameter of type json is not supported
-ready I
-'''
-
-[[difference]]
 file = '''settings'''
 line = '''set idle_in_transaction_session_timeout = 1'''
 ours = '''
@@ -456,3 +446,21 @@ error | S ERROR | C 42P01 | M relation "z1" does not exist | P 13
 ready I
 '''
 why = '''the table was refused above'''
+
+[[difference]]
+file = '''json'''
+line = '''create table u (a json[] unique)'''
+why = '''Postgres takes the key, and refuses the second row since json has no comparison; here the key is refused'''
+ours = '''
+error | S ERROR | C 0A000 | M a key of type json[] is not supported
+ready I
+'''
+
+[[difference]]
+file = '''json'''
+line = '''create index on aj (a)'''
+why = '''the same'''
+ours = '''
+error | S ERROR | C 0A000 | M a key of type json[] is not supported
+ready I
+'''

@@ -3,7 +3,7 @@
 
 use std::cmp::Ordering;
 
-use pscale_exec::ExecError;
+use pscale_exec::error::{ExecError, SqlState};
 use pscale_exec::expr::{AggExpr, AggFunc, BinaryOp, Expr};
 use pscale_exec::memory::MemoryBudget;
 use pscale_exec::ops::run_query;
@@ -101,6 +101,10 @@ impl Eval<'_, '_> {
                 };
                 let mut best = vals[0].clone();
                 for v in &vals[1..] {
+                    if !ty.kind.is_comparable() {
+                        let message = "could not identify a comparison function for type json";
+                        return Err(ExecError::new(SqlState::UndefinedFunction, message).into());
+                    }
                     if ops::cmp(v, &best) == want {
                         best = v.clone();
                     }

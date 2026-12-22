@@ -240,11 +240,6 @@ impl Out {
         if let Some(h) = &e.hint {
             self.field(b'H', h.as_bytes());
         }
-        if let Some(p) = e.position {
-            let mut digits = Vec::with_capacity(10);
-            crate::rows::write_u64(&mut digits, u64::from(p));
-            self.field(b'P', &digits);
-        }
         if let Some(w) = &e.context {
             self.field(b'W', w.as_bytes());
         }
@@ -254,6 +249,11 @@ impl Out {
                     self.field(code, v.as_bytes());
                 }
             }
+        }
+        if let Some(p) = e.position {
+            let mut digits = Vec::with_capacity(10);
+            crate::rows::write_u64(&mut digits, u64::from(p));
+            self.field(b'P', &digits);
         }
         self.buf.push(0);
         self.end(at);
@@ -309,7 +309,7 @@ mod tests {
         o.error(&e);
         assert_eq!(
             o.bytes(),
-            b"E\0\0\0\x2cSERROR\0VERROR\0C42601\0Mbad\0Dd\0Hh\0P17\0Ww\0\0"
+            b"E\0\0\0\x2cSERROR\0VERROR\0C42601\0Mbad\0Dd\0Hh\0Ww\0P17\0\0"
         );
         o.clear();
         o.error(&PgError::new(Severity::Notice, *b"00000", "n"));

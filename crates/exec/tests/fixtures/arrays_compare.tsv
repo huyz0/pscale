@@ -1619,6 +1619,96 @@ SELECT CAST((CAST('00000000-0000-0000-0000-000000000001'::text AS uuid) <> ALL (
 SELECT CAST((NULL::uuid <= ALL (CAST('{"80000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002","00000000-0000-0000-0000-0000000000ff","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-000000000002","80000000-0000-0000-0000-000000000001",NULL,"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[]))) AS text)	\\N
 SELECT CAST((CAST('ffffffff-0000-0000-0000-000000000001'::text AS uuid) < ALL (CAST('[0:1]={"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[]))) AS text)	false
 SELECT CAST((CAST('00000000-0000-0000-0000-000000000001'::text AS uuid) = ANY (CAST('{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[]))) AS text)	true
+SELECT CAST((CAST('{"true","true"}'::text AS jsonb[]) IS NOT DISTINCT FROM CAST('{{"1",NULL}}'::text AS jsonb[])) AS text)	false
+SELECT CAST((CAST('{"1"}'::text AS jsonb[]) IS NOT DISTINCT FROM CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[])) AS text)	false
+SELECT CAST((CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[]) = CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[])) AS text)	false
+SELECT CAST((CAST('{"1"}'::text AS jsonb[]) < CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[])) AS text)	false
+SELECT CAST((CAST('{"1"}'::text AS jsonb[]) <= CAST('{"true","true"}'::text AS jsonb[])) AS text)	true
+SELECT CAST((CAST('[0:1]={"1.0","true"}'::text AS jsonb[]) = CAST('[0:1]={"1.0","true"}'::text AS jsonb[])) AS text)	true
+SELECT CAST((CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]) IS NOT DISTINCT FROM CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[])) AS text)	true
+SELECT CAST((CAST('{NULL}'::text AS jsonb[]) <= CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[])) AS text)	false
+SELECT CAST((CAST('{NULL}'::text AS jsonb[]) = CAST('{{"1",NULL}}'::text AS jsonb[])) AS text)	false
+SELECT CAST((CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[]) < CAST('[0:1]={"1.0","true"}'::text AS jsonb[])) AS text)	true
+SELECT CAST((CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[]) IS DISTINCT FROM CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[])) AS text)	true
+SELECT CAST((CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[]) > CAST('[0:1]={"1.0","true"}'::text AS jsonb[])) AS text)	false
+SELECT CAST((CAST('{{"1",NULL}}'::text AS jsonb[]) < CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[])) AS text)	false
+SELECT CAST((CAST('{"true","true"}'::text AS jsonb[]) = CAST('{{"1",NULL}}'::text AS jsonb[])) AS text)	false
+SELECT CAST((CAST('{"1","1.0","true"}'::text AS jsonb[]) < CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[])) AS text)	false
+SELECT CAST((CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[]) < CAST('{{"1"},{"1.0"}}'::text AS jsonb[])) AS text)	false
+SELECT CAST((CAST('{"1"}'::text AS jsonb[]) >= CAST('{NULL}'::text AS jsonb[])) AS text)	false
+SELECT CAST((CAST('{}'::text AS jsonb[]) IS DISTINCT FROM CAST('[0:1]={"1.0","true"}'::text AS jsonb[])) AS text)	true
+SELECT CAST((CAST('[0:1]={"1.0","true"}'::text AS jsonb[]) IS DISTINCT FROM CAST('{{"1",NULL}}'::text AS jsonb[])) AS text)	true
+SELECT CAST((CAST('{"1","1.0","true"}'::text AS jsonb[]) = CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[])) AS text)	false
+SELECT CAST((CAST('{{"1"},{"1.0"}}'::text AS jsonb[]) <= CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[])) AS text)	true
+SELECT CAST((CAST('{NULL}'::text AS jsonb[]) IS DISTINCT FROM CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[])) AS text)	true
+SELECT CAST((CAST('{"true","true"}'::text AS jsonb[]) = CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[])) AS text)	false
+SELECT CAST((CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[]) >= CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[])) AS text)	true
+SELECT CAST((CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[]) > CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[])) AS text)	true
+SELECT CAST((CAST('{{"1"},{"1.0"}}'::text AS jsonb[]) > CAST('{}'::text AS jsonb[])) AS text)	true
+SELECT CAST((CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]) <> CAST('{NULL}'::text AS jsonb[])) AS text)	true
+SELECT CAST((NULL::jsonb[] < CAST('{"1","1.0","true"}'::text AS jsonb[])) AS text)	\\N
+SELECT CAST((CAST('{"true","true"}'::text AS jsonb[]) >= CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[])) AS text)	true
+SELECT CAST((CAST('{NULL}'::text AS jsonb[]) IS NOT DISTINCT FROM CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[])) AS text)	false
+SELECT CAST((CAST('1'::text AS jsonb) > ANY (CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[]))) AS text)	\\N
+SELECT CAST((NULL::jsonb = ANY (CAST('{{"1"},{"1.0"}}'::text AS jsonb[]))) AS text)	\\N
+SELECT CAST((CAST('null '::text AS jsonb) <> ANY (CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[]))) AS text)	true
+SELECT CAST((CAST('[]'::text AS jsonb) > ALL (CAST('{"1"}'::text AS jsonb[]))) AS text)	false
+SELECT CAST((CAST('[]'::text AS jsonb) < ANY (CAST('[0:1]={"1.0","true"}'::text AS jsonb[]))) AS text)	true
+SELECT CAST((CAST('[]'::text AS jsonb) <> ANY (CAST('{"true","true"}'::text AS jsonb[]))) AS text)	true
+SELECT CAST((CAST('[]'::text AS jsonb) >= ALL (CAST('{"true","true"}'::text AS jsonb[]))) AS text)	false
+SELECT CAST((CAST('true'::text AS jsonb) > ALL (CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]))) AS text)	false
+SELECT CAST((CAST('1'::text AS jsonb) >= ALL (CAST('{}'::text AS jsonb[]))) AS text)	true
+SELECT CAST((CAST('1.0'::text AS jsonb) >= ANY (CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[]))) AS text)	true
+SELECT CAST((CAST('null '::text AS jsonb) <= ANY (CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[]))) AS text)	true
+SELECT CAST((CAST('[]'::text AS jsonb) <> ANY (CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]))) AS text)	true
+SELECT CAST((CAST('null '::text AS jsonb) <> ALL (NULL::jsonb[])) AS text)	\\N
+SELECT CAST((NULL::jsonb <> ALL (CAST('{{"1"},{"1.0"}}'::text AS jsonb[]))) AS text)	\\N
+SELECT CAST((CAST('null '::text AS jsonb) < ALL (CAST('{{"1",NULL}}'::text AS jsonb[]))) AS text)	\\N
+SELECT CAST((CAST('null '::text AS jsonb) <> ALL (CAST('{"1"}'::text AS jsonb[]))) AS text)	true
+SELECT CAST((CAST('1'::text AS jsonb) <> ANY (NULL::jsonb[])) AS text)	\\N
+SELECT CAST((NULL::jsonb = ANY (CAST('{}'::text AS jsonb[]))) AS text)	false
+SELECT CAST((CAST('1'::text AS jsonb) > ALL (CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[]))) AS text)	false
+SELECT CAST((CAST('[]'::text AS jsonb) >= ANY (NULL::jsonb[])) AS text)	\\N
+SELECT CAST((CAST('null '::text AS jsonb) < ANY (CAST('{}'::text AS jsonb[]))) AS text)	false
+SELECT CAST((CAST('1.0'::text AS jsonb) <> ANY (CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]))) AS text)	true
+SELECT CAST((CAST('true'::text AS jsonb) >= ALL (CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[]))) AS text)	true
+SELECT CAST((NULL::jsonb <> ANY (NULL::jsonb[])) AS text)	\\N
+SELECT CAST((CAST('1'::text AS jsonb) >= ALL (CAST('{}'::text AS jsonb[]))) AS text)	true
+SELECT CAST((CAST('1'::text AS jsonb) <> ANY (CAST('{"1","1.0","true"}'::text AS jsonb[]))) AS text)	true
+SELECT CAST((CAST('1'::text AS jsonb) >= ANY (NULL::jsonb[])) AS text)	\\N
+SELECT CAST((CAST('true'::text AS jsonb) < ALL (CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[]))) AS text)	false
+SELECT CAST((CAST('[]'::text AS jsonb) >= ALL (CAST('{NULL}'::text AS jsonb[]))) AS text)	\\N
+SELECT CAST((CAST('true'::text AS jsonb) = ANY (CAST('{"1"}'::text AS jsonb[]))) AS text)	false
+SELECT CAST((CAST('1.0'::text AS jsonb) >= ALL (CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[]))) AS text)	\\N
+SELECT CAST((NULL::jsonb = ALL (CAST('{"1","1.0","true"}'::text AS jsonb[]))) AS text)	\\N
+SELECT CAST((CAST('[]'::text AS jsonb) = ANY (CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[]))) AS text)	true
+SELECT CAST((CAST('1.0'::text AS jsonb) <> ALL (CAST('{"1","1.0","true"}'::text AS jsonb[]))) AS text)	false
+SELECT CAST((NULL::jsonb > ALL (CAST('{{"1",NULL}}'::text AS jsonb[]))) AS text)	\\N
+SELECT CAST((CAST('[]'::text AS jsonb) <= ALL (CAST('{"true","true"}'::text AS jsonb[]))) AS text)	true
+SELECT CAST((CAST('[]'::text AS jsonb) >= ANY (CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]))) AS text)	true
+SELECT CAST((CAST('null '::text AS jsonb) <> ALL (CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[]))) AS text)	true
+SELECT CAST((NULL::jsonb <= ALL (CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[]))) AS text)	\\N
+SELECT CAST((CAST('true'::text AS jsonb) <= ALL (CAST('{"true","true"}'::text AS jsonb[]))) AS text)	true
+SELECT CAST((CAST('null '::text AS jsonb) > ALL (CAST('{"1"}'::text AS jsonb[]))) AS text)	false
+SELECT CAST((CAST('1.0'::text AS jsonb) = ALL (CAST('{{"1",NULL}}'::text AS jsonb[]))) AS text)	\\N
+SELECT CAST((CAST('[]'::text AS jsonb) >= ALL (CAST('[0:1]={"1.0","true"}'::text AS jsonb[]))) AS text)	false
+SELECT CAST((CAST('1.0'::text AS jsonb) <= ALL (CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[]))) AS text)	false
+SELECT CAST((CAST('null '::text AS jsonb) = ANY (CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[]))) AS text)	\\N
+SELECT CAST((CAST('1.0'::text AS jsonb) >= ANY (CAST('{"1"}'::text AS jsonb[]))) AS text)	true
+SELECT CAST((NULL::jsonb <= ALL (CAST('[0:1]={"1.0","true"}'::text AS jsonb[]))) AS text)	\\N
+SELECT CAST((CAST('1.0'::text AS jsonb) >= ALL (CAST('{"1"}'::text AS jsonb[]))) AS text)	true
+SELECT CAST((NULL::jsonb <> ANY (CAST('{"1","1.0","true"}'::text AS jsonb[]))) AS text)	\\N
+SELECT CAST((CAST('1'::text AS jsonb) <= ALL (CAST('{"1"}'::text AS jsonb[]))) AS text)	true
+SELECT CAST((CAST('null '::text AS jsonb) > ALL (CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[]))) AS text)	false
+SELECT CAST((CAST('[]'::text AS jsonb) = ANY (CAST('{NULL}'::text AS jsonb[]))) AS text)	\\N
+SELECT CAST((NULL::jsonb >= ANY (CAST('{NULL}'::text AS jsonb[]))) AS text)	\\N
+SELECT CAST((CAST('true'::text AS jsonb) < ANY (CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[]))) AS text)	false
+SELECT CAST((CAST('[]'::text AS jsonb) <> ANY (CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[]))) AS text)	true
+SELECT CAST((CAST('1.0'::text AS jsonb) = ALL (NULL::jsonb[])) AS text)	\\N
+SELECT CAST((CAST('1.0'::text AS jsonb) >= ANY (CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[]))) AS text)	true
+SELECT CAST((CAST('1.0'::text AS jsonb) > ALL (CAST('{{"1"},{"1.0"}}'::text AS jsonb[]))) AS text)	false
+SELECT CAST((CAST('true'::text AS jsonb) < ALL (CAST('{"1","1.0","true"}'::text AS jsonb[]))) AS text)	false
+SELECT CAST((CAST('[]'::text AS jsonb) <> ANY (CAST('[0:1]={"1.0","true"}'::text AS jsonb[]))) AS text)	true
 SELECT CAST((CAST('[0:1]={"2","3"}'::text AS oid[]) >= CAST('{"3","3"}'::text AS oid[])) AS text)	false
 SELECT CAST((CAST('{"1"}'::text AS oid[]) IS NOT DISTINCT FROM CAST('[0:1]={"2","3"}'::text AS oid[])) AS text)	false
 SELECT CAST((CAST('[2:3][-1:0]={{"1","2"},{"3","4294967295"}}'::text AS oid[]) IS NOT DISTINCT FROM CAST('{"1"}'::text AS oid[])) AS text)	false
