@@ -78,6 +78,33 @@ fn quotients_take_postgres_scale() {
 
 /// `numeric(38, s)` is the widest the executor holds; wider or a negative
 /// scale is refused with `0A000`.
+/// A dividend with more fractional digits than the result's scale, which
+/// is clamped to 1000, is rounded at that scale; past `u128` it is 0.
+#[test]
+fn quotients_of_tiny_dividends_round_at_the_display_scale() {
+    let nines = 99_999_999_999_999_999_999_999_999_999_999_999_999;
+    let cases = [
+        // '1e-2000' / 1, '15e-1001' / 1, '15e-1001' / -0.5 and '5e-1001' / 1
+        (n(1, 2000), n(1, 0), 0),
+        (n(15, 1001), n(1, 0), 2),
+        (n(15, 1001), n(-5, 1), -3),
+        (n(5, 1001), n(1, 0), 1),
+        // '149e-1003' / 1 and 38 nines e-1037 / 1 and / -1
+        (n(149, 1003), n(1, 0), 0),
+        (n(nines, 1037), n(1, 0), 10),
+        (n(nines, 1037), n(-1, 0), -10),
+        // 38 nines e-1039 / 0.5, and e-16383 / 3
+        (n(nines, 1039), n(5, 1), 0),
+        (n(nines, 16383), n(3, 0), 0),
+        // 49999... e-1038 / 1: just under a half
+        (n(nines / 2, 1038), n(1, 0), 0),
+    ];
+    for (a, b, want) in cases {
+        let q = div(a, b).unwrap();
+        assert_eq!((q.mantissa, q.scale), (want, 1000), "{a:?} / {b:?}");
+    }
+}
+
 #[test]
 fn typmods_past_38_digits_are_refused() {
     let x = lit("12.5");
