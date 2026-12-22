@@ -94,12 +94,13 @@ pub(super) fn push_literal(s: &[u8], out: &mut Out<'_>) -> Result<()> {
         out.push(b'E');
     }
     out.push(b'\'');
-    for &b in s {
-        if matches!(b, b'\'' | b'\\') {
-            out.push(b);
-        }
-        out.push(b);
+    let mut rest = s;
+    while let Some(at) = memchr::memchr2(b'\'', b'\\', rest) {
+        out.extend_from_slice(&rest[..=at]);
+        out.push(rest[at]);
+        rest = &rest[at + 1..];
     }
+    out.extend_from_slice(rest);
     out.push(b'\'');
     Ok(())
 }
@@ -304,6 +305,11 @@ fn convert(
         }
         ('L', Cell::Null) => out.put(b"NULL")?,
         ('I', _) => out.with_text(v, style, |out, s| push_ident(s, out))?,
+        ('L', Cell::Other(Datum::Int2(_) | Datum::Int4(_) | Datum::Int8(_))) => {
+            out.byte(b'\'')?;
+            out.print(v, style)?;
+            out.byte(b'\'')?;
+        }
         ('L', _) => out.with_text(v, style, |out, s| push_literal(s, out))?,
         _ => out.print(v, style)?,
     }

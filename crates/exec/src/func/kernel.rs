@@ -287,6 +287,20 @@ impl Out<'_> {
         Ok(())
     }
 
+    /// The buffer, with room for `n` more bytes.
+    #[inline]
+    pub(super) fn spare(&mut self, n: usize) -> Result<&mut Vec<u8>> {
+        if self.data.capacity() - self.data.len() < n {
+            self.reserve(n)?;
+        }
+        Ok(&mut self.data)
+    }
+
+    /// Counts `bytes` that a function keeps beside its result.
+    pub(super) fn beside(&self, bytes: usize) -> Result<impl Sized + use<>> {
+        self.room.beside(bytes)
+    }
+
     /// This value's length so far.
     pub(super) fn len(&self) -> usize {
         self.data.len() - self.from
@@ -295,10 +309,7 @@ impl Out<'_> {
     /// Appends `b`, once there is room for it as [`Out::reserve`] says.
     #[inline]
     pub(super) fn put(&mut self, b: &[u8]) -> Result<()> {
-        if self.data.capacity() - self.data.len() < b.len() {
-            self.reserve(b.len())?;
-        }
-        self.data.extend_from_slice(b);
+        self.spare(b.len())?.extend_from_slice(b);
         Ok(())
     }
 
@@ -324,6 +335,11 @@ impl Out<'_> {
         }
         self.room.grow(self.data.len())?;
         offset(self.data.len())
+    }
+
+    /// Takes back all after the first `len` bytes of this value.
+    pub(super) fn cut(&mut self, len: usize) {
+        self.data.truncate(self.from + len);
     }
 
     /// For functions that append to a buffer they have reserved room in.

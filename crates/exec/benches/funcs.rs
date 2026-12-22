@@ -93,6 +93,15 @@ fn bench(c: &mut Criterion) {
             &[Text, Text, Text],
             vec![t.clone(), text("abc"), text("xyz")],
         ),
+        (
+            "translate_case",
+            &[Text, Text, Text],
+            vec![
+                t.clone(),
+                text("abcdefghijklmnopqrstuvwxyz"),
+                text("ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
+            ],
+        ),
         ("concat", &[Text, Int4], vec![t.clone(), i.clone()]),
         (
             "format",
@@ -112,10 +121,10 @@ fn bench(c: &mut Criterion) {
     let mut g = c.benchmark_group("funcs");
     g.throughput(Throughput::Elements(b.len as u64));
     for (name, kinds, args) in cases {
-        let function = if name == "format_ident" {
-            "format"
-        } else {
-            name
+        let function = match name {
+            "format_ident" => "format",
+            "translate_case" => "translate",
+            name => name,
         };
         let e = call(function, kinds, args);
         let mut run = || {

@@ -94,7 +94,8 @@ impl Binder<'_> {
                     d
                 };
                 // A parameter that nothing gives a type is refused once the statement is bound.
-                let keep = d == types::ANY && matches!(e, Expr::Param { .. });
+                // (DISTINCT makes one text to compare it.)
+                let keep = d == types::ANY && !f.agg_distinct && self.leave_untyped(&e);
                 let e = if target == UNKNOWN && !keep {
                     self.resolve_unknown_as_text(e)
                 } else {

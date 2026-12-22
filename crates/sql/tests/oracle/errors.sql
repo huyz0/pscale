@@ -797,3 +797,15 @@ select convert('\x61', 'UTF8', 'LATIN1')
 select setseed(0.5)
 --# describe
 select length('a'::bytea, 'UTF8')
+--# describe
+select concat($1), $1::int4
+--# describe
+select concat($1) || $1
+--# describe
+select count(distinct $1), $1::int4 from t
+--# describe
+select $1::int4, count($1)
+--# describe
+select a from t where $1 is null or $1 = a
+--# describe
+select num_nulls(1, $2, $1), $1::int4

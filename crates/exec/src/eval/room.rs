@@ -71,6 +71,14 @@ impl<'a> Room<'a> {
         Ok(())
     }
 
+    /// The reservation of `bytes` more, for something else in the same
+    /// budget.
+    pub(crate) fn beside(&self, bytes: usize) -> Result<Option<Reservation>> {
+        let mut other = Room::new(self.budget);
+        other.fit(bytes)?;
+        Ok(other.held)
+    }
+
     /// The reservation, for the finished column to hold.
     pub(crate) fn charge(self) -> Option<Charge> {
         self.held.map(Charge::new)

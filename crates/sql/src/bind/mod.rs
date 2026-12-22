@@ -189,6 +189,10 @@ pub(crate) struct Binder<'a> {
     next_col: ColId,
     /// Each `$n`'s type, once known.
     pub params: Vec<Option<SqlType>>,
+    /// Where each `$n` was first met before it had a type.
+    untyped_at: std::collections::BTreeMap<u32, i32>,
+    /// Those used where nothing gives them one, in that order.
+    untyped: Vec<u32>,
     /// Query levels, innermost last.
     pub scopes: Vec<Scope>,
     /// The clause being bound, for the aggregate rules.
@@ -325,6 +329,8 @@ impl<'a> Binder<'a> {
             sql,
             next_col: 0,
             params: Vec::new(),
+            untyped_at: std::collections::BTreeMap::new(),
+            untyped: Vec::new(),
             scopes: Vec::new(),
             clause: Clause::Other,
             names: Names::default(),
@@ -390,8 +396,29 @@ impl Binder<'_> {
         }
     }
 
-    /// `check_variable_parameters`: every `$n` up to the highest has a type.
+    /// Leaves `e` as it is if it is a parameter without a type, for `finish_params` to
+    /// refuse, and says whether it is one.
+    pub(crate) fn leave_untyped(&mut self, e: &Expr) -> bool {
+        match e {
+            Expr::Param { n, ty } if ty.oid == UNKNOWN => {
+                self.untyped.push(*n);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// `check_variable_parameters`: every `$n` up to the highest has a type, and had it
+    /// wherever it is used.
     fn finish_params(&self) -> SqlResult<Vec<SqlType>> {
+        let message = |n: usize| format!("could not determine data type of parameter ${n}");
+        for n in &self.untyped {
+            let ty = self.params.get(*n as usize - 1).copied().flatten();
+            if ty.is_some_and(|t| t.oid != UNKNOWN) {
+                let at = self.untyped_at.get(n).copied().unwrap_or(-1);
+                return Err(self.err_at(SqlState(*b"42P08"), message(*n as usize), at));
+            }
+        }
         self.params
             .iter()
             .enumerate()
@@ -399,7 +426,7 @@ impl Binder<'_> {
                 Some(t) if t.oid != UNKNOWN => Ok(*t),
                 _ => Err(SqlError::new(
                     SqlState::INDETERMINATE_DATATYPE,
-                    format!("could not determine data type of parameter ${}", i + 1),
+                    message(i + 1),
                 )),
             })
             .collect()

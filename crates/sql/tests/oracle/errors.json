@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "fcfff8aabccd728ad1f0f53cc2f2eea841e9aae427706bda515912e3193db4a8", "cases": [
+{"server_version": 170012, "corpus_sha256": "21a946a1e8cd400fb0f4129dbe3bf56efd23e1fd4ad846601f952886d311aeef", "cases": [
 {"mode": "describe", "sql": "select nope from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
 {"mode": "describe", "sql": "select t.nope from t", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 8}},
 {"mode": "describe", "sql": "select a from nope", "error": {"code": "42P01", "message": "relation \"nope\" does not exist", "position": 15}},
@@ -393,5 +393,11 @@
 {"mode": "describe", "sql": "select convert_to('a', 'UTF8')", "describe": {"columns": [["convert_to", 17, -1]], "params": []}},
 {"mode": "describe", "sql": "select convert('\\x61', 'UTF8', 'LATIN1')", "describe": {"columns": [["convert", 17, -1]], "params": []}},
 {"mode": "describe", "sql": "select setseed(0.5)", "describe": {"columns": [["setseed", 2278, -1]], "params": []}},
-{"mode": "describe", "sql": "select length('a'::bytea, 'UTF8')", "describe": {"columns": [["length", 23, -1]], "params": []}}
+{"mode": "describe", "sql": "select length('a'::bytea, 'UTF8')", "describe": {"columns": [["length", 23, -1]], "params": []}},
+{"mode": "describe", "sql": "select concat($1), $1::int4", "error": {"code": "42P08", "message": "could not determine data type of parameter $1", "position": 15}},
+{"mode": "describe", "sql": "select concat($1) || $1", "error": {"code": "42P08", "message": "could not determine data type of parameter $1", "position": 15}},
+{"mode": "describe", "sql": "select count(distinct $1), $1::int4 from t", "describe": {"columns": [["count", 20, -1], ["int4", 23, -1]], "params": [25]}},
+{"mode": "describe", "sql": "select $1::int4, count($1)", "describe": {"columns": [["int4", 23, -1], ["count", 20, -1]], "params": [23]}},
+{"mode": "describe", "sql": "select a from t where $1 is null or $1 = a", "error": {"code": "42P08", "message": "could not determine data type of parameter $1", "position": 23}},
+{"mode": "describe", "sql": "select num_nulls(1, $2, $1), $1::int4", "error": {"code": "42P08", "message": "could not determine data type of parameter $1", "position": 25}}
 ]}

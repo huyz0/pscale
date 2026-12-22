@@ -2457,7 +2457,9 @@ back, compacted).
   the node; there is none yet.
 - **A stable function of constants alone** (`concat`, `format`) runs once, on its first read. Its
   immutable parts are computed when the query starts and their errors raised then, as Postgres
-  raises them at planning.
+  raises them at planning. One difference stays: Postgres also computes a stable comparison value in
+  a `WHERE` to estimate how many rows match, so `a = concat('x')::int` raises there even if no row is
+  read, and here only when a row is.
 - **The constants folded for one statement take at most 1 MiB together;** past it a call stays in the
   plan and runs with the query, under the query's budget. Values kept while a call's other arguments
   are computed count against that budget, and a string is counted before it is written.

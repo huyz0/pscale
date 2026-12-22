@@ -14,8 +14,8 @@ use crate::types::{TypeKind, bpchar_trim};
 table! {
     1620 "ascii" (s: Text) -> Int4 = Ok(first_char(s).map_or(0, |c| c as i32));
     1811 "bit_length" (s: Text) -> Int4 = bits(s.len());
-    884 "btrim" (s: Text, set: Text) -> Text |out| = put(trim(s, set, true, true), out);
-    885 "btrim" (s: Text) -> Text |out| = put(trim(s, b" ", true, true), out);
+    884 "btrim" (s: Text, set: Text) -> Text |out| = put(trim(s, set, true, true, out)?, out);
+    885 "btrim" (s: Text) -> Text |out| = put(trim(s, b" ", true, true, out)?, out);
     1372 "char_length" (s: Bpchar) -> Int4 = Ok(chars(bpchar_trim(s)));
     1381 "char_length" (s: Text) -> Int4 = Ok(chars(s));
     1367 "character_length" (s: Bpchar) -> Int4 = Ok(chars(bpchar_trim(s)));
@@ -28,8 +28,8 @@ table! {
     870 "lower" (s: Text) -> Text |out| = mapped(s, out, <[u8]>::make_ascii_lowercase);
     873 "lpad" (s: Text, n: Int4, fill: Text) -> Text |out| = pad(s, n, fill, true, out);
     879 "lpad" (s: Text, n: Int4) -> Text |out| = pad(s, n, b" ", true, out);
-    875 "ltrim" (s: Text, set: Text) -> Text |out| = put(trim(s, set, true, false), out);
-    881 "ltrim" (s: Text) -> Text |out| = put(trim(s, b" ", true, false), out);
+    875 "ltrim" (s: Text, set: Text) -> Text |out| = put(trim(s, set, true, false, out)?, out);
+    881 "ltrim" (s: Text) -> Text |out| = put(trim(s, b" ", true, false, out)?, out);
     1374 "octet_length" (s: Text) -> Int4 = Ok(s.len() as i32);
     1375 "octet_length" (s: Bpchar) -> Int4 = Ok(s.len() as i32);
     1404 "overlay" (s: Text, with: Text, from: Int4, n: Int4) -> Text |out| = overlay(s, with, from, n, out);
@@ -43,8 +43,8 @@ table! {
     3061 "right" (s: Text, n: Int4) -> Text |out| = put(right(s, n), out);
     874 "rpad" (s: Text, n: Int4, fill: Text) -> Text |out| = pad(s, n, fill, false, out);
     880 "rpad" (s: Text, n: Int4) -> Text |out| = pad(s, n, b" ", false, out);
-    876 "rtrim" (s: Text, set: Text) -> Text |out| = put(trim(s, set, false, true), out);
-    882 "rtrim" (s: Text) -> Text |out| = put(trim(s, b" ", false, true), out);
+    876 "rtrim" (s: Text, set: Text) -> Text |out| = put(trim(s, set, false, true, out)?, out);
+    882 "rtrim" (s: Text) -> Text |out| = put(trim(s, b" ", false, true, out)?, out);
     2088 "split_part" (s: Text, by: Text, n: Int4) -> Text |out| = split_part(s, by, n).and_then(|p| put(p, out));
     3696 "starts_with" (s: Text, prefix: Text) -> Bool = Ok(s.starts_with(prefix).into());
     868 "strpos" (s: Text, find: Text) -> Int4 = Ok(position(s, find));
@@ -53,7 +53,7 @@ table! {
     936 "substring" (s: Text, from: Int4, n: Int4) -> Text |out| = put(substring(s, from, Some(n))?, out);
     937 "substring" (s: Text, from: Int4) -> Text |out| = put(substring(s, from, None)?, out);
     878 "translate" (s: Text, from: Text, to: Text) -> Text |out| = translate(s, from, to, out);
-    6198 "unistr" (s: Text) -> Text |out| = unistr(s, out);
+    6198 "unistr" (s: Text) -> Text |out| = super::unistr::unistr(s, out);
     871 "upper" (s: Text) -> Text |out| = mapped(s, out, <[u8]>::make_ascii_uppercase);
 }
 
@@ -185,7 +185,13 @@ fn right(s: &[u8], n: i32) -> &[u8] {
 }
 
 /// `s` without the characters of `set` at its ends.
-fn trim<'a>(mut s: &'a [u8], set: &[u8], start: bool, end: bool) -> &'a [u8] {
+fn trim<'a>(
+    mut s: &'a [u8],
+    set: &[u8],
+    start: bool,
+    end: bool,
+    out: &Out<'_>,
+) -> Result<&'a [u8]> {
     if let ([only], true) = (set, set.is_ascii()) {
         while let (true, Some((b, rest))) = (start, s.split_first()) {
             if b != only {
@@ -199,16 +205,23 @@ fn trim<'a>(mut s: &'a [u8], set: &[u8], start: bool, end: bool) -> &'a [u8] {
             }
             s = rest;
         }
-        return s;
+        return Ok(s);
     }
-    let sorted = (set.len() > FEW).then(|| {
-        let mut all: Vec<&[u8]> = each_char(set).collect();
-        all.sort_unstable();
-        all
-    });
-    let trims = |c: &[u8]| match &sorted {
-        Some(all) => all.binary_search(&c).is_ok(),
-        None => each_char(set).any(|t| t == c),
+    let mut ascii = [false; 128];
+    let (mut sorted, mut _held) = (Vec::new(), None);
+    if set.is_ascii() {
+        set.iter().for_each(|b| ascii[usize::from(*b)] = true);
+    } else if set.len() > FEW {
+        _held = Some(out.beside(chars(set) as usize * size_of::<&[u8]>())?);
+        sorted.reserve_exact(chars(set) as usize);
+        sorted.extend(each_char(set));
+        sorted.sort_unstable();
+    }
+    let trims = |c: &[u8]| match c {
+        [b] if set.is_ascii() => ascii.get(usize::from(*b)) == Some(&true),
+        _ if set.is_ascii() => false,
+        _ if sorted.is_empty() => each_char(set).any(|t| t == c),
+        _ => sorted.binary_search(&c).is_ok(),
     };
     while start && !s.is_empty() && trims(&s[..width(s)]) {
         s = &s[width(s)..];
@@ -220,7 +233,7 @@ fn trim<'a>(mut s: &'a [u8], set: &[u8], start: bool, end: bool) -> &'a [u8] {
         }
         s = &s[..last];
     }
-    s
+    Ok(s)
 }
 
 /// Copies `s` and changes the copy in place.
@@ -389,13 +402,36 @@ fn split_part<'a>(s: &'a [u8], by: &[u8], n: i32) -> Result<&'a [u8]> {
 }
 
 fn translate(s: &[u8], from: &[u8], to: &[u8], out: &mut Out<'_>) -> Result<()> {
+    if from.is_ascii() && to.is_ascii() {
+        // What each byte becomes, and whether it stays; the first place of
+        // a repeated one counts.
+        let mut table: [u8; 256] = std::array::from_fn(|b| b as u8);
+        let mut stays = [true; 256];
+        for (i, b) in from.iter().enumerate().rev() {
+            let b = usize::from(*b);
+            stays[b] = i < to.len();
+            table[b] = to.get(i).copied().unwrap_or(0);
+        }
+        out.put(s)?;
+        let text = out.written();
+        let mut end = 0;
+        for i in 0..text.len() {
+            let b = usize::from(text[i]);
+            text[end] = table[b];
+            end += usize::from(stays[b]);
+        }
+        out.cut(end);
+        return Ok(());
+    }
     if from.len() > FEW {
+        let count = chars(from) as usize;
+        let _held = out.beside(count * size_of::<(&[u8], &[u8])>())?;
         let mut to = each_char(to);
-        let mut pairs: Vec<(&[u8], &[u8])> = each_char(from)
-            .map(|c| (c, to.next().unwrap_or_default()))
-            .collect();
-        // Stable, so the first place of a repeated character stays first.
-        pairs.sort_by_key(|p| p.0);
+        let mut pairs: Vec<(&[u8], &[u8])> = Vec::with_capacity(count);
+        pairs.extend(each_char(from).map(|c| (c, to.next().unwrap_or_default())));
+        // By place among equals, so the first of a repeated character is
+        // first; sorted in place.
+        pairs.sort_unstable_by_key(|p| (p.0, p.0.as_ptr()));
         pairs.dedup_by_key(|p| p.0);
         for c in each_char(s) {
             out.put(match pairs.binary_search_by_key(&c, |p| p.0) {
@@ -405,80 +441,11 @@ fn translate(s: &[u8], from: &[u8], to: &[u8], out: &mut Out<'_>) -> Result<()> 
         }
         return Ok(());
     }
-    if from.is_ascii() && to.is_ascii() {
-        // The first place of a repeated character counts.
-        for &b in s {
-            match from.iter().position(|f| *f == b) {
-                None => out.byte(b)?,
-                Some(i) => out.put(to.get(i..=i).unwrap_or_default())?,
-            }
-        }
-        return Ok(());
-    }
     for c in each_char(s) {
         match each_char(from).position(|f| f == c) {
             None => out.put(c)?,
             Some(i) => out.put(each_char(to).nth(i).unwrap_or_default())?,
         }
-    }
-    Ok(())
-}
-
-/// `\XXXX`, `\+XXXXXX`, `\uXXXX` and `\UXXXXXXXX` as characters, pairs of
-/// surrogates as one.
-fn unistr(mut s: &[u8], out: &mut Out<'_>) -> Result<()> {
-    let syntax = |m: String| ExecError::new(SqlState::InvalidParameterValue, m);
-    let pair = || ExecError::new(SqlState::SyntaxError, "invalid Unicode surrogate pair");
-    let mut first: Option<u32> = None;
-    while let Some((&b, rest)) = s.split_first() {
-        if b != b'\\' {
-            if first.is_some() {
-                return Err(pair());
-            }
-            out.byte(b)?;
-            s = rest;
-            continue;
-        }
-        if let [b'\\', tail @ ..] = rest {
-            if first.is_some() {
-                return Err(pair());
-            }
-            out.byte(b'\\')?;
-            s = tail;
-            continue;
-        }
-        let forms: [(&[u8], usize); 4] = [(b"", 4), (b"u", 4), (b"+", 6), (b"U", 8)];
-        let read = forms.iter().find_map(|&(mark, n)| {
-            let digits = rest.strip_prefix(mark)?.get(..n)?;
-            let text = std::str::from_utf8(digits).ok()?;
-            if !digits.iter().all(u8::is_ascii_hexdigit) {
-                return None;
-            }
-            Some((u32::from_str_radix(text, 16).ok()?, mark.len() + n))
-        });
-        let Some((code, len)) = read else {
-            return Err(
-                ExecError::new(SqlState::SyntaxError, "invalid Unicode escape").with_hint(
-                    "Unicode escapes must be \\XXXX, \\+XXXXXX, \\uXXXX, or \\UXXXXXXXX.",
-                ),
-            );
-        };
-        s = &rest[len..];
-        if code == 0 || code > 0x10_FFFF {
-            return Err(syntax(format!("invalid Unicode code point: {code:04X}")));
-        }
-        match (first.take(), code) {
-            (Some(high), 0xDC00..=0xDFFF) => {
-                let c = 0x1_0000 + ((high & 0x3FF) << 10) + (code & 0x3FF);
-                out.char(char::from_u32(c).ok_or_else(pair)?)?;
-            }
-            (None, 0xD800..=0xDBFF) => first = Some(code),
-            (None, _) => out.char(char::from_u32(code).ok_or_else(pair)?)?,
-            _ => return Err(pair()),
-        }
-    }
-    if first.is_some() {
-        return Err(pair());
     }
     Ok(())
 }

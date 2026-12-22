@@ -27,6 +27,7 @@ split_part|split_part(t, '\'' '\'', 3)|t
 lpad|lpad(t, 40)|t
 reverse|reverse(t)|t
 translate|translate(t, '\''abc'\'', '\''xyz'\'')|t
+translate_case|translate(t, '\''abcdefghijklmnopqrstuvwxyz'\'', '\''ABCDEFGHIJKLMNOPQRSTUVWXYZ'\'')|t
 concat|concat(t, i)|t
 format|format('\''%s-%s'\'', t, i)|t
 format_ident|format('\''%I=%L'\'', w, i)|w

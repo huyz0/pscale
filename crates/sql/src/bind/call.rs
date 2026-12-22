@@ -256,7 +256,7 @@ impl Binder<'_> {
                 *d
             };
             // A parameter that nothing gives a type is refused once the statement is bound.
-            if *d == types::ANY && target == UNKNOWN && matches!(e, Expr::Param { .. }) {
+            if *d == types::ANY && self.leave_untyped(&e) {
                 out.push(e);
                 continue;
             }

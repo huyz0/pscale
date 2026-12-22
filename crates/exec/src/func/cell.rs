@@ -8,6 +8,7 @@ use crate::bitmap::Bitmap;
 use crate::error::Result;
 use crate::eval::Val;
 use crate::eval::text::push_int;
+use crate::scalar::bytes::ByteaOutput;
 use crate::scalar::eval::Env;
 use crate::scalar::{Style, ops};
 use crate::types::{Datum, SqlType, TypeKind};
@@ -51,13 +52,16 @@ impl<'a> Cell<'a> {
     }
 }
 
+/// The longest an `int8` prints as.
+const INT_LEN: usize = 20;
+
 impl Out<'_> {
     /// Appends the text a value prints as; nothing for null.
     #[inline]
     pub(super) fn print(&mut self, v: &Cell<'_>, style: Style) -> Result<()> {
         match v {
-            Cell::Other(Datum::Int4(n)) => push_int(self.buffer(), (*n).into()),
-            Cell::Other(Datum::Int8(n)) => push_int(self.buffer(), *n),
+            Cell::Other(Datum::Int4(n)) => push_int(self.spare(INT_LEN)?, (*n).into()),
+            Cell::Other(Datum::Int8(n)) => push_int(self.spare(INT_LEN)?, *n),
             _ => return self.with_text(v, style, |out, s| out.put(s)),
         }
         Ok(())
@@ -76,13 +80,22 @@ impl Out<'_> {
             Cell::Text(s) | Cell::Bpchar(s) => return f(self, s),
             Cell::Other(d) => d,
         };
-        // Only a `bytea` prints as something long.
-        self.reserve(2 * d.bytes().map_or(0, <[u8]>::len))?;
+        // Only a `bytea` prints as something long; it is there twice, for as
+        // long as this takes.
+        let each = match style.bytea {
+            ByteaOutput::Hex => 2,
+            ByteaOutput::Escape => 4,
+        };
+        let long = each * d.bytes().map_or(0, <[u8]>::len);
+        self.reserve(long)?;
+        let _scratch = self.beside(long)?;
         self.scratch.clear();
         ops::output(d, style, &mut self.scratch);
         let text = std::mem::take(&mut self.scratch);
         let done = f(self, text.as_bytes());
-        self.scratch = text;
+        if long == 0 {
+            self.scratch = text;
+        }
         done
     }
 }

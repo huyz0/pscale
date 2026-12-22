@@ -14,6 +14,7 @@ mod numeric;
 mod string;
 #[cfg(test)]
 mod tests;
+mod unistr;
 
 use std::fmt;
 

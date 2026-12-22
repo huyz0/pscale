@@ -58,11 +58,15 @@ fn lcm(a: i64, b: i64) -> u128 {
 }
 
 /// `v` in base `2^bits`.
-fn digits(v: u64, bits: u32, out: &mut Out<'_>) -> Result<()> {
-    let count = (64 - v.leading_zeros()).div_ceil(bits).max(1);
-    for k in (0..count).rev() {
-        let digit = v >> (k * bits) & ((1 << bits) - 1);
-        out.byte(b"0123456789abcdef"[digit as usize])?;
+fn digits(x: u64, bits: u32, out: &mut Out<'_>) -> Result<()> {
+    let mut text = [0; 64];
+    let (mut x, mut at) = (x, text.len());
+    loop {
+        at -= 1;
+        text[at] = b"0123456789abcdef"[(x & ((1 << bits) - 1)) as usize];
+        x >>= bits;
+        if x == 0 {
+            return out.put(&text[at..]);
+        }
     }
-    Ok(())
 }

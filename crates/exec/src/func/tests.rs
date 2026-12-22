@@ -215,6 +215,17 @@ fn a_call_s_parts_count_together() {
         text("escape"),
     ];
     refused("encode", &[TypeKind::Bytea, TypeKind::Text], escape);
+    let many = text(&"%1$s".repeat(500_000));
+    let kinds = [TypeKind::Text, TypeKind::Int8];
+    refused(
+        "format",
+        &kinds,
+        vec![many, Expr::lit(Datum::Int8(i64::MIN))],
+    );
+    let set = repeat("é", 1_000_000);
+    let args = vec![text("a"), set.clone(), text("")];
+    refused("translate", &[TypeKind::Text; 3], args);
+    refused("btrim", &[TypeKind::Text; 2], vec![text("a"), set]);
     let list = Expr::InList {
         arg: Box::new(text("b")),
         list: vec![mb(); 5],
