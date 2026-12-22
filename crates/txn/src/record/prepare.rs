@@ -438,6 +438,19 @@ mod tests {
         assert!(!decoded(&a_prepare(&[], &[b"c", b"c"])));
     }
 
+    /// With its own, a prepare names 64 groups at most.
+    #[test]
+    fn more_groups_than_may_be_are_refused() {
+        // By hand: the writer asserts that it never names so many.
+        let one = a_prepare(&[b"a"], &[]).branch;
+        for (n, fits) in [(MAX_GROUPS - 1, true), (MAX_GROUPS, false)] {
+            let mut b = vec![n as u8];
+            (0..n).for_each(|_| put_branch(&mut b, &one));
+            let read = Reader(&b).branches().map(|all| all.len());
+            assert_eq!(read, fits.then_some(n));
+        }
+    }
+
     #[test]
     fn a_locked_key_that_is_written_is_named_once() {
         let len = |p: &Prepare| {

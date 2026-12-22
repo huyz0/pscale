@@ -81,6 +81,11 @@ impl Bench {
             self.ms += 1;
             self.e.advance(SimTime::from_nanos(self.ms * 1_000_000));
         }
+        self.begin_at(level)
+    }
+
+    /// The same while the clock stands.
+    pub fn begin_at(&mut self, level: Isolation) -> TxnId {
         self.e.begin(BeginOptions::new(level))
     }
 

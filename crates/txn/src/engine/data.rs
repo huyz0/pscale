@@ -133,7 +133,7 @@ pub(super) struct Bucket {
     /// until the files hold what they said: this node lacks data only the log has.
     pub(super) parked: Option<(u64, u64)>,
     /// The newest version memory let go: conflicts with older ones than it are not seen here.
-    dropped: Timestamp,
+    pub(super) dropped: Timestamp,
     /// Its files were known once.
     met: bool,
     /// The highest horizon a compaction of this leader's may have.

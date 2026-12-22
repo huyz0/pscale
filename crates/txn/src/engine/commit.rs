@@ -64,18 +64,12 @@ impl Engine {
         Err(err)
     }
 
-    /// The writes of `id`, for its record. Their keys stay pending until its outcome: readers at
-    /// or above its timestamp wait.
+    /// The writes of `id`, for its record. Their keys stay pending, as [`Engine::put`] made them, until
+    /// its outcome: readers at or above its timestamp wait.
     #[inline]
     pub(super) fn take_writes(&mut self, id: TxnId) -> Vec<Write> {
         let txn = self.txns.get_mut(&id).expect("active");
-        let writes = std::mem::take(&mut txn.writes).into_writes();
-        for (key, _) in &writes {
-            if !self.pending.get(&**key).is_some_and(|w| w.contains(&id)) {
-                self.pending.entry(key.clone()).or_default().push(id);
-            }
-        }
-        writes
+        std::mem::take(&mut txn.writes).into_writes()
     }
 
     /// The log holds `id`'s record durably: apply it and release its locks. True if its client

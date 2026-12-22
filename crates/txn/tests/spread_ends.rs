@@ -67,8 +67,8 @@ fn a_part_with_only_a_lock_waits_for_the_clocks_too() {
 #[test]
 fn an_outcome_dropped_as_it_is_submitted_is_submitted_again() {
     for full in 0..2 {
-        // Two records close a window.
-        let mut s = Groups::with_window(2, 90);
+        // Two records close a window: that group's outcome does not alone.
+        let mut s = Groups::with_window(2, [100, 90][full]);
         let parts = two(&mut s);
         assert_eq!(s.commit(0, &parts), Ok(true));
         let due = |s: &mut Groups| {

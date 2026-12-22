@@ -25,7 +25,7 @@ struct Deciding {
     id: TxnId,
     db: u64,
     /// The other parts, and at what timestamp each prepared.
-    others: BTreeMap<Branch, Option<Timestamp>>,
+    others: Vec<(Branch, Option<Timestamp>)>,
     /// The session's transaction, if it still waits to hear.
     client: bool,
     /// This leader coordinates it. Else it leads after the one that did, and only asks.
@@ -55,7 +55,7 @@ pub(super) struct Spread {
     /// The parts those are of.
     concluding: BTreeSet<Branch>,
     /// Commits decided here, the parts that have not logged them, and when they were last told.
-    telling: BTreeMap<Branch, (BTreeSet<Branch>, SimTime)>,
+    telling: BTreeMap<Branch, (Vec<Branch>, SimTime)>,
     /// When each prepared part last asked what became of it.
     asking: BTreeMap<Branch, SimTime>,
     /// Open transactions by name, and when it was last heard.
@@ -66,8 +66,11 @@ pub(super) struct Spread {
     out: Vec<Message>,
     /// It has taken over what an earlier leader left.
     adopted: bool,
-    /// Outcomes were logged that nobody was told of.
-    news: bool,
+    /// Transactions decided here that something happened to since they were last gone on with. The
+    /// rest are looked at now and then.
+    stirred: Vec<Branch>,
+    /// Those whose commit was logged and nobody told of.
+    news: Vec<Branch>,
     /// When it last looked for silence.
     looked: Option<SimTime>,
 }
@@ -96,12 +99,15 @@ impl Spread {
     pub(super) fn told(&mut self, branch: &Branch) {
         if let Some(d) = self.deciding.get_mut(branch) {
             d.client = false;
+            self.stirred.push(*branch);
         }
     }
 
     /// The log refused or dropped the record `id`: true if it was an outcome, to be logged again.
     pub(super) fn dropped(&mut self, id: TxnId) -> bool {
-        self.logged(id).is_some()
+        let l = self.logged(id);
+        self.stirred.extend(l.as_ref().map(|l| l.branch));
+        l.is_some()
     }
 
     /// The leadership is lost: whose clients will not hear from this node how it ended.
@@ -174,8 +180,12 @@ impl Replica {
         let Some(branch) = branch else {
             return Err(TxnError::NoSuchTxn);
         };
-        let groups: BTreeSet<_> = others.iter().map(|o| o.group).collect();
-        let apart = groups.len() == others.len() && !groups.contains(&self.group);
+        let mut rest = others.as_slice();
+        let mut apart = true;
+        while let [o, more @ ..] = rest {
+            apart &= o.group != self.group && more.iter().all(|m| m.group != o.group);
+            rest = more;
+        }
         assert!(apart, "one part a group: {branch:?} {others:?}");
         if others.is_empty() {
             let c = self.commit(id, node, host)?;
@@ -258,6 +268,11 @@ impl Replica {
         }
     }
 
+    /// Commits over groups that this node decides and has not finished with.
+    pub fn deciding(&self) -> usize {
+        self.spread.deciding.len()
+    }
+
     /// Messages to send since the last call.
     pub fn take_messages(&mut self) -> Vec<Message> {
         std::mem::take(&mut self.spread.out)
@@ -292,13 +307,16 @@ impl Replica {
             Say::Prepare | Say::Status => self.vote(m, node, host),
             Say::Yes(ts) => {
                 let d = self.spread.deciding.get_mut(&b);
-                if let Some(at) = d.and_then(|d| d.others.get_mut(&m.from)) {
-                    *at = Some(ts);
+                let of = |d: &mut Deciding| d.others.iter().position(|(o, _)| *o == m.from);
+                if let Some((d, at)) = d.and_then(|d| of(d).map(|at| (d, at))) {
+                    d.others[at].1 = Some(ts);
+                    self.spread.stirred.push(b);
                 }
             }
             Say::No(why) => {
                 if let Some(d) = self.spread.deciding.get_mut(&b) {
                     d.refused = d.refused.or(Some(why));
+                    self.spread.stirred.push(b);
                 }
             }
             Say::Commit(ts) => match self.engine.standing(&b) {
@@ -320,7 +338,7 @@ impl Replica {
             },
             Say::Ack => {
                 if let Some((left, _)) = self.spread.telling.get_mut(&b) {
-                    left.remove(&m.from);
+                    left.retain(|o| *o != m.from);
                     if left.is_empty() {
                         self.spread.telling.remove(&b);
                         self.engine.release_outcome(&b);

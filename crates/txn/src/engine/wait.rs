@@ -298,6 +298,7 @@ mod tests {
         }
         let mut work = 0;
         assert_eq!(e.behind(last, true, &mut work).ends.len(), 1);
-        assert!(work < 3_000, "{work}");
+        // Each transaction, each waiter, and once whoever is before the last.
+        assert_eq!(work, 1_000 + 999 + 999);
     }
 }
