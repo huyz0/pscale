@@ -18,8 +18,8 @@ unless said otherwise.
 - AC-12: `a_transaction_that_cannot_reach_its_commit_tells_the_others` (over two groups, `0A000`, and the other part ends), `what_may_not_prepare_is_rolled_back`.
 - AC-13: `full_memory_refuses_a_prepare_and_no_outcome`, `a_transaction_over_more_than_64_groups_is_refused`, `an_outcome_dropped_as_it_is_submitted_is_submitted_again`, `a_prepare_the_log_refused_leaves_nothing`.
 - AC-14: `prepared_postgres.rs`: seven tests, each naming the part of `prepared_xacts.sql` or `009_twophase.pl` it follows; what does not apply is listed at its top. One answer differs by decision (OQ-65): a reader above a prepare waits for the outcome, where Postgres reads past it. The promotion of a standby is `a_new_leader_has_the_locks_and_the_moves_before_it_serves`.
-- AC-15: a one-group commit takes 18,286 instructions, 18,381 before M4 (`cargo bench -p pscale-txn --bench replica`, 100 and 200 windows under callgrind); the bench asserts the log's allocations a window, which did not grow. `scripts/txlog-vs-pg.sh`, below. Its pattern for the record's hand-off had matched nothing since #95 moved that code, and the script had said so; corrected here.
-- AC-16: `scripts/twophase-vs-pg.sh`: 39,088 instructions a group, Postgres 60,028: 1.54x, short of the goal of 2x; see below.
+- AC-15: a one-group commit takes 17,607 instructions, 18,381 before M4 (`cargo bench -p pscale-txn --bench replica`, 100 and 200 windows under callgrind); the bench asserts the log's allocations a window, which did not grow. `scripts/txlog-vs-pg.sh`, below. Its pattern for the record's hand-off had matched nothing since #95 moved that code, and the script had said so; corrected here.
+- AC-16: `scripts/twophase-vs-pg.sh`: 37,991 instructions a group, Postgres 60,027: 1.58x, short of the goal of 2x; see below.
 - AC-17: `cargo mutants` over the 747 changes it can make to what M4 wrote in `crates/txn/src`: see Mutation testing.
 - AC-18: `snapshots.rs` (all three tests), `versions_kept_for_snapshots_give_way_at_half_the_memory`, `a_snapshot_below_the_horizon_of_a_running_compaction_is_refused`, `a_leader_started_from_the_rest_of_the_log_refuses_a_snapshot_it_cannot_check`; retried statements in AC-8's simulation.
 - AC-19: `a_new_leader_prepares_above_every_snapshot_of_the_one_before`, `a_new_leaders_clock_starts_above_what_any_right_clock_gave`, `a_clock_too_far_ahead_prepares_nothing`.
@@ -31,10 +31,10 @@ Instructions under callgrind, `fsync` off on both sides, parsing and planning le
 
 | Work | Postgres | pscale | |
 |---|---|---|---|
-| Update and two-phase commit, a group's share | 60,028 | 39,088 | 1.54x |
+| Update and two-phase commit, a group's share | 60,027 | 37,991 | 1.58x |
 | of it | update 33,999, prepare 13,340, commit prepared 12,688 | two log records, two messages each way | |
-| Update and commit in one group | 42,512 | 17,489 | 2.43x |
-| of it the log | 3,693 | 1,893 | 1.95x |
+| Update and commit in one group | 42,512 | 16,778 | 2.53x |
+| of it the log | 3,693 | 1,900 | 1.94x |
 
 **What is left of the two-group commit** is spread thin: about 26 allocations a group, comparisons of
 keys in the ordered maps, and two records through the log where one group's commit has one. No
@@ -50,4 +50,22 @@ clock's, is held by `settle.rs`.
 
 ## Mutation testing
 
-Running.
+`cargo mutants` over every line of `crates/txn/src` that M4 wrote or changed: 747 mutants, 83 do not
+build, 590 fell to the tests there were, 13 hung them, 61 lived. About 30 tests were written or
+widened for those, and each was run again under all of them, the simulations included. Ones that say
+most:
+
+- `take_writes` made each key pending again, which `put` had done: the loop could be taken out of every
+  commit, 700 instructions of 17,489.
+- A test that said an outcome dropped as it is given goes again never dropped one: its window closed
+  before. It does now, and holds that nobody else's failure is lost with it.
+- With one `||` changed, a session that cleans up after its commit was told would have ended the parts
+  that had not heard of it. `nothing_is_abandoned_once_it_committed` holds that now.
+
+What is left changes no answer:
+
+| Mutant | Why |
+|---|---|
+| `>=` for `>` in `Walk::waits_for` | differs only for a transaction that waits for itself, and its caller asks about others |
+| `<=` for `<` on `until` in `Search::asks`, `look_at`, `ask_again`, `grants` and `go_on_chasing` | one instant of a clock more or less; a promise is made after the attempt it is for began, and lasts as long |
+| `\|\|` for `&&` where `decide` stirs one whose client waits for the clock | the commit is looked at once more, and nothing is done |
