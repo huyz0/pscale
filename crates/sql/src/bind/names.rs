@@ -1,4 +1,6 @@
-//! Column names for messages.
+//! Names for messages: columns' and statements'.
+
+use pg_query::protobuf::node::Node as N;
 
 use crate::ir::ColId;
 
@@ -41,5 +43,33 @@ impl Names {
     pub fn get(&self, id: ColId) -> (&str, &str) {
         let [s, r, c] = self.spans[id as usize].map(|v| v as usize);
         (&self.text[s..s + r], &self.text[s + r..s + r + c])
+    }
+}
+
+/// Postgres's command tag for a statement kind the binder does not take (`cmdtaglist.h`).
+pub(super) fn statement(node: &N) -> &'static str {
+    match node {
+        N::MergeStmt(_) => "MERGE",
+        N::CreateStmt(_) => "CREATE TABLE",
+        N::CreateTableAsStmt(_) => "CREATE TABLE AS",
+        N::IndexStmt(_) => "CREATE INDEX",
+        N::ViewStmt(_) => "CREATE VIEW",
+        N::DropStmt(_) => "DROP",
+        N::AlterTableStmt(_) => "ALTER TABLE",
+        N::TruncateStmt(_) => "TRUNCATE TABLE",
+        N::TransactionStmt(_) => "transaction control",
+        N::VariableSetStmt(_) => "SET",
+        N::VariableShowStmt(_) => "SHOW",
+        N::ExplainStmt(_) => "EXPLAIN",
+        N::CopyStmt(_) => "COPY",
+        N::PrepareStmt(_) => "PREPARE",
+        N::ExecuteStmt(_) => "EXECUTE",
+        N::DeallocateStmt(_) => "DEALLOCATE",
+        N::CallStmt(_) => "CALL",
+        N::DoStmt(_) => "DO",
+        N::LockStmt(_) => "LOCK TABLE",
+        N::VacuumStmt(v) if v.is_vacuumcmd => "VACUUM",
+        N::VacuumStmt(_) => "ANALYZE",
+        _ => "this statement",
     }
 }

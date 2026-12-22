@@ -5,7 +5,7 @@
 
 use pscale_exec::expr::{Expr as X, Folding};
 use pscale_exec::plan::PhysicalPlan as P;
-use pscale_exec::types::{Datum, Field};
+use pscale_exec::types::{Datum, Field, SqlType};
 
 use super::lower::from_exec;
 use crate::error::SqlResult;
@@ -108,6 +108,23 @@ fn fold_node(p: &mut P, gated: bool, folding: &Folding<'_>) -> SqlResult<()> {
         P::Project { input, exprs } => {
             finish_in(input, gated, folding)?;
             fold_named(exprs, &schema(input)?, folding)
+        }
+        P::Expand {
+            input,
+            carry,
+            sets,
+            on,
+            ..
+        } => {
+            finish_in(input, gated, folding)?;
+            let s = schema(input)?;
+            let args = sets.iter_mut().flat_map(|s| &mut s.args);
+            args.into_iter().try_for_each(|e| fold(e, &s, folding))?;
+            let kept = carry.iter().map(|&i| s[i].clone());
+            let given = sets.iter().flat_map(|s| s.cols.iter().cloned());
+            let number = Field::new("", SqlType::INT8, true);
+            let all: Vec<Field> = kept.chain(given).chain([number]).collect();
+            fold_opt(on, &all, folding)
         }
         P::HashAggregate {
             input,

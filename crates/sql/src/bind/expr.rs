@@ -110,6 +110,7 @@ impl Binder<'_> {
             }
             N::CaseExpr(c) => self.case_expr(c),
             N::CoalesceExpr(c) => {
+                let sets = self.set_calls.len();
                 let mut args = Vec::with_capacity(c.args.len());
                 for a in &c.args {
                     args.push(self.expr(a)?);
@@ -117,6 +118,7 @@ impl Binder<'_> {
                 let locs: Vec<i32> = c.args.iter().map(location).collect();
                 let ty = self.common_type(&args, &locs, "COALESCE")?;
                 let args = self.coerce_all(args, ty, &locs, "COALESCE")?;
+                self.no_sets_in(sets, "set-returning functions are not allowed in COALESCE")?;
                 Ok(Expr::Coalesce { args, ty })
             }
             N::SubLink(s) => self.sublink(s),

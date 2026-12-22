@@ -1,0 +1,376 @@
+//! Functions that give rows: `transformRangeFunction` for those in `FROM`, and those in a select
+//! list, which `split_pathtarget_at_srfs` takes out of its expressions.
+
+use pg_query::protobuf::node::Node as N;
+use pg_query::protobuf::{FuncCall, Node, RangeFunction};
+use pscale_exec::sets::SetFunc;
+use std::sync::Arc;
+
+use super::{Binder, Clause, Item, ScopeCol, inner, last_name, location};
+use crate::error::{SqlError, SqlResult, SqlState};
+use crate::ir::{Expr, Rel, SetCall, SortKey};
+use crate::pgcat::ProcRow;
+use crate::types::{INT8, SqlType};
+
+const LATERAL_HINT: &str =
+    "You might be able to move the set-returning function into a LATERAL FROM item.";
+
+/// `string_to_table`, as the `string_to_array` whose elements are its rows.
+fn split_to_array(oid: u32) -> Option<u32> {
+    match oid {
+        6160 => Some(394),
+        6161 => Some(376),
+        _ => None,
+    }
+}
+
+/// Whether the function that gives rows with this OID can run where it gives one column.
+pub(super) fn is_known(oid: u32) -> bool {
+    split_to_array(oid).is_some() || SetFunc::by_oid(oid).is_some_and(|f| f.columns().is_empty())
+}
+
+const UNNEST: u32 = 2331;
+
+/// The names and types of the columns a call gives.
+type Names = Vec<(Arc<str>, SqlType)>;
+
+/// One row of no columns: what a query without `FROM` reads.
+pub(crate) fn one_row() -> Rel {
+    Rel::Values {
+        rows: vec![Vec::new()],
+        cols: Vec::new(),
+    }
+}
+
+/// `unnest(a, b, ..)` with nothing else about it: one call for each argument.
+fn is_unnest_of_many(c: &FuncCall) -> bool {
+    c.funcname.len() == 1
+        && last_name(&c.funcname) == "unnest"
+        && c.args.len() > 1
+        && c.agg_order.is_empty()
+        && c.agg_filter.is_none()
+        && c.over.is_none()
+        && !c.agg_star
+        && !c.agg_distinct
+        && !c.func_variadic
+}
+
+impl Binder<'_> {
+    /// A call of `p`, which gives rows, where one may stand (`check_srf_call_placement`), with
+    /// its arguments coerced; `before` is how many such calls there were before those in them.
+    pub(super) fn set_call(
+        &mut self,
+        p: &ProcRow,
+        args: Vec<Expr>,
+        ty: SqlType,
+        loc: i32,
+        before: usize,
+    ) -> SqlResult<Expr> {
+        if self.clause == Clause::FromFunction
+            && let Some(&at) = self.set_calls.get(before..).and_then(<[i32]>::last)
+        {
+            return Err(self.nested_in_from(at));
+        }
+        if let Some(what) = self.clause.set_error() {
+            return Err(self.err_at(
+                SqlState::FEATURE_NOT_SUPPORTED,
+                format!("set-returning functions are not allowed in {what}"),
+                loc,
+            ));
+        }
+        self.set_calls.push(loc);
+        if let Some(oid) = split_to_array(p.oid) {
+            let array = Expr::Func {
+                oid,
+                args,
+                ty: SqlType::new(crate::types::array_type(ty.oid).unwrap_or(ty.oid)),
+            };
+            return Ok(Expr::Set {
+                oid: UNNEST,
+                args: vec![array],
+                ty,
+            });
+        }
+        Ok(Expr::Set {
+            oid: p.oid,
+            args,
+            ty,
+        })
+    }
+
+    fn nested_in_from(&self, at: i32) -> SqlError {
+        self.err_at(
+            SqlState::FEATURE_NOT_SUPPORTED,
+            "set-returning functions must appear at top level of FROM",
+            at,
+        )
+    }
+
+    /// Refuses a function that gives rows inside `what`, if one was bound since there were
+    /// `before`.
+    pub(super) fn no_sets_in(&self, before: usize, what: &str) -> SqlResult<()> {
+        match self.set_calls.get(before..).and_then(<[i32]>::last) {
+            Some(&at) => Err(self
+                .err_at(SqlState::FEATURE_NOT_SUPPORTED, what.to_string(), at)
+                .with_hint(LATERAL_HINT)),
+            None => Ok(()),
+        }
+    }
+
+    /// `rel` with the calls that give rows in `exprs` beside each of its rows, their columns in
+    /// the calls' places. Calls that take no other's rows go in step; one that does, after it.
+    pub(super) fn expand_sets(&mut self, mut rel: Rel, exprs: &mut [&mut Expr]) -> Rel {
+        loop {
+            let mut sets = Vec::new();
+            for e in exprs.iter_mut() {
+                self.take_sets(e, &mut sets);
+            }
+            if sets.is_empty() {
+                return rel;
+            }
+            rel = Rel::Expand {
+                input: Box::new(rel),
+                sets,
+                ordinality: None,
+                outer: false,
+                on: None,
+            };
+        }
+    }
+
+    /// `make_sort_input_target`: sorts `rel` by the targets of `order` before any function in the
+    /// others gives its rows, so that a `LIMIT` stops those; the keys' targets become columns.
+    pub(super) fn sort_before_sets(
+        &mut self,
+        rel: Rel,
+        order: &[(usize, bool, bool, i32)],
+        targets: &mut [super::target::Target],
+    ) -> Rel {
+        let mut exprs = Vec::new();
+        for (at, (i, ..)) in order.iter().enumerate() {
+            if order[..at].iter().any(|k| k.0 == *i) {
+                continue;
+            }
+            let t = &mut targets[*i];
+            let id = self.new_col("", &t.name);
+            let ty = t.expr.ty();
+            exprs.push((id, std::mem::replace(&mut t.expr, Expr::Col { id, ty })));
+        }
+        let keys = order.iter().map(|(i, desc, nulls_first, _)| SortKey {
+            expr: targets[*i].expr.clone(),
+            descending: *desc,
+            nulls_first: *nulls_first,
+        });
+        let keys = keys.collect();
+        let mut read = Vec::new();
+        targets.iter().for_each(|t| t.expr.columns(&mut read));
+        let beside = rel.output().into_iter().filter(|(id, _)| read.contains(id));
+        exprs.extend(beside.map(|(id, ty)| (id, Expr::Col { id, ty })));
+        Rel::Sort {
+            input: Box::new(Rel::Project {
+                input: Box::new(rel),
+                exprs,
+            }),
+            keys,
+        }
+    }
+
+    /// Moves the innermost calls of `e` to `out`; whether it held any.
+    fn take_sets(&mut self, e: &mut Expr, out: &mut Vec<SetCall>) -> bool {
+        let mut found = false;
+        for c in e.children_mut() {
+            found |= self.take_sets(c, out);
+        }
+        if found {
+            return true;
+        }
+        let Expr::Set { oid, args, ty } = e else {
+            return false;
+        };
+        let (oid, args, ty) = (*oid, std::mem::take(args), *ty);
+        let id = self.new_col("", "?column?");
+        out.push(SetCall {
+            func: SetFunc::by_oid(oid).unwrap_or(SetFunc::Row),
+            args,
+            cols: vec![(id, ty)],
+        });
+        *e = Expr::Col { id, ty };
+        true
+    }
+
+    /// One function of a `FROM` item: the call, and its columns' names and types.
+    fn table_function(&mut self, n: &Node) -> SqlResult<(SetCall, Names)> {
+        let name = super::target::figure_colname(n).0;
+        if let Some(N::FuncCall(c)) = inner(n)
+            && c.args.is_empty()
+            && is_builtin(&c.funcname)
+            && let Some(f) = many_columns(last_name(&c.funcname))
+        {
+            let cols = f.columns().iter();
+            let cols = cols.map(|(n, t)| (Arc::from(*n), SqlType::new(t.kind.oid())));
+            let call = SetCall {
+                func: f,
+                args: Vec::new(),
+                cols: Vec::new(),
+            };
+            return Ok((call, cols.collect()));
+        }
+        let before = self.set_calls.len();
+        let e = self.expr(n)?;
+        let e = self.resolve_unknown_as_text(e);
+        let cols = vec![(Arc::from(name), e.ty())];
+        let (func, args) = match e {
+            Expr::Set { oid, args, .. } => (SetFunc::by_oid(oid).unwrap_or(SetFunc::Row), args),
+            e => {
+                if let Some(&at) = self.set_calls.get(before..).and_then(<[i32]>::last) {
+                    return Err(self.nested_in_from(at));
+                }
+                (SetFunc::Row, vec![e])
+            }
+        };
+        let call = SetCall {
+            func,
+            args,
+            cols: Vec::new(),
+        };
+        Ok((call, cols))
+    }
+
+    /// `transformRangeFunction` and `addRangeTableEntryForFunction`. A function in `FROM` is
+    /// implicitly LATERAL: it reads the items before it that a join lets it reach.
+    pub(super) fn range_function(&mut self, f: &RangeFunction) -> SqlResult<(Rel, Vec<Item>)> {
+        let sc = self.scope();
+        let blocked = sc.blocked.len();
+        // What is visible before `FROM` is bound is the target.
+        let target = std::mem::take(&mut sc.items);
+        sc.blocked.extend(target.iter().map(|i| (i.clone(), true)));
+        let (reached, rest): (Vec<_>, Vec<_>) = sc.hidden.iter().cloned().partition(|(_, ok)| *ok);
+        sc.items.extend(reached.into_iter().map(|(i, _)| i));
+        sc.blocked.extend(rest.into_iter().map(|(i, _)| (i, false)));
+        let bound = self.range_function_rel(f);
+        let sc = self.scope();
+        sc.items = target;
+        sc.blocked.truncate(blocked);
+        bound
+    }
+
+    fn range_function_rel(&mut self, f: &RangeFunction) -> SqlResult<(Rel, Vec<Item>)> {
+        let saved = std::mem::replace(&mut self.clause, Clause::FromFunction);
+        let mut calls = Vec::with_capacity(f.functions.len());
+        let mut defined = f.coldeflist.first();
+        for pair in &f.functions {
+            let Some(N::List(pair)) = inner(pair) else {
+                continue;
+            };
+            let [call, own @ ..] = &pair.items[..] else {
+                continue;
+            };
+            if let Some(N::List(own)) = own.first().and_then(inner) {
+                defined = defined.or(own.items.first());
+            }
+            match inner(call) {
+                Some(N::FuncCall(c)) if is_unnest_of_many(c) => {
+                    let name = |s: &str| Node {
+                        node: Some(N::String(pg_query::protobuf::String { sval: s.into() })),
+                    };
+                    for a in &c.args {
+                        let one = FuncCall {
+                            funcname: vec![name("pg_catalog"), name("unnest")],
+                            args: vec![a.clone()],
+                            ..(**c).clone()
+                        };
+                        calls.push(self.table_function(&Node {
+                            node: Some(N::FuncCall(Box::new(one))),
+                        })?);
+                    }
+                }
+                _ => calls.push(self.table_function(call)?),
+            }
+        }
+        self.clause = saved;
+        if let Some(d) = defined {
+            return Err(self.err_at(
+                SqlState::SYNTAX_ERROR,
+                "a column definition list is only allowed for functions returning \"record\"",
+                match inner(d) {
+                    Some(N::ColumnDef(d)) => d.location,
+                    _ => location(d),
+                },
+            ));
+        }
+        let alias = f.alias.as_ref().map(|a| a.aliasname.as_str());
+        let first = f.functions.first().and_then(inner).and_then(|l| match l {
+            N::List(l) => l.items.first().map(|n| super::target::figure_colname(n).0),
+            _ => None,
+        });
+        let item_name = alias.or(first).unwrap_or("").to_string();
+        // chooseScalarFunctionAlias: the only column of the only function has the alias's name.
+        if let ([(_, cols)], Some(alias)) = (&mut calls[..], alias)
+            && let [(name, _)] = &mut cols[..]
+        {
+            *name = alias.into();
+        }
+        let mut base: Vec<Arc<str>> = calls
+            .iter()
+            .flat_map(|(_, cols)| cols.iter().map(|(n, _)| Arc::clone(n)))
+            .collect();
+        if f.ordinality {
+            base.push("ordinality".into());
+        }
+        let mut names = self
+            .alias_names(base, f.alias.as_ref(), "table")?
+            .into_iter();
+        let mut cols = Vec::new();
+        let mut sets = Vec::with_capacity(calls.len());
+        for (mut call, own) in calls {
+            for ((_, ty), name) in own.into_iter().zip(&mut names) {
+                let id = self.new_col(&item_name, &name);
+                call.cols.push((id, ty));
+                cols.push(ScopeCol { name, id, ty });
+            }
+            sets.push(call);
+        }
+        let ordinality = names.next().map(|name| {
+            let id = self.new_col(&item_name, &name);
+            let ty = SqlType::new(INT8);
+            cols.push(ScopeCol { name, id, ty });
+            id
+        });
+        let item = Item {
+            name: Some(item_name),
+            table: None,
+            schema: None,
+            table_schema: None,
+            cols,
+            rel_visible: true,
+            cols_visible: true,
+            join: false,
+        };
+        let rel = Rel::Expand {
+            input: Box::new(one_row()),
+            sets,
+            ordinality,
+            outer: false,
+            on: None,
+        };
+        Ok((rel, vec![item]))
+    }
+}
+
+/// Whether a function's name stands alone or in `pg_catalog`.
+fn is_builtin(name: &[Node]) -> bool {
+    match name {
+        [_] => true,
+        [schema, _] => super::string(schema) == Some("pg_catalog"),
+        _ => false,
+    }
+}
+
+/// The function of this name that gives rows of several columns.
+fn many_columns(name: &str) -> Option<SetFunc> {
+    match name {
+        "pg_timezone_names" => Some(SetFunc::ZoneNames),
+        "pg_timezone_abbrevs" => Some(SetFunc::ZoneAbbrevs),
+        _ => None,
+    }
+}

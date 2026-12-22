@@ -1,6 +1,7 @@
 //! The planner: a bound statement to the executor's [`Query`].
 
 mod build;
+mod estimate;
 mod finish;
 #[cfg(test)]
 mod functions_tests;
@@ -240,6 +241,30 @@ pub fn plan_with(bound: &Bound, settings: &PlanSettings) -> SqlResult<Query> {
     plan_statement(bound.stmt.clone(), bound.next_col, settings)
 }
 
+/// The columns read above calls that give rows, or in no such call.
+fn beside_sets(stmt: &Statement, inits: &[Rel]) -> std::collections::BTreeSet<ColId> {
+    let mut out = std::collections::BTreeSet::new();
+    let source = match stmt {
+        Statement::Select { rel, output } => {
+            out.extend(output.iter().map(|c| c.id));
+            rel
+        }
+        Statement::Insert { source, .. } => {
+            out.extend(source.output().into_iter().map(|(id, _)| id));
+            source
+        }
+        Statement::Update { source, cols, .. } | Statement::Delete { source, cols, .. } => {
+            out.extend(cols);
+            source
+        }
+    };
+    for r in inits.iter().chain([source]) {
+        prune::beside_sets(r, &mut out);
+        out.extend(r.output().first().map(|(id, _)| *id));
+    }
+    out
+}
+
 /// Plans a bound statement it may consume; `next_col` is the first column id it does not use.
 pub(crate) fn plan_statement(
     mut stmt: Statement,
@@ -257,6 +282,7 @@ pub(crate) fn plan_statement(
     stmt = rewrite(stmt, settings)?;
     let mut b = build::Builder {
         needed: prune::needed(&stmt, &inits),
+        beside_sets: beside_sets(&stmt, &inits),
         ..build::Builder::default()
     };
     for r in &inits {

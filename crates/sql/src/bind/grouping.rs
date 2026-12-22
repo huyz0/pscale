@@ -135,6 +135,8 @@ impl Binder<'_> {
                 .regroup(h, &group_cols, &agg_cols, &produced)
                 .map_err(|u| self.ungrouped(u, &raw_having))?;
         }
+        let mut keys: Vec<&mut Expr> = group_cols.iter_mut().map(|(_, e)| e).collect();
+        let input = self.expand_sets(input, &mut keys);
         Ok(Rel::Aggregate {
             input: Box::new(input),
             groups: group_cols,
@@ -283,6 +285,13 @@ fn remap_rel(r: &mut Rel, groups: &[(ColId, Expr)]) {
         }
         Rel::Project { input, exprs } => {
             exprs.iter_mut().for_each(|(_, e)| remap_outer(e, groups));
+            remap_rel(input, groups);
+        }
+        Rel::Expand {
+            input, sets, on, ..
+        } => {
+            let args = sets.iter_mut().flat_map(|s| &mut s.args);
+            args.chain(on).for_each(|e| remap_outer(e, groups));
             remap_rel(input, groups);
         }
         Rel::Join {

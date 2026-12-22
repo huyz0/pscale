@@ -322,6 +322,13 @@ fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
             exprs.iter_mut().for_each(|(e, _)| f(e));
             each_expr(input, f);
         }
+        P::Expand {
+            input, sets, on, ..
+        } => {
+            sets.iter_mut().flat_map(|s| &mut s.args).for_each(&mut *f);
+            opt(on, f);
+            each_expr(input, f);
+        }
         P::HashAggregate {
             input,
             group_by,

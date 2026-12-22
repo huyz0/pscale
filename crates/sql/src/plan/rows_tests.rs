@@ -1,6 +1,6 @@
 //! Row estimates: Postgres's defaults and the statistics the catalog offers, per relation kind.
 
-use super::joinorder::rows;
+use super::estimate::rows;
 use crate::bind::Statement;
 use crate::catalog::{Catalog, ColumnStats, MemCatalog};
 use crate::{Settings, bind_sql};

@@ -45,6 +45,8 @@ queries=(
   "group_by_1k|SELECT g, count(*), sum(k), avg(v) FROM t GROUP BY g"
   "group_by_100k|SELECT s, count(*) FROM t GROUP BY s"
   "distinct|SELECT DISTINCT g FROM t"
+  "series_1m|SELECT count(*), sum(g) FROM generate_series(1, 1000000) g"
+  "unnest|SELECT count(*), sum(x) FROM t, unnest(ARRAY[k, g]) x"
   "array_agg|SELECT g, array_agg(id) FROM t GROUP BY g"
   "array_agg_order|SELECT g, array_agg(id ORDER BY v) FROM t GROUP BY g"
   "string_agg|SELECT g, string_agg(s, ',') FROM t GROUP BY g"

@@ -290,6 +290,21 @@ fn map_children(p: P, f: &mut impl FnMut(P) -> P) -> P {
             input: g(input),
             exprs,
         },
+        P::Expand {
+            input,
+            carry,
+            sets,
+            ordinality,
+            outer,
+            on,
+        } => P::Expand {
+            input: g(input),
+            carry,
+            sets,
+            ordinality,
+            outer,
+            on,
+        },
         P::HashAggregate {
             input,
             group_by,

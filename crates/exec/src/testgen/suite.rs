@@ -5,9 +5,11 @@
 //! and `s`.
 
 use super::source::MemSource;
+use crate::arrays::ArrayOp;
 use crate::expr::{AggExpr, AggFunc, BinaryOp, Expr, Regr};
-use crate::plan::{JoinKind, PhysicalPlan, SortKey, TableRef};
-use crate::types::{Datum, Field, SqlType};
+use crate::plan::{JoinKind, PhysicalPlan, SetCall, SortKey, TableRef};
+use crate::sets::SetFunc;
+use crate::types::{Datum, Field, SqlType, TypeKind};
 
 /// The suite's table definition.
 pub fn table() -> TableRef {
@@ -89,6 +91,30 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
             aggs: vec![(a, "all".into())],
         }
     };
+    // The count and the sum of the rows one function gives, beside its input.
+    let summed =
+        |input: Box<PhysicalPlan>, func: SetFunc, args: Vec<Expr>| PhysicalPlan::HashAggregate {
+            input: Box::new(PhysicalPlan::Expand {
+                input,
+                carry: vec![],
+                sets: vec![SetCall {
+                    func,
+                    args,
+                    cols: vec![Field::new("x", SqlType::INT4, true)],
+                }],
+                ordinality: None,
+                outer: false,
+                on: None,
+            }),
+            group_by: vec![],
+            aggs: vec![
+                (AggExpr::new(AggFunc::CountStar, None), "count".into()),
+                (
+                    AggExpr::new(AggFunc::Sum, Some(Expr::Column(0))),
+                    "sum".into(),
+                ),
+            ],
+        };
     let by_v = vec![SortKey::asc(Expr::Column(1)), SortKey::asc(Expr::Column(0))];
     // An anti join on g with a residual over v, the left side's ids below
     // `ids`: columns (a.g, a.v, b.g, b.v).
@@ -181,6 +207,24 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
                 aggs: vec![],
             },
         ),
+        // SELECT count(*), sum(g) FROM generate_series(1, 1000000) g
+        ("series_1m", {
+            let ends = [1, 1_000_000].map(|v| Expr::lit(Datum::Int4(v)));
+            let row = PhysicalPlan::Values {
+                schema: vec![],
+                rows: vec![vec![]],
+            };
+            summed(Box::new(row), SetFunc::Series(TypeKind::Int4), ends.into())
+        }),
+        // SELECT count(*), sum(x) FROM t, unnest(ARRAY[k, g]) x
+        ("unnest", {
+            let array = Expr::Array {
+                op: ArrayOp::Build { nested: false },
+                args: vec![Expr::Column(0), Expr::Column(1)],
+                ty: SqlType::of(TypeKind::Int4.array().expect("it has one")),
+            };
+            summed(scan(vec![1, 2], None), SetFunc::Unnest, vec![array])
+        }),
         // SELECT g, array_agg(id) FROM t GROUP BY g
         ("array_agg", gathered(vec![2, 0], AggFunc::ArrayAgg, None)),
         // SELECT g, array_agg(id ORDER BY v) FROM t GROUP BY g

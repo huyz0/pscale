@@ -31,6 +31,7 @@ impl Binder<'_> {
             return self.within_group(f, name);
         }
         self.scope().in_agg = true;
+        let sets = self.set_calls.len();
         let (args, names) = match self.call_args(&f.args) {
             Ok(args) => args,
             Err(e) => {
@@ -87,7 +88,11 @@ impl Binder<'_> {
             .zip(&p.args)
             .map(|(e, &d)| self.agg_argument(e, d, f))
             .collect::<SqlResult<Vec<Expr>>>()?;
-        let order = self.agg_order(f, &given, &args)?;
+        let order = self.agg_order(f, &p.args, &given, &args)?;
+        self.no_sets_in(
+            sets,
+            "aggregate function calls cannot contain set-returning function calls",
+        )?;
         if f.agg_distinct {
             for (e, n) in args.iter().zip(&f.args) {
                 self.compared(e.ty().oid, location(n))?;
@@ -146,6 +151,7 @@ impl Binder<'_> {
     fn agg_order(
         &mut self,
         f: &FuncCall,
+        declared: &[u32],
         given: &[Expr],
         args: &[Expr],
     ) -> SqlResult<Vec<SortKey>> {
@@ -159,11 +165,12 @@ impl Binder<'_> {
                 let empty = Node::default();
                 let n = by.node.as_deref().unwrap_or(&empty);
                 let key = self.expr(n)?;
-                // What had no type is another value once it has the argument's: a literal is no
-                // longer what the key writes, and a parameter is that with its new type.
-                let taken = given.iter().zip(args).position(|(g, a)| {
-                    let as_written = if g.ty().oid == UNKNOWN { a } else { g };
-                    self.same(as_written, &key)
+                // What had no type is another value once it has the declared one: a literal is
+                // no longer what the key writes, and a parameter is that with its new type.
+                let taken = (given.iter().zip(args).zip(declared)).position(|((g, a), d)| {
+                    let typed = matches!(g, Expr::Param { .. }) || *d != types::ANY;
+                    let as_taken = g.ty().oid == UNKNOWN && typed;
+                    self.same(if as_taken { a } else { g }, &key)
                 });
                 let expr = match taken {
                     Some(i) => args[i].clone(),

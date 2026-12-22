@@ -11,7 +11,7 @@ use crate::types::{Oid, SqlType};
 mod agg;
 mod rel;
 pub use agg::AggCall;
-pub use rel::Rel;
+pub use rel::{Rel, SetCall};
 
 /// A column's id, unique within one statement. Expressions name columns by id, so rewrites
 /// can move them between relations without renumbering.
@@ -206,6 +206,16 @@ pub enum Expr {
         /// Its result type.
         ty: SqlType,
     },
+    /// A call of a function that gives rows, by `pg_proc` OID, in a select list: only while it
+    /// is bound, as [`Rel::Expand`] then has it.
+    Set {
+        /// The function.
+        oid: Oid,
+        /// Its arguments, coerced.
+        args: Vec<Expr>,
+        /// The type of its one column.
+        ty: SqlType,
+    },
     /// The value of an uncorrelated scalar subquery the planner computes once, before any
     /// row is read: the index of its init value.
     Init {
@@ -309,6 +319,7 @@ impl Expr {
             | Expr::Cast { ty, .. }
             | Expr::Op { ty, .. }
             | Expr::Func { ty, .. }
+            | Expr::Set { ty, .. }
             | Expr::Array { ty, .. }
             | Expr::Case { ty, .. }
             | Expr::Coalesce { ty, .. }
@@ -347,6 +358,7 @@ impl Expr {
             | Expr::BoolTest { arg, .. } => Box::new(std::iter::once(&**arg)),
             Expr::Op { args, .. }
             | Expr::Func { args, .. }
+            | Expr::Set { args, .. }
             | Expr::Array { args, .. }
             | Expr::And(args)
             | Expr::Or(args)
@@ -387,6 +399,7 @@ impl Expr {
             | Expr::BoolTest { arg, .. } => vec![&mut **arg],
             Expr::Op { args, .. }
             | Expr::Func { args, .. }
+            | Expr::Set { args, .. }
             | Expr::Array { args, .. }
             | Expr::And(args)
             | Expr::Or(args)
@@ -453,13 +466,20 @@ impl Expr {
         draws
     }
 
+    /// Whether it holds a call that gives rows.
+    pub fn gives_rows(&self) -> bool {
+        let mut gives = false;
+        self.visit(&mut |e| gives = gives || matches!(e, Expr::Set { .. }));
+        gives
+    }
+
     /// `true` when the expression reads no column and holds no aggregate or subquery.
     pub fn is_constant(&self) -> bool {
         let mut c = true;
         self.visit(&mut |e| {
             if matches!(
                 e,
-                Expr::Col { .. } | Expr::Agg { .. } | Expr::Subquery { .. }
+                Expr::Col { .. } | Expr::Agg { .. } | Expr::Set { .. } | Expr::Subquery { .. }
             ) {
                 c = false;
             }
