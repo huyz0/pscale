@@ -174,6 +174,8 @@ proptest! {
         prop_assert_eq!(parts.frozen().len(), before.len() - want);
         let left: usize = parts.frozen().iter().map(|f| f.table().bytes()).sum();
         prop_assert_eq!(parts.bytes(), parts.active().bytes() + left);
+        let left: usize = parts.frozen().iter().map(|f| f.table().versions()).sum();
+        prop_assert_eq!(parts.versions(), parts.active().versions() + left);
     }
 }
 

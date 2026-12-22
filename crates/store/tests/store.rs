@@ -394,3 +394,16 @@ fn every_error_has_postgres_code() {
         assert_eq!(e.sqlstate(), code, "{e}");
     }
 }
+
+#[test]
+fn a_transaction_knows_the_live_rows_it_wrote() {
+    run(async {
+        let s = open(&Disk::default());
+        put(&s, &[("a", "1"), ("b", "2")]).await;
+        let t = begin(&s, ReadCommitted);
+        t.write(&key("b"), None).unwrap();
+        t.write(&key("c"), Some(b"3")).unwrap();
+        let wrote = ["a", "b", "c", "d"].map(|k| t.wrote(&key(k)).unwrap());
+        assert_eq!(wrote, [false, false, true, false]);
+    });
+}

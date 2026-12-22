@@ -280,3 +280,6 @@ impl Host for BucketHost<'_> {
             .shown(|s| s.replica.show(tenure, self.bucket, files));
     }
 }
+
+#[cfg(test)]
+mod tests;

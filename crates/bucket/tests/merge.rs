@@ -216,3 +216,39 @@ fn memory_alone_makes_no_request_and_an_empty_range_no_chunk() {
     assert_eq!(scan.advance().unwrap(), At::End);
     assert!(scan.rest().is_none());
 }
+
+/// The key a chunk is cut at for the keys it passed is read from the files, and no row of the
+/// chunk comes twice.
+#[test]
+fn a_chunk_cut_at_a_key_it_passed_goes_on_in_the_files() {
+    let mut b = Bucket::new();
+    let last = CHUNK_PASSED as u32;
+    let old = |k| (key(1, 1, k), 1, Some(b"old".to_vec()));
+    b.commit(vec![old(last), old(last + 1)]);
+    b.freeze(1);
+    b.fold(true);
+    let mut scan = MergeScan::new(KeyRange::all(), ts(5));
+    let mut got = vec![];
+    let mut first = true;
+    while scan.rest().is_some() {
+        scan.chunk(|_, out| {
+            if std::mem::take(&mut first) {
+                assert!(out.push(&key(1, 1, 0), Some(b"new")));
+                assert!((1..last).all(|k| out.pass(&key(1, 1, k))));
+                assert!(!out.pass(&key(1, 1, last)));
+            }
+            Ok::<_, ()>(b.view.clone())
+        })
+        .unwrap();
+        loop {
+            match scan.advance().unwrap() {
+                At::Row => got.push((scan.row().0.to_vec(), scan.row().1.to_vec())),
+                At::Fill => b.world.run(scan.fill()).unwrap(),
+                At::End => break,
+            }
+        }
+    }
+    let row = |k, v: &[u8]| (key(1, 1, k), v.to_vec());
+    let want = [row(0, b"new"), row(last, b"old"), row(last + 1, b"old")];
+    assert_eq!(got, want);
+}

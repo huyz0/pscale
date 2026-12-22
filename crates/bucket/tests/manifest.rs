@@ -17,6 +17,7 @@ use pscale_bucket::manifest::{
 };
 use pscale_bucket::store::{ManifestStore, ObjectManifests, StoreError, Swap, manifest_key};
 use pscale_sst::KeyRange;
+use pscale_sst::manifest::MAX_SET_BYTES;
 
 const ME: Fence = Fence { epoch: 2, term: 5 };
 
@@ -259,6 +260,16 @@ fn neither_reads_nor_writes_an_oversized_manifest() {
     let fake = Fake::default();
     let l = committed(block_on(client(&fake, 1).write(None, most.clone(), ME)));
     assert!(block_on(client(&fake, 2).load(ME)).unwrap().is_some());
+    // Beside full lists a full SST set fits, and little more.
+    let bytes = |m| seeded(ME, m).2.len();
+    let none = Manifest {
+        retired: Vec::new(),
+        folds: Vec::new(),
+        ..most.clone()
+    };
+    let lists = bytes(most.clone()) - bytes(none);
+    let beside = MAX_BYTES - lists - MAX_SET_BYTES;
+    assert!((1_024..=8_192).contains(&beside), "{beside}");
     let calls = fake.with(|i| i.calls);
     let mut folds = most.clone();
     folds.folds.push(fold(1_000));
