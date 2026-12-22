@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use pscale_clock::Timestamp;
-use pscale_txn::{Branch, Message, TxnId, TxnName};
+use pscale_txn::{Branch, Message, Say, TxnId, TxnName};
 
 use crate::three::*;
 
@@ -45,9 +45,10 @@ pub fn name(number: u64) -> TxnName {
 impl Groups {
     /// `n` groups, each serving, on clocks wrong by up to 4 ms.
     pub fn new(n: u64) -> Self {
+        let window = Settings::default().window_bytes;
         let mut s = Self {
             g: (0..n)
-                .map(|i| Three::of(G + i, Settings::default().window_bytes))
+                .map(|i| Three::of(G + i, window, &Membership::new([1, 2, 3])))
                 .collect(),
             wire: vec![],
             sent: vec![],
@@ -201,5 +202,28 @@ impl Groups {
                 e.rollback(id).unwrap();
             }
         }
+    }
+
+    /// What the leader of group 1 says to `say` about `to`.
+    pub fn asked(&mut self, to: Branch, say: Say) -> Vec<Say> {
+        let from = Branch {
+            group: G,
+            term: 1,
+            id: 99,
+        };
+        let l = self.leader(1).expect("serves");
+        let t = &mut self.g[1];
+        let m = Message {
+            to,
+            from,
+            db: DB,
+            say,
+        };
+        let (n, h) = (&mut t.nodes[l], &mut t.hosts[l]);
+        t.reps[l].receive_message(m, n, h);
+        let said = t.reps[l].take_messages();
+        said.iter()
+            .for_each(|m| assert_eq!((m.to, m.from), (from, to)));
+        said.into_iter().map(|m| m.say).collect()
     }
 }

@@ -340,29 +340,6 @@ fn a_new_leaders_clock_starts_above_what_any_right_clock_gave() {
     assert!(ts <= latest + 21_000, "{ts} {latest}");
 }
 
-/// What the leader of group 1 says to `say` about `to`.
-fn asked(s: &mut Groups, to: Branch, say: Say) -> Vec<Say> {
-    let from = Branch {
-        group: G,
-        term: 1,
-        id: 99,
-    };
-    let l = s.leader(1).expect("serves");
-    let t = &mut s.g[1];
-    let m = Message {
-        to,
-        from,
-        db: DB,
-        say,
-    };
-    let (n, h) = (&mut t.nodes[l], &mut t.hosts[l]);
-    t.reps[l].receive_message(m, n, h);
-    let said = t.reps[l].take_messages();
-    said.iter()
-        .for_each(|m| assert_eq!((m.to, m.from), (from, to)));
-    said.into_iter().map(|m| m.say).collect()
-}
-
 /// Having no record of a part proves something only of parts of this term or before.
 #[test]
 fn only_a_leader_that_must_know_says_there_is_none() {
@@ -377,16 +354,16 @@ fn only_a_leader_that_must_know_says_there_is_none() {
     ];
     for (say, answer) in answers {
         let unknown = Branch { id: 77, ..b };
-        assert_eq!(asked(&mut s, unknown, say), [answer]);
+        assert_eq!(s.asked(unknown, say), [answer]);
         let newer = Branch {
             term: b.term + 1,
             ..unknown
         };
-        assert_eq!(asked(&mut s, newer, say), [], "a later leader's: {say:?}");
+        assert_eq!(s.asked(newer, say), [], "a later leader's: {say:?}");
     }
     // Open: only its end makes a no final.
-    assert_eq!(asked(&mut s, b, Say::Inquire), []);
-    assert_eq!(asked(&mut s, b, Say::Status), [Say::No]);
+    assert_eq!(s.asked(b, Say::Inquire), []);
+    assert_eq!(s.asked(b, Say::Status), [Say::No]);
     let e = s.rep(1).engine().unwrap();
     let w = e.write(b.id, &key(2), Some(&[1]), false);
     assert_eq!(w, Err(TxnError::NoSuchTxn));
@@ -429,4 +406,34 @@ fn a_new_leader_waits_for_the_commits_of_the_one_before() {
     let earliest = s.g[0].now.as_nanos() / 1_000 - 4_000_000;
     assert!(earliest > ts.micros(), "{earliest} {ts:?}");
     assert!(earliest < ts.micros() + 100_000, "and no longer");
+}
+
+/// How many entries of transactions the nodes of group `g` applied.
+fn records(s: &Groups, g: usize) -> u64 {
+    let t = &s.g[g];
+    let l = t.leader(&[0, 1, 2]).expect("leads");
+    t.nodes[l].raft(t.group).unwrap().last_index()
+}
+
+/// AC-6: over k groups there are k prepares, the outcome of the first, and k - 1 outcomes; a group
+/// that was only read from, or asked for nothing, logs nothing.
+#[test]
+fn the_logs_get_two_records_a_group_and_a_reader_none() {
+    let mut s = Groups::new(4);
+    s.steps(5);
+    let before: Vec<u64> = (0..4).map(|g| records(&s, g)).collect();
+    let parts: Vec<Branch> = (0..3).map(|g| s.write(g, name(1), 1, 7)).collect();
+    let r = s.rep(3);
+    let (id, _) = r.begin_part(name(1), BeginOptions::new(RC)).unwrap();
+    let e = r.engine().unwrap();
+    assert!(matches!(e.read(id, &key(1)), Ok(Step::Done(_))));
+    s.commit(0, &parts).unwrap();
+    s.steps(30);
+    assert_eq!(s.end(parts[0]), Some(End::Committed));
+    let grew: Vec<u64> = (0..4).map(|g| records(&s, g) - before[g]).collect();
+    assert_eq!(grew, [2, 2, 2, 0]);
+    // The part that only read ends with its name.
+    s.steps(1_100);
+    let e = s.rep(3).engine().unwrap();
+    assert_eq!(e.rollback(id), Err(TxnError::NoSuchTxn));
 }
