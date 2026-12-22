@@ -378,6 +378,11 @@ mod testkit {
 
 /// Two sets of files, both of a manifest that names none.
 fn two_files() -> [Arc<Files>; 2] {
+    two_files_through([0, 0])
+}
+
+/// The same, folded through these timestamps.
+fn two_files_through(folded: [u64; 2]) -> [Arc<Files>; 2] {
     use pscale_blob::{Blob, BlobSettings, MemStore, VirtualTime};
     use pscale_cache::{Cache, CacheSettings, PageLock, PageSettings};
     let time = Arc::new(VirtualTime::new());
@@ -395,10 +400,29 @@ fn two_files() -> [Arc<Files>; 2] {
         ..CacheSettings::default()
     };
     let cache = Cache::new(blob, None, &small).unwrap();
-    [(); 2].map(|()| {
+    folded.map(|folded_through| {
         let keys = Arc::new(testkit::TestKeys::new());
-        Arc::new(Files::new(Arc::default(), &cache, keys))
+        let manifest = pscale_bucket::Manifest {
+            folded_through,
+            ..Default::default()
+        };
+        Arc::new(Files::new(Arc::new(manifest), &cache, keys))
     })
+}
+
+/// A node cannot check a snapshot against commits that its log no longer had when it started. With
+/// the whole log it can, and what is folded later it has seen.
+#[test]
+fn only_the_first_files_beside_a_cut_log_hold_unseen_commits() {
+    for (from, unseen) in [(1, 0), (2, 50)] {
+        let mut e = engine(settings());
+        e.log_from(from);
+        for files in two_files_through([50, 90]) {
+            e.show(1, Some(files));
+            let dropped = e.data.bucket(1).unwrap().dropped;
+            assert_eq!(dropped, Timestamp::from_u64(unseen), "{from}");
+        }
+    }
 }
 
 fn begin(e: &mut Engine) -> TxnId {
