@@ -5,7 +5,7 @@ use crate::error::SqlState;
 use crate::expr::{BinaryOp, Expr};
 use crate::scalar::numeric;
 use crate::scalar::ops::like;
-use crate::scalar::text::{format_float8, parse_int};
+use crate::scalar::text::{format_float8, parse_float8, parse_int};
 use crate::types::{Datum, Field, Numeric, SqlType, TypeKind};
 
 fn state<T: std::fmt::Debug>(r: crate::error::Result<T>) -> SqlState {
@@ -298,4 +298,35 @@ fn a_numeric_past_its_precision_says_what_fits() {
         &*detail("-Infinity", 6, 2),
         "A field with precision 6, scale 2 cannot hold an infinite value."
     );
+}
+
+/// `float8in` reads C's hexadecimal form, Postgres 17.12: an exponent
+/// with either sign, and nothing with a bare `p`, a bare sign or two
+/// signs before the `0x`; `float8out` writes two exponent digits at least.
+#[test]
+fn hex_floats_and_two_digit_exponents() {
+    for (s, want) in [
+        ("0x1p+3", 8.0),
+        ("0x1.8p1", 3.0),
+        ("0x1p-2", 0.25),
+        ("-0x1p+3", -8.0),
+    ] {
+        assert_eq!(parse_float8(s).unwrap(), want, "{s}");
+    }
+    for s in ["0x1p", "0x1p+", "--0x10", "+-0x1p1"] {
+        assert_eq!(
+            state(parse_float8(s)),
+            SqlState::InvalidTextRepresentation,
+            "{s}"
+        );
+    }
+    for (v, want) in [
+        (1e-10, "1e-10"),
+        (1e10, "10000000000"),
+        (1.5e-100, "1.5e-100"),
+    ] {
+        let mut out = String::new();
+        format_float8(v, &mut out);
+        assert_eq!(out, want);
+    }
 }
