@@ -289,6 +289,8 @@ impl Operator for Project {
         // evaluate over the live rows, all before any column moves.
         let (exprs, batch, env) = (&self.exprs, &self.batch, &cx.env);
         if let Err(e) = compute(exprs, batch, batch.live(), env, &mut self.computed) {
+            // The columns before the one that failed hold their memory.
+            self.computed.clear();
             let mut scratch = Vec::new();
             let (mut rows, stop) = first_failure(batch.live(), e, |s| {
                 compute(exprs, batch, s, env, &mut scratch)

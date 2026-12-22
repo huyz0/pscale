@@ -47,7 +47,7 @@ pub(super) fn per_row<'b>(
         }
         res = eval_row(e, &row, env).and_then(|v| {
             if let (Values::Bytes { data, .. }, Some(b)) = (&out.values, v.bytes()) {
-                room.fit(data.len() + b.len())?;
+                room.grow(data.len() + b.len())?;
             }
             out.push(&v)
         });

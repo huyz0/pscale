@@ -23,15 +23,23 @@ impl<'a> Room<'a> {
         Room { budget, held: None }
     }
 
-    /// Makes room for `bytes` in all, or fails with `53200`. Grown in
-    /// powers of two, as the buffer grows.
+    /// Makes room for a buffer that has grown to `bytes`, or fails with
+    /// `53200`: in powers of two, as such a buffer grows.
+    pub(super) fn grow(&mut self, bytes: usize) -> Result<()> {
+        match &self.held {
+            Some(held) if bytes <= held.bytes() => Ok(()),
+            _ => self.fit(bytes.checked_next_power_of_two().unwrap_or(bytes)),
+        }
+    }
+
+    /// Makes room for `bytes` in all, or fails with `53200`.
     pub(super) fn fit(&mut self, bytes: usize) -> Result<()> {
         let (Some(budget), true) = (self.budget, bytes > FREE) else {
             return Ok(());
         };
         let held = self.held.get_or_insert_with(|| budget.reservation());
         if bytes > held.bytes() {
-            held.resize(bytes.next_power_of_two())?;
+            held.resize(bytes)?;
         }
         Ok(())
     }

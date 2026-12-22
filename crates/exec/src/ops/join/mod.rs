@@ -242,7 +242,6 @@ impl Join {
             self.rows = rows;
             self.held = Some(e.into_error());
         }
-        self.pkeys.clear();
         for e in &self.left_keys {
             self.pkeys.push(match e {
                 Expr::Column(i) => KeyCol::Probe(*i),
@@ -420,6 +419,8 @@ impl Operator for Join {
             }
             cx.check()?;
             if !self.probing {
+                // The last batch's keys are read no more; they may be large.
+                self.pkeys.clear();
                 if !self.left.next(cx, &mut self.probe)? {
                     return Ok(false);
                 }

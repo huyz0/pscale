@@ -386,6 +386,39 @@ fn a_batch_too_large_for_the_budget_is_split() {
     let (rows, e) = run(project(wide(5 << 20)), &budget);
     assert_eq!((rows.len(), e.as_deref()), (0, Some("53200")));
 
+    // The first of two columns fits, and leaves no room for the second.
+    let two = PhysicalPlan::Project {
+        input: Box::new(PhysicalPlan::Limit {
+            input: Box::new(input.clone()),
+            limit: Some(Expr::lit(Datum::Int8(12))),
+            offset: None,
+        }),
+        exprs: ["x", "w", "v"]
+            .iter()
+            .map(|n| {
+                (
+                    if *n == "x" {
+                        Expr::col(0)
+                    } else {
+                        wide(300_000)
+                    },
+                    n.to_string(),
+                )
+            })
+            .collect(),
+    };
+    let (rows, e) = run(two, &budget);
+    assert_eq!((rows.len(), e), (12, None));
+    for (i, row) in rows.iter().enumerate() {
+        let mut w = i.to_string();
+        w.extend(std::iter::repeat_n(' ', 300_000 - w.len()));
+        let w = Datum::Bpchar(w.into());
+        assert!(
+            row[0] == Datum::Int8(i as i64) && row[1] == w && row[2] == w,
+            "{i}"
+        );
+    }
+
     let filter = |width| PhysicalPlan::Filter {
         input: Box::new(input.clone()),
         predicate: wide(width).binary(BinaryOp::Eq, Expr::lit(Datum::Bpchar("999".into()))),
@@ -394,4 +427,30 @@ fn a_batch_too_large_for_the_budget_is_split() {
     assert_eq!((rows, e), (vec![vec![Datum::Int8(999)]], None));
     let (rows, e) = run(filter(5 << 20), &budget);
     assert_eq!((rows.len(), e.as_deref()), (0, Some("53200")));
+}
+
+/// A probe batch's large keys are free before the next batch's.
+#[test]
+fn large_join_keys_are_held_for_one_batch() {
+    let key = SqlType::bpchar(400);
+    let value = |s: &str| vec![Expr::lit(Datum::Text(s.into()))];
+    let plan = PhysicalPlan::HashJoin {
+        left: Box::new(scan(None)),
+        right: Box::new(PhysicalPlan::Values {
+            schema: vec![Field::new("k", SqlType::TEXT, true)],
+            rows: vec![value("5"), value("6000")],
+        }),
+        kind: JoinKind::Inner,
+        keys: vec![(
+            Expr::col(0).cast(SqlType::TEXT).cast(key),
+            Expr::col(0).cast(key),
+        )],
+        residual: None,
+    };
+    let (mut r, _s) = run(vec![], plan, &[]);
+    let (mut b, mut seen) = (Batch::empty(), Vec::new());
+    while r.next(&mut b).unwrap() {
+        seen.extend((0..b.rows()).map(|i| b.row(i)[0].clone()));
+    }
+    assert_eq!(seen, [Datum::Int8(5), Datum::Int8(6000)]);
 }
