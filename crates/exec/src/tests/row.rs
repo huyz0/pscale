@@ -4,6 +4,7 @@
 use crate::batch::Column;
 use crate::error::SqlState;
 use crate::row::{Decoder, decode_into, encode};
+use crate::scalar::json::jsonb_in;
 use crate::testgen::{Rng, random_batch};
 use crate::types::{Datum, Field, Numeric, SqlType};
 
@@ -56,17 +57,19 @@ fn damaged_values_are_errors_not_panics() {
         Field::new("a", SqlType::INT4, true),
         Field::new("t", SqlType::TEXT, true),
         Field::new("n", SqlType::NUMERIC, true),
+        Field::new("j", SqlType::JSONB, true),
         Field::new("b", SqlType::BOOL, true),
     ];
     let row = [
         Datum::Int4(7),
         Datum::Text("héllo".into()),
         Datum::Numeric(Numeric::from_i64(3)),
+        jsonb_in(r#"{"a": [1, "x", {}]}"#, None).unwrap(),
         Datum::Bool(true),
     ];
     let mut good = Vec::new();
     encode(&row, &schema, &mut good).unwrap();
-    let all = [true; 4];
+    let all = [true; 5];
     for cut in 0..good.len() {
         let mut cols = columns(&schema);
         let e = decode_into(&good[..cut], &schema, &all, &mut cols).unwrap_err();
@@ -106,6 +109,13 @@ fn damaged_values_are_errors_not_panics() {
             .state,
         SqlState::DataCorrupted
     );
+    // The document's last byte says what it is.
+    let mut j = good.clone();
+    let at = j.len() - 2;
+    j[at] = 0xF0;
+    let e = decode_into(&j, &schema, &all, &mut columns(&schema)).unwrap_err();
+    assert_eq!(e.state, SqlState::DataCorrupted);
+    assert_eq!(e.message, "corrupt row value: a malformed jsonb document");
     let mut u = good.clone();
     let at = 2 + 1 + 4 + 4 + 1; // count, bitmap, int4, length, then the second byte of "é"
     u[at] = 0xFF;

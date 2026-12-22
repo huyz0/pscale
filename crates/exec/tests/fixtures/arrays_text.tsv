@@ -451,6 +451,22 @@ SELECT CAST(CAST('{"80000000-0000-0000-0000-000000000001","00000000-0000-0000-00
 SELECT CAST(CAST('{"00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[]) AS text)	{00000000-0000-0000-0000-0000000000ff,00000000-0000-0000-0000-0000000000ff}
 SELECT CAST(CAST('{x}'::text AS uuid[]) AS text)	ERROR 22P02 invalid input syntax for type uuid: "x"
 SELECT CAST(CAST('{""}'::text AS uuid[]) AS text)	ERROR 22P02 invalid input syntax for type uuid: ""
+SELECT CAST(CAST('{}'::text AS jsonb[]) AS text)	{}
+SELECT CAST(CAST('{"1"}'::text AS jsonb[]) AS text)	{1}
+SELECT CAST(CAST('{NULL}'::text AS jsonb[]) AS text)	{NULL}
+SELECT CAST(CAST('{"1","1.0","true"}'::text AS jsonb[]) AS text)	{1,1.0,true}
+SELECT CAST(CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[]) AS text)	{[],NULL,1,1,"null"}
+SELECT CAST(CAST('[0:1]={"1.0","true"}'::text AS jsonb[]) AS text)	[0:1]={1.0,true}
+SELECT CAST(CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[]) AS text)	[-2:0]={1,NULL,1.0}
+SELECT CAST(CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[]) AS text)	{{1,1.0},{true,[]}}
+SELECT CAST(CAST('{{"1",NULL}}'::text AS jsonb[]) AS text)	{{1,NULL}}
+SELECT CAST(CAST('{{"1"},{"1.0"}}'::text AS jsonb[]) AS text)	{{1},{1.0}}
+SELECT CAST(CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[]) AS text)	[2:3][-1:0]={{1,1.0},{true,"null"}}
+SELECT CAST(CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[]) AS text)	{{{1,1.0},{1.0,true}},{{true,[]},{NULL,1}}}
+SELECT CAST(CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]) AS text)	{"null",[],true,1.0,1,1,1.0,true,[],"null",NULL,1.0,true}
+SELECT CAST(CAST('{"true","true"}'::text AS jsonb[]) AS text)	{true,true}
+SELECT CAST(CAST('{x}'::text AS jsonb[]) AS text)	ERROR 22P02 invalid input syntax for type json
+SELECT CAST(CAST('{""}'::text AS jsonb[]) AS text)	ERROR 22P02 invalid input syntax for type json
 SELECT CAST(CAST('{}'::text AS oid[]) AS text)	{}
 SELECT CAST(CAST('{"1"}'::text AS oid[]) AS text)	{1}
 SELECT CAST(CAST('{NULL}'::text AS oid[]) AS text)	{NULL}
@@ -583,6 +599,15 @@ SELECT CAST(CAST(CAST('{{"1 mon",NULL},{"30 days","-1 day"}}'::text AS interval[
 SELECT CAST(CAST(CAST('{{"00000000-0000-0000-0000-000000000001",NULL},{"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}}'::text AS uuid[]) AS text[]) AS text)	{{00000000-0000-0000-0000-000000000001,NULL},{ffffffff-0000-0000-0000-000000000001,00000000-0000-0000-0000-0000000000ff}}
 SELECT CAST(CAST(CAST('{{"00000000-0000-0000-0000-000000000001",NULL},{"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}}'::text AS uuid[]) AS character(1)[]) AS text)	{{0,NULL},{f,0}}
 SELECT CAST(CAST(CAST('{{"00000000-0000-0000-0000-000000000001",NULL},{"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}}'::text AS uuid[]) AS character varying(1)[]) AS text)	{{0,NULL},{f,0}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"1.0","true"}}'::text AS jsonb[]) AS text[]) AS text)	{{1,NULL},{1.0,true}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"1.0","true"}}'::text AS jsonb[]) AS bigint[]) AS text)	ERROR 22023 cannot cast jsonb boolean to type bigint
+SELECT CAST(CAST(CAST('{{"1",NULL},{"1.0","true"}}'::text AS jsonb[]) AS smallint[]) AS text)	ERROR 22023 cannot cast jsonb boolean to type smallint
+SELECT CAST(CAST(CAST('{{"1",NULL},{"1.0","true"}}'::text AS jsonb[]) AS boolean[]) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(CAST(CAST('{{"1",NULL},{"1.0","true"}}'::text AS jsonb[]) AS double precision[]) AS text)	ERROR 22023 cannot cast jsonb boolean to type double precision
+SELECT CAST(CAST(CAST('{{"1",NULL},{"1.0","true"}}'::text AS jsonb[]) AS character(1)[]) AS text)	{{1,NULL},{1,t}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"1.0","true"}}'::text AS jsonb[]) AS character varying(1)[]) AS text)	{{1,NULL},{1,t}}
+SELECT CAST(CAST(CAST('{{"1",NULL},{"1.0","true"}}'::text AS jsonb[]) AS numeric(3,1)[]) AS text)	ERROR 22023 cannot cast jsonb boolean to type numeric
+SELECT CAST(CAST(CAST('{{"1",NULL},{"1.0","true"}}'::text AS jsonb[]) AS numeric[]) AS text)	ERROR 22023 cannot cast jsonb boolean to type numeric
 SELECT CAST(CAST(CAST('{{"1",NULL},{"2","3"}}'::text AS oid[]) AS text[]) AS text)	{{1,NULL},{2,3}}
 SELECT CAST(CAST(CAST('{{"1",NULL},{"2","3"}}'::text AS oid[]) AS bigint[]) AS text)	{{1,NULL},{2,3}}
 SELECT CAST(CAST(CAST('{{"1",NULL},{"2","3"}}'::text AS oid[]) AS character(1)[]) AS text)	{{1,NULL},{2,3}}

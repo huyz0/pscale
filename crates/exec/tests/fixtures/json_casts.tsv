@@ -1,0 +1,556 @@
+# Recorded from Postgres 17 (PSCALE_RECORD=1).
+SELECT CAST(CAST(CAST('null'::text AS json) AS json) AS text)	null
+SELECT CAST(CAST(CAST('null'::text AS json) AS jsonb) AS text)	null
+SELECT CAST(CAST(CAST('null'::text AS json) AS text) AS text)	null
+SELECT CAST(CAST(CAST('null'::text AS json) AS character varying(5)) AS text)	null
+SELECT CAST(CAST(CAST('null'::text AS json) AS character(5)) AS text)	null
+SELECT CAST(CAST(CAST('null'::text AS jsonb) AS json) AS text)	null
+SELECT CAST(CAST(CAST('null'::text AS jsonb) AS jsonb) AS text)	null
+SELECT CAST(CAST(CAST('null'::text AS jsonb) AS text) AS text)	null
+SELECT CAST(CAST(CAST('null'::text AS jsonb) AS character varying(5)) AS text)	null
+SELECT CAST(CAST(CAST('null'::text AS jsonb) AS character(5)) AS text)	null
+SELECT CAST(CAST(CAST('null'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb null to type boolean
+SELECT CAST(CAST(CAST('null'::text AS jsonb) AS smallint) AS text)	ERROR 22023 cannot cast jsonb null to type smallint
+SELECT CAST(CAST(CAST('null'::text AS jsonb) AS integer) AS text)	ERROR 22023 cannot cast jsonb null to type integer
+SELECT CAST(CAST(CAST('null'::text AS jsonb) AS bigint) AS text)	ERROR 22023 cannot cast jsonb null to type bigint
+SELECT CAST(CAST(CAST('null'::text AS jsonb) AS real) AS text)	ERROR 22023 cannot cast jsonb null to type real
+SELECT CAST(CAST(CAST('null'::text AS jsonb) AS double precision) AS text)	ERROR 22023 cannot cast jsonb null to type double precision
+SELECT CAST(CAST(CAST('null'::text AS jsonb) AS numeric) AS text)	ERROR 22023 cannot cast jsonb null to type numeric
+SELECT CAST(CAST(CAST('null'::text AS jsonb) AS numeric(7,2)) AS text)	ERROR 22023 cannot cast jsonb null to type numeric
+SELECT CAST(CAST(CAST('true'::text AS json) AS json) AS text)	true
+SELECT CAST(CAST(CAST('true'::text AS json) AS jsonb) AS text)	true
+SELECT CAST(CAST(CAST('true'::text AS json) AS text) AS text)	true
+SELECT CAST(CAST(CAST('true'::text AS json) AS character varying(5)) AS text)	true
+SELECT CAST(CAST(CAST('true'::text AS json) AS character(5)) AS text)	true
+SELECT CAST(CAST(CAST('true'::text AS jsonb) AS json) AS text)	true
+SELECT CAST(CAST(CAST('true'::text AS jsonb) AS jsonb) AS text)	true
+SELECT CAST(CAST(CAST('true'::text AS jsonb) AS text) AS text)	true
+SELECT CAST(CAST(CAST('true'::text AS jsonb) AS character varying(5)) AS text)	true
+SELECT CAST(CAST(CAST('true'::text AS jsonb) AS character(5)) AS text)	true
+SELECT CAST(CAST(CAST('true'::text AS jsonb) AS boolean) AS text)	true
+SELECT CAST(CAST(CAST('true'::text AS jsonb) AS smallint) AS text)	ERROR 22023 cannot cast jsonb boolean to type smallint
+SELECT CAST(CAST(CAST('true'::text AS jsonb) AS integer) AS text)	ERROR 22023 cannot cast jsonb boolean to type integer
+SELECT CAST(CAST(CAST('true'::text AS jsonb) AS bigint) AS text)	ERROR 22023 cannot cast jsonb boolean to type bigint
+SELECT CAST(CAST(CAST('true'::text AS jsonb) AS real) AS text)	ERROR 22023 cannot cast jsonb boolean to type real
+SELECT CAST(CAST(CAST('true'::text AS jsonb) AS double precision) AS text)	ERROR 22023 cannot cast jsonb boolean to type double precision
+SELECT CAST(CAST(CAST('false'::text AS json) AS json) AS text)	false
+SELECT CAST(CAST(CAST('false'::text AS json) AS jsonb) AS text)	false
+SELECT CAST(CAST(CAST('false'::text AS json) AS text) AS text)	false
+SELECT CAST(CAST(CAST('false'::text AS json) AS character varying(5)) AS text)	false
+SELECT CAST(CAST(CAST('false'::text AS json) AS character(5)) AS text)	false
+SELECT CAST(CAST(CAST('false'::text AS jsonb) AS json) AS text)	false
+SELECT CAST(CAST(CAST('false'::text AS jsonb) AS jsonb) AS text)	false
+SELECT CAST(CAST(CAST('false'::text AS jsonb) AS text) AS text)	false
+SELECT CAST(CAST(CAST('false'::text AS jsonb) AS character varying(5)) AS text)	false
+SELECT CAST(CAST(CAST('false'::text AS jsonb) AS character(5)) AS text)	false
+SELECT CAST(CAST(CAST('false'::text AS jsonb) AS boolean) AS text)	false
+SELECT CAST(CAST(CAST('false'::text AS jsonb) AS smallint) AS text)	ERROR 22023 cannot cast jsonb boolean to type smallint
+SELECT CAST(CAST(CAST('false'::text AS jsonb) AS integer) AS text)	ERROR 22023 cannot cast jsonb boolean to type integer
+SELECT CAST(CAST(CAST('false'::text AS jsonb) AS bigint) AS text)	ERROR 22023 cannot cast jsonb boolean to type bigint
+SELECT CAST(CAST(CAST('false'::text AS jsonb) AS real) AS text)	ERROR 22023 cannot cast jsonb boolean to type real
+SELECT CAST(CAST(CAST('false'::text AS jsonb) AS double precision) AS text)	ERROR 22023 cannot cast jsonb boolean to type double precision
+SELECT CAST(CAST(CAST('"a"'::text AS json) AS json) AS text)	"a"
+SELECT CAST(CAST(CAST('"a"'::text AS json) AS jsonb) AS text)	"a"
+SELECT CAST(CAST(CAST('"a"'::text AS json) AS text) AS text)	"a"
+SELECT CAST(CAST(CAST('"a"'::text AS json) AS character varying(5)) AS text)	"a"
+SELECT CAST(CAST(CAST('"a"'::text AS json) AS character(5)) AS text)	"a"
+SELECT CAST(CAST(CAST('"a"'::text AS jsonb) AS json) AS text)	"a"
+SELECT CAST(CAST(CAST('"a"'::text AS jsonb) AS jsonb) AS text)	"a"
+SELECT CAST(CAST(CAST('"a"'::text AS jsonb) AS text) AS text)	"a"
+SELECT CAST(CAST(CAST('"a"'::text AS jsonb) AS character varying(5)) AS text)	"a"
+SELECT CAST(CAST(CAST('"a"'::text AS jsonb) AS character(5)) AS text)	"a"
+SELECT CAST(CAST(CAST('"a"'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb string to type boolean
+SELECT CAST(CAST(CAST('"a"'::text AS jsonb) AS smallint) AS text)	ERROR 22023 cannot cast jsonb string to type smallint
+SELECT CAST(CAST(CAST('"a"'::text AS jsonb) AS integer) AS text)	ERROR 22023 cannot cast jsonb string to type integer
+SELECT CAST(CAST(CAST('"a"'::text AS jsonb) AS bigint) AS text)	ERROR 22023 cannot cast jsonb string to type bigint
+SELECT CAST(CAST(CAST('"a"'::text AS jsonb) AS real) AS text)	ERROR 22023 cannot cast jsonb string to type real
+SELECT CAST(CAST(CAST('"a"'::text AS jsonb) AS double precision) AS text)	ERROR 22023 cannot cast jsonb string to type double precision
+SELECT CAST(CAST(CAST('"a"'::text AS jsonb) AS numeric) AS text)	ERROR 22023 cannot cast jsonb string to type numeric
+SELECT CAST(CAST(CAST('"a"'::text AS jsonb) AS numeric(7,2)) AS text)	ERROR 22023 cannot cast jsonb string to type numeric
+SELECT CAST(CAST(CAST('"1"'::text AS json) AS json) AS text)	"1"
+SELECT CAST(CAST(CAST('"1"'::text AS json) AS jsonb) AS text)	"1"
+SELECT CAST(CAST(CAST('"1"'::text AS json) AS text) AS text)	"1"
+SELECT CAST(CAST(CAST('"1"'::text AS json) AS character varying(5)) AS text)	"1"
+SELECT CAST(CAST(CAST('"1"'::text AS json) AS character(5)) AS text)	"1"
+SELECT CAST(CAST(CAST('"1"'::text AS jsonb) AS json) AS text)	"1"
+SELECT CAST(CAST(CAST('"1"'::text AS jsonb) AS jsonb) AS text)	"1"
+SELECT CAST(CAST(CAST('"1"'::text AS jsonb) AS text) AS text)	"1"
+SELECT CAST(CAST(CAST('"1"'::text AS jsonb) AS character varying(5)) AS text)	"1"
+SELECT CAST(CAST(CAST('"1"'::text AS jsonb) AS character(5)) AS text)	"1"
+SELECT CAST(CAST(CAST('"1"'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb string to type boolean
+SELECT CAST(CAST(CAST('"1"'::text AS jsonb) AS smallint) AS text)	ERROR 22023 cannot cast jsonb string to type smallint
+SELECT CAST(CAST(CAST('"1"'::text AS jsonb) AS integer) AS text)	ERROR 22023 cannot cast jsonb string to type integer
+SELECT CAST(CAST(CAST('"1"'::text AS jsonb) AS bigint) AS text)	ERROR 22023 cannot cast jsonb string to type bigint
+SELECT CAST(CAST(CAST('"1"'::text AS jsonb) AS real) AS text)	ERROR 22023 cannot cast jsonb string to type real
+SELECT CAST(CAST(CAST('"1"'::text AS jsonb) AS double precision) AS text)	ERROR 22023 cannot cast jsonb string to type double precision
+SELECT CAST(CAST(CAST('"1"'::text AS jsonb) AS numeric) AS text)	ERROR 22023 cannot cast jsonb string to type numeric
+SELECT CAST(CAST(CAST('"1"'::text AS jsonb) AS numeric(7,2)) AS text)	ERROR 22023 cannot cast jsonb string to type numeric
+SELECT CAST(CAST(CAST('[1]'::text AS json) AS json) AS text)	[1]
+SELECT CAST(CAST(CAST('[1]'::text AS json) AS jsonb) AS text)	[1]
+SELECT CAST(CAST(CAST('[1]'::text AS json) AS text) AS text)	[1]
+SELECT CAST(CAST(CAST('[1]'::text AS json) AS character varying(5)) AS text)	[1]
+SELECT CAST(CAST(CAST('[1]'::text AS json) AS character(5)) AS text)	[1]
+SELECT CAST(CAST(CAST('[1]'::text AS jsonb) AS json) AS text)	[1]
+SELECT CAST(CAST(CAST('[1]'::text AS jsonb) AS jsonb) AS text)	[1]
+SELECT CAST(CAST(CAST('[1]'::text AS jsonb) AS text) AS text)	[1]
+SELECT CAST(CAST(CAST('[1]'::text AS jsonb) AS character varying(5)) AS text)	[1]
+SELECT CAST(CAST(CAST('[1]'::text AS jsonb) AS character(5)) AS text)	[1]
+SELECT CAST(CAST(CAST('[1]'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb array to type boolean
+SELECT CAST(CAST(CAST('[1]'::text AS jsonb) AS smallint) AS text)	ERROR 22023 cannot cast jsonb array to type smallint
+SELECT CAST(CAST(CAST('[1]'::text AS jsonb) AS integer) AS text)	ERROR 22023 cannot cast jsonb array to type integer
+SELECT CAST(CAST(CAST('[1]'::text AS jsonb) AS bigint) AS text)	ERROR 22023 cannot cast jsonb array to type bigint
+SELECT CAST(CAST(CAST('[1]'::text AS jsonb) AS real) AS text)	ERROR 22023 cannot cast jsonb array to type real
+SELECT CAST(CAST(CAST('[1]'::text AS jsonb) AS double precision) AS text)	ERROR 22023 cannot cast jsonb array to type double precision
+SELECT CAST(CAST(CAST('[1]'::text AS jsonb) AS numeric) AS text)	ERROR 22023 cannot cast jsonb array to type numeric
+SELECT CAST(CAST(CAST('[1]'::text AS jsonb) AS numeric(7,2)) AS text)	ERROR 22023 cannot cast jsonb array to type numeric
+SELECT CAST(CAST(CAST('[]'::text AS json) AS json) AS text)	[]
+SELECT CAST(CAST(CAST('[]'::text AS json) AS jsonb) AS text)	[]
+SELECT CAST(CAST(CAST('[]'::text AS json) AS text) AS text)	[]
+SELECT CAST(CAST(CAST('[]'::text AS json) AS character varying(5)) AS text)	[]
+SELECT CAST(CAST(CAST('[]'::text AS json) AS character(5)) AS text)	[]
+SELECT CAST(CAST(CAST('[]'::text AS jsonb) AS json) AS text)	[]
+SELECT CAST(CAST(CAST('[]'::text AS jsonb) AS jsonb) AS text)	[]
+SELECT CAST(CAST(CAST('[]'::text AS jsonb) AS text) AS text)	[]
+SELECT CAST(CAST(CAST('[]'::text AS jsonb) AS character varying(5)) AS text)	[]
+SELECT CAST(CAST(CAST('[]'::text AS jsonb) AS character(5)) AS text)	[]
+SELECT CAST(CAST(CAST('[]'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb array to type boolean
+SELECT CAST(CAST(CAST('[]'::text AS jsonb) AS smallint) AS text)	ERROR 22023 cannot cast jsonb array to type smallint
+SELECT CAST(CAST(CAST('[]'::text AS jsonb) AS integer) AS text)	ERROR 22023 cannot cast jsonb array to type integer
+SELECT CAST(CAST(CAST('[]'::text AS jsonb) AS bigint) AS text)	ERROR 22023 cannot cast jsonb array to type bigint
+SELECT CAST(CAST(CAST('[]'::text AS jsonb) AS real) AS text)	ERROR 22023 cannot cast jsonb array to type real
+SELECT CAST(CAST(CAST('[]'::text AS jsonb) AS double precision) AS text)	ERROR 22023 cannot cast jsonb array to type double precision
+SELECT CAST(CAST(CAST('[]'::text AS jsonb) AS numeric) AS text)	ERROR 22023 cannot cast jsonb array to type numeric
+SELECT CAST(CAST(CAST('[]'::text AS jsonb) AS numeric(7,2)) AS text)	ERROR 22023 cannot cast jsonb array to type numeric
+SELECT CAST(CAST(CAST('{}'::text AS json) AS json) AS text)	{}
+SELECT CAST(CAST(CAST('{}'::text AS json) AS jsonb) AS text)	{}
+SELECT CAST(CAST(CAST('{}'::text AS json) AS text) AS text)	{}
+SELECT CAST(CAST(CAST('{}'::text AS json) AS character varying(5)) AS text)	{}
+SELECT CAST(CAST(CAST('{}'::text AS json) AS character(5)) AS text)	{}
+SELECT CAST(CAST(CAST('{}'::text AS jsonb) AS json) AS text)	{}
+SELECT CAST(CAST(CAST('{}'::text AS jsonb) AS jsonb) AS text)	{}
+SELECT CAST(CAST(CAST('{}'::text AS jsonb) AS text) AS text)	{}
+SELECT CAST(CAST(CAST('{}'::text AS jsonb) AS character varying(5)) AS text)	{}
+SELECT CAST(CAST(CAST('{}'::text AS jsonb) AS character(5)) AS text)	{}
+SELECT CAST(CAST(CAST('{}'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb object to type boolean
+SELECT CAST(CAST(CAST('{}'::text AS jsonb) AS smallint) AS text)	ERROR 22023 cannot cast jsonb object to type smallint
+SELECT CAST(CAST(CAST('{}'::text AS jsonb) AS integer) AS text)	ERROR 22023 cannot cast jsonb object to type integer
+SELECT CAST(CAST(CAST('{}'::text AS jsonb) AS bigint) AS text)	ERROR 22023 cannot cast jsonb object to type bigint
+SELECT CAST(CAST(CAST('{}'::text AS jsonb) AS real) AS text)	ERROR 22023 cannot cast jsonb object to type real
+SELECT CAST(CAST(CAST('{}'::text AS jsonb) AS double precision) AS text)	ERROR 22023 cannot cast jsonb object to type double precision
+SELECT CAST(CAST(CAST('{}'::text AS jsonb) AS numeric) AS text)	ERROR 22023 cannot cast jsonb object to type numeric
+SELECT CAST(CAST(CAST('{}'::text AS jsonb) AS numeric(7,2)) AS text)	ERROR 22023 cannot cast jsonb object to type numeric
+SELECT CAST(CAST(CAST('{"b": 1, "a":  [2, null]}'::text AS json) AS json) AS text)	{"b": 1, "a":  [2, null]}
+SELECT CAST(CAST(CAST('{"b": 1, "a":  [2, null]}'::text AS json) AS jsonb) AS text)	{"a": [2, null], "b": 1}
+SELECT CAST(CAST(CAST('{"b": 1, "a":  [2, null]}'::text AS json) AS text) AS text)	{"b": 1, "a":  [2, null]}
+SELECT CAST(CAST(CAST('{"b": 1, "a":  [2, null]}'::text AS json) AS character varying(5)) AS text)	{"b":
+SELECT CAST(CAST(CAST('{"b": 1, "a":  [2, null]}'::text AS json) AS character(5)) AS text)	{"b":
+SELECT CAST(CAST(CAST('{"b": 1, "a":  [2, null]}'::text AS jsonb) AS json) AS text)	{"a": [2, null], "b": 1}
+SELECT CAST(CAST(CAST('{"b": 1, "a":  [2, null]}'::text AS jsonb) AS jsonb) AS text)	{"a": [2, null], "b": 1}
+SELECT CAST(CAST(CAST('{"b": 1, "a":  [2, null]}'::text AS jsonb) AS text) AS text)	{"a": [2, null], "b": 1}
+SELECT CAST(CAST(CAST('{"b": 1, "a":  [2, null]}'::text AS jsonb) AS character varying(5)) AS text)	{"a":
+SELECT CAST(CAST(CAST('{"b": 1, "a":  [2, null]}'::text AS jsonb) AS character(5)) AS text)	{"a":
+SELECT CAST(CAST(CAST('{"b": 1, "a":  [2, null]}'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb object to type boolean
+SELECT CAST(CAST(CAST('{"b": 1, "a":  [2, null]}'::text AS jsonb) AS smallint) AS text)	ERROR 22023 cannot cast jsonb object to type smallint
+SELECT CAST(CAST(CAST('{"b": 1, "a":  [2, null]}'::text AS jsonb) AS integer) AS text)	ERROR 22023 cannot cast jsonb object to type integer
+SELECT CAST(CAST(CAST('{"b": 1, "a":  [2, null]}'::text AS jsonb) AS bigint) AS text)	ERROR 22023 cannot cast jsonb object to type bigint
+SELECT CAST(CAST(CAST('{"b": 1, "a":  [2, null]}'::text AS jsonb) AS real) AS text)	ERROR 22023 cannot cast jsonb object to type real
+SELECT CAST(CAST(CAST('{"b": 1, "a":  [2, null]}'::text AS jsonb) AS double precision) AS text)	ERROR 22023 cannot cast jsonb object to type double precision
+SELECT CAST(CAST(CAST('{"b": 1, "a":  [2, null]}'::text AS jsonb) AS numeric) AS text)	ERROR 22023 cannot cast jsonb object to type numeric
+SELECT CAST(CAST(CAST('{"b": 1, "a":  [2, null]}'::text AS jsonb) AS numeric(7,2)) AS text)	ERROR 22023 cannot cast jsonb object to type numeric
+SELECT CAST(CAST(CAST('0'::text AS json) AS json) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS json) AS jsonb) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS json) AS text) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS json) AS character varying(5)) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS json) AS character(5)) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS jsonb) AS json) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS jsonb) AS jsonb) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS jsonb) AS text) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS jsonb) AS character varying(5)) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS jsonb) AS character(5)) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(CAST(CAST('0'::text AS jsonb) AS smallint) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS jsonb) AS integer) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS jsonb) AS bigint) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS jsonb) AS real) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS jsonb) AS double precision) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS jsonb) AS numeric) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS jsonb) AS numeric(7,2)) AS text)	0.00
+SELECT CAST(CAST(CAST('1'::text AS json) AS json) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS json) AS jsonb) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS json) AS text) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS json) AS character varying(5)) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS json) AS character(5)) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS jsonb) AS json) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS jsonb) AS jsonb) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS jsonb) AS text) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS jsonb) AS character varying(5)) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS jsonb) AS character(5)) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(CAST(CAST('1'::text AS jsonb) AS smallint) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS jsonb) AS integer) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS jsonb) AS bigint) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS jsonb) AS real) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS jsonb) AS double precision) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS jsonb) AS numeric) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS jsonb) AS numeric(7,2)) AS text)	1.00
+SELECT CAST(CAST(CAST('-1.5'::text AS json) AS json) AS text)	-1.5
+SELECT CAST(CAST(CAST('-1.5'::text AS json) AS jsonb) AS text)	-1.5
+SELECT CAST(CAST(CAST('-1.5'::text AS json) AS text) AS text)	-1.5
+SELECT CAST(CAST(CAST('-1.5'::text AS json) AS character varying(5)) AS text)	-1.5
+SELECT CAST(CAST(CAST('-1.5'::text AS json) AS character(5)) AS text)	-1.5
+SELECT CAST(CAST(CAST('-1.5'::text AS jsonb) AS json) AS text)	-1.5
+SELECT CAST(CAST(CAST('-1.5'::text AS jsonb) AS jsonb) AS text)	-1.5
+SELECT CAST(CAST(CAST('-1.5'::text AS jsonb) AS text) AS text)	-1.5
+SELECT CAST(CAST(CAST('-1.5'::text AS jsonb) AS character varying(5)) AS text)	-1.5
+SELECT CAST(CAST(CAST('-1.5'::text AS jsonb) AS character(5)) AS text)	-1.5
+SELECT CAST(CAST(CAST('-1.5'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(CAST(CAST('-1.5'::text AS jsonb) AS smallint) AS text)	-2
+SELECT CAST(CAST(CAST('-1.5'::text AS jsonb) AS integer) AS text)	-2
+SELECT CAST(CAST(CAST('-1.5'::text AS jsonb) AS bigint) AS text)	-2
+SELECT CAST(CAST(CAST('-1.5'::text AS jsonb) AS real) AS text)	-1.5
+SELECT CAST(CAST(CAST('-1.5'::text AS jsonb) AS double precision) AS text)	-1.5
+SELECT CAST(CAST(CAST('-1.5'::text AS jsonb) AS numeric) AS text)	-1.5
+SELECT CAST(CAST(CAST('-1.5'::text AS jsonb) AS numeric(7,2)) AS text)	-1.50
+SELECT CAST(CAST(CAST('2.5'::text AS json) AS json) AS text)	2.5
+SELECT CAST(CAST(CAST('2.5'::text AS json) AS jsonb) AS text)	2.5
+SELECT CAST(CAST(CAST('2.5'::text AS json) AS text) AS text)	2.5
+SELECT CAST(CAST(CAST('2.5'::text AS json) AS character varying(5)) AS text)	2.5
+SELECT CAST(CAST(CAST('2.5'::text AS json) AS character(5)) AS text)	2.5
+SELECT CAST(CAST(CAST('2.5'::text AS jsonb) AS json) AS text)	2.5
+SELECT CAST(CAST(CAST('2.5'::text AS jsonb) AS jsonb) AS text)	2.5
+SELECT CAST(CAST(CAST('2.5'::text AS jsonb) AS text) AS text)	2.5
+SELECT CAST(CAST(CAST('2.5'::text AS jsonb) AS character varying(5)) AS text)	2.5
+SELECT CAST(CAST(CAST('2.5'::text AS jsonb) AS character(5)) AS text)	2.5
+SELECT CAST(CAST(CAST('2.5'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(CAST(CAST('2.5'::text AS jsonb) AS smallint) AS text)	3
+SELECT CAST(CAST(CAST('2.5'::text AS jsonb) AS integer) AS text)	3
+SELECT CAST(CAST(CAST('2.5'::text AS jsonb) AS bigint) AS text)	3
+SELECT CAST(CAST(CAST('2.5'::text AS jsonb) AS real) AS text)	2.5
+SELECT CAST(CAST(CAST('2.5'::text AS jsonb) AS double precision) AS text)	2.5
+SELECT CAST(CAST(CAST('2.5'::text AS jsonb) AS numeric) AS text)	2.5
+SELECT CAST(CAST(CAST('2.5'::text AS jsonb) AS numeric(7,2)) AS text)	2.50
+SELECT CAST(CAST(CAST('12345'::text AS json) AS json) AS text)	12345
+SELECT CAST(CAST(CAST('12345'::text AS json) AS jsonb) AS text)	12345
+SELECT CAST(CAST(CAST('12345'::text AS json) AS text) AS text)	12345
+SELECT CAST(CAST(CAST('12345'::text AS json) AS character varying(5)) AS text)	12345
+SELECT CAST(CAST(CAST('12345'::text AS json) AS character(5)) AS text)	12345
+SELECT CAST(CAST(CAST('12345'::text AS jsonb) AS json) AS text)	12345
+SELECT CAST(CAST(CAST('12345'::text AS jsonb) AS jsonb) AS text)	12345
+SELECT CAST(CAST(CAST('12345'::text AS jsonb) AS text) AS text)	12345
+SELECT CAST(CAST(CAST('12345'::text AS jsonb) AS character varying(5)) AS text)	12345
+SELECT CAST(CAST(CAST('12345'::text AS jsonb) AS character(5)) AS text)	12345
+SELECT CAST(CAST(CAST('12345'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(CAST(CAST('12345'::text AS jsonb) AS smallint) AS text)	12345
+SELECT CAST(CAST(CAST('12345'::text AS jsonb) AS integer) AS text)	12345
+SELECT CAST(CAST(CAST('12345'::text AS jsonb) AS bigint) AS text)	12345
+SELECT CAST(CAST(CAST('12345'::text AS jsonb) AS real) AS text)	12345
+SELECT CAST(CAST(CAST('12345'::text AS jsonb) AS double precision) AS text)	12345
+SELECT CAST(CAST(CAST('12345'::text AS jsonb) AS numeric) AS text)	12345
+SELECT CAST(CAST(CAST('12345'::text AS jsonb) AS numeric(7,2)) AS text)	12345.00
+SELECT CAST(CAST(CAST('32767.4'::text AS json) AS json) AS text)	32767.4
+SELECT CAST(CAST(CAST('32767.4'::text AS json) AS jsonb) AS text)	32767.4
+SELECT CAST(CAST(CAST('32767.4'::text AS json) AS text) AS text)	32767.4
+SELECT CAST(CAST(CAST('32767.4'::text AS json) AS character varying(5)) AS text)	32767
+SELECT CAST(CAST(CAST('32767.4'::text AS json) AS character(5)) AS text)	32767
+SELECT CAST(CAST(CAST('32767.4'::text AS jsonb) AS json) AS text)	32767.4
+SELECT CAST(CAST(CAST('32767.4'::text AS jsonb) AS jsonb) AS text)	32767.4
+SELECT CAST(CAST(CAST('32767.4'::text AS jsonb) AS text) AS text)	32767.4
+SELECT CAST(CAST(CAST('32767.4'::text AS jsonb) AS character varying(5)) AS text)	32767
+SELECT CAST(CAST(CAST('32767.4'::text AS jsonb) AS character(5)) AS text)	32767
+SELECT CAST(CAST(CAST('32767.4'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(CAST(CAST('32767.4'::text AS jsonb) AS smallint) AS text)	32767
+SELECT CAST(CAST(CAST('32767.4'::text AS jsonb) AS integer) AS text)	32767
+SELECT CAST(CAST(CAST('32767.4'::text AS jsonb) AS bigint) AS text)	32767
+SELECT CAST(CAST(CAST('32767.4'::text AS jsonb) AS real) AS text)	32767.4
+SELECT CAST(CAST(CAST('32767.4'::text AS jsonb) AS double precision) AS text)	32767.4
+SELECT CAST(CAST(CAST('32767.4'::text AS jsonb) AS numeric) AS text)	32767.4
+SELECT CAST(CAST(CAST('32767.4'::text AS jsonb) AS numeric(7,2)) AS text)	32767.40
+SELECT CAST(CAST(CAST('32767.5'::text AS json) AS json) AS text)	32767.5
+SELECT CAST(CAST(CAST('32767.5'::text AS json) AS jsonb) AS text)	32767.5
+SELECT CAST(CAST(CAST('32767.5'::text AS json) AS text) AS text)	32767.5
+SELECT CAST(CAST(CAST('32767.5'::text AS json) AS character varying(5)) AS text)	32767
+SELECT CAST(CAST(CAST('32767.5'::text AS json) AS character(5)) AS text)	32767
+SELECT CAST(CAST(CAST('32767.5'::text AS jsonb) AS json) AS text)	32767.5
+SELECT CAST(CAST(CAST('32767.5'::text AS jsonb) AS jsonb) AS text)	32767.5
+SELECT CAST(CAST(CAST('32767.5'::text AS jsonb) AS text) AS text)	32767.5
+SELECT CAST(CAST(CAST('32767.5'::text AS jsonb) AS character varying(5)) AS text)	32767
+SELECT CAST(CAST(CAST('32767.5'::text AS jsonb) AS character(5)) AS text)	32767
+SELECT CAST(CAST(CAST('32767.5'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(CAST(CAST('32767.5'::text AS jsonb) AS smallint) AS text)	ERROR 22003 smallint out of range
+SELECT CAST(CAST(CAST('32767.5'::text AS jsonb) AS integer) AS text)	32768
+SELECT CAST(CAST(CAST('32767.5'::text AS jsonb) AS bigint) AS text)	32768
+SELECT CAST(CAST(CAST('32767.5'::text AS jsonb) AS real) AS text)	32767.5
+SELECT CAST(CAST(CAST('32767.5'::text AS jsonb) AS double precision) AS text)	32767.5
+SELECT CAST(CAST(CAST('32767.5'::text AS jsonb) AS numeric) AS text)	32767.5
+SELECT CAST(CAST(CAST('32767.5'::text AS jsonb) AS numeric(7,2)) AS text)	32767.50
+SELECT CAST(CAST(CAST('-32768.5'::text AS json) AS json) AS text)	-32768.5
+SELECT CAST(CAST(CAST('-32768.5'::text AS json) AS jsonb) AS text)	-32768.5
+SELECT CAST(CAST(CAST('-32768.5'::text AS json) AS text) AS text)	-32768.5
+SELECT CAST(CAST(CAST('-32768.5'::text AS json) AS character varying(5)) AS text)	-3276
+SELECT CAST(CAST(CAST('-32768.5'::text AS json) AS character(5)) AS text)	-3276
+SELECT CAST(CAST(CAST('-32768.5'::text AS jsonb) AS json) AS text)	-32768.5
+SELECT CAST(CAST(CAST('-32768.5'::text AS jsonb) AS jsonb) AS text)	-32768.5
+SELECT CAST(CAST(CAST('-32768.5'::text AS jsonb) AS text) AS text)	-32768.5
+SELECT CAST(CAST(CAST('-32768.5'::text AS jsonb) AS character varying(5)) AS text)	-3276
+SELECT CAST(CAST(CAST('-32768.5'::text AS jsonb) AS character(5)) AS text)	-3276
+SELECT CAST(CAST(CAST('-32768.5'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(CAST(CAST('-32768.5'::text AS jsonb) AS smallint) AS text)	ERROR 22003 smallint out of range
+SELECT CAST(CAST(CAST('-32768.5'::text AS jsonb) AS integer) AS text)	-32769
+SELECT CAST(CAST(CAST('-32768.5'::text AS jsonb) AS bigint) AS text)	-32769
+SELECT CAST(CAST(CAST('-32768.5'::text AS jsonb) AS real) AS text)	-32768.5
+SELECT CAST(CAST(CAST('-32768.5'::text AS jsonb) AS double precision) AS text)	-32768.5
+SELECT CAST(CAST(CAST('-32768.5'::text AS jsonb) AS numeric) AS text)	-32768.5
+SELECT CAST(CAST(CAST('-32768.5'::text AS jsonb) AS numeric(7,2)) AS text)	-32768.50
+SELECT CAST(CAST(CAST('2147483647.5'::text AS json) AS json) AS text)	2147483647.5
+SELECT CAST(CAST(CAST('2147483647.5'::text AS json) AS jsonb) AS text)	2147483647.5
+SELECT CAST(CAST(CAST('2147483647.5'::text AS json) AS text) AS text)	2147483647.5
+SELECT CAST(CAST(CAST('2147483647.5'::text AS json) AS character varying(5)) AS text)	21474
+SELECT CAST(CAST(CAST('2147483647.5'::text AS json) AS character(5)) AS text)	21474
+SELECT CAST(CAST(CAST('2147483647.5'::text AS jsonb) AS json) AS text)	2147483647.5
+SELECT CAST(CAST(CAST('2147483647.5'::text AS jsonb) AS jsonb) AS text)	2147483647.5
+SELECT CAST(CAST(CAST('2147483647.5'::text AS jsonb) AS text) AS text)	2147483647.5
+SELECT CAST(CAST(CAST('2147483647.5'::text AS jsonb) AS character varying(5)) AS text)	21474
+SELECT CAST(CAST(CAST('2147483647.5'::text AS jsonb) AS character(5)) AS text)	21474
+SELECT CAST(CAST(CAST('2147483647.5'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(CAST(CAST('2147483647.5'::text AS jsonb) AS smallint) AS text)	ERROR 22003 smallint out of range
+SELECT CAST(CAST(CAST('2147483647.5'::text AS jsonb) AS integer) AS text)	ERROR 22003 integer out of range
+SELECT CAST(CAST(CAST('2147483647.5'::text AS jsonb) AS bigint) AS text)	2147483648
+SELECT CAST(CAST(CAST('2147483647.5'::text AS jsonb) AS real) AS text)	2.1474836e+09
+SELECT CAST(CAST(CAST('2147483647.5'::text AS jsonb) AS double precision) AS text)	2147483647.5
+SELECT CAST(CAST(CAST('2147483647.5'::text AS jsonb) AS numeric) AS text)	2147483647.5
+SELECT CAST(CAST(CAST('2147483647.5'::text AS jsonb) AS numeric(7,2)) AS text)	ERROR 22003 numeric field overflow
+SELECT CAST(CAST(CAST('9223372036854775807'::text AS json) AS json) AS text)	9223372036854775807
+SELECT CAST(CAST(CAST('9223372036854775807'::text AS json) AS jsonb) AS text)	9223372036854775807
+SELECT CAST(CAST(CAST('9223372036854775807'::text AS json) AS text) AS text)	9223372036854775807
+SELECT CAST(CAST(CAST('9223372036854775807'::text AS json) AS character varying(5)) AS text)	92233
+SELECT CAST(CAST(CAST('9223372036854775807'::text AS json) AS character(5)) AS text)	92233
+SELECT CAST(CAST(CAST('9223372036854775807'::text AS jsonb) AS json) AS text)	9223372036854775807
+SELECT CAST(CAST(CAST('9223372036854775807'::text AS jsonb) AS jsonb) AS text)	9223372036854775807
+SELECT CAST(CAST(CAST('9223372036854775807'::text AS jsonb) AS text) AS text)	9223372036854775807
+SELECT CAST(CAST(CAST('9223372036854775807'::text AS jsonb) AS character varying(5)) AS text)	92233
+SELECT CAST(CAST(CAST('9223372036854775807'::text AS jsonb) AS character(5)) AS text)	92233
+SELECT CAST(CAST(CAST('9223372036854775807'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(CAST(CAST('9223372036854775807'::text AS jsonb) AS smallint) AS text)	ERROR 22003 smallint out of range
+SELECT CAST(CAST(CAST('9223372036854775807'::text AS jsonb) AS integer) AS text)	ERROR 22003 integer out of range
+SELECT CAST(CAST(CAST('9223372036854775807'::text AS jsonb) AS bigint) AS text)	9223372036854775807
+SELECT CAST(CAST(CAST('9223372036854775807'::text AS jsonb) AS real) AS text)	9.223372e+18
+SELECT CAST(CAST(CAST('9223372036854775807'::text AS jsonb) AS double precision) AS text)	9.223372036854776e+18
+SELECT CAST(CAST(CAST('9223372036854775807'::text AS jsonb) AS numeric) AS text)	9223372036854775807
+SELECT CAST(CAST(CAST('9223372036854775807'::text AS jsonb) AS numeric(7,2)) AS text)	ERROR 22003 numeric field overflow
+SELECT CAST(CAST(CAST('9223372036854775807.5'::text AS json) AS json) AS text)	9223372036854775807.5
+SELECT CAST(CAST(CAST('9223372036854775807.5'::text AS json) AS jsonb) AS text)	9223372036854775807.5
+SELECT CAST(CAST(CAST('9223372036854775807.5'::text AS json) AS text) AS text)	9223372036854775807.5
+SELECT CAST(CAST(CAST('9223372036854775807.5'::text AS json) AS character varying(5)) AS text)	92233
+SELECT CAST(CAST(CAST('9223372036854775807.5'::text AS json) AS character(5)) AS text)	92233
+SELECT CAST(CAST(CAST('9223372036854775807.5'::text AS jsonb) AS json) AS text)	9223372036854775807.5
+SELECT CAST(CAST(CAST('9223372036854775807.5'::text AS jsonb) AS jsonb) AS text)	9223372036854775807.5
+SELECT CAST(CAST(CAST('9223372036854775807.5'::text AS jsonb) AS text) AS text)	9223372036854775807.5
+SELECT CAST(CAST(CAST('9223372036854775807.5'::text AS jsonb) AS character varying(5)) AS text)	92233
+SELECT CAST(CAST(CAST('9223372036854775807.5'::text AS jsonb) AS character(5)) AS text)	92233
+SELECT CAST(CAST(CAST('9223372036854775807.5'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(CAST(CAST('9223372036854775807.5'::text AS jsonb) AS smallint) AS text)	ERROR 22003 smallint out of range
+SELECT CAST(CAST(CAST('9223372036854775807.5'::text AS jsonb) AS integer) AS text)	ERROR 22003 integer out of range
+SELECT CAST(CAST(CAST('9223372036854775807.5'::text AS jsonb) AS bigint) AS text)	ERROR 22003 bigint out of range
+SELECT CAST(CAST(CAST('9223372036854775807.5'::text AS jsonb) AS real) AS text)	9.223372e+18
+SELECT CAST(CAST(CAST('9223372036854775807.5'::text AS jsonb) AS double precision) AS text)	9.223372036854776e+18
+SELECT CAST(CAST(CAST('9223372036854775807.5'::text AS jsonb) AS numeric) AS text)	9223372036854775807.5
+SELECT CAST(CAST(CAST('9223372036854775807.5'::text AS jsonb) AS numeric(7,2)) AS text)	ERROR 22003 numeric field overflow
+SELECT CAST(CAST(CAST('-9223372036854775808'::text AS json) AS json) AS text)	-9223372036854775808
+SELECT CAST(CAST(CAST('-9223372036854775808'::text AS json) AS jsonb) AS text)	-9223372036854775808
+SELECT CAST(CAST(CAST('-9223372036854775808'::text AS json) AS text) AS text)	-9223372036854775808
+SELECT CAST(CAST(CAST('-9223372036854775808'::text AS json) AS character varying(5)) AS text)	-9223
+SELECT CAST(CAST(CAST('-9223372036854775808'::text AS json) AS character(5)) AS text)	-9223
+SELECT CAST(CAST(CAST('-9223372036854775808'::text AS jsonb) AS json) AS text)	-9223372036854775808
+SELECT CAST(CAST(CAST('-9223372036854775808'::text AS jsonb) AS jsonb) AS text)	-9223372036854775808
+SELECT CAST(CAST(CAST('-9223372036854775808'::text AS jsonb) AS text) AS text)	-9223372036854775808
+SELECT CAST(CAST(CAST('-9223372036854775808'::text AS jsonb) AS character varying(5)) AS text)	-9223
+SELECT CAST(CAST(CAST('-9223372036854775808'::text AS jsonb) AS character(5)) AS text)	-9223
+SELECT CAST(CAST(CAST('-9223372036854775808'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(CAST(CAST('-9223372036854775808'::text AS jsonb) AS smallint) AS text)	ERROR 22003 smallint out of range
+SELECT CAST(CAST(CAST('-9223372036854775808'::text AS jsonb) AS integer) AS text)	ERROR 22003 integer out of range
+SELECT CAST(CAST(CAST('-9223372036854775808'::text AS jsonb) AS bigint) AS text)	-9223372036854775808
+SELECT CAST(CAST(CAST('-9223372036854775808'::text AS jsonb) AS real) AS text)	-9.223372e+18
+SELECT CAST(CAST(CAST('-9223372036854775808'::text AS jsonb) AS double precision) AS text)	-9.223372036854776e+18
+SELECT CAST(CAST(CAST('-9223372036854775808'::text AS jsonb) AS numeric) AS text)	-9223372036854775808
+SELECT CAST(CAST(CAST('-9223372036854775808'::text AS jsonb) AS numeric(7,2)) AS text)	ERROR 22003 numeric field overflow
+SELECT CAST(CAST(CAST('123456.789'::text AS json) AS json) AS text)	123456.789
+SELECT CAST(CAST(CAST('123456.789'::text AS json) AS jsonb) AS text)	123456.789
+SELECT CAST(CAST(CAST('123456.789'::text AS json) AS text) AS text)	123456.789
+SELECT CAST(CAST(CAST('123456.789'::text AS json) AS character varying(5)) AS text)	12345
+SELECT CAST(CAST(CAST('123456.789'::text AS json) AS character(5)) AS text)	12345
+SELECT CAST(CAST(CAST('123456.789'::text AS jsonb) AS json) AS text)	123456.789
+SELECT CAST(CAST(CAST('123456.789'::text AS jsonb) AS jsonb) AS text)	123456.789
+SELECT CAST(CAST(CAST('123456.789'::text AS jsonb) AS text) AS text)	123456.789
+SELECT CAST(CAST(CAST('123456.789'::text AS jsonb) AS character varying(5)) AS text)	12345
+SELECT CAST(CAST(CAST('123456.789'::text AS jsonb) AS character(5)) AS text)	12345
+SELECT CAST(CAST(CAST('123456.789'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(CAST(CAST('123456.789'::text AS jsonb) AS smallint) AS text)	ERROR 22003 smallint out of range
+SELECT CAST(CAST(CAST('123456.789'::text AS jsonb) AS integer) AS text)	123457
+SELECT CAST(CAST(CAST('123456.789'::text AS jsonb) AS bigint) AS text)	123457
+SELECT CAST(CAST(CAST('123456.789'::text AS jsonb) AS real) AS text)	123456.79
+SELECT CAST(CAST(CAST('123456.789'::text AS jsonb) AS double precision) AS text)	123456.789
+SELECT CAST(CAST(CAST('123456.789'::text AS jsonb) AS numeric) AS text)	123456.789
+SELECT CAST(CAST(CAST('123456.789'::text AS jsonb) AS numeric(7,2)) AS text)	ERROR 22003 numeric field overflow
+SELECT CAST(CAST(CAST('1e40'::text AS json) AS json) AS text)	1e40
+SELECT CAST(CAST(CAST('1e40'::text AS json) AS jsonb) AS text)	10000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('1e40'::text AS json) AS text) AS text)	1e40
+SELECT CAST(CAST(CAST('1e40'::text AS json) AS character varying(5)) AS text)	1e40
+SELECT CAST(CAST(CAST('1e40'::text AS json) AS character(5)) AS text)	1e40
+SELECT CAST(CAST(CAST('1e40'::text AS jsonb) AS json) AS text)	10000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('1e40'::text AS jsonb) AS jsonb) AS text)	10000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('1e40'::text AS jsonb) AS text) AS text)	10000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('1e40'::text AS jsonb) AS character varying(5)) AS text)	10000
+SELECT CAST(CAST(CAST('1e40'::text AS jsonb) AS character(5)) AS text)	10000
+SELECT CAST(CAST(CAST('1e40'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(CAST(CAST('1e40'::text AS jsonb) AS smallint) AS text)	ERROR 22003 smallint out of range
+SELECT CAST(CAST(CAST('1e40'::text AS jsonb) AS integer) AS text)	ERROR 22003 integer out of range
+SELECT CAST(CAST(CAST('1e40'::text AS jsonb) AS bigint) AS text)	ERROR 22003 bigint out of range
+SELECT CAST(CAST(CAST('1e40'::text AS jsonb) AS real) AS text)	ERROR 22003 "10000000000000000000000000000000000000000" is out of range for type real
+SELECT CAST(CAST(CAST('1e40'::text AS jsonb) AS double precision) AS text)	1e+40
+SELECT CAST(CAST(CAST('1e400'::text AS json) AS json) AS text)	1e400
+SELECT CAST(CAST(CAST('1e400'::text AS json) AS jsonb) AS text)	10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('1e400'::text AS json) AS text) AS text)	1e400
+SELECT CAST(CAST(CAST('1e400'::text AS json) AS character varying(5)) AS text)	1e400
+SELECT CAST(CAST(CAST('1e400'::text AS json) AS character(5)) AS text)	1e400
+SELECT CAST(CAST(CAST('1e400'::text AS jsonb) AS json) AS text)	10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('1e400'::text AS jsonb) AS jsonb) AS text)	10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('1e400'::text AS jsonb) AS text) AS text)	10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('1e400'::text AS jsonb) AS character varying(5)) AS text)	10000
+SELECT CAST(CAST(CAST('1e400'::text AS jsonb) AS character(5)) AS text)	10000
+SELECT CAST(CAST(CAST('1e400'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(CAST(CAST('1e400'::text AS jsonb) AS smallint) AS text)	ERROR 22003 smallint out of range
+SELECT CAST(CAST(CAST('1e400'::text AS jsonb) AS integer) AS text)	ERROR 22003 integer out of range
+SELECT CAST(CAST(CAST('1e400'::text AS jsonb) AS bigint) AS text)	ERROR 22003 bigint out of range
+SELECT CAST(CAST(CAST('1e400'::text AS jsonb) AS real) AS text)	ERROR 22003 "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" is out of range for type real
+SELECT CAST(CAST(CAST('1e400'::text AS jsonb) AS double precision) AS text)	ERROR 22003 "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" is out of range for type double precision
+SELECT CAST(CAST(CAST('-1e400'::text AS json) AS json) AS text)	-1e400
+SELECT CAST(CAST(CAST('-1e400'::text AS json) AS jsonb) AS text)	-10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('-1e400'::text AS json) AS text) AS text)	-1e400
+SELECT CAST(CAST(CAST('-1e400'::text AS json) AS character varying(5)) AS text)	-1e40
+SELECT CAST(CAST(CAST('-1e400'::text AS json) AS character(5)) AS text)	-1e40
+SELECT CAST(CAST(CAST('-1e400'::text AS jsonb) AS json) AS text)	-10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('-1e400'::text AS jsonb) AS jsonb) AS text)	-10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('-1e400'::text AS jsonb) AS text) AS text)	-10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('-1e400'::text AS jsonb) AS character varying(5)) AS text)	-1000
+SELECT CAST(CAST(CAST('-1e400'::text AS jsonb) AS character(5)) AS text)	-1000
+SELECT CAST(CAST(CAST('-1e400'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(CAST(CAST('-1e400'::text AS jsonb) AS smallint) AS text)	ERROR 22003 smallint out of range
+SELECT CAST(CAST(CAST('-1e400'::text AS jsonb) AS integer) AS text)	ERROR 22003 integer out of range
+SELECT CAST(CAST(CAST('-1e400'::text AS jsonb) AS bigint) AS text)	ERROR 22003 bigint out of range
+SELECT CAST(CAST(CAST('-1e400'::text AS jsonb) AS real) AS text)	ERROR 22003 "-10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" is out of range for type real
+SELECT CAST(CAST(CAST('-1e400'::text AS jsonb) AS double precision) AS text)	ERROR 22003 "-10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" is out of range for type double precision
+SELECT CAST(CAST(CAST('1e-400'::text AS json) AS json) AS text)	1e-400
+SELECT CAST(CAST(CAST('1e-400'::text AS json) AS jsonb) AS text)	0.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
+SELECT CAST(CAST(CAST('1e-400'::text AS json) AS text) AS text)	1e-400
+SELECT CAST(CAST(CAST('1e-400'::text AS json) AS character varying(5)) AS text)	1e-40
+SELECT CAST(CAST(CAST('1e-400'::text AS json) AS character(5)) AS text)	1e-40
+SELECT CAST(CAST(CAST('1e-400'::text AS jsonb) AS json) AS text)	0.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
+SELECT CAST(CAST(CAST('1e-400'::text AS jsonb) AS jsonb) AS text)	0.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
+SELECT CAST(CAST(CAST('1e-400'::text AS jsonb) AS text) AS text)	0.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
+SELECT CAST(CAST(CAST('1e-400'::text AS jsonb) AS character varying(5)) AS text)	0.000
+SELECT CAST(CAST(CAST('1e-400'::text AS jsonb) AS character(5)) AS text)	0.000
+SELECT CAST(CAST(CAST('1e-400'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(CAST(CAST('1e-400'::text AS jsonb) AS smallint) AS text)	0
+SELECT CAST(CAST(CAST('1e-400'::text AS jsonb) AS integer) AS text)	0
+SELECT CAST(CAST(CAST('1e-400'::text AS jsonb) AS bigint) AS text)	0
+SELECT CAST(CAST(CAST('1e-400'::text AS jsonb) AS real) AS text)	ERROR 22003 "0.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001" is out of range for type real
+SELECT CAST(CAST(CAST('1e-400'::text AS jsonb) AS double precision) AS text)	ERROR 22003 "0.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001" is out of range for type double precision
+SELECT CAST(CAST(CAST('1e-60'::text AS json) AS json) AS text)	1e-60
+SELECT CAST(CAST(CAST('1e-60'::text AS json) AS jsonb) AS text)	0.000000000000000000000000000000000000000000000000000000000001
+SELECT CAST(CAST(CAST('1e-60'::text AS json) AS text) AS text)	1e-60
+SELECT CAST(CAST(CAST('1e-60'::text AS json) AS character varying(5)) AS text)	1e-60
+SELECT CAST(CAST(CAST('1e-60'::text AS json) AS character(5)) AS text)	1e-60
+SELECT CAST(CAST(CAST('1e-60'::text AS jsonb) AS json) AS text)	0.000000000000000000000000000000000000000000000000000000000001
+SELECT CAST(CAST(CAST('1e-60'::text AS jsonb) AS jsonb) AS text)	0.000000000000000000000000000000000000000000000000000000000001
+SELECT CAST(CAST(CAST('1e-60'::text AS jsonb) AS text) AS text)	0.000000000000000000000000000000000000000000000000000000000001
+SELECT CAST(CAST(CAST('1e-60'::text AS jsonb) AS character varying(5)) AS text)	0.000
+SELECT CAST(CAST(CAST('1e-60'::text AS jsonb) AS character(5)) AS text)	0.000
+SELECT CAST(CAST(CAST('1e-60'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(CAST(CAST('1e-60'::text AS jsonb) AS smallint) AS text)	0
+SELECT CAST(CAST(CAST('1e-60'::text AS jsonb) AS integer) AS text)	0
+SELECT CAST(CAST(CAST('1e-60'::text AS jsonb) AS bigint) AS text)	0
+SELECT CAST(CAST(CAST('1e-60'::text AS jsonb) AS real) AS text)	ERROR 22003 "0.000000000000000000000000000000000000000000000000000000000001" is out of range for type real
+SELECT CAST(CAST(CAST('1e-60'::text AS jsonb) AS double precision) AS text)	1e-60
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000000'::text AS json) AS json) AS text)	12.50000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000000'::text AS json) AS jsonb) AS text)	12.50000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000000'::text AS json) AS text) AS text)	12.50000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000000'::text AS json) AS character varying(5)) AS text)	12.50
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000000'::text AS json) AS character(5)) AS text)	12.50
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000000'::text AS jsonb) AS json) AS text)	12.50000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000000'::text AS jsonb) AS jsonb) AS text)	12.50000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000000'::text AS jsonb) AS text) AS text)	12.50000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000000'::text AS jsonb) AS character varying(5)) AS text)	12.50
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000000'::text AS jsonb) AS character(5)) AS text)	12.50
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000000'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000000'::text AS jsonb) AS smallint) AS text)	13
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000000'::text AS jsonb) AS integer) AS text)	13
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000000'::text AS jsonb) AS bigint) AS text)	13
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000000'::text AS jsonb) AS real) AS text)	12.5
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000000'::text AS jsonb) AS double precision) AS text)	12.5
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000001'::text AS json) AS json) AS text)	12.50000000000000000000000000000000000000001
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000001'::text AS json) AS jsonb) AS text)	12.50000000000000000000000000000000000000001
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000001'::text AS json) AS text) AS text)	12.50000000000000000000000000000000000000001
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000001'::text AS json) AS character varying(5)) AS text)	12.50
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000001'::text AS json) AS character(5)) AS text)	12.50
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000001'::text AS jsonb) AS json) AS text)	12.50000000000000000000000000000000000000001
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000001'::text AS jsonb) AS jsonb) AS text)	12.50000000000000000000000000000000000000001
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000001'::text AS jsonb) AS text) AS text)	12.50000000000000000000000000000000000000001
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000001'::text AS jsonb) AS character varying(5)) AS text)	12.50
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000001'::text AS jsonb) AS character(5)) AS text)	12.50
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000001'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000001'::text AS jsonb) AS smallint) AS text)	13
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000001'::text AS jsonb) AS integer) AS text)	13
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000001'::text AS jsonb) AS bigint) AS text)	13
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000001'::text AS jsonb) AS real) AS text)	12.5
+SELECT CAST(CAST(CAST('12.50000000000000000000000000000000000000001'::text AS jsonb) AS double precision) AS text)	12.5
+SELECT CAST(CAST(CAST('99.49999999999999999999999999999999999999999'::text AS json) AS json) AS text)	99.49999999999999999999999999999999999999999
+SELECT CAST(CAST(CAST('99.49999999999999999999999999999999999999999'::text AS json) AS jsonb) AS text)	99.49999999999999999999999999999999999999999
+SELECT CAST(CAST(CAST('99.49999999999999999999999999999999999999999'::text AS json) AS text) AS text)	99.49999999999999999999999999999999999999999
+SELECT CAST(CAST(CAST('99.49999999999999999999999999999999999999999'::text AS json) AS character varying(5)) AS text)	99.49
+SELECT CAST(CAST(CAST('99.49999999999999999999999999999999999999999'::text AS json) AS character(5)) AS text)	99.49
+SELECT CAST(CAST(CAST('99.49999999999999999999999999999999999999999'::text AS jsonb) AS json) AS text)	99.49999999999999999999999999999999999999999
+SELECT CAST(CAST(CAST('99.49999999999999999999999999999999999999999'::text AS jsonb) AS jsonb) AS text)	99.49999999999999999999999999999999999999999
+SELECT CAST(CAST(CAST('99.49999999999999999999999999999999999999999'::text AS jsonb) AS text) AS text)	99.49999999999999999999999999999999999999999
+SELECT CAST(CAST(CAST('99.49999999999999999999999999999999999999999'::text AS jsonb) AS character varying(5)) AS text)	99.49
+SELECT CAST(CAST(CAST('99.49999999999999999999999999999999999999999'::text AS jsonb) AS character(5)) AS text)	99.49
+SELECT CAST(CAST(CAST('99.49999999999999999999999999999999999999999'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(CAST(CAST('99.49999999999999999999999999999999999999999'::text AS jsonb) AS smallint) AS text)	99
+SELECT CAST(CAST(CAST('99.49999999999999999999999999999999999999999'::text AS jsonb) AS integer) AS text)	99
+SELECT CAST(CAST(CAST('99.49999999999999999999999999999999999999999'::text AS jsonb) AS bigint) AS text)	99
+SELECT CAST(CAST(CAST('99.49999999999999999999999999999999999999999'::text AS jsonb) AS real) AS text)	99.5
+SELECT CAST(CAST(CAST('99.49999999999999999999999999999999999999999'::text AS jsonb) AS double precision) AS text)	99.5
+SELECT CAST(CAST(CAST('0.000000000000000000000000000000000000000000005'::text AS json) AS json) AS text)	0.000000000000000000000000000000000000000000005
+SELECT CAST(CAST(CAST('0.000000000000000000000000000000000000000000005'::text AS json) AS jsonb) AS text)	0.000000000000000000000000000000000000000000005
+SELECT CAST(CAST(CAST('0.000000000000000000000000000000000000000000005'::text AS json) AS text) AS text)	0.000000000000000000000000000000000000000000005
+SELECT CAST(CAST(CAST('0.000000000000000000000000000000000000000000005'::text AS json) AS character varying(5)) AS text)	0.000
+SELECT CAST(CAST(CAST('0.000000000000000000000000000000000000000000005'::text AS json) AS character(5)) AS text)	0.000
+SELECT CAST(CAST(CAST('0.000000000000000000000000000000000000000000005'::text AS jsonb) AS json) AS text)	0.000000000000000000000000000000000000000000005
+SELECT CAST(CAST(CAST('0.000000000000000000000000000000000000000000005'::text AS jsonb) AS jsonb) AS text)	0.000000000000000000000000000000000000000000005
+SELECT CAST(CAST(CAST('0.000000000000000000000000000000000000000000005'::text AS jsonb) AS text) AS text)	0.000000000000000000000000000000000000000000005
+SELECT CAST(CAST(CAST('0.000000000000000000000000000000000000000000005'::text AS jsonb) AS character varying(5)) AS text)	0.000
+SELECT CAST(CAST(CAST('0.000000000000000000000000000000000000000000005'::text AS jsonb) AS character(5)) AS text)	0.000
+SELECT CAST(CAST(CAST('0.000000000000000000000000000000000000000000005'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(CAST(CAST('0.000000000000000000000000000000000000000000005'::text AS jsonb) AS smallint) AS text)	0
+SELECT CAST(CAST(CAST('0.000000000000000000000000000000000000000000005'::text AS jsonb) AS integer) AS text)	0
+SELECT CAST(CAST(CAST('0.000000000000000000000000000000000000000000005'::text AS jsonb) AS bigint) AS text)	0
+SELECT CAST(CAST(CAST('0.000000000000000000000000000000000000000000005'::text AS jsonb) AS real) AS text)	6e-45
+SELECT CAST(CAST(CAST('0.000000000000000000000000000000000000000000005'::text AS jsonb) AS double precision) AS text)	5e-45
+SELECT CAST(CAST(CAST('3.4028236e38'::text AS json) AS json) AS text)	3.4028236e38
+SELECT CAST(CAST(CAST('3.4028236e38'::text AS json) AS jsonb) AS text)	340282360000000000000000000000000000000
+SELECT CAST(CAST(CAST('3.4028236e38'::text AS json) AS text) AS text)	3.4028236e38
+SELECT CAST(CAST(CAST('3.4028236e38'::text AS json) AS character varying(5)) AS text)	3.402
+SELECT CAST(CAST(CAST('3.4028236e38'::text AS json) AS character(5)) AS text)	3.402
+SELECT CAST(CAST(CAST('3.4028236e38'::text AS jsonb) AS json) AS text)	340282360000000000000000000000000000000
+SELECT CAST(CAST(CAST('3.4028236e38'::text AS jsonb) AS jsonb) AS text)	340282360000000000000000000000000000000
+SELECT CAST(CAST(CAST('3.4028236e38'::text AS jsonb) AS text) AS text)	340282360000000000000000000000000000000
+SELECT CAST(CAST(CAST('3.4028236e38'::text AS jsonb) AS character varying(5)) AS text)	34028
+SELECT CAST(CAST(CAST('3.4028236e38'::text AS jsonb) AS character(5)) AS text)	34028
+SELECT CAST(CAST(CAST('3.4028236e38'::text AS jsonb) AS boolean) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(CAST(CAST('3.4028236e38'::text AS jsonb) AS smallint) AS text)	ERROR 22003 smallint out of range
+SELECT CAST(CAST(CAST('3.4028236e38'::text AS jsonb) AS integer) AS text)	ERROR 22003 integer out of range
+SELECT CAST(CAST(CAST('3.4028236e38'::text AS jsonb) AS bigint) AS text)	ERROR 22003 bigint out of range
+SELECT CAST(CAST(CAST('3.4028236e38'::text AS jsonb) AS real) AS text)	ERROR 22003 "340282360000000000000000000000000000000" is out of range for type real
+SELECT CAST(CAST(CAST('3.4028236e38'::text AS jsonb) AS double precision) AS text)	3.4028236e+38
+SELECT CAST(CAST(NULL::jsonb AS integer) AS text)	\\N
+SELECT CAST(CAST(NULL::jsonb AS json) AS text)	\\N
+SELECT CAST(CAST(NULL::json AS jsonb) AS text)	\\N

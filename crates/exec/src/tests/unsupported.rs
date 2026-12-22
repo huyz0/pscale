@@ -2,7 +2,6 @@
 
 use super::ops::table;
 use crate::error::SqlState;
-use crate::expr::Expr;
 use crate::memory::MemoryBudget;
 use crate::ops::build;
 use crate::plan::PhysicalPlan;
@@ -11,20 +10,7 @@ use crate::types::{Field, SqlType};
 /// A plan the executor cannot run yet fails at build, before any row.
 #[test]
 fn unsupported_plans_fail_with_0a000_at_build() {
-    let t = table(vec![
-        Field::new("a", SqlType::INT4, false),
-        Field::new("f", SqlType::of(crate::types::TypeKind::Jsonb), true),
-    ]);
     let b = MemoryBudget::new(1 << 20);
-    let scan = PhysicalPlan::SeqScan {
-        table: t.clone(),
-        projection: vec![0],
-        filter: None,
-    };
-    assert_eq!(
-        build(&scan, &b).err().map(|e| e.state),
-        Some(SqlState::FeatureNotSupported)
-    );
     let t2 = table(vec![Field::new("a", SqlType::INT4, false)]);
     let ok = PhysicalPlan::SeqScan {
         table: t2.clone(),
@@ -59,29 +45,4 @@ fn unsupported_plans_fail_with_0a000_at_build() {
             e.message
         );
     }
-    // A type the executor does not run, inside an expression whose result
-    // it does: `WHERE NULL::real IS NULL`.
-    let inner = PhysicalPlan::Filter {
-        input: Box::new(ok.clone()),
-        predicate: Expr::null(SqlType::of(crate::types::TypeKind::Jsonb))
-            .unary(crate::expr::UnaryOp::IsNull),
-    };
-    assert_eq!(
-        build(&inner, &b).err().map(|e| e.state),
-        Some(SqlState::FeatureNotSupported)
-    );
-    let cast = PhysicalPlan::Project {
-        input: Box::new(ok),
-        exprs: vec![(
-            Expr::Cast {
-                arg: Box::new(Expr::col(0)),
-                to: SqlType::of(crate::types::TypeKind::Jsonb),
-            },
-            "x".into(),
-        )],
-    };
-    assert_eq!(
-        build(&cast, &b).err().map(|e| e.state),
-        Some(SqlState::FeatureNotSupported)
-    );
 }

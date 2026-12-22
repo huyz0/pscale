@@ -14,7 +14,7 @@ use crate::error::{ExecError, Result, SqlState};
 use crate::expr::BinaryOp;
 use crate::func::kernel::LONGEST;
 use crate::types::array::{self, ArrayRef};
-use crate::types::{Datum, Numeric, TypeKind, bpchar_trim, float8_cmp};
+use crate::types::{Datum, Numeric, TypeKind, bpchar_trim, float8_cmp, jsonb};
 
 /// `22003` with the message `int2pl` and friends raise.
 pub fn int_out_of_range(kind: TypeKind) -> ExecError {
@@ -165,6 +165,7 @@ pub fn cmp(a: &Datum, b: &Datum) -> Ordering {
         (Datum::Uuid(x), Datum::Uuid(y)) => x.cmp(y),
         (Datum::Bytea(x), Datum::Bytea(y)) => x.cmp(y),
         (Datum::Array(x), Datum::Array(y)) => array::compare(x, y),
+        (Datum::Jsonb(x), Datum::Jsonb(y)) => jsonb::compare(x, y),
         (Datum::Bpchar(x), Datum::Bpchar(y)) => {
             bpchar_trim(x.as_bytes()).cmp(bpchar_trim(y.as_bytes()))
         }
@@ -271,7 +272,8 @@ pub fn output(d: &Datum, style: &Style, out: &mut String) {
         Datum::Float4(x) => text::format_float4(*x, style.float_digits, out),
         Datum::Float8(x) => text::format_float8(*x, style.float_digits, out),
         Datum::Numeric(x) => write!(out, "{x}").unwrap_or(()),
-        Datum::Text(s) | Datum::Bpchar(s) => out.push_str(s),
+        Datum::Text(s) | Datum::Bpchar(s) | Datum::Json(s) => out.push_str(s),
+        Datum::Jsonb(b) => super::json::output(b, LONGEST, out),
         Datum::Bytea(b) => bytes::format_bytea(b, style.bytea, out),
         Datum::Uuid(u) => bytes::format_uuid(*u, out),
         Datum::Oid(x) => write!(out, "{x}").unwrap_or(()),

@@ -1,0 +1,4990 @@
+> 0 CREATE TABLE testjsonb (
+done CREATE TABLE
+ready I
+> 1 COPY testjsonb FROM :'filename'
+done INSERT 0 1012
+ready I
+> 2 SELECT '""'::jsonb
+columns jsonb:3802:-1:-1:0
+row ""
+done SELECT 1
+ready I
+> 3 SELECT $$''$$::jsonb
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D Token "'" is invalid. | W JSON data, line 1: '... | P 8
+ready I
+> 4 SELECT '"abc"'::jsonb
+columns jsonb:3802:-1:-1:0
+row "abc"
+done SELECT 1
+ready I
+> 5 SELECT '"abc'::jsonb
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D Token ""abc" is invalid. | W JSON data, line 1: "abc | P 8
+ready I
+> 6 SELECT '"abc
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D Character with value 0x0a must be escaped. | W JSON data, line 1: "abc | P 8
+ready I
+> 7 SELECT '"\n\"\\"'::jsonb
+columns jsonb:3802:-1:-1:0
+row "\n\"\\"
+done SELECT 1
+ready I
+> 8 SELECT '"\v"'::jsonb
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D Escape sequence "\v" is invalid. | W JSON data, line 1: "\v... | P 8
+ready I
+> 9 SELECT '1'::jsonb
+columns jsonb:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 10 SELECT '0'::jsonb
+columns jsonb:3802:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 11 SELECT '01'::jsonb
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D Token "01" is invalid. | W JSON data, line 1: 01 | P 8
+ready I
+> 12 SELECT '0.1'::jsonb
+columns jsonb:3802:-1:-1:0
+row 0.1
+done SELECT 1
+ready I
+> 13 SELECT '9223372036854775808'::jsonb
+columns jsonb:3802:-1:-1:0
+row 9223372036854775808
+done SELECT 1
+ready I
+> 14 SELECT '1e100'::jsonb
+columns jsonb:3802:-1:-1:0
+row 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+done SELECT 1
+ready I
+> 15 SELECT '1.3e100'::jsonb
+columns jsonb:3802:-1:-1:0
+row 13000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+done SELECT 1
+ready I
+> 16 SELECT '1f2'::jsonb
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D Token "1f2" is invalid. | W JSON data, line 1: 1f2 | P 8
+ready I
+> 17 SELECT '0.x1'::jsonb
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D Token "0.x1" is invalid. | W JSON data, line 1: 0.x1 | P 8
+ready I
+> 18 SELECT '1.3ex100'::jsonb
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D Token "1.3ex100" is invalid. | W JSON data, line 1: 1.3ex100 | P 8
+ready I
+> 19 SELECT '[]'::jsonb
+columns jsonb:3802:-1:-1:0
+row []
+done SELECT 1
+ready I
+> 20 SELECT '[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]'::jsonb
+columns jsonb:3802:-1:-1:0
+row [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+done SELECT 1
+ready I
+> 21 SELECT '[1,2]'::jsonb
+columns jsonb:3802:-1:-1:0
+row [1, 2]
+done SELECT 1
+ready I
+> 22 SELECT '[1,2,]'::jsonb
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D Expected JSON value, but found "]". | W JSON data, line 1: [1,2,] | P 8
+ready I
+> 23 SELECT '[1,2'::jsonb
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D The input string ended unexpectedly. | W JSON data, line 1: [1,2 | P 8
+ready I
+> 24 SELECT '[1,[2]'::jsonb
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D The input string ended unexpectedly. | W JSON data, line 1: [1,[2] | P 8
+ready I
+> 25 SELECT '{}'::jsonb
+columns jsonb:3802:-1:-1:0
+row {}
+done SELECT 1
+ready I
+> 26 SELECT '{"abc"}'::jsonb
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D Expected ":", but found "}". | W JSON data, line 1: {"abc"} | P 8
+ready I
+> 27 SELECT '{"abc":1}'::jsonb
+columns jsonb:3802:-1:-1:0
+row {"abc": 1}
+done SELECT 1
+ready I
+> 28 SELECT '{1:"abc"}'::jsonb
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D Expected string or "}", but found "1". | W JSON data, line 1: {1... | P 8
+ready I
+> 29 SELECT '{"abc",1}'::jsonb
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D Expected ":", but found ",". | W JSON data, line 1: {"abc",... | P 8
+ready I
+> 30 SELECT '{"abc"=1}'::jsonb
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D Token "=" is invalid. | W JSON data, line 1: {"abc"=... | P 8
+ready I
+> 31 SELECT '{"abc"::1}'::jsonb
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D Expected JSON value, but found ":". | W JSON data, line 1: {"abc"::... | P 8
+ready I
+> 32 SELECT '{"abc":1,"def":2,"ghi":[3,4],"hij":{"klm":5,"nop":[6]}}'::jsonb
+columns jsonb:3802:-1:-1:0
+row {"abc": 1, "def": 2, "ghi": [3, 4], "hij": {"klm": 5, "nop": [6]}}
+done SELECT 1
+ready I
+> 33 SELECT '{"abc":1:2}'::jsonb
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D Expected "," or "}", but found ":". | W JSON data, line 1: {"abc":1:... | P 8
+ready I
+> 34 SELECT '{"abc":1,3}'::jsonb
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D Expected string, but found "3". | W JSON data, line 1: {"abc":1,3... | P 8
+ready I
+> 35 SET max_stack_depth = '100kB'
+done SET
+ready I
+> 36 SELECT repeat('[', 10000)::jsonb
+error | S ERROR | C 54001 | M stack depth limit exceeded | H Increase the configuration parameter "max_stack_depth" (currently 100kB), after ensuring the platform's stack depth limit is adequate.
+ready I
+> 37 SELECT repeat('{"a":', 10000)::jsonb
+error | S ERROR | C 54001 | M stack depth limit exceeded | H Increase the configuration parameter "max_stack_depth" (currently 100kB), after ensuring the platform's stack depth limit is adequate.
+ready I
+> 38 RESET max_stack_depth
+done RESET
+ready I
+> 39 SELECT 'true'::jsonb
+columns jsonb:3802:-1:-1:0
+row true
+done SELECT 1
+ready I
+> 40 SELECT 'false'::jsonb
+columns jsonb:3802:-1:-1:0
+row false
+done SELECT 1
+ready I
+> 41 SELECT 'null'::jsonb
+columns jsonb:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 42 SELECT ' true '::jsonb
+columns jsonb:3802:-1:-1:0
+row true
+done SELECT 1
+ready I
+> 43 SELECT 'true false'::jsonb
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D Expected end of input, but found "false". | W JSON data, line 1: true false | P 8
+ready I
+> 44 SELECT 'true, false'::jsonb
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D Expected end of input, but found ",". | W JSON data, line 1: true,... | P 8
+ready I
+> 45 SELECT 'truf'::jsonb
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D Token "truf" is invalid. | W JSON data, line 1: truf | P 8
+ready I
+> 46 SELECT 'trues'::jsonb
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D Token "trues" is invalid. | W JSON data, line 1: trues | P 8
+ready I
+> 47 SELECT ''::jsonb
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D The input string ended unexpectedly. | W JSON data, line 1:  | P 8
+ready I
+> 48 SELECT '    '::jsonb
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D The input string ended unexpectedly. | W JSON data, line 1:      | P 8
+ready I
+> 49 SELECT '{
+columns jsonb:3802:-1:-1:0
+row {"one": 1, "two": "two", "three": true}
+done SELECT 1
+ready I
+> 50 SELECT '{
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D Expected JSON value, but found ",". | W JSON data, line 3: 		"two":,... | P 8
+ready I
+> 51 SELECT '{
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D Expected JSON value, but found "}". | W JSON data, line 4: ...yveryveryveryveryveryveryveryverylongfieldname":} | P 8
+ready I
+> 52 select pg_input_is_valid('{"a":true}', 'jsonb')
+columns pg_input_is_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 53 select pg_input_is_valid('{"a":true', 'jsonb')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 54 select * from pg_input_error_info('{"a":true', 'jsonb')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row invalid input syntax for type json | The input string ended unexpectedly. | null | 22P02
+done SELECT 1
+ready I
+> 55 select * from pg_input_error_info('{"a":1e1000000}', 'jsonb')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row value overflows numeric format | null | null | 22003
+done SELECT 1
+ready I
+> 56 SELECT array_to_json(ARRAY [jsonb '{"a":1}', jsonb '{"b":[2,3]}'])
+columns array_to_json:114:-1:-1:0
+row [{"a": 1},{"b": [2, 3]}]
+done SELECT 1
+ready I
+> 57 CREATE TEMP TABLE rows AS
+done SELECT 3
+ready I
+> 58 analyze rows
+done ANALYZE
+ready I
+> 59 select attname, to_jsonb(histogram_bounds) histogram_bounds
+columns attname:19:64:-1:0 histogram_bounds:3802:-1:-1:0
+row x | [1, 2, 3]
+row y | ["txt1", "txt2", "txt3"]
+done SELECT 2
+ready I
+> 60 select to_jsonb(timestamp '2014-05-28 12:22:35.614298')
+columns to_jsonb:3802:-1:-1:0
+row "2014-05-28T12:22:35.614298"
+done SELECT 1
+ready I
+> 61 BEGIN
+done BEGIN
+ready T
+> 62 SET LOCAL TIME ZONE 10.5
+done SET
+parameter TimeZone=<+10:30>-10:30
+ready T
+> 63 select to_jsonb(timestamptz '2014-05-28 12:22:35.614298-04')
+columns to_jsonb:3802:-1:-1:0
+row "2014-05-29T02:52:35.614298+10:30"
+done SELECT 1
+ready T
+> 64 SET LOCAL TIME ZONE -8
+done SET
+parameter TimeZone=<-08>+08
+ready T
+> 65 select to_jsonb(timestamptz '2014-05-28 12:22:35.614298-04')
+columns to_jsonb:3802:-1:-1:0
+row "2014-05-28T08:22:35.614298-08:00"
+done SELECT 1
+ready T
+> 66 COMMIT
+done COMMIT
+parameter TimeZone=UTC
+ready I
+> 67 select to_jsonb(date '2014-05-28')
+columns to_jsonb:3802:-1:-1:0
+row "2014-05-28"
+done SELECT 1
+ready I
+> 68 select to_jsonb(date 'Infinity')
+columns to_jsonb:3802:-1:-1:0
+row "infinity"
+done SELECT 1
+ready I
+> 69 select to_jsonb(date '-Infinity')
+columns to_jsonb:3802:-1:-1:0
+row "-infinity"
+done SELECT 1
+ready I
+> 70 select to_jsonb(timestamp 'Infinity')
+columns to_jsonb:3802:-1:-1:0
+row "infinity"
+done SELECT 1
+ready I
+> 71 select to_jsonb(timestamp '-Infinity')
+columns to_jsonb:3802:-1:-1:0
+row "-infinity"
+done SELECT 1
+ready I
+> 72 select to_jsonb(timestamptz 'Infinity')
+columns to_jsonb:3802:-1:-1:0
+row "infinity"
+done SELECT 1
+ready I
+> 73 select to_jsonb(timestamptz '-Infinity')
+columns to_jsonb:3802:-1:-1:0
+row "-infinity"
+done SELECT 1
+ready I
+> 74 SELECT jsonb_agg(q)
+columns jsonb_agg:3802:-1:-1:0
+row [{"b": "a1", "c": 4, "z": [{"f1": 1, "f2": [1, 2, 3]}, {"f1": 4, "f2": [4, 5, 6]}]}, {"b": "a1", "c": 5, "z": [{"f1": 1, "f2": [1, 2, 3]}, {"f1": 5, "f2": [4, 5, 6]}]}, {"b": "a2", "c": 4, "z": [{"f1": 2, "f2": [1, 2, 3]}, {"f1": 4, "f2": [4, 5, 6]}]}, {"b": "a2", "c": 5, "z": [{"f1": 2, "f2": [1, 2, 3]}, {"f1": 5, "f2": [4, 5, 6]}]}]
+done SELECT 1
+ready I
+> 75 SELECT jsonb_agg(q ORDER BY x, y)
+columns jsonb_agg:3802:-1:-1:0
+row [{"x": 1, "y": "txt1"}, {"x": 2, "y": "txt2"}, {"x": 3, "y": "txt3"}]
+done SELECT 1
+ready I
+> 76 UPDATE rows SET x = NULL WHERE x = 1
+done UPDATE 1
+ready I
+> 77 SELECT jsonb_agg(q ORDER BY x NULLS FIRST, y)
+columns jsonb_agg:3802:-1:-1:0
+row [{"x": null, "y": "txt1"}, {"x": 2, "y": "txt2"}, {"x": 3, "y": "txt3"}]
+done SELECT 1
+ready I
+> 78 CREATE TEMP TABLE test_jsonb (
+done CREATE TABLE
+ready I
+> 79 INSERT INTO test_jsonb VALUES
+done INSERT 0 3
+ready I
+> 80 SELECT test_json -> 'x' FROM test_jsonb WHERE json_type = 'scalar'
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 81 SELECT test_json -> 'x' FROM test_jsonb WHERE json_type = 'array'
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 82 SELECT test_json -> 'x' FROM test_jsonb WHERE json_type = 'object'
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 83 SELECT test_json -> 'field2' FROM test_jsonb WHERE json_type = 'object'
+columns ?column?:3802:-1:-1:0
+row "val2"
+done SELECT 1
+ready I
+> 84 SELECT test_json ->> 'field2' FROM test_jsonb WHERE json_type = 'scalar'
+columns ?column?:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 85 SELECT test_json ->> 'field2' FROM test_jsonb WHERE json_type = 'array'
+columns ?column?:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 86 SELECT test_json ->> 'field2' FROM test_jsonb WHERE json_type = 'object'
+columns ?column?:25:-1:-1:0
+row val2
+done SELECT 1
+ready I
+> 87 SELECT test_json -> 2 FROM test_jsonb WHERE json_type = 'scalar'
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 88 SELECT test_json -> 2 FROM test_jsonb WHERE json_type = 'array'
+columns ?column?:3802:-1:-1:0
+row "two"
+done SELECT 1
+ready I
+> 89 SELECT test_json -> 9 FROM test_jsonb WHERE json_type = 'array'
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 90 SELECT test_json -> 2 FROM test_jsonb WHERE json_type = 'object'
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 91 SELECT test_json ->> 6 FROM test_jsonb WHERE json_type = 'array'
+columns ?column?:25:-1:-1:0
+row [1, 2, 3]
+done SELECT 1
+ready I
+> 92 SELECT test_json ->> 7 FROM test_jsonb WHERE json_type = 'array'
+columns ?column?:25:-1:-1:0
+row {"f1": 9}
+done SELECT 1
+ready I
+> 93 SELECT test_json ->> 'field4' FROM test_jsonb WHERE json_type = 'object'
+columns ?column?:25:-1:-1:0
+row 4
+done SELECT 1
+ready I
+> 94 SELECT test_json ->> 'field5' FROM test_jsonb WHERE json_type = 'object'
+columns ?column?:25:-1:-1:0
+row [1, 2, 3]
+done SELECT 1
+ready I
+> 95 SELECT test_json ->> 'field6' FROM test_jsonb WHERE json_type = 'object'
+columns ?column?:25:-1:-1:0
+row {"f1": 9}
+done SELECT 1
+ready I
+> 96 SELECT test_json ->> 2 FROM test_jsonb WHERE json_type = 'scalar'
+columns ?column?:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 97 SELECT test_json ->> 2 FROM test_jsonb WHERE json_type = 'array'
+columns ?column?:25:-1:-1:0
+row two
+done SELECT 1
+ready I
+> 98 SELECT test_json ->> 2 FROM test_jsonb WHERE json_type = 'object'
+columns ?column?:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 99 SELECT jsonb_object_keys(test_json) FROM test_jsonb WHERE json_type = 'scalar'
+columns jsonb_object_keys:25:-1:-1:0
+error | S ERROR | C 22023 | M cannot call jsonb_object_keys on a scalar
+ready I
+> 100 SELECT jsonb_object_keys(test_json) FROM test_jsonb WHERE json_type = 'array'
+columns jsonb_object_keys:25:-1:-1:0
+error | S ERROR | C 22023 | M cannot call jsonb_object_keys on an array
+ready I
+> 101 SELECT jsonb_object_keys(test_json) FROM test_jsonb WHERE json_type = 'object'
+columns jsonb_object_keys:25:-1:-1:0
+row field1
+row field2
+row field3
+row field4
+row field5
+row field6
+done SELECT 6
+ready I
+> 102 SELECT (test_json->'field3') IS NULL AS expect_false FROM test_jsonb WHERE json_type = 'object'
+columns expect_false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 103 SELECT (test_json->>'field3') IS NULL AS expect_true FROM test_jsonb WHERE json_type = 'object'
+columns expect_true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 104 SELECT (test_json->3) IS NULL AS expect_false FROM test_jsonb WHERE json_type = 'array'
+columns expect_false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 105 SELECT (test_json->>3) IS NULL AS expect_true FROM test_jsonb WHERE json_type = 'array'
+columns expect_true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 106 select '{"a": [{"b": "c"}, {"b": "cc"}]}'::jsonb -> null::text
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 107 select '{"a": [{"b": "c"}, {"b": "cc"}]}'::jsonb -> null::int
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 108 select '{"a": [{"b": "c"}, {"b": "cc"}]}'::jsonb -> 1
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 109 select '{"a": [{"b": "c"}, {"b": "cc"}]}'::jsonb -> 'z'
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 110 select '{"a": [{"b": "c"}, {"b": "cc"}]}'::jsonb -> ''
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 111 select '[{"b": "c"}, {"b": "cc"}]'::jsonb -> 1
+columns ?column?:3802:-1:-1:0
+row {"b": "cc"}
+done SELECT 1
+ready I
+> 112 select '[{"b": "c"}, {"b": "cc"}]'::jsonb -> 3
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 113 select '[{"b": "c"}, {"b": "cc"}]'::jsonb -> 'z'
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 114 select '{"a": "c", "b": null}'::jsonb -> 'b'
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 115 select '"foo"'::jsonb -> 1
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 116 select '"foo"'::jsonb -> 'z'
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 117 select '{"a": [{"b": "c"}, {"b": "cc"}]}'::jsonb ->> null::text
+columns ?column?:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 118 select '{"a": [{"b": "c"}, {"b": "cc"}]}'::jsonb ->> null::int
+columns ?column?:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 119 select '{"a": [{"b": "c"}, {"b": "cc"}]}'::jsonb ->> 1
+columns ?column?:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 120 select '{"a": [{"b": "c"}, {"b": "cc"}]}'::jsonb ->> 'z'
+columns ?column?:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 121 select '{"a": [{"b": "c"}, {"b": "cc"}]}'::jsonb ->> ''
+columns ?column?:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 122 select '[{"b": "c"}, {"b": "cc"}]'::jsonb ->> 1
+columns ?column?:25:-1:-1:0
+row {"b": "cc"}
+done SELECT 1
+ready I
+> 123 select '[{"b": "c"}, {"b": "cc"}]'::jsonb ->> 3
+columns ?column?:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 124 select '[{"b": "c"}, {"b": "cc"}]'::jsonb ->> 'z'
+columns ?column?:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 125 select '{"a": "c", "b": null}'::jsonb ->> 'b'
+columns ?column?:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 126 select '"foo"'::jsonb ->> 1
+columns ?column?:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 127 select '"foo"'::jsonb ->> 'z'
+columns ?column?:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 128 SELECT '{"x":"y"}'::jsonb = '{"x":"y"}'::jsonb
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 129 SELECT '{"x":"y"}'::jsonb = '{"x":"z"}'::jsonb
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 130 SELECT '{"x":"y"}'::jsonb <> '{"x":"y"}'::jsonb
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 131 SELECT '{"x":"y"}'::jsonb <> '{"x":"z"}'::jsonb
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 132 SELECT jsonb_contains('{"a":"b", "b":1, "c":null}', '{"a":"b"}')
+columns jsonb_contains:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 133 SELECT jsonb_contains('{"a":"b", "b":1, "c":null}', '{"a":"b", "c":null}')
+columns jsonb_contains:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 134 SELECT jsonb_contains('{"a":"b", "b":1, "c":null}', '{"a":"b", "g":null}')
+columns jsonb_contains:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 135 SELECT jsonb_contains('{"a":"b", "b":1, "c":null}', '{"g":null}')
+columns jsonb_contains:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 136 SELECT jsonb_contains('{"a":"b", "b":1, "c":null}', '{"a":"c"}')
+columns jsonb_contains:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 137 SELECT jsonb_contains('{"a":"b", "b":1, "c":null}', '{"a":"b"}')
+columns jsonb_contains:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 138 SELECT jsonb_contains('{"a":"b", "b":1, "c":null}', '{"a":"b", "c":"q"}')
+columns jsonb_contains:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 139 SELECT '{"a":"b", "b":1, "c":null}'::jsonb @> '{"a":"b"}'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 140 SELECT '{"a":"b", "b":1, "c":null}'::jsonb @> '{"a":"b", "c":null}'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 141 SELECT '{"a":"b", "b":1, "c":null}'::jsonb @> '{"a":"b", "g":null}'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 142 SELECT '{"a":"b", "b":1, "c":null}'::jsonb @> '{"g":null}'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 143 SELECT '{"a":"b", "b":1, "c":null}'::jsonb @> '{"a":"c"}'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 144 SELECT '{"a":"b", "b":1, "c":null}'::jsonb @> '{"a":"b"}'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 145 SELECT '{"a":"b", "b":1, "c":null}'::jsonb @> '{"a":"b", "c":"q"}'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 146 SELECT '[1,2]'::jsonb @> '[1,2,2]'::jsonb
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 147 SELECT '[1,1,2]'::jsonb @> '[1,2,2]'::jsonb
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 148 SELECT '[[1,2]]'::jsonb @> '[[1,2,2]]'::jsonb
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 149 SELECT '[1,2,2]'::jsonb <@ '[1,2]'::jsonb
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 150 SELECT '[1,2,2]'::jsonb <@ '[1,1,2]'::jsonb
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 151 SELECT '[[1,2,2]]'::jsonb <@ '[[1,2]]'::jsonb
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 152 SELECT jsonb_contained('{"a":"b"}', '{"a":"b", "b":1, "c":null}')
+columns jsonb_contained:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 153 SELECT jsonb_contained('{"a":"b", "c":null}', '{"a":"b", "b":1, "c":null}')
+columns jsonb_contained:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 154 SELECT jsonb_contained('{"a":"b", "g":null}', '{"a":"b", "b":1, "c":null}')
+columns jsonb_contained:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 155 SELECT jsonb_contained('{"g":null}', '{"a":"b", "b":1, "c":null}')
+columns jsonb_contained:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 156 SELECT jsonb_contained('{"a":"c"}', '{"a":"b", "b":1, "c":null}')
+columns jsonb_contained:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 157 SELECT jsonb_contained('{"a":"b"}', '{"a":"b", "b":1, "c":null}')
+columns jsonb_contained:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 158 SELECT jsonb_contained('{"a":"b", "c":"q"}', '{"a":"b", "b":1, "c":null}')
+columns jsonb_contained:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 159 SELECT '{"a":"b"}'::jsonb <@ '{"a":"b", "b":1, "c":null}'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 160 SELECT '{"a":"b", "c":null}'::jsonb <@ '{"a":"b", "b":1, "c":null}'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 161 SELECT '{"a":"b", "g":null}'::jsonb <@ '{"a":"b", "b":1, "c":null}'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 162 SELECT '{"g":null}'::jsonb <@ '{"a":"b", "b":1, "c":null}'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 163 SELECT '{"a":"c"}'::jsonb <@ '{"a":"b", "b":1, "c":null}'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 164 SELECT '{"a":"b"}'::jsonb <@ '{"a":"b", "b":1, "c":null}'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 165 SELECT '{"a":"b", "c":"q"}'::jsonb <@ '{"a":"b", "b":1, "c":null}'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 166 SELECT '[5]'::jsonb @> '[5]'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 167 SELECT '5'::jsonb @> '5'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 168 SELECT '[5]'::jsonb @> '5'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 169 SELECT '5'::jsonb @> '[5]'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 170 SELECT '["9", ["7", "3"], 1]'::jsonb @> '["9", ["7", "3"], 1]'::jsonb
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 171 SELECT '["9", ["7", "3"], ["1"]]'::jsonb @> '["9", ["7", "3"], ["1"]]'::jsonb
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 172 SELECT '{ "name": "Bob", "tags": [ "enim", "qui"]}'::jsonb @> '{"tags":["qu"]}'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 173 SELECT jsonb_array_length('[1,2,3,{"f1":1,"f2":[5,6]},4]')
+columns jsonb_array_length:23:4:-1:0
+row 5
+done SELECT 1
+ready I
+> 174 SELECT jsonb_array_length('[]')
+columns jsonb_array_length:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 175 SELECT jsonb_array_length('{"f1":1,"f2":[5,6]}')
+error | S ERROR | C 22023 | M cannot get array length of a non-array
+ready I
+> 176 SELECT jsonb_array_length('4')
+error | S ERROR | C 22023 | M cannot get array length of a scalar
+ready I
+> 177 SELECT jsonb_each('{"f1":[1,2,3],"f2":{"f3":1},"f4":null}')
+columns jsonb_each:2249:-1:-1:0
+row (f1,"[1, 2, 3]")
+row (f2,"{""f3"": 1}")
+row (f4,null)
+done SELECT 3
+ready I
+> 178 SELECT jsonb_each('{"a":{"b":"c","c":"b","1":"first"},"b":[1,2],"c":"cc","1":"first","n":null}'::jsonb) AS q
+columns q:2249:-1:-1:0
+row (1,"""first""")
+row (a,"{""1"": ""first"", ""b"": ""c"", ""c"": ""b""}")
+row (b,"[1, 2]")
+row (c,"""cc""")
+row (n,null)
+done SELECT 5
+ready I
+> 179 SELECT * FROM jsonb_each('{"f1":[1,2,3],"f2":{"f3":1},"f4":null,"f5":99,"f6":"stringy"}') q
+columns key:25:-1:-1:0 value:3802:-1:-1:0
+row f1 | [1, 2, 3]
+row f2 | {"f3": 1}
+row f4 | null
+row f5 | 99
+row f6 | "stringy"
+done SELECT 5
+ready I
+> 180 SELECT * FROM jsonb_each('{"a":{"b":"c","c":"b","1":"first"},"b":[1,2],"c":"cc","1":"first","n":null}'::jsonb) AS q
+columns key:25:-1:-1:0 value:3802:-1:-1:0
+row 1 | "first"
+row a | {"1": "first", "b": "c", "c": "b"}
+row b | [1, 2]
+row c | "cc"
+row n | null
+done SELECT 5
+ready I
+> 181 SELECT jsonb_each_text('{"f1":[1,2,3],"f2":{"f3":1},"f4":null,"f5":"null"}')
+columns jsonb_each_text:2249:-1:-1:0
+row (f1,"[1, 2, 3]")
+row (f2,"{""f3"": 1}")
+row (f4,)
+row (f5,null)
+done SELECT 4
+ready I
+> 182 SELECT jsonb_each_text('{"a":{"b":"c","c":"b","1":"first"},"b":[1,2],"c":"cc","1":"first","n":null}'::jsonb) AS q
+columns q:2249:-1:-1:0
+row (1,first)
+row (a,"{""1"": ""first"", ""b"": ""c"", ""c"": ""b""}")
+row (b,"[1, 2]")
+row (c,cc)
+row (n,)
+done SELECT 5
+ready I
+> 183 SELECT * FROM jsonb_each_text('{"f1":[1,2,3],"f2":{"f3":1},"f4":null,"f5":99,"f6":"stringy"}') q
+columns key:25:-1:-1:0 value:25:-1:-1:0
+row f1 | [1, 2, 3]
+row f2 | {"f3": 1}
+row f4 | null
+row f5 | 99
+row f6 | stringy
+done SELECT 5
+ready I
+> 184 SELECT * FROM jsonb_each_text('{"a":{"b":"c","c":"b","1":"first"},"b":[1,2],"c":"cc","1":"first","n":null}'::jsonb) AS q
+columns key:25:-1:-1:0 value:25:-1:-1:0
+row 1 | first
+row a | {"1": "first", "b": "c", "c": "b"}
+row b | [1, 2]
+row c | cc
+row n | null
+done SELECT 5
+ready I
+> 185 SELECT jsonb_exists('{"a":null, "b":"qq"}', 'a')
+columns jsonb_exists:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 186 SELECT jsonb_exists('{"a":null, "b":"qq"}', 'b')
+columns jsonb_exists:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 187 SELECT jsonb_exists('{"a":null, "b":"qq"}', 'c')
+columns jsonb_exists:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 188 SELECT jsonb_exists('{"a":"null", "b":"qq"}', 'a')
+columns jsonb_exists:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 189 SELECT jsonb '{"a":null, "b":"qq"}' ? 'a'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 190 SELECT jsonb '{"a":null, "b":"qq"}' ? 'b'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 191 SELECT jsonb '{"a":null, "b":"qq"}' ? 'c'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 192 SELECT jsonb '{"a":"null", "b":"qq"}' ? 'a'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 193 SELECT count(*) from testjsonb  WHERE j->'array' ? 'bar'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 194 SELECT count(*) from testjsonb  WHERE j->'array' ? '5'::text
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 195 SELECT count(*) from testjsonb  WHERE j->'array' @> '5'::jsonb
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 196 SELECT jsonb_exists_any('{"a":null, "b":"qq"}', ARRAY['a','b'])
+columns jsonb_exists_any:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 197 SELECT jsonb_exists_any('{"a":null, "b":"qq"}', ARRAY['b','a'])
+columns jsonb_exists_any:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 198 SELECT jsonb_exists_any('{"a":null, "b":"qq"}', ARRAY['c','a'])
+columns jsonb_exists_any:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 199 SELECT jsonb_exists_any('{"a":null, "b":"qq"}', ARRAY['c','d'])
+columns jsonb_exists_any:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 200 SELECT jsonb_exists_any('{"a":null, "b":"qq"}', '{}'::text[])
+columns jsonb_exists_any:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 201 SELECT jsonb '{"a":null, "b":"qq"}' ?| ARRAY['a','b']
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 202 SELECT jsonb '{"a":null, "b":"qq"}' ?| ARRAY['b','a']
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 203 SELECT jsonb '{"a":null, "b":"qq"}' ?| ARRAY['c','a']
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 204 SELECT jsonb '{"a":null, "b":"qq"}' ?| ARRAY['c','d']
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 205 SELECT jsonb '{"a":null, "b":"qq"}' ?| '{}'::text[]
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 206 SELECT jsonb_exists_all('{"a":null, "b":"qq"}', ARRAY['a','b'])
+columns jsonb_exists_all:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 207 SELECT jsonb_exists_all('{"a":null, "b":"qq"}', ARRAY['b','a'])
+columns jsonb_exists_all:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 208 SELECT jsonb_exists_all('{"a":null, "b":"qq"}', ARRAY['c','a'])
+columns jsonb_exists_all:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 209 SELECT jsonb_exists_all('{"a":null, "b":"qq"}', ARRAY['c','d'])
+columns jsonb_exists_all:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 210 SELECT jsonb_exists_all('{"a":null, "b":"qq"}', '{}'::text[])
+columns jsonb_exists_all:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 211 SELECT jsonb '{"a":null, "b":"qq"}' ?& ARRAY['a','b']
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 212 SELECT jsonb '{"a":null, "b":"qq"}' ?& ARRAY['b','a']
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 213 SELECT jsonb '{"a":null, "b":"qq"}' ?& ARRAY['c','a']
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 214 SELECT jsonb '{"a":null, "b":"qq"}' ?& ARRAY['c','d']
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 215 SELECT jsonb '{"a":null, "b":"qq"}' ?& ARRAY['a','a', 'b', 'b', 'b']
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 216 SELECT jsonb '{"a":null, "b":"qq"}' ?& '{}'::text[]
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 217 SELECT jsonb_typeof('{}') AS object
+columns object:25:-1:-1:0
+row object
+done SELECT 1
+ready I
+> 218 SELECT jsonb_typeof('{"c":3,"p":"o"}') AS object
+columns object:25:-1:-1:0
+row object
+done SELECT 1
+ready I
+> 219 SELECT jsonb_typeof('[]') AS array
+columns array:25:-1:-1:0
+row array
+done SELECT 1
+ready I
+> 220 SELECT jsonb_typeof('["a", 1]') AS array
+columns array:25:-1:-1:0
+row array
+done SELECT 1
+ready I
+> 221 SELECT jsonb_typeof('null') AS "null"
+columns null:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 222 SELECT jsonb_typeof('1') AS number
+columns number:25:-1:-1:0
+row number
+done SELECT 1
+ready I
+> 223 SELECT jsonb_typeof('-1') AS number
+columns number:25:-1:-1:0
+row number
+done SELECT 1
+ready I
+> 224 SELECT jsonb_typeof('1.0') AS number
+columns number:25:-1:-1:0
+row number
+done SELECT 1
+ready I
+> 225 SELECT jsonb_typeof('1e2') AS number
+columns number:25:-1:-1:0
+row number
+done SELECT 1
+ready I
+> 226 SELECT jsonb_typeof('-1.0') AS number
+columns number:25:-1:-1:0
+row number
+done SELECT 1
+ready I
+> 227 SELECT jsonb_typeof('true') AS boolean
+columns boolean:25:-1:-1:0
+row boolean
+done SELECT 1
+ready I
+> 228 SELECT jsonb_typeof('false') AS boolean
+columns boolean:25:-1:-1:0
+row boolean
+done SELECT 1
+ready I
+> 229 SELECT jsonb_typeof('"hello"') AS string
+columns string:25:-1:-1:0
+row string
+done SELECT 1
+ready I
+> 230 SELECT jsonb_typeof('"true"') AS string
+columns string:25:-1:-1:0
+row string
+done SELECT 1
+ready I
+> 231 SELECT jsonb_typeof('"1.0"') AS string
+columns string:25:-1:-1:0
+row string
+done SELECT 1
+ready I
+> 232 SELECT jsonb_build_array('a',1,'b',1.2,'c',true,'d',null,'e',json '{"x": 3, "y": [1,2,3]}')
+columns jsonb_build_array:3802:-1:-1:0
+row ["a", 1, "b", 1.2, "c", true, "d", null, "e", {"x": 3, "y": [1, 2, 3]}]
+done SELECT 1
+ready I
+> 233 SELECT jsonb_build_array('a', NULL)
+columns jsonb_build_array:3802:-1:-1:0
+row ["a", null]
+done SELECT 1
+ready I
+> 234 SELECT jsonb_build_array(VARIADIC NULL::text[])
+columns jsonb_build_array:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 235 SELECT jsonb_build_array(VARIADIC '{}'::text[])
+columns jsonb_build_array:3802:-1:-1:0
+row []
+done SELECT 1
+ready I
+> 236 SELECT jsonb_build_array(VARIADIC '{a,b,c}'::text[])
+columns jsonb_build_array:3802:-1:-1:0
+row ["a", "b", "c"]
+done SELECT 1
+ready I
+> 237 SELECT jsonb_build_array(VARIADIC ARRAY['a', NULL]::text[])
+columns jsonb_build_array:3802:-1:-1:0
+row ["a", null]
+done SELECT 1
+ready I
+> 238 SELECT jsonb_build_array(VARIADIC '{1,2,3,4}'::text[])
+columns jsonb_build_array:3802:-1:-1:0
+row ["1", "2", "3", "4"]
+done SELECT 1
+ready I
+> 239 SELECT jsonb_build_array(VARIADIC '{1,2,3,4}'::int[])
+columns jsonb_build_array:3802:-1:-1:0
+row [1, 2, 3, 4]
+done SELECT 1
+ready I
+> 240 SELECT jsonb_build_array(VARIADIC '{{1,4},{2,5},{3,6}}'::int[][])
+columns jsonb_build_array:3802:-1:-1:0
+row [1, 4, 2, 5, 3, 6]
+done SELECT 1
+ready I
+> 241 SELECT jsonb_build_object('a',1,'b',1.2,'c',true,'d',null,'e',json '{"x": 3, "y": [1,2,3]}')
+columns jsonb_build_object:3802:-1:-1:0
+row {"a": 1, "b": 1.2, "c": true, "d": null, "e": {"x": 3, "y": [1, 2, 3]}}
+done SELECT 1
+ready I
+> 242 SELECT jsonb_build_object(
+columns jsonb_build_object:3802:-1:-1:0
+row {"a": {"b": false, "c": 99}, "d": {"e": [9, 8, 7], "f": {"name": "pg_class", "relkind": "r"}}}
+done SELECT 1
+ready I
+> 243 SELECT jsonb_build_object('{a,b,c}'::text[])
+columns jsonb_build_object:3802:-1:-1:0
+error | S ERROR | C 22023 | M argument list must have even number of elements | H The arguments of jsonb_build_object() must consist of alternating keys and values.
+ready I
+> 244 SELECT jsonb_build_object('{a,b,c}'::text[], '{d,e,f}'::text[])
+columns jsonb_build_object:3802:-1:-1:0
+error | S ERROR | C 22023 | M key value must be scalar, not array, composite, or json
+ready I
+> 245 SELECT jsonb_build_object('a', 'b', 'c')
+columns jsonb_build_object:3802:-1:-1:0
+error | S ERROR | C 22023 | M argument list must have even number of elements | H The arguments of jsonb_build_object() must consist of alternating keys and values.
+ready I
+> 246 SELECT jsonb_build_object(NULL, 'a')
+columns jsonb_build_object:3802:-1:-1:0
+error | S ERROR | C 22023 | M argument 1: key must not be null
+ready I
+> 247 SELECT jsonb_build_object('a', NULL)
+columns jsonb_build_object:3802:-1:-1:0
+row {"a": null}
+done SELECT 1
+ready I
+> 248 SELECT jsonb_build_object(VARIADIC NULL::text[])
+columns jsonb_build_object:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 249 SELECT jsonb_build_object(VARIADIC '{}'::text[])
+columns jsonb_build_object:3802:-1:-1:0
+row {}
+done SELECT 1
+ready I
+> 250 SELECT jsonb_build_object(VARIADIC '{a,b,c}'::text[])
+columns jsonb_build_object:3802:-1:-1:0
+error | S ERROR | C 22023 | M argument list must have even number of elements | H The arguments of jsonb_build_object() must consist of alternating keys and values.
+ready I
+> 251 SELECT jsonb_build_object(VARIADIC ARRAY['a', NULL]::text[])
+columns jsonb_build_object:3802:-1:-1:0
+row {"a": null}
+done SELECT 1
+ready I
+> 252 SELECT jsonb_build_object(VARIADIC ARRAY[NULL, 'a']::text[])
+columns jsonb_build_object:3802:-1:-1:0
+error | S ERROR | C 22023 | M argument 1: key must not be null
+ready I
+> 253 SELECT jsonb_build_object(VARIADIC '{1,2,3,4}'::text[])
+columns jsonb_build_object:3802:-1:-1:0
+row {"1": "2", "3": "4"}
+done SELECT 1
+ready I
+> 254 SELECT jsonb_build_object(VARIADIC '{1,2,3,4}'::int[])
+columns jsonb_build_object:3802:-1:-1:0
+row {"1": 2, "3": 4}
+done SELECT 1
+ready I
+> 255 SELECT jsonb_build_object(VARIADIC '{{1,4},{2,5},{3,6}}'::int[][])
+columns jsonb_build_object:3802:-1:-1:0
+row {"1": 4, "2": 5, "3": 6}
+done SELECT 1
+ready I
+> 256 SELECT jsonb_build_array()
+columns jsonb_build_array:3802:-1:-1:0
+row []
+done SELECT 1
+ready I
+> 257 SELECT jsonb_build_object()
+columns jsonb_build_object:3802:-1:-1:0
+row {}
+done SELECT 1
+ready I
+> 258 SELECT jsonb_build_object(1,2)
+columns jsonb_build_object:3802:-1:-1:0
+row {"1": 2}
+done SELECT 1
+ready I
+> 259 SELECT jsonb_build_object(null,2)
+columns jsonb_build_object:3802:-1:-1:0
+error | S ERROR | C 22023 | M argument 1: key must not be null
+ready I
+> 260 SELECT jsonb_build_object(r,2) FROM (SELECT 1 AS a, 2 AS b) r
+columns jsonb_build_object:3802:-1:-1:0
+error | S ERROR | C 22023 | M key value must be scalar, not array, composite, or json
+ready I
+> 261 SELECT jsonb_build_object(json '{"a":1,"b":2}', 3)
+columns jsonb_build_object:3802:-1:-1:0
+error | S ERROR | C 22023 | M key value must be scalar, not array, composite, or json
+ready I
+> 262 SELECT jsonb_build_object('{1,2,3}'::int[], 3)
+columns jsonb_build_object:3802:-1:-1:0
+error | S ERROR | C 22023 | M key value must be scalar, not array, composite, or json
+ready I
+> 263 SELECT jsonb_object_agg(1, NULL::jsonb)
+columns jsonb_object_agg:3802:-1:-1:0
+row {"1": null}
+done SELECT 1
+ready I
+> 264 SELECT jsonb_object_agg(NULL, '{"a":1}')
+columns jsonb_object_agg:3802:-1:-1:0
+error | S ERROR | C 22023 | M field name must not be null
+ready I
+> 265 CREATE TEMP TABLE foo (serial_num int, name text, type text)
+done CREATE TABLE
+ready I
+> 266 INSERT INTO foo VALUES (847001,'t15','GE1043')
+done INSERT 0 1
+ready I
+> 267 INSERT INTO foo VALUES (847002,'t16','GE1043')
+done INSERT 0 1
+ready I
+> 268 INSERT INTO foo VALUES (847003,'sub-alpha','GESS90')
+done INSERT 0 1
+ready I
+> 269 SELECT jsonb_build_object('turbines',jsonb_object_agg(serial_num,jsonb_build_object('name',name,'type',type)))
+columns jsonb_build_object:3802:-1:-1:0
+row {"turbines": {"847001": {"name": "t15", "type": "GE1043"}, "847002": {"name": "t16", "type": "GE1043"}, "847003": {"name": "sub-alpha", "type": "GESS90"}}}
+done SELECT 1
+ready I
+> 270 SELECT jsonb_object_agg(name, type) FROM foo
+columns jsonb_object_agg:3802:-1:-1:0
+row {"t15": "GE1043", "t16": "GE1043", "sub-alpha": "GESS90"}
+done SELECT 1
+ready I
+> 271 INSERT INTO foo VALUES (999999, NULL, 'bar')
+done INSERT 0 1
+ready I
+> 272 SELECT jsonb_object_agg(name, type) FROM foo
+columns jsonb_object_agg:3802:-1:-1:0
+error | S ERROR | C 22023 | M field name must not be null
+ready I
+> 273 SELECT jsonb_object_agg(DISTINCT 'a', 'abc')
+columns jsonb_object_agg:3802:-1:-1:0
+row {"a": "abc"}
+done SELECT 1
+ready I
+> 274 SELECT jsonb_object('{}')
+columns jsonb_object:3802:-1:-1:0
+row {}
+done SELECT 1
+ready I
+> 275 SELECT jsonb_object('{}', '{}')
+columns jsonb_object:3802:-1:-1:0
+row {}
+done SELECT 1
+ready I
+> 276 SELECT jsonb_object('{a,1,b,2,3,NULL,"d e f","a b c"}')
+columns jsonb_object:3802:-1:-1:0
+row {"3": null, "a": "1", "b": "2", "d e f": "a b c"}
+done SELECT 1
+ready I
+> 277 SELECT jsonb_object('{{a,1},{b,2},{3,NULL},{"d e f","a b c"}}')
+columns jsonb_object:3802:-1:-1:0
+row {"3": null, "a": "1", "b": "2", "d e f": "a b c"}
+done SELECT 1
+ready I
+> 278 SELECT jsonb_object('{a,b,c}')
+error | S ERROR | C 2202E | M array must have even number of elements
+ready I
+> 279 SELECT jsonb_object('{{a},{b}}')
+error | S ERROR | C 2202E | M array must have two columns
+ready I
+> 280 SELECT jsonb_object('{{a,b,c},{b,c,d}}')
+error | S ERROR | C 2202E | M array must have two columns
+ready I
+> 281 SELECT jsonb_object('{{{a,b},{c,d}},{{b,c},{d,e}}}')
+error | S ERROR | C 2202E | M wrong number of array subscripts
+ready I
+> 282 select jsonb_object('{a,b,c,"d e f"}','{1,2,3,"a b c"}')
+columns jsonb_object:3802:-1:-1:0
+row {"a": "1", "b": "2", "c": "3", "d e f": "a b c"}
+done SELECT 1
+ready I
+> 283 SELECT jsonb_object('{{a,1},{b,2},{3,NULL},{"d e f","a b c"}}', '{{a,1},{b,2},{3,NULL},{"d e f","a b c"}}')
+error | S ERROR | C 2202E | M wrong number of array subscripts
+ready I
+> 284 select jsonb_object('{a,b,c,"d e f",g}','{1,2,3,"a b c"}')
+error | S ERROR | C 2202E | M mismatched array dimensions
+ready I
+> 285 select jsonb_object('{a,b,c,"d e f"}','{1,2,3,"a b c",g}')
+error | S ERROR | C 2202E | M mismatched array dimensions
+ready I
+> 286 select jsonb_object('{a,b,NULL,"d e f"}','{1,2,3,"a b c"}')
+error | S ERROR | C 22004 | M null value not allowed for object key
+ready I
+> 287 select jsonb_object('{a,b,"","d e f"}','{1,2,3,"a b c"}')
+columns jsonb_object:3802:-1:-1:0
+row {"": "3", "a": "1", "b": "2", "d e f": "a b c"}
+done SELECT 1
+ready I
+> 288 SELECT jsonb_extract_path('{"f2":{"f3":1},"f4":{"f5":99,"f6":"stringy"}}','f4','f6')
+columns jsonb_extract_path:3802:-1:-1:0
+row "stringy"
+done SELECT 1
+ready I
+> 289 SELECT jsonb_extract_path('{"f2":{"f3":1},"f4":{"f5":99,"f6":"stringy"}}','f2')
+columns jsonb_extract_path:3802:-1:-1:0
+row {"f3": 1}
+done SELECT 1
+ready I
+> 290 SELECT jsonb_extract_path('{"f2":["f3",1],"f4":{"f5":99,"f6":"stringy"}}','f2',0::text)
+columns jsonb_extract_path:3802:-1:-1:0
+row "f3"
+done SELECT 1
+ready I
+> 291 SELECT jsonb_extract_path('{"f2":["f3",1],"f4":{"f5":99,"f6":"stringy"}}','f2',1::text)
+columns jsonb_extract_path:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 292 SELECT jsonb_extract_path_text('{"f2":{"f3":1},"f4":{"f5":99,"f6":"stringy"}}','f4','f6')
+columns jsonb_extract_path_text:25:-1:-1:0
+row stringy
+done SELECT 1
+ready I
+> 293 SELECT jsonb_extract_path_text('{"f2":{"f3":1},"f4":{"f5":99,"f6":"stringy"}}','f2')
+columns jsonb_extract_path_text:25:-1:-1:0
+row {"f3": 1}
+done SELECT 1
+ready I
+> 294 SELECT jsonb_extract_path_text('{"f2":["f3",1],"f4":{"f5":99,"f6":"stringy"}}','f2',0::text)
+columns jsonb_extract_path_text:25:-1:-1:0
+row f3
+done SELECT 1
+ready I
+> 295 SELECT jsonb_extract_path_text('{"f2":["f3",1],"f4":{"f5":99,"f6":"stringy"}}','f2',1::text)
+columns jsonb_extract_path_text:25:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 296 SELECT jsonb_extract_path('{"f2":{"f3":1},"f4":{"f5":null,"f6":"stringy"}}','f4','f5') IS NULL AS expect_false
+columns expect_false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 297 SELECT jsonb_extract_path_text('{"f2":{"f3":1},"f4":{"f5":null,"f6":"stringy"}}','f4','f5') IS NULL AS expect_true
+columns expect_true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 298 SELECT jsonb_extract_path('{"f2":{"f3":1},"f4":[0,1,2,null]}','f4','3') IS NULL AS expect_false
+columns expect_false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 299 SELECT jsonb_extract_path_text('{"f2":{"f3":1},"f4":[0,1,2,null]}','f4','3') IS NULL AS expect_true
+columns expect_true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 300 SELECT '{"f2":{"f3":1},"f4":{"f5":99,"f6":"stringy"}}'::jsonb#>array['f4','f6']
+columns ?column?:3802:-1:-1:0
+row "stringy"
+done SELECT 1
+ready I
+> 301 SELECT '{"f2":{"f3":1},"f4":{"f5":99,"f6":"stringy"}}'::jsonb#>array['f2']
+columns ?column?:3802:-1:-1:0
+row {"f3": 1}
+done SELECT 1
+ready I
+> 302 SELECT '{"f2":["f3",1],"f4":{"f5":99,"f6":"stringy"}}'::jsonb#>array['f2','0']
+columns ?column?:3802:-1:-1:0
+row "f3"
+done SELECT 1
+ready I
+> 303 SELECT '{"f2":["f3",1],"f4":{"f5":99,"f6":"stringy"}}'::jsonb#>array['f2','1']
+columns ?column?:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 304 SELECT '{"f2":{"f3":1},"f4":{"f5":99,"f6":"stringy"}}'::jsonb#>>array['f4','f6']
+columns ?column?:25:-1:-1:0
+row stringy
+done SELECT 1
+ready I
+> 305 SELECT '{"f2":{"f3":1},"f4":{"f5":99,"f6":"stringy"}}'::jsonb#>>array['f2']
+columns ?column?:25:-1:-1:0
+row {"f3": 1}
+done SELECT 1
+ready I
+> 306 SELECT '{"f2":["f3",1],"f4":{"f5":99,"f6":"stringy"}}'::jsonb#>>array['f2','0']
+columns ?column?:25:-1:-1:0
+row f3
+done SELECT 1
+ready I
+> 307 SELECT '{"f2":["f3",1],"f4":{"f5":99,"f6":"stringy"}}'::jsonb#>>array['f2','1']
+columns ?column?:25:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 308 select '{"a": {"b":{"c": "foo"}}}'::jsonb #> '{}'
+columns ?column?:3802:-1:-1:0
+row {"a": {"b": {"c": "foo"}}}
+done SELECT 1
+ready I
+> 309 select '[1,2,3]'::jsonb #> '{}'
+columns ?column?:3802:-1:-1:0
+row [1, 2, 3]
+done SELECT 1
+ready I
+> 310 select '"foo"'::jsonb #> '{}'
+columns ?column?:3802:-1:-1:0
+row "foo"
+done SELECT 1
+ready I
+> 311 select '42'::jsonb #> '{}'
+columns ?column?:3802:-1:-1:0
+row 42
+done SELECT 1
+ready I
+> 312 select 'null'::jsonb #> '{}'
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 313 select '{"a": {"b":{"c": "foo"}}}'::jsonb #> array['a']
+columns ?column?:3802:-1:-1:0
+row {"b": {"c": "foo"}}
+done SELECT 1
+ready I
+> 314 select '{"a": {"b":{"c": "foo"}}}'::jsonb #> array['a', null]
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 315 select '{"a": {"b":{"c": "foo"}}}'::jsonb #> array['a', '']
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 316 select '{"a": {"b":{"c": "foo"}}}'::jsonb #> array['a','b']
+columns ?column?:3802:-1:-1:0
+row {"c": "foo"}
+done SELECT 1
+ready I
+> 317 select '{"a": {"b":{"c": "foo"}}}'::jsonb #> array['a','b','c']
+columns ?column?:3802:-1:-1:0
+row "foo"
+done SELECT 1
+ready I
+> 318 select '{"a": {"b":{"c": "foo"}}}'::jsonb #> array['a','b','c','d']
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 319 select '{"a": {"b":{"c": "foo"}}}'::jsonb #> array['a','z','c']
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 320 select '{"a": [{"b": "c"}, {"b": "cc"}]}'::jsonb #> array['a','1','b']
+columns ?column?:3802:-1:-1:0
+row "cc"
+done SELECT 1
+ready I
+> 321 select '{"a": [{"b": "c"}, {"b": "cc"}]}'::jsonb #> array['a','z','b']
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 322 select '[{"b": "c"}, {"b": "cc"}]'::jsonb #> array['1','b']
+columns ?column?:3802:-1:-1:0
+row "cc"
+done SELECT 1
+ready I
+> 323 select '[{"b": "c"}, {"b": "cc"}]'::jsonb #> array['z','b']
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 324 select '[{"b": "c"}, {"b": null}]'::jsonb #> array['1','b']
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 325 select '"foo"'::jsonb #> array['z']
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 326 select '42'::jsonb #> array['f2']
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 327 select '42'::jsonb #> array['0']
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 328 select '{"a": {"b":{"c": "foo"}}}'::jsonb #>> '{}'
+columns ?column?:25:-1:-1:0
+row {"a": {"b": {"c": "foo"}}}
+done SELECT 1
+ready I
+> 329 select '[1,2,3]'::jsonb #>> '{}'
+columns ?column?:25:-1:-1:0
+row [1, 2, 3]
+done SELECT 1
+ready I
+> 330 select '"foo"'::jsonb #>> '{}'
+columns ?column?:25:-1:-1:0
+row foo
+done SELECT 1
+ready I
+> 331 select '42'::jsonb #>> '{}'
+columns ?column?:25:-1:-1:0
+row 42
+done SELECT 1
+ready I
+> 332 select 'null'::jsonb #>> '{}'
+columns ?column?:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 333 select '{"a": {"b":{"c": "foo"}}}'::jsonb #>> array['a']
+columns ?column?:25:-1:-1:0
+row {"b": {"c": "foo"}}
+done SELECT 1
+ready I
+> 334 select '{"a": {"b":{"c": "foo"}}}'::jsonb #>> array['a', null]
+columns ?column?:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 335 select '{"a": {"b":{"c": "foo"}}}'::jsonb #>> array['a', '']
+columns ?column?:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 336 select '{"a": {"b":{"c": "foo"}}}'::jsonb #>> array['a','b']
+columns ?column?:25:-1:-1:0
+row {"c": "foo"}
+done SELECT 1
+ready I
+> 337 select '{"a": {"b":{"c": "foo"}}}'::jsonb #>> array['a','b','c']
+columns ?column?:25:-1:-1:0
+row foo
+done SELECT 1
+ready I
+> 338 select '{"a": {"b":{"c": "foo"}}}'::jsonb #>> array['a','b','c','d']
+columns ?column?:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 339 select '{"a": {"b":{"c": "foo"}}}'::jsonb #>> array['a','z','c']
+columns ?column?:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 340 select '{"a": [{"b": "c"}, {"b": "cc"}]}'::jsonb #>> array['a','1','b']
+columns ?column?:25:-1:-1:0
+row cc
+done SELECT 1
+ready I
+> 341 select '{"a": [{"b": "c"}, {"b": "cc"}]}'::jsonb #>> array['a','z','b']
+columns ?column?:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 342 select '[{"b": "c"}, {"b": "cc"}]'::jsonb #>> array['1','b']
+columns ?column?:25:-1:-1:0
+row cc
+done SELECT 1
+ready I
+> 343 select '[{"b": "c"}, {"b": "cc"}]'::jsonb #>> array['z','b']
+columns ?column?:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 344 select '[{"b": "c"}, {"b": null}]'::jsonb #>> array['1','b']
+columns ?column?:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 345 select '"foo"'::jsonb #>> array['z']
+columns ?column?:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 346 select '42'::jsonb #>> array['f2']
+columns ?column?:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 347 select '42'::jsonb #>> array['0']
+columns ?column?:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 348 SELECT jsonb_array_elements('[1,true,[1,[2,3]],null,{"f1":1,"f2":[7,8,9]},false]')
+columns jsonb_array_elements:3802:-1:-1:0
+row 1
+row [1, [2, 3]]
+row false
+row null
+row true
+row {"f1": 1, "f2": [7, 8, 9]}
+done SELECT 6
+ready I
+> 349 SELECT * FROM jsonb_array_elements('[1,true,[1,[2,3]],null,{"f1":1,"f2":[7,8,9]},false]') q
+columns value:3802:-1:-1:0
+row 1
+row [1, [2, 3]]
+row false
+row null
+row true
+row {"f1": 1, "f2": [7, 8, 9]}
+done SELECT 6
+ready I
+> 350 SELECT jsonb_array_elements_text('[1,true,[1,[2,3]],null,{"f1":1,"f2":[7,8,9]},false,"stringy"]')
+columns jsonb_array_elements_text:25:-1:-1:0
+row 1
+row [1, [2, 3]]
+row false
+row null
+row stringy
+row true
+row {"f1": 1, "f2": [7, 8, 9]}
+done SELECT 7
+ready I
+> 351 SELECT * FROM jsonb_array_elements_text('[1,true,[1,[2,3]],null,{"f1":1,"f2":[7,8,9]},false,"stringy"]') q
+columns value:25:-1:-1:0
+row 1
+row [1, [2, 3]]
+row false
+row null
+row stringy
+row true
+row {"f1": 1, "f2": [7, 8, 9]}
+done SELECT 7
+ready I
+> 352 CREATE TYPE jbpop AS (a text, b int, c timestamp)
+done CREATE TYPE
+ready I
+> 353 CREATE DOMAIN jsb_int_not_null  AS int     NOT NULL
+done CREATE DOMAIN
+ready I
+> 354 CREATE DOMAIN jsb_int_array_1d  AS int[]   CHECK(array_length(VALUE, 1) = 3)
+done CREATE DOMAIN
+ready I
+> 355 CREATE DOMAIN jsb_int_array_2d  AS int[][] CHECK(array_length(VALUE, 2) = 3)
+done CREATE DOMAIN
+ready I
+> 356 create type jb_unordered_pair as (x int, y int)
+done CREATE TYPE
+ready I
+> 357 create domain jb_ordered_pair as jb_unordered_pair check((value).x <= (value).y)
+done CREATE DOMAIN
+ready I
+> 358 CREATE TYPE jsbrec AS (
+done CREATE TYPE
+ready I
+> 359 CREATE TYPE jsbrec_i_not_null AS (
+done CREATE TYPE
+ready I
+> 360 SELECT * FROM jsonb_populate_record(NULL::jbpop,'{"a":"blurfl","x":43.2}') q
+columns a:25:-1:-1:0 b:23:4:-1:0 c:1114:8:-1:0
+row blurfl | null | null
+done SELECT 1
+ready I
+> 361 SELECT * FROM jsonb_populate_record(row('x',3,'2012-12-31 15:30:56')::jbpop,'{"a":"blurfl","x":43.2}') q
+columns a:25:-1:-1:0 b:23:4:-1:0 c:1114:8:-1:0
+row blurfl | 3 | 2012-12-31 15:30:56
+done SELECT 1
+ready I
+> 362 SELECT * FROM jsonb_populate_record(NULL::jbpop,'{"a":"blurfl","x":43.2}') q
+columns a:25:-1:-1:0 b:23:4:-1:0 c:1114:8:-1:0
+row blurfl | null | null
+done SELECT 1
+ready I
+> 363 SELECT * FROM jsonb_populate_record(row('x',3,'2012-12-31 15:30:56')::jbpop,'{"a":"blurfl","x":43.2}') q
+columns a:25:-1:-1:0 b:23:4:-1:0 c:1114:8:-1:0
+row blurfl | 3 | 2012-12-31 15:30:56
+done SELECT 1
+ready I
+> 364 SELECT * FROM jsonb_populate_record(NULL::jbpop,'{"a":[100,200,false],"x":43.2}') q
+columns a:25:-1:-1:0 b:23:4:-1:0 c:1114:8:-1:0
+row [100, 200, false] | null | null
+done SELECT 1
+ready I
+> 365 SELECT * FROM jsonb_populate_record(row('x',3,'2012-12-31 15:30:56')::jbpop,'{"a":[100,200,false],"x":43.2}') q
+columns a:25:-1:-1:0 b:23:4:-1:0 c:1114:8:-1:0
+row [100, 200, false] | 3 | 2012-12-31 15:30:56
+done SELECT 1
+ready I
+> 366 SELECT * FROM jsonb_populate_record(row('x',3,'2012-12-31 15:30:56')::jbpop,'{"c":[100,200,false],"x":43.2}') q
+columns a:25:-1:-1:0 b:23:4:-1:0 c:1114:8:-1:0
+error | S ERROR | C 22007 | M invalid input syntax for type timestamp: "[100, 200, false]"
+ready I
+> 367 SELECT * FROM jsonb_populate_record(row('x',3,'2012-12-31 15:30:56')::jbpop, '{}') q
+columns a:25:-1:-1:0 b:23:4:-1:0 c:1114:8:-1:0
+row x | 3 | 2012-12-31 15:30:56
+done SELECT 1
+ready I
+> 368 SELECT i FROM jsonb_populate_record(NULL::jsbrec_i_not_null, '{"x": 43.2}') q
+columns i:23:4:-1:0
+error | S ERROR | C 23502 | M domain jsb_int_not_null does not allow null values | s public | d jsb_int_not_null
+ready I
+> 369 SELECT i FROM jsonb_populate_record(NULL::jsbrec_i_not_null, '{"i": null}') q
+columns i:23:4:-1:0
+error | S ERROR | C 23502 | M domain jsb_int_not_null does not allow null values | s public | d jsb_int_not_null
+ready I
+> 370 SELECT i FROM jsonb_populate_record(NULL::jsbrec_i_not_null, '{"i": 12345}') q
+columns i:23:4:-1:0
+row 12345
+done SELECT 1
+ready I
+> 371 SELECT ia FROM jsonb_populate_record(NULL::jsbrec, '{"ia": null}') q
+columns ia:1007:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 372 SELECT ia FROM jsonb_populate_record(NULL::jsbrec, '{"ia": 123}') q
+columns ia:1007:-1:-1:0
+error | S ERROR | C 22P02 | M expected JSON array | H See the value of key "ia".
+ready I
+> 373 SELECT ia FROM jsonb_populate_record(NULL::jsbrec, '{"ia": [1, "2", null, 4]}') q
+columns ia:1007:-1:-1:0
+row {1,2,NULL,4}
+done SELECT 1
+ready I
+> 374 SELECT ia FROM jsonb_populate_record(NULL::jsbrec, '{"ia": [[1, 2], [3, 4]]}') q
+columns ia:1007:-1:-1:0
+row {{1,2},{3,4}}
+done SELECT 1
+ready I
+> 375 SELECT ia FROM jsonb_populate_record(NULL::jsbrec, '{"ia": [[1], 2]}') q
+columns ia:1007:-1:-1:0
+error | S ERROR | C 22P02 | M expected JSON array | H See the array element [1] of key "ia".
+ready I
+> 376 SELECT ia FROM jsonb_populate_record(NULL::jsbrec, '{"ia": [[1], [2, 3]]}') q
+columns ia:1007:-1:-1:0
+error | S ERROR | C 22P02 | M malformed JSON array | D Multidimensional arrays must have sub-arrays with matching dimensions.
+ready I
+> 377 SELECT ia FROM jsonb_populate_record(NULL::jsbrec, '{"ia": "{1,2,3}"}') q
+columns ia:1007:-1:-1:0
+row {1,2,3}
+done SELECT 1
+ready I
+> 378 SELECT ia1 FROM jsonb_populate_record(NULL::jsbrec, '{"ia1": null}') q
+columns ia1:1007:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 379 SELECT ia1 FROM jsonb_populate_record(NULL::jsbrec, '{"ia1": 123}') q
+columns ia1:1007:-1:-1:0
+error | S ERROR | C 22P02 | M expected JSON array | H See the value of key "ia1".
+ready I
+> 380 SELECT ia1 FROM jsonb_populate_record(NULL::jsbrec, '{"ia1": [1, "2", null, 4]}') q
+columns ia1:1007:-1:-1:0
+row {1,2,NULL,4}
+done SELECT 1
+ready I
+> 381 SELECT ia1 FROM jsonb_populate_record(NULL::jsbrec, '{"ia1": [[1, 2, 3]]}') q
+columns ia1:1007:-1:-1:0
+row {{1,2,3}}
+done SELECT 1
+ready I
+> 382 SELECT ia1d FROM jsonb_populate_record(NULL::jsbrec, '{"ia1d": null}') q
+columns ia1d:1007:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 383 SELECT ia1d FROM jsonb_populate_record(NULL::jsbrec, '{"ia1d": 123}') q
+columns ia1d:1007:-1:-1:0
+error | S ERROR | C 22P02 | M expected JSON array | H See the value of key "ia1d".
+ready I
+> 384 SELECT ia1d FROM jsonb_populate_record(NULL::jsbrec, '{"ia1d": [1, "2", null, 4]}') q
+columns ia1d:1007:-1:-1:0
+error | S ERROR | C 23514 | M value for domain jsb_int_array_1d violates check constraint "jsb_int_array_1d_check" | s public | d jsb_int_array_1d | n jsb_int_array_1d_check
+ready I
+> 385 SELECT ia1d FROM jsonb_populate_record(NULL::jsbrec, '{"ia1d": [1, "2", null]}') q
+columns ia1d:1007:-1:-1:0
+row {1,2,NULL}
+done SELECT 1
+ready I
+> 386 SELECT ia2 FROM jsonb_populate_record(NULL::jsbrec, '{"ia2": [1, "2", null, 4]}') q
+columns ia2:1007:-1:-1:0
+row {1,2,NULL,4}
+done SELECT 1
+ready I
+> 387 SELECT ia2 FROM jsonb_populate_record(NULL::jsbrec, '{"ia2": [[1, 2], [null, 4]]}') q
+columns ia2:1007:-1:-1:0
+row {{1,2},{NULL,4}}
+done SELECT 1
+ready I
+> 388 SELECT ia2 FROM jsonb_populate_record(NULL::jsbrec, '{"ia2": [[], []]}') q
+columns ia2:1007:-1:-1:0
+row {}
+done SELECT 1
+ready I
+> 389 SELECT ia2 FROM jsonb_populate_record(NULL::jsbrec, '{"ia2": [[1, 2], [3]]}') q
+columns ia2:1007:-1:-1:0
+error | S ERROR | C 22P02 | M malformed JSON array | D Multidimensional arrays must have sub-arrays with matching dimensions.
+ready I
+> 390 SELECT ia2 FROM jsonb_populate_record(NULL::jsbrec, '{"ia2": [[1, 2], 3, 4]}') q
+columns ia2:1007:-1:-1:0
+error | S ERROR | C 22P02 | M expected JSON array | H See the array element [1] of key "ia2".
+ready I
+> 391 SELECT ia2d FROM jsonb_populate_record(NULL::jsbrec, '{"ia2d": [[1, "2"], [null, 4]]}') q
+columns ia2d:1007:-1:-1:0
+error | S ERROR | C 23514 | M value for domain jsb_int_array_2d violates check constraint "jsb_int_array_2d_check" | s public | d jsb_int_array_2d | n jsb_int_array_2d_check
+ready I
+> 392 SELECT ia2d FROM jsonb_populate_record(NULL::jsbrec, '{"ia2d": [[1, "2", 3], [null, 5, 6]]}') q
+columns ia2d:1007:-1:-1:0
+row {{1,2,3},{NULL,5,6}}
+done SELECT 1
+ready I
+> 393 SELECT ia3 FROM jsonb_populate_record(NULL::jsbrec, '{"ia3": [1, "2", null, 4]}') q
+columns ia3:1007:-1:-1:0
+row {1,2,NULL,4}
+done SELECT 1
+ready I
+> 394 SELECT ia3 FROM jsonb_populate_record(NULL::jsbrec, '{"ia3": [[1, 2], [null, 4]]}') q
+columns ia3:1007:-1:-1:0
+row {{1,2},{NULL,4}}
+done SELECT 1
+ready I
+> 395 SELECT ia3 FROM jsonb_populate_record(NULL::jsbrec, '{"ia3": [ [[], []], [[], []], [[], []] ]}') q
+columns ia3:1007:-1:-1:0
+row {}
+done SELECT 1
+ready I
+> 396 SELECT ia3 FROM jsonb_populate_record(NULL::jsbrec, '{"ia3": [ [[1, 2]], [[3, 4]] ]}') q
+columns ia3:1007:-1:-1:0
+row {{{1,2}},{{3,4}}}
+done SELECT 1
+ready I
+> 397 SELECT ia3 FROM jsonb_populate_record(NULL::jsbrec, '{"ia3": [ [[1, 2], [3, 4]], [[5, 6], [7, 8]] ]}') q
+columns ia3:1007:-1:-1:0
+row {{{1,2},{3,4}},{{5,6},{7,8}}}
+done SELECT 1
+ready I
+> 398 SELECT ia3 FROM jsonb_populate_record(NULL::jsbrec, '{"ia3": [ [[1, 2], [3, 4]], [[5, 6], [7, 8], [9, 10]] ]}') q
+columns ia3:1007:-1:-1:0
+error | S ERROR | C 22P02 | M malformed JSON array | D Multidimensional arrays must have sub-arrays with matching dimensions.
+ready I
+> 399 SELECT ta FROM jsonb_populate_record(NULL::jsbrec, '{"ta": null}') q
+columns ta:1009:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 400 SELECT ta FROM jsonb_populate_record(NULL::jsbrec, '{"ta": 123}') q
+columns ta:1009:-1:-1:0
+error | S ERROR | C 22P02 | M expected JSON array | H See the value of key "ta".
+ready I
+> 401 SELECT ta FROM jsonb_populate_record(NULL::jsbrec, '{"ta": [1, "2", null, 4]}') q
+columns ta:1009:-1:-1:0
+row {1,2,NULL,4}
+done SELECT 1
+ready I
+> 402 SELECT ta FROM jsonb_populate_record(NULL::jsbrec, '{"ta": [[1, 2, 3], {"k": "v"}]}') q
+columns ta:1009:-1:-1:0
+error | S ERROR | C 22P02 | M expected JSON array | H See the array element [1] of key "ta".
+ready I
+> 403 SELECT c FROM jsonb_populate_record(NULL::jsbrec, '{"c": null}') q
+columns c:1042:-1:14:0
+row null
+done SELECT 1
+ready I
+> 404 SELECT c FROM jsonb_populate_record(NULL::jsbrec, '{"c": "aaa"}') q
+columns c:1042:-1:14:0
+row aaa       
+done SELECT 1
+ready I
+> 405 SELECT c FROM jsonb_populate_record(NULL::jsbrec, '{"c": "aaaaaaaaaa"}') q
+columns c:1042:-1:14:0
+row aaaaaaaaaa
+done SELECT 1
+ready I
+> 406 SELECT c FROM jsonb_populate_record(NULL::jsbrec, '{"c": "aaaaaaaaaaaaa"}') q
+columns c:1042:-1:14:0
+error | S ERROR | C 22001 | M value too long for type character(10)
+ready I
+> 407 SELECT ca FROM jsonb_populate_record(NULL::jsbrec, '{"ca": null}') q
+columns ca:1014:-1:14:0
+row null
+done SELECT 1
+ready I
+> 408 SELECT ca FROM jsonb_populate_record(NULL::jsbrec, '{"ca": 123}') q
+columns ca:1014:-1:14:0
+error | S ERROR | C 22P02 | M expected JSON array | H See the value of key "ca".
+ready I
+> 409 SELECT ca FROM jsonb_populate_record(NULL::jsbrec, '{"ca": [1, "2", null, 4]}') q
+columns ca:1014:-1:14:0
+row {"1         ","2         ",NULL,"4         "}
+done SELECT 1
+ready I
+> 410 SELECT ca FROM jsonb_populate_record(NULL::jsbrec, '{"ca": ["aaaaaaaaaaaaaaaa"]}') q
+columns ca:1014:-1:14:0
+error | S ERROR | C 22001 | M value too long for type character(10)
+ready I
+> 411 SELECT ca FROM jsonb_populate_record(NULL::jsbrec, '{"ca": [[1, 2, 3], {"k": "v"}]}') q
+columns ca:1014:-1:14:0
+error | S ERROR | C 22P02 | M expected JSON array | H See the array element [1] of key "ca".
+ready I
+> 412 SELECT js FROM jsonb_populate_record(NULL::jsbrec, '{"js": null}') q
+columns js:114:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 413 SELECT js FROM jsonb_populate_record(NULL::jsbrec, '{"js": true}') q
+columns js:114:-1:-1:0
+row true
+done SELECT 1
+ready I
+> 414 SELECT js FROM jsonb_populate_record(NULL::jsbrec, '{"js": 123.45}') q
+columns js:114:-1:-1:0
+row 123.45
+done SELECT 1
+ready I
+> 415 SELECT js FROM jsonb_populate_record(NULL::jsbrec, '{"js": "123.45"}') q
+columns js:114:-1:-1:0
+row "123.45"
+done SELECT 1
+ready I
+> 416 SELECT js FROM jsonb_populate_record(NULL::jsbrec, '{"js": "abc"}') q
+columns js:114:-1:-1:0
+row "abc"
+done SELECT 1
+ready I
+> 417 SELECT js FROM jsonb_populate_record(NULL::jsbrec, '{"js": [123, "123", null, {"key": "value"}]}') q
+columns js:114:-1:-1:0
+row [123, "123", null, {"key": "value"}]
+done SELECT 1
+ready I
+> 418 SELECT js FROM jsonb_populate_record(NULL::jsbrec, '{"js": {"a": "bbb", "b": null, "c": 123.45}}') q
+columns js:114:-1:-1:0
+row {"a": "bbb", "b": null, "c": 123.45}
+done SELECT 1
+ready I
+> 419 SELECT jsb FROM jsonb_populate_record(NULL::jsbrec, '{"jsb": null}') q
+columns jsb:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 420 SELECT jsb FROM jsonb_populate_record(NULL::jsbrec, '{"jsb": true}') q
+columns jsb:3802:-1:-1:0
+row true
+done SELECT 1
+ready I
+> 421 SELECT jsb FROM jsonb_populate_record(NULL::jsbrec, '{"jsb": 123.45}') q
+columns jsb:3802:-1:-1:0
+row 123.45
+done SELECT 1
+ready I
+> 422 SELECT jsb FROM jsonb_populate_record(NULL::jsbrec, '{"jsb": "123.45"}') q
+columns jsb:3802:-1:-1:0
+row "123.45"
+done SELECT 1
+ready I
+> 423 SELECT jsb FROM jsonb_populate_record(NULL::jsbrec, '{"jsb": "abc"}') q
+columns jsb:3802:-1:-1:0
+row "abc"
+done SELECT 1
+ready I
+> 424 SELECT jsb FROM jsonb_populate_record(NULL::jsbrec, '{"jsb": [123, "123", null, {"key": "value"}]}') q
+columns jsb:3802:-1:-1:0
+row [123, "123", null, {"key": "value"}]
+done SELECT 1
+ready I
+> 425 SELECT jsb FROM jsonb_populate_record(NULL::jsbrec, '{"jsb": {"a": "bbb", "b": null, "c": 123.45}}') q
+columns jsb:3802:-1:-1:0
+row {"a": "bbb", "b": null, "c": 123.45}
+done SELECT 1
+ready I
+> 426 SELECT jsa FROM jsonb_populate_record(NULL::jsbrec, '{"jsa": null}') q
+columns jsa:199:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 427 SELECT jsa FROM jsonb_populate_record(NULL::jsbrec, '{"jsa": 123}') q
+columns jsa:199:-1:-1:0
+error | S ERROR | C 22P02 | M expected JSON array | H See the value of key "jsa".
+ready I
+> 428 SELECT jsa FROM jsonb_populate_record(NULL::jsbrec, '{"jsa": [1, "2", null, 4]}') q
+columns jsa:199:-1:-1:0
+row {1,"\"2\"",NULL,4}
+done SELECT 1
+ready I
+> 429 SELECT jsa FROM jsonb_populate_record(NULL::jsbrec, '{"jsa": ["aaa", null, [1, 2, "3", {}], { "k" : "v" }]}') q
+columns jsa:199:-1:-1:0
+row {"\"aaa\"",NULL,"[1, 2, \"3\", {}]","{\"k\": \"v\"}"}
+done SELECT 1
+ready I
+> 430 SELECT rec FROM jsonb_populate_record(NULL::jsbrec, '{"rec": 123}') q
+columns rec:16540:-1:-1:0
+error | S ERROR | C 22023 | M cannot call populate_composite on a scalar
+ready I
+> 431 SELECT rec FROM jsonb_populate_record(NULL::jsbrec, '{"rec": [1, 2]}') q
+columns rec:16540:-1:-1:0
+error | S ERROR | C 22023 | M cannot call populate_composite on an array
+ready I
+> 432 SELECT rec FROM jsonb_populate_record(NULL::jsbrec, '{"rec": {"a": "abc", "c": "01.02.2003", "x": 43.2}}') q
+columns rec:16540:-1:-1:0
+row (abc,,"2003-01-02 00:00:00")
+done SELECT 1
+ready I
+> 433 SELECT rec FROM jsonb_populate_record(NULL::jsbrec, '{"rec": "(abc,42,01.02.2003)"}') q
+columns rec:16540:-1:-1:0
+row (abc,42,"2003-01-02 00:00:00")
+done SELECT 1
+ready I
+> 434 SELECT reca FROM jsonb_populate_record(NULL::jsbrec, '{"reca": 123}') q
+columns reca:16539:-1:-1:0
+error | S ERROR | C 22P02 | M expected JSON array | H See the value of key "reca".
+ready I
+> 435 SELECT reca FROM jsonb_populate_record(NULL::jsbrec, '{"reca": [1, 2]}') q
+columns reca:16539:-1:-1:0
+error | S ERROR | C 22023 | M cannot call populate_composite on a scalar
+ready I
+> 436 SELECT reca FROM jsonb_populate_record(NULL::jsbrec, '{"reca": [{"a": "abc", "b": 456}, null, {"c": "01.02.2003", "x": 43.2}]}') q
+columns reca:16539:-1:-1:0
+row {"(abc,456,)",NULL,"(,,\"2003-01-02 00:00:00\")"}
+done SELECT 1
+ready I
+> 437 SELECT reca FROM jsonb_populate_record(NULL::jsbrec, '{"reca": ["(abc,42,01.02.2003)"]}') q
+columns reca:16539:-1:-1:0
+row {"(abc,42,\"2003-01-02 00:00:00\")"}
+done SELECT 1
+ready I
+> 438 SELECT reca FROM jsonb_populate_record(NULL::jsbrec, '{"reca": "{\"(abc,42,01.02.2003)\"}"}') q
+columns reca:16539:-1:-1:0
+row {"(abc,42,\"2003-01-02 00:00:00\")"}
+done SELECT 1
+ready I
+> 439 SELECT rec FROM jsonb_populate_record(
+columns rec:16540:-1:-1:0
+row (abc,3,"2003-01-02 00:00:00")
+done SELECT 1
+ready I
+> 440 create type jsb_char2 as (a char(2))
+done CREATE TYPE
+ready I
+> 441 select jsonb_populate_record_valid(NULL::jsb_char2, '{"a": "aaa"}')
+columns jsonb_populate_record_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 442 select * from jsonb_populate_record(NULL::jsb_char2, '{"a": "aaa"}') q
+columns a:1042:-1:6:0
+error | S ERROR | C 22001 | M value too long for type character(2)
+ready I
+> 443 select jsonb_populate_record_valid(NULL::jsb_char2, '{"a": "aa"}')
+columns jsonb_populate_record_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 444 select * from jsonb_populate_record(NULL::jsb_char2, '{"a": "aa"}') q
+columns a:1042:-1:6:0
+row aa
+done SELECT 1
+ready I
+> 445 create type jsb_ia as (a int[])
+done CREATE TYPE
+ready I
+> 446 create type jsb_ia2 as (a int[][])
+done CREATE TYPE
+ready I
+> 447 select jsonb_populate_record_valid(NULL::jsb_ia, '{"a": 43.2}')
+columns jsonb_populate_record_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 448 select * from jsonb_populate_record(NULL::jsb_ia, '{"a": 43.2}') q
+columns a:1007:-1:-1:0
+error | S ERROR | C 22P02 | M expected JSON array | H See the value of key "a".
+ready I
+> 449 select jsonb_populate_record_valid(NULL::jsb_ia, '{"a": [1, 2]}')
+columns jsonb_populate_record_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 450 select * from jsonb_populate_record(NULL::jsb_ia, '{"a": [1, 2]}') q
+columns a:1007:-1:-1:0
+row {1,2}
+done SELECT 1
+ready I
+> 451 select jsonb_populate_record_valid(NULL::jsb_ia2, '{"a": [[1], [2, 3]]}')
+columns jsonb_populate_record_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 452 select * from jsonb_populate_record(NULL::jsb_ia2, '{"a": [[1], [2, 3]]}') q
+columns a:1007:-1:-1:0
+error | S ERROR | C 22P02 | M malformed JSON array | D Multidimensional arrays must have sub-arrays with matching dimensions.
+ready I
+> 453 select jsonb_populate_record_valid(NULL::jsb_ia2, '{"a": [[1, 0], [2, 3]]}')
+columns jsonb_populate_record_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 454 select * from jsonb_populate_record(NULL::jsb_ia2, '{"a": [[1, 0], [2, 3]]}') q
+columns a:1007:-1:-1:0
+row {{1,0},{2,3}}
+done SELECT 1
+ready I
+> 455 create domain jsb_i_not_null as int not null
+done CREATE DOMAIN
+ready I
+> 456 create domain jsb_i_gt_1 as int check (value > 1)
+done CREATE DOMAIN
+ready I
+> 457 create type jsb_i_not_null_rec as (a jsb_i_not_null)
+done CREATE TYPE
+ready I
+> 458 create type jsb_i_gt_1_rec as (a jsb_i_gt_1)
+done CREATE TYPE
+ready I
+> 459 select jsonb_populate_record_valid(NULL::jsb_i_not_null_rec, '{"a": null}')
+columns jsonb_populate_record_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 460 select * from jsonb_populate_record(NULL::jsb_i_not_null_rec, '{"a": null}') q
+columns a:23:4:-1:0
+error | S ERROR | C 23502 | M domain jsb_i_not_null does not allow null values | s public | d jsb_i_not_null
+ready I
+> 461 select jsonb_populate_record_valid(NULL::jsb_i_not_null_rec, '{"a": 1}')
+columns jsonb_populate_record_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 462 select * from jsonb_populate_record(NULL::jsb_i_not_null_rec, '{"a": 1}') q
+columns a:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 463 select jsonb_populate_record_valid(NULL::jsb_i_gt_1_rec, '{"a": 1}')
+columns jsonb_populate_record_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 464 select * from jsonb_populate_record(NULL::jsb_i_gt_1_rec, '{"a": 1}') q
+columns a:23:4:-1:0
+error | S ERROR | C 23514 | M value for domain jsb_i_gt_1 violates check constraint "jsb_i_gt_1_check" | s public | d jsb_i_gt_1 | n jsb_i_gt_1_check
+ready I
+> 465 select jsonb_populate_record_valid(NULL::jsb_i_gt_1_rec, '{"a": 2}')
+columns jsonb_populate_record_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 466 select * from jsonb_populate_record(NULL::jsb_i_gt_1_rec, '{"a": 2}') q
+columns a:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> 467 drop type jsb_ia, jsb_ia2, jsb_char2, jsb_i_not_null_rec, jsb_i_gt_1_rec
+done DROP TYPE
+ready I
+> 468 drop domain jsb_i_not_null, jsb_i_gt_1
+done DROP DOMAIN
+ready I
+> 469 SELECT jsonb_populate_record(null::record, '{"x": 0, "y": 1}')
+columns jsonb_populate_record:2249:-1:-1:0
+error | S ERROR | C 0A000 | M could not determine row type for result of jsonb_populate_record | H Provide a non-null record argument, or call the function in the FROM clause using a column definition list.
+ready I
+> 470 SELECT jsonb_populate_record(row(1,2), '{"f1": 0, "f2": 1}')
+columns jsonb_populate_record:2249:-1:-1:0
+row (0,1)
+done SELECT 1
+ready I
+> 471 SELECT * FROM
+columns x:23:4:-1:0 y:23:4:-1:0
+row 776 | null
+done SELECT 1
+ready I
+> 472 SELECT jsonb_populate_record(null::jb_ordered_pair, '{"x": 0, "y": 1}')
+columns jsonb_populate_record:16552:-1:-1:0
+row (0,1)
+done SELECT 1
+ready I
+> 473 SELECT jsonb_populate_record(row(1,2)::jb_ordered_pair, '{"x": 0}')
+columns jsonb_populate_record:16552:-1:-1:0
+row (0,2)
+done SELECT 1
+ready I
+> 474 SELECT jsonb_populate_record(row(1,2)::jb_ordered_pair, '{"x": 1, "y": 0}')
+columns jsonb_populate_record:16552:-1:-1:0
+error | S ERROR | C 23514 | M value for domain jb_ordered_pair violates check constraint "jb_ordered_pair_check" | s public | d jb_ordered_pair | n jb_ordered_pair_check
+ready I
+> 475 SELECT * FROM jsonb_populate_recordset(NULL::jbpop,'[{"a":"blurfl","x":43.2},{"b":3,"c":"2012-01-20 10:42:53"}]') q
+columns a:25:-1:-1:0 b:23:4:-1:0 c:1114:8:-1:0
+row blurfl | null | null
+row null | 3 | 2012-01-20 10:42:53
+done SELECT 2
+ready I
+> 476 SELECT * FROM jsonb_populate_recordset(row('def',99,NULL)::jbpop,'[{"a":"blurfl","x":43.2},{"b":3,"c":"2012-01-20 10:42:53"}]') q
+columns a:25:-1:-1:0 b:23:4:-1:0 c:1114:8:-1:0
+row blurfl | 99 | null
+row def | 3 | 2012-01-20 10:42:53
+done SELECT 2
+ready I
+> 477 SELECT * FROM jsonb_populate_recordset(NULL::jbpop,'[{"a":"blurfl","x":43.2},{"b":3,"c":"2012-01-20 10:42:53"}]') q
+columns a:25:-1:-1:0 b:23:4:-1:0 c:1114:8:-1:0
+row blurfl | null | null
+row null | 3 | 2012-01-20 10:42:53
+done SELECT 2
+ready I
+> 478 SELECT * FROM jsonb_populate_recordset(row('def',99,NULL)::jbpop,'[{"a":"blurfl","x":43.2},{"b":3,"c":"2012-01-20 10:42:53"}]') q
+columns a:25:-1:-1:0 b:23:4:-1:0 c:1114:8:-1:0
+row blurfl | 99 | null
+row def | 3 | 2012-01-20 10:42:53
+done SELECT 2
+ready I
+> 479 SELECT * FROM jsonb_populate_recordset(row('def',99,NULL)::jbpop,'[{"a":[100,200,300],"x":43.2},{"a":{"z":true},"b":3,"c":"2012-01-20 10:42:53"}]') q
+columns a:25:-1:-1:0 b:23:4:-1:0 c:1114:8:-1:0
+row [100, 200, 300] | 99 | null
+row {"z": true} | 3 | 2012-01-20 10:42:53
+done SELECT 2
+ready I
+> 480 SELECT * FROM jsonb_populate_recordset(row('def',99,NULL)::jbpop,'[{"c":[100,200,300],"x":43.2},{"a":{"z":true},"b":3,"c":"2012-01-20 10:42:53"}]') q
+columns a:25:-1:-1:0 b:23:4:-1:0 c:1114:8:-1:0
+error | S ERROR | C 22007 | M invalid input syntax for type timestamp: "[100, 200, 300]"
+ready I
+> 481 SELECT * FROM jsonb_populate_recordset(NULL::jbpop,'[{"a":"blurfl","x":43.2},{"b":3,"c":"2012-01-20 10:42:53"}]') q
+columns a:25:-1:-1:0 b:23:4:-1:0 c:1114:8:-1:0
+row blurfl | null | null
+row null | 3 | 2012-01-20 10:42:53
+done SELECT 2
+ready I
+> 482 SELECT * FROM jsonb_populate_recordset(row('def',99,NULL)::jbpop,'[{"a":"blurfl","x":43.2},{"b":3,"c":"2012-01-20 10:42:53"}]') q
+columns a:25:-1:-1:0 b:23:4:-1:0 c:1114:8:-1:0
+row blurfl | 99 | null
+row def | 3 | 2012-01-20 10:42:53
+done SELECT 2
+ready I
+> 483 SELECT * FROM jsonb_populate_recordset(row('def',99,NULL)::jbpop,'[{"a":[100,200,300],"x":43.2},{"a":{"z":true},"b":3,"c":"2012-01-20 10:42:53"}]') q
+columns a:25:-1:-1:0 b:23:4:-1:0 c:1114:8:-1:0
+row [100, 200, 300] | 99 | null
+row {"z": true} | 3 | 2012-01-20 10:42:53
+done SELECT 2
+ready I
+> 484 SELECT jsonb_populate_recordset(null::record, '[{"x": 0, "y": 1}]')
+columns jsonb_populate_recordset:2249:-1:-1:0
+error | S ERROR | C 0A000 | M could not determine row type for result of jsonb_populate_recordset | H Provide a non-null record argument, or call the function in the FROM clause using a column definition list.
+ready I
+> 485 SELECT jsonb_populate_recordset(row(1,2), '[{"f1": 0, "f2": 1}]')
+columns jsonb_populate_recordset:2249:-1:-1:0
+row (0,1)
+done SELECT 1
+ready I
+> 486 SELECT i, jsonb_populate_recordset(row(i,50), '[{"f1":"42"},{"f2":"43"}]')
+columns i:23:4:-1:0 jsonb_populate_recordset:2249:-1:-1:0
+row 1 | (1,43)
+row 1 | (42,50)
+row 2 | (2,43)
+row 2 | (42,50)
+done SELECT 4
+ready I
+> 487 SELECT * FROM
+columns x:23:4:-1:0 y:23:4:-1:0
+row 776 | null
+done SELECT 1
+ready I
+> 488 SELECT jsonb_populate_recordset(null::record, '[]')
+columns jsonb_populate_recordset:2249:-1:-1:0
+error | S ERROR | C 0A000 | M could not determine row type for result of jsonb_populate_recordset | H Provide a non-null record argument, or call the function in the FROM clause using a column definition list.
+ready I
+> 489 SELECT jsonb_populate_recordset(row(1,2), '[]')
+columns jsonb_populate_recordset:2249:-1:-1:0
+done SELECT 0
+ready I
+> 490 SELECT * FROM jsonb_populate_recordset(NULL::jbpop,'[]') q
+columns a:25:-1:-1:0 b:23:4:-1:0 c:1114:8:-1:0
+done SELECT 0
+ready I
+> 491 SELECT * FROM
+columns x:23:4:-1:0 y:23:4:-1:0
+done SELECT 0
+ready I
+> 492 SELECT jsonb_populate_recordset(null::jb_ordered_pair, '[{"x": 0, "y": 1}]')
+columns jsonb_populate_recordset:16552:-1:-1:0
+row (0,1)
+done SELECT 1
+ready I
+> 493 SELECT jsonb_populate_recordset(row(1,2)::jb_ordered_pair, '[{"x": 0}, {"y": 3}]')
+columns jsonb_populate_recordset:16552:-1:-1:0
+row (0,2)
+row (1,3)
+done SELECT 2
+ready I
+> 494 SELECT jsonb_populate_recordset(row(1,2)::jb_ordered_pair, '[{"x": 1, "y": 0}]')
+columns jsonb_populate_recordset:16552:-1:-1:0
+error | S ERROR | C 23514 | M value for domain jb_ordered_pair violates check constraint "jb_ordered_pair_check" | s public | d jb_ordered_pair | n jb_ordered_pair_check
+ready I
+> 495 select * from jsonb_populate_recordset(row(0::int),'[{"a":"1","b":"2"},{"a":"3"}]') q (a text, b text)
+columns a:25:-1:-1:0 b:25:-1:-1:0
+error | S ERROR | C 42804 | M function return row and query-specified return row do not match | D Returned row contains 1 attribute, but query expects 2.
+ready I
+> 496 select * from jsonb_populate_recordset(row(0::int,0::int),'[{"a":"1","b":"2"},{"a":"3"}]') q (a text, b text)
+columns a:25:-1:-1:0 b:25:-1:-1:0
+error | S ERROR | C 42804 | M function return row and query-specified return row do not match | D Returned type integer at ordinal position 1, but query expects text.
+ready I
+> 497 select * from jsonb_populate_recordset(row(0::int,0::int,0::int),'[{"a":"1","b":"2"},{"a":"3"}]') q (a text, b text)
+columns a:25:-1:-1:0 b:25:-1:-1:0
+error | S ERROR | C 42804 | M function return row and query-specified return row do not match | D Returned row contains 3 attributes, but query expects 2.
+ready I
+> 498 select * from jsonb_populate_recordset(row(1000000000::int,50::int),'[{"b":"2"},{"a":"3"}]') q (a text, b text)
+columns a:25:-1:-1:0 b:25:-1:-1:0
+error | S ERROR | C 42804 | M function return row and query-specified return row do not match | D Returned type integer at ordinal position 1, but query expects text.
+ready I
+> 499 select * from jsonb_to_record('{"a":1,"b":"foo","c":"bar"}')
+columns a:23:4:-1:0 b:25:-1:-1:0 d:25:-1:-1:0
+row 1 | foo | null
+done SELECT 1
+ready I
+> 500 select * from jsonb_to_recordset('[{"a":1,"b":"foo","d":false},{"a":2,"b":"bar","c":true}]')
+columns a:23:4:-1:0 b:25:-1:-1:0 c:16:1:-1:0
+row 1 | foo | null
+row 2 | bar | t
+done SELECT 2
+ready I
+> 501 select *, c is null as c_is_null
+columns a:23:4:-1:0 b:3802:-1:-1:0 c:25:-1:-1:0 x:23:4:-1:0 ca:1014:-1:9:0 ia:1007:-1:-1:0 r:16540:-1:-1:0 c_is_null:16:1:-1:0
+row 1 | {"c": 16, "d": 2} | null | 8 | {"1 2  ","3    "} | {{1,2},{3,4}} | (aaa,123,) | t
+done SELECT 1
+ready I
+> 502 select *, c is null as c_is_null
+columns a:23:4:-1:0 b:3802:-1:-1:0 c:25:-1:-1:0 x:23:4:-1:0 c_is_null:16:1:-1:0
+row 1 | {"c": 16, "d": 2} | null | 8 | t
+done SELECT 1
+ready I
+> 503 select * from jsonb_to_record('{"ia": null}') as x(ia _int4)
+columns ia:1007:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 504 select * from jsonb_to_record('{"ia": 123}') as x(ia _int4)
+columns ia:1007:-1:-1:0
+error | S ERROR | C 22P02 | M expected JSON array | H See the value of key "ia".
+ready I
+> 505 select * from jsonb_to_record('{"ia": [1, "2", null, 4]}') as x(ia _int4)
+columns ia:1007:-1:-1:0
+row {1,2,NULL,4}
+done SELECT 1
+ready I
+> 506 select * from jsonb_to_record('{"ia": [[1, 2], [3, 4]]}') as x(ia _int4)
+columns ia:1007:-1:-1:0
+row {{1,2},{3,4}}
+done SELECT 1
+ready I
+> 507 select * from jsonb_to_record('{"ia": [[1], 2]}') as x(ia _int4)
+columns ia:1007:-1:-1:0
+error | S ERROR | C 22P02 | M expected JSON array | H See the array element [1] of key "ia".
+ready I
+> 508 select * from jsonb_to_record('{"ia": [[1], [2, 3]]}') as x(ia _int4)
+columns ia:1007:-1:-1:0
+error | S ERROR | C 22P02 | M malformed JSON array | D Multidimensional arrays must have sub-arrays with matching dimensions.
+ready I
+> 509 select * from jsonb_to_record('{"ia2": [1, 2, 3]}') as x(ia2 int[][])
+columns ia2:1007:-1:-1:0
+row {1,2,3}
+done SELECT 1
+ready I
+> 510 select * from jsonb_to_record('{"ia2": [[1, 2], [3, 4]]}') as x(ia2 int4[][])
+columns ia2:1007:-1:-1:0
+row {{1,2},{3,4}}
+done SELECT 1
+ready I
+> 511 select * from jsonb_to_record('{"ia2": [[[1], [2], [3]]]}') as x(ia2 int4[][])
+columns ia2:1007:-1:-1:0
+row {{{1},{2},{3}}}
+done SELECT 1
+ready I
+> 512 select * from jsonb_to_record('{"out": {"key": 1}}') as x(out json)
+columns out:114:-1:-1:0
+row {"key": 1}
+done SELECT 1
+ready I
+> 513 select * from jsonb_to_record('{"out": [{"key": 1}]}') as x(out json)
+columns out:114:-1:-1:0
+row [{"key": 1}]
+done SELECT 1
+ready I
+> 514 select * from jsonb_to_record('{"out": "{\"key\": 1}"}') as x(out json)
+columns out:114:-1:-1:0
+row "{\"key\": 1}"
+done SELECT 1
+ready I
+> 515 select * from jsonb_to_record('{"out": {"key": 1}}') as x(out jsonb)
+columns out:3802:-1:-1:0
+row {"key": 1}
+done SELECT 1
+ready I
+> 516 select * from jsonb_to_record('{"out": [{"key": 1}]}') as x(out jsonb)
+columns out:3802:-1:-1:0
+row [{"key": 1}]
+done SELECT 1
+ready I
+> 517 select * from jsonb_to_record('{"out": "{\"key\": 1}"}') as x(out jsonb)
+columns out:3802:-1:-1:0
+row "{\"key\": 1}"
+done SELECT 1
+ready I
+> 518 CREATE TEMP TABLE jsbpoptest (js jsonb)
+done CREATE TABLE
+ready I
+> 519 INSERT INTO jsbpoptest
+done INSERT 0 3
+ready I
+> 520 SELECT (jsonb_populate_record(NULL::jsbrec, js)).* FROM jsbpoptest
+columns i:23:4:-1:0 ia:1007:-1:-1:0 ia1:1007:-1:-1:0 ia2:1007:-1:-1:0 ia3:1007:-1:-1:0 ia1d:1007:-1:-1:0 ia2d:1007:-1:-1:0 t:25:-1:-1:0 ta:1009:-1:-1:0 c:1042:-1:14:0 ca:1014:-1:14:0 ts:1114:8:-1:0 js:114:-1:-1:0 jsb:3802:-1:-1:0 jsa:199:-1:-1:0 rec:16540:-1:-1:0 reca:16539:-1:-1:0
+row null | null | null | null | null | null | null | null | null | null | null | null | null | null | {1,"\"2\"",NULL,4} | (abc,,"2003-01-02 00:00:00") | {"(abc,456,)",NULL,"(,,\"2003-01-02 00:00:00\")"}
+row null | null | null | null | null | null | null | null | null | null | null | null | null | null | {1,"\"2\"",NULL,4} | (abc,,"2003-01-02 00:00:00") | {"(abc,456,)",NULL,"(,,\"2003-01-02 00:00:00\")"}
+row null | null | null | null | null | null | null | null | null | null | null | null | null | null | {1,"\"2\"",NULL,4} | (abc,,"2003-01-02 00:00:00") | {"(abc,456,)",NULL,"(,,\"2003-01-02 00:00:00\")"}
+done SELECT 3
+ready I
+> 521 DROP TYPE jsbrec
+done DROP TYPE
+ready I
+> 522 DROP TYPE jsbrec_i_not_null
+done DROP TYPE
+ready I
+> 523 DROP DOMAIN jsb_int_not_null
+done DROP DOMAIN
+ready I
+> 524 DROP DOMAIN jsb_int_array_1d
+done DROP DOMAIN
+ready I
+> 525 DROP DOMAIN jsb_int_array_2d
+done DROP DOMAIN
+ready I
+> 526 DROP DOMAIN jb_ordered_pair
+done DROP DOMAIN
+ready I
+> 527 DROP TYPE jb_unordered_pair
+done DROP TYPE
+ready I
+> 528 SELECT count(*) FROM testjsonb WHERE j @> '{"wait":null}'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 529 SELECT count(*) FROM testjsonb WHERE j @> '{"wait":"CC"}'
+columns count:20:8:-1:0
+row 15
+done SELECT 1
+ready I
+> 530 SELECT count(*) FROM testjsonb WHERE j @> '{"wait":"CC", "public":true}'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 531 SELECT count(*) FROM testjsonb WHERE j @> '{"age":25}'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 532 SELECT count(*) FROM testjsonb WHERE j @> '{"age":25.0}'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 533 SELECT count(*) FROM testjsonb WHERE j ? 'public'
+columns count:20:8:-1:0
+row 194
+done SELECT 1
+ready I
+> 534 SELECT count(*) FROM testjsonb WHERE j ? 'bar'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 535 SELECT count(*) FROM testjsonb WHERE j ?| ARRAY['public','disabled']
+columns count:20:8:-1:0
+row 337
+done SELECT 1
+ready I
+> 536 SELECT count(*) FROM testjsonb WHERE j ?& ARRAY['public','disabled']
+columns count:20:8:-1:0
+row 42
+done SELECT 1
+ready I
+> 537 SELECT count(*) FROM testjsonb WHERE j @@ '$.wait == null'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 538 SELECT count(*) FROM testjsonb WHERE j @@ '"CC" == $.wait'
+columns count:20:8:-1:0
+row 15
+done SELECT 1
+ready I
+> 539 SELECT count(*) FROM testjsonb WHERE j @@ '$.wait == "CC" && true == $.public'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 540 SELECT count(*) FROM testjsonb WHERE j @@ '$.age == 25'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 541 SELECT count(*) FROM testjsonb WHERE j @@ '$.age == 25.0'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 542 SELECT count(*) FROM testjsonb WHERE j @@ '$.age == "25".double()'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 543 SELECT count(*) FROM testjsonb WHERE j @@ 'exists($)'
+columns count:20:8:-1:0
+row 1012
+done SELECT 1
+ready I
+> 544 SELECT count(*) FROM testjsonb WHERE j @@ 'exists($.public)'
+columns count:20:8:-1:0
+row 194
+done SELECT 1
+ready I
+> 545 SELECT count(*) FROM testjsonb WHERE j @@ 'exists($.bar)'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 546 SELECT count(*) FROM testjsonb WHERE j @@ 'exists($.public) || exists($.disabled)'
+columns count:20:8:-1:0
+row 337
+done SELECT 1
+ready I
+> 547 SELECT count(*) FROM testjsonb WHERE j @@ 'exists($.public) && exists($.disabled)'
+columns count:20:8:-1:0
+row 42
+done SELECT 1
+ready I
+> 548 SELECT count(*) FROM testjsonb WHERE j @? '$.wait ? (@ == null)'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 549 SELECT count(*) FROM testjsonb WHERE j @? '$.wait ? ("CC" == @)'
+columns count:20:8:-1:0
+row 15
+done SELECT 1
+ready I
+> 550 SELECT count(*) FROM testjsonb WHERE j @? '$ ? (@.wait == "CC" && true == @.public)'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 551 SELECT count(*) FROM testjsonb WHERE j @? '$.age ? (@ == 25)'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 552 SELECT count(*) FROM testjsonb WHERE j @? '$ ? (@.age == 25.0)'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 553 SELECT count(*) FROM testjsonb WHERE j @? '$'
+columns count:20:8:-1:0
+row 1012
+done SELECT 1
+ready I
+> 554 SELECT count(*) FROM testjsonb WHERE j @? '$.public'
+columns count:20:8:-1:0
+row 194
+done SELECT 1
+ready I
+> 555 SELECT count(*) FROM testjsonb WHERE j @? '$.bar'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 556 CREATE INDEX jidx ON testjsonb USING gin (j)
+done CREATE INDEX
+ready I
+> 557 SET enable_seqscan = off
+done SET
+ready I
+> 558 SELECT count(*) FROM testjsonb WHERE j @> '{"wait":null}'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 559 SELECT count(*) FROM testjsonb WHERE j @> '{"wait":"CC"}'
+columns count:20:8:-1:0
+row 15
+done SELECT 1
+ready I
+> 560 SELECT count(*) FROM testjsonb WHERE j @> '{"wait":"CC", "public":true}'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 561 SELECT count(*) FROM testjsonb WHERE j @> '{"age":25}'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 562 SELECT count(*) FROM testjsonb WHERE j @> '{"age":25.0}'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 563 SELECT count(*) FROM testjsonb WHERE j @> '{"array":["foo"]}'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 564 SELECT count(*) FROM testjsonb WHERE j @> '{"array":["bar"]}'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 565 SELECT count(*) FROM testjsonb WHERE j @> '{}'
+columns count:20:8:-1:0
+row 1012
+done SELECT 1
+ready I
+> 566 SELECT count(*) FROM testjsonb WHERE j ? 'public'
+columns count:20:8:-1:0
+row 194
+done SELECT 1
+ready I
+> 567 SELECT count(*) FROM testjsonb WHERE j ? 'bar'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 568 SELECT count(*) FROM testjsonb WHERE j ?| ARRAY['public','disabled']
+columns count:20:8:-1:0
+row 337
+done SELECT 1
+ready I
+> 569 SELECT count(*) FROM testjsonb WHERE j ?& ARRAY['public','disabled']
+columns count:20:8:-1:0
+row 42
+done SELECT 1
+ready I
+> 570 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               Index Cond: (j @@ '($."wait" == null)'::jsonpath)
+row         ->  Bitmap Index Scan on jidx
+row         Recheck Cond: (j @@ '($."wait" == null)'::jsonpath)
+row   ->  Bitmap Heap Scan on testjsonb
+row Aggregate
+done EXPLAIN
+ready I
+> 571 SELECT count(*) FROM testjsonb WHERE j @@ '$.wait == null'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 572 SELECT count(*) FROM testjsonb WHERE j @@ 'exists($ ? (@.wait == null))'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 573 SELECT count(*) FROM testjsonb WHERE j @@ 'exists($.wait ? (@ == null))'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 574 SELECT count(*) FROM testjsonb WHERE j @@ '"CC" == $.wait'
+columns count:20:8:-1:0
+row 15
+done SELECT 1
+ready I
+> 575 SELECT count(*) FROM testjsonb WHERE j @@ '$.wait == "CC" && true == $.public'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 576 SELECT count(*) FROM testjsonb WHERE j @@ '$.age == 25'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 577 SELECT count(*) FROM testjsonb WHERE j @@ '$.age == 25.0'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 578 SELECT count(*) FROM testjsonb WHERE j @@ '$.age == "25".double()'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 579 SELECT count(*) FROM testjsonb WHERE j @@ '$.array[*] == "foo"'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 580 SELECT count(*) FROM testjsonb WHERE j @@ '$.array[*] == "bar"'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 581 SELECT count(*) FROM testjsonb WHERE j @@ '!(!($.bad == false) && $.coauthors == 98)'
+columns count:20:8:-1:0
+row 850
+done SELECT 1
+ready I
+> 582 SELECT count(*) FROM testjsonb WHERE j @@ 'exists($ ? (@.array[*] == "bar"))'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 583 SELECT count(*) FROM testjsonb WHERE j @@ 'exists($.array ? (@[*] == "bar"))'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 584 SELECT count(*) FROM testjsonb WHERE j @@ 'exists($.array[*] ? (@ == "bar"))'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 585 SELECT count(*) FROM testjsonb WHERE j @@ 'exists($)'
+columns count:20:8:-1:0
+row 1012
+done SELECT 1
+ready I
+> 586 SELECT count(*) FROM testjsonb WHERE j @@ 'exists($.public)'
+columns count:20:8:-1:0
+row 194
+done SELECT 1
+ready I
+> 587 SELECT count(*) FROM testjsonb WHERE j @@ 'exists($.bar)'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 588 SELECT count(*) FROM testjsonb WHERE j @@ 'exists($.public) || exists($.disabled)'
+columns count:20:8:-1:0
+row 337
+done SELECT 1
+ready I
+> 589 SELECT count(*) FROM testjsonb WHERE j @@ 'exists($.public) && exists($.disabled)'
+columns count:20:8:-1:0
+row 42
+done SELECT 1
+ready I
+> 590 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               Index Cond: (j @? '$."wait"?(@ == null)'::jsonpath)
+row         ->  Bitmap Index Scan on jidx
+row         Recheck Cond: (j @? '$."wait"?(@ == null)'::jsonpath)
+row   ->  Bitmap Heap Scan on testjsonb
+row Aggregate
+done EXPLAIN
+ready I
+> 591 SELECT count(*) FROM testjsonb WHERE j @? '$.wait ? (@ == null)'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 592 SELECT count(*) FROM testjsonb WHERE j @? '$.wait ? ("CC" == @)'
+columns count:20:8:-1:0
+row 15
+done SELECT 1
+ready I
+> 593 SELECT count(*) FROM testjsonb WHERE j @? '$ ? (@.wait == "CC" && true == @.public)'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 594 SELECT count(*) FROM testjsonb WHERE j @? '$.age ? (@ == 25)'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 595 SELECT count(*) FROM testjsonb WHERE j @? '$ ? (@.age == 25.0)'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 596 SELECT count(*) FROM testjsonb WHERE j @? '$ ? (@.array[*] == "bar")'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 597 SELECT count(*) FROM testjsonb WHERE j @? '$.array ? (@[*] == "bar")'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 598 SELECT count(*) FROM testjsonb WHERE j @? '$.array[*] ? (@ == "bar")'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 599 SELECT count(*) FROM testjsonb WHERE j @? '$'
+columns count:20:8:-1:0
+row 1012
+done SELECT 1
+ready I
+> 600 SELECT count(*) FROM testjsonb WHERE j @? '$.public'
+columns count:20:8:-1:0
+row 194
+done SELECT 1
+ready I
+> 601 SELECT count(*) FROM testjsonb WHERE j @? '$.bar'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 602 INSERT INTO testjsonb VALUES('"a scalar"')
+done INSERT 0 1
+ready I
+> 603 SELECT count(*) FROM testjsonb WHERE j @@ 'strict $ == "a scalar"'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 604 SELECT count(*) FROM testjsonb WHERE j @? 'strict $ ? (@ == "a scalar")'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 605 SELECT count(*) FROM testjsonb WHERE j @@ 'lax $ == "a scalar"'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 606 SELECT count(*) FROM testjsonb WHERE j @? 'lax $ ? (@ == "a scalar")'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 607 DELETE FROM testjsonb WHERE j = '"a scalar"'
+done DELETE 1
+ready I
+> 608 CREATE INDEX jidx_array ON testjsonb USING gin((j->'array'))
+done CREATE INDEX
+ready I
+> 609 SELECT count(*) from testjsonb  WHERE j->'array' ? 'bar'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 610 SELECT count(*) from testjsonb  WHERE j->'array' ? '5'::text
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 611 SELECT count(*) from testjsonb  WHERE j->'array' @> '5'::jsonb
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 612 RESET enable_seqscan
+done RESET
+ready I
+> 613 SELECT count(*) FROM (SELECT (jsonb_each(j)).key FROM testjsonb) AS wow
+columns count:20:8:-1:0
+row 4791
+done SELECT 1
+ready I
+> 614 SELECT key, count(*) FROM (SELECT (jsonb_each(j)).key FROM testjsonb) AS wow GROUP BY key ORDER BY count DESC, key
+columns key:25:-1:-1:0 count:20:8:-1:0
+row line | 884
+row query | 207
+row pos | 203
+row node | 202
+row space | 197
+row status | 195
+row public | 194
+row title | 190
+row wait | 190
+row org | 189
+row user | 189
+... 17 more lines, 0fef3f58a9af724f
+ready I
+> 615 SELECT count(distinct j) FROM testjsonb
+columns count:20:8:-1:0
+row 894
+done SELECT 1
+ready I
+> 616 SET enable_hashagg = off
+done SET
+ready I
+> 617 SELECT count(*) FROM (SELECT j FROM (SELECT * FROM testjsonb UNION ALL SELECT * FROM testjsonb) js GROUP BY j) js2
+columns count:20:8:-1:0
+row 894
+done SELECT 1
+ready I
+> 618 SET enable_hashagg = on
+done SET
+ready I
+> 619 SET enable_sort = off
+done SET
+ready I
+> 620 SELECT count(*) FROM (SELECT j FROM (SELECT * FROM testjsonb UNION ALL SELECT * FROM testjsonb) js GROUP BY j) js2
+columns count:20:8:-1:0
+row 894
+done SELECT 1
+ready I
+> 621 SELECT distinct * FROM (values (jsonb '{}' || ''::text),('{}')) v(j)
+columns j:25:-1:-1:0
+row {}
+done SELECT 1
+ready I
+> 622 SET enable_sort = on
+done SET
+ready I
+> 623 RESET enable_hashagg
+done RESET
+ready I
+> 624 RESET enable_sort
+done RESET
+ready I
+> 625 DROP INDEX jidx
+done DROP INDEX
+ready I
+> 626 DROP INDEX jidx_array
+done DROP INDEX
+ready I
+> 627 CREATE INDEX jidx ON testjsonb USING btree (j)
+done CREATE INDEX
+ready I
+> 628 SET enable_seqscan = off
+done SET
+ready I
+> 629 SELECT count(*) FROM testjsonb WHERE j > '{"p":1}'
+columns count:20:8:-1:0
+row 884
+done SELECT 1
+ready I
+> 630 SELECT count(*) FROM testjsonb WHERE j = '{"pos":98, "line":371, "node":"CBA", "indexed":true}'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 631 DROP INDEX jidx
+done DROP INDEX
+ready I
+> 632 CREATE INDEX jidx ON testjsonb USING gin (j jsonb_path_ops)
+done CREATE INDEX
+ready I
+> 633 SET enable_seqscan = off
+done SET
+ready I
+> 634 SELECT count(*) FROM testjsonb WHERE j @> '{"wait":null}'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 635 SELECT count(*) FROM testjsonb WHERE j @> '{"wait":"CC"}'
+columns count:20:8:-1:0
+row 15
+done SELECT 1
+ready I
+> 636 SELECT count(*) FROM testjsonb WHERE j @> '{"wait":"CC", "public":true}'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 637 SELECT count(*) FROM testjsonb WHERE j @> '{"age":25}'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 638 SELECT count(*) FROM testjsonb WHERE j @> '{"age":25.0}'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 639 SELECT count(*) FROM testjsonb WHERE j @> '{}'
+columns count:20:8:-1:0
+row 1012
+done SELECT 1
+ready I
+> 640 SELECT count(*) FROM testjsonb WHERE j @@ '$.wait == null'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 641 SELECT count(*) FROM testjsonb WHERE j @@ 'exists($ ? (@.wait == null))'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 642 SELECT count(*) FROM testjsonb WHERE j @@ 'exists($.wait ? (@ == null))'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 643 SELECT count(*) FROM testjsonb WHERE j @@ '"CC" == $.wait'
+columns count:20:8:-1:0
+row 15
+done SELECT 1
+ready I
+> 644 SELECT count(*) FROM testjsonb WHERE j @@ '$.wait == "CC" && true == $.public'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 645 SELECT count(*) FROM testjsonb WHERE j @@ '$.age == 25'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 646 SELECT count(*) FROM testjsonb WHERE j @@ '$.age == 25.0'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 647 SELECT count(*) FROM testjsonb WHERE j @@ '$.age == "25".double()'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 648 SELECT count(*) FROM testjsonb WHERE j @@ '$.array[*] == "foo"'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 649 SELECT count(*) FROM testjsonb WHERE j @@ '$.array[*] == "bar"'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 650 SELECT count(*) FROM testjsonb WHERE j @@ '!(!($.bad == false) && $.coauthors == 98)'
+columns count:20:8:-1:0
+row 850
+done SELECT 1
+ready I
+> 651 SELECT count(*) FROM testjsonb WHERE j @@ 'exists($ ? (@.array[*] == "bar"))'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 652 SELECT count(*) FROM testjsonb WHERE j @@ 'exists($.array ? (@[*] == "bar"))'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 653 SELECT count(*) FROM testjsonb WHERE j @@ 'exists($.array[*] ? (@ == "bar"))'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 654 SELECT count(*) FROM testjsonb WHERE j @@ 'exists($)'
+columns count:20:8:-1:0
+row 1012
+done SELECT 1
+ready I
+> 655 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               Index Cond: (j @? '$."wait"?(@ == null)'::jsonpath)
+row         ->  Bitmap Index Scan on jidx
+row         Recheck Cond: (j @? '$."wait"?(@ == null)'::jsonpath)
+row   ->  Bitmap Heap Scan on testjsonb
+row Aggregate
+done EXPLAIN
+ready I
+> 656 SELECT count(*) FROM testjsonb WHERE j @? '$.wait ? (@ == null)'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 657 SELECT count(*) FROM testjsonb WHERE j @? '$.wait ? ("CC" == @)'
+columns count:20:8:-1:0
+row 15
+done SELECT 1
+ready I
+> 658 SELECT count(*) FROM testjsonb WHERE j @? '$ ? (@.wait == "CC" && true == @.public)'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 659 SELECT count(*) FROM testjsonb WHERE j @? '$.age ? (@ == 25)'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 660 SELECT count(*) FROM testjsonb WHERE j @? '$ ? (@.age == 25.0)'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 661 SELECT count(*) FROM testjsonb WHERE j @? '$ ? (@.array[*] == "bar")'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 662 SELECT count(*) FROM testjsonb WHERE j @? '$.array ? (@[*] == "bar")'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 663 SELECT count(*) FROM testjsonb WHERE j @? '$.array[*] ? (@ == "bar")'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 664 SELECT count(*) FROM testjsonb WHERE j @? '$'
+columns count:20:8:-1:0
+row 1012
+done SELECT 1
+ready I
+> 665 SELECT count(*) FROM testjsonb WHERE j @? '$.public'
+columns count:20:8:-1:0
+row 194
+done SELECT 1
+ready I
+> 666 SELECT count(*) FROM testjsonb WHERE j @? '$.bar'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 667 RESET enable_seqscan
+done RESET
+ready I
+> 668 DROP INDEX jidx
+done DROP INDEX
+ready I
+> 669 SELECT '{"ff":{"a":12,"b":16}}'::jsonb
+columns jsonb:3802:-1:-1:0
+row {"ff": {"a": 12, "b": 16}}
+done SELECT 1
+ready I
+> 670 SELECT '{"ff":{"a":12,"b":16},"qq":123}'::jsonb
+columns jsonb:3802:-1:-1:0
+row {"ff": {"a": 12, "b": 16}, "qq": 123}
+done SELECT 1
+ready I
+> 671 SELECT '{"aa":["a","aaa"],"qq":{"a":12,"b":16,"c":["c1","c2"],"d":{"d1":"d1","d2":"d2","d1":"d3"}}}'::jsonb
+columns jsonb:3802:-1:-1:0
+row {"aa": ["a", "aaa"], "qq": {"a": 12, "b": 16, "c": ["c1", "c2"], "d": {"d1": "d3", "d2": "d2"}}}
+done SELECT 1
+ready I
+> 672 SELECT '{"aa":["a","aaa"],"qq":{"a":"12","b":"16","c":["c1","c2"],"d":{"d1":"d1","d2":"d2"}}}'::jsonb
+columns jsonb:3802:-1:-1:0
+row {"aa": ["a", "aaa"], "qq": {"a": "12", "b": "16", "c": ["c1", "c2"], "d": {"d1": "d1", "d2": "d2"}}}
+done SELECT 1
+ready I
+> 673 SELECT '{"aa":["a","aaa"],"qq":{"a":"12","b":"16","c":["c1","c2",["c3"],{"c4":4}],"d":{"d1":"d1","d2":"d2"}}}'::jsonb
+columns jsonb:3802:-1:-1:0
+row {"aa": ["a", "aaa"], "qq": {"a": "12", "b": "16", "c": ["c1", "c2", ["c3"], {"c4": 4}], "d": {"d1": "d1", "d2": "d2"}}}
+done SELECT 1
+ready I
+> 674 SELECT '{"ff":["a","aaa"]}'::jsonb
+columns jsonb:3802:-1:-1:0
+row {"ff": ["a", "aaa"]}
+done SELECT 1
+ready I
+> 675 SELECT
+columns ?column?:3802:-1:-1:0 ?column?:3802:-1:-1:0 f:16:1:-1:0 t:16:1:-1:0 ?column?:3802:-1:-1:0
+row {"a": 12, "b": 16} | 123 | f | t | [1, 2]
+done SELECT 1
+ready I
+> 676 SELECT '{"a":[1,2],"c":"b"}'::jsonb @> '{"a":[1,2]}'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 677 SELECT '{"a":[2,1],"c":"b"}'::jsonb @> '{"a":[1,2]}'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 678 SELECT '{"a":{"1":2},"c":"b"}'::jsonb @> '{"a":[1,2]}'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 679 SELECT '{"a":{"2":1},"c":"b"}'::jsonb @> '{"a":[1,2]}'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 680 SELECT '{"a":{"1":2},"c":"b"}'::jsonb @> '{"a":{"1":2}}'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 681 SELECT '{"a":{"2":1},"c":"b"}'::jsonb @> '{"a":{"1":2}}'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 682 SELECT '["a","b"]'::jsonb @> '["a","b","c","b"]'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 683 SELECT '["a","b","c","b"]'::jsonb @> '["a","b"]'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 684 SELECT '["a","b","c",[1,2]]'::jsonb @> '["a",[1,2]]'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 685 SELECT '["a","b","c",[1,2]]'::jsonb @> '["b",[1,2]]'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 686 SELECT '{"a":[1,2],"c":"b"}'::jsonb @> '{"a":[1]}'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 687 SELECT '{"a":[1,2],"c":"b"}'::jsonb @> '{"a":[2]}'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 688 SELECT '{"a":[1,2],"c":"b"}'::jsonb @> '{"a":[3]}'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 689 SELECT '{"a":[1,2,{"c":3,"x":4}],"c":"b"}'::jsonb @> '{"a":[{"c":3}]}'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 690 SELECT '{"a":[1,2,{"c":3,"x":4}],"c":"b"}'::jsonb @> '{"a":[{"x":4}]}'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 691 SELECT '{"a":[1,2,{"c":3,"x":4}],"c":"b"}'::jsonb @> '{"a":[{"x":4},3]}'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 692 SELECT '{"a":[1,2,{"c":3,"x":4}],"c":"b"}'::jsonb @> '{"a":[{"x":4},1]}'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 693 create temp table nestjsonb (j jsonb)
+done CREATE TABLE
+ready I
+> 694 insert into nestjsonb (j) values ('{"a":[["b",{"x":1}],["b",{"x":2}]],"c":3}')
+done INSERT 0 1
+ready I
+> 695 insert into nestjsonb (j) values ('[[14,2,3]]')
+done INSERT 0 1
+ready I
+> 696 insert into nestjsonb (j) values ('[1,[14,2,3]]')
+done INSERT 0 1
+ready I
+> 697 create index on nestjsonb using gin(j jsonb_path_ops)
+done CREATE INDEX
+ready I
+> 698 set enable_seqscan = on
+done SET
+ready I
+> 699 set enable_bitmapscan = off
+done SET
+ready I
+> 700 select * from nestjsonb where j @> '{"a":[[{"x":2}]]}'::jsonb
+columns j:3802:-1:-1:0
+row {"a": [["b", {"x": 1}], ["b", {"x": 2}]], "c": 3}
+done SELECT 1
+ready I
+> 701 select * from nestjsonb where j @> '{"c":3}'
+columns j:3802:-1:-1:0
+row {"a": [["b", {"x": 1}], ["b", {"x": 2}]], "c": 3}
+done SELECT 1
+ready I
+> 702 select * from nestjsonb where j @> '[[14]]'
+columns j:3802:-1:-1:0
+row [1, [14, 2, 3]]
+row [[14, 2, 3]]
+done SELECT 2
+ready I
+> 703 set enable_seqscan = off
+done SET
+ready I
+> 704 set enable_bitmapscan = on
+done SET
+ready I
+> 705 select * from nestjsonb where j @> '{"a":[[{"x":2}]]}'::jsonb
+columns j:3802:-1:-1:0
+row {"a": [["b", {"x": 1}], ["b", {"x": 2}]], "c": 3}
+done SELECT 1
+ready I
+> 706 select * from nestjsonb where j @> '{"c":3}'
+columns j:3802:-1:-1:0
+row {"a": [["b", {"x": 1}], ["b", {"x": 2}]], "c": 3}
+done SELECT 1
+ready I
+> 707 select * from nestjsonb where j @> '[[14]]'
+columns j:3802:-1:-1:0
+row [1, [14, 2, 3]]
+row [[14, 2, 3]]
+done SELECT 2
+ready I
+> 708 reset enable_seqscan
+done RESET
+ready I
+> 709 reset enable_bitmapscan
+done RESET
+ready I
+> 710 SELECT '{"n":null,"a":1,"b":[1,2],"c":{"1":2},"d":{"1":[2,3]}}'::jsonb -> 'n'
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 711 SELECT '{"n":null,"a":1,"b":[1,2],"c":{"1":2},"d":{"1":[2,3]}}'::jsonb -> 'a'
+columns ?column?:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 712 SELECT '{"n":null,"a":1,"b":[1,2],"c":{"1":2},"d":{"1":[2,3]}}'::jsonb -> 'b'
+columns ?column?:3802:-1:-1:0
+row [1, 2]
+done SELECT 1
+ready I
+> 713 SELECT '{"n":null,"a":1,"b":[1,2],"c":{"1":2},"d":{"1":[2,3]}}'::jsonb -> 'c'
+columns ?column?:3802:-1:-1:0
+row {"1": 2}
+done SELECT 1
+ready I
+> 714 SELECT '{"n":null,"a":1,"b":[1,2],"c":{"1":2},"d":{"1":[2,3]}}'::jsonb -> 'd'
+columns ?column?:3802:-1:-1:0
+row {"1": [2, 3]}
+done SELECT 1
+ready I
+> 715 SELECT '{"n":null,"a":1,"b":[1,2],"c":{"1":2},"d":{"1":[2,3]}}'::jsonb -> 'd' -> '1'
+columns ?column?:3802:-1:-1:0
+row [2, 3]
+done SELECT 1
+ready I
+> 716 SELECT '{"n":null,"a":1,"b":[1,2],"c":{"1":2},"d":{"1":[2,3]}}'::jsonb -> 'e'
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 717 SELECT '{"n":null,"a":1,"b":[1,2],"c":{"1":2},"d":{"1":[2,3]}}'::jsonb -> 0
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 718 SELECT '["a","b","c",[1,2],null]'::jsonb -> 0
+columns ?column?:3802:-1:-1:0
+row "a"
+done SELECT 1
+ready I
+> 719 SELECT '["a","b","c",[1,2],null]'::jsonb -> 1
+columns ?column?:3802:-1:-1:0
+row "b"
+done SELECT 1
+ready I
+> 720 SELECT '["a","b","c",[1,2],null]'::jsonb -> 2
+columns ?column?:3802:-1:-1:0
+row "c"
+done SELECT 1
+ready I
+> 721 SELECT '["a","b","c",[1,2],null]'::jsonb -> 3
+columns ?column?:3802:-1:-1:0
+row [1, 2]
+done SELECT 1
+ready I
+> 722 SELECT '["a","b","c",[1,2],null]'::jsonb -> 3 -> 1
+columns ?column?:3802:-1:-1:0
+row 2
+done SELECT 1
+ready I
+> 723 SELECT '["a","b","c",[1,2],null]'::jsonb -> 4
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 724 SELECT '["a","b","c",[1,2],null]'::jsonb -> 5
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 725 SELECT '["a","b","c",[1,2],null]'::jsonb -> -1
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 726 SELECT '["a","b","c",[1,2],null]'::jsonb -> -5
+columns ?column?:3802:-1:-1:0
+row "a"
+done SELECT 1
+ready I
+> 727 SELECT '["a","b","c",[1,2],null]'::jsonb -> -6
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 728 SELECT '{"a":"b","c":[1,2,3]}'::jsonb #> '{0}'
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 729 SELECT '{"a":"b","c":[1,2,3]}'::jsonb #> '{a}'
+columns ?column?:3802:-1:-1:0
+row "b"
+done SELECT 1
+ready I
+> 730 SELECT '{"a":"b","c":[1,2,3]}'::jsonb #> '{c}'
+columns ?column?:3802:-1:-1:0
+row [1, 2, 3]
+done SELECT 1
+ready I
+> 731 SELECT '{"a":"b","c":[1,2,3]}'::jsonb #> '{c,0}'
+columns ?column?:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 732 SELECT '{"a":"b","c":[1,2,3]}'::jsonb #> '{c,1}'
+columns ?column?:3802:-1:-1:0
+row 2
+done SELECT 1
+ready I
+> 733 SELECT '{"a":"b","c":[1,2,3]}'::jsonb #> '{c,2}'
+columns ?column?:3802:-1:-1:0
+row 3
+done SELECT 1
+ready I
+> 734 SELECT '{"a":"b","c":[1,2,3]}'::jsonb #> '{c,3}'
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 735 SELECT '{"a":"b","c":[1,2,3]}'::jsonb #> '{c,-1}'
+columns ?column?:3802:-1:-1:0
+row 3
+done SELECT 1
+ready I
+> 736 SELECT '{"a":"b","c":[1,2,3]}'::jsonb #> '{c,-3}'
+columns ?column?:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 737 SELECT '{"a":"b","c":[1,2,3]}'::jsonb #> '{c,-4}'
+columns ?column?:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 738 SELECT '[0,1,2,[3,4],{"5":"five"}]'::jsonb #> '{0}'
+columns ?column?:3802:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 739 SELECT '[0,1,2,[3,4],{"5":"five"}]'::jsonb #> '{3}'
+columns ?column?:3802:-1:-1:0
+row [3, 4]
+done SELECT 1
+ready I
+> 740 SELECT '[0,1,2,[3,4],{"5":"five"}]'::jsonb #> '{4}'
+columns ?column?:3802:-1:-1:0
+row {"5": "five"}
+done SELECT 1
+ready I
+> 741 SELECT '[0,1,2,[3,4],{"5":"five"}]'::jsonb #> '{4,5}'
+columns ?column?:3802:-1:-1:0
+row "five"
+done SELECT 1
+ready I
+> 742 SELECT '{"n":null,"a":1,"b":[1,2],"c":{"1":2},"d":{"1":[2,3]}}'::jsonb ? 'n'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 743 SELECT '{"n":null,"a":1,"b":[1,2],"c":{"1":2},"d":{"1":[2,3]}}'::jsonb ? 'a'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 744 SELECT '{"n":null,"a":1,"b":[1,2],"c":{"1":2},"d":{"1":[2,3]}}'::jsonb ? 'b'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 745 SELECT '{"n":null,"a":1,"b":[1,2],"c":{"1":2},"d":{"1":[2,3]}}'::jsonb ? 'c'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 746 SELECT '{"n":null,"a":1,"b":[1,2],"c":{"1":2},"d":{"1":[2,3]}}'::jsonb ? 'd'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 747 SELECT '{"n":null,"a":1,"b":[1,2],"c":{"1":2},"d":{"1":[2,3]}}'::jsonb ? 'e'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 748 select jsonb_strip_nulls(null)
+columns jsonb_strip_nulls:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 749 select jsonb_strip_nulls('1')
+columns jsonb_strip_nulls:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 750 select jsonb_strip_nulls('"a string"')
+columns jsonb_strip_nulls:3802:-1:-1:0
+row "a string"
+done SELECT 1
+ready I
+> 751 select jsonb_strip_nulls('null')
+columns jsonb_strip_nulls:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 752 select jsonb_strip_nulls('[1,2,null,3,4]')
+columns jsonb_strip_nulls:3802:-1:-1:0
+row [1, 2, null, 3, 4]
+done SELECT 1
+ready I
+> 753 select jsonb_strip_nulls('{"a":1,"b":null,"c":[2,null,3],"d":{"e":4,"f":null}}')
+columns jsonb_strip_nulls:3802:-1:-1:0
+row {"a": 1, "c": [2, null, 3], "d": {"e": 4}}
+done SELECT 1
+ready I
+> 754 select jsonb_strip_nulls('[1,{"a":1,"b":null,"c":2},3]')
+columns jsonb_strip_nulls:3802:-1:-1:0
+row [1, {"a": 1, "c": 2}, 3]
+done SELECT 1
+ready I
+> 755 select jsonb_strip_nulls('{"a": {"b": null, "c": null}, "d": {} }')
+columns jsonb_strip_nulls:3802:-1:-1:0
+row {"a": {}, "d": {}}
+done SELECT 1
+ready I
+> 756 select jsonb_pretty('{"a": "test", "b": [1, 2, 3], "c": "test3", "d":{"dd": "test4", "dd2":{"ddd": "test5"}}}')
+columns jsonb_pretty:25:-1:-1:0
+row \x7b0a202020202261223a202274657374222c0a202020202262223a205b0a2020202020202020312c0a2020202020202020322c0a2020202020202020330a202020205d2c0a202020202263223a20227465737433222c0a202020202264223a207b0a2020202020202020226464223a20227465737434222c0a202020202020202022646432223a207b0a20202020202020202020202022646464223a20227465737435220a20202020202020207d0a202020207d0a7d
+done SELECT 1
+ready I
+> 757 select jsonb_pretty('[{"f1":1,"f2":null},2,null,[[{"x":true},6,7],8],3]')
+columns jsonb_pretty:25:-1:-1:0
+row \x5b0a202020207b0a2020202020202020226631223a20312c0a2020202020202020226632223a206e756c6c0a202020207d2c0a20202020322c0a202020206e756c6c2c0a202020205b0a20202020202020205b0a2020202020202020202020207b0a202020202020202020202020202020202278223a20747275650a2020202020202020202020207d2c0a202020202020202020202020362c0a202020202020202020202020370a20202020202020205d2c0a2020202020202020380a202020205d2c0a20202020330a5d
+done SELECT 1
+ready I
+> 758 select jsonb_pretty('{"a":["b", "c"], "d": {"e":"f"}}')
+columns jsonb_pretty:25:-1:-1:0
+row \x7b0a202020202261223a205b0a20202020202020202262222c0a20202020202020202263220a202020205d2c0a202020202264223a207b0a20202020202020202265223a202266220a202020207d0a7d
+done SELECT 1
+ready I
+> 759 select jsonb_concat('{"d": "test", "a": [1, 2]}', '{"g": "test2", "c": {"c1":1, "c2":2}}')
+columns jsonb_concat:3802:-1:-1:0
+row {"a": [1, 2], "c": {"c1": 1, "c2": 2}, "d": "test", "g": "test2"}
+done SELECT 1
+ready I
+> 760 select '{"aa":1 , "b":2, "cq":3}'::jsonb || '{"cq":"l", "b":"g", "fg":false}'
+columns ?column?:3802:-1:-1:0
+row {"b": "g", "aa": 1, "cq": "l", "fg": false}
+done SELECT 1
+ready I
+> 761 select '{"aa":1 , "b":2, "cq":3}'::jsonb || '{"aq":"l"}'
+columns ?column?:3802:-1:-1:0
+row {"b": 2, "aa": 1, "aq": "l", "cq": 3}
+done SELECT 1
+ready I
+> 762 select '{"aa":1 , "b":2, "cq":3}'::jsonb || '{"aa":"l"}'
+columns ?column?:3802:-1:-1:0
+row {"b": 2, "aa": "l", "cq": 3}
+done SELECT 1
+ready I
+> 763 select '{"aa":1 , "b":2, "cq":3}'::jsonb || '{}'
+columns ?column?:3802:-1:-1:0
+row {"b": 2, "aa": 1, "cq": 3}
+done SELECT 1
+ready I
+> 764 select '["a", "b"]'::jsonb || '["c"]'
+columns ?column?:3802:-1:-1:0
+row ["a", "b", "c"]
+done SELECT 1
+ready I
+> 765 select '["a", "b"]'::jsonb || '["c", "d"]'
+columns ?column?:3802:-1:-1:0
+row ["a", "b", "c", "d"]
+done SELECT 1
+ready I
+> 766 select '["c"]' || '["a", "b"]'::jsonb
+columns ?column?:3802:-1:-1:0
+row ["c", "a", "b"]
+done SELECT 1
+ready I
+> 767 select '["a", "b"]'::jsonb || '"c"'
+columns ?column?:3802:-1:-1:0
+row ["a", "b", "c"]
+done SELECT 1
+ready I
+> 768 select '"c"' || '["a", "b"]'::jsonb
+columns ?column?:3802:-1:-1:0
+row ["c", "a", "b"]
+done SELECT 1
+ready I
+> 769 select '[]'::jsonb || '["a"]'::jsonb
+columns ?column?:3802:-1:-1:0
+row ["a"]
+done SELECT 1
+ready I
+> 770 select '[]'::jsonb || '"a"'::jsonb
+columns ?column?:3802:-1:-1:0
+row ["a"]
+done SELECT 1
+ready I
+> 771 select '"b"'::jsonb || '"a"'::jsonb
+columns ?column?:3802:-1:-1:0
+row ["b", "a"]
+done SELECT 1
+ready I
+> 772 select '{}'::jsonb || '{"a":"b"}'::jsonb
+columns ?column?:3802:-1:-1:0
+row {"a": "b"}
+done SELECT 1
+ready I
+> 773 select '[]'::jsonb || '{"a":"b"}'::jsonb
+columns ?column?:3802:-1:-1:0
+row [{"a": "b"}]
+done SELECT 1
+ready I
+> 774 select '{"a":"b"}'::jsonb || '[]'::jsonb
+columns ?column?:3802:-1:-1:0
+row [{"a": "b"}]
+done SELECT 1
+ready I
+> 775 select '"a"'::jsonb || '{"a":1}'
+columns ?column?:3802:-1:-1:0
+row ["a", {"a": 1}]
+done SELECT 1
+ready I
+> 776 select '{"a":1}' || '"a"'::jsonb
+columns ?column?:3802:-1:-1:0
+row [{"a": 1}, "a"]
+done SELECT 1
+ready I
+> 777 select '[3]'::jsonb || '{}'::jsonb
+columns ?column?:3802:-1:-1:0
+row [3, {}]
+done SELECT 1
+ready I
+> 778 select '3'::jsonb || '[]'::jsonb
+columns ?column?:3802:-1:-1:0
+row [3]
+done SELECT 1
+ready I
+> 779 select '3'::jsonb || '4'::jsonb
+columns ?column?:3802:-1:-1:0
+row [3, 4]
+done SELECT 1
+ready I
+> 780 select '3'::jsonb || '{}'::jsonb
+columns ?column?:3802:-1:-1:0
+row [3, {}]
+done SELECT 1
+ready I
+> 781 select '["a", "b"]'::jsonb || '{"c":1}'
+columns ?column?:3802:-1:-1:0
+row ["a", "b", {"c": 1}]
+done SELECT 1
+ready I
+> 782 select '{"c": 1}'::jsonb || '["a", "b"]'
+columns ?column?:3802:-1:-1:0
+row [{"c": 1}, "a", "b"]
+done SELECT 1
+ready I
+> 783 select '{}'::jsonb || '{"cq":"l", "b":"g", "fg":false}'
+columns ?column?:3802:-1:-1:0
+row {"b": "g", "cq": "l", "fg": false}
+done SELECT 1
+ready I
+> 784 select pg_column_size('{}'::jsonb || '{}'::jsonb) = pg_column_size('{}'::jsonb)
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 785 select pg_column_size('{"aa":1}'::jsonb || '{"b":2}'::jsonb) = pg_column_size('{"aa":1, "b":2}'::jsonb)
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 786 select pg_column_size('{"aa":1, "b":2}'::jsonb || '{}'::jsonb) = pg_column_size('{"aa":1, "b":2}'::jsonb)
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 787 select pg_column_size('{}'::jsonb || '{"aa":1, "b":2}'::jsonb) = pg_column_size('{"aa":1, "b":2}'::jsonb)
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 788 select jsonb_delete('{"a":1 , "b":2, "c":3}'::jsonb, 'a')
+columns jsonb_delete:3802:-1:-1:0
+row {"b": 2, "c": 3}
+done SELECT 1
+ready I
+> 789 select jsonb_delete('{"a":null , "b":2, "c":3}'::jsonb, 'a')
+columns jsonb_delete:3802:-1:-1:0
+row {"b": 2, "c": 3}
+done SELECT 1
+ready I
+> 790 select jsonb_delete('{"a":1 , "b":2, "c":3}'::jsonb, 'b')
+columns jsonb_delete:3802:-1:-1:0
+row {"a": 1, "c": 3}
+done SELECT 1
+ready I
+> 791 select jsonb_delete('{"a":1 , "b":2, "c":3}'::jsonb, 'c')
+columns jsonb_delete:3802:-1:-1:0
+row {"a": 1, "b": 2}
+done SELECT 1
+ready I
+> 792 select jsonb_delete('{"a":1 , "b":2, "c":3}'::jsonb, 'd')
+columns jsonb_delete:3802:-1:-1:0
+row {"a": 1, "b": 2, "c": 3}
+done SELECT 1
+ready I
+> 793 select '{"a":1 , "b":2, "c":3}'::jsonb - 'a'
+columns ?column?:3802:-1:-1:0
+row {"b": 2, "c": 3}
+done SELECT 1
+ready I
+> 794 select '{"a":null , "b":2, "c":3}'::jsonb - 'a'
+columns ?column?:3802:-1:-1:0
+row {"b": 2, "c": 3}
+done SELECT 1
+ready I
+> 795 select '{"a":1 , "b":2, "c":3}'::jsonb - 'b'
+columns ?column?:3802:-1:-1:0
+row {"a": 1, "c": 3}
+done SELECT 1
+ready I
+> 796 select '{"a":1 , "b":2, "c":3}'::jsonb - 'c'
+columns ?column?:3802:-1:-1:0
+row {"a": 1, "b": 2}
+done SELECT 1
+ready I
+> 797 select '{"a":1 , "b":2, "c":3}'::jsonb - 'd'
+columns ?column?:3802:-1:-1:0
+row {"a": 1, "b": 2, "c": 3}
+done SELECT 1
+ready I
+> 798 select pg_column_size('{"a":1 , "b":2, "c":3}'::jsonb - 'b') = pg_column_size('{"a":1, "b":2}'::jsonb)
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 799 select '["a","b","c"]'::jsonb - 3
+columns ?column?:3802:-1:-1:0
+row ["a", "b", "c"]
+done SELECT 1
+ready I
+> 800 select '["a","b","c"]'::jsonb - 2
+columns ?column?:3802:-1:-1:0
+row ["a", "b"]
+done SELECT 1
+ready I
+> 801 select '["a","b","c"]'::jsonb - 1
+columns ?column?:3802:-1:-1:0
+row ["a", "c"]
+done SELECT 1
+ready I
+> 802 select '["a","b","c"]'::jsonb - 0
+columns ?column?:3802:-1:-1:0
+row ["b", "c"]
+done SELECT 1
+ready I
+> 803 select '["a","b","c"]'::jsonb - -1
+columns ?column?:3802:-1:-1:0
+row ["a", "b"]
+done SELECT 1
+ready I
+> 804 select '["a","b","c"]'::jsonb - -2
+columns ?column?:3802:-1:-1:0
+row ["a", "c"]
+done SELECT 1
+ready I
+> 805 select '["a","b","c"]'::jsonb - -3
+columns ?column?:3802:-1:-1:0
+row ["b", "c"]
+done SELECT 1
+ready I
+> 806 select '["a","b","c"]'::jsonb - -4
+columns ?column?:3802:-1:-1:0
+row ["a", "b", "c"]
+done SELECT 1
+ready I
+> 807 select '{"a":1 , "b":2, "c":3}'::jsonb - '{b}'::text[]
+columns ?column?:3802:-1:-1:0
+row {"a": 1, "c": 3}
+done SELECT 1
+ready I
+> 808 select '{"a":1 , "b":2, "c":3}'::jsonb - '{c,b}'::text[]
+columns ?column?:3802:-1:-1:0
+row {"a": 1}
+done SELECT 1
+ready I
+> 809 select '{"a":1 , "b":2, "c":3}'::jsonb - '{}'::text[]
+columns ?column?:3802:-1:-1:0
+row {"a": 1, "b": 2, "c": 3}
+done SELECT 1
+ready I
+> 810 select jsonb_set('{"n":null, "a":1, "b":[1,2], "c":{"1":2}, "d":{"1":[2,3]}}'::jsonb, '{n}', '[1,2,3]')
+columns jsonb_set:3802:-1:-1:0
+row {"a": 1, "b": [1, 2], "c": {"1": 2}, "d": {"1": [2, 3]}, "n": [1, 2, 3]}
+done SELECT 1
+ready I
+> 811 select jsonb_set('{"n":null, "a":1, "b":[1,2], "c":{"1":2}, "d":{"1":[2,3]}}'::jsonb, '{b,-1}', '[1,2,3]')
+columns jsonb_set:3802:-1:-1:0
+row {"a": 1, "b": [1, [1, 2, 3]], "c": {"1": 2}, "d": {"1": [2, 3]}, "n": null}
+done SELECT 1
+ready I
+> 812 select jsonb_set('{"n":null, "a":1, "b":[1,2], "c":{"1":2}, "d":{"1":[2,3]}}'::jsonb, '{d,1,0}', '[1,2,3]')
+columns jsonb_set:3802:-1:-1:0
+row {"a": 1, "b": [1, 2], "c": {"1": 2}, "d": {"1": [[1, 2, 3], 3]}, "n": null}
+done SELECT 1
+ready I
+> 813 select jsonb_set('{"n":null, "a":1, "b":[1,2], "c":{"1":2}, "d":{"1":[2,3]}}'::jsonb, '{d,NULL,0}', '[1,2,3]')
+error | S ERROR | C 22004 | M path element at position 2 is null
+ready I
+> 814 select jsonb_set('{"n":null, "a":1, "b":[1,2], "c":{"1":2}, "d":{"1":[2,3]}}'::jsonb, '{n}', '{"1": 2}')
+columns jsonb_set:3802:-1:-1:0
+row {"a": 1, "b": [1, 2], "c": {"1": 2}, "d": {"1": [2, 3]}, "n": {"1": 2}}
+done SELECT 1
+ready I
+> 815 select jsonb_set('{"n":null, "a":1, "b":[1,2], "c":{"1":2}, "d":{"1":[2,3]}}'::jsonb, '{b,-1}', '{"1": 2}')
+columns jsonb_set:3802:-1:-1:0
+row {"a": 1, "b": [1, {"1": 2}], "c": {"1": 2}, "d": {"1": [2, 3]}, "n": null}
+done SELECT 1
+ready I
+> 816 select jsonb_set('{"n":null, "a":1, "b":[1,2], "c":{"1":2}, "d":{"1":[2,3]}}'::jsonb, '{d,1,0}', '{"1": 2}')
+columns jsonb_set:3802:-1:-1:0
+row {"a": 1, "b": [1, 2], "c": {"1": 2}, "d": {"1": [{"1": 2}, 3]}, "n": null}
+done SELECT 1
+ready I
+> 817 select jsonb_set('{"n":null, "a":1, "b":[1,2], "c":{"1":2}, "d":{"1":[2,3]}}'::jsonb, '{d,NULL,0}', '{"1": 2}')
+error | S ERROR | C 22004 | M path element at position 2 is null
+ready I
+> 818 select jsonb_set('{"n":null, "a":1, "b":[1,2], "c":{"1":2}, "d":{"1":[2,3]}}'::jsonb, '{b,-1}', '"test"')
+columns jsonb_set:3802:-1:-1:0
+row {"a": 1, "b": [1, "test"], "c": {"1": 2}, "d": {"1": [2, 3]}, "n": null}
+done SELECT 1
+ready I
+> 819 select jsonb_set('{"n":null, "a":1, "b":[1,2], "c":{"1":2}, "d":{"1":[2,3]}}'::jsonb, '{b,-1}', '{"f": "test"}')
+columns jsonb_set:3802:-1:-1:0
+row {"a": 1, "b": [1, {"f": "test"}], "c": {"1": 2}, "d": {"1": [2, 3]}, "n": null}
+done SELECT 1
+ready I
+> 820 select jsonb_delete_path('{"n":null, "a":1, "b":[1,2], "c":{"1":2}, "d":{"1":[2,3]}}', '{n}')
+columns jsonb_delete_path:3802:-1:-1:0
+row {"a": 1, "b": [1, 2], "c": {"1": 2}, "d": {"1": [2, 3]}}
+done SELECT 1
+ready I
+> 821 select jsonb_delete_path('{"n":null, "a":1, "b":[1,2], "c":{"1":2}, "d":{"1":[2,3]}}', '{b,-1}')
+columns jsonb_delete_path:3802:-1:-1:0
+row {"a": 1, "b": [1], "c": {"1": 2}, "d": {"1": [2, 3]}, "n": null}
+done SELECT 1
+ready I
+> 822 select jsonb_delete_path('{"n":null, "a":1, "b":[1,2], "c":{"1":2}, "d":{"1":[2,3]}}', '{d,1,0}')
+columns jsonb_delete_path:3802:-1:-1:0
+row {"a": 1, "b": [1, 2], "c": {"1": 2}, "d": {"1": [3]}, "n": null}
+done SELECT 1
+ready I
+> 823 select '{"n":null, "a":1, "b":[1,2], "c":{"1":2}, "d":{"1":[2,3]}}'::jsonb #- '{n}'
+columns ?column?:3802:-1:-1:0
+row {"a": 1, "b": [1, 2], "c": {"1": 2}, "d": {"1": [2, 3]}}
+done SELECT 1
+ready I
+> 824 select '{"n":null, "a":1, "b":[1,2], "c":{"1":2}, "d":{"1":[2,3]}}'::jsonb #- '{b,-1}'
+columns ?column?:3802:-1:-1:0
+row {"a": 1, "b": [1], "c": {"1": 2}, "d": {"1": [2, 3]}, "n": null}
+done SELECT 1
+ready I
+> 825 select '{"n":null, "a":1, "b":[1,2], "c":{"1":2}, "d":{"1":[2,3]}}'::jsonb #- '{b,-1e}'
+error | S ERROR | C 22P02 | M path element at position 2 is not an integer: "-1e"
+ready I
+> 826 select '{"n":null, "a":1, "b":[1,2], "c":{"1":2}, "d":{"1":[2,3]}}'::jsonb #- '{d,1,0}'
+columns ?column?:3802:-1:-1:0
+row {"a": 1, "b": [1, 2], "c": {"1": 2}, "d": {"1": [3]}, "n": null}
+done SELECT 1
+ready I
+> 827 select '"a"'::jsonb - 'a'
+error | S ERROR | C 22023 | M cannot delete from scalar
+ready I
+> 828 select '{}'::jsonb - 'a'
+columns ?column?:3802:-1:-1:0
+row {}
+done SELECT 1
+ready I
+> 829 select '[]'::jsonb - 'a'
+columns ?column?:3802:-1:-1:0
+row []
+done SELECT 1
+ready I
+> 830 select '"a"'::jsonb - 1
+error | S ERROR | C 22023 | M cannot delete from scalar
+ready I
+> 831 select '{}'::jsonb -  1
+error | S ERROR | C 22023 | M cannot delete from object using integer index
+ready I
+> 832 select '[]'::jsonb - 1
+columns ?column?:3802:-1:-1:0
+row []
+done SELECT 1
+ready I
+> 833 select '"a"'::jsonb #- '{a}'
+error | S ERROR | C 22023 | M cannot delete path in scalar
+ready I
+> 834 select '{}'::jsonb #- '{a}'
+columns ?column?:3802:-1:-1:0
+row {}
+done SELECT 1
+ready I
+> 835 select '[]'::jsonb #- '{a}'
+columns ?column?:3802:-1:-1:0
+row []
+done SELECT 1
+ready I
+> 836 select jsonb_set('"a"','{a}','"b"')
+error | S ERROR | C 22023 | M cannot set path in scalar
+ready I
+> 837 select jsonb_set('{}','{a}','"b"', false)
+columns jsonb_set:3802:-1:-1:0
+row {}
+done SELECT 1
+ready I
+> 838 select jsonb_set('[]','{1}','"b"', false)
+columns jsonb_set:3802:-1:-1:0
+row []
+done SELECT 1
+ready I
+> 839 select jsonb_set('[{"f1":1,"f2":null},2,null,3]', '{0}','[2,3,4]', false)
+columns jsonb_set:3802:-1:-1:0
+row [[2, 3, 4], 2, null, 3]
+done SELECT 1
+ready I
+> 840 select jsonb_set('{"a":1,"b":[0,1,2],"c":{"d":4}}','{b,-33}','{"foo":123}')
+columns jsonb_set:3802:-1:-1:0
+row {"a": 1, "b": [{"foo": 123}, 0, 1, 2], "c": {"d": 4}}
+done SELECT 1
+ready I
+> 841 select jsonb_set('{"a":1,"b":[0,1,2],"c":{"d":4}}','{b,33}','{"foo":123}')
+columns jsonb_set:3802:-1:-1:0
+row {"a": 1, "b": [0, 1, 2, {"foo": 123}], "c": {"d": 4}}
+done SELECT 1
+ready I
+> 842 select jsonb_set('{"a":1,"b":[4,5,[0,1,2],6,7],"c":{"d":4}}','{b,2,33}','{"foo":123}')
+columns jsonb_set:3802:-1:-1:0
+row {"a": 1, "b": [4, 5, [0, 1, 2, {"foo": 123}], 6, 7], "c": {"d": 4}}
+done SELECT 1
+ready I
+> 843 select jsonb_set('{"a":1,"b":[0,1,2],"c":{"d":4}}','{c,e}','{"foo":123}')
+columns jsonb_set:3802:-1:-1:0
+row {"a": 1, "b": [0, 1, 2], "c": {"d": 4, "e": {"foo": 123}}}
+done SELECT 1
+ready I
+> 844 select jsonb_set('{"a":1,"b":[0,1,2],"c":{"d":4}}','{x,-33}','{"foo":123}')
+columns jsonb_set:3802:-1:-1:0
+row {"a": 1, "b": [0, 1, 2], "c": {"d": 4}}
+done SELECT 1
+ready I
+> 845 select jsonb_set('{"a":1,"b":[0,1,2],"c":{"d":4}}','{x,y}','{"foo":123}')
+columns jsonb_set:3802:-1:-1:0
+row {"a": 1, "b": [0, 1, 2], "c": {"d": 4}}
+done SELECT 1
+ready I
+> 846 select jsonb_set('{}','{x}','{"foo":123}')
+columns jsonb_set:3802:-1:-1:0
+row {"x": {"foo": 123}}
+done SELECT 1
+ready I
+> 847 select jsonb_set('[]','{0}','{"foo":123}')
+columns jsonb_set:3802:-1:-1:0
+row [{"foo": 123}]
+done SELECT 1
+ready I
+> 848 select jsonb_set('[]','{99}','{"foo":123}')
+columns jsonb_set:3802:-1:-1:0
+row [{"foo": 123}]
+done SELECT 1
+ready I
+> 849 select jsonb_set('[]','{-99}','{"foo":123}')
+columns jsonb_set:3802:-1:-1:0
+row [{"foo": 123}]
+done SELECT 1
+ready I
+> 850 select jsonb_set('{"a": [1, 2, 3]}', '{a, non_integer}', '"new_value"')
+error | S ERROR | C 22P02 | M path element at position 2 is not an integer: "non_integer"
+ready I
+> 851 select jsonb_set('{"a": {"b": [1, 2, 3]}}', '{a, b, non_integer}', '"new_value"')
+error | S ERROR | C 22P02 | M path element at position 3 is not an integer: "non_integer"
+ready I
+> 852 select jsonb_set('{"a": {"b": [1, 2, 3]}}', '{a, b, NULL}', '"new_value"')
+error | S ERROR | C 22004 | M path element at position 3 is null
+ready I
+> 853 select jsonb_set_lax('{"a":1,"b":2}','{b}','5')
+columns jsonb_set_lax:3802:-1:-1:0
+row {"a": 1, "b": 5}
+done SELECT 1
+ready I
+> 854 select jsonb_set_lax('{"a":1,"b":2}','{d}','6', true)
+columns jsonb_set_lax:3802:-1:-1:0
+row {"a": 1, "b": 2, "d": 6}
+done SELECT 1
+ready I
+> 855 select jsonb_set_lax('{"a":1,"b":2}','{b}',null)
+columns jsonb_set_lax:3802:-1:-1:0
+row {"a": 1, "b": null}
+done SELECT 1
+ready I
+> 856 select jsonb_set_lax('{"a":1,"b":2}','{d}',null,true)
+columns jsonb_set_lax:3802:-1:-1:0
+row {"a": 1, "b": 2, "d": null}
+done SELECT 1
+ready I
+> 857 select jsonb_set_lax('{"a":1,"b":2}', '{b}', null, true, null)
+error | S ERROR | C 22023 | M null_value_treatment must be "delete_key", "return_target", "use_json_null", or "raise_exception"
+ready I
+> 858 select jsonb_set_lax('{"a":1,"b":2}', '{b}', null, true, 'no_such_treatment')
+error | S ERROR | C 22023 | M null_value_treatment must be "delete_key", "return_target", "use_json_null", or "raise_exception"
+ready I
+> 859 select jsonb_set_lax('{"a":1,"b":2}', '{b}', null, null_value_treatment => 'raise_exception') as raise_exception
+error | S ERROR | C 22004 | M JSON value must not be null | D Exception was raised because null_value_treatment is "raise_exception". | H To avoid, either change the null_value_treatment argument or ensure that an SQL NULL is not passed.
+ready I
+> 860 select jsonb_set_lax('{"a":1,"b":2}', '{b}', null, null_value_treatment => 'return_target') as return_target
+columns return_target:3802:-1:-1:0
+row {"a": 1, "b": 2}
+done SELECT 1
+ready I
+> 861 select jsonb_set_lax('{"a":1,"b":2}', '{b}', null, null_value_treatment => 'delete_key') as delete_key
+columns delete_key:3802:-1:-1:0
+row {"a": 1}
+done SELECT 1
+ready I
+> 862 select jsonb_set_lax('{"a":1,"b":2}', '{b}', null, null_value_treatment => 'use_json_null') as use_json_null
+columns use_json_null:3802:-1:-1:0
+row {"a": 1, "b": null}
+done SELECT 1
+ready I
+> 863 select jsonb_set_lax(j, '{a}', null, true, t)
+columns jsonb_set_lax:3802:-1:-1:0
+row {"a": null}
+row {}
+done SELECT 2
+ready I
+> 864 select jsonb_set_lax(j, '{a}', null, true, t)
+columns jsonb_set_lax:3802:-1:-1:0
+row {"a": 1}
+row {"a": null}
+done SELECT 2
+ready I
+> 865 select jsonb_set_lax(j, '{a}', null)
+columns jsonb_set_lax:3802:-1:-1:0
+row {"a": null}
+row {"a": null}
+row {"a": null}
+done SELECT 3
+ready I
+> 866 select jsonb_insert('{"a": [0,1,2]}', '{a, 1}', '"new_value"')
+columns jsonb_insert:3802:-1:-1:0
+row {"a": [0, "new_value", 1, 2]}
+done SELECT 1
+ready I
+> 867 select jsonb_insert('{"a": [0,1,2]}', '{a, 1}', '"new_value"', true)
+columns jsonb_insert:3802:-1:-1:0
+row {"a": [0, 1, "new_value", 2]}
+done SELECT 1
+ready I
+> 868 select jsonb_insert('{"a": {"b": {"c": [0, 1, "test1", "test2"]}}}', '{a, b, c, 2}', '"new_value"')
+columns jsonb_insert:3802:-1:-1:0
+row {"a": {"b": {"c": [0, 1, "new_value", "test1", "test2"]}}}
+done SELECT 1
+ready I
+> 869 select jsonb_insert('{"a": {"b": {"c": [0, 1, "test1", "test2"]}}}', '{a, b, c, 2}', '"new_value"', true)
+columns jsonb_insert:3802:-1:-1:0
+row {"a": {"b": {"c": [0, 1, "test1", "new_value", "test2"]}}}
+done SELECT 1
+ready I
+> 870 select jsonb_insert('{"a": [0,1,2]}', '{a, 1}', '{"b": "value"}')
+columns jsonb_insert:3802:-1:-1:0
+row {"a": [0, {"b": "value"}, 1, 2]}
+done SELECT 1
+ready I
+> 871 select jsonb_insert('{"a": [0,1,2]}', '{a, 1}', '["value1", "value2"]')
+columns jsonb_insert:3802:-1:-1:0
+row {"a": [0, ["value1", "value2"], 1, 2]}
+done SELECT 1
+ready I
+> 872 select jsonb_insert('{"a": [0,1,2]}', '{a, 0}', '"new_value"')
+columns jsonb_insert:3802:-1:-1:0
+row {"a": ["new_value", 0, 1, 2]}
+done SELECT 1
+ready I
+> 873 select jsonb_insert('{"a": [0,1,2]}', '{a, 0}', '"new_value"', true)
+columns jsonb_insert:3802:-1:-1:0
+row {"a": [0, "new_value", 1, 2]}
+done SELECT 1
+ready I
+> 874 select jsonb_insert('{"a": [0,1,2]}', '{a, 2}', '"new_value"')
+columns jsonb_insert:3802:-1:-1:0
+row {"a": [0, 1, "new_value", 2]}
+done SELECT 1
+ready I
+> 875 select jsonb_insert('{"a": [0,1,2]}', '{a, 2}', '"new_value"', true)
+columns jsonb_insert:3802:-1:-1:0
+row {"a": [0, 1, 2, "new_value"]}
+done SELECT 1
+ready I
+> 876 select jsonb_insert('{"a": [0,1,2]}', '{a, -1}', '"new_value"')
+columns jsonb_insert:3802:-1:-1:0
+row {"a": [0, 1, "new_value", 2]}
+done SELECT 1
+ready I
+> 877 select jsonb_insert('{"a": [0,1,2]}', '{a, -1}', '"new_value"', true)
+columns jsonb_insert:3802:-1:-1:0
+row {"a": [0, 1, 2, "new_value"]}
+done SELECT 1
+ready I
+> 878 select jsonb_insert('[]', '{1}', '"new_value"')
+columns jsonb_insert:3802:-1:-1:0
+row ["new_value"]
+done SELECT 1
+ready I
+> 879 select jsonb_insert('[]', '{1}', '"new_value"', true)
+columns jsonb_insert:3802:-1:-1:0
+row ["new_value"]
+done SELECT 1
+ready I
+> 880 select jsonb_insert('{"a": []}', '{a, 1}', '"new_value"')
+columns jsonb_insert:3802:-1:-1:0
+row {"a": ["new_value"]}
+done SELECT 1
+ready I
+> 881 select jsonb_insert('{"a": []}', '{a, 1}', '"new_value"', true)
+columns jsonb_insert:3802:-1:-1:0
+row {"a": ["new_value"]}
+done SELECT 1
+ready I
+> 882 select jsonb_insert('{"a": [0,1,2]}', '{a, 10}', '"new_value"')
+columns jsonb_insert:3802:-1:-1:0
+row {"a": [0, 1, 2, "new_value"]}
+done SELECT 1
+ready I
+> 883 select jsonb_insert('{"a": [0,1,2]}', '{a, -10}', '"new_value"')
+columns jsonb_insert:3802:-1:-1:0
+row {"a": ["new_value", 0, 1, 2]}
+done SELECT 1
+ready I
+> 884 select jsonb_insert('{"a": {"b": "value"}}', '{a, c}', '"new_value"')
+columns jsonb_insert:3802:-1:-1:0
+row {"a": {"b": "value", "c": "new_value"}}
+done SELECT 1
+ready I
+> 885 select jsonb_insert('{"a": {"b": "value"}}', '{a, c}', '"new_value"', true)
+columns jsonb_insert:3802:-1:-1:0
+row {"a": {"b": "value", "c": "new_value"}}
+done SELECT 1
+ready I
+> 886 select jsonb_insert('{"a": {"b": "value"}}', '{a, b}', '"new_value"')
+error | S ERROR | C 22023 | M cannot replace existing key | H Try using the function jsonb_set to replace key value.
+ready I
+> 887 select jsonb_insert('{"a": {"b": "value"}}', '{a, b}', '"new_value"', true)
+error | S ERROR | C 22023 | M cannot replace existing key | H Try using the function jsonb_set to replace key value.
+ready I
+> 888 select ('123'::jsonb)['a']
+columns jsonb:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 889 select ('123'::jsonb)[0]
+columns jsonb:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 890 select ('123'::jsonb)[NULL]
+columns jsonb:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 891 select ('{"a": 1}'::jsonb)['a']
+columns jsonb:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 892 select ('{"a": 1}'::jsonb)[0]
+columns jsonb:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 893 select ('{"a": 1}'::jsonb)['not_exist']
+columns jsonb:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 894 select ('{"a": 1}'::jsonb)[NULL]
+columns jsonb:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 895 select ('[1, "2", null]'::jsonb)['a']
+columns jsonb:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 896 select ('[1, "2", null]'::jsonb)[0]
+columns jsonb:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 897 select ('[1, "2", null]'::jsonb)['1']
+columns jsonb:3802:-1:-1:0
+row "2"
+done SELECT 1
+ready I
+> 898 select ('[1, "2", null]'::jsonb)[1.0]
+error | S ERROR | C 42804 | M subscript type numeric is not supported | H jsonb subscript must be coercible to either integer or text. | P 34
+ready I
+> 899 select ('[1, "2", null]'::jsonb)[2]
+columns jsonb:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 900 select ('[1, "2", null]'::jsonb)[3]
+columns jsonb:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 901 select ('[1, "2", null]'::jsonb)[-2]
+columns jsonb:3802:-1:-1:0
+row "2"
+done SELECT 1
+ready I
+> 902 select ('[1, "2", null]'::jsonb)[1]['a']
+columns jsonb:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 903 select ('[1, "2", null]'::jsonb)[1][0]
+columns jsonb:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 904 select ('{"a": 1, "b": "c", "d": [1, 2, 3]}'::jsonb)['b']
+columns jsonb:3802:-1:-1:0
+row "c"
+done SELECT 1
+ready I
+> 905 select ('{"a": 1, "b": "c", "d": [1, 2, 3]}'::jsonb)['d']
+columns jsonb:3802:-1:-1:0
+row [1, 2, 3]
+done SELECT 1
+ready I
+> 906 select ('{"a": 1, "b": "c", "d": [1, 2, 3]}'::jsonb)['d'][1]
+columns jsonb:3802:-1:-1:0
+row 2
+done SELECT 1
+ready I
+> 907 select ('{"a": 1, "b": "c", "d": [1, 2, 3]}'::jsonb)['d']['a']
+columns jsonb:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 908 select ('{"a": {"a1": {"a2": "aaa"}}, "b": "bbb", "c": "ccc"}'::jsonb)['a']['a1']
+columns jsonb:3802:-1:-1:0
+row {"a2": "aaa"}
+done SELECT 1
+ready I
+> 909 select ('{"a": {"a1": {"a2": "aaa"}}, "b": "bbb", "c": "ccc"}'::jsonb)['a']['a1']['a2']
+columns jsonb:3802:-1:-1:0
+row "aaa"
+done SELECT 1
+ready I
+> 910 select ('{"a": {"a1": {"a2": "aaa"}}, "b": "bbb", "c": "ccc"}'::jsonb)['a']['a1']['a2']['a3']
+columns jsonb:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 911 select ('{"a": ["a1", {"b1": ["aaa", "bbb", "ccc"]}], "b": "bb"}'::jsonb)['a'][1]['b1']
+columns jsonb:3802:-1:-1:0
+row ["aaa", "bbb", "ccc"]
+done SELECT 1
+ready I
+> 912 select ('{"a": ["a1", {"b1": ["aaa", "bbb", "ccc"]}], "b": "bb"}'::jsonb)['a'][1]['b1'][2]
+columns jsonb:3802:-1:-1:0
+row "ccc"
+done SELECT 1
+ready I
+> 913 select ('{"a": 1}'::jsonb)['a':'b']
+error | S ERROR | C 42804 | M jsonb subscript does not support slices | P 32
+ready I
+> 914 select ('[1, "2", null]'::jsonb)[1:2]
+error | S ERROR | C 42804 | M jsonb subscript does not support slices | P 36
+ready I
+> 915 select ('[1, "2", null]'::jsonb)[:2]
+error | S ERROR | C 42804 | M jsonb subscript does not support slices | P 35
+ready I
+> 916 select ('[1, "2", null]'::jsonb)[1:]
+error | S ERROR | C 42804 | M jsonb subscript does not support slices | P 34
+ready I
+> 917 select ('[1, "2", null]'::jsonb)[:]
+error | S ERROR | C 42804 | M jsonb subscript does not support slices
+ready I
+> 918 create TEMP TABLE test_jsonb_subscript (
+done CREATE TABLE
+ready I
+> 919 insert into test_jsonb_subscript values
+done INSERT 0 2
+ready I
+> 920 update test_jsonb_subscript set test_json['a'] = '1' where id = 1
+done UPDATE 1
+ready I
+> 921 select * from test_jsonb_subscript
+columns id:23:4:-1:0 test_json:3802:-1:-1:0
+row 1 | {"a": 1}
+row 2 | {"key": "value"}
+done SELECT 2
+ready I
+> 922 update test_jsonb_subscript set test_json['a'] = '1' where id = 2
+done UPDATE 1
+ready I
+> 923 select * from test_jsonb_subscript
+columns id:23:4:-1:0 test_json:3802:-1:-1:0
+row 1 | {"a": 1}
+row 2 | {"a": 1, "key": "value"}
+done SELECT 2
+ready I
+> 924 update test_jsonb_subscript set test_json['a'] = '"test"'
+done UPDATE 2
+ready I
+> 925 select * from test_jsonb_subscript
+columns id:23:4:-1:0 test_json:3802:-1:-1:0
+row 1 | {"a": "test"}
+row 2 | {"a": "test", "key": "value"}
+done SELECT 2
+ready I
+> 926 update test_jsonb_subscript set test_json['a'] = '{"b": 1}'::jsonb
+done UPDATE 2
+ready I
+> 927 select * from test_jsonb_subscript
+columns id:23:4:-1:0 test_json:3802:-1:-1:0
+row 1 | {"a": {"b": 1}}
+row 2 | {"a": {"b": 1}, "key": "value"}
+done SELECT 2
+ready I
+> 928 update test_jsonb_subscript set test_json['a'] = '[1, 2, 3]'::jsonb
+done UPDATE 2
+ready I
+> 929 select * from test_jsonb_subscript
+columns id:23:4:-1:0 test_json:3802:-1:-1:0
+row 1 | {"a": [1, 2, 3]}
+row 2 | {"a": [1, 2, 3], "key": "value"}
+done SELECT 2
+ready I
+> 930 select * from test_jsonb_subscript where test_json['key'] = '"value"'
+columns id:23:4:-1:0 test_json:3802:-1:-1:0
+row 2 | {"a": [1, 2, 3], "key": "value"}
+done SELECT 1
+ready I
+> 931 select * from test_jsonb_subscript where test_json['key_doesnt_exists'] = '"value"'
+columns id:23:4:-1:0 test_json:3802:-1:-1:0
+done SELECT 0
+ready I
+> 932 select * from test_jsonb_subscript where test_json['key'] = '"wrong_value"'
+columns id:23:4:-1:0 test_json:3802:-1:-1:0
+done SELECT 0
+ready I
+> 933 update test_jsonb_subscript set test_json[NULL] = '1'
+error | S ERROR | C 22004 | M jsonb subscript in assignment must not be null
+ready I
+> 934 update test_jsonb_subscript set test_json['another_key'] = NULL
+done UPDATE 2
+ready I
+> 935 select * from test_jsonb_subscript
+columns id:23:4:-1:0 test_json:3802:-1:-1:0
+row 1 | {"a": [1, 2, 3], "another_key": null}
+row 2 | {"a": [1, 2, 3], "key": "value", "another_key": null}
+done SELECT 2
+ready I
+> 936 insert into test_jsonb_subscript values (3, NULL)
+done INSERT 0 1
+ready I
+> 937 update test_jsonb_subscript set test_json['a'] = '1' where id = 3
+done UPDATE 1
+ready I
+> 938 select * from test_jsonb_subscript
+columns id:23:4:-1:0 test_json:3802:-1:-1:0
+row 1 | {"a": [1, 2, 3], "another_key": null}
+row 2 | {"a": [1, 2, 3], "key": "value", "another_key": null}
+row 3 | {"a": 1}
+done SELECT 3
+ready I
+> 939 update test_jsonb_subscript set test_json = NULL where id = 3
+done UPDATE 1
+ready I
+> 940 update test_jsonb_subscript set test_json[0] = '1'
+done UPDATE 3
+ready I
+> 941 select * from test_jsonb_subscript
+columns id:23:4:-1:0 test_json:3802:-1:-1:0
+row 1 | {"0": 1, "a": [1, 2, 3], "another_key": null}
+row 2 | {"0": 1, "a": [1, 2, 3], "key": "value", "another_key": null}
+row 3 | [1]
+done SELECT 3
+ready I
+> 942 delete from test_jsonb_subscript
+done DELETE 3
+ready I
+> 943 insert into test_jsonb_subscript values (1, '[0]')
+done INSERT 0 1
+ready I
+> 944 update test_jsonb_subscript set test_json[5] = '1'
+done UPDATE 1
+ready I
+> 945 select * from test_jsonb_subscript
+columns id:23:4:-1:0 test_json:3802:-1:-1:0
+row 1 | [0, null, null, null, null, 1]
+done SELECT 1
+ready I
+> 946 update test_jsonb_subscript set test_json[-4] = '1'
+done UPDATE 1
+ready I
+> 947 select * from test_jsonb_subscript
+columns id:23:4:-1:0 test_json:3802:-1:-1:0
+row 1 | [0, null, 1, null, null, 1]
+done SELECT 1
+ready I
+> 948 update test_jsonb_subscript set test_json[-8] = '1'
+error | S ERROR | C 22023 | M path element at position 1 is out of range: -8
+ready I
+> 949 select * from test_jsonb_subscript
+columns id:23:4:-1:0 test_json:3802:-1:-1:0
+row 1 | [0, null, 1, null, null, 1]
+done SELECT 1
+ready I
+> 950 delete from test_jsonb_subscript
+done DELETE 1
+ready I
+> 951 insert into test_jsonb_subscript values (1, '[]')
+done INSERT 0 1
+ready I
+> 952 update test_jsonb_subscript set test_json[5] = '1'
+done UPDATE 1
+ready I
+> 953 select * from test_jsonb_subscript
+columns id:23:4:-1:0 test_json:3802:-1:-1:0
+row 1 | [null, null, null, null, null, 1]
+done SELECT 1
+ready I
+> 954 delete from test_jsonb_subscript
+done DELETE 1
+ready I
+> 955 insert into test_jsonb_subscript values (1, '{}')
+done INSERT 0 1
+ready I
+> 956 update test_jsonb_subscript set test_json['a'][0]['b'][0]['c'] = '1'
+done UPDATE 1
+ready I
+> 957 select * from test_jsonb_subscript
+columns id:23:4:-1:0 test_json:3802:-1:-1:0
+row 1 | {"a": [{"b": [{"c": 1}]}]}
+done SELECT 1
+ready I
+> 958 delete from test_jsonb_subscript
+done DELETE 1
+ready I
+> 959 insert into test_jsonb_subscript values (1, '{}')
+done INSERT 0 1
+ready I
+> 960 update test_jsonb_subscript set test_json['a'][2]['b'][2]['c'][2] = '1'
+done UPDATE 1
+ready I
+> 961 select * from test_jsonb_subscript
+columns id:23:4:-1:0 test_json:3802:-1:-1:0
+row 1 | {"a": [null, null, {"b": [null, null, {"c": [null, null, 1]}]}]}
+done SELECT 1
+ready I
+> 962 delete from test_jsonb_subscript
+done DELETE 1
+ready I
+> 963 insert into test_jsonb_subscript values (1, '{"b": 1}')
+done INSERT 0 1
+ready I
+> 964 update test_jsonb_subscript set test_json['a'][0] = '2'
+done UPDATE 1
+ready I
+> 965 select * from test_jsonb_subscript
+columns id:23:4:-1:0 test_json:3802:-1:-1:0
+row 1 | {"a": [2], "b": 1}
+done SELECT 1
+ready I
+> 966 delete from test_jsonb_subscript
+done DELETE 1
+ready I
+> 967 insert into test_jsonb_subscript values (1, '{}')
+done INSERT 0 1
+ready I
+> 968 update test_jsonb_subscript set test_json[0]['a'] = '1'
+done UPDATE 1
+ready I
+> 969 select * from test_jsonb_subscript
+columns id:23:4:-1:0 test_json:3802:-1:-1:0
+row 1 | {"0": {"a": 1}}
+done SELECT 1
+ready I
+> 970 delete from test_jsonb_subscript
+done DELETE 1
+ready I
+> 971 insert into test_jsonb_subscript values (1, '[]')
+done INSERT 0 1
+ready I
+> 972 update test_jsonb_subscript set test_json[0]['a'] = '1'
+done UPDATE 1
+ready I
+> 973 update test_jsonb_subscript set test_json[2]['b'] = '2'
+done UPDATE 1
+ready I
+> 974 select * from test_jsonb_subscript
+columns id:23:4:-1:0 test_json:3802:-1:-1:0
+row 1 | [{"a": 1}, null, {"b": 2}]
+done SELECT 1
+ready I
+> 975 delete from test_jsonb_subscript
+done DELETE 1
+ready I
+> 976 insert into test_jsonb_subscript values (1, '{}')
+done INSERT 0 1
+ready I
+> 977 update test_jsonb_subscript set test_json['a']['b'][1] = '1'
+done UPDATE 1
+ready I
+> 978 update test_jsonb_subscript set test_json['a']['b'][10] = '1'
+done UPDATE 1
+ready I
+> 979 select * from test_jsonb_subscript
+columns id:23:4:-1:0 test_json:3802:-1:-1:0
+row 1 | {"a": {"b": [null, 1, null, null, null, null, null, null, null, null, 1]}}
+done SELECT 1
+ready I
+> 980 delete from test_jsonb_subscript
+done DELETE 1
+ready I
+> 981 insert into test_jsonb_subscript values (1, '[]')
+done INSERT 0 1
+ready I
+> 982 update test_jsonb_subscript set test_json[0][0][0] = '1'
+done UPDATE 1
+ready I
+> 983 update test_jsonb_subscript set test_json[0][0][1] = '1'
+done UPDATE 1
+ready I
+> 984 select * from test_jsonb_subscript
+columns id:23:4:-1:0 test_json:3802:-1:-1:0
+row 1 | [[[1, 1]]]
+done SELECT 1
+ready I
+> 985 delete from test_jsonb_subscript
+done DELETE 1
+ready I
+> 986 insert into test_jsonb_subscript values (1, '{}')
+done INSERT 0 1
+ready I
+> 987 update test_jsonb_subscript set test_json['a']['b'][10] = '1'
+done UPDATE 1
+ready I
+> 988 update test_jsonb_subscript set test_json['a'][10][10] = '1'
+done UPDATE 1
+ready I
+> 989 select * from test_jsonb_subscript
+columns id:23:4:-1:0 test_json:3802:-1:-1:0
+row 1 | {"a": {"b": [null, null, null, null, null, null, null, null, null, null, 1], "10": [null, null, null, null, null, null, null, null, null, null, 1]}}
+done SELECT 1
+ready I
+> 990 delete from test_jsonb_subscript
+done DELETE 1
+ready I
+> 991 insert into test_jsonb_subscript values (1, '{"a": {}}')
+done INSERT 0 1
+ready I
+> 992 update test_jsonb_subscript set test_json['a']['b']['c'][2] = '1'
+done UPDATE 1
+ready I
+> 993 select * from test_jsonb_subscript
+columns id:23:4:-1:0 test_json:3802:-1:-1:0
+row 1 | {"a": {"b": {"c": [null, null, 1]}}}
+done SELECT 1
+ready I
+> 994 delete from test_jsonb_subscript
+done DELETE 1
+ready I
+> 995 insert into test_jsonb_subscript values (1, '{"a": []}')
+done INSERT 0 1
+ready I
+> 996 update test_jsonb_subscript set test_json['a'][1]['c'][2] = '1'
+done UPDATE 1
+ready I
+> 997 select * from test_jsonb_subscript
+columns id:23:4:-1:0 test_json:3802:-1:-1:0
+row 1 | {"a": [null, {"c": [null, null, 1]}]}
+done SELECT 1
+ready I
+> 998 delete from test_jsonb_subscript
+done DELETE 1
+ready I
+> 999 insert into test_jsonb_subscript values (1, '{"a": 1}')
+done INSERT 0 1
+ready I
+> 1000 update test_jsonb_subscript set test_json['a']['b'] = '1'
+error | S ERROR | C 22023 | M cannot replace existing key | D The path assumes key is a composite object, but it is a scalar value.
+ready I
+> 1001 update test_jsonb_subscript set test_json['a']['b']['c'] = '1'
+error | S ERROR | C 22023 | M cannot replace existing key | D The path assumes key is a composite object, but it is a scalar value.
+ready I
+> 1002 update test_jsonb_subscript set test_json['a'][0] = '1'
+error | S ERROR | C 22023 | M cannot replace existing key | D The path assumes key is a composite object, but it is a scalar value.
+ready I
+> 1003 update test_jsonb_subscript set test_json['a'][0]['c'] = '1'
+error | S ERROR | C 22023 | M cannot replace existing key | D The path assumes key is a composite object, but it is a scalar value.
+ready I
+> 1004 update test_jsonb_subscript set test_json['a'][0][0] = '1'
+error | S ERROR | C 22023 | M cannot replace existing key | D The path assumes key is a composite object, but it is a scalar value.
+ready I
+> 1005 delete from test_jsonb_subscript
+done DELETE 1
+ready I
+> 1006 insert into test_jsonb_subscript values (1, 'null')
+done INSERT 0 1
+ready I
+> 1007 update test_jsonb_subscript set test_json[0] = '1'
+error | S ERROR | C 22023 | M cannot replace existing key | D The path assumes key is a composite object, but it is a scalar value.
+ready I
+> 1008 update test_jsonb_subscript set test_json[0][0] = '1'
+error | S ERROR | C 22023 | M cannot replace existing key | D The path assumes key is a composite object, but it is a scalar value.
+ready I
+> 1009 drop table test_jsonb_subscript
+done DROP TABLE
+ready I
+> 1010 create temp table test_jsonb_subscript (
+done CREATE TABLE
+ready I
+> 1011 insert into test_jsonb_subscript values('foo', '{"foo": "bar"}')
+done INSERT 0 1
+ready I
+> 1012 insert into test_jsonb_subscript
+done INSERT 0 1
+ready I
+> 1013 select length(id), test_json[id] from test_jsonb_subscript
+columns length:23:4:-1:0 test_json:3802:-1:-1:0
+row 2500 | "bar"
+row 3 | "bar"
+done SELECT 2
+ready I
+> 1014 update test_jsonb_subscript set test_json[id] = '"baz"'
+done UPDATE 2
+ready I
+> 1015 select length(id), test_json[id] from test_jsonb_subscript
+columns length:23:4:-1:0 test_json:3802:-1:-1:0
+row 2500 | "baz"
+row 3 | "baz"
+done SELECT 2
+ready I
+> 1016 table test_jsonb_subscript
+columns id:25:-1:-1:0 test_json:3802:-1:-1:0
+row foo | {"foo": "baz"}
+row xyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzy | {"xyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzyxyzzy": "baz"}
+done SELECT 2
+ready I
+> 1017 select to_tsvector('{"a": "aaa bbb ddd ccc", "b": ["eee fff ggg"], "c": {"d": "hhh iii"}}'::jsonb)
+columns to_tsvector:3614:-1:-1:0
+row 'aaa':1 'bbb':2 'ccc':4 'ddd':3 'eee':6 'fff':7 'ggg':8 'hhh':10 'iii':11
+done SELECT 1
+ready I
+> 1018 select to_tsvector('simple', '{"a": "aaa bbb ddd ccc", "b": ["eee fff ggg"], "c": {"d": "hhh iii"}}'::jsonb)
+columns to_tsvector:3614:-1:-1:0
+row 'aaa':1 'bbb':2 'ccc':4 'ddd':3 'eee':6 'fff':7 'ggg':8 'hhh':10 'iii':11
+done SELECT 1
+ready I
+> 1019 select to_tsvector('english', '{"a": "aaa in bbb ddd ccc", "b": ["the eee fff ggg"], "c": {"d": "hhh. iii"}}'::jsonb)
+columns to_tsvector:3614:-1:-1:0
+row 'aaa':1 'bbb':3 'ccc':5 'ddd':4 'eee':8 'fff':9 'ggg':10 'hhh':12 'iii':13
+done SELECT 1
+ready I
+> 1020 select to_tsvector('english', '{"a": "aaa in bbb ddd ccc", "b": 123, "c": 456}'::jsonb)
+columns to_tsvector:3614:-1:-1:0
+row 'aaa':1 'bbb':3 'ccc':5 'ddd':4
+done SELECT 1
+ready I
+> 1021 select jsonb_to_tsvector('english', '{"a": "aaa in bbb", "b": 123, "c": 456, "d": true, "f": false, "g": null}'::jsonb, '"all"')
+columns jsonb_to_tsvector:3614:-1:-1:0
+row '123':8 '456':12 'aaa':2 'b':6 'bbb':4 'c':10 'd':14 'f':18 'fals':20 'g':22 'true':16
+done SELECT 1
+ready I
+> 1022 select jsonb_to_tsvector('english', '{"a": "aaa in bbb", "b": 123, "c": 456, "d": true, "f": false, "g": null}'::jsonb, '"key"')
+columns jsonb_to_tsvector:3614:-1:-1:0
+row 'b':2 'c':4 'd':6 'f':8 'g':10
+done SELECT 1
+ready I
+> 1023 select jsonb_to_tsvector('english', '{"a": "aaa in bbb", "b": 123, "c": 456, "d": true, "f": false, "g": null}'::jsonb, '"string"')
+columns jsonb_to_tsvector:3614:-1:-1:0
+row 'aaa':1 'bbb':3
+done SELECT 1
+ready I
+> 1024 select jsonb_to_tsvector('english', '{"a": "aaa in bbb", "b": 123, "c": 456, "d": true, "f": false, "g": null}'::jsonb, '"numeric"')
+columns jsonb_to_tsvector:3614:-1:-1:0
+row '123':1 '456':3
+done SELECT 1
+ready I
+> 1025 select jsonb_to_tsvector('english', '{"a": "aaa in bbb", "b": 123, "c": 456, "d": true, "f": false, "g": null}'::jsonb, '"boolean"')
+columns jsonb_to_tsvector:3614:-1:-1:0
+row 'fals':3 'true':1
+done SELECT 1
+ready I
+> 1026 select jsonb_to_tsvector('english', '{"a": "aaa in bbb", "b": 123, "c": 456, "d": true, "f": false, "g": null}'::jsonb, '["string", "numeric"]')
+columns jsonb_to_tsvector:3614:-1:-1:0
+row '123':5 '456':7 'aaa':1 'bbb':3
+done SELECT 1
+ready I
+> 1027 select jsonb_to_tsvector('english', '{"a": "aaa in bbb", "b": 123, "c": 456, "d": true, "f": false, "g": null}'::jsonb, '"all"')
+columns jsonb_to_tsvector:3614:-1:-1:0
+row '123':8 '456':12 'aaa':2 'b':6 'bbb':4 'c':10 'd':14 'f':18 'fals':20 'g':22 'true':16
+done SELECT 1
+ready I
+> 1028 select jsonb_to_tsvector('english', '{"a": "aaa in bbb", "b": 123, "c": 456, "d": true, "f": false, "g": null}'::jsonb, '"key"')
+columns jsonb_to_tsvector:3614:-1:-1:0
+row 'b':2 'c':4 'd':6 'f':8 'g':10
+done SELECT 1
+ready I
+> 1029 select jsonb_to_tsvector('english', '{"a": "aaa in bbb", "b": 123, "c": 456, "d": true, "f": false, "g": null}'::jsonb, '"string"')
+columns jsonb_to_tsvector:3614:-1:-1:0
+row 'aaa':1 'bbb':3
+done SELECT 1
+ready I
+> 1030 select jsonb_to_tsvector('english', '{"a": "aaa in bbb", "b": 123, "c": 456, "d": true, "f": false, "g": null}'::jsonb, '"numeric"')
+columns jsonb_to_tsvector:3614:-1:-1:0
+row '123':1 '456':3
+done SELECT 1
+ready I
+> 1031 select jsonb_to_tsvector('english', '{"a": "aaa in bbb", "b": 123, "c": 456, "d": true, "f": false, "g": null}'::jsonb, '"boolean"')
+columns jsonb_to_tsvector:3614:-1:-1:0
+row 'fals':3 'true':1
+done SELECT 1
+ready I
+> 1032 select jsonb_to_tsvector('english', '{"a": "aaa in bbb", "b": 123, "c": 456, "d": true, "f": false, "g": null}'::jsonb, '["string", "numeric"]')
+columns jsonb_to_tsvector:3614:-1:-1:0
+row '123':5 '456':7 'aaa':1 'bbb':3
+done SELECT 1
+ready I
+> 1033 select to_tsvector('""'::jsonb)
+columns to_tsvector:3614:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 1034 select to_tsvector('{}'::jsonb)
+columns to_tsvector:3614:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 1035 select to_tsvector('[]'::jsonb)
+columns to_tsvector:3614:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 1036 select to_tsvector('null'::jsonb)
+columns to_tsvector:3614:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 1037 select jsonb_to_tsvector('""'::jsonb, '"all"')
+columns jsonb_to_tsvector:3614:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 1038 select jsonb_to_tsvector('{}'::jsonb, '"all"')
+columns jsonb_to_tsvector:3614:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 1039 select jsonb_to_tsvector('[]'::jsonb, '"all"')
+columns jsonb_to_tsvector:3614:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 1040 select jsonb_to_tsvector('null'::jsonb, '"all"')
+columns jsonb_to_tsvector:3614:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 1041 select jsonb_to_tsvector('english', '{"a": "aaa in bbb", "b": 123, "c": 456, "d": true, "f": false, "g": null}'::jsonb, '""')
+error | S ERROR | C 22023 | M wrong flag in flag array: "" | H Possible values are: "string", "numeric", "boolean", "key", and "all".
+ready I
+> 1042 select jsonb_to_tsvector('english', '{"a": "aaa in bbb", "b": 123, "c": 456, "d": true, "f": false, "g": null}'::jsonb, '{}')
+error | S ERROR | C 22023 | M wrong flag type, only arrays and scalars are allowed
+ready I
+> 1043 select jsonb_to_tsvector('english', '{"a": "aaa in bbb", "b": 123, "c": 456, "d": true, "f": false, "g": null}'::jsonb, '[]')
+columns jsonb_to_tsvector:3614:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 1044 select jsonb_to_tsvector('english', '{"a": "aaa in bbb", "b": 123, "c": 456, "d": true, "f": false, "g": null}'::jsonb, 'null')
+error | S ERROR | C 22023 | M flag array element is not a string | H Possible values are: "string", "numeric", "boolean", "key", and "all".
+ready I
+> 1045 select jsonb_to_tsvector('english', '{"a": "aaa in bbb", "b": 123, "c": 456, "d": true, "f": false, "g": null}'::jsonb, '["all", null]')
+error | S ERROR | C 22023 | M flag array element is not a string | H Possible values are: "string", "numeric", "boolean", "key", and "all".
+ready I
+> 1046 select ts_headline('{"a": "aaa bbb", "b": {"c": "ccc ddd fff", "c1": "ccc1 ddd1"}, "d": ["ggg hhh", "iii jjj"]}'::jsonb, tsquery('bbb & ddd & hhh'))
+columns ts_headline:3802:-1:-1:0
+row {"a": "aaa <b>bbb</b>", "b": {"c": "ccc <b>ddd</b> fff", "c1": "ccc1 ddd1"}, "d": ["ggg <b>hhh</b>", "iii jjj"]}
+done SELECT 1
+ready I
+> 1047 select ts_headline('english', '{"a": "aaa bbb", "b": {"c": "ccc ddd fff"}, "d": ["ggg hhh", "iii jjj"]}'::jsonb, tsquery('bbb & ddd & hhh'))
+columns ts_headline:3802:-1:-1:0
+row {"a": "aaa <b>bbb</b>", "b": {"c": "ccc <b>ddd</b> fff"}, "d": ["ggg <b>hhh</b>", "iii jjj"]}
+done SELECT 1
+ready I
+> 1048 select ts_headline('{"a": "aaa bbb", "b": {"c": "ccc ddd fff", "c1": "ccc1 ddd1"}, "d": ["ggg hhh", "iii jjj"]}'::jsonb, tsquery('bbb & ddd & hhh'), 'StartSel = <, StopSel = >')
+columns ts_headline:3802:-1:-1:0
+row {"a": "aaa <bbb>", "b": {"c": "ccc <ddd> fff", "c1": "ccc1 ddd1"}, "d": ["ggg <hhh>", "iii jjj"]}
+done SELECT 1
+ready I
+> 1049 select ts_headline('english', '{"a": "aaa bbb", "b": {"c": "ccc ddd fff", "c1": "ccc1 ddd1"}, "d": ["ggg hhh", "iii jjj"]}'::jsonb, tsquery('bbb & ddd & hhh'), 'StartSel = <, StopSel = >')
+columns ts_headline:3802:-1:-1:0
+row {"a": "aaa <bbb>", "b": {"c": "ccc <ddd> fff", "c1": "ccc1 ddd1"}, "d": ["ggg <hhh>", "iii jjj"]}
+done SELECT 1
+ready I
+> 1050 select ts_headline('null'::jsonb, tsquery('aaa & bbb'))
+columns ts_headline:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 1051 select ts_headline('{}'::jsonb, tsquery('aaa & bbb'))
+columns ts_headline:3802:-1:-1:0
+row {}
+done SELECT 1
+ready I
+> 1052 select ts_headline('[]'::jsonb, tsquery('aaa & bbb'))
+columns ts_headline:3802:-1:-1:0
+row []
+done SELECT 1
+ready I
+> 1053 select 'true'::jsonb::bool
+columns bool:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 1054 select '[]'::jsonb::bool
+error | S ERROR | C 22023 | M cannot cast jsonb array to type boolean
+ready I
+> 1055 select '1.0'::jsonb::float
+columns float8:701:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 1056 select '[1.0]'::jsonb::float
+error | S ERROR | C 22023 | M cannot cast jsonb array to type double precision
+ready I
+> 1057 select '12345'::jsonb::int4
+columns int4:23:4:-1:0
+row 12345
+done SELECT 1
+ready I
+> 1058 select '"hello"'::jsonb::int4
+error | S ERROR | C 22023 | M cannot cast jsonb string to type integer
+ready I
+> 1059 select '12345'::jsonb::numeric
+columns numeric:1700:-1:-1:0
+row 12345
+done SELECT 1
+ready I
+> 1060 select '{}'::jsonb::numeric
+error | S ERROR | C 22023 | M cannot cast jsonb object to type numeric
+ready I
+> 1061 select '12345.05'::jsonb::numeric
+columns numeric:1700:-1:-1:0
+row 12345.05
+done SELECT 1
+ready I
+> 1062 select '12345.05'::jsonb::float4
+columns float4:700:4:-1:0
+row 12345.05
+done SELECT 1
+ready I
+> 1063 select '12345.05'::jsonb::float8
+columns float8:701:8:-1:0
+row 12345.05
+done SELECT 1
+ready I
+> 1064 select '12345.05'::jsonb::int2
+columns int2:21:2:-1:0
+row 12345
+done SELECT 1
+ready I
+> 1065 select '12345.05'::jsonb::int4
+columns int4:23:4:-1:0
+row 12345
+done SELECT 1
+ready I
+> 1066 select '12345.05'::jsonb::int8
+columns int8:20:8:-1:0
+row 12345
+done SELECT 1
+ready I
+> 1067 select '12345.0000000000000000000000000000000000000000000005'::jsonb::numeric
+columns numeric:1700:-1:-1:0
+row 12345.0000000000000000000000000000000000000000000005
+done SELECT 1
+ready I
+> 1068 select '12345.0000000000000000000000000000000000000000000005'::jsonb::float4
+columns float4:700:4:-1:0
+row 12345
+done SELECT 1
+ready I
+> 1069 select '12345.0000000000000000000000000000000000000000000005'::jsonb::float8
+columns float8:701:8:-1:0
+row 12345
+done SELECT 1
+ready I
+> 1070 select '12345.0000000000000000000000000000000000000000000005'::jsonb::int2
+columns int2:21:2:-1:0
+row 12345
+done SELECT 1
+ready I
+> 1071 select '12345.0000000000000000000000000000000000000000000005'::jsonb::int4
+columns int4:23:4:-1:0
+row 12345
+done SELECT 1
+ready I
+> 1072 select '12345.0000000000000000000000000000000000000000000005'::jsonb::int8
+columns int8:20:8:-1:0
+row 12345
+done SELECT 1
+ready I

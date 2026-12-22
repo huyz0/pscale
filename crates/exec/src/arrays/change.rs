@@ -126,7 +126,7 @@ pub(super) fn remove(_: &Cx<'_>, args: &[Arg<'_>], out: &mut Sink<'_, '_>) -> Re
     }
     let (writer, data) = out.array(bytes.len())?;
     let mut from = 0;
-    for i in matches(a, args[1], 0) {
+    for i in matches(a, args[1], 0)? {
         writer.extend(&a, from..i, data)?;
         from = i + 1;
     }
@@ -143,11 +143,14 @@ pub(super) fn replace(_: &Cx<'_>, args: &[Arg<'_>], out: &mut Sink<'_, '_>) -> R
     let a = ArrayRef::of(bytes);
     let mut dims = [Dim { len: 0, lower: 1 }; MAX_DIMS];
     dims.iter_mut().zip(a.dims()).for_each(|(d, of)| *d = of);
+    if a.len() == 0 {
+        return out.give(bytes);
+    }
     let longer = args[2].map_or(0, <[u8]>::len);
-    let count = matches(a, args[1], 0).count();
+    let count = matches(a, args[1], 0)?.count();
     let (writer, data) = out.array(bytes.len() + count.saturating_mul(longer))?;
     let mut from = 0;
-    for i in matches(a, args[1], 0) {
+    for i in matches(a, args[1], 0)? {
         writer.extend(&a, from..i, data)?;
         writer.push(args[2], data)?;
         from = i + 1;

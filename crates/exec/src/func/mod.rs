@@ -12,6 +12,7 @@ mod float;
 mod format;
 mod hash;
 mod int;
+mod json;
 pub(crate) mod kernel;
 mod numeric;
 mod out;
@@ -95,7 +96,7 @@ impl fmt::Debug for Func {
 }
 
 /// Every entry, a slice per module.
-static TABLES: [&[Entry]; 20] = [
+static TABLES: [&[Entry]; 21] = [
     float::TABLE,
     int::TABLE,
     numeric::TABLE,
@@ -116,6 +117,7 @@ static TABLES: [&[Entry]; 20] = [
     format::TIMES,
     format::NUMBERS,
     format::INPUTS,
+    json::TABLE,
 ];
 
 /// Whether a value of kind `given` is passed as `declared` without a cast.
@@ -139,9 +141,14 @@ impl Func {
         TABLES.iter().copied().flatten().map(Func)
     }
 
-    /// The function that casts between two date or time types.
+    /// The function that casts between two date or time types, or from
+    /// `jsonb`.
     pub(crate) fn casting(from: TypeKind, to: TypeKind) -> Option<Func> {
-        zoned::cast(from, to).and_then(Func::by_oid)
+        let oid = match from {
+            TypeKind::Jsonb => json::cast(to),
+            _ => zoned::cast(from, to),
+        };
+        oid.and_then(Func::by_oid)
     }
 
     /// The function that rounds a date or time type to a typmod.

@@ -66,6 +66,10 @@ pub enum SqlState {
     OutOfMemory,
     /// `54000`: a key longer than the store takes.
     ProgramLimitExceeded,
+    /// `54001`: nested past what the stack allows.
+    StatementTooComplex,
+    /// `22P05`: a character that text cannot hold.
+    UntranslatableCharacter,
     /// `57014`: the user cancelled the query, or `statement_timeout` passed.
     QueryCanceled,
     /// `57P01`: the server ends the session.
@@ -110,6 +114,8 @@ impl SqlState {
             SqlState::UndefinedParameter => "42P02",
             SqlState::OutOfMemory => "53200",
             SqlState::ProgramLimitExceeded => "54000",
+            SqlState::StatementTooComplex => "54001",
+            SqlState::UntranslatableCharacter => "22P05",
             SqlState::QueryCanceled => "57014",
             SqlState::AdminShutdown => "57P01",
             SqlState::DataCorrupted => "XX001",
@@ -129,7 +135,12 @@ pub struct ExecError {
     pub detail: Option<Box<str>>,
     /// Postgres's hint line, if any.
     pub hint: Option<&'static str>,
+    /// Postgres's context line, if any.
+    pub context: Option<Box<str>>,
 }
+
+/// The hint of `54001`.
+pub const STACK_HINT: &str = "Increase the configuration parameter \"max_stack_depth\" (currently 2048kB), after ensuring the platform's stack depth limit is adequate.";
 
 impl ExecError {
     /// An error.
@@ -139,6 +150,7 @@ impl ExecError {
             message: message.into(),
             detail: None,
             hint: None,
+            context: None,
         }
     }
 
@@ -151,6 +163,12 @@ impl ExecError {
     /// Adds Postgres's hint line.
     pub fn with_hint(mut self, hint: &'static str) -> ExecError {
         self.hint = Some(hint);
+        self
+    }
+
+    /// Adds Postgres's context line.
+    pub fn with_context(mut self, context: impl Into<Box<str>>) -> ExecError {
+        self.context = Some(context.into());
         self
     }
 

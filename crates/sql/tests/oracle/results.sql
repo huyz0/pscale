@@ -2227,3 +2227,63 @@ select k, unnest(a) from r order by k desc limit 4
 select c, generate_series(1, 2), a from t order by a + 1 desc, c limit 3
 --# rows
 select b, count(*), generate_series(1, 2) from t group by b order by count(*) desc, b limit 4
+--# rows
+select '{"b": [1, 2.50, null], "a": {"c": "x"}, "b": true}'::jsonb, '{"b":  1,"b":2}'::json
+--# rows
+select '[1, {"a": 2}]'::jsonb = '[1.0,{"a":2.00}]', '{}'::jsonb < '[]', '"b"'::jsonb > '"a"', '[]'::jsonb <> '{}'::jsonb, '1'::jsonb <= '2', '1'::jsonb >= '2'
+--# rows
+select '{"a": 1, "b": 2}'::jsonb @> '{"b": 2}', '[1, 2]'::jsonb <@ '[2, 1, 3]', '[1, 2]'::jsonb @> '1', '{"a": 1}'::jsonb @> '[]'
+--# rows
+select '1.5'::jsonb::numeric, '7'::jsonb::int, 'true'::jsonb::bool, '2.5'::jsonb::int8, '1e2'::jsonb::float8, '12.345'::jsonb::numeric(4,1), '3'::jsonb::text || '4'
+--# rows
+select '"x"'::jsonb::int
+--# rows
+select '{"a":1}'::json::jsonb, '{"a": 1}'::jsonb::json, '{"a":1}'::text::jsonb, '{"b":1,"a":2}'::jsonb::text, '[1]'::json::varchar(2)
+--# rows
+select '{"a":}'::jsonb
+--# rows
+select b::jsonb from (values ('1'), ('{"a"')) v(b)
+--# rows ordered
+select x::jsonb from (values ('{}'), ('[]'), ('[1]'), ('1'), ('null'), ('true'), ('"a"'), ('{"a":1}'), (null), ('[1,2]'), ('10'), ('2')) v(x) order by 1
+--# rows ordered
+select x::jsonb, count(*) from (values ('1'), ('1.0'), ('{"a":1,"b":2}'), ('{"b":2,"a":1}'), (null), (null), ('2')) v(x) group by 1 order by 1
+--# rows
+select count(distinct x::jsonb) from (values ('1'), ('1.0'), ('{"a":1,"b":2}'), ('{"b":2,"a":1}'), (null), ('2')) v(x)
+--# rows ordered
+select a.x, b.y from (values ('1'::jsonb), ('[1]'), ('"q"')) a(x) join (values ('1.00'::jsonb), ('"q"'), ('{}')) b(y) on a.x = b.y order by 1
+--# rows
+select '1'::jsonb in ('1.0', '2'), '3'::jsonb = any ('{1,2}'::jsonb[]), nullif('1'::jsonb, '1.0'), coalesce(null::json, '[1]'), case when true then '1'::jsonb else '2' end
+--# rows
+select array['1'::jsonb, '{"a": "b c"}'], array_append('{1}'::jsonb[], '"x"'), array_agg(x::jsonb) from (values ('1'), (null)) v(x)
+--# rows
+select '1'::jsonb is distinct from '1.0', '1'::jsonb between '0' and '2', concat('{"a":  1}'::json, '{"a":  1}'::jsonb), quote_literal('"a"'::jsonb), format('%s', '[1, 2]'::jsonb)
+--# rows
+select jsonb_contains('{"a": 1}', '{}'), jsonb_contained('{}', '{"a": 1}')
+--# rows
+select array_position('{1}'::json[], '1')
+--# rows
+select array_position('{}'::json[], '1'), array_position('{1}'::json[], null), array_remove('{}'::json[], '1')
+--# rows
+select array_positions('{1}'::json[], '1')
+--# rows
+select array_remove('{1}'::json[], '1')
+--# rows
+select array_replace('{1}'::json[], '1', '2')
+--# rows
+select '{1}'::json[] @> '{1}'
+--# rows
+select '{}'::json[] <@ '{}'
+--# rows
+select '{1}'::json[] && '{1}'
+--# rows
+select max(x) from (values ('{1}'::json[]), ('{2}')) v(x)
+--# rows
+select min(x) from (values ('{1}'::json[]), ('{2}')) v(x)
+--# rows
+select max(x), min(x) from (values ('{1}'::json[]), (null)) v(x)
+--# rows
+select array_append('{1}'::json[], '2'), '{1}'::json[] || '[2]'::json, array_length('{1,2}'::json[], 1), ('{1,2}'::json[])[2]
+--# rows
+select '1e-400'::jsonb::numeric(5,2), '0.00000000000000000000000000000000000000000'::jsonb::numeric(5,2), '1e-400'::numeric::numeric(5,2)
+--# rows
+select jsonb_pretty('{"a": [1, {"b": []}, "x"], "c": {}, "d": [[2], null]}'), jsonb_pretty('1'), jsonb_pretty('[]'), jsonb_pretty(null)

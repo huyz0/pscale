@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -82,6 +82,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-68 | **Deadlocks across groups:** the leader where a wait has lasted `deadlock_timeout` asks group by group whom those in its way wait for; once that leads back it asks all of them again, and only if each is still in the same wait is it the victim, with `40P01` |
 | OQ-69 | **A server of several nodes:** a session runs at the leader of its database's anchor group and any other node relays it; the transaction handle has a part in each group it touches, local or over `pscale-rpc` (mutual TLS over TCP); a spread database is marked in its id, and each table lives whole in one group, the anchor's unless said otherwise |
 | OQ-71 | **What a written row costs:** everything open transactions do to a key is in one hash table, looked up once a row; a transaction's writes are a plain list, put in key order only if it scans; rows reach the engine many at a time |
+| OQ-72 | **Search files lie in packs,** one object per fold or merge, sealed per database in 64 KiB blocks. First they are read whole into locked memory, so nothing after an open waits for the store; then a part of its own reads them a page at a time through lucene-rust's pager, once failures, revocation and announced reads are right there |
 
 ## Detail
 
@@ -2390,7 +2391,8 @@ do the same or better. Design: [design/search.md](design/search.md). Research:
 - **SERIALIZABLE** locks the terms and term ranges a GIN search reads (the whole index if the query has
   no required term), and the whole index for a ranked search; a database spread over groups uses the
   timestamp cache for the same (OQ-16).
-- **When:** v1.x, milestone M10, after M6.
+- **When:** v1.x, milestone M10, after M6. Revised 2026-12-22 (asked by Huy): its storage part starts now, because it
+  is a new crate no other work touches; the parts that change commits and SQL keep their place in the order.
 
 **Evidence**
 - Every system read keeps a write buffer beside an immutable base and settles visibility at read,
@@ -2636,6 +2638,21 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
   refused, as is the rest of `LATERAL`. Postgres computes a function in `FROM` whole into a tuplestore first, so there an
   error comes before every row, and here after the rows before it, which v1 accepts. `string_to_table` is
   `unnest(string_to_array(..))`.
+- **`json` is its text** as it was written, and has no comparison, as in Postgres. **`jsonb` is one byte string**
+  in the bytes column: a container's values first, then for each of them one word with its end and its type,
+  then how many there are. An object has its keys together before its values, ordered by length and then
+  bytewise as Postgres orders them. A container in another is a whole document by itself, so `j -> 'a'` is a
+  copy of its bytes, and element `i` or a key is found without a walk (Postgres stores mostly lengths, and
+  adds them up). Two documents with the same numbers written alike have the same bytes, so equality is
+  mostly one `memcmp`.
+- **Numbers in `jsonb` keep every digit** Postgres would, past the 38 of `numeric` here (OQ-53): an integer
+  or a decimal of up to 38 digits is its bytes without those that repeat the sign, and any other its digits
+  as text. So a document prints as Postgres prints it, and only its cast to `numeric` can be `22003`.
+- **Documents nest at most 8,000 deep.** Postgres stops where its stack ends, between about 6,000 and
+  30,000 by its build. The error is the same (`54001`). Reading, printing, comparing and checking keep
+  their place in containers in memory of their own; only containment goes into them on the stack.
+- **Printing `jsonb` counts against the query's budget** while it writes: `1e-16383` is eight bytes stored
+  and 16,385 printed.
 - **The constants folded for one statement take at most 1 MiB together;** past it a call stays in the
   plan and runs with the query, under the query's budget. Values kept while a call's other arguments
   are computed count against that budget, and a string is counted before it is written.
@@ -2662,6 +2679,9 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
   lower bounds from row to row, which would need two more child columns, and every operator that moves
   rows would have to move children too. The byte string is what the row format, the group table and the
   wire need anyway.
+- *Postgres's own `jsonb` bytes:* nothing here reads its files, and its format aligns numbers and stores
+  lengths that a reader has to add up. *A tape of offsets into the text*, as simdjson makes one: it must be
+  made again for each read, or stored beside the text, and it neither orders keys nor drops duplicates.
 - *JIT compilation:* Postgres's own gains little on short queries `[mem]`, and a batch loop already removes
   the per-row call.
 
@@ -2925,3 +2945,56 @@ what has to change?
 
 **Reopen if:** SERIALIZABLE range scans beside thousands of open transactions spend over 5% of their time looking
 for writers; or a node's open transactions hold tens of millions of keys.
+
+### OQ-72: how a search reads its files from the object store
+
+lucene-rust reads a file as one slice of memory. A segment may be a gigabyte, sealed (OQ-48), in the object store.
+
+**Decision**
+- **Packs.** What one fold or one merge writes goes in one object. Each file is cut in blocks of 64 KiB, each
+  sealed under its database's key as an SST's sections are. Blocks are not compressed again: Lucene's files are compressed
+  already, and equal blocks need no list of where each begins.
+- **Whole files first.** A segment is read in one round into locked, managed memory, and its index opens on that. Commits,
+  searches, seals and merges then touch memory only: none waits for the store or meets a failed read. An index that
+  does not fit its database's budget is not opened, and searches scan. The simulator can run all of it.
+- **Pages next, as a part of its own,** before SQL reaches the index: larger files mapped through lucene-rust's pager over Linux
+  `userfaultfd`, fed from `pscale-cache`, so a hot page costs a plain load and a cold search reads what it needs.
+- **Sealing and merging write to RAM,** within a reservation, then to a pack: no plaintext reaches a disk. So the size of a
+  merged segment is bounded by memory.
+- **The manifest holds an `IndexSet`,** encoded by `pscale-search`. The crates below carry it as bytes and the ids of the packs.
+
+**What the paged part owes,** found by reading the pager and the search code `[code]`:
+- *Failures.* A read that fails is retried forever, or answered with zeros and a note that the caller must ask for.
+  `lucene-mvcc` does not ask. Errors must be typed, end the search in bounded time, and never reach a merge as zeros. A panic in the
+  fault's handler ends the process.
+- *Revocation.* Locked pages refuse the pager's `MADV_DONTNEED`, and it ignores the refusal; `MADV_DONTNEED_LOCKED` (Linux 5.18)
+  works. A page decrypted before a revoke must not be installed after it.
+- *Rounds.* With rows in the buffer a text search announces nothing, so each term is a chain of faults; vectors are searched a segment after
+  another; each hit's key is a fault. All segments' reads must be announced together.
+- *Commits.* Ending a version looks its key up in the sealed segments, under the writer's lock: a read per updated row
+  unless a batch's keys are fetched together.
+- *Opens.* What an open needs is not whole files: also the ends of large ones, the norms, the column of begin timestamps, and the
+  vectors' document table. They should lie together, to be read in one request.
+- *Budgets.* The pager has one budget for the process, with no share per database.
+
+**Evidence**
+- 50,000 rows of 50 words and a 128-dimension vector: a segment of 61 MB. An open touched 124 KB of it, a one-term BM25
+  search 44 to 60 KB, in 6 to 8 places; a vector search over random vectors, the worst case for clusters, 16 MB. So pages are worth
+  their work. Bytes by `mincore`, not rounds; provisional, one VM.
+- In the same segment vectors take 82%, because they are stored in the clusters and beside them.
+- On a locked mapping `madvise` and `process_madvise` with `MADV_DONTNEED` returned `EINVAL` and the bytes stayed; with
+  `MADV_DONTNEED_LOCKED` they went (a probe on Linux 6.18, an ordinary anonymous mapping).
+- Two independent reviews of a first version of this decision, which had pages from the start, found the obligations above.
+
+**Not chosen**
+- *Pages from the start:* the format, the leader changes and the merges can be proved right without them, and a fault of the pager
+  would hide in every failing test.
+- *lucene-rust's `CachedBlobDirectory`:* it brings its own page cache and disk tier, a second cache beside pscale's with
+  its own budget, metering and keys.
+- *Whole files for good:* the first search of a cold 1 GB index would download 1 GB.
+- *Lucene readers changed to take ranges:* every codec would change, and each read would pay a call instead of a load.
+- *A file per object:* about twenty PUTs per index and fold.
+- *Local plaintext files with `mmap`:* bytes outside the budget, and beyond any revoke (OQ-48).
+
+**Reopen if:** `userfaultfd` is forbidden on the platform pscale is offered on; or, once built, a cold search over 10 segments needs over
+three rounds to its candidates; or a fault costs over 50 µs beyond the device's read.

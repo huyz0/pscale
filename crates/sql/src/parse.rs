@@ -53,6 +53,7 @@ pub fn parse(sql: &str, standard_conforming_strings: bool) -> SqlResult<Vec<RawS
         Ok(r) => Ok(r.stmts),
         Err(e) if e.too_deep => Err(SqlError::stack_depth()),
         Err(e) => Err(SqlError {
+            context: None,
             code: grammar_code(&e.message, e.from_scanner),
             position: u32::try_from(e.cursorpos).ok().filter(|p| *p > 0),
             hint: grammar_hint(&e.message, e.from_scanner).map(str::to_string),

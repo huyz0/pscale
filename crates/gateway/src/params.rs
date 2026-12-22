@@ -10,6 +10,7 @@ use pscale_wire::{Format, Params, PgError};
 
 use crate::arrays;
 use crate::error::{Failure, Result, fail};
+use crate::rows::JSONB_VERSION;
 
 /// The executor's type of a parameter.
 fn kind(oid: u32) -> Result<TypeKind> {
@@ -17,7 +18,7 @@ fn kind(oid: u32) -> Result<TypeKind> {
         types::UNKNOWN => types::TEXT,
         oid => oid,
     };
-    match TypeKind::of_oid(of).filter(|k| k.is_executed()) {
+    match TypeKind::of_oid(of) {
         Some(kind) => Ok(kind),
         None => {
             let name = types::type_name(oid);
@@ -40,7 +41,7 @@ pub(crate) fn decode(params: Params<'_>, of: &[SqlType], env: &Env<'_>) -> Resul
                 // `log_parameter_max_length_on_error` is 0: no value is shown.
                 (r, if v.is_empty() { " = ''" } else { " = '...'" })
             }
-            Format::Binary => (binary(v, kind, Of::Param(i + 1)), ""),
+            Format::Binary => (binary(v, kind, Of::Param(i + 1), env), ""),
         };
         r.map_err(|e| {
             // `bind_param_error_callback`.
@@ -48,7 +49,10 @@ pub(crate) fn decode(params: Params<'_>, of: &[SqlType], env: &Env<'_>) -> Resul
                 "" => "unnamed portal".into(),
                 name => format!("portal \"{name}\""),
             };
-            let context = format!("{portal} parameter ${}{shown}", i + 1);
+            let mut context = format!("{portal} parameter ${}{shown}", i + 1);
+            if let Some(inner) = &e.0.context {
+                context = format!("{inner}\n{context}");
+            }
             e.0.with_context(context).into()
         })
     };
@@ -90,6 +94,10 @@ fn char_len(first: u8) -> usize {
     }
 }
 
+fn json(s: &str, kind: TypeKind, env: &Env<'_>) -> Result<Datum> {
+    text(s, kind, env).map_err(Failure::from)
+}
+
 fn text(s: &str, kind: TypeKind, env: &Env<'_>) -> std::result::Result<Datum, ExecError> {
     cast(&Datum::Text(s.into()), ExecType::of(kind), env)
 }
@@ -115,9 +123,9 @@ impl Of {
 }
 
 /// `v` as a type's receive function reads it.
-pub(crate) fn binary(v: &[u8], kind: TypeKind, n: Of) -> Result<Datum> {
+pub(crate) fn binary(v: &[u8], kind: TypeKind, n: Of, env: &Env<'_>) -> Result<Datum> {
     if let Some(element) = kind.element() {
-        return arrays::recv(v, element, n);
+        return arrays::recv(v, element, n, env);
     }
     fn fixed<const N: usize>(v: &[u8], n: Of) -> Result<[u8; N]> {
         if v.len() < N {
@@ -185,6 +193,15 @@ pub(crate) fn binary(v: &[u8], kind: TypeKind, n: Of) -> Result<Datum> {
             })
         }
         TypeKind::Numeric => Datum::Numeric(numeric_recv(v, n)?),
+        TypeKind::Json => json(utf8(v)?, kind, env)?,
+        TypeKind::Jsonb => match v.split_first() {
+            None => return fail(b"08P01", "insufficient data left in message"),
+            Some((&JSONB_VERSION, text)) => json(utf8(text)?, kind, env)?,
+            Some((version, _)) => {
+                let message = format!("unsupported jsonb version number {version}");
+                return fail(b"XX000", message);
+            }
+        },
         _ => Datum::Text(utf8(v)?.into()),
     })
 }

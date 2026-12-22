@@ -205,6 +205,31 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
                 Val::Const(..) => generic::per_row(e, ty()?, batch, sel, env)?,
             }
         }
+        Expr::Cast { arg, to } | Expr::AssignCast { arg, to }
+            if io::is_json_cast(arg_kind(arg, batch)?, to.kind) =>
+        {
+            match eval(arg, batch, sel, env)? {
+                Val::Col(c) => {
+                    let cast = match to.kind {
+                        TypeKind::Jsonb => io::from_text(&c, *to, batch.len, sel, env)?,
+                        _ => io::to_text(&c, *to, batch.len, sel, env)?,
+                    };
+                    match cast {
+                        Some(v) => v,
+                        None => generic::per_row(e, *to, batch, sel, env)?,
+                    }
+                }
+                Val::Const(..) => generic::per_row(e, *to, batch, sel, env)?,
+            }
+        }
+        Expr::Cast { arg, to }
+            if to.typmod < 0
+                && let TypeKind::Jsonb = arg_kind(arg, batch)?
+                && let Some(f) = Func::casting(TypeKind::Jsonb, to.kind) =>
+        {
+            let v = eval(arg, batch, sel, env)?;
+            f.kernel(&[v], batch.len, sel, env)?
+        }
         Expr::Cast { arg, to } if io::reads(to.kind) && arg_kind(arg, batch)?.is_string() => {
             match eval(arg, batch, sel, env)? {
                 Val::Col(c) => match io::from_text(&c, *to, batch.len, sel, env)? {

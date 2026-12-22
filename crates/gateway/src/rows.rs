@@ -27,6 +27,9 @@ struct Scratch {
     text: String,
 }
 
+/// What `jsonb_send` writes first.
+pub(crate) const JSONB_VERSION: u8 = 1;
+
 /// The longest text a session keeps the memory of.
 const KEPT: usize = 1 << 20;
 
@@ -38,8 +41,8 @@ pub(crate) struct Sender {
 }
 
 impl Sender {
-    /// Sends `n` of `batch`'s live rows, from the `from`th on. The text of arrays counts against
-    /// `budget`: it can be far longer than they are.
+    /// Sends `n` of `batch`'s live rows, from the `from`th on. The text of arrays and
+    /// documents counts against `budget`: it can be far longer than they are.
     pub(crate) fn send(
         &mut self,
         batch: &Batch,
@@ -49,16 +52,19 @@ impl Sender {
         budget: &MemoryBudget,
         out: &mut Output<'_>,
     ) -> Result<()> {
-        // What the texts of arrays take, until they are sent.
+        // What the texts of those take, until they are sent.
         let mut held = Vec::new();
         let sent = self.write(batch, (from, n), style, formats, budget, &mut held, out);
         // A session keeps what an ordinary batch needs.
         if !held.is_empty() {
-            let long = |s: &&mut Scratch| s.text.capacity() > KEPT;
-            self.columns
-                .iter_mut()
-                .filter(long)
-                .for_each(|s| s.text = String::new());
+            for s in &mut self.columns {
+                if s.text.capacity() > KEPT {
+                    s.text = String::new();
+                }
+                if s.data.capacity() > KEPT {
+                    s.data = Vec::new();
+                }
+            }
         }
         sent
     }
@@ -235,28 +241,45 @@ impl Scratch {
                 // A null holds no bytes, and no array is so.
                 let each = at.windows(2).map(|w| &b[w[0] as usize..w[1] as usize]);
                 let each = each.map(ArrayRef::new);
-                match shown {
-                    true => {
-                        let mut printer = printer();
-                        offsets.push(0);
-                        let mut done = Ok(());
-                        for a in each {
-                            if let (Some(a), Ok(())) = (a, &done) {
-                                done = printer.print(&a, style, text);
-                            }
-                            offsets.push(text.len() as u32);
-                        }
-                        // What was written before a refusal is still there.
-                        held.push(printer);
-                        done?;
-                        W::Text {
-                            offsets,
-                            data: text.as_bytes(),
-                        }
+                let mut printer = printer();
+                offsets.push(0);
+                let mut done = Ok(());
+                for a in each {
+                    if let (Some(a), Ok(())) = (a, &done) {
+                        done = match shown {
+                            true => printer.print(&a, style, text).map_err(Into::into),
+                            false => arrays::send(a, element, &mut printer, data),
+                        };
                     }
-                    false => bytes(each, (offsets, data), |a, out| {
-                        a.iter().for_each(|a| arrays::send(*a, element, out));
-                    }),
+                    let len = if shown { text.len() } else { data.len() };
+                    offsets.push(len as u32);
+                }
+                // What was written before a refusal is still there.
+                held.push(printer);
+                done?;
+                match shown {
+                    true => W::Text {
+                        offsets,
+                        data: text.as_bytes(),
+                    },
+                    false => W::Bytea { offsets, data },
+                }
+            }
+            Values::Bytes {
+                offsets: at,
+                data: b,
+            } if c.ty.kind == TypeKind::Jsonb => {
+                let rows = at.windows(2).map(|w| &b[w[0] as usize..w[1] as usize]);
+                offsets.push(0);
+                let mut printer = printer();
+                // In binary a version stands before the text.
+                let before: &[u8] = if shown { b"" } else { &[JSONB_VERSION] };
+                let done = printer.documents(rows, before, (offsets, data));
+                held.push(printer);
+                done?;
+                match shown {
+                    true => W::Text { offsets, data },
+                    false => W::Bytea { offsets, data },
                 }
             }
             Values::Bytes { offsets, data } => W::Text { offsets, data },
@@ -384,6 +407,8 @@ fn type_size(oid: u32) -> i16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pscale_exec::scalar::eval::Env;
+    use pscale_exec::scalar::ops::parse;
     use pscale_exec::types::array::{Dim, build};
     use pscale_exec::types::{Datum, SqlType};
     use pscale_wire::Out;
@@ -415,6 +440,7 @@ mod tests {
             let mut out = Output::simple(&mut out);
             let sent = sender.send(&batch, (0, 1), &Style::default(), &[], &budget, &mut out);
             assert!(sender.columns.iter().all(|s| s.text.capacity() <= KEPT));
+            assert!(sender.columns.iter().all(|s| s.data.capacity() <= KEPT));
             assert_eq!(budget.used(), 0);
             sent.map_err(|e| e.0.code)
         };
@@ -423,5 +449,32 @@ mod tests {
             assert_eq!(send(refused), Err(*b"53200"));
         }
         assert_eq!(send(&[1, 2]), Ok(()));
+    }
+
+    /// Few bytes of a `jsonb` may be a long text.
+    #[test]
+    fn a_long_document_is_counted_as_it_is_written() {
+        let column = |n: usize| {
+            let text = format!("[{}0]", "1e-16000,".repeat(n));
+            let document = parse(&text, SqlType::JSONB, &Env::default()).expect("a document");
+            Column::from_datums(SqlType::JSONB, &[document]).expect("a column")
+        };
+        let mut sender = Sender::default();
+        let budget = MemoryBudget::new(8 << 20);
+        for (n, formats, expected) in [
+            (100, &[][..], Ok(())),
+            (600, &[], Err(*b"53200")),
+            (600, &[Format::Binary], Err(*b"53200")),
+            (100, &[Format::Binary], Ok(())),
+        ] {
+            let batch = Batch::new(vec![column(n)], 1);
+            let mut out = Out::default();
+            let mut out = Output::simple(&mut out);
+            let style = Style::default();
+            let sent = sender.send(&batch, (0, 1), &style, formats, &budget, &mut out);
+            assert_eq!(sent.map_err(|e| e.0.code), expected);
+            assert!(sender.columns.iter().all(|s| s.data.capacity() <= KEPT));
+            assert_eq!(budget.used(), 0);
+        }
     }
 }

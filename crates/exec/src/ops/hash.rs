@@ -7,7 +7,7 @@
 use crate::batch::{Column, Values};
 use crate::scalar::numeric;
 use crate::types::array::ArrayRef;
-use crate::types::{Numeric, TypeKind, bpchar_trim, packed};
+use crate::types::{Numeric, TypeKind, bpchar_trim, jsonb, packed};
 
 const K: u64 = 0x9E37_79B9_7F4A_7C15;
 /// What a null key mixes in.
@@ -53,6 +53,11 @@ fn num(n: Numeric) -> u64 {
     mix(mix(m as u64, (m >> 64) as u64), u64::from(n.scale))
 }
 
+/// A `jsonb` document's.
+fn document(b: &[u8]) -> u64 {
+    jsonb::hash(b, mix, bytes)
+}
+
 /// An array's hash: of its bytes, where they are equal if it is.
 fn array(b: &[u8]) -> u64 {
     let a = ArrayRef::of(b);
@@ -69,6 +74,7 @@ fn array(b: &[u8]) -> u64 {
             mix(span as u64, (span >> 64) as u64)
         }),
         TypeKind::Bpchar => each(|b| bytes(bpchar_trim(b))),
+        TypeKind::Jsonb => each(document),
         _ => bytes(b),
     }
 }
@@ -108,6 +114,9 @@ pub(super) fn hash_column(c: &Column, rows: &[u32], hashes: &mut [u64]) {
         Values::F64(v) => each!(|r: usize| float(v[r])),
         Values::Numeric(v) => each!(|r: usize| num(v[r])),
         Values::Bytes { .. } if c.ty.kind.is_array() => each!(|r: usize| array(c.values.bytes(r))),
+        Values::Bytes { .. } if c.ty.kind == TypeKind::Jsonb => {
+            each!(|r: usize| document(c.values.bytes(r)))
+        }
         Values::Bytes { .. } => each!(|r: usize| bytes(c.key_bytes(r))),
     }
 }

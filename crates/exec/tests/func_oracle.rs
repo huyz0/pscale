@@ -266,6 +266,18 @@ fn values(func: Func, kind: TypeKind) -> &'static [&'static str] {
             "2147483647 days",
             "-2147483648 days 2562047788:00:54.775807",
         ],
+        TypeKind::Json | TypeKind::Jsonb => &[
+            "null",
+            "true",
+            "1.50",
+            "-32769",
+            "1e30",
+            "\"a\"",
+            "[]",
+            "[1, \"a\", {\"b\": null}]",
+            "{\"a\": 1, \"b\": {\"c\": [1, 2.0]}}",
+            "{\"b\": {\"c\": [2]}}",
+        ],
         other => unreachable!("no function takes {other:?}"),
     }
 }

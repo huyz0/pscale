@@ -125,28 +125,47 @@ pub fn format_bool(v: bool) -> &'static str {
     if v { "t" } else { "f" }
 }
 
-/// `v` in decimal, as `int8out` writes it.
+/// The two digits of each number below 100.
+const PAIRS: [[u8; 2]; 100] = {
+    let mut t = [[0; 2]; 100];
+    let mut i = 0;
+    while i < 100 {
+        t[i] = [b'0' + i as u8 / 10, b'0' + i as u8 % 10];
+        i += 1;
+    }
+    t
+};
+
+/// `v` in decimal, as `int8out` writes it, at the end of `buf`.
 #[inline]
-pub(crate) fn int_text(v: i64, buf: &mut [u8; 20]) -> &str {
+fn int_digits(v: i64, buf: &mut [u8; 20]) -> &[u8] {
     let mut i = buf.len();
     let mut m = v.unsigned_abs();
-    loop {
+    while m >= 10 {
+        i -= 2;
+        buf[i..i + 2].copy_from_slice(&PAIRS[(m % 100) as usize]);
+        m /= 100;
+    }
+    // One digit is left, unless they came out even.
+    if m > 0 || i == buf.len() {
         i -= 1;
-        buf[i] = b'0' + (m % 10) as u8;
-        m /= 10;
-        if m == 0 {
-            break;
-        }
+        buf[i] = b'0' + m as u8;
     }
     if v < 0 {
         i -= 1;
         buf[i] = b'-';
     }
-    std::str::from_utf8(&buf[i..]).unwrap_or_default()
+    &buf[i..]
+}
+
+/// The same as a string.
+#[inline]
+pub(crate) fn int_text(v: i64, buf: &mut [u8; 20]) -> &str {
+    std::str::from_utf8(int_digits(v, buf)).unwrap_or_default()
 }
 
 /// Appends `v` in decimal.
 #[inline]
 pub(crate) fn push_int(out: &mut Vec<u8>, v: i64) {
-    out.extend_from_slice(int_text(v, &mut [0; 20]).as_bytes());
+    out.extend_from_slice(int_digits(v, &mut [0; 20]));
 }

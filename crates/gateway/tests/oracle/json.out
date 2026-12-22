@@ -1,0 +1,303 @@
+> create table j (id int primary key, t json, b jsonb, a jsonb[])
+done CREATE TABLE
+ready I
+> insert into j values (1, '{"b":  1, "a":2, "b":3}', '{"b":  1, "a":2, "b":3}', array['1'::jsonb, '{"x": "y z"}']), (2, '[1, 2.50]', '[1, 2.50]', '{}'), (3, null, null, null), (4, '"é\u00e9"', '"é\u00e9"', '{null, "[1, 2]"}'), (5, 'null', 'null', '{1.0}')
+done INSERT 0 5
+ready I
+> select * from j order by id
+columns id:23:4:-1:0 t:114:-1:-1:0 b:3802:-1:-1:0 a:3807:-1:-1:0
+row 1 | {"b":  1, "a":2, "b":3} | {"a": 2, "b": 3} | {1,"{\"x\": \"y z\"}"}
+row 2 | [1, 2.50] | [1, 2.50] | {}
+row 3 | null | null | null
+row 4 | "é\u00e9" | "éé" | {NULL,"[1, 2]"}
+row 5 | null | null | {1.0}
+done SELECT 5
+ready I
+> select * from j order by b, id
+columns id:23:4:-1:0 t:114:-1:-1:0 b:3802:-1:-1:0 a:3807:-1:-1:0
+row 5 | null | null | {1.0}
+row 4 | "é\u00e9" | "éé" | {NULL,"[1, 2]"}
+row 2 | [1, 2.50] | [1, 2.50] | {}
+row 1 | {"b":  1, "a":2, "b":3} | {"a": 2, "b": 3} | {1,"{\"x\": \"y z\"}"}
+row 3 | null | null | null
+done SELECT 5
+ready I
+> select * from j order by b desc nulls last, id
+columns id:23:4:-1:0 t:114:-1:-1:0 b:3802:-1:-1:0 a:3807:-1:-1:0
+row 1 | {"b":  1, "a":2, "b":3} | {"a": 2, "b": 3} | {1,"{\"x\": \"y z\"}"}
+row 2 | [1, 2.50] | [1, 2.50] | {}
+row 4 | "é\u00e9" | "éé" | {NULL,"[1, 2]"}
+row 5 | null | null | {1.0}
+row 3 | null | null | null
+done SELECT 5
+ready I
+> select * from j order by t
+error | S ERROR | C 42883 | M could not identify an ordering operator for type json | H Use an explicit ordering operator or modify the query. | P 26
+ready I
+> select id from j where b = '[1.0, 2.5]'
+columns id:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> select id from j where b @> '{"a": 2}'
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select id from j where b > 'null' order by id
+columns id:23:4:-1:0
+row 1
+row 2
+row 4
+done SELECT 3
+ready I
+> insert into j values (6, '{"a"', null, null)
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D The input string ended unexpectedly. | W JSON data, line 1: {"a" | P 26
+ready I
+> insert into j values (6, null, '{"a": 1, }', null)
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D Expected string, but found "}". | W JSON data, line 1: {"a": 1, } | P 32
+ready I
+> insert into j values (6, null, '"\u0000"', null)
+error | S ERROR | C 22P05 | M unsupported Unicode escape sequence | D \u0000 cannot be converted to text. | W JSON data, line 1: "\u0000... | P 32
+ready I
+> insert into j values (6, '"\u0000"', null, null) returning t
+columns t:114:-1:-1:0
+row "\u0000"
+done INSERT 0 1
+ready I
+> insert into j values (7, 1, null, null)
+error | S ERROR | C 42804 | M column "t" is of type json but expression is of type integer | H You will need to rewrite or cast the expression. | P 26
+ready I
+> insert into j values (7, '1'::text, null, null)
+error | S ERROR | C 42804 | M column "t" is of type json but expression is of type text | H You will need to rewrite or cast the expression. | P 26
+ready I
+> insert into j values (7, '{"z":1,"y":2}'::jsonb, '{"z":1,"y":2}'::json, null) returning t, b
+columns t:114:-1:-1:0 b:3802:-1:-1:0
+row {"y": 2, "z": 1} | {"y": 2, "z": 1}
+done INSERT 0 1
+ready I
+> update j set b = '[]' where id = 2 returning b
+columns b:3802:-1:-1:0
+row []
+done UPDATE 1
+ready I
+> update j set b = t where id = 1 returning b
+columns b:3802:-1:-1:0
+row {"a": 2, "b": 3}
+done UPDATE 1
+ready I
+> update j set a[3] = '{"q": 1}' where id = 1 returning a
+columns a:3807:-1:-1:0
+row {1,"{\"x\": \"y z\"}","{\"q\": 1}"}
+done UPDATE 1
+ready I
+> update j set t = null where t::text = 'null' returning id, t
+columns id:23:4:-1:0 t:114:-1:-1:0
+row 5 | null
+done UPDATE 1
+ready I
+> delete from j where b = '[]' returning id
+columns id:23:4:-1:0
+row 2
+done DELETE 1
+ready I
+> select b, count(*) from j group by b order by b
+columns b:3802:-1:-1:0 count:20:8:-1:0
+row null | 1
+row "éé" | 1
+row {"a": 2, "b": 3} | 1
+row {"y": 2, "z": 1} | 1
+row null | 2
+done SELECT 5
+ready I
+> select t, count(*) from j group by t
+error | S ERROR | C 42883 | M could not identify an equality operator for type json | P 36
+ready I
+> select distinct b from j order by b
+columns b:3802:-1:-1:0
+row null
+row "éé"
+row {"a": 2, "b": 3}
+row {"y": 2, "z": 1}
+row null
+done SELECT 5
+ready I
+> select b::text, t::text, t::jsonb = b from j order by id
+columns b:25:-1:-1:0 t:25:-1:-1:0 ?column?:16:1:-1:0
+error | S ERROR | C 22P05 | M unsupported Unicode escape sequence | D \u0000 cannot be converted to text. | W JSON data, line 1: "\u0000...
+ready I
+> create table k (b jsonb primary key, n int)
+done CREATE TABLE
+ready I
+> insert into k values ('1', 1), ('1.5', 2), ('"a"', 3), ('{"a": [1, 2]}', 4), ('[]', 5), ('[1, 2]', 6), ('null', 7), ('1e60', 8), ('-1e60', 9), ('{}', 10), ('true', 11)
+done INSERT 0 11
+ready I
+> insert into k values ('1.0', 12)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k_pkey" | D Key (b)=(1.0) already exists. | s public | t k | n k_pkey
+ready I
+> insert into k values ('{"a": [1.0, 2]}', 13)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k_pkey" | D Key (b)=({"a": [1.0, 2]}) already exists. | s public | t k | n k_pkey
+ready I
+> insert into k values (null, 14)
+error | S ERROR | C 23502 | M null value in column "b" of relation "k" violates not-null constraint | D Failing row contains (null, 14). | s public | t k | c b
+ready I
+> select * from k order by b
+columns b:3802:-1:-1:0 n:23:4:-1:0
+row [] | 5
+row null | 7
+row "a" | 3
+row -1000000000000000000000000000000000000000000000000000000000000 | 9
+row 1 | 1
+row 1.5 | 2
+row 1000000000000000000000000000000000000000000000000000000000000 | 8
+row true | 11
+row [1, 2] | 6
+row {} | 10
+row {"a": [1, 2]} | 4
+done SELECT 11
+ready I
+> select n from k where b = '1.50'
+columns n:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> select n from k where b > '"a"' and b < '{}' order by n
+columns n:23:4:-1:0
+row 1
+row 2
+row 6
+row 8
+row 9
+row 11
+done SELECT 6
+ready I
+> create table m (b jsonb unique, t json)
+done CREATE TABLE
+ready I
+> insert into m values ('{"k": "v"}', '1'), ('{"k": "v" }', '2')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "m_b_key" | D Key (b)=({"k": "v"}) already exists. | s public | t m | n m_b_key
+ready I
+> insert into m values ('{"k": "v"}', '1'), (null, '2'), (null, '3')
+done INSERT 0 3
+ready I
+> create index on m (t)
+error | S ERROR | C 42704 | M data type json has no default operator class for access method "btree" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> create table p (t json primary key)
+error | S ERROR | C 42704 | M data type json has no default operator class for access method "btree" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> create table d (id int, b jsonb default '{"a": 1}', t json default '[ ]')
+done CREATE TABLE
+ready I
+> insert into d (id) values (1) returning *
+columns id:23:4:-1:0 b:3802:-1:-1:0 t:114:-1:-1:0
+row 1 | {"a": 1} | [ ]
+done INSERT 0 1
+ready I
+> create table w (b jsonb default '{')
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D The input string ended unexpectedly. | W JSON data, line 1: { | P 33
+ready I
+> \parse json [114 3802] select $1 as t, $2 as b
+> \sync
+parsed
+ready I
+> \bind - json ['{"b":1,  "a":2}' '{"b":1,  "a":2}']
+> \execute - 0
+> \sync
+bound
+row {"b":1,  "a":2} | {"a": 2, "b": 1}
+done SELECT 1
+ready I
+> \bind - json [x'7b2262223a20317d'] [1]
+> \execute - 0
+> \sync
+error | S ERROR | C 08P01 | M bind message supplies 1 parameters, but prepared statement "json" requires 2
+ready I
+> \bind - json [x'7b2262223a20317d' x'017b2262223a20317d'] [1]
+> \execute - 0
+> \sync
+bound
+row {"b": 1} | \x017b2262223a20317d
+done SELECT 1
+ready I
+> \bind - json [x'7b2262223a20317d' x'017b2262223a20317d']
+> \execute - 0
+> \sync
+bound
+row {"b": 1} | {"b": 1}
+done SELECT 1
+ready I
+> \bind - json [null x'027b7d']
+> \execute - 0
+> \sync
+error | S ERROR | C XX000 | M unsupported jsonb version number 2 | W unnamed portal parameter $2
+ready I
+> \bind - json [null x'']
+> \execute - 0
+> \sync
+error | S ERROR | C 08P01 | M insufficient data left in message | W unnamed portal parameter $2
+ready I
+> \bind - json [null x'01']
+> \execute - 0
+> \sync
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D The input string ended unexpectedly. | W JSON data, line 1: \nunnamed portal parameter $2
+ready I
+> \bind - json [null x'01ff']
+> \execute - 0
+> \sync
+error | S ERROR | C 22021 | M invalid byte sequence for encoding "UTF8": 0xff | W unnamed portal parameter $2
+ready I
+> \bind - json [x'7b' null]
+> \execute - 0
+> \sync
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D The input string ended unexpectedly. | W JSON data, line 1: {\nunnamed portal parameter $1
+ready I
+> \bind - json ['{"a" 1}' null]
+> \execute - 0
+> \sync
+error | S ERROR | C 22P02 | M invalid input syntax for type json | D Expected ":", but found "1". | W JSON data, line 1: {"a" 1...\nunnamed portal parameter $1 = '...'
+ready I
+> \parse arr [3807] select $1 as a
+> \sync
+parsed
+ready I
+> \bind - arr ['{1,"{\"a\": 2}",null}'] [1]
+> \execute - 0
+> \sync
+bound
+row \x000000010000000100000eda000000030000000100000002013100000009017b2261223a20327dffffffff
+done SELECT 1
+ready I
+> \bind - arr [x'000000010000000000000eda000000010000000100000003015b5d'] [1]
+> \execute - 0
+> \sync
+bound
+row \x000000010000000000000eda000000010000000100000003015b5d
+done SELECT 1
+ready I
+> select (repeat('[', 5000) || repeat(']', 5000))::jsonb @> (repeat('[', 5000) || repeat(']', 5000))::jsonb
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select (repeat('{"a":', 5000) || 1 || repeat('}', 5000))::jsonb <@ (repeat('{"a":', 5000) || 1 || repeat('}', 5000))::jsonb
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> create table u (a json[] unique)
+done CREATE TABLE
+ready I
+> create table aj (a json[])
+done CREATE TABLE
+ready I
+> insert into aj values ('{1}'), ('{"{\"a\": 1}"}')
+done INSERT 0 2
+ready I
+> create index on aj (a)
+error | S ERROR | C 42883 | M could not identify a comparison function for type json
+ready I
+> select * from aj where a @> '{1}'
+columns a:199:-1:-1:0
+error | S ERROR | C 42883 | M could not identify an equality operator for type json
+ready I

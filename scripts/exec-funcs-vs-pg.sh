@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Times the functions of crates/exec/benches/funcs.rs, times.rs, draws.rs, formats.rs and arrays.rs on
+# Times the functions of crates/exec/benches/funcs.rs, times.rs, draws.rs, formats.rs and arrays.rs and
+# json.rs on
 # Postgres 17 and on pscale-exec, per call: Postgres over a million rows, less the same scan without the call. The numbers are
 # provisional on a shared machine; run it with nothing else running.
 #   PSCALE_PG17=<conninfo> scripts/exec-funcs-vs-pg.sh
+# PSCALE_ONLY is a pattern of the names to run, such as 'jsonb?_.*'; all by default.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${PSCALE_PG17:?names a Postgres 17, as scripts/pg17-build.sh start prints it}"
@@ -88,7 +90,16 @@ to_string|array_to_string(ia, '\'','\'')|ia
 string_to|string_to_array(iat, '\'','\'')|iat
 array_out|ia::text|ia
 array_in|iat::int4[]|iat
-array_eq|ia = ia|ia'
+array_eq|ia = ia|ia
+json_in|jt::json|jt
+jsonb_in|jt::jsonb|jt
+jsonb_out|jb::text|jb
+jsonb_eq|jb = jb|jb
+jsonb_lt|jb < '\''{"id": 5}'\''|jb
+jsonb_contains|jb @> '\''{"tags": ["tag_5"]}'\''|jb
+jsonb_contains_deep|jb @> '\''{"active": true, "address": {"geo": [12.5]}}'\''|jb
+jsonb_int|jn::int4|jn'
+calls=$(grep -E "^(${PSCALE_ONLY:-.*})\|" <<<"$calls")
 
 {
   echo "set timezone = 'America/New_York';
@@ -98,12 +109,15 @@ array_eq|ia = ia|ia'
     format('Row %s of the TABLE, %s', i * 7919 % 100003, i % 97)::bytea as b, format('name_%s', i * 7919 % 100003) as w,
     s, s at time zone 'UTC' as z, v,
     to_char((i * 7919 % 100003) / 100.0, 'FM99,999.00') as nt, to_char(s at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS') as zt, (s at time zone 'UTC')::text as st, v::text as vt,
-    ia, ia::text as iat, array[format('name_%s', n), 'x', format('name_%s', n)] as ta
+    ia, ia::text as iat, array[format('name_%s', n), 'x', format('name_%s', n)] as ta,
+    jt, jt::jsonb as jb, n::text::jsonb as jn
     from generate_series(0, $((rows - 1))::int8) i,
     lateral (select i * 7919 % 100003 as n) n,
     lateral (select timestamp '2000-01-01' + n * 7654.321987 * interval '1 second' as s,
       make_interval(months => (n % 30)::int, days => (n % 40)::int, secs => n * 1.234567) as v) x,
-    lateral (select array[n, n % 7, n % 1000, 5]::int4[] as ia) y;
+    lateral (select array[n, n % 7, n % 1000, 5]::int4[] as ia) y,
+    lateral (select format('{\"id\": %s, \"name\": \"name_%s\", \"price\": %s.%s, \"active\": true, \"tags\": [\"red\", \"tag_%s\", \"x\"], \"address\": {\"city\": \"Springfield\", \"zip\": \"%s\", \"geo\": [12.5, %s]}, \"note\": null}',
+      n, n, n / 100, lpad((n % 100)::text, 2, '0'), n % 7, n, n % 180) as jt) j;
   analyze fb; set jit = off; set max_parallel_workers_per_gather = 0;"
   while IFS='|' read -r name call column; do
     for e in "$column" "$call"; do
@@ -112,10 +126,10 @@ array_eq|ia = ia|ia'
     done
   done <<<"$calls"
 } >"$tmp/pg.sql"
-psql -X -q -A -t "$PSCALE_PG17" -f "$tmp/pg.sql" >"$tmp/pg.txt"
+psql -X -q -A -t -v ON_ERROR_STOP=1 "$PSCALE_PG17" -f "$tmp/pg.sql" >"$tmp/pg.txt"
 cargo bench -q -p pscale-exec --bench funcs --bench times --bench draws \
-  --bench formats --bench arrays -- --warm-up-time 0.3 --measurement-time 0.7 \
-  --sample-size 20 --output-format bencher >"$tmp/ours.txt"
+  --bench formats --bench arrays --bench json -- --warm-up-time 0.3 --measurement-time 0.7 \
+  --sample-size 20 --output-format bencher "funcs/(${PSCALE_ONLY:-.*})\$" >"$tmp/ours.txt"
 
 python3 - "$tmp" "$rows" <<'P'
 import re, sys

@@ -4,8 +4,8 @@
 
 use std::borrow::Cow;
 
-pub(crate) use super::out::{Out, write_rows};
-pub(super) use super::out::{bytes, one};
+pub(super) use super::out::bytes;
+pub(crate) use super::out::{Out, one, write_rows};
 use crate::batch::{Column, Sel, Values};
 use crate::bitmap::Bitmap;
 use crate::error::{ExecError, Result, SqlState};
@@ -212,6 +212,7 @@ macro_rules! bytes_kind {
 bytes_kind!(Text);
 bytes_kind!(Bpchar);
 bytes_kind!(Bytea);
+bytes_kind!(Jsonb);
 
 /// One argument of a batch: a column, or a value for every row.
 pub(super) enum Reader<'a, A: Arg> {

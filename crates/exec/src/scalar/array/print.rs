@@ -3,8 +3,9 @@
 use super::is_space;
 use crate::error::Result;
 use crate::eval::room::Room;
-use crate::func::kernel::{LONGEST, too_long};
+use crate::func::kernel::{LONGEST, Out, too_long};
 use crate::memory::MemoryBudget;
+use crate::scalar::json::{self, jsonb_out};
 use crate::scalar::text::int_text;
 use crate::scalar::{Style, ops};
 use crate::types::TypeKind;
@@ -18,7 +19,7 @@ fn needs_quotes(text: &[u8]) -> bool {
     text.is_empty() || text.iter().any(special) || text.eq_ignore_ascii_case(b"null")
 }
 
-/// `array_out` within bounds. An array's text may be a thousand times as long
+/// `array_out` and `jsonb_out` within bounds. An array's text may be a thousand times as long
 /// as the array, as that of numbers with many digits after the point is, so
 /// it is counted element by element while it is written.
 pub struct Printer<'b> {
@@ -42,13 +43,30 @@ impl<'b> Printer<'b> {
         }
     }
 
+    /// Appends `jsonb` documents as text, each behind `before`, to `data`, and
+    /// where each ends to `ends`; a row that is empty is a null. Fails as
+    /// [`Printer::print`] does.
+    pub fn documents<'x>(
+        &mut self,
+        rows: impl Iterator<Item = &'x [u8]>,
+        before: &[u8],
+        (ends, data): (&mut Vec<u32>, &mut Vec<u8>),
+    ) -> Result<()> {
+        let room = std::mem::replace(&mut self.room, Room::new(None));
+        let mut out = Out::over(std::mem::take(data), room);
+        let done = json::documents(rows, before, ends, &mut out);
+        (*data, self.room) = out.parts();
+        done
+    }
+
     /// Appends an array as text. Fails with `54000` past the longest value,
     /// or with `53200` once all of `out` is more than the budget has.
     pub fn print(&mut self, a: &ArrayRef<'_>, style: &Style, out: &mut String) -> Result<()> {
         let from = out.len();
         let longest = from.saturating_add(self.most);
         let mut next = longest.min(self.counted + UNCOUNTED);
-        write(a, style, out, &mut |len| {
+        let budget = self.room.budget();
+        write(a, style, budget, out, &mut |len| {
             if len <= next {
                 return Ok(());
             }
@@ -79,6 +97,7 @@ pub fn output(a: &ArrayRef<'_>, style: &Style, most: usize, out: &mut String) {
 fn write(
     a: &ArrayRef<'_>,
     style: &Style,
+    budget: Option<&MemoryBudget>,
     out: &mut String,
     check: &mut impl FnMut(usize) -> Result<()>,
 ) -> Result<()> {
@@ -130,7 +149,7 @@ fn write(
             out.push_str("NULL");
             continue;
         };
-        item_text(a.element(), b, style, out);
+        item_text(a.element(), b, style, budget, out)?;
         if a.element().is_integer() || !needs_quotes(&out.as_bytes()[from..]) {
             continue;
         }
@@ -153,21 +172,29 @@ fn write(
 }
 
 /// Appends the text a packed element prints as.
-pub(crate) fn item_text(kind: TypeKind, b: &[u8], style: &Style, out: &mut String) {
+pub(crate) fn item_text(
+    kind: TypeKind,
+    b: &[u8],
+    style: &Style,
+    budget: Option<&MemoryBudget>,
+    out: &mut String,
+) -> Result<()> {
     let int = match kind {
         TypeKind::Int2 => i16::from_le_bytes(le(b)).into(),
         TypeKind::Int4 => i32::from_le_bytes(le(b)).into(),
         TypeKind::Int8 => i64::from_le_bytes(le(b)),
         TypeKind::Text | TypeKind::Bpchar => {
             out.push_str(&String::from_utf8_lossy(b));
-            return;
+            return Ok(());
         }
+        TypeKind::Jsonb => return jsonb_out(b, budget, out),
         _ => {
             ops::output(&packed::unpack(kind, b), style, out);
-            return;
+            return Ok(());
         }
     };
     out.push_str(int_text(int, &mut [0; 20]));
+    Ok(())
 }
 
 #[cfg(test)]

@@ -33,6 +33,7 @@ pub fn from_exec(e: pscale_exec::ExecError) -> SqlError {
     let mut out = SqlError::new(crate::error::SqlState(code), e.message);
     out.detail = e.detail.map(Into::into);
     out.hint = e.hint.map(Into::into);
+    out.context = e.context.map(Into::into);
     out
 }
 
@@ -234,7 +235,12 @@ impl Lowerer<'_> {
         let Some(op) = binary_op(row.name) else {
             return self.operator_function(row, args);
         };
-        if op.is_pattern() || op == BinaryOp::Concat {
+        // `textcat`, `textanycat`, `anytextcat` and `byteacat`; other types' are functions.
+        let joins = matches!(row.proc, 1258 | 2003 | 2004 | 2011);
+        if op == BinaryOp::Concat && !joins {
+            return self.operator_function(row, args);
+        }
+        if op.is_pattern() || joins {
             return self.string_op(op, row, args);
         }
         // Arithmetic of numbers yields their wider kind; other sums are functions.
