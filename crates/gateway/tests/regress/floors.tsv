@@ -1,6 +1,6 @@
 # How many statements of each file match Postgres 17, and how many could not be compared since they
 # depend on one refused. The first only rises, the second only falls: note it when they do.
-aggregates	161	86
+aggregates	219	86
 boolean	93	0
 case	43	13
 char	9	10
@@ -12,12 +12,12 @@ float8	132	17
 functional_deps	0	15
 guc	81	70
 insert	44	180
-int2	67	0
-int4	88	0
-int8	136	0
+int2	69	0
+int4	90	0
+int8	140	0
 join	236	207
 limit	14	36
-numeric	255	481
+numeric	255	485
 oid	27	0
 returning	0	58
 select	28	24

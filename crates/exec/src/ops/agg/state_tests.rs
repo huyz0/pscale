@@ -3,10 +3,11 @@
 //! by `reserve`; for `min` and `max` of strings, the vectors plus every
 //! group's string buffer, never more than was charged.
 
-use super::state::{Extremes, State};
+use super::pick::{Kept, Pick};
+use super::state::State;
 use crate::batch::Column;
-use crate::expr::AggFunc;
-use crate::types::{Datum, Numeric, SqlType};
+use crate::expr::{AggFunc, Regr};
+use crate::types::{Datum, Numeric, SqlType, TypeKind};
 
 /// Grows a state over 30 batches of rising group counts and checks its
 /// bytes after each against what `reserve` charged.
@@ -34,13 +35,13 @@ fn grow(func: AggFunc, ty: SqlType, value: impl Fn(i64) -> Datum) {
         })
         .unwrap();
         s.resize(groups);
-        s.update(Some(&col), &rows, &gid).unwrap();
+        s.update(Some(&col), Some(&col), &rows, &gid).unwrap();
         let bytes = s.bytes();
-        if let State::MinMax {
-            vals: Extremes::Bytes(v, heap),
+        if let State::Pick(Pick {
+            vals: Kept::Bytes(v, heap),
             set,
             ..
-        } = &s
+        }) = &s
         {
             let held: usize = v.iter().map(Vec::capacity).sum();
             assert_eq!(*heap, held, "batch {batch}: the string bytes it counts");
@@ -67,6 +68,13 @@ fn a_states_bytes_are_what_its_reserve_charged() {
     grow(AggFunc::Min, SqlType::INT8, int);
     grow(AggFunc::Max, SqlType::FLOAT8, float);
     grow(AggFunc::Max, SqlType::NUMERIC, num);
+    grow(AggFunc::BitXor, SqlType::INT8, int);
+    grow(AggFunc::VarPop, SqlType::INT8, int);
+    grow(AggFunc::StddevSamp, SqlType::NUMERIC, num);
+    grow(AggFunc::VarSamp, SqlType::FLOAT8, float);
+    grow(AggFunc::Regr(Regr::Slope), SqlType::FLOAT8, float);
+    let uuid = |i: i64| Datum::Uuid(i128::from(i).to_be_bytes());
+    grow(AggFunc::AnyValue, SqlType::of(TypeKind::Uuid), uuid);
     grow(AggFunc::BoolAnd, SqlType::BOOL, |i| Datum::Bool(i % 3 == 0));
 }
 

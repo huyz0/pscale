@@ -152,29 +152,36 @@ pub fn mul(a: Numeric, b: Numeric) -> Result<Numeric> {
     })
 }
 
-/// The base-10000 weight of the first nonzero digit group and that group,
-/// as `select_div_scale` reads them; `(0, 0)` for zero.
-fn weight_and_first_digit(n: Numeric) -> (i32, i128) {
-    let m = n.mantissa.unsigned_abs();
+/// The base-10000 weight of the first nonzero digit group of
+/// `m / 10^scale` and that group, as `select_div_scale` reads them;
+/// `(0, 0)` for zero.
+fn weight_and_first_digit((m, scale): (u128, i32)) -> (i32, u128) {
     if m == 0 {
         return (0, 0);
     }
     let digits = m.ilog10() as i32 + 1;
     // Decimal exponent of the leading digit.
-    let e10 = digits - 1 - i32::from(n.scale);
+    let e10 = digits - 1 - scale;
     let weight = e10.div_euclid(4);
     // The group's value: |n| / 10000^weight, truncated.
-    let shift = 4 * weight + i32::from(n.scale);
+    let shift = 4 * weight + scale;
     let group = if shift >= 0 {
         m / 10u128.pow(shift as u32)
     } else {
         m * 10u128.pow((-shift) as u32)
     };
-    (weight, (group % 10_000) as i128)
+    (weight, group % 10_000)
 }
 
 /// The result scale of `a / b` (`select_div_scale`).
 pub fn div_scale(a: Numeric, b: Numeric) -> i32 {
+    let parts = |n: Numeric| (n.mantissa.unsigned_abs(), i32::from(n.scale));
+    div_scale_of(parts(a), parts(b), a.scale.max(b.scale).into())
+}
+
+/// [`div_scale`] of `m / 10^scale` pairs whose first digits count alone;
+/// `least` is the larger of the operands' scales.
+pub(crate) fn div_scale_of(a: (u128, i32), b: (u128, i32), least: i32) -> i32 {
     let (w1, d1) = weight_and_first_digit(a);
     let (w2, d2) = weight_and_first_digit(b);
     let mut qweight = w1 - w2;
@@ -182,8 +189,7 @@ pub fn div_scale(a: Numeric, b: Numeric) -> i32 {
         qweight -= 1;
     }
     (MIN_SIG_DIGITS - qweight * 4)
-        .max(i32::from(a.scale))
-        .max(i32::from(b.scale))
+        .max(least)
         .clamp(0, MAX_DISPLAY_SCALE)
 }
 

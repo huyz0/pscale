@@ -8,7 +8,7 @@ pub mod sql;
 pub mod suite;
 
 use crate::batch::{Batch, Column};
-use crate::expr::{AggExpr, AggFunc, BinaryOp, Expr, Func, UnaryOp};
+use crate::expr::{AggExpr, AggFunc, BinaryOp, Expr, Func, Regr, UnaryOp};
 use crate::types::{Datum, Field, Numeric, Schema, SqlType, TypeKind};
 
 /// A call of the function of this name on arguments of these kinds.
@@ -437,6 +437,47 @@ pub fn random_aggs(rng: &mut Rng, schema: &[Field]) -> Vec<AggExpr> {
             if a.arg.is_some() && rng.chance(5) {
                 a.distinct = true;
             }
+            a
+        })
+        .collect()
+}
+
+/// Random aggregates of the statistics, bit and `any_value` kinds over
+/// random columns.
+pub fn random_spreads(rng: &mut Rng, schema: &[Field]) -> Vec<AggExpr> {
+    use {AggFunc as F, TypeKind as T};
+    let col = |rng: &mut Rng, kinds: &[TypeKind]| {
+        let of = |i: &usize| kinds.is_empty() || kinds.contains(&schema[*i].ty.kind);
+        let cs: Vec<usize> = (0..schema.len()).filter(of).collect();
+        Expr::col(rng.pick(&cs))
+    };
+    let ints = [T::Int2, T::Int4, T::Int8];
+    let nums = [ints.as_slice(), &[T::Float4, T::Float8, T::Numeric]].concat();
+    let spreads = [F::VarPop, F::VarSamp, F::StddevPop, F::StddevSamp];
+    (0..rng.below(4))
+        .map(|_| {
+            let mut a = match rng.below(6) {
+                0 => AggExpr::new(
+                    rng.pick(&[F::BitAnd, F::BitOr, F::BitXor]),
+                    Some(col(rng, &ints)),
+                ),
+                1 => AggExpr::new(F::AnyValue, Some(col(rng, &[]))),
+                2 | 3 => {
+                    let (y, x) = (col(rng, &[T::Float8]), col(rng, &[T::Float8]));
+                    // Half of the pairs lie on a line, for the results that are exact.
+                    let two = Expr::lit(Datum::Float8(2.0));
+                    let y = match rng.chance(2) {
+                        true => y,
+                        false => x.clone().binary(BinaryOp::Mul, two),
+                    };
+                    AggExpr::regr(rng.pick(&Regr::ALL), y, x)
+                }
+                _ => AggExpr::new(rng.pick(&spreads), Some(col(rng, &nums))),
+            };
+            if rng.chance(4) {
+                a.filter = Some(col(rng, &[T::Bool]));
+            }
+            a.distinct = a.second.is_none() && a.func != F::AnyValue && rng.chance(6);
             a
         })
         .collect()

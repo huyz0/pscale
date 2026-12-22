@@ -5,7 +5,7 @@
 //! and `s`.
 
 use super::source::MemSource;
-use crate::expr::{AggExpr, AggFunc, BinaryOp, Expr};
+use crate::expr::{AggExpr, AggFunc, BinaryOp, Expr, Regr};
 use crate::plan::{JoinKind, PhysicalPlan, SortKey, TableRef};
 use crate::types::{Datum, Field, SqlType};
 
@@ -188,6 +188,40 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
                 ],
             },
         ),
+        // SELECT stddev(k), var_pop(g), bit_xor(k) FROM t
+        ("spread_int", {
+            let of = |f, c| (AggExpr::new(f, Some(Expr::Column(c))), "x".into());
+            PhysicalPlan::HashAggregate {
+                input: scan(vec![1, 2], None),
+                group_by: vec![],
+                aggs: vec![
+                    of(AggFunc::StddevSamp, 0),
+                    of(AggFunc::VarPop, 1),
+                    of(AggFunc::BitXor, 0),
+                ],
+            }
+        }),
+        // SELECT g, stddev(v), corr(v, v) FROM t GROUP BY g
+        ("spread_float", {
+            let v = || Expr::Column(1);
+            PhysicalPlan::HashAggregate {
+                input: scan(vec![2, 3], None),
+                group_by: vec![(Expr::Column(0), "g".into())],
+                aggs: vec![
+                    (AggExpr::new(AggFunc::StddevSamp, Some(v())), "x".into()),
+                    (AggExpr::regr(Regr::Corr, v(), v()), "x".into()),
+                ],
+            }
+        }),
+        // SELECT stddev(k::numeric) FROM t
+        ("spread_numeric", {
+            let k = Expr::Column(0).cast(SqlType::NUMERIC);
+            PhysicalPlan::HashAggregate {
+                input: scan(vec![1], None),
+                group_by: vec![],
+                aggs: vec![(AggExpr::new(AggFunc::StddevSamp, Some(k)), "x".into())],
+            }
+        }),
         // SELECT count(*) FROM t a JOIN t b ON a.id = b.id
         (
             "hash_join_1m",

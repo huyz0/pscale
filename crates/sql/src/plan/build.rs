@@ -149,6 +149,7 @@ impl Builder {
                             AggExpr {
                                 func,
                                 arg,
+                                second: a.second.as_ref().map(|e| low.expr(e)).transpose()?,
                                 distinct: a.distinct,
                                 filter: a.filter.as_ref().map(|f| low.expr(f)).transpose()?,
                             },

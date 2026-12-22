@@ -809,3 +809,27 @@ select $1::int4, count($1)
 select a from t where $1 is null or $1 = a
 --# describe
 select num_nulls(1, $2, $1), $1::int4
+--# describe
+select stddev(c) from t
+--# describe
+select corr(a) from t
+--# describe
+select corr(a, c) from t
+--# describe
+select corr(a, sum(b)) from t
+--# describe
+select bit_and(d) from t
+--# describe
+select any_value(*) from t
+--# describe
+select regr_count(a, b, a) from t
+--# describe
+select variance(a, b) from t
+--# describe
+select a, corr(a, b) from t
+--# describe
+select corr(a, sum(e)) from t
+--# describe
+select sum(sum(sum(a))) from t
+--# describe
+select sum(nope(a)) from t

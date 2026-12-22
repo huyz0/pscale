@@ -2,7 +2,9 @@
 //! allocating"): each vector reserved to its new capacity once the budget
 //! has accepted the bytes.
 
-use super::state::{Extremes, State};
+use super::pick::{Kept, Pick};
+use super::spread::{Spread, groups};
+use super::state::State;
 use crate::error::Result;
 
 impl State {
@@ -51,13 +53,14 @@ impl State {
                 room(sum, groups, charge)?;
                 room(n, groups, charge)
             }
-            State::MinMax { vals, set, .. } => {
+            State::Pick(Pick { vals, set, .. }) => {
                 room(set, groups, charge)?;
                 match vals {
-                    Extremes::Ints(v) => room(v, groups, charge),
-                    Extremes::Floats(v) => room(v, groups, charge),
-                    Extremes::Nums(v) => room(v, groups, charge),
-                    Extremes::Bytes(v, _) => {
+                    Kept::Ints(v) => room(v, groups, charge),
+                    Kept::Floats(v) => room(v, groups, charge),
+                    Kept::Nums(v) => room(v, groups, charge),
+                    Kept::Uuids(v) => room(v, groups, charge),
+                    Kept::Bytes(v, _) => {
                         room(v, groups, charge)?;
                         // A string copied in may at most double its buffer,
                         // which holds at least 8 bytes.
@@ -65,6 +68,8 @@ impl State {
                     }
                 }
             }
+            State::Bits(_, v) => room(v, groups, charge),
+            State::Spread(s) => groups!(s, v => room(v, groups, charge)),
             State::Bool { v, .. } => room(v, groups, charge),
         }
     }

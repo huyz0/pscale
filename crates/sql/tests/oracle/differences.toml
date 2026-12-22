@@ -214,10 +214,6 @@ feature = "function age"
 reason = "date and time constructors arrive with the executor's date kernels"
 
 [[refused]]
-feature = "function any_value"
-reason = "statistical aggregates arrive with the executor's aggregate kernels"
-
-[[refused]]
 feature = "function booland_statefunc"
 reason = "an internal support function; never callable in pscale"
 
@@ -232,14 +228,6 @@ reason = "an internal support function; never callable in pscale"
 [[refused]]
 feature = "function boolor_statefunc"
 reason = "an internal support function; never callable in pscale"
-
-[[refused]]
-feature = "function corr"
-reason = "statistical aggregates arrive with the executor's aggregate kernels"
-
-[[refused]]
-feature = "function covar_pop"
-reason = "statistical aggregates arrive with the executor's aggregate kernels"
 
 [[refused]]
 feature = "function date"
@@ -339,46 +327,6 @@ feature = "function regexp_substr"
 reason = "regular expressions arrive with a regex engine decision (later milestone)"
 
 [[refused]]
-feature = "function regr_avgx"
-reason = "statistical aggregates arrive with the executor's aggregate kernels"
-
-[[refused]]
-feature = "function regr_count"
-reason = "statistical aggregates arrive with the executor's aggregate kernels"
-
-[[refused]]
-feature = "function regr_r2"
-reason = "statistical aggregates arrive with the executor's aggregate kernels"
-
-[[refused]]
-feature = "function regr_slope"
-reason = "statistical aggregates arrive with the executor's aggregate kernels"
-
-[[refused]]
-feature = "function regr_sxx"
-reason = "statistical aggregates arrive with the executor's aggregate kernels"
-
-[[refused]]
-feature = "function regr_sxy"
-reason = "statistical aggregates arrive with the executor's aggregate kernels"
-
-[[refused]]
-feature = "function regr_syy"
-reason = "statistical aggregates arrive with the executor's aggregate kernels"
-
-[[refused]]
-feature = "function stddev"
-reason = "statistical aggregates arrive with the executor's aggregate kernels"
-
-[[refused]]
-feature = "function stddev_pop"
-reason = "statistical aggregates arrive with the executor's aggregate kernels"
-
-[[refused]]
-feature = "function stddev_samp"
-reason = "statistical aggregates arrive with the executor's aggregate kernels"
-
-[[refused]]
 feature = "function to_char"
 reason = "formatting functions arrive with the type I/O work"
 
@@ -393,18 +341,6 @@ reason = "formatting functions arrive with the type I/O work"
 [[refused]]
 feature = "function to_timestamp"
 reason = "formatting functions arrive with the type I/O work"
-
-[[refused]]
-feature = "function var_pop"
-reason = "statistical aggregates arrive with the executor's aggregate kernels"
-
-[[refused]]
-feature = "function var_samp"
-reason = "statistical aggregates arrive with the executor's aggregate kernels"
-
-[[refused]]
-feature = "function variance"
-reason = "statistical aggregates arrive with the executor's aggregate kernels"
 
 [[refused]]
 feature = "system catalogs"

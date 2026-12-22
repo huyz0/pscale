@@ -6,12 +6,14 @@
 //! keeps the newer value), `booland_statefunc`.
 
 use super::accum::float8_accum;
+use super::pick::Pick;
+use super::spread::Spread;
 use crate::batch::{Bitmap, Column, Values};
 use crate::error::{ExecError, Result};
 use crate::expr::AggFunc;
 use crate::expr::BinaryOp;
 use crate::scalar::{numeric, ops};
-use crate::types::{Numeric, SqlType, TypeKind, bpchar_trim, float8_cmp};
+use crate::types::{Numeric, SqlType, TypeKind};
 
 /// What an integer accumulator gives at the end.
 #[derive(Clone, Copy, PartialEq)]
@@ -22,15 +24,6 @@ pub(super) enum IntOut {
     Numeric,
     /// `avg` of an integer: `numeric`, sum over count.
     Avg,
-}
-
-/// `min` or `max` values by physical kind.
-pub(super) enum Extremes {
-    Ints(Vec<i64>),
-    Floats(Vec<f64>),
-    Nums(Vec<Numeric>),
-    /// Each group's string, and the bytes all of them hold.
-    Bytes(Vec<Vec<u8>>, usize),
 }
 
 /// One aggregate's state for every group.
@@ -59,14 +52,14 @@ pub(super) enum State {
         sum: Vec<Numeric>,
         n: Vec<i64>,
     },
-    /// `min` (`max` false) and `max`.
-    MinMax {
-        max: bool,
-        vals: Extremes,
-        set: Vec<bool>,
-    },
+    /// `min`, `max` and `any_value`.
+    Pick(Pick),
     /// `bool_and` (`and` true) and `bool_or`: 0 no value, 1 false, 2 true.
     Bool { and: bool, v: Vec<u8> },
+    /// `bit_and`, `bit_or` and `bit_xor` of integers; `None` is no value.
+    Bits(fn(i64, i64) -> i64, Vec<Option<i64>>),
+    /// Variances and regressions.
+    Spread(Spread),
 }
 
 impl State {
@@ -110,24 +103,26 @@ impl State {
                 sum: Vec::new(),
                 n: Vec::new(),
             },
-            (AggFunc::Min | AggFunc::Max, Some(k)) => State::MinMax {
-                max: func == AggFunc::Max,
-                vals: match k {
-                    T::Int2 | T::Int4 | T::Int8 | T::Date | T::Timestamp | T::Oid => {
-                        Extremes::Ints(Vec::new())
-                    }
-                    T::Float4 | T::Float8 => Extremes::Floats(Vec::new()),
-                    T::Numeric => Extremes::Nums(Vec::new()),
-                    T::Text | T::Varchar | T::Bpchar => Extremes::Bytes(Vec::new(), 0),
-                    _ => return Err(unsupported(func, arg)),
-                },
-                set: Vec::new(),
-            },
+            (AggFunc::Min | AggFunc::Max | AggFunc::AnyValue, Some(k)) => {
+                State::Pick(Pick::new(func, k).ok_or_else(|| unsupported(func, arg))?)
+            }
             (AggFunc::BoolAnd | AggFunc::BoolOr, Some(T::Bool)) => State::Bool {
                 and: func == AggFunc::BoolAnd,
                 v: Vec::new(),
             },
-            _ => return Err(unsupported(func, arg)),
+            (AggFunc::BitAnd, Some(T::Int2 | T::Int4 | T::Int8)) => {
+                State::Bits(|a, b| a & b, Vec::new())
+            }
+            (AggFunc::BitOr, Some(T::Int2 | T::Int4 | T::Int8)) => {
+                State::Bits(|a, b| a | b, Vec::new())
+            }
+            (AggFunc::BitXor, Some(T::Int2 | T::Int4 | T::Int8)) => {
+                State::Bits(|a, b| a ^ b, Vec::new())
+            }
+            (_, Some(k)) => {
+                State::Spread(Spread::new(func, k).ok_or_else(|| unsupported(func, arg))?)
+            }
+            (_, None) => return Err(unsupported(func, arg)),
         })
     }
 
@@ -156,15 +151,9 @@ impl State {
                 sum.resize(groups, Numeric::from_i64(0));
                 n.resize(groups, 0);
             }
-            State::MinMax { vals, set, .. } => {
-                set.resize(groups, false);
-                match vals {
-                    Extremes::Ints(v) => v.resize(groups, 0),
-                    Extremes::Floats(v) => v.resize(groups, 0.0),
-                    Extremes::Nums(v) => v.resize(groups, Numeric::from_i64(0)),
-                    Extremes::Bytes(v, _) => v.resize_with(groups, Vec::new),
-                }
-            }
+            State::Pick(p) => p.resize(groups),
+            State::Bits(_, v) => v.resize(groups, None),
+            State::Spread(s) => s.resize(groups),
             State::Bool { v, .. } => v.resize(groups, 0),
         }
     }
@@ -180,23 +169,23 @@ impl State {
             State::Num { sum, n, .. } => {
                 sum.capacity() * std::mem::size_of::<Numeric>() + n.capacity() * 8
             }
-            State::MinMax { vals, set, .. } => {
-                set.capacity()
-                    + match vals {
-                        Extremes::Ints(v) => v.capacity() * 8,
-                        Extremes::Floats(v) => v.capacity() * 8,
-                        Extremes::Nums(v) => v.capacity() * std::mem::size_of::<Numeric>(),
-                        Extremes::Bytes(v, heap) => v.capacity() * 24 + heap,
-                    }
-            }
+            State::Pick(p) => p.bytes(),
+            State::Bits(_, v) => v.capacity() * size_of::<Option<i64>>(),
+            State::Spread(s) => s.bytes(),
             State::Bool { v, .. } => v.capacity(),
         }
     }
 
-    /// Folds row `r` of `arg` (none for `count(*)`) into group `gid[r]`
-    /// for each of `rows`. Null arguments are skipped, as for a strict
+    /// Folds row `r` of `arg` (none for `count(*)`), and of `second` for
+    /// functions of two, into group `gid[r]` for each of `rows`. Null arguments are skipped, as for a strict
     /// transition function.
-    pub(super) fn update(&mut self, arg: Option<&Column>, rows: &[u32], gid: &[u32]) -> Result<()> {
+    pub(super) fn update(
+        &mut self,
+        arg: Option<&Column>,
+        second: Option<&Column>,
+        rows: &[u32],
+        gid: &[u32],
+    ) -> Result<()> {
         if self.update_single(arg, rows)? {
             return Ok(());
         }
@@ -287,57 +276,26 @@ impl State {
                     n[g] += 1;
                 }
             }
-            State::MinMax { max, vals, set } => {
-                let max = *max;
-                // A tie keeps the newer value: `int4larger` and the rest
-                // return their second argument unless the first wins.
-                let keep = |o: std::cmp::Ordering| if max { o.is_ge() } else { o.is_le() };
-                macro_rules! ext {
-                    ($v:expr, $get:expr, $cmp:expr) => {
+            State::Pick(p) => p.update(c, live, gid)?,
+            State::Bits(op, g) => {
+                macro_rules! acc {
+                    ($v:expr) => {
                         for r in live {
-                            let g = gid[r] as usize;
-                            let x = $get(r);
-                            if !set[g] || keep($cmp(&x, &$v[g])) {
-                                $v[g] = x;
-                                set[g] = true;
-                            }
+                            let (g, x) = (&mut g[gid[r] as usize], i64::from($v[r]));
+                            *g = Some(g.map_or(x, |y| op(y, x)));
                         }
                     };
                 }
-                match (vals, &c.values) {
-                    (Extremes::Ints(o), Values::I16(v)) => ext!(o, |r| i64::from(v[r]), i64::cmp),
-                    (Extremes::Ints(o), Values::I32(v)) => ext!(o, |r| i64::from(v[r]), i64::cmp),
-                    (Extremes::Ints(o), Values::I64(v)) => ext!(o, |r| v[r], i64::cmp),
-                    (Extremes::Floats(o), Values::F64(v)) => {
-                        ext!(o, |r| v[r], |a: &f64, b: &f64| float8_cmp(*a, *b))
-                    }
-                    (Extremes::Floats(o), Values::F32(v)) => {
-                        ext!(o, |r| f64::from(v[r]), |a: &f64, b: &f64| float8_cmp(
-                            *a, *b
-                        ))
-                    }
-                    (Extremes::Nums(o), Values::Numeric(v)) => {
-                        ext!(o, |r| v[r], |a: &Numeric, b: &Numeric| numeric::cmp(*a, *b))
-                    }
-                    (Extremes::Bytes(o, heap), Values::Bytes { .. }) => {
-                        let padded = c.ty.kind == TypeKind::Bpchar;
-                        fn key(b: &[u8], padded: bool) -> &[u8] {
-                            if padded { bpchar_trim(b) } else { b }
-                        }
-                        for r in live {
-                            let g = gid[r] as usize;
-                            let x = c.values.bytes(r);
-                            if !set[g] || keep(key(x, padded).cmp(key(&o[g], padded))) {
-                                let before = o[g].capacity();
-                                o[g].clear();
-                                o[g].extend_from_slice(x);
-                                *heap += o[g].capacity() - before;
-                                set[g] = true;
-                            }
-                        }
-                    }
+                match &c.values {
+                    Values::I16(v) => acc!(v),
+                    Values::I32(v) => acc!(v),
+                    Values::I64(v) => acc!(v),
                     _ => return Err(mismatch(c)),
                 }
+            }
+            State::Spread(s) => {
+                let both = |r: &usize| second.is_none_or(|c| c.is_valid(*r));
+                s.update(c, second, live.filter(both), gid)?;
             }
             State::Bool { and, v } => {
                 let Values::Bool(b) = &c.values else {
@@ -431,36 +389,13 @@ impl State {
                 }
                 Values::Numeric(v)
             }
-            State::MinMax { vals, set, .. } => {
-                (from..to).for_each(|g| flag(set[g]));
-                match vals {
-                    Extremes::Ints(v) => {
-                        let v = &v[from..to];
-                        match ty.kind {
-                            TypeKind::Int2 => Values::I16(v.iter().map(|&x| x as i16).collect()),
-                            TypeKind::Int4 | TypeKind::Date => {
-                                Values::I32(v.iter().map(|&x| x as i32).collect())
-                            }
-                            _ => Values::I64(v.to_vec()),
-                        }
-                    }
-                    Extremes::Floats(v) if ty.kind == TypeKind::Float4 => {
-                        Values::F32(v[from..to].iter().map(|&x| x as f32).collect())
-                    }
-                    Extremes::Floats(v) => Values::F64(v[from..to].to_vec()),
-                    Extremes::Nums(v) => Values::Numeric(v[from..to].to_vec()),
-                    Extremes::Bytes(v, _) => {
-                        let mut offsets = Vec::with_capacity(k + 1);
-                        offsets.push(0);
-                        let mut data = Vec::with_capacity(v[from..to].iter().map(Vec::len).sum());
-                        for b in &v[from..to] {
-                            data.extend_from_slice(b);
-                            offsets.push(crate::batch::offset(data.len())?);
-                        }
-                        Values::Bytes { offsets, data }
-                    }
-                }
+            State::Pick(p) => p.finish(from, to, ty, &mut flag)?,
+            State::Bits(_, v) => {
+                let v = &v[from..to];
+                v.iter().for_each(|x| flag(x.is_some()));
+                super::pick::integers(v.iter().map(|x| x.unwrap_or(0)), ty)
             }
+            State::Spread(s) => s.finish(from, to, &mut flag)?,
             State::Bool { v, .. } => {
                 (from..to).for_each(|g| flag(v[g] != 0));
                 Values::Bool(v[from..to].iter().map(|&x| u8::from(x == 2)).collect())
@@ -482,6 +417,6 @@ fn unsupported(func: AggFunc, arg: Option<SqlType>) -> ExecError {
     })
 }
 
-fn mismatch(c: &Column) -> ExecError {
+pub(super) fn mismatch(c: &Column) -> ExecError {
     ExecError::unsupported(format!("aggregate over a {} column", c.ty))
 }

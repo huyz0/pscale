@@ -24,6 +24,25 @@ table! {
     6333 "to_oct" (x: Int8) -> Text |out| = digits(x as u64, 3, out);
     6330 "to_bin" (x: Int4) -> Text |out| = digits(u64::from(x as u32), 1, out);
     6331 "to_bin" (x: Int8) -> Text |out| = digits(x as u64, 1, out);
+    // A shift counts by its low bits, as the processors Postgres runs on do.
+    1892 "int2and" (a: Int2, b: Int2) -> Int2 = Ok(a & b);
+    1893 "int2or" (a: Int2, b: Int2) -> Int2 = Ok(a | b);
+    1894 "int2xor" (a: Int2, b: Int2) -> Int2 = Ok(a ^ b);
+    1895 "int2not" (a: Int2) -> Int2 = Ok(!a);
+    1896 "int2shl" (a: Int2, n: Int4) -> Int2 = Ok(i32::from(a).wrapping_shl(n as u32) as i16);
+    1897 "int2shr" (a: Int2, n: Int4) -> Int2 = Ok(i32::from(a).wrapping_shr(n as u32) as i16);
+    1898 "int4and" (a: Int4, b: Int4) -> Int4 = Ok(a & b);
+    1899 "int4or" (a: Int4, b: Int4) -> Int4 = Ok(a | b);
+    1900 "int4xor" (a: Int4, b: Int4) -> Int4 = Ok(a ^ b);
+    1901 "int4not" (a: Int4) -> Int4 = Ok(!a);
+    1902 "int4shl" (a: Int4, n: Int4) -> Int4 = Ok(a.wrapping_shl(n as u32));
+    1903 "int4shr" (a: Int4, n: Int4) -> Int4 = Ok(a.wrapping_shr(n as u32));
+    1904 "int8and" (a: Int8, b: Int8) -> Int8 = Ok(a & b);
+    1905 "int8or" (a: Int8, b: Int8) -> Int8 = Ok(a | b);
+    1906 "int8xor" (a: Int8, b: Int8) -> Int8 = Ok(a ^ b);
+    1907 "int8not" (a: Int8) -> Int8 = Ok(!a);
+    1908 "int8shl" (a: Int8, n: Int4) -> Int8 = Ok(a.wrapping_shl(n as u32));
+    1909 "int8shr" (a: Int8, n: Int4) -> Int8 = Ok(a.wrapping_shr(n as u32));
 }
 
 fn nonzero(b: i64) -> Result<()> {

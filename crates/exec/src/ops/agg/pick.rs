@@ -1,0 +1,174 @@
+//! The aggregates that give one of their values: `min`, `max` and
+//! `any_value`, which is the first.
+
+use std::cmp::Ordering;
+
+use super::state::mismatch;
+use crate::batch::{Column, Values};
+use crate::error::Result;
+use crate::expr::AggFunc;
+use crate::scalar::numeric;
+use crate::types::{Numeric, SqlType, TypeKind, bpchar_trim, float8_cmp};
+
+/// Values by physical kind.
+pub(super) enum Kept {
+    Ints(Vec<i64>),
+    Floats(Vec<f64>),
+    Nums(Vec<Numeric>),
+    Uuids(Vec<u128>),
+    /// Each group's string, and the bytes all of them hold.
+    Bytes(Vec<Vec<u8>>, usize),
+}
+
+/// The value each group keeps, if it has one.
+pub(super) struct Pick {
+    /// Whether a value that compares so with the one kept replaces it. A
+    /// tie keeps the newer: `int4larger` and the rest return their second
+    /// argument unless the first wins.
+    replaces: fn(Ordering) -> bool,
+    pub(super) vals: Kept,
+    pub(super) set: Vec<bool>,
+}
+
+impl Pick {
+    pub(super) fn new(func: AggFunc, kind: TypeKind) -> Option<Pick> {
+        use TypeKind as T;
+        let any = func == AggFunc::AnyValue;
+        Some(Pick {
+            replaces: match func {
+                AggFunc::Max => Ordering::is_ge,
+                AggFunc::Min => Ordering::is_le,
+                _ => |_| false,
+            },
+            vals: match kind {
+                T::Int2 | T::Int4 | T::Int8 | T::Date | T::Timestamp | T::Oid => {
+                    Kept::Ints(Vec::new())
+                }
+                T::Bool if any => Kept::Ints(Vec::new()),
+                T::Float4 | T::Float8 => Kept::Floats(Vec::new()),
+                T::Numeric => Kept::Nums(Vec::new()),
+                T::Text | T::Varchar | T::Bpchar => Kept::Bytes(Vec::new(), 0),
+                T::Bytea if any => Kept::Bytes(Vec::new(), 0),
+                T::Uuid if any => Kept::Uuids(Vec::new()),
+                _ => return None,
+            },
+            set: Vec::new(),
+        })
+    }
+
+    pub(super) fn resize(&mut self, groups: usize) {
+        self.set.resize(groups, false);
+        match &mut self.vals {
+            Kept::Ints(v) => v.resize(groups, 0),
+            Kept::Floats(v) => v.resize(groups, 0.0),
+            Kept::Nums(v) => v.resize(groups, Numeric::from_i64(0)),
+            Kept::Uuids(v) => v.resize(groups, 0),
+            Kept::Bytes(v, _) => v.resize_with(groups, Vec::new),
+        }
+    }
+
+    pub(super) fn bytes(&self) -> usize {
+        self.set.capacity()
+            + match &self.vals {
+                Kept::Ints(v) => v.capacity() * 8,
+                Kept::Floats(v) => v.capacity() * 8,
+                Kept::Nums(v) => v.capacity() * size_of::<Numeric>(),
+                Kept::Uuids(v) => v.capacity() * 16,
+                Kept::Bytes(v, heap) => v.capacity() * 24 + heap,
+            }
+    }
+
+    /// Shows each group the values of `c` on `rows`, none of them null.
+    pub(super) fn update(
+        &mut self,
+        c: &Column,
+        rows: impl Iterator<Item = usize>,
+        gid: &[u32],
+    ) -> Result<()> {
+        let (replaces, set) = (self.replaces, &mut self.set);
+        macro_rules! pick {
+            ($v:expr, $get:expr, $cmp:expr) => {
+                for r in rows {
+                    let g = gid[r] as usize;
+                    let x = $get(r);
+                    if !set[g] || replaces($cmp(&x, &$v[g])) {
+                        $v[g] = x;
+                        set[g] = true;
+                    }
+                }
+            };
+        }
+        let floats = |a: &f64, b: &f64| float8_cmp(*a, *b);
+        match (&mut self.vals, &c.values) {
+            (Kept::Ints(o), Values::I16(v)) => pick!(o, |r| i64::from(v[r]), i64::cmp),
+            (Kept::Ints(o), Values::I32(v)) => pick!(o, |r| i64::from(v[r]), i64::cmp),
+            (Kept::Ints(o), Values::I64(v)) => pick!(o, |r| v[r], i64::cmp),
+            (Kept::Ints(o), Values::Bool(v)) => pick!(o, |r| i64::from(v[r]), i64::cmp),
+            (Kept::Floats(o), Values::F64(v)) => pick!(o, |r| v[r], floats),
+            (Kept::Floats(o), Values::F32(v)) => pick!(o, |r| f64::from(v[r]), floats),
+            (Kept::Nums(o), Values::Numeric(v)) => {
+                pick!(o, |r| v[r], |a: &Numeric, b: &Numeric| numeric::cmp(*a, *b))
+            }
+            (Kept::Uuids(o), Values::U128(v)) => pick!(o, |r| v[r], u128::cmp),
+            (Kept::Bytes(o, heap), Values::Bytes { .. }) => {
+                let padded = c.ty.kind == TypeKind::Bpchar;
+                fn key(b: &[u8], padded: bool) -> &[u8] {
+                    if padded { bpchar_trim(b) } else { b }
+                }
+                for r in rows {
+                    let g = gid[r] as usize;
+                    let x = c.values.bytes(r);
+                    if !set[g] || replaces(key(x, padded).cmp(key(&o[g], padded))) {
+                        let before = o[g].capacity();
+                        o[g].clear();
+                        o[g].extend_from_slice(x);
+                        *heap += o[g].capacity() - before;
+                        set[g] = true;
+                    }
+                }
+            }
+            _ => return Err(mismatch(c)),
+        }
+        Ok(())
+    }
+
+    /// The values of groups `from..to`; `flag` is told which there are.
+    pub(super) fn finish(
+        &self,
+        from: usize,
+        to: usize,
+        ty: SqlType,
+        flag: &mut dyn FnMut(bool),
+    ) -> Result<Values> {
+        self.set[from..to].iter().for_each(|s| flag(*s));
+        Ok(match &self.vals {
+            Kept::Ints(v) => integers(v[from..to].iter().copied(), ty),
+            Kept::Floats(v) if ty.kind == TypeKind::Float4 => {
+                Values::F32(v[from..to].iter().map(|&x| x as f32).collect())
+            }
+            Kept::Floats(v) => Values::F64(v[from..to].to_vec()),
+            Kept::Nums(v) => Values::Numeric(v[from..to].to_vec()),
+            Kept::Uuids(v) => Values::U128(v[from..to].to_vec()),
+            Kept::Bytes(v, _) => {
+                let mut offsets = Vec::with_capacity(to - from + 1);
+                offsets.push(0);
+                let mut data = Vec::with_capacity(v[from..to].iter().map(Vec::len).sum());
+                for b in &v[from..to] {
+                    data.extend_from_slice(b);
+                    offsets.push(crate::batch::offset(data.len())?);
+                }
+                Values::Bytes { offsets, data }
+            }
+        })
+    }
+}
+
+/// Values that were widened to 64 bits, as a column of `ty` holds them.
+pub(super) fn integers(v: impl Iterator<Item = i64>, ty: SqlType) -> Values {
+    match ty.kind {
+        TypeKind::Bool => Values::Bool(v.map(|x| x as u8).collect()),
+        TypeKind::Int2 => Values::I16(v.map(|x| x as i16).collect()),
+        TypeKind::Int4 | TypeKind::Date => Values::I32(v.map(|x| x as i32).collect()),
+        _ => Values::I64(v.collect()),
+    }
+}

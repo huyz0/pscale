@@ -16,6 +16,7 @@ pub mod numeric;
 mod numeric_in;
 pub mod ops;
 pub mod text;
+pub(crate) mod wide;
 
 pub use bytes::ByteaOutput;
 

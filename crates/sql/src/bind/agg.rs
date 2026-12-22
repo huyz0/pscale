@@ -16,6 +16,10 @@ impl Binder<'_> {
             return Err(self.err_at(SqlState::GROUPING_ERROR, msg, f.location));
         }
         if self.scope().in_agg {
+            // Postgres finds the inner function first.
+            let args: SqlResult<Vec<Expr>> = f.args.iter().map(|a| self.expr(a)).collect();
+            let inputs: Vec<u32> = args?.iter().map(|e| e.ty().oid).collect();
+            resolve::func(name, &inputs).map_err(|e| self.lookup_error(f, e))?;
             return Err(self.err_at(
                 SqlState::GROUPING_ERROR,
                 "aggregate function calls cannot be nested",
@@ -26,31 +30,14 @@ impl Binder<'_> {
         if f.agg_within_group {
             return self.within_group(f, name);
         }
-        if f.args.len() > 1 {
-            // Resolve first, so a call no aggregate matches fails as Postgres fails it.
-            self.scope().in_agg = true;
-            let args: SqlResult<Vec<Expr>> = f.args.iter().map(|a| self.expr(a)).collect();
-            self.scope().in_agg = false;
-            let inputs: Vec<u32> = args?.iter().map(|e| e.ty().oid).collect();
-            resolve::func(name, &inputs).map_err(|e| self.lookup_error(f, e))?;
-            // transformAggregateCall binds the ORDER BY only once the aggregate is found.
-            if !f.agg_order.is_empty() {
-                self.agg_order(f)?;
-            }
-            return Err(SqlError::unsupported(&format!(
-                "{name} with several arguments"
-            )));
-        }
         self.scope().in_agg = true;
-        let arg = match f.args.first() {
-            Some(a) => match self.expr(a) {
-                Ok(e) => Some(e),
-                Err(e) => {
-                    self.scope().in_agg = false;
-                    return Err(e);
-                }
-            },
-            None => None,
+        let args: SqlResult<Vec<Expr>> = f.args.iter().map(|a| self.expr(a)).collect();
+        let args = match args {
+            Ok(args) => args,
+            Err(e) => {
+                self.scope().in_agg = false;
+                return Err(e);
+            }
         };
         let saved = self.clause;
         let filter = match f.agg_filter.as_deref() {
@@ -73,7 +60,7 @@ impl Binder<'_> {
         self.scope().in_agg = false;
         // `agg(*)` is `agg()`: only count has a zero-argument form, so the lookup below fails
         // for the rest as Postgres's does.
-        let inputs: Vec<u32> = arg.iter().map(|e| e.ty().oid).collect();
+        let inputs: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
         let p = resolve::func(name, &inputs).map_err(|e| self.lookup_error(f, e))?;
         if !f.agg_order.is_empty() {
             self.agg_order(f)?;
@@ -85,33 +72,24 @@ impl Binder<'_> {
                 resolve::func_signature(name, &p.args)
             )));
         }
-        let arg = match arg {
-            Some(e) => {
-                let d = p.args[0];
-                let target = if d == types::ANY || types::is_polymorphic(d) {
-                    e.ty().oid
-                } else {
-                    d
-                };
-                // A parameter that nothing gives a type is refused once the statement is bound.
-                // (DISTINCT makes one text to compare it.)
-                let keep = d == types::ANY && !f.agg_distinct && self.leave_untyped(&e);
-                let e = if target == UNKNOWN && !keep {
-                    self.resolve_unknown_as_text(e)
-                } else {
-                    e
-                };
-                let t = SqlType::new(e.ty().oid).oid;
-                let t = if target == UNKNOWN { t } else { target };
-                Some(self.coerce_implicit(e, SqlType::new(t), f.location)?)
-            }
-            None => None,
-        };
+        if args.len() > 2 || args.len() == 2 && f.agg_distinct {
+            return Err(SqlError::unsupported(&format!(
+                "{name} with several arguments"
+            )));
+        }
+        let mut args = args
+            .into_iter()
+            .zip(&p.args)
+            .map(|(e, &d)| self.agg_argument(e, d, f))
+            .collect::<SqlResult<Vec<Expr>>>()?
+            .into_iter();
+        let (arg, second) = (args.next(), args.next());
         let ty = SqlType::new(result);
         let call = AggCall {
             oid: p.oid,
             name: p.name,
             arg,
+            second,
             distinct: f.agg_distinct,
             filter,
             ty,
@@ -125,6 +103,26 @@ impl Binder<'_> {
             }
         };
         Ok(Expr::Agg { index, ty })
+    }
+
+    /// An argument as the declared type `d` takes it.
+    fn agg_argument(&mut self, e: Expr, d: u32, f: &FuncCall) -> SqlResult<Expr> {
+        let target = if d == types::ANY || types::is_polymorphic(d) {
+            e.ty().oid
+        } else {
+            d
+        };
+        // A parameter that nothing gives a type is refused once the statement is bound.
+        // (DISTINCT makes one text to compare it.)
+        let keep = d == types::ANY && !f.agg_distinct && self.leave_untyped(&e);
+        let e = if target == UNKNOWN && !keep {
+            self.resolve_unknown_as_text(e)
+        } else {
+            e
+        };
+        let t = SqlType::new(e.ty().oid).oid;
+        let t = if target == UNKNOWN { t } else { target };
+        self.coerce_implicit(e, SqlType::new(t), f.location)
     }
 
     /// An aggregate's `ORDER BY`: bound for its errors (with DISTINCT, each key must be an

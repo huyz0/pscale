@@ -233,6 +233,8 @@ pub struct AggCall {
     pub name: &'static str,
     /// Its argument, if any.
     pub arg: Option<Expr>,
+    /// Its second argument, if it has two.
+    pub second: Option<Expr>,
     /// `DISTINCT`.
     pub distinct: bool,
     /// `FILTER (WHERE ...)`.

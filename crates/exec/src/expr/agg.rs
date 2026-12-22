@@ -25,6 +25,120 @@ pub enum AggFunc {
     BoolAnd,
     /// `bool_or(x)`.
     BoolOr,
+    /// `bit_and(x)`.
+    BitAnd,
+    /// `bit_or(x)`.
+    BitOr,
+    /// `bit_xor(x)`.
+    BitXor,
+    /// `any_value(x)`: the first that is not null.
+    AnyValue,
+    /// `var_pop(x)`.
+    VarPop,
+    /// `var_samp(x)` and `variance(x)`.
+    VarSamp,
+    /// `stddev_pop(x)`.
+    StddevPop,
+    /// `stddev_samp(x)` and `stddev(x)`.
+    StddevSamp,
+    /// A function of the pairs `(y, x)` in which neither is null.
+    Regr(Regr),
+}
+
+/// A regression function: `f(y, x)`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Regr {
+    /// `regr_count`.
+    Count,
+    /// `regr_avgx`.
+    AvgX,
+    /// `regr_avgy`.
+    AvgY,
+    /// `regr_sxx`.
+    Sxx,
+    /// `regr_syy`.
+    Syy,
+    /// `regr_sxy`.
+    Sxy,
+    /// `regr_slope`.
+    Slope,
+    /// `regr_intercept`.
+    Intercept,
+    /// `regr_r2`.
+    R2,
+    /// `corr`.
+    Corr,
+    /// `covar_pop`.
+    CovarPop,
+    /// `covar_samp`.
+    CovarSamp,
+}
+
+impl Regr {
+    /// All of them.
+    pub const ALL: [Regr; 12] = [
+        Regr::Count,
+        Regr::AvgX,
+        Regr::AvgY,
+        Regr::Sxx,
+        Regr::Syy,
+        Regr::Sxy,
+        Regr::Slope,
+        Regr::Intercept,
+        Regr::R2,
+        Regr::Corr,
+        Regr::CovarPop,
+        Regr::CovarSamp,
+    ];
+}
+
+/// Every aggregate's names in `pg_proc`; an aggregate's first is what it is
+/// printed as.
+const NAMES: &[(&str, AggFunc)] = &[
+    ("count", AggFunc::Count),
+    ("sum", AggFunc::Sum),
+    ("avg", AggFunc::Avg),
+    ("min", AggFunc::Min),
+    ("max", AggFunc::Max),
+    ("bool_and", AggFunc::BoolAnd),
+    ("every", AggFunc::BoolAnd),
+    ("bool_or", AggFunc::BoolOr),
+    ("bit_and", AggFunc::BitAnd),
+    ("bit_or", AggFunc::BitOr),
+    ("bit_xor", AggFunc::BitXor),
+    ("any_value", AggFunc::AnyValue),
+    ("var_pop", AggFunc::VarPop),
+    ("var_samp", AggFunc::VarSamp),
+    ("variance", AggFunc::VarSamp),
+    ("stddev_pop", AggFunc::StddevPop),
+    ("stddev_samp", AggFunc::StddevSamp),
+    ("stddev", AggFunc::StddevSamp),
+    ("regr_count", AggFunc::Regr(Regr::Count)),
+    ("regr_avgx", AggFunc::Regr(Regr::AvgX)),
+    ("regr_avgy", AggFunc::Regr(Regr::AvgY)),
+    ("regr_sxx", AggFunc::Regr(Regr::Sxx)),
+    ("regr_syy", AggFunc::Regr(Regr::Syy)),
+    ("regr_sxy", AggFunc::Regr(Regr::Sxy)),
+    ("regr_slope", AggFunc::Regr(Regr::Slope)),
+    ("regr_intercept", AggFunc::Regr(Regr::Intercept)),
+    ("regr_r2", AggFunc::Regr(Regr::R2)),
+    ("corr", AggFunc::Regr(Regr::Corr)),
+    ("covar_pop", AggFunc::Regr(Regr::CovarPop)),
+    ("covar_samp", AggFunc::Regr(Regr::CovarSamp)),
+];
+
+impl AggFunc {
+    /// The aggregate of this name, over arguments.
+    pub fn named(name: &str) -> Option<AggFunc> {
+        NAMES.iter().find(|(n, _)| *n == name).map(|(_, f)| *f)
+    }
+
+    /// Its SQL name.
+    pub fn name(self) -> &'static str {
+        let named = NAMES.iter().find(|(_, f)| *f == self);
+        // `count(*)` is the one without arguments.
+        named.map_or("count", |(n, _)| n)
+    }
 }
 
 /// One aggregate in a `HashAggregate`.
@@ -34,6 +148,8 @@ pub struct AggExpr {
     pub func: AggFunc,
     /// Its argument; `None` only for `count(*)`.
     pub arg: Option<Expr>,
+    /// Its second argument, for a function of two.
+    pub second: Option<Expr>,
     /// `DISTINCT`: each distinct non-null value once per group.
     pub distinct: bool,
     /// `FILTER (WHERE ..)`: rows where it is not true are skipped.
@@ -46,8 +162,17 @@ impl AggExpr {
         AggExpr {
             func,
             arg,
+            second: None,
             distinct: false,
             filter: None,
+        }
+    }
+
+    /// A regression function over the pairs `(y, x)`.
+    pub fn regr(func: Regr, y: Expr, x: Expr) -> AggExpr {
+        AggExpr {
+            second: Some(x),
+            ..AggExpr::new(AggFunc::Regr(func), Some(y))
         }
     }
 
@@ -68,6 +193,10 @@ impl AggExpr {
             }
             (_, Some(a)) => a.ty(input)?,
         };
+        let second = self.second.as_ref().map(|e| e.ty(input)).transpose()?;
+        if second.is_some() != matches!(self.func, AggFunc::Regr(_)) {
+            return Err(mismatch(format!("{:?} takes other arguments", self.func)));
+        }
         use TypeKind::{Bool, Float4, Float8, Int2, Int4, Int8, Numeric};
         let t = match (self.func, arg.kind) {
             (AggFunc::Count, _) => Some(SqlType::INT8),
@@ -82,6 +211,21 @@ impl AggExpr {
             }
             (AggFunc::Min | AggFunc::Max, k) if has_min_max(k) => Some(SqlType::of(k)),
             (AggFunc::BoolAnd | AggFunc::BoolOr, Bool) => Some(SqlType::BOOL),
+            (AggFunc::BitAnd | AggFunc::BitOr | AggFunc::BitXor, k @ (Int2 | Int4 | Int8)) => {
+                Some(SqlType::of(k))
+            }
+            (AggFunc::AnyValue, k) => Some(SqlType::of(k)),
+            (AggFunc::VarPop | AggFunc::VarSamp | AggFunc::StddevPop | AggFunc::StddevSamp, k) => {
+                match k {
+                    Int2 | Int4 | Int8 | Numeric => Some(SqlType::NUMERIC),
+                    Float4 | Float8 => Some(SqlType::FLOAT8),
+                    _ => None,
+                }
+            }
+            (AggFunc::Regr(f), Float8) if second == Some(SqlType::FLOAT8) => Some(match f {
+                Regr::Count => SqlType::INT8,
+                _ => SqlType::FLOAT8,
+            }),
             _ => None,
         };
         t.ok_or_else(|| {
@@ -92,10 +236,13 @@ impl AggExpr {
         })
     }
 
-    /// Whether the result may be null: every aggregate but `count` is null
-    /// over no rows.
+    /// Whether the result may be null: every aggregate but the counts is
+    /// null over no rows.
     pub fn nullable(&self) -> bool {
-        !matches!(self.func, AggFunc::Count | AggFunc::CountStar)
+        !matches!(
+            self.func,
+            AggFunc::Count | AggFunc::CountStar | AggFunc::Regr(Regr::Count)
+        )
     }
 }
 

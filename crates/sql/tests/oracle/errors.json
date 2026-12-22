@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "21a946a1e8cd400fb0f4129dbe3bf56efd23e1fd4ad846601f952886d311aeef", "cases": [
+{"server_version": 170012, "corpus_sha256": "a85bd7b62e0f31b1ba8c0b8bf90c6debe3059a1aedfde20d1ad04bf863549dc0", "cases": [
 {"mode": "describe", "sql": "select nope from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
 {"mode": "describe", "sql": "select t.nope from t", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 8}},
 {"mode": "describe", "sql": "select a from nope", "error": {"code": "42P01", "message": "relation \"nope\" does not exist", "position": 15}},
@@ -399,5 +399,17 @@
 {"mode": "describe", "sql": "select count(distinct $1), $1::int4 from t", "describe": {"columns": [["count", 20, -1], ["int4", 23, -1]], "params": [25]}},
 {"mode": "describe", "sql": "select $1::int4, count($1)", "describe": {"columns": [["int4", 23, -1], ["count", 20, -1]], "params": [23]}},
 {"mode": "describe", "sql": "select a from t where $1 is null or $1 = a", "error": {"code": "42P08", "message": "could not determine data type of parameter $1", "position": 23}},
-{"mode": "describe", "sql": "select num_nulls(1, $2, $1), $1::int4", "error": {"code": "42P08", "message": "could not determine data type of parameter $1", "position": 25}}
+{"mode": "describe", "sql": "select num_nulls(1, $2, $1), $1::int4", "error": {"code": "42P08", "message": "could not determine data type of parameter $1", "position": 25}},
+{"mode": "describe", "sql": "select stddev(c) from t", "describe": {"columns": [["stddev", 1700, -1]], "params": []}},
+{"mode": "describe", "sql": "select corr(a) from t", "error": {"code": "42883", "message": "function corr(integer) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select corr(a, c) from t", "describe": {"columns": [["corr", 701, -1]], "params": []}},
+{"mode": "describe", "sql": "select corr(a, sum(b)) from t", "error": {"code": "42883", "message": "function sum(text) does not exist", "position": 16, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select bit_and(d) from t", "error": {"code": "42883", "message": "function bit_and(boolean) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select any_value(*) from t", "error": {"code": "42883", "message": "function any_value() does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select regr_count(a, b, a) from t", "error": {"code": "42883", "message": "function regr_count(integer, text, integer) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select variance(a, b) from t", "error": {"code": "42883", "message": "function variance(integer, text) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select a, corr(a, b) from t", "error": {"code": "42883", "message": "function corr(integer, text) does not exist", "position": 11, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select corr(a, sum(e)) from t", "error": {"code": "42803", "message": "aggregate function calls cannot be nested", "position": 16}},
+{"mode": "describe", "sql": "select sum(sum(sum(a))) from t", "error": {"code": "42803", "message": "aggregate function calls cannot be nested", "position": 16}},
+{"mode": "describe", "sql": "select sum(nope(a)) from t", "error": {"code": "42883", "message": "function nope(integer) does not exist", "position": 12, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}}
 ]}
