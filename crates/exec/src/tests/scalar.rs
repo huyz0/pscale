@@ -23,6 +23,9 @@ fn float8_output_breaks_ties_to_even() {
         (274_877_906_943.953_13, "274877906943.95312"),
         (0.1, "0.1"),
         (-1.5e-7, "-1.5e-07"),
+        // Both ...003 and ...002 read back, but the exact value is
+        // ...0032, no tie: the nearer stays.
+        (2.860_631_690_591_000_3e17, "2.8606316905910003e+17"),
     ] {
         let mut s = String::new();
         format_float8(v, &mut s);
@@ -373,5 +376,27 @@ fn a_date_past_the_timestamp_range_is_22008() {
     assert_eq!(
         date_to_timestamp(first).unwrap(),
         i64::from(first) * 86_400_000_000
+    );
+}
+
+/// The row evaluator's casts within a date or timestamp type, which
+/// constant folding runs: a timestamp to `timestamp(2)` is rounded as
+/// `timestamp_scale` does, a date to `date` is itself.
+#[test]
+fn row_casts_within_datetime_types() {
+    use crate::scalar::eval::Env;
+    use crate::scalar::ops::cast;
+    let env = Env::default();
+    assert_eq!(
+        cast(&Datum::Timestamp(-12_346), SqlType::timestamp(2), &env).unwrap(),
+        Datum::Timestamp(-10_000)
+    );
+    assert_eq!(
+        cast(&Datum::Timestamp(-12_346), SqlType::TIMESTAMP, &env).unwrap(),
+        Datum::Timestamp(-12_346)
+    );
+    assert_eq!(
+        cast(&Datum::Date(-3), SqlType::DATE, &env).unwrap(),
+        Datum::Date(-3)
     );
 }
