@@ -35,5 +35,9 @@ bench = false
 name = "store"
 harness = false
 
+[[bench]]
+name = "files"
+harness = false
+
 [lints]
 workspace = true

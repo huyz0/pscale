@@ -11,6 +11,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use bytes::Bytes;
 use hashbrown::HashTable;
+use pscale_blob::ObjectKey;
 
 use crate::{BlockKey, CacheClass, PAGE};
 
@@ -110,16 +111,20 @@ impl Shard {
     }
 
     fn find(&self, key: &BlockKey, hash: u64) -> Option<u32> {
+        self.find_where(hash, |k| k == key)
+    }
+
+    #[inline]
+    fn find_where(&self, hash: u64, is: impl Fn(&BlockKey) -> bool) -> Option<u32> {
         let slots = &self.slots;
         self.table
             .find(hash, |id| {
-                slots[*id as usize].as_ref().is_some_and(|s| s.key == *key)
+                slots[*id as usize].as_ref().is_some_and(|s| is(&s.key))
             })
             .copied()
     }
 
-    fn get(&mut self, key: &BlockKey, hash: u64) -> Option<Bytes> {
-        let id = self.find(key, hash)?;
+    fn hit(&mut self, id: u32) -> Option<Bytes> {
         let slot = self.slot_mut(id);
         slot.freq = (slot.freq + 1).min(MAX_FREQ);
         Some(slot.bytes.clone())
@@ -354,7 +359,24 @@ impl Ram {
 
     /// The block, counted as a hit for eviction.
     pub fn get(&self, key: &BlockKey, hash: u64) -> Option<Bytes> {
-        self.shard(hash).get(key, hash)
+        let mut shard = self.shard(hash);
+        let id = shard.find(key, hash)?;
+        shard.hit(id)
+    }
+
+    /// [`Ram::get`] of a decoded range, whose key the caller need not build.
+    pub fn get_decoded(
+        &self,
+        object: &ObjectKey,
+        offset: u64,
+        len: u32,
+        hash: u64,
+    ) -> Option<Bytes> {
+        let mut shard = self.shard(hash);
+        let id = shard.find_where(hash, |k| {
+            k.offset == offset && k.len == len && k.decoded && k.object.is(object)
+        })?;
+        shard.hit(id)
     }
 
     /// Whether the block is here, without counting a hit.

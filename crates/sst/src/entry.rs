@@ -130,8 +130,10 @@ impl KeyRange {
     }
 
     /// True when `key` is in the range.
+    #[inline]
     pub fn contains(&self, key: &[u8]) -> bool {
-        self.start.as_slice() <= key && self.end.as_deref().is_none_or(|e| key < e)
+        cmp_key(&self.start, key).is_le()
+            && self.end.as_deref().is_none_or(|e| cmp_key(key, e).is_lt())
     }
 
     /// True when some key is in both this range and `[lo, hi]` (both inclusive).

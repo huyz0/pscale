@@ -310,6 +310,11 @@ impl Data {
         self.of(key).parts.first_after(key, ts)
     }
 
+    /// The oldest delete of `key` in memory at `ts` or later, for the same.
+    pub(super) fn first_delete_from(&self, key: &[u8], ts: Timestamp) -> Option<Timestamp> {
+        self.of(key).parts.first_delete_from(key, ts)
+    }
+
     /// The buckets a range meets.
     fn over(&self, start: Bound<&[u8]>, end: Bound<&[u8]>) -> &[Bucket] {
         let first = match start {

@@ -37,9 +37,8 @@ Answered otherwise:
 - `CREATE TABLE` of a name that a concurrent transaction takes fails with `42P07`, not `23505`.
 - `RowDescription` gives no table and column of origin.
 - `DROP TABLE` neither waits for readers nor is refused while a portal reads the table.
-- A row deleted by a transaction that then puts another under its primary key, inserted or moved
-  there, is that row to an `UPDATE` that waited for it; a REPEATABLE READ transaction that inserts a key deleted since its
-  snapshot sees one row under it, not two.
+- A REPEATABLE READ transaction that inserts a key deleted since its snapshot sees one row under it,
+  not two.
 - `SERIALIZABLE READ ONLY DEFERRABLE` does not wait for a safe snapshot; it is checked as any other.
 - `now()`-like values are computed in UTC, whatever `TimeZone` says.
 - A unique check does not wait for a transaction that is changing another column of the row that

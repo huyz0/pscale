@@ -14,8 +14,8 @@ use crate::{Isolation, LockMode, Step, TxnError, TxnId};
 const MOVE_OVERHEAD: usize = 96;
 
 /// What a moved row is charged: the old key is held twice.
-pub(super) fn move_bytes(old: &[u8], new: &[u8]) -> usize {
-    MOVE_OVERHEAD + 2 * old.len() + new.len()
+pub(super) fn move_bytes(old: &[u8], new: Option<&[u8]>) -> usize {
+    MOVE_OVERHEAD + 2 * old.len() + new.map_or(0, <[u8]>::len)
 }
 
 /// A unique insert's outcome.
@@ -43,18 +43,29 @@ pub enum Current {
 
 type MovedAt = (Box<[u8]>, Timestamp);
 
-/// Rows that commits gave another key, until no open transaction has an older snapshot.
+/// Rows whose keys commits changed: to another primary key, the same one, or none where another row took it, until no open
+/// transaction has an older snapshot.
 #[derive(Debug, Default)]
 pub(super) struct Moves {
     /// By old key and commit.
-    to: BTreeMap<MovedAt, Box<[u8]>>,
+    to: BTreeMap<MovedAt, Option<Box<[u8]>>>,
     order: VecDeque<(Timestamp, Box<[u8]>)>,
     bytes: usize,
 }
 
 impl Moves {
-    fn insert(&mut self, old: Box<[u8]>, ts: Timestamp, new: Box<[u8]>) {
-        self.bytes += move_bytes(&old, &new);
+    /// The first commit from `ts` on that moved the row under `key`.
+    fn first_from(&self, key: &[u8], ts: Timestamp) -> Option<Timestamp> {
+        if self.to.is_empty() {
+            return None;
+        }
+        let mut from = self.to.range((Box::from(key), ts)..);
+        let ((k, at), _) = from.next()?;
+        (**k == *key).then_some(*at)
+    }
+
+    fn insert(&mut self, old: Box<[u8]>, ts: Timestamp, new: Option<Box<[u8]>>) {
+        self.bytes += move_bytes(&old, new.as_deref());
         self.order.push_back((ts, old.clone()));
         self.to.insert((old, ts), new);
     }
@@ -69,7 +80,7 @@ impl Moves {
                 .next()
                 .map(|(k, _)| k.clone());
             if let Some(new) = first.and_then(|k| self.to.remove(&k)) {
-                self.bytes -= move_bytes(&old, &new);
+                self.bytes -= move_bytes(&old, new.as_deref());
             }
         }
     }
@@ -123,14 +134,19 @@ impl Engine {
         self.stop_waiting(id, key, LockMode::Update);
         self.hold(id, key, LockMode::Update)?;
         self.put(id, key, Some(value))?;
+        if own.is_some() {
+            // It deleted a row there: whoever waits for that one must not take this for it.
+            self.moved(id, key, None)?;
+        }
         Ok(Step::Done(Memory::Has(Insert::Inserted)))
     }
 
     /// Locks the row `view` saw under `key` where it is now. It walks the row's changes since
     /// the view one commit at a time: an update leaves it under its key, a changed primary key
     /// moves it ([`Engine::note_move`]), and a delete ends it even if the key is live again,
-    /// as Postgres follows `t_ctid`. At REPEATABLE READ and SERIALIZABLE any change fails with
-    /// `40001`, and in a READ ONLY transaction the lock itself with `25006`.
+    /// as Postgres follows `t_ctid`. FOR KEY SHARE passes over updates that keep the key: the
+    /// row is the one the view saw. At REPEATABLE READ and SERIALIZABLE any other change fails
+    /// with `40001`, and in a READ ONLY transaction the lock itself with `25006`.
     pub fn lock_current(
         &mut self,
         id: TxnId,
@@ -148,7 +164,11 @@ impl Engine {
             // too, may have put another row under it once the one it looks for was gone. Only an
             // own write that the view sees kept every other from the key.
             let own = txn.writes.get_at(&at, view.mark).is_some();
-            let next = self.data.first_after(&at, seen).filter(|_| !own);
+            let next = if own {
+                None
+            } else {
+                self.changed_after(&at, seen, mode)
+            };
             let Some(next) = next else {
                 if txn.writes.written_after(&at, view.mark) {
                     self.cancel_wait(id);
@@ -159,26 +179,27 @@ impl Engine {
                 }
                 break;
             };
-            let txn = &self.txns[&id];
-            if txn.opts.isolation >= Isolation::RepeatableRead {
-                let moved = self.moves.to.contains_key(&(at.clone(), next));
-                let error = if !moved && self.is_deleted(&at, next) {
-                    TxnError::ConcurrentDelete
-                } else {
-                    TxnError::SerializationFailure
+            // The move's own commit wrote the new key last: what follows is later.
+            let to = match self.moves.to.get(&(at.clone(), next)) {
+                Some(to) => to.clone(),
+                None if self.is_deleted(&at, next) => None,
+                None => Some(at.clone()),
+            };
+            // A waiter is told so sooner than by Postgres, which goes on waiting for later
+            // holders (FR-X1).
+            if self.txns[&id].opts.isolation >= Isolation::RepeatableRead {
+                let error = match to {
+                    Some(_) => TxnError::SerializationFailure,
+                    None => TxnError::ConcurrentDelete,
                 };
                 return Err(self.fail(id, error));
             }
-            changed = true;
-            seen = next;
-            if let Some(new) = self.moves.to.get(&(at.clone(), next)) {
-                // The move's own commit wrote the new key last: what follows is later.
-                at = new.clone();
-            }
-            if self.is_deleted(&at, next) {
+            // One that moved and was deleted in the same commit is gone too.
+            let Some(to) = to.filter(|to| !self.is_deleted(to, next)) else {
                 self.cancel_wait(id);
                 return Ok(Step::Done(Current::Deleted));
-            }
+            };
+            (changed, seen, at) = (true, next, to);
         }
         self.stop_waiting(id, &at, mode);
         self.hold(id, &at, mode)?;
@@ -189,16 +210,40 @@ impl Engine {
         }))
     }
 
+    /// The first commit after `seen` that changed what a lock of `key` in `mode` is for: FOR KEY
+    /// SHARE is for the row's keys only, which most updates leave alone.
+    pub(super) fn changed_after(
+        &self,
+        key: &[u8],
+        seen: Timestamp,
+        mode: LockMode,
+    ) -> Option<Timestamp> {
+        let next = self.data.first_after(key, seen)?;
+        if mode != LockMode::KeyShare {
+            return Some(next);
+        }
+        let gone = self.data.first_delete_from(key, next);
+        let moved = self.moves.first_from(key, next);
+        gone.into_iter().chain(moved).min()
+    }
+
     fn is_deleted(&self, key: &[u8], ts: Timestamp) -> bool {
         self.data.held(key, ts).is_none_or(|v| v.value.is_none())
     }
 
     /// Tells the engine that an `UPDATE` of `id` gave the row under `old` the key `new`: it
-    /// wrote both. Charged against `max_write_bytes`.
+    /// wrote both, and nothing since: a later row may take `old`, and its insert says so by
+    /// itself. An update that keeps the primary key but changes another unique column is noted
+    /// too, with `new` the same as `old`: FOR KEY SHARE counts it as a change, as Postgres does
+    /// for every key a foreign key could name. Charged against `max_write_bytes`.
     pub fn note_move(&mut self, id: TxnId, old: &[u8], new: &[u8]) -> Result<(), TxnError> {
+        self.moved(id, old, Some(new))
+    }
+
+    fn moved(&mut self, id: TxnId, old: &[u8], new: Option<&[u8]>) -> Result<(), TxnError> {
         let txn = self.active(id)?;
-        txn.moves
-            .push((txn.writes.len(), Box::from(old), Box::from(new)));
+        let at = txn.writes.len();
+        txn.moves.push((at, Box::from(old), new.map(Box::from)));
         txn.lock_bytes += move_bytes(old, new);
         self.charge(id)
     }
@@ -218,18 +263,23 @@ impl Engine {
         // row that leaves a key whose first row already left. One row holds a key at a time.
         let mut origin: BTreeMap<Box<[u8]>, Option<Box<[u8]>>> = BTreeMap::new();
         let mut vacated: BTreeSet<Box<[u8]>> = BTreeSet::new();
+        let mut ended = Vec::new();
         for (_, old, new) in moves {
             let first = match origin.remove(&old) {
                 Some(first) => first,
                 None => vacated.insert(old.clone()).then_some(old),
             };
-            origin.insert(new, first);
+            match new {
+                Some(new) => _ = origin.insert(new, first),
+                None => ended.extend(first),
+            }
+        }
+        for old in ended {
+            self.moves.insert(old, ts, None);
         }
         for (new, old) in origin {
-            if let Some(old) = old
-                && new != old
-            {
-                self.moves.insert(old, ts, new);
+            if let Some(old) = old {
+                self.moves.insert(old, ts, Some(new));
             }
         }
         self.prune_moves();

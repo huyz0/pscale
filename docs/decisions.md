@@ -2082,6 +2082,10 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   it fails with `40001`. What it reads instead stands in for the file set its own leader still
   shows and for no other: once that leader shows a newer one, a later chunk reads that, since memory
   was let go for it `[test]`. No deletion delay is relied on for correctness.
+- **A row lock above READ COMMITTED** looks for a committed change of the row before it looks for a
+  holder, so a waiter woken by that change fails with `40001` though another holds the row by then.
+  Postgres 17 queues the waiter for the new holder first and then fails the same way
+  (`scripts/txn-oracle.py`, 2 of 2,059 histories): waiting could only delay the same error.
 - **Compaction horizon:** the lower of `folded_through` and the oldest open snapshot `[model]`,
   recorded in the manifest as `gc_horizon`.
 - **SST ids** are the first 16 bytes of SHA-256 over a base (128 random bits, logged in `Freeze` or

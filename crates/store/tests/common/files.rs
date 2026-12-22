@@ -3,7 +3,9 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use pscale_blob::{Blob, BlobSettings, BudgetSettings, ClassLimits, MemStore, Op, TokioTimer};
+use pscale_blob::{
+    Blob, BlobSettings, BudgetSettings, ClassLimits, MemStore, Op, TokioTimer, Transport,
+};
 use pscale_bucket::store::ObjectManifests;
 use pscale_cache::{Cache, CacheSettings, PageLock, PageSettings};
 use pscale_crypto::{Key, MacKey};
@@ -33,6 +35,10 @@ pub struct Cell {
     seed: Arc<AtomicU64>,
     pub fold: pscale_fold::Settings,
     pub layout: Layout,
+    /// What a process's cache holds of blocks, and as much of what finds them.
+    pub cache_bytes: usize,
+    /// A real endpoint, in place of `objects`.
+    pub endpoint: Option<Arc<dyn Transport>>,
     /// The current process's client.
     pub blob: Option<Blob>,
 }
@@ -85,6 +91,8 @@ impl Default for Cell {
             seed: Arc::new(AtomicU64::new(1)),
             fold: eager(),
             layout: Layout::one(7),
+            cache_bytes: 1 << 20,
+            endpoint: None,
             blob: None,
         }
     }
@@ -106,14 +114,15 @@ impl Cell {
             hedge: None,
             ..BlobSettings::default()
         };
-        let store = Arc::new(self.objects.clone());
+        let store = self.endpoint.clone();
+        let store = store.unwrap_or_else(|| Arc::new(self.objects.clone()));
         let blob = Blob::new(store, self.time.clone(), unlimited, node);
         let cache = CacheSettings {
-            ram_data_bytes: 1 << 20,
-            ram_meta_bytes: 1 << 20,
+            ram_data_bytes: self.cache_bytes,
+            ram_meta_bytes: self.cache_bytes,
             ram_shards: 1,
             pages: PageSettings {
-                arena_bytes: 2 << 20,
+                arena_bytes: 2 * self.cache_bytes,
                 overflow_bytes: 16 << 20,
                 lock: PageLock::AllowUnlocked,
             },

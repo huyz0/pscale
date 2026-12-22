@@ -10,6 +10,7 @@ use futures_util::future::{BoxFuture, Shared, WeakShared};
 use futures_util::{FutureExt, StreamExt};
 use pscale_blob::{Blob, BlobError, ByteRange, ObjectKey, Priority};
 
+use crate::key::object_hash;
 use crate::nvme::{Found, Nvme, NvmeSettings, NvmeStats};
 use crate::pages::{CacheError, PageSettings, Pages};
 use crate::ram::Ram;
@@ -190,6 +191,7 @@ impl Cache {
         }
         CachedObject {
             cache: self.clone(),
+            hash: object_hash(&key),
             key,
             len: Arc::new(known),
             class,

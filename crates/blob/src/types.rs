@@ -15,6 +15,12 @@ pub struct ObjectKey(Arc<str>);
 pub const MAX_KEY_LEN: usize = 1024;
 
 impl ObjectKey {
+    /// Whether `other` is the same key: at once where one is a clone of the other.
+    #[inline]
+    pub fn is(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0) || self == other
+    }
+
     /// A key, refused when it is empty, longer than [`MAX_KEY_LEN`], starts with `/` or holds a
     /// `//` or `..` segment that would name a different object under a path-normalising store.
     pub fn new(key: &str) -> Result<Self, BlobError> {

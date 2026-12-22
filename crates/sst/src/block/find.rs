@@ -1,9 +1,13 @@
 //! [`Block::find`]: the point read of a block.
 
-use super::Block;
+use super::{Block, prefetch};
 use crate::codec::Cursor;
 use crate::entry::{Kind, MAX_KEY, MAX_VALUE};
 use crate::error::{Error, Result};
+
+/// Cache lines a search asks for ahead of where it reads: entries are often longer than one, and
+/// the search touches only the head of each.
+const AHEAD: usize = 8;
 
 /// What [`Block::find`] found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,10 +38,16 @@ impl<'a> Block<'a> {
     /// and rebuilds no key: an entry that shares more bytes with the one before it than that one
     /// shares with `key` sorts on the same side of `key`, so its own bytes are not looked at.
     pub fn find(&self, key: &[u8], ts: u64) -> Result<Point<'a>> {
-        let mut c = Cursor::new(&self.entries[self.start_for(key, ts)?..]);
+        let from = &self.entries[self.start_for(key, ts)?..];
+        for line in 1..AHEAD {
+            prefetch(from.get(line * 64));
+        }
+        let mut c = Cursor::new(from);
         // The previous entry's key length, and how much of `key` it begins with.
         let (mut prev, mut agree) = (0usize, 0usize);
         while !c.is_empty() {
+            prefetch(from.get(c.pos() + AHEAD * 64));
+            prefetch(from.get(c.pos() + AHEAD * 64 + 64));
             let shared = c.len(MAX_KEY)?;
             let unshared = c.len(MAX_KEY)?;
             let vlen = c.len(MAX_VALUE)?;
