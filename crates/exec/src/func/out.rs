@@ -8,7 +8,8 @@ use crate::bitmap::Bitmap;
 use crate::error::Result;
 use crate::eval::Val;
 use crate::eval::room::Room;
-use crate::memory::MemoryBudget;
+use crate::memory::{MemoryBudget, Reservation};
+use crate::types::jsonb::Notes;
 use crate::types::{Datum, SqlType, TypeKind};
 
 /// Where a function writes its string: behind the rows before it.
@@ -21,6 +22,8 @@ pub(crate) struct Out<'a> {
     pub(super) room: Room<'a>,
     /// A value printed on its way into the string.
     pub(super) scratch: String,
+    /// What the documents written before leave to the next.
+    pub(crate) notes: Notes,
 }
 
 impl<'a> Out<'a> {
@@ -59,6 +62,7 @@ impl<'a> Out<'a> {
             most: LONGEST,
             room,
             scratch: String::new(),
+            notes: Notes::default(),
         }
     }
 
@@ -95,7 +99,7 @@ impl Out<'_> {
     }
 
     /// Counts `bytes` that a function keeps beside its result.
-    pub(crate) fn beside(&self, bytes: usize) -> Result<impl Sized + use<>> {
+    pub(crate) fn beside(&self, bytes: usize) -> Result<Option<Reservation>> {
         self.room.beside(bytes)
     }
 
@@ -147,7 +151,7 @@ impl Out<'_> {
     }
 
     /// Takes back all after the first `len` bytes of this value.
-    pub(super) fn cut(&mut self, len: usize) {
+    pub(crate) fn cut(&mut self, len: usize) {
         self.data.truncate(self.from + len);
     }
 

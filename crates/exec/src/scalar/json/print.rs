@@ -125,6 +125,6 @@ pub(crate) fn print(of: JsonbRef<'_>, pretty: bool, out: &mut Out<'_>) -> Result
 
 /// An array's or an object's.
 #[inline]
-fn bracket(shape: Shape, of: &[u8; 2]) -> u8 {
+pub(super) fn bracket(shape: Shape, of: &[u8; 2]) -> u8 {
     of[usize::from(shape == Shape::Object)]
 }

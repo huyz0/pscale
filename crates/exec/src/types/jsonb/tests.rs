@@ -177,8 +177,8 @@ fn each_part_of_a_document_is_checked() {
 fn containers_nested_deeper_than_can_be_written_are_corrupt() {
     let mut b = made(Shape::Array, &[]);
     for depth in 1..=super::MAX_DEPTH + 1 {
-        let ok = JsonbRef::checked(&b).is_some();
         if depth % 1000 <= 1 {
+            let ok = JsonbRef::checked(&b).is_some();
             assert_eq!(ok, depth <= super::MAX_DEPTH, "{depth}");
         }
         let inner = Item {
@@ -230,4 +230,88 @@ fn a_string_or_container_past_the_limit_is_refused() {
             format!("total size of jsonb {name} elements exceeds the maximum of 268435455 bytes");
         assert_eq!(&*e.message, what);
     }
+}
+
+/// `n` arrays, each the only element of the one around it.
+fn nested(n: usize) -> Vec<u8> {
+    let mut b = made(Shape::Array, &[]);
+    for _ in 1..n {
+        b = made(Shape::Array, &[Item::nested(&b)]);
+    }
+    b
+}
+
+/// What `f` writes, or the state of its error.
+fn written(f: impl FnOnce(&mut Out<'_>) -> crate::error::Result<()>) -> Result<Vec<u8>, SqlState> {
+    let mut out = Out::new(None);
+    f(&mut out).map_err(|e| e.state)?;
+    Ok(out.written().to_vec())
+}
+
+#[test]
+fn what_is_changed_does_not_nest_deeper_than_a_document_may() {
+    let deepest = nested(super::MAX_DEPTH);
+    let less = nested(super::MAX_DEPTH - 1);
+    let object = bytes("{\"a\": 1}");
+    let none = bytes("[]");
+    let put = |doc: &[u8]| {
+        written(|out| {
+            let of = |_| Item::nested(doc);
+            super::object(1, doc.len(), |_| b"k", of, out)
+        })
+    };
+    assert_eq!(put(&deepest), Err(SqlState::StatementTooComplex));
+    let whole = put(&less).unwrap();
+    assert!(JsonbRef::checked(&whole).is_some());
+    // An object is an element of what it is joined to.
+    let around = put(&nested(super::MAX_DEPTH - 2)).unwrap();
+    let joined = written(|out| super::concat(&around, &none, out)).unwrap();
+    assert!(JsonbRef::checked(&joined).is_some());
+    let joined = written(|out| super::concat(&whole, &none, out));
+    assert_eq!(joined, Err(SqlState::StatementTooComplex));
+    // One that is too deep is found among others.
+    let empty = made(Shape::Array, &[]);
+    let [few, deep] = [&empty, &deepest].map(|b| Item::nested(b));
+    let wide = made(Shape::Array, &[few, few, deep, few]);
+    let joined = written(|out| super::concat(&wide, &none, out)).map(drop);
+    assert_eq!(joined, Ok(()), "given back as it is");
+    let joined = written(|out| super::concat(&wide, &object, out));
+    assert_eq!(joined, Err(SqlState::StatementTooComplex));
+    // Elements side by side are no deeper than each.
+    let joined = written(|out| super::concat(&deepest, &object, out)).unwrap();
+    assert!(JsonbRef::checked(&joined).is_some());
+}
+
+#[test]
+fn what_is_changed_is_not_larger_than_a_document_may_be() {
+    let half = vec![b'a'; super::MAX_BYTES / 2 + 1];
+    let half = made(Shape::Array, &[Item::string(&half)]);
+    let joined = written(|out| super::concat(&half, &half, out));
+    assert_eq!(joined, Err(SqlState::ProgramLimitExceeded));
+    let long = vec![b'a'; super::MAX_BYTES + 1];
+    let value = |_| Item::string(&long);
+    let made = written(|out| super::object(1, long.len(), |_| b"k", value, out));
+    assert_eq!(made, Err(SqlState::ProgramLimitExceeded));
+}
+
+/// The notes of a long document count against the query's memory, and are
+/// not kept for the next.
+#[test]
+fn a_writer_stays_within_its_budget() {
+    let long = made(Shape::Array, &[Item::NULL; 100_000]);
+    let budget = MemoryBudget::new(3 * long.len());
+    let mut out = Out::new(Some(&budget));
+    let e = super::concat(&long, &long, &mut out).unwrap_err();
+    assert_eq!(e.state, SqlState::OutOfMemory);
+    let budget = MemoryBudget::new(8 * long.len());
+    let mut out = Out::new(Some(&budget));
+    super::concat(&long, &bytes("1"), &mut out).unwrap();
+    assert_eq!(JsonbRef::of(out.written()).len(), 100_001);
+    assert_eq!(out.notes.kept(), 0);
+    // The same key many times over is noted as often as the object has keys.
+    let keys = std::iter::repeat_n(&b"a"[..], 100_000);
+    let mut out = Out::new(None);
+    super::delete_keys(&bytes("{\"a\": 1, \"b\": 2}"), keys, &mut out).unwrap();
+    assert_eq!(out.written(), &*bytes("{\"b\": 2}"));
+    assert!(out.notes.kept() < 100, "{}", out.notes.kept());
 }

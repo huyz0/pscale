@@ -301,7 +301,7 @@ fn end_of(len: usize, tag: Tag, shape: Shape) -> Result<u32> {
 }
 
 #[cold]
-fn too_large(shape: Shape) -> ExecError {
+pub(super) fn too_large(shape: Shape) -> ExecError {
     let of = match shape {
         Shape::Object => "object",
         _ => "array",
@@ -312,7 +312,7 @@ fn too_large(shape: Shape) -> ExecError {
 }
 
 #[cold]
-fn too_long(tag: Tag) -> ExecError {
+pub(super) fn too_long(tag: Tag) -> ExecError {
     if tag != Tag::String {
         return too_large(Shape::Array);
     }

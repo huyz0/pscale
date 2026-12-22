@@ -105,7 +105,16 @@ jsonb_path_text|jb #>> '\''{address,geo,1}'\''|jb
 jsonb_exists|jb ? '\''note'\''|jb
 json_get|js -> '\''active'\''|js
 json_get_text|js ->> '\''name'\''|js
-json_path_text|js #>> '\''{address,geo,1}'\''|js'
+json_path_text|js #>> '\''{address,geo,1}'\''|js
+jsonb_concat|jsonb_concat(jb, '\''{"active": false, "extra": [1, 2]}'\'')|jb
+jsonb_delete|jb - '\''address'\''|jb
+jsonb_delete_path|jb #- '\''{address,geo,1}'\''|jb
+jsonb_set|jsonb_set(jb, '\''{address,geo,1}'\'', '\''7'\'')|jb
+jsonb_insert|jsonb_insert(jb, '\''{address,geo,1}'\'', '\''7'\'', true)|jb
+jsonb_strip_nulls|jsonb_strip_nulls(jb)|jb
+json_strip_nulls|json_strip_nulls(js)|js
+json_object|json_object(ta, ta)|ta
+jsonb_object|jsonb_object(ta, ta)|ta'
 calls=$(grep -E "^(${PSCALE_ONLY:-.*})\|" <<<"$calls")
 
 {

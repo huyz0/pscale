@@ -2299,3 +2299,63 @@ select x ->> 'g', count(*), sum((x -> 'n')::int) from (values ('{"g": "p", "n": 
 select x from (values ('{"a": 1}'::jsonb), ('["a", "b"]'), ('"a"'), ('{"b": {"a": 1}}')) v(x) where x ? 'a' and not x ?& '{b}' and x ?| array['z', 'a'] order by x
 --# rows
 select x, '{"a": 1, "c": 2}'::jsonb ? any (x) from (values (array['b', 'c']), ('{b}'), ('{}'), ('{b,null}')) v(x)
+--# rows
+select x || y, y || x, x - 'a', x - 0 from (values ('["a", 1]'::jsonb, '{"a": 1}'::jsonb), ('[]', '2'), (null, '{}')) v(x, y)
+--# rows
+select x || '{"b": 9, "c": null}', x - array['a', 'zz'], x #- array['b', y], jsonb_strip_nulls(x) from (values ('{"a": 1, "b": {"k": null, "l": 2}}'::jsonb, 'k'), ('{"b": [1, 2, 3]}', '-1'), ('{}', 'z')) v(x, y)
+--# rows
+select '[1]'::jsonb - '1'::text, '["1", 1]'::jsonb - '1'
+--# rows
+select '{"a": 1}'::jsonb - 0
+--# rows
+select '1'::jsonb - 'a'
+--# rows
+select '1'::jsonb - array['a']
+--# rows
+select '1'::jsonb #- '{a}'
+--# rows
+select '1'::jsonb #- '{{a}}'
+--# rows
+select '[1]'::jsonb #- '{a}'
+--# rows
+select '{"a": [1]}'::jsonb #- '{a,b}'
+--# rows
+select jsonb_set(x, '{a,0}', to_x, y) from (values ('{"a": [1, 2]}'::jsonb, '"n"'::jsonb, true), ('{"a": {"b": 1}}', '{}', true), ('{"a": {}}', '[1]', false), ('{"a": []}', '1', null)) v(x, to_x, y)
+--# rows
+select jsonb_set('{"a": 1}', array['a', null], '1')
+--# rows
+select jsonb_set('{"a": 1}', array[null]::text[], '1')
+--# rows
+select jsonb_set('1', '{a}', '1')
+--# rows
+select jsonb_set('[1]', '{x}', '1')
+--# rows
+select jsonb_insert('{"a": 1}', '{a}', '2')
+--# rows
+select jsonb_insert('{"a": [1, 2]}', '{a,0}', '9'), jsonb_insert('{"a": [1, 2]}', '{a,-1}', '9', true), jsonb_insert('{}', '{a}', '{"b": 1}'), jsonb_insert('[]', '{5}', 'null')
+--# rows
+select jsonb_set_lax('{"a": 1, "b": 2}', '{b}', null), jsonb_set_lax('{"a": 1, "b": 2}', '{b}', null, true, 'delete_key'), jsonb_set_lax('{"a": 1}', '{b}', null, false), jsonb_set_lax('{"a": 1}', '{b}', null, null_value_treatment => 'return_target'), jsonb_set_lax('{"a": 1}', '{b}', '3', null)
+--# rows
+select jsonb_set_lax('{"a": 1}', '{b}', null, true, 'raise_exception')
+--# rows
+select jsonb_set_lax('{"a": 1}', '{b}', null, true, 'no_such')
+--# rows
+select jsonb_set_lax('{"a": 1}', '{b}', null, true, null)
+--# rows
+select json_strip_nulls('{"a" : null, "b" : [ null, {"c":null,"d" : 1.50} ], "\u0061":"\"\n"}'), json_strip_nulls(' null '), json_strip_nulls(null)
+--# rows
+select json_object('{a,1,b,null}'), json_object('{{a,1},{b,2}}'), json_object('{a,b,"c\"d"}', '{1,null,"x y"}'), json_object('{}'), json_object('{}', '{}')
+--# rows
+select jsonb_object('{a,1,b,null,a,3}'), jsonb_object('{{b,1},{a,2}}'), jsonb_object('{b,a}', '{1,2}'), jsonb_object('{}')
+--# rows
+select json_object('{a}')
+--# rows
+select json_object('{{a},{b}}')
+--# rows
+select jsonb_object('{a,b}', '{1}')
+--# rows
+select jsonb_object('{null}', '{1}')
+--# rows
+select json_object('{{a,b}}', '{{1,2}}')
+--# rows
+select json_object(array[y, x]), jsonb_object(array[x], array[y]) from (values ('p', 'q'), ('r', null)) v(y, x) where x is not null

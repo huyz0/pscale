@@ -20,8 +20,8 @@ int4	97	0
 int8	160	0
 interval	418	14
 join	246	203
-json	138	136
-jsonb	366	264
+json	160	136
+jsonb	512	264
 limit	21	36
 numeric	309	509
 oid	27	0

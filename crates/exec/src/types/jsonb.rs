@@ -23,17 +23,21 @@ use std::cmp::Ordering;
 mod builder;
 mod check;
 mod compare;
+mod edit;
 pub(crate) mod number;
 #[cfg(test)]
 mod tests;
 mod walk;
+mod write;
 
 pub use builder::Builder;
 pub(crate) use compare::{compare, contains, equal, hash};
+pub(crate) use edit::{Edit, concat, delete_element, delete_keys, edit, object, strip_nulls};
 pub use number::Decimal;
 pub(crate) use number::Number;
 pub(crate) use walk::{Around, Place};
 pub use walk::{Token, Walk};
+pub(crate) use write::Notes;
 
 use super::packed::le;
 
@@ -139,6 +143,11 @@ impl<'a> Item<'a> {
             tag: Tag::Container,
             bytes,
         }
+    }
+
+    /// The value that a document is: a scalar, or all of it.
+    pub(crate) fn whole(doc: &'a [u8]) -> Item<'a> {
+        JsonbRef::of(doc).scalar().unwrap_or(Item::nested(doc))
     }
 
     /// The array or object it is.
@@ -271,6 +280,12 @@ impl<'a> JsonbRef<'a> {
         }
     }
 
+    /// How many entries it has: a pair has two.
+    #[inline]
+    fn entries(&self) -> usize {
+        self.ends.len() / 4
+    }
+
     /// The scalar that is all of the document.
     #[inline]
     pub(crate) fn scalar(&self) -> Option<Item<'a>> {
@@ -285,10 +300,17 @@ impl<'a> JsonbRef<'a> {
     /// Which pair of an object has this key.
     #[inline]
     pub(crate) fn find(&self, key: &[u8]) -> Option<usize> {
-        if self.shape != Shape::Object {
-            return None;
+        match self.shape {
+            Shape::Object => self.search(key, 0).ok(),
+            _ => None,
         }
-        let (mut from, mut to) = (0, self.len);
+    }
+
+    /// The same among the pairs from `from` on, or which pair the key would
+    /// go before.
+    #[inline]
+    fn search(&self, key: &[u8], mut from: usize) -> Result<usize, usize> {
+        let mut to = self.len;
         while from < to {
             let mid = (from + to) / 2;
             let start = self.start(mid);
@@ -300,10 +322,10 @@ impl<'a> JsonbRef<'a> {
             match order {
                 Ordering::Less => from = mid + 1,
                 Ordering::Greater => to = mid,
-                Ordering::Equal => return Some(mid),
+                Ordering::Equal => return Ok(mid),
             }
         }
-        None
+        Err(from)
     }
 
     /// The value of an object's key.
@@ -316,11 +338,18 @@ impl<'a> JsonbRef<'a> {
     /// scalar is the only element of itself, as in Postgres.
     #[inline]
     pub(crate) fn element(&self, at: i32) -> Option<Item<'a>> {
+        let at = self.index(at).filter(|_| self.shape != Shape::Object)?;
+        Some(self.value(at))
+    }
+
+    /// Which element that is, if there is such.
+    #[inline]
+    fn index(&self, at: i32) -> Option<usize> {
         let at = match at {
             0.. => at as usize,
             _ => self.len.checked_sub(at.unsigned_abs() as usize)?,
         };
-        (self.shape != Shape::Object && at < self.len).then(|| self.value(at))
+        (at < self.len).then_some(at)
     }
 
     /// Whether `key` is a key of it, or a string among its elements

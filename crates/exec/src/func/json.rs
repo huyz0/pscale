@@ -50,6 +50,13 @@ table! {
     4047 "jsonb_exists" (j: Jsonb, key: Text) -> Bool = {
         Ok(u8::from(JsonbRef::of(j).has(key)))
     };
+    3261 "json_strip_nulls" (j: Json) -> Json |out| = json::strip_nulls(j, out);
+    3262 "jsonb_strip_nulls" (j: Jsonb) -> Jsonb |out| = jsonb::strip_nulls(j, out);
+    3301 "jsonb_concat" (a: Jsonb, b: Jsonb) -> Jsonb |out| = jsonb::concat(a, b, out);
+    3302 "jsonb_delete" (j: Jsonb, key: Text) -> Jsonb |out| = {
+        jsonb::delete_keys(j, std::iter::once(key), out)
+    };
+    3303 "jsonb_delete" (j: Jsonb, at: Int4) -> Jsonb |out| = jsonb::delete_element(j, at, out);
     3306 "jsonb_pretty" (j: Jsonb) -> Text |out| = json::print(JsonbRef::of(j), true, out);
     4046 "jsonb_contains" (a: Jsonb, b: Jsonb) -> Bool = {
         Ok(u8::from(jsonb::contains(a, b)))

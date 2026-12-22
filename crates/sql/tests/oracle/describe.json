@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "4b8d481099e6646e4f2c95354728cc3e9abbec79f682b2d9f52f05749fa5959c", "cases": [
+{"server_version": 170012, "corpus_sha256": "d356cc9fa1f1a1fa8ddcb22d482e35f79a019b2d815b585a8026596d0978e683", "cases": [
 {"mode": "describe", "sql": "select * from t", "describe": {"columns": [["a", 23, -1], ["b", 25, -1], ["c", 1700, 655366], ["d", 16, -1], ["e", 20, -1], ["f", 701, -1], ["g", 1043, 24], ["h", 1082, -1], ["i", 21, -1], ["j", 1114, -1], ["k", 1042, 9], ["r", 700, -1]], "params": []}},
 {"mode": "describe", "sql": "select a, b from t", "describe": {"columns": [["a", 23, -1], ["b", 25, -1]], "params": []}},
 {"mode": "describe", "sql": "select t.a, t.* from t", "describe": {"columns": [["a", 23, -1], ["a", 23, -1], ["b", 25, -1], ["c", 1700, 655366], ["d", 16, -1], ["e", 20, -1], ["f", 701, -1], ["g", 1043, 24], ["h", 1082, -1], ["i", 21, -1], ["j", 1114, -1], ["k", 1042, 9], ["r", 700, -1]], "params": []}},
@@ -358,7 +358,7 @@
 {"mode": "describe", "sql": "select * from u natural left join w", "describe": {"columns": [["x", 23, -1], ["y", 25, -1], ["z", 1700, -1], ["a", 23, -1], ["b", 25, -1], ["c", 23, -1]], "params": []}},
 {"mode": "describe", "sql": "select x from u where x = (select a from t where t.a = u.x)", "describe": {"columns": [["x", 23, -1]], "params": []}},
 {"mode": "describe", "sql": "select x.* from u x", "describe": {"columns": [["x", 23, -1], ["y", 25, -1], ["z", 1700, -1]], "params": []}},
-{"mode": "describe", "sql": "select u from u", "describe": {"columns": [["u", 40981, -1]], "params": []}},
+{"mode": "describe", "sql": "select u from u", "describe": {"columns": [["u", 41034, -1]], "params": []}},
 {"mode": "describe", "sql": "select * from w where (a, b) = (1, 'x')", "describe": {"columns": [["a", 23, -1], ["b", 25, -1], ["c", 23, -1]], "params": []}},
 {"mode": "describe", "sql": "select a from t where a = 1 and exists (select 1 from u where u.x = t.a and u.y = t.b)", "describe": {"columns": [["a", 23, -1]], "params": []}},
 {"mode": "describe", "sql": "select x, count(*) from u group by x having count(*) > (select count(*) from v where v.a = u.x)", "describe": {"columns": [["x", 23, -1], ["count", 20, -1]], "params": []}},
@@ -497,11 +497,11 @@
 {"mode": "describe", "sql": "select array_agg(a order by 5) from t", "describe": {"columns": [["array_agg", 1007, -1]], "params": []}},
 {"mode": "describe", "sql": "select array_agg(a order by nope) from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 29}},
 {"mode": "describe", "sql": "select array(select a, b from t)", "error": {"code": "42601", "message": "subquery must return only one column", "position": 8}},
-{"mode": "describe", "sql": "select array(select t from t)", "describe": {"columns": [["array", 40973, -1]], "params": []}},
+{"mode": "describe", "sql": "select array(select t from t)", "describe": {"columns": [["array", 41026, -1]], "params": []}},
 {"mode": "describe", "sql": "select array(select null::void)", "error": {"code": "42704", "message": "could not find array type for data type void", "position": null}},
 {"mode": "describe", "sql": "select array(select array[a] from t), array(select b::varchar(3) from t)", "describe": {"columns": [["array", 1007, -1], ["array", 1015, 7]], "params": []}},
 {"mode": "describe", "sql": "select array_agg(a order by a) over () from t", "error": {"code": "0A000", "message": "aggregate ORDER BY is not implemented for window functions", "position": 8}},
-{"mode": "describe", "sql": "select array_agg(t) from t", "describe": {"columns": [["array_agg", 40973, -1]], "params": []}},
+{"mode": "describe", "sql": "select array_agg(t) from t", "describe": {"columns": [["array_agg", 41026, -1]], "params": []}},
 {"mode": "describe", "sql": "select array_agg(distinct a order by 1) from t", "error": {"code": "42P10", "message": "in an aggregate with DISTINCT, ORDER BY expressions must appear in argument list", "position": 38}},
 {"mode": "describe", "sql": "select a, array_agg(b order by a) from t", "error": {"code": "42803", "message": "column \"t.a\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 8}},
 {"mode": "describe", "sql": "select b from t group by b order by array_agg(a order by b, a)", "describe": {"columns": [["b", 25, -1]], "params": []}},
@@ -631,5 +631,17 @@
 {"mode": "describe", "sql": "select jsonb_typeof('1'::json)", "error": {"code": "42883", "message": "function jsonb_typeof(json) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
 {"mode": "describe", "sql": "select x -> 'a' -> 0 ->> 'b' from (values ('{}'::jsonb)) v(x) where x ? 'a' group by x order by x -> 'a'", "describe": {"columns": [["?column?", 25, -1]], "params": []}},
 {"mode": "describe", "sql": "select jsonb_extract_path(path_elems => array['a'], variadic from_json => '{\"a\": 1}'::jsonb)", "error": {"code": "42883", "message": "function jsonb_extract_path(path_elems => text[], from_json => jsonb) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
-{"mode": "describe", "sql": "select data from pg_logical_slot_get_changes('s', null, null)", "describe": {"columns": [["data", 25, -1]], "params": []}}
+{"mode": "describe", "sql": "select data from pg_logical_slot_get_changes('s', null, null)", "describe": {"columns": [["data", 25, -1]], "params": []}},
+{"mode": "describe", "sql": "select '{}'::jsonb || '[]', '{}'::jsonb || '[]'::jsonb, '{}'::jsonb - 'a', '{}'::jsonb - 1, '{}'::jsonb - '{a}'::text[], '{}'::jsonb #- '{a}'", "describe": {"columns": [["?column?", 3802, -1], ["?column?", 3802, -1], ["?column?", 3802, -1], ["?column?", 3802, -1], ["?column?", 3802, -1], ["?column?", 3802, -1]], "params": []}},
+{"mode": "describe", "sql": "select '{}'::json || '{}'", "describe": {"columns": [["?column?", 25, -1]], "params": []}},
+{"mode": "describe", "sql": "select '{}'::json - 'a'", "error": {"code": "42883", "message": "operator does not exist: json - unknown", "position": 19, "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select '{}'::jsonb || 'a'::text", "describe": {"columns": [["?column?", 25, -1]], "params": []}},
+{"mode": "describe", "sql": "select '{}'::jsonb || 1", "error": {"code": "42883", "message": "operator does not exist: jsonb || integer", "position": 20, "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select jsonb_set('{}', '{a}', '1'), jsonb_set('{}', '{a}', '1', false), jsonb_insert('{}', '{a}', '1'), jsonb_insert('{}', '{a}', '1', insert_after => true)", "describe": {"columns": [["jsonb_set", 3802, -1], ["jsonb_set", 3802, -1], ["jsonb_insert", 3802, -1], ["jsonb_insert", 3802, -1]], "params": []}},
+{"mode": "describe", "sql": "select jsonb_set_lax('{}', '{a}', null), jsonb_set_lax('{}', '{a}', null, true, 'delete_key'), jsonb_set_lax('{}', '{a}', null, null_value_treatment => 'return_target')", "describe": {"columns": [["jsonb_set_lax", 3802, -1], ["jsonb_set_lax", 3802, -1], ["jsonb_set_lax", 3802, -1]], "params": []}},
+{"mode": "describe", "sql": "select jsonb_set('{}', '{a}')", "error": {"code": "42883", "message": "function jsonb_set(unknown, unknown) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select jsonb_set('{}', 'a'::text, '1')", "error": {"code": "42883", "message": "function jsonb_set(unknown, text, unknown) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select json_strip_nulls('{}'), jsonb_strip_nulls('{}'), json_object('{}'), json_object('{a}', '{b}'), jsonb_object('{a,b}'), jsonb_object('{a}', '{b}')", "describe": {"columns": [["json_strip_nulls", 114, -1], ["jsonb_strip_nulls", 3802, -1], ["json_object", 114, -1], ["json_object", 114, -1], ["jsonb_object", 3802, -1], ["jsonb_object", 3802, -1]], "params": []}},
+{"mode": "describe", "sql": "select jsonb_delete('{}', 'a'), jsonb_delete('{}', 'a', 'b'), jsonb_delete('{}', variadic array['a']), jsonb_delete('{}'::jsonb, 1), jsonb_concat('{}', '{}'), jsonb_delete_path('{}', '{a}')", "describe": {"columns": [["jsonb_delete", 3802, -1], ["jsonb_delete", 3802, -1], ["jsonb_delete", 3802, -1], ["jsonb_delete", 3802, -1], ["jsonb_concat", 3802, -1], ["jsonb_delete_path", 3802, -1]], "params": []}},
+{"mode": "describe", "sql": "select jsonb_set($1, $2, $3, $4), $5 || '{}'::jsonb, $6::jsonb - $7", "describe": {"columns": [["jsonb_set", 3802, -1], ["?column?", 3802, -1], ["?column?", 3802, -1]], "params": [3802, 1009, 3802, 16, 3802, 3802, 25]}}
 ]}
