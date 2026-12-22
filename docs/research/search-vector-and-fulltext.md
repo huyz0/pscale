@@ -152,7 +152,7 @@ own old buffer. The same workload and kind of VM, provisional, exact statistics 
   0.984 over two merges, and the test holds it to 0.95.
 - **The phrase search** read each term as one list per document; it now reads one list per term. The two
   numbers are from one machine, slower that day than the one in the table above.
-- **The seal stays at about 1.2 s.** Of it, half decodes the buffer, a quarter hashes and adds the terms again, a
+- **The seal stays at about 1.2 s** (fixed since, below). Of it, half decodes the buffer, a quarter hashes and adds the terms again, a
   quarter writes. Reusing the hash, and decoding one part while adding another, gained nothing.
 
 **Opening segments, and handing them over (2026-12-22)** `[code]`, provisional, both builds in turn on one
@@ -208,3 +208,19 @@ binaries run in turn, twice.
 - **Completing an index** of 112,000 backfilled rows under 50,000 keys changed meanwhile: 0.11 to 0.19 s. Commits wait only for
   the last few changes.
 - **Opening with half the keys** of those segments: 10 ms, against 1.5 ms with all.
+
+### Writing a segment from memory (lucene-rust PR 940)
+
+One buffer of 110,000 versions of 20 words and a key, sealed to memory on one 4-core cloud VM, provisional; a one-off
+program, old and new build run in turn.
+
+| | Before | After |
+|---|---|---|
+| Seal | 1.2 to 2.4 s | 0.31 to 0.43 s |
+| Seal with a tenth of the versions dead | 1.2 to 1.9 s | 0.36 to 0.51 s |
+| Peak memory of the program, buffer included | 196 MB | 82 MB |
+
+- The seal used to put each document together from the postings, then hash and sort its terms again. It now reads the buffer's
+  postings in term order and renumbers them when it leaves versions out.
+- Every file is the same as before, byte for byte, but for the random segment id and the checksums over it. The `.si`, which
+  holds the time, was not compared.

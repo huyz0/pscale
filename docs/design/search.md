@@ -242,11 +242,10 @@ share, with its own SIMD kernels and quantizer bounds, and few workloads order b
 types only `hnsw` has it. `CREATE INDEX` with `vector_l1_ops` is accepted with a notice and builds nothing, and
 `<+>` scans exactly. A database whose `<+>` searches scan more than 100,000 rows each reopens this.
 
-**To win back** (numbers provisional). Row 2 made two paths slower than the buffer it replaced. The first phrase search for
-terms not asked for before is fixed (20.5 ms to 11.4 on one machine; the old buffer took about 11). A seal
-of 110,000 versions is not: 0.77 s before, 1.17 s after. It decodes the buffer's postings, then hashes and buffers
-them again before writing; doing the steps in parallel or hashing less did not help. The fix to try before M10
-(NFR-L7) writes the segment's postings straight from the buffer's, already in term order.
+**Won back** (numbers provisional). Row 2 made two paths slower than the buffer it replaced, and both are now faster than it or
+level with it. The first phrase search for terms not asked for before went from 20.5 ms to 11.4 on one machine; the old
+buffer took about 11. A seal of 110,000 versions had gone from 0.77 s to 1.17; it now takes a quarter of the time it did,
+because it writes the segment's postings straight from the buffer's, which are by term already.
 
 **Limits of a merge.** It copies its sources into the new directory first, so it needs their size again on
 local disk. A vector merge holds about twice the merged segment's size in RAM. The caller bounds a merged
