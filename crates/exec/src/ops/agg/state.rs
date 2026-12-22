@@ -467,6 +467,7 @@ impl State {
             ty,
             values,
             validity: nulls.then_some(valid),
+            charge: None,
         })
     }
 }

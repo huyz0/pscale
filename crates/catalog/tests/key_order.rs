@@ -15,7 +15,7 @@ use pscale_exec::types::{Datum, SqlType, TypeKind};
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/key_order.txt");
 
-const TYPES: [(&str, TypeKind); 10] = [
+const TYPES: [(&str, TypeKind); 15] = [
     ("bool", TypeKind::Bool),
     ("int2", TypeKind::Int2),
     ("int4", TypeKind::Int4),
@@ -26,6 +26,11 @@ const TYPES: [(&str, TypeKind); 10] = [
     ("varchar", TypeKind::Varchar),
     ("date", TypeKind::Date),
     ("timestamp", TypeKind::Timestamp),
+    ("float4", TypeKind::Float4),
+    ("bpchar", TypeKind::Bpchar),
+    ("bytea", TypeKind::Bytea),
+    ("uuid", TypeKind::Uuid),
+    ("oid", TypeKind::Oid),
 ];
 
 /// SQL that gives values of the type as column `v`: edges, then random ones of every magnitude.
@@ -84,6 +89,36 @@ fn values(name: &str) -> &'static str {
              UNION SELECT '2000-01-01'::timestamp + (random() - 0.5) * interval '4000 years'
              FROM generate_series(1, 200)"
         }
+        "float4" => {
+            "SELECT unnest('{NaN,Infinity,-Infinity,0,-0,1,-1,1e-45,-1e-45,
+                             3.4028235e38,-3.4028235e38}'::float4[]) v
+             UNION ALL SELECT ((random() - 0.5) * 10 ^ ((random() - 0.5) * 70))::float4
+             FROM generate_series(1, 200)"
+        }
+        "bpchar" => {
+            "SELECT unnest(ARRAY['', 'a', 'A', 'a!', 'a b', 'é', '日本', E'a\\x01']::bpchar[]) v
+             UNION ALL SELECT unnest(ARRAY[' ', 'a  ', 'a b ', 'é ', '  a']::bpchar[])
+             UNION ALL SELECT left(md5(random()::text), (random() * 5)::int)::bpchar(4)
+             FROM generate_series(1, 200)"
+        }
+        "bytea" => {
+            "SELECT unnest('{\"\",\"\\\\x00\",\"\\\\x0000\",\"\\\\x0001\",\"\\\\x00ff\",\"\\\\x01\",
+                             \"\\\\xff\",\"\\\\xff00\",\"\\\\xffff\",\"\\\\x6100\",\"\\\\x61\",\"\\\\x6101\"}'::bytea[]) v
+             UNION SELECT decode(translate(left(md5(random()::text), 2 * (random() * 4)::int),
+                                           '23456789abcde', '000000ff11111'), 'hex')
+             FROM generate_series(1, 300)"
+        }
+        "uuid" => {
+            "SELECT unnest(ARRAY['00000000-0000-0000-0000-000000000000',
+                 'ffffffff-ffff-ffff-ffff-ffffffffffff', '7fffffff-ffff-ffff-ffff-ffffffffffff',
+                 '80000000-0000-0000-0000-000000000000']::uuid[]) v
+             UNION SELECT md5(random()::text)::uuid FROM generate_series(1, 200)"
+        }
+        "oid" => {
+            "SELECT unnest('{0,1,2147483647,2147483648,4294967295}'::oid[]) v
+             UNION SELECT (random() * 2 ^ (random() * 32))::int8::oid
+             FROM generate_series(1, 200)"
+        }
         _ => unreachable!("{name}"),
     }
 }
@@ -91,7 +126,7 @@ fn values(name: &str) -> &'static str {
 fn record(conn: &str) {
     let mut out = String::new();
     for (name, _) in TYPES {
-        let collate = if matches!(name, "text" | "varchar") {
+        let collate = if matches!(name, "text" | "varchar" | "bpchar") {
             " COLLATE \"C\""
         } else {
             ""

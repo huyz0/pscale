@@ -213,7 +213,11 @@ pub fn parse(s: &str, to: SqlType, env: &Env<'_>) -> Result<Datum> {
         }
         TypeKind::Float4 => Datum::Float4(text::parse_float4(s)?),
         TypeKind::Float8 => Datum::Float8(text::parse_float8(s)?),
-        TypeKind::Bytea => Datum::Bytea(bytes::parse_bytea(s)?),
+        TypeKind::Bytea => {
+            let mut out = Vec::new();
+            bytes::parse_bytea(s, &mut out)?;
+            Datum::Bytea(out.into())
+        }
         TypeKind::Uuid => Datum::Uuid(bytes::parse_uuid(s)?),
         TypeKind::Oid => Datum::Oid(bytes::parse_oid(s)?),
         TypeKind::Numeric => {

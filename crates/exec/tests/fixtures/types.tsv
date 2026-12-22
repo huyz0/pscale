@@ -43,6 +43,14 @@ SELECT CAST(CAST('2.3509887e-38'::text AS real) AS text)	2.3509887e-38
 SELECT CAST(CAST('9.5367431640625e-7'::text AS real) AS text)	9.536743e-07
 SELECT CAST(CAST('0x1p-149'::text AS real) AS text)	1e-45
 SELECT CAST(CAST('0x1p-150'::text AS real) AS text)	ERROR 22003 "0x1p-150" is out of range for type real
+SELECT CAST(CAST('0x1.7ffffffp-149'::text AS real) AS text)	1e-45
+SELECT CAST(CAST('0x1.8p-149'::text AS real) AS text)	3e-45
+SELECT CAST(CAST('0x1.80000000000000001p-149'::text AS real) AS text)	3e-45
+SELECT CAST(CAST('0x1.0000010000000001p0'::text AS real) AS text)	1.0000001
+SELECT CAST(CAST('0x1.000001p0'::text AS real) AS text)	1
+SELECT CAST(CAST('0x1.000003p0'::text AS real) AS text)	1.0000002
+SELECT CAST(CAST('0x0.fffffffp-126'::text AS real) AS text)	1.1754944e-38
+SELECT CAST(CAST('0x0p5000'::text AS real) AS text)	0
 SELECT CAST(CAST('0x1.8p-150'::text AS real) AS text)	1e-45
 SELECT CAST(CAST('0x1p128'::text AS real) AS text)	ERROR 22003 "0x1p128" is out of range for type real
 SELECT CAST(CAST('0x1.fffffep127'::text AS real) AS text)	3.4028235e+38

@@ -310,6 +310,35 @@ columns float4:700:4:-1:0 float8:701:8:-1:0 float4:700:4:-1:0 float8:701:8:-1:0
 row 1e+03 | 1e+03 | 0 | NaN
 done SELECT 1
 ready I
+> set extra_float_digits = 0
+done SET
+ready I
+> select (0.1::float8 + 0.2::float8)::text from v group by (0.1::float8 + 0.2::float8)::text
+columns text:25:-1:-1:0
+row 0.3
+done SELECT 1
+ready I
+> select (0.1::real + 0.2::real)::text from v order by (0.1::real + 0.2::real)::text
+columns text:25:-1:-1:0
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+done SELECT 17
+ready I
 > set extra_float_digits = 3
 done SET
 ready I

@@ -240,15 +240,18 @@ impl Join {
         if let Err(e) = computed(Sel::Some(&self.rows)) {
             let (rows, e) = first_failure(Sel::Some(&self.rows), e, computed);
             self.rows = rows;
-            self.held = Some(e);
+            self.held = Some(e.into_error());
         }
         self.pkeys.clear();
         for e in &self.left_keys {
             self.pkeys.push(match e {
                 Expr::Column(i) => KeyCol::Probe(*i),
                 _ => KeyCol::Owned(
-                    eval(e, &self.probe, Sel::Some(&self.rows), &cx.env)?
-                        .into_column(self.probe.len)?,
+                    eval(e, &self.probe, Sel::Some(&self.rows), &cx.env)?.into_column(
+                        self.probe.len,
+                        Sel::Some(&self.rows),
+                        &cx.env,
+                    )?,
                 ),
             });
         }
@@ -401,7 +404,7 @@ fn key_columns(
     cx: &Context<'_>,
 ) -> Result<Vec<Column>> {
     keys.iter()
-        .map(|e| eval(e, batch, sel, &cx.env)?.into_column(batch.len))
+        .map(|e| eval(e, batch, sel, &cx.env)?.into_column(batch.len, sel, &cx.env))
         .collect()
 }
 

@@ -79,6 +79,7 @@ fn owned(ty: SqlType, values: Values, validity: Option<Bitmap>) -> Val<'static> 
         ty: SqlType::of(ty.kind),
         values,
         validity,
+        charge: None,
     }))
 }
 
@@ -127,7 +128,7 @@ macro_rules! side {
 fn as_col(v: Val<'_>, n: usize) -> Result<Cow<'_, Column>> {
     Ok(match v {
         Val::Col(c) => c,
-        Val::Const(d, ty) => Cow::Owned(broadcast(&d, ty, n)?),
+        Val::Const(d, ty) => Cow::Owned(broadcast(&d, ty, n, Sel::All(n), None)?),
     })
 }
 
@@ -390,6 +391,7 @@ pub(super) fn neg(c: &Column, n: usize, sel: Sel<'_>) -> Result<Option<Val<'stat
         ty: c.ty,
         values,
         validity: c.validity.clone(),
+        charge: None,
     }))))
 }
 
@@ -431,5 +433,6 @@ pub(super) fn widen(c: &Column, to: SqlType, n: usize) -> Option<Val<'static>> {
         ty: to,
         values,
         validity: c.validity.clone(),
+        charge: None,
     })))
 }

@@ -39,7 +39,10 @@ fn ours(
         Ok(v) => {
             let col = match v {
                 Val::Col(c) => c.into_owned(),
-                Val::Const(d, ty) => pscale_exec::eval::broadcast(&d, ty, batch.len).unwrap(),
+                Val::Const(d, ty) => {
+                    pscale_exec::eval::broadcast(&d, ty, batch.len, Sel::All(batch.len), None)
+                        .unwrap()
+                }
             };
             let rows = (0..batch.len)
                 .map(|i| {

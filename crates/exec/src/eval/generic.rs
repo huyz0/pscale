@@ -5,7 +5,8 @@
 use std::borrow::Cow;
 
 use super::Val;
-use crate::batch::{Batch, Column, Sel};
+use super::room::Room;
+use crate::batch::{Batch, Column, Sel, Values};
 use crate::error::Result;
 use crate::expr::Expr;
 use crate::scalar::eval::{Env, eval_row};
@@ -28,6 +29,7 @@ pub(super) fn per_row<'b>(
         }
     });
     let mut row: Vec<Datum> = vec![Datum::Null; batch.columns.len()];
+    let mut room = Room::new(env.budget);
     let mut next = 0usize;
     let mut res = Ok(());
     sel.for_each(|i| {
@@ -43,7 +45,12 @@ pub(super) fn per_row<'b>(
                 row[k] = c.datum(i);
             }
         }
-        res = eval_row(e, &row, env).and_then(|v| out.push(&v));
+        res = eval_row(e, &row, env).and_then(|v| {
+            if let (Values::Bytes { data, .. }, Some(b)) = (&out.values, v.bytes()) {
+                room.fit(data.len() + b.len())?;
+            }
+            out.push(&v)
+        });
         next = i + 1;
     });
     res?;
@@ -51,5 +58,6 @@ pub(super) fn per_row<'b>(
         out.push(&Datum::Null)?;
         next += 1;
     }
+    out.charge = room.charge();
     Ok(Val::Col(Cow::Owned(out)))
 }

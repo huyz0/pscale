@@ -237,7 +237,7 @@ type Compared = (usize, BTreeMap<&'static str, usize>, Vec<String>);
 /// input that raises, and its code.
 enum Inputs<'a> {
     Live(&'a str),
-    Recorded(&'a BTreeSet<(usize, String)>),
+    Recorded(&'a BTreeSet<(usize, String, usize)>),
 }
 
 /// `inputs` lets a difference be checked against the plan's join inputs.
@@ -287,11 +287,14 @@ fn compare(seeds: std::ops::Range<u64>, answers: &[String], inputs: &Inputs<'_>)
             // first and filters whole batches. Either is a valid evaluation
             // order.
             if let (Some(c), None) | (None, Some(c)) = (code(&got), code(want))
-                && match inputs {
-                    Inputs::Live(conn) => theirs_raise(conn, &c, p, &setup(&case(seed))),
-                    Inputs::Recorded(set) => set.contains(&(at - 1, c.clone())),
-                }
                 && ours_raise(&c, p, &src)
+                    .into_iter()
+                    .any(|input| match inputs {
+                        Inputs::Live(conn) => {
+                            theirs_raise(conn, &c, p, &setup(&case(seed))).contains(&input)
+                        }
+                        Inputs::Recorded(set) => set.contains(&(at - 1, c.clone(), input)),
+                    })
             {
                 *explained
                     .entry("join input read to another depth")
@@ -311,27 +314,35 @@ fn raises(answer: &str, code: &str) -> bool {
     answer.ends_with(&format!("\tERROR {code}"))
 }
 
-/// Whether a join input of `p`, read whole, raises `code` on the executor.
-fn ours_raise(code: &str, p: &PhysicalPlan, src: &MemSource) -> bool {
-    join_inputs(p)
-        .iter()
-        .any(|j| raises(&plans::ours(j, false, src).0, code))
+/// Which join inputs of `p`, read whole, raise `code` on the executor.
+fn ours_raise(code: &str, p: &PhysicalPlan, src: &MemSource) -> Vec<usize> {
+    let inputs = join_inputs(p).into_iter().enumerate();
+    inputs
+        .filter(|(_, j)| raises(&plans::ours(j, false, src).0, code))
+        .map(|(i, _)| i)
+        .collect()
 }
 
 /// The same on Postgres; `setup` makes the plan's tables there.
-fn theirs_raise(conn: &str, code: &str, p: &PhysicalPlan, setup: &str) -> bool {
+fn theirs_raise(conn: &str, code: &str, p: &PhysicalPlan, setup: &str) -> Vec<usize> {
     let named: Vec<(String, &PhysicalPlan, bool)> = join_inputs(p)
         .iter()
         .enumerate()
         .map(|(i, j)| (format!("j{i}"), *j, false))
         .collect();
     let theirs = plans::theirs(conn, setup, &named);
-    theirs.values().any(|a| raises(a, code))
+    (0..named.len())
+        .filter(|i| {
+            theirs
+                .get(&format!("j{i}"))
+                .is_some_and(|a| raises(a, code))
+        })
+        .collect()
 }
 
 /// The recorded plans that the executor answers with an error and
 /// Postgres does not, where Postgres raises it for a join input.
-fn raising_inputs(conn: &str, answers: &[String]) -> Vec<(usize, String)> {
+fn raising_inputs(conn: &str, answers: &[String]) -> Vec<(usize, String, usize)> {
     let mut out = Vec::new();
     for seed in 0..RECORDED {
         let c = case(seed);
@@ -343,9 +354,9 @@ fn raising_inputs(conn: &str, answers: &[String]) -> Vec<(usize, String)> {
             let got = plans::ours(p, *ordered, &src).0;
             if let Some((_, code)) = got.split_once("\tERROR ")
                 && !answers[at].contains("\tERROR ")
-                && theirs_raise(conn, code, p, &setup(&c))
             {
-                out.push((at, code.to_string()));
+                let inputs = theirs_raise(conn, code, p, &setup(&c));
+                out.extend(inputs.into_iter().map(|i| (at, code.to_string(), i)));
             }
         }
     }
@@ -407,14 +418,14 @@ fn plans_match_recorded_postgres() {
     if std::env::var("PSCALE_RECORD").is_ok_and(|v| v == "1") {
         let conn = pg::conninfo().expect("PSCALE_PG17 names a Postgres 17");
         let mut file = String::from(
-            "# Recorded from Postgres 17 by crates/exec/tests/plan_fuzz.rs (PSCALE_RECORD=1):\n# plan<TAB>digest of its SQL<TAB>answer (see tests/common/plans.rs).\n# !plan<TAB>code: a join input of that plan, read whole, raises the code.\n",
+            "# Recorded from Postgres 17 by crates/exec/tests/plan_fuzz.rs (PSCALE_RECORD=1):\n# plan<TAB>digest of its SQL<TAB>answer (see tests/common/plans.rs).\n# !plan<TAB>code<TAB>input: that join input of the plan, read whole, raises the code.\n",
         );
         let answers = theirs(&conn, 0..RECORDED);
         for (i, (d, a)) in digests(0..RECORDED).iter().zip(&answers).enumerate() {
             file.push_str(&format!("{i}\t{d}\t{}\n", esc(a)));
         }
-        for (at, code) in raising_inputs(&conn, &answers) {
-            file.push_str(&format!("!{at}\t{code}\n"));
+        for (at, code, input) in raising_inputs(&conn, &answers) {
+            file.push_str(&format!("!{at}\t{code}\t{input}\n"));
         }
         std::fs::write(FIXTURE, file).expect("fixture written");
     }
@@ -441,8 +452,11 @@ fn plans_match_recorded_postgres() {
     );
     let raising = file
         .lines()
-        .filter_map(|l| l.strip_prefix('!')?.split_once('\t'))
-        .filter_map(|(at, code)| Some((at.parse().ok()?, code.to_string())))
+        .filter_map(|l| {
+            let mut fields = l.strip_prefix('!')?.split('\t');
+            let (at, code, input) = (fields.next()?, fields.next()?, fields.next()?);
+            Some((at.parse().ok()?, code.to_string(), input.parse().ok()?))
+        })
         .collect();
     let (cases, explained, diffs) = compare(0..RECORDED, &answers, &Inputs::Recorded(&raising));
     assert!(

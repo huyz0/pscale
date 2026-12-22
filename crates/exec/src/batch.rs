@@ -6,7 +6,10 @@
 //! `boolean` is one byte per value, 0 or 1. A batch adds a selection: the
 //! physical rows that are live, ascending; without one, every row is.
 
+use std::sync::Arc;
+
 use crate::error::{ExecError, Result, SqlState};
+use crate::memory::Reservation;
 use crate::types::{Datum, Numeric, SqlType, TypeKind, bpchar_trim};
 
 pub use crate::bitmap::Bitmap;
@@ -124,6 +127,28 @@ impl Values {
     }
 }
 
+/// The part of a query's memory budget that a large computed column holds
+/// for as long as one of its copies lives. It takes no part in equality.
+#[derive(Clone, Debug)]
+pub struct Charge {
+    _held: Arc<Reservation>,
+}
+
+impl Charge {
+    /// A column's hold on `held`.
+    pub(crate) fn new(held: Reservation) -> Charge {
+        Charge {
+            _held: Arc::new(held),
+        }
+    }
+}
+
+impl PartialEq for Charge {
+    fn eq(&self, _: &Charge) -> bool {
+        true
+    }
+}
+
 /// A typed column.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Column {
@@ -133,6 +158,8 @@ pub struct Column {
     pub values: Values,
     /// Which rows are valid, or `None` when all are.
     pub validity: Option<Bitmap>,
+    /// What it holds of the query's budget, if it is large and computed.
+    pub charge: Option<Charge>,
 }
 
 impl Column {
@@ -142,6 +169,7 @@ impl Column {
             ty,
             values: Values::with_capacity(ty, cap)?,
             validity: None,
+            charge: None,
         })
     }
 
@@ -402,6 +430,7 @@ impl Column {
             ty: self.ty,
             values,
             validity,
+            charge: None,
         }
     }
 }

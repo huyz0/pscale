@@ -47,6 +47,16 @@ pub enum Datum {
 }
 
 impl Datum {
+    /// A string's or a `bytea`'s bytes.
+    #[inline]
+    pub fn bytes(&self) -> Option<&[u8]> {
+        match self {
+            Datum::Text(s) | Datum::Bpchar(s) => Some(s.as_bytes()),
+            Datum::Bytea(b) => Some(b),
+            _ => None,
+        }
+    }
+
     /// Whether this is null.
     pub fn is_null(&self) -> bool {
         matches!(self, Datum::Null)

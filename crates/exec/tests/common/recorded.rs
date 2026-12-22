@@ -74,7 +74,9 @@ fn columns(e: &Expr, cols: &mut Vec<Column>) -> Expr {
     let mut sub = |x: &Expr| Box::new(columns(x, cols));
     match e {
         Expr::Literal { value, ty } => {
-            cols.push(broadcast(value, *ty, 3).expect("a literal fits its type"));
+            cols.push(
+                broadcast(value, *ty, 3, Sel::All(3), None).expect("a literal fits its type"),
+            );
             Expr::Column(cols.len() - 1)
         }
         Expr::Unary { op, arg } => Expr::Unary {

@@ -158,7 +158,9 @@ impl HashAggregate {
                     None => None,
                     Some(e) => Some(match eval(e, &b, at, &cx.env)? {
                         Val::Col(c) => c,
-                        Val::Const(d, ty) => Cow::Owned(broadcast(&d, ty, b.len)?),
+                        Val::Const(d, ty) => {
+                            Cow::Owned(broadcast(&d, ty, b.len, at, cx.env.budget)?)
+                        }
                     }),
                 };
                 let strings = arg.as_deref().map_or(0, |c| match &c.values {
@@ -207,7 +209,7 @@ impl HashAggregate {
             .map(|e| {
                 Ok(match eval(e, b, sel, &cx.env)? {
                     Val::Col(c) => c,
-                    Val::Const(d, ty) => Cow::Owned(broadcast(&d, ty, b.len)?),
+                    Val::Const(d, ty) => Cow::Owned(broadcast(&d, ty, b.len, sel, cx.env.budget)?),
                 })
             })
             .collect::<Result<Vec<_>>>()?;

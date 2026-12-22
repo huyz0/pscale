@@ -9,18 +9,22 @@
 //! where they count.
 
 mod arith;
+mod bpchar;
 mod cmp;
 mod generic;
 mod io;
 mod logic;
+mod room;
 mod select;
 mod text;
 
 use std::borrow::Cow;
 
-use crate::batch::{Batch, Bitmap, Column, Sel, Values};
+use self::room::Room;
+use crate::batch::{Batch, Bitmap, Column, Sel, Values, offset};
 use crate::error::Result;
 use crate::expr::{BinaryOp, Expr, UnaryOp};
+use crate::memory::MemoryBudget;
 use crate::scalar::eval::{Env, param};
 use crate::scalar::ops;
 use crate::types::{Datum, SqlType, TypeKind};
@@ -36,24 +40,41 @@ pub enum Val<'b> {
 }
 
 impl Val<'_> {
-    /// The value as a full column of `n` rows.
-    pub fn into_column(self, n: usize) -> Result<Column> {
+    /// The value as a column of `n` rows, of which `sel` are read.
+    pub fn into_column(self, n: usize, sel: Sel<'_>, env: &Env<'_>) -> Result<Column> {
         match self {
             Val::Col(c) => Ok(c.into_owned()),
-            Val::Const(d, ty) => broadcast(&d, ty, n),
+            Val::Const(d, ty) => broadcast(&d, ty, n, sel, env.budget),
         }
     }
 }
 
-/// A column of `n` copies of `d`.
-pub fn broadcast(d: &Datum, ty: SqlType, n: usize) -> Result<Column> {
-    let mut c = Column::with_capacity(ty, n)?;
-    if d.is_null() {
-        for _ in 0..n {
-            c.push(&Datum::Null)?;
-        }
+/// A column of `n` rows with `d` in each row of `sel`, counted against
+/// `budget` if it is large.
+pub fn broadcast(
+    d: &Datum,
+    ty: SqlType,
+    n: usize,
+    sel: Sel<'_>,
+    budget: Option<&MemoryBudget>,
+) -> Result<Column> {
+    if let Some(b) = d.bytes() {
+        let total = b.len().saturating_mul(sel.len());
+        let mut room = Room::new(budget);
+        room.fit(total)?;
+        let mut offsets = vec![0u32; n + 1];
+        offset(total)?;
+        sel.for_each(|i| offsets[i + 1] = b.len() as u32);
+        add_up(&mut offsets);
+        let mut c = Column::with_capacity(ty, 0)?;
+        c.values = Values::Bytes {
+            offsets,
+            data: b.repeat(sel.len()),
+        };
+        c.charge = room.charge();
         return Ok(c);
     }
+    let mut c = Column::with_capacity(ty, n)?;
     match (&mut c.values, d) {
         (Values::Bool(v), Datum::Bool(b)) => v.resize(n, u8::from(*b)),
         (Values::I16(v), Datum::Int2(x)) => v.resize(n, *x),
@@ -70,6 +91,16 @@ pub fn broadcast(d: &Datum, ty: SqlType, n: usize) -> Result<Column> {
         }
     }
     Ok(c)
+}
+
+/// Turns lengths of byte values, each behind its row's start, into the
+/// offsets they add up to; the sum fits one.
+fn add_up(offsets: &mut [u32]) {
+    let mut end = 0;
+    for o in offsets {
+        end += *o;
+        *o = end;
+    }
 }
 
 /// Evaluates `e` over the rows `sel` of `batch`.
@@ -132,6 +163,33 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
                 Val::Const(..) => generic::per_row(e, ty()?, batch, sel, env)?,
             }
         }
+        Expr::Cast { arg, to } | Expr::AssignCast { arg, to }
+            if to.kind == TypeKind::Bpchar && arg_kind(arg, batch)?.is_string() =>
+        {
+            let assign = matches!(e, Expr::AssignCast { .. });
+            match eval(arg, batch, sel, env)? {
+                Val::Col(c) => {
+                    match bpchar::to_bpchar(&c, *to, assign, batch.len, sel, env.budget)? {
+                        Some(v) => v,
+                        None => generic::per_row(e, ty()?, batch, sel, env)?,
+                    }
+                }
+                Val::Const(..) => generic::per_row(e, ty()?, batch, sel, env)?,
+            }
+        }
+        Expr::Cast { arg, to } | Expr::AssignCast { arg, to }
+            if matches!(to.kind, TypeKind::Text | TypeKind::Varchar)
+                && !to.has_length()
+                && arg_kind(arg, batch)? == TypeKind::Bpchar =>
+        {
+            match eval(arg, batch, sel, env)? {
+                Val::Col(c) => match bpchar::from_bpchar(&c, *to, batch.len)? {
+                    Some(v) => v,
+                    None => generic::per_row(e, ty()?, batch, sel, env)?,
+                },
+                Val::Const(..) => generic::per_row(e, ty()?, batch, sel, env)?,
+            }
+        }
         Expr::Cast { arg, to } if io::reads(to.kind) && arg_kind(arg, batch)?.is_string() => {
             match eval(arg, batch, sel, env)? {
                 Val::Col(c) => match io::from_text(&c, *to, batch.len, sel, env)? {
@@ -141,7 +199,7 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
                 Val::Const(..) => generic::per_row(e, ty()?, batch, sel, env)?,
             }
         }
-        Expr::Cast { arg, to } if *to == SqlType::TEXT && io::writes(arg_kind(arg, batch)?) => {
+        Expr::Cast { arg, to } if *to == SqlType::TEXT && io::reads(arg_kind(arg, batch)?) => {
             match eval(arg, batch, sel, env)? {
                 Val::Col(c) => match io::to_text(&c, *to, batch.len, env)? {
                     Some(v) => v,
@@ -317,6 +375,8 @@ pub(crate) fn is_distinct_op(op: BinaryOp) -> bool {
     matches!(op, BinaryOp::IsDistinctFrom | BinaryOp::IsNotDistinctFrom)
 }
 
+#[cfg(test)]
+mod bpchar_tests;
 #[cfg(test)]
 mod kernel_tests;
 #[cfg(test)]

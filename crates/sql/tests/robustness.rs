@@ -18,6 +18,7 @@ const ENV: Env<'static> = Env {
     init: Init::Values(&[]),
     style: pscale_exec::scalar::Style::DEFAULT,
     now: None,
+    budget: None,
 };
 
 /// Mutants per corpus statement; over the describe and error corpora this is ≥ 100,000.

@@ -70,6 +70,7 @@ pub fn run(q: &Query, tables: &mut Tables, params: &[Datum]) -> Result<Vec<Vec<D
             init: Init::Lazy(&lazy),
             style: Default::default(),
             now: None,
+            budget: None,
         };
         Eval { env, tables }.node(&q.root)
     })();
@@ -94,6 +95,7 @@ impl RefLazy<'_> {
             init: Init::Lazy(self),
             style: Default::default(),
             now: None,
+            budget: None,
         };
         match &self.init[index] {
             InitValue::Expr(e) => eval_row(e, &[], &env).map_err(Failure::from),

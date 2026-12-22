@@ -28,6 +28,7 @@ fn env() -> Env<'static> {
         init: pscale_exec::scalar::eval::Init::Values(&[]),
         style: DateStyle::default().into(),
         now: None,
+        budget: None,
     }
 }
 

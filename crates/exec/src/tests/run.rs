@@ -316,3 +316,82 @@ fn a_ready_plan_runs_again_and_again() {
         assert_eq!(e.unwrap().state.code(), "42804");
     }
 }
+
+/// Values that do not fit in the query's memory a batch at a time come in
+/// pieces: every row, in order, and an error where Postgres raises it.
+#[test]
+fn a_batch_too_large_for_the_budget_is_split() {
+    let n = 1_000i64;
+    let input = PhysicalPlan::Values {
+        schema: vec![Field::new("x", SqlType::INT8, true)],
+        rows: (0..n).map(|i| vec![int8(i)]).collect(),
+    };
+    let wide = |width| {
+        Expr::col(0)
+            .cast(SqlType::TEXT)
+            .cast(SqlType::bpchar(width))
+    };
+    let project = |e: Expr| PhysicalPlan::Project {
+        input: Box::new(input.clone()),
+        exprs: vec![(Expr::col(0), "x".into()), (e, "w".into())],
+    };
+    let run = |root, budget: &MemoryBudget| {
+        let settings = Settings {
+            params: Arc::new([]),
+            style: Default::default(),
+            now: None,
+            budget: budget.clone(),
+            interrupt: None,
+        };
+        let q = Arc::new(Ready::new(Query { init: vec![], root }));
+        let mut r = Run::new(q, settings, Arc::new(MemSource::new())).unwrap();
+        let (mut b, mut seen) = (Batch::empty(), Vec::new());
+        loop {
+            match r.next(&mut b) {
+                Ok(true) => seen.extend((0..b.rows()).map(|i| b.row(i))),
+                Ok(false) => return (seen, None),
+                Err(e) => return (seen, Some(e.state.code().to_string())),
+            }
+        }
+    };
+    let budget = MemoryBudget::new(4 << 20);
+    let check = |rows: Vec<Vec<Datum>>, n: i64| {
+        assert_eq!(rows.len() as i64, n);
+        for (i, row) in rows.iter().enumerate() {
+            assert_eq!(row[0], Datum::Int8(i as i64));
+            assert_eq!(row[1], Datum::Bpchar(format!("{i:<20000}").into()));
+        }
+    };
+    let (rows, e) = run(project(wide(20_000)), &budget);
+    assert_eq!(e, None);
+    check(rows, n);
+    assert_eq!(budget.used(), 0);
+
+    // Row 700 divides by zero; the rows before it come first.
+    let zero = Expr::col(0).binary(BinaryOp::Sub, Expr::lit(Datum::Int8(700)));
+    let one = Expr::lit(Datum::Int8(1)).binary(BinaryOp::Div, zero);
+    let raises = Expr::Case {
+        operand: None,
+        whens: vec![(
+            one.binary(BinaryOp::Gt, Expr::lit(Datum::Int8(5))),
+            Expr::null(SqlType::bpchar(20_000)),
+        )],
+        otherwise: Some(Box::new(wide(20_000))),
+    };
+    let (rows, e) = run(project(raises), &budget);
+    assert_eq!(e.as_deref(), Some("22012"));
+    check(rows, 700);
+
+    // One value larger than the budget never fits.
+    let (rows, e) = run(project(wide(5 << 20)), &budget);
+    assert_eq!((rows.len(), e.as_deref()), (0, Some("53200")));
+
+    let filter = |width| PhysicalPlan::Filter {
+        input: Box::new(input.clone()),
+        predicate: wide(width).binary(BinaryOp::Eq, Expr::lit(Datum::Bpchar("999".into()))),
+    };
+    let (rows, e) = run(filter(20_000), &budget);
+    assert_eq!((rows, e), (vec![vec![Datum::Int8(999)]], None));
+    let (rows, e) = run(filter(5 << 20), &budget);
+    assert_eq!((rows.len(), e.as_deref()), (0, Some("53200")));
+}

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::prefix::first_failure;
+use super::prefix::{Stop, first_failure};
 use super::{BoxedOp, Context, OUT_ROWS, Operator};
 use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, Result};
@@ -27,7 +27,8 @@ pub(super) fn reset(c: &mut Column) {
 
 /// Fills `out` with the rows of `sel` where `f` is true. When a row fails,
 /// `out` gets the rows before it and its error goes to `pending`, raised
-/// only if more rows are asked for.
+/// only if more rows are asked for. Rows whose values do not fit in the
+/// query's memory together are tested in pieces.
 pub(super) fn filter_or_defer(
     f: &Expr,
     batch: &Batch,
@@ -38,9 +39,21 @@ pub(super) fn filter_or_defer(
 ) -> Result<()> {
     if let Err(e) = qual(f, batch, sel, env, out) {
         let mut scratch = Vec::new();
-        let (rows, e) = first_failure(sel, e, |s| qual(f, batch, s, env, &mut scratch));
+        let (rows, stop) = first_failure(sel, e, |s| qual(f, batch, s, env, &mut scratch));
         qual(f, batch, Sel::Some(&rows), env, out)?;
-        *pending = Some(e);
+        match stop {
+            Stop::Row(e) => *pending = Some(e),
+            Stop::Memory(_) => {
+                let mut rest = Vec::with_capacity(sel.len());
+                sel.for_each(|i| rest.push(i as u32));
+                for piece in rest[rows.len()..].chunks(rows.len().max(1)) {
+                    if pending.is_none() {
+                        filter_or_defer(f, batch, Sel::Some(piece), env, &mut scratch, pending)?;
+                        out.extend_from_slice(&scratch);
+                    }
+                }
+            }
+        }
     }
     Ok(())
 }
@@ -214,6 +227,10 @@ pub struct Project {
     computed: Vec<Option<Column>>,
     /// An error held back until more rows are asked for.
     pending: Option<ExecError>,
+    /// Rows of `batch` still to compute, `piece` at a time, where they did
+    /// not fit in the query's memory together.
+    rest: Vec<u32>,
+    piece: usize,
 }
 
 impl Project {
@@ -239,6 +256,8 @@ impl Project {
             picks,
             shared,
             pending: None,
+            rest: Vec::new(),
+            piece: 0,
         }
     }
 }
@@ -252,7 +271,17 @@ impl Operator for Project {
         if let Some(e) = self.pending.take() {
             return Err(e);
         }
-        if !self.input.next(cx, &mut self.batch)? {
+        // The batch handed out before is not read again: what it holds is
+        // free for this one.
+        for c in &mut out.columns {
+            if c.charge.is_some() {
+                *c = Column::with_capacity(c.ty, 0)?;
+            }
+        }
+        if !self.rest.is_empty() {
+            let rest = self.rest.split_off(self.piece.min(self.rest.len()));
+            self.batch.sel = Some(std::mem::replace(&mut self.rest, rest));
+        } else if !self.input.next(cx, &mut self.batch)? {
             return Ok(false);
         }
         let n = self.batch.len;
@@ -261,20 +290,38 @@ impl Operator for Project {
         let (exprs, batch, env) = (&self.exprs, &self.batch, &cx.env);
         if let Err(e) = compute(exprs, batch, batch.live(), env, &mut self.computed) {
             let mut scratch = Vec::new();
-            let (rows, e) = first_failure(batch.live(), e, |s| {
+            let (mut rows, stop) = first_failure(batch.live(), e, |s| {
                 compute(exprs, batch, s, env, &mut scratch)
             });
+            scratch.clear();
+            match stop {
+                Stop::Row(e) => {
+                    self.pending = Some(e);
+                    self.rest.clear();
+                }
+                Stop::Memory(_) => {
+                    // Half of what fits, so that the operators above have
+                    // room too.
+                    self.piece = rows.len().div_ceil(2).max(1);
+                    let mut rest = Vec::with_capacity(batch.rows());
+                    batch.live().for_each(|i| rest.push(i as u32));
+                    rows = rest.drain(..self.piece.min(batch.rows())).collect();
+                    rest.append(&mut self.rest);
+                    self.rest = rest;
+                }
+            }
             compute(exprs, batch, Sel::Some(&rows), env, &mut self.computed)?;
             self.batch.sel = Some(rows);
-            self.pending = Some(e);
         }
+        // The input columns are read again for the rows that are left.
+        let last = self.rest.is_empty();
         out.columns.truncate(self.exprs.len());
         for k in 0..self.exprs.len() {
             match self.computed[k].take() {
                 Some(c) => set(out, k, c),
                 None => {
                     let i = self.picks[k];
-                    if self.shared[k] {
+                    if self.shared[k] || !last {
                         let c = self.batch.columns[i].clone();
                         set(out, k, c);
                     } else if k < out.columns.len()
@@ -308,7 +355,7 @@ fn compute(
             Expr::Column(_) => None,
             _ => Some(match eval(e, batch, sel, env)? {
                 Val::Col(c) => c.into_owned(),
-                Val::Const(d, ty) => crate::eval::broadcast(&d, ty, batch.len)?,
+                Val::Const(d, ty) => crate::eval::broadcast(&d, ty, batch.len, sel, env.budget)?,
             }),
         });
     }

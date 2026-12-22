@@ -10,8 +10,8 @@
 //! alike in four bytes; `oid` and `uuid` their big-endian bytes;
 //! `numeric` a class byte, then a decimal exponent and base-100 digits up to a zero byte, so
 //! `1.0` and `1.00` are one key; strings their bytes up to a zero byte, which Postgres refuses
-//! inside one, `char(n)` without its padding; `bytea` its bytes up to a zero byte that no `0xFF`
-//! follows, a zero inside written `0x00 0xFF`. A key therefore decodes to a value *equal* to the
+//! inside one, `char(n)` without its padding; `bytea` its bytes, a zero inside written `0x00
+//! 0xFF`, up to `0x00 0x01`. A key therefore decodes to a value *equal* to the
 //! one encoded: the row holds the exact one.
 
 use std::ops::Bound;
@@ -55,8 +55,8 @@ pub fn push(out: &mut Vec<u8>, value: &Datum) -> Result<()> {
     let len = match value {
         Datum::Text(s) => s.len(),
         Datum::Bpchar(s) => unpadded(s).len(),
-        // A zero byte inside takes two.
-        Datum::Bytea(b) => b.len() + b.iter().filter(|x| **x == 0).count(),
+        // A zero byte takes two, and so does the end.
+        Datum::Bytea(b) => 1 + b.len() + b.iter().filter(|x| **x == 0).count(),
         _ => 0,
     };
     let size = out.len() + 1 + len;
@@ -119,9 +119,8 @@ fn append(out: &mut Vec<u8>, value: &Datum) -> Result<()> {
     Ok(())
 }
 
-/// Bytes up to a zero byte that no `0xFF` follows, a zero byte inside written as `0x00 0xFF`:
-/// the column's end sorts below every byte, a marker (at most [`NULL`]) or [`AFTER`]'s place in
-/// a bound following it.
+/// Bytes up to `0x00 0x01`, a zero byte inside written as `0x00 0xFF`: the end sorts below every
+/// byte, and no value's encoding begins with another's.
 fn push_bytea(out: &mut Vec<u8>, b: &[u8]) {
     for &x in &b[..b.len().min(MAX)] {
         out.push(x);
@@ -129,7 +128,7 @@ fn push_bytea(out: &mut Vec<u8>, b: &[u8]) {
             out.push(0xFF);
         }
     }
-    out.push(0);
+    out.extend([0, 1]);
 }
 
 fn float4_bits(v: f32) -> u32 {
@@ -315,12 +314,13 @@ fn take_bytea(mut bytes: &[u8]) -> Result<(Datum, &[u8])> {
     loop {
         let (part, rest) = split_at_byte(bytes, 0)?;
         out.extend_from_slice(part);
-        match rest.strip_prefix(&[0xFF]) {
-            Some(more) => {
+        match rest {
+            [0xFF, more @ ..] => {
                 out.push(0);
                 bytes = more;
             }
-            None => return Ok((Datum::Bytea(out.into()), rest)),
+            [1, rest @ ..] => return Ok((Datum::Bytea(out.into()), rest)),
+            _ => return Err(corrupt()),
         }
     }
 }

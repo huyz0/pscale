@@ -154,7 +154,7 @@ fn comparisons_of_every_kind_equal_the_scalar_ones() {
                 for s in [Sel::All(n), Sel::Some(&sel)] {
                     let got = eval(e, &batch, s, &Env::default())
                         .unwrap()
-                        .into_column(n)
+                        .into_column(n, Sel::All(n), &Env::default())
                         .unwrap();
                     s.for_each(|i| {
                         let want = eval_row(e, &batch.row(i), &Env::default()).unwrap();
@@ -310,6 +310,7 @@ fn text_casts_equal_the_row_evaluator() {
                 "a0ee-bc99-9c0b-4ef8-bb6d-6bb9-bd38-0a11",
             ],
         ),
+        (SqlType::BYTEA, ["\\x0g", "\\x00 fF", "a\\\\b\\101é"]),
         (SqlType::DATE, ["2024-02-30", "2024-02-29", "infinity"]),
         (
             SqlType::timestamp(2),

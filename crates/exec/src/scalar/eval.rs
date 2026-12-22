@@ -6,6 +6,7 @@ pub use super::init::{Init, LazyValues};
 use super::ops;
 use crate::error::{ExecError, Result, SqlState};
 use crate::expr::{BinaryOp, Expr, UnaryOp};
+use crate::memory::MemoryBudget;
 use crate::types::Datum;
 
 /// What an expression reads besides its row: `$n` parameters and init values.
@@ -21,6 +22,8 @@ pub struct Env<'a> {
     /// for `now`, `today`, `yesterday` and `tomorrow` in input; `None`
     /// refuses them with `0A000`.
     pub now: Option<i64>,
+    /// What large results are counted against; `None` counts nothing.
+    pub budget: Option<&'a MemoryBudget>,
 }
 
 /// Evaluates `e` over one row.

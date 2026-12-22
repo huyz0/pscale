@@ -104,6 +104,8 @@ fn a_query_past_its_memory_fails_alone() {
         "select x.a, y.a from t x, t y order by x.a + y.a",
         "select x.a * 1000 + y.a, count(*) from t x, t y group by 1",
         "select count(distinct x.a * 1000 + y.a) from t x, t y",
+        "select a::text::char(3000000) from t",
+        "select count(*) from t where a::text::char(3000000) = 'x'",
     ] {
         let end = c.query(sql);
         assert!(
@@ -112,6 +114,9 @@ fn a_query_past_its_memory_fails_alone() {
         );
         assert_eq!(c.query("select count(*) from t")[1], "row 1000");
     }
+    // A batch too large goes in pieces.
+    let end = c.query("select count(*) from t where a::text::char(100000) <> 'x'");
+    assert_eq!(end[1], "row 1000");
 }
 
 /// Rows a write returns are kept until it ends.

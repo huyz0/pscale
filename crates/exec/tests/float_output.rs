@@ -1,5 +1,5 @@
-//! The text of `real` and `double precision` against a live Postgres 17
-//! (AC-201), over a million bit patterns each.
+//! The text of `real` and `double precision` against Postgres 17
+//! (AC-201): recorded over thousands of values, live over millions.
 
 mod common;
 
@@ -8,16 +8,9 @@ use pscale_exec::scalar::ops;
 use pscale_exec::testgen::Rng;
 use pscale_exec::types::Datum;
 
-/// `real` and `double precision` print as Postgres prints them,
-/// over random bit patterns, integers with many digits, and the
-/// neighbours of every power of two and of ten.
-#[test]
-#[ignore = "needs Postgres 17: PSCALE_PG17"]
-fn float_output_matches_live_postgres() {
-    let n: usize = std::env::var("PSCALE_REALS")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(1_000_000);
+/// Random bit patterns, integers with many digits, decimals of a few
+/// places, and the neighbours of every power of two and of ten.
+fn values(n: usize) -> [(&'static str, Vec<Datum>); 2] {
     let mut rng = Rng::new(201);
     let mut reals: Vec<u32> = (0..n).map(|_| rng.next_u64() as u32).collect();
     let mut doubles: Vec<u64> = (0..n).map(|_| rng.next_u64()).collect();
@@ -58,34 +51,64 @@ fn float_output_matches_live_postgres() {
         .into_iter()
         .map(|b| Datum::Float8(f64::from_bits(b)))
         .collect();
-    compare_output("real", &reals);
-    compare_output("double precision", &doubles);
+    [("real", reals), ("double precision", doubles)]
 }
 
-/// Sends the values to Postgres in binary, so no text conversion comes
-/// before the one compared.
-fn compare_output(ty: &str, values: &[Datum]) {
-    let conn = pg::conninfo().expect("PSCALE_PG17 names a Postgres 17");
-    for chunk in values.chunks(200_000) {
-        let path = std::env::temp_dir().join(format!("pscale-floats-{}", std::process::id()));
-        std::fs::write(&path, copy_file(chunk)).expect("written");
-        let theirs = pg::run(
-            &conn,
-            &format!(
-                "CREATE TEMP TABLE r (n serial, f {ty});\n\
-                 \\copy r (f) FROM '{}' WITH (FORMAT binary)\n\
-                 SELECT f FROM r ORDER BY n;\n",
-                path.display()
-            ),
-        );
-        std::fs::remove_file(&path).expect("removed");
-        assert_eq!(theirs.lines().count(), chunk.len());
-        for (d, theirs) in chunk.iter().zip(theirs.lines()) {
-            let mut mine = String::new();
-            ops::to_text(d, Default::default(), &mut mine);
-            assert_eq!(mine, theirs, "{d:?}");
+#[test]
+#[ignore = "needs Postgres 17: PSCALE_PG17"]
+fn float_output_matches_live_postgres() {
+    let n: usize = std::env::var("PSCALE_REALS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1_000_000);
+    for (ty, values) in values(n) {
+        for chunk in values.chunks(200_000) {
+            compare(chunk, &postgres(ty, chunk));
         }
     }
+}
+
+const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/floats.txt");
+
+/// The same over fewer values, whose text `PSCALE_RECORD=1` records.
+#[test]
+fn float_output_matches_recorded_postgres() {
+    let values = values(1_000);
+    if std::env::var("PSCALE_RECORD").is_ok_and(|v| v == "1") {
+        let texts: Vec<String> = values.iter().map(|(ty, v)| postgres(ty, v)).collect();
+        std::fs::write(FIXTURE, texts.concat()).expect("written");
+    }
+    let theirs = std::fs::read_to_string(FIXTURE).expect("record it with PSCALE_RECORD=1");
+    let all: Vec<Datum> = values.into_iter().flat_map(|(_, v)| v).collect();
+    compare(&all, &theirs);
+}
+
+fn compare(values: &[Datum], theirs: &str) {
+    assert_eq!(theirs.lines().count(), values.len());
+    for (d, theirs) in values.iter().zip(theirs.lines()) {
+        let mut mine = String::new();
+        ops::to_text(d, Default::default(), &mut mine);
+        assert_eq!(mine, theirs, "{d:?}");
+    }
+}
+
+/// Postgres's text of each value, a line each. They are sent in binary, so
+/// no text conversion comes before the one compared.
+fn postgres(ty: &str, values: &[Datum]) -> String {
+    let conn = pg::conninfo().expect("PSCALE_PG17 names a Postgres 17");
+    let path = std::env::temp_dir().join(format!("pscale-floats-{}", std::process::id()));
+    std::fs::write(&path, copy_file(values)).expect("written");
+    let theirs = pg::run(
+        &conn,
+        &format!(
+            "CREATE TEMP TABLE r (n serial, f {ty});\n\
+             \\copy r (f) FROM '{}' WITH (FORMAT binary)\n\
+             SELECT f FROM r ORDER BY n;\n",
+            path.display()
+        ),
+    );
+    std::fs::remove_file(&path).expect("removed");
+    theirs
 }
 
 /// One float column in `COPY`'s binary format.

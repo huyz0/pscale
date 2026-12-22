@@ -63,6 +63,27 @@ fn hex_parts(h: &str) -> Option<(u64, i32)> {
     Some((m | u64::from(sticky), shift.clamp(-3000, 3000) as i32))
 }
 
+/// `m * 2^k` rounded once, to even on a tie, to `precision` bits, or to
+/// fewer below `2^lowest`, where the target's subnormals start.
+fn round_binary(m: u64, k: i32, precision: i32, lowest: i32) -> f64 {
+    let bits = 64 - m.leading_zeros() as i32;
+    let kept = precision - (lowest - (bits - 1 + k)).max(0);
+    let cut = bits - kept;
+    if cut <= 0 {
+        return scale(m as f64, k);
+    }
+    if kept < 0 || m == 0 {
+        return 0.0;
+    }
+    let (q, rest, half) = (
+        m.checked_shr(cut as u32).unwrap_or(0),
+        m & (u64::MAX >> (64 - cut)),
+        1 << (cut - 1),
+    );
+    let up = rest > half || (rest == half && q % 2 == 1);
+    scale((q + u64::from(up)) as f64, k + cut)
+}
+
 /// `v * 2^k`.
 fn scale(mut v: f64, mut k: i32) -> f64 {
     while k != 0 {
@@ -81,7 +102,7 @@ pub fn parse_float8(s: &str) -> Result<f64> {
         s,
         TypeKind::Float8,
         |t| t.parse().ok(),
-        |m, k| scale(m as f64, k),
+        |m, k| round_binary(m, k, 53, -1022),
         |v| v,
     )
 }
@@ -92,7 +113,7 @@ pub fn parse_float4(s: &str) -> Result<f32> {
         s,
         TypeKind::Float4,
         |t| t.parse().ok(),
-        |m, k| scale(f64::from(m as f32), k) as f32,
+        |m, k| round_binary(m, k, 24, -126) as f32,
         f64::from,
     )
 }

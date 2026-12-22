@@ -50,6 +50,7 @@ fn bool_col(values: Vec<u8>, validity: Option<crate::batch::Bitmap>) -> Val<'sta
         ty: SqlType::BOOL,
         values: Values::Bool(values),
         validity,
+        charge: None,
     }))
 }
 

@@ -23,7 +23,6 @@ error texts, length patching in one output buffer, and batch encoders.
 | `engine` | the `Service` and `Session` traits the SQL engine implements |
 | `output` | `Output`: what a session writes results through (fields, batches, completion) |
 | `rows` | `Batch`, `Column`, `Values`: Arrow-shaped columns, and their text and binary `DataRow` encoders |
-| `float` | `float8out` with `extra_float_digits = 1` |
 | `conn` | `Connection`: the sans-I/O protocol state machine, from startup to `Terminate` |
 | `extended` | the ready phase: simple query, `Parse`/`Bind`/`Describe`/`Execute`/`Close`/`Sync`/`Flush` |
 | `net` | `Server`: the Tokio listener, one task per connection, the cancel-key table |

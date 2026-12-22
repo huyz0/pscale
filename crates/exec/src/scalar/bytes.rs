@@ -51,12 +51,29 @@ pub fn format_bytea(b: &[u8], style: ByteaOutput, out: &mut String) {
     }
 }
 
+/// Each byte's value as a hexadecimal digit, or [`NO_DIGIT`].
+const DIGITS: [u8; 256] = {
+    let mut t = [NO_DIGIT; 256];
+    let mut i = 0;
+    while i < 16 {
+        let c = b"0123456789abcdef"[i];
+        t[c as usize] = i as u8;
+        t[c.to_ascii_uppercase() as usize] = i as u8;
+        i += 1;
+    }
+    t
+};
+const NO_DIGIT: u8 = 0xFF;
+
 fn nibble(c: u8) -> Option<u8> {
-    char::from(c).to_digit(16).map(|d| d as u8)
+    match DIGITS[c as usize] {
+        NO_DIGIT => None,
+        d => Some(d),
+    }
 }
 
 /// `hex_decode`: pairs of digits, with blanks between pairs.
-pub fn decode_hex(s: &str) -> Result<Box<[u8]>> {
+fn decode_hex(s: &str, out: &mut Vec<u8>) -> Result<()> {
     let bad = |m: String| ExecError::new(SqlState::InvalidParameterValue, m);
     let digit = |i: usize| {
         nibble(s.as_bytes()[i]).ok_or_else(|| {
@@ -65,8 +82,17 @@ pub fn decode_hex(s: &str) -> Result<Box<[u8]>> {
         })
     };
     let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len() / 2);
-    let mut i = 0;
+    // Pairs up to the first blank or error, which is found again below.
+    let (pairs, _) = b.as_chunks::<2>();
+    let from = out.len();
+    out.extend(
+        pairs
+            .iter()
+            .map(|[h, l]| (DIGITS[*h as usize], DIGITS[*l as usize]))
+            .take_while(|(h, l)| (h | l) != NO_DIGIT)
+            .map(|(h, l)| h << 4 | l),
+    );
+    let mut i = 2 * (out.len() - from);
     while i < b.len() {
         if matches!(b[i], b' ' | b'\n' | b'\t' | b'\r') {
             i += 1;
@@ -79,19 +105,19 @@ pub fn decode_hex(s: &str) -> Result<Box<[u8]>> {
         out.push(high << 4 | digit(i + 1)?);
         i += 2;
     }
-    Ok(out.into())
+    Ok(())
 }
 
-/// `byteain`: `\x` and hexadecimal, or the escape format (`\\` and `\ooo`).
-pub fn parse_bytea(s: &str) -> Result<Box<[u8]>> {
+/// `byteain`: `\x` and hexadecimal, or the escape format (`\\` and `\ooo`),
+/// appended to `out`; never longer than `s`.
+pub fn parse_bytea(s: &str, out: &mut Vec<u8>) -> Result<()> {
     if let Some(h) = s.strip_prefix("\\x") {
-        return decode_hex(h);
+        return decode_hex(h, out);
     }
-    let mut out = Vec::with_capacity(s.len());
     let mut rest = s.as_bytes();
     loop {
         rest = match rest {
-            [] => return Ok(out.into()),
+            [] => return Ok(()),
             [b'\\', b'\\', tail @ ..] => {
                 out.push(b'\\');
                 tail

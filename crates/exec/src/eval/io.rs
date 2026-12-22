@@ -13,15 +13,10 @@ use crate::scalar::eval::Env;
 use crate::scalar::{bytes, datetime, text};
 use crate::types::{SqlType, TypeKind};
 
-/// Whether [`from_text`] reads `kind`.
+/// Whether [`from_text`] reads `kind` and [`to_text`] writes it.
 pub(super) fn reads(kind: TypeKind) -> bool {
-    use TypeKind::{Date, Float4, Float8, Timestamp, Uuid};
-    matches!(kind, Date | Timestamp | Float4 | Float8 | Uuid)
-}
-
-/// Whether [`to_text`] writes `kind`.
-pub(super) fn writes(kind: TypeKind) -> bool {
-    reads(kind) || kind == TypeKind::Bytea
+    use TypeKind::{Bytea, Date, Float4, Float8, Timestamp, Uuid};
+    matches!(kind, Bytea | Date | Timestamp | Float4 | Float8 | Uuid)
 }
 
 /// A text column read as `to`; `None` for other casts.
@@ -53,12 +48,14 @@ pub(super) fn from_text(
         TypeKind::Uuid => Values::U128(read(c, n, sel, |b| {
             bytes::parse_uuid(&utf8(b)).map(u128::from_be_bytes)
         })?),
+        TypeKind::Bytea => read_bytea(c, n, sel)?,
         _ => return Ok(None),
     };
     Ok(Some(Val::Col(Cow::Owned(Column {
         ty: to,
         values,
         validity: c.validity.clone(),
+        charge: None,
     }))))
 }
 
@@ -85,6 +82,30 @@ fn read<T: Clone + Default>(
         }
     });
     res.map(|()| out)
+}
+
+/// `bytea` read from text, which is never shorter than it.
+fn read_bytea(c: &Column, n: usize, sel: Sel<'_>) -> Result<Values> {
+    let len = match &c.values {
+        Values::Bytes { data, .. } => data.len(),
+        _ => 0,
+    };
+    let mut offsets = vec![0u32; n + 1];
+    let mut data = Vec::with_capacity(len);
+    let (mut next, mut res) = (0, Ok(()));
+    sel.for_each(|i| {
+        if res.is_ok() && c.is_valid(i) {
+            // Rows skipped since the last one read are empty.
+            offsets[next + 1..=i].fill(data.len() as u32);
+            res = bytes::parse_bytea(&utf8(c.values.bytes(i)), &mut data)
+                .and_then(|()| offset(data.len()))
+                .map(|end| offsets[i + 1] = end);
+            next = i + 1;
+        }
+    });
+    res?;
+    offsets[next + 1..].fill(data.len() as u32);
+    Ok(Values::Bytes { offsets, data })
 }
 
 /// A column written as `text` in the session's output style; `None` for
@@ -124,6 +145,7 @@ pub(super) fn to_text(
         ty: SqlType::TEXT,
         values,
         validity: c.validity.clone(),
+        charge: None,
     }))))
 }
 

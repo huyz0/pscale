@@ -56,7 +56,8 @@ FR-T3, group by group, each usable from psql when it merges. Decision OQ-66 has 
   statement that differs is in `known.tsv` with its reason.
 - AC-210: bounds: a function whose result is not bounded by its input (`repeat`, `lpad`,
   `generate_series`, `string_agg`, `array_agg`) checks its size before allocating: `54000` past 1 GiB
-  a value, `53200` past the query's budget.
+  a value, `53200` past the query's budget. A batch whose computed strings (padded `char(n)`, long
+  constants) do not fit in the budget together runs in pieces.
 - AC-211: performance, below. AC-212: `pscale-exec` holds 95% line coverage, and `cargo mutants` over
   the files this part adds leaves every survivor listed in VERIFIED.md with its reason, or killed.
 

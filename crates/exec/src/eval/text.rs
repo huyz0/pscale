@@ -182,6 +182,7 @@ pub(super) fn like(
         ty: SqlType::BOOL,
         values: Values::Bool(out),
         validity: c.validity.clone(),
+        charge: None,
     })))
 }
 
@@ -255,6 +256,7 @@ pub(super) fn to_varchar(
         ty: to,
         values,
         validity: c.validity.clone(),
+        charge: None,
     }))))
 }
 
@@ -274,6 +276,7 @@ pub(super) fn int_to_text(c: &Column, n: usize) -> Result<Option<Val<'static>>> 
         ty: SqlType::TEXT,
         values,
         validity: c.validity.clone(),
+        charge: None,
     }))))
 }
 

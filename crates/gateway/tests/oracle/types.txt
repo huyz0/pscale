@@ -63,6 +63,10 @@ set extra_float_digits = 0
 select 0.1::real + 0.2::real, 0.1::float8 + 0.2::float8, 1e15::float8, (1::real / 3)::text, (1::float8 / 3)::text
 set extra_float_digits = -15
 select 1234.5::real, 1234.5::float8, 0::real, 'nan'::float8
+# A constant repeated in GROUP BY or ORDER BY waits for the setting too.
+set extra_float_digits = 0
+select (0.1::float8 + 0.2::float8)::text from v group by (0.1::float8 + 0.2::float8)::text
+select (0.1::real + 0.2::real)::text from v order by (0.1::real + 0.2::real)::text
 set extra_float_digits = 3
 select 0.1::real + 0.2::real, 0.1::float8 + 0.2::float8
 # Each as a primary key and an index, with a search by both.

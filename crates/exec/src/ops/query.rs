@@ -193,6 +193,7 @@ fn lazy<'q>(
             init: Init::default(),
             style: s.style,
             now: s.now,
+            budget: Some(&s.budget),
         },
         source,
         interrupt: s.interrupt.as_deref(),

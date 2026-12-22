@@ -239,9 +239,10 @@ pub fn shortest_f64(v: f64) -> Decimal {
     if v < 9_007_199_254_740_992.0 && (v as u64) as f64 == v {
         return strip(v as u64);
     }
-    if let Some(d) = few_places_f64(v) {
-        return d;
-    }
+    few_places_f64(v).unwrap_or_else(|| search_f64(v))
+}
+
+fn search_f64(v: f64) -> Decimal {
     let bits = v.to_bits();
     let (frac, e) = (bits & ((1 << 52) - 1), (bits >> 52) as i32 & 0x7ff);
     match e {
@@ -255,9 +256,10 @@ pub fn shortest_f32(v: f32) -> Decimal {
     if v < 16_777_216.0 && (v as u32) as f32 == v {
         return strip(v as u64);
     }
-    if let Some(d) = few_places_f32(v) {
-        return d;
-    }
+    few_places_f32(v).unwrap_or_else(|| search_f32(v))
+}
+
+fn search_f32(v: f32) -> Decimal {
     let bits = v.to_bits();
     let (frac, e) = (
         u64::from(bits & ((1 << 23) - 1)),
@@ -266,5 +268,43 @@ pub fn shortest_f32(v: f32) -> Decimal {
     match e {
         0 => shortest(frac, -149, false),
         _ => shortest(frac | (1 << 23), e - 150, frac == 0 && e > 1),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn same(a: Option<Decimal>, b: &Decimal, v: f64) -> bool {
+        a.is_some_and(|a| {
+            assert_eq!((a.digits, a.exp), (b.digits, b.exp), "{v:e}");
+            true
+        })
+    }
+
+    /// The shortcut for decimals of few places finds what the search does,
+    /// and takes no neighbour of such a decimal for one.
+    #[test]
+    fn few_places_agree_with_the_search() {
+        let mut x = 0x0DDB_1A5E_5BAD_5EEDu64;
+        let (mut wide, mut narrow) = (0, 0);
+        for i in 0..200_000u64 {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            let v = (x >> (13 + i % 50)) as f64 / [1e1, 1e2, 1e3, 1e4, 1e5][(i % 5) as usize];
+            for v in [v, f64::from_bits(v.to_bits() + 1)] {
+                if v > 0.0 && v.fract() != 0.0 {
+                    wide += u32::from(same(few_places_f64(v), &search_f64(v), v));
+                }
+            }
+            let v = (x >> (40 + i % 24)) as f32 / [1e1, 1e2, 1e3][(i % 3) as usize];
+            for v in [v, f32::from_bits(v.to_bits() + 1)] {
+                if v > 0.0 && v.fract() != 0.0 {
+                    narrow += u32::from(same(few_places_f32(v), &search_f32(v), v.into()));
+                }
+            }
+        }
+        assert!(wide > 50_000 && narrow > 20_000, "{wide} {narrow}");
     }
 }
