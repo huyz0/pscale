@@ -189,3 +189,22 @@ of several runs, whose speed differed by up to two times.
   matched, it took 3.9 ms.
 - A new prefix is more than ten times slower in the buffer than sealed: the buffer's terms are not kept in order, so
   each new pattern looks at all of them.
+
+### Key filters, backfills and splits (lucene-rust PR 939)
+
+From a one-off program, not a benchmark in either repository: eight sealed segments of 14,000 versions of 20 words, on one 4-core cloud VM, provisional; each pair of
+binaries run in turn, twice.
+
+| One-row commit, median | Before | With key filters |
+|---|---|---|
+| Insert of a new key | 14 us | 6 to 7 us |
+| Update of a key in a segment | 11 to 12 us | 7 to 8 us |
+
+- **The filter is 10 bits for each version in a segment,** kept in RAM: 1.25 GB for each billion versions on a
+  node. By design about 1% of lookups for an absent key still read a segment's terms, so about 8% of new keys do with eight segments.
+- **The newest change after a snapshot:** 4 us with none among 100,000 buffered versions, 0.06 to 0.08 ms with
+  500 after it, with a filter or not. Not measured: a sealed segment with versions after the snapshot, which
+  has all its begin timestamps read.
+- **Completing an index** of 112,000 backfilled rows under 50,000 keys changed meanwhile: 0.11 to 0.19 s. Commits wait only for
+  the last few changes.
+- **Opening with half the keys** of those segments: 10 ms, against 1.5 ms with all.

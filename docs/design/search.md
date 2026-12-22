@@ -1,6 +1,6 @@
 # Vector and full-text search over transactional rows
 
-**Status:** v0.3, 2026-12-22 (§5: rows 1 to 5 of the plan are built). Decisions: [OQ-63](../decisions.md#oq-63-vector-and-full-text-indexes)
+**Status:** v0.3, 2026-12-22 (§5: rows 1 to 6 of the plan are built, in lucene-rust). Decisions: [OQ-63](../decisions.md#oq-63-vector-and-full-text-indexes)
 and [OQ-64](../decisions.md#oq-64-pscale-depends-on-lucene-rust-for-search). Requirements: FR-Q9, FR-I3,
 FR-I4, FR-I6, FR-I7, FR-I8 (v1.x, milestone M10). Evidence:
 [research/search-vector-and-fulltext.md](../research/search-vector-and-fulltext.md).
@@ -90,7 +90,7 @@ rule. `lucene-mvcc` implements this:
 
 In a database spread over groups, step 2 covers transactions up to `s + max_offset`: one committed there
 may have been acknowledged before the search began, by a faster clock. The index then reports the
-newest begin timestamp in that window among matching rows, and one inside it restarts the search,
+newest commit in that window that wrote or ended a matching row, and one restarts the search,
 as for any read (ACID §4.1).
 
 If a commit nonetheless reaches the index at or below a timestamp already read, `lucene-mvcc` refuses
@@ -110,7 +110,7 @@ it; the commit stands, and the index is marked invalid and rebuilt.
   enters the timestamp cache for the same terms, ranges or whole index, and its refresh fails if a
   write there changed them.
 - **Statistics.** BM25 counts exactly the visible documents of the buffer. A sealed segment counts
-  the dead versions it still holds, so scores drift until a merge, as Lucene's do. A segment is due
+  the dead versions it still holds, and after a split the other child's rows, so scores drift until a merge, as Lucene's do. A segment is due
   for a merge once 20% of it is dead. The set of matching rows is exact always.
 - **Horizon.** The index keeps far less history than the rows, whose GC horizon (OQ-54) covers PITR: a
   row updated often would otherwise fill it with a week of dead versions. The leader sets the
@@ -170,7 +170,7 @@ No plan returns fewer rows than exist without having scanned to the end.
   other pscale crate names a Lucene type.
 - **Reads** go through a `Directory` and range source over `pscale-cache` and `pscale-blob`, so every
   request is metered, sealed bytes stay sealed on NVMe, and decoded bytes stay in managed pages (OQ-48).
-- **Heap copies.** Buffers, postings decoded for a query and Lucene's query cache are on the heap,
+- **Heap copies.** Buffers, key filters, postings decoded for a query and Lucene's query cache are on the heap,
   outside those pages. They count against the database's budget, the query cache is off, and a
   revoked database's buffers are dropped with its memtable.
 - **Threads and clocks.** lucene-rust uses `rayon` in places; the simulator needs those paths
@@ -185,7 +185,7 @@ replica, scores may differ, since a sealed segment counts its dead versions. An 
 its text scores and order, so a transaction that needs that holds one snapshot.
 
 **Plan,** one or more pull requests a row, in lucene-rust unless said. Each builds and tests
-opensearch-serverless against the branch before it merges. M10 needs rows 1 to 6; rows 7 to 9 follow.
+opensearch-serverless against the branch before it merges. M10 needs rows 1 to 6b; rows 7 to 9 follow.
 
 | # | Adds | Proof |
 |---|---|---|
@@ -194,7 +194,8 @@ opensearch-serverless against the branch before it merges. M10 needs rows 1 to 6
 | 3, done | merges of sealed segments under a horizon, with IVF rebuilt from the merged clusters | the model test with random merges and old snapshots; peak memory, measured but not yet held by a test; recall held to 0.95 after merges |
 | 4, done | sealing up to a log position while later commits go on; attaching a segment another node sealed in place of the buffer it covers; opening one without reading each document's timestamps or looking up each ended key; compact timestamps in RAM | the model test with three nodes, handovers and restarts; time and heap at open. Bytes read at open are not measured: `pscale-search`'s range source will count them |
 | 5, done | points, ranges, prefix, wildcard and regexp over the buffer | cases in the model test, alone, combined and as a vector search's filter, over buffered, sealed and merged versions |
-| 6 | a key filter per segment; the newest begin timestamp among matches, for uncertainty restarts; attaching a backfilled segment under commits already applied (a change to a key the index does not know yet keeps its end, and attaching applies it); masking by key range after a split; in `pscale-search`, the storage adapter | §7's oracle; bytes and requests read at open; a leader deposed between its seal and the manifest edit |
+| 6, done | a key filter per segment; the newest commit after a snapshot that changed a row a filter matches, for uncertainty restarts; attaching segments backfilled from the table's rows under commits already applied; an index of a key range over a larger one's segments, after a split | the model test, with splits, and with three nodes that take commits, seal, merge and restart before each attaches the backfill, at another time. No test splits an index while it is being built (row 6b) |
+| 6b | in `pscale-search`, the storage adapter; the size of the changes a build keeps | §7's oracle; a split during a build; bytes and requests read at open; a leader deposed between its seal and the manifest edit |
 | 7 | cached column chunks over the buffer; a snapshot gives readers and masks | columns equal a sealed index's |
 | 8 | sorting; aggregations, put together in `pscale-search` | equal to a sort of the visible rows, ties included, and to aggregates over them |
 | 9 | highlighting, in `pscale-search`, from the fetched row's text | `ts_headline` equals Postgres 17's; never text of a hidden version |
@@ -210,13 +211,34 @@ segment in place of its own window. The manifest may list a segment sealed durin
   its sources' ids.
 - A new leader goes on from the windows it holds. A node whose own seal or merge did not reach the manifest
   (deposed in between) already searches that segment, and cannot attach the one that did: it reopens the
-  index from the manifest's segments and replays the log after them. No test covers this yet (row 6).
+  index from the manifest's segments and replays the log after them. No test covers this yet (row 6b).
 
 **Ranges and patterns over the buffer** (row 5). A run of buffered rows gets a points tree the first time a range
 reads its field. Later ranges on the same fields use it, whatever the text beside them, while it stays among
 the few most recently used. A repeated pattern looks only at the terms added since it last ran. Refused
 still, over sealed segments too: fuzzy terms, spans, anything that reads doc values (row 7), a range of another
 shape than the field's points, and a regexp that does not parse, needs too large an automaton or is over 1,000 bytes.
+
+**Building an index over existing rows** (row 6). The backfill reads at a timestamp `B`, after §3's three
+steps for a search at `B`: the index skips changes at or below `B`, so a transaction still able to commit there
+would be in neither. The manifest records `B` and a log position before the first commit after it, where replay starts.
+Every node opens the index as *building from `B`* and applies commits after `B`; a change to a key it does not
+know is kept, in seals and merges too. The backfill applies each row, at its own begin timestamp, to separate
+indexes and seals those, as many as memory needs, on any node. The manifest edit that lists
+those segments, before all others, completes the index: each node attaches them when the edit reaches it,
+and the kept changes end the rows' versions. Snapshots below `B` are refused, and scan. The manifest keeps
+`B` for as long as the index lives, because a replay may reach back past it. The kept changes stay in RAM
+until then: each is the key and about 32 bytes, twice while its commit is also in the buffer. `pscale-search`
+counts them against the database's budget and abandons the build when that is spent, because the commits stand.
+The crate does not report their size yet (row 6b).
+
+**After a split** each child opens the parent's segments with its key range. It reads the keys of a segment
+that is not wholly inside, 1.2 ms for each 14,000, and does not see the others; a merge leaves
+them out. Both children may replay the parent's log: commits to keys outside the range change nothing.
+
+**Uncertainty restarts.** `changed_until(s + max_offset, filter)` on the snapshot gives the newest commit in the window that
+wrote or ended a row the filter matches. A top-k search passes its filter, not its hits: any such row could
+have changed the ranking.
 
 **L1 is not in the plan.** It needs a fifth value in the distance function lucene-rust and opensearch-serverless
 share, with its own SIMD kernels and quantizer bounds, and few workloads order by L1: of pgvector's two index
@@ -248,7 +270,7 @@ finds it cheaper than fetching the rows.
 | Phrases in BM25 | not at 4.3.5 BP1 | often missing | yes |
 | Idle cost | — | — | zero requests |
 
-**Better is a claim to prove.** Only `lucene-mvcc`, up to row 5 of the plan, exists and is measured; the rest of
+**Better is a claim to prove.** Only `lucene-mvcc`, up to row 6 of the plan, exists and is measured; the rest of
 the pscale column is design. The likely weak spots: a cold vector query pays store round trips a RAM
 graph does not, and a warm RAM graph can beat centroids at high recall.
 
