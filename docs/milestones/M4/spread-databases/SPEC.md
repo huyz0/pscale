@@ -21,7 +21,7 @@ them all. It builds on [several nodes](../several-nodes/SPEC.md) and on the
   writer whose commit is prepared or not yet shown.
 - **`pscale-catalog`:** `CREATE DATABASE … WITH spread = true`, `CREATE TABLE … WITH (pscale.group = n)`; a
   table's row names its group.
-- **`pscale-node`:** the clock's error bound is an option.
+- **`pscale-node`:** the clock's error bound is an option; `max_offset` is in the cluster file.
 - Not here: pushdown to other groups (one round trip a row or chunk); partitioned and reference tables;
   moving a table; SERIALIZABLE across groups, still `0A000`; making an existing database spread.
 
@@ -46,8 +46,10 @@ them all. It builds on [several nodes](../several-nodes/SPEC.md) and on the
   elsewhere. One in k groups takes one round of prepares; a test counts the messages.
 - AC-52: a spread database without a clock bound refuses writes with `58000` and names the option. One
   that is not spread needs none and waits for nothing. A new leader that has seen no key of a
-  spread database commits above every snapshot its predecessor served.
-- AC-53: ids given after a spread database's have the bit only if they are spread.
+  spread database commits above every snapshot its predecessor served, with both clocks wrong by the most
+  that is allowed; a node whose bound is over 80% of the cluster file's `max_offset` does not start.
+- AC-53: ids given after a spread database's have the bit only if they are spread. A table may name
+  another group only in a spread database.
 - AC-54: a scan of a table in another group is read in chunks of at most 1 MiB, one asked for while the
   last is worked on, within `query_memory`.
 - AC-55: a connection lost inside a transaction gives `40001`, during its `COMMIT` `08007`, and no lock is

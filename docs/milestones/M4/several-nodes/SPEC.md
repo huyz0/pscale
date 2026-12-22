@@ -42,7 +42,7 @@ group each, a client connected to any node. Decision OQ-69 has the choices and t
 - AC-34: one node, one group: a commit and a point read cost at most 1% more instructions than
   before, with no new allocation.
 - AC-35: a node whose cluster key or cluster file differs is refused at the greeting, and both sides say
-  why. Each group's bucket has an id of its own, the same on every node. A follower that becomes leader serves what
+  why. Each group's bucket has an id of its own, the same on every node, and a server of one node keeps its own. A follower that becomes leader serves what
   the leader before wrote, from its log and from the files.
 - AC-36: with an object store, a group that lost its quorum recovers as OQ-50 says, over the real
   config record; without one it waits for the quorum and serves nothing meanwhile.
@@ -50,9 +50,11 @@ group each, a client connected to any node. Decision OQ-69 has the choices and t
   are byte for byte those of a client at the leader, over the gateway's recorded oracle files.
 - AC-38: when the leader's node dies or loses its leadership: an idle session goes on at the next one with every setting and
   prepared statement whose end the client saw, without an error; one in a transaction with nothing under
-  way gets `40001` at its next statement and is in a failed block. Whatever was under way gets `08007`,
+  way gets `40001` at its next statement, unless that is `ROLLBACK`, and is in a failed block. A setting changed
+  in that block is undone, a statement prepared in it stays. Whatever was under way gets `08007`,
   unless the executor refused it before it ran, and is never sent again: a `COMMIT`, an autocommit
-  `UPDATE`, `BEGIN; …; COMMIT` in one message and pipelined messages up to `Sync`.
+  `UPDATE`, `BEGIN; …; COMMIT` in one message and pipelined messages up to `Sync`; each `Query` and `Sync` gets its `ReadyForQuery`. After an `UPDATE` lost
+  in a block, an `INSERT` gets `25P02`; it does not commit by itself.
 - AC-39: a `CancelRequest` at any node ends the statement wherever it runs. A client that goes away, or a
   relaying node that dies, leaves no transaction or lock once the relay's connection ends, or
   10 s after it falls silent.

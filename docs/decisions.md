@@ -2791,7 +2791,9 @@ session run, and how do a database's tables come to lie in several groups?
   session's *portable state* (settings, prepared statements) whenever that changed, ahead of the `ReadyForQuery` that
   ends the change, so nothing the client saw done is lost; the relay opens the session with it at the next leader.
   The relay cannot tell what a message under way would have committed, so all that was under way when a leader is lost gets
-  `08007`, unless the executor refused it before it ran, and is never sent again.
+  `08007`, unless the executor refused it before it ran, and is never sent again. The session then stands as the
+  last `ReadyForQuery` that was relayed had it: in a block, it is a failed one until `ROLLBACK` or `COMMIT`; else
+  idle. Portable settings are those that a rollback would leave.
 - **So only one process runs a database's SQL.** The catalog cache, plan cache and counters (table ids, hidden
   row ids) stay as OQ-57 has them, thrown away and seeded again at each new term of the anchor group.
 - **The directory is group 1's,** and any node asks its leader to find or create a database; only that
@@ -2816,7 +2818,8 @@ session run, and how do a database's tables come to lie in several groups?
   `participant_timeout`.
 - **Every node is given the same cluster key,** a file that takes the place of the data directory's own master
   key: a follower could not open the leader's entries without it. The greeting proves it, and that both read the
-  same cluster file. A group's bucket id is derived from the key and the group.
+  same cluster file. A group's bucket id is derived from the key and the group; group 1's is today's, from
+  the key alone, so a server of one node finds its files.
 - **An object store is optional.** With one, a group's config record is there and a lost quorum is recovered
   from (OQ-50); without one the group waits for its quorum.
 - **A node keeps one lock** around its log and all its replicas: they share the log and its flush, and a node
@@ -2830,7 +2833,7 @@ session run, and how do a database's tables come to lie in several groups?
   spread later, and since a new leader may have seen no key of one yet, leaders of a server of several
   groups always start their clock above what their predecessor may have served. Becoming spread needs a logged switch and waits for automatic spreading (routing §4.1).
 - **A table lives whole in one group:** the anchor's, as OQ-26 has it for tables without partitions, or the one
-  named by `CREATE TABLE ... WITH (pscale.group = n)`. Its rows, indexes and its lock (OQ-57) lie there;
+  named by `CREATE TABLE ... WITH (pscale.group = n)`, refused in a database that is not spread. Its rows, indexes and its lock (OQ-57) lie there;
   its catalog rows in the anchor group. Partitions, when they come, are tables placed this way.
   A group keeps its share of a database in one bucket.
 - **Whoever reads the newest catalog waits for a prepared writer of it.** With a table's lock in one group and its
@@ -2838,7 +2841,8 @@ session run, and how do a database's tables come to lie in several groups?
   just built, and a new leader's id counter a table just created.
 - **Leaders move only by failure for now.** Planned moves that abort nothing (OQ-28, FR-X2) come with handover.
 - **The clock's error bound is an option,** `--clock-error`, which the operator vouches for, as CockroachDB's
-  `--max-offset` is. Reading ClockBound replaces it where there is one (OQ-7). Without either, a spread
+  `--max-offset` is. `max_offset` itself stands in the cluster file, so all nodes have the same, and a node
+  whose bound is over 80% of it does not start (OQ-7): a new leader's floor rests on both. Reading ClockBound replaces it where there is one (OQ-7). Without either, a spread
   database is read-only.
 
 **Evidence**
