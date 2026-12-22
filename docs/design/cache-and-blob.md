@@ -125,7 +125,7 @@ still hold are counted by (database, generation) and zeroed when dropped; `wait_
 for them within a budget.
 
 The NVMe tier reads and writes through `O_DIRECT` (`FileDevice::open_direct`) with 4 KiB-aligned
-bounce buffers, so no cached byte sits in the kernel's page cache. Under SST format v2 those
+bounce buffers, so no cached byte sits in the kernel's page cache. Since SST format v2 those
 bytes are sealed, so NVMe and the raw RAM entries hold ciphertext only.
 
 ## 6. Not yet

@@ -364,7 +364,9 @@ impl<'k, W: Write, Z: ZoneExtractor> SstWriter<'k, W, Z> {
         let di = self.dbs.len() - 1;
         let start = self.offset;
         let mut block = std::mem::take(&mut self.block);
-        let r = self.seal_at(di, block.finish(), self.opts.codec, SectionKind::Block);
+        let payload = block.finish();
+        let size = payload.len() as u32;
+        let r = self.seal_at(di, payload, self.opts.codec, SectionKind::Block);
         self.block = block;
         r?;
         let handle = Handle {
@@ -378,6 +380,7 @@ impl<'k, W: Write, Z: ZoneExtractor> SstWriter<'k, W, Z> {
             last_key: self.open.last_key.clone(),
             last_ts: self.open.last_ts,
             handle,
+            size,
             entries: self.block.len() as u32,
             min_ts: self.open.min_ts,
             max_ts: self.open.max_ts,

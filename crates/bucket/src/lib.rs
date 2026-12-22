@@ -1,9 +1,22 @@
-//! A bucket's in-memory state. Today: the memtable's MVCC versions.
+//! A bucket's state: its memory, the memtable's MVCC versions in an active part and frozen ones,
+//! and (decision OQ-58) the files its manifest names.
 //!
 //! Each key's chain is held oldest-first and read newest-first, which is the
 //! SST format's order (key ascending, then commit timestamp descending;
 //! docs/design/storage-format.md, decisions OQ-44).
 
+mod cursor;
+pub mod manifest;
 mod memtable;
+mod merge;
+mod parts;
+pub mod store;
+mod view;
 
-pub use memtable::{ApplyError, Entry, Memtable, VersionRef};
+pub use cursor::{At, Cursor, SCAN_BYTES};
+pub use manifest::{Fence, Loaded, Manifest, ManifestError, Manifests, Retired, Written};
+pub use memtable::{ApplyError, Entry, Memtable, ScanVersions, VersionRef};
+pub use merge::{CHUNK_BYTES, CHUNK_ROWS, Chunk, MergeScan};
+pub use parts::{Frozen, Merged, Parts};
+pub use store::{ManifestStore, ObjectManifests, StoreError, Swap};
+pub use view::{Found, View, is_gone};

@@ -236,6 +236,23 @@ impl SstEntry {
         })
     }
 
+    /// The smallest range holding everything the entry may hold: the hull of its spans, inside
+    /// its clip. Empty when it holds no database.
+    pub fn extent(&self) -> KeyRange {
+        let mut spans = self.spans.iter();
+        let Some(first) = spans.next() else {
+            return KeyRange::new(&[], &[]);
+        };
+        let hull = spans.fold(first.clone(), |h, s| KeyRange {
+            start: h.start.min(s.start.clone()),
+            end: match (h.end, &s.end) {
+                (Some(a), Some(b)) => Some(a.max(b.clone())),
+                _ => None,
+            },
+        });
+        hull.intersect(&self.clip.bounds())
+    }
+
     /// The part of this entry that database `db_id` pins after its key is revoked: only its
     /// row, clipped to its id range. One SST may so appear under several disjoint clips.
     pub fn pin(&self, db_id: u64) -> Option<SstEntry> {
@@ -265,6 +282,30 @@ impl SstEntry {
         let range = range.intersect(&self.clip.bounds());
         self.spans.iter().any(|s| range.meets(s))
     }
+}
+
+/// Groups ranges into as few chains as a greedy pass finds, each in key order with disjoint
+/// ranges: one for a sorted run, more only where ranges overlap (a large database split across
+/// SSTs whose span is its whole id range). Returns indices into `extents`.
+pub fn chains(extents: &[KeyRange]) -> Vec<Vec<usize>> {
+    let mut order: Vec<usize> = (0..extents.len()).collect();
+    order.sort_by(|&a, &b| extents[a].start.cmp(&extents[b].start));
+    let mut out: Vec<Vec<usize>> = Vec::new();
+    for i in order {
+        // The first chain whose last range ends at or before this one starts.
+        let fits = out.iter_mut().find(|c| {
+            let last = *c.last().expect("a chain is never empty");
+            extents[last]
+                .end
+                .as_ref()
+                .is_some_and(|end| *end <= extents[i].start)
+        });
+        match fits {
+            Some(c) => c.push(i),
+            None => out.push(vec![i]),
+        }
+    }
+    out
 }
 
 /// A manifest-level drop: `DROP TABLE` or `DROP DATABASE`.

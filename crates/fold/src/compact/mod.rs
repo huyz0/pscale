@@ -194,53 +194,20 @@ impl<S: Sections> Head for Chain<'_, S> {
     }
 }
 
-/// Where an input may hold data for the job: the hull of its spans (every entry and tombstone
-/// lies in one), within the job's range and its clip. Outputs share the job's range as their
-/// clip, so the spans, not the clip, tell a run's SSTs apart.
-fn extent(job: &Job, e: &pscale_sst::manifest::SstEntry) -> KeyRange {
-    let mut spans = e.spans.iter();
-    let Some(first) = spans.next() else {
-        return KeyRange {
-            start: job.range.start.clone(),
-            end: Some(job.range.start.clone()),
-        };
-    };
-    let hull = spans.fold(first.clone(), |h, s| KeyRange {
-        start: h.start.min(s.start.clone()),
-        end: match (h.end, &s.end) {
-            (Some(a), Some(b)) => Some(a.max(b.clone())),
-            _ => None,
-        },
-    });
-    hull.intersect(&job.range).intersect(&e.clip.bounds())
-}
-
-/// Groups the inputs into chains: each L0 SST alone, and the others, a sorted run, into as few
-/// chains as their extents allow, each in key order with disjoint extents: one for a sorted run,
-/// more only where extents overlap (a large database split across outputs whose span is its
-/// whole id range). Returns input indices.
+/// Groups the inputs into chains: each L0 SST alone, and the others, a sorted run, by their
+/// extents ([`pscale_sst::manifest::chains`]). Outputs share the job's range as their clip, so
+/// the extents, not the clip, tell a run's SSTs apart. Returns input indices.
 fn chains(job: &Job) -> Vec<Vec<usize>> {
-    let (l0, mut run): (Vec<usize>, Vec<usize>) =
+    let (l0, run): (Vec<usize>, Vec<usize>) =
         (0..job.inputs.len()).partition(|&i| job.inputs[i].level == 0);
-    let extents: Vec<KeyRange> = job.inputs.iter().map(|e| extent(job, e)).collect();
-    run.sort_by(|&a, &b| extents[a].start.cmp(&extents[b].start));
-    let mut out: Vec<Vec<usize>> = l0.into_iter().map(|i| vec![i]).collect();
-    let first_run = out.len();
-    for i in run {
-        // The first chain whose last part ends at or before this one starts.
-        let fits = out[first_run..].iter_mut().find(|c| {
-            let last = *c.last().expect("a chain is never empty");
-            extents[last]
-                .end
-                .as_ref()
-                .is_some_and(|end| *end <= extents[i].start)
-        });
-        match fits {
-            Some(c) => c.push(i),
-            None => out.push(vec![i]),
-        }
-    }
-    out
+    let extents: Vec<KeyRange> = run
+        .iter()
+        .map(|&i| job.inputs[i].extent().intersect(&job.range))
+        .collect();
+    let run = pscale_sst::manifest::chains(&extents)
+        .into_iter()
+        .map(|c| c.into_iter().map(|i| run[i]).collect());
+    l0.into_iter().map(|i| vec![i]).chain(run).collect()
 }
 
 /// Runs `job`: reads each input through its `Sections` (`sources[i]` for `job.inputs[i]`),

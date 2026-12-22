@@ -1,0 +1,212 @@
+//! Scans over memory and files, with folds and drops between chunks (AC-125).
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::ops::Bound;
+use std::sync::Arc;
+
+use common::*;
+use proptest::prelude::*;
+use pscale_bucket::{At, CHUNK_BYTES, CHUNK_ROWS, Chunk, MergeScan, Parts, View};
+use pscale_sst::KeyRange;
+
+type Own = BTreeMap<Vec<u8>, Option<Vec<u8>>>;
+
+/// A bucket whose history is spread over files, frozen parts and the active one.
+struct Bucket {
+    world: World,
+    parts: Parts,
+    history: Vec<Row>,
+    /// Rows of each frozen part, by its index.
+    frozen: Vec<(u64, Vec<Row>)>,
+    active: Vec<Row>,
+    view: Option<Arc<View>>,
+}
+
+impl Bucket {
+    fn new() -> Self {
+        Bucket {
+            world: World::new(96),
+            parts: Parts::new(),
+            history: vec![],
+            frozen: vec![],
+            active: vec![],
+            view: None,
+        }
+    }
+    fn commit(&mut self, rows: Vec<Row>) {
+        for (k, t, v) in &rows {
+            self.parts.apply(k, ts(*t), v.as_deref()).unwrap();
+        }
+        self.history.extend(rows.iter().cloned());
+        self.active.extend(rows);
+    }
+    fn freeze(&mut self, index: u64) {
+        self.parts.freeze(index);
+        if !self.active.is_empty() {
+            self.frozen.push((index, std::mem::take(&mut self.active)));
+        }
+    }
+    /// Folds the oldest frozen part into a file and drops it from memory.
+    fn fold(&mut self, drop: bool) {
+        if self.frozen.is_empty() {
+            return;
+        }
+        let (index, rows) = self.frozen.remove(0);
+        self.world.file(0, &rows, &KeyRange::all());
+        self.view = Some(self.world.view());
+        if drop {
+            assert!(!self.parts.take_covered(index, None).is_empty());
+        }
+    }
+    /// The engine's part of a chunk: `own` writes over the memory's versions at `s`.
+    fn memory(&self, range: &KeyRange, s: u64, own: &Own, out: &mut Chunk) {
+        let end = match &range.end {
+            Some(e) => Bound::Excluded(&e[..]),
+            None => Bound::Unbounded,
+        };
+        let mut rows: Own = self
+            .parts
+            .scan_versions(Bound::Included(&range.start), end, ts(s))
+            .filter_map(|e| Some((e.key.to_vec(), e.visible?.value.map(<[u8]>::to_vec))))
+            .collect();
+        let mine = own.iter().filter(|(k, _)| range.contains(k));
+        rows.extend(mine.map(|(k, v)| (k.clone(), v.clone())));
+        for (k, v) in rows {
+            if !out.push(&k, v.as_deref()) {
+                break;
+            }
+        }
+    }
+}
+
+fn commits() -> impl Strategy<Value = Vec<Vec<(u32, Option<usize>)>>> {
+    // One value in four is large enough to cut a chunk by itself.
+    let size = prop_oneof![3 => 0usize..20, 1 => Just(CHUNK_BYTES)];
+    let row = (0u32..12, proptest::option::weighted(0.75, size));
+    proptest::collection::vec(proptest::collection::vec(row, 1..4), 1..16)
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Between {
+    Nothing,
+    Fold,
+    FoldAndDrop,
+    Retake,
+}
+
+fn between() -> impl Strategy<Value = Between> {
+    prop_oneof![
+        Just(Between::Nothing),
+        Just(Between::Fold),
+        Just(Between::FoldAndDrop),
+        Just(Between::Retake),
+    ]
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(256))]
+
+    #[test]
+    fn scans_equal_the_history_whatever_moves_between_chunks(
+        commits in commits(), freezes in proptest::collection::vec(any::<bool>(), 16),
+        folded in 0usize..4, s in 0u64..20,
+        own in proptest::collection::btree_map(0u32..12, proptest::option::weighted(0.6, 0usize..9), 0..5),
+        a in 0u32..12, b in 0u32..13, moves in proptest::collection::vec(between(), 24),
+    ) {
+        let mut bucket = Bucket::new();
+        for (i, c) in commits.iter().enumerate() {
+            let t = i as u64 + 1;
+            let mut rows: Vec<Row> = vec![];
+            for (k, v) in c {
+                if !rows.iter().any(|r| r.0 == key(1, 1, *k)) {
+                    rows.push((key(1, 1, *k), t, v.map(|n| vec![t as u8; n])));
+                }
+            }
+            bucket.commit(rows);
+            if freezes[i] {
+                bucket.freeze(t);
+            }
+        }
+        (0..folded).for_each(|_| bucket.fold(true));
+        let own: Own = own.into_iter().map(|(k, v)| (key(1, 1, k), v.map(|n| vec![0xEE; n]))).collect();
+        let range = KeyRange::new(&key(1, 1, a), &key(1, 1, b));
+        let want: Vec<_> = (0..12u32)
+            .map(|k| key(1, 1, k))
+            .filter(|k| range.contains(k))
+            .filter_map(|k| {
+                let v = match own.get(&k) {
+                    Some(v) => v.clone(),
+                    None => at(&bucket.history, &k, s).and_then(|v| v.1),
+                };
+                Some((k, v?))
+            })
+            .collect();
+        let mut scan = MergeScan::new(range, ts(s));
+        let mut got = vec![];
+        let mut moves = moves.into_iter();
+        while scan.rest().is_some() {
+            scan.chunk(|range, out| {
+                bucket.memory(range, s, &own, out);
+                Ok::<_, ()>(bucket.view.clone())
+            }).unwrap();
+            loop {
+                match scan.advance().unwrap() {
+                    At::Row => {
+                        let (k, v) = scan.row();
+                        got.push((k.to_vec(), v.to_vec()));
+                    }
+                    At::Fill => match moves.next() {
+                        // As after a fetch that failed: take everything again.
+                        Some(Between::Retake) => {
+                            scan.retake();
+                            break;
+                        }
+                        _ => bucket.world.run(scan.fill()).unwrap(),
+                    },
+                    At::End => break,
+                }
+            }
+            match moves.next() {
+                Some(Between::Fold) => bucket.fold(false),
+                Some(Between::FoldAndDrop) => bucket.fold(true),
+                _ => {}
+            }
+        }
+        prop_assert_eq!(scan.advance().unwrap(), At::End);
+        prop_assert_eq!(got.len(), want.len());
+        prop_assert!(got == want);
+    }
+}
+
+#[test]
+fn a_chunk_is_cut_at_its_rows_and_bytes() {
+    let mut c = Chunk::default();
+    for i in 1..CHUNK_ROWS {
+        assert!(c.push(&[0], None), "row {i}");
+    }
+    assert!(!c.push(&[0], None));
+    let mut c = Chunk::default();
+    assert!(c.push(&[0], Some(&vec![0; CHUNK_BYTES - 2])));
+    assert!(!c.push(&[0], None));
+}
+
+#[test]
+fn memory_alone_makes_no_request_and_an_empty_range_no_chunk() {
+    let mut scan = MergeScan::new(KeyRange::new(b"b", b"b"), ts(1));
+    assert!(scan.rest().is_none());
+    scan.chunk(|_, _| -> Result<_, ()> { panic!("nothing to scan") })
+        .unwrap();
+    assert_eq!(scan.advance().unwrap(), At::End);
+    let mut scan = MergeScan::new(KeyRange::all(), ts(1));
+    scan.chunk(|_, c| {
+        assert!(c.push(b"a", None) && c.push(b"b", Some(b"1")));
+        Ok::<_, ()>(None)
+    })
+    .unwrap();
+    assert_eq!(scan.advance().unwrap(), At::Row);
+    assert_eq!(scan.row(), (&b"b"[..], &b"1"[..]));
+    assert_eq!(scan.advance().unwrap(), At::End);
+    assert!(scan.rest().is_none());
+}

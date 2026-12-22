@@ -1,4 +1,4 @@
-//! Golden fixtures (AC-35): bytes written by format v2 under the fixed test keyring, checked in.
+//! Golden fixtures (AC-35): bytes written by format v3 under the fixed test keyring, checked in.
 //! The reader must decode them to their recorded answers, and the writer must reproduce the
 //! SST's directory and content digest and the Ribbon vectors byte for byte, so an accidental
 //! change to any encoding (varints, layout, sealing, the Ribbon hash) fails here even though a
@@ -179,13 +179,13 @@ fn directory(m: &SstMeta) -> Vec<u8> {
 /// AC-35: the checked-in SST decodes to its recorded answers, and the writer reproduces its
 /// directory and content digest.
 #[test]
-fn the_v2_sst_fixture_decodes_and_is_reproduced() {
-    let bytes = Bytes::from(fixture("sst-v2.bin"));
+fn the_v3_sst_fixture_decodes_and_is_reproduced() {
+    let bytes = Bytes::from(fixture("sst-v3.bin"));
     let meta = pollster::block_on(reader::open(&mem(&bytes), keys(), FIXTURE_ID)).unwrap();
     assert_eq!(meta.dbs.len(), 2);
     assert_eq!(
         answers(&meta, bytes.clone()),
-        String::from_utf8(fixture("sst-v2.answers")).unwrap()
+        String::from_utf8(fixture("sst-v3.answers")).unwrap()
     );
     let (rows, tombs) = input();
     // The recorded answers are also the model's, so they record the right thing.
@@ -205,11 +205,11 @@ fn the_v2_sst_fixture_decodes_and_is_reproduced() {
     let (written_meta, written, digest) = build_digest(keys(), FIXTURE_ID, &rows, &tombs, opts());
     assert_eq!(written_meta, meta);
     assert!(
-        directory(&written_meta) == fixture("sst-v2.dir"),
-        "the writer no longer produces format v2's directory"
+        directory(&written_meta) == fixture("sst-v3.dir"),
+        "the writer no longer produces format v3's directory"
     );
     assert!(
-        digest[..] == fixture("sst-v2.digest")[..],
+        digest[..] == fixture("sst-v3.digest")[..],
         "the content digest changed"
     );
     assert_eq!(written.len(), bytes.len());
@@ -220,7 +220,7 @@ fn the_v2_sst_fixture_decodes_and_is_reproduced() {
 fn the_v2_sst_set_fixture_decodes_and_is_reproduced() {
     let bytes = fixture("sstset-v2.bin");
     let meta = pollster::block_on(reader::open(
-        &mem(&Bytes::from(fixture("sst-v2.bin"))),
+        &mem(&Bytes::from(fixture("sst-v3.bin"))),
         keys(),
         FIXTURE_ID,
     ))
@@ -253,9 +253,9 @@ fn the_v1_ribbon_fixture_answers_and_is_reproduced() {
 fn bless_fixtures() {
     let (rows, tombs) = input();
     let (meta, bytes, digest) = build_digest(keys(), FIXTURE_ID, &rows, &tombs, opts());
-    std::fs::write(format!("{DIR}/sst-v2.bin"), &bytes).unwrap();
-    std::fs::write(format!("{DIR}/sst-v2.dir"), directory(&meta)).unwrap();
-    std::fs::write(format!("{DIR}/sst-v2.digest"), digest).unwrap();
-    std::fs::write(format!("{DIR}/sst-v2.answers"), answers(&meta, bytes)).unwrap();
+    std::fs::write(format!("{DIR}/sst-v3.bin"), &bytes).unwrap();
+    std::fs::write(format!("{DIR}/sst-v3.dir"), directory(&meta)).unwrap();
+    std::fs::write(format!("{DIR}/sst-v3.digest"), digest).unwrap();
+    std::fs::write(format!("{DIR}/sst-v3.answers"), answers(&meta, bytes)).unwrap();
     std::fs::write(format!("{DIR}/sstset-v2.bin"), set(&meta).encode().unwrap()).unwrap();
 }
