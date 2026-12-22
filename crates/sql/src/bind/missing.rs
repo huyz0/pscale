@@ -68,13 +68,16 @@ impl Binder<'_> {
     /// entries were added, with whether its name is visible here and whether a LATERAL could
     /// reach it.
     fn range_table(&self) -> Vec<(&Item, bool, bool)> {
+        // A function in FROM reaches as far as LATERAL already.
+        let active = self.clause == super::Clause::FromFunction;
         let mut out: Vec<(&Item, bool, bool)> = Vec::new();
         for s in self.scopes.iter().rev() {
-            let level = s
-                .hidden
-                .iter()
-                .map(|(i, lateral)| (i, false, *lateral))
-                .chain(s.items.iter().map(|i| (i, i.rel_visible, false)));
+            // A function in FROM sees those of the hidden that LATERAL reaches.
+            let hidden = s.hidden.iter().map(|(i, lateral)| {
+                let seen = active && *lateral;
+                (i, seen && i.rel_visible, *lateral && !active)
+            });
+            let level = hidden.chain(s.items.iter().map(|i| (i, i.rel_visible, false)));
             for (i, visible, lateral) in level {
                 let first = i.cols.first().map(|c| c.id);
                 let seen = out
@@ -167,21 +170,31 @@ impl Binder<'_> {
             .scopes
             .iter()
             .flat_map(|s| &s.blocked)
-            .find(|i| match rel {
+            .find(|(i, _)| match rel {
                 Some(r) => i.rel_visible && i.name.as_deref() == Some(r),
                 None => i.cols_visible && i.cols.iter().any(|c| *c.name == *col),
             })
-            .and_then(|i| i.name.clone());
-        if let Some(name) = blocked {
-            return self
-                .err_at(
-                    SqlState::INVALID_COLUMN_REFERENCE,
-                    format!("invalid reference to FROM-clause entry for table \"{name}\""),
-                    loc,
+            .map(|(i, target)| {
+                (
+                    i.name.as_deref().unwrap_or("unnamed_join").to_owned(),
+                    *target,
                 )
-                .with_detail(
+            });
+        if let Some((name, target)) = blocked {
+            let e = self.err_at(
+                SqlState::INVALID_COLUMN_REFERENCE,
+                format!("invalid reference to FROM-clause entry for table \"{name}\""),
+                loc,
+            );
+            return if target {
+                e.with_hint(format!(
+                    "There is an entry for table \"{name}\", but it cannot be referenced from this part of the query."
+                ))
+            } else {
+                e.with_detail(
                     "The combining JOIN type must be INNER or LEFT for a LATERAL reference.",
-                );
+                )
+            };
         }
         match rel {
             Some(r) => {

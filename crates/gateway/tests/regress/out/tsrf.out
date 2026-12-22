@@ -1,0 +1,560 @@
+> 0 SELECT generate_series(1, 3)
+columns generate_series:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> 1 SELECT generate_series(1, 3), generate_series(3,5)
+columns generate_series:23:4:-1:0 generate_series:23:4:-1:0
+row 1 | 3
+row 2 | 4
+row 3 | 5
+done SELECT 3
+ready I
+> 2 SELECT generate_series(1, 2), generate_series(1,4)
+columns generate_series:23:4:-1:0 generate_series:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row null | 3
+row null | 4
+done SELECT 4
+ready I
+> 3 SELECT generate_series(1, generate_series(1, 3))
+columns generate_series:23:4:-1:0
+row 1
+row 1
+row 1
+row 2
+row 2
+row 3
+done SELECT 6
+ready I
+> 4 SELECT * FROM generate_series(1, generate_series(1, 3))
+error | S ERROR | C 0A000 | M set-returning functions must appear at top level of FROM | P 34
+ready I
+> 5 SELECT generate_series(generate_series(1,3), generate_series(2, 4))
+columns generate_series:23:4:-1:0
+row 1
+row 2
+row 2
+row 3
+row 3
+row 4
+done SELECT 6
+ready I
+> 6 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Result
+row         Output: generate_series(1, 3), generate_series(2, 4)
+row   ->  ProjectSet
+row   Output: generate_series(1, (generate_series(1, 3))), (generate_series(2, 4))
+row ProjectSet
+done EXPLAIN
+ready I
+> 7 SELECT generate_series(1, generate_series(1, 3)), generate_series(2, 4)
+columns generate_series:23:4:-1:0 generate_series:23:4:-1:0
+row 1 | 2
+row 1 | 3
+row 1 | 4
+row 2 | 3
+row 2 | 4
+row 3 | 4
+done SELECT 6
+ready I
+> 8 CREATE TABLE few(id int, dataa text, datab text)
+done CREATE TABLE
+ready I
+> 9 INSERT INTO few VALUES(1, 'a', 'foo'),(2, 'a', 'bar'),(3, 'b', 'bar')
+done INSERT 0 3
+ready I
+> 10 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         One-Time Filter: false
+row   ->  Result
+row   Output: unnest('{1,2}'::integer[])
+row ProjectSet
+done EXPLAIN
+ready I
+> 11 SELECT unnest(ARRAY[1, 2]) FROM few WHERE false
+columns unnest:23:4:-1:0
+done SELECT 0
+ready I
+> 12 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row   One-Time Filter: false
+row   Output: f1.id, f1.dataa, f1.datab, ss.unnest
+row Result
+done EXPLAIN
+ready I
+> 13 SELECT * FROM few f1,
+columns id:23:4:-1:0 dataa:25:-1:-1:0 datab:25:-1:-1:0 unnest:23:4:-1:0
+done SELECT 0
+ready I
+> 14 SELECT few.id, generate_series(1,3) g FROM few ORDER BY id DESC
+columns id:23:4:-1:0 g:23:4:-1:0
+row 3 | 1
+row 3 | 2
+row 3 | 3
+row 2 | 1
+row 2 | 2
+row 2 | 3
+row 1 | 1
+row 1 | 2
+row 1 | 3
+done SELECT 9
+ready I
+> 15 SELECT few.id, generate_series(1,3) g FROM few ORDER BY id, g DESC
+columns id:23:4:-1:0 g:23:4:-1:0
+row 1 | 3
+row 1 | 2
+row 1 | 1
+row 2 | 3
+row 2 | 2
+row 2 | 1
+row 3 | 3
+row 3 | 2
+row 3 | 1
+done SELECT 9
+ready I
+> 16 SELECT few.id, generate_series(1,3) g FROM few ORDER BY id, generate_series(1,3) DESC
+columns id:23:4:-1:0 g:23:4:-1:0
+row 1 | 3
+row 1 | 2
+row 1 | 1
+row 2 | 3
+row 2 | 2
+row 2 | 1
+row 3 | 3
+row 3 | 2
+row 3 | 1
+done SELECT 9
+ready I
+> 17 SELECT few.id FROM few ORDER BY id, generate_series(1,3) DESC
+columns id:23:4:-1:0
+row 1
+row 1
+row 1
+row 2
+row 2
+row 2
+row 3
+row 3
+row 3
+done SELECT 9
+ready I
+> 18 SET enable_hashagg TO 0
+done SET
+ready I
+> 19 SELECT few.dataa, count(*), min(id), max(id), unnest('{1,1,3}'::int[]) FROM few WHERE few.id = 1 GROUP BY few.dataa
+columns dataa:25:-1:-1:0 count:20:8:-1:0 min:23:4:-1:0 max:23:4:-1:0 unnest:23:4:-1:0
+row a | 1 | 1 | 1 | 1
+row a | 1 | 1 | 1 | 1
+row a | 1 | 1 | 1 | 3
+done SELECT 3
+ready I
+> 20 SELECT few.dataa, count(*), min(id), max(id), unnest('{1,1,3}'::int[]) FROM few WHERE few.id = 1 GROUP BY few.dataa, unnest('{1,1,3}'::int[])
+columns dataa:25:-1:-1:0 count:20:8:-1:0 min:23:4:-1:0 max:23:4:-1:0 unnest:23:4:-1:0
+row a | 1 | 1 | 1 | 3
+row a | 2 | 1 | 1 | 1
+done SELECT 2
+ready I
+> 21 SELECT few.dataa, count(*), min(id), max(id), unnest('{1,1,3}'::int[]) FROM few WHERE few.id = 1 GROUP BY few.dataa, 5
+columns dataa:25:-1:-1:0 count:20:8:-1:0 min:23:4:-1:0 max:23:4:-1:0 unnest:23:4:-1:0
+row a | 1 | 1 | 1 | 3
+row a | 2 | 1 | 1 | 1
+done SELECT 2
+ready I
+> 22 RESET enable_hashagg
+done RESET
+ready I
+> 23 SELECT dataa, generate_series(1,1), count(*) FROM few GROUP BY 1 HAVING count(*) > 1
+columns dataa:25:-1:-1:0 generate_series:23:4:-1:0 count:20:8:-1:0
+row a | 1 | 2
+done SELECT 1
+ready I
+> 24 SELECT dataa, generate_series(1,1), count(*) FROM few GROUP BY 1, 2 HAVING count(*) > 1
+columns dataa:25:-1:-1:0 generate_series:23:4:-1:0 count:20:8:-1:0
+row a | 1 | 2
+done SELECT 1
+ready I
+> 25 SELECT few.dataa, count(*) FROM few WHERE dataa = 'a' GROUP BY few.dataa ORDER BY 2
+columns dataa:25:-1:-1:0 count:20:8:-1:0
+row a | 2
+done SELECT 1
+ready I
+> 26 SELECT few.dataa, count(*) FROM few WHERE dataa = 'a' GROUP BY few.dataa, unnest('{1,1,3}'::int[]) ORDER BY 2
+columns dataa:25:-1:-1:0 count:20:8:-1:0
+row a | 2
+row a | 4
+done SELECT 2
+ready I
+> 27 SELECT q1, case when q1 > 0 then generate_series(1,3) else 0 end FROM int8_tbl
+error | S ERROR | C 42P01 | M relation "int8_tbl" does not exist | P 71
+ready I
+> 28 SELECT q1, coalesce(generate_series(1,3), 0) FROM int8_tbl
+error | S ERROR | C 42P01 | M relation "int8_tbl" does not exist | P 51
+ready I
+> 29 SELECT min(generate_series(1, 3)) FROM few
+error | S ERROR | C 0A000 | M aggregate function calls cannot contain set-returning function calls | H You might be able to move the set-returning function into a LATERAL FROM item. | P 12
+ready I
+> 30 SELECT sum((3 = ANY(SELECT generate_series(1,4)))::int)
+columns sum:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 31 SELECT sum((3 = ANY(SELECT lag(x) over(order by x)
+columns sum:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 32 SELECT min(generate_series(1, 3)) OVER() FROM few
+error | S ERROR | C 0A000 | M window function calls cannot contain set-returning function calls | H You might be able to move the set-returning function into a LATERAL FROM item. | P 12
+ready I
+> 33 SELECT id,lag(id) OVER(), count(*) OVER(), generate_series(1,3) FROM few
+columns id:23:4:-1:0 lag:23:4:-1:0 count:20:8:-1:0 generate_series:23:4:-1:0
+row 1 | null | 3 | 1
+row 1 | null | 3 | 2
+row 1 | null | 3 | 3
+row 2 | 1 | 3 | 1
+row 2 | 1 | 3 | 2
+row 2 | 1 | 3 | 3
+row 3 | 2 | 3 | 1
+row 3 | 2 | 3 | 2
+row 3 | 2 | 3 | 3
+done SELECT 9
+ready I
+> 34 SELECT SUM(count(*)) OVER(PARTITION BY generate_series(1,3) ORDER BY generate_series(1,3)), generate_series(1,3) g FROM few GROUP BY g
+columns sum:1700:-1:-1:0 g:23:4:-1:0
+row 3 | 1
+row 3 | 2
+row 3 | 3
+done SELECT 3
+ready I
+> 35 SELECT few.dataa, count(*), min(id), max(id), generate_series(1,3) FROM few GROUP BY few.dataa ORDER BY 5, 1
+columns dataa:25:-1:-1:0 count:20:8:-1:0 min:23:4:-1:0 max:23:4:-1:0 generate_series:23:4:-1:0
+row a | 2 | 1 | 2 | 1
+row b | 1 | 3 | 3 | 1
+row a | 2 | 1 | 2 | 2
+row b | 1 | 3 | 3 | 2
+row a | 2 | 1 | 2 | 3
+row b | 1 | 3 | 3 | 3
+done SELECT 6
+ready I
+> 36 set enable_hashagg = false
+done SET
+ready I
+> 37 SELECT dataa, datab b, generate_series(1,2) g, count(*) FROM few GROUP BY CUBE(dataa, datab)
+columns dataa:25:-1:-1:0 b:25:-1:-1:0 g:23:4:-1:0 count:20:8:-1:0
+row a | bar | 1 | 1
+row a | bar | 2 | 1
+row a | foo | 1 | 1
+row a | foo | 2 | 1
+row a | null | 1 | 2
+row a | null | 2 | 2
+row b | bar | 1 | 1
+row b | bar | 2 | 1
+row b | null | 1 | 1
+row b | null | 2 | 1
+row null | bar | 1 | 2
+row null | bar | 2 | 2
+row null | foo | 1 | 1
+row null | foo | 2 | 1
+row null | null | 1 | 3
+row null | null | 2 | 3
+done SELECT 16
+ready I
+> 38 SELECT dataa, datab b, generate_series(1,2) g, count(*) FROM few GROUP BY CUBE(dataa, datab) ORDER BY dataa
+columns dataa:25:-1:-1:0 b:25:-1:-1:0 g:23:4:-1:0 count:20:8:-1:0
+row a | bar | 1 | 1
+row a | bar | 2 | 1
+row a | foo | 1 | 1
+row a | foo | 2 | 1
+row a | null | 1 | 2
+row a | null | 2 | 2
+row b | bar | 1 | 1
+row b | bar | 2 | 1
+row b | null | 1 | 1
+row b | null | 2 | 1
+row null | null | 1 | 3
+row null | null | 2 | 3
+row null | bar | 1 | 2
+row null | bar | 2 | 2
+row null | foo | 1 | 1
+row null | foo | 2 | 1
+done SELECT 16
+ready I
+> 39 SELECT dataa, datab b, generate_series(1,2) g, count(*) FROM few GROUP BY CUBE(dataa, datab) ORDER BY g
+columns dataa:25:-1:-1:0 b:25:-1:-1:0 g:23:4:-1:0 count:20:8:-1:0
+row a | bar | 1 | 1
+row a | foo | 1 | 1
+row a | null | 1 | 2
+row b | bar | 1 | 1
+row b | null | 1 | 1
+row null | null | 1 | 3
+row null | bar | 1 | 2
+row null | foo | 1 | 1
+row null | foo | 2 | 1
+row a | bar | 2 | 1
+row b | null | 2 | 1
+row a | foo | 2 | 1
+row null | bar | 2 | 2
+row a | null | 2 | 2
+row null | null | 2 | 3
+row b | bar | 2 | 1
+done SELECT 16
+ready I
+> 40 SELECT dataa, datab b, generate_series(1,2) g, count(*) FROM few GROUP BY CUBE(dataa, datab, g)
+columns dataa:25:-1:-1:0 b:25:-1:-1:0 g:23:4:-1:0 count:20:8:-1:0
+row a | bar | 1 | 1
+row a | bar | 2 | 1
+row a | bar | null | 2
+row a | foo | 1 | 1
+row a | foo | 2 | 1
+row a | foo | null | 2
+row a | null | 1 | 2
+row a | null | 2 | 2
+row a | null | null | 4
+row b | bar | 1 | 1
+row b | bar | 2 | 1
+... 15 more lines, 8f7de55ed39fad6e
+ready I
+> 41 SELECT dataa, datab b, generate_series(1,2) g, count(*) FROM few GROUP BY CUBE(dataa, datab, g) ORDER BY dataa
+columns dataa:25:-1:-1:0 b:25:-1:-1:0 g:23:4:-1:0 count:20:8:-1:0
+row a | foo | null | 2
+row a | null | null | 4
+row a | null | 2 | 2
+row a | bar | 1 | 1
+row a | bar | 2 | 1
+row a | bar | null | 2
+row a | foo | 1 | 1
+row a | foo | 2 | 1
+row a | null | 1 | 2
+row b | bar | 1 | 1
+row b | null | null | 2
+... 15 more lines, eca6ce4064145d22
+ready I
+> 42 SELECT dataa, datab b, generate_series(1,2) g, count(*) FROM few GROUP BY CUBE(dataa, datab, g) ORDER BY g
+columns dataa:25:-1:-1:0 b:25:-1:-1:0 g:23:4:-1:0 count:20:8:-1:0
+row a | bar | 1 | 1
+row a | foo | 1 | 1
+row b | bar | 1 | 1
+row null | bar | 1 | 2
+row null | foo | 1 | 1
+row a | null | 1 | 2
+row b | null | 1 | 1
+row null | null | 1 | 3
+row a | null | 2 | 2
+row b | null | 2 | 1
+row null | bar | 2 | 2
+... 15 more lines, 5521e326c5118192
+ready I
+> 43 reset enable_hashagg
+done RESET
+ready I
+> 44 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row ProjectSet
+row   Output: 'foo'::text, generate_series(1, 2)
+row   ->  Seq Scan on public.few
+row         Output: id, dataa, datab
+done EXPLAIN
+ready I
+> 45 select 'foo' as f, generate_series(1,2) as g from few order by 1
+columns f:25:-1:-1:0 g:23:4:-1:0
+row foo | 1
+row foo | 2
+row foo | 1
+row foo | 2
+row foo | 1
+row foo | 2
+done SELECT 6
+ready I
+> 46 CREATE TABLE fewmore AS SELECT generate_series(1,3) AS data
+done SELECT 3
+ready I
+> 47 INSERT INTO fewmore VALUES(generate_series(4,5))
+done INSERT 0 2
+ready I
+> 48 SELECT * FROM fewmore
+columns data:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+done SELECT 5
+ready I
+> 49 UPDATE fewmore SET data = generate_series(4,9)
+error | S ERROR | C 0A000 | M set-returning functions are not allowed in UPDATE | P 27
+ready I
+> 50 INSERT INTO fewmore VALUES(1) RETURNING generate_series(1,3)
+error | S ERROR | C 0A000 | M set-returning functions are not allowed in RETURNING | P 41
+ready I
+> 51 VALUES(1, generate_series(1,2))
+error | S ERROR | C 0A000 | M set-returning functions are not allowed in VALUES | P 11
+ready I
+> 52 SELECT int4mul(generate_series(1,2), 10)
+columns int4mul:23:4:-1:0
+row 10
+row 20
+done SELECT 2
+ready I
+> 53 SELECT generate_series(1,3) IS DISTINCT FROM 2
+columns ?column?:16:1:-1:0
+row f
+row t
+row t
+done SELECT 3
+ready I
+> 54 SELECT * FROM int4mul(generate_series(1,2), 10)
+error | S ERROR | C 0A000 | M set-returning functions must appear at top level of FROM | P 23
+ready I
+> 55 SELECT DISTINCT ON (a) a, b, generate_series(1,3) g
+columns a:23:4:-1:0 b:23:4:-1:0 g:23:4:-1:0
+row 1 | 1 | 1
+row 3 | 2 | 1
+row 5 | 3 | 1
+done SELECT 3
+ready I
+> 56 SELECT DISTINCT ON (a) a, b, generate_series(1,3) g
+columns a:23:4:-1:0 b:23:4:-1:0 g:23:4:-1:0
+row 1 | 4 | 1
+row 1 | 4 | 2
+row 1 | 4 | 3
+row 3 | 2 | 1
+row 3 | 2 | 2
+row 3 | 2 | 3
+row 5 | 3 | 1
+row 5 | 3 | 2
+row 5 | 3 | 3
+done SELECT 9
+ready I
+> 57 SELECT DISTINCT ON (a) a, b, generate_series(1,3) g
+columns a:23:4:-1:0 b:23:4:-1:0 g:23:4:-1:0
+row 1 | 4 | 3
+row 3 | 2 | 3
+row 5 | 3 | 3
+done SELECT 3
+ready I
+> 58 SELECT DISTINCT ON (a, b, g) a, b, generate_series(1,3) g
+columns a:23:4:-1:0 b:23:4:-1:0 g:23:4:-1:0
+row 1 | 4 | 3
+row 1 | 4 | 2
+row 1 | 4 | 1
+row 1 | 1 | 3
+row 1 | 1 | 2
+row 1 | 1 | 1
+row 3 | 2 | 3
+row 3 | 2 | 2
+row 3 | 2 | 1
+row 3 | 1 | 3
+row 3 | 1 | 2
+row 3 | 1 | 1
+row 5 | 3 | 3
+row 5 | 3 | 2
+row 5 | 3 | 1
+row 5 | 1 | 3
+row 5 | 1 | 2
+row 5 | 1 | 1
+done SELECT 18
+ready I
+> 59 SELECT DISTINCT ON (g) a, b, generate_series(1,3) g
+columns a:23:4:-1:0 b:23:4:-1:0 g:23:4:-1:0
+row 3 | 1 | 3
+row 3 | 2 | 1
+row 5 | 1 | 2
+done SELECT 3
+ready I
+> 60 SELECT a, generate_series(1,2) FROM (VALUES(1),(2),(3)) r(a) LIMIT 2 OFFSET 2
+columns a:23:4:-1:0 generate_series:23:4:-1:0
+row 2 | 1
+row 2 | 2
+done SELECT 2
+ready I
+> 61 SELECT 1 LIMIT generate_series(1,3)
+error | S ERROR | C 0A000 | M set-returning functions are not allowed in LIMIT | P 16
+ready I
+> 62 SELECT (SELECT generate_series(1,3) LIMIT 1 OFFSET few.id) FROM few
+columns generate_series:23:4:-1:0
+row 2
+row 3
+row null
+done SELECT 3
+ready I
+> 63 SELECT (SELECT generate_series(1,3) LIMIT 1 OFFSET g.i) FROM generate_series(0,3) g(i)
+columns generate_series:23:4:-1:0
+row 1
+row 2
+row 3
+row null
+done SELECT 4
+ready I
+> 64 CREATE OPERATOR |@| (PROCEDURE = unnest, RIGHTARG = ANYARRAY)
+done CREATE OPERATOR
+ready I
+> 65 SELECT |@|ARRAY[1,2,3]
+columns ?column?:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> 66 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Result
+row         Output: generate_series(1, 3)
+row   ->  ProjectSet
+row   Output: (generate_series(1, 3)), ((generate_series(1, 3)) + 1)
+row Result
+done EXPLAIN
+ready I
+> 67 select generate_series(1,3) as x, generate_series(1,3) + 1 as xp1
+columns x:23:4:-1:0 xp1:23:4:-1:0
+row 1 | 2
+row 2 | 3
+row 3 | 4
+done SELECT 3
+ready I
+> 68 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Output: (((generate_series(1, 3)) + 1)), (generate_series(1, 3))
+row   Sort Key: (generate_series(1, 3))
+row   ->  Result
+row         Output: ((generate_series(1, 3)) + 1), (generate_series(1, 3))
+row         ->  ProjectSet
+row               Output: generate_series(1, 3)
+row               ->  Result
+done EXPLAIN
+ready I
+> 69 select generate_series(1,3)+1 order by generate_series(1,3)
+columns ?column?:23:4:-1:0
+row 2
+row 3
+row 4
+done SELECT 3
+ready I
+> 70 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Result
+row         Output: generate_series(1, 3), generate_series(3, 6)
+row   ->  ProjectSet
+row   Output: (generate_series(1, 3)), ((generate_series(3, 6)) + 1)
+row Result
+done EXPLAIN
+ready I
+> 71 select generate_series(1,3) as x, generate_series(3,6) + 1 as y
+columns x:23:4:-1:0 y:23:4:-1:0
+row 1 | 4
+row 2 | 5
+row 3 | 6
+row null | 7
+done SELECT 4
+ready I
+> 72 DROP TABLE few
+done DROP TABLE
+ready I
+> 73 DROP TABLE fewmore
+done DROP TABLE
+ready I

@@ -1,3 +1,4 @@
+delete from u using generate_series(1, 2) g where x = g returning x: DELETE ... USING is not supported
 select a from r union select '{42}' union select array[1.5::int4] order by 1: UNION, INTERSECT and EXCEPT is not supported
 select a from t where exists (select 1 from u where x = a) or b = 30: this subquery in the executor is not supported
 select a, b from t where b > all (select z from u where z is not null): ALL (subquery) is not supported

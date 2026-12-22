@@ -252,7 +252,7 @@ impl<'a> Source<'a> {
 }
 
 /// Appends the packed value of a fixed width at the start of `b`.
-pub(super) fn push_packed(values: &mut Values, kind: TypeKind, b: &[u8]) {
+pub(crate) fn push_packed(values: &mut Values, kind: TypeKind, b: &[u8]) {
     match values {
         Values::Bool(v) => v.push(b[0]),
         Values::I16(v) => v.push(i16::from_le_bytes(le(b))),

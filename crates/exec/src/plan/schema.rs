@@ -57,6 +57,38 @@ impl PhysicalPlan {
                 let s = input.schema()?;
                 exprs.iter().map(|(e, name)| field(e, name, &s)).collect()
             }
+            PhysicalPlan::Expand {
+                input,
+                carry,
+                sets,
+                ordinality,
+                on,
+                ..
+            } => {
+                let s = input.schema()?;
+                let mut out = project(&s, carry)?;
+                for call in sets {
+                    let args = call.args.iter().map(|e| e.ty(&s));
+                    let args = args.collect::<Result<Vec<_>>>()?;
+                    let cols: Vec<SqlType> = call.cols.iter().map(|f| f.ty).collect();
+                    if !call.func.takes(&args, &cols) {
+                        return Err(mismatch(format!(
+                            "{:?} of {args:?} does not give {cols:?}",
+                            call.func
+                        )));
+                    }
+                    out.extend(call.cols.iter().cloned());
+                }
+                out.extend(
+                    ordinality
+                        .iter()
+                        .map(|n| Field::new(n, SqlType::INT8, true)),
+                );
+                if let Some(on) = on {
+                    check_fits(on, &out, SqlType::BOOL)?;
+                }
+                Ok(out)
+            }
             PhysicalPlan::HashAggregate {
                 input,
                 group_by,
@@ -209,6 +241,9 @@ impl PhysicalPlan {
             PhysicalPlan::PkGet { key, filter, .. } => key.iter().chain(filter).collect(),
             PhysicalPlan::Filter { predicate, .. } => vec![predicate],
             PhysicalPlan::Project { exprs, .. } => named_exprs(exprs),
+            PhysicalPlan::Expand { sets, on, .. } => {
+                sets.iter().flat_map(|s| &s.args).chain(on).collect()
+            }
             PhysicalPlan::HashAggregate { group_by, aggs, .. } => {
                 let mut v = named_exprs(group_by);
                 for (a, _) in aggs {
@@ -248,6 +283,7 @@ impl PhysicalPlan {
             | PhysicalPlan::PkGet { .. } => vec![],
             PhysicalPlan::Filter { input, .. }
             | PhysicalPlan::Project { input, .. }
+            | PhysicalPlan::Expand { input, .. }
             | PhysicalPlan::HashAggregate { input, .. }
             | PhysicalPlan::Sort { input, .. }
             | PhysicalPlan::Limit { input, .. } => vec![input],

@@ -121,6 +121,28 @@ fn push_filter(input: Rel, mut preds: Vec<Expr>) -> Rel {
             right,
             on,
         } => join(kind, *left, *right, on, preds),
+        // What reads only the input's columns holds for all of a row's rows or for none.
+        Rel::Expand {
+            input,
+            sets,
+            ordinality,
+            outer,
+            on,
+        } => {
+            let own = ids(&input);
+            let (below, above) = preds.into_iter().partition(|p| {
+                let read = cols(p);
+                !read.is_empty() && read.iter().all(|c| own.contains(c)) && !p.is_volatile()
+            });
+            let rel = Rel::Expand {
+                input: Box::new(push_filter(*input, below)),
+                sets,
+                ordinality,
+                outer,
+                on,
+            };
+            filter(rel, above)
+        }
         other => filter(push(other), preds),
     }
 }

@@ -44,6 +44,8 @@ mod agg;
 pub use agg::NOW;
 #[path = "refeval_dml.rs"]
 mod dml;
+#[path = "refeval_sets.rs"]
+mod sets;
 
 /// Tables by id, each its rows in key order.
 pub type Tables = BTreeMap<u64, Vec<Vec<Datum>>>;
@@ -213,12 +215,10 @@ impl Eval<'_, '_> {
 
     fn scan(
         &self,
-        table: u64,
         rows: Vec<Vec<Datum>>,
         projection: &[usize],
         filter: Option<&Expr>,
     ) -> Result<Vec<Vec<Datum>>> {
-        let _ = table;
         let mut out = Vec::new();
         for r in rows {
             if self.keep(filter, &r)? {
@@ -253,7 +253,7 @@ impl Eval<'_, '_> {
                 filter,
             } => {
                 let rows = self.tables.get(&table.id).cloned().unwrap_or_default();
-                self.scan(table.id, rows, projection, filter.as_ref())?
+                self.scan(rows, projection, filter.as_ref())?
             }
             P::PkGet {
                 table,
@@ -274,7 +274,7 @@ impl Eval<'_, '_> {
                         !key.iter().any(Datum::is_null) && same(&pk, &key)
                     })
                     .collect();
-                self.scan(table.id, hit, projection, filter.as_ref())?
+                self.scan(hit, projection, filter.as_ref())?
             }
             P::IndexScan {
                 table,
@@ -323,7 +323,7 @@ impl Eval<'_, '_> {
                     .into_iter()
                     .filter(|r| within(r, &lo, true) && within(r, &hi, false))
                     .collect();
-                self.scan(table.id, rows, projection, filter.as_ref())?
+                self.scan(rows, projection, filter.as_ref())?
             }
             P::Filter { input, predicate } => {
                 let rows = self.node(input)?;
@@ -431,12 +431,8 @@ impl Eval<'_, '_> {
                 source,
                 returning,
             } => self.delete(table, source, returning)?,
-            other => {
-                return Err(ExecError::unsupported(format!(
-                    "the reference evaluator on {other:?}"
-                ))
-                .into());
-            }
+            P::Expand { .. } => self.expand(p)?,
+            other => panic!("the reference evaluator on {other:?}"),
         })
     }
 

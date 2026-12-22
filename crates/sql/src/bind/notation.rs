@@ -64,7 +64,13 @@ impl Binder<'_> {
             Ok(Op::SvfopLocaltimestamp | Op::SvfopLocaltimestampN) => TIMESTAMP,
             _ => return Err(SqlError::unsupported("SQL value functions")),
         };
-        let now = self.make_func("now", Vec::new(), &[], f.location, None)?;
+        let now = self.make_func(
+            "now",
+            Vec::new(),
+            &[],
+            (f.location, self.set_calls.len()),
+            None,
+        )?;
         let target = SqlType {
             typmod: f.typmod.min(MOST_DIGITS),
             ..SqlType::new(ty)

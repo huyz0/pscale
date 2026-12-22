@@ -2137,3 +2137,93 @@ select format('%2$*1$s|', variadic array[5, 7]), format('%2$*1$s|', variadic arr
 select concat_ws('/', variadic array_agg(a order by a desc)), format('%s-%s', variadic array_agg(a order by a)) from t where a < 3
 --# rows
 select concat_ws(',', variadic array['a','b  ']::char(3)[]), concat(variadic array['2024-01-02'::date]), format('%I %L', variadic array['a b', null])
+--# rows
+select a, g from t, generate_series(1, 3) g where a < 3 order by a, g
+--# rows
+select a, n from t left join lateral generate_series(1, a) s(n) on n % 2 = 0 order by a, n
+--# rows
+select a, count(*) from t, generate_series(1, a) g where g > 1 group by a order by a
+--# rows
+select k, e, o from r, unnest(a) with ordinality x(e, o) order by k, o
+--# rows
+select k, p, q, s from r, unnest(a, b, n) u(p, q, s) order by k, p, q, s
+--# rows
+select k, unnest(b), generate_series(1, 3) from r order by 1, 3, 2
+--# rows
+select k, i, a[i] from r, generate_subscripts(a, 1) i order by k, i
+--# rows
+select k, i from r, generate_subscripts(b, 1, true) i order by k, i desc
+--# rows
+select sum(g), count(*), min(g), max(g) from generate_series(-5, 5000, 7) g
+--# rows
+select g from generate_series(3, 1, -1) g
+--# rows
+select g from generate_series(1.5, 3, 0.4) g
+--# rows
+select g from generate_series(2147483645, 2147483647) g
+--# rows
+select g from generate_series(9223372036854775806, 9223372036854775807) g
+--# rows
+select * from generate_series(1, 5, 0)
+--# rows
+select * from generate_series(1, null)
+--# rows
+select g from generate_series('2024-01-31'::timestamp, '2024-06-01', '1 month') g
+--# rows
+select g from generate_series('2024-03-09 12:00+00'::timestamptz, '2024-03-12', '1 day') g
+--# rows
+select generate_series(1, 2), generate_series(1, 3) order by 2
+--# rows
+select generate_series(1, generate_series(1, 3)) order by 1
+--# rows
+select a, generate_series(1, 2) from t order by a, 2 limit 5
+--# rows
+select distinct generate_series(1, a) % 3 from t where a < 5 order by 1
+--# rows
+select count(*) from t where a in (select generate_series(2, 5))
+--# rows
+select count(*) from t where a in (select unnest(a) from r)
+--# rows
+select a from t where exists (select 1 from generate_series(1, 0)) order by a
+--# rows
+select (select sum(g) from generate_series(1, 10) g), (select max(x) from unnest(array[3, 9, 4]) x)
+--# rows
+select x, y from rows from (generate_series(1, 2), unnest(array['a', 'b', 'c'])) as r(x, y) order by y
+--# rows
+select g, sum(h) from t, generate_series(1, 2) g where a < 6 group by g order by g
+--# rows
+select x, count(*) from r, string_to_table(array_to_string(b, ','), ',') x group by x order by x
+--# rows
+select u from upper('abc') u, generate_series(1, 2)
+--# rows
+select unnest(array[[1, 2], [3, 4]]) + 1
+--# rows
+select a, x from t, unnest(array[a, b, null]) x where x is null and a < 4 order by a
+--# rows
+select t.a, s.x from t left join (select k, unnest(a) x from r) s on s.k = t.a order by 1, 2
+--# rows
+select sum(a) + generate_series(1, 2) from t order by 1
+--# rows
+select b, generate_series(1, 2) as g, count(*) from t group by b, g order by b, g
+--# rows
+insert into u select g, 'g' || g, null from generate_series(100, 103) g returning x, y
+--# rows
+insert into u values (generate_series(200, 201), 'v', unnest(array[7, 8, 9])) returning x, z
+--# rows
+delete from u using generate_series(1, 2) g where x = g returning x
+--# rows
+select r.k, x, u.y from r, unnest(a) x join u on u.x = x::int4 order by 1, 2, 3
+--# rows
+select r.k, e, t.b from r, u join unnest(a) e on u.x = e join t on t.a = e order by 1, 2, 3
+--# rows
+select r.k, x, g from r cross join (unnest(b) x left join generate_series(1, r.k) g on g = 2) order by 1, 2, 3
+--# rows
+select r.k, x, t.c from r, unnest(a) as s(x) join (select a as x, c from t) t using (x) order by 1, 2, 3
+--# rows
+select r.k, x, y from r, u right join unnest(a) q(x) using (x) order by 1, 2, 3
+--# rows
+select k, unnest(a) from r order by k desc limit 4
+--# rows
+select c, generate_series(1, 2), a from t order by a + 1 desc, c limit 3
+--# rows
+select b, count(*), generate_series(1, 2) from t group by b order by count(*) desc, b limit 4

@@ -5,6 +5,7 @@ mod agg_edges;
 mod batch;
 mod batches;
 mod clock;
+mod expand;
 mod expr;
 mod join;
 mod join_gate;

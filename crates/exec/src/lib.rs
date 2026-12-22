@@ -18,6 +18,7 @@ pub mod plan;
 pub mod row;
 mod rows;
 pub mod scalar;
+pub mod sets;
 pub mod testgen;
 pub mod types;
 

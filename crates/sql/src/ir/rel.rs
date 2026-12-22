@@ -1,10 +1,22 @@
 //! The logical plan: relations over the bound expressions.
 
+use pscale_exec::sets::SetFunc;
 use std::sync::Arc;
 
 use super::{AggCall, ColId, Expr, JoinKind, SortKey};
 use crate::catalog::TableDef;
 use crate::types::SqlType;
+
+/// A call of a function that gives rows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SetCall {
+    /// The function.
+    pub func: SetFunc,
+    /// Its arguments, coerced.
+    pub args: Vec<Expr>,
+    /// Its columns.
+    pub cols: Vec<(ColId, SqlType)>,
+}
 
 /// A relation in the logical plan; each produces columns with ids.
 #[derive(Clone, Debug, PartialEq)]
@@ -36,6 +48,20 @@ pub enum Rel {
         input: Box<Rel>,
         /// `(id, value)` per output column.
         exprs: Vec<(ColId, Expr)>,
+    },
+    /// Every row of the input beside each row of the sets that calls give for it, all in step;
+    /// the output is the input's columns, each call's, and the row's number.
+    Expand {
+        /// The input.
+        input: Box<Rel>,
+        /// The calls.
+        sets: Vec<SetCall>,
+        /// `WITH ORDINALITY`: the column that numbers an input row's rows from 1.
+        ordinality: Option<ColId>,
+        /// `LEFT JOIN LATERAL`: an input row with no other is kept with nulls.
+        outer: bool,
+        /// With `outer`, the join's condition.
+        on: Option<Expr>,
     },
     /// A join; the output is the left's columns then the right's (the left's alone for semi
     /// and anti).
@@ -99,6 +125,17 @@ impl Rel {
                 }
                 o
             }
+            Rel::Expand {
+                input,
+                sets,
+                ordinality,
+                ..
+            } => {
+                let mut o = input.output();
+                o.extend(sets.iter().flat_map(|s| s.cols.iter().copied()));
+                o.extend(ordinality.map(|id| (id, SqlType::new(crate::types::INT8))));
+                o
+            }
             Rel::Aggregate { groups, aggs, .. } => groups
                 .iter()
                 .map(|(id, e)| (*id, e.ty()))
@@ -113,6 +150,7 @@ impl Rel {
             Rel::Scan { .. } | Rel::Values { .. } => [None, None],
             Rel::Filter { input, .. }
             | Rel::Project { input, .. }
+            | Rel::Expand { input, .. }
             | Rel::Aggregate { input, .. }
             | Rel::Sort { input, .. }
             | Rel::Limit { input, .. } => [Some(input), None],
@@ -135,6 +173,9 @@ impl Rel {
             Rel::Values { rows, .. } => rows.iter().flatten().for_each(f),
             Rel::Filter { pred, .. } => f(pred),
             Rel::Project { exprs, .. } => exprs.iter().for_each(|(_, e)| f(e)),
+            Rel::Expand { sets, on, .. } => {
+                sets.iter().flat_map(|s| &s.args).chain(on).for_each(f);
+            }
             Rel::Join { on, .. } => on.iter().for_each(f),
             Rel::Aggregate { groups, aggs, .. } => {
                 groups.iter().for_each(|(_, e)| f(e));
@@ -151,6 +192,7 @@ impl Rel {
             Rel::Scan { .. } | Rel::Values { .. } => [None, None],
             Rel::Filter { input, .. }
             | Rel::Project { input, .. }
+            | Rel::Expand { input, .. }
             | Rel::Aggregate { input, .. }
             | Rel::Sort { input, .. }
             | Rel::Limit { input, .. } => [Some(input), None],
@@ -166,6 +208,10 @@ impl Rel {
             Rel::Values { rows, .. } => rows.iter_mut().flatten().for_each(f),
             Rel::Filter { pred, .. } => f(pred),
             Rel::Project { exprs, .. } => exprs.iter_mut().for_each(|(_, e)| f(e)),
+            Rel::Expand { sets, on, .. } => {
+                let args = sets.iter_mut().flat_map(|s| &mut s.args);
+                args.chain(on).for_each(f);
+            }
             Rel::Join { on, .. } => on.iter_mut().for_each(f),
             Rel::Aggregate { groups, aggs, .. } => {
                 groups.iter_mut().for_each(|(_, e)| f(e));

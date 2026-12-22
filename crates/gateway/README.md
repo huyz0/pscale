@@ -33,6 +33,8 @@ Answered otherwise:
 - A numeric has at most 38 digits.
 - Constants that fail (`1/0`) fail when the query runs: in a `CASE` branch that a parameter rules
   out Postgres drops them first, and before an `OR true` it raises them.
+- A function in `FROM` gives its rows as they are read, where Postgres computes them all first: rows
+  may come before its error, and an error that a `LIMIT` stops short of does not.
 - `CREATE TABLE` of a name that a concurrent transaction takes fails with `42P07`, not `23505`.
 - `RowDescription` gives no table and column of origin.
 - `DROP TABLE` neither waits for readers nor is refused while a portal reads the table.
