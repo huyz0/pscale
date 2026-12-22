@@ -9,8 +9,8 @@ char	9	10
 create_index	205	108
 date	265	0
 delete	0	9
-float4	68	0
-float8	133	17
+float4	85	0
+float8	136	17
 functional_deps	0	15
 guc	152	15
 horology	384	0
@@ -20,12 +20,12 @@ int4	97	0
 int8	160	0
 interval	418	14
 join	246	203
-json	138	136
-jsonb	366	264
+json	160	136
+jsonb	512	264
 limit	21	36
-numeric	309	509
+numeric	414	513
 oid	27	0
-random	37	5
+random	38	5
 returning	0	58
 select	28	24
 select_distinct	43	14

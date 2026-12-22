@@ -1,15 +1,21 @@
 //! `json_in` and `jsonb_in`.
 
 use super::lex::{Lexer, Token};
+use super::print::{bracket, print_string};
 use crate::error::{ExecError, Result, SqlState};
+use crate::func::kernel::Out;
 use crate::types::jsonb::{Builder, Item, MAX_DEPTH, Shape};
 
 /// What is made of a text while it is parsed. A string comes as part of the
 /// text, or, if it had escapes, as bytes that do not last.
 trait Sink<'a> {
     fn begin(&mut self, shape: Shape) -> Result<()>;
-    fn end(&mut self);
-    /// A key or a string.
+    fn end(&mut self, shape: Shape);
+    /// A key.
+    fn key(&mut self, lexer: &Lexer<'a>) -> Result<()> {
+        self.string(lexer)
+    }
+    /// A string, or a key where they are the same.
     fn string(&mut self, lexer: &Lexer<'a>) -> Result<()>;
     fn number(&mut self, text: &'a [u8]) -> Result<()>;
     fn word(&mut self, word: Token) -> Result<()>;
@@ -118,7 +124,7 @@ fn parse<'a>(lexer: &mut Lexer<'a>, sink: &mut impl Sink<'a>) -> Result<()> {
                 }
                 (true, Token::ObjectEnd) | (false, Token::ArrayEnd) => {
                     around.pop();
-                    sink.end();
+                    sink.end(if object { Shape::Object } else { Shape::Array });
                     lexer.next()?;
                 }
                 (true, _) => return Err(lexer.unexpected("\",\" or \"}\"")),
@@ -135,7 +141,7 @@ fn parse<'a>(lexer: &mut Lexer<'a>, sink: &mut impl Sink<'a>) -> Result<()> {
 /// A key and the colon behind it; the value's first token is next.
 #[inline]
 fn key<'a>(lexer: &mut Lexer<'a>, sink: &mut impl Sink<'a>) -> Result<()> {
-    sink.string(lexer)?;
+    sink.key(lexer)?;
     lexer.next()?;
     if lexer.token != Token::Colon {
         return Err(lexer.unexpected("\":\""));
@@ -150,7 +156,7 @@ impl<'a> Sink<'a> for Nothing {
     fn begin(&mut self, _: Shape) -> Result<()> {
         Ok(())
     }
-    fn end(&mut self) {}
+    fn end(&mut self, _: Shape) {}
     fn string(&mut self, _: &Lexer<'a>) -> Result<()> {
         Ok(())
     }
@@ -169,7 +175,7 @@ impl<'a> Sink<'a> for Builder<'a, '_> {
     }
 
     #[inline]
-    fn end(&mut self) {
+    fn end(&mut self, _: Shape) {
         Builder::end(self);
     }
 
@@ -212,4 +218,95 @@ pub(crate) fn to_jsonb<'a>(text: &'a [u8], builder: &mut Builder<'a, '_>) -> Res
 /// The same with every escape resolved, which not all can be.
 pub(super) fn check_escapes(text: &[u8]) -> Result<()> {
     parse(&mut Lexer::new(text, true), &mut Nothing)
+}
+
+/// Writes a text again, without blanks and without the pairs of objects
+/// whose value is null.
+struct Stripped<'o, 'b> {
+    out: &'o mut Out<'b>,
+    /// Whether the container has something in it.
+    any: bool,
+    /// The key whose value is next: where it begins, with what stands
+    /// before it, and what `any` was there.
+    key: Option<(usize, bool)>,
+}
+
+impl Stripped<'_, '_> {
+    /// Before a value, or a key.
+    #[inline]
+    fn next(&mut self) -> Result<()> {
+        if self.key.take().is_none() && self.any {
+            self.out.byte(b',')?;
+        }
+        self.any = true;
+        Ok(())
+    }
+}
+
+impl<'a> Sink<'a> for Stripped<'_, '_> {
+    #[inline]
+    fn begin(&mut self, shape: Shape) -> Result<()> {
+        self.next()?;
+        self.any = false;
+        self.out.byte(bracket(shape, b"[{"))
+    }
+
+    #[inline]
+    fn end(&mut self, shape: Shape) {
+        self.out.buffer().push(bracket(shape, b"]}"));
+        self.any = true;
+    }
+
+    #[inline]
+    fn key(&mut self, lexer: &Lexer<'a>) -> Result<()> {
+        let before = (self.out.len(), self.any);
+        self.string(lexer)?;
+        self.key = Some(before);
+        self.out.byte(b':')
+    }
+
+    #[inline]
+    fn string(&mut self, lexer: &Lexer<'a>) -> Result<()> {
+        self.next()?;
+        match lexer.string() {
+            // Nothing in it needs an escape.
+            Ok(_) => self.out.put(lexer.bytes()),
+            Err(s) => print_string(s, self.out),
+        }
+    }
+
+    #[inline]
+    fn number(&mut self, text: &'a [u8]) -> Result<()> {
+        self.next()?;
+        self.out.put(text)
+    }
+
+    #[inline]
+    fn word(&mut self, word: Token) -> Result<()> {
+        if word == Token::Null
+            && let Some((at, any)) = self.key.take()
+        {
+            self.out.cut(at);
+            self.any = any;
+            return Ok(());
+        }
+        self.next()?;
+        self.out.put(match word {
+            Token::Null => b"null",
+            Token::True => b"true",
+            _ => b"false",
+        })
+    }
+}
+
+/// `json_strip_nulls`.
+pub(crate) fn strip_nulls(text: &[u8], out: &mut Out<'_>) -> Result<()> {
+    // What is written is never longer.
+    out.spare(text.len())?;
+    let mut stripped = Stripped {
+        out,
+        any: false,
+        key: None,
+    };
+    parse(&mut Lexer::new(text, true), &mut stripped)
 }

@@ -7,8 +7,8 @@ mod print;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use parse::{check, to_jsonb};
-pub(crate) use print::print;
+pub(crate) use parse::{check, strip_nulls, to_jsonb, too_deep};
+pub(crate) use print::{print, print_string};
 
 use crate::error::Result;
 use crate::func::kernel::{LONGEST, Out, one};
