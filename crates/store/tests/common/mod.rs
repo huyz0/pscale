@@ -41,6 +41,12 @@ impl Ciphers for Seeded {
 #[derive(Clone, Default)]
 pub struct Steps(Arc<Mutex<u64>>);
 
+impl Steps {
+    pub fn jump(&self, by: Duration) {
+        *self.0.lock().unwrap() += by.as_nanos() as u64;
+    }
+}
+
 impl Clock for Steps {
     fn now(&self) -> SimTime {
         let mut t = self.0.lock().unwrap();
@@ -133,8 +139,12 @@ impl LogDisk for Disk {
 }
 
 pub fn open_with(disk: &Disk, settings: Settings) -> Store {
+    open_at(disk, settings, Steps::default())
+}
+
+pub fn open_at(disk: &Disk, settings: Settings, clock: Steps) -> Store {
     let keys = Keys::new(Seeded(Entropy::new(3)));
-    Store::open(disk.clone(), keys, Steps::default(), settings).unwrap()
+    Store::open(disk.clone(), keys, clock, settings).unwrap()
 }
 
 pub fn open(disk: &Disk) -> Store {

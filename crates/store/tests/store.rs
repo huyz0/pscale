@@ -100,6 +100,7 @@ fn a_deadlock_fails_the_waiter_that_looks_first() {
         let limits = |ms| Limits {
             deadlock: Duration::from_millis(ms),
             lock: None,
+            session: None,
         };
         let a = begin_with(&s, ReadCommitted, limits(5)).unwrap();
         let b = begin_with(&s, ReadCommitted, limits(60_000)).unwrap();
@@ -119,6 +120,7 @@ fn a_wait_past_the_deadlock_check_goes_on() {
         let quick = Limits {
             deadlock: Duration::from_millis(1),
             lock: None,
+            session: None,
         };
         let (a, b) = (begin(&s, ReadCommitted), begin(&s, ReadCommitted));
         b.set_limits(quick);

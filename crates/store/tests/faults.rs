@@ -203,6 +203,7 @@ fn a_waiter_woken_often_still_finds_its_deadlock() {
         let limits = Limits {
             deadlock: Duration::from_millis(40),
             lock: None,
+            session: None,
         };
         let a = begin_with(&s, ReadCommitted, limits).unwrap();
         let b = begin_with(&s, ReadCommitted, limits).unwrap();

@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{Model, Op, first_diff, same};
+use common::{Model, Op, crash, first_diff, same};
 use pscale_logstore::{LogStore, OpenError, Options};
 use pscale_raft::{Entry, EntryKind};
 use pscale_sim::{Entropy, LogDisk, SimDisk};
@@ -37,7 +37,7 @@ fn run(seed: u64) {
             };
             assert!(store.flush().is_err(), "a failed store refuses flushes");
             let mut disk = store.into_disk();
-            disk.crash(&mut rng);
+            crash(&mut disk, &mut rng);
             let (s, found) = LogStore::open(disk, small()).unwrap();
             assert!(
                 same(&found, &synced) || same(&found, &attempted),
@@ -83,7 +83,7 @@ fn run(seed: u64) {
                     first_diff(&found, &attempted)
                 );
                 disk = s.into_disk();
-                disk.crash(&mut rng);
+                crash(&mut disk, &mut rng);
                 let (_, again) = LogStore::open(disk.clone(), small()).unwrap();
                 assert!(
                     same(&again, &attempted),
@@ -92,7 +92,7 @@ fn run(seed: u64) {
                 );
                 synced = attempted.clone();
             } else {
-                disk.crash(&mut rng);
+                crash(&mut disk, &mut rng);
             }
             let (s, found) = LogStore::open(disk, small()).unwrap();
             assert!(
@@ -115,7 +115,7 @@ fn run(seed: u64) {
         }
         if rng.chance(0.02) {
             let mut disk = store.into_disk();
-            disk.crash(&mut rng);
+            crash(&mut disk, &mut rng);
             let (s, found) = LogStore::open(disk, small()).unwrap();
             assert!(
                 same(&found, &synced),

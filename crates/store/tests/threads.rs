@@ -2,10 +2,12 @@
 
 mod common;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::Duration;
 
-use common::{Disk, begin, begin_with, key, open};
-use pscale_store::{Ended, Limits, blocking};
+use common::{Disk, Steps, begin, begin_with, key, open, open_at};
+use pscale_store::{Ended, Limits, Store, blocking};
 use pscale_txn::Isolation::ReadCommitted;
 use pscale_txn::LockMode::Update;
 
@@ -114,6 +116,7 @@ fn a_read_beside_a_flush_has_no_lock_timeout() {
         let limits = Limits {
             deadlock: Duration::from_millis(1),
             lock: Some(Duration::from_millis(1)),
+            session: None,
         };
         let writer = begin(&s, ReadCommitted);
         writer.write(&key("a"), Some(b"1")).unwrap();
@@ -126,4 +129,54 @@ fn a_read_beside_a_flush_has_no_lock_timeout() {
         assert_eq!(seen, Ok(true), "it waited for the commit below its view");
         writer.await.unwrap().unwrap();
     });
+}
+
+/// On one worker thread, whether another task runs while a commit of session `who` syncs.
+fn others_run_beside(s: &Store, disk: &Disk, who: Option<u64>) -> bool {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .build()
+        .unwrap();
+    let ran = Arc::<AtomicBool>::default();
+    let (seen, flag) = (Arc::<AtomicBool>::default(), Arc::clone(&ran));
+    let answer = Arc::clone(&seen);
+    disk.0.lock().unwrap().during_sync = Some(Box::new(move || {
+        for _ in 0..200 {
+            if flag.load(SeqCst) {
+                answer.store(true, SeqCst);
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }));
+    let limits = Limits {
+        session: who,
+        ..Limits::default()
+    };
+    let t = begin_with(s, ReadCommitted, limits).unwrap();
+    let commit = rt.spawn(async move {
+        tokio::spawn(async move { ran.store(true, SeqCst) });
+        t.write(&key("a"), Some(b"1")).unwrap();
+        t.commit().await
+    });
+    assert_eq!(rt.block_on(commit).unwrap(), Ok(Ended::Committed));
+    disk.0.lock().unwrap().during_sync = None;
+    seen.load(SeqCst)
+}
+
+/// The only session at work syncs where it is; one of several hands the others' tasks over first.
+#[test]
+fn only_a_lone_session_keeps_its_thread_while_it_syncs() {
+    let (disk, clock) = (Disk::default(), Steps::default());
+    let s = open_at(&disk, Default::default(), clock.clone());
+    assert!(others_run_beside(&s, &disk, Some(1)), "it only just came");
+    clock.jump(Duration::from_secs(2));
+    assert!(!others_run_beside(&s, &disk, Some(1)));
+    assert!(others_run_beside(&s, &disk, Some(2)), "another came");
+    assert!(others_run_beside(&s, &disk, Some(1)), "and it is back");
+    clock.jump(Duration::from_secs(2));
+    assert!(!others_run_beside(&s, &disk, Some(1)));
+    assert!(others_run_beside(&s, &disk, None), "nobody knows who");
+    clock.jump(Duration::from_secs(2));
+    assert!(others_run_beside(&s, &disk, None));
 }

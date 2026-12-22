@@ -61,7 +61,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-47 | The object store is backend-neutral: S3 and GCS behind one `Transport` contract (create-only and compare-and-swap on an opaque `Version`, S3's ETag or GCS's generation; 412 for any failed condition, a missing object included), one `object_store` adapter, the same budgets by price class; GCS sends no client checksum and deletes one object per request |
 | OQ-48 | BYOK in v1: every SST section sealed under its own database's key with a module-generated GCM nonce (format v2, partitions cut per database, a clear MAC'd directory of ids only; OQ-21 compares a plaintext digest); decoded sections only in the cache's mlocked managed pages, decoded once per miss; NVMe holds sealed bytes through `O_DIRECT`; `revoke(db_id)` zeroizes the database's unpinned pages at once and pinned ones at their last guard; folds exclude a revoked database |
 | OQ-49 | The cache's managed pages: one arena mapped, locked and marked non-dumpable at start, handed out as runs of whole pages (best fit, a locked mapping of its own when none fits); decoded blocks reach readers as `Bytes` owned by their pages, zeroed by the last clone; revocation by generation per database, checked under the RAM shard lock at insert; `O_DIRECT` through aligned bounce buffers |
-| OQ-50 | The txlog's own mechanics: the config record holds the joint configuration while a change runs and recovery counts survivors in its outgoing set; recovery needs max(3, n − ⌊n/2⌋) promises and starts after `txlog.recovery_timeout` (10 s) without a quorum; the log store pads each flush to 4 KiB under `O_DIRECT` and never rewrites a synced block; TLA+ trace validation moves to M3, M2 checks the model's invariants on every simulator event |
+| OQ-50 | The txlog's own mechanics: the config record holds the joint configuration while a change runs and recovery counts survivors in its outgoing set; recovery needs max(3, n − ⌊n/2⌋) promises and starts after `txlog.recovery_timeout` (10 s) without a quorum; the log store pads each flush to 4 KiB under `O_DIRECT`, never rewrites a synced record and writes zeros ahead of small flushes; TLA+ trace validation moves to M3, M2 checks the model's invariants on every simulator event |
 | OQ-51 | The wire front end: `pscale-wire` ports `pgprox-proto`'s decoders rather than depending on the pgprox repository; a sans-I/O `Connection` over the `Service` and `Session` traits (wire owns statement and portal maps, error recovery and pipelining; the engine owns SQL, parameters, results and transaction status); Arrow-shaped batches encoded straight to `DataRow`; Postgres 17 is the oracle through recorded transcripts re-checked live by script; one message is at most `max_message_bytes` (64 MiB, then a silent close as Postgres does past 1 GB) |
 | OQ-52 | SQL front of the executor: `pg_query` 6.2.1 (Postgres 17's grammar) behind `pscale-sql` only; binding with Postgres's resolution rules over tables generated from Postgres 17's catalogs; a cost-based planner (Postgres's default selectivities, dynamic programming to 8 relations, greedy beyond) lowering into `pscale-exec`'s plan types; a two-level plan cache (exact text, then literals normalised to slots with pinned literals) keyed by database, catalog version, settings and role |
 | OQ-53 | The executor: pull-based operators over Arrow-shaped batches of 2,048 rows with a selection vector; plan, expression and type definitions live in `pscale-exec` and the planner lowers to them; Postgres 17 is the oracle (recorded fixtures checked in, re-run against Postgres by a script; differential fuzzing); own open-addressing hash tables with a fixed seed; memory reserved from a per-query budget, `53200` past it; numeric as `i128` with Postgres's scale rules until a full numeric |
@@ -1483,7 +1483,11 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   store before it is served again. Stopping the group instead would let one tenant's revocation
   halt up to 1,024 databases.
 - **Log store blocks:** each flush pads to a 4 KiB boundary and the next starts on a fresh
-  block; a synced block is never written again. Files are 64 MiB; at each new file every group's
+  block; a block that holds a record is never written again once synced. The real disk writes
+  zeros ahead of small flushes, 512 KiB at a time, and they overwrite those: a sync that
+  extends the file commits the file system's journal too, which doubled a commit's latency
+  (about 105 µs against 52 µs on ext4 here, provisional); Postgres zero-fills its WAL files for
+  the same reason. Files are 64 MiB; at each new file every group's
   hard state and purge point are written again, so an old file holds nothing a reopen needs once
   every group has purged past it.
 - **Model conformance:** M2 checks the model's invariants after every simulator event and each
@@ -1923,7 +1927,9 @@ a statement run, and how is the catalog stored and kept consistent with concurre
   thread to hand off to.
 - **Where statements run:** on the I/O runtime's worker threads, whose stacks are `STACK_BYTES`. A
   scan past its first chunk, a flush and a wait inside the executor tell the runtime to move its
-  other tasks to another thread (`block_in_place`). The separate executor pool of architecture §4
+  other tasks to another thread (`block_in_place`). A flush of the only session that began a
+  transaction in the last second does not: the move cost about 65 µs of CPU, more than the sync,
+  and nobody else has work (provisional). The separate executor pool of architecture §4
   comes with morsel scheduling.
 - **Portals:** an executing query owns what it reads (plan, parameters, source) and its **view**: the
   snapshot timestamp and the length of the transaction's write log when the statement began (what

@@ -3,10 +3,11 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::io;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use pscale_logstore::OpenError;
 use pscale_raft::{Config, Index, Membership, NodeId, ProposeError, Term};
-use pscale_sim::{Clock, Entropy, LogDisk};
+use pscale_sim::{Clock, Entropy, LogDisk, SimTime};
 use pscale_txlog::{Applied, Batch, ConfigRequest, Dropped, GroupId, Host, Node, SealError};
 use pscale_txn::{BeginOptions, Commit, Engine, Replica, TxnId};
 use tokio::sync::Notify;
@@ -80,11 +81,18 @@ pub(crate) struct State {
     outcomes: BTreeMap<TxnId, Result<(), StoreError>>,
     /// Scratch of [`State::settle`].
     settled: Vec<(TxnId, Result<(), StoreError>)>,
+    /// The session that began the last transaction.
+    session: Option<u64>,
+    /// Until when others than that one count as at work.
+    shared_until: SimTime,
     /// A session is writing a flush outside the mutex.
     flushing: bool,
     /// The log or the replay failed: nothing is served until a restart.
     stopped: bool,
 }
+
+/// How long after another session's last transaction a session is the only one at work.
+const ALONE_AFTER: Duration = Duration::from_secs(1);
 
 struct Shared {
     state: Mutex<State>,
@@ -136,6 +144,8 @@ impl Store {
             committing: VecDeque::new(),
             outcomes: BTreeMap::new(),
             settled: Vec::new(),
+            session: None,
+            shared_until: SimTime::ZERO,
             flushing: false,
             stopped: false,
         };
@@ -153,6 +163,10 @@ impl Store {
         let notify = Arc::new(Notify::new());
         let mut g = self.lock();
         let id = self.turn(&mut g, |e| e.begin(opts))?;
+        if limits.session.is_none() || limits.session != g.session {
+            g.session = limits.session;
+            g.shared_until = self.0.clock.now() + ALONE_AFTER;
+        }
         g.sessions.insert(id, Arc::clone(&notify));
         Ok(Txn::new(self.clone(), id, notify, limits))
     }
@@ -281,9 +295,15 @@ impl Store {
                 break;
             };
             g.flushing = true;
+            let alone = g.shared_until <= self.0.clock.now();
             drop(g);
             let broken = Broken(self);
-            let r = blocking(|| self.0.disk.flush(&mut flush));
+            // Meanwhile this thread serves nobody: a session that comes now waits for one sync.
+            let r = if alone {
+                self.0.disk.flush(&mut flush)
+            } else {
+                blocking(|| self.0.disk.flush(&mut flush))
+            };
             std::mem::forget(broken);
             g = self.lock();
             g.flushing = false;

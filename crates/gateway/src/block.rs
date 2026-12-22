@@ -94,6 +94,8 @@ pub(crate) struct Block {
     now: i64,
     before: Option<Saved>,
     savepoints: Vec<Savepoint>,
+    /// The session's number, by which the store tells it from others.
+    session: u64,
     /// Counts what portals can outlive: never goes back.
     clock: u64,
     /// The transaction's first count, and the ranges that `ROLLBACK TO` undid.
@@ -112,7 +114,7 @@ fn no_transaction() -> PgError {
 const ACTIVE: &[u8; 5] = b"25001";
 
 impl Block {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(session: u64) -> Self {
         Block {
             state: State::Idle,
             piped: false,
@@ -127,6 +129,7 @@ impl Block {
             before: None,
             savepoints: Vec::new(),
             clock: 0,
+            session,
             first: 0,
             undone: Vec::new(),
         }
@@ -212,7 +215,8 @@ impl Block {
         // RELEASE goes back to the mode from before its savepoint.
         let outer = self.savepoints.iter().all(|s| s.modes.read_only);
         opts.read_only = self.modes.read_only && outer;
-        let txn = Arc::new(store.begin(opts, limits)?);
+        let session = Some(self.session);
+        let txn = Arc::new(store.begin(opts, Limits { session, ..limits })?);
         for s in &mut self.savepoints {
             s.handle = Some(txn.savepoint()?);
         }

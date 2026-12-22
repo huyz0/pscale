@@ -5,7 +5,8 @@ The txlog's local log: every Raft group of a node in one append-only file set on
 - **Write path:** `LogStore::append` encodes a group's `Ready` (truncate, entries, hard state,
   commit) into one aligned buffer; `purge` records a purge point. `flush` writes the buffer as
   whole 4 KiB blocks at the end of the current file and calls `fdatasync` once, for every
-  group at once (AC-12). A synced block is never written again (OQ-50).
+  group at once (AC-12). A synced record is never written over (OQ-50); the real disk
+  writes zeros ahead of small flushes, so their syncs change no metadata.
 - **Format:** frames of `len | crc32c | seq | kind | body`; a flush ends with an `End` frame
   and zero padding. A record applies only with its flush's `End`.
 - **Reopen:** replays every file into each group's hard state, purge point and entries. A frame

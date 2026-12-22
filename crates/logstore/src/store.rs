@@ -1,7 +1,7 @@
 //! The write side: one file set per node shared by every group, appended in flushes.
 //!
 //! Each flush is one write of whole 4 KiB blocks at the end of the current file and one
-//! `fdatasync`; a synced block is never written again (OQ-50). A file is rotated at
+//! `fdatasync`; a synced block of records is never written again (OQ-50). A file is rotated at
 //! `file_bytes`; the new file's first flush restates every group's hard state and purge point,
 //! so an older file can be deleted once every group purged past its entries. A reopen always
 //! starts a new file.
