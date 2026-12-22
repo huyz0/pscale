@@ -30,3 +30,10 @@ print_stderr = { level = "deny", priority = 1 }
 # drop this patch at the first release after 0.14.3.
 [patch.crates-io]
 object_store = { git = "https://github.com/apache/arrow-rs-object-store", rev = "50e87218b7f1d7bcc20efe1bfc403c36b9999298" }
+
+# The server as it is shipped and compared with Postgres: `cargo build --profile dist -p pscale-node`
+# takes minutes, so benchmarks of one crate keep the release profile.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1

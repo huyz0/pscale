@@ -14,7 +14,8 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 bin="$(scripts/pg17.sh 2>/dev/null)"
-cargo build -q --release -p pscale-node
+# As shipped: optimised across crates, which takes some six minutes on four cores.
+cargo build -q --profile dist -p pscale-node
 load="$(cargo bench -q -p pscale-node --bench load --no-run --message-format json |
   sed -n 's/.*"executable":"\([^"]*load-[^"]*\)".*/\1/p' | tail -1)"
 [[ -x "$load" ]] || { echo "server-vs-pg.sh: no load client was built" >&2; exit 2; }
@@ -41,7 +42,7 @@ fi
 "${as[@]}" "$bin/postgres" -D "$tmp/pg" -p 6432 -k '' -c shared_buffers=512MB \
   -c max_parallel_workers_per_gather=0 >"$tmp/pg.log" 2>&1 &
 pgpid=$!
-PSCALE_PASSWORD=secret ./target/release/pscale --data "$tmp/ps" --listen 127.0.0.1:6433 \
+PSCALE_PASSWORD=secret ./target/dist/pscale --data "$tmp/ps" --listen 127.0.0.1:6433 \
   >"$tmp/ps.log" 2>&1 &
 pscale=$!
 for _ in $(seq 100); do
