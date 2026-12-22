@@ -167,6 +167,67 @@ fn no_crumbs_are_sent_of_a_large_message() {
     assert!(a.take_out(Vec::new()).is_empty());
 }
 
+/// Uses up `id`'s credit but for `left` bytes.
+fn spend(c: &Conn, id: u32, left: usize) {
+    c.lock().channels.get_mut(&id).unwrap().credit = left;
+    c.take_out(Vec::new());
+}
+
+fn written(c: &Conn) -> Vec<(Kind, usize)> {
+    let out = c.take_out(Vec::new());
+    let (mut rest, mut all) = (&out[..], vec![]);
+    while let Some(h) = Head::read(rest).unwrap() {
+        all.push((h.kind, h.len));
+        rest = &rest[HEAD + h.len..];
+    }
+    all
+}
+
+#[test]
+fn credit_is_kept_to_the_byte() {
+    let c = conn();
+    let id = c.open().unwrap();
+    spend(&c, id, HEAD - 1);
+    assert!(!sends(&c, id, b""));
+    spend(&c, id, HEAD);
+    assert!(!sends(&c, id, b"x"));
+    assert!(sends(&c, id, b""));
+    assert_eq!(written(&c), [(Kind::Data, 0)]);
+    spend(&c, id, HEAD + 5);
+    assert!(!sends(&c, id, b"123456"));
+    assert!(sends(&c, id, b"12345"));
+    assert_eq!(c.lock().channels[&id].credit, 0);
+
+    let (least, large) = (MAX_PAYLOAD / 4, vec![0; MAX_PAYLOAD]);
+    let mut sent = 0;
+    spend(&c, id, HEAD + least - 1);
+    assert!(is(c.send(id, &large, &mut sent)).is_none());
+    assert_eq!((sent, written(&c)), (0, vec![]));
+    spend(&c, id, HEAD + least);
+    assert!(is(c.send(id, &large, &mut sent)).is_none());
+    assert_eq!((sent, written(&c)), (least, vec![(Kind::DataPart, least)]));
+}
+
+#[test]
+fn credit_comes_back_by_halves_while_there_is_more_to_come() {
+    let c = conn();
+    give(&c, Kind::Open, 1, b"").unwrap();
+    let full = vec![0; MAX_PAYLOAD - HEAD];
+    for _ in 0..4 {
+        give(&c, Kind::Data, 1, &full).unwrap();
+    }
+    assert_eq!(WINDOW, 4 * MAX_PAYLOAD);
+    is(c.recv(1, MAX_PAYLOAD)).unwrap();
+    assert_eq!(written(&c), []);
+    is(c.recv(1, MAX_PAYLOAD)).unwrap();
+    assert_eq!(written(&c), [(Kind::Credit, 4)]);
+    assert_eq!(c.lock().channels[&1].window, WINDOW / 2);
+    give(&c, Kind::End, 1, b"").unwrap();
+    is(c.recv(1, MAX_PAYLOAD)).unwrap();
+    is(c.recv(1, MAX_PAYLOAD)).unwrap();
+    assert_eq!(written(&c), []);
+}
+
 #[test]
 fn a_message_over_what_the_taker_allows_ends_it() {
     let c = conn();
@@ -277,8 +338,11 @@ fn the_channel_that_brings_too_much_for_all_is_ended_alone() {
             give(&c, Kind::Data, id, &full).unwrap();
         }
     }
-    assert_eq!(c.lock().inbox, 4 * MAX_PAYLOAD);
-    give(&c, Kind::Data, 2, &full).unwrap();
+    let left = BOUNDS.inbox - 4 * MAX_PAYLOAD;
+    give(&c, Kind::Data, 2, &vec![0; left - HEAD]).unwrap();
+    assert_eq!(c.lock().inbox, BOUNDS.inbox);
+    assert!(c.take_out(Vec::new()).is_empty());
+    give(&c, Kind::Data, 2, b"").unwrap();
     assert_eq!(c.recv(2, MAX_PAYLOAD).err(), Some(Gone::Lost));
     assert_eq!(c.lock().inbox, 2 * MAX_PAYLOAD);
     assert!(is(c.recv(1, MAX_PAYLOAD)).is_some());

@@ -60,6 +60,37 @@ fn a_thousand_channels_do_not_mix() {
     });
 }
 
+#[test]
+fn a_wait_for_room_goes_on_as_one_for_credit() {
+    run(async {
+        let (_, [a, _b], _) = pair(Settings::default()).await;
+        ms(2_000).await;
+        let began = tokio::time::Instant::now();
+        // Together more than channels may have waiting before they wait for that too.
+        let mut all = Vec::new();
+        for _ in 0..30 {
+            let c = a.open(2).unwrap();
+            all.push(tokio::spawn(async move {
+                let big = vec![0; LIMIT - 1];
+                let (sent, got) = tokio::join!(c.send(&big), c.recv(LIMIT));
+                sent.unwrap();
+                assert_eq!(got.unwrap().unwrap().len(), LIMIT);
+            }));
+        }
+        for t in all {
+            t.await.unwrap();
+        }
+        // Each side's sign of life would wake it too.
+        assert!(began.elapsed() < Duration::from_millis(100));
+    });
+}
+
+#[test]
+fn what_is_lost_is_said() {
+    let said = [Lost::Gone, Lost::TooLong].map(|l| l.to_string());
+    assert!(said[0].contains("is lost") && said[1].contains("over the limit"));
+}
+
 /// Never reads a channel, and says when its peer has left.
 #[derive(Default)]
 struct Deaf(Arc<Mutex<usize>>);
