@@ -19,6 +19,8 @@ pub struct TestCiphers {
     /// Databases whose key was revoked; a key merely absent from `deks` is unknown.
     pub revoked: std::collections::BTreeSet<u64>,
     pub rng: Entropy,
+    /// Ciphers built.
+    pub built: usize,
     pub log: SealLog,
 }
 
@@ -37,6 +39,7 @@ impl TestCiphers {
             deks,
             revoked: Default::default(),
             rng: Entropy::new(seed),
+            built: 0,
             log,
         }
     }
@@ -92,6 +95,7 @@ impl Ciphers for TestCiphers {
     }
 
     fn aead(&mut self, key: &Key) -> Logged {
+        self.built += 1;
         Logged {
             inner: SeededAead::new(key, SeededRandom::new(self.rng.fork())),
             key: sha256(key.expose_secret()),

@@ -42,7 +42,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-28 | Leader placement: `leader_az` per dedicated database; follow-the-writes on for groups dominated by one dedicated database, off for pooled groups; both under a 40%-per-AZ leader cap |
 | OQ-29 | The requirement baseline is [requirements.md](requirements.md) v1.1: functional and non-functional rows with priorities and checks; PL/pgSQL, triggers and RLS move to v1; tiered transaction limits; R7 split by cache state |
 | OQ-30 | The high-level architecture is [architecture.md](architecture.md) v1.1: nine crate layers with no upward edge, one source of truth per mapping, whole nodes buildable N times in one process |
-| OQ-31 | Keys: cell key → bucket key → database key; per-SST and per-log-entry subkeys (the entry key includes the Raft term); random 128-bit SST ids; metadata encrypted; MACs on metadata objects |
+| OQ-31 | Keys: cell key → bucket key → database key; per-SST and log subkeys (the log key includes the Raft term; one per 1,024 entries since OQ-50's revision); random 128-bit SST ids; metadata encrypted; MACs on metadata objects |
 | OQ-32 | Node certificates from ACM Private CA (≤ 24 h) with signed admission records; Raft `from` bound to membership; a compromised node's reach is stated as its cell |
 | OQ-33 | Crypto-shredding deletes the only wrapped key from an unversioned key-store bucket; Object Lock only on segments, manifests and config; children pin their parent's key |
 | OQ-34 | Cost budgets: steady means ≤ 0.5 PUT/s and ≤ 10 GET/s per node, with 100 and 2,000 as time-boxed bursts; fold age ≥ 15 min; prefix-cut pooled compaction; history ≤ 0.5× live; hash-prefixed keys; compute in the model |
@@ -698,7 +698,7 @@ appears that has no crate.
 **Revised 2026-12-21** (with OQ-48): the derived nonces below are replaced by nonces the crypto
 module picks and stores beside each ciphertext, for SST sections and log records alike, because
 sealing under a caller's nonce is not a FIPS-approved service (OQ-42 rule 5). The per-SST and
-per-entry keys stay. Consequences:
+per-entry keys stay (the log's covers 1,024 entries since, OQ-50). Consequences:
 - Two builds of one SST no longer give equal ciphertext, so OQ-21's local builds match on a
   SHA-256 of the plaintext sections instead (OQ-48).
 - Each sealed unit stores its 12-byte nonce: an on-S3 and log format change, made before any
@@ -1462,10 +1462,13 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   not arrival, which no transaction can see (one database each).
 - **A log key per 1,024 entries (payload format 3):** the first server commits one transaction a
   window, so a key per entry made an HKDF and an AES key schedule a
-  quarter of an insert's instructions. The run `⌊index / 1024⌋` replaces the index in the
-  derivation and the node keeps each database's last cipher, asking for the DEK each time so that
-  a revocation holds from the next entry. Nonces are the module's random 96 bits, at most 1,024 of
-  them under a key: a repeat has a chance below 2⁻⁷⁶, where SP 800-38D asks for 2⁻³². The
+  quarter of an insert's instructions (callgrind, `benches/session.rs`: 80,800 with it, 61,500
+  without; valgrind has no SHA instructions, so a real CPU gains less). The run `⌊index / 1024⌋` replaces the index in the
+  derivation, and the node keeps the last cipher and DEK of up to 2,048 databases. It asks for the
+  DEK each time, so a revoked one is not used again, and a revocation calls `Node::forget_key`,
+  which drops what is kept (nothing revokes keys yet). Nonces are the module's random 96 bits, one
+  for each entry stored and each window Raft refused: for 1,024 a repeat has a chance below 2⁻⁷⁶,
+  where SP 800-38D asks for 2⁻³². A log in format 2 is refused at start; no release wrote one. The
   associated data still binds the index, so a segment moved within its run does not open. The
   cost: a leaked log key opens up to 1,024 entries of its database rather than one; nothing gives
   such a key out, and whoever reads the node's memory has the DEK.
@@ -1507,7 +1510,9 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   instead; M3 adds the joint configuration to `TxlogRecovery.tla` with that mutant.
 
 **Reopen if:** key derivation passes a fifth of the commit path in a profile with many databases
-per window that each commit rarely (then cache each DEK's extracted key and only expand);
+per window that each commit rarely, or a node's log derives a key for more than a tenth of its
+segments because over 2,048 databases take turns (then cache each DEK's extracted key and only
+expand);
 zeros ahead save nothing on the deployment's disk, journalled and with barriers; padding exceeds 25% of log bytes written under the M3 benchmark mix (then a
 ping-pong tail block); recovery after AZ+1 measures above 30 s p99 in M7; a recovery stalls in operation because
 the recoverer that bound an adopted survivor cannot run again under its node id (then build

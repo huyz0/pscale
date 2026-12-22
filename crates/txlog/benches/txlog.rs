@@ -201,7 +201,7 @@ fn bench(c: &mut Criterion) {
             .unwrap();
         black_box(&out);
     };
-    per_window("txlog/seal_window", 6, &mut seal);
+    per_window("txlog/seal_window", 1, &mut seal);
     g.bench_function("seal_window", |b| b.iter(&mut seal));
 
     let mut sealed = Vec::new();
@@ -225,7 +225,7 @@ fn bench(c: &mut Criterion) {
             .unwrap();
         assert_eq!(n, RECORDS);
     };
-    per_window("txlog/open_window", 6, &mut open);
+    per_window("txlog/open_window", 1, &mut open);
     g.bench_function("open_window", |b| b.iter(&mut open));
 
     let (mut node, mut h) = leader();
@@ -245,7 +245,7 @@ fn bench(c: &mut Criterion) {
         node.purge(&mut h, GROUP, commit);
         drain(&mut node, &mut h);
     };
-    per_window("txlog/leader_window", 20, &mut round);
+    per_window("txlog/leader_window", 14, &mut round);
     g.bench_function("leader_window", |b| b.iter(&mut round));
     g.finish();
 }

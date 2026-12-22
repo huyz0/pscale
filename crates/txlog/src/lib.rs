@@ -8,6 +8,7 @@
 //! Design: docs/design/txlog-and-buckets.md §2 and §3, AZ safety §2, security §3.2;
 //! the txlog part's spec, AC-13 to AC-18.
 
+mod ciphers;
 pub mod config;
 pub mod host;
 pub mod node;

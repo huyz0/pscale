@@ -1,10 +1,12 @@
-//! AC-13: each database's records of a window are sealed as one segment under their entry key
+//! AC-13: each database's records of a window are sealed as one segment under their log key
 //! with a module-chosen nonce; a segment moved to another group, entry, database or position
 //! fails to open; no plaintext reaches the payload.
 
 mod common;
 
 use common::keys::{SealLog, TestCiphers};
+use std::rc::Rc;
+
 use pscale_crypto::{Aead, log_key};
 use pscale_txlog::{Ciphers, SealError, Sealer, VERSION, sealed_len};
 
@@ -201,11 +203,12 @@ fn a_run_of_entries_shares_a_key_until_the_databases_key_changes() {
     // Two databases, one run, then the next run, another term and another group.
     let kept: Vec<Vec<u8>> = (1024..1034).map(|i| seal(&mut s, 7, 3, i)).collect();
     assert_eq!(keys(&log), (2, 20));
+    assert_eq!(s.ciphers_mut().built, 2);
     seal(&mut s, 7, 3, 2048);
     assert_eq!(keys(&log), (4, 22));
-    seal(&mut s, 7, 4, 1025);
+    seal(&mut s, 7, 4, 2048);
     assert_eq!(keys(&log), (6, 24));
-    seal(&mut s, 8, 3, 1025);
+    seal(&mut s, 8, 4, 2048);
     assert_eq!(keys(&log), (8, 26));
     // Another sealer, and this one after other keys, open what the first run sealed.
     let mut other = Sealer::new(TestCiphers::new(2, [10, 20], SealLog::default()));
@@ -231,17 +234,44 @@ fn a_run_of_entries_shares_a_key_until_the_databases_key_changes() {
     assert_eq!(s.parked(), [10]);
 }
 
-/// Ciphers are kept for as many databases as a group has, and more still seal and open.
+/// Two generations of 1,024 ciphers are kept: no more, and those in use stay.
 #[test]
-fn more_databases_than_ciphers_are_kept_for_seal_and_open() {
-    let n = 1500;
-    let mut s = Sealer::new(TestCiphers::new(1, 0..n, SealLog::default()));
-    for i in [1, 2] {
+fn ciphers_are_kept_for_the_databases_in_use_and_no_more() {
+    let log = SealLog::default();
+    let mut s = Sealer::new(TestCiphers::new(1, 0..5000, log.clone()));
+    let idle = Rc::strong_count(&log);
+    let one = |s: &mut Sealer<TestCiphers>, db: u64| {
         let mut p = Vec::new();
-        s.seal(7, 3, i, n as usize, |o| (o as u64, b"x"), &mut p)
-            .unwrap();
-        assert_eq!(open(&mut s, 7, 3, i, &p).unwrap().len(), n as usize);
+        s.seal(7, 3, 1, 1, |_| (db, b"x"), &mut p).unwrap();
+        assert_eq!(open(s, 7, 3, 1, &p).unwrap(), [(db, 0, b"x".to_vec())]);
+    };
+    for _ in 0..3 {
+        (0..1024).for_each(|db| one(&mut s, db));
     }
+    assert_eq!(s.ciphers_mut().built, 1024);
+    // One database in use beside many that come once: its cipher is built once more at most.
+    for db in 1024..5000 {
+        one(&mut s, db);
+        one(&mut s, 5);
+        assert!(Rc::strong_count(&log) - idle <= 2 * 1024);
+    }
+    assert!(s.ciphers_mut().built <= 5001, "{}", s.ciphers_mut().built);
+}
+
+#[test]
+fn a_forgotten_key_is_kept_nowhere() {
+    let log = SealLog::default();
+    let mut s = Sealer::new(TestCiphers::new(1, [10, 20], log.clone()));
+    let idle = Rc::strong_count(&log);
+    seal(&mut s, 7, 3, 1);
+    s.ciphers_mut().revoke(10);
+    s.forget(10);
+    assert_eq!(Rc::strong_count(&log) - idle, 1);
+    // One whose key is gone without it is forgotten when it is next asked for.
+    s.ciphers_mut().revoke(20);
+    let r = s.seal(7, 3, 2, 1, |_| (20, b"x"), &mut Vec::new());
+    assert_eq!(r, Err(SealError::Revoked(20)));
+    assert_eq!(Rc::strong_count(&log), idle);
 }
 
 #[test]
@@ -258,11 +288,7 @@ fn unknown_keys_and_malformed_payloads_are_refused() {
     assert_eq!(open(&mut s, 7, 3, 42, &[]), Err(SealError::Malformed));
     let mut v = p.clone();
     v[0] = 9;
-    assert_eq!(
-        open(&mut s, 7, 3, 42, &v),
-        Err(SealError::Malformed),
-        "version"
-    );
+    assert_eq!(open(&mut s, 7, 3, 42, &v), Err(SealError::Version(9)),);
     assert_eq!(
         open(&mut s, 7, 3, 42, &p[..p.len() - 1]),
         Err(SealError::Malformed)

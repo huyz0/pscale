@@ -9,7 +9,7 @@ radius), OQ-33 (crypto-shredding) in [decisions](../decisions.md).
 
 | v1.0 said | Why it was wrong | Now |
 |---|---|---|
-| Log nonces from (group, log index) | Raft overwrites an uncommitted index in a new term with different content, and one entry batches many records of one database: the same (key, nonce) encrypts two plaintexts, which leaks their XOR and the GHASH key | per-entry key from (group, term, index), nonce = record ordinal (§3) |
+| Log nonces from (group, log index) | Raft overwrites an uncommitted index in a new term with different content, and one entry batches many records of one database: the same (key, nonce) encrypts two plaintexts, which leaks their XOR and the GHASH key | a key from (group, term, ⌊index / 1024⌋) and module-chosen nonces (§3) |
 | SST nonces from (SST id, offset) | safe only if an SST id is never reused; a leader that crashes between PUT and fold record could reuse it | random 128-bit SST ids, `If-None-Match: *`, per-SST key (§3) |
 | "Encrypted at rest" | fence pointers, top index, zone maps, filters, footer key range and dictionaries were plaintext, so S3 readers learned keys and values, also after a crypto-shred | encrypted under the database's key; only ids, lengths, timestamps and checksums stay clear (§3.3) |
 | Checksums protect metadata | CRC and SHA detect corruption, not forgery; anyone with S3 write could roll back a manifest | MACs on metadata objects, epoch rollback refused (§3.4) |
@@ -68,7 +68,8 @@ cell key (KMS, never leaves KMS)
   module and stored beside the ciphertext, by the same FIPS rule (OQ-31, OQ-42 rule 5). Each
   database's records of one entry are sealed together as one segment, so an entry costs one nonce
   draw per database, not per record (OQ-50). A new term gives a new key, and one log key seals
-  the segments of its database in 1,024 entries at most, far below 2³² (OQ-50).
+  one stored segment an entry of 1,024 entries at most, and a nonce more for each window that Raft
+  refuses, far below 2³² (OQ-50).
 - **Memtable spill and NVMe cache entries:** spill uses a per-spill-file random key; cache
   entries are stored as the sealed sections they came from, never decrypted on disk.
 - **A simulator property** asserts that no (key, nonce) pair is ever used for two different

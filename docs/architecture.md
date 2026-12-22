@@ -130,7 +130,7 @@ node runs all of them.
 │ PLACEMENT    gossip (SWIM + Lifeguard), rendezvous with bounded load, handover               │
 │ CACHE        own RAM + NVMe cache (OQ-45), keyed by immutable (SST id, offset); survives restarts│
 │ BLOB         the only object-store client: metered, ranged, conditional, paced per prefix     │
-│ CRYPTO       key hierarchy, per-SST and per-entry subkeys, MACs on metadata objects          │
+│ CRYPTO       key hierarchy, per-SST and log subkeys, MACs on metadata objects                │
 │ OBS          metrics bounded by node count, per-database stats on query, per-db_id accounting │
 └──────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -554,7 +554,7 @@ The full design is in [design/security.md](design/security.md). This is its summ
 - SST sections: a per-SST key HKDF(DEK, sst_id) of the section's database, with a
   module-generated GCM nonce stored in the section (the only FIPS-approved GCM sealing, OQ-48).
   SST ids are random 128-bit and written with `If-None-Match: *`.
-- Log records: a per-entry key HKDF(DEK, group ‖ term ‖ index), with a module-generated GCM
+- Log records: a key per 1,024 entries, HKDF(DEK, group ‖ term ‖ ⌊index / 1024⌋), with a module-generated GCM
   nonce stored in the record (OQ-31, OQ-42 rule 5). A Raft overwrite of index *i* in a new term
   gets a new key.
 - AEAD associated data binds (format, sst_id, db_id, key version, section kind, offset) (OQ-48).

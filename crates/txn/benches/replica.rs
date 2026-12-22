@@ -29,11 +29,9 @@ const DBS: [u64; 1] = [11];
 const GROUP: GroupId = 1;
 /// Allocations the log adds per window, over the engine committing the same transactions
 /// to a log that discards them and making each window durable at once. None is per
-/// transaction: the entry's sealed bytes (1), the entry key's HKDF in aws-lc-rs (2), derived
-/// per entry by design (security.md), and the shared header of the entry's `Bytes` when
-/// Raft first hands it out (1). The cipher's own key schedule is a C malloc this counter
-/// does not see (one per window, dhat).
-const LOG_BUDGET: usize = 4;
+/// transaction: the entry's sealed bytes (1) and the shared header of the entry's `Bytes`
+/// when Raft first hands it out (1). The log key is derived once per 1,024 entries.
+const LOG_BUDGET: usize = 2;
 
 /// The production key source: each database's DEK, ciphers whose nonces the module chooses.
 struct Prod {

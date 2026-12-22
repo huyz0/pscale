@@ -51,7 +51,7 @@ pub(crate) struct Events {
     /// A flush is staged.
     sync: bool,
     /// The group stopped at an entry it cannot open.
-    fault: bool,
+    fault: Option<SealError>,
 }
 
 impl Host for Events {
@@ -63,8 +63,8 @@ impl Host for Events {
     fn proposed(&mut self, _: GroupId, _: u64, _: Term, _: Index) {}
     fn dropped(&mut self, _: GroupId, _: u64, _: Dropped) {}
     fn config(&mut self, _: ConfigRequest) {}
-    fn fault(&mut self, _: GroupId, _: Index, _: SealError) {
-        self.fault = true;
+    fn fault(&mut self, _: GroupId, _: Index, e: SealError) {
+        self.fault = Some(e);
     }
     fn parked(&mut self, _: GroupId, _: Index, _: u64) {}
     fn change_refused(&mut self, _: GroupId, _: ProposeError) {}
@@ -379,7 +379,14 @@ impl State {
             }
             self.settle();
             if self.stopped {
-                return Err(io::Error::other("the log does not replay"));
+                let why = match self.events.fault {
+                    Some(SealError::Version(v)) => {
+                        format!("the log's entries are in format {v}, which is not read any more")
+                    }
+                    Some(e) => format!("the log does not replay: {e:?}"),
+                    None => "the log does not replay".to_owned(),
+                };
+                return Err(io::Error::other(why));
             }
             if self.replica.engine().is_some() {
                 return Ok(());
@@ -393,7 +400,8 @@ impl State {
     pub(crate) fn settle(&mut self) {
         self.replica.observe(&self.node);
         self.replica.purge(&mut self.node, &mut self.events);
-        if self.node.failed() || self.events.fault || self.replica.take_fault().is_some() {
+        if self.node.failed() || self.events.fault.is_some() || self.replica.take_fault().is_some()
+        {
             self.stop();
         }
         let mut settled = std::mem::take(&mut self.settled);
