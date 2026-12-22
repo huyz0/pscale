@@ -216,7 +216,9 @@ fn binary_type(op: BinaryOp, l: SqlType, r: SqlType) -> Result<SqlType> {
         };
     }
     if op == BinaryOp::Concat {
-        return if l.kind.is_string() && r.kind.is_string() {
+        return if l.kind == TypeKind::Bytea && r.kind == TypeKind::Bytea {
+            Ok(SqlType::of(TypeKind::Bytea))
+        } else if l.kind.is_string() && r.kind.is_string() {
             Ok(SqlType::TEXT)
         } else {
             Err(undefined_op("||", &[l, r]))
@@ -258,16 +260,17 @@ fn op_symbol(op: BinaryOp) -> &'static str {
 /// Whether the executor has a cast between the two kinds (the same kind is
 /// always one: a typmod change).
 pub fn can_cast(from: TypeKind, to: TypeKind) -> bool {
-    use TypeKind::{Bool, Date, Float8, Int2, Int4, Int8, Numeric, Text, Timestamp, Varchar};
+    use TypeKind::{Bool, Date, Float4, Float8, Int2, Int4, Int8, Numeric, Oid, Timestamp};
     if from == to || (from.is_string() && to.is_string()) {
         return true;
     }
-    let num = |k: TypeKind| matches!(k, Int2 | Int4 | Int8 | Float8 | Numeric);
+    let num = |k: TypeKind| matches!(k, Int2 | Int4 | Int8 | Float4 | Float8 | Numeric);
     match (from, to) {
         (a, b) if num(a) && num(b) => true,
-        (a, Text | Varchar) if a.is_executed() => true,
-        (Text | Varchar, b) if b.is_executed() => true,
+        (a, b) if b.is_string() => a.is_executed(),
+        (a, b) if a.is_string() => b.is_executed(),
         (Int4, Bool) | (Bool, Int4) => true,
+        (Int2 | Int4 | Int8, Oid) | (Oid, Int4 | Int8) => true,
         (Date, Timestamp) | (Timestamp, Date) => true,
         _ => false,
     }

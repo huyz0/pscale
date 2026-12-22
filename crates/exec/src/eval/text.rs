@@ -14,7 +14,7 @@ use memchr::memmem::Finder;
 use super::Val;
 use crate::batch::{Column, Sel, Values};
 use crate::error::Result;
-use crate::scalar::ops::{self, char_cut, varchar_excess};
+use crate::scalar::ops::{self, char_cut, length_excess};
 use crate::types::{SqlType, TypeKind};
 
 /// A pattern of literal pieces separated by `%`.
@@ -182,6 +182,7 @@ pub(super) fn like(
         ty: SqlType::BOOL,
         values: Values::Bool(out),
         validity: c.validity.clone(),
+        charge: None,
     })))
 }
 
@@ -227,7 +228,7 @@ pub(super) fn to_varchar(
         if res.is_ok() && c.is_valid(i) {
             let b = c.values.bytes(i);
             match if assign {
-                varchar_excess(b, max)
+                length_excess(b, to)
             } else {
                 Ok(char_cut(b, max))
             } {
@@ -255,13 +256,14 @@ pub(super) fn to_varchar(
         ty: to,
         values,
         validity: c.validity.clone(),
+        charge: None,
     }))))
 }
 
-/// An integer column cast to `text`: digits written straight into the
+/// An integer or `oid` column cast to `text`: digits written straight into the
 /// result's byte buffer, no allocation per row. `None` for other kinds.
 pub(super) fn int_to_text(c: &Column, n: usize) -> Result<Option<Val<'static>>> {
-    if !c.ty.kind.is_integer() {
+    if !c.ty.kind.is_integer() && c.ty.kind != TypeKind::Oid {
         return Ok(None); // dates and timestamps share the integer layouts
     }
     let values = match &c.values {
@@ -274,6 +276,7 @@ pub(super) fn int_to_text(c: &Column, n: usize) -> Result<Option<Val<'static>>> 
         ty: SqlType::TEXT,
         values,
         validity: c.validity.clone(),
+        charge: None,
     }))))
 }
 

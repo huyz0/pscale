@@ -2,9 +2,8 @@
 //! on Postgres and on the executor.
 
 use crate::expr::{BinaryOp, Expr, Func, UnaryOp};
-use crate::scalar::datetime::DateStyle;
-use crate::scalar::ops;
-use crate::types::{Datum, Field, SqlType, TypeKind};
+use crate::scalar::{Style, ops};
+use crate::types::{Datum, Field, SqlType};
 
 /// The SQL name of a type, for casts and column definitions.
 pub fn type_name(ty: SqlType) -> String {
@@ -17,7 +16,7 @@ pub fn literal(d: &Datum, ty: SqlType) -> String {
         return format!("NULL::{}", type_name(ty));
     }
     let mut s = String::new();
-    ops::output(d, DateStyle::default(), &mut s);
+    ops::output(d, Style::default(), &mut s);
     format!("'{}'::{}", s.replace('\'', "''"), type_name(ty))
 }
 
@@ -151,18 +150,6 @@ pub fn table(name: &str, schema: &[Field], rows: &[Vec<Datum>]) -> String {
     }
     s
 }
-
-/// Kinds the expression fuzzer draws table columns from.
-pub const FUZZ_KINDS: [TypeKind; 8] = [
-    TypeKind::Bool,
-    TypeKind::Int2,
-    TypeKind::Int4,
-    TypeKind::Int8,
-    TypeKind::Float8,
-    TypeKind::Numeric,
-    TypeKind::Text,
-    TypeKind::Date,
-];
 
 /// An aggregate as SQL: `sum("i") FILTER (WHERE "b")`.
 pub fn agg(a: &crate::expr::AggExpr, schema: &[Field]) -> String {

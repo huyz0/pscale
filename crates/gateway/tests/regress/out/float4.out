@@ -1,0 +1,479 @@
+> 0 CREATE TABLE FLOAT4_TBL (f1  float4)
+done CREATE TABLE
+ready I
+> 1 INSERT INTO FLOAT4_TBL(f1) VALUES ('    0.0')
+done INSERT 0 1
+ready I
+> 2 INSERT INTO FLOAT4_TBL(f1) VALUES ('1004.30   ')
+done INSERT 0 1
+ready I
+> 3 INSERT INTO FLOAT4_TBL(f1) VALUES ('     -34.84    ')
+done INSERT 0 1
+ready I
+> 4 INSERT INTO FLOAT4_TBL(f1) VALUES ('1.2345678901234e+20')
+done INSERT 0 1
+ready I
+> 5 INSERT INTO FLOAT4_TBL(f1) VALUES ('1.2345678901234e-20')
+done INSERT 0 1
+ready I
+> 6 INSERT INTO FLOAT4_TBL(f1) VALUES ('10e70')
+error | S ERROR | C 22003 | M "10e70" is out of range for type real | P 36
+ready I
+> 7 INSERT INTO FLOAT4_TBL(f1) VALUES ('-10e70')
+error | S ERROR | C 22003 | M "-10e70" is out of range for type real | P 36
+ready I
+> 8 INSERT INTO FLOAT4_TBL(f1) VALUES ('10e-70')
+error | S ERROR | C 22003 | M "10e-70" is out of range for type real | P 36
+ready I
+> 9 INSERT INTO FLOAT4_TBL(f1) VALUES ('-10e-70')
+error | S ERROR | C 22003 | M "-10e-70" is out of range for type real | P 36
+ready I
+> 10 INSERT INTO FLOAT4_TBL(f1) VALUES ('10e70'::float8)
+error | S ERROR | C 22003 | M value out of range: overflow
+ready I
+> 11 INSERT INTO FLOAT4_TBL(f1) VALUES ('-10e70'::float8)
+error | S ERROR | C 22003 | M value out of range: overflow
+ready I
+> 12 INSERT INTO FLOAT4_TBL(f1) VALUES ('10e-70'::float8)
+error | S ERROR | C 22003 | M value out of range: underflow
+ready I
+> 13 INSERT INTO FLOAT4_TBL(f1) VALUES ('-10e-70'::float8)
+error | S ERROR | C 22003 | M value out of range: underflow
+ready I
+> 14 INSERT INTO FLOAT4_TBL(f1) VALUES ('10e400')
+error | S ERROR | C 22003 | M "10e400" is out of range for type real | P 36
+ready I
+> 15 INSERT INTO FLOAT4_TBL(f1) VALUES ('-10e400')
+error | S ERROR | C 22003 | M "-10e400" is out of range for type real | P 36
+ready I
+> 16 INSERT INTO FLOAT4_TBL(f1) VALUES ('10e-400')
+error | S ERROR | C 22003 | M "10e-400" is out of range for type real | P 36
+ready I
+> 17 INSERT INTO FLOAT4_TBL(f1) VALUES ('-10e-400')
+error | S ERROR | C 22003 | M "-10e-400" is out of range for type real | P 36
+ready I
+> 18 INSERT INTO FLOAT4_TBL(f1) VALUES ('')
+error | S ERROR | C 22P02 | M invalid input syntax for type real: "" | P 36
+ready I
+> 19 INSERT INTO FLOAT4_TBL(f1) VALUES ('       ')
+error | S ERROR | C 22P02 | M invalid input syntax for type real: "       " | P 36
+ready I
+> 20 INSERT INTO FLOAT4_TBL(f1) VALUES ('xyz')
+error | S ERROR | C 22P02 | M invalid input syntax for type real: "xyz" | P 36
+ready I
+> 21 INSERT INTO FLOAT4_TBL(f1) VALUES ('5.0.0')
+error | S ERROR | C 22P02 | M invalid input syntax for type real: "5.0.0" | P 36
+ready I
+> 22 INSERT INTO FLOAT4_TBL(f1) VALUES ('5 . 0')
+error | S ERROR | C 22P02 | M invalid input syntax for type real: "5 . 0" | P 36
+ready I
+> 23 INSERT INTO FLOAT4_TBL(f1) VALUES ('5.   0')
+error | S ERROR | C 22P02 | M invalid input syntax for type real: "5.   0" | P 36
+ready I
+> 24 INSERT INTO FLOAT4_TBL(f1) VALUES ('     - 3.0')
+error | S ERROR | C 22P02 | M invalid input syntax for type real: "     - 3.0" | P 36
+ready I
+> 25 INSERT INTO FLOAT4_TBL(f1) VALUES ('123            5')
+error | S ERROR | C 22P02 | M invalid input syntax for type real: "123            5" | P 36
+ready I
+> 26 SELECT pg_input_is_valid('34.5', 'float4')
+columns pg_input_is_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 27 SELECT pg_input_is_valid('xyz', 'float4')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 28 SELECT pg_input_is_valid('1e400', 'float4')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 29 SELECT * FROM pg_input_error_info('1e400', 'float4')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row "1e400" is out of range for type real | null | null | 22003
+done SELECT 1
+ready I
+> 30 SELECT 'NaN'::float4
+columns float4:700:4:-1:0
+row NaN
+done SELECT 1
+ready I
+> 31 SELECT 'nan'::float4
+columns float4:700:4:-1:0
+row NaN
+done SELECT 1
+ready I
+> 32 SELECT '   NAN  '::float4
+columns float4:700:4:-1:0
+row NaN
+done SELECT 1
+ready I
+> 33 SELECT 'infinity'::float4
+columns float4:700:4:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 34 SELECT '          -INFINiTY   '::float4
+columns float4:700:4:-1:0
+row -Infinity
+done SELECT 1
+ready I
+> 35 SELECT 'N A N'::float4
+error | S ERROR | C 22P02 | M invalid input syntax for type real: "N A N" | P 8
+ready I
+> 36 SELECT 'NaN x'::float4
+error | S ERROR | C 22P02 | M invalid input syntax for type real: "NaN x" | P 8
+ready I
+> 37 SELECT ' INFINITY    x'::float4
+error | S ERROR | C 22P02 | M invalid input syntax for type real: " INFINITY    x" | P 8
+ready I
+> 38 SELECT 'Infinity'::float4 + 100.0
+columns ?column?:701:8:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 39 SELECT 'Infinity'::float4 / 'Infinity'::float4
+columns ?column?:700:4:-1:0
+row NaN
+done SELECT 1
+ready I
+> 40 SELECT '42'::float4 / 'Infinity'::float4
+columns ?column?:700:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 41 SELECT 'nan'::float4 / 'nan'::float4
+columns ?column?:700:4:-1:0
+row NaN
+done SELECT 1
+ready I
+> 42 SELECT 'nan'::float4 / '0'::float4
+columns ?column?:700:4:-1:0
+row NaN
+done SELECT 1
+ready I
+> 43 SELECT 'nan'::numeric::float4
+columns float4:700:4:-1:0
+row NaN
+done SELECT 1
+ready I
+> 44 SELECT * FROM FLOAT4_TBL
+columns f1:700:4:-1:0
+row -34.84
+row 0
+row 1.2345679e+20
+row 1.2345679e-20
+row 1004.3
+done SELECT 5
+ready I
+> 45 SELECT f.* FROM FLOAT4_TBL f WHERE f.f1 <> '1004.3'
+columns f1:700:4:-1:0
+row -34.84
+row 0
+row 1.2345679e+20
+row 1.2345679e-20
+done SELECT 4
+ready I
+> 46 SELECT f.* FROM FLOAT4_TBL f WHERE f.f1 = '1004.3'
+columns f1:700:4:-1:0
+row 1004.3
+done SELECT 1
+ready I
+> 47 SELECT f.* FROM FLOAT4_TBL f WHERE '1004.3' > f.f1
+columns f1:700:4:-1:0
+row -34.84
+row 0
+row 1.2345679e-20
+done SELECT 3
+ready I
+> 48 SELECT f.* FROM FLOAT4_TBL f WHERE  f.f1 < '1004.3'
+columns f1:700:4:-1:0
+row -34.84
+row 0
+row 1.2345679e-20
+done SELECT 3
+ready I
+> 49 SELECT f.* FROM FLOAT4_TBL f WHERE '1004.3' >= f.f1
+columns f1:700:4:-1:0
+row -34.84
+row 0
+row 1.2345679e-20
+row 1004.3
+done SELECT 4
+ready I
+> 50 SELECT f.* FROM FLOAT4_TBL f WHERE  f.f1 <= '1004.3'
+columns f1:700:4:-1:0
+row -34.84
+row 0
+row 1.2345679e-20
+row 1004.3
+done SELECT 4
+ready I
+> 51 SELECT f.f1, f.f1 * '-10' AS x FROM FLOAT4_TBL f
+columns f1:700:4:-1:0 x:700:4:-1:0
+row 1.2345679e+20 | -1.2345678e+21
+row 1.2345679e-20 | -1.2345678e-19
+row 1004.3 | -10043
+done SELECT 3
+ready I
+> 52 SELECT f.f1, f.f1 + '-10' AS x FROM FLOAT4_TBL f
+columns f1:700:4:-1:0 x:700:4:-1:0
+row 1.2345679e+20 | 1.2345679e+20
+row 1.2345679e-20 | -10
+row 1004.3 | 994.3
+done SELECT 3
+ready I
+> 53 SELECT f.f1, f.f1 / '-10' AS x FROM FLOAT4_TBL f
+columns f1:700:4:-1:0 x:700:4:-1:0
+row 1.2345679e+20 | -1.2345679e+19
+row 1.2345679e-20 | -1.2345679e-21
+row 1004.3 | -100.43
+done SELECT 3
+ready I
+> 54 SELECT f.f1, f.f1 - '-10' AS x FROM FLOAT4_TBL f
+columns f1:700:4:-1:0 x:700:4:-1:0
+row 1.2345679e+20 | 1.2345679e+20
+row 1.2345679e-20 | 10
+row 1004.3 | 1014.3
+done SELECT 3
+ready I
+> 55 SELECT f.f1 / '0.0' from FLOAT4_TBL f
+columns ?column?:700:4:-1:0
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 56 SELECT * FROM FLOAT4_TBL
+columns f1:700:4:-1:0
+row -34.84
+row 0
+row 1.2345679e+20
+row 1.2345679e-20
+row 1004.3
+done SELECT 5
+ready I
+> 57 SELECT f.f1, @f.f1 AS abs_f1 FROM FLOAT4_TBL f
+columns f1:700:4:-1:0 abs_f1:700:4:-1:0
+row -34.84 | 34.84
+row 0 | 0
+row 1.2345679e+20 | 1.2345679e+20
+row 1.2345679e-20 | 1.2345679e-20
+row 1004.3 | 1004.3
+done SELECT 5
+ready I
+> 58 UPDATE FLOAT4_TBL
+done UPDATE 3
+ready I
+> 59 SELECT * FROM FLOAT4_TBL
+columns f1:700:4:-1:0
+row -1.2345679e+20
+row -1.2345679e-20
+row -1004.3
+row -34.84
+row 0
+done SELECT 5
+ready I
+> 60 SELECT '32767.4'::float4::int2
+columns int2:21:2:-1:0
+row 32767
+done SELECT 1
+ready I
+> 61 SELECT '32767.6'::float4::int2
+error | S ERROR | C 22003 | M smallint out of range
+ready I
+> 62 SELECT '-32768.4'::float4::int2
+columns int2:21:2:-1:0
+row -32768
+done SELECT 1
+ready I
+> 63 SELECT '-32768.6'::float4::int2
+error | S ERROR | C 22003 | M smallint out of range
+ready I
+> 64 SELECT '2147483520'::float4::int4
+columns int4:23:4:-1:0
+row 2147483520
+done SELECT 1
+ready I
+> 65 SELECT '2147483647'::float4::int4
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 66 SELECT '-2147483648.5'::float4::int4
+columns int4:23:4:-1:0
+row -2147483648
+done SELECT 1
+ready I
+> 67 SELECT '-2147483900'::float4::int4
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 68 SELECT '9223369837831520256'::float4::int8
+columns int8:20:8:-1:0
+row 9223369837831520256
+done SELECT 1
+ready I
+> 69 SELECT '9223372036854775807'::float4::int8
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 70 SELECT '-9223372036854775808.5'::float4::int8
+columns int8:20:8:-1:0
+row -9223372036854775808
+done SELECT 1
+ready I
+> 71 SELECT '-9223380000000000000'::float4::int8
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 72 SELECT float4send('5e-20'::float4)
+columns float4send:17:-1:-1:0
+row \x1f6c1e4a
+done SELECT 1
+ready I
+> 73 SELECT float4send('67e14'::float4)
+columns float4send:17:-1:-1:0
+row \x59be6cea
+done SELECT 1
+ready I
+> 74 SELECT float4send('985e15'::float4)
+columns float4send:17:-1:-1:0
+row \x5d5ab6c4
+done SELECT 1
+ready I
+> 75 SELECT float4send('55895e-16'::float4)
+columns float4send:17:-1:-1:0
+row \x2cc4a9bd
+done SELECT 1
+ready I
+> 76 SELECT float4send('7038531e-32'::float4)
+columns float4send:17:-1:-1:0
+row \x15ae43fd
+done SELECT 1
+ready I
+> 77 SELECT float4send('702990899e-20'::float4)
+columns float4send:17:-1:-1:0
+row \x2cf757ca
+done SELECT 1
+ready I
+> 78 SELECT float4send('3e-23'::float4)
+columns float4send:17:-1:-1:0
+row \x1a111234
+done SELECT 1
+ready I
+> 79 SELECT float4send('57e18'::float4)
+columns float4send:17:-1:-1:0
+row \x6045c22c
+done SELECT 1
+ready I
+> 80 SELECT float4send('789e-35'::float4)
+columns float4send:17:-1:-1:0
+row \x0a23de70
+done SELECT 1
+ready I
+> 81 SELECT float4send('2539e-18'::float4)
+columns float4send:17:-1:-1:0
+row \x2736f449
+done SELECT 1
+ready I
+> 82 SELECT float4send('76173e28'::float4)
+columns float4send:17:-1:-1:0
+row \x7616398a
+done SELECT 1
+ready I
+> 83 SELECT float4send('887745e-11'::float4)
+columns float4send:17:-1:-1:0
+row \x3714f05c
+done SELECT 1
+ready I
+> 84 SELECT float4send('5382571e-37'::float4)
+columns float4send:17:-1:-1:0
+row \x0d2eaca7
+done SELECT 1
+ready I
+> 85 SELECT float4send('82381273e-35'::float4)
+columns float4send:17:-1:-1:0
+row \x128289d1
+done SELECT 1
+ready I
+> 86 SELECT float4send('750486563e-38'::float4)
+columns float4send:17:-1:-1:0
+row \x0f18377e
+done SELECT 1
+ready I
+> 87 SELECT float4send('1.17549435e-38'::float4)
+columns float4send:17:-1:-1:0
+row \x00800000
+done SELECT 1
+ready I
+> 88 SELECT float4send('1.1754944e-38'::float4)
+columns float4send:17:-1:-1:0
+row \x00800000
+done SELECT 1
+ready I
+> 89 create type xfloat4
+done CREATE TYPE
+ready I
+> 90 create function xfloat4in(cstring) returns xfloat4 immutable strict
+notice | S NOTICE | C 42809 | M return type xfloat4 is only a shell
+done CREATE FUNCTION
+ready I
+> 91 create function xfloat4out(xfloat4) returns cstring immutable strict
+notice | S NOTICE | C 42809 | M argument type xfloat4 is only a shell
+done CREATE FUNCTION
+ready I
+> 92 create type xfloat4 (input = xfloat4in, output = xfloat4out, like = float4)
+done CREATE TYPE
+ready I
+> 93 create cast (xfloat4 as float4) without function
+done CREATE CAST
+ready I
+> 94 create cast (float4 as xfloat4) without function
+done CREATE CAST
+ready I
+> 95 create cast (xfloat4 as integer) without function
+done CREATE CAST
+ready I
+> 96 create cast (integer as xfloat4) without function
+done CREATE CAST
+ready I
+> 97 with testdata(bits) as (values
+columns ibits:17:-1:-1:0 flt:700:4:-1:0
+row \x00000001 | 1e-45
+row \x00000002 | 3e-45
+row \x00000003 | 4e-45
+row \x00000007 | 1e-44
+row \x00000010 | 2.2e-44
+row \x00000011 | 2.4e-44
+row \x00000100 | 3.59e-43
+row \x00000101 | 3.6e-43
+row \x00004000 | 2.2959e-41
+row \x00004001 | 2.296e-41
+row \x00080000 | 7.34684e-40
+row \x00080001 | 7.34685e-40
+row \x0041ca76 | 6.041937e-39
+row \x00424fe2 | 6.0898e-39
+row \x004b7678 | 6.930161e-39
+row \x0053c4f4 | 7.693e-39
+row \x006c85c4 | 9.96622e-39
+row \x007ffff0 | 1.1754921e-38
+row \x007ffff1 | 1.1754922e-38
+row \x007ffffe | 1.1754941e-38
+row \x007fffff | 1.1754942e-38
+done SELECT 21
+ready I
+> 98 with testdata(bits) as (values
+columns ibits:17:-1:-1:0 flt:700:4:-1:0 r_flt:700:4:-1:0 obits:17:-1:-1:0 correct:16:1:-1:0
+row \x00000000 | 0 | 0 | \x00000000 | t
+row \x00800000 | 1.1754944e-38 | 1.1754944e-38 | \x00800000 | t
+row \x00800001 | 1.1754945e-38 | 1.1754945e-38 | \x00800001 | t
+row \x00800004 | 1.1754949e-38 | 1.1754949e-38 | \x00800004 | t
+row \x00800005 | 1.175495e-38 | 1.175495e-38 | \x00800005 | t
+row \x00800006 | 1.1754952e-38 | 1.1754952e-38 | \x00800006 | t
+row \x008002f1 | 1.1755999e-38 | 1.1755999e-38 | \x008002f1 | t
+row \x008002f2 | 1.1756e-38 | 1.1756e-38 | \x008002f2 | t
+row \x008002f3 | 1.1756001e-38 | 1.1756001e-38 | \x008002f3 | t
+row \x00800e17 | 1.1759998e-38 | 1.1759998e-38 | \x00800e17 | t
+row \x00800e18 | 1.176e-38 | 1.176e-38 | \x00800e18 | t
+... 252 more lines, ef8bc1d34350f2c0
+ready I
+> 99 drop type xfloat4 cascade
+notice | S NOTICE | C 00000 | M drop cascades to 6 other objects | D drop cascades to function xfloat4in(cstring)\ndrop cascades to function xfloat4out(xfloat4)\ndrop cascades to cast from xfloat4 to real\ndrop cascades to cast from real to xfloat4\ndrop cascades to cast from xfloat4 to integer\ndrop cascades to cast from integer to xfloat4
+done DROP TYPE
+ready I

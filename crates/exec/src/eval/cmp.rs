@@ -3,14 +3,13 @@
 //! bytewise strings (the `C` collation).
 
 use std::borrow::Cow;
-use std::cmp::Ordering;
 
 use super::{Val, and_validity};
 use crate::batch::{Column, Sel, Values};
 use crate::error::Result;
 use crate::expr::BinaryOp;
 use crate::scalar::{numeric, ops};
-use crate::types::{Datum, SqlType};
+use crate::types::{Datum, SqlType, bpchar_trim};
 
 /// `l op r` as a boolean operand.
 pub(super) fn compare(
@@ -51,6 +50,7 @@ fn bool_col(values: Vec<u8>, validity: Option<crate::batch::Bitmap>) -> Val<'sta
         ty: SqlType::BOOL,
         values: Values::Bool(values),
         validity,
+        charge: None,
     }))
 }
 
@@ -91,11 +91,30 @@ macro_rules! ord_kernel {
     };
 }
 
+/// `f32` or `f64`.
+trait Float: Copy + PartialOrd {
+    fn is_nan(self) -> bool;
+}
+
+impl Float for f32 {
+    #[inline(always)]
+    fn is_nan(self) -> bool {
+        f32::is_nan(self)
+    }
+}
+
+impl Float for f64 {
+    #[inline(always)]
+    fn is_nan(self) -> bool {
+        f64::is_nan(self)
+    }
+}
+
 /// Postgres's float comparison, branch-free: NaN = NaN, NaN above all.
 /// Always inlined, so the match on a constant operator folds away in
 /// each kernel's loop.
 #[inline(always)]
-fn float_op(op: BinaryOp, a: f64, b: f64) -> bool {
+fn float_op<T: Float>(op: BinaryOp, a: T, b: T) -> bool {
     let (an, bn) = (a.is_nan(), b.is_nan());
     let eq = (a == b) | (an & bn);
     let lt = !an & (bn | (a < b));
@@ -113,11 +132,11 @@ fn float_op(op: BinaryOp, a: f64, b: f64) -> bool {
 /// operator is one IEEE compare (a NaN row fails every ordered compare,
 /// which is where Postgres puts it, above everything), so the loop
 /// vectorizes; a NaN constant is equal only to NaN rows.
-fn float_const(op: BinaryOp, v: &[f64], x: f64, n: usize) -> Vec<u8> {
+fn float_const<T: Float>(op: BinaryOp, v: &[T], x: T, n: usize) -> Vec<u8> {
     if x.is_nan() {
         return match op {
-            BinaryOp::Eq | BinaryOp::Ge => dense(v, n, |a: f64| a.is_nan()),
-            BinaryOp::Ne | BinaryOp::Lt => dense(v, n, |a: f64| !a.is_nan()),
+            BinaryOp::Eq | BinaryOp::Ge => dense(v, n, |a: T| a.is_nan()),
+            BinaryOp::Ne | BinaryOp::Lt => dense(v, n, |a: T| !a.is_nan()),
             BinaryOp::Le => vec![1; n],
             _ => vec![0; n],
         };
@@ -129,6 +148,16 @@ fn float_const(op: BinaryOp, v: &[f64], x: f64, n: usize) -> Vec<u8> {
         BinaryOp::Le => dense(v, n, |a| a <= x),
         BinaryOp::Gt => dense(v, n, |a| (a > x) | a.is_nan()),
         _ => dense(v, n, |a| (a >= x) | a.is_nan()),
+    }
+}
+
+/// Byte strings: equality settles on the lengths before the bytes.
+#[inline(always)]
+fn bytes_op(op: BinaryOp, a: &[u8], b: &[u8]) -> bool {
+    match op {
+        BinaryOp::Eq => a == b,
+        BinaryOp::Ne => a != b,
+        _ => ops::compare(op, a.cmp(b)),
     }
 }
 
@@ -185,13 +214,29 @@ fn col_const(op: BinaryOp, c: &Column, d: &Datum, n: usize, sel: Sel<'_>) -> Res
             let x = u8::from(*x);
             dense(v, n, |a| ord_kernel!(o, a, x))
         }
+        (Values::I64(v), Datum::Oid(x)) => {
+            let x = i64::from(*x);
+            dense(v, n, |a| ord_kernel!(o, a, x))
+        }
+        (Values::U128(v), Datum::Uuid(x)) => {
+            let x = u128::from_be_bytes(*x);
+            dense(v, n, |a| ord_kernel!(o, a, x))
+        }
+        (Values::F32(v), Datum::Float4(x)) => float_const(o, v, *x, n),
         (Values::F64(v), Datum::Float8(x)) => float_const(o, v, *x, n),
         (Values::Numeric(v), Datum::Numeric(x)) => {
             sparse(n, sel, |i| ops::compare(o, numeric::cmp(v[i], *x)))
         }
         (Values::Bytes { .. }, Datum::Text(x)) => {
             let x = x.as_bytes();
-            sparse(n, sel, |i| ops::compare(o, c.values.bytes(i).cmp(x)))
+            sparse(n, sel, |i| bytes_op(o, c.values.bytes(i), x))
+        }
+        (Values::Bytes { .. }, Datum::Bytea(x)) => {
+            sparse(n, sel, |i| bytes_op(o, c.values.bytes(i), x))
+        }
+        (Values::Bytes { .. }, Datum::Bpchar(x)) => {
+            let x = bpchar_trim(x.as_bytes());
+            sparse(n, sel, |i| bytes_op(o, bpchar_trim(c.values.bytes(i)), x))
         }
         _ => unreachable!("comparison of {:?} with {d:?}", c.ty),
     });
@@ -204,13 +249,20 @@ fn col_col(op: BinaryOp, a: &Column, b: &Column, n: usize, sel: Sel<'_>) -> Resu
         (Values::I32(x), Values::I32(y)) => dense2(x, y, n, |a, b| ord_kernel!(o, a, b)),
         (Values::I16(x), Values::I16(y)) => dense2(x, y, n, |a, b| ord_kernel!(o, a, b)),
         (Values::Bool(x), Values::Bool(y)) => dense2(x, y, n, |a, b| ord_kernel!(o, a, b)),
+        (Values::U128(x), Values::U128(y)) => dense2(x, y, n, |a, b| ord_kernel!(o, a, b)),
+        (Values::F32(x), Values::F32(y)) => dense2(x, y, n, |a, b| float_op(o, a, b)),
         (Values::F64(x), Values::F64(y)) => dense2(x, y, n, |a, b| float_op(o, a, b)),
         (Values::Numeric(x), Values::Numeric(y)) => {
             sparse(n, sel, |i| ops::compare(o, numeric::cmp(x[i], y[i])))
         }
         (Values::Bytes { .. }, Values::Bytes { .. }) => sparse(n, sel, |i| {
-            let ord: Ordering = a.values.bytes(i).cmp(b.values.bytes(i));
-            ops::compare(o, ord)
+            let (x, y) = (a.values.bytes(i), b.values.bytes(i));
+            if matches!(o, BinaryOp::Eq | BinaryOp::Ne) && x.len() == y.len() {
+                // Padding of one length cannot make unlike bytes equal.
+                (x == y) == (o == BinaryOp::Eq)
+            } else {
+                bytes_op(o, a.key_bytes(i), b.key_bytes(i))
+            }
         }),
         _ => unreachable!("comparison of {:?} with {:?}", a.ty, b.ty),
     });

@@ -162,6 +162,7 @@ impl Func {
             (Func::Abs, [k]) if k.is_numeric() => Some(SqlType::of(*k)),
             (Func::Lower | Func::Upper, [k]) if k.is_string() => Some(SqlType::TEXT),
             (Func::CharLength | Func::OctetLength, [k]) if k.is_string() => Some(SqlType::INT4),
+            (Func::OctetLength, [TypeKind::Bytea]) => Some(SqlType::INT4),
             (Func::Substr, [s, TypeKind::Int4]) if s.is_string() => Some(SqlType::TEXT),
             (Func::Substr, [s, TypeKind::Int4, TypeKind::Int4]) if s.is_string() => {
                 Some(SqlType::TEXT)

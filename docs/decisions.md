@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -76,6 +76,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-62 | Volume-mode history: 24 h of PITR on the volumes, two optional backups: metadata (registers and wrapped keys) to an object store, data and longer PITR to an object store or file system; EBS snapshots and EBS multi-AZ volumes are not used |
 | OQ-63 | **Vector and full-text indexes** (v1.x, M10): derived from the rows with their own LSM per bucket and index, searched at the statement's snapshot with the transaction's own writes; IVF on storage and a graph only in the buffer, for both of pgvector's index types; GIN matches Postgres, BM25 is its own index type |
 | OQ-64 | `pscale-search` **depends on lucene-rust** by git revision, through its new `lucene-mvcc` crate, which keeps versions over the buffer structures of lucene-rust's realtime search; columnar encodings stay ported (OQ-55) |
+| OQ-66 | Built-in functions run from a **table keyed by `pg_proc` OID**, each entry a batch kernel and its scalar twin made by one macro; every type of FR-T1 gets a dense column where it has a fixed width, and shares the bytes column where it has not; time zones come from pinned IANA data |
 
 ## Detail
 
@@ -2430,3 +2431,43 @@ without changing Lucene's readers; or pscale's builds take over 5 min longer for
 change would alter the results or behaviour of a crate opensearch-serverless uses. For the buffer: on the research note's 100,000-row workload `VersionBuffer` takes over 1 KB a version,
 or opening and searching after a commit, for terms already searched, is slower than with the buffer it replaced (then bring that one
 back, compacted).
+
+### OQ-66: how the built-in types and functions are run
+
+**Decision**
+- **One table, keyed by `pg_proc` OID.** The binder already names each function, operator and cast
+  by its catalog row; an operator reaches the table through `oprcode`, a cast through `castfunc`. An
+  OID without an entry is refused at planning with `0A000`, never at a row.
+- **An entry is a batch kernel and its scalar twin, from one body.** A macro turns a function over
+  values (`f64`, `&str`, a writer for the result) into a loop over the selected rows and into a call
+  on one row for constant folding. A strict function never sees a null. Results that are strings are
+  written straight into the result column, so no row allocates.
+- **The dense kernels that exist stay as they are.** Comparison, arithmetic and the common aggregates
+  keep their own loops over whole columns; the table is for the several hundred others.
+- **Columns:** `real` is `f32`; `uuid` is a `u128` read big-endian, so an integer comparison is
+  `memcmp`; `oid` is widened into the 64-bit integer column; the times are 64-bit integers.
+  `bytea`, `char(n)` and the rarer variable-length types share the bytes column, and the type
+  picks the comparison. `char(n)` keeps its padding in the column and drops it to compare, hash and
+  sort, as Postgres does.
+- **Time zones:** IANA data compiled in from one pinned release, the one the recorded Postgres uses.
+
+**Evidence**
+- Postgres 17's `pg_proc` has over 3,000 rows `[code]`. An enum variant per function, as the first ten
+  were done, needs an edit in the binder's lowering, typing, folding and evaluation for each.
+- ClickHouse and DuckDB both register vector functions by name and argument types and derive the
+  constant-argument case from the same body `[mem]`.
+- A shared body is what makes AC-206 (batch equals row by row) hold by construction, and one property
+  test over the table covers every later entry.
+- A system `tzdata` changes under a running node when its image is rebuilt, and two nodes of one cell
+  could then disagree on an index key computed from a local time. A pinned release cannot.
+
+**Not chosen**
+- *A variant per type in the column enum for each variable-length type:* every kernel that moves
+  rows (gather, append, filter, row encoding) would repeat the same code for the same bytes.
+- *Calling Postgres's C functions:* they take one row at a time through `fmgr`, allocate in memory
+  contexts and raise with `longjmp`.
+- *JIT compilation:* Postgres's own gains little on short queries `[mem]`, and a batch loop already removes
+  the per-row call.
+
+**Reopen if:** a benchmark shows the table's kernels below 1x Postgres for a common function; or a type
+in the bytes column spends more on choosing its comparison than on comparing.

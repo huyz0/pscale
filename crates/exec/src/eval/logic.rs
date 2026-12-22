@@ -71,6 +71,7 @@ pub(super) fn and_or<'b>(
         ty: SqlType::BOOL,
         values: Values::Bool(value),
         validity,
+        charge: None,
     })))
 }
 
@@ -169,6 +170,7 @@ fn dense_and_or<'b>(
         ty: SqlType::BOOL,
         values: Values::Bool(value),
         validity,
+        charge: None,
     })))
 }
 
@@ -226,6 +228,7 @@ pub(super) fn unary(op: UnaryOp, v: Val<'_>, n: usize) -> Result<Val<'static>> {
         ty: SqlType::BOOL,
         values: Values::Bool(values),
         validity,
+        charge: None,
     })))
 }
 

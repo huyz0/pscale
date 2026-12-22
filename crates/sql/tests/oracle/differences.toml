@@ -584,10 +584,6 @@ feature = "type name"
 reason = "outside the M3 types (requirements: the v1 type list)"
 
 [[refused]]
-feature = "type oid"
-reason = "outside the M3 types (requirements: the v1 type list)"
-
-[[refused]]
 feature = "type point"
 reason = "outside the M3 types (requirements: the v1 type list)"
 masks = ["42883"]

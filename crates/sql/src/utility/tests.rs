@@ -1,6 +1,7 @@
 use super::*;
 use crate::parse::parse;
 use crate::types::{INT4, NUMERIC};
+use pscale_exec::scalar::Style;
 use pscale_exec::scalar::datetime::DateStyle;
 
 fn one(sql: &str) -> SqlResult<Option<Utility>> {
@@ -16,7 +17,7 @@ fn err(sql: &str) -> (String, String, Option<u32>) {
     let e = match one(sql) {
         Ok(Some(Utility::CreateTable(t))) => t
             .read()
-            .and_then(|mut n| n.settle(DateStyle::default(), Some(0)))
+            .and_then(|mut n| n.settle(Style::default(), Some(0)))
             .expect_err(sql),
         r => r.expect_err(sql),
     };
@@ -120,7 +121,7 @@ fn a_table_with_its_keys() {
     assert_eq!(t.table.to_string(), "s.t");
     assert!(t.if_not_exists);
     let mut n = t.read().expect("reads");
-    n.settle(DateStyle::default(), None).expect("settles");
+    n.settle(Style::default(), None).expect("settles");
     let columns: Vec<_> = n.columns.iter().map(|c| (&*c.name, c.ty.oid)).collect();
     assert_eq!(columns[..2], [("a", INT4), ("b", NUMERIC)]);
     let not_null: Vec<_> = n.columns.iter().map(|c| c.not_null).collect();
@@ -175,7 +176,7 @@ fn what_is_not_supported_says_so() {
         "create table t (a serial)",
         "create table t (a int[])",
         "create table t (a json)",
-        "create table t (a float4)",
+        "create table t (a interval)",
         "create table t (a text collate \"C\")",
         "create table t (a text storage external)",
         "create table t (a int check (a > 0))",
@@ -269,7 +270,7 @@ fn a_default_converts_when_it_is_defined() {
         panic!()
     };
     let mut n = t.read().expect("reads");
-    n.settle(DateStyle::default(), None).expect("settles");
+    n.settle(Style::default(), None).expect("settles");
     let all: Vec<_> = n.columns.iter().map(|c| c.default.as_deref()).collect();
     assert_eq!(all, [Some("'2024-12-31'"), Some("'zz'"), Some("'7'")]);
 }
@@ -289,7 +290,7 @@ fn a_default_is_read_under_the_sessions_date_style_and_time() {
             order,
             ..DateStyle::default()
         };
-        n.settle(style, Some(now)).expect("settles");
+        n.settle(style.into(), Some(now)).expect("settles");
         let texts = n.columns.into_iter().map(|c| c.default.expect("set"));
         texts.collect::<Vec<_>>()
     };

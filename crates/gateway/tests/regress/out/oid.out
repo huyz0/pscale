@@ -1,0 +1,170 @@
+> 0 CREATE TABLE OID_TBL(f1 oid)
+done CREATE TABLE
+ready I
+> 1 INSERT INTO OID_TBL(f1) VALUES ('1234')
+done INSERT 0 1
+ready I
+> 2 INSERT INTO OID_TBL(f1) VALUES ('1235')
+done INSERT 0 1
+ready I
+> 3 INSERT INTO OID_TBL(f1) VALUES ('987')
+done INSERT 0 1
+ready I
+> 4 INSERT INTO OID_TBL(f1) VALUES ('-1040')
+done INSERT 0 1
+ready I
+> 5 INSERT INTO OID_TBL(f1) VALUES ('99999999')
+done INSERT 0 1
+ready I
+> 6 INSERT INTO OID_TBL(f1) VALUES ('5     ')
+done INSERT 0 1
+ready I
+> 7 INSERT INTO OID_TBL(f1) VALUES ('   10  ')
+done INSERT 0 1
+ready I
+> 8 INSERT INTO OID_TBL(f1) VALUES ('	  15 	  ')
+done INSERT 0 1
+ready I
+> 9 INSERT INTO OID_TBL(f1) VALUES ('')
+error | S ERROR | C 22P02 | M invalid input syntax for type oid: "" | P 33
+ready I
+> 10 INSERT INTO OID_TBL(f1) VALUES ('    ')
+error | S ERROR | C 22P02 | M invalid input syntax for type oid: "    " | P 33
+ready I
+> 11 INSERT INTO OID_TBL(f1) VALUES ('asdfasd')
+error | S ERROR | C 22P02 | M invalid input syntax for type oid: "asdfasd" | P 33
+ready I
+> 12 INSERT INTO OID_TBL(f1) VALUES ('99asdfasd')
+error | S ERROR | C 22P02 | M invalid input syntax for type oid: "99asdfasd" | P 33
+ready I
+> 13 INSERT INTO OID_TBL(f1) VALUES ('5    d')
+error | S ERROR | C 22P02 | M invalid input syntax for type oid: "5    d" | P 33
+ready I
+> 14 INSERT INTO OID_TBL(f1) VALUES ('    5d')
+error | S ERROR | C 22P02 | M invalid input syntax for type oid: "    5d" | P 33
+ready I
+> 15 INSERT INTO OID_TBL(f1) VALUES ('5    5')
+error | S ERROR | C 22P02 | M invalid input syntax for type oid: "5    5" | P 33
+ready I
+> 16 INSERT INTO OID_TBL(f1) VALUES (' - 500')
+error | S ERROR | C 22P02 | M invalid input syntax for type oid: " - 500" | P 33
+ready I
+> 17 INSERT INTO OID_TBL(f1) VALUES ('32958209582039852935')
+error | S ERROR | C 22003 | M value "32958209582039852935" is out of range for type oid | P 33
+ready I
+> 18 INSERT INTO OID_TBL(f1) VALUES ('-23582358720398502385')
+error | S ERROR | C 22003 | M value "-23582358720398502385" is out of range for type oid | P 33
+ready I
+> 19 SELECT * FROM OID_TBL
+columns f1:26:4:-1:0
+row 10
+row 1234
+row 1235
+row 15
+row 4294966256
+row 5
+row 987
+row 99999999
+done SELECT 8
+ready I
+> 20 SELECT pg_input_is_valid('1234', 'oid')
+columns pg_input_is_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 21 SELECT pg_input_is_valid('01XYZ', 'oid')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 22 SELECT * FROM pg_input_error_info('01XYZ', 'oid')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row invalid input syntax for type oid: "01XYZ" | null | null | 22P02
+done SELECT 1
+ready I
+> 23 SELECT pg_input_is_valid('9999999999', 'oid')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 24 SELECT * FROM pg_input_error_info('9999999999', 'oid')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row value "9999999999" is out of range for type oid | null | null | 22003
+done SELECT 1
+ready I
+> 25 SELECT pg_input_is_valid(' 1 2  4 ', 'oidvector')
+columns pg_input_is_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 26 SELECT pg_input_is_valid('01 01XYZ', 'oidvector')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 27 SELECT * FROM pg_input_error_info('01 01XYZ', 'oidvector')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row invalid input syntax for type oid: "XYZ" | null | null | 22P02
+done SELECT 1
+ready I
+> 28 SELECT pg_input_is_valid('01 9999999999', 'oidvector')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 29 SELECT * FROM pg_input_error_info('01 9999999999', 'oidvector')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row value "9999999999" is out of range for type oid | null | null | 22003
+done SELECT 1
+ready I
+> 30 SELECT o.* FROM OID_TBL o WHERE o.f1 = 1234
+columns f1:26:4:-1:0
+row 1234
+done SELECT 1
+ready I
+> 31 SELECT o.* FROM OID_TBL o WHERE o.f1 <> '1234'
+columns f1:26:4:-1:0
+row 10
+row 1235
+row 15
+row 4294966256
+row 5
+row 987
+row 99999999
+done SELECT 7
+ready I
+> 32 SELECT o.* FROM OID_TBL o WHERE o.f1 <= '1234'
+columns f1:26:4:-1:0
+row 10
+row 1234
+row 15
+row 5
+row 987
+done SELECT 5
+ready I
+> 33 SELECT o.* FROM OID_TBL o WHERE o.f1 < '1234'
+columns f1:26:4:-1:0
+row 10
+row 15
+row 5
+row 987
+done SELECT 4
+ready I
+> 34 SELECT o.* FROM OID_TBL o WHERE o.f1 >= '1234'
+columns f1:26:4:-1:0
+row 1234
+row 1235
+row 4294966256
+row 99999999
+done SELECT 4
+ready I
+> 35 SELECT o.* FROM OID_TBL o WHERE o.f1 > '1234'
+columns f1:26:4:-1:0
+row 1235
+row 4294966256
+row 99999999
+done SELECT 3
+ready I
+> 36 DROP TABLE OID_TBL
+done DROP TABLE
+ready I

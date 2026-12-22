@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 memchr = "=2.8.4"
+pscale-float = { path = "../float" }
 
 [dev-dependencies]
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }

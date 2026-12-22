@@ -1582,7 +1582,15 @@ dependencies = [
  "criterion 0.8.2",
  "memchr",
  "proptest",
+ "pscale-float",
  "stats_alloc",
+]
+
+[[package]]
+name = "pscale-float"
+version = "0.1.0"
+dependencies = [
+ "criterion 0.8.2",
 ]
 
 [[package]]
@@ -1784,6 +1792,7 @@ dependencies = [
  "memchr",
  "proptest",
  "pscale-crypto",
+ "pscale-float",
  "stats_alloc",
  "tokio",
  "unicode-normalization",

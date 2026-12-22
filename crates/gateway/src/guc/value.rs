@@ -44,13 +44,7 @@ pub(super) fn check(
             TIME.print(n)
         }
         Kind::Kilobytes { min } => MEMORY.print(number(s.name, v, Some(&MEMORY), min, INT_MAX)?),
-        Kind::Int { min, max } => {
-            let n = number(s.name, v, None, min, max)?;
-            if s.name == "extra_float_digits" && n < 1 {
-                return Err(SqlError::unsupported("extra_float_digits below 1"));
-            }
-            n.to_string()
-        }
+        Kind::Int { min, max } => number(s.name, v, None, min, max)?.to_string(),
         Kind::Blocks { min, max } => {
             MEMORY.print(number(s.name, v, Some(&BLOCKS), min, max)? * BLOCK_KILOBYTES)
         }

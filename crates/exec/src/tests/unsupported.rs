@@ -13,7 +13,7 @@ use crate::types::{Field, SqlType};
 fn unsupported_plans_fail_with_0a000_at_build() {
     let t = table(vec![
         Field::new("a", SqlType::INT4, false),
-        Field::new("f", SqlType::of(crate::types::TypeKind::Float4), true),
+        Field::new("f", SqlType::of(crate::types::TypeKind::Interval), true),
     ]);
     let b = MemoryBudget::new(1 << 20);
     let scan = PhysicalPlan::SeqScan {
@@ -63,7 +63,7 @@ fn unsupported_plans_fail_with_0a000_at_build() {
     // it does: `WHERE NULL::real IS NULL`.
     let inner = PhysicalPlan::Filter {
         input: Box::new(ok.clone()),
-        predicate: Expr::null(SqlType::of(crate::types::TypeKind::Float4))
+        predicate: Expr::null(SqlType::of(crate::types::TypeKind::Interval))
             .unary(crate::expr::UnaryOp::IsNull),
     };
     assert_eq!(
@@ -75,7 +75,7 @@ fn unsupported_plans_fail_with_0a000_at_build() {
         exprs: vec![(
             Expr::Cast {
                 arg: Box::new(Expr::col(0)),
-                to: SqlType::of(crate::types::TypeKind::Float4),
+                to: SqlType::of(crate::types::TypeKind::Interval),
             },
             "x".into(),
         )],

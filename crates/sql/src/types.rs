@@ -18,6 +18,8 @@ pub const INT2: Oid = 21;
 pub const INT4: Oid = 23;
 /// `text`.
 pub const TEXT: Oid = 25;
+/// `oid`.
+pub const OID: Oid = 26;
 /// `float4`.
 pub const FLOAT4: Oid = 700;
 /// `float8`.
@@ -36,6 +38,8 @@ pub const TIMESTAMP: Oid = 1114;
 pub const TIMESTAMPTZ: Oid = 1184;
 /// `numeric`.
 pub const NUMERIC: Oid = 1700;
+/// `uuid`.
+pub const UUID: Oid = 2950;
 /// The pseudo-type `any` (`count(any)`).
 pub const ANY: Oid = 2276;
 
@@ -99,6 +103,8 @@ pub fn is_supported(oid: Oid) -> bool {
             | INT2
             | INT4
             | TEXT
+            | OID
+            | UUID
             | FLOAT4
             | FLOAT8
             | UNKNOWN
@@ -203,6 +209,8 @@ pub fn resolve_type_name(
         "int2" => INT2,
         "int4" => INT4,
         "text" => TEXT,
+        "oid" => OID,
+        "uuid" => UUID,
         "float4" => FLOAT4,
         "float8" => FLOAT8,
         "bpchar" => BPCHAR,

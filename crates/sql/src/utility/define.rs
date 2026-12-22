@@ -4,8 +4,9 @@ use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{
     ColumnDef as PgColumn, ConstrType, Constraint, CreateStmt, Node, RangeVar, TypeName, a_const,
 };
-use pscale_exec::scalar::datetime::DateStyle;
+use pscale_exec::scalar::Style;
 use pscale_exec::scalar::eval::Env;
+use pscale_exec::types::TypeKind;
 
 use super::default::default_text;
 use super::syntax;
@@ -341,19 +342,9 @@ fn column_type(t: Option<&TypeName>, sql: &str) -> SqlResult<Option<SqlType>> {
         }
         Err(e) => return Err(e),
     };
-    let stored = matches!(
-        ty.oid,
-        types::BOOL
-            | types::INT2
-            | types::INT4
-            | types::INT8
-            | types::FLOAT8
-            | types::NUMERIC
-            | types::TEXT
-            | types::VARCHAR
-            | types::DATE
-            | types::TIMESTAMP
-    );
+    let stored = TypeKind::ALL
+        .iter()
+        .any(|k| k.oid() == ty.oid && k.is_executed());
     Ok((stored && t.array_bounds.is_empty() && !t.setof && !t.pct_type).then_some(ty))
 }
 
@@ -378,9 +369,9 @@ impl NewTable<'_> {
     /// Gives the columns their defaults, read under the creating session's `DateStyle` and
     /// time, in microseconds since 2000-01-01: `AddRelationNewConstraints`, after the name is known to be free. A feature that is
     /// not supported is refused here, once nothing else is wrong.
-    pub fn settle(&mut self, date_style: DateStyle, now: Option<i64>) -> SqlResult<()> {
+    pub fn settle(&mut self, style: Style, now: Option<i64>) -> SqlResult<()> {
         let env = &Env {
-            date_style,
+            style,
             now,
             ..Env::default()
         };

@@ -4,12 +4,14 @@
 //! Layout, little-endian: the column count (`u16`), a null bitmap of
 //! `ceil(count / 8)` bytes (bit set = null, least significant first), then
 //! each non-null value in column order: `bool` 1 byte, `int2` 2, `int4` and
-//! `date` 4, `int8`, `timestamp` and `float8` 8, `numeric` a 16-byte
-//! mantissa and a 2-byte scale, strings a `u32` length and the UTF-8 bytes.
+//! `date` 4, `float4` and `oid` 4, `int8`, `timestamp` and `float8` 8, `uuid`
+//! its 16 bytes, `numeric` a 16-byte mantissa and a 2-byte scale, strings a
+//! `u32` length and the UTF-8 bytes (`char(n)` with its padding), `bytea` the
+//! same with any bytes.
 //! Decoding appends straight into column buffers: no value is built on the
 //! heap per row, and a short or malformed value is `XX001`, never a panic.
 
-use crate::batch::{Bitmap, Column, Values, offset};
+use crate::batch::{Bitmap, Column, Values, offset, push_default};
 use crate::error::{ExecError, Result, SqlState};
 use crate::types::{Datum, Field, Numeric, TypeKind};
 
@@ -50,17 +52,17 @@ fn encode_row(row: &[Datum], schema: &[Field], out: &mut Vec<u8>) -> Result<()> 
             (TypeKind::Int8, Datum::Int8(x)) | (TypeKind::Timestamp, Datum::Timestamp(x)) => {
                 out.extend_from_slice(&x.to_le_bytes());
             }
+            (TypeKind::Oid, Datum::Oid(x)) => out.extend_from_slice(&x.to_le_bytes()),
+            (TypeKind::Float4, Datum::Float4(x)) => out.extend_from_slice(&x.to_le_bytes()),
+            (TypeKind::Uuid, Datum::Uuid(x)) => out.extend_from_slice(x),
             (TypeKind::Float8, Datum::Float8(x)) => out.extend_from_slice(&x.to_le_bytes()),
             (TypeKind::Numeric, Datum::Numeric(x)) => {
                 out.extend_from_slice(&x.mantissa.to_le_bytes());
                 out.extend_from_slice(&x.scale.to_le_bytes());
             }
-            (TypeKind::Text | TypeKind::Varchar, Datum::Text(s)) => {
-                let len =
-                    u32::try_from(s.len()).map_err(|_| corrupt("a value past 4 GiB".into()))?;
-                out.extend_from_slice(&len.to_le_bytes());
-                out.extend_from_slice(s.as_bytes());
-            }
+            (TypeKind::Text | TypeKind::Varchar, Datum::Text(s))
+            | (TypeKind::Bpchar, Datum::Bpchar(s)) => push_bytes(out, s.as_bytes())?,
+            (TypeKind::Bytea, Datum::Bytea(b)) => push_bytes(out, b)?,
             (k, d) => {
                 return Err(ExecError::new(
                     SqlState::DatatypeMismatch,
@@ -69,6 +71,14 @@ fn encode_row(row: &[Datum], schema: &[Field], out: &mut Vec<u8>) -> Result<()> 
             }
         }
     }
+    Ok(())
+}
+
+/// A `u32` length and the bytes.
+fn push_bytes(out: &mut Vec<u8>, b: &[u8]) -> Result<()> {
+    let len = u32::try_from(b.len()).map_err(|_| corrupt("a value past 4 GiB".into()))?;
+    out.extend_from_slice(&len.to_le_bytes());
+    out.extend_from_slice(b);
     Ok(())
 }
 
@@ -127,7 +137,13 @@ enum Step {
     I64,
     F64,
     Numeric,
+    F32,
+    Oid,
+    Uuid,
+    /// UTF-8, checked.
     Bytes,
+    /// Any bytes.
+    Bytea,
 }
 
 /// Decodes row values of one table into its columns, planned once per
@@ -151,19 +167,29 @@ impl Decoder {
                 Ok(match (f.ty.kind, keep) {
                     (TypeKind::Bool, false) => Step::Skip(1),
                     (TypeKind::Int2, false) => Step::Skip(2),
-                    (TypeKind::Int4 | TypeKind::Date, false) => Step::Skip(4),
+                    (TypeKind::Int4 | TypeKind::Date | TypeKind::Float4 | TypeKind::Oid, false) => {
+                        Step::Skip(4)
+                    }
+                    (TypeKind::Uuid, false) => Step::Skip(16),
+                    (TypeKind::Float4, true) => Step::F32,
+                    (TypeKind::Oid, true) => Step::Oid,
+                    (TypeKind::Uuid, true) => Step::Uuid,
+                    (TypeKind::Bytea, true) => Step::Bytea,
                     (TypeKind::Int8 | TypeKind::Timestamp | TypeKind::Float8, false) => {
                         Step::Skip(8)
                     }
                     (TypeKind::Numeric, false) => Step::Skip(18),
-                    (TypeKind::Text | TypeKind::Varchar, false) => Step::SkipVar,
+                    (
+                        TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar | TypeKind::Bytea,
+                        false,
+                    ) => Step::SkipVar,
                     (TypeKind::Bool, true) => Step::Bool,
                     (TypeKind::Int2, true) => Step::I16,
                     (TypeKind::Int4 | TypeKind::Date, true) => Step::I32,
                     (TypeKind::Int8 | TypeKind::Timestamp, true) => Step::I64,
                     (TypeKind::Float8, true) => Step::F64,
                     (TypeKind::Numeric, true) => Step::Numeric,
-                    (TypeKind::Text | TypeKind::Varchar, true) => Step::Bytes,
+                    (TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar, true) => Step::Bytes,
                     (k, _) => return Err(ExecError::unsupported(format!("type {}", k.name()))),
                 })
             })
@@ -199,7 +225,7 @@ impl Decoder {
             if nulls[i / 8] >> (i % 8) & 1 == 1 {
                 if !matches!(step, Step::Skip(_) | Step::SkipVar) {
                     self.nulls.push((i as u32, c.len() as u32));
-                    push_default(&mut c.values);
+                    push_default(&mut c.values)?;
                 }
                 continue;
             }
@@ -235,6 +261,16 @@ impl Decoder {
                         return Err(corrupt("a string that is not UTF-8".into()));
                     }
                     data.extend_from_slice(v);
+                    offsets.push(offset(data.len())?);
+                }
+                (Step::F32, Values::F32(out)) => out.push(f32::from_le_bytes(r.array()?)),
+                (Step::Oid, Values::I64(out)) => {
+                    out.push(i64::from(u32::from_le_bytes(r.array()?)));
+                }
+                (Step::Uuid, Values::U128(out)) => out.push(u128::from_be_bytes(r.array()?)),
+                (Step::Bytea, Values::Bytes { offsets, data }) => {
+                    let len = r.len()?;
+                    data.extend_from_slice(r.take(len)?);
                     offsets.push(offset(data.len())?);
                 }
                 _ => return Err(corrupt("a column of another type".into())),
@@ -292,18 +328,4 @@ pub fn decode_into(
     let r = d.row(bytes, cols);
     d.finish(cols);
     r
-}
-
-/// Appends an arbitrary value for a null row.
-#[inline]
-fn push_default(v: &mut Values) {
-    match v {
-        Values::Bool(v) => v.push(0),
-        Values::I16(v) => v.push(0),
-        Values::I32(v) => v.push(0),
-        Values::I64(v) => v.push(0),
-        Values::F64(v) => v.push(0.0),
-        Values::Numeric(v) => v.push(Numeric::from_i64(0)),
-        Values::Bytes { offsets, .. } => offsets.push(offsets.last().copied().unwrap_or(0)),
-    }
 }

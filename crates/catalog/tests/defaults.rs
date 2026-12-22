@@ -17,7 +17,8 @@ fn a_dates_text_is_read_once() {
             DateStyle {
                 order: DateOrder::Dmy,
                 ..DateStyle::default()
-            },
+            }
+            .into(),
             Some(760_104_000_000_000),
         );
         s.ddl(

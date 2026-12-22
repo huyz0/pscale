@@ -1,0 +1,504 @@
+> create table v (g real, c char(5), y bytea, u uuid, o oid)
+done CREATE TABLE
+ready I
+> insert into v values (1.5, 'ab', '\x00ff', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 7), (0.1, 'ab   ', 'a\\b', '{A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A12}', 4294967295), ('nan', '', '', '00000000000000000000000000000000', 0), (null, null, null, null, null), ('-infinity', 'é', '\x', 'ffffffff-ffff-ffff-ffff-ffffffffffff', 2147483648)
+done INSERT 0 5
+ready I
+> select * from v order by g
+columns g:700:4:-1:0 c:1042:-1:9:0 y:17:-1:-1:0 u:2950:16:-1:0 o:26:4:-1:0
+row -Infinity | é     | \x | ffffffff-ffff-ffff-ffff-ffffffffffff | 2147483648
+row 0.1 | ab    | \x615c62 | a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12 | 4294967295
+row 1.5 | ab    | \x00ff | a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11 | 7
+row NaN |       | \x | 00000000-0000-0000-0000-000000000000 | 0
+row null | null | null | null | null
+done SELECT 5
+ready I
+> select * from v order by c desc, o
+columns g:700:4:-1:0 c:1042:-1:9:0 y:17:-1:-1:0 u:2950:16:-1:0 o:26:4:-1:0
+row null | null | null | null | null
+row -Infinity | é     | \x | ffffffff-ffff-ffff-ffff-ffffffffffff | 2147483648
+row 1.5 | ab    | \x00ff | a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11 | 7
+row 0.1 | ab    | \x615c62 | a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12 | 4294967295
+row NaN |       | \x | 00000000-0000-0000-0000-000000000000 | 0
+done SELECT 5
+ready I
+> select * from v order by y nulls first, o desc
+columns g:700:4:-1:0 c:1042:-1:9:0 y:17:-1:-1:0 u:2950:16:-1:0 o:26:4:-1:0
+row null | null | null | null | null
+row -Infinity | é     | \x | ffffffff-ffff-ffff-ffff-ffffffffffff | 2147483648
+row NaN |       | \x | 00000000-0000-0000-0000-000000000000 | 0
+row 1.5 | ab    | \x00ff | a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11 | 7
+row 0.1 | ab    | \x615c62 | a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12 | 4294967295
+done SELECT 5
+ready I
+> select * from v order by u
+columns g:700:4:-1:0 c:1042:-1:9:0 y:17:-1:-1:0 u:2950:16:-1:0 o:26:4:-1:0
+row NaN |       | \x | 00000000-0000-0000-0000-000000000000 | 0
+row 1.5 | ab    | \x00ff | a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11 | 7
+row 0.1 | ab    | \x615c62 | a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12 | 4294967295
+row -Infinity | é     | \x | ffffffff-ffff-ffff-ffff-ffffffffffff | 2147483648
+row null | null | null | null | null
+done SELECT 5
+ready I
+> select * from v order by o desc
+columns g:700:4:-1:0 c:1042:-1:9:0 y:17:-1:-1:0 u:2950:16:-1:0 o:26:4:-1:0
+row null | null | null | null | null
+row 0.1 | ab    | \x615c62 | a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12 | 4294967295
+row -Infinity | é     | \x | ffffffff-ffff-ffff-ffff-ffffffffffff | 2147483648
+row 1.5 | ab    | \x00ff | a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11 | 7
+row NaN |       | \x | 00000000-0000-0000-0000-000000000000 | 0
+done SELECT 5
+ready I
+> insert into v (c) values ('abcdef')
+error | S ERROR | C 22001 | M value too long for type character(5)
+ready I
+> insert into v (c) values ('abcde   ') returning c, length(c), octet_length(c)
+columns c:1042:-1:9:0 length:23:4:-1:0 octet_length:23:4:-1:0
+row abcde | 5 | 5
+done INSERT 0 1
+ready I
+> insert into v (c) values ('ab'::char(3)) returning c, length(c), octet_length(c)
+columns c:1042:-1:9:0 length:23:4:-1:0 octet_length:23:4:-1:0
+row ab    | 2 | 5
+done INSERT 0 1
+ready I
+> insert into v (c) values (12345), (true), (1.25) returning c
+columns c:1042:-1:9:0
+row 12345
+row true 
+row 1.25 
+done INSERT 0 3
+ready I
+> insert into v (c) values (123456)
+error | S ERROR | C 22001 | M value too long for type character(5)
+ready I
+> insert into v (g) values ('1e39')
+error | S ERROR | C 22003 | M "1e39" is out of range for type real | P 27
+ready I
+> insert into v (g) values (3), (1.1::numeric), (2.2::float8), (9007199254740993) returning g
+columns g:700:4:-1:0
+row 3
+row 1.1
+row 2.2
+row 9.007199e+15
+done INSERT 0 4
+ready I
+> insert into v (g) values ('1e300'::float8)
+error | S ERROR | C 22003 | M value out of range: overflow
+ready I
+> insert into v (o) values (-1)
+done INSERT 0 1
+ready I
+> insert into v (o) values (5::int8), (6::int2), (8) returning o
+columns o:26:4:-1:0
+row 5
+row 6
+row 8
+done INSERT 0 3
+ready I
+> insert into v (o) values (5000000000)
+error | S ERROR | C 22003 | M OID out of range
+ready I
+> insert into v (o) values (1.5)
+error | S ERROR | C 42804 | M column "o" is of type oid but expression is of type numeric | H You will need to rewrite or cast the expression. | P 27
+ready I
+> insert into v (u) values ('not a uuid')
+error | S ERROR | C 22P02 | M invalid input syntax for type uuid: "not a uuid" | P 27
+ready I
+> insert into v (y) values ('\x1')
+error | S ERROR | C 22023 | M invalid hexadecimal data: odd number of digits | P 27
+ready I
+> insert into v (y) values ('\400')
+error | S ERROR | C 22P02 | M invalid input syntax for type bytea | P 27
+ready I
+> insert into v (y) values (1)
+error | S ERROR | C 42804 | M column "y" is of type bytea but expression is of type integer | H You will need to rewrite or cast the expression. | P 27
+ready I
+> update v set c = 'zz' where c = 'ab' returning c, o
+columns c:1042:-1:9:0 o:26:4:-1:0
+row zz    | 7
+row zz    | 4294967295
+row zz    | null
+done UPDATE 3
+ready I
+> update v set g = g * 2 where g = 1.5 returning g
+columns g:700:4:-1:0
+row 3
+done UPDATE 1
+ready I
+> update v set y = y || '\x01'::bytea where o = 7 returning y
+columns y:17:-1:-1:0
+row \x00ff01
+done UPDATE 1
+ready I
+> delete from v where u > 'b0000000-0000-0000-0000-000000000000' returning u
+columns u:2950:16:-1:0
+row ffffffff-ffff-ffff-ffff-ffffffffffff
+done DELETE 1
+ready I
+> select c || '|', c || c, upper(c), c = 'zz ', c = 'zz '::text, c::text = 'zz' from v where o = 7
+columns ?column?:25:-1:-1:0 ?column?:25:-1:-1:0 upper:25:-1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row zz| | zzzz | ZZ | t | f | t
+done SELECT 1
+ready I
+> select c like 'zz', c like 'zz   ', c::text like 'zz' from v where o = 7
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row f | t | t
+done SELECT 1
+ready I
+> select count(distinct c), count(distinct g), count(distinct y), count(distinct u), count(distinct o) from v
+columns count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0
+row 6 | 6 | 3 | 3 | 6
+done SELECT 1
+ready I
+> select sum(g), avg(g), min(g), max(g) from v where g < 100
+columns sum:700:4:-1:0 avg:701:8:-1:0 min:700:4:-1:0 max:700:4:-1:0
+row 9.4 | 1.880000014603138 | 0.1 | 3
+done SELECT 1
+ready I
+> select min(c), max(c), min(o), max(o) from v
+columns min:1042:-1:-1:0 max:1042:-1:-1:0 min:26:4:-1:0 max:26:4:-1:0
+row       | zz    | 0 | 4294967295
+done SELECT 1
+ready I
+> select min(y) from v
+error | S ERROR | C 42883 | M function min(bytea) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select min(u) from v
+error | S ERROR | C 42883 | M function min(uuid) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select sum(o) from v
+error | S ERROR | C 42883 | M function sum(oid) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select c, count(*) from v group by c order by c
+columns c:1042:-1:9:0 count:20:8:-1:0
+row       | 1
+row 1.25  | 1
+row 12345 | 1
+row abcde | 1
+row true  | 1
+row zz    | 3
+row null | 9
+done SELECT 7
+ready I
+> select g, count(*) from v group by g order by g
+columns g:700:4:-1:0 count:20:8:-1:0
+row 0.1 | 1
+row 1.1 | 1
+row 2.2 | 1
+row 3 | 2
+row 9.007199e+15 | 1
+row NaN | 1
+row null | 10
+done SELECT 7
+ready I
+> select a.o, b.o from v a join v b on a.u = b.u order by 1
+columns o:26:4:-1:0 o:26:4:-1:0
+row 0 | 0
+row 7 | 7
+row 4294967295 | 4294967295
+done SELECT 3
+ready I
+> select a.c, b.c from v a join (values ('zz'::char(2)), ('zz'::char(9)), ('q')) b(c) on a.c = b.c order by 1, 2
+columns c:1042:-1:9:0 c:1042:-1:-1:0
+row zz    | zz       
+row zz    | zz
+row zz    | zz       
+row zz    | zz
+row zz    | zz       
+row zz    | zz
+done SELECT 6
+ready I
+> select 0.1::real = 0.1::float8, 0.1::real = 0.1::numeric, 0.5::real = 0.5::float8
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row f | f | t
+done SELECT 1
+ready I
+> select 1::real + 1::real, 1::real + 1::float8, 1::real + 1, 1::real + 1::numeric, 1::real / 3
+columns ?column?:700:4:-1:0 ?column?:701:8:-1:0 ?column?:701:8:-1:0 ?column?:701:8:-1:0 ?column?:701:8:-1:0
+row 2 | 2 | 2 | 2 | 0.3333333333333333
+done SELECT 1
+ready I
+> select 1::real / 0
+error | S ERROR | C 22012 | M division by zero
+ready I
+> select 1e38::real * 10::real
+error | S ERROR | C 22003 | M value out of range: overflow
+ready I
+> select 1e-38::real * 1e-38::real
+error | S ERROR | C 22003 | M value out of range: underflow
+ready I
+> select 16777217::int4::real, 0.1::real::float8, 0.1::real::numeric, 1.7::real::int, 2.5::real::int2
+columns float4:700:4:-1:0 float8:701:8:-1:0 numeric:1700:-1:-1:0 int4:23:4:-1:0 int2:21:2:-1:0
+row 1.6777216e+07 | 0.10000000149011612 | 0.1 | 2 | 2
+done SELECT 1
+ready I
+> select 1e10::real::int4
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> select 'abc'::char, 'abc'::char(2), 'abc'::char(5), 'abc'::bpchar || '|'
+columns bpchar:1042:-1:5:0 bpchar:1042:-1:6:0 bpchar:1042:-1:9:0 ?column?:25:-1:-1:0
+row a | ab | abc   | abc|
+done SELECT 1
+ready I
+> select 7::oid = 7, 7::oid < 8::int8, 7::oid::text, (-1)::int4::oid, 3000000000::oid::int4, 3000000000::oid::int8
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 text:25:-1:-1:0 oid:26:4:-1:0 int4:23:4:-1:0 int8:20:8:-1:0
+row t | t | 7 | 4294967295 | -1294967296 | 3000000000
+done SELECT 1
+ready I
+> select 1::oid + 1
+error | S ERROR | C 42883 | M operator does not exist: oid + integer | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 15
+ready I
+> select 1::real::oid
+error | S ERROR | C 42846 | M cannot cast type real to oid | P 15
+ready I
+> select 'a'::bytea = '\x61', 'a'::bytea < 'b'::bytea, octet_length('\x0001'::bytea), '\x01'::bytea || '\x02'::bytea
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 octet_length:23:4:-1:0 ?column?:17:-1:-1:0
+row t | t | 2 | \x0102
+done SELECT 1
+ready I
+> select 1::int4::bytea
+error | S ERROR | C 42846 | M cannot cast type integer to bytea | P 15
+ready I
+> select 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'::uuid = 'A0EEBC999C0B4EF8BB6D6BB9BD380A11'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'::uuid::text, 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'::text::uuid
+columns text:25:-1:-1:0 uuid:2950:16:-1:0
+row a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11 | a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11
+done SELECT 1
+ready I
+> select 1::uuid
+error | S ERROR | C 42846 | M cannot cast type integer to uuid | P 9
+ready I
+> select null::uuid is null, coalesce(null::uuid, '00000000-0000-0000-0000-000000000001'), nullif('a'::bytea, 'a')
+columns ?column?:16:1:-1:0 coalesce:2950:16:-1:0 nullif:17:-1:-1:0
+row t | 00000000-0000-0000-0000-000000000001 | null
+done SELECT 1
+ready I
+> select case when true then 1::real else 2::float8 end, case when false then 'a'::char(3) else 'b'::text end || '|'
+columns case:701:8:-1:0 ?column?:25:-1:-1:0
+row 1 | b|
+done SELECT 1
+ready I
+> set bytea_output = 'escape'
+done SET
+ready I
+> select '\x005c61ff7f'::bytea, '\x005c61ff7f'::bytea::text, y from v where o = 7
+columns bytea:17:-1:-1:0 text:25:-1:-1:0 y:17:-1:-1:0
+row \000\\a\377\177 | \000\\a\377\177 | \000\377\001
+done SELECT 1
+ready I
+> set bytea_output = 'hex'
+done SET
+ready I
+> set extra_float_digits = 0
+done SET
+ready I
+> select 0.1::real + 0.2::real, 0.1::float8 + 0.2::float8, 1e15::float8, (1::real / 3)::text, (1::float8 / 3)::text
+columns ?column?:700:4:-1:0 ?column?:701:8:-1:0 float8:701:8:-1:0 text:25:-1:-1:0 text:25:-1:-1:0
+row 0.3 | 0.3 | 1e+15 | 0.333333333333333 | 0.333333333333333
+done SELECT 1
+ready I
+> set extra_float_digits = -15
+done SET
+ready I
+> select 1234.5::real, 1234.5::float8, 0::real, 'nan'::float8
+columns float4:700:4:-1:0 float8:701:8:-1:0 float4:700:4:-1:0 float8:701:8:-1:0
+row 1e+03 | 1e+03 | 0 | NaN
+done SELECT 1
+ready I
+> set extra_float_digits = 0
+done SET
+ready I
+> select (0.1::float8 + 0.2::float8)::text from v group by (0.1::float8 + 0.2::float8)::text
+columns text:25:-1:-1:0
+row 0.3
+done SELECT 1
+ready I
+> select (0.1::real + 0.2::real)::text from v order by (0.1::real + 0.2::real)::text
+columns text:25:-1:-1:0
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+row 0.3
+done SELECT 17
+ready I
+> set extra_float_digits = 3
+done SET
+ready I
+> select 0.1::real + 0.2::real, 0.1::float8 + 0.2::float8
+columns ?column?:700:4:-1:0 ?column?:701:8:-1:0
+row 0.3 | 0.30000000000000004
+done SELECT 1
+ready I
+> create table ku (u uuid primary key, c char(3) unique, y bytea unique)
+done CREATE TABLE
+ready I
+> insert into ku values ('00000000-0000-0000-0000-000000000001', 'a', '\x00'), ('00000000-0000-0000-0000-000000000002', 'b', '\x0000'), ('ff000000-0000-0000-0000-000000000000', 'b1', '\x00ff')
+done INSERT 0 3
+ready I
+> insert into ku values ('00000000000000000000000000000001', 'z', 'z')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "ku_pkey" | D Key (u)=(00000000-0000-0000-0000-000000000001) already exists. | s public | t ku | n ku_pkey
+ready I
+> insert into ku values ('00000000000000000000000000000009', 'a  ', 'z')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "ku_c_key" | D Key (c)=(a  ) already exists. | s public | t ku | n ku_c_key
+ready I
+> insert into ku values ('00000000000000000000000000000009', 'z', '\000\377')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "ku_y_key" | D Key (y)=(\x00ff) already exists. | s public | t ku | n ku_y_key
+ready I
+> select * from ku where u = '00000000-0000-0000-0000-000000000002'
+columns u:2950:16:-1:0 c:1042:-1:7:0 y:17:-1:-1:0
+row 00000000-0000-0000-0000-000000000002 | b   | \x0000
+done SELECT 1
+ready I
+> select * from ku where u > '00000000-0000-0000-0000-000000000001' order by u
+columns u:2950:16:-1:0 c:1042:-1:7:0 y:17:-1:-1:0
+row 00000000-0000-0000-0000-000000000002 | b   | \x0000
+row ff000000-0000-0000-0000-000000000000 | b1  | \x00ff
+done SELECT 2
+ready I
+> select * from ku where c = 'b'
+columns u:2950:16:-1:0 c:1042:-1:7:0 y:17:-1:-1:0
+row 00000000-0000-0000-0000-000000000002 | b   | \x0000
+done SELECT 1
+ready I
+> select * from ku where c >= 'b  ' order by c desc
+columns u:2950:16:-1:0 c:1042:-1:7:0 y:17:-1:-1:0
+row ff000000-0000-0000-0000-000000000000 | b1  | \x00ff
+row 00000000-0000-0000-0000-000000000002 | b   | \x0000
+done SELECT 2
+ready I
+> select * from ku where y > '\x00' order by y
+columns u:2950:16:-1:0 c:1042:-1:7:0 y:17:-1:-1:0
+row 00000000-0000-0000-0000-000000000002 | b   | \x0000
+row ff000000-0000-0000-0000-000000000000 | b1  | \x00ff
+done SELECT 2
+ready I
+> select * from ku where y <= '\x0000' order by y desc
+columns u:2950:16:-1:0 c:1042:-1:7:0 y:17:-1:-1:0
+row 00000000-0000-0000-0000-000000000002 | b   | \x0000
+row 00000000-0000-0000-0000-000000000001 | a   | \x00
+done SELECT 2
+ready I
+> create table kg (g real primary key, o oid unique)
+done CREATE TABLE
+ready I
+> insert into kg values (1.5, 1), ('-1.5', 4294967295), (0, 2147483648), ('nan', 0), ('inf', 3)
+done INSERT 0 5
+ready I
+> insert into kg values ('-0', 9)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "kg_pkey" | D Key (g)=(-0) already exists. | s public | t kg | n kg_pkey
+ready I
+> insert into kg values (9, 3)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "kg_o_key" | D Key (o)=(3) already exists. | s public | t kg | n kg_o_key
+ready I
+> insert into kg values ('nan', 9)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "kg_pkey" | D Key (g)=(NaN) already exists. | s public | t kg | n kg_pkey
+ready I
+> select * from kg where g = 1.5
+columns g:700:4:-1:0 o:26:4:-1:0
+row 1.5 | 1
+done SELECT 1
+ready I
+> select * from kg where g > 1 order by g
+columns g:700:4:-1:0 o:26:4:-1:0
+row 1.5 | 1
+row Infinity | 3
+row NaN | 0
+done SELECT 3
+ready I
+> select * from kg where g < 1.5::real order by g desc
+columns g:700:4:-1:0 o:26:4:-1:0
+row 0 | 2147483648
+row -1.5 | 4294967295
+done SELECT 2
+ready I
+> select * from kg where o >= 2147483648 order by o
+columns g:700:4:-1:0 o:26:4:-1:0
+row 0 | 2147483648
+row -1.5 | 4294967295
+done SELECT 2
+ready I
+> select * from kg where o = 4294967295
+columns g:700:4:-1:0 o:26:4:-1:0
+row -1.5 | 4294967295
+done SELECT 1
+ready I
+> \parse p [700 1042 17 2950 26] select $1 as g, $2 as c, $3 as y, $4 as u, $5 as o
+> \describe s p
+> \bind - p ['1.5' 'ab ' '\x01' 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11' '7'] [1]
+> \execute - 0
+> \bind - p [x'3fc00000' x'616220' x'00ff' x'a0eebc999c0b4ef8bb6d6bb9bd380a11' x'ffffffff']
+> \execute - 0
+> \bind - p [x'7fc00000' null x'' null x'00000000'] [1]
+> \execute - 0
+> \bind - p [null null null null null] [1]
+> \execute - 0
+> \sync
+parsed
+parameters 700 1042 17 2950 26
+columns g:700:4:-1:0 c:1042:-1:-1:0 y:17:-1:-1:0 u:2950:16:-1:0 o:26:4:-1:0
+bound
+row \x3fc00000 | ab  | \x01 | \xa0eebc999c0b4ef8bb6d6bb9bd380a11 | \x00000007
+done SELECT 1
+bound
+row 1.5 | ab  | \x00ff | a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11 | 4294967295
+done SELECT 1
+bound
+row \x7fc00000 | null |  | null | \x00000000
+done SELECT 1
+bound
+row null | null | null | null | null
+done SELECT 1
+ready I
+> \bind - p [x'3fc0' null null null null]
+> \sync
+error | S ERROR | C 08P01 | M insufficient data left in message | W unnamed portal parameter $1
+ready I
+> \bind - p [null null null x'a0eebc99' null]
+> \sync
+error | S ERROR | C 08P01 | M insufficient data left in message | W unnamed portal parameter $4
+ready I
+> \bind - p [null null null null x'00']
+> \sync
+error | S ERROR | C 08P01 | M insufficient data left in message | W unnamed portal parameter $5
+ready I
+> \bind - p ['x' null null null null]
+> \sync
+error | S ERROR | C 22P02 | M invalid input syntax for type real: "x" | W unnamed portal parameter $1 = '...'
+ready I
+> \bind - p [null null '\x0' null null]
+> \sync
+error | S ERROR | C 22023 | M invalid hexadecimal data: odd number of digits | W unnamed portal parameter $3 = '...'
+ready I
+> \bind - p [null null null 'x' null]
+> \sync
+error | S ERROR | C 22P02 | M invalid input syntax for type uuid: "x" | W unnamed portal parameter $4 = '...'
+ready I
+> \bind - p [null null null null 'x']
+> \sync
+error | S ERROR | C 22P02 | M invalid input syntax for type oid: "x" | W unnamed portal parameter $5 = '...'
+ready I
+> \bind - p [null x'c3' null null null]
+> \sync
+error | S ERROR | C 22021 | M invalid byte sequence for encoding "UTF8": 0xc3 | W unnamed portal parameter $2
+ready I
+> drop table v, ku, kg
+done DROP TABLE
+ready I

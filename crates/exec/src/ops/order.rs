@@ -46,9 +46,11 @@ pub(super) fn compare_at(x: &Column, a: usize, y: &Column, b: usize, k: &SortKey
         (Values::I16(v), Values::I16(w)) => v[a].cmp(&w[b]),
         (Values::I32(v), Values::I32(w)) => v[a].cmp(&w[b]),
         (Values::I64(v), Values::I64(w)) => v[a].cmp(&w[b]),
+        (Values::U128(v), Values::U128(w)) => v[a].cmp(&w[b]),
+        (Values::F32(v), Values::F32(w)) => float8_cmp(v[a].into(), w[b].into()),
         (Values::F64(v), Values::F64(w)) => float8_cmp(v[a], w[b]),
         (Values::Numeric(v), Values::Numeric(w)) => numeric::cmp(v[a], w[b]),
-        _ => x.values.bytes(a).cmp(y.values.bytes(b)),
+        _ => x.key_bytes(a).cmp(y.key_bytes(b)),
     };
     if k.descending { o.reverse() } else { o }
 }
@@ -63,6 +65,22 @@ pub(super) fn compare_rows(keys: &[Key<'_>], a: usize, b: usize) -> Ordering {
         }
     }
     Ordering::Equal
+}
+
+/// A float's bits so that they order unsigned: `-0` is `0` and every NaN
+/// one NaN above `+inf`; then the IEEE bits order as sign-magnitude.
+#[inline]
+fn float_key(x: f64) -> u64 {
+    const SIGN: u64 = 1 << 63;
+    let x = if x == 0.0 {
+        0.0
+    } else if x.is_nan() {
+        f64::NAN
+    } else {
+        x
+    };
+    let b = x.to_bits();
+    if b & SIGN != 0 { !b } else { b | SIGN }
 }
 
 /// A `u64` whose unsigned order is the value order, or `None` for a type
@@ -90,19 +108,8 @@ fn normalized(
         Values::I16(v) => fill!(v, |x| (i64::from(x) as u64) ^ SIGN),
         Values::I32(v) => fill!(v, |x| (i64::from(x) as u64) ^ SIGN),
         Values::I64(v) => fill!(v, |x| (x as u64) ^ SIGN),
-        Values::F64(v) => fill!(v, |x| {
-            // -0 is 0 and every NaN one NaN above +inf; then the IEEE
-            // bits order as sign-magnitude.
-            let x = if x == 0.0 {
-                0.0
-            } else if x.is_nan() {
-                f64::NAN
-            } else {
-                x
-            };
-            let b = x.to_bits();
-            if b & SIGN != 0 { !b } else { b | SIGN }
-        }),
+        Values::F32(v) => fill!(v, |x| float_key(x.into())),
+        Values::F64(v) => fill!(v, |x| float_key(x)),
         _ => return false,
     }
     true

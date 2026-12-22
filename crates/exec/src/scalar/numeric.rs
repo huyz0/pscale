@@ -400,6 +400,14 @@ pub fn to_f64(n: Numeric) -> f64 {
     n.to_string().parse().unwrap_or(f64::NAN)
 }
 
+/// `numeric_float4`: the value's text read as `real`.
+pub fn to_f32(n: Numeric) -> Result<f32> {
+    if n.is_special() {
+        return Ok(to_f64(n) as f32);
+    }
+    super::text::parse_float4(&n.to_string())
+}
+
 /// Rounds to an integer (half away from zero), as `numeric_int8` does:
 /// `0A000` for `NaN` and infinities, `None` past `i64`.
 pub fn to_i64(n: Numeric, type_name: &str) -> Result<Option<i64>> {
@@ -417,6 +425,15 @@ pub fn to_i64(n: Numeric, type_name: &str) -> Result<Option<i64>> {
 /// `float8_numeric`: the value printed with 15 significant digits (`%.15g`),
 /// then read as numeric; `NaN` and the infinities carry over.
 pub fn from_f64(v: f64) -> Result<Numeric> {
+    from_float(v, 15)
+}
+
+/// `float4_numeric`: as [`from_f64`] with 6 digits.
+pub fn from_f32(v: f32) -> Result<Numeric> {
+    from_float(v.into(), 6)
+}
+
+fn from_float(v: f64, digits: usize) -> Result<Numeric> {
     if v.is_nan() {
         return Ok(Numeric::NAN);
     }
@@ -427,11 +444,10 @@ pub fn from_f64(v: f64) -> Result<Numeric> {
             Numeric::NEG_INFINITY
         });
     }
-    // `{:.14e}` is 15 significant digits in scientific form; `%g` then
-    // drops trailing zeros, which `parse` does by taking the shortest scale.
-    let s = format!("{v:.14e}");
-    let n = parse(&s)?;
-    Ok(normalize(n))
+    // Scientific form with one digit before the point; `%g` then drops
+    // trailing zeros, which `normalize` does by taking the shortest scale.
+    let s = format!("{v:.*e}", digits - 1);
+    Ok(normalize(parse(&s)?))
 }
 
 pub use super::numeric_in::parse;
