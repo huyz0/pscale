@@ -3,7 +3,9 @@
 //! `src/test/recovery/t/009_twophase.pl` it follows; the answers are those files' own.
 //!
 //! Left out: names given by a user (a branch is named by its leader), advisory locks (the session's),
-//! `SERIALIZABLE` (AC-12) and what a hot standby shows. One thing differs, and is decided so
+//! `SERIALIZABLE` (AC-12), a cursor open across the `PREPARE` (a statement keeps its view, the
+//! gateway its cursor), restarts from a checkpoint's two-phase files (there are none: the log keeps
+//! the prepare, AC-5) and what a hot standby shows. One thing differs, and is decided so
 //! (OQ-65): a reader above a prepare waits for its outcome, and does not read past it.
 
 mod bench;
@@ -66,23 +68,23 @@ fn a_prepare_has_what_its_savepoints_left() {
     assert_eq!(rows, [has(b"1"), Step::Done(None), has(b"3")]);
 }
 
-/// "pxtest3 should be locked because of the pending DROP", also after the session has gone.
+/// "pxtest3 should be locked because of the pending DROP", and gone once that is committed.
 #[test]
 fn a_prepared_drop_keeps_its_table_from_others() {
     let mut b = Bench::new();
+    b.put(b"catalog", b"pxtest3");
     let t = b.begin(RC);
     let table = |b: &mut Bench, t, mode| b.e.lock_object(t, b"pxtest3", mode);
     assert_eq!(table(&mut b, t, LockMode::Update), Ok(Step::Done(())));
     b.write(t, b"catalog", None);
-    b.prepare(t, 9);
-    for _ in 0..2 {
-        let u = b.begin(RC);
-        assert_eq!(table(&mut b, u, LockMode::KeyShare), Ok(Step::Wait(t)));
-        b.e.rollback(u).unwrap();
-    }
-    b.e.resolve(outcome(t, 9, None), 10).unwrap();
+    let p = b.prepare(t, 9);
+    let u = b.begin(RC);
+    assert_eq!(table(&mut b, u, LockMode::KeyShare), Ok(Step::Wait(t)));
+    b.e.rollback(u).unwrap();
+    b.e.resolve(outcome(t, 9, Some(p.ts)), 10).unwrap();
     let u = b.begin(RC);
     assert_eq!(table(&mut b, u, LockMode::KeyShare), Ok(Step::Done(())));
+    assert_eq!(b.read(u, b"catalog"), Step::Done(None));
 }
 
 /// "Test row-level locks held by prepared transactions", by one and by two at once.
@@ -93,9 +95,7 @@ fn a_row_that_prepared_ones_share_is_nobody_s_to_update() {
         let t = b.begin(RC);
         let l = b.lock(t, b"a", LockMode::Share);
         assert_eq!(l, Ok(Step::Done(RowLock::Locked)));
-        // A lock alone is prepared too: another group's writes hang on it.
-        b.write(t, &[at], Some(b"x"));
-        b.prepare(t, u64::from(at));
+        b.prepare(t, at);
         t
     };
     let update = |b: &mut Bench| {
@@ -182,6 +182,43 @@ fn a_restart_leaves_the_prepared_to_commit_or_abort() {
     assert_eq!((b.e.in_doubt().count(), rows(&mut b)), (0, vec![1, 2]));
 }
 
+/// "Check for a lock conflict between prepared transaction with DDL inside and replay of
+/// XLOG_STANDBY_LOCK wal record", as far as it goes for a restart: the table a prepared `CREATE`
+/// made stays locked over it, then is there or not.
+#[test]
+fn a_prepared_create_keeps_its_lock_over_a_restart() {
+    for commits in [true, false] {
+        let mut b = Bench::new();
+        let t = b.begin(RC);
+        let l = b.e.lock_object(t, b"t_009_tbl3", LockMode::Update);
+        assert_eq!(l, Ok(Step::Done(())));
+        b.write(t, b"catalog", Some(b"t_009_tbl3"));
+        b.e.savepoint(t).unwrap();
+        b.write(t, &[28], Some(b"issued"));
+        let mut log = vec![Record::Prepared(b.prepare(t, 9))];
+        b = restart(&log);
+        let read = |b: &mut Bench| {
+            let u = b.begin(RC);
+            let l = b.e.lock_object(u, b"t_009_tbl3", LockMode::KeyShare);
+            let is_free = l == Ok(Step::Done(()));
+            let row = is_free.then(|| b.read(u, b"catalog"));
+            b.e.rollback(u).unwrap();
+            row
+        };
+        assert_eq!(read(&mut b), None, "locked");
+        end(&mut b, &mut log, t, commits);
+        let there = if commits {
+            has(b"t_009_tbl3")
+        } else {
+            Step::Done(None)
+        };
+        assert_eq!(read(&mut b), Some(there.clone()));
+        b = restart(&log);
+        assert_eq!(read(&mut b), Some(there));
+        assert_eq!(rows(&mut b), if commits { vec![28] } else { vec![] });
+    }
+}
+
 /// "Check that WAL replay cleans up its shared memory state and releases locks while replaying
 /// transaction commits", and does so for each of several that write the same rows.
 #[test]
@@ -203,6 +240,14 @@ fn a_replayed_commit_leaves_no_lock_and_no_memory() {
     ));
     end(&mut b, &mut log, three, true);
     b = restart(&log);
+    let mut plain = Bench::new();
+    for _ in 0..2 {
+        let t = plain.begin(RC);
+        plain.write(t, &[9], Some(b"issued"));
+        plain.write(t, &[10], Some(b"issued"));
+        plain.commit(t);
+    }
+    assert_eq!(b.e.memory_bytes(), plain.e.memory_bytes());
     // Nothing is in the way of the next one.
     let t = b.begin(RC);
     b.write(t, &[9], Some(b"issued"));

@@ -1,6 +1,8 @@
 //! The leader of a one-voter group over the real log, for the benches: production ciphers, a disk
 //! that keeps nothing.
 
+use std::time::Duration;
+
 use std::collections::BTreeMap;
 use std::hint::black_box;
 
@@ -120,6 +122,11 @@ pub struct Leader {
 impl Leader {
     /// The only voter of `group`, serving.
     pub fn of(group: GroupId) -> Self {
+        // A benchmark goes through hours: nobody is to be given up in them.
+        let settings = pscale_txn::Settings {
+            participant_timeout: Duration::MAX,
+            ..Default::default()
+        };
         let mut s = Settings::new();
         s.raft = Config::new(1, group);
         s.store.file_bytes = 8 << 20;
@@ -133,7 +140,7 @@ impl Leader {
         let mut l = Self {
             node,
             sink: Sink::default(),
-            replica: Replica::new(pscale_txn::Settings::default(), group),
+            replica: Replica::new(settings, group),
         };
         for _ in 0..1_100 {
             let mut h = l.replica.host(&mut l.sink);

@@ -139,6 +139,15 @@ fn bench(c: &mut Criterion) {
     c.bench_function("txn_spread/step_with_1000_waiting", |b| {
         b.iter(|| l.replica.pursue(&mut l.node, &mut l.sink));
     });
+    // The look at all of them, ten times a second; each fifth sends its questions again.
+    c.bench_function("txn_spread/look_at_1000_waiting", |b| {
+        b.iter(|| {
+            p.pass(100_000);
+            let l = &mut p.of[0];
+            l.replica.pursue(&mut l.node, &mut l.sink);
+            black_box(l.replica.take_messages());
+        });
+    });
 }
 
 criterion_group!(benches, bench);
