@@ -41,6 +41,9 @@ started=$SECONDS
 last=$SECONDS
 step() { echo "gate: $1 (previous step $((SECONDS - last))s)"; last=$SECONDS; }
 trap 'status=$?; echo "gate: exit=$status after $((SECONDS - started))s"; exit $status' EXIT
+# A gate that is killed has not passed: without these the trap above reports the last command's 0.
+trap 'exit 130' INT
+trap 'exit 143' TERM
 echo "gate: head=$(git rev-parse --short HEAD) (working tree status follows)"
 git status --short
 
