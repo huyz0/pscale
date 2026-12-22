@@ -1,0 +1,119 @@
+# time, timetz, timestamptz and interval in tables, keys, indexes and binary parameters.
+create table v (k int primary key, m time, z timetz, w timestamptz, i interval, p time(2), y interval year to month default '3-2')
+insert into v (k, m, z, w, i, p) values (1, '10:20:30.123456', '10:20:30+02', '2024-07-01 12:00+00', '1 mon 2 days 03:04:05', '23:59:59.999')
+insert into v values (2, 'allballs', '23:59:59.5 America/New_York', 'epoch', '-1 day', null, '14')
+insert into v values (3, '2024-07-01 04:05 PM', '2024-07-01 04:05 PM America/New_York', 'infinity', 'infinity', '1:2:3.456', interval '5' month)
+insert into v values (4, '25:00', null, null, null, null, null)
+insert into v values (4, null, '10:00+16', null, null, null, null)
+insert into v values (4, null, null, '2024-07-01 12:00 Mars/Base', null, null, null)
+insert into v values (4, null, null, null, '1 fortnight', null, null)
+insert into v values (4, null, null, null, '300000000 years', null, null)
+select * from v order by k
+set timezone = 'America/St_Johns'
+select * from v order by k
+set intervalstyle = 'sql_standard'
+select k, i, y, -i from v order by k
+set intervalstyle = 'postgres_verbose'
+select k, i, y, -i from v order by k
+set intervalstyle = 'iso_8601'
+select k, i, y, -i from v order by k
+reset intervalstyle
+set datestyle = 'german, dmy'
+select k, m, z, w from v order by k
+insert into v (k, w) values (9, '01.07.2024 12:00')
+select w from v where k = 9
+reset datestyle
+select count(*), min(m), max(m), min(z), max(z), min(w), max(w), min(i), max(i), sum(i), avg(i) from v where k <> 3
+select k from v where i > '1 day' order by i
+select k from v where w < '2024-07-01 09:31' order by w
+select k from v where m between '00:00' and '12:00' order by m
+update v set w = w + '1 month', i = i * 1.5, m = m + interval '14 hours' where k = 1
+select w, i, m from v where k = 1
+set timezone = 'UTC'
+select w, w at time zone 'Asia/Tokyo', w at time zone interval '-3:30', timezone('Europe/Paris', w::timestamp) from v where k = 1
+delete from v where i = '-24:00'
+select k from v order by k
+# A default keeps its value, whatever the settings are when it is used.
+create table d (a int, w timestamptz default '2024-07-01 12:00', m timetz default '10:00', i interval default '1-2 3 4:05')
+set timezone = 'Asia/Tokyo'
+set intervalstyle = 'sql_standard'
+insert into d (a) values (1)
+reset intervalstyle
+set timezone = 'UTC'
+select * from d
+# The zone by its offset.
+set time zone interval '-08:30' hour to minute
+show timezone
+select '2024-07-01 12:00+00'::timestamptz
+set time zone interval '1 month'
+set time zone interval '-3 days'
+set time zone interval '168:00'
+set time zone interval '1.5' hour
+show timezone
+set time zone interval 'x'
+set timezone = 'interval  ''-03:30:10'''
+show timezone
+set timezone = 'interval ''1'
+set timezone = 'interval 1'
+set time zone -7
+show timezone
+set time zone 'EST5EDT,M3.2.0,M11.1.0'
+select '2024-07-01 12:00+00'::timestamptz, '2024-01-01 12:00+00'::timestamptz
+set time zone default
+# Each as a primary key and an index, with a search by both.
+create table kt (m time primary key, z timetz unique, w timestamptz unique, i interval unique)
+insert into kt values ('10:00', '10:00+02', '2024-01-01', '1 mon'), ('09:00', '09:00+01', '2023-01-01', '1 day'), ('24:00', '08:00-05', 'infinity', '-2 hours')
+insert into kt values ('10:00:00', null, null, null)
+insert into kt values ('11:00', '10:00+02', null, null)
+insert into kt values ('11:00', null, '2024-01-01 09:00+09', null)
+insert into kt values ('11:00', null, null, '30 days')
+select * from kt where m = '10:00'
+select * from kt where m > '09:30' order by m
+select * from kt where z >= '09:00+01' order by z
+select * from kt where w = '2024-01-01'
+select * from kt where w < 'infinity' order by w desc
+select * from kt where i = '720:00'
+select * from kt where i < '1 day 00:00:01' order by i desc
+# Parameters, text and binary, and results in binary.
+\parse p [1083 1266 1184 1186] select $1 as m, $2 as z, $3 as w, $4 as i
+\describe s p
+\bind - p ['10:20:30.5' '10:20:30.5-03:30' '2024-07-01 12:00+02' '1 mon 2 days 00:00:03'] [1]
+\execute - 0
+\bind - p [x'00000008aa6e6320' x'00000008aa6e6320ffffe3e0' x'0002bed3c1fe1000' x'00000000002dc6c00000000200000001']
+\execute - 0
+\bind - p [x'000000141dd76000' x'000000141dd760000000e0ff' x'7fffffffffffffff' x'7fffffffffffffff7fffffff7fffffff']
+\execute - 0
+\bind - p [x'0000000000000000' x'00000000000000000000e0ff' x'8000000000000000' x'80000000000000008000000080000000'] [1]
+\sync
+\bind - p [x'0000000000000000' x'0000000000000000ffff1f01' x'8000000000000000' x'80000000000000008000000080000000']
+\execute - 0
+\bind - p [null null null null] [1]
+\execute - 0
+\sync
+\bind - p [x'000000141dd76001' null null null]
+\sync
+\bind - p [x'ffffffffffffffff' null null null]
+\sync
+\bind - p [x'00' null null null]
+\sync
+\bind - p [null x'000000141dd7600100000000' null null]
+\sync
+\bind - p [null x'00000000000000000000e100' null null]
+\sync
+\bind - p [null x'0000000000000000' null null]
+\sync
+\bind - p [null null x'fd0f000000000000' null]
+\sync
+\bind - p [null null x'00000000' null]
+\sync
+\bind - p [null null null x'0000000000000000']
+\sync
+\bind - p ['x' null null null]
+\sync
+\bind - p [null 'x' null null]
+\sync
+\bind - p [null null 'x' null]
+\sync
+\bind - p [null null null 'x']
+\sync
+drop table v, d, kt

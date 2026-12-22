@@ -55,7 +55,8 @@ impl Eval<'_, '_> {
         if !matches!(
             a.func,
             F::Count | F::CountStar | F::Sum | F::Avg | F::Min | F::Max | F::BoolAnd | F::BoolOr
-        ) {
+        ) || (ty.kind == TypeKind::Interval && matches!(a.func, F::Sum | F::Avg))
+        {
             return self.executed(a, input, rows);
         }
         let mut vals: Vec<Datum> = Vec::new();

@@ -25,7 +25,7 @@ is a node's `Service`, `Session` one client's.
 Refused with `0A000`, naming the feature: what `pscale-sql` and `pscale-exec` refuse (`WITH`,
 `UNION`, `UPDATE ... FROM`, `FOR UPDATE`, `EXPLAIN`, `COPY`, SQL cursors and `PREPARE`, `serial`,
 `CHECK`, temporary tables and others), schemas but `public`, two-phase commit, settings that would
-have to act and do not (`idle_in_transaction_session_timeout`), time zones spelled as POSIX rules, client encodings but UTF8.
+have to act and do not (`idle_in_transaction_session_timeout`), client encodings but UTF8.
 
 Answered otherwise:
 
@@ -39,7 +39,8 @@ Answered otherwise:
 - A REPEATABLE READ transaction that inserts a key deleted since its snapshot sees one row under it,
   not two.
 - `SERIALIZABLE READ ONLY DEFERRABLE` does not wait for a safe snapshot; it is checked as any other.
-- `now()`-like values are computed in UTC, whatever `TimeZone` says.
+- A process knows at most 4,096 different time zones spelled as POSIX rules; a new one past that is
+  an invalid value.
 - A unique check does not wait for a transaction that is changing another column of the row that
   holds the value: `23505` comes at once, even if that transaction goes on to delete the row.
 - Not sent: the `22P06` warning, the context line "while updating tuple", SSI's reason code, the

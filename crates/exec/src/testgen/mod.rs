@@ -2,14 +2,17 @@
 //! the twin tests, the oracle and the fuzzer. Seeded, so a failure names
 //! its seed.
 
+mod aggs;
 pub mod plan_sql;
 pub mod source;
 pub mod sql;
 pub mod suite;
 
+pub use aggs::{random_aggs, random_spreads};
+
 use crate::batch::{Batch, Column};
-use crate::expr::{AggExpr, AggFunc, BinaryOp, Expr, Func, Regr, UnaryOp};
-use crate::types::{Datum, Field, Numeric, Schema, SqlType, TypeKind};
+use crate::expr::{BinaryOp, Expr, Func, UnaryOp};
+use crate::types::{Datum, Field, Interval, Numeric, Schema, SqlType, TimeTz, TypeKind};
 
 /// A call of the function of this name on arguments of these kinds.
 ///
@@ -75,6 +78,10 @@ pub fn schema() -> Schema {
         ("y", SqlType::BYTEA),
         ("u", SqlType::UUID),
         ("o", SqlType::OID),
+        ("m", SqlType::TIME),
+        ("z", SqlType::TIMETZ),
+        ("w", SqlType::TIMESTAMPTZ),
+        ("v", SqlType::INTERVAL),
     ]
     .into_iter()
     .map(|(n, ty)| Field::new(n, ty, true))
@@ -184,7 +191,60 @@ pub fn value(rng: &mut Rng, kind: TypeKind) -> Datum {
         } else {
             rng.below(2000) as u32
         }),
+        TypeKind::Time => Datum::Time(time_of_day(rng, edge)),
+        // Many at one instant on different clocks, which are not equal.
+        TypeKind::TimeTz => {
+            let hours = rng.below(5) as i32 - 2;
+            let day = 86_400_000_000;
+            let at = time_of_day(rng, edge) / 2 + day / 4;
+            Datum::TimeTz(TimeTz {
+                micros: at - i64::from(hours) * 3_600_000_000,
+                zone: hours * 3_600,
+            })
+        }
+        TypeKind::Timestamp => Datum::Timestamp(instant(rng, edge)),
+        TypeKind::TimestampTz => Datum::TimestampTz(instant(rng, edge)),
+        // Many of one length in different parts, which are equal.
+        TypeKind::Interval => Datum::Interval(if edge {
+            rng.pick(&[
+                Interval::INFINITY,
+                Interval::NEG_INFINITY,
+                Interval::default(),
+                Interval::of_span(1),
+            ])
+        } else {
+            let days = rng.below(4) as i32 * 30 - 30;
+            let split = rng.below(3) as i32 - 1;
+            Interval {
+                months: split,
+                days: days - split * 30,
+                micros: rng.pick(&[0, 0, 1_500_000]),
+            }
+        }),
         _ => unreachable!("no generator for {kind:?}"),
+    }
+}
+
+fn time_of_day(rng: &mut Rng, edge: bool) -> i64 {
+    if edge {
+        rng.pick(&[0, 1, 86_399_999_999, 86_400_000_000])
+    } else {
+        rng.below(48) as i64 * 1_800_000_000
+    }
+}
+
+fn instant(rng: &mut Rng, edge: bool) -> i64 {
+    if edge {
+        rng.pick(&[
+            i64::MIN,
+            i64::MAX,
+            0,
+            -1,
+            -211_813_488_000_000_000,
+            9_223_371_331_199_999_999,
+        ])
+    } else {
+        (rng.below(2_000) as i64 - 1_000) * 43_200_500_000
     }
 }
 
@@ -384,101 +444,4 @@ pub fn random_expr(rng: &mut Rng, schema: &[Field], ty: SqlType, depth: u32) -> 
 
 fn small_int(rng: &mut Rng) -> Expr {
     Expr::lit(Datum::Int4(rng.below(7) as i32 - 2))
-}
-
-/// One to four random aggregates over [`schema`]'s columns, a quarter
-/// with a `FILTER` on a boolean column, a fifth of those with an argument
-/// `DISTINCT`.
-pub fn random_aggs(rng: &mut Rng, schema: &[Field]) -> Vec<AggExpr> {
-    let col = |rng: &mut Rng, kinds: &[TypeKind]| {
-        let cs: Vec<usize> = (0..schema.len())
-            .filter(|&i| kinds.contains(&schema[i].ty.kind))
-            .collect();
-        Expr::col(rng.pick(&cs))
-    };
-    use TypeKind as T;
-    let nums = [T::Int2, T::Int4, T::Int8, T::Float4, T::Float8, T::Numeric];
-    let ordered = [
-        T::Int2,
-        T::Int4,
-        T::Int8,
-        T::Float8,
-        T::Numeric,
-        T::Text,
-        T::Date,
-        T::Float4,
-        T::Bpchar,
-        T::Oid,
-    ];
-    (0..1 + rng.below(4))
-        .map(|_| {
-            let mut a = match rng.below(7) {
-                0 => AggExpr::new(AggFunc::CountStar, None),
-                1 => AggExpr::new(AggFunc::Count, Some(col(rng, &ordered))),
-                2 => AggExpr::new(AggFunc::Sum, Some(col(rng, &nums))),
-                3 => AggExpr::new(
-                    AggFunc::Avg,
-                    Some(col(rng, &[T::Int2, T::Int4, T::Int8, T::Numeric])),
-                ),
-                4 => AggExpr::new(AggFunc::Min, Some(col(rng, &ordered))),
-                5 => AggExpr::new(AggFunc::Max, Some(col(rng, &ordered))),
-                _ => AggExpr::new(
-                    if rng.chance(2) {
-                        AggFunc::BoolAnd
-                    } else {
-                        AggFunc::BoolOr
-                    },
-                    Some(col(rng, &[T::Bool])),
-                ),
-            };
-            if rng.chance(4) {
-                a.filter = Some(col(rng, &[T::Bool]));
-            }
-            if a.arg.is_some() && rng.chance(5) {
-                a.distinct = true;
-            }
-            a
-        })
-        .collect()
-}
-
-/// Random aggregates of the statistics, bit and `any_value` kinds over
-/// random columns.
-pub fn random_spreads(rng: &mut Rng, schema: &[Field]) -> Vec<AggExpr> {
-    use {AggFunc as F, TypeKind as T};
-    let col = |rng: &mut Rng, kinds: &[TypeKind]| {
-        let of = |i: &usize| kinds.is_empty() || kinds.contains(&schema[*i].ty.kind);
-        let cs: Vec<usize> = (0..schema.len()).filter(of).collect();
-        Expr::col(rng.pick(&cs))
-    };
-    let ints = [T::Int2, T::Int4, T::Int8];
-    let nums = [ints.as_slice(), &[T::Float4, T::Float8, T::Numeric]].concat();
-    let spreads = [F::VarPop, F::VarSamp, F::StddevPop, F::StddevSamp];
-    (0..rng.below(4))
-        .map(|_| {
-            let mut a = match rng.below(6) {
-                0 => AggExpr::new(
-                    rng.pick(&[F::BitAnd, F::BitOr, F::BitXor]),
-                    Some(col(rng, &ints)),
-                ),
-                1 => AggExpr::new(F::AnyValue, Some(col(rng, &[]))),
-                2 | 3 => {
-                    let (y, x) = (col(rng, &[T::Float8]), col(rng, &[T::Float8]));
-                    // Half of the pairs lie on a line, for the results that are exact.
-                    let two = Expr::lit(Datum::Float8(2.0));
-                    let y = match rng.chance(2) {
-                        true => y,
-                        false => x.clone().binary(BinaryOp::Mul, two),
-                    };
-                    AggExpr::regr(rng.pick(&Regr::ALL), y, x)
-                }
-                _ => AggExpr::new(rng.pick(&spreads), Some(col(rng, &nums))),
-            };
-            if rng.chance(4) {
-                a.filter = Some(col(rng, &[T::Bool]));
-            }
-            a.distinct = a.second.is_none() && a.func != F::AnyValue && rng.chance(6);
-            a
-        })
-        .collect()
 }

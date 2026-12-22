@@ -1,0 +1,1830 @@
+> 0 SET DATESTYLE = 'ISO'
+done SET
+ready I
+> 1 SET IntervalStyle to postgres
+done SET
+ready I
+> 2 SELECT INTERVAL '01:00' AS "One hour"
+columns One hour:1186:16:-1:0
+row 01:00:00
+done SELECT 1
+ready I
+> 3 SELECT INTERVAL '+02:00' AS "Two hours"
+columns Two hours:1186:16:-1:0
+row 02:00:00
+done SELECT 1
+ready I
+> 4 SELECT INTERVAL '-08:00' AS "Eight hours"
+columns Eight hours:1186:16:-1:0
+row -08:00:00
+done SELECT 1
+ready I
+> 5 SELECT INTERVAL '-1 +02:03' AS "22 hours ago..."
+columns 22 hours ago...:1186:16:-1:0
+row -1 days +02:03:00
+done SELECT 1
+ready I
+> 6 SELECT INTERVAL '-1 days +02:03' AS "22 hours ago..."
+columns 22 hours ago...:1186:16:-1:0
+row -1 days +02:03:00
+done SELECT 1
+ready I
+> 7 SELECT INTERVAL '1.5 weeks' AS "Ten days twelve hours"
+columns Ten days twelve hours:1186:16:-1:0
+row 10 days 12:00:00
+done SELECT 1
+ready I
+> 8 SELECT INTERVAL '1.5 months' AS "One month 15 days"
+columns One month 15 days:1186:16:-1:0
+row 1 mon 15 days
+done SELECT 1
+ready I
+> 9 SELECT INTERVAL '10 years -11 month -12 days +13:14' AS "9 years..."
+columns 9 years...:1186:16:-1:0
+row 9 years 1 mon -12 days +13:14:00
+done SELECT 1
+ready I
+> 10 SELECT INTERVAL 'infinity' AS "eternity"
+columns eternity:1186:16:-1:0
+row infinity
+done SELECT 1
+ready I
+> 11 SELECT INTERVAL '-infinity' AS "beginning of time"
+columns beginning of time:1186:16:-1:0
+row -infinity
+done SELECT 1
+ready I
+> 12 CREATE TABLE INTERVAL_TBL (f1 interval)
+done CREATE TABLE
+ready I
+> 13 INSERT INTO INTERVAL_TBL (f1) VALUES ('@ 1 minute')
+done INSERT 0 1
+ready I
+> 14 INSERT INTO INTERVAL_TBL (f1) VALUES ('@ 5 hour')
+done INSERT 0 1
+ready I
+> 15 INSERT INTO INTERVAL_TBL (f1) VALUES ('@ 10 day')
+done INSERT 0 1
+ready I
+> 16 INSERT INTO INTERVAL_TBL (f1) VALUES ('@ 34 year')
+done INSERT 0 1
+ready I
+> 17 INSERT INTO INTERVAL_TBL (f1) VALUES ('@ 3 months')
+done INSERT 0 1
+ready I
+> 18 INSERT INTO INTERVAL_TBL (f1) VALUES ('@ 14 seconds ago')
+done INSERT 0 1
+ready I
+> 19 INSERT INTO INTERVAL_TBL (f1) VALUES ('1 day 2 hours 3 minutes 4 seconds')
+done INSERT 0 1
+ready I
+> 20 INSERT INTO INTERVAL_TBL (f1) VALUES ('6 years')
+done INSERT 0 1
+ready I
+> 21 INSERT INTO INTERVAL_TBL (f1) VALUES ('5 months')
+done INSERT 0 1
+ready I
+> 22 INSERT INTO INTERVAL_TBL (f1) VALUES ('5 months 12 hours')
+done INSERT 0 1
+ready I
+> 23 INSERT INTO INTERVAL_TBL (f1) VALUES ('infinity')
+done INSERT 0 1
+ready I
+> 24 INSERT INTO INTERVAL_TBL (f1) VALUES ('-infinity')
+done INSERT 0 1
+ready I
+> 25 INSERT INTO INTERVAL_TBL (f1) VALUES ('badly formatted interval')
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "badly formatted interval" | P 39
+ready I
+> 26 INSERT INTO INTERVAL_TBL (f1) VALUES ('@ 30 eons ago')
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "@ 30 eons ago" | P 39
+ready I
+> 27 SELECT pg_input_is_valid('1.5 weeks', 'interval')
+columns pg_input_is_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 28 SELECT pg_input_is_valid('garbage', 'interval')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 29 SELECT pg_input_is_valid('@ 30 eons ago', 'interval')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 30 SELECT * FROM pg_input_error_info('garbage', 'interval')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row invalid input syntax for type interval: "garbage" | null | null | 22007
+done SELECT 1
+ready I
+> 31 SELECT * FROM pg_input_error_info('@ 30 eons ago', 'interval')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row invalid input syntax for type interval: "@ 30 eons ago" | null | null | 22007
+done SELECT 1
+ready I
+> 32 SELECT * FROM INTERVAL_TBL
+columns f1:1186:16:-1:0
+row -00:00:14
+row -infinity
+row 00:01:00
+row 05:00:00
+row 1 day 02:03:04
+row 10 days
+row 3 mons
+row 34 years
+row 5 mons
+row 5 mons 12:00:00
+row 6 years
+row infinity
+done SELECT 12
+ready I
+> 33 SELECT * FROM INTERVAL_TBL
+columns f1:1186:16:-1:0
+row -00:00:14
+row -infinity
+row 00:01:00
+row 05:00:00
+row 1 day 02:03:04
+row 3 mons
+row 34 years
+row 5 mons
+row 5 mons 12:00:00
+row 6 years
+row infinity
+done SELECT 11
+ready I
+> 34 SELECT * FROM INTERVAL_TBL
+columns f1:1186:16:-1:0
+row -00:00:14
+row -infinity
+row 00:01:00
+row 05:00:00
+done SELECT 4
+ready I
+> 35 SELECT * FROM INTERVAL_TBL
+columns f1:1186:16:-1:0
+row -00:00:14
+row -infinity
+row 00:01:00
+row 05:00:00
+done SELECT 4
+ready I
+> 36 SELECT * FROM INTERVAL_TBL
+columns f1:1186:16:-1:0
+row 34 years
+done SELECT 1
+ready I
+> 37 SELECT * FROM INTERVAL_TBL
+columns f1:1186:16:-1:0
+row 3 mons
+row 34 years
+row 5 mons
+row 5 mons 12:00:00
+row 6 years
+row infinity
+done SELECT 6
+ready I
+> 38 SELECT * FROM INTERVAL_TBL
+columns f1:1186:16:-1:0
+row 00:01:00
+row 05:00:00
+row 1 day 02:03:04
+row 10 days
+row 3 mons
+row 34 years
+row 5 mons
+row 5 mons 12:00:00
+row 6 years
+row infinity
+done SELECT 10
+ready I
+> 39 SELECT r1.*, r2.*
+columns f1:1186:16:-1:0 f1:1186:16:-1:0
+row -00:00:14 | -infinity
+row 00:01:00 | -infinity
+row 00:01:00 | -00:00:14
+row 05:00:00 | -infinity
+row 05:00:00 | -00:00:14
+row 05:00:00 | 00:01:00
+row 1 day 02:03:04 | -infinity
+row 1 day 02:03:04 | -00:00:14
+row 1 day 02:03:04 | 00:01:00
+row 1 day 02:03:04 | 05:00:00
+row 10 days | -infinity
+... 57 more lines, 144ccc3355fbf607
+ready I
+> 40 SELECT f1, -f1 FROM INTERVAL_TBL
+columns f1:1186:16:-1:0 ?column?:1186:16:-1:0
+row -00:00:14 | 00:00:14
+row -infinity | infinity
+row 00:01:00 | -00:01:00
+row 05:00:00 | -05:00:00
+row 1 day 02:03:04 | -1 days -02:03:04
+row 10 days | -10 days
+row 3 mons | -3 mons
+row 34 years | -34 years
+row 5 mons 12:00:00 | -5 mons -12:00:00
+row 5 mons | -5 mons
+row 6 years | -6 years
+row infinity | -infinity
+done SELECT 12
+ready I
+> 41 SELECT -('-2147483648 months'::interval)
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 42 SELECT -('-2147483647 months'::interval)
+columns ?column?:1186:16:-1:0
+row 178956970 years 7 mons
+done SELECT 1
+ready I
+> 43 SELECT -('-2147483648 days'::interval)
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 44 SELECT -('-2147483647 days'::interval)
+columns ?column?:1186:16:-1:0
+row 2147483647 days
+done SELECT 1
+ready I
+> 45 SELECT -('-9223372036854775808 us'::interval)
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 46 SELECT -('-9223372036854775807 us'::interval)
+columns ?column?:1186:16:-1:0
+row 2562047788:00:54.775807
+done SELECT 1
+ready I
+> 47 SELECT -('-2147483647 months -2147483647 days -9223372036854775807 us'::interval)
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 48 CREATE TEMP TABLE INTERVAL_TBL_OF (f1 interval)
+done CREATE TABLE
+ready I
+> 49 INSERT INTO INTERVAL_TBL_OF (f1) VALUES
+done INSERT 0 5
+ready I
+> 50 INSERT INTO INTERVAL_TBL_OF (f1) VALUES ('2147483648 days')
+error | S ERROR | C 22015 | M interval field value out of range: "2147483648 days" | P 42
+ready I
+> 51 INSERT INTO INTERVAL_TBL_OF (f1) VALUES ('-2147483649 days')
+error | S ERROR | C 22015 | M interval field value out of range: "-2147483649 days" | P 42
+ready I
+> 52 INSERT INTO INTERVAL_TBL_OF (f1) VALUES ('2147483647 years')
+error | S ERROR | C 22008 | M interval out of range | P 42
+ready I
+> 53 INSERT INTO INTERVAL_TBL_OF (f1) VALUES ('-2147483648 years')
+error | S ERROR | C 22008 | M interval out of range | P 42
+ready I
+> 54 select extract(epoch from '256 microseconds'::interval * (2^55)::float8)
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 55 SELECT r1.*, r2.*
+columns f1:1186:16:-1:0 f1:1186:16:-1:0
+row -178956970 years -8 mons +2147483647 days | -178956970 years -8 mons -2147483648 days
+row 1 year | -178956970 years -8 mons -2147483648 days
+row 1 year | -178956970 years -8 mons +2147483647 days
+row 178956970 years 7 mons -2147483648 days | -178956970 years -8 mons -2147483648 days
+row 178956970 years 7 mons -2147483648 days | -178956970 years -8 mons +2147483647 days
+row 178956970 years 7 mons -2147483648 days | 1 year
+row 178956970 years 7 mons 2147483647 days | -178956970 years -8 mons -2147483648 days
+row 178956970 years 7 mons 2147483647 days | -178956970 years -8 mons +2147483647 days
+row 178956970 years 7 mons 2147483647 days | 1 year
+row 178956970 years 7 mons 2147483647 days | 178956970 years 7 mons -2147483648 days
+done SELECT 10
+ready I
+> 56 CREATE INDEX ON INTERVAL_TBL_OF USING btree (f1)
+done CREATE INDEX
+ready I
+> 57 SET enable_seqscan TO false
+done SET
+ready I
+> 58 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row Index Only Scan using interval_tbl_of_f1_idx on interval_tbl_of r1
+done EXPLAIN
+ready I
+> 59 SELECT f1 FROM INTERVAL_TBL_OF r1 ORDER BY f1
+columns f1:1186:16:-1:0
+row -178956970 years -8 mons -2147483648 days
+row -178956970 years -8 mons +2147483647 days
+row 1 year
+row 178956970 years 7 mons -2147483648 days
+row 178956970 years 7 mons 2147483647 days
+done SELECT 5
+ready I
+> 60 RESET enable_seqscan
+done RESET
+ready I
+> 61 SELECT f1 - f1 FROM INTERVAL_TBL_OF
+columns ?column?:1186:16:-1:0
+row 00:00:00
+row 00:00:00
+row 00:00:00
+row 00:00:00
+row 00:00:00
+done SELECT 5
+ready I
+> 62 DROP TABLE INTERVAL_TBL_OF
+done DROP TABLE
+ready I
+> 63 CREATE TABLE INTERVAL_MULDIV_TBL (span interval)
+done CREATE TABLE
+ready I
+> 64 COPY INTERVAL_MULDIV_TBL FROM STDIN
+error | S ERROR | C 57014 | M COPY from stdin failed: no data | W COPY interval_muldiv_tbl, line 1
+ready I
+> 65 SELECT span * 0.3 AS product
+columns product:1186:16:-1:0
+done SELECT 0
+ready I
+> 66 SELECT span * 8.2 AS product
+columns product:1186:16:-1:0
+done SELECT 0
+ready I
+> 67 SELECT span / 10 AS quotient
+columns quotient:1186:16:-1:0
+done SELECT 0
+ready I
+> 68 SELECT span / 100 AS quotient
+columns quotient:1186:16:-1:0
+done SELECT 0
+ready I
+> 69 DROP TABLE INTERVAL_MULDIV_TBL
+done DROP TABLE
+ready I
+> 70 SET DATESTYLE = 'postgres'
+done SET
+parameter DateStyle=Postgres, MDY
+ready I
+> 71 SET IntervalStyle to postgres_verbose
+done SET
+parameter IntervalStyle=postgres_verbose
+ready I
+> 72 SELECT * FROM INTERVAL_TBL
+columns f1:1186:16:-1:0
+row -infinity
+row @ 1 day 2 hours 3 mins 4 secs
+row @ 1 min
+row @ 10 days
+row @ 14 secs ago
+row @ 3 mons
+row @ 34 years
+row @ 5 hours
+row @ 5 mons
+row @ 5 mons 12 hours
+row @ 6 years
+row infinity
+done SELECT 12
+ready I
+> 73 SELECT '3000000 months'::interval * 1000
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 74 SELECT '3000000 months'::interval / 0.001
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 75 SELECT '3000000 days'::interval * 1000
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 76 SELECT '3000000 days'::interval / 0.001
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 77 SELECT '1 month 2146410 days'::interval * 1000.5002
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 78 SELECT '4611686018427387904 usec'::interval / 0.1
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 79 select avg(f1) from interval_tbl where isfinite(f1)
+columns avg:1186:16:-1:0
+row @ 4 years 1 mon 10 days 4 hours 18 mins 23 secs
+done SELECT 1
+ready I
+> 80 select '4 millenniums 5 centuries 4 decades 1 year 4 months 4 days 17 minutes 31 seconds'::interval
+columns interval:1186:16:-1:0
+row @ 4541 years 4 mons 4 days 17 mins 31 secs
+done SELECT 1
+ready I
+> 81 select '100000000y 10mon -1000000000d -100000h -10min -10.000001s ago'::interval
+columns interval:1186:16:-1:0
+row @ 100000000 years 10 mons -1000000000 days -100000 hours -10 mins -10.000001 secs ago
+done SELECT 1
+ready I
+> 82 SELECT justify_hours(interval '6 months 3 days 52 hours 3 minutes 2 seconds') as "6 mons 5 days 4 hours 3 mins 2 seconds"
+columns 6 mons 5 days 4 hours 3 mins 2 seconds:1186:16:-1:0
+row @ 6 mons 5 days 4 hours 3 mins 2 secs
+done SELECT 1
+ready I
+> 83 SELECT justify_days(interval '6 months 36 days 5 hours 4 minutes 3 seconds') as "7 mons 6 days 5 hours 4 mins 3 seconds"
+columns 7 mons 6 days 5 hours 4 mins 3 seconds:1186:16:-1:0
+row @ 7 mons 6 days 5 hours 4 mins 3 secs
+done SELECT 1
+ready I
+> 84 SELECT justify_hours(interval '2147483647 days 24 hrs')
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 85 SELECT justify_days(interval '2147483647 months 30 days')
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 86 SELECT justify_interval(interval '1 month -1 hour') as "1 month -1 hour"
+columns 1 month -1 hour:1186:16:-1:0
+row @ 29 days 23 hours
+done SELECT 1
+ready I
+> 87 SELECT justify_interval(interval '2147483647 days 24 hrs')
+columns justify_interval:1186:16:-1:0
+row @ 5965232 years 4 mons 8 days
+done SELECT 1
+ready I
+> 88 SELECT justify_interval(interval '-2147483648 days -24 hrs')
+columns justify_interval:1186:16:-1:0
+row @ 5965232 years 4 mons 9 days ago
+done SELECT 1
+ready I
+> 89 SELECT justify_interval(interval '2147483647 months 30 days')
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 90 SELECT justify_interval(interval '-2147483648 months -30 days')
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 91 SELECT justify_interval(interval '2147483647 months 30 days -24 hrs')
+columns justify_interval:1186:16:-1:0
+row @ 178956970 years 7 mons 29 days
+done SELECT 1
+ready I
+> 92 SELECT justify_interval(interval '-2147483648 months -30 days 24 hrs')
+columns justify_interval:1186:16:-1:0
+row @ 178956970 years 8 mons 29 days ago
+done SELECT 1
+ready I
+> 93 SELECT justify_interval(interval '2147483647 months -30 days 1440 hrs')
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 94 SELECT justify_interval(interval '-2147483648 months 30 days -1440 hrs')
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 95 SET DATESTYLE = 'ISO'
+done SET
+parameter DateStyle=ISO, MDY
+ready I
+> 96 SET IntervalStyle TO postgres
+done SET
+parameter IntervalStyle=postgres
+ready I
+> 97 SELECT '1 millisecond'::interval, '1 microsecond'::interval,
+columns interval:1186:16:-1:0 interval:1186:16:-1:0 interval:1186:16:-1:0
+row 00:00:00.001 | 00:00:00.000001 | 00:08:20.099051
+done SELECT 1
+ready I
+> 98 SELECT '3 days 5 milliseconds'::interval
+columns interval:1186:16:-1:0
+row 3 days 00:00:00.005
+done SELECT 1
+ready I
+> 99 SELECT '1 second 2 seconds'::interval
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "1 second 2 seconds" | P 8
+ready I
+> 100 SELECT '10 milliseconds 20 milliseconds'::interval
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "10 milliseconds 20 milliseconds" | P 8
+ready I
+> 101 SELECT '5.5 seconds 3 milliseconds'::interval
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "5.5 seconds 3 milliseconds" | P 8
+ready I
+> 102 SELECT '1:20:05 5 microseconds'::interval
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "1:20:05 5 microseconds" | P 8
+ready I
+> 103 SELECT '1 day 1 day'::interval
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "1 day 1 day" | P 8
+ready I
+> 104 SELECT interval '1-2'
+columns interval:1186:16:-1:0
+row 1 year 2 mons
+done SELECT 1
+ready I
+> 105 SELECT interval '999' second
+columns interval:1186:16:268500991:0
+row 00:16:39
+done SELECT 1
+ready I
+> 106 SELECT interval '999' minute
+columns interval:1186:16:134283263:0
+row 16:39:00
+done SELECT 1
+ready I
+> 107 SELECT interval '999' hour
+columns interval:1186:16:67174399:0
+row 999:00:00
+done SELECT 1
+ready I
+> 108 SELECT interval '999' day
+columns interval:1186:16:589823:0
+row 999 days
+done SELECT 1
+ready I
+> 109 SELECT interval '999' month
+columns interval:1186:16:196607:0
+row 83 years 3 mons
+done SELECT 1
+ready I
+> 110 SELECT interval '1' year
+columns interval:1186:16:327679:0
+row 1 year
+done SELECT 1
+ready I
+> 111 SELECT interval '2' month
+columns interval:1186:16:196607:0
+row 2 mons
+done SELECT 1
+ready I
+> 112 SELECT interval '3' day
+columns interval:1186:16:589823:0
+row 3 days
+done SELECT 1
+ready I
+> 113 SELECT interval '4' hour
+columns interval:1186:16:67174399:0
+row 04:00:00
+done SELECT 1
+ready I
+> 114 SELECT interval '5' minute
+columns interval:1186:16:134283263:0
+row 00:05:00
+done SELECT 1
+ready I
+> 115 SELECT interval '6' second
+columns interval:1186:16:268500991:0
+row 00:00:06
+done SELECT 1
+ready I
+> 116 SELECT interval '1' year to month
+columns interval:1186:16:458751:0
+row 1 mon
+done SELECT 1
+ready I
+> 117 SELECT interval '1-2' year to month
+columns interval:1186:16:458751:0
+row 1 year 2 mons
+done SELECT 1
+ready I
+> 118 SELECT interval '1 2' day to hour
+columns interval:1186:16:67698687:0
+row 1 day 02:00:00
+done SELECT 1
+ready I
+> 119 SELECT interval '1 2:03' day to hour
+columns interval:1186:16:67698687:0
+row 1 day 02:00:00
+done SELECT 1
+ready I
+> 120 SELECT interval '1 2:03:04' day to hour
+columns interval:1186:16:67698687:0
+row 1 day 02:00:00
+done SELECT 1
+ready I
+> 121 SELECT interval '1 2' day to minute
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "1 2" | P 17
+ready I
+> 122 SELECT interval '1 2:03' day to minute
+columns interval:1186:16:201916415:0
+row 1 day 02:03:00
+done SELECT 1
+ready I
+> 123 SELECT interval '1 2:03:04' day to minute
+columns interval:1186:16:201916415:0
+row 1 day 02:03:00
+done SELECT 1
+ready I
+> 124 SELECT interval '1 2' day to second
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "1 2" | P 17
+ready I
+> 125 SELECT interval '1 2:03' day to second
+columns interval:1186:16:470351871:0
+row 1 day 02:03:00
+done SELECT 1
+ready I
+> 126 SELECT interval '1 2:03:04' day to second
+columns interval:1186:16:470351871:0
+row 1 day 02:03:04
+done SELECT 1
+ready I
+> 127 SELECT interval '1 2' hour to minute
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "1 2" | P 17
+ready I
+> 128 SELECT interval '1 2:03' hour to minute
+columns interval:1186:16:201392127:0
+row 1 day 02:03:00
+done SELECT 1
+ready I
+> 129 SELECT interval '1 2:03:04' hour to minute
+columns interval:1186:16:201392127:0
+row 1 day 02:03:00
+done SELECT 1
+ready I
+> 130 SELECT interval '1 2' hour to second
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "1 2" | P 17
+ready I
+> 131 SELECT interval '1 2:03' hour to second
+columns interval:1186:16:469827583:0
+row 1 day 02:03:00
+done SELECT 1
+ready I
+> 132 SELECT interval '1 2:03:04' hour to second
+columns interval:1186:16:469827583:0
+row 1 day 02:03:04
+done SELECT 1
+ready I
+> 133 SELECT interval '1 2' minute to second
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "1 2" | P 17
+ready I
+> 134 SELECT interval '1 2:03' minute to second
+columns interval:1186:16:402718719:0
+row 1 day 00:02:03
+done SELECT 1
+ready I
+> 135 SELECT interval '1 2:03:04' minute to second
+columns interval:1186:16:402718719:0
+row 1 day 02:03:04
+done SELECT 1
+ready I
+> 136 SELECT interval '1 +2:03' minute to second
+columns interval:1186:16:402718719:0
+row 1 day 00:02:03
+done SELECT 1
+ready I
+> 137 SELECT interval '1 +2:03:04' minute to second
+columns interval:1186:16:402718719:0
+row 1 day 02:03:04
+done SELECT 1
+ready I
+> 138 SELECT interval '1 -2:03' minute to second
+columns interval:1186:16:402718719:0
+row 1 day -00:02:03
+done SELECT 1
+ready I
+> 139 SELECT interval '1 -2:03:04' minute to second
+columns interval:1186:16:402718719:0
+row 1 day -02:03:04
+done SELECT 1
+ready I
+> 140 SELECT interval '123 11' day to hour
+columns interval:1186:16:67698687:0
+row 123 days 11:00:00
+done SELECT 1
+ready I
+> 141 SELECT interval '123 11' day
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "123 11" | P 17
+ready I
+> 142 SELECT interval '123 11'
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "123 11" | P 17
+ready I
+> 143 SELECT interval '123 2:03 -2:04'
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "123 2:03 -2:04" | P 17
+ready I
+> 144 SELECT interval(0) '1 day 01:23:45.6789'
+columns interval:1186:16:2147418112:0
+row 1 day 01:23:46
+done SELECT 1
+ready I
+> 145 SELECT interval(2) '1 day 01:23:45.6789'
+columns interval:1186:16:2147418114:0
+row 1 day 01:23:45.68
+done SELECT 1
+ready I
+> 146 SELECT interval '12:34.5678' minute to second(2)
+columns interval:1186:16:402653186:0
+row 00:12:34.57
+done SELECT 1
+ready I
+> 147 SELECT interval '1.234' second
+columns interval:1186:16:268500991:0
+row 00:00:01.234
+done SELECT 1
+ready I
+> 148 SELECT interval '1.234' second(2)
+columns interval:1186:16:268435458:0
+row 00:00:01.23
+done SELECT 1
+ready I
+> 149 SELECT interval '1 2.345' day to second(2)
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "1 2.345" | P 17
+ready I
+> 150 SELECT interval '1 2:03' day to second(2)
+columns interval:1186:16:470286338:0
+row 1 day 02:03:00
+done SELECT 1
+ready I
+> 151 SELECT interval '1 2:03.4567' day to second(2)
+columns interval:1186:16:470286338:0
+row 1 day 00:02:03.46
+done SELECT 1
+ready I
+> 152 SELECT interval '1 2:03:04.5678' day to second(2)
+columns interval:1186:16:470286338:0
+row 1 day 02:03:04.57
+done SELECT 1
+ready I
+> 153 SELECT interval '1 2.345' hour to second(2)
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "1 2.345" | P 17
+ready I
+> 154 SELECT interval '1 2:03.45678' hour to second(2)
+columns interval:1186:16:469762050:0
+row 1 day 00:02:03.46
+done SELECT 1
+ready I
+> 155 SELECT interval '1 2:03:04.5678' hour to second(2)
+columns interval:1186:16:469762050:0
+row 1 day 02:03:04.57
+done SELECT 1
+ready I
+> 156 SELECT interval '1 2.3456' minute to second(2)
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "1 2.3456" | P 17
+ready I
+> 157 SELECT interval '1 2:03.5678' minute to second(2)
+columns interval:1186:16:402653186:0
+row 1 day 00:02:03.57
+done SELECT 1
+ready I
+> 158 SELECT interval '1 2:03:04.5678' minute to second(2)
+columns interval:1186:16:402653186:0
+row 1 day 02:03:04.57
+done SELECT 1
+ready I
+> 159 SELECT interval '2562047788:00:54.775807' second(2)
+error | S ERROR | C 22008 | M interval out of range | P 17
+ready I
+> 160 SELECT interval '-2562047788:00:54.775807' second(2)
+error | S ERROR | C 22008 | M interval out of range | P 17
+ready I
+> 161 SELECT f1, f1::INTERVAL DAY TO MINUTE AS "minutes",
+columns f1:1186:16:-1:0 minutes:1186:16:201916415:0 years:1186:16:327679:0
+row -00:00:14 | 00:00:00 | 00:00:00
+row -infinity | -infinity | -infinity
+row 00:01:00 | 00:01:00 | 00:00:00
+row 05:00:00 | 05:00:00 | 00:00:00
+row 1 day 02:03:04 | 1 day 02:03:00 | 00:00:00
+row 10 days | 10 days | 00:00:00
+row 3 mons | 3 mons | 00:00:00
+row 34 years | 34 years | 34 years
+row 5 mons 12:00:00 | 5 mons 12:00:00 | 00:00:00
+row 5 mons | 5 mons | 00:00:00
+row 6 years | 6 years | 6 years
+row infinity | infinity | infinity
+done SELECT 12
+ready I
+> 162 SET IntervalStyle TO sql_standard
+done SET
+parameter IntervalStyle=sql_standard
+ready I
+> 163 SELECT  interval '0'                       AS "zero",
+columns zero:1186:16:-1:0 year-month:1186:16:458751:0 day-time:1186:16:470351871:0 negative year-month:1186:16:-1:0 negative day-time:1186:16:-1:0
+row 0 | 1-2 | 1 2:03:04 | -1-2 | -1 2:03:04
+done SELECT 1
+ready I
+> 164 SET IntervalStyle TO postgres
+done SET
+parameter IntervalStyle=postgres
+ready I
+> 165 SELECT  interval '+1 -1:00:00',
+columns interval:1186:16:-1:0 interval:1186:16:-1:0 interval:1186:16:-1:0 interval:1186:16:-1:0
+row 1 day -01:00:00 | -1 days +01:00:00 | 1 year 2 mons -3 days +04:05:06.789 | -1 years -2 mons +3 days -04:05:06.789
+done SELECT 1
+ready I
+> 166 SELECT  interval '-23 hours 45 min 12.34 sec',
+columns interval:1186:16:-1:0 interval:1186:16:-1:0 interval:1186:16:-1:0 interval:1186:16:-1:0
+row -22:14:47.66 | -1 days +23:45:12.34 | -10 mons +1 day 23:45:12.34 | -10 mons +1 day 23:45:12.34
+done SELECT 1
+ready I
+> 167 SET IntervalStyle TO sql_standard
+done SET
+parameter IntervalStyle=sql_standard
+ready I
+> 168 SELECT  interval '1 day -1 hours',
+columns interval:1186:16:-1:0 interval:1186:16:-1:0 interval:1186:16:-1:0 ?column?:1186:16:-1:0
+row +0-0 +1 -1:00:00 | +0-0 -1 +1:00:00 | +1-2 -3 +4:05:06.789 | -1-2 +3 -4:05:06.789
+done SELECT 1
+ready I
+> 169 SELECT  interval '-23 hours 45 min 12.34 sec',
+columns interval:1186:16:-1:0 interval:1186:16:-1:0 interval:1186:16:-1:0 interval:1186:16:-1:0
+row -23:45:12.34 | -1 23:45:12.34 | -1-2 -1 -23:45:12.34 | -0-10 +1 +23:45:12.34
+done SELECT 1
+ready I
+> 170 SELECT  interval ''
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "" | P 18
+ready I
+> 171 SET IntervalStyle to iso_8601
+done SET
+parameter IntervalStyle=iso_8601
+ready I
+> 172 select  interval '0'                                AS "zero",
+columns zero:1186:16:-1:0 a year 2 months:1186:16:-1:0 a bit over a day:1186:16:-1:0 a bit over 2 hours:1186:16:-1:0 all fields:1186:16:-1:0 mixed sign:1186:16:-1:0 negative:1186:16:-1:0
+row PT0S | P1Y2M | P1DT2H3M4S | PT2H3M4.45679S | P1Y2M3DT4H5M6.7S | P1Y2M-3DT-4H-5M-6.7S | P-1Y-2M3DT4H5M6.7S
+done SELECT 1
+ready I
+> 173 SET IntervalStyle to sql_standard
+done SET
+parameter IntervalStyle=sql_standard
+ready I
+> 174 select  interval 'P0Y'                    AS "zero",
+columns zero:1186:16:-1:0 a year 2 months:1186:16:-1:0 a week:1186:16:-1:0 a bit over a day:1186:16:-1:0 all fields:1186:16:-1:0 negative:1186:16:-1:0 fractional second:1186:16:-1:0
+row 0 | 1-2 | 7 0:00:00 | 1 2:03:04 | +1-2 +3 +4:05:06.7 | -1-2 -3 -4:05:06.7 | -0:00:00.1
+done SELECT 1
+ready I
+> 175 SET IntervalStyle to postgres
+done SET
+parameter IntervalStyle=postgres
+ready I
+> 176 select  interval 'P00021015T103020'       AS "ISO8601 Basic Format",
+columns ISO8601 Basic Format:1186:16:-1:0 ISO8601 Extended Format:1186:16:-1:0
+row 2 years 10 mons 15 days 10:30:20 | 2 years 10 mons 15 days 10:30:20
+done SELECT 1
+ready I
+> 177 select  interval 'P0002'                  AS "year only",
+columns year only:1186:16:-1:0 year month:1186:16:-1:0 year month day:1186:16:-1:0 year only plus time:1186:16:-1:0 year month plus time:1186:16:-1:0 year month day plus time:1186:16:-1:0 hour only:1186:16:-1:0 hour minute:1186:16:-1:0
+row 2 years | 2 years 10 mons | 2 years 10 mons 15 days | 2 years 00:00:01 | 2 years 10 mons 00:00:01 | 2 years 10 mons 15 days 00:00:01 | 10:00:00 | 10:30:00
+done SELECT 1
+ready I
+> 178 select interval 'P1Y0M3DT4H5M6S'
+columns interval:1186:16:-1:0
+row 1 year 3 days 04:05:06
+done SELECT 1
+ready I
+> 179 select interval 'P1.0Y0M3DT4H5M6S'
+columns interval:1186:16:-1:0
+row 1 year 3 days 04:05:06
+done SELECT 1
+ready I
+> 180 select interval 'P1.1Y0M3DT4H5M6S'
+columns interval:1186:16:-1:0
+row 1 year 1 mon 3 days 04:05:06
+done SELECT 1
+ready I
+> 181 select interval 'P1.Y0M3DT4H5M6S'
+columns interval:1186:16:-1:0
+row 1 year 3 days 04:05:06
+done SELECT 1
+ready I
+> 182 select interval 'P.1Y0M3DT4H5M6S'
+columns interval:1186:16:-1:0
+row 1 mon 3 days 04:05:06
+done SELECT 1
+ready I
+> 183 select interval 'P10.5e4Y'
+columns interval:1186:16:-1:0
+row 105000 years
+done SELECT 1
+ready I
+> 184 select interval 'P.Y0M3DT4H5M6S'
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "P.Y0M3DT4H5M6S" | P 17
+ready I
+> 185 SET IntervalStyle to postgres_verbose
+done SET
+parameter IntervalStyle=postgres_verbose
+ready I
+> 186 select interval '-10 mons -3 days +03:55:06.70'
+columns interval:1186:16:-1:0
+row @ 10 mons 3 days -3 hours -55 mins -6.7 secs ago
+done SELECT 1
+ready I
+> 187 select interval '1 year 2 mons 3 days 04:05:06.699999'
+columns interval:1186:16:-1:0
+row @ 1 year 2 mons 3 days 4 hours 5 mins 6.699999 secs
+done SELECT 1
+ready I
+> 188 select interval '0:0:0.7', interval '@ 0.70 secs', interval '0.7 seconds'
+columns interval:1186:16:-1:0 interval:1186:16:-1:0 interval:1186:16:-1:0
+row @ 0.7 secs | @ 0.7 secs | @ 0.7 secs
+done SELECT 1
+ready I
+> 189 select interval '2562047788.01521550194 hours'
+columns interval:1186:16:-1:0
+row @ 2562047788 hours 54.775807 secs
+done SELECT 1
+ready I
+> 190 select interval '-2562047788.01521550222 hours'
+columns interval:1186:16:-1:0
+row @ 2562047788 hours 54.775808 secs ago
+done SELECT 1
+ready I
+> 191 select interval '153722867280.912930117 minutes'
+columns interval:1186:16:-1:0
+row @ 2562047788 hours 54.775807 secs
+done SELECT 1
+ready I
+> 192 select interval '-153722867280.912930133 minutes'
+columns interval:1186:16:-1:0
+row @ 2562047788 hours 54.775808 secs ago
+done SELECT 1
+ready I
+> 193 select interval '9223372036854.775807 seconds'
+columns interval:1186:16:-1:0
+row @ 2562047788 hours 54.775807 secs
+done SELECT 1
+ready I
+> 194 select interval '-9223372036854.775808 seconds'
+columns interval:1186:16:-1:0
+row @ 2562047788 hours 54.775808 secs ago
+done SELECT 1
+ready I
+> 195 select interval '9223372036854775.807 milliseconds'
+columns interval:1186:16:-1:0
+row @ 2562047788 hours 54.775807 secs
+done SELECT 1
+ready I
+> 196 select interval '-9223372036854775.808 milliseconds'
+columns interval:1186:16:-1:0
+row @ 2562047788 hours 54.775808 secs ago
+done SELECT 1
+ready I
+> 197 select interval '9223372036854775807 microseconds'
+columns interval:1186:16:-1:0
+row @ 2562047788 hours 54.775807 secs
+done SELECT 1
+ready I
+> 198 select interval '-9223372036854775808 microseconds'
+columns interval:1186:16:-1:0
+row @ 2562047788 hours 54.775808 secs ago
+done SELECT 1
+ready I
+> 199 select interval 'PT2562047788H54.775807S'
+columns interval:1186:16:-1:0
+row @ 2562047788 hours 54.775807 secs
+done SELECT 1
+ready I
+> 200 select interval 'PT-2562047788H-54.775808S'
+columns interval:1186:16:-1:0
+row @ 2562047788 hours 54.775808 secs ago
+done SELECT 1
+ready I
+> 201 select interval 'PT2562047788:00:54.775807'
+columns interval:1186:16:-1:0
+row @ 2562047788 hours 54.775807 secs
+done SELECT 1
+ready I
+> 202 select interval 'PT2562047788.0152155019444'
+columns interval:1186:16:-1:0
+row @ 2562047788 hours 54.775429 secs
+done SELECT 1
+ready I
+> 203 select interval 'PT-2562047788.0152155022222'
+columns interval:1186:16:-1:0
+row @ 2562047788 hours 54.775429 secs ago
+done SELECT 1
+ready I
+> 204 select interval '2147483648 years'
+error | S ERROR | C 22015 | M interval field value out of range: "2147483648 years" | P 17
+ready I
+> 205 select interval '-2147483649 years'
+error | S ERROR | C 22015 | M interval field value out of range: "-2147483649 years" | P 17
+ready I
+> 206 select interval '2147483648 months'
+error | S ERROR | C 22015 | M interval field value out of range: "2147483648 months" | P 17
+ready I
+> 207 select interval '-2147483649 months'
+error | S ERROR | C 22015 | M interval field value out of range: "-2147483649 months" | P 17
+ready I
+> 208 select interval '2147483648 days'
+error | S ERROR | C 22015 | M interval field value out of range: "2147483648 days" | P 17
+ready I
+> 209 select interval '-2147483649 days'
+error | S ERROR | C 22015 | M interval field value out of range: "-2147483649 days" | P 17
+ready I
+> 210 select interval '2562047789 hours'
+error | S ERROR | C 22015 | M interval field value out of range: "2562047789 hours" | P 17
+ready I
+> 211 select interval '-2562047789 hours'
+error | S ERROR | C 22015 | M interval field value out of range: "-2562047789 hours" | P 17
+ready I
+> 212 select interval '153722867281 minutes'
+error | S ERROR | C 22015 | M interval field value out of range: "153722867281 minutes" | P 17
+ready I
+> 213 select interval '-153722867281 minutes'
+error | S ERROR | C 22015 | M interval field value out of range: "-153722867281 minutes" | P 17
+ready I
+> 214 select interval '9223372036855 seconds'
+error | S ERROR | C 22015 | M interval field value out of range: "9223372036855 seconds" | P 17
+ready I
+> 215 select interval '-9223372036855 seconds'
+error | S ERROR | C 22015 | M interval field value out of range: "-9223372036855 seconds" | P 17
+ready I
+> 216 select interval '9223372036854777 millisecond'
+error | S ERROR | C 22015 | M interval field value out of range: "9223372036854777 millisecond" | P 17
+ready I
+> 217 select interval '-9223372036854777 millisecond'
+error | S ERROR | C 22015 | M interval field value out of range: "-9223372036854777 millisecond" | P 17
+ready I
+> 218 select interval '9223372036854775808 microsecond'
+error | S ERROR | C 22015 | M interval field value out of range: "9223372036854775808 microsecond" | P 17
+ready I
+> 219 select interval '-9223372036854775809 microsecond'
+error | S ERROR | C 22015 | M interval field value out of range: "-9223372036854775809 microsecond" | P 17
+ready I
+> 220 select interval 'P2147483648'
+error | S ERROR | C 22015 | M interval field value out of range: "P2147483648" | P 17
+ready I
+> 221 select interval 'P-2147483649'
+error | S ERROR | C 22015 | M interval field value out of range: "P-2147483649" | P 17
+ready I
+> 222 select interval 'P1-2147483647-2147483647'
+error | S ERROR | C 22008 | M interval out of range | P 17
+ready I
+> 223 select interval 'PT2562047789'
+error | S ERROR | C 22015 | M interval field value out of range: "PT2562047789" | P 17
+ready I
+> 224 select interval 'PT-2562047789'
+error | S ERROR | C 22015 | M interval field value out of range: "PT-2562047789" | P 17
+ready I
+> 225 select interval '2147483647 weeks'
+error | S ERROR | C 22015 | M interval field value out of range: "2147483647 weeks" | P 17
+ready I
+> 226 select interval '-2147483648 weeks'
+error | S ERROR | C 22015 | M interval field value out of range: "-2147483648 weeks" | P 17
+ready I
+> 227 select interval '2147483647 decades'
+error | S ERROR | C 22015 | M interval field value out of range: "2147483647 decades" | P 17
+ready I
+> 228 select interval '-2147483648 decades'
+error | S ERROR | C 22015 | M interval field value out of range: "-2147483648 decades" | P 17
+ready I
+> 229 select interval '2147483647 centuries'
+error | S ERROR | C 22015 | M interval field value out of range: "2147483647 centuries" | P 17
+ready I
+> 230 select interval '-2147483648 centuries'
+error | S ERROR | C 22015 | M interval field value out of range: "-2147483648 centuries" | P 17
+ready I
+> 231 select interval '2147483647 millennium'
+error | S ERROR | C 22015 | M interval field value out of range: "2147483647 millennium" | P 17
+ready I
+> 232 select interval '-2147483648 millennium'
+error | S ERROR | C 22015 | M interval field value out of range: "-2147483648 millennium" | P 17
+ready I
+> 233 select interval '1 week 2147483647 days'
+error | S ERROR | C 22015 | M interval field value out of range: "1 week 2147483647 days" | P 17
+ready I
+> 234 select interval '-1 week -2147483648 days'
+error | S ERROR | C 22015 | M interval field value out of range: "-1 week -2147483648 days" | P 17
+ready I
+> 235 select interval '2147483647 days 1 week'
+error | S ERROR | C 22015 | M interval field value out of range: "2147483647 days 1 week" | P 17
+ready I
+> 236 select interval '-2147483648 days -1 week'
+error | S ERROR | C 22015 | M interval field value out of range: "-2147483648 days -1 week" | P 17
+ready I
+> 237 select interval 'P1W2147483647D'
+error | S ERROR | C 22015 | M interval field value out of range: "P1W2147483647D" | P 17
+ready I
+> 238 select interval 'P-1W-2147483648D'
+error | S ERROR | C 22015 | M interval field value out of range: "P-1W-2147483648D" | P 17
+ready I
+> 239 select interval 'P2147483647D1W'
+error | S ERROR | C 22015 | M interval field value out of range: "P2147483647D1W" | P 17
+ready I
+> 240 select interval 'P-2147483648D-1W'
+error | S ERROR | C 22015 | M interval field value out of range: "P-2147483648D-1W" | P 17
+ready I
+> 241 select interval '1 decade 2147483647 years'
+error | S ERROR | C 22015 | M interval field value out of range: "1 decade 2147483647 years" | P 17
+ready I
+> 242 select interval '1 century 2147483647 years'
+error | S ERROR | C 22015 | M interval field value out of range: "1 century 2147483647 years" | P 17
+ready I
+> 243 select interval '1 millennium 2147483647 years'
+error | S ERROR | C 22015 | M interval field value out of range: "1 millennium 2147483647 years" | P 17
+ready I
+> 244 select interval '-1 decade -2147483648 years'
+error | S ERROR | C 22015 | M interval field value out of range: "-1 decade -2147483648 years" | P 17
+ready I
+> 245 select interval '-1 century -2147483648 years'
+error | S ERROR | C 22015 | M interval field value out of range: "-1 century -2147483648 years" | P 17
+ready I
+> 246 select interval '-1 millennium -2147483648 years'
+error | S ERROR | C 22015 | M interval field value out of range: "-1 millennium -2147483648 years" | P 17
+ready I
+> 247 select interval '2147483647 years 1 decade'
+error | S ERROR | C 22015 | M interval field value out of range: "2147483647 years 1 decade" | P 17
+ready I
+> 248 select interval '2147483647 years 1 century'
+error | S ERROR | C 22015 | M interval field value out of range: "2147483647 years 1 century" | P 17
+ready I
+> 249 select interval '2147483647 years 1 millennium'
+error | S ERROR | C 22015 | M interval field value out of range: "2147483647 years 1 millennium" | P 17
+ready I
+> 250 select interval '-2147483648 years -1 decade'
+error | S ERROR | C 22015 | M interval field value out of range: "-2147483648 years -1 decade" | P 17
+ready I
+> 251 select interval '-2147483648 years -1 century'
+error | S ERROR | C 22015 | M interval field value out of range: "-2147483648 years -1 century" | P 17
+ready I
+> 252 select interval '-2147483648 years -1 millennium'
+error | S ERROR | C 22015 | M interval field value out of range: "-2147483648 years -1 millennium" | P 17
+ready I
+> 253 select interval '0.1 millennium 2147483647 months'
+error | S ERROR | C 22015 | M interval field value out of range: "0.1 millennium 2147483647 months" | P 17
+ready I
+> 254 select interval '0.1 centuries 2147483647 months'
+error | S ERROR | C 22015 | M interval field value out of range: "0.1 centuries 2147483647 months" | P 17
+ready I
+> 255 select interval '0.1 decades 2147483647 months'
+error | S ERROR | C 22015 | M interval field value out of range: "0.1 decades 2147483647 months" | P 17
+ready I
+> 256 select interval '0.1 yrs 2147483647 months'
+error | S ERROR | C 22015 | M interval field value out of range: "0.1 yrs 2147483647 months" | P 17
+ready I
+> 257 select interval '-0.1 millennium -2147483648 months'
+error | S ERROR | C 22015 | M interval field value out of range: "-0.1 millennium -2147483648 months" | P 17
+ready I
+> 258 select interval '-0.1 centuries -2147483648 months'
+error | S ERROR | C 22015 | M interval field value out of range: "-0.1 centuries -2147483648 months" | P 17
+ready I
+> 259 select interval '-0.1 decades -2147483648 months'
+error | S ERROR | C 22015 | M interval field value out of range: "-0.1 decades -2147483648 months" | P 17
+ready I
+> 260 select interval '-0.1 yrs -2147483648 months'
+error | S ERROR | C 22015 | M interval field value out of range: "-0.1 yrs -2147483648 months" | P 17
+ready I
+> 261 select interval '2147483647 months 0.1 millennium'
+error | S ERROR | C 22015 | M interval field value out of range: "2147483647 months 0.1 millennium" | P 17
+ready I
+> 262 select interval '2147483647 months 0.1 centuries'
+error | S ERROR | C 22015 | M interval field value out of range: "2147483647 months 0.1 centuries" | P 17
+ready I
+> 263 select interval '2147483647 months 0.1 decades'
+error | S ERROR | C 22015 | M interval field value out of range: "2147483647 months 0.1 decades" | P 17
+ready I
+> 264 select interval '2147483647 months 0.1 yrs'
+error | S ERROR | C 22015 | M interval field value out of range: "2147483647 months 0.1 yrs" | P 17
+ready I
+> 265 select interval '-2147483648 months -0.1 millennium'
+error | S ERROR | C 22015 | M interval field value out of range: "-2147483648 months -0.1 millennium" | P 17
+ready I
+> 266 select interval '-2147483648 months -0.1 centuries'
+error | S ERROR | C 22015 | M interval field value out of range: "-2147483648 months -0.1 centuries" | P 17
+ready I
+> 267 select interval '-2147483648 months -0.1 decades'
+error | S ERROR | C 22015 | M interval field value out of range: "-2147483648 months -0.1 decades" | P 17
+ready I
+> 268 select interval '-2147483648 months -0.1 yrs'
+error | S ERROR | C 22015 | M interval field value out of range: "-2147483648 months -0.1 yrs" | P 17
+ready I
+> 269 select interval '0.1 months 2147483647 days'
+error | S ERROR | C 22015 | M interval field value out of range: "0.1 months 2147483647 days" | P 17
+ready I
+> 270 select interval '-0.1 months -2147483648 days'
+error | S ERROR | C 22015 | M interval field value out of range: "-0.1 months -2147483648 days" | P 17
+ready I
+> 271 select interval '2147483647 days 0.1 months'
+error | S ERROR | C 22015 | M interval field value out of range: "2147483647 days 0.1 months" | P 17
+ready I
+> 272 select interval '-2147483648 days -0.1 months'
+error | S ERROR | C 22015 | M interval field value out of range: "-2147483648 days -0.1 months" | P 17
+ready I
+> 273 select interval '0.5 weeks 2147483647 days'
+error | S ERROR | C 22015 | M interval field value out of range: "0.5 weeks 2147483647 days" | P 17
+ready I
+> 274 select interval '-0.5 weeks -2147483648 days'
+error | S ERROR | C 22015 | M interval field value out of range: "-0.5 weeks -2147483648 days" | P 17
+ready I
+> 275 select interval '2147483647 days 0.5 weeks'
+error | S ERROR | C 22015 | M interval field value out of range: "2147483647 days 0.5 weeks" | P 17
+ready I
+> 276 select interval '-2147483648 days -0.5 weeks'
+error | S ERROR | C 22015 | M interval field value out of range: "-2147483648 days -0.5 weeks" | P 17
+ready I
+> 277 select interval '0.01 months 9223372036854775807 microseconds'
+error | S ERROR | C 22015 | M interval field value out of range: "0.01 months 9223372036854775807 microseconds" | P 17
+ready I
+> 278 select interval '-0.01 months -9223372036854775808 microseconds'
+error | S ERROR | C 22015 | M interval field value out of range: "-0.01 months -9223372036854775808 microseconds" | P 17
+ready I
+> 279 select interval '9223372036854775807 microseconds 0.01 months'
+error | S ERROR | C 22015 | M interval field value out of range: "9223372036854775807 microseconds 0.01 months" | P 17
+ready I
+> 280 select interval '-9223372036854775808 microseconds -0.01 months'
+error | S ERROR | C 22015 | M interval field value out of range: "-9223372036854775808 microseconds -0.01 months" | P 17
+ready I
+> 281 select interval '0.1 weeks 9223372036854775807 microseconds'
+error | S ERROR | C 22015 | M interval field value out of range: "0.1 weeks 9223372036854775807 microseconds" | P 17
+ready I
+> 282 select interval '-0.1 weeks -9223372036854775808 microseconds'
+error | S ERROR | C 22015 | M interval field value out of range: "-0.1 weeks -9223372036854775808 microseconds" | P 17
+ready I
+> 283 select interval '9223372036854775807 microseconds 0.1 weeks'
+error | S ERROR | C 22015 | M interval field value out of range: "9223372036854775807 microseconds 0.1 weeks" | P 17
+ready I
+> 284 select interval '-9223372036854775808 microseconds -0.1 weeks'
+error | S ERROR | C 22015 | M interval field value out of range: "-9223372036854775808 microseconds -0.1 weeks" | P 17
+ready I
+> 285 select interval '0.1 days 9223372036854775807 microseconds'
+error | S ERROR | C 22015 | M interval field value out of range: "0.1 days 9223372036854775807 microseconds" | P 17
+ready I
+> 286 select interval '-0.1 days -9223372036854775808 microseconds'
+error | S ERROR | C 22015 | M interval field value out of range: "-0.1 days -9223372036854775808 microseconds" | P 17
+ready I
+> 287 select interval '9223372036854775807 microseconds 0.1 days'
+error | S ERROR | C 22015 | M interval field value out of range: "9223372036854775807 microseconds 0.1 days" | P 17
+ready I
+> 288 select interval '-9223372036854775808 microseconds -0.1 days'
+error | S ERROR | C 22015 | M interval field value out of range: "-9223372036854775808 microseconds -0.1 days" | P 17
+ready I
+> 289 select interval 'P0.1Y2147483647M'
+error | S ERROR | C 22015 | M interval field value out of range: "P0.1Y2147483647M" | P 17
+ready I
+> 290 select interval 'P-0.1Y-2147483648M'
+error | S ERROR | C 22015 | M interval field value out of range: "P-0.1Y-2147483648M" | P 17
+ready I
+> 291 select interval 'P2147483647M0.1Y'
+error | S ERROR | C 22015 | M interval field value out of range: "P2147483647M0.1Y" | P 17
+ready I
+> 292 select interval 'P-2147483648M-0.1Y'
+error | S ERROR | C 22015 | M interval field value out of range: "P-2147483648M-0.1Y" | P 17
+ready I
+> 293 select interval 'P0.1M2147483647D'
+error | S ERROR | C 22015 | M interval field value out of range: "P0.1M2147483647D" | P 17
+ready I
+> 294 select interval 'P-0.1M-2147483648D'
+error | S ERROR | C 22015 | M interval field value out of range: "P-0.1M-2147483648D" | P 17
+ready I
+> 295 select interval 'P2147483647D0.1M'
+error | S ERROR | C 22015 | M interval field value out of range: "P2147483647D0.1M" | P 17
+ready I
+> 296 select interval 'P-2147483648D-0.1M'
+error | S ERROR | C 22015 | M interval field value out of range: "P-2147483648D-0.1M" | P 17
+ready I
+> 297 select interval 'P0.5W2147483647D'
+error | S ERROR | C 22015 | M interval field value out of range: "P0.5W2147483647D" | P 17
+ready I
+> 298 select interval 'P-0.5W-2147483648D'
+error | S ERROR | C 22015 | M interval field value out of range: "P-0.5W-2147483648D" | P 17
+ready I
+> 299 select interval 'P2147483647D0.5W'
+error | S ERROR | C 22015 | M interval field value out of range: "P2147483647D0.5W" | P 17
+ready I
+> 300 select interval 'P-2147483648D-0.5W'
+error | S ERROR | C 22015 | M interval field value out of range: "P-2147483648D-0.5W" | P 17
+ready I
+> 301 select interval 'P0.01MT2562047788H54.775807S'
+error | S ERROR | C 22015 | M interval field value out of range: "P0.01MT2562047788H54.775807S" | P 17
+ready I
+> 302 select interval 'P-0.01MT-2562047788H-54.775808S'
+error | S ERROR | C 22015 | M interval field value out of range: "P-0.01MT-2562047788H-54.775808S" | P 17
+ready I
+> 303 select interval 'P0.1DT2562047788H54.775807S'
+error | S ERROR | C 22015 | M interval field value out of range: "P0.1DT2562047788H54.775807S" | P 17
+ready I
+> 304 select interval 'P-0.1DT-2562047788H-54.775808S'
+error | S ERROR | C 22015 | M interval field value out of range: "P-0.1DT-2562047788H-54.775808S" | P 17
+ready I
+> 305 select interval 'PT2562047788.1H54.775807S'
+error | S ERROR | C 22015 | M interval field value out of range: "PT2562047788.1H54.775807S" | P 17
+ready I
+> 306 select interval 'PT-2562047788.1H-54.775808S'
+error | S ERROR | C 22015 | M interval field value out of range: "PT-2562047788.1H-54.775808S" | P 17
+ready I
+> 307 select interval 'PT2562047788H0.1M54.775807S'
+error | S ERROR | C 22015 | M interval field value out of range: "PT2562047788H0.1M54.775807S" | P 17
+ready I
+> 308 select interval 'PT-2562047788H-0.1M-54.775808S'
+error | S ERROR | C 22015 | M interval field value out of range: "PT-2562047788H-0.1M-54.775808S" | P 17
+ready I
+> 309 select interval 'P0.1-2147483647-00'
+error | S ERROR | C 22015 | M interval field value out of range: "P0.1-2147483647-00" | P 17
+ready I
+> 310 select interval 'P00-0.1-2147483647'
+error | S ERROR | C 22015 | M interval field value out of range: "P00-0.1-2147483647" | P 17
+ready I
+> 311 select interval 'P00-0.01-00T2562047788:00:54.775807'
+error | S ERROR | C 22015 | M interval field value out of range: "P00-0.01-00T2562047788:00:54.775807" | P 17
+ready I
+> 312 select interval 'P00-00-0.1T2562047788:00:54.775807'
+error | S ERROR | C 22015 | M interval field value out of range: "P00-00-0.1T2562047788:00:54.775807" | P 17
+ready I
+> 313 select interval 'PT2562047788.1:00:54.775807'
+error | S ERROR | C 22015 | M interval field value out of range: "PT2562047788.1:00:54.775807" | P 17
+ready I
+> 314 select interval 'PT2562047788:01.:54.775807'
+error | S ERROR | C 22015 | M interval field value out of range: "PT2562047788:01.:54.775807" | P 17
+ready I
+> 315 select interval '0.1 2562047788:0:54.775807'
+error | S ERROR | C 22015 | M interval field value out of range: "0.1 2562047788:0:54.775807" | P 17
+ready I
+> 316 select interval '0.1 2562047788:0:54.775808 ago'
+error | S ERROR | C 22015 | M interval field value out of range: "0.1 2562047788:0:54.775808 ago" | P 17
+ready I
+> 317 select interval '2562047788.1:0:54.775807'
+error | S ERROR | C 22015 | M interval field value out of range: "2562047788.1:0:54.775807" | P 17
+ready I
+> 318 select interval '2562047788.1:0:54.775808 ago'
+error | S ERROR | C 22015 | M interval field value out of range: "2562047788.1:0:54.775808 ago" | P 17
+ready I
+> 319 select interval '2562047788:0.1:54.775807'
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "2562047788:0.1:54.775807" | P 17
+ready I
+> 320 select interval '2562047788:0.1:54.775808 ago'
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "2562047788:0.1:54.775808 ago" | P 17
+ready I
+> 321 select interval '-2147483648 months ago'
+error | S ERROR | C 22015 | M interval field value out of range: "-2147483648 months ago" | P 17
+ready I
+> 322 select interval '-2147483648 days ago'
+error | S ERROR | C 22015 | M interval field value out of range: "-2147483648 days ago" | P 17
+ready I
+> 323 select interval '-9223372036854775808 microseconds ago'
+error | S ERROR | C 22015 | M interval field value out of range: "-9223372036854775808 microseconds ago" | P 17
+ready I
+> 324 select interval '-2147483648 months -2147483648 days -9223372036854775808 microseconds ago'
+error | S ERROR | C 22015 | M interval field value out of range: "-2147483648 months -2147483648 days -9223372036854775808 microseconds ago" | P 17
+ready I
+> 325 select make_interval(years := 178956971)
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 326 select make_interval(years := -178956971)
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 327 select make_interval(years := 1, months := 2147483647)
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 328 select make_interval(years := -1, months := -2147483648)
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 329 select make_interval(weeks := 306783379)
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 330 select make_interval(weeks := -306783379)
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 331 select make_interval(weeks := 1, days := 2147483647)
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 332 select make_interval(weeks := -1, days := -2147483648)
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 333 select make_interval(secs := 1e308)
+error | S ERROR | C 22003 | M value out of range: overflow
+ready I
+> 334 select make_interval(secs := 1e18)
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 335 select make_interval(secs := -1e18)
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 336 select make_interval(mins := 1, secs := 9223372036800.0)
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 337 select make_interval(mins := -1, secs := -9223372036800.0)
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 338 SET IntervalStyle to postgres
+done SET
+parameter IntervalStyle=postgres
+ready I
+> 339 select interval '-2147483647 months -2147483648 days -9223372036854775808 us'
+columns interval:1186:16:-1:0
+row -178956970 years -7 mons -2147483648 days -2562047788:00:54.775808
+done SELECT 1
+ready I
+> 340 SET IntervalStyle to sql_standard
+done SET
+parameter IntervalStyle=sql_standard
+ready I
+> 341 select interval '-2147483647 months -2147483648 days -9223372036854775808 us'
+columns interval:1186:16:-1:0
+row -178956970-7 -2147483648 -2562047788:00:54.775808
+done SELECT 1
+ready I
+> 342 SET IntervalStyle to iso_8601
+done SET
+parameter IntervalStyle=iso_8601
+ready I
+> 343 select interval '-2147483647 months -2147483648 days -9223372036854775808 us'
+columns interval:1186:16:-1:0
+row P-178956970Y-7M-2147483648DT-2562047788H-54.775808S
+done SELECT 1
+ready I
+> 344 SET IntervalStyle to postgres_verbose
+done SET
+parameter IntervalStyle=postgres_verbose
+ready I
+> 345 select interval '-2147483647 months -2147483648 days -9223372036854775808 us'
+columns interval:1186:16:-1:0
+row @ 178956970 years 7 mons 2147483648 days 2562047788 hours 54.775808 secs ago
+done SELECT 1
+ready I
+> 346 select '30 days'::interval = '1 month'::interval as t
+columns t:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 347 select interval_hash('30 days'::interval) = interval_hash('1 month'::interval) as t
+columns t:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 348 select make_interval(years := 2)
+columns make_interval:1186:16:-1:0
+row @ 2 years
+done SELECT 1
+ready I
+> 349 select make_interval(years := 1, months := 6)
+columns make_interval:1186:16:-1:0
+row @ 1 year 6 mons
+done SELECT 1
+ready I
+> 350 select make_interval(years := 1, months := -1, weeks := 5, days := -7, hours := 25, mins := -180)
+columns make_interval:1186:16:-1:0
+row @ 11 mons 28 days 22 hours
+done SELECT 1
+ready I
+> 351 select make_interval() = make_interval(years := 0, months := 0, weeks := 0, days := 0, mins := 0, secs := 0.0)
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 352 select make_interval(hours := -2, mins := -10, secs := -25.3)
+columns make_interval:1186:16:-1:0
+row @ 2 hours 10 mins 25.3 secs ago
+done SELECT 1
+ready I
+> 353 select make_interval(years := 'inf'::float::int)
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 354 select make_interval(months := 'NaN'::float::int)
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 355 select make_interval(secs := 'inf')
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 356 select make_interval(secs := 'NaN')
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 357 select make_interval(secs := 7e12)
+columns make_interval:1186:16:-1:0
+row @ 1944444444 hours 26 mins 40 secs
+done SELECT 1
+ready I
+> 358 SELECT f1,
+columns f1:1186:16:-1:0 microsecond:1700:-1:-1:0 millisecond:1700:-1:-1:0 second:1700:-1:-1:0 minute:1700:-1:-1:0 hour:1700:-1:-1:0 day:1700:-1:-1:0 month:1700:-1:-1:0 quarter:1700:-1:-1:0 year:1700:-1:-1:0 decade:1700:-1:-1:0 century:1700:-1:-1:0 millennium:1700:-1:-1:0 epoch:1700:-1:-1:0
+row -infinity | null | null | null | null | -Infinity | -Infinity | null | null | -Infinity | -Infinity | -Infinity | -Infinity | -Infinity
+row @ 1 day 2 hours 3 mins 4 secs | 4000000 | 4000.000 | 4.000000 | 3 | 2 | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 93784.000000
+row @ 1 min | 0 | 0.000 | 0.000000 | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 60.000000
+row @ 10 days | 0 | 0.000 | 0.000000 | 0 | 0 | 10 | 0 | 1 | 0 | 0 | 0 | 0 | 864000.000000
+row @ 14 secs ago | -14000000 | -14000.000 | -14.000000 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | -14.000000
+row @ 3 mons | 0 | 0.000 | 0.000000 | 0 | 0 | 0 | 3 | 2 | 0 | 0 | 0 | 0 | 7776000.000000
+row @ 34 years | 0 | 0.000 | 0.000000 | 0 | 0 | 0 | 0 | 1 | 34 | 3 | 0 | 0 | 1072958400.000000
+row @ 5 hours | 0 | 0.000 | 0.000000 | 0 | 5 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 18000.000000
+row @ 5 mons 12 hours | 0 | 0.000 | 0.000000 | 0 | 12 | 0 | 5 | 2 | 0 | 0 | 0 | 0 | 13003200.000000
+row @ 5 mons | 0 | 0.000 | 0.000000 | 0 | 0 | 0 | 5 | 2 | 0 | 0 | 0 | 0 | 12960000.000000
+row @ 6 years | 0 | 0.000 | 0.000000 | 0 | 0 | 0 | 0 | 1 | 6 | 0 | 0 | 0 | 189345600.000000
+row infinity | null | null | null | null | Infinity | Infinity | null | null | Infinity | Infinity | Infinity | Infinity | Infinity
+done SELECT 12
+ready I
+> 359 SELECT EXTRACT(FORTNIGHT FROM INTERVAL '2 days')
+error | S ERROR | C 22023 | M unit "fortnight" not recognized for type interval
+ready I
+> 360 SELECT EXTRACT(TIMEZONE FROM INTERVAL '2 days')
+error | S ERROR | C 0A000 | M unit "timezone" not supported for type interval
+ready I
+> 361 SELECT EXTRACT(DECADE FROM INTERVAL '100 y')
+columns extract:1700:-1:-1:0
+row 10
+done SELECT 1
+ready I
+> 362 SELECT EXTRACT(DECADE FROM INTERVAL '99 y')
+columns extract:1700:-1:-1:0
+row 9
+done SELECT 1
+ready I
+> 363 SELECT EXTRACT(DECADE FROM INTERVAL '-99 y')
+columns extract:1700:-1:-1:0
+row -9
+done SELECT 1
+ready I
+> 364 SELECT EXTRACT(DECADE FROM INTERVAL '-100 y')
+columns extract:1700:-1:-1:0
+row -10
+done SELECT 1
+ready I
+> 365 SELECT EXTRACT(CENTURY FROM INTERVAL '100 y')
+columns extract:1700:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 366 SELECT EXTRACT(CENTURY FROM INTERVAL '99 y')
+columns extract:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 367 SELECT EXTRACT(CENTURY FROM INTERVAL '-99 y')
+columns extract:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 368 SELECT EXTRACT(CENTURY FROM INTERVAL '-100 y')
+columns extract:1700:-1:-1:0
+row -1
+done SELECT 1
+ready I
+> 369 SELECT f1,
+columns f1:1186:16:-1:0 microsecond:701:8:-1:0 millisecond:701:8:-1:0 second:701:8:-1:0 epoch:701:8:-1:0
+row -infinity | null | null | null | -Infinity
+row @ 1 day 2 hours 3 mins 4 secs | 4000000 | 4000 | 4 | 93784
+row @ 1 min | 0 | 0 | 0 | 60
+row @ 10 days | 0 | 0 | 0 | 864000
+row @ 14 secs ago | -14000000 | -14000 | -14 | -14
+row @ 3 mons | 0 | 0 | 0 | 7776000
+row @ 34 years | 0 | 0 | 0 | 1072958400
+row @ 5 hours | 0 | 0 | 0 | 18000
+row @ 5 mons 12 hours | 0 | 0 | 0 | 13003200
+row @ 5 mons | 0 | 0 | 0 | 12960000
+row @ 6 years | 0 | 0 | 0 | 189345600
+row infinity | null | null | null | Infinity
+done SELECT 12
+ready I
+> 370 SELECT extract(epoch from interval '1000000000 days')
+columns extract:1700:-1:-1:0
+row 86400000000000.000000
+done SELECT 1
+ready I
+> 371 SELECT interval '-2147483648 months -2147483648 days -9223372036854775807 us'
+columns interval:1186:16:-1:0
+row @ 178956970 years 8 mons 2147483648 days 2562047788 hours 54.775807 secs ago
+done SELECT 1
+ready I
+> 372 SELECT interval '2147483647 months 2147483647 days 9223372036854775806 us'
+columns interval:1186:16:-1:0
+row @ 178956970 years 7 mons 2147483647 days 2562047788 hours 54.775806 secs
+done SELECT 1
+ready I
+> 373 SELECT interval '-2147483648 months -2147483648 days -9223372036854775808 us'
+columns interval:1186:16:-1:0
+row -infinity
+done SELECT 1
+ready I
+> 374 SELECT interval '2147483647 months 2147483647 days 9223372036854775807 us'
+columns interval:1186:16:-1:0
+row infinity
+done SELECT 1
+ready I
+> 375 CREATE TABLE INFINITE_INTERVAL_TBL (i interval)
+done CREATE TABLE
+ready I
+> 376 INSERT INTO INFINITE_INTERVAL_TBL VALUES ('infinity'), ('-infinity'), ('1 year 2 days 3 hours')
+done INSERT 0 3
+ready I
+> 377 SELECT i, isfinite(i) FROM INFINITE_INTERVAL_TBL
+columns i:1186:16:-1:0 isfinite:16:1:-1:0
+row -infinity | f
+row @ 1 year 2 days 3 hours | t
+row infinity | f
+done SELECT 3
+ready I
+> 378 CREATE FUNCTION eval(expr text)
+done CREATE FUNCTION
+ready I
+> 379 SELECT d AS date, i AS interval,
+columns date:1082:4:-1:0 interval:1186:16:-1:0 plus:25:-1:-1:0 minus:25:-1:-1:0
+row -infinity | -infinity | -infinity | timestamp out of range
+row -infinity | infinity | timestamp out of range | -infinity
+row 1995-08-06 | -infinity | -infinity | infinity
+row 1995-08-06 | infinity | infinity | -infinity
+row infinity | -infinity | timestamp out of range | infinity
+row infinity | infinity | infinity | timestamp out of range
+done SELECT 6
+ready I
+> 380 SELECT i1 AS interval1, i2 AS interval2,
+columns interval1:1186:16:-1:0 interval2:1186:16:-1:0 plus:25:-1:-1:0 minus:25:-1:-1:0
+row -infinity | -infinity | -infinity | interval out of range
+row -infinity | @ 10 days | -infinity | -infinity
+row -infinity | infinity | interval out of range | -infinity
+row @ 2 mons | -infinity | -infinity | infinity
+row @ 2 mons | @ 10 days | @ 2 mons 10 days | @ 2 mons -10 days
+row @ 2 mons | infinity | infinity | -infinity
+row infinity | -infinity | interval out of range | infinity
+row infinity | @ 10 days | infinity | infinity
+row infinity | infinity | infinity | interval out of range
+done SELECT 9
+ready I
+> 381 SELECT interval '2147483646 months 2147483646 days 9223372036854775806 us' + interval '1 month 1 day 1 us'
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 382 SELECT interval '-2147483647 months -2147483647 days -9223372036854775807 us' + interval '-1 month -1 day -1 us'
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 383 SELECT interval '2147483646 months 2147483646 days 9223372036854775806 us' - interval '-1 month -1 day -1 us'
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 384 SELECT interval '-2147483647 months -2147483647 days -9223372036854775807 us' - interval '1 month 1 day 1 us'
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 385 SELECT t AS timestamp, i AS interval,
+columns timestamp:1114:8:-1:0 interval:1186:16:-1:0 plus:25:-1:-1:0 minus:25:-1:-1:0
+row -infinity | -infinity | -infinity | timestamp out of range
+row -infinity | infinity | timestamp out of range | -infinity
+row 1995-08-06 12:30:15 | -infinity | -infinity | infinity
+row 1995-08-06 12:30:15 | infinity | infinity | -infinity
+row infinity | -infinity | timestamp out of range | infinity
+row infinity | infinity | infinity | timestamp out of range
+done SELECT 6
+ready I
+> 386 SELECT t AT TIME ZONE 'GMT' AS timestamptz, i AS interval,
+columns timestamptz:1114:8:-1:0 interval:1186:16:-1:0 plus:25:-1:-1:0 minus:25:-1:-1:0
+row -infinity | -infinity | -infinity | timestamp out of range
+row -infinity | infinity | timestamp out of range | -infinity
+row 1995-08-06 12:30:15 | -infinity | -infinity | infinity
+row 1995-08-06 12:30:15 | infinity | infinity | -infinity
+row infinity | -infinity | timestamp out of range | infinity
+row infinity | infinity | infinity | timestamp out of range
+done SELECT 6
+ready I
+> 387 SELECT time '11:27:42' + interval 'infinity'
+error | S ERROR | C 22008 | M cannot add infinite interval to time
+ready I
+> 388 SELECT time '11:27:42' + interval '-infinity'
+error | S ERROR | C 22008 | M cannot add infinite interval to time
+ready I
+> 389 SELECT time '11:27:42' - interval 'infinity'
+error | S ERROR | C 22008 | M cannot subtract infinite interval from time
+ready I
+> 390 SELECT time '11:27:42' - interval '-infinity'
+error | S ERROR | C 22008 | M cannot subtract infinite interval from time
+ready I
+> 391 SELECT timetz '11:27:42' + interval 'infinity'
+error | S ERROR | C 22008 | M cannot add infinite interval to time
+ready I
+> 392 SELECT timetz '11:27:42' + interval '-infinity'
+error | S ERROR | C 22008 | M cannot add infinite interval to time
+ready I
+> 393 SELECT timetz '11:27:42' - interval 'infinity'
+error | S ERROR | C 22008 | M cannot subtract infinite interval from time
+ready I
+> 394 SELECT timetz '11:27:42' - interval '-infinity'
+error | S ERROR | C 22008 | M cannot subtract infinite interval from time
+ready I
+> 395 SELECT lhst.i lhs,
+columns lhs:1186:16:-1:0 rhs:1186:16:-1:0 lt:16:1:-1:0 le:16:1:-1:0 eq:16:1:-1:0 gt:16:1:-1:0 ge:16:1:-1:0 ne:16:1:-1:0
+row -infinity | -infinity | f | t | t | f | t | f
+row -infinity | @ 1 year 2 days 3 hours | t | t | f | f | f | t
+row -infinity | infinity | t | t | f | f | f | t
+row infinity | -infinity | f | f | f | t | t | t
+row infinity | @ 1 year 2 days 3 hours | f | f | f | t | t | t
+row infinity | infinity | f | t | t | f | t | f
+done SELECT 6
+ready I
+> 396 SELECT i AS interval,
+columns interval:1186:16:-1:0 um:1186:16:-1:0 mul:1186:16:-1:0 mul_neg:1186:16:-1:0 mul_inf:1186:16:-1:0 mul_inf_neg:1186:16:-1:0 div:1186:16:-1:0 div_neg:1186:16:-1:0
+row -infinity | infinity | -infinity | infinity | -infinity | infinity | -infinity | infinity
+row infinity | -infinity | infinity | -infinity | infinity | -infinity | infinity | -infinity
+done SELECT 2
+ready I
+> 397 SELECT -interval '-2147483647 months -2147483647 days -9223372036854775807 us'
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 398 SELECT interval 'infinity' * 'nan'
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 399 SELECT interval '-infinity' * 'nan'
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 400 SELECT interval '-1073741824 months -1073741824 days -4611686018427387904 us' * 2
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 401 SELECT interval 'infinity' * 0
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 402 SELECT interval '-infinity' * 0
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 403 SELECT interval '0 days' * 'infinity'::float
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 404 SELECT interval '0 days' * '-infinity'::float
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 405 SELECT interval '5 days' * 'infinity'::float
+columns ?column?:1186:16:-1:0
+row infinity
+done SELECT 1
+ready I
+> 406 SELECT interval '5 days' * '-infinity'::float
+columns ?column?:1186:16:-1:0
+row -infinity
+done SELECT 1
+ready I
+> 407 SELECT interval 'infinity' / 'infinity'
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 408 SELECT interval 'infinity' / '-infinity'
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 409 SELECT interval 'infinity' / 'nan'
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 410 SELECT interval '-infinity' / 'infinity'
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 411 SELECT interval '-infinity' / '-infinity'
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 412 SELECT interval '-infinity' / 'nan'
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 413 SELECT interval '-1073741824 months -1073741824 days -4611686018427387904 us' / 0.5
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 414 SELECT date_bin('infinity', timestamp '2001-02-16 20:38:40', timestamp '2001-02-16 20:05:00')
+error | S ERROR | C 22008 | M timestamps cannot be binned into infinite intervals
+ready I
+> 415 SELECT date_bin('-infinity', timestamp '2001-02-16 20:38:40', timestamp '2001-02-16 20:05:00')
+error | S ERROR | C 22008 | M timestamps cannot be binned into infinite intervals
+ready I
+> 416 SELECT i AS interval, date_trunc('hour', i)
+columns interval:1186:16:-1:0 date_trunc:1186:16:-1:0
+row -infinity | -infinity
+row infinity | infinity
+done SELECT 2
+ready I
+> 417 SELECT i AS interval, justify_days(i), justify_hours(i), justify_interval(i)
+columns interval:1186:16:-1:0 justify_days:1186:16:-1:0 justify_hours:1186:16:-1:0 justify_interval:1186:16:-1:0
+row -infinity | -infinity | -infinity | -infinity
+row infinity | infinity | infinity | infinity
+done SELECT 2
+ready I
+> 418 SELECT timezone('infinity'::interval, '1995-08-06 12:12:12'::timestamp)
+error | S ERROR | C 22023 | M interval time zone "infinity" must be finite
+ready I
+> 419 SELECT timezone('-infinity'::interval, '1995-08-06 12:12:12'::timestamp)
+error | S ERROR | C 22023 | M interval time zone "-infinity" must be finite
+ready I
+> 420 SELECT timezone('infinity'::interval, '1995-08-06 12:12:12'::timestamptz)
+error | S ERROR | C 22023 | M interval time zone "infinity" must be finite
+ready I
+> 421 SELECT timezone('-infinity'::interval, '1995-08-06 12:12:12'::timestamptz)
+error | S ERROR | C 22023 | M interval time zone "-infinity" must be finite
+ready I
+> 422 SELECT timezone('infinity'::interval, '12:12:12'::time)
+columns timezone:1266:12:-1:0
+error | S ERROR | C 22023 | M interval time zone "infinity" must be finite
+ready I
+> 423 SELECT timezone('-infinity'::interval, '12:12:12'::time)
+columns timezone:1266:12:-1:0
+error | S ERROR | C 22023 | M interval time zone "-infinity" must be finite
+ready I
+> 424 SELECT timezone('infinity'::interval, '12:12:12'::timetz)
+error | S ERROR | C 22023 | M interval time zone "infinity" must be finite
+ready I
+> 425 SELECT timezone('-infinity'::interval, '12:12:12'::timetz)
+error | S ERROR | C 22023 | M interval time zone "-infinity" must be finite
+ready I
+> 426 SELECT 'infinity'::interval::time
+error | S ERROR | C 22008 | M cannot convert infinite interval to time
+ready I
+> 427 SELECT '-infinity'::interval::time
+error | S ERROR | C 22008 | M cannot convert infinite interval to time
+ready I
+> 428 SELECT to_char('infinity'::interval, 'YYYY')
+columns to_char:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 429 SELECT to_char('-infinity'::interval, 'YYYY')
+columns to_char:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 430 SELECT INTERVAL '42 days 2 seconds ago ago'
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "42 days 2 seconds ago ago" | P 17
+ready I
+> 431 SELECT INTERVAL '2 minutes ago 5 days'
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "2 minutes ago 5 days" | P 17
+ready I
+> 432 SELECT INTERVAL 'hour 5 months'
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "hour 5 months" | P 17
+ready I
+> 433 SELECT INTERVAL '1 year months days 5 hours'
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "1 year months days 5 hours" | P 17
+ready I
+> 434 SELECT INTERVAL 'now'
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "now" | P 17
+ready I
+> 435 SELECT INTERVAL 'today'
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "today" | P 17
+ready I
+> 436 SELECT INTERVAL 'tomorrow'
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "tomorrow" | P 17
+ready I
+> 437 SELECT INTERVAL 'allballs'
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "allballs" | P 17
+ready I
+> 438 SELECT INTERVAL 'epoch'
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "epoch" | P 17
+ready I
+> 439 SELECT INTERVAL 'yesterday'
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "yesterday" | P 17
+ready I
+> 440 SELECT INTERVAL 'infinity years'
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "infinity years" | P 17
+ready I
+> 441 SELECT INTERVAL 'infinity ago'
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "infinity ago" | P 17
+ready I
+> 442 SELECT INTERVAL '+infinity -infinity'
+error | S ERROR | C 22007 | M invalid input syntax for type interval: "+infinity -infinity" | P 17
+ready I

@@ -29,6 +29,10 @@ name = "funcs"
 harness = false
 
 [[bench]]
+name = "times"
+harness = false
+
+[[bench]]
 name = "ops"
 harness = false
 

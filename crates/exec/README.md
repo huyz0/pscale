@@ -46,10 +46,12 @@ Postgres 17's own regression files for the ported types (`tests/regress/pg17/`) 
 executor through a small SQL-subset harness (`tests/regress/`); `PSCALE_REGRESS_REPORT=1 cargo
 test -p pscale-exec --test regress -- --nocapture` lists what is not ported yet and why.
 
-Date and timestamp input is Postgres's `ParseDateTime` and `DecodeDateTime` ported
-(`src/scalar/dt_*.rs`), with its keyword table, the `Default` time zone abbreviations
-(`dt_abbrevs.txt`) and the zone names of Postgres's tzdata (`dt_zones.txt`); output follows
-`DateStyle` in `Env`. `PSCALE_PG17=... cargo test -p pscale-exec --test datetime_oracle --
+Date, time and interval input is Postgres's `ParseDateTime`, `DecodeDateTime`, `DecodeTimeOnly` and
+`DecodeInterval` ported (`src/scalar/dt_*.rs`, `interval_in.rs`), each after a short reader for the
+form Postgres writes; output follows `DateStyle` and `IntervalStyle` in `Env`. Time zones
+(`src/scalar/tz`) are the IANA release of Postgres 17.12, packed into `zones.bin` by
+`scripts/pack-tz.py` with the `Default` abbreviations (`abbrevs.txt`), and POSIX strings;
+`tests/tz_oracle.rs` checks every zone against Postgres. `PSCALE_PG17=... cargo test -p pscale-exec --test datetime_oracle --
 --ignored` compares generated inputs with a live Postgres 17 (`PSCALE_FUZZ_SEEDS` seeds of 400).
 
 Benchmarks: `cargo bench -p pscale-exec --bench kernels` (time per row, allocations per batch) and

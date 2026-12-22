@@ -308,7 +308,7 @@ fn constraint(n: &Node) -> Option<&Constraint> {
 
 /// `typenameType`: the type a column names, `None` for one Postgres knows and pscale does not
 /// store.
-fn column_type(t: Option<&TypeName>, sql: &str) -> SqlResult<Option<SqlType>> {
+pub(super) fn column_type(t: Option<&TypeName>, sql: &str) -> SqlResult<Option<SqlType>> {
     let t = t.ok_or_else(|| SqlError::unsupported("a column without a type"))?;
     let names: Vec<&str> = t.names.iter().filter_map(string).collect();
     let (name, schema) = match names.as_slice() {

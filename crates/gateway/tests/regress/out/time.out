@@ -1,0 +1,205 @@
+> 0 CREATE TABLE TIME_TBL (f1 time(2))
+done CREATE TABLE
+ready I
+> 1 INSERT INTO TIME_TBL VALUES ('00:00')
+done INSERT 0 1
+ready I
+> 2 INSERT INTO TIME_TBL VALUES ('01:00')
+done INSERT 0 1
+ready I
+> 3 INSERT INTO TIME_TBL VALUES ('02:03 PST')
+done INSERT 0 1
+ready I
+> 4 INSERT INTO TIME_TBL VALUES ('11:59 EDT')
+done INSERT 0 1
+ready I
+> 5 INSERT INTO TIME_TBL VALUES ('12:00')
+done INSERT 0 1
+ready I
+> 6 INSERT INTO TIME_TBL VALUES ('12:01')
+done INSERT 0 1
+ready I
+> 7 INSERT INTO TIME_TBL VALUES ('23:59')
+done INSERT 0 1
+ready I
+> 8 INSERT INTO TIME_TBL VALUES ('11:59:59.99 PM')
+done INSERT 0 1
+ready I
+> 9 INSERT INTO TIME_TBL VALUES ('2003-03-07 15:36:39 America/New_York')
+done INSERT 0 1
+ready I
+> 10 INSERT INTO TIME_TBL VALUES ('2003-07-07 15:36:39 America/New_York')
+done INSERT 0 1
+ready I
+> 11 INSERT INTO TIME_TBL VALUES ('15:36:39 America/New_York')
+error | S ERROR | C 22007 | M invalid input syntax for type time: "15:36:39 America/New_York" | P 30
+ready I
+> 12 SELECT f1 AS "Time" FROM TIME_TBL
+columns Time:1083:8:2:0
+row 00:00:00
+row 01:00:00
+row 02:03:00
+row 11:59:00
+row 12:00:00
+row 12:01:00
+row 15:36:39
+row 15:36:39
+row 23:59:00
+row 23:59:59.99
+done SELECT 10
+ready I
+> 13 SELECT f1 AS "Three" FROM TIME_TBL WHERE f1 < '05:06:07'
+columns Three:1083:8:2:0
+row 00:00:00
+row 01:00:00
+row 02:03:00
+done SELECT 3
+ready I
+> 14 SELECT f1 AS "Five" FROM TIME_TBL WHERE f1 > '05:06:07'
+columns Five:1083:8:2:0
+row 11:59:00
+row 12:00:00
+row 12:01:00
+row 15:36:39
+row 15:36:39
+row 23:59:00
+row 23:59:59.99
+done SELECT 7
+ready I
+> 15 SELECT f1 AS "None" FROM TIME_TBL WHERE f1 < '00:00'
+columns None:1083:8:2:0
+done SELECT 0
+ready I
+> 16 SELECT f1 AS "Eight" FROM TIME_TBL WHERE f1 >= '00:00'
+columns Eight:1083:8:2:0
+row 00:00:00
+row 01:00:00
+row 02:03:00
+row 11:59:00
+row 12:00:00
+row 12:01:00
+row 15:36:39
+row 15:36:39
+row 23:59:00
+row 23:59:59.99
+done SELECT 10
+ready I
+> 17 SELECT '23:59:59.999999'::time
+columns time:1083:8:-1:0
+row 23:59:59.999999
+done SELECT 1
+ready I
+> 18 SELECT '23:59:59.9999999'::time
+columns time:1083:8:-1:0
+row 24:00:00
+done SELECT 1
+ready I
+> 19 SELECT '23:59:60'::time
+columns time:1083:8:-1:0
+row 24:00:00
+done SELECT 1
+ready I
+> 20 SELECT '24:00:00'::time
+columns time:1083:8:-1:0
+row 24:00:00
+done SELECT 1
+ready I
+> 21 SELECT '24:00:00.01'::time
+error | S ERROR | C 22008 | M date/time field value out of range: "24:00:00.01" | P 8
+ready I
+> 22 SELECT '23:59:60.01'::time
+error | S ERROR | C 22008 | M date/time field value out of range: "23:59:60.01" | P 8
+ready I
+> 23 SELECT '24:01:00'::time
+error | S ERROR | C 22008 | M date/time field value out of range: "24:01:00" | P 8
+ready I
+> 24 SELECT '25:00:00'::time
+error | S ERROR | C 22008 | M date/time field value out of range: "25:00:00" | P 8
+ready I
+> 25 SELECT pg_input_is_valid('12:00:00', 'time')
+columns pg_input_is_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 26 SELECT pg_input_is_valid('25:00:00', 'time')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 27 SELECT pg_input_is_valid('15:36:39 America/New_York', 'time')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 28 SELECT * FROM pg_input_error_info('25:00:00', 'time')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row date/time field value out of range: "25:00:00" | null | null | 22008
+done SELECT 1
+ready I
+> 29 SELECT * FROM pg_input_error_info('15:36:39 America/New_York', 'time')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row invalid input syntax for type time: "15:36:39 America/New_York" | null | null | 22007
+done SELECT 1
+ready I
+> 30 SELECT f1 + time '00:01' AS "Illegal" FROM TIME_TBL
+error | S ERROR | C 42725 | M operator is not unique: time without time zone + time without time zone | H Could not choose a best candidate operator. You might need to add explicit type casts. | P 11
+ready I
+> 31 SELECT EXTRACT(MICROSECOND FROM TIME '2020-05-26 13:30:25.575401')
+columns extract:1700:-1:-1:0
+row 25575401
+done SELECT 1
+ready I
+> 32 SELECT EXTRACT(MILLISECOND FROM TIME '2020-05-26 13:30:25.575401')
+columns extract:1700:-1:-1:0
+row 25575.401
+done SELECT 1
+ready I
+> 33 SELECT EXTRACT(SECOND      FROM TIME '2020-05-26 13:30:25.575401')
+columns extract:1700:-1:-1:0
+row 25.575401
+done SELECT 1
+ready I
+> 34 SELECT EXTRACT(MINUTE      FROM TIME '2020-05-26 13:30:25.575401')
+columns extract:1700:-1:-1:0
+row 30
+done SELECT 1
+ready I
+> 35 SELECT EXTRACT(HOUR        FROM TIME '2020-05-26 13:30:25.575401')
+columns extract:1700:-1:-1:0
+row 13
+done SELECT 1
+ready I
+> 36 SELECT EXTRACT(DAY         FROM TIME '2020-05-26 13:30:25.575401')
+error | S ERROR | C 0A000 | M unit "day" not supported for type time without time zone
+ready I
+> 37 SELECT EXTRACT(FORTNIGHT   FROM TIME '2020-05-26 13:30:25.575401')
+error | S ERROR | C 22023 | M unit "fortnight" not recognized for type time without time zone
+ready I
+> 38 SELECT EXTRACT(TIMEZONE    FROM TIME '2020-05-26 13:30:25.575401')
+error | S ERROR | C 0A000 | M unit "timezone" not supported for type time without time zone
+ready I
+> 39 SELECT EXTRACT(EPOCH       FROM TIME '2020-05-26 13:30:25.575401')
+columns extract:1700:-1:-1:0
+row 48625.575401
+done SELECT 1
+ready I
+> 40 SELECT date_part('microsecond', TIME '2020-05-26 13:30:25.575401')
+columns date_part:701:8:-1:0
+row 25575401
+done SELECT 1
+ready I
+> 41 SELECT date_part('millisecond', TIME '2020-05-26 13:30:25.575401')
+columns date_part:701:8:-1:0
+row 25575.401
+done SELECT 1
+ready I
+> 42 SELECT date_part('second',      TIME '2020-05-26 13:30:25.575401')
+columns date_part:701:8:-1:0
+row 25.575401
+done SELECT 1
+ready I
+> 43 SELECT date_part('epoch',       TIME '2020-05-26 13:30:25.575401')
+columns date_part:701:8:-1:0
+row 48625.575401
+done SELECT 1
+ready I

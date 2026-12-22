@@ -38,6 +38,10 @@ pub enum SqlState {
     DatetimeFieldOverflow,
     /// `22009`: a numeric time zone offset past 15 hours.
     InvalidTimeZoneDisplacementValue,
+    /// `22015`.
+    IntervalFieldOverflow,
+    /// `XX000`: a value no parser makes, given to an internal function.
+    InternalError,
     /// `22023`: a time zone name that is not known.
     InvalidParameterValue,
     /// `2201W`: a negative `LIMIT`.
@@ -90,6 +94,8 @@ impl SqlState {
             SqlState::StringDataRightTruncation => "22001",
             SqlState::DatetimeFieldOverflow => "22008",
             SqlState::InvalidTimeZoneDisplacementValue => "22009",
+            SqlState::IntervalFieldOverflow => "22015",
+            SqlState::InternalError => "XX000",
             SqlState::InvalidParameterValue => "22023",
             SqlState::InvalidRowCountInLimitClause => "2201W",
             SqlState::InvalidRowCountInResultOffsetClause => "2201X",

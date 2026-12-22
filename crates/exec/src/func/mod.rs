@@ -6,6 +6,7 @@
 mod any;
 mod bytea;
 mod cell;
+mod dates;
 mod float;
 mod hash;
 mod int;
@@ -15,6 +16,7 @@ mod string;
 #[cfg(test)]
 mod tests;
 mod unistr;
+mod zoned;
 
 use std::fmt;
 
@@ -34,7 +36,9 @@ type Row = fn(&[Datum], &Env<'_>) -> Result<Datum>;
 enum Run {
     /// Null if an argument is, and never called with one.
     Strict(Batch, Row),
-    /// As `Strict`, row by row: it is null on some values too.
+    /// As `Strict`, but null on some values too.
+    Partial(Batch, Row),
+    /// As `Partial`, row by row.
     Row(Row),
     /// Sees nulls, and takes any number of arguments of any type after
     /// those declared.
@@ -79,7 +83,7 @@ impl fmt::Debug for Func {
 }
 
 /// Every entry, a slice per module.
-static TABLES: [&[Entry]; 8] = [
+static TABLES: [&[Entry]; 11] = [
     float::TABLE,
     int::TABLE,
     numeric::TABLE,
@@ -88,6 +92,9 @@ static TABLES: [&[Entry]; 8] = [
     bytea::TABLE,
     hash::TABLE,
     any::TABLE,
+    dates::TABLE,
+    zoned::TABLE,
+    zoned::ZONES,
 ];
 
 /// Whether a value of kind `given` is passed as `declared` without a cast.
@@ -109,6 +116,30 @@ impl Func {
     /// Every function.
     pub fn all() -> impl Iterator<Item = Func> {
         TABLES.iter().copied().flatten().map(Func)
+    }
+
+    /// The function that casts between two date or time types.
+    pub(crate) fn casting(from: TypeKind, to: TypeKind) -> Option<Func> {
+        zoned::cast(from, to).and_then(Func::by_oid)
+    }
+
+    /// The function that rounds a date or time type to a typmod.
+    pub(crate) fn rounding(kind: TypeKind) -> Option<Func> {
+        dates::rounding(kind).and_then(Func::by_oid)
+    }
+
+    /// The function that turns a date or timestamp into the type it is
+    /// compared in with one of the other: a time that type cannot hold
+    /// stays between its last finite one and the infinity.
+    pub fn comparable(from: TypeKind, to: TypeKind) -> Option<Func> {
+        let mut all = zoned::OTHERS.iter();
+        all.find(|e| e.args == [from] && e.ret == to).map(Func)
+    }
+
+    /// `interval_in(text, typmod)`: a literal of a type with fields is read
+    /// by them, as `INTERVAL '1' YEAR` is; a cast from text is not.
+    pub fn interval_literal() -> Func {
+        Func(&zoned::OTHERS[3])
     }
 
     /// Its `pg_proc` OID.
@@ -157,8 +188,10 @@ impl Func {
     /// The function over one row's arguments.
     pub fn call(self, args: &[Datum], env: &Env<'_>) -> Result<Datum> {
         match self.0.run {
-            Run::Strict(..) | Run::Row(_) if args.iter().any(Datum::is_null) => Ok(Datum::Null),
-            Run::Strict(_, row) | Run::Row(row) => row(args, env),
+            Run::Strict(..) | Run::Partial(..) | Run::Row(_) if args.iter().any(Datum::is_null) => {
+                Ok(Datum::Null)
+            }
+            Run::Strict(_, row) | Run::Partial(_, row) | Run::Row(row) => row(args, env),
             Run::Any(f) => cell::any_row(f, args, env),
             Run::Count(nulls) => {
                 let n = args.iter().filter(|d| d.is_null() == nulls).count();
@@ -191,7 +224,7 @@ impl Func {
             return Ok(Val::Const(self.call(&d, env)?, self.ret()));
         }
         match self.0.run {
-            Run::Strict(batch, _) => batch(args, n, sel, env),
+            Run::Strict(batch, _) | Run::Partial(batch, _) => batch(args, n, sel, env),
             Run::Any(f) => cell::any_batch(f, args, n, sel, env),
             Run::Count(nulls) => cell::count(nulls, args, n, sel),
             Run::Row(_) => unreachable!("{self:?} has no kernel"),

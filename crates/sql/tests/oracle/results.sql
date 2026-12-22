@@ -20,6 +20,15 @@ insert into u values
 insert into s values
   (1, 'a', '2024-01-01 10:00:00'), (2, 'b', '2024-01-01 10:00:00.5'), (3, null, null),
   (-32768, '', '1970-01-01 00:00:00'), (32767, 'zz', '2038-01-19 03:14:07');
+create table m (k int4 primary key, g date, h time, ht timetz, z timestamptz, iv interval);
+insert into m values
+  (1, '2024-03-10', '12:34:56.789', '12:34:56.789+05:30', '2024-03-10 07:30+00', '1 mon 2 days 03:04:05.6'),
+  (2, '2000-01-01', '24:00', '24:00-08', '2000-01-01 00:00+00', '30 days'),
+  (3, '1999-12-31', '00:00', '00:00-08', '1883-11-18 12:00+00', '-1 mon 45 days -12:00'),
+  (4, 'infinity', '02:30', '08:00+00', 'infinity', 'infinity'),
+  (5, '-infinity', null, '08:00:00.000001+00', '-infinity', '-infinity'),
+  (6, null, '02:30', null, null, '1 mon'),
+  (7, '4714-11-24 BC', '23:59:59.999999', '03:00-05', '4714-11-24 00:00+00 BC', null);
 --# rows
 select a, b from t
 --# rows ordered
@@ -1492,3 +1501,101 @@ select f, variance(a * 1.10), any_value(1) from t group by f order by f
 select a & 6, a | 8, a # 3, ~a, a << 2, a >> 1, (a::int2 << 14), (-a)::int2 >> 1, a::int8 << 60, -a >> 33, a::int8 >> 65 from t order by a
 --# rows
 select b & a, count(*) from t where (b | 1) # 1 = b and ~b is not null group by b & a order by 1
+--# rows
+select * from m order by k
+--# rows
+select k, h + iv, h - iv, ht + iv, ht - iv, h - time '01:00', iv + h from m where iv is not null order by k
+--# rows
+select k, z + iv, z - iv, iv + z, z - timestamptz '2000-01-01 00:00+00', g + iv, g - iv, g + h, g + ht, h + g from m where k < 4 order by k
+--# rows
+select k, -iv, iv * 2.5, 1.5 * iv, iv / 3, iv + iv, iv - interval '1 day' from m where k < 4 order by k
+--# rows
+select g + 1, 1 + g, g - 1, g - date '2000-01-01', g - g from m where k = 1
+--# rows
+select k, z at time zone 'America/New_York', z at time zone 'UTC' at time zone 'EST', ht at time zone interval '-3:00', z::timestamp at time zone 'Asia/Kolkata', z at local from m where z is not null order by k
+--# rows
+select iv, count(*) from m group by iv order by iv
+--# rows
+select h, ht, count(*), max(z) from m group by h, ht order by h, ht
+--# rows
+select sum(iv), avg(iv) from m where k < 4
+--# rows
+select min(h), max(h), min(ht), max(ht), min(z), max(z), min(iv), max(iv), sum(h) from m
+--# rows
+select count(distinct iv), count(distinct ht), count(distinct z) from m
+--# rows
+select a.k, b.k from m a join m b on a.iv = b.iv order by 1, 2
+--# rows
+select a.k, b.k from m a join m b on a.ht < b.ht and a.z >= b.z order by 1, 2
+--# rows
+select k from m where z > g and z >= '2000-01-01'::timestamp order by k
+--# rows
+select k from m where g in ('2024-03-10'::timestamptz, '2000-01-01 00:00+00') order by k
+--# rows
+select k from m where g < z or z::timestamp = g order by k
+--# rows
+select k from m where h between '01:00' and '13:00' order by k
+--# rows
+select k from m where iv in ('30 days', '1 day') order by k
+--# rows
+select k from m where h in ('24:00', '02:30') or ht = '00:00-08' order by k
+--# rows
+select k, coalesce(iv, '1 mon'), nullif(iv, '30 days'), case when iv > '1 day' then h else '00:00' end from m order by k
+--# rows
+select g::timestamptz, z::date, z::time, z::timetz, z::timestamp, h::interval, iv::time, ht::time, h::text, iv::text from m where k = 1
+--# rows
+select interval '1' year, interval '1' month, interval '1' day, interval '1' hour, interval '1' minute, interval '1' second, interval '1-2' year to month
+--# rows
+select interval '1 2:03' day to minute, interval '1 2:03:04.567' day to second(1), interval '2:03' minute to second, interval(2) '1.2345', interval '1.2345'::interval(2)
+--# rows
+select '1'::text::interval year, cast('12' as interval month), interval '3 days 4 hours'::interval day
+--# rows
+select cast(null as interval year), interval '1 year 2 months' = interval '14 months', interval '1' year + interval '1' month
+--# rows
+select time(2) '12:34:56.789', time '12:34:56.789'::time(1), timetz(0) '12:34:56.789+02', timestamptz(3) '2001-02-03 04:05:06.78965+00', timestamp(0) '2001-02-03 04:05:06.5'
+--# rows
+select time with time zone '04:05:06+02', time without time zone '04:05:06', timestamp with time zone '2001-02-03 04:05:06+07'
+--# rows
+select time '25:00'
+--# rows
+select timestamptz '2001-02-30 00:00+00'
+--# rows
+select interval '1 fortnight'
+--# rows
+select interval '1 2:03' hour
+--# rows
+select h + interval '1 day 2 hours', h || ' o''clock' from m where h is not null order by k
+--# rows
+select g + 2147483647 from m where k = 1
+--# rows
+select z + interval '300000 years' from m where k = 1
+--# rows
+select 'infinity'::timestamptz - 'infinity'::timestamptz
+--# rows
+select 'infinity'::timestamp - now()::timestamp from m where false
+--# rows
+select iv / 0 from m where k = 1
+--# rows
+select isfinite(g), isfinite(z), isfinite(iv), justify_hours(iv), justify_days(iv), justify_interval(iv) from m where k < 5 order by k
+--# rows
+select timezone('PST8PDT', z), timezone(interval '2 hours', z), timezone('Nowhere/City', z) from m where k = 1
+--# rows
+select timezone('PST8PDT', z), timezone(interval '2 hours', z), "time"(z), date(z), "interval"(h) from m where k = 1
+--# rows
+select z at time zone h::text from m where false
+--# rows
+select h + g, h - iv * 2 from m where h > iv::time order by 1
+--# rows
+select interval '1 day' < '25 hours', interval '1 mon' > '30 days', time '00:00' = '24:00', timetz '00:00+00' = '01:00+01', timetz '00:00+00' < '01:00+01'
+--# rows
+select date '2024-01-01' < timestamptz '2024-01-01 00:00:01+00', timestamp '2024-01-01' = date '2024-01-01', date '5874897-12-31' > timestamp 'infinity', date '5874897-12-31' > timestamptz '294276-12-31 00:00+00'
+--# rows
+select z::text, z::varchar(10), h::char(5), iv::varchar from m where k = 1
+--# rows
+select '10:00'::text::time, '10:00+03'::varchar::timetz, '2001-01-01 10:00+03'::text::timestamptz, '1 day'::text::interval
+--# rows
+select sum(iv) from m
+--# rows
+select 1 where interval '1 day' * 'NaN'::float8 is null
+--# rows
+select least(iv, '1 day') from m where false

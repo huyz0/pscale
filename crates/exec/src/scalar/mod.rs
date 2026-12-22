@@ -6,19 +6,32 @@ mod cast;
 pub mod datetime;
 mod dt_decode;
 mod dt_fields;
+mod dt_out;
 mod dt_parse;
 mod dt_tables;
+mod dt_time;
+mod dt_units;
+mod dt_zone;
 pub mod eval;
 mod float;
 pub mod init;
+pub mod interval;
+mod interval_in;
+mod interval_iso;
+mod interval_out;
 pub mod like;
 pub mod numeric;
 mod numeric_in;
 pub mod ops;
 pub mod text;
+pub mod time;
+pub mod timestamptz;
+pub mod tz;
 pub(crate) mod wide;
 
 pub use bytes::ByteaOutput;
+pub use interval_in::interval_in;
+pub use interval_out::{IntervalStyle, format_interval};
 
 /// How values are written as text, and dates read: the settings a
 /// session may change.
@@ -30,6 +43,10 @@ pub struct Style {
     pub bytea: ByteaOutput,
     /// `extra_float_digits`.
     pub float_digits: i8,
+    /// `IntervalStyle`.
+    pub interval: IntervalStyle,
+    /// `TimeZone`.
+    pub zone: tz::Zone,
 }
 
 impl Style {
@@ -41,7 +58,17 @@ impl Style {
         },
         bytea: ByteaOutput::Hex,
         float_digits: 1,
+        interval: IntervalStyle::Postgres,
+        zone: tz::Zone::GMT,
     };
+
+    /// The session's clock at `now`, microseconds since 2000-01-01 UTC.
+    pub(crate) fn clock(self, now: Option<i64>) -> datetime::Clock {
+        datetime::Clock {
+            zone: self.zone,
+            now,
+        }
+    }
 }
 
 impl Default for Style {

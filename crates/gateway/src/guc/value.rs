@@ -1,5 +1,8 @@
 //! Reading and printing one setting's value, with Postgres's errors.
 
+use pscale_exec::scalar::tz::Zone;
+use pscale_exec::scalar::{Style, interval_in};
+use pscale_sql::plan::from_exec;
 use pscale_sql::utility::SetValue;
 use pscale_sql::{SqlError, SqlState};
 use pscale_wire::startup::clean_ascii;
@@ -398,39 +401,47 @@ fn is_order(w: &str) -> bool {
     matches!(w, "ymd" | "dmy" | "mdy" | "us") || w.starts_with("euro") || w.starts_with("noneuro")
 }
 
-/// A time zone: hours from UTC, or a name that Postgres 17.12's `pg_timezone_names` lists. No
-/// supported type depends on it yet.
+/// `check_timezone`: an interval from UTC, hours from it, a name that Postgres 17.12's
+/// `pg_timezone_names` lists, or a POSIX string.
 fn time_zone(name: &str, new: &SetValue) -> Result<String, SqlError> {
     let v = new.as_str();
+    let range = || invalid(name, v).with_detail("UTC timezone offset is out of range.");
+    // The seconds west of UTC as `pg_tzset_offset` takes them, which refuses 168 hours.
+    let fixed = |west: f64| {
+        let west = Some(west as i32).filter(|w| w.unsigned_abs() < 168 * 3600);
+        let zone = west.and_then(Zone::fixed).ok_or_else(range)?;
+        Ok(zone.name().into())
+    };
+    if v.get(..8)
+        .is_some_and(|p| p.eq_ignore_ascii_case("interval"))
+    {
+        let text = v[8..].trim_ascii_start().strip_prefix('\'');
+        let text = text.and_then(|t| t.strip_suffix('\''));
+        let text = text.filter(|t| !t.contains('\''));
+        let text = text.ok_or_else(|| invalid(name, v))?;
+        let i = interval_in(text.as_bytes(), -1, Style::default()).map_err(from_exec)?;
+        let refused = |unit| {
+            let why = format!("Cannot specify {unit} in time zone interval.");
+            Err(invalid(name, v).with_detail(why))
+        };
+        return match (i.months, i.days) {
+            (0, 0) => fixed(-((i.micros / 1_000_000) as f64)),
+            (0, _) => refused("days"),
+            _ => refused("months"),
+        };
+    }
     let number = |c: char| c.is_ascii_digit() || matches!(c, '+' | '-' | '.' | 'e' | 'E');
     if v.chars().all(number)
         && let Ok(h) = v.parse::<f64>()
     {
-        // Hours east, printed as the POSIX zone Postgres makes of them.
-        if h.abs() >= 168.0 {
-            return Err(invalid(name, v).with_detail("UTC timezone offset is out of range."));
-        }
-        // `show_timezone` of a fixed offset: `:MM` and `:SS` only where they are not zero.
-        let seconds = (h.abs() * 3600.0) as u32;
-        let (minutes, east) = (seconds / 60, h >= 0.0);
-        let mut at = format!("{:02}", minutes / 60);
-        if !seconds.is_multiple_of(3600) {
-            at.push_str(&format!(":{:02}", minutes % 60));
-        }
-        if !seconds.is_multiple_of(60) {
-            at.push_str(&format!(":{:02}", seconds % 60));
-        }
-        let (abbreviation, offset) = if east { ('+', '-') } else { ('-', '+') };
-        return Ok(format!("<{abbreviation}{at}>{offset}{at}"));
+        return fixed(-h * 3600.0);
     }
-    let mut known = include_str!("zones.txt").lines();
-    if let Some(z) = known.find(|z| z.eq_ignore_ascii_case(v)) {
-        return Ok(z.into());
+    let zone = Zone::named(v.as_bytes()).ok_or_else(|| invalid(name, v))?;
+    // `pg_tz_acceptable`: at 2000-01-01 it was a whole number of minutes from UTC.
+    if zone.offset_at(946_684_800) % 60 != 0 {
+        let e = format!("time zone \"{v}\" appears to use leap seconds");
+        let e = SqlError::new(SqlState::INVALID_PARAMETER_VALUE, e);
+        return Err(e.with_detail("PostgreSQL does not support leap seconds."));
     }
-    // `tzparse`: a name of any kind with hours after it is a zone of its own.
-    Err(if v.contains(|c: char| c.is_ascii_digit()) {
-        SqlError::unsupported(&format!("the POSIX time zone {v}"))
-    } else {
-        invalid(name, v)
-    })
+    Ok(zone.name().into())
 }

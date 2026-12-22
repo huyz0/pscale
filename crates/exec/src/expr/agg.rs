@@ -178,7 +178,8 @@ impl AggExpr {
 
     /// The result type as Postgres 17 gives it: `count` is `bigint`;
     /// `sum` of `smallint` or `integer` is `bigint`, of `bigint` `numeric`;
-    /// `avg` of an integer is `numeric`, of a float `double precision`.
+    /// `avg` of an integer is `numeric`, of a float `double precision`;
+    /// both of an `interval` are one.
     pub fn ty(&self, input: &[Field]) -> Result<SqlType> {
         if let Some(f) = &self.filter {
             expect_bool(f.ty(input)?)?;
@@ -206,6 +207,7 @@ impl AggExpr {
             }
             (AggFunc::Sum, Float4) => Some(SqlType::of(Float4)),
             (AggFunc::Sum | AggFunc::Avg, Float8) | (AggFunc::Avg, Float4) => Some(SqlType::FLOAT8),
+            (AggFunc::Sum | AggFunc::Avg, TypeKind::Interval) => Some(SqlType::INTERVAL),
             (AggFunc::Min | AggFunc::Max, TypeKind::Varchar | TypeKind::Text) => {
                 Some(SqlType::TEXT)
             }
@@ -260,6 +262,7 @@ fn has_min_max(k: TypeKind) -> bool {
             | TypeKind::Bpchar
             | TypeKind::Date
             | TypeKind::Time
+            | TypeKind::TimeTz
             | TypeKind::Timestamp
             | TypeKind::TimestampTz
             | TypeKind::Interval

@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 
-use super::{Interval, Numeric, SqlType, TypeKind};
+use super::{Interval, Numeric, SqlType, TimeTz, TypeKind};
 
 /// One value of a SQL type, or null.
 #[derive(Clone, Debug, PartialEq)]
@@ -34,6 +34,8 @@ pub enum Datum {
     Date(i32),
     /// `time`: microseconds since midnight.
     Time(i64),
+    /// `timetz`.
+    TimeTz(TimeTz),
     /// `timestamp`: microseconds since 2000-01-01 00:00:00.
     Timestamp(i64),
     /// `timestamptz`: microseconds since 2000-01-01 00:00:00 UTC.
@@ -78,6 +80,7 @@ impl Datum {
             Datum::Bytea(_) => TypeKind::Bytea,
             Datum::Date(_) => TypeKind::Date,
             Datum::Time(_) => TypeKind::Time,
+            Datum::TimeTz(_) => TypeKind::TimeTz,
             Datum::Timestamp(_) => TypeKind::Timestamp,
             Datum::TimestampTz(_) => TypeKind::TimestampTz,
             Datum::Interval(_) => TypeKind::Interval,

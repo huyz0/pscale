@@ -14,6 +14,7 @@ mod distinct_tests;
 mod pick;
 mod reserve;
 mod single;
+mod spans;
 mod spread;
 mod state;
 #[cfg(test)]

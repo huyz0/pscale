@@ -1,0 +1,897 @@
+# Recorded from Postgres 17 (PSCALE_RECORD=1).
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('0'::text AS interval) AS text)	00:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1'::text AS interval) AS text)	00:00:01
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-1'::text AS interval) AS text)	-00:00:01
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.5'::text AS interval) AS text)	00:00:01.5
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 day'::text AS interval) AS text)	1 day
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 days ago'::text AS interval) AS text)	-1 days
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('@ 1 minute'::text AS interval) AS text)	00:01:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('@ 5 hour'::text AS interval) AS text)	05:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('@ 10 day'::text AS interval) AS text)	10 days
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('@ 34 year'::text AS interval) AS text)	34 years
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('@ 3 months'::text AS interval) AS text)	3 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('@ 14 seconds ago'::text AS interval) AS text)	-00:00:14
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 day 2 hours 3 minutes 4 seconds'::text AS interval) AS text)	1 day 02:03:04
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('6 years'::text AS interval) AS text)	6 years
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('5 months'::text AS interval) AS text)	5 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('5 months 12 hours'::text AS interval) AS text)	5 mons 12:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('badly formatted interval'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "badly formatted interval"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('@ 30 eons ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "@ 30 eons ago"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST(''::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: ""
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST(' '::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: " "
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03'::text AS interval) AS text)	1 day 02:03:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03:04'::text AS interval) AS text)	1 day 02:03:04
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-1 2:03:04'::text AS interval) AS text)	-1 days +02:03:04
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('+1 -2:03:04'::text AS interval) AS text)	1 day -02:03:04
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1-2'::text AS interval) AS text)	1 year 2 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-1-2'::text AS interval) AS text)	-1 years -2 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1-2 3 4:05:06'::text AS interval) AS text)	1 year 2 mons 3 days 04:05:06
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-1-2 +3 -4:05:06'::text AS interval) AS text)	-1 years -2 mons +3 days -04:05:06
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1-13'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "1-13"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1:02'::text AS interval) AS text)	01:02:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('01:02:03.456789'::text AS interval) AS text)	01:02:03.456789
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-01:02:03.456789'::text AS interval) AS text)	-01:02:03.456789
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1:60'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "1:60"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1:59:60'::text AS interval) AS text)	02:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('25:00:00'::text AS interval) AS text)	25:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('2562047788:00:54.775807'::text AS interval) AS text)	2562047788:00:54.775807
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-2562047788:00:54.775808'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "-2562047788:00:54.775808"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('2562047788:00:54.775808'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2562047788:00:54.775808"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval) AS text)	1 year 2 mons 3 days 04:05:06
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P1.5Y'::text AS interval) AS text)	1 year 6 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P0.5M'::text AS interval) AS text)	15 days
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P2W'::text AS interval) AS text)	14 days
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('PT0.1S'::text AS interval) AS text)	00:00:00.1
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P-1Y2M'::text AS interval) AS text)	-10 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-P1Y'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "-P1Y"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P1Y2M3W'::text AS interval) AS text)	1 year 2 mons 21 days
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P0001-02-03T04:05:06'::text AS interval) AS text)	1 year 2 mons 3 days 04:05:06
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P00010203T040506'::text AS interval) AS text)	1 year 2 mons 3 days 04:05:06
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P1Y2'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P1Y2"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('PT'::text AS interval) AS text)	00:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P1'::text AS interval) AS text)	1 year
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('PT1'::text AS interval) AS text)	01:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P1Y2M3DT4H5M6.7S'::text AS interval) AS text)	1 year 2 mons 3 days 04:05:06.7
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P-1Y-2M+3DT-4H-5M-6.7S'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P-1Y-2M+3DT-4H-5M-6.7S"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P1YT'::text AS interval) AS text)	1 year
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('PT1.5H'::text AS interval) AS text)	01:30:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('PT-1.5M'::text AS interval) AS text)	-00:01:30
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('PT36H'::text AS interval) AS text)	36:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P0.123456789Y'::text AS interval) AS text)	1 mon
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.5 years'::text AS interval) AS text)	1 year 6 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.5 months'::text AS interval) AS text)	1 mon 15 days
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.5 weeks'::text AS interval) AS text)	10 days 12:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.5 days'::text AS interval) AS text)	1 day 12:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.5 hours'::text AS interval) AS text)	01:30:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.5 minutes'::text AS interval) AS text)	00:01:30
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.5 seconds'::text AS interval) AS text)	00:00:01.5
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.5 milliseconds'::text AS interval) AS text)	00:00:00.0015
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.5 microseconds'::text AS interval) AS text)	00:00:00.000001
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-1.5 months -1.5 days'::text AS interval) AS text)	-1 mons -16 days -12:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('0.1 decade'::text AS interval) AS text)	1 year
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.05 centuries'::text AS interval) AS text)	105 years
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 millennium'::text AS interval) AS text)	1000 years
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 mil'::text AS interval) AS text)	1000 years
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 c'::text AS interval) AS text)	100 years
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 dec'::text AS interval) AS text)	10 years
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 y'::text AS interval) AS text)	1 year
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 mon'::text AS interval) AS text)	1 mon
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 w'::text AS interval) AS text)	7 days
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 d'::text AS interval) AS text)	1 day
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 h'::text AS interval) AS text)	01:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 m'::text AS interval) AS text)	00:01:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 s'::text AS interval) AS text)	00:00:01
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 ms'::text AS interval) AS text)	00:00:00.001
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 us'::text AS interval) AS text)	00:00:00.000001
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 usec'::text AS interval) AS text)	00:00:00.000001
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 msecs'::text AS interval) AS text)	00:00:00.001
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 qtr'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 qtr"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 quarter'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 quarter"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('infinity'::text AS interval) AS text)	infinity
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-infinity'::text AS interval) AS text)	-infinity
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('+infinity'::text AS interval) AS text)	infinity
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('inf'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "inf"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('infinity ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity ago"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('infinity years'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity years"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('infinity infinity'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity infinity"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('infinity 1 day'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity 1 day"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 day infinity'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day infinity"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 year 2 years'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 year 2 years"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 day 1 day'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day 1 day"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 month 1 hour ago'::text AS interval) AS text)	-1 mons -01:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 day ago 2 hours'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day ago 2 hours"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "ago"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 ago"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 day -5 hours'::text AS interval) AS text)	1 day -05:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 day - 5 hours'::text AS interval) AS text)	1 day -05:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('2147483647 months'::text AS interval) AS text)	178956970 years 7 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('2147483648 months'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2147483648 months"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-2147483648 months'::text AS interval) AS text)	-178956970 years -8 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-2147483649 months'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "-2147483649 months"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('178956970 years 7 months'::text AS interval) AS text)	178956970 years 7 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('178956970 years 8 months'::text AS interval) AS text)	ERROR 22008 interval out of range
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('2147483647 days'::text AS interval) AS text)	2147483647 days
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('2147483648 days'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2147483648 days"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-2147483648 days'::text AS interval) AS text)	-2147483648 days
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('2147483647 days 24 hours'::text AS interval) AS text)	2147483647 days 24:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('306783378 weeks 1 day'::text AS interval) AS text)	2147483647 days
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('306783378 weeks 2 days'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "306783378 weeks 2 days"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('9223372036854775807 us'::text AS interval) AS text)	2562047788:00:54.775807
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('9223372036854775808 us'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "9223372036854775808 us"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-9223372036854775808 us'::text AS interval) AS text)	-2562047788:00:54.775808
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('9223372036854.775807 s'::text AS interval) AS text)	2562047788:00:54.775807
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('9223372036855 s'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "9223372036855 s"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('153722867280 minutes'::text AS interval) AS text)	2562047788:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('153722867281 minutes'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "153722867281 minutes"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('2562047788 hours'::text AS interval) AS text)	2562047788:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('2562047789 hours'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2562047789 hours"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('0.0000005 s'::text AS interval) AS text)	00:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('0.0000015 s'::text AS interval) AS text)	00:00:00.000001
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('0.4999999 us'::text AS interval) AS text)	00:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1e3 s'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1e3 s"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1e s'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1e s"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.2.3'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1.2.3"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 day 1:2:3:4'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day 1:2:3:4"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('- 1 day'::text AS interval) AS text)	-1 days
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('+1 day'::text AS interval) AS text)	1 day
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('--1 day'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "--1 day"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1day2hours'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1day2hours"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1day 2h3m4s'::text AS interval) AS text)	1 day 02:03:04
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 DAY'::text AS interval) AS text)	1 day
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 Day 2 HOURS'::text AS interval) AS text)	1 day 02:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.0000001 days'::text AS interval) AS text)	1 day 00:00:00.00864
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('0.999999999 days'::text AS interval) AS text)	23:59:59.999914
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-0.5 years'::text AS interval) AS text)	-6 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('9e18 days'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "9e18 days"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 fortnight'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 fortnight"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('99999999999999999999 days'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "99999999999999999999 days"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 day, 2 hours'::text AS interval) AS text)	1 day 02:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 year 13 months 32 days 25 hours 61 min 61 sec'::text AS interval) AS text)	2 years 1 mon 32 days 26:02:01
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('4 millenniums 5 centuries 4 decades 1 year 4 months 4 days 17 minutes 31 seconds'::text AS interval) AS text)	4541 years 4 mons 4 days 00:17:31
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-1 year 2 months'::text AS interval) AS text)	-10 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 year -2 months'::text AS interval) AS text)	10 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-1 day 2:03:04'::text AS interval) AS text)	-1 days +02:03:04
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-1 mons 1 days'::text AS interval) AS text)	-1 mons +1 day
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 mons -1 days'::text AS interval) AS text)	1 mon -1 days
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-1 days +2:00'::text AS interval) AS text)	-1 days +02:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1-2 -3'::text AS interval) AS text)	1 year 2 mons -00:00:03
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1-2 -3 +4:05'::text AS interval) AS text)	1 year 2 mons -3 days +04:05:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('+1-2'::text AS interval) AS text)	1 year 2 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-0-0'::text AS interval) AS text)	00:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-0:00:01'::text AS interval) AS text)	-00:00:01
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('+0:00:01'::text AS interval) AS text)	00:00:01
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('00:00:00.5'::text AS interval) AS text)	00:00:00.5
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('23:59:59.9999999'::text AS interval) AS text)	24:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 second ago ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 second ago ago"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('timezone'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "timezone"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 tz'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 tz"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 today'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 today"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 z'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 z"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('day 1'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "day 1"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('5 5'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "5 5"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('12:00 1 day'::text AS interval) AS text)	1 day 12:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 day 12'::text AS interval) AS text)	1 day 00:00:12
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('3 4 5'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "3 4 5"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('a'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "a"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2-3'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2-3"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('é'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "é"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1é'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1é"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 é'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 é"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('0'::text AS interval) AS text)	@ 0
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1'::text AS interval) AS text)	@ 1 sec
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('-1'::text AS interval) AS text)	@ 1 sec ago
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1.5'::text AS interval) AS text)	@ 1.5 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 day'::text AS interval) AS text)	@ 1 day
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 days ago'::text AS interval) AS text)	@ 1 day ago
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('@ 1 minute'::text AS interval) AS text)	@ 1 min
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('@ 5 hour'::text AS interval) AS text)	@ 5 hours
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('@ 10 day'::text AS interval) AS text)	@ 10 days
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('@ 34 year'::text AS interval) AS text)	@ 34 years
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('@ 3 months'::text AS interval) AS text)	@ 3 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('@ 14 seconds ago'::text AS interval) AS text)	@ 14 secs ago
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 day 2 hours 3 minutes 4 seconds'::text AS interval) AS text)	@ 1 day 2 hours 3 mins 4 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('6 years'::text AS interval) AS text)	@ 6 years
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('5 months'::text AS interval) AS text)	@ 5 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('5 months 12 hours'::text AS interval) AS text)	@ 5 mons 12 hours
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('badly formatted interval'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "badly formatted interval"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('@ 30 eons ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "@ 30 eons ago"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST(''::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: ""
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST(' '::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: " "
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 2:03'::text AS interval) AS text)	@ 1 day 2 hours 3 mins
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 2:03:04'::text AS interval) AS text)	@ 1 day 2 hours 3 mins 4 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('-1 2:03:04'::text AS interval) AS text)	@ 1 day -2 hours -3 mins -4 secs ago
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('+1 -2:03:04'::text AS interval) AS text)	@ 1 day -2 hours -3 mins -4 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1-2'::text AS interval) AS text)	@ 1 year 2 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('-1-2'::text AS interval) AS text)	@ 1 year 2 mons ago
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1-2 3 4:05:06'::text AS interval) AS text)	@ 1 year 2 mons 3 days 4 hours 5 mins 6 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('-1-2 +3 -4:05:06'::text AS interval) AS text)	@ 1 year 2 mons -3 days 4 hours 5 mins 6 secs ago
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1-13'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "1-13"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1:02'::text AS interval) AS text)	@ 1 hour 2 mins
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('01:02:03.456789'::text AS interval) AS text)	@ 1 hour 2 mins 3.456789 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('-01:02:03.456789'::text AS interval) AS text)	@ 1 hour 2 mins 3.456789 secs ago
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1:60'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "1:60"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1:59:60'::text AS interval) AS text)	@ 2 hours
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('25:00:00'::text AS interval) AS text)	@ 25 hours
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('2562047788:00:54.775807'::text AS interval) AS text)	@ 2562047788 hours 54.775807 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('-2562047788:00:54.775808'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "-2562047788:00:54.775808"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('2562047788:00:54.775808'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2562047788:00:54.775808"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval) AS text)	@ 1 year 2 mons 3 days 4 hours 5 mins 6 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('P1.5Y'::text AS interval) AS text)	@ 1 year 6 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('P0.5M'::text AS interval) AS text)	@ 15 days
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('P2W'::text AS interval) AS text)	@ 14 days
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('PT0.1S'::text AS interval) AS text)	@ 0.1 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('P-1Y2M'::text AS interval) AS text)	@ 10 mons ago
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('-P1Y'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "-P1Y"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('P1Y2M3W'::text AS interval) AS text)	@ 1 year 2 mons 21 days
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('P0001-02-03T04:05:06'::text AS interval) AS text)	@ 1 year 2 mons 3 days 4 hours 5 mins 6 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('P00010203T040506'::text AS interval) AS text)	@ 1 year 2 mons 3 days 4 hours 5 mins 6 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('P1Y2'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P1Y2"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('PT'::text AS interval) AS text)	@ 0
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('P'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('P1'::text AS interval) AS text)	@ 1 year
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('PT1'::text AS interval) AS text)	@ 1 hour
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('P1Y2M3DT4H5M6.7S'::text AS interval) AS text)	@ 1 year 2 mons 3 days 4 hours 5 mins 6.7 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('P-1Y-2M+3DT-4H-5M-6.7S'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P-1Y-2M+3DT-4H-5M-6.7S"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('P1YT'::text AS interval) AS text)	@ 1 year
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('PT1.5H'::text AS interval) AS text)	@ 1 hour 30 mins
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('PT-1.5M'::text AS interval) AS text)	@ 1 min 30 secs ago
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('PT36H'::text AS interval) AS text)	@ 36 hours
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('P0.123456789Y'::text AS interval) AS text)	@ 1 mon
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1.5 years'::text AS interval) AS text)	@ 1 year 6 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1.5 months'::text AS interval) AS text)	@ 1 mon 15 days
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1.5 weeks'::text AS interval) AS text)	@ 10 days 12 hours
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1.5 days'::text AS interval) AS text)	@ 1 day 12 hours
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1.5 hours'::text AS interval) AS text)	@ 1 hour 30 mins
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1.5 minutes'::text AS interval) AS text)	@ 1 min 30 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1.5 seconds'::text AS interval) AS text)	@ 1.5 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1.5 milliseconds'::text AS interval) AS text)	@ 0.0015 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1.5 microseconds'::text AS interval) AS text)	@ 0.000001 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('-1.5 months -1.5 days'::text AS interval) AS text)	@ 1 mon 16 days 12 hours ago
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('0.1 decade'::text AS interval) AS text)	@ 1 year
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1.05 centuries'::text AS interval) AS text)	@ 105 years
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 millennium'::text AS interval) AS text)	@ 1000 years
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 mil'::text AS interval) AS text)	@ 1000 years
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 c'::text AS interval) AS text)	@ 100 years
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 dec'::text AS interval) AS text)	@ 10 years
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 y'::text AS interval) AS text)	@ 1 year
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 mon'::text AS interval) AS text)	@ 1 mon
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 w'::text AS interval) AS text)	@ 7 days
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 d'::text AS interval) AS text)	@ 1 day
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 h'::text AS interval) AS text)	@ 1 hour
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 m'::text AS interval) AS text)	@ 1 min
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 s'::text AS interval) AS text)	@ 1 sec
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 ms'::text AS interval) AS text)	@ 0.001 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 us'::text AS interval) AS text)	@ 0.000001 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 usec'::text AS interval) AS text)	@ 0.000001 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 msecs'::text AS interval) AS text)	@ 0.001 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 qtr'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 qtr"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 quarter'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 quarter"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('infinity'::text AS interval) AS text)	infinity
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('-infinity'::text AS interval) AS text)	-infinity
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('+infinity'::text AS interval) AS text)	infinity
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('inf'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "inf"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('infinity ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity ago"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('infinity years'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity years"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('infinity infinity'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity infinity"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('infinity 1 day'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity 1 day"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 day infinity'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day infinity"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 year 2 years'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 year 2 years"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 day 1 day'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day 1 day"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 month 1 hour ago'::text AS interval) AS text)	@ 1 mon 1 hour ago
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 day ago 2 hours'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day ago 2 hours"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "ago"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 ago"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 day -5 hours'::text AS interval) AS text)	@ 1 day -5 hours
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 day - 5 hours'::text AS interval) AS text)	@ 1 day -5 hours
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('2147483647 months'::text AS interval) AS text)	@ 178956970 years 7 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('2147483648 months'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2147483648 months"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('-2147483648 months'::text AS interval) AS text)	@ 178956970 years 8 mons ago
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('-2147483649 months'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "-2147483649 months"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('178956970 years 7 months'::text AS interval) AS text)	@ 178956970 years 7 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('178956970 years 8 months'::text AS interval) AS text)	ERROR 22008 interval out of range
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('2147483647 days'::text AS interval) AS text)	@ 2147483647 days
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('2147483648 days'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2147483648 days"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('-2147483648 days'::text AS interval) AS text)	@ 2147483648 days ago
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('2147483647 days 24 hours'::text AS interval) AS text)	@ 2147483647 days 24 hours
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('306783378 weeks 1 day'::text AS interval) AS text)	@ 2147483647 days
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('306783378 weeks 2 days'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "306783378 weeks 2 days"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('9223372036854775807 us'::text AS interval) AS text)	@ 2562047788 hours 54.775807 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('9223372036854775808 us'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "9223372036854775808 us"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('-9223372036854775808 us'::text AS interval) AS text)	@ 2562047788 hours 54.775808 secs ago
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('9223372036854.775807 s'::text AS interval) AS text)	@ 2562047788 hours 54.775807 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('9223372036855 s'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "9223372036855 s"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('153722867280 minutes'::text AS interval) AS text)	@ 2562047788 hours
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('153722867281 minutes'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "153722867281 minutes"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('2562047788 hours'::text AS interval) AS text)	@ 2562047788 hours
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('2562047789 hours'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2562047789 hours"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('0.0000005 s'::text AS interval) AS text)	@ 0
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('0.0000015 s'::text AS interval) AS text)	@ 0.000001 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('0.4999999 us'::text AS interval) AS text)	@ 0
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1e3 s'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1e3 s"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1e s'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1e s"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1.2.3'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1.2.3"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 day 1:2:3:4'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day 1:2:3:4"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('- 1 day'::text AS interval) AS text)	@ 1 day ago
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('+1 day'::text AS interval) AS text)	@ 1 day
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('--1 day'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "--1 day"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1day2hours'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1day2hours"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1day 2h3m4s'::text AS interval) AS text)	@ 1 day 2 hours 3 mins 4 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 DAY'::text AS interval) AS text)	@ 1 day
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 Day 2 HOURS'::text AS interval) AS text)	@ 1 day 2 hours
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1.0000001 days'::text AS interval) AS text)	@ 1 day 0.00864 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('0.999999999 days'::text AS interval) AS text)	@ 23 hours 59 mins 59.999914 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('-0.5 years'::text AS interval) AS text)	@ 6 mons ago
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('9e18 days'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "9e18 days"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 fortnight'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 fortnight"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('99999999999999999999 days'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "99999999999999999999 days"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 day, 2 hours'::text AS interval) AS text)	@ 1 day 2 hours
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 year 13 months 32 days 25 hours 61 min 61 sec'::text AS interval) AS text)	@ 2 years 1 mon 32 days 26 hours 2 mins 1 sec
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('4 millenniums 5 centuries 4 decades 1 year 4 months 4 days 17 minutes 31 seconds'::text AS interval) AS text)	@ 4541 years 4 mons 4 days 17 mins 31 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('-1 year 2 months'::text AS interval) AS text)	@ 10 mons ago
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 year -2 months'::text AS interval) AS text)	@ 10 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('-1 day 2:03:04'::text AS interval) AS text)	@ 1 day -2 hours -3 mins -4 secs ago
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('-1 mons 1 days'::text AS interval) AS text)	@ 1 mon -1 days ago
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 mons -1 days'::text AS interval) AS text)	@ 1 mon -1 days
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('-1 days +2:00'::text AS interval) AS text)	@ 1 day -2 hours ago
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1-2 -3'::text AS interval) AS text)	@ 1 year 2 mons -3 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1-2 -3 +4:05'::text AS interval) AS text)	@ 1 year 2 mons -3 days 4 hours 5 mins
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('+1-2'::text AS interval) AS text)	@ 1 year 2 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('-0-0'::text AS interval) AS text)	@ 0
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('-0:00:01'::text AS interval) AS text)	@ 1 sec ago
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('+0:00:01'::text AS interval) AS text)	@ 1 sec
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('00:00:00.5'::text AS interval) AS text)	@ 0.5 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('23:59:59.9999999'::text AS interval) AS text)	@ 24 hours
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 second ago ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 second ago ago"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('timezone'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "timezone"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 tz'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 tz"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 today'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 today"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 z'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 z"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('day 1'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "day 1"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('5 5'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "5 5"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('12:00 1 day'::text AS interval) AS text)	@ 1 day 12 hours
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 day 12'::text AS interval) AS text)	@ 1 day 12 secs
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('3 4 5'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "3 4 5"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('a'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "a"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 2-3'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2-3"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('é'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "é"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1é'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1é"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; SELECT CAST(CAST('1 é'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 é"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('0'::text AS interval) AS text)	0
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1'::text AS interval) AS text)	0:00:01
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('-1'::text AS interval) AS text)	-0:00:01
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1.5'::text AS interval) AS text)	0:00:01.5
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 day'::text AS interval) AS text)	1 0:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 days ago'::text AS interval) AS text)	-1 0:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('@ 1 minute'::text AS interval) AS text)	0:01:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('@ 5 hour'::text AS interval) AS text)	5:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('@ 10 day'::text AS interval) AS text)	10 0:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('@ 34 year'::text AS interval) AS text)	34-0
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('@ 3 months'::text AS interval) AS text)	0-3
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('@ 14 seconds ago'::text AS interval) AS text)	-0:00:14
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 day 2 hours 3 minutes 4 seconds'::text AS interval) AS text)	1 2:03:04
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('6 years'::text AS interval) AS text)	6-0
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('5 months'::text AS interval) AS text)	0-5
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('5 months 12 hours'::text AS interval) AS text)	+0-5 +0 +12:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('badly formatted interval'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "badly formatted interval"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('@ 30 eons ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "@ 30 eons ago"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST(''::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: ""
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST(' '::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: " "
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 2:03'::text AS interval) AS text)	1 2:03:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 2:03:04'::text AS interval) AS text)	1 2:03:04
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('-1 2:03:04'::text AS interval) AS text)	-1 2:03:04
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('+1 -2:03:04'::text AS interval) AS text)	+0-0 +1 -2:03:04
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1-2'::text AS interval) AS text)	1-2
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('-1-2'::text AS interval) AS text)	-1-2
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1-2 3 4:05:06'::text AS interval) AS text)	+1-2 +3 +4:05:06
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('-1-2 +3 -4:05:06'::text AS interval) AS text)	-1-2 +3 -4:05:06
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1-13'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "1-13"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1:02'::text AS interval) AS text)	1:02:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('01:02:03.456789'::text AS interval) AS text)	1:02:03.456789
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('-01:02:03.456789'::text AS interval) AS text)	-1:02:03.456789
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1:60'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "1:60"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1:59:60'::text AS interval) AS text)	2:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('25:00:00'::text AS interval) AS text)	25:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('2562047788:00:54.775807'::text AS interval) AS text)	2562047788:00:54.775807
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('-2562047788:00:54.775808'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "-2562047788:00:54.775808"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('2562047788:00:54.775808'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2562047788:00:54.775808"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval) AS text)	+1-2 +3 +4:05:06
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('P1.5Y'::text AS interval) AS text)	1-6
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('P0.5M'::text AS interval) AS text)	15 0:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('P2W'::text AS interval) AS text)	14 0:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('PT0.1S'::text AS interval) AS text)	0:00:00.1
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('P-1Y2M'::text AS interval) AS text)	-0-10
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('-P1Y'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "-P1Y"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('P1Y2M3W'::text AS interval) AS text)	+1-2 +21 +0:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('P0001-02-03T04:05:06'::text AS interval) AS text)	+1-2 +3 +4:05:06
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('P00010203T040506'::text AS interval) AS text)	+1-2 +3 +4:05:06
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('P1Y2'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P1Y2"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('PT'::text AS interval) AS text)	0
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('P'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('P1'::text AS interval) AS text)	1-0
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('PT1'::text AS interval) AS text)	1:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('P1Y2M3DT4H5M6.7S'::text AS interval) AS text)	+1-2 +3 +4:05:06.7
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('P-1Y-2M+3DT-4H-5M-6.7S'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P-1Y-2M+3DT-4H-5M-6.7S"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('P1YT'::text AS interval) AS text)	1-0
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('PT1.5H'::text AS interval) AS text)	1:30:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('PT-1.5M'::text AS interval) AS text)	-0:01:30
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('PT36H'::text AS interval) AS text)	36:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('P0.123456789Y'::text AS interval) AS text)	0-1
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1.5 years'::text AS interval) AS text)	1-6
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1.5 months'::text AS interval) AS text)	+0-1 +15 +0:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1.5 weeks'::text AS interval) AS text)	10 12:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1.5 days'::text AS interval) AS text)	1 12:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1.5 hours'::text AS interval) AS text)	1:30:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1.5 minutes'::text AS interval) AS text)	0:01:30
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1.5 seconds'::text AS interval) AS text)	0:00:01.5
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1.5 milliseconds'::text AS interval) AS text)	0:00:00.0015
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1.5 microseconds'::text AS interval) AS text)	0:00:00.000001
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('-1.5 months -1.5 days'::text AS interval) AS text)	-0-1 -16 -12:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('0.1 decade'::text AS interval) AS text)	1-0
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1.05 centuries'::text AS interval) AS text)	105-0
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 millennium'::text AS interval) AS text)	1000-0
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 mil'::text AS interval) AS text)	1000-0
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 c'::text AS interval) AS text)	100-0
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 dec'::text AS interval) AS text)	10-0
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 y'::text AS interval) AS text)	1-0
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 mon'::text AS interval) AS text)	0-1
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 w'::text AS interval) AS text)	7 0:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 d'::text AS interval) AS text)	1 0:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 h'::text AS interval) AS text)	1:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 m'::text AS interval) AS text)	0:01:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 s'::text AS interval) AS text)	0:00:01
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 ms'::text AS interval) AS text)	0:00:00.001
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 us'::text AS interval) AS text)	0:00:00.000001
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 usec'::text AS interval) AS text)	0:00:00.000001
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 msecs'::text AS interval) AS text)	0:00:00.001
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 qtr'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 qtr"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 quarter'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 quarter"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('infinity'::text AS interval) AS text)	infinity
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('-infinity'::text AS interval) AS text)	-infinity
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('+infinity'::text AS interval) AS text)	infinity
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('inf'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "inf"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('infinity ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity ago"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('infinity years'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity years"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('infinity infinity'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity infinity"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('infinity 1 day'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity 1 day"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 day infinity'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day infinity"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 year 2 years'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 year 2 years"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 day 1 day'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day 1 day"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 month 1 hour ago'::text AS interval) AS text)	-0-1 +0 -1:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 day ago 2 hours'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day ago 2 hours"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "ago"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 ago"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 day -5 hours'::text AS interval) AS text)	+0-0 +1 -5:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 day - 5 hours'::text AS interval) AS text)	+0-0 +1 -5:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('2147483647 months'::text AS interval) AS text)	178956970-7
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('2147483648 months'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2147483648 months"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('-2147483648 months'::text AS interval) AS text)	-178956970-8
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('-2147483649 months'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "-2147483649 months"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('178956970 years 7 months'::text AS interval) AS text)	178956970-7
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('178956970 years 8 months'::text AS interval) AS text)	ERROR 22008 interval out of range
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('2147483647 days'::text AS interval) AS text)	2147483647 0:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('2147483648 days'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2147483648 days"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('-2147483648 days'::text AS interval) AS text)	-2147483648 0:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('2147483647 days 24 hours'::text AS interval) AS text)	2147483647 24:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('306783378 weeks 1 day'::text AS interval) AS text)	2147483647 0:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('306783378 weeks 2 days'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "306783378 weeks 2 days"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('9223372036854775807 us'::text AS interval) AS text)	2562047788:00:54.775807
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('9223372036854775808 us'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "9223372036854775808 us"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('-9223372036854775808 us'::text AS interval) AS text)	-2562047788:00:54.775808
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('9223372036854.775807 s'::text AS interval) AS text)	2562047788:00:54.775807
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('9223372036855 s'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "9223372036855 s"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('153722867280 minutes'::text AS interval) AS text)	2562047788:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('153722867281 minutes'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "153722867281 minutes"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('2562047788 hours'::text AS interval) AS text)	2562047788:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('2562047789 hours'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2562047789 hours"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('0.0000005 s'::text AS interval) AS text)	0
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('0.0000015 s'::text AS interval) AS text)	0:00:00.000001
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('0.4999999 us'::text AS interval) AS text)	0
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1e3 s'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1e3 s"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1e s'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1e s"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1.2.3'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1.2.3"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 day 1:2:3:4'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day 1:2:3:4"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('- 1 day'::text AS interval) AS text)	-1 0:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('+1 day'::text AS interval) AS text)	1 0:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('--1 day'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "--1 day"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1day2hours'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1day2hours"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1day 2h3m4s'::text AS interval) AS text)	1 2:03:04
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 DAY'::text AS interval) AS text)	1 0:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 Day 2 HOURS'::text AS interval) AS text)	1 2:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1.0000001 days'::text AS interval) AS text)	1 0:00:00.00864
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('0.999999999 days'::text AS interval) AS text)	23:59:59.999914
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('-0.5 years'::text AS interval) AS text)	-0-6
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('9e18 days'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "9e18 days"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 fortnight'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 fortnight"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('99999999999999999999 days'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "99999999999999999999 days"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 day, 2 hours'::text AS interval) AS text)	1 2:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 year 13 months 32 days 25 hours 61 min 61 sec'::text AS interval) AS text)	+2-1 +32 +26:02:01
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('4 millenniums 5 centuries 4 decades 1 year 4 months 4 days 17 minutes 31 seconds'::text AS interval) AS text)	+4541-4 +4 +0:17:31
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('-1 year 2 months'::text AS interval) AS text)	-1-2
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 year -2 months'::text AS interval) AS text)	0-10
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('-1 day 2:03:04'::text AS interval) AS text)	-1 2:03:04
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('-1 mons 1 days'::text AS interval) AS text)	-0-1 -1 +0:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 mons -1 days'::text AS interval) AS text)	+0-1 -1 +0:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('-1 days +2:00'::text AS interval) AS text)	+0-0 -1 +2:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1-2 -3'::text AS interval) AS text)	+1-2 +0 -0:00:03
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1-2 -3 +4:05'::text AS interval) AS text)	+1-2 -3 +4:05:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('+1-2'::text AS interval) AS text)	1-2
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('-0-0'::text AS interval) AS text)	0
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('-0:00:01'::text AS interval) AS text)	-0:00:01
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('+0:00:01'::text AS interval) AS text)	0:00:01
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('00:00:00.5'::text AS interval) AS text)	0:00:00.5
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('23:59:59.9999999'::text AS interval) AS text)	24:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 second ago ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 second ago ago"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('timezone'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "timezone"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 tz'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 tz"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 today'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 today"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 z'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 z"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('day 1'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "day 1"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('5 5'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "5 5"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('12:00 1 day'::text AS interval) AS text)	1 12:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 day 12'::text AS interval) AS text)	1 0:00:12
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('3 4 5'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "3 4 5"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('a'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "a"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 2-3'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2-3"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('é'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "é"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1é'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1é"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; SELECT CAST(CAST('1 é'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 é"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('0'::text AS interval) AS text)	PT0S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1'::text AS interval) AS text)	PT1S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('-1'::text AS interval) AS text)	PT-1S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1.5'::text AS interval) AS text)	PT1.5S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 day'::text AS interval) AS text)	P1D
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 days ago'::text AS interval) AS text)	P-1D
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('@ 1 minute'::text AS interval) AS text)	PT1M
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('@ 5 hour'::text AS interval) AS text)	PT5H
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('@ 10 day'::text AS interval) AS text)	P10D
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('@ 34 year'::text AS interval) AS text)	P34Y
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('@ 3 months'::text AS interval) AS text)	P3M
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('@ 14 seconds ago'::text AS interval) AS text)	PT-14S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 day 2 hours 3 minutes 4 seconds'::text AS interval) AS text)	P1DT2H3M4S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('6 years'::text AS interval) AS text)	P6Y
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('5 months'::text AS interval) AS text)	P5M
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('5 months 12 hours'::text AS interval) AS text)	P5MT12H
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('badly formatted interval'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "badly formatted interval"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('@ 30 eons ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "@ 30 eons ago"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST(''::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: ""
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST(' '::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: " "
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 2:03'::text AS interval) AS text)	P1DT2H3M
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 2:03:04'::text AS interval) AS text)	P1DT2H3M4S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('-1 2:03:04'::text AS interval) AS text)	P-1DT2H3M4S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('+1 -2:03:04'::text AS interval) AS text)	P1DT-2H-3M-4S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1-2'::text AS interval) AS text)	P1Y2M
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('-1-2'::text AS interval) AS text)	P-1Y-2M
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1-2 3 4:05:06'::text AS interval) AS text)	P1Y2M3DT4H5M6S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('-1-2 +3 -4:05:06'::text AS interval) AS text)	P-1Y-2M3DT-4H-5M-6S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1-13'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "1-13"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1:02'::text AS interval) AS text)	PT1H2M
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('01:02:03.456789'::text AS interval) AS text)	PT1H2M3.456789S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('-01:02:03.456789'::text AS interval) AS text)	PT-1H-2M-3.456789S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1:60'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "1:60"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1:59:60'::text AS interval) AS text)	PT2H
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('25:00:00'::text AS interval) AS text)	PT25H
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('2562047788:00:54.775807'::text AS interval) AS text)	PT2562047788H54.775807S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('-2562047788:00:54.775808'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "-2562047788:00:54.775808"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('2562047788:00:54.775808'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2562047788:00:54.775808"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval) AS text)	P1Y2M3DT4H5M6S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('P1.5Y'::text AS interval) AS text)	P1Y6M
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('P0.5M'::text AS interval) AS text)	P15D
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('P2W'::text AS interval) AS text)	P14D
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('PT0.1S'::text AS interval) AS text)	PT0.1S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('P-1Y2M'::text AS interval) AS text)	P-10M
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('-P1Y'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "-P1Y"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('P1Y2M3W'::text AS interval) AS text)	P1Y2M21D
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('P0001-02-03T04:05:06'::text AS interval) AS text)	P1Y2M3DT4H5M6S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('P00010203T040506'::text AS interval) AS text)	P1Y2M3DT4H5M6S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('P1Y2'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P1Y2"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('PT'::text AS interval) AS text)	PT0S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('P'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('P1'::text AS interval) AS text)	P1Y
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('PT1'::text AS interval) AS text)	PT1H
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('P1Y2M3DT4H5M6.7S'::text AS interval) AS text)	P1Y2M3DT4H5M6.7S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('P-1Y-2M+3DT-4H-5M-6.7S'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P-1Y-2M+3DT-4H-5M-6.7S"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('P1YT'::text AS interval) AS text)	P1Y
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('PT1.5H'::text AS interval) AS text)	PT1H30M
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('PT-1.5M'::text AS interval) AS text)	PT-1M-30S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('PT36H'::text AS interval) AS text)	PT36H
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('P0.123456789Y'::text AS interval) AS text)	P1M
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1.5 years'::text AS interval) AS text)	P1Y6M
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1.5 months'::text AS interval) AS text)	P1M15D
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1.5 weeks'::text AS interval) AS text)	P10DT12H
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1.5 days'::text AS interval) AS text)	P1DT12H
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1.5 hours'::text AS interval) AS text)	PT1H30M
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1.5 minutes'::text AS interval) AS text)	PT1M30S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1.5 seconds'::text AS interval) AS text)	PT1.5S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1.5 milliseconds'::text AS interval) AS text)	PT0.0015S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1.5 microseconds'::text AS interval) AS text)	PT0.000001S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('-1.5 months -1.5 days'::text AS interval) AS text)	P-1M-16DT-12H
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('0.1 decade'::text AS interval) AS text)	P1Y
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1.05 centuries'::text AS interval) AS text)	P105Y
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 millennium'::text AS interval) AS text)	P1000Y
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 mil'::text AS interval) AS text)	P1000Y
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 c'::text AS interval) AS text)	P100Y
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 dec'::text AS interval) AS text)	P10Y
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 y'::text AS interval) AS text)	P1Y
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 mon'::text AS interval) AS text)	P1M
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 w'::text AS interval) AS text)	P7D
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 d'::text AS interval) AS text)	P1D
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 h'::text AS interval) AS text)	PT1H
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 m'::text AS interval) AS text)	PT1M
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 s'::text AS interval) AS text)	PT1S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 ms'::text AS interval) AS text)	PT0.001S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 us'::text AS interval) AS text)	PT0.000001S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 usec'::text AS interval) AS text)	PT0.000001S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 msecs'::text AS interval) AS text)	PT0.001S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 qtr'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 qtr"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 quarter'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 quarter"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('infinity'::text AS interval) AS text)	infinity
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('-infinity'::text AS interval) AS text)	-infinity
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('+infinity'::text AS interval) AS text)	infinity
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('inf'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "inf"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('infinity ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity ago"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('infinity years'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity years"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('infinity infinity'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity infinity"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('infinity 1 day'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity 1 day"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 day infinity'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day infinity"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 year 2 years'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 year 2 years"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 day 1 day'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day 1 day"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 month 1 hour ago'::text AS interval) AS text)	P-1MT-1H
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 day ago 2 hours'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day ago 2 hours"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "ago"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 ago"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 day -5 hours'::text AS interval) AS text)	P1DT-5H
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 day - 5 hours'::text AS interval) AS text)	P1DT-5H
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('2147483647 months'::text AS interval) AS text)	P178956970Y7M
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('2147483648 months'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2147483648 months"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('-2147483648 months'::text AS interval) AS text)	P-178956970Y-8M
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('-2147483649 months'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "-2147483649 months"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('178956970 years 7 months'::text AS interval) AS text)	P178956970Y7M
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('178956970 years 8 months'::text AS interval) AS text)	ERROR 22008 interval out of range
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('2147483647 days'::text AS interval) AS text)	P2147483647D
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('2147483648 days'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2147483648 days"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('-2147483648 days'::text AS interval) AS text)	P-2147483648D
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('2147483647 days 24 hours'::text AS interval) AS text)	P2147483647DT24H
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('306783378 weeks 1 day'::text AS interval) AS text)	P2147483647D
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('306783378 weeks 2 days'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "306783378 weeks 2 days"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('9223372036854775807 us'::text AS interval) AS text)	PT2562047788H54.775807S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('9223372036854775808 us'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "9223372036854775808 us"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('-9223372036854775808 us'::text AS interval) AS text)	PT-2562047788H-54.775808S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('9223372036854.775807 s'::text AS interval) AS text)	PT2562047788H54.775807S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('9223372036855 s'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "9223372036855 s"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('153722867280 minutes'::text AS interval) AS text)	PT2562047788H
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('153722867281 minutes'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "153722867281 minutes"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('2562047788 hours'::text AS interval) AS text)	PT2562047788H
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('2562047789 hours'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2562047789 hours"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('0.0000005 s'::text AS interval) AS text)	PT0S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('0.0000015 s'::text AS interval) AS text)	PT0.000001S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('0.4999999 us'::text AS interval) AS text)	PT0S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1e3 s'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1e3 s"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1e s'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1e s"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1.2.3'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1.2.3"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 day 1:2:3:4'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day 1:2:3:4"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('- 1 day'::text AS interval) AS text)	P-1D
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('+1 day'::text AS interval) AS text)	P1D
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('--1 day'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "--1 day"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1day2hours'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1day2hours"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1day 2h3m4s'::text AS interval) AS text)	P1DT2H3M4S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 DAY'::text AS interval) AS text)	P1D
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 Day 2 HOURS'::text AS interval) AS text)	P1DT2H
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1.0000001 days'::text AS interval) AS text)	P1DT0.00864S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('0.999999999 days'::text AS interval) AS text)	PT23H59M59.999914S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('-0.5 years'::text AS interval) AS text)	P-6M
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('9e18 days'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "9e18 days"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 fortnight'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 fortnight"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('99999999999999999999 days'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "99999999999999999999 days"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 day, 2 hours'::text AS interval) AS text)	P1DT2H
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 year 13 months 32 days 25 hours 61 min 61 sec'::text AS interval) AS text)	P2Y1M32DT26H2M1S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('4 millenniums 5 centuries 4 decades 1 year 4 months 4 days 17 minutes 31 seconds'::text AS interval) AS text)	P4541Y4M4DT17M31S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('-1 year 2 months'::text AS interval) AS text)	P-10M
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 year -2 months'::text AS interval) AS text)	P10M
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('-1 day 2:03:04'::text AS interval) AS text)	P-1DT2H3M4S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('-1 mons 1 days'::text AS interval) AS text)	P-1M1D
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 mons -1 days'::text AS interval) AS text)	P1M-1D
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('-1 days +2:00'::text AS interval) AS text)	P-1DT2H
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1-2 -3'::text AS interval) AS text)	P1Y2MT-3S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1-2 -3 +4:05'::text AS interval) AS text)	P1Y2M-3DT4H5M
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('+1-2'::text AS interval) AS text)	P1Y2M
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('-0-0'::text AS interval) AS text)	PT0S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('-0:00:01'::text AS interval) AS text)	PT-1S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('+0:00:01'::text AS interval) AS text)	PT1S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('00:00:00.5'::text AS interval) AS text)	PT0.5S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('23:59:59.9999999'::text AS interval) AS text)	PT24H
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 second ago ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 second ago ago"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('timezone'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "timezone"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 tz'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 tz"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 today'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 today"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 z'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 z"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('day 1'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "day 1"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('5 5'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "5 5"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('12:00 1 day'::text AS interval) AS text)	P1DT12H
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 day 12'::text AS interval) AS text)	P1DT12S
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('3 4 5'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "3 4 5"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('a'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "a"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 2-3'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2-3"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('é'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "é"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1é'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1é"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; SELECT CAST(CAST('1 é'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 é"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1'::text AS interval year) AS text)	00:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2'::text AS interval year) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03'::text AS interval year) AS text)	00:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03:04.5678'::text AS interval year) AS text)	00:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval year) AS text)	-2 years
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1:2'::text AS interval year) AS text)	00:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval year) AS text)	1 year
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('infinity'::text AS interval year) AS text)	infinity
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('x'::text AS interval year) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1'::text AS interval month) AS text)	00:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2'::text AS interval month) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03'::text AS interval month) AS text)	00:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03:04.5678'::text AS interval month) AS text)	00:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval month) AS text)	-2 years -7 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1:2'::text AS interval month) AS text)	00:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval month) AS text)	1 year 2 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('infinity'::text AS interval month) AS text)	infinity
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('x'::text AS interval month) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1'::text AS interval year to month) AS text)	00:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2'::text AS interval year to month) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03'::text AS interval year to month) AS text)	00:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03:04.5678'::text AS interval year to month) AS text)	00:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval year to month) AS text)	-2 years -7 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1:2'::text AS interval year to month) AS text)	00:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval year to month) AS text)	1 year 2 mons
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('infinity'::text AS interval year to month) AS text)	infinity
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('x'::text AS interval year to month) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1'::text AS interval day) AS text)	00:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2'::text AS interval day) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03'::text AS interval day) AS text)	1 day
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03:04.5678'::text AS interval day) AS text)	1 day
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval day) AS text)	-2 years -7 mons +7 days
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1:2'::text AS interval day) AS text)	00:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval day) AS text)	1 year 2 mons 3 days
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('infinity'::text AS interval day) AS text)	infinity
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('x'::text AS interval day) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1'::text AS interval hour) AS text)	00:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2'::text AS interval hour) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03'::text AS interval hour) AS text)	1 day 02:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03:04.5678'::text AS interval hour) AS text)	1 day 02:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval hour) AS text)	-2 years -7 mons +7 days 08:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1:2'::text AS interval hour) AS text)	01:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval hour) AS text)	1 year 2 mons 3 days 04:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('infinity'::text AS interval hour) AS text)	infinity
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('x'::text AS interval hour) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1'::text AS interval minute) AS text)	00:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2'::text AS interval minute) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03'::text AS interval minute) AS text)	1 day 02:03:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03:04.5678'::text AS interval minute) AS text)	1 day 02:03:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval minute) AS text)	-2 years -7 mons +7 days 08:09:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1:2'::text AS interval minute) AS text)	01:02:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval minute) AS text)	1 year 2 mons 3 days 04:05:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('infinity'::text AS interval minute) AS text)	infinity
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('x'::text AS interval minute) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1'::text AS interval second) AS text)	00:00:01
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2'::text AS interval second) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03'::text AS interval second) AS text)	1 day 02:03:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03:04.5678'::text AS interval second) AS text)	1 day 02:03:04.5678
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval second) AS text)	-2 years -7 mons +7 days 08:09:10.987654
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1:2'::text AS interval second) AS text)	01:02:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval second) AS text)	1 year 2 mons 3 days 04:05:06
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('infinity'::text AS interval second) AS text)	infinity
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('x'::text AS interval second) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1'::text AS interval day to hour) AS text)	00:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2'::text AS interval day to hour) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03'::text AS interval day to hour) AS text)	1 day 02:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03:04.5678'::text AS interval day to hour) AS text)	1 day 02:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval day to hour) AS text)	-2 years -7 mons +7 days 08:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1:2'::text AS interval day to hour) AS text)	01:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval day to hour) AS text)	1 year 2 mons 3 days 04:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('infinity'::text AS interval day to hour) AS text)	infinity
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('x'::text AS interval day to hour) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1'::text AS interval day to minute) AS text)	00:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2'::text AS interval day to minute) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03'::text AS interval day to minute) AS text)	1 day 02:03:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03:04.5678'::text AS interval day to minute) AS text)	1 day 02:03:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval day to minute) AS text)	-2 years -7 mons +7 days 08:09:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1:2'::text AS interval day to minute) AS text)	01:02:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval day to minute) AS text)	1 year 2 mons 3 days 04:05:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('infinity'::text AS interval day to minute) AS text)	infinity
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('x'::text AS interval day to minute) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1'::text AS interval day to second) AS text)	00:00:01
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2'::text AS interval day to second) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03'::text AS interval day to second) AS text)	1 day 02:03:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03:04.5678'::text AS interval day to second) AS text)	1 day 02:03:04.5678
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval day to second) AS text)	-2 years -7 mons +7 days 08:09:10.987654
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1:2'::text AS interval day to second) AS text)	01:02:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval day to second) AS text)	1 year 2 mons 3 days 04:05:06
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('infinity'::text AS interval day to second) AS text)	infinity
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('x'::text AS interval day to second) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1'::text AS interval hour to minute) AS text)	00:00:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2'::text AS interval hour to minute) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03'::text AS interval hour to minute) AS text)	1 day 02:03:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03:04.5678'::text AS interval hour to minute) AS text)	1 day 02:03:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval hour to minute) AS text)	-2 years -7 mons +7 days 08:09:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1:2'::text AS interval hour to minute) AS text)	01:02:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval hour to minute) AS text)	1 year 2 mons 3 days 04:05:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('infinity'::text AS interval hour to minute) AS text)	infinity
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('x'::text AS interval hour to minute) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1'::text AS interval hour to second) AS text)	00:00:01
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2'::text AS interval hour to second) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03'::text AS interval hour to second) AS text)	1 day 02:03:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03:04.5678'::text AS interval hour to second) AS text)	1 day 02:03:04.5678
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval hour to second) AS text)	-2 years -7 mons +7 days 08:09:10.987654
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1:2'::text AS interval hour to second) AS text)	01:02:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval hour to second) AS text)	1 year 2 mons 3 days 04:05:06
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('infinity'::text AS interval hour to second) AS text)	infinity
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('x'::text AS interval hour to second) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1'::text AS interval minute to second) AS text)	00:00:01
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2'::text AS interval minute to second) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03'::text AS interval minute to second) AS text)	1 day 02:03:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 2:03:04.5678'::text AS interval minute to second) AS text)	1 day 02:03:04.5678
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval minute to second) AS text)	-2 years -7 mons +7 days 08:09:10.987654
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1:2'::text AS interval minute to second) AS text)	01:02:00
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval minute to second) AS text)	1 year 2 mons 3 days 04:05:06
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('infinity'::text AS interval minute to second) AS text)	infinity
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('x'::text AS interval minute to second) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.23456789'::text AS interval(0)) AS text)	00:00:01
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.23456789'::text AS interval day to second(0)) AS text)	00:00:01
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST(CAST('1.23456789'::text AS interval) AS interval second(0)) AS text)	00:00:01
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-0.5'::text AS interval(0)) AS text)	-00:00:01
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-0.5'::text AS interval day to second(0)) AS text)	-00:00:01
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST(CAST('-0.5'::text AS interval) AS interval second(0)) AS text)	-00:00:01
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval(0)) AS text)	1 day 02:03:05
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval day to second(0)) AS text)	1 day 02:03:05
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST(CAST('1 day 2:03:04.9999995'::text AS interval) AS interval second(0)) AS text)	1 day 02:03:05
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.23456789'::text AS interval(1)) AS text)	00:00:01.2
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.23456789'::text AS interval day to second(1)) AS text)	00:00:01.2
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST(CAST('1.23456789'::text AS interval) AS interval second(1)) AS text)	00:00:01.2
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-0.5'::text AS interval(1)) AS text)	-00:00:00.5
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-0.5'::text AS interval day to second(1)) AS text)	-00:00:00.5
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST(CAST('-0.5'::text AS interval) AS interval second(1)) AS text)	-00:00:00.5
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval(1)) AS text)	1 day 02:03:05
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval day to second(1)) AS text)	1 day 02:03:05
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST(CAST('1 day 2:03:04.9999995'::text AS interval) AS interval second(1)) AS text)	1 day 02:03:05
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.23456789'::text AS interval(2)) AS text)	00:00:01.23
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.23456789'::text AS interval day to second(2)) AS text)	00:00:01.23
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST(CAST('1.23456789'::text AS interval) AS interval second(2)) AS text)	00:00:01.23
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-0.5'::text AS interval(2)) AS text)	-00:00:00.5
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-0.5'::text AS interval day to second(2)) AS text)	-00:00:00.5
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST(CAST('-0.5'::text AS interval) AS interval second(2)) AS text)	-00:00:00.5
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval(2)) AS text)	1 day 02:03:05
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval day to second(2)) AS text)	1 day 02:03:05
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST(CAST('1 day 2:03:04.9999995'::text AS interval) AS interval second(2)) AS text)	1 day 02:03:05
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.23456789'::text AS interval(3)) AS text)	00:00:01.235
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.23456789'::text AS interval day to second(3)) AS text)	00:00:01.235
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST(CAST('1.23456789'::text AS interval) AS interval second(3)) AS text)	00:00:01.235
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-0.5'::text AS interval(3)) AS text)	-00:00:00.5
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-0.5'::text AS interval day to second(3)) AS text)	-00:00:00.5
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST(CAST('-0.5'::text AS interval) AS interval second(3)) AS text)	-00:00:00.5
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval(3)) AS text)	1 day 02:03:05
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval day to second(3)) AS text)	1 day 02:03:05
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST(CAST('1 day 2:03:04.9999995'::text AS interval) AS interval second(3)) AS text)	1 day 02:03:05
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.23456789'::text AS interval(4)) AS text)	00:00:01.2346
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.23456789'::text AS interval day to second(4)) AS text)	00:00:01.2346
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST(CAST('1.23456789'::text AS interval) AS interval second(4)) AS text)	00:00:01.2346
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-0.5'::text AS interval(4)) AS text)	-00:00:00.5
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-0.5'::text AS interval day to second(4)) AS text)	-00:00:00.5
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST(CAST('-0.5'::text AS interval) AS interval second(4)) AS text)	-00:00:00.5
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval(4)) AS text)	1 day 02:03:05
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval day to second(4)) AS text)	1 day 02:03:05
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST(CAST('1 day 2:03:04.9999995'::text AS interval) AS interval second(4)) AS text)	1 day 02:03:05
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.23456789'::text AS interval(5)) AS text)	00:00:01.23457
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.23456789'::text AS interval day to second(5)) AS text)	00:00:01.23457
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST(CAST('1.23456789'::text AS interval) AS interval second(5)) AS text)	00:00:01.23457
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-0.5'::text AS interval(5)) AS text)	-00:00:00.5
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-0.5'::text AS interval day to second(5)) AS text)	-00:00:00.5
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST(CAST('-0.5'::text AS interval) AS interval second(5)) AS text)	-00:00:00.5
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval(5)) AS text)	1 day 02:03:05
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval day to second(5)) AS text)	1 day 02:03:05
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST(CAST('1 day 2:03:04.9999995'::text AS interval) AS interval second(5)) AS text)	1 day 02:03:05
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.23456789'::text AS interval(6)) AS text)	00:00:01.234568
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1.23456789'::text AS interval day to second(6)) AS text)	00:00:01.234568
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST(CAST('1.23456789'::text AS interval) AS interval second(6)) AS text)	00:00:01.234568
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-0.5'::text AS interval(6)) AS text)	-00:00:00.5
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('-0.5'::text AS interval day to second(6)) AS text)	-00:00:00.5
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST(CAST('-0.5'::text AS interval) AS interval second(6)) AS text)	-00:00:00.5
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval(6)) AS text)	1 day 02:03:05
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval day to second(6)) AS text)	1 day 02:03:05
+SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SELECT CAST(CAST(CAST('1 day 2:03:04.9999995'::text AS interval) AS interval second(6)) AS text)	1 day 02:03:05

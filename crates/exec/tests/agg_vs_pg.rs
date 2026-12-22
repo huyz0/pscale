@@ -52,17 +52,25 @@ fn table(seed: u64) -> Table {
             let mut keys: Vec<Expr> = keys;
             let mut aggs = random_aggs(&mut rng, &schema);
             aggs.extend(random_spreads(&mut rng, &schema));
+            // Postgres puts a small row in the room an earlier page has left,
+            // so a table of several pages is not read in the order written.
+            if n > 40 {
+                aggs.retain(|a: &AggExpr| a.func != AggFunc::AnyValue);
+            }
             if aggs.iter().any(|a| a.distinct) {
                 // Postgres sorts a group's input for `DISTINCT`, so equal
                 // float and numeric values arrive in another order: which
-                // of `-0` and `0` (or `1.0` and `1.00`) a key or `min`
+                // of `-0` and `0` (or `1 mon` and `30 days`) a key or `min`
                 // shows, and a float sum's rounding, follow that order.
                 // Both answers are right; these columns stay out.
                 let exact = |e: &Expr| {
                     e.ty(&schema).is_ok_and(|t| {
                         !matches!(
                             t.kind,
-                            TypeKind::Float4 | TypeKind::Float8 | TypeKind::Numeric
+                            TypeKind::Float4
+                                | TypeKind::Float8
+                                | TypeKind::Numeric
+                                | TypeKind::Interval
                         )
                     })
                 };
@@ -70,9 +78,9 @@ fn table(seed: u64) -> Table {
                 aggs.retain(|a: &AggExpr| a.arg.as_ref().is_none_or(exact));
                 // Nor is the sorted input's first value the table's.
                 aggs.retain(|a: &AggExpr| a.func != AggFunc::AnyValue);
-                if aggs.is_empty() {
-                    aggs.push(AggExpr::new(AggFunc::CountStar, None));
-                }
+            }
+            if aggs.is_empty() {
+                aggs.push(AggExpr::new(AggFunc::CountStar, None));
             }
             (keys, aggs)
         })
@@ -159,6 +167,8 @@ fn theirs(conn: &str, seeds: std::ops::Range<u64>) -> Vec<String> {
         let t = table(seed);
         let mut script = String::from(pg::RUNNER);
         script.push_str("SET extra_float_digits = 1;\n");
+        // A sort moves the rows of a group about, and `any_value` with them.
+        script.push_str("SET enable_sort = off;\n");
         script.push_str(&sql::table("t", &t.schema, &t.rows));
         for (i, (k, a)) in t.queries.iter().enumerate() {
             script.push_str(&format!(

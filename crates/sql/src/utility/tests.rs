@@ -176,7 +176,6 @@ fn what_is_not_supported_says_so() {
         "create table t (a serial)",
         "create table t (a int[])",
         "create table t (a json)",
-        "create table t (a interval)",
         "create table t (a text collate \"C\")",
         "create table t (a text storage external)",
         "create table t (a int check (a > 0))",

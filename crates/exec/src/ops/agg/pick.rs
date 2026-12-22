@@ -8,14 +8,16 @@ use crate::batch::{Column, Values};
 use crate::error::Result;
 use crate::expr::AggFunc;
 use crate::scalar::numeric;
-use crate::types::{Numeric, SqlType, TypeKind, bpchar_trim, float8_cmp};
+use crate::types::{Interval, Numeric, SqlType, TypeKind, bpchar_trim, float8_cmp};
 
 /// Values by physical kind.
 pub(super) enum Kept {
     Ints(Vec<i64>),
     Floats(Vec<f64>),
     Nums(Vec<Numeric>),
-    Uuids(Vec<u128>),
+    /// `uuid` and `timetz`.
+    Wides(Vec<u128>),
+    Intervals(Vec<Interval>),
     /// Each group's string, and the bytes all of them hold.
     Bytes(Vec<Vec<u8>>, usize),
 }
@@ -34,15 +36,16 @@ impl Pick {
         Some(Pick {
             func,
             vals: match kind {
-                T::Int2 | T::Int4 | T::Int8 | T::Date | T::Timestamp | T::Oid => {
-                    Kept::Ints(Vec::new())
-                }
+                T::Int2 | T::Int4 | T::Int8 | T::Date | T::Oid => Kept::Ints(Vec::new()),
+                T::Time | T::Timestamp | T::TimestampTz => Kept::Ints(Vec::new()),
+                T::Interval => Kept::Intervals(Vec::new()),
+                T::TimeTz => Kept::Wides(Vec::new()),
                 T::Bool if any => Kept::Ints(Vec::new()),
                 T::Float4 | T::Float8 => Kept::Floats(Vec::new()),
                 T::Numeric => Kept::Nums(Vec::new()),
                 T::Text | T::Varchar | T::Bpchar => Kept::Bytes(Vec::new(), 0),
                 T::Bytea if any => Kept::Bytes(Vec::new(), 0),
-                T::Uuid if any => Kept::Uuids(Vec::new()),
+                T::Uuid if any => Kept::Wides(Vec::new()),
                 _ => return None,
             },
             set: Vec::new(),
@@ -55,7 +58,8 @@ impl Pick {
             Kept::Ints(v) => v.resize(groups, 0),
             Kept::Floats(v) => v.resize(groups, 0.0),
             Kept::Nums(v) => v.resize(groups, Numeric::from_i64(0)),
-            Kept::Uuids(v) => v.resize(groups, 0),
+            Kept::Wides(v) => v.resize(groups, 0),
+            Kept::Intervals(v) => v.resize(groups, Interval::default()),
             Kept::Bytes(v, _) => v.resize_with(groups, Vec::new),
         }
     }
@@ -66,7 +70,8 @@ impl Pick {
                 Kept::Ints(v) => v.capacity() * 8,
                 Kept::Floats(v) => v.capacity() * 8,
                 Kept::Nums(v) => v.capacity() * size_of::<Numeric>(),
-                Kept::Uuids(v) => v.capacity() * 16,
+                Kept::Wides(v) => v.capacity() * 16,
+                Kept::Intervals(v) => v.capacity() * 16,
                 Kept::Bytes(v, heap) => v.capacity() * 24 + heap,
             }
     }
@@ -120,7 +125,12 @@ impl Pick {
             (Kept::Nums(o), Values::Numeric(v)) => {
                 pick!(o, |r| v[r], |a: &Numeric, b: &Numeric| numeric::cmp(*a, *b))
             }
-            (Kept::Uuids(o), Values::U128(v)) => pick!(o, |r| v[r], u128::cmp),
+            (Kept::Wides(o), Values::U128(v)) => pick!(o, |r| v[r], u128::cmp),
+            (Kept::Intervals(o), Values::Interval(v)) => {
+                pick!(o, |r| v[r], |a: &Interval, b: &Interval| a
+                    .span()
+                    .cmp(&b.span()))
+            }
             (Kept::Bytes(o, heap), Values::Bytes { .. }) => {
                 let padded = c.ty.kind == TypeKind::Bpchar;
                 fn key(b: &[u8], padded: bool) -> &[u8] {
@@ -159,7 +169,8 @@ impl Pick {
             }
             Kept::Floats(v) => Values::F64(v[from..to].to_vec()),
             Kept::Nums(v) => Values::Numeric(v[from..to].to_vec()),
-            Kept::Uuids(v) => Values::U128(v[from..to].to_vec()),
+            Kept::Wides(v) => Values::U128(v[from..to].to_vec()),
+            Kept::Intervals(v) => Values::Interval(v[from..to].to_vec()),
             Kept::Bytes(v, _) => {
                 let mut offsets = Vec::with_capacity(to - from + 1);
                 offsets.push(0);

@@ -1,0 +1,284 @@
+> 0 CREATE TABLE TIMETZ_TBL (f1 time(2) with time zone)
+done CREATE TABLE
+ready I
+> 1 INSERT INTO TIMETZ_TBL VALUES ('00:01 PDT')
+done INSERT 0 1
+ready I
+> 2 INSERT INTO TIMETZ_TBL VALUES ('01:00 PDT')
+done INSERT 0 1
+ready I
+> 3 INSERT INTO TIMETZ_TBL VALUES ('02:03 PDT')
+done INSERT 0 1
+ready I
+> 4 INSERT INTO TIMETZ_TBL VALUES ('07:07 PST')
+done INSERT 0 1
+ready I
+> 5 INSERT INTO TIMETZ_TBL VALUES ('08:08 EDT')
+done INSERT 0 1
+ready I
+> 6 INSERT INTO TIMETZ_TBL VALUES ('11:59 PDT')
+done INSERT 0 1
+ready I
+> 7 INSERT INTO TIMETZ_TBL VALUES ('12:00 PDT')
+done INSERT 0 1
+ready I
+> 8 INSERT INTO TIMETZ_TBL VALUES ('12:01 PDT')
+done INSERT 0 1
+ready I
+> 9 INSERT INTO TIMETZ_TBL VALUES ('23:59 PDT')
+done INSERT 0 1
+ready I
+> 10 INSERT INTO TIMETZ_TBL VALUES ('11:59:59.99 PM PDT')
+done INSERT 0 1
+ready I
+> 11 INSERT INTO TIMETZ_TBL VALUES ('2003-03-07 15:36:39 America/New_York')
+done INSERT 0 1
+ready I
+> 12 INSERT INTO TIMETZ_TBL VALUES ('2003-07-07 15:36:39 America/New_York')
+done INSERT 0 1
+ready I
+> 13 INSERT INTO TIMETZ_TBL VALUES ('15:36:39 America/New_York')
+error | S ERROR | C 22007 | M invalid input syntax for type time with time zone: "15:36:39 America/New_York" | P 32
+ready I
+> 14 INSERT INTO TIMETZ_TBL VALUES ('15:36:39 m2')
+error | S ERROR | C 22007 | M invalid input syntax for type time with time zone: "15:36:39 m2" | P 32
+ready I
+> 15 INSERT INTO TIMETZ_TBL VALUES ('15:36:39 MSK m2')
+error | S ERROR | C 22007 | M invalid input syntax for type time with time zone: "15:36:39 MSK m2" | P 32
+ready I
+> 16 SELECT f1 AS "Time TZ" FROM TIMETZ_TBL
+columns Time TZ:1266:12:2:0
+row 00:01:00-07
+row 01:00:00-07
+row 02:03:00-07
+row 07:07:00-08
+row 08:08:00-04
+row 11:59:00-07
+row 12:00:00-07
+row 12:01:00-07
+row 15:36:39-04
+row 15:36:39-05
+row 23:59:00-07
+row 23:59:59.99-07
+done SELECT 12
+ready I
+> 17 SELECT f1 AS "Three" FROM TIMETZ_TBL WHERE f1 < '05:06:07-07'
+columns Three:1266:12:2:0
+row 00:01:00-07
+row 01:00:00-07
+row 02:03:00-07
+done SELECT 3
+ready I
+> 18 SELECT f1 AS "Seven" FROM TIMETZ_TBL WHERE f1 > '05:06:07-07'
+columns Seven:1266:12:2:0
+row 07:07:00-08
+row 08:08:00-04
+row 11:59:00-07
+row 12:00:00-07
+row 12:01:00-07
+row 15:36:39-04
+row 15:36:39-05
+row 23:59:00-07
+row 23:59:59.99-07
+done SELECT 9
+ready I
+> 19 SELECT f1 AS "None" FROM TIMETZ_TBL WHERE f1 < '00:00-07'
+columns None:1266:12:2:0
+done SELECT 0
+ready I
+> 20 SELECT f1 AS "Ten" FROM TIMETZ_TBL WHERE f1 >= '00:00-07'
+columns Ten:1266:12:2:0
+row 00:01:00-07
+row 01:00:00-07
+row 02:03:00-07
+row 07:07:00-08
+row 08:08:00-04
+row 11:59:00-07
+row 12:00:00-07
+row 12:01:00-07
+row 15:36:39-04
+row 15:36:39-05
+row 23:59:00-07
+row 23:59:59.99-07
+done SELECT 12
+ready I
+> 21 SELECT '23:59:59.999999 PDT'::timetz
+columns timetz:1266:12:-1:0
+row 23:59:59.999999-07
+done SELECT 1
+ready I
+> 22 SELECT '23:59:59.9999999 PDT'::timetz
+columns timetz:1266:12:-1:0
+row 24:00:00-07
+done SELECT 1
+ready I
+> 23 SELECT '23:59:60 PDT'::timetz
+columns timetz:1266:12:-1:0
+row 24:00:00-07
+done SELECT 1
+ready I
+> 24 SELECT '24:00:00 PDT'::timetz
+columns timetz:1266:12:-1:0
+row 24:00:00-07
+done SELECT 1
+ready I
+> 25 SELECT '24:00:00.01 PDT'::timetz
+error | S ERROR | C 22008 | M date/time field value out of range: "24:00:00.01 PDT" | P 8
+ready I
+> 26 SELECT '23:59:60.01 PDT'::timetz
+error | S ERROR | C 22008 | M date/time field value out of range: "23:59:60.01 PDT" | P 8
+ready I
+> 27 SELECT '24:01:00 PDT'::timetz
+error | S ERROR | C 22008 | M date/time field value out of range: "24:01:00 PDT" | P 8
+ready I
+> 28 SELECT '25:00:00 PDT'::timetz
+error | S ERROR | C 22008 | M date/time field value out of range: "25:00:00 PDT" | P 8
+ready I
+> 29 SELECT pg_input_is_valid('12:00:00 PDT', 'timetz')
+columns pg_input_is_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 30 SELECT pg_input_is_valid('25:00:00 PDT', 'timetz')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 31 SELECT pg_input_is_valid('15:36:39 America/New_York', 'timetz')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 32 SELECT * FROM pg_input_error_info('25:00:00 PDT', 'timetz')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row date/time field value out of range: "25:00:00 PDT" | null | null | 22008
+done SELECT 1
+ready I
+> 33 SELECT * FROM pg_input_error_info('15:36:39 America/New_York', 'timetz')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row invalid input syntax for type time with time zone: "15:36:39 America/New_York" | null | null | 22007
+done SELECT 1
+ready I
+> 34 SELECT f1 + time with time zone '00:01' AS "Illegal" FROM TIMETZ_TBL
+error | S ERROR | C 42883 | M operator does not exist: time with time zone + time with time zone | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 11
+ready I
+> 35 SELECT EXTRACT(MICROSECOND FROM TIME WITH TIME ZONE '2020-05-26 13:30:25.575401-04')
+columns extract:1700:-1:-1:0
+row 25575401
+done SELECT 1
+ready I
+> 36 SELECT EXTRACT(MILLISECOND FROM TIME WITH TIME ZONE '2020-05-26 13:30:25.575401-04')
+columns extract:1700:-1:-1:0
+row 25575.401
+done SELECT 1
+ready I
+> 37 SELECT EXTRACT(SECOND      FROM TIME WITH TIME ZONE '2020-05-26 13:30:25.575401-04')
+columns extract:1700:-1:-1:0
+row 25.575401
+done SELECT 1
+ready I
+> 38 SELECT EXTRACT(MINUTE      FROM TIME WITH TIME ZONE '2020-05-26 13:30:25.575401-04')
+columns extract:1700:-1:-1:0
+row 30
+done SELECT 1
+ready I
+> 39 SELECT EXTRACT(HOUR        FROM TIME WITH TIME ZONE '2020-05-26 13:30:25.575401-04')
+columns extract:1700:-1:-1:0
+row 13
+done SELECT 1
+ready I
+> 40 SELECT EXTRACT(DAY         FROM TIME WITH TIME ZONE '2020-05-26 13:30:25.575401-04')
+error | S ERROR | C 0A000 | M unit "day" not supported for type time with time zone
+ready I
+> 41 SELECT EXTRACT(FORTNIGHT   FROM TIME WITH TIME ZONE '2020-05-26 13:30:25.575401-04')
+error | S ERROR | C 22023 | M unit "fortnight" not recognized for type time with time zone
+ready I
+> 42 SELECT EXTRACT(TIMEZONE    FROM TIME WITH TIME ZONE '2020-05-26 13:30:25.575401-04:30')
+columns extract:1700:-1:-1:0
+row -16200
+done SELECT 1
+ready I
+> 43 SELECT EXTRACT(TIMEZONE_HOUR   FROM TIME WITH TIME ZONE '2020-05-26 13:30:25.575401-04:30')
+columns extract:1700:-1:-1:0
+row -4
+done SELECT 1
+ready I
+> 44 SELECT EXTRACT(TIMEZONE_MINUTE FROM TIME WITH TIME ZONE '2020-05-26 13:30:25.575401-04:30')
+columns extract:1700:-1:-1:0
+row -30
+done SELECT 1
+ready I
+> 45 SELECT EXTRACT(EPOCH       FROM TIME WITH TIME ZONE '2020-05-26 13:30:25.575401-04')
+columns extract:1700:-1:-1:0
+row 63025.575401
+done SELECT 1
+ready I
+> 46 SELECT date_part('microsecond', TIME WITH TIME ZONE '2020-05-26 13:30:25.575401-04')
+columns date_part:701:8:-1:0
+row 25575401
+done SELECT 1
+ready I
+> 47 SELECT date_part('millisecond', TIME WITH TIME ZONE '2020-05-26 13:30:25.575401-04')
+columns date_part:701:8:-1:0
+row 25575.401
+done SELECT 1
+ready I
+> 48 SELECT date_part('second',      TIME WITH TIME ZONE '2020-05-26 13:30:25.575401-04')
+columns date_part:701:8:-1:0
+row 25.575401
+done SELECT 1
+ready I
+> 49 SELECT date_part('epoch',       TIME WITH TIME ZONE '2020-05-26 13:30:25.575401-04')
+columns date_part:701:8:-1:0
+row 63025.575401
+done SELECT 1
+ready I
+> 50 BEGIN
+done BEGIN
+ready T
+> 51 SET LOCAL TimeZone TO 'UTC'
+done SET
+ready T
+> 52 CREATE VIEW timetz_local_view AS
+done CREATE VIEW
+ready T
+> 53 SELECT pg_get_viewdef('timetz_local_view', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354206631204153206461742c0a2020202074696d657a6f6e6528663129204153206461745f66756e632c0a20202020286631204154204c4f43414c29204153206461745f61745f6c6f63616c2c0a202020202866312041542054494d45205a4f4e452063757272656e745f73657474696e67282754696d655a6f6e65273a3a746578742929204153206461745f61745f747a2c0a202020202866312041542054494d45205a4f4e45202730303a30303a3030273a3a696e74657276616c29204153206461745f61745f696e740a20202046524f4d2074696d65747a5f74626c0a20204f524445522042592066313b
+done SELECT 1
+ready T
+> 54 TABLE timetz_local_view
+columns dat:1266:12:2:0 dat_func:1266:12:-1:0 dat_at_local:1266:12:-1:0 dat_at_tz:1266:12:-1:0 dat_at_int:1266:12:-1:0
+row 00:01:00-07 | 07:01:00+00 | 07:01:00+00 | 07:01:00+00 | 07:01:00+00
+row 01:00:00-07 | 08:00:00+00 | 08:00:00+00 | 08:00:00+00 | 08:00:00+00
+row 02:03:00-07 | 09:03:00+00 | 09:03:00+00 | 09:03:00+00 | 09:03:00+00
+row 07:07:00-08 | 15:07:00+00 | 15:07:00+00 | 15:07:00+00 | 15:07:00+00
+row 08:08:00-04 | 12:08:00+00 | 12:08:00+00 | 12:08:00+00 | 12:08:00+00
+row 11:59:00-07 | 18:59:00+00 | 18:59:00+00 | 18:59:00+00 | 18:59:00+00
+row 12:00:00-07 | 19:00:00+00 | 19:00:00+00 | 19:00:00+00 | 19:00:00+00
+row 12:01:00-07 | 19:01:00+00 | 19:01:00+00 | 19:01:00+00 | 19:01:00+00
+row 15:36:39-04 | 19:36:39+00 | 19:36:39+00 | 19:36:39+00 | 19:36:39+00
+row 15:36:39-05 | 20:36:39+00 | 20:36:39+00 | 20:36:39+00 | 20:36:39+00
+row 23:59:00-07 | 06:59:00+00 | 06:59:00+00 | 06:59:00+00 | 06:59:00+00
+row 23:59:59.99-07 | 06:59:59.99+00 | 06:59:59.99+00 | 06:59:59.99+00 | 06:59:59.99+00
+done SELECT 12
+ready T
+> 55 SELECT f1 AS dat,
+columns dat:1266:12:2:0 dat_at_tz:1266:12:-1:0 dat_at_int:1266:12:-1:0
+row 00:01:00-07 | 21:01:00-10 | 21:01:00-10
+row 01:00:00-07 | 22:00:00-10 | 22:00:00-10
+row 02:03:00-07 | 23:03:00-10 | 23:03:00-10
+row 08:08:00-04 | 02:08:00-10 | 02:08:00-10
+row 07:07:00-08 | 05:07:00-10 | 05:07:00-10
+row 11:59:00-07 | 08:59:00-10 | 08:59:00-10
+row 12:00:00-07 | 09:00:00-10 | 09:00:00-10
+row 12:01:00-07 | 09:01:00-10 | 09:01:00-10
+row 15:36:39-04 | 09:36:39-10 | 09:36:39-10
+row 15:36:39-05 | 10:36:39-10 | 10:36:39-10
+row 23:59:00-07 | 20:59:00-10 | 20:59:00-10
+row 23:59:59.99-07 | 20:59:59.99-10 | 20:59:59.99-10
+done SELECT 12
+ready T
+> 56 ROLLBACK
+done ROLLBACK
+ready I

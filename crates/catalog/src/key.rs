@@ -7,7 +7,7 @@
 //!
 //! Values: integers, dates and timestamps big-endian with the sign bit flipped; `float8` with
 //! its sign bit flipped, or all bits if negative, `-0` as `0` and every NaN as the greatest, `float4`
-//! alike in four bytes; `oid` and `uuid` their big-endian bytes;
+//! alike in four bytes; `timetz` and `interval` the 16-byte numbers they compare by; `oid` and `uuid` their big-endian bytes;
 //! `numeric` a class byte, then a decimal exponent and base-100 digits up to a zero byte, so
 //! `1.0` and `1.00` are one key; strings their bytes up to a zero byte, which Postgres refuses
 //! inside one, `char(n)` without its padding; `bytea` its bytes, a zero inside written `0x00
@@ -17,7 +17,7 @@
 use std::ops::Bound;
 
 use pscale_exec::ops::KeyEnd;
-use pscale_exec::types::{Datum, Numeric, TypeKind};
+use pscale_exec::types::{Datum, Interval, Numeric, TimeTz, TypeKind};
 use pscale_exec::{ExecError, Result, SqlState};
 
 /// Bytes before a key's columns.
@@ -90,8 +90,12 @@ fn append(out: &mut Vec<u8>, value: &Datum) -> Result<()> {
         Datum::Bool(b) => out.push(u8::from(*b)),
         Datum::Int2(v) => out.extend_from_slice(&(*v ^ i16::MIN).to_be_bytes()),
         Datum::Int4(v) | Datum::Date(v) => out.extend_from_slice(&(*v ^ i32::MIN).to_be_bytes()),
-        Datum::Int8(v) | Datum::Timestamp(v) => {
+        Datum::Int8(v) | Datum::Time(v) | Datum::Timestamp(v) | Datum::TimestampTz(v) => {
             out.extend_from_slice(&(*v ^ i64::MIN).to_be_bytes());
+        }
+        Datum::TimeTz(v) => out.extend_from_slice(&v.key().to_be_bytes()),
+        Datum::Interval(v) => {
+            out.extend_from_slice(&(v.span() ^ i128::MIN).to_be_bytes());
         }
         Datum::Float8(v) => out.extend_from_slice(&float_bits(*v).to_be_bytes()),
         Datum::Numeric(v) => push_numeric(out, *v),
@@ -253,15 +257,26 @@ pub fn take(kind: TypeKind, bytes: &[u8]) -> Result<(Datum, &[u8])> {
             };
             (d, rest)
         }
-        TypeKind::Int8 | TypeKind::Timestamp => {
+        TypeKind::Int8 | TypeKind::Time | TypeKind::Timestamp | TypeKind::TimestampTz => {
             let (a, rest) = split(rest)?;
             let v = i64::from_be_bytes(a) ^ i64::MIN;
-            let d = if kind == TypeKind::Timestamp {
-                Datum::Timestamp(v)
-            } else {
-                Datum::Int8(v)
+            let d = match kind {
+                TypeKind::Time => Datum::Time(v),
+                TypeKind::Timestamp => Datum::Timestamp(v),
+                TypeKind::TimestampTz => Datum::TimestampTz(v),
+                _ => Datum::Int8(v),
             };
             (d, rest)
+        }
+        TypeKind::TimeTz => {
+            let (a, rest) = split(rest)?;
+            let v = TimeTz::from_key(u128::from_be_bytes(a));
+            (Datum::TimeTz(v), rest)
+        }
+        TypeKind::Interval => {
+            let (a, rest) = split(rest)?;
+            let v = Interval::of_span(i128::from_be_bytes(a) ^ i128::MIN);
+            (Datum::Interval(v), rest)
         }
         TypeKind::Oid => {
             let (a, rest) = split(rest)?;

@@ -2555,7 +2555,14 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
   `bytea`, `char(n)` and the rarer variable-length types share the bytes column, and the type
   picks the comparison. `char(n)` keeps its padding in the column and drops it to compare, hash and
   sort, as Postgres does.
-- **Time zones:** IANA data compiled in from one pinned release, the one the recorded Postgres uses.
+- **Time zones:** IANA data compiled in from one pinned release, the one the recorded Postgres uses:
+  `zones.bin`, 598 zones in TZif form, read when a session first names one. The lookups are Postgres's
+  (`localtime.c`), with a table of 194-day steps in place of its binary search. Zones spelled as POSIX
+  rules are kept for the life of the process, 4,096 at most, so a session cannot grow it without end.
+- **A `timetz` is a 128-bit integer** of its UTC time and zone, which orders as Postgres orders it. An
+  `interval` keeps its three parts, since equal intervals print differently, and compares by its span.
+- **A comparison across `date`, `timestamp` and `timestamptz` converts one side** by a function that
+  saturates where the cast would raise, as Postgres's cross-type operators do.
 - **`md5` is computed in `pscale-exec`,** `sha224` to `sha512` in `pscale-crypto`: MD5 is not an approved
   algorithm, so the FIPS module may refuse it, and here it is a function on values that no safety
   rests on. The refusal of `md5()` in a FIPS build (OQ-42 rule 6) comes with the first FIPS build of

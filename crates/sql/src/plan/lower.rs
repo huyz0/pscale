@@ -60,6 +60,9 @@ impl Lowerer<'_> {
                 ty: ty(*t)?,
             },
             Expr::Cast { arg, ty: t, kind } => {
+                if let Some(text) = interval_literal(e) {
+                    return read_interval(self.expr(text)?, *t);
+                }
                 let a = self.expr(arg)?;
                 match kind {
                     // A relabelling changes no value; only one that drops a typmod, as a merged
@@ -70,7 +73,7 @@ impl Lowerer<'_> {
                     _ => a.cast(ty(*t)?),
                 }
             }
-            Expr::Op { oid, args, ty: t } => self.op(*oid, args, *t)?,
+            Expr::Op { oid, args, .. } => self.op(*oid, args)?,
             Expr::Func { oid, args, ty: t } => self.func(*oid, args, *t)?,
             Expr::And(args) => X::And(self.list(args)?),
             Expr::Or(args) => X::Or(self.list(args)?),
@@ -124,15 +127,17 @@ impl Lowerer<'_> {
                 }
             }
             Expr::InList { arg, list, op, all } => {
-                let name = op_row(*op)?.name;
-                let negated = match (name, *all) {
+                let row = op_row(*op)?;
+                let negated = match (row.name, *all) {
                     ("=", false) => false,
                     ("<>", true) => true,
                     _ => return Err(SqlError::unsupported("this IN list in the executor")),
                 };
+                let common = common_kind(row.left, row.right)?;
+                let side = |e: &Expr| widen(self.expr(e)?, e.ty(), common);
                 X::InList {
-                    arg: Box::new(self.expr(arg)?),
-                    list: self.list(list)?,
+                    arg: Box::new(side(arg)?),
+                    list: list.iter().map(side).collect::<SqlResult<_>>()?,
                     negated,
                 }
             }
@@ -164,7 +169,7 @@ impl Lowerer<'_> {
         ))
     }
 
-    fn op(&self, oid: Oid, args: &[Expr], result: SqlType) -> SqlResult<X> {
+    fn op(&self, oid: Oid, args: &[Expr]) -> SqlResult<X> {
         let row = op_row(oid)?;
         if row.kind == b'l' {
             let [a] = args else {
@@ -198,11 +203,10 @@ impl Lowerer<'_> {
         if op.is_pattern() || op == BinaryOp::Concat {
             return self.string_op(op, row, args);
         }
-        let common = common_kind(row.left, row.right)?;
-        // Arithmetic yields its operands' kind: an operator whose result is another kind
-        // (date + integer, say) is not one the executor's operators express.
-        if op.is_arithmetic() && ty(result)?.kind != common {
-            return Err(unsupported_op(row.name, &[row.left, row.right]));
+        // Arithmetic of numbers yields their wider kind; other sums are functions.
+        let number = |t: Oid| ty(SqlType::new(t)).is_ok_and(|t| t.kind.is_numeric());
+        if op.is_arithmetic() && !(number(row.left) && number(row.right)) {
+            return self.operator_function(row, args);
         }
         let (l, r) = self.pair(oid, args)?;
         Ok(l.binary(op, r))
@@ -291,6 +295,37 @@ pub(crate) fn agg_func(name: &str, star: bool) -> SqlResult<AggFunc> {
         .ok_or_else(|| SqlError::unsupported(&format!("aggregate {name} in the executor")))
 }
 
+/// The string of `e`, if `e` is an interval literal of a type with fields or a precision.
+pub(crate) fn interval_literal(e: &Expr) -> Option<&Expr> {
+    match e {
+        Expr::Cast { arg, ty: t, .. } if t.oid == types::INTERVAL && t.typmod >= 0 => {
+            match &**arg {
+                Expr::Cast { arg, ty, .. }
+                    if (ty.oid, arg.ty().oid) == (types::INTERVAL, types::UNKNOWN) =>
+                {
+                    Some(arg)
+                }
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// `text` read as an interval literal of type `t`, whose fields say what a number without a unit
+/// counts.
+pub(crate) fn read_interval(text: X, t: SqlType) -> SqlResult<X> {
+    let typmod = X::Literal {
+        value: Datum::Int4(t.typmod),
+        ty: XType::of(TypeKind::Int4),
+    };
+    let read = X::Func {
+        func: Func::interval_literal(),
+        args: vec![text.cast(XType::TEXT), typmod],
+    };
+    Ok(read.cast(ty(t)?))
+}
+
 fn op_row(oid: Oid) -> SqlResult<&'static OpRow> {
     let pg = pg();
     pg.op_by_oid
@@ -340,10 +375,16 @@ fn common_kind(l: Oid, r: Oid) -> SqlResult<TypeKind> {
 
 /// `e`, of type `from`, cast to `kind` when it is another kind.
 fn widen(e: X, from: SqlType, kind: TypeKind) -> SqlResult<X> {
-    Ok(if ty(from)?.kind == kind {
-        e
-    } else {
-        e.cast(XType::of(kind))
+    let from = ty(from)?.kind;
+    if from == kind {
+        return Ok(e);
+    }
+    Ok(match Func::comparable(from, kind) {
+        Some(func) => X::Func {
+            func,
+            args: vec![e],
+        },
+        None => e.cast(XType::of(kind)),
     })
 }
 

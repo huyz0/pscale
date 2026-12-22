@@ -9,7 +9,7 @@ use super::Style;
 pub use super::cast::{assign_cast, cast, char_cut, length_excess, parse};
 use super::datetime;
 pub use super::like::like;
-use super::{bytes, numeric, text};
+use super::{bytes, numeric, text, time, timestamptz};
 use crate::error::{ExecError, Result, SqlState};
 use crate::expr::BinaryOp;
 use crate::types::{Datum, Numeric, TypeKind, bpchar_trim, float8_cmp};
@@ -151,7 +151,12 @@ pub fn cmp(a: &Datum, b: &Datum) -> Ordering {
         (Datum::Bool(x), Datum::Bool(y)) => x.cmp(y),
         (Datum::Int2(x), Datum::Int2(y)) => x.cmp(y),
         (Datum::Int4(x), Datum::Int4(y)) | (Datum::Date(x), Datum::Date(y)) => x.cmp(y),
-        (Datum::Int8(x), Datum::Int8(y)) | (Datum::Timestamp(x), Datum::Timestamp(y)) => x.cmp(y),
+        (Datum::Int8(x), Datum::Int8(y))
+        | (Datum::Time(x), Datum::Time(y))
+        | (Datum::Timestamp(x), Datum::Timestamp(y))
+        | (Datum::TimestampTz(x), Datum::TimestampTz(y)) => x.cmp(y),
+        (Datum::TimeTz(x), Datum::TimeTz(y)) => x.key().cmp(&y.key()),
+        (Datum::Interval(x), Datum::Interval(y)) => x.span().cmp(&y.span()),
         (Datum::Oid(x), Datum::Oid(y)) => x.cmp(y),
         (Datum::Float4(x), Datum::Float4(y)) => float8_cmp((*x).into(), (*y).into()),
         (Datum::Float8(x), Datum::Float8(y)) => float8_cmp(*x, *y),
@@ -269,7 +274,10 @@ pub fn output(d: &Datum, style: Style, out: &mut String) {
         Datum::Oid(x) => write!(out, "{x}").unwrap_or(()),
         Datum::Date(x) => datetime::format_date(*x, style.date, out),
         Datum::Timestamp(x) => datetime::format_timestamp(*x, style.date, out),
-        _ => write!(out, "{d:?}").unwrap_or(()),
+        Datum::TimestampTz(x) => timestamptz::format_timestamptz(*x, style, out),
+        Datum::Time(x) => time::format_time(*x, out),
+        Datum::TimeTz(x) => time::format_timetz(*x, out),
+        Datum::Interval(x) => super::format_interval(*x, style.interval, out),
     }
 }
 

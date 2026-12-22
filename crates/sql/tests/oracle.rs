@@ -13,7 +13,7 @@ use std::io::Write as _;
 /// The literal-conversion errors Postgres raises at parse analysis and pscale at execution
 /// start: invalid text representation, out of range, invalid datetime format, datetime field
 /// out of range, invalid time zone displacement.
-const DEFERRED: [&str; 5] = ["22P02", "22003", "22007", "22008", "22009"];
+const DEFERRED: [&str; 6] = ["22P02", "22003", "22007", "22008", "22009", "22015"];
 
 /// Whether Postgres's error is one pscale raises at execution start: a [`DEFERRED`] code, or
 /// a `22023` that input conversion raises: bytea's invalid hexadecimal input, or a timestamptz

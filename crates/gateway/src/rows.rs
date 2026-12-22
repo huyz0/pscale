@@ -4,8 +4,10 @@ use pscale_exec::batch::{Batch, Column, Values};
 use pscale_exec::scalar::bytes::{format_bytea, format_uuid};
 use pscale_exec::scalar::datetime::{format_date, format_timestamp};
 use pscale_exec::scalar::text::{format_float4, format_float8};
-use pscale_exec::scalar::{ByteaOutput, Style};
-use pscale_exec::types::{Numeric, TypeKind};
+use pscale_exec::scalar::time::{format_time, format_timetz};
+use pscale_exec::scalar::timestamptz::format_timestamptz;
+use pscale_exec::scalar::{ByteaOutput, Style, format_interval};
+use pscale_exec::types::{Numeric, TimeTz, TypeKind};
 use pscale_sql::OutputColumn;
 use pscale_sql::types;
 use pscale_wire::{Field, Format, Output};
@@ -109,13 +111,21 @@ impl Scratch {
                     format_timestamp(*t, style.date, out)
                 })
             }
+            Values::I64(v) if c.ty.kind == TypeKind::TimestampTz && shown => {
+                texts(v, (offsets, text), |t, out| {
+                    format_timestamptz(*t, style, out)
+                })
+            }
+            Values::I64(v) if c.ty.kind == TypeKind::Time && shown => {
+                texts(v, (offsets, text), |t, out| format_time(*t, out))
+            }
             Values::I64(v) if c.ty.kind == TypeKind::Oid => match shown {
                 true => W::Int64(v),
                 false => bytes(v, (offsets, data), |x, out| {
                     out.extend_from_slice(&(*x as u32).to_be_bytes());
                 }),
             },
-            // In binary a timestamp is its microseconds.
+            // In binary a time or timestamp is its microseconds.
             Values::I64(v) => W::Int64(v),
             Values::F32(v) => match shown {
                 true => texts(v, (offsets, text), |x, out| {
@@ -131,6 +141,26 @@ impl Scratch {
                 })
             }
             Values::F64(v) => W::Float64(v),
+            Values::Interval(v) => match shown {
+                true => texts(v, (offsets, text), |x, out| {
+                    format_interval(*x, style.interval, out);
+                }),
+                false => bytes(v, (offsets, data), |x, out| {
+                    out.extend_from_slice(&x.micros.to_be_bytes());
+                    out.extend_from_slice(&x.days.to_be_bytes());
+                    out.extend_from_slice(&x.months.to_be_bytes());
+                }),
+            },
+            Values::U128(v) if c.ty.kind == TypeKind::TimeTz => match shown {
+                true => texts(v, (offsets, text), |x, out| {
+                    format_timetz(TimeTz::from_key(*x), out);
+                }),
+                false => bytes(v, (offsets, data), |x, out| {
+                    let t = TimeTz::from_key(*x);
+                    out.extend_from_slice(&t.micros.to_be_bytes());
+                    out.extend_from_slice(&t.zone.to_be_bytes());
+                }),
+            },
             Values::U128(v) => match shown {
                 true => texts(v, (offsets, text), |x, out| {
                     format_uuid(x.to_be_bytes(), out);
@@ -274,8 +304,9 @@ fn type_size(oid: u32) -> i16 {
         types::BOOL => 1,
         types::INT2 => 2,
         types::INT4 | types::DATE | types::FLOAT4 | types::OID => 4,
-        types::INT8 | types::FLOAT8 | types::TIMESTAMP | types::TIMESTAMPTZ => 8,
-        types::UUID => 16,
+        types::INT8 | types::FLOAT8 | types::TIME | types::TIMESTAMP | types::TIMESTAMPTZ => 8,
+        types::TIMETZ => 12,
+        types::UUID | types::INTERVAL => 16,
         types::UNKNOWN => -2,
         _ => -1,
     }

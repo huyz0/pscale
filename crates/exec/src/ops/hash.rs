@@ -80,6 +80,10 @@ pub(super) fn hash_column(c: &Column, rows: &[u32], hashes: &mut [u64]) {
         Values::I64(v) => each!(|r: usize| v[r] as u64),
         Values::F32(v) => each!(|r: usize| float(v[r].into())),
         Values::U128(v) => each!(|r: usize| mix(v[r] as u64, (v[r] >> 64) as u64)),
+        Values::Interval(v) => each!(|r: usize| {
+            let span = v[r].span();
+            mix(span as u64, (span >> 64) as u64)
+        }),
         Values::F64(v) => each!(|r: usize| float(v[r])),
         Values::Numeric(v) => each!(|r: usize| num(v[r])),
         Values::Bytes { .. } => each!(|r: usize| bytes(c.key_bytes(r))),
@@ -105,6 +109,7 @@ pub(super) fn eq_at(a: &Column, i: usize, b: &Column, j: usize) -> bool {
         (Values::I32(x), Values::I32(y)) => x[i] == y[j],
         (Values::I64(x), Values::I64(y)) => x[i] == y[j],
         (Values::U128(x), Values::U128(y)) => x[i] == y[j],
+        (Values::Interval(x), Values::Interval(y)) => x[i].span() == y[j].span(),
         (Values::F32(x), Values::F32(y)) => x[i] == y[j] || (x[i].is_nan() && y[j].is_nan()),
         (Values::F64(x), Values::F64(y)) => x[i] == y[j] || (x[i].is_nan() && y[j].is_nan()),
         (Values::Numeric(x), Values::Numeric(y)) => {

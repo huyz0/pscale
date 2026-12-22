@@ -4,6 +4,7 @@ mod agg;
 mod agg_edges;
 mod batch;
 mod batches;
+mod clock;
 mod expr;
 mod join;
 mod join_gate;
@@ -26,7 +27,7 @@ use std::cmp::Ordering;
 /// `SELECT typname, oid, typlen FROM pg_type` on Postgres 17, for every kind.
 #[test]
 fn oids_and_lengths_match_pg_type() {
-    let pg: [(TypeKind, u32, i16); 20] = [
+    let pg: [(TypeKind, u32, i16); 21] = [
         (TypeKind::Bool, 16, 1),
         (TypeKind::Int2, 21, 2),
         (TypeKind::Int4, 23, 4),
@@ -40,6 +41,7 @@ fn oids_and_lengths_match_pg_type() {
         (TypeKind::Bytea, 17, -1),
         (TypeKind::Date, 1082, 4),
         (TypeKind::Time, 1083, 8),
+        (TypeKind::TimeTz, 1266, 12),
         (TypeKind::Timestamp, 1114, 8),
         (TypeKind::TimestampTz, 1184, 8),
         (TypeKind::Interval, 1186, 16),
@@ -124,6 +126,8 @@ fn sqlstates_are_postgres_codes() {
         (SqlState::UndefinedParameter, "42P02"),
         (SqlState::OutOfMemory, "53200"),
         (SqlState::DataCorrupted, "XX001"),
+        (SqlState::InternalError, "XX000"),
+        (SqlState::IntervalFieldOverflow, "22015"),
     ];
     for (state, code) in codes {
         assert_eq!(state.code(), code);
@@ -155,6 +159,7 @@ fn type_names_are_format_type_names() {
             "bytea",
             "date",
             "time without time zone",
+            "time with time zone",
             "timestamp without time zone",
             "timestamp with time zone",
             "interval",
@@ -168,7 +173,7 @@ fn type_names_are_format_type_names() {
         .into_iter()
         .filter(|k| k.is_executed())
         .collect();
-    assert_eq!(executed.len(), 15);
+    assert_eq!(executed.len(), 19);
     assert!(TypeKind::Int2.is_integer() && !TypeKind::Float8.is_integer());
     assert!(TypeKind::Numeric.is_numeric() && !TypeKind::Text.is_numeric());
     assert!(TypeKind::Bpchar.is_string() && !TypeKind::Bytea.is_string());
@@ -178,7 +183,7 @@ fn type_names_are_format_type_names() {
 /// Each value reports its kind, and fits the column types Postgres would store it in.
 #[test]
 fn datums_know_their_kind() {
-    use crate::types::{Datum, Interval};
+    use crate::types::{Datum, Interval, TimeTz};
     let all = [
         Datum::Bool(true),
         Datum::Int2(1),
@@ -198,6 +203,7 @@ fn datums_know_their_kind() {
             days: 2,
             micros: 3,
         }),
+        Datum::TimeTz(TimeTz { micros: 1, zone: 2 }),
         Datum::Uuid([0; 16]),
     ];
     for d in &all {

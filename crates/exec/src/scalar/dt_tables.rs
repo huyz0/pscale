@@ -1,9 +1,10 @@
 //! The keyword tables of Postgres's date/time input (`datetime.c`):
-//! `datetktbl`, the `Default` time zone abbreviation set
-//! (`src/timezone/tznames/Default`, `timezone_abbreviations`'s default) and
-//! the zone names `pg_tzset` finds (`src/timezone/data/tzdata.zi`).
+//! `datetktbl` and the `Default` set of time zone
+//! abbreviations (`timezone_abbreviations`'s default).
 
 use std::cmp::Ordering;
+
+use super::tz::Zone;
 
 /// `TOKMAXLEN`: tokens compare on their first ten bytes (`strncmp`).
 const TOKMAXLEN: usize = 10;
@@ -135,13 +136,12 @@ const DATETKTBL: &[(&str, Kind, i32)] = &[
     ("yesterday", Kind::Reserv, DTK_YESTERDAY),
 ];
 
-/// `Default`'s abbreviations, lowercase and sorted: `name tz|dtz|dyntz`.
-const ABBREVS: &str = include_str!("dt_abbrevs.txt");
-/// The zone names, lowercase and sorted, one a line.
-const ZONES: &str = include_str!("dt_zones.txt");
+/// `Default`'s abbreviations, lowercase and sorted: the name, `tz`, `dtz`
+/// or `dyntz`, and the seconds east of UTC or the zone that has it.
+const ABBREVS: &str = include_str!("tz/abbrevs.txt");
 
 /// `strncmp(key, token, TOKMAXLEN)`.
-fn cmp_token(key: &[u8], token: &[u8]) -> Ordering {
+pub(super) fn cmp_token(key: &[u8], token: &[u8]) -> Ordering {
     key[..key.len().min(TOKMAXLEN)].cmp(&token[..token.len().min(TOKMAXLEN)])
 }
 
@@ -179,204 +179,29 @@ fn search_lines(text: &str, ord: impl Fn(&str) -> Ordering) -> Option<&str> {
     None
 }
 
-/// `DecodeTimezoneAbbrev` over the `Default` set: `TZ`, `DTZ` or `DYNTZ`.
-/// Binary search, as Postgres's `datebsearch`.
-pub(super) fn abbrev(key: &[u8]) -> Option<Kind> {
+/// What a time zone abbreviation stands for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Abbrev {
+    /// `TZ`: standard time, so many seconds east of UTC.
+    Standard(i32),
+    /// `DTZ`: daylight time, likewise.
+    Daylight(i32),
+    /// `DYNTZ`: what this zone means by it at the time.
+    Dynamic(Zone),
+}
+
+/// `DecodeTimezoneAbbrev` over the `Default` set, by the binary search of
+/// Postgres's `datebsearch`. `key` is lowercase.
+pub(super) fn abbrev(key: &[u8]) -> Option<Abbrev> {
     let line = search_lines(ABBREVS, |l| {
         let name = l.split_once(' ').map_or(l, |(n, _)| n);
         cmp_token(name.as_bytes(), key)
     })?;
-    Some(match line.split_once(' ').map_or("", |(_, k)| k) {
-        "tz" => Kind::Tz,
-        "dtz" => Kind::Dtz,
-        _ => Kind::Dyntz,
+    let mut words = line.split(' ').skip(1);
+    let (kind, value) = (words.next()?, words.next()?);
+    Some(match kind {
+        "tz" => Abbrev::Standard(value.parse().ok()?),
+        "dtz" => Abbrev::Daylight(value.parse().ok()?),
+        _ => Abbrev::Dynamic(Zone::named(value.as_bytes())?),
     })
-}
-
-/// Whether `pg_tzset` accepts the name (case ignored): a zone it loads,
-/// or else a POSIX zone specification `tzparse` reads, such as `GMT+8`.
-pub(super) fn zone(key: &[u8]) -> bool {
-    let named = search_lines(ZONES, |z| {
-        z.bytes().cmp(key.iter().map(u8::to_ascii_lowercase))
-    })
-    .is_some();
-    named || (key.len() <= 255 && key.first() != Some(&b':') && posix_tz(key))
-}
-
-/// `getnum`: digits in `min..=max`, failing as soon as they pass `max`.
-fn getnum(s: &[u8], at: &mut usize, min: u32, max: u32) -> Option<u32> {
-    if !s.get(*at)?.is_ascii_digit() {
-        return None;
-    }
-    let mut n = 0u32;
-    while let Some(d) = s.get(*at).filter(|d| d.is_ascii_digit()) {
-        n = n * 10 + u32::from(d - b'0');
-        if n > max {
-            return None;
-        }
-        *at += 1;
-    }
-    (n >= min).then_some(n)
-}
-
-/// `getoffset`: `[+-]hh[:mm[:ss]]`, hours up to 167.
-fn getoffset(s: &[u8], at: &mut usize) -> Option<()> {
-    if matches!(s.get(*at), Some(b'-' | b'+')) {
-        *at += 1;
-    }
-    getnum(s, at, 0, 167)?;
-    if s.get(*at) == Some(&b':') {
-        *at += 1;
-        getnum(s, at, 0, 59)?;
-        if s.get(*at) == Some(&b':') {
-            *at += 1;
-            getnum(s, at, 0, 60)?;
-        }
-    }
-    Some(())
-}
-
-/// `getzname` or `getqzname`: an abbreviation's length.
-fn getname(s: &[u8], at: &mut usize) -> Option<usize> {
-    if s.get(*at) == Some(&b'<') {
-        *at += 1;
-        let from = *at;
-        while s.get(*at).is_some_and(|&c| c != b'>') {
-            *at += 1;
-        }
-        s.get(*at)?;
-        *at += 1;
-        Some(*at - 1 - from)
-    } else {
-        let from = *at;
-        while s
-            .get(*at)
-            .is_some_and(|&c| !c.is_ascii_digit() && !matches!(c, b',' | b'-' | b'+'))
-        {
-            *at += 1;
-        }
-        Some(*at - from)
-    }
-}
-
-/// `getrule`: `Jn`, `n` or `Mm.w.d`, then `/time`.
-fn getrule(s: &[u8], at: &mut usize) -> Option<()> {
-    match s.get(*at).map(u8::to_ascii_uppercase) {
-        Some(b'J') => {
-            *at += 1;
-            getnum(s, at, 1, 365)?;
-        }
-        Some(b'M') => {
-            *at += 1;
-            getnum(s, at, 1, 12)?;
-            (s.get(*at) == Some(&b'.')).then_some(())?;
-            *at += 1;
-            getnum(s, at, 1, 5)?;
-            (s.get(*at) == Some(&b'.')).then_some(())?;
-            *at += 1;
-            getnum(s, at, 0, 6)?;
-        }
-        Some(c) if c.is_ascii_digit() => {
-            getnum(s, at, 0, 365)?;
-        }
-        _ => return None,
-    }
-    if s.get(*at) == Some(&b'/') {
-        *at += 1;
-        getoffset(s, at)?;
-    }
-    Some(())
-}
-
-/// `tzparse(name, sp, false)`: `std offset [dst [offset] [,rule,rule]]`.
-fn posix_tz(s: &[u8]) -> bool {
-    let parse = || -> Option<()> {
-        let mut at = 0;
-        getname(s, &mut at)?;
-        s.get(at)?;
-        getoffset(s, &mut at)?;
-        if at == s.len() {
-            return Some(());
-        }
-        if getname(s, &mut at)? == 0 {
-            return None;
-        }
-        if !matches!(s.get(at), None | Some(b',' | b';')) {
-            getoffset(s, &mut at)?;
-        }
-        if at == s.len() {
-            // `TZDEFRULESTRING`, always valid.
-            return Some(());
-        }
-        if !matches!(s[at], b',' | b';') {
-            return None;
-        }
-        at += 1;
-        getrule(s, &mut at)?;
-        (s.get(at) == Some(&b',')).then_some(())?;
-        at += 1;
-        getrule(s, &mut at)?;
-        (at == s.len()).then_some(())
-    };
-    parse().is_some()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::zone;
-
-    /// What Postgres 17.12 answers to `SET TIME ZONE '<spec>'` (`pg_tzset`),
-    /// recorded live: date input splits a field at `,` so these rules never
-    /// reach `tzparse` from a date literal.
-    #[test]
-    fn posix_zone_specs_follow_tzparse() {
-        let ok = [
-            "EST5EDT,M3.2.0,M11.1.0",
-            "EST5EDT,M3.2.0/2,M11.1.0/2:30:00",
-            "<+03>-3",
-            "<+0330>-3:30<+0430>,J79/24,J263/24",
-            "EST5EDT,60,300",
-            "EST5EDT4,M3.2.0,M11.1.0",
-            "<>3",
-            "FOO5BAR",
-            "FOO5:30:60",
-            "FOO-5BAR-4",
-            "FOO5BAR,J1/-2,J2/+3",
-            "FOO5BAR,J1/24:59,J2",
-            "FOO5BAR,0,365",
-            "FO5",
-            "FOO5<BAR>",
-            "FOO5<BAR>4,M3.2.0,M11.1.0",
-            "FOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO5",
-            "america/new_york",
-            "America/New_York",
-        ];
-        let bad = [
-            "EST5EDT,J60,J300,",
-            "EST5EDT;M3.2.0,M11.1.0",
-            "EST5EDT,M13.2.0,M11.1.0",
-            "EST5EDT,M3.6.0,M11.1.0",
-            "EST5EDT,M3.2.7,M11.1.0",
-            "EST5EDT,J0,J300",
-            "EST5EDT,366,300",
-            "EST5EDT,X3,300",
-            "EST5EDT,M3.2.0",
-            "EST5EDT,M3.2,M11.1.0",
-            "<+03",
-            "FOO5:30:61",
-            "FOO5BAR,J1/168,J2",
-            "FOO5BAR,J1/169,J2",
-            "FOO5BAR,M3.2.0/2",
-            "FOO5BAR,M3.2.0,",
-            "FOO",
-            "FOO5<BAR",
-            "FOO5BAR4:00:00:00",
-        ];
-        for z in ok {
-            assert!(zone(z.as_bytes()), "{z} should be accepted");
-        }
-        for z in bad {
-            assert!(!zone(z.as_bytes()), "{z} should be refused");
-        }
-    }
 }

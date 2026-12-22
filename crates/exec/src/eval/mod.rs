@@ -24,6 +24,7 @@ use self::room::{Held, Room};
 use crate::batch::{Batch, Bitmap, Column, Sel, Values, offset};
 use crate::error::Result;
 use crate::expr::{BinaryOp, Expr, UnaryOp};
+use crate::func::Func;
 use crate::memory::MemoryBudget;
 use crate::scalar::eval::{Env, param};
 use crate::scalar::ops;
@@ -79,11 +80,16 @@ pub fn broadcast(
         (Values::Bool(v), Datum::Bool(b)) => v.resize(n, u8::from(*b)),
         (Values::I16(v), Datum::Int2(x)) => v.resize(n, *x),
         (Values::I32(v), Datum::Int4(x) | Datum::Date(x)) => v.resize(n, *x),
-        (Values::I64(v), Datum::Int8(x) | Datum::Timestamp(x)) => v.resize(n, *x),
+        (
+            Values::I64(v),
+            Datum::Int8(x) | Datum::Time(x) | Datum::Timestamp(x) | Datum::TimestampTz(x),
+        ) => v.resize(n, *x),
         (Values::I64(v), Datum::Oid(x)) => v.resize(n, i64::from(*x)),
         (Values::F32(v), Datum::Float4(x)) => v.resize(n, *x),
         (Values::F64(v), Datum::Float8(x)) => v.resize(n, *x),
         (Values::U128(v), Datum::Uuid(x)) => v.resize(n, u128::from_be_bytes(*x)),
+        (Values::U128(v), Datum::TimeTz(x)) => v.resize(n, x.key()),
+        (Values::Interval(v), Datum::Interval(x)) => v.resize(n, *x),
         _ => {
             for _ in 0..n {
                 c.push(d)?;
@@ -222,6 +228,25 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
                 Val::Const(..) => generic::per_row(e, ty()?, batch, sel, env)?,
             }
         }
+        Expr::Cast { arg, to } | Expr::AssignCast { arg, to }
+            if Func::rounding(to.kind).is_some() || to.kind == TypeKind::Date =>
+        {
+            let from = arg_kind(arg, batch)?;
+            let mut v = eval(arg, batch, sel, env)?;
+            if from != to.kind {
+                match Func::casting(from, to.kind) {
+                    Some(f) => v = f.kernel(&[v], batch.len, sel, env)?,
+                    None => return generic::per_row(e, *to, batch, sel, env),
+                }
+            }
+            if let Some(f) = Func::rounding(to.kind)
+                && to.typmod >= 0
+            {
+                let typmod = Val::Const(Datum::Int4(to.typmod), SqlType::of(TypeKind::Int4));
+                v = f.kernel(&[v, typmod], batch.len, sel, env)?;
+            }
+            typed(v, *to)
+        }
         Expr::Unary {
             op: UnaryOp::Neg,
             arg,
@@ -355,6 +380,19 @@ fn select_true(v: &[u8], sel: Sel<'_>, out: &mut Vec<u32>) {
 }
 
 /// The kind of a sub-expression, to choose a kernel before evaluating it.
+/// `v` under the type `to`, of its own kind.
+fn typed<'a>(v: Val<'a>, to: SqlType) -> Val<'a> {
+    match v {
+        Val::Const(d, _) => Val::Const(d, to),
+        Val::Col(c) if c.ty == to => Val::Col(c),
+        Val::Col(c) => {
+            let mut c = c.into_owned();
+            c.ty = to;
+            Val::Col(Cow::Owned(c))
+        }
+    }
+}
+
 fn arg_kind(arg: &Expr, batch: &Batch) -> Result<crate::types::TypeKind> {
     Ok(match arg {
         Expr::Column(i) => batch.columns[*i].ty.kind,

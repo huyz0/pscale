@@ -49,13 +49,13 @@ fn table(rng: &mut Rng, id: u64, name: &str, n: usize) -> (TableRef, Vec<Vec<Dat
 }
 
 /// Float and numeric values that compare equal but print differently
-/// (`-0` and `0`, `1.0` and `1.00`), and float sums, depend on the order
+/// (`-0` and `0`, `1.0` and `1.00`, `1 mon` and `30 days`), and float sums, depend on the order
 /// rows arrive in; Postgres may choose another order (a sort for
 /// `DISTINCT`, another join order). Where it can, such columns stay out.
 fn exact(ty: SqlType) -> bool {
     !matches!(
         ty.kind,
-        TypeKind::Float4 | TypeKind::Float8 | TypeKind::Numeric
+        TypeKind::Float4 | TypeKind::Float8 | TypeKind::Numeric | TypeKind::Interval
     )
 }
 

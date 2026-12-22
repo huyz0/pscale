@@ -10,13 +10,19 @@ use super::Val;
 use crate::batch::{Column, Sel, Values, offset};
 use crate::error::Result;
 use crate::scalar::eval::Env;
-use crate::scalar::{bytes, datetime, text};
-use crate::types::{SqlType, TypeKind};
+use crate::scalar::{
+    bytes, datetime, format_interval, interval, interval_in, text, time, timestamptz,
+};
+use crate::types::{SqlType, TimeTz, TypeKind};
 
 /// Whether [`from_text`] reads `kind` and [`to_text`] writes it.
 pub(super) fn reads(kind: TypeKind) -> bool {
-    use TypeKind::{Bytea, Date, Float4, Float8, Timestamp, Uuid};
-    matches!(kind, Bytea | Date | Timestamp | Float4 | Float8 | Uuid)
+    use TypeKind::{Bytea, Date, Float4, Float8, Interval, Time, TimeTz, Timestamp, TimestampTz};
+    matches!(kind, Bytea | Float4 | Float8 | TypeKind::Uuid)
+        || matches!(
+            kind,
+            Date | Interval | Time | TimeTz | Timestamp | TimestampTz
+        )
 }
 
 /// A text column read as `to`; `None` for other casts.
@@ -30,19 +36,30 @@ pub(super) fn from_text(
     if !c.ty.kind.is_string() || matches!(c.ty.kind, TypeKind::Bpchar) {
         return Ok(None);
     }
-    let (style, now) = (env.style.date, env.now);
+    let (style, now) = (env.style, env.now);
+    let precision = to.time_precision();
     let values = match to.kind {
         TypeKind::Date => Values::I32(read(c, n, sel, |b| datetime::date_in(b, style, now))?),
-        TypeKind::Timestamp => {
-            let precision = to.time_precision();
-            Values::I64(read(c, n, sel, |b| {
-                let t = datetime::timestamp_in(b, style, now)?;
-                match precision {
-                    Some(p) => datetime::round_timestamp(t, p),
-                    None => Ok(t),
-                }
-            })?)
-        }
+        TypeKind::Timestamp => Values::I64(read(c, n, sel, |b| {
+            round(datetime::timestamp_in(b, style, now)?, precision)
+        })?),
+        TypeKind::TimestampTz => Values::I64(read(c, n, sel, |b| {
+            round(timestamptz::timestamptz_in(b, style, now)?, precision)
+        })?),
+        TypeKind::Time => Values::I64(read(c, n, sel, |b| {
+            let t = time::time_in(b, style, now)?;
+            Ok(precision.map_or(t, |p| time::round_time(t, p)))
+        })?),
+        TypeKind::TimeTz => Values::U128(read(c, n, sel, |b| {
+            let mut t = time::timetz_in(b, style, now)?;
+            if let Some(p) = precision {
+                t.micros = time::round_time(t.micros, p);
+            }
+            Ok(t.key())
+        })?),
+        TypeKind::Interval => Values::Interval(read(c, n, sel, |b| {
+            interval::round(interval_in(b, -1, style)?, to.typmod)
+        })?),
         TypeKind::Float4 => Values::F32(read(c, n, sel, |b| text::parse_float4(&utf8(b)))?),
         TypeKind::Float8 => Values::F64(read(c, n, sel, |b| text::parse_float8(&utf8(b)))?),
         TypeKind::Uuid => Values::U128(read(c, n, sel, |b| {
@@ -57,6 +74,14 @@ pub(super) fn from_text(
         validity: c.validity.clone(),
         charge: None,
     }))))
+}
+
+/// A timestamp to a precision.
+fn round(t: i64, precision: Option<i32>) -> Result<i64> {
+    match precision {
+        Some(p) => datetime::round_timestamp(t, p),
+        None => Ok(t),
+    }
 }
 
 /// Text values are UTF-8, so this borrows.
@@ -127,6 +152,16 @@ pub(super) fn to_text(
         }),
         (Values::I64(v), TypeKind::Timestamp) => write(c, n, 28, |i, out| {
             datetime::format_timestamp(v[i], style.date, out);
+        }),
+        (Values::I64(v), TypeKind::TimestampTz) => write(c, n, 32, |i, out| {
+            timestamptz::format_timestamptz(v[i], style, out);
+        }),
+        (Values::I64(v), TypeKind::Time) => write(c, n, 16, |i, out| time::format_time(v[i], out)),
+        (Values::U128(v), TypeKind::TimeTz) => write(c, n, 20, |i, out| {
+            time::format_timetz(TimeTz::from_key(v[i]), out);
+        }),
+        (Values::Interval(v), _) => write(c, n, 24, |i, out| {
+            format_interval(v[i], style.interval, out);
         }),
         (Values::F32(v), _) => write(c, n, 14, |i, out| text::format_float4(v[i], digits, out)),
         (Values::F64(v), _) => write(c, n, 22, |i, out| text::format_float8(v[i], digits, out)),

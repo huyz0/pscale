@@ -1,6 +1,7 @@
 //! `DecodeDateTime` of Postgres's date/time input (`datetime.c`), ported
-//! line by line for `date_in` and `timestamp_in`. A time zone in the input
-//! is checked and then ignored, as those two types ignore it.
+//! line by line for the input of `date`, `timestamp` and `timestamptz`.
+//! Which offset a time zone in the input stands for is left to those who
+//! want it (`dt_zone.rs`): `date` and `timestamp` ignore it.
 
 use super::dt_fields::{
     Cx, DateOrder, Tm, decode_date, decode_number, decode_number_field, decode_time, j2date,
@@ -11,6 +12,8 @@ use super::dt_tables::{
     self, AM, BC, DATE_M, DTK_EARLY, DTK_EPOCH, DTK_JULIAN, DTK_LATE, DTK_NOW, DTK_TIME, DTK_TODAY,
     DTK_TOMORROW, DTK_YESTERDAY, DTK_ZULU, HR24, Kind, PM, TIME_M,
 };
+use super::dt_zone::{Clock, Place, set_day};
+use super::tz::Zone;
 
 /// What the input names: a date (in `Tm`), `epoch`, `infinity` or
 /// `-infinity`.
@@ -23,7 +26,7 @@ pub(super) enum Dtype {
 }
 
 /// Microseconds per day.
-const USECS_PER_DAY: i64 = 86_400_000_000;
+pub(super) const USECS_PER_DAY: i64 = 86_400_000_000;
 /// `POSTGRES_EPOCH_JDATE`.
 pub(super) const EPOCH_JD: i32 = 2_451_545;
 
@@ -34,7 +37,7 @@ const MONTH: u32 = 1 << (Kind::Month as u32);
 const DAY: u32 = 1 << (Kind::Day as u32);
 
 /// `time_overflows`.
-fn time_overflows(tm: &Tm) -> bool {
+pub(super) fn time_overflows(tm: &Tm) -> bool {
     !(0..=24).contains(&tm.hour)
         || !(0..60).contains(&tm.min)
         || !(0..=60).contains(&tm.sec)
@@ -45,7 +48,7 @@ fn time_overflows(tm: &Tm) -> bool {
 }
 
 /// `dt2time`: a time of day in microseconds.
-fn dt2time(t: i64, tm: &mut Tm) {
+pub(super) fn dt2time(t: i64, tm: &mut Tm) {
     tm.hour = (t / 3_600_000_000) as i32;
     let t = t - i64::from(tm.hour) * 3_600_000_000;
     tm.min = (t / 60_000_000) as i32;
@@ -54,26 +57,22 @@ fn dt2time(t: i64, tm: &mut Tm) {
     tm.fsec = (t - i64::from(tm.sec) * 1_000_000) as i32;
 }
 
-/// The date `now` (local microseconds since 2000-01-01) falls on, moved by
-/// `shift` days.
-fn day_of(now: Option<i64>, shift: i32, tm: &mut Tm) -> Result<(), DtErr> {
-    let now = now.ok_or(DtErr::NoClock)?;
-    let jd = now.div_euclid(USECS_PER_DAY) as i32 + EPOCH_JD + shift;
-    (tm.year, tm.mon, tm.mday) = j2date(jd);
-    Ok(())
+/// What `DecodeDateTime` makes of an input.
+pub(super) struct Decoded {
+    pub dtype: Dtype,
+    pub tm: Tm,
+    pub place: Place,
 }
 
-/// `DecodeDateTime` with a time zone accepted (`tzp != NULL`), as
-/// `date_in` and `timestamp_in` call it.
-pub(super) fn decode(f: &Fields, order: DateOrder, now: Option<i64>) -> Result<(Dtype, Tm), DtErr> {
+/// `DecodeDateTime` with a time zone accepted (`tzp != NULL`).
+pub(super) fn decode(f: &Fields, order: DateOrder, clock: Clock) -> Result<Decoded, DtErr> {
     let mut fmask = 0u32;
     let mut ptype = 0i32;
     let mut mer = HR24;
     let mut text_month = false;
     let mut isjulian = false;
     let mut bc = false;
-    let mut named_tz = false;
-    let mut dyn_tz = false;
+    let mut place = Place::default();
     let mut dtype = Dtype::Date;
     let mut tm = Tm::default();
     let mut cx = Cx {
@@ -91,7 +90,7 @@ pub(super) fn decode(f: &Fields, order: DateOrder, now: Option<i64>) -> Result<(
                 }
                 (tm.year, tm.mon, tm.mday) = j2date(jday);
                 isjulian = true;
-                timezone(&field[n..])?;
+                place.west = timezone(&field[n..])?;
                 tmask = DATE_M | TIME_M | TZ;
                 ptype = 0;
             }
@@ -112,13 +111,10 @@ pub(super) fn decode(f: &Fields, order: DateOrder, now: Option<i64>) -> Result<(
                         .iter()
                         .position(|&c| c == b'-')
                         .ok_or(DtErr::BadFormat)?;
-                    timezone(&field[cp..])?;
+                    place.west = timezone(&field[cp..])?;
                     tmask = decode_number_field(&field[..cp], fmask, &mut tm, &mut cx)? | TZ;
                 } else {
-                    if !dt_tables::zone(field) {
-                        return Err(DtErr::BadTimezone(i));
-                    }
-                    named_tz = true;
+                    place.named = Some(Zone::named(field).ok_or(DtErr::BadTimezone(i))?);
                     tmask = TZ;
                 }
             }
@@ -136,7 +132,7 @@ pub(super) fn decode(f: &Fields, order: DateOrder, now: Option<i64>) -> Result<(
                 }
             }
             Ftype::Tz => {
-                timezone(field)?;
+                place.west = timezone(field)?;
                 tmask = TZ;
             }
             Ftype::Number if ptype != 0 => {
@@ -191,20 +187,16 @@ pub(super) fn decode(f: &Fields, order: DateOrder, now: Option<i64>) -> Result<(
             }
             Ftype::String | Ftype::Special => {
                 let found = match dt_tables::abbrev(field) {
-                    Some(k) => Some((k, 0)),
+                    Some(a) => Some(place.abbreviated(a, i)),
                     None => dt_tables::special(field),
                 };
                 let Some((kind, val)) = found else {
                     // Before giving up, an all-alpha zone name.
-                    if !dt_tables::zone(field) {
+                    place.named = Some(Zone::named(field).ok_or(DtErr::BadFormat)?);
+                    if TZ & fmask != 0 {
                         return Err(DtErr::BadFormat);
                     }
-                    named_tz = true;
-                    tmask = TZ;
-                    if tmask & fmask != 0 {
-                        return Err(DtErr::BadFormat);
-                    }
-                    fmask |= tmask;
+                    fmask |= TZ;
                     continue;
                 };
                 if kind == Kind::IgnoreDtf {
@@ -216,19 +208,21 @@ pub(super) fn decode(f: &Fields, order: DateOrder, now: Option<i64>) -> Result<(
                         DTK_NOW => {
                             tmask = DATE_M | TIME_M | TZ;
                             dtype = Dtype::Date;
-                            let now = now.ok_or(DtErr::NoClock)?;
-                            day_of(Some(now), 0, &mut tm)?;
+                            let (now, west) = clock.local()?;
+                            set_day(now, 0, &mut tm);
                             dt2time(now.rem_euclid(USECS_PER_DAY), &mut tm);
+                            place.west = west;
                         }
                         DTK_YESTERDAY | DTK_TODAY | DTK_TOMORROW => {
                             tmask = DATE_M;
                             dtype = Dtype::Date;
-                            day_of(now, val - DTK_TODAY, &mut tm)?;
+                            set_day(clock.local()?.0, val - DTK_TODAY, &mut tm);
                         }
                         DTK_ZULU => {
                             tmask = TIME_M | TZ;
                             dtype = Dtype::Date;
                             (tm.hour, tm.min, tm.sec) = (0, 0, 0);
+                            place.west = 0;
                         }
                         _ => {
                             tmask = DATE_M | TIME_M | TZ;
@@ -255,13 +249,11 @@ pub(super) fn decode(f: &Fields, order: DateOrder, now: Option<i64>) -> Result<(
                         text_month = true;
                         tm.mon = val;
                     }
-                    Kind::Dtzmod => tmask |= DTZ,
-                    Kind::Dtz => tmask |= TZ,
-                    Kind::Tz => {}
-                    Kind::Dyntz => {
-                        tmask |= TZ;
-                        dyn_tz = true;
+                    Kind::Dtzmod => {
+                        tmask |= DTZ;
+                        place.west -= val;
                     }
+                    Kind::Tz | Kind::Dtz | Kind::Dyntz => tmask |= TZ,
                     Kind::Ampm => mer = val,
                     Kind::Adbc => bc = val == BC,
                     Kind::Dow => {}
@@ -307,9 +299,12 @@ pub(super) fn decode(f: &Fields, order: DateOrder, now: Option<i64>) -> Result<(
             return Err(DtErr::BadFormat);
         }
         // A daylight-saving modifier needs a fixed zone abbreviation.
-        if fmask & DTZMOD != 0 && (named_tz || dyn_tz || fmask & TZ == 0) {
+        if fmask & DTZMOD != 0
+            && (place.named.is_some() || place.dynamic.is_some() || fmask & TZ == 0)
+        {
             return Err(DtErr::BadFormat);
         }
     }
-    Ok((dtype, tm))
+    place.given = fmask & TZ != 0;
+    Ok(Decoded { dtype, tm, place })
 }

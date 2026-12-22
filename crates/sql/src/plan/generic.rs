@@ -12,71 +12,15 @@ use std::sync::Arc;
 use pscale_exec::expr::Expr as X;
 use pscale_exec::ops::Ready;
 use pscale_exec::plan::{InitValue, PhysicalPlan as P, Query};
-use pscale_exec::scalar::eval::{Env, eval_row};
-use pscale_exec::types::{Datum, Field, SqlType as XType};
+use pscale_exec::scalar::eval::Env;
+use pscale_exec::types::{Datum, Field};
 
 use super::PlanSettings;
-use super::lower::{from_exec, literal, ty};
 use super::program::Program;
+use super::slot::{Slot, slot_to_param};
 use crate::bind::{Bound, Statement};
-use crate::error::{SqlResult, char_position};
-use crate::ir::{CastKind, Expr, Rel, Value};
-use crate::types::{Oid, SqlType, UNKNOWN};
-
-/// A literal the plan reads as a parameter: where it starts in the text, the value it had when
-/// planned, and the type the statement gave it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Slot {
-    /// Its byte offset in the statement's text.
-    pub loc: u32,
-    /// The value in the text the plan was built from.
-    pub value: Value,
-    /// The type it converts to.
-    pub ty: SqlType,
-}
-
-impl Slot {
-    /// `value`, read as this slot's literal, converted to the slot's type under `env`'s settings,
-    /// as Postgres converts a literal: `22P02` and its kin when the text does not convert.
-    pub fn datum(&self, value: &Value, env: &Env<'_>) -> SqlResult<Datum> {
-        let xt = ty(self.ty)?;
-        match (value, xt) {
-            (Value::Int(i), t) if t == XType::INT4 => {
-                if let Ok(v) = i32::try_from(*i) {
-                    return Ok(Datum::Int4(v));
-                }
-            }
-            (Value::Int(i), t) if t == XType::INT8 => return Ok(Datum::Int8(*i)),
-            (Value::Str(s), t) if t == XType::TEXT => return Ok(Datum::Text(s.as_str().into())),
-            _ => {}
-        }
-        eval_row(&literal(value, self.ty)?, &[], env).map_err(from_exec)
-    }
-
-    /// [`datum`](Self::datum) of the literal at `start` in `text`: where Postgres reads a string
-    /// as its type, and only there, an error tells the string's position.
-    pub(crate) fn read(
-        &self,
-        value: &Value,
-        env: &Env<'_>,
-        text: &str,
-        start: u32,
-    ) -> SqlResult<Datum> {
-        self.datum(value, env).map_err(|mut e| {
-            if matches!(value, Value::Str(_)) {
-                e.position = char_position(text, i32::try_from(start).unwrap_or(-1));
-            }
-            e
-        })
-    }
-}
-
-/// The literals of `e`, each with the type it is read as, leaving parameters in their place.
-pub(crate) fn literals(e: &mut Expr) -> Vec<Slot> {
-    let mut slots = Vec::new();
-    slot_to_param(e, 0, &mut slots, &mut BTreeMap::new());
-    slots
-}
+use crate::error::SqlResult;
+use crate::ir::{Expr, Rel};
 
 /// A plan generic over its slots, and the slots by parameter number past `first`.
 #[derive(Clone, Debug)]
@@ -126,48 +70,6 @@ pub fn plan_generic(mut bound: Bound, settings: &PlanSettings) -> SqlResult<Gene
         slots,
         bytes,
     })
-}
-
-fn slot_to_param(
-    e: &mut Expr,
-    first: u32,
-    slots: &mut Vec<Slot>,
-    by_loc: &mut BTreeMap<(u32, Oid), u32>,
-) {
-    // `coerce_type`: a string whose type is still unknown is read by its new type's input, as
-    // part of the literal.
-    let (literal, ty) = match &*e {
-        Expr::Cast {
-            arg,
-            ty,
-            kind: CastKind::Io,
-        } if arg.ty().oid == UNKNOWN => (&**arg, *ty),
-        e => (e, e.ty()),
-    };
-    if let Expr::Const {
-        value,
-        slot: Some(loc),
-        ..
-    } = literal
-        && !matches!(value, Value::Null)
-    {
-        let n = *by_loc.entry((*loc, ty.oid)).or_insert_with(|| {
-            slots.push(Slot {
-                loc: *loc,
-                value: value.clone(),
-                ty,
-            });
-            first + u32::try_from(slots.len()).unwrap_or(u32::MAX)
-        });
-        *e = Expr::Param { n, ty };
-        return;
-    }
-    for c in e.children_mut() {
-        slot_to_param(c, first, slots, by_loc);
-    }
-    if let Expr::Subquery { rel, .. } = e {
-        for_each_rel_expr(rel, &mut |x| slot_to_param(x, first, slots, by_loc));
-    }
 }
 
 /// Calls `f` on every top-level expression of `stmt` (`f` descends itself).
@@ -490,7 +392,3 @@ fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
 #[cfg(test)]
 #[path = "generic_tests.rs"]
 mod weight_tests;
-
-#[cfg(test)]
-#[path = "slot_tests.rs"]
-mod slot_tests;

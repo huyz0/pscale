@@ -87,9 +87,9 @@ fn scan_filter_project_limit_equal_the_row_model() {
         // The model: row by row.
         let env = Env::default();
         // Postgres stops pulling rows once OFFSET + LIMIT are out, so a
-        // row past them never raises.
+        // row past them never raises; none are pulled for LIMIT 0.
         let mut want = Ok(Vec::new());
-        let window = (off + lim) as usize;
+        let window = if lim == 0 { 0 } else { (off + lim) as usize };
         for r in &rows {
             if want
                 .as_ref()

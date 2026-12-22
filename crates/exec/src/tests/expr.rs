@@ -271,10 +271,10 @@ fn negation_and_case_results_carry_their_arguments_nulls() {
 #[test]
 fn text_casts_cover_only_executed_kinds() {
     use crate::expr::can_cast;
-    use crate::types::TypeKind::{Int4, Interval, Text, Varchar};
+    use crate::types::TypeKind::{Int4, Jsonb, Text, Varchar};
     assert!(can_cast(Int4, Text) && can_cast(Text, Int4));
-    assert!(!can_cast(Interval, Text) && !can_cast(Interval, Varchar));
-    assert!(!can_cast(Text, Interval) && !can_cast(Varchar, Interval));
+    assert!(!can_cast(Jsonb, Text) && !can_cast(Jsonb, Varchar));
+    assert!(!can_cast(Text, Jsonb) && !can_cast(Varchar, Jsonb));
     // `oid` converts to and from the integers and strings alone, `uuid`
     // and `bytea` the strings.
     use crate::types::TypeKind::{Bytea, Float4, Oid, Uuid};

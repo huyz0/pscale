@@ -1,9 +1,23 @@
 # Functions that bind over v1 types and are refused with 0A000 when planned: they have no
 # entry in the executor's table. A test compares this list with the table.
-clock_timestamp()	times, M3.103
+age(timestamp with time zone)	date and time functions, M3.104
+age(timestamp with time zone, timestamp with time zone)	date and time functions, M3.104
+age(timestamp without time zone)	date and time functions, M3.104
+age(timestamp without time zone, timestamp without time zone)	date and time functions, M3.104
+clock_timestamp()	date and time functions, M3.104
+date_add(timestamp with time zone, interval)	date and time functions, M3.104
+date_add(timestamp with time zone, interval, text)	date and time functions, M3.104
+date_bin(interval, timestamp with time zone, timestamp with time zone)	date and time functions, M3.104
+date_bin(interval, timestamp without time zone, timestamp without time zone)	date and time functions, M3.104
 date_part(text, date)	date and time functions, M3.104
+date_part(text, interval)	date and time functions, M3.104
+date_part(text, time with time zone)	date and time functions, M3.104
+date_part(text, time without time zone)	date and time functions, M3.104
 date_part(text, timestamp with time zone)	date and time functions, M3.104
 date_part(text, timestamp without time zone)	date and time functions, M3.104
+date_subtract(timestamp with time zone, interval)	date and time functions, M3.104
+date_subtract(timestamp with time zone, interval, text)	date and time functions, M3.104
+date_trunc(text, interval)	date and time functions, M3.104
 date_trunc(text, timestamp with time zone)	date and time functions, M3.104
 date_trunc(text, timestamp with time zone, text)	date and time functions, M3.104
 date_trunc(text, timestamp without time zone)	date and time functions, M3.104
@@ -11,15 +25,37 @@ erf(double precision)	no error function in Rust's std or the workspace's crates;
 erfc(double precision)	as erf
 exp(numeric)	over numeric: needs Postgres's digits past the 38 of a value; M3.110
 extract(text, date)	date and time functions, M3.104
+extract(text, interval)	date and time functions, M3.104
+extract(text, time with time zone)	date and time functions, M3.104
+extract(text, time without time zone)	date and time functions, M3.104
 extract(text, timestamp with time zone)	date and time functions, M3.104
 extract(text, timestamp without time zone)	date and time functions, M3.104
 float4send(real)	an internal support function
 float8send(double precision)	an internal support function
+gen_random_uuid()	volatile functions, M3.104
 ln(numeric)	as exp over numeric
 log(numeric)	as exp over numeric
 log(numeric, numeric)	as exp over numeric
 log10(numeric)	as exp over numeric
-now()	times, M3.103
+make_date(integer, integer, integer)	date and time functions, M3.104
+make_time(integer, integer, double precision)	date and time functions, M3.104
+make_timestamp(integer, integer, integer, integer, integer, double precision)	date and time functions, M3.104
+make_timestamptz(integer, integer, integer, integer, integer, double precision)	date and time functions, M3.104
+make_timestamptz(integer, integer, integer, integer, integer, double precision, text)	date and time functions, M3.104
+now()	date and time functions, M3.104
+overlaps(time with time zone, time with time zone, time with time zone, time with time zone)	date and time functions, M3.104
+overlaps(time without time zone, interval, time without time zone, interval)	date and time functions, M3.104
+overlaps(time without time zone, interval, time without time zone, time without time zone)	date and time functions, M3.104
+overlaps(time without time zone, time without time zone, time without time zone, interval)	date and time functions, M3.104
+overlaps(time without time zone, time without time zone, time without time zone, time without time zone)	date and time functions, M3.104
+overlaps(timestamp with time zone, interval, timestamp with time zone, interval)	date and time functions, M3.104
+overlaps(timestamp with time zone, interval, timestamp with time zone, timestamp with time zone)	date and time functions, M3.104
+overlaps(timestamp with time zone, timestamp with time zone, timestamp with time zone, interval)	date and time functions, M3.104
+overlaps(timestamp with time zone, timestamp with time zone, timestamp with time zone, timestamp with time zone)	date and time functions, M3.104
+overlaps(timestamp without time zone, interval, timestamp without time zone, interval)	date and time functions, M3.104
+overlaps(timestamp without time zone, interval, timestamp without time zone, timestamp without time zone)	date and time functions, M3.104
+overlaps(timestamp without time zone, timestamp without time zone, timestamp without time zone, interval)	date and time functions, M3.104
+overlaps(timestamp without time zone, timestamp without time zone, timestamp without time zone, timestamp without time zone)	date and time functions, M3.104
 pow(numeric, numeric)	as exp over numeric
 power(numeric, numeric)	as exp over numeric
 random()	volatile functions, M3.104
@@ -27,13 +63,24 @@ random(bigint, bigint)	volatile functions, M3.104
 random(integer, integer)	volatile functions, M3.104
 random(numeric, numeric)	volatile functions, M3.104
 sqrt(numeric)	as exp over numeric
-statement_timestamp()	times, M3.103
+statement_timestamp()	date and time functions, M3.104
 substring(text, text)	with a pattern: regular expressions, M3.108
 substring(text, text, text)	with a pattern: regular expressions, M3.108
-timezone(text, timestamp with time zone)	time zones, M3.103
-timezone(text, timestamp without time zone)	time zones, M3.103
-timezone(timestamp with time zone)	time zones, M3.103
-timezone(timestamp without time zone)	time zones, M3.103
+timeofday()	date and time functions, M3.104
 to_ascii(text)	other encodings than UTF-8
 to_ascii(text, integer)	other encodings than UTF-8
-transaction_timestamp()	times, M3.103
+to_char(bigint, text)	date and time functions, M3.104
+to_char(double precision, text)	date and time functions, M3.104
+to_char(integer, text)	date and time functions, M3.104
+to_char(interval, text)	date and time functions, M3.104
+to_char(numeric, text)	date and time functions, M3.104
+to_char(real, text)	date and time functions, M3.104
+to_char(timestamp with time zone, text)	date and time functions, M3.104
+to_char(timestamp without time zone, text)	date and time functions, M3.104
+to_date(text, text)	date and time functions, M3.104
+to_number(text, text)	date and time functions, M3.104
+to_timestamp(double precision)	date and time functions, M3.104
+to_timestamp(text, text)	date and time functions, M3.104
+transaction_timestamp()	date and time functions, M3.104
+uuid_extract_timestamp(uuid)	date and time functions, M3.104
+uuid_extract_version(uuid)	date and time functions, M3.104
