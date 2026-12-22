@@ -32,7 +32,7 @@ group each, a client connected to any node. Decision OQ-69 has the choices and t
   claims and that the cluster file lists; a Raft message whose `from` is not that id is dropped. A
   connection without one, with an expired one or of another cluster gets no answer to any request.
 - AC-31: frames decode to what was encoded, for every message kind; cut, altered or oversized input is
-  refused, closes the connection and allocates no more than the frame limit. A fuzz target covers it.
+  refused, closes the connection and allocates no more than the frame limit, for random bytes too.
 - AC-32: a request is answered once or fails; it is never run twice. A peer that stops reading holds
   at most a bounded queue: Raft's batches beyond it are dropped, a request beyond it fails. Raft's
   batches do not wait behind a large answer (their own connection).

@@ -1,0 +1,376 @@
+//! A node's connections to all its peers.
+
+use std::collections::BTreeMap;
+use std::future::Future;
+use std::io;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use bytes::Bytes;
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
+use tokio::sync::watch;
+use tokio::task::AbortHandle;
+use tokio::time::{sleep, timeout};
+
+use crate::channel::Channel;
+use crate::conn::{Bounds, Conn, Event};
+use crate::drive::{self, Reader};
+use crate::frame::{Kind, put};
+use crate::greeting::{self, Greeting, Purpose};
+
+/// A node of the cluster.
+pub type NodeId = u64;
+
+/// What a connection runs over: TCP under TLS, or a test's pipe.
+pub trait Stream: AsyncRead + AsyncWrite + Send + Unpin {}
+
+impl<T: AsyncRead + AsyncWrite + Send + Unpin> Stream for T {}
+
+type Boxed<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// The way to other nodes.
+pub trait Dial: Send + Sync + 'static {
+    /// Connects to `to`, and has made sure that it is that node.
+    fn dial(&self, to: NodeId) -> Boxed<'_, io::Result<Box<dyn Stream>>>;
+}
+
+/// A connection that a peer opened.
+pub struct Accepted {
+    /// Its bytes.
+    pub stream: Box<dyn Stream>,
+    /// Whether the peer has proved to be this node.
+    pub proves: Box<dyn Fn(NodeId) -> bool + Send>,
+}
+
+/// What a node does with what its peers send.
+pub trait Handler: Send + Sync + 'static {
+    /// A message. It holds up what comes after it from the same peer, so it must not take long.
+    fn message(&self, from: NodeId, msg: Bytes);
+    /// The peer opened a channel; the future runs as a task of its own. It is not ended when the
+    /// peer lets go: [`Channel::gone`] tells it.
+    fn channel(&self, from: NodeId, channel: Channel) -> Boxed<'static, ()>;
+}
+
+/// How a network runs.
+#[derive(Clone, Debug)]
+pub struct Settings {
+    /// Bytes of messages that may wait for one peer; more are dropped. 32 MiB.
+    pub queue_bytes: usize,
+    /// The longest message. 1 GiB: the largest transaction is one.
+    pub message_bytes: usize,
+    /// Channels one peer may have open. 65,536.
+    pub channels: usize,
+    /// Bytes from one peer's channels that wait to be taken; a channel that brings more is ended.
+    /// 256 MiB.
+    pub inbox_bytes: usize,
+    /// A peer silent for this long is gone. 10 s.
+    pub silence: Duration,
+    /// Between two attempts to reach a peer. 200 ms.
+    pub retry: Duration,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            queue_bytes: 32 << 20,
+            message_bytes: 1 << 30,
+            channels: 1 << 16,
+            inbox_bytes: 256 << 20,
+            silence: Duration::from_secs(10),
+            retry: Duration::from_millis(200),
+        }
+    }
+}
+
+/// Why two nodes do not talk.
+#[derive(Debug)]
+pub enum Refusal {
+    /// The connection broke before both had greeted.
+    Io(io::Error),
+    /// This node refused the peer, and told it why.
+    Here(&'static str),
+    /// The peer refused this node.
+    There(String),
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Refusal::Io(e) => write!(f, "{e}"),
+            Refusal::Here(why) => write!(f, "refused: {why}"),
+            Refusal::There(why) => write!(f, "refused by it: {why}"),
+        }
+    }
+}
+
+impl std::error::Error for Refusal {}
+
+impl From<io::Error> for Refusal {
+    fn from(e: io::Error) -> Self {
+        Refusal::Io(e)
+    }
+}
+
+/// One of the two connections to a peer, while there is one.
+type Link = Mutex<Option<Arc<Conn>>>;
+
+#[derive(Default)]
+struct Peer {
+    messages: Link,
+    channels: Link,
+    /// Why it was last not reached.
+    refusal: Mutex<Option<String>>,
+}
+
+impl Peer {
+    fn link(&self, p: Purpose) -> &Link {
+        match p {
+            Purpose::Messages => &self.messages,
+            Purpose::Channels => &self.channels,
+        }
+    }
+}
+
+struct Shared {
+    me: NodeId,
+    cluster: [u8; 32],
+    settings: Settings,
+    peers: BTreeMap<NodeId, Peer>,
+    handler: Arc<dyn Handler>,
+    dial: Box<dyn Dial>,
+}
+
+/// A node's connections to its peers, kept up for as long as it exists.
+pub struct Network {
+    shared: Arc<Shared>,
+    tasks: Vec<AbortHandle>,
+    /// Dropped with the network.
+    open: watch::Sender<()>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Network {
+    /// Starts to connect to each of `peers`, on the runtime this is called on. `cluster` is what
+    /// only nodes of this cluster know, and the same on all of them.
+    pub fn start(
+        me: NodeId,
+        cluster: [u8; 32],
+        peers: impl IntoIterator<Item = NodeId>,
+        settings: Settings,
+        dial: impl Dial,
+        handler: Arc<dyn Handler>,
+    ) -> Self {
+        let peers = peers.into_iter().filter(|p| *p != me);
+        let shared = Arc::new(Shared {
+            me,
+            cluster,
+            settings,
+            peers: peers.map(|p| (p, Peer::default())).collect(),
+            handler,
+            dial: Box::new(dial),
+        });
+        let mut tasks = Vec::new();
+        for &to in shared.peers.keys() {
+            for purpose in [Purpose::Messages, Purpose::Channels] {
+                let keep = Arc::clone(&shared).keep_up(to, purpose);
+                tasks.push(tokio::spawn(keep).abort_handle());
+            }
+        }
+        Self {
+            shared,
+            tasks,
+            open: watch::Sender::new(()),
+        }
+    }
+
+    /// Sends `msg` to `to` if there is a connection that is not behind; it may be lost anyway.
+    /// False if it was dropped here.
+    pub fn message(&self, to: NodeId, msg: &[u8]) -> bool {
+        let link = |p: &Peer| lock(&p.messages).clone();
+        let conn = self.shared.peers.get(&to).and_then(link);
+        conn.is_some_and(|c| c.message(msg))
+    }
+
+    /// Opens a channel to `to`, none if it is not connected.
+    pub fn open(&self, to: NodeId) -> Option<Channel> {
+        let conn = lock(&self.shared.peers.get(&to)?.channels).clone()?;
+        let id = conn.open()?;
+        Some(Channel::new(conn, id))
+    }
+
+    /// Whether channels to `to` can be opened.
+    pub fn is_connected(&self, to: NodeId) -> bool {
+        let peer = self.shared.peers.get(&to);
+        peer.is_some_and(|p| lock(&p.channels).is_some())
+    }
+
+    /// Why the last attempt to reach `to` failed, if it is not connected.
+    pub fn why_not(&self, to: NodeId) -> Option<String> {
+        lock(&self.shared.peers.get(&to)?.refusal).clone()
+    }
+
+    /// Serves a connection that a peer opened, until it ends or the network is dropped, which the
+    /// future does not hinder.
+    pub fn accept(&self, a: Accepted) -> impl Future<Output = Refusal> + Send + use<> {
+        let shared = Arc::clone(&self.shared);
+        let mut open = self.open.subscribe();
+        async move {
+            tokio::select! {
+                e = shared.accept(a) => e,
+                // Nothing is ever sent: the sender is dropped.
+                _ = open.changed() => Refusal::Here(greeting::CLOSED),
+            }
+        }
+    }
+}
+
+impl Drop for Network {
+    fn drop(&mut self) {
+        self.tasks.iter().for_each(AbortHandle::abort);
+    }
+}
+
+async fn write_frame(io: &mut (impl AsyncWrite + Unpin), k: Kind, b: &[u8]) -> io::Result<()> {
+    let mut out = Vec::new();
+    put(&mut out, k, 0, b);
+    io.write_all(&out).await?;
+    io.flush().await
+}
+
+impl Shared {
+    fn conn(&self) -> Arc<Conn> {
+        let s = &self.settings;
+        Conn::new(Bounds {
+            queue: s.queue_bytes,
+            message: s.message_bytes,
+            channels: s.channels,
+            inbox: s.inbox_bytes,
+        })
+    }
+
+    async fn keep_up(self: Arc<Self>, to: NodeId, purpose: Purpose) {
+        let peer = &self.peers[&to];
+        loop {
+            let why = match self.connect(to, purpose).await {
+                Ok((conn, reader, writer)) => {
+                    *lock(peer.link(purpose)) = Some(Arc::clone(&conn));
+                    *lock(&peer.refusal) = None;
+                    // The peer opens channels and sends messages on connections of its own.
+                    let silence = self.settings.silence;
+                    let e = drive::run(&conn, reader, writer, silence, |_| {}).await;
+                    *lock(peer.link(purpose)) = None;
+                    e.into()
+                }
+                Err(e) => e,
+            };
+            *lock(&peer.refusal) = Some(why.to_string());
+            sleep(self.settings.retry).await;
+        }
+    }
+
+    async fn connect(
+        &self,
+        to: NodeId,
+        purpose: Purpose,
+    ) -> Result<
+        (
+            Arc<Conn>,
+            Reader<impl AsyncRead + Unpin + use<>>,
+            impl AsyncWrite + Unpin + use<>,
+        ),
+        Refusal,
+    > {
+        let greet = async {
+            let (reader, mut writer) = tokio::io::split(self.dial.dial(to).await?);
+            let mut reader = Reader::new(reader);
+            let mine = Greeting {
+                purpose,
+                from: self.me,
+                to,
+                cluster: self.cluster,
+            };
+            write_frame(&mut writer, Kind::Greeting, &mine.encode()).await?;
+            let (h, payload) = reader.next().await?;
+            match (h.kind, Greeting::decode(&payload)) {
+                (Kind::Greeting, Some(g))
+                    if (g.from, g.to, g.cluster) == (to, self.me, self.cluster) =>
+                {
+                    Ok((self.conn(), reader, writer))
+                }
+                (Kind::Refused, _) => {
+                    let why = String::from_utf8_lossy(&payload[..payload.len().min(200)]);
+                    Err(Refusal::There(why.into_owned()))
+                }
+                _ => Err(Refusal::Here(greeting::NOT_PSCALE)),
+            }
+        };
+        let greeted = timeout(self.settings.silence, greet).await;
+        greeted.unwrap_or_else(|_| Err(io::Error::from(io::ErrorKind::TimedOut).into()))
+    }
+
+    /// Whom a greeting comes from, or why it is refused.
+    fn check(&self, h: Kind, payload: &[u8], a: &Accepted) -> Result<Greeting, &'static str> {
+        let g = Greeting::decode(payload).filter(|_| h == Kind::Greeting);
+        let g = g.ok_or(greeting::NOT_PSCALE)?;
+        if !(a.proves)(g.from) {
+            return Err(greeting::NOT_ITSELF);
+        }
+        // Before the names: another file gives other nodes the same ones.
+        if g.cluster != self.cluster {
+            return Err(greeting::OTHER_CLUSTER);
+        }
+        if g.to != self.me {
+            return Err(greeting::OTHER_NODE);
+        }
+        if !self.peers.contains_key(&g.from) {
+            return Err(greeting::UNKNOWN);
+        }
+        Ok(g)
+    }
+
+    async fn accept(self: Arc<Self>, mut a: Accepted) -> Refusal {
+        let greet = async {
+            let (h, payload) = Reader::new(&mut a.stream).next().await?;
+            // It says nothing more before it has an answer, so the reader took no more than this.
+            let g = match self.check(h.kind, &payload, &a) {
+                Ok(g) => g,
+                Err(why) => {
+                    write_frame(&mut a.stream, Kind::Refused, why.as_bytes()).await?;
+                    return Err(Refusal::Here(why));
+                }
+            };
+            let mine = Greeting {
+                from: self.me,
+                to: g.from,
+                ..g
+            };
+            write_frame(&mut a.stream, Kind::Greeting, &mine.encode()).await?;
+            Ok(g)
+        };
+        let greeted = timeout(self.settings.silence, greet).await;
+        let g = match greeted {
+            Ok(Ok(g)) => g,
+            Ok(Err(e)) => return e,
+            Err(_) => return io::Error::from(io::ErrorKind::TimedOut).into(),
+        };
+        let conn = self.conn();
+        let (reader, writer) = tokio::io::split(a.stream);
+        let on = |e| match (e, g.purpose) {
+            (Event::Message(m), Purpose::Messages) => self.handler.message(g.from, m),
+            (Event::Opened(id), Purpose::Channels) => {
+                let channel = Channel::new(Arc::clone(&conn), id);
+                tokio::spawn(self.handler.channel(g.from, channel));
+            }
+            // Not on this connection: a channel that nobody takes is let go of.
+            (Event::Opened(id), Purpose::Messages) => conn.close(id),
+            (Event::Message(_) | Event::None, _) => {}
+        };
+        let silence = self.settings.silence;
+        let reader = Reader::new(reader);
+        drive::run(&conn, reader, writer, silence, on).await.into()
+    }
+}
