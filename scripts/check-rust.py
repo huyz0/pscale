@@ -84,6 +84,9 @@ WORKSPACE_LINTS = {
 STORE_CLIENTS = {"aws-sdk-s3", "aws-sdk-s3express", "object_store", "rusoto_s3",
                  "azure_storage_blobs", "google-cloud-storage", "opendal"}
 BLOB_CRATE = "pscale-blob"
+# The one crate that uses lucene-rust (OQ-64), whose crates all have this prefix.
+SEARCH_CRATE = "pscale-search"
+LUCENE = "lucene-"
 # Crypto implementations other than the one module (OQ-42). A name here is refused in every
 # manifest and in Cargo.lock; scripts/crypto-allow.txt may list one that only tests reach.
 OTHER_CRYPTO = {
@@ -385,6 +388,9 @@ def crates(hits):
         if name != BLOB_CRATE:
             for dep in sorted(deps & STORE_CLIENTS):
                 hits.append(f"{d}/Cargo.toml: depends on {dep}; object-store clients belong to {BLOB_CRATE} only")
+        if name != SEARCH_CRATE:
+            for dep in sorted(p for p in deps if p.startswith(LUCENE)):
+                hits.append(f"{d}/Cargo.toml: depends on {dep}; only {SEARCH_CRATE} uses lucene-rust (OQ-64)")
 
 
 def sources(hits, files):

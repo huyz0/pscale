@@ -1,0 +1,14 @@
+//! Vector and full-text indexes over transactional rows
+//! ([design](../../../docs/design/search.md), decisions OQ-63, OQ-64 and OQ-72).
+//!
+//! - [`pack`]: the object that holds what one fold or one merge wrote, for any number of
+//!   indexes, each segment sealed under its database's key.
+//! - [`set`]: which segments each index of a bucket has, and in what state it is: plain data
+//!   that the bucket's manifest will carry.
+
+pub mod pack;
+pub mod set;
+
+pub use pack::{Pack, PackRef, PackWriter, Region};
+pub use pscale_sst::{Error, Keyring, Result};
+pub use set::{Index, IndexSet, Seal, Segment, State};

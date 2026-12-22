@@ -51,7 +51,8 @@ of associated data are
 "PSST" ‖ version: u32be (4) ‖ sst_id: u128be ‖ db_id: u64be ‖ key_version: u32be ‖ kind: u8 ‖ offset: u64be
 ```
 
-where `kind` is 1 data block, 2 index partition, 3 filter partition, 4 database section. A section
+where `kind` is 1 data block, 2 index partition, 3 filter partition, 4 database section. A block of a
+search pack (OQ-72) is sealed the same way as kind 5, with `"PSPK"` and the pack format's own version (1) in front. A section
 copied to another offset, SST, database, key version or kind fails to open.
 
 A handle is `(offset: u64, len: u32)` and covers the whole envelope. The CRC covers the
@@ -265,7 +266,7 @@ splits into an id prefix of at most 16 bytes, in clear, and the rest of the key,
 `key_version ‖ ciphertext ‖ tag ‖ nonce` under `HKDF(DEK, "range")` of the prefix's database at
 that key version, with associated data `"PSRG" ‖ db_id: u64be ‖ key_version: u32be ‖ role: u8 ‖ id`, where role is
 1 clip start, 2 clip end, 3 drop start, 4 drop end, 5 heat start, 6 heat end, 7 SST range start,
-8 SST range end. A bound is sealed once, when it is created, and its bytes are carried through
+8 SST range end, 9 and 10 the start and end of a bucket's part of a search index. A bound is sealed once, when it is created, and its bytes are carried through
 every later encode, so manifest rewrites seal nothing. So clips (a split by primary-key range), drops and heat hints keep key
 granularity and the manifest holds no key bytes in clear. A key-granular bound's two ends share
 one database; a range across databases has id-only bounds. A reader that cannot get a database's

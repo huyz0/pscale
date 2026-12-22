@@ -162,6 +162,7 @@ CASES = [
     ("check-rust.py", "crates/types/Cargo.toml", lambda t: t.replace("[lints]\nworkspace = true\n", ""), "crate leaves workspace lints"),
     ("check-rust.py", "crates/types/Cargo.toml", lambda t: t.replace("pscale-types", "types"), "crate not named pscale-*"),
     ("check-rust.py", "crates/types/Cargo.toml", lambda t: t + '\n[dependencies]\nobject_store = "0.12"\n', "store client outside pscale-blob"),
+    ("check-rust.py", "crates/types/Cargo.toml", lambda t: t + '\n[dependencies]\nsearch = { package = "lucene-mvcc", git = "https://example.com" }\n', "lucene-rust outside pscale-search"),
     ("check-rust.py", "crates/types/AGENTS.md", None, "crate without AGENTS.md"),
     ("check-rust.py", "crates/blob/src/lib.rs", lambda t: t.replace("// LIST: recovery after a lost manifest, never on a read path.\n", ""), "LIST without reason"),
     ("check-rust.py", "crates/types/src/lib.rs", lambda t: t + "// fn\n" * 501, "module over 500 lines"),
