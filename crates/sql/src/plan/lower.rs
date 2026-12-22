@@ -4,10 +4,11 @@
 
 use pscale_exec::arrays::ArrayFunc;
 use pscale_exec::expr::{AggFunc, BinaryOp, Expr as X, Func, UnaryOp};
+use pscale_exec::plan::SortKey as XSort;
 use pscale_exec::types::{Datum, SqlType as XType, TypeKind};
 
 use crate::error::{SqlError, SqlResult};
-use crate::ir::{BoolTest, CastKind, ColId, Expr, Value};
+use crate::ir::{BoolTest, CastKind, ColId, Expr, SortKey, Value};
 use crate::pgcat::{OpRow, pg};
 use crate::types::{self, Oid, SqlType};
 
@@ -42,6 +43,17 @@ pub(crate) struct Lowerer<'a> {
 }
 
 impl Lowerer<'_> {
+    pub(super) fn sort_keys(&self, keys: &[SortKey]) -> SqlResult<Vec<XSort>> {
+        let key = |k: &SortKey| {
+            Ok(XSort {
+                expr: self.expr(&k.expr)?,
+                descending: k.descending,
+                nulls_first: k.nulls_first,
+            })
+        };
+        keys.iter().map(key).collect()
+    }
+
     fn col(&self, id: ColId) -> SqlResult<usize> {
         self.layout
             .iter()

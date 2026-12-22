@@ -11,6 +11,7 @@ mod accum;
 mod distinct;
 #[cfg(test)]
 mod distinct_tests;
+mod gather;
 mod pick;
 mod reserve;
 mod single;
@@ -33,6 +34,7 @@ use crate::expr::{AggExpr, Expr};
 use crate::memory::{MemoryBudget, Reservation};
 use crate::types::Schema;
 use distinct::Distinct;
+use gather::Gathered;
 use state::State;
 use table::GroupTable;
 
@@ -45,6 +47,8 @@ pub struct HashAggregate {
     states: Vec<State>,
     /// Per aggregate, the values seen when it is `DISTINCT`.
     distinct: Vec<Option<Distinct>>,
+    /// Per aggregate, its rows when it needs them all.
+    gathered: Vec<Option<Gathered>>,
     /// The rows a `DISTINCT` aggregate keeps.
     kept: Vec<u32>,
     /// One row per group: its key as first seen.
@@ -53,6 +57,7 @@ pub struct HashAggregate {
     /// Bits of the hash kept: all but in tests that force collisions.
     hash_mask: u64,
     reservation: Reservation,
+    budget: MemoryBudget,
     rows: Vec<u32>,
     hashes: Vec<u64>,
     gid: Vec<u32>,
@@ -77,13 +82,21 @@ impl HashAggregate {
         let in_schema = Arc::clone(input.schema());
         let mut states = Vec::with_capacity(aggs.len());
         let mut distinct = Vec::with_capacity(aggs.len());
+        let mut gathered = Vec::with_capacity(aggs.len());
         for a in &aggs {
             let arg = a.arg.as_ref().map(|e| e.ty(&in_schema)).transpose()?;
             states.push(State::new(a.func, arg)?);
-            if a.distinct && a.second.is_some() {
-                return Err(ExecError::unsupported("DISTINCT over several arguments"));
-            }
-            distinct.push(match (a.distinct, arg) {
+            let gathers = gather::gathers(a, arg.map(|t| t.kind));
+            gathered.push(match gathers {
+                true => {
+                    let inputs = gather::inputs(a);
+                    let types = inputs.iter().map(|e| e.ty(&in_schema));
+                    let types = types.collect::<Result<Vec<_>>>()?;
+                    Some(Gathered::new(a, &inputs, &types)?)
+                }
+                false => None,
+            });
+            distinct.push(match (a.distinct && !gathers, arg) {
                 (true, Some(ty)) => Some(Distinct::new(ty)?),
                 (true, None) => return Err(ExecError::unsupported("count(DISTINCT *)")),
                 (false, _) => None,
@@ -103,11 +116,13 @@ impl HashAggregate {
             schema,
             states,
             distinct,
+            gathered,
             kept: Vec::new(),
             keys,
             table: GroupTable::default(),
             hash_mask: u64::MAX,
             reservation: budget.reservation(),
+            budget: budget.clone(),
             rows: Vec::new(),
             hashes: Vec::new(),
             gid: Vec::new(),
@@ -146,11 +161,12 @@ impl HashAggregate {
                 self.group(&b, cx)?;
             }
             let groups = self.groups();
-            for ((a, s), d) in self
+            for (((a, s), d), all) in self
                 .aggs
                 .iter()
                 .zip(&mut self.states)
                 .zip(&mut self.distinct)
+                .zip(&mut self.gathered)
             {
                 // The argument is evaluated only on rows that pass FILTER,
                 // as Postgres does: elsewhere it may raise.
@@ -161,6 +177,23 @@ impl HashAggregate {
                     }
                     None => (&self.rows, sel),
                 };
+                if let Some(all) = all {
+                    let inputs = gather::inputs(a);
+                    let mut columns = Vec::with_capacity(inputs.len());
+                    for (i, e) in inputs.into_iter().enumerate() {
+                        columns.push(match eval(e, &b, at, &cx.env)? {
+                            Val::Col(c) => Some(c),
+                            v if all.keeps_once(i, &v) => None,
+                            Val::Const(d, ty) => {
+                                Some(Cow::Owned(broadcast(&d, ty, b.len, at, cx.env.budget)?))
+                            }
+                        });
+                    }
+                    let columns: Vec<_> = columns.iter().map(Option::as_deref).collect();
+                    let reservation = &mut self.reservation;
+                    all.add(&columns, rows, &self.gid, &mut |n| reservation.grow(n))?;
+                    continue;
+                }
                 let column = |e: &Expr| {
                     Ok(match eval(e, &b, at, &cx.env)? {
                         Val::Col(c) => c,
@@ -194,18 +227,27 @@ impl HashAggregate {
                 s.resize(groups);
                 s.update(arg.as_deref(), second.as_deref(), rows, &self.gid)?;
             }
-            let held = self.table.bytes()
-                + self.keys.iter().map(Column::heap_bytes).sum::<usize>()
-                + self.states.iter().map(State::bytes).sum::<usize>()
-                + self
-                    .distinct
-                    .iter()
-                    .flatten()
-                    .map(Distinct::bytes)
-                    .sum::<usize>();
-            self.reservation.resize(held)?;
+            self.settle()?;
         }
-        Ok(())
+        let groups = self.groups();
+        for (all, s) in self.gathered.iter_mut().zip(&mut self.states) {
+            let Some(all) = all else { continue };
+            let reservation = &mut self.reservation;
+            all.seal(groups, &mut |n| reservation.grow(n))?;
+            all.fold(s, groups, &mut |n| reservation.grow(n))?;
+        }
+        self.settle()
+    }
+
+    /// Reserves what is held, no more.
+    fn settle(&mut self) -> Result<()> {
+        let gathered = self.gathered.iter().flatten().map(Gathered::bytes);
+        let distinct = self.distinct.iter().flatten().map(Distinct::bytes);
+        let held = self.table.bytes()
+            + self.keys.iter().map(Column::heap_bytes).sum::<usize>()
+            + self.states.iter().map(State::bytes).sum::<usize>()
+            + gathered.chain(distinct).sum::<usize>();
+        self.reservation.resize(held)
     }
 
     /// Finds or makes the group of every live row of `b`.
@@ -282,7 +324,13 @@ impl Operator for HashAggregate {
         let mut columns: Vec<Column> = self.keys.iter().map(|k| k.gather(&self.range)).collect();
         let n_keys = columns.len();
         for (i, s) in self.states.iter().enumerate() {
-            columns.push(s.finish(self.at, to, self.schema[n_keys + i].ty)?);
+            let ty = self.schema[n_keys + i].ty;
+            let all = self.gathered[i].as_ref();
+            let whole = all.map(|g| g.finish(self.at, to, ty, &self.budget));
+            columns.push(match whole.transpose()?.flatten() {
+                Some(c) => c,
+                None => s.finish(self.at, to, ty)?,
+            });
         }
         *out = Batch::new(columns, to - self.at);
         self.at = to;

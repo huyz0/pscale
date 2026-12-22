@@ -18,7 +18,7 @@ use crate::catalog::Catalog;
 use crate::error::SqlResult;
 use crate::ir::Value;
 use crate::plan::{Generic, PlanSettings, plan_generic};
-use crate::{Bound, OutputColumn, bind_sql};
+use crate::{Bound, OutputColumn, bind_simple};
 use scan::{Class, Role, Scan, Template};
 
 /// Everything besides the text that a plan depends on: no lookup returns an entry built under
@@ -379,7 +379,7 @@ fn plan_in(
     if let Some(hit) = hit {
         return hit;
     }
-    let bound = bind_sql(catalog, settings, text, &[])?;
+    let bound = bind_simple(catalog, settings, text)?;
     let plan = prepare(bound, &key.plan)?;
     let params = convert(&plan, env, text)?;
     with(&mut |cache| cache.insert(key, hashes, text, scanned, Arc::clone(&plan)));

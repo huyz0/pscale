@@ -240,15 +240,48 @@ static TABLE: &[Entry] = &[
     )),
 ];
 
+/// What functions of any number of values of any types do with an array of
+/// them (`VARIADIC a`).
+static VARIADIC: &[Entry] = &[
+    strict(438, "num_nulls", &[Array], INT, |_, args, out| {
+        text::count(args[0], true, out)
+    }),
+    strict(440, "num_nonnulls", &[Array], INT, |_, args, out| {
+        text::count(args[0], false, out)
+    }),
+    stable(strict(3058, "concat", &[Array], TEXT, |cx, args, out| {
+        text::join(cx, &[args[0], Some(b"")], out)
+    })),
+    stable(strict(
+        3059,
+        "concat_ws",
+        &[TEXT, Array],
+        TEXT,
+        |cx, args, out| text::join(cx, &[args[1], args[0]], out),
+    )),
+    stable(nulls(3539, "format", &[TEXT, Array], TEXT, text::format)),
+];
+
 impl ArrayFunc {
     /// The function with this `pg_proc` OID, if the executor has it.
     pub fn by_oid(oid: u32) -> Option<ArrayFunc> {
-        ArrayFunc::all().find(|f| f.0.oid == oid)
+        TABLE.iter().find(|e| e.oid == oid).map(ArrayFunc)
+    }
+
+    /// The same for a call with `VARIADIC` of a function that takes values
+    /// of any types.
+    pub fn variadic(oid: u32) -> Option<ArrayFunc> {
+        VARIADIC.iter().find(|e| e.oid == oid).map(ArrayFunc)
+    }
+
+    /// Whether its last argument is `VARIADIC`.
+    pub fn is_variadic(self) -> bool {
+        ArrayFunc::variadic(self.0.oid).is_some()
     }
 
     /// Every function.
     pub fn all() -> impl Iterator<Item = ArrayFunc> {
-        TABLE.iter().map(ArrayFunc)
+        TABLE.iter().chain(VARIADIC).map(ArrayFunc)
     }
 
     /// Its `pg_proc` OID.

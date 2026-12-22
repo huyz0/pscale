@@ -64,10 +64,6 @@ masks = ["0A000", "42601:cycle ", "42601:search ", "42601:with a SEARCH", "42701
          "42P10:WITH query", "42P19"]
 
 [[refused]]
-feature = "function array_agg"
-reason = "M3.105, after arrays themselves"
-
-[[refused]]
 feature = "function json_build_object"
 reason = "no json types in the M3 subset"
 
@@ -102,10 +98,6 @@ masks = ["0A000:RANGE with offset", "42809:OVER specified", "42P20:GROUPS mode",
          "42P20:RANGE with offset", "42P20:window functions are not allowed in window definitions"]
 
 [[refused]]
-feature = "ARRAY (subquery)"
-reason = "M3.105, after arrays themselves"
-
-[[refused]]
 feature = "DELETE ... USING"
 reason = "FR-Q3 (v1), after the M3 subset"
 
@@ -126,8 +118,8 @@ feature = "ORDER BY ... USING"
 reason = "needs operator-class lookup the M3 catalog tables do not carry"
 
 [[refused]]
-feature = "ORDER BY and WITHIN GROUP in aggregates"
-reason = "ordered-set and ordered aggregates, FR-Q1 (v1), after the M3 subset"
+feature = "WITHIN GROUP in aggregates"
+reason = "ordered-set aggregates, FR-Q1 (v1), after the M3 subset"
 masks = ["42803", "42804", "42P21"]
 
 [[refused]]
@@ -160,18 +152,9 @@ feature = "OVERRIDING"
 reason = "it chooses between identity values, and identity columns are not in the M3 subset"
 
 [[refused]]
-feature = "VARIADIC"
-reason = "VARIADIC passes an array: M3.105, after arrays themselves"
-masks = ["42804", "42883"]
-
-[[refused]]
 feature = "WINDOW"
 reason = "named windows arrive with window functions"
 masks = ["0A000"]
-
-[[refused]]
-feature = "DISTINCT over several arguments"
-reason = "regression functions over distinct pairs; arrives with ORDER BY inside an aggregate"
 
 [[refused]]
 feature = "function booland_statefunc"

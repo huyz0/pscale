@@ -49,7 +49,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ORACLE = ROOT / "crates" / "sql" / "tests" / "oracle"
 CONNINFO = os.environ.get("PGORACLE", "host=/tmp/pg17 port=5417 user=postgres dbname=postgres")
 
-FUNCTIONS = ["abs", "acos", "acosd", "acosh", "age", "any_value", "array_append",
+FUNCTIONS = ["abs", "acos", "acosd", "acosh", "age", "any_value", "array_agg", "array_append",
              "array_cat", "array_dims", "array_fill", "array_larger", "array_length", "array_lower",
              "array_ndims", "array_position", "array_positions", "array_prepend", "array_remove",
              "array_replace", "array_sample", "array_shuffle", "array_smaller", "array_to_string",

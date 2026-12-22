@@ -7,6 +7,7 @@ mod common;
 use common::recorded;
 use pscale_exec::arrays::{ArrayFunc, ArrayOp, Bounds, Test};
 use pscale_exec::expr::{BinaryOp, Expr};
+use pscale_exec::scalar::Style;
 use pscale_exec::testgen::Rng;
 use pscale_exec::types::{Datum, SqlType, TypeKind};
 
@@ -376,6 +377,62 @@ fn constructors_and_subscripts_match_recorded_postgres() {
     recorded::check("arrays_parts", &out);
 }
 
+/// What assigns to an element and to a slice of a column that holds `a`.
+const ASSIGN: &str = "\
+CREATE FUNCTION pg_temp.set_element(a anyarray, v anyelement, at text) RETURNS anyarray \
+LANGUAGE plpgsql AS $f$ BEGIN \
+EXECUTE 'CREATE TEMP TABLE one ON COMMIT DROP AS SELECT $1 AS a' USING a; \
+EXECUTE 'UPDATE one SET a' || at || ' = $1 RETURNING a' INTO a USING v; RETURN a; END $f$; \
+CREATE FUNCTION pg_temp.set_slice(a anyarray, v anyarray, at text) RETURNS anyarray \
+LANGUAGE plpgsql AS $f$ BEGIN \
+EXECUTE 'CREATE TEMP TABLE one ON COMMIT DROP AS SELECT $1 AS a' USING a; \
+EXECUTE 'UPDATE one SET a' || at || ' = $1 RETURNING a' INTO a USING v; RETURN a; END $f$;";
+
+#[test]
+fn assignments_match_recorded_postgres() {
+    let mut rng = Rng::new(5);
+    let rng = &mut rng;
+    let mut cases: Vec<Expr> = Vec::new();
+    let far = [i32::MIN, i32::MIN + 1, i32::MAX - 1, i32::MAX];
+    for k in kinds() {
+        let ty = array_of(typed(k));
+        for i in 0..60 {
+            let mut at = || match rng.below(40) {
+                0 => Expr::null(SqlType::INT4),
+                1 => number(rng.pick(&far)),
+                _ => number(rng.below(8) as i32 - 3),
+            };
+            let given: Vec<Expr> = (0..6).map(|_| at()).collect();
+            let n = 1 + (rng.below(5) / 2) as usize;
+            let mut args = vec![array(rng, k)];
+            if i % 2 == 0 {
+                args.extend_from_slice(&given[..n]);
+                args.push(element(rng, k));
+                cases.push(call(ArrayOp::Set(None), args, ty));
+                continue;
+            }
+            let mut bounds = Vec::new();
+            for g in given.chunks(2).take(n) {
+                let b = Bounds {
+                    lower: !rng.chance(4),
+                    upper: !rng.chance(4),
+                };
+                args.extend(b.lower.then(|| g[0].clone()));
+                args.extend(b.upper.then(|| g[1].clone()));
+                bounds.push(b);
+            }
+            args.push(array(rng, k));
+            cases.push(call(ArrayOp::Set(Some(bounds.into())), args, ty));
+        }
+    }
+    let session = recorded::Session {
+        set: ASSIGN.into(),
+        style: Style::default(),
+        cases,
+    };
+    recorded::check_in("arrays_assign", &[session]);
+}
+
 #[test]
 fn functions_match_recorded_postgres() {
     let mut rng = Rng::new(4);
@@ -383,18 +440,8 @@ fn functions_match_recorded_postgres() {
     let mut out: Vec<Expr> = Vec::new();
     let ints = array_of(SqlType::INT4);
     // What each function's own arguments are taken from.
-    let texts = [
-        ",",
-        "",
-        "b",
-        " ",
-        "é",
-        "NULL",
-        "a,b,,NULL,b",
-        "é,ü",
-        ",,",
-        "xbyb",
-    ];
+    let texts = ",//b/ /é/NULL/a,b,,NULL,b/é,ü/,,/xbyb/%s,%2$L|/%s;%3$I %-6s|/%*s|%%".split('/');
+    let texts: Vec<&str> = texts.collect();
     for f in ArrayFunc::all().filter(|f| !f.is_volatile()) {
         let general = f.args(TypeKind::Int4) != f.args(TypeKind::Text);
         let calls = if general { 12 } else { 80 };
@@ -433,7 +480,9 @@ fn functions_match_recorded_postgres() {
                     })
                     .collect();
                 let ty = match f.name() {
-                    "array_to_string" | "array_dims" => SqlType::TEXT,
+                    "array_to_string" | "array_dims" | "concat" | "concat_ws" | "format" => {
+                        SqlType::TEXT
+                    }
                     "string_to_array" => array_of(SqlType::TEXT),
                     "array_positions" => ints,
                     "array_append" | "array_prepend" | "array_cat" | "array_remove"

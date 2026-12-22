@@ -73,6 +73,7 @@ impl State {
             State::Bits(_, v) => room(v, groups, charge),
             State::Spread(s) => groups!(s, v => room(v, groups, charge)),
             State::Bool { v, .. } => room(v, groups, charge),
+            State::None => Ok(()),
         }
     }
 }

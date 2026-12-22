@@ -3,9 +3,9 @@
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{FuncCall, Node, SubLink, SubLinkType};
 
-use super::{Binder, Clause, inner, last_name, notation, qualifier};
+use super::{Binder, Clause, inner, last_name, location, notation, qualifier};
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::ir::{Expr, SubqueryKind, Value};
+use crate::ir::{ArrayForm, Expr, SubqueryKind, Value};
 use crate::resolve::{self};
 use crate::types::{self, BOOL, SqlType, UNKNOWN, is_supported, type_name};
 
@@ -162,9 +162,6 @@ impl Binder<'_> {
                 f.location,
             ));
         }
-        if f.func_variadic {
-            return Err(SqlError::unsupported("VARIADIC"));
-        }
         // transformFuncCall binds the arguments before ParseFuncOrColumn looks the name up.
         let (args, names) = self.call_args(&f.args)?;
         if !pg.procs_by_name.contains_key(name.as_str()) && pg.proc_names.contains(name.as_str()) {
@@ -209,20 +206,30 @@ impl Binder<'_> {
             Some(schema) => format!("{schema}.{name}"),
             None => name,
         };
-        self.make_func(&shown, args, &names, f.location)
+        let variadic = match f.args.last() {
+            Some(a) if f.func_variadic => Some(location(a)),
+            _ => None,
+        };
+        self.make_func(&shown, args, &names, f.location, variadic)
     }
 
-    /// Resolves and coerces a plain function call, whose last arguments have these names.
+    /// Resolves and coerces a plain function call, whose last arguments have these names;
+    /// `variadic` is where the last one is if that is `VARIADIC`.
     pub(crate) fn make_func(
         &mut self,
         name: &str,
         args: Vec<Expr>,
         names: &[&str],
         loc: i32,
+        variadic: Option<i32>,
     ) -> SqlResult<Expr> {
         let mut inputs: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
         let pg = crate::pgcat::pg();
-        let (p, at) = match resolve::named_func(name, &inputs, names) {
+        let found = match variadic {
+            None => resolve::named_func(name, &inputs, names),
+            Some(_) => resolve::variadic_func(name, &inputs, names),
+        };
+        let (p, at) = match found {
             Ok(found) => found,
             Err(mut e) => {
                 let variadic = pg
@@ -241,6 +248,17 @@ impl Binder<'_> {
                 return Err(e);
             }
         };
+        // An array of any type in the place of values of any types.
+        let spread = variadic.filter(|_| p.variadic == types::ANY);
+        if let Some(at) = spread
+            && (inputs.last()).is_none_or(|t| types::element_type(*t).is_none())
+        {
+            return Err(self.err_at(
+                SqlState::DATATYPE_MISMATCH,
+                "VARIADIC argument must be an array",
+                at,
+            ));
+        }
         let args = notation::ordered(p, args, &at);
         if args.len() != inputs.len() || !names.is_empty() {
             inputs = args.iter().map(|e| e.ty().oid).collect();
@@ -284,10 +302,14 @@ impl Binder<'_> {
             };
             out.push(self.coerce_implicit(e, t, loc)?);
         }
-        Ok(Expr::Func {
-            oid: p.oid,
-            args: out,
-            ty: SqlType::new(result),
+        let (oid, args, ty) = (p.oid, out, SqlType::new(result));
+        Ok(match spread {
+            None => Expr::Func { oid, args, ty },
+            Some(_) => Expr::Array {
+                form: ArrayForm::Variadic(oid),
+                args,
+                ty,
+            },
         })
     }
 
@@ -307,7 +329,7 @@ impl Binder<'_> {
         let saved = self.clause;
         self.clause = Clause::Other;
         self.scopes.push(super::Scope::default());
-        let bound = self.select_stmt(sel, None);
+        let bound = self.select_stmt(sel, false);
         let scope = self.scopes.pop().unwrap_or_default();
         self.clause = saved;
         let (rel, output) = bound?;
@@ -423,7 +445,7 @@ impl Binder<'_> {
                     correlated,
                 })
             }
-            SubLinkType::ArraySublink => Err(SqlError::unsupported("ARRAY (subquery)")),
+            SubLinkType::ArraySublink => self.array_of(rel, correlated, s.location),
             _ => Err(SqlError::unsupported("this subquery form")),
         }
     }

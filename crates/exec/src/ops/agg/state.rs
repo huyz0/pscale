@@ -63,6 +63,8 @@ pub(super) enum State {
     Bits(AggFunc, Vec<Option<i64>>),
     /// Variances and regressions.
     Spread(Spread),
+    /// Nothing: every value is gathered.
+    None,
 }
 
 impl State {
@@ -121,6 +123,7 @@ impl State {
                 AggFunc::BitAnd | AggFunc::BitOr | AggFunc::BitXor,
                 Some(T::Int2 | T::Int4 | T::Int8),
             ) => State::Bits(func, Vec::new()),
+            (AggFunc::ArrayAgg | AggFunc::StringAgg, Some(_)) => State::None,
             (_, Some(k)) => {
                 State::Spread(Spread::new(func, k).ok_or_else(|| unsupported(func, arg))?)
             }
@@ -158,6 +161,7 @@ impl State {
             State::Bits(_, v) => v.resize(groups, None),
             State::Spread(s) => s.resize(groups),
             State::Bool { v, .. } => v.resize(groups, 0),
+            State::None => {}
         }
     }
 
@@ -177,6 +181,7 @@ impl State {
             State::Bits(_, v) => v.capacity() * size_of::<Option<i64>>(),
             State::Spread(s) => s.bytes(),
             State::Bool { v, .. } => v.capacity(),
+            State::None => 0,
         }
     }
 
@@ -289,6 +294,7 @@ impl State {
                 let both = |r: &usize| second.is_none_or(|c| c.is_valid(*r));
                 s.update(c, second, live.filter(both), gid)?;
             }
+            State::None => return Err(mismatch(c)),
             State::Bool { and, v } => {
                 let Values::Bool(b) = &c.values else {
                     return Err(mismatch(c));
@@ -391,6 +397,7 @@ impl State {
                 super::pick::integers(v.iter().map(|x| x.unwrap_or(0)), ty)
             }
             State::Spread(s) => s.finish(from, to, &mut flag)?,
+            State::None => return Err(ExecError::unsupported("values that were not gathered")),
             State::Bool { v, .. } => {
                 (from..to).for_each(|g| flag(v[g] != 0));
                 Values::Bool(v[from..to].iter().map(|&x| u8::from(x == 2)).collect())

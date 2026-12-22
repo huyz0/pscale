@@ -3,6 +3,7 @@
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{DeleteStmt, Node, UpdateStmt};
 
+use super::assign::{Target, after};
 use super::{Binder, Clause, Statement, inner, location};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ColId, Expr, Rel};
@@ -77,28 +78,29 @@ impl Binder<'_> {
                     e
                 });
             };
-            if !r.indirection.is_empty() {
-                return Err(SqlError::unsupported(
-                    "assignment to subfields and array elements",
-                ));
-            }
-            if assignments.iter().any(|(c, _)| *c == col) {
-                // Raised without a position, as transformUpdateTargetList does.
-                return Err(SqlError::new(
-                    SqlState::SYNTAX_ERROR,
-                    format!("multiple assignments to same column \"{}\"", r.name),
-                ));
-            }
+            let to = Target {
+                col,
+                at: r.location,
+                part: &r.indirection,
+            };
             let empty = Node::default();
             let val = val_node.unwrap_or(&empty);
             let e = if matches!(inner(val), Some(N::SetToDefault(_))) {
+                self.default_of_part(to)?;
                 self.default_value(&table, col)?
             } else {
                 let e = self.expr(val)?;
-                let (ty, name) = (table.columns[col].ty, table.columns[col].name.clone());
-                self.assign(e, ty, &name, location(val))?
+                let ty = table.columns[col].ty;
+                let base = Expr::Col { id: ids[col], ty };
+                self.assign_to(&table, to, (base, to.at), e, location(val))?
             };
-            assignments.push((col, e));
+            match assignments.iter_mut().find(|(c, _)| *c == col) {
+                Some((_, prior)) => {
+                    let first = std::mem::replace(prior, Expr::And(Vec::new()));
+                    *prior = after(first, e, &r.name)?;
+                }
+                None => assignments.push((col, e)),
+            }
         }
         self.clause = Clause::Where;
         let pred = match s.where_clause.as_deref() {

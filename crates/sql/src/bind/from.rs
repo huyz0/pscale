@@ -185,7 +185,7 @@ impl Binder<'_> {
         let saved = self.clause;
         self.clause = Clause::Other;
         self.scopes.push(super::Scope::default());
-        let bound = self.select_stmt(sel, None);
+        let bound = self.select_stmt(sel, false);
         self.scopes.pop();
         self.clause = saved;
         let (rel, output) = bound?;

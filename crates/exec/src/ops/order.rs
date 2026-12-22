@@ -1,19 +1,20 @@
 //! Postgres's sort order over columns, and a stable sort of row numbers
 //! under it.
 //!
-//! The first key, when it is fixed-width, is turned into a `u64` whose
-//! unsigned order is Postgres's order for that type; the rows are sorted
+//! The first key, or as much of it as fits, is turned into a `u64` whose
+//! unsigned order is Postgres's order for its type; the rows are sorted
 //! on `(key, row number)`, which is stable because row numbers are
-//! distinct, and runs of equal first keys are then sorted on the rest of
-//! the keys with the comparator. Other first keys use the comparator
-//! throughout.
+//! distinct, and runs of equal first keys are then sorted with the
+//! comparator on the rest of the keys, or on all if a part of the first
+//! was left out. A `numeric`, an `interval` or an array as the first key
+//! uses the comparator throughout.
 
 use std::cmp::Ordering;
 
 use crate::batch::{Column, Values};
 use crate::plan::SortKey;
 use crate::scalar::numeric;
-use crate::types::float8_cmp;
+use crate::types::{TypeKind, float8_cmp};
 
 /// One sort key: its column and direction.
 pub(super) type Key<'a> = (&'a Column, &'a SortKey);
@@ -84,15 +85,40 @@ fn float_key(x: f64) -> u64 {
     if b & SIGN != 0 { !b } else { b | SIGN }
 }
 
-/// A `u64` whose unsigned order is the value order, or `None` for a type
-/// without one.
+/// What the `u64` of a value says about its order.
+#[derive(Clone, Copy, PartialEq)]
+enum Normal {
+    /// Nothing: its type has none.
+    None,
+    /// The order of two that differ.
+    Prefix,
+    /// The order, and that two are equal.
+    Whole,
+}
+
+/// The first eight bytes of a string, zeros behind a shorter one: they order as it
+/// does, unless they are equal.
+#[inline]
+fn string_key(b: &[u8]) -> u64 {
+    match b.first_chunk::<8>() {
+        Some(first) => u64::from_be_bytes(*first),
+        None => {
+            let mut first = [0; 8];
+            first[..b.len()].copy_from_slice(b);
+            u64::from_be_bytes(first)
+        }
+    }
+}
+
+/// Fills `out` with a `u64` for each of `rows`, whose unsigned order is the
+/// values' order.
 fn normalized(
     c: &Column,
     n: usize,
     descending: bool,
     out: &mut Vec<(u64, u32)>,
     rows: &[u32],
-) -> bool {
+) -> Normal {
     const SIGN: u64 = 1 << 63;
     let flip = if descending { u64::MAX } else { 0 };
     macro_rules! fill {
@@ -111,9 +137,25 @@ fn normalized(
         Values::I64(v) => fill!(v, |x| (x as u64) ^ SIGN),
         Values::F32(v) => fill!(v, |x| float_key(x.into())),
         Values::F64(v) => fill!(v, |x| float_key(x)),
-        _ => return false,
+        Values::U128(v) => {
+            fill!(v, |x| (x >> 64) as u64);
+            return Normal::Prefix;
+        }
+        Values::Bytes { .. } if !c.ty.kind.is_array() => {
+            let mut longest = 0;
+            out.extend(rows.iter().map(|&i| {
+                let b = c.key_bytes(i as usize);
+                longest = longest.max(b.len());
+                (string_key(b) ^ flip, i)
+            }));
+            // No text has a zero that could be taken for its end.
+            if longest > 8 || c.ty.kind == TypeKind::Bytea {
+                return Normal::Prefix;
+            }
+        }
+        _ => return Normal::None,
     }
-    true
+    Normal::Whole
 }
 
 /// Fills `order` with the row numbers `0..n` in stable sorted order under
@@ -143,15 +185,17 @@ pub(super) fn sort_rows(
         }),
     }
     scratch.clear();
-    if !normalized(first, n, k0.descending, scratch, &valid) {
+    let normal = normalized(first, n, k0.descending, scratch, &valid);
+    if normal == Normal::None {
         order.extend(0..n as u32);
         order.sort_by(|&a, &b| compare_rows(keys, a as usize, b as usize));
         return;
     }
     scratch.sort_unstable();
-    let rest = &keys[1..];
+    // What tells rows apart that have the same `u64`.
+    let ties = &keys[usize::from(normal == Normal::Whole)..];
     if k0.nulls_first {
-        push_run(order, &nulls, rest);
+        push_run(order, &nulls, &keys[1..]);
     }
     let mut i = 0;
     while i < scratch.len() {
@@ -161,13 +205,13 @@ pub(super) fn sort_rows(
         }
         let start = order.len();
         order.extend(scratch[i..j].iter().map(|p| p.1));
-        if j - i > 1 && !rest.is_empty() {
-            order[start..].sort_by(|&a, &b| compare_rows(rest, a as usize, b as usize));
+        if j - i > 1 && !ties.is_empty() {
+            order[start..].sort_by(|&a, &b| compare_rows(ties, a as usize, b as usize));
         }
         i = j;
     }
     if !k0.nulls_first {
-        push_run(order, &nulls, rest);
+        push_run(order, &nulls, &keys[1..]);
     }
 }
 
@@ -179,3 +223,7 @@ fn push_run(order: &mut Vec<u32>, run: &[u32], rest: &[Key<'_>]) {
         order[start..].sort_by(|&a, &b| compare_rows(rest, a as usize, b as usize));
     }
 }
+
+#[cfg(test)]
+#[path = "order_tests.rs"]
+mod tests;

@@ -5,10 +5,10 @@ use pg_query::protobuf::{AArrayExpr, AExpr, AIndices, AIndirection, Node};
 
 use super::{Binder, inner, location};
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::ir::{ArrayForm, Bounds, Expr, Value};
+use crate::ir::{AggCall, ArrayForm, Bounds, Expr, Rel, SubqueryKind, Value};
 use crate::resolve::{self, Ctx};
 use crate::types::{
-    self, BOOL, INT4, SqlType, UNKNOWN, element_type, is_polymorphic, is_supported, type_name,
+    self, BOOL, INT4, Oid, SqlType, UNKNOWN, element_type, is_polymorphic, is_supported, type_name,
 };
 
 /// `MAXDIM`.
@@ -137,21 +137,43 @@ impl Binder<'_> {
         self.subscripted(value, &subscripts, location(base))
     }
 
-    /// `transformContainerSubscripts` of an array.
-    fn subscripted(&mut self, value: Expr, of: &[&AIndices], loc: i32) -> SqlResult<Expr> {
-        let array = value.ty();
-        let Some(element) = element_type(array.oid) else {
-            return Err(self.err_at(
+    /// The type of the elements that subscripts of an `array` name.
+    pub(super) fn element_of(&self, array: SqlType, loc: i32) -> SqlResult<Oid> {
+        element_type(array.oid).ok_or_else(|| {
+            self.err_at(
                 SqlState::DATATYPE_MISMATCH,
                 format!(
                     "cannot subscript type {} because it does not support subscripting",
                     type_name(array.oid)
                 ),
                 loc,
-            ));
-        };
-        let is_slice = of.iter().any(|i| i.is_slice);
+            )
+        })
+    }
+
+    /// `transformContainerSubscripts` of an array.
+    fn subscripted(&mut self, value: Expr, of: &[&AIndices], loc: i32) -> SqlResult<Expr> {
+        let array = value.ty();
+        let element = self.element_of(array, loc)?;
         let mut args = vec![value];
+        let (form, oid) = match self.subscripts(of, &mut args)? {
+            Some(bounds) => (ArrayForm::Slice(bounds), array.oid),
+            None => (ArrayForm::Element, element),
+        };
+        Ok(Expr::Array {
+            form,
+            args,
+            ty: SqlType { oid, ..array },
+        })
+    }
+
+    /// Puts the subscripts behind `args`; gives a slice's bounds, or `None` for an element.
+    pub(super) fn subscripts(
+        &mut self,
+        of: &[&AIndices],
+        args: &mut Vec<Expr>,
+    ) -> SqlResult<Option<Vec<Bounds>>> {
+        let is_slice = of.iter().any(|i| i.is_slice);
         let mut bounds = Vec::with_capacity(of.len());
         for i in of {
             // Beside a slice, a lone subscript is an upper bound from 1.
@@ -171,11 +193,13 @@ impl Binder<'_> {
                 let e = self.expr(n)?;
                 let e = self.coerce(e, SqlType::new(INT4), Ctx::Assignment, location(n))?;
                 args.push(e.ok_or_else(|| {
-                    // Postgres asks for the place of the coercion that failed: it has none.
-                    SqlError::new(
-                        SqlState::DATATYPE_MISMATCH,
-                        "array subscript must have type integer",
-                    )
+                    let message = "array subscript must have type integer";
+                    // exprLocation knows no place for a subscript itself.
+                    let at = match inner(n) {
+                        Some(N::AIndirection(_)) => -1,
+                        _ => location(n),
+                    };
+                    self.err_at(SqlState::DATATYPE_MISMATCH, message, at)
                 })?);
             }
         }
@@ -188,15 +212,7 @@ impl Binder<'_> {
                 ),
             ));
         }
-        let (form, oid) = match is_slice {
-            true => (ArrayForm::Slice(bounds), array.oid),
-            false => (ArrayForm::Element, element),
-        };
-        Ok(Expr::Array {
-            form,
-            args,
-            ty: SqlType { oid, ..array },
-        })
+        Ok(is_slice.then_some(bounds))
     }
 
     /// `make_scalar_array_op` of `x op ANY (a)` and `x op ALL (a)`.
@@ -238,6 +254,56 @@ impl Binder<'_> {
             form: ArrayForm::Any { op: op.oid, all },
             args,
             ty: SqlType::new(BOOL),
+        })
+    }
+
+    /// `ARRAY (SELECT ..)`: an array of the rows of `rel`, in their order; an empty one over none.
+    pub(super) fn array_of(&mut self, rel: Rel, correlated: bool, at: i32) -> SqlResult<Expr> {
+        let output = rel.output();
+        let [(id, of)] = output[..] else {
+            return Err(self.err_at(
+                SqlState::SYNTAX_ERROR,
+                "subquery must return only one column",
+                at,
+            ));
+        };
+        let oid = match element_type(of.oid) {
+            Some(_) => of.oid,
+            None => types::array_type_or_error(of.oid)?,
+        };
+        let ty = SqlType::new(oid);
+        let (p, _) = resolve::named_func("array_agg", &[of.oid], &[])?;
+        let call = AggCall {
+            oid: p.oid,
+            name: p.name,
+            arg: Some(Expr::Col { id, ty: of }),
+            second: None,
+            distinct: false,
+            order: Vec::new(),
+            filter: None,
+            ty,
+        };
+        let all = self.new_col("subquery", "array");
+        let rows = Rel::Aggregate {
+            input: Box::new(rel),
+            groups: Vec::new(),
+            aggs: vec![(all, call)],
+        };
+        let none = Expr::Const {
+            value: Value::Str("{}".into()),
+            ty,
+            slot: None,
+        };
+        let args = vec![Expr::Col { id: all, ty }, none];
+        let result = self.new_col("subquery", "array");
+        Ok(Expr::Subquery {
+            kind: SubqueryKind::Scalar,
+            rel: Box::new(Rel::Project {
+                input: Box::new(rows),
+                exprs: vec![(result, Expr::Coalesce { args, ty })],
+            }),
+            ty: SqlType { oid, ..of },
+            correlated,
         })
     }
 }

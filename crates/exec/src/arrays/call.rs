@@ -86,9 +86,9 @@ pub(super) fn array<'a>(a: Arg<'a>) -> ArrayRef<'a> {
     ArrayRef::of(a.expect("not null"))
 }
 
-/// The most arguments of an operation that is not `ARRAY[..]`: an array and
-/// two bounds for each of six dimensions.
-const MOST: usize = 13;
+/// The most arguments of an operation that is not `ARRAY[..]`: an array,
+/// two bounds for each of six dimensions, and what is assigned to it.
+const MOST: usize = 14;
 
 fn writer_of<'e>(ty: SqlType, env: &Env<'e>) -> ArrayWriter<'e> {
     ArrayWriter::new(ty.kind.element().unwrap_or(ty.kind), env.budget)

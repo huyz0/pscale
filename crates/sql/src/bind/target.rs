@@ -327,22 +327,28 @@ impl Binder<'_> {
                 continue;
             };
             let s: &SortBy = s;
-            if s.sortby_dir == SortByDir::SortbyUsing as i32 {
-                return Err(SqlError::unsupported("ORDER BY ... USING"));
-            }
             let empty = Node::default();
             let key = s.node.as_deref().unwrap_or(&empty);
             let i = self.target_for(key, targets, "ORDER BY")?;
-            self.ordered(targets[i].expr.ty().oid, location(key))?;
-            let desc = s.sortby_dir == SortByDir::SortbyDesc as i32;
-            let nulls_first = match SortByNulls::try_from(s.sortby_nulls) {
-                Ok(SortByNulls::SortbyNullsFirst) => true,
-                Ok(SortByNulls::SortbyNullsLast) => false,
-                _ => desc,
-            };
+            let (desc, nulls_first) = self.sort_order(s, targets[i].expr.ty().oid)?;
             out.push((i, desc, nulls_first, location(key)));
         }
         Ok(out)
+    }
+
+    /// How `s` sorts its key, of type `oid`: whether descending, and whether nulls come first.
+    pub(crate) fn sort_order(&mut self, s: &SortBy, oid: u32) -> SqlResult<(bool, bool)> {
+        if s.sortby_dir == SortByDir::SortbyUsing as i32 {
+            return Err(SqlError::unsupported("ORDER BY ... USING"));
+        }
+        self.ordered(oid, s.node.as_deref().map_or(-1, location))?;
+        let desc = s.sortby_dir == SortByDir::SortbyDesc as i32;
+        let nulls_first = match SortByNulls::try_from(s.sortby_nulls) {
+            Ok(SortByNulls::SortbyNullsFirst) => true,
+            Ok(SortByNulls::SortbyNullsLast) => false,
+            _ => desc,
+        };
+        Ok((desc, nulls_first))
     }
 
     /// `GROUP BY`: the target indexes of the keys.

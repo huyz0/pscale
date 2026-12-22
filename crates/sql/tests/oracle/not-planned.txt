@@ -1,5 +1,4 @@
 select a from r union select '{42}' union select array[1.5::int4] order by 1: UNION, INTERSECT and EXCEPT is not supported
-select a from t where b = any (array(select z from u)) order by a: ARRAY (subquery) is not supported
 select a from t where exists (select 1 from u where x = a) or b = 30: this subquery in the executor is not supported
 select a, b from t where b > all (select z from u where z is not null): ALL (subquery) is not supported
 select a, x from t full join u on a = x: FULL JOIN in the executor is not supported

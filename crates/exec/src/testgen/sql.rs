@@ -1,7 +1,7 @@
 //! Expressions and values rendered as Postgres SQL, so the same case runs
 //! on Postgres and on the executor.
 
-use crate::arrays::{ArrayOp, Test};
+use crate::arrays::{ArrayOp, Bounds, Test};
 use crate::expr::{BinaryOp, Expr, UnaryOp};
 use crate::scalar::{Style, ops};
 use crate::types::{Datum, Field, SqlType};
@@ -126,13 +126,20 @@ fn array(op: &ArrayOp, args: &[Expr], ty: SqlType, r: impl Fn(&Expr) -> String) 
             let at = args[1..].iter().map(|a| format!("[{}]", r(a)));
             format!("({}){}", r(&args[0]), at.collect::<String>())
         }
-        ArrayOp::Slice(bounds) => {
-            let mut given = args[1..].iter().map(&r);
-            let mut bound = |is: bool| is.then(|| given.next()).flatten().unwrap_or_default();
-            let at = bounds
-                .iter()
-                .map(|b| format!("[{}:{}]", bound(b.lower), bound(b.upper)));
-            format!("({}){}", r(&args[0]), at.collect::<String>())
+        ArrayOp::Slice(bounds) => format!("({}){}", r(&args[0]), sliced(bounds, &args[1..], r)),
+        // No expression assigns: a function that whoever asks Postgres makes.
+        ArrayOp::Set(bounds) => {
+            let (array, value) = (&args[0], &args[args.len() - 1]);
+            let of = &args[1..args.len() - 1];
+            let (name, at) = match bounds {
+                Some(b) => ("set_slice", sliced(b, of, &r)),
+                None => {
+                    let at = of.iter().map(|a| format!("[{}]", r(a)));
+                    ("set_element", at.collect::<String>())
+                }
+            };
+            let at = at.replace('\'', "''");
+            format!("pg_temp.{name}({}, {}, '{at}')", r(array), r(value))
         }
         ArrayOp::Any { test, all } => {
             let word = if *all { "ALL" } else { "ANY" };
@@ -142,8 +149,24 @@ fn array(op: &ArrayOp, args: &[Expr], ty: SqlType, r: impl Fn(&Expr) -> String) 
             };
             format!("({} {by} {word} ({}))", r(&args[0]), r(&args[1]))
         }
-        ArrayOp::Call(f) => format!("{}({})", f.name(), list(args)),
+        ArrayOp::Call(f) => {
+            let mut args: Vec<String> = args.iter().map(&r).collect();
+            if let (true, Some(last)) = (f.is_variadic(), args.last_mut()) {
+                last.insert_str(0, "VARIADIC ");
+            }
+            format!("{}({})", f.name(), args.join(", "))
+        }
     }
+}
+
+/// The bounds of a slice, those that `given` has.
+fn sliced(bounds: &[Bounds], given: &[Expr], r: impl Fn(&Expr) -> String) -> String {
+    let mut given = given.iter().map(r);
+    let mut bound = |is: bool| is.then(|| given.next()).flatten().unwrap_or_default();
+    let at = bounds
+        .iter()
+        .map(|b| format!("[{}:{}]", bound(b.lower), bound(b.upper)));
+    at.collect()
 }
 
 /// `CREATE TEMP TABLE` and `INSERT` for a batch's rows under `name`, with
@@ -180,10 +203,25 @@ pub fn table(name: &str, schema: &[Field], rows: &[Vec<Datum>]) -> String {
 /// An aggregate as SQL: `sum("i") FILTER (WHERE "b")`.
 pub fn agg(a: &crate::expr::AggExpr, schema: &[Field]) -> String {
     let name = a.func.name();
+    let keys: Vec<String> = a
+        .order
+        .iter()
+        .map(|k| {
+            let (way, nulls) = (
+                if k.descending { "DESC" } else { "ASC" },
+                if k.nulls_first { "FIRST" } else { "LAST" },
+            );
+            format!("{} {way} NULLS {nulls}", expr(&k.expr, schema, &[]))
+        })
+        .collect();
+    let order = match keys.is_empty() {
+        true => String::new(),
+        false => format!(" ORDER BY {}", keys.join(", ")),
+    };
     let arg = match &a.arg {
         None => "*".to_string(),
         Some(e) => format!(
-            "{}{}{}",
+            "{}{}{}{order}",
             if a.distinct { "DISTINCT " } else { "" },
             expr(e, schema, &[]),
             a.second

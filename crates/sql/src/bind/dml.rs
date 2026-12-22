@@ -6,6 +6,7 @@ use std::sync::Arc;
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{InsertStmt, Node, RangeVar};
 
+use super::assign::{Target, after};
 use super::{Binder, Clause, Item, OutputColumn, ScopeCol, Statement, inner, location};
 use crate::catalog::TableDef;
 use crate::error::{SqlError, SqlResult, SqlState};
@@ -116,9 +117,12 @@ impl Binder<'_> {
             return Err(SqlError::unsupported("OVERRIDING"));
         }
         self.scopes.push(super::Scope::default());
-        let (table, _, alias, unaliased) = self.target(s.relation.as_ref())?;
+        let (table, ids, alias, unaliased) = self.target(s.relation.as_ref())?;
+        // What is inserted cannot read the table, which errors may name.
+        let item = Self::table_item(&table, &ids, &alias, unaliased);
+        self.scope().hidden.push((item, false));
         // The column list.
-        let mut columns: Vec<(usize, i32)> = Vec::new();
+        let mut columns: Vec<Target<'_>> = Vec::new();
         for n in &s.cols {
             let Some(N::ResTarget(r)) = inner(n) else {
                 continue;
@@ -133,26 +137,31 @@ impl Binder<'_> {
                     r.location,
                 ));
             };
-            if !r.indirection.is_empty() {
-                return Err(SqlError::unsupported(
-                    "assignment to subfields and array elements",
-                ));
-            }
-            if columns.iter().any(|(c, _)| *c == i) {
+            // A column is given once, or in parts.
+            let part = &r.indirection[..];
+            if (columns.iter()).any(|c| c.col == i && (part.is_empty() || c.part.is_empty())) {
                 return Err(self.err_at(
                     SqlState::DUPLICATE_COLUMN,
                     format!("column \"{}\" specified more than once", r.name),
                     r.location,
                 ));
             }
-            columns.push((i, r.location));
+            columns.push(Target {
+                col: i,
+                at: r.location,
+                part,
+            });
         }
         let explicit = !columns.is_empty();
         if !explicit {
             let shown = |i: &usize| !table.columns[*i].is_hidden();
             columns = (0..table.columns.len())
                 .filter(shown)
-                .map(|i| (i, -1))
+                .map(|col| Target {
+                    col,
+                    at: -1,
+                    part: &[],
+                })
                 .collect();
         }
         // The source rows, each a list of expressions (with DEFAULT markers) or a query.
@@ -185,12 +194,13 @@ impl Binder<'_> {
                         return Err(self.err_at(
                             SqlState::SYNTAX_ERROR,
                             "INSERT has more target columns than expressions",
-                            columns[items.items.len()].1,
+                            columns[items.items.len()].at,
                         ));
                     }
                     let mut row = Vec::with_capacity(items.items.len());
-                    for i in &items.items {
+                    for (i, to) in items.items.iter().zip(&columns) {
                         if matches!(inner(i), Some(N::SetToDefault(_))) {
+                            self.default_of_part(*to)?;
                             row.push(None);
                         } else {
                             row.push(Some((self.expr(i)?, location(i))));
@@ -205,14 +215,9 @@ impl Binder<'_> {
                 for row in out {
                     let mut r = Vec::with_capacity(row.len());
                     for (k, v) in row.into_iter().enumerate() {
-                        let col = columns[k].0;
                         r.push(match v {
                             None => None,
-                            Some((e, loc)) => {
-                                let c = &table.columns[col];
-                                let (ty, name) = (c.ty, c.name.clone());
-                                Some(self.assign(e, ty, &name, loc)?)
-                            }
+                            Some((e, loc)) => Some(self.inserted(&table, columns[k], e, loc)?),
                         });
                     }
                     coerced.push(r);
@@ -221,7 +226,7 @@ impl Binder<'_> {
             }
             Some(N::SelectStmt(sel)) => {
                 self.scopes.push(super::Scope::default());
-                let q = self.select_stmt(sel, Some(columns.len()));
+                let q = self.select_stmt(sel, true);
                 self.scopes.pop();
                 let (rel, output) = q?;
                 if output.len() > columns.len() {
@@ -240,7 +245,7 @@ impl Binder<'_> {
                     return Err(self.err_at(
                         SqlState::SYNTAX_ERROR,
                         "INSERT has more target columns than expressions",
-                        columns[output.len()].1,
+                        columns[output.len()].at,
                     ));
                 }
                 query = Some((rel, output));
@@ -258,7 +263,9 @@ impl Binder<'_> {
                 for row in rows {
                     let mut full: Vec<Option<Expr>> = vec![None; width];
                     for (k, v) in row.into_iter().enumerate() {
-                        full[columns[k].0] = v;
+                        if let Some(e) = v {
+                            put(&mut full, &table, columns[k].col, e)?;
+                        }
                     }
                     let mut vals = Vec::with_capacity(width);
                     for (i, v) in full.into_iter().enumerate() {
@@ -280,6 +287,7 @@ impl Binder<'_> {
             }
             (None, Some((rel, output))) => {
                 let mut exprs = Vec::with_capacity(width);
+                let mut bare = std::mem::take(&mut self.bare);
                 let mut given: Vec<Option<Expr>> = vec![None; width];
                 // An assignment error points at the query's output expression.
                 let sel = match source_node {
@@ -287,14 +295,17 @@ impl Binder<'_> {
                     _ => None,
                 };
                 for (k, c) in output.iter().enumerate() {
-                    let col = columns[k].0;
-                    let e = Expr::Col { id: c.id, ty: c.ty };
-                    let (ty, name) = (table.columns[col].ty, table.columns[col].name.clone());
+                    // A literal without a type becomes the column's own.
+                    let e = match bare.iter().position(|(i, _)| *i == k) {
+                        Some(i) => bare.swap_remove(i).1,
+                        None => Expr::Col { id: c.id, ty: c.ty },
+                    };
                     let loc = match sel.and_then(|s| s.target_list.get(k)).and_then(inner) {
                         Some(N::ResTarget(r)) => r.val.as_deref().map_or(r.location, location),
                         _ => -1,
                     };
-                    given[col] = Some(self.assign(e, ty, &name, loc)?);
+                    let e = self.inserted(&table, columns[k], e, loc)?;
+                    put(&mut given, &table, columns[k].col, e)?;
                 }
                 for (i, g) in given.into_iter().enumerate() {
                     let e = match g {
@@ -321,6 +332,19 @@ impl Binder<'_> {
             returning,
             row: out_ids,
         })
+    }
+
+    /// `e` as a new row's column, or as a part of it, the rest being null.
+    fn inserted(&mut self, table: &TableDef, to: Target<'_>, e: Expr, loc: i32) -> SqlResult<Expr> {
+        let none = Expr::Const {
+            value: Value::Null,
+            ty: table.columns[to.col].ty,
+            slot: None,
+        };
+        let clause = std::mem::replace(&mut self.clause, Clause::InsertTarget);
+        let e = self.assign_to(table, to, (none, -1), e, loc);
+        self.clause = clause;
+        e
     }
 
     /// `RETURNING`.
@@ -373,6 +397,15 @@ impl Binder<'_> {
         self.clause = Clause::Other;
         Ok(out)
     }
+}
+
+/// Makes `e` the value of column `col` in `row`, over the parts it was given.
+fn put(row: &mut [Option<Expr>], table: &TableDef, col: usize, e: Expr) -> SqlResult<()> {
+    row[col] = Some(match row[col].take() {
+        Some(prior) => after(prior, e, &table.columns[col].name)?,
+        None => e,
+    });
+    Ok(())
 }
 
 pub(crate) fn unreachable_rows() -> Rel {

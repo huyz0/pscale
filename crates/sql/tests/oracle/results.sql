@@ -2019,3 +2019,121 @@ select k from r where 1 / (k - 1) = 1 and k = any (array[2, 3, 4, 5, 6, 7, 8, 9,
 select k from r where 1 / (k - 1) < 1 and k not in (1, 13, 14, 15, 16, 17, 18, 19, 10, 11) order by k
 --# rows ordered
 select x from u where 1 / (z - 10) = 0 and z = any ((select array[20])::int[]) order by x
+--# rows
+select array_agg(a), array_agg(b), array_agg(c) from t
+--# rows
+select array_agg(a order by a desc), array_agg(a order by b, a), array_agg(b order by b nulls first, a), array_agg(c order by c desc nulls last, a) from t
+--# rows
+select array_agg(distinct b), array_agg(distinct b order by b desc), array_agg(distinct f), array_agg(distinct d order by d desc nulls last) from t
+--# rows
+select array_agg(a) from t where false
+--# rows
+select array_agg(a) filter (where a > 8), string_agg(c, ',') filter (where a > 100) from t
+--# rows
+select string_agg(c, ',' order by a), string_agg(c, ', ' order by c desc, a), string_agg(c, null order by a), string_agg(null, ',') from t
+--# rows
+select string_agg(c, a::text order by a) from t
+--# rows
+select string_agg(distinct c, ','), string_agg(distinct c, ',' order by c desc) from t
+--# rows
+select string_agg(distinct v, ',' order by v), string_agg(v, '' order by v desc) from s
+--# rows
+select string_agg(distinct y, x::text), string_agg(distinct y, x::text order by y, x::text), string_agg(distinct y, x::text order by x::text desc, y) from u
+--# rows
+select string_agg(c::bytea, '\x00'::bytea order by a) from t
+--# rows
+select string_agg(c, ',' order by 'x', a) from t
+--# rows
+select sum(e order by a), avg(e order by a desc), sum(b order by c), count(b order by a), min(c order by a) from t where a <> 8
+--# rows
+select any_value(a order by a desc), any_value(c order by b nulls first, a), any_value(distinct b) from t
+--# rows
+select max(a order by 1), array_agg(a order by 1, a) from t
+--# rows
+select array_agg(a order by a) || 7, (array_agg(a order by a))[2], array_length(array_agg(a), 1), cardinality(array_agg(distinct f)) from t
+--# rows
+select array_agg(a order by a) from (select a from t order by a limit 3) x
+--# rows
+select array_agg(g order by a), array_agg(d order by a), array_agg(h order by a), array_agg(e order by a) from t where a < 8
+--# rows
+select array_agg(iv order by k), array_agg(ht order by k), array_agg(z order by k), array_agg(h order by k) from m
+--# rows
+select array_agg(b::varchar(3) order by a), array_agg(b::text::char(4) order by a) from t
+--# rows
+select array_agg(a order by k) from r where k in (1, 7)
+--# rows
+select array_agg(a order by k) from r where k in (1, 2)
+--# rows
+select array_agg(a order by k) from r where k in (1, 3)
+--# rows
+select array_agg(a order by k) from r where k in (1, 5)
+--# rows
+select array_agg(a order by k) from r where k in (1, 6)
+--# rows
+select array_agg(a order by k) from r where k = 6
+--# rows
+select array_agg(b order by k desc) from r where k in (1, 7)
+--# rows
+select array_agg(a) from r where false
+--# rows
+select count(*) from t having array_agg(a order by a) = '{1,2,3,4,5,6,7,8,9,10}'
+--# rows
+select array_agg(1 / (a - 1) order by a) from t
+--# rows
+select array_agg(a order by 1 / (a - 1)) from t
+--# rows
+select array_agg(null::int), array_agg(1), array_agg('x'::text) from t where a < 3
+--# rows
+select array(select a from t order by a desc)
+--# rows
+select array(select a from t where false), array(select b from t order by a), array(select c from t order by c nulls first limit 3)
+--# rows
+select array(select a from r where k = 1), array(select array[a, b] from t where a < 3 order by a)
+--# rows
+select array(select a from r where k = 2)
+--# rows
+select array(select 'x'), array(select null), array(select 1 limit 0)
+--# rows
+select cardinality(array(select x from u)), 2 = any (array(select x from u)), (array(select x from u where x is not null order by x))[1:2]
+--# rows
+select a from t where b = any (array(select z from u where z is not null)) order by a
+--# rows
+select stddev(e order by a), var_pop(distinct a order by a), corr(e, a order by a) from t where a in (1, 2, 3)
+--# rows
+select corr(distinct e, a), regr_count(distinct e, a) from t where a in (1, 2, 3)
+--# rows
+select bool_and(f order by a), bit_or(a order by a desc), sum(distinct d order by d) from t
+--# rows ordered
+select f, array_agg(a order by a) from t group by f order by f
+--# rows ordered
+select b, string_agg(c, '/' order by a desc), array_agg(distinct f), count(*) from t group by b order by b
+--# rows ordered
+select b, string_agg(c, a::text order by a), sum(e order by a) filter (where a < 8) from t group by b order by b
+--# rows ordered
+select b, array_agg(a order by a) filter (where f) from t group by b order by b
+--# rows ordered
+select b, array_agg(array[a, a + 1] order by a) from t group by b order by b
+--# rows ordered
+select f, array_agg(distinct b order by b desc nulls first), array_agg(distinct c) from t group by f order by f
+--# rows ordered
+select y, array_agg(x) from u where y = 'six' group by y order by y
+--# rows ordered
+select t.b, array_agg(u.y order by u.y) from t join u on t.a = u.x group by t.b order by t.b
+--# rows ordered
+select array_agg(a order by a) as s from t group by b having count(*) > 1 order by s
+--# rows
+insert into t (a, b) select '900', '7' returning a, b
+--# rows
+select concat(variadic array[true,null,false]), concat(variadic null::int[]), concat_ws(null, variadic array[1]), concat_ws(',', variadic null::int[]), concat_ws(',', variadic array[[1,2],[3,null]])
+--# rows
+select num_nulls(variadic array[[1,null],[null,3]]), num_nonnulls(variadic '{}'::int[]), num_nulls(variadic null::int[])
+--# rows
+select format('%s %s', variadic null::int[])
+--# rows
+select format('%s %1$s %2$L', variadic array[1,2]), format('hi', variadic null::int[]), format(null, variadic array[1])
+--# rows
+select format('%2$*1$s|', variadic array[5, 7]), format('%2$*1$s|', variadic array['5', '7'])
+--# rows
+select concat_ws('/', variadic array_agg(a order by a desc)), format('%s-%s', variadic array_agg(a order by a)) from t where a < 3
+--# rows
+select concat_ws(',', variadic array['a','b  ']::char(3)[]), concat(variadic array['2024-01-02'::date]), format('%I %L', variadic array['a b', null])

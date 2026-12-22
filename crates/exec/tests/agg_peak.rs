@@ -14,7 +14,7 @@ use pscale_exec::expr::{AggExpr, AggFunc, Expr};
 use pscale_exec::memory::MemoryBudget;
 use pscale_exec::ops::{Context, build, collect};
 use pscale_exec::plan::TableRef;
-use pscale_exec::plan::{JoinKind, PhysicalPlan};
+use pscale_exec::plan::{JoinKind, PhysicalPlan, SortKey};
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::testgen::source::MemSource;
 use pscale_exec::testgen::suite;
@@ -109,6 +109,58 @@ fn a_group_table_never_takes_memory_past_its_budget() {
             "budget {limit}: the query held {peak} bytes"
         );
     }
+}
+
+/// Aggregates that keep every row to sort it: what they keep, its order and
+/// what they make of it are charged first, whether the query has the room
+/// or not.
+#[test]
+fn gathered_rows_never_take_memory_past_the_budget() {
+    let _one = SERIAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let t = suite::table();
+    let src = suite::source(&t, 300_000);
+    // SELECT array_agg(id ORDER BY s DESC), string_agg(s, s ORDER BY id) FROM t.
+    let (id, s) = (Expr::Column(0), Expr::Column(1));
+    let mut ids = AggExpr::new(AggFunc::ArrayAgg, Some(id.clone()));
+    ids.order = vec![SortKey::desc(s.clone())];
+    let mut strings = AggExpr::new(AggFunc::StringAgg, Some(s.clone()));
+    strings.second = Some(s);
+    strings.order = vec![SortKey::asc(id)];
+    let plan = PhysicalPlan::HashAggregate {
+        input: Box::new(PhysicalPlan::SeqScan {
+            table: t.clone(),
+            projection: vec![0, 4],
+            filter: None,
+        }),
+        group_by: vec![],
+        aggs: vec![(ids, "ids".into()), (strings, "strings".into())],
+    };
+    let mut fits = Vec::new();
+    for mib in [1, 4, 12, 24, 32, 48, 128] {
+        let limit = mib << 20;
+        let budget = MemoryBudget::new(limit);
+        let cx = Context {
+            env: Env::default(),
+            source: &src,
+            interrupt: None,
+        };
+        let base = LIVE.load(Ordering::Relaxed);
+        SETTLED.store(base, Ordering::Relaxed);
+        let r = build(&plan, &budget).and_then(|mut op| collect(op.as_mut(), &cx));
+        let held = SETTLED.load(Ordering::Relaxed) - base;
+        if let Err(e) = &r {
+            assert_eq!(e.state, SqlState::OutOfMemory);
+        }
+        fits.push(r.is_ok());
+        assert!(
+            held <= limit + SLACK,
+            "budget {mib} MiB: the query held {held} bytes"
+        );
+        assert_eq!(budget.used(), 0);
+    }
+    assert!(!fits[2] && fits[6], "{fits:?}");
 }
 
 /// `SELECT id, max(s) FROM t GROUP BY id` over 20,000 rows of 1 KB strings:

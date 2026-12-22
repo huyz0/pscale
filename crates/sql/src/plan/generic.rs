@@ -329,9 +329,7 @@ fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
         } => {
             group_by.iter_mut().for_each(|(e, _)| f(e));
             for (a, _) in aggs {
-                opt(&mut a.arg, f);
-                opt(&mut a.second, f);
-                opt(&mut a.filter, f);
+                a.exprs_mut().for_each(&mut *f);
             }
             each_expr(input, f);
         }

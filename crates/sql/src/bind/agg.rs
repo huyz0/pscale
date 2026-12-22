@@ -1,11 +1,11 @@
 //! `transformAggregateCall`: aggregates, their `ORDER BY` and `WITHIN GROUP`.
 
-use pg_query::protobuf::FuncCall;
 use pg_query::protobuf::node::Node as N;
+use pg_query::protobuf::{FuncCall, Node};
 
 use super::{Binder, Clause, inner, location};
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::ir::{AggCall, Expr};
+use crate::ir::{AggCall, Expr, SortKey};
 use crate::resolve::{self};
 use crate::types::{self, SqlType, UNKNOWN, is_supported};
 
@@ -69,9 +69,6 @@ impl Binder<'_> {
                 f.location,
             ));
         }
-        if !f.agg_order.is_empty() {
-            self.agg_order(f)?;
-        }
         let result = resolve::resolve_polymorphic(p.result, &inputs, &p.args)?;
         if !is_supported(result) {
             return Err(SqlError::unsupported(&format!(
@@ -79,25 +76,24 @@ impl Binder<'_> {
                 resolve::func_signature(name, &p.args)
             )));
         }
-        if args.len() == 2 && f.agg_distinct {
-            return Err(SqlError::unsupported("DISTINCT over several arguments"));
-        }
         if args.len() > 2 {
             return Err(SqlError::unsupported(&format!(
                 "{name} with several arguments"
             )));
         }
-        if f.agg_distinct
-            && let (Some(e), Some(n)) = (args.first(), f.args.first())
-        {
-            self.compared(e.ty().oid, location(n))?;
-        }
-        let mut args = args
+        let given = args.clone();
+        let args = args
             .into_iter()
             .zip(&p.args)
             .map(|(e, &d)| self.agg_argument(e, d, f))
-            .collect::<SqlResult<Vec<Expr>>>()?
-            .into_iter();
+            .collect::<SqlResult<Vec<Expr>>>()?;
+        let order = self.agg_order(f, &given, &args)?;
+        if f.agg_distinct {
+            for (e, n) in args.iter().zip(&f.args) {
+                self.compared(e.ty().oid, location(n))?;
+            }
+        }
+        let mut args = args.into_iter();
         let (arg, second) = (args.next(), args.next());
         let ty = SqlType::new(result);
         let call = AggCall {
@@ -106,6 +102,7 @@ impl Binder<'_> {
             arg,
             second,
             distinct: f.agg_distinct,
+            order,
             filter,
             ty,
         };
@@ -144,38 +141,53 @@ impl Binder<'_> {
         self.coerce_implicit(e, SqlType::new(t), f.location)
     }
 
-    /// An aggregate's `ORDER BY`: bound for its errors (with DISTINCT, each key must be an
-    /// argument, as transformAggregateCall requires), then refused once analysis ends.
-    pub(super) fn agg_order(&mut self, f: &FuncCall) -> SqlResult<()> {
+    /// An aggregate's `ORDER BY`. A key that is one of the arguments as `given` is sorted on as
+    /// the function takes it, in `args`; with DISTINCT every key must be one.
+    fn agg_order(
+        &mut self,
+        f: &FuncCall,
+        given: &[Expr],
+        args: &[Expr],
+    ) -> SqlResult<Vec<SortKey>> {
         self.scope().in_agg = true;
-        let r = (|| {
-            let args = f
-                .args
-                .iter()
-                .map(|a| self.expr(a))
-                .collect::<SqlResult<Vec<Expr>>>()?;
+        let mut keys = Vec::with_capacity(f.agg_order.len());
+        let mut bind = || {
             for o in &f.agg_order {
-                let Some(N::SortBy(sb)) = inner(o) else {
+                let Some(N::SortBy(by)) = inner(o) else {
                     continue;
                 };
-                let Some(n) = sb.node.as_deref() else {
-                    continue;
-                };
+                let empty = Node::default();
+                let n = by.node.as_deref().unwrap_or(&empty);
                 let key = self.expr(n)?;
-                if f.agg_distinct && !args.contains(&key) {
-                    return Err(self.err_at(
-                        SqlState::INVALID_COLUMN_REFERENCE,
-                        "in an aggregate with DISTINCT, ORDER BY expressions must appear in argument list",
-                        location(n),
-                    ));
-                }
+                // What had no type is another value once it has the argument's: a literal is no
+                // longer what the key writes, and a parameter is that with its new type.
+                let taken = given.iter().zip(args).position(|(g, a)| {
+                    let as_written = if g.ty().oid == UNKNOWN { a } else { g };
+                    self.same(as_written, &key)
+                });
+                let expr = match taken {
+                    Some(i) => args[i].clone(),
+                    None if f.agg_distinct => {
+                        return Err(self.err_at(
+                            SqlState::INVALID_COLUMN_REFERENCE,
+                            "in an aggregate with DISTINCT, ORDER BY expressions must appear in argument list",
+                            location(n),
+                        ));
+                    }
+                    None => self.resolve_unknown_as_text(key),
+                };
+                let (descending, nulls_first) = self.sort_order(by, expr.ty().oid)?;
+                keys.push(SortKey {
+                    expr,
+                    descending,
+                    nulls_first,
+                });
             }
             Ok(())
-        })();
+        };
+        let bound = bind();
         self.scope().in_agg = false;
-        r?;
-        self.refuse_later("ORDER BY and WITHIN GROUP in aggregates");
-        Ok(())
+        bound.map(|()| keys)
     }
 
     /// `WITHIN GROUP` on an aggregate of the subset: a plain aggregate cannot take it.
@@ -186,9 +198,7 @@ impl Binder<'_> {
                 .all(|&i| pg.procs[i].kind != b'a' || pg.procs[i].variadic == 0)
         });
         if !plain {
-            return Err(SqlError::unsupported(
-                "ORDER BY and WITHIN GROUP in aggregates",
-            ));
+            return Err(SqlError::unsupported("WITHIN GROUP in aggregates"));
         }
         // ParseFuncOrColumn resolves the direct and the ordering arguments together.
         let mut inputs = Vec::new();

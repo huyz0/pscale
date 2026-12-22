@@ -212,7 +212,7 @@ impl PhysicalPlan {
             PhysicalPlan::HashAggregate { group_by, aggs, .. } => {
                 let mut v = named_exprs(group_by);
                 for (a, _) in aggs {
-                    v.extend(a.arg.iter().chain(&a.second).chain(&a.filter));
+                    v.extend(a.exprs());
                 }
                 v
             }

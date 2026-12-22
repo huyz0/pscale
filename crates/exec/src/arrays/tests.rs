@@ -94,6 +94,12 @@ fn operations(kind: TypeKind) -> Vec<(ArrayOp, Vec<TypeKind>, SqlType)> {
             vec![whole.kind, int, int],
             whole,
         ),
+        (ArrayOp::Set(None), vec![whole.kind, int, kind], whole),
+        (
+            ArrayOp::Set(Some(Box::new([side(true, true)]))),
+            vec![whole.kind, int, int, whole.kind],
+            whole,
+        ),
     ];
     for op in [BinaryOp::Eq, BinaryOp::Ne, BinaryOp::Lt, BinaryOp::Ge] {
         for test in [false, true] {

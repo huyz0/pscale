@@ -8,7 +8,9 @@ use pscale_exec::expr::Func;
 
 use crate::types::{Oid, SqlType};
 
+mod agg;
 mod rel;
+pub use agg::AggCall;
 pub use rel::Rel;
 
 /// A column's id, unique within one statement. Expressions name columns by id, so rewrites
@@ -237,6 +239,12 @@ pub enum ArrayForm {
     Element,
     /// `a[i:j]`: the array and the bounds that are given.
     Slice(Vec<Bounds>),
+    /// `SET a[i] = x`, or, with bounds, `SET a[i:j] = b`: the array, the subscripts, and what is
+    /// assigned; the array that comes of it.
+    Set(Option<Vec<Bounds>>),
+    /// A call of the function with this `pg_proc` OID whose last argument, an array, holds its
+    /// last arguments.
+    Variadic(Oid),
     /// `x op ANY (a)`, or `x op ALL (a)`: the value and the array.
     Any {
         /// The operator, by `pg_operator` OID.
@@ -260,35 +268,6 @@ pub enum SubqueryKind {
     },
     /// `(SELECT one column)`: its single row's value.
     Scalar,
-}
-
-/// An aggregate call.
-#[derive(Clone, Debug, PartialEq)]
-pub struct AggCall {
-    /// The `pg_proc` OID; `count(*)` is `count()`.
-    pub oid: Oid,
-    /// The name, as the call wrote it.
-    pub name: &'static str,
-    /// Its argument, if any.
-    pub arg: Option<Expr>,
-    /// Its second argument, if it has two.
-    pub second: Option<Expr>,
-    /// `DISTINCT`.
-    pub distinct: bool,
-    /// `FILTER (WHERE ...)`.
-    pub filter: Option<Expr>,
-    /// The result type.
-    pub ty: SqlType,
-}
-
-impl AggCall {
-    /// Whether an argument or the filter calls a volatile function: two such calls are never one.
-    pub fn is_volatile(&self) -> bool {
-        let mut parts = [&self.arg, &self.second, &self.filter]
-            .into_iter()
-            .flatten();
-        parts.any(Expr::is_volatile)
-    }
 }
 
 /// A join's kind, as written; `RIGHT` is kept for describe and swapped by the planner.
