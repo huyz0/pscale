@@ -57,7 +57,7 @@ pub(super) enum State {
     /// `bool_and` (`and` true) and `bool_or`: 0 no value, 1 false, 2 true.
     Bool { and: bool, v: Vec<u8> },
     /// `bit_and`, `bit_or` and `bit_xor` of integers; `None` is no value.
-    Bits(fn(i64, i64) -> i64, Vec<Option<i64>>),
+    Bits(AggFunc, Vec<Option<i64>>),
     /// Variances and regressions.
     Spread(Spread),
 }
@@ -110,15 +110,10 @@ impl State {
                 and: func == AggFunc::BoolAnd,
                 v: Vec::new(),
             },
-            (AggFunc::BitAnd, Some(T::Int2 | T::Int4 | T::Int8)) => {
-                State::Bits(|a, b| a & b, Vec::new())
-            }
-            (AggFunc::BitOr, Some(T::Int2 | T::Int4 | T::Int8)) => {
-                State::Bits(|a, b| a | b, Vec::new())
-            }
-            (AggFunc::BitXor, Some(T::Int2 | T::Int4 | T::Int8)) => {
-                State::Bits(|a, b| a ^ b, Vec::new())
-            }
+            (
+                AggFunc::BitAnd | AggFunc::BitOr | AggFunc::BitXor,
+                Some(T::Int2 | T::Int4 | T::Int8),
+            ) => State::Bits(func, Vec::new()),
             (_, Some(k)) => {
                 State::Spread(Spread::new(func, k).ok_or_else(|| unsupported(func, arg))?)
             }
@@ -177,8 +172,8 @@ impl State {
     }
 
     /// Folds row `r` of `arg` (none for `count(*)`), and of `second` for
-    /// functions of two, into group `gid[r]` for each of `rows`. Null arguments are skipped, as for a strict
-    /// transition function.
+    /// functions of two, into group `gid[r]` for each of `rows`. Null
+    /// arguments are skipped, as for a strict transition function.
     pub(super) fn update(
         &mut self,
         arg: Option<&Column>,
@@ -277,22 +272,9 @@ impl State {
                 }
             }
             State::Pick(p) => p.update(c, live, gid)?,
-            State::Bits(op, g) => {
-                macro_rules! acc {
-                    ($v:expr) => {
-                        for r in live {
-                            let (g, x) = (&mut g[gid[r] as usize], i64::from($v[r]));
-                            *g = Some(g.map_or(x, |y| op(y, x)));
-                        }
-                    };
-                }
-                match &c.values {
-                    Values::I16(v) => acc!(v),
-                    Values::I32(v) => acc!(v),
-                    Values::I64(v) => acc!(v),
-                    _ => return Err(mismatch(c)),
-                }
-            }
+            State::Bits(AggFunc::BitAnd, g) => bits(g, c, live, gid, |a, b| a & b)?,
+            State::Bits(AggFunc::BitOr, g) => bits(g, c, live, gid, |a, b| a | b)?,
+            State::Bits(_, g) => bits(g, c, live, gid, |a, b| a ^ b)?,
             State::Spread(s) => {
                 let both = |r: &usize| second.is_none_or(|c| c.is_valid(*r));
                 s.update(c, second, live.filter(both), gid)?;
@@ -419,4 +401,29 @@ fn unsupported(func: AggFunc, arg: Option<SqlType>) -> ExecError {
 
 pub(super) fn mismatch(c: &Column) -> ExecError {
     ExecError::unsupported(format!("aggregate over a {} column", c.ty))
+}
+
+/// Combines each value of `c` on `rows` into its group's.
+fn bits(
+    groups: &mut [Option<i64>],
+    c: &Column,
+    rows: impl Iterator<Item = usize>,
+    gid: &[u32],
+    op: impl Fn(i64, i64) -> i64,
+) -> Result<()> {
+    macro_rules! all {
+        ($v:expr) => {
+            for r in rows {
+                let (g, x) = (&mut groups[gid[r] as usize], i64::from($v[r]));
+                *g = Some(g.map_or(x, |y| op(y, x)));
+            }
+        };
+    }
+    match &c.values {
+        Values::I16(v) => all!(v),
+        Values::I32(v) => all!(v),
+        Values::I64(v) => all!(v),
+        _ => return Err(mismatch(c)),
+    }
+    Ok(())
 }

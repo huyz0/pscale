@@ -278,6 +278,7 @@ fn aggregates_match_recorded_postgres() {
         diffs.len(),
         diffs.join("\n")
     );
+    assert_eq!(explained, 0, "each of these results fits 38 digits");
 }
 
 #[test]

@@ -142,8 +142,8 @@ fn one_groups_loops_agree_with_the_grouped_loop() {
                 let rows: Vec<u32> = (0..n as u32).filter(|_| !rng.chance(5)).collect();
                 let gid = vec![0; n];
                 let (a, b) = (
-                    one.update(Some(&col), &rows, &gid),
-                    two.update(Some(&col), &rows, &gid),
+                    one.update(Some(&col), None, &rows, &gid),
+                    two.update(Some(&col), None, &rows, &gid),
                 );
                 let at = format!("{func:?} {ty:?} seed {seed} batch {batch}");
                 match (a, b) {
@@ -160,10 +160,8 @@ fn one_groups_loops_agree_with_the_grouped_loop() {
                 );
                 assert_eq!(format!("{x:?}"), format!("{y:?}"), "{at}");
                 for s in [&one, &two] {
-                    if let State::MinMax {
-                        vals: Extremes::Bytes(v, heap),
-                        ..
-                    } = s
+                    if let State::Pick(p) = s
+                        && let Kept::Bytes(v, heap) = &p.vals
                     {
                         let held: usize = v.iter().map(Vec::capacity).sum();
                         assert_eq!(*heap, held, "{at}: string bytes counted");

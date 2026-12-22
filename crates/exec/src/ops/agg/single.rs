@@ -6,9 +6,11 @@
 //! the same.
 
 use super::accum::float8_accum;
-use super::state::{Extremes, State};
+use super::pick::Kept;
+use super::state::State;
 use crate::batch::{Column, Values};
 use crate::error::Result;
+use crate::expr::AggFunc;
 use crate::types::{TypeKind, bpchar_trim, float8_cmp};
 
 impl State {
@@ -57,26 +59,27 @@ impl State {
                 }
                 (n[0], sx[0], sxx[0]) = (a, b, q);
             }
-            State::MinMax { max, vals, set } if set.len() == 1 => {
+            State::Pick(p) if p.set.len() == 1 && p.func != AggFunc::AnyValue => {
                 // A tie keeps the newer value, as in `update`.
-                let max = *max;
+                let max = p.func == AggFunc::Max;
                 let keep = |o: std::cmp::Ordering| if max { o.is_ge() } else { o.is_le() };
-                match (vals, &c.values) {
-                    (Extremes::Ints(o), Values::I64(v)) => {
+                let set = &mut p.set;
+                match (&mut p.vals, &c.values) {
+                    (Kept::Ints(o), Values::I64(v)) => {
                         for r in live {
                             if !set[0] || keep(v[r].cmp(&o[0])) {
                                 (o[0], set[0]) = (v[r], true);
                             }
                         }
                     }
-                    (Extremes::Floats(o), Values::F64(v)) => {
+                    (Kept::Floats(o), Values::F64(v)) => {
                         for r in live {
                             if !set[0] || keep(float8_cmp(v[r], o[0])) {
                                 (o[0], set[0]) = (v[r], true);
                             }
                         }
                     }
-                    (Extremes::Bytes(o, heap), Values::Bytes { .. }) => {
+                    (Kept::Bytes(o, heap), Values::Bytes { .. }) => {
                         let padded = c.ty.kind == TypeKind::Bpchar;
                         fn key(b: &[u8], padded: bool) -> &[u8] {
                             if padded { bpchar_trim(b) } else { b }

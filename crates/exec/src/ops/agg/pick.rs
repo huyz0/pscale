@@ -22,10 +22,7 @@ pub(super) enum Kept {
 
 /// The value each group keeps, if it has one.
 pub(super) struct Pick {
-    /// Whether a value that compares so with the one kept replaces it. A
-    /// tie keeps the newer: `int4larger` and the rest return their second
-    /// argument unless the first wins.
-    replaces: fn(Ordering) -> bool,
+    pub(super) func: AggFunc,
     pub(super) vals: Kept,
     pub(super) set: Vec<bool>,
 }
@@ -35,11 +32,7 @@ impl Pick {
         use TypeKind as T;
         let any = func == AggFunc::AnyValue;
         Some(Pick {
-            replaces: match func {
-                AggFunc::Max => Ordering::is_ge,
-                AggFunc::Min => Ordering::is_le,
-                _ => |_| false,
-            },
+            func,
             vals: match kind {
                 T::Int2 | T::Int4 | T::Int8 | T::Date | T::Timestamp | T::Oid => {
                     Kept::Ints(Vec::new())
@@ -85,7 +78,25 @@ impl Pick {
         rows: impl Iterator<Item = usize>,
         gid: &[u32],
     ) -> Result<()> {
-        let (replaces, set) = (self.replaces, &mut self.set);
+        // A tie keeps the newer: `int4larger` and the rest return their
+        // second argument unless the first wins.
+        match self.func {
+            AggFunc::Max => self.fold(c, rows, gid, Ordering::is_ge),
+            AggFunc::Min => self.fold(c, rows, gid, Ordering::is_le),
+            _ => self.fold(c, rows, gid, |_| false),
+        }
+    }
+
+    /// [`Pick::update`], where a value replaces the one kept if `replaces`
+    /// says so of how it compares with it; a loop for each.
+    fn fold(
+        &mut self,
+        c: &Column,
+        rows: impl Iterator<Item = usize>,
+        gid: &[u32],
+        replaces: impl Fn(Ordering) -> bool,
+    ) -> Result<()> {
+        let set = &mut self.set;
         macro_rules! pick {
             ($v:expr, $get:expr, $cmp:expr) => {
                 for r in rows {

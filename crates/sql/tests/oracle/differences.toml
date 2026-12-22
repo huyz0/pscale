@@ -120,10 +120,6 @@ feature = "row constructors"
 reason = "no composite types in the M3 subset"
 
 [[refused]]
-feature = "string_agg with several arguments"
-reason = "resolved, then refused: not in the executor's aggregates"
-
-[[refused]]
 feature = "system columns"
 reason = "ctid, xmin and the rest have no meaning in pscale's storage"
 
@@ -208,6 +204,10 @@ masks = ["42804", "42883"]
 feature = "WINDOW"
 reason = "named windows arrive with window functions"
 masks = ["0A000"]
+
+[[refused]]
+feature = "DISTINCT over several arguments"
+reason = "regression functions over distinct pairs; arrives with ORDER BY inside an aggregate"
 
 [[refused]]
 feature = "function age"

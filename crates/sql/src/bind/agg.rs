@@ -72,7 +72,10 @@ impl Binder<'_> {
                 resolve::func_signature(name, &p.args)
             )));
         }
-        if args.len() > 2 || args.len() == 2 && f.agg_distinct {
+        if args.len() == 2 && f.agg_distinct {
+            return Err(SqlError::unsupported("DISTINCT over several arguments"));
+        }
+        if args.len() > 2 {
             return Err(SqlError::unsupported(&format!(
                 "{name} with several arguments"
             )));

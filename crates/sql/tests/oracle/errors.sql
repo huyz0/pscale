@@ -833,3 +833,5 @@ select corr(a, sum(e)) from t
 select sum(sum(sum(a))) from t
 --# describe
 select sum(nope(a)) from t
+--# describe
+select corr(distinct a, e) from t

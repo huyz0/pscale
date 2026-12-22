@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "a85bd7b62e0f31b1ba8c0b8bf90c6debe3059a1aedfde20d1ad04bf863549dc0", "cases": [
+{"server_version": 170012, "corpus_sha256": "204764ca31d8438e492f00937552b926be4c16fa8267e5ab0e1c742b29068dfb", "cases": [
 {"mode": "describe", "sql": "select nope from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
 {"mode": "describe", "sql": "select t.nope from t", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 8}},
 {"mode": "describe", "sql": "select a from nope", "error": {"code": "42P01", "message": "relation \"nope\" does not exist", "position": 15}},
@@ -411,5 +411,6 @@
 {"mode": "describe", "sql": "select a, corr(a, b) from t", "error": {"code": "42883", "message": "function corr(integer, text) does not exist", "position": 11, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
 {"mode": "describe", "sql": "select corr(a, sum(e)) from t", "error": {"code": "42803", "message": "aggregate function calls cannot be nested", "position": 16}},
 {"mode": "describe", "sql": "select sum(sum(sum(a))) from t", "error": {"code": "42803", "message": "aggregate function calls cannot be nested", "position": 16}},
-{"mode": "describe", "sql": "select sum(nope(a)) from t", "error": {"code": "42883", "message": "function nope(integer) does not exist", "position": 12, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}}
+{"mode": "describe", "sql": "select sum(nope(a)) from t", "error": {"code": "42883", "message": "function nope(integer) does not exist", "position": 12, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select corr(distinct a, e) from t", "describe": {"columns": [["corr", 701, -1]], "params": []}}
 ]}

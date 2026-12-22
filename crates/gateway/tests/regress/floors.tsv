@@ -1,5 +1,6 @@
 # How many statements of each file match Postgres 17, and how many could not be compared since they
-# depend on one refused. The first only rises, the second only falls: note it when they do.
+# depend on one refused. The first only rises, the second only falls, but for a statement that was
+# refused itself and now runs over what an earlier one left: note it when they do.
 aggregates	219	86
 boolean	93	0
 case	43	13
