@@ -203,11 +203,24 @@ pub fn div(a: Numeric, b: Numeric) -> Result<Numeric> {
     let mantissa = if shift >= 0 {
         long_div(a.mantissa, b.mantissa, shift as u32)?
     } else {
-        let den = b
-            .mantissa
-            .checked_mul(pow10((-shift) as u32)?)
-            .ok_or_else(overflow)?;
-        div_round(a.mantissa, den)
+        // `a` has more digits after the point than the clamped result
+        // scale keeps: a.m / (b.m * 10^-shift), rounded. A divisor past
+        // `u128` is more than twice any `a.m`, so the quotient rounds to 0.
+        let den = 10u128
+            .checked_pow(shift.unsigned_abs())
+            .and_then(|p| p.checked_mul(b.mantissa.unsigned_abs()));
+        match den {
+            None => 0,
+            Some(den) => {
+                let n = a.mantissa.unsigned_abs();
+                let q = (n / den + u128::from(n % den >= den - n % den)) as i128;
+                if (a.mantissa < 0) != (b.mantissa < 0) {
+                    -q
+                } else {
+                    q
+                }
+            }
+        }
     };
     Ok(Numeric {
         mantissa,

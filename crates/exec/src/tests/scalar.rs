@@ -5,7 +5,7 @@ use crate::error::SqlState;
 use crate::expr::{BinaryOp, Expr};
 use crate::scalar::numeric;
 use crate::scalar::ops::like;
-use crate::scalar::text::{format_float8, parse_int};
+use crate::scalar::text::{format_float8, parse_float8, parse_int};
 use crate::types::{Datum, Field, Numeric, SqlType, TypeKind};
 
 fn state<T: std::fmt::Debug>(r: crate::error::Result<T>) -> SqlState {
@@ -23,6 +23,9 @@ fn float8_output_breaks_ties_to_even() {
         (274_877_906_943.953_13, "274877906943.95312"),
         (0.1, "0.1"),
         (-1.5e-7, "-1.5e-07"),
+        // Both ...003 and ...002 read back, but the exact value is
+        // ...0032, no tie: the nearer stays.
+        (2.860_631_690_591_000_3e17, "2.8606316905910003e+17"),
     ] {
         let mut s = String::new();
         format_float8(v, &mut s);
@@ -240,6 +243,41 @@ fn numerics_that_share_no_scale_compare_exactly() {
     assert_eq!(numeric::cmp(n(1, 38), n(-whole, 0)), Greater);
 }
 
+/// `_` takes one character, however many bytes it is: `é` is two, `€`
+/// three, `😀` four.
+#[test]
+fn an_underscore_takes_one_multibyte_character() {
+    for c in ["é", "€", "😀"] {
+        assert_eq!(like(c.as_bytes(), b"_", false), Ok(true), "{c}");
+        assert_eq!(
+            like(format!("a{c}b").as_bytes(), b"a_b", false),
+            Ok(true),
+            "{c}"
+        );
+        assert_eq!(like(c.as_bytes(), b"__", false), Ok(false), "{c}");
+    }
+}
+
+/// A `CASE` operand or `WHEN` value that is null never matches:
+/// `CASE NULL::int WHEN NULL THEN 1 ELSE 2 END` and `CASE 1 WHEN NULL ...`
+/// are 2 on Postgres 17.
+#[test]
+fn a_null_case_operand_or_when_never_matches() {
+    use crate::scalar::eval::{Env, eval_row};
+    let null = || Expr::null(SqlType::INT4);
+    let one = || Expr::lit(Datum::Int4(1));
+    for (operand, when) in [(null(), null()), (one(), null()), (null(), one())] {
+        let e = Expr::Case {
+            operand: Some(Box::new(operand)),
+            whens: vec![(when, one())],
+            otherwise: Some(Box::new(Expr::lit(Datum::Int4(2)))),
+        };
+        assert_eq!(eval_row(&e, &[], &Env::default()), Ok(Datum::Int4(2)));
+    }
+    let shown = format!("{:?}", crate::scalar::init::Init::Values(&[Datum::Int4(7)]));
+    assert_eq!(shown, "Values([Int4(7)])");
+}
+
 #[test]
 fn a_numeric_past_its_precision_says_what_fits() {
     let detail = |v: &str, p, s| {
@@ -262,5 +300,103 @@ fn a_numeric_past_its_precision_says_what_fits() {
     assert_eq!(
         &*detail("-Infinity", 6, 2),
         "A field with precision 6, scale 2 cannot hold an infinite value."
+    );
+}
+
+/// `float8in` reads C's hexadecimal form, Postgres 17.12: an exponent
+/// with either sign, and nothing with a bare `p`, a bare sign or two
+/// signs before the `0x`; `float8out` writes two exponent digits at least.
+#[test]
+fn hex_floats_and_two_digit_exponents() {
+    for (s, want) in [
+        ("0x1p+3", 8.0),
+        ("0x1.8p1", 3.0),
+        ("0x1p-2", 0.25),
+        ("-0x1p+3", -8.0),
+    ] {
+        assert_eq!(parse_float8(s).unwrap(), want, "{s}");
+    }
+    for s in ["0x1p", "0x1p+", "--0x10", "+-0x1p1"] {
+        assert_eq!(
+            state(parse_float8(s)),
+            SqlState::InvalidTextRepresentation,
+            "{s}"
+        );
+    }
+    for (v, want) in [
+        (1e-10, "1e-10"),
+        (1e10, "10000000000"),
+        (1.5e-100, "1.5e-100"),
+    ] {
+        let mut out = String::new();
+        format_float8(v, &mut out);
+        assert_eq!(out, want);
+    }
+}
+
+#[test]
+fn timestamp_typmods_round_half_away_from_zero() {
+    use crate::scalar::datetime::round_timestamp;
+    // '2000-01-01 00:00:00.123456', '1999-12-31 23:59:59.987654' and
+    // '1999-12-31 23:59:59.45' cast to timestamp(0) to timestamp(5) on
+    // Postgres 17.12.
+    let want = [
+        [0, 0, -1_000_000],
+        [100_000, 0, -600_000],
+        [120_000, -10_000, -550_000],
+        [123_000, -12_000, -550_000],
+        [123_500, -12_300, -550_000],
+        [123_460, -12_350, -550_000],
+    ];
+    for (p, want) in want.iter().enumerate() {
+        let got = [123_456, -12_346, -550_000].map(|t| round_timestamp(t, p as i32).unwrap());
+        assert_eq!(&got, want, "timestamp({p})");
+    }
+    assert_eq!(round_timestamp(-12_346, 6).unwrap(), -12_346);
+    for p in [-1, 7] {
+        let e = round_timestamp(0, p).unwrap_err();
+        assert_eq!(e.state, SqlState::InvalidParameterValue, "timestamp({p})");
+    }
+}
+
+#[test]
+fn a_date_past_the_timestamp_range_is_22008() {
+    use crate::scalar::datetime::{DateStyle, date_in, date_to_timestamp};
+    // Postgres 17.12: '294276-12-31'::date::timestamp is midnight of that
+    // day; '294277-01-01' is "date out of range for timestamp".
+    let last = date_in(b"294276-12-31", DateStyle::default(), None).unwrap();
+    assert_eq!(
+        date_to_timestamp(last).unwrap(),
+        i64::from(last) * 86_400_000_000
+    );
+    let e = date_to_timestamp(last + 1).unwrap_err();
+    assert_eq!(e.state, SqlState::DatetimeFieldOverflow);
+    assert_eq!(e.message, "date out of range for timestamp");
+    let first = date_in(b"4714-11-24 BC", DateStyle::default(), None).unwrap();
+    assert_eq!(
+        date_to_timestamp(first).unwrap(),
+        i64::from(first) * 86_400_000_000
+    );
+}
+
+/// The row evaluator's casts within a date or timestamp type, which
+/// constant folding runs: a timestamp to `timestamp(2)` is rounded as
+/// `timestamp_scale` does, a date to `date` is itself.
+#[test]
+fn row_casts_within_datetime_types() {
+    use crate::scalar::eval::Env;
+    use crate::scalar::ops::cast;
+    let env = Env::default();
+    assert_eq!(
+        cast(&Datum::Timestamp(-12_346), SqlType::timestamp(2), &env).unwrap(),
+        Datum::Timestamp(-10_000)
+    );
+    assert_eq!(
+        cast(&Datum::Timestamp(-12_346), SqlType::TIMESTAMP, &env).unwrap(),
+        Datum::Timestamp(-12_346)
+    );
+    assert_eq!(
+        cast(&Datum::Date(-3), SqlType::DATE, &env).unwrap(),
+        Datum::Date(-3)
     );
 }

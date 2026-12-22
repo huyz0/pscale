@@ -106,3 +106,33 @@ impl Drop for Reservation {
         inner.used.fetch_sub(self.bytes, Relaxed);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::MemoryBudget;
+    use crate::error::SqlState;
+
+    /// Reservations share one count: growing, shrinking, refusing and
+    /// dropping each move `used` by exactly their bytes.
+    #[test]
+    fn reservations_move_the_shared_count_by_their_bytes() {
+        let budget = MemoryBudget::new(1000);
+        assert_eq!((budget.used(), budget.limit()), (0, 1000));
+        let mut a = budget.reservation();
+        let mut b = budget.reservation();
+        a.grow(600).unwrap();
+        b.resize(300).unwrap();
+        assert_eq!((a.bytes(), b.bytes(), budget.used()), (600, 300, 900));
+        let err = b.grow(101).unwrap_err();
+        assert_eq!(err.state, SqlState::OutOfMemory);
+        assert_eq!((b.bytes(), budget.used()), (300, 900));
+        a.resize(250).unwrap();
+        assert_eq!((a.bytes(), budget.used()), (250, 550));
+        b.resize(750).unwrap();
+        assert_eq!((b.bytes(), budget.used()), (750, 1000));
+        drop(a);
+        assert_eq!(budget.used(), 750);
+        drop(b);
+        assert_eq!(budget.used(), 0);
+    }
+}

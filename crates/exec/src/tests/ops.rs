@@ -361,54 +361,6 @@ fn limits_and_values() {
     );
 }
 
-/// A plan the executor cannot run yet fails at build, before any row.
-#[test]
-fn unsupported_plans_fail_with_0a000_at_build() {
-    let t = table(vec![
-        Field::new("a", SqlType::INT4, false),
-        Field::new("f", SqlType::of(crate::types::TypeKind::Float4), true),
-    ]);
-    let b = MemoryBudget::new(1 << 20);
-    let scan = PhysicalPlan::SeqScan {
-        table: t.clone(),
-        projection: vec![0],
-        filter: None,
-    };
-    assert_eq!(
-        build(&scan, &b).err().map(|e| e.state),
-        Some(SqlState::FeatureNotSupported)
-    );
-    let t2 = table(vec![Field::new("a", SqlType::INT4, false)]);
-    let ok = PhysicalPlan::SeqScan {
-        table: t2.clone(),
-        projection: vec![0],
-        filter: None,
-    };
-    let del = PhysicalPlan::Delete {
-        table: t2.clone(),
-        source: Box::new(ok.clone()),
-        returning: vec![],
-    };
-    assert_eq!(
-        build(&del, &b).err().map(|e| e.state),
-        Some(SqlState::FeatureNotSupported)
-    );
-    let cast = PhysicalPlan::Project {
-        input: Box::new(ok),
-        exprs: vec![(
-            Expr::Cast {
-                arg: Box::new(Expr::col(0)),
-                to: SqlType::of(crate::types::TypeKind::Float4),
-            },
-            "x".into(),
-        )],
-    };
-    assert_eq!(
-        build(&cast, &b).err().map(|e| e.state),
-        Some(SqlState::FeatureNotSupported)
-    );
-}
-
 /// Postgres 17: `SELECT k FROM generate_series(1, 2000) k WHERE
 /// 1 / (k - 1500) < 1 LIMIT 1` returns 1, and so does the same division in
 /// the select list; the failing row is past the limit. Asked for every

@@ -1,6 +1,9 @@
-//! A group table that outgrows its budget fails with `53200` before it
-//! takes the memory (AC-69, "reserve before allocating"): the heap the
-//! query holds never passes the budget by more than its input batch.
+//! A group table, a `DISTINCT` set or a hash join's table that outgrows
+//! its budget fails with `53200` before it takes the memory (AC-69,
+//! "reserve before allocating"): the heap the query holds never passes the
+//! budget by more than its input batch. The join is measured at rest: a
+//! buffer that doubles is charged its growth, and while `realloc` copies
+//! it the old block (up to half the budget) is live too, uncharged.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::Mutex;
@@ -10,8 +13,8 @@ use pscale_exec::error::SqlState;
 use pscale_exec::expr::{AggExpr, AggFunc, Expr};
 use pscale_exec::memory::MemoryBudget;
 use pscale_exec::ops::{Context, build, collect};
-use pscale_exec::plan::PhysicalPlan;
 use pscale_exec::plan::TableRef;
+use pscale_exec::plan::{JoinKind, PhysicalPlan};
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::testgen::source::MemSource;
 use pscale_exec::testgen::suite;
@@ -22,10 +25,13 @@ struct Peak;
 
 static LIVE: AtomicUsize = AtomicUsize::new(0);
 static PEAK: AtomicUsize = AtomicUsize::new(0);
+/// The peak of bytes held at rest: a buffer moved by `realloc` counts once.
+static SETTLED: AtomicUsize = AtomicUsize::new(0);
 
 fn add(n: usize) {
     let now = LIVE.fetch_add(n, Ordering::Relaxed) + n;
     PEAK.fetch_max(now, Ordering::Relaxed);
+    SETTLED.fetch_max(now, Ordering::Relaxed);
 }
 
 // SAFETY: every call forwards to `System` with the caller's layout; the
@@ -44,10 +50,12 @@ unsafe impl GlobalAlloc for Peak {
     }
     unsafe fn realloc(&self, p: *mut u8, l: Layout, new: usize) -> *mut u8 {
         // Both blocks may be live while the bytes move.
-        add(new);
+        let now = LIVE.fetch_add(new, Ordering::Relaxed) + new;
+        PEAK.fetch_max(now, Ordering::Relaxed);
         // SAFETY: the caller's contract, passed on.
         let q = unsafe { System.realloc(p, l, new) };
-        LIVE.fetch_sub(l.size(), Ordering::Relaxed);
+        let now = LIVE.fetch_sub(l.size(), Ordering::Relaxed) - l.size();
+        SETTLED.fetch_max(now, Ordering::Relaxed);
         q
     }
 }
@@ -199,4 +207,62 @@ fn a_distinct_set_never_takes_memory_past_its_budget() {
         );
         assert_eq!(budget.used(), 0);
     }
+}
+
+/// `SELECT id FROM l WHERE id IN (SELECT id FROM t)` as a hash semi join
+/// over 300,000 build rows: the table's heads, links and hashes are
+/// charged before they are taken, under every budget from too small to
+/// enough. Measured at rest: while a doubling column moves, its old block
+/// is live too (up to half the budget, in `realloc`'s copy), which no
+/// budget charges, as Postgres's `repalloc` is not charged.
+#[test]
+fn a_hash_join_table_never_takes_memory_past_its_budget() {
+    let _one = SERIAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let t = suite::table();
+    let mut src = suite::source(&t, 300_000);
+    let l = TableRef {
+        id: 2,
+        name: "l".into(),
+        columns: vec![Field::new("id", SqlType::INT8, false)],
+        primary_key: vec![0],
+    };
+    let probe: Vec<Vec<Datum>> = (0..10).map(|i| vec![Datum::Int8(i)]).collect();
+    src.insert(&l, &probe).unwrap();
+    let scan = |table: &TableRef| PhysicalPlan::SeqScan {
+        table: table.clone(),
+        projection: vec![0],
+        filter: None,
+    };
+    let plan = PhysicalPlan::HashJoin {
+        left: Box::new(scan(&l)),
+        right: Box::new(scan(&t)),
+        kind: JoinKind::Semi,
+        keys: vec![(Expr::Column(0), Expr::Column(0))],
+        residual: None,
+    };
+    let mut fitted = false;
+    for limit in (2..=16).map(|m| m << 20) {
+        let budget = MemoryBudget::new(limit);
+        let cx = Context {
+            env: Env::default(),
+            source: &src,
+            interrupt: None,
+        };
+        let base = LIVE.load(Ordering::Relaxed);
+        SETTLED.store(base, Ordering::Relaxed);
+        let r = build(&plan, &budget).and_then(|mut op| collect(op.as_mut(), &cx));
+        let peak = SETTLED.load(Ordering::Relaxed) - base;
+        match r {
+            Ok(_) => fitted = true,
+            Err(e) => assert_eq!(e.state, SqlState::OutOfMemory),
+        }
+        assert!(
+            peak <= limit + SLACK,
+            "budget {limit}: the query held {peak} bytes"
+        );
+        assert_eq!(budget.used(), 0);
+    }
+    assert!(fitted, "16 MiB holds the table");
 }

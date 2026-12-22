@@ -32,14 +32,14 @@ impl Limit {
     }
 }
 
-/// Evaluates a LIMIT or OFFSET: null is no bound, a negative one an error.
+/// Evaluates a LIMIT or OFFSET (a `bigint`, as the plan's schema checks):
+/// null is no bound, a negative one an error.
 fn count(e: Option<&Expr>, cx: &Context<'_>, state: SqlState, what: &str) -> Result<Option<u64>> {
     let Some(e) = e else { return Ok(None) };
     match eval_row(e, &[], &cx.env)? {
         Datum::Null => Ok(None),
         Datum::Int8(n) if n >= 0 => Ok(Some(n as u64)),
-        Datum::Int4(n) if n >= 0 => Ok(Some(n as u64)),
-        Datum::Int8(_) | Datum::Int4(_) => Err(ExecError::new(
+        Datum::Int8(_) => Err(ExecError::new(
             state,
             format!("{what} must not be negative"),
         )),
