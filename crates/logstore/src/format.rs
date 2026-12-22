@@ -6,9 +6,9 @@
 //! ```
 //!
 //! A flush ends with an `End` frame naming its sequence number and record count, then zeros to
-//! the next 4 KiB boundary; a zero `len` means "padding until the next block". Records apply
-//! only once their flush's `End` is read, so a reopen sees whole flushes. All integers are
-//! little-endian.
+//! the next 4 KiB boundary, skipped unread; a zero `len` where a flush would start is the end of
+//! the data. Records apply only once their flush's `End` is read, so a reopen sees whole
+//! flushes. All integers are little-endian.
 
 use std::collections::BTreeSet;
 
@@ -176,7 +176,7 @@ fn put_membership(o: &mut Vec<u8>, m: &Membership) {
 pub(crate) enum Read {
     /// A valid frame: its sequence number, the record and the frame's length.
     Frame(u64, Record, usize),
-    /// Zero length: padding until the next block.
+    /// Zero length: nothing was written here.
     Pad,
     /// Past the data, or a frame that does not check out.
     Bad,
