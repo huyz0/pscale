@@ -58,7 +58,7 @@ const INT_LEN: usize = 20;
 impl Out<'_> {
     /// Appends the text a value prints as; nothing for null.
     #[inline]
-    pub(super) fn print(&mut self, v: &Cell<'_>, style: Style) -> Result<()> {
+    pub(super) fn print(&mut self, v: &Cell<'_>, style: &Style) -> Result<()> {
         match v {
             Cell::Other(Datum::Int4(n)) => push_int(self.spare(INT_LEN)?, (*n).into()),
             Cell::Other(Datum::Int8(n)) => push_int(self.spare(INT_LEN)?, *n),
@@ -72,7 +72,7 @@ impl Out<'_> {
     pub(super) fn with_text(
         &mut self,
         v: &Cell<'_>,
-        style: Style,
+        style: &Style,
         f: impl FnOnce(&mut Self, &[u8]) -> Result<()>,
     ) -> Result<()> {
         let d = match v {
@@ -102,7 +102,7 @@ impl Out<'_> {
 
 /// A function of values of any type that writes a text, or says that the
 /// result is null.
-pub(super) type AnyText = fn(&[Cell<'_>], Style, &mut Out<'_>) -> Result<bool>;
+pub(super) type AnyText = fn(&[Cell<'_>], &Style, &mut Out<'_>) -> Result<bool>;
 
 /// One row of a function of any types.
 pub(super) fn any_row(f: AnyText, args: &[Datum], env: &Env<'_>) -> Result<Datum> {

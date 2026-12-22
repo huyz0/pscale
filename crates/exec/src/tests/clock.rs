@@ -20,7 +20,7 @@ fn read(text: &str, ty: SqlType, zone: &str, now: Option<i64>) -> String {
         ..Style::default()
     };
     let env = Env {
-        style,
+        style: &style,
         now,
         ..Env::default()
     };
@@ -28,7 +28,7 @@ fn read(text: &str, ty: SqlType, zone: &str, now: Option<i64>) -> String {
     match eval_row(&e, &[], &env) {
         Ok(v) => {
             let mut out = String::new();
-            to_text(&v, style, &mut out);
+            to_text(&v, &style, &mut out);
             out
         }
         Err(e) => e.state.code().into(),
@@ -101,7 +101,7 @@ fn an_interval_of_a_span_has_that_span() {
 /// leading space, which only the whole reader takes.
 #[test]
 fn both_readers_of_an_interval_agree() {
-    let read = |s: &str, typmod| interval_in(s.as_bytes(), typmod, Style::default());
+    let read = |s: &str, typmod| interval_in(s.as_bytes(), typmod, <&Style>::default());
     let parts = [
         "",
         "1 year",

@@ -248,7 +248,7 @@ pub fn neg(a: &Datum) -> Result<Datum> {
 
 /// A value cast to `text`: the type's output function, except that `boolean`
 /// gives `true` and `false` (`booltext`), and `char(n)` loses its padding.
-pub fn to_text(d: &Datum, style: Style, out: &mut String) {
+pub fn to_text(d: &Datum, style: &Style, out: &mut String) {
     match d {
         Datum::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
         Datum::Bpchar(s) => out.push_str(s.trim_end_matches(' ')),
@@ -257,7 +257,7 @@ pub fn to_text(d: &Datum, style: Style, out: &mut String) {
 }
 
 /// The type's output function, as a result row shows it.
-pub fn output(d: &Datum, style: Style, out: &mut String) {
+pub fn output(d: &Datum, style: &Style, out: &mut String) {
     use std::fmt::Write;
     match d {
         Datum::Null => {}

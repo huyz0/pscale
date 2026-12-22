@@ -72,7 +72,7 @@ pub struct Session {
     pub cases: Vec<Expr>,
 }
 
-fn show(r: Result<Datum>, style: Style) -> String {
+fn show(r: Result<Datum>, style: &Style) -> String {
     match r {
         Err(e) => format!("ERROR {} {}", e.state.code(), e.message),
         Ok(Datum::Null) => "\\N".into(),
@@ -220,15 +220,15 @@ fn compare(name: &str, sessions: &[Session], same: impl Fn(&str, &str) -> bool) 
     for (s, e) in all.clone() {
         let q = &format!("{}{}", s.set, query(e));
         let env = Env {
-            style: s.style,
+            style: &s.style,
             now: Some(NOW),
             ..Env::default()
         };
         let theirs = recorded
             .get(q)
             .unwrap_or_else(|| panic!("{q} is not recorded: run with PSCALE_RECORD=1"));
-        let row = show(eval_row(e, &[], &env), s.style);
-        let batch = show(batched(e, &env), s.style);
+        let row = show(eval_row(e, &[], &env), &s.style);
+        let batch = show(batched(e, &env), &s.style);
         if !same(&row, theirs) || !same(&batch, theirs) {
             diffs.push(format!(
                 "{q}\n  postgres: {theirs}\n  row:      {row}\n  batch:    {batch}"

@@ -1,7 +1,7 @@
 //! Functions of dates and times that depend on the session's time zone or
 //! on one they are given.
 
-use std::cell::Cell;
+use std::cell::{OnceCell, RefCell};
 
 use super::kernel::{
     Date, Int4, Interval, Reader, Text, Time, TimeTz, Timestamp, TimestampTz, fixed, partial,
@@ -63,40 +63,38 @@ macro_rules! zoned {
 }
 
 zoned! { TABLE;
-    1174 "timestamptz" (d: Date) -> TimestampTz Strict true |env| = tstz::from_date(d, env.style.zone);
-    2028 "timestamptz" (t: Timestamp) -> TimestampTz Strict true |env| = tstz::from_timestamp(t, env.style.zone);
+    1174 "timestamptz" (d: Date) -> TimestampTz Strict true |env| = tstz::from_date(d, &env.style.zone);
+    2028 "timestamptz" (t: Timestamp) -> TimestampTz Strict true |env| = tstz::from_timestamp(t, &env.style.zone);
     1176 "timestamptz" (d: Date, t: Time) -> TimestampTz Strict true |env| =
-        tstz::from_timestamp(datetime::date_and_time(d, t)?, env.style.zone);
-    1178 "date" (t: TimestampTz) -> Date Strict true |env| = Ok(tstz::to_date(t, env.style.zone));
-    2027 "timestamp" (t: TimestampTz) -> Timestamp Strict true |env| = tstz::to_timestamp(t, env.style.zone);
+        tstz::from_timestamp(datetime::date_and_time(d, t)?, &env.style.zone);
+    1178 "date" (t: TimestampTz) -> Date Strict true |env| = Ok(tstz::to_date(t, &env.style.zone));
+    2027 "timestamp" (t: TimestampTz) -> Timestamp Strict true |env| = tstz::to_timestamp(t, &env.style.zone);
     1316 "time" (t: Timestamp) -> Time Partial false |_env| =
         Ok(datetime::is_finite(t).then(|| t.rem_euclid(datetime::USECS_PER_DAY)));
     2019 "time" (t: TimestampTz) -> Time Partial true |env| =
-        Ok(tstz::time_of(t, env.style.zone).map(|(micros, _)| micros));
+        Ok(tstz::time_of(t, &env.style.zone).map(|(micros, _)| micros));
     1388 "timetz" (t: TimestampTz) -> TimeTz Partial true |env| =
-        Ok(tstz::time_of(t, env.style.zone).map(|(micros, zone)| types::TimeTz { micros, zone }.key()));
+        Ok(tstz::time_of(t, &env.style.zone).map(|(micros, zone)| types::TimeTz { micros, zone }.key()));
     2047 "timetz" (t: Time) -> TimeTz Strict true |env| =
         time_to_timetz(t, env.style.clock(env.now)).map(types::TimeTz::key);
     1189 "timestamptz_pl_interval" (t: TimestampTz, v: Interval) -> TimestampTz Strict true |env| =
-        tstz::add(t, v, Some(env.style.zone));
+        tstz::add(t, v, Some(&env.style.zone));
     2549 "interval_pl_timestamptz" (v: Interval, t: TimestampTz) -> TimestampTz Strict true |env| =
-        tstz::add(t, v, Some(env.style.zone));
+        tstz::add(t, v, Some(&env.style.zone));
     1190 "timestamptz_mi_interval" (t: TimestampTz, v: Interval) -> TimestampTz Strict true |env| =
-        tstz::sub(t, v, Some(env.style.zone));
+        tstz::sub(t, v, Some(&env.style.zone));
     1026 "timezone" (z: Interval, t: TimestampTz) -> Timestamp Strict false |env| = {
-        if datetime::is_finite(t) { tstz::shifted(t, tstz::interval_zone(z, env.style)?) } else { Ok(t) }
+        if datetime::is_finite(t) { tstz::shifted(t, -tstz::interval_zone(z, env.style)? as i32) } else { Ok(t) }
     };
     2070 "timezone" (z: Interval, t: Timestamp) -> TimestampTz Strict false |env| = {
-        if datetime::is_finite(t) { tstz::shifted(t, -tstz::interval_zone(z, env.style)?) } else { Ok(t) }
+        if datetime::is_finite(t) { tstz::shifted(t, tstz::interval_zone(z, env.style)? as i32) } else { Ok(t) }
     };
     2038 "timezone" (z: Interval, t: TimeTz) -> TimeTz Strict false |env| =
-        Ok(at_offset(t, -tstz::interval_zone(z, env.style)?).key());
-    6334 "timezone" (t: TimestampTz) -> Timestamp Strict true |env| = tstz::to_timestamp(t, env.style.zone);
-    6335 "timezone" (t: Timestamp) -> TimestampTz Strict true |env| = tstz::from_timestamp(t, env.style.zone);
-    6336 "timezone" (t: TimeTz) -> TimeTz Strict true |env| = {
-        let now = tstz::transaction_start(env.style.clock(env.now))?;
-        Ok(at_offset(t, Named::Zone(env.style.zone).offset_at(now)).key())
-    };
+        Ok(at_offset(t, -tstz::interval_zone(z, env.style)? as i32).key());
+    6334 "timezone" (t: TimestampTz) -> Timestamp Strict true |env| = tstz::to_timestamp(t, &env.style.zone);
+    6335 "timezone" (t: Timestamp) -> TimestampTz Strict true |env| = tstz::from_timestamp(t, &env.style.zone);
+    6336 "timezone" (t: TimeTz) -> TimeTz Strict true |env| =
+        Ok(at_offset(t, tstz::west_now(env.style.clock(env.now))?).key());
 }
 
 /// The function that casts one date or time type to another.
@@ -129,11 +127,11 @@ pub(super) static OTHERS: &[Entry] = {
             Ok(datetime::date_to_timestamp(d).unwrap_or(datetime::TS_INFINITY - 1));
         2 "comparable" (d: Date) -> TimestampTz Strict true |env| =
             Ok(match datetime::date_to_timestamp(d) {
-                Ok(t) => tstz::comparable(t, env.style.zone),
+                Ok(t) => tstz::comparable(t, &env.style.zone),
                 Err(_) => datetime::TS_INFINITY - 1,
             });
         3 "comparable" (t: Timestamp) -> TimestampTz Strict true |env| =
-            Ok(tstz::comparable(t, env.style.zone));
+            Ok(tstz::comparable(t, &env.style.zone));
         4 "interval_in" (s: Text, typmod: Int4) -> Interval Strict true |env| =
             interval_in(s, typmod, env.style);
     }
@@ -146,26 +144,39 @@ fn named_batch<A: for<'a> Arg<Ref<'a> = T>, R: Ret, T>(
     args: &[Val<'_>],
     n: usize,
     sel: Sel<'_>,
-    f: impl Fn(Named<'_>, T) -> Result<R::Item>,
+    f: impl Fn(&Named<'_>, T) -> Result<R::Item>,
     skips: impl Fn(&T) -> Option<R::Item>,
 ) -> Result<Val<'static>> {
     let (zones, times) = (Reader::<Text>::new(&args[0]), Reader::<A>::new(&args[1]));
-    let last: Cell<Option<(&[u8], Named<'_>)>> = Cell::new(None);
+    if let Val::Const(..) = &args[0] {
+        // Read at the first time that needs it.
+        let zone: OnceCell<Named<'_>> = OnceCell::new();
+        return fixed::<R>(args, n, sel, |i| {
+            let t = times.get(i);
+            if let Some(v) = skips(&t) {
+                return Ok(v);
+            }
+            match zone.get() {
+                Some(zone) => f(zone, t),
+                None => {
+                    let named = zone_named(zones.get(i))?;
+                    f(zone.get_or_init(|| named), t)
+                }
+            }
+        });
+    }
+    let last: RefCell<Option<(&[u8], Named<'_>)>> = RefCell::new(None);
     fixed::<R>(args, n, sel, |i| {
         let (name, t) = (zones.get(i), times.get(i));
         // An infinity is the same in every zone, even an unknown one.
         if let Some(v) = skips(&t) {
             return Ok(v);
         }
-        let zone = match last.get() {
-            Some((seen, zone)) if seen == name => zone,
-            _ => {
-                let zone = zone_named(name)?;
-                last.set(Some((name, zone)));
-                zone
-            }
-        };
-        f(zone, t)
+        let mut last = last.borrow_mut();
+        match &*last {
+            Some((seen, zone)) if *seen == name => f(zone, t),
+            _ => f(&last.insert((name, zone_named(name)?)).1, t),
+        }
     })
 }
 
@@ -179,15 +190,15 @@ fn named_row(args: &[Datum], env: &Env<'_>) -> Result<Datum> {
     Ok(match &args[1] {
         Datum::TimestampTz(t) if !datetime::is_finite(*t) => Datum::Timestamp(*t),
         Datum::Timestamp(t) if !datetime::is_finite(*t) => Datum::TimestampTz(*t),
-        Datum::TimestampTz(t) => Datum::Timestamp(tstz::at_zone(zone_named(name)?, *t)?),
-        Datum::Timestamp(t) => Datum::TimestampTz(tstz::from_zone(zone_named(name)?, *t)?),
-        Datum::TimeTz(t) => Datum::TimeTz(timetz_at(zone_named(name)?, *t, env)?),
+        Datum::TimestampTz(t) => Datum::Timestamp(tstz::at_zone(&zone_named(name)?, *t)?),
+        Datum::Timestamp(t) => Datum::TimestampTz(tstz::from_zone(&zone_named(name)?, *t)?),
+        Datum::TimeTz(t) => Datum::TimeTz(timetz_at(&zone_named(name)?, *t, env)?),
         d => unreachable!("{d:?} is of another type"),
     })
 }
 
 /// `timetz_zone`: by the zone's offset at the start of the transaction.
-fn timetz_at(zone: Named<'_>, t: types::TimeTz, env: &Env<'_>) -> Result<types::TimeTz> {
+fn timetz_at(zone: &Named<'_>, t: types::TimeTz, env: &Env<'_>) -> Result<types::TimeTz> {
     let now = match zone {
         Named::Fixed(_) => 0,
         _ => tstz::transaction_start(env.style.clock(env.now))?,

@@ -16,7 +16,7 @@ use pscale_sql::{Catalog, MemCatalog, Settings, bind_sql};
 const ENV: Env<'static> = Env {
     params: &[],
     init: Init::Values(&[]),
-    style: pscale_exec::scalar::Style::DEFAULT,
+    style: &pscale_exec::scalar::Style::DEFAULT,
     now: None,
     budget: None,
 };

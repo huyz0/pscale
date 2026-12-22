@@ -189,7 +189,7 @@ fn sql_type(t: &str) -> SqlType {
 fn ours(style: usize, ty: &str, input: &str) -> String {
     let (_, output, order) = STYLES[style];
     let env = Env {
-        style: DateStyle { output, order }.into(),
+        style: &DateStyle { output, order }.into(),
         ..Env::default()
     };
     match ops::parse(input, sql_type(ty), &env) {

@@ -369,7 +369,7 @@ impl NewTable<'_> {
     /// Gives the columns their defaults, read under the creating session's `DateStyle` and
     /// time, in microseconds since 2000-01-01: `AddRelationNewConstraints`, after the name is known to be free. A feature that is
     /// not supported is refused here, once nothing else is wrong.
-    pub fn settle(&mut self, style: Style, now: Option<i64>) -> SqlResult<()> {
+    pub fn settle(&mut self, style: &Style, now: Option<i64>) -> SqlResult<()> {
         let env = &Env {
             style,
             now,

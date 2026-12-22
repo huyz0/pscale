@@ -121,10 +121,7 @@ impl Lowerer<'_> {
             Expr::Coalesce { args, .. } => X::Coalesce(self.list(args)?),
             Expr::NullIf { eq, args, .. } => {
                 let (l, r) = self.pair(*eq, args)?;
-                X::NullIf {
-                    left: Box::new(l),
-                    right: Box::new(r),
-                }
+                self.null_if(&args[0], l, r)?
             }
             Expr::InList { arg, list, op, all } => {
                 let row = op_row(*op)?;
@@ -154,6 +151,28 @@ impl Lowerer<'_> {
 
     fn list(&self, args: &[Expr]) -> SqlResult<Vec<X>> {
         args.iter().map(|a| self.expr(a)).collect()
+    }
+
+    /// `NULLIF` of `arg` and another, which are `l` and `r` as `=` compares them: the value is
+    /// `arg`'s own.
+    fn null_if(&self, arg: &Expr, l: X, r: X) -> SqlResult<X> {
+        let own = self.expr(arg)?;
+        if own == l {
+            let (left, right) = (Box::new(l), Box::new(r));
+            return Ok(X::NullIf { left, right });
+        }
+        let t = ty(arg.ty())?;
+        if t.kind.is_numeric() {
+            // The wider kind holds every value of the narrower.
+            let (left, right) = (Box::new(l), Box::new(r));
+            return Ok(X::NullIf { left, right }.cast(t));
+        }
+        // A date may be past the times it is compared with.
+        Ok(X::Case {
+            operand: None,
+            whens: vec![(l.binary(BinaryOp::Eq, r), X::null(t))],
+            otherwise: Some(Box::new(own)),
+        })
     }
 
     /// The two operands of a comparison, cast to one kind as the operator compares them.

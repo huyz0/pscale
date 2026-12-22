@@ -379,7 +379,6 @@ fn select_true(v: &[u8], sel: Sel<'_>, out: &mut Vec<u32>) {
     }
 }
 
-/// The kind of a sub-expression, to choose a kernel before evaluating it.
 /// `v` under the type `to`, of its own kind.
 fn typed<'a>(v: Val<'a>, to: SqlType) -> Val<'a> {
     match v {
@@ -393,6 +392,7 @@ fn typed<'a>(v: Val<'a>, to: SqlType) -> Val<'a> {
     }
 }
 
+/// The kind of a sub-expression, to choose a kernel before evaluating it.
 fn arg_kind(arg: &Expr, batch: &Batch) -> Result<crate::types::TypeKind> {
     Ok(match arg {
         Expr::Column(i) => batch.columns[*i].ty.kind,

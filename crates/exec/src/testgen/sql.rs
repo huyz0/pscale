@@ -16,7 +16,7 @@ pub fn literal(d: &Datum, ty: SqlType) -> String {
         return format!("NULL::{}", type_name(ty));
     }
     let mut s = String::new();
-    ops::output(d, Style::default(), &mut s);
+    ops::output(d, <&Style>::default(), &mut s);
     format!("'{}'::{}", s.replace('\'', "''"), type_name(ty))
 }
 

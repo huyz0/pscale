@@ -143,9 +143,9 @@ impl Session {
     }
 
     /// What reading a literal or a parameter depends on.
-    pub(crate) fn env(&self) -> Env<'static> {
+    pub(crate) fn env(&self) -> Env<'_> {
         Env {
-            style: self.gucs.get().style,
+            style: &self.gucs.get().style,
             now: Some(self.block.now()),
             ..Env::default()
         }

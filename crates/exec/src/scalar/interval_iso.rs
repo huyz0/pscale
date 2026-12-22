@@ -41,7 +41,9 @@ impl Iso<'_> {
         }
         let text = std::str::from_utf8(&s[..end]).unwrap_or_default();
         let val: f64 = text.parse().map_err(|_| DtErr::BadFormat)?;
-        if val.is_infinite() {
+        let mantissa = text.split(['e', 'E']).next().unwrap_or_default();
+        let zero = !mantissa.bytes().any(|c| matches!(c, b'1'..=b'9'));
+        if val.is_infinite() || !zero && !val.is_normal() {
             // `strtod` raises `ERANGE`.
             return Err(DtErr::BadFormat);
         }

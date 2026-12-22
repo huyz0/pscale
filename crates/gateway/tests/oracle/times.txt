@@ -116,4 +116,46 @@ select * from kt where i < '1 day 00:00:01' order by i desc
 \sync
 \bind - p [null null null 'x']
 \sync
+# What depends on the start of the transaction, in zones whose offset never changes.
+set timezone = '<+05>-5'
+select timetz '10:00+02' at local, timetz '10:00' at local, '10:00'::time::timetz, timetz '23:30-08' at local
+select timezone('<-03:30>+3:30', timetz '10:00+02'), timetz '10:00+02' at time zone 'Asia/Kolkata', timetz '10:00+02' at time zone 'EST'
+set timezone = '<-08>+8'
+select timetz '10:00+02' at local, timetz '10:00' at local, '10:00'::time::timetz, timetz '23:30-08' at local
+set timezone = 'UTC'
+# Offsets past a day.
+select timestamp '2020-01-01' at time zone interval '-596523:14:08', timestamptz '2020-01-01' at time zone interval '-596523:14:08'
+select timetz '10:00+15' at time zone interval '596523:14:07', timetz '10:00-05' at time zone interval '596523:14:07'
+select null::time, null::timetz, null::timestamptz, null::interval
+create table n (k int primary key, m time, z timetz, w timestamptz, i interval)
+insert into n values (1, null, null, null, null), (2, '10:00', '10:00-08', '2020-01-01', '1 day')
+select * from n order by k
+select m::text, z::text, w::text, i::text from n order by k
+drop table n
+# `NULLIF` gives its first argument as it is, and `IN` compares it as it is.
+select nullif(date '2020-01-01', timestamptz '2020-01-02'), nullif(date '2020-01-01', timestamp '2020-01-01')
+select nullif(timestamp '2020-01-01 10:00', timestamptz '2020-01-01 11:00'), nullif(4::int4, 5::int8), nullif(4::int8, 4::int2), nullif(1.5::float4, 2::float8)
+select date '5000000-01-01' in (timestamp '2020-01-01', timestamp '2020-01-02'), date '5000000-01-01' not in (timestamp '2020-01-01', timestamptz '2020-01-02')
+select date '2020-01-01' in (timestamp '2020-01-01', timestamptz '2020-01-02'), timestamp '2020-01-01' in (date '2020-01-01', date '2020-01-02')
+# `TimeZone` as a number, as C reads one.
+set timezone = ' 5'
+show timezone
+set timezone = '5 '
+show timezone
+set timezone = '0x10'
+show timezone
+set timezone = '-0X1.8p1'
+show timezone
+set timezone = '0x1p2'
+show timezone
+set timezone = 'inf'
+set timezone = 'nan'
+set timezone = '1e400'
+set timezone = '0x1p'
+set timezone = '.'
+set timezone = '.5'
+show timezone
+set timezone = '1e1'
+show timezone
+set timezone = 'UTC'
 drop table v, d, kt

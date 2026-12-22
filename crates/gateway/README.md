@@ -39,8 +39,6 @@ Answered otherwise:
 - A REPEATABLE READ transaction that inserts a key deleted since its snapshot sees one row under it,
   not two.
 - `SERIALIZABLE READ ONLY DEFERRABLE` does not wait for a safe snapshot; it is checked as any other.
-- A process knows at most 4,096 different time zones spelled as POSIX rules; a new one past that is
-  an invalid value.
 - A unique check does not wait for a transaction that is changing another column of the row that
   holds the value: `23505` comes at once, even if that transaction goes on to delete the row.
 - Not sent: the `22P06` warning, the context line "while updating tuple", SSI's reason code, the

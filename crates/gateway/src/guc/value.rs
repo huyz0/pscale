@@ -401,6 +401,27 @@ fn is_order(w: &str) -> bool {
     matches!(w, "ymd" | "dmy" | "mdy" | "us") || w.starts_with("euro") || w.starts_with("noneuro")
 }
 
+/// The number that is all of `s`, as C's `strtod` reads it.
+fn strtod(s: &str) -> Option<f64> {
+    let s = s.trim_start_matches([' ', '\t', '\n', '\x0b', '\x0c', '\r']);
+    let unsigned = s.strip_prefix(['-', '+']).unwrap_or(s);
+    let Some(hex) = unsigned.strip_prefix("0x").or(unsigned.strip_prefix("0X")) else {
+        return s.parse().ok();
+    };
+    let (digits, power) = hex.split_once(['p', 'P']).unwrap_or((hex, "0"));
+    let (whole, part) = digits.split_once('.').unwrap_or((digits, ""));
+    let mut v = 0.0;
+    for c in whole.chars().chain(part.chars()) {
+        v = v * 16.0 + f64::from(c.to_digit(16)?);
+    }
+    if whole.len() + part.len() == 0 {
+        return None;
+    }
+    let power = power.parse::<i32>().ok()?;
+    v *= 2f64.powi(power.saturating_sub(4 * i32::try_from(part.len()).ok()?));
+    Some(if s.starts_with('-') { -v } else { v })
+}
+
 /// `check_timezone`: an interval from UTC, hours from it, a name that Postgres 17.12's
 /// `pg_timezone_names` lists, or a POSIX string.
 fn time_zone(name: &str, new: &SetValue) -> Result<String, SqlError> {
@@ -419,7 +440,7 @@ fn time_zone(name: &str, new: &SetValue) -> Result<String, SqlError> {
         let text = text.and_then(|t| t.strip_suffix('\''));
         let text = text.filter(|t| !t.contains('\''));
         let text = text.ok_or_else(|| invalid(name, v))?;
-        let i = interval_in(text.as_bytes(), -1, Style::default()).map_err(from_exec)?;
+        let i = interval_in(text.as_bytes(), -1, <&Style>::default()).map_err(from_exec)?;
         let refused = |unit| {
             let why = format!("Cannot specify {unit} in time zone interval.");
             Err(invalid(name, v).with_detail(why))
@@ -430,11 +451,9 @@ fn time_zone(name: &str, new: &SetValue) -> Result<String, SqlError> {
             _ => refused("months"),
         };
     }
-    let number = |c: char| c.is_ascii_digit() || matches!(c, '+' | '-' | '.' | 'e' | 'E');
-    if v.chars().all(number)
-        && let Ok(h) = v.parse::<f64>()
-    {
-        return fixed(-h * 3600.0);
+    if let Some(h) = strtod(v) {
+        // No integer holds what is not a number.
+        return fixed(if h.is_nan() { f64::MAX } else { -h * 3600.0 });
     }
     let zone = Zone::named(v.as_bytes()).ok_or_else(|| invalid(name, v))?;
     // `pg_tz_acceptable`: at 2000-01-01 it was a whole number of minutes from UTC.

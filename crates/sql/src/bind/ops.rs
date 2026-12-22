@@ -150,12 +150,12 @@ impl Binder<'_> {
             && list.len() > 1
         {
             let ty = SqlType::new(common);
-            if let Ok(op) = resolve::oper(name, Some(common), common)
+            // Postgres's `make_scalar_array_op`: only the list is of the common type.
+            if let Ok(op) = resolve::oper(name, Some(left.ty().oid), common)
                 && op.result == BOOL
-                && op.left == common
                 && op.right == common
             {
-                let arg = self.coerce_implicit(left, ty, a.location)?;
+                let arg = self.coerce_implicit(left, SqlType::new(op.left), a.location)?;
                 let mut out = Vec::with_capacity(list.len());
                 for (e, n) in list.into_iter().zip(&items) {
                     out.push(self.coerce_implicit(e, ty, location(n))?);

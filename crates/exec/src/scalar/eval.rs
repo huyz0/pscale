@@ -18,7 +18,7 @@ pub struct Env<'a> {
     /// The query's init values, computed or computed on first read.
     pub init: Init<'a>,
     /// The session's settings for reading and writing values as text.
-    pub style: Style,
+    pub style: &'a Style,
     /// The transaction's start as local microseconds since 2000-01-01,
     /// for `now`, `today`, `yesterday` and `tomorrow` in input; `None`
     /// refuses them with `0A000`.

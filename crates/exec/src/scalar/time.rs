@@ -12,7 +12,7 @@ use crate::error::{ExecError, Result, SqlState};
 use crate::types::{Interval, TimeTz};
 
 /// `ParseDateTime` then `DecodeTimeOnly`.
-fn decode(s: &[u8], datatype: &str, style: Style, now: Option<i64>) -> Result<(Fields, Decoded)> {
+fn decode(s: &[u8], datatype: &str, style: &Style, now: Option<i64>) -> Result<(Fields, Decoded)> {
     let f = dt_parse::parse(s, dt_parse::MAX_DATE_LEN + 1);
     let f = f.map_err(|e| parse_error(e, None, datatype, s))?;
     let d = decode_time_only(&f, style.date.order, style.clock(now));
@@ -27,7 +27,7 @@ fn micros(d: &Decoded) -> i64 {
 }
 
 /// `time_in`.
-pub fn time_in(s: &[u8], style: Style, now: Option<i64>) -> Result<i64> {
+pub fn time_in(s: &[u8], style: &Style, now: Option<i64>) -> Result<i64> {
     if let Some(t) = super::datetime::iso_time(s) {
         return Ok(t);
     }
@@ -35,7 +35,7 @@ pub fn time_in(s: &[u8], style: Style, now: Option<i64>) -> Result<i64> {
 }
 
 /// `timetz_in`.
-pub fn timetz_in(s: &[u8], style: Style, now: Option<i64>) -> Result<TimeTz> {
+pub fn timetz_in(s: &[u8], style: &Style, now: Option<i64>) -> Result<TimeTz> {
     let name = "time with time zone";
     let (f, d) = decode(s, name, style, now)?;
     let zone = d.place.west(&d.tm, &f, style.clock(now));
@@ -72,7 +72,7 @@ pub fn format_time(t: i64, out: &mut String) {
 /// `timetz_out`.
 pub fn format_timetz(t: TimeTz, out: &mut String) {
     format_time(t.micros, out);
-    push_offset(out, -t.zone);
+    push_offset(out, t.zone.wrapping_neg());
 }
 
 /// `t` moved into a day.
@@ -119,7 +119,7 @@ pub fn interval_to_time(v: Interval) -> Result<i64> {
 /// `zone` seconds west of UTC.
 #[inline]
 pub(crate) fn at_offset(t: TimeTz, zone: i32) -> TimeTz {
-    let moved = i64::from(t.zone) - i64::from(zone);
+    let moved = i64::from(t.zone.wrapping_sub(zone));
     TimeTz {
         micros: wrapped(t.micros + moved * 1_000_000),
         zone,
@@ -127,7 +127,7 @@ pub(crate) fn at_offset(t: TimeTz, zone: i32) -> TimeTz {
 }
 
 /// `time_timetz`: a time of day today in the session's zone.
-pub fn time_to_timetz(t: i64, clock: Clock) -> Result<TimeTz> {
+pub fn time_to_timetz(t: i64, clock: Clock<'_>) -> Result<TimeTz> {
     let (now, _) = clock.local().map_err(field_error)?;
     let local = now.div_euclid(USECS_PER_DAY) * USECS_PER_DAY + t;
     Ok(TimeTz {

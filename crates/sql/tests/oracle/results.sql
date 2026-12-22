@@ -782,6 +782,12 @@ select a, nullif(c, 'apple') from t
 --# rows
 select a, nullif(a, 3) from t
 --# rows
+select nullif(date '2020-01-01', timestamptz '2020-01-02'), nullif(date '2020-01-01', timestamp '2020-01-01')
+--# rows
+select nullif(timestamp '2020-01-01 10:00', timestamptz '2020-01-01 11:00'), nullif(4::int4, 5::int8), nullif(4::int8, 4::int2)
+--# rows
+select date '5000000-01-01' in (timestamp '2020-01-01', timestamp '2020-01-02')
+--# rows
 select a, case when e > 1 then e end from t
 --# rows
 select count(*), count(f) from t

@@ -65,7 +65,7 @@ pub(super) struct Decoded {
 }
 
 /// `DecodeDateTime` with a time zone accepted (`tzp != NULL`).
-pub(super) fn decode(f: &Fields, order: DateOrder, clock: Clock) -> Result<Decoded, DtErr> {
+pub(super) fn decode(f: &Fields, order: DateOrder, clock: Clock<'_>) -> Result<Decoded, DtErr> {
     let mut fmask = 0u32;
     let mut ptype = 0i32;
     let mut mer = HR24;

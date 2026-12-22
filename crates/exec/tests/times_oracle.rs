@@ -342,7 +342,7 @@ fn comparisons_across_types_match_recorded_postgres() {
         .collect();
     let style = session(zone, "ISO, MDY", "postgres", vec![]).style;
     let env = pscale_exec::scalar::eval::Env {
-        style,
+        style: &style,
         ..Default::default()
     };
     let ours: Vec<String> = rows

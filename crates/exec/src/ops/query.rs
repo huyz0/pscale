@@ -192,7 +192,7 @@ fn lazy<'q>(
         env: Env {
             params: &s.params,
             init: Init::default(),
-            style: s.style,
+            style: &s.style,
             now: s.now,
             budget: Some(&s.budget),
         },

@@ -3,6 +3,18 @@
 
 /// Intervals.
 pub const INTERVALS: &[&str] = &[
+    "+1-11 j",
+    "1-2 dow",
+    "1-2 j ago",
+    "1-2 timezone",
+    "1 j",
+    "1-2 epoch",
+    "1-2 am",
+    "1-2 j j",
+    "P-31e-32147483648",
+    "P0e-32147483648D",
+    "P1e-310D",
+    "P1e-300D",
     "0",
     "1",
     "-1",

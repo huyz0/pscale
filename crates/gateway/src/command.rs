@@ -114,7 +114,7 @@ impl Session {
                 self.check_writable(tag)?;
                 let txn = self.define()?;
                 let d = self.gucs.get();
-                let reads = (d.style, Some(self.block.now()));
+                let reads = (&d.style, Some(self.block.now()));
                 let path = &d.bind.search_path;
                 let made = self.db.data.create_table(&txn, c, path, reads);
                 let notice = self.stop.unless(made).await?;
@@ -126,7 +126,7 @@ impl Session {
                 let txn = self.define()?;
                 let d = self.gucs.get();
                 let path = &d.bind.search_path;
-                let made = self.db.data.create_index(&txn, c, path, d.style);
+                let made = self.db.data.create_index(&txn, c, path, &d.style);
                 let notice = self.stop.unless(made).await?;
                 self.block.catalog.changed();
                 self.tell(notice, notices);

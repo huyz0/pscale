@@ -34,7 +34,7 @@ impl Sender {
         &mut self,
         batch: &Batch,
         (from, n): (usize, usize),
-        style: Style,
+        style: &Style,
         formats: &[Format],
         out: &mut Output<'_>,
     ) {
@@ -71,7 +71,7 @@ impl Scratch {
     fn column<'a>(
         &'a mut self,
         c: &'a Column,
-        style: Style,
+        style: &Style,
         format: Format,
     ) -> pscale_wire::Column<'a> {
         use pscale_wire::Values as W;

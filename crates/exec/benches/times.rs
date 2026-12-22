@@ -50,7 +50,7 @@ fn batch(env: &Env<'_>) -> Batch {
 fn bench(c: &mut Criterion) {
     use TypeKind::{Float8, Interval as Span, Text, Timestamp, TimestampTz};
     let env = Env {
-        style: Style {
+        style: &Style {
             zone: Zone::named(b"America/New_York").unwrap(),
             ..Style::default()
         },

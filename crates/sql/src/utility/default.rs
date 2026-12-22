@@ -42,7 +42,7 @@ pub(super) fn default_text(
                 return Err(SqlError::unsupported("a date in this DEFAULT expression"));
             }
             let mut text = String::new();
-            to_text(&value, Style::default(), &mut text);
+            to_text(&value, <&Style>::default(), &mut text);
             let tree = fixed.get_or_insert_with(|| default.clone());
             if !replace(tree, i32::try_from(slot.loc).unwrap_or(-1), &text) {
                 return Err(SqlError::unsupported("a date in this DEFAULT expression"));

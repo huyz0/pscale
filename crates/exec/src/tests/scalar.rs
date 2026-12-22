@@ -365,7 +365,7 @@ fn a_date_past_the_timestamp_range_is_22008() {
     use crate::scalar::datetime::{date_in, date_to_timestamp};
     // Postgres 17.12: '294276-12-31'::date::timestamp is midnight of that
     // day; '294277-01-01' is "date out of range for timestamp".
-    let last = date_in(b"294276-12-31", Style::default(), None).unwrap();
+    let last = date_in(b"294276-12-31", <&Style>::default(), None).unwrap();
     assert_eq!(
         date_to_timestamp(last).unwrap(),
         i64::from(last) * 86_400_000_000
@@ -373,7 +373,7 @@ fn a_date_past_the_timestamp_range_is_22008() {
     let e = date_to_timestamp(last + 1).unwrap_err();
     assert_eq!(e.state, SqlState::DatetimeFieldOverflow);
     assert_eq!(e.message, "date out of range for timestamp");
-    let first = date_in(b"4714-11-24 BC", Style::default(), None).unwrap();
+    let first = date_in(b"4714-11-24 BC", <&Style>::default(), None).unwrap();
     assert_eq!(
         date_to_timestamp(first).unwrap(),
         i64::from(first) * 86_400_000_000

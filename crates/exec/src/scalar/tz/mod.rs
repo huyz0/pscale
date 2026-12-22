@@ -12,31 +12,38 @@ use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::fmt;
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use state::{Kind, State};
 
 /// The packed zones: a line, a directory, then the zones' data.
 static PACKED: &[u8] = include_bytes!("zones.bin");
-/// The most zone strings that are not names kept, for the life of the
-/// process.
-const MOST_STRINGS: usize = 4096;
+/// The most zones of POSIX strings kept beside those in use.
+const MOST_STRINGS: usize = 256;
 /// `TZ_STRLEN_MAX`.
 const LONGEST: usize = 255;
 
 /// A time zone.
-#[derive(Clone, Copy)]
-pub struct Zone(&'static State);
+#[derive(Clone)]
+pub struct Zone(Held);
+
+/// Where a zone's history is: the named ones stay for the life of the
+/// process, those of POSIX strings for as long as a zone holds them.
+#[derive(Clone)]
+enum Held {
+    Named(&'static State),
+    Posix(Arc<State>),
+}
 
 /// How clocks stood at some time in a zone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Local {
+pub struct Local<'a> {
     /// Seconds east of UTC.
     pub offset: i32,
     /// Whether it is daylight time.
     pub dst: bool,
     /// The abbreviation, such as `CEST`.
-    pub abbreviation: &'static str,
+    pub abbreviation: &'a str,
 }
 
 static GMT: State = State {
@@ -103,7 +110,7 @@ fn compare(name: &str, key: &[u8]) -> Ordering {
 
 impl Zone {
     /// `GMT`, the default.
-    pub const GMT: Zone = Zone(&GMT);
+    pub const GMT: Zone = Zone(Held::Named(&GMT));
 
     /// `pg_tzset`: the zone of a name in any case, or of a POSIX string.
     pub fn named(name: &[u8]) -> Option<Zone> {
@@ -120,31 +127,41 @@ impl Zone {
                 state.name = Cow::Borrowed(all[i].name);
                 Some(state)
             });
-            return state.as_ref().map(Zone);
+            return state.as_ref().map(|s| Zone(Held::Named(s)));
         }
         Zone::posix(name)
     }
 
-    /// A zone by a POSIX string; each is kept once, up to a limit past
-    /// which a new one is not known.
+    #[inline]
+    fn state(&self) -> &State {
+        match &self.0 {
+            Held::Named(state) => state,
+            Held::Posix(state) => state,
+        }
+    }
+
+    /// A zone by a POSIX string. The last ones read are kept to be shared,
+    /// a full table is begun anew: strings come from rows, so neither
+    /// their number nor their use says that a session needs them.
     fn posix(name: &[u8]) -> Option<Zone> {
-        static SEEN: Mutex<BTreeMap<String, &'static State>> = Mutex::new(BTreeMap::new());
+        static SEEN: Mutex<BTreeMap<String, Arc<State>>> = Mutex::new(BTreeMap::new());
         let upper = std::str::from_utf8(name).ok()?.to_ascii_uppercase();
         if upper.starts_with(':') {
             return None;
         }
-        let mut seen = SEEN.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(state) = seen.get(&upper) {
-            return Some(Zone(state));
-        }
-        if seen.len() >= MOST_STRINGS {
-            return None;
+        let seen = || SEEN.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(state) = seen().get(&upper) {
+            return Some(Zone(Held::Posix(Arc::clone(state))));
         }
         let mut state = posix::parse(upper.as_bytes())?;
         state.name = Cow::Owned(upper.clone());
-        let state = &*Box::leak(Box::new(state));
-        seen.insert(upper, state);
-        Some(Zone(state))
+        let state = Arc::new(state);
+        let mut seen = seen();
+        if seen.len() >= MOST_STRINGS {
+            seen.clear();
+        }
+        seen.insert(upper, Arc::clone(&state));
+        Some(Zone(Held::Posix(state)))
     }
 
     /// `pg_tzset_offset`: the zone `west` seconds behind UTC.
@@ -167,49 +184,49 @@ impl Zone {
     }
 
     /// Its name, as `SHOW TimeZone` gives it.
-    pub fn name(self) -> &'static str {
-        &self.0.name
+    pub fn name(&self) -> &str {
+        &self.state().name
     }
 
     /// `pg_get_timezone_offset`: seconds east of UTC, if that never
     /// changed.
-    pub(crate) fn constant(self) -> Option<i32> {
-        let (first, rest) = self.0.kinds.split_first()?;
+    pub(crate) fn constant(&self) -> Option<i32> {
+        let (first, rest) = self.state().kinds.split_first()?;
         let same = rest.iter().all(|k| k.offset == first.offset);
         same.then_some(first.offset)
     }
 
     /// How clocks stand at `t`, seconds since 1970.
     #[inline]
-    pub fn at(self, t: i64) -> Local {
-        self.local(self.0.at(t))
+    pub fn at(&self, t: i64) -> Local<'_> {
+        self.local(self.state().at(t))
     }
 
     /// Seconds east of UTC at `t`, seconds since 1970.
     #[inline]
-    pub fn offset_at(self, t: i64) -> i32 {
-        self.0.at(t).offset
+    pub fn offset_at(&self, t: i64) -> i32 {
+        self.state().at(t).offset
     }
 
     /// `DetermineTimeZoneOffset`: how clocks stood when they showed
     /// `local`, seconds since 1970 as if they ran on UTC.
     #[inline]
-    pub fn of_local(self, local: i64) -> Local {
-        self.local(self.0.of_local(local))
+    pub fn of_local(&self, local: i64) -> Local<'_> {
+        self.local(self.state().of_local(local))
     }
 
     /// `DetermineTimeZoneAbbrevOffsetInternal`: what an abbreviation in
     /// any case stood for in this zone at `t`.
-    pub(crate) fn abbreviated(self, name: &[u8], t: i64) -> Option<Local> {
-        let kind = self.0.named(&name.to_ascii_uppercase(), t)?;
+    pub(crate) fn abbreviated(&self, name: &[u8], t: i64) -> Option<Local<'_>> {
+        let kind = self.state().named(&name.to_ascii_uppercase(), t)?;
         Some(self.local(kind))
     }
 
-    fn local(self, kind: Kind) -> Local {
+    fn local(&self, kind: Kind) -> Local<'_> {
         Local {
             offset: kind.offset,
             dst: kind.dst,
-            abbreviation: self.0.abbreviation(kind),
+            abbreviation: self.state().abbreviation(kind),
         }
     }
 }
@@ -222,7 +239,7 @@ impl fmt::Debug for Zone {
 
 impl PartialEq for Zone {
     fn eq(&self, o: &Zone) -> bool {
-        std::ptr::eq(self.0, o.0)
+        std::ptr::eq(self.state(), o.state()) || self.name() == o.name()
     }
 }
 

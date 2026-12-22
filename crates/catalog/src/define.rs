@@ -95,7 +95,7 @@ fn creation_schema(table: &TableName, path: &[String]) -> Result<String, Error> 
 }
 
 /// `Key (a, b)=(1, x)`: `BuildIndexValueDescription`, as a unique violation's detail begins.
-pub fn key_text(table: &TableRef, columns: &[usize], row: &[Datum], style: Style) -> String {
+pub fn key_text(table: &TableRef, columns: &[usize], row: &[Datum], style: &Style) -> String {
     let mut out = String::from("Key (");
     for (i, c) in columns.iter().enumerate() {
         if i > 0 {
@@ -244,7 +244,7 @@ impl Database {
         txn: &Txn,
         t: &CreateTable,
         path: &[String],
-        (style, now): (Style, Option<i64>),
+        (style, now): (&Style, Option<i64>),
     ) -> Result<Option<Notice>, Error> {
         let (db, schema) = (self.id(), creation_schema(&t.table, path)?);
         let (schema, name) = (&*schema, &*t.table.name);
@@ -343,7 +343,7 @@ impl Database {
         txn: &Txn,
         c: &CreateIndex,
         path: &[String],
-        style: Style,
+        style: &Style,
     ) -> Result<Option<Notice>, Error> {
         let found = self
             .find_and_lock(txn, &c.table, path, LockMode::NoKeyUpdate)
@@ -415,7 +415,7 @@ impl Database {
         txn: &Txn,
         table: &Table,
         index: &IndexDef,
-        style: Style,
+        style: &Style,
     ) -> Result<(), Error> {
         let rows = &table.rows;
         let mut wanted = vec![false; rows.columns.len()];

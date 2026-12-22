@@ -160,7 +160,10 @@ pub fn format_timestamp(us: i64, style: DateStyle, out: &mut String) {
 pub(super) fn push_offset(out: &mut String, east: i32) {
     let secs = east.unsigned_abs();
     out.push(if east < 0 { '-' } else { '+' });
-    push2(out, secs / 3600);
+    match secs / 3600 {
+        hours @ ..100 => push2(out, hours),
+        hours => push_number(out, u64::from(hours)),
+    }
     if !secs.is_multiple_of(3600) {
         out.push(':');
         push2(out, secs / 60 % 60);

@@ -13,15 +13,15 @@ pub(super) const EPOCH_SECONDS: i64 = 10_957 * 86_400;
 
 /// The session's time zone and the start of its transaction.
 #[derive(Clone, Copy, Debug)]
-pub struct Clock {
+pub struct Clock<'a> {
     /// `TimeZone`.
-    pub zone: Zone,
+    pub zone: &'a Zone,
     /// Microseconds since 2000-01-01 UTC; `None` refuses `now`, `today`,
     /// `yesterday` and `tomorrow` in input with `0A000`.
     pub now: Option<i64>,
 }
 
-impl Clock {
+impl Clock<'_> {
     /// What clocks showed at the start of the transaction, microseconds
     /// since 2000-01-01, and the zone's seconds west of UTC then.
     pub(super) fn local(self) -> Result<(i64, i32), DtErr> {
@@ -45,7 +45,7 @@ pub(super) fn unix_seconds(us: i64) -> i64 {
 }
 
 /// The time zone of an input.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(super) struct Place {
     /// Whether it had one.
     pub given: bool,
@@ -79,13 +79,13 @@ impl Place {
     }
 
     /// Seconds west of UTC when clocks there showed `tm`.
-    pub(super) fn west(&self, tm: &Tm, f: &Fields, clock: Clock) -> Result<i32, DtErr> {
+    pub(super) fn west(&self, tm: &Tm, f: &Fields, clock: Clock<'_>) -> Result<i32, DtErr> {
         let mut tm = *tm;
         if self.today {
             set_day(clock.local()?.0, 0, &mut tm);
         }
-        Ok(match (self.dynamic, self.named) {
-            (Some((zone, i)), _) => abbreviation_west(&tm, f.get(i), zone),
+        Ok(match (&self.dynamic, &self.named) {
+            (Some((zone, i)), _) => abbreviation_west(&tm, f.get(*i), zone),
             (None, Some(zone)) => zone_west(&tm, zone),
             (None, None) if self.given => self.west,
             (None, None) => zone_west(&tm, clock.zone),
@@ -105,13 +105,13 @@ fn local_seconds(tm: &Tm) -> Option<i64> {
 
 /// `DetermineTimeZoneOffset`: seconds west of UTC in `zone` when its
 /// clocks showed `tm`.
-pub(super) fn zone_west(tm: &Tm, zone: Zone) -> i32 {
+pub(super) fn zone_west(tm: &Tm, zone: &Zone) -> i32 {
     local_seconds(tm).map_or(0, |t| -zone.of_local(t).offset)
 }
 
 /// `DetermineTimeZoneAbbrevOffset`: the same by one of the zone's
 /// abbreviations.
-fn abbreviation_west(tm: &Tm, name: &[u8], zone: Zone) -> i32 {
+fn abbreviation_west(tm: &Tm, name: &[u8], zone: &Zone) -> i32 {
     let west = zone_west(tm, zone);
     let t = local_seconds(tm).map_or(0, |t| t + i64::from(west));
     zone.abbreviated(name, t).map_or(west, |l| -l.offset)

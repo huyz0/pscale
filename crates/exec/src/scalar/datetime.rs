@@ -114,7 +114,7 @@ pub(super) fn decode_input(
     s: &[u8],
     buflen: usize,
     datatype: &str,
-    style: Style,
+    style: &Style,
     now: Option<i64>,
 ) -> Result<(Fields, Decoded)> {
     let f = dt_parse::parse(s, buflen).map_err(|e| parse_error(e, None, datatype, s))?;
@@ -144,7 +144,7 @@ pub(super) fn out_of_range(what: &str, s: &[u8]) -> ExecError {
 /// `date_in`: every form Postgres's `DecodeDateTime` reads, the style's
 /// order for ambiguous numeric dates; `now` (microseconds since
 /// 2000-01-01 UTC) for `today`, `yesterday`, `tomorrow` and `now`.
-pub fn parse_date(s: &str, style: Style, now: Option<i64>) -> Result<i32> {
+pub fn parse_date(s: &str, style: &Style, now: Option<i64>) -> Result<i32> {
     date_in(s.as_bytes(), style, now)
 }
 
@@ -222,7 +222,7 @@ fn iso_clock(s: &[u8]) -> Option<(i64, &[u8])> {
 }
 
 /// `parse_date` of a column's bytes.
-pub fn date_in(s: &[u8], style: Style, now: Option<i64>) -> Result<i32> {
+pub fn date_in(s: &[u8], style: &Style, now: Option<i64>) -> Result<i32> {
     if s.len() == 10
         && let Some((y, m, d)) = iso_date(s)
     {
@@ -244,12 +244,12 @@ pub fn date_in(s: &[u8], style: Style, now: Option<i64>) -> Result<i32> {
 }
 
 /// `timestamp_in`, as `parse_date` reads its input.
-pub fn parse_timestamp(s: &str, style: Style, now: Option<i64>) -> Result<i64> {
+pub fn parse_timestamp(s: &str, style: &Style, now: Option<i64>) -> Result<i64> {
     timestamp_in(s.as_bytes(), style, now)
 }
 
 /// `parse_timestamp` of a column's bytes.
-pub fn timestamp_in(s: &[u8], style: Style, now: Option<i64>) -> Result<i64> {
+pub fn timestamp_in(s: &[u8], style: &Style, now: Option<i64>) -> Result<i64> {
     if let Some((t, [])) = iso_timestamp(s) {
         return Ok(t);
     }

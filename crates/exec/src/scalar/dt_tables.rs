@@ -180,7 +180,7 @@ fn search_lines(text: &str, ord: impl Fn(&str) -> Ordering) -> Option<&str> {
 }
 
 /// What a time zone abbreviation stands for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Abbrev {
     /// `TZ`: standard time, so many seconds east of UTC.
     Standard(i32),

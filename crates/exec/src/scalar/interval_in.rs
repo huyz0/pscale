@@ -316,6 +316,11 @@ fn decode(f: &Fields, fields: i32, sql: bool) -> std::result::Result<Decoded, Dt
                             found = Some(v);
                             unit = Some(Unit::Zone);
                         }
+                        // A date's field, which counts nothing: only
+                        // `years-months` may be before it.
+                        Some((Kind::Units, _)) => {
+                            (tmask, unit, waiting) = (0, Some(Unit::Zone), true);
+                        }
                         _ => return Err(DtErr::BadFormat),
                     },
                 }
@@ -427,7 +432,7 @@ fn written_clock(hours: i64, s: &[u8]) -> Option<i64> {
 /// `interval_in`. The typmod says what a number without a unit counts,
 /// but only a literal is read by its type's; a cast from text reads with
 /// -1 and rounds after.
-pub fn interval_in(s: &[u8], typmod: i32, style: Style) -> Result<Interval> {
+pub fn interval_in(s: &[u8], typmod: i32, style: &Style) -> Result<Interval> {
     let sql = style.interval == IntervalStyle::SqlStandard;
     if let Some(v) = written(s).filter(|_| !sql) {
         return round(v, typmod);

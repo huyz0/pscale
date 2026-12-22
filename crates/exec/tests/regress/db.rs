@@ -161,9 +161,9 @@ impl Db {
     /// files only compare with each other: 2026-12-21 12:34:56.789 local,
     /// one second later for each statement run outside a transaction
     /// block (a file stays far from midnight).
-    pub fn env(&self) -> Env<'static> {
+    fn env<'a>(&self, style: &'a Style) -> Env<'a> {
         Env {
-            style: self.style,
+            style,
             now: Some(9_851 * 86_400_000_000 + 45_296_789_000 + self.ticks * 1_000_000),
             ..Env::default()
         }
@@ -228,7 +228,8 @@ impl Db {
         if self.txn.is_none() {
             self.ticks += 1;
         }
-        let env = self.env();
+        let style = self.style.clone();
+        let env = self.env(&style);
         let nothing = Got {
             result: Expected::Nothing,
             right_aligned: vec![],
@@ -328,7 +329,7 @@ impl Db {
                     if d.is_null() {
                         s.push_str(&self.null);
                     } else {
-                        ops::output(d, self.style, &mut s);
+                        ops::output(d, &self.style, &mut s);
                     }
                     s
                 };

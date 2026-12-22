@@ -37,7 +37,7 @@ struct Reading {
 pub(super) fn decode_time_only(
     f: &Fields,
     order: DateOrder,
-    clock: Clock,
+    clock: Clock<'_>,
 ) -> Result<Decoded, DtErr> {
     let mut r = Reading {
         fmask: 0,
@@ -66,7 +66,7 @@ pub(super) fn decode_time_only(
 
 impl Reading {
     /// Reads field `i`; the mask of what it set, `None` for a filler.
-    fn field(&mut self, f: &Fields, i: usize, clock: Clock) -> Result<Option<u32>, DtErr> {
+    fn field(&mut self, f: &Fields, i: usize, clock: Clock<'_>) -> Result<Option<u32>, DtErr> {
         let field = f.get(i);
         let last = f.ty(f.n - 1);
         let (tm, cx) = (&mut self.tm, &mut self.cx);
@@ -161,7 +161,7 @@ impl Reading {
     }
 
     /// A keyword or the name of a zone.
-    fn word(&mut self, field: &[u8], i: usize, clock: Clock) -> Result<Option<u32>, DtErr> {
+    fn word(&mut self, field: &[u8], i: usize, clock: Clock<'_>) -> Result<Option<u32>, DtErr> {
         let found = match dt_tables::abbrev(field) {
             Some(a) => Some(self.place.abbreviated(a, i)),
             None => dt_tables::special(field),
@@ -226,7 +226,7 @@ impl Reading {
                 return Err(DtErr::BadFormat);
             }
             // A zone that never changes needs no date.
-            if let Some(west) = place.named.and_then(Zone::constant) {
+            if let Some(west) = place.named.as_ref().and_then(Zone::constant) {
                 (place.named, place.west) = (None, -west);
             } else if fmask & DATE_M != DATE_M {
                 // Today stands for no date at all, but not beside the full
@@ -240,7 +240,7 @@ impl Reading {
         Ok(Decoded {
             dtype: Dtype::Date,
             tm: *tm,
-            place: *place,
+            place: std::mem::take(place),
         })
     }
 }

@@ -18,11 +18,11 @@ fn styles() -> [Style; 3] {
 
 fn same<T: PartialEq + std::fmt::Debug>(
     s: &str,
-    f: impl Fn(&[u8], Style) -> Result<T, pscale_exec::error::ExecError>,
+    f: impl Fn(&[u8], &Style) -> Result<T, pscale_exec::error::ExecError>,
 ) {
     for style in styles() {
-        let fast = f(s.as_bytes(), style).map_err(|e| e.state);
-        let slow = f(format!(" {s}").as_bytes(), style).map_err(|e| e.state);
+        let fast = f(s.as_bytes(), &style).map_err(|e| e.state);
+        let slow = f(format!(" {s}").as_bytes(), &style).map_err(|e| e.state);
         assert_eq!(fast, slow, "{s:?} under {style:?}");
     }
 }

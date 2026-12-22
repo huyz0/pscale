@@ -389,6 +389,171 @@ ready I
 > \sync
 error | S ERROR | C 22007 | M invalid input syntax for type interval: "x" | W unnamed portal parameter $4 = '...'
 ready I
+> set timezone = '<+05>-5'
+done SET
+parameter TimeZone=<+05>-5
+ready I
+> select timetz '10:00+02' at local, timetz '10:00' at local, '10:00'::time::timetz, timetz '23:30-08' at local
+columns timezone:1266:12:-1:0 timezone:1266:12:-1:0 timetz:1266:12:-1:0 timezone:1266:12:-1:0
+row 13:00:00+05 | 10:00:00+05 | 10:00:00+05 | 12:30:00+05
+done SELECT 1
+ready I
+> select timezone('<-03:30>+3:30', timetz '10:00+02'), timetz '10:00+02' at time zone 'Asia/Kolkata', timetz '10:00+02' at time zone 'EST'
+columns timezone:1266:12:-1:0 timezone:1266:12:-1:0 timezone:1266:12:-1:0
+row 04:30:00-03:30 | 13:30:00+05:30 | 03:00:00-05
+done SELECT 1
+ready I
+> set timezone = '<-08>+8'
+done SET
+parameter TimeZone=<-08>+8
+ready I
+> select timetz '10:00+02' at local, timetz '10:00' at local, '10:00'::time::timetz, timetz '23:30-08' at local
+columns timezone:1266:12:-1:0 timezone:1266:12:-1:0 timetz:1266:12:-1:0 timezone:1266:12:-1:0
+row 00:00:00-08 | 10:00:00-08 | 10:00:00-08 | 23:30:00-08
+done SELECT 1
+ready I
+> set timezone = 'UTC'
+done SET
+parameter TimeZone=UTC
+ready I
+> select timestamp '2020-01-01' at time zone interval '-596523:14:08', timestamptz '2020-01-01' at time zone interval '-596523:14:08'
+columns timezone:1184:8:-1:0 timezone:1114:8:-1:0
+row 2088-01-19 03:14:08+00 | 2088-01-19 03:14:08
+done SELECT 1
+ready I
+> select timetz '10:00+15' at time zone interval '596523:14:07', timetz '10:00-05' at time zone interval '596523:14:07'
+columns timezone:1266:12:-1:0 timezone:1266:12:-1:0
+row 22:14:07+596523:14:07 | 11:45:51+596523:14:07
+done SELECT 1
+ready I
+> select null::time, null::timetz, null::timestamptz, null::interval
+columns time:1083:8:-1:0 timetz:1266:12:-1:0 timestamptz:1184:8:-1:0 interval:1186:16:-1:0
+row null | null | null | null
+done SELECT 1
+ready I
+> create table n (k int primary key, m time, z timetz, w timestamptz, i interval)
+done CREATE TABLE
+ready I
+> insert into n values (1, null, null, null, null), (2, '10:00', '10:00-08', '2020-01-01', '1 day')
+done INSERT 0 2
+ready I
+> select * from n order by k
+columns k:23:4:-1:0 m:1083:8:-1:0 z:1266:12:-1:0 w:1184:8:-1:0 i:1186:16:-1:0
+row 1 | null | null | null | null
+row 2 | 10:00:00 | 10:00:00-08 | 2020-01-01 00:00:00+00 | 1 day
+done SELECT 2
+ready I
+> select m::text, z::text, w::text, i::text from n order by k
+columns m:25:-1:-1:0 z:25:-1:-1:0 w:25:-1:-1:0 i:25:-1:-1:0
+row null | null | null | null
+row 10:00:00 | 10:00:00-08 | 2020-01-01 00:00:00+00 | 1 day
+done SELECT 2
+ready I
+> drop table n
+done DROP TABLE
+ready I
+> select nullif(date '2020-01-01', timestamptz '2020-01-02'), nullif(date '2020-01-01', timestamp '2020-01-01')
+columns nullif:1082:4:-1:0 nullif:1082:4:-1:0
+row 2020-01-01 | null
+done SELECT 1
+ready I
+> select nullif(timestamp '2020-01-01 10:00', timestamptz '2020-01-01 11:00'), nullif(4::int4, 5::int8), nullif(4::int8, 4::int2), nullif(1.5::float4, 2::float8)
+columns nullif:1114:8:-1:0 nullif:23:4:-1:0 nullif:20:8:-1:0 nullif:700:4:-1:0
+row 2020-01-01 10:00:00 | 4 | null | 1.5
+done SELECT 1
+ready I
+> select date '5000000-01-01' in (timestamp '2020-01-01', timestamp '2020-01-02'), date '5000000-01-01' not in (timestamp '2020-01-01', timestamptz '2020-01-02')
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row f | t
+done SELECT 1
+ready I
+> select date '2020-01-01' in (timestamp '2020-01-01', timestamptz '2020-01-02'), timestamp '2020-01-01' in (date '2020-01-01', date '2020-01-02')
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | t
+done SELECT 1
+ready I
+> set timezone = ' 5'
+done SET
+parameter TimeZone=<+05>-05
+ready I
+> show timezone
+columns TimeZone:25:-1:-1:0
+row <+05>-05
+done SHOW
+ready I
+> set timezone = '5 '
+done SET
+parameter TimeZone=5 
+ready I
+> show timezone
+columns TimeZone:25:-1:-1:0
+row 5 
+done SHOW
+ready I
+> set timezone = '0x10'
+done SET
+parameter TimeZone=<+16>-16
+ready I
+> show timezone
+columns TimeZone:25:-1:-1:0
+row <+16>-16
+done SHOW
+ready I
+> set timezone = '-0X1.8p1'
+done SET
+parameter TimeZone=<-03>+03
+ready I
+> show timezone
+columns TimeZone:25:-1:-1:0
+row <-03>+03
+done SHOW
+ready I
+> set timezone = '0x1p2'
+done SET
+parameter TimeZone=<+04>-04
+ready I
+> show timezone
+columns TimeZone:25:-1:-1:0
+row <+04>-04
+done SHOW
+ready I
+> set timezone = 'inf'
+error | S ERROR | C 22023 | M invalid value for parameter "TimeZone": "inf" | D UTC timezone offset is out of range.
+ready I
+> set timezone = 'nan'
+error | S ERROR | C 22023 | M invalid value for parameter "TimeZone": "nan" | D UTC timezone offset is out of range.
+ready I
+> set timezone = '1e400'
+error | S ERROR | C 22023 | M invalid value for parameter "TimeZone": "1e400" | D UTC timezone offset is out of range.
+ready I
+> set timezone = '0x1p'
+error | S ERROR | C 22023 | M invalid value for parameter "TimeZone": "0x1p"
+ready I
+> set timezone = '.'
+error | S ERROR | C 22023 | M invalid value for parameter "TimeZone": "."
+ready I
+> set timezone = '.5'
+done SET
+parameter TimeZone=<+00:30>-00:30
+ready I
+> show timezone
+columns TimeZone:25:-1:-1:0
+row <+00:30>-00:30
+done SHOW
+ready I
+> set timezone = '1e1'
+done SET
+parameter TimeZone=<+10>-10
+ready I
+> show timezone
+columns TimeZone:25:-1:-1:0
+row <+10>-10
+done SHOW
+ready I
+> set timezone = 'UTC'
+done SET
+parameter TimeZone=UTC
+ready I
 > drop table v, d, kt
 done DROP TABLE
 ready I

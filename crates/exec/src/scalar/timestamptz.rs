@@ -33,29 +33,29 @@ fn checked(t: i64) -> Result<i64> {
 /// Seconds west of UTC in `zone` when its clocks showed `local`,
 /// microseconds since 2000-01-01.
 #[inline]
-pub(super) fn west_of_local(local: i64, zone: Zone) -> i32 {
+pub(super) fn west_of_local(local: i64, zone: &Zone) -> i32 {
     -zone.of_local(unix_seconds(local)).offset
 }
 
 /// What clocks of `zone` show at `t`.
 #[inline]
-fn local_of(t: i64, zone: Zone) -> i64 {
+fn local_of(t: i64, zone: &Zone) -> i64 {
     t + i64::from(zone.offset_at(unix_seconds(t))) * 1_000_000
 }
 
 /// When clocks of `zone` showed `local`.
 #[inline]
-fn utc_of(local: i64, zone: Zone) -> i64 {
+fn utc_of(local: i64, zone: &Zone) -> i64 {
     local + i64::from(west_of_local(local, zone)) * 1_000_000
 }
 
 /// `timestamptz_in`.
-pub fn timestamptz_in(s: &[u8], style: Style, now: Option<i64>) -> Result<i64> {
+pub fn timestamptz_in(s: &[u8], style: &Style, now: Option<i64>) -> Result<i64> {
     if let Some((local, rest)) = datetime::iso_timestamp(s) {
         // `+hh`, `-hh:mm` or no zone: what this function writes.
         let t = match dt_parse::short_offset(rest) {
             Some(east) => local - i64::from(east) * 1_000_000,
-            None if rest.is_empty() => utc_of(local, style.zone),
+            None if rest.is_empty() => utc_of(local, &style.zone),
             None => return decode(s, style, now),
         };
         if valid(t) {
@@ -66,7 +66,7 @@ pub fn timestamptz_in(s: &[u8], style: Style, now: Option<i64>) -> Result<i64> {
 }
 
 /// [`timestamptz_in`] of any form.
-fn decode(s: &[u8], style: Style, now: Option<i64>) -> Result<i64> {
+fn decode(s: &[u8], style: &Style, now: Option<i64>) -> Result<i64> {
     let buflen = dt_parse::MAX_DATE_LEN + dt_parse::MAX_FIELDS;
     let (f, d) = datetime::decode_input(s, buflen, NAME, style, now)?;
     match d.dtype {
@@ -82,11 +82,11 @@ fn decode(s: &[u8], style: Style, now: Option<i64>) -> Result<i64> {
 
 /// `timestamptz_out`: ISO style writes the offset, the others the zone's
 /// abbreviation.
-pub fn format_timestamptz(t: i64, style: Style, out: &mut String) {
+pub fn format_timestamptz(t: i64, style: &Style, out: &mut String) {
     if !is_finite(t) {
         return datetime::format_timestamp(t, style.date, out);
     }
-    let zone = style.zone;
+    let zone = &style.zone;
     if style.date.output == DateOutput::Iso {
         let offset = zone.offset_at(unix_seconds(t));
         let local = t + i64::from(offset) * 1_000_000;
@@ -105,7 +105,7 @@ pub fn format_timestamptz(t: i64, style: Style, out: &mut String) {
 
 /// `timestamp2timestamptz`.
 #[inline]
-pub fn from_timestamp(local: i64, zone: Zone) -> Result<i64> {
+pub fn from_timestamp(local: i64, zone: &Zone) -> Result<i64> {
     if !is_finite(local) {
         return Ok(local);
     }
@@ -115,7 +115,7 @@ pub fn from_timestamp(local: i64, zone: Zone) -> Result<i64> {
 /// `timestamp2timestamptz_opt_overflow`: what `local` compares as; past
 /// the range, a time beside the infinity.
 #[inline]
-pub(crate) fn comparable(local: i64, zone: Zone) -> i64 {
+pub(crate) fn comparable(local: i64, zone: &Zone) -> i64 {
     if !is_finite(local) {
         return local;
     }
@@ -129,7 +129,7 @@ pub(crate) fn comparable(local: i64, zone: Zone) -> i64 {
 
 /// `timestamptz2timestamp`.
 #[inline]
-pub fn to_timestamp(t: i64, zone: Zone) -> Result<i64> {
+pub fn to_timestamp(t: i64, zone: &Zone) -> Result<i64> {
     if !is_finite(t) {
         return Ok(t);
     }
@@ -138,7 +138,7 @@ pub fn to_timestamp(t: i64, zone: Zone) -> Result<i64> {
 
 /// `date2timestamptz`: midnight in `zone`.
 #[inline]
-pub fn from_date(days: i32, zone: Zone) -> Result<i64> {
+pub fn from_date(days: i32, zone: &Zone) -> Result<i64> {
     let local = datetime::date_to_timestamp(days)?;
     if !is_finite(local) {
         return Ok(local);
@@ -153,7 +153,7 @@ pub fn from_date(days: i32, zone: Zone) -> Result<i64> {
 
 /// `timestamptz_date`.
 #[inline]
-pub fn to_date(t: i64, zone: Zone) -> i32 {
+pub fn to_date(t: i64, zone: &Zone) -> i32 {
     match t {
         TS_INFINITY => DATE_INFINITY,
         TS_NEG_INFINITY => DATE_NEG_INFINITY,
@@ -164,7 +164,7 @@ pub fn to_date(t: i64, zone: Zone) -> i32 {
 /// `timestamptz_time` and `timestamptz_timetz`: the time of day and the
 /// seconds west of UTC; `None` of an infinity.
 #[inline]
-pub fn time_of(t: i64, zone: Zone) -> Option<(i64, i32)> {
+pub fn time_of(t: i64, zone: &Zone) -> Option<(i64, i32)> {
     is_finite(t).then(|| {
         let offset = zone.offset_at(unix_seconds(t));
         let local = t + i64::from(offset) * 1_000_000;
@@ -200,7 +200,7 @@ fn add_days(local: i64, days: i32, first: i64) -> Option<i64> {
 /// `timestamp_pl_interval`, and `timestamptz_pl_interval` in `zone`: months
 /// and days are of the zone's calendar, hours are passing time.
 #[inline]
-pub fn add(t: i64, v: Interval, zone: Option<Zone>) -> Result<i64> {
+pub fn add(t: i64, v: Interval, zone: Option<&Zone>) -> Result<i64> {
     if !v.is_finite() {
         let end = if v == Interval::INFINITY {
             TS_INFINITY
@@ -230,7 +230,7 @@ pub fn add(t: i64, v: Interval, zone: Option<Zone>) -> Result<i64> {
 
 /// `t` moved by `f` on the clocks of `zone`.
 #[inline]
-fn moved(t: i64, zone: Option<Zone>, f: impl Fn(i64) -> Option<i64>) -> Result<i64> {
+fn moved(t: i64, zone: Option<&Zone>, f: impl Fn(i64) -> Option<i64>) -> Result<i64> {
     let to = match zone {
         Some(zone) => f(local_of(t, zone)).map(|local| utc_of(local, zone)),
         None => f(t),
@@ -240,7 +240,7 @@ fn moved(t: i64, zone: Option<Zone>, f: impl Fn(i64) -> Option<i64>) -> Result<i
 
 /// `timestamp_mi_interval` and `timestamptz_mi_interval`.
 #[inline]
-pub fn sub(t: i64, v: Interval, zone: Option<Zone>) -> Result<i64> {
+pub fn sub(t: i64, v: Interval, zone: Option<&Zone>) -> Result<i64> {
     add(t, super::interval::neg(v)?, zone)
 }
 
@@ -264,7 +264,7 @@ pub fn between(a: i64, b: i64) -> Result<Interval> {
 }
 
 /// A zone as `AT TIME ZONE` names it.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) enum Named<'a> {
     /// So many seconds east of UTC, by an abbreviation.
     Fixed(i32),
@@ -296,10 +296,10 @@ pub(crate) fn zone_named(name: &[u8]) -> Result<Named<'_>> {
 impl Named<'_> {
     /// Seconds east of UTC at `t`.
     #[inline]
-    pub(crate) fn offset_at(self, t: i64) -> i32 {
+    pub(crate) fn offset_at(&self, t: i64) -> i32 {
         let secs = unix_seconds(t);
         match self {
-            Named::Fixed(east) => east,
+            Named::Fixed(east) => *east,
             Named::Zone(zone) => zone.offset_at(secs),
             Named::Dynamic(zone, name) => match zone.abbreviated(name, secs) {
                 Some(l) => l.offset,
@@ -314,10 +314,10 @@ impl Named<'_> {
 
     /// Seconds east of UTC when clocks showed `local`.
     #[inline]
-    fn offset_of_local(self, local: i64) -> i32 {
+    fn offset_of_local(&self, local: i64) -> i32 {
         let secs = unix_seconds(local);
         match self {
-            Named::Fixed(east) => east,
+            Named::Fixed(east) => *east,
             Named::Zone(zone) => zone.of_local(secs).offset,
             Named::Dynamic(zone, name) => {
                 let offset = zone.of_local(secs).offset;
@@ -330,7 +330,7 @@ impl Named<'_> {
 
 /// `timestamptz_zone`: what clocks there show at `t`.
 #[inline]
-pub(crate) fn at_zone(zone: Named<'_>, t: i64) -> Result<i64> {
+pub(crate) fn at_zone(zone: &Named<'_>, t: i64) -> Result<i64> {
     if !is_finite(t) {
         return Ok(t);
     }
@@ -339,15 +339,16 @@ pub(crate) fn at_zone(zone: Named<'_>, t: i64) -> Result<i64> {
 
 /// `timestamp_zone`: when clocks there showed `local`.
 #[inline]
-pub(crate) fn from_zone(zone: Named<'_>, local: i64) -> Result<i64> {
+pub(crate) fn from_zone(zone: &Named<'_>, local: i64) -> Result<i64> {
     if !is_finite(local) {
         return Ok(local);
     }
     checked(local - i64::from(zone.offset_of_local(local)) * 1_000_000)
 }
 
-/// An interval as an offset from UTC: seconds east.
-pub(crate) fn interval_zone(v: Interval, style: Style) -> Result<i32> {
+/// An interval as an offset from UTC: seconds east, of which Postgres
+/// keeps the low 32 bits once it has the sign it needs.
+pub(crate) fn interval_zone(v: Interval, style: &Style) -> Result<i64> {
     let bad = |what: &str| {
         let mut text = String::new();
         super::interval_out::format_interval(v, style.interval, &mut text);
@@ -362,18 +363,26 @@ pub(crate) fn interval_zone(v: Interval, style: Style) -> Result<i32> {
     if v.months != 0 || v.days != 0 {
         return Err(bad("not include months or days"));
     }
-    Ok((v.micros / 1_000_000) as i32)
+    Ok(v.micros / 1_000_000)
 }
 
-/// `timestamptz_izone` of a finite time, and `timestamp_izone` with the
-/// offset negated.
+/// `dt2local`: a finite time less so many seconds.
 #[inline]
-pub(crate) fn shifted(t: i64, east: i32) -> Result<i64> {
-    checked(t.wrapping_add(i64::from(east) * 1_000_000))
+pub(crate) fn shifted(t: i64, west: i32) -> Result<i64> {
+    checked(t.wrapping_sub(i64::from(west) * 1_000_000))
+}
+
+/// Seconds west of UTC in the session's zone at the start of the
+/// transaction.
+pub(crate) fn west_now(clock: Clock<'_>) -> Result<i32> {
+    clock
+        .local()
+        .map(|(_, west)| west)
+        .map_err(datetime::field_error)
 }
 
 /// The start of the transaction, which `Env` may lack.
-pub(crate) fn transaction_start(clock: Clock) -> Result<i64> {
+pub(crate) fn transaction_start(clock: Clock<'_>) -> Result<i64> {
     clock
         .now
         .ok_or_else(|| datetime::field_error(dt_parse::DtErr::NoClock))

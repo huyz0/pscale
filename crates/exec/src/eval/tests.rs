@@ -409,7 +409,7 @@ fn date_and_timestamp_casts_equal_the_row_evaluator() {
     ] {
         for order in [DateOrder::Mdy, DateOrder::Dmy, DateOrder::Ymd] {
             let env = Env {
-                style: DateStyle { output, order }.into(),
+                style: &DateStyle { output, order }.into(),
                 ..Env::default()
             };
             for to in targets {

@@ -35,7 +35,7 @@ pub use interval_out::{IntervalStyle, format_interval};
 
 /// How values are written as text, and dates read: the settings a
 /// session may change.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Style {
     /// `DateStyle`.
     pub date: datetime::DateStyle,
@@ -63,9 +63,9 @@ impl Style {
     };
 
     /// The session's clock at `now`, microseconds since 2000-01-01 UTC.
-    pub(crate) fn clock(self, now: Option<i64>) -> datetime::Clock {
+    pub(crate) fn clock(&self, now: Option<i64>) -> datetime::Clock<'_> {
         datetime::Clock {
-            zone: self.zone,
+            zone: &self.zone,
             now,
         }
     }
@@ -74,6 +74,13 @@ impl Style {
 impl Default for Style {
     fn default() -> Style {
         Style::DEFAULT
+    }
+}
+
+impl Default for &Style {
+    fn default() -> Self {
+        static DEFAULT: Style = Style::DEFAULT;
+        &DEFAULT
     }
 }
 

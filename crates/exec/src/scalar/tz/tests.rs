@@ -117,6 +117,21 @@ fn a_skipped_time_reads_by_the_old_offset_and_a_repeated_one_by_the_new() {
 /// The index gives the same place as a search does, at every transition of
 /// every zone and beside it.
 #[test]
+fn strings_from_rows_leave_room_for_others() {
+    let kept = Zone::named(b"KEPT5").unwrap();
+    for i in 0..3 * super::MOST_STRINGS {
+        let name = format!("<x{i}>{}", i % 24);
+        let zone = Zone::named(name.as_bytes()).unwrap();
+        assert_eq!(zone.offset_at(0), -3600 * (i as i32 % 24));
+    }
+    let hours = |n: i32| Zone::fixed(n * 3600).unwrap();
+    assert_eq!(hours(-3).name(), "<+03>-03");
+    assert_eq!(kept.offset_at(0), -5 * 3600);
+    assert_eq!(kept, Zone::named(b"kept5").unwrap());
+    assert_ne!(kept, hours(5));
+}
+
+#[test]
 fn a_time_is_found_in_its_step() {
     let posix = [
         "EST5EDT",
@@ -125,7 +140,8 @@ fn a_time_is_found_in_its_step() {
         "A0B-160,J1/160,J365/160",
     ];
     for name in Zone::names().chain(posix) {
-        let state = Zone::named(name.as_bytes()).unwrap().0;
+        let zone = Zone::named(name.as_bytes()).unwrap();
+        let state = zone.state();
         let ends = [i64::MIN, -(1 << 40), 0, 1 << 40, i64::MAX];
         for &at in state.ats.iter().chain(&ends) {
             for t in [at.saturating_sub(1), at, at.saturating_add(1)] {

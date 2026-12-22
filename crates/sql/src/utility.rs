@@ -241,12 +241,12 @@ fn set_value(n: &Node) -> SqlResult<SetValue> {
         && let Some(t) = define::column_type(c.type_name.as_ref(), "")?
         && t.oid == INTERVAL
     {
-        let v = interval_in(text.as_bytes(), t.typmod, Style::default());
+        let v = interval_in(text.as_bytes(), t.typmod, <&Style>::default());
         let v = v.and_then(|v| interval::round(v, t.typmod));
         let mut out = String::from("INTERVAL '");
         to_text(
             &Datum::Interval(v.map_err(from_exec)?),
-            Style::default(),
+            <&Style>::default(),
             &mut out,
         );
         out.push('\'');

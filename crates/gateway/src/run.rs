@@ -101,7 +101,7 @@ impl Statement {
     pub(crate) fn run(&self, query: &Arc<Ready>, rows: Written) -> Result<Run> {
         let settings = Settings {
             params: Arc::clone(&self.params),
-            style: self.style,
+            style: self.style.clone(),
             now: Some(self.now),
             budget: self.budget.clone(),
             interrupt: Some(Arc::clone(&self.stop.interrupt)),
@@ -250,7 +250,7 @@ impl Rows {
         }
         let left = self.batch.rows() - self.at;
         let n = usize::try_from(max).map_or(left, |max| max.min(left));
-        sender.send(&self.batch, (self.at, n), self.style, formats, out);
+        sender.send(&self.batch, (self.at, n), &self.style, formats, out);
         self.at += n;
         self.sent += n as u64;
         Ok(true)
@@ -329,7 +329,6 @@ impl Session {
         let d = self.gucs.get();
         Ok(match text {
             Text::Simple(sql) => {
-                let env = self.env();
                 let key = &mut self.key;
                 key.catalog_version = catalog.version();
                 if key.search_path != d.bind.search_path {
@@ -339,6 +338,7 @@ impl Session {
                 if key.plan != d.plan {
                     key.plan = d.plan.clone();
                 }
+                let (key, env) = (&self.key, self.env());
                 let hit = planning(sql, || {
                     if self.block.catalog.is_private() {
                         PlanCache::new(0).plan(catalog, &d.bind, key, sql, &env)
@@ -396,7 +396,7 @@ impl Session {
             txn: Arc::clone(&seen.txn),
             view: seen.view,
             db: self.db.data.id(),
-            style: self.gucs.get().style,
+            style: self.gucs.get().style.clone(),
             params,
             now: self.block.now(),
             budget: MemoryBudget::new(self.node.settings.query_memory),
@@ -459,7 +459,7 @@ impl Session {
             at: 0,
             tag,
             sent: 0,
-            style: st.style,
+            style: st.style.clone(),
             columns: planned.columns,
             _held: planned.held,
             kept: Some(kept),

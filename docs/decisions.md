@@ -2558,7 +2558,9 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
 - **Time zones:** IANA data compiled in from one pinned release, the one the recorded Postgres uses:
   `zones.bin`, 598 zones in TZif form, read when a session first names one. The lookups are Postgres's
   (`localtime.c`), with a table of 194-day steps in place of its binary search. Zones spelled as POSIX
-  rules are kept for the life of the process, 4,096 at most, so a session cannot grow it without end.
+  rules live as long as a session or a statement holds them; beside those a process keeps the last
+  ones, 256 at most, to share. Rows can name any number of them, so a table that refused a new one
+  once full would let one database's rows deny another its `TimeZone`.
 - **A `timetz` is a 128-bit integer** of its UTC time and zone, which orders as Postgres orders it. An
   `interval` keeps its three parts, since equal intervals print differently, and compares by its span.
 - **A comparison across `date`, `timestamp` and `timestamptz` converts one side** by a function that
