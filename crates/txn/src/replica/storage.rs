@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use pscale_bucket::{Fence, Fold, Frozen, View as Files};
 use pscale_clock::Timestamp;
-use pscale_fold::{Installed, Record, Tenure, Work};
+use pscale_fold::{Installed, Logged, Record, Tenure, Work};
 use pscale_raft::{Index, Term};
 use pscale_sim::LogDisk;
 use pscale_txlog::{Applied, Ciphers, GroupId, Host, Node};
@@ -21,9 +21,13 @@ pub(super) const DB: u64 = 0;
 const EPOCH: u64 = 1;
 
 impl Replica {
-    /// The node's host event: the next entry, of `term`.
-    pub fn entry(&mut self, group: GroupId, term: Term) {
-        if group != self.group || term <= self.log_term {
+    /// The node's host event: the next entry, of `term`, at `index`.
+    pub fn entry(&mut self, group: GroupId, term: Term, index: Index) {
+        if group != self.group {
+            return;
+        }
+        self.engine.log_from(index);
+        if term <= self.log_term {
             return;
         }
         self.log_term = term;
@@ -44,7 +48,12 @@ impl Replica {
     }
 
     pub(super) fn apply_record(&mut self, a: &Applied<'_>) -> Result<(), RecordError> {
-        match Record::decode(a.data).ok_or(RecordError::Malformed)? {
+        let record = Record::decode(a.data).ok_or(RecordError::Malformed)?;
+        if !self.engine.stored() {
+            // What was folded is not in the log any more.
+            return Err(RecordError::NoFiles);
+        }
+        match record {
             Record::Freeze { bucket, base } => self.engine.freeze(bucket, a.index, a.term, base),
             Record::Compact {
                 bucket,
@@ -104,6 +113,11 @@ impl Replica {
     /// The newest freeze of `bucket` an applied install record covers; 0 before the first.
     pub fn folded(&self, bucket: u64) -> Index {
         self.engine.folded(bucket)
+    }
+
+    /// What the log says of `bucket`'s folds, to load its files with.
+    pub fn known(&self, bucket: u64) -> Logged {
+        self.engine.known(bucket)
     }
 
     /// [`crate::Engine::take_gone`], leader or follower.

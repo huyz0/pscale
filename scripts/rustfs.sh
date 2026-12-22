@@ -18,6 +18,10 @@ run_test() {
   cargo test -p pscale-blob --test endpoint real_endpoint -- --nocapture
   cargo test -p pscale-sst --test endpoint -- --nocapture
   cargo test -p pscale-store --test endpoint s3 -- --nocapture
+  PSCALE_NODE_STORE="s3://${PSCALE_S3_BUCKET:-pscale}" AWS_ENDPOINT_URL="$PSCALE_S3_ENDPOINT" \
+    AWS_REGION="${PSCALE_S3_REGION:-us-east-1}" AWS_ACCESS_KEY_ID="${PSCALE_S3_ACCESS_KEY:-}" \
+    AWS_SECRET_ACCESS_KEY="${PSCALE_S3_SECRET_KEY:-}" \
+    cargo test -p pscale-node --test files endpoint -- --nocapture
 }
 
 if [[ -n "${PSCALE_S3_ENDPOINT:-}" ]]; then

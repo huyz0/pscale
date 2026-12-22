@@ -17,7 +17,7 @@ use pscale_sst::zone::NoZones;
 use pscale_store::{FileSettings, Keys, Settings, Store};
 use pscale_txn::Layout;
 
-use crate::common::{Disk, Seeded, Steps};
+use super::common::{Disk, Seeded, Steps};
 
 pub mod testkit {
     use pscale_sst as sst;
@@ -99,6 +99,23 @@ impl Default for Cell {
 }
 
 impl Cell {
+    /// Another node that begins with a copy of this one's disk, in the same object store.
+    pub fn copied(&self) -> Cell {
+        Cell {
+            disk: self.disk.copied(),
+            objects: self.objects.clone(),
+            clock: self.clock.clone(),
+            time: self.time.clone(),
+            keys: self.keys.clone(),
+            seed: self.seed.clone(),
+            fold: self.fold.clone(),
+            layout: self.layout.clone(),
+            cache_bytes: self.cache_bytes,
+            endpoint: self.endpoint.clone(),
+            blob: None,
+        }
+    }
+
     /// What a process of the cell folds with: a cache of its own, cold.
     pub fn shared(&mut self, node: u64) -> Shared<NoZones> {
         let c = ClassLimits {

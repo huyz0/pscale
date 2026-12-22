@@ -23,7 +23,8 @@ documentation, read 2026-12-20:
   `list-type=2`, `prefix`, `start-after`, `max-keys` (at most 1,000)
 
 Every answer carries `ETag` and `x-goog-generation`; generations increase.
-Any bucket name is accepted and starts empty. It is a stand-in for GCS's
+The buckets named on the command line exist and start empty; any other answers 404
+NoSuchBucket. It is a stand-in for GCS's
 documented behaviour, not GCS: `scripts/gcs.sh` runs pscale-blob's conformance
 suite against it, and a run against real GCS replaces it when an account
 exists. Standard library only.
@@ -71,6 +72,12 @@ class Handler(BaseHTTPRequestHandler):
         name = urllib.parse.unquote(parts[1]) if len(parts) > 1 and parts[1] else None
         return bucket, name, urllib.parse.parse_qs(url.query)
 
+    def known(self, bucket, head=False):
+        """Whether there is such a bucket; answers the request if not."""
+        if bucket not in BUCKETS:
+            error(self, 404, "NoSuchBucket", head)
+        return bucket in BUCKETS
+
     def object_headers(self, obj, length):
         body, gen, etag, mtime = obj
         self.send_header("ETag", etag)
@@ -85,11 +92,13 @@ class Handler(BaseHTTPRequestHandler):
         bucket, name, _ = self.target()
         length = int(self.headers.get("Content-Length", "0"))
         body = self.rfile.read(length)
+        if not self.known(bucket):
+            return None
         if name is None:
             return error(self, 400, "InvalidArgument")
         want = self.headers.get("x-goog-if-generation-match")
         with LOCK:
-            objects = BUCKETS.setdefault(bucket, {})
+            objects = BUCKETS[bucket]
             live = objects.get(name)
             if want is not None and not want.isdigit():
                 return error(self, 400, "InvalidArgument")
@@ -106,10 +115,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def read(self, head):
         bucket, name, query = self.target()
+        if not self.known(bucket, head):
+            return None
         if name is None:
             return self.list(bucket, query)
         with LOCK:
-            obj = BUCKETS.get(bucket, {}).get(name)
+            obj = BUCKETS[bucket].get(name)
         if obj is None:
             return error(self, 404, "NoSuchKey", head)
         body = obj[0]
@@ -142,7 +153,7 @@ class Handler(BaseHTTPRequestHandler):
         after = query.get("start-after", [""])[0]
         limit = min(int(query.get("max-keys", ["1000"])[0]), 1000)
         with LOCK:
-            names = sorted(n for n in BUCKETS.get(bucket, {}) if n.startswith(prefix) and n > after)
+            names = sorted(n for n in BUCKETS[bucket] if n.startswith(prefix) and n > after)
             objs = [(n, BUCKETS[bucket][n]) for n in names[:limit]]
         truncated = len(names) > limit
         rows = "".join(
@@ -174,8 +185,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         bucket, name, _ = self.target()
+        if not self.known(bucket):
+            return None
         with LOCK:
-            gone = BUCKETS.get(bucket, {}).pop(name, None)
+            gone = BUCKETS[bucket].pop(name, None)
         if gone is None:
             return error(self, 404, "NoSuchKey")
         self.send_response(204)
@@ -186,7 +199,9 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--port", type=int, default=4443)
+    parser.add_argument("buckets", nargs="+")
     args = parser.parse_args()
+    BUCKETS.update((b, {}) for b in args.buckets)
     ThreadingHTTPServer(("127.0.0.1", args.port), Handler).serve_forever()
 
 

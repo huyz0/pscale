@@ -17,6 +17,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 run_test() {
   cargo test -p pscale-blob --test endpoint gcs -- --nocapture
   cargo test -p pscale-store --test endpoint gcs -- --nocapture
+  PSCALE_NODE_STORE="gs://$PSCALE_GCS_BUCKET" STORAGE_EMULATOR_HOST="${PSCALE_GCS_BASE_URL:-}" \
+    cargo test -p pscale-node --test files endpoint -- --nocapture
 }
 
 if [[ -n "${PSCALE_GCS_BUCKET:-}" ]]; then
@@ -25,7 +27,7 @@ if [[ -n "${PSCALE_GCS_BUCKET:-}" ]]; then
 fi
 
 port="${GCS_EMULATOR_PORT:-14443}"
-python3 scripts/gcs-emulator.py --port "$port" &
+python3 scripts/gcs-emulator.py --port "$port" pscale-blob &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
 for _ in $(seq 1 50); do

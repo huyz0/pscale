@@ -18,12 +18,16 @@ pub enum RecordError {
     Malformed,
     /// A version below a key's newest: the log was applied out of order.
     OutOfOrder(ApplyError),
+    /// The log goes with files, and this replica was opened without: it would answer without
+    /// the rows that are in them.
+    NoFiles,
 }
 
 impl fmt::Display for RecordError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             RecordError::Malformed => f.write_str("malformed commit record"),
+            RecordError::NoFiles => f.write_str("the log goes with files that were not given"),
             RecordError::OutOfOrder(e) => write!(f, "commit record out of order: {e}"),
         }
     }

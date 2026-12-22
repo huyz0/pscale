@@ -12,7 +12,13 @@ pub struct Running {
 
 impl Running {
     pub fn start(data: &Path) -> Running {
+        Self::with(data, &[])
+    }
+
+    /// With these options too.
+    pub fn with(data: &Path, options: &[&str]) -> Running {
         let mut child = Command::new(env!("CARGO_BIN_EXE_pscale"))
+            .args(options)
             .args([
                 "--listen=127.0.0.1:0",
                 "--buffered",

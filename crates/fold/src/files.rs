@@ -11,6 +11,7 @@ use pscale_sst::zone::ZoneExtractor;
 
 use crate::error::FoldError;
 use crate::folder::Folder;
+use crate::ledger::Logged;
 use crate::maintain::{Host, maintain};
 use crate::settings::{Settings, Storage};
 use crate::tenure::{Held, Tenure};
@@ -122,8 +123,8 @@ impl<Z: ZoneExtractor + Clone> Files<Z> {
     }
 
     /// The manifest the leadership `tenure` starts from: one request, whoever asks first. One
-    /// without the freeze `installed`, the newest an applied install record covers, is refused.
-    async fn start(&self, tenure: &Tenure, installed: u64) -> Result<Option<Loaded>, FoldError> {
+    /// that the log does not bear out is refused ([`Logged::check`]).
+    async fn start(&self, tenure: &Tenure, known: &Logged) -> Result<Option<Loaded>, FoldError> {
         let mut first = self.first.lock().await;
         tenure.check()?;
         if let Some((fence, l)) = &*first
@@ -133,9 +134,7 @@ impl<Z: ZoneExtractor + Clone> Files<Z> {
         }
         let got = self.manifests().load(tenure.fence()).await?;
         tenure.check()?;
-        if got.as_ref().map_or(0, |l| l.manifest.freeze_index) < installed {
-            return Err(ManifestError::Regressed.into());
-        }
+        known.check(got.as_ref().map(|l| &*l.manifest))?;
         *first = Some((tenure.fence(), got.clone()));
         Ok(got)
     }
@@ -145,9 +144,9 @@ impl<Z: ZoneExtractor + Clone> Files<Z> {
     pub async fn load(
         &self,
         tenure: &Tenure,
-        installed: u64,
+        known: &Logged,
     ) -> Result<Option<Arc<View>>, FoldError> {
-        let l = self.start(tenure, installed).await?;
+        let l = self.start(tenure, known).await?;
         Ok(l.map(|l| self.hold(self.view(&l))))
     }
 
@@ -160,8 +159,8 @@ impl<Z: ZoneExtractor + Clone> Files<Z> {
         let mut slot = self.folder.lock().await;
         let fence = tenure.fence();
         if slot.as_ref().is_none_or(|f| f.tenure().fence() != fence) {
-            let installed = host.work().folded;
-            let from = self.start(tenure, installed).await?;
+            let known = host.work().known;
+            let from = self.start(tenure, &known).await?;
             let s = &self.shared;
             let mut folder = Folder::new(
                 s.storage.clone(),
@@ -171,7 +170,7 @@ impl<Z: ZoneExtractor + Clone> Files<Z> {
                 s.zones.clone(),
                 self.held.clone(),
             )?;
-            folder.start(from, installed);
+            folder.start(from, known);
             host.show(tenure, folder.view().cloned());
             *slot = Some(folder);
         }

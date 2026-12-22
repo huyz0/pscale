@@ -97,7 +97,7 @@ impl<H: Host> Host for ReplicaHost<'_, H> {
         self.inner.sync();
     }
     fn entry(&mut self, group: GroupId, term: Term, index: Index) {
-        self.replica.entry(group, term);
+        self.replica.entry(group, term, index);
         self.inner.entry(group, term, index);
     }
     fn apply(&mut self, a: Applied<'_>) {

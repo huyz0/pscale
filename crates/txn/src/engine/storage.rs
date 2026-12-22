@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use pscale_bucket::{Frozen, View as Files};
 use pscale_clock::Timestamp;
-use pscale_fold::{Installed, Work};
+use pscale_fold::{Installed, Logged, Work};
 
 use super::{Engine, Now};
 use crate::TxnId;
@@ -15,6 +15,11 @@ impl Engine {
     pub(crate) fn fresh_id(&mut self) -> TxnId {
         self.next_id += 1;
         self.next_id - 1
+    }
+
+    /// An entry at `index` is applied: the first one is where this node's log begins.
+    pub(crate) fn log_from(&mut self, index: u64) {
+        self.data.log_from.get_or_insert(index);
     }
 
     /// The log goes on in `term`, for every bucket.
@@ -70,6 +75,19 @@ impl Engine {
 
     pub(crate) fn folded(&self, bucket: u64) -> u64 {
         self.data.bucket(bucket).map_or(0, |b| b.ledger.folded())
+    }
+
+    /// What the log says of `bucket`'s folds.
+    pub(crate) fn known(&self, bucket: u64) -> Logged {
+        let from = self.data.log_from.unwrap_or(0);
+        self.data
+            .bucket(bucket)
+            .map_or_else(Logged::default, |b| b.ledger.known(from))
+    }
+
+    /// Whether the data has files besides memory.
+    pub(crate) fn stored(&self) -> bool {
+        self.data.stored()
     }
 
     /// The files known are another tenure's: every read below memory asks for them anew.
@@ -142,6 +160,7 @@ impl Engine {
             frozen: b.whole().to_vec(),
             claims: claims.cloned().collect(),
             folded: b.ledger.folded(),
+            known: b.ledger.known(self.data.log_from.unwrap_or(0)),
             oldest,
             now,
         })

@@ -67,6 +67,13 @@ pub fn manifest_key(bucket: u64) -> ObjectKey {
     ObjectKey::new(&format!("{h:02x}/manifest/{bucket}")).expect("a valid key")
 }
 
+/// The object that says a node keeps `bucket` in this store. It is written before anything is
+/// stored, and nothing reads it: that it can be written shows that the store is there.
+pub fn claim_key(bucket: u64) -> ObjectKey {
+    let h = sha256(&bucket.to_be_bytes())[0];
+    ObjectKey::new(&format!("{h:02x}/claim/{bucket}")).expect("a valid key")
+}
+
 /// The object of SST `id` of `bucket`. The id is a hash already: its first byte spreads.
 pub fn sst_key(bucket: u64, id: u128) -> ObjectKey {
     ObjectKey::new(&format!("{:02x}/sst/{bucket}/{id:032x}", id >> 120)).expect("a valid key")

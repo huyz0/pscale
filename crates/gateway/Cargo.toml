@@ -18,7 +18,13 @@ pscale-wire = { path = "../wire" }
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "sync"] }
 
 [dev-dependencies]
+bytes = "1.11"
+pscale-blob = { path = "../blob" }
+pscale-bucket = { path = "../bucket" }
+pscale-cache = { path = "../cache" }
 pscale-crypto = { path = "../crypto", features = ["sim"] }
+pscale-fold = { path = "../fold" }
+pscale-sst = { path = "../sst" }
 pscale-txlog = { path = "../txlog" }
 tokio = { version = "1", default-features = false, features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
 

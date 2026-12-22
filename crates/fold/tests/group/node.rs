@@ -182,6 +182,7 @@ impl Host for Node {
             frozen: s.parts.frozen().to_vec(),
             claims: s.ledger.claims().cloned().collect(),
             folded: s.ledger.folded(),
+            known: s.ledger.known(1),
             oldest: s.snaps.iter().min().map(|&t| ts(t)),
             now: Timestamp::from_parts(self.time.now().as_nanos() / 1000, 0),
         }
