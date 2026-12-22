@@ -152,6 +152,16 @@ tlc PlanCache model/PlanCache.cfg ok PlanCache
 mutant PlanCache PlanCache.cfg NoStalePlan KeyByVersion FALSE
 mutant PlanCache PlanCache.cfg NoStalePlan CheckTables FALSE
 
+# The stored catalog's locks, views and versions (OQ-57): three sessions, two
+# rows, one index, one table name, four commits.
+tlc CatalogDdl model/CatalogDdl.cfg ok CatalogDdl
+for rule in TableLock ViewAfterLock NewestIndexes BackfillNewest; do
+  mutant CatalogDdl CatalogDdl.cfg IndexExact "$rule" FALSE
+done
+mutant CatalogDdl CatalogDdl.cfg SnapshotReads HideLater FALSE
+mutant CatalogDdl CatalogDdl.cfg NameOnce UniqueName FALSE
+mutant CatalogDdl CatalogDdl.cfg CachedIsCommitted VersionIsTs FALSE
+
 # Raft inside one configuration: five terms, two entries, two values, no
 # loss; long enough for an old-term entry to be overwritten.
 tlc MC_TxlogRecovery model/TxlogRaft.cfg ok TxlogRaft
