@@ -132,7 +132,7 @@ impl Rel {
             Rel::Aggregate { groups, aggs, .. } => {
                 groups.iter().for_each(|(_, e)| f(e));
                 aggs.iter()
-                    .flat_map(|(_, a)| a.arg.iter().chain(&a.filter))
+                    .flat_map(|(_, a)| a.arg.iter().chain(&a.second).chain(&a.filter))
                     .for_each(f);
             }
             Rel::Sort { keys, .. } => keys.iter().for_each(|k| f(&k.expr)),
@@ -165,7 +165,7 @@ impl Rel {
             Rel::Aggregate { groups, aggs, .. } => {
                 groups.iter_mut().for_each(|(_, e)| f(e));
                 aggs.iter_mut()
-                    .flat_map(|(_, a)| a.arg.iter_mut().chain(a.filter.iter_mut()))
+                    .flat_map(|(_, a)| a.arg.iter_mut().chain(&mut a.second).chain(&mut a.filter))
                     .for_each(f);
             }
             Rel::Sort { keys, .. } => keys.iter_mut().for_each(|k| f(&mut k.expr)),

@@ -102,6 +102,7 @@ fn every_node_lists_its_expressions_and_inputs() {
                     AggExpr {
                         func: AggFunc::Sum,
                         arg: Some(Expr::col(0)),
+                        second: None,
                         distinct: false,
                         filter: Some(Expr::lit(Datum::Bool(true))),
                     },

@@ -157,6 +157,7 @@ fn model_agg(a: &AggExpr, ty: SqlType, vals: &[Datum]) -> Result<Datum> {
         }
         AggFunc::BoolAnd => Datum::Bool(live.iter().all(|d| **d == Datum::Bool(true))),
         AggFunc::BoolOr => Datum::Bool(live.iter().any(|d| **d == Datum::Bool(true))),
+        other => unreachable!("{other:?} is checked against Postgres alone"),
     })
 }
 

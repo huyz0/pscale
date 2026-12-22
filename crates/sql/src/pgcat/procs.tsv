@@ -138,6 +138,24 @@
 1845	to_ascii	25	25	f	i	t	0	f
 1846	to_ascii	25,23	25	f	i	t	0	f
 1847	to_ascii	25,19	25	f	i	t	0	f
+1892	int2and	21,21	21	f	i	t	0	f
+1893	int2or	21,21	21	f	i	t	0	f
+1894	int2xor	21,21	21	f	i	t	0	f
+1895	int2not	21	21	f	i	t	0	f
+1896	int2shl	21,23	21	f	i	t	0	f
+1897	int2shr	21,23	21	f	i	t	0	f
+1898	int4and	23,23	23	f	i	t	0	f
+1899	int4or	23,23	23	f	i	t	0	f
+1900	int4xor	23,23	23	f	i	t	0	f
+1901	int4not	23	23	f	i	t	0	f
+1902	int4shl	23,23	23	f	i	t	0	f
+1903	int4shr	23,23	23	f	i	t	0	f
+1904	int8and	20,20	20	f	i	t	0	f
+1905	int8or	20,20	20	f	i	t	0	f
+1906	int8xor	20,20	20	f	i	t	0	f
+1907	int8not	20	20	f	i	t	0	f
+1908	int8shl	20,23	20	f	i	t	0	f
+1909	int8shr	20,23	20	f	i	t	0	f
 1936	pg_stat_get_backend_idset		23	f	s	t	0	t
 1946	encode	17,25	25	f	i	t	0	f
 1947	decode	25,25	17	f	i	t	0	f
@@ -211,9 +229,29 @@
 2145	min	25	25	a	i	f	0	f
 2146	min	1700	1700	a	i	f	0	f
 2147	count	2276	20	a	i	f	0	f
+2148	variance	20	1700	a	i	f	0	f
+2149	variance	23	1700	a	i	f	0	f
+2150	variance	21	1700	a	i	f	0	f
+2151	variance	700	701	a	i	f	0	f
+2152	variance	701	701	a	i	f	0	f
+2153	variance	1700	1700	a	i	f	0	f
+2154	stddev	20	1700	a	i	f	0	f
+2155	stddev	23	1700	a	i	f	0	f
+2156	stddev	21	1700	a	i	f	0	f
+2157	stddev	700	701	a	i	f	0	f
+2158	stddev	701	701	a	i	f	0	f
+2159	stddev	1700	1700	a	i	f	0	f
 2167	ceiling	1700	1700	f	i	t	0	f
 2169	power	1700,1700	1700	f	i	t	0	f
 2170	width_bucket	1700,1700,1700,23	23	f	i	t	0	f
+2236	bit_and	21	21	a	i	f	0	f
+2237	bit_or	21	21	a	i	f	0	f
+2238	bit_and	23	23	a	i	f	0	f
+2239	bit_or	23	23	a	i	f	0	f
+2240	bit_and	20	20	a	i	f	0	f
+2241	bit_or	20	20	a	i	f	0	f
+2242	bit_and	1560	1560	a	i	f	0	f
+2243	bit_or	1560	1560	a	i	f	0	f
 2244	max	1042	1042	a	i	f	0	f
 2245	min	1042	1042	a	i	f	0	f
 2282	pg_get_backend_memory_contexts		2249	f	v	t	0	t
@@ -242,9 +280,33 @@
 2556	pg_tablespace_databases	26	26	f	s	t	0	t
 2599	pg_timezone_abbrevs		2249	f	s	t	0	t
 2625	pg_ls_dir	25	25	f	v	t	0	t
+2641	var_samp	20	1700	a	i	f	0	f
+2642	var_samp	23	1700	a	i	f	0	f
+2643	var_samp	21	1700	a	i	f	0	f
+2644	var_samp	700	701	a	i	f	0	f
+2645	var_samp	701	701	a	i	f	0	f
+2646	var_samp	1700	1700	a	i	f	0	f
 2647	transaction_timestamp		1184	f	s	t	0	f
 2648	statement_timestamp		1184	f	s	t	0	f
 2649	clock_timestamp		1184	f	v	t	0	f
+2712	stddev_samp	20	1700	a	i	f	0	f
+2713	stddev_samp	23	1700	a	i	f	0	f
+2714	stddev_samp	21	1700	a	i	f	0	f
+2715	stddev_samp	700	701	a	i	f	0	f
+2716	stddev_samp	701	701	a	i	f	0	f
+2717	stddev_samp	1700	1700	a	i	f	0	f
+2718	var_pop	20	1700	a	i	f	0	f
+2719	var_pop	23	1700	a	i	f	0	f
+2720	var_pop	21	1700	a	i	f	0	f
+2721	var_pop	700	701	a	i	f	0	f
+2722	var_pop	701	701	a	i	f	0	f
+2723	var_pop	1700	1700	a	i	f	0	f
+2724	stddev_pop	20	1700	a	i	f	0	f
+2725	stddev_pop	23	1700	a	i	f	0	f
+2726	stddev_pop	21	1700	a	i	f	0	f
+2727	stddev_pop	700	701	a	i	f	0	f
+2728	stddev_pop	701	701	a	i	f	0	f
+2729	stddev_pop	1700	1700	a	i	f	0	f
 2731	asind	701	701	f	i	t	0	f
 2732	acosd	701	701	f	i	t	0	f
 2733	atand	701	701	f	i	t	0	f
@@ -260,6 +322,18 @@
 2797	max	27	27	a	i	f	0	f
 2798	min	27	27	a	i	f	0	f
 2803	count		20	a	i	f	0	f
+2818	regr_count	701,701	20	a	i	f	0	f
+2819	regr_sxx	701,701	701	a	i	f	0	f
+2820	regr_syy	701,701	701	a	i	f	0	f
+2821	regr_sxy	701,701	701	a	i	f	0	f
+2822	regr_avgx	701,701	701	a	i	f	0	f
+2823	regr_avgy	701,701	701	a	i	f	0	f
+2824	regr_r2	701,701	701	a	i	f	0	f
+2825	regr_slope	701,701	701	a	i	f	0	f
+2826	regr_intercept	701,701	701	a	i	f	0	f
+2827	covar_pop	701,701	701	a	i	f	0	f
+2828	covar_samp	701,701	701	a	i	f	0	f
+2829	corr	701,701	701	a	i	f	0	f
 2856	pg_timezone_names		2249	f	s	t	0	t
 2947	txid_snapshot_xip	2970	20	f	i	t	0	t
 3030	overlay	1560,1560,23,23	1560	f	i	t	0	f
@@ -383,6 +457,10 @@
 6161	string_to_table	25,25,25	25	f	i	f	0	t
 6162	bit_count	1560	20	f	i	t	0	f
 6163	bit_count	17	20	f	i	t	0	f
+6164	bit_xor	21	21	a	i	f	0	f
+6165	bit_xor	23	23	a	i	f	0	f
+6166	bit_xor	20	20	a	i	f	0	f
+6167	bit_xor	1560	1560	a	i	f	0	f
 6183	ts_debug	3734,25	2249	f	s	t	0	t
 6184	ts_debug	25	2249	f	s	t	0	t
 6195	ltrim	17,17	17	f	i	t	0	f
@@ -404,6 +482,7 @@
 6271	pg_ls_logicalmapdir		2249	f	v	t	0	t
 6272	pg_ls_replslotdir	25	2249	f	v	t	0	t
 6274	generate_series	1184,1184,1186,25	1184	f	i	t	0	t
+6291	any_value	2283	2283	a	i	f	0	f
 6318	pg_get_wait_events		2249	f	v	t	0	t
 6321	pg_available_wal_summaries		2249	f	v	t	0	t
 6322	pg_wal_summary_contents	20,3220,3220	2249	f	v	t	0	t

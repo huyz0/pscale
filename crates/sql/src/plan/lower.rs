@@ -284,21 +284,11 @@ impl Lowerer<'_> {
 /// assignment drops; the executor's cast only truncates, so a constant is checked here and any
 /// other value is refused until the executor has an assignment cast.
 pub(crate) fn agg_func(name: &str, star: bool) -> SqlResult<AggFunc> {
-    Ok(match name {
-        "count" if star => AggFunc::CountStar,
-        "count" => AggFunc::Count,
-        "sum" => AggFunc::Sum,
-        "avg" => AggFunc::Avg,
-        "min" => AggFunc::Min,
-        "max" => AggFunc::Max,
-        "bool_and" | "every" => AggFunc::BoolAnd,
-        "bool_or" => AggFunc::BoolOr,
-        _ => {
-            return Err(SqlError::unsupported(&format!(
-                "aggregate {name} in the executor"
-            )));
-        }
-    })
+    if star {
+        return Ok(AggFunc::CountStar);
+    }
+    AggFunc::named(name)
+        .ok_or_else(|| SqlError::unsupported(&format!("aggregate {name} in the executor")))
 }
 
 fn op_row(oid: Oid) -> SqlResult<&'static OpRow> {

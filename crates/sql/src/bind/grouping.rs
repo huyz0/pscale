@@ -280,10 +280,7 @@ fn remap_rel(r: &mut Rel, groups: &[(ColId, Expr)]) {
         } => {
             g.iter_mut().for_each(|(_, e)| remap_outer(e, groups));
             for (_, a) in aggs.iter_mut() {
-                if let Some(x) = a.arg.as_mut() {
-                    remap_outer(x, groups);
-                }
-                if let Some(x) = a.filter.as_mut() {
+                for x in a.arg.iter_mut().chain(&mut a.second).chain(&mut a.filter) {
                     remap_outer(x, groups);
                 }
             }

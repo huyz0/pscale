@@ -11,8 +11,10 @@ mod accum;
 mod distinct;
 #[cfg(test)]
 mod distinct_tests;
+mod pick;
 mod reserve;
 mod single;
+mod spread;
 mod state;
 #[cfg(test)]
 mod state_tests;
@@ -77,6 +79,9 @@ impl HashAggregate {
         for a in &aggs {
             let arg = a.arg.as_ref().map(|e| e.ty(&in_schema)).transpose()?;
             states.push(State::new(a.func, arg)?);
+            if a.distinct && a.second.is_some() {
+                return Err(ExecError::unsupported("DISTINCT over several arguments"));
+            }
             distinct.push(match (a.distinct, arg) {
                 (true, Some(ty)) => Some(Distinct::new(ty)?),
                 (true, None) => return Err(ExecError::unsupported("count(DISTINCT *)")),
@@ -155,15 +160,16 @@ impl HashAggregate {
                     }
                     None => (&self.rows, sel),
                 };
-                let arg = match &a.arg {
-                    None => None,
-                    Some(e) => Some(match eval(e, &b, at, &cx.env)? {
+                let column = |e: &Expr| {
+                    Ok(match eval(e, &b, at, &cx.env)? {
                         Val::Col(c) => c,
                         Val::Const(d, ty) => {
                             Cow::Owned(broadcast(&d, ty, b.len, at, cx.env.budget)?)
                         }
-                    }),
+                    })
                 };
+                let arg = a.arg.as_ref().map(column).transpose()?;
+                let second = a.second.as_ref().map(column).transpose()?;
                 let strings = arg.as_deref().map_or(0, |c| match &c.values {
                     Values::Bytes { data, .. } => data.len(),
                     _ => 0,
@@ -185,7 +191,7 @@ impl HashAggregate {
                 };
                 s.reserve(groups, strings, rows.len(), &mut |n| reservation.grow(n))?;
                 s.resize(groups);
-                s.update(arg.as_deref(), rows, &self.gid)?;
+                s.update(arg.as_deref(), second.as_deref(), rows, &self.gid)?;
             }
             let held = self.table.bytes()
                 + self.keys.iter().map(Column::heap_bytes).sum::<usize>()

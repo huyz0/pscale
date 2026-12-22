@@ -5,9 +5,13 @@ use std::cmp::Ordering;
 
 use pscale_exec::ExecError;
 use pscale_exec::expr::{AggExpr, AggFunc, BinaryOp, Expr};
-use pscale_exec::plan::PhysicalPlan as P;
+use pscale_exec::memory::MemoryBudget;
+use pscale_exec::ops::run_query;
+use pscale_exec::plan::{PhysicalPlan as P, Query};
+use pscale_exec::scalar::eval::Env;
 use pscale_exec::scalar::{numeric, ops};
-use pscale_exec::types::{Datum, SqlType, TypeKind};
+use pscale_exec::testgen::source::MemSource;
+use pscale_exec::types::{Datum, Field, SqlType, TypeKind};
 
 use super::{Eval, Result, fail, same, truthy};
 
@@ -38,14 +42,22 @@ impl Eval<'_, '_> {
         for (key, members) in groups {
             let mut row = key;
             for (a, _) in aggs {
-                row.push(self.agg(a, a.ty(&schema)?, &members)?);
+                row.push(self.agg(a, &schema, &members)?);
             }
             out.push(row);
         }
         Ok(out)
     }
 
-    fn agg(&self, a: &AggExpr, ty: SqlType, rows: &[Vec<Datum>]) -> Result<Datum> {
+    fn agg(&self, a: &AggExpr, input: &[Field], rows: &[Vec<Datum>]) -> Result<Datum> {
+        let ty = a.ty(input)?;
+        use AggFunc as F;
+        if !matches!(
+            a.func,
+            F::Count | F::CountStar | F::Sum | F::Avg | F::Min | F::Max | F::BoolAnd | F::BoolOr
+        ) {
+            return self.executed(a, input, rows);
+        }
         let mut vals: Vec<Datum> = Vec::new();
         let mut count_star = 0_i64;
         for r in rows {
@@ -138,11 +150,47 @@ impl Eval<'_, '_> {
                 }
             }
             AggFunc::CountStar | AggFunc::Count => unreachable!("returned above"),
-            _ => {
-                return Err(
-                    ExecError::unsupported("this aggregate in the reference evaluator").into(),
-                );
-            }
+            _ => unreachable!("run by the executor"),
         })
+    }
+
+    /// The executor's own aggregate over the group's arguments: what the plan gives it is
+    /// checked here, and its arithmetic against Postgres's recorded results.
+    fn executed(&self, a: &AggExpr, input: &[Field], rows: &[Vec<Datum>]) -> Result<Datum> {
+        let args: Vec<&Expr> = a.arg.iter().chain(&a.second).collect();
+        let fields = args.iter().map(|e| Ok(Field::new("x", e.ty(input)?, true)));
+        let schema = fields.collect::<Result<Vec<Field>>>()?;
+        let mut values = Vec::new();
+        for r in rows {
+            if self.keep(a.filter.as_ref(), r)? {
+                let row = args.iter().zip(&schema).map(|(e, f)| {
+                    let v = self.eval(e, r)?;
+                    Ok(if v.is_null() {
+                        Expr::null(f.ty)
+                    } else {
+                        Expr::lit(v)
+                    })
+                });
+                values.push(row.collect::<Result<Vec<Expr>>>()?);
+            }
+        }
+        let mut over = AggExpr::new(a.func, Some(Expr::col(0)));
+        over.second = a.second.as_ref().map(|_| Expr::col(1));
+        over.distinct = a.distinct;
+        let plan = P::HashAggregate {
+            input: Box::new(P::Values {
+                schema,
+                rows: values,
+            }),
+            group_by: vec![],
+            aggs: vec![(over, "a".into())],
+        };
+        let q = Query {
+            init: vec![],
+            root: plan,
+        };
+        let budget = MemoryBudget::new(1 << 24);
+        let mut rows = run_query(&q, &budget, Env::default(), &MemSource::new())?;
+        Ok(rows.remove(0).remove(0))
     }
 }

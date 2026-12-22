@@ -1,6 +1,7 @@
 //! Grouped and plain aggregates against Postgres 17: random tables,
 //! random `GROUP BY` columns and aggregates (`count`, `sum`, `avg`, `min`,
-//! `max`, `bool_and`, `bool_or`, with `FILTER`), run by Postgres and by
+//! `max`, `bool_and`, `bool_or`, the statistics, `bit_and` and its like,
+//! `any_value`, with `FILTER`), run by Postgres and by
 //! the executor's `HashAggregate`. Rows are compared as sorted text (hash
 //! output order is unspecified), errors by SQLSTATE. Postgres's answers
 //! for seeds 0..`RECORDED` are in `fixtures/agg.tsv`, so the check runs
@@ -20,7 +21,7 @@ use pscale_exec::plan::{PhysicalPlan, TableRef};
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::scalar::ops;
 use pscale_exec::testgen::source::MemSource;
-use pscale_exec::testgen::{Rng, random_aggs, random_batch, sql};
+use pscale_exec::testgen::{Rng, random_aggs, random_batch, random_spreads, sql};
 use pscale_exec::types::{Datum, Field, TypeKind};
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/agg.tsv");
@@ -50,6 +51,7 @@ fn table(seed: u64) -> Table {
                 .collect();
             let mut keys: Vec<Expr> = keys;
             let mut aggs = random_aggs(&mut rng, &schema);
+            aggs.extend(random_spreads(&mut rng, &schema));
             if aggs.iter().any(|a| a.distinct) {
                 // Postgres sorts a group's input for `DISTINCT`, so equal
                 // float and numeric values arrive in another order: which
@@ -66,6 +68,8 @@ fn table(seed: u64) -> Table {
                 };
                 keys.retain(|k: &Expr| exact(k));
                 aggs.retain(|a: &AggExpr| a.arg.as_ref().is_none_or(exact));
+                // Nor is the sorted input's first value the table's.
+                aggs.retain(|a: &AggExpr| a.func != AggFunc::AnyValue);
                 if aggs.is_empty() {
                     aggs.push(AggExpr::new(AggFunc::CountStar, None));
                 }
@@ -274,6 +278,7 @@ fn aggregates_match_recorded_postgres() {
         diffs.len(),
         diffs.join("\n")
     );
+    assert_eq!(explained, 0, "each of these results fits 38 digits");
 }
 
 #[test]

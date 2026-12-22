@@ -9,7 +9,7 @@ mod fold;
 mod typing;
 
 pub use crate::func::Func;
-pub use agg::{AggExpr, AggFunc};
+pub use agg::{AggExpr, AggFunc, Regr};
 pub use fold::Folding;
 pub use typing::can_cast;
 

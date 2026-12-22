@@ -145,22 +145,17 @@ pub fn table(name: &str, schema: &[Field], rows: &[Vec<Datum>]) -> String {
 
 /// An aggregate as SQL: `sum("i") FILTER (WHERE "b")`.
 pub fn agg(a: &crate::expr::AggExpr, schema: &[Field]) -> String {
-    use crate::expr::AggFunc;
-    let name = match a.func {
-        AggFunc::CountStar | AggFunc::Count => "count",
-        AggFunc::Sum => "sum",
-        AggFunc::Avg => "avg",
-        AggFunc::Min => "min",
-        AggFunc::Max => "max",
-        AggFunc::BoolAnd => "bool_and",
-        AggFunc::BoolOr => "bool_or",
-    };
+    let name = a.func.name();
     let arg = match &a.arg {
         None => "*".to_string(),
         Some(e) => format!(
-            "{}{}",
+            "{}{}{}",
             if a.distinct { "DISTINCT " } else { "" },
-            expr(e, schema, &[])
+            expr(e, schema, &[]),
+            a.second
+                .iter()
+                .map(|e| format!(", {}", expr(e, schema, &[])))
+                .collect::<String>()
         ),
     };
     match &a.filter {

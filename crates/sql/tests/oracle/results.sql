@@ -1422,3 +1422,73 @@ select translate(c, 'zyxwvutsrqponmlkjihgfedcbazyxwvutsrqponm', 'ZYXWVUTSRQPONML
 select translate('été noël zz', 'zyxwvutsrqponmlkjihgfedcbaéë', 'ZYXWVUTSRQPONMLKJIHGFEDCBAE'), btrim('ééabcë', 'zyxwvutsrqponmlkjihgfedcéë')
 --# rows
 select format('%I %L %s', 'select', 'it''s', 1.5), format('%I|%L|%10I', a, d, c) from t where a < 3 order by a
+--# rows
+select var_pop(a), var_samp(a), variance(a), stddev_pop(a), stddev_samp(a), stddev(a) from t
+--# rows
+select variance(a::int2), stddev(a::int8), stddev_samp(d), var_pop(a::float4), stddev(a::float8 / 3) from t
+--# rows
+select f, count(*), variance(b), stddev_pop(b) filter (where a > 2) from t group by f order by f
+--# rows
+select variance(a), stddev(a), var_pop(a), corr(a, a), regr_count(a, a) from t where a > 100
+--# rows
+select variance(9223372036854775807), stddev_pop(-9223372036854775808), variance('NaN'::numeric), var_pop('Infinity'::numeric), var_pop('inf'::float8)
+--# rows
+select regr_count(b, a), regr_avgx(b, a), regr_avgy(b, a), regr_sxx(b, a), regr_syy(b, a), regr_sxy(b, a) from t
+--# rows
+select regr_slope(b, a), regr_intercept(b, a), regr_r2(b, a), corr(b, a), covar_pop(b, a), covar_samp(b, a) from t
+--# rows
+select regr_r2(1, a), regr_slope(a, 1), corr(1, a), regr_intercept(2 * a + 1, a), covar_samp(a, a) filter (where a = 1) from t
+--# rows
+select regr_sxy('2', a), regr_avgx(a, '3') from t
+--# rows
+select bit_and(a), bit_or(a), bit_xor(a), bit_and((b % 100)::int2), bit_or(b::int8), bit_xor(distinct b) from t
+--# rows
+select bit_and(a) from t where a > 100
+--# rows
+select any_value(c), any_value(d), any_value(f), any_value('x') from t where a = 1
+--# rows
+select stddev(distinct b), variance(distinct f::int) from t having stddev(b) > 0
+--# rows
+select 1 from t having regr_count(b, a) > regr_count(a, b)
+--# rows
+select var_pop(a::numeric / 7) from t
+--# rows
+select var_pop(round(a::numeric / 7, 9)), stddev(round(a::numeric / 7, 9)) from t
+--# rows
+select var_pop((case when a = 1 then '1e200'::float8 else '-1e200'::float8 end)) from t
+--# rows
+select regr_sxx((case when a = 1 then '1e200'::float8 else '-1e200'::float8 end), 1) from t
+--# rows
+select regr_sxx(1, (case when a = 1 then '1e200'::float8 else '-1e200'::float8 end)) from t
+--# rows
+select regr_syy((case when a = 1 then '1e200'::float8 else '-1e200'::float8 end), 1) from t
+--# rows
+select regr_syy(1, (case when a = 1 then '1e200'::float8 else '-1e200'::float8 end)) from t
+--# rows
+select corr((case when a = 1 then '1e200'::float8 else '-1e200'::float8 end), 1) from t
+--# rows
+select corr(1, (case when a = 1 then '1e200'::float8 else '-1e200'::float8 end)) from t
+--# rows
+select regr_count((case when a = 1 then '1e200'::float8 else '-1e200'::float8 end), (case when a = 1 then '1e200'::float8 else '-1e200'::float8 end)) from t
+--# rows
+select regr_avgx(1, '1.7e308'::float8) from t
+--# rows
+select regr_sxy(case when a = 1 then '1e160'::float8 else '-1e160'::float8 end, case when a = 1 then '1e150'::float8 else '-1e150'::float8 end) from t
+--# rows
+select regr_sxx((case when a = 1 then 'inf'::float8 else a::float8 end), a), regr_sxx(a, (case when a = 1 then 'inf'::float8 else a::float8 end)), regr_syy((case when a = 1 then 'inf'::float8 else a::float8 end), a), regr_syy(a, (case when a = 1 then 'inf'::float8 else a::float8 end)), regr_sxy((case when a = 1 then 'inf'::float8 else a::float8 end), a), regr_sxy(a, (case when a = 1 then 'inf'::float8 else a::float8 end)), corr((case when a = 1 then 'inf'::float8 else a::float8 end), a), corr(a, (case when a = 1 then 'inf'::float8 else a::float8 end)), regr_avgx((case when a = 1 then 'inf'::float8 else a::float8 end), a), regr_avgx(a, (case when a = 1 then 'inf'::float8 else a::float8 end)), regr_avgy((case when a = 1 then 'inf'::float8 else a::float8 end), a), regr_avgy(a, (case when a = 1 then 'inf'::float8 else a::float8 end)), regr_slope((case when a = 1 then 'inf'::float8 else a::float8 end), a), regr_slope(a, (case when a = 1 then 'inf'::float8 else a::float8 end)), regr_r2((case when a = 1 then 'inf'::float8 else a::float8 end), a), regr_r2(a, (case when a = 1 then 'inf'::float8 else a::float8 end)), stddev((case when a = 1 then 'inf'::float8 else a::float8 end)) from t
+--# rows
+select regr_sxx((case when a = 1 then '1'::float8 else '-inf'::float8 end), a), regr_sxx(a, (case when a = 1 then '1'::float8 else '-inf'::float8 end)), regr_syy((case when a = 1 then '1'::float8 else '-inf'::float8 end), a), regr_syy(a, (case when a = 1 then '1'::float8 else '-inf'::float8 end)), regr_sxy((case when a = 1 then '1'::float8 else '-inf'::float8 end), a), regr_sxy(a, (case when a = 1 then '1'::float8 else '-inf'::float8 end)), corr((case when a = 1 then '1'::float8 else '-inf'::float8 end), a), corr(a, (case when a = 1 then '1'::float8 else '-inf'::float8 end)), regr_avgx((case when a = 1 then '1'::float8 else '-inf'::float8 end), a), regr_avgx(a, (case when a = 1 then '1'::float8 else '-inf'::float8 end)), regr_avgy((case when a = 1 then '1'::float8 else '-inf'::float8 end), a), regr_avgy(a, (case when a = 1 then '1'::float8 else '-inf'::float8 end)), regr_slope((case when a = 1 then '1'::float8 else '-inf'::float8 end), a), regr_slope(a, (case when a = 1 then '1'::float8 else '-inf'::float8 end)), regr_r2((case when a = 1 then '1'::float8 else '-inf'::float8 end), a), regr_r2(a, (case when a = 1 then '1'::float8 else '-inf'::float8 end)), stddev((case when a = 1 then '1'::float8 else '-inf'::float8 end)) from t
+--# rows
+select regr_sxx((case when a = 1 then 'NaN'::float8 else a::float8 end), a), regr_sxx(a, (case when a = 1 then 'NaN'::float8 else a::float8 end)), regr_syy((case when a = 1 then 'NaN'::float8 else a::float8 end), a), regr_syy(a, (case when a = 1 then 'NaN'::float8 else a::float8 end)), regr_sxy((case when a = 1 then 'NaN'::float8 else a::float8 end), a), regr_sxy(a, (case when a = 1 then 'NaN'::float8 else a::float8 end)), corr((case when a = 1 then 'NaN'::float8 else a::float8 end), a), corr(a, (case when a = 1 then 'NaN'::float8 else a::float8 end)), regr_avgx((case when a = 1 then 'NaN'::float8 else a::float8 end), a), regr_avgx(a, (case when a = 1 then 'NaN'::float8 else a::float8 end)), regr_avgy((case when a = 1 then 'NaN'::float8 else a::float8 end), a), regr_avgy(a, (case when a = 1 then 'NaN'::float8 else a::float8 end)), regr_slope((case when a = 1 then 'NaN'::float8 else a::float8 end), a), regr_slope(a, (case when a = 1 then 'NaN'::float8 else a::float8 end)), regr_r2((case when a = 1 then 'NaN'::float8 else a::float8 end), a), regr_r2(a, (case when a = 1 then 'NaN'::float8 else a::float8 end)), stddev((case when a = 1 then 'NaN'::float8 else a::float8 end)) from t
+--# rows
+select stddev(12345678901234567890.5::numeric * a), var_samp(1234567890123456789::numeric - a), var_pop(a * 0.00001) from t
+--# rows
+select var_pop(9999999999999999999999999999999999999::numeric * a) from t
+--# rows
+select stddev((case when a = 1 then 1000000000000000000 else 1.5 end)::numeric), variance((case when a = 1 then 5 else 0.000000001 end)::numeric) from t
+--# rows
+select f, variance(a * 1.10), any_value(1) from t group by f order by f
+--# rows
+select a & 6, a | 8, a # 3, ~a, a << 2, a >> 1, (a::int2 << 14), (-a)::int2 >> 1, a::int8 << 60, -a >> 33, a::int8 >> 65 from t order by a
+--# rows
+select b & a, count(*) from t where (b | 1) # 1 = b and ~b is not null group by b & a order by 1
