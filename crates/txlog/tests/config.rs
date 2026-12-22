@@ -196,3 +196,12 @@ fn a_membership_change_costs_one_get_and_two_puts_and_commits_cost_none() {
     assert_eq!(after.count(Op::Get) - before.count(Op::Get), 2);
     assert_eq!(after.count(Op::Put) - before.count(Op::Put), 2);
 }
+
+#[test]
+fn whoever_comes_second_to_make_a_record_gets_the_firsts() {
+    let (time, _mem, mut c, _) = store(5);
+    let (made, version) = block_on(&time, c.make(G, record(1))).unwrap().unwrap();
+    assert_eq!(made, record(1));
+    let second = block_on(&time, c.make(G, record(2))).unwrap().unwrap();
+    assert_eq!(second, (record(1), version));
+}

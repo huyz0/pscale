@@ -261,9 +261,6 @@ pub enum Body {
     Ask {
         /// The epoch of the record the recovery starts from.
         epoch: Epoch,
-        /// The asker has promised an epoch that its group never entered, so it can take part
-        /// again only through a recovery: one that hears a leader agrees too.
-        fenced: bool,
     },
     /// Recovery: the answer to an ask, sent only by a voter that would.
     Willing {

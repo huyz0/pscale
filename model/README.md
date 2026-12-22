@@ -46,8 +46,9 @@ that reason.
   back from three voters to six by joint consensus) and rule 6 (the lease wait before a new
   leader serves reads). The model stops at the three-voter configuration that recovery installs.
 - **RecoveryClaims:** four survivors of six, two recoveries; `RecoveryClaimsThree.cfg` has three survivors and
-  three recoveries: rules are broken in it, and `--deep` runs it whole. The old configuration is left out, since enough promises fence it (TxlogRecovery), and
-  elections after an install are.
+  three recoveries: rules are broken in it, and `--deep` runs it whole. The old configuration is left out, since enough promises fence it (TxlogRecovery), and so are
+  elections after an install, the question who is willing, and purged logs: `NeverBlocked` says that every voter would promise, not that enough
+  answer.
 - **BucketHandover:** each group is one totally ordered log, which TxlogRecovery justifies;
   three commits, clocks up to 3, Y's clock may lag X's.
 - **Compaction:** two keys, timestamps 1 to 3 (unique per commit), at most three SSTs, two

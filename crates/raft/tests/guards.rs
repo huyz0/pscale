@@ -107,6 +107,43 @@ fn reports_from_outside_the_quorum_or_for_another_epoch_are_not_counted() {
 }
 
 #[test]
+fn a_claim_waits_for_enough_voters_willing_in_the_records_epoch() {
+    let record = ConfigRecord {
+        epoch: 4,
+        claimed: 6,
+        ..record()
+    };
+    let mut r = Recoverer::new(100, record, 0, 3);
+    assert_eq!((r.epoch(), r.phase()), (7, RecoveryPhase::Asking));
+    let willing = |from, epoch| msg(from, 100, Body::Willing { epoch });
+    // No voters, and another epoch.
+    for s in 7..=9 {
+        r.step(willing(s, 4));
+    }
+    for s in 1..=3 {
+        r.step(willing(s, 5));
+    }
+    r.step(willing(1, 4));
+    r.step(willing(1, 4));
+    r.step(willing(2, 4));
+    r.tick();
+    assert_eq!(r.phase(), RecoveryPhase::Asking);
+    assert!(r.take_cas().is_none());
+    r.take_messages();
+    // It asks those again that have not answered.
+    r.tick();
+    r.tick();
+    let again: Vec<u64> = r.take_messages().iter().map(|m| m.to).collect();
+    assert_eq!(again, [3, 4, 5, 6]);
+    r.step(willing(3, 4));
+    assert_eq!(r.phase(), RecoveryPhase::Claiming);
+    let claim = r.take_cas().unwrap();
+    assert_eq!((claim.epoch, claim.claimed, claim.voters.len()), (4, 7, 6));
+    r.cas_done(true);
+    assert_eq!(r.phase(), RecoveryPhase::Promising);
+}
+
+#[test]
 fn only_adoptions_of_the_chosen_log_in_this_epoch_count() {
     let mut r = common::claimed(100, record(), 0, 3);
     for s in 1..=3 {

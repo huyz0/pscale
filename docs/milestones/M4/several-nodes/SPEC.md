@@ -66,6 +66,7 @@ group each, a client connected to any node. Decision OQ-69 has the choices and t
 - AC-43: with an object store, a member that is down holds at most `txlog.retained_bytes` (1 GiB) of the
   group's log on the others, in memory and on disk. Beyond that the log goes on without it, no write is
   refused for it, and once it is back it is brought up from the files and the log after them.
+  So is a voter that a recovery which came to nothing left refusing its group (OQ-50).
 
 ## Test plan
 

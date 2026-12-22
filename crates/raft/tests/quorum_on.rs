@@ -1,7 +1,6 @@
 //! AC-7 and AC-8 with the production default, check-quorum on: a survivor that still hears
 //! its leader is not willing, and recovery completes once the lease has run out on its
-//! side; a recoverer that gives up, or dies with survivors bound to it, leaves them to a second; and a
-//! voter that a recovery left fenced gets back in.
+//! side; a recoverer that gives up, or dies with survivors bound to it, leaves them to a second.
 
 mod common;
 
@@ -183,38 +182,4 @@ fn survivors_that_dead_recoverers_left_bound_promise_the_next() {
     assert_eq!(c.recoverers[&102].phase(), RecoveryPhase::Done);
     assert_eq!((c.record.epoch, c.record.voters.len()), (3, 3));
     assert_acked_survive(&c, &lost);
-}
-
-/// A recovery that ended after one promise leaves that voter fenced beside a working leader. It
-/// asks for one itself, and the others agree though they hear their leader.
-#[test]
-fn a_fenced_voter_of_a_working_group_gets_back_in() {
-    let mut c = Cluster::with_cfg(3, 36, Faults::none(), common::default_cfg);
-    let l = c.elect();
-    c.raft_mut(l).propose(Bytes::from_static(b"v")).unwrap();
-    c.quiesce();
-    let f = (1..=3).find(|&n| n != l).unwrap();
-    // Claimed, and only `f` was asked.
-    let r = common::claimed(100, c.record.clone(), 0, 1);
-    c.add_recoverer(100, r);
-    c.recoverers.remove(&100);
-    c.record.claimed = 1;
-    c.net.retain(|m| m.to == f);
-    c.quiesce();
-    c.tick_all(50);
-    c.quiesce();
-    assert!(c.raft(f).fenced());
-    assert_eq!(c.leader(), Some(l), "the group goes on without it");
-    // One that does not say so gets nowhere.
-    c.recover(100);
-    run_until_done(&mut c, 100, 50);
-    assert_ne!(c.recoverers[&100].phase(), RecoveryPhase::Done);
-    c.recoverers.remove(&100);
-    let r = Recoverer::new(100, c.record.clone(), 5, 10).fenced();
-    c.add_recoverer(100, r);
-    run_until_done(&mut c, 100, 100);
-    assert_eq!(c.recoverers[&100].phase(), RecoveryPhase::Done);
-    assert!((1..=3).all(|n| !c.raft(n).fenced()));
-    assert_eq!((c.record.epoch, c.record.voters.len()), (2, 3));
-    assert_acked_survive(&c, &[]);
 }

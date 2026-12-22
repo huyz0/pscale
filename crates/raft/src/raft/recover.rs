@@ -8,12 +8,8 @@ impl Raft {
     pub(super) fn step_recovery(&mut self, m: Message) {
         let binding = self.rules().promise_binding;
         match m.body {
-            Body::Ask { epoch, fenced } => {
-                // A group with a working leader needs no recovery: a node cut off from it alone
-                // must not unseat it. But a fenced voter gets back in no other way.
-                let led =
-                    self.cfg.check_quorum && (self.role == Role::Leader || self.hears_leader());
-                if epoch >= self.epoch && (fenced || !led) {
+            Body::Ask { epoch } => {
+                if epoch >= self.epoch && !self.led() {
                     self.send(m.from, Body::Willing { epoch });
                 }
             }
@@ -22,8 +18,9 @@ impl Raft {
                 if epoch <= self.epoch || epoch < self.promised {
                     return;
                 }
-                // Also by one that hears a leader again by now: enough voters were willing when
-                // the epoch was claimed, and a promise here and there would leave those fenced.
+                if self.led() {
+                    return;
+                }
                 if epoch == self.promised {
                     match self.promised_to {
                         // The same recoverer again (a resend or a duplicate): the binding and
@@ -65,7 +62,9 @@ impl Raft {
                         self.adopt(epoch, recoverer, last_index);
                         continue;
                     }
-                    let prev = held.min(last_index);
+                    // What was purged here every voter of then holds, as far as this one knew: if the
+                    // target does not, it says so.
+                    let prev = held.max(self.log.first() - 1).min(last_index);
                     let Some(prev_term) = self.log.term(prev) else {
                         continue;
                     };
@@ -137,6 +136,14 @@ impl Raft {
             }
             _ => {}
         }
+    }
+
+    /// Whether the group works as far as this voter knows. Then it needs no recovery: a node cut
+    /// off from the leader alone must not unseat it. Staying silent is a lost message to the model:
+    /// the promises a recovery gets still meet every commit quorum, and a leader without a quorum
+    /// steps down within an election timeout.
+    fn led(&self) -> bool {
+        self.cfg.check_quorum && (self.role == Role::Leader || self.hears_leader())
     }
 
     /// A recoverer of the epoch this voter promised, but not the one it is bound to, is told

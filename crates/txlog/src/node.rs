@@ -10,8 +10,8 @@ use bytes::Bytes;
 use pscale_blob::Version;
 use pscale_logstore::{GroupLog, LogStore, OpenError};
 use pscale_raft::{
-    Config, ConfigRecord, EntryKind, Epoch, Index, Membership, Message, NodeId, ProposeError, Raft,
-    Ready, Recoverer, RecoveryPhase, Role, Term,
+    Config, EntryKind, Index, Membership, Message, NodeId, ProposeError, Raft, Ready, Recoverer,
+    RecoveryPhase, Role, Term,
 };
 use pscale_sim::{Entropy, LogDisk};
 
@@ -22,6 +22,9 @@ use crate::host::{
 use crate::seal::{Ciphers, Sealer};
 
 mod persist;
+mod record;
+
+use record::Record;
 
 /// Records waiting for their window to close.
 #[derive(Debug, Default)]
@@ -45,9 +48,7 @@ impl Window {
 struct Group {
     raft: Raft,
     window: Window,
-    version: Option<Version>,
-    /// The highest epoch claimed in the record at `version`.
-    claimed: Epoch,
+    record: Record,
     leaderless: u64,
     recoverer: Option<Recoverer>,
     stopped: bool,
@@ -146,8 +147,7 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
             Group {
                 raft,
                 window: Window::default(),
-                version: None,
-                claimed: 0,
+                record: Record::default(),
                 leaderless: 0,
                 recoverer: None,
                 stopped: false,
@@ -174,7 +174,11 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
         let raft = Raft::new(self.cfg(group), membership, epoch, self.rng.fork())
             .expect("a valid membership");
         self.insert(group, raft);
-        self.groups.get_mut(&group).expect("inserted").version = version;
+        self.groups
+            .get_mut(&group)
+            .expect("inserted")
+            .record
+            .version = version;
     }
 
     /// This node.
@@ -373,17 +377,7 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
                 continue;
             }
             g.raft.tick();
-            if let Some(r) = g.recoverer.as_mut() {
-                r.tick();
-            }
-            let voter = g.raft.membership().is_voter(me);
-            if g.raft.without_leader() && voter {
-                g.leaderless += 1;
-            } else {
-                g.leaderless = 0;
-            }
-            if g.leaderless >= after && g.recoverer.is_none() {
-                g.leaderless = 0;
+            if g.keep_record(me, after) {
                 host.config(ConfigRequest::Read { group });
             }
         }
@@ -405,68 +399,6 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
                 }
             } else {
                 g.raft.step(msg);
-            }
-        }
-        self.pump(host);
-    }
-
-    /// The config store's answer to a read: `record` at `version`. Starts a recovery of it,
-    /// unless this node is not among the voters it names: a node left out by an earlier
-    /// recovery keeps its old configuration and must not keep fencing the new one.
-    pub fn config_read(
-        &mut self,
-        host: &mut impl Host,
-        group: GroupId,
-        record: ConfigRecord,
-        version: Version,
-    ) {
-        let me = self.id;
-        let (gather, retry) = (self.settings.gather_ticks, self.settings.retry_ticks);
-        let make = self.settings.recoverer;
-        if let Some(g) = self.groups.get_mut(&group) {
-            // A running recovery goes by the record it began with: its CAS must fail if a rival has
-            // replaced that one since.
-            if g.recoverer.is_none() {
-                g.version = Some(version);
-                g.claimed = record.claimed;
-            }
-            if let Some((voters, learners)) = g.change.take()
-                && let Err(why) = g.raft.change_membership(voters, learners)
-            {
-                host.change_refused(group, why);
-            }
-            if g.raft.without_leader() && g.recoverer.is_none() && record.quorum_set().contains(&me)
-            {
-                let r = make(me, record, gather, retry);
-                g.recoverer = Some(if g.raft.fenced() { r.fenced() } else { r });
-            }
-        }
-        self.pump(host);
-    }
-
-    /// The config store's answer to a CAS: `version` is the record's new version on success.
-    pub fn cas_done(
-        &mut self,
-        host: &mut impl Host,
-        group: GroupId,
-        origin: CasOrigin,
-        version: Option<Version>,
-    ) {
-        if let Some(g) = self.groups.get_mut(&group) {
-            let ok = version.is_some();
-            if ok {
-                g.version = version;
-                if let (CasOrigin::Recoverer, Some(r)) = (origin, &g.recoverer) {
-                    g.claimed = r.epoch();
-                }
-            }
-            match origin {
-                CasOrigin::Leader(term) => g.raft.cas_done(term, ok),
-                CasOrigin::Recoverer => {
-                    if let Some(r) = g.recoverer.as_mut() {
-                        r.cas_done(ok);
-                    }
-                }
             }
         }
         self.pump(host);

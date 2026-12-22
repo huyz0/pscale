@@ -187,10 +187,9 @@ fn put_body(out: &mut Vec<u8>, body: &Body) {
             out.push(14);
             put(out, &[epoch]);
         }
-        &Body::Ask { epoch, fenced } => {
+        &Body::Ask { epoch } => {
             out.push(15);
             put(out, &[epoch]);
-            out.push(fenced.into());
         }
         &Body::Willing { epoch } => {
             out.push(16);
@@ -366,10 +365,7 @@ impl Reader {
                 term: self.u64()?,
             },
             14 => Body::Installed { epoch: self.u64()? },
-            15 => Body::Ask {
-                epoch: self.u64()?,
-                fenced: self.bool()?,
-            },
+            15 => Body::Ask { epoch: self.u64()? },
             16 => Body::Willing { epoch: self.u64()? },
             _ => return Err(NotABatch),
         })

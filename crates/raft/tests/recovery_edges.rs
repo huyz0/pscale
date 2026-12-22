@@ -22,15 +22,15 @@ fn msg(from: u64, to: u64, body: Body) -> Message {
 }
 
 #[test]
-fn a_leader_and_followers_that_hear_it_are_not_willing_but_for_a_fenced_voter() {
+fn a_leader_and_followers_that_hear_it_are_not_willing_and_ignore_a_promise() {
     let mut c = Cluster::new(3, 4, Faults::none());
     let l = c.elect();
     c.quiesce();
     let f = (1..=3).find(|&n| n != l).unwrap();
-    let willing = |c: &mut Cluster, n: u64, epoch, fenced| {
+    let willing = |c: &mut Cluster, n: u64, epoch| {
         let state = |c: &Cluster| (c.raft(n).promised(), c.raft(n).epoch(), c.raft(n).term());
         let before = state(c);
-        c.raft_mut(n).step(msg(100, n, Body::Ask { epoch, fenced }));
+        c.raft_mut(n).step(msg(100, n, Body::Ask { epoch }));
         assert_eq!(state(c), before, "an ask changes nothing");
         let rd = c.raft_mut(n).ready();
         let yes = rd
@@ -41,27 +41,26 @@ fn a_leader_and_followers_that_hear_it_are_not_willing_but_for_a_fenced_voter() 
         yes
     };
     for n in [l, f] {
-        assert!(!willing(&mut c, n, 0, false), "node {n}");
-        assert!(willing(&mut c, n, 0, true), "node {n}, for a fenced one");
+        assert!(!willing(&mut c, n, 0), "node {n}");
+        c.raft_mut(n).step(msg(100, n, Body::Promise { epoch: 1 }));
+        assert_eq!(c.raft(n).promised(), 0, "node {n} promised");
     }
     assert_eq!(c.raft(l).role(), Role::Leader);
     assert!(!c.raft(l).without_leader());
     assert!(!c.raft(f).without_leader());
-    // Cut off from the leader for an election timeout, the follower is.
+    // Cut off from the leader for an election timeout, the follower is, and takes the promise.
     c.cut.insert((l, f));
     c.cut.insert((f, l));
-    for _ in 0..common::default_cfg(f).election_ticks {
-        c.raft_mut(f).tick();
-    }
+    let alone = |c: &mut Cluster| {
+        for _ in 0..common::default_cfg(f).election_ticks {
+            c.raft_mut(f).tick();
+        }
+    };
+    alone(&mut c);
     assert!(c.raft(f).without_leader());
-    assert!(willing(&mut c, f, 0, false));
-    // The epoch is claimed: a leader promises it too.
-    for n in [l, f] {
-        assert!(!c.raft(n).fenced());
-        c.raft_mut(n).step(msg(100, n, Body::Promise { epoch: 1 }));
-        assert_eq!(c.raft(n).promised(), 1);
-        assert!(c.raft(n).fenced());
-    }
+    assert!(willing(&mut c, f, 0));
+    c.raft_mut(f).step(msg(100, f, Body::Promise { epoch: 1 }));
+    assert_eq!(c.raft(f).promised(), 1);
     // One that is in a later epoch than the asker's record says nothing.
     let install = Body::Install {
         epoch: 1,
@@ -70,9 +69,9 @@ fn a_leader_and_followers_that_hear_it_are_not_willing_but_for_a_fenced_voter() 
         term: 9,
     };
     c.raft_mut(f).step(msg(100, f, install));
-    assert!(!c.raft(f).fenced());
-    assert!(!willing(&mut c, f, 0, true));
-    assert!(willing(&mut c, f, 1, true));
+    alone(&mut c);
+    assert!(!willing(&mut c, f, 0));
+    assert!(willing(&mut c, f, 1));
 }
 
 #[test]
@@ -166,7 +165,8 @@ fn adoption_refusals_and_repeated_installs() {
         .filter(|m| matches!(m.body, Body::AdoptFailed { .. }))
         .count();
     assert_eq!(fails, 2);
-    // A target behind this voter's purge point is skipped.
+    // Purged past the commit a target knows, as a leader may once every voter holds an entry: it
+    // is sent what there is, and refuses if it does not hold the rest.
     let last = c.raft(s).last_index();
     let lt = c.raft(s).term_at(last).unwrap();
     c.raft_mut(s).purge(last);
@@ -181,7 +181,18 @@ fn adoption_refusals_and_repeated_installs() {
             recoverer: 100,
         },
     ));
-    assert!(c.raft_mut(s).ready().messages.is_empty());
+    let rd = c.raft_mut(s).ready();
+    let adopt = Body::Adopt {
+        epoch: 1,
+        prev_index: last,
+        prev_term: lt,
+        entries: Vec::new(),
+        last_index: last,
+        recoverer: 100,
+    };
+    assert_eq!(rd.messages.len(), 1);
+    assert_eq!((rd.messages[0].to, &rd.messages[0].body), (42, &adopt));
+    c.raft_mut(s).recycle(rd);
     // Install, then the same install again: acknowledged, nothing changes.
     let install = Body::Install {
         epoch: 1,

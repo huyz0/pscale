@@ -15,10 +15,10 @@ Raft for one txlog group, as a sans-I/O state machine: one `Raft` per voter, dri
   a refused CAS makes the leader step down.
 - **Leader transfer** and **reads:** ReadIndex by a heartbeat round, and lease reads timed from
   the send time of a heartbeat a quorum acknowledged.
-- **Recovery** (AZ safety §2): a `Recoverer` gathers promises from at least
-  `min_recoverers(n)` survivors, has them adopt the longest reported log, CASes the config
+- **Recovery** (AZ safety §2): a `Recoverer` asks who is willing, claims the next epoch in the
+  config record by CAS, gathers promises of it from at least `min_recoverers(n)` survivors, has them adopt the longest reported log, CASes the config
   record to the survivors with a higher term and installs it. A promise fences the old epoch,
-  stops a promised leader and binds the voter to one recoverer; it is never released.
+  stops a promised leader and binds the voter to one recoverer; it is never released, only outranked by a later claimed epoch.
 
 Not here: storage (`pscale-logstore`), sealing, batching and transport (`pscale-txlog`),
 snapshots beyond the purge point, trace validation against the model (M3), chunking of the

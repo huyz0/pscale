@@ -270,7 +270,7 @@ fn mac() -> MacKey {
     MacKey::from_slice(&[7; 32])
 }
 
-/// Ticks of 10 ms that [`half_lost`] waits after the loss.
+/// Steps of 1 ms that [`half_lost`] waits after the loss.
 const LONG: u64 = 30_000;
 
 /// Six nodes, three of which are lost for good.

@@ -1428,15 +1428,16 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
 - **Only a leaderless group is recovered** (found by the M2 fault matrix): a node cut off alone
   from a working leader reached the other voters, and its promises unseated that leader. With
   check-quorum on, a leader, and a follower that heard its leader within an election timeout,
-  are not willing (above). To the model that is a lost message: the promises a recovery does get still
+  are not willing and ignore a promise. To the model that is a lost message: the promises a recovery does get still
   meet every commit quorum, and a leader without a quorum steps down within an election
   timeout, so AZ+1 recovery is delayed by at most that.
-- **A stalled recovery gives up:** a recoverer that stays promising or adopting for ten resends
+- **A stalled recovery gives up:** a recoverer that stays asking, promising or adopting for ten resends
   (`GIVE_UP_RETRIES`) abandons, so that one whose chosen holder died does not hold the group
   fenced; while promising the count starts after the gathering wait, so a long wait for more
   survivors is never cut short. A promise without an adoption rebinds to the next recoverer of
   the epoch. Once the record is CASed it never gives up: it resends the install until every
-  survivor answers.
+  survivor answers, a later recovery has begun, or its node has been without a leader for so long that it
+  starts another.
 - **A recovery claims its epoch first** (revised 2026-12-22; building a server of several nodes
   found the need). Racing recoverers used to ask for promises of one epoch. A survivor that had
   adopted for one of them refused the others for good, and with exactly three survivors left, all
@@ -1449,17 +1450,23 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   counted on: it may promise the later epoch. Of those that race one claims, and the others have
   disturbed nothing. A leader's own change of the record keeps `claimed`, or a later recovery would
   reuse an epoch. The model `RecoveryClaims` checks it message by message, and without the claim, or
-  without its CAS, or with a leader that drops it, finds survivors that no recovery can have again. The
+  without its CAS, or with a leader that drops it, finds survivors that no recovery can have again; the asking and purged logs are not in it. The
   cost is one more conditional PUT a recovery. 100 seeds recover between 12.13 and 12.17 s after the loss,
   10 s of them the timeout `[run]`.
   Refused: a random wait before a recovery (makes the block rarer, not impossible); a higher epoch
   without the claim (a recovery that had won could then be unable to install on a survivor that had
   promised the higher one).
-- **A fenced voter asks for its own way back:** a voter whose promise came to nothing refuses its group's
-  messages for good, though the group may work without it. When it asks, it says so, and then voters
-  that hear a leader are willing too. The recovery that follows takes in everyone who answers; the group
-  pauses for it once. After a claim a promise is given whether or not a leader is heard: enough voters were
-  willing, and a few promises among many refusals would only leave more of them fenced.
+- **A leader writes only over a record it has read in its own term.** A claim, or a leader lost between two
+  writes of a change, leaves other nodes with a version that is over; the leader that ends a joint
+  configuration then was refused, stepped down, and so did each after it, for ever (found in review; an
+  endless loop of refused PUTs in the simulator `[run]`). It reads the record first unless it has read or written it in
+  this term. If the record is of another epoch or a later term it writes nothing and steps down: the version it
+  now knows would let it write over what a recovery installed.
+- **Known and left:** a voter whose promise came to nothing refuses its group's messages for good, though the
+  group may work without it. Letting it start a recovery of a working group was built and taken out again: the
+  review showed that it can take the group down for good (the asker crashes after the promises) or
+  shrink it (whoever answers late is left out). It needs the leader to take it back in, as a member that was
+  left behind (M4.8b).
 - **Promises are bound:** a promise names its recoverer and the record version it read. The
   model makes adopt and CAS one atomic step, so it cannot see a losing recoverer's late `adopt`
   overwrite a survivor the winner already installed, after the new leader committed on it. So a

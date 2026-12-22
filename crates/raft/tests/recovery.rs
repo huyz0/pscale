@@ -150,7 +150,7 @@ fn fewer_than_three_survivors_are_never_recovered() {
     }
     assert_eq!(c.recoverers[&100].phase(), RecoveryPhase::Asking);
     assert_eq!(c.record.claimed, 0, "nothing was claimed");
-    assert!((5..=6).all(|n| !c.raft(n).fenced()), "nor promised");
+    assert!((5..=6).all(|n| c.raft(n).promised() == 0), "nor promised");
 }
 
 #[test]

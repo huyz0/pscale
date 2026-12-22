@@ -50,7 +50,6 @@ pub struct Recoverer {
     now: u64,
     phase_started: u64,
     phase: RecoveryPhase,
-    fenced: bool,
     willing: BTreeSet<NodeId>,
     reports: BTreeMap<NodeId, Report>,
     chosen: Option<(NodeId, Term, Index)>,
@@ -120,7 +119,6 @@ impl Recoverer {
             } else {
                 RecoveryPhase::Promising
             },
-            fenced: false,
             willing: BTreeSet::new(),
             reports: BTreeMap::new(),
             chosen: None,
@@ -150,18 +148,6 @@ impl Recoverer {
         rules: crate::Rules,
     ) -> Self {
         Self::with_rules(me, record, gather_ticks, retry_ticks, rules)
-    }
-
-    /// Says that `me` is itself fenced ([`crate::Raft::fenced`]): then voters that hear a leader
-    /// are willing too.
-    pub fn fenced(mut self) -> Self {
-        self.fenced = true;
-        for m in &mut self.out {
-            if let Body::Ask { fenced, .. } = &mut m.body {
-                *fenced = true;
-            }
-        }
-        self
     }
 
     /// The epoch this recovery installs.
@@ -206,10 +192,10 @@ impl Recoverer {
     }
 
     fn send_asks(&mut self) {
-        let (epoch, fenced) = (self.record.epoch, self.fenced);
+        let epoch = self.record.epoch;
         for n in self.quorum.clone() {
             if !self.willing.contains(&n) {
-                self.send(n, Body::Ask { epoch, fenced });
+                self.send(n, Body::Ask { epoch });
             }
         }
     }

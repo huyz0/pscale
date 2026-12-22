@@ -161,6 +161,19 @@ impl ConfigClient {
         }
     }
 
+    /// Writes `group`'s first record, or reads that of a node that was first, with its version: one
+    /// PUT, and one GET if it is refused.
+    pub async fn make(
+        &mut self,
+        group: GroupId,
+        record: ConfigRecord,
+    ) -> Result<Option<(ConfigRecord, Version)>, ConfigError> {
+        match self.cas(group, None, &record).await? {
+            Some(version) => Ok(Some((record, version))),
+            None => self.read(group).await,
+        }
+    }
+
     /// Writes `record` if the object is still at `expected` (`None`: create only): one
     /// conditional PUT, the new version on success, `None` when the condition failed. An
     /// ambiguous write the read-back could not settle is `ConfigError::Blob(Ambiguous)`.

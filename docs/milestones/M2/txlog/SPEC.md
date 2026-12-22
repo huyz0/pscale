@@ -75,9 +75,8 @@ decisions OQ-10, OQ-12, OQ-35 and OQ-50.
   epoch e before reporting its log; from then on it refuses appends, votes and pre-votes from
   any epoch below e, and if it led the old configuration it neither appends nor acknowledges.
   With check-quorum on (the default), a leader, and a follower that heard its leader within an
-  election timeout, are not willing when a recoverer asks: recovery waits for the lease to run out
-  on their side, and still completes after an AZ plus one loss. Only a voter fenced by an earlier
-  promise gets their agreement, since it has no other way back in.
+  election timeout, are not willing when a recoverer asks, and ignore a promise: recovery waits for the lease to
+  run out on their side, and still completes after an AZ plus one loss.
 - AC-8: Recovery (rules 2, 4, 6): the recoverer needs promises from at least max(3, n − ⌊n/2⌋)
   voters of the record's quorum set (its outgoing set while it names a joint configuration,
   else its voters); it chooses the most up-to-date reported log; every participating survivor
@@ -128,12 +127,14 @@ decisions OQ-10, OQ-12, OQ-35 and OQ-50.
   commits; record new before leaving joint commits). After every event the model's invariants
   hold on the simulated state (`AckedAgree`, `AckSurvives`, `LeaderComplete`), and at the end
   every acknowledged commit is in every live current voter's applied log. Each of the promise,
-  adopting the chosen log, the three-recoverer minimum, turned off by a test switch, makes some
+  adopting the chosen log, the three-recoverer minimum, turned off by a test switch (adopting with the claim off
+  too), makes some
   seed lose an acknowledged commit, and so does the promise's binding or counting promises in the
   outgoing set (switched to the incoming set) in a scripted run: seen red.
 - AC-17: The config record through `pscale-blob`: read with GET and written with `If-Match`
   (create-only for the first); an ambiguous write is read back; a membership change costs 2
-  conditional PUTs, a recovery 1 GET and 2 conditional PUTs, one for a recoverer that loses the claim, and nothing scales
+  conditional PUTs, a recovery 1 GET and 2 conditional PUTs, 1 GET and 1 PUT for a recoverer that loses the claim; the first of
+  a group without a record 1 PUT more, and a GET with it for each that comes second, and nothing scales
   with commits (meter asserted on `MemStore`).
 - AC-18: The MVCC engine on the real log: in the simulator, clients run transactions on the
   leader's `pscale-txn` engine through a txlog group with failovers and an AZ+1 recovery; a
@@ -155,8 +156,8 @@ each recovery rule's switch is its planted failure, mirroring `scripts/model-che
 
 ## Request budget
 
-Commit path: 0 requests. Membership change: 2 conditional PUTs. Recovery: 1 GET and 1
-conditional PUT per recoverer, plus 1 GET for a node that starts. Nothing per commit, per
+Commit path: 0 requests. Membership change: 2 conditional PUTs. Recovery: 1 GET and 2
+conditional PUTs, 1 of each for a recoverer that loses the claim (AC-17), plus 1 GET for a node that starts. Nothing per commit, per
 database or per unit of time; segments and checkpoints are not this part's.
 
 ## Performance budget

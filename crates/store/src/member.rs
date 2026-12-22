@@ -194,11 +194,7 @@ impl Store {
                             voters: first.iter().flat_map(|(_, v)| v).copied().collect(),
                             ..ConfigRecord::default()
                         };
-                        match client.cas(group, None, &record).await? {
-                            Some(version) => Some((record, version)),
-                            // Another node was first, and is recovering the group by it.
-                            None => client.read(group).await?,
-                        }
+                        client.make(group, record).await?
                     }
                 };
                 if let Some((record, version)) = found {
