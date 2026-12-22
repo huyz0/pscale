@@ -227,7 +227,7 @@ To or from `volumes_only` the database moves between cells (FR-M5).
 |---|---|---|
 | Single-group commit, one quorum append | [ACID](acid.md) §2.1 | unchanged |
 | Multi-group 2PC, participant as coordinator | ACID §2.2 | unchanged: participants are groups, and prepares are log records |
-| RC, RR, SERIALIZABLE; `commit_wait` across groups | ACID §4 | unchanged |
+| RC, RR, SERIALIZABLE; the commit wait across groups | ACID §4 | unchanged |
 | Each statement runs at its data's leader; proven reads in the client's AZ | [routing](routing-and-scale-out.md) §1, §2 | unchanged; the zone replica now also has the data on its own disk |
 | Colocation by `PARTITION BY HASH`, reference tables | routing §4.2 | unchanged; also what keeps a large database's joins local |
 | Scatter-gather queries with pushdown | routing §4.4 | unchanged: one leaf fragment per group, reading local files |

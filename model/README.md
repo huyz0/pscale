@@ -15,6 +15,8 @@ that reason.
 | `CatalogDdl.tla` | the stored catalog against concurrent sessions (OQ-57): writers at READ COMMITTED and REPEATABLE READ, `CREATE INDEX` on their table, `CREATE TABLE` of one name, queries, and the cache of catalogs by version. Invariants `IndexExact` (a committed index holds exactly the committed rows), `SnapshotReads` (a query sees its view's rows, by the index or not), `NameOnce` (a name is one table) and `CachedIsCommitted` (a cached catalog is the one committed as its version) | `TableLock`, `ViewAfterLock`, `NewestIndexes` (an old snapshot's write maintains the newest indexes) and `BackfillNewest` (an index is built from the newest rows) break `IndexExact`; `HideLater` breaks `SnapshotReads`; `UniqueName` breaks `NameOnce`; `VersionIsTs` (else a counter, taken twice) breaks `CachedIsCommitted` |
 | `Compaction.tla` | one bucket's compaction against concurrent folds, commits logged out of timestamp order and a moving GC horizon (OQ-54). A compaction picks input SSTs, computes its output under the GC rules and replaces its inputs by a conditional manifest write. Invariant `SnapshotStable`: at every snapshot at or above the horizon every key reads as the full commit history says | each breaking `SnapshotStable`: `KeepNewestBelow` (drop every version at or below the horizon), `DeletesAtBottom` (drop deletes below the horizon above the bottom), `BottomCoversAll` (call a compaction bottom when only older SSTs are left out), `CapHorizon` (let the horizon pass an unfolded commit), `UseTsFloor` (commit at or below the horizon), `UseCas` (write back the manifest read, minus the inputs) |
 | `Flush.tla` | one bucket's storage path (OQ-58): commits frozen by a logged record, folded into an SST, installed by manifest CAS, dropped from memory, purged from the log, compacted and deleted, against leader changes, a restart and a deposed leader still writing to the object store. Invariants `SnapshotReads` (every open snapshot, and every read between its two steps, sees what the log says or is refused), `NewerInMemory` (a leader sees in memory every commit above an open snapshot), `NothingLost`, `NoDangling` (the manifest names no missing object) `Ordered` (timestamps grow along the log) and, with one leader, `NeverRefused` (no read finds an object gone). Four configurations: `Flush.cfg` (one leader, three timestamps, read-only snapshots), `FlushFailover.cfg` (two leaders, a compaction), `FlushRestart.cfg` (two leaders, a restart that loses memory) and `FlushReelect.cfg` (a node elected again with its memory and jobs) | `DropInstalled`, `DropOldest`, `HorizonOpen`, `LoadFirst`, `StopAtTerm`, `ForgetFiles`, `CheckHorizon`, `CheckReadTs` and `ReadAtFolded` break `SnapshotReads`; `DropUnseen` breaks `NewerInMemory`; `PurgeInstalled` breaks `NothingLost`; `FloorLogged` breaks `Ordered`; `TermFence`, `JobTerm`, `UseCas` and `RetireFirst` break `NoDangling`; `DeleteUnread` breaks `NeverRefused` |
+| `TwoPhase.tla` | one transaction over two or three txlog groups and one reader with a snapshot over them (OQ-65), against leader changes, deposed leaders that go on answering, and messages lost, late or repeated. Invariants `Atomic` (no group commits what another aborts, and all at one timestamp), `ToldTruth` (what the client was told is what happens) and `SnapshotReads` (the reader sees all of the transaction or nothing). Two configurations: `TwoPhase.cfg` (two groups, two leader changes) and `TwoPhaseThree.cfg` (three groups, one) | `LogFirst`, `KeepUntilAcked` and `AckTerm` break `Atomic`; `NoEndsBranch`, `SilentInLog`, `VoteTerm`, `InquireTerm` and `AbortDurable` break `ToldTruth`; `UseMax`, `WaitPrepared`, `ObserveRead` and `LeaderFloor` break `SnapshotReads` |
+| `CommitWait.tla` | real-time order in a spread database (OQ-65): a writer and two readers, one after the other, on nodes whose clocks are within a known error. Invariant `RealTime`: who began after the writer was answered, or after a reader saw the write, sees it | `WaitToAnswer`, `WaitToShow` and `ReadLatest` each break `RealTime` |
 
 ## Bounds, and what they leave out
 
@@ -57,6 +59,11 @@ that reason.
   modelled, nor is a leader retiring its own lost attempts. Which orphans exist is read from the model's own state, not derived from the
   log as the code must, and there is one bucket (a leader may serve before it loads the manifest,
   which stands for the group's other buckets): both are the simulator's to check.
+- **TwoPhase:** each group is one totally ordered log, which TxlogRecovery justifies, with at most
+  two leaders and one branch. The transaction's statements are one step per group, at its leader; row locks and
+  other writers are the engine's tests'. Reads are served by the newest leader only (its lease, OQ-50).
+  Liveness is not checked: that nothing stays in doubt is the simulator's to show.
+- **CommitWait:** one commit, atomic, with whole-number time up to 8 and an error of 2.
 
 ## What the models found
 
@@ -89,6 +96,11 @@ compaction rule, is OQ-54:
    began with, or it sees a later leader's commit in the files and not in memory; and bind file
    sets and jobs to the term they began in, or a node elected again misses commits or installs a
    deleted object.
+6. **A coordinator that decided to abort must never answer "committed"** (OQ-65). Every prepare can
+   still become durable after that decision, and the rule "committed once all are" then holds in the
+   coordinator's own memory.
+7. **A commit must be hidden, not only unanswered, until its wait is over** (OQ-65): a client that
+   reads it early and then asks another node would lose it again.
 
 - **PlanCache:** two sessions, two tables, three DDL commits, one statement text. Every statement reads every table; per-table reads are the Rust tests' (`cache/prepared.rs`).
 - **CatalogDdl:** three sessions, two rows that come and go, one index, one table name, four commits,

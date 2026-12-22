@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -76,6 +76,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-62 | Volume-mode history: 24 h of PITR on the volumes, two optional backups: metadata (registers and wrapped keys) to an object store, data and longer PITR to an object store or file system; EBS snapshots and EBS multi-AZ volumes are not used |
 | OQ-63 | **Vector and full-text indexes** (v1.x, M10): derived from the rows with their own LSM per bucket and index, searched at the statement's snapshot with the transaction's own writes; IVF on storage and a graph only in the buffer, for both of pgvector's index types; GIN matches Postgres, BM25 is its own index type |
 | OQ-64 | `pscale-search` **depends on lucene-rust** by git revision, through its new `lucene-mvcc` crate, which keeps versions over the buffer structures of lucene-rust's realtime search; columnar encodings stay ported (OQ-55) |
+| OQ-65 | **Two-phase commit across groups:** the first written group decides; committed once every group's prepare is durable, answered then; the decider logs the outcome before it tells the others. A branch is named by the leader that opened it, so "no" is final and needs no record. Real-time order by commit wait on a bounded clock, without read restarts |
 | OQ-66 | Built-in functions run from a **table keyed by `pg_proc` OID**, each entry a batch kernel and its scalar twin made by one macro; every type of FR-T1 gets a dense column where it has a fixed width, and shares the bytes column where it has not; time zones come from pinned IANA data |
 
 ## Detail
@@ -630,7 +631,7 @@ fragments on leaders (OQ-22). Fan-out is capped by `max_query_fanout` (64, equal
 cap); memory, timeouts and cancel cover every fragment. Hash-repartition exchanges are not in v1.
 Statements of a multi-group transaction that target one group are forwarded to that group's
 leader; the coordinator is the leader of the first write's group; a participant whose
-coordinator is silent for 10 s logs a durable abort before releasing locks.
+coordinator is silent for 10 s drops its branch if it is not prepared (OQ-65; before, it logged an abort).
 
 **Evidence:** Aurora Limitless's router runs distributed transactions with "an optimized
 two-phase commit protocol if needed, and time-based Multi Version Concurrency Control" `[src]`;
@@ -681,8 +682,8 @@ feature marked v1.x, v2 or No; that feature then moves up.
 **Decision:** [architecture.md](architecture.md) v1.1 is the system map. Crates sit in nine
 layers with downward edges only: foundations (`pscale-core`, `pscale-sim`, `pscale-clock`), I/O,
 storage, log consumers (`pscale-fold`, `pscale-replica`), transactions, placement and metadata,
-SQL, front, node. The 2PC coordinator lives in `pscale-exec`; `pscale-txn` reaches other groups
-only through a `ParticipantResolver` trait that `pscale-node` implements. `pscale-node` is a
+SQL, front, node. The 2PC coordinator lives in `pscale-txn` (OQ-65, revised
+2026-12-22), sans-I/O: `pscale-node` delivers its messages to other groups. `pscale-node` is a
 library with no process globals, so the simulator can build N nodes in one process. Every
 mapping has one source of truth (architecture §3.1).
 
@@ -2431,6 +2432,65 @@ without changing Lucene's readers; or pscale's builds take over 5 min longer for
 change would alter the results or behaviour of a crate opensearch-serverless uses. For the buffer: on the research note's 100,000-row workload `VersionBuffer` takes over 1 KB a version,
 or opening and searching after a commit, for terms already searched, is slower than with the buffer it replaced (then bring that one
 back, compacted).
+
+### OQ-65: two-phase commit across groups
+
+Decided while specifying M4's first part. It keeps ACID §2.2's idea (participant as coordinator,
+answered once every prepare is durable) and replaces its recovery rules with simpler ones.
+
+**Decision**
+- **One group decides.** K, the group of the transaction's first write or lock; the leader the
+  transaction began at there coordinates it. The transaction is committed once every group's prepare
+  is durable, at the highest prepare timestamp, and the client is answered then.
+- **K logs the outcome before it tells the others.** So only K is ever asked for an outcome, only K keeps one,
+  and only until every other group has logged it. The others forget the transaction at once.
+- **A branch is named by its group, the term of the leader that opened it and its id there.** It lives
+  in that leader's memory until it is prepared. A group with no prepare for that name can never have
+  one later, so its "no" is final without a log record. This replaces the logged abort before "no", the
+  30-minute retention and the answer "unknown".
+- **An answer counts only from a leader of the branch's term or later.** An older leader that does not
+  know it was deposed may never have heard of the transaction. Terms decide, not leases.
+- **In doubt:** a new leader of K asks every group and decides by the same rule. Another group with a
+  prepare asks K, which answers "abort" if it has no record. An unprepared branch whose coordinator is
+  silent for `participant_timeout` (10 s) is dropped, in memory.
+- **"Aborted" is told only when final:** K never prepared, or its abort is durable. If the
+  coordinator loses its leadership before either, the client gets `08007` (outcome unknown).
+- **A prepare logs every lock, not only the writes:** a foreign key's `KEY SHARE` on a parent in another
+  group must outlive that group's leader, as Postgres's `PREPARE TRANSACTION` keeps row and table locks.
+- **Readers** at or above a prepare timestamp wait for the outcome. A group's clock follows every
+  snapshot it serves. A new leader of a spread database starts its clock above every snapshot the old
+  one can have served: its own latest time plus twice `max_offset`.
+- **Real-time order by commit wait, not read restarts.** Snapshots and timestamps are the latest time
+  the clock's bound allows; a commit is neither answered nor visible until the earliest time passes
+  it. Applies to every commit of a spread database, one-group ones too. A spread database needs a
+  bounded clock (OQ-61), so uncertainty windows and `commit_wait = off` are not built.
+- **One group touched:** today's one-phase commit. A group only read from is no participant.
+- **The protocol lives in `pscale-txn`,** in the replica, not in `pscale-exec`: a new leader finishes
+  transactions no statement of its own began. `pscale-exec` keeps running the statements.
+
+**Evidence**
+- `model/TwoPhase.tla`: 2.7 million states with three groups, none bad; 12 rules, each shown to be
+  needed. The first version let a coordinator that had decided to abort still answer "committed" once
+  the last late "yes" arrived; TLC found it in 11 steps `[code]`.
+- `model/CommitWait.tla`: showing a commit before the wait lets one client read it and the next,
+  on another node, miss it, even if its own client was answered after the wait `[code]`.
+- OceanBase answers when all prepares are durable and lets the coordinator write no record; it pays
+  with retained outcomes and "unknown" `[src, research/oceanbase.md §3.2]`. A branch bound to its leader's
+  term gets rid of both, because pscale's unprepared writes never outlive a leader (ACID §4.2) `[design]`.
+- Spanner takes timestamps at the latest bound and waits out the uncertainty before showing a commit
+  `[mem]`. ClockBound's error is typically under 40 µs (OQ-7), less than one quorum append, so the wait
+  is usually over before the append is `[est]`.
+
+**Not chosen**
+- *Tell the others at once, log K's outcome later:* locks end one append sooner, but every group must
+  then keep outcomes until K's is durable, and forget them by another message.
+- *A coordinator record before the answer* (classic presumed abort): one more append before the client hears.
+- *Uncertainty restarts:* they need every read to know when it began on each clock, and restart
+  statements Postgres would not.
+
+**Reopen if:** locks held for K's extra append cut the throughput of a contended two-group workload
+by more than 10% against telling the others at once; or commit wait adds more than 0.5 ms at p99 to
+a spread database's commits; or a branch's death with its leader raises `40001` above FR-X2's rate.
 
 ### OQ-66: how the built-in types and functions are run
 

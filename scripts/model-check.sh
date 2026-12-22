@@ -146,6 +146,24 @@ mutant Flush FlushRestart.cfg SnapshotReads LoadFirst FALSE
 mutant Flush FlushRestart.cfg NothingLost PurgeInstalled FALSE
 mutant Flush FlushRestart.cfg Ordered FloorLogged FALSE
 
+# Two-phase commit across groups (OQ-65): two groups with two leader changes,
+# three groups with one; and real-time order by commit wait.
+tlc TwoPhase model/TwoPhase.cfg ok TwoPhase
+tlc TwoPhase model/TwoPhaseThree.cfg ok TwoPhaseThree
+for rule in LogFirst KeepUntilAcked AckTerm; do
+  mutant TwoPhase TwoPhase.cfg Atomic "$rule" FALSE
+done
+for rule in NoEndsBranch SilentInLog VoteTerm InquireTerm AbortDurable; do
+  mutant TwoPhase TwoPhase.cfg ToldTruth "$rule" FALSE
+done
+for rule in UseMax WaitPrepared ObserveRead LeaderFloor; do
+  mutant TwoPhase TwoPhase.cfg SnapshotReads "$rule" FALSE
+done
+tlc CommitWait model/CommitWait.cfg ok CommitWait
+for rule in WaitToAnswer WaitToShow ReadLatest; do
+  mutant CommitWait CommitWait.cfg RealTime "$rule" FALSE
+done
+
 # The plan cache and prepared statements against concurrent DDL (OQ-52): two
 # sessions, two tables, three DDL commits.
 tlc PlanCache model/PlanCache.cfg ok PlanCache

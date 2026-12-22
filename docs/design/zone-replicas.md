@@ -116,7 +116,7 @@ below *t* on those keys. So every replica read goes through the leader's timesta
 - **Where *t* comes from.**
   - For a single-group database, the leader's HLC at the time of the request, returned with the
     index.
-  - For a multi-group database, the gateway picks *t* once, under `commit_wait` rules, and sends
+  - For a multi-group database, the gateway picks *t* once, at its clock's latest time (OQ-65), and sends
     ReadIndex(t) to every group the query touches, so all groups read one snapshot.
 - **Lease first.** The leader answers only while it holds a valid lease
   ([AZ safety](az-safety-and-reliability.md) §5). Without one (during an election, or the
