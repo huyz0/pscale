@@ -86,7 +86,7 @@ fn owned(ty: SqlType, values: Values, validity: Option<Bitmap>) -> Val<'static> 
 fn fixed(v: &Values) -> bool {
     matches!(
         v,
-        Values::I16(_) | Values::I32(_) | Values::I64(_) | Values::F64(_)
+        Values::I16(_) | Values::I32(_) | Values::I64(_) | Values::F32(_) | Values::F64(_)
     )
 }
 
@@ -228,16 +228,43 @@ macro_rules! int_kernel {
     }};
 }
 
-/// Whether `a op b` is an error in Postgres's float8 operators, written so
-/// the pass over a column vectorizes; `ops::float_arith` is the reference.
-#[inline]
-fn float_bad(op: BinaryOp, a: f64, b: f64, r: f64) -> bool {
-    let over = r.is_infinite() & a.is_finite();
-    match op {
-        BinaryOp::Add | BinaryOp::Sub => over & b.is_finite(),
-        BinaryOp::Mul => (over & b.is_finite()) | ((r == 0.0) & (a != 0.0) & (b != 0.0)),
-        _ => ((b == 0.0) & !a.is_nan()) | over | ((r == 0.0) & (a != 0.0) & b.is_finite()),
-    }
+/// Whether `a op b` is an error in Postgres's float operators, written so
+/// the pass over a column vectorizes; `ops::float_arith` and
+/// `ops::float4_arith` are the reference.
+macro_rules! float_bad {
+    ($op:expr, $a:expr, $b:expr, $r:expr) => {{
+        let (a, b, r) = ($a, $b, $r);
+        let over = r.is_infinite() & a.is_finite();
+        match $op {
+            BinaryOp::Add | BinaryOp::Sub => over & b.is_finite(),
+            BinaryOp::Mul => (over & b.is_finite()) | ((r == 0.0) & (a != 0.0) & (b != 0.0)),
+            _ => ((b == 0.0) & !a.is_nan()) | over | ((r == 0.0) & (a != 0.0) & b.is_finite()),
+        }
+    }};
+}
+
+macro_rules! float_kernel {
+    ($op:expr, $scalar:path, $x:expr, $y:expr, $n:expr, $sel:expr, $valid:expr) => {{
+        let (x, y, n) = ($x, $y, $n);
+        let (out, bad) = match $op {
+            BinaryOp::Add => dense(x, y, n, |a, b| {
+                (a + b, float_bad!(BinaryOp::Add, a, b, a + b))
+            }),
+            BinaryOp::Sub => dense(x, y, n, |a, b| {
+                (a - b, float_bad!(BinaryOp::Sub, a, b, a - b))
+            }),
+            BinaryOp::Mul => dense(x, y, n, |a, b| {
+                (a * b, float_bad!(BinaryOp::Mul, a, b, a * b))
+            }),
+            _ => dense(x, y, n, |a, b| {
+                (a / b, float_bad!(BinaryOp::Div, a, b, a / b))
+            }),
+        };
+        if bad {
+            checked_rows($sel, $valid, |i| $scalar($op, x.at(i), y.at(i)).map(|_| ()))?;
+        }
+        out
+    }};
 }
 
 fn kernel(
@@ -286,29 +313,24 @@ fn kernel(
             sel,
             valid
         )),
-        Values::F64(_) => {
-            let (x, y) = (side!(a, F64, Float8, n), side!(b, F64, Float8, n));
-            let (out, bad) = match op {
-                BinaryOp::Add => dense(x, y, n, |a, b| {
-                    (a + b, float_bad(BinaryOp::Add, a, b, a + b))
-                }),
-                BinaryOp::Sub => dense(x, y, n, |a, b| {
-                    (a - b, float_bad(BinaryOp::Sub, a, b, a - b))
-                }),
-                BinaryOp::Mul => dense(x, y, n, |a, b| {
-                    (a * b, float_bad(BinaryOp::Mul, a, b, a * b))
-                }),
-                _ => dense(x, y, n, |a, b| {
-                    (a / b, float_bad(BinaryOp::Div, a, b, a / b))
-                }),
-            };
-            if bad {
-                checked_rows(sel, valid, |i| {
-                    ops::float_arith(op, x.at(i), y.at(i)).map(|_| ())
-                })?;
-            }
-            Values::F64(out)
-        }
+        Values::F32(_) => Values::F32(float_kernel!(
+            op,
+            ops::float4_arith,
+            side!(a, F32, Float4, n),
+            side!(b, F32, Float4, n),
+            n,
+            sel,
+            valid
+        )),
+        Values::F64(_) => Values::F64(float_kernel!(
+            op,
+            ops::float_arith,
+            side!(a, F64, Float8, n),
+            side!(b, F64, Float8, n),
+            n,
+            sel,
+            valid
+        )),
         _ => match (a, b) {
             (Arg::Col(Values::Numeric(x)), Arg::Col(Values::Numeric(y))) => {
                 let f = match op {
@@ -360,6 +382,7 @@ pub(super) fn neg(c: &Column, n: usize, sel: Sel<'_>) -> Result<Option<Val<'stat
         Values::I16(v) => int_neg!(v, TypeKind::Int2, I16),
         Values::I32(v) => int_neg!(v, TypeKind::Int4, I32),
         Values::I64(v) => int_neg!(v, TypeKind::Int8, I64),
+        Values::F32(v) => Values::F32(v[..n].iter().map(|x| -x).collect()),
         Values::F64(v) => Values::F64(v[..n].iter().map(|x| -x).collect()),
         _ => return Ok(None),
     };
@@ -370,9 +393,21 @@ pub(super) fn neg(c: &Column, n: usize, sel: Sel<'_>) -> Result<Option<Val<'stat
     }))))
 }
 
+/// Whether [`widen`] has the cast.
+pub(super) fn widens(from: TypeKind, to: TypeKind) -> bool {
+    use TypeKind::{Float4, Float8, Int2, Int4, Int8};
+    matches!(
+        (from, to),
+        (Int2, Int4 | Int8)
+            | (Int4, Int8)
+            | (Int2 | Int4 | Int8, Float4 | Float8)
+            | (Float4, Float8)
+    )
+}
+
 /// A cast that cannot fail: an integer to a wider integer (`int24`,
-/// `int28`, `int48`) or to `float8` (`i2tod`, `i4tod`, `i8tod`, rounding to
-/// nearest). `None` for any other pair, which goes row by row.
+/// `int28`, `int48`) or to a float (`i4tof`, `i8tod` and the like, rounding
+/// to nearest), or `ftod`. `None` for any other pair.
 pub(super) fn widen(c: &Column, to: SqlType, n: usize) -> Option<Val<'static>> {
     macro_rules! map {
         ($v:expr, $variant:ident, $t:ty) => {
@@ -383,6 +418,10 @@ pub(super) fn widen(c: &Column, to: SqlType, n: usize) -> Option<Val<'static>> {
         (Values::I16(v), TypeKind::Int4) => map!(v, I32, i32),
         (Values::I16(v), TypeKind::Int8) => map!(v, I64, i64),
         (Values::I32(v), TypeKind::Int8) => map!(v, I64, i64),
+        (Values::I16(v), TypeKind::Float4) => map!(v, F32, f32),
+        (Values::I32(v), TypeKind::Float4) => map!(v, F32, f32),
+        (Values::I64(v), TypeKind::Float4) => map!(v, F32, f32),
+        (Values::F32(v), TypeKind::Float8) => map!(v, F64, f64),
         (Values::I16(v), TypeKind::Float8) => map!(v, F64, f64),
         (Values::I32(v), TypeKind::Float8) => map!(v, F64, f64),
         (Values::I64(v), TypeKind::Float8) => map!(v, F64, f64),

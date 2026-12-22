@@ -1,0 +1,232 @@
+//! Casts on single values: `CAST`, the assignment cast, and the types'
+//! input functions.
+
+use super::eval::Env;
+use super::ops::{float_overflow, float_underflow, int_out_of_range, int_value, make_int, to_text};
+use super::{bytes, datetime, numeric, text};
+use crate::error::{ExecError, Result, SqlState};
+use crate::types::{Datum, Numeric, SqlType, TypeKind};
+
+/// The assignment cast of a non-null value to a column of type `to`.
+/// Differs from [`cast`] only for `varchar(n)` and `char(n)`: Postgres's
+/// `varchar(.., isExplicit = false)` and `bpchar(.., isExplicit = false)`
+/// raise `22001` where a non-space follows the first `n` characters, and
+/// drop trailing spaces otherwise.
+pub fn assign_cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
+    let Some(n) = to.max_chars() else {
+        return cast(d, to, env);
+    };
+    Ok(match cast(d, SqlType::of(to.kind), env)? {
+        Datum::Text(s) => match length_excess(s.as_bytes(), to)? {
+            Some(cut) => Datum::Text(s[..cut].into()),
+            None => Datum::Text(s),
+        },
+        Datum::Bpchar(s) => {
+            let cut = length_excess(s.as_bytes(), to)?.unwrap_or(s.len());
+            Datum::Bpchar(bpchar_pad(&s[..cut], n))
+        }
+        other => other,
+    })
+}
+
+/// Where an assignment to `varchar(n)` or `char(n)` cuts `b`, `None` when
+/// it fits; `22001` when a non-space follows the first `n` characters.
+pub fn length_excess(b: &[u8], to: SqlType) -> Result<Option<usize>> {
+    let Some(cut) = to.max_chars().and_then(|n| char_cut(b, n)) else {
+        return Ok(None);
+    };
+    if b[cut..].iter().all(|&c| c == b' ') {
+        Ok(Some(cut))
+    } else {
+        Err(ExecError::new(
+            SqlState::StringDataRightTruncation,
+            format!("value too long for type {to}"),
+        ))
+    }
+}
+
+/// `s`, of at most `n` characters, padded with blanks to `n`.
+fn bpchar_pad(s: &str, n: i32) -> Box<str> {
+    let missing = usize::try_from(n)
+        .unwrap_or(0)
+        .saturating_sub(s.chars().count());
+    let mut out = String::with_capacity(s.len() + missing);
+    out.push_str(s);
+    out.extend(std::iter::repeat_n(' ', missing));
+    out.into()
+}
+
+/// The byte where UTF-8 `b`'s character after the first `n` starts, if
+/// it has more than `n`: Postgres's `pg_mbcharcliplen`.
+pub fn char_cut(b: &[u8], n: i32) -> Option<usize> {
+    let n = usize::try_from(n).unwrap_or(0);
+    if b.len() <= n {
+        return None;
+    }
+    // UTF-8 lead bytes start the characters.
+    let mut leads = b.iter().enumerate().filter(|&(_, &c)| c & 0xC0 != 0x80);
+    leads.nth(n).map(|(i, _)| i)
+}
+
+/// `CAST(d AS to)` for a non-null value.
+pub fn cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
+    let k = to.kind;
+    let out = match (d, k) {
+        (_, TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar) => {
+            let mut s = String::new();
+            match d {
+                // To itself the padding stays, for the new length to judge.
+                Datum::Bpchar(b) if k == TypeKind::Bpchar => s.push_str(b),
+                _ => to_text(d, env.style, &mut s),
+            }
+            if let Some(n) = to.max_chars()
+                && let Some(cut) = char_cut(s.as_bytes(), n)
+            {
+                // An explicit cast to a length truncates, as Postgres's does.
+                s.truncate(cut);
+            }
+            match (k, to.max_chars()) {
+                (TypeKind::Bpchar, Some(n)) => Datum::Bpchar(bpchar_pad(&s, n)),
+                (TypeKind::Bpchar, None) => Datum::Bpchar(s.into()),
+                _ => Datum::Text(s.into()),
+            }
+        }
+        (Datum::Text(s) | Datum::Bpchar(s), _) => parse(s, to, env)?,
+        (Datum::Oid(x), TypeKind::Int4) => Datum::Int4(*x as i32),
+        (Datum::Oid(x), TypeKind::Int8) => Datum::Int8((*x).into()),
+        (Datum::Int4(x), TypeKind::Oid) => Datum::Oid(*x as u32),
+        (Datum::Int2(_) | Datum::Int8(_), TypeKind::Oid) => {
+            // `int2` widens to `int4` and keeps its bits; `int8` is checked.
+            let v = int_value(d).unwrap_or(0);
+            Datum::Oid(match d {
+                Datum::Int2(x) => i32::from(*x) as u32,
+                _ => u32::try_from(v).map_err(|_| {
+                    ExecError::new(SqlState::NumericValueOutOfRange, "OID out of range")
+                })?,
+            })
+        }
+        (_, TypeKind::Int2 | TypeKind::Int4 | TypeKind::Int8) => match d {
+            Datum::Float4(_) | Datum::Float8(_) => {
+                let x = match d {
+                    Datum::Float4(x) => f64::from(*x),
+                    Datum::Float8(x) => *x,
+                    _ => unreachable!("a float"),
+                };
+                let r = x.round_ties_even();
+                // `FLOAT8_FITS_IN_INT64`: [MIN, -MIN), which also refuses NaN.
+                let fits = match k {
+                    TypeKind::Int2 => (-32768.0..32768.0).contains(&r),
+                    TypeKind::Int4 => (-2_147_483_648.0..2_147_483_648.0).contains(&r),
+                    _ => (-9_223_372_036_854_775_808.0..9_223_372_036_854_775_808.0).contains(&r),
+                };
+                if !fits {
+                    return Err(int_out_of_range(k));
+                }
+                make_int(k, r as i64)?
+            }
+            Datum::Numeric(n) => {
+                let name = match k {
+                    TypeKind::Int2 => "smallint",
+                    TypeKind::Int4 => "integer",
+                    _ => "bigint",
+                };
+                make_int(
+                    k,
+                    numeric::to_i64(*n, name)?.ok_or_else(|| int_out_of_range(k))?,
+                )?
+            }
+            Datum::Bool(b) => make_int(k, i64::from(*b))?,
+            _ => make_int(
+                k,
+                int_value(d).unwrap_or_else(|| panic!("cast of {d:?} to {to}")),
+            )?,
+        },
+        (_, TypeKind::Float4) => Datum::Float4(match d {
+            Datum::Float4(x) => *x,
+            Datum::Float8(x) => float8_to_float4(*x)?,
+            Datum::Numeric(n) => numeric::to_f32(*n)?,
+            _ => int_value(d).unwrap_or_else(|| panic!("cast of {d:?} to {to}")) as f32,
+        }),
+        (_, TypeKind::Float8) => Datum::Float8(match d {
+            Datum::Float4(x) => f64::from(*x),
+            Datum::Float8(x) => *x,
+            Datum::Numeric(n) => numeric::to_f64(*n),
+            _ => int_value(d).unwrap_or_else(|| panic!("cast of {d:?} to {to}")) as f64,
+        }),
+        (_, TypeKind::Numeric) => {
+            let n = match d {
+                Datum::Numeric(n) => *n,
+                Datum::Float4(x) => numeric::from_f32(*x)?,
+                Datum::Float8(x) => numeric::from_f64(*x)?,
+                _ => Numeric::from_i64(
+                    int_value(d).unwrap_or_else(|| panic!("cast of {d:?} to {to}")),
+                ),
+            };
+            Datum::Numeric(match to.precision_scale() {
+                Some((p, s)) => numeric::apply_typmod(n, p, s)?,
+                None => n,
+            })
+        }
+        (Datum::Int4(x), TypeKind::Bool) => Datum::Bool(*x != 0),
+        (Datum::Bool(_), TypeKind::Bool) => d.clone(),
+        (Datum::Date(x), TypeKind::Timestamp) => {
+            timestamp_typmod(datetime::date_to_timestamp(*x)?, to)?
+        }
+        (Datum::Timestamp(x), TypeKind::Date) => Datum::Date(datetime::timestamp_to_date(*x)),
+        (Datum::Timestamp(x), TypeKind::Timestamp) => timestamp_typmod(*x, to)?,
+        (Datum::Date(_), TypeKind::Date)
+        | (Datum::Bytea(_), TypeKind::Bytea)
+        | (Datum::Uuid(_), TypeKind::Uuid)
+        | (Datum::Oid(_), TypeKind::Oid) => d.clone(),
+        _ => return Err(ExecError::unsupported(format!("cast of {d:?} to {to}"))),
+    };
+    Ok(out)
+}
+
+/// `dtof`: the nearest `real`, `22003` when a finite value overflows or a
+/// nonzero one vanishes.
+pub fn float8_to_float4(x: f64) -> Result<f32> {
+    let r = x as f32;
+    if r.is_infinite() && x.is_finite() {
+        return Err(float_overflow());
+    }
+    if r == 0.0 && x != 0.0 {
+        return Err(float_underflow());
+    }
+    Ok(r)
+}
+
+/// A timestamp rounded to `to`'s precision, if it declares one.
+fn timestamp_typmod(t: i64, to: SqlType) -> Result<Datum> {
+    Ok(Datum::Timestamp(match to.time_precision() {
+        Some(p) => datetime::round_timestamp(t, p)?,
+        None => t,
+    }))
+}
+
+/// The type's input function on text.
+pub fn parse(s: &str, to: SqlType, env: &Env<'_>) -> Result<Datum> {
+    Ok(match to.kind {
+        TypeKind::Bool => Datum::Bool(text::parse_bool(s)?),
+        TypeKind::Int2 | TypeKind::Int4 | TypeKind::Int8 => {
+            make_int(to.kind, text::parse_int(s, to.kind)?)?
+        }
+        TypeKind::Float4 => Datum::Float4(text::parse_float4(s)?),
+        TypeKind::Float8 => Datum::Float8(text::parse_float8(s)?),
+        TypeKind::Bytea => Datum::Bytea(bytes::parse_bytea(s)?),
+        TypeKind::Uuid => Datum::Uuid(bytes::parse_uuid(s)?),
+        TypeKind::Oid => Datum::Oid(bytes::parse_oid(s)?),
+        TypeKind::Numeric => {
+            let n = numeric::parse(s)?;
+            Datum::Numeric(match to.precision_scale() {
+                Some((p, sc)) => numeric::apply_typmod(n, p, sc)?,
+                None => n,
+            })
+        }
+        TypeKind::Date => Datum::Date(datetime::parse_date(s, env.style.date, env.now)?),
+        TypeKind::Timestamp => {
+            timestamp_typmod(datetime::parse_timestamp(s, env.style.date, env.now)?, to)?
+        }
+        _ => return Err(ExecError::unsupported(format!("input of type {to}"))),
+    })
+}

@@ -10,8 +10,8 @@
 
 mod arith;
 mod cmp;
-mod dt;
 mod generic;
+mod io;
 mod logic;
 mod select;
 mod text;
@@ -59,7 +59,10 @@ pub fn broadcast(d: &Datum, ty: SqlType, n: usize) -> Result<Column> {
         (Values::I16(v), Datum::Int2(x)) => v.resize(n, *x),
         (Values::I32(v), Datum::Int4(x) | Datum::Date(x)) => v.resize(n, *x),
         (Values::I64(v), Datum::Int8(x) | Datum::Timestamp(x)) => v.resize(n, *x),
+        (Values::I64(v), Datum::Oid(x)) => v.resize(n, i64::from(*x)),
+        (Values::F32(v), Datum::Float4(x)) => v.resize(n, *x),
         (Values::F64(v), Datum::Float8(x)) => v.resize(n, *x),
+        (Values::U128(v), Datum::Uuid(x)) => v.resize(n, u128::from_be_bytes(*x)),
         _ => {
             for _ in 0..n {
                 c.push(d)?;
@@ -105,8 +108,7 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
             }
         }
         Expr::Cast { arg, to } | Expr::AssignCast { arg, to }
-            if arg_kind(arg, batch)?.is_integer()
-                && matches!(to.kind, TypeKind::Int4 | TypeKind::Int8 | TypeKind::Float8) =>
+            if arith::widens(arg_kind(arg, batch)?, to.kind) =>
         {
             match eval(arg, batch, sel, env)? {
                 Val::Col(c) => match arith::widen(&c, *to, batch.len) {
@@ -117,7 +119,8 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
             }
         }
         Expr::Cast { arg, to } | Expr::AssignCast { arg, to }
-            if to.is_varchar_n()
+            if to.kind == TypeKind::Varchar
+                && to.has_length()
                 && matches!(arg_kind(arg, batch)?, TypeKind::Text | TypeKind::Varchar) =>
         {
             let assign = matches!(e, Expr::AssignCast { .. });
@@ -129,12 +132,18 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
                 Val::Const(..) => generic::per_row(e, ty()?, batch, sel, env)?,
             }
         }
-        Expr::Cast { arg, to }
-            if matches!(to.kind, TypeKind::Date | TypeKind::Timestamp)
-                && arg_kind(arg, batch)?.is_string() =>
-        {
+        Expr::Cast { arg, to } if io::reads(to.kind) && arg_kind(arg, batch)?.is_string() => {
             match eval(arg, batch, sel, env)? {
-                Val::Col(c) => match dt::from_text(&c, *to, batch.len, sel, env)? {
+                Val::Col(c) => match io::from_text(&c, *to, batch.len, sel, env)? {
+                    Some(v) => v,
+                    None => generic::per_row(e, ty()?, batch, sel, env)?,
+                },
+                Val::Const(..) => generic::per_row(e, ty()?, batch, sel, env)?,
+            }
+        }
+        Expr::Cast { arg, to } if *to == SqlType::TEXT && io::writes(arg_kind(arg, batch)?) => {
+            match eval(arg, batch, sel, env)? {
+                Val::Col(c) => match io::to_text(&c, *to, batch.len, env)? {
                     Some(v) => v,
                     None => generic::per_row(e, ty()?, batch, sel, env)?,
                 },
@@ -142,19 +151,10 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
             }
         }
         Expr::Cast { arg, to }
-            if *to == SqlType::TEXT
-                && matches!(arg_kind(arg, batch)?, TypeKind::Date | TypeKind::Timestamp) =>
-        {
-            match eval(arg, batch, sel, env)? {
-                Val::Col(c) => match dt::to_text(&c, *to, batch.len, env)? {
-                    Some(v) => v,
-                    None => generic::per_row(e, ty()?, batch, sel, env)?,
-                },
-                Val::Const(..) => generic::per_row(e, ty()?, batch, sel, env)?,
-            }
-        }
-        Expr::Cast { arg, to }
-            if to.kind == crate::types::TypeKind::Text && arg_kind(arg, batch)?.is_integer() =>
+            if *to == SqlType::TEXT && {
+                let k = arg_kind(arg, batch)?;
+                k.is_integer() || k == TypeKind::Oid
+            } =>
         {
             match eval(arg, batch, sel, env)? {
                 Val::Col(c) => match text::int_to_text(&c, batch.len)? {
@@ -169,7 +169,7 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
             arg,
         } if {
             let k = arg_kind(arg, batch)?;
-            k.is_integer() || k == crate::types::TypeKind::Float8
+            k.is_integer() || matches!(k, TypeKind::Float4 | TypeKind::Float8)
         } =>
         {
             match eval(arg, batch, sel, env)? {

@@ -1,9 +1,10 @@
 //! SQL types as Postgres 17 names them, and single values.
 
-use std::cmp::Ordering;
 use std::fmt;
 
+mod datum;
 mod numeric;
+pub use datum::{Datum, bpchar_trim, float8_cmp};
 pub use numeric::Numeric;
 
 /// `VARHDRSZ`: Postgres adds it to the declared length of `varchar(n)`,
@@ -164,12 +165,17 @@ impl TypeKind {
                 | TypeKind::Int2
                 | TypeKind::Int4
                 | TypeKind::Int8
+                | TypeKind::Float4
                 | TypeKind::Float8
                 | TypeKind::Numeric
                 | TypeKind::Text
                 | TypeKind::Varchar
+                | TypeKind::Bpchar
+                | TypeKind::Bytea
                 | TypeKind::Date
                 | TypeKind::Timestamp
+                | TypeKind::Uuid
+                | TypeKind::Oid
         )
     }
 
@@ -212,12 +218,22 @@ impl SqlType {
     pub const INT4: SqlType = SqlType::of(TypeKind::Int4);
     /// `bigint`.
     pub const INT8: SqlType = SqlType::of(TypeKind::Int8);
+    /// `real`.
+    pub const FLOAT4: SqlType = SqlType::of(TypeKind::Float4);
     /// `double precision`.
     pub const FLOAT8: SqlType = SqlType::of(TypeKind::Float8);
     /// `numeric` without precision or scale.
     pub const NUMERIC: SqlType = SqlType::of(TypeKind::Numeric);
     /// `text`.
     pub const TEXT: SqlType = SqlType::of(TypeKind::Text);
+    /// `character` of any length, what `char(n)` is without its `n`.
+    pub const BPCHAR: SqlType = SqlType::of(TypeKind::Bpchar);
+    /// `bytea`.
+    pub const BYTEA: SqlType = SqlType::of(TypeKind::Bytea);
+    /// `uuid`.
+    pub const UUID: SqlType = SqlType::of(TypeKind::Uuid);
+    /// `oid`.
+    pub const OID: SqlType = SqlType::of(TypeKind::Oid);
     /// `date`.
     pub const DATE: SqlType = SqlType::of(TypeKind::Date);
     /// `timestamp without time zone`.
@@ -286,10 +302,10 @@ impl SqlType {
         Some((m >> 16, scale))
     }
 
-    /// Whether this is `varchar(n)`, where an assignment cast differs
-    /// from `CAST`.
-    pub fn is_varchar_n(self) -> bool {
-        self.kind == TypeKind::Varchar && self.max_chars().is_some()
+    /// Whether this is `varchar(n)` or `char(n)`, where an assignment cast
+    /// differs from `CAST`.
+    pub fn has_length(self) -> bool {
+        self.max_chars().is_some()
     }
 
     /// Whether two types hold the same values: equal kinds, any modifiers.
@@ -310,6 +326,9 @@ impl fmt::Display for SqlType {
             let (base, zone) = name.split_once(' ').unwrap_or((name, ""));
             let sep = if zone.is_empty() { "" } else { " " };
             write!(f, "{base}({p}){sep}{zone}")
+        } else if *self == SqlType::BPCHAR {
+            // `character` alone is read as `character(1)`.
+            f.write_str("bpchar")
         } else {
             f.write_str(name)
         }
@@ -350,94 +369,4 @@ pub struct Interval {
     pub days: i32,
     /// Microseconds.
     pub micros: i64,
-}
-
-/// One value of a SQL type, or null.
-#[derive(Clone, Debug, PartialEq)]
-#[non_exhaustive]
-pub enum Datum {
-    /// SQL null, of whatever type the context gives it.
-    Null,
-    /// `boolean`.
-    Bool(bool),
-    /// `smallint`.
-    Int2(i16),
-    /// `integer`.
-    Int4(i32),
-    /// `bigint`.
-    Int8(i64),
-    /// `real`.
-    Float4(f32),
-    /// `double precision`.
-    Float8(f64),
-    /// `numeric`.
-    Numeric(Numeric),
-    /// `text`, `varchar` or `char`.
-    Text(Box<str>),
-    /// `bytea`.
-    Bytea(Box<[u8]>),
-    /// `date`: days since 2000-01-01, as Postgres stores it.
-    Date(i32),
-    /// `time`: microseconds since midnight.
-    Time(i64),
-    /// `timestamp`: microseconds since 2000-01-01 00:00:00.
-    Timestamp(i64),
-    /// `timestamptz`: microseconds since 2000-01-01 00:00:00 UTC.
-    TimestampTz(i64),
-    /// `interval`.
-    Interval(Interval),
-    /// `uuid`.
-    Uuid([u8; 16]),
-}
-
-impl Datum {
-    /// Whether this is null.
-    pub fn is_null(&self) -> bool {
-        matches!(self, Datum::Null)
-    }
-
-    /// The kind this value belongs to, or `None` for null.
-    pub fn kind(&self) -> Option<TypeKind> {
-        Some(match self {
-            Datum::Null => return None,
-            Datum::Bool(_) => TypeKind::Bool,
-            Datum::Int2(_) => TypeKind::Int2,
-            Datum::Int4(_) => TypeKind::Int4,
-            Datum::Int8(_) => TypeKind::Int8,
-            Datum::Float4(_) => TypeKind::Float4,
-            Datum::Float8(_) => TypeKind::Float8,
-            Datum::Numeric(_) => TypeKind::Numeric,
-            Datum::Text(_) => TypeKind::Text,
-            Datum::Bytea(_) => TypeKind::Bytea,
-            Datum::Date(_) => TypeKind::Date,
-            Datum::Time(_) => TypeKind::Time,
-            Datum::Timestamp(_) => TypeKind::Timestamp,
-            Datum::TimestampTz(_) => TypeKind::TimestampTz,
-            Datum::Interval(_) => TypeKind::Interval,
-            Datum::Uuid(_) => TypeKind::Uuid,
-        })
-    }
-
-    /// Whether this value can stand for a column of type `ty`: null fits
-    /// any type, and a string fits every string kind.
-    pub fn fits(&self, ty: SqlType) -> bool {
-        match self.kind() {
-            None => true,
-            Some(TypeKind::Text) => {
-                ty.kind.is_string() || ty.kind == TypeKind::Json || ty.kind == TypeKind::Jsonb
-            }
-            Some(k) => k == ty.kind,
-        }
-    }
-}
-
-/// Postgres's total order on `double precision` for sorting and grouping:
-/// `NaN` equals itself and sorts above every other value, `-0 = 0`.
-pub fn float8_cmp(a: f64, b: f64) -> Ordering {
-    match (a.is_nan(), b.is_nan()) {
-        (true, true) => Ordering::Equal,
-        (true, false) => Ordering::Greater,
-        (false, true) => Ordering::Less,
-        (false, false) => a.partial_cmp(&b).unwrap_or(Ordering::Equal),
-    }
 }

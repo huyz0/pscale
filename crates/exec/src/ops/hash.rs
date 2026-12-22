@@ -2,7 +2,7 @@
 //! Postgres's rules:
 //! nulls form one group, `-0` and `0` are one value and so is every `NaN`
 //! (`float8eq`), numerics compare by value (`1.0 = 1.00`), strings
-//! bytewise (the `C` collation). Equal keys hash alike.
+//! bytewise (the `C` collation), `char(n)` without its padding. Equal keys hash alike.
 
 use crate::batch::{Column, Values};
 use crate::scalar::numeric;
@@ -78,9 +78,11 @@ pub(super) fn hash_column(c: &Column, rows: &[u32], hashes: &mut [u64]) {
         Values::I16(v) => each!(|r: usize| v[r] as u64),
         Values::I32(v) => each!(|r: usize| v[r] as u64),
         Values::I64(v) => each!(|r: usize| v[r] as u64),
+        Values::F32(v) => each!(|r: usize| float(v[r].into())),
+        Values::U128(v) => each!(|r: usize| mix(v[r] as u64, (v[r] >> 64) as u64)),
         Values::F64(v) => each!(|r: usize| float(v[r])),
         Values::Numeric(v) => each!(|r: usize| num(v[r])),
-        Values::Bytes { .. } => each!(|r: usize| bytes(c.values.bytes(r))),
+        Values::Bytes { .. } => each!(|r: usize| bytes(c.key_bytes(r))),
     }
 }
 
@@ -102,11 +104,13 @@ pub(super) fn eq_at(a: &Column, i: usize, b: &Column, j: usize) -> bool {
         (Values::I16(x), Values::I16(y)) => x[i] == y[j],
         (Values::I32(x), Values::I32(y)) => x[i] == y[j],
         (Values::I64(x), Values::I64(y)) => x[i] == y[j],
+        (Values::U128(x), Values::U128(y)) => x[i] == y[j],
+        (Values::F32(x), Values::F32(y)) => x[i] == y[j] || (x[i].is_nan() && y[j].is_nan()),
         (Values::F64(x), Values::F64(y)) => x[i] == y[j] || (x[i].is_nan() && y[j].is_nan()),
         (Values::Numeric(x), Values::Numeric(y)) => {
             numeric::cmp(x[i], y[j]) == std::cmp::Ordering::Equal
         }
-        (Values::Bytes { .. }, Values::Bytes { .. }) => a.values.bytes(i) == b.values.bytes(j),
+        (Values::Bytes { .. }, Values::Bytes { .. }) => a.key_bytes(i) == b.key_bytes(j),
         _ => false,
     }
 }

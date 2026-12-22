@@ -1,6 +1,6 @@
 # pscale-wire: notes for agents
 
-- Layer 7. Depends on `pscale-crypto` and nothing else of pscale: no Raft, no SQL. The gateway
+- Layer 7. Depends on `pscale-crypto` and `pscale-float` and nothing else of pscale: no Raft, no SQL. The gateway
   implements `Service` and `Session` over the SQL engine; this crate never names them (OQ-51).
 - The wire owns startup, authentication, statement and portal maps, error recovery, pipelining
   and `ReadyForQuery`. The engine owns SQL, parameter decoding, results and transaction status.

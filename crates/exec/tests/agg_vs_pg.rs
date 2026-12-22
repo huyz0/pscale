@@ -57,8 +57,12 @@ fn table(seed: u64) -> Table {
                 // shows, and a float sum's rounding, follow that order.
                 // Both answers are right; these columns stay out.
                 let exact = |e: &Expr| {
-                    e.ty(&schema)
-                        .is_ok_and(|t| !matches!(t.kind, TypeKind::Float8 | TypeKind::Numeric))
+                    e.ty(&schema).is_ok_and(|t| {
+                        !matches!(
+                            t.kind,
+                            TypeKind::Float4 | TypeKind::Float8 | TypeKind::Numeric
+                        )
+                    })
                 };
                 keys.retain(|k: &Expr| exact(k));
                 aggs.retain(|a: &AggExpr| a.arg.as_ref().is_none_or(exact));

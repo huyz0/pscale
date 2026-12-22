@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use pscale_exec::scalar::datetime::DateStyle;
+use pscale_exec::scalar::{ByteaOutput, Style, datetime::DateStyle};
 use pscale_sql::plan::PlanSettings;
 use pscale_sql::utility::Level;
 
@@ -17,8 +17,8 @@ pub struct Derived {
     pub bind: pscale_sql::Settings,
     /// The planner's `enable_*`.
     pub plan: PlanSettings,
-    /// `DateStyle`.
-    pub date_style: DateStyle,
+    /// `DateStyle`, `bytea_output` and `extra_float_digits`.
+    pub style: Style,
     /// `statement_timeout`, unless 0.
     pub statement_timeout: Option<Duration>,
     /// `lock_timeout` and `deadlock_timeout`.
@@ -68,7 +68,14 @@ impl Derived {
                 nestloop: on("enable_nestloop"),
                 join_order: None,
             },
-            date_style: style(get("DateStyle")),
+            style: Style {
+                date: date_style(get("DateStyle")),
+                bytea: match get("bytea_output") {
+                    "escape" => ByteaOutput::Escape,
+                    _ => ByteaOutput::Hex,
+                },
+                float_digits: get("extra_float_digits").parse().unwrap_or(1),
+            },
             statement_timeout: time("statement_timeout"),
             limits: pscale_store::Limits {
                 session: None,
@@ -84,7 +91,7 @@ impl Derived {
     }
 }
 
-fn style(text: &str) -> DateStyle {
+fn date_style(text: &str) -> DateStyle {
     use pscale_exec::scalar::datetime::{DateOrder, DateOutput};
     let (format, order) = text.split_once(", ").unwrap_or(("ISO", "MDY"));
     DateStyle {

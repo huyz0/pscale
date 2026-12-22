@@ -57,10 +57,7 @@ fn key(c: &MemCatalog) -> CacheKey {
 const ENV: Env<'static> = Env {
     params: &[],
     init: pscale_exec::scalar::eval::Init::Values(&[]),
-    date_style: pscale_exec::scalar::datetime::DateStyle {
-        output: pscale_exec::scalar::datetime::DateOutput::Iso,
-        order: pscale_exec::scalar::datetime::DateOrder::Mdy,
-    },
+    style: pscale_exec::scalar::Style::DEFAULT,
     now: None,
 };
 

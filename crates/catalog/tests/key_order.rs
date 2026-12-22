@@ -144,7 +144,7 @@ fn parse(kind: TypeKind, text: &str) -> Datum {
         to: SqlType::of(kind),
     };
     let env = Env {
-        date_style: DateStyle::default(),
+        style: DateStyle::default().into(),
         ..Env::default()
     };
     eval_row(&e, &[], &env).unwrap_or_else(|e| panic!("{text}: {e}"))

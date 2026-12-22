@@ -11,7 +11,7 @@ fn datum(value: Value, ty: u32) -> Datum {
     let env = Env {
         params: &[],
         init: Init::Values(&[]),
-        date_style: Default::default(),
+        style: Default::default(),
         now: None,
     };
     let slot = Slot {

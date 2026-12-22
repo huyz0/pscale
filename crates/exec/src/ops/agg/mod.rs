@@ -7,6 +7,7 @@
 //! gives one row even over no input. Memory is held against the budget
 //! (`53200` when it runs out).
 
+mod accum;
 mod distinct;
 #[cfg(test)]
 mod distinct_tests;

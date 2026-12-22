@@ -48,7 +48,7 @@ fn run(init: Vec<InitValue>, root: PhysicalPlan, params: &[Datum]) -> (Run, Sess
     };
     let settings = Settings {
         params: params.into(),
-        date_style: Default::default(),
+        style: Default::default(),
         now: None,
         budget: s.budget.clone(),
         interrupt: Some(Arc::clone(&s.interrupt)),
@@ -216,7 +216,7 @@ fn an_interrupt_stops_an_operator_that_is_still_reading() {
         let interrupt: Arc<Interrupt> = Arc::default();
         let settings = Settings {
             params: Arc::default(),
-            date_style: Default::default(),
+            style: Default::default(),
             now: None,
             budget: MemoryBudget::new(1 << 30),
             interrupt: Some(Arc::clone(&interrupt)),
@@ -291,7 +291,7 @@ fn sendable<T: Send + 'static>(t: T) -> T {
 fn a_ready_plan_runs_again_and_again() {
     let settings = || Settings {
         params: Arc::new([]),
-        date_style: Default::default(),
+        style: Default::default(),
         now: None,
         budget: MemoryBudget::new(1 << 20),
         interrupt: None,

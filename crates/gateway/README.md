@@ -25,8 +25,7 @@ is a node's `Service`, `Session` one client's.
 Refused with `0A000`, naming the feature: what `pscale-sql` and `pscale-exec` refuse (`WITH`,
 `UNION`, `UPDATE ... FROM`, `FOR UPDATE`, `EXPLAIN`, `COPY`, SQL cursors and `PREPARE`, `serial`,
 `CHECK`, temporary tables and others), schemas but `public`, two-phase commit, settings that would
-have to act and do not (`idle_in_transaction_session_timeout`), time zones spelled as POSIX rules, client encodings but UTF8,
-`extra_float_digits` below 1.
+have to act and do not (`idle_in_transaction_session_timeout`), time zones spelled as POSIX rules, client encodings but UTF8.
 
 Answered otherwise:
 

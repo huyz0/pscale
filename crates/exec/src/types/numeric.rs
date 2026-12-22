@@ -5,7 +5,7 @@ use std::fmt;
 /// A `numeric` value: `mantissa × 10^-scale`, or a special value (see
 /// [`Numeric::SPECIAL`]). Covers 38 digits; Postgres's own numeric reaches
 /// 131,072 (OQ-53).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Numeric {
     /// The digits as an integer.
     pub mantissa: i128,

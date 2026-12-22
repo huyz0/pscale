@@ -145,7 +145,7 @@ impl Session {
     /// What reading a literal or a parameter depends on.
     pub(crate) fn env(&self) -> Env<'static> {
         Env {
-            date_style: self.gucs.get().date_style,
+            style: self.gucs.get().style,
             now: Some(self.block.now()),
             ..Env::default()
         }

@@ -90,9 +90,9 @@ pub(super) fn compare_one(e: &Expr, batch: &Batch, sel: Option<&[u32]>, env: &En
 /// Equal values, NaN equal to NaN, numerics by value and scale.
 fn same(a: &Datum, b: &Datum) -> bool {
     match (a, b) {
-        (Datum::Float8(x), Datum::Float8(y)) => {
-            x.to_bits() == y.to_bits() || (x.is_nan() && y.is_nan())
-        }
+        (Datum::Float8(x), Datum::Float8(y)) if x.is_nan() => y.is_nan(),
+        (Datum::Float8(x), Datum::Float8(y)) => x.to_bits() == y.to_bits(),
+        (Datum::Float4(x), Datum::Float4(y)) if x.is_nan() => y.is_nan(),
         _ => a == b,
     }
 }
@@ -322,7 +322,7 @@ fn folding_and_lowering_keep_answers() {
             // Compared as text, where NaN equals NaN.
             let show = |d: Datum| {
                 let mut s = String::new();
-                crate::scalar::ops::to_text(&d, env.date_style, &mut s);
+                crate::scalar::ops::to_text(&d, env.style, &mut s);
                 (d.is_null(), s)
             };
             if let Ok(v) = eval_row(&e, &row, &env) {
@@ -409,7 +409,7 @@ fn date_and_timestamp_casts_equal_the_row_evaluator() {
     ] {
         for order in [DateOrder::Mdy, DateOrder::Dmy, DateOrder::Ymd] {
             let env = Env {
-                date_style: DateStyle { output, order },
+                style: DateStyle { output, order }.into(),
                 ..Env::default()
             };
             for to in targets {

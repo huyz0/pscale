@@ -5,6 +5,7 @@ use super::{Val, eval};
 use crate::batch::{Batch, Column, Sel};
 use crate::expr::{BinaryOp, Expr};
 use crate::scalar::eval::{Env, eval_row};
+use crate::scalar::{ByteaOutput, Style};
 use crate::types::{Datum, Field, SqlType};
 
 /// The LIKE kernel's matchers (exact, prefix, suffix, contains, pieces)
@@ -204,6 +205,126 @@ fn integer_casts_equal_the_row_evaluator() {
                 super::tests::compare_one(&e, &b, None, &env);
                 super::tests::compare_one(&e, &b, Some(&[1, 2]), &env);
             }
+        }
+    }
+}
+
+#[test]
+fn text_casts_equal_the_row_evaluator() {
+    let text = |s: &str| Datum::Text(s.into());
+    let typed = [
+        (
+            SqlType::FLOAT4,
+            vec![
+                Datum::Float4(-0.0),
+                Datum::Null,
+                Datum::Float4(f32::NAN),
+                Datum::Float4(1.5e-9),
+            ],
+        ),
+        (
+            SqlType::FLOAT8,
+            vec![
+                Datum::Float8(f64::INFINITY),
+                Datum::Null,
+                Datum::Float8(0.1 + 0.2),
+                Datum::Float8(1e300),
+            ],
+        ),
+        (
+            SqlType::UUID,
+            vec![
+                Datum::Uuid([0xAB; 16]),
+                Datum::Null,
+                Datum::Uuid([0; 16]),
+                Datum::Uuid([0x1F; 16]),
+            ],
+        ),
+        (
+            SqlType::BYTEA,
+            vec![
+                Datum::Bytea([0, 0x7F, 0x80, b'\\'].into()),
+                Datum::Null,
+                Datum::Bytea([].into()),
+                Datum::Bytea(b"abc".as_slice().into()),
+            ],
+        ),
+        (
+            SqlType::OID,
+            vec![
+                Datum::Oid(u32::MAX),
+                Datum::Null,
+                Datum::Oid(0),
+                Datum::Oid(1),
+            ],
+        ),
+        (
+            SqlType::DATE,
+            vec![
+                Datum::Date(-1),
+                Datum::Null,
+                Datum::Date(i32::MAX),
+                Datum::Date(0),
+            ],
+        ),
+        (
+            SqlType::TIMESTAMP,
+            vec![
+                Datum::Timestamp(-1),
+                Datum::Null,
+                Datum::Timestamp(i64::MIN),
+                Datum::Timestamp(0),
+            ],
+        ),
+    ];
+    let styles = [
+        Style::DEFAULT,
+        Style {
+            bytea: ByteaOutput::Escape,
+            float_digits: -3,
+            ..Style::DEFAULT
+        },
+    ];
+    for style in styles {
+        let env = Env {
+            style,
+            ..Env::default()
+        };
+        for (ty, d) in &typed {
+            let b = Batch::new(vec![Column::from_datums(*ty, d).unwrap()], d.len());
+            for sel in [None, Some([1, 2].as_slice())] {
+                super::tests::compare_one(&Expr::col(0).cast(SqlType::TEXT), &b, sel, &env);
+            }
+        }
+    }
+    // Rows 0 to 3 read as each type in turn; the others raise for it.
+    let env = Env::default();
+    let inputs = [
+        (SqlType::FLOAT4, ["1e-46", " 2.5 ", "NaN"]),
+        (SqlType::FLOAT8, ["1e400", "-inf", "0x10"]),
+        (
+            SqlType::UUID,
+            [
+                "a0eebc99",
+                "{A0EEBC999C0B4EF8BB6D6BB9BD380A11}",
+                "a0ee-bc99-9c0b-4ef8-bb6d-6bb9-bd38-0a11",
+            ],
+        ),
+        (SqlType::DATE, ["2024-02-30", "2024-02-29", "infinity"]),
+        (
+            SqlType::timestamp(2),
+            ["x", "2024-02-29 1:02:03.456", "epoch"],
+        ),
+    ];
+    for (to, [bad, a, b]) in inputs {
+        let d = [text(a), Datum::Null, text(b), text(bad)];
+        let batch = Batch::new(
+            vec![Column::from_datums(SqlType::TEXT, &d).unwrap()],
+            d.len(),
+        );
+        let e = Expr::col(0).cast(to);
+        for sel in [None, Some([0, 1, 2].as_slice()), Some([3].as_slice())] {
+            super::tests::compare_one(&e, &batch, sel, &env);
         }
     }
 }

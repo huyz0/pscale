@@ -8,7 +8,7 @@
 
 mod common;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use common::{pg, plans};
 use pscale_exec::expr::{AggExpr, AggFunc, Expr};
@@ -53,7 +53,10 @@ fn table(rng: &mut Rng, id: u64, name: &str, n: usize) -> (TableRef, Vec<Vec<Dat
 /// rows arrive in; Postgres may choose another order (a sort for
 /// `DISTINCT`, another join order). Where it can, such columns stay out.
 fn exact(ty: SqlType) -> bool {
-    !matches!(ty.kind, TypeKind::Float8 | TypeKind::Numeric)
+    !matches!(
+        ty.kind,
+        TypeKind::Float4 | TypeKind::Float8 | TypeKind::Numeric
+    )
 }
 
 const TYPES: [SqlType; 7] = [
@@ -229,9 +232,16 @@ fn theirs(conn: &str, seeds: std::ops::Range<u64>) -> Vec<String> {
 /// Plans compared, the explained differences by reason, and the rest.
 type Compared = (usize, BTreeMap<&'static str, usize>, Vec<String>);
 
-/// `conn`, in a live run, lets a difference be checked against Postgres's
-/// answers for the plan's join inputs.
-fn compare(seeds: std::ops::Range<u64>, answers: &[String], conn: Option<&str>) -> Compared {
+/// Where Postgres's answers for a plan's join inputs, each read whole,
+/// come from: a live server, or the recorded plans (by number) with an
+/// input that raises, and its code.
+enum Inputs<'a> {
+    Live(&'a str),
+    Recorded(&'a BTreeSet<(usize, String)>),
+}
+
+/// `inputs` lets a difference be checked against the plan's join inputs.
+fn compare(seeds: std::ops::Range<u64>, answers: &[String], inputs: &Inputs<'_>) -> Compared {
     let (mut cases, mut explained, mut diffs) = (0, BTreeMap::new(), Vec::new());
     let mut at = 0;
     for seed in seeds {
@@ -275,10 +285,13 @@ fn compare(seeds: std::ops::Range<u64>, answers: &[String], conn: Option<&str>) 
             // a nested loop's inner rows one at a time, stopping at a semi
             // join's first match, where the executor reads the left side
             // first and filters whole batches. Either is a valid evaluation
-            // order. Postgres is asked, so a live run only.
-            if let (Some(conn), (Some(c), None) | (None, Some(c))) =
-                (conn, (code(&got), code(want)))
-                && input_raises(conn, &c, p, &setup(&case(seed)), &src)
+            // order.
+            if let (Some(c), None) | (None, Some(c)) = (code(&got), code(want))
+                && match inputs {
+                    Inputs::Live(conn) => theirs_raise(conn, &c, p, &setup(&case(seed))),
+                    Inputs::Recorded(set) => set.contains(&(at - 1, c.clone())),
+                }
+                && ours_raise(&c, p, &src)
             {
                 *explained
                     .entry("join input read to another depth")
@@ -294,21 +307,49 @@ fn compare(seeds: std::ops::Range<u64>, answers: &[String], conn: Option<&str>) 
     (cases, explained, diffs)
 }
 
-/// Whether a join input of `p`, read whole, raises `code` on both the
-/// executor and Postgres (`setup` makes its tables there).
-fn input_raises(conn: &str, code: &str, p: &PhysicalPlan, setup: &str, src: &MemSource) -> bool {
-    let inputs = join_inputs(p);
-    let named: Vec<(String, &PhysicalPlan, bool)> = inputs
+fn raises(answer: &str, code: &str) -> bool {
+    answer.ends_with(&format!("\tERROR {code}"))
+}
+
+/// Whether a join input of `p`, read whole, raises `code` on the executor.
+fn ours_raise(code: &str, p: &PhysicalPlan, src: &MemSource) -> bool {
+    join_inputs(p)
+        .iter()
+        .any(|j| raises(&plans::ours(j, false, src).0, code))
+}
+
+/// The same on Postgres; `setup` makes the plan's tables there.
+fn theirs_raise(conn: &str, code: &str, p: &PhysicalPlan, setup: &str) -> bool {
+    let named: Vec<(String, &PhysicalPlan, bool)> = join_inputs(p)
         .iter()
         .enumerate()
         .map(|(i, j)| (format!("j{i}"), *j, false))
         .collect();
     let theirs = plans::theirs(conn, setup, &named);
-    let raises = |a: &str| a.ends_with(&format!("\tERROR {code}"));
-    inputs
-        .iter()
-        .enumerate()
-        .any(|(i, j)| raises(&theirs[&format!("j{i}")]) && raises(&plans::ours(j, false, src).0))
+    theirs.values().any(|a| raises(a, code))
+}
+
+/// The recorded plans that the executor answers with an error and
+/// Postgres does not, where Postgres raises it for a join input.
+fn raising_inputs(conn: &str, answers: &[String]) -> Vec<(usize, String)> {
+    let mut out = Vec::new();
+    for seed in 0..RECORDED {
+        let c = case(seed);
+        let mut src = MemSource::new();
+        src.insert(&c.t.0, &c.t.1).expect("t encodes");
+        src.insert(&c.u.0, &c.u.1).expect("u encodes");
+        for (i, (p, ordered)) in c.plans.iter().enumerate() {
+            let at = seed as usize * PLANS_PER_SEED + i;
+            let got = plans::ours(p, *ordered, &src).0;
+            if let Some((_, code)) = got.split_once("\tERROR ")
+                && !answers[at].contains("\tERROR ")
+                && theirs_raise(conn, code, p, &setup(&c))
+            {
+                out.push((at, code.to_string()));
+            }
+        }
+    }
+    out
 }
 
 /// The digests of the plans' SQL, in `theirs`'s order.
@@ -366,11 +407,14 @@ fn plans_match_recorded_postgres() {
     if std::env::var("PSCALE_RECORD").is_ok_and(|v| v == "1") {
         let conn = pg::conninfo().expect("PSCALE_PG17 names a Postgres 17");
         let mut file = String::from(
-            "# Recorded from Postgres 17 by crates/exec/tests/plan_fuzz.rs (PSCALE_RECORD=1):\n# plan<TAB>digest of its SQL<TAB>answer (see tests/common/plans.rs).\n",
+            "# Recorded from Postgres 17 by crates/exec/tests/plan_fuzz.rs (PSCALE_RECORD=1):\n# plan<TAB>digest of its SQL<TAB>answer (see tests/common/plans.rs).\n# !plan<TAB>code: a join input of that plan, read whole, raises the code.\n",
         );
         let answers = theirs(&conn, 0..RECORDED);
         for (i, (d, a)) in digests(0..RECORDED).iter().zip(&answers).enumerate() {
             file.push_str(&format!("{i}\t{d}\t{}\n", esc(a)));
+        }
+        for (at, code) in raising_inputs(&conn, &answers) {
+            file.push_str(&format!("!{at}\t{code}\n"));
         }
         std::fs::write(FIXTURE, file).expect("fixture written");
     }
@@ -395,7 +439,12 @@ fn plans_match_recorded_postgres() {
         RECORDED as usize * PLANS_PER_SEED,
         "re-record"
     );
-    let (cases, explained, diffs) = compare(0..RECORDED, &answers, None);
+    let raising = file
+        .lines()
+        .filter_map(|l| l.strip_prefix('!')?.split_once('\t'))
+        .filter_map(|(at, code)| Some((at.parse().ok()?, code.to_string())))
+        .collect();
+    let (cases, explained, diffs) = compare(0..RECORDED, &answers, &Inputs::Recorded(&raising));
     assert!(
         diffs.is_empty(),
         "{} of {cases} differ (explained: {explained:?}):\n{}",
@@ -422,7 +471,7 @@ fn plans_match_live_postgres() {
         .unwrap_or(RECORDED);
     let seeds = from..from + n;
     let answers = theirs(&conn, seeds.clone());
-    let (cases, explained, diffs) = compare(seeds, &answers, Some(&conn));
+    let (cases, explained, diffs) = compare(seeds, &answers, &Inputs::Live(&conn));
     for d in diffs.iter().take(20) {
         eprintln!("{d}");
     }

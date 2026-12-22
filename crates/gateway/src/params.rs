@@ -17,6 +17,11 @@ fn kind(oid: u32) -> Result<TypeKind> {
         types::INT2 => TypeKind::Int2,
         types::INT4 => TypeKind::Int4,
         types::INT8 => TypeKind::Int8,
+        types::OID => TypeKind::Oid,
+        types::FLOAT4 => TypeKind::Float4,
+        types::UUID => TypeKind::Uuid,
+        types::BYTEA => TypeKind::Bytea,
+        types::BPCHAR => TypeKind::Bpchar,
         types::FLOAT8 => TypeKind::Float8,
         types::NUMERIC => TypeKind::Numeric,
         types::TEXT | types::UNKNOWN => TypeKind::Text,
@@ -119,6 +124,11 @@ fn binary(v: &[u8], kind: TypeKind, n: usize) -> Result<Datum> {
         TypeKind::Int2 => Datum::Int2(i16::from_be_bytes(fixed(v, n)?)),
         TypeKind::Int4 => Datum::Int4(i32::from_be_bytes(fixed(v, n)?)),
         TypeKind::Int8 => Datum::Int8(i64::from_be_bytes(fixed(v, n)?)),
+        TypeKind::Oid => Datum::Oid(u32::from_be_bytes(fixed(v, n)?)),
+        TypeKind::Float4 => Datum::Float4(f32::from_be_bytes(fixed(v, n)?)),
+        TypeKind::Uuid => Datum::Uuid(fixed(v, n)?),
+        TypeKind::Bytea => Datum::Bytea(v.into()),
+        TypeKind::Bpchar => Datum::Bpchar(utf8(v)?.into()),
         TypeKind::Float8 => Datum::Float8(f64::from_be_bytes(fixed(v, n)?)),
         TypeKind::Date => {
             let d = i32::from_be_bytes(fixed(v, n)?);

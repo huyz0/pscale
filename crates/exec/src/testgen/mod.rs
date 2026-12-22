@@ -60,6 +60,11 @@ pub fn schema() -> Schema {
         ("n", SqlType::NUMERIC),
         ("t", SqlType::TEXT),
         ("d", SqlType::DATE),
+        ("g", SqlType::FLOAT4),
+        ("c", SqlType::bpchar(4)),
+        ("y", SqlType::BYTEA),
+        ("u", SqlType::UUID),
+        ("o", SqlType::OID),
     ]
     .into_iter()
     .map(|(n, ty)| Field::new(n, ty, true))
@@ -117,6 +122,58 @@ pub fn value(rng: &mut Rng, kind: TypeKind) -> Datum {
         } else {
             rng.below(40_000) as i32 - 20_000
         }),
+        TypeKind::Float4 => Datum::Float4(if edge {
+            rng.pick(&[
+                f32::NAN,
+                f32::INFINITY,
+                f32::NEG_INFINITY,
+                -0.0,
+                0.0,
+                3e38,
+                1e-38,
+                1e-45,
+                0.1,
+                16_777_216.0,
+                -3.5,
+            ])
+        } else {
+            (rng.below(20_000) as f32 - 10_000.0) / 8.0
+        }),
+        // Padded to the four characters of the batch's column.
+        TypeKind::Bpchar => Datum::Bpchar(
+            rng.pick(&[
+                "    ", "a   ", "ab  ", "AbC ", "é   ", "a\u{1}  ", "ab% ", "10  ",
+            ])
+            .into(),
+        ),
+        TypeKind::Bytea => Datum::Bytea(
+            rng.pick(&[
+                &b""[..],
+                b"\0",
+                b"\0\0",
+                b"a",
+                b"ab",
+                b"\xff",
+                b"\\x",
+                b"0123456789abcdef0",
+            ])
+            .into(),
+        ),
+        TypeKind::Uuid => {
+            let mut u = [0u8; 16];
+            if edge {
+                u = [rng.pick(&[0, 0xff]); 16];
+            }
+            // One byte that differs, at either end, so ties and near
+            // misses are common.
+            u[rng.pick(&[0, 7, 8, 15])] = rng.below(4) as u8 * 0x55;
+            Datum::Uuid(u)
+        }
+        TypeKind::Oid => Datum::Oid(if edge {
+            rng.pick(&[0, 1, u32::MAX, i32::MAX as u32, i32::MAX as u32 + 1])
+        } else {
+            rng.below(2000) as u32
+        }),
         _ => unreachable!("no generator for {kind:?}"),
     }
 }
@@ -158,7 +215,7 @@ fn leaf(rng: &mut Rng, schema: &[Field], ty: SqlType) -> Expr {
     }
 }
 
-const COMPARABLE: [SqlType; 8] = [
+const COMPARABLE: [SqlType; 13] = [
     SqlType::BOOL,
     SqlType::INT2,
     SqlType::INT4,
@@ -167,6 +224,11 @@ const COMPARABLE: [SqlType; 8] = [
     SqlType::NUMERIC,
     SqlType::TEXT,
     SqlType::DATE,
+    SqlType::FLOAT4,
+    SqlType::BPCHAR,
+    SqlType::BYTEA,
+    SqlType::UUID,
+    SqlType::OID,
 ];
 
 /// A random expression of type `ty` over `schema`, at most `depth` deep.
@@ -253,7 +315,7 @@ pub fn random_expr(rng: &mut Rng, schema: &[Field], ty: SqlType, depth: u32) -> 
         }
         (_, 0) if k.is_numeric() => {
             let mut ops = vec![BinaryOp::Add, BinaryOp::Sub, BinaryOp::Mul, BinaryOp::Div];
-            if k != TypeKind::Float8 {
+            if !matches!(k, TypeKind::Float4 | TypeKind::Float8) {
                 ops.push(BinaryOp::Mod);
             }
             let op = rng.pick(&ops);
@@ -274,11 +336,22 @@ pub fn random_expr(rng: &mut Rng, schema: &[Field], ty: SqlType, depth: u32) -> 
                 SqlType::INT2,
                 SqlType::INT4,
                 SqlType::INT8,
+                SqlType::FLOAT4,
                 SqlType::FLOAT8,
                 SqlType::NUMERIC,
                 SqlType::TEXT,
             ]);
             sub(rng, from).cast(ty)
+        }
+        (TypeKind::Oid, 0..=2) => {
+            let from = rng.pick(&[SqlType::INT2, SqlType::INT4, SqlType::INT8, SqlType::TEXT]);
+            sub(rng, from).cast(ty)
+        }
+        (TypeKind::Bytea, 0) => sub(rng, ty).binary(BinaryOp::Concat, sub(rng, ty)),
+        (TypeKind::Bpchar, 0..=2) => {
+            let from = rng.pick(&[SqlType::TEXT, SqlType::BPCHAR, SqlType::INT4]);
+            let n = 1 + rng.below(5) as i32;
+            sub(rng, from).cast(SqlType::bpchar(n))
         }
         (TypeKind::Int4, 3) => Expr::Func {
             func: Func::CharLength,
@@ -322,7 +395,7 @@ pub fn random_aggs(rng: &mut Rng, schema: &[Field]) -> Vec<AggExpr> {
         Expr::col(rng.pick(&cs))
     };
     use TypeKind as T;
-    let nums = [T::Int2, T::Int4, T::Int8, T::Float8, T::Numeric];
+    let nums = [T::Int2, T::Int4, T::Int8, T::Float4, T::Float8, T::Numeric];
     let ordered = [
         T::Int2,
         T::Int4,
@@ -331,6 +404,9 @@ pub fn random_aggs(rng: &mut Rng, schema: &[Field]) -> Vec<AggExpr> {
         T::Numeric,
         T::Text,
         T::Date,
+        T::Float4,
+        T::Bpchar,
+        T::Oid,
     ];
     (0..1 + rng.below(4))
         .map(|_| {

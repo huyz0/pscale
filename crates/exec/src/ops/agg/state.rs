@@ -5,12 +5,13 @@
 //! overflow check), `numeric_avg_accum`, `int4larger` and the like (a tie
 //! keeps the newer value), `booland_statefunc`.
 
+use super::accum::float8_accum;
 use crate::batch::{Bitmap, Column, Values};
 use crate::error::{ExecError, Result};
 use crate::expr::AggFunc;
 use crate::expr::BinaryOp;
 use crate::scalar::{numeric, ops};
-use crate::types::{Numeric, SqlType, TypeKind, float8_cmp};
+use crate::types::{Numeric, SqlType, TypeKind, bpchar_trim, float8_cmp};
 
 /// What an integer accumulator gives at the end.
 #[derive(Clone, Copy, PartialEq)]
@@ -44,7 +45,9 @@ pub(super) enum State {
     },
     /// `sum(float8)`: `float8pl` from the first value.
     FloatSum { sum: Vec<f64>, n: Vec<i64> },
-    /// `avg(float8)`: `float8_accum`'s `N`, `Sx`, `Sxx`.
+    /// `sum(float4)`: `float4pl`, each step rounded to `real`.
+    Float4Sum { sum: Vec<f32>, n: Vec<i64> },
+    /// `avg(float8)` and `avg(float4)`: `float8_accum`'s `N`, `Sx`, `Sxx`.
     FloatAvg {
         n: Vec<f64>,
         sx: Vec<f64>,
@@ -89,11 +92,15 @@ impl State {
                 sum: Vec::new(),
                 n: Vec::new(),
             },
+            (AggFunc::Sum, Some(T::Float4)) => State::Float4Sum {
+                sum: Vec::new(),
+                n: Vec::new(),
+            },
             (AggFunc::Sum, Some(T::Float8)) => State::FloatSum {
                 sum: Vec::new(),
                 n: Vec::new(),
             },
-            (AggFunc::Avg, Some(T::Float8)) => State::FloatAvg {
+            (AggFunc::Avg, Some(T::Float4 | T::Float8)) => State::FloatAvg {
                 n: Vec::new(),
                 sx: Vec::new(),
                 sxx: Vec::new(),
@@ -106,12 +113,12 @@ impl State {
             (AggFunc::Min | AggFunc::Max, Some(k)) => State::MinMax {
                 max: func == AggFunc::Max,
                 vals: match k {
-                    T::Int2 | T::Int4 | T::Int8 | T::Date | T::Timestamp => {
+                    T::Int2 | T::Int4 | T::Int8 | T::Date | T::Timestamp | T::Oid => {
                         Extremes::Ints(Vec::new())
                     }
-                    T::Float8 => Extremes::Floats(Vec::new()),
+                    T::Float4 | T::Float8 => Extremes::Floats(Vec::new()),
                     T::Numeric => Extremes::Nums(Vec::new()),
-                    T::Text | T::Varchar => Extremes::Bytes(Vec::new(), 0),
+                    T::Text | T::Varchar | T::Bpchar => Extremes::Bytes(Vec::new(), 0),
                     _ => return Err(unsupported(func, arg)),
                 },
                 set: Vec::new(),
@@ -130,6 +137,10 @@ impl State {
             State::Count { n, .. } => n.resize(groups, 0),
             State::Int { sum, n, .. } => {
                 sum.resize(groups, 0);
+                n.resize(groups, 0);
+            }
+            State::Float4Sum { sum, n } => {
+                sum.resize(groups, 0.0);
                 n.resize(groups, 0);
             }
             State::FloatSum { sum, n } => {
@@ -163,6 +174,7 @@ impl State {
         match self {
             State::Count { n, .. } => n.capacity() * 8,
             State::Int { sum, n, .. } => sum.capacity() * 16 + n.capacity() * 8,
+            State::Float4Sum { sum, n } => sum.capacity() * 4 + n.capacity() * 8,
             State::FloatSum { sum, n } => (sum.capacity() + n.capacity()) * 8,
             State::FloatAvg { n, sx, sxx } => (n.capacity() + sx.capacity() + sxx.capacity()) * 8,
             State::Num { sum, n, .. } => {
@@ -233,13 +245,33 @@ impl State {
                     n[g] += 1;
                 }
             }
-            State::FloatAvg { n, sx, sxx } => {
-                let Values::F64(v) = &c.values else {
+            State::Float4Sum { sum, n } => {
+                let Values::F32(v) = &c.values else {
                     return Err(mismatch(c));
                 };
                 for r in live {
                     let g = gid[r] as usize;
-                    float8_accum(&mut n[g], &mut sx[g], &mut sxx[g], v[r])?;
+                    sum[g] = if n[g] == 0 {
+                        v[r]
+                    } else {
+                        ops::float4_arith(BinaryOp::Add, sum[g], v[r])?
+                    };
+                    n[g] += 1;
+                }
+            }
+            State::FloatAvg { n, sx, sxx } => {
+                macro_rules! acc {
+                    ($v:expr) => {
+                        for r in live {
+                            let g = gid[r] as usize;
+                            float8_accum(&mut n[g], &mut sx[g], &mut sxx[g], $v[r].into())?;
+                        }
+                    };
+                }
+                match &c.values {
+                    Values::F32(v) => acc!(v),
+                    Values::F64(v) => acc!(v),
+                    _ => return Err(mismatch(c)),
                 }
             }
             State::Num { sum, n, .. } => {
@@ -276,14 +308,23 @@ impl State {
                     (Extremes::Floats(o), Values::F64(v)) => {
                         ext!(o, |r| v[r], |a: &f64, b: &f64| float8_cmp(*a, *b))
                     }
+                    (Extremes::Floats(o), Values::F32(v)) => {
+                        ext!(o, |r| f64::from(v[r]), |a: &f64, b: &f64| float8_cmp(
+                            *a, *b
+                        ))
+                    }
                     (Extremes::Nums(o), Values::Numeric(v)) => {
                         ext!(o, |r| v[r], |a: &Numeric, b: &Numeric| numeric::cmp(*a, *b))
                     }
                     (Extremes::Bytes(o, heap), Values::Bytes { .. }) => {
+                        let padded = c.ty.kind == TypeKind::Bpchar;
+                        fn key(b: &[u8], padded: bool) -> &[u8] {
+                            if padded { bpchar_trim(b) } else { b }
+                        }
                         for r in live {
                             let g = gid[r] as usize;
                             let x = c.values.bytes(r);
-                            if !set[g] || keep(x.cmp(&o[g])) {
+                            if !set[g] || keep(key(x, padded).cmp(key(&o[g], padded))) {
                                 let before = o[g].capacity();
                                 o[g].clear();
                                 o[g].extend_from_slice(x);
@@ -359,6 +400,10 @@ impl State {
                     }
                 }
             }
+            State::Float4Sum { sum, n } => {
+                (from..to).for_each(|g| flag(n[g] > 0));
+                Values::F32(sum[from..to].to_vec())
+            }
             State::FloatSum { sum, n } => {
                 (from..to).for_each(|g| flag(n[g] > 0));
                 Values::F64(sum[from..to].to_vec())
@@ -396,6 +441,9 @@ impl State {
                             _ => Values::I64(v.to_vec()),
                         }
                     }
+                    Extremes::Floats(v) if ty.kind == TypeKind::Float4 => {
+                        Values::F32(v[from..to].iter().map(|&x| x as f32).collect())
+                    }
                     Extremes::Floats(v) => Values::F64(v[from..to].to_vec()),
                     Extremes::Nums(v) => Values::Numeric(v[from..to].to_vec()),
                     Extremes::Bytes(v, _) => {
@@ -421,27 +469,6 @@ impl State {
             validity: nulls.then_some(valid),
         })
     }
-}
-
-/// `float8_accum`: Youngs-Cramer, raising `22003` only where finite
-/// inputs give an infinite result.
-fn float8_accum(n: &mut f64, sx: &mut f64, sxx: &mut f64, x: f64) -> Result<()> {
-    let (n0, sx0) = (*n, *sx);
-    *n += 1.0;
-    *sx += x;
-    if n0 > 0.0 {
-        let tmp = x * *n - *sx;
-        *sxx += tmp * tmp / (*n * n0);
-        if sx.is_infinite() || sxx.is_infinite() {
-            if !sx0.is_infinite() && !x.is_infinite() {
-                return Err(ops::float_overflow());
-            }
-            *sxx = f64::NAN;
-        }
-    } else if x.is_nan() || x.is_infinite() {
-        *sxx = f64::NAN;
-    }
-    Ok(())
 }
 
 fn unsupported(func: AggFunc, arg: Option<SqlType>) -> ExecError {

@@ -1,0 +1,162 @@
+> 0 SELECT char 'c' = char 'c' AS true
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 1 CREATE TEMP TABLE CHAR_TBL(f1 char)
+done CREATE TABLE
+ready I
+> 2 INSERT INTO CHAR_TBL (f1) VALUES ('a')
+done INSERT 0 1
+ready I
+> 3 INSERT INTO CHAR_TBL (f1) VALUES ('A')
+done INSERT 0 1
+ready I
+> 4 INSERT INTO CHAR_TBL (f1) VALUES ('1')
+done INSERT 0 1
+ready I
+> 5 INSERT INTO CHAR_TBL (f1) VALUES (2)
+done INSERT 0 1
+ready I
+> 6 INSERT INTO CHAR_TBL (f1) VALUES ('3')
+done INSERT 0 1
+ready I
+> 7 INSERT INTO CHAR_TBL (f1) VALUES ('')
+done INSERT 0 1
+ready I
+> 8 INSERT INTO CHAR_TBL (f1) VALUES ('cd')
+error | S ERROR | C 22001 | M value too long for type character(1)
+ready I
+> 9 INSERT INTO CHAR_TBL (f1) VALUES ('c     ')
+done INSERT 0 1
+ready I
+> 10 SELECT * FROM CHAR_TBL
+columns f1:1042:-1:5:0
+row  
+row 1
+row 2
+row 3
+row A
+row a
+row c
+done SELECT 7
+ready I
+> 11 SELECT c.*
+columns f1:1042:-1:5:0
+row  
+row 1
+row 2
+row 3
+row A
+row c
+done SELECT 6
+ready I
+> 12 SELECT c.*
+columns f1:1042:-1:5:0
+row a
+done SELECT 1
+ready I
+> 13 SELECT c.*
+columns f1:1042:-1:5:0
+row  
+row 1
+row 2
+row 3
+row A
+done SELECT 5
+ready I
+> 14 SELECT c.*
+columns f1:1042:-1:5:0
+row  
+row 1
+row 2
+row 3
+row A
+row a
+done SELECT 6
+ready I
+> 15 SELECT c.*
+columns f1:1042:-1:5:0
+row c
+done SELECT 1
+ready I
+> 16 SELECT c.*
+columns f1:1042:-1:5:0
+row a
+row c
+done SELECT 2
+ready I
+> 17 DROP TABLE CHAR_TBL
+done DROP TABLE
+ready I
+> 18 INSERT INTO CHAR_TBL (f1) VALUES ('abcde')
+error | S ERROR | C 22001 | M value too long for type character(4)
+ready I
+> 19 SELECT * FROM CHAR_TBL
+columns f1:1042:-1:8:0
+row a   
+row ab  
+row abcd
+row abcd
+done SELECT 4
+ready I
+> 20 SELECT pg_input_is_valid('abcd  ', 'char(4)')
+columns pg_input_is_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 21 SELECT pg_input_is_valid('abcde', 'char(4)')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 22 SELECT * FROM pg_input_error_info('abcde', 'char(4)')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row value too long for type character(4) | null | null | 22001
+done SELECT 1
+ready I
+> 23 SELECT 'a'::"char"
+columns char:18:1:-1:0
+row a
+done SELECT 1
+ready I
+> 24 SELECT '\101'::"char"
+columns char:18:1:-1:0
+row A
+done SELECT 1
+ready I
+> 25 SELECT '\377'::"char"
+columns char:18:1:-1:0
+row \377
+done SELECT 1
+ready I
+> 26 SELECT 'a'::"char"::text
+columns text:25:-1:-1:0
+row a
+done SELECT 1
+ready I
+> 27 SELECT '\377'::"char"::text
+columns text:25:-1:-1:0
+row \377
+done SELECT 1
+ready I
+> 28 SELECT '\000'::"char"::text
+columns text:25:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 29 SELECT 'a'::text::"char"
+columns char:18:1:-1:0
+row a
+done SELECT 1
+ready I
+> 30 SELECT '\377'::text::"char"
+columns char:18:1:-1:0
+row \377
+done SELECT 1
+ready I
+> 31 SELECT ''::text::"char"
+columns char:18:1:-1:0
+row 
+done SELECT 1
+ready I
