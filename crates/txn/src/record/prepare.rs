@@ -441,12 +441,13 @@ mod tests {
     /// With its own, a prepare names 64 groups at most.
     #[test]
     fn more_groups_than_may_be_are_refused() {
+        // By hand: the writer asserts that it never names so many.
+        let one = a_prepare(&[b"a"], &[]).branch;
         for (n, fits) in [(MAX_GROUPS - 1, true), (MAX_GROUPS, false)] {
-            let mut p = a_prepare(&[b"a"], &[]);
-            p.others = vec![p.branch; n];
-            let mut b = Vec::new();
-            p.encode_into(&mut b);
-            assert_eq!(Prepare::decode(&b).is_some(), fits, "{n}");
+            let mut b = vec![n as u8];
+            (0..n).for_each(|_| put_branch(&mut b, &one));
+            let read = Reader(&b).branches().map(|all| all.len());
+            assert_eq!(read, fits.then_some(n));
         }
     }
 
