@@ -1,7 +1,9 @@
 //! A group table, a `DISTINCT` set or a hash join's table that outgrows
 //! its budget fails with `53200` before it takes the memory (AC-69,
 //! "reserve before allocating"): the heap the query holds never passes the
-//! budget by more than its input batch.
+//! budget by more than its input batch. The join is measured at rest: a
+//! buffer that doubles is charged its growth, and while `realloc` copies
+//! it the old block (up to half the budget) is live too, uncharged.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::Mutex;
