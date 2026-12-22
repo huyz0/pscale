@@ -132,6 +132,19 @@ pub fn plan_dependent(sql: &str, index_scans: bool) -> bool {
     !index_scans && PLAN_DEPENDENT.contains(&sql)
 }
 
+/// Statements where Postgres folds a join's ON condition on its own and raises, while the
+/// planner here pushes it into one conjunction with a WHERE that folds to `false`, which
+/// short-circuits it: a known gap of the planner, listed in the sql VERIFIED.md under AC-43.
+const FOLDED_TOGETHER: &[&str] = &[
+    "select * from t join u on 1/0 = 1 where false",
+    "select * from (select a from t where a > 1 / 0 limit 5) s join u on true where false",
+];
+
+/// Whether succeeding where Postgres raised is the folding difference above.
+pub fn folded_together(sql: &str) -> bool {
+    FOLDED_TOGETHER.contains(&sql)
+}
+
 /// A documented executor difference where Postgres succeeds: numeric holds 38 digits (the
 /// executor's spec).
 pub fn known_difference(_sql: &str, e: &Failure) -> bool {

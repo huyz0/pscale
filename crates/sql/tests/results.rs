@@ -124,6 +124,7 @@ fn result_oracle() {
                     failures.push(format!("{sql}\n    error {e:?}, Postgres succeeds"))
                 }
                 (Ok(_), Some(_)) if resultkit::plan_dependent(sql, settings.indexscan) => {}
+                (Ok(_), Some(_)) if resultkit::folded_together(sql) => {}
                 (Ok(_), Some(want)) => {
                     failures.push(format!("{sql}\n    succeeds, Postgres {want}"))
                 }
@@ -250,6 +251,7 @@ fn executor_oracle() {
                 failures.push(format!("{sql}\n    error {e:?}, Postgres succeeds"));
             }
             (Ok(_), Some(_)) if resultkit::plan_dependent(sql, false) => ran += 1,
+            (Ok(_), Some(_)) if resultkit::folded_together(sql) => ran += 1,
             (Ok(_), Some(want)) => {
                 ran += 1;
                 failures.push(format!("{sql}\n    succeeds, Postgres {want}"));

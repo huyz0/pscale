@@ -1316,3 +1316,11 @@ select a from t where a = any (select k from s) order by a
 values (2), (1) limit 1
 --# rows
 values (2), (1) offset 1
+--# rows
+select sum(1/0) from t having false
+--# rows
+select count(*) from t group by b, 1/0 having null
+--# rows
+select * from t join u on 1/0 = 1 where false
+--# rows
+select * from (select a from t where a > 1 / 0 limit 5) s join u on true where false

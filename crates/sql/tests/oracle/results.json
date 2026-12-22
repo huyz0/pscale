@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "e79897dfca7420dc67914f9fd22a4880f7decb0ca805b5d17c50d5501c72d4af", "cases": [
+{"server_version": 170012, "corpus_sha256": "6f84ec1cc06e9322cebc2e613d470041e619e3977ec7e278740bd560ae8c2a7f", "cases": [
 {"mode": "rows", "sql": "select a, b from t", "describe": {"columns": [["a", 23, -1], ["b", 23, -1]], "params": []}, "rows": [["1", "10"], ["2", "20"], ["3", "10"], ["4", null], ["5", "30"], ["6", "20"], ["7", "-2147483648"], ["8", "2147483647"], ["9", "20"], ["10", null]]},
 {"mode": "rows", "sql": "select a from t order by a", "args": "ordered", "describe": {"columns": [["a", 23, -1]], "params": []}, "rows": [["1"], ["2"], ["3"], ["4"], ["5"], ["6"], ["7"], ["8"], ["9"], ["10"]]},
 {"mode": "rows", "sql": "select a, b from t order by b, a", "args": "ordered", "describe": {"columns": [["a", 23, -1], ["b", 23, -1]], "params": []}, "rows": [["7", "-2147483648"], ["1", "10"], ["3", "10"], ["2", "20"], ["6", "20"], ["9", "20"], ["5", "30"], ["8", "2147483647"], ["4", null], ["10", null]]},
@@ -646,5 +646,9 @@
 {"mode": "rows", "sql": "select a from t where e not in (select z from u where z is not null) order by a", "describe": {"columns": [["a", 23, -1]], "params": []}, "rows": [["1"], ["2"], ["3"], ["5"], ["6"], ["7"], ["8"], ["9"]]},
 {"mode": "rows", "sql": "select a from t where a = any (select k from s) order by a", "describe": {"columns": [["a", 23, -1]], "params": []}, "rows": [["1"], ["2"], ["3"]]},
 {"mode": "rows", "sql": "values (2), (1) limit 1", "describe": {"columns": [["column1", 23, -1]], "params": []}, "rows": [["2"]]},
-{"mode": "rows", "sql": "values (2), (1) offset 1", "describe": {"columns": [["column1", 23, -1]], "params": []}, "rows": [["1"]]}
+{"mode": "rows", "sql": "values (2), (1) offset 1", "describe": {"columns": [["column1", 23, -1]], "params": []}, "rows": [["1"]]},
+{"mode": "rows", "sql": "select sum(1/0) from t having false", "describe": {"columns": [["sum", 20, -1]], "params": []}, "error": {"code": "22012", "message": "division by zero", "position": null}},
+{"mode": "rows", "sql": "select count(*) from t group by b, 1/0 having null", "describe": {"columns": [["count", 20, -1]], "params": []}, "error": {"code": "22012", "message": "division by zero", "position": null}},
+{"mode": "rows", "sql": "select * from t join u on 1/0 = 1 where false", "describe": {"columns": [["a", 23, -1], ["b", 23, -1], ["c", 25, -1], ["d", 1700, 655366], ["e", 701, -1], ["f", 16, -1], ["g", 1082, -1], ["h", 20, -1], ["x", 23, -1], ["y", 25, -1], ["z", 23, -1]], "params": []}, "error": {"code": "22012", "message": "division by zero", "position": null}},
+{"mode": "rows", "sql": "select * from (select a from t where a > 1 / 0 limit 5) s join u on true where false", "describe": {"columns": [["a", 23, -1], ["x", 23, -1], ["y", 25, -1], ["z", 23, -1]], "params": []}, "error": {"code": "22012", "message": "division by zero", "position": null}}
 ]}

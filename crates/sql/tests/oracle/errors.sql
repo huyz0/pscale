@@ -755,3 +755,9 @@ select lag(a, 1, 'x'::text) over () from t
 update t set (b) = (1, 2)
 --# describe
 update t set t = 1
+--# describe
+select coalesce((select t.a from t limit 1), t.a) from t group by b
+--# describe
+select j.* from (t join u on true) j group by b
+--# describe
+select j.a from (t join u on true) j group by b

@@ -15,25 +15,24 @@ enum Ungrouped {
     Outer(ColId),
 }
 
-/// Whether `c` names `rel.col`, written bare or qualified.
-fn refers_to(c: &ColumnRef, rel: &str, col: &str) -> bool {
+/// Whether `c` names `rel.col`, written bare or qualified (by any relation when `rel` is
+/// `None`).
+fn refers_to(c: &ColumnRef, rel: Option<&str>, col: &str) -> bool {
     let names: Vec<&str> = c.fields.iter().filter_map(super::string).collect();
     match names.as_slice() {
-        [.., r, c] => *c == col && *r == rel,
+        [.., r, c] => *c == col && rel.is_none_or(|rel| *r == rel),
         [c] => *c == col,
         [] => false,
     }
 }
 
-/// A `*` or `rel.*` that expands to columns of `rel`: Postgres places an ungrouped column
-/// taken from a star at the star.
-fn star_of(c: &ColumnRef, rel: &str) -> bool {
-    let star = matches!(
+/// A `*` or `rel.*`: Postgres places an ungrouped column taken from a star at the star. The
+/// select-list entry searched holds the star alone, so the star is the column's.
+fn is_star(c: &ColumnRef) -> bool {
+    matches!(
         c.fields.last().and_then(|f| f.node.as_ref()),
         Some(pg_query::NodeEnum::AStar(_))
-    );
-    let names: Vec<&str> = c.fields.iter().filter_map(super::string).collect();
-    star && (names.is_empty() || names.last() == Some(&rel))
+    )
 }
 
 impl Binder<'_> {
@@ -187,17 +186,45 @@ impl Binder<'_> {
                 format!("subquery uses ungrouped column \"{rel}.{col}\" from outer query")
             }
         };
-        let at = raw
-            .iter()
-            .filter_map(|n| n.node.as_ref())
-            .flat_map(|n| n.nodes())
-            .filter_map(|(n, ..)| match n {
-                NodeRef::ColumnRef(c) if refers_to(c, rel, col) || star_of(c, rel) => {
-                    Some(c.location)
-                }
-                _ => None,
-            })
-            .min()
+        // A column of this query is not one a subquery reads under the same name: references
+        // inside sublinks are skipped, unless the error is about a subquery's outer reference.
+        let nested: Vec<i32> = match u {
+            Ungrouped::Column(_) => raw
+                .iter()
+                .filter_map(|n| n.node.as_ref())
+                .flat_map(|n| n.nodes())
+                .filter_map(|(n, ..)| match n {
+                    NodeRef::SubLink(s) => s.subselect.as_deref(),
+                    _ => None,
+                })
+                .filter_map(|n| n.node.as_ref())
+                .flat_map(|n| n.nodes())
+                .filter_map(|(n, ..)| match n {
+                    NodeRef::ColumnRef(c) => Some(c.location),
+                    _ => None,
+                })
+                .collect(),
+            Ungrouped::Outer(_) => Vec::new(),
+        };
+        // By its table's name, else by the column's alone: a join alias names the join, and
+        // the message names the table.
+        let find = |by_rel: bool| {
+            raw.iter()
+                .filter_map(|n| n.node.as_ref())
+                .flat_map(|n| n.nodes())
+                .filter_map(|(n, ..)| match n {
+                    NodeRef::ColumnRef(c)
+                        if (refers_to(c, by_rel.then_some(rel), col) || is_star(c))
+                            && !nested.contains(&c.location) =>
+                    {
+                        Some(c.location)
+                    }
+                    _ => None,
+                })
+                .min()
+        };
+        let at = find(true)
+            .or_else(|| find(false))
             .filter(|_| !self.merged.contains(&id))
             .unwrap_or(-1);
         self.err_at(SqlState::GROUPING_ERROR, message, at)
