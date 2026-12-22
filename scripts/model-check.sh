@@ -7,6 +7,8 @@
 #   scripts/model-check.sh --deep    TxlogRecovery with shared survivors, and
 #                                    with two values, as well: by hand, too long
 #                                    for every push
+#   scripts/model-check.sh --shard 2/4   every fourth run, from the second: CI
+#                                    runs the four side by side
 #
 # Needs Java 11 or newer. tla2tools.jar is downloaded once, pinned by
 # SHA-256, into ${XDG_CACHE_HOME:-~/.cache}/pscale. What each spec checks:
@@ -19,11 +21,19 @@ TLA_SHA256=b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7
 TLA_URL="https://github.com/tlaplus/tlaplus/releases/download/v${TLA_VERSION}/tla2tools.jar"
 
 deep=0
-for arg in "$@"; do
-  case "$arg" in
+shard=1
+shards=1
+while [ $# -gt 0 ]; do
+  case "$1" in
     --deep) deep=1 ;;
-    *) echo "model-check.sh: unknown argument $arg" >&2; exit 2 ;;
+    --shard)
+      [[ "${2:-}" =~ ^([1-9][0-9]?)/([1-9][0-9]?)$ ]] && [ "${BASH_REMATCH[1]}" -le "${BASH_REMATCH[2]}" ] ||
+        { echo "model-check.sh: --shard needs k/n with k at most n" >&2; exit 2; }
+      shard=${BASH_REMATCH[1]} shards=${BASH_REMATCH[2]}
+      shift ;;
+    *) echo "model-check.sh: unknown argument $1" >&2; exit 2 ;;
   esac
+  shift
 done
 
 command -v java >/dev/null || { echo "model-check: no java on PATH (Java 11 or newer)" >&2; exit 2; }
@@ -46,11 +56,17 @@ fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 status=0
+runs=0 # asked for, in every shard alike
+ran=0
 
 # tlc <module> <cfg file> <expect: ok|violated:<invariant>> <label>
 # A mutant must break the named safety invariant: another invariant or a
-# parse error does not count as the check failing for the right reason.
+# parse error does not count as the check failing for the right reason. Runs
+# are dealt to the shards in turn, so none is left out and none is a list.
 tlc() {
+  runs=$((runs + 1))
+  [ $(((runs - 1) % shards + 1)) = "$shard" ] || return 0
+  ran=$((ran + 1))
   local module=$1 cfg=$2 expect=$3 label=$4 out started=$SECONDS
   out="$work/$label.out"
   java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers auto -deadlock -noGenerateSpecTE \
@@ -210,5 +226,9 @@ if [ "$deep" = 1 ]; then
   done
 fi
 
-[ "$status" = 0 ] && echo "model-check: ok"
+if [ "$ran" = 0 ]; then
+  echo "model-check: shard $shard/$shards has nothing to run" >&2
+  status=1
+fi
+[ "$status" = 0 ] && echo "model-check: ok ($ran of $runs runs, shard $shard/$shards)"
 exit "$status"

@@ -234,9 +234,8 @@ The crate does not report their size yet (row 6b).
 that is not wholly inside, 1.2 ms for each 14,000, and does not see the others; a merge leaves
 them out. Both children may replay the parent's log: commits to keys outside the range change nothing.
 
-**Uncertainty restarts.** `changed_until(s + max_offset, filter)` on the snapshot gives the newest commit in the window that
-wrote or ended a row the filter matches. A top-k search passes its filter, not its hits: any such row could
-have changed the ranking.
+**Uncertainty restarts,** which OQ-65 made unnecessary: `changed_until(ts, filter)` on the snapshot gives the
+newest commit up to `ts` that wrote or ended a row the filter matches. pscale does not call it.
 
 **L1 is not in the plan.** It needs a fifth value in the distance function lucene-rust and opensearch-serverless
 share, with its own SIMD kernels and quantizer bounds, and few workloads order by L1: of pgvector's two index

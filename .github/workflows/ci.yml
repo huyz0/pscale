@@ -138,9 +138,10 @@ jobs:
             scripts/gate.sh --all
           fi
 
-  # The TLA+ models: about half an hour of TLC, so a job of its own, run when
-  # model/ or its script changed and every night. scripts/model-check.sh is
-  # the definition; model/README.md says what each spec checks.
+  # The TLA+ models: more than an hour of TLC, so jobs of their own, each with
+  # its share of the runs, when model/ or its script changed and every night.
+  # scripts/model-check.sh is the definition; model/README.md says what each
+  # spec checks.
   model:
     needs: changes
     if: >-
@@ -149,6 +150,10 @@ jobs:
        github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
 
@@ -158,4 +163,4 @@ jobs:
           java-version: "21"
 
       - name: model check
-        run: scripts/model-check.sh
+        run: scripts/model-check.sh --shard ${{ matrix.shard }}/${{ strategy.job-total }}
