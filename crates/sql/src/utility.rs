@@ -13,12 +13,16 @@ use pg_query::protobuf::{
     DefElem, DiscardMode, Node, RawStmt, TransactionStmt, TransactionStmtKind, VariableSetKind,
     VariableSetStmt, a_const,
 };
+use pscale_exec::scalar::{Style, interval, interval_in, ops::to_text};
+use pscale_exec::types::Datum;
 
 pub use define::{CreateTable, KeyDef, NewTable, TableName, is_system_column, on_system_column};
 pub use index::{CreateIndex, DropTable};
 
 use crate::bind::{inner, string};
 use crate::error::{SqlError, SqlResult, SqlState};
+use crate::plan::from_exec;
+use crate::types::INTERVAL;
 
 /// The isolation levels `SET TRANSACTION` names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -229,6 +233,28 @@ fn constant(n: &Node) -> Option<SetValue> {
     })
 }
 
+/// A value of a `SET`: a constant, or an interval for a time zone, which is kept as the text
+/// `INTERVAL '...'`.
+fn set_value(n: &Node) -> SqlResult<SetValue> {
+    if let Some(N::TypeCast(c)) = inner(n)
+        && let Some(SetValue::Text(text)) = c.arg.as_deref().and_then(constant)
+        && let Some(t) = define::column_type(c.type_name.as_ref(), "")?
+        && t.oid == INTERVAL
+    {
+        let v = interval_in(text.as_bytes(), t.typmod, <&Style>::default());
+        let v = v.and_then(|v| interval::round(v, t.typmod));
+        let mut out = String::from("INTERVAL '");
+        to_text(
+            &Datum::Interval(v.map_err(from_exec)?),
+            <&Style>::default(),
+            &mut out,
+        );
+        out.push('\'');
+        return Ok(SetValue::Text(out));
+    }
+    constant(n).ok_or_else(|| SqlError::unsupported("this SET value"))
+}
+
 /// The modes of a `BEGIN` or a `SET TRANSACTION`, which the grammar gives as options.
 fn modes(options: &[Node]) -> SqlResult<Vec<Mode>> {
     let one = |d: &DefElem| {
@@ -262,11 +288,7 @@ fn set(s: &VariableSetStmt) -> SqlResult<Utility> {
     let name = s.name.clone();
     Ok(match K::try_from(s.kind) {
         Ok(K::VarSetValue) => Utility::Set {
-            values: s
-                .args
-                .iter()
-                .map(|a| constant(a).ok_or_else(|| SqlError::unsupported("this SET value")))
-                .collect::<SqlResult<_>>()?,
+            values: s.args.iter().map(set_value).collect::<SqlResult<_>>()?,
             name,
             local: s.is_local,
         },

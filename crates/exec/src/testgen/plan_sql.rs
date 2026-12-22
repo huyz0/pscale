@@ -165,12 +165,19 @@ fn qual(e: &Expr, over: &[Field]) -> String {
     };
     // Classified as the executor sees them, folded: `x + NULL` reads no
     // column once folded, and Postgres folds it to a gate too.
-    let (rows, gates): (Vec<Expr>, Vec<Expr>) = conjuncts.into_iter().partition(|c| {
+    let reads = |c: &Expr| {
         let mut columns = false;
         let folded = c.fold(over).unwrap_or_else(|_| c.clone());
         folded.visit(&mut |x| columns |= matches!(x, Expr::Column(_)));
         columns
-    });
+    };
+    let (rows, mut gates): (Vec<Expr>, Vec<Expr>) = conjuncts.into_iter().partition(reads);
+    // One inside a nested `AND` gates too, and says nothing new there.
+    for c in &rows {
+        if let Expr::And(args) = c {
+            gates.extend(args.iter().filter(|a| !reads(a)).cloned());
+        }
+    }
     let mut parts: Vec<String> = gates.iter().map(|g| expr(g, over, &[])).collect();
     if let Some((last, first)) = rows.split_last() {
         let mut nested = expr(last, over, &[]);

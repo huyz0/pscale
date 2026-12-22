@@ -25,6 +25,9 @@ impl Expr {
                 Expr::Cast { arg, to } | Expr::AssignCast { arg, to } => arg
                     .ty(&[])
                     .is_ok_and(|from| stable_cast(from.kind, to.kind)),
+                Expr::NullIf { left, right } => {
+                    stable_null_if(left, right, &[]).unwrap_or_default()
+                }
                 _ => false,
             }
         });
@@ -161,6 +164,11 @@ impl Expr {
                 let (l, r) = (f(left)?, f(right)?);
                 if is_null(&l) || is_null(&r) {
                     l
+                } else if stable_null_if(&l, &r, input)? {
+                    Expr::NullIf {
+                        left: Box::new(l),
+                        right: Box::new(r),
+                    }
                 } else {
                     rebuild(
                         Expr::NullIf {
@@ -261,18 +269,28 @@ fn call(func: Func, args: Vec<Expr>, ty: SqlType, folding: &Folding<'_>) -> Resu
     }
 }
 
-/// Casts through `date_in`/`date_out` and `timestamp_in`/`timestamp_out`
-/// are stable in Postgres (they read DateStyle), so the planner leaves a
-/// constant one unevaluated. `byteaout`, `float4out` and `float8out`,
+/// Casts from text to a date or time type are stable in Postgres, and all
+/// but those of `time` and `timetz` to it (they read DateStyle), so the
+/// planner leaves a constant one unevaluated; so are those between them
+/// that read the time zone. `byteaout`, `float4out` and `float8out`,
 /// which Postgres folds as the session's `bytea_output` and
 /// `extra_float_digits` have it, wait for the session too. Every
 /// other executed cast is immutable.
 fn stable_cast(from: TypeKind, to: TypeKind) -> bool {
     let text = |k| matches!(k, TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar);
-    let datetime = |k| matches!(k, TypeKind::Date | TypeKind::Timestamp);
-    let styled =
-        datetime(from) || matches!(from, TypeKind::Bytea | TypeKind::Float4 | TypeKind::Float8);
-    (text(from) && datetime(to)) || (styled && text(to))
+    let time = |k| matches!(k, TypeKind::Time | TypeKind::TimeTz);
+    let datetime = |k| k == TypeKind::Date || Func::rounding(k).is_some();
+    let styled = (datetime(from) && !time(from))
+        || matches!(from, TypeKind::Bytea | TypeKind::Float4 | TypeKind::Float8);
+    (text(from) && datetime(to))
+        || (styled && text(to))
+        || Func::casting(from, to).is_some_and(Func::is_stable)
+}
+
+/// Whether `NULLIF` converts its left side by the session's zone.
+fn stable_null_if(left: &Expr, right: &Expr, input: &[Field]) -> Result<bool> {
+    let (from, to) = (left.ty(input)?.kind, right.ty(input)?.kind);
+    Ok(Func::comparable(from, to).is_some_and(Func::is_stable))
 }
 
 /// A node whose children are folded: null if strict with a null constant

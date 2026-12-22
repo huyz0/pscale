@@ -13,7 +13,7 @@
 
 use crate::batch::{Bitmap, Column, Values, offset, push_default};
 use crate::error::{ExecError, Result, SqlState};
-use crate::types::{Datum, Field, Numeric, TypeKind};
+use crate::types::{Datum, Field, Interval, Numeric, TimeTz, TypeKind};
 
 /// Appends the encoding of `row` (one value per field of `schema`); on an
 /// error `out` is left as it was.
@@ -49,8 +49,20 @@ fn encode_row(row: &[Datum], schema: &[Field], out: &mut Vec<u8>) -> Result<()> 
             (TypeKind::Int4, Datum::Int4(x)) | (TypeKind::Date, Datum::Date(x)) => {
                 out.extend_from_slice(&x.to_le_bytes())
             }
-            (TypeKind::Int8, Datum::Int8(x)) | (TypeKind::Timestamp, Datum::Timestamp(x)) => {
+            (TypeKind::Int8, Datum::Int8(x))
+            | (TypeKind::Time, Datum::Time(x))
+            | (TypeKind::Timestamp, Datum::Timestamp(x))
+            | (TypeKind::TimestampTz, Datum::TimestampTz(x)) => {
                 out.extend_from_slice(&x.to_le_bytes());
+            }
+            (TypeKind::TimeTz, Datum::TimeTz(x)) => {
+                out.extend_from_slice(&x.micros.to_le_bytes());
+                out.extend_from_slice(&x.zone.to_le_bytes());
+            }
+            (TypeKind::Interval, Datum::Interval(x)) => {
+                out.extend_from_slice(&x.micros.to_le_bytes());
+                out.extend_from_slice(&x.days.to_le_bytes());
+                out.extend_from_slice(&x.months.to_le_bytes());
             }
             (TypeKind::Oid, Datum::Oid(x)) => out.extend_from_slice(&x.to_le_bytes()),
             (TypeKind::Float4, Datum::Float4(x)) => out.extend_from_slice(&x.to_le_bytes()),
@@ -140,6 +152,8 @@ enum Step {
     F32,
     Oid,
     Uuid,
+    TimeTz,
+    Interval,
     /// UTF-8, checked.
     Bytes,
     /// Any bytes.
@@ -182,7 +196,8 @@ fn width(step: Step) -> Option<usize> {
         Step::I16 => 2,
         Step::I32 | Step::F32 | Step::Oid => 4,
         Step::I64 | Step::F64 => 8,
-        Step::Uuid => 16,
+        Step::TimeTz => 12,
+        Step::Uuid | Step::Interval => 16,
         Step::Numeric => 18,
         Step::SkipVar | Step::Bytes | Step::Bytea => return None,
     })
@@ -201,14 +216,16 @@ impl Decoder {
                     (TypeKind::Int4 | TypeKind::Date | TypeKind::Float4 | TypeKind::Oid, false) => {
                         Step::Skip(4)
                     }
-                    (TypeKind::Uuid, false) => Step::Skip(16),
+                    (TypeKind::Uuid | TypeKind::Interval, false) => Step::Skip(16),
+                    (TypeKind::TimeTz, false) => Step::Skip(12),
+                    (TypeKind::TimeTz, true) => Step::TimeTz,
+                    (TypeKind::Interval, true) => Step::Interval,
                     (TypeKind::Float4, true) => Step::F32,
                     (TypeKind::Oid, true) => Step::Oid,
                     (TypeKind::Uuid, true) => Step::Uuid,
                     (TypeKind::Bytea, true) => Step::Bytea,
-                    (TypeKind::Int8 | TypeKind::Timestamp | TypeKind::Float8, false) => {
-                        Step::Skip(8)
-                    }
+                    (TypeKind::Int8 | TypeKind::Float8 | TypeKind::Time, false) => Step::Skip(8),
+                    (TypeKind::Timestamp | TypeKind::TimestampTz, false) => Step::Skip(8),
                     (TypeKind::Numeric, false) => Step::Skip(18),
                     (
                         TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar | TypeKind::Bytea,
@@ -217,7 +234,8 @@ impl Decoder {
                     (TypeKind::Bool, true) => Step::Bool,
                     (TypeKind::Int2, true) => Step::I16,
                     (TypeKind::Int4 | TypeKind::Date, true) => Step::I32,
-                    (TypeKind::Int8 | TypeKind::Timestamp, true) => Step::I64,
+                    (TypeKind::Int8 | TypeKind::Time, true) => Step::I64,
+                    (TypeKind::Timestamp | TypeKind::TimestampTz, true) => Step::I64,
                     (TypeKind::Float8, true) => Step::F64,
                     (TypeKind::Numeric, true) => Step::Numeric,
                     (TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar, true) => Step::Bytes,
@@ -347,22 +365,6 @@ impl Decoder {
                     let len = r.len()?;
                     r.take(len)?;
                 }
-                (Step::Bool, Values::Bool(out)) => {
-                    let [b] = r.array()?;
-                    if b > 1 {
-                        return Err(corrupt("a boolean byte past 1".into()));
-                    }
-                    out.push(b);
-                }
-                (Step::I16, Values::I16(out)) => out.push(i16::from_le_bytes(r.array()?)),
-                (Step::I32, Values::I32(out)) => out.push(i32::from_le_bytes(r.array()?)),
-                (Step::I64, Values::I64(out)) => out.push(i64::from_le_bytes(r.array()?)),
-                (Step::F64, Values::F64(out)) => out.push(f64::from_le_bytes(r.array()?)),
-                (Step::Numeric, Values::Numeric(out)) => {
-                    let mantissa = i128::from_le_bytes(r.array()?);
-                    let scale = u16::from_le_bytes(r.array()?);
-                    out.push(Numeric { mantissa, scale });
-                }
                 (Step::Bytes, Values::Bytes { offsets, data }) => {
                     let len = r.len()?;
                     let v = r.take(len)?;
@@ -373,17 +375,15 @@ impl Decoder {
                     data.extend_from_slice(v);
                     offsets.push(offset(data.len())?);
                 }
-                (Step::F32, Values::F32(out)) => out.push(f32::from_le_bytes(r.array()?)),
-                (Step::Oid, Values::I64(out)) => {
-                    out.push(i64::from(u32::from_le_bytes(r.array()?)));
-                }
-                (Step::Uuid, Values::U128(out)) => out.push(u128::from_be_bytes(r.array()?)),
                 (Step::Bytea, Values::Bytes { offsets, data }) => {
                     let len = r.len()?;
                     data.extend_from_slice(r.take(len)?);
                     offsets.push(offset(data.len())?);
                 }
-                _ => return Err(corrupt("a column of another type".into())),
+                (_, values) => match width(step) {
+                    Some(w) => fixed(step, r.take(w)?, values)?,
+                    None => return Err(corrupt("a column of another type".into())),
+                },
             }
         }
         if !r.rest.is_empty() {
@@ -446,6 +446,15 @@ fn fixed(step: Step, v: &[u8], out: &mut Values) -> Result<()> {
         (Step::F32, Values::F32(out)) => out.push(f32::from_le_bytes(le(v))),
         (Step::Oid, Values::I64(out)) => out.push(i64::from(u32::from_le_bytes(le(v)))),
         (Step::Uuid, Values::U128(out)) => out.push(u128::from_be_bytes(le(v))),
+        (Step::TimeTz, Values::U128(out)) => {
+            let (micros, zone) = (i64::from_le_bytes(le(v)), i32::from_le_bytes(le(&v[8..])));
+            out.push(TimeTz { micros, zone }.key());
+        }
+        (Step::Interval, Values::Interval(out)) => out.push(Interval {
+            micros: i64::from_le_bytes(le(v)),
+            days: i32::from_le_bytes(le(&v[8..])),
+            months: i32::from_le_bytes(le(&v[12..])),
+        }),
         (Step::Numeric, Values::Numeric(out)) => out.push(Numeric {
             mantissa: i128::from_le_bytes(le(v)),
             scale: u16::from_le_bytes(le(&v[16..])),

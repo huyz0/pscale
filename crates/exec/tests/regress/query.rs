@@ -9,7 +9,7 @@ use super::plan::{Op, R, Scope, Stop, input, unsupported};
 use super::sql::{Ast, Select, Target};
 
 /// The plan for a `SELECT` over `table` (or no table).
-pub fn select(s: &Select, table: Option<&TableRef>, env: Env<'static>) -> R<PhysicalPlan> {
+pub fn select(s: &Select, table: Option<&TableRef>, env: Env<'_>) -> R<PhysicalPlan> {
     let alias = s.from.as_ref().and_then(|f| f.1.as_deref());
     let scope = Scope {
         table: table.map(|t| (t, alias)),
@@ -123,12 +123,7 @@ pub fn select(s: &Select, table: Option<&TableRef>, env: Env<'static>) -> R<Phys
 }
 
 /// The row an `INSERT` stores: each value assigned to its column's type.
-pub fn insert_row(
-    table: &TableRef,
-    cols: &[usize],
-    values: &[Ast],
-    env: Env<'static>,
-) -> R<Vec<Datum>> {
+pub fn insert_row(table: &TableRef, cols: &[usize], values: &[Ast], env: Env<'_>) -> R<Vec<Datum>> {
     if cols.len() != values.len() {
         return unsupported("INSERT column count");
     }

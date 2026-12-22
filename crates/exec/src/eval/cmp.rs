@@ -198,7 +198,10 @@ fn col_const(op: BinaryOp, c: &Column, d: &Datum, n: usize, sel: Sel<'_>) -> Res
         return Ok(Val::Const(Datum::Null, SqlType::BOOL));
     }
     let v = per_op!(op, |o| match (&c.values, d) {
-        (Values::I64(v), Datum::Int8(x) | Datum::Timestamp(x)) => {
+        (
+            Values::I64(v),
+            Datum::Int8(x) | Datum::Time(x) | Datum::Timestamp(x) | Datum::TimestampTz(x),
+        ) => {
             let x = *x;
             dense(v, n, |a| ord_kernel!(o, a, x))
         }
@@ -221,6 +224,14 @@ fn col_const(op: BinaryOp, c: &Column, d: &Datum, n: usize, sel: Sel<'_>) -> Res
         (Values::U128(v), Datum::Uuid(x)) => {
             let x = u128::from_be_bytes(*x);
             dense(v, n, |a| ord_kernel!(o, a, x))
+        }
+        (Values::U128(v), Datum::TimeTz(x)) => {
+            let x = x.key();
+            dense(v, n, |a| ord_kernel!(o, a, x))
+        }
+        (Values::Interval(v), Datum::Interval(x)) => {
+            let x = x.span();
+            dense(v, n, |a| ord_kernel!(o, a.span(), x))
         }
         (Values::F32(v), Datum::Float4(x)) => float_const(o, v, *x, n),
         (Values::F64(v), Datum::Float8(x)) => float_const(o, v, *x, n),
@@ -250,6 +261,9 @@ fn col_col(op: BinaryOp, a: &Column, b: &Column, n: usize, sel: Sel<'_>) -> Resu
         (Values::I16(x), Values::I16(y)) => dense2(x, y, n, |a, b| ord_kernel!(o, a, b)),
         (Values::Bool(x), Values::Bool(y)) => dense2(x, y, n, |a, b| ord_kernel!(o, a, b)),
         (Values::U128(x), Values::U128(y)) => dense2(x, y, n, |a, b| ord_kernel!(o, a, b)),
+        (Values::Interval(x), Values::Interval(y)) => {
+            dense2(x, y, n, |a, b| ord_kernel!(o, a.span(), b.span()))
+        }
         (Values::F32(x), Values::F32(y)) => dense2(x, y, n, |a, b| float_op(o, a, b)),
         (Values::F64(x), Values::F64(y)) => dense2(x, y, n, |a, b| float_op(o, a, b)),
         (Values::Numeric(x), Values::Numeric(y)) => {

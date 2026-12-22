@@ -26,7 +26,7 @@ fn env() -> Env<'static> {
     Env {
         params: &[],
         init: pscale_exec::scalar::eval::Init::Values(&[]),
-        style: DateStyle::default().into(),
+        style: <&pscale_exec::scalar::Style>::default(),
         now: None,
         budget: None,
     }
@@ -119,7 +119,7 @@ fn literals_convert_under_each_executions_settings() {
     let text = "select a from t where g = '01/02/2024'";
     let mdy = run(&mut cache, &c, &k, text);
     let dmy_env = Env {
-        style: DateStyle {
+        style: &DateStyle {
             order: DateOrder::Dmy,
             ..DateStyle::default()
         }

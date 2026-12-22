@@ -65,7 +65,7 @@ pub(super) static TABLE: &[Entry] = &[
 ];
 
 /// The arguments that are not null, with `by` between them.
-fn join(by: &[u8], args: &[Cell<'_>], style: Style, out: &mut Out<'_>) -> Result<bool> {
+fn join(by: &[u8], args: &[Cell<'_>], style: &Style, out: &mut Out<'_>) -> Result<bool> {
     let mut first = true;
     for v in args.iter().filter(|v| !v.is_null()) {
         if !first {
@@ -77,7 +77,7 @@ fn join(by: &[u8], args: &[Cell<'_>], style: Style, out: &mut Out<'_>) -> Result
     Ok(true)
 }
 
-fn quote_nullable(args: &[Cell<'_>], _: Style, out: &mut Out<'_>) -> Result<bool> {
+fn quote_nullable(args: &[Cell<'_>], _: &Style, out: &mut Out<'_>) -> Result<bool> {
     match args {
         [Cell::Text(s)] => push_literal(s, out)?,
         _ => out.put(b"NULL")?,
@@ -202,7 +202,7 @@ enum Width {
 }
 
 /// `text_format`: `%s`, `%I` and `%L`, with positions and widths.
-fn format(args: &[Cell<'_>], style: Style, out: &mut Out<'_>) -> Result<bool> {
+fn format(args: &[Cell<'_>], style: &Style, out: &mut Out<'_>) -> Result<bool> {
     let [Cell::Text(format), ..] = args else {
         return Ok(false);
     };
@@ -271,7 +271,7 @@ fn parse(spec: &mut Specifier<'_>) -> Result<(Option<usize>, bool, Width)> {
 }
 
 /// A width given as an argument; other types than integers are read as text.
-fn as_width(v: &Cell<'_>, style: Style) -> Result<i32> {
+fn as_width(v: &Cell<'_>, style: &Style) -> Result<i32> {
     let mut text = String::new();
     match v {
         Cell::Null => return Ok(0),
@@ -292,7 +292,7 @@ fn convert(
     v: &Cell<'_>,
     left: bool,
     width: i32,
-    style: Style,
+    style: &Style,
     out: &mut Out<'_>,
 ) -> Result<()> {
     let from = out.len();

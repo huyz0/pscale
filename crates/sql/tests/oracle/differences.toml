@@ -88,32 +88,8 @@ feature = "functions in FROM"
 reason = "set-returning functions, outside the M3 subset"
 
 [[refused]]
-feature = "operator +(interval, timestamp with time zone)"
-reason = "interval is outside the M3 types"
-
-[[refused]]
-feature = "operator +(interval, timestamp without time zone)"
-reason = "interval is outside the M3 types"
-
-[[refused]]
-feature = "operator +(timestamp with time zone, interval)"
-reason = "interval is outside the M3 types"
-
-[[refused]]
-feature = "operator +(timestamp without time zone, interval)"
-reason = "interval is outside the M3 types"
-
-[[refused]]
 feature = "operator -(jsonb, text)"
 reason = "unknown - text resolves to jsonb - text in Postgres; jsonb is outside the M3 types"
-
-[[refused]]
-feature = "operator -(timestamp with time zone, timestamp with time zone)"
-reason = "returns interval, outside the M3 types"
-
-[[refused]]
-feature = "operator -(timestamp without time zone, timestamp without time zone)"
-reason = "returns interval, outside the M3 types"
 
 [[refused]]
 feature = "row constructors"
@@ -122,10 +98,6 @@ reason = "no composite types in the M3 subset"
 [[refused]]
 feature = "system columns"
 reason = "ctid, xmin and the rest have no meaning in pscale's storage"
-
-[[refused]]
-feature = "type interval"
-reason = "outside the M3 types"
 
 [[refused]]
 feature = "type regclass"
@@ -210,10 +182,6 @@ feature = "DISTINCT over several arguments"
 reason = "regression functions over distinct pairs; arrives with ORDER BY inside an aggregate"
 
 [[refused]]
-feature = "function age"
-reason = "date and time constructors arrive with the executor's date kernels"
-
-[[refused]]
 feature = "function booland_statefunc"
 reason = "an internal support function; never callable in pscale"
 
@@ -230,12 +198,16 @@ feature = "function boolor_statefunc"
 reason = "an internal support function; never callable in pscale"
 
 [[refused]]
-feature = "function date"
-reason = "date and time constructors arrive with the executor's date kernels"
-
-[[refused]]
 feature = "function float8"
 reason = "function-style casts to types outside M3 or not yet routed through the cast table"
+
+[[refused]]
+feature = "function generate_series(timestamp with time zone, timestamp with time zone, interval)"
+reason = "set-returning functions arrive with functions in FROM"
+
+[[refused]]
+feature = "function generate_series(timestamp without time zone, timestamp without time zone, interval)"
+reason = "set-returning functions arrive with functions in FROM"
 
 [[refused]]
 feature = "function generate_series(integer, integer)"
@@ -248,26 +220,6 @@ reason = "function-style casts to types outside M3 or not yet routed through the
 [[refused]]
 feature = "function int4"
 reason = "function-style casts to types outside M3 or not yet routed through the cast table"
-
-[[refused]]
-feature = "function isfinite"
-reason = "date and time constructors arrive with the executor's date kernels"
-
-[[refused]]
-feature = "function make_date"
-reason = "date and time constructors arrive with the executor's date kernels"
-
-[[refused]]
-feature = "function make_time"
-reason = "date and time constructors arrive with the executor's date kernels"
-
-[[refused]]
-feature = "function make_timestamp"
-reason = "date and time constructors arrive with the executor's date kernels"
-
-[[refused]]
-feature = "function make_timestamptz"
-reason = "date and time constructors arrive with the executor's date kernels"
 
 [[refused]]
 feature = "function percentile_disc"
@@ -327,22 +279,6 @@ feature = "function regexp_substr"
 reason = "regular expressions arrive with a regex engine decision (later milestone)"
 
 [[refused]]
-feature = "function to_char"
-reason = "formatting functions arrive with the type I/O work"
-
-[[refused]]
-feature = "function to_date"
-reason = "formatting functions arrive with the type I/O work"
-
-[[refused]]
-feature = "function to_number"
-reason = "formatting functions arrive with the type I/O work"
-
-[[refused]]
-feature = "function to_timestamp"
-reason = "formatting functions arrive with the type I/O work"
-
-[[refused]]
 feature = "system catalogs"
 reason = "pscale exposes no pg_catalog or information_schema relations in M3"
 masks = ["0A000", "42703"]
@@ -367,14 +303,6 @@ reason = "outside the M3 types (requirements: the v1 type list)"
 feature = "type point"
 reason = "outside the M3 types (requirements: the v1 type list)"
 masks = ["42883"]
-
-[[refused]]
-feature = "type time"
-reason = "outside the M3 types (requirements: the v1 type list)"
-
-[[refused]]
-feature = "type timetz"
-reason = "outside the M3 types (requirements: the v1 type list)"
 
 [[refused]]
 feature = "function normalize"
@@ -407,3 +335,15 @@ reason = "takes the type name, and encodings other than UTF-8; name arrives with
 [[refused]]
 feature = "function setseed(double precision)"
 reason = "volatile functions arrive with M3.104"
+
+[[refused]]
+feature = "function make_interval"
+reason = "date and time functions arrive with M3.104"
+
+[[refused]]
+feature = "function interval_hash"
+reason = "hash functions of the access methods are not offered as SQL functions"
+
+[[refused]]
+feature = "named arguments"
+reason = "functions with argument names and defaults arrive with M3.104"

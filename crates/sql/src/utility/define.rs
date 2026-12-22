@@ -308,7 +308,7 @@ fn constraint(n: &Node) -> Option<&Constraint> {
 
 /// `typenameType`: the type a column names, `None` for one Postgres knows and pscale does not
 /// store.
-fn column_type(t: Option<&TypeName>, sql: &str) -> SqlResult<Option<SqlType>> {
+pub(super) fn column_type(t: Option<&TypeName>, sql: &str) -> SqlResult<Option<SqlType>> {
     let t = t.ok_or_else(|| SqlError::unsupported("a column without a type"))?;
     let names: Vec<&str> = t.names.iter().filter_map(string).collect();
     let (name, schema) = match names.as_slice() {
@@ -369,7 +369,7 @@ impl NewTable<'_> {
     /// Gives the columns their defaults, read under the creating session's `DateStyle` and
     /// time, in microseconds since 2000-01-01: `AddRelationNewConstraints`, after the name is known to be free. A feature that is
     /// not supported is refused here, once nothing else is wrong.
-    pub fn settle(&mut self, style: Style, now: Option<i64>) -> SqlResult<()> {
+    pub fn settle(&mut self, style: &Style, now: Option<i64>) -> SqlResult<()> {
         let env = &Env {
             style,
             now,

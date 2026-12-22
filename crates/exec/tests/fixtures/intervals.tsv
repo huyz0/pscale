@@ -1,0 +1,950 @@
+# Recorded from Postgres 17 (PSCALE_RECORD=1).
+!SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; 
+SELECT CAST(CAST('+1-11 j'::text AS interval) AS text)	1 year 11 mons
+SELECT CAST(CAST('1-2 dow'::text AS interval) AS text)	1 year 2 mons
+SELECT CAST(CAST('1-2 j ago'::text AS interval) AS text)	-1 years -2 mons
+SELECT CAST(CAST('1-2 timezone'::text AS interval) AS text)	1 year 2 mons
+SELECT CAST(CAST('1 j'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 j"
+SELECT CAST(CAST('1-2 epoch'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1-2 epoch"
+SELECT CAST(CAST('1-2 am'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1-2 am"
+SELECT CAST(CAST('1-2 j j'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1-2 j j"
+SELECT CAST(CAST('P-31e-32147483648'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P-31e-32147483648"
+SELECT CAST(CAST('P0e-32147483648D'::text AS interval) AS text)	00:00:00
+SELECT CAST(CAST('P1e-310D'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P1e-310D"
+SELECT CAST(CAST('P1e-300D'::text AS interval) AS text)	00:00:00
+SELECT CAST(CAST('0'::text AS interval) AS text)	00:00:00
+SELECT CAST(CAST('1'::text AS interval) AS text)	00:00:01
+SELECT CAST(CAST('-1'::text AS interval) AS text)	-00:00:01
+SELECT CAST(CAST('1.5'::text AS interval) AS text)	00:00:01.5
+SELECT CAST(CAST('1 day'::text AS interval) AS text)	1 day
+SELECT CAST(CAST('1 days ago'::text AS interval) AS text)	-1 days
+SELECT CAST(CAST('@ 1 minute'::text AS interval) AS text)	00:01:00
+SELECT CAST(CAST('@ 5 hour'::text AS interval) AS text)	05:00:00
+SELECT CAST(CAST('@ 10 day'::text AS interval) AS text)	10 days
+SELECT CAST(CAST('@ 34 year'::text AS interval) AS text)	34 years
+SELECT CAST(CAST('@ 3 months'::text AS interval) AS text)	3 mons
+SELECT CAST(CAST('@ 14 seconds ago'::text AS interval) AS text)	-00:00:14
+SELECT CAST(CAST('1 day 2 hours 3 minutes 4 seconds'::text AS interval) AS text)	1 day 02:03:04
+SELECT CAST(CAST('6 years'::text AS interval) AS text)	6 years
+SELECT CAST(CAST('5 months'::text AS interval) AS text)	5 mons
+SELECT CAST(CAST('5 months 12 hours'::text AS interval) AS text)	5 mons 12:00:00
+SELECT CAST(CAST('badly formatted interval'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "badly formatted interval"
+SELECT CAST(CAST('@ 30 eons ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "@ 30 eons ago"
+SELECT CAST(CAST(''::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: ""
+SELECT CAST(CAST(' '::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: " "
+SELECT CAST(CAST('1 2:03'::text AS interval) AS text)	1 day 02:03:00
+SELECT CAST(CAST('1 2:03:04'::text AS interval) AS text)	1 day 02:03:04
+SELECT CAST(CAST('-1 2:03:04'::text AS interval) AS text)	-1 days +02:03:04
+SELECT CAST(CAST('+1 -2:03:04'::text AS interval) AS text)	1 day -02:03:04
+SELECT CAST(CAST('1-2'::text AS interval) AS text)	1 year 2 mons
+SELECT CAST(CAST('-1-2'::text AS interval) AS text)	-1 years -2 mons
+SELECT CAST(CAST('1-2 3 4:05:06'::text AS interval) AS text)	1 year 2 mons 3 days 04:05:06
+SELECT CAST(CAST('-1-2 +3 -4:05:06'::text AS interval) AS text)	-1 years -2 mons +3 days -04:05:06
+SELECT CAST(CAST('1-13'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "1-13"
+SELECT CAST(CAST('1:02'::text AS interval) AS text)	01:02:00
+SELECT CAST(CAST('01:02:03.456789'::text AS interval) AS text)	01:02:03.456789
+SELECT CAST(CAST('-01:02:03.456789'::text AS interval) AS text)	-01:02:03.456789
+SELECT CAST(CAST('1:60'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "1:60"
+SELECT CAST(CAST('1:59:60'::text AS interval) AS text)	02:00:00
+SELECT CAST(CAST('25:00:00'::text AS interval) AS text)	25:00:00
+SELECT CAST(CAST('2562047788:00:54.775807'::text AS interval) AS text)	2562047788:00:54.775807
+SELECT CAST(CAST('-2562047788:00:54.775808'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "-2562047788:00:54.775808"
+SELECT CAST(CAST('2562047788:00:54.775808'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2562047788:00:54.775808"
+SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval) AS text)	1 year 2 mons 3 days 04:05:06
+SELECT CAST(CAST('P1.5Y'::text AS interval) AS text)	1 year 6 mons
+SELECT CAST(CAST('P0.5M'::text AS interval) AS text)	15 days
+SELECT CAST(CAST('P2W'::text AS interval) AS text)	14 days
+SELECT CAST(CAST('PT0.1S'::text AS interval) AS text)	00:00:00.1
+SELECT CAST(CAST('P-1Y2M'::text AS interval) AS text)	-10 mons
+SELECT CAST(CAST('-P1Y'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "-P1Y"
+SELECT CAST(CAST('P1Y2M3W'::text AS interval) AS text)	1 year 2 mons 21 days
+SELECT CAST(CAST('P0001-02-03T04:05:06'::text AS interval) AS text)	1 year 2 mons 3 days 04:05:06
+SELECT CAST(CAST('P00010203T040506'::text AS interval) AS text)	1 year 2 mons 3 days 04:05:06
+SELECT CAST(CAST('P1Y2'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P1Y2"
+SELECT CAST(CAST('PT'::text AS interval) AS text)	00:00:00
+SELECT CAST(CAST('P'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P"
+SELECT CAST(CAST('P1'::text AS interval) AS text)	1 year
+SELECT CAST(CAST('PT1'::text AS interval) AS text)	01:00:00
+SELECT CAST(CAST('P1Y2M3DT4H5M6.7S'::text AS interval) AS text)	1 year 2 mons 3 days 04:05:06.7
+SELECT CAST(CAST('P-1Y-2M+3DT-4H-5M-6.7S'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P-1Y-2M+3DT-4H-5M-6.7S"
+SELECT CAST(CAST('P1YT'::text AS interval) AS text)	1 year
+SELECT CAST(CAST('PT1.5H'::text AS interval) AS text)	01:30:00
+SELECT CAST(CAST('PT-1.5M'::text AS interval) AS text)	-00:01:30
+SELECT CAST(CAST('PT36H'::text AS interval) AS text)	36:00:00
+SELECT CAST(CAST('P0.123456789Y'::text AS interval) AS text)	1 mon
+SELECT CAST(CAST('1.5 years'::text AS interval) AS text)	1 year 6 mons
+SELECT CAST(CAST('1.5 months'::text AS interval) AS text)	1 mon 15 days
+SELECT CAST(CAST('1.5 weeks'::text AS interval) AS text)	10 days 12:00:00
+SELECT CAST(CAST('1.5 days'::text AS interval) AS text)	1 day 12:00:00
+SELECT CAST(CAST('1.5 hours'::text AS interval) AS text)	01:30:00
+SELECT CAST(CAST('1.5 minutes'::text AS interval) AS text)	00:01:30
+SELECT CAST(CAST('1.5 seconds'::text AS interval) AS text)	00:00:01.5
+SELECT CAST(CAST('1.5 milliseconds'::text AS interval) AS text)	00:00:00.0015
+SELECT CAST(CAST('1.5 microseconds'::text AS interval) AS text)	00:00:00.000001
+SELECT CAST(CAST('-1.5 months -1.5 days'::text AS interval) AS text)	-1 mons -16 days -12:00:00
+SELECT CAST(CAST('0.1 decade'::text AS interval) AS text)	1 year
+SELECT CAST(CAST('1.05 centuries'::text AS interval) AS text)	105 years
+SELECT CAST(CAST('1 millennium'::text AS interval) AS text)	1000 years
+SELECT CAST(CAST('1 mil'::text AS interval) AS text)	1000 years
+SELECT CAST(CAST('1 c'::text AS interval) AS text)	100 years
+SELECT CAST(CAST('1 dec'::text AS interval) AS text)	10 years
+SELECT CAST(CAST('1 y'::text AS interval) AS text)	1 year
+SELECT CAST(CAST('1 mon'::text AS interval) AS text)	1 mon
+SELECT CAST(CAST('1 w'::text AS interval) AS text)	7 days
+SELECT CAST(CAST('1 d'::text AS interval) AS text)	1 day
+SELECT CAST(CAST('1 h'::text AS interval) AS text)	01:00:00
+SELECT CAST(CAST('1 m'::text AS interval) AS text)	00:01:00
+SELECT CAST(CAST('1 s'::text AS interval) AS text)	00:00:01
+SELECT CAST(CAST('1 ms'::text AS interval) AS text)	00:00:00.001
+SELECT CAST(CAST('1 us'::text AS interval) AS text)	00:00:00.000001
+SELECT CAST(CAST('1 usec'::text AS interval) AS text)	00:00:00.000001
+SELECT CAST(CAST('1 msecs'::text AS interval) AS text)	00:00:00.001
+SELECT CAST(CAST('1 qtr'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 qtr"
+SELECT CAST(CAST('1 quarter'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 quarter"
+SELECT CAST(CAST('infinity'::text AS interval) AS text)	infinity
+SELECT CAST(CAST('-infinity'::text AS interval) AS text)	-infinity
+SELECT CAST(CAST('+infinity'::text AS interval) AS text)	infinity
+SELECT CAST(CAST('inf'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "inf"
+SELECT CAST(CAST('infinity ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity ago"
+SELECT CAST(CAST('infinity years'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity years"
+SELECT CAST(CAST('infinity infinity'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity infinity"
+SELECT CAST(CAST('infinity 1 day'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity 1 day"
+SELECT CAST(CAST('1 day infinity'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day infinity"
+SELECT CAST(CAST('1 year 2 years'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 year 2 years"
+SELECT CAST(CAST('1 day 1 day'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day 1 day"
+SELECT CAST(CAST('1 month 1 hour ago'::text AS interval) AS text)	-1 mons -01:00:00
+SELECT CAST(CAST('1 day ago 2 hours'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day ago 2 hours"
+SELECT CAST(CAST('ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "ago"
+SELECT CAST(CAST('1 ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 ago"
+SELECT CAST(CAST('1 day -5 hours'::text AS interval) AS text)	1 day -05:00:00
+SELECT CAST(CAST('1 day - 5 hours'::text AS interval) AS text)	1 day -05:00:00
+SELECT CAST(CAST('2147483647 months'::text AS interval) AS text)	178956970 years 7 mons
+SELECT CAST(CAST('2147483648 months'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2147483648 months"
+SELECT CAST(CAST('-2147483648 months'::text AS interval) AS text)	-178956970 years -8 mons
+SELECT CAST(CAST('-2147483649 months'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "-2147483649 months"
+SELECT CAST(CAST('178956970 years 7 months'::text AS interval) AS text)	178956970 years 7 mons
+SELECT CAST(CAST('178956970 years 8 months'::text AS interval) AS text)	ERROR 22008 interval out of range
+SELECT CAST(CAST('2147483647 days'::text AS interval) AS text)	2147483647 days
+SELECT CAST(CAST('2147483648 days'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2147483648 days"
+SELECT CAST(CAST('-2147483648 days'::text AS interval) AS text)	-2147483648 days
+SELECT CAST(CAST('2147483647 days 24 hours'::text AS interval) AS text)	2147483647 days 24:00:00
+SELECT CAST(CAST('306783378 weeks 1 day'::text AS interval) AS text)	2147483647 days
+SELECT CAST(CAST('306783378 weeks 2 days'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "306783378 weeks 2 days"
+SELECT CAST(CAST('9223372036854775807 us'::text AS interval) AS text)	2562047788:00:54.775807
+SELECT CAST(CAST('9223372036854775808 us'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "9223372036854775808 us"
+SELECT CAST(CAST('-9223372036854775808 us'::text AS interval) AS text)	-2562047788:00:54.775808
+SELECT CAST(CAST('9223372036854.775807 s'::text AS interval) AS text)	2562047788:00:54.775807
+SELECT CAST(CAST('9223372036855 s'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "9223372036855 s"
+SELECT CAST(CAST('153722867280 minutes'::text AS interval) AS text)	2562047788:00:00
+SELECT CAST(CAST('153722867281 minutes'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "153722867281 minutes"
+SELECT CAST(CAST('2562047788 hours'::text AS interval) AS text)	2562047788:00:00
+SELECT CAST(CAST('2562047789 hours'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2562047789 hours"
+SELECT CAST(CAST('0.0000005 s'::text AS interval) AS text)	00:00:00
+SELECT CAST(CAST('0.0000015 s'::text AS interval) AS text)	00:00:00.000001
+SELECT CAST(CAST('0.4999999 us'::text AS interval) AS text)	00:00:00
+SELECT CAST(CAST('1e3 s'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1e3 s"
+SELECT CAST(CAST('1e s'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1e s"
+SELECT CAST(CAST('1.2.3'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1.2.3"
+SELECT CAST(CAST('1 day 1:2:3:4'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day 1:2:3:4"
+SELECT CAST(CAST('- 1 day'::text AS interval) AS text)	-1 days
+SELECT CAST(CAST('+1 day'::text AS interval) AS text)	1 day
+SELECT CAST(CAST('--1 day'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "--1 day"
+SELECT CAST(CAST('1day2hours'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1day2hours"
+SELECT CAST(CAST('1day 2h3m4s'::text AS interval) AS text)	1 day 02:03:04
+SELECT CAST(CAST('1 DAY'::text AS interval) AS text)	1 day
+SELECT CAST(CAST('1 Day 2 HOURS'::text AS interval) AS text)	1 day 02:00:00
+SELECT CAST(CAST('1.0000001 days'::text AS interval) AS text)	1 day 00:00:00.00864
+SELECT CAST(CAST('0.999999999 days'::text AS interval) AS text)	23:59:59.999914
+SELECT CAST(CAST('-0.5 years'::text AS interval) AS text)	-6 mons
+SELECT CAST(CAST('9e18 days'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "9e18 days"
+SELECT CAST(CAST('1 fortnight'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 fortnight"
+SELECT CAST(CAST('99999999999999999999 days'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "99999999999999999999 days"
+SELECT CAST(CAST('1 day, 2 hours'::text AS interval) AS text)	1 day 02:00:00
+SELECT CAST(CAST('1 year 13 months 32 days 25 hours 61 min 61 sec'::text AS interval) AS text)	2 years 1 mon 32 days 26:02:01
+SELECT CAST(CAST('4 millenniums 5 centuries 4 decades 1 year 4 months 4 days 17 minutes 31 seconds'::text AS interval) AS text)	4541 years 4 mons 4 days 00:17:31
+SELECT CAST(CAST('-1 year 2 months'::text AS interval) AS text)	-10 mons
+SELECT CAST(CAST('1 year -2 months'::text AS interval) AS text)	10 mons
+SELECT CAST(CAST('-1 day 2:03:04'::text AS interval) AS text)	-1 days +02:03:04
+SELECT CAST(CAST('-1 mons 1 days'::text AS interval) AS text)	-1 mons +1 day
+SELECT CAST(CAST('1 mons -1 days'::text AS interval) AS text)	1 mon -1 days
+SELECT CAST(CAST('-1 days +2:00'::text AS interval) AS text)	-1 days +02:00:00
+SELECT CAST(CAST('1-2 -3'::text AS interval) AS text)	1 year 2 mons -00:00:03
+SELECT CAST(CAST('1-2 -3 +4:05'::text AS interval) AS text)	1 year 2 mons -3 days +04:05:00
+SELECT CAST(CAST('+1-2'::text AS interval) AS text)	1 year 2 mons
+SELECT CAST(CAST('-0-0'::text AS interval) AS text)	00:00:00
+SELECT CAST(CAST('-0:00:01'::text AS interval) AS text)	-00:00:01
+SELECT CAST(CAST('+0:00:01'::text AS interval) AS text)	00:00:01
+SELECT CAST(CAST('00:00:00.5'::text AS interval) AS text)	00:00:00.5
+SELECT CAST(CAST('23:59:59.9999999'::text AS interval) AS text)	24:00:00
+SELECT CAST(CAST('1 second ago ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 second ago ago"
+SELECT CAST(CAST('timezone'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "timezone"
+SELECT CAST(CAST('1 tz'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 tz"
+SELECT CAST(CAST('1 today'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 today"
+SELECT CAST(CAST('1 z'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 z"
+SELECT CAST(CAST('day 1'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "day 1"
+SELECT CAST(CAST('5 5'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "5 5"
+SELECT CAST(CAST('12:00 1 day'::text AS interval) AS text)	1 day 12:00:00
+SELECT CAST(CAST('1 day 12'::text AS interval) AS text)	1 day 00:00:12
+SELECT CAST(CAST('3 4 5'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "3 4 5"
+SELECT CAST(CAST('a'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "a"
+SELECT CAST(CAST('1 2-3'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2-3"
+SELECT CAST(CAST('é'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "é"
+SELECT CAST(CAST('1é'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1é"
+SELECT CAST(CAST('1 é'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 é"
+!SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres_verbose'; 
+SELECT CAST(CAST('+1-11 j'::text AS interval) AS text)	@ 1 year 11 mons
+SELECT CAST(CAST('1-2 dow'::text AS interval) AS text)	@ 1 year 2 mons
+SELECT CAST(CAST('1-2 j ago'::text AS interval) AS text)	@ 1 year 2 mons ago
+SELECT CAST(CAST('1-2 timezone'::text AS interval) AS text)	@ 1 year 2 mons
+SELECT CAST(CAST('1 j'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 j"
+SELECT CAST(CAST('1-2 epoch'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1-2 epoch"
+SELECT CAST(CAST('1-2 am'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1-2 am"
+SELECT CAST(CAST('1-2 j j'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1-2 j j"
+SELECT CAST(CAST('P-31e-32147483648'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P-31e-32147483648"
+SELECT CAST(CAST('P0e-32147483648D'::text AS interval) AS text)	@ 0
+SELECT CAST(CAST('P1e-310D'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P1e-310D"
+SELECT CAST(CAST('P1e-300D'::text AS interval) AS text)	@ 0
+SELECT CAST(CAST('0'::text AS interval) AS text)	@ 0
+SELECT CAST(CAST('1'::text AS interval) AS text)	@ 1 sec
+SELECT CAST(CAST('-1'::text AS interval) AS text)	@ 1 sec ago
+SELECT CAST(CAST('1.5'::text AS interval) AS text)	@ 1.5 secs
+SELECT CAST(CAST('1 day'::text AS interval) AS text)	@ 1 day
+SELECT CAST(CAST('1 days ago'::text AS interval) AS text)	@ 1 day ago
+SELECT CAST(CAST('@ 1 minute'::text AS interval) AS text)	@ 1 min
+SELECT CAST(CAST('@ 5 hour'::text AS interval) AS text)	@ 5 hours
+SELECT CAST(CAST('@ 10 day'::text AS interval) AS text)	@ 10 days
+SELECT CAST(CAST('@ 34 year'::text AS interval) AS text)	@ 34 years
+SELECT CAST(CAST('@ 3 months'::text AS interval) AS text)	@ 3 mons
+SELECT CAST(CAST('@ 14 seconds ago'::text AS interval) AS text)	@ 14 secs ago
+SELECT CAST(CAST('1 day 2 hours 3 minutes 4 seconds'::text AS interval) AS text)	@ 1 day 2 hours 3 mins 4 secs
+SELECT CAST(CAST('6 years'::text AS interval) AS text)	@ 6 years
+SELECT CAST(CAST('5 months'::text AS interval) AS text)	@ 5 mons
+SELECT CAST(CAST('5 months 12 hours'::text AS interval) AS text)	@ 5 mons 12 hours
+SELECT CAST(CAST('badly formatted interval'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "badly formatted interval"
+SELECT CAST(CAST('@ 30 eons ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "@ 30 eons ago"
+SELECT CAST(CAST(''::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: ""
+SELECT CAST(CAST(' '::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: " "
+SELECT CAST(CAST('1 2:03'::text AS interval) AS text)	@ 1 day 2 hours 3 mins
+SELECT CAST(CAST('1 2:03:04'::text AS interval) AS text)	@ 1 day 2 hours 3 mins 4 secs
+SELECT CAST(CAST('-1 2:03:04'::text AS interval) AS text)	@ 1 day -2 hours -3 mins -4 secs ago
+SELECT CAST(CAST('+1 -2:03:04'::text AS interval) AS text)	@ 1 day -2 hours -3 mins -4 secs
+SELECT CAST(CAST('1-2'::text AS interval) AS text)	@ 1 year 2 mons
+SELECT CAST(CAST('-1-2'::text AS interval) AS text)	@ 1 year 2 mons ago
+SELECT CAST(CAST('1-2 3 4:05:06'::text AS interval) AS text)	@ 1 year 2 mons 3 days 4 hours 5 mins 6 secs
+SELECT CAST(CAST('-1-2 +3 -4:05:06'::text AS interval) AS text)	@ 1 year 2 mons -3 days 4 hours 5 mins 6 secs ago
+SELECT CAST(CAST('1-13'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "1-13"
+SELECT CAST(CAST('1:02'::text AS interval) AS text)	@ 1 hour 2 mins
+SELECT CAST(CAST('01:02:03.456789'::text AS interval) AS text)	@ 1 hour 2 mins 3.456789 secs
+SELECT CAST(CAST('-01:02:03.456789'::text AS interval) AS text)	@ 1 hour 2 mins 3.456789 secs ago
+SELECT CAST(CAST('1:60'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "1:60"
+SELECT CAST(CAST('1:59:60'::text AS interval) AS text)	@ 2 hours
+SELECT CAST(CAST('25:00:00'::text AS interval) AS text)	@ 25 hours
+SELECT CAST(CAST('2562047788:00:54.775807'::text AS interval) AS text)	@ 2562047788 hours 54.775807 secs
+SELECT CAST(CAST('-2562047788:00:54.775808'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "-2562047788:00:54.775808"
+SELECT CAST(CAST('2562047788:00:54.775808'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2562047788:00:54.775808"
+SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval) AS text)	@ 1 year 2 mons 3 days 4 hours 5 mins 6 secs
+SELECT CAST(CAST('P1.5Y'::text AS interval) AS text)	@ 1 year 6 mons
+SELECT CAST(CAST('P0.5M'::text AS interval) AS text)	@ 15 days
+SELECT CAST(CAST('P2W'::text AS interval) AS text)	@ 14 days
+SELECT CAST(CAST('PT0.1S'::text AS interval) AS text)	@ 0.1 secs
+SELECT CAST(CAST('P-1Y2M'::text AS interval) AS text)	@ 10 mons ago
+SELECT CAST(CAST('-P1Y'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "-P1Y"
+SELECT CAST(CAST('P1Y2M3W'::text AS interval) AS text)	@ 1 year 2 mons 21 days
+SELECT CAST(CAST('P0001-02-03T04:05:06'::text AS interval) AS text)	@ 1 year 2 mons 3 days 4 hours 5 mins 6 secs
+SELECT CAST(CAST('P00010203T040506'::text AS interval) AS text)	@ 1 year 2 mons 3 days 4 hours 5 mins 6 secs
+SELECT CAST(CAST('P1Y2'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P1Y2"
+SELECT CAST(CAST('PT'::text AS interval) AS text)	@ 0
+SELECT CAST(CAST('P'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P"
+SELECT CAST(CAST('P1'::text AS interval) AS text)	@ 1 year
+SELECT CAST(CAST('PT1'::text AS interval) AS text)	@ 1 hour
+SELECT CAST(CAST('P1Y2M3DT4H5M6.7S'::text AS interval) AS text)	@ 1 year 2 mons 3 days 4 hours 5 mins 6.7 secs
+SELECT CAST(CAST('P-1Y-2M+3DT-4H-5M-6.7S'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P-1Y-2M+3DT-4H-5M-6.7S"
+SELECT CAST(CAST('P1YT'::text AS interval) AS text)	@ 1 year
+SELECT CAST(CAST('PT1.5H'::text AS interval) AS text)	@ 1 hour 30 mins
+SELECT CAST(CAST('PT-1.5M'::text AS interval) AS text)	@ 1 min 30 secs ago
+SELECT CAST(CAST('PT36H'::text AS interval) AS text)	@ 36 hours
+SELECT CAST(CAST('P0.123456789Y'::text AS interval) AS text)	@ 1 mon
+SELECT CAST(CAST('1.5 years'::text AS interval) AS text)	@ 1 year 6 mons
+SELECT CAST(CAST('1.5 months'::text AS interval) AS text)	@ 1 mon 15 days
+SELECT CAST(CAST('1.5 weeks'::text AS interval) AS text)	@ 10 days 12 hours
+SELECT CAST(CAST('1.5 days'::text AS interval) AS text)	@ 1 day 12 hours
+SELECT CAST(CAST('1.5 hours'::text AS interval) AS text)	@ 1 hour 30 mins
+SELECT CAST(CAST('1.5 minutes'::text AS interval) AS text)	@ 1 min 30 secs
+SELECT CAST(CAST('1.5 seconds'::text AS interval) AS text)	@ 1.5 secs
+SELECT CAST(CAST('1.5 milliseconds'::text AS interval) AS text)	@ 0.0015 secs
+SELECT CAST(CAST('1.5 microseconds'::text AS interval) AS text)	@ 0.000001 secs
+SELECT CAST(CAST('-1.5 months -1.5 days'::text AS interval) AS text)	@ 1 mon 16 days 12 hours ago
+SELECT CAST(CAST('0.1 decade'::text AS interval) AS text)	@ 1 year
+SELECT CAST(CAST('1.05 centuries'::text AS interval) AS text)	@ 105 years
+SELECT CAST(CAST('1 millennium'::text AS interval) AS text)	@ 1000 years
+SELECT CAST(CAST('1 mil'::text AS interval) AS text)	@ 1000 years
+SELECT CAST(CAST('1 c'::text AS interval) AS text)	@ 100 years
+SELECT CAST(CAST('1 dec'::text AS interval) AS text)	@ 10 years
+SELECT CAST(CAST('1 y'::text AS interval) AS text)	@ 1 year
+SELECT CAST(CAST('1 mon'::text AS interval) AS text)	@ 1 mon
+SELECT CAST(CAST('1 w'::text AS interval) AS text)	@ 7 days
+SELECT CAST(CAST('1 d'::text AS interval) AS text)	@ 1 day
+SELECT CAST(CAST('1 h'::text AS interval) AS text)	@ 1 hour
+SELECT CAST(CAST('1 m'::text AS interval) AS text)	@ 1 min
+SELECT CAST(CAST('1 s'::text AS interval) AS text)	@ 1 sec
+SELECT CAST(CAST('1 ms'::text AS interval) AS text)	@ 0.001 secs
+SELECT CAST(CAST('1 us'::text AS interval) AS text)	@ 0.000001 secs
+SELECT CAST(CAST('1 usec'::text AS interval) AS text)	@ 0.000001 secs
+SELECT CAST(CAST('1 msecs'::text AS interval) AS text)	@ 0.001 secs
+SELECT CAST(CAST('1 qtr'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 qtr"
+SELECT CAST(CAST('1 quarter'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 quarter"
+SELECT CAST(CAST('infinity'::text AS interval) AS text)	infinity
+SELECT CAST(CAST('-infinity'::text AS interval) AS text)	-infinity
+SELECT CAST(CAST('+infinity'::text AS interval) AS text)	infinity
+SELECT CAST(CAST('inf'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "inf"
+SELECT CAST(CAST('infinity ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity ago"
+SELECT CAST(CAST('infinity years'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity years"
+SELECT CAST(CAST('infinity infinity'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity infinity"
+SELECT CAST(CAST('infinity 1 day'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity 1 day"
+SELECT CAST(CAST('1 day infinity'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day infinity"
+SELECT CAST(CAST('1 year 2 years'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 year 2 years"
+SELECT CAST(CAST('1 day 1 day'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day 1 day"
+SELECT CAST(CAST('1 month 1 hour ago'::text AS interval) AS text)	@ 1 mon 1 hour ago
+SELECT CAST(CAST('1 day ago 2 hours'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day ago 2 hours"
+SELECT CAST(CAST('ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "ago"
+SELECT CAST(CAST('1 ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 ago"
+SELECT CAST(CAST('1 day -5 hours'::text AS interval) AS text)	@ 1 day -5 hours
+SELECT CAST(CAST('1 day - 5 hours'::text AS interval) AS text)	@ 1 day -5 hours
+SELECT CAST(CAST('2147483647 months'::text AS interval) AS text)	@ 178956970 years 7 mons
+SELECT CAST(CAST('2147483648 months'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2147483648 months"
+SELECT CAST(CAST('-2147483648 months'::text AS interval) AS text)	@ 178956970 years 8 mons ago
+SELECT CAST(CAST('-2147483649 months'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "-2147483649 months"
+SELECT CAST(CAST('178956970 years 7 months'::text AS interval) AS text)	@ 178956970 years 7 mons
+SELECT CAST(CAST('178956970 years 8 months'::text AS interval) AS text)	ERROR 22008 interval out of range
+SELECT CAST(CAST('2147483647 days'::text AS interval) AS text)	@ 2147483647 days
+SELECT CAST(CAST('2147483648 days'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2147483648 days"
+SELECT CAST(CAST('-2147483648 days'::text AS interval) AS text)	@ 2147483648 days ago
+SELECT CAST(CAST('2147483647 days 24 hours'::text AS interval) AS text)	@ 2147483647 days 24 hours
+SELECT CAST(CAST('306783378 weeks 1 day'::text AS interval) AS text)	@ 2147483647 days
+SELECT CAST(CAST('306783378 weeks 2 days'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "306783378 weeks 2 days"
+SELECT CAST(CAST('9223372036854775807 us'::text AS interval) AS text)	@ 2562047788 hours 54.775807 secs
+SELECT CAST(CAST('9223372036854775808 us'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "9223372036854775808 us"
+SELECT CAST(CAST('-9223372036854775808 us'::text AS interval) AS text)	@ 2562047788 hours 54.775808 secs ago
+SELECT CAST(CAST('9223372036854.775807 s'::text AS interval) AS text)	@ 2562047788 hours 54.775807 secs
+SELECT CAST(CAST('9223372036855 s'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "9223372036855 s"
+SELECT CAST(CAST('153722867280 minutes'::text AS interval) AS text)	@ 2562047788 hours
+SELECT CAST(CAST('153722867281 minutes'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "153722867281 minutes"
+SELECT CAST(CAST('2562047788 hours'::text AS interval) AS text)	@ 2562047788 hours
+SELECT CAST(CAST('2562047789 hours'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2562047789 hours"
+SELECT CAST(CAST('0.0000005 s'::text AS interval) AS text)	@ 0
+SELECT CAST(CAST('0.0000015 s'::text AS interval) AS text)	@ 0.000001 secs
+SELECT CAST(CAST('0.4999999 us'::text AS interval) AS text)	@ 0
+SELECT CAST(CAST('1e3 s'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1e3 s"
+SELECT CAST(CAST('1e s'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1e s"
+SELECT CAST(CAST('1.2.3'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1.2.3"
+SELECT CAST(CAST('1 day 1:2:3:4'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day 1:2:3:4"
+SELECT CAST(CAST('- 1 day'::text AS interval) AS text)	@ 1 day ago
+SELECT CAST(CAST('+1 day'::text AS interval) AS text)	@ 1 day
+SELECT CAST(CAST('--1 day'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "--1 day"
+SELECT CAST(CAST('1day2hours'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1day2hours"
+SELECT CAST(CAST('1day 2h3m4s'::text AS interval) AS text)	@ 1 day 2 hours 3 mins 4 secs
+SELECT CAST(CAST('1 DAY'::text AS interval) AS text)	@ 1 day
+SELECT CAST(CAST('1 Day 2 HOURS'::text AS interval) AS text)	@ 1 day 2 hours
+SELECT CAST(CAST('1.0000001 days'::text AS interval) AS text)	@ 1 day 0.00864 secs
+SELECT CAST(CAST('0.999999999 days'::text AS interval) AS text)	@ 23 hours 59 mins 59.999914 secs
+SELECT CAST(CAST('-0.5 years'::text AS interval) AS text)	@ 6 mons ago
+SELECT CAST(CAST('9e18 days'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "9e18 days"
+SELECT CAST(CAST('1 fortnight'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 fortnight"
+SELECT CAST(CAST('99999999999999999999 days'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "99999999999999999999 days"
+SELECT CAST(CAST('1 day, 2 hours'::text AS interval) AS text)	@ 1 day 2 hours
+SELECT CAST(CAST('1 year 13 months 32 days 25 hours 61 min 61 sec'::text AS interval) AS text)	@ 2 years 1 mon 32 days 26 hours 2 mins 1 sec
+SELECT CAST(CAST('4 millenniums 5 centuries 4 decades 1 year 4 months 4 days 17 minutes 31 seconds'::text AS interval) AS text)	@ 4541 years 4 mons 4 days 17 mins 31 secs
+SELECT CAST(CAST('-1 year 2 months'::text AS interval) AS text)	@ 10 mons ago
+SELECT CAST(CAST('1 year -2 months'::text AS interval) AS text)	@ 10 mons
+SELECT CAST(CAST('-1 day 2:03:04'::text AS interval) AS text)	@ 1 day -2 hours -3 mins -4 secs ago
+SELECT CAST(CAST('-1 mons 1 days'::text AS interval) AS text)	@ 1 mon -1 days ago
+SELECT CAST(CAST('1 mons -1 days'::text AS interval) AS text)	@ 1 mon -1 days
+SELECT CAST(CAST('-1 days +2:00'::text AS interval) AS text)	@ 1 day -2 hours ago
+SELECT CAST(CAST('1-2 -3'::text AS interval) AS text)	@ 1 year 2 mons -3 secs
+SELECT CAST(CAST('1-2 -3 +4:05'::text AS interval) AS text)	@ 1 year 2 mons -3 days 4 hours 5 mins
+SELECT CAST(CAST('+1-2'::text AS interval) AS text)	@ 1 year 2 mons
+SELECT CAST(CAST('-0-0'::text AS interval) AS text)	@ 0
+SELECT CAST(CAST('-0:00:01'::text AS interval) AS text)	@ 1 sec ago
+SELECT CAST(CAST('+0:00:01'::text AS interval) AS text)	@ 1 sec
+SELECT CAST(CAST('00:00:00.5'::text AS interval) AS text)	@ 0.5 secs
+SELECT CAST(CAST('23:59:59.9999999'::text AS interval) AS text)	@ 24 hours
+SELECT CAST(CAST('1 second ago ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 second ago ago"
+SELECT CAST(CAST('timezone'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "timezone"
+SELECT CAST(CAST('1 tz'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 tz"
+SELECT CAST(CAST('1 today'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 today"
+SELECT CAST(CAST('1 z'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 z"
+SELECT CAST(CAST('day 1'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "day 1"
+SELECT CAST(CAST('5 5'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "5 5"
+SELECT CAST(CAST('12:00 1 day'::text AS interval) AS text)	@ 1 day 12 hours
+SELECT CAST(CAST('1 day 12'::text AS interval) AS text)	@ 1 day 12 secs
+SELECT CAST(CAST('3 4 5'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "3 4 5"
+SELECT CAST(CAST('a'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "a"
+SELECT CAST(CAST('1 2-3'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2-3"
+SELECT CAST(CAST('é'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "é"
+SELECT CAST(CAST('1é'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1é"
+SELECT CAST(CAST('1 é'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 é"
+!SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'sql_standard'; 
+SELECT CAST(CAST('+1-11 j'::text AS interval) AS text)	1-11
+SELECT CAST(CAST('1-2 dow'::text AS interval) AS text)	1-2
+SELECT CAST(CAST('1-2 j ago'::text AS interval) AS text)	-1-2
+SELECT CAST(CAST('1-2 timezone'::text AS interval) AS text)	1-2
+SELECT CAST(CAST('1 j'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 j"
+SELECT CAST(CAST('1-2 epoch'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1-2 epoch"
+SELECT CAST(CAST('1-2 am'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1-2 am"
+SELECT CAST(CAST('1-2 j j'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1-2 j j"
+SELECT CAST(CAST('P-31e-32147483648'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P-31e-32147483648"
+SELECT CAST(CAST('P0e-32147483648D'::text AS interval) AS text)	0
+SELECT CAST(CAST('P1e-310D'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P1e-310D"
+SELECT CAST(CAST('P1e-300D'::text AS interval) AS text)	0
+SELECT CAST(CAST('0'::text AS interval) AS text)	0
+SELECT CAST(CAST('1'::text AS interval) AS text)	0:00:01
+SELECT CAST(CAST('-1'::text AS interval) AS text)	-0:00:01
+SELECT CAST(CAST('1.5'::text AS interval) AS text)	0:00:01.5
+SELECT CAST(CAST('1 day'::text AS interval) AS text)	1 0:00:00
+SELECT CAST(CAST('1 days ago'::text AS interval) AS text)	-1 0:00:00
+SELECT CAST(CAST('@ 1 minute'::text AS interval) AS text)	0:01:00
+SELECT CAST(CAST('@ 5 hour'::text AS interval) AS text)	5:00:00
+SELECT CAST(CAST('@ 10 day'::text AS interval) AS text)	10 0:00:00
+SELECT CAST(CAST('@ 34 year'::text AS interval) AS text)	34-0
+SELECT CAST(CAST('@ 3 months'::text AS interval) AS text)	0-3
+SELECT CAST(CAST('@ 14 seconds ago'::text AS interval) AS text)	-0:00:14
+SELECT CAST(CAST('1 day 2 hours 3 minutes 4 seconds'::text AS interval) AS text)	1 2:03:04
+SELECT CAST(CAST('6 years'::text AS interval) AS text)	6-0
+SELECT CAST(CAST('5 months'::text AS interval) AS text)	0-5
+SELECT CAST(CAST('5 months 12 hours'::text AS interval) AS text)	+0-5 +0 +12:00:00
+SELECT CAST(CAST('badly formatted interval'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "badly formatted interval"
+SELECT CAST(CAST('@ 30 eons ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "@ 30 eons ago"
+SELECT CAST(CAST(''::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: ""
+SELECT CAST(CAST(' '::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: " "
+SELECT CAST(CAST('1 2:03'::text AS interval) AS text)	1 2:03:00
+SELECT CAST(CAST('1 2:03:04'::text AS interval) AS text)	1 2:03:04
+SELECT CAST(CAST('-1 2:03:04'::text AS interval) AS text)	-1 2:03:04
+SELECT CAST(CAST('+1 -2:03:04'::text AS interval) AS text)	+0-0 +1 -2:03:04
+SELECT CAST(CAST('1-2'::text AS interval) AS text)	1-2
+SELECT CAST(CAST('-1-2'::text AS interval) AS text)	-1-2
+SELECT CAST(CAST('1-2 3 4:05:06'::text AS interval) AS text)	+1-2 +3 +4:05:06
+SELECT CAST(CAST('-1-2 +3 -4:05:06'::text AS interval) AS text)	-1-2 +3 -4:05:06
+SELECT CAST(CAST('1-13'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "1-13"
+SELECT CAST(CAST('1:02'::text AS interval) AS text)	1:02:00
+SELECT CAST(CAST('01:02:03.456789'::text AS interval) AS text)	1:02:03.456789
+SELECT CAST(CAST('-01:02:03.456789'::text AS interval) AS text)	-1:02:03.456789
+SELECT CAST(CAST('1:60'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "1:60"
+SELECT CAST(CAST('1:59:60'::text AS interval) AS text)	2:00:00
+SELECT CAST(CAST('25:00:00'::text AS interval) AS text)	25:00:00
+SELECT CAST(CAST('2562047788:00:54.775807'::text AS interval) AS text)	2562047788:00:54.775807
+SELECT CAST(CAST('-2562047788:00:54.775808'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "-2562047788:00:54.775808"
+SELECT CAST(CAST('2562047788:00:54.775808'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2562047788:00:54.775808"
+SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval) AS text)	+1-2 +3 +4:05:06
+SELECT CAST(CAST('P1.5Y'::text AS interval) AS text)	1-6
+SELECT CAST(CAST('P0.5M'::text AS interval) AS text)	15 0:00:00
+SELECT CAST(CAST('P2W'::text AS interval) AS text)	14 0:00:00
+SELECT CAST(CAST('PT0.1S'::text AS interval) AS text)	0:00:00.1
+SELECT CAST(CAST('P-1Y2M'::text AS interval) AS text)	-0-10
+SELECT CAST(CAST('-P1Y'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "-P1Y"
+SELECT CAST(CAST('P1Y2M3W'::text AS interval) AS text)	+1-2 +21 +0:00:00
+SELECT CAST(CAST('P0001-02-03T04:05:06'::text AS interval) AS text)	+1-2 +3 +4:05:06
+SELECT CAST(CAST('P00010203T040506'::text AS interval) AS text)	+1-2 +3 +4:05:06
+SELECT CAST(CAST('P1Y2'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P1Y2"
+SELECT CAST(CAST('PT'::text AS interval) AS text)	0
+SELECT CAST(CAST('P'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P"
+SELECT CAST(CAST('P1'::text AS interval) AS text)	1-0
+SELECT CAST(CAST('PT1'::text AS interval) AS text)	1:00:00
+SELECT CAST(CAST('P1Y2M3DT4H5M6.7S'::text AS interval) AS text)	+1-2 +3 +4:05:06.7
+SELECT CAST(CAST('P-1Y-2M+3DT-4H-5M-6.7S'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P-1Y-2M+3DT-4H-5M-6.7S"
+SELECT CAST(CAST('P1YT'::text AS interval) AS text)	1-0
+SELECT CAST(CAST('PT1.5H'::text AS interval) AS text)	1:30:00
+SELECT CAST(CAST('PT-1.5M'::text AS interval) AS text)	-0:01:30
+SELECT CAST(CAST('PT36H'::text AS interval) AS text)	36:00:00
+SELECT CAST(CAST('P0.123456789Y'::text AS interval) AS text)	0-1
+SELECT CAST(CAST('1.5 years'::text AS interval) AS text)	1-6
+SELECT CAST(CAST('1.5 months'::text AS interval) AS text)	+0-1 +15 +0:00:00
+SELECT CAST(CAST('1.5 weeks'::text AS interval) AS text)	10 12:00:00
+SELECT CAST(CAST('1.5 days'::text AS interval) AS text)	1 12:00:00
+SELECT CAST(CAST('1.5 hours'::text AS interval) AS text)	1:30:00
+SELECT CAST(CAST('1.5 minutes'::text AS interval) AS text)	0:01:30
+SELECT CAST(CAST('1.5 seconds'::text AS interval) AS text)	0:00:01.5
+SELECT CAST(CAST('1.5 milliseconds'::text AS interval) AS text)	0:00:00.0015
+SELECT CAST(CAST('1.5 microseconds'::text AS interval) AS text)	0:00:00.000001
+SELECT CAST(CAST('-1.5 months -1.5 days'::text AS interval) AS text)	-0-1 -16 -12:00:00
+SELECT CAST(CAST('0.1 decade'::text AS interval) AS text)	1-0
+SELECT CAST(CAST('1.05 centuries'::text AS interval) AS text)	105-0
+SELECT CAST(CAST('1 millennium'::text AS interval) AS text)	1000-0
+SELECT CAST(CAST('1 mil'::text AS interval) AS text)	1000-0
+SELECT CAST(CAST('1 c'::text AS interval) AS text)	100-0
+SELECT CAST(CAST('1 dec'::text AS interval) AS text)	10-0
+SELECT CAST(CAST('1 y'::text AS interval) AS text)	1-0
+SELECT CAST(CAST('1 mon'::text AS interval) AS text)	0-1
+SELECT CAST(CAST('1 w'::text AS interval) AS text)	7 0:00:00
+SELECT CAST(CAST('1 d'::text AS interval) AS text)	1 0:00:00
+SELECT CAST(CAST('1 h'::text AS interval) AS text)	1:00:00
+SELECT CAST(CAST('1 m'::text AS interval) AS text)	0:01:00
+SELECT CAST(CAST('1 s'::text AS interval) AS text)	0:00:01
+SELECT CAST(CAST('1 ms'::text AS interval) AS text)	0:00:00.001
+SELECT CAST(CAST('1 us'::text AS interval) AS text)	0:00:00.000001
+SELECT CAST(CAST('1 usec'::text AS interval) AS text)	0:00:00.000001
+SELECT CAST(CAST('1 msecs'::text AS interval) AS text)	0:00:00.001
+SELECT CAST(CAST('1 qtr'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 qtr"
+SELECT CAST(CAST('1 quarter'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 quarter"
+SELECT CAST(CAST('infinity'::text AS interval) AS text)	infinity
+SELECT CAST(CAST('-infinity'::text AS interval) AS text)	-infinity
+SELECT CAST(CAST('+infinity'::text AS interval) AS text)	infinity
+SELECT CAST(CAST('inf'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "inf"
+SELECT CAST(CAST('infinity ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity ago"
+SELECT CAST(CAST('infinity years'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity years"
+SELECT CAST(CAST('infinity infinity'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity infinity"
+SELECT CAST(CAST('infinity 1 day'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity 1 day"
+SELECT CAST(CAST('1 day infinity'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day infinity"
+SELECT CAST(CAST('1 year 2 years'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 year 2 years"
+SELECT CAST(CAST('1 day 1 day'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day 1 day"
+SELECT CAST(CAST('1 month 1 hour ago'::text AS interval) AS text)	-0-1 +0 -1:00:00
+SELECT CAST(CAST('1 day ago 2 hours'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day ago 2 hours"
+SELECT CAST(CAST('ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "ago"
+SELECT CAST(CAST('1 ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 ago"
+SELECT CAST(CAST('1 day -5 hours'::text AS interval) AS text)	+0-0 +1 -5:00:00
+SELECT CAST(CAST('1 day - 5 hours'::text AS interval) AS text)	+0-0 +1 -5:00:00
+SELECT CAST(CAST('2147483647 months'::text AS interval) AS text)	178956970-7
+SELECT CAST(CAST('2147483648 months'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2147483648 months"
+SELECT CAST(CAST('-2147483648 months'::text AS interval) AS text)	-178956970-8
+SELECT CAST(CAST('-2147483649 months'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "-2147483649 months"
+SELECT CAST(CAST('178956970 years 7 months'::text AS interval) AS text)	178956970-7
+SELECT CAST(CAST('178956970 years 8 months'::text AS interval) AS text)	ERROR 22008 interval out of range
+SELECT CAST(CAST('2147483647 days'::text AS interval) AS text)	2147483647 0:00:00
+SELECT CAST(CAST('2147483648 days'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2147483648 days"
+SELECT CAST(CAST('-2147483648 days'::text AS interval) AS text)	-2147483648 0:00:00
+SELECT CAST(CAST('2147483647 days 24 hours'::text AS interval) AS text)	2147483647 24:00:00
+SELECT CAST(CAST('306783378 weeks 1 day'::text AS interval) AS text)	2147483647 0:00:00
+SELECT CAST(CAST('306783378 weeks 2 days'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "306783378 weeks 2 days"
+SELECT CAST(CAST('9223372036854775807 us'::text AS interval) AS text)	2562047788:00:54.775807
+SELECT CAST(CAST('9223372036854775808 us'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "9223372036854775808 us"
+SELECT CAST(CAST('-9223372036854775808 us'::text AS interval) AS text)	-2562047788:00:54.775808
+SELECT CAST(CAST('9223372036854.775807 s'::text AS interval) AS text)	2562047788:00:54.775807
+SELECT CAST(CAST('9223372036855 s'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "9223372036855 s"
+SELECT CAST(CAST('153722867280 minutes'::text AS interval) AS text)	2562047788:00:00
+SELECT CAST(CAST('153722867281 minutes'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "153722867281 minutes"
+SELECT CAST(CAST('2562047788 hours'::text AS interval) AS text)	2562047788:00:00
+SELECT CAST(CAST('2562047789 hours'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2562047789 hours"
+SELECT CAST(CAST('0.0000005 s'::text AS interval) AS text)	0
+SELECT CAST(CAST('0.0000015 s'::text AS interval) AS text)	0:00:00.000001
+SELECT CAST(CAST('0.4999999 us'::text AS interval) AS text)	0
+SELECT CAST(CAST('1e3 s'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1e3 s"
+SELECT CAST(CAST('1e s'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1e s"
+SELECT CAST(CAST('1.2.3'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1.2.3"
+SELECT CAST(CAST('1 day 1:2:3:4'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day 1:2:3:4"
+SELECT CAST(CAST('- 1 day'::text AS interval) AS text)	-1 0:00:00
+SELECT CAST(CAST('+1 day'::text AS interval) AS text)	1 0:00:00
+SELECT CAST(CAST('--1 day'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "--1 day"
+SELECT CAST(CAST('1day2hours'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1day2hours"
+SELECT CAST(CAST('1day 2h3m4s'::text AS interval) AS text)	1 2:03:04
+SELECT CAST(CAST('1 DAY'::text AS interval) AS text)	1 0:00:00
+SELECT CAST(CAST('1 Day 2 HOURS'::text AS interval) AS text)	1 2:00:00
+SELECT CAST(CAST('1.0000001 days'::text AS interval) AS text)	1 0:00:00.00864
+SELECT CAST(CAST('0.999999999 days'::text AS interval) AS text)	23:59:59.999914
+SELECT CAST(CAST('-0.5 years'::text AS interval) AS text)	-0-6
+SELECT CAST(CAST('9e18 days'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "9e18 days"
+SELECT CAST(CAST('1 fortnight'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 fortnight"
+SELECT CAST(CAST('99999999999999999999 days'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "99999999999999999999 days"
+SELECT CAST(CAST('1 day, 2 hours'::text AS interval) AS text)	1 2:00:00
+SELECT CAST(CAST('1 year 13 months 32 days 25 hours 61 min 61 sec'::text AS interval) AS text)	+2-1 +32 +26:02:01
+SELECT CAST(CAST('4 millenniums 5 centuries 4 decades 1 year 4 months 4 days 17 minutes 31 seconds'::text AS interval) AS text)	+4541-4 +4 +0:17:31
+SELECT CAST(CAST('-1 year 2 months'::text AS interval) AS text)	-1-2
+SELECT CAST(CAST('1 year -2 months'::text AS interval) AS text)	0-10
+SELECT CAST(CAST('-1 day 2:03:04'::text AS interval) AS text)	-1 2:03:04
+SELECT CAST(CAST('-1 mons 1 days'::text AS interval) AS text)	-0-1 -1 +0:00:00
+SELECT CAST(CAST('1 mons -1 days'::text AS interval) AS text)	+0-1 -1 +0:00:00
+SELECT CAST(CAST('-1 days +2:00'::text AS interval) AS text)	+0-0 -1 +2:00:00
+SELECT CAST(CAST('1-2 -3'::text AS interval) AS text)	+1-2 +0 -0:00:03
+SELECT CAST(CAST('1-2 -3 +4:05'::text AS interval) AS text)	+1-2 -3 +4:05:00
+SELECT CAST(CAST('+1-2'::text AS interval) AS text)	1-2
+SELECT CAST(CAST('-0-0'::text AS interval) AS text)	0
+SELECT CAST(CAST('-0:00:01'::text AS interval) AS text)	-0:00:01
+SELECT CAST(CAST('+0:00:01'::text AS interval) AS text)	0:00:01
+SELECT CAST(CAST('00:00:00.5'::text AS interval) AS text)	0:00:00.5
+SELECT CAST(CAST('23:59:59.9999999'::text AS interval) AS text)	24:00:00
+SELECT CAST(CAST('1 second ago ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 second ago ago"
+SELECT CAST(CAST('timezone'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "timezone"
+SELECT CAST(CAST('1 tz'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 tz"
+SELECT CAST(CAST('1 today'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 today"
+SELECT CAST(CAST('1 z'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 z"
+SELECT CAST(CAST('day 1'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "day 1"
+SELECT CAST(CAST('5 5'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "5 5"
+SELECT CAST(CAST('12:00 1 day'::text AS interval) AS text)	1 12:00:00
+SELECT CAST(CAST('1 day 12'::text AS interval) AS text)	1 0:00:12
+SELECT CAST(CAST('3 4 5'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "3 4 5"
+SELECT CAST(CAST('a'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "a"
+SELECT CAST(CAST('1 2-3'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2-3"
+SELECT CAST(CAST('é'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "é"
+SELECT CAST(CAST('1é'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1é"
+SELECT CAST(CAST('1 é'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 é"
+!SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'iso_8601'; 
+SELECT CAST(CAST('+1-11 j'::text AS interval) AS text)	P1Y11M
+SELECT CAST(CAST('1-2 dow'::text AS interval) AS text)	P1Y2M
+SELECT CAST(CAST('1-2 j ago'::text AS interval) AS text)	P-1Y-2M
+SELECT CAST(CAST('1-2 timezone'::text AS interval) AS text)	P1Y2M
+SELECT CAST(CAST('1 j'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 j"
+SELECT CAST(CAST('1-2 epoch'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1-2 epoch"
+SELECT CAST(CAST('1-2 am'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1-2 am"
+SELECT CAST(CAST('1-2 j j'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1-2 j j"
+SELECT CAST(CAST('P-31e-32147483648'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P-31e-32147483648"
+SELECT CAST(CAST('P0e-32147483648D'::text AS interval) AS text)	PT0S
+SELECT CAST(CAST('P1e-310D'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P1e-310D"
+SELECT CAST(CAST('P1e-300D'::text AS interval) AS text)	PT0S
+SELECT CAST(CAST('0'::text AS interval) AS text)	PT0S
+SELECT CAST(CAST('1'::text AS interval) AS text)	PT1S
+SELECT CAST(CAST('-1'::text AS interval) AS text)	PT-1S
+SELECT CAST(CAST('1.5'::text AS interval) AS text)	PT1.5S
+SELECT CAST(CAST('1 day'::text AS interval) AS text)	P1D
+SELECT CAST(CAST('1 days ago'::text AS interval) AS text)	P-1D
+SELECT CAST(CAST('@ 1 minute'::text AS interval) AS text)	PT1M
+SELECT CAST(CAST('@ 5 hour'::text AS interval) AS text)	PT5H
+SELECT CAST(CAST('@ 10 day'::text AS interval) AS text)	P10D
+SELECT CAST(CAST('@ 34 year'::text AS interval) AS text)	P34Y
+SELECT CAST(CAST('@ 3 months'::text AS interval) AS text)	P3M
+SELECT CAST(CAST('@ 14 seconds ago'::text AS interval) AS text)	PT-14S
+SELECT CAST(CAST('1 day 2 hours 3 minutes 4 seconds'::text AS interval) AS text)	P1DT2H3M4S
+SELECT CAST(CAST('6 years'::text AS interval) AS text)	P6Y
+SELECT CAST(CAST('5 months'::text AS interval) AS text)	P5M
+SELECT CAST(CAST('5 months 12 hours'::text AS interval) AS text)	P5MT12H
+SELECT CAST(CAST('badly formatted interval'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "badly formatted interval"
+SELECT CAST(CAST('@ 30 eons ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "@ 30 eons ago"
+SELECT CAST(CAST(''::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: ""
+SELECT CAST(CAST(' '::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: " "
+SELECT CAST(CAST('1 2:03'::text AS interval) AS text)	P1DT2H3M
+SELECT CAST(CAST('1 2:03:04'::text AS interval) AS text)	P1DT2H3M4S
+SELECT CAST(CAST('-1 2:03:04'::text AS interval) AS text)	P-1DT2H3M4S
+SELECT CAST(CAST('+1 -2:03:04'::text AS interval) AS text)	P1DT-2H-3M-4S
+SELECT CAST(CAST('1-2'::text AS interval) AS text)	P1Y2M
+SELECT CAST(CAST('-1-2'::text AS interval) AS text)	P-1Y-2M
+SELECT CAST(CAST('1-2 3 4:05:06'::text AS interval) AS text)	P1Y2M3DT4H5M6S
+SELECT CAST(CAST('-1-2 +3 -4:05:06'::text AS interval) AS text)	P-1Y-2M3DT-4H-5M-6S
+SELECT CAST(CAST('1-13'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "1-13"
+SELECT CAST(CAST('1:02'::text AS interval) AS text)	PT1H2M
+SELECT CAST(CAST('01:02:03.456789'::text AS interval) AS text)	PT1H2M3.456789S
+SELECT CAST(CAST('-01:02:03.456789'::text AS interval) AS text)	PT-1H-2M-3.456789S
+SELECT CAST(CAST('1:60'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "1:60"
+SELECT CAST(CAST('1:59:60'::text AS interval) AS text)	PT2H
+SELECT CAST(CAST('25:00:00'::text AS interval) AS text)	PT25H
+SELECT CAST(CAST('2562047788:00:54.775807'::text AS interval) AS text)	PT2562047788H54.775807S
+SELECT CAST(CAST('-2562047788:00:54.775808'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "-2562047788:00:54.775808"
+SELECT CAST(CAST('2562047788:00:54.775808'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2562047788:00:54.775808"
+SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval) AS text)	P1Y2M3DT4H5M6S
+SELECT CAST(CAST('P1.5Y'::text AS interval) AS text)	P1Y6M
+SELECT CAST(CAST('P0.5M'::text AS interval) AS text)	P15D
+SELECT CAST(CAST('P2W'::text AS interval) AS text)	P14D
+SELECT CAST(CAST('PT0.1S'::text AS interval) AS text)	PT0.1S
+SELECT CAST(CAST('P-1Y2M'::text AS interval) AS text)	P-10M
+SELECT CAST(CAST('-P1Y'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "-P1Y"
+SELECT CAST(CAST('P1Y2M3W'::text AS interval) AS text)	P1Y2M21D
+SELECT CAST(CAST('P0001-02-03T04:05:06'::text AS interval) AS text)	P1Y2M3DT4H5M6S
+SELECT CAST(CAST('P00010203T040506'::text AS interval) AS text)	P1Y2M3DT4H5M6S
+SELECT CAST(CAST('P1Y2'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P1Y2"
+SELECT CAST(CAST('PT'::text AS interval) AS text)	PT0S
+SELECT CAST(CAST('P'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P"
+SELECT CAST(CAST('P1'::text AS interval) AS text)	P1Y
+SELECT CAST(CAST('PT1'::text AS interval) AS text)	PT1H
+SELECT CAST(CAST('P1Y2M3DT4H5M6.7S'::text AS interval) AS text)	P1Y2M3DT4H5M6.7S
+SELECT CAST(CAST('P-1Y-2M+3DT-4H-5M-6.7S'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "P-1Y-2M+3DT-4H-5M-6.7S"
+SELECT CAST(CAST('P1YT'::text AS interval) AS text)	P1Y
+SELECT CAST(CAST('PT1.5H'::text AS interval) AS text)	PT1H30M
+SELECT CAST(CAST('PT-1.5M'::text AS interval) AS text)	PT-1M-30S
+SELECT CAST(CAST('PT36H'::text AS interval) AS text)	PT36H
+SELECT CAST(CAST('P0.123456789Y'::text AS interval) AS text)	P1M
+SELECT CAST(CAST('1.5 years'::text AS interval) AS text)	P1Y6M
+SELECT CAST(CAST('1.5 months'::text AS interval) AS text)	P1M15D
+SELECT CAST(CAST('1.5 weeks'::text AS interval) AS text)	P10DT12H
+SELECT CAST(CAST('1.5 days'::text AS interval) AS text)	P1DT12H
+SELECT CAST(CAST('1.5 hours'::text AS interval) AS text)	PT1H30M
+SELECT CAST(CAST('1.5 minutes'::text AS interval) AS text)	PT1M30S
+SELECT CAST(CAST('1.5 seconds'::text AS interval) AS text)	PT1.5S
+SELECT CAST(CAST('1.5 milliseconds'::text AS interval) AS text)	PT0.0015S
+SELECT CAST(CAST('1.5 microseconds'::text AS interval) AS text)	PT0.000001S
+SELECT CAST(CAST('-1.5 months -1.5 days'::text AS interval) AS text)	P-1M-16DT-12H
+SELECT CAST(CAST('0.1 decade'::text AS interval) AS text)	P1Y
+SELECT CAST(CAST('1.05 centuries'::text AS interval) AS text)	P105Y
+SELECT CAST(CAST('1 millennium'::text AS interval) AS text)	P1000Y
+SELECT CAST(CAST('1 mil'::text AS interval) AS text)	P1000Y
+SELECT CAST(CAST('1 c'::text AS interval) AS text)	P100Y
+SELECT CAST(CAST('1 dec'::text AS interval) AS text)	P10Y
+SELECT CAST(CAST('1 y'::text AS interval) AS text)	P1Y
+SELECT CAST(CAST('1 mon'::text AS interval) AS text)	P1M
+SELECT CAST(CAST('1 w'::text AS interval) AS text)	P7D
+SELECT CAST(CAST('1 d'::text AS interval) AS text)	P1D
+SELECT CAST(CAST('1 h'::text AS interval) AS text)	PT1H
+SELECT CAST(CAST('1 m'::text AS interval) AS text)	PT1M
+SELECT CAST(CAST('1 s'::text AS interval) AS text)	PT1S
+SELECT CAST(CAST('1 ms'::text AS interval) AS text)	PT0.001S
+SELECT CAST(CAST('1 us'::text AS interval) AS text)	PT0.000001S
+SELECT CAST(CAST('1 usec'::text AS interval) AS text)	PT0.000001S
+SELECT CAST(CAST('1 msecs'::text AS interval) AS text)	PT0.001S
+SELECT CAST(CAST('1 qtr'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 qtr"
+SELECT CAST(CAST('1 quarter'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 quarter"
+SELECT CAST(CAST('infinity'::text AS interval) AS text)	infinity
+SELECT CAST(CAST('-infinity'::text AS interval) AS text)	-infinity
+SELECT CAST(CAST('+infinity'::text AS interval) AS text)	infinity
+SELECT CAST(CAST('inf'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "inf"
+SELECT CAST(CAST('infinity ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity ago"
+SELECT CAST(CAST('infinity years'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity years"
+SELECT CAST(CAST('infinity infinity'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity infinity"
+SELECT CAST(CAST('infinity 1 day'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "infinity 1 day"
+SELECT CAST(CAST('1 day infinity'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day infinity"
+SELECT CAST(CAST('1 year 2 years'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 year 2 years"
+SELECT CAST(CAST('1 day 1 day'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day 1 day"
+SELECT CAST(CAST('1 month 1 hour ago'::text AS interval) AS text)	P-1MT-1H
+SELECT CAST(CAST('1 day ago 2 hours'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day ago 2 hours"
+SELECT CAST(CAST('ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "ago"
+SELECT CAST(CAST('1 ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 ago"
+SELECT CAST(CAST('1 day -5 hours'::text AS interval) AS text)	P1DT-5H
+SELECT CAST(CAST('1 day - 5 hours'::text AS interval) AS text)	P1DT-5H
+SELECT CAST(CAST('2147483647 months'::text AS interval) AS text)	P178956970Y7M
+SELECT CAST(CAST('2147483648 months'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2147483648 months"
+SELECT CAST(CAST('-2147483648 months'::text AS interval) AS text)	P-178956970Y-8M
+SELECT CAST(CAST('-2147483649 months'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "-2147483649 months"
+SELECT CAST(CAST('178956970 years 7 months'::text AS interval) AS text)	P178956970Y7M
+SELECT CAST(CAST('178956970 years 8 months'::text AS interval) AS text)	ERROR 22008 interval out of range
+SELECT CAST(CAST('2147483647 days'::text AS interval) AS text)	P2147483647D
+SELECT CAST(CAST('2147483648 days'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2147483648 days"
+SELECT CAST(CAST('-2147483648 days'::text AS interval) AS text)	P-2147483648D
+SELECT CAST(CAST('2147483647 days 24 hours'::text AS interval) AS text)	P2147483647DT24H
+SELECT CAST(CAST('306783378 weeks 1 day'::text AS interval) AS text)	P2147483647D
+SELECT CAST(CAST('306783378 weeks 2 days'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "306783378 weeks 2 days"
+SELECT CAST(CAST('9223372036854775807 us'::text AS interval) AS text)	PT2562047788H54.775807S
+SELECT CAST(CAST('9223372036854775808 us'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "9223372036854775808 us"
+SELECT CAST(CAST('-9223372036854775808 us'::text AS interval) AS text)	PT-2562047788H-54.775808S
+SELECT CAST(CAST('9223372036854.775807 s'::text AS interval) AS text)	PT2562047788H54.775807S
+SELECT CAST(CAST('9223372036855 s'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "9223372036855 s"
+SELECT CAST(CAST('153722867280 minutes'::text AS interval) AS text)	PT2562047788H
+SELECT CAST(CAST('153722867281 minutes'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "153722867281 minutes"
+SELECT CAST(CAST('2562047788 hours'::text AS interval) AS text)	PT2562047788H
+SELECT CAST(CAST('2562047789 hours'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "2562047789 hours"
+SELECT CAST(CAST('0.0000005 s'::text AS interval) AS text)	PT0S
+SELECT CAST(CAST('0.0000015 s'::text AS interval) AS text)	PT0.000001S
+SELECT CAST(CAST('0.4999999 us'::text AS interval) AS text)	PT0S
+SELECT CAST(CAST('1e3 s'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1e3 s"
+SELECT CAST(CAST('1e s'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1e s"
+SELECT CAST(CAST('1.2.3'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1.2.3"
+SELECT CAST(CAST('1 day 1:2:3:4'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 day 1:2:3:4"
+SELECT CAST(CAST('- 1 day'::text AS interval) AS text)	P-1D
+SELECT CAST(CAST('+1 day'::text AS interval) AS text)	P1D
+SELECT CAST(CAST('--1 day'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "--1 day"
+SELECT CAST(CAST('1day2hours'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1day2hours"
+SELECT CAST(CAST('1day 2h3m4s'::text AS interval) AS text)	P1DT2H3M4S
+SELECT CAST(CAST('1 DAY'::text AS interval) AS text)	P1D
+SELECT CAST(CAST('1 Day 2 HOURS'::text AS interval) AS text)	P1DT2H
+SELECT CAST(CAST('1.0000001 days'::text AS interval) AS text)	P1DT0.00864S
+SELECT CAST(CAST('0.999999999 days'::text AS interval) AS text)	PT23H59M59.999914S
+SELECT CAST(CAST('-0.5 years'::text AS interval) AS text)	P-6M
+SELECT CAST(CAST('9e18 days'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "9e18 days"
+SELECT CAST(CAST('1 fortnight'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 fortnight"
+SELECT CAST(CAST('99999999999999999999 days'::text AS interval) AS text)	ERROR 22015 interval field value out of range: "99999999999999999999 days"
+SELECT CAST(CAST('1 day, 2 hours'::text AS interval) AS text)	P1DT2H
+SELECT CAST(CAST('1 year 13 months 32 days 25 hours 61 min 61 sec'::text AS interval) AS text)	P2Y1M32DT26H2M1S
+SELECT CAST(CAST('4 millenniums 5 centuries 4 decades 1 year 4 months 4 days 17 minutes 31 seconds'::text AS interval) AS text)	P4541Y4M4DT17M31S
+SELECT CAST(CAST('-1 year 2 months'::text AS interval) AS text)	P-10M
+SELECT CAST(CAST('1 year -2 months'::text AS interval) AS text)	P10M
+SELECT CAST(CAST('-1 day 2:03:04'::text AS interval) AS text)	P-1DT2H3M4S
+SELECT CAST(CAST('-1 mons 1 days'::text AS interval) AS text)	P-1M1D
+SELECT CAST(CAST('1 mons -1 days'::text AS interval) AS text)	P1M-1D
+SELECT CAST(CAST('-1 days +2:00'::text AS interval) AS text)	P-1DT2H
+SELECT CAST(CAST('1-2 -3'::text AS interval) AS text)	P1Y2MT-3S
+SELECT CAST(CAST('1-2 -3 +4:05'::text AS interval) AS text)	P1Y2M-3DT4H5M
+SELECT CAST(CAST('+1-2'::text AS interval) AS text)	P1Y2M
+SELECT CAST(CAST('-0-0'::text AS interval) AS text)	PT0S
+SELECT CAST(CAST('-0:00:01'::text AS interval) AS text)	PT-1S
+SELECT CAST(CAST('+0:00:01'::text AS interval) AS text)	PT1S
+SELECT CAST(CAST('00:00:00.5'::text AS interval) AS text)	PT0.5S
+SELECT CAST(CAST('23:59:59.9999999'::text AS interval) AS text)	PT24H
+SELECT CAST(CAST('1 second ago ago'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 second ago ago"
+SELECT CAST(CAST('timezone'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "timezone"
+SELECT CAST(CAST('1 tz'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 tz"
+SELECT CAST(CAST('1 today'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 today"
+SELECT CAST(CAST('1 z'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 z"
+SELECT CAST(CAST('day 1'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "day 1"
+SELECT CAST(CAST('5 5'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "5 5"
+SELECT CAST(CAST('12:00 1 day'::text AS interval) AS text)	P1DT12H
+SELECT CAST(CAST('1 day 12'::text AS interval) AS text)	P1DT12S
+SELECT CAST(CAST('3 4 5'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "3 4 5"
+SELECT CAST(CAST('a'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "a"
+SELECT CAST(CAST('1 2-3'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2-3"
+SELECT CAST(CAST('é'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "é"
+SELECT CAST(CAST('1é'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1é"
+SELECT CAST(CAST('1 é'::text AS interval) AS text)	ERROR 22007 invalid input syntax for type interval: "1 é"
+!SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; 
+SELECT CAST(CAST('1'::text AS interval year) AS text)	00:00:00
+SELECT CAST(CAST('1 2'::text AS interval year) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SELECT CAST(CAST('1 2:03'::text AS interval year) AS text)	00:00:00
+SELECT CAST(CAST('1 2:03:04.5678'::text AS interval year) AS text)	00:00:00
+SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval year) AS text)	-2 years
+SELECT CAST(CAST('1:2'::text AS interval year) AS text)	00:00:00
+SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval year) AS text)	1 year
+SELECT CAST(CAST('infinity'::text AS interval year) AS text)	infinity
+SELECT CAST(CAST('x'::text AS interval year) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SELECT CAST(CAST('1'::text AS interval month) AS text)	00:00:00
+SELECT CAST(CAST('1 2'::text AS interval month) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SELECT CAST(CAST('1 2:03'::text AS interval month) AS text)	00:00:00
+SELECT CAST(CAST('1 2:03:04.5678'::text AS interval month) AS text)	00:00:00
+SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval month) AS text)	-2 years -7 mons
+SELECT CAST(CAST('1:2'::text AS interval month) AS text)	00:00:00
+SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval month) AS text)	1 year 2 mons
+SELECT CAST(CAST('infinity'::text AS interval month) AS text)	infinity
+SELECT CAST(CAST('x'::text AS interval month) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SELECT CAST(CAST('1'::text AS interval year to month) AS text)	00:00:00
+SELECT CAST(CAST('1 2'::text AS interval year to month) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SELECT CAST(CAST('1 2:03'::text AS interval year to month) AS text)	00:00:00
+SELECT CAST(CAST('1 2:03:04.5678'::text AS interval year to month) AS text)	00:00:00
+SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval year to month) AS text)	-2 years -7 mons
+SELECT CAST(CAST('1:2'::text AS interval year to month) AS text)	00:00:00
+SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval year to month) AS text)	1 year 2 mons
+SELECT CAST(CAST('infinity'::text AS interval year to month) AS text)	infinity
+SELECT CAST(CAST('x'::text AS interval year to month) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SELECT CAST(CAST('1'::text AS interval day) AS text)	00:00:00
+SELECT CAST(CAST('1 2'::text AS interval day) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SELECT CAST(CAST('1 2:03'::text AS interval day) AS text)	1 day
+SELECT CAST(CAST('1 2:03:04.5678'::text AS interval day) AS text)	1 day
+SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval day) AS text)	-2 years -7 mons +7 days
+SELECT CAST(CAST('1:2'::text AS interval day) AS text)	00:00:00
+SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval day) AS text)	1 year 2 mons 3 days
+SELECT CAST(CAST('infinity'::text AS interval day) AS text)	infinity
+SELECT CAST(CAST('x'::text AS interval day) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SELECT CAST(CAST('1'::text AS interval hour) AS text)	00:00:00
+SELECT CAST(CAST('1 2'::text AS interval hour) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SELECT CAST(CAST('1 2:03'::text AS interval hour) AS text)	1 day 02:00:00
+SELECT CAST(CAST('1 2:03:04.5678'::text AS interval hour) AS text)	1 day 02:00:00
+SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval hour) AS text)	-2 years -7 mons +7 days 08:00:00
+SELECT CAST(CAST('1:2'::text AS interval hour) AS text)	01:00:00
+SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval hour) AS text)	1 year 2 mons 3 days 04:00:00
+SELECT CAST(CAST('infinity'::text AS interval hour) AS text)	infinity
+SELECT CAST(CAST('x'::text AS interval hour) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SELECT CAST(CAST('1'::text AS interval minute) AS text)	00:00:00
+SELECT CAST(CAST('1 2'::text AS interval minute) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SELECT CAST(CAST('1 2:03'::text AS interval minute) AS text)	1 day 02:03:00
+SELECT CAST(CAST('1 2:03:04.5678'::text AS interval minute) AS text)	1 day 02:03:00
+SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval minute) AS text)	-2 years -7 mons +7 days 08:09:00
+SELECT CAST(CAST('1:2'::text AS interval minute) AS text)	01:02:00
+SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval minute) AS text)	1 year 2 mons 3 days 04:05:00
+SELECT CAST(CAST('infinity'::text AS interval minute) AS text)	infinity
+SELECT CAST(CAST('x'::text AS interval minute) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SELECT CAST(CAST('1'::text AS interval second) AS text)	00:00:01
+SELECT CAST(CAST('1 2'::text AS interval second) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SELECT CAST(CAST('1 2:03'::text AS interval second) AS text)	1 day 02:03:00
+SELECT CAST(CAST('1 2:03:04.5678'::text AS interval second) AS text)	1 day 02:03:04.5678
+SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval second) AS text)	-2 years -7 mons +7 days 08:09:10.987654
+SELECT CAST(CAST('1:2'::text AS interval second) AS text)	01:02:00
+SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval second) AS text)	1 year 2 mons 3 days 04:05:06
+SELECT CAST(CAST('infinity'::text AS interval second) AS text)	infinity
+SELECT CAST(CAST('x'::text AS interval second) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SELECT CAST(CAST('1'::text AS interval day to hour) AS text)	00:00:00
+SELECT CAST(CAST('1 2'::text AS interval day to hour) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SELECT CAST(CAST('1 2:03'::text AS interval day to hour) AS text)	1 day 02:00:00
+SELECT CAST(CAST('1 2:03:04.5678'::text AS interval day to hour) AS text)	1 day 02:00:00
+SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval day to hour) AS text)	-2 years -7 mons +7 days 08:00:00
+SELECT CAST(CAST('1:2'::text AS interval day to hour) AS text)	01:00:00
+SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval day to hour) AS text)	1 year 2 mons 3 days 04:00:00
+SELECT CAST(CAST('infinity'::text AS interval day to hour) AS text)	infinity
+SELECT CAST(CAST('x'::text AS interval day to hour) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SELECT CAST(CAST('1'::text AS interval day to minute) AS text)	00:00:00
+SELECT CAST(CAST('1 2'::text AS interval day to minute) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SELECT CAST(CAST('1 2:03'::text AS interval day to minute) AS text)	1 day 02:03:00
+SELECT CAST(CAST('1 2:03:04.5678'::text AS interval day to minute) AS text)	1 day 02:03:00
+SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval day to minute) AS text)	-2 years -7 mons +7 days 08:09:00
+SELECT CAST(CAST('1:2'::text AS interval day to minute) AS text)	01:02:00
+SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval day to minute) AS text)	1 year 2 mons 3 days 04:05:00
+SELECT CAST(CAST('infinity'::text AS interval day to minute) AS text)	infinity
+SELECT CAST(CAST('x'::text AS interval day to minute) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SELECT CAST(CAST('1'::text AS interval day to second) AS text)	00:00:01
+SELECT CAST(CAST('1 2'::text AS interval day to second) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SELECT CAST(CAST('1 2:03'::text AS interval day to second) AS text)	1 day 02:03:00
+SELECT CAST(CAST('1 2:03:04.5678'::text AS interval day to second) AS text)	1 day 02:03:04.5678
+SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval day to second) AS text)	-2 years -7 mons +7 days 08:09:10.987654
+SELECT CAST(CAST('1:2'::text AS interval day to second) AS text)	01:02:00
+SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval day to second) AS text)	1 year 2 mons 3 days 04:05:06
+SELECT CAST(CAST('infinity'::text AS interval day to second) AS text)	infinity
+SELECT CAST(CAST('x'::text AS interval day to second) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SELECT CAST(CAST('1'::text AS interval hour to minute) AS text)	00:00:00
+SELECT CAST(CAST('1 2'::text AS interval hour to minute) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SELECT CAST(CAST('1 2:03'::text AS interval hour to minute) AS text)	1 day 02:03:00
+SELECT CAST(CAST('1 2:03:04.5678'::text AS interval hour to minute) AS text)	1 day 02:03:00
+SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval hour to minute) AS text)	-2 years -7 mons +7 days 08:09:00
+SELECT CAST(CAST('1:2'::text AS interval hour to minute) AS text)	01:02:00
+SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval hour to minute) AS text)	1 year 2 mons 3 days 04:05:00
+SELECT CAST(CAST('infinity'::text AS interval hour to minute) AS text)	infinity
+SELECT CAST(CAST('x'::text AS interval hour to minute) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SELECT CAST(CAST('1'::text AS interval hour to second) AS text)	00:00:01
+SELECT CAST(CAST('1 2'::text AS interval hour to second) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SELECT CAST(CAST('1 2:03'::text AS interval hour to second) AS text)	1 day 02:03:00
+SELECT CAST(CAST('1 2:03:04.5678'::text AS interval hour to second) AS text)	1 day 02:03:04.5678
+SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval hour to second) AS text)	-2 years -7 mons +7 days 08:09:10.987654
+SELECT CAST(CAST('1:2'::text AS interval hour to second) AS text)	01:02:00
+SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval hour to second) AS text)	1 year 2 mons 3 days 04:05:06
+SELECT CAST(CAST('infinity'::text AS interval hour to second) AS text)	infinity
+SELECT CAST(CAST('x'::text AS interval hour to second) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SELECT CAST(CAST('1'::text AS interval minute to second) AS text)	00:00:01
+SELECT CAST(CAST('1 2'::text AS interval minute to second) AS text)	ERROR 22007 invalid input syntax for type interval: "1 2"
+SELECT CAST(CAST('1 2:03'::text AS interval minute to second) AS text)	1 day 02:03:00
+SELECT CAST(CAST('1 2:03:04.5678'::text AS interval minute to second) AS text)	1 day 02:03:04.5678
+SELECT CAST(CAST('-3 years 5 mons 7 days 8:09:10.987654'::text AS interval minute to second) AS text)	-2 years -7 mons +7 days 08:09:10.987654
+SELECT CAST(CAST('1:2'::text AS interval minute to second) AS text)	01:02:00
+SELECT CAST(CAST('P1Y2M3DT4H5M6S'::text AS interval minute to second) AS text)	1 year 2 mons 3 days 04:05:06
+SELECT CAST(CAST('infinity'::text AS interval minute to second) AS text)	infinity
+SELECT CAST(CAST('x'::text AS interval minute to second) AS text)	ERROR 22007 invalid input syntax for type interval: "x"
+SELECT CAST(CAST('1.23456789'::text AS interval(0)) AS text)	00:00:01
+SELECT CAST(CAST('1.23456789'::text AS interval day to second(0)) AS text)	00:00:01
+SELECT CAST(CAST(CAST('1.23456789'::text AS interval) AS interval second(0)) AS text)	00:00:01
+SELECT CAST(CAST('-0.5'::text AS interval(0)) AS text)	-00:00:01
+SELECT CAST(CAST('-0.5'::text AS interval day to second(0)) AS text)	-00:00:01
+SELECT CAST(CAST(CAST('-0.5'::text AS interval) AS interval second(0)) AS text)	-00:00:01
+SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval(0)) AS text)	1 day 02:03:05
+SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval day to second(0)) AS text)	1 day 02:03:05
+SELECT CAST(CAST(CAST('1 day 2:03:04.9999995'::text AS interval) AS interval second(0)) AS text)	1 day 02:03:05
+SELECT CAST(CAST('1.23456789'::text AS interval(1)) AS text)	00:00:01.2
+SELECT CAST(CAST('1.23456789'::text AS interval day to second(1)) AS text)	00:00:01.2
+SELECT CAST(CAST(CAST('1.23456789'::text AS interval) AS interval second(1)) AS text)	00:00:01.2
+SELECT CAST(CAST('-0.5'::text AS interval(1)) AS text)	-00:00:00.5
+SELECT CAST(CAST('-0.5'::text AS interval day to second(1)) AS text)	-00:00:00.5
+SELECT CAST(CAST(CAST('-0.5'::text AS interval) AS interval second(1)) AS text)	-00:00:00.5
+SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval(1)) AS text)	1 day 02:03:05
+SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval day to second(1)) AS text)	1 day 02:03:05
+SELECT CAST(CAST(CAST('1 day 2:03:04.9999995'::text AS interval) AS interval second(1)) AS text)	1 day 02:03:05
+SELECT CAST(CAST('1.23456789'::text AS interval(2)) AS text)	00:00:01.23
+SELECT CAST(CAST('1.23456789'::text AS interval day to second(2)) AS text)	00:00:01.23
+SELECT CAST(CAST(CAST('1.23456789'::text AS interval) AS interval second(2)) AS text)	00:00:01.23
+SELECT CAST(CAST('-0.5'::text AS interval(2)) AS text)	-00:00:00.5
+SELECT CAST(CAST('-0.5'::text AS interval day to second(2)) AS text)	-00:00:00.5
+SELECT CAST(CAST(CAST('-0.5'::text AS interval) AS interval second(2)) AS text)	-00:00:00.5
+SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval(2)) AS text)	1 day 02:03:05
+SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval day to second(2)) AS text)	1 day 02:03:05
+SELECT CAST(CAST(CAST('1 day 2:03:04.9999995'::text AS interval) AS interval second(2)) AS text)	1 day 02:03:05
+SELECT CAST(CAST('1.23456789'::text AS interval(3)) AS text)	00:00:01.235
+SELECT CAST(CAST('1.23456789'::text AS interval day to second(3)) AS text)	00:00:01.235
+SELECT CAST(CAST(CAST('1.23456789'::text AS interval) AS interval second(3)) AS text)	00:00:01.235
+SELECT CAST(CAST('-0.5'::text AS interval(3)) AS text)	-00:00:00.5
+SELECT CAST(CAST('-0.5'::text AS interval day to second(3)) AS text)	-00:00:00.5
+SELECT CAST(CAST(CAST('-0.5'::text AS interval) AS interval second(3)) AS text)	-00:00:00.5
+SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval(3)) AS text)	1 day 02:03:05
+SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval day to second(3)) AS text)	1 day 02:03:05
+SELECT CAST(CAST(CAST('1 day 2:03:04.9999995'::text AS interval) AS interval second(3)) AS text)	1 day 02:03:05
+SELECT CAST(CAST('1.23456789'::text AS interval(4)) AS text)	00:00:01.2346
+SELECT CAST(CAST('1.23456789'::text AS interval day to second(4)) AS text)	00:00:01.2346
+SELECT CAST(CAST(CAST('1.23456789'::text AS interval) AS interval second(4)) AS text)	00:00:01.2346
+SELECT CAST(CAST('-0.5'::text AS interval(4)) AS text)	-00:00:00.5
+SELECT CAST(CAST('-0.5'::text AS interval day to second(4)) AS text)	-00:00:00.5
+SELECT CAST(CAST(CAST('-0.5'::text AS interval) AS interval second(4)) AS text)	-00:00:00.5
+SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval(4)) AS text)	1 day 02:03:05
+SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval day to second(4)) AS text)	1 day 02:03:05
+SELECT CAST(CAST(CAST('1 day 2:03:04.9999995'::text AS interval) AS interval second(4)) AS text)	1 day 02:03:05
+SELECT CAST(CAST('1.23456789'::text AS interval(5)) AS text)	00:00:01.23457
+SELECT CAST(CAST('1.23456789'::text AS interval day to second(5)) AS text)	00:00:01.23457
+SELECT CAST(CAST(CAST('1.23456789'::text AS interval) AS interval second(5)) AS text)	00:00:01.23457
+SELECT CAST(CAST('-0.5'::text AS interval(5)) AS text)	-00:00:00.5
+SELECT CAST(CAST('-0.5'::text AS interval day to second(5)) AS text)	-00:00:00.5
+SELECT CAST(CAST(CAST('-0.5'::text AS interval) AS interval second(5)) AS text)	-00:00:00.5
+SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval(5)) AS text)	1 day 02:03:05
+SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval day to second(5)) AS text)	1 day 02:03:05
+SELECT CAST(CAST(CAST('1 day 2:03:04.9999995'::text AS interval) AS interval second(5)) AS text)	1 day 02:03:05
+SELECT CAST(CAST('1.23456789'::text AS interval(6)) AS text)	00:00:01.234568
+SELECT CAST(CAST('1.23456789'::text AS interval day to second(6)) AS text)	00:00:01.234568
+SELECT CAST(CAST(CAST('1.23456789'::text AS interval) AS interval second(6)) AS text)	00:00:01.234568
+SELECT CAST(CAST('-0.5'::text AS interval(6)) AS text)	-00:00:00.5
+SELECT CAST(CAST('-0.5'::text AS interval day to second(6)) AS text)	-00:00:00.5
+SELECT CAST(CAST(CAST('-0.5'::text AS interval) AS interval second(6)) AS text)	-00:00:00.5
+SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval(6)) AS text)	1 day 02:03:05
+SELECT CAST(CAST('1 day 2:03:04.9999995'::text AS interval day to second(6)) AS text)	1 day 02:03:05
+SELECT CAST(CAST(CAST('1 day 2:03:04.9999995'::text AS interval) AS interval second(6)) AS text)	1 day 02:03:05

@@ -51,12 +51,13 @@ impl Session {
         let (db, t, p) = (&self.db, &self.txn, path());
         Ok(match utility(&stmts[0], sql)?.expect(sql) {
             Utility::CreateTable(c) => {
-                let n = db.create_table(t, &c, &p, self.reads).await?;
+                let n = db
+                    .create_table(t, &c, &p, (&self.reads.0, self.reads.1))
+                    .await?;
                 n.into_iter().collect()
             }
             Utility::CreateIndex(c) => {
-                let style = Style::default();
-                let n = db.create_index(t, &c, &p, style).await?;
+                let n = db.create_index(t, &c, &p, <&Style>::default()).await?;
                 n.into_iter().collect()
             }
             Utility::DropTable(d) => {

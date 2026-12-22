@@ -13,7 +13,7 @@ use crate::expr::{BinaryOp, Expr, Folding};
 use crate::memory::MemoryBudget;
 use crate::scalar::eval::{Env, eval_row};
 use crate::testgen::{Rng, call};
-use crate::types::{Datum, Numeric, SqlType, TypeKind};
+use crate::types::{Datum, Interval, Numeric, SqlType, TimeTz, TypeKind};
 
 /// A value a function may be given; seldom one that takes much memory.
 fn value(kind: TypeKind, rng: &mut Rng) -> Datum {
@@ -22,7 +22,19 @@ fn value(kind: TypeKind, rng: &mut Rng) -> Datum {
     }
     let small = rng.below(12) as i32 - 3;
     let words = [
-        "", "a", "ab", "é", "日本", "hex", "base64", "00ff", "\\0061", " x ", "YQ==",
+        "",
+        "a",
+        "ab",
+        "é",
+        "日本",
+        "hex",
+        "base64",
+        "00ff",
+        "EST",
+        "Europe/Paris",
+        "\\0061",
+        " x ",
+        "YQ==",
     ];
     let word = || rng.clone().pick(&words);
     match kind {
@@ -51,8 +63,42 @@ fn value(kind: TypeKind, rng: &mut Rng) -> Datum {
         TypeKind::Text => Datum::Text(word().into()),
         TypeKind::Bpchar => Datum::Bpchar(word().into()),
         TypeKind::Bytea => Datum::Bytea(word().as_bytes().into()),
+        TypeKind::Date => Datum::Date(rng.pick(&[i32::MAX, i32::MIN, 0, -7, 8_800, 2_145_031_948])),
+        TypeKind::Time => Datum::Time(rng.pick(&[0, 1, 86_400_000_000, 45_296_789_012])),
+        TypeKind::TimeTz => Datum::TimeTz(TimeTz {
+            micros: rng.pick(&[0, 86_400_000_000, 45_296_789_012]),
+            zone: small * 3_600,
+        }),
+        TypeKind::Timestamp => Datum::Timestamp(time(rng)),
+        TypeKind::TimestampTz => Datum::TimestampTz(time(rng)),
+        TypeKind::Interval => Datum::Interval(rng.pick(&[
+            Interval::INFINITY,
+            Interval::NEG_INFINITY,
+            Interval {
+                months: small,
+                days: -small,
+                micros: 86_399_999_999 * i64::from(small),
+            },
+            Interval {
+                months: i32::MAX,
+                days: small,
+                micros: 0,
+            },
+        ])),
         other => unreachable!("no function takes {other:?}"),
     }
+}
+
+fn time(rng: &mut Rng) -> i64 {
+    rng.pick(&[
+        i64::MAX,
+        i64::MIN,
+        0,
+        -1,
+        760_000_000_123_456,
+        9_223_371_331_199_999_999,
+        -211_813_488_000_000_000,
+    ])
 }
 
 proptest! {

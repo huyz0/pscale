@@ -1,4 +1,5 @@
 # Postgres 17.12 pg_catalog, by scripts/pg-oracle.py catalog. Do not edit.
+274	timeofday		25	f	v	t	0	f
 320	width_bucket	701,701,701,23	23	f	i	t	0	f
 438	num_nulls	2276	23	f	i	f	2276	f
 440	num_nonnulls	2276	23	f	i	f	2276	f
@@ -41,15 +42,28 @@
 1067	generate_series	23,23	23	f	i	t	0	t
 1068	generate_series	20,20,20	20	f	i	t	0	t
 1069	generate_series	20,20	20	f	i	t	0	t
+1141	date_pli	1082,23	1082	f	i	t	0	f
+1142	date_mii	1082,23	1082	f	i	t	0	f
+1158	to_timestamp	701	1184	f	i	t	0	f
 1159	timezone	25,1184	1114	f	i	t	0	f
+1169	interval_pl	1186,1186	1186	f	i	t	0	f
+1170	interval_mi	1186,1186	1186	f	i	t	0	f
 1171	date_part	25,1184	701	f	s	t	0	f
 1172	date_part	25,1186	701	f	i	t	0	f
+1174	timestamptz	1082	1184	f	s	t	0	f
+1175	justify_hours	1186	1186	f	i	t	0	f
+1176	timestamptz	1082,1083	1184	f	s	t	0	f
+1178	date	1184	1082	f	s	t	0	f
 1179	jsonb_path_query_tz	3802,4072,3802,16	3802	f	s	t	0	t
+1181	age	28	23	f	s	t	0	f
 1191	generate_subscripts	2277,23,16	23	f	i	t	0	t
 1192	generate_subscripts	2277,23	23	f	i	t	0	t
 1194	log10	701	701	f	i	t	0	f
+1199	age	1184,1184	1186	f	i	t	0	f
+1200	interval	1186,23	1186	f	i	t	0	f
 1217	date_trunc	25,1184	1184	f	s	t	0	f
 1218	date_trunc	25,1186	1186	f	i	t	0	f
+1271	overlaps	1266,1266,1266,1266	16	f	i	f	0	f
 1273	date_part	25,1266	701	f	i	t	0	f
 1282	quote_ident	25	25	f	i	t	0	f
 1283	quote_literal	25	25	f	i	t	0	f
@@ -58,9 +72,20 @@
 1289	quote_nullable	25	25	f	i	f	0	f
 1290	quote_nullable	2283	25	f	s	f	0	f
 1293	unnest	4537	3831	f	i	t	0	t
+1295	justify_days	1186	1186	f	i	t	0	f
 1299	now		1184	f	s	t	0	f
+1304	overlaps	1184,1184,1184,1184	16	f	i	f	0	f
+1305	overlaps	1184,1186,1184,1186	16	f	s	f	0	f
+1306	overlaps	1184,1184,1184,1186	16	f	s	f	0	f
+1307	overlaps	1184,1186,1184,1184	16	f	s	f	0	f
+1308	overlaps	1083,1083,1083,1083	16	f	i	f	0	f
+1309	overlaps	1083,1186,1083,1186	16	f	i	f	0	f
+1310	overlaps	1083,1083,1083,1186	16	f	i	f	0	f
+1311	overlaps	1083,1186,1083,1083	16	f	i	f	0	f
+1316	time	1114	1083	f	i	t	0	f
 1317	length	25	23	f	i	t	0	f
 1318	length	1042	23	f	i	t	0	f
+1326	interval_div	1186,701	1186	f	i	t	0	f
 1340	log	701	701	f	i	t	0	f
 1341	ln	701	701	f	i	t	0	f
 1342	round	701	701	f	i	t	0	f
@@ -69,17 +94,24 @@
 1345	cbrt	701	701	f	i	t	0	f
 1346	pow	701,701	701	f	i	t	0	f
 1347	exp	701	701	f	i	t	0	f
+1359	timestamptz	1082,1266	1184	f	i	t	0	f
 1367	character_length	1042	23	f	i	t	0	f
 1368	power	701,701	701	f	i	t	0	f
 1369	character_length	25	23	f	i	t	0	f
+1370	interval	1083	1186	f	i	t	0	f
 1371	pg_lock_status		2249	f	v	t	0	t
 1372	char_length	1042	23	f	i	t	0	f
+1373	isfinite	1082	16	f	i	t	0	f
 1374	octet_length	25	23	f	i	t	0	f
 1375	octet_length	1042	23	f	i	t	0	f
 1376	factorial	20	1700	f	i	t	0	f
 1381	char_length	25	23	f	i	t	0	f
 1384	date_part	25,1082	701	f	i	t	0	f
 1385	date_part	25,1083	701	f	i	t	0	f
+1386	age	1184	1186	f	s	t	0	f
+1388	timetz	1184	1266	f	s	t	0	f
+1389	isfinite	1184	16	f	i	t	0	f
+1390	isfinite	1186	16	f	i	t	0	f
 1394	abs	700	700	f	i	t	0	f
 1395	abs	701	701	f	i	t	0	f
 1396	abs	20	20	f	i	t	0	f
@@ -87,6 +119,7 @@
 1398	abs	21	21	f	i	t	0	f
 1404	overlay	25,25,23,23	25	f	i	t	0	f
 1405	overlay	25,25,23	25	f	i	t	0	f
+1419	time	1186	1083	f	i	t	0	f
 1481	log10	1700	1700	f	i	t	0	f
 1530	length	601	701	f	i	t	0	f
 1531	length	602	701	f	i	t	0	f
@@ -103,6 +136,7 @@
 1608	degrees	701	701	f	i	t	0	f
 1609	radians	701	701	f	i	t	0	f
 1610	pi		701	f	i	t	0	f
+1618	interval_mul	1186,701	1186	f	i	t	0	f
 1620	ascii	25	23	f	i	t	0	f
 1621	chr	23	25	f	i	t	0	f
 1622	repeat	25,23	25	f	i	t	0	f
@@ -131,6 +165,16 @@
 1736	log	1700,1700	1700	f	i	t	0	f
 1738	pow	1700,1700	1700	f	i	t	0	f
 1741	log	1700	1700	f	i	t	0	f
+1768	to_char	1186,25	25	f	s	t	0	f
+1770	to_char	1184,25	25	f	s	t	0	f
+1772	to_char	1700,25	25	f	s	t	0	f
+1773	to_char	23,25	25	f	s	t	0	f
+1774	to_char	20,25	25	f	s	t	0	f
+1775	to_char	700,25	25	f	s	t	0	f
+1776	to_char	701,25	25	f	s	t	0	f
+1777	to_number	25,25	1700	f	s	t	0	f
+1778	to_timestamp	25,25	1184	f	s	t	0	f
+1780	to_date	25,25	1082	f	s	t	0	f
 1810	bit_length	17	23	f	i	t	0	f
 1811	bit_length	25	23	f	i	t	0	f
 1812	bit_length	1560	23	f	i	t	0	f
@@ -159,19 +203,41 @@
 1936	pg_stat_get_backend_idset		23	f	s	t	0	t
 1946	encode	17,25	25	f	i	t	0	f
 1947	decode	25,25	17	f	i	t	0	f
+1961	timestamp	1114,23	1114	f	i	t	0	f
+1967	timestamptz	1184,23	1184	f	i	t	0	f
+1968	time	1083,23	1083	f	i	t	0	f
+1969	timetz	1266,23	1266	f	i	t	0	f
 1973	div	1700,1700	1700	f	i	t	0	f
 2010	length	17	23	f	i	t	0	f
 2012	substring	17,23,23	17	f	i	t	0	f
 2013	substring	17,23	17	f	i	t	0	f
 2014	position	17,17	23	f	i	t	0	f
 2015	btrim	17,17	17	f	i	t	0	f
+2019	time	1184	1083	f	s	t	0	f
 2020	date_trunc	25,1114	1114	f	i	t	0	f
 2021	date_part	25,1114	701	f	i	t	0	f
 2022	pg_stat_get_activity	23	2249	f	s	f	0	t
+2024	timestamp	1082	1114	f	i	t	0	f
+2025	timestamp	1082,1083	1114	f	i	t	0	f
+2027	timestamp	1184	1114	f	s	t	0	f
+2028	timestamptz	1114	1184	f	s	t	0	f
+2029	date	1114	1082	f	i	t	0	f
+2032	timestamp_pl_interval	1114,1186	1114	f	i	t	0	f
+2033	timestamp_mi_interval	1114,1186	1114	f	i	t	0	f
 2037	timezone	25,1266	1266	f	s	t	0	f
 2038	timezone	1186,1266	1266	f	i	t	0	f
+2041	overlaps	1114,1114,1114,1114	16	f	i	f	0	f
+2042	overlaps	1114,1186,1114,1186	16	f	i	f	0	f
+2043	overlaps	1114,1114,1114,1186	16	f	i	f	0	f
+2044	overlaps	1114,1186,1114,1114	16	f	i	f	0	f
+2046	time	1266	1083	f	i	t	0	f
+2047	timetz	1083	1266	f	s	t	0	f
+2048	isfinite	1114	16	f	i	t	0	f
+2049	to_char	1114,25	25	f	s	t	0	f
 2050	max	2277	2277	a	i	f	0	f
 2051	min	2277	2277	a	i	f	0	f
+2058	age	1114,1114	1186	f	i	t	0	f
+2059	age	1114	1186	f	s	t	0	f
 2069	timezone	25,1114	1184	f	i	t	0	f
 2070	timezone	1186,1114	1184	f	i	t	0	f
 2073	substring	25,25	25	f	i	t	0	f
@@ -289,6 +355,7 @@
 2647	transaction_timestamp		1184	f	s	t	0	f
 2648	statement_timestamp		1184	f	s	t	0	f
 2649	clock_timestamp		1184	f	v	t	0	f
+2711	justify_interval	1186	1186	f	i	t	0	f
 2712	stddev_samp	20	1700	a	i	f	0	f
 2713	stddev_samp	23	1700	a	i	f	0	f
 2714	stddev_samp	21	1700	a	i	f	0	f
@@ -387,6 +454,10 @@
 3423	pg_partition_tree	2205	2249	f	v	t	0	t
 3425	pg_partition_ancestors	2205	2205	f	v	t	0	t
 3427	pg_mcv_list_items	5017	2249	f	s	t	0	t
+3432	gen_random_uuid		2950	f	v	t	0	f
+3461	make_timestamp	23,23,23,23,23,701	1114	f	i	t	0	f
+3462	make_timestamptz	23,23,23,23,23,701	1184	f	s	t	0	f
+3463	make_timestamptz	23,23,23,23,23,701,25	1184	f	s	t	0	f
 3465	jsonb_array_elements_text	3802	25	f	i	t	0	t
 3475	jsonb_populate_recordset	2283,3802	2283	f	s	f	0	t
 3491	jsonb_to_recordset	3802	2249	f	s	f	0	t
@@ -413,6 +484,8 @@
 3784	pg_logical_slot_peek_changes	19,3220,23,1009	2249	f	v	f	25	t
 3785	pg_logical_slot_peek_binary_changes	19,3220,23,1009	2249	f	v	f	25	t
 3819	pg_get_multixact_members	28	2249	f	v	t	0	t
+3846	make_date	23,23,23	1082	f	i	t	0	f
+3847	make_time	23,23,701	1083	f	i	t	0	f
 3848	lower	3831	2283	f	i	t	0	f
 3849	upper	3831	2283	f	i	t	0	f
 3931	jsonb_object_keys	3802	25	f	i	t	0	t
@@ -461,6 +534,8 @@
 6165	bit_xor	23	23	a	i	f	0	f
 6166	bit_xor	20	20	a	i	f	0	f
 6167	bit_xor	1560	1560	a	i	f	0	f
+6177	date_bin	1186,1114,1114	1114	f	i	t	0	f
+6178	date_bin	1186,1184,1184	1184	f	i	t	0	f
 6183	ts_debug	3734,25	2249	f	s	t	0	t
 6184	ts_debug	25	2249	f	s	t	0	t
 6195	ltrim	17,17	17	f	i	t	0	f
@@ -475,12 +550,16 @@
 6214	pg_stat_get_io		2249	f	v	t	0	t
 6219	erf	701	701	f	i	t	0	f
 6220	erfc	701	701	f	i	t	0	f
+6221	date_add	1184,1186	1184	f	s	t	0	f
+6222	date_add	1184,1186,25	1184	f	i	t	0	f
+6223	date_subtract	1184,1186	1184	f	s	t	0	f
 6224	pg_get_wal_resource_managers		2249	f	v	t	0	t
 6248	pg_stat_get_recovery_prefetch		2249	f	v	t	0	t
 6250	pg_ident_file_mappings		2249	f	v	t	0	t
 6270	pg_ls_logicalsnapdir		2249	f	v	t	0	t
 6271	pg_ls_logicalmapdir		2249	f	v	t	0	t
 6272	pg_ls_replslotdir	25	2249	f	v	t	0	t
+6273	date_subtract	1184,1186,25	1184	f	i	t	0	f
 6274	generate_series	1184,1184,1186,25	1184	f	i	t	0	t
 6291	any_value	2283	2283	a	i	f	0	f
 6318	pg_get_wait_events		2249	f	v	t	0	t
@@ -496,3 +575,5 @@
 6339	random	23,23	23	f	v	t	0	f
 6340	random	20,20	20	f	v	t	0	f
 6341	random	1700,1700	1700	f	v	t	0	f
+6342	uuid_extract_timestamp	2950	1184	f	i	t	0	f
+6343	uuid_extract_version	2950	21	f	i	t	0	f

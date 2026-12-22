@@ -11,7 +11,7 @@ use pscale_exec::error::Result;
 use pscale_exec::eval::{Val, broadcast, eval};
 use pscale_exec::expr::Expr;
 use pscale_exec::scalar::eval::{Env, eval_row};
-use pscale_exec::scalar::ops;
+use pscale_exec::scalar::{Style, ops};
 use pscale_exec::testgen::sql;
 use pscale_exec::types::Datum;
 
@@ -57,13 +57,28 @@ fn query(e: &Expr) -> String {
     format!("SELECT CAST({} AS text)", sql::expr(e, &[], &[]))
 }
 
-fn show(r: Result<Datum>) -> String {
+/// 2026-12-22 12:00 UTC. A `timetz` in the session's zone is by its offset
+/// now, so cases with one are recorded in a December, or in zones without
+/// daylight time.
+const NOW: i64 = (9_852 * 24 + 12) * 3_600_000_000;
+
+/// Cases that run under some settings.
+pub struct Session {
+    /// The statements that set them, for Postgres.
+    pub set: String,
+    /// The same settings.
+    pub style: Style,
+    /// What runs under them.
+    pub cases: Vec<Expr>,
+}
+
+fn show(r: Result<Datum>, style: &Style) -> String {
     match r {
         Err(e) => format!("ERROR {} {}", e.state.code(), e.message),
         Ok(Datum::Null) => "\\N".into(),
         Ok(d) => {
             let mut s = String::new();
-            ops::to_text(&d, Default::default(), &mut s);
+            ops::to_text(&d, style, &mut s);
             s
         }
     }
@@ -102,19 +117,19 @@ fn columns(e: &Expr, cols: &mut Vec<Column>) -> Expr {
 
 /// The value of `e` from the batch kernels: its literals are columns of a
 /// batch of three equal rows, so nothing is folded or constant.
-fn batched(e: &Expr) -> Result<Datum> {
+fn batched(e: &Expr, env: &Env<'_>) -> Result<Datum> {
     let mut cols = Vec::new();
     let e = columns(e, &mut cols);
     let b = Batch::new(cols, 3);
-    Ok(match eval(&e, &b, Sel::All(3), &Env::default())? {
+    Ok(match eval(&e, &b, Sel::All(3), env)? {
         Val::Col(c) => c.datum(2),
         Val::Const(d, _) => d,
     })
 }
 
-/// Postgres's answers to `queries`, in order.
-pub fn answers(conn: &str, queries: &[String]) -> Vec<String> {
-    let mut script = String::from(RUNNER);
+/// Postgres's answers to `queries`, in order, after the statements `set`.
+pub fn answers(conn: &str, set: &str, queries: &[String]) -> Vec<String> {
+    let mut script = format!("{RUNNER}{set}");
     for (i, q) in queries.iter().enumerate() {
         let _ = writeln!(
             script,
@@ -142,14 +157,28 @@ pub fn answers(conn: &str, queries: &[String]) -> Vec<String> {
 /// a batch; `PSCALE_RECORD=1` with `PSCALE_PG17` records the file first.
 #[allow(dead_code, reason = "each test uses one of the two")]
 pub fn check(name: &str, cases: &[Expr]) {
-    compare(name, cases, |ours, theirs| ours == theirs);
+    compare(name, &[plain(cases)], |ours, theirs| ours == theirs);
+}
+
+/// [`check`] of cases under several settings.
+#[allow(dead_code, reason = "some tests use it")]
+pub fn check_in(name: &str, sessions: &[Session]) {
+    compare(name, sessions, |ours, theirs| ours == theirs);
+}
+
+fn plain(cases: &[Expr]) -> Session {
+    Session {
+        set: String::new(),
+        style: Style::default(),
+        cases: cases.to_vec(),
+    }
 }
 
 /// [`check`], where the last bits of a float may differ: they are the C
 /// library's, whose elementary functions change from version to version.
 #[allow(dead_code, reason = "each test uses one of the two")]
 pub fn check_near(name: &str, cases: &[Expr]) {
-    compare(name, cases, |ours, theirs| {
+    compare(name, &[plain(cases)], |ours, theirs| {
         let near = |a: f64, b: f64| (a - b).abs() <= a.abs() * 1e-15;
         ours == theirs
             || matches!((ours.parse(), theirs.parse()), (Ok(a), Ok(b))
@@ -157,33 +186,49 @@ pub fn check_near(name: &str, cases: &[Expr]) {
     });
 }
 
-fn compare(name: &str, cases: &[Expr], same: impl Fn(&str, &str) -> bool) {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures")
-        .join(format!("{name}.tsv"));
-    let queries: Vec<String> = cases.iter().map(query).collect();
-    if std::env::var("PSCALE_RECORD").is_ok_and(|v| v == "1") {
+fn compare(name: &str, sessions: &[Session], same: impl Fn(&str, &str) -> bool) {
+    let path = fixture(name);
+    if recording() {
         let conn = pg::conninfo().expect("PSCALE_PG17 names a Postgres 17");
         let mut file = String::from("# Recorded from Postgres 17 (PSCALE_RECORD=1).\n");
-        for (q, a) in queries.iter().zip(answers(&conn, &queries)) {
-            let _ = writeln!(file, "{}\t{}", esc(q), esc(&a));
+        for s in sessions {
+            if !s.set.is_empty() {
+                let _ = writeln!(file, "!{}", s.set);
+            }
+            let queries: Vec<String> = s.cases.iter().map(query).collect();
+            for (q, a) in queries.iter().zip(answers(&conn, &s.set, &queries)) {
+                let _ = writeln!(file, "{}\t{}", esc(q), esc(&a));
+            }
         }
         std::fs::write(&path, file).expect("fixture written");
     }
     let file = std::fs::read_to_string(&path).expect("record the fixture with PSCALE_RECORD=1");
-    let recorded: BTreeMap<String, String> = file
-        .lines()
-        .filter(|l| !l.starts_with('#'))
-        .filter_map(|l| l.split_once('\t'))
-        .map(|(q, a)| (unesc(q), unesc(a)))
-        .collect();
+    // A line `!` begins the answers under those settings.
+    let mut set = "";
+    let mut recorded: BTreeMap<String, String> = BTreeMap::new();
+    for line in file.lines().filter(|l| !l.starts_with('#')) {
+        if let Some(s) = line.strip_prefix('!') {
+            set = s;
+        } else if let Some((q, a)) = line.split_once('\t') {
+            recorded.insert(format!("{set}{}", unesc(q)), unesc(a));
+        }
+    }
     let mut diffs = Vec::new();
-    for (e, q) in cases.iter().zip(&queries) {
+    let all = sessions
+        .iter()
+        .flat_map(|s| s.cases.iter().map(move |e| (s, e)));
+    for (s, e) in all.clone() {
+        let q = &format!("{}{}", s.set, query(e));
+        let env = Env {
+            style: &s.style,
+            now: Some(NOW),
+            ..Env::default()
+        };
         let theirs = recorded
             .get(q)
             .unwrap_or_else(|| panic!("{q} is not recorded: run with PSCALE_RECORD=1"));
-        let row = show(eval_row(e, &[], &Env::default()));
-        let batch = show(batched(e));
+        let row = show(eval_row(e, &[], &env), &s.style);
+        let batch = show(batched(e, &env), &s.style);
         if !same(&row, theirs) || !same(&batch, theirs) {
             diffs.push(format!(
                 "{q}\n  postgres: {theirs}\n  row:      {row}\n  batch:    {batch}"
@@ -194,7 +239,41 @@ fn compare(name: &str, cases: &[Expr], same: impl Fn(&str, &str) -> bool) {
         diffs.is_empty(),
         "{} of {} differ:\n{}",
         diffs.len(),
-        cases.len(),
+        all.count(),
         diffs.join("\n")
     );
+}
+
+/// Checks answers to SQL that no [`Expr`] renders to, in order.
+#[allow(dead_code, reason = "some tests use it")]
+pub fn check_answers(name: &str, set: &str, queries: &[String], ours: &[String]) {
+    let path = fixture(name);
+    if recording() {
+        let conn = pg::conninfo().expect("PSCALE_PG17 names a Postgres 17");
+        let mut file = String::from("# Recorded from Postgres 17 (PSCALE_RECORD=1).\n");
+        for (q, a) in queries.iter().zip(answers(&conn, set, queries)) {
+            let _ = writeln!(file, "{}\t{}", esc(q), esc(&a));
+        }
+        std::fs::write(&path, file).expect("fixture written");
+    }
+    let file = std::fs::read_to_string(&path).expect("record the fixture with PSCALE_RECORD=1");
+    let lines = file.lines().filter(|l| !l.starts_with('#'));
+    let recorded: Vec<(String, String)> = lines
+        .filter_map(|l| l.split_once('\t'))
+        .map(|(q, a)| (unesc(q), unesc(a)))
+        .collect();
+    let ours: Vec<(String, String)> = queries.iter().cloned().zip(ours.iter().cloned()).collect();
+    assert_eq!(ours.len(), recorded.len(), "{name}: record it again");
+    let differ: Vec<_> = ours.iter().zip(&recorded).filter(|(a, b)| a != b).collect();
+    assert!(differ.is_empty(), "{} differ: {differ:#?}", differ.len());
+}
+
+fn fixture(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(format!("{name}.tsv"))
+}
+
+fn recording() -> bool {
+    std::env::var("PSCALE_RECORD").is_ok_and(|v| v == "1")
 }

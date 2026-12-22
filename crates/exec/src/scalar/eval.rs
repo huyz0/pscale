@@ -7,6 +7,7 @@ use super::ops;
 use crate::error::{ExecError, Result, SqlState};
 use crate::eval::room::Held;
 use crate::expr::{BinaryOp, Expr, UnaryOp};
+use crate::func::Func;
 use crate::memory::MemoryBudget;
 use crate::types::Datum;
 
@@ -18,7 +19,7 @@ pub struct Env<'a> {
     /// The query's init values, computed or computed on first read.
     pub init: Init<'a>,
     /// The session's settings for reading and writing values as text.
-    pub style: Style,
+    pub style: &'a Style,
     /// The transaction's start as local microseconds since 2000-01-01,
     /// for `now`, `today`, `yesterday` and `tomorrow` in input; `None`
     /// refuses them with `0A000`.
@@ -170,11 +171,15 @@ pub fn eval_row(e: &Expr, row: &[Datum], env: &Env<'_>) -> Result<Datum> {
         }
         Expr::NullIf { left, right } => {
             let (l, r) = (eval_row(left, row, env)?, eval_row(right, row, env)?);
-            if !l.is_null() && !r.is_null() && ops::cmp(&l, &r).is_eq() {
-                Datum::Null
-            } else {
-                l
-            }
+            let (Some(a), Some(b)) = (l.kind(), r.kind()) else {
+                return Ok(l);
+            };
+            // Compared as the right's type, and returned as it is.
+            let equal = match Func::comparable(a, b) {
+                Some(f) => ops::cmp(&f.call(std::slice::from_ref(&l), env)?, &r).is_eq(),
+                None => ops::cmp(&l, &r).is_eq(),
+            };
+            if equal { Datum::Null } else { l }
         }
     })
 }

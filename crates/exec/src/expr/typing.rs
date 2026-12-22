@@ -94,8 +94,10 @@ impl Expr {
                 result.ok_or_else(|| mismatch("COALESCE needs an argument".to_string()))
             }
             Expr::NullIf { left, right } => {
-                let l = left.ty(input)?;
-                binary_type(BinaryOp::Eq, l, right.ty(input)?)?;
+                let (l, r) = (left.ty(input)?, right.ty(input)?);
+                if Func::comparable(l.kind, r.kind).is_none() {
+                    binary_type(BinaryOp::Eq, l, r)?;
+                }
                 Ok(l)
             }
         }
@@ -261,7 +263,7 @@ fn op_symbol(op: BinaryOp) -> &'static str {
 /// Whether the executor has a cast between the two kinds (the same kind is
 /// always one: a typmod change).
 pub fn can_cast(from: TypeKind, to: TypeKind) -> bool {
-    use TypeKind::{Bool, Date, Float4, Float8, Int2, Int4, Int8, Numeric, Oid, Timestamp};
+    use TypeKind::{Bool, Float4, Float8, Int2, Int4, Int8, Numeric, Oid};
     if from == to || (from.is_string() && to.is_string()) {
         return true;
     }
@@ -272,8 +274,7 @@ pub fn can_cast(from: TypeKind, to: TypeKind) -> bool {
         (a, b) if a.is_string() => b.is_executed(),
         (Int4, Bool) | (Bool, Int4) => true,
         (Int2 | Int4 | Int8, Oid) | (Oid, Int4 | Int8) => true,
-        (Date, Timestamp) | (Timestamp, Date) => true,
-        _ => false,
+        _ => Func::casting(from, to).is_some(),
     }
 }
 

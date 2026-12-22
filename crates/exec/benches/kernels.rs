@@ -46,7 +46,7 @@ fn batch() -> Batch {
         ft.push(Datum::Text(price.to_string().into()));
         let u = (u128::from(r) << 64 | u128::from(next())).to_be_bytes();
         let mut text = String::new();
-        ops::output(&Datum::Uuid(u), Style::default(), &mut text);
+        ops::output(&Datum::Uuid(u), <&Style>::default(), &mut text);
         ut.push(Datum::Text(text.into()));
         uu.push(Datum::Uuid(u));
         bp.push(Datum::Bpchar(format!("{:<10}", r % 4_096).into()));
@@ -62,10 +62,10 @@ fn batch() -> Batch {
         let day = -3_652 + (r % 20_000) as i32;
         let us = i64::from(day) * 86_400_000_000 + (r >> 32) as i64 % 86_400 * 1_000_000;
         let mut text = String::new();
-        ops::output(&Datum::Date(day), Style::default(), &mut text);
+        ops::output(&Datum::Date(day), <&Style>::default(), &mut text);
         ds.push(Datum::Text(text.into()));
         let mut text = String::new();
-        ops::output(&Datum::Timestamp(us), Style::default(), &mut text);
+        ops::output(&Datum::Timestamp(us), <&Style>::default(), &mut text);
         ts.push(Datum::Text(text.into()));
         dd.push(Datum::Date(day));
         dt.push(Datum::Timestamp(us));

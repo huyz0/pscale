@@ -10,7 +10,7 @@ use crate::error::{ExecError, Result, SqlState};
 use crate::eval::room::Room;
 use crate::eval::{Val, and_validity};
 use crate::memory::MemoryBudget;
-use crate::types::{Datum, Numeric, SqlType, TypeKind};
+use crate::types::{self, Datum, Numeric, SqlType, TypeKind};
 
 /// The longest value: Postgres's `MaxAllocSize` less its header.
 const LONGEST: usize = 0x3FFF_FFFF - 4;
@@ -91,6 +91,47 @@ fixed_kind!(Int8, i64, I64, Int8);
 fixed_kind!(Float4, f32, F32, Float4);
 fixed_kind!(Float8, f64, F64, Float8);
 fixed_kind!(Num, Numeric, Numeric, Numeric);
+fixed_kind!(Date, i32, I32, Date);
+fixed_kind!(Time, i64, I64, Time);
+fixed_kind!(Timestamp, i64, I64, Timestamp);
+fixed_kind!(TimestampTz, i64, I64, TimestampTz);
+fixed_kind!(Interval, crate::types::Interval, Interval, Interval);
+
+/// `timetz` arguments and results, whose columns hold keys.
+pub(super) struct TimeTz;
+
+impl Arg for TimeTz {
+    const KIND: TypeKind = TypeKind::TimeTz;
+    type Ref<'a> = types::TimeTz;
+    type Rows<'a> = &'a [u128];
+    fn rows(c: &Column) -> &[u128] {
+        match &c.values {
+            Values::U128(v) => v,
+            _ => unreachable!("{} is not stored so", c.ty),
+        }
+    }
+    #[inline]
+    fn at<'a: 'a>(rows: &'a [u128], i: usize) -> types::TimeTz {
+        types::TimeTz::from_key(rows[i])
+    }
+    #[inline]
+    fn of(d: &Datum) -> types::TimeTz {
+        match d {
+            Datum::TimeTz(v) => *v,
+            _ => unreachable!("{d:?} is of another type"),
+        }
+    }
+}
+
+impl Ret for TimeTz {
+    type Item = u128;
+    fn values(v: Vec<u128>) -> Values {
+        Values::U128(v)
+    }
+    fn datum(v: u128) -> Datum {
+        Datum::TimeTz(types::TimeTz::from_key(v))
+    }
+}
 
 /// `boolean` results.
 pub(super) struct Bool;
@@ -232,6 +273,34 @@ pub(super) fn fixed<R: Ret>(
         ty: SqlType::of(R::KIND),
         values: R::values(out),
         validity,
+        charge: None,
+    })))
+}
+
+/// [`fixed`] for a function that is null on some values: `None`.
+pub(super) fn partial<R: Ret>(
+    args: &[Val<'_>],
+    n: usize,
+    sel: Sel<'_>,
+    f: impl Fn(usize) -> Result<Option<R::Item>>,
+) -> Result<Val<'static>> {
+    let mut valid = validity(args).unwrap_or_else(|| Bitmap::all_set(n));
+    let mut out = vec![R::Item::default(); n];
+    let mut res = Ok(());
+    sel.for_each(|i| {
+        if res.is_ok() && valid.get(i) {
+            match f(i) {
+                Ok(Some(v)) => out[i] = v,
+                Ok(None) => valid.set(i, false),
+                Err(e) => res = Err(e),
+            }
+        }
+    });
+    res?;
+    Ok(Val::Col(Cow::Owned(Column {
+        ty: SqlType::of(R::KIND),
+        values: R::values(out),
+        validity: Some(valid),
         charge: None,
     })))
 }

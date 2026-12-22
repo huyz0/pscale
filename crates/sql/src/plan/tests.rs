@@ -404,12 +404,12 @@ fn not_in_hashes_only_when_both_sides_are_never_null() {
 #[test]
 fn joins_past_the_mask_width_keep_their_written_shape() {
     // Debug frames of a 70-deep join tree outgrow the default test thread's stack.
-    std::thread::Builder::new()
-        .stack_size(256 << 20)
-        .spawn(wide_joins)
-        .expect("thread")
-        .join()
-        .expect("plans");
+    on_a_deep_stack(wide_joins);
+}
+
+fn on_a_deep_stack(f: fn()) {
+    let thread = std::thread::Builder::new().stack_size(256 << 20);
+    thread.spawn(f).expect("thread").join().expect("plans");
 }
 
 fn wide_joins() {
@@ -478,4 +478,20 @@ fn the_binder_refuses_one_level_past_its_depth() {
         .expect("thread")
         .join()
         .expect("binds");
+}
+
+/// A nested `NULLIF` is planned once a level, whichever types it compares.
+#[test]
+fn nested_nullifs_plan_in_a_node_each() {
+    // Debug frames outgrow the default test thread's stack.
+    on_a_deep_stack(nested_nullifs);
+}
+
+fn nested_nullifs() {
+    for (first, other) in [("a", "5::int8"), ("c::date", "'2020-01-01'::timestamptz")] {
+        let nested = (0..60).fold(first.to_string(), |e, _| format!("nullif({e}, {other})"));
+        let p = root(&format!("select {nested} from t"), PlanSettings::default());
+        let nodes = format!("{p:?}").matches("NullIf").count();
+        assert_eq!(nodes, 60, "{first}");
+    }
 }

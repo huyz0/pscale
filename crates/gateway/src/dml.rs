@@ -285,7 +285,7 @@ impl Target<'_> {
 
     /// `_bt_check_unique`.
     fn taken(&self, name: &str, columns: &[usize], row: &[Datum]) -> Failure {
-        let key = key_text(&self.table.rows, columns, row, self.st.style);
+        let key = key_text(&self.table.rows, columns, row, &self.st.style);
         let e = SqlError::new(
             SqlState::UNIQUE_VIOLATION,
             format!("duplicate key value violates unique constraint \"{name}\""),
@@ -328,7 +328,7 @@ impl Target<'_> {
             let mut one = String::new();
             match v {
                 Datum::Null => one.push_str("null"),
-                v => output(v, self.st.style, &mut one),
+                v => output(v, &self.st.style, &mut one),
             }
             if one.len() > 64 {
                 one.truncate(one.floor_char_boundary(64));

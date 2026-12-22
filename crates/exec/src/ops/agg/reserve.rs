@@ -59,7 +59,8 @@ impl State {
                     Kept::Ints(v) => room(v, groups, charge),
                     Kept::Floats(v) => room(v, groups, charge),
                     Kept::Nums(v) => room(v, groups, charge),
-                    Kept::Uuids(v) => room(v, groups, charge),
+                    Kept::Wides(v) => room(v, groups, charge),
+                    Kept::Intervals(v) => room(v, groups, charge),
                     Kept::Bytes(v, _) => {
                         room(v, groups, charge)?;
                         // A string copied in may at most double its buffer,
@@ -68,6 +69,7 @@ impl State {
                     }
                 }
             }
+            State::Spans { v, .. } => room(v, groups, charge),
             State::Bits(_, v) => room(v, groups, charge),
             State::Spread(s) => groups!(s, v => room(v, groups, charge)),
             State::Bool { v, .. } => room(v, groups, charge),

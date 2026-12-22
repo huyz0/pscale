@@ -15,7 +15,7 @@ use pscale_exec::types::{Datum, SqlType, TypeKind};
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/key_order.txt");
 
-const TYPES: [(&str, TypeKind); 15] = [
+const TYPES: [(&str, TypeKind); 19] = [
     ("bool", TypeKind::Bool),
     ("int2", TypeKind::Int2),
     ("int4", TypeKind::Int4),
@@ -31,6 +31,10 @@ const TYPES: [(&str, TypeKind); 15] = [
     ("bytea", TypeKind::Bytea),
     ("uuid", TypeKind::Uuid),
     ("oid", TypeKind::Oid),
+    ("time", TypeKind::Time),
+    ("timetz", TypeKind::TimeTz),
+    ("timestamptz", TypeKind::TimestampTz),
+    ("interval", TypeKind::Interval),
 ];
 
 /// SQL that gives values of the type as column `v`: edges, then random ones of every magnitude.
@@ -119,6 +123,38 @@ fn values(name: &str) -> &'static str {
              UNION SELECT (random() * 2 ^ (random() * 32))::int8::oid
              FROM generate_series(1, 200)"
         }
+        "time" => {
+            "SELECT unnest('{00:00,00:00:00.000001,12:00,23:59:59.999999,24:00}'::time[]) v
+             UNION SELECT '00:00'::time + random() * interval '1 day' FROM generate_series(1, 200)"
+        }
+        // The same moment at several zones: the zone orders them.
+        "timetz" => {
+            "SELECT unnest('{00:00+15:59:59,24:00-15:59:59,00:00+00,24:00+00,12:00+02,11:00+01,
+                             10:00+00,09:00-01,12:00+02:00:01}'::timetz[]) v
+             UNION SELECT ((time '00:00' + random() * interval '1 day')::text
+                           || case when random() < 0.5 then '-' else '+' end
+                           || (random() * 14)::int)::timetz
+             FROM generate_series(1, 200)"
+        }
+        "timestamptz" => {
+            "SELECT unnest('{infinity,-infinity,2000-01-01 00:00+00,1999-12-31 23:59:59.999999+00,
+                             2000-01-01 01:00+01,4713-01-01 00:00+00 BC}'::timestamptz[]) v
+             UNION SELECT '2000-01-01'::timestamptz + (random() - 0.5) * interval '4000 years'
+             FROM generate_series(1, 200)"
+        }
+        // Equal spans of other months, days and microseconds share a rank.
+        "interval" => {
+            "SELECT unnest('{infinity,-infinity,00:00,1 mon,30 days,720:00,1 mon -30 days,-1 mon,
+                             1 day,24:00,-1 day,1 day -24:00,1 us,-1 us,178956970 years,
+                             -178956970 years,2147483647 days,-2147483648 days,
+                             2562047788:00:54.775807,-2562047788:00:54.775807}'::interval[]) v
+             UNION ALL SELECT make_interval(months => ((random() - 0.5) * 6)::int,
+                                            days => ((random() - 0.5) * 60)::int,
+                                            hours => ((random() - 0.5) * 48)::int)
+             FROM generate_series(1, 200)
+             UNION ALL SELECT (random() - 0.5) * 10 ^ (random() * 5) * interval '1 day 1 mon'
+             FROM generate_series(1, 200)"
+        }
         _ => unreachable!("{name}"),
     }
 }
@@ -179,7 +215,7 @@ fn parse(kind: TypeKind, text: &str) -> Datum {
         to: SqlType::of(kind),
     };
     let env = Env {
-        style: DateStyle::default().into(),
+        style: &DateStyle::default().into(),
         ..Env::default()
     };
     eval_row(&e, &[], &env).unwrap_or_else(|e| panic!("{text}: {e}"))

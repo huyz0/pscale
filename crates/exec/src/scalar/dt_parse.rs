@@ -8,8 +8,8 @@ use super::dt_tables;
 pub(super) const MAX_FIELDS: usize = 25;
 /// `MAXDATELEN`.
 pub(super) const MAX_DATE_LEN: usize = 128;
-/// The largest work buffer: `timestamp_in`'s `MAXDATELEN + MAXDATEFIELDS`.
-const BUF: usize = MAX_DATE_LEN + MAX_FIELDS;
+/// The largest work buffer, `interval_in`'s.
+pub(super) const BUF: usize = 256;
 
 /// A `DTERR_*` code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,6 +18,7 @@ pub(super) enum DtErr {
     FieldOverflow,
     MdFieldOverflow,
     TzDispOverflow,
+    IntervalOverflow,
     /// `DTERR_BAD_TIMEZONE`; the field is in `Fields`.
     BadTimezone(usize),
     /// `now`, `today`, `yesterday` or `tomorrow` without a clock in `Env`.
@@ -330,4 +331,25 @@ pub(super) fn timezone(s: &[u8]) -> Result<i32, DtErr> {
         return Err(DtErr::BadFormat);
     }
     Ok(-tz)
+}
+
+/// `+hh` or `+hh:mm` exactly, as `timestamptz` is written: seconds east.
+#[inline]
+pub(super) fn short_offset(s: &[u8]) -> Option<i32> {
+    let two = |t: &[u8]| match t {
+        [a @ b'0'..=b'9', b @ b'0'..=b'9'] => Some(i32::from(a - b'0') * 10 + i32::from(b - b'0')),
+        _ => None,
+    };
+    let (sign, hours, mins) = match s {
+        [sign, h1, h2] => (sign, two(&[*h1, *h2])?, 0),
+        [sign, h1, h2, b':', m1, m2] => (sign, two(&[*h1, *h2])?, two(&[*m1, *m2])?),
+        _ => return None,
+    };
+    let secs = (hours * 60 + mins) * 60;
+    match sign {
+        _ if hours > 15 || mins > 59 => None,
+        b'+' => Some(secs),
+        b'-' => Some(-secs),
+        _ => None,
+    }
 }

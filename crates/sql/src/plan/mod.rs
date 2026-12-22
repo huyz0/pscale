@@ -6,7 +6,7 @@ mod finish;
 mod functions_tests;
 pub(crate) mod generic;
 mod joinorder;
-mod lower;
+pub(crate) mod lower;
 mod paths;
 pub mod program;
 mod prune;
@@ -14,6 +14,7 @@ mod pushdown;
 mod quals;
 #[cfg(test)]
 mod rows_tests;
+mod slot;
 mod subquery;
 #[cfg(test)]
 mod tests;
@@ -30,10 +31,11 @@ use crate::error::{SqlError, SqlResult};
 use crate::ir::{ColId, Expr, Rel};
 
 pub use build::table_ref;
-pub(crate) use generic::literals;
-pub use generic::{Generic, Slot, plan_generic};
+pub use generic::{Generic, plan_generic};
 pub use lower::from_exec;
 pub use program::Program;
+pub use slot::Slot;
+pub(crate) use slot::literals;
 
 /// `built`, which must produce exactly the columns `want` in that order: every statement's
 /// relation ends in the projection that orders them.

@@ -49,28 +49,35 @@ ROOT = Path(__file__).resolve().parent.parent
 ORACLE = ROOT / "crates" / "sql" / "tests" / "oracle"
 CONNINFO = os.environ.get("PGORACLE", "host=/tmp/pg17 port=5417 user=postgres dbname=postgres")
 
-FUNCTIONS = ["abs", "acos", "acosd", "acosh", "any_value", "ascii", "asin", "asind", "asinh",
+FUNCTIONS = ["abs", "acos", "acosd", "acosh", "age", "any_value", "ascii", "asin", "asind", "asinh",
              "atan", "atan2", "atan2d", "atand", "atanh", "avg", "bit_and", "bit_count",
              "bit_length", "bit_or", "bit_xor", "bool_and", "bool_or", "btrim", "cbrt", "ceil",
              "ceiling", "char_length", "character_length", "chr", "clock_timestamp", "concat",
              "concat_ws", "convert", "convert_from", "convert_to", "corr", "cos", "cosd", "cosh",
-             "cot", "cotd", "count", "covar_pop", "covar_samp", "date_part", "date_trunc", "decode",
+             "cot", "cotd", "count", "covar_pop", "covar_samp", "date", "date_add", "date_bin",
+             "date_mii", "date_part", "date_pli", "date_subtract", "date_trunc", "decode",
              "degrees", "div", "encode", "erf", "erfc", "every", "exp", "extract", "factorial",
-             "float4send", "float8send", "floor", "format", "gcd", "get_bit", "get_byte", "initcap",
-             "int2and", "int2not", "int2or", "int2shl", "int2shr", "int2xor", "int4and", "int4not",
-             "int4or", "int4shl", "int4shr", "int4xor", "int8and", "int8not", "int8or", "int8shl",
-             "int8shr", "int8xor", "lcm", "left", "length", "ln", "log", "log10", "lower", "lpad",
-             "ltrim", "max", "md5", "min", "min_scale", "mod", "now", "num_nonnulls", "num_nulls",
-             "octet_length", "overlay", "pi", "position", "pow", "power", "quote_ident",
-             "quote_literal", "quote_nullable", "radians", "random", "regr_avgx", "regr_avgy",
-             "regr_count", "regr_intercept", "regr_r2", "regr_slope", "regr_sxx", "regr_sxy",
-             "regr_syy", "repeat", "replace", "reverse", "right", "round", "rpad", "rtrim", "scale",
-             "set_bit", "set_byte", "setseed", "sha224", "sha256", "sha384", "sha512", "sign",
-             "sin", "sind", "sinh", "split_part", "sqrt", "starts_with", "statement_timestamp",
-             "stddev", "stddev_pop", "stddev_samp", "string_agg", "strpos", "substr", "substring",
-             "sum", "tan", "tand", "tanh", "timezone", "to_ascii", "to_bin", "to_hex", "to_oct",
-             "transaction_timestamp", "translate", "trim_scale", "trunc", "unistr", "upper",
-             "var_pop", "var_samp", "variance", "width_bucket"]
+             "float4send", "float8send", "floor", "format", "gcd", "gen_random_uuid", "get_bit",
+             "get_byte", "initcap", "int2and", "int2not", "int2or", "int2shl", "int2shr", "int2xor",
+             "int4and", "int4not", "int4or", "int4shl", "int4shr", "int4xor", "int8and", "int8not",
+             "int8or", "int8shl", "int8shr", "int8xor", "interval", "interval_div", "interval_mi",
+             "interval_mul", "interval_pl", "isfinite", "justify_days", "justify_hours",
+             "justify_interval", "lcm", "left", "length", "ln", "log", "log10", "lower", "lpad",
+             "ltrim", "make_date", "make_time", "make_timestamp",
+             "make_timestamptz", "max", "md5", "min", "min_scale", "mod", "now", "num_nonnulls",
+             "num_nulls", "octet_length", "overlaps", "overlay", "pi", "position", "pow", "power",
+             "quote_ident", "quote_literal", "quote_nullable", "radians", "random",
+             "regr_avgx", "regr_avgy", "regr_count", "regr_intercept", "regr_r2", "regr_slope",
+             "regr_sxx", "regr_sxy", "regr_syy", "repeat", "replace", "reverse", "right", "round",
+             "rpad", "rtrim", "scale", "set_bit", "set_byte", "setseed", "sha224", "sha256",
+             "sha384", "sha512", "sign", "sin", "sind", "sinh", "split_part", "sqrt", "starts_with",
+             "statement_timestamp", "stddev", "stddev_pop", "stddev_samp", "string_agg", "strpos",
+             "substr", "substring", "sum", "tan", "tand", "tanh", "time", "timeofday", "timestamp",
+             "timestamp_mi_interval", "timestamp_pl_interval", "timestamptz", "timetz", "timezone",
+             "to_ascii", "to_bin", "to_char", "to_date", "to_hex", "to_number", "to_oct",
+             "to_timestamp", "transaction_timestamp", "translate", "trim_scale", "trunc", "unistr",
+             "upper", "uuid_extract_timestamp", "uuid_extract_version", "var_pop", "var_samp",
+             "variance", "width_bucket"]
 
 
 class Pq:
@@ -318,11 +325,12 @@ REGRESS = ["errors", "select", "select_implicit", "select_having", "select_disti
            "select_distinct_on", "case", "insert", "update", "delete", "returning", "limit",
            "subselect", "aggregates", "expressions", "join", "union", "with", "window",
            "boolean", "int2", "int4", "int8", "float4", "float8", "numeric", "text", "strings",
-           "varchar", "char", "date", "timestamp", "timestamptz", "numerology", "functional_deps"]
+           "varchar", "char", "date", "time", "timetz",
+           "timestamp", "timestamptz", "interval", "horology", "numerology", "functional_deps"]
 SUPPORTED = re.compile(r"^(bool|boolean|int2|smallint|int4|int|integer|int8|bigint|float4|real|"
                        r"float8|float|double precision|numeric|decimal|text|varchar|"
                        r"character varying|char|character|bpchar|date|timestamp|timestamptz|"
-                       r"timestamp(\s*\(\d+\))? with(out)? time zone|bytea)(\s*\([0-9, ]+\))?$", re.I)
+                       r"time|timetz|interval|time(stamp)?(\s*\(\d+\))? with(out)? time zone|bytea)(\s*\([0-9, ]+\))?$", re.I)
 QUERY = re.compile(r"^\(*\s*(select|with|values|table|insert|update|delete)\b", re.I)
 SIMPLE_TABLE = re.compile(r"^create\s+(temp\s+|temporary\s+)?table\s+([\w.]+)\s*\((.*)\)\s*$",
                           re.I | re.S)

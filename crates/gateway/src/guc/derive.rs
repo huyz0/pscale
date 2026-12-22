@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use pscale_exec::scalar::{ByteaOutput, Style, datetime::DateStyle};
+use pscale_exec::scalar::{ByteaOutput, IntervalStyle, Style, datetime::DateStyle, tz::Zone};
 use pscale_sql::plan::PlanSettings;
 use pscale_sql::utility::Level;
 
@@ -17,7 +17,8 @@ pub struct Derived {
     pub bind: pscale_sql::Settings,
     /// The planner's `enable_*`.
     pub plan: PlanSettings,
-    /// `DateStyle`, `bytea_output` and `extra_float_digits`.
+    /// `DateStyle`, `IntervalStyle`, `TimeZone`, `bytea_output` and
+    /// `extra_float_digits`.
     pub style: Style,
     /// `statement_timeout`, unless 0.
     pub statement_timeout: Option<Duration>,
@@ -74,6 +75,13 @@ impl Derived {
                     "escape" => ByteaOutput::Escape,
                     _ => ByteaOutput::Hex,
                 },
+                interval: match get("IntervalStyle") {
+                    "postgres_verbose" => IntervalStyle::Verbose,
+                    "sql_standard" => IntervalStyle::SqlStandard,
+                    "iso_8601" => IntervalStyle::Iso,
+                    _ => IntervalStyle::Postgres,
+                },
+                zone: Zone::named(get("TimeZone").as_bytes()).unwrap_or(Zone::GMT),
                 float_digits: get("extra_float_digits").parse().unwrap_or(1),
             },
             statement_timeout: time("statement_timeout"),

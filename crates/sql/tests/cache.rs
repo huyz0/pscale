@@ -75,9 +75,8 @@ fn fresh(catalog: &pscale_sql::MemCatalog, tables: &Tables, sql: &str) -> Outcom
     Ok((sorted(text(&rows)), as_text(&tables)))
 }
 
-/// `sql` with its literals changed: integers by `step` (zero becomes one), strings by their
-/// last character, fractions to another fraction.
-/// `sql` with its literals changed by `step`: every one, or only the `only`-th.
+/// `sql` with its literals changed, every one or only the `only`-th: integers by `step` (zero
+/// becomes one), strings by their last character, fractions to another fraction.
 fn mutate(sql: &str, step: i64, only: Option<usize>) -> String {
     let s = sql.as_bytes();
     let mut seen = 0usize;
@@ -146,6 +145,7 @@ fn mutated_literals_answer_as_fresh_plans() {
             continue;
         }
         checked += 1;
+        let as_written = theirs.as_ref().err().cloned();
         let ours = cached(&mut cache, &c.catalog, &base, sql);
         if ours != theirs {
             failures.push(format!(
@@ -164,7 +164,21 @@ fn mutated_literals_answer_as_fresh_plans() {
             mutated += 1;
             let theirs = fresh(&c.catalog, &base, &m);
             let ours = cached(&mut cache, &c.catalog, &base, &m);
-            if ours != theirs {
+            // Of two literals that do not convert, the cache tells the first in the text, as
+            // Postgres does; a fresh plan folds the one whose type needs no setting first.
+            let conversion = |code: &String| CONVERSION.contains(&code.as_str());
+            let either = || {
+                let mut alone = (0..32).filter_map(|k| {
+                    let m = mutate(sql, step, Some(k));
+                    let e = fresh(&c.catalog, &base, &m).err().filter(conversion);
+                    e.filter(|e| Some(e) != as_written.as_ref())
+                });
+                let (first, second) = (alone.next(), alone.next());
+                let told = ours.as_ref().err() == first.as_ref();
+                let other = theirs.as_ref().err().is_some_and(conversion);
+                only.is_none() && other && told && second.is_some()
+            };
+            if ours != theirs && !either() {
                 failures.push(format!(
                     "{m}\n    cached {:?}\n    fresh {:?}",
                     ours.map(|o| o.0),
@@ -188,7 +202,7 @@ fn mutated_literals_answer_as_fresh_plans() {
 
 /// Literal-conversion SQLSTATEs: invalid text representation, out of range, invalid datetime
 /// format, datetime field out of range, invalid time zone displacement.
-const CONVERSION: [&str; 5] = ["22P02", "22003", "22007", "22008", "22009"];
+const CONVERSION: [&str; 6] = ["22P02", "22003", "22007", "22008", "22009", "22015"];
 
 /// The error corpus (tables empty, as the corpus leaves them) through the cache: each statement
 /// and its literal mutations run, or fail with the SQLSTATE, as a fresh plan of the same text.

@@ -7,6 +7,7 @@
 
 use super::accum::float8_accum;
 use super::pick::Pick;
+use super::spans::{self, Span};
 use super::spread::Spread;
 use crate::batch::{Bitmap, Column, Values};
 use crate::error::{ExecError, Result};
@@ -52,6 +53,8 @@ pub(super) enum State {
         sum: Vec<Numeric>,
         n: Vec<i64>,
     },
+    /// `sum` and `avg` (`avg` true) of `interval`.
+    Spans { avg: bool, v: Vec<Span> },
     /// `min`, `max` and `any_value`.
     Pick(Pick),
     /// `bool_and` (`and` true) and `bool_or`: 0 no value, 1 false, 2 true.
@@ -103,6 +106,10 @@ impl State {
                 sum: Vec::new(),
                 n: Vec::new(),
             },
+            (AggFunc::Sum | AggFunc::Avg, Some(T::Interval)) => State::Spans {
+                avg: func == AggFunc::Avg,
+                v: Vec::new(),
+            },
             (AggFunc::Min | AggFunc::Max | AggFunc::AnyValue, Some(k)) => {
                 State::Pick(Pick::new(func, k).ok_or_else(|| unsupported(func, arg))?)
             }
@@ -146,6 +153,7 @@ impl State {
                 sum.resize(groups, Numeric::from_i64(0));
                 n.resize(groups, 0);
             }
+            State::Spans { v, .. } => v.resize(groups, Span::default()),
             State::Pick(p) => p.resize(groups),
             State::Bits(_, v) => v.resize(groups, None),
             State::Spread(s) => s.resize(groups),
@@ -164,6 +172,7 @@ impl State {
             State::Num { sum, n, .. } => {
                 sum.capacity() * std::mem::size_of::<Numeric>() + n.capacity() * 8
             }
+            State::Spans { v, .. } => v.capacity() * size_of::<Span>(),
             State::Pick(p) => p.bytes(),
             State::Bits(_, v) => v.capacity() * size_of::<Option<i64>>(),
             State::Spread(s) => s.bytes(),
@@ -271,6 +280,7 @@ impl State {
                     n[g] += 1;
                 }
             }
+            State::Spans { v, .. } => spans::update(v, c, live, gid)?,
             State::Pick(p) => p.update(c, live, gid)?,
             State::Bits(AggFunc::BitAnd, g) => bits(g, c, live, gid, |a, b| a & b)?,
             State::Bits(AggFunc::BitOr, g) => bits(g, c, live, gid, |a, b| a | b)?,
@@ -370,6 +380,9 @@ impl State {
                     });
                 }
                 Values::Numeric(v)
+            }
+            State::Spans { avg, v } => {
+                Values::Interval(spans::finish(&v[from..to], *avg, &mut flag)?)
             }
             State::Pick(p) => p.finish(from, to, ty, &mut flag)?,
             State::Bits(_, v) => {

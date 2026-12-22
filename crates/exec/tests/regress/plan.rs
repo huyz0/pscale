@@ -130,7 +130,7 @@ fn number(n: &str) -> R<(Datum, SqlType)> {
 pub struct Scope<'a> {
     pub table: Option<(&'a TableRef, Option<&'a str>)>,
     /// The session's settings literals are read under.
-    pub env: Env<'static>,
+    pub env: Env<'a>,
 }
 
 impl Scope<'_> {

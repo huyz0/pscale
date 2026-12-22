@@ -129,8 +129,6 @@ fn ends_that_differ_before_their_last_column_are_refused() {
 fn a_string_with_a_zero_byte_is_no_key() {
     let e = key::push(&mut Vec::new(), &Datum::Text("a\0b".into())).unwrap_err();
     assert_eq!(e.state.code(), "XX001");
-    let e = key::push(&mut Vec::new(), &Datum::Time(0)).unwrap_err();
-    assert_eq!(e.state.code(), "0A000");
 }
 
 type AsKey = fn(&str) -> Datum;

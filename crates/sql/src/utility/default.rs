@@ -11,7 +11,7 @@ use crate::catalog::ColumnDef;
 use crate::error::{SqlError, SqlResult};
 use crate::ir::Value;
 use crate::plan::literals;
-use crate::types::{DATE, TIMESTAMP, TIMESTAMPTZ};
+use crate::types::{DATE, INTERVAL, TIME, TIMESTAMP, TIMESTAMPTZ, TIMETZ};
 
 /// `PG_VERSION_NUM` of the vendored grammar, which its printer checks.
 const PG_VERSION: i32 = 170_007;
@@ -33,13 +33,16 @@ pub(super) fn default_text(
             continue;
         }
         let value = slot.read(&slot.value, env, sql, slot.loc)?;
-        if matches!(slot.ty.oid, DATE | TIMESTAMP | TIMESTAMPTZ) {
+        if matches!(
+            slot.ty.oid,
+            DATE | TIME | TIMETZ | TIMESTAMP | TIMESTAMPTZ | INTERVAL
+        ) {
             // Read as two types, as BETWEEN and IN may, one text cannot stand for both values.
             if slots.iter().filter(|s| s.loc == slot.loc).count() > 1 {
                 return Err(SqlError::unsupported("a date in this DEFAULT expression"));
             }
             let mut text = String::new();
-            to_text(&value, Style::default(), &mut text);
+            to_text(&value, <&Style>::default(), &mut text);
             let tree = fixed.get_or_insert_with(|| default.clone());
             if !replace(tree, i32::try_from(slot.loc).unwrap_or(-1), &text) {
                 return Err(SqlError::unsupported("a date in this DEFAULT expression"));

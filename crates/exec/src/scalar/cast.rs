@@ -3,8 +3,9 @@
 
 use super::eval::Env;
 use super::ops::{float_overflow, float_underflow, int_out_of_range, int_value, make_int, to_text};
-use super::{bytes, datetime, numeric, text};
+use super::{bytes, datetime, interval_in, numeric, text, time, timestamptz};
 use crate::error::{ExecError, Result, SqlState};
+use crate::func::Func;
 use crate::types::{Datum, Numeric, SqlType, TypeKind};
 
 /// The assignment cast of a non-null value to a column of type `to`.
@@ -169,15 +170,14 @@ pub fn cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
         }
         (Datum::Int4(x), TypeKind::Bool) => Datum::Bool(*x != 0),
         (Datum::Bool(_), TypeKind::Bool) => d.clone(),
-        (Datum::Date(x), TypeKind::Timestamp) => {
-            timestamp_typmod(datetime::date_to_timestamp(*x)?, to)?
-        }
-        (Datum::Timestamp(x), TypeKind::Date) => Datum::Date(datetime::timestamp_to_date(*x)),
-        (Datum::Timestamp(x), TypeKind::Timestamp) => timestamp_typmod(*x, to)?,
         (Datum::Date(_), TypeKind::Date)
         | (Datum::Bytea(_), TypeKind::Bytea)
         | (Datum::Uuid(_), TypeKind::Uuid)
         | (Datum::Oid(_), TypeKind::Oid) => d.clone(),
+        _ if d.kind() == Some(k) => rounded(d.clone(), to, env)?,
+        _ if let Some(f) = d.kind().and_then(|from| Func::casting(from, k)) => {
+            rounded(f.call(std::slice::from_ref(d), env)?, to, env)?
+        }
         _ => return Err(ExecError::unsupported(format!("cast of {d:?} to {to}"))),
     };
     Ok(out)
@@ -196,16 +196,17 @@ pub fn float8_to_float4(x: f64) -> Result<f32> {
     Ok(r)
 }
 
-/// A timestamp rounded to `to`'s precision, if it declares one.
-fn timestamp_typmod(t: i64, to: SqlType) -> Result<Datum> {
-    Ok(Datum::Timestamp(match to.time_precision() {
-        Some(p) => datetime::round_timestamp(t, p)?,
-        None => t,
-    }))
+/// A date or time as `to` declares it, if it has a typmod.
+fn rounded(d: Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
+    match Func::rounding(to.kind) {
+        Some(f) if to.typmod >= 0 => f.call(&[d, Datum::Int4(to.typmod)], env),
+        _ => Ok(d),
+    }
 }
 
 /// The type's input function on text.
 pub fn parse(s: &str, to: SqlType, env: &Env<'_>) -> Result<Datum> {
+    let b = s.as_bytes();
     Ok(match to.kind {
         TypeKind::Bool => Datum::Bool(text::parse_bool(s)?),
         TypeKind::Int2 | TypeKind::Int4 | TypeKind::Int8 => {
@@ -227,9 +228,20 @@ pub fn parse(s: &str, to: SqlType, env: &Env<'_>) -> Result<Datum> {
                 None => n,
             })
         }
-        TypeKind::Date => Datum::Date(datetime::parse_date(s, env.style.date, env.now)?),
+        TypeKind::Date => Datum::Date(datetime::date_in(b, env.style, env.now)?),
+        TypeKind::Interval => rounded(Datum::Interval(interval_in(b, -1, env.style)?), to, env)?,
+        TypeKind::Time => rounded(Datum::Time(time::time_in(b, env.style, env.now)?), to, env)?,
+        TypeKind::TimeTz => {
+            let t = time::timetz_in(b, env.style, env.now)?;
+            rounded(Datum::TimeTz(t), to, env)?
+        }
         TypeKind::Timestamp => {
-            timestamp_typmod(datetime::parse_timestamp(s, env.style.date, env.now)?, to)?
+            let t = datetime::timestamp_in(b, env.style, env.now)?;
+            rounded(Datum::Timestamp(t), to, env)?
+        }
+        TypeKind::TimestampTz => {
+            let t = timestamptz::timestamptz_in(b, env.style, env.now)?;
+            rounded(Datum::TimestampTz(t), to, env)?
         }
         _ => return Err(ExecError::unsupported(format!("input of type {to}"))),
     })

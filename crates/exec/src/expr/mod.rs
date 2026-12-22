@@ -204,7 +204,8 @@ pub enum Expr {
     },
     /// `COALESCE(args)`: the first non-null.
     Coalesce(Vec<Expr>),
-    /// `NULLIF(left, right)`: null when equal, else `left`.
+    /// `NULLIF(left, right)`: null when equal, else `left`. A date or a
+    /// timestamp may be compared with a wider type of a time.
     NullIf {
         /// The value returned.
         left: Box<Expr>,

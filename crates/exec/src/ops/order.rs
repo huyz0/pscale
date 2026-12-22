@@ -47,6 +47,7 @@ pub(super) fn compare_at(x: &Column, a: usize, y: &Column, b: usize, k: &SortKey
         (Values::I32(v), Values::I32(w)) => v[a].cmp(&w[b]),
         (Values::I64(v), Values::I64(w)) => v[a].cmp(&w[b]),
         (Values::U128(v), Values::U128(w)) => v[a].cmp(&w[b]),
+        (Values::Interval(v), Values::Interval(w)) => v[a].span().cmp(&w[b].span()),
         (Values::F32(v), Values::F32(w)) => float8_cmp(v[a].into(), w[b].into()),
         (Values::F64(v), Values::F64(w)) => float8_cmp(v[a], w[b]),
         (Values::Numeric(v), Values::Numeric(w)) => numeric::cmp(v[a], w[b]),

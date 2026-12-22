@@ -287,7 +287,7 @@ fn text_casts_equal_the_row_evaluator() {
     ];
     for style in styles {
         let env = Env {
-            style,
+            style: &style,
             ..Env::default()
         };
         for (ty, d) in &typed {

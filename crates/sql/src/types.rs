@@ -36,6 +36,12 @@ pub const DATE: Oid = 1082;
 pub const TIMESTAMP: Oid = 1114;
 /// `timestamptz`.
 pub const TIMESTAMPTZ: Oid = 1184;
+/// `time`.
+pub const TIME: Oid = 1083;
+/// `interval`.
+pub const INTERVAL: Oid = 1186;
+/// `timetz`.
+pub const TIMETZ: Oid = 1266;
 /// `numeric`.
 pub const NUMERIC: Oid = 1700;
 /// `uuid`.
@@ -111,6 +117,9 @@ pub fn is_supported(oid: Oid) -> bool {
             | BPCHAR
             | VARCHAR
             | DATE
+            | TIME
+            | TIMETZ
+            | INTERVAL
             | TIMESTAMP
             | TIMESTAMPTZ
             | NUMERIC
@@ -142,6 +151,8 @@ pub fn type_name(oid: Oid) -> &'static str {
         BPCHAR => "character",
         TIMESTAMP => "timestamp without time zone",
         TIMESTAMPTZ => "timestamp with time zone",
+        TIME => "time without time zone",
+        TIMETZ => "time with time zone",
         ANY => "\"any\"",
         _ => row(oid).map_or("???", |t| t.name),
     }
@@ -160,13 +171,10 @@ pub fn type_name_with_typmod(ty: SqlType) -> String {
     if let Some((p, s)) = ty.numeric_precision_scale() {
         return format!("numeric({p},{s})");
     }
-    if matches!(ty.oid, TIMESTAMP | TIMESTAMPTZ) && ty.typmod >= 0 {
-        let zone = if ty.oid == TIMESTAMP {
-            "without"
-        } else {
-            "with"
-        };
-        return format!("timestamp({}) {zone} time zone", ty.typmod);
+    if matches!(ty.oid, TIME | TIMETZ | TIMESTAMP | TIMESTAMPTZ | INTERVAL)
+        && let Ok(t) = crate::plan::lower::ty(ty)
+    {
+        return t.to_string();
     }
     if ty.oid == BPCHAR {
         // `bpchar` with no length is not `character`, which means `character(1)`.
@@ -218,6 +226,9 @@ pub fn resolve_type_name(
         "date" => DATE,
         "timestamp" => TIMESTAMP,
         "timestamptz" => TIMESTAMPTZ,
+        "time" => TIME,
+        "timetz" => TIMETZ,
+        "interval" => INTERVAL,
         "numeric" => NUMERIC,
         _ if crate::pgcat::pg().types_by_name.contains_key(name) => {
             return Err(SqlError::unsupported(&format!("type {name}")));
@@ -251,20 +262,23 @@ fn typmod_in(oid: Oid, mods: &[i32], bpchar_default_one: bool) -> SqlResult<i32>
         }
         (NUMERIC, [p]) => numeric_typmod(*p, 0),
         (NUMERIC, [p, s]) => numeric_typmod(*p, *s),
-        (TIMESTAMP | TIMESTAMPTZ, [p]) => {
+        (TIME | TIMETZ | TIMESTAMP | TIMESTAMPTZ, [p]) => {
             if *p < 0 {
-                let zone = if oid == TIMESTAMP {
-                    ""
-                } else {
-                    " WITH TIME ZONE"
+                let name = match oid {
+                    TIME | TIMETZ => "TIME",
+                    _ => "TIMESTAMP",
                 };
-                bad(format!(
-                    "TIMESTAMP({p}){zone} precision must not be negative"
-                ))
+                let zone = match oid {
+                    TIME | TIMESTAMP => "",
+                    _ => " WITH TIME ZONE",
+                };
+                bad(format!("{name}({p}){zone} precision must not be negative"))
             } else {
                 Ok((*p).min(6))
             }
         }
+        (TIME | TIMETZ | TIMESTAMP | TIMESTAMPTZ, _) => bad("invalid type modifier".to_string()),
+        (INTERVAL, _) => interval_typmod(mods),
         (NUMERIC, _) => bad("invalid NUMERIC type modifier".to_string()),
         _ => Err(SqlError::new(
             SqlState::SYNTAX_ERROR,
@@ -274,6 +288,43 @@ fn typmod_in(oid: Oid, mods: &[i32], bpchar_default_one: bool) -> SqlResult<i32>
             ),
         )),
     }
+}
+
+/// `intervaltypmodin`: the fields kept, then the digits of a second.
+fn interval_typmod(mods: &[i32]) -> SqlResult<i32> {
+    /// Every field, and every digit.
+    const FULL: (i32, i32) = (0x7FFF, 0xFFFF);
+    let bad = |m: String| Err(SqlError::new(SqlState::INVALID_PARAMETER_VALUE, m));
+    // Runs of fields, such as `DAY TO MINUTE`, from the masks of `datetime.h`.
+    const FIELDS: [i32; 6] = [1 << 2, 1 << 1, 1 << 3, 1 << 10, 1 << 11, 1 << 12];
+    let known = |mask: i32| {
+        let run = |(from, to): (usize, usize)| FIELDS[from..=to].iter().sum::<i32>() == mask;
+        let mut runs = (0..2).flat_map(|from| (from..2).map(move |to| (from, to)));
+        let mut times = (2..6).flat_map(|from| (from..6).map(move |to| (from, to)));
+        mask == FULL.0 || runs.any(run) || times.any(run)
+    };
+    let (mask, precision) = match mods {
+        [mask] => (*mask, FULL.1),
+        [mask, p] => (*mask, *p),
+        _ => return bad("invalid INTERVAL type modifier".to_string()),
+    };
+    if !known(mask) {
+        return bad("invalid INTERVAL type modifier".to_string());
+    }
+    if precision < 0 {
+        return bad(format!(
+            "INTERVAL({precision}) precision must not be negative"
+        ));
+    }
+    if (mask, precision) == FULL && mods.len() == 1 {
+        return Ok(-1);
+    }
+    let precision = if mods.len() == 1 {
+        precision
+    } else {
+        precision.min(6)
+    };
+    Ok((mask << 16) | precision)
 }
 
 fn numeric_typmod(p: i32, s: i32) -> SqlResult<i32> {

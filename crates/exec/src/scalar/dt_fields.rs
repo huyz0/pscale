@@ -217,9 +217,18 @@ pub(super) fn validate_date(
     Ok(())
 }
 
-/// `DecodeTime` (through `DecodeTimeCommon`): `hh:mm[:ss[.frac]]` or
-/// `mm:ss.frac`.
-pub(super) fn decode_time(s: &[u8], tm: &mut Tm) -> Result<u32, DtErr> {
+/// A time of day, or an interval's hours, as `DecodeTimeCommon` reads it.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Clocked {
+    pub hour: i64,
+    pub min: i32,
+    pub sec: i32,
+    pub fsec: i32,
+}
+
+/// `DecodeTimeCommon`: `hh:mm[:ss[.frac]]` or `mm:ss.frac`; two fields
+/// are `mm:ss` too when `minutes_first` (`interval minute to second`).
+pub(super) fn decode_clock(s: &[u8], minutes_first: bool) -> Result<Clocked, DtErr> {
     let (hour, n, range) = strtol(s);
     if range {
         return Err(DtErr::FieldOverflow);
@@ -228,44 +237,53 @@ pub(super) fn decode_time(s: &[u8], tm: &mut Tm) -> Result<u32, DtErr> {
     if s.get(cp) != Some(&b':') {
         return Err(DtErr::BadFormat);
     }
-    let (mut min, n) = strtoint(&s[cp + 1..])?;
+    let (min, n) = strtoint(&s[cp + 1..])?;
     cp += 1 + n;
-    let (mut hour, mut sec, mut fsec) = (hour, 0, 0);
+    let mut t = Clocked {
+        hour,
+        min,
+        ..Clocked::default()
+    };
+    let mut shift = false;
     match s.get(cp) {
-        None => {}
+        None => shift = minutes_first,
         Some(b'.') => {
             // mm:ss.sss is always minutes to seconds.
-            fsec = fraction_usec(&s[cp..])?;
-            if i32::try_from(hour).is_err() {
-                return Err(DtErr::FieldOverflow);
-            }
-            sec = min;
-            min = hour as i32;
-            hour = 0;
+            t.fsec = fraction_usec(&s[cp..])?;
+            shift = true;
         }
         Some(b':') => {
-            let (x, n) = strtoint(&s[cp + 1..])?;
-            sec = x;
+            let (sec, n) = strtoint(&s[cp + 1..])?;
+            t.sec = sec;
             cp += 1 + n;
             match s.get(cp) {
                 None => {}
-                Some(b'.') => fsec = fraction_usec(&s[cp..])?,
+                Some(b'.') => t.fsec = fraction_usec(&s[cp..])?,
                 Some(_) => return Err(DtErr::BadFormat),
             }
         }
         Some(_) => return Err(DtErr::BadFormat),
     }
-    if hour < 0
-        || !(0..60).contains(&min)
-        || !(0..=60).contains(&sec)
-        || !(0..=1_000_000).contains(&fsec)
+    if shift {
+        t.sec = t.min;
+        t.min = i32::try_from(t.hour).map_err(|_| DtErr::FieldOverflow)?;
+        t.hour = 0;
+    }
+    if t.hour < 0
+        || !(0..60).contains(&t.min)
+        || !(0..=60).contains(&t.sec)
+        || !(0..=1_000_000).contains(&t.fsec)
     {
         return Err(DtErr::FieldOverflow);
     }
-    tm.hour = i32::try_from(hour).map_err(|_| DtErr::FieldOverflow)?;
-    tm.min = min;
-    tm.sec = sec;
-    tm.fsec = fsec;
+    Ok(t)
+}
+
+/// `DecodeTime`.
+pub(super) fn decode_time(s: &[u8], tm: &mut Tm) -> Result<u32, DtErr> {
+    let t = decode_clock(s, false)?;
+    tm.hour = i32::try_from(t.hour).map_err(|_| DtErr::FieldOverflow)?;
+    (tm.min, tm.sec, tm.fsec) = (t.min, t.sec, t.fsec);
     Ok(TIME_M)
 }
 

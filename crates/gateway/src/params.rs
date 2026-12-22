@@ -4,7 +4,7 @@
 use pscale_exec::ExecError;
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::scalar::ops::cast;
-use pscale_exec::types::{Datum, Numeric, SqlType as ExecType, TypeKind};
+use pscale_exec::types::{Datum, Interval, Numeric, SqlType as ExecType, TimeTz, TypeKind};
 use pscale_sql::types::{self, SqlType};
 use pscale_wire::{Format, Params, PgError};
 
@@ -28,6 +28,10 @@ fn kind(oid: u32) -> Result<TypeKind> {
         types::VARCHAR => TypeKind::Varchar,
         types::DATE => TypeKind::Date,
         types::TIMESTAMP => TypeKind::Timestamp,
+        types::TIMESTAMPTZ => TypeKind::TimestampTz,
+        types::TIME => TypeKind::Time,
+        types::TIMETZ => TypeKind::TimeTz,
+        types::INTERVAL => TypeKind::Interval,
         _ => {
             let e = format!(
                 "a parameter of type {} is not supported",
@@ -117,6 +121,17 @@ fn binary(v: &[u8], kind: TypeKind, n: usize) -> Result<Datum> {
             )
         })
     }
+    /// Microseconds, then `N` bytes more.
+    fn pair<const N: usize>(v: &[u8], n: usize) -> Result<(i64, [u8; N])> {
+        let (micros, rest) = v.split_at(v.len().min(8));
+        Ok((i64::from_be_bytes(fixed(micros, n)?), fixed(rest, n)?))
+    }
+    fn time_of_day(t: i64) -> Result<i64> {
+        match (0..=86_400_000_000).contains(&t) {
+            true => Ok(t),
+            false => fail(b"22008", "time out of range"),
+        }
+    }
     Ok(match kind {
         // `pq_getmsgbyte`'s own message.
         TypeKind::Bool if v.is_empty() => return fail(b"08P01", "no data left in message"),
@@ -137,12 +152,33 @@ fn binary(v: &[u8], kind: TypeKind, n: usize) -> Result<Datum> {
             }
             Datum::Date(d)
         }
-        TypeKind::Timestamp => {
+        TypeKind::Timestamp | TypeKind::TimestampTz => {
             let t = i64::from_be_bytes(fixed(v, n)?);
             if !matches!(t, i64::MIN | i64::MAX) && !(TIME_MIN..TIME_END).contains(&t) {
                 return fail(b"22008", "timestamp out of range");
             }
-            Datum::Timestamp(t)
+            match kind {
+                TypeKind::Timestamp => Datum::Timestamp(t),
+                _ => Datum::TimestampTz(t),
+            }
+        }
+        TypeKind::Time => Datum::Time(time_of_day(i64::from_be_bytes(fixed(v, n)?))?),
+        TypeKind::TimeTz => {
+            let (micros, zone) = pair(v, n)?;
+            let (micros, zone) = (time_of_day(micros)?, i32::from_be_bytes(zone));
+            // `MAX_TZDISP_HOUR` is 15.
+            if zone.unsigned_abs() >= 16 * 3600 {
+                return fail(b"22009", "time zone displacement out of range");
+            }
+            Datum::TimeTz(TimeTz { micros, zone })
+        }
+        TypeKind::Interval => {
+            let (micros, [a, b, c, d, e, f, g, h]) = pair(v, n)?;
+            Datum::Interval(Interval {
+                micros,
+                days: i32::from_be_bytes([a, b, c, d]),
+                months: i32::from_be_bytes([e, f, g, h]),
+            })
         }
         TypeKind::Numeric => Datum::Numeric(numeric_recv(v, n)?),
         _ => Datum::Text(utf8(v)?.into()),

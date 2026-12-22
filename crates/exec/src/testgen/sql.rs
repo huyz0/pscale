@@ -16,7 +16,7 @@ pub fn literal(d: &Datum, ty: SqlType) -> String {
         return format!("NULL::{}", type_name(ty));
     }
     let mut s = String::new();
-    ops::output(d, Style::default(), &mut s);
+    ops::output(d, <&Style>::default(), &mut s);
     format!("'{}'::{}", s.replace('\'', "''"), type_name(ty))
 }
 
@@ -71,7 +71,9 @@ pub fn expr(e: &Expr, schema: &[Field], params: &[Datum]) -> String {
         Expr::Func { func, args } => {
             // Quoted, a name with a grammar of its own is a plain call.
             let name = match func.name() {
-                n @ ("overlay" | "position" | "substring") => format!("\"{n}\""),
+                n @ ("overlay" | "position" | "substring" | "time" | "timestamp" | "interval") => {
+                    format!("\"{n}\"")
+                }
                 n => n.into(),
             };
             format!("{name}({})", list(args))

@@ -57,7 +57,7 @@ fn key(c: &MemCatalog) -> CacheKey {
 const ENV: Env<'static> = Env {
     params: &[],
     init: pscale_exec::scalar::eval::Init::Values(&[]),
-    style: pscale_exec::scalar::Style::DEFAULT,
+    style: &pscale_exec::scalar::Style::DEFAULT,
     now: None,
     budget: None,
 };

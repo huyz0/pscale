@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use crate::error::{ExecError, Result, SqlState};
 use crate::memory::Reservation;
-use crate::types::{Datum, Numeric, SqlType, TypeKind, bpchar_trim};
+use crate::types::{Datum, Interval, Numeric, SqlType, TimeTz, TypeKind, bpchar_trim};
 
 pub use crate::bitmap::Bitmap;
 pub use crate::rows::{Batch, Sel};
@@ -30,6 +30,7 @@ macro_rules! each_values {
             Values::F32($x) => $fixed,
             Values::F64($x) => $fixed,
             Values::U128($x) => $fixed,
+            Values::Interval($x) => $fixed,
             Values::Numeric($x) => $fixed,
             Values::Bytes {
                 offsets: $o,
@@ -53,15 +54,19 @@ pub enum Values {
     I16(Vec<i16>),
     /// `integer` and `date` (days since 2000-01-01).
     I32(Vec<i32>),
-    /// `bigint`, `timestamp` (microseconds since 2000-01-01) and `oid`
+    /// `bigint`, `time` (microseconds since midnight), `timestamp` and
+    /// `timestamptz` (microseconds since 2000-01-01) and `oid`
     /// (widened, so that it compares unsigned).
     I64(Vec<i64>),
     /// `real`.
     F32(Vec<f32>),
     /// `double precision`.
     F64(Vec<f64>),
-    /// `uuid`, its bytes as a big-endian number, which orders as they do.
+    /// `uuid`, its bytes as a big-endian number, which orders as they do;
+    /// `timetz` as [`TimeTz::key`].
     U128(Vec<u128>),
+    /// `interval`.
+    Interval(Vec<Interval>),
     /// `numeric`.
     Numeric(Vec<Numeric>),
     /// Strings and `bytea`: `len + 1` offsets into `data`.
@@ -80,11 +85,14 @@ impl Values {
             TypeKind::Bool => Values::Bool(Vec::with_capacity(cap)),
             TypeKind::Int2 => Values::I16(Vec::with_capacity(cap)),
             TypeKind::Int4 | TypeKind::Date => Values::I32(Vec::with_capacity(cap)),
-            TypeKind::Int8 | TypeKind::Timestamp | TypeKind::Oid => {
-                Values::I64(Vec::with_capacity(cap))
-            }
+            TypeKind::Int8
+            | TypeKind::Time
+            | TypeKind::Timestamp
+            | TypeKind::TimestampTz
+            | TypeKind::Oid => Values::I64(Vec::with_capacity(cap)),
             TypeKind::Float4 => Values::F32(Vec::with_capacity(cap)),
-            TypeKind::Uuid => Values::U128(Vec::with_capacity(cap)),
+            TypeKind::Uuid | TypeKind::TimeTz => Values::U128(Vec::with_capacity(cap)),
+            TypeKind::Interval => Values::Interval(Vec::with_capacity(cap)),
             TypeKind::Float8 => Values::F64(Vec::with_capacity(cap)),
             TypeKind::Numeric => Values::Numeric(Vec::with_capacity(cap)),
             TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar | TypeKind::Bytea => {
@@ -212,11 +220,15 @@ impl Column {
             (Values::I32(v), TypeKind::Date) => Datum::Date(v[i]),
             (Values::I32(v), _) => Datum::Int4(v[i]),
             (Values::I64(v), TypeKind::Timestamp) => Datum::Timestamp(v[i]),
+            (Values::I64(v), TypeKind::TimestampTz) => Datum::TimestampTz(v[i]),
+            (Values::I64(v), TypeKind::Time) => Datum::Time(v[i]),
             (Values::I64(v), TypeKind::Oid) => Datum::Oid(v[i] as u32),
             (Values::I64(v), _) => Datum::Int8(v[i]),
             (Values::F32(v), _) => Datum::Float4(v[i]),
             (Values::F64(v), _) => Datum::Float8(v[i]),
             (Values::Numeric(v), _) => Datum::Numeric(v[i]),
+            (Values::Interval(v), _) => Datum::Interval(v[i]),
+            (Values::U128(v), TypeKind::TimeTz) => Datum::TimeTz(TimeTz::from_key(v[i])),
             (Values::U128(v), _) => Datum::Uuid(v[i].to_be_bytes()),
             (Values::Bytes { .. }, TypeKind::Bytea) => Datum::Bytea(self.values.bytes(i).into()),
             (Values::Bytes { .. }, TypeKind::Bpchar) => {
@@ -236,11 +248,16 @@ impl Column {
             (Values::Bool(v), Datum::Bool(b)) => v.push(u8::from(*b)),
             (Values::I16(v), Datum::Int2(x)) => v.push(*x),
             (Values::I32(v), Datum::Int4(x) | Datum::Date(x)) => v.push(*x),
-            (Values::I64(v), Datum::Int8(x) | Datum::Timestamp(x)) => v.push(*x),
+            (
+                Values::I64(v),
+                Datum::Int8(x) | Datum::Time(x) | Datum::Timestamp(x) | Datum::TimestampTz(x),
+            ) => v.push(*x),
             (Values::I64(v), Datum::Oid(x)) => v.push(i64::from(*x)),
             (Values::F32(v), Datum::Float4(x)) => v.push(*x),
             (Values::F64(v), Datum::Float8(x)) => v.push(*x),
             (Values::U128(v), Datum::Uuid(x)) => v.push(u128::from_be_bytes(*x)),
+            (Values::U128(v), Datum::TimeTz(x)) => v.push(x.key()),
+            (Values::Interval(v), Datum::Interval(x)) => v.push(*x),
             (Values::Numeric(v), Datum::Numeric(x)) => v.push(*x),
             (Values::Bytes { offsets, data }, Datum::Text(s) | Datum::Bpchar(s)) => {
                 data.extend_from_slice(s.as_bytes());
@@ -368,6 +385,7 @@ impl Column {
             (Values::F32(o), Values::F32(v)) => fixed!(o, v),
             (Values::F64(o), Values::F64(v)) => fixed!(o, v),
             (Values::U128(o), Values::U128(v)) => fixed!(o, v),
+            (Values::Interval(o), Values::Interval(v)) => fixed!(o, v),
             (Values::Numeric(o), Values::Numeric(v)) => fixed!(o, v),
             (Values::Bytes { offsets, data }, Values::Bytes { .. }) => {
                 let mut r = Ok(());
@@ -403,6 +421,7 @@ impl Column {
             Values::F32(v) => Values::F32(sel.iter().map(|&i| v[i as usize]).collect()),
             Values::F64(v) => Values::F64(sel.iter().map(|&i| v[i as usize]).collect()),
             Values::U128(v) => Values::U128(sel.iter().map(|&i| v[i as usize]).collect()),
+            Values::Interval(v) => Values::Interval(sel.iter().map(|&i| v[i as usize]).collect()),
             Values::Numeric(v) => Values::Numeric(sel.iter().map(|&i| v[i as usize]).collect()),
             Values::Bytes { .. } => {
                 let mut offsets = Vec::with_capacity(sel.len() + 1);

@@ -2,23 +2,27 @@
 //! of `DecodeDateTime`: a leading space keeps an input off the fast path
 //! and changes nothing else, so both must agree on every value.
 
+use pscale_exec::scalar::Style;
 use pscale_exec::scalar::datetime::{DateOrder, DateOutput, DateStyle, date_in, timestamp_in};
 use pscale_exec::testgen::Rng;
 
-fn styles() -> [DateStyle; 3] {
-    [DateOrder::Mdy, DateOrder::Dmy, DateOrder::Ymd].map(|order| DateStyle {
-        output: DateOutput::Iso,
-        order,
+fn styles() -> [Style; 3] {
+    [DateOrder::Mdy, DateOrder::Dmy, DateOrder::Ymd].map(|order| {
+        DateStyle {
+            output: DateOutput::Iso,
+            order,
+        }
+        .into()
     })
 }
 
 fn same<T: PartialEq + std::fmt::Debug>(
     s: &str,
-    f: impl Fn(&[u8], DateStyle) -> Result<T, pscale_exec::error::ExecError>,
+    f: impl Fn(&[u8], &Style) -> Result<T, pscale_exec::error::ExecError>,
 ) {
     for style in styles() {
-        let fast = f(s.as_bytes(), style).map_err(|e| e.state);
-        let slow = f(format!(" {s}").as_bytes(), style).map_err(|e| e.state);
+        let fast = f(s.as_bytes(), &style).map_err(|e| e.state);
+        let slow = f(format!(" {s}").as_bytes(), &style).map_err(|e| e.state);
         assert_eq!(fast, slow, "{s:?} under {style:?}");
     }
 }

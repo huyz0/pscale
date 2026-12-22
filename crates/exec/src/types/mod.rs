@@ -3,8 +3,10 @@
 use std::fmt;
 
 mod datum;
+mod interval;
 mod numeric;
 pub use datum::{Datum, bpchar_trim, float8_cmp};
+pub use interval::{Interval, TimeTz};
 pub use numeric::Numeric;
 
 /// `VARHDRSZ`: Postgres adds it to the declared length of `varchar(n)`,
@@ -41,6 +43,8 @@ pub enum TypeKind {
     Date,
     /// `time without time zone`.
     Time,
+    /// `time with time zone`.
+    TimeTz,
     /// `timestamp without time zone`.
     Timestamp,
     /// `timestamp with time zone`.
@@ -59,7 +63,7 @@ pub enum TypeKind {
 
 impl TypeKind {
     /// Every kind, for tests and catalog listings.
-    pub const ALL: [TypeKind; 20] = [
+    pub const ALL: [TypeKind; 21] = [
         TypeKind::Bool,
         TypeKind::Int2,
         TypeKind::Int4,
@@ -73,6 +77,7 @@ impl TypeKind {
         TypeKind::Bytea,
         TypeKind::Date,
         TypeKind::Time,
+        TypeKind::TimeTz,
         TypeKind::Timestamp,
         TypeKind::TimestampTz,
         TypeKind::Interval,
@@ -102,6 +107,7 @@ impl TypeKind {
             TypeKind::Timestamp => 1114,
             TypeKind::TimestampTz => 1184,
             TypeKind::Interval => 1186,
+            TypeKind::TimeTz => 1266,
             TypeKind::Numeric => 1700,
             TypeKind::Uuid => 2950,
             TypeKind::Jsonb => 3802,
@@ -119,6 +125,7 @@ impl TypeKind {
             | TypeKind::Time
             | TypeKind::Timestamp
             | TypeKind::TimestampTz => 8,
+            TypeKind::TimeTz => 12,
             TypeKind::Interval | TypeKind::Uuid => 16,
             TypeKind::Numeric
             | TypeKind::Text
@@ -146,6 +153,7 @@ impl TypeKind {
             TypeKind::Bytea => "bytea",
             TypeKind::Date => "date",
             TypeKind::Time => "time without time zone",
+            TypeKind::TimeTz => "time with time zone",
             TypeKind::Timestamp => "timestamp without time zone",
             TypeKind::TimestampTz => "timestamp with time zone",
             TypeKind::Interval => "interval",
@@ -159,24 +167,7 @@ impl TypeKind {
     /// Whether values of this kind are executed by this crate today. A
     /// plan over any other kind fails to build with `0A000`.
     pub fn is_executed(self) -> bool {
-        matches!(
-            self,
-            TypeKind::Bool
-                | TypeKind::Int2
-                | TypeKind::Int4
-                | TypeKind::Int8
-                | TypeKind::Float4
-                | TypeKind::Float8
-                | TypeKind::Numeric
-                | TypeKind::Text
-                | TypeKind::Varchar
-                | TypeKind::Bpchar
-                | TypeKind::Bytea
-                | TypeKind::Date
-                | TypeKind::Timestamp
-                | TypeKind::Uuid
-                | TypeKind::Oid
-        )
+        !matches!(self, TypeKind::Json | TypeKind::Jsonb)
     }
 
     /// Integer kinds: `smallint`, `integer`, `bigint`.
@@ -238,6 +229,14 @@ impl SqlType {
     pub const DATE: SqlType = SqlType::of(TypeKind::Date);
     /// `timestamp without time zone`.
     pub const TIMESTAMP: SqlType = SqlType::of(TypeKind::Timestamp);
+    /// `timestamp with time zone`.
+    pub const TIMESTAMPTZ: SqlType = SqlType::of(TypeKind::TimestampTz);
+    /// `time without time zone`.
+    pub const TIME: SqlType = SqlType::of(TypeKind::Time);
+    /// `time with time zone`.
+    pub const TIMETZ: SqlType = SqlType::of(TypeKind::TimeTz);
+    /// `interval`.
+    pub const INTERVAL: SqlType = SqlType::of(TypeKind::Interval);
 
     /// A kind with no modifier.
     pub const fn of(kind: TypeKind) -> SqlType {
@@ -276,9 +275,11 @@ impl SqlType {
         }
     }
 
-    /// The declared precision of `timestamp(p)`.
+    /// The declared precision of a time or timestamp type.
     pub fn time_precision(self) -> Option<i32> {
-        (self.kind == TypeKind::Timestamp && self.typmod >= 0).then_some(self.typmod)
+        use TypeKind::{Time, TimeTz, Timestamp, TimestampTz};
+        let timed = matches!(self.kind, Time | TimeTz | Timestamp | TimestampTz);
+        (timed && self.typmod >= 0).then_some(self.typmod)
     }
 
     /// The OID of the type.
@@ -326,6 +327,8 @@ impl fmt::Display for SqlType {
             let (base, zone) = name.split_once(' ').unwrap_or((name, ""));
             let sep = if zone.is_empty() { "" } else { " " };
             write!(f, "{base}({p}){sep}{zone}")
+        } else if self.kind == TypeKind::Interval {
+            write!(f, "{name}{}", interval::Fields(self.typmod))
         } else if *self == SqlType::BPCHAR {
             // `character` alone is read as `character(1)`.
             f.write_str("bpchar")
@@ -359,14 +362,3 @@ impl Field {
 
 /// The columns a plan node produces, in order.
 pub type Schema = Vec<Field>;
-
-/// An `interval`: Postgres keeps months, days and microseconds apart.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Interval {
-    /// Months.
-    pub months: i32,
-    /// Days.
-    pub days: i32,
-    /// Microseconds.
-    pub micros: i64,
-}
