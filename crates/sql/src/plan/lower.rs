@@ -106,12 +106,24 @@ impl Lowerer<'_> {
                 )
             }
             Expr::Case {
-                whens, otherwise, ..
+                operand,
+                whens,
+                otherwise,
+                ..
             } => X::Case {
-                operand: None,
+                operand: match operand {
+                    Some((o, eq)) => Some(Box::new(self.side(o, *eq)?)),
+                    None => None,
+                },
                 whens: whens
                     .iter()
-                    .map(|(c, r)| Ok((self.expr(c)?, self.expr(r)?)))
+                    .map(|(c, r)| {
+                        let when = match operand {
+                            Some((_, eq)) => self.side(c, *eq)?,
+                            None => self.expr(c)?,
+                        };
+                        Ok((when, self.expr(r)?))
+                    })
                     .collect::<SqlResult<_>>()?,
                 otherwise: otherwise
                     .as_deref()
@@ -170,6 +182,12 @@ impl Lowerer<'_> {
             right: Box::new(right),
         };
         Ok(if number { e.cast(own) } else { e })
+    }
+
+    /// `e` as the kind that `op` compares in.
+    fn side(&self, e: &Expr, op: Oid) -> SqlResult<X> {
+        let row = op_row(op)?;
+        widen(self.expr(e)?, e.ty(), common_kind(row.left, row.right)?)
     }
 
     /// The two operands of a comparison, cast to one kind as the operator compares them.

@@ -30,6 +30,7 @@ fn env() -> Env<'static> {
         init: pscale_exec::scalar::eval::Init::Values(&[]),
         style: Default::default(),
         now: Some(refeval::NOW),
+        session: None,
         budget: None,
     }
 }

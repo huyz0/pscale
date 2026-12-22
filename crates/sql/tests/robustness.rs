@@ -18,6 +18,7 @@ const ENV: Env<'static> = Env {
     init: Init::Values(&[]),
     style: &pscale_exec::scalar::Style::DEFAULT,
     now: None,
+    session: None,
     budget: None,
 };
 

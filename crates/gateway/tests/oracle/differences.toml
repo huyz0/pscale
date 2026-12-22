@@ -311,3 +311,77 @@ error | S ERROR | C 0A000 | M client encoding latin1 is not supported
 ready I
 '''
 why = '''text goes to and from the client in UTF-8 only'''
+
+[[difference]]
+file = '''draws'''
+line = '''select id, random() from d order by id desc limit 3'''
+ours = '''
+columns id:23:4:-1:0 random:701:8:-1:0
+row 10 | 0.7712969548127826
+row 9 | 0.5145227426983392
+row 8 | 0.15619865764623442
+done SELECT 3
+ready I
+'''
+why = '''Postgres draws after the sort, and only for the rows the limit keeps'''
+
+[[difference]]
+file = '''draws'''
+line = '''select id from d where random(id, id) in (select id from d where id < 3)'''
+ours = '''
+error | S ERROR | C 0A000 | M IN (SELECT ...) of a volatile function is not supported
+ready I
+'''
+why = '''the join would draw again for every row it compares; refused as such'''
+
+[[difference]]
+file = '''draws'''
+line = '''select case random(1, 1) when 1 then 'a' when 1.5 then 'b' end'''
+ours = '''
+error | S ERROR | C 0A000 | M CASE of a volatile function compared with several types is not supported
+ready I
+'''
+why = '''one value of one kind is compared with every WHEN'''
+
+[[difference]]
+file = '''draws'''
+line = '''select id, random(1, 100) from d order by x, id desc'''
+ours = '''
+columns id:23:4:-1:0 random:23:4:-1:0
+row 9 | 59
+row 6 | 66
+row 3 | 83
+row 2 | 21
+row 1 | 17
+row 10 | 69
+row 8 | 62
+row 7 | 99
+row 5 | 20
+row 4 | 18
+done SELECT 10
+ready I
+'''
+why = '''Postgres draws after the sort'''
+
+[[difference]]
+file = '''draws'''
+line = '''select id from d where random() < 0.6 and random() < 0.6'''
+ours = '''
+columns id:23:4:-1:0
+row 4
+row 7
+row 9
+done SELECT 3
+ready I
+'''
+why = '''each condition draws for a batch of rows before the next one does'''
+
+[[difference]]
+file = '''draws'''
+line = '''\sync'''
+ours = '''
+parsed
+error | S ERROR | C 0A000 | M a parameter of type void is not supported
+ready I
+'''
+why = '''no value of type void is stored or sent'''

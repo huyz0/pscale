@@ -4,6 +4,7 @@
 pub mod bytes;
 mod cast;
 pub mod datetime;
+pub(crate) mod draw;
 mod dt_decode;
 mod dt_fields;
 pub(crate) mod dt_make;
@@ -26,6 +27,8 @@ pub mod like;
 pub mod numeric;
 mod numeric_in;
 pub mod ops;
+pub(crate) mod prng;
+pub mod session;
 pub mod text;
 pub mod time;
 pub mod timestamptz;

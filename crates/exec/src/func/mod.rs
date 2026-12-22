@@ -7,6 +7,7 @@ mod any;
 mod bytea;
 mod cell;
 mod dates;
+mod draws;
 mod float;
 mod hash;
 mod int;
@@ -40,6 +41,9 @@ enum Run {
     Strict(Batch, Row),
     /// As `Strict`, but null on some values too.
     Partial(Batch, Row),
+    /// As `Strict`, but each call may give another value, even on the same
+    /// arguments.
+    Each(Batch, Row),
     /// As `Partial`, row by row.
     Row(Row),
     /// As `Row`, but sees nulls.
@@ -57,7 +61,7 @@ struct Entry {
     name: &'static str,
     args: &'static [TypeKind],
     ret: TypeKind,
-    /// Whether its result depends on the session's settings.
+    /// Whether its result depends on the session or the moment.
     stable: bool,
     run: Run,
 }
@@ -87,7 +91,7 @@ impl fmt::Debug for Func {
 }
 
 /// Every entry, a slice per module.
-static TABLES: [&[Entry]; 15] = [
+static TABLES: [&[Entry]; 17] = [
     float::TABLE,
     int::TABLE,
     numeric::TABLE,
@@ -99,6 +103,8 @@ static TABLES: [&[Entry]; 15] = [
     dates::TABLE,
     zoned::TABLE,
     zoned::ZONES,
+    draws::CLOCKS,
+    draws::TABLE,
     parts::NOW,
     parts::TABLE,
     parts::NAMED,
@@ -175,15 +181,21 @@ impl Func {
         !matches!(self.0.run, Run::Nulls(_) | Run::Any(_) | Run::Count(_))
     }
 
-    /// Whether its result depends on the session's settings, so that a
+    /// Whether its result depends on the session or the moment, so that a
     /// call on constants is not computed when the query is planned.
     pub fn is_stable(self) -> bool {
         self.0.stable
     }
 
+    /// Whether two calls on the same arguments may differ within one
+    /// statement, so that every row needs its own.
+    pub fn is_volatile(self) -> bool {
+        matches!(self.0.run, Run::Each(..))
+    }
+
     /// Whether it may be null though no argument is.
     pub fn may_be_null(self) -> bool {
-        !matches!(self.0.run, Run::Strict(..) | Run::Count(_))
+        !matches!(self.0.run, Run::Strict(..) | Run::Each(..) | Run::Count(_))
     }
 
     /// Whether it takes arguments of these kinds.
@@ -197,12 +209,16 @@ impl Func {
     /// The function over one row's arguments.
     pub fn call(self, args: &[Datum], env: &Env<'_>) -> Result<Datum> {
         match self.0.run {
-            Run::Strict(..) | Run::Partial(..) | Run::Row(_) if args.iter().any(Datum::is_null) => {
+            Run::Strict(..) | Run::Partial(..) | Run::Each(..) | Run::Row(_)
+                if args.iter().any(Datum::is_null) =>
+            {
                 Ok(Datum::Null)
             }
-            Run::Strict(_, row) | Run::Partial(_, row) | Run::Row(row) | Run::Nulls(row) => {
-                row(args, env)
-            }
+            Run::Strict(_, row)
+            | Run::Partial(_, row)
+            | Run::Each(_, row)
+            | Run::Row(row)
+            | Run::Nulls(row) => row(args, env),
             Run::Any(f) => cell::any_row(f, args, env),
             Run::Count(nulls) => {
                 let n = args.iter().filter(|d| d.is_null() == nulls).count();
@@ -231,11 +247,15 @@ impl Func {
         if self.is_strict() && args.iter().any(|a| matches!(a, Val::Const(Datum::Null, _))) {
             return Ok(Val::Const(Datum::Null, self.ret()));
         }
-        if let Some(d) = args.iter().map(same).collect::<Option<Vec<_>>>() {
+        if !self.is_volatile()
+            && let Some(d) = args.iter().map(same).collect::<Option<Vec<_>>>()
+        {
             return Ok(Val::Const(self.call(&d, env)?, self.ret()));
         }
         match self.0.run {
-            Run::Strict(batch, _) | Run::Partial(batch, _) => batch(args, n, sel, env),
+            Run::Strict(batch, _) | Run::Partial(batch, _) | Run::Each(batch, _) => {
+                batch(args, n, sel, env)
+            }
             Run::Any(f) => cell::any_batch(f, args, n, sel, env),
             Run::Count(nulls) => cell::count(nulls, args, n, sel),
             Run::Row(_) | Run::Nulls(_) => unreachable!("{self:?} has no kernel"),

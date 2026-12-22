@@ -50,6 +50,7 @@ fn run(init: Vec<InitValue>, root: PhysicalPlan, params: &[Datum]) -> (Run, Sess
         params: params.into(),
         style: Default::default(),
         now: None,
+        session: None,
         budget: s.budget.clone(),
         interrupt: Some(Arc::clone(&s.interrupt)),
     };
@@ -218,6 +219,7 @@ fn an_interrupt_stops_an_operator_that_is_still_reading() {
             params: Arc::default(),
             style: Default::default(),
             now: None,
+            session: None,
             budget: MemoryBudget::new(1 << 30),
             interrupt: Some(Arc::clone(&interrupt)),
         };
@@ -293,6 +295,7 @@ fn a_ready_plan_runs_again_and_again() {
         params: Arc::new([]),
         style: Default::default(),
         now: None,
+        session: None,
         budget: MemoryBudget::new(1 << 20),
         interrupt: None,
     };
@@ -340,6 +343,7 @@ fn a_batch_too_large_for_the_budget_is_split() {
             params: Arc::new([]),
             style: Default::default(),
             now: None,
+            session: None,
             budget: budget.clone(),
             interrupt: None,
         };

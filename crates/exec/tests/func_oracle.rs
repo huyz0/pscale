@@ -316,8 +316,9 @@ fn calls(func: Func, rng: &mut Rng, out: &mut Vec<Expr>) {
 fn functions_match_recorded_postgres() {
     let mut rng = Rng::new(1);
     let mut out = Vec::new();
-    // `parts_oracle` has the others.
-    let here = |f: &Func| f.is_strict() || f.name() == "quote_nullable";
+    // `parts_oracle` has the others, and a session's functions answer differently each time.
+    let session = |f: &Func| f.is_volatile() || f.name() == "statement_timestamp";
+    let here = |f: &Func| !session(f) && (f.is_strict() || f.name() == "quote_nullable");
     for func in Func::all().filter(|f| here(f) && !parts::NAMES.contains(&f.name())) {
         calls(func, &mut rng, &mut out);
     }

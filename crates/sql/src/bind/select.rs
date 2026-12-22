@@ -98,6 +98,13 @@ impl Binder<'_> {
             return Err(SqlError::unsupported("DISTINCT ON"));
         }
         if distinct {
+            for t in targets.iter().filter(|t| !t.junk) {
+                let at = t.source.and_then(|i| match inner(&s.target_list[i]) {
+                    Some(N::ResTarget(r)) => r.val.as_deref().map(location),
+                    _ => None,
+                });
+                self.compared(t.expr.ty().oid, at.unwrap_or(-1))?;
+            }
             for k in &order {
                 let in_list = targets
                     .iter()

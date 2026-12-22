@@ -40,8 +40,8 @@ pub(crate) fn pow10(n: u32) -> Result<i128> {
 /// The mantissa rescaled to `scale`, which is at least the current one.
 pub(crate) fn widen(n: Numeric, scale: u16) -> Result<i128> {
     debug_assert!(scale >= n.scale);
-    if n.mantissa == 0 {
-        return Ok(0);
+    if n.mantissa == 0 || scale == n.scale {
+        return Ok(n.mantissa);
     }
     n.mantissa
         .checked_mul(pow10(u32::from(scale - n.scale))?)

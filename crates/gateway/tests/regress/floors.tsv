@@ -3,7 +3,7 @@
 # refused itself and now runs over what an earlier one left: note it when they do.
 aggregates	219	86
 boolean	93	0
-case	43	13
+case	44	13
 char	9	10
 create_index	163	146
 date	265	0
@@ -19,7 +19,7 @@ int4	90	0
 int8	140	0
 interval	416	14
 join	236	207
-limit	14	36
+limit	17	36
 numeric	255	485
 oid	27	0
 returning	0	58
@@ -38,5 +38,5 @@ timetz	48	3
 transactions	373	31
 union	32	9
 update	63	92
-uuid	34	1
+uuid	38	1
 varchar	8	10

@@ -2,6 +2,8 @@
 //! logical plan of relations. Names, types, operators and casts are resolved; nothing is
 //! chosen about how to execute it.
 
+use pscale_exec::expr::Func;
+
 use crate::types::{Oid, SqlType};
 
 mod rel;
@@ -145,6 +147,10 @@ pub enum Expr {
     },
     /// A searched `CASE`; the simple form is bound to this with `operand = value` tests.
     Case {
+        /// What each `WHEN` is compared with and the comparison's `pg_operator` OID, where the
+        /// value differs from call to call and so must be computed once: a condition is then the
+        /// value to compare it with.
+        operand: Option<(Box<Expr>, Oid)>,
         /// `(condition, result)` pairs.
         whens: Vec<(Expr, Expr)>,
         /// `ELSE`, if given.
@@ -243,6 +249,16 @@ pub struct AggCall {
     pub ty: SqlType,
 }
 
+impl AggCall {
+    /// Whether an argument or the filter calls a volatile function: two such calls are never one.
+    pub fn is_volatile(&self) -> bool {
+        let mut parts = [&self.arg, &self.second, &self.filter]
+            .into_iter()
+            .flatten();
+        parts.any(Expr::is_volatile)
+    }
+}
+
 /// A join's kind, as written; `RIGHT` is kept for describe and swapped by the planner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum JoinKind {
@@ -325,11 +341,15 @@ impl Expr {
             | Expr::Coalesce { args, .. }
             | Expr::NullIf { args, .. } => Box::new(args.iter()),
             Expr::Case {
-                whens, otherwise, ..
+                operand,
+                whens,
+                otherwise,
+                ..
             } => Box::new(
-                whens
+                operand
                     .iter()
-                    .flat_map(|(c, r)| [c, r])
+                    .map(|(e, _)| &**e)
+                    .chain(whens.iter().flat_map(|(c, r)| [c, r]))
                     .chain(otherwise.as_deref()),
             ),
             Expr::InList { arg, list, .. } => Box::new(std::iter::once(&**arg).chain(list)),
@@ -360,9 +380,13 @@ impl Expr {
             | Expr::Coalesce { args, .. }
             | Expr::NullIf { args, .. } => args.iter_mut().collect(),
             Expr::Case {
-                whens, otherwise, ..
+                operand,
+                whens,
+                otherwise,
+                ..
             } => {
                 let mut v: Vec<&mut Expr> = Vec::new();
+                v.extend(operand.as_mut().map(|(e, _)| &mut **e));
                 for (c, r) in whens.iter_mut() {
                     v.push(c);
                     v.push(r);
@@ -393,6 +417,25 @@ impl Expr {
             } => rel.free_columns(out),
             _ => {}
         });
+    }
+
+    /// Whether it calls a function that may give another value on every call.
+    pub fn is_volatile(&self) -> bool {
+        let mut volatile = false;
+        self.visit(&mut |e| {
+            volatile |= matches!(e, Expr::Func { oid, .. }
+                if Func::by_oid(*oid).is_some_and(Func::is_volatile));
+        });
+        volatile
+    }
+
+    /// Whether it or a subquery in it calls such a function.
+    pub fn draws(&self) -> bool {
+        let mut draws = self.is_volatile();
+        self.visit(&mut |e| {
+            draws = draws || matches!(e, Expr::Subquery { rel, .. } if rel.draws());
+        });
+        draws
     }
 
     /// `true` when the expression reads no column and holds no aggregate or subquery.

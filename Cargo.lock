@@ -1584,6 +1584,7 @@ dependencies = [
  "proptest",
  "pscale-crypto",
  "pscale-float",
+ "pscale-sim",
  "stats_alloc",
 ]
 

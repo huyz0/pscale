@@ -46,6 +46,8 @@ pub const TIMETZ: Oid = 1266;
 pub const NUMERIC: Oid = 1700;
 /// `uuid`.
 pub const UUID: Oid = 2950;
+/// `void`, what a function without a result returns.
+pub const VOID: Oid = 2278;
 /// The pseudo-type `any` (`count(any)`).
 pub const ANY: Oid = 2276;
 
@@ -114,6 +116,7 @@ pub fn is_supported(oid: Oid) -> bool {
             | FLOAT4
             | FLOAT8
             | UNKNOWN
+            | VOID
             | BPCHAR
             | VARCHAR
             | DATE
@@ -230,6 +233,7 @@ pub fn resolve_type_name(
         "timetz" => TIMETZ,
         "interval" => INTERVAL,
         "numeric" => NUMERIC,
+        "void" => VOID,
         _ if crate::pgcat::pg().types_by_name.contains_key(name) => {
             return Err(SqlError::unsupported(&format!("type {name}")));
         }

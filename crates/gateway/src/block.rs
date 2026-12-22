@@ -184,9 +184,9 @@ impl Block {
     }
 
     /// `StartTransactionCommand`: a statement begins at `now`.
-    pub(crate) fn enter(&mut self, gucs: &Gucs, now: impl FnOnce() -> i64) {
+    pub(crate) fn enter(&mut self, gucs: &Gucs, now: i64) {
         if self.state == State::Idle {
-            self.start(State::Single, Modes::of(gucs.get()), gucs, now());
+            self.start(State::Single, Modes::of(gucs.get()), gucs, now);
         }
     }
 
@@ -350,7 +350,7 @@ impl Block {
         commit: bool,
         chain: bool,
         gucs: &mut Gucs,
-        now: impl FnOnce() -> i64,
+        now: i64,
     ) -> Result<(bool, Option<PgError>)> {
         let in_block = matches!(self.state, State::Block | State::Failed);
         if !in_block {
@@ -377,7 +377,7 @@ impl Block {
             false
         };
         if chain {
-            self.start(State::Block, modes, gucs, now());
+            self.start(State::Block, modes, gucs, now);
         }
         Ok((committed, None))
     }

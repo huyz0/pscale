@@ -87,6 +87,11 @@ impl Binder<'_> {
                 "{name} with several arguments"
             )));
         }
+        if f.agg_distinct
+            && let (Some(e), Some(n)) = (args.first(), f.args.first())
+        {
+            self.compared(e.ty().oid, location(n))?;
+        }
         let mut args = args
             .into_iter()
             .zip(&p.args)
@@ -105,7 +110,11 @@ impl Binder<'_> {
             ty,
         };
         let scope = self.scope();
-        let index = match scope.aggs.iter().position(|a| *a == call) {
+        let index = match scope
+            .aggs
+            .iter()
+            .position(|a| *a == call && !call.is_volatile())
+        {
             Some(i) => i,
             None => {
                 scope.aggs.push(call);

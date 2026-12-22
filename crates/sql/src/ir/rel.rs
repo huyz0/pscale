@@ -121,6 +121,13 @@ impl Rel {
         pair.into_iter().flatten()
     }
 
+    /// Whether any expression in it calls a function that may give another value on every call.
+    pub fn draws(&self) -> bool {
+        let mut draws = false;
+        self.each_expr(|e| draws = draws || e.draws());
+        draws || self.inputs().any(Rel::draws)
+    }
+
     /// Calls `f` on every expression this node holds (not its inputs').
     pub fn each_expr<'a>(&'a self, mut f: impl FnMut(&'a Expr)) {
         match self {

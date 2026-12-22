@@ -19,7 +19,7 @@ use crate::scalar::{datetime, dt_make, dt_part, dt_trunc, timestamptz as tstz};
 use crate::types::{Datum, TypeKind};
 
 /// `uuid` arguments, as big-endian numbers.
-struct Uuid;
+pub(super) struct Uuid;
 
 impl Arg for Uuid {
     const KIND: TypeKind = TypeKind::Uuid;

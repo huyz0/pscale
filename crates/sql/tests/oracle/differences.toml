@@ -313,10 +313,6 @@ feature = "function is_normalized"
 reason = "as normalize"
 
 [[refused]]
-feature = "function random_normal"
-reason = "volatile functions arrive with M3.104"
-
-[[refused]]
 feature = "function convert(bytea, name, name)"
 reason = "takes the type name, and encodings other than UTF-8; name arrives with M3.109"
 
@@ -331,10 +327,6 @@ reason = "takes the type name, and encodings other than UTF-8; name arrives with
 [[refused]]
 feature = "function length(bytea, name)"
 reason = "takes the type name, and encodings other than UTF-8; name arrives with M3.109"
-
-[[refused]]
-feature = "function setseed(double precision)"
-reason = "volatile functions arrive with M3.104"
 
 [[refused]]
 feature = "function interval_hash"

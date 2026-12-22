@@ -59,11 +59,13 @@ pub enum TypeKind {
     Jsonb,
     /// `oid`.
     Oid,
+    /// `void`, what a function without a result returns: an empty string.
+    Void,
 }
 
 impl TypeKind {
     /// Every kind, for tests and catalog listings.
-    pub const ALL: [TypeKind; 21] = [
+    pub const ALL: [TypeKind; 22] = [
         TypeKind::Bool,
         TypeKind::Int2,
         TypeKind::Int4,
@@ -85,6 +87,7 @@ impl TypeKind {
         TypeKind::Json,
         TypeKind::Jsonb,
         TypeKind::Oid,
+        TypeKind::Void,
     ];
 
     /// The type's OID in Postgres 17's `pg_type`.
@@ -109,6 +112,7 @@ impl TypeKind {
             TypeKind::Interval => 1186,
             TypeKind::TimeTz => 1266,
             TypeKind::Numeric => 1700,
+            TypeKind::Void => 2278,
             TypeKind::Uuid => 2950,
             TypeKind::Jsonb => 3802,
         }
@@ -119,7 +123,9 @@ impl TypeKind {
         match self {
             TypeKind::Bool => 1,
             TypeKind::Int2 => 2,
-            TypeKind::Int4 | TypeKind::Float4 | TypeKind::Date | TypeKind::Oid => 4,
+            TypeKind::Int4 | TypeKind::Float4 | TypeKind::Date | TypeKind::Oid | TypeKind::Void => {
+                4
+            }
             TypeKind::Int8
             | TypeKind::Float8
             | TypeKind::Time
@@ -161,6 +167,7 @@ impl TypeKind {
             TypeKind::Json => "json",
             TypeKind::Jsonb => "jsonb",
             TypeKind::Oid => "oid",
+            TypeKind::Void => "void",
         }
     }
 

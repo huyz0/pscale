@@ -27,7 +27,7 @@ use std::cmp::Ordering;
 /// `SELECT typname, oid, typlen FROM pg_type` on Postgres 17, for every kind.
 #[test]
 fn oids_and_lengths_match_pg_type() {
-    let pg: [(TypeKind, u32, i16); 21] = [
+    let pg: [(TypeKind, u32, i16); 22] = [
         (TypeKind::Bool, 16, 1),
         (TypeKind::Int2, 21, 2),
         (TypeKind::Int4, 23, 4),
@@ -49,6 +49,7 @@ fn oids_and_lengths_match_pg_type() {
         (TypeKind::Json, 114, -1),
         (TypeKind::Jsonb, 3802, -1),
         (TypeKind::Oid, 26, 4),
+        (TypeKind::Void, 2278, 4),
     ];
     for (kind, oid, len) in pg {
         assert_eq!((kind.oid(), kind.typlen()), (oid, len), "{kind:?}");
@@ -167,13 +168,14 @@ fn type_names_are_format_type_names() {
             "json",
             "jsonb",
             "oid",
+            "void",
         ]
     );
     let executed: Vec<TypeKind> = TypeKind::ALL
         .into_iter()
         .filter(|k| k.is_executed())
         .collect();
-    assert_eq!(executed.len(), 19);
+    assert_eq!(executed.len(), 20);
     assert!(TypeKind::Int2.is_integer() && !TypeKind::Float8.is_integer());
     assert!(TypeKind::Numeric.is_numeric() && !TypeKind::Text.is_numeric());
     assert!(TypeKind::Bpchar.is_string() && !TypeKind::Bytea.is_string());

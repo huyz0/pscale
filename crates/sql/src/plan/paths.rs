@@ -33,10 +33,11 @@ fn and(mut v: Vec<X>) -> Option<X> {
     }
 }
 
-fn reads_columns(e: &X) -> bool {
-    let mut any = false;
+/// Whether `e` is one value for the whole scan.
+fn fixed(e: &X) -> bool {
+    let mut any = e.is_volatile();
     e.visit(&mut |x| any |= matches!(x, X::Column(_)));
-    any
+    !any
 }
 
 /// The operator with its sides swapped.
@@ -51,15 +52,15 @@ fn flip(op: BinaryOp) -> Option<BinaryOp> {
     })
 }
 
-/// `column op value`, where the value reads no column and has the column's type, so it can be
+/// `column op value`, where the value is the same for every row and has the column's type, so it can be
 /// an index key: the column's ordinal, the operator as seen from the column, and the value.
 fn key_test<'e>(e: &'e X, cols: &[Field]) -> Option<(usize, BinaryOp, &'e X)> {
     let X::Binary { op, left, right } = e else {
         return None;
     };
     let (c, op, v) = match (left.as_ref(), right.as_ref()) {
-        (X::Column(c), v) if !reads_columns(v) => (*c, flip(*op).map(|_| *op)?, v),
-        (v, X::Column(c)) if !reads_columns(v) => (*c, flip(*op)?, v),
+        (X::Column(c), v) if fixed(v) => (*c, flip(*op).map(|_| *op)?, v),
+        (v, X::Column(c)) if fixed(v) => (*c, flip(*op)?, v),
         _ => return None,
     };
     let col = cols.get(c)?;

@@ -95,7 +95,11 @@ impl Values {
             TypeKind::Interval => Values::Interval(Vec::with_capacity(cap)),
             TypeKind::Float8 => Values::F64(Vec::with_capacity(cap)),
             TypeKind::Numeric => Values::Numeric(Vec::with_capacity(cap)),
-            TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar | TypeKind::Bytea => {
+            TypeKind::Text
+            | TypeKind::Varchar
+            | TypeKind::Void
+            | TypeKind::Bpchar
+            | TypeKind::Bytea => {
                 let mut offsets = Vec::with_capacity(cap + 1);
                 offsets.push(0);
                 Values::Bytes {

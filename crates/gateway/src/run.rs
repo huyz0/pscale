@@ -10,6 +10,7 @@ use pscale_exec::ops::Ready;
 use pscale_exec::ops::{Run, Settings};
 use pscale_exec::plan::{PhysicalPlan, Query};
 use pscale_exec::scalar::Style;
+use pscale_exec::scalar::session::Session as Calls;
 use pscale_exec::types::Datum;
 use pscale_sql::cache::{Cached, PlanCache};
 use pscale_sql::plan::Program;
@@ -63,6 +64,7 @@ pub(crate) struct Statement {
     pub(crate) style: Style,
     params: Arc<[Datum]>,
     now: i64,
+    calls: Arc<Calls>,
     /// What its queries and the rows it keeps may take together.
     pub(crate) budget: MemoryBudget,
 }
@@ -103,6 +105,7 @@ impl Statement {
             params: Arc::clone(&self.params),
             style: self.style.clone(),
             now: Some(self.now),
+            session: Some(Arc::clone(&self.calls)),
             budget: self.budget.clone(),
             interrupt: Some(Arc::clone(&self.stop.interrupt)),
         };
@@ -399,6 +402,7 @@ impl Session {
             style: self.gucs.get().style.clone(),
             params,
             now: self.block.now(),
+            calls: Arc::clone(&self.calls),
             budget: MemoryBudget::new(self.node.settings.query_memory),
         }
     }

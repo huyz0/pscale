@@ -97,7 +97,11 @@ impl Datum {
             Some(TypeKind::Text) => {
                 matches!(
                     ty.kind,
-                    TypeKind::Text | TypeKind::Varchar | TypeKind::Json | TypeKind::Jsonb
+                    TypeKind::Text
+                        | TypeKind::Varchar
+                        | TypeKind::Void
+                        | TypeKind::Json
+                        | TypeKind::Jsonb
                 )
             }
             Some(k) => k == ty.kind,

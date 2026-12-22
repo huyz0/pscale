@@ -328,6 +328,7 @@ impl Binder<'_> {
             let empty = Node::default();
             let key = s.node.as_deref().unwrap_or(&empty);
             let i = self.target_for(key, targets, "ORDER BY")?;
+            self.ordered(targets[i].expr.ty().oid, location(key))?;
             let desc = s.sortby_dir == SortByDir::SortbyDesc as i32;
             let nulls_first = match SortByNulls::try_from(s.sortby_nulls) {
                 Ok(SortByNulls::SortbyNullsFirst) => true,
@@ -371,6 +372,7 @@ impl Binder<'_> {
                     at,
                 ));
             }
+            self.compared(targets[i].expr.ty().oid, location(n))?;
             if !out.contains(&i) {
                 out.push(i);
             }

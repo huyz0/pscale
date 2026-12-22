@@ -41,8 +41,16 @@ Answered otherwise:
 - `SERIALIZABLE READ ONLY DEFERRABLE` does not wait for a safe snapshot; it is checked as any other.
 - A unique check does not wait for a transaction that is changing another column of the row that
   holds the value: `23505` comes at once, even if that transaction goes on to delete the row.
-- Not sent: the `22P06` warning, the one that a precision past 6 of a time is reduced, the context line "while updating tuple", SSI's reason code, the
-  processes in a deadlock's detail.
+- After `setseed`, the numbers are Postgres's, and a select list gives each row the ones that
+  Postgres gives it if nothing else in the query draws, filters or sorts. Else rows may get each
+  other's, or numbers that Postgres never draws: conditions and aggregates draw a batch at a time,
+  rows are drawn for before an outer `WHERE`, an `ORDER BY` or a `LIMIT`, and a `CASE` draws even
+  if each of its `WHEN`s is null.
+- `CASE random() WHEN ...` whose `WHEN`s compare as different types is refused, as is a parameter of
+  type `void`.
+- `IN (SELECT ...)` of a volatile function (`random() IN (SELECT ...)`) is refused.
+- Not sent: the `22P06` warning, the one that a precision past 6 of a time is reduced, the context
+  line "while updating tuple", SSI's reason code, the processes in a deadlock's detail.
 
 `tests/oracle/differences.toml`, `tests/regress/known.tsv` and `tests/isolation/README.md` list
 each with the statement that shows it.

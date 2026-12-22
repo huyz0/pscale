@@ -156,6 +156,27 @@ pub fn format_timestamp(us: i64, style: DateStyle, out: &mut String) {
     format_local(us, style, out, |_| {});
 }
 
+/// The day and the time of day as C's `asctime` has them, but to the
+/// microsecond.
+pub(super) fn push_clock(us: i64, out: &mut String) {
+    let whole = us - us.rem_euclid(1_000_000);
+    let style = DateStyle {
+        output: DateOutput::Postgres,
+        order: DateOrder::Mdy,
+    };
+    let mut text = String::new();
+    format_local(whole, style, &mut text, |_| {});
+    let (time, year) = text.rsplit_once(' ').unwrap_or((&text, ""));
+    out.push_str(time);
+    out.push('.');
+    let frac = us.rem_euclid(1_000_000) as u32;
+    push2(out, frac / 10_000);
+    push2(out, frac / 100);
+    push2(out, frac);
+    out.push(' ');
+    out.push_str(year);
+}
+
 /// `EncodeTimezone`: `+hh[:mm[:ss]]`, for so many seconds east of UTC.
 pub(super) fn push_offset(out: &mut String, east: i32) {
     let secs = east.unsigned_abs();
