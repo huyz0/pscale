@@ -57,6 +57,11 @@ impl Timestamp {
     pub const fn next(self) -> Self {
         Timestamp(self.0.saturating_add(1))
     }
+
+    /// The timestamp before; [`Timestamp::ZERO`] has none and stays.
+    pub const fn prev(self) -> Self {
+        Timestamp(self.0.saturating_sub(1))
+    }
 }
 
 impl fmt::Display for Timestamp {

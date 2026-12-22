@@ -4,10 +4,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pscale_clock::Timestamp;
 
-use crate::{BeginOptions, CommitRecord, LockMode, Write};
+use crate::{BeginOptions, CommitRecord, LockMode, Prepare, Write};
 
 /// Bytes charged per buffered write on top of key and value.
-const WRITE_OVERHEAD: usize = 32;
+pub(crate) const WRITE_OVERHEAD: usize = 32;
 
 #[derive(Debug)]
 pub(crate) enum State {
@@ -16,6 +16,35 @@ pub(crate) enum State {
     Failed,
     /// The record is in the log, not yet durable.
     Committing(CommitRecord),
+    /// The prepare is in the log, not yet durable.
+    Preparing(Box<Prepare>),
+    /// The prepare is the log's entry at this index: only its outcome ends it.
+    Prepared(Box<Prepare>, u64),
+}
+
+impl State {
+    /// Whether the session may still end it.
+    pub(crate) fn is_open(&self) -> bool {
+        matches!(self, State::Active | State::Failed)
+    }
+
+    /// The writes given to the log, in key order, and the timestamp they will have at the
+    /// least.
+    pub(crate) fn logged(&self) -> Option<(Timestamp, &[Write])> {
+        match self {
+            State::Active | State::Failed => None,
+            State::Committing(r) => Some((r.commit_ts, &r.writes)),
+            State::Preparing(p) | State::Prepared(p, _) => Some((p.ts, &p.writes)),
+        }
+    }
+
+    /// The prepare of a transaction over several groups.
+    pub(crate) fn prepare(&self) -> Option<&Prepare> {
+        match self {
+            State::Preparing(p) | State::Prepared(p, _) => Some(p),
+            _ => None,
+        }
+    }
 }
 
 /// One buffered write, and the key's write before it.

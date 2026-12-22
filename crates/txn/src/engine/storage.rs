@@ -42,6 +42,11 @@ impl Engine {
         b.parked = Some((first, index));
     }
 
+    /// Whether this node skipped commits to `db`'s bucket.
+    pub(crate) fn is_parked(&self, db: u64) -> bool {
+        self.data.of(&db.to_be_bytes()).parked.is_some()
+    }
+
     /// `Freeze`, logged at `index` in `term`.
     pub(crate) fn freeze(&mut self, bucket: u64, index: u64, term: u64, base: u128) {
         if let Some(b) = self.data.bucket_mut(bucket) {
@@ -151,8 +156,13 @@ impl Engine {
     /// What a folder of `bucket` is told; none if the bucket is not the group's.
     pub(crate) fn fold_work(&mut self, bucket: u64) -> Option<Work> {
         let now = self.tick();
-        let oldest = self.oldest_view();
         let b = self.data.bucket(bucket)?;
+        // A compaction may count on every commit up to its horizon being in the files.
+        let folded = b.files().map_or(0, |f| f.manifest().freeze_index);
+        let coming = self.doubt_from().into_iter();
+        let coming = coming.chain(b.parts.oldest_after(folded));
+        let oldest = self.oldest_view().into_iter();
+        let oldest = oldest.chain(coming.map(Timestamp::prev)).min();
         // Nor does it hear of a claim it cannot tell to be over: settled, it is folded by nobody.
         let first = b.parked.map_or(u64::MAX, |(first, _)| first);
         let claims = b.ledger.claims().take_while(|c| c.index < first);
@@ -171,10 +181,11 @@ impl Engine {
         self.hlc.last()
     }
 
-    /// The first log index some bucket still needs, or the newest install record's if lower: it
+    /// The first log index some bucket or transaction in doubt still needs, or the newest install record's if lower: it
     /// carries the clock's floor. Zero before the first one.
     pub(crate) fn log_needed_from(&self) -> u64 {
         let holds = self.data.all().iter().filter_map(|b| b.ledger.holds());
+        let holds = holds.chain(self.doubt_holds());
         holds.chain([self.data.installed_at]).min().unwrap_or(0)
     }
 }

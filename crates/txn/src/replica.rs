@@ -14,6 +14,7 @@
 //! never hands out a snapshot that misses a newer leader's acknowledged commit.
 
 mod host;
+mod prepared;
 mod storage;
 
 use std::collections::{BTreeSet, VecDeque};
@@ -26,6 +27,7 @@ use pscale_txlog::{Applied, Ciphers, Dropped, GroupId, Host, Node};
 pub use host::ReplicaHost;
 use host::{Deferring, Submit, WindowEvent};
 
+use crate::record::is_marked;
 use crate::{Commit, Engine, Layout, RecordError, Settings, TxnError, TxnId};
 
 /// The database a key belongs to: keys begin with its 8-byte big-endian id.
@@ -75,6 +77,8 @@ pub struct Replica {
     /// Emptied batches, reused: a commit allocates nothing here once warm.
     spare: Vec<Vec<(u32, TxnId)>>,
     acked: Vec<TxnId>,
+    /// Prepares and outcomes applied, with their log indexes ([`Replica::take_prepared`]).
+    prepared: Vec<(TxnId, Index)>,
     unknown: Vec<TxnId>,
     scratch: Vec<u8>,
     /// The first committed record that failed to replay: the group must stop.
@@ -118,6 +122,7 @@ impl Replica {
             proposed: VecDeque::new(),
             spare: Vec::new(),
             acked: Vec::new(),
+            prepared: Vec::new(),
             unknown: Vec::new(),
             scratch: Vec::new(),
             fault: None,
@@ -273,16 +278,24 @@ impl Replica {
     }
 
     /// The node's host event: a committed record. This leader's own commit is acknowledged;
-    /// any other record is replayed into memory. One of database 0 is about the buckets' files.
+    /// any other record is replayed into memory. One of database 0 is about the buckets' files or
+    /// an outcome.
     pub fn apply(&mut self, a: &Applied<'_>) -> Result<(), RecordError> {
         if a.group != self.group {
             return Ok(());
         }
         let own = self.own(a);
+        let marked = is_marked(a.data);
+        if a.db == storage::DB && marked {
+            return self.apply_outcome(a, own);
+        }
         if a.db == storage::DB {
             self.apply_record(a)?;
             self.acked.extend(own.filter(|id| self.records.remove(id)));
             return Ok(());
+        }
+        if marked {
+            return self.apply_prepare(a, own);
         }
         self.engine.logged(a.index);
         if let Some(id) = own {

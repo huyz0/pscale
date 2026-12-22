@@ -117,6 +117,13 @@ impl Parts {
         gone
     }
 
+    /// The lowest commit timestamp in the parts that no freeze up to `folded` cut.
+    pub fn oldest_after(&self, folded: u64) -> Option<Timestamp> {
+        let frozen = self.frozen.iter().filter(|f| f.index > folded);
+        let frozen = frozen.filter_map(|f| f.table.oldest());
+        frozen.chain(self.active.oldest()).min()
+    }
+
     /// The parts, newest first.
     fn newest_first(&self) -> impl Iterator<Item = &Memtable> {
         std::iter::once(&self.active).chain(self.frozen.iter().rev().map(|f| &f.table))

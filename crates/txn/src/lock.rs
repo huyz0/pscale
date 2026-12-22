@@ -214,6 +214,12 @@ impl LockTable {
         waited
     }
 
+    /// The strongest mode `txn` holds on `key`, which covers its others.
+    pub(crate) fn mode_of(&self, key: &[u8], txn: TxnId) -> Option<LockMode> {
+        let held = self.keys.get(key)?.held.iter();
+        held.filter(|(t, _, _)| *t == txn).map(|(_, m, _)| *m).max()
+    }
+
     /// Whether `txn` still holds anything on `key`.
     pub(crate) fn holds(&self, key: &[u8], txn: TxnId) -> bool {
         self.keys

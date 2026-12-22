@@ -30,6 +30,8 @@ pub enum TxnError {
     LogBackpressure,
     /// `25006`: a write or a row lock in a `READ ONLY` transaction.
     ReadOnlyTransaction,
+    /// `0A000`: SERIALIZABLE over several groups.
+    SerializableAcrossGroups,
     /// `25P02`: the transaction already failed; only a rollback is accepted.
     InFailedTransaction,
     /// No such open transaction on this leader.
@@ -51,6 +53,7 @@ impl TxnError {
             TxnError::OutOfMemory => "53200",
             TxnError::LogBackpressure => "53000",
             TxnError::ReadOnlyTransaction => "25006",
+            TxnError::SerializableAcrossGroups => "0A000",
             TxnError::InFailedTransaction => "25P02",
             TxnError::NoSuchTxn => "25P01",
             TxnError::NoSuchSavepoint => "3B001",
@@ -72,6 +75,9 @@ impl TxnError {
             TxnError::OutOfMemory => "out of memory for new data",
             TxnError::LogBackpressure => "the commit log is full; retry the transaction",
             TxnError::ReadOnlyTransaction => "cannot write or lock rows in a read-only transaction",
+            TxnError::SerializableAcrossGroups => {
+                "SERIALIZABLE is not supported for a transaction over several groups"
+            }
             TxnError::InFailedTransaction => {
                 "current transaction is aborted, commands ignored until end of transaction block"
             }

@@ -42,6 +42,7 @@ impl Engine {
         let txn = self.txns.remove(&id)?;
         self.buffered -= txn.charged;
         self.committing.remove(&id);
+        self.forget_branch(&txn);
         Some(txn)
     }
 }

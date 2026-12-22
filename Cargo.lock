@@ -1771,6 +1771,7 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "criterion 0.8.2",
+ "proptest",
  "pscale-blob",
  "pscale-bucket",
  "pscale-cache",

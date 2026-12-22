@@ -147,12 +147,21 @@ impl Replica {
         if !self.holds(tenure) || node.raft(self.group)?.term() != tenure.fence().term {
             return None;
         }
+        self.scratch.clear();
+        record.encode(&mut self.scratch);
+        self.submit_record(node, host)
+    }
+
+    /// Submits the record in `scratch`, of database 0.
+    pub(super) fn submit_record<D: LogDisk, C: Ciphers, H: Host>(
+        &mut self,
+        node: &mut Node<D, C>,
+        host: &mut H,
+    ) -> Option<TxnId> {
         let mut host = Deferring {
             inner: host,
             events: Vec::new(),
         };
-        self.scratch.clear();
-        record.encode(&mut self.scratch);
         let at = node.submit(&mut host, self.group, DB, &self.scratch);
         let events = host.events;
         let id = at.ok().map(|(window, ordinal)| {

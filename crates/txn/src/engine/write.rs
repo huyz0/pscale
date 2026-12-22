@@ -1,7 +1,7 @@
 //! Row locks, writes and savepoints.
 
 /// Bytes charged per locked key on top of the key, against `max_write_bytes`.
-const LOCK_OVERHEAD: usize = 48;
+pub(super) const LOCK_OVERHEAD: usize = 48;
 
 /// The largest key and value a file takes (docs/design/storage-format.md).
 const MAX_KEY: usize = 8 << 10;
@@ -151,7 +151,7 @@ impl Engine {
     /// it held before the savepoint; a transaction SSI has doomed stays doomed.
     pub fn rollback_to(&mut self, id: TxnId, savepoint: u32) -> Result<(), TxnError> {
         let txn = match self.txns.get_mut(&id) {
-            Some(t) if !matches!(t.state, State::Committing(_)) => t,
+            Some(t) if t.state.is_open() => t,
             _ => return Err(TxnError::NoSuchTxn),
         };
         let Some(pos) = txn.savepoints.iter().position(|(d, _)| *d == savepoint) else {

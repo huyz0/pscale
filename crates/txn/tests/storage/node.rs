@@ -5,7 +5,9 @@ use std::future::poll_fn;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::Poll;
 
+use super::prepared::{self, Rest};
 use super::*;
+use pscale_txn::Branch;
 
 /// How a logged record ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,6 +25,7 @@ pub struct Wire {
     pub sent: Vec<(NodeId, Batch)>,
     pub sync: bool,
     truth: Truth,
+    rest: Option<Rest>,
 }
 
 impl Host for Wire {
@@ -33,6 +36,9 @@ impl Host for Wire {
         self.sync = true;
     }
     fn apply(&mut self, a: Applied<'_>) {
+        if let Some(rest) = &self.rest {
+            prepared::applied(rest, &a);
+        }
         let mut t = self.truth.lock().unwrap();
         let this = (a.db, a.data.to_vec());
         let first = t
@@ -76,6 +82,9 @@ pub struct State {
     pub wire: Wire,
     pub rep: Replica,
     outcomes: BTreeMap<TxnId, Outcome>,
+    /// The other groups, if transactions reach them, and the outcomes on their way to the log.
+    pub rest: Option<Rest>,
+    pub telling: BTreeMap<Branch, TxnId>,
     random: Entropy,
     now: SimTime,
 }
@@ -109,6 +118,9 @@ impl State {
         let acked: Vec<TxnId> = self.rep.take_acked().collect();
         let ended = acked.into_iter().map(|id| (id, Outcome::Committed));
         self.outcomes.extend(ended);
+        let prepared = self.rep.take_prepared().into_iter();
+        self.outcomes
+            .extend(prepared.map(|(id, _)| (id, Outcome::Committed)));
         let failed = self.rep.take_failed().into_iter();
         self.outcomes
             .extend(failed.map(|(id, _)| (id, Outcome::Failed)));
@@ -125,6 +137,28 @@ impl State {
     pub fn engine(&mut self) -> Option<&mut Engine> {
         self.node.as_ref()?;
         self.rep.engine()
+    }
+
+    /// What became of the record `id`, if it is known.
+    pub fn outcome(&mut self, id: TxnId) -> Option<Outcome> {
+        self.outcomes.remove(&id)
+    }
+
+    /// Prepares `id` in the log: its branch, or none if that failed.
+    pub fn prepare(&mut self, id: TxnId, here: bool) -> Option<Branch> {
+        let node = self.node.as_mut()?;
+        let b = self.rep.branch(id)?;
+        let parts = prepared::parts(b, here);
+        let r = self.rep.prepare(id, parts, node, &mut self.wire);
+        self.follow();
+        (r == Ok(true)).then_some(b)
+    }
+
+    pub fn log_outcome(&mut self, o: pscale_txn::Outcome) -> Option<TxnId> {
+        let node = self.node.as_mut()?;
+        let id = self.rep.log_outcome(o, node, &mut self.wire);
+        self.follow();
+        id
     }
 
     /// Commits `id` through the log.
@@ -153,7 +187,14 @@ pub struct Process {
 
 impl Process {
     /// Starts node `id` on `disk`: it applies its log from where that begins.
-    pub fn start(id: NodeId, disk: SimDisk, cell: &Cell, truth: &Truth, seed: u64) -> Self {
+    pub fn start(
+        id: NodeId,
+        disk: SimDisk,
+        cell: &Cell,
+        truth: &Truth,
+        rest: Option<&Rest>,
+        seed: u64,
+    ) -> Self {
         let mut rng = Entropy::new(seed);
         let s = txlog::Settings {
             raft: raft_config(id),
@@ -173,10 +214,13 @@ impl Process {
                 node: Some(node),
                 wire: Wire {
                     truth: truth.clone(),
+                    rest: rest.cloned(),
                     ..Wire::default()
                 },
                 rep: Replica::with_files(cell.txn, G, &layout),
                 outcomes: BTreeMap::new(),
+                rest: rest.cloned(),
+                telling: BTreeMap::new(),
                 random: rng.fork(),
                 now: SimTime::ZERO,
             })),

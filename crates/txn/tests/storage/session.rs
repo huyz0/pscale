@@ -6,7 +6,7 @@ use std::ops::Bound;
 use pscale_bucket::{At, MergeScan, is_gone};
 use pscale_fold::Replaced;
 use pscale_sst::KeyRange;
-use pscale_txn::View as Snapshot;
+use pscale_txn::{Branch, View as Snapshot, WaitPolicy};
 
 use super::node::*;
 use super::*;
@@ -26,6 +26,8 @@ pub struct Txn {
     /// The last write of each key; none deletes.
     pub writes: BTreeMap<u8, Option<u64>>,
     pub at: Option<Timestamp>,
+    /// Its name, if it prepared for a commit with other groups: `at` is theirs to say.
+    pub branch: Option<Branch>,
     /// How it ended; none if it never came to its commit.
     pub end: Option<Outcome>,
 }
@@ -214,9 +216,14 @@ impl Client {
             inserts: BTreeSet::new(),
             writes: BTreeMap::new(),
             at: None,
+            branch: None,
             end: None,
         };
         if self.statements(&mut t, read_only).await.is_ok() {
+            let spread = self.p.state().rest.is_some();
+            if spread && !t.writes.is_empty() && self.rng.chance(0.5) {
+                return self.commit_with_others(t, history).await;
+            }
             let c = self.p.state().commit(id);
             match c {
                 Ok(Commit::Done(_)) => t.end = Some(Outcome::Committed),
@@ -239,6 +246,22 @@ impl Client {
             let _ = e.rollback(id);
         }
         history.lock().unwrap().push(t);
+    }
+
+    async fn commit_with_others(mut self, mut t: Txn, history: History) {
+        t.branch = self.p.state().prepare(self.id, self.rng.chance(0.5));
+        let Some(b) = t.branch else {
+            history.lock().unwrap().push(t);
+            return;
+        };
+        t.end = Some(Outcome::Unknown);
+        let i = {
+            let mut h = history.lock().unwrap();
+            h.push(t);
+            h.len() - 1
+        };
+        let end = super::prepared::decided(&self.p, self.id, b, &mut self.rng).await;
+        history.lock().unwrap()[i].end = Some(end);
     }
 
     /// Writes one row and commits it; none if the node does not serve or refused.
@@ -296,6 +319,16 @@ impl Client {
                 e.view(self.id)?
             };
             let new = self.tag << 8 | n;
+            if self.p.state().rest.is_some() && !read_only && self.rng.chance(0.2) {
+                let mode = [LockMode::KeyShare, LockMode::Share][self.rng.below(2) as usize];
+                let key = key(k);
+                let lock = |e: &mut Engine, id| {
+                    let step = e.lock_row(id, &key, mode, WaitPolicy::Block)?;
+                    Ok(step.map(Memory::Has))
+                };
+                self.ask(lock).await?;
+                continue;
+            }
             match self.rng.below(14) {
                 0..5 => {
                     let v = self.read(view, k).await?;

@@ -5,7 +5,6 @@ use std::ops::Bound;
 use pscale_clock::Timestamp;
 
 use super::Engine;
-use crate::txn::State;
 use crate::{LockMode, Step, TxnError, TxnId};
 
 impl Engine {
@@ -57,15 +56,13 @@ impl Engine {
         }
     }
 
-    /// A committing writer of `key` at or below `ts` that a reader must wait for.
+    /// A writer of `key` whose commit or prepare is in the log at or below `ts`: a reader must
+    /// wait for what becomes of it.
     pub(super) fn committing_below(&self, writers: &[TxnId], ts: Timestamp) -> Option<TxnId> {
-        writers
-            .iter()
-            .copied()
-            .find(|w| match self.txns.get(w).map(|t| &t.state) {
-                Some(State::Committing(r)) => r.commit_ts <= ts,
-                _ => false,
-            })
+        writers.iter().copied().find(|w| {
+            let logged = self.txns.get(w).and_then(|t| t.state.logged());
+            logged.is_some_and(|(at, _)| at <= ts)
+        })
     }
 
     /// A committing writer of a key in the range at or below `ts`, not `id`: found among the
@@ -78,18 +75,18 @@ impl Engine {
         ts: Timestamp,
     ) -> Option<TxnId> {
         self.committing.iter().copied().find(|w| {
-            let Some(State::Committing(r)) = self.txns.get(w).map(|t| &t.state) else {
+            let Some((commit_ts, writes)) = self.txns.get(w).and_then(|t| t.state.logged()) else {
                 return false;
             };
-            if *w == id || r.commit_ts > ts {
+            if *w == id || commit_ts > ts {
                 return false;
             }
-            let at = r.writes.partition_point(|(k, _)| match start {
+            let at = writes.partition_point(|(k, _)| match start {
                 Bound::Included(s) => **k < *s,
                 Bound::Excluded(s) => **k <= *s,
                 Bound::Unbounded => false,
             });
-            r.writes.get(at).is_some_and(|(k, _)| match end {
+            writes.get(at).is_some_and(|(k, _)| match end {
                 Bound::Included(e) => **k <= *e,
                 Bound::Excluded(e) => **k < *e,
                 Bound::Unbounded => true,

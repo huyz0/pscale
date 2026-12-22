@@ -5,6 +5,7 @@
 use std::task::{Context, Poll, Waker};
 
 use super::node::*;
+use super::prepared::{self, Rest};
 use super::session::*;
 use super::*;
 
@@ -65,6 +66,8 @@ pub struct Counts {
     pub compactions: u64,
     /// Install records that let the log go.
     pub purges: u64,
+    /// Outcomes of transactions over several groups.
+    pub outcomes: u64,
 }
 
 impl std::ops::AddAssign for Counts {
@@ -77,12 +80,15 @@ impl std::ops::AddAssign for Counts {
         self.folds += o.folds;
         self.compactions += o.compactions;
         self.purges += o.purges;
+        self.outcomes += o.outcomes;
     }
 }
 
 pub struct World {
     pub cell: Cell,
     pub truth: Truth,
+    /// The other groups, if transactions reach them.
+    pub rest: Option<Rest>,
     pub history: History,
     counts: Counts,
     pub serializable: bool,
@@ -100,12 +106,30 @@ pub struct World {
 
 impl World {
     pub fn new(seed: u64) -> Self {
+        Self::with(seed, None)
+    }
+
+    /// Some transactions prepare for a commit with other groups.
+    pub fn spread(seed: u64) -> Self {
+        let mut w = Self::with(seed, Some(Rest::default()));
+        w.serializable = false;
+        w
+    }
+
+    fn with(seed: u64, rest: Option<Rest>) -> Self {
         let mut rng = Entropy::new(seed);
         let cell = Cell::new(rng.next_u64());
         let truth = Truth::default();
         let machines = (1..=3)
             .map(|id| Machine {
-                p: Process::start(id, SimDisk::new(), &cell, &truth, rng.next_u64()),
+                p: Process::start(
+                    id,
+                    SimDisk::new(),
+                    &cell,
+                    &truth,
+                    rest.as_ref(),
+                    rng.next_u64(),
+                ),
                 disk: None,
                 until: 0,
                 missed_ticks: 0,
@@ -121,6 +145,7 @@ impl World {
         Self {
             cell,
             truth,
+            rest,
             history: History::default(),
             counts: Counts::default(),
             serializable: seed.is_multiple_of(2),
@@ -156,7 +181,11 @@ impl World {
             if *db != 0 {
                 continue;
             }
-            match Record::decode(data).unwrap() {
+            let Some(record) = Record::decode(data) else {
+                c.outcomes += 1;
+                continue;
+            };
+            match record {
                 Record::Freeze { .. } => c.folds += 1,
                 Record::Compact { .. } => c.compactions += 1,
                 Record::Installed(i) => {
@@ -244,7 +273,7 @@ impl World {
             m.missed_ticks = 0;
             let id = i as NodeId + 1;
             let seed = self.rng.next_u64();
-            m.p = Process::start(id, disk, &self.cell, &self.truth, seed);
+            m.p = Process::start(id, disk, &self.cell, &self.truth, self.rest.as_ref(), seed);
         }
         // A process that was stopped first learns how long.
         for _ in 0..std::mem::take(&mut m.missed_ticks) + u64::from(tick) {
@@ -258,6 +287,9 @@ impl World {
             self.call(i, Call::Synced);
         }
         self.serve(i);
+        if let Some(rest) = &self.rest {
+            prepared::step(&mut self.machines[i].p.state(), rest, &mut self.rng);
+        }
         let m = &mut self.machines[i];
         m.clients.retain_mut(|c| poll(c).is_none());
         self.fold(i);
@@ -359,6 +391,7 @@ impl World {
     pub fn calm(&mut self) {
         self.chaos = false;
         self.cell.calm();
+        self.rest.iter().for_each(prepared::calm);
         self.cut.clear();
         for m in &mut self.machines {
             m.until = m.until.min(self.step);
