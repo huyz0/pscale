@@ -12,6 +12,7 @@ mod dml;
 mod error;
 mod guc;
 mod options;
+mod pace;
 mod params;
 mod portal;
 mod rows;
@@ -20,6 +21,7 @@ mod service;
 mod session;
 mod source;
 mod stop;
+mod written;
 
 pub use portal::{Portal, Statement};
 pub use service::{Gateway, Settings};

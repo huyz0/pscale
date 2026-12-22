@@ -1950,7 +1950,7 @@ a statement run, and how is the catalog stored and kept consistent with concurre
   meanwhile share the next one (adaptive group commit, architecture §5.3), so there is no log
   thread to hand off to.
 - **Where statements run:** on the I/O runtime's worker threads, whose stacks are `STACK_BYTES`. A
-  scan past its first chunk, a flush and a wait inside the executor tell the runtime to move its
+  scan past its first chunk, a query that took long last time (OQ-71), a flush and a wait inside the executor tell the runtime to move its
   other tasks to another thread (`block_in_place`). A small flush of the only session that
   began a transaction in the last second does not: the move cost about 65 µs of CPU, more than a
   sync on this machine's disk (`nobarrier`), and nobody else has work (provisional). The separate executor pool of architecture §4
@@ -2948,6 +2948,17 @@ what has to change?
   The slot says where the newest is, so a statement's view of its own transaction is still a length.
   Keys written in rising order need no index for a range scan; others get one at the transaction's
   first scan, under the engine's lock.
+- **Rows go to the engine in lists.** What the rows of a batch ask of the store (lock, insert, put, delete,
+  note a move) is written down as if nobody else touched them and run in one hold of its lock, at most 256
+  operations each. It stops at the first that must wait or has another answer; that one is asked for alone and
+  the list goes on behind it, so effects and errors come row by row, as Postgres's do.
+- **A record moves into memory** where it commits: its keys and values are not copied again, and a
+  key with one version keeps it beside the key (`SmallVec`).
+- **A prepared write takes its table lock and its view in one step,** since it knows the table before it reads the
+  catalog; the catalog is then read once, not before and after the lock. Not with one snapshot for the
+  transaction, which Postgres takes before the lock.
+- **A query hands the thread over by how long it took last time,** not by its shape alone: one that may take long
+  does it unless all of its last run took under 200 µs. The plan keeps that bit.
 - **SSI finds writers in a scanned range by asking each transaction it tracks,** not from an index over all pending
   keys that every other transaction would pay for.
 
@@ -2957,6 +2968,10 @@ what has to change?
   allocations `[code]`.
 - `benches/engine.rs`, before and after: a one-row write 1.34 → 0.93 µs, an update and an insert 3.20 → 1.83 µs, at
   SERIALIZABLE 2.43 → 1.6 to 1.8 µs; 5 and 10 allocations `[code]`.
+- Against Postgres's CPU per transaction, `scripts/server-vs-pg.sh`'s workloads, medians of three alternating rounds: one client, 10,000 rows copied, updated and deleted 0.38, 100 rows inserted 0.67, updated 0.70,
+  deleted 1.18; one row inserted 1.06, updated 1.04, deleted 1.15; pgbench's 0.99. Eight clients: one row 1.06 to
+  1.18, pgbench's 1.10, 100 rows inserted 0.79, updated 1.03, deleted 1.59 `[code]`. What is left: a deleted
+  row is looked for three times in the memtable, and sessions queue at the store's one lock.
 - Never handing the runtime's other tasks away before a small flush (`block_in_place`) saved only 5%
   with 8 and 32 clients, so OQ-57's rule stays `[code]`.
 

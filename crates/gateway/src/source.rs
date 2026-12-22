@@ -17,7 +17,7 @@ use pscale_store::{Chunk, StoreError, Txn, blocking};
 use pscale_txn::View;
 use tokio::runtime::Handle;
 
-use crate::run::Written;
+use crate::written::Written;
 
 /// Runs a store operation from the executor, which does not wait: almost always the operation
 /// need not either, and otherwise the thread does, while the runtime moves its other tasks away.

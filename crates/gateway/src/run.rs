@@ -1,20 +1,17 @@
 //! Planning a statement on the catalog its view sees, and running it.
 
-use std::ops::Deref;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use pscale_catalog::Snapshot;
 use pscale_exec::batch::Batch;
 use pscale_exec::memory::{MemoryBudget, Reservation};
-use pscale_exec::ops::Ready;
-use pscale_exec::ops::{Run, Settings};
-use pscale_exec::plan::{PhysicalPlan, Query};
+use pscale_exec::ops::{Ready, Run, Settings};
 use pscale_exec::scalar::Style;
 use pscale_exec::scalar::session::Session as Calls;
 use pscale_exec::types::Datum;
 use pscale_sql::cache::{Cached, PlanCache};
 use pscale_sql::plan::Program;
-use pscale_sql::plan::program::{WRITTEN_ROWS, Write, WriteKind};
+use pscale_sql::plan::program::{Write, WriteKind};
 use pscale_sql::{Catalog, SqlError};
 use pscale_store::{Pin, Txn, blocking};
 use pscale_txn::{LockMode, View};
@@ -22,12 +19,14 @@ use pscale_wire::{Format, Output};
 
 use crate::dml;
 use crate::error::{Result, fail};
+use crate::pace::Pace;
 use crate::portal::Plan;
 use crate::rows::{Sender, fields};
 use crate::service::Shared;
 use crate::session::Session;
 use crate::source::Reader;
 use crate::stop::Stop;
+use crate::written::Written;
 
 /// The statement a plan is asked for.
 #[derive(Clone, Copy)]
@@ -69,35 +68,6 @@ pub(crate) struct Statement {
     pub(crate) budget: MemoryBudget,
 }
 
-/// The rows a write keeps for its `RETURNING`, encoded and charged to the statement.
-pub(crate) struct Written {
-    rows: Vec<Vec<u8>>,
-    held: Reservation,
-}
-
-impl Written {
-    pub(crate) fn new(st: &Statement) -> Self {
-        Written {
-            rows: Vec::new(),
-            held: st.budget.reservation(),
-        }
-    }
-
-    pub(crate) fn push(&mut self, row: Vec<u8>) -> Result<()> {
-        self.held.grow(size_of::<Vec<u8>>() + row.capacity())?;
-        self.rows.push(row);
-        Ok(())
-    }
-}
-
-impl Deref for Written {
-    type Target = [Vec<u8>];
-
-    fn deref(&self) -> &Self::Target {
-        &self.rows
-    }
-}
-
 impl Statement {
     /// `query`, ready to be read from; `rows` are those a changed or written row's query reads.
     pub(crate) fn run(&self, query: &Arc<Ready>, rows: Written) -> Result<Run> {
@@ -129,16 +99,6 @@ pub(crate) fn planning<T>(text: &str, f: impl FnOnce() -> T) -> T {
     }
 }
 
-/// The next batch of `run`; false at its end. One that may take `long` moves the other sessions'
-/// tasks off the thread first.
-pub(crate) fn step(run: &mut Run, batch: &mut Batch, long: bool) -> Result<bool> {
-    Ok(if long {
-        blocking(|| run.next(batch))?
-    } else {
-        run.next(batch)?
-    })
-}
-
 /// What a statement answers when its rows are sent.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Tag {
@@ -152,9 +112,7 @@ pub(crate) enum Tag {
 
 /// A statement's rows on their way to the client.
 pub(crate) struct Rows {
-    run: Option<Run>,
-    /// Whether a batch may take long, so other sessions' tasks must be moved off the thread.
-    long: bool,
+    run: Option<(Run, Pace)>,
     fetches: bool,
     batch: Batch,
     at: usize,
@@ -182,31 +140,11 @@ pub(crate) struct Last {
     kept: Arc<Kept>,
 }
 
-/// Whether running `q` may take long.
-pub(crate) fn is_long(q: &Query) -> bool {
-    !q.init.is_empty() || takes_long(&q.root)
-}
-
-/// Whether `p` reads a whole table or keeps rows.
-fn takes_long(p: &PhysicalPlan) -> bool {
-    match p {
-        PhysicalPlan::SeqScan { table, .. } if table.id == WRITTEN_ROWS => false,
-        PhysicalPlan::Values { .. }
-        | PhysicalPlan::PkGet { .. }
-        | PhysicalPlan::IndexScan { .. } => false,
-        PhysicalPlan::Filter { input, .. }
-        | PhysicalPlan::Project { input, .. }
-        | PhysicalPlan::Limit { input, .. } => takes_long(input),
-        _ => true,
-    }
-}
-
 impl Rows {
     /// Rows in memory, which `tag` follows.
     pub(crate) fn kept(batch: Batch, tag: Tag) -> Self {
         Rows {
             run: None,
-            long: false,
             fetches: batch.rows() > 0,
             batch,
             at: 0,
@@ -244,11 +182,11 @@ impl Rows {
         out: &mut Output<'_>,
     ) -> Result<bool> {
         while self.at == self.batch.rows() {
-            let Some(run) = &mut self.run else {
+            let Some((run, pace)) = &mut self.run else {
                 return Ok(false);
             };
             self.at = 0;
-            if !step(run, &mut self.batch, self.long)? {
+            if !pace.step(run, &mut self.batch)? {
                 self.run = None;
                 self.kept = None;
                 self.batch = Batch::empty();
@@ -324,6 +262,10 @@ impl Session {
         self.keep_last()?;
         let txn = self.txn()?;
         let view = txn.next_view()?;
+        self.seen(txn, view).await
+    }
+
+    async fn seen(&mut self, txn: Arc<Txn>, view: View) -> Result<Seen> {
         let one = self.block.one_snapshot();
         let catalog = self
             .block
@@ -331,6 +273,34 @@ impl Session {
             .at(&self.db.data, &txn, view, one)
             .await?;
         Ok(Seen { txn, view, catalog })
+    }
+
+    /// [`see`](Self::see) for a prepared write, with its table locked first: what it locks is known
+    /// before the catalog is read, and need not be read twice. `None` for anything else, and where
+    /// Postgres looks first: with one snapshot for the transaction, or if it may not write.
+    async fn lock_and_see(&mut self, text: Text<'_>) -> Result<Option<(Seen, u64)>> {
+        let Text::Prepared(p, _) = text else {
+            return Ok(None);
+        };
+        let written = |p: &Plan| match p.prepared.program() {
+            Ok((Program::Write(w), _)) => Some(w.table.id),
+            _ => None,
+        };
+        let id = written(&p.lock().unwrap_or_else(PoisonError::into_inner));
+        let Some(id) = id else {
+            return Ok(None);
+        };
+        if self.block.one_snapshot() || self.block.modes().read_only {
+            return Ok(None);
+        }
+        self.keep_last()?;
+        let txn = self.txn()?;
+        let lock = self
+            .db
+            .data
+            .lock_then_view(&txn, id as u32, LockMode::Share);
+        let view = self.stop.unless(lock).await?;
+        Ok(Some((self.seen(txn, view).await?, id)))
     }
 
     fn plan(&mut self, text: Text<'_>, catalog: &Snapshot) -> Result<Planned> {
@@ -414,9 +384,11 @@ impl Session {
 
     /// Plans `text` and begins to run it: a write runs to its end.
     pub(crate) async fn start(&mut self, text: Text<'_>) -> Result<Rows> {
-        let mut seen = self.see().await?;
+        let (mut seen, mut locked) = match self.lock_and_see(text).await? {
+            Some((seen, id)) => (seen, Some(id)),
+            None => (self.see().await?, None),
+        };
         let mut planned = self.plan(text, &seen.catalog)?;
-        let mut locked = None;
         // Only the table lock keeps an index from being added that this write would not know of:
         // the catalog that counts is the one seen after it is held.
         while let Program::Write(w) = &planned.program
@@ -441,7 +413,7 @@ impl Session {
         let (query, tag, rows) = match &planned.program {
             Program::Read(q) => (Some(Arc::clone(q)), Tag::Sent, None),
             Program::Write(w) => {
-                let (count, written) = write(&st, w, &seen.catalog).await?;
+                let (count, written) = write(&st, w, &seen.catalog, &mut self.list).await?;
                 let count = w.returning.is_none().then_some(count);
                 let tag = Tag::Wrote(names(&w.kind).1, count);
                 (w.returning.clone(), tag, written)
@@ -462,8 +434,7 @@ impl Session {
         });
         Ok(Rows {
             fetches: run.is_some(),
-            run,
-            long: query.is_some_and(|q| is_long(&q)),
+            run: run.zip(query.map(|q| Pace::new(&q, &self.node))),
             batch: Batch::empty(),
             at: 0,
             tag,
@@ -488,10 +459,15 @@ impl Session {
     }
 }
 
-async fn write(st: &Statement, w: &Write, catalog: &Snapshot) -> Result<(u64, Option<Written>)> {
+async fn write(
+    st: &Statement,
+    w: &Write,
+    catalog: &Snapshot,
+    list: &mut dml::List,
+) -> Result<(u64, Option<Written>)> {
     let table = u32::try_from(w.table.id)
         .ok()
         .and_then(|id| catalog.by_id(id));
     let table = table.ok_or_else(|| SqlError::internal("a write to a table not in the catalog"))?;
-    dml::write(st, w, table).await
+    dml::write(st, w, table, list).await
 }

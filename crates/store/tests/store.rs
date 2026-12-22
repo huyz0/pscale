@@ -97,6 +97,40 @@ fn a_waiter_goes_on_when_the_holder_ends() {
 }
 
 #[test]
+fn a_view_taken_with_a_lock_has_what_the_lock_waited_for() {
+    run(async {
+        let s = open(&Disk::default());
+        for (level, sees) in [(ReadCommitted, b"2"), (RepeatableRead, b"1")] {
+            put(&s, &[("a", "1")]).await;
+            let (w, r) = (begin(&s, ReadCommitted), begin(&s, level));
+            r.view().unwrap();
+            w.lock_object(b"object x", Update).await.unwrap();
+            w.lock_object(&key("a"), Update).await.unwrap();
+            w.write(&key("a"), Some(b"2")).unwrap();
+            let (view, ended) = tokio::join!(r.lock_then_view(b"object x", Share), async {
+                tokio::task::yield_now().await;
+                w.commit().await
+            });
+            assert_eq!(ended, Ok(Ended::Committed));
+            let a = key("a");
+            let seen = r.read(view.unwrap(), &a, |v| v.map(<[u8]>::to_vec));
+            assert_eq!(seen.await.unwrap().unwrap(), sees, "{level:?}");
+            let mut late = Box::pin(lock_alone(&s));
+            let blocked = tokio::time::timeout(Duration::from_millis(5), &mut late).await;
+            assert!(blocked.is_err(), "the lock is held");
+            r.rollback();
+            late.await;
+        }
+    });
+}
+
+/// Locks the object of the test above alone, and ends.
+async fn lock_alone(s: &Store) {
+    let t = begin(s, ReadCommitted);
+    t.lock_object(b"object x", Update).await.unwrap();
+}
+
+#[test]
 fn a_deadlock_fails_the_waiter_that_looks_first() {
     run(async {
         let s = open(&Disk::default());

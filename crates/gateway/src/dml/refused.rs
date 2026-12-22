@@ -1,0 +1,103 @@
+//! The errors of a row that breaks a constraint.
+
+use pscale_catalog::{Violation, key_text};
+use pscale_exec::scalar::array;
+use pscale_exec::scalar::ops::output;
+use pscale_exec::types::Datum;
+use pscale_exec::types::array::ArrayRef;
+use pscale_sql::{SqlError, SqlState};
+
+use super::Target;
+use crate::error::{Failure, Result};
+
+impl Target<'_> {
+    fn violation(
+        &self,
+        error: SqlError,
+        column: Option<&str>,
+        constraint: Option<&str>,
+    ) -> Failure {
+        Violation {
+            error,
+            schema: self.table.def.schema.clone(),
+            table: self.table.def.name.clone(),
+            column: column.map(Into::into),
+            constraint: constraint.map(Into::into),
+        }
+        .into()
+    }
+
+    /// `row` would have the primary key or the unique index's entry `key`, which another has.
+    pub(super) fn key_taken(&self, key: &[u8], row: &[Datum]) -> Failure {
+        let id = super::index_of(key);
+        match self.table.indexes.iter().find(|i| i.id == id) {
+            Some(i) => self.taken(&i.name, &i.columns, row),
+            None => {
+                let name = self.table.primary_key_name.as_deref().unwrap_or_default();
+                self.taken(name, &self.table.rows.primary_key, row)
+            }
+        }
+    }
+
+    /// `_bt_check_unique`.
+    fn taken(&self, name: &str, columns: &[usize], row: &[Datum]) -> Failure {
+        let key = key_text(&self.table.rows, columns, row, &self.st.style);
+        let e = SqlError::new(
+            SqlState::UNIQUE_VIOLATION,
+            format!("duplicate key value violates unique constraint \"{name}\""),
+        )
+        .with_detail(format!("{key} already exists."));
+        self.violation(e, None, Some(name))
+    }
+
+    /// `ExecConstraints`.
+    pub(super) fn check_nulls(&self, row: &[Datum]) -> Result<()> {
+        let columns = &self.table.def.columns;
+        let bad = columns
+            .iter()
+            .zip(row)
+            .find(|(c, v)| c.not_null && v.is_null());
+        let Some((c, _)) = bad else {
+            return Ok(());
+        };
+        let e = SqlError::new(
+            SqlState::NOT_NULL_VIOLATION,
+            format!(
+                "null value in column \"{}\" of relation \"{}\" violates not-null constraint",
+                c.name, self.table.def.name
+            ),
+        )
+        .with_detail(format!("Failing row contains {}.", self.shown(row)));
+        Err(self.violation(e, Some(&c.name), None))
+    }
+
+    /// `ExecBuildSlotValueDescription`: each value cut to 64 bytes.
+    fn shown(&self, row: &[Datum]) -> String {
+        let mut out = String::from("(");
+        for (c, v) in self.table.def.columns.iter().zip(row) {
+            if c.is_hidden() {
+                continue;
+            }
+            if out.len() > 1 {
+                out.push_str(", ");
+            }
+            let mut one = String::new();
+            match v {
+                Datum::Null => one.push_str("null"),
+                Datum::Array(b) => {
+                    ArrayRef::new(b)
+                        .iter()
+                        .for_each(|a| array::output(a, &self.st.style, 64, &mut one));
+                }
+                v => output(v, &self.st.style, &mut one),
+            }
+            if one.len() > 64 {
+                one.truncate(one.floor_char_boundary(64));
+                one.push_str("...");
+            }
+            out.push_str(&one);
+        }
+        out.push(')');
+        out
+    }
+}

@@ -26,6 +26,7 @@ mod group;
 mod keys;
 mod merge;
 mod pin;
+mod rows;
 #[cfg(test)]
 mod tests;
 mod txn;

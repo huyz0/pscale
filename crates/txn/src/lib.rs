@@ -23,7 +23,7 @@ use pscale_clock::Timestamp;
 
 pub use engine::{
     Base, Chain, Commit, Current, Engine, Insert, Known, LatestReader, Layout, Memory, RowLock,
-    Settings, Standing, TxnParts, View,
+    RowOp, RowOps, RowsStop, Settings, Standing, TxnParts, View,
 };
 pub use error::TxnError;
 pub use lock::{LockMode, WaitPolicy};

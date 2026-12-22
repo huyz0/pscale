@@ -293,6 +293,19 @@ impl Txn {
             .await
     }
 
+    /// Locks an object like [`Txn::lock_object`], then starts a statement, and answers what it sees:
+    /// all that the lock was waited for is in it, unless the transaction has one snapshot.
+    pub async fn lock_then_view(&self, key: &[u8], mode: LockMode) -> Result<View, StoreError> {
+        self.wait(Waits::Lock, |e, id| {
+            if let Step::Wait(n) = e.lock_object(id, key, mode)? {
+                return Ok(Step::Wait(n));
+            }
+            e.statement(id)?;
+            e.view(id).map(Step::Done)
+        })
+        .await
+    }
+
     /// Locks the row `view` saw under `key`, where it is now ([`Engine::lock_current`]).
     pub async fn lock_current(
         &self,
@@ -316,11 +329,7 @@ impl Txn {
                 Memory::Has(i) => return Ok(i),
                 Memory::Below(base) => base,
             };
-            let found = self.below(&base, key).await?;
-            known = base.files.map(|files| Known {
-                files,
-                live: found.is_some_and(|f| f.value.is_some()),
-            });
+            known = self.known(base, key).await?;
         }
     }
 
@@ -471,7 +480,7 @@ impl Drop for Leave<'_> {
 }
 
 /// Checked before the engine is touched: a panic there would stop the store for everyone.
-fn check_key(key: &[u8]) {
+pub(crate) fn check_key(key: &[u8]) {
     assert!(key.len() >= 8, "a key begins with its database's 8-byte id");
 }
 

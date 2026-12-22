@@ -6,6 +6,7 @@
 
 use std::cell::{OnceCell, RefCell};
 use std::ops::Deref;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use super::{BoxedOp, Context, Node, TableSource, build, build_node, check};
@@ -126,6 +127,7 @@ fn heap_bytes(d: &Datum) -> usize {
 pub struct Ready {
     query: Query,
     checked: OnceLock<Result<Node>>,
+    quick: AtomicBool,
 }
 
 impl Ready {
@@ -134,6 +136,19 @@ impl Ready {
         Ready {
             query,
             checked: OnceLock::new(),
+            quick: AtomicBool::new(false),
+        }
+    }
+
+    /// What [`Ready::set_quick`] was last told; false before that.
+    pub fn is_quick(&self) -> bool {
+        self.quick.load(Ordering::Relaxed)
+    }
+
+    /// Keeps for the next runs whether this one was quick, as whoever runs the query sees it.
+    pub fn set_quick(&self, quick: bool) {
+        if self.is_quick() != quick {
+            self.quick.store(quick, Ordering::Relaxed);
         }
     }
 

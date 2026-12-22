@@ -20,6 +20,7 @@ use pscale_wire::{
 
 use crate::block::Block;
 use crate::command;
+use crate::dml;
 use crate::error::{Failure, Result, fail};
 use crate::guc::Gucs;
 use crate::options::split_options;
@@ -45,6 +46,8 @@ pub struct Session {
     cancel: CancelFlag,
     deadline: Option<Deadline>,
     sender: Sender,
+    /// Room for what its writes ask of the store.
+    pub(crate) list: dml::List,
     /// `DISCARD ALL` or `DEALLOCATE ALL` ran.
     pub(crate) dropped: bool,
     /// What prepared statements, savepoints and settings of the client's own making may take.
@@ -96,6 +99,7 @@ impl Session {
             cancel,
             deadline: None,
             sender: Sender::default(),
+            list: dml::List::default(),
             dropped: false,
             memory,
         })

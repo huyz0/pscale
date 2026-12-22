@@ -5,7 +5,7 @@ use pscale_clock::Timestamp;
 
 use super::{Commit, Engine, Now};
 use crate::keys::KeyId;
-use crate::txn::{Move, State, Txn};
+use crate::txn::{State, Txn};
 use crate::{CommitLog, CommitRecord, Isolation, TxnError, TxnId, Write};
 
 impl Engine {
@@ -84,29 +84,39 @@ impl Engine {
         };
         let ts = record.commit_ts;
         let waits = self.note_commit(record.writes.first().map(|(k, _)| &**k), ts);
-        self.land(&record.writes, txn.moves, ts)
+        self.record_moves(txn.moves, ts);
+        let held = (txn.touched, txn.charged);
+        self.land(id, held, record.writes, ts, waits.then_some(true))
             .expect("one leader issues increasing commit timestamps");
-        if waits {
-            self.hold_back(id, txn.touched, txn.charged, record.writes, ts, true);
-        } else {
-            self.let_go(id, &txn.touched, &record.writes, ts);
-        }
         self.ssi.cleanup();
         !waits
     }
 
-    /// A transaction committed at `ts`: applies its writes.
+    /// `id`, taken out of the open ones, committed `writes` at `ts`, its moves recorded: applies
+    /// them, and releases the keys it `touched` and was `charged` for. If its commit must wait
+    /// for the clocks it holds on to them: `waits` says then whether its client is to be told.
     #[inline]
     pub(super) fn land(
         &mut self,
-        writes: &[Write],
-        moves: Vec<Move>,
+        id: TxnId,
+        (touched, charged): (Vec<KeyId>, usize),
+        writes: Vec<Write>,
         ts: Timestamp,
+        waits: Option<bool>,
     ) -> Result<(), ApplyError> {
-        for (key, value) in writes {
-            self.apply(key, ts, value.as_deref())?;
+        if let Some(answer) = waits {
+            for (key, value) in &writes {
+                self.apply(key.clone(), ts, value.clone())?;
+            }
+            self.hold_back(id, touched, charged, writes, ts, answer);
+            return Ok(());
         }
-        self.record_moves(moves, ts);
+        // First, since it looks at the writes, which then move into memory; whom it wakes looks
+        // after both.
+        self.let_go(id, &touched, &writes, ts);
+        for (key, value) in writes {
+            self.apply(key, ts, value)?;
+        }
         Ok(())
     }
 

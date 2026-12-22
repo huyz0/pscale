@@ -1645,6 +1645,7 @@ dependencies = [
  "pscale-crypto",
  "pscale-sim",
  "pscale-sst",
+ "smallvec",
  "stats_alloc",
 ]
 
