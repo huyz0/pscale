@@ -113,7 +113,61 @@ pub(super) fn eq_at(a: &Column, i: usize, b: &Column, j: usize) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{bytes, finish, mix};
+    use super::{bytes, finish, float, mix, num};
+    use crate::types::Numeric;
+
+    /// Slots of a 2^17 table that `keys` fill.
+    fn used(keys: impl Iterator<Item = u64>) -> usize {
+        let mut seen = vec![false; 1 << 17];
+        for h in keys {
+            seen[(finish(h) & ((1 << 17) - 1)) as usize] = true;
+        }
+        seen.iter().filter(|&&x| x).count()
+    }
+
+    /// Floats, numerics past 64 bits and two-column keys spread as well
+    /// as one integer does (53% of the slots for 100,000 keys).
+    #[test]
+    fn every_key_kind_spreads_over_the_table() {
+        let n = 100_000u64;
+        let floats = used((0..n).map(|i| mix(0, float(i as f64 * 0.5))));
+        assert!(floats > 60_000, "floats: {floats}");
+        let wide = |i: u64| Numeric {
+            mantissa: i128::from(i) << 70,
+            scale: 0,
+        };
+        let numerics = used((0..n).map(|i| mix(0, num(wide(i)))));
+        assert!(numerics > 60_000, "numerics: {numerics}");
+        let pairs = used((0..n).map(|i| mix(mix(0, i / 317), i % 317)));
+        assert!(pairs > 60_000, "pairs: {pairs}");
+    }
+
+    /// The finalizer avalanches strictly: flipping any one input bit
+    /// flips each output bit about half the time.
+    #[test]
+    fn one_flipped_bit_flips_each_output_bit_half_the_time() {
+        let mut x = 0x0123_4567_89AB_CDEFu64;
+        let mut flips = vec![[0u32; 64]; 64];
+        let inputs = 2_000;
+        for _ in 0..inputs {
+            x = x.wrapping_mul(0x5851_F42D_4C95_7F2D).wrapping_add(1);
+            for (b, row) in flips.iter_mut().enumerate() {
+                let d = finish(x) ^ finish(x ^ (1 << b));
+                for (o, f) in row.iter_mut().enumerate() {
+                    *f += ((d >> o) & 1) as u32;
+                }
+            }
+        }
+        for (b, row) in flips.iter().enumerate() {
+            for (o, f) in row.iter().enumerate() {
+                let p = f64::from(*f) / f64::from(inputs);
+                assert!(
+                    (0.4..0.6).contains(&p),
+                    "input bit {b}, output bit {o}: {p:.3}"
+                );
+            }
+        }
+    }
 
     /// Keys that differ only in high bytes (`s00000` to `s99999`, the
     /// suite's text column) fill the low bits the table indexes by: without

@@ -1,0 +1,87 @@
+//! Operators hand out batches of at most `BATCH_ROWS` rows, every row
+//! once, in order, however many rows they hold.
+
+use super::ops::{show, table};
+use crate::batch::{BATCH_ROWS, Batch};
+use crate::expr::{AggExpr, AggFunc, Expr};
+use crate::memory::MemoryBudget;
+use crate::ops::{Context, build};
+use crate::plan::PhysicalPlan;
+use crate::scalar::eval::Env;
+use crate::testgen::source::MemSource;
+use crate::types::{Datum, Field, SqlType};
+
+/// Every batch's rows, checking each batch's size.
+fn drain(plan: &PhysicalPlan, src: &MemSource) -> Vec<Vec<Datum>> {
+    let cx = Context {
+        env: Env::default(),
+        source: src,
+        interrupt: None,
+    };
+    let mut op = build(plan, &MemoryBudget::new(1 << 30)).unwrap();
+    let mut out = Batch::empty();
+    let mut rows = Vec::new();
+    while op.next(&cx, &mut out).unwrap() {
+        assert!(out.len <= BATCH_ROWS, "a batch of {} rows", out.len);
+        out.live().for_each(|i| rows.push(out.row(i)));
+    }
+    rows
+}
+
+#[test]
+fn values_and_groups_come_out_in_batches_of_at_most_batch_rows() {
+    let n = 2 * BATCH_ROWS as i64 + 5;
+    let values = PhysicalPlan::Values {
+        schema: vec![Field::new("x", SqlType::INT8, false)],
+        rows: (0..n).map(|i| vec![Expr::lit(Datum::Int8(i))]).collect(),
+    };
+    let src = MemSource::new();
+    let want: Vec<Vec<Datum>> = (0..n).map(|i| vec![Datum::Int8(i)]).collect();
+    assert_eq!(show(&drain(&values, &src)), show(&want));
+    let t = table(vec![Field::new("x", SqlType::INT8, false)]);
+    let mut src = MemSource::new();
+    src.insert(&t, &want).unwrap();
+    let groups = PhysicalPlan::HashAggregate {
+        input: Box::new(PhysicalPlan::SeqScan {
+            table: t,
+            projection: vec![0],
+            filter: None,
+        }),
+        group_by: vec![(Expr::col(0), "x".into())],
+        aggs: vec![(AggExpr::new(AggFunc::CountStar, None), "n".into())],
+    };
+    let mut got = drain(&groups, &src);
+    got.sort_by_key(|r| match r[0] {
+        Datum::Int8(x) => x,
+        _ => unreachable!(),
+    });
+    let want: Vec<Vec<Datum>> = (0..n)
+        .map(|i| vec![Datum::Int8(i), Datum::Int8(1)])
+        .collect();
+    assert_eq!(show(&got), show(&want));
+}
+
+/// An operator reports the schema its plan node types.
+#[test]
+fn operators_report_their_plans_schema() {
+    let values = PhysicalPlan::Values {
+        schema: vec![
+            Field::new("x", SqlType::INT8, false),
+            Field::new("s", SqlType::TEXT, true),
+        ],
+        rows: vec![vec![Expr::lit(Datum::Int8(1)), Expr::null(SqlType::TEXT)]],
+    };
+    let limit = PhysicalPlan::Limit {
+        input: Box::new(values.clone()),
+        limit: Some(Expr::lit(Datum::Int8(1))),
+        offset: None,
+    };
+    let sort = PhysicalPlan::Sort {
+        input: Box::new(values.clone()),
+        keys: vec![],
+    };
+    for plan in [values, limit, sort] {
+        let op = build(&plan, &MemoryBudget::new(1 << 20)).unwrap();
+        assert_eq!(op.schema(), plan.schema().unwrap().as_slice(), "{plan:?}");
+    }
+}

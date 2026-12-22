@@ -363,10 +363,6 @@ fn const_count(e: Option<&Expr>) -> Option<Option<u64>> {
             value: Datum::Int8(n),
             ..
         }) if *n >= 0 => Some(Some(*n as u64)),
-        Some(Expr::Literal {
-            value: Datum::Int4(n),
-            ..
-        }) if *n >= 0 => Some(Some(*n as u64)),
         _ => None,
     }
 }
