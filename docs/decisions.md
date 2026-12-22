@@ -2652,6 +2652,17 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
   their place in containers in memory of their own; only containment goes into them on the stack.
 - **Printing `jsonb` counts against the query's budget** while it writes: `1e-16383` is eight bytes stored
   and 16,385 printed.
+- **Regular expressions are an engine of our own, `pscale-regex`.** Its parser and its choice among the
+  matches are ported from Postgres's `src/backend/regex`; its automata are not. Postgres's rules are in no Rust
+  crate: whether a branch prefers the longest or the shortest match is decided by its first quantifier, `|`
+  takes the longest and not the first, and it has back references and look-around. One program of
+  instructions serves every group, and its deterministic automata are built as texts are read and kept from
+  row to row, at most 256 KiB of them between searches and 1 MiB and one automaton's worth in one; Postgres builds
+  them anew for each row and each group.
+  Matching is linear in the text for a pattern without back references or groups; with them it is bounded by
+  the statement's timeout, as Postgres's is, through a check at every new state and every way that is tried; so is reading a pattern. Groups may be 500
+  deep, and as many may follow each other; Postgres stops where its stack ends. Case and the classes are
+  those of the `C` collation, the only one there is.
 - **The constants folded for one statement take at most 1 MiB together;** past it a call stays in the
   plan and runs with the query, under the query's budget. Values kept while a call's other arguments
   are computed count against that budget, and a string is counted before it is written.
@@ -2669,7 +2680,14 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
 - A system `tzdata` changes under a running node when its image is rebuilt, and two nodes of one cell
   could then disagree on an index key computed from a local time. A pinned release cannot.
 
+- The engine against 200,000 random patterns with groups, reluctant quantifiers, back references and look-around on
+  Postgres 17.12: the same matches and groups in all but two, which Postgres refuses as too complex and this
+  one matches; against 80,000 made of pieces at random, the same errors. Over 200,000 lines of 56 bytes it takes 5
+  to 49 times less time per line than Postgres `[code]`, provisional.
+
 **Not chosen**
+- *The `regex` crate, with a translation of the pattern:* its leftmost-first choice gives other matches than Postgres
+  for `(a|ab)(c|bcd)` or `a*?b|a+`, and it has no back references or look-around.
 - *A variant per type in the column enum for each variable-length type:* every kernel that moves
   rows (gather, append, filter, row encoding) would repeat the same code for the same bytes.
 - *Calling Postgres's C functions:* they take one row at a time through `fmgr`, allocate in memory

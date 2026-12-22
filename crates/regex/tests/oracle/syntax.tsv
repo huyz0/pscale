@@ -1,0 +1,2000 @@
+p	[[.hyphen.]-b]***?{256}[[:alpha:]]\\<	baé-A	invalid regular expression: quantifier operand invalid
+qn	***:*-\\>	b{ {b	invalid regular expression: invalid argument to regex function
+	(?x)	\n{ éA	0 -1
+	(?w)*)\n	 aabA-	invalid regular expression: quantifier operand invalid
+	 ***?\\m(?p)	A)ééab	invalid regular expression: quantifier operand invalid
+g	\\f[[=a=]])	\n]ab1\\	invalid regular expression: parentheses () not balanced
+	(?n)	\n{\n\né	0 -1
+w	\\(\\(	  aA{	
+q	# a\n[(?w)	a -ab\\	
+	\\(a[[:<:]]+[[:>:]]	a-Aéé	invalid regular expression: quantifier operand invalid
+o	\\x61***:(?i)\\e	b1)]\n	invalid regular expression: quantifier operand invalid
+q	[=\\>[[:word:]]	é--]A	
+e	(?=+[[:alpha:]]	{-é))	invalid regular expression: quantifier operand invalid
+g	#\\{1\\}{2,1}(?<!	)abéa\n	invalid regular expression: invalid repetition count(s)
+n	(?#\\é\\<	-]a\\é	0 -1
+qw	\\0(?#\\y{***:	)  1{	invalid regular expression: invalid argument to regex function
+in	(?n)(?#	 \\ ]a	0 -1
+ip	(??	]{éab\n	invalid regular expression: quantifier operand invalid
+eqi	b-a:][[.hyphen.]-b])(?b){2,1}	bb é\\	
+bq	***?(?q)	A{-\n\\	
+	][[:alpha:]]	 1]\\\n	
+	#[[:<:]]	1é1a{	
+wx	\\s	é\n]\\ab	1 1
+b	(?#\\q(?s)	abé-bab	
+qin	[[^\\x^{1,2}\\q	1 a]A	invalid regular expression: invalid argument to regex function
+qi	\\0	-]11 	
+	[:*é	){éA1	invalid regular expression: brackets [] not balanced
+bq	\\<	-b{a-	
+	(?ix)[a\\d][a-\\d]\\10	ab)aA\n	invalid regular expression: invalid character range
+bq	{,2}***#	1]a]1	
+o	***:\\y(ab	]1{é]	invalid regular expression: parentheses () not balanced
+q	***:[a\\d]a	ab]\\a]	
+i	{1,2}***	{)A\\\n	invalid regular expression: quantifier operand invalid
+ix	[alpha	é) a{	invalid regular expression: brackets [] not balanced
+	\\d[[.hyphen.]-b]]	\n]ab)\n	
+	***(?s)^	)\\11{	invalid regular expression: quantifier operand invalid
+e	hyphen[[:word:]]:]\\U00000061	){ 11	
+ew	***:(?i)[=***=nope	1-\\ab	invalid regular expression: brackets [] not balanced
+	\\{?	é-1a]	0 -1
+qpwx	ab	\\a)\\ab	invalid regular expression: invalid argument to regex function
+in	\\f?	]-{{\n	0 -1
+po	[[:<:]][[.hyphen.]-b]\\A[:\\>}	1{1\\]	invalid regular expression: brackets [] not balanced
+np	[.=]b-a[[=a=]]??	A\\)a\\	
+qw	\\W\\{=]}	- aA\n	invalid regular expression: invalid argument to regex function
+o	b*?\\01\\a	]é1\nA	
+	\\A+	\n{\\ab\\	invalid regular expression: quantifier operand invalid
+b	[[:word:]],	aAab] 	
+	\\d[a-\\d]\\{	éab1ab 	invalid regular expression: invalid character range
+e	\\({256}(?#hyphen$	{abA\\{	invalid regular expression: invalid repetition count(s)
+eo	\\f\\2#	\\\\ 1a	
+	(?j)[.(?ix)	1 \n1 	invalid regular expression: invalid embedded option
+b	[[.hyphen.]-b]	{ a  	2 2
+	\\10[\\w-a].	a\\a {	invalid regular expression: invalid character range
+i	[[.hyphen.]-b]\\U00000061alpha	1\n{b)	
+qw	[\\w-a]??(?w)\n\\{1\\}	abab)-A	invalid regular expression: invalid argument to regex function
+ei	b-a[a-\\d]+?\\>(?n)	\\1a\\1	invalid regular expression: invalid character range
+n	***:[[=a=]]{256}	b\n]aab	invalid regular expression: invalid repetition count(s)
+go	\\b??	abab-{)	0 -1;1 0;2 1;3 2;4 3;5 4;6 5;7 6
+eix	{256}[[:<:]](	 1aA\\	invalid regular expression: quantifier operand invalid
+	\\1(?q)	A abb)	invalid regular expression: invalid backreference number
+	[[:>:]]*?ab	-\\)-a	invalid regular expression: quantifier operand invalid
+	\\1\\}	abéa1\n	invalid regular expression: invalid backreference number
+g	# a\n[[:word:]]\\x61\\]\\{1\\}	b\\b\\a	
+	a# a\n	\\ -]b	
+x	(?j)*?{1,}	-Aba\\	invalid regular expression: invalid embedded option
+b	\\M(?e)	{{éé\\	
+bnx	\\01[^a	Abébb	invalid regular expression: brackets [] not balanced
+n	\\0ab\\v	\n1a-A	
+	(?x)	-b{éA	0 -1
+enp	(?ix)[:	é\\\na\n	invalid regular expression: quantifier operand invalid
+o	-\\s	ab]])\\	
+p	(?w)(?ix)alpha{,2}\\e	1ab\n]A	invalid regular expression: quantifier operand invalid
+eqx	a\\2\\é-\\y	-\na-b	invalid regular expression: invalid argument to regex function
+w	-ab	abb-)-	
+	\\Y(?=\\2	\néAA]	invalid regular expression: invalid backreference number
+w	\\}\\([:***?(\\]	a{ abé	invalid regular expression: brackets [] not balanced
+w	\\Z[(?ix),\\y	1)) \\	invalid regular expression: invalid escape \\ sequence
+e	(?p)é***=***=	{Aabab]	invalid regular expression: quantifier operand invalid
+iw	(?s)[:\\qalpha	a]{)]	invalid regular expression: invalid escape \\ sequence
+gepw	\n\\y	{A1 ]	
+be	\\U00000061[[:word:]][::](\\w	abA é 	invalid regular expression: parentheses () not balanced
+gio	)*[a\\d]	]]abb-	invalid regular expression: parentheses () not balanced
+g	\\é\\S^??[{2,1}	1éAab1	invalid regular expression: quantifier operand invalid
+g	=]\\m	\\bA-b	
+	[[=a=]](?#[[:alpha:]]	\\ab\n)ab	1 1
+gw	(?x)]=]\\\\	A\\\nabab	
+	{b-a\\Y\\u61[a\\d]\\é	 A{{]	invalid regular expression: invalid escape \\ sequence
+eo	alpha\\z.]\\0	babbA)	
+	[[.a.]]	]A\né\\	
+	[a\\d][[.a.]].]***	ab-A\\ 	invalid regular expression: quantifier operand invalid
+npw	\\r\\r\\cA	{Aéb{	
+b	\\x61\\{1\\}\\{(?=	Aé\\a1	invalid regular expression: quantifier operand invalid
+	{2,1}\\n	A\\-)ab	invalid regular expression: quantifier operand invalid
+bo	\\A\\u0061	]a]éb	
+ew	.]a	\\\\\\ {	
+n	,[[:<:]]?	b)]é-	invalid regular expression: quantifier operand invalid
+inw	hyphen{1# a\n	b]]a1	invalid regular expression: invalid repetition count(s)
+	\\é\\{1\\}\\2$	\\éa]a	invalid regular expression: invalid backreference number
+	}[.\\x{256}\\w	\n\n)1a	invalid regular expression: invalid escape \\ sequence
+	{256}\\Z\\u0061***:\\f	1-{aba	invalid regular expression: quantifier operand invalid
+	(?p))\\ea(?:	-1ab))	invalid regular expression: parentheses () not balanced
+ep	\\x61\\(\\r.(?w)	\nb]{-	invalid regular expression: quantifier operand invalid
+o	# a\n\\é\\\\	a1a  	
+	\\v	-ab\\abA	
+q	\\r\\w\\r	{b\né{	
+	)	ééa1A	invalid regular expression: parentheses () not balanced
+	{1\\}	bAbb-	invalid regular expression: quantifier operand invalid
+bo	\\cA# a\n\\)[[:word:]][[:<:]](?<!	)]aA-	invalid regular expression: parentheses () not balanced
+x	:]***:	 é-A\\	invalid regular expression: quantifier operand invalid
+p	\n\\q	é-)]\n	invalid regular expression: invalid escape \\ sequence
+	(?j)(?b)***{2,1}b||\\B	]{\\) 	invalid regular expression: invalid embedded option
+ew	(?:[[:alpha:]]a\n[[:word:]]	éab]]-	invalid regular expression: quantifier operand invalid
+e	\\B\\y\\\\	Aaab- 	
+n	\\u0061\\r	é){ab\\	
+p	\\u0061\\	1)11{	invalid regular expression: invalid escape \\ sequence
+bw	*{***=[^[:space:]b](?#	ab\nA\n-	invalid regular expression: quantifier operand invalid
+	\\d	]{\\\\-	
+qi	\\t\\t$[[:>:]]	-bb1ab	
+go	\\D\\q	é]\\ab\\	invalid regular expression: invalid escape \\ sequence
+w	\\Z	Aé-é\\	5 4
+g	)\\{1\\}\\r{256}	aabbab{	invalid regular expression: parentheses () not balanced
+enw	[:[\\t	]bab\n1	invalid regular expression: brackets [] not balanced
+qxo	\\1	b)ab1	invalid regular expression: invalid argument to regex function
+i	(?#x)a	-]]-b	
+	\\u0061\\d	- -))	
+qip	+?(?s)	\n) ]\\	invalid regular expression: invalid argument to regex function
+	\\s\\eab-	a]-A]	
+qo	b-a\\){1,}\\w\\b	1]A-é	
+	=]{(?p)a-b\\y\\}	 bab{]	invalid regular expression: quantifier operand invalid
+e	\\2(?#x)\\}[=	{\\\n\\A	invalid regular expression: quantifier operand invalid
+q	(?w)\\x61	a)A 1	
+x	\n\\D+?\\W\\x61\\z	]b-é 	invalid regular expression: invalid escape \\ sequence
+	][[:alpha:]]	 {ababb	
+qo	***:\\x(?<!\\x[^[:space:]b]\\(	ab--{1	
+w	\\y(?#x)***[^	 bé\n\\	invalid regular expression: quantifier operand invalid
+	[[:>:]]\\r\\2\\D\\>	{a\n11	invalid regular expression: invalid backreference number
+e	\\u61=]	bé]--	
+	\\é***:?hyphen	bA1] 	invalid regular expression: quantifier operand invalid
+	\\S***?(?#x)	-)) ]	invalid regular expression: quantifier operand invalid
+no	[[.a.]]*?	A\\A]b	0 -1
+	\\(\\U00000061\\2\\](?i)	bb\n\n\n	invalid regular expression: invalid backreference number
+	:]	b]b{\\	
+bxo	(?q)\n\\0,	 -A)é	
+	\\Y=][:\\r[[:<:]],	Ab   	invalid regular expression: invalid character class
+	\\>*?\\s[.\\z+	) a\n\n	invalid regular expression: invalid escape \\ sequence
+b	)[[:alpha:]]\\é\\)\\r=]	 a\nab\\	invalid regular expression: parentheses () not balanced
+g	\\01*(?q)	ab\n1\\ab	invalid regular expression: quantifier operand invalid
+qp	\\B^[:||\\]\\z	]é1bab	invalid regular expression: invalid argument to regex function
+i	,	éa1\n\\	
+xo	\\x[=??$(	)a\n{é	invalid regular expression: invalid escape \\ sequence
+	\\(\\1|	-b)b\\	invalid regular expression: invalid backreference number
+	+?+?)	\n-{ab 	invalid regular expression: quantifier operand invalid
+e	|(?#	bab]-\n	invalid regular expression: quantifier operand invalid
+gbi	(?#NUL	1\n\n\\A	
+epx	 \\{1\\}	{ b)ab	
+	(?p)]\\(	)b-abA	
+	\\s[\\w-a]\\{1\\}\\])	 \\)-)	invalid regular expression: invalid character range
+np	[\\w-a]\\\\[\\w-a]	\nAA1\n	invalid regular expression: invalid character range
+gqo	[}	\n]A-\\	
+bn	\\fhyphen.]	\\a {1	
+	\\d\\b{1,}	ab]1 \n	
+x	\\u61\\]	{-1] 	invalid regular expression: invalid escape \\ sequence
+px	***=(?:	b\\A\n\n	
+bx	 ||	{{-\\A	
+bi	\\d	aé)ab\n	
+iw	\\e*(?p)# a\n[^(?p)	é) A 	invalid regular expression: quantifier operand invalid
+g	[[:alpha:]](?p)	) -b{	invalid regular expression: quantifier operand invalid
+q	***?\\(?=\\{1\\}	\n\n11a	
+g	(?j)\\]}\\r\\0a-b[[:<:]]	-b\n))	invalid regular expression: invalid embedded option
+eqwo	[[=a=]]\\s	é\\]ab-	invalid regular expression: invalid argument to regex function
+gbnpo	*\\]	{]{-{	
+	\\D(?x)	]ab)é{	invalid regular expression: quantifier operand invalid
+	)\\W[^[:space:]b]	]A1)]	invalid regular expression: parentheses () not balanced
+	\\r\\Y\\M\\}}(?e)	\\1{{]	invalid regular expression: quantifier operand invalid
+nw	\\D\\f	Aab {b	
+b	\\)	]Aaba\\	invalid regular expression: parentheses () not balanced
+ep	-#	ababbAab	
+nwo	\\{1\\}a-b	é]-aab	
+g	,\\01	A\n{-]	
+x	(?=\\D{1,2}b-a[^[:space:]b]ab	 AaA 	invalid regular expression: parentheses () not balanced
+	(?s)\\D\\é	abbé\\{	2 3
+en	\\0space	A{1 \n	
+	hyphen\\fab}ab||	\\bbaé	0 -1
+	(?=(?#x)\\Y	\na1)\\	invalid regular expression: parentheses () not balanced
+ex	\\]	]11-A	0 0
+	[[:>:]]	{])\\ 	
+nw	***?\\Dé	))ab{ab	invalid regular expression: invalid regexp (reg version 0.8)
+i	\\2\\A(?w)	 ]1\nA	invalid regular expression: invalid backreference number
+	hyphen(?b)	\\éa\né	invalid regular expression: quantifier operand invalid
+w	[.\\A	{b\\1ab	invalid regular expression: invalid escape \\ sequence
+	\\n[\\w-a]\\10[[:<:]](\\(	1{-\\1	invalid regular expression: invalid character range
+	(?p)[^[:space:]b]	Aé\\ab\n	0 0
+n	***:(?i)b***:(?i)	1bbb\n	invalid regular expression: quantifier operand invalid
+	:][[:alpha:]]a\\d	A{\n )	
+b	[\\w-a]\\}[	)-A)]	invalid regular expression: invalid character range
+g	(?q)\\e\\D(?w))(?i)	1\\a  	
+	b\\s	1\\\nab1	
+bo	 +?	ba\nb\n	
+o	space{1,2}***:	abaa)b	invalid regular expression: quantifier operand invalid
+i	[a-\\d]***:(?i)	ab\\1b]	invalid regular expression: invalid character range
+	\\u61|(?w)	ab é-{	invalid regular expression: invalid escape \\ sequence
+q	a(?b)	]-aabé	
+	(?x)({[[=a=]][(?p){1	a1é\\ab	invalid regular expression: brackets [] not balanced
+	([:\\cA\\f\\}	\n{)\n\\	invalid regular expression: brackets [] not balanced
+o	,[.	)abé{\\	invalid regular expression: brackets [] not balanced
+	\\é\\d	\n-)]é	
+w	\\B alphaa***?	éé\\{1	invalid regular expression: quantifier operand invalid
+	(?i)[[.a.]]\\a\\cA[[.hyphen.]-b]	){\n)\\	
+	\\S\\(	\\A-ab{	
+ix	\\D[[:alpha:]]\\ra-b\n\\]	\n --\n	
+p	-# a\n\\<	\\é-{\\	
+q	(?p)-(?j)***:(?ix)	-Ab {	
+q	.]\\a\\S	)éaéa	
+	\\B[[:>:]]{2,1}*\\z***:(?i)	 éA\\{	invalid regular expression: quantifier operand invalid
+	{1\\s\\}[	)a \\a	invalid regular expression: quantifier operand invalid
+gew	 *?(\\W	\\{-\nb	invalid regular expression: quantifier operand invalid
+	(\\{	\\aabéb	invalid regular expression: parentheses () not balanced
+	***?ab	éA{)]	invalid regular expression: invalid regexp (reg version 0.8)
+o	[[:<:]]alpha\\2ab(?q)	A]\né-	invalid regular expression: invalid backreference number
+i	\\S(?j)\\A\\x\\A	ab]Ab 	invalid regular expression: quantifier operand invalid
+ew	.](?b)\\	{)\\\\b	invalid regular expression: quantifier operand invalid
+	[:***:(?s)[[=a=]]	1] {é	
+g	\\(\\}\\)nope	 éé]\n	
+bn	***(?b)\\10[[:>:]]\\}?{1,2}	]-\nA{	invalid regular expression: quantifier operand invalid
+x	-\\t\\x61	)-AéA	
+n	\\w{256}\\Y	 1){\n	invalid regular expression: invalid repetition count(s)
+	(?e)[^[a\\d].]\\U00000061][:	)AA]{	invalid regular expression: brackets [] not balanced
+	*	aa)é\n	invalid regular expression: quantifier operand invalid
+gbwo	\\)(?q)	ab1ab{\\	invalid regular expression: parentheses () not balanced
+	\\z[=[[:word:]]	 1\n1 	invalid regular expression: invalid escape \\ sequence
+b	#\\2[[.hyphen.]-b]\\\\	 \na\\)	invalid regular expression: invalid backreference number
+n	][^(?<!.]	-1éa{	
+	hyphen(?q)?	A Aab{	invalid regular expression: quantifier operand invalid
+gn	b**	\\1éA{	invalid regular expression: quantifier operand invalid
+qp	{1\\U00000061	 b\\ -	invalid regular expression: invalid argument to regex function
+qn	(?i)[::]{	b\\abab 	invalid regular expression: invalid argument to regex function
+	\\q\\y	Aab{abA	invalid regular expression: invalid escape \\ sequence
+	[[.a.]]}\\b\\d\\1	-\nb1{	invalid regular expression: invalid backreference number
+o	 (?p)	-bab1\\	invalid regular expression: quantifier operand invalid
+x	space\\1\\)\\YNUL	)-\\A-	invalid regular expression: invalid backreference number
+	(?i).\\f	] ab)\\	
+	aa\\{	b  \n-	
+	^[.	\\ab\nAA	invalid regular expression: brackets [] not balanced
+	(?s)\\x	]- abé	invalid regular expression: invalid escape \\ sequence
+	[.space	Aab\\a1	invalid regular expression: brackets [] not balanced
+x	)	)-) a	invalid regular expression: parentheses () not balanced
+no	[^\\é]	]aabab	0 0
+	***?||\\a)\\d	\nbéA]	invalid regular expression: invalid regexp (reg version 0.8)
+	***=é	\\1abA1	
+	nope	\\1A\n 	
+	,||,	1ab1)]	0 -1
+	\\{1\\}	\\1] ab	
+po	 	a\\\n-é	
+	\\1[[:alpha:]](?w)\\Aa-b	\na\\1\n	invalid regular expression: invalid backreference number
+b	[[:>:]]\\q	-é)11	
+bp	\\2((?x)\\cAb\\v	\n{1ab	invalid regular expression: invalid backreference number
+x	\\{[^=][[:word:]]	ab){)\\	
+qnw	(?<![[.hyphen.]-b]\\d	 1-é-	invalid regular expression: invalid argument to regex function
+e	(?ix)[:\\(\\<(?n)-\\w	a\nabab	invalid regular expression: quantifier operand invalid
+	\n[\\w-a](?b)(?i)(?i)(?<!	{ AA{	invalid regular expression: invalid character range
+x	a-b\\]{,2}\\U00000061(?<!	 ab)AA	invalid regular expression: parentheses () not balanced
+	):]	{)A{ 	invalid regular expression: parentheses () not balanced
+	[[.hyphen.]-b]\\n\\Z	\nééAé	
+gp	{\\	\n\n{é]	invalid regular expression: invalid escape \\ sequence
+	a#	b11\\é	
+	\\]	{\n-) 	
+	-)	{éa1\n	invalid regular expression: parentheses () not balanced
+	nopeé\\\\	{a]aA	
+qx	aNUL	 \\{\\A	invalid regular expression: invalid argument to regex function
+p	alpha	ab\\-{{	
+gb	{1,}\\A+(?e)	]]1\nb	
+	(?w)^{2,1}}	A--b1	invalid regular expression: quantifier operand invalid
+o	\\z\\q\\]space***?***:	 {é-\n	invalid regular expression: invalid escape \\ sequence
+	\\q	)\\]a\n	invalid regular expression: invalid escape \\ sequence
+o	[=[[:alpha:]])***[=\\é	AbA\\a	invalid regular expression: parentheses () not balanced
+xo	alpha(?s)	]é11-	invalid regular expression: quantifier operand invalid
+bqn	(?x)[nope	 A11b	invalid regular expression: invalid argument to regex function
+	*?(?w)	{]{Aa	invalid regular expression: quantifier operand invalid
+o	NUL[^(?w)^\\)	é11\n 	invalid regular expression: brackets [] not balanced
+qnp	\\)(?x)	)b)]b	invalid regular expression: invalid argument to regex function
+gn	\\([[=a=]]\\1+?\\S\\)	] bb\\	invalid regular expression: invalid backreference number
+	\n\\2[.\\sa-b	ababé\n1	invalid regular expression: invalid backreference number
+en	\\x61,}***:\\e	-1\\]-	invalid regular expression: quantifier operand invalid
+w	[[:alpha:]](?x){256}\\cA	abb)\\]	invalid regular expression: quantifier operand invalid
+i	(?e)(?e)\\x61\\M[[:alpha:]]\\]	Aab1-b	invalid regular expression: quantifier operand invalid
+nwo	(?ix)\\S	b\\A)]	0 0
+p	***[^\\01^	\\a\\]b	invalid regular expression: quantifier operand invalid
+q	space{2,1}\\10	){) -	
+	(?=)****={1,2}	]]ab{	invalid regular expression: quantifier operand invalid
+i	\\1\n\\.][.(?n)	éaa\\a	invalid regular expression: invalid backreference number
+en	(?x)[[.a.]][[:<:]]\\<	1-]ab	invalid regular expression: quantifier operand invalid
+bo	\\(hyphen\\r\\0.]	a)\n]b	invalid regular expression: parentheses () not balanced
+	***=\\u0061b	 b))b	
+w	{1,2}.\\]	babé\né	invalid regular expression: quantifier operand invalid
+	\\a)	\n\n\n]]	invalid regular expression: parentheses () not balanced
+	(?p).](?#x)\\Walpha(	éA- a	invalid regular expression: parentheses () not balanced
+	\\Sb-a(?w){2,1}	bé\\\\1	invalid regular expression: quantifier operand invalid
+bw	[a\\d][\\w-a]	-bab{	invalid regular expression: invalid character range
+nx	\\+	]-é\n-	
+i	\\1	a\n{\\A	invalid regular expression: invalid backreference number
+in	ab	éab\n{\n	1 2
+iw	alpha	11é ]	
+w	\\A	{] é)	0 -1
+qw	\\Y	ab{b\\\n	invalid regular expression: invalid argument to regex function
+xo	 \\q}\\w\n	\\bab-é	invalid regular expression: invalid escape \\ sequence
+go	(?i)[[.hyphen.]-b]:]	)1]aé	
+e	space\n\\u0061[hyphen	ab-\\b)	invalid regular expression: brackets [] not balanced
+ex	***:\\r[:(?e)[^[:space:]b]	a)aaé	
+ew	\\U00000061	-A\n\n{	
+	([[:>:]]\\0	éab1{1	invalid regular expression: parentheses () not balanced
+np	é[[:alpha:]]\\t	1A)abé	
+nw	(?ix)NUL[[:<:]].].\\s	ab-{{]	
+ipw	\\U00000061#?*?\\z[[.hyphen.]-b]	-\nb-ab	invalid regular expression: quantifier operand invalid
+x	,	\néa ab	
+gqip	a-b(?w)	ab \\-ab	invalid regular expression: invalid argument to regex function
+	{256}\\r\\W\\)	-A1\nA	invalid regular expression: quantifier operand invalid
+ge	[*?	Aa1 \\	invalid regular expression: brackets [] not balanced
+	 ***=	)\\abab{	invalid regular expression: quantifier operand invalid
+iw	\\U00000061***=[^	]\nA1a	invalid regular expression: quantifier operand invalid
+	#a-b\\f(?q)	Ab{ b	invalid regular expression: quantifier operand invalid
+	\\s(?q)\\y(?x)a-b	]]){A	invalid regular expression: quantifier operand invalid
+e	\\B[^[:space:]b]*?[[:<:]]ab\\r	aA)\nA	invalid regular expression: quantifier operand invalid
+b	(?e)\\0\\](?n)\\]# a\n	]é)A{	
+	\\y\\x61\\d\\b	 é\nA\n	
+ep	\\té	]\n-1 	
+nx	(?p)a\\n	a\\é\n-	
+	***{(?b)(?#)\\1	A])aba	invalid regular expression: quantifier operand invalid
+bx	[[:<:]]+[^[:space:]b]\\x(?#x)	b\\1]{	
+	\\b\\0\\fab(?x)[	é)){é	invalid regular expression: quantifier operand invalid
+en	\\x[=(?#[[=a=]]	b{éaab	
+w	(?#[[:<:]][[=a=]]ab	aAé]ab	0 -1
+	(||	a\\ - 	invalid regular expression: parentheses () not balanced
+q	\\0\\0\\bb-a***:	aé] é	
+o	\\Y{,2}\\)[=\\z(	]) -)	invalid regular expression: invalid escape \\ sequence
+pw	# a\n[[:>:]]\\2)(?x)	ééab\nab	invalid regular expression: invalid backreference number
+w	\\t\\(?^\n	éaa {	
+e	\\Y[a\\d](?:[[:word:]]*=]	1\n)\\-	invalid regular expression: quantifier operand invalid
+	b\\q	1a1aé	invalid regular expression: invalid escape \\ sequence
+i	\\e[[=a=]][\\w-a]\\)\\{1\\}\\x	\né Aé	invalid regular expression: invalid character range
+	*?\\z\\}\\x	) ababé	invalid regular expression: quantifier operand invalid
+g	\\(***:(?w)	b\\a]A	invalid regular expression: quantifier operand invalid
+gn	\\01[.\\01	\\]{a-	invalid regular expression: brackets [] not balanced
+	\\} ***:(?i)\\\\	--ab\\a	invalid regular expression: quantifier operand invalid
+pwx	)[***:(?i){1,2}	1abAAab	invalid regular expression: parentheses () not balanced
+e	\\x	Ab-aA	
+e	\\u61[a\\d](?i)a)	A )--	invalid regular expression: quantifier operand invalid
+i	a	aab\\a{	0 0
+nw	(?s)	\\{\na{	0 -1
+wx	+?*?\\n	\naab-é	invalid regular expression: quantifier operand invalid
+	\\\\	 Aaab1	
+	\\10(?s)\\)	A\\ bb	invalid regular expression: quantifier operand invalid
+bwx	(?j)\\Ba.].](?w)	bA)aa	
+qx	(?b)é	\na1ab1	invalid regular expression: invalid argument to regex function
+bq	***=nope	-aé1b	
+	(?=[^\\D\\a[:	bAé b	invalid regular expression: brackets [] not balanced
+i	[alpha[	]ab)] 	invalid regular expression: brackets [] not balanced
+px	\\)\\x61	ab{)A{	
+	(?:\\D=]	bbb\n1	invalid regular expression: parentheses () not balanced
+o	{2,1}{1	])1\nA	invalid regular expression: quantifier operand invalid
+p	{,2}\\cAalpha	ab\\{é\\	
+gbnw	(?j)[:[[:>:]]\\(	éb)ab-	invalid regular expression: invalid character class
+	\\S	éb\n-)	0 0
+	?\\t|[^[:space:]b][[.hyphen.]-b]	aé\\\na	invalid regular expression: quantifier operand invalid
+	b-a(?q)	11a {	invalid regular expression: quantifier operand invalid
+	\\Z\\Z[^\\é(?e)	\\\\éAé	invalid regular expression: brackets [] not balanced
+bqix	[[:<:]]	-1b A	invalid regular expression: invalid argument to regex function
+o	[a\\d]\\U00000061hyphen{256}	Aa\\é{	invalid regular expression: invalid repetition count(s)
+b	{	\\)A{ 	3 3
+	(?e)ab	)abééé	1 2
+i	(?j)[a-\\d]]\\A\\A[.	ab1 \nb	invalid regular expression: invalid embedded option
+qwo	hyphen]+(?e)[a\\d]	-ab]-a	invalid regular expression: invalid argument to regex function
+	\\}(?=\\na	A\\-]]	invalid regular expression: parentheses () not balanced
+x	\\é{,2}{2,1}[:$(?x)	1ab --	invalid regular expression: invalid repetition count(s)
+gp	\\aa\\f	)\\\nab-	
+ip	(?ix)+?	 \n1-]	invalid regular expression: quantifier operand invalid
+	*?	1abA{A	invalid regular expression: quantifier operand invalid
+b	\\x\\A***:(?i)[.{2,1}***=	 Aa--	invalid regular expression: quantifier operand invalid
+	\\x61\\0[^[:space:]b]	a {\n-	
+	space+\\é	b\\ab1-	
+bi	\\2***?	éabAabab	invalid regular expression: invalid backreference number
+	[a\\d]\\r	Aa 1A	
+o	||(?w){1,}	éa)\\{	invalid regular expression: quantifier operand invalid
+n	\\\\	b-\\ab]	2 2
+ip	[[.hyphen.]-b]	]a\\\n1	0 0
+q	***[^[:space:]b](\\Y]	\n11-A	
+bi	[^[:space:]b]	{aéAA	0 0
+gix	(?n)ab\\u61	b \n\n)	invalid regular expression: invalid escape \\ sequence
+	(\\f	1-))\n	invalid regular expression: parentheses () not balanced
+nx	,:](+	\\ab \\]	invalid regular expression: quantifier operand invalid
+	[[=a=]])	-- a\\	invalid regular expression: parentheses () not balanced
+	\\cA[=[\\w-a]	\néé-]	invalid regular expression: invalid character range
+be	\\(\\x:][:\\m	é]--]	invalid regular expression: brackets [] not balanced
+o	\\0\\v||	{{ab)	0 -1
+w	(?=[^[:space:]b](?w)	-a1Aé	invalid regular expression: quantifier operand invalid
+	***=(?n)	\n]é 1	
+bq	\\(\\x	\\1))\\	
+n	?\\z***:(?i)	-\\1)1	invalid regular expression: quantifier operand invalid
+x	\\s*{1,2}(?<!(?x)	abA ab	invalid regular expression: quantifier operand invalid
+no	# a\n=]{,2}***:(?i)\\\\[[.a.]]	 )A\\A	invalid regular expression: quantifier operand invalid
+e	é\\W\\x61	1]abA-	
+x	\\v[:	é\nbé\n	invalid regular expression: brackets [] not balanced
+pw	\\yhyphen\\	 ab\\\\1	invalid regular expression: invalid escape \\ sequence
+bn	[[.hyphen.]-b]?\\s	{)AaA	
+gbp	\\2\\W :](?n)	- é {	invalid regular expression: invalid backreference number
+ge	# a\n(?j),	ab\\aa1	invalid regular expression: quantifier operand invalid
+qi	(?e)[^[:space:]b](?#x)\\A(?x)***	\\a\\{A	
+e	\\0?=]}\\s	{]abbé	
+	\\(ab\\e	]1-\n-	
+bp	[[=a=]]hyphen||	A)]\na	
+g	\\<[[:alpha:]]NUL	- a1\n	
+	](?q)\\r\\<	A-{\\]	invalid regular expression: quantifier operand invalid
+p	\\D^	é)A-A	
+	 \\m,[[:word:]]\\q(?b)	]\na-A	invalid regular expression: invalid escape \\ sequence
+i	\\u61[={2,1}[..]	{]é-\n	invalid regular expression: invalid escape \\ sequence
+p	\\)+[[:alpha:]]\\A(?w)\\v	\n\\ababb	invalid regular expression: quantifier operand invalid
+o	(\\w	 éabb 	invalid regular expression: parentheses () not balanced
+o	space{,2}[[:<:]]	-aé]ab	
+gn	[a-\\d]=](?p)	é\\{ab1	invalid regular expression: invalid character range
+q	[a-\\d][^[:space:]b]	-abA){	
+	\\)a-b\\(	))babab	
+bp	|\\<\\z	a)\nAé	
+qpo	\\t.	\\]Abab	invalid regular expression: invalid argument to regex function
+np	]:]*?	\n\\{a\n	
+	)***=\\cA(?i)(?s)	\\é A]	invalid regular expression: parentheses () not balanced
+b	# a\n***	abAabé)	invalid regular expression: quantifier operand invalid
+	\\v\\01	{é1{ 	
+bq	(?x)\\z# a\n[[=a=]]	{ababba	
+o	}	ab{1\n)	
+e	||[=\\z\\1{1,2}[^[:space:]b]	ab\\-ab1	0 -1
+	.](?<!	)b{\né	invalid regular expression: parentheses () not balanced
+npw	^)\\w***+?	\\é-abb	invalid regular expression: parentheses () not balanced
+n	***(?s)\\D:]\\Y[^{1	\\))) 	invalid regular expression: quantifier operand invalid
+	\\}	1\n-]A	
+q	b{1,2}	ab\n b)	
+p	(?#[\\w-a]	]]AA)	0 -1
+w	\\v\\t\\z	1  \n]	invalid regular expression: invalid escape \\ sequence
+n	(?p)(?s)[[=a=]](?#)(?#x)	é 1é)	invalid regular expression: quantifier operand invalid
+e	[[.a.]]\\é	b)é1]	
+en	(?q)	{-1 é	invalid regular expression: quantifier operand invalid
+g	***é=]	b]\n1é	invalid regular expression: quantifier operand invalid
+i	(?p)\\2\\x61	éb\\{-	invalid regular expression: invalid backreference number
+	\\D	1]]b\\	1 1
+ep	(	1A{1 	invalid regular expression: parentheses () not balanced
+exo	\\n)\\D é{1	-1-]{	invalid regular expression: braces {} not balanced
+p	#^,	b-A\n\\	
+b	\\u61\\n	é{é1{	
+p	+# a\n}(?b)\\n(?#	\\b\n-)	invalid regular expression: quantifier operand invalid
+g	\\Walpha\\D***:(?i)[[.a.]]\\Y	a\n-)-	invalid regular expression: quantifier operand invalid
+gw	(?x)\\).][[:alpha:]]	\\\nabbab	
+g	{2,1}	{bb-)	invalid regular expression: quantifier operand invalid
+x	(?n)]***=\\0	A]a1é	invalid regular expression: quantifier operand invalid
+	 \\1(	 1\\])	invalid regular expression: invalid backreference number
+x	\\]\\M[^	AAa]A	invalid regular expression: brackets [] not balanced
+n	(?i)\\e	\\ )bA	
+e	\\z\\Y	Aéa)é	
+qo	\\x61(?q).	éA1abb	
+p	hyphen(?=	\n]ab-	invalid regular expression: parentheses () not balanced
+q	a\\)[#	a{]1\\	
+qp	[:	a\n ]]	invalid regular expression: invalid argument to regex function
+	\\)\n	b\\ab)-	
+qp	$	ab\\1)]	invalid regular expression: invalid argument to regex function
+x	\\S[[=a=]]	 ] 1ab	3 4
+q	\\<space:]	{{\n\\ 	
+ep	[a-\\d]\\10	\\éAé{	invalid regular expression: invalid character range
+	***:(?i)a|(?e)(?:(?w)	aa1)\\	invalid regular expression: quantifier operand invalid
+xo	\\1***:(?i)\\Z	b -\\1	invalid regular expression: invalid backreference number
+px	\\}\\<	Aab{éb	
+ew	[[:word:]]}	{b)\\ab	
+qp	\\\\*?# a\n\\y	b)A-a	invalid regular expression: invalid argument to regex function
+	\n??é	1)A-\\	
+o	(?i)=]ab-a[:\\a	{aAé)	invalid regular expression: brackets [] not balanced
+	(?b)?	1\\-b)	
+bep	# a\n?\\***?(?s)[\\s	]A-)-	invalid regular expression: quantifier operand invalid
+	\\]\\>{\\t	bbab]\n	
+x	\\cA*?	abab)\\	0 -1
+gq	$(?<!\\w\\cA	éa]aA	
+g	\\e\\u61	\nb]){	invalid regular expression: invalid escape \\ sequence
+	{1,}=]\\b\\A]	1a  a	invalid regular expression: quantifier operand invalid
+	{1,}(?#x)alpha***=\\2	--bb1	invalid regular expression: quantifier operand invalid
+wx	(?b)\\z(?ix)	a1é)A	
+bp	)*\\-	Aa\nb 	
+bqo	[^[:space:]b]\n	\n\\]1)	
+io	\\<\\v	éa1ab 	
+x	*?(?<![[=a=]]\n\\f	\n1éaba	invalid regular expression: quantifier operand invalid
+q	(?ix)nope***:(?i)	é-é\\b	
+	(?s)-\\10\\cA\\U00000061\\)	ab1A{)	
+gbn	\\<\\({	é\\{éé	invalid regular expression: parentheses () not balanced
+o	\\zspace\\aalpha{1,2}# a\n	{]b\na	invalid regular expression: invalid escape \\ sequence
+be	\\cA[^(b\\2a	 - 1a	invalid regular expression: brackets [] not balanced
+	]{1,2}\\Y\\d	)\\\\b\\	
+b	[[:<:]]\\zb	\\\n-aé	
+	.]\\s***?	)) \n-	invalid regular expression: quantifier operand invalid
+be	(?e)	a{\n\\A	invalid regular expression: quantifier operand invalid
+ix	[[:word:]](?=\\z-b-a	-é{ab	invalid regular expression: invalid escape \\ sequence
+w	\\(\\2\\B=]\\]	{ab a]	invalid regular expression: invalid backreference number
+nw	é\\10	ab]\nabé	
+n	,*?[a-\\d]	abababab\n	invalid regular expression: invalid character range
+in	\\<\\ta	ab\néA)	
+qp	\\b{1,}b-a	1A1a]	invalid regular expression: invalid argument to regex function
+	\\0	b{\\{)	
+gb	(?:	1A\na]	
+gi	\\A	b{A-ab	0 -1
+gbeqi	{-	aA -b	
+	\\Y][[:>:]]\\v	))A-é	
+pw	a\\n	 é\n)1	
+ip	a\\n\\cA(?#	 A \\A	
+i	 \\v(?q)	{\\bA1	invalid regular expression: quantifier operand invalid
+i	b-([[=a=]][:	é\nbba	invalid regular expression: brackets [] not balanced
+o	\\A***[a-\\d]\\f\\w\\(	]\nab]é	invalid regular expression: quantifier operand invalid
+i	\\x.	Aabéa 	invalid regular expression: invalid escape \\ sequence
+ipo	 (b{256}+	1)]bé	invalid regular expression: invalid repetition count(s)
+io	\n\\mb-a(?s){1,}[[:>:]]	{a-1{	invalid regular expression: quantifier operand invalid
+	\\]	ab-aab	
+n	{*?	]\néé{	0 -1
+	\\w[a-\\d]\\u61(?<!***:(?i)[	 ]-b\n	invalid regular expression: invalid character range
+	*?\\10\\)\\m(?q)	a\\)ba	invalid regular expression: quantifier operand invalid
+en	\\u0061\\A{1	\n)\\A{	invalid regular expression: braces {} not balanced
+wo	\\s\\q\\x61]	)\nabAb	invalid regular expression: invalid escape \\ sequence
+e	[[.hyphen.]-b]+?	\n\n \n 	invalid regular expression: quantifier operand invalid
+bx	(?n)\\0	abA)abb	
+w	[[=a=]]	b]\n\n\\	
+	(?w)\\A	\\baab]	0 -1
+b	{1,}\\}é\\cA\\cA[[.a.]]	é))ab\\	
+	\\<\\f\\a	 )aab 	
+	[a\\d](?ix)\\y	éA\\ ab	invalid regular expression: quantifier operand invalid
+x	[\\2{[.{,2}nope	\n{ é)	invalid regular expression: invalid escape \\ sequence
+	\\W	)é\n{b	0 0
+	[[=a=]](?j)hyphen\\2	 bbA1	invalid regular expression: quantifier operand invalid
+	}	a)b\\-	
+g	\\t	é a\\]	
+pw	\n[:\\e.]***=\\>[^[:space:]b]	 )é\n)	invalid regular expression: quantifier operand invalid
+np	\\(\\f\\S	a 1AA	
+	{256})é:]=]ab	]ab\nab	invalid regular expression: quantifier operand invalid
+	\\0{256}\\a(?q){,2}[^[:space:]b]	)ab]\\ 	invalid regular expression: invalid repetition count(s)
+gxo	***:# a\nNUL\\{	abA-1 	
+w	[[.hyphen.]-b]	\\)Aab\n	0 0
+	[[:>:]]# a\n||	]\\]éb	0 -1
+b	***?	 éA {	invalid regular expression: invalid regexp (reg version 0.8)
+	\\Y:]	  -bb	
+bi	(?p)[[.hyphen.]-b](?#=]space	b1béb	
+eix	\\s\\)\\){\\1	]b--ab	
+x	***:(?i)\\S(?j)	  ) A	invalid regular expression: quantifier operand invalid
+i	|***:(?i)NUL(?<!	a b]\\	invalid regular expression: quantifier operand invalid
+qno	(?x)\\1(?<! \\a\\(\\v	a\n{\\{	invalid regular expression: invalid argument to regex function
+	[[=a=]]\\1	bAA]{	invalid regular expression: invalid backreference number
+io	(?ix)***\\B[^NUL	-ab]\na	invalid regular expression: quantifier operand invalid
+q	\\r[[:word:]](?n)	{)]A\\	
+	\\u61\\w	1éA\n\\	invalid regular expression: invalid escape \\ sequence
+in	\\u61-	\\]\\1\\	invalid regular expression: invalid escape \\ sequence
+qw	(?p)\\{1\\}	a{abb]	invalid regular expression: invalid argument to regex function
+e	{,2}space(?j)[[^[:space:]b]	){{)A	invalid regular expression: quantifier operand invalid
+ipo	(?## a\n\\(nope{2,1}	1a\\ é	0 -1
+po	[:	AAbb-	invalid regular expression: brackets [] not balanced
+g	(?=***=\\>	é\\1a\n	invalid regular expression: quantifier operand invalid
+o	\\n+	\\\\\nAé	2 2
+ep	\\x61\\é(?j)	A1éé\n	invalid regular expression: quantifier operand invalid
+ei	)\\s](?p)	\\1{]a	invalid regular expression: quantifier operand invalid
+g	\nNUL[[:alpha:]]{1||\\{1\\}	b))]-	invalid regular expression: invalid repetition count(s)
+ei	\\x61[[:<:]]]	-{Aaé	
+	#\\(\\<{2,1}\\B	]{-bab	invalid regular expression: invalid repetition count(s)
+gb	#\\u61(?p)\\{1\\}[^[:space:]b](?i)	\\1]\\a	
+i	\\2(?ix)[:	{]{{é	invalid regular expression: invalid backreference number
+ep	***?\\0\\w	))a\né	invalid regular expression: invalid regexp (reg version 0.8)
+w	(?#+(?i)\\	A{{é1	invalid regular expression: invalid escape \\ sequence
+p	[[:word:]]+é()# a\n	 1\\ab\n	
+qw	(?p)***:(?i)alpha\\z	A){)ab	invalid regular expression: invalid argument to regex function
+qxo	(?x)\\A(?x)	{]é\n{	invalid regular expression: invalid argument to regex function
+p	\\e\\vNUL(?#\\B	)\\AAé	
+g	||??[[.a.]]	\\{bAé	invalid regular expression: quantifier operand invalid
+eiw	\\)	{1aA]	
+	(?#x)\\é[[:word:]]	éaba)-	0 1
+be	[[[.a.]]	 )A\n1	
+no	(?j)\\\\space[[[.a.]]\\(	\\\n-b1	invalid regular expression: invalid embedded option
+	(?w)(?q)\\e(?n)	 a){1	invalid regular expression: quantifier operand invalid
+np	](?n)\\u0061	]\n abab	invalid regular expression: quantifier operand invalid
+g	\\sb,[:\\u61\\W	\\\\-aba	invalid regular expression: invalid escape \\ sequence
+g	\\w{1,}***=	\\\\\\)b	invalid regular expression: quantifier operand invalid
+	\\}\\{1\\}	1 é)b	
+	[[.hyphen.]-b]\\2	b\nabbA	invalid regular expression: invalid backreference number
+g	(?<!	\\{A1]	invalid regular expression: parentheses () not balanced
+b	(?<![=\\r(?:[[:<:]]	 \n]{{	invalid regular expression: invalid character class
+qn	\\e(?:\\r\\)	1]{\n\\	invalid regular expression: invalid argument to regex function
+i	{1(?i)	ababA{1	invalid regular expression: quantifier operand invalid
+b	|(?<![\\w-a]	\\ab{1ab	invalid regular expression: invalid character range
+q	[^[:space:]b]	) ]]{	
+p	\\Z[# a\n(\\r	a--a\\	invalid regular expression: brackets [] not balanced
+gp	b-a\\2	 é)a1	invalid regular expression: invalid backreference number
+n	(?p)b(?ix)^	)aA\\a	invalid regular expression: quantifier operand invalid
+n	\\W\\(	-\n-a{	
+p	\\.	é  \n-	
+	\\a|[[:alpha:]]é=]	a]\n1ab	
+	[[.hyphen.]-b]	 bAAab	1 1
+nw	\\)\\01é\\é(?#x)	]\n1\\]	
+	\\f]	1{aba 	
+	(?b)$	1]Aab1	6 5
+enp	a-b(?#x)(?#x)	1b a1	invalid regular expression: quantifier operand invalid
+	\\x\\<	\nab-b{	invalid regular expression: invalid escape \\ sequence
+q	*?***:\\01	 {abb]	
+eqi	(?i)\n(?:NUL	\n{\\aab	
+bn	[.\\U00000061(?=	a  ))	invalid regular expression: brackets [] not balanced
+	\\Y\\f	 )ab\n\n	
+	(?i)(?j)	))Aé1	invalid regular expression: quantifier operand invalid
+o	\\)\\Y\\B$(?j)	AAab{A	invalid regular expression: quantifier operand invalid
+gpo	*	) ab\\\n	invalid regular expression: quantifier operand invalid
+	***:(?i)(\\w(?#	\\ab--\\	invalid regular expression: parentheses () not balanced
+io	],-***=	éAb])	invalid regular expression: quantifier operand invalid
+xo	\\b\\>\\U00000061\\s	)1-a\n	
+g	\\\\({\\u61{\\w	]A])b	invalid regular expression: invalid escape \\ sequence
+q	.]\\w[^[:space:]b]\\](?n)\\u61	b\\A\nA	
+	b[:(?:	 {1-A	invalid regular expression: brackets [] not balanced
+	\\]}# a\n	-1a{\n	
+	\\0 [.	b \\\\{	invalid regular expression: brackets [] not balanced
+b	\\a\\t(?w)(?q){1(	b)Aé\\	
+	\\}	])\\é)	
+p	+.]\\a[	\\]1éab	invalid regular expression: quantifier operand invalid
+x	\\Y,{	\\  )1	
+bio	***?\\)[alpha	1ab1b]	invalid regular expression: invalid regexp (reg version 0.8)
+	[(?i)	\\11é\n	invalid regular expression: brackets [] not balanced
+b	\\W***=nope\\x61***:\\z	A]\n\nA	invalid regular expression: quantifier operand invalid
+nw	[\\r	A {\\é	invalid regular expression: brackets [] not balanced
+e	{,2}|[^[:space:]b][.\\s	é\n-Aa	invalid regular expression: brackets [] not balanced
+	(?=	) - \n	invalid regular expression: parentheses () not balanced
+	\\B\\x***:[[.a.]]	\n ]\n)	invalid regular expression: invalid escape \\ sequence
+bnw	{1,2}\\(\\	ab -\n]	invalid regular expression: invalid escape \\ sequence
+	[[:word:]]\n	é \\{A	
+npw	\\0\\Z\\x61\\é	]--\\ 	
+in	[a\\d]{,2}	){ \\\n	
+gei	\\1||	é]é]-	0 -1;1 0;2 1;3 2;4 3;5 4
+	(?j)nope	1{A)\n	invalid regular expression: invalid embedded option
+i	+	)]éa 	invalid regular expression: quantifier operand invalid
+	(\\01\\d*\n	{é1\n{	invalid regular expression: parentheses () not balanced
+gbi	?***\\q[=b	é\\]1b	invalid regular expression: quantifier operand invalid
+	\\10	]\\AA\\	
+qo	hyphen\\]\\M	abAbé 	
+x	\\]-	aé]{{	
+g	(?n)(?#x)\\f\\e\\B	\\1{ é	
+po	??[[=a=]]	a1b é	invalid regular expression: quantifier operand invalid
+q	(?b),)a\\{1\\}ab	\\)\\)\n	
+	\\U00000061\\vNULa[[:word:]](?q)	é-)\nA	invalid regular expression: quantifier operand invalid
+gwo	\\}*?	\\b-a]	0 -1;1 0;2 1;3 2;4 3;5 4
+gp	a\\D(	 b-ab-	invalid regular expression: parentheses () not balanced
+g	***:(?i)***:b	 \\1 -	invalid regular expression: quantifier operand invalid
+n	(?w)b.	ba-\nab	0 1
+	\\)\\r\\x\\e	))b {	invalid regular expression: invalid escape \\ sequence
+n	{2,1}??	é\n)1 	invalid regular expression: quantifier operand invalid
+b	((	)ababéab	
+	a\\s\\w	A\\\\a1	
+wx	[^[:space:]b]\\é\\s	 1ébb	
+iw	[^[:space:]b][[:>:]]\\]	b-\\]]	
+b	\\U00000061	{-é{A	
+eno	******:	{abab)	invalid regular expression: quantifier operand invalid
+p	***=[[.hyphen.]-b]	 b\\\\)	
+qn	[:alpha\\A	a1A{)	invalid regular expression: invalid argument to regex function
+	(?n)\\}	bééabb	
+	{1]\\a	{-abbé	invalid regular expression: quantifier operand invalid
+be	[	é )]1	invalid regular expression: brackets [] not balanced
+gi	a\\U00000061a-b	\\abab-\n	
+gp	{1\\1(?ix)\\{	Aab]A1	invalid regular expression: quantifier operand invalid
+nwx	(?w)\\w\\10(	é]éab\\	invalid regular expression: parentheses () not balanced
+	\\)\\)	bb]\n-	
+	***=\\v)	A-ab\n]	
+n	=]-\\}b-a{256}	\\-éé]	invalid regular expression: invalid repetition count(s)
+gbi	,***?	ab1b)-	invalid regular expression: quantifier operand invalid
+	NUL(?n)(?q)(?x)[^[:space:]b].	abéA \n	invalid regular expression: quantifier operand invalid
+en	*?+\\m	]\n)\n1	invalid regular expression: quantifier operand invalid
+i	[a\\d]nope	 )1a{	
+in	\\01	 \\a1\n	
+	[\\}	bbab\\1	invalid regular expression: brackets [] not balanced
+g	a\\>a-b	b){])	
+eq	\\Da	1éAa1	
+o	\\1\\d\\z\\M[=	a] )-	invalid regular expression: invalid backreference number
+p	[[:<:]]	]Aab é	1 0
+	(?<![^[:space:]b](?x) $\\]	a)éb]	invalid regular expression: quantifier operand invalid
+gx	||[[.a.]]\\x61[[:<:]]	\n\n{é\\	0 -1;1 0;2 1;3 2;4 3;5 4
+q	[[=a=]]+?([a-\\d]\\	{ 1) 	
+	\\m\\é (?p)\\{	  )]-	invalid regular expression: quantifier operand invalid
+	***:+?*||\\W(?w)	1 bA{	invalid regular expression: quantifier operand invalid
+nx	\\1\\u61\\rhyphen	é1]ab 	invalid regular expression: invalid backreference number
+g	(?j)[[.hyphen.]-b]\\{1\\}\\Y[:\\D	 éb\n-	invalid regular expression: invalid embedded option
+	\\(é	a-]-A	
+	(?w)(?j)[^[:space:]b]	ab Abé	invalid regular expression: quantifier operand invalid
+qo	\\s***:*[[.a.]]\\]\\W	b1 1-	
+	[^[[=a=]]-(?s))	]\nA{é	invalid regular expression: quantifier operand invalid
+	(?i)(?j)\\v[[:word:]]?	]abé\n\n	invalid regular expression: quantifier operand invalid
+gqipx	[=,	]1a-\\	invalid regular expression: invalid argument to regex function
+qn	\\Z\\{}{1,}\\e(?w)	1bb\\-	invalid regular expression: invalid argument to regex function
+gqinpw	\\< \\A	\\]111	invalid regular expression: invalid argument to regex function
+no	[\\a	Aab]aa	invalid regular expression: brackets [] not balanced
+ei	alpha(?x)	a éA 	invalid regular expression: quantifier operand invalid
+	\\\\(?=[[:>:]]	A--))	invalid regular expression: parentheses () not balanced
+n	\\(\\f	ab{{1a	
+p	\\1	aA-)b	invalid regular expression: invalid backreference number
+	(?j)	]é-éA	invalid regular expression: invalid embedded option
+ex	\\Sab	1)A\n-	
+ix	[	{\\\\ab\n	invalid regular expression: brackets [] not balanced
+x	||\\{\\s***?	\\abAéab	invalid regular expression: quantifier operand invalid
+q	]\\x61***:\\0^\\{1\\}	a\n-1 	
+q	^\\q	]ab \n)	
+qw	b-a.\\Z	1bé a	invalid regular expression: invalid argument to regex function
+nx	#,NUL	-\n\nAab	0 -1
+bix	hyphen[[.hyphen.]-b]	ab] abé	
+e	[a-\\d]\\U00000061\\]	A\nééab	invalid regular expression: invalid character range
+	[\\u61	1-\néé	invalid regular expression: invalid escape \\ sequence
+qw	\\e[[=a=]]***=	AA]]-	invalid regular expression: invalid argument to regex function
+w	a(?j)	Aa1A{	invalid regular expression: quantifier operand invalid
+bqnpo	(?p)(\\}[[=a=]]	aéé1a	invalid regular expression: invalid argument to regex function
+px	\\s]+?***=	\\{1ab\\	invalid regular expression: quantifier operand invalid
+b	\\)\\cA(?j)# a\n\\}\\)	{{)ab	invalid regular expression: parentheses () not balanced
+	[^[:space:]b]\\u0061	 ]-b]	
+i	{*\\]	 ab-) 	
+ei	??b[:	\nab{{é	invalid regular expression: quantifier operand invalid
+	)$[[.a.]]	11]Aa	invalid regular expression: parentheses () not balanced
+ip	(?<!]	){-1]	invalid regular expression: parentheses () not balanced
+eqw	***:(?i)\\U00000061(?i)	{\n-{ab	invalid regular expression: invalid argument to regex function
+g	***:(\\(	{abé1{	invalid regular expression: parentheses () not balanced
+	\\2.(?i)[[:word:]]+?	]A){ab	invalid regular expression: invalid backreference number
+	.]*?(?n)	bAabbab	invalid regular expression: quantifier operand invalid
+bwx	(?#x)\\yb(?n)	é]ab\\b	
+	[[.a.]].]\\B***\\W	ébA\\{	invalid regular expression: quantifier operand invalid
+	{1,}-\\b	abab{\n\\	invalid regular expression: quantifier operand invalid
+en	[:(?#||\\10	ab1 {\\	invalid regular expression: brackets [] not balanced
+p	(?n)$	{1é\\-	5 4
+o	\\1***	a\n1{\\	invalid regular expression: invalid backreference number
+beix	(?p)a[=	{\nb\\ab	invalid regular expression: quantifier operand invalid
+e	\\x	) 1-1	
+e	 \\<	éab)1A	
+	hyphen(***?[a\\d]\\v\\U00000061	])A))	invalid regular expression: quantifier operand invalid
+	)\\A	A1a1\n	invalid regular expression: parentheses () not balanced
+i	\\Y^||\\A\\z?	éb{é 	invalid regular expression: invalid escape \\ sequence
+	{$:]	ab )1	
+	\\B?hyphen\\S\\<\\u0061	a{Aa{	
+i	\\z{2,1}[[:alpha:]]](?#x)	1ab1 A	invalid regular expression: invalid escape \\ sequence
+q	(\\\\é	ééaabé	
+i	\\0\\S	-ab-é\\	
+	[[.a.]]***	 )11]	invalid regular expression: quantifier operand invalid
+	ab	\\-)\n{	
+e	](?i)\\2	\\ )ab	invalid regular expression: quantifier operand invalid
+b	***:(?i)	]b 1a	0 -1
+	)***=	\\ ]1 	invalid regular expression: parentheses () not balanced
+	)alpha	abAab)A	invalid regular expression: parentheses () not balanced
+iw	}\\r\\y?***)	éb\\\\A	invalid regular expression: quantifier operand invalid
+p	***=\\A}	1A -a	
+bx	\\f\\\\u0061	\n\n é1	
+inw	ab\\z{1	ab ]1	invalid regular expression: invalid escape \\ sequence
+	a-b[a\\d]	Ab-Aa	
+o	space\\y	aaA a	
+e	nope|\\1\\r(?e)	 \n\n1{	invalid regular expression: quantifier operand invalid
+qpw	{1,2}+\\cA[	Aéb\\-	invalid regular expression: invalid argument to regex function
+	(?p)***	)aa]A	invalid regular expression: quantifier operand invalid
+w	***=^(?i)	1éa]1	
+	\\<+?	]1-A 	
+qwo	\\v	\n-\nabb	invalid regular expression: invalid argument to regex function
+o	\\m.]***?\\{1\\}\\n[[:alpha:]]	A]\\é1	invalid regular expression: quantifier operand invalid
+i	[[.hyphen.]-b]|	baA\na	0 0
+ewo	\\][[=a=]]a]b-a	)ab]))	
+qi	(?ix))[[:word:]]	{aba)b	
+q	(?ix)b[a-\\d]+?	 )\n1{	
+	\\0	a1A{A	
+b	(?s)-{1\\n\\(\\U00000061	 \n a1	invalid regular expression: parentheses () not balanced
+w	[=\\v\\x	-éa1\n	invalid regular expression: invalid escape \\ sequence
+wx	*\\x(?x).]	éA)]A	invalid regular expression: quantifier operand invalid
+gb	a[:(?i)[	{ \n{b	invalid regular expression: brackets [] not balanced
+nx	(?x)\\v	){\n1\n	
+p	\\s][[:<:]]\\cA	)-\\A\n	
+giwo	{2,1}[[.a.]]é	-é)]a	invalid regular expression: quantifier operand invalid
+	(?s)(?p)(?e)\\>ab\\((?e)	{{{\nab	invalid regular expression: quantifier operand invalid
+q	[=\\d(?#[[.hyphen.]-b][=	bA-\n-	
+q	\\z(?i)\\(#	AA\\1a	
+n	\\)alpha	- A\n-	
+n	[[.a.]]\\cA	é\n-\\b	
+x	(?:[=	aaé\\{	invalid regular expression: brackets [] not balanced
+e	\\u61\\a\\{***:(?i)\\f	]b-\\1	invalid regular expression: quantifier operand invalid
+w	# a\n(?:??	b\\ 1A	invalid regular expression: quantifier operand invalid
+i	# a\n[^	ab éa]	invalid regular expression: brackets [] not balanced
+i	\\d\\r\\{1\\}\\r\\(	é\n-b 	
+	\\d	 ]11a	2 2
+	(?\\U00000061\\r(?p)	\\-\n 1	invalid regular expression: quantifier operand invalid
+o	\\(	\\b1\nA	
+	{1,2}a\\01[[.hyphen.]-b]	a\\b]{	invalid regular expression: quantifier operand invalid
+	\\<	\\\\ b1	
+b	\\D-(alpha[[:alpha:]]	ab-\\{\n	
+x	\\U00000061\\f*?	 1- {	
+q	+?\\z\\é(.\n	Aéab\né	
+o	:](?w)[(?p)a\\0	A1{\n-	invalid regular expression: quantifier operand invalid
+eo	hyphen	]aA-A	
+wo	+?[[.a.]](?#(?#x)a-bnope	A\\-  	invalid regular expression: quantifier operand invalid
+g	*?# a\n	)\n ab{	invalid regular expression: quantifier operand invalid
+	(?ix))\\b(?ix)[:\\01\\10	é{{{b	invalid regular expression: parentheses () not balanced
+ben	\\s^\\v\\2aba	b1\n)ab	
+x	\\y(?b)\\é	1]ab{1	invalid regular expression: quantifier operand invalid
+	(?e)[^	1{1\n1	invalid regular expression: brackets [] not balanced
+go	,(?n)#	1)1\n)	invalid regular expression: quantifier operand invalid
+	??\\1{1[a-\\d]	\n1b A	invalid regular expression: quantifier operand invalid
+	\\2\\b\\y	Aab\n ]	invalid regular expression: invalid backreference number
+bw	***:[[:<:]]	\\{  \\	
+o	b-a[\\w-a]***:(?i){1,2}\n	ab1 ab	invalid regular expression: invalid character range
+	*?-(	\n-\\]b	invalid regular expression: quantifier operand invalid
+	(?ix)(?:{256}([\\w-a]\\1\\u61	\\ abab	invalid regular expression: quantifier operand invalid
+geqxo	\\)(?e)(?e)***?[[:>:]]	{ \n\\A	invalid regular expression: invalid argument to regex function
+g	\\<\\1\\(	\\Aa]é	invalid regular expression: invalid backreference number
+qo	(?s)	\\)1{\n	
+b	{1,}\\u61-	abab)\\	
+bew	[\\{{1\\(#	)abA  	invalid regular expression: brackets [] not balanced
+eqo	(?i)space[.	é\\\n-b	
+bin	\\].]	{1Aé1	
+p	spacenopenope\\cA\\cA\\n	ab-{ab]	
+bewx	\n\\u0061(?#	aA\n\na	invalid regular expression: quantifier operand invalid
+xo	\\<***:	 1aA{	invalid regular expression: quantifier operand invalid
+qw	[=b	)  abb	invalid regular expression: invalid argument to regex function
+bo	\\B*	Ab]é]	0 -1
+w	$\\1	]\\ééé	invalid regular expression: invalid backreference number
+w	alpha\\01	\\b{-A	
+be	\\2^\\fhyphen(?ix)\\w	-]1)ab	invalid regular expression: quantifier operand invalid
+qx	\\({	A{a])	invalid regular expression: invalid argument to regex function
+n	ab(?w)\\é	aé )a	invalid regular expression: quantifier operand invalid
+x	]\\x\\<	éb1b1	invalid regular expression: invalid escape \\ sequence
+qwo	[[:word:]]\\0	1ééab\n	invalid regular expression: invalid argument to regex function
+g	][	 \n-\\{	invalid regular expression: brackets [] not balanced
+	#\\	éé]a1	invalid regular expression: invalid escape \\ sequence
+	(?p)b-a{	\\1  -	
+	\\w.]	{]{{)	
+	.a[=	1aabéa	invalid regular expression: brackets [] not balanced
+gbo	(?p)	ab\nA{a	
+bei	(?b)\\y# a\n	1a]  	invalid regular expression: quantifier operand invalid
+	\\Z,	-\n]\\b	
+bo	(?<!a\\(	ab]ab {	invalid regular expression: parentheses () not balanced
+qx	[\\)\\U00000061\\\\.	\n-ébA	invalid regular expression: invalid argument to regex function
+gbn	(?<!(?b)(?b)\\x	{]b\\-	
+	(?j)[^\\{1\\}[[.hyphen.]-b][[=a=]]$+?	\n\\ \nb	invalid regular expression: invalid embedded option
+	(?## a\n	 \\{ -	0 -1
+xo	**?\\w[^[:space:]b][[:word:]]\\U00000061	\\]-Aab	invalid regular expression: quantifier operand invalid
+q	***|nope\\s	 ab)-{	
+	[=\\w	)b)é 	invalid regular expression: brackets [] not balanced
+in	(+\\s	Aab{ a	invalid regular expression: quantifier operand invalid
+gb	(?<!]*?nope	ab)b{]	
+p	[[:<:]]??	A\\)ab\n	invalid regular expression: quantifier operand invalid
+	[\\w-a]{256}{1,2}	aé-ab{	invalid regular expression: invalid character range
+ino	(?n)\\e[[:>:]]	abab ]]	
+bqo	(?ix)+	ab1a){	
+ip	{256}\\)	a-{\n{	invalid regular expression: quantifier operand invalid
+io	(?#\\vb](?b)	1{b1é	0 -1
+n	***?	)A1{ab	invalid regular expression: invalid regexp (reg version 0.8)
+b	\\{1\\}\\D\\Y	--b\n]	invalid regular expression: quantifier operand invalid
+w	\\1	)) 1a	invalid regular expression: invalid backreference number
+ew	-)[.	a{é\\\n	invalid regular expression: brackets [] not balanced
+i	\\][^é	\\1A\na	invalid regular expression: brackets [] not balanced
+n	[\\w-a]\\d	-1b \n	invalid regular expression: invalid character range
+io	\\f(?n)(?:	\\{aab\n	invalid regular expression: quantifier operand invalid
+en	space)	A-abé1	
+	(?q)\\B*{2,1}\\u0061	)ab--{	
+exo	***{1,2}\\e??	 {-\nb	invalid regular expression: quantifier operand invalid
+	$(?q)	AA\\ {	invalid regular expression: quantifier operand invalid
+q	[[.hyphen.]-b]\\S\\A***=	1]] a	
+g	]||(?j)	-Abé]	invalid regular expression: quantifier operand invalid
+	=](?ix)*[[:alpha:]]\\M\\f	é{\n{\n	invalid regular expression: quantifier operand invalid
+	(?w)\\w	éAa\\\n	1 1
+	(?#ab\\B(?s)[^(?s)$	\\aabA)	invalid regular expression: brackets [] not balanced
+i	\\)=].]	éaAbA	
+q	\\U00000061	\\ ab\\-	
+x	\\u61	\n]aba\n	invalid regular expression: invalid escape \\ sequence
+e	\\cA[[.a.]]||[a[[:alpha:]]	aéé] 	0 0
+gpo	[.\\>\\bnope	éb\nA]	invalid regular expression: brackets [] not balanced
+qwx	\\r(?x)\\f[[=a=]]	\néa\na	invalid regular expression: invalid argument to regex function
+	b\\Y[\\w-a]:]\\a	a )\nab	invalid regular expression: invalid character range
+	*\\{*?ab	-\\-é\n	invalid regular expression: quantifier operand invalid
+g	\\}\\b	 A]1\n	
+o	[=,\\n	1)-{\n	invalid regular expression: brackets [] not balanced
+ip	\\D{1,}??	-1é{\\	invalid regular expression: quantifier operand invalid
+w	{1,2}\\m\\(	\nbA\n1	invalid regular expression: quantifier operand invalid
+	[\\S	-)1é-	invalid regular expression: brackets [] not balanced
+	\\Wb-a	A)1{A	
+qp	\\S\\w{1\\{1\\}	 a\\A)	invalid regular expression: invalid argument to regex function
+gew	{2,1}\\M(?b)\\u61[\\w-a](	A\n) )	invalid regular expression: quantifier operand invalid
+	(?# ?\\U00000061	]]é)a	0 -1
+p	(?w){2,1}\\x61[a-\\d]?	-]\\{a	invalid regular expression: quantifier operand invalid
+o	[\\>?\\01ab	\\ab-a\\	invalid regular expression: brackets [] not balanced
+b	\\q[.\\)-	ébAb)	invalid regular expression: brackets [] not balanced
+o	[a-\\d]\\{1\\}	)é\n{1	invalid regular expression: invalid character range
+	[[.a.]]\\(?:	1Abé\\	
+e	\\{1\\}	b)]-\\	
+q	\\e	ba)ab	
+e	\\é\\1[.	{1\\-]	invalid regular expression: brackets [] not balanced
+e	{1\\\\(?s)	aa\\ \\	invalid regular expression: quantifier operand invalid
+	[a\\d](?=	 ]{{b	invalid regular expression: parentheses () not balanced
+g	\\w\\wa \\	 ab bab	invalid regular expression: invalid escape \\ sequence
+o	***(?j)$nopenope	 -{b-	invalid regular expression: quantifier operand invalid
+w	b-a(?q)][[:>:]]?{	ba\\b-	invalid regular expression: quantifier operand invalid
+	.\\s	éA11)	
+p	a-b)(	ab)]éa	invalid regular expression: parentheses () not balanced
+npo	[[.hyphen.]-b]\\m	é]1]\n	1 1
+e	#(?=^\\a	bé{ab{	invalid regular expression: quantifier operand invalid
+wo	$(\\f	A]é ab	invalid regular expression: parentheses () not balanced
+gw	(?j) ]	\n1 \nab	invalid regular expression: invalid embedded option
+wx	(?j)=]+?	abb 1A	invalid regular expression: invalid embedded option
+gi	|[^	\n--1ab	invalid regular expression: brackets [] not balanced
+gipw	=](?n)\\Yanope]	é)\n1b	invalid regular expression: quantifier operand invalid
+gx	(?e)\\*?	A) a\\	0 -1;1 0;2 1;3 2;4 3;5 4
+bno	***:(?i)\\\\$b{1,2}-	 1-é{	
+gpo	[a\\d]	a-ab\nb	0 0;2 2
+en	(?n)***:\\U00000061\\e\\q	\\ \\]{	invalid regular expression: quantifier operand invalid
+e	\\{1\\}(?e)[a\\d](?w)	] b a	invalid regular expression: quantifier operand invalid
+	(?i)[\\B\\v)	éa\\\\é	invalid regular expression: brackets [] not balanced
+gw	(?:]	\\Aéé]	invalid regular expression: parentheses () not balanced
+	\\S***=)	-)b]\n	invalid regular expression: quantifier operand invalid
+o	\\S\\z\\y\\)?	a)\naa	invalid regular expression: invalid escape \\ sequence
+	[^[:space:]b][\\cA\n(?q)(	){abAb	invalid regular expression: brackets [] not balanced
+eo	(?i)NUL\\m\n[a-\\d](?j)	1)A  	invalid regular expression: quantifier operand invalid
+eo	]\\s\\A	abb{aa	
+e	}\\10(?x)\\}alpha\\q	1aabé	invalid regular expression: quantifier operand invalid
+q	\n\\q(?:\\0	]ab-)-	
+nw	[=[:\\{1\\}a	 \\{bA	invalid regular expression: brackets [] not balanced
+	[a-\\d]]{2,1}\\>(?s)\\t	\nab]AA	invalid regular expression: invalid character range
+	alphanope\\S(?n)($	))-ab-	invalid regular expression: quantifier operand invalid
+o	(+	\n bé{	invalid regular expression: quantifier operand invalid
+ipx	:]+?[[:<:]]	1bA\n]	
+q	[.***:	aA)aba	
+bi	\\w[a-\\d]\\10||	a--ab)	invalid regular expression: invalid character range
+g	\\u0061a[	bAaba-	invalid regular expression: brackets [] not balanced
+px	\\][^[:space:]b]|{256}[[=a=]][.	aé-\\b	invalid regular expression: quantifier operand invalid
+	((?e){1	 )bbab	invalid regular expression: quantifier operand invalid
+wo	(?x)(?#x)	)A)bb	0 -1
+	(\\U00000061\\U00000061	 \\\\- 	invalid regular expression: parentheses () not balanced
+o	\\S\\aNUL	 )aba{	
+o	[[:>:]]\n\\Y.]	)1A\\1	
+qo	\\x[=(?p)\\t\\S	)a]11	
+g	é\\W[^[:space:]b]	béab) 	
+	\\f\\t(hyphen***	)1éa 	invalid regular expression: quantifier operand invalid
+x	[[:alpha:]]\\10\\x\\M	a\n]ab1	invalid regular expression: invalid escape \\ sequence
+	[[:>:]]{,2}(?w)	é]{ab)	invalid regular expression: quantifier operand invalid
+	# a\n{,2}^\\ba[a-\\d]	ab{{a\n	invalid regular expression: invalid character range
+e	\\{	]{b\n\n	1 1
+qwx	\\A|	a-\né\n	invalid regular expression: invalid argument to regex function
+	\\](?p)	b-) 1	invalid regular expression: quantifier operand invalid
+ix	[\\w-a]b\\Z	\n\\-{\n	invalid regular expression: invalid character range
+	\\né)(?:	A-a\\b	invalid regular expression: parentheses () not balanced
+ino	b|hyphen{1,}	abéab1 	1 1
+	[[.hyphen.]-b]\\t	\n1 \\)	
+	[[:>:]]) b-a$	1abé1 	invalid regular expression: parentheses () not balanced
+	[[:alpha:]][\\s	aAAa1	invalid regular expression: brackets [] not balanced
+	(?w)[[:>:]]|=]	--a é	3 2
+ei	^+?	\\{ab-A	invalid regular expression: quantifier operand invalid
+epw	\\u0061#(?i)	]-a\n 	invalid regular expression: quantifier operand invalid
+gbq	# a\n{1,}(?ix)	abb-abA	
+w	b-a\\r\\<\\x\\A\\é	ab1é1é	invalid regular expression: invalid escape \\ sequence
+b	\\w	 {\néab	
+bw	*\\1alpha#	A{abaab	invalid regular expression: invalid backreference number
+bn	nope(?x)b-a[[.a.]]	b1)-]	
+gqo	***:(?e)[[:word:]]||\\é	é]abé)	
+qp	[\\)	\n\\{ab\n	invalid regular expression: invalid argument to regex function
+	\\n\\s??[.{1,}[\\w-a]	)-\\b-	invalid regular expression: invalid character range
+p	 \\q[[.hyphen.]-b]\\B	AabaéA	invalid regular expression: invalid escape \\ sequence
+g	{(?q)	ab{-b1	invalid regular expression: quantifier operand invalid
+w	***:[[:alpha:]]\\01{,2}	aa]\n1	
+i	\n(\\w\\2\\r	é\\-b\n	invalid regular expression: invalid backreference number
+	\\a(?i)-	)ab\n1b	invalid regular expression: quantifier operand invalid
+i	\n(?b)hyphen+\\M	\\]éabb	invalid regular expression: quantifier operand invalid
+bwo	\n{|\\U00000061(?#x)	\\A\né-	
+bw	\\W	aAabéé	
+bx	[[:<:]](?w)\\(	A{aéé	invalid regular expression: parentheses () not balanced
+np	[^[a-\\d][[=a=]][=\\M	A\nb- 	invalid regular expression: invalid character range
+x	+?(?x)\\(\\t	b\nab]]	invalid regular expression: quantifier operand invalid
+o	******(?e)	1b)ab	invalid regular expression: quantifier operand invalid
+gwx	***:(?i)[[:word:]]\\2{2,1}	é]\n {	invalid regular expression: invalid backreference number
+g	(?ix)]\\W(?p)[\\w-a]	)ab-1\n	invalid regular expression: quantifier operand invalid
+eq	space:]\\D	 { abab	
+	(?j)[a-\\d]\\)\n	A1Aab\n	invalid regular expression: invalid embedded option
+e	(?ix){1,2}\\m\\b+?	{  bab	invalid regular expression: quantifier operand invalid
+q	\\>***?\\A[[.hyphen.]-b]\\y	abbé\n-	
+q	(?w)\\) 	aA-\né	
+w	\\t\\m\\2	Aab-a{	invalid regular expression: invalid backreference number
+	{1\\cA[[.hyphen.]-b]	1] b\n	invalid regular expression: quantifier operand invalid
+be	***:(?i)\\m[[.hyphen.]-b])	\\]é]A	invalid regular expression: parentheses () not balanced
+w	$[.	a ]aba	invalid regular expression: brackets [] not balanced
+o	***[^[:space:]b]\\d[\\w-a]^(?=	\\{ Ab	invalid regular expression: quantifier operand invalid
+o	*[[=a=]]\\a	aééAa	invalid regular expression: quantifier operand invalid
+eqiw	\\}]	{\\--\\	invalid regular expression: invalid argument to regex function
+gipwo	\\n[[:alpha:]]hyphen	-b-\\]	
+gq	[[:<:]]\\)\\x	\\b\n\\-	
+ix	 \\Z{256}{2,1}[=é	\n\\) -	invalid regular expression: quantifier operand invalid
+q	 {,2}# a\n	b 11b	
+bpo	{1(?q)(?w)\\Yé\n	 aab]ab	
+ix	[[.hyphen.]-b]*?\\Z	]bA)ab	4 5
+p	[[.hyphen.]-b]hyphen||\\x{1,}\n	  ab]1	invalid regular expression: invalid escape \\ sequence
+	 ]hyphen(?<!(	 -bA-	invalid regular expression: parentheses () not balanced
+bep	\\}	\naé)]	
+x	[[.hyphen.]-b]\\z	){a{ 	invalid regular expression: invalid escape \\ sequence
+	(?e)\\01\\)\\{	]A{)-	
+p	(.]*	 Aé-\\	invalid regular expression: parentheses () not balanced
+qi	(?p)(?w)	ab\nab]é	
+	|\\v\\é(?w)[[.a.]]	\n\n])é	invalid regular expression: quantifier operand invalid
+po	NUL\\q\\w:]\\t	  1ab 	invalid regular expression: invalid escape \\ sequence
+o	{2,1}-	]{é\n 	invalid regular expression: quantifier operand invalid
+w	(?:\\A	A]aa{	invalid regular expression: parentheses () not balanced
+	\\D\\z\\m(?b)\\	aA\néa	invalid regular expression: invalid escape \\ sequence
+qn	(?j)\\é(?j)	{é\\- 	invalid regular expression: invalid argument to regex function
+p	=]\\x61[[:alpha:]]	b{]]ab	
+o	)\\(	\\é 1-	invalid regular expression: parentheses () not balanced
+w	-\\Z	 a1\\ 	
+	(?q)\\2[\\}	bab{abA	
+q	space((?j)\\w	éb1A1	
+	\\(#\\M\\y\\m	é ]\\]	
+i	{1,}\\2	{A]Aé	invalid regular expression: quantifier operand invalid
+q	[.	A\n-bé	
+bq	\\u0061(?x)\\Mab\\2\\Z	a]\né)	
+n	\\0\\Z*?[[=a=]]	1éabA{	invalid regular expression: quantifier operand invalid
+	\\2	]\n-aba	invalid regular expression: invalid backreference number
+nw	:]^	a]ab  	
+x	(?#\\q.]\\n***=# a\n	)\\Aabab	0 -1
+beio	[\\w-a]	1)a]b	invalid regular expression: invalid character range
+gqp	\\b{1\\A\\a	ab)\n]a	invalid regular expression: invalid argument to regex function
+x	\\é	\\é1] 	1 1
+w	])=]	abb {ab	invalid regular expression: parentheses () not balanced
+ben	[.\\y(?#x)|	1ab a\\	invalid regular expression: brackets [] not balanced
+w	[a-\\d]a(?n)--	{a -A	invalid regular expression: invalid character range
+wx	](?:	A\\b\n1	invalid regular expression: parentheses () not balanced
+i	,{[:	ab{A -	invalid regular expression: brackets [] not balanced
+w	[[=a=]],\\n	abbbA	
+	b-a	é]A1]	
+gb	{,2}b-a[:	é]1aa	invalid regular expression: brackets [] not balanced
+bepo	(?i)(?<!\\b\\a\\B	b1{ab]	invalid regular expression: quantifier operand invalid
+gqp	\\M\\U00000061[a-\\d]	-aA{é	invalid regular expression: invalid argument to regex function
+n	(?ix)(?b)\\r[[.hyphen.]-b]\\w	\nAabb	invalid regular expression: quantifier operand invalid
+e	{1	\\\\\né{	invalid regular expression: quantifier operand invalid
+qnx	\\)	{a\\\\ 	invalid regular expression: invalid argument to regex function
+wx	(?s)\\a\\u61\\U00000061\\(	  ababA	invalid regular expression: invalid escape \\ sequence
+bq	[^[:space:]b](?q)	b b)]	
+	space)	a-Ab{	invalid regular expression: parentheses () not balanced
+	{1,}	abaabAb	invalid regular expression: quantifier operand invalid
+	[[:>:]]	\n { A	5 4
+qx	(?w))[(?=	b1\\abb	invalid regular expression: invalid argument to regex function
+	a-b	-A1-)	
+e	?***:(?i)\\ya\\snope	]-{\\ab	invalid regular expression: quantifier operand invalid
+x	\\a{1,2}	\n1\\b 	
+b	((?<![[.hyphen.]-b]\\d\\a	aab-\n)	
+	(?w)***=\\d	éaé\nA	invalid regular expression: quantifier operand invalid
+x	\\é,	1abaa-	
+po	\\e	-b-A\n	
+b	\\Z[^{2,1}\\u0061\\w	ab\\)aba	invalid regular expression: brackets [] not balanced
+wx	?\\w\\01	ab{a] 	invalid regular expression: quantifier operand invalid
+	^b-a(?:***= (?:	b\\-a\\	invalid regular expression: quantifier operand invalid
+p	{1,}	ab\\{A 	invalid regular expression: quantifier operand invalid
+	|\\	\\a]é{	invalid regular expression: invalid escape \\ sequence
+	\\10\\a}	b - \\	
+	ab\\{\\{***[:	b]\\A1	invalid regular expression: quantifier operand invalid
+en	\\z|[	abé{éab	invalid regular expression: brackets [] not balanced
+e	#\\cA\\M\\u0061	\n\\{ ab	
+x	](?#x)\\Yb-a\\cA	ababé1\n	
+n	(?e)#	 \\\\\n{	
+ip	\\s-b(?w)(?w)	a\\A{1	invalid regular expression: quantifier operand invalid
+	,	b-a1]	
+	][.|# a\n\\2	{bé-)	invalid regular expression: invalid escape \\ sequence
+qp	[[:alpha:]] }[a-\\d]	]{Aa1	invalid regular expression: invalid argument to regex function
+e	a^\\é\\1	ba-\\\\	
+w	)(?p)	)]\\\na	invalid regular expression: parentheses () not balanced
+qio	\\(\\m(?<!(?j)[.+	]-{11	
+epx	***:(?i)|\\	Aa\n\n)	invalid regular expression: invalid escape \\ sequence
+bio	+?a	é-abb	
+gqp	(?q)[[:alpha:]]	Ab1-A	invalid regular expression: invalid argument to regex function
+p	\\m[\\1[[:<:]].	1b{-1	invalid regular expression: invalid escape \\ sequence
+px	\\,	-\\-\\)	
+bq	*?	ab]A]b	
+	[[:<:]](?b)\\B	a\\11b	invalid regular expression: quantifier operand invalid
+w	\\}{256}\\)	bab\né\n	invalid regular expression: invalid repetition count(s)
+p	\n(?b)	) baA	invalid regular expression: quantifier operand invalid
+gw	\\D+^	\\ab é-	
+	\n[[.a.]][[:word:]]\\w	)\nAb-	
+eno	\\D\\r\\d***?(?w)[a\\d]	\n \\ba	invalid regular expression: quantifier operand invalid
+i	\\>***	b{ab11	invalid regular expression: quantifier operand invalid
+g	^\\é\\]\\W}(?=	A\\aé)	invalid regular expression: parentheses () not balanced
+n	\\W(?#***=	\\A-{)	0 0
+gbi	(?e)[#\\v(?:	éb]\\\\	invalid regular expression: brackets [] not balanced
+p	\\S[[:alpha:]]***éa-b	\n)é{\n	invalid regular expression: quantifier operand invalid
+e	\\A\\b	Aab]Aab	
+b	[=\\r(?=-\\)\\)	aA{é\\	invalid regular expression: brackets [] not balanced
+	\\2[[.a.]]\\B	)]]\n\\	invalid regular expression: invalid backreference number
+bx	(?#^\\B	ab{{éA	
+w	[[:alpha:]](	A\nbé{	invalid regular expression: parentheses () not balanced
+q	nope\\f	]é1 ]	
+	***hyphen{1,2}\\u0061\\2	]bab]\n	invalid regular expression: quantifier operand invalid
+p	[=\\s\\}[[:<:]]+?	))\\ab-	invalid regular expression: invalid character class
+bw	\\D\\t\\]***:(?i)	bbAabé	invalid regular expression: quantifier operand invalid
+p	??$.]	b]1ab\\	invalid regular expression: quantifier operand invalid
+	\\1a	)-A]\\	invalid regular expression: invalid backreference number
+b	***:(?i)(	]a-)\n	invalid regular expression: parentheses () not balanced
+bwo	(?j)[=\\U00000061\\w[[.hyphen.]-b]#	bA)\\ab	
+bq	\\(\\u0061	a\n{éab	
+b	(?s)\\x\\(	 Ab 1	invalid regular expression: parentheses () not balanced
+g	\\{1\\}[[.hyphen.]-b]}]\\01	)\n{ab	
+qx	{{256}\\u0061\\>\\1	1)a\\b	invalid regular expression: invalid argument to regex function
+in	\\y\nNUL[(?p)[	a{{é\\	invalid regular expression: brackets [] not balanced
+b	\\U00000061\\a\\x61	)\\b\\1	
+n	[\\w-a]	ab1A1-	invalid regular expression: invalid character range
+o	\\cA\\t\\)-(?#\\x	{A bé	
+bn	\\),\\w	Aab- {	invalid regular expression: parentheses () not balanced
+q	*?\\y	é\\)aa	
+	\\v	-]1A-	
+	](?w)	]\n]-\n	invalid regular expression: quantifier operand invalid
+n	a\nspaceb(?ix)\\s	)\\béb	invalid regular expression: quantifier operand invalid
+	}+?	\\abbb 	
+en	(?b)***nope	 {)-\n	invalid regular expression: quantifier operand invalid
+e	\\>\\m	ababA\n\n	
+o	)\\2\\S\\é]\\r	-\nAA]	invalid regular expression: parentheses () not balanced
+	[[:alpha:]]||	ab\n1aab	0 0
+	,[\\w-a][[.hyphen.]-b]	aééAb	invalid regular expression: invalid character range
+w	(?x)\\t\\]\\e(?#x)??=]	{b\\b]	
+bw	\\1	bababb	invalid regular expression: invalid backreference number
+qn	\\<hyphen	ab 1aab	invalid regular expression: invalid argument to regex function
+bei	\\>\\B(?w)	\\) {ab	invalid regular expression: quantifier operand invalid
+nx	hyphenab\\v\\D\\cA	1-\\a{	
+inwo	*?	-é é\n	invalid regular expression: quantifier operand invalid
+	# a\nNUL***=	ab{a)A	invalid regular expression: quantifier operand invalid
+q	a-b	]-\n)é	
+	\\}(?#x)\\w\\y(?:\\s	a{\nA 	invalid regular expression: parentheses () not balanced
+n	a	1{ \\\n	
+	\\e}alpha[.(?j)	ééa1\\	invalid regular expression: brackets [] not balanced
+x	[[:<:]]{1	A){éab	invalid regular expression: quantifier operand invalid
+q	(?j)nope(?b)	ab)\\-é	
+ewx	|(?w)\\<[[:>:]]	{a{-]	invalid regular expression: quantifier operand invalid
+n	\\A{2,1}\\(\\{1\\}	) éb{	invalid regular expression: quantifier operand invalid
+qn	***=a	{a)\n\\	invalid regular expression: invalid argument to regex function
+pw	(?:\\\\x	\\A]1A	invalid regular expression: parentheses () not balanced
+	\\n(?s)(?n)	\\1éabé	invalid regular expression: quantifier operand invalid
+q	b.]\\	-{abaa	
+bep	[.a-b(?w) (?x)\\e	Aé)ab]	invalid regular expression: brackets [] not balanced
+	[=\\]***?alpha	\nA{A\n	invalid regular expression: brackets [] not balanced
+x	\\r[[.hyphen.]-b]	aa1-1	
+gw	||{,2}?$	1ababA1	0 -1;1 0;2 1;3 2;4 3;5 4;6 5;7 6
+g	]\\10?é	 éabab\n	
+	[[:<:]](?ix)***:(?i) ab	éA)A)	invalid regular expression: quantifier operand invalid
+i	[[.hyphen.]-b]\\D(?<!	{-\\a{	invalid regular expression: parentheses () not balanced
+	\\cA(?#é	é1é)]	
+bwo	\\a	 \nA\n 	
+i	NUL.]\\x61(}	ab)1abb	invalid regular expression: parentheses () not balanced
+ex	(?e)[[=a=]]{,2}{1	\n\na\n 	invalid regular expression: quantifier operand invalid
+wo	[[.a.]],[:\\10	Aé]bé	invalid regular expression: brackets [] not balanced
+gp	\\Ya[^\\{1\\}\\a	A-é  	invalid regular expression: brackets [] not balanced
+	(?:	ababa)a	invalid regular expression: parentheses () not balanced
+epx	hyphen	]ab{1	
+p	[.[[:<:]]ab[[=a=]][\\w-a]||	{\nb]\n	invalid regular expression: invalid character class
+g	-[[.a.]][=	éAbAab	invalid regular expression: brackets [] not balanced
+w	{1,2}=]	a---)	invalid regular expression: quantifier operand invalid
+bi	{1,2}(?p)(?b)	abA{-\n	
+po	(?q)	)-\\{ 	0 -1
+n	\\Z.\\]\\d	{-A\\-	
+w	:]a	\n]-éb	
+bxo	+?\\2	\\\nAbb	invalid regular expression: invalid backreference number
+e	\\\\\\e[a-\\d]	 )  {	invalid regular expression: invalid character range
+bwx	\\M\\(\\n\\x61	ab-éé 	invalid regular expression: parentheses () not balanced
+p	\\})	aaba]-	invalid regular expression: parentheses () not balanced
+w	\\{1\\}	é1-abA	
+	[]{2,1}hyphen(?n)	1]1aba	invalid regular expression: brackets [] not balanced
+w	[	b))bab	invalid regular expression: brackets [] not balanced
+i	\\Z?.]\\M\\é	{11\\a	invalid regular expression: quantifier operand invalid
+w	\\10nopeb-a?	ab)]A1	
+	\\S\\10(?i)é	A\\éA\n	invalid regular expression: quantifier operand invalid
+i	\\]a(?s)hyphen	a \\1A	invalid regular expression: quantifier operand invalid
+en	\\qNUL#{256}***\\]	\nA\\ba	invalid regular expression: invalid repetition count(s)
+n	***:\\va-b{(?i)\\n	b {-]	invalid regular expression: quantifier operand invalid
+io	\\}	11{A 	
+	\\Z	\\] ab\n	6 5
+qw	{,2}alpha\\r	)11]b	invalid regular expression: invalid argument to regex function
+w	\\<|	a]Aa\\	0 -1
+p	[^[:space:]b]	\\a-{é	0 0
+w	(?w)$b-a	]{1b1	
+i	 \\{***?\\D	1éab A	invalid regular expression: quantifier operand invalid
+qp	.][=\\x\\>	{A-\nab	invalid regular expression: invalid argument to regex function
+e	\\Z[=alpha	\\1Aé{	invalid regular expression: brackets [] not balanced
+bp	)	b-béa	
+	\\{1\\}-	1{b\\\\	
+eqnx	\\r# a\n{1{256}||	A1\\1a	invalid regular expression: invalid argument to regex function
+q	\\n	1\\{\nA	
+g	]\\2\\{ab-a$	{ééA1	invalid regular expression: invalid backreference number
+	*?\\z\\z# a\n]	 {]\n 	invalid regular expression: quantifier operand invalid
+e	(?b)bé	1a{éé	invalid regular expression: quantifier operand invalid
+	.(\\e\\Z{256}	a\\é\\{	invalid regular expression: quantifier operand invalid
+n	[a-\\d][[:word:]](?b)a	ab\\\\\\ 	invalid regular expression: invalid character range
+	\\a\\1	 Ab1b	invalid regular expression: invalid backreference number
+b	(***=	{\\\naé	invalid regular expression: quantifier operand invalid
+	(?ix)	ab{ \n{	0 -1
+eno	#\\n\\a$	1AAabb	
+x	[[.a.]]	Aab\\éA	1 1
+	(?j)\\01.[[:word:]]***?	abAé]]	invalid regular expression: invalid embedded option
+	[[.hyphen.]-b]	ab1{\\1	0 0
+	[.[[^\\0\\\\	é\\1A\\	invalid regular expression: brackets [] not balanced
+n	\\W\\A??(?=\\s	]]1{ab	invalid regular expression: quantifier operand invalid
+ein	\\x\\)	\nA\\{a	
+w	\\Z	]ab]  	6 5
+qi	]\n(?s)[a-\\d]\\d\\e	ba\n\\ 	
+	)\\r[[:<:]]\\{1\\}[\\w-a](?q)	aba  a	invalid regular expression: parentheses () not balanced
+w	\\Z(?<!\\([[.a.]][.	)é 11	invalid regular expression: brackets [] not balanced
+	\\M.[[:alpha:]](?e)	-Aab)b	invalid regular expression: quantifier operand invalid
+p	{1,}	){{\n-	invalid regular expression: quantifier operand invalid
+g	=]	{A{\n\n	
+i	\\W	1\\\n1]	1 1
+ex	[.	abaaé1	invalid regular expression: brackets [] not balanced
+	(?s)[[.a.]][.NUL\\B	a\\-\\\n	invalid regular expression: brackets [] not balanced
+po	[\\w-a](?#x)*\\qa-bNUL	A\\)é 	invalid regular expression: invalid character range
+pw	\\M\\sspace[^[:space:]b]\\yab	a-\\a1	
+g	{1***	é]A]b	invalid regular expression: quantifier operand invalid
+po	[$(?<!\\bb-a\\Z	-\\) b	invalid regular expression: invalid escape \\ sequence
+	\\S\\1	 abb{a	invalid regular expression: invalid backreference number
+bw	\\a***?	)]b-b	invalid regular expression: quantifier operand invalid
+i	a[#	é{] \\	invalid regular expression: brackets [] not balanced
+o	NUL\\e	b])éab	
+	 	a\\é{é	
+	b{,2}(?p)(?:\\*	\\-)ba	invalid regular expression: quantifier operand invalid
+geo	\\1\\b	\\é- 1	
+ew	[[:alpha:]]\\	aé\n1ab	invalid regular expression: invalid escape \\ sequence
+io	\\y[^\\S[[:>:]](?#x)	 \\1- 	invalid regular expression: invalid character class
+	*?	A{]abé	invalid regular expression: quantifier operand invalid
+q	,ab[[:alpha:]]\\	a \\)\\	
+beo	\n=]\\S 	éa-\\é	
+	{1,2}	ab]\\b 	invalid regular expression: quantifier operand invalid
+gqp	(?:{1	)b]]b	invalid regular expression: invalid argument to regex function
+q	[[.hyphen.]-b]\\>\\0NUL	{{éabé	
+b	\\d***(?#[^	]-ab{ 	invalid regular expression: quantifier operand invalid
+i	\\\\\\x61	1]\\é]	
+	a(?:*?(?b)[{256}	aab-1{	invalid regular expression: quantifier operand invalid
+bo	[=ab\\D\\b\\S	{\n]bé	invalid regular expression: brackets [] not balanced
+io	\\)	\n-aé\\	
+gqw	:]\\m(?i)*?\\]	A a{é	invalid regular expression: invalid argument to regex function
+xo	***?alpha\\d	ab-b1 	invalid regular expression: invalid regexp (reg version 0.8)
+	\\D[=(?p)[:{1,}	\\b))\\	invalid regular expression: brackets [] not balanced
+g	(?w).]\\d(?<![a-\\d]	{)-)A	invalid regular expression: invalid character range
+np	(?w)(?b)***:	\\Aé\\)	invalid regular expression: quantifier operand invalid
+n	+?\\Z(?<!}	ab\\aéab	invalid regular expression: quantifier operand invalid
+n	\\x61	\\1é A	
+bwx	\\2***:\\cA	 )b)b	invalid regular expression: invalid backreference number
+	\\\\||\\x61\\(\\>\\q	a)a]{	invalid regular expression: invalid escape \\ sequence
+	.+[a\\d]	éA1]a	0 4
+eq	[=***?\\e.	-ab )A	
+wo	\n***:	 --{a	invalid regular expression: quantifier operand invalid
+p	||+?\\)\\]	 {\\b1	invalid regular expression: quantifier operand invalid
+n	NUL[:	 bb)é	invalid regular expression: brackets [] not balanced
+bw	(?#x)-\\)	b\\- ]	invalid regular expression: parentheses () not balanced
+o	 {2,1}	 é\\ab]	invalid regular expression: invalid repetition count(s)
+nx	[\\0(?e)\\A\\v??	\\ab---	invalid regular expression: invalid escape \\ sequence
+q	{***{2,1}\\q\\u61	abb AA	
+b	.NUL\\f\\thyphen***:(?i)	éab1-	invalid regular expression: quantifier operand invalid
+ip	\\d+?}space\\([[:word:]]	]1abbb	
+x	\\r\\wé\\x	)é) -	invalid regular expression: invalid escape \\ sequence
+np	\\b[^	\néé] 	invalid regular expression: brackets [] not balanced
+gx	 \\a\\\\	--]Aa	
+x	{é	a)ééa	
+bep	(?j)||	])1bé	invalid regular expression: quantifier operand invalid
+qo	(?b)***?	\né{]a	
+	\\{1\\}\\<a-b[\\w-a]\\0# a\n	é ]\nab	invalid regular expression: invalid character range
+qw	\\f??	A\\aba\\	invalid regular expression: invalid argument to regex function
+q	\\m$\\a*?	\n\nb-)	
+x	******:	-Aaaba	invalid regular expression: quantifier operand invalid
+bq	(?b)\\fa{1,2}:][[=a=]]	aéA\n\n	
+n	[[=a=]][^[	\né\n]b	invalid regular expression: brackets [] not balanced
+w	[[:>:]]	\\]\n1a	5 4
+b	\\y[[:word:]]\\)[.[.)	-Aab)-	invalid regular expression: parentheses () not balanced
+	a-b\\{1\\}(?#x)	Aa{1{	
+bi	\\<\\Z*	a{-a-	0 -1
+	space***=	éé-ab1	invalid regular expression: quantifier operand invalid
+eqw	+?\\((?=\\n	 ] 1b	invalid regular expression: invalid argument to regex function
+o	[\\w-a](?j)[\\w-a]	 a]) 	invalid regular expression: invalid character range
+e	\\<??\\x[[:word:]]	\\1)abé	invalid regular expression: quantifier operand invalid
+xo	(?e)***\\W]-	-b]\\\n	invalid regular expression: quantifier operand invalid
+	{,2}	aa-abé	
+	[a-\\d](?e)\\D	\n]{\\a	invalid regular expression: invalid character range
+iwx	\\f\\>	b1)\\)	
+p	{256}\\{1\\}}nope[.	é\\ab{\n	invalid regular expression: quantifier operand invalid
+	(?w)\\{\\Ab-a\n	aéaba1	
+o	{1,2}(?j)	\\{)\n{	invalid regular expression: quantifier operand invalid
+	(?j)	\n-abab1	invalid regular expression: invalid embedded option
+	\\U00000061{2,1}\\0	b{A{é	invalid regular expression: invalid repetition count(s)
+gen	\n{1#\\x61,\\v[	1 Aba	invalid regular expression: invalid repetition count(s)
+n	(?w).{1b-a# a\n	]éa]]	invalid regular expression: invalid repetition count(s)
+w	(+\\\\)	-a\\\na	invalid regular expression: quantifier operand invalid
+qp	]\\cANUL\\cA{256}\\t	{a\n{ 	invalid regular expression: invalid argument to regex function
+	(?b)\\W	\n -Aé	
+eqw	\\A|\\]***:||	)Aéb-	invalid regular expression: invalid argument to regex function
+gn	(?i)\\w[[:alpha:]]$-	\\éé ]	
+g	\\W\\<]\\B\\r$	{\\A]a	
+p	[[=a=]]\\d(?j)	{ b- 	invalid regular expression: quantifier operand invalid
+	[a\\d]\\1.]	11\\)1	invalid regular expression: invalid backreference number
+gbx	(?i)***\\<[[=a=]](?<!	babaab	invalid regular expression: quantifier operand invalid
+nxo	***	{\n)Aa	invalid regular expression: quantifier operand invalid
+	é+\\x	A\\aab	invalid regular expression: invalid escape \\ sequence
+e	(?i)(\\é[\\<\\r	]-\\b{	invalid regular expression: quantifier operand invalid
+	+?\\r	Aab{ba	invalid regular expression: quantifier operand invalid
+epwx	(?p)\\D[[:<:]]|.]	aa{ )	invalid regular expression: quantifier operand invalid
+	alpha***:(?i)\\B\\s	a)-)]	invalid regular expression: quantifier operand invalid
+qx	\\q(?#	\\1AA 	invalid regular expression: invalid argument to regex function
+	[[.hyphen.]-b]\\01	éab\\aa	
+i	***?(?j)	\\abé{é	invalid regular expression: invalid regexp (reg version 0.8)
+	$***(?i)\\1(?q)nope	é)1aba	invalid regular expression: quantifier operand invalid
+ip	***:(?i)(\\>{,2}[[:>:]]*?	A1{aé	invalid regular expression: quantifier operand invalid
+b	[:]^	]-1-]	
+	\\t	)ab{a\\	
+wx	\\2\\>	a]abA 	invalid regular expression: invalid backreference number
+ex	\\D\\m\\D=]	\n {{ 	
+gbqi	nope\\x[a-\\d]	a{{ {	
+	\\Y\\x61(?=\\cA{1.]	\\ab1\\é	invalid regular expression: invalid repetition count(s)
+n	***:(?i)??)	1A\n\n1	invalid regular expression: quantifier operand invalid
+ip	b[a\\d](?#)\\)\\{	1a-aab	
+	[[:>:]][a\\d]	bab{é 	
+w	\\r+b-a	1b)a-	
+	(?x){1,2}{2,1}\\10	aab1 {	invalid regular expression: quantifier operand invalid
+go	.]\\q	ab{\\]	invalid regular expression: invalid escape \\ sequence
+p	:](?e){1,}\\w(?x)space	)ba é	invalid regular expression: quantifier operand invalid
+ep	(?w){1,2} [***:	A)1é{	invalid regular expression: quantifier operand invalid
+g	\\((?:{1|	1éb1a	invalid regular expression: quantifier operand invalid
+ein	\\S,	 ] \\)	
+i	\\fNULspace[[:word:]]	]---ab	
+x	(?p)[:(?<!	\n\\Ab1	invalid regular expression: brackets [] not balanced
+qpwx	(?x)\\<*?	1é-\nab	invalid regular expression: invalid argument to regex function
+geno	(?<!(\\x61	)1b1)	invalid regular expression: quantifier operand invalid
+w	[^\\f[^[:space:]b]b-a\\A)	)Aéab 	invalid regular expression: parentheses () not balanced
+gben	\\q]	aab]\n 	
+w	\\A	]-abéA	0 -1
+	 -***ab(?j)	béa1ab	invalid regular expression: quantifier operand invalid
+q	\\r(?b)space	a-A-\\	
+	nope	-é{1é	
+g	***={1,}space\\M(?q)	\n1éab\n	
+p	)\\b^	{Aab{ab	invalid regular expression: parentheses () not balanced
+gwx	(?q)(?q){1[	éA{A1	
+qw	(?e),*?\\<	ababa 1	invalid regular expression: invalid argument to regex function
+e	\\x61}.]\\>(?j)***?	]-)é1	invalid regular expression: quantifier operand invalid
+	\\u0061(?=	é a]A	invalid regular expression: parentheses () not balanced
+q	\\)+\\z	-a-b 	
+pw	[a-\\d]\\u0061((?=	\\1{1 	invalid regular expression: invalid character range
+w	^	Aé\\\n1	0 -1
+	(?e)b	bab]-	0 0
+o	\\0(?<!.]-	a\\\\-1	invalid regular expression: parentheses () not balanced
+o	\\)\\x61\\r\\r	-]-é-	
+i	nope\\n:]	éb]aba	
+	:]\\cA	ab\\aA\\	
+	\\Ab\\S[a\\d]	bab\\-é	
+n	\\tnope(?i)[[.hyphen.]-b]\\	aab] a	invalid regular expression: quantifier operand invalid
+	\\S	{ab]]A	0 0
+	{,2}(?p)	{ {]A	invalid regular expression: quantifier operand invalid
+p	\\s***:(?i)b??(\\Z	A]-AA	invalid regular expression: quantifier operand invalid
+qp	\\2\\{\\W[[:>:]]	\nA ab)	invalid regular expression: invalid argument to regex function
+w	\\],\\}	\né)11	
+e	# a\n.]\\B	a))) 	
+b	[^\\10\\a[[.a.]]é{1,2}	 \n\né-	
+n	??\\Z*?	b\né{]	invalid regular expression: quantifier operand invalid
+p	(?#+\\W\\\\	 {A A	0 -1
+q	\\d=]	\\\n{\\ 	
+nx	\n.[[:<:]]	-aabab{	0 0
+beix	***:\\Y(?ix)\\]\\b[=	)aA]1	invalid regular expression: quantifier operand invalid
+	+\\cA*\\t	)1\n\\ab	invalid regular expression: quantifier operand invalid
+	***:\\u0061\\w\\x61\\z[:	A ab1a	invalid regular expression: invalid escape \\ sequence
+nwx	# a\n{256}	--)1a	invalid regular expression: quantifier operand invalid
+eq	\\é??	11 ]a	
+	[=[^]***(?j)	)é) A	invalid regular expression: quantifier operand invalid
+e	\\W\\}\\B\\Z:][^	)AA ab	invalid regular expression: brackets [] not balanced
+	\\}(?p)	abA\\\n1	invalid regular expression: quantifier operand invalid
+g	\\]\\m\\r{1,2}[[:>:]]-	)-1{-	
+eqxo	\\u0061NUL	abb\nab{	invalid regular expression: invalid argument to regex function
+	[a-\\d]\\n\\	A\né1\n	invalid regular expression: invalid character range
+q	\\0\\([=	]{A-a	
+ip	\\0{256}NUL	 a\n)ab	invalid regular expression: invalid repetition count(s)
+g	***:{1\\u61anope***?	\nb\\-]	invalid regular expression: quantifier operand invalid
+gbwo	(?b)\\A\\(\\e\\{1\\}+(	{\n Aab	invalid regular expression: parentheses () not balanced
+b	||}\\1+	 )A--	invalid regular expression: invalid backreference number
+q	(?q)	1\naab\n	
+b	\\M	a)é{{	
+w	{1,2}{1\\1\\	1)\n\nA	invalid regular expression: quantifier operand invalid
+ep	]^{2,1}\\x\\e	\\-ababA	invalid regular expression: quantifier operand invalid
+	(?=\\b	]1\\\\1	invalid regular expression: parentheses () not balanced
+i	\\S(?x) \\(	bAAab{	invalid regular expression: quantifier operand invalid
+g	\\r\\0	\\aAa{	
+	(?ix)\\m\\e	\naab{é	
+qi	(?b)+\\b	1A]-]	
+i	(?:a[[=a=]]\\{1\\}(?i){1,2}	aAaéé	invalid regular expression: quantifier operand invalid
+e	\\(\\]\\{1\\}	Ab-abA	
+	\\u61\\](	{)\\a\n	invalid regular expression: invalid escape \\ sequence
+g	(?n)(?=(?w)\\\\\\e	aA  a	invalid regular expression: quantifier operand invalid
+bx	\\d)	]éA))	
+x	\\2(?=\\10\\B\\)	abAa)	invalid regular expression: invalid backreference number
+px	\\m(?b)	\néa \n	invalid regular expression: quantifier operand invalid
+g	{\\cA{256}^\\e	]\\ab]ab	invalid regular expression: invalid repetition count(s)
+	\\y{1\\n[\\w-a]\\W	a-abé\n	invalid regular expression: quantifier operand invalid
+b	é\\z[[:>:]]	é-]\n]	
+	(?p)	-\\aA-	0 -1
+w	\\w+\\M	)\n-aab	3 5
+g	[[.hyphen.]-b]??(	]A{ é	invalid regular expression: parentheses () not balanced
+	(?q)[[.a.]]||\\t	{b{\n]	
+o	\\2\\d*?	aabb) 	invalid regular expression: invalid backreference number
+	=]:]	1{aA\\	
+e	(=]	\\aab\\]	invalid regular expression: parentheses () not balanced
+bp	\\r{1	-\n 11	
+gp	\\10	{ab1A{	
+ge	(?x)[	]-ab]a	invalid regular expression: quantifier operand invalid
+o	\\B\\A){1,}\\e*?	]ab]1)	invalid regular expression: parentheses () not balanced
+	\\u0061\\t[	]é)]]	invalid regular expression: brackets [] not balanced
+gio	||***?b	é)Aa-	invalid regular expression: quantifier operand invalid
+	(?ix)(?i)+\\w\\B]?	{){abé	invalid regular expression: quantifier operand invalid
+x	(?s)[[.a.]]	é-\nA\\	
+	\\10[[:>:]]	)b{)é	
+in	\\M{256})	abb-{a	invalid regular expression: quantifier operand invalid
+n	***=\\x61***=\\)\\01\\cA	\\\\-é\n	
+	||\\u0061	-]é] 	0 -1
+bx	*\\u61$	{a\n b	
+bi	\\B\\\\n	A\\ abé	
+bq	ab\\x61(a\\>\\)	\\béab\\	
+bq	***=[[.hyphen.]-b]\\q	\nA{] 	
+o	\\D\\e	)\\{-é	
+	alpha(?q)\\cA[[:<:]]	b)]]-	invalid regular expression: quantifier operand invalid
+	[	\\]]){	invalid regular expression: brackets [] not balanced
+o	\\{	a]\n\né	
+w	(?w)[[:>:]]\\r	é-ab1)	
+q	{,2}\\u61[:\\v*?	é-A) 	
+	***:\\b\\n	bab 1{	
+e	(?n){\\cA	A ]\n)	invalid regular expression: quantifier operand invalid
+i	(?x)***NULba\\q	 {A\n-	invalid regular expression: quantifier operand invalid
+n	(?s)\\t\\v\n	abab\n{\n	
+qn	(?w).	{b])é	invalid regular expression: invalid argument to regex function
+n	(?= {,2}***?	1Aab-	invalid regular expression: quantifier operand invalid
+n	a[[=a=]]	  é11	
+	a-b\\x61\\S\\)	bé {a	
+x	(?e)\\b(?ix)	1]1b 	invalid regular expression: quantifier operand invalid
+	.][[.hyphen.]-b]	abab\n{é	
+xo	{256}# a\n\\Z\n(?b)\\cA	\\Aabbab	invalid regular expression: quantifier operand invalid
+ipo	],\\cA	- 1]A	
+iw	\\u0061	bb1\nb	
+w	***:(?i)\\)[\\w-a]	1{é1b	invalid regular expression: invalid character range
+gp	{256}NUL\\M{1,}	a{éé]	invalid regular expression: quantifier operand invalid
+n	^[a\\d]NUL	{\\)1{	
+b	\\{1\\}(?b){1	A])]ab	invalid regular expression: quantifier operand invalid
+geqwo	[[.hyphen.]-b]{# a\n*	 1 {1	invalid regular expression: invalid argument to regex function
+gex	(?:\\q{256}??	) \\b]	invalid regular expression: quantifier operand invalid
+nwx	\\S[	-ab\\]\n	invalid regular expression: brackets [] not balanced
+g	{,2}\\2\\}b[[:<:]](?=	éAba{	invalid regular expression: invalid backreference number
+i	\\{+.	a{- é	1 2
+w	??***=\\B\\é	é\\ababé	invalid regular expression: quantifier operand invalid
+bwo	a-b\\s(?=	-bab)1	
+qiw	{\\{1\\}	]1)]ab	invalid regular expression: invalid argument to regex function
+xo	(?<!\\Z\\{	AA1a 	invalid regular expression: parentheses () not balanced
+	(	 b\n ab	invalid regular expression: parentheses () not balanced
+be	||{1,2}\\]	]-éé)	invalid regular expression: quantifier operand invalid
+bn	,]:](?q)	aAA--	
+e	\\}\\>	{)ab)b	
+	((?:[.[[:word:]](?<!	b1a-a	invalid regular expression: parentheses () not balanced
+p	(?i)(?q)	b  ]\n	invalid regular expression: quantifier operand invalid
+n	{2,1}(?#x)[:(?x)	\n)A]{	invalid regular expression: quantifier operand invalid
+	\\A(?i){,2}{1,}\\Z(?:	A1a ]	invalid regular expression: quantifier operand invalid
+	\\2{,2}(?b)	{\naab\\	invalid regular expression: invalid backreference number
+	(?n){1 $	\naA1\\	invalid regular expression: quantifier operand invalid
+	[[.hyphen.]-b]# a\n[^\\u0061(?b)\\Y	b)-)1	invalid regular expression: invalid escape \\ sequence
+x	[.\\M-\\y\\b	- \\aab	invalid regular expression: invalid escape \\ sequence
+g	\\0+?=]b\\b\\M	)aab\\{	
+	\\D\\{	\\b1{A	
+	\\tb\\y	1  \\\\	
+	\\A.{1,2}(?e).\\f	aAab]1	invalid regular expression: quantifier operand invalid
+	\\\\{,2}	  aba-	
+bn	(?#x)\\m	1b])]	
+p	(?n)(\\[[.a.]]	 \\)ab\n	invalid regular expression: parentheses () not balanced
+gi	{256}\\}	)-é-b	invalid regular expression: quantifier operand invalid
+	(?x)\\u0061# a\n	{A{ab-	3 3
+gn	[a\\d]\\y	]]\nb 	
+x	***=\\(\\v|	\\\n )\n	
+bnp	(?=\\t(?q)[	A){b]	invalid regular expression: brackets [] not balanced
+gen	(?s)*\\b#),	babba 	invalid regular expression: quantifier operand invalid
+	[a-\\d]	é)\n1ab	invalid regular expression: invalid character range
+i	b***?[\\w-a]	]é A 	invalid regular expression: quantifier operand invalid
+eip	(?s)ab\\u61\\U00000061	AA{) 	invalid regular expression: quantifier operand invalid
+bipo	(?i)nope	\nab-\\-	
+bx	\\t.{}\\D	\n{])-	
+np	(?x)*]	)abéA{	invalid regular expression: quantifier operand invalid
+go	??(?j)\\(	1{\n{\n	invalid regular expression: quantifier operand invalid
+	\\u61{,2}\\t\\{1\\}[\\w-a]\n	ab-1AA	invalid regular expression: invalid escape \\ sequence
+	(?x)\\(\\q\\z	ab{A-é	invalid regular expression: invalid escape \\ sequence
+	\\t{1,2}{2,1}[	ab] b\\	invalid regular expression: quantifier operand invalid
+w	nope\\x61(?q)(?x)\\qa	)bbabb	invalid regular expression: quantifier operand invalid
+	\n\\U00000061# a\nnope	\\]a]\\	
+qip	(?q)\\b[a-\\d](?p)\\(	\\-]A-	invalid regular expression: invalid argument to regex function
+q	\\)[[.hyphen.]-b](?w)	 1))A	
+gwo	\\f\\>[[:word:]]	-{ )é	
+gwx	\\***:\\A[a\\d](?p)	1Aab\\ab	invalid regular expression: quantifier operand invalid
+nw	\\y$\\r	-a{a-	
+w	ab\\x(?: 	-\n-\\\\	invalid regular expression: invalid escape \\ sequence
+p	(?:{2,1}	- ébA	invalid regular expression: quantifier operand invalid
+	(?<![\\w-a].b-a,\\{1\\}	-a-A 	invalid regular expression: invalid character range
+gpo	\\M	1Aé ]	2 1
+	\\)(\\cA	1bé ab	invalid regular expression: parentheses () not balanced
+b	\\)\\)(?x)	ab \n{	invalid regular expression: parentheses () not balanced
+q	(?=$	abab ])	
+	^\\r*?***?	aé {-	invalid regular expression: quantifier operand invalid
+giw	\\n\\B($	)]\\1)	invalid regular expression: parentheses () not balanced
+wo	|***:(?i)|\\e\\)	b\\{1ab	invalid regular expression: quantifier operand invalid
+	-hyphen??	]bé{a	
+p	{,2}\\f***:	é){\\A	invalid regular expression: quantifier operand invalid
+qpx	.](?n)$\\éhyphen# a\n	1\na{-	invalid regular expression: invalid argument to regex function
+g	(?e)\\)[[:<:]]-\\01\\a	b\n{1{	
+	.(?n)}	\n{b]ab	invalid regular expression: quantifier operand invalid
+eiw	***:(?i)\\B\\(***?	--bbab	invalid regular expression: quantifier operand invalid
+	(?ix)\\x61	{-)A{	3 3
+bp	??*.\\<*	1 A ab	invalid regular expression: quantifier operand invalid
+gqp	***:	 {\\a\n	invalid regular expression: invalid argument to regex function
+p	[[:<:]]}a\\)(?q)	\nb{Aa	invalid regular expression: quantifier operand invalid
+	[^[:space:]b]\\10#[a\\d](?p)(?w)	\né\\ab-	invalid regular expression: quantifier operand invalid
+x	\\a[.	1\\1ba	invalid regular expression: brackets [] not balanced
+	*?\\m	1]{  	invalid regular expression: quantifier operand invalid
+	\\r{1,}^(\\y	A-\naab	invalid regular expression: parentheses () not balanced
+i	[^[:space:]b]\\W(?:)\\q	 abAa\n	invalid regular expression: invalid escape \\ sequence
+bp	[[:<:]]ab 	A\nbba	
+	[	\\b1){	invalid regular expression: brackets [] not balanced
+w	[a\\d]\\cA	ab{a )	
+o	# a\n\\}\\Y(?i)\\z(?n)\\u0061	\n{A\\)	invalid regular expression: quantifier operand invalid
+bw	[[.a.]]\\x61	ab\n )-	
+n	alpha\\(	1\néab\n	
+bn	\\([[:<:]]	aa\\A)	invalid regular expression: parentheses () not balanced
+ew	\\sab***?	\n{\\-{	invalid regular expression: quantifier operand invalid
+wo	(?q)\\b	b1 ]a	
+	(?i)]\\q	b a-A	invalid regular expression: invalid escape \\ sequence
+w	\\\\\\x	b\n{]ab	invalid regular expression: invalid escape \\ sequence
+ew	[a\\d]\\10{1(?:\\t	1)-1a	invalid regular expression: invalid repetition count(s)
+q	\\D\\z.]space(?n)\\Y	1\n-abé	
+	\\M||	{{1)ab	0 -1
+	***:(?i)\\\\m.	AbAa 	
+io	(?<!b^	\na1ab	invalid regular expression: parentheses () not balanced
+	\n\\((?#x)	abAéb1	
+	[[:word:]]nope	1]A-a	
+	((?#x)	é1-{A	invalid regular expression: parentheses () not balanced
+bi	alphanope([[.a.]]	{\\b1{	
+b	=][	 \\b)a	invalid regular expression: brackets [] not balanced
+	[\\(# a\nab(?=)	\\)\n\\\n	invalid regular expression: brackets [] not balanced
+gqx	(?b)***=.]	\\{b-b	invalid regular expression: invalid argument to regex function
+	\\>[=+?(?#x)\\{1\\}\\(	)]éA\\	invalid regular expression: brackets [] not balanced
+w	\\r\\{{1+\\u61	1a-abab	invalid regular expression: invalid repetition count(s)
+	\\10\\U00000061\\Y	aé\\)b	
+eqo	\\([.$\\v	{]\né-	
+p	\\\\s[[:<:]]\\u0061	\\] b-	
+epw	(?n)[^[:space:]b][.	a-é\n)	invalid regular expression: quantifier operand invalid
+qo	\\<***=b-a	 A- {	
+	\\{+[[:word:]]\\e\\w	\n-\né]	
+g	\\>	é] éé	
+p	\\0\\v	b)a\\)	
+b	[[.a.]]	{\n- \n	
+x	(?e)[[:>:]]	\\)a\\A	3 2
+en	***:}\\U00000061(?n)*?[[=a=]]NUL	a\\-{a	invalid regular expression: quantifier operand invalid
+	ab{2,1}	 1Aa-	invalid regular expression: invalid repetition count(s)
+	(?i)(?ix)\\n	ab{)aé	invalid regular expression: quantifier operand invalid
+q	(?i)\\U00000061{1,2}\\z	)\\-\\A	
+gbn	***:\n[(?ix)b-a	abaab1 	invalid regular expression: brackets [] not balanced
+e	\\10\\y[	 b1\\{	invalid regular expression: brackets [] not balanced
+	a(	)\\a{{	invalid regular expression: parentheses () not balanced
+	{[\\w-a][.	\n\\\naba	invalid regular expression: invalid character range
+q	{\\d(?#x)	{)-11	
+en	a-b\\D	\n11 -	
+eo	{256}	]b A]	invalid regular expression: quantifier operand invalid
+i	\\z\\{1\\}\\>b-a$	]a\nAab	invalid regular expression: invalid escape \\ sequence
+x	***:(?i)***:+?	{-AAa	invalid regular expression: quantifier operand invalid
+gp	a\\b	A \\)a	
+eo	\\x{1	{ A\\ab	invalid regular expression: braces {} not balanced
+q	hyphen]***:[[:alpha:]](?q)}	\\é\nAb	
+	\\é\\1\\cA	b\\A\n-	invalid regular expression: invalid backreference number
+gb	***:(?i)[[:<:]]	b]A]]	0 -1;2 1
+	***:\\2}	)]ab\n{	invalid regular expression: invalid backreference number
+	(?#(?ix)***?[\\w-a](?s)=]	Aé\n ab	invalid regular expression: quantifier operand invalid
+	\\m\\10	 a a{	
+q	\\x]](?=:]***=	é\n-)]	
+	\\)\\]	a){b1	
+p	(?i)***(?n)[[:>:]]	\\]]\né	invalid regular expression: quantifier operand invalid
+b	\\a-\\{	a1Aab)	invalid regular expression: braces {} not balanced
+q	*?\\B	 {b- 	
+pw	\\)ab	a\n1a]	
+g	(?j)[^[:space:]b]\\S .](?n)	é-Aé\\	invalid regular expression: invalid embedded option
+q	#\\W:](?n)	a))-{	
+	\\)	{\\\\\\1	
+in	*?***:#\\w{256}alpha	\n\\\n\\é	invalid regular expression: quantifier operand invalid
+n	\\z[[:<:]]\\w	Aab]{-	invalid regular expression: invalid escape \\ sequence
+ei	\\y(?<!(?s)	A\n{1A	invalid regular expression: quantifier operand invalid
+wx	\\>\\b\\e+?	)]]ab 	
+p	\\u61[	a){\\\\	invalid regular expression: invalid escape \\ sequence
+	)\\{1\\}\\] ??	bé\nb\\	invalid regular expression: parentheses () not balanced
+w	\\\\	Aa1)b	
+w	*?[=	-é \\ 	invalid regular expression: quantifier operand invalid
+bin	\\(?ix)(?#	é\n\n)\n	invalid regular expression: parentheses () not balanced
+ei	}a-b(?<!	Aé\\\\\\	invalid regular expression: quantifier operand invalid
+q	(?p){2,1}	éé1-)	
+gx	,.]	 {bA]	
+q	[:(	ab\n\\]]	
+	||	1{abA]	0 -1
+	\\zb-a}	)ab1  	invalid regular expression: invalid escape \\ sequence
+	?	Aaab]a	invalid regular expression: quantifier operand invalid
+gw	\\}\\U00000061	11-)a	
+	***=#(?#	 b\n])	
+	(?ix)(?# ***	é\\abbé	0 -1
+	||\\\\b][[:>:]]	\n- 1\n	0 -1
+ei	(?e)\\(	-])\nab	invalid regular expression: quantifier operand invalid
+g	NUL	 -b))	
+gx	((?q)\\b	 é\n\n\\	invalid regular expression: quantifier operand invalid
+o	[a\\d]	\n\\éaA	3 3
+beq	\\(	)]-\né	
+	***=b ***{1	ab\\]ab	
+gq	[[=a=]][[:word:]]{1(?:(?x)	-b1 b	
+	|alpha*?	éé]1é	0 -1
+q	$[[:word:]][\\w-a][:	-éa--	
+	\\t[.]\\)(?ix)	 1-\n 	invalid regular expression: quantifier operand invalid
+i	a]\n***=[=	b)a)b	invalid regular expression: quantifier operand invalid
+	]\\y|*?	\\\\{b-	invalid regular expression: quantifier operand invalid
+e	(?q)(?w)\\S	{) )]	invalid regular expression: quantifier operand invalid
+	[^\\A	\n)\nb-	invalid regular expression: invalid escape \\ sequence
+qp	(?q)\\S\\D{1	ab \\ba	invalid regular expression: invalid argument to regex function
+o	\\w\\0	\\ébAa	
+	[[:alpha:]]# a\n^a-b	é{aéb	
+eix	(?b)\\)\\x61 a\\w	\\\\--{	invalid regular expression: quantifier operand invalid
+	[[:alpha:]]\\w(?:\\0	{{1b 	invalid regular expression: parentheses () not balanced
+q	\\)[a-\\d]\\é(?<!\n	A\\é {	
+q	\\1\\((?e)	1é bé	
+gex	[a\\d](?n)(?q)	)bab1	invalid regular expression: quantifier operand invalid
+ge	\\U00000061[[.hyphen.]-b]	--]ab)	
+	\\q\\Z(?b)[=\\x61	Aé]\\-	invalid regular expression: invalid escape \\ sequence
+n	(?e){alpha{\\)	]A\n\\b	
+qi	\\u0061\\{1\\}(?#\\{1\\} ,	ba]ab)	
+i	#\\{{256}\\d{1	Aa{- 	invalid regular expression: invalid repetition count(s)
+	\\valpha(?j)\\e\\s\\Z	 bb-\n	invalid regular expression: quantifier operand invalid
+x	(?j){1,2}||(?i)	 Aabéb	invalid regular expression: invalid embedded option
+eqp	(*	1-b{a	invalid regular expression: invalid argument to regex function
+	-|	1\\é1)	0 -1
+nw	)[.	))]éab	invalid regular expression: parentheses () not balanced
+bn	)a\\U00000061\\(	a éaa	invalid regular expression: parentheses () not balanced
+	(?<!\\v	\nabab\\	invalid regular expression: parentheses () not balanced
+bn	\\}[[:word:]](?#	{é \né	
+w	\\M\\{1\\}{^(?s)a	    A	invalid regular expression: quantifier operand invalid
+be	\\w\\y(?w)	\\))\\]	invalid regular expression: quantifier operand invalid
+b	\\2(?=\\z[^[:space:]b]^(?n)	\nb1\n\n	invalid regular expression: invalid backreference number
+gbq	\\>(?:+?[=# a\n	1Ab\n 	
+p	***:(?i)***:(?i)[[.hyphen.]-b]{1,}(?e)\\{	 ]))-	invalid regular expression: quantifier operand invalid
+ipw	# a\n\\\\[\\w-a]+	-\\ba]	invalid regular expression: invalid character range
+	(?q)[[.hyphen.]-b]	)a A\\	
+ewx	***=(?n)	\n)a\nb	
+p	#[[.hyphen.]-b](?s)\\W[[=a=]][a\\d]	\\\\b A	invalid regular expression: quantifier operand invalid
+w	[a-\\d]	1a1-b	invalid regular expression: invalid character range
+gn	\\z]	b)a{\n	invalid regular expression: invalid escape \\ sequence
+qw	{{,2}\\é	 b]]1	invalid regular expression: invalid argument to regex function
+i	(?i)\\q{256}$\\W\\W(?n)	é1a{]	invalid regular expression: invalid escape \\ sequence
+	{1\\(	1abAaA	invalid regular expression: quantifier operand invalid
+g	***ab\\t	\\]\\)]	invalid regular expression: quantifier operand invalid
+gbqp	\\((?w)	Aa]])	invalid regular expression: invalid argument to regex function
+qn	\n[[:word:]]	\n{ab1\\	invalid regular expression: invalid argument to regex function
+	(?#x)\\1NUL[[.hyphen.]-b]	aaab\na	invalid regular expression: invalid backreference number
+p	{256}[\\w-a]\\)	-a)ab\\	invalid regular expression: quantifier operand invalid
+e	\\Y\\s	-1\n-A	
+b	[[:alpha:]]\\Sb|)	a-\n\\-	
+qipo	(?x)NUL	1 \n11	invalid regular expression: invalid argument to regex function
+	}(?=	ab{\n\n-	invalid regular expression: parentheses () not balanced
+eo	\\e\\A	1b\\ ab	
+n	\\f	]abé\n\n	
+	***=[[:alpha:]]# a\n*a-b	))1é-	
+	(?x)é	abé{é\n	2 2
+p	\\U00000061\\t[:	ab\nab\n	invalid regular expression: brackets [] not balanced
+	\\}\\u61\\<*	é){\na	invalid regular expression: invalid escape \\ sequence
+q	aba	éa\\\\-	
+	[:[[.a.]]	ab) ]a	0 0
+gio	#	] babab	
+e	alpha***?(?e)\\x\\u61	\\-ab-ab	invalid regular expression: quantifier operand invalid
+	[a-\\d].(?e)	a{-a{	invalid regular expression: invalid character range
+b	\\w	A Aab{	
+i	\\0***?\\e[a-\\d]	1{\\\nA	invalid regular expression: quantifier operand invalid
+b	(?s)[=*b	]A\n1ab	invalid regular expression: brackets [] not balanced
+go	\\)\\\\M$\\01é	 { a-	
+qw	#{1,2}??	\\ ab ]	invalid regular expression: invalid argument to regex function
+io	[[.hyphen.]-b]\\u61\\é(?w)\\<	{{Aé{	invalid regular expression: invalid escape \\ sequence
+p	\\<[[.a.]]\\t}[.	ab)]éé	invalid regular expression: brackets [] not balanced
+	.]\\b\\}\\W	éb]\\\\	
+wx	[^\\((?ix))\\)[[.a.]]	A]abé	0 0
+bi	[[.hyphen.]-b][\\t***=	\naéab	invalid regular expression: brackets [] not balanced
+w	\\])	a-a1\n	invalid regular expression: parentheses () not balanced
+wo	\\t[^***:{1,}	\nA] )	invalid regular expression: brackets [] not balanced
+pw	:][[:alpha:]]	A1 -{	
+o	\\x61\\Sa	1bba)	
+w	(?s)*?	ab-)abA	invalid regular expression: quantifier operand invalid
+	(?#x)\\e	1-ab])	
+	[(?j)+[[=a=]]	aA]]-	0 0
+go	[[:>:]][^[:space:]b]	aa1{ab	3 3
+	***?.[***:(?i)	)]{AA	invalid regular expression: invalid regexp (reg version 0.8)
+gbo	\\\\\\z	b ])ab	
+o	(?e)	]b\\-é	0 -1
+	***(?=\\u61[^	-) ]1	invalid regular expression: quantifier operand invalid
+b	\\da{256}	 \n\\é 	
+	***?\\)b^#***\\10	-1é1\\	invalid regular expression: invalid regexp (reg version 0.8)
+q	[[:alpha:]]\\BNUL\\W(?q)	-]]-a	
+o	\\<	{A{é-	
+gp	$|	b))) 	0 -1;1 0;2 1;3 2;4 3;5 4
+g	(?e)***:	]1a\\-	invalid regular expression: quantifier operand invalid
+	\\n	-a1a 	
+	(?<!space${,2}(?i)	\\-]\\\n	invalid regular expression: quantifier operand invalid
+x	space{,2}\\W(?:-	1\naéab	invalid regular expression: parentheses () not balanced
+i	(\\}.	-]-é)	invalid regular expression: parentheses () not balanced
+	(?b)^{1,}***:.#	)ab1)\\	invalid regular expression: quantifier operand invalid
+	(?e)?hyphen(?j)	a ab-]	invalid regular expression: quantifier operand invalid
+	\\W[:a-bé\\1(?:	Aaab\\	invalid regular expression: invalid escape \\ sequence
+gp	\\<[[:word:]]	aéabbab	
+x	\\u0061\\u0061{1,2}\\énope\\é	Aab\\ b	
+i	***:(?i)(?w)=]{1	abé\\ 1	invalid regular expression: quantifier operand invalid
+g	***:(?i)\\y\\a\\Sb[=	]ab]a]	invalid regular expression: brackets [] not balanced
+no	\\M\\W	\\aAaba	
+	[(?j)[[:alpha:]][^ \\a	{\n 11	invalid regular expression: brackets [] not balanced
+	\\v[[=a=]]\\r)	1  ))	invalid regular expression: parentheses () not balanced
+q	[a\\d][^[:space:]b]\\)\\u0061	)é]é-	
+p	\\Mb-a.	1\\AAa	
+px	\\Z\\S\\u61(?s)\\(	\\é\n\nA	invalid regular expression: invalid escape \\ sequence
+gb	a{1(?n)\\01	]A\néab	
+w	[[:>:]]-(	{-]1-	invalid regular expression: parentheses () not balanced
+i	space.]\\B[^[:space:]b](	abA\nA1	invalid regular expression: parentheses () not balanced
+g	-)\\}	a Aa]	invalid regular expression: parentheses () not balanced
+b	\\a-\\a[\\w-a]b	a]abA 	invalid regular expression: invalid character range
+po	\\W{,2}	\\1é-ab	
+g	***[^\\v\\B\\}	\n) \n1	invalid regular expression: quantifier operand invalid
+i	\\y*	a\nabbab	invalid regular expression: quantifier operand invalid
+ipo	\\r\\M[\\w-a]+	]b]é\\	invalid regular expression: invalid character range
+	\\t\\S|	- -\n 	0 -1
+bn	(?n)\\x\\w***:(?i)	)\\\\AA	invalid regular expression: quantifier operand invalid
+no	\na	A{Aé 	
+p	 	 A)éé	0 0
+qi	nope{2,1}\\x61	é] ] 	
+	{256}\\Z??}	é)11ab	invalid regular expression: quantifier operand invalid
+bep	\\u61	)bab{)	
+gx	hyphen	é-\n){	
+i	{\\W\n{1,2}	\\)é1\\	
+x	\\s	\n){{1	0 0
+	\\q\\S{2,1}^\n\\}	)\\))]	invalid regular expression: invalid escape \\ sequence
+in	(?=[a\\d]	ab-\n -	invalid regular expression: parentheses () not balanced
+	(?=)	)\na ab	0 -1
+giwo	\\)(?e)(?x)\\u0061	]1 \n 	invalid regular expression: quantifier operand invalid
+ip	{2,1}{256}{2,1}\\v[a-\\d]\\M	-)b \n	invalid regular expression: quantifier operand invalid
+	b(?<!\\x61(?p)\\é	 ab1éé	invalid regular expression: quantifier operand invalid
+po	(?p){,2}{1,2}#	é)é]ab	
+bn	(?j)\\)b-a	abA)A)	invalid regular expression: parentheses () not balanced
+gb	\\(\n\\>	Aab\\-{	invalid regular expression: parentheses () not balanced
+p	# a\n{,2}\\W\\f	)abébA	
+p	\\x61\\)	 b-Aab	
+qw	\\U00000061[[.hyphen.]-b]	 )\n)\\	invalid regular expression: invalid argument to regex function
+	(?x){2,1}	\\a{ \\	invalid regular expression: quantifier operand invalid
+b	[[.hyphen.]-b]{1,2}-[[:word:]]	aAbb1	
+q	\\(\\yalpha	\\A){\n	
+nw	*nope[[:<:]](?j)	{) )b	invalid regular expression: quantifier operand invalid
+pw	(?q)\\cA	\\é 1é	
+w	{(?ix)\\A	\n{ ]a	invalid regular expression: quantifier operand invalid
+i	{2,1}(?n)	)\\é\\ 	invalid regular expression: quantifier operand invalid
+gpx	\n[a\\d]\\f	ab)-\n 	
+b	\\Z}é\\2	1ab)A	invalid regular expression: invalid backreference number
+g	\\}	b-\n-)	
+bo	NUL\n***:(?i)\\***:(?i)	1)\n]\n	invalid regular expression: quantifier operand invalid
+wxo	?	\n\nb\\\\	invalid regular expression: quantifier operand invalid
+o	space(?x)(?q)	éAbé)	invalid regular expression: quantifier operand invalid
+x	\\MNUL\\10	{{{a{	
+x	alpha\\S[a\\d]	1é)aé	
+p	***=\\Mb	\nb{bb	
+	[=[:(?s)(?s)\\{\\B	-A\\bab	invalid regular expression: brackets [] not balanced
+ipx	[a-\\d]\\<\\(?ix)\\Ba-b	b é{\\	invalid regular expression: invalid character range
+	[a\\d]\\B\\u61\\S\\\\M	 {bb)	invalid regular expression: invalid escape \\ sequence
+eqw	(?#***\\Sspace(?w)	a\nab-{	invalid regular expression: invalid argument to regex function
+q	{1,2}(?e)	a\naba\n	
+qwo	(?#\\f\\(\\f\\U00000061	]b\\1ab	invalid regular expression: invalid argument to regex function
+gw	[a-\\d]hyphen	Aa Aab	invalid regular expression: invalid character range
+e	\\n#.]	Aaab-a	
+bew	 \\d	{)é\n-	
+eo	\\}[^(?s)*{2,1}\\M	b]é\\-	invalid regular expression: brackets [] not balanced
+gwx	[[=a=]]\\***:	))b]\n	invalid regular expression: quantifier operand invalid
+pw	\\a)	)\\A]é	invalid regular expression: parentheses () not balanced
+	a.{	\n  )\\	
+	(?p)\\<[[.hyphen.]-b]	é{-ab1	
+gn	(?p)\\0\\U00000061nope}(\\Z	\n\nA))	invalid regular expression: parentheses () not balanced
+b	b\n	A\n\n11	
+q	***?\\u61\\1:]\\01*	a {{\n	
+gi	\\Z\\10	))aab	
+w	 {(,\\d)	babb )	
+	\\1^	{-)abé	invalid regular expression: invalid backreference number
+b	\\f	{aaa)	
+qx	(?n)[[.hyphen.]-b]*	-ab{A]	invalid regular expression: invalid argument to regex function
+x	{1[.\\t	a]abb\\	invalid regular expression: quantifier operand invalid
+	***:(?i)***?	-bé\\ab	invalid regular expression: quantifier operand invalid
+o	\\z[[=a=]]	 \nabA-	invalid regular expression: invalid escape \\ sequence
+qi	\\W(?j)	\nab-abé	
+	\\f)](?p)(?i)	aaab1é	invalid regular expression: parentheses () not balanced
+wx	\\}	{))-A	
+gbnw	\\z\\A	\\ba]\\	
+w	[[:word:]]\\0[.[a\\d]ab[a-\\d]	-\na)\\	invalid regular expression: invalid character range
+	]\\n,\\{1\\}(?w)\\u0061	)){Aab	invalid regular expression: quantifier operand invalid
+q	,b	{{1)a	
+	\\}	\\-]1A	
+	\\m# a\n(=]***=\\(	{abéab\n	invalid regular expression: quantifier operand invalid
+q	 a-b	1]{éA	
+px	\\W***:	]aa-1	invalid regular expression: quantifier operand invalid
+	nope\\Y\\)[[:>:]]\\0	1{){A	
+ix	nope\\<?(?:# a\n]	1]-A\n	invalid regular expression: parentheses () not balanced
+	[[.a.]]\\f\\d	é1\\ba	
+gn	 a	Ab\\éé	
+i	(?:\\)(?n)-\\}	bA\nabé	invalid regular expression: quantifier operand invalid
+	***\\cAb-a+	ab-baba	invalid regular expression: quantifier operand invalid
+bnwo	***\\f\\n	a1{{{	invalid regular expression: quantifier operand invalid
+	(?x)[^*?{1{256}	{aaab	invalid regular expression: brackets [] not balanced
+	*(?#	\n ]ab]	invalid regular expression: quantifier operand invalid
+b	(?w)	 a\n-ab	
+gi	\\M.	)a{éA	2 2
+ew	a\\y	\\\\bab\\	
+p	\\e	é]{b\\	
+bqp	\\2	]baAa	invalid regular expression: invalid argument to regex function
+gin	bspace{2,1}\\B\\U00000061$	bé1-{	invalid regular expression: invalid repetition count(s)
+en	hyphen******:	{a\néab	invalid regular expression: quantifier operand invalid
+	***?\\((?x)(?#x)	a\\1{)	invalid regular expression: invalid regexp (reg version 0.8)
+o	(?w)NUL#\\S(?s)	\n-]\\é	invalid regular expression: quantifier operand invalid
+	{1a	b1\nA\n	invalid regular expression: quantifier operand invalid
+o	(?n)\\{1\\}+?\\y\\m	ab{\\ab	
+gin	\\ANUL	] -\\a	
+	a-b\\u0061\\f[	)bé\n 	invalid regular expression: brackets [] not balanced
+	\\m	aé-\nb	0 -1
+nwo	\\U00000061(?ix)	1)a{\\	invalid regular expression: quantifier operand invalid
+gp	hyphenb-a\\b(?e)|(?w)	--aabé	invalid regular expression: quantifier operand invalid
+nx	\\{\\e	\nab]\n1	
+ix	(?n)é	{1]]1	
+g	\\x61(?j)	-aab1é	invalid regular expression: quantifier operand invalid
+ei	[[:alpha:]]\\u61||	{)1ab)	0 -1
+e	(?=	\\-é{{	invalid regular expression: quantifier operand invalid
+ix	# a\n\\2[.hyphen\\)	b\n\n\n1	invalid regular expression: invalid backreference number
+q	(?w)\\é	   ab\\	
+ip	??\\Z 	\nab é\n	invalid regular expression: quantifier operand invalid
+ip	(?i)\\x\\2(?p)	ab -abab	invalid regular expression: invalid escape \\ sequence
+b	b\\cA[.-\\w(?j)	-1A b	invalid regular expression: brackets [] not balanced
+w	é\\)	b1 )b	
+g	(?s)[. \\0{,2}	aébb]	invalid regular expression: brackets [] not balanced
+eqo	\\m((?#\\a	{-)b\n	
+	\\u0061	 ]1]b	
+ep	||\n	Aabé\\é	0 -1
+w	alphaab+{256},[=	b\\1) 	invalid regular expression: quantifier operand invalid
+g	\\(	a b ab	
+	\\}}=]{(?=	\\ --a	invalid regular expression: parentheses () not balanced
+gep	(?i)	A-\n-A	invalid regular expression: quantifier operand invalid
+	[a\\d][[:alpha:]](?={[.# a\n	 é{\\)	invalid regular expression: brackets [] not balanced
+	[[:alpha:]]***\\)]{	é )a-	invalid regular expression: quantifier operand invalid
+	[|\\10	\na1 1	invalid regular expression: brackets [] not balanced
+q	\\){2,1}\\A-	b{ééé	
+i	(?p)(?b)[=	{\n-1{	invalid regular expression: quantifier operand invalid
+gx	\\x61{	b\\A b	
+gi	\\a[	abba1	invalid regular expression: brackets [] not balanced
+b	\\cA[[=a=]]\\Z\\2\\}\\)	11Aabé	invalid regular expression: invalid backreference number
+gb	\\vb-a\\x	Aab-Aa	
+i	[.\\u0061	])b{\\	invalid regular expression: brackets [] not balanced
+x	(?s)\\éab*(\\10{,2}	 ab))\\	invalid regular expression: parentheses () not balanced
+	\\z[^	1ab1\\ab	invalid regular expression: invalid escape \\ sequence
+g	b-a\\S\\x	a)1-A	invalid regular expression: invalid escape \\ sequence
+gwx	(?q)a	{a{A)	1 1
+	:]\\t# a\n	)A-a{	
+x	\\2({2,1}alphanope+?	  -ab]	invalid regular expression: invalid backreference number
+w	****?(?e)\\cAnope(?b)\\x61	-{é\\-	invalid regular expression: quantifier operand invalid
+gqx	\\)(?j)	baab]A	invalid regular expression: invalid argument to regex function
+ix	{2,1}\\}	-)\\b\\	invalid regular expression: quantifier operand invalid
+nx	{}ab{,2}:]	é{1Ab	
+bn	[\\w-a]***:	\\\\\n\\A	invalid regular expression: invalid character range
+qo	\\q\\Z[[:word:]][	)é\n\n]	
+o	(?b)	ab]]\\-	0 -1
+g	(?#\\Y\\({256}\\B$a-b	{abé1é	0 -1;1 0;2 1;3 2;4 3;5 4;6 5
+q	space.]	)ab{é\\	
+eq	=]***?,\\U00000061	\\]\n-b	
+q	=](?=\\)	ab-éa\\	
+	(?j)***\\m{2,1}	 A)\\\\	invalid regular expression: invalid embedded option
+gq	\\01\\>	b1A \\	
+w	\\x61(?<!(?s)\\)^	1 \\A-	invalid regular expression: quantifier operand invalid
+ew	(?w)b-a{256}	b1] a	invalid regular expression: quantifier operand invalid
+g	\\{[[.hyphen.]-b]=])	 \\-ab]	invalid regular expression: parentheses () not balanced
+	].]	\\)11{	
+bwo	é\\x\\(	ab--]ab	invalid regular expression: parentheses () not balanced
+n	^[\\w-a]})	\né1aba	invalid regular expression: invalid character range
+e	(?n)\\n\\D	\n111)	invalid regular expression: quantifier operand invalid
+e	\\]\\]	-aba] 	
+i	(?:.]\\Z+\\d.]	A\\]1é	invalid regular expression: quantifier operand invalid
+enpo	\\u61\\^.]a	é-]1é	
+bo	***:(?i)*?[[.a.]])	a{){é	invalid regular expression: quantifier operand invalid
+	(?x)\\<\\e{1,}	b Aaba	
+e	\\{=]	a)é\\\n	
+w	***=(?ix)	\n\\abéa	
+bpx	\\1	\nb\nA-	invalid regular expression: invalid backreference number
+bx	\\0space	é1)a]	
+ew	[:^(?p)(?p){1,2}:]	A-)-a	2 2
+	[\\w-a]	{  A1	invalid regular expression: invalid character range
+o	).]hyphen{2,1}[[=a=]]+	\\A)\\A	invalid regular expression: parentheses () not balanced
+gi	***:(?i)\\)(?n)(?b)	 bbA\n	invalid regular expression: quantifier operand invalid
+e	alpha(?j)\\x	\nA\\bab	invalid regular expression: quantifier operand invalid
+i	(?p)(?=(?w)\n	ba\\éb	invalid regular expression: quantifier operand invalid
+	[[:>:]]\\}***:	éé1A]	invalid regular expression: quantifier operand invalid
+nwxo	[[:word:]]nope	\\Aébb	
+g	[\\fspace\n	a\na{\n	invalid regular expression: brackets [] not balanced
+	\\<nope\\a	ab1]é\n	
+	\\W(?e)	-éé11	invalid regular expression: quantifier operand invalid
+i	||\\S,\\t	A)\nb)	0 -1
+g	+	-ba\\é	invalid regular expression: quantifier operand invalid
+bi	[^\\\\\\A{	]\nb) 	invalid regular expression: brackets [] not balanced
+bex	\\(\\>\\n^	ab\\abaA	
+	\\(\\e\\W*?\\t	Aa1]b	
+	^(?:	\na\\\n1	invalid regular expression: parentheses () not balanced
+	\\<[[:<:]]\\}\n	]-ébab	
+	(?n)(?:	\\\n1ab\\	invalid regular expression: parentheses () not balanced
+	||***?	A\nab1ab	invalid regular expression: quantifier operand invalid
+o	\\u61\\\\A\\<	)Aab\n)	invalid regular expression: invalid escape \\ sequence
+b	***=\\>(?#\\1	1A\n)b	
+g	(?#\\)[[.a.]]	A )aab	3 3;4 4
+	}(?ix)	é-{\\1	invalid regular expression: quantifier operand invalid
+	(?q)[[.hyphen.]-b]]\\}(?:\\01	])é-{	
+gein	:][a-\\d][[.a.]]alpha??(?p)	1)ééa	invalid regular expression: invalid character range
+	\\B	\nééabab	
+e	\\n	\n{ a\n	
+	\\>	Ab -é	
+o	\\10	{ A)ab	
+	\\>[:(?ix)(?s)	]\\)Aab	invalid regular expression: brackets [] not balanced
+	(?b)[a\\d]+?	é1)a\n	
+	\\+b-a	- ]1{	
+o	}ab\\A\\d	a)]b]	
+w	\\1[[.hyphen.]-b]?(?b)\n\\2	])\n1a	invalid regular expression: invalid backreference number
+be	{1	-A1é)	invalid regular expression: quantifier operand invalid
+gb	=](?w)[:[a\\d]	{ -{\n	
+gw	[a-\\d]\\aalpha	\n-)\n]	invalid regular expression: invalid character range
+bo	\\W\\B\\>	a{ {1	
+	*?(?ix)(?#x)	{ { é	invalid regular expression: quantifier operand invalid
+p	(?w)(?#***?^	]{é11	0 -1
+i	[\\w-a]^\\M[[:alpha:]]***	-éab\nA	invalid regular expression: invalid character range
+ep	(?s)+[a-\\d]	\\ba{ab	invalid regular expression: quantifier operand invalid
+x	+?	é] \\\\	invalid regular expression: quantifier operand invalid
+	}\\B\\W\\{(?b)	-éAAé	invalid regular expression: quantifier operand invalid
+bnx	(\\{\\f[[:>:]]	b)éAab	invalid regular expression: invalid repetition count(s)
+o	# a\n\\)*)]	\n\na]]	invalid regular expression: parentheses () not balanced
+gw	(?p)+\\2\\f	{Aab\nA	invalid regular expression: quantifier operand invalid
+bo	[[:word:]]\\r((?i)\\{\\(	a)bb-	invalid regular expression: invalid repetition count(s)
+	\\1(?q)\\u61\\10	]b))a	invalid regular expression: invalid backreference number
+ip	*?	-1]1ab	invalid regular expression: quantifier operand invalid
+gnw	a-b(?ix)	\\{1{-	invalid regular expression: quantifier operand invalid
+	(?p)\\d(?#	\\1ba{	1 1
+gbe	\\](?#x)[[.hyphen.]-b]	]\n1)a	invalid regular expression: quantifier operand invalid
+	(?e)[:\\r\\m	)-)A1	invalid regular expression: brackets [] not balanced
+q	[^[:space:]b]}	\nA]ab)	
+	(?x)\\e*?é\\z	b1]A\n	invalid regular expression: invalid escape \\ sequence
+	.\\q	b  é\\	invalid regular expression: invalid escape \\ sequence
+	+?	1{é1\\	invalid regular expression: quantifier operand invalid
+po	(?p)||\\Mab:]\\v	\n ]  	0 -1
+qo	\\)[\\w-a]***=******:(?i)(	{]aab1	
+xo	\\u0061(?e)	\nA a-	invalid regular expression: quantifier operand invalid
+e	***={\\A	\n-{{é	
+o	\\éNUL	\n\\ A\n	
+i	(?<!\\e	a1 é 	invalid regular expression: parentheses () not balanced
+ew	a.]b-a\\01\\t{	a ]1)	
+n	[=\\a(?=	a1Aaba	invalid regular expression: brackets [] not balanced
+gw	(?ix)\\(?n)	b\\){a	invalid regular expression: parentheses () not balanced
+n	[[=a=]](?#\\)	éab abab	1 1
+	(?#x){2,1}	 \naA 	invalid regular expression: quantifier operand invalid
+q	\\S{1\\b[a-\\d](?j)(?w)	-)\\-A	
+	space	{é\\{A	
+b	)+?	)ab]]ab	
+np	\\10\\W.]\\d\\u0061[	a\\]b-	invalid regular expression: brackets [] not balanced
+gx	[.}(?q)	)\n\\\n 	invalid regular expression: brackets [] not balanced
+qp	{2,1}(?w)(?<!	ab]a]1	invalid regular expression: invalid argument to regex function
+o	\\01\\a	)ab]A{	
+b	# a\n\\)*?\\\\\\b	))]ab	invalid regular expression: parentheses () not balanced
+	{1,}(?s)(?ix)	 {ab\\	invalid regular expression: quantifier operand invalid
+b	\\M*\\e \n	\\))éé	
+	||??	]{)\\ 	invalid regular expression: quantifier operand invalid
+gn	***:[^[:space:]b](?#x)	\nAaA 	1 1;2 2;3 3
+g	\\cA(?e)*?{1(?b)***:(?i)	{A\n\n-	invalid regular expression: quantifier operand invalid
+	NUL.\\}(?#x)a-b# a\n	\n{\\aa	
+o	]\\B(?b)\\01***=	b]a-)	invalid regular expression: quantifier operand invalid
+	\\0	A]b-\\	
+b	,***:	Aabé {	invalid regular expression: quantifier operand invalid
+beq	***:(?i)\\s\\(	A]\nab]	
+w	[[.hyphen.]-b]^\\q\\B(?q)	abb{a\\	invalid regular expression: invalid escape \\ sequence
+	[\\w-a][\\w-a][a-\\d]	] é-]	invalid regular expression: invalid character range
+x	[a\\d]éé	)ab\n]A	
+gx	[(?p)hyphen\\f(?w)	))é\n\n	invalid regular expression: brackets [] not balanced
+w	??\\U00000061	ab1)\\	invalid regular expression: quantifier operand invalid
+q	(?q)	ab]ab{{	
+	\\1\\W***=\n\\f	A{-\\{	invalid regular expression: invalid backreference number
+g	|\\a	{] )a	0 -1;1 0;2 1;3 2;4 3;5 4
+	[[.	ab]1)]	invalid regular expression: brackets [] not balanced
+bq	\\u61***=)\\\\	]-\n\n 	
+in	\\M??\\D{1,2}	{ ab1 	invalid regular expression: quantifier operand invalid
+	(?x)+	\n\n abb	invalid regular expression: quantifier operand invalid
+	 \\>[^	\\AA1]	invalid regular expression: brackets [] not balanced
+qpw	\\s\\\\	\nb)-é	invalid regular expression: invalid argument to regex function
+e	^[(?b)[[:word:]]{1,}	\n{\\)b	
+npx	[=	) é{a	invalid regular expression: brackets [] not balanced
+be	\\m	{éa1a	
+eq	(?x)$\\u61\\1\\w	bAé\\1	
+	(?b)[a-\\d]\\)	)Aé)\\	invalid regular expression: invalid character range
+bep	[^[:space:]b]\\S+	éb{b1	
+n	***?\\10	abé1--	invalid regular expression: invalid regexp (reg version 0.8)
+	{space,	){1{\\	
+n	\\01){2,1}	a-\\\\{	invalid regular expression: parentheses () not balanced
+x	(?s)}	{{ b\\	
+p	\\r|\\w	Ab]ab 	0 0
+io	\\z#a}	1\\){ab	invalid regular expression: invalid escape \\ sequence
+pw	\\]	\\\né\nb	
+b	\\y ***:	1éa\\ab	invalid regular expression: quantifier operand invalid
+b	\\cAa# a\n-	aaa-)	
+io	(?w){,2}	abé ba	
+bn	{1,}{2,1}\\B+?\\w	--A])	
+	\\f[	baa\n 	invalid regular expression: brackets [] not balanced
+ge	(?<!(?#x)$	) A1{	invalid regular expression: quantifier operand invalid
+gi	\\cA$(?q)	){ab\n\\	invalid regular expression: quantifier operand invalid
+qwx	(?s)\\}	)bab]{	invalid regular expression: invalid argument to regex function
+o	(?#(?#x)[^\\([.	aa\nbb	invalid regular expression: brackets [] not balanced
+bn	\\q[[[.a.]][.*?	]ab]]]	invalid regular expression: brackets [] not balanced
+p	\\10\\M	a )b\n	
+ei	){1b	ab]b -	invalid regular expression: invalid repetition count(s)
+	|?\\Y^[[:word:]]\\m	a\\aéé	invalid regular expression: quantifier operand invalid

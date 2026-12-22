@@ -13,3 +13,9 @@ crates/exec/src/scalar/dt_abbrevs.txt lists the abbreviations of PostgreSQL's
 src/timezone/tznames/Default (PostgreSQL License, as above), and
 crates/exec/src/scalar/dt_zones.txt the zone names of its
 src/timezone/data/tzdata.zi (tzdata 2026f), from the IANA tz database (public domain).
+
+crates/regex is derived from PostgreSQL 17's src/backend/regex, which is
+Henry Spencer's regular expression package, and tests/oracle/ported.tsv
+there from its src/test/modules/test_regex and the Tcl distribution:
+Copyright (c) 1998, 1999 Henry Spencer.  All rights reserved.
+See crates/regex/tests/oracle/COPYRIGHT for the full text.
