@@ -69,9 +69,12 @@ buffer must itself be an index.
   and IVF over it. A view is fixed at the moment it opens: there is no commit timestamp, no view of the
   past, no all-or-nothing multi-row commit and no private uncommitted writes `[code]`.
 - **Added for pscale:** the crate `lucene-mvcc` ([PR 928](https://github.com/huyz0/lucene-rust/pull/928),
-  in review on 2026-12-22). A document is a version visible from its begin to its end timestamp; commits
-  are atomic, snapshots repeatable, and a transaction's own writes overlay its snapshot. No other
-  crate changed, so opensearch-serverless, which pins lucene-rust by revision, is unaffected.
+  merged; its buffer was since replaced, [PR 930](https://github.com/huyz0/lucene-rust/pull/930), and merges
+  added, [PR 931](https://github.com/huyz0/lucene-rust/pull/931)). A document is a version visible from its begin to its end timestamp; commits
+  are atomic, snapshots repeatable, and a transaction's own writes overlay its snapshot.
+  Shared crates gained code and two faster paths with the same results; opensearch-serverless, which pins
+  lucene-rust by revision, passed its suite against each PR. Two tests of PR 931's run failed only when tests
+  shared a process, and pass one at a time, as its CI runs them.
 - **Measured** in its benchmark on a 4-core cloud VM, 20,000 rows of 50 tokens or 128 dimensions,
   provisional: a one-row commit about 6 µs, commit plus a snapshot that sees it about 10 µs; top 10 of a
   three-term query 65 µs in the buffer and 14 µs sealed; 10 nearest vectors 852 µs scanned, 81 µs through the buffer's graph.
@@ -107,3 +110,47 @@ Read it with care:
 - opensearch-serverless was built and its whole suite run against the PR's branch: 3 tests of about
   12,800 failed, two because the run lacked features they need and one timing test. All three pass
   with its gate's features.
+
+**Built, and measured again (2026-12-22)** `[code]`: `lucene-mvcc` moved onto `VersionBuffer`, against its
+own old buffer. The same workload and kind of VM, provisional, exact statistics on both sides, medians in µs.
+
+| | Old buffer | `VersionBuffer` |
+|---|---|---|
+| Heap per version | 2,987 B | 241 B |
+| Commit one row | 4.8 | 4.4 |
+| Open a snapshot | 1.0 | 0.3 to 0.4 |
+| Search after a commit: rare / common / three terms | 218 / 1,227 / 401 | 23 / 44 / 35 |
+| Repeat the search | 210 / 1,219 / 400 | 16 / 33 / 28 |
+| Terms no search asked for before | 212 / 1,236 / 387 | 186 / 1,409 / 390 |
+| Phrase after a commit / never asked before | 10,327 / 11,295 | 1,577 / 17,442 |
+| Seal 110,000 versions | 769 ms | 1,174 ms |
+
+- **The speed holds and passes the prototype,** with exact statistics: postings encoded for one search serve
+  later ones with the same terms, whatever their snapshot, and what a snapshot hides is counted.
+- **Two things got slower.** A search for terms nobody asked for lately, when they are common or in a phrase,
+  and a seal, which runs beside commits. A commit during such phrase searches waits less than before (17 µs
+  against 32 at the median, 2.8 ms against 3.7 at p99).
+- **Hits and scores are the same to the bit** as with the old buffer over 60,000 commits, at
+  timestamps old and new. A review found one old error, now fixed: a field without norms holding several
+  terms a row scored differently before and after its seal.
+
+**Merges, and the phrase search fixed (2026-12-22)** `[code]`, same kind of VM, provisional:
+
+| | Before | After |
+|---|---|---|
+| Merge 4 segments, 800,000 versions, 1,000-word vocabulary: time | 1.9 s | 1.2 to 1.4 s |
+| The same merge: peak heap | 970 MiB | 180 MiB |
+| Three searches, 4 segments against the merged one | 48 / 72 / 65 µs | 16 / 23 / 22 µs |
+| Nearest vectors, 100,000 of 128 dimensions, against the merged segment | 5.8 ms | 3.0 ms |
+| First phrase search for terms never asked before | 20.5 ms | 11.4 ms |
+
+- The first two rows compare lucene-rust's merge before and after it splits a field of few terms and many
+  postings into ranges. On one thread nothing changes.
+- **A vector merge** of those 100,000 versions took 1.7 to 1.9 s. Its peak was 181 MiB for a merged segment of 85,
+  and 344 for 171 with twice the versions: about twice the files, four times the raw vectors.
+  IVF is rebuilt from the sources' clusters: in a test of 7,000 rows of 32 dimensions recall went from 0.992 to
+  0.984 over two merges, and the test holds it to 0.95.
+- **The phrase search** read each term as one list per document; it now reads one list per term. The two
+  numbers are from one machine, slower that day than the one in the table above.
+- **The seal stays at about 1.2 s.** Of it, half decodes the buffer, a quarter hashes and adds the terms again, a
+  quarter writes. Reusing the hash, and decoding one part while adding another, gained nothing.

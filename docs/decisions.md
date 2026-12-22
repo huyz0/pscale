@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -2334,15 +2334,17 @@ load of NFR-L1's test; or an index costs commits more throughput than the same i
 - **Depend, not port.** A new crate `pscale-search` uses lucene-rust by git revision, as
   opensearch-serverless does. OQ-55 keeps porting its two encoding files.
 - **What a database needs is added there as a new crate,** `lucene-mvcc`, over the existing ones.
-  Existing crates change only additively for pscale, so opensearch-serverless is unaffected.
+  Existing crates change additively, or keep their results exactly where a shared path gets faster;
+  opensearch-serverless's whole suite runs against either before it merges.
 - **Versions in `lucene-mvcc`, storage from realtime search** (revised 2026-12-22, asked by Huy).
   `lucene-mvcc` keeps its timestamps, commit gate, own writes, seals and horizon. Its own buffer is
   replaced by a standalone append-only `VersionBuffer` in `lucene-index`, a child module of
   realtime search built from the same postings, packed fields and columns, without the writer's
-  slots, delete log or flushes. Until it passes the same model test, today's buffer stays, then
-  serves as the test oracle.
-- **Statistics:** a search filters the buffer's postings by its snapshot before scoring, so both the
-  field totals and each term's document count are exact. Exact totals are never mixed with raw
+  slots, delete log or flushes. The old buffer is gone; the model test, and an index of only the
+  visible rows, are the oracles.
+- **Statistics:** for buffered rows, a search takes what its snapshot hides out of each term's document
+  count, and keeps the field totals per snapshot, so both are exact. A sealed segment counts its dead
+  versions until a merge drops them. Exact totals are never mixed with raw
   counts: BM25's idf turns negative once a term's count passes the number of rows.
 - **The boundary is one crate.** Its storage adapter goes through `pscale-blob` and `pscale-cache`;
   `lucene-store-crypto` is never pulled in (OQ-42).
@@ -2359,6 +2361,11 @@ load of NFR-L1's test; or an index costs commits more throughput than the same i
 - **The cost:** opening a view took 160 to 180 µs against 1, and without `lucene-engine`'s chunk cache
   open plus search was slower on all three queries. The faster cached searches used statistics that count
   dead versions, so they do not show this design's speed.
+- **Built, and inside the limits below** (2026-12-22, provisional): 241 B a version, and open plus search after a commit
+  in 24 to 45 µs against 219 to 1,228, with exact statistics over the buffer and the same scores to the bit. Common terms no
+  search asked for lately cost about 15% more than before, and seals about 1.5 times. Merges under a horizon
+  followed, tested against old snapshots and a power cut
+  ([measurements](research/search-vector-and-fulltext.md#realtime-search-or-a-crate-of-its-own)).
 
 **Not chosen**
 - *Tantivy:* no vector index, and a commit model as unaware of timestamps as Lucene's `[mem]`.
@@ -2374,8 +2381,6 @@ load of NFR-L1's test; or an index costs commits more throughput than the same i
 
 **Reopen if:** the adapter cannot keep reads metered or decoded bytes in managed pages (OQ-48)
 without changing Lucene's readers; or pscale's builds take over 5 min longer for it; or a needed
-change would alter existing behaviour or an existing function's body in a crate opensearch-serverless
-uses. For the buffer: on the research note's 100,000-row workload `VersionBuffer` takes over 1 KB a version,
-or opening and searching after a commit is slower than with today's buffer, with exact statistics and
-any cache built for it (then keep today's and compact it), or cannot be built without editing the body of an
-existing function (then copy the parts it needs).
+change would alter the results or behaviour of a crate opensearch-serverless uses. For the buffer: on the research note's 100,000-row workload `VersionBuffer` takes over 1 KB a version,
+or opening and searching after a commit, for terms already searched, is slower than with the buffer it replaced (then bring that one
+back, compacted).
