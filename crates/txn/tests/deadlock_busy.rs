@@ -181,18 +181,27 @@ fn promises_that_end_together_do_not_hold_up_a_leader() {
         assert_eq!(txns.check(&mut s, n, 0), Ok(()), "{n} promised");
     }
     let (mut most, mut all) = (0, 0);
+    let mut heard = std::collections::BTreeSet::new();
+    let from = s.steps;
+    let mut took = 0;
     for _ in 0..1_500 {
         s.step();
-        let now = sent(&mut s)
-            .iter()
-            .filter(|p| p.from.name != name(0))
-            .count();
-        most = most.max(now);
-        all += now;
+        let now = sent(&mut s).into_iter().map(|p| p.from.name);
+        let now: Vec<_> = now.filter(|n| *n != name(0)).collect();
+        most = most.max(now.len());
+        all += now.len();
+        heard.extend(now);
+        if heard.len() < 299 {
+            took = s.steps - from;
+        }
     }
+    assert!(took <= 1_000, "{took} steps until all look again");
     assert_eq!(s.victims.len(), 1);
     // One fails, and each other goes on looking elsewhere: a question each.
-    assert!(all >= 299 && most <= 60, "{most} at once of {all}");
+    assert!(
+        all >= 299 && (900..=60).contains(&most),
+        "{most} at once of {all}"
+    );
 }
 
 /// Questions about one that waits for one other: as many are answered as are paid for, six for
@@ -226,8 +235,10 @@ fn answers_are_counted_one_by_one() {
         s.deliver(0);
         looks.push(answers(sent(&mut s)));
     }
+    let busy: Vec<_> = (0..40).filter(|i| looks[*i] > 0).collect();
     looks.retain(|n| *n > 0);
     assert_eq!((at_once, looks), (1_667, vec![5_000; 2]));
+    assert_eq!(busy[1] - busy[0], 10, "a tenth of a second");
 }
 
 /// An answer names 10,000 waits at most, in whole ways.
@@ -281,4 +292,42 @@ fn each_round_has_a_number_of_its_own() {
     }
     assert!(rounds.len() >= 3, "{rounds:?}");
     assert!(rounds.is_sorted_by(|a, b| a < b), "{rounds:?}");
+}
+
+/// A leader whose own rounds take all of a look, every look, answers others all the same.
+#[test]
+fn own_rounds_do_not_keep_a_question_from_its_answer() {
+    let mut s = Groups::new(2);
+    let mut txns = Txns::default();
+    let (many, asks) = (3_000, 5_000);
+    s.kept = (0..=asks).map(name).collect();
+    for n in 0..many {
+        assert_eq!(txns.write(&mut s, n, 0, 1), n > 0);
+    }
+    for n in 1..many {
+        assert_eq!(txns.check(&mut s, n, 0), Ok(()));
+    }
+    assert!(!txns.write(&mut s, 1, 1, 1) && txns.write(&mut s, asks, 1, 1));
+    assert_eq!(txns.check(&mut s, asks, 1), Ok(()));
+    let question = sent(&mut s).into_iter().find(|p| p.from.name == name(asks));
+    let question = question.expect("it asks");
+    s.steps(60);
+    for look in 0..10 {
+        // What is left of this look's work goes to questions; the next waits for another look.
+        let mut left = 0;
+        while !give(&mut s, &question).is_empty() {
+            left += 1;
+            assert!(left < 10_000);
+        }
+        let answered = |sent: Vec<Probe>| {
+            let mut of = sent.iter();
+            of.any(|p| matches!(p.seek, Seek::Waits(who, _) if who == name(1)))
+        };
+        let mut steps = 0;
+        while !answered(sent(&mut s)) {
+            s.step_with(|_, _| vec![]);
+            steps += 1;
+            assert!(steps <= 11, "{look}: {steps} steps");
+        }
+    }
 }

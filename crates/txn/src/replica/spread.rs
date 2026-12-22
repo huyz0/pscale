@@ -268,6 +268,11 @@ impl Replica {
         }
     }
 
+    /// Commits over groups that this node decides and has not finished with.
+    pub fn deciding(&self) -> usize {
+        self.spread.deciding.len()
+    }
+
     /// Messages to send since the last call.
     pub fn take_messages(&mut self) -> Vec<Message> {
         std::mem::take(&mut self.spread.out)

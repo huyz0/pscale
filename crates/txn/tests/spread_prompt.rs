@@ -137,7 +137,7 @@ fn the_others_hear_of_a_commit_at_once() {
 fn an_outcome_dropped_as_it_is_given_goes_again_at_once() {
     let steps = slowest(|at| {
         // Two records close a window.
-        let (mut s, parts) = two(at, Some(90));
+        let (mut s, parts) = two(at, Some(100));
         assert_eq!(s.commit(0, &parts), Ok(true));
         s.until(|s| {
             let yes = s.wire.iter().any(|(_, m)| matches!(m.say, Say::Yes(_)));
@@ -149,6 +149,8 @@ fn an_outcome_dropped_as_it_is_given_goes_again_at_once() {
         s.deliver(0);
         let lost = s.g[0].reps[l].take_failed();
         assert_eq!(lost.iter().map(|(id, _)| *id).collect::<Vec<_>>(), [other]);
+        let said = s.asked(parts[0], Say::Status);
+        assert!(matches!(said[..], [Say::Yes(_)]), "none is on its way");
         s.g[0].nodes[l].ciphers_mut().restore(DB);
         count(&mut s, decided)
     });

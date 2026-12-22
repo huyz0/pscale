@@ -267,6 +267,7 @@ impl Groups {
             // A follower drops what is told with the leader's next outcome.
             let r = self.rep(g);
             assert_eq!(r.kept_outcomes().count(), 0, "group {g} keeps");
+            assert_eq!(r.deciding(), 0, "group {g} decides");
             assert_eq!(r.engine().unwrap().in_doubt().count(), 0, "group {g}");
             for &k in keys {
                 let e = self.rep(g).engine().unwrap();
