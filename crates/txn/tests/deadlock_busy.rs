@@ -194,3 +194,91 @@ fn promises_that_end_together_do_not_hold_up_a_leader() {
     // One fails, and each other goes on looking elsewhere: a question each.
     assert!(all >= 299 && most <= 60, "{most} at once of {all}");
 }
+
+/// Questions about one that waits for one other: as many are answered as are paid for, six for
+/// each walk that answers one alone and two in a walk for all, and the rest at the next look.
+#[test]
+fn answers_are_counted_one_by_one() {
+    let mut s = Groups::new(2);
+    let mut txns = Txns::default();
+    s.kept = (0..3).map(name).collect();
+    // The asker waits for one that waits here for another.
+    assert!(!txns.write(&mut s, 0, 0, 1) && !txns.write(&mut s, 1, 1, 1));
+    assert!(txns.write(&mut s, 1, 0, 1) && txns.write(&mut s, 2, 1, 1));
+    assert_eq!(txns.check(&mut s, 2, 1), Ok(()));
+    let question = sent(&mut s).remove(0);
+    s.steps(100);
+    let answers = |sent: Vec<Probe>| {
+        let of = |p: &&Probe| matches!(p.seek, Seek::Waits(who, _) if who == name(1));
+        sent.iter().filter(of).count()
+    };
+    drop(sent(&mut s));
+    let mut at_once = 0;
+    for id in 0..12_000 {
+        let mut p = question.clone();
+        (p.from.name, p.from.part.id) = (name(10_000 + id), 10_000 + id);
+        at_once += answers(give(&mut s, &p));
+    }
+    // From then on they wait, 10,000 at most: a walk for all of them comes to 5,000 a look.
+    let mut looks = vec![];
+    for _ in 0..40 {
+        s.g.iter_mut().for_each(|t| t.tick(&ALL));
+        s.deliver(0);
+        looks.push(answers(sent(&mut s)));
+    }
+    looks.retain(|n| *n > 0);
+    assert_eq!((at_once, looks), (1_667, vec![5_000; 2]));
+}
+
+/// An answer names 10,000 waits at most, in whole ways.
+#[test]
+fn an_answer_names_so_many_waits() {
+    let mut s = Groups::new(2);
+    let mut txns = Txns::default();
+    // Each waits for the next at a row of its own, and the last for 60 that share one.
+    let (long, share) = (200, 60);
+    for n in 0..long {
+        assert!(!txns.write(&mut s, n, 0, n as u8 + 1));
+    }
+    for n in 0..share {
+        let b = part(&mut s, txns.0.entry(1_000 + n).or_default(), 1_000 + n, 0);
+        let e = s.rep(0).engine().unwrap();
+        let l = e.lock_object(b.id, &key(250), LockMode::Share);
+        assert_eq!(l, Ok(Step::Done(())));
+    }
+    for n in 0..long {
+        let k = if n + 1 < long { n as u8 + 2 } else { 250 };
+        assert!(txns.write(&mut s, n, 0, k));
+    }
+    assert!(!txns.write(&mut s, 0, 1, 1) && txns.write(&mut s, 2_000, 1, 1));
+    assert_eq!(txns.check(&mut s, 2_000, 1), Ok(()));
+    let question = sent(&mut s).remove(0);
+    let said = give(&mut s, &question);
+    let ways: Vec<usize> = said
+        .iter()
+        .filter_map(|p| match &p.seek {
+            Seek::Waits(_, ways) => Some(ways.iter().map(|(_, w)| w.chain.waits.len())),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    assert_eq!(ways, vec![200; 50]);
+}
+
+/// What was asked in one round is not taken for an answer in the next.
+#[test]
+fn each_round_has_a_number_of_its_own() {
+    let mut s = Groups::new(2);
+    let mut txns = Txns::default();
+    s.kept = (0..2).map(name).collect();
+    assert!(!txns.write(&mut s, 0, 0, 1) && txns.write(&mut s, 1, 0, 1));
+    assert_eq!(txns.check(&mut s, 1, 0), Ok(()));
+    let mut rounds = vec![];
+    for _ in 0..400 {
+        rounds.extend(sent(&mut s).iter().map(|p| p.from.round));
+        s.g.iter_mut().for_each(|t| t.tick(&ALL));
+        s.deliver(0);
+    }
+    assert!(rounds.len() >= 3, "{rounds:?}");
+    assert!(rounds.is_sorted_by(|a, b| a < b), "{rounds:?}");
+}

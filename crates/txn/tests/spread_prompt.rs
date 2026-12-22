@@ -144,10 +144,11 @@ fn an_outcome_dropped_as_it_is_given_goes_again_at_once() {
             yes && s.rep(0).engine().unwrap().in_doubt().count() == 1
         });
         let l = s.leader(0).unwrap();
-        s.g[0].commit(l, &key(5), 1).unwrap();
+        let other = s.g[0].commit(l, &key(5), 1).unwrap();
         s.g[0].nodes[l].ciphers_mut().revoke(DB);
         s.deliver(0);
-        assert_eq!(s.g[0].reps[l].take_failed().len(), 1, "the window is lost");
+        let lost = s.g[0].reps[l].take_failed();
+        assert_eq!(lost.iter().map(|(id, _)| *id).collect::<Vec<_>>(), [other]);
         s.g[0].nodes[l].ciphers_mut().restore(DB);
         count(&mut s, decided)
     });

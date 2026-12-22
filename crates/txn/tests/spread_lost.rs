@@ -144,23 +144,39 @@ fn a_part_in_doubt_that_asks_hears_of_the_commit() {
     assert_eq!(said, [Say::Commit(ts)]);
 }
 
-/// A message that went astray says nothing of this group's.
+/// A message that went astray says nothing of this group's, whose names may be the same.
 #[test]
 fn a_message_for_another_group_is_not_answered() {
     let ts = pscale_clock::Timestamp::from_parts(1, 0);
-    let mut s = Groups::new(2);
-    let parts = two(&mut s);
-    let l = s.leader(0).unwrap();
-    for say in [Say::Prepare, Say::Status, Say::Inquire, Say::Commit(ts)] {
-        let m = pscale_txn::Message {
-            to: parts[1],
-            from: parts[0],
-            db: DB,
-            say,
+    let says = [
+        Say::Prepare,
+        Say::Status,
+        Say::Inquire,
+        Say::Commit(ts),
+        Say::Abort,
+    ];
+    for say in says {
+        let mut s = Groups::new(2);
+        let parts = two(&mut s);
+        let l = s.leader(0).unwrap();
+        let open = Branch {
+            group: parts[1].group,
+            ..parts[0]
         };
-        let t = &mut s.g[0];
-        t.reps[l].receive_message(m, &mut t.nodes[l], &mut t.hosts[l]);
-        assert_eq!(t.reps[l].take_messages(), [], "{say:?}");
+        for to in [open, Branch { id: 77, ..open }] {
+            let m = pscale_txn::Message {
+                to,
+                from: parts[1],
+                db: DB,
+                say,
+            };
+            let t = &mut s.g[0];
+            t.reps[l].receive_message(m, &mut t.nodes[l], &mut t.hosts[l]);
+            assert_eq!(t.reps[l].take_messages(), [], "{say:?}");
+        }
+        let open = s.rep(0).engine().unwrap().standing(&parts[0]);
+        assert_eq!(open, pscale_txn::Standing::None, "{say:?}");
+        assert_eq!(s.rep(0).takes_part(&parts[0]), Ok(true), "{say:?}");
     }
 }
 
