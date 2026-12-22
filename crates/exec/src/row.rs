@@ -196,7 +196,8 @@ fn width(step: Step) -> Option<usize> {
         Step::I16 => 2,
         Step::I32 | Step::F32 | Step::Oid => 4,
         Step::I64 | Step::F64 => 8,
-        Step::Uuid => 16,
+        Step::TimeTz => 12,
+        Step::Uuid | Step::Interval => 16,
         Step::Numeric => 18,
         Step::SkipVar | Step::Bytes | Step::Bytea => return None,
     })
@@ -364,22 +365,6 @@ impl Decoder {
                     let len = r.len()?;
                     r.take(len)?;
                 }
-                (Step::Bool, Values::Bool(out)) => {
-                    let [b] = r.array()?;
-                    if b > 1 {
-                        return Err(corrupt("a boolean byte past 1".into()));
-                    }
-                    out.push(b);
-                }
-                (Step::I16, Values::I16(out)) => out.push(i16::from_le_bytes(r.array()?)),
-                (Step::I32, Values::I32(out)) => out.push(i32::from_le_bytes(r.array()?)),
-                (Step::I64, Values::I64(out)) => out.push(i64::from_le_bytes(r.array()?)),
-                (Step::F64, Values::F64(out)) => out.push(f64::from_le_bytes(r.array()?)),
-                (Step::Numeric, Values::Numeric(out)) => {
-                    let mantissa = i128::from_le_bytes(r.array()?);
-                    let scale = u16::from_le_bytes(r.array()?);
-                    out.push(Numeric { mantissa, scale });
-                }
                 (Step::Bytes, Values::Bytes { offsets, data }) => {
                     let len = r.len()?;
                     let v = r.take(len)?;
@@ -390,27 +375,15 @@ impl Decoder {
                     data.extend_from_slice(v);
                     offsets.push(offset(data.len())?);
                 }
-                (Step::F32, Values::F32(out)) => out.push(f32::from_le_bytes(r.array()?)),
-                (Step::Oid, Values::I64(out)) => {
-                    out.push(i64::from(u32::from_le_bytes(r.array()?)));
-                }
-                (Step::Uuid, Values::U128(out)) => out.push(u128::from_be_bytes(r.array()?)),
-                (Step::TimeTz, Values::U128(out)) => {
-                    let micros = i64::from_le_bytes(r.array()?);
-                    let zone = i32::from_le_bytes(r.array()?);
-                    out.push(TimeTz { micros, zone }.key());
-                }
-                (Step::Interval, Values::Interval(out)) => out.push(Interval {
-                    micros: i64::from_le_bytes(r.array()?),
-                    days: i32::from_le_bytes(r.array()?),
-                    months: i32::from_le_bytes(r.array()?),
-                }),
                 (Step::Bytea, Values::Bytes { offsets, data }) => {
                     let len = r.len()?;
                     data.extend_from_slice(r.take(len)?);
                     offsets.push(offset(data.len())?);
                 }
-                _ => return Err(corrupt("a column of another type".into())),
+                (_, values) => match width(step) {
+                    Some(w) => fixed(step, r.take(w)?, values)?,
+                    None => return Err(corrupt("a column of another type".into())),
+                },
             }
         }
         if !r.rest.is_empty() {
@@ -473,6 +446,15 @@ fn fixed(step: Step, v: &[u8], out: &mut Values) -> Result<()> {
         (Step::F32, Values::F32(out)) => out.push(f32::from_le_bytes(le(v))),
         (Step::Oid, Values::I64(out)) => out.push(i64::from(u32::from_le_bytes(le(v)))),
         (Step::Uuid, Values::U128(out)) => out.push(u128::from_be_bytes(le(v))),
+        (Step::TimeTz, Values::U128(out)) => {
+            let (micros, zone) = (i64::from_le_bytes(le(v)), i32::from_le_bytes(le(&v[8..])));
+            out.push(TimeTz { micros, zone }.key());
+        }
+        (Step::Interval, Values::Interval(out)) => out.push(Interval {
+            micros: i64::from_le_bytes(le(v)),
+            days: i32::from_le_bytes(le(&v[8..])),
+            months: i32::from_le_bytes(le(&v[12..])),
+        }),
         (Step::Numeric, Values::Numeric(out)) => out.push(Numeric {
             mantissa: i128::from_le_bytes(le(v)),
             scale: u16::from_le_bytes(le(&v[16..])),
