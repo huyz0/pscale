@@ -9,15 +9,10 @@ use pscale_bucket::{Chunk, View as Files};
 use pscale_clock::Timestamp;
 use pscale_sst::KeyRange;
 
-use super::{Engine, Memory, State, View};
+use super::{Engine, Memory, View};
 use crate::TxnId;
 
 impl Engine {
-    fn is_active(&self, id: TxnId) -> bool {
-        let open = self.txns.get(&id);
-        open.is_some_and(|t| matches!(t.state, State::Active))
-    }
-
     /// Whether reads of `id` leave no trace: it is open, and SSI does not track it. Then
     /// [`Engine::note_scan`] has nothing to do either.
     pub fn is_untracked(&self, id: TxnId) -> bool {

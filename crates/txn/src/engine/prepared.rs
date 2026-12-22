@@ -83,9 +83,12 @@ impl Engine {
     ) -> Result<Option<Timestamp>, TxnError> {
         let refused = if parts.others.len() >= MAX_GROUPS {
             Some(TxnError::TooManyGroups)
+        } else if self.is_serializable(id) {
+            Some(TxnError::SerializableAcrossGroups)
         } else {
-            let serializable = self.is_serializable(id);
-            serializable.then_some(TxnError::SerializableAcrossGroups)
+            // A new leader's floor and a snapshot's limit together: no true clock leads here.
+            let far = self.hlc.last() > self.ahead(44);
+            far.then_some(TxnError::ClockTooFar)
         };
         if let Some(e) = refused.filter(|_| self.active(id).is_ok()) {
             let err = self.fail(id, e);
@@ -140,6 +143,8 @@ impl Engine {
 
     /// A prepare in the log's entry at `index` that this node did not append as the leader it is.
     pub fn replay_prepare(&mut self, p: Prepare, index: u64) {
+        // Whoever leads next must know before the runtime says so again.
+        self.note_spread(p.first_key().unwrap_or_default());
         self.raise_floor(p.ts);
         let id = self.fresh_id();
         let mut txn = Txn::new(BeginOptions::new(Isolation::ReadCommitted));
@@ -179,6 +184,7 @@ impl Engine {
         self.pending.clear();
         self.committing.clear();
         self.doubt.open.clear();
+        self.settle.step_down();
         self.buffered = 0;
         for (id, txn) in std::mem::take(&mut self.txns) {
             if matches!(txn.state, State::Prepared(..)) {
@@ -219,9 +225,16 @@ impl Engine {
         };
         // The writes are in the prepare: a bucket needs the log from there until it is folded.
         self.logged(index);
+        let waits = self.note_commit(p.first_key(), ts);
         let moves = p.moves.into_iter().map(|(old, new)| (0, old, new));
-        self.finish(id, &txn.locked, &p.writes, moves.collect(), ts)
-            .map_err(RecordError::OutOfOrder)
+        self.land(id, &p.writes, moves.collect(), ts, waits)
+            .map_err(RecordError::OutOfOrder)?;
+        if waits {
+            self.hold_back(id, txn.locked, txn.charged, p.writes, ts, false);
+        } else {
+            self.let_go(id, &txn.locked, &p.writes, ts);
+        }
+        Ok(())
     }
 
     /// Forgets the name of `txn`, which is no longer open.
@@ -249,6 +262,15 @@ impl Engine {
             State::Prepared(p, index) => Some((*index, &**p)),
             _ => None,
         })
+    }
+
+    /// The durable prepare of `branch` without an outcome, and its log index.
+    pub(crate) fn prepared(&self, branch: &Branch) -> Option<(u64, &Prepare)> {
+        let id = self.doubt.open.get(branch)?;
+        match &self.txns.get(id)?.state {
+            State::Prepared(p, index) => Some((*index, p)),
+            _ => None,
+        }
     }
 
     /// What this node knows of `branch`.

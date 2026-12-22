@@ -9,6 +9,7 @@ pub mod keys;
 pub use std::collections::BTreeSet;
 
 pub use keys::{SealLog, TestCiphers};
+use pscale_clock::Bounds;
 pub use pscale_raft::{Config, Index, Membership, NodeId, ProposeError, Role, Term};
 pub use pscale_sim::{Entropy, SimDisk, SimTime};
 pub use pscale_txlog::{
@@ -66,11 +67,19 @@ pub type N = Node<SimDisk, TestCiphers>;
 
 /// Three voters, each a node, its host and its replica; links can be cut one way.
 pub struct Three {
+    pub group: GroupId,
     pub nodes: Vec<N>,
     pub hosts: Vec<Hx>,
     pub reps: Vec<Replica>,
     pub cut: BTreeSet<(NodeId, NodeId)>,
     pub now: SimTime,
+    /// The time between two ticks, and how far ahead of it these nodes' clocks are.
+    pub pace: std::time::Duration,
+    pub ahead: std::time::Duration,
+    /// The same for each node by itself: how far ahead, and how wrong it may be.
+    pub clocks: Option<[(std::time::Duration, std::time::Duration); 3]>,
+    /// How wrong every clock may be, if that is known.
+    pub error: Option<std::time::Duration>,
     /// When set, the first read of key 0 by each node the moment it first serves.
     pub probe: Option<Vec<(usize, Option<Vec<u8>>)>>,
 }
@@ -87,29 +96,40 @@ impl Three {
 
     /// Three nodes that are `members`.
     pub fn with(window_bytes: usize, members: &Membership) -> Self {
+        Self::of(G, window_bytes, members)
+    }
+
+    /// The same of another group.
+    pub fn of(group: GroupId, window_bytes: usize, members: &Membership) -> Self {
         let log = SealLog::default();
         let nodes = (1..=3)
             .map(|id| {
                 let s = Settings {
-                    raft: Config::new(id, G),
+                    raft: Config::new(id, group),
                     window_bytes,
                     ..Settings::default()
                 };
                 // Database 0 is where the storage path's records are sealed.
                 let c = TestCiphers::new(id, [0, DB], log.clone());
                 let mut n = Node::open(id, SimDisk::new(), c, s, Entropy::new(id)).unwrap();
-                n.create_group(G, members.clone(), 0, Some(pscale_blob::Version::new("1")));
+                let v = Some(pscale_blob::Version::new("1"));
+                n.create_group(group, members.clone(), 0, v);
                 n
             })
             .collect();
         Self {
+            group,
             nodes,
             hosts: (0..3).map(|_| Hx::default()).collect(),
             reps: (0..3)
-                .map(|_| Replica::new(pscale_txn::Settings::default(), G))
+                .map(|_| Replica::new(pscale_txn::Settings::default(), group))
                 .collect(),
             cut: BTreeSet::new(),
             now: SimTime::ZERO,
+            pace: std::time::Duration::from_millis(10),
+            ahead: std::time::Duration::ZERO,
+            clocks: None,
+            error: None,
             probe: None,
         }
     }
@@ -121,8 +141,15 @@ impl Three {
             n.synced(&mut r.host(h)).unwrap();
         }
         assert!(r.take_fault().is_none(), "every record replays");
+        let of_group = (self.ahead, self.error);
+        let own = self.clocks.map(|c| (c[i].0, Some(c[i].1)));
+        let (ahead, error) = own.unwrap_or(of_group);
+        let now = self.now + ahead;
+        match error {
+            Some(e) => r.advance_within(Bounds::around(now, e)),
+            None => r.advance(now),
+        }
         r.observe(n);
-        r.advance(self.now);
         if let Some(p) = self.probe.as_mut()
             && !p.iter().any(|(j, _)| *j == i)
             && let Some(e) = r.engine()
@@ -159,7 +186,7 @@ impl Three {
     }
 
     pub fn tick(&mut self, who: &[usize]) {
-        self.now = SimTime::from_nanos(self.now.as_nanos() + 10_000_000);
+        self.now = self.now + self.pace;
         for &i in who {
             self.nodes[i].tick(&mut self.reps[i].host(&mut self.hosts[i]));
         }
@@ -170,7 +197,7 @@ impl Three {
         among
             .iter()
             .copied()
-            .find(|&i| self.nodes[i].raft(G).unwrap().role() == Role::Leader)
+            .find(|&i| self.nodes[i].raft(self.group).unwrap().role() == Role::Leader)
     }
 
     /// Ticks `who` until one of them leads and serves.

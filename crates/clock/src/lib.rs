@@ -9,7 +9,7 @@
 use std::fmt;
 use std::time::Duration;
 
-use pscale_sim::Clock;
+use pscale_sim::{Clock, SimTime};
 
 /// Bits of the logical counter.
 pub const LOGICAL_BITS: u32 = 10;
@@ -67,6 +67,32 @@ impl Timestamp {
 impl fmt::Display for Timestamp {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}.{}", self.micros(), self.logical())
+    }
+}
+
+/// What a clock whose error is known says: true time is in between (decision OQ-7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bounds {
+    /// Every clock with a true bound is past this.
+    pub earliest: SimTime,
+    /// None is.
+    pub latest: SimTime,
+}
+
+impl Bounds {
+    /// Of a clock that reads `now` and is wrong by at most `error`.
+    pub fn around(now: SimTime, error: Duration) -> Self {
+        let nanos = u64::try_from(error.as_nanos()).unwrap_or(u64::MAX);
+        Bounds {
+            earliest: SimTime::from_nanos(now.as_nanos().saturating_sub(nanos)),
+            latest: now + error,
+        }
+    }
+
+    /// The snapshot of a transaction over several groups that begins now: at or above every
+    /// commit anyone was shown.
+    pub fn snapshot(&self) -> Timestamp {
+        Timestamp::from_parts(self.latest.as_nanos() / 1_000, 0)
     }
 }
 

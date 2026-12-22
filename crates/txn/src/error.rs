@@ -37,6 +37,12 @@ pub enum TxnError {
     SerializableAcrossGroups,
     /// `54000`: a transaction over more groups than one record may name.
     TooManyGroups,
+    /// `58000`: a commit of a database spread over groups on a node whose clock's error is not
+    /// known.
+    ClockUnbounded,
+    /// `58000`: a snapshot, or this group's clock, further ahead of this node's time than right
+    /// clocks can be.
+    ClockTooFar,
     /// `25P02`: the transaction already failed; only a rollback is accepted.
     InFailedTransaction,
     /// No such open transaction on this leader.
@@ -62,6 +68,7 @@ impl TxnError {
             TxnError::LogBackpressure => "53000",
             TxnError::ReadOnlyTransaction => "25006",
             TxnError::SerializableAcrossGroups => "0A000",
+            TxnError::ClockUnbounded | TxnError::ClockTooFar => "58000",
             TxnError::InFailedTransaction => "25P02",
             TxnError::NoSuchTxn => "25P01",
             TxnError::NoSuchSavepoint => "3B001",
@@ -88,6 +95,8 @@ impl TxnError {
                 "SERIALIZABLE is not supported for a transaction over several groups"
             }
             TxnError::TooManyGroups => "transaction spans too many groups: at most 64",
+            TxnError::ClockUnbounded => "this node does not know how wrong its clock may be",
+            TxnError::ClockTooFar => "a node's clock is wrong by more than max_offset",
             TxnError::InFailedTransaction => {
                 "current transaction is aborted, commands ignored until end of transaction block"
             }

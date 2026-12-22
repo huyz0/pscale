@@ -34,6 +34,13 @@ impl Engine {
         // Its snapshot need not hold memory, so a newer version could go unseen ([`View`]).
         self.writable(id)?;
         let ts = self.snapshot(id)?;
+        if let Some(w) = self.settling_writer(key) {
+            return match policy {
+                WaitPolicy::NoWait => Err(self.fail(id, TxnError::LockNotAvailable)),
+                WaitPolicy::SkipLocked => Ok(Step::Done(RowLock::Skipped)),
+                WaitPolicy::Block => Ok(self.wait_for_commit(id, w)),
+            };
+        }
         let txn = &self.txns[&id];
         let newest = self.data.newest_held(key).filter(|v| v.ts > ts);
         let mut outcome = RowLock::Locked;

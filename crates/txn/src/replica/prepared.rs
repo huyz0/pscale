@@ -89,7 +89,7 @@ impl Replica {
     }
 
     /// Prepares and outcomes of this leader that the log has now, applied, in log order, with
-    /// their log indexes.
+    /// their log indexes. [`Replica::pursue`] takes them itself.
     pub fn take_prepared(&mut self) -> Vec<(TxnId, Index)> {
         std::mem::take(&mut self.prepared)
     }
@@ -125,8 +125,6 @@ impl Replica {
 }
 
 /// A key that says whose the record is.
-fn first_key(p: &Prepare) -> &[u8] {
-    let written = p.writes.first().map(|(k, _)| k);
-    let locked = p.locks.first().map(|(k, _)| k);
-    written.or(locked).expect("it wrote or locked something")
+pub(super) fn first_key(p: &Prepare) -> &[u8] {
+    p.first_key().expect("it wrote or locked something")
 }

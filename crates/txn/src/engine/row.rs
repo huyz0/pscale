@@ -193,6 +193,9 @@ impl Engine {
         let mut seen = view.ts;
         let mut changed = false;
         loop {
+            if let Some(w) = self.settling_writer(&at) {
+                return Ok(self.wait_for_commit(id, w));
+            }
             let txn = &self.txns[&id];
             // The versions it did not see come first: whoever holds the key now, this statement
             // too, may have put another row under it once the one it looks for was gone. Only an

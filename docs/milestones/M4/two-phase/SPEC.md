@@ -58,8 +58,9 @@ none. Decision OQ-65 has the protocol and its reasons; [ACID](../../../design/ac
   silent. Every outcome is the same in every group and is what the client was told.
 - AC-8: simulated: at least 1,000 seeds of three nodes and three or more groups over files, with folds,
   compactions, partitions,
-  crash-restarts, lost, repeated and reordered messages and clocks apart up to the bound. The bank's
-  total is constant in every snapshot; the dependency-graph checker finds no G1 at READ
+  crash-restarts, lost, repeated and reordered messages and clocks apart up to the bound. Every group logs
+  the same outcome and timestamp for a transaction, never below any of its prepares, and every read
+  equals what the logs hold at its snapshot, so any sum over groups is constant in every snapshot; the dependency-graph checker finds no G1 at READ
   COMMITTED and no G1 or G-single at REPEATABLE READ; a transaction that began after another was
   acknowledged, or after a reader saw it, sees it. Each of six planted faults (no wait for prepared, own instead of highest
   timestamp, outcome sent before it is durable, no commit wait, "no" from an older leader, a new snapshot below

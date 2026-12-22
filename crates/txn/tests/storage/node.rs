@@ -7,7 +7,8 @@ use std::task::Poll;
 
 use super::prepared::{self, Rest};
 use super::*;
-use pscale_txn::Branch;
+use pscale_clock::Bounds;
+use pscale_txn::{Branch, Message};
 
 /// How a logged record ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,6 +86,11 @@ pub struct State {
     /// The other groups, if transactions reach them, and the outcomes on their way to the log.
     pub rest: Option<Rest>,
     pub telling: BTreeMap<Branch, TxnId>,
+    /// How wrong its clock may be, where groups commit together, and what it has to tell them.
+    pub error: Option<Duration>,
+    pub talk: Vec<Message>,
+    /// Stopped by the operating system: it answers nobody.
+    pub asleep: bool,
     random: Entropy,
     now: SimTime,
 }
@@ -111,31 +117,45 @@ impl State {
             return;
         };
         assert_eq!(self.rep.take_fault(), None);
-        self.rep.advance(self.now);
+        match self.error {
+            Some(e) => self.rep.advance_within(Bounds::around(self.now, e)),
+            None => self.rep.advance(self.now),
+        }
         self.rep.observe(node);
+        // Unless the world plays the other groups.
+        if self.error.is_some() && self.rest.is_none() {
+            self.rep.pursue(node, &mut self.wire);
+            self.talk.append(&mut self.rep.take_messages());
+        }
         self.rep.purge(node, &mut self.wire);
         drop(self.rep.take_gone());
         let acked: Vec<TxnId> = self.rep.take_acked().collect();
-        let ended = acked.into_iter().map(|id| (id, Outcome::Committed));
-        self.outcomes.extend(ended);
+        let mut ended: Vec<_> = acked
+            .into_iter()
+            .map(|id| (id, Outcome::Committed))
+            .collect();
         let prepared = self.rep.take_prepared().into_iter();
-        self.outcomes
-            .extend(prepared.map(|(id, _)| (id, Outcome::Committed)));
+        ended.extend(prepared.map(|(id, _)| (id, Outcome::Committed)));
         let failed = self.rep.take_failed().into_iter();
-        self.outcomes
-            .extend(failed.map(|(id, _)| (id, Outcome::Failed)));
+        ended.extend(failed.map(|(id, _)| (id, Outcome::Failed)));
         let unknown = self.rep.take_unknown().into_iter();
-        self.outcomes
-            .extend(unknown.map(|id| (id, Outcome::Unknown)));
+        ended.extend(unknown.map(|id| (id, Outcome::Unknown)));
+        for (id, how) in ended {
+            let before = self.outcomes.insert(id, how);
+            assert_eq!(before, None, "{id:?} is told twice, now {how:?}");
+        }
     }
 
     pub fn advance(&mut self, now: SimTime) {
         self.now = now;
-        self.rep.advance(now);
+        match self.error {
+            Some(e) => self.rep.advance_within(Bounds::around(now, e)),
+            None => self.rep.advance(now),
+        }
     }
 
     pub fn engine(&mut self) -> Option<&mut Engine> {
-        self.node.as_ref()?;
+        self.node.as_ref().filter(|_| !self.asleep)?;
         self.rep.engine()
     }
 
@@ -161,9 +181,29 @@ impl State {
         id
     }
 
+    /// Commits `id` with its parts in `others`; whether it is under way.
+    pub fn commit_with(&mut self, id: TxnId, db: u64, others: Vec<Branch>) -> bool {
+        let Some(node) = self.node.as_mut().filter(|_| !self.asleep) else {
+            return false;
+        };
+        let w = &mut self.wire;
+        let r = self.rep.commit_with(id, db, others, node, w);
+        self.follow();
+        r.is_ok()
+    }
+
+    /// A message of another group.
+    pub fn hear(&mut self, m: Message) {
+        if let Some(node) = self.node.as_mut() {
+            self.rep.receive_message(m, node, &mut self.wire);
+            self.follow();
+        }
+    }
+
     /// Commits `id` through the log.
     pub fn commit(&mut self, id: TxnId) -> Result<Commit, TxnError> {
-        let node = self.node.as_mut().ok_or(TxnError::NoSuchTxn)?;
+        let node = self.node.as_mut().filter(|_| !self.asleep);
+        let node = node.ok_or(TxnError::NoSuchTxn)?;
         let c = self.rep.commit(id, node, &mut self.wire);
         self.follow();
         c
@@ -197,13 +237,13 @@ impl Process {
     ) -> Self {
         let mut rng = Entropy::new(seed);
         let s = txlog::Settings {
-            raft: raft_config(id),
+            raft: raft_config(id, cell.group),
             ..txlog::Settings::default()
         };
         let mut node = Node::open(id, disk, Seeded(rng.fork()), s, rng.fork()).unwrap();
-        if node.raft(G).is_none() {
+        if node.raft(cell.group).is_none() {
             let v = Some(pscale_blob::Version::new("1"));
-            node.create_group(G, Membership::new([1, 2, 3]), 0, v);
+            node.create_group(cell.group, Membership::new([1, 2, 3]), 0, v);
         }
         let layout = layout();
         let shared = cell.shared(id, rng.fork());
@@ -217,10 +257,13 @@ impl Process {
                     rest: rest.cloned(),
                     ..Wire::default()
                 },
-                rep: Replica::with_files(cell.txn, G, &layout),
+                rep: Replica::with_files(cell.txn, cell.group, &layout),
                 outcomes: BTreeMap::new(),
                 rest: rest.cloned(),
                 telling: BTreeMap::new(),
+                error: None,
+                talk: Vec::new(),
+                asleep: false,
                 random: rng.fork(),
                 now: SimTime::ZERO,
             })),

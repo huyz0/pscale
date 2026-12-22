@@ -27,6 +27,8 @@ pub struct Bench {
     pub e: Engine,
     pub log: Log,
     pub ms: u64,
+    /// The test sets the clock, with its error.
+    pub bounded: bool,
 }
 
 pub fn branch(id: TxnId) -> Branch {
@@ -66,6 +68,7 @@ impl Bench {
             e: Engine::new(s, Timestamp::ZERO),
             log: Log::default(),
             ms: 0,
+            bounded: false,
         };
         b.put(b"a", b"1");
         b.put(b"b", b"1");
@@ -73,8 +76,11 @@ impl Bench {
     }
 
     pub fn begin(&mut self, level: Isolation) -> TxnId {
-        self.ms += 1;
-        self.e.advance(SimTime::from_nanos(self.ms * 1_000_000));
+        // A clock given with its error stays as the test set it.
+        if !self.bounded {
+            self.ms += 1;
+            self.e.advance(SimTime::from_nanos(self.ms * 1_000_000));
+        }
         self.e.begin(BeginOptions::new(level))
     }
 

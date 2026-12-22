@@ -171,7 +171,12 @@ impl Replica {
             id
         });
         self.replay_events(events);
-        id
+        // Its window may be dropped already: then it was refused, and nobody is to hear of `id`.
+        let kept = id.filter(|id| self.records.contains(id));
+        if kept.is_none() {
+            self.failed.retain(|(f, _)| Some(*f) != id);
+        }
+        kept
     }
 
     /// Submits `bucket`'s install record ([`pscale_fold::Host::installed`]) with what only the

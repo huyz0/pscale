@@ -186,6 +186,12 @@ fn grows<T>(list: &[(Box<[u8]>, T)], key: &[u8]) -> bool {
 }
 
 impl Prepare {
+    /// A key it wrote or locked, which says whose database it is of.
+    pub fn first_key(&self) -> Option<&[u8]> {
+        let written = self.writes.first().map(|(k, _)| &**k);
+        written.or(self.locks.first().map(|(k, _)| &**k))
+    }
+
     /// Appends the record's log bytes to `out`. A lock on a written key costs a byte: its key is
     /// in the write.
     pub fn encode_into(&self, out: &mut Vec<u8>) {

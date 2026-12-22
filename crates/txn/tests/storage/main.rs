@@ -7,10 +7,20 @@
 #[path = "../common/dsg.rs"]
 #[allow(dead_code)]
 mod dsg;
+macro_rules! sweeps {
+    ($sweep:expr; $($name:ident $part:literal)*) => {
+        $(#[test]
+        fn $name() {
+            ($sweep)(20 * $part..20 * ($part + 1));
+        })*
+    };
+}
+
 mod node;
 mod prepared;
 mod scripted;
 mod session;
+mod spanning;
 mod testkit {
     use pscale_sst as sst;
     include!("../../../sst/src/testkit.rs");
@@ -68,17 +78,18 @@ fn layout() -> Layout {
 }
 
 /// Elections within half a second.
-fn raft_config(id: NodeId) -> Config {
+fn raft_config(id: NodeId, group: GroupId) -> Config {
     Config {
         election_ticks: 20,
         heartbeat_ticks: 3,
         lease_ticks: 15,
-        ..Config::new(id, G)
+        ..Config::new(id, group)
     }
 }
 
 /// What the processes share: the object store, its clock and the settings.
 struct Cell {
+    group: GroupId,
     time: Arc<VirtualTime>,
     objects: MemStore,
     keys: Arc<TestKeys>,
@@ -107,6 +118,7 @@ impl Cell {
             ..WriterOptions::default()
         };
         Self {
+            group: G,
             objects,
             time,
             keys: Arc::new(TestKeys::new()),
@@ -228,6 +240,16 @@ fn check_history(w: &World, seed: u64, truth: &BTreeMap<u8, Chain>) -> usize {
             t.at = t.branch.map_or(t.at, |b| *rest.decided.get(&b)?);
         }
     }
+    check(&history, w.serializable, seed, truth)
+}
+
+/// Whether `history` is one its isolation levels allow over the versions in `truth`.
+fn check(
+    history: &[session::Txn],
+    serializable: bool,
+    seed: u64,
+    truth: &BTreeMap<u8, Chain>,
+) -> usize {
     let mut committed = Vec::new();
     let mut acked = 0;
     for t in history.iter() {
@@ -291,7 +313,7 @@ fn check_history(w: &World, seed: u64, truth: &BTreeMap<u8, Chain>) -> usize {
     let g = Graph::build(&committed, &order.collect());
     assert_eq!(g.g1(), None, "seed {seed}: G1");
     assert_eq!(g.g_single(), None, "seed {seed}: G-single");
-    if w.serializable {
+    if serializable {
         assert_eq!(g.any_cycle(), None, "seed {seed}: a SERIALIZABLE cycle");
     }
     acked
@@ -317,6 +339,8 @@ fn check_leader(w: &mut World, seed: u64) -> usize {
 /// Every file a manifest names is there, and every other file there is on its list to delete.
 fn check_objects(w: &mut World, seed: u64) {
     let shared = w.cell.shared(9, Entropy::new(seed));
+    // Those of one of several groups may see too little.
+    let shared_machines = w.shared;
     let l = w.leader();
     let tenure = w.process(l).state().rep.tenure().cloned().unwrap();
     let (there, named, listed) = w.block_on(async move {
@@ -330,7 +354,8 @@ fn check_objects(w: &mut World, seed: u64) {
             let files = Files::new(bucket, shared.clone());
             // Read by no node of the group: there is no log to hold it against.
             let v = files.load(&tenure, &Logged::unheard()).await.unwrap();
-            let v = v.expect("every bucket was folded");
+            assert!(shared_machines || v.is_some(), "every bucket was folded");
+            let Some(v) = v else { continue };
             let m = v.manifest();
             let key = |id| sst_key(bucket, id).to_string();
             named.extend(m.set.ssts.iter().map(|e| key(e.id)));
@@ -414,15 +439,6 @@ fn sweep_spread(seeds: std::ops::Range<u64>) {
     assert!(all.taken > 5 * n && all.too_old > n, "{all:?}");
 }
 
-macro_rules! sweeps {
-    ($sweep:expr; $($name:ident $part:literal)*) => {
-        $(#[test]
-        fn $name() {
-            ($sweep)(20 * $part..20 * ($part + 1));
-        })*
-    };
-}
-
 sweeps! {
     |seeds| _ = sweep(seeds, World::new);
     storage_path_seeds_0_to_19 0
@@ -455,9 +471,7 @@ sweeps! {
 #[test]
 #[ignore = "a long sweep, run by hand"]
 fn long_sweep() {
-    let range = std::env::var("SEEDS").unwrap_or("200..1200".into());
-    let (from, to) = range.split_once("..").expect("from..to");
-    let seeds = from.parse().unwrap()..to.parse().unwrap();
+    let seeds = seeds();
     sweep(seeds.clone(), World::new);
     sweep_spread(seeds);
 }
@@ -473,4 +487,11 @@ fn one_seed_reproduces_exactly() {
         format!("{h:?} {t:?}")
     };
     assert!(digest(3) == digest(3));
+}
+
+/// The seeds asked for by hand.
+fn seeds() -> std::ops::Range<u64> {
+    let range = std::env::var("SEEDS").unwrap_or("200..1200".into());
+    let (from, to) = range.split_once("..").expect("from..to");
+    from.parse().unwrap()..to.parse().unwrap()
 }

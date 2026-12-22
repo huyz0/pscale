@@ -2,6 +2,8 @@
 //! one seed: messages late, lost, twice or cut off; processes killed or stopped for a while;
 //! requests refused, slow, or done with the answer lost.
 
+mod faults;
+
 use std::task::{Context, Poll, Waker};
 
 use super::node::*;
@@ -48,8 +50,9 @@ struct Machine {
     clients: Vec<Work>,
     /// The background work on each bucket.
     folders: BTreeMap<u64, Folding>,
-    /// How far its clock is ahead.
+    /// How far its clock is ahead, and how wrong it may be where groups commit together.
     skew: Duration,
+    error: Option<Duration>,
 }
 
 /// What a run went through.
@@ -112,6 +115,8 @@ pub struct World {
     seq: u64,
     rng: Entropy,
     chaos: bool,
+    /// Its machines run other groups too: whoever steps them all breaks them and brings clients.
+    pub shared: bool,
 }
 
 impl World {
@@ -125,6 +130,12 @@ impl World {
         let keep = Duration::from_millis(500 * (1 - seed % 2));
         let mut w = Self::with(seed, Some(Rest::default()), keep);
         w.serializable = false;
+        // Their clocks are within 5 ms of one that is 5 ms ahead of the simulation's.
+        for m in &mut w.machines {
+            m.skew /= 4;
+            m.error = Some(Duration::from_millis(5));
+            m.disk = Some(SimDisk::new());
+        }
         w
     }
 
@@ -153,6 +164,7 @@ impl World {
                     .map(|b| (b, Folding::default()))
                     .collect(),
                 skew: Duration::from_millis(rng.below(40)),
+                error: None,
             })
             .collect();
         Self {
@@ -170,7 +182,26 @@ impl World {
             seq: 0,
             rng,
             chaos: true,
+            shared: false,
         }
+    }
+
+    /// One of several groups on the same machines, whose clocks are ahead and wrong by `clocks`.
+    pub fn sharing(
+        seed: u64,
+        group: GroupId,
+        txn: Settings,
+        clocks: [(Duration, Duration); 3],
+    ) -> Self {
+        let mut w = Self::with(seed, None, Duration::ZERO);
+        (w.cell.group, w.cell.txn, w.shared) = (group, txn, true);
+        w.serializable = false;
+        for (i, (skew, error)) in clocks.into_iter().enumerate() {
+            let m = &mut w.machines[i];
+            (m.skew, m.error) = (skew, Some(error));
+            m.disk = Some(SimDisk::new());
+        }
+        w
     }
 
     /// Without faults or clients.
@@ -219,7 +250,7 @@ impl World {
             (c.taken, c.too_old) = (rest.taken, rest.too_old);
             c.needed = super::prepared::check_needs(self);
         }
-        let terms = |m: &Machine| Some(m.p.state().node.as_ref()?.raft(G)?.term());
+        let terms = |m: &Machine| Some(m.p.state().node.as_ref()?.raft(self.cell.group)?.term());
         c.leaders = self.machines.iter().filter_map(terms).max().unwrap_or(0);
         c
     }
@@ -282,7 +313,7 @@ impl World {
         }
         let step = self.step;
         (self.ghosts).retain_mut(|(until, f)| *until > step && poll(f).is_none());
-        if self.chaos {
+        if self.chaos && !self.shared {
             self.disturb();
         }
     }
@@ -299,7 +330,14 @@ impl World {
             let id = i as NodeId + 1;
             let seed = self.rng.next_u64();
             m.p = Process::start(id, disk, &self.cell, &self.truth, self.rest.as_ref(), seed);
+            let mut s = m.p.state();
+            s.error = m.error;
+            let spread = m.error.is_some();
+            for db in [db_of(0), db_of(3)] {
+                s.rep.set_spread(db, spread);
+            }
         }
+        m.p.state().asleep = false;
         // A process that was stopped first learns how long.
         for _ in 0..std::mem::take(&mut m.missed_ticks) + u64::from(tick) {
             self.call(i, Call::Tick);
@@ -329,7 +367,11 @@ impl World {
         let m = &mut self.machines[i];
         let now = SimTime::from_nanos(self.cell.time.now().as_nanos() + m.skew.as_nanos() as u64);
         m.p.state().advance(now);
-        if !self.chaos || m.clients.len() >= CLIENTS || m.p.state().engine().is_none() {
+        if !self.chaos
+            || self.shared
+            || m.clients.len() >= CLIENTS
+            || m.p.state().engine().is_none()
+        {
             return;
         }
         self.seq += 1;
@@ -364,63 +406,9 @@ impl World {
         }
     }
 
-    fn disturb(&mut self) {
-        let i = self.rng.below(3) as usize;
-        let up = self.machines[i].until <= self.step;
-        let all_up = self.machines.iter().all(|m| m.until <= self.step);
-        if up && all_up && self.rng.chance(0.001) {
-            let down = 20 + self.rng.below(600);
-            self.crash(i, down);
-        }
-        if up && all_up && self.rng.chance(0.0007) {
-            self.machines[i].until = self.step + 100 + self.rng.below(900);
-            self.counts.pauses += 1;
-        }
-        if self.cut.is_empty() && self.rng.chance(0.001) {
-            for j in (0..3).filter(|&j| j != i) {
-                self.cut.insert((i, j));
-                if self.rng.chance(0.8) {
-                    self.cut.insert((j, i));
-                }
-            }
-            self.counts.cuts += 1;
-        } else if !self.cut.is_empty() && self.rng.chance(0.002) {
-            self.cut.clear();
-        }
-    }
-
-    /// Kills the process of machine `i`; another starts `down` steps later on what was synced.
-    pub fn crash(&mut self, i: usize, down: u64) {
-        let m = &mut self.machines[i];
-        let Some(node) = m.p.state().node.take() else {
-            return;
-        };
-        let mut disk = node.into_disk();
-        disk.crash(&mut self.rng);
-        m.disk = Some(disk);
-        m.until = self.step + down;
-        m.syncs.clear();
-        let clients = m.clients.drain(..);
-        let rounds = m.folders.values_mut().filter_map(|f| f.round.take());
-        let rounds = rounds.map(|r| -> Work { Box::pin(async { drop(r.await) }) });
-        for w in clients.chain(rounds) {
-            if self.rng.chance(0.5) {
-                let until = self.step + self.rng.below(200);
-                self.ghosts.push((until, w));
-            }
-        }
-        self.counts.crashes += 1;
-    }
-
     /// The faults end; what was begun does too.
     pub fn calm(&mut self) {
-        self.chaos = false;
-        self.cell.calm();
-        self.rest.iter().for_each(prepared::calm);
-        self.cut.clear();
-        for m in &mut self.machines {
-            m.until = m.until.min(self.step);
-        }
+        self.no_faults();
         for _ in 0..QUIET {
             self.step();
         }

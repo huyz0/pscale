@@ -6,19 +6,20 @@ use crate::txn::Txn;
 use crate::{TxnError, TxnId};
 
 impl Engine {
-    /// Brings the total of buffered bytes up to what `id` holds now.
-    pub(super) fn recharge(&mut self, id: TxnId) {
-        if let Some(txn) = self.txns.get_mut(&id) {
-            let now = txn.writes.bytes() + txn.lock_bytes;
-            self.buffered = self.buffered - txn.charged + now;
-            txn.charged = now;
-        }
+    /// Brings the total of buffered bytes up to what `id` holds now, which it returns.
+    pub(super) fn recharge(&mut self, id: TxnId) -> usize {
+        let Some(txn) = self.txns.get_mut(&id) else {
+            return 0;
+        };
+        let now = txn.writes.bytes() + txn.lock_bytes;
+        self.buffered = self.buffered - txn.charged + now;
+        txn.charged = now;
+        now
     }
 
     /// Charges what `id` just took, failing it past its own limit or the node's.
     pub(super) fn charge(&mut self, id: TxnId) -> Result<(), TxnError> {
-        self.recharge(id);
-        if self.txns[&id].charged > self.settings.max_write_bytes {
+        if self.recharge(id) > self.settings.max_write_bytes {
             return Err(self.fail(id, TxnError::WriteSetTooLarge));
         }
         let full = |e: &Self| e.memory_bytes() > e.settings.max_memory_bytes;
@@ -43,6 +44,7 @@ impl Engine {
     }
 
     /// Takes `id` out of the open transactions, with what it was charged.
+    #[inline]
     pub(super) fn remove(&mut self, id: TxnId) -> Option<Txn> {
         let txn = self.txns.remove(&id)?;
         self.buffered -= txn.charged;

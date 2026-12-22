@@ -24,17 +24,16 @@ pub struct TestCiphers {
     pub log: SealLog,
 }
 
+fn dek(db: u64) -> Key {
+    let mut k = [0u8; 32];
+    k[..8].copy_from_slice(&db.to_be_bytes());
+    Key::from_bytes(k)
+}
+
 impl TestCiphers {
     /// Keys for databases `dbs`, derived from `seed`.
     pub fn new(seed: u64, dbs: impl IntoIterator<Item = u64>, log: SealLog) -> Self {
-        let deks = dbs
-            .into_iter()
-            .map(|db| {
-                let mut k = [0u8; 32];
-                k[..8].copy_from_slice(&db.to_be_bytes());
-                (db, Key::from_bytes(k))
-            })
-            .collect();
+        let deks = dbs.into_iter().map(|db| (db, dek(db))).collect();
         Self {
             deks,
             revoked: Default::default(),
@@ -48,6 +47,13 @@ impl TestCiphers {
     pub fn revoke(&mut self, db: u64) {
         self.deks.remove(&db);
         self.revoked.insert(db);
+    }
+
+    /// Takes that back.
+    #[allow(dead_code)]
+    pub fn restore(&mut self, db: u64) {
+        self.deks.insert(db, dek(db));
+        self.revoked.remove(&db);
     }
 }
 

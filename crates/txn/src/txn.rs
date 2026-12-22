@@ -20,6 +20,17 @@ pub(crate) enum State {
     Preparing(Box<Prepare>),
     /// The prepare is the log's entry at this index: only its outcome ends it.
     Prepared(Box<Prepare>, u64),
+    /// Committed and applied, not to be shown before every clock is past `ts`.
+    Settling(Box<Settling>),
+}
+
+/// See [`State::Settling`].
+#[derive(Debug)]
+pub(crate) struct Settling {
+    pub(crate) ts: Timestamp,
+    pub(crate) writes: Vec<Write>,
+    /// A one-group commit, whose client is answered then.
+    pub(crate) answer: bool,
 }
 
 impl State {
@@ -35,6 +46,7 @@ impl State {
             State::Active | State::Failed => None,
             State::Committing(r) => Some((r.commit_ts, &r.writes)),
             State::Preparing(p) | State::Prepared(p, _) => Some((p.ts, &p.writes)),
+            State::Settling(s) => Some((s.ts, &s.writes)),
         }
     }
 
@@ -95,6 +107,11 @@ impl WriteSet {
             i = self.log[i].prev?;
         }
         Some(i)
+    }
+
+    /// The lowest key written.
+    pub(crate) fn first_key(&self) -> Option<&[u8]> {
+        self.latest.first_key_value().map(|(k, _)| &**k)
     }
 
     pub(crate) fn len(&self) -> usize {

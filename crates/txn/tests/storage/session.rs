@@ -1,6 +1,8 @@
 //! Clients: each runs one transaction at a time on whichever node serves, reading memory and
 //! files as a session does.
 
+mod act;
+
 use std::ops::Bound;
 
 use pscale_bucket::{At, MergeScan, is_gone};
@@ -32,6 +34,21 @@ pub struct Txn {
     pub end: Option<Outcome>,
 }
 
+impl Txn {
+    pub fn new(snapshot: Timestamp, read_committed: bool) -> Self {
+        Self {
+            snapshot,
+            read_committed,
+            reads: Vec::new(),
+            inserts: BTreeSet::new(),
+            writes: BTreeMap::new(),
+            at: None,
+            branch: None,
+            end: None,
+        }
+    }
+}
+
 pub type History = Arc<Mutex<Vec<Txn>>>;
 
 pub fn key(k: u8) -> [u8; 9] {
@@ -52,7 +69,7 @@ pub fn tag(v: &[u8]) -> u64 {
 }
 
 /// Why a statement failed: the transaction is over.
-struct Gone;
+pub struct Gone;
 
 impl From<TxnError> for Gone {
     fn from(_: TxnError) -> Self {
@@ -72,18 +89,27 @@ pub struct Client {
     pub rng: Entropy,
     /// The transaction's own tag, in the bits above the statement's number.
     pub tag: u64,
-    id: TxnId,
+    pub id: TxnId,
+    /// It holds a row's lock it asked for.
+    pub locked: bool,
 }
 
 impl Client {
     pub fn new(p: Process, rng: Entropy, tag: u64) -> Self {
         let id = TxnId::default();
-        Self { p, rng, tag, id }
+        let locked = false;
+        Self {
+            p,
+            rng,
+            tag,
+            id,
+            locked,
+        }
     }
 
     /// Asks the engine until it answers, waiting on locks and commits, loading the files a new
     /// leader does not know yet.
-    async fn ask<T>(
+    pub async fn ask<T>(
         &self,
         mut op: impl FnMut(&mut Engine, TxnId) -> Result<Step<Memory<T>>, TxnError>,
     ) -> Result<Memory<T>, Gone> {
@@ -218,16 +244,7 @@ impl Client {
                 return;
             }
         };
-        let mut t = Txn {
-            snapshot: view.ts(),
-            read_committed,
-            reads: Vec::new(),
-            inserts: BTreeSet::new(),
-            writes: BTreeMap::new(),
-            at: None,
-            branch: None,
-            end: None,
-        };
+        let mut t = Txn::new(view.ts(), read_committed);
         if self.statements(&mut t, read_only).await.is_ok() {
             let spread = self.p.state().rest.is_some();
             // One that wrote nothing may have locked something.
@@ -375,106 +392,8 @@ impl Client {
                 e.statement(self.id)?;
                 e.view(self.id)?
             };
-            let new = self.tag << 8 | n;
-            if self.p.state().rest.is_some() && !read_only && self.rng.chance(0.2) {
-                let mode = [LockMode::KeyShare, LockMode::Share][self.rng.below(2) as usize];
-                let key = key(k);
-                let lock = |e: &mut Engine, id| {
-                    let step = e.lock_row(id, &key, mode, WaitPolicy::Block)?;
-                    Ok(step.map(Memory::Has))
-                };
-                self.ask(lock).await?;
-                continue;
-            }
-            match self.rng.below(14) {
-                0..5 => {
-                    let v = self.read(view, k).await?;
-                    match t.writes.get(&k) {
-                        Some(own) => assert_eq!(v, *own, "its own write"),
-                        None => t.reads.push((view.ts(), k, v)),
-                    }
-                }
-                5..7 => {
-                    let db = db_of(k);
-                    let mut rows = self.scan(view, db).await?;
-                    let own = t.writes.iter().filter(|(k, _)| db_of(**k) == db);
-                    for (k, own) in own {
-                        assert_eq!(rows.remove(k), *own, "its own write");
-                    }
-                    let others = (0..KEYS).filter(|k| db_of(*k) == db && !t.writes.contains_key(k));
-                    let others: Vec<u8> = others.collect();
-                    t.reads
-                        .extend(others.iter().map(|k| (view.ts(), *k, rows.get(k).copied())));
-                }
-                _ if read_only => {}
-                10..12 => self.update(t, view, k, new).await?,
-                12.. => self.insert(t, k, new).await?,
-                w => {
-                    let new = (w < 9).then_some(new);
-                    let (key, v) = (key(k), new.map(value));
-                    let write = |e: &mut Engine, id| {
-                        let step = e.write(id, &key, v.as_deref(), false)?;
-                        Ok(step.map(Memory::Has))
-                    };
-                    self.ask(write).await?;
-                    t.writes.insert(k, new);
-                }
-            }
+            self.act(t, view, k, self.tag << 8 | n, read_only).await?;
         }
         Ok(())
-    }
-
-    /// Changes the row `view` sees under `k`, if any, where it is now.
-    async fn update(&self, t: &mut Txn, view: Snapshot, k: u8, new: u64) -> Result<(), Gone> {
-        let seen = self.read(view, k).await?;
-        if !t.writes.contains_key(&k) {
-            t.reads.push((view.ts(), k, seen));
-        }
-        if seen.is_none() {
-            return Ok(());
-        }
-        let (key, v) = (key(k), value(new));
-        let lock = |e: &mut Engine, id| {
-            let step = e.lock_current(id, view, &key, LockMode::NoKeyUpdate)?;
-            Ok(step.map(Memory::Has))
-        };
-        match self.ask(lock).await? {
-            Memory::Has(Current::Same | Current::Changed(_)) => {}
-            _ => return Ok(()),
-        }
-        let write = |e: &mut Engine, id| Ok(e.write(id, &key, Some(&v), false)?.map(Memory::Has));
-        self.ask(write).await?;
-        t.writes.insert(k, Some(new));
-        Ok(())
-    }
-
-    /// Inserts a row under `k` if there is none.
-    async fn insert(&self, t: &mut Txn, k: u8, new: u64) -> Result<(), Gone> {
-        let (key, v) = (key(k), value(new));
-        let mut known = None;
-        for _ in 0..PATIENCE {
-            let insert = |e: &mut Engine, id| e.insert_unique(id, &key, &v, known.as_ref());
-            match self.ask(insert).await? {
-                Memory::Has(Insert::Inserted) => {
-                    if !t.writes.contains_key(&k) {
-                        t.inserts.insert(k);
-                    }
-                    t.writes.insert(k, Some(new));
-                    return Ok(());
-                }
-                Memory::Has(Insert::Exists) => {
-                    let own = t.writes.get(&k);
-                    assert!(own.is_none_or(Option::is_some), "it deleted it itself");
-                    return Ok(());
-                }
-                Memory::Below(b) => {
-                    let files = b.files.expect("asked until known");
-                    let found = self.p.files[&b.bucket].get(&files, &key, b.ts).await?;
-                    let live = found.is_some_and(|f| f.value.is_some());
-                    known = Some(Known { files, live });
-                }
-            }
-        }
-        Err(Gone)
     }
 }

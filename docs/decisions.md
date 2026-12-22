@@ -2470,7 +2470,9 @@ answered once every prepare is durable) and replaces its recovery rules with sim
   from the outcome until every other group has logged its own. An outcome names the oldest one K still
   keeps or may have on its way, so followers forget the rest. No compaction horizon reaches a prepare or an outcome not folded.
 - **Outcomes are logged under database 0,** as storage records are: they hold no user data, and a key
-  revoked after the prepares must not leave them in doubt.
+  revoked after the prepares must not leave them in doubt. What stays in doubt, holding its log: the
+  parts of a transaction whose deciding group is led by a node that skipped the database, until another
+  leads, that one is rebuilt or the database is dropped. The database is unreadable meanwhile anyway.
 - **"Aborted" is told only when final:** K never prepared, or its abort is durable. If the
   coordinator loses its leadership before either, the client gets `08007` (outcome unknown).
 - **A prepare logs every lock, not only the writes:** a foreign key's `KEY SHARE` on a parent in another

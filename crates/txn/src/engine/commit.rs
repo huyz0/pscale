@@ -50,7 +50,9 @@ impl Engine {
             }
             _ => return Err(TxnError::NoSuchTxn),
         }
-        let refused = if self.ssi.is_doomed(id) || self.meets_doubt(id) {
+        let refused = if let Err(e) = self.check_clock(id) {
+            e
+        } else if self.ssi.is_doomed(id) || self.meets_doubt(id) {
             TxnError::SerializationFailure
         } else if self.memory_is_full() && !self.txns[&id].writes.is_empty() {
             TxnError::OutOfMemory
@@ -76,37 +78,60 @@ impl Engine {
         writes
     }
 
-    /// The log holds `id`'s record durably: apply it and release its locks.
-    pub fn on_durable(&mut self, id: TxnId) {
+    /// The log holds `id`'s record durably: apply it and release its locks. True if its client
+    /// may hear of it; else [`Engine::take_settled`] says when (a spread database's commit wait).
+    pub fn on_durable(&mut self, id: TxnId) -> bool {
         let committing = self.txns.get(&id).map(|t| &t.state);
         if !matches!(committing, Some(State::Committing(_))) {
-            return;
+            return false;
         }
         let txn = self.remove(id).expect("just seen");
         let State::Committing(record) = txn.state else {
             unreachable!("it is committing")
         };
-        self.finish(id, &txn.locked, &record.writes, txn.moves, record.commit_ts)
+        let ts = record.commit_ts;
+        let waits = self.note_commit(record.writes.first().map(|(k, _)| &**k), ts);
+        self.land(id, &record.writes, txn.moves, ts, waits)
             .expect("one leader issues increasing commit timestamps");
+        if waits {
+            self.hold_back(id, txn.locked, txn.charged, record.writes, ts, true);
+        } else {
+            self.let_go(id, &txn.locked, &record.writes, ts);
+        }
         self.ssi.cleanup();
+        !waits
     }
 
-    /// `id`, taken out of the open ones, committed at `ts`: applies its writes, releases the keys
-    /// it `locked` and wakes who waited.
+    /// `id` committed at `ts`: applies its writes, which stay pending if it `waits`.
     #[inline]
-    pub(super) fn finish(
+    pub(super) fn land(
+        &mut self,
+        id: TxnId,
+        writes: &[Write],
+        moves: Vec<Move>,
+        ts: Timestamp,
+        waits: bool,
+    ) -> Result<(), ApplyError> {
+        for (key, value) in writes {
+            self.apply(key, ts, value.as_deref())?;
+            if !waits {
+                self.unpend(key, id);
+            }
+        }
+        self.record_moves(moves, ts);
+        Ok(())
+    }
+
+    /// `id`, taken out of the open ones, committed `writes` at `ts`: releases the keys it
+    /// `locked` and wakes who waited.
+    #[inline]
+    pub(super) fn let_go(
         &mut self,
         id: TxnId,
         locked: &BTreeSet<Box<[u8]>>,
         writes: &[Write],
-        moves: Vec<Move>,
         ts: Timestamp,
-    ) -> Result<(), ApplyError> {
-        for (key, value) in writes {
-            self.apply(key, ts, value.as_deref())?;
-            self.unpend(key, id);
-        }
-        self.record_moves(moves, ts);
+    ) {
         for key in locked {
             if !self.locks.release(key, id, None, &mut self.woken) {
                 continue;
@@ -127,7 +152,6 @@ impl Engine {
         }
         self.woken
             .extend(self.read_waits.remove(&id).unwrap_or_default());
-        Ok(())
     }
 
     /// `txn`, taken out of the open ones, will never commit: releases its locks and wakes who
