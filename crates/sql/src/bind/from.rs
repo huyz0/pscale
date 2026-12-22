@@ -293,6 +293,7 @@ impl Binder<'_> {
                 return Err(SqlError::unsupported("FULL JOIN with USING or NATURAL"));
             }
             let mut conds = Vec::new();
+            let mut pairs = Vec::with_capacity(using.len());
             for (i, name) in using.iter().enumerate() {
                 if using[..i].contains(name) {
                     return Err(SqlError::new(
@@ -322,10 +323,15 @@ impl Binder<'_> {
                 let r = find(&rcols, "right")?;
                 let le = Expr::Col { id: l.id, ty: l.ty };
                 let re = Expr::Col { id: r.id, ty: r.ty };
-                // transformJoinUsingClause builds the equality first; then buildMergedJoinVar:
-                // the merged column has the common type and modifier, and the side it shows is
-                // coerced to it when either differs.
-                conds.push(self.make_op("=", Some(le.clone()), re.clone(), -1)?);
+                // transformJoinUsingClause builds every equality first.
+                conds.push(self.make_op("=", Some(le), re, -1)?);
+                pairs.push((l, r));
+            }
+            // Then buildMergedJoinVar per column: the merged column has the common type and
+            // modifier, and the side it shows is coerced to it when either differs.
+            for (l, r) in pairs {
+                let le = Expr::Col { id: l.id, ty: l.ty };
+                let re = Expr::Col { id: r.id, ty: r.ty };
                 let ty = self.common_type(&[le, re], &[], "JOIN/USING")?;
                 // buildMergedJoinVar: a right join shows its right column; an inner join
                 // prefers whichever side needs no coercion, the left when both do or neither.
