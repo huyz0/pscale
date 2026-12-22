@@ -4,8 +4,9 @@ mod common;
 
 use common::{H, LEVELS};
 use pscale_txn::Isolation::ReadCommitted;
-use pscale_txn::LockMode::{NoKeyUpdate, Update};
-use pscale_txn::{Current, Insert, Memory, Step, TxnError};
+use pscale_txn::LockMode::{NoKeyUpdate, Share, Update};
+use pscale_txn::WaitPolicy::Block;
+use pscale_txn::{Current, Insert, Memory, RowLock, Step, TxnError};
 
 const INSERTED: Result<Step<Memory<Insert>>, TxnError> =
     Ok(Step::Done(Memory::Has(Insert::Inserted)));
@@ -130,4 +131,40 @@ fn whoever_waits_for_a_replaced_row_hears_that_it_is_gone() {
     for (t, view) in [(c, vc), (b, vb)] {
         assert_eq!(lock(&mut h, t, view), Ok(Step::Done(Current::Deleted)));
     }
+}
+
+/// Who asks for another row waits for the first no longer, and is in nobody's way there.
+#[test]
+fn who_asks_for_another_row_leaves_the_first_ones_queue() {
+    let mut h = H::hermitage();
+    let [a, b, moves, next] = [(); 4].map(|()| h.begin(ReadCommitted));
+    let lock = |h: &mut H, t, k: &[u8]| h.lock(t, k, Update, Block);
+    let got = Ok(Step::Done(RowLock::Locked));
+    assert_eq!(lock(&mut h, a, b"1"), got);
+    assert_eq!(lock(&mut h, b, b"2"), got);
+    assert_eq!(lock(&mut h, moves, b"1"), Ok(Step::Wait(a)));
+    assert_eq!(lock(&mut h, next, b"1"), Ok(Step::Wait(a)));
+    assert_eq!(lock(&mut h, moves, b"2"), Ok(Step::Wait(b)));
+    h.e.rollback(a).unwrap();
+    assert_eq!(h.woken(), vec![next]);
+    assert_eq!(lock(&mut h, next, b"1"), got);
+    h.e.rollback(b).unwrap();
+    assert_eq!(h.woken(), vec![moves]);
+}
+
+/// One that gets another row than it waited for lets on whoever it was in the way of.
+#[test]
+fn who_gets_another_row_wakes_those_behind_it_at_the_first() {
+    let mut h = H::hermitage();
+    let [a, moves, next] = [(); 3].map(|()| h.begin(ReadCommitted));
+    let got = Ok(Step::Done(RowLock::Locked));
+    assert_eq!(h.lock(a, b"1", Share, Block), got);
+    assert_eq!(h.lock(moves, b"1", Update, Block), Ok(Step::Wait(a)));
+    // A share lock that waits for its turn.
+    h.lock(next, b"1", Update, Block).unwrap();
+    assert_eq!(h.lock(next, b"1", Share, Block), Ok(Step::Wait(moves)));
+    assert!(h.woken().is_empty());
+    assert_eq!(h.lock(moves, b"2", Update, Block), got);
+    assert_eq!(h.woken(), vec![next]);
+    assert_eq!(h.lock(next, b"1", Share, Block), got);
 }

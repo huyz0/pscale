@@ -144,3 +144,19 @@ fn a_clock_as_far_ahead_as_can_be_prepares() {
         assert_eq!(r.err(), refused.then_some(TxnError::ClockTooFar), "{past}");
     }
 }
+
+/// A snapshot at the very timestamp of a prepare may have to show it: a scan waits, as a read does.
+#[test]
+fn a_scan_at_a_prepare_s_timestamp_waits() {
+    let mut b = Bench::new();
+    let t = b.begin(RC);
+    b.write(t, b"a", Some(b"2"));
+    let p = b.prepare(t, 9);
+    for (ts, waits) in [(p.ts.prev(), false), (p.ts, true)] {
+        let r = b.begin(RR);
+        b.e.snapshot_at(r, 0, ts).unwrap();
+        assert_eq!(b.scan(r) == Step::Wait(t), waits);
+        assert_eq!(b.read(r, b"a") == Step::Wait(t), waits);
+        b.e.rollback(r).unwrap();
+    }
+}
