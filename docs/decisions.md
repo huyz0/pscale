@@ -833,7 +833,7 @@ then a global redirect is designed.
 applied into staged batches; a panic in apply quarantines that bucket on that node; two restarts
 at the same (group, LSN) skip and quarantine. The gateway fingerprints statements and blocks one
 that kills two executors within 10 min. Depth caps, large-stack parse threads, `try_reserve`,
-regex step budgets and CTE caps close the abort paths. During an S3 outage, folds are written to
+regular expressions that a cancel stops and CTE caps close the abort paths. During an S3 outage, folds are written to
 NVMe as "local, pending upload", and membership changes freeze with an alert at 5/6.
 
 **Evidence:** the leader and both zone replicas apply the same record deterministically, so a
@@ -2674,6 +2674,16 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
   the containers on the path and read nothing else, where Postgres takes the document apart and builds
   it again. How deep the result nests is measured only from 64,000 bytes on: a shorter one has no room
   for more containers than may be nested.
+- **A query keeps the last 32 patterns it met compiled,** as Postgres's sessions do, for as long as it runs,
+  and what they take counts against its memory budget; when there is no room for another they are dropped
+  first. A session that kept them would hold memory nobody accounts for between statements. A pattern on
+  constants is folded when the statement is planned if its text is at most 4 KiB, its pattern at most 32 KiB
+  compiled, and all searches of the plan take few steps together; any other is left for the query, which can be
+  cancelled. A pattern that is not valid is an error when the statement is planned if the text is a constant too,
+  and else once a row reaches it. Postgres also reads the constant pattern of a `~` in `WHERE` to estimate how
+  many rows match, so there the error comes on an empty table too, which v1 accepts.
+- **`LIKE .. ESCAPE` and `SIMILAR TO` are the functions Postgres rewrites them to** (`like_escape`,
+  `similar_to_escape`), folded when the pattern is a constant, so that the operators see an ordinary pattern.
 - **The constants folded for one statement take at most 1 MiB together;** past it a call stays in the
   plan and runs with the query, under the query's budget. Values kept while a call's other arguments
   are computed count against that budget, and a string is counted before it is written.

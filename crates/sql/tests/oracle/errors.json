@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "3b0d3f638accaabc2cdf1ebb1f858567c66f83a6cd5b62eeec2497107aa18330", "cases": [
+{"server_version": 170012, "corpus_sha256": "db209eae4795e98ac574590c5890ce0d1020c4c15ab8b81836b076be32d62817", "cases": [
 {"mode": "describe", "sql": "select nope from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
 {"mode": "describe", "sql": "select t.nope from t", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 8}},
 {"mode": "describe", "sql": "select a from nope", "error": {"code": "42P01", "message": "relation \"nope\" does not exist", "position": 15}},
@@ -437,5 +437,9 @@
 {"mode": "describe", "sql": "insert into t (a) values (generate_series(1, 2)), (3)", "error": {"code": "0A000", "message": "set-returning functions are not allowed in VALUES", "position": 27}},
 {"mode": "describe", "sql": "select * from unnest('a')", "error": {"code": "42725", "message": "function unnest(unknown) is not unique", "position": 15, "hint": "Could not choose a best candidate function. You might need to add explicit type casts."}},
 {"mode": "describe", "sql": "select * from unnest(array[1], 2)", "error": {"code": "42883", "message": "function pg_catalog.unnest(integer) does not exist", "position": 15, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
-{"mode": "describe", "sql": "delete from t returning generate_series(1, 2)", "error": {"code": "0A000", "message": "set-returning functions are not allowed in RETURNING", "position": 25}}
+{"mode": "describe", "sql": "delete from t returning generate_series(1, 2)", "error": {"code": "0A000", "message": "set-returning functions are not allowed in RETURNING", "position": 25}},
+{"mode": "describe", "sql": "select b ~ 1 from t", "error": {"code": "42883", "message": "operator does not exist: text ~ integer", "position": 10, "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select a from t where a ~ b", "error": {"code": "42883", "message": "operator does not exist: integer ~ text", "position": 25, "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select a from t where b similar to 1", "error": {"code": "42883", "message": "function pg_catalog.similar_to_escape(integer) does not exist", "position": 25, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select regexp_replace(b, 'x') from t", "error": {"code": "42883", "message": "function regexp_replace(text, unknown) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}}
 ]}

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Times the functions of crates/exec/benches/funcs.rs, times.rs, draws.rs, formats.rs and arrays.rs and
-# json.rs on
+# Times the functions of crates/exec/benches/funcs.rs, times.rs, draws.rs, formats.rs, arrays.rs,
+# json.rs and patterns.rs on
 # Postgres 17 and on pscale-exec, per call: Postgres over a million rows, less the same scan without the call. The numbers are
 # provisional on a shared machine; run it with nothing else running.
 #   PSCALE_PG17=<conninfo> scripts/exec-funcs-vs-pg.sh
@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 : "${PSCALE_PG17:?names a Postgres 17, as scripts/pg17-build.sh start prints it}"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-rows=1000000
+rows=${ROWS:-1000000}
 
 calls='abs|abs(i)|i
 sqrt|sqrt(f)|f
@@ -121,7 +121,17 @@ jsonb_insert|jsonb_insert(jb, '\''{address,geo,1}'\'', '\''7'\'', true)|jb
 jsonb_strip_nulls|jsonb_strip_nulls(jb)|jb
 json_strip_nulls|json_strip_nulls(js)|js
 json_object|json_object(ta, ta)|ta
-jsonb_object|jsonb_object(ta, ta)|ta'
+jsonb_object|jsonb_object(ta, ta)|ta
+re_literal|t ~ '\''99 of'\''|t
+re_digits|t ~ '\''[0-9]{5}'\''|t
+re_icase|t ~* '\''table, 7'\''|t
+re_similar|t similar to '\''Row %[17]7'\''|t
+re_substring|substring(t from '\''([0-9]+) of'\'')|t
+re_replace|regexp_replace(t, '\''[0-9]+'\'', '\''#'\'')|t
+re_replace_all|regexp_replace(t, '\''([a-z])([a-z])'\'', '\''\2\1'\'', '\''g'\'')|t
+re_count|regexp_count(t, '\''[a-z]+'\'')|t
+re_match|regexp_match(t, '\''([0-9]+) of the ([A-Z]+)'\'')|t
+re_split|regexp_split_to_array(t, '\''\s+'\'')|t'
 calls=$(grep -E "^(${PSCALE_ONLY:-.*})\|" <<<"$calls")
 
 {
@@ -151,7 +161,7 @@ calls=$(grep -E "^(${PSCALE_ONLY:-.*})\|" <<<"$calls")
 } >"$tmp/pg.sql"
 psql -X -q -A -t -v ON_ERROR_STOP=1 "$PSCALE_PG17" -f "$tmp/pg.sql" >"$tmp/pg.txt"
 cargo bench -q -p pscale-exec --bench funcs --bench times --bench draws \
-  --bench formats --bench arrays --bench json -- --warm-up-time 0.3 --measurement-time 0.7 \
+  --bench formats --bench arrays --bench json --bench patterns -- --warm-up-time 0.3 --measurement-time 0.7 \
   --sample-size 20 --output-format bencher "funcs/(${PSCALE_ONLY:-.*})\$" >"$tmp/ours.txt"
 
 python3 - "$tmp" "$rows" <<'P'

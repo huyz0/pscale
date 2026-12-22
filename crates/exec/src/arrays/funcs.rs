@@ -188,6 +188,20 @@ static TABLE: &[Entry] = &[
         BOOL,
         find::contained,
     ),
+    strict(
+        2767,
+        "regexp_split_to_array",
+        &[TEXT, TEXT],
+        Of::Texts,
+        text::split_matches,
+    ),
+    strict(
+        2768,
+        "regexp_split_to_array",
+        &[TEXT, TEXT, TEXT],
+        Of::Texts,
+        text::split_matches,
+    ),
     nulls(
         3167,
         "array_remove",
@@ -323,6 +337,20 @@ static TABLE: &[Entry] = &[
         &[JSONB, Of::Texts, JSONB, BOOL, TEXT],
         JSONB,
         json::set_lax,
+    ),
+    strict(
+        3396,
+        "regexp_match",
+        &[TEXT, TEXT],
+        Of::Texts,
+        text::first_match,
+    ),
+    strict(
+        3397,
+        "regexp_match",
+        &[TEXT, TEXT, TEXT],
+        Of::Texts,
+        text::first_match,
     ),
     strict(6172, "trim_array", &[Array, INT], Array, change::trim),
     volatile(strict(

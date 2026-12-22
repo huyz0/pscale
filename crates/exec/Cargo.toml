@@ -11,6 +11,7 @@ publish.workspace = true
 memchr = "=2.8.4"
 pscale-crypto = { path = "../crypto" }
 pscale-float = { path = "../float" }
+pscale-regex = { path = "../regex" }
 
 [dev-dependencies]
 pscale-crypto = { path = "../crypto", features = ["sim"] }
@@ -28,6 +29,10 @@ harness = false
 
 [[bench]]
 name = "funcs"
+harness = false
+
+[[bench]]
+name = "patterns"
 harness = false
 
 [[bench]]

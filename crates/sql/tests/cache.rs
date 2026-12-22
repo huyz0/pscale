@@ -32,6 +32,7 @@ fn env() -> Env<'static> {
         now: Some(refeval::NOW),
         session: None,
         budget: None,
+        patterns: None,
     }
 }
 

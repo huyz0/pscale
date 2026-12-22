@@ -9,6 +9,7 @@ mod cell;
 mod dates;
 mod draws;
 mod erf;
+mod escapes;
 mod float;
 mod format;
 mod hash;
@@ -19,6 +20,7 @@ mod numeric;
 mod out;
 mod overlaps;
 mod parts;
+pub(crate) mod regex;
 mod string;
 #[cfg(test)]
 mod tests;
@@ -120,6 +122,9 @@ static TABLES: &[&[Entry]] = &[
     format::NUMBERS,
     format::INPUTS,
     json::TABLE,
+    escapes::TABLE,
+    escapes::NULLABLE,
+    regex::TABLE,
 ];
 
 /// Whether a value of kind `given` is passed as `declared` without a cast.

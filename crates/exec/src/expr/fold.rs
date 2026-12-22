@@ -11,7 +11,7 @@ use super::in_list::in_list;
 use super::{BinaryOp, Expr, Func, UnaryOp};
 use crate::error::{Result, SqlState};
 use crate::memory::{MemoryBudget, Reservation};
-use crate::scalar::eval::{Env, eval_row};
+use crate::scalar::eval::{Env, Patterns, eval_row};
 use crate::types::{Datum, Field, SqlType, TypeKind};
 
 impl Expr {
@@ -249,6 +249,7 @@ pub struct Folding<'a> {
     params: &'a [Datum],
     budget: MemoryBudget,
     kept: RefCell<Reservation>,
+    patterns: Patterns,
 }
 
 impl Default for Folding<'_> {
@@ -257,6 +258,7 @@ impl Default for Folding<'_> {
         Folding {
             params: &[],
             kept: RefCell::new(budget.reservation()),
+            patterns: Patterns::brief(),
             budget,
         }
     }
@@ -264,10 +266,12 @@ impl Default for Folding<'_> {
 
 impl Folding<'_> {
     /// The value of `e`, whose operands are constants; `e` itself, to run
-    /// with the query, if there is no room for the value.
+    /// with the query, if there is no room for the value or
+    /// a regular expression takes long to match.
     pub(super) fn value(&self, e: Expr, ty: SqlType) -> Result<Expr> {
         let env = Env {
             budget: Some(&self.budget),
+            patterns: Some(&self.patterns),
             ..Env::default()
         };
         let value = eval_row(&e, &[], &env).and_then(|v| {
@@ -275,6 +279,8 @@ impl Folding<'_> {
             self.kept.borrow_mut().grow(bytes)?;
             Ok(v)
         });
+        // They would take the room of the constants.
+        self.patterns.forget();
         match value {
             Ok(value) => Ok(Expr::Literal { value, ty }),
             Err(error) if error.state == SqlState::OutOfMemory => Ok(e),

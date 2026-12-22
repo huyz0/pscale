@@ -15,7 +15,7 @@ use crate::interrupt::Interrupt;
 use crate::memory::{MemoryBudget, Reservation};
 use crate::plan::{InitValue, Query};
 use crate::scalar::Style;
-use crate::scalar::eval::{Env, Init, LazyValues, eval_row};
+use crate::scalar::eval::{Env, Init, LazyValues, Patterns, eval_row};
 use crate::scalar::session::Session;
 use crate::types::{Datum, Schema};
 
@@ -25,13 +25,15 @@ struct Values {
     values: Vec<OnceCell<Result<Datum>>>,
     /// The kept values' heap bytes.
     held: RefCell<Reservation>,
+    patterns: Patterns,
 }
 
 impl Values {
-    fn new(q: &Query, budget: &MemoryBudget) -> Values {
+    fn new(q: &Query, budget: &MemoryBudget, interrupt: Option<Arc<Interrupt>>) -> Values {
         Values {
             values: q.init.iter().map(|_| OnceCell::new()).collect(),
             held: RefCell::new(budget.reservation()),
+            patterns: Patterns::new(interrupt),
         }
     }
 }
@@ -199,6 +201,7 @@ fn lazy<'q>(
             now: s.now,
             session: s.session.as_deref(),
             budget: Some(&s.budget),
+            patterns: Some(&kept.patterns),
         },
         source,
         interrupt: s.interrupt.as_deref(),
@@ -215,7 +218,7 @@ impl Run {
         source: Arc<dyn TableSource + Send + Sync>,
     ) -> Result<Run> {
         Ok(Run {
-            kept: Values::new(&query, &settings.budget),
+            kept: Values::new(&query, &settings.budget, settings.interrupt.clone()),
             op: build_node(&query.root, query.checked()?, &settings.budget)?,
             query,
             settings,
@@ -257,10 +260,14 @@ pub fn run_query(
     source: &dyn TableSource,
 ) -> Result<Vec<Vec<Datum>>> {
     q.schema()?;
+    let kept = &Values::new(q, budget, None);
     let lazy = Lazy {
         init: &q.init,
-        kept: &Values::new(q, budget),
-        env,
+        kept,
+        env: Env {
+            patterns: Some(&kept.patterns),
+            ..env
+        },
         source,
         interrupt: None,
         budget,

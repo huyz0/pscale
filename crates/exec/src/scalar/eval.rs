@@ -4,6 +4,7 @@
 use super::Style;
 pub use super::init::{Init, LazyValues};
 use super::ops;
+pub use super::patterns::Patterns;
 use super::session::Session;
 use crate::error::{ExecError, Result, SqlState};
 use crate::eval::room::Held;
@@ -29,6 +30,9 @@ pub struct Env<'a> {
     pub session: Option<&'a Session>,
     /// What large results are counted against; `None` counts nothing.
     pub budget: Option<&'a MemoryBudget>,
+    /// The regular expressions the query has read; without it each call
+    /// reads its own.
+    pub patterns: Option<&'a Patterns>,
 }
 
 /// Evaluates `e` over one row.

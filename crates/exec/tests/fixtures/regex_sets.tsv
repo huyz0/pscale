@@ -1,0 +1,801 @@
+# Recorded from Postgres 17 (PSCALE_RECORD=1).
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('\\'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid escape \\ sequence
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('foobarbequebaz'::text AS text), CAST(';'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abc'::text AS text), CAST('[0-9]+'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('日本'::text AS text), CAST('one.line'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('(?i)ABC'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abc'::text AS text), CAST('e$'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('\\y'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('line one\nline two\n'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('a'::text AS text)) WITH ORDINALITY f(r, n)	{a}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('(.)\\1'::text AS text)) WITH ORDINALITY f(r, n)	{a}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a.b\\c"d'::text AS text), CAST('[z-a]'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character range
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('a'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), CAST('one.line'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a.b\\c"d'::text AS text), CAST('(a)(b)?(c)?'::text AS text)) WITH ORDINALITY f(r, n)	{a,NULL,NULL}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('one.line'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('a'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('the quick brown fox'::text AS text), CAST('(?i)ABC'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('a'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('x*?'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('foobarbequebaz'::text AS text), CAST('one.line'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('line one\nline two\n'::text AS text), CAST('\\y'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('a.b'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('日本'::text AS text), CAST('é|日'::text AS text)) WITH ORDINALITY f(r, n)	{日}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('***=a.b'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('ab ab  ab'::text AS text), CAST('\\s+'::text AS text)) WITH ORDINALITY f(r, n)	{" "}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('éaéüb日本語'::text AS text), CAST('x*?'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST(''::text AS text), CAST('(a|ab)(c|bcd)?'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('ab(?:c)'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('the quick brown fox'::text AS text), CAST('[0-9]+'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('(a)(b)?(c)?'::text AS text)) WITH ORDINALITY f(r, n)	{a,NULL,NULL}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('the quick brown fox'::text AS text), CAST('^line'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('éaéüb日本語'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('日本'::text AS text), CAST('***=a.b'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a.b\\c"d'::text AS text), CAST('\\w+ # a word'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('the quick brown fox'::text AS text), CAST('[[:alpha:]]+'::text AS text)) WITH ORDINALITY f(r, n)	{the}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('[z-a]'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character range
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abc'::text AS text), CAST('(?i)ABC'::text AS text)) WITH ORDINALITY f(r, n)	{abc}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('.'::text AS text)) WITH ORDINALITY f(r, n)	{%}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('\\s+'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('\\s+'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), CAST('(?i)ABC'::text AS text)) WITH ORDINALITY f(r, n)	{abc}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('[0-9]+'::text AS text)) WITH ORDINALITY f(r, n)	{1}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a.b\\c"d'::text AS text), CAST('a*'::text AS text)) WITH ORDINALITY f(r, n)	{a}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST(''::text AS text), CAST('\\s*'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('  '::text AS text), CAST('one.line'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('日本'::text AS text), CAST('[^a-z]'::text AS text)) WITH ORDINALITY f(r, n)	{日}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('one.line'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abc'::text AS text), CAST('e$'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('ab ab  ab'::text AS text), CAST('x*?'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('(foo|(bar))(b)'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(.)(.)(.)(.)(.)(.)(.)(.)(.)'::text AS text)) WITH ORDINALITY f(r, n)	{x,=,1,;,y,=,2,2,;,;}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('  '::text AS text), CAST('one.line'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('[z-a]'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character range
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST(''::text AS text), CAST('(?=b)'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('(a|ab)(c|bcd)?'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('foobarbequebaz'::text AS text), CAST('x*?'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), CAST('a'::text AS text)) WITH ORDINALITY f(r, n)	{a}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(.)(.)(.)(.)(.)(.)(.)(.)(.)'::text AS text)) WITH ORDINALITY f(r, n)	{x,=,1,;,y,=,2,2,;,;}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('the quick brown fox'::text AS text), CAST('([a-z]+)=([0-9]*)'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('foobarbequebaz'::text AS text), CAST('(?=b)'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('line one\nline two\n'::text AS text), CAST('é|日'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('b*'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('e$'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('日本'::text AS text), CAST('b*'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('éaéüb日本語'::text AS text), CAST('b*'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('\\s+'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), CAST('(?i)ABC'::text AS text)) WITH ORDINALITY f(r, n)	{abc}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('\\s*'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('ab ab  ab'::text AS text), NULL::text) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('éaéüb日本語'::text AS text), CAST('(.)\\1'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('日本'::text AS text), CAST('(?=b)'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('a**'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: quantifier operand invalid
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), CAST('.'::text AS text)) WITH ORDINALITY f(r, n)	{a}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('é|日'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('e$'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abc'::text AS text), NULL::text) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('the quick brown fox'::text AS text), CAST('é|日'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('日本'::text AS text), CAST('e$'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), CAST('x*?'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST(''::text AS text), CAST('(foo|(bar))(b)'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abc'::text AS text), CAST('a.b'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('éaéüb日本語'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('.'::text AS text)) WITH ORDINALITY f(r, n)	{%}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('e$'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abc'::text AS text), CAST('\\s+'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), CAST('(a)(b)?(c)?'::text AS text)) WITH ORDINALITY f(r, n)	{a,b,c}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('ab ab  ab'::text AS text), CAST('('::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: parentheses () not balanced
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('éaéüb日本語'::text AS text), CAST('([a-z]+)=([0-9]*)'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('a**'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: quantifier operand invalid
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('()'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('\\y'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('  '::text AS text), CAST('\\s*'::text AS text)) WITH ORDINALITY f(r, n)	{"  "}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), CAST('***=a.b'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('(foo|(bar))(b)'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a.b\\c"d'::text AS text), CAST('\\'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid escape \\ sequence
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('line one\nline two\n'::text AS text), CAST('\\s+'::text AS text)) WITH ORDINALITY f(r, n)	{" "}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('a**'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: quantifier operand invalid
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('  '::text AS text), CAST('[[:alpha:]]+'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), NULL::text) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('ab ab  ab'::text AS text), CAST('\\s+'::text AS text)) WITH ORDINALITY f(r, n)	{" "}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a.b\\c"d'::text AS text), CAST('(?i)ABC'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('日本'::text AS text), CAST('a{2,1}'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid repetition count(s)
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('(.)\\1'::text AS text)) WITH ORDINALITY f(r, n)	{2}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('a*'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(NULL::text, CAST(''::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('.'::text AS text)) WITH ORDINALITY f(r, n)	{a}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('foobarbequebaz'::text AS text), CAST('x*?'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('(foo|(bar))(b)'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('  '::text AS text), CAST('^line'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('one.line'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('the quick brown fox'::text AS text), CAST('(.)\\1'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('  '::text AS text), CAST('a{2,1}'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid repetition count(s)
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST(''::text AS text), CAST('$'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('the quick brown fox'::text AS text), CAST('***=a.b'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('e$'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('ab(?:c)'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('a*'::text AS text)) WITH ORDINALITY f(r, n)	{aaa}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('(?=b)'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('$'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('ab ab  ab'::text AS text), CAST('[[:alpha:]]+'::text AS text)) WITH ORDINALITY f(r, n)	{ab}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('a'::text AS text)) WITH ORDINALITY f(r, n)	{a}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('foobarbequebaz'::text AS text), CAST('a*'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('[z-a]'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character range
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('  '::text AS text), CAST('()'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('foobarbequebaz'::text AS text), CAST('b*'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('.'::text AS text)) WITH ORDINALITY f(r, n)	{%}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('ab ab  ab'::text AS text), CAST('x*?'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('the quick brown fox'::text AS text), CAST('(?i)ABC'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('one.line'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('\\s+'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST(''::text AS text), CAST('^line'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('ab ab  ab'::text AS text), CAST('^line'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('('::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: parentheses () not balanced
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('\\s*'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a.b\\c"d'::text AS text), CAST('é|日'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('foobarbequebaz'::text AS text), CAST('$'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('(?i)ABC'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('the quick brown fox'::text AS text), CAST('\\w+ # a word'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('line one\nline two\n'::text AS text), CAST('[z-a]'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character range
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('('::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: parentheses () not balanced
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST(''::text AS text), CAST('b*'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('([a-z]+)=([0-9]*)'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('éaéüb日本語'::text AS text), CAST('a.b'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST(';'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('a.b'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('ab ab  ab'::text AS text), CAST('(?i)ABC'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('.'::text AS text)) WITH ORDINALITY f(r, n)	{A}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(.)(.)(.)(.)(.)(.)(.)(.)(.)'::text AS text)) WITH ORDINALITY f(r, n)	{x,=,1,;,y,=,2,2,;,;}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('x*?'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a.b\\c"d'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('日本'::text AS text), CAST('a**'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: quantifier operand invalid
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('a*'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), CAST('***=a.b'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('line one\nline two\n'::text AS text), CAST('(?=b)'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST(''::text AS text), CAST('[z-a]'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character range
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('***=a.b'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('one.line'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abc'::text AS text), CAST('(?=b)'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('one.line'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('()'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('  '::text AS text), CAST('[z-a]'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character range
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), CAST('x*?'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST(''::text AS text), CAST('a'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('the quick brown fox'::text AS text), CAST('\\y'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST(''::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a.b\\c"d'::text AS text), CAST('[[:alpha:]]+'::text AS text)) WITH ORDINALITY f(r, n)	{a}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('  '::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abc'::text AS text), CAST('(?i)ABC'::text AS text)) WITH ORDINALITY f(r, n)	{abc}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('line one\nline two\n'::text AS text), CAST('\\y'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('ab ab  ab'::text AS text), CAST(';'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('日本'::text AS text), CAST('***=a.b'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('ab ab  ab'::text AS text), CAST('^'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('the quick brown fox'::text AS text), CAST('\\y'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a.b\\c"d'::text AS text), CAST('a.b'::text AS text)) WITH ORDINALITY f(r, n)	{a.b}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('日本'::text AS text), CAST('$'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('éaéüb日本語'::text AS text), CAST('a**'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: quantifier operand invalid
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('日本'::text AS text), CAST('\\y'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('foobarbequebaz'::text AS text), CAST('(a|ab)(c|bcd)?'::text AS text)) WITH ORDINALITY f(r, n)	{a,NULL}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('a**'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: quantifier operand invalid
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST(''::text AS text), CAST('[0-9]+'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('(bar)(beque)'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a.b\\c"d'::text AS text), CAST('x*?'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('\\w+ # a word'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abc'::text AS text), CAST('one.line'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('ab ab  ab'::text AS text), CAST('[^a-z]'::text AS text)) WITH ORDINALITY f(r, n)	{" "}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('\\s*'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('line one\nline two\n'::text AS text), CAST('(.)\\1'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('()'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('^'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('a{2,1}'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid repetition count(s)
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a.b\\c"d'::text AS text), CAST('b*'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), CAST('\\w+ # a word'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST(''::text AS text), CAST('one.line'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('  '::text AS text), CAST('a.b'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('a.b'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST(''::text AS text), CAST('ab(?:c)'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('ab ab  ab'::text AS text), CAST('(.)\\1'::text AS text), CAST('m'::text AS text)) WITH ORDINALITY f(r, n)	{" "}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('[[:alpha:]]+'::text AS text), CAST('m'::text AS text)) WITH ORDINALITY f(r, n)	{x}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('foobarbequebaz'::text AS text), CAST('^'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('\\s+'::text AS text), CAST('q'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST(''::text AS text), CAST('(a)(b)?(c)?'::text AS text), CAST('gq'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('ab ab  ab'::text AS text), CAST(''::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('line one\nline two\n'::text AS text), CAST('[0-9]+'::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('éaéüb日本語'::text AS text), CAST('()'::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(NULL::text, CAST('\\'::text AS text), CAST('z'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('the quick brown fox'::text AS text), CAST('[[:nope:]]'::text AS text), CAST('m'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character class
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('the quick brown fox'::text AS text), CAST('(?=b)'::text AS text), CAST('gx'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('日本'::text AS text), CAST('***=a.b'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST(''::text AS text), CAST(''::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('(bar)(beque)'::text AS text), CAST('q'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('éaéüb日本語'::text AS text), CAST('(bar)(beque)'::text AS text), CAST('gé'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "é"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('ab ab  ab'::text AS text), CAST('a*'::text AS text), CAST('gq'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('^'::text AS text), CAST('q'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('foobarbequebaz'::text AS text), CAST('é|日'::text AS text), CAST('b'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('foobarbequebaz'::text AS text), CAST('(.)\\1'::text AS text), CAST('gx'::text AS text)) WITH ORDINALITY f(r, n)	{o}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('日本'::text AS text), CAST('(a)(b)?(c)?'::text AS text), CAST('gi'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('(.)\\1'::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	{2}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('the quick brown fox'::text AS text), CAST(';'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('  '::text AS text), CAST('[[:nope:]]'::text AS text), CAST('e'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character class
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a.b\\c"d'::text AS text), CAST('(z)|(a)'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	{NULL,a}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('(?i)ABC'::text AS text), CAST('m'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('ab(?:c)'::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('日本'::text AS text), CAST('a'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('a.b'::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('日本'::text AS text), CAST('$'::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('line one\nline two\n'::text AS text), CAST('ab(?:c)'::text AS text), CAST('z'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "z"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('a**'::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: quantifier operand invalid
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('the quick brown fox'::text AS text), CAST('\\y'::text AS text), CAST('ig'::text AS text)) WITH ORDINALITY f(r, n)	{""}\n{""}\n{""}\n{""}\n{""}\n{""}\n{""}\n{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('a.b'::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('ab ab  ab'::text AS text), CAST('\\'::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid escape \\ sequence
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST(''::text AS text), CAST('gi'::text AS text)) WITH ORDINALITY f(r, n)	{""}\n{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('foobarbequebaz'::text AS text), CAST('^line'::text AS text), CAST('gi'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('the quick brown fox'::text AS text), CAST('a{2,1}'::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid repetition count(s)
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('é|日'::text AS text), CAST('s'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('éaéüb日本語'::text AS text), CAST('[0-9]+'::text AS text), CAST('p'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('é|日'::text AS text), CAST('s'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a.b\\c"d'::text AS text), CAST('(z)|(a)'::text AS text), CAST('ig'::text AS text)) WITH ORDINALITY f(r, n)	{NULL,a}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('line one\nline two\n'::text AS text), CAST('x*?'::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('line one\nline two\n'::text AS text), CAST('a'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('ab ab  ab'::text AS text), CAST('e$'::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('a**'::text AS text), CAST('p'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: quantifier operand invalid
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('$'::text AS text), CAST('gé'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "é"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a.b\\c"d'::text AS text), CAST('[z-a]'::text AS text), CAST('gx'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character range
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('éaéüb日本語'::text AS text), CAST('\\w+ # a word'::text AS text), CAST('s'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), CAST('e$'::text AS text), CAST('b'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('[[:alpha:]]+'::text AS text), CAST('c'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('日本'::text AS text), CAST('(.)(.)(.)(.)(.)(.)(.)(.)(.)(.)'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), CAST('(.)(.)(.)(.)(.)(.)(.)(.)(.)(.)'::text AS text), CAST('c'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('\\w+ # a word'::text AS text), CAST('w'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('foobarbequebaz'::text AS text), CAST(''::text AS text), CAST('ic'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('[0-9]+'::text AS text), CAST('c'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('foobarbequebaz'::text AS text), CAST('(z)|(a)'::text AS text), CAST('i'::text AS text)) WITH ORDINALITY f(r, n)	{NULL,a}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('line one\nline two\n'::text AS text), CAST('^line'::text AS text), CAST('s'::text AS text)) WITH ORDINALITY f(r, n)	{line}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('  '::text AS text), CAST('a*'::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a.b\\c"d'::text AS text), CAST('^'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('[[:alpha:]]+'::text AS text), CAST('gé'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "é"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('a'::text AS text), CAST('gi'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('\\s*'::text AS text), CAST('p'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('[z-a]'::text AS text), CAST('ic'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character range
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('éaéüb日本語'::text AS text), CAST('one.line'::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('éaéüb日本語'::text AS text), CAST('a{2,1}'::text AS text), CAST('ic'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid repetition count(s)
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), CAST('()'::text AS text), CAST('gx'::text AS text)) WITH ORDINALITY f(r, n)	{""}\n{""}\n{""}\n{""}\n{""}\n{""}\n{""}\n{""}\n{""}\n{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('éaéüb日本語'::text AS text), CAST(';'::text AS text), CAST('ic'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('  '::text AS text), CAST('[[:nope:]]'::text AS text), CAST('c'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character class
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a.b\\c"d'::text AS text), CAST('(.)(.)(.)(.)(.)(.)(.)(.)(.)(.)'::text AS text), CAST('m'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('\\y'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	{""}\n{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('line one\nline two\n'::text AS text), CAST('.'::text AS text), CAST('c'::text AS text)) WITH ORDINALITY f(r, n)	{l}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST(''::text AS text), CAST('()'::text AS text), CAST('q'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('x*?'::text AS text), CAST('w'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('ab ab  ab'::text AS text), CAST('[[:alpha:]]+'::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	{ab}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a.b\\c"d'::text AS text), CAST('***=a.b'::text AS text), CAST('gé'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "é"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('日本'::text AS text), CAST('(a|ab)(c|bcd)?'::text AS text), CAST('m'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('  '::text AS text), CAST('[[:alpha:]]+'::text AS text), CAST('gi'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('ab ab  ab'::text AS text), CAST('(?i)ABC'::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST(''::text AS text), CAST('gi'::text AS text)) WITH ORDINALITY f(r, n)	{""}\n{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('  '::text AS text), CAST(';'::text AS text), CAST('gé'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "é"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('a*'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	{a}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('one.line'::text AS text), CAST('i'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), CAST('[[:nope:]]'::text AS text), CAST('q'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('  '::text AS text), CAST('one.line'::text AS text), CAST('m'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST(''::text AS text), CAST('a.b'::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('a*'::text AS text), NULL::text) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('(a|ab)(c|bcd)?'::text AS text), CAST('m'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a.b\\c"d'::text AS text), CAST('^line'::text AS text), CAST('gé'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "é"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('the quick brown fox'::text AS text), CAST('***=a.b'::text AS text), CAST('m'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('line one\nline two\n'::text AS text), CAST('é|日'::text AS text), CAST('ig'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('\\y'::text AS text), CAST('e'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('a{2,1}'::text AS text), CAST('gx'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid repetition count(s)
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('éaéüb日本語'::text AS text), CAST(''::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z]+)=([0-9]*)'::text AS text), CAST('q'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), CAST(''::text AS text), CAST('q'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abc'::text AS text), CAST('(?i)ABC'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	{abc}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('ab ab  ab'::text AS text), CAST('^'::text AS text), CAST('e'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('(.)\\1'::text AS text), CAST('ig'::text AS text)) WITH ORDINALITY f(r, n)	{2}\n{;}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('('::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: parentheses () not balanced
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), CAST('a.b'::text AS text), CAST('gi'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('foobarbequebaz'::text AS text), CAST('x*?'::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(NULL::text, CAST('[^a-z]'::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), CAST('$'::text AS text), CAST('c'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('  '::text AS text), CAST('b*'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	{""}\n{""}\n{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('\\s*'::text AS text), CAST('c'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('日本'::text AS text), CAST('[[:nope:]]'::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character class
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('  '::text AS text), CAST('x*?'::text AS text), CAST('p'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abc'::text AS text), CAST('a{2,1}'::text AS text), CAST('gx'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid repetition count(s)
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('  '::text AS text), CAST('\\y'::text AS text), CAST('gé'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "é"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('one.line'::text AS text), CAST('p'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('[z-a]'::text AS text), CAST('gi'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character range
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('[[:nope:]]'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character class
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('日本'::text AS text), CAST('\\y'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a.b\\c"d'::text AS text), CAST('('::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: parentheses () not balanced
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('foobarbequebaz'::text AS text), CAST('^'::text AS text), CAST('gq'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('  '::text AS text), CAST('ab(?:c)'::text AS text), CAST('z'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "z"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('  '::text AS text), CAST('e$'::text AS text), CAST('ic'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST(';'::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('()'::text AS text), CAST('w'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('\\s+'::text AS text), CAST('ig'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), CAST('(.)\\1'::text AS text), CAST('w'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('  '::text AS text), CAST('ab(?:c)'::text AS text), CAST('gé'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "é"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('e$'::text AS text), CAST('gi'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('a**'::text AS text), CAST('gé'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "é"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('日本'::text AS text), CAST('[0-9]+'::text AS text), CAST('p'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('  '::text AS text), CAST('a{2,1}'::text AS text), CAST('gq'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('([a-z]+)=([0-9]*)'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('([a-z]+)=([0-9]*)'::text AS text), CAST('e'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), CAST('\\'::text AS text), CAST('i'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid escape \\ sequence
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST(''::text AS text), CAST('***=a.b'::text AS text), CAST('w'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a.b\\c"d'::text AS text), CAST('ab(?:c)'::text AS text), CAST('gi'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('a'::text AS text), CAST('gx'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('éaéüb日本語'::text AS text), CAST('.'::text AS text), CAST('ic'::text AS text)) WITH ORDINALITY f(r, n)	{é}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a.b\\c"d'::text AS text), CAST('one.line'::text AS text), CAST('w'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('(?=b)'::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('e$'::text AS text), CAST('ig'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('[z-a]'::text AS text), CAST('e'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character range
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a.b\\c"d'::text AS text), CAST('[z-a]'::text AS text), CAST('e'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character range
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('éaéüb日本語'::text AS text), CAST('b*'::text AS text), CAST('z'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "z"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('日本'::text AS text), CAST('$'::text AS text), CAST('z'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "z"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('$'::text AS text), CAST('m'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST(''::text AS text), CAST('\\s+'::text AS text), CAST('p'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('日本'::text AS text), CAST('***=a.b'::text AS text), CAST('gq'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('('::text AS text), CAST('c'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: parentheses () not balanced
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('é|日'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('foobarbequebaz'::text AS text), CAST('(a)(b)?(c)?'::text AS text), CAST('m'::text AS text)) WITH ORDINALITY f(r, n)	{a,NULL,NULL}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), CAST('('::text AS text), CAST('w'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: parentheses () not balanced
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('a.b'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('line one\nline two\n'::text AS text), CAST('a{2,1}'::text AS text), CAST('q'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a.b\\c"d'::text AS text), CAST('(z)|(a)'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	{NULL,a}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abc'::text AS text), CAST('^'::text AS text), CAST('w'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('()'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	{""}\n{""}\n{""}\n{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a.b\\c"d'::text AS text), CAST('(a)(b)?(c)?'::text AS text), CAST('e'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('  '::text AS text), CAST('a*'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	{""}\n{""}\n{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('(?=b)'::text AS text), CAST('gi'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('.'::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	{a}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('(?=b)'::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('[[:alpha:]]+'::text AS text), CAST('c'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), CAST('(?i)ABC'::text AS text), CAST('gé'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "é"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('日本'::text AS text), CAST('$'::text AS text), CAST('i'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('e$'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST(''::text AS text), CAST('one.line'::text AS text), CAST('z'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "z"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abc'::text AS text), NULL::text, CAST('c'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('foobarbequebaz'::text AS text), CAST('a.b'::text AS text), NULL::text) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('^line'::text AS text), CAST('gx'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('%_[]()'::text AS text), CAST('(.)\\1'::text AS text), CAST('q'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(.)(.)(.)(.)(.)(.)(.)(.)(.)'::text AS text), CAST('gi'::text AS text)) WITH ORDINALITY f(r, n)	{x,=,1,;,y,=,2,2,;,;}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abc'::text AS text), CAST('é|日'::text AS text), CAST('s'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abc'::text AS text), CAST(';'::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('\\'::text AS text), CAST('q'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('ab ab  ab'::text AS text), CAST('\\s*'::text AS text), CAST('s'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('the quick brown fox'::text AS text), CAST('(.)\\1'::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), CAST('(?=b)'::text AS text), CAST('w'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('a*'::text AS text), CAST('gi'::text AS text)) WITH ORDINALITY f(r, n)	{""}\n{""}\n{""}\n{""}\n{""}\n{""}\n{""}\n{""}\n{""}\n{""}\n{""}\n{""}\n{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('(z)|(a)'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	{NULL,a}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('ab ab  ab'::text AS text), CAST('\\s*'::text AS text), CAST('gx'::text AS text)) WITH ORDINALITY f(r, n)	{""}\n{""}\n{" "}\n{""}\n{""}\n{"  "}\n{""}\n{""}\n{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('a'::text AS text), CAST('()'::text AS text), CAST('z'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "z"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('(bar)(beque)'::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('the quick brown fox'::text AS text), CAST('one.line'::text AS text), CAST('gx'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('foobarbequebaz'::text AS text), CAST('[[:alpha:]]+'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	{foobarbequebaz}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('  '::text AS text), CAST('.'::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	{" "}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('\\s*'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	{""}\n{""}\n{""}\n{""}\n{""}\n{""}\n{""}\n{""}\n{""}\n{""}\n{""}\n{""}\n{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('(?=b)'::text AS text), CAST('gq'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('a'::text AS text), CAST('q'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('abcabcabc'::text AS text), CAST('\\s*'::text AS text), CAST('i'::text AS text)) WITH ORDINALITY f(r, n)	{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('line one\nline two\n'::text AS text), CAST('[z-a]'::text AS text), CAST('ic'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character range
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('é|日'::text AS text), CAST('p'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('the quick brown fox'::text AS text), CAST('(.)(.)(.)(.)(.)(.)(.)(.)(.)(.)'::text AS text), CAST('i'::text AS text)) WITH ORDINALITY f(r, n)	{t,h,e," ",q,u,i,c,k," "}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('A1b22C333'::text AS text), CAST('x*?'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	{""}\n{""}\n{""}\n{""}\n{""}\n{""}\n{""}\n{""}\n{""}\n{""}
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('(.)(.)(.)(.)(.)(.)(.)(.)(.)(.)'::text AS text), CAST('c'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST('(bar)(beque)'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(NULL::text, CAST('a*'::text AS text), CAST('ic'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('日本'::text AS text), CAST('é|日'::text AS text), CAST('gq'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST(''::text AS text), CAST('(z)|(a)'::text AS text), CAST('z'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "z"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('the quick brown fox'::text AS text), CAST('[z-a]'::text AS text), CAST('p'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character range
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('line one\nline two\n'::text AS text), CAST('(?=b)'::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('aaa'::text AS text), CAST(';'::text AS text), CAST('b'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(NULL::text, CAST('***=a.b'::text AS text), CAST('gx'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('éaéüb日本語'::text AS text), NULL::text, CAST('c'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_matches(CAST('x=1;y=22;;z='::text AS text), CAST('e$'::text AS text), CAST('e'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('éaéüb日本語'::text AS text), CAST('(a|ab)(c|bcd)?'::text AS text)) WITH ORDINALITY f(r, n)	é\néüb日本語
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), CAST('\\s*'::text AS text)) WITH ORDINALITY f(r, n)	
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(NULL::text, CAST('\\s*'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('  '::text AS text), CAST('\\s*'::text AS text)) WITH ORDINALITY f(r, n)	\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('aaa'::text AS text), CAST('a.b'::text AS text)) WITH ORDINALITY f(r, n)	aaa
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), CAST('(foo|(bar))(b)'::text AS text)) WITH ORDINALITY f(r, n)	
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('aaa'::text AS text), CAST('('::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: parentheses () not balanced
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('foobarbequebaz'::text AS text), CAST('b*'::text AS text)) WITH ORDINALITY f(r, n)	f\no\no\na\nr\ne\nq\nu\ne\na\nz
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), CAST('(?i)ABC'::text AS text)) WITH ORDINALITY f(r, n)	
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('ab ab  ab'::text AS text), CAST('x*?'::text AS text)) WITH ORDINALITY f(r, n)	a\nb\n \na\nb\n \n \na\nb
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('^line'::text AS text)) WITH ORDINALITY f(r, n)	A1b22C333
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('%_[]()'::text AS text), CAST('(a)(b)?(c)?'::text AS text)) WITH ORDINALITY f(r, n)	%_[]()
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('éaéüb日本語'::text AS text), CAST('(z)|(a)'::text AS text)) WITH ORDINALITY f(r, n)	é\néüb日本語
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('[^a-z]'::text AS text)) WITH ORDINALITY f(r, n)	the\nquick\nbrown\nfox
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('b*'::text AS text)) WITH ORDINALITY f(r, n)	t\nh\ne\n \nq\nu\ni\nc\nk\n \nr\no\nw\nn\n \nf\no\nx
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('aaa'::text AS text), CAST('(.)\\1'::text AS text)) WITH ORDINALITY f(r, n)	\na
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('[[:alpha:]]+'::text AS text)) WITH ORDINALITY f(r, n)	\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a'::text AS text), CAST('^line'::text AS text)) WITH ORDINALITY f(r, n)	a
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('éaéüb日本語'::text AS text), CAST('[^a-z]'::text AS text)) WITH ORDINALITY f(r, n)	\na\n\nb\n\n\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abc'::text AS text), CAST('x*?'::text AS text)) WITH ORDINALITY f(r, n)	a\nb\nc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	A\n1\nb\n2\n2\nC\n3\n3\n3
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('  '::text AS text), CAST('\\s*'::text AS text)) WITH ORDINALITY f(r, n)	\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('x=1;y=22;;z='::text AS text), CAST('(a|ab)(c|bcd)?'::text AS text)) WITH ORDINALITY f(r, n)	x=1;y=22;;z=
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a'::text AS text), CAST('(?i)ABC'::text AS text)) WITH ORDINALITY f(r, n)	a
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('aaa'::text AS text), CAST('(foo|(bar))(b)'::text AS text)) WITH ORDINALITY f(r, n)	aaa
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('  '::text AS text), CAST('[z-a]'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character range
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a'::text AS text), CAST('(z)|(a)'::text AS text)) WITH ORDINALITY f(r, n)	\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('aaa'::text AS text), CAST('.'::text AS text)) WITH ORDINALITY f(r, n)	\n\n\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('\\'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid escape \\ sequence
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('line one\nline two\n'::text AS text), CAST('[[:nope:]]'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character class
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), CAST('[[:nope:]]'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character class
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('%_[]()'::text AS text), CAST('.'::text AS text)) WITH ORDINALITY f(r, n)	\n\n\n\n\n\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('(z)|(a)'::text AS text)) WITH ORDINALITY f(r, n)	A1b22C333
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('éaéüb日本語'::text AS text), CAST('(?i)ABC'::text AS text)) WITH ORDINALITY f(r, n)	éaéüb日本語
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('(z)|(a)'::text AS text)) WITH ORDINALITY f(r, n)	\n.b\\c"d
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('x=1;y=22;;z='::text AS text), CAST('()'::text AS text)) WITH ORDINALITY f(r, n)	x\n=\n1\n;\ny\n=\n2\n2\n;\n;\nz\n=
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abc'::text AS text), CAST('é|日'::text AS text)) WITH ORDINALITY f(r, n)	abc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('%_[]()'::text AS text), CAST('(?i)ABC'::text AS text)) WITH ORDINALITY f(r, n)	%_[]()
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('a*'::text AS text)) WITH ORDINALITY f(r, n)	t\nh\ne\n \nq\nu\ni\nc\nk\n \nb\nr\no\nw\nn\n \nf\no\nx
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('x=1;y=22;;z='::text AS text), CAST('a*'::text AS text)) WITH ORDINALITY f(r, n)	x\n=\n1\n;\ny\n=\n2\n2\n;\n;\nz\n=
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(NULL::text, CAST('(a|ab)(c|bcd)?'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('a*'::text AS text)) WITH ORDINALITY f(r, n)	\n.\nb\n\\\nc\n"\nd
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('line one\nline two\n'::text AS text), CAST('e$'::text AS text)) WITH ORDINALITY f(r, n)	line one\nline two\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST(';'::text AS text)) WITH ORDINALITY f(r, n)	abcabcabc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('(a|ab)(c|bcd)?'::text AS text)) WITH ORDINALITY f(r, n)	A1b22C333
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a'::text AS text), CAST('é|日'::text AS text)) WITH ORDINALITY f(r, n)	a
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a'::text AS text), CAST('(a)(b)?(c)?'::text AS text)) WITH ORDINALITY f(r, n)	\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abc'::text AS text), CAST('(z)|(a)'::text AS text)) WITH ORDINALITY f(r, n)	\nbc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('%_[]()'::text AS text), CAST('a'::text AS text)) WITH ORDINALITY f(r, n)	%_[]()
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('\\s+'::text AS text)) WITH ORDINALITY f(r, n)	a.b\\c"d
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('b*'::text AS text)) WITH ORDINALITY f(r, n)	a\n.\n\\\nc\n"\nd
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('()'::text AS text)) WITH ORDINALITY f(r, n)	t\nh\ne\n \nq\nu\ni\nc\nk\n \nb\nr\no\nw\nn\n \nf\no\nx
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('[0-9]+'::text AS text)) WITH ORDINALITY f(r, n)	abcabcabc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('  '::text AS text), CAST('^line'::text AS text)) WITH ORDINALITY f(r, n)	  
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('日本'::text AS text), CAST('[[:nope:]]'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character class
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('(?i)ABC'::text AS text)) WITH ORDINALITY f(r, n)	\n\n\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('éaéüb日本語'::text AS text), CAST('$'::text AS text)) WITH ORDINALITY f(r, n)	éaéüb日本語
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('foobarbequebaz'::text AS text), CAST('e$'::text AS text)) WITH ORDINALITY f(r, n)	foobarbequebaz
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('\\'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid escape \\ sequence
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('x=1;y=22;;z='::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	x\n=\n1\n;\ny\n=\n2\n2\n;\n;\nz\n=
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('  '::text AS text), CAST('a*'::text AS text)) WITH ORDINALITY f(r, n)	 \n 
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('aaa'::text AS text), CAST('\\'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid escape \\ sequence
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), CAST('\\s+'::text AS text)) WITH ORDINALITY f(r, n)	
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('x*?'::text AS text)) WITH ORDINALITY f(r, n)	t\nh\ne\n \nq\nu\ni\nc\nk\n \nb\nr\no\nw\nn\n \nf\no\nx
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('x=1;y=22;;z='::text AS text), CAST('\\s*'::text AS text)) WITH ORDINALITY f(r, n)	x\n=\n1\n;\ny\n=\n2\n2\n;\n;\nz\n=
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abc'::text AS text), CAST('(a|ab)(c|bcd)?'::text AS text)) WITH ORDINALITY f(r, n)	\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('line one\nline two\n'::text AS text), CAST('é|日'::text AS text)) WITH ORDINALITY f(r, n)	line one\nline two\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('日本'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	日\n本
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('line one\nline two\n'::text AS text), CAST('[^a-z]'::text AS text)) WITH ORDINALITY f(r, n)	line\none\nline\ntwo\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('  '::text AS text), CAST('(z)|(a)'::text AS text)) WITH ORDINALITY f(r, n)	  
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('ab(?:c)'::text AS text)) WITH ORDINALITY f(r, n)	A1b22C333
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('ab ab  ab'::text AS text), CAST('('::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: parentheses () not balanced
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('éaéüb日本語'::text AS text), CAST('\\y'::text AS text)) WITH ORDINALITY f(r, n)	é\na\néü\nb\n日本語
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('one.line'::text AS text)) WITH ORDINALITY f(r, n)	abcabcabc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('one.line'::text AS text)) WITH ORDINALITY f(r, n)	A1b22C333
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('ab ab  ab'::text AS text), CAST('[[:nope:]]'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character class
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('.'::text AS text)) WITH ORDINALITY f(r, n)	\n\n\n\n\n\n\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('[^a-z]'::text AS text)) WITH ORDINALITY f(r, n)	\n\nb\n\n\n\n\n\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('日本'::text AS text), CAST('a'::text AS text)) WITH ORDINALITY f(r, n)	日本
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('日本'::text AS text), CAST('one.line'::text AS text)) WITH ORDINALITY f(r, n)	日本
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('aaa'::text AS text), CAST('()'::text AS text)) WITH ORDINALITY f(r, n)	a\na\na
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(NULL::text, CAST('one.line'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abc'::text AS text), CAST('a*'::text AS text)) WITH ORDINALITY f(r, n)	\nb\nc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a'::text AS text), CAST('a.b'::text AS text)) WITH ORDINALITY f(r, n)	a
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('ab ab  ab'::text AS text), CAST('ab(?:c)'::text AS text)) WITH ORDINALITY f(r, n)	ab ab  ab
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('aaa'::text AS text), CAST('a'::text AS text)) WITH ORDINALITY f(r, n)	\n\n\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('foobarbequebaz'::text AS text), CAST('[[:nope:]]'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character class
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('  '::text AS text), CAST('***=a.b'::text AS text)) WITH ORDINALITY f(r, n)	  
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('line one\nline two\n'::text AS text), CAST('(foo|(bar))(b)'::text AS text)) WITH ORDINALITY f(r, n)	line one\nline two\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('%_[]()'::text AS text), CAST('$'::text AS text)) WITH ORDINALITY f(r, n)	%_[]()
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('[z-a]'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character range
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('ab ab  ab'::text AS text), CAST('(z)|(a)'::text AS text)) WITH ORDINALITY f(r, n)	\nb \nb  \nb
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a'::text AS text), CAST('()'::text AS text)) WITH ORDINALITY f(r, n)	a
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('ab(?:c)'::text AS text)) WITH ORDINALITY f(r, n)	a.b\\c"d
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('()'::text AS text)) WITH ORDINALITY f(r, n)	a\nb\nc\na\nb\nc\na\nb\nc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('  '::text AS text), CAST('[^a-z]'::text AS text)) WITH ORDINALITY f(r, n)	\n\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('\\s*'::text AS text)) WITH ORDINALITY f(r, n)	t\nh\ne\nq\nu\ni\nc\nk\nb\nr\no\nw\nn\nf\no\nx
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('a{2,1}'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid repetition count(s)
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('.'::text AS text)) WITH ORDINALITY f(r, n)	\n\n\n\n\n\n\n\n\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('éaéüb日本語'::text AS text), CAST('\\s*'::text AS text)) WITH ORDINALITY f(r, n)	é\na\né\nü\nb\n日\n本\n語
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('ab ab  ab'::text AS text), CAST('[[:nope:]]'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character class
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('日本'::text AS text), CAST('one.line'::text AS text)) WITH ORDINALITY f(r, n)	日本
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('日本'::text AS text), CAST('é|日'::text AS text)) WITH ORDINALITY f(r, n)	\n本
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('b*'::text AS text)) WITH ORDINALITY f(r, n)	a\n.\n\\\nc\n"\nd
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('aaa'::text AS text), CAST('[z-a]'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character range
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('%_[]()'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	%\n_\n[\n]\n(\n)
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('日本'::text AS text), CAST('(?=b)'::text AS text)) WITH ORDINALITY f(r, n)	日本
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	a\nb\nc\na\nb\nc\na\nb\nc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('éaéüb日本語'::text AS text), CAST('[z-a]'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character range
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('[z-a]'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character range
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a'::text AS text), CAST('x*?'::text AS text)) WITH ORDINALITY f(r, n)	a
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('(bar)(beque)'::text AS text)) WITH ORDINALITY f(r, n)	A1b22C333
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abc'::text AS text), CAST('e$'::text AS text)) WITH ORDINALITY f(r, n)	abc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), CAST('^line'::text AS text)) WITH ORDINALITY f(r, n)	
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('aaa'::text AS text), CAST('one.line'::text AS text)) WITH ORDINALITY f(r, n)	aaa
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('foobarbequebaz'::text AS text), CAST('[[:alpha:]]+'::text AS text)) WITH ORDINALITY f(r, n)	\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('x=1;y=22;;z='::text AS text), CAST('a{2,1}'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid repetition count(s)
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('\\y'::text AS text)) WITH ORDINALITY f(r, n)	a\n.\nb\n\\\nc\n"\nd
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('x*?'::text AS text)) WITH ORDINALITY f(r, n)	a\n.\nb\n\\\nc\n"\nd
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('%_[]()'::text AS text), NULL::text) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abc'::text AS text), CAST('\\w+ # a word'::text AS text)) WITH ORDINALITY f(r, n)	abc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a'::text AS text), CAST('\\'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid escape \\ sequence
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a'::text AS text), CAST('[z-a]'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character range
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('***=a.b'::text AS text)) WITH ORDINALITY f(r, n)	A1b22C333
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('***=a.b'::text AS text)) WITH ORDINALITY f(r, n)	\n\\c"d
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('foobarbequebaz'::text AS text), CAST(';'::text AS text)) WITH ORDINALITY f(r, n)	foobarbequebaz
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('ab(?:c)'::text AS text)) WITH ORDINALITY f(r, n)	a.b\\c"d
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('ab ab  ab'::text AS text), CAST('('::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: parentheses () not balanced
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('(a)(b)?(c)?'::text AS text)) WITH ORDINALITY f(r, n)	\n\n\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('éaéüb日本語'::text AS text), CAST('(foo|(bar))(b)'::text AS text)) WITH ORDINALITY f(r, n)	éaéüb日本語
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('ab ab  ab'::text AS text), CAST('(a)(b)?(c)?'::text AS text)) WITH ORDINALITY f(r, n)	\n \n  \n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('日本'::text AS text), CAST('('::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: parentheses () not balanced
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('^line'::text AS text)) WITH ORDINALITY f(r, n)	a.b\\c"d
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('b*'::text AS text)) WITH ORDINALITY f(r, n)	A\n1\n2\n2\nC\n3\n3\n3
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abc'::text AS text), CAST('one.line'::text AS text)) WITH ORDINALITY f(r, n)	abc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('éaéüb日本語'::text AS text), CAST('a.b'::text AS text)) WITH ORDINALITY f(r, n)	éaéüb日本語
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('日本'::text AS text), CAST('a**'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: quantifier operand invalid
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('foobarbequebaz'::text AS text), CAST('([a-z]+)=([0-9]*)'::text AS text)) WITH ORDINALITY f(r, n)	foobarbequebaz
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('(bar)(beque)'::text AS text)) WITH ORDINALITY f(r, n)	abcabcabc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('a.b'::text AS text)) WITH ORDINALITY f(r, n)	the quick brown fox
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('ab ab  ab'::text AS text), CAST('[^a-z]'::text AS text)) WITH ORDINALITY f(r, n)	ab\nab\n\nab
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a'::text AS text), CAST('\\s*'::text AS text)) WITH ORDINALITY f(r, n)	a
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('ab ab  ab'::text AS text), CAST('\\y'::text AS text)) WITH ORDINALITY f(r, n)	ab\n \nab\n  \nab
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('line one\nline two\n'::text AS text), CAST('\\w+ # a word'::text AS text)) WITH ORDINALITY f(r, n)	line one\nline two\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('%_[]()'::text AS text), CAST('e$'::text AS text)) WITH ORDINALITY f(r, n)	%_[]()
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), CAST('()'::text AS text)) WITH ORDINALITY f(r, n)	
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), CAST('[^a-z]'::text AS text)) WITH ORDINALITY f(r, n)	
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('aaa'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	a\na\na
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), CAST('[[:alpha:]]+'::text AS text)) WITH ORDINALITY f(r, n)	
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a'::text AS text), CAST('^line'::text AS text)) WITH ORDINALITY f(r, n)	a
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), CAST('(a|ab)(c|bcd)?'::text AS text)) WITH ORDINALITY f(r, n)	
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('line one\nline two\n'::text AS text), CAST('(z)|(a)'::text AS text)) WITH ORDINALITY f(r, n)	line one\nline two\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('ab ab  ab'::text AS text), CAST('([a-z]+)=([0-9]*)'::text AS text)) WITH ORDINALITY f(r, n)	ab ab  ab
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('%_[]()'::text AS text), CAST(';'::text AS text)) WITH ORDINALITY f(r, n)	%_[]()
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('aaa'::text AS text), CAST('(.)\\1'::text AS text)) WITH ORDINALITY f(r, n)	\na
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('line one\nline two\n'::text AS text), CAST('.'::text AS text)) WITH ORDINALITY f(r, n)	\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('foobarbequebaz'::text AS text), CAST('()'::text AS text)) WITH ORDINALITY f(r, n)	f\no\no\nb\na\nr\nb\ne\nq\nu\ne\nb\na\nz
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), CAST('a'::text AS text)) WITH ORDINALITY f(r, n)	
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('b*'::text AS text)) WITH ORDINALITY f(r, n)	a\n.\n\\\nc\n"\nd
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abc'::text AS text), CAST('[z-a]'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character range
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('b*'::text AS text)) WITH ORDINALITY f(r, n)	t\nh\ne\n \nq\nu\ni\nc\nk\n \nr\no\nw\nn\n \nf\no\nx
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('%_[]()'::text AS text), CAST('('::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: parentheses () not balanced
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('one.line'::text AS text)) WITH ORDINALITY f(r, n)	the quick brown fox
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	a\n.\nb\n\\\nc\n"\nd
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a'::text AS text), CAST('[[:alpha:]]+'::text AS text)) WITH ORDINALITY f(r, n)	\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), CAST('ab(?:c)'::text AS text)) WITH ORDINALITY f(r, n)	
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('ab ab  ab'::text AS text), CAST('\\w+ # a word'::text AS text)) WITH ORDINALITY f(r, n)	ab ab  ab
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('  '::text AS text), CAST('a**'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: quantifier operand invalid
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a'::text AS text), CAST('()'::text AS text)) WITH ORDINALITY f(r, n)	a
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('([a-z]+)=([0-9]*)'::text AS text)) WITH ORDINALITY f(r, n)	A1b22C333
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('foobarbequebaz'::text AS text), CAST('(a)(b)?(c)?'::text AS text)) WITH ORDINALITY f(r, n)	foob\nrbequeb\nz
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), CAST('b*'::text AS text)) WITH ORDINALITY f(r, n)	
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('one.line'::text AS text)) WITH ORDINALITY f(r, n)	a.b\\c"d
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('a**'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: quantifier operand invalid
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('foobarbequebaz'::text AS text), CAST('^line'::text AS text)) WITH ORDINALITY f(r, n)	foobarbequebaz
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('foobarbequebaz'::text AS text), CAST('$'::text AS text)) WITH ORDINALITY f(r, n)	foobarbequebaz
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a'::text AS text), CAST('[[:nope:]]'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character class
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abc'::text AS text), CAST('.'::text AS text)) WITH ORDINALITY f(r, n)	\n\n\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abc'::text AS text), CAST('x*?'::text AS text)) WITH ORDINALITY f(r, n)	a\nb\nc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('line one\nline two\n'::text AS text), CAST('(?=b)'::text AS text)) WITH ORDINALITY f(r, n)	line one\nline two\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('aaa'::text AS text), CAST('ab(?:c)'::text AS text)) WITH ORDINALITY f(r, n)	aaa
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('(.)\\1'::text AS text)) WITH ORDINALITY f(r, n)	abcabcabc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('foobarbequebaz'::text AS text), CAST('$'::text AS text)) WITH ORDINALITY f(r, n)	foobarbequebaz
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('ab ab  ab'::text AS text), CAST('(a)(b)?(c)?'::text AS text)) WITH ORDINALITY f(r, n)	\n \n  \n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('foobarbequebaz'::text AS text), CAST('\\s*'::text AS text)) WITH ORDINALITY f(r, n)	f\no\no\nb\na\nr\nb\ne\nq\nu\ne\nb\na\nz
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('ab ab  ab'::text AS text), CAST('\\y'::text AS text)) WITH ORDINALITY f(r, n)	ab\n \nab\n  \nab
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), NULL::text) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('()'::text AS text)) WITH ORDINALITY f(r, n)	a\n.\nb\n\\\nc\n"\nd
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('one.line'::text AS text)) WITH ORDINALITY f(r, n)	A1b22C333
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('aaa'::text AS text), CAST('(a)(b)?(c)?'::text AS text)) WITH ORDINALITY f(r, n)	\n\n\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('日本'::text AS text), CAST('\\s*'::text AS text)) WITH ORDINALITY f(r, n)	日\n本
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('ab ab  ab'::text AS text), CAST('^'::text AS text)) WITH ORDINALITY f(r, n)	ab ab  ab
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('x=1;y=22;;z='::text AS text), CAST('\\y'::text AS text)) WITH ORDINALITY f(r, n)	x\n=\n1\n;\ny\n=\n22\n;;\nz\n=
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abc'::text AS text), CAST('^'::text AS text)) WITH ORDINALITY f(r, n)	abc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abc'::text AS text), CAST('a*'::text AS text)) WITH ORDINALITY f(r, n)	\nb\nc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('line one\nline two\n'::text AS text), CAST('a{2,1}'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid repetition count(s)
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('ab ab  ab'::text AS text), CAST('$'::text AS text)) WITH ORDINALITY f(r, n)	ab ab  ab
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('  '::text AS text), CAST('***=a.b'::text AS text)) WITH ORDINALITY f(r, n)	  
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('^'::text AS text)) WITH ORDINALITY f(r, n)	abcabcabc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('x=1;y=22;;z='::text AS text), CAST('(foo|(bar))(b)'::text AS text)) WITH ORDINALITY f(r, n)	x=1;y=22;;z=
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('ab ab  ab'::text AS text), CAST('[^a-z]'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('(.)(.)(.)(.)(.)(.)(.)(.)(.)(.)'::text AS text), CAST('gé'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "é"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('(bar)(beque)'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	abcabcabc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), CAST('é|日'::text AS text), CAST('ic'::text AS text)) WITH ORDINALITY f(r, n)	
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('x=1;y=22;;z='::text AS text), CAST('(z)|(a)'::text AS text), CAST('gi'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(NULL::text, CAST('b*'::text AS text), CAST('w'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('x=1;y=22;;z='::text AS text), CAST('x*?'::text AS text), CAST('i'::text AS text)) WITH ORDINALITY f(r, n)	x\n=\n1\n;\ny\n=\n2\n2\n;\n;\nz\n=
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('%_[]()'::text AS text), CAST('(z)|(a)'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('日本'::text AS text), CAST('()'::text AS text), CAST('gx'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('x=1;y=22;;z='::text AS text), CAST('\\s+'::text AS text), CAST('gx'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('(.)(.)(.)(.)(.)(.)(.)(.)(.)(.)'::text AS text), CAST('gi'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(NULL::text, CAST('(.)(.)(.)(.)(.)(.)(.)(.)(.)(.)'::text AS text), CAST('i'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abc'::text AS text), CAST('\\y'::text AS text), CAST('ig'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('foobarbequebaz'::text AS text), CAST('a{2,1}'::text AS text), CAST('i'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid repetition count(s)
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('x=1;y=22;;z='::text AS text), CAST(';'::text AS text), CAST('s'::text AS text)) WITH ORDINALITY f(r, n)	x=1\ny=22\n\nz=
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('x=1;y=22;;z='::text AS text), NULL::text, CAST('gi'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('line one\nline two\n'::text AS text), CAST('[[:nope:]]'::text AS text), CAST('p'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character class
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('%_[]()'::text AS text), CAST('one.line'::text AS text), CAST('c'::text AS text)) WITH ORDINALITY f(r, n)	%_[]()
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a'::text AS text), CAST('(.)\\1'::text AS text), CAST('b'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid backreference number
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('a'::text AS text), CAST('q'::text AS text)) WITH ORDINALITY f(r, n)	A1b22C333
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('日本'::text AS text), CAST('(a|ab)(c|bcd)?'::text AS text), CAST('gx'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('line one\nline two\n'::text AS text), CAST('(.)\\1'::text AS text), CAST('gq'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('line one\nline two\n'::text AS text), CAST('a**'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: quantifier operand invalid
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('(foo|(bar))(b)'::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	the quick brown fox
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('(?=b)'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('日本'::text AS text), CAST('\\s*'::text AS text), CAST('p'::text AS text)) WITH ORDINALITY f(r, n)	日\n本
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('\\'::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid escape \\ sequence
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('foobarbequebaz'::text AS text), CAST('$'::text AS text), CAST('ic'::text AS text)) WITH ORDINALITY f(r, n)	foobarbequebaz
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('ab(?:c)'::text AS text), CAST('ic'::text AS text)) WITH ORDINALITY f(r, n)	\n\n\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('[[:alpha:]]+'::text AS text), CAST('p'::text AS text)) WITH ORDINALITY f(r, n)	\n \n \n \n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('e$'::text AS text), CAST('ig'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('[^a-z]'::text AS text), CAST('p'::text AS text)) WITH ORDINALITY f(r, n)	\n\nb\n\n\n\n\n\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('line one\nline two\n'::text AS text), NULL::text, CAST('b'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('x=1;y=22;;z='::text AS text), CAST('.'::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	\n\n\n\n\n\n\n\n\n\n\n\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), CAST('é|日'::text AS text), CAST('ic'::text AS text)) WITH ORDINALITY f(r, n)	
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a'::text AS text), CAST('a*'::text AS text), CAST('w'::text AS text)) WITH ORDINALITY f(r, n)	\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('éaéüb日本語'::text AS text), CAST('[[:nope:]]'::text AS text), CAST('w'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character class
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), CAST('\\s+'::text AS text), CAST('e'::text AS text)) WITH ORDINALITY f(r, n)	
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('éaéüb日本語'::text AS text), CAST('(bar)(beque)'::text AS text), CAST('w'::text AS text)) WITH ORDINALITY f(r, n)	éaéüb日本語
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('a**'::text AS text), CAST('e'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: quantifier operand invalid
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abc'::text AS text), CAST(''::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	a\nb\nc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('line one\nline two\n'::text AS text), CAST('(z)|(a)'::text AS text), CAST('ic'::text AS text)) WITH ORDINALITY f(r, n)	line one\nline two\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('éaéüb日本語'::text AS text), CAST('^line'::text AS text), CAST('w'::text AS text)) WITH ORDINALITY f(r, n)	éaéüb日本語
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('[z-a]'::text AS text), CAST('ic'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character range
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('aaa'::text AS text), CAST('(a)(b)?(c)?'::text AS text), CAST('s'::text AS text)) WITH ORDINALITY f(r, n)	\n\n\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('%_[]()'::text AS text), CAST(';'::text AS text), CAST('gi'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('x=1;y=22;;z='::text AS text), CAST('(a)(b)?(c)?'::text AS text), CAST('gq'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abc'::text AS text), CAST('x*?'::text AS text), CAST('ic'::text AS text)) WITH ORDINALITY f(r, n)	a\nb\nc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('日本'::text AS text), CAST('a*'::text AS text), CAST('s'::text AS text)) WITH ORDINALITY f(r, n)	日\n本
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('日本'::text AS text), CAST('[z-a]'::text AS text), CAST('gx'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('aaa'::text AS text), CAST('a.b'::text AS text), CAST('gx'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(NULL::text, CAST('\\w+ # a word'::text AS text), CAST('c'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('x=1;y=22;;z='::text AS text), CAST('(foo|(bar))(b)'::text AS text), CAST('z'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "z"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), CAST('(?i)ABC'::text AS text), CAST('s'::text AS text)) WITH ORDINALITY f(r, n)	
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a'::text AS text), CAST('\\s+'::text AS text), CAST('w'::text AS text)) WITH ORDINALITY f(r, n)	a
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), NULL::text, CAST('gé'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('日本'::text AS text), NULL::text, CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('é|日'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	the quick brown fox
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('é|日'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST(''::text AS text), CAST('ig'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abc'::text AS text), CAST('\\w+ # a word'::text AS text), CAST('w'::text AS text)) WITH ORDINALITY f(r, n)	abc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('aaa'::text AS text), CAST('(z)|(a)'::text AS text), CAST('w'::text AS text)) WITH ORDINALITY f(r, n)	\n\n\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abc'::text AS text), CAST('a**'::text AS text), NULL::text) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('line one\nline two\n'::text AS text), CAST('é|日'::text AS text), CAST('e'::text AS text)) WITH ORDINALITY f(r, n)	line one\nline two\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('ab ab  ab'::text AS text), CAST('a'::text AS text), CAST('b'::text AS text)) WITH ORDINALITY f(r, n)	\nb \nb  \nb
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), CAST('(a)(b)?(c)?'::text AS text), CAST('m'::text AS text)) WITH ORDINALITY f(r, n)	
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('(a)(b)?(c)?'::text AS text), CAST('i'::text AS text)) WITH ORDINALITY f(r, n)	\n.b\\c"d
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('foobarbequebaz'::text AS text), CAST(';'::text AS text), CAST('b'::text AS text)) WITH ORDINALITY f(r, n)	foobarbequebaz
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abc'::text AS text), CAST('()'::text AS text), CAST('gé'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "é"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('ab ab  ab'::text AS text), CAST('x*?'::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	a\nb\n \na\nb\n \n \na\nb
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('foobarbequebaz'::text AS text), CAST('()'::text AS text), CAST('gi'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('aaa'::text AS text), CAST('(?=b)'::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	aaa
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('日本'::text AS text), CAST('^line'::text AS text), CAST('ic'::text AS text)) WITH ORDINALITY f(r, n)	日本
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abc'::text AS text), CAST('a'::text AS text), CAST('e'::text AS text)) WITH ORDINALITY f(r, n)	\nbc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('éaéüb日本語'::text AS text), CAST(';'::text AS text), CAST('gi'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('()'::text AS text), CAST('ig'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), CAST('\\s*'::text AS text), CAST('gx'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('  '::text AS text), CAST('(z)|(a)'::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	  
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('%_[]()'::text AS text), CAST('(a|ab)(c|bcd)?'::text AS text), CAST('ig'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('[[:alpha:]]+'::text AS text), CAST('gi'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('ab ab  ab'::text AS text), CAST('(.)\\1'::text AS text), CAST('z'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "z"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('('::text AS text), CAST('q'::text AS text)) WITH ORDINALITY f(r, n)	a.b\\c"d
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('日本'::text AS text), CAST('a'::text AS text), CAST('m'::text AS text)) WITH ORDINALITY f(r, n)	日本
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('  '::text AS text), CAST('[z-a]'::text AS text), CAST('gx'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('éaéüb日本語'::text AS text), CAST('a**'::text AS text), CAST('gq'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('(.)\\1'::text AS text), CAST('z'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "z"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('line one\nline two\n'::text AS text), CAST('(a|ab)(c|bcd)?'::text AS text), CAST('ic'::text AS text)) WITH ORDINALITY f(r, n)	line one\nline two\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('e$'::text AS text), CAST('i'::text AS text)) WITH ORDINALITY f(r, n)	the quick brown fox
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('(z)|(a)'::text AS text), CAST('gx'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('\\s+'::text AS text), CAST('m'::text AS text)) WITH ORDINALITY f(r, n)	the\nquick\nbrown\nfox
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a'::text AS text), CAST(';'::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	a
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('\\s+'::text AS text), CAST('e'::text AS text)) WITH ORDINALITY f(r, n)	abcabcabc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('%_[]()'::text AS text), CAST('one.line'::text AS text), CAST('s'::text AS text)) WITH ORDINALITY f(r, n)	%_[]()
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('x=1;y=22;;z='::text AS text), CAST('\\s*'::text AS text), NULL::text) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('([a-z]+)=([0-9]*)'::text AS text), CAST('b'::text AS text)) WITH ORDINALITY f(r, n)	the quick brown fox
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a'::text AS text), CAST('$'::text AS text), CAST('q'::text AS text)) WITH ORDINALITY f(r, n)	a
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abc'::text AS text), CAST('(?=b)'::text AS text), CAST('gé'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "é"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('([a-z]+)=([0-9]*)'::text AS text), CAST('w'::text AS text)) WITH ORDINALITY f(r, n)	abcabcabc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('()'::text AS text), CAST('q'::text AS text)) WITH ORDINALITY f(r, n)	abcabcabc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('foobarbequebaz'::text AS text), CAST('ab(?:c)'::text AS text), CAST('i'::text AS text)) WITH ORDINALITY f(r, n)	foobarbequebaz
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('日本'::text AS text), CAST('a*'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('***=a.b'::text AS text), NULL::text) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('%_[]()'::text AS text), CAST('([a-z]+)=([0-9]*)'::text AS text), CAST('gé'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "é"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('a**'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: quantifier operand invalid
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('日本'::text AS text), CAST('b*'::text AS text), CAST('c'::text AS text)) WITH ORDINALITY f(r, n)	日\n本
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('line one\nline two\n'::text AS text), CAST('([a-z]+)=([0-9]*)'::text AS text), CAST('b'::text AS text)) WITH ORDINALITY f(r, n)	line one\nline two\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a'::text AS text), CAST('(z)|(a)'::text AS text), NULL::text) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('a*'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('line one\nline two\n'::text AS text), NULL::text, CAST(''::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abc'::text AS text), CAST(''::text AS text), CAST('gi'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('aaa'::text AS text), CAST('(z)|(a)'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('x=1;y=22;;z='::text AS text), CAST('()'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	x\n=\n1\n;\ny\n=\n2\n2\n;\n;\nz\n=
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('a**'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: quantifier operand invalid
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('ab ab  ab'::text AS text), CAST('(?=b)'::text AS text), CAST('z'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "z"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a'::text AS text), CAST(''::text AS text), CAST('s'::text AS text)) WITH ORDINALITY f(r, n)	a
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('  '::text AS text), CAST('b*'::text AS text), CAST('b'::text AS text)) WITH ORDINALITY f(r, n)	 \n 
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('x=1;y=22;;z='::text AS text), CAST(';'::text AS text), CAST('q'::text AS text)) WITH ORDINALITY f(r, n)	x=1\ny=22\n\nz=
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abc'::text AS text), CAST('\\y'::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	abc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('aaa'::text AS text), CAST('\\y'::text AS text), CAST('gi'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(NULL::text, CAST('x*?'::text AS text), CAST('b'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('日本'::text AS text), CAST('a**'::text AS text), CAST('z'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "z"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a'::text AS text), CAST('x*?'::text AS text), CAST('gi'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('a'::text AS text), CAST('i'::text AS text)) WITH ORDINALITY f(r, n)	\n1b22C333
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('^'::text AS text), CAST('i'::text AS text)) WITH ORDINALITY f(r, n)	the quick brown fox
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('aaa'::text AS text), CAST('e$'::text AS text), CAST('ig'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('([a-z]+)=([0-9]*)'::text AS text), CAST('gx'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('ab ab  ab'::text AS text), CAST('^'::text AS text), CAST('c'::text AS text)) WITH ORDINALITY f(r, n)	ab ab  ab
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('a{2,1}'::text AS text), CAST('i'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid repetition count(s)
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), CAST('[z-a]'::text AS text), CAST('b'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character range
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('é|日'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('(.)(.)(.)(.)(.)(.)(.)(.)(.)(.)'::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	abcabcabc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('a.b'::text AS text), CAST('gé'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "é"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), CAST('x*?'::text AS text), CAST('ic'::text AS text)) WITH ORDINALITY f(r, n)	
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('  '::text AS text), CAST('(.)(.)(.)(.)(.)(.)(.)(.)(.)(.)'::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	  
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('aaa'::text AS text), CAST('x*?'::text AS text), CAST('z'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "z"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('\\s*'::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	t\nh\ne\nq\nu\ni\nc\nk\nb\nr\no\nw\nn\nf\no\nx
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('[[:alpha:]]+'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('foobarbequebaz'::text AS text), CAST(';'::text AS text), CAST('gq'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('aaa'::text AS text), CAST('\\s*'::text AS text), CAST('i'::text AS text)) WITH ORDINALITY f(r, n)	a\na\na
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('^line'::text AS text), CAST('i'::text AS text)) WITH ORDINALITY f(r, n)	a.b\\c"d
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('one.line'::text AS text), CAST('p'::text AS text)) WITH ORDINALITY f(r, n)	A1b22C333
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abc'::text AS text), CAST('***=a.b'::text AS text), CAST('ic'::text AS text)) WITH ORDINALITY f(r, n)	abc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('foobarbequebaz'::text AS text), CAST('(z)|(a)'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('  '::text AS text), CAST('a**'::text AS text), CAST('ic'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: quantifier operand invalid
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), CAST('a.b'::text AS text), CAST('ic'::text AS text)) WITH ORDINALITY f(r, n)	
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('$'::text AS text), CAST('b'::text AS text)) WITH ORDINALITY f(r, n)	a.b\\c"d
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('\\'::text AS text), CAST('i'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid escape \\ sequence
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('[z-a]'::text AS text), CAST('c'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character range
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('foobarbequebaz'::text AS text), CAST('('::text AS text), CAST('q'::text AS text)) WITH ORDINALITY f(r, n)	foobarbequebaz
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('éaéüb日本語'::text AS text), CAST('(z)|(a)'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	é\néüb日本語
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('^'::text AS text), CAST('w'::text AS text)) WITH ORDINALITY f(r, n)	the quick brown fox
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('line one\nline two\n'::text AS text), CAST('a.b'::text AS text), CAST('gx'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('%_[]()'::text AS text), CAST(';'::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	%_[]()
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('%_[]()'::text AS text), CAST('x*?'::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	%\n_\n[\n]\n(\n)
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('foobarbequebaz'::text AS text), CAST(''::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	f\no\no\nb\na\nr\nb\ne\nq\nu\ne\nb\na\nz
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('éaéüb日本語'::text AS text), CAST('(z)|(a)'::text AS text), CAST('ic'::text AS text)) WITH ORDINALITY f(r, n)	é\néüb日本語
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('foobarbequebaz'::text AS text), CAST('x*?'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	f\no\no\nb\na\nr\nb\ne\nq\nu\ne\nb\na\nz
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('\\s+'::text AS text), CAST('ic'::text AS text)) WITH ORDINALITY f(r, n)	A1b22C333
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('é|日'::text AS text), CAST('b'::text AS text)) WITH ORDINALITY f(r, n)	a.b\\c"d
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('日本'::text AS text), CAST('a**'::text AS text), CAST('g'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('a**'::text AS text), CAST('gx'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), CAST('one.line'::text AS text), CAST('e'::text AS text)) WITH ORDINALITY f(r, n)	
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('(.)(.)(.)(.)(.)(.)(.)(.)(.)(.)'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	abcabcabc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('line one\nline two\n'::text AS text), CAST('a{2,1}'::text AS text), CAST('q'::text AS text)) WITH ORDINALITY f(r, n)	line one\nline two\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('[0-9]+'::text AS text), CAST('p'::text AS text)) WITH ORDINALITY f(r, n)	a.b\\c"d
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('([a-z]+)=([0-9]*)'::text AS text), CAST('c'::text AS text)) WITH ORDINALITY f(r, n)	the quick brown fox
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('foobarbequebaz'::text AS text), CAST('(?=b)'::text AS text), CAST('e'::text AS text)) WITH ORDINALITY f(r, n)	foobarbequebaz
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a'::text AS text), CAST('one.line'::text AS text), CAST('q'::text AS text)) WITH ORDINALITY f(r, n)	a
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('x=1;y=22;;z='::text AS text), CAST('b*'::text AS text), CAST('q'::text AS text)) WITH ORDINALITY f(r, n)	x=1;y=22;;z=
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('x=1;y=22;;z='::text AS text), CAST('(a)(b)?(c)?'::text AS text), CAST('z'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "z"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('\\w+ # a word'::text AS text), CAST('s'::text AS text)) WITH ORDINALITY f(r, n)	abcabcabc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abc'::text AS text), CAST('(a|ab)(c|bcd)?'::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('ab ab  ab'::text AS text), CAST('[[:alpha:]]+'::text AS text), CAST('gi'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('abcabcabc'::text AS text), CAST('\\y'::text AS text), CAST('q'::text AS text)) WITH ORDINALITY f(r, n)	abcabcabc
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('ab ab  ab'::text AS text), CAST('(?i)ABC'::text AS text), CAST('gé'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "é"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('line one\nline two\n'::text AS text), CAST('a'::text AS text), CAST('gq'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('日本'::text AS text), CAST('$'::text AS text), CAST('c'::text AS text)) WITH ORDINALITY f(r, n)	日本
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), CAST('()'::text AS text), CAST('i'::text AS text)) WITH ORDINALITY f(r, n)	
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('(.)\\1'::text AS text), CAST('c'::text AS text)) WITH ORDINALITY f(r, n)	the quick brown fox
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST(''::text AS text), CAST('one.line'::text AS text), NULL::text) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('foobarbequebaz'::text AS text), CAST('a**'::text AS text), CAST('ic'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: quantifier operand invalid
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('日本'::text AS text), CAST('(a|ab)(c|bcd)?'::text AS text), CAST('e'::text AS text)) WITH ORDINALITY f(r, n)	日本
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('one.line'::text AS text), CAST('gé'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "é"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('x=1;y=22;;z='::text AS text), CAST('[[:alpha:]]+'::text AS text), CAST('n'::text AS text)) WITH ORDINALITY f(r, n)	\n=1;\n=22;;\n=
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('  '::text AS text), CAST('(?=b)'::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	  
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('line one\nline two\n'::text AS text), CAST('***=a.b'::text AS text), CAST('q'::text AS text)) WITH ORDINALITY f(r, n)	line one\nline two\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('the quick brown fox'::text AS text), CAST('a.b'::text AS text), CAST('gx'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('aaa'::text AS text), CAST('()'::text AS text), CAST('gx'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('%_[]()'::text AS text), NULL::text, CAST('q'::text AS text)) WITH ORDINALITY f(r, n)	\\N
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('[z-a]'::text AS text), CAST('gé'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 invalid regular expression option: "é"
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('(.)(.)(.)(.)(.)(.)(.)(.)(.)(.)'::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	A1b22C333
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('日本'::text AS text), CAST('b*'::text AS text), CAST('e'::text AS text)) WITH ORDINALITY f(r, n)	日\n本
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('A1b22C333'::text AS text), CAST('^line'::text AS text), CAST('i'::text AS text)) WITH ORDINALITY f(r, n)	A1b22C333
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('aaa'::text AS text), CAST('\\y'::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	aaa
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('line one\nline two\n'::text AS text), CAST('^'::text AS text), CAST('x'::text AS text)) WITH ORDINALITY f(r, n)	line one\nline two\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('foobarbequebaz'::text AS text), CAST('[^a-z]'::text AS text), CAST('gx'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('%_[]()'::text AS text), CAST('.'::text AS text), CAST(''::text AS text)) WITH ORDINALITY f(r, n)	\n\n\n\n\n\n
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('%_[]()'::text AS text), CAST('[z-a]'::text AS text), CAST('e'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 2201B invalid regular expression: invalid character range
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('a.b\\c"d'::text AS text), CAST('('::text AS text), CAST('ig'::text AS text)) WITH ORDINALITY f(r, n)	ERROR 22023 regexp_split_to_table() does not support the "global" option
+SELECT string_agg(r::text, E'\\n' ORDER BY n) FROM regexp_split_to_table(CAST('  '::text AS text), CAST('(?=b)'::text AS text), CAST('c'::text AS text)) WITH ORDINALITY f(r, n)	  

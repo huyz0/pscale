@@ -109,7 +109,7 @@ fn search(s: &[u8], find: &[u8]) -> Option<usize> {
 
 /// Where the character after the first `n` starts; the end if there is
 /// none.
-fn skip(s: &[u8], n: usize) -> usize {
+pub(super) fn skip(s: &[u8], n: usize) -> usize {
     if s.len() <= n {
         return s.len();
     }
@@ -121,12 +121,12 @@ fn skip(s: &[u8], n: usize) -> usize {
 }
 
 /// The bytes of the character `s` starts with.
-fn width(s: &[u8]) -> usize {
+pub(super) fn width(s: &[u8]) -> usize {
     1 + s[1..].iter().take_while(|&&b| !leads(b)).count()
 }
 
 /// Each character's bytes.
-fn each_char(mut s: &[u8]) -> impl Iterator<Item = &[u8]> {
+pub(super) fn each_char(mut s: &[u8]) -> impl Iterator<Item = &[u8]> {
     std::iter::from_fn(move || {
         let (c, rest) = s.split_at_checked(if s.is_empty() { 1 } else { width(s) })?;
         s = rest;

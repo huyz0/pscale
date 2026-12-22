@@ -1,5 +1,4 @@
 # Functions that bind over v1 types and are refused with 0A000 when planned: they have no
 # entry in the executor's table. A test compares this list with the table.
-substring(text, text)	with a pattern: regular expressions, M3.108
-substring(text, text, text)	with a pattern: regular expressions, M3.108
+like_escape(bytea, bytea)	no LIKE of bytea yet
 to_ascii(text, integer)	reads text of another encoding than UTF8, which no database here has

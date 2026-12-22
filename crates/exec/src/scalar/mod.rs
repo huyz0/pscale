@@ -32,6 +32,7 @@ pub mod numeric;
 mod numeric_in;
 pub(crate) mod numeric_log;
 pub mod ops;
+pub(crate) mod patterns;
 pub(crate) mod prng;
 pub mod session;
 pub mod text;

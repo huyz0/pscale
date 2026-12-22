@@ -66,10 +66,9 @@ impl Binder<'_> {
                 Ok(Expr::NullIf { eq: oid, args, ty })
             }
             AExprKind::AexprIn => self.in_list(a, &name),
-            AExprKind::AexprLike | AExprKind::AexprIlike => {
-                if let Some(N::FuncCall(_)) = inner(r) {
-                    return Err(SqlError::unsupported("LIKE ... ESCAPE"));
-                }
+            // With `ESCAPE`, or for `SIMILAR TO`, the parser has wrapped the pattern in a
+            // call that rewrites it.
+            AExprKind::AexprLike | AExprKind::AexprIlike | AExprKind::AexprSimilar => {
                 let left = self.expr(l.unwrap_or(&empty))?;
                 let right = self.expr(r)?;
                 self.make_op(&name, Some(left), right, a.location)
@@ -78,7 +77,6 @@ impl Binder<'_> {
             | AExprKind::AexprNotBetween
             | AExprKind::AexprBetweenSym
             | AExprKind::AexprNotBetweenSym => self.between(a, kind),
-            AExprKind::AexprSimilar => Err(SqlError::unsupported("SIMILAR TO")),
             AExprKind::AexprOpAny | AExprKind::AexprOpAll => {
                 self.any_all(a, &name, kind == AExprKind::AexprOpAll)
             }

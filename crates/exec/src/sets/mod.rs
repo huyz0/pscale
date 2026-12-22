@@ -6,6 +6,7 @@
 //! takes no memory beyond a batch.
 
 mod items;
+mod matches;
 mod series;
 mod zones;
 
@@ -16,6 +17,7 @@ use crate::types::array::ArrayRef;
 use crate::types::{Datum, SqlType, TypeKind};
 
 pub(crate) use items::valid;
+use matches::Found;
 use series::{Ints, Numbers, Times};
 
 /// A function that gives a set of rows.
@@ -29,6 +31,10 @@ pub enum SetFunc {
     Subscripts,
     /// `unnest`.
     Unnest,
+    /// `regexp_matches`.
+    Matches,
+    /// `regexp_split_to_table`.
+    Split,
     /// `pg_timezone_names`.
     ZoneNames,
     /// `pg_timezone_abbrevs`.
@@ -61,6 +67,8 @@ impl SetFunc {
             939 | 6274 => SetFunc::Series(TypeKind::TimestampTz),
             1191 | 1192 => SetFunc::Subscripts,
             2331 => SetFunc::Unnest,
+            2763 | 2764 => SetFunc::Matches,
+            2765 | 2766 => SetFunc::Split,
             2856 => SetFunc::ZoneNames,
             2599 => SetFunc::ZoneAbbrevs,
             _ => return None,
@@ -109,6 +117,16 @@ impl SetFunc {
                     && cols.len() == 1
                     && element.is_some_and(|e| same(&SqlType::of(e), &cols[0]))
             }
+            SetFunc::Matches | SetFunc::Split => {
+                let text = kinds
+                    .iter()
+                    .all(|k| k.is_string() && *k != TypeKind::Bpchar);
+                let gives = match self {
+                    SetFunc::Matches => TypeKind::Text.array(),
+                    _ => Some(TypeKind::Text),
+                };
+                (2..=3).contains(&kinds.len()) && text && gives.is_some_and(one)
+            }
             SetFunc::ZoneNames | SetFunc::ZoneAbbrevs => {
                 let own = self.columns();
                 args.is_empty()
@@ -139,6 +157,8 @@ impl SetFunc {
                     end => Gen::Items { at: 0, end },
                 }
             }
+            SetFunc::Matches => Gen::Matches(Found::new(args, false)?),
+            SetFunc::Split => Gen::Split(Found::new(args, true)?),
             SetFunc::ZoneNames => Gen::ZoneNames(0),
             SetFunc::ZoneAbbrevs => Gen::ZoneAbbrevs(0),
         })
@@ -160,6 +180,10 @@ pub(crate) enum Gen {
         at: usize,
         end: usize,
     },
+    /// The matches of a pattern.
+    Matches(Found),
+    /// What is between them.
+    Split(Found),
     ZoneNames(usize),
     ZoneAbbrevs(usize),
 }
@@ -197,6 +221,8 @@ impl Gen {
                 *at += n;
                 n
             }
+            Gen::Matches(f) => f.matches(args, &mut out[0], room, env)?,
+            Gen::Split(f) => f.parts(args, &mut out[0], room, env)?,
             Gen::ZoneNames(at) => zones::names(at, out, room, env)?,
             Gen::ZoneAbbrevs(at) => zones::abbrevs(at, out, room, env)?,
         };

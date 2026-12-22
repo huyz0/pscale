@@ -400,11 +400,11 @@ fn functions_match_recorded_postgres() {
     let (rng, own) = (&mut rng, &mut Rng::new(107));
     let mut out: Vec<Expr> = Vec::new();
     let ints = array_of(SqlType::INT4);
-    // What each function's own arguments are taken from.
     let texts = ",//b/ /é/NULL/a,b,,NULL,b/é,ü/,,/xbyb/%s,%2$L|/%s;%3$I %-6s|/%*s|%%".split('/');
     let texts: Vec<&str> = texts.collect();
-    // `json_access_oracle` has those of documents.
-    let here = |f: &ArrayFunc| !f.is_volatile() && !f.name().starts_with("json");
+    // `json_access_oracle` has those of documents and `regex_oracle` those of patterns.
+    let elsewhere = |n: &str| n.starts_with("json") || n.starts_with("regexp_");
+    let here = |f: &ArrayFunc| !f.is_volatile() && !elsewhere(f.name());
     for f in ArrayFunc::all().filter(here) {
         let general = f.args(TypeKind::Int4) != f.args(TypeKind::Text);
         let calls = if general { 12 } else { 80 };

@@ -30,6 +30,7 @@ fn env() -> Env<'static> {
         now: None,
         session: None,
         budget: None,
+        patterns: None,
     }
 }
 

@@ -63,7 +63,10 @@ cargo test -p pscale-exec --test math_oracle -- --ignored` compares random calls
 Benchmarks: `cargo bench -p pscale-exec --bench kernels` (time per row, allocations per batch) and
 `--bench ops` (the operator suite over 10⁶ rows; asserts at most 2 allocations per batch for a
 scan, filter and project pipeline). `scripts/exec-vs-pg.sh` times the same queries on Postgres 17.
-`--bench funcs` times functions, and `scripts/exec-funcs-vs-pg.sh` the same calls on Postgres 17.
+`--bench funcs` times functions, `--bench patterns` those of regular
+expressions, and `scripts/exec-funcs-vs-pg.sh` the same calls on Postgres 17.
+
+A query keeps the last 32 regular expressions it met (`src/scalar/patterns.rs`), on its memory budget.
 
 Design: [decisions](../../docs/decisions.md) OQ-53, OQ-40; spec
 [M3 exec](../../docs/milestones/M3/exec/SPEC.md).

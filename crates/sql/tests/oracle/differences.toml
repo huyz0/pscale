@@ -40,10 +40,6 @@ reason = "FR-Q1 (v1), after the M3 subset"
 masks = ["42P09"]
 
 [[refused]]
-feature = "SIMILAR TO"
-reason = "no regular expression support in the executor yet"
-
-[[refused]]
 feature = "SQL value functions"
 reason = "CURRENT_USER and the like need the session's roles and schemas; those of the time run"
 
@@ -100,10 +96,6 @@ reason = "FR-Q3 (v1), after the M3 subset"
 [[refused]]
 feature = "FULL JOIN with USING or NATURAL"
 reason = "the merged column is a COALESCE of both sides; lands with FULL JOIN in the executor"
-
-[[refused]]
-feature = "LIKE ... ESCAPE"
-reason = "the executor's LIKE has no escape character yet"
 
 [[refused]]
 feature = "ORDER BY ... USING"
@@ -200,46 +192,6 @@ reason = "a system administration function; outside pscale's SQL surface"
 [[refused]]
 feature = "function pg_sleep"
 reason = "a system administration function; outside pscale's SQL surface"
-
-[[refused]]
-feature = "function regexp_count"
-reason = "regular expressions arrive with a regex engine decision (later milestone)"
-
-[[refused]]
-feature = "function regexp_instr"
-reason = "regular expressions arrive with a regex engine decision (later milestone)"
-
-[[refused]]
-feature = "function regexp_like"
-reason = "regular expressions arrive with a regex engine decision (later milestone)"
-
-[[refused]]
-feature = "function regexp_matches(text, text)"
-reason = "regular expressions arrive with a regex engine decision (later milestone)"
-
-[[refused]]
-feature = "function regexp_matches(text, text, text)"
-reason = "regular expressions arrive with a regex engine decision (later milestone)"
-
-[[refused]]
-feature = "function regexp_replace"
-reason = "regular expressions arrive with a regex engine decision (later milestone)"
-
-[[refused]]
-feature = "function regexp_split_to_table(text, text)"
-reason = "regular expressions arrive with a regex engine decision (later milestone)"
-
-[[refused]]
-feature = "function regexp_split_to_table(text, text, text)"
-reason = "regular expressions arrive with a regex engine decision (later milestone)"
-
-[[refused]]
-feature = "function regexp_split_to_array"
-reason = "regular expressions arrive with a regex engine decision (later milestone)"
-
-[[refused]]
-feature = "function regexp_substr"
-reason = "regular expressions arrive with a regex engine decision (later milestone)"
 
 [[refused]]
 feature = "system catalogs"

@@ -14,7 +14,7 @@ use crate::error::{ExecError, SqlState};
 use crate::eval::{Val, eval};
 use crate::expr::{BinaryOp, Expr, Folding};
 use crate::memory::MemoryBudget;
-use crate::scalar::eval::{Env, eval_row};
+use crate::scalar::eval::{Env, Patterns, eval_row};
 use crate::scalar::session::Session;
 use crate::testgen::{Rng, call};
 use crate::types::{Datum, Interval, Numeric, SqlType, TimeTz, TypeKind};
@@ -59,6 +59,9 @@ fn value(kind: TypeKind, rng: &mut Rng) -> Datum {
         "FMDay HH12 AM",
         "12.5",
         "2024-02-29",
+        "(.)|x*",
+        "gi",
+        "\\1",
     ];
     let word = || rng.clone().pick(&words);
     match kind {
@@ -145,7 +148,7 @@ proptest! {
             let n = 9;
             // More arguments, of any type, where they may be.
             let mut kinds = func.args().to_vec();
-            if !func.is_strict() && !["quote_nullable", "overlaps"].contains(&func.name()) {
+            if !func.is_strict() && !["quote_nullable", "overlaps", "similar_escape"].contains(&func.name()) {
                 let any = [TypeKind::Text, TypeKind::Int4, TypeKind::Bpchar, TypeKind::Bytea];
                 (0..rng.below(4)).for_each(|_| kinds.push(rng.pick(&any)));
             }
@@ -171,7 +174,9 @@ proptest! {
             let picked: Vec<u32> = (0..n as u32).filter(|_| !rng.chance(3)).collect();
             let sel = if rng.chance(2) { Sel::All(n) } else { Sel::Some(&picked) };
             let (a, b) = (session(), session());
-            let [row, batched] = [&a, &b].map(|s| Env { session: Some(s), ..Env::default() });
+            let patterns = Patterns::new(None);
+            let [row, mut batched] = [&a, &b].map(|s| Env { session: Some(s), ..Env::default() });
+            batched.patterns = Some(&patterns);
             let mut each = Vec::new();
             sel.for_each(|i| each.push((i, eval_row(&e, &rows[i], &row))));
             let want: Result<Vec<(usize, Datum)>, ExecError> =

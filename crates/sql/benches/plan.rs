@@ -61,6 +61,7 @@ const ENV: Env<'static> = Env {
     now: None,
     session: None,
     budget: None,
+    patterns: None,
 };
 
 /// `pgbench -S`'s statement with 1,024 different literals, as `-M simple` sends it.
