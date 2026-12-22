@@ -1,0 +1,648 @@
+	(*)		invalid regular expression: quantifier operand invalid
+	abc	abc	0 2
+b	abc	abc	0 2
+	abc	def	
+b	abc	def	
+	abc	xyabxabce	5 7
+b	abc	xyabxabce	5 7
+qe	a		invalid regular expression: invalid argument to regex function
+qa	a		invalid regular expression: invalid argument to regex function
+qx	a		invalid regular expression: invalid argument to regex function
+qn	a		invalid regular expression: invalid argument to regex function
+ba	a		invalid regular expression: invalid argument to regex function
+0NS		a	0 -1
+0NSb		a	0 -1
+NS	a|	a	0 0
+-	a|b	a	0 0
+-	a|b	b	0 0
+NS	a||b	b	0 0
+	ab	ab	0 1
+b	ab	ab	0 1
+-	(a)e	ae	0 1,0 0
+oPR	(.)\\1e	abeaae	3 5,-1 -1
+b	\\(a\\)b	ab	0 1,0 0
+-	a((b)c)	abc	0 2,1 2,1 1
+-	a(b)(c)	abc	0 2,1 1,2 2
+-	a(b		invalid regular expression: parentheses () not balanced
+b	a\\(b		invalid regular expression: parentheses () not balanced
+eU	a)b	a)b	0 2
+-	a)b		invalid regular expression: parentheses () not balanced
+b	a\\)b		invalid regular expression: parentheses () not balanced
+P	a(?:b)c	abc	0 2
+e	a(?:b)c		invalid regular expression: quantifier operand invalid
+0S	a()b	ab	0 1,1 0
+SP	a(?:)b	ab	0 1
+0S	a(|b)c	ac	0 1,1 0
+S	a(b|)c	abc	0 2,1 1
+	a.b	axb	0 2
+b	a.b	axb	0 2
+n	a.b	a\nb	
+nb	a.b	a\nb	
+	a[bc]d	abd	0 2
+b	a[bc]d	abd	0 2
+	a[bc]d	acd	0 2
+b	a[bc]d	acd	0 2
+	a[bc]d	aed	
+b	a[bc]d	aed	
+	a[^bc]d	abd	
+b	a[^bc]d	abd	
+	a[^bc]d	aed	0 2
+b	a[^bc]d	aed	0 2
+p	a[^bc]d	a\nd	
+pb	a[^bc]d	a\nd	
+-	*		invalid regular expression: quantifier operand invalid
+b	*	*	0 0
+b	\\(*\\)	*	0 0,0 0
+-	(*)		invalid regular expression: quantifier operand invalid
+b	^*	*	0 0
+-	^*		invalid regular expression: quantifier operand invalid
+	^b	^b	
+b	^b	^b	
+b	x^	x^	0 1
+I	x^	x	
+n	\n^	x\nb	1 1
+bS	\\(^b\\)	^b	
+-	(^b)	b	0 0,0 0
+	x$	x	0 0
+b	x$	x	0 0
+bS	\\(x$\\)	x	0 0,0 0
+-	(x$)	x	0 0,0 0
+b	x$y	x$y	0 2
+I	x$y	xy	
+n	x$\n	x\n	0 1
+-	+		invalid regular expression: quantifier operand invalid
+-	?		invalid regular expression: quantifier operand invalid
+-	x(\\w)(?=(\\1))		invalid regular expression: invalid backreference number
+HP	x(?=((foo)))	xfoo	0 0
+N	a*	aa	0 1
+Nb	a*	aa	0 1
+0N	a*	b	0 -1
+0Nb	a*	b	0 -1
+-	a+	aa	0 1
+-	a?b	ab	0 1
+-	a?b	b	0 0
+-	**		invalid regular expression: quantifier operand invalid
+bN	**	***	0 2
+	a**		invalid regular expression: quantifier operand invalid
+b	a**		invalid regular expression: quantifier operand invalid
+	a**b		invalid regular expression: quantifier operand invalid
+b	a**b		invalid regular expression: quantifier operand invalid
+	***		invalid regular expression: quantifier operand invalid
+b	***		invalid regular expression: quantifier operand invalid
+-	a++		invalid regular expression: quantifier operand invalid
+-	a?+		invalid regular expression: quantifier operand invalid
+-	a?*		invalid regular expression: quantifier operand invalid
+-	a+*		invalid regular expression: quantifier operand invalid
+-	a*+		invalid regular expression: quantifier operand invalid
+b	.*b	aaabbb	0 5
+bQ	.\\{1,10\\}	abcdef	0 5
+NQ	a{0,1}		0 -1
+NQ	a{0,1}	ac	0 0
+-	a{1,0}		invalid regular expression: invalid repetition count(s)
+-	a{1,2,3}		invalid regular expression: invalid repetition count(s)
+-	a{257}		invalid regular expression: invalid repetition count(s)
+-	a{1000}		invalid regular expression: invalid repetition count(s)
+-	a{1		invalid regular expression: braces {} not balanced
+-	a{1n}		invalid regular expression: invalid repetition count(s)
+BS	a{b	a{b	0 2
+BS	a{	a{	0 1
+bQ	a\\{0,1\\}b	cb	1 1
+b	a\\{0,1		invalid regular expression: braces {} not balanced
+-	a{0,1\\		invalid regular expression: invalid repetition count(s)
+Q	a{0}b	ab	1 1
+Q	a{0,0}b	ab	1 1
+Q	a{0,1}b	ab	0 1
+Q	a{0,2}b	b	0 0
+Q	a{0,2}b	aab	0 2
+Q	a{0,}b	aab	0 2
+Q	a{1,1}b	aab	1 2
+Q	a{1,3}b	aaaab	1 4
+Q	a{1,3}b	b	
+Q	a{1,}b	aab	0 2
+Q	a{2,3}b	ab	
+Q	a{2,3}b	aaaab	1 4
+Q	a{2,}b	ab	
+Q	a{2,}b	aaaab	0 4
+	a[bc]	ac	0 1
+b	a[bc]	ac	0 1
+	a[-]	a-	0 1
+b	a[-]	a-	0 1
+	a[[.-.]]	a-	0 1
+b	a[[.-.]]	a-	0 1
+L	a[[.zero.]]	a0	0 1
+Lb	a[[.zero.]]	a0	0 1
+LM	a[[.zero.]-9]	a2	0 1
+LMb	a[[.zero.]-9]	a2	0 1
+M	a[0-[.9.]]	a2	0 1
+Mb	a[0-[.9.]]	a2	0 1
+iL	a[[=Y=]]	ay	0 1
+iLb	a[[=Y=]]	ay	0 1
+L	a[[=Y=]]	ay	
+Lb	a[[=Y=]]	ay	
+	a[0-[=x=]]		invalid regular expression: invalid character range
+b	a[0-[=x=]]		invalid regular expression: invalid character range
+L	a[[:digit:]]	a0	0 1
+Lb	a[[:digit:]]	a0	0 1
+	a[[:woopsie:]]		invalid regular expression: invalid character class
+b	a[[:woopsie:]]		invalid regular expression: invalid character class
+L	a[[:digit:]]	ab	
+Lb	a[[:digit:]]	ab	
+	a[0-[:digit:]]		invalid regular expression: invalid character range
+b	a[0-[:digit:]]		invalid regular expression: invalid character range
+LP	[[:<:]]a	a	0 0
+LPb	[[:<:]]a	a	0 0
+LP	a[[:>:]]	a	0 0
+LPb	a[[:>:]]	a	0 0
+	a[[..]]b		invalid regular expression: invalid collating element
+b	a[[..]]b		invalid regular expression: invalid collating element
+	a[[==]]b		invalid regular expression: invalid collating element
+b	a[[==]]b		invalid regular expression: invalid collating element
+	a[[::]]b		invalid regular expression: invalid character class
+b	a[[::]]b		invalid regular expression: invalid character class
+	a[[.a		invalid regular expression: brackets [] not balanced
+b	a[[.a		invalid regular expression: brackets [] not balanced
+	a[[=a		invalid regular expression: brackets [] not balanced
+b	a[[=a		invalid regular expression: brackets [] not balanced
+	a[[:a		invalid regular expression: brackets [] not balanced
+b	a[[:a		invalid regular expression: brackets [] not balanced
+	a[		invalid regular expression: brackets [] not balanced
+b	a[		invalid regular expression: brackets [] not balanced
+	a[b		invalid regular expression: brackets [] not balanced
+b	a[b		invalid regular expression: brackets [] not balanced
+	a[b-		invalid regular expression: brackets [] not balanced
+b	a[b-		invalid regular expression: brackets [] not balanced
+	a[b-c		invalid regular expression: brackets [] not balanced
+b	a[b-c		invalid regular expression: brackets [] not balanced
+M	a[b-c]	ab	0 1
+Mb	a[b-c]	ab	0 1
+	a[b-b]	ab	0 1
+b	a[b-b]	ab	0 1
+M	a[1-2]	a2	0 1
+Mb	a[1-2]	a2	0 1
+	a[c-b]		invalid regular expression: invalid character range
+b	a[c-b]		invalid regular expression: invalid character range
+	a[a-b-c]		invalid regular expression: invalid character range
+b	a[a-b-c]		invalid regular expression: invalid character range
+M	a[--?]b	a?b	0 2
+Mb	a[--?]b	a?b	0 2
+	a[---]b	a-b	0 2
+b	a[---]b	a-b	0 2
+	a[]b]c	a]c	0 2
+b	a[]b]c	a]c	0 2
+EP	a[\\]]b	a]b	0 2
+bE	a[\\]]b	a]b	
+bE	a[\\]]b	a\\]b	0 3
+eE	a[\\]]b	a\\]b	0 3
+EP	a[\\\\]b	a\\b	0 2
+eE	a[\\\\]b	a\\b	0 2
+bE	a[\\\\]b	a\\b	0 2
+-	a[\\Z]b		invalid regular expression: invalid escape \\ sequence
+	a[[b]c	a[c	0 2
+b	a[[b]c	a[c	0 2
+	^a	a	0 0
+b	^a	a	0 0
+0N	^	a	0 -1
+0Nb	^	a	0 -1
+0	a$	aba	2 2
+0b	a$	aba	2 2
+0N	$	ab	2 1
+0Nb	$	ab	2 1
+n	^a	a	0 0
+nb	^a	a	0 0
+n	^a	b\na	2 2
+nb	^a	b\na	2 2
+0w	^a	a\na	0 0
+0wb	^a	a\na	0 0
+n	a$	a	0 0
+nb	a$	a	0 0
+n	a$	a\nb	0 0
+nb	a$	a\nb	0 0
+0n	a$	a\na	0 0
+0nb	a$	a\na	0 0
+0N	^^	a	0 -1
+b	^^	^	0 0
+0N	$$	a	1 0
+b	$$	$	0 0
+N	^$		0 -1
+Nb	^$		0 -1
+N	^$	a	
+Nb	^$	a	
+0nN	^$	a\n\nb	2 1
+0nNb	^$	a\n\nb	2 1
+N	$^		0 -1
+b	$^	$^	0 1
+P	\\Aa	a	0 0
+P	a\\Z	a	0 0
+-	^*		invalid regular expression: quantifier operand invalid
+-	$*		invalid regular expression: quantifier operand invalid
+-	\\A*		invalid regular expression: quantifier operand invalid
+-	\\Z*		invalid regular expression: quantifier operand invalid
+LP	[[:<:]]a	a	0 0
+LPb	[[:<:]]a	a	0 0
+LP	[[:<:]]a	-a	1 1
+LPb	[[:<:]]a	-a	1 1
+LP	[[:<:]]a	ba	
+LPb	[[:<:]]a	ba	
+LP	a[[:>:]]	a	0 0
+LPb	a[[:>:]]	a	0 0
+LP	a[[:>:]]	a-	0 0
+LPb	a[[:>:]]	a-	0 0
+LP	a[[:>:]]	ab	
+LPb	a[[:>:]]	ab	
+bLP	\\<a	a	0 0
+bLP	\\<a	ba	
+bLP	a\\>	a	0 0
+bLP	a\\>	ab	
+LP	\\ya	a	0 0
+LP	\\ya	ba	
+LP	a\\y	a	0 0
+LP	a\\y	ab	
+LP	a\\Y	ab	0 0
+LP	a\\Y	a-	
+LP	a\\Y	a	
+LP	-\\Y	-a	
+LP	-\\Y	-%	0 0
+LP	\\Y-	a-	
+-	[[:<:]]*		invalid regular expression: quantifier operand invalid
+-	[[:>:]]*		invalid regular expression: quantifier operand invalid
+b	\\<*		invalid regular expression: quantifier operand invalid
+b	\\>*		invalid regular expression: quantifier operand invalid
+-	\\y*		invalid regular expression: quantifier operand invalid
+-	\\Y*		invalid regular expression: quantifier operand invalid
+LP	\\ma	a	0 0
+LP	\\ma	ba	
+LP	a\\M	a	0 0
+LP	a\\M	ab	
+ILP	\\Ma	a	
+ILP	a\\m	a	
+LP	a\\db	a0b	0 2
+LP	a\\db	axb	
+LP	a\\Db	a0b	
+LP	a\\Db	axb	0 2
+LP	a\\sb	a b	0 2
+LP	a\\sb	a\tb	0 2
+LP	a\\sb	a\nb	0 2
+LP	a\\sb	axb	
+LP	a\\Sb	axb	0 2
+LP	a\\Sb	a b	
+LP	a\\wb	axb	0 2
+LP	a\\wb	a-b	
+LP	a\\Wb	axb	
+LP	a\\Wb	a-b	0 2
+LP	\\y\\w+z\\y	adze-guz	5 7
+LPE	a[\\d]b	a1b	0 2
+LPE	a[\\s]b	a b	0 2
+LPE	a[\\w]b	axb	0 2
+LNPSE	[\\w-~]*	ab01_~-`**	invalid regular expression: invalid character range
+LNPSE	[~-\\w]*	ab01_~-`**	invalid regular expression: invalid character range
+LNS	[[:alnum:]-~]*	ab01~-`**	invalid regular expression: invalid character range
+LNS	[~-[:alnum:]]*	ab01~-`**	invalid regular expression: invalid character range
+LPE	[\\D]	0123456789abc*	10 10
+LPE	[^\\D]	abc0123456789*	3 3
+LPE	[1\\D7]	0123456789abc*	1 1
+LPE	[7\\D1]	0123456789abc*	1 1
+LPE	[^0\\D1]	abc0123456789*	5 5
+LPE	[^1\\D0]	abc0123456789*	5 5
+LP	\\W	0123456789abc_*	14 14
+LPE	[\\W]	0123456789abc_*	14 14
+LNPE	[\\s\\S]*	012  3456789abc_*	0 16
+LNPQE	(?:[^\\d\\D]){0}	0123456789abc*	0 -1
+ILPE	[^\\d\\D]	0123456789abc*	
+LP	\\s+	abc  \n  def	3 7
+nLP	\\s+	abc  \n  def	3 7
+LPE	[\\s]+	abc  \n  def	3 7
+nLPE	[\\s]+	abc  \n  def	3 7
+LP	\\S+	abc\ndef	0 2
+nLP	\\S+	abc\ndef	0 2
+LPE	[\\S]+	abc\ndef	0 2
+nLPE	[\\S]+	abc\ndef	0 2
+LP	\\d+	012\n345	0 2
+nLP	\\d+	012\n345	0 2
+LPE	[\\d]+	012\n345	0 2
+nLPE	[\\d]+	012\n345	0 2
+LP	\\D+	abc\ndef345	0 6
+nLP	\\D+	abc\ndef345	0 6
+LPE	[\\D]+	abc\ndef345	0 6
+nLPE	[\\D]+	abc\ndef345	0 6
+LP	\\w+	abc_012\ndef	0 6
+nLP	\\w+	abc_012\ndef	0 6
+LPE	[\\w]+	abc_012\ndef	0 6
+nLPE	[\\w]+	abc_012\ndef	0 6
+LP	\\W+	***\n@@@___	0 6
+nLP	\\W+	***\n@@@___	0 6
+LPE	[\\W]+	***\n@@@___	0 6
+nLPE	[\\W]+	***\n@@@___	0 6
+	a\\		invalid regular expression: invalid escape \\ sequence
+b	a\\		invalid regular expression: invalid escape \\ sequence
+-	a\\<b	a<b	0 2
+e	a\\<b	a<b	0 2
+bAS	a\\wb	awb	0 2
+eAS	a\\wb	awb	0 2
+PL	a\\ab	ab	0 2
+P	a\\bb	a\bb	0 2
+P	a\\Bb	a\\b	0 2
+MP	a\\chb	a\bb	0 2
+MP	a\\cHb	a\bb	0 2
+LMP	a\\e	a	0 1
+P	a\\fb	a\fb	0 2
+P	a\\nb	a\nb	0 2
+P	a\\rb	a\rb	0 2
+P	a\\tb	a\tb	0 2
+P	a\\u0008x	a\bx	0 2
+P	a\\u008x	a\bx	invalid regular expression: invalid escape \\ sequence
+P	a\\u00088x	a\b8x	0 3
+P	a\\U00000008x	a\bx	0 2
+P	a\\U0000008x	a\bx	invalid regular expression: invalid escape \\ sequence
+P	a\\vb	a\vb	0 2
+MP	a\\x08x	a\bx	0 2
+-	a\\xq		invalid regular expression: invalid escape \\ sequence
+MP	a\\x08x	a\bx	0 2
+-	a\\z		invalid regular expression: invalid escape \\ sequence
+MP	a\\010b	a\bb	0 2
+RP	a(b*)c\\1	abbcbb	0 5,1 2
+RP	a(b*)c\\1	ac	0 1,1 0
+RP	a(b*)c\\1	abbcb	
+RP	a(b*)\\1	abbcbb	0 2,1 1
+RP	a(b|bb)\\1	abbcbb	0 2,1 1
+RP	a([bc])\\1	abb	0 2,1 1
+RP	a([bc])\\1	abc	
+RP	a([bc])\\1	abcabb	3 5,4 4
+RP	a([bc])*\\1	abc	
+RP	a([bc])\\1	abB	
+iRP	a([bc])\\1	abB	0 2,1 1
+RP	a([bc])\\1+	abbb	0 3,1 1
+QRP	a([bc])\\1{3,4}	abbbb	0 4,1 1
+QRP	a([bc])\\1{3,4}	abbb	
+RP	a([bc])\\1*	abbb	0 3,1 1
+RP	a([bc])\\1*	ab	0 1,1 1
+RP	a([bc])(\\1*)	ab	0 1,1 1,2 1
+-	a((b)\\1)		invalid regular expression: invalid backreference number
+-	a(b)c\\2		invalid regular expression: invalid backreference number
+bR	a\\(b*\\)c\\1	abbcbb	0 5,1 2
+RP	^([bc])\\1*$	bbb	0 2,0 0
+RP	^([bc])\\1*$	ccc	0 2,0 0
+RP	^([bc])\\1*$	bcb	
+LRP	^(\\w+)( \\1)+$	abc abc abc	0 10,0 2,7 10
+LRP	^(\\w+)( \\1)+$	abc abd abc	
+LRP	^(\\w+)( \\1)+$	abc abc abd	
+RP	^(.+)( \\1)+$	abc abc abc	0 10,0 2,7 10
+RP	^(.+)( \\1)+$	abc abd abc	
+RP	^(.+)( \\1)+$	abc abc abd	
+RP	^(.)\\1|\\1.	abcdef	
+RP	^((.)\\2|..)\\2	abadef	
+LRP	(^\\w+).*\\1	abc abc abc	0 10,0 2
+LRP	(^\\w+\\M).*\\1	abc abcd abd	0 6,0 2
+HLRP	(\\w+(?= )).*\\1	abc abcd abd	0 6,0 2
+MP	a\\010b	a\bb	0 2
+MP	a\\0070b	a0b	0 3
+MP	a\\07b	ab	0 2
+MP	a(b)(b)(b)(b)(b)(b)(b)(b)(b)(b)\\07c	abbbbbbbbbbc	0 12,1 1,2 2,3 3,4 4,5 5,6 6,7 7,8 8,9 9,10 10
+-	a\\7b		invalid regular expression: invalid backreference number
+MP	a\\10b	a\bb	0 2
+MP	a\\101b	aAb	0 2
+RP	a(b)(b)(b)(b)(b)(b)(b)(b)(b)(b)\\10c	abbbbbbbbbbbc	0 12,1 1,2 2,3 3,4 4,5 5,6 6,7 7,8 8,9 9,10 10
+-	a((((((((((b\\10))))))))))c		invalid regular expression: invalid backreference number
+MP	a\\12b	a\nb	0 2
+b	a\\12b		invalid regular expression: invalid backreference number
+eAS	a\\12b	a12b	0 3
+MP	a\\701b	a81b	0 3
+xP	a b c	abc	0 2
+xP	a b #oops\nc\td	abcd	0 3
+x	a\\ b\\\tc	a b\tc	0 4
+xP	a b\\#c	ab#c	0 3
+xP	a b[c d]e	ab e	0 3
+xP	a b[c#d]e	ab#e	0 3
+xP	a b[c#d]e	abde	0 3
+xSPB	ab{ d	ab{d	0 3
+xPQ	ab{ 1 , 2 }c	abc	0 2
+P	a(?#comment)b	ab	0 1
+I	a^b	ab	
+i	ab	Ab	0 1
+ib	ab	Ab	0 1
+i	a[bc]	aC	0 1
+ib	a[bc]	aC	0 1
+i	a[^bc]	aB	
+ib	a[^bc]	aB	
+iM	a[b-d]	aC	0 1
+iMb	a[b-d]	aC	0 1
+iM	a[^b-d]	aC	
+iMb	a[^b-d]	aC	
+iM	a[B-Z]	aC	0 1
+iMb	a[B-Z]	aC	0 1
+iM	a[^B-Z]	aC	
+iMb	a[^B-Z]	aC	
+	***?		invalid regular expression: invalid regexp (reg version 0.8)
+b	***?		invalid regular expression: invalid regexp (reg version 0.8)
+q	***?	***?	0 3
+P	***=a*b	a*b	0 2
+Pb	***=a*b	a*b	0 2
+q	***=a*b	***=a*b	0 6
+bLP	***:\\w+	ab	0 1
+eLP	***:\\w+	ab	0 1
+	***:***=a*b		invalid regular expression: quantifier operand invalid
+b	***:***=a*b		invalid regular expression: quantifier operand invalid
+P	***:(?b)a+b	a+b	0 2
+Pb	***:(?b)a+b	a+b	0 2
+P	(?b)a+b	a+b	0 2
+e	(?b)\\w+		invalid regular expression: quantifier operand invalid
+bAS	(?b)\\w+	(?b)w+	0 5
+iP	(?c)a	a	0 0
+iP	(?c)a	A	
+APS	(?e)\\W+	WW	0 1
+P	(?i)a+	Aa	0 1
+P	(?m)a.b	a\nb	
+P	(?m)^b	a\nb	2 2
+P	(?n)a.b	a\nb	
+P	(?n)^b	a\nb	2 2
+P	(?p)a.b	a\nb	
+P	(?p)^b	a\nb	
+P	(?q)a+b	a+b	0 2
+nP	(?s)a.b	a\nb	0 2
+xP	(?t)a b	a b	0 2
+P	(?w)a.b	a\nb	0 2
+P	(?w)^b	a\nb	2 2
+P	(?x)a b	ab	0 1
+-	(?z)ab		invalid regular expression: invalid embedded option
+P	(?ici)a+	Aa	0 1
+P	(?i)(?q)a+		invalid regular expression: quantifier operand invalid
+P	(?q)(?i)a+	(?i)a+	0 5
+P	(?qe)a+	a	0 0
+xP	(?q)a b	a b	0 2
+P	(?qx)a b	a b	0 2
+P	(?qi)ab	Ab	0 1
+-	a(b)c	abc	0 2,1 1
+P	a(?:b)c	xabc	1 3
+-	a((b))c	xabcy	1 3,2 2,2 2
+P	a(?:(b))c	abcy	0 2,1 1
+P	a((?:b))c	abc	0 2,1 1
+P	a(?:(?:b))c	abc	0 2
+0Q	a(b){0}c	ac	0 1,-1 -1
+-	a(b)c(d)e	abcde	0 4,1 1,3 3
+-	(b)c(d)e	bcde	0 3,0 0,2 2
+-	a(b)(d)e	abde	0 3,1 1,2 2
+-	a(b)c(d)	abcd	0 3,1 1,3 3
+-	(ab)(cd)	xabcdy	1 4,1 2,3 4
+-	a(b)?c	xabcy	1 3,2 2
+0-	a(b)?c	xacy	1 2,-1 -1
+-	a(b)?c(d)?e	xabcdey	1 5,2 2,4 4
+0-	a(b)?c(d)?e	xacdey	1 4,-1 -1,3 3
+0-	a(b)?c(d)?e	xabcey	1 4,2 2,-1 -1
+0-	a(b)?c(d)?e	xacey	1 3,-1 -1,-1 -1
+-	a(b)*c	xabcy	1 3,2 2
+0-	a(b)*c	xabbbcy	1 5,4 4
+0-	a(b)*c	xacy	1 2,-1 -1
+-	a(b*)c	xabbbcy	1 5,2 4
+-	a(b*)c	xacy	1 2,2 1
+-	a(b)+c	xacy	
+-	a(b)+c	xabcy	1 3,2 2
+0-	a(b)+c	xabbbcy	1 5,4 4
+-	a(b+)c	xabbbcy	1 5,2 4
+0Q	a(b){2,3}c	xabbbcy	1 5,4 4
+0Q	a(b){2,3}c	xabbcy	1 4,3 3
+Q	a(b){2,3}c	xabcy	
+LP	\\y(\\w+)\\y	-- abc-	3 5,3 5
+-	a((b|c)d+)+	abacdbd	2 6,5 6,5 5
+N	(.*).*	abc	0 2,0 2
+N	(a*)*	bc	0 -1,0 -1
+M	 TO (([a-z0-9._]+|"([^"]+|"")+")+)	asd TO foo	3 9,7 9,9 9,-1 -1
+RPQ	((.))(\\2){0}	xy	0 0,0 0,0 0,-1 -1
+RP	((.))(\\2)	xyy	1 2,1 1,1 1,2 2
+oRP	((.))(\\2)	xyy	1 2,-1 -1,-1 -1,-1 -1
+PQR	(.){0}(\\1)	xxx	
+PQR	((.)){0}(\\2)	xxx	
+NPQR	((.)){0}(\\2){0}	xyz	0 -1,-1 -1,-1 -1,-1 -1
+HP	a(?=b)b*	ab	0 1
+HP	a(?=b)b*	a	
+HP	a(?=b)b*(?=c)c*	abc	0 2
+HP	a(?=b)b*(?=c)c*	ab	
+HP	a(?!b)b*	ab	
+HP	a(?!b)b*	a	0 0
+HP	(?=b)b	b	0 0
+HP	(?=b)b	a	
+HP	...(?!.)	abcde	2 4
+HP	...(?=.)	abc	
+HPN	(?<=a)b*	ab	1 1
+HPN	(?<=a)b*	b	
+HP	(?<=a)b*(?<=b)c*	abc	1 2
+HP	(?<=a)b*(?<=b)c*	ac	
+IHP	a(?<!a)b*	ab	
+HP	a(?<!b)b*	a	0 0
+HP	(?<=b)b	bb	1 1
+HP	(?<=b)b	b	
+HP	(?<=.)..	abcde	1 2
+HP	(?<=..)a*	aaabb	2 2
+HP	(?<=..)b*	aaabb	2 1
+HP	(?<=..)b+	aaabb	3 4
+PT	ab+?	abb	0 1
+PT	ab+?c	abbc	0 3
+PT	ab*?	abb	0 0
+PT	ab*?c	abbc	0 3
+PT	ab??	ab	0 0
+PT	ab??c	abc	0 2
+PQT	ab{2,4}?	abbbb	0 2
+PQT	ab{2,4}?c	abbbbc	0 5
+-	3z*	123zzzz456	2 6
+PT	3z*?	123zzzz456	2 2
+-	z*4	123zzzz456	3 7
+PT	z*?4	123zzzz456	3 7
+PT	^([^/]+?)(?:/([^/]+?))(?:/([^/]+?))?$	foo/bar/baz	0 10,0 2,4 6,8 10
+PRT	^(.+?)(?:/(.+?))(?:/(.+?)\\3)?$	foo/bar/baz/quux	0 15,0 2,4 15,-1 -1
+PNT	^(.*?)(a*)$	xyza	0 3,0 2,3 3
+PNT	^(.*?)(a*)$	xyzaa	0 4,0 2,3 4
+PNT	^(.*?)(a*)$	xyz	0 2,0 2,3 2
+-	(week|wee)(night|knights)	weeknights	0 9,0 2,3 9
+RP	a(bc*).*\\1	abccbccb	0 7,1 1
+-	a(b.[bc]*)+	abcbd	0 4,3 4
+P	a(?:b|b)c	abc	0 2
+	[ab][ab][ab]	aba	0 2
+b	[ab][ab][ab]	aba	0 2
+	[ab][ab][ab][ab][ab][ab][ab]	abababa	0 6
+b	[ab][ab][ab][ab][ab][ab][ab]	abababa	0 6
+	abcdefghijkl	abcdefghijkl	0 11
+b	abcdefghijkl	abcdefghijkl	0 11
+P	a(?:b|c|d|e|f|g|h|i|j|k|l|m)n	agn	0 2
+-	a(((((((((((((b)))))))))))))c	abc	0 2,1 1,1 1,1 1,1 1,1 1,1 1,1 1,1 1,1 1,1 1,1 1,1 1,1 1
+Q	ab{1,100}c	abbc	0 3
+Q	ab{1,100}c	abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbc	0 34
+Q	ab{1,100}c	abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbc	0 67
+LP	\\w+abcdefgh	xyzabcdefgh	0 10
+%LP	\\w+abcdefgh	xyzabcdefgh	0 10
+%LP	\\w+abcdefghijklmnopqrst	xyzabcdefghijklmnopqrst	0 22
+0%LP	\\w+(abcdefgh)?	xyz	0 2,-1 -1
+0%LP	\\w+(abcdefgh)?	xyzabcdefg	0 9,-1 -1
+0%LP	\\w+(abcdefghijklmnopqrst)?	xyzabcdefghijklmnopqrs	0 21,-1 -1
+	***		invalid regular expression: quantifier operand invalid
+b	***		invalid regular expression: quantifier operand invalid
+N	a?b*	abb	0 2
+N	a?b*	bb	0 1
+	a*b	aab	0 2
+b	a*b	aab	0 2
+	^a*b	aaaab	0 4
+b	^a*b	aaaab	0 4
+M	[0-6][1-2][0-3][0-6][1-6][0-6]	010010	0 5
+Mb	[0-6][1-2][0-3][0-6][1-6][0-6]	010010	0 5
+HLP	(?n)^(?![t#])\\S+	tk\n\n#\n#\nit0	8 10
+L	([[:xdigit:]])([[:space:]]*)	2:::DebugWin32	0 0,0 0,1 0
+-	[ ]*(^|[^%])%V	*%V2	0 2,0 0
+-	([^_.]*)([^.]*)\\.(..)(.).*	bbcos_001_c01.q1la	0 17,0 4,5 12,14 15,16 16
+LP	\\A\\s*[^<]*\\s*<([^>]+)>	a<a>	0 3,2 2
+LP	\\A\\s*([^b]*)b	ab	0 1,0 0
+LP	\\A\\s*[^b]*(b)	ab	0 1,1 1
+LP	\\A(\\s*)[^b]*(b)	ab	0 1,0 -1,1 1
+LP	\\A\\s*[^b]*b	ab	0 1
+LP	\\A\\s*[^b]*b	ab	0 1
+0LP	\\A\\s*[^b]*b	ab	0 1
+P	(^|\\n)+\\.*b	\n.b	0 2,0 0
+EP	(^|[\\n\\r]+)\\.*\\?<.*?(\\n|\\r)+	TQ\r\n.?<5000267>Test already stopped\r\n	2 36,2 3,36 36
+MP	\\3161573148	\\3161573148	
+N	($|^)*	x	0 -1,0 -1
+xLMPQ	\n\t^TETRA_MODE_CMD\t\t\t\t# Message Type\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t(ETS_1_1|ETS_1_2|ETS_2_2)\t\t# SystemCode\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t(CONTINUOUS|CARRIER|MCCH|TRAFFIC)\t# SharingMode\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t([[:digit:]]{1,2})\t\t\t# ColourCode\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t(1|2|3|4|6|9|12|18)\t\t\t# TSReservedFrames\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t(PASS|TRUE|FAIL|FALSE)\t\t\t# UPlaneDTX\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t(PASS|TRUE|FAIL|FALSE)\t\t\t# Frame18Extension\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t([[:digit:]]{1,4})\t\t\t# MCC\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t([[:digit:]]{1,5})\t\t\t# MNC\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t(BOTH|BCAST|ENQRY|NONE)\t\t\t# NbrCellBcast\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t(UNKNOWN|LOW|MEDIUM|HIGH)\t\t# CellServiceLevel\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t(PASS|TRUE|FAIL|FALSE)\t\t\t# LateEntryInfo\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t(300|400)\t\t\t\t# FrequencyBand\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t(NORMAL|REVERSE)\t\t\t# ReverseOperation\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t(NONE|\\+6\\.25|\\-6\\.25|\\+12\\.5)\t\t# Offset\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t(10)\t\t\t\t\t# DuplexSpacing\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t([[:digit:]]{1,4})\t\t\t# MainCarrierNr\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t(0|1|2|3)\t\t\t\t# NrCSCCH\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t(15|20|25|30|35|40|45)\t\t\t# MSTxPwrMax\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t(\\-125|\\-120|\\-115|\\-110|\\-105|\\-100|\\-95|\\-90|\\-85|\\-80|\\-75|\\-70|\\-65|\\-60|\\-55|\\-50)\n\t\t\t\t\t\t# RxLevAccessMin\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t(\\-53|\\-51|\\-49|\\-47|\\-45|\\-43|\\-41|\\-39|\\-37|\\-35|\\-33|\\-31|\\-29|\\-27|\\-25|\\-23)\n\t\t\t\t\t\t# AccessParameter\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t(DISABLE|[[:digit:]]{3,4})\t\t# RadioDLTimeout\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t(\\-[[:digit:]]{2,3})\t\t\t# RSSIThreshold\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t([[:digit:]]{1,5})\t\t\t# CCKIdSCKVerNr\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t([[:digit:]]{1,5})\t\t\t# LocationArea\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t([(1|0)]{16})\t\t\t\t# SubscriberClass\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t([(1|0)]{12})\t\t\t\t# BSServiceDetails\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t(RANDOMIZE|IMMEDIATE|[[:digit:]]{1,2})\t# IMM\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t([[:digit:]]{1,2})\t\t\t# WT\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t([[:digit:]]{1,2})\t\t\t# Nu\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t([0-1])\t\t\t\t\t# FrameLngFctr\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t([[:digit:]]{1,2})\t\t\t# TSPtr\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t([0-7])\t\t\t\t\t# MinPriority\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t(PASS|TRUE|FAIL|FALSE)\t\t\t# ExtdSrvcsEnabled\n\t([[:blank:]]+)\t\t\t\t# Pad\n\t(.*)\t\t\t\t\t# ConditionalFields\n    		
+BMS	^MRK:client1: =1339 14HKelly Talisman 10011000 ([0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]*) [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* 8 0 8 0 0 0 77 77 1 1 2 0 11 { 1 3 8 [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* 00000000 1 13HC6 My Creator 2 3 8 [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* 00000000 1 31HC7 Slightly offensive name, huh 3 8 8 [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* 00000000 1 23HE-mail:kelly@hotbox.com 4 9 8 [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* 00000000 1 17Hcompface must die 5 10 8 [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* 00000000 0 3HAir 6 12 8 [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* 00000000 1 14HPGP public key 7 13 8 [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* 00000000 1 16Hkelly@hotbox.com 8 30 8 [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* 00000000 0 12H2 text/plain 9 30 8 [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* 00000000 0 13H2 x-kom/basic 10 33 8 [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* 00000000 1 1H0 11 14 8 [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* [0-9]* 00000000 1 1H3 }\r?		
+N	(^)+^	x	0 -1,0 -1
+N	($^)+	x	
+N	(^$)*	x	0 -1,-1 -1
+HP	(^(?!aa))+	aa bb cc	
+HP	(^(?!aa)(?!bb)(?!cc))+	aa x	
+HP	(^(?!aa)(?!bb)(?!cc))+	bb x	
+HP	(^(?!aa)(?!bb)(?!cc))+	cc x	
+HP	(^(?!aa)(?!bb)(?!cc))+	dd x	0 -1,0 -1
+ILP	abcd(\\m)+xyz	x	
+ILP	abcd(\\m)+xyz	a	
+S	^abcd*(((((^(a c(e?d)a+|)+|)+|)+|)+|a)+|)	x	
+IS	a^(^)bcd*xy(((((($a+|)+|)+|)+$|)+|)+|)^$	x	
+LP	xyz(\\Y\\Y)+	x	
+LNP	x|(?:\\M)+	x	0 0
+N	x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*x*y*z*	x	0 0
+LNP	(\\Y)+	foo	1 0,1 0
+HLP	a\\Y(?=45)	a45	0 0
+HP	a(?=.)c	ac	0 1
+HP	a(?=.).*(?=3)3*	azz33	0 4
+HLP	a(?=\\w)\\w*(?=.).*	az3%	0 3
+LP	ABCDEFGHIJKLMNOPQRSTUVWXYZ(?:\\w|a|b|c|d|e|f|0|1|2|3|4|5|6|Q)	ABCDEFGHIJKLMNOPQRSTUVWXYZ3	0 26
+LP	ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789(\\Y\\Y)+	ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789Z	0 35,36 35
+	((x|xabcdefghijklmnopqrstuvwxyz0123456789)x*|[^y]z)$	az	0 1,0 1,-1 -1
+EMP*	a[\\u00fe-\\u0507][\\u00ff-\\u0300]b	aĂ˿b	0 3
+P	a\\U00001234x	aሴx	0 2
+P	a\\U00001234x	aሴx	0 2
+P	a\\U0001234x	aሴx	invalid regular expression: invalid escape \\ sequence
+P	a\\U0001234x	aሴx	invalid regular expression: invalid escape \\ sequence
+P	a\\U000012345x	aሴ5x	0 3
+P	a\\U000012345x	aሴ5x	0 3
+P	a\\U1000000x	a�0x	invalid regular expression: invalid escape \\ sequence
+P	a\\U1000000x	a�0x	invalid regular expression: invalid escape \\ sequence
+xEMP	a\n  [\\u1000-\\u1100]*\n  [\\u3000-\\u3100]*\n  [\\u1234-\\u25ff]+\n  [\\u2000-\\u35ff]*\n  [\\u2600-\\u2f00]*\n  \\u1236\\u1236x	aሴሶሶx	0 4
+ELMP	[[:alnum:]]*[[:upper:]]*[\\u1000-\\u2000]*\\u1237	ᔀሷ	0 1
+ELMP	[[:alnum:]]*[[:upper:]]*[\\u1000-\\u2000]*\\u1237	Aሹ	
+iELMP	[[:alnum:]]*[[:upper:]]*[\\u1000-\\u2000]*\\u1237	ᔀሷ	0 1
+L	[[:alnum:]]+	x*ᔀሷ	0 0
+L	[[:alpha:]]+	x*ᔀሷ	0 0
+L	[[:ascii:]]+	xᔀሷ	0 0
+L	[[:blank:]]+	x \tᔀሷ	1 2
+L	[[:cntrl:]]+	xᔀሷ	
+L	[[:digit:]]+	x9ᔀሷ	1 1
+L	[[:lower:]]+	xᔀሷ	0 0
+L	[[:punct:]]+	x.ᔀሷ	1 1
+L	[[:space:]]+	x \tᔀሷ	1 2
+L	[[:upper:]]+	xXᔀሷ	1 1
+L	[[:xdigit:]]+	xa9ᔀሷ	1 2
+L	[[:word:]]+	x_*ᔀሷ	0 1
