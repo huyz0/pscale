@@ -6,7 +6,8 @@ mod common;
 
 use common::{Model, Op, first_diff, same};
 use pscale_logstore::{LogStore, OpenError, Options};
-use pscale_sim::{Entropy, SimDisk};
+use pscale_raft::{Entry, EntryKind};
+use pscale_sim::{Entropy, LogDisk, SimDisk};
 
 const SEEDS: u64 = 300;
 
@@ -309,7 +310,7 @@ fn a_flush_whose_end_does_not_count_its_records_is_damage() {
     }
     let file = *store.files().last().unwrap();
     let mut disk = store.into_disk();
-    // Zero the first flush's End frame length: its padding skip runs into the next flush.
+    // Zero the first flush's End frame length: the flush has no end, and another follows it.
     let img = disk.contents(file).unwrap().to_vec();
     let end_at = {
         // The entry frame: 8 header + 9 + 8*3 + 1 + 4 + 10 = 56 bytes; End follows it.
@@ -402,4 +403,90 @@ fn damage_before_a_reopen_is_still_corruption_once_later_flushes_follow() {
         LogStore::open(disk, Options::default()),
         Err(OpenError::Corrupt { .. })
     ));
+}
+
+/// A flush is padded to a whole block, by 0 to 4,095 bytes. However few, the next flush is read
+/// from its block on: 1 to 3 bytes once were read as part of its first record's length, which
+/// made a synced log corrupt, or cut its last flush.
+#[test]
+fn a_flush_padded_by_any_number_of_bytes_is_followed_by_the_next() {
+    for len in 0..4096 {
+        let (mut store, _) = LogStore::open(SimDisk::new(), Options::default()).unwrap();
+        let entry = |index, len| Entry {
+            term: 1,
+            index,
+            kind: EntryKind::Normal,
+            data: vec![index as u8; len].into(),
+        };
+        let log = [entry(1, len), entry(2, 5_000), entry(3, 9)];
+        for (i, e) in log.iter().enumerate() {
+            store.append(1, None, std::slice::from_ref(e), None, None);
+            store.flush().unwrap();
+            let (_, found) = LogStore::open(store.disk().clone(), Options::default())
+                .unwrap_or_else(|e| panic!("{len} bytes, flush {i}: {e}"));
+            assert!(found[&1].entries == log[..=i], "{len} bytes, flush {i}");
+        }
+        // The same with the second flush torn, cut and written again.
+        let (mut store, _) = LogStore::open(SimDisk::new(), Options::default()).unwrap();
+        store.append(1, None, &log[..1], None, None);
+        store.flush().unwrap();
+        store.append(1, None, &log[1..2], None, None);
+        assert!(store.begin_flush().unwrap());
+        let mut disk = store.into_disk();
+        disk.crash(&mut Entropy::new(len as u64));
+        let (mut store, found) = LogStore::open(disk, Options::default()).unwrap();
+        let kept = found[&1].entries.len();
+        assert!(found[&1].entries == log[..kept] && kept > 0, "{len} bytes");
+        store.append(1, None, &log[kept..], None, None);
+        store.flush().unwrap();
+        let (_, found) = LogStore::open(store.into_disk(), Options::default()).unwrap();
+        assert!(found[&1].entries == log, "{len} bytes, after a cut");
+    }
+}
+
+/// The flush that fills a file is torn after the next file was made, or a reopen dies before its
+/// resume is synced: an empty file lies between the cut tail and where writing goes on.
+#[test]
+fn a_tail_cut_before_an_empty_file_is_never_called_corrupt() {
+    let options = || Options {
+        file_bytes: 8 << 10,
+    };
+    let entry = |index, len| Entry {
+        term: 1,
+        index,
+        kind: EntryKind::Normal,
+        data: vec![index as u8; len].into(),
+    };
+    let mut cut = 0;
+    for seed in 0..200 {
+        let mut rng = Entropy::new(seed);
+        let (mut store, _) = LogStore::open(SimDisk::new(), options()).unwrap();
+        store.append(1, None, &[entry(1, 100)], None, None);
+        store.flush().unwrap();
+        store.append(1, None, &[entry(2, 20_000)], None, None);
+        assert!(store.begin_flush().unwrap());
+        let mut disk = store.into_disk();
+        disk.crash(&mut rng);
+        // Reopens that die at once: whole, or before anything of the resume is synced.
+        for _ in 0..rng.below(3) {
+            let last = disk.list().unwrap().pop().unwrap();
+            disk = LogStore::open(disk, options()).unwrap().0.into_disk();
+            if rng.chance(0.5) {
+                disk.remove(last + 1).unwrap();
+                disk.create(last + 1).unwrap();
+            }
+        }
+        let (mut store, found) = LogStore::open(disk, options()).unwrap();
+        let mut log = found[&1].entries.clone();
+        cut += usize::from(log.len() == 1);
+        for i in log.len() as u64 + 1..6 {
+            log.push(entry(i, 3_000));
+            store.append(1, None, &log[i as usize - 1..], None, None);
+            store.flush().unwrap();
+            let (_, found) = LogStore::open(store.disk().clone(), options())
+                .unwrap_or_else(|e| panic!("seed {seed}: {e}"));
+            assert!(found[&1].entries == log, "seed {seed}: entry {i} lost");
+        }
+    }
+    assert!(cut > 50, "the tail is torn in many runs: {cut}");
 }
