@@ -49,12 +49,6 @@ impl Default for Init<'_> {
     }
 }
 
-impl<'a> From<&'a [Datum]> for Init<'a> {
-    fn from(v: &'a [Datum]) -> Self {
-        Init::Values(v)
-    }
-}
-
 impl fmt::Debug for Init<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

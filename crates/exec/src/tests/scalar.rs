@@ -239,3 +239,38 @@ fn numerics_that_share_no_scale_compare_exactly() {
     assert_eq!(numeric::cmp(n(-whole, 0), n(1, 38)), Less);
     assert_eq!(numeric::cmp(n(1, 38), n(-whole, 0)), Greater);
 }
+
+/// `_` takes one character, however many bytes it is: `é` is two, `€`
+/// three, `😀` four.
+#[test]
+fn an_underscore_takes_one_multibyte_character() {
+    for c in ["é", "€", "😀"] {
+        assert_eq!(like(c.as_bytes(), b"_", false), Ok(true), "{c}");
+        assert_eq!(
+            like(format!("a{c}b").as_bytes(), b"a_b", false),
+            Ok(true),
+            "{c}"
+        );
+        assert_eq!(like(c.as_bytes(), b"__", false), Ok(false), "{c}");
+    }
+}
+
+/// A `CASE` operand or `WHEN` value that is null never matches:
+/// `CASE NULL::int WHEN NULL THEN 1 ELSE 2 END` and `CASE 1 WHEN NULL ...`
+/// are 2 on Postgres 17.
+#[test]
+fn a_null_case_operand_or_when_never_matches() {
+    use crate::scalar::eval::{Env, eval_row};
+    let null = || Expr::null(SqlType::INT4);
+    let one = || Expr::lit(Datum::Int4(1));
+    for (operand, when) in [(null(), null()), (one(), null()), (null(), one())] {
+        let e = Expr::Case {
+            operand: Some(Box::new(operand)),
+            whens: vec![(when, one())],
+            otherwise: Some(Box::new(Expr::lit(Datum::Int4(2)))),
+        };
+        assert_eq!(eval_row(&e, &[], &Env::default()), Ok(Datum::Int4(2)));
+    }
+    let shown = format!("{:?}", crate::scalar::init::Init::Values(&[Datum::Int4(7)]));
+    assert_eq!(shown, "Values([Int4(7)])");
+}
