@@ -4,10 +4,10 @@
 
 use pscale_clock::Timestamp;
 
-use crate::Branch;
+use crate::{Branch, TxnError};
 
 /// One message about one part of a transaction.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Message {
     /// The part it is for.
     pub to: Branch,
@@ -20,7 +20,7 @@ pub struct Message {
 }
 
 /// What a [`Message`] says. The deciding part is one side of every message.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Say {
     /// Prepare, and say how it went.
     Prepare,
@@ -28,8 +28,8 @@ pub enum Say {
     Status,
     /// Durably prepared, at this timestamp.
     Yes(Timestamp),
-    /// Not prepared, now or ever.
-    No,
+    /// Not prepared, now or ever, and what the client is to hear: `40001` of a part that is gone.
+    No(TxnError),
     /// The transaction committed at this timestamp, durably.
     Commit(Timestamp),
     /// It never will.

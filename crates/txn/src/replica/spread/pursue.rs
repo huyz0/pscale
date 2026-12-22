@@ -78,8 +78,9 @@ impl Replica {
         match d.outcome {
             // An abort needs no record: whoever asks later is told so for want of one.
             Some(None) => {
-                self.failed
-                    .extend(d.client.then_some((d.id, TxnError::SerializationFailure)));
+                // A group that did not answer in time gives no reason.
+                let why = d.refused.unwrap_or(TxnError::SerializationFailure);
+                self.failed.extend(d.client.then_some((d.id, why)));
                 let others: Vec<Branch> = d.others.into_keys().collect();
                 self.abandon(b, d.db, &others);
             }
@@ -105,7 +106,7 @@ impl Replica {
                 others: p.others.iter().map(|o| (*o, None)).collect(),
                 client: false,
                 ours: false,
-                refused: false,
+                refused: None,
                 outcome: None,
                 since: now,
                 asked: SimTime::ZERO,
@@ -136,7 +137,7 @@ impl Replica {
                 let late = d.ours && now.since(d.since) > timeout;
                 d.outcome = match all {
                     Some(ts) => Some(Some(ts)),
-                    None if d.refused || late => Some(None),
+                    None if d.refused.is_some() || late => Some(None),
                     None => None,
                 };
             }

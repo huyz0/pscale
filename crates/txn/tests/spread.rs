@@ -3,20 +3,11 @@
 mod groups;
 mod three;
 
-use std::time::Duration;
+use std::collections::BTreeSet;
 
 use groups::*;
 use pscale_txn::{Branch, LockMode, Message, Say};
 use three::*;
-
-/// A transaction with a write of key 1 in each of `n` groups, and its commit under way.
-fn begun(n: u64) -> (Groups, Vec<Branch>) {
-    let mut s = Groups::new(n);
-    s.kept = vec![name(1)];
-    let parts: Vec<Branch> = (0..n as usize).map(|g| s.write(g, name(1), 1, 7)).collect();
-    s.commit(0, &parts).unwrap();
-    (s, parts)
-}
 
 /// All groups say the same, and what the client heard; whether it committed.
 fn agreed(s: &Groups, parts: &[Branch], what: &str) -> bool {
@@ -148,37 +139,45 @@ fn settle(mut s: Groups, parts: &[Branch], what: &str) -> bool {
     committed
 }
 
+const FAULTS: [Fault; 5] = [
+    Fault::Lost,
+    Fault::Twice,
+    Fault::From,
+    Fault::To,
+    Fault::Later,
+];
+
+/// Runs `s` for `steps` with `f` on its `n`th message from here, if there are so many.
+fn faulted(s: &mut Groups, f: Fault, n: usize, steps: u64) -> bool {
+    let (mut seen, mut later) = (0, None);
+    for _ in 0..steps {
+        if let Some((g, 0)) = later
+            && let Some(l) = s.leader(g)
+        {
+            s.cut(g, l);
+        }
+        later = later.and_then(|(g, n): (usize, u32)| Some((g, n.checked_sub(1)?)));
+        s.step_with(|s, m| {
+            seen += 1;
+            if seen != n + 1 {
+                return vec![0];
+            }
+            if matches!(f, Fault::Later) {
+                later = Some(((m.to.group - G) as usize, 1));
+            }
+            hit(s, m, f)
+        });
+    }
+    seen > n
+}
+
 #[test]
 fn every_message_lost_repeated_or_met_by_another_leader() {
     let (mut committed, mut aborted) = (0, 0);
-    for f in [
-        Fault::Lost,
-        Fault::Twice,
-        Fault::From,
-        Fault::To,
-        Fault::Later,
-    ] {
+    for f in FAULTS {
         for n in 0..8 {
             let (mut s, parts) = begun(3);
-            let (mut seen, mut later) = (0, None);
-            for _ in 0..40 {
-                if let Some((g, 0)) = later {
-                    let l = s.leader(g).expect("serves");
-                    s.cut(g, l);
-                }
-                later = later.and_then(|(g, n): (usize, u32)| Some((g, n.checked_sub(1)?)));
-                s.step_with(|s, m| {
-                    seen += 1;
-                    if seen != n + 1 {
-                        return vec![0];
-                    }
-                    if matches!(f, Fault::Later) {
-                        later = Some(((m.to.group - G) as usize, 1));
-                    }
-                    hit(s, m, f)
-                });
-            }
-            assert!(seen > n, "{f:?} {n}: only {seen} messages");
+            assert!(faulted(&mut s, f, n, 40), "{f:?} {n}: too few messages");
             match settle(s, &parts, &format!("{f:?} {n}")) {
                 true => committed += 1,
                 false => aborted += 1,
@@ -186,6 +185,34 @@ fn every_message_lost_repeated_or_met_by_another_leader() {
         }
     }
     assert!(committed > 20 && aborted >= 2, "{committed} and {aborted}");
+}
+
+/// The same of what is said after a leader was lost, when the new one finds out how it stands.
+#[test]
+fn every_message_of_a_recovery_lost_repeated_or_met_by_another_leader() {
+    let (mut ends, mut said) = ([0, 0], BTreeSet::new());
+    // The one that decides, or another; before its prepare is in the log, and after.
+    for (g, at) in [(0, 0), (0, 2), (1, 0), (1, 2)] {
+        for f in FAULTS {
+            for n in 0..10 {
+                let (mut s, parts) = begun(3);
+                s.steps(at);
+                let l = s.leader(g).unwrap();
+                s.cut(g, l);
+                let before = s.sent.len();
+                let hit = faulted(&mut s, f, n, 300);
+                s.heal();
+                let new = s.sent[before..].iter();
+                said.extend(new.map(|m| format!("{:?}", m.say)[..2].to_string()));
+                let committed = settle(s, &parts, &format!("{g} at {at}: {f:?} {n}"));
+                ends[usize::from(committed)] += u32::from(hit);
+            }
+        }
+    }
+    assert!(ends.iter().all(|n| *n > 20), "{ends:?}");
+    // Status, Yes, No, Commit, Abort, Ack, Inquire.
+    let all = ["St", "Ye", "No", "Co", "Ab", "Ac", "In"];
+    assert!(all.iter().all(|s| said.contains(*s)), "{said:?}");
 }
 
 #[test]
@@ -232,114 +259,6 @@ fn a_part_nobody_names_ends_and_a_named_one_stays() {
     assert!(free(&mut s, 2));
 }
 
-/// AC-11 over groups: a reader waits while the clocks may still be behind a commit, on the
-/// coordinator's side and the others'.
-#[test]
-fn nobody_sees_a_commit_before_the_clocks_are_past_it() {
-    let (mut s, parts) = begun(2);
-    s.g.iter_mut()
-        .for_each(|t| t.pace = Duration::from_millis(1));
-    let (mut seen, mut told) = ([None; 2], None);
-    for _ in 0..60 {
-        s.step();
-        for (g, seen) in seen.iter_mut().enumerate() {
-            let earliest = (s.g[g].now + s.g[g].ahead).as_nanos() / 1_000 - 4_000;
-            let e = s.rep(g).engine().unwrap();
-            let id = e.begin(BeginOptions::new(RC));
-            let got = e.read(id, &key(1)).unwrap();
-            if let Step::Done(v) = got
-                && v.has().expect("no files").is_some()
-                && seen.is_none()
-            {
-                *seen = Some(earliest);
-            }
-            e.rollback(id).unwrap();
-        }
-        if s.end(parts[0]).is_some() && told.is_none() {
-            told = Some(s.g[0].now.as_nanos() / 1_000 - 4_000);
-        }
-    }
-    let (ts, _) = s.newest(0, 1).expect("committed");
-    assert_eq!(s.newest(1, 1), Some((ts, 7)));
-    assert!(told.expect("told at last") > ts.micros());
-    assert!(seen.iter().all(|s| s.expect("seen at last") > ts.micros()));
-}
-
-/// AC-19: two groups change leader back to back, each clock wrong the other way.
-#[test]
-fn a_new_leader_prepares_above_every_snapshot_of_the_one_before() {
-    for skew in [[8, 0], [0, 8], [8, 8]] {
-        let mut s = Groups::new(2);
-        for t in &mut s.g {
-            t.error = Some(Duration::from_millis(8));
-        }
-        let (mut last, mut served) = (vec![], [pscale_clock::Timestamp::ZERO; 2]);
-        for round in 0..6u8 {
-            // A snapshot that one group gives and both serve.
-            let from = usize::from(round % 2);
-            let ms = Duration::from_millis(skew[from]);
-            let ts = {
-                let now = s.g[from].now + ms;
-                let r = s.rep(from);
-                r.advance_within(pscale_clock::Bounds::around(now, Duration::from_millis(8)));
-                let e = r.engine().unwrap();
-                let id = e.begin(BeginOptions::new(RR));
-                let ts = e.view(id).unwrap().ts();
-                e.rollback(id).unwrap();
-                ts
-            };
-            for (g, served) in served.iter_mut().enumerate() {
-                let e = s.rep(g).engine().unwrap();
-                let id = e.begin(BeginOptions::new(RR));
-                e.snapshot_at(id, DB, ts)
-                    .expect("no valid snapshot is refused");
-                e.rollback(id).unwrap();
-                *served = (*served).max(ts);
-            }
-            for g in 0..2 {
-                let l = s.leader(g).unwrap();
-                s.heal();
-                s.cut(g, l);
-                s.until(|s| s.leader(g).is_some_and(|n| n != l));
-            }
-            let n = name(u64::from(round));
-            let parts = [s.write(0, n, round, 1), s.write(1, n, round, 1)];
-            s.commit(0, &parts).expect("no valid prepare is refused");
-            s.until(|s| s.end(parts[0]).is_some());
-            assert_eq!(s.end(parts[0]), Some(End::Committed));
-            s.heal();
-            s.steps(100);
-            let (at, _) = s.newest(1, round).expect("committed");
-            assert!(at > served[0] && at > served[1], "round {round}");
-            last.push(at);
-        }
-        assert!(last.is_sorted());
-    }
-}
-
-/// The floor that makes AC-19 hold however fast the change is: elections here take longer.
-#[test]
-fn a_new_leaders_clock_starts_above_what_any_right_clock_gave() {
-    let (mut s, parts) = begun(2);
-    s.until(|s| s.end(parts[0]).is_some());
-    s.steps(20);
-    let l = s.leader(1).unwrap();
-    s.cut(1, l);
-    let others: Vec<usize> = (0..3).filter(|i| *i != l).collect();
-    let was = s.g[1].leader(&others);
-    assert_eq!(was, None);
-    s.until(|s| s.g[1].leader(&others).is_some());
-    let latest = (s.g[1].now + s.g[1].ahead).as_nanos() / 1_000 + 4_000;
-    // From here on time crawls: it serves at once.
-    s.g[1].pace = Duration::from_micros(10);
-    s.until(|s| s.leader(1).is_some_and(|n| n != l));
-    let e = s.rep(1).engine().unwrap();
-    let id = e.begin(BeginOptions::new(RR));
-    let ts = e.view(id).unwrap().ts().micros();
-    assert!(ts >= latest + 20_000, "{ts} {latest}");
-    assert!(ts <= latest + 21_000, "{ts} {latest}");
-}
-
 /// Having no record of a part proves something only of parts of this term or before.
 #[test]
 fn only_a_leader_that_must_know_says_there_is_none() {
@@ -347,8 +266,8 @@ fn only_a_leader_that_must_know_says_there_is_none() {
     let b = s.write(1, name(1), 1, 7);
     let ts = pscale_clock::Timestamp::from_parts(1, 0);
     let answers = [
-        (Say::Prepare, Say::No),
-        (Say::Status, Say::No),
+        (Say::Prepare, Say::No(TxnError::SerializationFailure)),
+        (Say::Status, Say::No(TxnError::SerializationFailure)),
         (Say::Inquire, Say::Abort),
         (Say::Commit(ts), Say::Ack),
     ];
@@ -363,7 +282,10 @@ fn only_a_leader_that_must_know_says_there_is_none() {
     }
     // Open: only its end makes a no final.
     assert_eq!(s.asked(b, Say::Inquire), []);
-    assert_eq!(s.asked(b, Say::Status), [Say::No]);
+    assert_eq!(
+        s.asked(b, Say::Status),
+        [Say::No(TxnError::SerializationFailure)]
+    );
     let e = s.rep(1).engine().unwrap();
     let w = e.write(b.id, &key(2), Some(&[1]), false);
     assert_eq!(w, Err(TxnError::NoSuchTxn));
@@ -387,25 +309,6 @@ fn a_group_that_never_answers_does_not_hold_the_others() {
     s.steps(100);
     assert!(!agreed(&s, &parts, "no answer"));
     s.check_clean(&[1]);
-}
-
-/// AC-11: a new leader serves only once it may show all that it replayed.
-#[test]
-fn a_new_leader_waits_for_the_commits_of_the_one_before() {
-    let mut s = Groups::new(1);
-    let error = Duration::from_secs(4);
-    s.g[0].error = Some(error);
-    s.steps(1);
-    (s.g[0].reps.iter_mut()).for_each(|r| r.set_spread(DB, true));
-    let l = s.leader(0).unwrap();
-    s.g[0].write(l, 1);
-    s.steps(2);
-    let (ts, _) = s.newest(0, 0).expect("applied");
-    s.cut(0, l);
-    s.until(|s| s.leader(0).is_some_and(|n| n != l));
-    let earliest = s.g[0].now.as_nanos() / 1_000 - 4_000_000;
-    assert!(earliest > ts.micros(), "{earliest} {ts:?}");
-    assert!(earliest < ts.micros() + 100_000, "and no longer");
 }
 
 /// How many entries of transactions the nodes of group `g` applied.

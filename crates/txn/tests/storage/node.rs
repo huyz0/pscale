@@ -130,17 +130,20 @@ impl State {
         self.rep.purge(node, &mut self.wire);
         drop(self.rep.take_gone());
         let acked: Vec<TxnId> = self.rep.take_acked().collect();
-        let ended = acked.into_iter().map(|id| (id, Outcome::Committed));
-        self.outcomes.extend(ended);
+        let mut ended: Vec<_> = acked
+            .into_iter()
+            .map(|id| (id, Outcome::Committed))
+            .collect();
         let prepared = self.rep.take_prepared().into_iter();
-        self.outcomes
-            .extend(prepared.map(|(id, _)| (id, Outcome::Committed)));
+        ended.extend(prepared.map(|(id, _)| (id, Outcome::Committed)));
         let failed = self.rep.take_failed().into_iter();
-        self.outcomes
-            .extend(failed.map(|(id, _)| (id, Outcome::Failed)));
+        ended.extend(failed.map(|(id, _)| (id, Outcome::Failed)));
         let unknown = self.rep.take_unknown().into_iter();
-        self.outcomes
-            .extend(unknown.map(|id| (id, Outcome::Unknown)));
+        ended.extend(unknown.map(|id| (id, Outcome::Unknown)));
+        for (id, how) in ended {
+            let before = self.outcomes.insert(id, how);
+            assert_eq!(before, None, "{id:?} is told twice, now {how:?}");
+        }
     }
 
     pub fn advance(&mut self, now: SimTime) {

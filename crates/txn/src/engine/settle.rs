@@ -17,8 +17,10 @@ use crate::{BeginOptions, Isolation, TxnError, TxnId, Write};
 pub(super) struct Settle {
     /// The databases spread over groups.
     spread: BTreeSet<u64>,
-    /// What every clock is past, if this node's error is known.
+    /// What every clock is past, as far as was ever known.
     earliest: Option<SimTime>,
+    /// This node's error is known now.
+    bounded: bool,
     waiting: BTreeSet<(Timestamp, TxnId)>,
     /// One-group commits past their wait, to be answered.
     done: Vec<TxnId>,
@@ -37,6 +39,11 @@ impl Settle {
         self.newest = self.newest.max(ts);
     }
 
+    #[inline]
+    pub(super) fn unbounded(&mut self) {
+        self.bounded = false;
+    }
+
     pub(super) fn step_down(&mut self) {
         self.waiting.clear();
         self.done.clear();
@@ -52,6 +59,7 @@ impl Engine {
     /// Physical time by a clock whose error is known. True time is within `b`.
     pub fn advance_within(&mut self, b: Bounds) {
         self.advance(b.latest);
+        self.settle.bounded = true;
         self.settle.earliest = self.settle.earliest.max(Some(b.earliest));
         while let Some(&(ts, id)) = self.settle.waiting.first() {
             if !self.settle.is_past(ts) {
@@ -64,7 +72,7 @@ impl Engine {
 
     /// Whether this node knows how wrong its clock may be.
     pub(crate) fn is_bounded(&self) -> bool {
-        self.settle.earliest.is_some()
+        self.settle.bounded
     }
 
     /// A new leader's clock starts above every snapshot of a spread database that an earlier one
@@ -106,7 +114,7 @@ impl Engine {
     /// Refuses `writes` of a spread database on a node whose clock's error is not known: nobody
     /// could say when such a commit may be shown.
     pub(super) fn check_clock(&self, id: TxnId) -> Result<(), TxnError> {
-        if self.settle.spread.is_empty() || self.settle.earliest.is_some() {
+        if self.settle.spread.is_empty() || self.settle.bounded {
             return Ok(());
         }
         let txn = &self.txns[&id];
@@ -116,10 +124,11 @@ impl Engine {
         }
     }
 
-    /// Notes a commit of a spread database at `ts`; whether it has to wait on this leader.
+    /// Notes a commit at `ts` that wrote or locked `key`; whether it has to wait on this leader:
+    /// if its database is spread. A lock let go shows a commit as much as a row does.
     #[inline]
-    pub(super) fn note_commit(&mut self, writes: &[Write], ts: Timestamp) -> bool {
-        let spread = writes.first().is_some_and(|(k, _)| self.is_spread(k));
+    pub(super) fn note_commit(&mut self, key: Option<&[u8]>, ts: Timestamp) -> bool {
+        let spread = key.is_some_and(|k| self.is_spread(k));
         spread && {
             self.settle.note(ts);
             !self.settle.is_past(ts)

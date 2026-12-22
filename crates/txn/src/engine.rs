@@ -184,9 +184,11 @@ impl Engine {
         }
     }
 
-    /// Physical time for the clock; the caller advances it before operations.
+    /// Physical time for the clock; the caller advances it before operations. Its error is not
+    /// known: a database spread over groups takes no write until [`Engine::advance_within`].
     pub fn advance(&mut self, now: SimTime) {
         self.now = self.now.max(now);
+        self.settle.unbounded();
     }
 
     /// The time it was last told.
@@ -203,10 +205,16 @@ impl Engine {
         self.txns.get(&id).is_some_and(|t| t.state.is_open())
     }
 
-    /// Whether `id` is open and wrote and locked nothing.
+    /// Whether `id` is open and has not failed.
+    pub(crate) fn is_active(&self, id: TxnId) -> bool {
+        let txn = self.txns.get(&id);
+        txn.is_some_and(|t| matches!(t.state, State::Active))
+    }
+
+    /// Whether `id` wrote and locked nothing, or is not open.
     pub(crate) fn holds_nothing(&self, id: TxnId) -> bool {
         let txn = self.txns.get(&id).filter(|t| t.state.is_open());
-        txn.is_some_and(|t| t.writes.is_empty() && t.locked.is_empty())
+        txn.is_none_or(|t| t.writes.is_empty() && t.locked.is_empty())
     }
 
     /// The first bucket's committed data in memory, for tests and metrics.

@@ -28,7 +28,10 @@ pub struct Groups {
     pub wire: Vec<(u64, Message)>,
     /// Every message sent, in order.
     pub sent: Vec<Message>,
-    pub ends: BTreeMap<(GroupId, TxnId), End>,
+    /// What each node told: a transaction's id is the node's own.
+    pub ends: BTreeMap<(GroupId, usize, TxnId), End>,
+    /// The nodes that were asked to commit.
+    by: BTreeMap<Branch, usize>,
     pub steps: u64,
     /// The names somebody's session still keeps.
     pub kept: Vec<TxnName>,
@@ -45,7 +48,11 @@ pub fn name(number: u64) -> TxnName {
 impl Groups {
     /// `n` groups, each serving, on clocks wrong by up to 4 ms.
     pub fn new(n: u64) -> Self {
-        let window = Settings::default().window_bytes;
+        Self::with_window(n, Settings::default().window_bytes)
+    }
+
+    /// The same with windows of `window` bytes.
+    pub fn with_window(n: u64, window: usize) -> Self {
         let mut s = Self {
             g: (0..n)
                 .map(|i| Three::of(G + i, window, &Membership::new([1, 2, 3])))
@@ -53,11 +60,14 @@ impl Groups {
             wire: vec![],
             sent: vec![],
             ends: BTreeMap::new(),
+            by: BTreeMap::new(),
             steps: 0,
             kept: vec![],
         };
         for (i, t) in s.g.iter_mut().enumerate() {
             t.error = Some(Duration::from_millis(4));
+            // As the runtime does before anything is served.
+            t.reps.iter_mut().for_each(|r| r.set_spread(DB, true));
             // The one that decides is behind the rest.
             t.ahead = Duration::from_millis(4 * i.min(1) as u64);
         }
@@ -83,7 +93,10 @@ impl Groups {
         self.steps += 1;
         let due = self.wire.extract_if(.., |(at, _)| *at <= self.steps);
         for (_, m) in due.collect::<Vec<_>>() {
-            let t = &mut self.g[(m.to.group - G) as usize];
+            // A test may ask in the name of a group that is not there.
+            let Some(t) = self.g.get_mut((m.to.group - G) as usize) else {
+                continue;
+            };
             for i in ALL {
                 let (n, h) = (&mut t.nodes[i], &mut t.hosts[i]);
                 t.reps[i].receive_message(m, n, h);
@@ -107,7 +120,7 @@ impl Groups {
                 let failed = failed.map(|(id, e)| (id, End::Aborted(e)));
                 let unknown = r.take_unknown().into_iter().map(|id| (id, End::Unknown));
                 for (id, end) in acked.chain(failed).chain(unknown) {
-                    let old = self.ends.insert((t.group, id), end);
+                    let old = self.ends.insert((t.group, i, id), end);
                     assert_eq!(old, None, "told twice of {id:?}");
                 }
             }
@@ -117,6 +130,20 @@ impl Groups {
             for late in fate(self, m) {
                 self.wire.push((self.steps + 1 + late, m));
             }
+        }
+    }
+
+    /// Gives group `g` what is on its way to it, and lets its leader go on.
+    pub fn deliver(&mut self, g: usize) {
+        let to = G + g as u64;
+        let now: Vec<_> = (self.wire.extract_if(.., |(_, m)| m.to.group == to)).collect();
+        let t = &mut self.g[g];
+        for i in ALL {
+            let (n, h) = (&mut t.nodes[i], &mut t.hosts[i]);
+            for (_, m) in &now {
+                t.reps[i].receive_message(*m, n, h);
+            }
+            t.reps[i].pursue(n, h);
         }
     }
 
@@ -160,15 +187,16 @@ impl Groups {
     }
 
     /// Commits `parts`, the first in group `g`.
-    pub fn commit(&mut self, g: usize, parts: &[Branch]) -> Result<(), TxnError> {
+    pub fn commit(&mut self, g: usize, parts: &[Branch]) -> Result<bool, TxnError> {
         let l = self.leader(g).expect("serves");
+        self.by.insert(parts[0], l);
         let t = &mut self.g[g];
         let (n, h) = (&mut t.nodes[l], &mut t.hosts[l]);
         t.reps[l].commit_with(parts[0].id, DB, parts[1..].to_vec(), n, h)
     }
 
     pub fn end(&self, b: Branch) -> Option<End> {
-        self.ends.get(&(b.group, b.id)).copied()
+        self.ends.get(&(b.group, *self.by.get(&b)?, b.id)).copied()
     }
 
     /// The newest version of key `k` in group `g`: every node there must have the same.
@@ -204,26 +232,39 @@ impl Groups {
         }
     }
 
-    /// What the leader of group 1 says to `say` about `to`.
+    /// What the leader of group `to` is of says to `say` about it.
     pub fn asked(&mut self, to: Branch, say: Say) -> Vec<Say> {
+        let l = self.leader((to.group - G) as usize).expect("serves");
+        self.asked_of(l, to, say)
+    }
+
+    /// The same of node `i`, whether it leads or not.
+    pub fn asked_of(&mut self, i: usize, to: Branch, say: Say) -> Vec<Say> {
         let from = Branch {
-            group: G,
+            group: G + 9,
             term: 1,
             id: 99,
         };
-        let l = self.leader(1).expect("serves");
-        let t = &mut self.g[1];
+        let t = &mut self.g[(to.group - G) as usize];
         let m = Message {
             to,
             from,
             db: DB,
             say,
         };
-        let (n, h) = (&mut t.nodes[l], &mut t.hosts[l]);
-        t.reps[l].receive_message(m, n, h);
-        let said = t.reps[l].take_messages();
-        said.iter()
-            .for_each(|m| assert_eq!((m.to, m.from), (from, to)));
-        said.into_iter().map(|m| m.say).collect()
+        t.reps[i].take_messages();
+        let (n, h) = (&mut t.nodes[i], &mut t.hosts[i]);
+        t.reps[i].receive_message(m, n, h);
+        let said = t.reps[i].take_messages().into_iter();
+        said.filter(|m| m.to == from).map(|m| m.say).collect()
     }
+}
+
+/// A transaction with a write of key 1 in each of `n` groups, and its commit under way.
+pub fn begun(n: u64) -> (Groups, Vec<Branch>) {
+    let mut s = Groups::new(n);
+    s.kept = vec![name(1)];
+    let parts: Vec<Branch> = (0..n as usize).map(|g| s.write(g, name(1), 1, 7)).collect();
+    s.commit(0, &parts).unwrap();
+    (s, parts)
 }

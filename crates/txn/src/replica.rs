@@ -4,8 +4,10 @@
 //! One [`Replica`] per group on each node. The runtime passes it the node's host events
 //! ([`Replica::proposed`], [`Replica::dropped`], [`Replica::apply`]) after each node call
 //! returns, then [`Replica::observe`]s the group. A commit is acknowledged
-//! ([`Replica::take_acked`]) only once its entry committed and applied. On a leadership
-//! change every open transaction ends; those already in the log have an unknown outcome
+//! ([`Replica::take_acked`]) only once its entry committed and applied, and in a database spread
+//! over groups once every clock is past it; one over several groups once every part is durably
+//! prepared ([`Replica::commit_with`]). On a leadership change every open transaction that is not
+//! prepared ends; those already in the log have an unknown outcome
 //! ([`Replica::take_unknown`]), as a Postgres client sees when the server dies during
 //! `COMMIT`. A commit whose window is dropped or overwritten fails for certain
 //! ([`Replica::take_failed`]). A new leader begins nothing until it has applied every entry
@@ -291,6 +293,9 @@ impl Replica {
                 self.records.remove(&id);
             } else if self.records.remove(&id) || self.engine.abort_committing(id) {
                 self.failed.push((id, err));
+                if let Some(b) = self.branch(id) {
+                    self.spread.told(&b);
+                }
             }
         }
         txns.clear();
@@ -403,7 +408,7 @@ impl Replica {
         self.fault.take()
     }
 
-    /// Commits acknowledged since the last call: their entries committed and applied.
+    /// Commits acknowledged since the last call.
     pub fn take_acked(&mut self) -> std::vec::Drain<'_, TxnId> {
         self.acked.drain(..)
     }

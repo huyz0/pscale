@@ -130,10 +130,10 @@ impl World {
         let keep = Duration::from_millis(500 * (1 - seed % 2));
         let mut w = Self::with(seed, Some(Rest::default()), keep);
         w.serializable = false;
-        // Their clocks are within `max_offset`, and say that they are right.
+        // Their clocks are within 5 ms of one that is 5 ms ahead of the simulation's.
         for m in &mut w.machines {
             m.skew /= 4;
-            m.error = Some(Duration::ZERO);
+            m.error = Some(Duration::from_millis(5));
             m.disk = Some(SimDisk::new());
         }
         w

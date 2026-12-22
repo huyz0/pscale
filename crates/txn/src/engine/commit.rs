@@ -90,7 +90,7 @@ impl Engine {
             unreachable!("it is committing")
         };
         let ts = record.commit_ts;
-        let waits = self.note_commit(&record.writes, ts);
+        let waits = self.note_commit(record.writes.first().map(|(k, _)| &**k), ts);
         self.land(id, &record.writes, txn.moves, ts, waits)
             .expect("one leader issues increasing commit timestamps");
         if waits {

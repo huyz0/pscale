@@ -30,7 +30,7 @@ fn bench() -> Bench {
 /// The clock reads `micros`.
 fn at(b: &mut Bench, micros: u64) {
     let now = SimTime::from_nanos(micros * 1_000);
-    b.ms = 0;
+    b.bounded = true;
     b.e.advance_within(Bounds::around(now, ERROR));
 }
 

@@ -76,6 +76,8 @@ pub struct Three {
     /// The time between two ticks, and how far ahead of it these nodes' clocks are.
     pub pace: std::time::Duration,
     pub ahead: std::time::Duration,
+    /// The same for each node by itself: how far ahead, and how wrong it may be.
+    pub clocks: Option<[(std::time::Duration, std::time::Duration); 3]>,
     /// How wrong every clock may be, if that is known.
     pub error: Option<std::time::Duration>,
     /// When set, the first read of key 0 by each node the moment it first serves.
@@ -126,6 +128,7 @@ impl Three {
             now: SimTime::ZERO,
             pace: std::time::Duration::from_millis(10),
             ahead: std::time::Duration::ZERO,
+            clocks: None,
             error: None,
             probe: None,
         }
@@ -138,8 +141,11 @@ impl Three {
             n.synced(&mut r.host(h)).unwrap();
         }
         assert!(r.take_fault().is_none(), "every record replays");
-        let now = self.now + self.ahead;
-        match self.error {
+        let of_group = (self.ahead, self.error);
+        let own = self.clocks.map(|c| (c[i].0, Some(c[i].1)));
+        let (ahead, error) = own.unwrap_or(of_group);
+        let now = self.now + ahead;
+        match error {
             Some(e) => r.advance_within(Bounds::around(now, e)),
             None => r.advance(now),
         }

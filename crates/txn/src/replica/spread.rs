@@ -15,7 +15,7 @@ use pscale_txlog::{Ciphers, Host, Node};
 
 use super::message::{Message, Say, TxnName};
 use super::{Replica, db_of};
-use crate::{BeginOptions, Branch, Outcome, Standing, TxnError, TxnId, TxnParts};
+use crate::{BeginOptions, Branch, Commit, Outcome, Standing, TxnError, TxnId, TxnParts};
 
 /// A transaction this group decides, until its outcome is in the log.
 #[derive(Debug)]
@@ -28,8 +28,8 @@ struct Deciding {
     client: bool,
     /// This leader coordinates it. Else it leads after the one that did, and only asks.
     ours: bool,
-    /// Some part said no.
-    refused: bool,
+    /// Why it aborts: what the first part to say no gave.
+    refused: Option<TxnError>,
     /// The commit timestamp, or none: to abort.
     outcome: Option<Option<Timestamp>>,
     since: SimTime,
@@ -83,6 +83,13 @@ impl Spread {
         Some(l)
     }
 
+    /// The client of `branch`'s transaction has heard how it ended.
+    pub(super) fn told(&mut self, branch: &Branch) {
+        if let Some(d) = self.deciding.get_mut(branch) {
+            d.client = false;
+        }
+    }
+
     /// The log refused or dropped the record `id`: true if it was an outcome, to be logged again.
     pub(super) fn dropped(&mut self, id: TxnId) -> bool {
         self.logged(id).is_some()
@@ -119,10 +126,22 @@ impl Replica {
         }
     }
 
-    /// `COMMIT` of `id` with its parts in other groups, where it wrote or locked something. This
-    /// group decides: the first it wrote or locked in. The answer comes like that of
+    /// Whether `id` wrote or locked something that no savepoint took back, so that its group is to
+    /// be part of the commit. Asked at `COMMIT`: a `ROLLBACK TO` changes the answer.
+    pub fn takes_part(&self, id: TxnId) -> bool {
+        !self.engine.holds_nothing(id)
+    }
+
+    /// `COMMIT` of `id` with its parts in the groups of `others`, all that [`Replica::takes_part`]
+    /// is true of; this group, the first of them, decides. True: the answer comes like that of
     /// [`Replica::commit`], by [`Replica::take_acked`], [`Replica::take_failed`] or
-    /// [`Replica::take_unknown`]. An error here is final, and the other parts are told.
+    /// [`Replica::take_unknown`]. False: the transaction had failed, and is rolled back like the
+    /// other parts, as after any error but [`TxnError::NoSuchTxn`]: that says nothing of a commit
+    /// asked for before.
+    ///
+    /// # Panics
+    ///
+    /// If two parts are of one group.
     pub fn commit_with<D: LogDisk, C: Ciphers, H: Host>(
         &mut self,
         id: TxnId,
@@ -130,11 +149,21 @@ impl Replica {
         others: Vec<Branch>,
         node: &mut Node<D, C>,
         host: &mut H,
-    ) -> Result<(), TxnError> {
-        let Some(branch) = self.branch(id) else {
-            let _ = self.engine.rollback(id);
+    ) -> Result<bool, TxnError> {
+        // One asked for already goes on: nothing here may touch its other parts.
+        let branch = self.branch(id).filter(|_| self.engine.is_open(id));
+        let Some(branch) = branch else {
             return Err(TxnError::NoSuchTxn);
         };
+        let groups: BTreeSet<_> = others.iter().map(|o| o.group).collect();
+        let apart = groups.len() == others.len() && !groups.contains(&self.group);
+        assert!(apart, "one part a group: {branch:?} {others:?}");
+        if others.is_empty() {
+            let c = self.commit(id, node, host)?;
+            self.acked
+                .extend(matches!(c, Commit::Done(_)).then_some(id));
+            return Ok(c != Commit::RolledBack);
+        }
         let parts = TxnParts {
             branch,
             decider: branch,
@@ -143,7 +172,7 @@ impl Replica {
         let r = self.prepare_part(id, db, parts, node, host);
         if !matches!(r, Ok(true)) {
             self.abandon(branch, db, &others);
-            return r.and(Err(TxnError::InFailedTransaction));
+            return r;
         }
         let now = self.engine.time();
         for &o in &others {
@@ -155,13 +184,17 @@ impl Replica {
             others: others.into_iter().map(|o| (o, None)).collect(),
             client: true,
             ours: true,
-            refused: false,
+            refused: None,
             outcome: None,
             since: now,
             asked: now,
         };
         self.spread.deciding.insert(branch, d);
-        Ok(())
+        // Its record may have been dropped as it was given: then the client heard.
+        if self.failed.iter().any(|(f, _)| *f == id) {
+            self.spread.told(&branch);
+        }
+        Ok(true)
     }
 
     /// [`Replica::prepare`] on a node whose clock is good enough, of a part that has something to
@@ -177,7 +210,7 @@ impl Replica {
         self.engine.set_spread(db, true);
         let refused = if !self.engine.is_bounded() {
             TxnError::ClockUnbounded
-        } else if self.engine.holds_nothing(id) {
+        } else if self.engine.is_active(id) && self.engine.holds_nothing(id) {
             TxnError::NoSuchTxn
         } else {
             return self.prepare(id, parts, node, host);
@@ -187,8 +220,14 @@ impl Replica {
     }
 
     /// Tells the other parts of `branch`'s transaction that it ended before it was prepared: a
-    /// `ROLLBACK`, or an error. One that does not hear it ends by itself.
+    /// `ROLLBACK`, or an error. One that does not hear it ends by itself. Does nothing once its
+    /// commit was asked for here.
     pub fn abandon(&mut self, branch: Branch, db: u64, others: &[Branch]) {
+        let asked = self.spread.deciding.contains_key(&branch)
+            || self.engine.standing(&branch) != Standing::None;
+        if asked {
+            return;
+        }
         for &o in others {
             self.spread.say(o, branch, db, Say::Abort);
         }
@@ -232,9 +271,9 @@ impl Replica {
                     *at = Some(ts);
                 }
             }
-            Say::No => {
+            Say::No(why) => {
                 if let Some(d) = self.spread.deciding.get_mut(&b) {
-                    d.refused = true;
+                    d.refused = d.refused.or(Some(why));
                 }
             }
             Say::Commit(ts) => match self.engine.standing(&b) {
@@ -284,10 +323,11 @@ impl Replica {
         host: &mut H,
     ) {
         let b = m.to;
+        let gone = Some(TxnError::SerializationFailure);
         let no = match self.engine.standing(&b) {
             Standing::Prepared(ts) if !self.spread.is_logging(&b) => {
                 self.spread.say(m.from, b, m.db, Say::Yes(ts));
-                false
+                None
             }
             Standing::None => match self.open_part(&b) {
                 Some(id) if m.say == Say::Prepare => {
@@ -296,20 +336,25 @@ impl Replica {
                         decider: m.from,
                         others: vec![],
                     };
-                    !matches!(self.prepare_part(id, m.db, parts, node, host), Ok(true))
+                    match self.prepare_part(id, m.db, parts, node, host) {
+                        Ok(true) => None,
+                        // Its session does not know that it is not what it was.
+                        Ok(false) | Err(TxnError::NoSuchTxn) => gone,
+                        Err(e) => Some(e),
+                    }
                 }
                 // Having said no it must never prepare [NoEndsBranch].
                 Some(id) => {
                     let _ = self.engine.rollback(id);
-                    true
+                    gone
                 }
-                None => self.knows(&b, m.db),
+                None => gone.filter(|_| self.knows(&b, m.db)),
             },
             // On its way to the log: silent [SilentInLog].
-            _ => false,
+            _ => None,
         };
-        if no {
-            self.spread.say(m.from, b, m.db, Say::No);
+        if let Some(why) = no {
+            self.spread.say(m.from, b, m.db, Say::No(why));
         }
     }
 

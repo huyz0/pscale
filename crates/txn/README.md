@@ -52,7 +52,9 @@ buckets' memory, and the `Replica` that puts it on a txlog group.
   transactions whose session lives, and a part nobody names for `participant_timeout` ends.
 - **Commit wait:** `advance_within` gives the clock's error. A commit of a database that is
   `set_spread` is told and shown once every clock is past it, and a new leader serves once that holds
-  for all it replayed. Without an error bound such a database accepts no writes (`58000`).
+  for all it replayed. Without an error bound such a database accepts no writes (`58000`), and a new
+  leader that replayed a commit of one serves no database of its group until it has a bound; so all
+  of a group's databases share the wait of a failover.
 - **Waits are values:** an operation returns `Step::Wait(txn)`; `take_woken` lists who may retry.
 
 Not here: multi-group timestamp ordering, SIREAD summarisation (coarser locks under
@@ -65,7 +67,8 @@ Design: [acid](../../docs/design/acid.md) §2.1, §4; [decisions](../../docs/dec
 OQ-44. Tests: `tests/hermitage.rs` (Hermitage's Postgres matrix), `tests/objects.rs`,
 `tests/rows.rs`, `tests/rules.rs`,
 `tests/prepared.rs`, `tests/snapshots.rs`, `tests/prepared_replica.rs`, `tests/settle.rs`,
-`tests/spread.rs`, `tests/revoked.rs` (several groups),
+`tests/spread.rs`, `tests/spread_ends.rs`, `tests/clocks.rs`,
+`tests/revoked.rs` (several groups),
 `tests/simulation` (the simulator with a dependency-graph oracle), `tests/replicated.rs` (on the
 replicated log), `tests/storage` (three nodes folding into a faulty object store;
 `spanning`: three groups on them that commit together).

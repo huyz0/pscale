@@ -144,12 +144,7 @@ impl Engine {
     /// A prepare in the log's entry at `index` that this node did not append as the leader it is.
     pub fn replay_prepare(&mut self, p: Prepare, index: u64) {
         // Whoever leads next must know before the runtime says so again.
-        let key = p
-            .writes
-            .first()
-            .map(|w| &w.0)
-            .or(p.locks.first().map(|l| &l.0));
-        self.note_spread(key.map_or(&[], |k| k));
+        self.note_spread(p.first_key().unwrap_or_default());
         self.raise_floor(p.ts);
         let id = self.fresh_id();
         let mut txn = Txn::new(BeginOptions::new(Isolation::ReadCommitted));
@@ -230,8 +225,8 @@ impl Engine {
         };
         // The writes are in the prepare: a bucket needs the log from there until it is folded.
         self.logged(index);
+        let waits = self.note_commit(p.first_key(), ts);
         let moves = p.moves.into_iter().map(|(old, new)| (0, old, new));
-        let waits = self.note_commit(&p.writes, ts);
         self.land(id, &p.writes, moves.collect(), ts, waits)
             .map_err(RecordError::OutOfOrder)?;
         if waits {
