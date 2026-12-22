@@ -1,0 +1,160 @@
+//! What no caller sees: when a chunk is full, what it lets go, and which buffers are kept.
+
+#[path = "../tests/common/files.rs"]
+#[allow(dead_code)]
+pub(crate) mod cell;
+#[path = "../tests/common/mod.rs"]
+pub(crate) mod common;
+
+use std::ops::Bound::{Excluded, Included, Unbounded};
+use std::time::Duration;
+
+use pscale_crypto::Key;
+use pscale_sim::{LogDisk, SimDisk};
+use pscale_sst::KeyRange;
+use pscale_txlog::Ciphers;
+use pscale_txn::Engine;
+use pscale_txn::Isolation::ReadCommitted;
+
+use crate::chunk::{CHUNK_BYTES, CHUNK_ROWS, Chunk};
+use crate::disk::{SPARE_BYTES, SharedDisk, StagedDisk};
+use crate::group::Committing;
+use crate::merge::{Merge, range};
+use crate::{BoxedAead, Keys, Settings, Store, StoreError};
+
+#[test]
+fn a_chunk_is_full_at_its_last_row_or_byte() {
+    let mut c = Chunk::new();
+    assert!(c.is_empty());
+    for _ in 1..CHUNK_ROWS {
+        assert!(c.push(b"k", b""));
+    }
+    assert!(!c.is_empty());
+    assert!(!c.push(b"k", b""), "{CHUNK_ROWS} rows");
+    c.clear();
+    assert!(c.push(b"k", &vec![0; CHUNK_BYTES - 2]));
+    c.clear();
+    assert!(!c.push(b"k", &vec![0; CHUNK_BYTES - 1]));
+}
+
+#[test]
+fn a_scan_that_rests_or_is_over_holds_no_files() {
+    let merge = || {
+        Some(Box::new(Merge::new(
+            KeyRange::new(b"a", b"b"),
+            Engine::newest(),
+        )))
+    };
+    let mut c = Chunk::new();
+    c.push(b"a", b"1");
+    c.merge = merge();
+    c.finish(true);
+    assert!(c.merge.is_some() && c.more());
+    c.rest();
+    assert!(c.merge.is_none() && c.more());
+    c.merge = merge();
+    c.finish(false);
+    assert!(c.merge.is_none() && !c.more());
+}
+
+/// Writes `bytes` through a flush, and returns the size of the buffer kept.
+fn kept(disk: &mut StagedDisk, bytes: usize) -> usize {
+    disk.write_at(1, 0, &vec![1; bytes]).unwrap();
+    let mut flush = disk.take().unwrap();
+    let r = disk.disk.flush(&mut flush);
+    disk.done(flush, r);
+    disk.sync(1).unwrap();
+    disk.spare.data.len()
+}
+
+#[test]
+fn a_flush_buffer_is_kept_unless_a_large_commit_grew_it() {
+    let mut disk = SimDisk::default();
+    disk.create(1).unwrap();
+    let mut disk = StagedDisk::new(SharedDisk::new(Box::new(disk)));
+    disk.start_staging();
+    assert_eq!(SPARE_BYTES, 8 * 1024 * 1024);
+    assert_eq!(kept(&mut disk, 4096), 4096);
+    assert_eq!(kept(&mut disk, SPARE_BYTES), SPARE_BYTES);
+    assert_eq!(kept(&mut disk, SPARE_BYTES + 4096), 0);
+}
+
+#[test]
+fn a_range_ends_with_a_key_or_just_before_it() {
+    let r = range(Excluded(b"a"), Included(b"b"));
+    assert_eq!(
+        (&r.start[..], r.end.as_deref()),
+        (&b"a\0"[..], Some(&b"b\0"[..]))
+    );
+    let r = range(Included(b"a"), Excluded(b"b"));
+    assert_eq!(
+        (&r.start[..], r.end.as_deref()),
+        (&b"a"[..], Some(&b"b"[..]))
+    );
+    let r = range(Unbounded, Unbounded);
+    assert_eq!((&r.start[..], r.end.as_deref()), (&b""[..], None));
+}
+
+/// Keys of which database 5's is revoked.
+struct OneRevoked;
+
+impl Ciphers for OneRevoked {
+    type Aead = BoxedAead;
+    fn dek(&self, _: u64) -> Option<Key> {
+        None
+    }
+    fn revoked(&self, db: u64) -> bool {
+        db == 5
+    }
+    fn aead(&mut self, _: &Key) -> BoxedAead {
+        unreachable!("no key")
+    }
+}
+
+#[test]
+fn a_revoked_key_is_told_from_an_unknown_one() {
+    let keys = Keys::new(OneRevoked);
+    assert!(keys.revoked(5) && !keys.revoked(6));
+}
+
+#[test]
+fn a_log_without_its_key_does_not_open() {
+    common::run(async {
+        let disk = common::Disk::default();
+        let s = common::open(&disk);
+        let t = common::begin(&s, ReadCommitted);
+        t.write(&common::key("a"), Some(b"1")).unwrap();
+        t.commit().await.unwrap();
+        drop((t, s));
+        let clock = common::Steps::default();
+        let e = Store::open(disk, Keys::new(OneRevoked), clock, Settings::default());
+        let e = format!("{:?}", e.err().unwrap());
+        assert!(e.contains("does not replay: NoKey(7)"), "{e}");
+    });
+}
+
+#[test]
+fn who_asks_a_stopped_store_for_a_commit_does_not_wait() {
+    let s = common::open(&common::Disk::default());
+    assert!(matches!(s.outcome(99), Committing::Wait));
+    s.lock().stop();
+    let r = s.outcome(99);
+    assert!(matches!(r, Committing::Done(Err(StoreError::Unknown))));
+}
+
+#[test]
+fn a_fold_leaves_nobody_waiting_behind() {
+    common::run(async {
+        let mut cell = cell::Cell::default();
+        let s = cell.open(cell::small());
+        let t = common::begin(&s, ReadCommitted);
+        t.write(&common::key("a"), Some(b"1")).unwrap();
+        t.commit().await.unwrap();
+        drop(t);
+        cell.clock.jump(Duration::from_secs(16 * 60));
+        s.maintain().await.unwrap();
+        assert!(cell.served()[1] > 0, "it folded");
+        let g = s.lock();
+        assert_eq!((g.sessions.len(), g.committing.len()), (0, 0));
+    });
+}

@@ -243,6 +243,9 @@ fn an_idle_store_makes_no_request_and_a_fold_two_puts() {
         let s = cell.open(small());
         s.maintain().await.unwrap();
         assert_eq!(cell.served(), [0; 4], "nothing was ever written");
+        cell.clock.jump(Duration::from_secs(61 * 60));
+        s.maintain().await.unwrap();
+        assert_eq!(cell.served(), [0; 4], "and there is nothing to look for");
         put(&s, &[("a", Some("1"))]).await;
         s.maintain().await.unwrap();
         cell.clock.jump(Duration::from_secs(14 * 60));

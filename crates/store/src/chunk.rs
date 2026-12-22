@@ -7,8 +7,8 @@ use pscale_txn::{Memory, Step};
 use crate::merge::Merge;
 
 /// How far a scan goes before it lets others in.
-const CHUNK_BYTES: usize = 64 << 10;
-const CHUNK_ROWS: usize = 1024;
+pub(crate) const CHUNK_BYTES: usize = 64 << 10;
+pub(crate) const CHUNK_ROWS: usize = 1024;
 
 /// A part of a scan: rows in key order, their bytes back to back, and where to go on. It belongs
 /// to one scan until [`Chunk::restart`]: once the scan is over, further calls give no rows.

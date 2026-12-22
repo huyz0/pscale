@@ -86,6 +86,11 @@ mod tests {
             candidate(&t, &[&c], "idx", 0),
             format!("{}_{}_idx", "t".repeat(29), "c".repeat(29))
         );
+        // Of two names as long, the second is cut first (`name1chars > name2chars`).
+        assert_eq!(
+            candidate(&t, &[&c], "idx", 1),
+            format!("{}_{}_idx1", "t".repeat(29), "c".repeat(28))
+        );
         assert_eq!(
             candidate(&t, &[], "pkey", 0),
             format!("{}_pkey", "t".repeat(58))

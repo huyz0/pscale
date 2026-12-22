@@ -237,6 +237,20 @@ fn longer_value_bounds(text: AsKey, room: usize) {
     let mut k = prefix.clone();
     assert!(key::find(&mut k, &[text(&rows[1])]).unwrap());
     assert_eq!(k, stored(&rows[1]));
+    // The longest key that is stored is in the range that begins with it.
+    let longest = [text(&rows[3])];
+    let from = |inclusive| {
+        let values = &longest;
+        let r = key::range(&prefix, Some(KeyEnd { values, inclusive }), None).unwrap();
+        keys.range(r).map(|(_, i)| *i).collect::<Vec<_>>()
+    };
+    assert_eq!((from(true), from(false)), (vec![3, 4], vec![4]));
+    let to = |inclusive| {
+        let values = &longest;
+        let r = key::range(&prefix, None, Some(KeyEnd { values, inclusive })).unwrap();
+        keys.range(r).map(|(_, i)| *i).collect::<Vec<_>>()
+    };
+    assert_eq!((to(true), to(false)), (vec![0, 1, 2, 3], vec![0, 1, 2]));
 }
 
 #[test]

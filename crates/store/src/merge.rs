@@ -22,7 +22,7 @@ pub(crate) struct Merge {
 }
 
 impl Merge {
-    fn new(range: KeyRange, view: View) -> Self {
+    pub(crate) fn new(range: KeyRange, view: View) -> Self {
         Self {
             scan: MergeScan::new(range, view.ts()),
             taken: false,
@@ -80,7 +80,7 @@ fn after(k: &[u8]) -> Vec<u8> {
     [k, &[0]].concat()
 }
 
-fn range(start: Bound<&[u8]>, end: Bound<&[u8]>) -> KeyRange {
+pub(crate) fn range(start: Bound<&[u8]>, end: Bound<&[u8]>) -> KeyRange {
     KeyRange {
         start: match start {
             Bound::Included(k) => k.to_vec(),

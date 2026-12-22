@@ -246,6 +246,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_directory_that_cannot_be_made_durable_is_named() {
+        let missing = std::env::temp_dir().join("pscale-no-such-directory");
+        let e = sync(Some(&missing)).unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::NotFound);
+        assert!(e.to_string().contains("pscale-no-such-directory"), "{e}");
+        let e = sync_above(&missing.join("data")).unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::NotFound);
+        // A relative path with no directory in it is in the current one.
+        sync(Some(Path::new(""))).unwrap();
+        sync(None).unwrap();
+    }
+
+    /// Root may read every directory, so only another user sees the difference.
+    #[test]
+    fn a_directory_above_that_may_not_be_read_was_there_before() {
+        let above = std::env::temp_dir().join(format!("pscale-unread-{}", std::process::id()));
+        let data = above.join("data");
+        fs::create_dir_all(&data).unwrap();
+        fs::set_permissions(&above, fs::Permissions::from_mode(0o300)).unwrap();
+        let synced = sync_above(&data);
+        fs::set_permissions(&above, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::remove_dir_all(&above).unwrap();
+        synced.unwrap();
+    }
+
+    #[test]
     fn a_kept_key_is_the_derived_one_and_the_kept_are_bounded() {
         let dir = std::env::temp_dir().join(format!("pscale-keys-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();

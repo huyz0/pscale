@@ -26,6 +26,8 @@ mod group;
 mod keys;
 mod merge;
 mod pin;
+#[cfg(test)]
+mod tests;
 mod txn;
 
 pub use chunk::Chunk;
