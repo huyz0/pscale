@@ -1,8 +1,9 @@
 # pscale-sql: surviving mutants
 
-The mutants `cargo mutants` leaves alive in `pscale-sql` on the merged tree, each with why no
-test tells it from the original (AC-54); totals and method are in [VERIFIED.md](VERIFIED.md). Each entry is
-`file:line:column: mutation`, as cargo-mutants names it.
+The mutants `cargo mutants` left alive in `pscale-sql` when every survivor was rerun on commit
+60010ab, less those killed by tests added since, each with why no test tells it from the
+original (AC-54); totals and method are in [VERIFIED.md](VERIFIED.md). Each entry is
+`file:line:column: mutation` at that commit. Rows marked OPEN are not equivalences.
 
 | Survivors | Why they survive |
 |---|---|
@@ -17,7 +18,6 @@ test tells it from the original (AC-54); totals and method are in [VERIFIED.md](
 | `bind/common.rs:210:10: replace < with <= in leftmost`<br>`bind/common.rs:210:30: replace < with <= in leftmost` | No expression starts at offset 0, and equal locations give the same answer. |
 | `bind/common.rs:222:78: delete - in location`<br>`bind/common.rs:224:76: delete - in location`<br>`bind/common.rs:228:78: delete - in location`<br>`bind/common.rs:229:81: delete - in location`<br>`bind/common.rs:233:56: delete - in location` | The `-1` defaults: TypeCast, BoolExpr, NullTest and BooleanTest always carry their operand. |
 | `bind/dml.rs:103:35: delete - in Binder<'_>::default_value`<br>`bind/dml.rs:154:30: delete - in Binder<'_>::insert`<br>`bind/dml.rs:230:30: delete - in Binder<'_>::insert`<br>`bind/dml.rs:294:30: delete - in Binder<'_>::insert` | Location defaults: a default was checked against its column when the table was created; implicit target columns raise no column error; only a set operation has no target list, refused first. |
-| `bind/expr.rs:21:23: replace > with == in Binder<'_>::expr`<br>`bind/expr.rs:21:23: replace > with >= in Binder<'_>::expr` | Depth rises by one per level, so it meets the limit before passing it. |
 | `bind/expr.rs:22:24: replace -= with += in Binder<'_>::expr`<br>`bind/expr.rs:22:24: replace -= with /= in Binder<'_>::expr` | After the depth refusal nothing reads the depth again. |
 | `bind/expr.rs:218:72: delete - in Binder<'_>::resolve_unknown_as_text` | Coercing an unknown parameter to text always succeeds. |
 | `bind/expr.rs:355:23: replace \|\| with && in Binder<'_>::type_name` | No statement reaches it with `%TYPE` or SETOF: in an expression `x::t.a%type` parses as a modulo, and SETOF appears only in function definitions. |
@@ -51,7 +51,7 @@ test tells it from the original (AC-54); totals and method are in [VERIFIED.md](
 | `plan/joinorder.rs:238:32: replace - with / in Group::dp`<br>`plan/joinorder.rs:238:37: replace & with \| in Group::dp` | The extra first splits have an empty or unplanned side and are skipped. |
 | `plan/joinorder.rs:270:32: replace < with <= in Group::greedy` | With every relation joined no candidate remains, and the loop stops. |
 | `plan/joinorder.rs:383:25: delete match arm 1 in rebuild` | A one-conjunct AND is split again when join keys are chosen. |
-| `plan/joinorder.rs:407:28: replace match guard o.len() == n with false in order`<br>`plan/joinorder.rs:408:22: replace match guard n <= DP_LIMIT with false in order` | They pick another join order or search; `result_oracle` runs every order and both searches, so only the plan's shape changes. |
+| `plan/joinorder.rs:408:22: replace match guard n <= DP_LIMIT with false in order` | OPEN, not equivalent: greedy search for a join DP could plan picks a plan that may cost more; results are identical, and no test pins plan cost at this choice. |
 | `plan/lower.rs:67:42: replace match guard arg.ty() == *t with false in Lowerer<'_>::expr`<br>`plan/lower.rs:68:42: replace match guard arg.ty().oid == t.oid with false in Lowerer<'_>::expr`<br>`plan/lower.rs:68:42: replace match guard arg.ty().oid == t.oid with true in Lowerer<'_>::expr`<br>`plan/lower.rs:68:55: replace == with != in Lowerer<'_>::expr` | A relabel never changes a value: a no-op cast or a dropped one evaluates the same. |
 | `plan/lower.rs:174:24: replace match guard ty(a.ty())?.kind.is_numeric() with true in Lowerer<'_>::op` | A prefix `-` over a non-numeric type binds only for interval, which the executor refuses. |
 | `plan/lower.rs:295:9: delete match arm TypeKind::Float4 in common_kind`<br>`plan/lower.rs:296:9: delete match arm TypeKind::Float8 in common_kind` | Reaching them needs a cast to real or a float across families, which the executor refuses first. |
@@ -69,4 +69,4 @@ test tells it from the original (AC-54); totals and method are in [VERIFIED.md](
 | `resolve/polymorphic.rs:32:9: delete match arm 5077 \| 5079 in resolve_polymorphic` | Only lag and lead take anycompatible; window functions are refused after binding, so the result type is never used (`select lag(a, 1, 2.5) over () from t` describes as Postgres). |
 | `types.rs:284:19: replace \| with ^ in numeric_typmod` | The precision bits and the 11 scale bits do not overlap. |
 | `types.rs:74:47: replace < with <= in SqlType::numeric_precision_scale` | No numeric typmod equals VARHDRSZ: precision is at least 1. |
-| `utility/define.rs:383:13: delete field date_style from struct Env expression in NewTable<'_>::settle`<br>`utility/define.rs:384:13: delete field now from struct Env expression in NewTable<'_>::settle` | NOT EQUIVALENT: no test creates a table whose default depends on DateStyle or the clock. Code merged from the stored-catalog work; reported to that thread. |
+| `utility/define.rs:383:13: delete field date_style from struct Env expression in NewTable<'_>::settle`<br>`utility/define.rs:384:13: delete field now from struct Env expression in NewTable<'_>::settle` | OPEN, not equivalent: no test creates a table whose default depends on DateStyle or the clock. Code merged from the stored-catalog work; reported to that thread. |

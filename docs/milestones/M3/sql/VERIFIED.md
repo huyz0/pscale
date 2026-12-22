@@ -7,7 +7,7 @@ and the server version, so a stale or non-17 fixture fails `cargo test -p pscale
 Postgres. `scripts/gate.sh` passed on the final tree (2026-12-22).
 
 - AC-30: `error_oracle` (the error corpus holds the syntax errors; no separate parse corpus)
-  compares code, message, detail, hint and cursor position on all 374 of its
+  compares code, message, detail, hint and cursor position on all 380 of its
   cases, 45 of them `42601`; every other corpus statement parses as it did in Postgres.
   `syntax_errors_carry_code_and_position`, `parses_and_reports_cursor_positions`.
 - AC-31: `depth_oracle` over 16 recorded cases (3 × `54001`, 2 × `42601` "memory exhausted")
@@ -16,7 +16,7 @@ Postgres. `scripts/gate.sh` passed on the final tree (2026-12-22).
   `a_separator_ends_only_its_own_bracket_level`.
 - AC-32: `describe_oracle`, 401 statements; a `schema.table.column` reference reaches only an
   unaliased table of that schema, as in Postgres.
-- AC-33: `error_oracle`, 374 statements, every required code present. Positions were compared
+- AC-33: `error_oracle`, 380 statements, every required code present. Positions were compared
   only for `42601` until mutation testing showed the binder's placement went unchecked; all are
   compared now, and casts, operators, tests, CASE/COALESCE/VALUES mismatches, grouping errors and
   INSERT ... SELECT are placed as Postgres does (`nodes_are_placed_at_their_leftmost_part`).
@@ -27,7 +27,7 @@ Postgres. `scripts/gate.sh` passed on the final tree (2026-12-22).
   `io_casts_and_array_coercions_follow_the_catalog`. Mutation testing found and fixed `point`
   coercing to `float8[]` (Postgres: "cannot cast type point to double precision[]") and the
   message for a negative timestamptz precision.
-- AC-36: `result_oracle`, 648 statements (598 SELECT, 2 VALUES, 21 INSERT, 18 UPDATE, 9 DELETE); the two
+- AC-36: `result_oracle`, 652 statements (602 SELECT, 2 VALUES, 21 INSERT, 18 UPDATE, 9 DELETE); the two
   listed differences (numeric past 38 digits; the init value's `21000`, each statement checked in
   Postgres with index and bitmap scans off) are named in the test support.
 - AC-37: `executor_oracle`: the same corpus through `pscale-exec`; the statements not planned
@@ -53,7 +53,7 @@ Postgres. `scripts/gate.sh` passed on the final tree (2026-12-22).
   `joins_past_the_mask_width_keep_their_written_shape`, `a_forced_order_is_left_deep`;
   `cargo bench -p pscale-sql --bench plan` plans the 12-relation join in 137 µs (1.26M
   instructions), against 5 ms.
-- AC-43: `constants_fold_at_plan_time`; the result corpus's `1 / 0` statements.
+- AC-43: `constants_fold_at_plan_time`, the result corpus's `1 / 0` statements; gap: an ON folded with `where false` (2).
 - AC-44: every describe, error and regress plan (`describe_oracle`, `error_oracle`,
   `regress_oracle`) and every result plan (`result_oracle`) is checked against its inputs'
   schemas and describe's types before any row is compared.
@@ -88,12 +88,12 @@ Postgres. `scripts/gate.sh` passed on the final tree (2026-12-22).
 - AC-53: `scripts/gate.sh` (cargo llvm-cov over nextest): pscale-sql 96.8% of lines (9,633, 312
   missed); the gate's floor is 95%.
 - AC-54: `cargo mutants -p pscale-sql --test-tool nextest --timeout 60` in 8 shards: 1,887 viable
-  mutants (745 unviable), 20 timeouts counted as caught; every survivor rerun on the merged tree
-  leaves 132, so 93.0% are caught. Each survivor and why it survives is in
-  [mutants.md](mutants.md); two in the stored catalog's settle are open. Mutation testing found
-  and fixed: uncorrelated EXISTS as an init value, a filter folded false gating its input,
-  `schema.table.column`, USING's equality before its merged type and the merged column's name,
-  a grouping error from `*` placed at the star, DISTINCT ON matched by entry.
+  mutants (745 unviable), 20 timeouts counted as caught; every survivor rerun on the merged tree,
+  then tests added for the review, leave 129: 93.2% caught. [mutants.md](mutants.md) gives each
+  survivor's reason. OPEN: 3 are not equivalences (two in the stored catalog's settle, one
+  choosing greedy join search), so the criterion's "every survivor equivalent" is not yet met.
+  Found and fixed: EXISTS as an init value, false filters, `schema.table.column`, USING, grouping
+  error positions, DISTINCT ON.
 - AC-55: `regress_oracle`: 35 files of Postgres 17's src/test/regress/sql ported by
   `scripts/pg-oracle.py regress`, 4,323 statements describing or failing as in Postgres 17.12,
   positions included; the file headers count 800 left out, none for a psql variable, all for
