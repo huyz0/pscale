@@ -1,579 +1,580 @@
 # Postgres 17.12 pg_catalog, by scripts/pg-oracle.py catalog. Do not edit.
-274	timeofday		25	f	v	t	0	f
-320	width_bucket	701,701,701,23	23	f	i	t	0	f
-438	num_nulls	2276	23	f	i	f	2276	f
-440	num_nonnulls	2276	23	f	i	f	2276	f
-720	octet_length	17	23	f	i	t	0	f
-721	get_byte	17,23	23	f	i	t	0	f
-722	set_byte	17,23,23	17	f	i	t	0	f
-723	get_bit	17,20	23	f	i	t	0	f
-724	set_bit	17,20,23	17	f	i	t	0	f
-749	overlay	17,17,23,23	17	f	i	t	0	f
-752	overlay	17,17,23	17	f	i	t	0	f
-753	trunc	829	829	f	i	t	0	f
-849	position	25,25	23	f	i	t	0	f
-868	strpos	25,25	23	f	i	t	0	f
-870	lower	25	25	f	i	t	0	f
-871	upper	25	25	f	i	t	0	f
-872	initcap	25	25	f	i	t	0	f
-873	lpad	25,23,25	25	f	i	t	0	f
-874	rpad	25,23,25	25	f	i	t	0	f
-875	ltrim	25,25	25	f	i	t	0	f
-876	rtrim	25,25	25	f	i	t	0	f
-877	substr	25,23,23	25	f	i	t	0	f
-878	translate	25,25,25	25	f	i	t	0	f
-879	lpad	25,23	25	f	i	t	0	f
-880	rpad	25,23	25	f	i	t	0	f
-881	ltrim	25	25	f	i	t	0	f
-882	rtrim	25	25	f	i	t	0	f
-883	substr	25,23	25	f	i	t	0	f
-884	btrim	25,25	25	f	i	t	0	f
-885	btrim	25	25	f	i	t	0	f
-936	substring	25,23,23	25	f	i	t	0	f
-937	substring	25,23	25	f	i	t	0	f
-938	generate_series	1114,1114,1186	1114	f	i	t	0	t
-939	generate_series	1184,1184,1186	1184	f	s	t	0	t
-940	mod	21,21	21	f	i	t	0	f
-941	mod	23,23	23	f	i	t	0	f
-947	mod	20,20	20	f	i	t	0	f
-1026	timezone	1186,1184	1114	f	i	t	0	f
-1065	pg_prepared_xact		2249	f	v	t	0	t
-1066	generate_series	23,23,23	23	f	i	t	0	t
-1067	generate_series	23,23	23	f	i	t	0	t
-1068	generate_series	20,20,20	20	f	i	t	0	t
-1069	generate_series	20,20	20	f	i	t	0	t
-1141	date_pli	1082,23	1082	f	i	t	0	f
-1142	date_mii	1082,23	1082	f	i	t	0	f
-1158	to_timestamp	701	1184	f	i	t	0	f
-1159	timezone	25,1184	1114	f	i	t	0	f
-1169	interval_pl	1186,1186	1186	f	i	t	0	f
-1170	interval_mi	1186,1186	1186	f	i	t	0	f
-1171	date_part	25,1184	701	f	s	t	0	f
-1172	date_part	25,1186	701	f	i	t	0	f
-1174	timestamptz	1082	1184	f	s	t	0	f
-1175	justify_hours	1186	1186	f	i	t	0	f
-1176	timestamptz	1082,1083	1184	f	s	t	0	f
-1178	date	1184	1082	f	s	t	0	f
-1179	jsonb_path_query_tz	3802,4072,3802,16	3802	f	s	t	0	t
-1181	age	28	23	f	s	t	0	f
-1191	generate_subscripts	2277,23,16	23	f	i	t	0	t
-1192	generate_subscripts	2277,23	23	f	i	t	0	t
-1194	log10	701	701	f	i	t	0	f
-1199	age	1184,1184	1186	f	i	t	0	f
-1200	interval	1186,23	1186	f	i	t	0	f
-1217	date_trunc	25,1184	1184	f	s	t	0	f
-1218	date_trunc	25,1186	1186	f	i	t	0	f
-1271	overlaps	1266,1266,1266,1266	16	f	i	f	0	f
-1273	date_part	25,1266	701	f	i	t	0	f
-1282	quote_ident	25	25	f	i	t	0	f
-1283	quote_literal	25	25	f	i	t	0	f
-1284	date_trunc	25,1184,25	1184	f	i	t	0	f
-1285	quote_literal	2283	25	f	s	t	0	f
-1289	quote_nullable	25	25	f	i	f	0	f
-1290	quote_nullable	2283	25	f	s	f	0	f
-1293	unnest	4537	3831	f	i	t	0	t
-1295	justify_days	1186	1186	f	i	t	0	f
-1299	now		1184	f	s	t	0	f
-1304	overlaps	1184,1184,1184,1184	16	f	i	f	0	f
-1305	overlaps	1184,1186,1184,1186	16	f	s	f	0	f
-1306	overlaps	1184,1184,1184,1186	16	f	s	f	0	f
-1307	overlaps	1184,1186,1184,1184	16	f	s	f	0	f
-1308	overlaps	1083,1083,1083,1083	16	f	i	f	0	f
-1309	overlaps	1083,1186,1083,1186	16	f	i	f	0	f
-1310	overlaps	1083,1083,1083,1186	16	f	i	f	0	f
-1311	overlaps	1083,1186,1083,1083	16	f	i	f	0	f
-1316	time	1114	1083	f	i	t	0	f
-1317	length	25	23	f	i	t	0	f
-1318	length	1042	23	f	i	t	0	f
-1326	interval_div	1186,701	1186	f	i	t	0	f
-1340	log	701	701	f	i	t	0	f
-1341	ln	701	701	f	i	t	0	f
-1342	round	701	701	f	i	t	0	f
-1343	trunc	701	701	f	i	t	0	f
-1344	sqrt	701	701	f	i	t	0	f
-1345	cbrt	701	701	f	i	t	0	f
-1346	pow	701,701	701	f	i	t	0	f
-1347	exp	701	701	f	i	t	0	f
-1359	timestamptz	1082,1266	1184	f	i	t	0	f
-1367	character_length	1042	23	f	i	t	0	f
-1368	power	701,701	701	f	i	t	0	f
-1369	character_length	25	23	f	i	t	0	f
-1370	interval	1083	1186	f	i	t	0	f
-1371	pg_lock_status		2249	f	v	t	0	t
-1372	char_length	1042	23	f	i	t	0	f
-1373	isfinite	1082	16	f	i	t	0	f
-1374	octet_length	25	23	f	i	t	0	f
-1375	octet_length	1042	23	f	i	t	0	f
-1376	factorial	20	1700	f	i	t	0	f
-1381	char_length	25	23	f	i	t	0	f
-1384	date_part	25,1082	701	f	i	t	0	f
-1385	date_part	25,1083	701	f	i	t	0	f
-1386	age	1184	1186	f	s	t	0	f
-1388	timetz	1184	1266	f	s	t	0	f
-1389	isfinite	1184	16	f	i	t	0	f
-1390	isfinite	1186	16	f	i	t	0	f
-1394	abs	700	700	f	i	t	0	f
-1395	abs	701	701	f	i	t	0	f
-1396	abs	20	20	f	i	t	0	f
-1397	abs	23	23	f	i	t	0	f
-1398	abs	21	21	f	i	t	0	f
-1404	overlay	25,25,23,23	25	f	i	t	0	f
-1405	overlay	25,25,23	25	f	i	t	0	f
-1419	time	1186	1083	f	i	t	0	f
-1481	log10	1700	1700	f	i	t	0	f
-1530	length	601	701	f	i	t	0	f
-1531	length	602	701	f	i	t	0	f
-1598	random		701	f	v	t	0	f
-1599	setseed	701	2278	f	v	t	0	f
-1600	asin	701	701	f	i	t	0	f
-1601	acos	701	701	f	i	t	0	f
-1602	atan	701	701	f	i	t	0	f
-1603	atan2	701,701	701	f	i	t	0	f
-1604	sin	701	701	f	i	t	0	f
-1605	cos	701	701	f	i	t	0	f
-1606	tan	701	701	f	i	t	0	f
-1607	cot	701	701	f	i	t	0	f
-1608	degrees	701	701	f	i	t	0	f
-1609	radians	701	701	f	i	t	0	f
-1610	pi		701	f	i	t	0	f
-1618	interval_mul	1186,701	1186	f	i	t	0	f
-1620	ascii	25	23	f	i	t	0	f
-1621	chr	23	25	f	i	t	0	f
-1622	repeat	25,23	25	f	i	t	0	f
-1680	substring	1560,23,23	1560	f	i	t	0	f
-1681	length	1560	23	f	i	t	0	f
-1682	octet_length	1560	23	f	i	t	0	f
-1686	pg_get_keywords		2249	f	s	t	0	t
-1689	aclexplode	1034	2249	f	s	t	0	t
-1698	position	1560,1560	23	f	i	t	0	f
-1699	substring	1560,23	1560	f	i	t	0	f
-1705	abs	1700	1700	f	i	t	0	f
-1706	sign	1700	1700	f	i	t	0	f
-1707	round	1700,23	1700	f	i	t	0	f
-1708	round	1700	1700	f	i	t	0	f
-1709	trunc	1700,23	1700	f	i	t	0	f
-1710	trunc	1700	1700	f	i	t	0	f
-1711	ceil	1700	1700	f	i	t	0	f
-1712	floor	1700	1700	f	i	t	0	f
-1713	length	17,19	23	f	s	t	0	f
-1714	convert_from	17,19	25	f	s	t	0	f
-1717	convert_to	25,19	17	f	s	t	0	f
-1728	mod	1700,1700	1700	f	i	t	0	f
-1730	sqrt	1700	1700	f	i	t	0	f
-1732	exp	1700	1700	f	i	t	0	f
-1734	ln	1700	1700	f	i	t	0	f
-1736	log	1700,1700	1700	f	i	t	0	f
-1738	pow	1700,1700	1700	f	i	t	0	f
-1741	log	1700	1700	f	i	t	0	f
-1768	to_char	1186,25	25	f	s	t	0	f
-1770	to_char	1184,25	25	f	s	t	0	f
-1772	to_char	1700,25	25	f	s	t	0	f
-1773	to_char	23,25	25	f	s	t	0	f
-1774	to_char	20,25	25	f	s	t	0	f
-1775	to_char	700,25	25	f	s	t	0	f
-1776	to_char	701,25	25	f	s	t	0	f
-1777	to_number	25,25	1700	f	s	t	0	f
-1778	to_timestamp	25,25	1184	f	s	t	0	f
-1780	to_date	25,25	1082	f	s	t	0	f
-1810	bit_length	17	23	f	i	t	0	f
-1811	bit_length	25	23	f	i	t	0	f
-1812	bit_length	1560	23	f	i	t	0	f
-1813	convert	17,19,19	17	f	s	t	0	f
-1845	to_ascii	25	25	f	i	t	0	f
-1846	to_ascii	25,23	25	f	i	t	0	f
-1847	to_ascii	25,19	25	f	i	t	0	f
-1892	int2and	21,21	21	f	i	t	0	f
-1893	int2or	21,21	21	f	i	t	0	f
-1894	int2xor	21,21	21	f	i	t	0	f
-1895	int2not	21	21	f	i	t	0	f
-1896	int2shl	21,23	21	f	i	t	0	f
-1897	int2shr	21,23	21	f	i	t	0	f
-1898	int4and	23,23	23	f	i	t	0	f
-1899	int4or	23,23	23	f	i	t	0	f
-1900	int4xor	23,23	23	f	i	t	0	f
-1901	int4not	23	23	f	i	t	0	f
-1902	int4shl	23,23	23	f	i	t	0	f
-1903	int4shr	23,23	23	f	i	t	0	f
-1904	int8and	20,20	20	f	i	t	0	f
-1905	int8or	20,20	20	f	i	t	0	f
-1906	int8xor	20,20	20	f	i	t	0	f
-1907	int8not	20	20	f	i	t	0	f
-1908	int8shl	20,23	20	f	i	t	0	f
-1909	int8shr	20,23	20	f	i	t	0	f
-1936	pg_stat_get_backend_idset		23	f	s	t	0	t
-1946	encode	17,25	25	f	i	t	0	f
-1947	decode	25,25	17	f	i	t	0	f
-1961	timestamp	1114,23	1114	f	i	t	0	f
-1967	timestamptz	1184,23	1184	f	i	t	0	f
-1968	time	1083,23	1083	f	i	t	0	f
-1969	timetz	1266,23	1266	f	i	t	0	f
-1973	div	1700,1700	1700	f	i	t	0	f
-2010	length	17	23	f	i	t	0	f
-2012	substring	17,23,23	17	f	i	t	0	f
-2013	substring	17,23	17	f	i	t	0	f
-2014	position	17,17	23	f	i	t	0	f
-2015	btrim	17,17	17	f	i	t	0	f
-2019	time	1184	1083	f	s	t	0	f
-2020	date_trunc	25,1114	1114	f	i	t	0	f
-2021	date_part	25,1114	701	f	i	t	0	f
-2022	pg_stat_get_activity	23	2249	f	s	f	0	t
-2024	timestamp	1082	1114	f	i	t	0	f
-2025	timestamp	1082,1083	1114	f	i	t	0	f
-2027	timestamp	1184	1114	f	s	t	0	f
-2028	timestamptz	1114	1184	f	s	t	0	f
-2029	date	1114	1082	f	i	t	0	f
-2032	timestamp_pl_interval	1114,1186	1114	f	i	t	0	f
-2033	timestamp_mi_interval	1114,1186	1114	f	i	t	0	f
-2037	timezone	25,1266	1266	f	s	t	0	f
-2038	timezone	1186,1266	1266	f	i	t	0	f
-2041	overlaps	1114,1114,1114,1114	16	f	i	f	0	f
-2042	overlaps	1114,1186,1114,1186	16	f	i	f	0	f
-2043	overlaps	1114,1114,1114,1186	16	f	i	f	0	f
-2044	overlaps	1114,1186,1114,1114	16	f	i	f	0	f
-2046	time	1266	1083	f	i	t	0	f
-2047	timetz	1083	1266	f	s	t	0	f
-2048	isfinite	1114	16	f	i	t	0	f
-2049	to_char	1114,25	25	f	s	t	0	f
-2050	max	2277	2277	a	i	f	0	f
-2051	min	2277	2277	a	i	f	0	f
-2058	age	1114,1114	1186	f	i	t	0	f
-2059	age	1114	1186	f	s	t	0	f
-2069	timezone	25,1114	1184	f	i	t	0	f
-2070	timezone	1186,1114	1184	f	i	t	0	f
-2073	substring	25,25	25	f	i	t	0	f
-2074	substring	25,25,25	25	f	i	t	0	f
-2084	pg_show_all_settings		2249	f	s	t	0	t
-2085	substr	17,23,23	17	f	i	t	0	f
-2086	substr	17,23	17	f	i	t	0	f
-2087	replace	25,25,25	25	f	i	t	0	f
-2088	split_part	25,25,23	25	f	i	t	0	f
-2089	to_hex	23	25	f	i	t	0	f
-2090	to_hex	20	25	f	i	t	0	f
-2100	avg	20	1700	a	i	f	0	f
-2101	avg	23	1700	a	i	f	0	f
-2102	avg	21	1700	a	i	f	0	f
-2103	avg	1700	1700	a	i	f	0	f
-2104	avg	700	701	a	i	f	0	f
-2105	avg	701	701	a	i	f	0	f
-2106	avg	1186	1186	a	i	f	0	f
-2107	sum	20	1700	a	i	f	0	f
-2108	sum	23	20	a	i	f	0	f
-2109	sum	21	20	a	i	f	0	f
-2110	sum	700	700	a	i	f	0	f
-2111	sum	701	701	a	i	f	0	f
-2112	sum	790	790	a	i	f	0	f
-2113	sum	1186	1186	a	i	f	0	f
-2114	sum	1700	1700	a	i	f	0	f
-2115	max	20	20	a	i	f	0	f
-2116	max	23	23	a	i	f	0	f
-2117	max	21	21	a	i	f	0	f
-2118	max	26	26	a	i	f	0	f
-2119	max	700	700	a	i	f	0	f
-2120	max	701	701	a	i	f	0	f
-2122	max	1082	1082	a	i	f	0	f
-2123	max	1083	1083	a	i	f	0	f
-2124	max	1266	1266	a	i	f	0	f
-2125	max	790	790	a	i	f	0	f
-2126	max	1114	1114	a	i	f	0	f
-2127	max	1184	1184	a	i	f	0	f
-2128	max	1186	1186	a	i	f	0	f
-2129	max	25	25	a	i	f	0	f
-2130	max	1700	1700	a	i	f	0	f
-2131	min	20	20	a	i	f	0	f
-2132	min	23	23	a	i	f	0	f
-2133	min	21	21	a	i	f	0	f
-2134	min	26	26	a	i	f	0	f
-2135	min	700	700	a	i	f	0	f
-2136	min	701	701	a	i	f	0	f
-2138	min	1082	1082	a	i	f	0	f
-2139	min	1083	1083	a	i	f	0	f
-2140	min	1266	1266	a	i	f	0	f
-2141	min	790	790	a	i	f	0	f
-2142	min	1114	1114	a	i	f	0	f
-2143	min	1184	1184	a	i	f	0	f
-2144	min	1186	1186	a	i	f	0	f
-2145	min	25	25	a	i	f	0	f
-2146	min	1700	1700	a	i	f	0	f
-2147	count	2276	20	a	i	f	0	f
-2148	variance	20	1700	a	i	f	0	f
-2149	variance	23	1700	a	i	f	0	f
-2150	variance	21	1700	a	i	f	0	f
-2151	variance	700	701	a	i	f	0	f
-2152	variance	701	701	a	i	f	0	f
-2153	variance	1700	1700	a	i	f	0	f
-2154	stddev	20	1700	a	i	f	0	f
-2155	stddev	23	1700	a	i	f	0	f
-2156	stddev	21	1700	a	i	f	0	f
-2157	stddev	700	701	a	i	f	0	f
-2158	stddev	701	701	a	i	f	0	f
-2159	stddev	1700	1700	a	i	f	0	f
-2167	ceiling	1700	1700	f	i	t	0	f
-2169	power	1700,1700	1700	f	i	t	0	f
-2170	width_bucket	1700,1700,1700,23	23	f	i	t	0	f
-2236	bit_and	21	21	a	i	f	0	f
-2237	bit_or	21	21	a	i	f	0	f
-2238	bit_and	23	23	a	i	f	0	f
-2239	bit_or	23	23	a	i	f	0	f
-2240	bit_and	20	20	a	i	f	0	f
-2241	bit_or	20	20	a	i	f	0	f
-2242	bit_and	1560	1560	a	i	f	0	f
-2243	bit_or	1560	1560	a	i	f	0	f
-2244	max	1042	1042	a	i	f	0	f
-2245	min	1042	1042	a	i	f	0	f
-2282	pg_get_backend_memory_contexts		2249	f	v	t	0	t
-2289	pg_options_to_table	1009	2249	f	s	t	0	t
-2306	pg_stat_get_slru		2249	f	s	f	0	t
-2308	ceil	701	701	f	i	t	0	f
-2309	floor	701	701	f	i	t	0	f
-2310	sign	701	701	f	i	t	0	f
-2311	md5	25	25	f	i	t	0	f
-2320	ceiling	701	701	f	i	t	0	f
-2321	md5	17	25	f	i	t	0	f
-2331	unnest	2277	2283	f	i	t	0	t
-2425	float4send	700	17	f	i	t	0	f
-2427	float8send	701	17	f	i	t	0	f
-2462	sinh	701	701	f	i	t	0	f
-2463	cosh	701	701	f	i	t	0	f
-2464	tanh	701	701	f	i	t	0	f
-2465	asinh	701	701	f	i	t	0	f
-2466	acosh	701	701	f	i	t	0	f
-2467	atanh	701	701	f	i	t	0	f
-2510	pg_prepared_statement		2249	f	s	t	0	t
-2511	pg_cursor		2249	f	s	t	0	t
-2517	bool_and	16	16	a	i	f	0	f
-2518	bool_or	16	16	a	i	f	0	f
-2519	every	16	16	a	i	f	0	f
-2556	pg_tablespace_databases	26	26	f	s	t	0	t
-2599	pg_timezone_abbrevs		2249	f	s	t	0	t
-2625	pg_ls_dir	25	25	f	v	t	0	t
-2641	var_samp	20	1700	a	i	f	0	f
-2642	var_samp	23	1700	a	i	f	0	f
-2643	var_samp	21	1700	a	i	f	0	f
-2644	var_samp	700	701	a	i	f	0	f
-2645	var_samp	701	701	a	i	f	0	f
-2646	var_samp	1700	1700	a	i	f	0	f
-2647	transaction_timestamp		1184	f	s	t	0	f
-2648	statement_timestamp		1184	f	s	t	0	f
-2649	clock_timestamp		1184	f	v	t	0	f
-2711	justify_interval	1186	1186	f	i	t	0	f
-2712	stddev_samp	20	1700	a	i	f	0	f
-2713	stddev_samp	23	1700	a	i	f	0	f
-2714	stddev_samp	21	1700	a	i	f	0	f
-2715	stddev_samp	700	701	a	i	f	0	f
-2716	stddev_samp	701	701	a	i	f	0	f
-2717	stddev_samp	1700	1700	a	i	f	0	f
-2718	var_pop	20	1700	a	i	f	0	f
-2719	var_pop	23	1700	a	i	f	0	f
-2720	var_pop	21	1700	a	i	f	0	f
-2721	var_pop	700	701	a	i	f	0	f
-2722	var_pop	701	701	a	i	f	0	f
-2723	var_pop	1700	1700	a	i	f	0	f
-2724	stddev_pop	20	1700	a	i	f	0	f
-2725	stddev_pop	23	1700	a	i	f	0	f
-2726	stddev_pop	21	1700	a	i	f	0	f
-2727	stddev_pop	700	701	a	i	f	0	f
-2728	stddev_pop	701	701	a	i	f	0	f
-2729	stddev_pop	1700	1700	a	i	f	0	f
-2731	asind	701	701	f	i	t	0	f
-2732	acosd	701	701	f	i	t	0	f
-2733	atand	701	701	f	i	t	0	f
-2734	atan2d	701,701	701	f	i	t	0	f
-2735	sind	701	701	f	i	t	0	f
-2736	cosd	701	701	f	i	t	0	f
-2737	tand	701	701	f	i	t	0	f
-2738	cotd	701	701	f	i	t	0	f
-2763	regexp_matches	25,25	1009	f	i	t	0	t
-2764	regexp_matches	25,25,25	1009	f	i	t	0	t
-2765	regexp_split_to_table	25,25	25	f	i	t	0	t
-2766	regexp_split_to_table	25,25,25	25	f	i	t	0	t
-2797	max	27	27	a	i	f	0	f
-2798	min	27	27	a	i	f	0	f
-2803	count		20	a	i	f	0	f
-2818	regr_count	701,701	20	a	i	f	0	f
-2819	regr_sxx	701,701	701	a	i	f	0	f
-2820	regr_syy	701,701	701	a	i	f	0	f
-2821	regr_sxy	701,701	701	a	i	f	0	f
-2822	regr_avgx	701,701	701	a	i	f	0	f
-2823	regr_avgy	701,701	701	a	i	f	0	f
-2824	regr_r2	701,701	701	a	i	f	0	f
-2825	regr_slope	701,701	701	a	i	f	0	f
-2826	regr_intercept	701,701	701	a	i	f	0	f
-2827	covar_pop	701,701	701	a	i	f	0	f
-2828	covar_samp	701,701	701	a	i	f	0	f
-2829	corr	701,701	701	a	i	f	0	f
-2856	pg_timezone_names		2249	f	s	t	0	t
-2947	txid_snapshot_xip	2970	20	f	i	t	0	t
-3030	overlay	1560,1560,23,23	1560	f	i	t	0	f
-3031	overlay	1560,1560,23	1560	f	i	t	0	f
-3032	get_bit	1560,23	23	f	i	t	0	f
-3033	set_bit	1560,23,23	1560	f	i	t	0	f
-3035	pg_listening_channels		25	f	s	t	0	t
-3058	concat	2276	25	f	s	f	2276	f
-3059	concat_ws	25,2276	25	f	s	f	2276	f
-3060	left	25,23	25	f	i	t	0	f
-3061	right	25,23	25	f	i	t	0	f
-3062	reverse	25	25	f	i	t	0	f
-3082	pg_available_extensions		2249	f	s	t	0	t
-3083	pg_available_extension_versions		2249	f	s	t	0	t
-3084	pg_extension_update_paths	19	2249	f	s	t	0	t
-3099	pg_stat_get_wal_senders		2249	f	s	f	0	t
-3100	row_number		20	w	i	f	0	f
-3101	rank		20	w	i	f	0	f
-3102	dense_rank		20	w	i	f	0	f
-3103	percent_rank		701	w	i	f	0	f
-3104	cume_dist		701	w	i	f	0	f
-3105	ntile	23	23	w	i	t	0	f
-3106	lag	2283	2283	w	i	t	0	f
-3107	lag	2283,23	2283	w	i	t	0	f
-3108	lag	5077,23,5077	5077	w	i	t	0	f
-3109	lead	2283	2283	w	i	t	0	f
-3110	lead	2283,23	2283	w	i	t	0	f
-3111	lead	5077,23,5077	5077	w	i	t	0	f
-3112	first_value	2283	2283	w	i	t	0	f
-3113	last_value	2283	2283	w	i	t	0	f
-3114	nth_value	2283,23	2283	w	i	t	0	f
-3205	json_to_recordset	114	2249	f	s	f	0	t
-3208	jsonb_each	3802	2249	f	i	t	0	t
-3218	width_bucket	5077,5078	23	f	i	t	0	f
-3219	jsonb_array_elements	3802	3802	f	i	t	0	t
-3259	generate_series	1700,1700,1700	1700	f	i	t	0	t
-3260	generate_series	1700,1700	1700	f	i	t	0	t
-3281	scale	1700	23	f	i	t	0	f
-3297	pg_ls_dir	25,16,16	25	f	v	t	0	t
-3318	pg_stat_get_progress_info	25	2249	f	s	t	0	t
-3322	unnest	3614	2249	f	i	t	0	t
-3329	pg_show_all_file_settings		2249	f	v	t	0	t
-3353	pg_ls_logdir		2249	f	v	t	0	t
-3354	pg_ls_waldir		2249	f	v	t	0	t
-3400	pg_config		2249	f	s	t	0	t
-3401	pg_hba_file_rules		2249	f	v	t	0	t
-3419	sha224	17	17	f	i	t	0	f
-3420	sha256	17	17	f	i	t	0	f
-3421	sha384	17	17	f	i	t	0	f
-3422	sha512	17	17	f	i	t	0	f
-3423	pg_partition_tree	2205	2249	f	v	t	0	t
-3425	pg_partition_ancestors	2205	2205	f	v	t	0	t
-3427	pg_mcv_list_items	5017	2249	f	s	t	0	t
-3432	gen_random_uuid		2950	f	v	t	0	f
-3461	make_timestamp	23,23,23,23,23,701	1114	f	i	t	0	f
-3462	make_timestamptz	23,23,23,23,23,701	1184	f	s	t	0	f
-3463	make_timestamptz	23,23,23,23,23,701,25	1184	f	s	t	0	f
-3465	jsonb_array_elements_text	3802	25	f	i	t	0	t
-3475	jsonb_populate_recordset	2283,3802	2283	f	s	f	0	t
-3491	jsonb_to_recordset	3802	2249	f	s	f	0	t
-3526	max	3500	3500	a	i	f	0	f
-3527	min	3500	3500	a	i	f	0	f
-3538	string_agg	25,25	25	a	i	f	0	f
-3539	format	25,2276	25	f	s	f	2276	f
-3540	format	25	25	f	s	f	0	f
-3545	string_agg	17,17	17	a	i	f	0	f
-3564	max	869	869	a	i	f	0	f
-3565	min	869	869	a	i	f	0	f
-3566	pg_event_trigger_dropped_objects		2249	f	s	t	0	t
-3689	ts_stat	25	2249	f	v	t	0	t
-3690	ts_stat	25,25	2249	f	v	t	0	t
-3696	starts_with	25,25	16	f	i	t	0	f
-3711	length	3614	23	f	i	t	0	f
-3713	ts_token_type	26	2249	f	i	t	0	t
-3714	ts_token_type	25	2249	f	s	t	0	t
-3715	ts_parse	26,25	2249	f	i	t	0	t
-3716	ts_parse	25,25	2249	f	s	t	0	t
-3781	pg_get_replication_slots		2249	f	s	f	0	t
-3782	pg_logical_slot_get_changes	19,3220,23,1009	2249	f	v	f	25	t
-3783	pg_logical_slot_get_binary_changes	19,3220,23,1009	2249	f	v	f	25	t
-3784	pg_logical_slot_peek_changes	19,3220,23,1009	2249	f	v	f	25	t
-3785	pg_logical_slot_peek_binary_changes	19,3220,23,1009	2249	f	v	f	25	t
-3819	pg_get_multixact_members	28	2249	f	v	t	0	t
-3846	make_date	23,23,23	1082	f	i	t	0	f
-3847	make_time	23,23,701	1083	f	i	t	0	f
-3848	lower	3831	2283	f	i	t	0	f
-3849	upper	3831	2283	f	i	t	0	f
-3931	jsonb_object_keys	3802	25	f	i	t	0	t
-3932	jsonb_each_text	3802	2249	f	i	t	0	t
-3955	json_array_elements	114	114	f	i	t	0	t
-3957	json_object_keys	114	25	f	i	t	0	t
-3958	json_each	114	2249	f	i	t	0	t
-3959	json_each_text	114	2249	f	i	t	0	t
-3961	json_populate_recordset	2283,114,16	2283	f	s	f	0	t
-3969	json_array_elements_text	114	25	f	i	t	0	t
-3986	rank	2276	20	a	i	f	2276	f
-3988	percent_rank	2276	701	a	i	f	2276	f
-3990	cume_dist	2276	701	a	i	f	2276	f
-3992	dense_rank	2276	20	a	i	f	2276	f
-4006	jsonb_path_query	3802,4072,3802,16	3802	f	i	t	0	t
-4112	trunc	774	774	f	i	t	0	f
-4189	max	3220	3220	a	i	f	0	f
-4190	min	3220	3220	a	i	f	0	f
-4235	lower	4537	2283	f	i	t	0	f
-4236	upper	4537	2283	f	i	t	0	f
-4568	pg_event_trigger_ddl_commands		2249	f	s	t	0	t
-5029	pg_ls_tmpdir		2249	f	v	t	0	t
-5030	pg_ls_tmpdir	26	2249	f	v	t	0	t
-5031	pg_ls_archive_statusdir		2249	f	v	t	0	t
-5042	min_scale	1700	23	f	i	t	0	f
-5043	trim_scale	1700	1700	f	i	t	0	f
-5044	gcd	23,23	23	f	i	t	0	f
-5045	gcd	20,20	20	f	i	t	0	f
-5046	lcm	23,23	23	f	i	t	0	f
-5047	lcm	20,20	20	f	i	t	0	f
-5048	gcd	1700,1700	1700	f	i	t	0	f
-5049	lcm	1700,1700	1700	f	i	t	0	f
-5052	pg_get_shmem_allocations		2249	f	v	t	0	t
-5064	pg_snapshot_xip	5038	5069	f	i	t	0	t
-5099	max	5069	5069	a	i	f	0	f
-5100	min	5069	5069	a	i	f	0	f
-6014	pg_show_replication_origin_status		2249	f	v	f	0	t
-6118	pg_stat_get_subscription	26	2249	f	s	f	0	t
-6119	pg_get_publication_tables	1009	2249	f	s	t	25	t
-6159	pg_get_catalog_foreign_keys		2249	f	s	t	0	t
-6160	string_to_table	25,25	25	f	i	f	0	t
-6161	string_to_table	25,25,25	25	f	i	f	0	t
-6162	bit_count	1560	20	f	i	t	0	f
-6163	bit_count	17	20	f	i	t	0	f
-6164	bit_xor	21	21	a	i	f	0	f
-6165	bit_xor	23	23	a	i	f	0	f
-6166	bit_xor	20	20	a	i	f	0	f
-6167	bit_xor	1560	1560	a	i	f	0	f
-6177	date_bin	1186,1114,1114	1114	f	i	t	0	f
-6178	date_bin	1186,1184,1184	1184	f	i	t	0	f
-6183	ts_debug	3734,25	2249	f	s	t	0	t
-6184	ts_debug	25	2249	f	s	t	0	t
-6195	ltrim	17,17	17	f	i	t	0	f
-6196	rtrim	17,17	17	f	i	t	0	f
-6198	unistr	25	25	f	i	t	0	f
-6199	extract	25,1082	1700	f	i	t	0	f
-6200	extract	25,1083	1700	f	i	t	0	f
-6201	extract	25,1266	1700	f	i	t	0	f
-6202	extract	25,1114	1700	f	i	t	0	f
-6203	extract	25,1184	1700	f	s	t	0	f
-6204	extract	25,1186	1700	f	i	t	0	f
-6214	pg_stat_get_io		2249	f	v	t	0	t
-6219	erf	701	701	f	i	t	0	f
-6220	erfc	701	701	f	i	t	0	f
-6221	date_add	1184,1186	1184	f	s	t	0	f
-6222	date_add	1184,1186,25	1184	f	i	t	0	f
-6223	date_subtract	1184,1186	1184	f	s	t	0	f
-6224	pg_get_wal_resource_managers		2249	f	v	t	0	t
-6248	pg_stat_get_recovery_prefetch		2249	f	v	t	0	t
-6250	pg_ident_file_mappings		2249	f	v	t	0	t
-6270	pg_ls_logicalsnapdir		2249	f	v	t	0	t
-6271	pg_ls_logicalmapdir		2249	f	v	t	0	t
-6272	pg_ls_replslotdir	25	2249	f	v	t	0	t
-6273	date_subtract	1184,1186,25	1184	f	i	t	0	f
-6274	generate_series	1184,1184,1186,25	1184	f	i	t	0	t
-6291	any_value	2283	2283	a	i	f	0	f
-6318	pg_get_wait_events		2249	f	v	t	0	t
-6321	pg_available_wal_summaries		2249	f	v	t	0	t
-6322	pg_wal_summary_contents	20,3220,3220	2249	f	v	t	0	t
-6330	to_bin	23	25	f	i	t	0	f
-6331	to_bin	20	25	f	i	t	0	f
-6332	to_oct	23	25	f	i	t	0	f
-6333	to_oct	20	25	f	i	t	0	f
-6334	timezone	1184	1114	f	s	t	0	f
-6335	timezone	1114	1184	f	s	t	0	f
-6336	timezone	1266	1266	f	s	t	0	f
-6339	random	23,23	23	f	v	t	0	f
-6340	random	20,20	20	f	v	t	0	f
-6341	random	1700,1700	1700	f	v	t	0	f
-6342	uuid_extract_timestamp	2950	1184	f	i	t	0	f
-6343	uuid_extract_version	2950	21	f	i	t	0	f
+274	timeofday		25	f	v	t	0	f		
+320	width_bucket	701,701,701,23	23	f	i	t	0	f		
+438	num_nulls	2276	23	f	i	f	2276	f		
+440	num_nonnulls	2276	23	f	i	f	2276	f		
+720	octet_length	17	23	f	i	t	0	f		
+721	get_byte	17,23	23	f	i	t	0	f		
+722	set_byte	17,23,23	17	f	i	t	0	f		
+723	get_bit	17,20	23	f	i	t	0	f		
+724	set_bit	17,20,23	17	f	i	t	0	f		
+749	overlay	17,17,23,23	17	f	i	t	0	f		
+752	overlay	17,17,23	17	f	i	t	0	f		
+753	trunc	829	829	f	i	t	0	f		
+849	position	25,25	23	f	i	t	0	f		
+868	strpos	25,25	23	f	i	t	0	f		
+870	lower	25	25	f	i	t	0	f		
+871	upper	25	25	f	i	t	0	f		
+872	initcap	25	25	f	i	t	0	f		
+873	lpad	25,23,25	25	f	i	t	0	f		
+874	rpad	25,23,25	25	f	i	t	0	f		
+875	ltrim	25,25	25	f	i	t	0	f		
+876	rtrim	25,25	25	f	i	t	0	f		
+877	substr	25,23,23	25	f	i	t	0	f		
+878	translate	25,25,25	25	f	i	t	0	f		
+879	lpad	25,23	25	f	i	t	0	f		
+880	rpad	25,23	25	f	i	t	0	f		
+881	ltrim	25	25	f	i	t	0	f		
+882	rtrim	25	25	f	i	t	0	f		
+883	substr	25,23	25	f	i	t	0	f		
+884	btrim	25,25	25	f	i	t	0	f		
+885	btrim	25	25	f	i	t	0	f		
+936	substring	25,23,23	25	f	i	t	0	f		
+937	substring	25,23	25	f	i	t	0	f		
+938	generate_series	1114,1114,1186	1114	f	i	t	0	t		
+939	generate_series	1184,1184,1186	1184	f	s	t	0	t		
+940	mod	21,21	21	f	i	t	0	f		
+941	mod	23,23	23	f	i	t	0	f		
+947	mod	20,20	20	f	i	t	0	f		
+1026	timezone	1186,1184	1114	f	i	t	0	f		
+1065	pg_prepared_xact		2249	f	v	t	0	t		
+1066	generate_series	23,23,23	23	f	i	t	0	t		
+1067	generate_series	23,23	23	f	i	t	0	t		
+1068	generate_series	20,20,20	20	f	i	t	0	t		
+1069	generate_series	20,20	20	f	i	t	0	t		
+1141	date_pli	1082,23	1082	f	i	t	0	f		
+1142	date_mii	1082,23	1082	f	i	t	0	f		
+1158	to_timestamp	701	1184	f	i	t	0	f		
+1159	timezone	25,1184	1114	f	i	t	0	f		
+1169	interval_pl	1186,1186	1186	f	i	t	0	f		
+1170	interval_mi	1186,1186	1186	f	i	t	0	f		
+1171	date_part	25,1184	701	f	s	t	0	f		
+1172	date_part	25,1186	701	f	i	t	0	f		
+1174	timestamptz	1082	1184	f	s	t	0	f		
+1175	justify_hours	1186	1186	f	i	t	0	f		
+1176	timestamptz	1082,1083	1184	f	s	t	0	f		
+1178	date	1184	1082	f	s	t	0	f		
+1179	jsonb_path_query_tz	3802,4072,3802,16	3802	f	s	t	0	t	target,path,vars,silent	'{}'::jsonb, false
+1181	age	28	23	f	s	t	0	f		
+1191	generate_subscripts	2277,23,16	23	f	i	t	0	t		
+1192	generate_subscripts	2277,23	23	f	i	t	0	t		
+1194	log10	701	701	f	i	t	0	f		
+1199	age	1184,1184	1186	f	i	t	0	f		
+1200	interval	1186,23	1186	f	i	t	0	f		
+1217	date_trunc	25,1184	1184	f	s	t	0	f		
+1218	date_trunc	25,1186	1186	f	i	t	0	f		
+1271	overlaps	1266,1266,1266,1266	16	f	i	f	0	f		
+1273	date_part	25,1266	701	f	i	t	0	f		
+1282	quote_ident	25	25	f	i	t	0	f		
+1283	quote_literal	25	25	f	i	t	0	f		
+1284	date_trunc	25,1184,25	1184	f	i	t	0	f		
+1285	quote_literal	2283	25	f	s	t	0	f		
+1289	quote_nullable	25	25	f	i	f	0	f		
+1290	quote_nullable	2283	25	f	s	f	0	f		
+1293	unnest	4537	3831	f	i	t	0	t		
+1295	justify_days	1186	1186	f	i	t	0	f		
+1299	now		1184	f	s	t	0	f		
+1304	overlaps	1184,1184,1184,1184	16	f	i	f	0	f		
+1305	overlaps	1184,1186,1184,1186	16	f	s	f	0	f		
+1306	overlaps	1184,1184,1184,1186	16	f	s	f	0	f		
+1307	overlaps	1184,1186,1184,1184	16	f	s	f	0	f		
+1308	overlaps	1083,1083,1083,1083	16	f	i	f	0	f		
+1309	overlaps	1083,1186,1083,1186	16	f	i	f	0	f		
+1310	overlaps	1083,1083,1083,1186	16	f	i	f	0	f		
+1311	overlaps	1083,1186,1083,1083	16	f	i	f	0	f		
+1316	time	1114	1083	f	i	t	0	f		
+1317	length	25	23	f	i	t	0	f		
+1318	length	1042	23	f	i	t	0	f		
+1326	interval_div	1186,701	1186	f	i	t	0	f		
+1340	log	701	701	f	i	t	0	f		
+1341	ln	701	701	f	i	t	0	f		
+1342	round	701	701	f	i	t	0	f		
+1343	trunc	701	701	f	i	t	0	f		
+1344	sqrt	701	701	f	i	t	0	f		
+1345	cbrt	701	701	f	i	t	0	f		
+1346	pow	701,701	701	f	i	t	0	f		
+1347	exp	701	701	f	i	t	0	f		
+1359	timestamptz	1082,1266	1184	f	i	t	0	f		
+1367	character_length	1042	23	f	i	t	0	f		
+1368	power	701,701	701	f	i	t	0	f		
+1369	character_length	25	23	f	i	t	0	f		
+1370	interval	1083	1186	f	i	t	0	f		
+1371	pg_lock_status		2249	f	v	t	0	t		
+1372	char_length	1042	23	f	i	t	0	f		
+1373	isfinite	1082	16	f	i	t	0	f		
+1374	octet_length	25	23	f	i	t	0	f		
+1375	octet_length	1042	23	f	i	t	0	f		
+1376	factorial	20	1700	f	i	t	0	f		
+1381	char_length	25	23	f	i	t	0	f		
+1384	date_part	25,1082	701	f	i	t	0	f		
+1385	date_part	25,1083	701	f	i	t	0	f		
+1386	age	1184	1186	f	s	t	0	f		
+1388	timetz	1184	1266	f	s	t	0	f		
+1389	isfinite	1184	16	f	i	t	0	f		
+1390	isfinite	1186	16	f	i	t	0	f		
+1394	abs	700	700	f	i	t	0	f		
+1395	abs	701	701	f	i	t	0	f		
+1396	abs	20	20	f	i	t	0	f		
+1397	abs	23	23	f	i	t	0	f		
+1398	abs	21	21	f	i	t	0	f		
+1404	overlay	25,25,23,23	25	f	i	t	0	f		
+1405	overlay	25,25,23	25	f	i	t	0	f		
+1419	time	1186	1083	f	i	t	0	f		
+1481	log10	1700	1700	f	i	t	0	f		
+1530	length	601	701	f	i	t	0	f		
+1531	length	602	701	f	i	t	0	f		
+1598	random		701	f	v	t	0	f		
+1599	setseed	701	2278	f	v	t	0	f		
+1600	asin	701	701	f	i	t	0	f		
+1601	acos	701	701	f	i	t	0	f		
+1602	atan	701	701	f	i	t	0	f		
+1603	atan2	701,701	701	f	i	t	0	f		
+1604	sin	701	701	f	i	t	0	f		
+1605	cos	701	701	f	i	t	0	f		
+1606	tan	701	701	f	i	t	0	f		
+1607	cot	701	701	f	i	t	0	f		
+1608	degrees	701	701	f	i	t	0	f		
+1609	radians	701	701	f	i	t	0	f		
+1610	pi		701	f	i	t	0	f		
+1618	interval_mul	1186,701	1186	f	i	t	0	f		
+1620	ascii	25	23	f	i	t	0	f		
+1621	chr	23	25	f	i	t	0	f		
+1622	repeat	25,23	25	f	i	t	0	f		
+1680	substring	1560,23,23	1560	f	i	t	0	f		
+1681	length	1560	23	f	i	t	0	f		
+1682	octet_length	1560	23	f	i	t	0	f		
+1686	pg_get_keywords		2249	f	s	t	0	t		
+1689	aclexplode	1034	2249	f	s	t	0	t	acl	
+1698	position	1560,1560	23	f	i	t	0	f		
+1699	substring	1560,23	1560	f	i	t	0	f		
+1705	abs	1700	1700	f	i	t	0	f		
+1706	sign	1700	1700	f	i	t	0	f		
+1707	round	1700,23	1700	f	i	t	0	f		
+1708	round	1700	1700	f	i	t	0	f		
+1709	trunc	1700,23	1700	f	i	t	0	f		
+1710	trunc	1700	1700	f	i	t	0	f		
+1711	ceil	1700	1700	f	i	t	0	f		
+1712	floor	1700	1700	f	i	t	0	f		
+1713	length	17,19	23	f	s	t	0	f		
+1714	convert_from	17,19	25	f	s	t	0	f		
+1717	convert_to	25,19	17	f	s	t	0	f		
+1728	mod	1700,1700	1700	f	i	t	0	f		
+1730	sqrt	1700	1700	f	i	t	0	f		
+1732	exp	1700	1700	f	i	t	0	f		
+1734	ln	1700	1700	f	i	t	0	f		
+1736	log	1700,1700	1700	f	i	t	0	f		
+1738	pow	1700,1700	1700	f	i	t	0	f		
+1741	log	1700	1700	f	i	t	0	f		
+1768	to_char	1186,25	25	f	s	t	0	f		
+1770	to_char	1184,25	25	f	s	t	0	f		
+1772	to_char	1700,25	25	f	s	t	0	f		
+1773	to_char	23,25	25	f	s	t	0	f		
+1774	to_char	20,25	25	f	s	t	0	f		
+1775	to_char	700,25	25	f	s	t	0	f		
+1776	to_char	701,25	25	f	s	t	0	f		
+1777	to_number	25,25	1700	f	s	t	0	f		
+1778	to_timestamp	25,25	1184	f	s	t	0	f		
+1780	to_date	25,25	1082	f	s	t	0	f		
+1810	bit_length	17	23	f	i	t	0	f		
+1811	bit_length	25	23	f	i	t	0	f		
+1812	bit_length	1560	23	f	i	t	0	f		
+1813	convert	17,19,19	17	f	s	t	0	f		
+1845	to_ascii	25	25	f	i	t	0	f		
+1846	to_ascii	25,23	25	f	i	t	0	f		
+1847	to_ascii	25,19	25	f	i	t	0	f		
+1892	int2and	21,21	21	f	i	t	0	f		
+1893	int2or	21,21	21	f	i	t	0	f		
+1894	int2xor	21,21	21	f	i	t	0	f		
+1895	int2not	21	21	f	i	t	0	f		
+1896	int2shl	21,23	21	f	i	t	0	f		
+1897	int2shr	21,23	21	f	i	t	0	f		
+1898	int4and	23,23	23	f	i	t	0	f		
+1899	int4or	23,23	23	f	i	t	0	f		
+1900	int4xor	23,23	23	f	i	t	0	f		
+1901	int4not	23	23	f	i	t	0	f		
+1902	int4shl	23,23	23	f	i	t	0	f		
+1903	int4shr	23,23	23	f	i	t	0	f		
+1904	int8and	20,20	20	f	i	t	0	f		
+1905	int8or	20,20	20	f	i	t	0	f		
+1906	int8xor	20,20	20	f	i	t	0	f		
+1907	int8not	20	20	f	i	t	0	f		
+1908	int8shl	20,23	20	f	i	t	0	f		
+1909	int8shr	20,23	20	f	i	t	0	f		
+1936	pg_stat_get_backend_idset		23	f	s	t	0	t		
+1946	encode	17,25	25	f	i	t	0	f		
+1947	decode	25,25	17	f	i	t	0	f		
+1961	timestamp	1114,23	1114	f	i	t	0	f		
+1967	timestamptz	1184,23	1184	f	i	t	0	f		
+1968	time	1083,23	1083	f	i	t	0	f		
+1969	timetz	1266,23	1266	f	i	t	0	f		
+1973	div	1700,1700	1700	f	i	t	0	f		
+2010	length	17	23	f	i	t	0	f		
+2012	substring	17,23,23	17	f	i	t	0	f		
+2013	substring	17,23	17	f	i	t	0	f		
+2014	position	17,17	23	f	i	t	0	f		
+2015	btrim	17,17	17	f	i	t	0	f		
+2019	time	1184	1083	f	s	t	0	f		
+2020	date_trunc	25,1114	1114	f	i	t	0	f		
+2021	date_part	25,1114	701	f	i	t	0	f		
+2022	pg_stat_get_activity	23	2249	f	s	f	0	t	pid	
+2024	timestamp	1082	1114	f	i	t	0	f		
+2025	timestamp	1082,1083	1114	f	i	t	0	f		
+2027	timestamp	1184	1114	f	s	t	0	f		
+2028	timestamptz	1114	1184	f	s	t	0	f		
+2029	date	1114	1082	f	i	t	0	f		
+2032	timestamp_pl_interval	1114,1186	1114	f	i	t	0	f		
+2033	timestamp_mi_interval	1114,1186	1114	f	i	t	0	f		
+2037	timezone	25,1266	1266	f	s	t	0	f		
+2038	timezone	1186,1266	1266	f	i	t	0	f		
+2041	overlaps	1114,1114,1114,1114	16	f	i	f	0	f		
+2042	overlaps	1114,1186,1114,1186	16	f	i	f	0	f		
+2043	overlaps	1114,1114,1114,1186	16	f	i	f	0	f		
+2044	overlaps	1114,1186,1114,1114	16	f	i	f	0	f		
+2046	time	1266	1083	f	i	t	0	f		
+2047	timetz	1083	1266	f	s	t	0	f		
+2048	isfinite	1114	16	f	i	t	0	f		
+2049	to_char	1114,25	25	f	s	t	0	f		
+2050	max	2277	2277	a	i	f	0	f		
+2051	min	2277	2277	a	i	f	0	f		
+2058	age	1114,1114	1186	f	i	t	0	f		
+2059	age	1114	1186	f	s	t	0	f		
+2069	timezone	25,1114	1184	f	i	t	0	f		
+2070	timezone	1186,1114	1184	f	i	t	0	f		
+2073	substring	25,25	25	f	i	t	0	f		
+2074	substring	25,25,25	25	f	i	t	0	f		
+2084	pg_show_all_settings		2249	f	s	t	0	t		
+2085	substr	17,23,23	17	f	i	t	0	f		
+2086	substr	17,23	17	f	i	t	0	f		
+2087	replace	25,25,25	25	f	i	t	0	f		
+2088	split_part	25,25,23	25	f	i	t	0	f		
+2089	to_hex	23	25	f	i	t	0	f		
+2090	to_hex	20	25	f	i	t	0	f		
+2100	avg	20	1700	a	i	f	0	f		
+2101	avg	23	1700	a	i	f	0	f		
+2102	avg	21	1700	a	i	f	0	f		
+2103	avg	1700	1700	a	i	f	0	f		
+2104	avg	700	701	a	i	f	0	f		
+2105	avg	701	701	a	i	f	0	f		
+2106	avg	1186	1186	a	i	f	0	f		
+2107	sum	20	1700	a	i	f	0	f		
+2108	sum	23	20	a	i	f	0	f		
+2109	sum	21	20	a	i	f	0	f		
+2110	sum	700	700	a	i	f	0	f		
+2111	sum	701	701	a	i	f	0	f		
+2112	sum	790	790	a	i	f	0	f		
+2113	sum	1186	1186	a	i	f	0	f		
+2114	sum	1700	1700	a	i	f	0	f		
+2115	max	20	20	a	i	f	0	f		
+2116	max	23	23	a	i	f	0	f		
+2117	max	21	21	a	i	f	0	f		
+2118	max	26	26	a	i	f	0	f		
+2119	max	700	700	a	i	f	0	f		
+2120	max	701	701	a	i	f	0	f		
+2122	max	1082	1082	a	i	f	0	f		
+2123	max	1083	1083	a	i	f	0	f		
+2124	max	1266	1266	a	i	f	0	f		
+2125	max	790	790	a	i	f	0	f		
+2126	max	1114	1114	a	i	f	0	f		
+2127	max	1184	1184	a	i	f	0	f		
+2128	max	1186	1186	a	i	f	0	f		
+2129	max	25	25	a	i	f	0	f		
+2130	max	1700	1700	a	i	f	0	f		
+2131	min	20	20	a	i	f	0	f		
+2132	min	23	23	a	i	f	0	f		
+2133	min	21	21	a	i	f	0	f		
+2134	min	26	26	a	i	f	0	f		
+2135	min	700	700	a	i	f	0	f		
+2136	min	701	701	a	i	f	0	f		
+2138	min	1082	1082	a	i	f	0	f		
+2139	min	1083	1083	a	i	f	0	f		
+2140	min	1266	1266	a	i	f	0	f		
+2141	min	790	790	a	i	f	0	f		
+2142	min	1114	1114	a	i	f	0	f		
+2143	min	1184	1184	a	i	f	0	f		
+2144	min	1186	1186	a	i	f	0	f		
+2145	min	25	25	a	i	f	0	f		
+2146	min	1700	1700	a	i	f	0	f		
+2147	count	2276	20	a	i	f	0	f		
+2148	variance	20	1700	a	i	f	0	f		
+2149	variance	23	1700	a	i	f	0	f		
+2150	variance	21	1700	a	i	f	0	f		
+2151	variance	700	701	a	i	f	0	f		
+2152	variance	701	701	a	i	f	0	f		
+2153	variance	1700	1700	a	i	f	0	f		
+2154	stddev	20	1700	a	i	f	0	f		
+2155	stddev	23	1700	a	i	f	0	f		
+2156	stddev	21	1700	a	i	f	0	f		
+2157	stddev	700	701	a	i	f	0	f		
+2158	stddev	701	701	a	i	f	0	f		
+2159	stddev	1700	1700	a	i	f	0	f		
+2167	ceiling	1700	1700	f	i	t	0	f		
+2169	power	1700,1700	1700	f	i	t	0	f		
+2170	width_bucket	1700,1700,1700,23	23	f	i	t	0	f		
+2236	bit_and	21	21	a	i	f	0	f		
+2237	bit_or	21	21	a	i	f	0	f		
+2238	bit_and	23	23	a	i	f	0	f		
+2239	bit_or	23	23	a	i	f	0	f		
+2240	bit_and	20	20	a	i	f	0	f		
+2241	bit_or	20	20	a	i	f	0	f		
+2242	bit_and	1560	1560	a	i	f	0	f		
+2243	bit_or	1560	1560	a	i	f	0	f		
+2244	max	1042	1042	a	i	f	0	f		
+2245	min	1042	1042	a	i	f	0	f		
+2282	pg_get_backend_memory_contexts		2249	f	v	t	0	t		
+2289	pg_options_to_table	1009	2249	f	s	t	0	t	options_array	
+2306	pg_stat_get_slru		2249	f	s	f	0	t		
+2308	ceil	701	701	f	i	t	0	f		
+2309	floor	701	701	f	i	t	0	f		
+2310	sign	701	701	f	i	t	0	f		
+2311	md5	25	25	f	i	t	0	f		
+2320	ceiling	701	701	f	i	t	0	f		
+2321	md5	17	25	f	i	t	0	f		
+2331	unnest	2277	2283	f	i	t	0	t		
+2425	float4send	700	17	f	i	t	0	f		
+2427	float8send	701	17	f	i	t	0	f		
+2462	sinh	701	701	f	i	t	0	f		
+2463	cosh	701	701	f	i	t	0	f		
+2464	tanh	701	701	f	i	t	0	f		
+2465	asinh	701	701	f	i	t	0	f		
+2466	acosh	701	701	f	i	t	0	f		
+2467	atanh	701	701	f	i	t	0	f		
+2510	pg_prepared_statement		2249	f	s	t	0	t		
+2511	pg_cursor		2249	f	s	t	0	t		
+2517	bool_and	16	16	a	i	f	0	f		
+2518	bool_or	16	16	a	i	f	0	f		
+2519	every	16	16	a	i	f	0	f		
+2556	pg_tablespace_databases	26	26	f	s	t	0	t		
+2599	pg_timezone_abbrevs		2249	f	s	t	0	t		
+2625	pg_ls_dir	25	25	f	v	t	0	t		
+2641	var_samp	20	1700	a	i	f	0	f		
+2642	var_samp	23	1700	a	i	f	0	f		
+2643	var_samp	21	1700	a	i	f	0	f		
+2644	var_samp	700	701	a	i	f	0	f		
+2645	var_samp	701	701	a	i	f	0	f		
+2646	var_samp	1700	1700	a	i	f	0	f		
+2647	transaction_timestamp		1184	f	s	t	0	f		
+2648	statement_timestamp		1184	f	s	t	0	f		
+2649	clock_timestamp		1184	f	v	t	0	f		
+2711	justify_interval	1186	1186	f	i	t	0	f		
+2712	stddev_samp	20	1700	a	i	f	0	f		
+2713	stddev_samp	23	1700	a	i	f	0	f		
+2714	stddev_samp	21	1700	a	i	f	0	f		
+2715	stddev_samp	700	701	a	i	f	0	f		
+2716	stddev_samp	701	701	a	i	f	0	f		
+2717	stddev_samp	1700	1700	a	i	f	0	f		
+2718	var_pop	20	1700	a	i	f	0	f		
+2719	var_pop	23	1700	a	i	f	0	f		
+2720	var_pop	21	1700	a	i	f	0	f		
+2721	var_pop	700	701	a	i	f	0	f		
+2722	var_pop	701	701	a	i	f	0	f		
+2723	var_pop	1700	1700	a	i	f	0	f		
+2724	stddev_pop	20	1700	a	i	f	0	f		
+2725	stddev_pop	23	1700	a	i	f	0	f		
+2726	stddev_pop	21	1700	a	i	f	0	f		
+2727	stddev_pop	700	701	a	i	f	0	f		
+2728	stddev_pop	701	701	a	i	f	0	f		
+2729	stddev_pop	1700	1700	a	i	f	0	f		
+2731	asind	701	701	f	i	t	0	f		
+2732	acosd	701	701	f	i	t	0	f		
+2733	atand	701	701	f	i	t	0	f		
+2734	atan2d	701,701	701	f	i	t	0	f		
+2735	sind	701	701	f	i	t	0	f		
+2736	cosd	701	701	f	i	t	0	f		
+2737	tand	701	701	f	i	t	0	f		
+2738	cotd	701	701	f	i	t	0	f		
+2763	regexp_matches	25,25	1009	f	i	t	0	t		
+2764	regexp_matches	25,25,25	1009	f	i	t	0	t		
+2765	regexp_split_to_table	25,25	25	f	i	t	0	t		
+2766	regexp_split_to_table	25,25,25	25	f	i	t	0	t		
+2797	max	27	27	a	i	f	0	f		
+2798	min	27	27	a	i	f	0	f		
+2803	count		20	a	i	f	0	f		
+2818	regr_count	701,701	20	a	i	f	0	f		
+2819	regr_sxx	701,701	701	a	i	f	0	f		
+2820	regr_syy	701,701	701	a	i	f	0	f		
+2821	regr_sxy	701,701	701	a	i	f	0	f		
+2822	regr_avgx	701,701	701	a	i	f	0	f		
+2823	regr_avgy	701,701	701	a	i	f	0	f		
+2824	regr_r2	701,701	701	a	i	f	0	f		
+2825	regr_slope	701,701	701	a	i	f	0	f		
+2826	regr_intercept	701,701	701	a	i	f	0	f		
+2827	covar_pop	701,701	701	a	i	f	0	f		
+2828	covar_samp	701,701	701	a	i	f	0	f		
+2829	corr	701,701	701	a	i	f	0	f		
+2856	pg_timezone_names		2249	f	s	t	0	t		
+2947	txid_snapshot_xip	2970	20	f	i	t	0	t		
+3030	overlay	1560,1560,23,23	1560	f	i	t	0	f		
+3031	overlay	1560,1560,23	1560	f	i	t	0	f		
+3032	get_bit	1560,23	23	f	i	t	0	f		
+3033	set_bit	1560,23,23	1560	f	i	t	0	f		
+3035	pg_listening_channels		25	f	s	t	0	t		
+3058	concat	2276	25	f	s	f	2276	f		
+3059	concat_ws	25,2276	25	f	s	f	2276	f		
+3060	left	25,23	25	f	i	t	0	f		
+3061	right	25,23	25	f	i	t	0	f		
+3062	reverse	25	25	f	i	t	0	f		
+3082	pg_available_extensions		2249	f	s	t	0	t		
+3083	pg_available_extension_versions		2249	f	s	t	0	t		
+3084	pg_extension_update_paths	19	2249	f	s	t	0	t	name	
+3099	pg_stat_get_wal_senders		2249	f	s	f	0	t		
+3100	row_number		20	w	i	f	0	f		
+3101	rank		20	w	i	f	0	f		
+3102	dense_rank		20	w	i	f	0	f		
+3103	percent_rank		701	w	i	f	0	f		
+3104	cume_dist		701	w	i	f	0	f		
+3105	ntile	23	23	w	i	t	0	f		
+3106	lag	2283	2283	w	i	t	0	f		
+3107	lag	2283,23	2283	w	i	t	0	f		
+3108	lag	5077,23,5077	5077	w	i	t	0	f		
+3109	lead	2283	2283	w	i	t	0	f		
+3110	lead	2283,23	2283	w	i	t	0	f		
+3111	lead	5077,23,5077	5077	w	i	t	0	f		
+3112	first_value	2283	2283	w	i	t	0	f		
+3113	last_value	2283	2283	w	i	t	0	f		
+3114	nth_value	2283,23	2283	w	i	t	0	f		
+3205	json_to_recordset	114	2249	f	s	f	0	t		
+3208	jsonb_each	3802	2249	f	i	t	0	t	from_json	
+3218	width_bucket	5077,5078	23	f	i	t	0	f		
+3219	jsonb_array_elements	3802	3802	f	i	t	0	t	from_json	
+3259	generate_series	1700,1700,1700	1700	f	i	t	0	t		
+3260	generate_series	1700,1700	1700	f	i	t	0	t		
+3281	scale	1700	23	f	i	t	0	f		
+3297	pg_ls_dir	25,16,16	25	f	v	t	0	t		
+3318	pg_stat_get_progress_info	25	2249	f	s	t	0	t	cmdtype	
+3322	unnest	3614	2249	f	i	t	0	t	tsvector	
+3329	pg_show_all_file_settings		2249	f	v	t	0	t		
+3353	pg_ls_logdir		2249	f	v	t	0	t		
+3354	pg_ls_waldir		2249	f	v	t	0	t		
+3400	pg_config		2249	f	s	t	0	t		
+3401	pg_hba_file_rules		2249	f	v	t	0	t		
+3419	sha224	17	17	f	i	t	0	f		
+3420	sha256	17	17	f	i	t	0	f		
+3421	sha384	17	17	f	i	t	0	f		
+3422	sha512	17	17	f	i	t	0	f		
+3423	pg_partition_tree	2205	2249	f	v	t	0	t	rootrelid	
+3425	pg_partition_ancestors	2205	2205	f	v	t	0	t	partitionid	
+3427	pg_mcv_list_items	5017	2249	f	s	t	0	t	mcv_list	
+3432	gen_random_uuid		2950	f	v	t	0	f		
+3461	make_timestamp	23,23,23,23,23,701	1114	f	i	t	0	f	year,month,mday,hour,min,sec	
+3462	make_timestamptz	23,23,23,23,23,701	1184	f	s	t	0	f	year,month,mday,hour,min,sec	
+3463	make_timestamptz	23,23,23,23,23,701,25	1184	f	s	t	0	f	year,month,mday,hour,min,sec,timezone	
+3464	make_interval	23,23,23,23,23,23,701	1186	f	i	t	0	f	years,months,weeks,days,hours,mins,secs	0, 0, 0, 0, 0, 0, 0.0
+3465	jsonb_array_elements_text	3802	25	f	i	t	0	t	from_json	
+3475	jsonb_populate_recordset	2283,3802	2283	f	s	f	0	t		
+3491	jsonb_to_recordset	3802	2249	f	s	f	0	t		
+3526	max	3500	3500	a	i	f	0	f		
+3527	min	3500	3500	a	i	f	0	f		
+3538	string_agg	25,25	25	a	i	f	0	f	value,delimiter	
+3539	format	25,2276	25	f	s	f	2276	f		
+3540	format	25	25	f	s	f	0	f		
+3545	string_agg	17,17	17	a	i	f	0	f	value,delimiter	
+3564	max	869	869	a	i	f	0	f		
+3565	min	869	869	a	i	f	0	f		
+3566	pg_event_trigger_dropped_objects		2249	f	s	t	0	t		
+3689	ts_stat	25	2249	f	v	t	0	t	query	
+3690	ts_stat	25,25	2249	f	v	t	0	t	query,weights	
+3696	starts_with	25,25	16	f	i	t	0	f		
+3711	length	3614	23	f	i	t	0	f		
+3713	ts_token_type	26	2249	f	i	t	0	t	parser_oid	
+3714	ts_token_type	25	2249	f	s	t	0	t	parser_name	
+3715	ts_parse	26,25	2249	f	i	t	0	t	parser_oid,txt	
+3716	ts_parse	25,25	2249	f	s	t	0	t	parser_name,txt	
+3781	pg_get_replication_slots		2249	f	s	f	0	t		
+3782	pg_logical_slot_get_changes	19,3220,23,1009	2249	f	v	f	25	t	slot_name,upto_lsn,upto_nchanges,options	'{}'::text[]
+3783	pg_logical_slot_get_binary_changes	19,3220,23,1009	2249	f	v	f	25	t	slot_name,upto_lsn,upto_nchanges,options	'{}'::text[]
+3784	pg_logical_slot_peek_changes	19,3220,23,1009	2249	f	v	f	25	t	slot_name,upto_lsn,upto_nchanges,options	'{}'::text[]
+3785	pg_logical_slot_peek_binary_changes	19,3220,23,1009	2249	f	v	f	25	t	slot_name,upto_lsn,upto_nchanges,options	'{}'::text[]
+3819	pg_get_multixact_members	28	2249	f	v	t	0	t	multixid	
+3846	make_date	23,23,23	1082	f	i	t	0	f	year,month,day	
+3847	make_time	23,23,701	1083	f	i	t	0	f	hour,min,sec	
+3848	lower	3831	2283	f	i	t	0	f		
+3849	upper	3831	2283	f	i	t	0	f		
+3931	jsonb_object_keys	3802	25	f	i	t	0	t		
+3932	jsonb_each_text	3802	2249	f	i	t	0	t	from_json	
+3955	json_array_elements	114	114	f	i	t	0	t	from_json	
+3957	json_object_keys	114	25	f	i	t	0	t		
+3958	json_each	114	2249	f	i	t	0	t	from_json	
+3959	json_each_text	114	2249	f	i	t	0	t	from_json	
+3961	json_populate_recordset	2283,114,16	2283	f	s	f	0	t	base,from_json,use_json_as_text	false
+3969	json_array_elements_text	114	25	f	i	t	0	t	from_json	
+3986	rank	2276	20	a	i	f	2276	f		
+3988	percent_rank	2276	701	a	i	f	2276	f		
+3990	cume_dist	2276	701	a	i	f	2276	f		
+3992	dense_rank	2276	20	a	i	f	2276	f		
+4006	jsonb_path_query	3802,4072,3802,16	3802	f	i	t	0	t	target,path,vars,silent	'{}'::jsonb, false
+4112	trunc	774	774	f	i	t	0	f		
+4189	max	3220	3220	a	i	f	0	f		
+4190	min	3220	3220	a	i	f	0	f		
+4235	lower	4537	2283	f	i	t	0	f		
+4236	upper	4537	2283	f	i	t	0	f		
+4568	pg_event_trigger_ddl_commands		2249	f	s	t	0	t		
+5029	pg_ls_tmpdir		2249	f	v	t	0	t		
+5030	pg_ls_tmpdir	26	2249	f	v	t	0	t	tablespace	
+5031	pg_ls_archive_statusdir		2249	f	v	t	0	t		
+5042	min_scale	1700	23	f	i	t	0	f		
+5043	trim_scale	1700	1700	f	i	t	0	f		
+5044	gcd	23,23	23	f	i	t	0	f		
+5045	gcd	20,20	20	f	i	t	0	f		
+5046	lcm	23,23	23	f	i	t	0	f		
+5047	lcm	20,20	20	f	i	t	0	f		
+5048	gcd	1700,1700	1700	f	i	t	0	f		
+5049	lcm	1700,1700	1700	f	i	t	0	f		
+5052	pg_get_shmem_allocations		2249	f	v	t	0	t		
+5064	pg_snapshot_xip	5038	5069	f	i	t	0	t		
+5099	max	5069	5069	a	i	f	0	f		
+5100	min	5069	5069	a	i	f	0	f		
+6014	pg_show_replication_origin_status		2249	f	v	f	0	t		
+6118	pg_stat_get_subscription	26	2249	f	s	f	0	t	subid	
+6119	pg_get_publication_tables	1009	2249	f	s	t	25	t	pubname	
+6159	pg_get_catalog_foreign_keys		2249	f	s	t	0	t		
+6160	string_to_table	25,25	25	f	i	f	0	t		
+6161	string_to_table	25,25,25	25	f	i	f	0	t		
+6162	bit_count	1560	20	f	i	t	0	f		
+6163	bit_count	17	20	f	i	t	0	f		
+6164	bit_xor	21	21	a	i	f	0	f		
+6165	bit_xor	23	23	a	i	f	0	f		
+6166	bit_xor	20	20	a	i	f	0	f		
+6167	bit_xor	1560	1560	a	i	f	0	f		
+6177	date_bin	1186,1114,1114	1114	f	i	t	0	f		
+6178	date_bin	1186,1184,1184	1184	f	i	t	0	f		
+6183	ts_debug	3734,25	2249	f	s	t	0	t	config,document	
+6184	ts_debug	25	2249	f	s	t	0	t	document	
+6195	ltrim	17,17	17	f	i	t	0	f		
+6196	rtrim	17,17	17	f	i	t	0	f		
+6198	unistr	25	25	f	i	t	0	f		
+6199	extract	25,1082	1700	f	i	t	0	f		
+6200	extract	25,1083	1700	f	i	t	0	f		
+6201	extract	25,1266	1700	f	i	t	0	f		
+6202	extract	25,1114	1700	f	i	t	0	f		
+6203	extract	25,1184	1700	f	s	t	0	f		
+6204	extract	25,1186	1700	f	i	t	0	f		
+6214	pg_stat_get_io		2249	f	v	t	0	t		
+6219	erf	701	701	f	i	t	0	f		
+6220	erfc	701	701	f	i	t	0	f		
+6221	date_add	1184,1186	1184	f	s	t	0	f		
+6222	date_add	1184,1186,25	1184	f	i	t	0	f		
+6223	date_subtract	1184,1186	1184	f	s	t	0	f		
+6224	pg_get_wal_resource_managers		2249	f	v	t	0	t		
+6248	pg_stat_get_recovery_prefetch		2249	f	v	t	0	t		
+6250	pg_ident_file_mappings		2249	f	v	t	0	t		
+6270	pg_ls_logicalsnapdir		2249	f	v	t	0	t		
+6271	pg_ls_logicalmapdir		2249	f	v	t	0	t		
+6272	pg_ls_replslotdir	25	2249	f	v	t	0	t	slot_name	
+6273	date_subtract	1184,1186,25	1184	f	i	t	0	f		
+6274	generate_series	1184,1184,1186,25	1184	f	i	t	0	t		
+6291	any_value	2283	2283	a	i	f	0	f		
+6318	pg_get_wait_events		2249	f	v	t	0	t		
+6321	pg_available_wal_summaries		2249	f	v	t	0	t		
+6322	pg_wal_summary_contents	20,3220,3220	2249	f	v	t	0	t	tli,start_lsn,end_lsn	
+6330	to_bin	23	25	f	i	t	0	f		
+6331	to_bin	20	25	f	i	t	0	f		
+6332	to_oct	23	25	f	i	t	0	f		
+6333	to_oct	20	25	f	i	t	0	f		
+6334	timezone	1184	1114	f	s	t	0	f		
+6335	timezone	1114	1184	f	s	t	0	f		
+6336	timezone	1266	1266	f	s	t	0	f		
+6339	random	23,23	23	f	v	t	0	f	min,max	
+6340	random	20,20	20	f	v	t	0	f	min,max	
+6341	random	1700,1700	1700	f	v	t	0	f	min,max	
+6342	uuid_extract_timestamp	2950	1184	f	i	t	0	f		
+6343	uuid_extract_version	2950	21	f	i	t	0	f		

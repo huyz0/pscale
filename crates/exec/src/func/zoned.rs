@@ -62,6 +62,8 @@ macro_rules! zoned {
     }};
 }
 
+pub(super) use zoned;
+
 zoned! { TABLE;
     1174 "timestamptz" (d: Date) -> TimestampTz Strict true |env| = tstz::from_date(d, &env.style.zone);
     2028 "timestamptz" (t: Timestamp) -> TimestampTz Strict true |env| = tstz::from_timestamp(t, &env.style.zone);

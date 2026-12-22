@@ -122,15 +122,14 @@ impl Binder<'_> {
             return Err(refuse());
         }
         let name = super::last_name(&call.funcname).to_string();
-        let mut inputs = Vec::with_capacity(call.args.len());
-        for a in &call.args {
-            inputs.push(self.expr(a)?.ty().oid);
-        }
-        let p = crate::resolve::func(&name, &inputs).map_err(|mut e| {
+        let (args, names) = self.call_args(&call.args)?;
+        let inputs: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
+        let (p, _) = crate::resolve::named_func(&name, &inputs, &names).map_err(|mut e| {
             e.position = crate::error::char_position(self.sql, call.location);
             e
         })?;
-        let result = crate::resolve::resolve_polymorphic(p.result, &inputs, &p.args)?;
+        let result =
+            crate::resolve::resolve_polymorphic(p.result, &inputs, &p.args_of(inputs.len()))?;
         let scalar = crate::pgcat::pg()
             .types
             .get(&result)

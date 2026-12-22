@@ -1605,3 +1605,109 @@ select sum(iv) from m
 select 1 where interval '1 day' * 'NaN'::float8 is null
 --# rows
 select least(iv, '1 day') from m where false
+--# rows ordered
+select k, extract(year from g), extract(dow from g), extract(julian from g), extract(epoch from iv), extract(hour from h) from m order by k
+--# rows ordered
+select k, date_part('month', g), date_part('epoch', z), date_part('minute', iv), date_part('timezone', ht) from m order by k
+--# rows
+select extract(epoch from h), extract(second from ht), extract(timezone_hour from z) from m where k = 1
+--# rows ordered
+select extract(week from g), count(*) from m group by extract(week from g) order by 1
+--# rows
+select k from m where extract(year from g) = 2024
+--# rows
+select extract('fortnight' from g) from m
+--# rows
+select extract(hour from g) from m where false
+--# rows
+select extract(hour from g) from m where k = 1
+--# rows
+select extract(year from '2024-01-01'::text) from m
+--# rows ordered
+select k, date_trunc('month', z), date_trunc('hour', iv), date_trunc('week', g) from m where k < 7 order by k
+--# rows ordered
+select k, date_trunc('day', z, 'Asia/Kolkata') from m where k < 7 order by k
+--# rows
+select date_trunc('day', z, 'Nowhere/City') from m where k = 4
+--# rows
+select date_trunc('day', z, 'Nowhere/City') from m where k = 1
+--# rows
+select date_trunc('week', iv) from m where k = 1
+--# rows ordered
+select date_trunc('month', g), count(*) from t group by 1 order by 1
+--# rows ordered
+select k, date_bin('15 minutes', z, timestamptz '2001-01-01') from m order by k
+--# rows ordered
+select k, age(z, timestamptz '2000-02-28 12:00'), age(timestamp '2024-01-01', g) from m where k in (1, 2, 3) order by k
+--# rows
+select age(timestamp '2024-03-31', '2024-02-29'), age(date '2023-02-28', date '2024-02-29')
+--# rows
+select age(current_date) = interval '0', age(current_date::timestamptz) = '0'
+--# rows
+select make_date(2024, k, 29) from m where k = 2
+--# rows
+select make_date(2023, k, 29) from m where k = 2
+--# rows
+select make_date(-44, 3, 15), make_time(8, 15, 23.5), make_timestamp(2013, 7, 15, 8, 15, 23.5)
+--# rows
+select make_timestamptz(2013, 7, 15, 8, 15, 23.5), make_timestamptz(2013, 7, 15, 8, 15, 23.5, 'America/New_York')
+--# rows
+select make_time(8, 60, 0)
+--# rows
+select make_interval()
+--# rows
+select make_interval(1), make_interval(1, 2, 3), make_interval(days => 10), make_interval(1, secs => 1.5, mins => k) from m where k = 5
+--# rows
+select make_interval(hours := null)
+--# rows
+select make_interval(1, years => 2)
+--# rows
+select make_interval(fortnights => 2)
+--# rows
+select make_interval(days => 1, days => 2)
+--# rows
+select make_interval(days => 1, 2)
+--# rows
+select make_interval(days => 'x'::text)
+--# rows
+select make_interval(1, 2, 3, 4, 5, 6, 7, 8)
+--# rows
+select abs(x => 1)
+--# rows
+select make_date(year => 2024, day => 5, month => 6)
+--# rows
+select make_date(year => 2024, day => 5)
+--# rows
+select count(x => 1) from t
+--# rows ordered
+select to_timestamp(0), to_timestamp(k * 1e8) from m where k < 3 order by 2
+--# rows
+select now() = current_timestamp, now()::date = current_date, now()::timestamp = localtimestamp, now()::time = localtime, now()::timetz = current_time
+--# rows
+select current_timestamp(0) = now()::timestamptz(0), localtime(2) = now()::time(2), current_time(9) = now()::timetz(6), transaction_timestamp() = now()
+--# rows
+select current_date > '2024-01-01', current_time(3) is null, localtimestamp(1) is not null
+--# rows ordered
+select k from m where z < now() or k = 6 and current_timestamp > '2024-01-01' order by k
+--# rows
+select date_add(z, '1 mon', 'Europe/Paris'), date_subtract(z, '1 day') from m where k = 1
+--# rows
+select (g, g + 5) overlaps (date '2024-03-12', interval '1 day'), (h, h) overlaps (time '12:00', time '13:00') from m where k = 1
+--# rows ordered
+select k, (z, iv) overlaps (timestamptz '2024-01-01', null::timestamptz), (null, h) overlaps (h, interval '1 hour') from m order by k
+--# rows
+select (date '2020-01-01', null) overlaps (null, null)
+--# rows ordered
+select (ht, ht) overlaps (timetz '01:00+00', timetz '08:00+00') from m order by k
+--# rows
+select (g, g, g) overlaps (g, g) from m
+--# rows
+select uuid_extract_version('c232ab00-9414-11ec-b3c8-9f6bdeced846'), uuid_extract_timestamp('c232ab00-9414-11ec-b3c8-9f6bdeced846'), uuid_extract_version('00000000-0000-0000-0000-000000000000')
+--# rows
+select max(extract(epoch from z)) from m where isfinite(z)
+--# rows ordered
+select extract(day from iv) as d, extract(quarter from iv) from m where iv is not null order by 1, 2
+--# rows
+select pg_catalog.abs('x'::text)
+--# rows
+select pg_catalog.date_part('day', date '2024-01-05')

@@ -54,6 +54,11 @@ pub(super) const DTK_ZULU: i32 = 16;
 pub(super) const DTK_TIME: i32 = 3;
 /// `DTK_JULIAN`: the value of `j`, `jd` and `julian`.
 pub(super) const DTK_JULIAN: i32 = 31;
+/// `DTK_DOW` and the like: fields of a date that no unit is.
+pub(super) const DTK_DOW: i32 = 32;
+pub(super) const DTK_DOY: i32 = 33;
+pub(super) const DTK_ISOYEAR: i32 = 36;
+pub(super) const DTK_ISODOW: i32 = 37;
 /// `AM`, `PM`, `HR24` for `AMPM`; `AD`, `BC` for `ADBC`.
 pub(super) const AM: i32 = 0;
 pub(super) const PM: i32 = 1;
@@ -76,8 +81,8 @@ const DATETKTBL: &[(&str, Kind, i32)] = &[
     ("d", Kind::Units, 21),
     ("dec", Kind::Month, 12),
     ("december", Kind::Month, 12),
-    ("dow", Kind::Units, 32),
-    ("doy", Kind::Units, 33),
+    ("dow", Kind::Units, DTK_DOW),
+    ("doy", Kind::Units, DTK_DOY),
     ("dst", Kind::Dtzmod, 3600),
     ("epoch", Kind::Reserv, DTK_EPOCH),
     ("feb", Kind::Month, 2),
@@ -86,8 +91,8 @@ const DATETKTBL: &[(&str, Kind, i32)] = &[
     ("friday", Kind::Dow, 5),
     ("h", Kind::Units, 20),
     ("infinity", Kind::Reserv, DTK_LATE),
-    ("isodow", Kind::Units, 37),
-    ("isoyear", Kind::Units, 36),
+    ("isodow", Kind::Units, DTK_ISODOW),
+    ("isoyear", Kind::Units, DTK_ISOYEAR),
     ("j", Kind::Units, DTK_JULIAN),
     ("jan", Kind::Month, 1),
     ("january", Kind::Month, 1),

@@ -20,9 +20,9 @@ pub struct Env<'a> {
     pub init: Init<'a>,
     /// The session's settings for reading and writing values as text.
     pub style: &'a Style,
-    /// The transaction's start as local microseconds since 2000-01-01,
-    /// for `now`, `today`, `yesterday` and `tomorrow` in input; `None`
-    /// refuses them with `0A000`.
+    /// The transaction's start, in microseconds of UTC since 2000-01-01,
+    /// for `now()` and its kin and for `now`, `today`, `yesterday` and
+    /// `tomorrow` in input; `None` refuses them with `0A000`.
     pub now: Option<i64>,
     /// What large results are counted against; `None` counts nothing.
     pub budget: Option<&'a MemoryBudget>,

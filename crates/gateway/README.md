@@ -41,7 +41,7 @@ Answered otherwise:
 - `SERIALIZABLE READ ONLY DEFERRABLE` does not wait for a safe snapshot; it is checked as any other.
 - A unique check does not wait for a transaction that is changing another column of the row that
   holds the value: `23505` comes at once, even if that transaction goes on to delete the row.
-- Not sent: the `22P06` warning, the context line "while updating tuple", SSI's reason code, the
+- Not sent: the `22P06` warning, the one that a precision past 6 of a time is reduced, the context line "while updating tuple", SSI's reason code, the
   processes in a deadlock's detail.
 
 `tests/oracle/differences.toml`, `tests/regress/known.tsv` and `tests/isolation/README.md` list

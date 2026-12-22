@@ -35,3 +35,18 @@ fn a_function_that_does_not_run_is_listed() {
         .collect();
     assert_eq!(missing, listed);
 }
+
+/// A function is stable where `pg_proc` says so, and where its result depends on a setting though
+/// `pg_proc` calls it immutable.
+#[test]
+fn functions_are_as_stable_as_postgres_s() {
+    let more: Vec<String> = pg()
+        .procs
+        .iter()
+        .filter_map(|p| Some((p, Func::by_oid(p.oid)?.is_stable())))
+        .filter(|(p, stable)| (p.volatility != b'i') != *stable)
+        .map(|(p, stable)| format!("{} {stable}", func_signature(p.name, &p.args)))
+        .collect();
+    let age = "age(timestamp with time zone, timestamp with time zone) true";
+    assert_eq!(more, [age]);
+}

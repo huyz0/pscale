@@ -29,7 +29,7 @@ fn env() -> Env<'static> {
         params: &[],
         init: pscale_exec::scalar::eval::Init::Values(&[]),
         style: Default::default(),
-        now: None,
+        now: Some(refeval::NOW),
         budget: None,
     }
 }
@@ -133,6 +133,42 @@ fn mutate(sql: &str, step: i64, only: Option<usize>) -> String {
     out
 }
 
+/// A plan kept from one transaction tells the time of the next.
+#[test]
+fn a_cached_plan_reads_the_clock_when_it_runs() {
+    let (c, _) = resultkit::base();
+    let mut cache = PlanCache::new(1 << 20);
+    let budget = pscale_exec::memory::MemoryBudget::new(1 << 20);
+    let mut run = |now| {
+        let env = Env {
+            now: Some(now),
+            ..env()
+        };
+        let sql = "select current_date, extract(minute from now()), age(date '2026-12-24')";
+        let hit = cache
+            .plan(
+                &c.catalog,
+                &Settings::default(),
+                &key(&c.catalog),
+                sql,
+                &env,
+            )
+            .expect("plans");
+        let env = Env {
+            params: &hit.params,
+            ..env
+        };
+        let src = pscale_exec::testgen::source::MemSource::new();
+        let rows =
+            pscale_exec::ops::run_query(&hit.plan.generic.query, &budget, env, &src).expect("runs");
+        text(&rows)
+    };
+    let row = |r: [&str; 3]| vec![r.map(|v| Some(v.to_string())).to_vec()];
+    assert_eq!(run(refeval::NOW), row(["2026-12-22", "0", "-2 days"]));
+    let later = refeval::NOW + (24 * 60 + 5) * 60_000_000;
+    assert_eq!(run(later), row(["2026-12-23", "5", "-1 days"]));
+}
+
 #[test]
 fn mutated_literals_answer_as_fresh_plans() {
     let (c, base) = resultkit::base();
@@ -178,7 +214,11 @@ fn mutated_literals_answer_as_fresh_plans() {
                 let other = theirs.as_ref().err().is_some_and(conversion);
                 only.is_none() && other && told && second.is_some()
             };
-            if ours != theirs && !either() {
+            // Nor does a fresh plan convert what no row would read; Postgres does.
+            let unread = m.ends_with("where false")
+                && ours.as_ref().err().is_some_and(conversion)
+                && theirs.is_ok();
+            if ours != theirs && !unread && !either() {
                 failures.push(format!(
                     "{m}\n    cached {:?}\n    fresh {:?}",
                     ours.map(|o| o.0),

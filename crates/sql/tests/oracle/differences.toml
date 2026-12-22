@@ -49,7 +49,7 @@ reason = "no regular expression support in the executor yet"
 
 [[refused]]
 feature = "SQL value functions"
-reason = "CURRENT_DATE and the like need the session clock wiring"
+reason = "CURRENT_USER and the like need the session's roles and schemas; those of the time run"
 
 [[refused]]
 feature = "TABLESAMPLE"
@@ -337,13 +337,5 @@ feature = "function setseed(double precision)"
 reason = "volatile functions arrive with M3.104"
 
 [[refused]]
-feature = "function make_interval"
-reason = "date and time functions arrive with M3.104"
-
-[[refused]]
 feature = "function interval_hash"
 reason = "hash functions of the access methods are not offered as SQL functions"
-
-[[refused]]
-feature = "named arguments"
-reason = "functions with argument names and defaults arrive with M3.104"

@@ -28,9 +28,7 @@ insert into t values (11, 1, 'new', 1.5, 1.5, true, '2024-05-05', 11): DML
 insert into t values (12, '12', 'x', 3.7, 1, false, null, null) returning a, b, d: DML
 insert into t values (20, 20, 'twenty', 20, 20, true, '2020-02-20', 20): DML
 insert into u values (null, null, null) returning *: DML
-select 'infinity'::timestamp - now()::timestamp from m where false: function now() in the executor is not supported
 select a from t where exists (select 1 from u where x = a) or b = 30: this subquery in the executor is not supported
-select a from t where g < now(): function now() in the executor is not supported
 select a, x from t full join u on a = x: FULL JOIN in the executor is not supported
 update s set k = k + 1 where k = 32767: DML
 update s set v = v || 'x         ' returning k, v: DML

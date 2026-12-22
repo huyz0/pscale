@@ -835,3 +835,17 @@ select sum(sum(sum(a))) from t
 select sum(nope(a)) from t
 --# describe
 select corr(distinct a, e) from t
+--# describe
+select public.f(1, a => 1)
+--# describe
+select lag(a => 1) over () from t
+--# describe
+select row_number(a => 1) over () from t
+--# describe
+select row_number(a => 1) from t
+--# describe
+select sum(count(x => 1)) from t
+--# describe
+select * from generate_series(1, stop => 2)
+--# describe
+select * from make_interval(days => 1, days => 2)

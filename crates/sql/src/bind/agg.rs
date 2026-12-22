@@ -17,9 +17,9 @@ impl Binder<'_> {
         }
         if self.scope().in_agg {
             // Postgres finds the inner function first.
-            let args: SqlResult<Vec<Expr>> = f.args.iter().map(|a| self.expr(a)).collect();
-            let inputs: Vec<u32> = args?.iter().map(|e| e.ty().oid).collect();
-            resolve::func(name, &inputs).map_err(|e| self.lookup_error(f, e))?;
+            let (args, names) = self.call_args(&f.args)?;
+            let inputs: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
+            resolve::named_func(name, &inputs, &names).map_err(|e| self.lookup_error(f, e))?;
             return Err(self.err_at(
                 SqlState::GROUPING_ERROR,
                 "aggregate function calls cannot be nested",
@@ -31,8 +31,7 @@ impl Binder<'_> {
             return self.within_group(f, name);
         }
         self.scope().in_agg = true;
-        let args: SqlResult<Vec<Expr>> = f.args.iter().map(|a| self.expr(a)).collect();
-        let args = match args {
+        let (args, names) = match self.call_args(&f.args) {
             Ok(args) => args,
             Err(e) => {
                 self.scope().in_agg = false;
@@ -61,7 +60,15 @@ impl Binder<'_> {
         // `agg(*)` is `agg()`: only count has a zero-argument form, so the lookup below fails
         // for the rest as Postgres's does.
         let inputs: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
-        let p = resolve::func(name, &inputs).map_err(|e| self.lookup_error(f, e))?;
+        let (p, _) =
+            resolve::named_func(name, &inputs, &names).map_err(|e| self.lookup_error(f, e))?;
+        if !names.is_empty() {
+            return Err(self.err_at(
+                SqlState::FEATURE_NOT_SUPPORTED,
+                "aggregates cannot use named arguments",
+                f.location,
+            ));
+        }
         if !f.agg_order.is_empty() {
             self.agg_order(f)?;
         }
