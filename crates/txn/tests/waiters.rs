@@ -1,0 +1,133 @@
+//! Who hears of a row's change when several wait for it, and who has it next.
+
+mod common;
+
+use common::{H, LEVELS};
+use pscale_txn::Isolation::ReadCommitted;
+use pscale_txn::LockMode::{NoKeyUpdate, Update};
+use pscale_txn::{Current, Insert, Memory, Step, TxnError};
+
+const INSERTED: Result<Step<Memory<Insert>>, TxnError> =
+    Ok(Step::Done(Memory::Has(Insert::Inserted)));
+
+fn changed(key: &[u8]) -> Result<Step<Current>, TxnError> {
+    Ok(Step::Done(Current::Changed(Box::from(key))))
+}
+
+/// Postgres: of two `UPDATE`s that wait for one row, the first to come gets it first, and the
+/// next has it once that one ends or finds it gone.
+#[test]
+fn a_row_goes_to_who_waited_longest() {
+    let mut h = H::hermitage();
+    let [a, b, c, d] = [(); 4].map(|()| h.begin(ReadCommitted));
+    let [vb, vc, vd] = [b, c, d].map(|t| h.e.view(t).unwrap());
+    let lock = |h: &mut H, t, view| h.e.lock_current(t, view, b"1", NoKeyUpdate);
+    h.try_write(a, b"1", Some(b"11")).unwrap();
+    for (t, view) in [(b, vb), (c, vc), (d, vd)] {
+        assert_eq!(lock(&mut h, t, view), Ok(Step::Wait(a)));
+    }
+    h.commit(a);
+    assert_eq!(h.woken(), vec![b]);
+    assert_eq!(lock(&mut h, c, vc), Ok(Step::Wait(b)), "it may not pass");
+    assert_eq!(lock(&mut h, b, vb), changed(b"1"));
+    h.try_write(b, b"1", None).unwrap();
+    assert!(h.woken().is_empty());
+    h.commit(b);
+    // The row is gone: everyone may know.
+    assert_eq!(h.woken(), vec![c, d]);
+    let deleted = Ok(Step::Done(Current::Deleted));
+    assert_eq!(lock(&mut h, d, vd), deleted);
+    assert_eq!(lock(&mut h, c, vc), deleted);
+}
+
+/// Postgres: whoever waits for a row that is gone, or above READ COMMITTED for one that changed,
+/// is told when that commits, not when those who came before are done with the row.
+#[test]
+fn a_waiter_with_its_answer_does_not_wait_its_turn() {
+    for iso in LEVELS {
+        for value in [Some(&b"11"[..]), None] {
+            let mut h = H::hermitage();
+            let [a, first] = [(); 2].map(|()| h.begin(ReadCommitted));
+            let last = h.begin(iso);
+            let views = [first, last].map(|t| h.e.view(t).unwrap());
+            h.try_write(a, b"1", value).unwrap();
+            let wait = Ok(Step::Wait(a));
+            // The first is to insert if the row is gone: it then holds the key.
+            let insert = |h: &mut H| h.e.insert_unique(first, b"1", b"new", None);
+            let lock = |h: &mut H, t, view| h.e.lock_current(t, view, b"1", Update);
+            if value.is_none() {
+                assert_eq!(insert(&mut h), Ok(Step::Wait(a)));
+            } else {
+                assert_eq!(lock(&mut h, first, views[0]), wait);
+            }
+            assert_eq!(lock(&mut h, last, views[1]), wait);
+            h.commit(a);
+            let told = iso != ReadCommitted || value.is_none();
+            let woken = if told { vec![first, last] } else { vec![first] };
+            assert_eq!(h.woken(), woken, "{iso:?} {value:?}");
+            if value.is_none() {
+                assert_eq!(insert(&mut h), INSERTED);
+            } else {
+                assert_eq!(lock(&mut h, first, views[0]), changed(b"1"));
+            }
+            let want = match (iso, value) {
+                (ReadCommitted, Some(_)) => Ok(Step::Wait(first)),
+                (ReadCommitted, None) => Ok(Step::Done(Current::Deleted)),
+                (_, Some(_)) => Err(TxnError::SerializationFailure),
+                (_, None) => Err(TxnError::ConcurrentDelete),
+            };
+            assert_eq!(lock(&mut h, last, views[1]), want, "{iso:?} {value:?}");
+        }
+    }
+}
+
+/// Postgres: an INSERT waits for the key's writer alone. Once that one ends and the key is
+/// taken it says so, whoever waits for the row or holds it.
+#[test]
+fn an_insert_hears_of_the_end_of_the_key_s_writer() {
+    for (end, value) in [
+        ("commit", Some(&b"11"[..])),
+        ("abort", None),
+        ("back", None),
+    ] {
+        let mut h = H::hermitage();
+        let [a, locks, inserts] = [(); 3].map(|()| h.begin(ReadCommitted));
+        let view = h.e.view(locks).unwrap();
+        let back = h.e.savepoint(a).unwrap();
+        h.try_write(a, b"1", value).unwrap();
+        let lock = |h: &mut H| h.e.lock_current(locks, view, b"1", Update);
+        let insert = |h: &mut H| h.e.insert_unique(inserts, b"1", b"new", None);
+        assert_eq!(lock(&mut h), Ok(Step::Wait(a)));
+        assert_eq!(insert(&mut h), Ok(Step::Wait(a)));
+        assert_eq!(insert(&mut h), Ok(Step::Wait(a)), "asked twice");
+        match end {
+            "commit" => h.commit(a),
+            "abort" => h.e.rollback(a).unwrap(),
+            _ => h.e.rollback_to(a, back).unwrap(),
+        }
+        let mut woken = h.woken();
+        woken.sort_unstable();
+        assert_eq!(woken, vec![locks, inserts], "{end}");
+        assert!(matches!(lock(&mut h), Ok(Step::Done(_))), "{end}");
+        let exists = Ok(Step::Done(Memory::Has(Insert::Exists)));
+        assert_eq!(insert(&mut h), exists, "{end}");
+    }
+}
+
+/// A row replaced by another under its key, in one commit, is gone all the same.
+#[test]
+fn whoever_waits_for_a_replaced_row_hears_that_it_is_gone() {
+    let mut h = H::hermitage();
+    let [a, b, c] = [(); 3].map(|()| h.begin(ReadCommitted));
+    let [vb, vc] = [b, c].map(|t| h.e.view(t).unwrap());
+    h.try_write(a, b"1", None).unwrap();
+    assert_eq!(h.e.insert_unique(a, b"1", b"other", None), INSERTED);
+    let lock = |h: &mut H, t, view| h.e.lock_current(t, view, b"1", Update);
+    assert_eq!(lock(&mut h, b, vb), Ok(Step::Wait(a)));
+    assert_eq!(lock(&mut h, c, vc), Ok(Step::Wait(a)));
+    h.commit(a);
+    assert_eq!(h.woken(), vec![b, c]);
+    for (t, view) in [(c, vc), (b, vb)] {
+        assert_eq!(lock(&mut h, t, view), Ok(Step::Done(Current::Deleted)));
+    }
+}

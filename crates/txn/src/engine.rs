@@ -111,6 +111,9 @@ pub struct Engine {
     next_id: TxnId,
     /// Keys with a buffered write, by writer, until the writer ends.
     pending: BTreeMap<Box<[u8]>, Vec<TxnId>>,
+    /// Unique inserts waiting for a key's writer, by key: they hear of its end whoever is next
+    /// in the row's queue, since the key may be taken then.
+    insert_waits: BTreeMap<Box<[u8]>, Vec<TxnId>>,
     /// Readers waiting for a committing writer, by writer.
     read_waits: BTreeMap<TxnId, Vec<TxnId>>,
     woken: Vec<TxnId>,
@@ -150,6 +153,7 @@ impl Engine {
             txns: BTreeMap::new(),
             next_id: 1,
             pending: BTreeMap::new(),
+            insert_waits: BTreeMap::new(),
             read_waits: BTreeMap::new(),
             woken: Vec::new(),
             moves: row::Moves::default(),
@@ -224,13 +228,9 @@ impl Engine {
 
     /// Transactions whose blocked operation may now proceed, in wake order.
     pub fn take_woken(&mut self) -> Vec<TxnId> {
-        let mut out: Vec<TxnId> = Vec::new();
-        for id in self.woken.drain(..) {
-            if !out.contains(&id) && self.txns.contains_key(&id) {
-                out.push(id);
-            }
-        }
-        out
+        let (mut seen, txns) = (BTreeSet::new(), &self.txns);
+        let new = |id: &TxnId| txns.contains_key(id) && seen.insert(*id);
+        self.woken.drain(..).filter(new).collect()
     }
 
     /// Starts a transaction.
@@ -348,15 +348,6 @@ impl Engine {
         }
     }
 
-    fn unpend(&mut self, key: &[u8], id: TxnId) {
-        if let Some(writers) = self.pending.get_mut(key) {
-            writers.retain(|w| *w != id);
-            if writers.is_empty() {
-                self.pending.remove(key);
-            }
-        }
-    }
-
     /// Records SSI edges and fails `id` if it is a victim; dooms others.
     fn edges(&mut self, id: TxnId, pairs: &[(TxnId, TxnId)]) -> Result<(), TxnError> {
         let mut me = false;
@@ -454,7 +445,23 @@ impl Engine {
         }
         self.record_moves(txn.moves, record.commit_ts);
         for key in &txn.locked {
-            self.locks.release(key, id, None, &mut self.woken);
+            if !self.locks.release(key, id, None, &mut self.woken) {
+                continue;
+            }
+            // Not only who is next: whoever has its answer now need not wait for the row.
+            let writes = &record.writes;
+            let Ok(at) = writes.binary_search_by(|(k, _)| (**k).cmp(key)) else {
+                continue;
+            };
+            let (gone, txns) = (
+                writes[at].1.is_none() || self.moves.left(key, record.commit_ts),
+                &self.txns,
+            );
+            let told = |t: &TxnId| {
+                let level = txns.get(t).map(|t| t.opts.isolation);
+                gone || level.is_some_and(|l| l >= Isolation::RepeatableRead)
+            };
+            self.woken.extend(self.locks.waiting(key).filter(told));
         }
         if let Some(readers) = self.read_waits.remove(&id) {
             self.woken.extend(readers);

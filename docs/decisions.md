@@ -1960,8 +1960,10 @@ a statement run, and how is the catalog stored and kept consistent with concurre
   snapshot and queue in arrival order, as `LockAcquire`'s wait mask does, so a stream of writers
   cannot starve DDL; a transaction that already holds the key goes ahead of the queue, as in
   `ProcSleep`, and the deadlock check follows the queue's edges.
-- **Row locks** go to those who wait in arrival order too, and a release wakes only whom nothing
-  blocks any more. A request that no holder blocks passes the waiters, as in Postgres, where only a
+- **Row locks** go to those who wait in arrival order too: a release wakes whom nothing blocks any
+  more, and who has an answer without the lock: a waiter whose row is gone, one above READ
+  COMMITTED whose row changed, and a unique insert once the key's writer ended. Those who follow a
+  row to a new key ask for that one in any order, as in Postgres. A request that no holder blocks passes the waiters, as in Postgres, where only a
   waiter takes the row's heavyweight lock.
 - **Idle transactions:** a READ COMMITTED session gives its snapshot up when it answers, keeping
   only the views of portals still open, so an idle block holds no old version back.

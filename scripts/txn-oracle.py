@@ -16,7 +16,9 @@ of a statement that waited, in the place where it came.
 Histories that timing decides are left out: a deadlock, whose victim is the one whose timer fires
 first, and an INSERT or a changed key waiting beside another session for one row, which races it
 once woken: a unique check takes no place in the row's queue. So is a shared lock that waits
-behind waiters alone. SERIALIZABLE is in the matrix alone: Postgres locks
+behind waiters alone. Of two that wait for a row somebody then updates, Postgres lets each run for
+the new version, and the first to come mostly gets it (9 in 10): a history in which the other did
+is run again. SERIALIZABLE is in the matrix alone: Postgres locks
 whole index pages of a small table, so which of its failures are false differs. Also left out is a history in
 which a REPEATABLE READ session inserts a key whose row, deleted since, its snapshot still shows:
 Postgres then shows it two rows with one primary key, and pscale its own.
@@ -35,6 +37,10 @@ LOCKS = {"update": "UPDATE", "nokey": "NO KEY UPDATE", "share": "SHARE", "keysha
 
 class Undecided(Exception):
     """The history is one to leave out."""
+
+
+class Overtaken(Exception):
+    """A waiter got a row ahead of one that waited longer, by chance."""
 
 
 class Session:
@@ -148,11 +154,19 @@ class Recorder:
             return " ".join(f"{k}={v}" for k, v in got) or "none"
         return got
 
-    def history(self, name, steps):
-        """Runs `steps`, a generator of `(session, op)` that is sent each outcome."""
+    def history(self, name, draw):
+        """Runs what `draw` gives, a generator of `(session, op)` that is sent each outcome."""
+        for left in reversed(range(20)):
+            try:
+                return self.once(name, draw(), left > 0)
+            except Overtaken:
+                # Said, so that an order Postgres prefers is not taken for a rare one.
+                print(f"txn-oracle: {name}: a later waiter went first, run again")
+
+    def once(self, name, steps, retry):
         self.admin.run("TRUNCATE kv")
         self.admin.run(f"INSERT INTO kv SELECT k, k || '0' FROM generate_series(0, {KEYS - 1}) k")
-        out, waiting = [f"# {name}"], []
+        out, waiting, overtaken = [f"# {name}"], [], False
         self.key, self.predicates = {}, set()
         answer = None
         try:
@@ -191,6 +205,8 @@ class Recorder:
                         if w != n or over:
                             if self.settle(self.sessions[w]):
                                 got = self.shown(self.sessions[w].result())
+                                if self.overtakes(w, waiting):
+                                    overtaken = True
                                 out.append(f"{w} . -> {got}")
                                 waiting.remove(w)
                                 self.sessions[w].waiting = False
@@ -207,6 +223,8 @@ class Recorder:
                 s.run("ROLLBACK")
             return None
         assert not waiting, out
+        if overtaken and retry:
+            raise Overtaken
         rows = self.shown(self.admin.run("SELECT k, v FROM kv ORDER BY k"))
         return "\n".join([*out, f"= {rows}", ""])
 
@@ -224,6 +242,11 @@ class Recorder:
             return False
         got = self.admin.run(f"SELECT unnest(pg_blocking_pids({self.sessions[n].pid}))")
         return {int(p) for (p,) in got} <= {self.sessions[w].pid for w in waiting}
+
+    def overtakes(self, w, waiting):
+        """Whether `w` goes on before one that came earlier for the same row."""
+        earlier = waiting[:waiting.index(w)]
+        return any(set(self.key[e][1]) & set(self.key[w][1]) for e in earlier)
 
     def cycle(self, waiting):
         """Fails on a circle of waiting sessions."""
@@ -352,7 +375,7 @@ def hermitage(rec, level):
                 if state[n] != "over":
                     yield n, "rollback" if state[n] == "failed" else "commit"
                     state[n] = "over"
-        got = rec.history(f"{name} {level}", steps())
+        got = rec.history(f"{name} {level}", steps)
         assert got, f"{name} at {level} deadlocked"
         yield got
 
@@ -366,7 +389,7 @@ def main():
     (out / "hermitage.txt").write_text("\n".join(matrix))
     drawn, left_out = [], 0
     for seed in range(HISTORIES):
-        got = rec.history(f"seed {seed}", rec.drawn(seed))
+        got = rec.history(f"seed {seed}", lambda: rec.drawn(seed))
         drawn.append(got) if got else None
         left_out += got is None
     (out / "random.txt").write_text("\n".join(drawn))

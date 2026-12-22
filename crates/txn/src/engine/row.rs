@@ -64,6 +64,15 @@ impl Moves {
         (**k == *key).then_some(*at)
     }
 
+    /// Whether the row under `key` left it in the commit at `ts`.
+    pub(super) fn left(&self, key: &[u8], ts: Timestamp) -> bool {
+        let to = match self.to.is_empty() {
+            true => None,
+            false => self.to.get(&(Box::from(key), ts)),
+        };
+        to.is_some_and(|to| to.as_deref() != Some(key))
+    }
+
     fn insert(&mut self, old: Box<[u8]>, ts: Timestamp, new: Option<Box<[u8]>>) {
         self.bytes += move_bytes(&old, new.as_deref());
         self.order.push_back((ts, old.clone()));
@@ -127,6 +136,12 @@ impl Engine {
             return Ok(Step::Done(Memory::Has(Insert::Exists)));
         }
         if let Some(blocker) = self.locks.row_blocker(key, id, LockMode::Update) {
+            if contended {
+                let waits = self.insert_waits.entry(Box::from(key)).or_default();
+                if !waits.contains(&id) {
+                    waits.push(id);
+                }
+            }
             return Ok(self.wait_for(id, key, LockMode::Update, blocker));
         }
         debug_assert!(!contended, "a unique key is written only under its lock");

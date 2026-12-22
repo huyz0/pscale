@@ -445,30 +445,3 @@ fn a_derived_write_joins_ssi_from_its_first_operation() {
     h.commit(a);
     assert_eq!(h.try_commit(b), Err(TxnError::SerializationFailure));
 }
-
-/// Postgres: of two `UPDATE`s that wait for one row, the first to come gets it first, and the
-/// next has it once that one ends or finds it gone.
-#[test]
-fn a_row_goes_to_who_waited_longest() {
-    let mut h = H::hermitage();
-    let [a, b, c, d] = [(); 4].map(|()| h.begin(ReadCommitted));
-    let [vb, vc, vd] = [b, c, d].map(|t| h.e.view(t).unwrap());
-    let lock = |h: &mut H, t, view| h.e.lock_current(t, view, b"1", NoKeyUpdate);
-    h.try_write(a, b"1", Some(b"11")).unwrap();
-    for (t, view) in [(b, vb), (c, vc), (d, vd)] {
-        assert_eq!(lock(&mut h, t, view), Ok(Step::Wait(a)));
-    }
-    h.commit(a);
-    assert_eq!(h.woken(), vec![b]);
-    assert_eq!(lock(&mut h, c, vc), Ok(Step::Wait(b)), "it may not pass");
-    assert_eq!(lock(&mut h, b, vb), changed(b"1"));
-    h.try_write(b, b"1", None).unwrap();
-    assert!(h.woken().is_empty());
-    h.commit(b);
-    assert_eq!(h.woken(), vec![c]);
-    // The row is gone: nobody holds it, and the last must not sleep on.
-    let deleted = Ok(Step::Done(Current::Deleted));
-    assert_eq!(lock(&mut h, c, vc), deleted);
-    assert_eq!(h.woken(), vec![d]);
-    assert_eq!(lock(&mut h, d, vd), deleted);
-}

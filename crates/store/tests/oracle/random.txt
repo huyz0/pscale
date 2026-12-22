@@ -17099,12 +17099,12 @@
 0 lock 0 nokey -> wait
 3 back -> ok
 3 commit -> ok
-1 . -> 0
-0 . -> 0=17
-0 commit -> ok
 2 . -> 1
-2 commit -> ok
+1 . -> 0
 1 commit -> ok
+2 commit -> ok
+0 . -> none
+0 commit -> ok
 = 2=20 3=30 4=40 5=50 7=70 8=60
 
 # seed 583

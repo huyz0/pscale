@@ -44,9 +44,8 @@ buckets' memory, and the `Replica` that puts it on a txlog group.
 
 Not here: multi-group timestamp ordering and 2PC, SIREAD summarisation (coarser locks under
 pressure), advisory locks, large-transaction chunks, the `(bucket, epoch)` check at apply, the
-rebuild of a member behind the purge point. Known costs to measure before M3: a release wakes every
-waiter on the key, so arrival order among conflicting waiters is not strict and a hot row
-costs O(n²) retries; a serializable write checks every range SIREAD lock linearly.
+rebuild of a member behind the purge point. Known costs to measure before M3: a commit that deletes a hot row wakes
+everyone who waits for it; a serializable write checks every range SIREAD lock linearly.
 
 Design: [acid](../../docs/design/acid.md) §2.1, §4; [decisions](../../docs/decisions.md) OQ-16,
 OQ-44. Tests: `tests/hermitage.rs` (Hermitage's Postgres matrix), `tests/objects.rs`, `tests/rows.rs`, `tests/rules.rs`,
