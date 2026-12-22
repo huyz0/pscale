@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "314ae57823c23fbb7a227b73a8b955ffd2ae513871444da8e4cc252cf15ed606", "cases": [
+{"server_version": 170012, "corpus_sha256": "3b0d3f638accaabc2cdf1ebb1f858567c66f83a6cd5b62eeec2497107aa18330", "cases": [
 {"mode": "describe", "sql": "select nope from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
 {"mode": "describe", "sql": "select t.nope from t", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 8}},
 {"mode": "describe", "sql": "select a from nope", "error": {"code": "42P01", "message": "relation \"nope\" does not exist", "position": 15}},
@@ -419,5 +419,23 @@
 {"mode": "describe", "sql": "select row_number(a => 1) from t", "error": {"code": "42883", "message": "function row_number(a => integer) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
 {"mode": "describe", "sql": "select sum(count(x => 1)) from t", "error": {"code": "42883", "message": "function count(x => integer) does not exist", "position": 12, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
 {"mode": "describe", "sql": "select * from generate_series(1, stop => 2)", "error": {"code": "42883", "message": "function generate_series(integer, stop => integer) does not exist", "position": 15, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
-{"mode": "describe", "sql": "select * from make_interval(days => 1, days => 2)", "error": {"code": "42601", "message": "argument name \"days\" used more than once", "position": 40}}
+{"mode": "describe", "sql": "select * from make_interval(days => 1, days => 2)", "error": {"code": "42601", "message": "argument name \"days\" used more than once", "position": 40}},
+{"mode": "describe", "sql": "select * from t where generate_series(1, 2) > 1", "error": {"code": "0A000", "message": "set-returning functions are not allowed in WHERE", "position": 23}},
+{"mode": "describe", "sql": "select a from t group by a having generate_series(1, 2) > 1", "error": {"code": "0A000", "message": "set-returning functions are not allowed in HAVING", "position": 35}},
+{"mode": "describe", "sql": "select sum(generate_series(1, 2)) from t", "error": {"code": "0A000", "message": "aggregate function calls cannot contain set-returning function calls", "position": 12, "hint": "You might be able to move the set-returning function into a LATERAL FROM item."}},
+{"mode": "describe", "sql": "select case when true then generate_series(1, 2) end", "error": {"code": "0A000", "message": "set-returning functions are not allowed in CASE", "position": 28, "hint": "You might be able to move the set-returning function into a LATERAL FROM item."}},
+{"mode": "describe", "sql": "select coalesce(generate_series(1, 2), 1)", "error": {"code": "0A000", "message": "set-returning functions are not allowed in COALESCE", "position": 17, "hint": "You might be able to move the set-returning function into a LATERAL FROM item."}},
+{"mode": "describe", "sql": "select 1 limit generate_series(1, 2)", "error": {"code": "0A000", "message": "set-returning functions are not allowed in LIMIT", "position": 16}},
+{"mode": "describe", "sql": "select * from t join t t2 on generate_series(1, 2) > t.a", "error": {"code": "0A000", "message": "set-returning functions are not allowed in JOIN conditions", "position": 30}},
+{"mode": "describe", "sql": "select * from generate_series(1, 2) + 1", "error": {"code": "42601", "message": "syntax error at or near \"+\"", "position": 37}},
+{"mode": "describe", "sql": "select * from generate_series(1, generate_series(1, 2))", "error": {"code": "0A000", "message": "set-returning functions must appear at top level of FROM", "position": 34}},
+{"mode": "describe", "sql": "select * from upper(unnest(array['a']))", "error": {"code": "0A000", "message": "set-returning functions must appear at top level of FROM", "position": 21}},
+{"mode": "describe", "sql": "select * from t, (select 1 from unnest(array[t.a])) q", "error": {"code": "42P01", "message": "invalid reference to FROM-clause entry for table \"t\"", "position": 46, "detail": "There is an entry for table \"t\", but it cannot be referenced from this part of the query."}},
+{"mode": "describe", "sql": "select * from unnest(array[1]) as x(a, b)", "error": {"code": "42P10", "message": "table \"x\" has 1 columns available but 2 columns specified", "position": null}},
+{"mode": "describe", "sql": "select * from generate_series(1, 2) as x(a int)", "error": {"code": "42601", "message": "a column definition list is only allowed for functions returning \"record\"", "position": 42}},
+{"mode": "describe", "sql": "update t set a = generate_series(1, 2)", "error": {"code": "0A000", "message": "set-returning functions are not allowed in UPDATE", "position": 18}},
+{"mode": "describe", "sql": "insert into t (a) values (generate_series(1, 2)), (3)", "error": {"code": "0A000", "message": "set-returning functions are not allowed in VALUES", "position": 27}},
+{"mode": "describe", "sql": "select * from unnest('a')", "error": {"code": "42725", "message": "function unnest(unknown) is not unique", "position": 15, "hint": "Could not choose a best candidate function. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select * from unnest(array[1], 2)", "error": {"code": "42883", "message": "function pg_catalog.unnest(integer) does not exist", "position": 15, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "delete from t returning generate_series(1, 2)", "error": {"code": "0A000", "message": "set-returning functions are not allowed in RETURNING", "position": 25}}
 ]}

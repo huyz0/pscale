@@ -1,0 +1,208 @@
+//! Functions that give a set of rows: `generate_series`, `unnest` and their
+//! kin, run by [`crate::ops`]'s `Expand`.
+//!
+//! A call starts once for each row of its input and then
+//! fills columns some rows at a time, so a set of any length
+//! takes no memory beyond a batch.
+
+mod items;
+mod series;
+mod zones;
+
+use crate::batch::Column;
+use crate::error::{ExecError, Result};
+use crate::scalar::eval::Env;
+use crate::types::array::ArrayRef;
+use crate::types::{Datum, SqlType, TypeKind};
+
+pub(crate) use items::valid;
+use series::{Ints, Numbers, Times};
+
+/// A function that gives a set of rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SetFunc {
+    /// One row of its arguments: any function that gives one value, in `FROM`.
+    Row,
+    /// `generate_series` over this kind.
+    Series(TypeKind),
+    /// `generate_subscripts`.
+    Subscripts,
+    /// `unnest`.
+    Unnest,
+    /// `pg_timezone_names`.
+    ZoneNames,
+    /// `pg_timezone_abbrevs`.
+    ZoneAbbrevs,
+}
+
+/// What a set's function reads of the row it is called for.
+#[derive(Clone, Copy)]
+pub(crate) struct Args<'a> {
+    /// One column for each argument.
+    pub columns: &'a [Column],
+    /// The row.
+    pub row: usize,
+}
+
+impl Args<'_> {
+    fn get(&self, i: usize) -> Datum {
+        self.columns[i].datum(self.row)
+    }
+}
+
+impl SetFunc {
+    /// The function with this `pg_proc` OID.
+    pub fn by_oid(oid: u32) -> Option<SetFunc> {
+        Some(match oid {
+            1066 | 1067 => SetFunc::Series(TypeKind::Int4),
+            1068 | 1069 => SetFunc::Series(TypeKind::Int8),
+            3259 | 3260 => SetFunc::Series(TypeKind::Numeric),
+            938 => SetFunc::Series(TypeKind::Timestamp),
+            939 | 6274 => SetFunc::Series(TypeKind::TimestampTz),
+            1191 | 1192 => SetFunc::Subscripts,
+            2331 => SetFunc::Unnest,
+            2856 => SetFunc::ZoneNames,
+            2599 => SetFunc::ZoneAbbrevs,
+            _ => return None,
+        })
+    }
+
+    /// The columns of a function that gives more than one, by name.
+    pub fn columns(self) -> &'static [(&'static str, SqlType)] {
+        match self {
+            SetFunc::ZoneNames => &zones::NAMES,
+            SetFunc::ZoneAbbrevs => &zones::ABBREVS,
+            _ => &[],
+        }
+    }
+
+    /// Whether it takes `args` and gives `cols`.
+    pub fn takes(self, args: &[SqlType], cols: &[SqlType]) -> bool {
+        let same = |a: &SqlType, b: &SqlType| {
+            a.same_kind(*b) || (a.kind.is_string() && b.kind.is_string())
+        };
+        let kinds: Vec<TypeKind> = args.iter().map(|a| a.kind).collect();
+        let one = |k: TypeKind| cols.len() == 1 && cols[0].kind == k;
+        match self {
+            SetFunc::Row => {
+                args.len() == cols.len() && args.iter().zip(cols).all(|(a, b)| same(a, b))
+            }
+            SetFunc::Series(k @ (TypeKind::Timestamp | TypeKind::TimestampTz)) => {
+                let zone = k == TypeKind::TimestampTz && kinds.len() == 4;
+                kinds.starts_with(&[k, k, TypeKind::Interval])
+                    && (kinds.len() == 3 || zone && kinds[3].is_string())
+                    && one(k)
+            }
+            SetFunc::Series(k) => {
+                (2..=3).contains(&kinds.len()) && kinds.iter().all(|a| *a == k) && one(k)
+            }
+            SetFunc::Subscripts => {
+                let rest = [TypeKind::Int4, TypeKind::Bool];
+                (2..=3).contains(&kinds.len())
+                    && matches!(kinds[0], TypeKind::Array(_))
+                    && rest.starts_with(&kinds[1..])
+                    && one(TypeKind::Int4)
+            }
+            SetFunc::Unnest => {
+                let element = kinds.first().and_then(|k| k.element());
+                kinds.len() == 1
+                    && cols.len() == 1
+                    && element.is_some_and(|e| same(&SqlType::of(e), &cols[0]))
+            }
+            SetFunc::ZoneNames | SetFunc::ZoneAbbrevs => {
+                let own = self.columns();
+                args.is_empty()
+                    && own.len() == cols.len()
+                    && own.iter().zip(cols).all(|((_, a), b)| same(a, b))
+            }
+        }
+    }
+
+    /// The set for one row of arguments: empty if any is null, as every one of
+    /// these functions but [`SetFunc::Row`] is strict.
+    pub(crate) fn start(self, args: Args<'_>, env: &Env<'_>) -> Result<Gen> {
+        if self != SetFunc::Row && args.columns.iter().any(|c| !c.is_valid(args.row)) {
+            return Ok(Gen::Done);
+        }
+        Ok(match self {
+            SetFunc::Row => Gen::Row,
+            SetFunc::Series(TypeKind::Numeric) => Gen::Numbers(Numbers::new(args)?),
+            SetFunc::Series(k @ (TypeKind::Timestamp | TypeKind::TimestampTz)) => {
+                series::times(k, args, env)?
+            }
+            SetFunc::Series(_) => Gen::Ints(Ints::new(args)?),
+            SetFunc::Subscripts => items::subscripts(args),
+            SetFunc::Unnest => {
+                let array = ArrayRef::of(args.columns[0].values.bytes(args.row));
+                match array.len() {
+                    0 => Gen::Done,
+                    end => Gen::Items { at: 0, end },
+                }
+            }
+            SetFunc::ZoneNames => Gen::ZoneNames(0),
+            SetFunc::ZoneAbbrevs => Gen::ZoneAbbrevs(0),
+        })
+    }
+}
+
+/// How far a set has come.
+#[derive(Debug)]
+pub(crate) enum Gen {
+    /// All of its rows are given.
+    Done,
+    /// The arguments are to be given.
+    Row,
+    Ints(Ints),
+    Numbers(Numbers),
+    Times(Times),
+    /// The elements of the array that is its argument.
+    Items {
+        at: usize,
+        end: usize,
+    },
+    ZoneNames(usize),
+    ZoneAbbrevs(usize),
+}
+
+impl Gen {
+    /// Appends up to `room` rows to `out` and returns how many: fewer than
+    /// `room` only at the set's end. `args` are those it started with. A row
+    /// that fails ends the set; its error goes to `failed`, to be raised once
+    /// the rows before it have been read.
+    pub(crate) fn fill(
+        &mut self,
+        args: Args<'_>,
+        out: &mut [Column],
+        room: usize,
+        env: &Env<'_>,
+        failed: &mut Option<ExecError>,
+    ) -> Result<usize> {
+        let n = match self {
+            Gen::Done => return Ok(0),
+            Gen::Row if room == 0 => 0,
+            Gen::Row => {
+                for (c, a) in out.iter_mut().zip(args.columns) {
+                    c.extend_from(a, crate::batch::Sel::Some(&[args.row as u32]))?;
+                }
+                *self = Gen::Done;
+                return Ok(1);
+            }
+            Gen::Ints(s) => s.fill(&mut out[0], room),
+            Gen::Numbers(s) => s.fill(&mut out[0], room, failed),
+            Gen::Times(s) => s.fill(&mut out[0], room, failed),
+            Gen::Items { at, end } => {
+                let n = room.min(*end - *at);
+                let array = ArrayRef::of(args.columns[0].values.bytes(args.row));
+                items::extend(&mut out[0], &array, *at..*at + n)?;
+                *at += n;
+                n
+            }
+            Gen::ZoneNames(at) => zones::names(at, out, room, env)?,
+            Gen::ZoneAbbrevs(at) => zones::abbrevs(at, out, room, env)?,
+        };
+        if n < room {
+            *self = Gen::Done;
+        }
+        Ok(n)
+    }
+}

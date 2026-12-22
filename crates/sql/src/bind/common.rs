@@ -41,6 +41,7 @@ impl Binder<'_> {
 
     /// `transformCaseExpr`.
     pub(crate) fn case_expr(&mut self, c: &CaseExpr) -> SqlResult<Expr> {
+        let sets = self.set_calls.len();
         let operand = match c.arg.as_deref() {
             Some(a) => {
                 let e = self.expr(a)?;
@@ -64,7 +65,14 @@ impl Binder<'_> {
                 }
                 None => self.expr(when_node)?,
             };
-            conds.push(self.coerce_boolean(cond, "CASE/WHEN", location(when_node))?);
+            // An operand that gives rows is refused below, not in each condition.
+            let cond = if operand.as_ref().is_some_and(Expr::gives_rows) {
+                cond
+            } else {
+                let at = operand.as_ref().map_or(location(when_node), |_| w.location);
+                self.coerce_boolean(cond, "CASE/WHEN", at)?
+            };
+            conds.push(cond);
             let r = w.result.as_deref().unwrap_or(&empty);
             results.push(self.expr(r)?);
             result_locs.push(location(r));
@@ -98,6 +106,7 @@ impl Binder<'_> {
         } else {
             None
         };
+        self.no_sets_in(sets, "set-returning functions are not allowed in CASE")?;
         Ok(Expr::Case {
             operand,
             whens: conds.into_iter().zip(coerced).collect(),

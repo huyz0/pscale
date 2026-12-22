@@ -18,6 +18,7 @@ mod tests;
 mod text;
 
 pub use any::Test;
+pub(crate) use call::push_packed;
 pub use funcs::ArrayFunc;
 
 use crate::batch::Sel;

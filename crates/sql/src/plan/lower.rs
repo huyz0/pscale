@@ -163,6 +163,7 @@ impl Lowerer<'_> {
                 index: *index,
                 ty: ty(*t)?,
             },
+            Expr::Set { .. } => return Err(SqlError::internal("a set outside its node")),
             Expr::Agg { .. } => return Err(SqlError::internal("an aggregate outside its node")),
             Expr::Subquery { .. } => {
                 return Err(SqlError::unsupported("this subquery in the executor"));

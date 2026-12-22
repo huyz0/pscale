@@ -148,10 +148,7 @@ impl Binder<'_> {
             t.expr = self.resolve_unknown_as_text(e);
         }
 
-        let mut rel = from.unwrap_or(Rel::Values {
-            rows: vec![Vec::new()],
-            cols: Vec::new(),
-        });
+        let mut rel = from.unwrap_or_else(super::sets::one_row);
         if let Some(p) = pred {
             rel = Rel::Filter {
                 input: Box::new(rel),
@@ -169,6 +166,14 @@ impl Binder<'_> {
                 };
             }
         }
+        let sets_last = !distinct
+            && targets.iter().any(|t| t.expr.gives_rows())
+            && !order.iter().any(|k| targets[k.0].expr.gives_rows());
+        if sets_last && !order.is_empty() {
+            rel = self.sort_before_sets(rel, &order, &mut targets);
+        }
+        let mut values: Vec<&mut Expr> = targets.iter_mut().map(|t| &mut t.expr).collect();
+        rel = self.expand_sets(rel, &mut values);
         // Project every target, junk included.
         let mut exprs = Vec::with_capacity(targets.len());
         let mut ids: Vec<ColId> = Vec::with_capacity(targets.len());
@@ -210,7 +215,7 @@ impl Binder<'_> {
                 }
             }
         }
-        if !order.is_empty() {
+        if !order.is_empty() && !sets_last {
             let keys = order
                 .iter()
                 .map(|(i, desc, nulls_first, _)| SortKey {

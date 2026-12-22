@@ -15,11 +15,13 @@ mod dml;
 mod expr;
 mod from;
 mod grouping;
+mod lateral;
 mod missing;
 mod names;
 mod notation;
 mod ops;
 mod select;
+mod sets;
 mod target;
 mod update;
 mod values;
@@ -180,8 +182,8 @@ pub(crate) struct Scope {
     /// Each with whether a LATERAL could reach it (`p_lateral_only && p_lateral_ok`).
     pub hidden: Vec<(Item, bool)>,
     /// Items a LATERAL reference may not reach: the left side of a RIGHT or FULL join
-    /// (check_lateral_ref_ok).
-    pub blocked: Vec<Item>,
+    /// (check_lateral_ref_ok), and, with `true`, the target of an `UPDATE` or `DELETE`.
+    pub blocked: Vec<(Item, bool)>,
 }
 
 /// The binder's state for one statement.
@@ -214,6 +216,8 @@ pub(crate) struct Binder<'a> {
     /// Where each window function call bound so far starts, in the order they finished, so
     /// an expression can tell whether it holds one and where (`locate_windowfunc`).
     pub window_calls: Vec<i32>,
+    /// Where each call that gives rows starts, likewise, outside subqueries (`p_last_srf`).
+    pub set_calls: Vec<i32>,
     /// Every aggregate call's location, in binding order.
     pub agg_calls: Vec<i32>,
     /// JOIN USING columns coerced to a common type: an error about one has no position, as
@@ -256,7 +260,7 @@ pub fn bind(
         N::InsertStmt(s) => b.insert(s)?,
         N::UpdateStmt(s) => b.update(s)?,
         N::DeleteStmt(s) => b.delete(s)?,
-        other => return Err(SqlError::unsupported(statement_name(other))),
+        other => return Err(SqlError::unsupported(names::statement(other))),
     };
     let params = b.finish_params()?;
     if let Some(e) = b.pending {
@@ -300,34 +304,6 @@ pub(crate) fn bind_default(sql: &str, default: &Node, column: &ColumnDef) -> Sql
     b.pending.map_or(Ok(e), Err)
 }
 
-/// Postgres's command tag for a statement kind the binder does not take (`cmdtaglist.h`).
-fn statement_name(node: &N) -> &'static str {
-    match node {
-        N::MergeStmt(_) => "MERGE",
-        N::CreateStmt(_) => "CREATE TABLE",
-        N::CreateTableAsStmt(_) => "CREATE TABLE AS",
-        N::IndexStmt(_) => "CREATE INDEX",
-        N::ViewStmt(_) => "CREATE VIEW",
-        N::DropStmt(_) => "DROP",
-        N::AlterTableStmt(_) => "ALTER TABLE",
-        N::TruncateStmt(_) => "TRUNCATE TABLE",
-        N::TransactionStmt(_) => "transaction control",
-        N::VariableSetStmt(_) => "SET",
-        N::VariableShowStmt(_) => "SHOW",
-        N::ExplainStmt(_) => "EXPLAIN",
-        N::CopyStmt(_) => "COPY",
-        N::PrepareStmt(_) => "PREPARE",
-        N::ExecuteStmt(_) => "EXECUTE",
-        N::DeallocateStmt(_) => "DEALLOCATE",
-        N::CallStmt(_) => "CALL",
-        N::DoStmt(_) => "DO",
-        N::LockStmt(_) => "LOCK TABLE",
-        N::VacuumStmt(v) if v.is_vacuumcmd => "VACUUM",
-        N::VacuumStmt(_) => "ANALYZE",
-        _ => "this statement",
-    }
-}
-
 impl<'a> Binder<'a> {
     fn new(catalog: &'a dyn Catalog, settings: &'a Settings, sql: &'a str) -> Self {
         Binder {
@@ -346,6 +322,7 @@ impl<'a> Binder<'a> {
             depth: 0,
             pending: None,
             window_calls: Vec::new(),
+            set_calls: Vec::new(),
             agg_calls: Vec::new(),
             merged: Vec::new(),
             pinned: std::cell::RefCell::default(),
@@ -354,13 +331,13 @@ impl<'a> Binder<'a> {
 }
 
 impl Binder<'_> {
-    /// A fresh column id with a name for messages.
     /// Refuses `feature` once analysis ends, unless an error comes first.
     pub(crate) fn refuse_later(&mut self, feature: &str) {
         self.pending
             .get_or_insert_with(|| SqlError::unsupported(feature));
     }
 
+    /// A fresh column id with a name for messages.
     pub fn new_col(&mut self, rel: &str, name: &str) -> ColId {
         let id = self.next_col;
         self.next_col += 1;

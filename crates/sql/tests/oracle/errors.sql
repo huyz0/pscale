@@ -849,3 +849,39 @@ select sum(count(x => 1)) from t
 select * from generate_series(1, stop => 2)
 --# describe
 select * from make_interval(days => 1, days => 2)
+--# describe
+select * from t where generate_series(1, 2) > 1
+--# describe
+select a from t group by a having generate_series(1, 2) > 1
+--# describe
+select sum(generate_series(1, 2)) from t
+--# describe
+select case when true then generate_series(1, 2) end
+--# describe
+select coalesce(generate_series(1, 2), 1)
+--# describe
+select 1 limit generate_series(1, 2)
+--# describe
+select * from t join t t2 on generate_series(1, 2) > t.a
+--# describe
+select * from generate_series(1, 2) + 1
+--# describe
+select * from generate_series(1, generate_series(1, 2))
+--# describe
+select * from upper(unnest(array['a']))
+--# describe
+select * from t, (select 1 from unnest(array[t.a])) q
+--# describe
+select * from unnest(array[1]) as x(a, b)
+--# describe
+select * from generate_series(1, 2) as x(a int)
+--# describe
+update t set a = generate_series(1, 2)
+--# describe
+insert into t (a) values (generate_series(1, 2)), (3)
+--# describe
+select * from unnest('a')
+--# describe
+select * from unnest(array[1], 2)
+--# describe
+delete from t returning generate_series(1, 2)

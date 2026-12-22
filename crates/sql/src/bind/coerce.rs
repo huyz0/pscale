@@ -103,11 +103,13 @@ impl Binder<'_> {
     /// `coerce_to_boolean`: `argument of WHERE must be type boolean, not type integer`.
     pub(crate) fn coerce_boolean(&mut self, e: Expr, what: &str, location: i32) -> SqlResult<Expr> {
         let ty = e.ty();
-        if ty.oid == BOOL {
-            return Ok(e);
-        }
-        match self.coerce(e, SqlType::new(BOOL), Ctx::Assignment, location)? {
-            Some(c) => Ok(c),
+        let coerced = if ty.oid == BOOL {
+            Some(e)
+        } else {
+            self.coerce(e, SqlType::new(BOOL), Ctx::Assignment, location)?
+        };
+        match coerced {
+            Some(c) => self.no_set(&c, what, location).map(|()| c),
             None => Err(self.err_at(
                 SqlState::DATATYPE_MISMATCH,
                 format!(
@@ -117,6 +119,18 @@ impl Binder<'_> {
                 location,
             )),
         }
+    }
+
+    /// Refuses a condition that gives rows, as an argument of `what`.
+    pub(super) fn no_set(&self, e: &Expr, what: &str, location: i32) -> SqlResult<()> {
+        if self.set_calls.is_empty() || !e.gives_rows() {
+            return Ok(());
+        }
+        Err(self.err_at(
+            SqlState::DATATYPE_MISMATCH,
+            format!("argument of {what} must not return a set"),
+            location,
+        ))
     }
 
     /// `coerce_to_specific_type` for `LIMIT` and `OFFSET`: `bigint`.

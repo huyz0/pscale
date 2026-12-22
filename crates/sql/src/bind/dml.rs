@@ -177,7 +177,10 @@ impl Binder<'_> {
                     && sel.limit_offset.is_none()
                     && sel.with_clause.is_none() =>
             {
-                self.clause = Clause::Values;
+                self.clause = match sel.values_lists.len() {
+                    1 => Clause::SingleValues,
+                    _ => Clause::Values,
+                };
                 let mut out = Vec::with_capacity(sel.values_lists.len());
                 for l in &sel.values_lists {
                     let Some(N::List(items)) = inner(l) else {
@@ -276,13 +279,21 @@ impl Binder<'_> {
                     }
                     full_rows.push(vals);
                 }
-                Rel::Values {
-                    rows: full_rows,
-                    cols: out_ids
-                        .iter()
-                        .zip(&table.columns)
-                        .map(|(id, c)| (*id, c.ty))
-                        .collect(),
+                // A row of calls that give rows is a query without a FROM.
+                let mut first: Vec<&mut Expr> = full_rows.iter_mut().take(1).flatten().collect();
+                match self.expand_sets(super::sets::one_row(), &mut first) {
+                    Rel::Values { .. } => Rel::Values {
+                        rows: full_rows,
+                        cols: (out_ids.iter().zip(&table.columns))
+                            .map(|(id, c)| (*id, c.ty))
+                            .collect(),
+                    },
+                    sets => Rel::Project {
+                        input: Box::new(sets),
+                        exprs: (out_ids.iter().copied())
+                            .zip(full_rows.into_iter().flatten())
+                            .collect(),
+                    },
                 }
             }
             (None, Some((rel, output))) => {

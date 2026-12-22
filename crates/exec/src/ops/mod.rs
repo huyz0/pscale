@@ -8,6 +8,7 @@
 
 mod agg;
 mod basic;
+mod expand;
 mod gate;
 mod hash;
 mod join;
@@ -25,12 +26,13 @@ use crate::error::{ExecError, Result};
 use crate::expr::Expr;
 use crate::interrupt::Interrupt;
 use crate::memory::MemoryBudget;
-use crate::plan::{IndexRef, JoinKind, PhysicalPlan, TableRef};
+use crate::plan::{IndexRef, JoinKind, PhysicalPlan, SetCall, TableRef};
 use crate::scalar::eval::Env;
-use crate::types::{Datum, Schema};
+use crate::types::{Datum, Field, Schema};
 
 pub use agg::HashAggregate;
 pub use basic::{Filter, Project, ValuesOp};
+pub use expand::Expand;
 pub use join::Join;
 pub use limit::Limit;
 pub use query::{Ready, Run, Settings, run_query};
@@ -141,6 +143,7 @@ pub(crate) fn check(plan: &PhysicalPlan) -> Result<Node> {
         | PhysicalPlan::PkGet { .. }
         | PhysicalPlan::Filter { .. }
         | PhysicalPlan::Project { .. }
+        | PhysicalPlan::Expand { .. }
         | PhysicalPlan::Sort { .. }
         | PhysicalPlan::HashAggregate { .. }
         | PhysicalPlan::Limit { .. }
@@ -230,6 +233,33 @@ fn join(
     } else {
         Box::new(Filter::new(j, Expr::And(gate)))
     }
+}
+
+/// Sets of rows over `input`, whose kept columns and their arguments are
+/// projected first.
+fn expand(
+    input: BoxedOp,
+    carry: &[usize],
+    sets: &[SetCall],
+    how: (bool, bool, Option<Expr>),
+    schema: Arc<Schema>,
+) -> Result<BoxedOp> {
+    let below = Arc::clone(input.schema());
+    let args: Vec<Expr> = (carry.iter().map(|&i| Expr::Column(i)))
+        .chain(sets.iter().flat_map(|s| s.args.iter().cloned()))
+        .collect();
+    let read: Schema = (args.iter())
+        .map(|e| Ok(Field::new("", e.ty(&below)?, true)))
+        .collect::<Result<_>>()?;
+    let calls = sets.iter().map(|s| (s.func, s.args.len(), s.cols.len()));
+    let input = Box::new(Project::new(input, args, read));
+    Ok(Box::new(Expand::new(
+        input,
+        carry.len(),
+        calls,
+        how,
+        schema,
+    )))
 }
 
 /// A scan. A pushed-down qual over no column gates it, as a join's does.
@@ -324,6 +354,20 @@ pub(crate) fn build_node(
             exprs.iter().map(|(e, _)| e.clone()).collect(),
             schema,
         )),
+        PhysicalPlan::Expand {
+            input,
+            carry,
+            sets,
+            ordinality,
+            outer,
+            on,
+        } => expand(
+            child(0, input)?,
+            carry,
+            sets,
+            (ordinality.is_some(), *outer, on.clone()),
+            schema,
+        )?,
         PhysicalPlan::HashAggregate {
             input,
             group_by,

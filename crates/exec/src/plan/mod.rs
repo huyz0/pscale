@@ -9,6 +9,7 @@
 mod schema;
 
 use crate::expr::{AggExpr, Expr};
+use crate::sets::SetFunc;
 use crate::types::{Field, Schema};
 
 /// A table's identity and columns, as the catalog resolved them.
@@ -90,6 +91,17 @@ impl SortKey {
     }
 }
 
+/// A call of a function that gives rows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SetCall {
+    /// The function.
+    pub func: SetFunc,
+    /// Its arguments, over the input's columns.
+    pub args: Vec<Expr>,
+    /// The columns it gives.
+    pub cols: Vec<Field>,
+}
+
 /// A plan node.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
@@ -149,6 +161,24 @@ pub enum PhysicalPlan {
         input: Box<PhysicalPlan>,
         /// One expression per output column, with its name.
         exprs: Vec<(Expr, String)>,
+    },
+    /// Every row of the input beside each row of the sets that its values
+    /// give, all sets in step, the shorter ones followed by nulls. A row
+    /// whose sets are all empty is dropped, unless `outer`.
+    Expand {
+        /// The input.
+        input: Box<PhysicalPlan>,
+        /// The input's columns that are kept, by ordinal; they come first.
+        carry: Vec<usize>,
+        /// The calls; the columns of each follow, in order.
+        sets: Vec<SetCall>,
+        /// The name of a last column that numbers each input row's rows from
+        /// 1, for `WITH ORDINALITY`.
+        ordinality: Option<String>,
+        /// `LEFT JOIN LATERAL`: a row with no other row is kept with nulls.
+        outer: bool,
+        /// With `outer`, the join's condition, over the output's columns.
+        on: Option<Expr>,
     },
     /// Groups and aggregates: output is the group columns then the
     /// aggregates. No group keys is a plain aggregate: one row, even over

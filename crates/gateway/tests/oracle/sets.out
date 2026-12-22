@@ -1,0 +1,947 @@
+> select * from generate_series(1, 5)
+columns generate_series:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+done SELECT 5
+ready I
+> select * from generate_series(5, 1, -2) as g
+columns g:23:4:-1:0
+row 5
+row 3
+row 1
+done SELECT 3
+ready I
+> select g.v + 1 from generate_series(1::int8, 3) as g(v)
+columns ?column?:20:8:-1:0
+row 2
+row 3
+row 4
+done SELECT 3
+ready I
+> select * from generate_series(1, 0)
+columns generate_series:23:4:-1:0
+done SELECT 0
+ready I
+> select * from generate_series(1, 3, 0)
+columns generate_series:23:4:-1:0
+error | S ERROR | C 22023 | M step size cannot equal zero
+ready I
+> select * from generate_series(1, null)
+columns generate_series:23:4:-1:0
+done SELECT 0
+ready I
+> select * from generate_series(2147483645, 2147483647)
+columns generate_series:23:4:-1:0
+row 2147483645
+row 2147483646
+row 2147483647
+done SELECT 3
+ready I
+> select * from generate_series(-2147483647, -2147483648, -1)
+columns generate_series:23:4:-1:0
+row -2147483647
+row -2147483648
+done SELECT 2
+ready I
+> select * from generate_series(1.0, 2.55, 0.5)
+columns generate_series:1700:-1:-1:0
+row 1.0
+row 1.5
+row 2.0
+row 2.5
+done SELECT 4
+ready I
+> select * from generate_series(3::numeric, 1, -0.75)
+columns generate_series:1700:-1:-1:0
+row 3
+row 2.25
+row 1.50
+done SELECT 3
+ready I
+> select * from generate_series('nan'::numeric, 1)
+columns generate_series:1700:-1:-1:0
+error | S ERROR | C 22023 | M start value cannot be NaN
+ready I
+> select * from generate_series(1, 'infinity'::numeric)
+columns generate_series:1700:-1:-1:0
+error | S ERROR | C 22023 | M stop value cannot be infinity
+ready I
+> select * from generate_series(1, 2, 'nan'::numeric)
+columns generate_series:1700:-1:-1:0
+error | S ERROR | C 22023 | M step size cannot be NaN
+ready I
+> select * from generate_series(1, 2, 0.00)
+columns generate_series:1700:-1:-1:0
+error | S ERROR | C 22023 | M step size cannot equal zero
+ready I
+> select * from generate_series('2024-01-31'::timestamp, '2024-06-30', '1 month')
+columns generate_series:1114:8:-1:0
+row 2024-01-31 00:00:00
+row 2024-02-29 00:00:00
+row 2024-03-29 00:00:00
+row 2024-04-29 00:00:00
+row 2024-05-29 00:00:00
+row 2024-06-29 00:00:00
+done SELECT 6
+ready I
+> select * from generate_series('2024-01-01'::timestamp, '2024-01-02', '7 hours 30 minutes')
+columns generate_series:1114:8:-1:0
+row 2024-01-01 00:00:00
+row 2024-01-01 07:30:00
+row 2024-01-01 15:00:00
+row 2024-01-01 22:30:00
+done SELECT 4
+ready I
+> select * from generate_series('2024-01-03'::timestamp, '2024-01-01', '-1 day')
+columns generate_series:1114:8:-1:0
+row 2024-01-03 00:00:00
+row 2024-01-02 00:00:00
+row 2024-01-01 00:00:00
+done SELECT 3
+ready I
+> select * from generate_series('2024-01-01'::timestamp, '2024-01-02', '0 days')
+columns generate_series:1114:8:-1:0
+error | S ERROR | C 22023 | M step size cannot equal zero
+ready I
+> select * from generate_series('2024-01-01'::timestamp, '2024-01-02', '1 mon -30 days')
+columns generate_series:1114:8:-1:0
+error | S ERROR | C 22023 | M step size cannot equal zero
+ready I
+> select * from generate_series('2024-01-01'::timestamp, '2024-01-02', 'infinity')
+columns generate_series:1114:8:-1:0
+error | S ERROR | C 22023 | M step size cannot be infinite
+ready I
+> select generate_series('294276-12-30'::timestamp, 'infinity', '1 day')
+columns generate_series:1114:8:-1:0
+row 294276-12-30 00:00:00
+error | S ERROR | C 22008 | M timestamp out of range
+ready I
+> set timezone = 'America/New_York'
+done SET
+parameter TimeZone=America/New_York
+ready I
+> select * from generate_series('2024-03-09 12:00'::timestamptz, '2024-03-12', '1 day')
+columns generate_series:1184:8:-1:0
+row 2024-03-09 12:00:00-05
+row 2024-03-10 12:00:00-04
+row 2024-03-11 12:00:00-04
+done SELECT 3
+ready I
+> select * from generate_series('2024-03-09 12:00'::timestamptz, '2024-03-11', '12 hours')
+columns generate_series:1184:8:-1:0
+row 2024-03-09 12:00:00-05
+row 2024-03-10 00:00:00-05
+row 2024-03-10 13:00:00-04
+done SELECT 3
+ready I
+> select * from generate_series('2024-03-29 12:00'::timestamptz, '2024-04-02', '1 day', 'Europe/Paris')
+columns generate_series:1184:8:-1:0
+row 2024-03-29 12:00:00-04
+row 2024-03-30 12:00:00-04
+row 2024-03-31 11:00:00-04
+row 2024-04-01 11:00:00-04
+done SELECT 4
+ready I
+> select * from generate_series('2024-03-29 12:00'::timestamptz, '2024-04-02', '1 day', 'EST')
+columns generate_series:1184:8:-1:0
+row 2024-03-29 12:00:00-04
+row 2024-03-30 12:00:00-04
+row 2024-03-31 12:00:00-04
+row 2024-04-01 12:00:00-04
+done SELECT 4
+ready I
+> select * from generate_series('2024-03-29 12:00'::timestamptz, '2024-04-02', '1 day', 'nowhere')
+columns generate_series:1184:8:-1:0
+error | S ERROR | C 22023 | M time zone "nowhere" not recognized
+ready I
+> reset timezone
+done RESET
+parameter TimeZone=UTC
+ready I
+> select * from unnest(array[1, null, 3])
+columns unnest:23:4:-1:0
+row 1
+row null
+row 3
+done SELECT 3
+ready I
+> select * from unnest('{a,"b c",NULL}'::text[]) with ordinality
+columns unnest:25:-1:-1:0 ordinality:20:8:-1:0
+row a | 1
+row b c | 2
+row null | 3
+done SELECT 3
+ready I
+> select * from unnest('{a,"b c",NULL}'::text[]) with ordinality as t(x, n) where n > 1
+columns x:25:-1:-1:0 n:20:8:-1:0
+row b c | 2
+row null | 3
+done SELECT 2
+ready I
+> select * from unnest(array[1, 2, 3], array['a', 'b'])
+columns unnest:23:4:-1:0 unnest:25:-1:-1:0
+row 1 | a
+row 2 | b
+row 3 | null
+done SELECT 3
+ready I
+> select * from unnest(array[1, 2], array['a', 'b', 'c']) with ordinality as u(a, b, n)
+columns a:23:4:-1:0 b:25:-1:-1:0 n:20:8:-1:0
+row 1 | a | 1
+row 2 | b | 2
+row null | c | 3
+done SELECT 3
+ready I
+> select * from unnest(array[[1, 2], [3, 4]]) as x order by x desc
+columns x:23:4:-1:0
+row 4
+row 3
+row 2
+row 1
+done SELECT 4
+ready I
+> select * from unnest('{}'::int[])
+columns unnest:23:4:-1:0
+done SELECT 0
+ready I
+> select * from unnest(null::int[])
+columns unnest:23:4:-1:0
+done SELECT 0
+ready I
+> select * from unnest('{t,f,null}'::bool[], '{1,2}'::int2[], '{1.5,2.25}'::float4[], '{1.5}'::float8[], '{7,8}'::oid[])
+columns unnest:16:1:-1:0 unnest:21:2:-1:0 unnest:700:4:-1:0 unnest:701:8:-1:0 unnest:26:4:-1:0
+row t | 1 | 1.5 | 1.5 | 7
+row f | 2 | 2.25 | null | 8
+row null | null | null | null | null
+done SELECT 3
+ready I
+> select * from unnest('{1.50,2}'::numeric[], '{2024-01-01}'::date[], '{12:34}'::time[], '{12:34+02}'::timetz[], '{1 mon}'::interval[], '{\\x0102}'::bytea[])
+columns unnest:1700:-1:-1:0 unnest:1082:4:-1:0 unnest:1083:8:-1:0 unnest:1266:12:-1:0 unnest:1186:16:-1:0 unnest:17:-1:-1:0
+row 1.50 | 2024-01-01 | 12:34:00 | 12:34:00+02 | 1 mon | \x0102
+row 2 | null | null | null | null | null
+done SELECT 2
+ready I
+> select * from unnest('{a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11}'::uuid[], '{ab}'::char(3)[], '{abc}'::varchar(5)[])
+columns unnest:2950:16:-1:0 unnest:1042:-1:-1:0 unnest:1043:-1:-1:0
+row a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11 | ab  | abc
+done SELECT 1
+ready I
+> select * from unnest('{1,2}')
+error | S ERROR | C 42725 | M function unnest(unknown) is not unique | H Could not choose a best candidate function. You might need to add explicit type casts. | P 15
+ready I
+> select * from rows from (generate_series(1, 3), unnest(array['x', 'y'])) as r(a, b)
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | x
+row 2 | y
+row 3 | null
+done SELECT 3
+ready I
+> select * from rows from (generate_series(1, 2), generate_series(1, 1)) with ordinality
+columns generate_series:23:4:-1:0 generate_series:23:4:-1:0 ordinality:20:8:-1:0
+row 1 | 1 | 1
+row 2 | null | 2
+done SELECT 2
+ready I
+> select * from generate_subscripts('{a,b,c}'::text[], 1)
+columns generate_subscripts:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> select * from generate_subscripts('[5:7]={a,b,c}'::text[], 1, true)
+columns generate_subscripts:23:4:-1:0
+row 7
+row 6
+row 5
+done SELECT 3
+ready I
+> select * from generate_subscripts('{a,b,c}'::text[], 2)
+columns generate_subscripts:23:4:-1:0
+done SELECT 0
+ready I
+> select * from generate_subscripts('{a,b,c}'::text[], 1, null)
+columns generate_subscripts:23:4:-1:0
+done SELECT 0
+ready I
+> select * from string_to_table('a,b,,c', ',')
+columns string_to_table:25:-1:-1:0
+row a
+row b
+row 
+row c
+done SELECT 4
+ready I
+> select * from string_to_table('a,b,,c', ',', '')
+columns string_to_table:25:-1:-1:0
+row a
+row b
+row null
+row c
+done SELECT 4
+ready I
+> select * from string_to_table('abc', null) with ordinality
+columns string_to_table:25:-1:-1:0 ordinality:20:8:-1:0
+row a | 1
+row b | 2
+row c | 3
+done SELECT 3
+ready I
+> select * from string_to_table('', ',')
+columns string_to_table:25:-1:-1:0
+done SELECT 0
+ready I
+> select * from abs(-3)
+columns abs:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> select * from lower('ABC') as low
+columns low:25:-1:-1:0
+row abc
+done SELECT 1
+ready I
+> select * from upper('x') with ordinality
+columns upper:25:-1:-1:0 ordinality:20:8:-1:0
+row X | 1
+done SELECT 1
+ready I
+> select * from current_date where false
+columns current_date:1082:4:-1:0
+done SELECT 0
+ready I
+> select * from coalesce(1, 2) as c
+columns c:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select count(*) > 400, min(name) from pg_timezone_names() where name like 'Europe/%' or true
+columns ?column?:16:1:-1:0 min:25:-1:-1:0
+row t | Africa/Abidjan
+done SELECT 1
+ready I
+> select * from pg_timezone_names() as z(a, b) where a = 'UTC'
+columns a:25:-1:-1:0 b:25:-1:-1:0 utc_offset:1186:16:-1:0 is_dst:16:1:-1:0
+row UTC | UTC | 00:00:00 | f
+done SELECT 1
+ready I
+> select abbrev, utc_offset, is_dst from pg_timezone_abbrevs() where abbrev in ('EST', 'CEST', 'UTC') order by 1
+columns abbrev:25:-1:-1:0 utc_offset:1186:16:-1:0 is_dst:16:1:-1:0
+row CEST | 02:00:00 | t
+row EST | -05:00:00 | f
+row UTC | 00:00:00 | f
+done SELECT 3
+ready I
+> create table s (id int primary key, tags text[], n int)
+done CREATE TABLE
+ready I
+> insert into s values (1, '{a,b}', 2), (2, '{}', 0), (3, null, 3), (4, '{b,null}', 1)
+done INSERT 0 4
+ready I
+> select id, t from s, unnest(tags) as t order by id, t
+columns id:23:4:-1:0 t:25:-1:-1:0
+row 1 | a
+row 1 | b
+row 4 | b
+row 4 | null
+done SELECT 4
+ready I
+> select id, t from s cross join unnest(tags) with ordinality as u(t, i) where i = 1 order by id
+columns id:23:4:-1:0 t:25:-1:-1:0
+row 1 | a
+row 4 | b
+done SELECT 2
+ready I
+> select id, t from s left join unnest(tags) as t on true order by id, t
+columns id:23:4:-1:0 t:25:-1:-1:0
+row 1 | a
+row 1 | b
+row 2 | null
+row 3 | null
+row 4 | b
+row 4 | null
+done SELECT 6
+ready I
+> select id, t from s left join unnest(tags) as t on t = 'b' order by id, t
+columns id:23:4:-1:0 t:25:-1:-1:0
+row 1 | b
+row 2 | null
+row 3 | null
+row 4 | b
+done SELECT 4
+ready I
+> select id, t, i from s left join unnest(tags) with ordinality as u(t, i) on i > n order by id, t
+columns id:23:4:-1:0 t:25:-1:-1:0 i:20:8:-1:0
+row 1 | null | null
+row 2 | null | null
+row 3 | null | null
+row 4 | null | 2
+done SELECT 4
+ready I
+> select id, g from s, generate_series(1, n) as g where id > 1 order by id, g
+columns id:23:4:-1:0 g:23:4:-1:0
+row 3 | 1
+row 3 | 2
+row 3 | 3
+row 4 | 1
+done SELECT 4
+ready I
+> select id, g, h from s, generate_series(1, n) as g, generate_series(g, n) as h order by 1, 2, 3
+columns id:23:4:-1:0 g:23:4:-1:0 h:23:4:-1:0
+row 1 | 1 | 1
+row 1 | 1 | 2
+row 1 | 2 | 2
+row 3 | 1 | 1
+row 3 | 1 | 2
+row 3 | 1 | 3
+row 3 | 2 | 2
+row 3 | 2 | 3
+row 3 | 3 | 3
+row 4 | 1 | 1
+done SELECT 10
+ready I
+> select a.id, b.id, t from s a, unnest(a.tags) as t, s b where b.n = a.id order by 1, 2, 3
+columns id:23:4:-1:0 id:23:4:-1:0 t:25:-1:-1:0
+row 1 | 4 | a
+row 1 | 4 | b
+done SELECT 2
+ready I
+> select * from s right join unnest(tags) as t on true
+error | S ERROR | C 42P10 | M invalid reference to FROM-clause entry for table "s" | D The combining JOIN type must be INNER or LEFT for a LATERAL reference. | P 35
+ready I
+> select * from s, (select 1 from unnest(tags)) as q
+error | S ERROR | C 42703 | M column "tags" does not exist | D There is a column named "tags" in table "s", but it cannot be referenced from this part of the query. | P 40
+ready I
+> select id from s where 'a' = any (select unnest(array['a', 'z'])) order by id
+columns id:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+done SELECT 4
+ready I
+> select id from s where id in (select generate_series(2, 3)) order by id
+columns id:23:4:-1:0
+row 2
+row 3
+done SELECT 2
+ready I
+> select id from s where exists (select from generate_series(1, 2) as g where g = s.id) order by id
+columns id:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> select count(*) from s, generate_series(1, 1000) as g where g <= n
+columns count:20:8:-1:0
+row 6
+done SELECT 1
+ready I
+> select n, count(*) from s, unnest(tags) as t group by n order by n
+columns n:23:4:-1:0 count:20:8:-1:0
+row 1 | 2
+row 2 | 2
+done SELECT 2
+ready I
+> select t, array_agg(id order by id) from s, unnest(tags) as t group by t order by t
+columns t:25:-1:-1:0 array_agg:1007:-1:-1:0
+row a | {1}
+row b | {1,4}
+row null | {4}
+done SELECT 3
+ready I
+> select generate_series(1, 3)
+columns generate_series:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> select generate_series(1, 3), generate_series(1, 2), 'x'
+columns generate_series:23:4:-1:0 generate_series:23:4:-1:0 ?column?:25:-1:-1:0
+row 1 | 1 | x
+row 2 | 2 | x
+row 3 | null | x
+done SELECT 3
+ready I
+> select generate_series(1, 2) + 1 as a, generate_series(1, 2) * 10
+columns a:23:4:-1:0 ?column?:23:4:-1:0
+row 2 | 10
+row 3 | 20
+done SELECT 2
+ready I
+> select id, unnest(tags) from s order by id, 2
+columns id:23:4:-1:0 unnest:25:-1:-1:0
+row 1 | a
+row 1 | b
+row 4 | b
+row 4 | null
+done SELECT 4
+ready I
+> select id, unnest(tags) from s order by unnest(tags), id
+columns id:23:4:-1:0 unnest:25:-1:-1:0
+row 1 | a
+row 1 | b
+row 4 | b
+row 4 | null
+done SELECT 4
+ready I
+> select unnest(tags) as t, count(*) from s group by t order by t
+columns t:25:-1:-1:0 count:20:8:-1:0
+row a | 1
+row b | 2
+row null | 1
+done SELECT 3
+ready I
+> select unnest(tags) as t, count(*) from s group by unnest(tags) order by 2, 1
+columns t:25:-1:-1:0 count:20:8:-1:0
+row a | 1
+row null | 1
+row b | 2
+done SELECT 3
+ready I
+> select count(*), generate_series(1, 2) from s
+columns count:20:8:-1:0 generate_series:23:4:-1:0
+row 4 | 1
+row 4 | 2
+done SELECT 2
+ready I
+> select generate_series(1, count(*)) from s
+columns generate_series:20:8:-1:0
+row 1
+row 2
+row 3
+row 4
+done SELECT 4
+ready I
+> select generate_series(1, generate_series(1, 3))
+columns generate_series:23:4:-1:0
+row 1
+row 1
+row 2
+row 1
+row 2
+row 3
+done SELECT 6
+ready I
+> select generate_series(1, generate_series(1, 3)), generate_series(7, 8)
+columns generate_series:23:4:-1:0 generate_series:23:4:-1:0
+row 1 | 7
+row 1 | 8
+row 2 | 8
+row 1 | null
+row 2 | null
+row 3 | null
+done SELECT 6
+ready I
+> select distinct generate_series(1, 4) / 2 order by 1
+columns ?column?:23:4:-1:0
+row 0
+row 1
+row 2
+done SELECT 3
+ready I
+> select generate_series(1, 5) limit 2 offset 1
+columns generate_series:23:4:-1:0
+row 2
+row 3
+done SELECT 2
+ready I
+> select generate_series(1, 3) from s where id = 1 order by 1 desc
+columns generate_series:23:4:-1:0
+row 3
+row 2
+row 1
+done SELECT 3
+ready I
+> select unnest(array[3, 1, 2]) order by 1
+columns unnest:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> select string_to_table('a b', ' ')
+columns string_to_table:25:-1:-1:0
+row a
+row b
+done SELECT 2
+ready I
+> select generate_subscripts(tags, 1), tags from s order by 1, 2
+columns generate_subscripts:23:4:-1:0 tags:1009:-1:-1:0
+row 1 | {a,b}
+row 1 | {b,NULL}
+row 2 | {a,b}
+row 2 | {b,NULL}
+done SELECT 4
+ready I
+> insert into s values (generate_series(10, 12), '{q}', generate_series(1, 2)) returning id, n
+columns id:23:4:-1:0 n:23:4:-1:0
+row 10 | 1
+row 11 | 2
+row 12 | null
+done INSERT 0 3
+ready I
+> insert into s select g, array[g::text], g from generate_series(20, 22) as g returning *
+columns id:23:4:-1:0 tags:1009:-1:-1:0 n:23:4:-1:0
+row 20 | {20} | 20
+row 21 | {21} | 21
+row 22 | {22} | 22
+done INSERT 0 3
+ready I
+> insert into s values (1, '{q}', generate_series(1, 2)), (2, null, 1)
+error | S ERROR | C 0A000 | M set-returning functions are not allowed in VALUES | P 33
+ready I
+> delete from s where id in (select unnest(array[20, 21])) returning id
+columns id:23:4:-1:0
+row 20
+row 21
+done DELETE 2
+ready I
+> select count(distinct 'a' order by 'a'), count(distinct null order by null)
+columns count:20:8:-1:0 count:20:8:-1:0
+row 1 | 0
+done SELECT 1
+ready I
+> select count(distinct 'a' order by 'a'::text)
+error | S ERROR | C 42P10 | M in an aggregate with DISTINCT, ORDER BY expressions must appear in argument list | P 36
+ready I
+> create table sj (id int primary key, tags text[], n int)
+done CREATE TABLE
+ready I
+> insert into sj values (1, '{a,b}', 0), (2, '{}', 0), (3, null, 0), (4, '{b,c,b}', 0)
+done INSERT 0 4
+ready I
+> create table rj (k text, v int)
+done CREATE TABLE
+ready I
+> insert into rj values ('a', 1), ('b', 2), ('b', 3)
+done INSERT 0 3
+ready I
+> select id, t, v from sj, unnest(tags) as t join rj on rj.k = t order by 1, 2, 3
+columns id:23:4:-1:0 t:25:-1:-1:0 v:23:4:-1:0
+row 1 | a | 1
+row 1 | b | 2
+row 1 | b | 3
+row 4 | b | 2
+row 4 | b | 2
+row 4 | b | 3
+row 4 | b | 3
+done SELECT 7
+ready I
+> select id, t, v from sj, rj join unnest(tags) as t on rj.k = t order by 1, 2, 3
+columns id:23:4:-1:0 t:25:-1:-1:0 v:23:4:-1:0
+row 1 | a | 1
+row 1 | b | 2
+row 1 | b | 3
+row 4 | b | 2
+row 4 | b | 2
+row 4 | b | 3
+row 4 | b | 3
+done SELECT 7
+ready I
+> select id, t, v from sj, rj left join unnest(tags) as t on rj.k = t order by 1, 2, 3
+columns id:23:4:-1:0 t:25:-1:-1:0 v:23:4:-1:0
+row 1 | a | 1
+row 1 | b | 2
+row 1 | b | 3
+row 2 | null | 1
+row 2 | null | 2
+row 2 | null | 3
+row 3 | null | 1
+row 3 | null | 2
+row 3 | null | 3
+row 4 | b | 2
+row 4 | b | 2
+row 4 | b | 3
+row 4 | b | 3
+row 4 | null | 1
+done SELECT 14
+ready I
+> select id, t, v from sj, rj right join unnest(tags) as t on rj.k = t order by 1, 2, 3
+columns id:23:4:-1:0 t:25:-1:-1:0 v:23:4:-1:0
+row 1 | a | 1
+row 1 | b | 2
+row 1 | b | 3
+row 4 | b | 2
+row 4 | b | 2
+row 4 | b | 3
+row 4 | b | 3
+row 4 | c | null
+done SELECT 8
+ready I
+> select id, k, v from sj, unnest(tags) as k(k) join rj using (k) order by 1, 2, 3
+columns id:23:4:-1:0 k:25:-1:-1:0 v:23:4:-1:0
+row 1 | a | 1
+row 1 | b | 2
+row 1 | b | 3
+row 4 | b | 2
+row 4 | b | 2
+row 4 | b | 3
+row 4 | b | 3
+done SELECT 7
+ready I
+> select id, t, g from sj cross join (unnest(tags) as t cross join generate_series(1, 2) g) order by 1, 2, 3
+columns id:23:4:-1:0 t:25:-1:-1:0 g:23:4:-1:0
+row 1 | a | 1
+row 1 | a | 2
+row 1 | b | 1
+row 1 | b | 2
+row 4 | b | 1
+row 4 | b | 1
+row 4 | b | 2
+row 4 | b | 2
+row 4 | c | 1
+row 4 | c | 2
+done SELECT 10
+ready I
+> select id, t, g from sj cross join (unnest(tags) as t cross join generate_series(1, id) g) order by 1, 2, 3
+columns id:23:4:-1:0 t:25:-1:-1:0 g:23:4:-1:0
+row 1 | a | 1
+row 1 | b | 1
+row 4 | b | 1
+row 4 | b | 1
+row 4 | b | 2
+row 4 | b | 2
+row 4 | b | 3
+row 4 | b | 3
+row 4 | b | 4
+row 4 | b | 4
+row 4 | c | 1
+row 4 | c | 2
+row 4 | c | 3
+row 4 | c | 4
+done SELECT 14
+ready I
+> select id, t, g from sj, unnest(tags) as t left join generate_series(1, id) g on g > 2 order by 1, 2, 3
+columns id:23:4:-1:0 t:25:-1:-1:0 g:23:4:-1:0
+row 1 | a | null
+row 1 | b | null
+row 4 | b | 3
+row 4 | b | 3
+row 4 | b | 4
+row 4 | b | 4
+row 4 | c | 3
+row 4 | c | 4
+done SELECT 8
+ready I
+> select id, t, u from sj, unnest(tags) as t, string_to_table(t || ',' || id, ',') u order by 1, 2, 3
+columns id:23:4:-1:0 t:25:-1:-1:0 u:25:-1:-1:0
+row 1 | a | 1
+row 1 | a | a
+row 1 | b | 1
+row 1 | b | b
+row 4 | b | 4
+row 4 | b | 4
+row 4 | b | b
+row 4 | b | b
+row 4 | c | 4
+row 4 | c | c
+done SELECT 10
+ready I
+> select a.id, b.id, t from sj a join sj b on a.id = b.id + 1, unnest(a.tags || b.tags) t order by 1, 2, 3
+columns id:23:4:-1:0 id:23:4:-1:0 t:25:-1:-1:0
+row 2 | 1 | a
+row 2 | 1 | b
+row 4 | 3 | b
+row 4 | 3 | b
+row 4 | 3 | c
+done SELECT 5
+ready I
+> select * from sj right join unnest(tags) t on true
+error | S ERROR | C 42P10 | M invalid reference to FROM-clause entry for table "sj" | D The combining JOIN type must be INNER or LEFT for a LATERAL reference. | P 36
+ready I
+> select * from sj, (rj full join unnest(rj.k) t on true)
+error | S ERROR | C 42P10 | M invalid reference to FROM-clause entry for table "rj" | D The combining JOIN type must be INNER or LEFT for a LATERAL reference. | P 40
+ready I
+> select * from sj, (rj right join unnest(array[rj.k]) t on true)
+error | S ERROR | C 42P10 | M invalid reference to FROM-clause entry for table "rj" | D The combining JOIN type must be INNER or LEFT for a LATERAL reference. | P 47
+ready I
+> select * from sj a, (sj b join unnest(c) t on true)
+error | S ERROR | C 42703 | M column "c" does not exist | P 39
+ready I
+> update sj set n = x from unnest(sj.tags) x
+error | S ERROR | C 42P10 | M invalid reference to FROM-clause entry for table "sj" | H There is an entry for table "sj", but it cannot be referenced from this part of the query. | P 33
+ready I
+> select id, g from sj left join generate_series(1, 1500 + n) g on g = 1 order by 1, 2
+columns id:23:4:-1:0 g:23:4:-1:0
+row 1 | 1
+row 2 | 1
+row 3 | 1
+row 4 | 1
+done SELECT 4
+ready I
+> select count(*) from generate_series(1, 3000) i left join generate_series(1, i % 7) g on g = 1
+columns count:20:8:-1:0
+row 3000
+done SELECT 1
+ready I
+> select generate_series('294276-12-30'::timestamp, 'infinity', '1 day'), generate_series(1, 100) limit 10
+columns generate_series:1114:8:-1:0 generate_series:23:4:-1:0
+row 294276-12-30 00:00:00 | 1
+error | S ERROR | C 22008 | M timestamp out of range
+ready I
+> select generate_series('294276-12-30'::timestamp, 'infinity', '1 day'), generate_series(1, 100) limit 2
+columns generate_series:1114:8:-1:0 generate_series:23:4:-1:0
+row 294276-12-30 00:00:00 | 1
+error | S ERROR | C 22008 | M timestamp out of range
+ready I
+> select id, generate_series(1, 1000000000000) from sj order by id desc limit 3
+columns id:23:4:-1:0 generate_series:20:8:-1:0
+row 4 | 1
+row 4 | 2
+row 4 | 3
+done SELECT 3
+ready I
+> select id, generate_series(1, 2) g from sj order by n, id desc, n limit 3
+columns id:23:4:-1:0 g:23:4:-1:0
+row 4 | 1
+row 4 | 2
+row 3 | 1
+done SELECT 3
+ready I
+> select n + 1, unnest(tags), id from sj order by id + 1 desc, 1 offset 1 limit 3
+columns ?column?:23:4:-1:0 unnest:25:-1:-1:0 id:23:4:-1:0
+row 1 | c | 4
+row 1 | b | 4
+row 1 | a | 1
+done SELECT 3
+ready I
+> select id, count(*), generate_series(1, 2) from sj group by id order by count(*), id limit 3
+columns id:23:4:-1:0 count:20:8:-1:0 generate_series:23:4:-1:0
+row 1 | 1 | 1
+row 1 | 1 | 2
+row 2 | 1 | 1
+done SELECT 3
+ready I
+> select generate_series(1, 2), random() < 2 from sj order by random() limit 3
+columns generate_series:23:4:-1:0 ?column?:16:1:-1:0
+row 1 | t
+row 2 | t
+row 1 | t
+done SELECT 3
+ready I
+> select distinct id, generate_series(1, 2) from sj order by id limit 3
+columns id:23:4:-1:0 generate_series:23:4:-1:0
+row 1 | 1
+row 1 | 2
+row 2 | 1
+done SELECT 3
+ready I
+> select generate_series(1, 2) between 0 and 1
+error | S ERROR | C 42804 | M argument of AND must not return a set | P 8
+ready I
+> select 1 not between symmetric 0 and generate_series(1, 2)
+error | S ERROR | C 42804 | M argument of OR must not return a set | P 8
+ready I
+> select (generate_series(1, 2) = 1) or false
+error | S ERROR | C 42804 | M argument of OR must not return a set | P 9
+ready I
+> select not (generate_series(1, 2) = 1)
+error | S ERROR | C 42804 | M argument of NOT must not return a set | P 13
+ready I
+> select (generate_series(1, 2) = 1) is true
+error | S ERROR | C 42804 | M argument of IS TRUE must not return a set | P 9
+ready I
+> select case when generate_series(1, 2) = 1 then 1 end
+error | S ERROR | C 42804 | M argument of CASE/WHEN must not return a set | P 18
+ready I
+> select * from nope.pg_timezone_names()
+error | S ERROR | C 3F000 | M schema "nope" does not exist | P 15
+ready I
+> select * from public.pg_timezone_names()
+error | S ERROR | C 42883 | M function public.pg_timezone_names() does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 15
+ready I
+> select count(*) > 0 from pg_catalog.pg_timezone_names()
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select case generate_series(1, 2) when 1 then 2 end
+error | S ERROR | C 0A000 | M set-returning functions are not allowed in CASE | H You might be able to move the set-returning function into a LATERAL FROM item. | P 13
+ready I
+> select case 1 when generate_series(1, 2) then 2 end
+error | S ERROR | C 42804 | M argument of CASE/WHEN must not return a set | P 15
+ready I
+> select id from sj sx join unnest(sj.tags) t on true
+error | S ERROR | C 42P01 | M invalid reference to FROM-clause entry for table "sj" | H Perhaps you meant to reference the table alias "sx". | P 34
+ready I
+> select id from sj sx, unnest(sj.tags) t
+error | S ERROR | C 42P01 | M invalid reference to FROM-clause entry for table "sj" | H Perhaps you meant to reference the table alias "sx". | P 30
+ready I
+> select * from (sj a cross join rj) right join unnest(tags) t on true
+error | S ERROR | C 42P10 | M invalid reference to FROM-clause entry for table "unnamed_join" | D The combining JOIN type must be INNER or LEFT for a LATERAL reference. | P 54
+ready I
+> select * from s where generate_series(1, 2) = 1
+error | S ERROR | C 0A000 | M set-returning functions are not allowed in WHERE | P 23
+ready I
+> select 1 from s having generate_series(1, 2) = 1
+error | S ERROR | C 0A000 | M set-returning functions are not allowed in HAVING | P 24
+ready I
+> select 1 limit generate_series(1, 2)
+error | S ERROR | C 0A000 | M set-returning functions are not allowed in LIMIT | P 16
+ready I
+> select 1 offset generate_series(1, 2)
+error | S ERROR | C 0A000 | M set-returning functions are not allowed in OFFSET | P 17
+ready I
+> select * from s join s b on generate_series(1, 2) = 1
+error | S ERROR | C 0A000 | M set-returning functions are not allowed in JOIN conditions | P 29
+ready I
+> values (generate_series(1, 2)), (3)
+error | S ERROR | C 0A000 | M set-returning functions are not allowed in VALUES | P 9
+ready I
+> update s set n = generate_series(1, 2)
+error | S ERROR | C 0A000 | M set-returning functions are not allowed in UPDATE | P 18
+ready I
+> insert into s values (100) returning generate_series(1, 2)
+error | S ERROR | C 0A000 | M set-returning functions are not allowed in RETURNING | P 38
+ready I
+> select sum(generate_series(1, 2))
+error | S ERROR | C 0A000 | M aggregate function calls cannot contain set-returning function calls | H You might be able to move the set-returning function into a LATERAL FROM item. | P 12
+ready I
+> select sum(1) filter (where generate_series(1, 2) = 1)
+error | S ERROR | C 0A000 | M set-returning functions are not allowed in FILTER | P 29
+ready I
+> select case when true then generate_series(1, 2) end
+error | S ERROR | C 0A000 | M set-returning functions are not allowed in CASE | H You might be able to move the set-returning function into a LATERAL FROM item. | P 28
+ready I
+> select coalesce(generate_series(1, 2), 3)
+error | S ERROR | C 0A000 | M set-returning functions are not allowed in COALESCE | H You might be able to move the set-returning function into a LATERAL FROM item. | P 17
+ready I
+> select * from abs(generate_series(1, 2))
+error | S ERROR | C 0A000 | M set-returning functions must appear at top level of FROM | P 19
+ready I
+> select * from generate_series(1, generate_series(1, 2))
+error | S ERROR | C 0A000 | M set-returning functions must appear at top level of FROM | P 34
+ready I
+> select * from generate_series(1, 2) as g(a, b)
+error | S ERROR | C 42P10 | M table "g" has 1 columns available but 2 columns specified
+ready I
+> select * from generate_series(1, 2) as g(a int)
+error | S ERROR | C 42601 | M a column definition list is only allowed for functions returning "record" | P 42
+ready I
+> select * from count(*)
+error | S ERROR | C 42803 | M aggregate functions are not allowed in functions in FROM | P 15
+ready I
+> select * from no_such_function(1)
+error | S ERROR | C 42883 | M function no_such_function(integer) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 15
+ready I
+> select * from generate_series(1, 2), generate_series(1, 2)
+error | S ERROR | C 42712 | M table name "generate_series" specified more than once
+ready I
+> select * from unnest(1)
+error | S ERROR | C 42883 | M function unnest(integer) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 15
+ready I
+> select generate_series(1, 2) group by 1 having count(*) > 1
+columns generate_series:23:4:-1:0
+done SELECT 0
+ready I
+> create table d (a int default generate_series(1, 2))
+error | S ERROR | C 0A000 | M set-returning functions are not allowed in DEFAULT expressions | P 31
+ready I
+> drop table s
+done DROP TABLE
+ready I

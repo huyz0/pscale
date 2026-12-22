@@ -1,0 +1,307 @@
+> 0 SELECT r, count(*)
+columns r:701:8:-1:0 count:20:8:-1:0
+done SELECT 0
+ready I
+> 1 SELECT count(*) FILTER (WHERE r < 0 OR r >= 1) AS out_of_range,
+columns out_of_range:20:8:-1:0 has_small:16:1:-1:0 has_large:16:1:-1:0
+row 0 | t | t
+done SELECT 1
+ready I
+> 2 CREATE FUNCTION ks_test_uniform_random()
+done CREATE FUNCTION
+ready I
+> 3 SELECT ks_test_uniform_random() OR
+columns uniform:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 4 SELECT r, count(*)
+columns r:701:8:-1:0 count:20:8:-1:0
+done SELECT 0
+ready I
+> 5 SELECT r, count(*)
+columns r:701:8:-1:0 count:20:8:-1:0
+row 10 | 100
+done SELECT 1
+ready I
+> 6 SELECT r, count(*)
+columns r:701:8:-1:0 count:20:8:-1:0
+row -10 | 100
+done SELECT 1
+ready I
+> 7 CREATE FUNCTION ks_test_normal_random()
+done CREATE FUNCTION
+ready I
+> 8 SELECT ks_test_normal_random() OR
+columns standard_normal:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 9 SELECT random(1, 0)
+columns random:23:4:-1:0
+error | S ERROR | C 22023 | M lower bound must be less than or equal to upper bound
+ready I
+> 10 SELECT random(1000000000001, 1000000000000)
+columns random:20:8:-1:0
+error | S ERROR | C 22023 | M lower bound must be less than or equal to upper bound
+ready I
+> 11 SELECT random(-2.0, -3.0)
+columns random:1700:-1:-1:0
+error | S ERROR | C 22023 | M lower bound must be less than or equal to upper bound
+ready I
+> 12 SELECT random('NaN'::numeric, 10)
+columns random:1700:-1:-1:0
+error | S ERROR | C 22023 | M lower bound cannot be NaN
+ready I
+> 13 SELECT random('-Inf'::numeric, 0)
+columns random:1700:-1:-1:0
+error | S ERROR | C 22023 | M lower bound cannot be infinity
+ready I
+> 14 SELECT random(0, 'NaN'::numeric)
+columns random:1700:-1:-1:0
+error | S ERROR | C 22023 | M upper bound cannot be NaN
+ready I
+> 15 SELECT random(0, 'Inf'::numeric)
+columns random:1700:-1:-1:0
+error | S ERROR | C 22023 | M upper bound cannot be infinity
+ready I
+> 16 SELECT random(101, 101)
+columns random:23:4:-1:0
+row 101
+done SELECT 1
+ready I
+> 17 SELECT random(1000000000001, 1000000000001)
+columns random:20:8:-1:0
+row 1000000000001
+done SELECT 1
+ready I
+> 18 SELECT random(3.14, 3.14)
+columns random:1700:-1:-1:0
+row 3.14
+done SELECT 1
+ready I
+> 19 SELECT r, count(*)
+columns r:23:4:-1:0 count:20:8:-1:0
+done SELECT 0
+ready I
+> 20 SELECT r, count(*)
+columns r:701:8:-1:0 count:20:8:-1:0
+done SELECT 0
+ready I
+> 21 SELECT r, count(*)
+columns r:701:8:-1:0 count:20:8:-1:0
+done SELECT 0
+ready I
+> 22 SELECT (count(*) FILTER (WHERE r < -2104533975)) > 0 AS has_small,
+columns has_small:16:1:-1:0 has_large:16:1:-1:0
+row t | t
+done SELECT 1
+ready I
+> 23 SELECT count(*) FILTER (WHERE r < -1500000000 OR r > 1500000000) AS out_of_range,
+columns out_of_range:20:8:-1:0 has_small:16:1:-1:0 has_large:16:1:-1:0
+row 0 | t | t
+done SELECT 1
+ready I
+> 24 SELECT (count(*) FILTER (WHERE r < -9038904596117680292)) > 0 AS has_small,
+columns has_small:16:1:-1:0 has_large:16:1:-1:0
+row t | t
+done SELECT 1
+ready I
+> 25 SELECT count(*) FILTER (WHERE r < -1500000000000000 OR r > 1500000000000000) AS out_of_range,
+columns out_of_range:20:8:-1:0 has_small:16:1:-1:0 has_large:16:1:-1:0
+row 0 | t | t
+done SELECT 1
+ready I
+> 26 SELECT count(*) FILTER (WHERE r < -1.5 OR r > 1.5) AS out_of_range,
+columns out_of_range:20:8:-1:0 has_small:16:1:-1:0 has_large:16:1:-1:0
+row 0 | t | t
+done SELECT 1
+ready I
+> 27 SELECT min(r), max(r), count(r) FROM (
+columns min:23:4:-1:0 max:23:4:-1:0 count:20:8:-1:0
+row -50 | 49 | 100
+done SELECT 1
+ready I
+> 28 SELECT min(r), max(r), count(r) FROM (
+columns min:20:8:-1:0 max:20:8:-1:0 count:20:8:-1:0
+row 123000000000 | 123000000099 | 100
+done SELECT 1
+ready I
+> 29 SELECT min(r), max(r), count(r) FROM (
+columns min:1700:-1:-1:0 max:1700:-1:-1:0 count:20:8:-1:0
+row -0.50 | 0.49 | 100
+done SELECT 1
+ready I
+> 30 CREATE FUNCTION ks_test_uniform_random_int_in_range()
+done CREATE FUNCTION
+ready I
+> 31 SELECT ks_test_uniform_random_int_in_range() OR
+columns uniform_int:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 32 CREATE FUNCTION ks_test_uniform_random_bigint_in_range()
+done CREATE FUNCTION
+ready I
+> 33 SELECT ks_test_uniform_random_bigint_in_range() OR
+columns uniform_bigint:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 34 CREATE FUNCTION ks_test_uniform_random_numeric_in_range()
+done CREATE FUNCTION
+ready I
+> 35 SELECT ks_test_uniform_random_numeric_in_range() OR
+columns uniform_numeric:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 36 SELECT setseed(0.5)
+columns setseed:2278:4:-1:0
+row 
+done SELECT 1
+ready I
+> 37 SELECT random() FROM generate_series(1, 10)
+columns random:701:8:-1:0
+row 0.12974610012450416
+row 0.1404566845227775
+row 0.15619865764623442
+row 0.16356291958601088
+row 0.5145227426983392
+row 0.6476186144084
+row 0.7712969548127826
+row 0.825301858027981
+row 0.8822771983038762
+row 0.9851677175347999
+done SELECT 10
+ready I
+> 38 SET extra_float_digits = -1
+done SET
+ready I
+> 39 SELECT random_normal() FROM generate_series(1, 10)
+columns random_normal:701:8:-1:0
+row -0.22344546371619
+row -0.60675246790043
+row -1.2494722990669
+row 0.12562715204368
+row 0.20853464493838
+row 0.249712419191
+row 0.26453024054096
+row 0.47539161454401
+row 0.82579942785265
+row 1.7011161173536
+done SELECT 10
+ready I
+> 40 SELECT random_normal(mean => 1, stddev => 0.1) r FROM generate_series(1, 10)
+columns r:701:8:-1:0
+row 0.90947567671234
+row 0.91444120680041
+row 0.93934454957762
+row 0.96225768429293
+row 0.96403105557543
+row 0.98372476313426
+row 1.0060597281173
+row 1.0286920613201
+row 1.09685453015
+row 1.1871350020636
+done SELECT 10
+ready I
+> 41 SELECT random(1, 6) FROM generate_series(1, 10)
+columns random:23:4:-1:0
+row 1
+row 1
+row 1
+row 3
+row 4
+row 5
+row 5
+row 5
+row 6
+row 6
+done SELECT 10
+ready I
+> 42 SELECT random(-2147483648, 2147483647) FROM generate_series(1, 10)
+columns random:23:4:-1:0
+row -116039023
+row -1225880415
+row -1824286201
+row -1902961616
+row -1927252904
+row -84380014
+row -871264469
+row 1287883594
+row 13516867
+row 229836730
+done SELECT 10
+ready I
+> 43 SELECT random(-9223372036854775808, 9223372036854775807) FROM generate_series(1, 10)
+columns random:20:8:-1:0
+row -2249910101649817824
+row -3583519428011353337
+row -4340613370136007199
+row -4493828993910792325
+row -5873174504107419786
+row -6205280962992680052
+row -6674868801536280768
+row -7816052100626646489
+row 4672737727839409655
+row 511801786318122700
+done SELECT 10
+ready I
+> 44 SELECT random(-1e30, 1e30) FROM generate_series(1, 10)
+columns random:1700:-1:-1:0
+row -339227806779403187811001078919
+row -377084684544126871150439048352
+row -576932746026123093304638334719
+row -732116469803315942112255539315
+row -77667951539418104959241732636
+row -979773225250716295007225086726
+row 239810941795708162629328071599
+row 420625067723533225139761854757
+row 794641423514877972798449289857
+row 820784371155896967052141946697
+done SELECT 10
+ready I
+> 45 SELECT random(-0.4, 0.4) FROM generate_series(1, 10)
+columns random:1700:-1:-1:0
+row -0.2
+row -0.2
+row 0.0
+row 0.0
+row 0.1
+row 0.1
+row 0.2
+row 0.2
+row 0.3
+row 0.4
+done SELECT 10
+ready I
+> 46 SELECT random(0, 1 - 1e-30) FROM generate_series(1, 10)
+columns random:1700:-1:-1:0
+row 0.060101338174419259555193956224
+row 0.221310454098356723569995592911
+row 0.248680813394555793693952296993
+row 0.330890988458592995280347745733
+row 0.353262552880008646603494668901
+row 0.509960354695248239243002172364
+row 0.554987655310094483449494782510
+row 0.665435298280470361228607881507
+row 0.676442053784930109917469287265
+row 0.760692600450339509843044233719
+done SELECT 10
+ready I
+> 47 SELECT n, random(0, trim_scale(abs(1 - 10.0^(-n)))) FROM generate_series(-20, 20) n
+columns n:23:4:-1:0 random:1700:-1:-1:0
+row -1 | 3
+row -10 | 9178377775
+row -11 | 13027512296
+row -12 | 269397605141
+row -13 | 2892623140500
+row -14 | 81534303241440
+row -15 | 783332278684523
+row -16 | 2956109297383113
+row -17 | 44091460959939971
+row -18 | 801114552709125931
+row -19 | 6692559888531296894
+... 32 more lines, 7ec9702e642212f7
+ready I

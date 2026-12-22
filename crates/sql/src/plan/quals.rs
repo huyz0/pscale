@@ -208,6 +208,7 @@ pub(crate) fn order_quals(p: &mut P) {
             order_quals(right);
         }
         P::Project { input, .. }
+        | P::Expand { input, .. }
         | P::HashAggregate { input, .. }
         | P::Sort { input, .. }
         | P::Limit { input, .. } => order_quals(input),
@@ -396,6 +397,7 @@ mod tests {
                 quals(right, out);
             }
             P::Project { input, .. }
+            | P::Expand { input, .. }
             | P::HashAggregate { input, .. }
             | P::Sort { input, .. }
             | P::Limit { input, .. }

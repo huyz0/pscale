@@ -108,6 +108,9 @@ impl Binder<'_> {
             let x2 = b.expr(x)?;
             let h = b.expr(hi)?;
             let e2 = b.make_op(op2, Some(x2), h, a.location)?;
+            for e in [&e1, &e2] {
+                b.no_set(e, if not { "OR" } else { "AND" }, super::location(x))?;
+            }
             Ok(if not {
                 Expr::Or(vec![e1, e2])
             } else {

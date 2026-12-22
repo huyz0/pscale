@@ -72,10 +72,6 @@ feature = "function pg_typeof"
 reason = "regtype is outside the M3 types"
 
 [[refused]]
-feature = "functions in FROM"
-reason = "set-returning functions, outside the M3 subset"
-
-[[refused]]
 feature = "operator -(jsonb, text)"
 reason = "unknown - text resolves to jsonb - text in Postgres; jsonb is outside the M3 types"
 
@@ -177,18 +173,6 @@ feature = "function float8"
 reason = "function-style casts to types outside M3 or not yet routed through the cast table"
 
 [[refused]]
-feature = "function generate_series(timestamp with time zone, timestamp with time zone, interval)"
-reason = "set-returning functions arrive with functions in FROM"
-
-[[refused]]
-feature = "function generate_series(timestamp without time zone, timestamp without time zone, interval)"
-reason = "set-returning functions arrive with functions in FROM"
-
-[[refused]]
-feature = "function generate_series(integer, integer)"
-reason = "set-returning functions arrive with functions in FROM"
-
-[[refused]]
 feature = "function int2"
 reason = "function-style casts to types outside M3 or not yet routed through the cast table"
 
@@ -243,6 +227,14 @@ reason = "regular expressions arrive with a regex engine decision (later milesto
 
 [[refused]]
 feature = "function regexp_replace"
+reason = "regular expressions arrive with a regex engine decision (later milestone)"
+
+[[refused]]
+feature = "function regexp_split_to_table(text, text)"
+reason = "regular expressions arrive with a regex engine decision (later milestone)"
+
+[[refused]]
+feature = "function regexp_split_to_table(text, text, text)"
 reason = "regular expressions arrive with a regex engine decision (later milestone)"
 
 [[refused]]

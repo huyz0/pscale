@@ -241,6 +241,7 @@ fn col_non_null(id: ColId, r: &Rel) -> bool {
                 .is_some_and(|(_, e)| non_null(e, input))
                 || aggs.iter().any(|(c, a)| *c == id && a.name == "count")
         }
+        Rel::Expand { input, .. } => has(input) && col_non_null(id, input),
         Rel::Values { .. } => false,
     }
 }

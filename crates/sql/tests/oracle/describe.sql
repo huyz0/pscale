@@ -1154,3 +1154,23 @@ select string_agg(distinct b, ',' order by b, ',') from t
 select string_agg(distinct b, $1 order by b, $1) from t
 --# describe
 select string_agg(distinct b::varchar, ',' order by b::varchar) from t
+--# describe
+select count(distinct 'a' order by 'a'), count(distinct null order by null) from t
+--# describe
+select count(distinct 'a' order by 'a'::text) from t
+--# describe
+select g, x.*, y.z from generate_series(1, 3) g, unnest(array['a', 'b']) with ordinality x(e, n), generate_series(1::numeric, 2, 0.5) as y(z)
+--# describe
+select generate_series(1, a), unnest(array[a, 2]) + 1 as p, b from t order by a, 1 desc limit 3
+--# describe
+select * from t left join generate_series(1, a) s(n) on n > 1
+--# describe
+select * from rows from (generate_series(1, 2), unnest(array['a'], array[1.5])) with ordinality
+--# describe
+select * from arr, unnest(a, b, ts) u(p, q, s)
+--# describe
+select * from upper('a'), current_date, length('abc') as n
+--# describe
+select generate_subscripts(a, 1), generate_series(now(), now(), '1 day') from arr
+--# describe
+select string_to_table('a,b', ','), count(*) from t group by 1

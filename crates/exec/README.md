@@ -25,6 +25,8 @@ The vectorized executor (OQ-53): what a planned query runs on.
 - `func`: the built-in functions, a table keyed by `pg_proc` OID (OQ-66). One line of a module's
   `table!` is a function: a batch kernel and a call on one row from the same body. A new entry is
   compared with the row call by `func/tests.rs` and with Postgres by `tests/func_oracle.rs`.
+- `sets`: the functions that give rows (`generate_series`, `unnest`, ..), each filling columns some rows at
+  a time; `ops::expand` runs them for each row of its input, several in step.
 - `row`: the row value a table stores (null bitmap, then little-endian values) and its decoder,
   which appends only the wanted columns to a batch with no per-row allocation.
 - `ops`: pull operators, each filling the caller's batch and reusing its buffers: `VALUES`, scan

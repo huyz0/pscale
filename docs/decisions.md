@@ -2623,6 +2623,17 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
 - **`SET a[i] = x` is an expression** that gives the whole array changed, nested where a statement assigns to
   several places of one column, as Postgres's rewriter nests them. `f(VARIADIC a)` of a function of values of any
   types is an operation on the array, with a body of its own that reads the elements where they lie.
+- **A function that gives rows is an operator over its input** (`Expand`), in `FROM` and in a select list alike:
+  each call starts for a row and then fills columns some rows at a time, so a `LIMIT` stops
+  `generate_series(1, 10^12)` early and a set of any length takes a batch of memory. Several calls go in step,
+  the shorter padded with nulls, and a call inside another's arguments is an operator below. Those of a select
+  list run after the sort when no key reads one, as in Postgres. A function in
+  `FROM` that reads the tables beside it carries only the columns still needed; a left join's condition is
+  tested in the same operator. A function deeper in a join tree runs over the rows it reads the same way, the
+  joins around it reordered (`bind/lateral.rs`); a left join whose right side is more than such a function is
+  refused, as is the rest of `LATERAL`. Postgres computes a function in `FROM` whole into a tuplestore first, so there an
+  error comes before every row, and here after the rows before it, which v1 accepts. `string_to_table` is
+  `unnest(string_to_array(..))`.
 - **The constants folded for one statement take at most 1 MiB together;** past it a call stays in the
   plan and runs with the query, under the query's budget. Values kept while a call's other arguments
   are computed count against that budget, and a string is counted before it is written.
@@ -2634,6 +2645,9 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
   constant-argument case from the same body `[mem]`.
 - A shared body is what makes AC-206 (batch equals row by row) hold by construction, and one property
   test over the table covers every later entry.
+- `count(*), sum(g)` over `generate_series(1, 10^6)` takes 3.6 ms here and 257 ms in Postgres 17.12, over
+  `t, unnest(ARRAY[k, g])` of 10⁶ rows 317 ms and 1,834 ms (one core, JIT off, provisional) `[measured]`: it is
+  the tuplestore, and one executor call for each row, that Postgres pays for.
 - A system `tzdata` changes under a running node when its image is rebuilt, and two nodes of one cell
   could then disagree on an index key computed from a local time. A pinned release cannot.
 

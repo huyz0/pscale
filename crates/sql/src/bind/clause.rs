@@ -12,6 +12,9 @@ pub(crate) enum Clause {
     Limit,
     Offset,
     Values,
+    /// The only row of an `INSERT`'s.
+    SingleValues,
+    FromFunction,
     Returning,
     UpdateSet,
     InsertTarget,
@@ -28,7 +31,10 @@ impl Clause {
             Clause::GroupBy => "aggregate functions are not allowed in GROUP BY",
             Clause::Limit => "aggregate functions are not allowed in LIMIT",
             Clause::Offset => "aggregate functions are not allowed in OFFSET",
-            Clause::Values => "aggregate functions are not allowed in VALUES",
+            Clause::FromFunction => "aggregate functions are not allowed in functions in FROM",
+            Clause::Values | Clause::SingleValues => {
+                "aggregate functions are not allowed in VALUES"
+            }
             Clause::Returning => "aggregate functions are not allowed in RETURNING",
             Clause::UpdateSet => "aggregate functions are not allowed in UPDATE",
             Clause::InsertTarget => "aggregate functions are not allowed in INSERT",
@@ -47,13 +53,37 @@ impl Clause {
             Clause::Having => "window functions are not allowed in HAVING",
             Clause::Limit => "window functions are not allowed in LIMIT",
             Clause::Offset => "window functions are not allowed in OFFSET",
-            Clause::Values => "window functions are not allowed in VALUES",
+            Clause::FromFunction => "window functions are not allowed in functions in FROM",
+            Clause::Values | Clause::SingleValues => "window functions are not allowed in VALUES",
             Clause::Returning => "window functions are not allowed in RETURNING",
             Clause::UpdateSet => "window functions are not allowed in UPDATE",
             Clause::InsertTarget => "window functions are not allowed in INSERT",
             Clause::Filter => "window functions are not allowed in FILTER",
             Clause::Default => "window functions are not allowed in DEFAULT expressions",
             Clause::Select | Clause::OrderBy | Clause::Other => return None,
+        })
+    }
+
+    /// Where `check_srf_call_placement` refuses a function that gives rows.
+    pub(super) fn set_error(self) -> Option<&'static str> {
+        Some(match self {
+            Clause::Where => "WHERE",
+            Clause::JoinOn => "JOIN conditions",
+            Clause::Having => "HAVING",
+            Clause::Limit => "LIMIT",
+            Clause::Offset => "OFFSET",
+            Clause::Values => "VALUES",
+            Clause::Returning => "RETURNING",
+            Clause::UpdateSet => "UPDATE",
+            Clause::Filter => "FILTER",
+            Clause::Default => "DEFAULT expressions",
+            Clause::Select
+            | Clause::GroupBy
+            | Clause::OrderBy
+            | Clause::InsertTarget
+            | Clause::SingleValues
+            | Clause::FromFunction
+            | Clause::Other => return None,
         })
     }
 }

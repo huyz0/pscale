@@ -3,7 +3,7 @@
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{FuncCall, Node, SubLink, SubLinkType};
 
-use super::{Binder, Clause, inner, last_name, location, notation, qualifier};
+use super::{Binder, Clause, inner, last_name, location, notation, qualifier, sets};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ArrayForm, Expr, SubqueryKind, Value};
 use crate::resolve::{self};
@@ -40,7 +40,12 @@ impl Binder<'_> {
     /// keeps the arguments and the aggregate's result type where it has one.
     fn window_call(&mut self, f: &FuncCall) -> SqlResult<Expr> {
         let before = self.window_calls.len();
+        let sets = self.set_calls.len();
         let (args, names) = self.call_args(&f.args)?;
+        self.no_sets_in(
+            sets,
+            "window function calls cannot contain set-returning function calls",
+        )?;
         let name = last_name(&f.funcname);
         let inputs: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
         let p = resolve::window_func(name, &inputs, &names).map_err(|e| self.lookup_error(f, e))?;
@@ -163,6 +168,7 @@ impl Binder<'_> {
             ));
         }
         // transformFuncCall binds the arguments before ParseFuncOrColumn looks the name up.
+        let sets = self.set_calls.len();
         let (args, names) = self.call_args(&f.args)?;
         if !pg.procs_by_name.contains_key(name.as_str()) && pg.proc_names.contains(name.as_str()) {
             return Err(SqlError::unsupported(&format!("function {name}")));
@@ -210,17 +216,18 @@ impl Binder<'_> {
             Some(a) if f.func_variadic => Some(location(a)),
             _ => None,
         };
-        self.make_func(&shown, args, &names, f.location, variadic)
+        self.make_func(&shown, args, &names, (f.location, sets), variadic)
     }
 
     /// Resolves and coerces a plain function call, whose last arguments have these names;
+    /// `loc` is the call's place, `sets` how many calls that give rows came before it, and
     /// `variadic` is where the last one is if that is `VARIADIC`.
     pub(crate) fn make_func(
         &mut self,
         name: &str,
         args: Vec<Expr>,
         names: &[&str],
-        loc: i32,
+        (loc, sets): (i32, usize),
         variadic: Option<i32>,
     ) -> SqlResult<Expr> {
         let mut inputs: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
@@ -266,7 +273,7 @@ impl Binder<'_> {
         let declared = p.args_of(inputs.len());
         let result = resolve::resolve_polymorphic(p.result, &inputs, &declared)?;
         if !is_supported(result)
-            || p.retset
+            || p.retset && !sets::is_known(p.oid)
             || p.args
                 .iter()
                 .any(|a| !is_supported(*a) && !types::is_polymorphic(*a) && *a != types::ANY)
@@ -303,6 +310,9 @@ impl Binder<'_> {
             out.push(self.coerce_implicit(e, t, loc)?);
         }
         let (oid, args, ty) = (p.oid, out, SqlType::new(result));
+        if p.retset {
+            return self.set_call(p, args, ty, loc, sets);
+        }
         Ok(match spread {
             None => Expr::Func { oid, args, ty },
             Some(_) => Expr::Array {
@@ -329,7 +339,9 @@ impl Binder<'_> {
         let saved = self.clause;
         self.clause = Clause::Other;
         self.scopes.push(super::Scope::default());
+        let sets = self.set_calls.len();
         let bound = self.select_stmt(sel, false);
+        self.set_calls.truncate(sets);
         let scope = self.scopes.pop().unwrap_or_default();
         self.clause = saved;
         let (rel, output) = bound?;

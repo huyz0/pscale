@@ -210,3 +210,22 @@ pub(super) fn abbrev(key: &[u8]) -> Option<Abbrev> {
         _ => Abbrev::Dynamic(Zone::named(value.as_bytes())?),
     })
 }
+
+/// Every abbreviation of the `Default` set in capitals, with its seconds east
+/// of UTC and whether it is daylight time, at `now` for one whose meaning
+/// changed: seconds since 1970.
+pub(crate) fn zone_abbrevs(now: i64) -> impl Iterator<Item = (String, i32, bool)> {
+    ABBREVS.lines().filter_map(move |line| {
+        let name = line.split(' ').next()?;
+        let (east, dst) = match abbrev(name.as_bytes())? {
+            Abbrev::Standard(east) => (east, false),
+            Abbrev::Daylight(east) => (east, true),
+            Abbrev::Dynamic(zone) => {
+                let then = zone.abbreviated(name.as_bytes(), now);
+                let then = then.unwrap_or_else(|| zone.at(now));
+                (then.offset, then.dst)
+            }
+        };
+        Some((name.to_ascii_uppercase(), east, dst))
+    })
+}

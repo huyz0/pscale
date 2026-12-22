@@ -2,7 +2,9 @@
 //! laid out by ordinal, and its expressions are lowered over its input's layout.
 
 use pscale_exec::expr::{AggExpr, AggFunc, Expr as X};
-use pscale_exec::plan::{IndexRef, InitValue, JoinKind as XJoin, PhysicalPlan as P, TableRef};
+use pscale_exec::plan::{
+    IndexRef, InitValue, JoinKind as XJoin, PhysicalPlan as P, SetCall, TableRef,
+};
 use pscale_exec::types::Field;
 
 use super::lower::{Lowerer, agg_func, ty};
@@ -38,6 +40,10 @@ pub(crate) struct Builder {
     pub indexes: super::paths::Indexes,
     /// The columns the statement reads; a scan produces only these. Empty: all.
     pub needed: std::collections::BTreeSet<ColId>,
+    /// Those read other than as arguments of calls that give rows.
+    pub beside_sets: std::collections::BTreeSet<ColId>,
+    /// Those that such calls read of the rows of calls below them.
+    pub above: Vec<ColId>,
 }
 
 /// `c<id>`, written without the formatting machinery (a projection names every column).
@@ -109,6 +115,58 @@ impl Builder {
                             .collect::<SqlResult<_>>()?,
                     },
                     layout: exprs.iter().map(|(id, _)| *id).collect(),
+                }
+            }
+            Rel::Expand {
+                input,
+                sets,
+                ordinality,
+                outer,
+                on,
+            } => {
+                let above = self.above.len();
+                for a in sets.iter().flat_map(|s| &s.args) {
+                    a.columns(&mut self.above);
+                }
+                let b = self.rel(input)?;
+                self.above.truncate(above);
+                let low = Lowerer { layout: &b.layout };
+                // An array repeated beside each of its elements would be copied as often.
+                let read = |id: &ColId| self.beside_sets.contains(id) || self.above.contains(id);
+                let carry: Vec<usize> = (0..b.layout.len())
+                    .filter(|&i| read(&b.layout[i]))
+                    .collect();
+                let calls = sets.iter().map(|s| {
+                    let cols = s.cols.iter();
+                    Ok(SetCall {
+                        func: s.func,
+                        args: s
+                            .args
+                            .iter()
+                            .map(|a| low.expr(a))
+                            .collect::<SqlResult<_>>()?,
+                        cols: cols
+                            .map(|(id, t)| Ok(Field::new(name(*id), ty(*t)?, true)))
+                            .collect::<SqlResult<_>>()?,
+                    })
+                });
+                let calls = calls.collect::<SqlResult<_>>()?;
+                let given = sets.iter().flat_map(|s| s.cols.iter().map(|(id, _)| *id));
+                let layout: Vec<ColId> = (carry.iter().map(|&i| b.layout[i]))
+                    .chain(given)
+                    .chain(*ordinality)
+                    .collect();
+                let on = on.as_ref().map(|e| Lowerer { layout: &layout }.expr(e));
+                Built {
+                    plan: P::Expand {
+                        input: Box::new(b.plan),
+                        carry,
+                        sets: calls,
+                        ordinality: ordinality.map(name),
+                        outer: *outer,
+                        on: on.transpose()?,
+                    },
+                    layout,
                 }
             }
             Rel::Join {

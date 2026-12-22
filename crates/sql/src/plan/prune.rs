@@ -16,6 +16,15 @@ fn expr(e: &Expr, out: &mut BTreeSet<ColId>) {
     });
 }
 
+/// The columns `r` reads other than as arguments of calls that give rows, those within
+/// subqueries too: only these need go on beside such calls' rows.
+pub(crate) fn beside_sets(r: &Rel, out: &mut BTreeSet<ColId>) {
+    r.walk(&mut |n| match n {
+        Rel::Expand { on, .. } => on.iter().for_each(|e| expr(e, out)),
+        n => n.each_expr(|e| expr(e, out)),
+    });
+}
+
 /// Every column read anywhere in `r`, its subqueries included, except by a filter directly
 /// over a scan: the scan evaluates that over the whole row and need not produce its columns.
 pub(crate) fn rel(r: &Rel, out: &mut BTreeSet<ColId>) {

@@ -40,7 +40,7 @@ pub(super) fn set_day(now: i64, shift: i32, tm: &mut Tm) {
 
 /// `timestamptz_to_time_t`: whole seconds since 1970, rounded down.
 #[inline]
-pub(super) fn unix_seconds(us: i64) -> i64 {
+pub(crate) fn unix_seconds(us: i64) -> i64 {
     us.div_euclid(1_000_000) + EPOCH_SECONDS
 }
 
