@@ -145,7 +145,12 @@ impl Prepared {
 
     /// Whether nothing at all changed since it was planned.
     pub fn stands(&self, catalog: &dyn Catalog, settings: &Settings) -> bool {
-        catalog.version() == self.version && settings.search_path == self.search_path
+        catalog.version() == self.version && self.is_planned_under(settings)
+    }
+
+    /// Whether its names were looked up as `settings` says: if not, it may be about other tables.
+    pub fn is_planned_under(&self, settings: &Settings) -> bool {
+        settings.search_path == self.search_path
     }
 
     /// Makes sure that the plan is one for `catalog`'s current version, as

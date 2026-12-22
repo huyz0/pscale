@@ -1950,8 +1950,8 @@ a statement run, and how is the catalog stored and kept consistent with concurre
   meanwhile share the next one (adaptive group commit, architecture §5.3), so there is no log
   thread to hand off to.
 - **Where statements run:** on the I/O runtime's worker threads, whose stacks are `STACK_BYTES`. A
-  scan past its first chunk, a query that took long last time (OQ-71), a flush and a wait inside the executor tell the runtime to move its
-  other tasks to another thread (`block_in_place`). A small flush of the only session that
+  scan past its first chunk, a query that took long last time (OQ-71), a flush and a wait inside the
+  executor tell the runtime to move its other tasks to another thread (`block_in_place`). A small flush of the only session that
   began a transaction in the last second does not: the move cost about 65 µs of CPU, more than a
   sync on this machine's disk (`nobarrier`), and nobody else has work (provisional). The separate executor pool of architecture §4
   comes with morsel scheduling.
@@ -2968,10 +2968,12 @@ what has to change?
   allocations `[code]`.
 - `benches/engine.rs`, before and after: a one-row write 1.34 → 0.93 µs, an update and an insert 3.20 → 1.83 µs, at
   SERIALIZABLE 2.43 → 1.6 to 1.8 µs; 5 and 10 allocations `[code]`.
-- Against Postgres's CPU per transaction, `scripts/server-vs-pg.sh`'s workloads, medians of three alternating rounds: one client, 10,000 rows copied, updated and deleted 0.38, 100 rows inserted 0.67, updated 0.70,
-  deleted 1.18; one row inserted 1.06, updated 1.04, deleted 1.15; pgbench's 0.99. Eight clients: one row 1.06 to
-  1.18, pgbench's 1.10, 100 rows inserted 0.79, updated 1.03, deleted 1.59 `[code]`. What is left: a deleted
-  row is looked for three times in the memtable, and sessions queue at the store's one lock.
+- Against Postgres's CPU per transaction, on the workloads of `crates/node/benches/load.rs`: medians of three runs
+  each, the servers taking turns, with a thin-LTO build. One client: 10,000 rows copied, updated and deleted 0.38; 100 rows
+  inserted 0.67, updated 0.70, deleted 1.18; one row inserted 1.06, updated 1.04, deleted 1.15; pgbench's
+  transaction 0.99. Eight clients: one row 1.06 to 1.18, pgbench's 1.10; 100 rows inserted 0.79, updated 1.03,
+  deleted 1.59 `[code]`. What is left: a deleted row is looked for three times in the memtable, and sessions
+  queue at the store's one lock.
 - Never handing the runtime's other tasks away before a small flush (`block_in_place`) saved only 5%
   with 8 and 32 clients, so OQ-57's rule stays `[code]`.
 

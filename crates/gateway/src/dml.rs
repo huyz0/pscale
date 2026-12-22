@@ -5,9 +5,8 @@
 //! them. The store stops at the first operation that must wait or has another answer; that one is
 //! finished alone, and the list goes on behind it, so the effects and the errors come row by row.
 
+mod list;
 mod refused;
-
-use std::ops::Range;
 
 use pscale_catalog::Table;
 use pscale_catalog::entry::{index_entry, row_key};
@@ -19,13 +18,13 @@ use pscale_sql::plan::program::{Write, WriteKind};
 use pscale_store::StoreError;
 use pscale_txn::{Current, Insert, LockMode, RowOp, RowOps};
 
+pub(crate) use list::List;
+use list::Row;
+
 use crate::error::{Failure, Result, concurrent_update};
 use crate::pace::Pace;
 use crate::run::Statement;
 use crate::written::Written;
-
-/// A list this large is run before more rows are added.
-const LIST_BYTES: usize = 256 << 10;
 
 /// The table of a write, and how its rows are keyed.
 struct Target<'a> {
@@ -36,53 +35,6 @@ struct Target<'a> {
     keyed: Vec<usize>,
     /// The rows written, encoded, when `RETURNING` reads them.
     written: Option<Written>,
-}
-
-/// A list with more room than this is not kept for the session's next statement.
-const KEPT_BYTES: usize = 8 << 10;
-
-/// What rows ask of the store.
-#[derive(Default)]
-pub(crate) struct List {
-    ops: RowOps,
-    rows: Vec<Row>,
-    /// Room for the keys and values of one row.
-    key: Vec<u8>,
-    to: Vec<u8>,
-    value: Vec<u8>,
-    entries: [(Vec<u8>, Vec<u8>); 2],
-}
-
-/// One row of a [`List`].
-struct Row {
-    /// Its place in the batch.
-    at: usize,
-    /// Its operations.
-    ops: Range<usize>,
-    /// Why it fails once those are done.
-    failure: Option<Failure>,
-    /// What `RETURNING` reads.
-    kept: Option<Vec<u8>>,
-}
-
-impl List {
-    fn clear(&mut self) {
-        self.ops.clear();
-        self.rows.clear();
-    }
-
-    /// Gives its room back if a statement took much.
-    fn trim(&mut self) {
-        let row = self.key.capacity() + self.to.capacity() + self.value.capacity();
-        let entries = self
-            .entries
-            .iter()
-            .map(|(k, v)| k.capacity() + v.capacity());
-        let rows = self.rows.capacity() * size_of::<Row>();
-        if self.ops.capacity() + rows + row + entries.sum::<usize>() > KEPT_BYTES {
-            *self = List::default();
-        }
-    }
 }
 
 /// How an operation that the store left alone ended.
@@ -117,20 +69,17 @@ pub(crate) async fn write(
     };
     let mut run = st.run(&w.source, Written::new(st))?;
     let (mut batch, mut count) = (Batch::empty(), 0);
-    // A statement that failed left what it had.
-    list.clear();
     let mut pace = Pace::new(&w.source, &st.node);
     while pace.step(&mut run, &mut batch)? {
         for i in 0..batch.rows() {
             let failed = t.add(list, i, batch.row(i));
-            if failed || list.ops.bytes() >= LIST_BYTES {
+            if failed || list.is_full() {
                 count += t.run(list, &batch).await?;
             }
         }
         // Before the source goes on, which may fail.
         count += t.run(list, &batch).await?;
     }
-    list.trim();
     Ok((count, t.written))
 }
 
@@ -163,7 +112,7 @@ impl Target<'_> {
             Err(e) => (None, Some(e)),
         };
         let failed = failure.is_some();
-        list.rows.push(Row {
+        list.push(Row {
             at,
             ops: from..list.ops.len(),
             failure,
@@ -254,7 +203,7 @@ impl Target<'_> {
         let List { ops, rows, .. } = &mut *list;
         let mut rows = rows.drain(..).peekable();
         loop {
-            let (done, r) = self.st.txn.run_rows(self.st.view, ops, from).await;
+            let (done, r) = self.ask(ops, from).await?;
             while let Some(row) = rows.next_if(|r| r.ops.end <= done) {
                 count += 1;
                 if let Some(e) = row.failure {
@@ -279,6 +228,18 @@ impl Target<'_> {
         drop(rows);
         list.clear();
         Ok(count)
+    }
+
+    /// Runs `ops` from `from` on as far as they go at once ([`pscale_store::Txn::run_rows`]), which
+    /// may read files.
+    async fn ask(
+        &self,
+        ops: &RowOps,
+        from: usize,
+    ) -> Result<(usize, std::result::Result<(), StoreError>)> {
+        let ran = self.st.txn.run_rows(self.st.view, ops, from);
+        let ran = async { Ok::<_, Failure>(ran.await) };
+        self.st.stop.unless(ran).await
     }
 
     /// Asks for `op` alone, one of those of `row`, a row of the source.
@@ -370,7 +331,7 @@ impl Target<'_> {
     /// Runs `list`, which is of one row, from the operation at `from` on; `row` is what it writes.
     async fn run_one(&self, list: &List, mut from: usize, row: &[Datum]) -> Result<()> {
         loop {
-            let (done, r) = self.st.txn.run_rows(self.st.view, &list.ops, from).await;
+            let (done, r) = self.ask(&list.ops, from).await?;
             r.map_err(|e| failed(&list.ops, done, e))?;
             if done >= list.ops.len() {
                 return Ok(());

@@ -1,0 +1,130 @@
+//! What the rows of a statement ask of the store, gathered before it is asked.
+
+use std::ops::Range;
+
+use pscale_txn::RowOps;
+
+use crate::error::Failure;
+
+/// A list this large is run before more rows are added.
+const LIST_BYTES: usize = 256 << 10;
+
+/// A list with more room than this is not kept for the session's next statement.
+const KEPT_BYTES: usize = 8 << 10;
+
+/// What rows ask of the store.
+#[derive(Default)]
+pub(crate) struct List {
+    pub(super) ops: RowOps,
+    pub(super) rows: Vec<Row>,
+    /// Bytes of what `rows` keep for `RETURNING`.
+    kept: usize,
+    /// Room for the keys and values of one row.
+    pub(super) key: Vec<u8>,
+    pub(super) to: Vec<u8>,
+    pub(super) value: Vec<u8>,
+    pub(super) entries: [(Vec<u8>, Vec<u8>); 2],
+}
+
+/// One row of a [`List`].
+pub(super) struct Row {
+    /// Its place in the batch.
+    pub(super) at: usize,
+    /// Its operations.
+    pub(super) ops: Range<usize>,
+    /// Why it fails once those are done.
+    pub(super) failure: Option<Failure>,
+    /// What `RETURNING` reads.
+    pub(super) kept: Option<Vec<u8>>,
+}
+
+impl List {
+    pub(super) fn push(&mut self, row: Row) {
+        self.kept += row.kept.as_ref().map_or(0, Vec::len);
+        self.rows.push(row);
+    }
+
+    /// Whether it is to run before more rows are added.
+    pub(super) fn is_full(&self) -> bool {
+        self.ops.bytes() + self.kept >= LIST_BYTES
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.ops.clear();
+        self.rows.clear();
+        self.kept = 0;
+    }
+
+    /// After a statement, done or failed: ready for the next one, without the room that this one
+    /// took if it was much.
+    pub(crate) fn finish(&mut self) {
+        self.clear();
+        if self.capacity() > KEPT_BYTES {
+            *self = List::default();
+        }
+    }
+
+    fn capacity(&self) -> usize {
+        let row = [&self.key, &self.to, &self.value].map(Vec::capacity);
+        let entries = self.entries.iter().map(|e| e.0.capacity() + e.1.capacity());
+        let rows = self.rows.capacity() * size_of::<Row>();
+        self.ops.capacity() + rows + row.iter().sum::<usize>() + entries.sum::<usize>()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pscale_txn::RowOp;
+
+    use super::*;
+
+    fn row(kept: usize) -> Row {
+        Row {
+            at: 0,
+            ops: 0..1,
+            failure: None,
+            kept: Some(vec![0; kept]),
+        }
+    }
+
+    #[test]
+    fn what_a_statement_took_is_given_back_and_a_little_is_kept() {
+        let mut list = List::default();
+        list.ops.push(RowOp::Put(b"key", b"value"));
+        list.push(row(10));
+        let small = list.capacity();
+        list.finish();
+        assert!(list.ops.is_empty() && list.rows.is_empty() && list.kept == 0);
+        assert_eq!(list.capacity(), small, "kept for the next one");
+        type Room = fn(&mut List) -> &mut Vec<u8>;
+        let rooms: [Room; 5] = [
+            |l| &mut l.key,
+            |l| &mut l.to,
+            |l| &mut l.value,
+            |l| &mut l.entries[0].0,
+            |l| &mut l.entries[1].1,
+        ];
+        for room in rooms {
+            room(&mut list).resize(1 << 20, 0);
+            list.finish();
+            assert_eq!(list.capacity(), 0);
+        }
+        list.ops.push(RowOp::Delete(&[0; 1 << 20]));
+        list.finish();
+        assert_eq!(list.capacity(), 0);
+        (0..1_000).for_each(|_| list.push(row(0)));
+        list.finish();
+        assert_eq!(list.capacity(), 0);
+    }
+
+    #[test]
+    fn a_list_is_full_by_what_it_asks_and_what_it_keeps() {
+        let mut list = List::default();
+        list.push(row(LIST_BYTES - 10));
+        assert!(!list.is_full());
+        list.ops.push(RowOp::Delete(&[0; 10]));
+        assert!(list.is_full());
+        list.clear();
+        assert!(!list.is_full());
+    }
+}

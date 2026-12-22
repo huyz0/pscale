@@ -282,8 +282,9 @@ impl Session {
         let Text::Prepared(p, _) = text else {
             return Ok(None);
         };
+        let bind = &self.gucs.get().bind;
         let written = |p: &Plan| match p.prepared.program() {
-            Ok((Program::Write(w), _)) => Some(w.table.id),
+            Ok((Program::Write(w), _)) if p.prepared.is_planned_under(bind) => Some(w.table.id),
             _ => None,
         };
         let id = written(&p.lock().unwrap_or_else(PoisonError::into_inner));
@@ -413,7 +414,9 @@ impl Session {
         let (query, tag, rows) = match &planned.program {
             Program::Read(q) => (Some(Arc::clone(q)), Tag::Sent, None),
             Program::Write(w) => {
-                let (count, written) = write(&st, w, &seen.catalog, &mut self.list).await?;
+                let wrote = write(&st, w, &seen.catalog, &mut self.list).await;
+                self.list.finish();
+                let (count, written) = wrote?;
                 let count = w.returning.is_none().then_some(count);
                 let tag = Tag::Wrote(names(&w.kind).1, count);
                 (w.returning.clone(), tag, written)
