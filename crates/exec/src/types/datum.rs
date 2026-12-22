@@ -2,6 +2,7 @@
 
 use std::cmp::Ordering;
 
+use super::array::ArrayRef;
 use super::{Interval, Numeric, SqlType, TimeTz, TypeKind};
 
 /// One value of a SQL type, or null.
@@ -46,15 +47,17 @@ pub enum Datum {
     Uuid([u8; 16]),
     /// `oid`.
     Oid(u32),
+    /// An array, as [`ArrayRef`] reads it.
+    Array(Box<[u8]>),
 }
 
 impl Datum {
-    /// A string's or a `bytea`'s bytes.
+    /// A string's, a `bytea`'s or an array's bytes.
     #[inline]
     pub fn bytes(&self) -> Option<&[u8]> {
         match self {
             Datum::Text(s) | Datum::Bpchar(s) => Some(s.as_bytes()),
-            Datum::Bytea(b) => Some(b),
+            Datum::Bytea(b) | Datum::Array(b) => Some(b),
             _ => None,
         }
     }
@@ -86,11 +89,17 @@ impl Datum {
             Datum::Interval(_) => TypeKind::Interval,
             Datum::Uuid(_) => TypeKind::Uuid,
             Datum::Oid(_) => TypeKind::Oid,
+            Datum::Array(b) => return ArrayRef::of(b).element().array(),
         })
     }
 
+    fn is_text_array(&self) -> bool {
+        matches!(self, Datum::Array(b) if ArrayRef::of(b).element() == TypeKind::Text)
+    }
+
     /// Whether this value can stand for a column of type `ty`: null fits
-    /// any type, and a text value fits `text`, `varchar` and JSON.
+    /// any type, a text value fits `text`, `varchar` and JSON, and an array
+    /// of texts one of `varchar`s.
     pub fn fits(&self, ty: SqlType) -> bool {
         match self.kind() {
             None => true,
@@ -104,7 +113,11 @@ impl Datum {
                         | TypeKind::Jsonb
                 )
             }
-            Some(k) => k == ty.kind,
+            Some(k) => {
+                k == ty.kind
+                    || self.is_text_array()
+                        && ty.element().is_some_and(|e| e.kind == TypeKind::Varchar)
+            }
         }
     }
 }

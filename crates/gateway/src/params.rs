@@ -8,38 +8,23 @@ use pscale_exec::types::{Datum, Interval, Numeric, SqlType as ExecType, TimeTz, 
 use pscale_sql::types::{self, SqlType};
 use pscale_wire::{Format, Params, PgError};
 
+use crate::arrays;
 use crate::error::{Failure, Result, fail};
 
 /// The executor's type of a parameter.
 fn kind(oid: u32) -> Result<TypeKind> {
-    Ok(match oid {
-        types::BOOL => TypeKind::Bool,
-        types::INT2 => TypeKind::Int2,
-        types::INT4 => TypeKind::Int4,
-        types::INT8 => TypeKind::Int8,
-        types::OID => TypeKind::Oid,
-        types::FLOAT4 => TypeKind::Float4,
-        types::UUID => TypeKind::Uuid,
-        types::BYTEA => TypeKind::Bytea,
-        types::BPCHAR => TypeKind::Bpchar,
-        types::FLOAT8 => TypeKind::Float8,
-        types::NUMERIC => TypeKind::Numeric,
-        types::TEXT | types::UNKNOWN => TypeKind::Text,
-        types::VARCHAR => TypeKind::Varchar,
-        types::DATE => TypeKind::Date,
-        types::TIMESTAMP => TypeKind::Timestamp,
-        types::TIMESTAMPTZ => TypeKind::TimestampTz,
-        types::TIME => TypeKind::Time,
-        types::TIMETZ => TypeKind::TimeTz,
-        types::INTERVAL => TypeKind::Interval,
-        _ => {
-            let e = format!(
-                "a parameter of type {} is not supported",
-                types::type_name(oid)
-            );
-            return fail(b"0A000", e);
+    let of = match oid {
+        types::UNKNOWN => types::TEXT,
+        oid => oid,
+    };
+    match TypeKind::of_oid(of).filter(|k| k.is_executed()) {
+        Some(kind) => Ok(kind),
+        None => {
+            let name = types::type_name(oid);
+            let e = format!("a parameter of type {name} is not supported");
+            fail(b"0A000", e)
         }
-    })
+    }
 }
 
 /// The parameters' values under their types.
@@ -55,7 +40,7 @@ pub(crate) fn decode(params: Params<'_>, of: &[SqlType], env: &Env<'_>) -> Resul
                 // `log_parameter_max_length_on_error` is 0: no value is shown.
                 (r, if v.is_empty() { " = ''" } else { " = '...'" })
             }
-            Format::Binary => (binary(v, kind, i + 1), ""),
+            Format::Binary => (binary(v, kind, Of::Param(i + 1)), ""),
         };
         r.map_err(|e| {
             // `bind_param_error_callback`.
@@ -109,20 +94,39 @@ fn text(s: &str, kind: TypeKind, env: &Env<'_>) -> std::result::Result<Datum, Ex
     cast(&Datum::Text(s.into()), ExecType::of(kind), env)
 }
 
-fn binary(v: &[u8], kind: TypeKind, n: usize) -> Result<Datum> {
-    fn fixed<const N: usize>(v: &[u8], n: usize) -> Result<[u8; N]> {
+/// What a binary value is of, each counted from 1.
+#[derive(Clone, Copy)]
+pub(crate) enum Of {
+    /// A parameter.
+    Param(usize),
+    /// An element of an array.
+    Element(usize),
+}
+
+impl Of {
+    /// `22P03`: bytes past the value's end.
+    pub(crate) fn too_long<T>(self) -> Result<T> {
+        let message = match self {
+            Of::Param(n) => format!("incorrect binary data format in bind parameter {n}"),
+            Of::Element(n) => format!("improper binary format in array element {n}"),
+        };
+        fail(b"22P03", message)
+    }
+}
+
+/// `v` as a type's receive function reads it.
+pub(crate) fn binary(v: &[u8], kind: TypeKind, n: Of) -> Result<Datum> {
+    if let Some(element) = kind.element() {
+        return arrays::recv(v, element, n);
+    }
+    fn fixed<const N: usize>(v: &[u8], n: Of) -> Result<[u8; N]> {
         if v.len() < N {
             return fail(b"08P01", "insufficient data left in message");
         }
-        <[u8; N]>::try_from(v).or_else(|_| {
-            fail(
-                b"22P03",
-                format!("incorrect binary data format in bind parameter {n}"),
-            )
-        })
+        <[u8; N]>::try_from(v).or_else(|_| n.too_long())
     }
     /// Microseconds, then `N` bytes more.
-    fn pair<const N: usize>(v: &[u8], n: usize) -> Result<(i64, [u8; N])> {
+    fn pair<const N: usize>(v: &[u8], n: Of) -> Result<(i64, [u8; N])> {
         let (micros, rest) = v.split_at(v.len().min(8));
         Ok((i64::from_be_bytes(fixed(micros, n)?), fixed(rest, n)?))
     }
@@ -193,7 +197,7 @@ const TIME_MIN: i64 = -211_813_488_000_000_000;
 const TIME_END: i64 = 9_223_371_331_200_000_000;
 
 /// `numeric_recv`, for as many digits as the executor's numeric holds.
-fn numeric_recv(v: &[u8], n: usize) -> Result<Numeric> {
+fn numeric_recv(v: &[u8], n: Of) -> Result<Numeric> {
     let mut words = v.chunks_exact(2).map(|b| u16::from_be_bytes([b[0], b[1]]));
     let mut word = || match words.next() {
         Some(w) => Ok(w),
@@ -234,10 +238,7 @@ fn numeric_recv(v: &[u8], n: usize) -> Result<Numeric> {
             .ok_or_else(too_large)?;
     }
     if v.len() != 8 + 2 * usize::from(count) {
-        return fail(
-            b"22P03",
-            format!("incorrect binary data format in bind parameter {n}"),
-        );
+        return n.too_long();
     }
     match sign {
         0xC000 => return Ok(Numeric::NAN),

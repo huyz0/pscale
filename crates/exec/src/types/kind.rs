@@ -1,0 +1,205 @@
+//! The kinds of types, and what `pg_type` says of each.
+
+/// Declares [`TypeKind`], and by it each kind's name without a modifier,
+/// its OID, that of its array type (0 for none) and its `typlen`.
+macro_rules! kinds {
+    ($($(#[$doc:meta])* $kind:ident $name:literal $oid:literal $array:literal $len:literal;)*) => {
+        /// A type's kind, without its modifier.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        #[non_exhaustive]
+        pub enum TypeKind {
+            $($(#[$doc])* $kind,)*
+            /// An array, of any number of dimensions.
+            Array(Elem),
+        }
+
+        /// The kind of an array's elements: any but an array.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        pub struct Elem(Scalar);
+
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        enum Scalar {
+            $($kind,)*
+        }
+
+        impl TypeKind {
+            /// Every kind but the arrays, for tests and catalog listings.
+            pub const ALL: [TypeKind; [$(Scalar::$kind),*].len()] = [$(TypeKind::$kind),*];
+
+            /// The kind of its arrays, if it has any.
+            pub const fn array(self) -> Option<TypeKind> {
+                match self {
+                    $(TypeKind::$kind if $array != 0 => {
+                        Some(TypeKind::Array(Elem(Scalar::$kind)))
+                    })*
+                    _ => None,
+                }
+            }
+
+            /// The kind of an array's elements.
+            #[inline]
+            pub const fn element(self) -> Option<TypeKind> {
+                match self {
+                    $(TypeKind::Array(Elem(Scalar::$kind)) => Some(TypeKind::$kind),)*
+                    _ => None,
+                }
+            }
+
+            /// The type's OID in Postgres 17's `pg_type`.
+            pub const fn oid(self) -> u32 {
+                match self {
+                    $(TypeKind::$kind => $oid,
+                    TypeKind::Array(Elem(Scalar::$kind)) => $array,)*
+                }
+            }
+
+            /// The kind with this OID.
+            pub const fn of_oid(oid: u32) -> Option<TypeKind> {
+                match oid {
+                    0 => None,
+                    $($oid => Some(TypeKind::$kind),)*
+                    $(_ if oid == $array => TypeKind::$kind.array(),)*
+                    _ => None,
+                }
+            }
+
+            /// `pg_type.typlen`: the fixed width in bytes, or -1 for a varlena.
+            pub const fn typlen(self) -> i16 {
+                match self {
+                    $(TypeKind::$kind => $len,)*
+                    TypeKind::Array(_) => -1,
+                }
+            }
+
+            /// The name `format_type` prints without a modifier.
+            pub const fn name(self) -> &'static str {
+                match self {
+                    $(TypeKind::$kind => $name,
+                    TypeKind::Array(Elem(Scalar::$kind)) => concat!($name, "[]"),)*
+                }
+            }
+        }
+    };
+}
+
+kinds! {
+    /// `boolean`.
+    Bool "boolean" 16 1000 1;
+    /// `smallint`.
+    Int2 "smallint" 21 1005 2;
+    /// `integer`.
+    Int4 "integer" 23 1007 4;
+    /// `bigint`.
+    Int8 "bigint" 20 1016 8;
+    /// `real`.
+    Float4 "real" 700 1021 4;
+    /// `double precision`.
+    Float8 "double precision" 701 1022 8;
+    /// `numeric`.
+    Numeric "numeric" 1700 1231 -1;
+    /// `text`.
+    Text "text" 25 1009 -1;
+    /// `character varying`.
+    Varchar "character varying" 1043 1015 -1;
+    /// `character` (blank-padded).
+    Bpchar "character" 1042 1014 -1;
+    /// `bytea`.
+    Bytea "bytea" 17 1001 -1;
+    /// `date`.
+    Date "date" 1082 1182 4;
+    /// `time without time zone`.
+    Time "time without time zone" 1083 1183 8;
+    /// `time with time zone`.
+    TimeTz "time with time zone" 1266 1270 12;
+    /// `timestamp without time zone`.
+    Timestamp "timestamp without time zone" 1114 1115 8;
+    /// `timestamp with time zone`.
+    TimestampTz "timestamp with time zone" 1184 1185 8;
+    /// `interval`.
+    Interval "interval" 1186 1187 16;
+    /// `uuid`.
+    Uuid "uuid" 2950 2951 16;
+    /// `json`.
+    Json "json" 114 199 -1;
+    /// `jsonb`.
+    Jsonb "jsonb" 3802 3807 -1;
+    /// `oid`.
+    Oid "oid" 26 1028 4;
+    /// `void`, what a function without a result returns: an empty string.
+    Void "void" 2278 0 4;
+}
+
+impl TypeKind {
+    /// Whether values of this kind are executed by this crate today. A
+    /// plan over any other kind fails to build with `0A000`.
+    pub fn is_executed(self) -> bool {
+        !matches!(
+            self.element().unwrap_or(self),
+            TypeKind::Json | TypeKind::Jsonb
+        )
+    }
+
+    /// Whether this is an array.
+    #[inline]
+    pub const fn is_array(self) -> bool {
+        matches!(self, TypeKind::Array(_))
+    }
+
+    /// Integer kinds: `smallint`, `integer`, `bigint`.
+    pub fn is_integer(self) -> bool {
+        matches!(self, TypeKind::Int2 | TypeKind::Int4 | TypeKind::Int8)
+    }
+
+    /// Kinds with arithmetic: the integers, floats and `numeric`.
+    pub fn is_numeric(self) -> bool {
+        self.is_integer()
+            || matches!(
+                self,
+                TypeKind::Float4 | TypeKind::Float8 | TypeKind::Numeric
+            )
+    }
+
+    /// The string kinds whose values are text: `text`, `varchar`, `char`.
+    pub fn is_string(self) -> bool {
+        matches!(self, TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TypeKind;
+    use crate::types::SqlType;
+
+    #[test]
+    fn every_kind_is_found_by_its_oid_and_through_its_array() {
+        for k in TypeKind::ALL {
+            assert_eq!(TypeKind::of_oid(k.oid()), Some(k));
+            let Some(a) = k.array() else {
+                assert_eq!(k, TypeKind::Void);
+                continue;
+            };
+            assert_eq!(TypeKind::of_oid(a.oid()), Some(a));
+            assert_eq!((a.element(), a.array(), a.typlen()), (Some(k), None, -1));
+            assert_eq!(a.name(), format!("{}[]", k.name()));
+            assert!(a.is_array() && !k.is_array() && a.is_executed() == k.is_executed());
+        }
+        assert_eq!((TypeKind::of_oid(0), TypeKind::of_oid(705)), (None, None));
+    }
+
+    #[test]
+    fn an_arrays_modifier_is_its_elements() {
+        let array = |t: SqlType| SqlType {
+            kind: t.kind.array().unwrap(),
+            ..t
+        };
+        let shown = |t: SqlType| array(t).to_string();
+        assert_eq!(shown(SqlType::varchar(3)), "character varying(3)[]");
+        assert_eq!(shown(SqlType::numeric(5, 2)), "numeric(5,2)[]");
+        assert_eq!(
+            shown(SqlType::timestamp(3)),
+            "timestamp(3) without time zone[]"
+        );
+        assert_eq!(shown(SqlType::BPCHAR), "bpchar[]");
+        assert!(array(SqlType::bpchar(2)).has_length() && !array(SqlType::TEXT).has_length());
+    }
+}

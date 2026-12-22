@@ -1,11 +1,12 @@
 # How many statements of each file match Postgres 17, and how many could not be compared since they
 # depend on one refused. The first only rises, the second only falls, but for a statement that was
 # refused itself and now runs over what an earlier one left: note it when they do.
-aggregates	219	86
+aggregates	220	86
+arrays	248	141
 boolean	93	0
 case	44	13
 char	9	10
-create_index	163	146
+create_index	203	109
 date	265	0
 delete	0	9
 float4	68	0
@@ -18,7 +19,7 @@ int2	69	0
 int4	97	0
 int8	157	0
 interval	418	14
-join	236	207
+join	238	207
 limit	17	36
 numeric	291	508
 oid	27	0
@@ -29,7 +30,7 @@ select_distinct_on	1	0
 select_having	23	0
 select_implicit	38	4
 strings	265	0
-subselect	55	72
+subselect	58	72
 text	59	0
 time	39	0
 timestamp	130	27

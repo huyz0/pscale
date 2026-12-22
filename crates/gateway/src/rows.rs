@@ -1,16 +1,22 @@
 //! A query's batches as the wire sends them.
 
 use pscale_exec::batch::{Batch, Column, Values};
+use pscale_exec::memory::MemoryBudget;
+use pscale_exec::scalar::array::Printer;
 use pscale_exec::scalar::bytes::{format_bytea, format_uuid};
 use pscale_exec::scalar::datetime::{format_date, format_timestamp};
 use pscale_exec::scalar::text::{format_float4, format_float8};
 use pscale_exec::scalar::time::{format_time, format_timetz};
 use pscale_exec::scalar::timestamptz::format_timestamptz;
 use pscale_exec::scalar::{ByteaOutput, Style, format_interval};
+use pscale_exec::types::array::ArrayRef;
 use pscale_exec::types::{Numeric, TimeTz, TypeKind};
 use pscale_sql::OutputColumn;
 use pscale_sql::types;
 use pscale_wire::{Field, Format, Output};
+
+use crate::arrays;
+use crate::error::Result;
 
 /// What one column needs beside the batch's own buffers, kept from batch to batch.
 #[derive(Default)]
@@ -21,6 +27,9 @@ struct Scratch {
     text: String,
 }
 
+/// The longest text a session keeps the memory of.
+const KEPT: usize = 1 << 20;
+
 /// Sends batches, keeping its buffers.
 #[derive(Default)]
 pub(crate) struct Sender {
@@ -29,15 +38,42 @@ pub(crate) struct Sender {
 }
 
 impl Sender {
-    /// Sends `n` of `batch`'s live rows, from the `from`th on.
+    /// Sends `n` of `batch`'s live rows, from the `from`th on. The text of arrays counts against
+    /// `budget`: it can be far longer than they are.
     pub(crate) fn send(
         &mut self,
         batch: &Batch,
         (from, n): (usize, usize),
         style: &Style,
         formats: &[Format],
+        budget: &MemoryBudget,
         out: &mut Output<'_>,
-    ) {
+    ) -> Result<()> {
+        // What the texts of arrays take, until they are sent.
+        let mut held = Vec::new();
+        let sent = self.write(batch, (from, n), style, formats, budget, &mut held, out);
+        // A session keeps what an ordinary batch needs.
+        if !held.is_empty() {
+            let long = |s: &&mut Scratch| s.text.capacity() > KEPT;
+            self.columns
+                .iter_mut()
+                .filter(long)
+                .for_each(|s| s.text = String::new());
+        }
+        sent
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn write<'b>(
+        &mut self,
+        batch: &Batch,
+        (from, n): (usize, usize),
+        style: &Style,
+        formats: &[Format],
+        budget: &'b MemoryBudget,
+        held: &mut Vec<Printer<'b>>,
+        out: &mut Output<'_>,
+    ) -> Result<()> {
         self.rows.clear();
         let selection = match &batch.sel {
             Some(sel) => Some(&sel[from..from + n]),
@@ -57,23 +93,29 @@ impl Sender {
             .iter_mut()
             .zip(&batch.columns)
             .enumerate()
-            .map(|(i, (s, c))| s.column(c, style, Format::pick(formats, i)))
-            .collect();
+            .map(|(i, (s, c))| {
+                let printer = || Printer::new(Some(budget));
+                s.column(c, style, Format::pick(formats, i), printer, held)
+            })
+            .collect::<Result<_>>()?;
         out.batch(&pscale_wire::Batch {
             columns: &columns,
             rows: batch.len,
             selection,
         });
+        Ok(())
     }
 }
 
 impl Scratch {
-    fn column<'a>(
+    fn column<'a, 'b>(
         &'a mut self,
         c: &'a Column,
         style: &Style,
         format: Format,
-    ) -> pscale_wire::Column<'a> {
+        printer: impl FnOnce() -> Printer<'b>,
+        held: &mut Vec<Printer<'b>>,
+    ) -> Result<pscale_wire::Column<'a>> {
         use pscale_wire::Values as W;
         let Scratch {
             valid,
@@ -186,12 +228,43 @@ impl Scratch {
                     W::Bytea { offsets: at, data }
                 }
             }
+            Values::Bytes {
+                offsets: at,
+                data: b,
+            } if let Some(element) = c.ty.kind.element() => {
+                // A null holds no bytes, and no array is so.
+                let each = at.windows(2).map(|w| &b[w[0] as usize..w[1] as usize]);
+                let each = each.map(ArrayRef::new);
+                match shown {
+                    true => {
+                        let mut printer = printer();
+                        offsets.push(0);
+                        let mut done = Ok(());
+                        for a in each {
+                            if let (Some(a), Ok(())) = (a, &done) {
+                                done = printer.print(&a, style, text);
+                            }
+                            offsets.push(text.len() as u32);
+                        }
+                        // What was written before a refusal is still there.
+                        held.push(printer);
+                        done?;
+                        W::Text {
+                            offsets,
+                            data: text.as_bytes(),
+                        }
+                    }
+                    false => bytes(each, (offsets, data), |a, out| {
+                        a.iter().for_each(|a| arrays::send(*a, element, out));
+                    }),
+                }
+            }
             Values::Bytes { offsets, data } => W::Text { offsets, data },
         };
-        pscale_wire::Column {
+        Ok(pscale_wire::Column {
             values,
             validity: c.validity.as_ref().map(|_| &**valid),
-        }
+        })
     }
 }
 
@@ -213,9 +286,9 @@ fn texts<'a, T>(
 
 /// Values already in their binary form, which the wire sends as they are.
 fn bytes<'a, T>(
-    v: &[T],
+    v: impl IntoIterator<Item = T>,
     (offsets, data): (&'a mut Vec<u32>, &'a mut Vec<u8>),
-    write: impl Fn(&T, &mut Vec<u8>),
+    write: impl Fn(T, &mut Vec<u8>),
 ) -> pscale_wire::Values<'a> {
     offsets.push(0);
     for x in v {
@@ -227,7 +300,7 @@ fn bytes<'a, T>(
 
 /// `numeric_send`: how many digits in base 10,000, the first one's weight, the sign, the digits
 /// after the point, then the digits.
-fn numeric_send(n: Numeric, out: &mut Vec<u8>) {
+pub(crate) fn numeric_send(n: Numeric, out: &mut Vec<u8>) {
     let mut head = |count: usize, weight: i16, sign: u16, scale: u16| {
         out.extend_from_slice(&(count as u16).to_be_bytes());
         out.extend_from_slice(&weight.to_be_bytes());
@@ -305,5 +378,50 @@ fn type_size(oid: u32) -> i16 {
         types::TIMETZ => 12,
         types::UUID | types::INTERVAL => 16,
         _ => -1,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pscale_exec::types::array::{Dim, build};
+    use pscale_exec::types::{Datum, SqlType};
+    use pscale_wire::Out;
+
+    /// An array of `n` numbers of 16,000 digits each.
+    fn long(n: usize) -> Datum {
+        let tiny = Numeric {
+            mantissa: 1,
+            scale: 16_000,
+        };
+        let dims = [Dim {
+            len: n as i32,
+            lower: 1,
+        }];
+        let each = |_| Ok::<_, pscale_exec::error::ExecError>(Datum::Numeric(tiny));
+        let bytes = build(TypeKind::Numeric, &dims, each).expect("an array");
+        Datum::Array(bytes)
+    }
+
+    #[test]
+    fn a_long_text_is_not_kept_whether_it_is_sent_or_refused() {
+        let ty = SqlType::of(TypeKind::Numeric.array().expect("an array type"));
+        let column = |n| Column::from_datums(ty, &[long(n)]).expect("a column");
+        let mut sender = Sender::default();
+        let budget = MemoryBudget::new(8 << 20);
+        let mut send = |sizes: &[usize]| {
+            let batch = Batch::new(sizes.iter().map(|n| column(*n)).collect(), 1);
+            let mut out = Out::default();
+            let mut out = Output::simple(&mut out);
+            let sent = sender.send(&batch, (0, 1), &Style::default(), &[], &budget, &mut out);
+            assert!(sender.columns.iter().all(|s| s.text.capacity() <= KEPT));
+            assert_eq!(budget.used(), 0);
+            sent.map_err(|e| e.0.code)
+        };
+        assert_eq!(send(&[100]), Ok(()));
+        for refused in [&[600][..], &[300, 300], &[1, 600]] {
+            assert_eq!(send(refused), Err(*b"53200"));
+        }
+        assert_eq!(send(&[1, 2]), Ok(()));
     }
 }

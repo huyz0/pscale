@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
-use crate::types::{ANY, Oid};
+use crate::types::{ANY, Oid, sql_name};
 
 /// A `pg_type` row.
 #[derive(Debug)]
@@ -95,6 +95,8 @@ pub(crate) struct PgCatalog {
     pub proc_names: BTreeSet<&'static str>,
     /// Every relation in `pg_catalog` and `information_schema`, which pscale does not expose.
     pub system_relations: BTreeSet<&'static str>,
+    /// The names messages give array types, such as `integer[]`.
+    pub array_names: BTreeMap<Oid, String>,
     /// Type OIDs by name.
     pub types_by_name: BTreeMap<&'static str, Oid>,
 }
@@ -225,7 +227,19 @@ fn load() -> PgCatalog {
     let proc_names = rows(PROCNAMES).map(|r| r[0]).collect();
     let system_relations = rows(RELNAMES).map(|r| r[0]).collect();
     let types_by_name = types.values().map(|t: &TypeRow| (t.name, t.oid)).collect();
+    // `int2vector` and its like are of the category too, by names of their own.
+    let arrays = types
+        .values()
+        .filter(|t| t.elem != 0 && t.name.starts_with('_'));
+    let array_names = arrays
+        .map(|t| {
+            let name = |oid| types.get(&oid).map_or("???", |e| e.name);
+            let element = sql_name(t.elem).unwrap_or_else(|| name(t.elem));
+            (t.oid, format!("{element}[]"))
+        })
+        .collect();
     PgCatalog {
+        array_names,
         types_by_name,
         proc_names,
         system_relations,

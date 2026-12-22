@@ -12,7 +12,7 @@ mod float;
 mod format;
 mod hash;
 mod int;
-mod kernel;
+pub(crate) mod kernel;
 mod numeric;
 mod overlaps;
 mod parts;

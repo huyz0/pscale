@@ -162,6 +162,8 @@ pub(crate) struct Rows {
     /// Rows sent by this `Execute`.
     sent: u64,
     style: Style,
+    /// What its query takes counts here.
+    budget: MemoryBudget,
     columns: Option<Arc<Cached>>,
     /// The plan it runs, even when the statement has another by now.
     _held: Option<Arc<Reservation>>,
@@ -211,6 +213,8 @@ impl Rows {
             tag,
             sent: 0,
             style: Style::default(),
+            // Its rows are there already.
+            budget: MemoryBudget::new(usize::MAX),
             columns: None,
             _held: None,
             kept: None,
@@ -253,7 +257,8 @@ impl Rows {
         }
         let left = self.batch.rows() - self.at;
         let n = usize::try_from(max).map_or(left, |max| max.min(left));
-        sender.send(&self.batch, (self.at, n), &self.style, formats, out);
+        let rows = (self.at, n);
+        sender.send(&self.batch, rows, &self.style, formats, &self.budget, out)?;
         self.at += n;
         self.sent += n as u64;
         Ok(true)
@@ -464,6 +469,7 @@ impl Session {
             tag,
             sent: 0,
             style: st.style.clone(),
+            budget: st.budget.clone(),
             columns: planned.columns,
             _held: planned.held,
             kept: Some(kept),

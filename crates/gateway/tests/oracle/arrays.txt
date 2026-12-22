@@ -1,0 +1,165 @@
+# Arrays in tables, keys, indexes, defaults and results in text.
+create table a (id int primary key, i int[], t text[], n numeric(5,1)[], v varchar(3)[], d date[] default '{2024-02-29,infinity}', ts timestamp[] default array['2024-01-02 03:04:05'::timestamp, null])
+insert into a (id, i, t, n, v) values (1, '{1,2,3}', '{a,"b c",NULL}', '{1.25,2}', '{ab,abc}'), (2, array[[1,2],[3,4]], array['x','"'], array[1,2.55], array['q']), (3, '{}', '{}', '{}', '{}'), (4, null, null, null, null), (5, '[2:3]={7,NULL}', '{"NULL","","\\"}', null, null)
+select * from a order by id
+insert into a (id, v) values (9, '{abcd}')
+insert into a (id, n) values (9, '{12345}')
+insert into a (id, i) values (9, '{1,x}')
+insert into a (id, i) values (9, '{1,2')
+insert into a (id, i) values (9, 7)
+insert into a (id, i) values (9, array[1.5, 2.5]) returning i
+insert into a (id, t) values (10, array[1, 2])
+insert into a (id, t) values (10, array[1, 2]::text[]) returning t
+update a set i = i || 4, t = array_append(t, 'z') where id = 1 returning i, t
+update a set i = array_remove(i, 2) where i @> '{2}' and id = 1 returning id, i
+update a set v = '{toolong}' where id = 1
+delete from a where i = '{}' returning id
+select id, i[1], i[1][2], t[2], array_length(i, 1), array_ndims(i), i[2:3] from a order by id
+select id from a where 3 = any (i) order by id
+select id from a where id = any ('{1,5,77}') order by id
+select id from a where id <> all ('{1,5,77}') order by id
+select id from a order by i, id
+select id from a order by i desc nulls last, id
+select distinct i from a order by i
+select i, count(*) from a group by i order by i
+select max(i), min(t) from a
+select a.id, b.id from a join a b on a.i = b.i order by 1, 2
+set datestyle = 'sql, dmy'
+select d, ts, d::text, array['2024-02-29'::date]::text[] from a where id = 1
+insert into a (id) values (20) returning d, ts
+set timezone = 'Australia/Sydney'
+select array['2024-02-29 00:00Z'::timestamptz], array[interval '1 day 2 hours'], array[time '01:02:03']
+reset datestyle
+set bytea_output = 'escape'
+select array['\x005c'::bytea, 'ab'], array[true, null, false], array[1.5::float8, 'nan', '-infinity'], array[0.1::real]
+set extra_float_digits = 0
+select array[0.1::float8 + 0.2::float8]
+reset extra_float_digits
+create table k (a int[] primary key, b text[] unique)
+insert into k values ('{1,2}', '{a}'), ('{1}', '{b,NULL}'), ('{}', '{}'), ('{1,2,3}', null), ('{{1,2}}', null), ('[0:1]={1,2}', '{a,b}'), ('{1,NULL}', '{NULL}')
+select * from k order by a
+select * from k order by a desc
+select * from k order by b nulls first, a
+insert into k values ('{1,2}', null)
+insert into k values ('{5}', '{b,NULL}')
+select b from k where a = '{1,2}'
+select a from k where a > '{1}' and a < '{1,3}' order by a
+select a from k where b >= '{a}' order by b
+update k set a = a || 9 where a = '{}' returning a
+delete from k where b = '{a}' returning a
+create index k_ba on k (b, a)
+select a, b from k where b = '{a,b}'
+create table multi (a int[][], b int[3], c text array, e int array[4])
+insert into multi values ('{1}', '{1,2,3,4}', '{x}', '{}')
+select * from multi
+# Parameters and results in binary.
+\parse - select $1::int4[] as i, $2::text[] as t
+\describe s -
+\bind - - ['{1,NULL,3}' '{a,NULL,"b c"}'] [1]
+\execute - 0
+\bind - - [x'0000000100000001000000170000000200000001000000040000000affffffff' x'000000000000000000000001'] [0]
+\execute - 0
+\sync
+\parse i4 select $1::int4[]
+\bind - i4 [x'0000000100000001000000170000000200000001000000040000000affffffff']
+\execute - 0
+\bind - i4 [x'0000000100000000000000170000000200000005000000040000000a0000000400000014'] [1]
+\execute - 0
+\bind - i4 [x'0000000200000000000000170000000100000001000000020000000100000004000000010000000400000002'] [0]
+\bind - i4 [x'000000000000000000000017'] [1]
+\execute - 0
+\bind - i4 [x'000000000000000000000019']
+\execute - 0
+\sync
+\bind - i4 [x'0000000100000000000000190000000100000001000000040000000a']
+\sync
+\bind - i4 [x'0000000100000002000000170000000100000001000000040000000a']
+\sync
+\bind - i4 [x'0000000700000000000000170000000100000001000000040000000a']
+\sync
+\bind - i4 [x'ffffffff0000000000000017']
+\sync
+\bind - i4 [x'000000010000000000000017000000010000000100000003000000']
+\sync
+\bind - i4 [x'0000000100000000000000170000000100000001000000040000000a00']
+\sync
+\bind - i4 [x'0000000100000000000000170000000200000001000000040000000a']
+\sync
+\bind - i4 [x'000000010000000000000017ffffffff00000001']
+\sync
+\bind - i4 [x'0000000100000000000000177fffffff00000001']
+\sync
+\bind - i4 [x'000000010000000000000017000000027fffffff000000040000000a0000000400000014']
+\sync
+\bind - i4 [x'00000001']
+\sync
+\bind - i4 [x'']
+\sync
+\bind - i4 [null]
+\execute - 0
+\sync
+\bind - i4 ['{1,2']
+\sync
+\parse any select id from a where id = any ($1) order by id
+\describe s any
+\bind - any ['{1,2,3}']
+\execute - 0
+\bind - any ['{}']
+\execute - 0
+\bind - any [null]
+\execute - 0
+\bind - any [x'000000010000000000000017000000020000000100000004000000010000000400000005']
+\sync
+\bind - any [x'000000010000000000000017000000020000000100000004000000010000000400000005'] [1]
+\sync
+\bind - any [x'000000010000000000000017000000020000000100000004000000010000000400000005'] [1]
+\execute - 0
+\sync
+\parse all select i, t, n, v, d, ts from a order by id
+\describe s all
+\bind - all [] [1]
+\execute - 0
+\sync
+\parse kinds select array[1::int2], array[2::int8], array[1.5::real], array[true, false], array['a'::char(3)], array['\x01'::bytea], array['a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'::uuid], array[7::oid], array[time '01:02'], array[timetz '01:02+03'], array[interval '1 day'], array['2024-01-01 00:00Z'::timestamptz]
+\bind - kinds [] [1]
+\execute - 0
+\bind - kinds []
+\execute - 0
+\sync
+\parse text select $1::text[], $2::varchar(2)[], $3::bpchar[]
+\bind - text [x'0000000100000000000000190000000100000001000000026869' x'0000000100000000000004130000000100000001000000026869' x'0000000100000000000004120000000100000001000000026869'] [1]
+\execute - 0
+\sync
+\bind - text [x'000000010000000000000019000000010000000100000002ff69' null null]
+\sync
+\bind - text [x'0000000100000000000000190000000100000001000000026800' null null]
+\sync
+\bind - text [null '{abc}' null]
+\execute - 0
+\sync
+create table y1 (a int, i int default (coalesce(null::int[], array[7,8]))[2])
+insert into y1 (a) values (1) returning i
+create table y2 (a int, i int default (case when true then array[5,6] end)[1])
+insert into y2 (a) values (1) returning i
+create table y3 (a int, i int default (array[3,4])[2], j int[] default (array[1,2,3])[2:3] || 9)
+insert into y3 (a) values (1) returning i, j
+create table y4 (a serial[])
+set intervalstyle = 'sql_standard'
+create table y5 (a int, i interval[] default '{-1 2:03:04, 1 year 2 mons}', v interval default '-1 2:03:04')
+insert into y5 (a) values (1) returning i, v
+set intervalstyle = 'postgres'
+insert into y5 (a) values (2)
+select * from y5 order by a
+reset intervalstyle
+select array_prepend(1, '[2147483646:2147483646]={1}'::int[])
+select array_prepend(1, '[-2147483648:-2147483648]={1}'::int[])
+select '2024-01-01'::timestamp = any ('{2024-01-01}'::date[])
+select '2024-01-01'::timestamp = any ('{5000000-01-01}'::date[])
+create table z1 (a int, b bool default ((not true) is null))
+insert into z1 (a) values (1) returning b
+create table z2 (a int, b bool default ((true or null) is null))
+create table z3 (a int, b bool default ((not true) = any (array[true])))
+create table z4 (a int, b bool default (true is not null and (1 = 1 or null)), c date default case when (1 + 2) * 3 = 9 then '2024-01-02'::date end, d date[] default array['2024-01-02', null]::date[] || '2024-05-06'::date)
+insert into z4 (a) values (1) returning b, c, d
+create table z5 (a int, b boolean default 'f'::boolean, c boolean default coalesce('t'::boolean, false), d boolean[] default '{t,f}', e text default 't')
+insert into z5 (a) values (1) returning b, c, d, e

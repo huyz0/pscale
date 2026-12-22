@@ -1,6 +1,7 @@
 //! Expressions and values rendered as Postgres SQL, so the same case runs
 //! on Postgres and on the executor.
 
+use crate::arrays::{ArrayOp, Test};
 use crate::expr::{BinaryOp, Expr, UnaryOp};
 use crate::scalar::{Style, ops};
 use crate::types::{Datum, Field, SqlType};
@@ -79,6 +80,7 @@ pub fn expr(e: &Expr, schema: &[Field], params: &[Datum]) -> String {
             };
             format!("{name}({})", list(args))
         }
+        Expr::Array { op, args, ty } => array(op, args, *ty, r),
         Expr::Case {
             operand,
             whens,
@@ -112,6 +114,35 @@ pub fn expr(e: &Expr, schema: &[Field], params: &[Datum]) -> String {
         }
         Expr::Coalesce(args) => format!("COALESCE({})", list(args)),
         Expr::NullIf { left, right } => format!("NULLIF({}, {})", r(left), r(right)),
+    }
+}
+
+/// An operation on arrays, whose operands `r` renders.
+fn array(op: &ArrayOp, args: &[Expr], ty: SqlType, r: impl Fn(&Expr) -> String) -> String {
+    let list = |xs: &[Expr]| xs.iter().map(&r).collect::<Vec<_>>().join(", ");
+    match op {
+        ArrayOp::Build { .. } => format!("ARRAY[{}]::{}", list(args), type_name(ty)),
+        ArrayOp::Element => {
+            let at = args[1..].iter().map(|a| format!("[{}]", r(a)));
+            format!("({}){}", r(&args[0]), at.collect::<String>())
+        }
+        ArrayOp::Slice(bounds) => {
+            let mut given = args[1..].iter().map(&r);
+            let mut bound = |is: bool| is.then(|| given.next()).flatten().unwrap_or_default();
+            let at = bounds
+                .iter()
+                .map(|b| format!("[{}:{}]", bound(b.lower), bound(b.upper)));
+            format!("({}){}", r(&args[0]), at.collect::<String>())
+        }
+        ArrayOp::Any { test, all } => {
+            let word = if *all { "ALL" } else { "ANY" };
+            let by = match test {
+                Test::Op(op) => op_sql(*op),
+                Test::Func(f) => return format!("{}({}) /* {word} */", f.name(), list(args)),
+            };
+            format!("({} {by} {word} ({}))", r(&args[0]), r(&args[1]))
+        }
+        ArrayOp::Call(f) => format!("{}({})", f.name(), list(args)),
     }
 }
 

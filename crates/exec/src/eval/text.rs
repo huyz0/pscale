@@ -15,6 +15,7 @@ use super::Val;
 use crate::batch::{Column, Sel, Values};
 use crate::error::Result;
 use crate::scalar::ops::{self, char_cut, length_excess};
+use crate::scalar::text::push_int;
 use crate::types::{SqlType, TypeKind};
 
 /// A pattern of literal pieces separated by `%`.
@@ -184,26 +185,6 @@ pub(super) fn like(
         validity: c.validity.clone(),
         charge: None,
     })))
-}
-
-/// Writes `v` in decimal into `out`, as `int8out` does.
-#[inline]
-pub(crate) fn push_int(out: &mut Vec<u8>, v: i64) {
-    let mut buf = [0u8; 20];
-    let mut i = buf.len();
-    let mut m = v.unsigned_abs();
-    loop {
-        i -= 1;
-        buf[i] = b'0' + (m % 10) as u8;
-        m /= 10;
-        if m == 0 {
-            break;
-        }
-    }
-    if v < 0 {
-        out.push(b'-');
-    }
-    out.extend_from_slice(&buf[i..]);
 }
 
 /// A `text` or `varchar` column to `varchar(n)`: `CAST` cuts after `n`

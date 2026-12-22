@@ -1,5 +1,7 @@
 //! Postgres types as OIDs and typmods, the facts about them binding needs, and their names.
 
+use pscale_exec::types::TypeKind;
+
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::pgcat::{TypeRow, pg};
 
@@ -126,7 +128,63 @@ pub fn is_supported(oid: Oid) -> bool {
             | TIMESTAMP
             | TIMESTAMPTZ
             | NUMERIC
-    )
+    ) || element_type(oid).is_some_and(is_supported)
+}
+
+/// The type of an array's elements; `None` if `oid` is not a true array type, as
+/// `int2vector` is not.
+pub fn element_type(oid: Oid) -> Option<Oid> {
+    row(oid)
+        .filter(|t| t.elem != 0 && t.category == b'A' && t.name.starts_with('_'))
+        .map(|t| t.elem)
+}
+
+/// The type of arrays of a supported type.
+pub fn array_type(oid: Oid) -> Option<Oid> {
+    let kind = TypeKind::of_oid(oid)?;
+    Some(kind.array()?.oid())
+}
+
+/// The type of arrays of `oid`, or Postgres's error.
+pub fn array_type_or_error(oid: Oid) -> SqlResult<Oid> {
+    array_type(oid).ok_or_else(|| {
+        SqlError::new(
+            SqlState::UNDEFINED_OBJECT,
+            format!("could not find array type for data type {}", type_name(oid)),
+        )
+    })
+}
+
+/// `ty`, or the type of arrays of it if a type name has bounds: neither how many nor what they are
+/// is kept.
+pub fn bounded(ty: SqlResult<SqlType>, bounds: bool) -> SqlResult<SqlType> {
+    if !bounds {
+        return ty;
+    }
+    // A name that is not known is shown with its bounds.
+    let shown = |mut e: SqlError| {
+        if e.code == SqlState::UNDEFINED_OBJECT {
+            e.message = e.message.replacen("\" does", "[]\" does", 1);
+        } else if e.code == SqlState::SYNTAX_ERROR && e.message.ends_with('"') {
+            e.message.insert_str(e.message.len() - 1, "[]");
+        }
+        e
+    };
+    array_of(ty.map_err(shown)?)
+}
+
+/// `LookupTypeName` of `ty[]`.
+fn array_of(ty: SqlType) -> SqlResult<SqlType> {
+    match array_type(ty.oid) {
+        Some(oid) => Ok(SqlType { oid, ..ty }),
+        None => {
+            let name = row(ty.oid).map_or("???", |t| t.name);
+            Err(SqlError::new(
+                SqlState::UNDEFINED_OBJECT,
+                format!("type \"{name}[]\" does not exist"),
+            ))
+        }
+    }
 }
 
 /// Whether the type is polymorphic (`IsPolymorphicType`).
@@ -141,9 +199,9 @@ pub(crate) fn row(oid: Oid) -> Option<&'static TypeRow> {
     pg().types.get(&oid)
 }
 
-/// `format_type_be`: the name Postgres prints in messages (no modifier).
-pub fn type_name(oid: Oid) -> &'static str {
-    match oid {
+/// The names of types that the grammar has words for.
+pub(crate) fn sql_name(oid: Oid) -> Option<&'static str> {
+    Some(match oid {
         BOOL => "boolean",
         INT2 => "smallint",
         INT4 => "integer",
@@ -157,12 +215,26 @@ pub fn type_name(oid: Oid) -> &'static str {
         TIME => "time without time zone",
         TIMETZ => "time with time zone",
         ANY => "\"any\"",
-        _ => row(oid).map_or("???", |t| t.name),
+        _ => return None,
+    })
+}
+
+/// `format_type_be`: the name Postgres prints in messages (no modifier).
+pub fn type_name(oid: Oid) -> &'static str {
+    if let Some(name) = sql_name(oid) {
+        return name;
+    }
+    match pg().array_names.get(&oid) {
+        Some(name) => name,
+        None => row(oid).map_or("???", |t| t.name),
     }
 }
 
 /// `format_type_with_typemod`: the name with its modifier, as `\d` and casts print it.
 pub fn type_name_with_typmod(ty: SqlType) -> String {
+    if let Some(oid) = element_type(ty.oid) {
+        return format!("{}[]", type_name_with_typmod(SqlType { oid, ..ty }));
+    }
     if let Some(n) = ty.char_length() {
         let base = if ty.oid == VARCHAR {
             "character varying"
@@ -210,6 +282,11 @@ pub fn resolve_type_name(
             )
         });
     }
+    // `TypeNameToString`.
+    let written = || match schema {
+        Some(s) => format!("{s}.{name}"),
+        None => name.to_string(),
+    };
     // Only pg_type names: the grammar spells the SQL keywords (`integer`, `char`, `real`) as
     // `pg_catalog.int4` and so on, so a quoted `"char"` is the one-byte type `char` and a
     // quoted `"integer"` names no type, as in Postgres.
@@ -234,22 +311,32 @@ pub fn resolve_type_name(
         "interval" => INTERVAL,
         "numeric" => NUMERIC,
         "void" => VOID,
-        _ if crate::pgcat::pg().types_by_name.contains_key(name) => {
+        _ if let Some(oid) = pg().types_by_name.get(name) => {
+            if element_type(*oid).is_some_and(is_supported) {
+                let element = element_type(*oid).unwrap_or_default();
+                let typmod = typmod_in(element, typmods, false, written)?;
+                return Ok(SqlType::with_typmod(*oid, typmod));
+            }
             return Err(SqlError::unsupported(&format!("type {name}")));
         }
         _ => {
             return Err(SqlError::new(
                 SqlState::UNDEFINED_OBJECT,
-                format!("type \"{name}\" does not exist"),
+                format!("type \"{}\" does not exist", written()),
             ));
         }
     };
-    let typmod = typmod_in(oid, typmods, bpchar_default_one)?;
+    let typmod = typmod_in(oid, typmods, bpchar_default_one, written)?;
     Ok(SqlType::with_typmod(oid, typmod))
 }
 
 /// The types' `typmodin` functions.
-fn typmod_in(oid: Oid, mods: &[i32], bpchar_default_one: bool) -> SqlResult<i32> {
+fn typmod_in(
+    oid: Oid,
+    mods: &[i32],
+    bpchar_default_one: bool,
+    name: impl Fn() -> String,
+) -> SqlResult<i32> {
     let bad = |m: String| Err(SqlError::new(SqlState::INVALID_PARAMETER_VALUE, m));
     match (oid, mods) {
         (BPCHAR, []) if bpchar_default_one => Ok(1 + VARHDRSZ),
@@ -286,10 +373,7 @@ fn typmod_in(oid: Oid, mods: &[i32], bpchar_default_one: bool) -> SqlResult<i32>
         (NUMERIC, _) => bad("invalid NUMERIC type modifier".to_string()),
         _ => Err(SqlError::new(
             SqlState::SYNTAX_ERROR,
-            format!(
-                "type modifier is not allowed for type \"{}\"",
-                type_name(oid)
-            ),
+            format!("type modifier is not allowed for type \"{}\"", name()),
         )),
     }
 }

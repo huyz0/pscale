@@ -1,13 +1,25 @@
 # Postgres 17.12 pg_catalog, by scripts/pg-oracle.py catalog. Do not edit.
 274	timeofday		25	f	v	t	0	f		
 320	width_bucket	701,701,701,23	23	f	i	t	0	f		
+376	string_to_array	25,25,25	1009	f	i	f	0	f		
+378	array_append	5078,5077	5078	f	i	f	0	f		
+379	array_prepend	5077,5078	5078	f	i	f	0	f		
+382	btarraycmp	2277,2277	23	f	i	t	0	f		
+383	array_cat	5078,5078	5078	f	i	f	0	f		
+384	array_to_string	2277,25,25	25	f	s	f	0	f		
+394	string_to_array	25,25	1009	f	i	f	0	f		
+395	array_to_string	2277,25	25	f	s	t	0	f		
 438	num_nulls	2276	23	f	i	f	2276	f		
 440	num_nonnulls	2276	23	f	i	f	2276	f		
+515	array_larger	2277,2277	2277	f	i	t	0	f		
+516	array_smaller	2277,2277	2277	f	i	t	0	f		
 720	octet_length	17	23	f	i	t	0	f		
 721	get_byte	17,23	23	f	i	t	0	f		
 722	set_byte	17,23,23	17	f	i	t	0	f		
 723	get_bit	17,20	23	f	i	t	0	f		
 724	set_bit	17,20,23	17	f	i	t	0	f		
+747	array_dims	2277	25	f	i	t	0	f		
+748	array_ndims	2277	23	f	i	t	0	f		
 749	overlay	17,17,23,23	17	f	i	t	0	f		
 752	overlay	17,17,23	17	f	i	t	0	f		
 753	trunc	829	829	f	i	t	0	f		
@@ -58,6 +70,7 @@
 1181	age	28	23	f	s	t	0	f		
 1191	generate_subscripts	2277,23,16	23	f	i	t	0	t		
 1192	generate_subscripts	2277,23	23	f	i	t	0	t		
+1193	array_fill	2283,1007	2277	f	i	f	0	f		
 1194	log10	701	701	f	i	t	0	f		
 1199	age	1184,1184	1186	f	i	t	0	f		
 1200	interval	1186,23	1186	f	i	t	0	f		
@@ -69,6 +82,7 @@
 1283	quote_literal	25	25	f	i	t	0	f		
 1284	date_trunc	25,1184,25	1184	f	i	t	0	f		
 1285	quote_literal	2283	25	f	s	t	0	f		
+1286	array_fill	2283,1007,1007	2277	f	i	f	0	f		
 1289	quote_nullable	25	25	f	i	f	0	f		
 1290	quote_nullable	2283	25	f	s	f	0	f		
 1293	unnest	4537	3831	f	i	t	0	t		
@@ -249,6 +263,8 @@
 2088	split_part	25,25,23	25	f	i	t	0	f		
 2089	to_hex	23	25	f	i	t	0	f		
 2090	to_hex	20	25	f	i	t	0	f		
+2091	array_lower	2277,23	23	f	i	t	0	f		
+2092	array_upper	2277,23	23	f	i	t	0	f		
 2100	avg	20	1700	a	i	f	0	f		
 2101	avg	23	1700	a	i	f	0	f		
 2102	avg	21	1700	a	i	f	0	f		
@@ -310,6 +326,7 @@
 2167	ceiling	1700	1700	f	i	t	0	f		
 2169	power	1700,1700	1700	f	i	t	0	f		
 2170	width_bucket	1700,1700,1700,23	23	f	i	t	0	f		
+2176	array_length	2277,23	23	f	i	t	0	f		
 2236	bit_and	21	21	a	i	f	0	f		
 2237	bit_or	21	21	a	i	f	0	f		
 2238	bit_and	23	23	a	i	f	0	f		
@@ -382,6 +399,9 @@
 2736	cosd	701	701	f	i	t	0	f		
 2737	tand	701	701	f	i	t	0	f		
 2738	cotd	701	701	f	i	t	0	f		
+2747	arrayoverlap	2277,2277	16	f	i	t	0	f		
+2748	arraycontains	2277,2277	16	f	i	t	0	f		
+2749	arraycontained	2277,2277	16	f	i	t	0	f		
 2763	regexp_matches	25,25	1009	f	i	t	0	t		
 2764	regexp_matches	25,25,25	1009	f	i	t	0	t		
 2765	regexp_split_to_table	25,25	25	f	i	t	0	t		
@@ -432,12 +452,18 @@
 3112	first_value	2283	2283	w	i	t	0	f		
 3113	last_value	2283	2283	w	i	t	0	f		
 3114	nth_value	2283,23	2283	w	i	t	0	f		
+3167	array_remove	5078,5077	5078	f	i	f	0	f		
+3168	array_replace	5078,5077,5077	5078	f	i	f	0	f		
+3179	cardinality	2277	23	f	i	t	0	f		
 3205	json_to_recordset	114	2249	f	s	f	0	t		
 3208	jsonb_each	3802	2249	f	i	t	0	t	from_json	
 3218	width_bucket	5077,5078	23	f	i	t	0	f		
 3219	jsonb_array_elements	3802	3802	f	i	t	0	t	from_json	
 3259	generate_series	1700,1700,1700	1700	f	i	t	0	t		
 3260	generate_series	1700,1700	1700	f	i	t	0	t		
+3277	array_position	5078,5077	23	f	i	f	0	f		
+3278	array_position	5078,5077,23	23	f	i	f	0	f		
+3279	array_positions	5078,5077	1007	f	i	f	0	f		
 3281	scale	1700	23	f	i	t	0	f		
 3297	pg_ls_dir	25,16,16	25	f	v	t	0	t		
 3318	pg_stat_get_progress_info	25	2249	f	s	t	0	t	cmdtype	
@@ -535,6 +561,7 @@
 6165	bit_xor	23	23	a	i	f	0	f		
 6166	bit_xor	20	20	a	i	f	0	f		
 6167	bit_xor	1560	1560	a	i	f	0	f		
+6172	trim_array	2277,23	2277	f	i	t	0	f		
 6177	date_bin	1186,1114,1114	1114	f	i	t	0	f		
 6178	date_bin	1186,1184,1184	1184	f	i	t	0	f		
 6183	ts_debug	3734,25	2249	f	s	t	0	t	config,document	
@@ -550,6 +577,8 @@
 6204	extract	25,1186	1700	f	i	t	0	f		
 6212	random_normal	701,701	701	f	v	t	0	f	mean,stddev	0, 1
 6214	pg_stat_get_io		2249	f	v	t	0	t		
+6215	array_shuffle	2277	2277	f	v	t	0	f		
+6216	array_sample	2277,23	2277	f	v	t	0	f		
 6219	erf	701	701	f	i	t	0	f		
 6220	erfc	701	701	f	i	t	0	f		
 6221	date_add	1184,1186	1184	f	s	t	0	f		

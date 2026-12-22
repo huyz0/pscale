@@ -51,7 +51,7 @@ pub(super) fn compare_at(x: &Column, a: usize, y: &Column, b: usize, k: &SortKey
         (Values::F32(v), Values::F32(w)) => float8_cmp(v[a].into(), w[b].into()),
         (Values::F64(v), Values::F64(w)) => float8_cmp(v[a], w[b]),
         (Values::Numeric(v), Values::Numeric(w)) => numeric::cmp(v[a], w[b]),
-        _ => x.key_bytes(a).cmp(y.key_bytes(b)),
+        _ => x.compare_bytes(a, y, b),
     };
     if k.descending { o.reverse() } else { o }
 }

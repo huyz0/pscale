@@ -113,6 +113,7 @@ fn over_slots(e: &X, first: u32) -> Option<bool> {
         X::Column(_) | X::Param { .. } | X::InitRef { .. } => None,
         // Every row computes its own.
         X::Func { func, .. } if func.is_volatile() => None,
+        X::Array { op, .. } if op.is_volatile() => None,
         e => {
             let mut any = false;
             let mut ok = true;
@@ -132,9 +133,11 @@ fn children(e: &X, f: &mut impl FnMut(&X)) {
             f(left);
             f(right);
         }
-        X::And(es) | X::Or(es) | X::Coalesce(es) | X::Func { args: es, .. } => {
-            es.iter().for_each(f)
-        }
+        X::And(es)
+        | X::Or(es)
+        | X::Coalesce(es)
+        | X::Func { args: es, .. }
+        | X::Array { args: es, .. } => es.iter().for_each(f),
         X::InList { arg, list, .. } => {
             f(arg);
             list.iter().for_each(f);
@@ -162,9 +165,11 @@ pub(super) fn children_mut(e: &mut X, f: &mut impl FnMut(&mut X)) {
             f(left);
             f(right);
         }
-        X::And(es) | X::Or(es) | X::Coalesce(es) | X::Func { args: es, .. } => {
-            es.iter_mut().for_each(f)
-        }
+        X::And(es)
+        | X::Or(es)
+        | X::Coalesce(es)
+        | X::Func { args: es, .. }
+        | X::Array { args: es, .. } => es.iter_mut().for_each(f),
         X::InList { arg, list, .. } => {
             f(arg);
             list.iter_mut().for_each(f);
@@ -211,7 +216,7 @@ fn weight(q: &mut Query) -> usize {
         if let X::Literal { value, .. } = e {
             let heap = match value {
                 Datum::Text(s) => s.len(),
-                Datum::Bytea(b) => b.len(),
+                Datum::Bytea(b) | Datum::Array(b) => b.len(),
                 _ => 0,
             };
             *n += heap.div_ceil(std::mem::size_of::<X>());

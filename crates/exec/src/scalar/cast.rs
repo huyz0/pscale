@@ -3,20 +3,24 @@
 
 use super::eval::Env;
 use super::ops::{float_overflow, float_underflow, int_out_of_range, int_value, make_int, to_text};
-use super::{bytes, datetime, interval_in, numeric, text, time, timestamptz};
+use super::{array, bytes, datetime, interval_in, numeric, text, time, timestamptz};
 use crate::error::{ExecError, Result, SqlState};
 use crate::func::Func;
+use crate::types::array::ArrayRef;
 use crate::types::{Datum, Numeric, SqlType, TypeKind};
 
 /// The assignment cast of a non-null value to a column of type `to`.
-/// Differs from [`cast`] only for `varchar(n)` and `char(n)`: Postgres's
+/// Differs from [`cast`] only for `varchar(n)`, `char(n)` and arrays of them: Postgres's
 /// `varchar(.., isExplicit = false)` and `bpchar(.., isExplicit = false)`
 /// raise `22001` where a non-space follows the first `n` characters, and
 /// drop trailing spaces otherwise.
 pub fn assign_cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
-    let Some(n) = to.max_chars() else {
+    if !to.has_length() {
         return cast(d, to, env);
-    };
+    }
+    if let Some(element) = to.element() {
+        return array::cast(d, element, env, assign_cast);
+    }
     Ok(match cast(d, SqlType::of(to.kind), env)? {
         Datum::Text(s) => match length_excess(s.as_bytes(), to)? {
             Some(cut) => Datum::Text(s[..cut].into()),
@@ -24,7 +28,7 @@ pub fn assign_cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
         },
         Datum::Bpchar(s) => {
             let cut = length_excess(s.as_bytes(), to)?.unwrap_or(s.len());
-            Datum::Bpchar(bpchar_pad(&s[..cut], n))
+            Datum::Bpchar(bpchar_pad(&s[..cut], to.max_chars().unwrap_or(0)))
         }
         other => other,
     })
@@ -78,6 +82,9 @@ pub fn cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
             match d {
                 // To itself the padding stays, for the new length to judge.
                 Datum::Bpchar(b) if k == TypeKind::Bpchar => s.push_str(b),
+                Datum::Array(b) => {
+                    array::Printer::new(env.budget).print(&ArrayRef::of(b), env.style, &mut s)?;
+                }
                 _ => to_text(d, env.style, &mut s),
             }
             if let Some(n) = to.max_chars()
@@ -93,6 +100,9 @@ pub fn cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
             }
         }
         (Datum::Text(s) | Datum::Bpchar(s), _) => parse(s, to, env)?,
+        (Datum::Array(_), TypeKind::Array(_)) => {
+            array::cast(d, to.element().unwrap_or(to), env, cast)?
+        }
         (Datum::Oid(x), TypeKind::Int4) => Datum::Int4(*x as i32),
         (Datum::Oid(x), TypeKind::Int8) => Datum::Int8((*x).into()),
         (Datum::Int4(x), TypeKind::Oid) => Datum::Oid(*x as u32),
@@ -243,6 +253,21 @@ pub fn parse(s: &str, to: SqlType, env: &Env<'_>) -> Result<Datum> {
         TypeKind::TimestampTz => {
             let t = timestamptz::timestamptz_in(b, env.style, env.now)?;
             rounded(Datum::TimestampTz(t), to, env)?
+        }
+        TypeKind::Array(_) => {
+            let element = to.element().unwrap_or(to);
+            let mut out = Vec::new();
+            // A length cuts and pads what was read, as a cast does.
+            let read = match element.has_length() {
+                true => SqlType::of(element.kind),
+                false => element,
+            };
+            array::Input::new(read, env).read(b, &mut out)?;
+            let d = Datum::Array(out.into());
+            match element.has_length() {
+                true => array::cast(&d, element, env, cast)?,
+                false => d,
+            }
         }
         _ => return Err(ExecError::unsupported(format!("input of type {to}"))),
     })

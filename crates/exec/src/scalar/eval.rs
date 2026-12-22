@@ -117,6 +117,10 @@ pub fn eval_row(e: &Expr, row: &[Datum], env: &Env<'_>) -> Result<Datum> {
             let (vals, _held) = each(args, row, env)?;
             func.call(&vals, env)?
         }
+        Expr::Array { op, args, ty } => {
+            let (vals, _held) = each(args, row, env)?;
+            op.call(&vals, *ty, env)?
+        }
         Expr::Case {
             operand,
             whens,

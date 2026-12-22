@@ -15,7 +15,7 @@ use pscale_exec::types::{Datum, SqlType, TypeKind};
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/key_order.txt");
 
-const TYPES: [(&str, TypeKind); 19] = [
+const TYPES: [(&str, TypeKind); 24] = [
     ("bool", TypeKind::Bool),
     ("int2", TypeKind::Int2),
     ("int4", TypeKind::Int4),
@@ -35,6 +35,11 @@ const TYPES: [(&str, TypeKind); 19] = [
     ("timetz", TypeKind::TimeTz),
     ("timestamptz", TypeKind::TimestampTz),
     ("interval", TypeKind::Interval),
+    ("int4[]", TypeKind::Int4.array().unwrap()),
+    ("text[]", TypeKind::Text.array().unwrap()),
+    ("numeric[]", TypeKind::Numeric.array().unwrap()),
+    ("bpchar[]", TypeKind::Bpchar.array().unwrap()),
+    ("bool[]", TypeKind::Bool.array().unwrap()),
 ];
 
 /// SQL that gives values of the type as column `v`: edges, then random ones of every magnitude.
@@ -155,6 +160,44 @@ fn values(name: &str) -> &'static str {
              UNION ALL SELECT (random() - 0.5) * 10 ^ (random() * 5) * interval '1 day 1 mon'
              FROM generate_series(1, 200)"
         }
+        _ => array_values(name),
+    }
+}
+
+/// Arrays: of few different elements, so that many share a beginning, and of other dimensions
+/// than their elements alone tell apart.
+fn array_values(name: &str) -> &'static str {
+    match name {
+        "int4[]" => {
+            "SELECT unnest('{\"{}\",\"{1}\",\"{1,2}\",\"{1,2,3,4}\",\"{{1,2},{3,4}}\",\"{{1},{2}}\",\"{{1,2}}\",
+                 \"{{{1,2}}}\",\"{{{{{{1}}}}}}\",\"[0:1]={1,2}\",\"[-5:-4]={1,2}\",\"[2:2][1:2]={{1,2}}\",
+                 \"[1:1][0:1]={{1,2}}\",\"{NULL}\",\"{NULL,NULL}\",\"{1,NULL}\",\"{NULL,1}\",\"{-1}\",
+                 \"{2147483647}\",\"{-2147483648}\",\"[2147483646:2147483646]={1}\"}'::text[])::int4[] v
+             UNION ALL SELECT array_agg(case when random() < 0.9 then (random() * 3 - 1)::int end)
+             FROM generate_series(1, 200) g, generate_series(1, 1 + g % 5) GROUP BY g"
+        }
+        "text[]" => {
+            "SELECT unnest(ARRAY['{}', '{\"\"}', '{\"\",\"\"}', '{a}', '{a,\"\"}', '{ab}', '{a,b}', '{a,NULL}',
+                 '{NULL}', '{\"NULL\"}', '{\"a\\\\b\"}', '{\" \"}', '{日,本}', '{日本}', '{{a,b},{c,d}}',
+                 '{a,b,c,d}', '{A}'])::text[] v
+             UNION ALL SELECT array_agg(case when random() < 0.9
+                                        then left(md5(random()::text), (random() * 2)::int) end)
+             FROM generate_series(1, 200) g, generate_series(1, 1 + g % 3) GROUP BY g"
+        }
+        "numeric[]" => {
+            "SELECT unnest(ARRAY['{1.0}', '{1}', '{1.00,2}', '{1,2.0}', '{NaN}', '{-Infinity,1}',
+                 '{0,0.00}'])::numeric[] v
+             UNION ALL SELECT array_agg(round((random() * 4 - 2)::numeric, (random() * 2)::int))
+             FROM generate_series(1, 200) g, generate_series(1, 1 + g % 3) GROUP BY g"
+        }
+        "bpchar[]" => {
+            "SELECT unnest(ARRAY['{a}', '{\"a  \"}', '{\"a  \",b}', '{a,b}', '{\"\"}', '{\"  \"}', '{a,NULL}',
+                 '{a!}', '{\" a\"}'])::bpchar[] v"
+        }
+        "bool[]" => {
+            "SELECT array_agg((n >> i) & 1 = 1) v
+             FROM generate_series(0, 63) n, generate_series(0, 5) i WHERE i <= n % 6 GROUP BY n"
+        }
         _ => unreachable!("{name}"),
     }
 }
@@ -162,7 +205,7 @@ fn values(name: &str) -> &'static str {
 fn record(conn: &str) {
     let mut out = String::new();
     for (name, _) in TYPES {
-        let collate = if matches!(name, "text" | "varchar" | "bpchar") {
+        let collate = if matches!(name, "text" | "varchar" | "bpchar" | "text[]" | "bpchar[]") {
             " COLLATE \"C\""
         } else {
             ""

@@ -42,6 +42,14 @@ pub enum Val<'b> {
 }
 
 impl Val<'_> {
+    /// The value's type.
+    pub fn ty(&self) -> SqlType {
+        match self {
+            Val::Col(c) => c.ty,
+            Val::Const(_, ty) => *ty,
+        }
+    }
+
     /// The value as a column of `n` rows, of which `sel` are read.
     pub fn into_column(self, n: usize, sel: Sel<'_>, env: &Env<'_>) -> Result<Column> {
         match self {
@@ -208,7 +216,7 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
         }
         Expr::Cast { arg, to } if *to == SqlType::TEXT && io::reads(arg_kind(arg, batch)?) => {
             match eval(arg, batch, sel, env)? {
-                Val::Col(c) => match io::to_text(&c, *to, batch.len, env)? {
+                Val::Col(c) => match io::to_text(&c, *to, batch.len, sel, env)? {
                     Some(v) => v,
                     None => generic::per_row(e, ty()?, batch, sel, env)?,
                 },
@@ -265,18 +273,12 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
             }
         }
         Expr::Func { func, args } if func.has_kernel() => {
-            // A column holds its own memory; a constant's is held here.
-            let mut held = Held::new(env.budget);
-            let mut vals = Vec::with_capacity(args.len());
-            for a in args {
-                let v = eval(a, batch, sel, env)?;
-                if let Val::Const(d, _) = &v {
-                    held.keep(d)?;
-                }
-                vals.push(v);
-            }
-            let args = vals;
+            let (args, _held) = operands(args, batch, sel, env)?;
             func.kernel(&args, batch.len, sel, env)?
+        }
+        Expr::Array { op, args, ty } => {
+            let (args, _held) = operands(args, batch, sel, env)?;
+            op.kernel(&args, *ty, batch.len, sel, env)?
         }
         Expr::And(args) => logic::and_or(args, true, batch, sel, env)?,
         Expr::Or(args) => logic::and_or(args, false, batch, sel, env)?,
@@ -286,6 +288,26 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
         }
         _ => generic::per_row(e, ty()?, batch, sel, env)?,
     })
+}
+
+/// The values of a call's arguments, and the memory the constants among them
+/// hold; a column holds its own.
+fn operands<'b, 'e>(
+    args: &[Expr],
+    batch: &'b Batch,
+    sel: Sel<'_>,
+    env: &Env<'e>,
+) -> Result<(Vec<Val<'b>>, Held<'e>)> {
+    let mut held = Held::new(env.budget);
+    let mut vals = Vec::with_capacity(args.len());
+    for a in args {
+        let v = eval(a, batch, sel, env)?;
+        if let Val::Const(d, _) = &v {
+            held.keep(d)?;
+        }
+        vals.push(v);
+    }
+    Ok((vals, held))
 }
 
 /// [`filter`] for a qual (`WHERE`, a scan filter, a join condition), as

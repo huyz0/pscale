@@ -7,6 +7,7 @@
 
 use std::cell::RefCell;
 
+use super::in_list::in_list;
 use super::{BinaryOp, Expr, Func, UnaryOp};
 use crate::error::{Result, SqlState};
 use crate::memory::{MemoryBudget, Reservation};
@@ -22,6 +23,7 @@ impl Expr {
         self.visit(&mut |e| {
             stable |= match e {
                 Expr::Func { func, .. } => func.is_stable(),
+                Expr::Array { op, .. } => op.is_stable(),
                 Expr::Cast { arg, to } | Expr::AssignCast { arg, to } => arg
                     .ty(&[])
                     .is_ok_and(|from| stable_cast(from.kind, to.kind)),
@@ -39,7 +41,11 @@ impl Expr {
     pub fn volatile_calls(&self) -> usize {
         let mut calls = 0;
         self.visit(&mut |e| {
-            calls += usize::from(matches!(e, Expr::Func { func, .. } if func.is_volatile()));
+            calls += usize::from(match e {
+                Expr::Func { func, .. } => func.is_volatile(),
+                Expr::Array { op, .. } => op.is_volatile(),
+                _ => false,
+            });
         });
         calls
     }
@@ -137,6 +143,17 @@ impl Expr {
                 let args = args.iter().map(f).collect::<Result<Vec<_>>>()?;
                 call(*func, args, ty, folding)?
             }
+            Expr::Array { op, args, ty } => {
+                let args = args.iter().map(f).collect::<Result<Vec<_>>>()?;
+                let (strict, stable) = (op.is_strict(), op.is_stable());
+                let op = op.clone();
+                let e = Expr::Array { op, args, ty: *ty };
+                match stable {
+                    true if strict && children(&e).into_iter().any(is_null) => Expr::null(*ty),
+                    true => e,
+                    false => rebuild(e, strict, *ty, folding)?,
+                }
+            }
             Expr::And(args) | Expr::Or(args) => {
                 let is_and = matches!(self, Expr::And(_));
                 bool_args(args, is_and, input, folding)?
@@ -147,11 +164,8 @@ impl Expr {
                 otherwise,
             } => case(operand.as_deref(), whens, otherwise.as_deref(), ty, &f)?,
             Expr::InList { arg, list, negated } => {
-                let e = Expr::InList {
-                    arg: Box::new(f(arg)?),
-                    list: list.iter().map(f).collect::<Result<Vec<_>>>()?,
-                    negated: *negated,
-                };
+                let list = list.iter().map(f).collect::<Result<Vec<_>>>()?;
+                let e = in_list(f(arg)?, list, *negated, input, folding)?;
                 rebuild(e, false, ty, folding)?
             }
             Expr::Coalesce(args) => {
@@ -210,7 +224,7 @@ fn is_null(e: &Expr) -> bool {
     )
 }
 
-fn is_const(e: &Expr) -> bool {
+pub(super) fn is_const(e: &Expr) -> bool {
     matches!(e, Expr::Literal { .. })
 }
 
@@ -220,7 +234,7 @@ fn children(e: &Expr) -> Vec<&Expr> {
             vec![arg]
         }
         Expr::Binary { left, right, .. } | Expr::NullIf { left, right } => vec![left, right],
-        Expr::Func { args, .. } => args.iter().collect(),
+        Expr::Func { args, .. } | Expr::Array { args, .. } => args.iter().collect(),
         Expr::InList { arg, list, .. } => std::iter::once(&**arg).chain(list).collect(),
         _ => vec![],
     }
@@ -251,7 +265,7 @@ impl Default for Folding<'_> {
 impl Folding<'_> {
     /// The value of `e`, whose operands are constants; `e` itself, to run
     /// with the query, if there is no room for the value.
-    fn value(&self, e: Expr, ty: SqlType) -> Result<Expr> {
+    pub(super) fn value(&self, e: Expr, ty: SqlType) -> Result<Expr> {
         let env = Env {
             budget: Some(&self.budget),
             ..Env::default()
@@ -292,6 +306,13 @@ fn call(func: Func, args: Vec<Expr>, ty: SqlType, folding: &Folding<'_>) -> Resu
 /// `extra_float_digits` have it, wait for the session too. Every
 /// other executed cast is immutable.
 fn stable_cast(from: TypeKind, to: TypeKind) -> bool {
+    match (from.element(), to.element()) {
+        (Some(a), Some(b)) => return stable_cast(a, b),
+        // `array_in` and `array_out` are stable only for what an element's are.
+        (Some(a), None) => return stable_cast(a, to),
+        (None, Some(b)) => return stable_cast(from, b),
+        (None, None) => {}
+    }
     let text = |k| matches!(k, TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar);
     let time = |k| matches!(k, TypeKind::Time | TypeKind::TimeTz);
     let datetime = |k| k == TypeKind::Date || Func::rounding(k).is_some();
@@ -405,81 +426,4 @@ fn case(
         whens: kept,
         otherwise: default.map(Box::new),
     })
-}
-
-impl Expr {
-    /// Rewrites every `IN` list as Postgres's parser does
-    /// (`transformAExprIn`): when more than one element reads no column,
-    /// those become one array comparison (`= ANY`, every element
-    /// evaluated), and each element that reads a column becomes its own
-    /// `=` (`<>` for `NOT IN`), joined by `OR` (`AND`) after it, evaluated
-    /// lazily. The planner calls this when it lowers `IN`.
-    pub fn lower_in_lists(&self) -> Expr {
-        let mut e = self.clone();
-        e.lower_in_place();
-        e
-    }
-
-    fn lower_in_place(&mut self) {
-        match self {
-            Expr::Column(_) | Expr::Literal { .. } | Expr::Param { .. } | Expr::InitRef { .. } => {}
-            Expr::Unary { arg, .. } | Expr::Cast { arg, .. } | Expr::AssignCast { arg, .. } => {
-                arg.lower_in_place()
-            }
-            Expr::Binary { left, right, .. } | Expr::NullIf { left, right } => {
-                left.lower_in_place();
-                right.lower_in_place();
-            }
-            Expr::And(args) | Expr::Or(args) | Expr::Func { args, .. } | Expr::Coalesce(args) => {
-                args.iter_mut().for_each(Expr::lower_in_place);
-            }
-            Expr::Case {
-                operand,
-                whens,
-                otherwise,
-            } => {
-                operand
-                    .iter_mut()
-                    .chain(otherwise.iter_mut())
-                    .for_each(|e| e.lower_in_place());
-                for (w, t) in whens {
-                    w.lower_in_place();
-                    t.lower_in_place();
-                }
-            }
-            Expr::InList { arg, list, negated } => {
-                arg.lower_in_place();
-                list.iter_mut().for_each(Expr::lower_in_place);
-                let reads_columns = |e: &Expr| {
-                    let mut c = false;
-                    e.visit(&mut |x| c |= matches!(x, Expr::Column(_)));
-                    c
-                };
-                let op = if *negated { BinaryOp::Ne } else { BinaryOp::Eq };
-                let mut parts = Vec::new();
-                let nonvars = list.iter().filter(|e| !reads_columns(e)).count();
-                let singles: Vec<Expr> = if nonvars > 1 {
-                    let (vars, consts): (Vec<Expr>, Vec<Expr>) =
-                        list.drain(..).partition(|e| reads_columns(e));
-                    parts.push(Expr::InList {
-                        arg: arg.clone(),
-                        list: consts,
-                        negated: *negated,
-                    });
-                    vars
-                } else {
-                    // Every element its own comparison, in the order written.
-                    std::mem::take(list)
-                };
-                for e in singles {
-                    parts.push((**arg).clone().binary(op, e));
-                }
-                *self = match parts.len() {
-                    1 => parts.pop().expect("one part"),
-                    _ if *negated => Expr::And(parts),
-                    _ => Expr::Or(parts),
-                };
-            }
-        }
-    }
 }

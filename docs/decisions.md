@@ -2606,6 +2606,16 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
   raises them at planning. One difference stays: Postgres also computes a stable comparison value in
   a `WHERE` to estimate how many rows match, so `a = concat('x')::int` raises there even if no row is
   read, and here only when a row is.
+- **An array is one byte string** in the bytes column: its elements packed at their own width, then what
+  finds them. For elements of variable width that is where each ends; then a null bitmap if any is null, the
+  length and lower bound of each dimension, and the element type and the number of dimensions last. The
+  elements begin at byte 0, so a loop over an `integer[]` reads them where they lie, `a[i]` is one
+  multiplication or two reads whatever `i` is (Postgres walks a `text[]` from its start), and a column of
+  arrays is built in one buffer. One type parameter stands for every element type.
+- **Operations on arrays are one executor expression** with an operation of its own (`arrays`), not entries of
+  the table: they are polymorphic, and their body is written over packed values, so that one serves every
+  element type, a row and a batch. `x = ANY (constant)` and `x <> ALL (constant)` over a column are a loop for
+  each element, or a hash table when there are many; `x IN (constants)` is folded into the same.
 - **The constants folded for one statement take at most 1 MiB together;** past it a call stays in the
   plan and runs with the query, under the query's budget. Values kept while a call's other arguments
   are computed count against that budget, and a string is counted before it is written.
@@ -2625,6 +2635,10 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
   rows (gather, append, filter, row encoding) would repeat the same code for the same bytes.
 - *Calling Postgres's C functions:* they take one row at a time through `fmgr`, allocate in memory
   contexts and raise with `longjmp`.
+- *Arrow's list layout* (offsets and a child column) for arrays: Postgres's arrays differ in dimensions and
+  lower bounds from row to row, which would need two more child columns, and every operator that moves
+  rows would have to move children too. The byte string is what the row format, the group table and the
+  wire need anyway.
 - *JIT compilation:* Postgres's own gains little on short queries `[mem]`, and a batch loop already removes
   the per-row call.
 

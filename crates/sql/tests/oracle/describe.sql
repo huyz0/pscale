@@ -7,6 +7,7 @@ create schema s2;
 create table s2.t (a int8, q text);
 create index t_b on t (b);
 create index v_a on v (a);
+create table arr (a int[], b text[], v varchar(5)[], n numeric(6,2)[], ts timestamp(3)[]);
 --# describe
 select * from t
 --# describe
@@ -809,3 +810,161 @@ select (select 1 as q) as r
 select a x, a x from t order by x
 --# describe
 select lag(a, 1, 2.5) over () from t
+--# describe
+select a, b, v, n, ts from arr
+--# describe
+select a[1], v[1], n[1], ts[1], v[1:2], n[:] from arr
+--# describe
+select a[$1], b[$2:$3] from arr
+--# describe
+select a = $1, b @> $2, a || $3 from arr
+--# describe
+select 1 from arr where 5 = any ($1)
+--# describe
+select 1 from t where a = any ($1) and b = any ($2) and e <> all ($3)
+--# describe
+select 1 from t where g = any ($1)
+--# describe
+select array[$1, 1], array[$2, $3]
+--# describe
+select $1::int[], $2::varchar(3)[], array[$3]::numeric(4,1)[]
+--# describe
+select array['ab'::varchar(3), 'c'::varchar(3)], array['ab'::varchar(3), 'c'::varchar(4)], array[1.5::numeric(4,2)]
+--# describe
+select array_append(a, $1), array_position(b, $2), array_length($3, 1) from arr
+--# describe
+select array_append($1, $2)
+--# describe
+select array_append($1, 1), array_cat(a, $2) from arr
+--# describe
+select array_to_string(a, ','), cardinality(b), string_to_array(b[1], ','), array_fill(1.5, array[2]) from arr
+--# describe
+select array_agg(a) from arr
+--# describe
+select coalesce(v, '{}'), case when true then n end, nullif(v, v) from arr
+--# describe
+select a from arr union all select '{1}'
+--# describe
+select v from arr union all select v from arr
+--# describe
+select max(v), min(n), any_value(ts) from arr
+--# describe
+select array[a, a], array[a[1]] from arr
+--# describe
+select array[1, a] from arr
+--# describe
+select array[array[1], 2]
+--# describe
+select array[] || 1
+--# describe
+select a || b from arr
+--# describe
+select a @> b from arr
+--# describe
+select a[1.5::numeric], a[1::bigint] from arr
+--# describe
+select a[b[1]] from arr
+--# describe
+select 1 = any (a[1]) from arr
+--# describe
+select 'x' = any (a) from arr
+--# describe
+select a = any (a) from arr
+--# describe
+select a < b from arr
+--# describe
+select a::text[], a::text, a::date[] from arr
+--# describe
+select n::int[], n::text[]::numeric(3)[] from arr
+--# describe
+select b::json[] from arr
+--# describe
+insert into arr (a, b, v) values ('{1}', '{a}', '{b}'), (array[1, 2], $1, $2)
+--# describe
+insert into arr (a) values (array['x'])
+--# describe
+insert into arr (a) values (array[1.5])
+--# describe
+insert into arr (b) values (array[1])
+--# describe
+insert into arr (a) values ('x'::text)
+--# describe
+update arr set a = $1, n = array[1, $2], v = b where b[1] = $3
+--# describe
+update arr set v = a
+--# describe
+select * from arr where a
+--# describe
+select x[1] from (values (array[1]), (null)) v(x)
+--# describe
+select sum(a) from arr
+--# describe
+select a::int from arr
+--# describe
+select '{}'::int[][], '{}'::int[2][3], '{}'::text array
+--# describe
+select '{}'::nope[], '{}'::int4range[]
+--# describe
+select '{}'::"int4"[], '{}'::pg_catalog.int8[], '{}'::"_int4"
+--# describe
+select '{}'::_int4[]
+--# describe
+select concat(a, 1), format('%s', a), num_nulls(a, b) from arr
+--# describe
+select row_number() over (), a[1] from arr
+--# describe
+select width_bucket(1, a), width_bucket(1.5, a) from arr
+--# describe
+select abs(a) from arr
+--# describe
+select length(b) from arr
+--# describe
+select upper(b[1]) from arr
+--# describe
+select case when d then c end, case when d then c else c end, case when d then g end from t
+--# describe
+select (a).* from arr
+--# describe
+select (a[1]).b from arr
+--# describe
+select (a)[1].b from arr
+--# describe
+select (a).b.c from arr
+--# describe
+select (a[1:2]).*, 1 from arr
+--# describe
+select array[1] = any ('{1}')
+--# describe
+select array[1] <> all (null)
+--# describe
+select array[1] = any ($1)
+--# describe
+select array[1] = any (array[array[1]])
+--# describe
+select array[1] || any ('{1}')
+--# describe
+select null::int4(3)
+--# describe
+select null::pg_catalog.int4(3)
+--# describe
+select null::int4(3)[]
+--# describe
+select null::_int4(3)
+--# describe
+select null::text(3)
+--# describe
+select null::pg_catalog.nope
+--# describe
+select null::pg_catalog.nope[]
+--# describe
+select null::nope[]
+--# describe
+select a[1] from arr group by b
+--# describe
+select a[cardinality(b):2] from arr group by a
+--# describe
+select array[b] from arr group by a
+--# describe
+select (array[1, a[1]])[2] from arr group by b
+--# describe
+select count(b), a[array_length(array[b], 1)] from arr group by a

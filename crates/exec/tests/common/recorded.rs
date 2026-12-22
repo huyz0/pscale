@@ -84,9 +84,10 @@ fn show(r: Result<Datum>, style: &Style) -> String {
     }
 }
 
-/// `e` with each literal moved to a column of three equal rows.
-fn columns(e: &Expr, cols: &mut Vec<Column>) -> Expr {
-    let mut sub = |x: &Expr| Box::new(columns(x, cols));
+/// `e` with each literal moved to a column of three equal rows; those behind
+/// the first of an operation on arrays stay if `keep`.
+fn columns(e: &Expr, keep: bool, cols: &mut Vec<Column>) -> Expr {
+    let mut sub = |x: &Expr| Box::new(columns(x, keep, cols));
     match e {
         Expr::Literal { value, ty } => {
             cols.push(
@@ -111,15 +112,27 @@ fn columns(e: &Expr, cols: &mut Vec<Column>) -> Expr {
             func: *func,
             args: args.iter().map(|a| *sub(a)).collect(),
         },
+        Expr::Array { op, args, ty } => {
+            let each = args.iter().enumerate();
+            let each = each.map(|(i, a)| match keep && i > 0 {
+                true => a.clone().fold(&[]).unwrap_or_else(|_| a.clone()),
+                false => *sub(a),
+            });
+            Expr::Array {
+                op: op.clone(),
+                args: each.collect(),
+                ty: *ty,
+            }
+        }
         other => unreachable!("no case uses {other:?}"),
     }
 }
 
 /// The value of `e` from the batch kernels: its literals are columns of a
 /// batch of three equal rows, so nothing is folded or constant.
-fn batched(e: &Expr, env: &Env<'_>) -> Result<Datum> {
+fn batched(e: &Expr, keep: bool, env: &Env<'_>) -> Result<Datum> {
     let mut cols = Vec::new();
-    let e = columns(e, &mut cols);
+    let e = columns(e, keep, &mut cols);
     let b = Batch::new(cols, 3);
     Ok(match eval(&e, &b, Sel::All(3), env)? {
         Val::Col(c) => c.datum(2),
@@ -228,7 +241,10 @@ fn compare(name: &str, sessions: &[Session], same: impl Fn(&str, &str) -> bool) 
             .get(q)
             .unwrap_or_else(|| panic!("{q} is not recorded: run with PSCALE_RECORD=1"));
         let row = show(eval_row(e, &[], &env), &s.style);
-        let batch = show(batched(e, &env), &s.style);
+        let mut batch = show(batched(e, false, &env), &s.style);
+        if matches!(e, Expr::Array { .. }) && same(&batch, theirs) {
+            batch = show(batched(e, true, &env), &s.style);
+        }
         if !same(&row, theirs) || !same(&batch, theirs) {
             diffs.push(format!(
                 "{q}\n  postgres: {theirs}\n  row:      {row}\n  batch:    {batch}"

@@ -2,6 +2,7 @@
 //! Postgres's operator and function OIDs become the executor's operators and functions, and
 //! literals become typed values. What the executor cannot express is refused with `0A000`.
 
+use pscale_exec::arrays::ArrayFunc;
 use pscale_exec::expr::{AggFunc, BinaryOp, Expr as X, Func, UnaryOp};
 use pscale_exec::types::{Datum, SqlType as XType, TypeKind};
 
@@ -17,9 +18,7 @@ pub(crate) fn ty(t: SqlType) -> SqlResult<XType> {
     } else {
         t.oid
     };
-    let kind = TypeKind::ALL
-        .into_iter()
-        .find(|k| k.oid() == oid)
+    let kind = TypeKind::of_oid(oid)
         .ok_or_else(|| SqlError::unsupported(&format!("type {}", types::type_name(oid))))?;
     Ok(XType {
         kind,
@@ -73,7 +72,8 @@ impl Lowerer<'_> {
                     _ => a.cast(ty(*t)?),
                 }
             }
-            Expr::Op { oid, args, .. } => self.op(*oid, args)?,
+            Expr::Op { oid, args, ty: t } => self.op(*oid, args, *t)?,
+            Expr::Array { form, args, ty: t } => self.array(form, args, *t)?,
             Expr::Func { oid, args, ty: t } => self.func(*oid, args, *t)?,
             Expr::And(args) => X::And(self.list(args)?),
             Expr::Or(args) => X::Or(self.list(args)?),
@@ -139,7 +139,7 @@ impl Lowerer<'_> {
                     ("<>", true) => true,
                     _ => return Err(SqlError::unsupported("this IN list in the executor")),
                 };
-                let common = common_kind(row.left, row.right)?;
+                let common = common_kind(row, arg)?;
                 let side = |e: &Expr| widen(self.expr(e)?, e.ty(), common);
                 X::InList {
                     arg: Box::new(side(arg)?),
@@ -158,7 +158,7 @@ impl Lowerer<'_> {
         })
     }
 
-    fn list(&self, args: &[Expr]) -> SqlResult<Vec<X>> {
+    pub(super) fn list(&self, args: &[Expr]) -> SqlResult<Vec<X>> {
         args.iter().map(|a| self.expr(a)).collect()
     }
 
@@ -168,7 +168,7 @@ impl Lowerer<'_> {
             return Err(SqlError::internal("NULLIF takes two operands"));
         };
         let row = op_row(op)?;
-        let common = common_kind(row.left, row.right)?;
+        let common = common_kind(row, l)?;
         let (own, right) = (ty(l.ty())?, widen(self.expr(r)?, r.ty(), common)?);
         // A number returns from the wider type unchanged; a date may be past the times it is
         // compared with, and the executor converts it only to compare.
@@ -187,7 +187,7 @@ impl Lowerer<'_> {
     /// `e` as the kind that `op` compares in.
     fn side(&self, e: &Expr, op: Oid) -> SqlResult<X> {
         let row = op_row(op)?;
-        widen(self.expr(e)?, e.ty(), common_kind(row.left, row.right)?)
+        widen(self.expr(e)?, e.ty(), common_kind(row, e)?)
     }
 
     /// The two operands of a comparison, cast to one kind as the operator compares them.
@@ -196,14 +196,14 @@ impl Lowerer<'_> {
             return Err(SqlError::internal("a comparison takes two operands"));
         };
         let row = op_row(op)?;
-        let common = common_kind(row.left, row.right)?;
+        let common = common_kind(row, l)?;
         Ok((
             widen(self.expr(l)?, l.ty(), common)?,
             widen(self.expr(r)?, r.ty(), common)?,
         ))
     }
 
-    fn op(&self, oid: Oid, args: &[Expr]) -> SqlResult<X> {
+    fn op(&self, oid: Oid, args: &[Expr], result: SqlType) -> SqlResult<X> {
         let row = op_row(oid)?;
         if row.kind == b'l' {
             let [a] = args else {
@@ -215,24 +215,11 @@ impl Lowerer<'_> {
                 _ => self.operator_function(row, args),
             };
         }
-        let op = match row.name {
-            "=" => BinaryOp::Eq,
-            "<>" => BinaryOp::Ne,
-            "<" => BinaryOp::Lt,
-            "<=" => BinaryOp::Le,
-            ">" => BinaryOp::Gt,
-            ">=" => BinaryOp::Ge,
-            "+" => BinaryOp::Add,
-            "-" => BinaryOp::Sub,
-            "*" => BinaryOp::Mul,
-            "/" => BinaryOp::Div,
-            "%" => BinaryOp::Mod,
-            "||" => BinaryOp::Concat,
-            "~~" => BinaryOp::Like,
-            "!~~" => BinaryOp::NotLike,
-            "~~*" => BinaryOp::ILike,
-            "!~~*" => BinaryOp::NotILike,
-            _ => return self.operator_function(row, args),
+        if let Some(f) = ArrayFunc::by_oid(row.proc) {
+            return self.array_call(f, args, result);
+        }
+        let Some(op) = binary_op(row.name) else {
+            return self.operator_function(row, args);
         };
         if op.is_pattern() || op == BinaryOp::Concat {
             return self.string_op(op, row, args);
@@ -249,20 +236,7 @@ impl Lowerer<'_> {
     /// An operator that is only a name for a function of the executor's table.
     fn operator_function(&self, row: &OpRow, args: &[Expr]) -> SqlResult<X> {
         let operands: Vec<Oid> = args.iter().map(|a| a.ty().oid).collect();
-        // `pg_proc` names some functions twice: for the operator and for calls.
-        let oid = match row.proc {
-            207 => 1394,
-            221 => 1395,
-            1230 => 1396,
-            1251 => 1397,
-            1253 => 1398,
-            1704 => 1705,
-            230 => 1344,
-            231 => 1345,
-            232 => 1368,
-            oid => oid,
-        };
-        let func = Func::by_oid(oid).ok_or_else(|| unsupported_op(row.name, &operands))?;
+        let func = function_of(row).ok_or_else(|| unsupported_op(row.name, &operands))?;
         let args = self.list(args)?;
         Ok(X::Func { func, args })
     }
@@ -289,7 +263,10 @@ impl Lowerer<'_> {
         Ok(side(l)?.binary(op, side(r)?))
     }
 
-    fn func(&self, oid: Oid, args: &[Expr], _result: SqlType) -> SqlResult<X> {
+    fn func(&self, oid: Oid, args: &[Expr], result: SqlType) -> SqlResult<X> {
+        if let Some(f) = ArrayFunc::by_oid(oid) {
+            return self.array_call(f, args, result);
+        }
         let mut lowered = self.list(args)?;
         // `quote_literal(anyelement)` and `quote_nullable(anyelement)` are SQL functions of the
         // argument's text.
@@ -360,7 +337,47 @@ pub(crate) fn read_interval(text: X, t: SqlType) -> SqlResult<X> {
     Ok(read.cast(ty(t)?))
 }
 
-fn op_row(oid: Oid) -> SqlResult<&'static OpRow> {
+/// The executor's operator of this name between two operands.
+pub(super) fn binary_op(name: &str) -> Option<BinaryOp> {
+    Some(match name {
+        "=" => BinaryOp::Eq,
+        "<>" => BinaryOp::Ne,
+        "<" => BinaryOp::Lt,
+        "<=" => BinaryOp::Le,
+        ">" => BinaryOp::Gt,
+        ">=" => BinaryOp::Ge,
+        "+" => BinaryOp::Add,
+        "-" => BinaryOp::Sub,
+        "*" => BinaryOp::Mul,
+        "/" => BinaryOp::Div,
+        "%" => BinaryOp::Mod,
+        "||" => BinaryOp::Concat,
+        "~~" => BinaryOp::Like,
+        "!~~" => BinaryOp::NotLike,
+        "~~*" => BinaryOp::ILike,
+        "!~~*" => BinaryOp::NotILike,
+        _ => return None,
+    })
+}
+
+/// The function of the executor's table that an operator is.
+pub(super) fn function_of(row: &OpRow) -> Option<Func> {
+    // `pg_proc` names some functions twice: for the operator and for calls.
+    Func::by_oid(match row.proc {
+        207 => 1394,
+        221 => 1395,
+        1230 => 1396,
+        1251 => 1397,
+        1253 => 1398,
+        1704 => 1705,
+        230 => 1344,
+        231 => 1345,
+        232 => 1368,
+        oid => oid,
+    })
+}
+
+pub(super) fn op_row(oid: Oid) -> SqlResult<&'static OpRow> {
     let pg = pg();
     pg.op_by_oid
         .get(&oid)
@@ -368,7 +385,7 @@ fn op_row(oid: Oid) -> SqlResult<&'static OpRow> {
         .ok_or_else(|| SqlError::internal(&format!("operator {oid} is not in the catalog")))
 }
 
-fn unsupported_op(name: &str, args: &[Oid]) -> SqlError {
+pub(super) fn unsupported_op(name: &str, args: &[Oid]) -> SqlError {
     let a: Vec<&str> = args.iter().map(|&t| types::type_name(t)).collect();
     SqlError::unsupported(&format!(
         "operator {name}({}) in the executor",
@@ -383,9 +400,14 @@ fn unsupported_func(name: &str, args: &[Oid]) -> SqlError {
     ))
 }
 
-/// The kind both operands of an operator declared over `l` and `r` are compared in: the
+/// The kind both operands of an operator are compared in, `left` being the first: the
 /// wider of a cross-type integer or float pair, a date widened to the timestamp it meets.
-fn common_kind(l: Oid, r: Oid) -> SqlResult<TypeKind> {
+pub(super) fn common_kind(row: &OpRow, left: &Expr) -> SqlResult<TypeKind> {
+    let (l, r) = (row.left, row.right);
+    // Two arrays of one type.
+    if types::is_polymorphic(l) {
+        return Ok(ty(left.ty())?.kind);
+    }
     let (a, b) = (ty(SqlType::new(l))?.kind, ty(SqlType::new(r))?.kind);
     if a == b {
         return Ok(a);
@@ -408,7 +430,7 @@ fn common_kind(l: Oid, r: Oid) -> SqlResult<TypeKind> {
 }
 
 /// `e`, of type `from`, cast to `kind` when it is another kind.
-fn widen(e: X, from: SqlType, kind: TypeKind) -> SqlResult<X> {
+pub(super) fn widen(e: X, from: SqlType, kind: TypeKind) -> SqlResult<X> {
     let from = ty(from)?.kind;
     if from == kind {
         return Ok(e);

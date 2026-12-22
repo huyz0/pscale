@@ -11,7 +11,7 @@ use crate::catalog::ColumnDef;
 use crate::error::{SqlError, SqlResult};
 use crate::ir::Value;
 use crate::plan::literals;
-use crate::types::{DATE, INTERVAL, TIME, TIMESTAMP, TIMESTAMPTZ, TIMETZ};
+use crate::types::{BOOL, DATE, INTERVAL, TIME, TIMESTAMP, TIMESTAMPTZ, TIMETZ, element_type};
 
 /// `PG_VERSION_NUM` of the vendored grammar, which its printer checks.
 const PG_VERSION: i32 = 170_007;
@@ -29,12 +29,22 @@ pub(super) fn default_text(
     let mut fixed = None;
     let slots = literals(&mut bound);
     for slot in &slots {
-        if !matches!(slot.value, Value::Str(_)) {
+        let Value::Str(written) = &slot.value else {
             continue;
+        };
+        // The printer writes a boolean's `'t'` as `true`, which is no longer the same tree.
+        let whole = match &**written {
+            "t" => "true",
+            "f" => "false",
+            _ => "",
+        };
+        if slot.ty.oid == BOOL && !whole.is_empty() {
+            let tree = fixed.get_or_insert_with(|| default.clone());
+            replace(tree, i32::try_from(slot.loc).unwrap_or(-1), whole);
         }
         let value = slot.read(&slot.value, env, sql, slot.loc)?;
         if matches!(
-            slot.ty.oid,
+            element_type(slot.ty.oid).unwrap_or(slot.ty.oid),
             DATE | TIME | TIMETZ | TIMESTAMP | TIMESTAMPTZ | INTERVAL
         ) {
             // Read as two types, as BETWEEN and IN may, one text cannot stand for both values.
@@ -72,6 +82,9 @@ fn replace(e: &mut Node, loc: i32, text: &str) -> bool {
         Some(N::BoolExpr(x)) => all(&mut x.args),
         Some(N::FuncCall(x)) => all(&mut x.args),
         Some(N::CoalesceExpr(x)) => all(&mut x.args),
+        Some(N::AArrayExpr(x)) => all(&mut x.elements),
+        Some(N::AIndirection(x)) => one(&mut x.arg) || all(&mut x.indirection),
+        Some(N::AIndices(x)) => one(&mut x.lidx) || one(&mut x.uidx),
         Some(N::CaseExpr(x)) => one(&mut x.arg) || all(&mut x.args) || one(&mut x.defresult),
         Some(N::CaseWhen(x)) => one(&mut x.expr) || one(&mut x.result),
         _ => false,
@@ -100,10 +113,25 @@ fn expr_text(e: Node) -> SqlResult<String> {
     };
     let text = pg_query::deparse(&tree)
         .map_err(|e| SqlError::internal(&format!("a default that does not print: {e}")))?;
+    // The printer leaves out parentheses that some expressions need, as around a CASE that is
+    // subscripted or an AND that is tested for null.
+    let same = |read: pg_query::ParseResult| shape(&read.protobuf) == shape(&tree);
     match text.strip_prefix(SELECT) {
-        Some(t) => Ok(t.to_string()),
-        None => Err(SqlError::internal("a default that does not print")),
+        Some(t) if pg_query::parse(&text).is_ok_and(same) => Ok(t.to_string()),
+        _ => Err(SqlError::unsupported("this DEFAULT expression")),
     }
+}
+
+/// The statements of `tree` with no trace of where in a text they are.
+fn shape(tree: &ParseResult) -> String {
+    let select = tree.stmts.first().and_then(|s| s.stmt.as_ref());
+    let all = format!("{select:?}");
+    let mut parts = all.split("location: ");
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for p in parts {
+        out.push_str(p.trim_start_matches(|c: char| c == '-' || c.is_ascii_digit()));
+    }
+    out
 }
 
 fn node(n: N) -> Node {

@@ -4,6 +4,7 @@
 //! expressions are [`expr::Expr`] and its types [`types::SqlType`], each
 //! with Postgres 17's OID and typmod.
 
+pub mod arrays;
 pub mod batch;
 mod bitmap;
 pub mod error;

@@ -57,6 +57,13 @@ impl Expr {
                     .collect::<Result<Vec<_>>>()?;
                 func_type(*func, &tys)
             }
+            Expr::Array { op, args, ty } => {
+                let tys = args.iter().map(|a| a.ty(input));
+                match op.takes(&tys.collect::<Result<Vec<_>>>()?, *ty) {
+                    true => Ok(*ty),
+                    false => Err(mismatch(format!("{op:?} does not give {ty} on these"))),
+                }
+            }
             Expr::Case {
                 operand,
                 whens,
@@ -74,8 +81,10 @@ impl Expr {
                     }
                     unify(&mut result, then, input)?;
                 }
-                if let Some(e) = otherwise {
-                    unify(&mut result, e, input)?;
+                match otherwise {
+                    Some(e) => unify(&mut result, e, input)?,
+                    // The null in its place has no modifier.
+                    None => result.iter_mut().for_each(|ty| ty.typmod = -1),
                 }
                 result.ok_or_else(|| mismatch("CASE has no WHEN".to_string()))
             }
@@ -120,6 +129,10 @@ impl Expr {
             },
             Expr::Func { func, args } => {
                 func.may_be_null() || args.iter().any(|a| a.nullable(input))
+            }
+            Expr::Array { op, args, .. } => {
+                let null = || args.iter().any(|a| a.nullable(input));
+                op.may_be_null() || (op.is_strict() && null())
             }
             Expr::And(args) | Expr::Or(args) => args.iter().any(|a| a.nullable(input)),
             Expr::Cast { arg, .. } | Expr::AssignCast { arg, .. } => arg.nullable(input),
@@ -203,7 +216,7 @@ fn comparable(a: TypeKind, b: TypeKind) -> bool {
     a == b || (a.is_string() && b.is_string())
 }
 
-fn binary_type(op: BinaryOp, l: SqlType, r: SqlType) -> Result<SqlType> {
+pub(crate) fn binary_type(op: BinaryOp, l: SqlType, r: SqlType) -> Result<SqlType> {
     if op.is_comparison() {
         return if comparable(l.kind, r.kind) {
             Ok(SqlType::BOOL)
@@ -266,6 +279,9 @@ pub fn can_cast(from: TypeKind, to: TypeKind) -> bool {
     use TypeKind::{Bool, Float4, Float8, Int2, Int4, Int8, Numeric, Oid};
     if from == to || (from.is_string() && to.is_string()) {
         return true;
+    }
+    if let (Some(a), Some(b)) = (from.element(), to.element()) {
+        return can_cast(a, b);
     }
     let num = |k: TypeKind| matches!(k, Int2 | Int4 | Int8 | Float4 | Float8 | Numeric);
     match (from, to) {

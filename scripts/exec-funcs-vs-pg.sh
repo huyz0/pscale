@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Times the functions of crates/exec/benches/funcs.rs, times.rs, draws.rs and formats.rs on
+# Times the functions of crates/exec/benches/funcs.rs, times.rs, draws.rs, formats.rs and arrays.rs on
 # Postgres 17 and on pscale-exec, per call: Postgres over a million rows, less the same scan without the call. The numbers are
 # provisional on a shared machine; run it with nothing else running.
 #   PSCALE_PG17=<conninfo> scripts/exec-funcs-vs-pg.sh
@@ -68,7 +68,27 @@ char_time|to_char(z, '\''YYYY-MM-DD HH24:MI:SS'\'')|z
 char_words|to_char(z, '\''FMDay, DD Mon YYYY'\'')|z
 to_number|to_number(nt, '\''99G999D99'\'')|nt
 to_date|to_date(zt, '\''YYYY-MM-DD'\'')|zt
-to_timestamp|to_timestamp(zt, '\''YYYY-MM-DD HH24:MI:SS'\'')|zt'
+to_timestamp|to_timestamp(zt, '\''YYYY-MM-DD HH24:MI:SS'\'')|zt
+any_3|i = any('\''{0,3,6}'\'')|i
+any_100|i = any('\''{'$(seq -s, 0 3 297)'}'\'')|i
+any_10000|i = any('\''{'$(seq -s, 0 3 29997)'}'\'')|i
+any_names|w = any('\''{'$(seq -s, -f 'name_%g' 0 31 589)'}'\'')|w
+any_column|5 = any(ia)|ia
+subscript|ia[2]|ia
+subscript_text|ta[3]|ta
+slice|ia[2:3]|ia
+build|array[i, i]|i
+array_length|array_length(ia, 1)|ia
+append|array_append(ia, i)|ia
+array_cat|array_cat(ia, ia)|ia
+contains|ia @> '\''{5,7}'\''|ia
+array_position|array_position(ia, 5)|ia
+array_remove|array_remove(ia, 5)|ia
+to_string|array_to_string(ia, '\'','\'')|ia
+string_to|string_to_array(iat, '\'','\'')|iat
+array_out|ia::text|ia
+array_in|iat::int4[]|iat
+array_eq|ia = ia|ia'
 
 {
   echo "set timezone = 'America/New_York';
@@ -77,11 +97,13 @@ to_timestamp|to_timestamp(zt, '\''YYYY-MM-DD HH24:MI:SS'\'')|zt'
     format('Row %s of the TABLE, %s', i * 7919 % 100003, i % 97) as t,
     format('Row %s of the TABLE, %s', i * 7919 % 100003, i % 97)::bytea as b, format('name_%s', i * 7919 % 100003) as w,
     s, s at time zone 'UTC' as z, v,
-    to_char((i * 7919 % 100003) / 100.0, 'FM99,999.00') as nt, to_char(s at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS') as zt, (s at time zone 'UTC')::text as st, v::text as vt
+    to_char((i * 7919 % 100003) / 100.0, 'FM99,999.00') as nt, to_char(s at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS') as zt, (s at time zone 'UTC')::text as st, v::text as vt,
+    ia, ia::text as iat, array[format('name_%s', n), 'x', format('name_%s', n)] as ta
     from generate_series(0, $((rows - 1))::int8) i,
     lateral (select i * 7919 % 100003 as n) n,
     lateral (select timestamp '2000-01-01' + n * 7654.321987 * interval '1 second' as s,
-      make_interval(months => (n % 30)::int, days => (n % 40)::int, secs => n * 1.234567) as v) x;
+      make_interval(months => (n % 30)::int, days => (n % 40)::int, secs => n * 1.234567) as v) x,
+    lateral (select array[n, n % 7, n % 1000, 5]::int4[] as ia) y;
   analyze fb; set jit = off; set max_parallel_workers_per_gather = 0;"
   while IFS='|' read -r name call column; do
     for e in "$column" "$call"; do
@@ -92,7 +114,7 @@ to_timestamp|to_timestamp(zt, '\''YYYY-MM-DD HH24:MI:SS'\'')|zt'
 } >"$tmp/pg.sql"
 psql -X -q -A -t "$PSCALE_PG17" -f "$tmp/pg.sql" >"$tmp/pg.txt"
 cargo bench -q -p pscale-exec --bench funcs --bench times --bench draws \
-  --bench formats -- --warm-up-time 0.3 --measurement-time 0.7 \
+  --bench formats --bench arrays -- --warm-up-time 0.3 --measurement-time 0.7 \
   --sample-size 20 --output-format bencher >"$tmp/ours.txt"
 
 python3 - "$tmp" "$rows" <<'P'

@@ -7,10 +7,12 @@ use crate::batch::{Column, Sel, Values};
 use crate::bitmap::Bitmap;
 use crate::error::Result;
 use crate::eval::Val;
-use crate::eval::text::push_int;
+use crate::scalar::array::Printer;
 use crate::scalar::bytes::ByteaOutput;
 use crate::scalar::eval::Env;
+use crate::scalar::text::push_int;
 use crate::scalar::{Style, ops};
+use crate::types::array::ArrayRef;
 use crate::types::{Datum, SqlType, TypeKind};
 
 /// One argument of a function that takes any type; its strings are
@@ -80,6 +82,11 @@ impl Out<'_> {
             Cell::Text(s) | Cell::Bpchar(s) => return f(self, s),
             Cell::Other(d) => d,
         };
+        if let Datum::Array(b) = d {
+            let (mut text, mut printer) = (String::new(), Printer::new(self.room.budget()));
+            printer.print(&ArrayRef::of(b), style, &mut text)?;
+            return f(self, text.as_bytes());
+        }
         // Only a `bytea` prints as something long; it is there twice, for as
         // long as this takes.
         let each = match style.bytea {
@@ -138,7 +145,7 @@ pub(super) fn any_batch(
         nulls.iter().for_each(|&i| v.set(i, false));
         v
     });
-    Ok(out.column(TypeKind::Text, offsets, validity))
+    Ok(out.column(SqlType::TEXT, offsets, validity))
 }
 
 /// How many of the arguments are null, or are not.

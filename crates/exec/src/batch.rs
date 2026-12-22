@@ -10,7 +10,9 @@ use std::sync::Arc;
 
 use crate::error::{ExecError, Result, SqlState};
 use crate::memory::Reservation;
-use crate::types::{Datum, Interval, Numeric, SqlType, TimeTz, TypeKind, bpchar_trim};
+use crate::types::{Datum, Interval, Numeric, SqlType, TypeKind};
+
+mod value;
 
 pub use crate::bitmap::Bitmap;
 pub use crate::rows::{Batch, Sel};
@@ -63,13 +65,13 @@ pub enum Values {
     /// `double precision`.
     F64(Vec<f64>),
     /// `uuid`, its bytes as a big-endian number, which orders as they do;
-    /// `timetz` as [`TimeTz::key`].
+    /// `timetz` as [`TimeTz::key`](crate::types::TimeTz::key).
     U128(Vec<u128>),
     /// `interval`.
     Interval(Vec<Interval>),
     /// `numeric`.
     Numeric(Vec<Numeric>),
-    /// Strings and `bytea`: `len + 1` offsets into `data`.
+    /// Strings, `bytea` and arrays: `len + 1` offsets into `data`.
     Bytes {
         /// Start of row `i` is `offsets[i]`, end `offsets[i + 1]`.
         offsets: Vec<u32>,
@@ -99,7 +101,8 @@ impl Values {
             | TypeKind::Varchar
             | TypeKind::Void
             | TypeKind::Bpchar
-            | TypeKind::Bytea => {
+            | TypeKind::Bytea
+            | TypeKind::Array(_) => {
                 let mut offsets = Vec::with_capacity(cap + 1);
                 offsets.push(0);
                 Values::Bytes {
@@ -201,49 +204,6 @@ impl Column {
         self.validity.as_ref().is_none_or(|v| v.get(i))
     }
 
-    /// Row `i` of a byte column as comparisons, hashes and sorts see it:
-    /// a `char(n)` without its trailing blanks.
-    #[inline]
-    pub fn key_bytes(&self, i: usize) -> &[u8] {
-        let b = self.values.bytes(i);
-        if self.ty.kind == TypeKind::Bpchar {
-            bpchar_trim(b)
-        } else {
-            b
-        }
-    }
-
-    /// Row `i` as a value.
-    pub fn datum(&self, i: usize) -> Datum {
-        if !self.is_valid(i) {
-            return Datum::Null;
-        }
-        match (&self.values, self.ty.kind) {
-            (Values::Bool(v), _) => Datum::Bool(v[i] != 0),
-            (Values::I16(v), _) => Datum::Int2(v[i]),
-            (Values::I32(v), TypeKind::Date) => Datum::Date(v[i]),
-            (Values::I32(v), _) => Datum::Int4(v[i]),
-            (Values::I64(v), TypeKind::Timestamp) => Datum::Timestamp(v[i]),
-            (Values::I64(v), TypeKind::TimestampTz) => Datum::TimestampTz(v[i]),
-            (Values::I64(v), TypeKind::Time) => Datum::Time(v[i]),
-            (Values::I64(v), TypeKind::Oid) => Datum::Oid(v[i] as u32),
-            (Values::I64(v), _) => Datum::Int8(v[i]),
-            (Values::F32(v), _) => Datum::Float4(v[i]),
-            (Values::F64(v), _) => Datum::Float8(v[i]),
-            (Values::Numeric(v), _) => Datum::Numeric(v[i]),
-            (Values::Interval(v), _) => Datum::Interval(v[i]),
-            (Values::U128(v), TypeKind::TimeTz) => Datum::TimeTz(TimeTz::from_key(v[i])),
-            (Values::U128(v), _) => Datum::Uuid(v[i].to_be_bytes()),
-            (Values::Bytes { .. }, TypeKind::Bytea) => Datum::Bytea(self.values.bytes(i).into()),
-            (Values::Bytes { .. }, TypeKind::Bpchar) => {
-                Datum::Bpchar(String::from_utf8_lossy(self.values.bytes(i)).into())
-            }
-            (Values::Bytes { .. }, _) => {
-                Datum::Text(String::from_utf8_lossy(self.values.bytes(i)).into())
-            }
-        }
-    }
-
     /// Appends a value, which must fit the column's type.
     pub fn push(&mut self, d: &Datum) -> Result<()> {
         let n = self.len();
@@ -267,7 +227,7 @@ impl Column {
                 data.extend_from_slice(s.as_bytes());
                 offsets.push(offset(data.len())?);
             }
-            (Values::Bytes { offsets, data }, Datum::Bytea(b)) => {
+            (Values::Bytes { offsets, data }, Datum::Bytea(b) | Datum::Array(b)) => {
                 data.extend_from_slice(b);
                 offsets.push(offset(data.len())?);
             }

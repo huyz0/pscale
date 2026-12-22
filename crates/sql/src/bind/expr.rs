@@ -135,7 +135,8 @@ impl Binder<'_> {
             }
             // CURRENT_DATE, CURRENT_TIMESTAMP, CURRENT_USER and the like.
             N::SqlvalueFunction(f) => self.value_function(f),
-            N::AArrayExpr(_) | N::AIndirection(_) => Err(SqlError::unsupported("arrays")),
+            N::AArrayExpr(a) => self.array_expr(a, None),
+            N::AIndirection(a) => self.indirection(a),
             N::RowExpr(_) => Err(SqlError::unsupported("row constructors")),
             N::CollateClause(c) => {
                 let arg = self.expr(c.arg.as_deref().unwrap_or(&Node::default()))?;
@@ -325,7 +326,13 @@ impl Binder<'_> {
         let empty = Node::default();
         let arg_node = t.arg.as_deref().unwrap_or(&empty);
         let target = self.type_name(t.type_name.as_ref())?;
-        let e = self.expr(arg_node)?;
+        // transformTypeCast: the type of an `ARRAY[..]` is also that of its elements.
+        let e = match inner(arg_node) {
+            Some(N::AArrayExpr(a)) if types::element_type(target.oid).is_some() => {
+                self.array_expr(a, Some(target))?
+            }
+            _ => self.expr(arg_node)?,
+        };
         let source = e.ty();
         let loc = if t.location >= 0 {
             t.location
@@ -353,9 +360,6 @@ impl Binder<'_> {
         let Some(t) = t else {
             return Err(SqlError::new(SqlState::SYNTAX_ERROR, "missing type name"));
         };
-        if !t.array_bounds.is_empty() {
-            return Err(SqlError::unsupported("arrays"));
-        }
         if t.pct_type || t.setof {
             return Err(SqlError::unsupported("%TYPE and SETOF"));
         }
@@ -383,7 +387,8 @@ impl Binder<'_> {
         {
             self.known_schema(s, t.location)?;
         }
-        types::resolve_type_name(qualifier(&t.names), name, &mods, false).map_err(|mut e| {
+        let named = types::resolve_type_name(qualifier(&t.names), name, &mods, false);
+        types::bounded(named, !t.array_bounds.is_empty()).map_err(|mut e| {
             if e.position.is_none() {
                 e.position = crate::error::char_position(self.sql, t.location);
             }

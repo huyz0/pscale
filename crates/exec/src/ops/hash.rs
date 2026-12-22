@@ -6,7 +6,8 @@
 
 use crate::batch::{Column, Values};
 use crate::scalar::numeric;
-use crate::types::Numeric;
+use crate::types::array::ArrayRef;
+use crate::types::{Numeric, TypeKind, bpchar_trim, packed};
 
 const K: u64 = 0x9E37_79B9_7F4A_7C15;
 /// What a null key mixes in.
@@ -52,6 +53,26 @@ fn num(n: Numeric) -> u64 {
     mix(mix(m as u64, (m >> 64) as u64), u64::from(n.scale))
 }
 
+/// An array's hash: of its bytes, where they are equal if it is.
+fn array(b: &[u8]) -> u64 {
+    let a = ArrayRef::of(b);
+    let each = |f: fn(&[u8]) -> u64| {
+        let items = (0..a.len()).map(|i| a.item(i).map_or(NULL, f));
+        items.fold(a.len() as u64, mix)
+    };
+    match a.element() {
+        TypeKind::Float4 => each(|b| float(f32::from_le_bytes(packed::le(b)).into())),
+        TypeKind::Float8 => each(|b| float(f64::from_le_bytes(packed::le(b)))),
+        TypeKind::Numeric => each(|b| num(packed::numeric(b))),
+        TypeKind::Interval => each(|b| {
+            let span = packed::interval(b).span();
+            mix(span as u64, (span >> 64) as u64)
+        }),
+        TypeKind::Bpchar => each(|b| bytes(bpchar_trim(b))),
+        _ => bytes(b),
+    }
+}
+
 /// Spreads every input bit over the low bits the table indexes by
 /// (`mix` multiplies, so a difference in a high byte never reaches the low
 /// bits without this): the `murmur3` finalizer.
@@ -86,6 +107,7 @@ pub(super) fn hash_column(c: &Column, rows: &[u32], hashes: &mut [u64]) {
         }),
         Values::F64(v) => each!(|r: usize| float(v[r])),
         Values::Numeric(v) => each!(|r: usize| num(v[r])),
+        Values::Bytes { .. } if c.ty.kind.is_array() => each!(|r: usize| array(c.values.bytes(r))),
         Values::Bytes { .. } => each!(|r: usize| bytes(c.key_bytes(r))),
     }
 }
@@ -115,7 +137,7 @@ pub(super) fn eq_at(a: &Column, i: usize, b: &Column, j: usize) -> bool {
         (Values::Numeric(x), Values::Numeric(y)) => {
             numeric::cmp(x[i], y[j]) == std::cmp::Ordering::Equal
         }
-        (Values::Bytes { .. }, Values::Bytes { .. }) => a.key_bytes(i) == b.key_bytes(j),
+        (Values::Bytes { .. }, Values::Bytes { .. }) => a.bytes_equal(i, b, j),
         _ => false,
     }
 }
