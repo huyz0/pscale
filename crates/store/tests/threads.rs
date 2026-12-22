@@ -6,12 +6,14 @@ mod cell;
 mod common;
 
 use std::ops::Bound::{Excluded, Included};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::Duration;
 
 use cell::{Cell, small};
-use common::{Disk, begin, begin_with, key, open};
+use common::{Disk, Steps, begin, begin_with, key, open, open_at};
 use pscale_sim::Entropy;
-use pscale_store::{Chunk, Ended, Limits, blocking};
+use pscale_store::{Chunk, Ended, Limits, Settings, Store, blocking};
 use pscale_txn::Isolation::{ReadCommitted, RepeatableRead};
 use pscale_txn::LockMode::Update;
 
@@ -124,6 +126,7 @@ fn a_read_beside_a_flush_has_no_lock_timeout() {
         let limits = Limits {
             deadlock: Duration::from_millis(1),
             lock: Some(Duration::from_millis(1)),
+            session: None,
         };
         let writer = begin(&s, ReadCommitted);
         writer.write(&key("a"), Some(b"1")).unwrap();
@@ -135,6 +138,126 @@ fn a_read_beside_a_flush_has_no_lock_timeout() {
         let seen = r.read(r.view().unwrap(), &key("a"), |v| v.is_some()).await;
         assert_eq!(seen, Ok(true), "it waited for the commit below its view");
         writer.await.unwrap().unwrap();
+    });
+}
+
+/// On one worker thread, whether another task runs while a commit of session `who` syncs.
+fn others_run_beside(s: &Store, disk: &Disk, who: Option<u64>) -> bool {
+    others_run_beside_a_commit_of(s, disk, who, 1)
+}
+
+fn others_run_beside_a_commit_of(s: &Store, disk: &Disk, who: Option<u64>, bytes: usize) -> bool {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .build()
+        .unwrap();
+    let ran = Arc::<AtomicBool>::default();
+    let (seen, flag) = (Arc::<AtomicBool>::default(), Arc::clone(&ran));
+    let answer = Arc::clone(&seen);
+    disk.0.lock().unwrap().during_sync = Some(Box::new(move || {
+        for _ in 0..200 {
+            if flag.load(SeqCst) {
+                answer.store(true, SeqCst);
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }));
+    let limits = Limits {
+        session: who,
+        ..Limits::default()
+    };
+    let t = begin_with(s, ReadCommitted, limits).unwrap();
+    let value = vec![1; bytes];
+    let commit = rt.spawn(async move {
+        tokio::spawn(async move { ran.store(true, SeqCst) });
+        t.write(&key("a"), Some(&value)).unwrap();
+        t.commit().await
+    });
+    assert_eq!(rt.block_on(commit).unwrap(), Ok(Ended::Committed));
+    disk.0.lock().unwrap().during_sync = None;
+    seen.load(SeqCst)
+}
+
+/// The only session at work syncs where it is; one of several hands the others' tasks over first.
+#[test]
+fn only_a_lone_session_keeps_its_thread_while_it_syncs() {
+    let (disk, clock) = (Disk::default(), Steps::default());
+    let s = open_at(&disk, Default::default(), clock.clone());
+    assert!(others_run_beside(&s, &disk, Some(1)), "it only just came");
+    clock.jump(Duration::from_secs(2));
+    assert!(!others_run_beside(&s, &disk, Some(1)));
+    let large = others_run_beside_a_commit_of(&s, &disk, Some(1), 100 << 10);
+    assert!(large, "a long write");
+    assert!(others_run_beside(&s, &disk, Some(2)), "another came");
+    assert!(others_run_beside(&s, &disk, Some(1)), "and it is back");
+    clock.jump(Duration::from_secs(2));
+    assert!(!others_run_beside(&s, &disk, Some(1)));
+    assert!(others_run_beside(&s, &disk, None), "nobody knows who");
+    clock.jump(Duration::from_secs(2));
+    assert!(others_run_beside(&s, &disk, None));
+}
+
+/// Whether `scan` ends while another session is in the middle of a read of its own.
+async fn scans_beside_a_read(s: &Store, rows: usize) {
+    let (inside, entered) = tokio::sync::oneshot::channel();
+    let (done, wait) = std::sync::mpsc::channel();
+    // To begin and to take a view needs the store alone, so it is done before.
+    let (t, r) = (begin(s, ReadCommitted), begin(s, ReadCommitted));
+    let view = t.view().unwrap();
+    let reader = tokio::spawn(async move {
+        let mut inside = Some(inside);
+        let read = move |_: Option<&[u8]>| {
+            if let Some(inside) = inside.take() {
+                inside.send(()).unwrap();
+            }
+            wait.recv_timeout(Duration::from_secs(20)).is_ok()
+        };
+        r.read(r.view().unwrap(), &key("own"), read).await.unwrap()
+    });
+    entered.await.unwrap();
+    let mut chunk = Chunk::new();
+    let (from, to) = (key(""), key("~"));
+    t.scan(view, Included(&from), Excluded(&to), &mut chunk)
+        .await
+        .unwrap();
+    assert_eq!((chunk.len(), chunk.more()), (rows, false));
+    let one = t.read(view, &key("a"), |v| v.map(<[u8]>::to_vec)).await;
+    assert_eq!(one.unwrap().as_deref(), Some(&b"1"[..]));
+    done.send(()).unwrap();
+    assert!(reader.await.unwrap(), "the scan waited for the read");
+}
+
+#[test]
+fn reads_and_scans_go_side_by_side() {
+    let fill = async |s: &Store| {
+        let t = begin(s, ReadCommitted);
+        for (k, v) in [("a", b"1"), ("b", b"2"), ("own", b"3")] {
+            t.write(&key(k), Some(v)).unwrap();
+        }
+        t.commit().await.unwrap();
+    };
+    threads(async {
+        let s = open(&Disk::default());
+        fill(&s).await;
+        scans_beside_a_read(&s, 3).await;
+        // The same with rows in files, once what is there is known.
+        let mut cell = Cell::default();
+        let s = cell.open(Settings {
+            txn: pscale_txn::Settings {
+                fold_bytes: 1,
+                ..pscale_txn::Settings::default()
+            },
+            ..Settings::default()
+        });
+        fill(&s).await;
+        while cell.served()[1] == 0 {
+            s.maintain().await.unwrap();
+        }
+        let t = begin(&s, ReadCommitted);
+        t.write(&key("own"), Some(b"4")).unwrap();
+        t.commit().await.unwrap();
+        scans_beside_a_read(&s, 3).await;
     });
 }
 

@@ -1,6 +1,6 @@
 //! One session's open transaction.
 
-use std::ops::{Bound, ControlFlow};
+use std::ops::Bound;
 use std::pin::pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -14,7 +14,10 @@ use tokio::runtime::{Handle, RuntimeFlavor};
 use tokio::sync::Notify;
 use tokio::time::sleep;
 
+use crate::chunk::fill;
 use crate::group::{Committing, Store};
+use crate::merge::is_known;
+use crate::pin::Pin;
 use crate::{Chunk, StoreError};
 
 /// How long a transaction waits for a lock. They stand in for
@@ -27,6 +30,10 @@ pub struct Limits {
     pub deadlock: Duration,
     /// `lock_timeout`: a wait this long fails; `None` waits for ever.
     pub lock: Option<Duration>,
+    /// Who begins it, for a caller that numbers its sessions: a commit of the only session at
+    /// work syncs the log on its own thread, where one of several first hands the runtime's
+    /// other tasks to another thread, which costs more than the sync itself.
+    pub session: Option<u64>,
 }
 
 impl Default for Limits {
@@ -35,6 +42,7 @@ impl Default for Limits {
         Self {
             deadlock: Duration::from_secs(1),
             lock: None,
+            session: None,
         }
     }
 }
@@ -59,6 +67,8 @@ pub struct Txn {
     id: TxnId,
     notify: Arc<Notify>,
     limits: Mutex<Limits>,
+    /// SSI tracks its reads, so each needs the store alone.
+    tracked: bool,
     open: AtomicBool,
 }
 
@@ -72,12 +82,19 @@ pub fn blocking<R>(f: impl FnOnce() -> R) -> R {
 }
 
 impl Txn {
-    pub(crate) fn new(store: Store, id: TxnId, notify: Arc<Notify>, limits: Limits) -> Self {
+    pub(crate) fn new(
+        store: Store,
+        id: TxnId,
+        notify: Arc<Notify>,
+        limits: Limits,
+        tracked: bool,
+    ) -> Self {
         Self {
             store,
             id,
             notify,
             limits: Mutex::new(limits),
+            tracked,
             open: AtomicBool::new(true),
         }
     }
@@ -85,6 +102,14 @@ impl Txn {
     /// Its id on this leader.
     pub fn id(&self) -> TxnId {
         self.id
+    }
+
+    /// [`Store::shared`] for this transaction, `None` at once if SSI tracks it.
+    pub(crate) fn beside<R>(&self, f: impl FnOnce(&Engine, TxnId) -> Option<R>) -> Option<R> {
+        if self.tracked {
+            return None;
+        }
+        self.store.shared(|e| f(e, self.id))
     }
 
     /// Changes how long its waits last.
@@ -101,6 +126,14 @@ impl Txn {
         self.now(|e, id| e.statement(id))
     }
 
+    /// Starts a statement, and answers what it sees.
+    pub fn next_view(&self) -> Result<View, StoreError> {
+        self.now(|e, id| {
+            e.statement(id)?;
+            e.view(id)
+        })
+    }
+
     /// What the statement sees.
     pub fn view(&self) -> Result<View, StoreError> {
         self.now(Engine::view)
@@ -110,10 +143,7 @@ impl Txn {
     /// older than the view ends its use: later writes would take the place of those undone.
     pub fn pin(&self, view: View) -> Result<Pin, StoreError> {
         self.store.with(|e| e.pin(view))?;
-        Ok(Pin {
-            store: self.store.clone(),
-            view,
-        })
+        Ok(Pin::new(self.store.clone(), view))
     }
 
     /// The row under `key` as `view` sees it, given to `f`, `None` if there is none.
@@ -123,10 +153,17 @@ impl Txn {
         key: &[u8],
         mut f: impl FnMut(Option<&[u8]>) -> R,
     ) -> Result<R, StoreError> {
-        let read = self.ask(Waits::Commit, |e, id| {
-            Ok(e.read_at(id, view, key)?.map(|m| m.map(&mut f)))
-        });
-        match read.await? {
+        let read = |e: &Engine, id| Some(e.shared_read(id, view, key)?.map(&mut f));
+        let read = match self.beside(read).filter(is_known) {
+            Some(read) => read,
+            None => {
+                let alone = self.ask(Waits::Commit, |e, id| {
+                    Ok(e.read_at(id, view, key)?.map(|m| m.map(&mut f)))
+                });
+                alone.await?
+            }
+        };
+        match read {
             Memory::Has(r) => Ok(r),
             Memory::Below(base) => {
                 let found = self.below(&base, key).await?;
@@ -169,13 +206,26 @@ impl Txn {
         chunk: &mut Chunk,
     ) -> Result<(), StoreError> {
         if chunk.merge.is_none() {
-            let all = self.ask(Waits::Commit, |e, id| {
+            let all = self.beside(|e, id| {
                 fill(chunk, start, |from, visit| {
-                    e.scan_at(id, view, from, end, visit)
+                    e.shared_scan(id, view, from, end, visit)
+                        .map(Step::Done)
+                        .ok_or(())
                 })
+                .ok()
             });
-            if all.await?.has().is_some() {
+            if matches!(all, Some(Step::Done(Memory::Has(())))) {
                 return Ok(());
+            }
+            if all.is_none() {
+                let all = self.ask(Waits::Commit, |e, id| {
+                    fill(chunk, start, |from, visit| {
+                        e.scan_at(id, view, from, end, visit)
+                    })
+                });
+                if all.await?.has().is_some() {
+                    return Ok(());
+                }
             }
         }
         chunk.clear();
@@ -207,8 +257,18 @@ impl Txn {
 
     /// The commit timestamp of the version of `key` that `view` sees ([`Engine::version_at`]).
     pub async fn version_at(&self, view: View, key: &[u8]) -> Result<Timestamp, StoreError> {
-        let seen = self.ask(Waits::Commit, |e, id| e.version_at(id, view, key));
-        self.version(seen.await?, key).await
+        let beside = self
+            .store
+            .shared(|e| e.shared_version(self.id, view, key))
+            .filter(is_known);
+        let seen = match beside {
+            Some(seen) => seen,
+            None => {
+                let alone = self.ask(Waits::Commit, |e, id| e.version_at(id, view, key));
+                alone.await?
+            }
+        };
+        self.version(seen, key).await
     }
 
     /// The commit timestamp of the newest version of `key`.
@@ -419,55 +479,4 @@ impl Drop for Txn {
     fn drop(&mut self) {
         self.store.end(self.id, *self.open.get_mut());
     }
-}
-
-/// A view kept readable ([`Txn::pin`]).
-pub struct Pin {
-    store: Store,
-    view: View,
-}
-
-impl Pin {
-    /// The view.
-    pub fn view(&self) -> View {
-        self.view
-    }
-}
-
-impl Drop for Pin {
-    fn drop(&mut self) {
-        // A store that serves no more keeps no versions for anyone.
-        let _ = self.store.with(|e| e.unpin(self.view));
-    }
-}
-
-/// What a scan calls per row.
-type Visit<'a> = &'a mut dyn FnMut(&[u8], &[u8]) -> ControlFlow<()>;
-
-/// Fills `chunk` from `scan`, which starts at the bound it is given.
-fn fill(
-    chunk: &mut Chunk,
-    start: Bound<&[u8]>,
-    scan: impl FnOnce(Bound<&[u8]>, Visit<'_>) -> Result<Step<Memory<()>>, TxnError>,
-) -> Result<Step<Memory<()>>, TxnError> {
-    chunk.clear();
-    if chunk.is_done() {
-        return Ok(Step::Done(Memory::Has(())));
-    }
-    // The key to go on after is read while rows are pushed.
-    let after = chunk.after().map(<[u8]>::to_vec);
-    let from = after.as_deref().map_or(start, Bound::Excluded);
-    let mut full = false;
-    let step = scan(from, &mut |k, v| {
-        if chunk.push(k, v) {
-            ControlFlow::Continue(())
-        } else {
-            full = true;
-            ControlFlow::Break(())
-        }
-    })?;
-    if step == Step::Done(Memory::Has(())) {
-        chunk.finish(full);
-    }
-    Ok(step)
 }

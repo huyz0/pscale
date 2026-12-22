@@ -31,6 +31,10 @@ tokio = { version = "1", default-features = false, features = ["macros", "net", 
 name = "pscale"
 path = "src/main.rs"
 
+[[bench]]
+name = "load"
+harness = false
+
 [package.metadata.pscale]
 cold = "wiring: each statement runs in the crates it joins; the sessions' benchmarks are pscale-gateway's"
 

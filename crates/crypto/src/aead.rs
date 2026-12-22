@@ -41,7 +41,7 @@ impl Nonce {
     }
 }
 
-/// AES-256-GCM under one key (an SST key, a log-entry key).
+/// AES-256-GCM under one key (an SST key, a log key).
 pub trait Aead {
     /// Encrypts `buf` in place under a fresh nonce; returns that nonce and the
     /// tag. `aad` binds where the bytes belong (security.md §3.3), so moved

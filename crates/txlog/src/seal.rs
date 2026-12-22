@@ -1,5 +1,6 @@
 //! Records sealed above the log engine (AC-13, security §3.2): each database's records of a
-//! window as one segment under `entry_key(DEK of the database, group, term, index)`, with a
+//! window as one segment under `log_key(DEK of the database, group, term, index)`, the same for
+//! a run of 1,024 entries, with a
 //! nonce the crypto module chose, stored beside it, and associated data binding where it
 //! belongs. One seal per database per window, not per record: the module's nonce draw costs
 //! more than sealing a small record.
@@ -11,11 +12,13 @@
 //! `"pscale-log" | group | term | index | db | segment`, so a segment moved to another group,
 //! entry, database or position fails to open.
 
-use pscale_crypto::{Aead, Key, NONCE_LEN, Nonce, TAG_LEN, entry_key};
+use pscale_crypto::{Aead, Key, NONCE_LEN, Nonce, TAG_LEN};
 use pscale_raft::{Index, Term};
 
+use crate::ciphers::Kept;
+
 /// The payload format this code writes.
-pub const VERSION: u8 = 2;
+pub const VERSION: u8 = 3;
 const HEADER: usize = 1 + 4;
 const SEGMENT_OVERHEAD: usize = 8 + 4 + 4 + NONCE_LEN + TAG_LEN;
 const RECORD_OVERHEAD: usize = 4 + 4;
@@ -44,6 +47,8 @@ pub enum SealError {
     NoKey(u64),
     /// The database's key was revoked: what was sealed under it is shredded.
     Revoked(u64),
+    /// The payload is of another format, which this code does not read.
+    Version(u8),
     /// The payload is not a sealed window of this format.
     Malformed,
     /// A segment failed to authenticate: moved, altered or sealed under another key.
@@ -72,10 +77,11 @@ fn aad(group: u64, term: Term, index: Index, db: u64, segment: u32) -> [u8; AAD_
     a
 }
 
-/// Seals windows and opens entries: one key derivation and one seal per database per entry.
-/// Reused across entries: its scratch keeps its capacity.
+/// Seals windows and opens entries: one seal per database per entry, and one key derivation per
+/// database per run of entries. Reused across entries: its scratch keeps its capacity.
 pub struct Sealer<C: Ciphers> {
     ciphers: C,
+    kept: Kept<C::Aead>,
     scratch: Vec<u8>,
     /// A window's records as (database, ordinal), sorted into segments.
     order: Vec<(u64, u32)>,
@@ -89,6 +95,7 @@ impl<C: Ciphers> Sealer<C> {
     pub fn new(ciphers: C) -> Self {
         Self {
             ciphers,
+            kept: Kept::new(),
             scratch: Vec::new(),
             order: Vec::new(),
             skipped: Vec::new(),
@@ -96,9 +103,14 @@ impl<C: Ciphers> Sealer<C> {
         }
     }
 
-    /// The key source, to add or revoke keys.
+    /// The key source, to add keys. Whoever revokes one calls [`Self::forget`] too.
     pub fn ciphers_mut(&mut self) -> &mut C {
         &mut self.ciphers
+    }
+
+    /// Drops the DEK and the cipher kept for `db`: part of revoking its key.
+    pub fn forget(&mut self, db: u64) {
+        self.kept.forget(db);
     }
 
     /// Whether every database of `dbs` has a key now.
@@ -107,23 +119,6 @@ impl<C: Ciphers> Sealer<C> {
             Some(_) => Ok(()),
             None => Err(SealError::NoKey(db)),
         })
-    }
-
-    fn cipher(
-        &mut self,
-        group: u64,
-        term: Term,
-        index: Index,
-        db: u64,
-    ) -> Result<C::Aead, SealError> {
-        let Some(dek) = self.ciphers.dek(db) else {
-            return Err(if self.ciphers.revoked(db) {
-                SealError::Revoked(db)
-            } else {
-                SealError::NoKey(db)
-            });
-        };
-        Ok(self.ciphers.aead(&entry_key(&dek, group, term, index)))
     }
 
     /// Seals the window's `count` records, `record(ordinal)` giving each one's database and
@@ -172,7 +167,7 @@ impl<C: Ciphers> Sealer<C> {
         let mut segments = 0u32;
         for run in order.chunk_by(|a, b| a.0 == b.0) {
             let db = run[0].0;
-            let mut aead = self.cipher(group, term, index, db)?;
+            let aead = self.kept.get(&mut self.ciphers, group, term, index, db)?;
             out.extend_from_slice(&db.to_be_bytes());
             out.extend_from_slice(&(run.len() as u32).to_be_bytes());
             let len_at = out.len();
@@ -252,7 +247,10 @@ impl<C: Ciphers> Sealer<C> {
         index: Index,
         buf: &mut [u8],
     ) -> Result<(), SealError> {
-        if buf.len() < HEADER || buf[0] != VERSION {
+        if buf.first().is_some_and(|&v| v != VERSION) {
+            return Err(SealError::Version(buf[0]));
+        }
+        if buf.len() < HEADER {
             return Err(SealError::Malformed);
         }
         let segments = u32::from_be_bytes(buf[1..5].try_into().expect("4 bytes"));
@@ -271,7 +269,7 @@ impl<C: Ciphers> Sealer<C> {
             }
             let mut n = [0u8; NONCE_LEN];
             n.copy_from_slice(&rest[16..16 + NONCE_LEN]);
-            let aead = match self.cipher(group, term, index, db) {
+            let aead = match self.kept.get(&mut self.ciphers, group, term, index, db) {
                 Ok(a) => a,
                 Err(SealError::Revoked(_)) => {
                     self.skipped.push(segment);

@@ -80,6 +80,7 @@ mod object;
 mod read;
 mod row;
 mod scan;
+mod shared;
 mod storage;
 mod view;
 mod wait;

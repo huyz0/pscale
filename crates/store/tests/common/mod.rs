@@ -153,8 +153,12 @@ impl LogDisk for Disk {
 }
 
 pub fn open_with(disk: &Disk, settings: Settings) -> Store {
+    open_at(disk, settings, Steps::default())
+}
+
+pub fn open_at(disk: &Disk, settings: Settings, clock: Steps) -> Store {
     let keys = Keys::new(Seeded(Entropy::new(3)));
-    Store::open(disk.clone(), keys, Steps::default(), settings).unwrap()
+    Store::open(disk.clone(), keys, clock, settings).unwrap()
 }
 
 pub fn open(disk: &Disk) -> Store {

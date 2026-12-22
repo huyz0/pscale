@@ -6,6 +6,7 @@
 pub mod dsg;
 pub mod txlog;
 
+use std::fmt::Debug;
 use std::ops::{Bound, ControlFlow};
 
 use pscale_clock::Timestamp;
@@ -30,6 +31,8 @@ pub struct H {
     /// A real three-node txlog group: every commit goes through it.
     pub log: txlog::TxlogLog,
     t: u64,
+    /// The serializable transactions.
+    tracked: Vec<TxnId>,
 }
 
 /// Data of an engine without files is all in memory.
@@ -40,6 +43,37 @@ pub const LEVELS: [Isolation; 3] = [
     Isolation::RepeatableRead,
     Isolation::Serializable,
 ];
+
+/// What the read beside others answers. It is asked before the same read alone, which may end
+/// the transaction.
+pub fn shared_read(e: &mut Engine, t: TxnId, k: &[u8]) -> Option<Option<Vec<u8>>> {
+    let view = e.view(t).ok()?;
+    let got = e.shared_read(t, view, k)?;
+    Some(got.has().expect(NO_FILES).map(<[u8]>::to_vec))
+}
+
+/// [`shared_read`] for a scan of everything.
+pub fn shared_scan(e: &mut Engine, t: TxnId) -> Option<Vec<(Vec<u8>, Vec<u8>)>> {
+    let view = e.view(t).ok()?;
+    let mut rows = Vec::new();
+    let got = e.shared_scan(t, view, Bound::Unbounded, Bound::Unbounded, |k, v| {
+        rows.push((k.to_vec(), v.to_vec()));
+        ControlFlow::Continue(())
+    });
+    assert!(got.is_some() || rows.is_empty(), "rows of a scan refused");
+    got?.has().expect(NO_FILES);
+    Some(rows)
+}
+
+/// A read beside others answers what the read alone does, and nothing exactly where that has
+/// more to do: it waits. One that SSI tracks is not asked beside others here: taking its view
+/// would be the operation that a doomed transaction fails at.
+pub fn agrees<T: PartialEq + Debug>(shared: Option<T>, alone: &Step<T>, tracked: bool) {
+    match alone {
+        Step::Done(a) if !tracked => assert_eq!(shared.as_ref(), Some(a)),
+        _ => assert_eq!(shared, None),
+    }
+}
 
 impl H {
     /// Keys "1" = 10 and "2" = 20, Hermitage's starting table.
@@ -54,6 +88,7 @@ impl H {
             e: Engine::new(settings, Timestamp::ZERO),
             log: txlog::TxlogLog::new(),
             t: 0,
+            tracked: Vec::new(),
         }
     }
 
@@ -71,21 +106,27 @@ impl H {
     }
 
     pub fn begin(&mut self, iso: Isolation) -> TxnId {
-        self.tick();
-        self.e.begin(BeginOptions::new(iso))
+        self.begin_opts(BeginOptions::new(iso))
     }
 
     pub fn begin_opts(&mut self, opts: BeginOptions) -> TxnId {
         self.tick();
-        self.e.begin(opts)
+        let serializable = opts.isolation == Isolation::Serializable;
+        let t = self.e.begin(opts);
+        self.tracked.extend(serializable.then_some(t));
+        t
     }
 
     pub fn try_read(&mut self, t: TxnId, k: &[u8]) -> Result<Step<Option<Vec<u8>>>, TxnError> {
         self.tick();
-        Ok(match self.e.read(t, k)? {
+        let tracked = self.tracked.contains(&t);
+        let shared = (!tracked).then(|| shared_read(&mut self.e, t, k)).flatten();
+        let read = match self.e.read(t, k)? {
             Step::Done(v) => Step::Done(v.has().expect(NO_FILES).map(<[u8]>::to_vec)),
             Step::Wait(w) => Step::Wait(w),
-        })
+        };
+        agrees(shared, &read, tracked);
+        Ok(read)
     }
 
     /// A read that must finish; returns the value as text.
@@ -98,6 +139,8 @@ impl H {
 
     pub fn scan(&mut self, t: TxnId) -> Result<Step<Vec<(String, String)>>, TxnError> {
         self.tick();
+        let tracked = self.tracked.contains(&t);
+        let shared = (!tracked).then(|| shared_scan(&mut self.e, t)).flatten();
         let mut rows = Vec::new();
         let step = self.e.scan(t, Bound::Unbounded, Bound::Unbounded, |k, v| {
             rows.push((
@@ -106,13 +149,17 @@ impl H {
             ));
             ControlFlow::Continue(())
         })?;
-        Ok(match step {
+        let scan = match step {
             Step::Done(m) => {
                 m.has().expect(NO_FILES);
                 Step::Done(rows)
             }
             Step::Wait(w) => Step::Wait(w),
-        })
+        };
+        let text = |b: Vec<u8>| String::from_utf8(b).unwrap();
+        let shared = shared.map(|r| r.into_iter().map(|(k, v)| (text(k), text(v))).collect());
+        agrees(shared, &scan, tracked);
+        Ok(scan)
     }
 
     pub fn try_write(

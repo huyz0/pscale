@@ -106,6 +106,10 @@ impl Client {
     async fn read(&self, view: Snapshot, k: u8) -> Result<Option<u64>, Gone> {
         let key = key(k);
         let read = |e: &mut Engine, id| {
+            // As the store does: beside other reads if it can be.
+            if let Some(m) = e.shared_read(id, view, &key) {
+                return Ok(Step::Done(m.map(|v| v.map(tag))));
+            }
             let step = e.read_at(id, view, &key)?;
             Ok(step.map(|m| m.map(|v| v.map(tag))))
         };
@@ -130,7 +134,10 @@ impl Client {
                 .ask(|e, id| {
                     let mut other = None;
                     let r = m.chunk(|range, chunk| {
-                        let step = e.scan_chunk(id, view, range, chunk).map_err(Some)?;
+                        let step = match e.shared_chunk(id, view, range, chunk) {
+                            Some(m) => Step::Done(m),
+                            None => e.scan_chunk(id, view, range, chunk).map_err(Some)?,
+                        };
                         if let Step::Done(Memory::Has(files)) = step {
                             return Ok(files.map(|f| replaced.current(f)));
                         }

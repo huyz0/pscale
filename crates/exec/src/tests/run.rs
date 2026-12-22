@@ -8,7 +8,7 @@ use crate::error::Result;
 use crate::expr::{BinaryOp, Expr};
 use crate::interrupt::{Interrupt, Reason};
 use crate::memory::MemoryBudget;
-use crate::ops::{KeyEnd, RowCursor, Run, Settings, TableSource};
+use crate::ops::{KeyEnd, Ready, RowCursor, Run, Settings, TableSource};
 use crate::plan::{IndexRef, InitValue, JoinKind, PhysicalPlan, Query, SortKey, TableRef};
 use crate::row::encode;
 use crate::testgen::source::MemSource;
@@ -53,7 +53,12 @@ fn run(init: Vec<InitValue>, root: PhysicalPlan, params: &[Datum]) -> (Run, Sess
         budget: s.budget.clone(),
         interrupt: Some(Arc::clone(&s.interrupt)),
     };
-    let r = Run::new(Arc::new(Query { init, root }), settings, Arc::new(src)).unwrap();
+    let r = Run::new(
+        Arc::new(Ready::new(Query { init, root })),
+        settings,
+        Arc::new(src),
+    )
+    .unwrap();
     (r, s)
 }
 
@@ -220,7 +225,7 @@ fn an_interrupt_stops_an_operator_that_is_still_reading() {
             interrupt,
             after: 3 * BATCH_ROWS,
         };
-        let q = Arc::new(Query { init: vec![], root });
+        let q = Arc::new(Ready::new(Query { init: vec![], root }));
         let mut r = Run::new(q, settings, Arc::new(source)).unwrap();
         let e = r.next(&mut Batch::empty()).unwrap_err();
         assert_eq!(e.state.code(), "57014");
@@ -279,4 +284,35 @@ fn bin(op: BinaryOp, l: Expr, r: Expr) -> Expr {
 
 fn sendable<T: Send + 'static>(t: T) -> T {
     t
+}
+
+/// A plan is checked at its first run and the outcome kept: the next runs answer, or fail, alike.
+#[test]
+fn a_ready_plan_runs_again_and_again() {
+    let settings = || Settings {
+        params: Arc::new([]),
+        date_style: Default::default(),
+        now: None,
+        budget: MemoryBudget::new(1 << 20),
+        interrupt: None,
+    };
+    let query = |root| {
+        let init = vec![];
+        Arc::new(Ready::new(Query { init, root }))
+    };
+    let rows = |e| PhysicalPlan::Values {
+        schema: vec![Field::new("x", e, true)],
+        rows: vec![vec![int8(3)]],
+    };
+    let good = query(rows(SqlType::INT8));
+    let bad = query(rows(SqlType::TEXT));
+    let source = Arc::new(MemSource::new());
+    for _ in 0..2 {
+        let mut r = Run::new(Arc::clone(&good), settings(), source.clone()).unwrap();
+        let mut b = Batch::empty();
+        assert!(r.next(&mut b).unwrap());
+        assert_eq!(b.row(0), [Datum::Int8(3)]);
+        let e = Run::new(Arc::clone(&bad), settings(), source.clone()).err();
+        assert_eq!(e.unwrap().state.code(), "42804");
+    }
 }

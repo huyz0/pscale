@@ -42,7 +42,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-28 | Leader placement: `leader_az` per dedicated database; follow-the-writes on for groups dominated by one dedicated database, off for pooled groups; both under a 40%-per-AZ leader cap |
 | OQ-29 | The requirement baseline is [requirements.md](requirements.md) v1.1: functional and non-functional rows with priorities and checks; PL/pgSQL, triggers and RLS move to v1; tiered transaction limits; R7 split by cache state |
 | OQ-30 | The high-level architecture is [architecture.md](architecture.md) v1.1: nine crate layers with no upward edge, one source of truth per mapping, whole nodes buildable N times in one process |
-| OQ-31 | Keys: cell key → bucket key → database key; per-SST and per-log-entry subkeys (the entry key includes the Raft term); random 128-bit SST ids; metadata encrypted; MACs on metadata objects |
+| OQ-31 | Keys: cell key → bucket key → database key; per-SST and log subkeys (the log key includes the Raft term; one per 1,024 entries since OQ-50's revision); random 128-bit SST ids; metadata encrypted; MACs on metadata objects |
 | OQ-32 | Node certificates from ACM Private CA (≤ 24 h) with signed admission records; Raft `from` bound to membership; a compromised node's reach is stated as its cell |
 | OQ-33 | Crypto-shredding deletes the only wrapped key from an unversioned key-store bucket; Object Lock only on segments, manifests and config; children pin their parent's key |
 | OQ-34 | Cost budgets: steady means ≤ 0.5 PUT/s and ≤ 10 GET/s per node, with 100 and 2,000 as time-boxed bursts; fold age ≥ 15 min; prefix-cut pooled compaction; history ≤ 0.5× live; hash-prefixed keys; compute in the model |
@@ -61,14 +61,14 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-47 | The object store is backend-neutral: S3 and GCS behind one `Transport` contract (create-only and compare-and-swap on an opaque `Version`, S3's ETag or GCS's generation; 412 for any failed condition, a missing object included), one `object_store` adapter, the same budgets by price class; GCS sends no client checksum and deletes one object per request |
 | OQ-48 | BYOK in v1: every SST section sealed under its own database's key with a module-generated GCM nonce (format v2, partitions cut per database, a clear MAC'd directory of ids only; OQ-21 compares a plaintext digest); decoded sections only in the cache's mlocked managed pages, decoded once per miss; NVMe holds sealed bytes through `O_DIRECT`; `revoke(db_id)` zeroizes the database's unpinned pages at once and pinned ones at their last guard; folds exclude a revoked database |
 | OQ-49 | The cache's managed pages: one arena mapped, locked and marked non-dumpable at start, handed out as runs of whole pages (best fit, a locked mapping of its own when none fits); decoded blocks reach readers as `Bytes` owned by their pages, zeroed by the last clone; revocation by generation per database, checked under the RAM shard lock at insert; `O_DIRECT` through aligned bounce buffers |
-| OQ-50 | The txlog's own mechanics: the config record holds the joint configuration while a change runs and recovery counts survivors in its outgoing set; recovery needs max(3, n − ⌊n/2⌋) promises and starts after `txlog.recovery_timeout` (10 s) without a quorum; the log store pads each flush to 4 KiB under `O_DIRECT` and never rewrites a synced block; TLA+ trace validation moves to M3, M2 checks the model's invariants on every simulator event |
+| OQ-50 | The txlog's own mechanics: the config record holds the joint configuration while a change runs and recovery counts survivors in its outgoing set; recovery needs max(3, n − ⌊n/2⌋) promises and starts after `txlog.recovery_timeout` (10 s) without a quorum; the log store pads each flush to 4 KiB under `O_DIRECT`, never rewrites a synced record and writes zeros ahead of small flushes; TLA+ trace validation moves to M3, M2 checks the model's invariants on every simulator event |
 | OQ-51 | The wire front end: `pscale-wire` ports `pgprox-proto`'s decoders rather than depending on the pgprox repository; a sans-I/O `Connection` over the `Service` and `Session` traits (wire owns statement and portal maps, error recovery and pipelining; the engine owns SQL, parameters, results and transaction status); Arrow-shaped batches encoded straight to `DataRow`; Postgres 17 is the oracle through recorded transcripts re-checked live by script; one message is at most `max_message_bytes` (64 MiB, then a silent close as Postgres does past 1 GB) |
 | OQ-52 | SQL front of the executor: `pg_query` 6.2.1 (Postgres 17's grammar) behind `pscale-sql` only; binding with Postgres's resolution rules over tables generated from Postgres 17's catalogs; a cost-based planner (Postgres's default selectivities, dynamic programming to 8 relations, greedy beyond) lowering into `pscale-exec`'s plan types; a two-level plan cache (exact text, then literals normalised to slots with pinned literals) keyed by database, catalog version, settings and role |
 | OQ-53 | The executor: pull-based operators over Arrow-shaped batches of 2,048 rows with a selection vector; plan, expression and type definitions live in `pscale-exec` and the planner lowers to them; Postgres 17 is the oracle (recorded fixtures checked in, re-run against Postgres by a script; differential fuzzing); own open-addressing hash tables with a fixed seed; memory reserved from a per-query budget, `53200` past it; numeric as `i128` with Postgres's scale rules until a full numeric |
 | OQ-54 | Compaction rules: a version is dropped only when a newer version or tombstone at or below the job's horizon shadows it; a delete or range tombstone at or below the horizon only in a bottom job, one whose inputs are every SST touching its range; the horizon is ≤ the GC horizon and never passes an unfolded commit, and commits at or below it are refused; the manifest edit replaces inputs in the current set and fails if one is gone; outputs are zstd, cut at database prefixes, decoded on a static context in managed scratch |
 | OQ-55 | Columnar in v1.x as a **derived replica of the bottom level**, per table (`pscale.columnar`, default off): one column SST per bottom SST, granules of 8,192 rows, lucene-rust's verified adaptive encodings and window statistics, merged at read with the row delta by key and timestamp; rows stay the system of record |
 | OQ-56 | The node's heap allocator is jemalloc (`tikv-jemallocator`), to be the node binary's global allocator when that binary lands (C code such as libpg_query stays on glibc's malloc); benchmarks of per-statement paths count allocations over it, so their numbers are the node's |
-| OQ-57 | The first server: `pscale-store` puts one group's engine and log node behind one mutex with waits as futures and the flush outside it; statements run on the I/O runtime's threads (64 MiB stacks) and hand the thread over when a scan is long; the catalog is ordinary rows versioned by commit timestamp, DML takes a shared and DDL an exclusive key lock per table; tables without a primary key get a hidden clock-ordered row id |
+| OQ-57 | The first server: `pscale-store` puts one group's engine and log node behind one lock, shared by reads that change nothing, with waits as futures and the flush outside it; statements run on the I/O runtime's threads (64 MiB stacks) and hand the thread over when a scan is long; the catalog is ordinary rows versioned by commit timestamp, DML takes a shared and DDL an exclusive key lock per table; tables without a primary key get a hidden clock-ordered row id |
 | OQ-58 | The storage path: a logged `Freeze` record cuts a bucket's memtable at one log position on every node; the leader folds the frozen part into an L0 SST outside the engine's lock and installs it by manifest CAS; a logged `Installed` record lets nodes drop it and purge the log; a read takes its memory part and an immutable file set in one step and reads the files outside the engine; SST ids are derived from a logged base, so the next leader can name what a dead one wrote; a manifest carries its writer's term, which fences a deposed leader; objects are deleted only after a manifest write retired them |
 | OQ-59 | **Storage on volumes** (v1.x, M9): a database may keep its data on block volumes (EBS), and a cell of such databases needs no object store. Each group's three applier seats hold a full copy, one per AZ, each built locally from logged jobs; the log is truncated only when every counted holder has the data. Chosen **per database** (`pscale.storage`), one kind per group; S3 or GCS stays the default |
 | OQ-60 | Metadata: a volume bucket's manifest lives in the owner group's log. Ownership, group config, membership and wrapped keys stay objects changed by CAS where the cell has an object store; without one they are registers in one Raft group per cell (9 voters for `az_plus_one`, 3 for `az`); losing it stops cell changes, not commits |
@@ -698,7 +698,7 @@ appears that has no crate.
 **Revised 2026-12-21** (with OQ-48): the derived nonces below are replaced by nonces the crypto
 module picks and stores beside each ciphertext, for SST sections and log records alike, because
 sealing under a caller's nonce is not a FIPS-approved service (OQ-42 rule 5). The per-SST and
-per-entry keys stay. Consequences:
+per-entry keys stay (the log's covers 1,024 entries since, OQ-50). Consequences:
 - Two builds of one SST no longer give equal ciphertext, so OQ-21's local builds match on a
   SHA-256 of the plaintext sections instead (OQ-48).
 - Each sealed unit stores its 12-byte nonce: an on-S3 and log format change, made before any
@@ -1460,6 +1460,18 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   noisy shared host). The cost: a damaged segment loses that database's whole window, which was
   so already for the entry; and apply order across databases within one window is by database,
   not arrival, which no transaction can see (one database each).
+- **A log key per 1,024 entries (payload format 3):** the first server commits one transaction a
+  window, so a key per entry made an HKDF and an AES key schedule a
+  quarter of an insert's instructions (callgrind, `benches/session.rs`: 80,800 with it, 61,500
+  without; valgrind has no SHA instructions, so a real CPU gains less). The run `⌊index / 1024⌋` replaces the index in the
+  derivation, and the node keeps the last cipher and DEK of up to 2,048 databases. It asks for the
+  DEK each time, so a revoked one is not used again, and a revocation calls `Node::forget_key`,
+  which drops what is kept (nothing revokes keys yet). Nonces are the module's random 96 bits, one
+  for each entry stored and each window Raft refused: for 1,024 a repeat has a chance below 2⁻⁷⁶,
+  where SP 800-38D asks for 2⁻³². A log in format 2 is refused at start; no release wrote one. The
+  associated data still binds the index, so a segment moved within its run does not open. The
+  cost: a leaked log key opens up to 1,024 entries of its database rather than one; nothing gives
+  such a key out, and whoever reads the node's memory has the DEK.
 - **The engine on the log (AC-18):** one engine per group on each node (`pscale_txn::Replica`).
   A commit is acknowledged only when its own record is applied; the leader hands out its
   engine only once it applied every entry up to the start of its term and only while it holds
@@ -1483,7 +1495,12 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   store before it is served again. Stopping the group instead would let one tenant's revocation
   halt up to 1,024 databases.
 - **Log store blocks:** each flush pads to a 4 KiB boundary and the next starts on a fresh
-  block; a synced block is never written again. Files are 64 MiB; at each new file every group's
+  block; a block that holds a record is never written again once synced. The real disk writes
+  zeros ahead of small flushes, 512 KiB at a time, and they overwrite those: a sync that
+  extends the file writes the file system's metadata too, which doubled a commit's latency
+  (about 105 µs against 52 µs, provisional, on ext4 without a journal and with `nobarrier`; a
+  journal adds its commit to the slower one); Postgres zero-fills its WAL files for
+  the same reason. Files are 64 MiB; at each new file every group's
   hard state and purge point are written again, so an old file holds nothing a reopen needs once
   every group has purged past it.
 - **Model conformance:** M2 checks the model's invariants after every simulator event and each
@@ -1492,9 +1509,11 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   simulator, with AZ+1 in both windows of a change and a switch that counts the incoming set
   instead; M3 adds the joint configuration to `TxlogRecovery.tla` with that mutant.
 
-**Reopen if:** HKDF per database per entry passes a fifth of the commit path in a profile with
-many databases per window (then cache each DEK's extracted key and only expand per entry);
-padding exceeds 25% of log bytes written under the M3 benchmark mix (then a
+**Reopen if:** key derivation passes a fifth of the commit path in a profile with many databases
+per window that each commit rarely, or a node's log derives a key for more than a tenth of its
+segments because over 2,048 databases take turns (then cache each DEK's extracted key and only
+expand);
+zeros ahead save nothing on the deployment's disk, journalled and with barriers; padding exceeds 25% of log bytes written under the M3 benchmark mix (then a
 ping-pong tail block); recovery after AZ+1 measures above 30 s p99 in M7; a recovery stalls in operation because
 the recoverer that bound an adopted survivor cannot run again under its node id (then build
 the bound release); M3's trace
@@ -1915,15 +1934,19 @@ is sans-I/O and single-threaded, and the log needs `fdatasync`. What holds them 
 a statement run, and how is the catalog stored and kept consistent with concurrent writers?
 
 **Decision**
-- **Store:** one mutex per group around the `Replica` and its log `Node`, held for one operation or
-  one chunk of a scan, never across I/O. `Step::Wait` becomes a future woken by `take_woken`. The log
+- **Store:** one lock per group around the `Replica` and its log `Node`, held for one operation or
+  one chunk of a scan, never across I/O. Key reads and scans by view share it below SERIALIZABLE:
+  they change nothing in the engine, and one that must wait, load a bucket's files or be tracked
+  by SSI is made alone. Both sides ask the same record of the lease. `Step::Wait` becomes a future woken by `take_woken`. The log
   writes to a `LogDisk` that stages them; the session whose commit starts a flush takes the staged
-  writes, writes and syncs them outside the mutex, and only then reports the node synced; commits that arrive
+  writes, writes and syncs them outside the lock, and only then reports the node synced; commits that arrive
   meanwhile share the next one (adaptive group commit, architecture §5.3), so there is no log
   thread to hand off to.
 - **Where statements run:** on the I/O runtime's worker threads, whose stacks are `STACK_BYTES`. A
   scan past its first chunk, a flush and a wait inside the executor tell the runtime to move its
-  other tasks to another thread (`block_in_place`). The separate executor pool of architecture §4
+  other tasks to another thread (`block_in_place`). A small flush of the only session that
+  began a transaction in the last second does not: the move cost about 65 µs of CPU, more than a
+  sync on this machine's disk (`nobarrier`), and nobody else has work (provisional). The separate executor pool of architecture §4
   comes with morsel scheduling.
 - **Portals:** an executing query owns what it reads (plan, parameters, source) and its **view**: the
   snapshot timestamp and the length of the transaction's write log when the statement began (what
@@ -1948,7 +1971,7 @@ a statement run, and how is the catalog stored and kept consistent with concurre
   DDL still committing below it; a version other than the plan's, or a wait after the view was taken,
   plans again under a new view. At REPEATABLE READ and SERIALIZABLE the view is the transaction's and
   the catalog the newest.
-- **Ids** come from an in-memory counter per database, advanced under the group's mutex, never
+- **Ids** come from an in-memory counter per database, advanced under the group's lock, never
   returned on rollback, and seeded after replay from the highest live or dropped id. `DROP TABLE`
   replaces the table's row with a marker kept until the storage below has reclaimed its rows, and
   the highest marker stays, so an id is never reused. `DROP INDEX` is refused for now: it must first
@@ -1990,6 +2013,13 @@ a statement run, and how is the catalog stored and kept consistent with concurre
 - A thread hand-off costs two context switches, several microseconds, beside a point `SELECT`
   whose whole Postgres backend cost is about 20 µs `[mem]`; `block_in_place` pays it only for long
   work `[doc]`. AC-107 measures it.
+- Reads sharing the lock, 8 clients on 4 cores, three interleaved runs of each (provisional):
+  `agg_scan` 6 to 18 per second (Postgres 13); `select_pk` 46 to 44 µs of CPU each (Postgres 50),
+  31,176 to 31,466 per second (Postgres 41,364). About 18% of the machine is idle during the last:
+  the lock puts a thread to sleep in one lookup of twelve, and parked workers are woken in one of
+  six (`strace`). An event loop per core, tried, gave no more. With more clients the workers stay
+  awake: 24 clients 36,645 per second (Postgres 37,568), 64 clients 30,861 (26,727) at 48 µs of CPU
+  each (86). So the reopen condition holds for key lookups by few clients only.
 - Postgres takes the same shape: `AccessShare` conflicts only with `AccessExclusive`, `RowExclusive`
   conflicts with `CREATE INDEX`'s `Share` (`lock.c`, `LockConflicts`), and each backend flushes the
   log itself, others waiting on it (`XLogFlush`) `[src]`.
@@ -2005,8 +2035,10 @@ a statement run, and how is the catalog stored and kept consistent with concurre
   open one.
 - *A sequence for row ids:* a hot key per table.
 
-**Reopen if:** the mutex shows above 10% of CPU or caps 8-client throughput below Postgres's on the
-same cores; a slow client holds a thread; or the storage path cannot complete a read outside it.
+**Reopen if:** the lock shows above 10% of CPU or caps 8-client throughput below Postgres's on the
+same cores; a slow client holds a thread; a sync on the
+deployment's disk takes more than 200 µs at p99, which a session that begins during one waits (then
+always move); or the storage path cannot complete a read outside it.
 
 ### OQ-58: the storage path, from memory to the object store and back
 

@@ -443,13 +443,20 @@ fn others_definitions_never_look_like_corruption() {
         .unwrap();
     rt.block_on(async {
         let (_, db) = fresh().await;
-        let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        const READS: usize = 200;
+        // How far the reader is. The maker keeps to two tables a read: every table makes reads
+        // take longer, so one that ran on would leave a slow machine further and further behind.
+        let read = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let relaxed = std::sync::atomic::Ordering::Relaxed;
         let maker = {
-            let (db, done) = (Arc::clone(&db), Arc::clone(&done));
+            let (db, read) = (Arc::clone(&db), Arc::clone(&read));
             tokio::spawn(async move {
                 let mut made = 0;
-                while !done.load(relaxed) {
+                while read.load(relaxed) < READS {
+                    if made > 2 * read.load(relaxed) {
+                        tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+                        continue;
+                    }
                     let sql = format!("create table q{made} (a int, b int unique)");
                     define(&db, &[&sql]).await;
                     made += 1;
@@ -461,12 +468,12 @@ fn others_definitions_never_look_like_corruption() {
         // Its own definition makes it read the newest catalog in parts.
         let mut s = Session::new(&db, RepeatableRead);
         s.ddl("create table mine (a int)").await.unwrap();
-        for i in 0..200 {
+        for i in 0..READS {
             s.catalog.changed();
             let c = s.catalog().await;
             assert!(c.find("public", "mine").is_some(), "{i}");
+            read.store(i + 1, relaxed);
         }
-        done.store(true, relaxed);
         assert!(maker.await.unwrap() > 0);
     });
 }

@@ -1608,6 +1608,7 @@ name = "pscale-gateway"
 version = "0.1.0"
 dependencies = [
  "bytes",
+ "criterion 0.8.2",
  "pscale-blob",
  "pscale-bucket",
  "pscale-cache",
@@ -1622,6 +1623,7 @@ dependencies = [
  "pscale-txlog",
  "pscale-txn",
  "pscale-wire",
+ "stats_alloc",
  "tokio",
 ]
 

@@ -44,8 +44,8 @@ pub(crate) struct Gucs {
     now: Arc<Values>,
     /// What holds once the transaction commits: without its `SET LOCAL`s.
     after: Arc<Values>,
-    /// The reported settings as last sent to the client.
-    reported: Vec<Arc<str>>,
+    /// The settings as last told to the client, if that was after the start.
+    reported: Option<Arc<Values>>,
 }
 
 fn unrecognized(name: &str) -> SqlError {
@@ -151,7 +151,7 @@ impl Gucs {
             base: Arc::clone(&values),
             now: Arc::clone(&values),
             after: values,
-            reported: Vec::new(),
+            reported: None,
         }
     }
 
@@ -352,17 +352,18 @@ impl Gucs {
 
     /// Calls `report` for each reported setting that changed since the client was last told.
     pub(crate) fn report_changes(&mut self, report: &mut dyn FnMut(&str, &str)) {
-        if self.reported.is_empty() {
-            self.reported.clone_from(&self.base.text);
+        let told = self.reported.as_ref().unwrap_or(&self.base);
+        // This runs before every `ReadyForQuery`: nearly always nothing was set since.
+        if Arc::ptr_eq(told, &self.now) {
+            return;
         }
         for name in REPORTED {
             if let Some((i, s)) = find(name)
-                && self.reported[i] != self.now.text[i]
+                && told.text[i] != self.now.text[i]
             {
                 report(s.name, &self.now.text[i]);
             }
         }
-        // Pointers only, and only when a SET ran.
-        self.reported.clone_from(&self.now.text);
+        self.reported = Some(Arc::clone(&self.now));
     }
 }

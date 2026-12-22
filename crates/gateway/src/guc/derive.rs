@@ -71,6 +71,7 @@ impl Derived {
             date_style: style(get("DateStyle")),
             statement_timeout: time("statement_timeout"),
             limits: pscale_store::Limits {
+                session: None,
                 deadlock: time("deadlock_timeout").unwrap_or(Duration::from_secs(1)),
                 lock: time("lock_timeout"),
             },

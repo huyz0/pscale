@@ -215,9 +215,14 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
         self.store.into_disk()
     }
 
-    /// The key source.
+    /// The key source. Whoever revokes a key calls [`Self::forget_key`] too.
     pub fn ciphers_mut(&mut self) -> &mut C {
         self.sealer.ciphers_mut()
+    }
+
+    /// Drops what the node keeps of `db`'s key: part of revoking it (security §3.5).
+    pub fn forget_key(&mut self, db: u64) {
+        self.sealer.forget(db);
     }
 
     /// Adds a record of `db` to `group`'s open window; returns the window's sequence number
@@ -331,9 +336,9 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
         // Sealed into an exact reservation: the entry takes the buffer without a copy.
         let payload = Bytes::from(payload);
         match g.raft.propose_with(payload.len(), |t, i| {
-            // The seal's entry key names (term, index): a mismatch would seal under another
-            // entry's key, so it is checked in release too; it costs a compare per window.
-            assert_eq!((t, i), (term, index), "the entry key names the entry");
+            // The seal's key and associated data name (term, index): a mismatch would give an
+            // entry nobody can open, so it is checked in release too; it costs a compare.
+            assert_eq!((t, i), (term, index), "the seal names the entry");
             payload
         }) {
             Ok((t, i)) => {

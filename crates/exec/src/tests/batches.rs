@@ -82,7 +82,7 @@ fn operators_report_their_plans_schema() {
     };
     for plan in [values, limit, sort] {
         let op = build(&plan, &MemoryBudget::new(1 << 20)).unwrap();
-        assert_eq!(op.schema(), plan.schema().unwrap().as_slice(), "{plan:?}");
+        assert_eq!(op.schema()[..], plan.schema().unwrap()[..], "{plan:?}");
     }
 }
 

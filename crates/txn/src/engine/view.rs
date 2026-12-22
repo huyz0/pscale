@@ -81,14 +81,20 @@ impl Engine {
         key: &[u8],
     ) -> Result<Step<Memory<Timestamp>>, TxnError> {
         self.active(id)?;
+        match self.version_from(view, key) {
+            Ok(ts) => Ok(Step::Done(ts)),
+            Err(w) => Ok(self.wait_for_commit(id, w)),
+        }
+    }
+
+    /// [`Engine::version_at`] with nothing to change, or whose commit it must wait for.
+    pub(super) fn version_from(&self, view: View, key: &[u8]) -> Result<Memory<Timestamp>, TxnId> {
         let writers = self.pending.get(key).map_or(&[][..], Vec::as_slice);
         if let Some(w) = self.committing_below(writers, view.ts) {
-            return Ok(self.wait_for_commit(id, w));
+            return Err(w);
         }
         let seen = self.data.get(key, view.ts);
-        Ok(Step::Done(
-            seen.map(|v| v.map_or(Timestamp::ZERO, |v| v.ts)),
-        ))
+        Ok(seen.map(|v| v.map_or(Timestamp::ZERO, |v| v.ts)))
     }
 
     /// The commit timestamp of the newest version of `key`, zero if none.

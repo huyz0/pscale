@@ -18,6 +18,8 @@ mod query;
 mod scan;
 mod sort;
 
+use std::sync::Arc;
+
 use crate::batch::{BATCH_ROWS, Batch};
 use crate::error::{ExecError, Result};
 use crate::expr::Expr;
@@ -25,13 +27,13 @@ use crate::interrupt::Interrupt;
 use crate::memory::MemoryBudget;
 use crate::plan::{IndexRef, JoinKind, PhysicalPlan, TableRef};
 use crate::scalar::eval::Env;
-use crate::types::{Datum, Field};
+use crate::types::{Datum, Schema};
 
 pub use agg::HashAggregate;
 pub use basic::{Filter, Project, ValuesOp};
 pub use join::Join;
 pub use limit::Limit;
-pub use query::{Run, Settings, run_query};
+pub use query::{Ready, Run, Settings, run_query};
 pub use scan::{Access, Scan};
 pub use sort::Sort;
 
@@ -97,7 +99,7 @@ impl Context<'_> {
 /// be suspended and resumed, on another thread too.
 pub trait Operator {
     /// The output columns.
-    fn schema(&self) -> &[Field];
+    fn schema(&self) -> &Arc<Schema>;
     /// Fills `out` with the next batch and returns true, or returns false
     /// when done. `out` is the caller's: an operator overwrites all of it
     /// and reuses its buffers, so a pipeline allocates nothing per batch
@@ -108,14 +110,23 @@ pub trait Operator {
 /// An operator tree ready to run.
 pub type BoxedOp = Box<dyn Operator + Send>;
 
+/// What building a plan's node needs that only its checked plan knows, kept so
+/// that a plan run many times is checked once.
+#[derive(Debug)]
+pub(crate) struct Node {
+    schema: Arc<Schema>,
+    /// The table it reads.
+    table: Option<Arc<TableRef>>,
+    children: Vec<Node>,
+}
+
 /// Builds `plan` into operators that keep rows against `budget`.
 pub fn build(plan: &PhysicalPlan, budget: &MemoryBudget) -> Result<BoxedOp> {
-    check(plan)?;
-    build_node(plan, budget)
+    build_node(plan, &check(plan)?, budget)
 }
 
 /// Every node, expression and type is one the executor runs.
-fn check(plan: &PhysicalPlan) -> Result<()> {
+pub(crate) fn check(plan: &PhysicalPlan) -> Result<Node> {
     let schema = plan.schema()?;
     if let Some(f) = schema.iter().find(|f| !f.ty.kind.is_executed()) {
         return Err(ExecError::unsupported(format!(
@@ -145,9 +156,13 @@ fn check(plan: &PhysicalPlan) -> Result<()> {
     for e in plan.exprs() {
         check_expr(e)?;
     }
-    if let PhysicalPlan::SeqScan { table, .. }
-    | PhysicalPlan::IndexScan { table, .. }
-    | PhysicalPlan::PkGet { table, .. } = plan
+    let table = match plan {
+        PhysicalPlan::SeqScan { table, .. }
+        | PhysicalPlan::IndexScan { table, .. }
+        | PhysicalPlan::PkGet { table, .. } => Some(table),
+        _ => None,
+    };
+    if let Some(table) = table
         && let Some(f) = table.columns.iter().find(|f| !f.ty.kind.is_executed())
     {
         return Err(ExecError::unsupported(format!(
@@ -155,7 +170,12 @@ fn check(plan: &PhysicalPlan) -> Result<()> {
             f.ty, f.name
         )));
     }
-    plan.children().into_iter().try_for_each(check)
+    let children = plan.children().into_iter().map(check);
+    Ok(Node {
+        schema: Arc::new(schema),
+        table: table.cloned().map(Arc::new),
+        children: children.collect::<Result<_>>()?,
+    })
 }
 
 fn check_expr(e: &Expr) -> Result<()> {
@@ -192,52 +212,39 @@ fn node_name(p: &PhysicalPlan) -> &'static str {
 /// Postgres's planner makes them a gating `Result` (`create_gating_plan`);
 /// an outer or anti join keeps them, as every left row is still emitted.
 fn join(
-    left: &PhysicalPlan,
-    right: &PhysicalPlan,
+    left: BoxedOp,
+    right: BoxedOp,
     kind: JoinKind,
     keys: Vec<(Expr, Expr)>,
     cond: &Option<Expr>,
-    schema: Vec<Field>,
+    schema: Arc<Schema>,
     budget: &MemoryBudget,
-) -> Result<BoxedOp> {
+) -> BoxedOp {
     let (gate, cond) = match cond.clone() {
         Some(c) if matches!(kind, JoinKind::Inner | JoinKind::Semi) => gate::split(c),
         c => (Vec::new(), c),
     };
-    let j: BoxedOp = Box::new(Join::new(
-        build_node(left, budget)?,
-        build_node(right, budget)?,
-        kind,
-        keys,
-        cond,
-        schema,
-        budget,
-    ));
-    Ok(if gate.is_empty() {
+    let j: BoxedOp = Box::new(Join::new(left, right, kind, keys, cond, schema, budget));
+    if gate.is_empty() {
         j
     } else {
         Box::new(Filter::new(j, Expr::And(gate)))
-    })
+    }
 }
 
 /// A scan. A pushed-down qual over no column gates it, as a join's does.
-fn scan(
-    table: &TableRef,
-    access: Access,
-    projection: &[usize],
-    filter: &Option<Expr>,
-    schema: Vec<Field>,
-) -> BoxedOp {
+fn scan(node: &Node, access: Access, projection: &[usize], filter: &Option<Expr>) -> BoxedOp {
+    let table = node.table.clone().expect("a scan's node has its table");
     let (gate, filter) = match filter.clone().map(gate::split) {
         Some((gate, rows)) => (gate, rows),
         None => (Vec::new(), None),
     };
     let scan = Box::new(Scan::new(
-        table.clone(),
+        table,
         access,
         projection.to_vec(),
         filter,
-        schema,
+        Arc::clone(&node.schema),
     ));
     if gate.is_empty() {
         scan
@@ -246,54 +253,74 @@ fn scan(
     }
 }
 
-fn build_node(plan: &PhysicalPlan, budget: &MemoryBudget) -> Result<BoxedOp> {
-    let schema = plan.schema()?;
+/// Builds `plan`, checked as `node`.
+pub(crate) fn build_node(
+    plan: &PhysicalPlan,
+    node: &Node,
+    budget: &MemoryBudget,
+) -> Result<BoxedOp> {
+    let schema = Arc::clone(&node.schema);
+    let child = |i: usize, p: &PhysicalPlan| build_node(p, &node.children[i], budget);
     Ok(match plan {
         PhysicalPlan::Values { rows, .. } => Box::new(ValuesOp::new(schema, rows.clone())),
         PhysicalPlan::SeqScan {
-            table,
-            projection,
-            filter,
-        } => scan(table, Access::All, projection, filter, schema),
+            projection, filter, ..
+        } => scan(node, Access::All, projection, filter),
         PhysicalPlan::IndexScan {
-            table,
             index,
             lo,
             hi,
             projection,
             filter,
+            ..
         } => {
             let access = Access::Range {
                 index: index.clone(),
                 lo: lo.clone(),
                 hi: hi.clone(),
             };
-            scan(table, access, projection, filter, schema)
+            scan(node, access, projection, filter)
         }
         PhysicalPlan::PkGet {
-            table,
             key,
             projection,
             filter,
-        } => scan(table, Access::Key(key.clone()), projection, filter, schema),
+            ..
+        } => scan(node, Access::Key(key.clone()), projection, filter),
         PhysicalPlan::HashJoin {
             left,
             right,
             kind,
             keys,
             residual,
-        } => join(left, right, *kind, keys.clone(), residual, schema, budget)?,
+        } => join(
+            child(0, left)?,
+            child(1, right)?,
+            *kind,
+            keys.clone(),
+            residual,
+            schema,
+            budget,
+        ),
         PhysicalPlan::NestedLoopJoin {
             left,
             right,
             kind,
             predicate,
-        } => join(left, right, *kind, Vec::new(), predicate, schema, budget)?,
+        } => join(
+            child(0, left)?,
+            child(1, right)?,
+            *kind,
+            Vec::new(),
+            predicate,
+            schema,
+            budget,
+        ),
         PhysicalPlan::Filter { input, predicate } => {
-            Box::new(Filter::new(build_node(input, budget)?, predicate.clone()))
+            Box::new(Filter::new(child(0, input)?, predicate.clone()))
         }
         PhysicalPlan::Project { input, exprs } => Box::new(Project::new(
-            build_node(input, budget)?,
+            child(0, input)?,
             exprs.iter().map(|(e, _)| e.clone()).collect(),
             schema,
         )),
@@ -302,18 +329,15 @@ fn build_node(plan: &PhysicalPlan, budget: &MemoryBudget) -> Result<BoxedOp> {
             group_by,
             aggs,
         } => Box::new(HashAggregate::new(
-            build_node(input, budget)?,
+            child(0, input)?,
             group_by.iter().map(|(e, _)| e.clone()).collect(),
             aggs.iter().map(|(a, _)| a.clone()).collect(),
             schema,
             budget,
         )?),
-        PhysicalPlan::Sort { input, keys } => Box::new(Sort::new(
-            build_node(input, budget)?,
-            keys.clone(),
-            None,
-            budget,
-        )),
+        PhysicalPlan::Sort { input, keys } => {
+            Box::new(Sort::new(child(0, input)?, keys.clone(), None, budget))
+        }
         PhysicalPlan::Limit {
             input,
             limit,
@@ -330,7 +354,7 @@ fn build_node(plan: &PhysicalPlan, budget: &MemoryBudget) -> Result<BoxedOp> {
                 && let Some(l) = l
             {
                 let sort = Sort::new(
-                    build_node(sorted, budget)?,
+                    build_node(sorted, &node.children[0].children[0], budget)?,
                     keys.clone(),
                     Some(l.saturating_add(o.unwrap_or(0))),
                     budget,
@@ -341,11 +365,7 @@ fn build_node(plan: &PhysicalPlan, budget: &MemoryBudget) -> Result<BoxedOp> {
                     offset.clone(),
                 )));
             }
-            Box::new(Limit::new(
-                build_node(input, budget)?,
-                limit.clone(),
-                offset.clone(),
-            ))
+            Box::new(Limit::new(child(0, input)?, limit.clone(), offset.clone()))
         }
         _ => unreachable!("checked above"),
     })

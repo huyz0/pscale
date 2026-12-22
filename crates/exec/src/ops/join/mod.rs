@@ -20,6 +20,8 @@
 
 mod probe;
 
+use std::sync::Arc;
+
 use super::basic::{filter_or_defer, reset};
 use super::prefix::first_failure;
 use super::{BoxedOp, Context, OUT_ROWS, Operator, hash};
@@ -29,7 +31,7 @@ use crate::eval::{eval, qual};
 use crate::expr::Expr;
 use crate::memory::{MemoryBudget, Reservation};
 use crate::plan::JoinKind;
-use crate::types::{Datum, Field, Schema};
+use crate::types::{Datum, Schema};
 
 const NONE: u32 = u32::MAX;
 
@@ -55,7 +57,7 @@ pub struct Join {
     left_keys: Vec<Expr>,
     right_keys: Vec<Expr>,
     residual: Option<Expr>,
-    schema: Schema,
+    schema: Arc<Schema>,
     hash_mask: u64,
     build: Build,
     reservation: Reservation,
@@ -96,7 +98,7 @@ impl Join {
         kind: JoinKind,
         keys: Vec<(Expr, Expr)>,
         residual: Option<Expr>,
-        schema: Schema,
+        schema: impl Into<Arc<Schema>>,
         budget: &MemoryBudget,
     ) -> Join {
         let (left_keys, right_keys) = keys.into_iter().unzip();
@@ -107,7 +109,7 @@ impl Join {
             left_keys,
             right_keys,
             residual,
-            schema,
+            schema: schema.into(),
             hash_mask: u64::MAX,
             build: Build::default(),
             reservation: budget.reservation(),
@@ -404,7 +406,7 @@ fn key_columns(
 }
 
 impl Operator for Join {
-    fn schema(&self) -> &[Field] {
+    fn schema(&self) -> &Arc<Schema> {
         &self.schema
     }
 

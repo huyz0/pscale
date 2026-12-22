@@ -58,6 +58,11 @@ pub fn start(settings: Settings) -> Running {
 }
 
 pub fn start_on(store: Store, settings: Settings) -> Running {
+    start_with(store, settings, 4)
+}
+
+/// With `workers` runtime threads.
+pub fn start_with(store: Store, settings: Settings, workers: usize) -> Running {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     listener.set_nonblocking(true).unwrap();
@@ -65,7 +70,7 @@ pub fn start_on(store: Store, settings: Settings) -> Running {
     let stopped = Arc::clone(&stop);
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(4)
+            .worker_threads(workers)
             .thread_stack_size(64 << 20)
             .enable_all()
             .build()

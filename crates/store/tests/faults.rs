@@ -69,8 +69,26 @@ fn a_log_file_that_cannot_be_created_stops_the_store() {
     }
 }
 
+/// A read beside others has changed nothing when it panics, so the store goes on.
 #[test]
-fn a_panic_under_the_mutex_ends_every_wait() {
+fn a_panic_in_a_shared_read_harms_nobody() {
+    run(async {
+        let s = open(&Disk::default());
+        assert_eq!(commit(&s, "a", 1).await, Ok(Ended::Committed));
+        let t = begin(&s, ReadCommitted);
+        let view = t.view().unwrap();
+        let broken = catch_unwind(AssertUnwindSafe(|| {
+            let read = t.read(view, b"12345678", |_| panic!("a decoder's bug"));
+            let _: Option<Result<(), _>> = futures_poll(std::pin::pin!(read));
+        }));
+        assert!(broken.is_err());
+        assert_eq!(commit(&s, "b", 1).await, Ok(Ended::Committed));
+        assert_eq!(s.tick(), Ok(()));
+    });
+}
+
+#[test]
+fn a_panic_under_the_lock_ends_every_wait() {
     run(async {
         let disk = Disk::default();
         let s = open(&disk);
@@ -205,6 +223,7 @@ fn a_waiter_woken_often_still_finds_its_deadlock() {
         let limits = Limits {
             deadlock: Duration::from_millis(40),
             lock: None,
+            session: None,
         };
         let a = begin_with(&s, ReadCommitted, limits).unwrap();
         let b = begin_with(&s, ReadCommitted, limits).unwrap();

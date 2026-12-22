@@ -1,5 +1,7 @@
 //! The table scans: every row, an index's range, or one primary key.
 
+use std::sync::Arc;
+
 use super::basic::{filter_or_defer, place, reset};
 use super::{Context, KeyEnd, OUT_ROWS, Operator, RowCursor};
 use crate::batch::{Batch, Column, Sel};
@@ -8,7 +10,7 @@ use crate::expr::Expr;
 use crate::plan::{IndexRef, KeyBound, TableRef};
 use crate::row::Decoder;
 use crate::scalar::eval::{Env, eval_row};
-use crate::types::{Datum, Field, Schema};
+use crate::types::{Datum, Schema};
 
 /// Which rows of its table a scan reads.
 #[derive(Clone, Debug)]
@@ -87,10 +89,10 @@ fn key_end<'a>(values: &'a Option<Vec<Datum>>, bound: &Option<KeyBound>) -> Opti
 /// A scan of a table's rows, all or those an index finds, with an optional
 /// filter, decoding only the columns the filter and the projection read.
 pub struct Scan {
-    table: TableRef,
+    table: Arc<TableRef>,
     projection: Vec<usize>,
     filter: Option<Expr>,
-    schema: Schema,
+    schema: Arc<Schema>,
     wanted: Vec<bool>,
     access: Access,
     /// What is left to read, once opened.
@@ -108,12 +110,13 @@ impl Scan {
     /// A scan of `table`'s rows by `access`, yielding `projection`'s columns where `filter`
     /// (over the table's columns) is true.
     pub fn new(
-        table: TableRef,
+        table: impl Into<Arc<TableRef>>,
         access: Access,
         projection: Vec<usize>,
         filter: Option<Expr>,
-        schema: Schema,
+        schema: impl Into<Arc<Schema>>,
     ) -> Scan {
+        let table = table.into();
         let mut wanted = vec![false; table.columns.len()];
         projection.iter().for_each(|&i| wanted[i] = true);
         if let Some(f) = &filter {
@@ -127,7 +130,7 @@ impl Scan {
             table,
             projection,
             filter,
-            schema,
+            schema: schema.into(),
             wanted,
             access,
             rows: Rows::None,
@@ -181,7 +184,7 @@ impl Scan {
 }
 
 impl Operator for Scan {
-    fn schema(&self) -> &[Field] {
+    fn schema(&self) -> &Arc<Schema> {
         &self.schema
     }
 

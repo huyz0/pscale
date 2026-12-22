@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use pscale_exec::expr::{BinaryOp, Expr as X};
+use pscale_exec::ops::Ready;
 use pscale_exec::plan::{KeyBound, PhysicalPlan as P, Query, TableRef};
 
 use crate::error::{SqlError, SqlResult};
@@ -18,7 +19,7 @@ pub const WRITTEN_ROWS: u64 = u64::MAX - 1;
 #[derive(Clone, Debug)]
 pub enum Program {
     /// Rows for the client.
-    Read(Arc<Query>),
+    Read(Arc<Ready>),
     /// `INSERT`, `UPDATE` or `DELETE`.
     Write(Arc<Write>),
 }
@@ -42,22 +43,22 @@ pub struct Write {
     /// The table.
     pub table: TableRef,
     /// The rows: whole rows of the table, as `kind` says.
-    pub source: Arc<Query>,
+    pub source: Arc<Ready>,
     /// The same over one row alone, read from [`CHANGED_ROW`], for a row that changed after the
     /// source read it: Postgres's `EvalPlanQual`. None for an insert.
-    pub recheck: Option<Arc<Query>>,
+    pub recheck: Option<Arc<Ready>>,
     /// The `RETURNING` columns over the written rows, read from [`WRITTEN_ROWS`].
-    pub returning: Option<Arc<Query>>,
+    pub returning: Option<Arc<Ready>>,
 }
 
 impl Program {
     /// Splits `query`.
-    pub fn new(query: &Arc<Query>) -> SqlResult<Program> {
+    pub fn new(query: &Arc<Ready>) -> SqlResult<Program> {
         let with = |root: P| {
-            Arc::new(Query {
+            Arc::new(Ready::new(Query {
                 init: query.init.clone(),
                 root,
-            })
+            }))
         };
         let (kind, table, source, returning) = match &query.root {
             P::Insert {

@@ -389,7 +389,7 @@ fn a_null_qual_arm_stops_its_row() {
 /// every one, batch by batch.
 #[test]
 fn a_run_starts_its_init_values_before_the_first_batch() {
-    use crate::ops::{Run, Settings};
+    use crate::ops::{Ready, Run, Settings};
     use std::sync::Arc;
     let mut src = MemSource::new();
     src.insert(&tab(E, "e"), &[]).unwrap();
@@ -411,7 +411,7 @@ fn a_run_starts_its_init_values_before_the_first_batch() {
         init: vec![InitValue::Expr(p1.binary(BinaryOp::Div, int(0)))],
         root: scan(E),
     };
-    let mut run = Run::new(Arc::new(q), settings.clone(), src.clone()).unwrap();
+    let mut run = Run::new(Arc::new(Ready::new(q)), settings.clone(), src.clone()).unwrap();
     let mut out = crate::batch::Batch::empty();
     assert_eq!(
         run.next(&mut out).unwrap_err().state,
@@ -427,7 +427,7 @@ fn a_run_starts_its_init_values_before_the_first_batch() {
         )],
         root: scan(T),
     };
-    let mut run = Run::new(Arc::new(q), settings, src).unwrap();
+    let mut run = Run::new(Arc::new(Ready::new(q)), settings, src).unwrap();
     let mut n = 0;
     while run.next(&mut out).unwrap() {
         n += out.rows();

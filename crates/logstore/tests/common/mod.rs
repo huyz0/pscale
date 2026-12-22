@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use bytes::Bytes;
 use pscale_logstore::{GroupLog, LogStore};
 use pscale_raft::{Entry, EntryKind, HardState, Index, Membership};
-use pscale_sim::{Entropy, LogDisk};
+use pscale_sim::{Entropy, LogDisk, SimDisk};
 
 /// The groups' logs as the store must return them, applied operation by operation.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -214,4 +214,19 @@ pub fn first_diff(found: &BTreeMap<u64, GroupLog>, model: &Model) -> String {
         }
     }
     String::new()
+}
+
+/// A crash that may also leave blocks of zeros after the last write, as the real disk writes them
+/// ahead (`DirDisk`) and keeps them when the writes over them are lost.
+pub fn crash(disk: &mut SimDisk, rng: &mut Entropy) {
+    disk.crash(rng);
+    if let Some(&last) = disk.list().unwrap().last()
+        && rng.chance(0.5)
+    {
+        let len = disk.contents(last).unwrap().len() as u64;
+        let zeros = vec![0; 4096 * (1 + rng.below(20)) as usize];
+        disk.write_at(last, len.next_multiple_of(4096), &zeros)
+            .unwrap();
+        disk.sync(last).unwrap();
+    }
 }

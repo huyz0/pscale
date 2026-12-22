@@ -155,7 +155,7 @@ impl Store {
         Ok(())
     }
 
-    /// One change of the files shown, then frees the memory they cover without the mutex.
+    /// One change of the files shown, then frees the memory they cover without the lock.
     fn shown(&self, f: impl FnOnce(&mut State)) {
         let mut g = self.lock();
         if g.stopped {

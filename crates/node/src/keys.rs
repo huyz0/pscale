@@ -1,11 +1,12 @@
 //! The node's keys on one machine: a master key in a file, and a key per database derived from
 //! it. The key hierarchy in a key management service (OQ-31) takes the file's place.
 
+use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use pscale_crypto::module::{ModuleAead, ModuleRandom};
 use pscale_crypto::{Aead as _, Key, MacKey, Nonce, SecureRandom, sst_key};
@@ -18,8 +19,13 @@ use pscale_txlog::Ciphers;
 /// the key: a second process that wrote the log would undo what this one acknowledged.
 pub(crate) struct MasterKey {
     key: Key,
+    /// Databases' keys as last derived: every commit window asks for one twice.
+    derived: Mutex<BTreeMap<u64, Key>>,
     _directory: File,
 }
+
+/// How many databases' keys are kept.
+const DERIVED: usize = 1_024;
 
 /// Makes a new entry of the directory `dir` durable.
 pub(crate) fn sync(dir: Option<&Path>) -> io::Result<()> {
@@ -65,6 +71,7 @@ impl MasterKey {
         let directory = lock(dir)?;
         Ok(MasterKey {
             key: Self::read(&dir.join("master.key"), !log.try_exists()?)?,
+            derived: Mutex::default(),
             _directory: directory,
         })
     }
@@ -213,7 +220,16 @@ impl Ciphers for MasterKey {
     type Aead = BoxedAead;
 
     fn dek(&self, db: u64) -> Option<Key> {
-        Some(database(&self.key, db))
+        let mut all = self.derived.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(key) = all.get(&db) {
+            return Some(key.clone());
+        }
+        if all.len() >= DERIVED {
+            all.clear();
+        }
+        let key = database(&self.key, db);
+        all.insert(db, key.clone());
+        Some(key)
     }
 
     fn revoked(&self, _: u64) -> bool {
@@ -228,6 +244,20 @@ impl Ciphers for MasterKey {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_kept_key_is_the_derived_one_and_the_kept_are_bounded() {
+        let dir = std::env::temp_dir().join(format!("pscale-keys-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let k = MasterKey::load(&dir, &dir.join("log")).unwrap();
+        for db in (0..DERIVED as u64 + 2).chain(0..3) {
+            let want = k.key.derive(b"db", &[&db.to_be_bytes()]);
+            assert_eq!(k.dek(db), Some(want.clone()));
+            assert_eq!(k.dek(db), Some(want), "from the kept ones");
+            assert!(k.derived.lock().unwrap().len() <= DERIVED);
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn a_file_s_sections_open_under_its_own_key_alone() {

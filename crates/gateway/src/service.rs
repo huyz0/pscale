@@ -1,7 +1,7 @@
 //! What a node offers its connections: its users, its databases and what sessions share.
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use pscale_catalog::{Database, Directory};
@@ -55,6 +55,8 @@ pub(crate) struct Shared {
     clock: Box<dyn Clock + Send + Sync>,
     next_row: AtomicI64,
     sessions: AtomicUsize,
+    /// How many were ever opened: the last one's number.
+    opened: AtomicU64,
 }
 
 /// A session counted, until dropped.
@@ -63,6 +65,11 @@ pub(crate) struct Place(Arc<Shared>);
 impl Place {
     pub(crate) fn node(&self) -> Arc<Shared> {
         Arc::clone(&self.0)
+    }
+
+    /// A number no other session has.
+    pub(crate) fn number(&self) -> u64 {
+        self.0.opened.fetch_add(1, Relaxed)
     }
 }
 
@@ -134,6 +141,7 @@ impl Gateway {
                 next_row: AtomicI64::new(since_epoch(clock.now()).max(1)),
                 clock: Box::new(clock),
                 sessions: AtomicUsize::new(0),
+                opened: AtomicU64::new(0),
             }),
             users,
             secret,

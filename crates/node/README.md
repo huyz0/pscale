@@ -9,9 +9,13 @@ PSCALE_PASSWORD=secret cargo run --release -p pscale-node -- --data /var/lib/psc
 psql -h 127.0.0.1 -U postgres
 ```
 
+The binary to ship or to compare with Postgres is `cargo build --profile dist -p pscale-node`:
+optimised across crates, some 10% less CPU for a commit and minutes more to build.
+
 `pscale --help` lists the options. The directory holds `log/`, the replicated log's segments with
 one voter, and `master.key`, from which each database's key is derived; without the key the log
-cannot be read, and a node refuses to start beside a log whose key is missing or readable by
+cannot be read. A log written before payload format 3 (December 2026) is not read either: start
+with a new directory. A node refuses to start beside a log whose key is missing or readable by
 others. The log is written with direct I/O and one `fdatasync` per group of commits; `--buffered`
 is for file systems without direct I/O and syncs just as well.
 

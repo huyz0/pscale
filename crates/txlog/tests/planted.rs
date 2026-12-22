@@ -7,6 +7,7 @@
 
 mod common;
 
+use std::ops::Range;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use common::matrix::{Plan, run, settings};
@@ -52,11 +53,11 @@ fn plans() -> [Plan; 5] {
     ]
 }
 
-/// The first seed whose run fails under `s`, if any within [`TRIES`] per plan.
-fn first_failure(s: &Settings) -> Option<(u64, String)> {
+/// The first of `seeds` whose run fails under `s`, if any, each tried with every plan.
+fn first_failure(s: &Settings, seeds: Range<u64>) -> Option<(u64, String)> {
     std::panic::set_hook(Box::new(|_| {}));
     let mut found = None;
-    'out: for seed in 0..TRIES {
+    'out: for seed in seeds {
         for plan in plans() {
             let s = s.clone();
             if let Err(e) = catch_unwind(AssertUnwindSafe(|| run(seed, plan, s))) {
@@ -101,7 +102,7 @@ recoverer_without!(no_min_three, min_three);
 recoverer_without!(no_adopt, adopt_chosen);
 
 fn expect_red(what: &str, s: Settings) {
-    match first_failure(&s) {
+    match first_failure(&s, 0..TRIES) {
         // The run lost or contradicted an acknowledged commit, not something else.
         Some((seed, msg)) => assert!(
             msg.contains("AckSurvives")
@@ -113,11 +114,32 @@ fn expect_red(what: &str, s: Settings) {
     }
 }
 
-#[test]
-fn the_production_rules_pass_the_same_seeds() {
-    if let Some((seed, msg)) = first_failure(&base()) {
+/// A quarter of the seeds the planted failures get, so that the quarters run side by side.
+fn production_rules_pass(quarter: u64) {
+    let each = TRIES / 4;
+    if let Some((seed, msg)) = first_failure(&base(), quarter * each..(quarter + 1) * each) {
         panic!("seed {seed}: {msg}");
     }
+}
+
+#[test]
+fn the_production_rules_pass_the_first_quarter_of_the_seeds() {
+    production_rules_pass(0);
+}
+
+#[test]
+fn the_production_rules_pass_the_second_quarter_of_the_seeds() {
+    production_rules_pass(1);
+}
+
+#[test]
+fn the_production_rules_pass_the_third_quarter_of_the_seeds() {
+    production_rules_pass(2);
+}
+
+#[test]
+fn the_production_rules_pass_the_last_quarter_of_the_seeds() {
+    production_rules_pass(3);
 }
 
 #[test]

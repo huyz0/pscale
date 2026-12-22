@@ -71,6 +71,45 @@ fn a_real_directory_with_direct_io_returns_its_history() {
     }
 }
 
+/// A small write past the end is followed by zeros, which the next ones overwrite, so that their
+/// syncs change no metadata; a large one is not.
+#[test]
+fn small_writes_go_into_blocks_filled_before() {
+    use pscale_sim::LogDisk;
+    const FILL: u64 = 512 << 10;
+    for open in [DirDisk::open_direct, DirDisk::open_buffered] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut disk = open(dir.path()).unwrap();
+        disk.create(1).unwrap();
+        let path = dir.path().join(format!("{:016x}.log", 1));
+        let len = || std::fs::metadata(&path).unwrap().len();
+        let mut block = pscale_logstore::AlignedBuf::default();
+        block.vec().resize(BLOCK, 7);
+        let ends: Vec<u64> = (0..FILL / BLOCK as u64 + 1)
+            .map(|i| {
+                disk.write_at(1, i * BLOCK as u64, block.data()).unwrap();
+                len()
+            })
+            .collect();
+        let (last, before) = ends.split_last().unwrap();
+        // The write that ends where the zeros do has none left to write over, and adds none.
+        assert!(before.iter().all(|&l| l == FILL), "{before:?}");
+        assert_eq!(*last, 2 * FILL);
+        let mut all = Vec::new();
+        disk.read_all(1, &mut all).unwrap();
+        let (data, zeros) = all.split_at(FILL as usize + BLOCK);
+        assert!(data.iter().all(|&b| b == 7) && zeros.iter().all(|&b| b == 0));
+        let mut large = pscale_logstore::AlignedBuf::default();
+        large.vec().resize(128 << 10, 8);
+        disk.write_at(1, 2 * FILL, large.data()).unwrap();
+        assert_eq!(
+            len(),
+            2 * FILL + (128 << 10),
+            "no zeros after a large write"
+        );
+    }
+}
+
 #[test]
 fn a_buffered_directory_returns_its_history() {
     let dir = tempfile::tempdir().unwrap();

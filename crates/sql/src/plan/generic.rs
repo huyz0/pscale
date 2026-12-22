@@ -10,9 +10,10 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use pscale_exec::expr::Expr as X;
+use pscale_exec::ops::Ready;
 use pscale_exec::plan::{InitValue, PhysicalPlan as P, Query};
 use pscale_exec::scalar::eval::{Env, eval_row};
-use pscale_exec::types::{Datum, SqlType as XType};
+use pscale_exec::types::{Datum, Field, SqlType as XType};
 
 use super::PlanSettings;
 use super::lower::{from_exec, literal, ty};
@@ -81,7 +82,7 @@ pub(crate) fn literals(e: &mut Expr) -> Vec<Slot> {
 #[derive(Clone, Debug)]
 pub struct Generic {
     /// The plan; slot `k` is parameter `first + k + 1`.
-    pub query: Arc<Query>,
+    pub query: Arc<Ready>,
     /// The same in the form its runner wants.
     pub program: Program,
     /// The statement's own parameter count: slots are numbered after them.
@@ -112,7 +113,7 @@ pub fn plan_generic(mut bound: Bound, settings: &PlanSettings) -> SqlResult<Gene
     let mut query = super::plan_statement(bound.stmt, bound.next_col, settings)?;
     hoist(&mut query, first);
     let mut bytes = weight(&mut query);
-    let query = Arc::new(query);
+    let query = Arc::new(Ready::new(query));
     let program = Program::new(&query)?;
     if let Program::Write(_) = program {
         // Its source, recheck and `RETURNING` are queries of their own.
@@ -322,7 +323,25 @@ fn weight(q: &mut Query) -> usize {
         }
     }
     each_expr(&mut q.root, &mut f);
-    1024 + 2 * n * std::mem::size_of::<X>()
+    let subqueries = q.init.iter().filter_map(|v| match v {
+        InitValue::Subquery(p) => Some(&**p),
+        InitValue::Expr(_) => None,
+    });
+    let columns: usize = subqueries.chain([&q.root]).map(columns).sum();
+    1024 + 2 * n * std::mem::size_of::<X>() + 2 * columns
+}
+
+/// The bytes of the column lists of the tables `p` reads: the plan has one and the executor keeps
+/// another with the checked plan.
+fn columns(p: &P) -> usize {
+    let own = match p {
+        P::SeqScan { table, .. } | P::IndexScan { table, .. } | P::PkGet { table, .. } => {
+            let field = |f: &Field| std::mem::size_of::<Field>() + f.name.len();
+            table.columns.iter().map(field).sum()
+        }
+        _ => 0,
+    };
+    own + p.children().into_iter().map(columns).sum::<usize>()
 }
 
 /// Hoists every expression over slots alone into an init value. A hoisted value reads no init

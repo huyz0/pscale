@@ -103,6 +103,7 @@ fn a_deadlock_fails_the_waiter_that_looks_first() {
         let limits = |ms| Limits {
             deadlock: Duration::from_millis(ms),
             lock: None,
+            session: None,
         };
         let a = begin_with(&s, ReadCommitted, limits(5)).unwrap();
         let b = begin_with(&s, ReadCommitted, limits(60_000)).unwrap();
@@ -122,6 +123,7 @@ fn a_wait_past_the_deadlock_check_goes_on() {
         let quick = Limits {
             deadlock: Duration::from_millis(1),
             lock: None,
+            session: None,
         };
         let (a, b) = (begin(&s, ReadCommitted), begin(&s, ReadCommitted));
         b.set_limits(quick);
@@ -317,6 +319,7 @@ fn a_dead_disk_stops_the_store_and_never_acknowledges() {
         let s = open(&disk);
         put(&s, &[("a", "1")]).await;
         let other = begin(&s, ReadCommitted);
+        let view = other.view().unwrap();
         {
             let mut d = disk.0.lock().unwrap();
             d.dies_after = Some(d.ops);
@@ -325,6 +328,12 @@ fn a_dead_disk_stops_the_store_and_never_acknowledges() {
         t.write(&key("a"), Some(b"2")).unwrap();
         assert_eq!(t.commit().await, Err(StoreError::Unknown));
         assert_eq!(other.view(), Err(StoreError::Stopped));
+        let a = key("a");
+        let read = other.read(view, &a, |v| v.is_some()).await;
+        assert_eq!(read, Err(StoreError::Stopped));
+        let mut chunk = Chunk::new();
+        let scan = other.scan(view, Included(&a), Unbounded, &mut chunk);
+        assert_eq!(scan.await, Err(StoreError::Stopped));
         assert_eq!(other.commit().await, Err(StoreError::Stopped));
         let begun = begin_with(&s, ReadCommitted, Limits::default());
         assert_eq!(begun.err(), Some(StoreError::Stopped));
@@ -359,6 +368,14 @@ fn a_row_changed_since_the_snapshot_fails_repeatable_read() {
         put(&s, &[("a", "2")]).await;
         let err = t.lock_current(view, &key("a"), Update).await.unwrap_err();
         assert_eq!(err, StoreError::Txn(TxnError::SerializationFailure));
+        // Its view was good, but the transaction failed.
+        let failed = StoreError::Txn(TxnError::InFailedTransaction);
+        let a = key("a");
+        let read = t.read(view, &a, |v| v.is_some()).await;
+        assert_eq!(read, Err(failed));
+        let mut chunk = Chunk::new();
+        let scan = t.scan(view, Included(&a), Unbounded, &mut chunk);
+        assert_eq!(scan.await, Err(failed));
         assert_eq!(t.commit().await, Ok(Ended::RolledBack));
     });
 }
