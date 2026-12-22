@@ -106,3 +106,93 @@ fn a_prepare_dropped_at_once_is_told_once() {
     assert_eq!(ids, [id, parts[0].id]);
     assert!(t.reps[l].take_unknown().is_empty());
 }
+
+/// Two parts, the first committed and told to its client, while no message of that gets through.
+fn told_to_the_client_alone() -> (Groups, [Branch; 2]) {
+    let mut s = Groups::new(2);
+    let parts = two(&mut s);
+    assert_eq!(s.commit(0, &parts), Ok(true));
+    let mut n = 0;
+    while s.end(parts[0]).is_none() || s.rep(0).kept_outcomes().count() == 0 {
+        s.step_with(|_, m| match m.say {
+            Say::Commit(_) => vec![],
+            _ => vec![0],
+        });
+        n += 1;
+        assert!(n < 100, "it commits");
+    }
+    assert_eq!(s.end(parts[0]), Some(End::Committed));
+    assert_eq!(s.newest(1, 1), None);
+    (s, parts)
+}
+
+/// A session that cleans up late does not end the parts that have not heard of the commit.
+#[test]
+fn nothing_is_abandoned_once_it_committed() {
+    let (mut s, parts) = told_to_the_client_alone();
+    s.steps(1);
+    s.rep(0).take_messages();
+    s.rep(0).abandon(parts[0], DB, &parts[1..]);
+    assert_eq!(s.rep(0).take_messages(), []);
+}
+
+#[test]
+fn a_part_in_doubt_that_asks_hears_of_the_commit() {
+    let (mut s, parts) = told_to_the_client_alone();
+    let said = s.asked(parts[0], Say::Inquire);
+    let ts = s.newest(0, 1).unwrap().0;
+    assert_eq!(said, [Say::Commit(ts)]);
+}
+
+/// A message that went astray says nothing of this group's.
+#[test]
+fn a_message_for_another_group_is_not_answered() {
+    let ts = pscale_clock::Timestamp::from_parts(1, 0);
+    let mut s = Groups::new(2);
+    let parts = two(&mut s);
+    let l = s.leader(0).unwrap();
+    for say in [Say::Prepare, Say::Status, Say::Inquire, Say::Commit(ts)] {
+        let m = pscale_txn::Message {
+            to: parts[1],
+            from: parts[0],
+            db: DB,
+            say,
+        };
+        let t = &mut s.g[0];
+        t.reps[l].receive_message(m, &mut t.nodes[l], &mut t.hosts[l]);
+        assert_eq!(t.reps[l].take_messages(), [], "{say:?}");
+    }
+}
+
+/// Another transaction's failure that nobody took yet is not this one's.
+#[test]
+fn a_commit_asked_for_beside_a_failed_one_is_answered() {
+    let mut s = Groups::new(2);
+    let parts = two(&mut s);
+    assert_eq!(s.commit(0, &parts), Ok(true));
+    let l = s.leader(0).unwrap();
+    let t = &mut s.g[0];
+    t.nodes[l].ciphers_mut().revoke(DB);
+    t.nodes[l].close_windows(&mut t.reps[l].host(&mut t.hosts[l]));
+    t.nodes[l].ciphers_mut().restore(DB);
+    s.kept.push(name(2));
+    let next = [s.write(0, name(2), 2, 7), s.write(1, name(2), 2, 7)];
+    assert_eq!(s.commit(0, &next), Ok(true));
+    s.steps(20);
+    assert!(matches!(s.end(parts[0]), Some(End::Aborted(_))));
+    assert_eq!(s.end(next[0]), Some(End::Committed));
+}
+
+/// A group has one part of a transaction: two would each hold the other's locks.
+#[test]
+fn two_parts_of_one_group_are_a_fault() {
+    for twice in [0, 1] {
+        let mut s = Groups::new(3);
+        let mut parts = vec![s.write(0, name(1), 1, 7)];
+        parts.extend([1, 2].map(|g| s.write(g, name(1), 1, 7)));
+        let again = s.write(twice, name(1), 2, 7);
+        parts.insert(1, again);
+        let commit = std::panic::AssertUnwindSafe(|| s.commit(0, &parts));
+        assert!(std::panic::catch_unwind(commit).is_err(), "{twice}");
+    }
+}

@@ -17,7 +17,7 @@ impl CommitLog for Nowhere {
 
 const AGE: Duration = Duration::from_secs(60);
 
-fn settings() -> Settings {
+pub(super) fn settings() -> Settings {
     Settings {
         fold_bytes: usize::MAX,
         fold_age: AGE,
@@ -27,7 +27,7 @@ fn settings() -> Settings {
 }
 
 /// Two buckets: 1 from database 0, 2 from database 10.
-fn engine(settings: Settings) -> Engine {
+pub(super) fn engine(settings: Settings) -> Engine {
     Engine::with_files(settings, Timestamp::ZERO, &Layout::new([(0, 1), (10, 2)]))
 }
 
@@ -323,52 +323,6 @@ fn the_log_is_needed_from_the_oldest_unfolded_commit() {
     };
     e.installed(&i, 11);
     assert_eq!(e.log_needed_from(), 6);
-}
-
-/// A node whose log begins after a prepare has its writes in files; one that has the prepare's
-/// entry has the prepare, or its log is wrong.
-#[test]
-fn an_outcome_of_a_prepare_before_the_log_begins_is_let_by() {
-    let resolve = |prepared_at| {
-        let mut e = engine(settings());
-        e.log_from(10);
-        let o = crate::Outcome {
-            branch: crate::Branch {
-                group: 1,
-                term: 1,
-                id: 1,
-            },
-            db: 1,
-            prepared_at,
-            commit_ts: Some(Timestamp::from_u64(5)),
-            others: vec![],
-            keep_from: 0,
-        };
-        e.resolve(o, 12).is_ok()
-    };
-    assert_eq!([9, 10, 11].map(resolve), [true, false, false]);
-}
-
-/// What a node skipped is needed from the log only past what the files hold.
-#[test]
-fn skipped_entries_that_files_hold_are_let_go() {
-    let mut e = engine(settings());
-    e.park(1, 4);
-    e.park(1, 9);
-    let mut i = Installed {
-        bucket: 1,
-        freeze_index: 6,
-        folds: Vec::new(),
-        floor: Timestamp::ZERO,
-        settled: 6,
-        purge: 0,
-        needs: u64::MAX,
-    };
-    e.installed(&i, 10);
-    assert_eq!(e.data.bucket(1).unwrap().parked, Some((7, 9)));
-    i.freeze_index = 9;
-    e.installed(&i, 11);
-    assert_eq!(e.data.bucket(1).unwrap().parked, None);
 }
 
 mod testkit {
