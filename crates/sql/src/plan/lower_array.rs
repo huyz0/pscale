@@ -4,9 +4,8 @@ use pscale_exec::arrays::{ArrayFunc, ArrayOp, Test};
 use pscale_exec::expr::Expr as X;
 use pscale_exec::types::{SqlType as XType, TypeKind};
 
-use super::lower::{
-    Lowerer, binary_op, common_kind, function_of, op_row, ty, unsupported_op, widen,
-};
+use super::lower::{Lowerer, common_kind, ty, widen};
+use super::operator::{binary_op, function_of, op_row, unsupported_op};
 use crate::error::{SqlError, SqlResult};
 use crate::ir::{ArrayForm, Expr};
 use crate::types::{Oid, SqlType};

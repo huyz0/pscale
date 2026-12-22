@@ -2,7 +2,7 @@
 
 use memchr::memmem;
 
-use super::kernel::{Bytea, Int4, Int8, Out, Text};
+use super::kernel::{Bytea, Float4, Float8, Int4, Int8, Out, Text};
 use super::string::{bits, put, slice};
 use super::table;
 use crate::error::{ExecError, Result, SqlState};
@@ -16,6 +16,8 @@ table! {
     2015 "btrim" (b: Bytea, set: Bytea) -> Bytea |out| = put(trim(b, set, true, true), out);
     1947 "decode" (s: Text, format: Text) -> Bytea |out| = decode(s, format, out);
     1946 "encode" (b: Bytea, format: Text) -> Text |out| = encode(b, format, out);
+    2425 "float4send" (x: Float4) -> Bytea |out| = put(&x.to_be_bytes(), out);
+    2427 "float8send" (x: Float8) -> Bytea |out| = put(&x.to_be_bytes(), out);
     723 "get_bit" (b: Bytea, n: Int8) -> Int4 = bit(b, n).map(|(i, k)| i32::from(b[i] >> k & 1));
     721 "get_byte" (b: Bytea, n: Int4) -> Int4 = index(b.len() as i64, n.into()).map(|i| b[i].into());
     2010 "length" (b: Bytea) -> Int4 = Ok(b.len() as i32);
@@ -26,6 +28,7 @@ table! {
     2014 "position" (b: Bytea, find: Bytea) -> Int4 = Ok(memmem::find(b, find).map_or(0, |at| at as i32 + 1));
     6196 "rtrim" (b: Bytea, set: Bytea) -> Bytea |out| = put(trim(b, set, false, true), out);
     724 "set_bit" (b: Bytea, n: Int8, to: Int4) -> Bytea |out| = set_bit(b, n, to, out);
+    1845 "to_ascii" (_s: Text) -> Text |_out| = Err(not_ascii());
     722 "set_byte" (b: Bytea, n: Int4, to: Int4) -> Bytea |out| = set_byte(b, n, to, out);
     2085 "substr" (b: Bytea, from: Int4, n: Int4) -> Bytea |out| = put(part(b, from, Some(n))?, out);
     2086 "substr" (b: Bytea, from: Int4) -> Bytea |out| = put(part(b, from, None)?, out);
@@ -35,6 +38,12 @@ table! {
 
 fn invalid(message: impl Into<String>) -> ExecError {
     ExecError::new(SqlState::InvalidParameterValue, message)
+}
+
+/// It reads LATIN1 and three more, which no database here is.
+fn not_ascii() -> ExecError {
+    let message = "encoding conversion from UTF8 to ASCII not supported";
+    ExecError::new(SqlState::FeatureNotSupported, message)
 }
 
 /// `n`, if there are more than `n` places.

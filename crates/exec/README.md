@@ -57,6 +57,9 @@ form Postgres writes; output follows `DateStyle` and `IntervalStyle` in `Env`. T
 `tests/tz_oracle.rs` checks every zone against Postgres. `PSCALE_PG17=... cargo test -p pscale-exec --test datetime_oracle --
 --ignored` compares generated inputs with a live Postgres 17 (`PSCALE_FUZZ_SEEDS` seeds of 400).
 
+`numeric`'s roots, powers and logarithms (`src/scalar/numeric_log.rs`) are 256-bit fixed point; `PSCALE_PG17=...
+cargo test -p pscale-exec --test math_oracle -- --ignored` compares random calls with a live Postgres 17.
+
 Benchmarks: `cargo bench -p pscale-exec --bench kernels` (time per row, allocations per batch) and
 `--bench ops` (the operator suite over 10⁶ rows; asserts at most 2 allocations per batch for a
 scan, filter and project pipeline). `scripts/exec-vs-pg.sh` times the same queries on Postgres 17.

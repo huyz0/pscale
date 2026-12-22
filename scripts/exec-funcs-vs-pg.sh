@@ -17,6 +17,13 @@ sqrt|sqrt(f)|f
 floor|floor(f)|f
 exp|exp(f / 1e4)|f
 round|round(n, 1)|n
+numeric_sqrt|sqrt(n)|n
+numeric_exp|exp(n * 0.01)|n
+numeric_ln|ln(n + 1)|n
+numeric_log|log(2, n + 1)|n
+numeric_power|power(n + 1, 1.5)|n
+numeric_cube|power(n, 3)|n
+erf|erf(f / 1e3)|f
 to_hex|to_hex(i)|i
 lower|lower(t)|t
 length|length(t)|t

@@ -6,7 +6,7 @@ use std::hint::black_box;
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
 use pscale_exec::batch::{BATCH_ROWS, Batch, Column, Sel};
 use pscale_exec::eval::eval;
-use pscale_exec::expr::Expr;
+use pscale_exec::expr::{BinaryOp, Expr};
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::testgen::call;
 use pscale_exec::types::{Datum, Numeric, SqlType, TypeKind};
@@ -46,12 +46,15 @@ fn batch() -> Batch {
 }
 
 fn bench(c: &mut Criterion) {
+    use BinaryOp::{Add, Div, Mul};
     use TypeKind::{Bytea, Float8, Int4, Numeric as Num, Text};
     let b = batch();
     let env = Env::default();
     let [i, f, n, t, y, w] = [0, 1, 2, 3, 4, 5].map(Expr::Column);
     let int = |v| Expr::lit(Datum::Int4(v));
     let text = |s: &str| Expr::lit(Datum::Text(s.into()));
+    let num = |mantissa, scale| Expr::lit(Datum::Numeric(Numeric { mantissa, scale }));
+    let with = |e: Expr, op, mantissa, scale| e.binary(op, num(mantissa, scale));
     let cases: Vec<(&str, &[TypeKind], Vec<Expr>)> = vec![
         ("abs", &[Int4], vec![i.clone()]),
         ("sqrt", &[Float8], vec![f.clone()]),
@@ -59,12 +62,28 @@ fn bench(c: &mut Criterion) {
         (
             "exp",
             &[Float8],
-            vec![f.clone().binary(
-                pscale_exec::expr::BinaryOp::Div,
-                Expr::lit(Datum::Float8(1e4)),
-            )],
+            vec![f.clone().binary(Div, Expr::lit(Datum::Float8(1e4)))],
         ),
-        ("round", &[Num, Int4], vec![n, int(1)]),
+        ("round", &[Num, Int4], vec![n.clone(), int(1)]),
+        ("numeric_sqrt", &[Num], vec![n.clone()]),
+        ("numeric_exp", &[Num], vec![with(n.clone(), Mul, 1, 2)]),
+        ("numeric_ln", &[Num], vec![with(n.clone(), Add, 1, 0)]),
+        (
+            "numeric_log",
+            &[Num, Num],
+            vec![num(2, 0), with(n.clone(), Add, 1, 0)],
+        ),
+        (
+            "numeric_power",
+            &[Num, Num],
+            vec![with(n.clone(), Add, 1, 0), num(15, 1)],
+        ),
+        ("numeric_cube", &[Num, Num], vec![n, num(3, 0)]),
+        (
+            "erf",
+            &[Float8],
+            vec![f.clone().binary(Div, Expr::lit(Datum::Float8(1e3)))],
+        ),
         ("to_hex", &[Int4], vec![i.clone()]),
         ("lower", &[Text], vec![t.clone()]),
         ("length", &[Text], vec![t.clone()]),
@@ -124,7 +143,8 @@ fn bench(c: &mut Criterion) {
         let function = match name {
             "format_ident" => "format",
             "translate_case" => "translate",
-            name => name,
+            "numeric_cube" => "power",
+            name => name.trim_start_matches("numeric_"),
         };
         let e = call(function, kinds, args);
         let mut run = || {

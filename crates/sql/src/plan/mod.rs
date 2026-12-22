@@ -9,6 +9,7 @@ pub(crate) mod generic;
 mod joinorder;
 pub(crate) mod lower;
 mod lower_array;
+mod operator;
 mod paths;
 pub mod program;
 mod prune;

@@ -8,6 +8,7 @@ mod bytea;
 mod cell;
 mod dates;
 mod draws;
+mod erf;
 mod float;
 mod format;
 mod hash;
@@ -96,8 +97,9 @@ impl fmt::Debug for Func {
 }
 
 /// Every entry, a slice per module.
-static TABLES: [&[Entry]; 21] = [
+static TABLES: &[&[Entry]] = &[
     float::TABLE,
+    erf::TABLE,
     int::TABLE,
     numeric::TABLE,
     numeric::NULLABLE,
