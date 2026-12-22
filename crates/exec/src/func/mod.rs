@@ -9,6 +9,7 @@ mod cell;
 mod dates;
 mod draws;
 mod float;
+mod format;
 mod hash;
 mod int;
 mod kernel;
@@ -91,7 +92,7 @@ impl fmt::Debug for Func {
 }
 
 /// Every entry, a slice per module.
-static TABLES: [&[Entry]; 17] = [
+static TABLES: [&[Entry]; 20] = [
     float::TABLE,
     int::TABLE,
     numeric::TABLE,
@@ -109,6 +110,9 @@ static TABLES: [&[Entry]; 17] = [
     parts::TABLE,
     parts::NAMED,
     overlaps::TABLE,
+    format::TIMES,
+    format::NUMBERS,
+    format::INPUTS,
 ];
 
 /// Whether a value of kind `given` is passed as `declared` without a cast.

@@ -270,6 +270,9 @@ fn values(func: Func, kind: TypeKind) -> &'static [&'static str] {
     }
 }
 
+/// Functions of a template.
+const FORMATS: [&str; 3] = ["to_char", "to_date", "to_number"];
+
 /// The most calls of one function.
 const CALLS: usize = 100;
 
@@ -316,10 +319,11 @@ fn calls(func: Func, rng: &mut Rng, out: &mut Vec<Expr>) {
 fn functions_match_recorded_postgres() {
     let mut rng = Rng::new(1);
     let mut out = Vec::new();
-    // `parts_oracle` has the others, and a session's functions answer differently each time.
+    // `parts_oracle` and `format_oracle` have the others, and a session's functions answer differently each time.
     let session = |f: &Func| f.is_volatile() || f.name() == "statement_timestamp";
     let here = |f: &Func| !session(f) && (f.is_strict() || f.name() == "quote_nullable");
-    for func in Func::all().filter(|f| here(f) && !parts::NAMES.contains(&f.name())) {
+    let elsewhere = |f: &Func| parts::NAMES.contains(&f.name()) || FORMATS.contains(&f.name());
+    for func in Func::all().filter(|f| here(f) && !elsewhere(f)) {
         calls(func, &mut rng, &mut out);
     }
     recorded::check_near("functions", &out);

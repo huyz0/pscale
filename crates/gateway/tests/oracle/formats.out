@@ -1,0 +1,149 @@
+> create table fm (id int primary key, n numeric, f float8, r float4, i int8, at timestamptz, l timestamp, span interval, t text)
+done CREATE TABLE
+ready I
+> insert into fm values (1, 1234.567, 1234.567, 12.5, 42, '2024-03-31 01:30+00', '2023-12-31 23:59:59.5', '1 mon 3 days 04:05:06', 'FM999,999.00'), (2, -0.5, -0.5, -0.5, -3999, '1999-01-01 00:00+00', '0044-03-15 BC', '-25:00', 'S9.9'), (3, null, null, null, null, null, null, null, null), (4, 'NaN', 'Infinity', 'NaN', 3999, 'infinity', '-infinity', 'infinity', 'RN')
+done INSERT 0 4
+ready I
+> set timezone = 'Europe/Berlin'
+done SET
+parameter TimeZone=Europe/Berlin
+ready I
+> select id, to_char(n, t), to_char(f, t), to_char(r, t), to_char(i, t) from fm where id < 4 order by id
+columns id:23:4:-1:0 to_char:25:-1:-1:0 to_char:25:-1:-1:0 to_char:25:-1:-1:0 to_char:25:-1:-1:0
+row 1 | 1,234.57 | 1,234.57 | 12.50 | 42.00
+row 2 |  -.5 |  -.5 |  -.5 | -#.#
+row 3 | null | null | null | null
+done SELECT 3
+ready I
+> select to_char(n, t) from fm where id = 4
+columns to_char:25:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert NaN to integer
+ready I
+> select id, to_char(n, '999D99'), to_char(i, 'FMRN'), to_char(i, '9999PR'), to_char(id, '000') from fm order by id
+columns id:23:4:-1:0 to_char:25:-1:-1:0 to_char:25:-1:-1:0 to_char:25:-1:-1:0 to_char:25:-1:-1:0
+row 1 |  ###.## | XLII |    42  |  001
+row 2 |    -.50 | ############### | <3999> |  002
+row 3 | null | null | null |  003
+row 4 |  NaN | MMMCMXCIX |  3999  |  004
+done SELECT 4
+ready I
+> select id, to_char(at, 'YYYY-MM-DD HH24:MI:SS TZ OF'), to_char(l, 'Day DD Mon YYYY BC'), to_char(span, 'DD HH24:MI') from fm order by id
+columns id:23:4:-1:0 to_char:25:-1:-1:0 to_char:25:-1:-1:0 to_char:25:-1:-1:0
+row 1 | 2024-03-31 03:30:00 CEST +02 | Sunday    31 Dec 2023 AD | 03 04:05
+row 2 | 1999-01-01 01:00:00 CET +01 | Friday    15 Mar 0044 BC | 00 -25:00
+row 3 | null | null | null
+row 4 | null | null | null
+done SELECT 4
+ready I
+> select to_char(at, 'YYYY') as y, count(*) from fm group by to_char(at, 'YYYY') order by y nulls first
+columns y:25:-1:-1:0 count:20:8:-1:0
+row null | 2
+row 1999 | 1
+row 2024 | 1
+done SELECT 3
+ready I
+> select id from fm where to_char(at, 'YYYY-MM') = '2024-03'
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select id from fm where at = to_timestamp('31 03 2024 03:30', 'DD MM YYYY HH24:MI')
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select to_date('2024-060', 'YYYY-DDD'), to_number('1,234.5-', '9G999D9S'), to_timestamp('2024-07-01 12', 'YYYY-MM-DD HH24')
+columns to_date:1082:4:-1:0 to_number:1700:-1:-1:0 to_timestamp:1184:8:-1:0
+row 2024-02-29 | -1234.5 | 2024-07-01 12:00:00+02
+done SELECT 1
+ready I
+> select to_char(d, 'YYYY') from (values (date '2024-02-29')) v (d)
+columns to_char:25:-1:-1:0
+row 2024
+done SELECT 1
+ready I
+> select to_char(12::int2, '99'), to_char(1.5, '9.9'), to_char(12, '99')
+columns to_char:25:-1:-1:0 to_char:25:-1:-1:0 to_char:25:-1:-1:0
+row  12 |  1.5 |  12
+done SELECT 1
+ready I
+> select to_char('2024-01-01', 'YYYY')
+error | S ERROR | C 42725 | M function to_char(unknown, unknown) is not unique | H Could not choose a best candidate function. You might need to add explicit type casts. | P 8
+ready I
+> select to_char(1, null), to_date(null, 'YYYY'), to_char(1, '')
+columns to_char:25:-1:-1:0 to_date:1082:4:-1:0 to_char:25:-1:-1:0
+row null | null | 
+done SELECT 1
+ready I
+> select to_char(1, '9PR9')
+columns to_char:25:-1:-1:0
+error | S ERROR | C 42601 | M "9" must be ahead of "PR"
+ready I
+> select to_char(1, '9.9FMEEEE')
+columns to_char:25:-1:-1:0
+error | S ERROR | C 42601 | M "EEEE" is incompatible with other formats | D "EEEE" may only be used together with digit and decimal point patterns.
+ready I
+> select to_char(interval '1 day', 'Day')
+columns to_char:25:-1:-1:0
+error | S ERROR | C 22007 | M invalid format specification for an interval value | H Intervals are not tied to specific calendar dates.
+ready I
+> select to_date('2024-13-01', 'YYYY-MM-DD')
+columns to_date:1082:4:-1:0
+error | S ERROR | C 22008 | M date/time field value out of range: "2024-13-01"
+ready I
+> select to_date('2024-xx-01', 'YYYY-MM-DD')
+columns to_date:1082:4:-1:0
+error | S ERROR | C 22007 | M invalid value "xx" for "MM" | D Value must be an integer.
+ready I
+> select to_date('Marz', 'Month')
+columns to_date:1082:4:-1:0
+error | S ERROR | C 22007 | M invalid value "Marz" for "Month" | D The given value did not match any of the allowed values for this field.
+ready I
+> select to_date('2024 10', 'YYYY IW')
+columns to_date:1082:4:-1:0
+error | S ERROR | C 22007 | M invalid combination of date conventions | H Do not mix Gregorian and ISO week date conventions in a formatting template.
+ready I
+> select to_timestamp('25', 'HH24')
+columns to_timestamp:1184:8:-1:0
+error | S ERROR | C 22008 | M date/time field value out of range: "25"
+ready I
+> select to_timestamp('13', 'HH12')
+columns to_timestamp:1184:8:-1:0
+error | S ERROR | C 22007 | M hour "13" is invalid for the 12-hour clock | H Use the 24-hour clock, or give an hour between 1 and 12.
+ready I
+> select to_number('12', 'RN')
+columns to_number:1700:-1:-1:0
+error | S ERROR | C 0A000 | M "RN" not supported for input
+ready I
+> select to_number('abc', '999')
+columns to_number:1700:-1:-1:0
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: " "
+ready I
+> set timezone = 'Asia/Kolkata'
+done SET
+parameter TimeZone=Asia/Kolkata
+ready I
+> \parse p [1184 25] select to_char($1, $2), to_timestamp($2, 'YYYY') as t
+> \describe s p
+> \bind - p ['2024-01-01 00:00+00' '2024'] [0]
+> \execute - 0
+> \bind - p ['2024-01-01 00:00+00' 'x'] [0]
+> \execute - 0
+> \sync
+parsed
+parameters 1184 25
+columns to_char:25:-1:-1:0 t:1184:8:-1:0
+bound
+row 2024 | 2024-01-01 00:00:00+05:30
+done SELECT 1
+bound
+error | S ERROR | C 22007 | M invalid value "x" for "YYYY" | D Value must be an integer.
+ready I
+> select to_char(timestamptz '2024-01-01 00:00+00', 'HH24:MI TZH:TZM')
+columns to_char:25:-1:-1:0
+row 05:30 +05:30
+done SELECT 1
+ready I
+> drop table fm
+done DROP TABLE
+ready I

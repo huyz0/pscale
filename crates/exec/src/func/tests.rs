@@ -53,6 +53,12 @@ fn value(kind: TypeKind, rng: &mut Rng) -> Datum {
         "week",
         "Hour",
         "decade",
+        "FM9,990.0",
+        "S999",
+        "YYYY-MM-DD",
+        "FMDay HH12 AM",
+        "12.5",
+        "2024-02-29",
     ];
     let word = || rng.clone().pick(&words);
     match kind {
