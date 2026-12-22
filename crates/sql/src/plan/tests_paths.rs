@@ -176,3 +176,32 @@ fn not_in_hashes_exactly_when_both_sides_are_provably_never_null() {
         assert_eq!(!p.contains("IsNotFalse"), plain, "{sql}: {p}");
     }
 }
+
+/// The tables a plan reads, left to right.
+fn leaves(p: &P, out: &mut Vec<String>) {
+    match p {
+        P::SeqScan { table, .. } | P::IndexScan { table, .. } | P::PkGet { table, .. } => {
+            out.push(table.name.clone());
+        }
+        other => other.children().into_iter().for_each(|c| leaves(c, out)),
+    }
+}
+
+#[test]
+fn a_forced_join_order_reads_the_tables_in_that_order() {
+    let sql = "select a from t, u, s where a = x and y = v";
+    for (order, want) in [
+        (vec![0, 1, 2], ["t", "u", "s"]),
+        (vec![2, 1, 0], ["s", "u", "t"]),
+        (vec![1, 0, 2], ["u", "t", "s"]),
+    ] {
+        let settings = PlanSettings {
+            join_order: Some(order.clone()),
+            hashjoin: false,
+            ..PlanSettings::default()
+        };
+        let mut got = Vec::new();
+        leaves(&body(sql, settings), &mut got);
+        assert_eq!(got, want, "{order:?}");
+    }
+}
