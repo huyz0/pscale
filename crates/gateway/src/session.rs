@@ -23,9 +23,9 @@ use crate::error::{Failure, Result, fail};
 use crate::guc::Gucs;
 use crate::options::split_options;
 use crate::params;
-use crate::portal::{Bound, Kind, Part, Portal, Run, Simple, Statement, is_plain};
+use crate::portal::{Bound, Kind, Part, Plan, Portal, Run, Simple, Statement, is_plain};
 use crate::rows::{Sender, fields};
-use crate::run::{Last, Text, planning, replan};
+use crate::run::{Last, Text, planning};
 use crate::service::{Open, Place, Shared};
 use crate::stop::{Deadline, Stop};
 
@@ -234,7 +234,7 @@ impl Session {
         max: u64,
         out: &mut Output<'_>,
     ) -> Result<Progress> {
-        let ends = matches!(p.statement.kind(), Kind::Command(u) if u.ends_failed_block());
+        let ends = matches!(p.statement.kind(), Kind::Command(u, _) if u.ends_failed_block());
         if !ends && !matches!(p.statement.kind(), Kind::Empty) {
             self.block.check_failed()?;
         }
@@ -254,7 +254,7 @@ impl Session {
                     out.empty();
                     return Ok(Progress::Done);
                 }
-                Kind::Command(u) => {
+                Kind::Command(u, _) => {
                     let mut notices = Vec::new();
                     let rows = self.command(u, &mut notices).await;
                     self.notify(&notices, out);
@@ -290,8 +290,7 @@ impl Session {
         let all = planning(sql, || parse(sql, strings))?;
         let raw = match all.as_slice() {
             [] => {
-                let held = self.hold(256)?;
-                return Ok((Statement::new(Kind::Empty, held), StatementDesc::default()));
+                return Ok((Statement::new(Kind::Empty), StatementDesc::default()));
             }
             [one] => one,
             _ => {
@@ -308,7 +307,7 @@ impl Session {
                 fields: command::fields(&u),
             };
             let held = self.hold(512 + 4 * sql.len())?;
-            return Ok((Statement::new(Kind::Command(u), held), desc));
+            return Ok((Statement::new(Kind::Command(u, held)), desc));
         }
         self.block.check_failed()?;
         self.enter()?;
@@ -319,9 +318,12 @@ impl Session {
         let p = planning(sql, || {
             Prepared::new(&*seen.catalog, &d.bind, &d.plan, sql, &types, &env)
         })?;
-        let held = self.hold(p.bytes())?;
         let desc = describe(&p);
-        Ok((Statement::new(Kind::Planned(Mutex::new(p)), held), desc))
+        let plan = Plan {
+            held: Arc::new(self.hold(p.bytes())?),
+            prepared: p,
+        };
+        Ok((Statement::new(Kind::Planned(Mutex::new(plan))), desc))
     }
 
     async fn bind_portal(
@@ -330,7 +332,7 @@ impl Session {
         given: Params<'_>,
         formats: &[Format],
     ) -> Result<Portal> {
-        let ends = matches!(st.kind(), Kind::Command(u) if u.ends_failed_block());
+        let ends = matches!(st.kind(), Kind::Command(u, _) if u.ends_failed_block());
         if !ends && !matches!(st.kind(), Kind::Empty) {
             self.block.check_failed()?;
         }
@@ -352,8 +354,8 @@ impl Session {
             let reads = {
                 let q = q.lock().unwrap_or_else(PoisonError::into_inner);
                 let env = self.env();
-                bound.params = params::decode(given, q.params(), &env)?.into();
-                q.reads()
+                bound.params = params::decode(given, q.prepared.params(), &env)?.into();
+                q.prepared.reads()
             };
             // A query sees what is there now, a write what is there when it runs (`PortalStart`).
             if reads {
@@ -380,8 +382,7 @@ impl Session {
         self.enter()?;
         let seen = self.see().await?;
         let mut q = q.lock().unwrap_or_else(PoisonError::into_inner);
-        let d = self.gucs.get();
-        replan(&mut q, &seen.catalog, &d.bind, &self.env())?;
+        self.replan(&mut q, &seen.catalog)?;
         Ok(None)
     }
 }

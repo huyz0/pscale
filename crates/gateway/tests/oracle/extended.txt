@@ -398,6 +398,9 @@ begin
 \bind - -
 \execute - 1
 \sync
+;
+\execute - 1
+\sync
 select 7
 \execute - 1
 \sync

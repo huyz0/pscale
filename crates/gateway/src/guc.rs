@@ -310,9 +310,17 @@ impl Gucs {
             .map(|(s, v)| [s.name, &**v, s.about])
     }
 
-    /// What a savepoint's copy of them may take.
-    pub(crate) fn bytes(&self) -> usize {
-        self.now.bytes() + self.after.bytes()
+    /// What keeping them takes beside `earlier`, kept already: nothing if none was set since.
+    pub(crate) fn bytes_since(&self, earlier: Option<&Saved>) -> usize {
+        let is = |v: &Arc<Values>| {
+            earlier.is_some_and(|s| Arc::ptr_eq(&s.now, v) || Arc::ptr_eq(&s.after, v))
+        };
+        let now = if is(&self.now) { 0 } else { self.now.bytes() };
+        if is(&self.after) || Arc::ptr_eq(&self.now, &self.after) {
+            now
+        } else {
+            now + self.after.bytes()
+        }
     }
 
     /// What to go back to when the transaction or the savepoint rolls back.

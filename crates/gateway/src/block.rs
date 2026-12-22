@@ -402,6 +402,12 @@ impl Block {
         Ok(())
     }
 
+    /// The settings kept last, by a savepoint or the block.
+    pub(crate) fn saved(&self) -> Option<&Saved> {
+        let last = self.savepoints.last().map(|s| &s.gucs);
+        last.or(self.before.as_ref())
+    }
+
     fn find(&self, name: &str) -> Result<usize> {
         match self.savepoints.iter().rposition(|s| s.name == name) {
             Some(i) => Ok(i),
@@ -460,12 +466,7 @@ impl Block {
                     let _ = t.fail_statement();
                 }
                 // The settings go back at once: the client is told of them.
-                let saved = self
-                    .savepoints
-                    .last()
-                    .map(|s| &s.gucs)
-                    .or(self.before.as_ref());
-                if let Some(saved) = saved {
+                if let Some(saved) = self.saved() {
                     gucs.restore(saved.clone());
                 }
             }

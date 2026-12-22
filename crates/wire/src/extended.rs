@@ -203,9 +203,12 @@ impl<S: Service> Connection<S> {
     }
 
     async fn query<T: Transport>(&mut self, sql: &str, io: &mut T) -> Result<(), Failure> {
-        // A simple query drops the unnamed statement and portal, as `exec_simple_query` does.
+        // A simple query drops the unnamed statement, as `exec_simple_query` does, and one with a
+        // statement in it the unnamed portal.
         self.unnamed_statement = None;
-        self.unnamed_portal = None;
+        if !sql.bytes().all(|b| b.is_ascii_whitespace() || b == b';') {
+            self.unnamed_portal = None;
+        }
         let Self {
             session,
             out,

@@ -69,4 +69,3 @@ original (AC-54); totals and method are in [VERIFIED.md](VERIFIED.md). Each entr
 | `resolve/polymorphic.rs:32:9: delete match arm 5077 \| 5079 in resolve_polymorphic` | Only lag and lead take anycompatible; window functions are refused after binding, so the result type is never used (`select lag(a, 1, 2.5) over () from t` describes as Postgres). |
 | `types.rs:284:19: replace \| with ^ in numeric_typmod` | The precision bits and the 11 scale bits do not overlap. |
 | `types.rs:74:47: replace < with <= in SqlType::numeric_precision_scale` | No numeric typmod equals VARHDRSZ: precision is at least 1. |
-| `utility/define.rs:383:13: delete field date_style from struct Env expression in NewTable<'_>::settle`<br>`utility/define.rs:384:13: delete field now from struct Env expression in NewTable<'_>::settle` | OPEN, not equivalent: no test creates a table whose default depends on DateStyle or the clock. Code merged from the stored-catalog work; reported to that thread. |

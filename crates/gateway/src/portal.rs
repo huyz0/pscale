@@ -14,17 +14,17 @@ use pscale_wire::Format;
 use crate::block::Mark;
 use crate::run::Rows;
 
-/// A prepared statement. Its portals hold it too, and what it takes of the session's memory.
+/// A prepared statement. Its portals hold it too.
 #[derive(Clone)]
-pub struct Statement(Arc<(Kind, Reservation)>);
+pub struct Statement(Arc<Kind>);
 
 impl Statement {
-    pub(crate) fn new(kind: Kind, held: Reservation) -> Self {
-        Statement(Arc::new((kind, held)))
+    pub(crate) fn new(kind: Kind) -> Self {
+        Statement(Arc::new(kind))
     }
 
     pub(crate) fn kind(&self) -> &Kind {
-        &self.0.0
+        &self.0
     }
 }
 
@@ -33,8 +33,15 @@ impl Statement {
 pub(crate) enum Kind {
     /// Nothing but spaces and comments.
     Empty,
-    Command(Utility),
-    Planned(Mutex<Prepared>),
+    Command(Utility, #[expect(dead_code, reason = "held")] Reservation),
+    Planned(Mutex<Plan>),
+}
+
+/// A planned statement with its part of the session's memory, which a running portal keeps for as
+/// long as it runs this plan.
+pub(crate) struct Plan {
+    pub(crate) prepared: Prepared,
+    pub(crate) held: Arc<Reservation>,
 }
 
 /// A bound statement, or a simple query's statements.

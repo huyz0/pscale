@@ -9,9 +9,8 @@ use pscale_exec::memory::{MemoryBudget, Reservation};
 use pscale_exec::ops::{Run, Settings};
 use pscale_exec::plan::{PhysicalPlan, Query};
 use pscale_exec::scalar::datetime::DateStyle;
-use pscale_exec::scalar::eval::Env;
 use pscale_exec::types::Datum;
-use pscale_sql::cache::{Cached, PlanCache, Prepared};
+use pscale_sql::cache::{Cached, PlanCache};
 use pscale_sql::plan::Program;
 use pscale_sql::plan::program::{WRITTEN_ROWS, Write, WriteKind};
 use pscale_sql::{Catalog, SqlError};
@@ -21,6 +20,7 @@ use pscale_wire::{Format, Output};
 
 use crate::dml;
 use crate::error::{Result, fail};
+use crate::portal::Plan;
 use crate::rows::{Sender, fields};
 use crate::service::Shared;
 use crate::session::Session;
@@ -33,7 +33,7 @@ pub(crate) enum Text<'a> {
     /// A simple query's text.
     Simple(&'a str),
     /// A prepared one with its parameters.
-    Prepared(&'a Mutex<Prepared>, &'a Arc<[Datum]>),
+    Prepared(&'a Mutex<Plan>, &'a Arc<[Datum]>),
 }
 
 /// What a statement reads: its transaction, its view and the catalog there.
@@ -48,6 +48,8 @@ struct Planned {
     params: Arc<[Datum]>,
     /// The result columns, for a simple query.
     columns: Option<Arc<Cached>>,
+    /// A prepared statement's plan, as part of the session's memory.
+    held: Option<Arc<Reservation>>,
 }
 
 /// Everything a running statement needs.
@@ -113,29 +115,13 @@ impl Statement {
     }
 }
 
-/// A text that takes a while to plan, in bytes.
-const LONG: usize = 16 << 10;
-
 /// Parses or plans `text`; one so long that it takes a while moves the other sessions' tasks off
 /// the thread first.
 pub(crate) fn planning<T>(text: &str, f: impl FnOnce() -> T) -> T {
-    if text.len() > LONG { blocking(f) } else { f() }
-}
-
-/// Makes sure that `p` is planned for `catalog`.
-pub(crate) fn replan(
-    p: &mut Prepared,
-    catalog: &Snapshot,
-    settings: &pscale_sql::bind::Settings,
-    env: &Env<'_>,
-) -> std::result::Result<(), SqlError> {
-    if p.stands(catalog, settings) {
-        return Ok(());
-    }
-    if p.text().len() > LONG {
-        blocking(|| p.revalidate(catalog, settings, env))
+    if text.len() > 16 << 10 {
+        blocking(f)
     } else {
-        p.revalidate(catalog, settings, env)
+        f()
     }
 }
 
@@ -173,6 +159,8 @@ pub(crate) struct Rows {
     sent: u64,
     style: DateStyle,
     columns: Option<Arc<Cached>>,
+    /// The plan it runs, even when the statement has another by now.
+    _held: Option<Arc<Reservation>>,
     /// Keeps what the statement sees once another begins, until its last row is read.
     kept: Option<Arc<Kept>>,
 }
@@ -220,6 +208,7 @@ impl Rows {
             sent: 0,
             style: DateStyle::default(),
             columns: None,
+            _held: None,
             kept: None,
         }
     }
@@ -361,12 +350,13 @@ impl Session {
                     program: hit.plan.generic.program.clone(),
                     params: hit.params.into(),
                     columns: Some(hit.plan),
+                    held: None,
                 }
             }
             Text::Prepared(p, params) => {
                 let mut p = p.lock().unwrap_or_else(PoisonError::into_inner);
-                replan(&mut p, catalog, &d.bind, &self.env())?;
-                let (program, literals) = p.program()?;
+                self.replan(&mut p, catalog)?;
+                let (program, literals) = p.prepared.program()?;
                 Planned {
                     program: program.clone(),
                     params: if literals.is_empty() {
@@ -375,9 +365,28 @@ impl Session {
                         params.iter().chain(literals).cloned().collect()
                     },
                     columns: None,
+                    held: Some(Arc::clone(&p.held)),
                 }
             }
         })
+    }
+
+    /// Makes sure that `p` is planned for `catalog`. A new plan that the session has no memory for
+    /// leaves the statement as it was.
+    pub(crate) fn replan(&self, p: &mut Plan, catalog: &Snapshot) -> Result<()> {
+        let bind = &self.gucs.get().bind;
+        if p.prepared.stands(catalog, bind) {
+            return Ok(());
+        }
+        let old = &p.prepared;
+        match planning(old.text(), || old.replanned(catalog, bind, &self.env()))? {
+            Some(prepared) => {
+                let held = Arc::new(self.hold(prepared.bytes())?);
+                *p = Plan { prepared, held };
+            }
+            None => p.prepared.keep(catalog),
+        }
+        Ok(())
     }
 
     fn statement(&self, seen: &Seen, params: Arc<[Datum]>) -> Statement {
@@ -452,6 +461,7 @@ impl Session {
             sent: 0,
             style: st.style,
             columns: planned.columns,
+            _held: planned.held,
             kept: Some(kept),
         })
     }

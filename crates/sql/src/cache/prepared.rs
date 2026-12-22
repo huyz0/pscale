@@ -148,51 +148,70 @@ impl Prepared {
         catalog.version() == self.version && settings.search_path == self.search_path
     }
 
-    /// Makes sure that the plan is one for `catalog`'s current version: it stands while every
-    /// table it reads is as it was and `search_path` is the one it was planned under, else the
-    /// statement is planned again. A new plan whose result row type (column names, types and
-    /// modifiers) differs fails with `0A000`, and the statement keeps its old plan, which is
-    /// never run while its tables differ.
+    /// Makes sure that the plan is one for `catalog`'s current version, as
+    /// [`replanned`](Self::replanned) says.
     pub fn revalidate(
         &mut self,
         catalog: &dyn Catalog,
         settings: &Settings,
         env: &Env<'_>,
     ) -> SqlResult<()> {
-        if self.stands(catalog, settings) {
-            return Ok(());
+        match self.replanned(catalog, settings, env)? {
+            Some(new) => *self = new,
+            None => self.keep(catalog),
         }
-        let same_path = settings.search_path == self.search_path;
-        let standing = same_path
-            && self.tables.iter().all(|t| {
-                catalog
-                    .table(&t.schema, &t.name)
-                    .is_some_and(|now| *now == **t)
-            });
-        if !standing {
-            let bound = bind_sql(catalog, settings, &self.text, &self.param_types)?;
-            // equalRowTypes: names, types and modifiers.
-            let row = |c: &[OutputColumn]| -> Vec<(String, u32, i32)> {
-                c.iter()
-                    .map(|c| (c.name.clone(), c.ty.oid, c.ty.typmod))
-                    .collect()
-            };
-            let columns: Vec<OutputColumn> = bound.columns().into_iter().cloned().collect();
-            if row(&columns) != row(&self.columns) {
-                return Err(SqlError::new(
-                    SqlState::FEATURE_NOT_SUPPORTED,
-                    "cached plan must not change result type",
-                ));
-            }
-            let (tables, params) = (tables(&bound), bound.params.clone());
-            self.plan = plan(bound, &self.plan_settings, &self.text, env)?;
-            self.tables = tables;
-            self.columns = columns;
-            self.params = params;
-            self.search_path.clone_from(&settings.search_path);
-        }
-        self.version = catalog.version();
         Ok(())
+    }
+
+    /// The statement planned again for `catalog`'s current version, or `None` if its plan stands:
+    /// every table it reads is as it was and `search_path` is the one it was planned under. A new
+    /// plan whose result row type (column names, types and modifiers) differs fails with `0A000`.
+    pub fn replanned(
+        &self,
+        catalog: &dyn Catalog,
+        settings: &Settings,
+        env: &Env<'_>,
+    ) -> SqlResult<Option<Prepared>> {
+        let standing = self.stands(catalog, settings)
+            || (settings.search_path == self.search_path
+                && self.tables.iter().all(|t| {
+                    catalog
+                        .table(&t.schema, &t.name)
+                        .is_some_and(|now| *now == **t)
+                }));
+        if standing {
+            return Ok(None);
+        }
+        let new = Self::new(
+            catalog,
+            settings,
+            &self.plan_settings,
+            &self.text,
+            &self.param_types,
+            env,
+        )?;
+        // equalRowTypes: names, types and modifiers.
+        let row = |c: &OutputColumn, d: &OutputColumn| {
+            c.name == d.name && (c.ty.oid, c.ty.typmod) == (d.ty.oid, d.ty.typmod)
+        };
+        let same = new.columns.len() == self.columns.len()
+            && new
+                .columns
+                .iter()
+                .zip(&self.columns)
+                .all(|(c, d)| row(c, d));
+        if !same {
+            return Err(SqlError::new(
+                SqlState::FEATURE_NOT_SUPPORTED,
+                "cached plan must not change result type",
+            ));
+        }
+        Ok(Some(new))
+    }
+
+    /// Its plan stands under `catalog`'s version too: [`replanned`](Self::replanned) gave none.
+    pub fn keep(&mut self, catalog: &dyn Catalog) {
+        self.version = catalog.version();
     }
 
     /// Whether it is a `SELECT`: it only reads.

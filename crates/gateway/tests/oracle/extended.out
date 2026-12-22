@@ -863,6 +863,14 @@ bound
 row 5
 suspended
 ready T
+> ;
+empty query
+ready T
+> \execute - 1
+> \sync
+row 7
+suspended
+ready T
 > select 7
 columns ?column?:23:4:-1:0
 row 7

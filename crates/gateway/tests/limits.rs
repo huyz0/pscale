@@ -226,6 +226,37 @@ fn portals_and_savepoints_count_against_the_sessions_memory() {
         });
         assert!((2..11).contains(&points), "{points}");
     }
+    // A plan made anew is charged for, as is the one that a portal still runs.
+    let ones = "1+1,".repeat(300) + "1";
+    c.send(b'P', format!("w\0select {ones}\0\0\0").as_bytes());
+    c.send(b'S', &[]);
+    c.until_ready();
+    let plans = refused(&mut c, &mut |c, i| {
+        c.query(&format!("set search_path = s{i}"));
+        c.send(b'B', format!("p{i}\0w\0\0\0\0\0\0\0").as_bytes());
+        c.send(b'S', &[]);
+        c.until_ready()
+    });
+    assert!((1..100).contains(&plans), "{plans}");
+    for i in 0..20 {
+        c.send(b'P', format!("k{i}\0select 1\0\0\0").as_bytes());
+    }
+    c.send(b'S', &[]);
+    c.until_ready();
+    c.query(&format!("set search_path = {}", path.join(",")));
+    let paths = refused(&mut c, &mut |c, i| {
+        c.send(b'D', format!("Sk{}\0", i % 20).as_bytes());
+        c.send(b'S', &[]);
+        c.until_ready()
+    });
+    assert!((2..20).contains(&paths), "{paths}");
+    c.query("deallocate all");
+    // Savepoints that change no setting are cheap.
+    c.query("begin");
+    for i in 0..500 {
+        assert_eq!(c.query(&format!("savepoint s{i}"))[0], "done SAVEPOINT");
+    }
+    c.query("rollback");
     // All of it was given back.
     assert_eq!(c.query("begin; savepoint a; select 1; commit")[3], "row 1");
 }
