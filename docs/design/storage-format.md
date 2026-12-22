@@ -164,8 +164,9 @@ them, as do object-storage systems (pstore segments, Quickwit splits, ClickHouse
 **Committed versions only**
 - An SST holds only committed versions.
 - Open transactions' intents and prepared 2PC participants live in the leader's memtable and
-  in the txlog ([ACID](acid.md) §2). A fold stops at the oldest prepared but unresolved entry, so
-  a prepared intent is never dropped and is always found in the memtable or by replaying the log.
+  in the txlog ([ACID](acid.md) §2). Folds go on past a prepare, but the log is kept from it
+  until its outcome is folded (OQ-65), so a prepared intent is always found in memory or by
+  replaying the log.
 
 **Deletes**
 - **Point tombstones** for deleted rows.

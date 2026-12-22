@@ -88,10 +88,8 @@ rule. `lucene-mvcc` implements this:
    before ReadIndex(t) returns the commit index. The replica applies up to it, then waits for or
    resolves the prepared transactions it finds, and searches once their outcomes are applied.
 
-In a database spread over groups, step 2 covers transactions up to `s + max_offset`: one committed there
-may have been acknowledged before the search began, by a faster clock. The index then reports the
-newest commit in that window that wrote or ended a matching row, and one restarts the search,
-as for any read (ACID §4.1).
+In a database spread over groups the steps are the same: the commit wait puts every commit
+acknowledged before the search began at or below `s` (OQ-65), so nothing restarts.
 
 If a commit nonetheless reaches the index at or below a timestamp already read, `lucene-mvcc` refuses
 it; the commit stands, and the index is marked invalid and rebuilt.
@@ -194,7 +192,7 @@ opensearch-serverless against the branch before it merges. M10 needs rows 1 to 6
 | 3, done | merges of sealed segments under a horizon, with IVF rebuilt from the merged clusters | the model test with random merges and old snapshots; peak memory, measured but not yet held by a test; recall held to 0.95 after merges |
 | 4, done | sealing up to a log position while later commits go on; attaching a segment another node sealed in place of the buffer it covers; opening one without reading each document's timestamps or looking up each ended key; compact timestamps in RAM | the model test with three nodes, handovers and restarts; time and heap at open. Bytes read at open are not measured: `pscale-search`'s range source will count them |
 | 5, done | points, ranges, prefix, wildcard and regexp over the buffer | cases in the model test, alone, combined and as a vector search's filter, over buffered, sealed and merged versions |
-| 6, done | a key filter per segment; the newest commit after a snapshot that changed a row a filter matches, for uncertainty restarts; attaching segments backfilled from the table's rows under commits already applied; an index of a key range over a larger one's segments, after a split | the model test, with splits, and with three nodes that take commits, seal, merge and restart before each attaches the backfill, at another time. No test splits an index while it is being built (row 6b) |
+| 6, done | a key filter per segment; the newest commit after a snapshot that changed a row a filter matches (without a use since OQ-65: no read restarts); attaching segments backfilled from the table's rows under commits already applied; an index of a key range over a larger one's segments, after a split | the model test, with splits, and with three nodes that take commits, seal, merge and restart before each attaches the backfill, at another time. No test splits an index while it is being built (row 6b) |
 | 6b | in `pscale-search`, the storage adapter; the size of the changes a build keeps | §7's oracle; a split during a build; bytes and requests read at open; a leader deposed between its seal and the manifest edit |
 | 7 | cached column chunks over the buffer; a snapshot gives readers and masks | columns equal a sealed index's |
 | 8 | sorting; aggregations, put together in `pscale-search` | equal to a sort of the visible rows, ties included, and to aggregates over them |
@@ -236,9 +234,8 @@ The crate does not report their size yet (row 6b).
 that is not wholly inside, 1.2 ms for each 14,000, and does not see the others; a merge leaves
 them out. Both children may replay the parent's log: commits to keys outside the range change nothing.
 
-**Uncertainty restarts.** `changed_until(s + max_offset, filter)` on the snapshot gives the newest commit in the window that
-wrote or ended a row the filter matches. A top-k search passes its filter, not its hits: any such row could
-have changed the ranking.
+**Uncertainty restarts,** which OQ-65 made unnecessary: `changed_until(ts, filter)` on the snapshot gives the
+newest commit up to `ts` that wrote or ended a row the filter matches. pscale does not call it.
 
 **L1 is not in the plan.** It needs a fifth value in the distance function lucene-rust and opensearch-serverless
 share, with its own SIMD kernels and quantizer bounds, and few workloads order by L1: of pgvector's two index

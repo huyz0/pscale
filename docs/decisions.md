@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -76,6 +76,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-62 | Volume-mode history: 24 h of PITR on the volumes, two optional backups: metadata (registers and wrapped keys) to an object store, data and longer PITR to an object store or file system; EBS snapshots and EBS multi-AZ volumes are not used |
 | OQ-63 | **Vector and full-text indexes** (v1.x, M10): derived from the rows with their own LSM per bucket and index, searched at the statement's snapshot with the transaction's own writes; IVF on storage and a graph only in the buffer, for both of pgvector's index types; GIN matches Postgres, BM25 is its own index type |
 | OQ-64 | `pscale-search` **depends on lucene-rust** by git revision, through its new `lucene-mvcc` crate, which keeps versions over the buffer structures of lucene-rust's realtime search; columnar encodings stay ported (OQ-55) |
+| OQ-65 | **Two-phase commit across groups:** the first written group decides; committed once every group's prepare is durable, answered then; the decider logs the outcome before it tells the others. A branch is named by the leader that opened it, so "no" is final and needs no record. Real-time order by commit wait on a bounded clock, without read restarts |
 | OQ-66 | Built-in functions run from a **table keyed by `pg_proc` OID**, each entry a batch kernel and its scalar twin made by one macro; every type of FR-T1 gets a dense column where it has a fixed width, and shares the bytes column where it has not; time zones come from pinned IANA data |
 
 ## Detail
@@ -239,10 +240,10 @@ than 2×.
   typical bound.
 - 250 ms elsewhere.
 - A node whose ClockBound error exceeds 80% of `max_offset` steps down and stops serving reads.
-- The smaller offset shrinks the uncertainty window, which cuts read restarts and makes
-  commit-wait affordable if SERIALIZABLE ever needs it.
+- Spread databases order commits by waiting out the clock's error, not by restarting reads (OQ-65,
+  2026-12-22), so they need a node with a known error bound.
 
-**Reopen if:** in the M1 simulator, read restarts exceed 0.1% of reads at 10 ms.
+**Reopen if:** ClockBound's error passes 1 ms at p99 on the instances used, since commits then wait for it.
 
 ### OQ-8: other clouds
 
@@ -630,7 +631,7 @@ fragments on leaders (OQ-22). Fan-out is capped by `max_query_fanout` (64, equal
 cap); memory, timeouts and cancel cover every fragment. Hash-repartition exchanges are not in v1.
 Statements of a multi-group transaction that target one group are forwarded to that group's
 leader; the coordinator is the leader of the first write's group; a participant whose
-coordinator is silent for 10 s logs a durable abort before releasing locks.
+coordinator is silent for 10 s drops its branch if it is not prepared (OQ-65; before, it logged an abort).
 
 **Evidence:** Aurora Limitless's router runs distributed transactions with "an optimized
 two-phase commit protocol if needed, and time-based Multi Version Concurrency Control" `[src]`;
@@ -681,8 +682,8 @@ feature marked v1.x, v2 or No; that feature then moves up.
 **Decision:** [architecture.md](architecture.md) v1.1 is the system map. Crates sit in nine
 layers with downward edges only: foundations (`pscale-core`, `pscale-sim`, `pscale-clock`), I/O,
 storage, log consumers (`pscale-fold`, `pscale-replica`), transactions, placement and metadata,
-SQL, front, node. The 2PC coordinator lives in `pscale-exec`; `pscale-txn` reaches other groups
-only through a `ParticipantResolver` trait that `pscale-node` implements. `pscale-node` is a
+SQL, front, node. The 2PC coordinator lives in `pscale-txn` (OQ-65, revised
+2026-12-22), sans-I/O: `pscale-node` delivers its messages to other groups. `pscale-node` is a
 library with no process globals, so the simulator can build N nodes in one process. Every
 mapping has one source of truth (architecture §3.1).
 
@@ -1092,7 +1093,7 @@ Decided while specifying M2's MVCC and transaction track; serves FR-X1 to FR-X7 
   the leader; a commit is one record through a `CommitLog` trait (the txlog behind it), applied
   to the memtable when durable. A blocked operation returns `Wait(txn)` and the engine reports
   whom a release wakes, so the simulator drives it like any other actor.
-- **Order:** a snapshot is the HLC's current value; a commit timestamp is a fresh tick, so it is
+- **Order:** a snapshot is the HLC's current value (in a spread database the clock's latest time, OQ-65); a commit timestamp is a fresh tick, so it is
   above every snapshot already taken. A reader that meets a committing write at or below its
   snapshot waits for the outcome (acid.md §2.1).
 - **Locks:** Postgres's four row-lock modes and conflict table; a request compatible with the
@@ -2062,7 +2063,7 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   longer than the deletion delay is refused on a healthy leader.
 - A commit timestamp is a fresh tick above every one this leader applied, and a new leader's clock
   starts above all it replayed (OQ-44, OQ-50), so timestamps grow along a group's log from entry to
-  entry; within one entry records are applied by database id (OQ-50) `[code]`.
+  entry (only per key once two-phase outcomes are logged, OQ-65); within one entry records are applied by database id (OQ-50) `[code]`.
 - Trimming a `BTreeMap` entry by entry under the engine's lock costs time in proportion to what was
   folded; dropping a whole frozen table costs one pointer move `[design]`.
 - DELETE is free on S3 and GCS; a PUT and a LIST are not (OQ-34) `[doc]`. **Decision**
@@ -2070,7 +2071,7 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   database has and no commit writes, so it sorts before every commit of its entry. On apply every
   node moves the bucket's active memtable, exactly the commits of earlier entries, into a frozen
   part named by that log index. The fold is so a pure function of the log (OQ-21), and every later
-  commit has a higher timestamp.
+  commit of a key has a higher timestamp than its versions there.
 - **Fold:** the leader, once it serves, builds the oldest frozen part into one L0 SST (lz4) outside
   the engine's lock, PUTs it with `If-None-Match: *`, then CASes the manifest `[model]` with the new
   entry, `folded_through` (the newest commit timestamp folded) and `freeze_index`.
@@ -2431,6 +2432,101 @@ without changing Lucene's readers; or pscale's builds take over 5 min longer for
 change would alter the results or behaviour of a crate opensearch-serverless uses. For the buffer: on the research note's 100,000-row workload `VersionBuffer` takes over 1 KB a version,
 or opening and searching after a commit, for terms already searched, is slower than with the buffer it replaced (then bring that one
 back, compacted).
+
+### OQ-65: two-phase commit across groups
+
+Decided while specifying M4's first part. It keeps ACID §2.2's idea (participant as coordinator,
+answered once every prepare is durable) and replaces its recovery rules with simpler ones.
+
+**Decision**
+- **One group decides.** K, the group of the transaction's first write or lock; the leader the
+  transaction began at there coordinates it. The transaction is committed once every group's prepare
+  is durable, at the highest prepare timestamp, and the client is answered then.
+- **K logs the outcome before it tells the others.** So only K is ever asked for an outcome, only K keeps one,
+  and only until every other group has logged it. The others forget the transaction at once.
+- **A branch is named by its group, the term of the leader that opened it and its id there.** It lives
+  in that leader's memory until it is prepared. A group with no prepare for that name can never have
+  one later, so its "no" is final without a log record. This replaces the logged abort before "no", the
+  30-minute retention and the answer "unknown".
+- **"No", "abort" and "resolved" follow from having no record,** so they count only from a leader
+  - whose term is the branch's or later (an older one may never have heard of it),
+  - that has a durable record of its own term and has applied everything before it (or an earlier
+    leader's prepare may still come back),
+  - with no record of the branch on its way to the log, and in K none still open,
+  - and that skipped nothing of the database for a revoked key.
+
+  Any other stays silent and is asked again. Terms decide, not leases.
+- **In doubt:** a new leader of K asks every group and decides by the same rule. Another group with a
+  prepare asks K, which answers "abort" if it has no record.
+- **An unprepared branch** is dropped, in memory, once no keepalive has named its transaction for
+  `participant_timeout` (10 s). A node sends one keepalive per second to each node holding branches of
+  transactions it coordinates, naming those transactions, so a session idle in its transaction keeps its
+  branches and a lost rollback frees them. The name is given at `BEGIN` (node, its start, a number), so it stays
+  the same when the first write moves the coordinator.
+- **The log is held** from a prepare until its outcome is applied and what it wrote is folded, and in K
+  from the outcome until every other group has logged its own. An outcome names the oldest one K still
+  keeps, so followers forget the rest. No compaction horizon reaches a prepare or an outcome not folded.
+- **Outcomes are logged under database 0,** as storage records are: they hold no user data, and a key
+  revoked after the prepares must not leave them in doubt.
+- **"Aborted" is told only when final:** K never prepared, or its abort is durable. If the
+  coordinator loses its leadership before either, the client gets `08007` (outcome unknown).
+- **A prepare logs every lock, not only the writes:** a foreign key's `KEY SHARE` on a parent in another
+  group must outlive that group's leader, as Postgres's `PREPARE TRANSACTION` keeps row and table locks.
+- **Readers** at or above a prepare timestamp wait for the outcome. A group's clock follows every
+  snapshot it serves.
+- **A snapshot of a spread database is the clock's latest time, never a group's HLC,** which can run
+  ahead (this amends OQ-44 there). It is at most true time plus twice the error, so a new leader
+  whose clock starts at its own latest time plus twice `max_offset` is above every one its
+  predecessor served.
+- **A timestamp from another group** can be several `max_offset` ahead after a failover. Snapshots keep
+  a limit, three times the largest error a serving node may have (80% of `max_offset`, OQ-7) ahead of
+  physical time: 2.4 × `max_offset`. The receiver's own live error would not do, since the sender's may be
+  larger. Outcomes have no limit, since they are decided. A leader whose own HLC is ahead by more than twice
+  `max_offset` plus that limit (4.4 × `max_offset`) refuses to prepare.
+- **A snapshot a group sees for the first time may be too old there:** conflicts are looked for in memory,
+  which keeps only what known snapshots need. Each bucket knows the lowest snapshot it can still
+  check: the highest of the newest version dropped from memory (`folded_through` after a restart), the
+  newest moved row forgotten (for a new leader, everything it replayed: moves of one-group commits are not in
+  the log), and the horizon of any compaction installed or running. A snapshot is held against that at its
+  first touch of each bucket, and from then on the bucket keeps what it needs; until the bucket's manifest is
+  loaded it waits. One below is refused with `40001` (FR-X2). A READ COMMITTED statement refused so before it
+  wrote or sent anything is run again at a fresh snapshot; one that had fails. A spread database's groups try to keep versions, moved rows and
+  the horizon for `snapshot_keep` (60 s), but let go earlier rather than refuse a commit for memory.
+- **Real-time order by commit wait, not read restarts.** Timestamps start from the clock's latest time; a
+  commit is neither answered nor visible until the clock's earliest time passes it. This applies to every
+  commit of a spread database, one-group ones too, and to what a new leader replays. A spread
+  database needs a bounded clock (OQ-61), so uncertainty windows and `commit_wait = off` are not built.
+- **Timestamps grow per key, no longer along a group's log:** an outcome can land below commits
+  already applied, or frozen (this amends OQ-58). The key's lock keeps its own versions in order.
+- **One group touched:** today's one-phase commit. A group only read from is no participant.
+- **The protocol lives in `pscale-txn`,** in the replica, not in `pscale-exec`: a new leader finishes
+  transactions no statement of its own began. `pscale-exec` keeps running the statements.
+
+**Evidence**
+- `model/TwoPhase.tla`: 5.8 million states with three groups and 3.9 million with three leaders a group,
+  none bad; 16 rules, each shown to be needed. The first version let a coordinator that had decided to abort still answer "committed" once
+  the last late "yes" arrived; TLC found it in 11 steps.
+  Two reviews found what the first text left out: silence while a record is on its way, a leader without
+  a record of its term, snapshots from an HLC `[code]`.
+- `model/CommitWait.tla`: showing a commit before the wait lets one client read it and the next,
+  on another node, miss it, even if its own client was answered after the wait `[code]`.
+- OceanBase answers when all prepares are durable and lets the coordinator write no record; it pays
+  with retained outcomes and "unknown" `[src, research/oceanbase.md §3.2]`. A branch bound to its leader's
+  term gets rid of both, because pscale's unprepared writes never outlive a leader (ACID §4.2) `[design]`.
+- Spanner takes timestamps at the latest bound and waits out the uncertainty before showing a commit
+  `[mem]`. ClockBound's error is typically under 40 µs (OQ-7), less than one quorum append, so the wait
+  is usually over before the append is `[est]`.
+
+**Not chosen**
+- *Tell the others at once, log K's outcome later:* locks end one append sooner, but every group must
+  then keep outcomes until K's is durable, and forget them by another message.
+- *A coordinator record before the answer* (classic presumed abort): one more append before the client hears.
+- *Uncertainty restarts:* they need every read to know when it began on each clock, and restart
+  statements Postgres would not.
+
+**Reopen if:** locks held for K's extra append cut the throughput of a contended two-group workload
+by more than 10% against telling the others at once; or commit wait adds more than 0.5 ms at p99 to
+a spread database's commits; or a branch's death with its leader raises `40001` above FR-X2's rate.
 
 ### OQ-66: how the built-in types and functions are run
 

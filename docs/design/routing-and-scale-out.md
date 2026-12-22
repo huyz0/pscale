@@ -321,10 +321,10 @@ indexes.
 ### 4.3 Distributed transactions
 
 The commit protocol is already designed in [ACID](acid.md) §2.2:
-- OceanBase 4.x's participant-as-coordinator 2PC: one quorum append per participant group, in
+- OceanBase 4.x's participant-as-coordinator 2PC (OQ-65): one quorum append per participant group, in
   parallel, answered when every prepare is durable;
 - timestamp-ordered SERIALIZABLE for multi-group databases (OQ-16);
-- `commit_wait` on.
+- a commit wait on a bounded clock (OQ-65).
 
 This document adds where each statement of such a transaction runs. It adopts ODP's transaction
 routing: statements go to their data's leader, and the coordinator handles `COMMIT`.
@@ -348,16 +348,12 @@ routing: statements go to their data's leader, and the coordinator handles `COMM
 
 **Failures and stuck transactions**
 - *Deadlocks across groups* are found by edge-chasing probes (acid.md §4.2).
-- *A participant whose coordinator stops answering* for `participant_timeout` (10 s, a setting):
-  1. It durably logs `abort(txn_id)`.
-  2. It releases the transaction's locks.
-  3. It rejects any later prepare for that transaction.
-
-  This is acid.md §2.2's rule, durable abort before "no", triggered by a timeout. A coordinator
-  that was only partitioned can therefore never commit writes whose locks another transaction
-  has since taken.
-- *A leader change of the coordinator's group* aborts the transaction (acid.md §4.2). The new
-  leader tells the participants it can find in the log, and the timeout covers the rest.
+- *A participant whose coordinator stops answering* (no keepalive names the transaction, OQ-65) for `participant_timeout` (10 s, a setting) drops
+  the branch if it is not prepared, which releases its locks. No prepare for that branch can
+  succeed later (acid.md §2.2), so a coordinator that was only partitioned can never commit writes
+  whose locks another transaction has since taken. If it is prepared, it asks the deciding group.
+- *A leader change of the coordinator's group* aborts the transaction (acid.md §4.2) unless its
+  prepare there is durable. Then the new leader asks every participant and finishes it (OQ-65).
 
 ### 4.4 Distributed queries
 
@@ -384,7 +380,7 @@ before shuffle joins paid off, and pscale's columnar replica is already a later 
 
 | Query | Root | Leaf fragments | Snapshot *t* |
 |---|---|---|---|
-| read-only, not serializable | the anchor group's zone replica in the client's AZ | each group's zone replica in that AZ, so rows never cross AZs and leaders stay free for writes | chosen once by the root from its HLC, no lower than ClockBound's latest time, so it is above every commit already acknowledged (`commit_wait` guarantees that); registered with every group by ReadIndex(t) (zone-replicas.md §4.2); acid.md §4.1's uncertainty rule still applies |
+| read-only, not serializable | the anchor group's zone replica in the client's AZ | each group's zone replica in that AZ, so rows never cross AZs and leaders stay free for writes | chosen once by the root: its clock's latest time, never an HLC, so it is above every commit already acknowledged or seen (the commit wait guarantees that, OQ-65); registered with every group by ReadIndex(t) (zone-replicas.md §4.2) |
 | inside a read-write transaction | the coordinator (§4.3) | the leaders, which hold the transaction's intents and locks | the transaction's own |
 | serializable, read-only included | the coordinator | the leaders, which hold the timestamp caches serializable needs (OQ-22) | the transaction's own |
 
@@ -418,7 +414,7 @@ for Tokyo and Osaka, doubled.
 | Autocommit `UPDATE`, pooled, leader in the client's AZ | gateway → leader; 4-of-6 quorum, which needs another AZ | ~0.1 ms + 1 cross-AZ round trip + fsync |
 | Same, leader in another AZ (two thirds of pooled databases) | one more cross-AZ hop | + 0.5–1.8 ms |
 | One statement of a k-statement transaction | one hop per statement | k × (0.1 or 0.5–1.8 ms) |
-| Multi-group commit | coordinator → participant leaders (often cross-AZ), parallel prepares, then `commit_wait` | 1 cross-AZ round trip + the slowest quorum append + `commit_wait` (usually well under 1 ms with ClockBound) |
+| Multi-group commit | coordinator → participant leaders (often cross-AZ), parallel prepares, then the commit wait | 1 cross-AZ round trip + the slowest quorum append + the wait (usually well under 1 ms with ClockBound) |
 | Read-only distributed query over g groups | ReadIndex(t) to g leaders, most in other AZs, in parallel; replicas catch up; then one parallel round to g zone replicas in the AZ | 1 cross-AZ round trip + apply wait + the slowest fragment |
 
 `leader_az` and follow-the-writes remove the extra hop for dedicated databases. Pooled databases
