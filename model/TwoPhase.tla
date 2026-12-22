@@ -21,9 +21,10 @@
 (*      every group. A group without a prepare says no, which ends its     *)
 (*      branch; so "no" is final.                                          *)
 (*   5. A group left with a prepare asks K. K without a record says abort. *)
-(* An answer about T counts only from a leader whose term is at least the  *)
-(* one T's branch there was opened in: an older one may never have heard   *)
-(* of it.                                                                  *)
+(* "No", "abort" and "resolved" follow from having no record of T. They    *)
+(* count only from a leader whose term is at least the one T's branch      *)
+(* there was opened in, that has a durable record of its own term, and     *)
+(* with no record of T on its way: any other may not know.                 *)
 (*                                                                         *)
 (* Messages are never removed, so each may be lost, late or repeated.      *)
 (* Each flag removes one rule (scripts/model-check.sh).                    *)
@@ -47,6 +48,10 @@ CONSTANTS
     AbortDurable,      \* tell the client "aborted" only once that is final
     WaitPrepared,      \* a read at or above a prepare waits for the outcome
     ObserveRead,       \* a group's clock follows the snapshots it serves
+    LogAbortFirst,     \* and an abort likewise
+    AckLogged,         \* a group says "resolved" only once its outcome is durable
+    SilentK,           \* K answers no inquiry while its branch is open or its prepare in the log
+    AnswerReady,       \* no, abort and resolved only from a leader with a durable record of its term
     LeaderFloor        \* and so does its next leader's
 
 K == "k"
@@ -55,6 +60,9 @@ Terms == 1..MaxTerm
 None == 0
 
 VARIABLES
+    due,      \* group -> commit timestamp of the outcome on its way
+    ready,    \* group -> term -> that leader has a durable record of its own term
+    stray,    \* group -> an earlier leader's prepare that is in too few logs, and may come back
     term,     \* group -> term of its newest leader
     changes,  \* leader changes so far
     mem,      \* group -> term -> what that leader knows of T
@@ -71,14 +79,17 @@ VARIABLES
     snap,     \* R's snapshot
     seen      \* group -> what R saw: "no", "old", "new"
 
-vars == <<term, changes, mem, log, pts, cts, out, born, hlc, served, asked, told, msgs, snap, seen>>
+vars == <<ready, stray, due, term, changes, mem, log, pts, cts, out, born, hlc, served, asked, told, msgs, snap, seen>>
 
-States == {"none", "active", "logging", "prepared", "committed", "dead"}
+States == {"none", "active", "logging", "prepared", "committed", "dead", "committing", "aborting"}
 
 Msg == [type : {"prepare", "status", "no", "abort", "inquire"}, g : Groups]
   \union [type : {"yes", "commit", "ack"}, g : Groups, ts : 0..(MaxSnap + MaxSkew + 2)]
 
 Init ==
+    /\ due = [g \in Groups |-> 0]
+    /\ ready = [g \in Groups |-> [t \in Terms |-> t = 1]]
+    /\ stray = [g \in Groups |-> FALSE]
     /\ term = [g \in Groups |-> 1]
     /\ changes = 0
     /\ mem = [g \in Groups |-> [t \in Terms |-> "none"]]
@@ -101,6 +112,8 @@ MaxOf(S) == CHOOSE x \in S : \A y \in S : x >= y
 Leads(g, t) == t = term[g]
 \* An answer about T from leader t of g counts.
 Knows(g, t) == born[g] # None /\ t >= born[g]
+\* ... and so does its having no record.
+Settled(g, t) == AnswerReady => ready[g][t]
 Coordinator == born[K]
 
 Set(g, t, s) == mem' = [mem EXCEPT ![g][t] = s]
@@ -108,36 +121,62 @@ Set(g, t, s) == mem' = [mem EXCEPT ![g][t] = s]
 ---------------------------------------------------------------------------
 \* Leadership.
 
-\* A new leader. The old one's record on its way is durable or lost for good.
+\* A new leader. The old one's record on its way is durable, or in too few logs. A prepare of that
+\* kind may still come back with the leader after this one, unless this one makes a record of its
+\* own durable first (Raft's figure 8). A lost outcome is decided again, so it is not tracked.
 ChangeLeader(g) ==
     /\ changes < MaxChanges /\ term[g] < MaxTerm
     /\ changes' = changes + 1
     /\ term' = [term EXCEPT ![g] = @ + 1]
     /\ \E kept \in BOOLEAN :
-        LET l == IF mem[g][term[g]] = "logging" /\ kept THEN "prepared" ELSE log[g]
+        LET m == mem[g][term[g]]
+            prep == m = "logging" \/ stray[g]
+            l == IF ~kept THEN log[g] ELSE IF prep THEN "prepared"
+                 ELSE IF m = "committing" /\ g = K THEN "committed" ELSE "none"
             f == IF l = "prepared" THEN pts[g] ELSE 0
-        IN /\ (kept => mem[g][term[g]] = "logging")
+        IN /\ (kept => prep \/ m \in {"committing", "aborting"})
            /\ log' = [log EXCEPT ![g] = l]
+           /\ out' = [out EXCEPT ![g] = IF ~kept \/ prep THEN @
+                          ELSE IF m = "committing" THEN "commit" ELSE "abort"]
+           /\ cts' = [cts EXCEPT ![g] = IF kept /\ m = "committing" THEN due[g] ELSE @]
            /\ mem' = [mem EXCEPT ![g][term[g] + 1] = l]
+           /\ stray' = [stray EXCEPT ![g] = prep /\ ~kept]
            /\ hlc' = [hlc EXCEPT ![g] = IF LeaderFloor THEN Max(f, served[g]) ELSE f]
-    /\ UNCHANGED <<pts, cts, out, born, served, asked, told, msgs, snap, seen>>
+    /\ UNCHANGED <<ready, due, pts, born, served, asked, told, msgs, snap, seen>>
+
+\* A record of the new leader's own term is durable, and with it all before it.
+BecomeReady(g) ==
+    /\ ~ready[g][term[g]]
+    /\ ready' = [ready EXCEPT ![g][term[g]] = TRUE]
+    /\ stray' = [stray EXCEPT ![g] = FALSE]
+    /\ UNCHANGED <<due, term, changes, mem, log, pts, cts, out, born, hlc, served, asked, told, msgs, snap, seen>>
+
+\* The outcome a leader logged is durable.
+DurableOut(g) ==
+    /\ LET m == mem[g][term[g]] IN
+       /\ m \in {"committing","aborting"}
+       /\ log' = [log EXCEPT ![g] = IF m = "committing" /\ g = K THEN "committed" ELSE "none"]
+       /\ Set(g, term[g], IF m = "aborting" THEN "dead" ELSE IF g = K THEN "committed" ELSE "none")
+       /\ out' = [out EXCEPT ![g] = IF m = "committing" THEN "commit" ELSE "abort"]
+       /\ cts' = [cts EXCEPT ![g] = IF m = "committing" THEN due[g] ELSE @]
+    /\ UNCHANGED <<ready, stray, due, term, changes, pts, born, hlc, served, asked, told, msgs, snap, seen>>
 
 ---------------------------------------------------------------------------
 \* The transaction's statements, all at leaders.
 
 Open(g) ==
-    /\ ~asked /\ born[g] = None
+    /\ ~asked /\ born[g] = None /\ ready[g][term[g]]
     /\ (g # K => born[K] # None)
     /\ born' = [born EXCEPT ![g] = term[g]]
     /\ Set(g, term[g], "active")
-    /\ UNCHANGED <<term, changes, log, pts, cts, out, hlc, served, asked, told, msgs, snap, seen>>
+    /\ UNCHANGED <<ready, stray, due, term, changes, log, pts, cts, out, hlc, served, asked, told, msgs, snap, seen>>
 
 BeginCommit ==
     /\ ~asked /\ \A g \in Groups : born[g] # None
     /\ mem[K][Coordinator] = "active"
     /\ asked' = TRUE
     /\ msgs' = msgs \union {[type |-> "prepare", g |-> g] : g \in Groups}
-    /\ UNCHANGED <<term, changes, mem, log, pts, cts, out, born, hlc, served, told, snap, seen>>
+    /\ UNCHANGED <<ready, stray, due, term, changes, mem, log, pts, cts, out, born, hlc, served, told, snap, seen>>
 
 ---------------------------------------------------------------------------
 \* Preparing, in any group.
@@ -148,13 +187,13 @@ Prepare(g) ==
     /\ Set(g, born[g], "logging")
     /\ pts' = [pts EXCEPT ![g] = hlc[g] + 1]
     /\ hlc' = [hlc EXCEPT ![g] = @ + 1]
-    /\ UNCHANGED <<term, changes, log, cts, out, born, served, asked, told, msgs, snap, seen>>
+    /\ UNCHANGED <<ready, stray, due, term, changes, log, cts, out, born, served, asked, told, msgs, snap, seen>>
 
 Durable(g) ==
     /\ mem[g][term[g]] = "logging"
     /\ Set(g, term[g], "prepared")
     /\ log' = [log EXCEPT ![g] = "prepared"]
-    /\ UNCHANGED <<term, changes, pts, cts, out, born, hlc, served, asked, told, msgs, snap, seen>>
+    /\ UNCHANGED <<ready, stray, due, term, changes, pts, cts, out, born, hlc, served, asked, told, msgs, snap, seen>>
 
 \* A leader answers a prepare, or a new leader of K that asks. No prepare here: no, for good.
 Vote(g, t) ==
@@ -168,16 +207,17 @@ Vote(g, t) ==
           /\ [type |-> "status", g |-> g] \in msgs
           /\ msgs' = msgs \union {[type |-> "no", g |-> g]}
           /\ Set(g, t, IF NoEndsBranch THEN "dead" ELSE "active")
-       \/ /\ mem[g][t] \in {"none", "dead"} \union (IF SilentInLog THEN {} ELSE {"logging"})
+       \/ /\ Settled(g, t)
+          /\ mem[g][t] \in {"none", "dead"} \union (IF SilentInLog THEN {} ELSE {"logging"})
           /\ msgs' = msgs \union {[type |-> "no", g |-> g]}
           /\ UNCHANGED mem
-    /\ UNCHANGED <<term, changes, log, pts, cts, out, born, hlc, served, asked, told, snap, seen>>
+    /\ UNCHANGED <<ready, stray, due, term, changes, log, pts, cts, out, born, hlc, served, asked, told, snap, seen>>
 
 \* A branch that hears nothing for long, or fails: any group may end one it has not prepared.
 GiveUp(g) ==
     /\ born[g] # None /\ mem[g][born[g]] = "active"
     /\ Set(g, born[g], "dead")
-    /\ UNCHANGED <<term, changes, log, pts, cts, out, born, hlc, served, asked, told, msgs, snap, seen>>
+    /\ UNCHANGED <<ready, stray, due, term, changes, log, pts, cts, out, born, hlc, served, asked, told, msgs, snap, seen>>
 
 ---------------------------------------------------------------------------
 \* Deciding, at K.
@@ -192,9 +232,9 @@ CommitTs ==
 OwnPrepared == log[K] = "prepared" \/ out[K] # "none"
 TellCommitted ==
     /\ told = "none" /\ asked /\ OwnPrepared /\ AllYes
-    /\ (mem[K][Coordinator] = "dead" => out[K] = "commit")   \* it has not decided to abort
+    /\ (mem[K][Coordinator] \in {"dead", "aborting"} => out[K] = "commit")   \* it has not decided to abort
     /\ told' = "commit"
-    /\ UNCHANGED <<term, changes, mem, log, pts, cts, out, born, hlc, served, asked, msgs, snap, seen>>
+    /\ UNCHANGED <<ready, stray, due, term, changes, mem, log, pts, cts, out, born, hlc, served, asked, msgs, snap, seen>>
 
 TellAborted ==
     /\ told = "none" /\ asked
@@ -202,41 +242,37 @@ TellAborted ==
        \/ out[K] = "abort"
        \/ ~AbortDurable
     /\ told' = "abort"
-    /\ UNCHANGED <<term, changes, mem, log, pts, cts, out, born, hlc, served, asked, msgs, snap, seen>>
+    /\ UNCHANGED <<ready, stray, due, term, changes, mem, log, pts, cts, out, born, hlc, served, asked, msgs, snap, seen>>
 
 \* A leader of K that did not coordinate T asks every group.
 AskAll ==
     /\ mem[K][term[K]] = "prepared" /\ term[K] # Coordinator
     /\ msgs' = msgs \union {[type |-> "status", g |-> g] : g \in Others}
-    /\ UNCHANGED <<term, changes, mem, log, pts, cts, out, born, hlc, served, asked, told, snap, seen>>
+    /\ UNCHANGED <<ready, stray, due, term, changes, mem, log, pts, cts, out, born, hlc, served, asked, told, snap, seen>>
 
 Tell(ts) == {[type |-> "commit", g |-> g, ts |-> ts] : g \in Others}
 
-DecideCommit ==
-    /\ mem[K][term[K]] = "prepared" /\ AllYes
-    /\ log' = [log EXCEPT ![K] = "committed"]
-    /\ Set(K, term[K], "committed")
-    /\ out' = [out EXCEPT ![K] = "commit"]
-    /\ cts' = [cts EXCEPT ![K] = CommitTs]
-    /\ hlc' = [hlc EXCEPT ![K] = Max(@, CommitTs)]
-    /\ UNCHANGED <<term, changes, pts, born, served, asked, told, msgs, snap, seen>>
+\* Any leader of K, a deposed one included; only the newest one's record can become durable.
+DecideCommit == \E t \in 1..term[K] :
+    /\ mem[K][t] = "prepared" /\ AllYes
+    /\ Set(K, t, "committing")
+    /\ due' = IF t = term[K] THEN [due EXCEPT ![K] = CommitTs] ELSE due
+    /\ hlc' = IF t = term[K] THEN [hlc EXCEPT ![K] = Max(@, CommitTs)] ELSE hlc
+    /\ UNCHANGED <<ready, stray, term, changes, log, out, cts, pts, born, served, asked, told, msgs, snap, seen>>
 
-\* An abort needs a "no", except by the coordinator itself: it alone tells the client.
-DecideAbort ==
-    /\ mem[K][term[K]] = "prepared"
-    /\ (SomeNo \/ (term[K] = Coordinator /\ told = "none"))
-    /\ log' = [log EXCEPT ![K] = "none"]
-    /\ Set(K, term[K], "dead")
-    /\ out' = [out EXCEPT ![K] = "abort"]
-    /\ msgs' = msgs \union {[type |-> "abort", g |-> g] : g \in Others}
-    /\ UNCHANGED <<term, changes, pts, cts, born, hlc, served, asked, told, snap, seen>>
+DecideAbort == \E t \in 1..term[K] :
+    /\ mem[K][t] = "prepared"
+    /\ (SomeNo \/ (t = Coordinator /\ told = "none"))
+    /\ Set(K, t, "aborting")
+    /\ msgs' = IF LogAbortFirst THEN msgs ELSE msgs \union {[type |-> "abort", g |-> g] : g \in Others}
+    /\ UNCHANGED <<ready, stray, due, term, changes, log, out, pts, cts, born, hlc, served, asked, told, snap, seen>>
 
 SendCommit ==
     /\ \/ /\ mem[K][term[K]] = "committed"
           /\ msgs' = msgs \union Tell(cts[K])
        \/ /\ ~LogFirst /\ mem[K][term[K]] = "prepared" /\ AllYes
           /\ msgs' = msgs \union Tell(CommitTs)
-    /\ UNCHANGED <<term, changes, mem, log, pts, cts, out, born, hlc, served, asked, told, snap, seen>>
+    /\ UNCHANGED <<ready, stray, due, term, changes, mem, log, pts, cts, out, born, hlc, served, asked, told, snap, seen>>
 
 Acked(g) == \E m \in msgs : m.type = "ack" /\ m.g = g
 Forget ==
@@ -244,50 +280,48 @@ Forget ==
     /\ (KeepUntilAcked => \A g \in Others : Acked(g))
     /\ Set(K, term[K], "none")
     /\ log' = [log EXCEPT ![K] = "none"]
-    /\ UNCHANGED <<term, changes, pts, cts, out, born, hlc, served, asked, told, msgs, snap, seen>>
+    /\ UNCHANGED <<ready, stray, due, term, changes, pts, cts, out, born, hlc, served, asked, told, msgs, snap, seen>>
 
 \* A group in doubt asks K; K without a record says abort.
 Inquire(g) ==
     /\ g # K /\ mem[g][term[g]] = "prepared"
     /\ msgs' = msgs \union {[type |-> "inquire", g |-> g]}
-    /\ UNCHANGED <<term, changes, mem, log, pts, cts, out, born, hlc, served, asked, told, snap, seen>>
+    /\ UNCHANGED <<ready, stray, due, term, changes, mem, log, pts, cts, out, born, hlc, served, asked, told, snap, seen>>
 
 AnswerInquiry(g, t) ==
     /\ [type |-> "inquire", g |-> g] \in msgs
     /\ t <= term[K] /\ (InquireTerm => Knows(K, t))
-    /\ mem[K][t] \in {"none", "dead"}
+    /\ Settled(K, t)
+    /\ mem[K][t] \in {"none", "dead"} \union (IF SilentK THEN {} ELSE {"active", "logging"})
     /\ msgs' = msgs \union {[type |-> "abort", g |-> g]}
-    /\ UNCHANGED <<term, changes, mem, log, pts, cts, out, born, hlc, served, asked, told, snap, seen>>
+    /\ UNCHANGED <<ready, stray, due, term, changes, mem, log, pts, cts, out, born, hlc, served, asked, told, snap, seen>>
 
 ---------------------------------------------------------------------------
 \* Resolving, in the other groups.
 
 Commit(g) ==
-    \E m \in msgs :
-        /\ m.type = "commit" /\ m.g = g /\ mem[g][term[g]] = "prepared"
-        /\ out' = [out EXCEPT ![g] = "commit"]
-        /\ cts' = [cts EXCEPT ![g] = m.ts]
-        /\ hlc' = [hlc EXCEPT ![g] = Max(@, m.ts)]
-        /\ log' = [log EXCEPT ![g] = "none"]
-        /\ Set(g, term[g], "none")
-        /\ UNCHANGED <<term, changes, pts, born, served, asked, told, msgs, snap, seen>>
+    \E m \in msgs, t \in 1..term[g] :
+        /\ m.type = "commit" /\ m.g = g /\ mem[g][t] = "prepared"
+        /\ due' = IF t = term[g] THEN [due EXCEPT ![g] = m.ts] ELSE due
+        /\ hlc' = IF t = term[g] THEN [hlc EXCEPT ![g] = Max(@, m.ts)] ELSE hlc
+        /\ Set(g, t, "committing")
+        /\ UNCHANGED <<ready, stray, term, changes, log, out, cts, pts, born, served, asked, told, msgs, snap, seen>>
 
-Abort(g) ==
+Abort(g) == \E t \in 1..term[g] :
     /\ [type |-> "abort", g |-> g] \in msgs
-    /\ mem[g][term[g]] = "prepared"
-    /\ out' = [out EXCEPT ![g] = "abort"]
-    /\ log' = [log EXCEPT ![g] = "none"]
-    /\ Set(g, term[g], "dead")
-    /\ UNCHANGED <<term, changes, pts, cts, born, hlc, served, asked, told, msgs, snap, seen>>
+    /\ mem[g][t] = "prepared"
+    /\ Set(g, t, "aborting")
+    /\ UNCHANGED <<ready, stray, due, term, changes, log, out, pts, cts, born, hlc, served, asked, told, msgs, snap, seen>>
 
 \* Told to commit with no record of T: it has committed it before.
 Ack(g, t) ==
     \E m \in msgs :
         /\ m.type = "commit" /\ m.g = g
         /\ t <= term[g] /\ (AckTerm => Knows(g, t))
-        /\ mem[g][t] \in {"none", "dead"}
+        /\ Settled(g, t)
+        /\ mem[g][t] \in {"none", "dead"} \union (IF AckLogged THEN {} ELSE {"committing"})
         /\ msgs' = msgs \union {[type |-> "ack", g |-> g, ts |-> m.ts]}
-        /\ UNCHANGED <<term, changes, mem, log, pts, cts, out, born, hlc, served, asked, told, snap, seen>>
+        /\ UNCHANGED <<ready, stray, due, term, changes, mem, log, pts, cts, out, born, hlc, served, asked, told, snap, seen>>
 
 ---------------------------------------------------------------------------
 \* The reader. A group serves reads only at its newest leader (OQ-7, OQ-50).
@@ -295,25 +329,25 @@ Ack(g, t) ==
 TakeSnapshot ==
     /\ snap = None
     /\ snap' \in 1..MaxSnap
-    /\ UNCHANGED <<term, changes, mem, log, pts, cts, out, born, hlc, served, asked, told, msgs, seen>>
+    /\ UNCHANGED <<ready, stray, due, term, changes, mem, log, pts, cts, out, born, hlc, served, asked, told, msgs, seen>>
 
-InDoubt(g) == mem[g][term[g]] \in {"logging", "prepared"} /\ pts[g] <= snap
+InDoubt(g) == mem[g][term[g]] \in {"logging", "prepared", "committing", "aborting"} /\ pts[g] <= snap
 
 Read(g) ==
-    /\ snap # None /\ seen[g] = "no"
+    /\ snap # None /\ seen[g] = "no" /\ ready[g][term[g]]
     /\ (WaitPrepared => ~InDoubt(g))
     /\ seen' = [seen EXCEPT ![g] =
            IF out[g] = "commit" /\ cts[g] <= snap THEN "new" ELSE "old"]
     /\ hlc' = [hlc EXCEPT ![g] = IF ObserveRead THEN Max(@, snap) ELSE @]
     /\ served' = [served EXCEPT ![g] = snap]
-    /\ UNCHANGED <<term, changes, mem, log, pts, cts, out, born, asked, told, msgs, snap>>
+    /\ UNCHANGED <<ready, stray, due, term, changes, mem, log, pts, cts, out, born, asked, told, msgs, snap>>
 
 ---------------------------------------------------------------------------
 Next ==
     \/ BeginCommit \/ TellCommitted \/ TellAborted \/ AskAll
     \/ DecideCommit \/ DecideAbort \/ SendCommit \/ Forget \/ TakeSnapshot
     \/ \E g \in Groups :
-        \/ ChangeLeader(g) \/ Open(g) \/ Prepare(g) \/ Durable(g) \/ GiveUp(g) \/ Read(g)
+        \/ BecomeReady(g) \/ DurableOut(g) \/ ChangeLeader(g) \/ Open(g) \/ Prepare(g) \/ Durable(g) \/ GiveUp(g) \/ Read(g)
     \/ \E g \in Others :
         \/ Inquire(g) \/ Commit(g) \/ Abort(g)
         \/ \E t \in Terms : Vote(g, t) \/ Ack(g, t)
