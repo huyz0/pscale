@@ -1,5 +1,7 @@
 //! Streaming operators: `VALUES`, filter and projection. None keeps rows; each reuses the caller's batch.
 
+use std::sync::Arc;
+
 use super::prefix::first_failure;
 use super::{BoxedOp, Context, OUT_ROWS, Operator};
 use crate::batch::{Batch, Column, Sel};
@@ -7,7 +9,7 @@ use crate::error::{ExecError, Result};
 use crate::eval::{Val, eval, qual};
 use crate::expr::Expr;
 use crate::scalar::eval::{Env, eval_row};
-use crate::types::{Datum, Field, Schema};
+use crate::types::{Datum, Schema};
 
 /// Empties `c` for refilling, keeping its buffers.
 pub(super) fn reset(c: &mut Column) {
@@ -45,16 +47,16 @@ pub(super) fn filter_or_defer(
 
 /// `VALUES (..), (..)`: constant rows, evaluated when first read.
 pub struct ValuesOp {
-    schema: Schema,
+    schema: Arc<Schema>,
     rows: Vec<Vec<Expr>>,
     at: usize,
 }
 
 impl ValuesOp {
     /// Rows of expressions over no input.
-    pub fn new(schema: Schema, rows: Vec<Vec<Expr>>) -> ValuesOp {
+    pub fn new(schema: impl Into<Arc<Schema>>, rows: Vec<Vec<Expr>>) -> ValuesOp {
         ValuesOp {
-            schema,
+            schema: schema.into(),
             rows,
             at: 0,
         }
@@ -62,7 +64,7 @@ impl ValuesOp {
 }
 
 impl Operator for ValuesOp {
-    fn schema(&self) -> &[Field] {
+    fn schema(&self) -> &Arc<Schema> {
         &self.schema
     }
 
@@ -151,7 +153,7 @@ impl Filter {
 }
 
 impl Operator for Filter {
-    fn schema(&self) -> &[Field] {
+    fn schema(&self) -> &Arc<Schema> {
         self.input.schema()
     }
 
@@ -200,7 +202,7 @@ impl Operator for Filter {
 pub struct Project {
     input: BoxedOp,
     exprs: Vec<Expr>,
-    schema: Schema,
+    schema: Arc<Schema>,
     batch: Batch,
     /// Per output column: the input column it moves, or `usize::MAX` for
     /// a computed one.
@@ -216,7 +218,7 @@ pub struct Project {
 
 impl Project {
     /// `exprs` over `input`'s columns.
-    pub fn new(input: BoxedOp, exprs: Vec<Expr>, schema: Schema) -> Project {
+    pub fn new(input: BoxedOp, exprs: Vec<Expr>, schema: impl Into<Arc<Schema>>) -> Project {
         let picks: Vec<usize> = exprs
             .iter()
             .map(|e| match e {
@@ -232,7 +234,7 @@ impl Project {
             computed: Vec::with_capacity(exprs.len()),
             input,
             exprs,
-            schema,
+            schema: schema.into(),
             batch: Batch::empty(),
             picks,
             shared,
@@ -242,7 +244,7 @@ impl Project {
 }
 
 impl Operator for Project {
-    fn schema(&self) -> &[Field] {
+    fn schema(&self) -> &Arc<Schema> {
         &self.schema
     }
 

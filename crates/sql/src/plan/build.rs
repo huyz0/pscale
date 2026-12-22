@@ -210,19 +210,21 @@ impl Builder {
         cols: &[ColId],
         pred: Option<&crate::ir::Expr>,
     ) -> SqlResult<Built> {
-        self.indexes.insert(
-            u64::from(table.id),
-            table
-                .indexes
-                .iter()
-                .map(|i| IndexRef {
-                    id: u64::from(i.id),
-                    name: i.name.clone(),
-                    columns: i.columns.clone(),
-                    unique: i.unique,
-                })
-                .collect(),
-        );
+        // The rows are kept in primary-key order: that is the index with id 0.
+        let primary = table.primary_key.iter().map(|k| IndexRef {
+            id: 0,
+            name: format!("{}_pkey", table.name),
+            columns: k.clone(),
+            unique: true,
+        });
+        let others = table.indexes.iter().map(|i| IndexRef {
+            id: u64::from(i.id),
+            name: i.name.clone(),
+            columns: i.columns.clone(),
+            unique: i.unique,
+        });
+        self.indexes
+            .insert(u64::from(table.id), primary.chain(others).collect());
         let filter = pred.map(|p| Lowerer { layout: cols }.expr(p)).transpose()?;
         let mut projection: Vec<usize> = (0..cols.len())
             .filter(|&i| self.needed.is_empty() || self.needed.contains(&cols[i]))

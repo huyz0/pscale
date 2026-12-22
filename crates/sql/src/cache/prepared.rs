@@ -244,7 +244,7 @@ impl Prepared {
 mod tests {
     use super::*;
     use crate::MemCatalog;
-    use pscale_exec::plan::Query;
+    use pscale_exec::ops::Ready;
 
     fn catalog() -> MemCatalog {
         let mut c = MemCatalog::new();
@@ -259,7 +259,7 @@ mod tests {
     }
 
     /// Which plan it has now, after a look at the catalog.
-    fn plan_ptr(p: &mut Prepared, c: &MemCatalog) -> SqlResult<*const Query> {
+    fn plan_ptr(p: &mut Prepared, c: &MemCatalog) -> SqlResult<*const Ready> {
         p.revalidate(c, &Settings::default(), &Env::default())?;
         p.program().map(|(program, _)| match program {
             Program::Read(q) => Arc::as_ptr(q),

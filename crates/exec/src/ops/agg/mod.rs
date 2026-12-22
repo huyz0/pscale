@@ -14,6 +14,8 @@ mod reserve;
 mod state;
 mod table;
 
+use std::sync::Arc;
+
 use std::borrow::Cow;
 
 use super::{BoxedOp, Context, OUT_ROWS, Operator, hash};
@@ -22,7 +24,7 @@ use crate::error::{ExecError, Result};
 use crate::eval::{Val, broadcast, eval, filter};
 use crate::expr::{AggExpr, Expr};
 use crate::memory::{MemoryBudget, Reservation};
-use crate::types::{Field, Schema};
+use crate::types::Schema;
 use distinct::Distinct;
 use state::State;
 use table::GroupTable;
@@ -32,7 +34,7 @@ pub struct HashAggregate {
     input: BoxedOp,
     group_by: Vec<Expr>,
     aggs: Vec<AggExpr>,
-    schema: Schema,
+    schema: Arc<Schema>,
     states: Vec<State>,
     /// Per aggregate, the values seen when it is `DISTINCT`.
     distinct: Vec<Option<Distinct>>,
@@ -61,10 +63,11 @@ impl HashAggregate {
         input: BoxedOp,
         group_by: Vec<Expr>,
         aggs: Vec<AggExpr>,
-        schema: Schema,
+        schema: impl Into<Arc<Schema>>,
         budget: &MemoryBudget,
     ) -> Result<HashAggregate> {
-        let in_schema = input.schema().to_vec();
+        let schema = schema.into();
+        let in_schema = Arc::clone(input.schema());
         let mut states = Vec::with_capacity(aggs.len());
         let mut distinct = Vec::with_capacity(aggs.len());
         for a in &aggs {
@@ -246,7 +249,7 @@ impl HashAggregate {
 }
 
 impl Operator for HashAggregate {
-    fn schema(&self) -> &[Field] {
+    fn schema(&self) -> &Arc<Schema> {
         &self.schema
     }
 

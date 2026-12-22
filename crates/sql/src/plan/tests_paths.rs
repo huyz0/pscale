@@ -38,6 +38,19 @@ fn a_constant_on_the_left_bounds_the_index_from_the_column_side() {
     }
 }
 
+/// The index that `sql` reads.
+fn index_of(c: &crate::MemCatalog, sql: &str) -> String {
+    let b = crate::bind_sql(c, &crate::Settings::default(), sql, &[]).expect("binds");
+    let plan = super::plan_with(&b, &PlanSettings::default()).expect("plans");
+    match plan.root {
+        P::Project { input, .. } => match *input {
+            P::IndexScan { index, .. } => index.name,
+            p => panic!("{sql}: {p:?}"),
+        },
+        p => panic!("{sql}: {p:?}"),
+    }
+}
+
 #[test]
 fn the_index_binding_most_columns_wins_and_ties_keep_the_first() {
     let mut c = crate::MemCatalog::new();
@@ -46,22 +59,24 @@ fn the_index_binding_most_columns_wins_and_ties_keep_the_first() {
          create index m_b on m (b)",
     )
     .expect("ddl");
-    let index = |sql: &str| {
-        let b = crate::bind_sql(&c, &crate::Settings::default(), sql, &[]).expect("binds");
-        match super::plan_with(&b, &PlanSettings::default())
-            .expect("plans")
-            .root
-        {
-            P::Project { input, .. } => match *input {
-                P::IndexScan { index, .. } => index.name,
-                p => panic!("{sql}: {p:?}"),
-            },
-            p => panic!("{sql}: {p:?}"),
-        }
-    };
-    assert_eq!(index("select c from m where a = 1 and b = 2"), "m_a");
-    assert_eq!(index("select c from m where b = 1 and a > 0"), "m_b");
-    assert_eq!(index("select c from m where a = 1 and b > 0"), "m_a");
+    assert_eq!(index_of(&c, "select c from m where a = 1 and b = 2"), "m_a");
+    assert_eq!(index_of(&c, "select c from m where b = 1 and a > 0"), "m_b");
+    assert_eq!(index_of(&c, "select c from m where a = 1 and b > 0"), "m_a");
+    c.apply_ddl(
+        "create table k (a int4, b int4, c int4, primary key (a, b)); create index k_b on k (b)",
+    )
+    .expect("ddl");
+    // The rows themselves are an index by the primary key.
+    assert_eq!(
+        index_of(&c, "select c from k where a > 1 and a < 9"),
+        "k_pkey"
+    );
+    assert_eq!(index_of(&c, "select c from k where a = 1"), "k_pkey");
+    assert_eq!(index_of(&c, "select c from k where b = 1"), "k_b");
+    assert_eq!(
+        index_of(&c, "select c from k where b > 1 and a > 0"),
+        "k_pkey"
+    );
     // One conjunct left over is the filter itself, not a conjunction of one.
     let p = body(
         "select a from t where b = 5 and c = 'x'",

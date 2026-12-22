@@ -2,12 +2,14 @@
 //! the input's rows narrowed to the window. Past the window the input is
 //! never asked for more, so a row there never raises.
 
+use std::sync::Arc;
+
 use super::{BoxedOp, Context, Operator};
 use crate::batch::Batch;
 use crate::error::{ExecError, Result, SqlState};
 use crate::expr::Expr;
 use crate::scalar::eval::eval_row;
-use crate::types::{Datum, Field};
+use crate::types::{Datum, Schema};
 
 /// `LIMIT` and `OFFSET`, each evaluated once before the first row.
 pub struct Limit {
@@ -51,7 +53,7 @@ fn count(e: Option<&Expr>, cx: &Context<'_>, state: SqlState, what: &str) -> Res
 }
 
 impl Operator for Limit {
-    fn schema(&self) -> &[Field] {
+    fn schema(&self) -> &Arc<Schema> {
         self.input.schema()
     }
 

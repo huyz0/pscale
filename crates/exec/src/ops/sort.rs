@@ -4,6 +4,8 @@
 //! first `bound` rows are kept as input arrives, as Postgres's bounded
 //! sort does.
 
+use std::sync::Arc;
+
 use std::borrow::Cow;
 use std::cmp::Ordering;
 
@@ -15,7 +17,7 @@ use crate::eval::{Val, broadcast, eval};
 use crate::expr::Expr;
 use crate::memory::{MemoryBudget, Reservation};
 use crate::plan::SortKey;
-use crate::types::{Field, Schema};
+use crate::types::Schema;
 
 /// Bytes per kept row the sort itself uses: a `u32` in the order, a
 /// `(u64, u32)` normalized key and a `u32` in the null split.
@@ -26,7 +28,7 @@ pub struct Sort {
     input: BoxedOp,
     keys: Vec<SortKey>,
     bound: Option<u64>,
-    schema: Schema,
+    schema: Arc<Schema>,
     reservation: Reservation,
     /// The sort's own arrays.
     work: Reservation,
@@ -55,7 +57,7 @@ impl Sort {
         bound: Option<u64>,
         budget: &MemoryBudget,
     ) -> Sort {
-        let schema = input.schema().to_vec();
+        let schema = Arc::clone(input.schema());
         let mut computed = schema.len();
         let key_at = keys
             .iter()
@@ -195,7 +197,7 @@ impl Sort {
 }
 
 impl Operator for Sort {
-    fn schema(&self) -> &[Field] {
+    fn schema(&self) -> &Arc<Schema> {
         &self.schema
     }
 

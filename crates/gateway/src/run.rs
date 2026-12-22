@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use pscale_catalog::Snapshot;
 use pscale_exec::batch::Batch;
 use pscale_exec::memory::{MemoryBudget, Reservation};
+use pscale_exec::ops::Ready;
 use pscale_exec::ops::{Run, Settings};
 use pscale_exec::plan::{PhysicalPlan, Query};
 use pscale_exec::scalar::datetime::DateStyle;
@@ -97,7 +98,7 @@ impl Deref for Written {
 
 impl Statement {
     /// `query`, ready to be read from; `rows` are those a changed or written row's query reads.
-    pub(crate) fn run(&self, query: &Arc<Query>, rows: Written) -> Result<Run> {
+    pub(crate) fn run(&self, query: &Arc<Ready>, rows: Written) -> Result<Run> {
         let settings = Settings {
             params: Arc::clone(&self.params),
             date_style: self.style,

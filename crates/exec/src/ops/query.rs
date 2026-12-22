@@ -5,9 +5,10 @@
 //! it (and never raises its `21000`).
 
 use std::cell::{OnceCell, RefCell};
-use std::sync::Arc;
+use std::ops::Deref;
+use std::sync::{Arc, OnceLock};
 
-use super::{BoxedOp, Context, TableSource, build};
+use super::{BoxedOp, Context, Node, TableSource, build, build_node, check};
 use crate::batch::Batch;
 use crate::error::{ExecError, Result, SqlState};
 use crate::interrupt::Interrupt;
@@ -117,6 +118,40 @@ fn heap_bytes(d: &Datum) -> usize {
     }
 }
 
+/// A query with what checking it for the executor found, kept from its first
+/// [`Run`] for the next ones: a cached plan is checked once.
+#[derive(Debug)]
+pub struct Ready {
+    query: Query,
+    checked: OnceLock<Result<Node>>,
+}
+
+impl Ready {
+    /// `query`, not checked yet.
+    pub fn new(query: Query) -> Ready {
+        Ready {
+            query,
+            checked: OnceLock::new(),
+        }
+    }
+
+    fn checked(&self) -> Result<&Node> {
+        let checked = self.checked.get_or_init(|| {
+            self.query.schema()?;
+            check(&self.query.root)
+        });
+        checked.as_ref().map_err(Clone::clone)
+    }
+}
+
+impl Deref for Ready {
+    type Target = Query;
+
+    fn deref(&self) -> &Query {
+        &self.query
+    }
+}
+
 /// What a [`Run`] reads besides its tables.
 #[derive(Clone, Debug)]
 pub struct Settings {
@@ -136,8 +171,7 @@ pub struct Settings {
 /// a session keeps it between messages (a portal) and moves it between
 /// threads.
 pub struct Run {
-    query: Arc<Query>,
-    schema: Schema,
+    query: Arc<Ready>,
     settings: Settings,
     source: Arc<dyn TableSource + Send + Sync>,
     kept: Values,
@@ -170,14 +204,13 @@ impl Run {
     /// Checks `query` and builds its operators; no row is read before the
     /// first [`Run::next`].
     pub fn new(
-        query: Arc<Query>,
+        query: Arc<Ready>,
         settings: Settings,
         source: Arc<dyn TableSource + Send + Sync>,
     ) -> Result<Run> {
         Ok(Run {
-            schema: query.schema()?,
             kept: Values::new(&query, &settings.budget),
-            op: build(&query.root, &settings.budget)?,
+            op: build_node(&query.root, query.checked()?, &settings.budget)?,
             query,
             settings,
             source,
@@ -187,7 +220,7 @@ impl Run {
 
     /// The output columns.
     pub fn schema(&self) -> &Schema {
-        &self.schema
+        self.op.schema()
     }
 
     /// Computes the init values that are expressions, whose errors Postgres
