@@ -79,16 +79,20 @@ fn the_index_binding_most_columns_wins_and_ties_keep_the_first() {
     );
     // The index that gives one row, and an equality before any range.
     c.apply_ddl(
-        "create table w (t int4, id int4, mail int4, tag int4, primary key (t, id)); \
-         create unique index w_mail on w (mail); create index w_tag on w (tag)",
+        "create table w (t int4, id int4, mail int4, tag int4, made int4, primary key (t, id)); \
+         create unique index w_mail on w (mail); create index w_tag on w (tag); \
+         create index w_made on w (t, made)",
     )
     .expect("ddl");
     for (filter, want) in [
         ("t = 1 and mail = 7", "w_mail"),
         ("t = 1 and id > 0 and id < 9 and mail = 7", "w_mail"),
         ("t > 0 and t < 9 and tag = 7", "w_tag"),
-        ("t = 1 and tag = 7", "w_pkey"),
-        ("t = 1 and id > 0 and tag = 7", "w_pkey"),
+        ("t = 1 and tag = 7", "w_tag"),
+        ("t = 1 and id > 0 and tag = 7", "w_tag"),
+        ("t = 1 and id > 0 and made > 0", "w_pkey"),
+        ("t = 1 and made > 0 and made < 9", "w_made"),
+        ("t = 1", "w_pkey"),
         ("t > 0 and mail > 0 and mail < 9", "w_mail"),
     ] {
         let sql = format!("select 1 from w where {filter}");

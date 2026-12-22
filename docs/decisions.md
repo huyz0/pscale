@@ -2011,9 +2011,9 @@ a statement run, and how is the catalog stored and kept consistent with concurre
 - *A sequence for row ids:* a hot key per table.
 
 **Reopen if:** the mutex shows above 10% of CPU or caps 8-client throughput below Postgres's on the
-same cores; a slow client holds a thread; syncs of the deployment's
-disk take long enough that a session which begins during one is seen to wait (then always move);
-or the storage path cannot complete a read outside it.
+same cores; a slow client holds a thread; a sync on the
+deployment's disk takes more than 200 µs at p99, which a session that begins during one waits (then
+always move); or the storage path cannot complete a read outside it.
 
 ### OQ-58: the storage path, from memory to the object store and back
 

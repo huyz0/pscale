@@ -70,7 +70,7 @@ fn key_test<'e>(e: &'e X, cols: &[Field]) -> Option<(usize, BinaryOp, &'e X)> {
 /// An index choice: its rank, the index, and the conjuncts giving its equalities, low and high
 /// ends.
 type Choice<'i> = (
-    (bool, usize, usize),
+    (bool, usize, bool, usize),
     &'i IndexRef,
     Vec<usize>,
     Option<usize>,
@@ -110,6 +110,8 @@ fn scan_path(p: P, indexes: &Indexes) -> P {
         };
     }
     // The index whose leading columns the filter bounds most: equalities, then one range.
+    let key = table.primary_key.iter().copied();
+    let by_key: Vec<usize> = key.take_while(|&c| eq_on(c).is_some()).collect();
     let mut best: Option<Choice<'_>> = None;
     for index in indexes.get(&table.id).into_iter().flatten() {
         let mut eqs = Vec::new();
@@ -129,12 +131,18 @@ fn scan_path(p: P, indexes: &Indexes) -> P {
         };
         let lo = range(&[BinaryOp::Gt, BinaryOp::Ge]);
         let hi = range(&[BinaryOp::Lt, BinaryOp::Le]);
-        // One row at most comes first, then the equalities, which narrow more than any range; the
-        // primary key's index wins a tie, as its entries are the rows.
+        // One row at most comes first, then the equalities, which narrow more than any range.
+        // Of as many equalities, those with a column besides the primary key's come first: the
+        // key's leading column is often the tenant, which keeps most rows. Else the primary key's
+        // index wins a tie, as its entries are the rows. More equalities on the key win over
+        // fewer elsewhere, as nothing here counts rows.
         let one = index.unique && eqs.len() == index.columns.len();
         let ends = usize::from(lo.is_some()) + usize::from(hi.is_some());
-        let rank = (one, eqs.len(), ends);
-        if rank > (false, 0, 0) && best.as_ref().is_none_or(|b| rank > b.0) {
+        let other = index.columns[..eqs.len()]
+            .iter()
+            .any(|c| !by_key.contains(c));
+        let rank = (one, eqs.len(), other, ends);
+        if (eqs.len(), ends) != (0, 0) && best.as_ref().is_none_or(|b| rank > b.0) {
             best = Some((rank, index, eqs, lo, hi));
         }
     }

@@ -133,6 +133,10 @@ fn a_read_beside_a_flush_has_no_lock_timeout() {
 
 /// On one worker thread, whether another task runs while a commit of session `who` syncs.
 fn others_run_beside(s: &Store, disk: &Disk, who: Option<u64>) -> bool {
+    others_run_beside_a_commit_of(s, disk, who, 1)
+}
+
+fn others_run_beside_a_commit_of(s: &Store, disk: &Disk, who: Option<u64>, bytes: usize) -> bool {
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(1)
         .build()
@@ -154,9 +158,10 @@ fn others_run_beside(s: &Store, disk: &Disk, who: Option<u64>) -> bool {
         ..Limits::default()
     };
     let t = begin_with(s, ReadCommitted, limits).unwrap();
+    let value = vec![1; bytes];
     let commit = rt.spawn(async move {
         tokio::spawn(async move { ran.store(true, SeqCst) });
-        t.write(&key("a"), Some(b"1")).unwrap();
+        t.write(&key("a"), Some(&value)).unwrap();
         t.commit().await
     });
     assert_eq!(rt.block_on(commit).unwrap(), Ok(Ended::Committed));
@@ -172,6 +177,8 @@ fn only_a_lone_session_keeps_its_thread_while_it_syncs() {
     assert!(others_run_beside(&s, &disk, Some(1)), "it only just came");
     clock.jump(Duration::from_secs(2));
     assert!(!others_run_beside(&s, &disk, Some(1)));
+    let large = others_run_beside_a_commit_of(&s, &disk, Some(1), 100 << 10);
+    assert!(large, "a long write");
     assert!(others_run_beside(&s, &disk, Some(2)), "another came");
     assert!(others_run_beside(&s, &disk, Some(1)), "and it is back");
     clock.jump(Duration::from_secs(2));
