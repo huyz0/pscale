@@ -222,4 +222,5 @@ program, old and new build run in turn.
 
 - The seal used to put each document together from the postings, then hash and sort its terms again. It now reads the buffer's
   postings in term order and renumbers them when it leaves versions out.
-- Every file is the same as before, byte for byte, but for the random segment id and the checksums over it.
+- Every file is the same as before, byte for byte, but for the random segment id and the checksums over it. The `.si`, which
+  holds the time, was not compared.
