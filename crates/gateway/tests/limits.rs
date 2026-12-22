@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use client::Client;
 use pscale_gateway::Settings;
-use server::{Running, common, start, start_on};
+use server::{Running, common, start, start_on, start_with};
 
 fn login(server: &Running) -> Client {
     Client::login(&server.addr, &[("database", "o")]).unwrap()
@@ -281,6 +281,33 @@ fn others_go_on_while_a_long_statement_is_planned() {
     }
     assert!(turns > 5, "{turns}");
     assert_eq!(c.until_ready()[0], "done INSERT 0 60000");
+}
+
+/// A long scan of a key range leaves its thread to others as one of the whole table does.
+#[test]
+fn others_go_on_while_a_key_range_is_scanned() {
+    let server = start_with(
+        common::open(&common::Disk::default()),
+        Settings::default(),
+        1,
+    );
+    let mut c = login(&server);
+    c.query("create table t (id int primary key, n int)");
+    for i in 0..5 {
+        let rows: Vec<String> = (0..40_000)
+            .map(|k| format!("({},{k})", i * 40_000 + k))
+            .collect();
+        c.query(&format!("insert into t values {}", rows.join(",")));
+    }
+    let mut other = login(&server);
+    c.send(b'Q', b"select * from t where id > 0 and n = -1\0");
+    let mut turns = 0;
+    while !c.answers(Duration::from_millis(1)) {
+        assert_eq!(other.query("select 7")[1], "row 7");
+        turns += 1;
+    }
+    assert!(turns > 5, "{turns}");
+    assert!(c.until_ready().contains(&"done SELECT 0".to_string()));
 }
 
 /// The time counts from the first message to the Sync, not from the Execute.

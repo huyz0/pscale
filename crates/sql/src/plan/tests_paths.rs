@@ -77,6 +77,23 @@ fn the_index_binding_most_columns_wins_and_ties_keep_the_first() {
         index_of(&c, "select c from k where b > 1 and a > 0"),
         "k_pkey"
     );
+    // The index that gives one row, and an equality before any range.
+    c.apply_ddl(
+        "create table w (t int4, id int4, mail int4, tag int4, primary key (t, id)); \
+         create unique index w_mail on w (mail); create index w_tag on w (tag)",
+    )
+    .expect("ddl");
+    for (filter, want) in [
+        ("t = 1 and mail = 7", "w_mail"),
+        ("t = 1 and id > 0 and id < 9 and mail = 7", "w_mail"),
+        ("t > 0 and t < 9 and tag = 7", "w_tag"),
+        ("t = 1 and tag = 7", "w_pkey"),
+        ("t = 1 and id > 0 and tag = 7", "w_pkey"),
+        ("t > 0 and mail > 0 and mail < 9", "w_mail"),
+    ] {
+        let sql = format!("select 1 from w where {filter}");
+        assert_eq!(index_of(&c, &sql), want, "{filter}");
+    }
     // One conjunct left over is the filter itself, not a conjunction of one.
     let p = body(
         "select a from t where b = 5 and c = 'x'",

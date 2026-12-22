@@ -56,3 +56,41 @@ fn show_all_lists_every_setting_in_order() {
     let work_mem = rows.iter().find(|r| r.starts_with("work_mem |")).unwrap();
     assert!(work_mem.starts_with("work_mem | 7MB | "), "{work_mem}");
 }
+
+/// A value longer than any key can be still compares with keys; Postgres 17 gives these answers.
+#[test]
+fn a_value_longer_than_any_key_is_compared_with_keys() {
+    let server = server::start(Settings::default());
+    let mut c = login(&server, "o").unwrap();
+    c.query("create table k (a text primary key, v int)");
+    c.query("create index k_v on k (v, a)");
+    c.query("insert into k values ('a', 1), ('b', 2), ('c', 2)");
+    let long = |c: &str| format!("'{}'", c.repeat(9_000));
+    let (a, b) = (long("a"), long("b"));
+    for (sql, want) in [
+        (
+            format!("select v from k where a > {a}"),
+            "row 2|row 2|done SELECT 2",
+        ),
+        (format!("select v from k where a = {a}"), "done SELECT 0"),
+        (
+            format!("select a from k where v = 2 and a <= {b}"),
+            "row b|done SELECT 1",
+        ),
+        (
+            format!("select a from k where v = 2 and a >= {b}"),
+            "row c|done SELECT 1",
+        ),
+        (format!("update k set v = 3 where a = {b}"), "done UPDATE 0"),
+        (
+            format!("delete from k where a < {b} returning a"),
+            "row a|row b|done DELETE 2",
+        ),
+        (format!("insert into k values ({a}, 1)"), "54000"),
+    ] {
+        let got = c.query(&sql);
+        let got: Vec<&String> = got.iter().filter(|l| !l.starts_with("columns")).collect();
+        let got = got.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("|");
+        assert!(got.contains(want), "{}: {got}", &sql[..40]);
+    }
+}

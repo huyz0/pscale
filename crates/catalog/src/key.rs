@@ -48,8 +48,27 @@ pub fn begin(out: &mut Vec<u8>, db: u64, table: u32, index: u32) {
     out.extend_from_slice(&index.to_be_bytes());
 }
 
-/// Appends one column.
+/// Appends one column of a row that is written.
 pub fn push(out: &mut Vec<u8>, value: &Datum) -> Result<()> {
+    if let Datum::Text(s) = value
+        && out.len() + 1 + s.len() >= MAX
+    {
+        let size = out.len() + 1 + s.len();
+        let message = format!("index row size {size} exceeds the maximum {MAX}");
+        return Err(ExecError::new(SqlState::ProgramLimitExceeded, message));
+    }
+    append(out, value)
+}
+
+/// Writes the key of the row whose key columns are `values` after the prefix in `out`; false if
+/// it is longer than any key stored, so there is no such row.
+pub fn find(out: &mut Vec<u8>, values: &[Datum]) -> Result<bool> {
+    values.iter().try_for_each(|v| append(out, v))?;
+    Ok(out.len() <= MAX)
+}
+
+/// Appends one column, of a string at most what makes the key longer than any stored one.
+fn append(out: &mut Vec<u8>, value: &Datum) -> Result<()> {
     if value.is_null() {
         out.push(NULL);
         return Ok(());
@@ -71,16 +90,7 @@ pub fn push(out: &mut Vec<u8>, value: &Datum) -> Result<()> {
                     "a string with a zero byte",
                 ));
             }
-            if out.len() + s.len() >= MAX {
-                return Err(ExecError::new(
-                    SqlState::ProgramLimitExceeded,
-                    format!(
-                        "index row size {} exceeds the maximum {MAX}",
-                        out.len() + s.len()
-                    ),
-                ));
-            }
-            out.extend_from_slice(s.as_bytes());
+            out.extend_from_slice(&s.as_bytes()[..s.len().min(MAX)]);
             out.push(0);
         }
         _ => return Err(ExecError::unsupported("a key of this type")),
@@ -305,7 +315,7 @@ pub fn range(prefix: &[u8], lo: Option<KeyEnd<'_>>, hi: Option<KeyEnd<'_>>) -> R
     let encode = |values: &[Datum]| -> Result<Vec<u8>> {
         let mut k = Vec::with_capacity(prefix.len() + 16 * values.len());
         k.extend_from_slice(prefix);
-        values.iter().try_for_each(|v| push(&mut k, v))?;
+        values.iter().try_for_each(|v| append(&mut k, v))?;
         Ok(k)
     };
     let shared = l.len().max(h.len()).saturating_sub(1);
@@ -327,10 +337,15 @@ pub fn range(prefix: &[u8], lo: Option<KeyEnd<'_>>, hi: Option<KeyEnd<'_>>) -> R
             if !e.inclusive {
                 k.push(AFTER);
             }
-            Bound::Included(k)
+            if k.len() > MAX {
+                k.truncate(MAX);
+                Bound::Excluded(k)
+            } else {
+                Bound::Included(k)
+            }
         }
     };
-    let end = if h.len() < l.len() {
+    let mut end = if h.len() < l.len() {
         // Only `lo` tests the last column: its nulls, which sort last, are cut off.
         let mut k = encode(h)?;
         k.push(NULL);
@@ -342,5 +357,12 @@ pub fn range(prefix: &[u8], lo: Option<KeyEnd<'_>>, hi: Option<KeyEnd<'_>>) -> R
         }
         k
     };
-    Ok((start, Bound::Excluded(end)))
+    // No stored key is longer than `MAX`, so none is between an end and its first `MAX` bytes.
+    let end = if end.len() > MAX {
+        end.truncate(MAX);
+        Bound::Included(end)
+    } else {
+        Bound::Excluded(end)
+    };
+    Ok((start, end))
 }

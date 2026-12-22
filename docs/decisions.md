@@ -1485,8 +1485,9 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
 - **Log store blocks:** each flush pads to a 4 KiB boundary and the next starts on a fresh
   block; a block that holds a record is never written again once synced. The real disk writes
   zeros ahead of small flushes, 512 KiB at a time, and they overwrite those: a sync that
-  extends the file commits the file system's journal too, which doubled a commit's latency
-  (about 105 µs against 52 µs on ext4 here, provisional); Postgres zero-fills its WAL files for
+  extends the file writes the file system's metadata too, which doubled a commit's latency
+  (about 105 µs against 52 µs, provisional, on ext4 without a journal and with `nobarrier`; a
+  journal adds its commit to the slower one); Postgres zero-fills its WAL files for
   the same reason. Files are 64 MiB; at each new file every group's
   hard state and purge point are written again, so an old file holds nothing a reopen needs once
   every group has purged past it.
@@ -1498,7 +1499,7 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
 
 **Reopen if:** HKDF per database per entry passes a fifth of the commit path in a profile with
 many databases per window (then cache each DEK's extracted key and only expand per entry);
-padding exceeds 25% of log bytes written under the M3 benchmark mix (then a
+zeros ahead save nothing on the deployment's disk, journalled and with barriers; padding exceeds 25% of log bytes written under the M3 benchmark mix (then a
 ping-pong tail block); recovery after AZ+1 measures above 30 s p99 in M7; a recovery stalls in operation because
 the recoverer that bound an adopted survivor cannot run again under its node id (then build
 the bound release); M3's trace
@@ -1927,9 +1928,9 @@ a statement run, and how is the catalog stored and kept consistent with concurre
   thread to hand off to.
 - **Where statements run:** on the I/O runtime's worker threads, whose stacks are `STACK_BYTES`. A
   scan past its first chunk, a flush and a wait inside the executor tell the runtime to move its
-  other tasks to another thread (`block_in_place`). A flush of the only session that began a
-  transaction in the last second does not: the move cost about 65 µs of CPU, more than the sync,
-  and nobody else has work (provisional). The separate executor pool of architecture §4
+  other tasks to another thread (`block_in_place`). A small flush of the only session that
+  began a transaction in the last second does not: the move cost about 65 µs of CPU, more than a
+  sync on this machine's disk (`nobarrier`), and nobody else has work (provisional). The separate executor pool of architecture §4
   comes with morsel scheduling.
 - **Portals:** an executing query owns what it reads (plan, parameters, source) and its **view**: the
   snapshot timestamp and the length of the transaction's write log when the statement began (what
@@ -2010,7 +2011,9 @@ a statement run, and how is the catalog stored and kept consistent with concurre
 - *A sequence for row ids:* a hot key per table.
 
 **Reopen if:** the mutex shows above 10% of CPU or caps 8-client throughput below Postgres's on the
-same cores; a slow client holds a thread; or the storage path cannot complete a read outside it.
+same cores; a slow client holds a thread; syncs of the deployment's
+disk take long enough that a session which begins during one is seen to wait (then always move);
+or the storage path cannot complete a read outside it.
 
 ### OQ-58: the storage path, from memory to the object store and back
 

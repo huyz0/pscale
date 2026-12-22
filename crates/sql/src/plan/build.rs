@@ -36,7 +36,7 @@ pub fn table_ref(t: &TableDef) -> SqlResult<TableRef> {
 #[derive(Default)]
 pub(crate) struct Builder {
     pub init: Vec<InitValue>,
-    /// The secondary indexes of every table scanned.
+    /// The indexes of every table scanned.
     pub indexes: super::paths::Indexes,
     /// The columns the statement reads; a scan produces only these. Empty: all.
     pub needed: std::collections::BTreeSet<ColId>,

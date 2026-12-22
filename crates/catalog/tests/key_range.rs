@@ -146,6 +146,69 @@ fn a_key_past_the_limit_is_refused() {
     assert_eq!(e.state.code(), "54000");
 }
 
+/// No stored key is as long as a value may be that rows are compared with.
+#[test]
+fn a_longer_value_still_bounds_a_range() {
+    let text = |s: String| Datum::Text(s.into());
+    let mut prefix = Vec::new();
+    key::begin(&mut prefix, 9, 5, 0);
+    let stored = |s: &str| {
+        let mut k = prefix.clone();
+        key::push(&mut k, &text(s.into())).unwrap();
+        k
+    };
+    let room = key::MAX - key::PREFIX - 2;
+    let rows = [
+        "a".into(),
+        "a".repeat(room),
+        "b".into(),
+        "x".repeat(room),
+        "y".into(),
+    ];
+    let keys: BTreeMap<Vec<u8>, usize> = rows
+        .iter()
+        .enumerate()
+        .map(|(i, s): (_, &String)| (stored(s), i))
+        .collect();
+    for c in ["a", "x", "z"] {
+        let long = [text(c.repeat(1 << 20))];
+        let mut k = prefix.clone();
+        assert!(!key::find(&mut k, &long).unwrap());
+        for inclusive in [false, true] {
+            let end = Some(KeyEnd {
+                values: &long,
+                inclusive,
+            });
+            let held = |r: key::KeyRange| -> Vec<usize> {
+                assert!(k.len() < 2 * key::MAX);
+                keys.range(r).map(|(_, i)| *i).collect()
+            };
+            let below = rows
+                .iter()
+                .filter(|r| r.as_str() < c || r.starts_with(c))
+                .count();
+            assert_eq!(
+                held(key::range(&prefix, None, end).unwrap()),
+                (0..below).collect::<Vec<_>>(),
+                "{c}"
+            );
+            assert_eq!(
+                held(key::range(&prefix, end, None).unwrap()),
+                (below..5).collect::<Vec<_>>(),
+                "{c}"
+            );
+            assert_eq!(
+                held(key::range(&prefix, end, end).unwrap()),
+                Vec::<usize>::new(),
+                "{c}"
+            );
+        }
+    }
+    let mut k = prefix.clone();
+    assert!(key::find(&mut k, &[text(rows[1].clone())]).unwrap());
+    assert_eq!(k, stored(&rows[1]));
+}
+
 #[test]
 fn the_longest_numerics_come_back() {
     for mantissa in [i128::MIN, i128::MAX] {

@@ -13,7 +13,7 @@ use pscale_exec::plan::{IndexRef, TableRef};
 use pscale_exec::types::Datum;
 use pscale_exec::{ExecError, Result, SqlState};
 use pscale_sql::plan::program::{CHANGED_ROW, WRITTEN_ROWS};
-use pscale_store::{Chunk, StoreError, Txn};
+use pscale_store::{Chunk, StoreError, Txn, blocking};
 use pscale_txn::View;
 use tokio::runtime::Handle;
 
@@ -81,8 +81,8 @@ impl TableSource for Reader {
 
     fn get(&self, table: &TableRef, values: &[Datum], row: &mut Vec<u8>) -> Result<bool> {
         let mut k = self.prefix(table, 0);
-        for v in values {
-            key::push(&mut k, v)?;
+        if !key::find(&mut k, values)? {
+            return Ok(false);
         }
         settle(self.txn.read(self.view, &k, |found| {
             row.clear();
@@ -129,11 +129,13 @@ impl Chunks {
             if self.begun && !self.chunk.more() {
                 return Ok(None);
             }
-            self.begun = true;
+            let first = !std::mem::replace(&mut self.begun, true);
             self.next = 0;
             let (lo, hi) = (self.lo.as_ref(), self.hi.as_ref());
             let (lo, hi) = (lo.map(Vec::as_slice), hi.map(Vec::as_slice));
-            settle(self.txn.scan(self.view, lo, hi, &mut self.chunk))?;
+            let mut read = || settle(self.txn.scan(self.view, lo, hi, &mut self.chunk));
+            // A scan past its first chunk is long.
+            if first { read() } else { blocking(read) }?;
         }
         self.next += 1;
         Ok(Some(self.next - 1))

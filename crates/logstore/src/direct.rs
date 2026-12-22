@@ -1,8 +1,8 @@
 //! The real disk: a directory of numbered files written with `O_DIRECT` on Linux, so a flush
 //! goes to the device without a second copy in the page cache, and synced with `fdatasync`.
 //!
-//! A sync after a write past a file's end also makes the file system commit its journal, which
-//! costs as much again as the write. So a small write past the end writes zeros after itself, up
+//! A sync after a write past a file's end also writes the file system's metadata (the size, new
+//! extents, a journal commit where there is one), which costs as much again as the write. So a small write past the end writes zeros after itself, up
 //! to the next [`FILL`], and the next small writes overwrite those: Postgres fills its log files
 //! with zeros for the same reason. Replay reads zeros as the end of the file.
 
@@ -20,7 +20,7 @@ use crate::format::BLOCK;
 /// Zeros reach to a multiple of this.
 const FILL: u64 = 512 << 10;
 
-/// A write larger than this writes no zeros: next to its own cost the journal's is small, and
+/// A write larger than this writes no zeros: next to its own cost the metadata's is small, and
 /// the zeros would double what a bulk load writes.
 const SMALL: usize = 64 << 10;
 

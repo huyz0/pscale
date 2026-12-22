@@ -295,10 +295,11 @@ impl Store {
                 break;
             };
             g.flushing = true;
-            let alone = g.shared_until <= self.0.clock.now();
+            let alone = flush.is_small() && g.shared_until <= self.0.clock.now();
             drop(g);
             let broken = Broken(self);
-            // Meanwhile this thread serves nobody: a session that comes now waits for one sync.
+            // Meanwhile this thread serves nobody: a session that comes now waits for one short
+            // write and its sync.
             let r = if alone {
                 self.0.disk.flush(&mut flush)
             } else {

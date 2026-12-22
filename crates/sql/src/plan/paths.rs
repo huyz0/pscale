@@ -13,7 +13,7 @@ use pscale_exec::types::Field;
 
 use super::PlanSettings;
 
-/// The secondary indexes of each table the plan scans, by table id.
+/// The indexes of each table, the primary key's first, the plan scans, by table id.
 pub(crate) type Indexes = BTreeMap<u64, Vec<IndexRef>>;
 
 /// The conjuncts of a predicate, in order.
@@ -67,10 +67,10 @@ fn key_test<'e>(e: &'e X, cols: &[Field]) -> Option<(usize, BinaryOp, &'e X)> {
     same.then_some((c, op, v))
 }
 
-/// An index choice: its score, the index, and the conjuncts giving its equalities, low and high
+/// An index choice: its rank, the index, and the conjuncts giving its equalities, low and high
 /// ends.
 type Choice<'i> = (
-    usize,
+    (bool, usize, usize),
     &'i IndexRef,
     Vec<usize>,
     Option<usize>,
@@ -129,9 +129,13 @@ fn scan_path(p: P, indexes: &Indexes) -> P {
         };
         let lo = range(&[BinaryOp::Gt, BinaryOp::Ge]);
         let hi = range(&[BinaryOp::Lt, BinaryOp::Le]);
-        let score = 2 * eqs.len() + usize::from(lo.is_some()) + usize::from(hi.is_some());
-        if score > 0 && best.as_ref().is_none_or(|b| score > b.0) {
-            best = Some((score, index, eqs, lo, hi));
+        // One row at most comes first, then the equalities, which narrow more than any range; the
+        // primary key's index wins a tie, as its entries are the rows.
+        let one = index.unique && eqs.len() == index.columns.len();
+        let ends = usize::from(lo.is_some()) + usize::from(hi.is_some());
+        let rank = (one, eqs.len(), ends);
+        if rank > (false, 0, 0) && best.as_ref().is_none_or(|b| rank > b.0) {
+            best = Some((rank, index, eqs, lo, hi));
         }
     }
     let Some((_, index, eqs, lo, hi)) = best else {

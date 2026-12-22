@@ -50,6 +50,13 @@ pub(crate) struct Flush {
     data: AlignedBuf,
 }
 
+impl Flush {
+    /// Whether writing it takes no longer than syncing it.
+    pub(crate) fn is_small(&self) -> bool {
+        self.data.len() <= 64 << 10
+    }
+}
+
 /// See the module docs.
 pub(crate) struct StagedDisk {
     disk: SharedDisk,
