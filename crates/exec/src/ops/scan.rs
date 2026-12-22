@@ -42,19 +42,14 @@ enum Rows {
 impl Rows {
     fn next(&mut self, decoder: &mut Decoder, cols: &mut [Column]) -> Result<bool> {
         match self {
-            Rows::Cursor(c) => match c.next_row()? {
-                Some(row) => decoder.row(row, cols).map(|()| true),
-                None => {
-                    *self = Rows::None;
-                    Ok(false)
-                }
-            },
+            // A cursor's rows are decoded a batch at a time by
+            // `Decoder::rows`; this one-row path reads the rest of none.
+            Rows::Cursor(_) | Rows::None => Ok(false),
             Rows::One(row) => {
                 let r = decoder.row(row, cols);
                 *self = Rows::None;
                 r.map(|()| true)
             }
-            Rows::None => Ok(false),
         }
     }
 }

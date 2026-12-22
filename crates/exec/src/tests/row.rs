@@ -322,3 +322,20 @@ fn a_cut_row_with_a_fixed_prefix_is_an_error() {
         }
     }
 }
+
+/// A boolean byte past 1 among the leading fixed-width columns, read by
+/// offset, is `XX001` as it is after a string.
+#[test]
+fn a_bad_boolean_in_the_fixed_prefix_is_an_error() {
+    let schema = [
+        Field::new("b", SqlType::BOOL, true),
+        Field::new("a", SqlType::INT4, true),
+        Field::new("t", SqlType::TEXT, true),
+    ];
+    let mut buf = Vec::new();
+    let row = [Datum::Bool(true), Datum::Int4(5), Datum::Text("x".into())];
+    encode(&row, &schema, &mut buf).unwrap();
+    buf[3] = 2; // count, bitmap, then the boolean
+    let e = decode_into(&buf, &schema, &[true; 3], &mut columns(&schema)).unwrap_err();
+    assert_eq!(e.state, SqlState::DataCorrupted);
+}
