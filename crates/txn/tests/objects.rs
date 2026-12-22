@@ -216,15 +216,23 @@ fn the_version_at_a_view_waits_for_a_commit_below_it() {
     let after = h.begin(ReadCommitted);
     let new = h.e.view(after).unwrap();
     assert_eq!(
+        h.e.shared_version(before, old, b"v"),
+        Some(Memory::Has(Timestamp::ZERO))
+    );
+    assert_eq!(h.e.shared_version(after, new, b"v"), None, "it must wait");
+    assert_eq!(h.e.shared_version(ddl, new, b"v"), None, "it committed");
+    assert_eq!(
         h.e.version_at(before, old, b"v"),
         Ok(Step::Done(Memory::Has(Timestamp::ZERO)))
     );
     assert_eq!(h.e.version_at(after, new, b"v"), Ok(Step::Wait(ddl)));
     h.e.on_durable(ddl);
     assert_eq!(h.woken(), vec![after]);
+    let ts = log.0[0].commit_ts;
+    assert_eq!(h.e.shared_version(after, new, b"v"), Some(Memory::Has(ts)));
     assert_eq!(
         h.e.version_at(after, new, b"v"),
-        Ok(Step::Done(Memory::Has(log.0[0].commit_ts)))
+        Ok(Step::Done(Memory::Has(ts)))
     );
 }
 

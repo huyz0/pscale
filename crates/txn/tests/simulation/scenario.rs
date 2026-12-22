@@ -13,6 +13,7 @@ use pscale_txn::{
 };
 
 use crate::common::dsg::Observed;
+use crate::common::{agrees, shared_read, shared_scan};
 
 const KEYS: u64 = 6;
 const TXNS_PER_CLIENT: u32 = 25;
@@ -170,6 +171,20 @@ impl Leader {
         if self.iso == Isolation::ReadCommitted {
             let _ = self.engine.statement(id);
         }
+        let beside = match op {
+            Op::Read(k) => {
+                shared_read(&mut self.engine, id, &[k]).map(|v| vec![(k, v.map(|v| decode(&v)))])
+            }
+            Op::Scan => shared_scan(&mut self.engine, id).map(|rows| {
+                let mut seen: Vec<(u8, Option<u64>)> = (0..KEYS as u8).map(|k| (k, None)).collect();
+                for (k, v) in rows {
+                    seen[usize::from(k[0])].1 = Some(decode(&v));
+                }
+                seen
+            }),
+            Op::Write(..) => None,
+        };
+        let is_read = !matches!(op, Op::Write(..));
         let result = match op {
             Op::Read(k) => self.engine.read(id, &[k]).map(|st| match st {
                 Step::Done(v) => Step::Done(vec![(k, v.has().expect("no files").map(decode))]),
@@ -198,6 +213,9 @@ impl Leader {
                     Step::Wait(w) => Step::Wait(w),
                 }),
         };
+        if is_read && let Ok(step) = &result {
+            agrees(beside, step, self.iso == Isolation::Serializable);
+        }
         match result {
             Err(e) => self.fail(ctx, id, e),
             Ok(Step::Wait(_)) => {

@@ -16,8 +16,8 @@ One process, `pscale`, that psql connects to and runs SQL on. It joins the merge
 ([exec](../exec/SPEC.md)) and the transaction engine on the replicated log
 ([mvcc](../../M2/mvcc/SPEC.md), [txlog](../../M2/txlog/SPEC.md)). Decision OQ-57 has the reasons.
 - **`pscale-store`** (layer 4): an async handle over one group: the engine and its one-voter log
-  node behind one mutex, waits (row locks, commits) as futures, deadlock and lock timeouts, group
-  commit flushed by a committing session outside the mutex, replay at start.
+  node behind one lock, waits (row locks, commits) as futures, deadlock and lock timeouts, group
+  commit flushed by a committing session outside the lock, replay at start.
 - **`pscale-txn`**: reads at a statement's view (snapshot and own-write mark), queued object locks
   that ignore the snapshot, a unique insert, writes of index entries and catalog rows past the
   snapshot check, reads of the newest versions for an index build, the walk along a changed row's
@@ -130,8 +130,8 @@ session (asserted). Profiles by callgrind. Wall times on the cloud host are prov
 
 ## Risks
 
-One mutex per group serialises short critical sections: 8 clients on 4 cores show it, and the
-bench reports it. The one-voter log has no replica: this part proves the wiring, not AZ safety.
+One lock per group serialises short critical sections, except reads, which share it: 8 clients on
+4 cores show it, and the bench reports it. The one-voter log has no replica: this part proves the wiring, not AZ safety.
 Table locks are key locks taken by DML and DDL only, so a statement that forgets one corrupts an
 index: AC-94's model and the random DDL test look for it.
 

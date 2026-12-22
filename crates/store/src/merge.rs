@@ -31,6 +31,21 @@ impl Merge {
         }
     }
 
+    /// [`Merge::take`] beside other reads, if it has nothing else to do and the files are known.
+    fn take_shared(&mut self, e: &Engine, id: TxnId, view: View) -> Option<()> {
+        let replaced = &self.replaced;
+        let r = self
+            .scan
+            .chunk(|range, rows| match e.shared_chunk(id, view, range, rows) {
+                Some(Memory::Has(files)) => Ok(files.map(|f| replaced.current(f))),
+                _ => Err(()),
+            });
+        r.ok()?;
+        self.taken = true;
+        self.files = self.scan.files().cloned();
+        Some(())
+    }
+
     /// Takes memory's part of the next chunk, and the files as of the same moment.
     fn take(
         &mut self,
@@ -78,6 +93,12 @@ fn range(start: Bound<&[u8]>, end: Bound<&[u8]>) -> KeyRange {
             Bound::Unbounded => None,
         },
     }
+}
+
+/// Whether memory answered or named the files to read on in; those of a bucket not loaded yet
+/// are asked for by [`Txn::ask`].
+pub(crate) fn is_known<T>(m: &Memory<T>) -> bool {
+    !matches!(m, Memory::Below(b) if b.files.is_none())
 }
 
 impl Txn {
@@ -139,7 +160,10 @@ impl Txn {
                 true => Bound::Included(chunk.row(chunk.len() - 1).0),
                 false => end,
             };
-            self.now(|e, id| e.note_scan(id, view, from, end))?;
+            let untracked = |e: &Engine, id| e.is_untracked(id).then_some(());
+            if self.beside(untracked).is_none() {
+                self.now(|e, id| e.note_scan(id, view, from, end))?;
+            }
         }
         chunk.merge = Some(m);
         chunk.finish(full);
@@ -158,7 +182,9 @@ impl Txn {
                 if m.scan.rest().is_none() {
                     return Ok(false);
                 }
-                self.ask(Waits::Commit, |e, id| m.take(e, id, view)).await?;
+                if self.beside(|e, id| m.take_shared(e, id, view)).is_none() {
+                    self.ask(Waits::Commit, |e, id| m.take(e, id, view)).await?;
+                }
             }
             loop {
                 let r = match m.scan.advance() {

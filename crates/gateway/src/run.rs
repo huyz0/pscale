@@ -315,8 +315,7 @@ impl Session {
     pub(crate) async fn see(&mut self) -> Result<Seen> {
         self.keep_last()?;
         let txn = self.txn()?;
-        txn.statement()?;
-        let view = txn.view()?;
+        let view = txn.next_view()?;
         let one = self.block.one_snapshot();
         let catalog = self
             .block

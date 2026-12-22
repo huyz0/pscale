@@ -1,4 +1,8 @@
-//! Rows copied out of the engine in one hold of the mutex, or out of it and the files.
+//! Rows copied out of the engine in one hold of the lock, or out of it and the files.
+
+use std::ops::{Bound, ControlFlow};
+
+use pscale_txn::{Memory, Step};
 
 use crate::merge::Merge;
 
@@ -110,4 +114,35 @@ impl Chunk {
             self.resume = resume;
         }
     }
+}
+
+/// What a scan calls per row.
+type Visit<'a> = &'a mut dyn FnMut(&[u8], &[u8]) -> ControlFlow<()>;
+
+/// Fills `chunk` from `scan`, which starts at the bound it is given.
+pub(crate) fn fill<E>(
+    chunk: &mut Chunk,
+    start: Bound<&[u8]>,
+    scan: impl FnOnce(Bound<&[u8]>, Visit<'_>) -> Result<Step<Memory<()>>, E>,
+) -> Result<Step<Memory<()>>, E> {
+    chunk.clear();
+    if chunk.is_done() {
+        return Ok(Step::Done(Memory::Has(())));
+    }
+    // The key to go on after is read while rows are pushed.
+    let after = chunk.after().map(<[u8]>::to_vec);
+    let from = after.as_deref().map_or(start, Bound::Excluded);
+    let mut full = false;
+    let step = scan(from, &mut |k, v| {
+        if chunk.push(k, v) {
+            ControlFlow::Continue(())
+        } else {
+            full = true;
+            ControlFlow::Break(())
+        }
+    })?;
+    if step == Step::Done(Memory::Has(())) {
+        chunk.finish(full);
+    }
+    Ok(step)
 }

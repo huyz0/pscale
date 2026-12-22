@@ -1,15 +1,15 @@
-//! The group behind its mutex: start and replay, the engine's turn, commits and flushes.
+//! The group behind its lock: start and replay, the engine's turn, commits and flushes.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::io;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, RwLock, RwLockWriteGuard};
 use std::time::Duration;
 
 use pscale_logstore::OpenError;
 use pscale_raft::{Config, Index, Membership, NodeId, ProposeError, Term};
 use pscale_sim::{Clock, Entropy, LogDisk, SimTime};
 use pscale_txlog::{Applied, Batch, ConfigRequest, Dropped, GroupId, Host, Node, SealError};
-use pscale_txn::{BeginOptions, Commit, Engine, Replica, TxnId};
+use pscale_txn::{BeginOptions, Commit, Engine, Isolation, Replica, TxnId};
 use tokio::sync::Notify;
 
 use crate::StoreError;
@@ -70,7 +70,7 @@ impl Host for Events {
     fn change_refused(&mut self, _: GroupId, _: ProposeError) {}
 }
 
-/// Everything the mutex guards.
+/// Everything the lock guards.
 pub(crate) struct State {
     pub(crate) replica: Replica,
     pub(crate) node: Node<StagedDisk, Keys>,
@@ -86,7 +86,7 @@ pub(crate) struct State {
     session: Option<u64>,
     /// Until when others than that one count as at work.
     shared_until: SimTime,
-    /// A session is writing a flush outside the mutex.
+    /// A session is writing a flush outside the lock.
     flushing: bool,
     /// The record that the replica could not apply.
     fault: Option<pscale_txn::RecordError>,
@@ -98,7 +98,7 @@ pub(crate) struct State {
 const ALONE_AFTER: Duration = Duration::from_secs(1);
 
 pub(crate) struct Shared {
-    pub(crate) state: Mutex<State>,
+    pub(crate) state: RwLock<State>,
     disk: SharedDisk,
     pub(crate) clock: Box<dyn Clock + Send + Sync>,
     /// Each bucket's files; none for data kept in memory.
@@ -182,7 +182,7 @@ impl Store {
         s.start(&clock)?;
         s.node.disk_mut().start_staging();
         Ok(Self(Arc::new(Shared {
-            state: Mutex::new(s),
+            state: RwLock::new(s),
             disk,
             clock: Box::new(clock),
             files: files.map(Buckets::new).unwrap_or_default(),
@@ -192,6 +192,7 @@ impl Store {
     /// Starts a transaction whose waits end after `limits`.
     pub fn begin(&self, opts: BeginOptions, limits: Limits) -> Result<Txn, StoreError> {
         let notify = Arc::new(Notify::new());
+        let tracked = opts.isolation == Isolation::Serializable;
         let mut g = self.lock();
         let id = self.turn(&mut g, |e| e.begin(opts))?;
         if limits.session.is_none() || limits.session != g.session {
@@ -199,7 +200,7 @@ impl Store {
             g.shared_until = self.0.clock.now() + ALONE_AFTER;
         }
         g.sessions.insert(id, Arc::clone(&notify));
-        Ok(Txn::new(self.clone(), id, notify, limits))
+        Ok(Txn::new(self.clone(), id, notify, limits, tracked))
     }
 
     /// Bytes of data in memory, counted against `txn.max_memory_bytes`.
@@ -225,15 +226,15 @@ impl Store {
         if g.stopped {
             return Err(StoreError::Stopped);
         }
-        // Freed without the mutex: it takes time in proportion to what was folded.
+        // Freed without the lock: it takes time in proportion to what was folded.
         let gone = g.replica.take_gone();
         drop(g);
         drop(gone);
         Ok(())
     }
 
-    pub(crate) fn lock(&self) -> MutexGuard<'_, State> {
-        self.0.state.lock().unwrap_or_else(|poisoned| {
+    pub(crate) fn lock(&self) -> RwLockWriteGuard<'_, State> {
+        self.0.state.write().unwrap_or_else(|poisoned| {
             // The panic may have left the engine half changed: nobody uses it again, and
             // whoever waits is told.
             let mut g = poisoned.into_inner();
@@ -247,6 +248,16 @@ impl Store {
     /// One operation on the engine, then wakes whom it released.
     pub(crate) fn with<R>(&self, f: impl FnOnce(&mut Engine) -> R) -> Result<R, StoreError> {
         self.turn(&mut self.lock(), f)
+    }
+
+    /// A read that changes nothing, beside others like it; `None` where `f` says that it has more
+    /// to do, or the store does not serve.
+    pub(crate) fn shared<R>(&self, f: impl FnOnce(&Engine) -> Option<R>) -> Option<R> {
+        let s = self.0.state.read().ok()?;
+        if s.stopped {
+            return None;
+        }
+        f(s.replica.shared()?)
     }
 
     fn turn<R>(&self, s: &mut State, f: impl FnOnce(&mut Engine) -> R) -> Result<R, StoreError> {
@@ -308,15 +319,15 @@ impl Store {
         }
     }
 
-    /// Closes the open window and makes what is staged durable, writing without the mutex, until
+    /// Closes the open window and makes what is staged durable, writing without the lock, until
     /// `id`'s commit has its outcome (one flush for the timer's `None`); then hands the next
     /// window to the session that has waited longest for it, so no session flushes for others
     /// longer than it waits for itself.
     fn flush<'a>(
         &'a self,
-        mut g: MutexGuard<'a, State>,
+        mut g: RwLockWriteGuard<'a, State>,
         id: Option<TxnId>,
-    ) -> MutexGuard<'a, State> {
+    ) -> RwLockWriteGuard<'a, State> {
         if g.stopped {
             return g;
         }

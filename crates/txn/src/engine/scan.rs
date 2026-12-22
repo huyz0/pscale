@@ -43,16 +43,33 @@ impl Engine {
         mut visit: impl FnMut(&[u8], &[u8]) -> ControlFlow<()>,
     ) -> Result<Step<Memory<()>>, TxnError> {
         self.active(id)?;
-        if let Some(base) = self.data.scan_base(start, end, view.ts) {
-            return Ok(Step::Done(Memory::Below(base)));
-        }
-        if let Some(w) = self.committing_in(id, start, end, view.ts) {
-            return Ok(self.wait_for_commit(id, w));
-        }
-        let last = self.merge(id, start, end, view, live(&mut visit));
+        let last = match self.scan_from(id, view, start, end, &mut visit) {
+            Ok(Memory::Has(last)) => last,
+            Ok(Memory::Below(base)) => return Ok(Step::Done(Memory::Below(base))),
+            Err(w) => return Ok(self.wait_for_commit(id, w)),
+        };
         let end = last.as_deref().map_or(end, Bound::Included);
         self.note_range(id, view, start, end)?;
         Ok(Step::Done(Memory::Has(())))
+    }
+
+    /// [`Engine::scan_at`] with nothing to change: the key it stopped at, if `visit` broke, or
+    /// whose commit it must wait for, with no row visited.
+    pub(super) fn scan_from(
+        &self,
+        id: TxnId,
+        view: View,
+        start: Bound<&[u8]>,
+        end: Bound<&[u8]>,
+        visit: &mut impl FnMut(&[u8], &[u8]) -> ControlFlow<()>,
+    ) -> Result<Memory<Option<Box<[u8]>>>, TxnId> {
+        if let Some(base) = self.data.scan_base(start, end, view.ts) {
+            return Ok(Memory::Below(base));
+        }
+        match self.committing_in(id, start, end, view.ts) {
+            Some(w) => Err(w),
+            None => Ok(Memory::Has(self.merge(id, start, end, view, live(visit)))),
+        }
     }
 
     /// Scans `[start, end)` in key order until `visit` breaks, seeing the newest committed
@@ -100,17 +117,31 @@ impl Engine {
         chunk: &mut Chunk,
     ) -> Result<Step<Memory<Option<Arc<Files>>>>, TxnError> {
         self.active(id)?;
+        match self.chunk_from(id, view, range, chunk) {
+            Ok(files) => Ok(Step::Done(files)),
+            Err(w) => Ok(self.wait_for_commit(id, w)),
+        }
+    }
+
+    /// [`Engine::scan_chunk`] with nothing to change, or whose commit it must wait for.
+    pub(super) fn chunk_from(
+        &self,
+        id: TxnId,
+        view: View,
+        range: &KeyRange,
+        chunk: &mut Chunk,
+    ) -> Result<Memory<Option<Arc<Files>>>, TxnId> {
         let (start, end) = bounds(range);
         let base = self.data.scan_base(start, end, view.ts);
         if base.as_ref().is_some_and(|b| b.files.is_none()) {
             let base = base.expect("just seen");
-            return Ok(Step::Done(Memory::Below(base)));
+            return Ok(Memory::Below(base));
         }
         assert!(self.data.is_one(start, end), "a scan stays in one bucket");
         if view.ts < Timestamp::MAX
             && let Some(w) = self.committing_in(id, start, end, view.ts)
         {
-            return Ok(self.wait_for_commit(id, w));
+            return Err(w);
         }
         self.merge(id, start, end, view, |k, seen| {
             let more = match seen {
@@ -125,7 +156,7 @@ impl Engine {
             }
         });
         let files = base.and_then(|b| b.files);
-        Ok(Step::Done(Memory::Has(files)))
+        Ok(Memory::Has(files))
     }
 
     /// Notes that `id` read `[start, end)` as `view` sees it, for SSI: to be called for the

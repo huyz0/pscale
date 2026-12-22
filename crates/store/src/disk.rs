@@ -1,10 +1,10 @@
-//! The log's disk, with the slow part taken out from under the store's mutex.
+//! The log's disk, with the slow part taken out from under the store's lock.
 //!
 //! The node writes and syncs through [`StagedDisk`]. Once the store runs, a write only copies
 //! into a staging buffer; the flushing session takes it ([`StagedDisk::take`]), writes and syncs
-//! it on the real disk without the mutex, hands back the result ([`StagedDisk::done`]) and only
+//! it on the real disk without the lock, hands back the result ([`StagedDisk::done`]) and only
 //! then tells the node, whose own `sync` reports that result. File creation and removal, one of
-//! each per 64 MiB of log, go straight through, so they run under the mutex.
+//! each per 64 MiB of log, go straight through, so they run under the lock.
 
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -84,7 +84,7 @@ impl StagedDisk {
         self.staging = true;
     }
 
-    /// The flush to write and sync outside the mutex.
+    /// The flush to write and sync outside the lock.
     pub(crate) fn take(&mut self) -> Option<Flush> {
         self.staged.take()
     }

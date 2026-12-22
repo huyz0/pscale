@@ -143,6 +143,11 @@ impl Replica {
         self.serves().then_some(&mut self.engine)
     }
 
+    /// The same for reads that change nothing.
+    pub fn shared(&self) -> Option<&Engine> {
+        self.serves().then_some(&self.engine)
+    }
+
     fn serves(&self) -> bool {
         self.serving && self.lease && !self.faulted
     }

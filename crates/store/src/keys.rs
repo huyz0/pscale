@@ -4,11 +4,11 @@ use pscale_crypto::{Aead, CryptoError, Key, Nonce, TAG_LEN};
 use pscale_txlog::Ciphers;
 
 /// A cipher of any kind. One call through it seals a whole window of commits.
-pub struct BoxedAead(Box<dyn Aead + Send>);
+pub struct BoxedAead(Box<dyn Aead + Send + Sync>);
 
 impl BoxedAead {
     /// Wraps `aead`.
-    pub fn new(aead: impl Aead + Send + 'static) -> Self {
+    pub fn new(aead: impl Aead + Send + Sync + 'static) -> Self {
         Self(Box::new(aead))
     }
 }
@@ -29,11 +29,11 @@ impl Aead for BoxedAead {
 }
 
 /// Where a store's data keys come from.
-pub struct Keys(Box<dyn Ciphers<Aead = BoxedAead> + Send>);
+pub struct Keys(Box<dyn Ciphers<Aead = BoxedAead> + Send + Sync>);
 
 impl Keys {
     /// Wraps `source`.
-    pub fn new(source: impl Ciphers<Aead = BoxedAead> + Send + 'static) -> Self {
+    pub fn new(source: impl Ciphers<Aead = BoxedAead> + Send + Sync + 'static) -> Self {
         Self(Box::new(source))
     }
 }

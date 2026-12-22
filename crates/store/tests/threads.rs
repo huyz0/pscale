@@ -13,7 +13,7 @@ use std::time::Duration;
 use cell::{Cell, small};
 use common::{Disk, Steps, begin, begin_with, key, open, open_at};
 use pscale_sim::Entropy;
-use pscale_store::{Chunk, Ended, Limits, Store, blocking};
+use pscale_store::{Chunk, Ended, Limits, Settings, Store, blocking};
 use pscale_txn::Isolation::{ReadCommitted, RepeatableRead};
 use pscale_txn::LockMode::Update;
 
@@ -196,6 +196,69 @@ fn only_a_lone_session_keeps_its_thread_while_it_syncs() {
     assert!(others_run_beside(&s, &disk, None), "nobody knows who");
     clock.jump(Duration::from_secs(2));
     assert!(others_run_beside(&s, &disk, None));
+}
+
+/// Whether `scan` ends while another session is in the middle of a read of its own.
+async fn scans_beside_a_read(s: &Store, rows: usize) {
+    let (inside, entered) = tokio::sync::oneshot::channel();
+    let (done, wait) = std::sync::mpsc::channel();
+    // To begin and to take a view needs the store alone, so it is done before.
+    let (t, r) = (begin(s, ReadCommitted), begin(s, ReadCommitted));
+    let view = t.view().unwrap();
+    let reader = tokio::spawn(async move {
+        let mut inside = Some(inside);
+        let read = move |_: Option<&[u8]>| {
+            if let Some(inside) = inside.take() {
+                inside.send(()).unwrap();
+            }
+            wait.recv_timeout(Duration::from_secs(20)).is_ok()
+        };
+        r.read(r.view().unwrap(), &key("own"), read).await.unwrap()
+    });
+    entered.await.unwrap();
+    let mut chunk = Chunk::new();
+    let (from, to) = (key(""), key("~"));
+    t.scan(view, Included(&from), Excluded(&to), &mut chunk)
+        .await
+        .unwrap();
+    assert_eq!((chunk.len(), chunk.more()), (rows, false));
+    let one = t.read(view, &key("a"), |v| v.map(<[u8]>::to_vec)).await;
+    assert_eq!(one.unwrap().as_deref(), Some(&b"1"[..]));
+    done.send(()).unwrap();
+    assert!(reader.await.unwrap(), "the scan waited for the read");
+}
+
+#[test]
+fn reads_and_scans_go_side_by_side() {
+    let fill = async |s: &Store| {
+        let t = begin(s, ReadCommitted);
+        for (k, v) in [("a", b"1"), ("b", b"2"), ("own", b"3")] {
+            t.write(&key(k), Some(v)).unwrap();
+        }
+        t.commit().await.unwrap();
+    };
+    threads(async {
+        let s = open(&Disk::default());
+        fill(&s).await;
+        scans_beside_a_read(&s, 3).await;
+        // The same with rows in files, once what is there is known.
+        let mut cell = Cell::default();
+        let s = cell.open(Settings {
+            txn: pscale_txn::Settings {
+                fold_bytes: 1,
+                ..pscale_txn::Settings::default()
+            },
+            ..Settings::default()
+        });
+        fill(&s).await;
+        while cell.served()[1] == 0 {
+            s.maintain().await.unwrap();
+        }
+        let t = begin(&s, ReadCommitted);
+        t.write(&key("own"), Some(b"4")).unwrap();
+        t.commit().await.unwrap();
+        scans_beside_a_read(&s, 3).await;
+    });
 }
 
 /// Accounts are moved between by four sessions while a fifth thread folds and compacts and two

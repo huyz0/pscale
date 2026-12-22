@@ -68,7 +68,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-54 | Compaction rules: a version is dropped only when a newer version or tombstone at or below the job's horizon shadows it; a delete or range tombstone at or below the horizon only in a bottom job, one whose inputs are every SST touching its range; the horizon is ≤ the GC horizon and never passes an unfolded commit, and commits at or below it are refused; the manifest edit replaces inputs in the current set and fails if one is gone; outputs are zstd, cut at database prefixes, decoded on a static context in managed scratch |
 | OQ-55 | Columnar in v1.x as a **derived replica of the bottom level**, per table (`pscale.columnar`, default off): one column SST per bottom SST, granules of 8,192 rows, lucene-rust's verified adaptive encodings and window statistics, merged at read with the row delta by key and timestamp; rows stay the system of record |
 | OQ-56 | The node's heap allocator is jemalloc (`tikv-jemallocator`), to be the node binary's global allocator when that binary lands (C code such as libpg_query stays on glibc's malloc); benchmarks of per-statement paths count allocations over it, so their numbers are the node's |
-| OQ-57 | The first server: `pscale-store` puts one group's engine and log node behind one mutex with waits as futures and the flush outside it; statements run on the I/O runtime's threads (64 MiB stacks) and hand the thread over when a scan is long; the catalog is ordinary rows versioned by commit timestamp, DML takes a shared and DDL an exclusive key lock per table; tables without a primary key get a hidden clock-ordered row id |
+| OQ-57 | The first server: `pscale-store` puts one group's engine and log node behind one lock, shared by reads that change nothing, with waits as futures and the flush outside it; statements run on the I/O runtime's threads (64 MiB stacks) and hand the thread over when a scan is long; the catalog is ordinary rows versioned by commit timestamp, DML takes a shared and DDL an exclusive key lock per table; tables without a primary key get a hidden clock-ordered row id |
 | OQ-58 | The storage path: a logged `Freeze` record cuts a bucket's memtable at one log position on every node; the leader folds the frozen part into an L0 SST outside the engine's lock and installs it by manifest CAS; a logged `Installed` record lets nodes drop it and purge the log; a read takes its memory part and an immutable file set in one step and reads the files outside the engine; SST ids are derived from a logged base, so the next leader can name what a dead one wrote; a manifest carries its writer's term, which fences a deposed leader; objects are deleted only after a manifest write retired them |
 | OQ-59 | **Storage on volumes** (v1.x, M9): a database may keep its data on block volumes (EBS), and a cell of such databases needs no object store. Each group's three applier seats hold a full copy, one per AZ, each built locally from logged jobs; the log is truncated only when every counted holder has the data. Chosen **per database** (`pscale.storage`), one kind per group; S3 or GCS stays the default |
 | OQ-60 | Metadata: a volume bucket's manifest lives in the owner group's log. Ownership, group config, membership and wrapped keys stay objects changed by CAS where the cell has an object store; without one they are registers in one Raft group per cell (9 voters for `az_plus_one`, 3 for `az`); losing it stops cell changes, not commits |
@@ -1934,10 +1934,12 @@ is sans-I/O and single-threaded, and the log needs `fdatasync`. What holds them 
 a statement run, and how is the catalog stored and kept consistent with concurrent writers?
 
 **Decision**
-- **Store:** one mutex per group around the `Replica` and its log `Node`, held for one operation or
-  one chunk of a scan, never across I/O. `Step::Wait` becomes a future woken by `take_woken`. The log
+- **Store:** one lock per group around the `Replica` and its log `Node`, held for one operation or
+  one chunk of a scan, never across I/O. Key reads and scans by view share it below SERIALIZABLE:
+  they change nothing in the engine, and one that must wait, load a bucket's files or be tracked
+  by SSI is made alone. Both sides ask the same record of the lease. `Step::Wait` becomes a future woken by `take_woken`. The log
   writes to a `LogDisk` that stages them; the session whose commit starts a flush takes the staged
-  writes, writes and syncs them outside the mutex, and only then reports the node synced; commits that arrive
+  writes, writes and syncs them outside the lock, and only then reports the node synced; commits that arrive
   meanwhile share the next one (adaptive group commit, architecture §5.3), so there is no log
   thread to hand off to.
 - **Where statements run:** on the I/O runtime's worker threads, whose stacks are `STACK_BYTES`. A
@@ -1969,7 +1971,7 @@ a statement run, and how is the catalog stored and kept consistent with concurre
   DDL still committing below it; a version other than the plan's, or a wait after the view was taken,
   plans again under a new view. At REPEATABLE READ and SERIALIZABLE the view is the transaction's and
   the catalog the newest.
-- **Ids** come from an in-memory counter per database, advanced under the group's mutex, never
+- **Ids** come from an in-memory counter per database, advanced under the group's lock, never
   returned on rollback, and seeded after replay from the highest live or dropped id. `DROP TABLE`
   replaces the table's row with a marker kept until the storage below has reclaimed its rows, and
   the highest marker stays, so an id is never reused. `DROP INDEX` is refused for now: it must first
@@ -2011,6 +2013,10 @@ a statement run, and how is the catalog stored and kept consistent with concurre
 - A thread hand-off costs two context switches, several microseconds, beside a point `SELECT`
   whose whole Postgres backend cost is about 20 µs `[mem]`; `block_in_place` pays it only for long
   work `[doc]`. AC-107 measures it.
+- Reads sharing the lock, 8 clients on 4 cores, three interleaved runs of each (provisional):
+  `agg_scan` 6 to 18 per second (Postgres 13); `select_pk` 46 to 44 µs of CPU each (Postgres 50)
+  and no more of them, 31,466 per second against 41,364: about 18% of the machine is idle meanwhile,
+  so what is left is waking threads, not the lock.
 - Postgres takes the same shape: `AccessShare` conflicts only with `AccessExclusive`, `RowExclusive`
   conflicts with `CREATE INDEX`'s `Share` (`lock.c`, `LockConflicts`), and each backend flushes the
   log itself, others waiting on it (`XLogFlush`) `[src]`.
@@ -2026,7 +2032,7 @@ a statement run, and how is the catalog stored and kept consistent with concurre
   open one.
 - *A sequence for row ids:* a hot key per table.
 
-**Reopen if:** the mutex shows above 10% of CPU or caps 8-client throughput below Postgres's on the
+**Reopen if:** the lock shows above 10% of CPU or caps 8-client throughput below Postgres's on the
 same cores; a slow client holds a thread; a sync on the
 deployment's disk takes more than 200 µs at p99, which a session that begins during one waits (then
 always move); or the storage path cannot complete a read outside it.

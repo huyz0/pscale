@@ -1,7 +1,7 @@
 [package]
 name = "pscale-store"
 version = "0.1.0"
-description = "The async handle over one group: engine and log behind one mutex, waits as futures, group commit, replay"
+description = "The async handle over one group: engine and log behind one lock, waits as futures, group commit, replay"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
