@@ -10,7 +10,8 @@ use pscale_exec::batch::{Batch, Column, Sel};
 use pscale_exec::error::Result;
 use pscale_exec::eval::{Val, broadcast, eval};
 use pscale_exec::expr::Expr;
-use pscale_exec::scalar::eval::{Env, eval_row};
+use pscale_exec::memory::MemoryBudget;
+use pscale_exec::scalar::eval::{Env, Patterns, eval_row};
 use pscale_exec::scalar::{Style, ops};
 use pscale_exec::testgen::sql;
 use pscale_exec::types::Datum;
@@ -273,6 +274,8 @@ fn compare(name: &str, sessions: &[Session], same: impl Fn(&str, &str) -> bool) 
         }
     }
     let mut diffs = Vec::new();
+    // As in a query, whose regular expressions are kept from row to row.
+    let (budget, patterns) = (MemoryBudget::new(64 << 20), Patterns::new(None));
     let all = sessions
         .iter()
         .flat_map(|s| s.cases.iter().map(move |e| (s, e)));
@@ -281,6 +284,8 @@ fn compare(name: &str, sessions: &[Session], same: impl Fn(&str, &str) -> bool) 
         let env = Env {
             style: &s.style,
             now: Some(NOW),
+            budget: Some(&budget),
+            patterns: Some(&patterns),
             ..Env::default()
         };
         let theirs = recorded

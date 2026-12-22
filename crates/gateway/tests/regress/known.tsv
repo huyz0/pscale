@@ -72,3 +72,5 @@ subselect:84	the view was refused
 timestamptz:378	pg_proc calls age immutable though it reads the time zone: Postgres fails when it plans, before the columns
 timestamptz:381	pg_proc calls age immutable though it reads the time zone: Postgres fails when it plans, before the columns
 tsrf:65	the operator the file makes was refused (CREATE OPERATOR)
+regex:75	a pattern Postgres finds too complex; the automata here need no such limit
+strings:89	the function is computed in place, so no CONTEXT line names it

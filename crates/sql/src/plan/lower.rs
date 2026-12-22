@@ -288,17 +288,22 @@ impl Lowerer<'_> {
             return self.array_call(f, args, result);
         }
         let mut lowered = self.list(args)?;
-        // `quote_literal(anyelement)` and `quote_nullable(anyelement)` are SQL functions of the
-        // argument's text.
-        let of_text = match oid {
-            1285 => Some(1283),
-            1290 => Some(1289),
-            _ => None,
+        // Those that are SQL functions of others.
+        let oid = match (oid, &lowered[..]) {
+            // `quote_literal(anyelement)` and `quote_nullable(anyelement)`: of the argument's text.
+            (1285 | 1290, _) => {
+                lowered = lowered.into_iter().map(|x| x.cast(XType::TEXT)).collect();
+                if oid == 1285 { 1283 } else { 1289 }
+            }
+            // `substring($1, similar_to_escape($2, $3))`.
+            (2074, [_, _, _]) => {
+                let args = lowered.split_off(1);
+                let func = Func::by_oid(1986).ok_or_else(|| SqlError::internal("no function"))?;
+                lowered.push(X::Func { func, args });
+                2073
+            }
+            _ => oid,
         };
-        if of_text.is_some() {
-            lowered = lowered.into_iter().map(|x| x.cast(XType::TEXT)).collect();
-        }
-        let oid = of_text.unwrap_or(oid);
         let Some(func) = Func::by_oid(oid) else {
             let p = pg().procs.iter().find(|p| p.oid == oid);
             let p = p.ok_or_else(|| {

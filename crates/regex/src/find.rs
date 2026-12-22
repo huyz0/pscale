@@ -29,6 +29,8 @@ pub struct Regex {
     automata: Automata,
     groups: Vec<Option<Span>>,
     nosub: bool,
+    /// The bytes of what does not grow.
+    fixed: usize,
 }
 
 impl Regex {
@@ -40,8 +42,10 @@ impl Regex {
         }
         let chars: Vec<u32> = pattern.chars().map(u32::from).collect();
         let program = Program::new(parse(&chars, flags)?, halt)?;
+        let groups = vec![None; program.groups + 1];
         Ok(Regex {
-            groups: vec![None; program.groups + 1],
+            fixed: program.size() + size_of_val(&groups[..]),
+            groups,
             automata: Automata::default(),
             nosub: flags.has(Flags::NOSUB),
             program,
@@ -56,7 +60,7 @@ impl Regex {
     /// Bytes on the heap, about. It grows as texts are searched, to the
     /// size of the pattern and 256 KiB between searches.
     pub fn size(&self) -> usize {
-        self.program.size() + self.automata.size() + size_of_val(&self.groups[..])
+        self.fixed + self.automata.size()
     }
 
     /// The searches of one text; they end with [`Error::Stopped`] soon

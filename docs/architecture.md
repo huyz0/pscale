@@ -459,7 +459,7 @@ KMS unwrap round (≤ 100 ms p99) and a tail replay (≤ 0.3 s): ≤ 2.9 s.
 - **Process-killing paths:** recursion and expression depth are capped before and during
   planning (an analogue of `max_stack_depth`), parsing runs on large-stack threads with an
   explicit depth counter, value-building functions reserve against the memory budget
-  (`try_reserve`) instead of letting the allocator abort, the regex engine has a step budget,
+  (`try_reserve`) instead of letting the allocator abort, a regular expression can be cancelled at every step,
   and recursive CTEs have iteration and spill caps. A fuzz gate fails the build on any abort.
 - **Memory tails:** jemalloc with per-thread caches; one memtable arena per group, freed whole on
   fold; large intent and spill buffers freed on a background thread.

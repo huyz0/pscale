@@ -885,3 +885,11 @@ select * from unnest('a')
 select * from unnest(array[1], 2)
 --# describe
 delete from t returning generate_series(1, 2)
+--# describe
+select b ~ 1 from t
+--# describe
+select a from t where a ~ b
+--# describe
+select a from t where b similar to 1
+--# describe
+select regexp_replace(b, 'x') from t

@@ -20,6 +20,7 @@ const ENV: Env<'static> = Env {
     now: None,
     session: None,
     budget: None,
+    patterns: None,
 };
 
 /// Mutants per corpus statement; over the describe and error corpora this is ≥ 100,000.

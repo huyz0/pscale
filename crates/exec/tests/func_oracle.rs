@@ -330,6 +330,11 @@ fn values(func: Func, kind: TypeKind) -> &'static [&'static str] {
 /// Functions of a template.
 const FORMATS: [&str; 3] = ["to_char", "to_date", "to_number"];
 
+/// Whether `regex_oracle` has it.
+fn is_pattern(f: Func) -> bool {
+    f.name().contains("regex") || f.name().contains("_escape") || f.oid() == 2073
+}
+
 /// The most calls of one function.
 const CALLS: usize = 100;
 
@@ -376,14 +381,15 @@ fn calls(func: Func, rng: &mut Rng, out: &mut Vec<Expr>) {
 fn functions_match_recorded_postgres() {
     let mut rng = Rng::new(1);
     let mut out = Vec::new();
-    // `parts_oracle`, `format_oracle` and `json_access_oracle` have the others, and a session's functions answer differently each time.
+    // `parts_oracle`, `format_oracle`, `regex_oracle` and `json_access_oracle` have the others,
+    // and a session's functions answer differently each time.
     let session = |f: &Func| f.is_volatile() || f.name() == "statement_timestamp";
     let here = |f: &Func| !session(f) && (f.is_strict() || f.name() == "quote_nullable");
     let whole = ["jsonb_pretty", "jsonb_contains", "jsonb_contained"];
     let elsewhere = |f: &Func| {
         let name = f.name();
         let access = name.starts_with("json") && !whole.contains(&name);
-        access || parts::NAMES.contains(&name) || FORMATS.contains(&name)
+        access || parts::NAMES.contains(&name) || FORMATS.contains(&name) || is_pattern(*f)
     };
     for func in Func::all().filter(|f| here(f) && !elsewhere(f)) {
         calls(func, &mut rng, &mut out);

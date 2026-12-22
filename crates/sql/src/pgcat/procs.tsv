@@ -154,6 +154,8 @@
 1620	ascii	25	23	f	i	t	0	f		
 1621	chr	23	25	f	i	t	0	f		
 1622	repeat	25,23	25	f	i	t	0	f		
+1623	similar_escape	25,25	25	f	i	f	0	f		
+1637	like_escape	25,25	25	f	i	t	0	f		
 1680	substring	1560,23,23	1560	f	i	t	0	f		
 1681	length	1560	23	f	i	t	0	f		
 1682	octet_length	1560	23	f	i	t	0	f		
@@ -222,6 +224,9 @@
 1968	time	1083,23	1083	f	i	t	0	f		
 1969	timetz	1266,23	1266	f	i	t	0	f		
 1973	div	1700,1700	1700	f	i	t	0	f		
+1986	similar_to_escape	25,25	25	f	i	t	0	f		
+1987	similar_to_escape	25	25	f	i	t	0	f		
+2009	like_escape	17,17	17	f	i	t	0	f		
 2010	length	17	23	f	i	t	0	f		
 2012	substring	17,23,23	17	f	i	t	0	f		
 2013	substring	17,23	17	f	i	t	0	f		
@@ -338,6 +343,8 @@
 2244	max	1042	1042	a	i	f	0	f		
 2245	min	1042	1042	a	i	f	0	f		
 2282	pg_get_backend_memory_contexts		2249	f	v	t	0	t		
+2284	regexp_replace	25,25,25	25	f	i	t	0	f		
+2285	regexp_replace	25,25,25,25	25	f	i	t	0	f		
 2289	pg_options_to_table	1009	2249	f	s	t	0	t	options_array	
 2306	pg_stat_get_slru		2249	f	s	f	0	t		
 2308	ceil	701	701	f	i	t	0	f		
@@ -407,6 +414,8 @@
 2764	regexp_matches	25,25,25	1009	f	i	t	0	t		
 2765	regexp_split_to_table	25,25	25	f	i	t	0	t		
 2766	regexp_split_to_table	25,25,25	25	f	i	t	0	t		
+2767	regexp_split_to_array	25,25	1009	f	i	t	0	f		
+2768	regexp_split_to_array	25,25,25	1009	f	i	t	0	f		
 2797	max	27	27	a	i	f	0	f		
 2798	min	27	27	a	i	f	0	f		
 2803	count		20	a	i	f	0	f		
@@ -491,6 +500,8 @@
 3343	jsonb_delete	3802,1009	3802	f	i	t	25	f	from_json,path_elems	
 3353	pg_ls_logdir		2249	f	v	t	0	t		
 3354	pg_ls_waldir		2249	f	v	t	0	t		
+3396	regexp_match	25,25	1009	f	i	t	0	f		
+3397	regexp_match	25,25,25	1009	f	i	t	0	f		
 3400	pg_config		2249	f	s	t	0	t		
 3401	pg_hba_file_rules		2249	f	v	t	0	t		
 3419	sha224	17	17	f	i	t	0	f		
@@ -625,6 +636,25 @@
 6224	pg_get_wal_resource_managers		2249	f	v	t	0	t		
 6248	pg_stat_get_recovery_prefetch		2249	f	v	t	0	t		
 6250	pg_ident_file_mappings		2249	f	v	t	0	t		
+6251	regexp_replace	25,25,25,23,23,25	25	f	i	t	0	f		
+6252	regexp_replace	25,25,25,23,23	25	f	i	t	0	f		
+6253	regexp_replace	25,25,25,23	25	f	i	t	0	f		
+6254	regexp_count	25,25	23	f	i	t	0	f		
+6255	regexp_count	25,25,23	23	f	i	t	0	f		
+6256	regexp_count	25,25,23,25	23	f	i	t	0	f		
+6257	regexp_instr	25,25	23	f	i	t	0	f		
+6258	regexp_instr	25,25,23	23	f	i	t	0	f		
+6259	regexp_instr	25,25,23,23	23	f	i	t	0	f		
+6260	regexp_instr	25,25,23,23,23	23	f	i	t	0	f		
+6261	regexp_instr	25,25,23,23,23,25	23	f	i	t	0	f		
+6262	regexp_instr	25,25,23,23,23,25,23	23	f	i	t	0	f		
+6263	regexp_like	25,25	16	f	i	t	0	f		
+6264	regexp_like	25,25,25	16	f	i	t	0	f		
+6265	regexp_substr	25,25	25	f	i	t	0	f		
+6266	regexp_substr	25,25,23	25	f	i	t	0	f		
+6267	regexp_substr	25,25,23,23	25	f	i	t	0	f		
+6268	regexp_substr	25,25,23,23,25	25	f	i	t	0	f		
+6269	regexp_substr	25,25,23,23,25,23	25	f	i	t	0	f		
 6270	pg_ls_logicalsnapdir		2249	f	v	t	0	t		
 6271	pg_ls_logicalmapdir		2249	f	v	t	0	t		
 6272	pg_ls_replslotdir	25	2249	f	v	t	0	t	slot_name	

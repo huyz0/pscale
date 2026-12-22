@@ -22,6 +22,10 @@ pub enum SqlState {
     SubstringError,
     /// `2201F`: the square root of a negative number.
     InvalidArgumentForPowerFunction,
+    /// `2201B`: a pattern that is no regular expression.
+    InvalidRegularExpression,
+    /// `2200C`: a pattern of `SIMILAR TO` in more than three parts.
+    InvalidUseOfEscapeCharacter,
     /// `2201E`
     InvalidArgumentForLog,
     /// `2201G`
@@ -92,6 +96,8 @@ impl SqlState {
             SqlState::InvalidDatetimeFormat => "22007",
             SqlState::SubstringError => "22011",
             SqlState::InvalidArgumentForPowerFunction => "2201F",
+            SqlState::InvalidRegularExpression => "2201B",
+            SqlState::InvalidUseOfEscapeCharacter => "2200C",
             SqlState::InvalidArgumentForLog => "2201E",
             SqlState::InvalidArgumentForWidthBucket => "2201G",
             SqlState::DataException => "22000",

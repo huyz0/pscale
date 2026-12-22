@@ -204,6 +204,7 @@ fn run_exec(q: &Query, tables: &Tables) -> Result<Vec<Vec<Datum>>, Failure> {
         now: Some(refeval::NOW),
         session: None,
         budget: None,
+        patterns: None,
     };
     Ok(pscale_exec::ops::run_query(q, &budget, env, &src)?)
 }

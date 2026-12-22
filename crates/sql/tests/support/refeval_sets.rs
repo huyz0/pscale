@@ -1,12 +1,15 @@
 //! Functions that give rows: every set is computed whole, one element after another.
 
 use super::{Eval, Result, same, truthy};
+use pscale_exec::arrays::{ArrayFunc, ArrayOp};
 use pscale_exec::expr::{BinaryOp, Expr};
 use pscale_exec::func::Func;
 use pscale_exec::plan::{PhysicalPlan as P, SetCall};
 use pscale_exec::sets::SetFunc;
 use pscale_exec::types::array::ArrayRef;
-use pscale_exec::types::{Datum, Numeric, TypeKind};
+use pscale_exec::types::{Datum, Numeric, SqlType, TypeKind};
+
+const TEXTS: SqlType = SqlType::of(TypeKind::Text.array().unwrap());
 
 /// Whether `a` comes after `b`.
 fn after(a: &Datum, b: &Datum) -> bool {
@@ -87,6 +90,14 @@ impl Eval<'_, '_> {
                 Datum::Array(b) => ArrayRef::new(b).expect("an array").datums().collect(),
                 other => panic!("unnest of {other:?}"),
             },
+            SetFunc::Matches => self.matches(&args)?,
+            SetFunc::Split => {
+                let split = self.array(2765 + args.len() as u32, &args);
+                split.map_err(|mut e| {
+                    e.message = e.message.replace("_to_array()", "_to_table()");
+                    e
+                })?
+            }
             SetFunc::Subscripts => {
                 let (Datum::Array(b), Datum::Int4(dim)) = (&args[0], &args[1]) else {
                     panic!("subscripts of {args:?}")
@@ -107,6 +118,59 @@ impl Eval<'_, '_> {
             }
         };
         Ok(items.into_iter().map(|d| vec![d]).collect())
+    }
+
+    /// The elements that the function `oid`, which gives a `text[]`, gives.
+    fn array(&self, oid: u32, args: &[Datum]) -> Result<Vec<Datum>> {
+        let call = Expr::Array {
+            op: ArrayOp::Call(ArrayFunc::by_oid(oid).expect("it is there")),
+            args: (0..args.len()).map(Expr::Column).collect(),
+            ty: TEXTS,
+        };
+        Ok(match self.eval(&call, args)? {
+            Datum::Array(b) => ArrayRef::new(&b).expect("an array").datums().collect(),
+            _ => Vec::new(),
+        })
+    }
+
+    /// Each match by its number, and each group of it by its own.
+    fn matches(&self, args: &[Datum]) -> Result<Vec<Datum>> {
+        let options = args.get(2).and_then(Datum::bytes).unwrap_or_default();
+        let options = String::from_utf8_lossy(options);
+        let (all, once) = (options.contains('g'), options.replace('g', ""));
+        let mut first = args.to_vec();
+        first.resize(3, Datum::Null);
+        first[2] = Datum::Text(once.into());
+        let groups = self.array(3397, &first)?.len() as i32;
+        let [s, p, once] = &first[..] else {
+            unreachable!("made of three")
+        };
+        let mut out = Vec::new();
+        if groups == 0 {
+            return Ok(out);
+        }
+        let int = |n| Expr::lit(Datum::Int4(n));
+        let call = |oid: u32, more: Vec<Expr>| {
+            let args = [Expr::Column(0), Expr::Column(1), int(1)];
+            Expr::Func {
+                func: Func::by_oid(oid).expect("it is there"),
+                args: args.into_iter().chain(more).collect(),
+            }
+        };
+        let row = [s.clone(), p.clone(), once.clone()];
+        let Datum::Int4(count) = self.eval(&call(6256, vec![Expr::Column(2)]), &row)? else {
+            panic!("no count of {args:?}")
+        };
+        for n in 1..=if all { count } else { 1 } {
+            let group = |g| call(6269, vec![int(n), Expr::Column(2), int(g)]);
+            let array = Expr::Array {
+                op: ArrayOp::Build { nested: false },
+                args: (1..=groups).map(group).collect(),
+                ty: TEXTS,
+            };
+            out.push(self.eval(&array, &row)?);
+        }
+        Ok(out)
     }
 
     /// By adding the step until the end is passed, or the next value has no room in its type.

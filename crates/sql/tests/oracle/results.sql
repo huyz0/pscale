@@ -2359,3 +2359,75 @@ select jsonb_object('{null}', '{1}')
 select json_object('{{a,b}}', '{{1,2}}')
 --# rows
 select json_object(array[y, x]), jsonb_object(array[x], array[y]) from (values ('p', 'q'), ('r', null)) v(y, x) where x is not null
+--# rows
+select a, c ~ '^a', c !~ 'an', c ~* 'AP', c !~* '^B' from t
+--# rows
+select a from t where c ~ '(.)\1'
+--# rows
+select a from t where c ~ '^(apple|banana)$' or c ~* 'E$'
+--# rows
+select c similar to 'a%', c not similar to '%(an|pp)%', c similar to '_{5}' from t
+--# rows
+select 'a%b' like 'a!%b' escape '!', 'axb' like 'a!%b' escape '!', 'A_' not ilike 'a#_' escape '#', 'a\b' like 'a\b' escape ''
+--# rows
+select 'abc' like lower('AB%'), 'abc' ilike upper('ab') || '%', 'abc' not like substr('xa%', 2) escape '!'
+--# rows
+select 'abc' similar to 'a#%' escape '#', 'a%' similar to 'a#%' escape '#', 'abc' similar to 'abc' escape null, 'abc' like 'abc' escape null
+--# rows
+select substring('foobar' from 'o(.)b'), substring('foobar' from 'z'), substring('foobar' similar '%#"o_b#"%' escape '#'), substring('abcdefg' similar 'a*#"%#"g*x' escape '#'), substring('foobar', '#"%#"', null)
+--# rows
+select a, regexp_replace(c, '[aeiou]', '<\&>', 'g'), regexp_replace(c, '(.)(.)', '\2\1'), regexp_replace(c, 'a', 'X', 2), regexp_replace(c, 'a', 'X', 1, 2), regexp_replace(c, 'A', 'X', 1, 0, 'i') from t
+--# rows
+select a, regexp_count(c, 'a'), regexp_instr(c, '[pn]', 1, 2), regexp_instr(c, '(a)(.)', 1, 1, 1, 'i', 2), regexp_like(c, 'AN', 'i'), regexp_substr(c, '.a', 2), regexp_substr(c, '(.)a', 1, 1, 'i', 1) from t
+--# rows
+select a, regexp_match(c, '(a)(z)?'), regexp_match(c, 'an'), (regexp_match(c, '(.)(.)'))[2], regexp_split_to_array(c, 'a'), regexp_split_to_array(c, '') from t
+--# rows
+select 'abc' ~ any (array['x', '^a']), 'abc' !~ all (array['x', '^a']), 'abc' ~* any ('{B}'), null ~ any (array['x']), 'abc' ~ any (null)
+--# rows
+select 'ab '::char(5) ~ '^ab *$', 'ab'::char(5) ~ 'b   $', 'ab'::varchar ~* 'B$', 'ab'::char(5) similar to 'ab'
+--# rows
+select c ~ (case when a > 2 then 'a' else 'e$' end) from t
+--# rows
+select a from t where c ~ '('
+--# rows
+select a from t where c ~ 'a**'
+--# rows
+select a from t where c like 'x' escape 'ab'
+--# rows
+select a from t where c similar to 'x' escape 'ab'
+--# rows
+select a from t where c similar to '#"a#"b#"' escape '#'
+--# rows
+select regexp_replace(c, 'a', 'b', '2') from t where a = 1
+--# rows
+select regexp_match(c, 'a', 'g') from t where a = 1
+--# rows
+select a from t where a < 3 and c ~ c
+--# rows
+select a, m from t, regexp_matches(c, '(.)(p|n)?', 'g') m where a in (1, 2, 5) order by a, m
+--# rows
+select a, regexp_matches(c, 'an') from t order by a
+--# rows
+select a, (regexp_matches(c, '(a)(z)?', 'gi'))[1] as x, (regexp_matches(c, '.', 'g'))[1] as y from t where a < 5 order by a, x, y
+--# rows
+select w, count(*) from t, regexp_split_to_table(c, '[aeiou]') w group by w order by w
+--# rows
+select regexp_split_to_table('a,b;;c', '[,;]'), regexp_split_to_table('xAyaz', 'a', 'i') order by 1, 2
+--# rows
+select x, o from regexp_split_to_table('the fox', '\s*') with ordinality s(x, o) order by o
+--# rows
+select regexp_split_to_table('', 'a'), regexp_split_to_table('ab', '$'), regexp_split_to_table('ab', '') order by 3
+--# rows
+select * from regexp_matches(null, 'a'), regexp_split_to_table('a', null)
+--# rows
+select count(*), max(length(m[1])) from regexp_matches(repeat('abc ', 150), '\w+', 'g') m
+--# rows
+select count(*), min(x), max(x) from regexp_split_to_table(repeat('abc,', 5000), ',') x
+--# rows
+select regexp_split_to_table('abc', 'b', 'g')
+--# rows
+select regexp_matches('abc', '(', 'g')
+--# rows
+select * from regexp_matches('abc', 'b', 'y')
+--# rows
+select m from regexp_matches('foobarbequebaz', '(?=(b.))', 'g') m limit 2

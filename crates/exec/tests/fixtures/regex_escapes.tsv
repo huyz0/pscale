@@ -1,0 +1,1001 @@
+# Recorded from Postgres 17 (PSCALE_RECORD=1).
+SELECT CAST(similar_escape(CAST('[[:alpha:]]('::text AS text), CAST('#'::text AS text)) AS text)	^(?:[[:alpha:]](?:)$
+SELECT CAST(similar_escape(CAST('日[[:alpha:]]"[%['::text AS text), NULL::text) AS text)	^(?:日[[:alpha:]]"[%[)$
+SELECT CAST(similar_escape(CAST('[$%{2}'::text AS text), CAST('é'::text AS text)) AS text)	^(?:[$%{2})$
+SELECT CAST(similar_escape(CAST('a'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('|]#[^]#"a[[:alpha:]]'::text AS text), CAST('#'::text AS text)) AS text)	^(?:|]\\[\\^]){1,1}?(a[[:alpha:]])$
+SELECT CAST(similar_escape(CAST('_\\é")#"aa'::text AS text), CAST('['::text AS text)) AS text)	^(?:.\\\\é")#"aa)$
+SELECT CAST(similar_escape(CAST('*a[[:alpha:]]#'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('*|日\\"'::text AS text), CAST('['::text AS text)) AS text)	^(?:*|日\\\\")$
+SELECT CAST(similar_escape(CAST('|"aé{2}éaé'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:|"aé{2}éaé)$
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST('\\'::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_escape(CAST('))|'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:))|)$
+SELECT CAST(similar_escape(CAST('é'::text AS text), CAST(''::text AS text)) AS text)	^(?:é)$
+SELECT CAST(similar_escape(CAST('('::text AS text), CAST(''::text AS text)) AS text)	^(?:(?:)$
+SELECT CAST(similar_escape(CAST('%$\\^][#)'::text AS text), CAST('#'::text AS text)) AS text)	^(?:.*\\$\\\\\\^][\\))$
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST('\\'::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_escape(CAST('\\[^])_^.\\'::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\\\[^])_^.\\\\)$
+SELECT CAST(similar_escape(CAST('#"é))(#"#[[:alpha:]]'::text AS text), NULL::text) AS text)	^(?:#"é))(?:#"#[[:alpha:]])$
+SELECT CAST(similar_escape(CAST('\\)([^]#"'::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\\\)(?:[^]\\")$
+SELECT CAST(similar_escape(CAST('\\_'::text AS text), CAST('日'::text AS text)) AS text)	^(?:\\\\.)$
+SELECT CAST(similar_escape(CAST(')a[[:alpha:]]|)[[:alpha:]]|日'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('['::text AS text), CAST('['::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_escape(CAST('|#'::text AS text), CAST('['::text AS text)) AS text)	^(?:|#)$
+SELECT CAST(similar_escape(NULL::text, CAST('é'::text AS text)) AS text)	\\N
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST('é'::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_escape(CAST('*$\\"é'::text AS text), CAST(''::text AS text)) AS text)	^(?:*\\$\\\\"é)$
+SELECT CAST(similar_escape(CAST('(_'::text AS text), CAST('#'::text AS text)) AS text)	^(?:(?:.)$
+SELECT CAST(similar_escape(CAST('(]($]'::text AS text), CAST(''::text AS text)) AS text)	^(?:(?:](?:\\$])$
+SELECT CAST(similar_escape(CAST('[^]\\"('::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST(')].{2}[_(^'::text AS text), CAST('#'::text AS text)) AS text)	^(?:)]\\.{2}[_(^)$
+SELECT CAST(similar_escape(CAST('\\'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('日*{2}{2}['::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('%"'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('[[:alpha:]]é(.*]#"#"'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('.(*('::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\.(?:*(?:)$
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST('['::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_escape(CAST('#{2}[[:alpha:]].#"{2}\\"'::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\{2}[[:alpha:]]\\.){1,1}?({2}\\\\")$
+SELECT CAST(similar_escape(CAST('.*#"$#'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(NULL::text, CAST('\\'::text AS text)) AS text)	\\N
+SELECT CAST(similar_escape(CAST('%é.[^]_'::text AS text), CAST('['::text AS text)) AS text)	^(?:.*é\\.\\^].)$
+SELECT CAST(similar_escape(CAST('日(\\"$_é'::text AS text), CAST('#'::text AS text)) AS text)	^(?:日(?:\\\\"\\$.é)$
+SELECT CAST(similar_escape(CAST('][[:alpha:]]['::text AS text), CAST('é'::text AS text)) AS text)	^(?:][[:alpha:]][)$
+SELECT CAST(similar_escape(CAST('\\"]'::text AS text), CAST('é'::text AS text)) AS text)	^(?:\\\\"])$
+SELECT CAST(similar_escape(CAST('"\\$.(\\|'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('.*[[:alpha:]]é|\\#"'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('#[^]])#"#"|\\"'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:#[^]])#"#"|){1,1}?()$
+SELECT CAST(similar_escape(CAST('(a.[[:alpha:]]{2}[^]].'::text AS text), CAST('é'::text AS text)) AS text)	^(?:(?:a\\.[[:alpha:]]{2}[^]]\\.)$
+SELECT CAST(similar_escape(CAST('(_"日*a\\'::text AS text), CAST(''::text AS text)) AS text)	^(?:(?:."日*a\\\\)$
+SELECT CAST(similar_escape(CAST('[^]\\#"#".'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:[^]\\#"#".)$
+SELECT CAST(similar_escape(CAST('%^_[(('::text AS text), CAST('#'::text AS text)) AS text)	^(?:.*\\^.[(()$
+SELECT CAST(similar_escape(CAST('%日'::text AS text), CAST('é'::text AS text)) AS text)	^(?:.*日)$
+SELECT CAST(similar_escape(CAST('[[:alpha:]]'::text AS text), CAST(''::text AS text)) AS text)	^(?:[[:alpha:]])$
+SELECT CAST(similar_escape(CAST('(_#{2}'::text AS text), CAST('日'::text AS text)) AS text)	^(?:(?:.#{2})$
+SELECT CAST(similar_escape(CAST('%"('::text AS text), CAST('['::text AS text)) AS text)	^(?:.*"(?:)$
+SELECT CAST(similar_escape(CAST('\\"]([[:alpha:]]{2}*.'::text AS text), CAST(''::text AS text)) AS text)	^(?:\\\\"](?:[[:alpha:]]{2}*\\.)$
+SELECT CAST(similar_escape(CAST('_#%é#\\"'::text AS text), CAST('['::text AS text)) AS text)	^(?:.#.*é#\\\\")$
+SELECT CAST(similar_escape(CAST('#"*日"\\#a'::text AS text), CAST('#'::text AS text)) AS text)	^(?:){1,1}?(*日"\\\\\\a)$
+SELECT CAST(similar_escape(CAST('日[[:alpha:]][^]$[[:alpha:]]\\日_'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('\\a^[_'::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\\\a\\^[_)$
+SELECT CAST(similar_escape(CAST('日]*'::text AS text), CAST('日'::text AS text)) AS text)	^(?:\\]*)$
+SELECT CAST(similar_escape(CAST('日é#(_'::text AS text), CAST(''::text AS text)) AS text)	^(?:日é#(?:.)$
+SELECT CAST(similar_escape(CAST('([\\"'::text AS text), CAST('日'::text AS text)) AS text)	^(?:(?:[\\\\")$
+SELECT CAST(similar_escape(CAST(']a)'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('*\\_é#日日'::text AS text), CAST(''::text AS text)) AS text)	^(?:*\\\\.é#日日)$
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('^'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('{2}^|é]$'::text AS text), CAST('['::text AS text)) AS text)	^(?:{2}\\^|é]\\$)$
+SELECT CAST(similar_escape(CAST('日]éa{2}$\\"'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('"*\\*#"'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('#"*%"[^].[[:alpha:]]'::text AS text), CAST('é'::text AS text)) AS text)	^(?:#"*.*"[^].[[:alpha:]])$
+SELECT CAST(similar_escape(CAST('éa_('::text AS text), CAST(''::text AS text)) AS text)	^(?:éa.(?:)$
+SELECT CAST(similar_escape(CAST('\\"\\"""#日\\'::text AS text), CAST(''::text AS text)) AS text)	^(?:\\\\"\\\\"""#日\\\\)$
+SELECT CAST(similar_escape(CAST('[[:alpha:]]\\"'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:[[:alpha:]]){1,1}?()$
+SELECT CAST(similar_escape(CAST('$"{2}日%'::text AS text), CAST('é'::text AS text)) AS text)	^(?:\\$"{2}日.*)$
+SELECT CAST(similar_escape(CAST('$[^][^]#[^]'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:\\$[^][^]#[^])$
+SELECT CAST(similar_escape(CAST('_\\""#"a'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('#^#"\\")*|'::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\^){1,1}?(\\\\")*|)$
+SELECT CAST(similar_escape(CAST('[^]\\'::text AS text), CAST('['::text AS text)) AS text)	^(?:\\^]\\\\)$
+SELECT CAST(similar_escape(CAST('$#"%|[[:alpha:]]|a'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('\\"[^]\\[[:alpha:]]^'::text AS text), CAST('é'::text AS text)) AS text)	^(?:\\\\"[^]\\\\[[:alpha:]]^)$
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST('#'::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_escape(CAST('a[^]#\\"'::text AS text), CAST('#'::text AS text)) AS text)	^(?:a[^]\\\\")$
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST('#'::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_escape(CAST('"|_'::text AS text), CAST('日'::text AS text)) AS text)	^(?:"|.)$
+SELECT CAST(similar_escape(CAST('#"'::text AS text), CAST('#'::text AS text)) AS text)	^(?:){1,1}?()$
+SELECT CAST(similar_escape(CAST('é][^]][[:alpha:]][_'::text AS text), NULL::text) AS text)	^(?:é][^]][[:alpha:]][_)$
+SELECT CAST(similar_escape(CAST('$('::text AS text), CAST(''::text AS text)) AS text)	^(?:\\$(?:)$
+SELECT CAST(similar_escape(CAST('['::text AS text), CAST('#'::text AS text)) AS text)	^(?:[)$
+SELECT CAST(similar_escape(CAST('日\\'::text AS text), CAST('['::text AS text)) AS text)	^(?:日\\\\)$
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('#%é[^]|#]'::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\%é[^]|\\])$
+SELECT CAST(similar_escape(CAST('^[^][[:alpha:]]é'::text AS text), CAST('é'::text AS text)) AS text)	^(?:\\^[^][[:alpha:]])$
+SELECT CAST(similar_escape(CAST('.a\\"$a].'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('^{2}日.\\"$[^]['::text AS text), CAST(''::text AS text)) AS text)	^(?:\\^{2}日\\.\\\\"\\$[^][)$
+SELECT CAST(similar_escape(CAST('^._日'::text AS text), NULL::text) AS text)	^(?:\\^\\..日)$
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST('日'::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_escape(CAST('#"'::text AS text), CAST('['::text AS text)) AS text)	^(?:#")$
+SELECT CAST(similar_escape(CAST('é(é*_${2}'::text AS text), CAST('日'::text AS text)) AS text)	^(?:é(?:é*.\\${2})$
+SELECT CAST(similar_escape(CAST('"\\"[[:alpha:]]\\"'::text AS text), CAST('é'::text AS text)) AS text)	^(?:"\\\\"[[:alpha:]]\\\\")$
+SELECT CAST(similar_escape(CAST('#"(*'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:#"(?:*)$
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('\\'::text AS text), CAST('['::text AS text)) AS text)	^(?:\\\\)$
+SELECT CAST(similar_escape(CAST('%a\\"é#".#['::text AS text), CAST('#'::text AS text)) AS text)	^(?:.*a\\\\"é){1,1}?(\\.\\[)$
+SELECT CAST(similar_escape(CAST('\\"'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:){1,1}?()$
+SELECT CAST(similar_escape(CAST('#"#"_*\\|{2}|'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('{2}_|#"#"$'::text AS text), CAST('é'::text AS text)) AS text)	^(?:{2}.|#"#"\\$)$
+SELECT CAST(similar_escape(CAST('a.日#]'::text AS text), CAST('#'::text AS text)) AS text)	^(?:a\\.日\\])$
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST('日'::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_escape(CAST('$$[[:alpha:]]##"*日{2}'::text AS text), CAST(''::text AS text)) AS text)	^(?:\\$\\$[[:alpha:]]##"*日{2})$
+SELECT CAST(similar_escape(CAST('*#é_{2}"[^'::text AS text), CAST(''::text AS text)) AS text)	^(?:*#é.{2}"[^)$
+SELECT CAST(similar_escape(CAST('\\)é[^]#"_'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('é{2}#[^]aa#"'::text AS text), CAST('#'::text AS text)) AS text)	^(?:é{2}\\[\\^]aa){1,1}?()$
+SELECT CAST(similar_escape(CAST('[^]\\"$[[:alpha:]]#"%['::text AS text), CAST('\\'::text AS text)) AS text)	^(?:[^]\\"$[[:alpha:]]#"%[)$
+SELECT CAST(similar_escape(CAST('#"é_^\\#'::text AS text), CAST('日'::text AS text)) AS text)	^(?:#"é.\\^\\\\#)$
+SELECT CAST(similar_escape(CAST('^{2}[[:alpha:]]'::text AS text), CAST('['::text AS text)) AS text)	^(?:\\^{2}\\[:alpha:]])$
+SELECT CAST(similar_escape(CAST('*'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('[[:alpha:]]\\"[[:alpha:]]$'::text AS text), NULL::text) AS text)	^(?:[[:alpha:]]){1,1}?([[:alpha:]]\\$)$
+SELECT CAST(similar_escape(CAST('é#"{2}"\\"'::text AS text), CAST('#'::text AS text)) AS text)	^(?:é){1,1}?({2}"\\\\")$
+SELECT CAST(similar_escape(CAST('\\"日\\'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('*(\\"$'::text AS text), CAST('é'::text AS text)) AS text)	^(?:*(?:\\\\"\\$)$
+SELECT CAST(similar_escape(CAST(']%^.|^'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('\\"a##%['::text AS text), CAST('é'::text AS text)) AS text)	^(?:\\\\"a##.*[)$
+SELECT CAST(similar_escape(CAST('^)|a'::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\^)|a)$
+SELECT CAST(similar_escape(CAST(')é[[:alpha:]]*"'::text AS text), CAST('#'::text AS text)) AS text)	^(?:)é[[:alpha:]]*")$
+SELECT CAST(similar_escape(CAST('[[:alpha:]]#a.#"\\"$'::text AS text), CAST('é'::text AS text)) AS text)	^(?:[[:alpha:]]#a\\.#"\\\\"\\$)$
+SELECT CAST(similar_escape(CAST('_^[^\\.'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('日_日)#""'::text AS text), CAST(''::text AS text)) AS text)	^(?:日.日)#"")$
+SELECT CAST(similar_escape(CAST('_'::text AS text), CAST('['::text AS text)) AS text)	^(?:.)$
+SELECT CAST(similar_escape(CAST('\\"'::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\\\")$
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST('日'::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_escape(CAST('*#"'::text AS text), CAST('#'::text AS text)) AS text)	^(?:*){1,1}?()$
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_escape(CAST('é|'::text AS text), CAST('日'::text AS text)) AS text)	^(?:é|)$
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_escape(CAST('#"^{2}[(日'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:#"\\^{2}[(日)$
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_escape(CAST('||.a"日'::text AS text), CAST('#'::text AS text)) AS text)	^(?:||\\.a"日)$
+SELECT CAST(similar_escape(CAST('[^]{2}'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(NULL::text, CAST('#'::text AS text)) AS text)	\\N
+SELECT CAST(similar_escape(CAST('[[:alpha:]]é#[[:alpha:]]#'::text AS text), CAST('['::text AS text)) AS text)	^(?:\\[:alpha:]]é#\\[:alpha:]]#)$
+SELECT CAST(similar_escape(CAST('**"'::text AS text), CAST('日'::text AS text)) AS text)	^(?:**")$
+SELECT CAST(similar_escape(CAST('[^]%'::text AS text), CAST('#'::text AS text)) AS text)	^(?:[^]%)$
+SELECT CAST(similar_escape(CAST('$é\\_('::text AS text), CAST('日'::text AS text)) AS text)	^(?:\\$é\\\\.(?:)$
+SELECT CAST(similar_escape(CAST('.é[日'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:\\.é[日)$
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST('日'::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_escape(CAST('\\"$[[:alpha:]]{2}[^])a'::text AS text), CAST('é'::text AS text)) AS text)	^(?:\\\\"\\$[[:alpha:]]{2}[^])a)$
+SELECT CAST(similar_escape(CAST('_#[^]^*.'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('日]%^a^'::text AS text), CAST('日'::text AS text)) AS text)	^(?:\\].*\\^a\\^)$
+SELECT CAST(similar_escape(CAST('"[^]日[[:alpha:]]](]'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('||'::text AS text), CAST(''::text AS text)) AS text)	^(?:||)$
+SELECT CAST(similar_escape(CAST('[^]^é\\[^]'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:[^]^é\\[^])$
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('(#)é#a#'::text AS text), CAST('['::text AS text)) AS text)	^(?:(?:#)é#a#)$
+SELECT CAST(similar_escape(CAST('$'::text AS text), CAST(''::text AS text)) AS text)	^(?:\\$)$
+SELECT CAST(similar_escape(CAST('"'::text AS text), CAST(''::text AS text)) AS text)	^(?:")$
+SELECT CAST(similar_escape(CAST('.(#"'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:\\.(?:#")$
+SELECT CAST(similar_escape(CAST('#[^]#"'::text AS text), CAST('é'::text AS text)) AS text)	^(?:#[^]#")$
+SELECT CAST(similar_escape(CAST('\\"$^))'::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\\\"\\$\\^)))$
+SELECT CAST(similar_escape(CAST('\\)#"$[[:alpha:]]_.'::text AS text), CAST(''::text AS text)) AS text)	^(?:\\\\)#"\\$[[:alpha:]].\\.)$
+SELECT CAST(similar_escape(CAST('([a'::text AS text), CAST('#'::text AS text)) AS text)	^(?:(?:[a)$
+SELECT CAST(similar_escape(CAST('#]|('::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('._[[:alpha:]]"{2}日^\\'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('|\\*\\")#"'::text AS text), CAST('#'::text AS text)) AS text)	^(?:|\\\\*\\\\")){1,1}?()$
+SELECT CAST(similar_escape(CAST('['::text AS text), CAST('#'::text AS text)) AS text)	^(?:[)$
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST('['::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_escape(CAST('{2}{2}.$)|'::text AS text), CAST(''::text AS text)) AS text)	^(?:{2}{2}\\.\\$)|)$
+SELECT CAST(similar_escape(CAST('#"[()*'::text AS text), CAST('#'::text AS text)) AS text)	^(?:){1,1}?([()*)$
+SELECT CAST(similar_escape(CAST('$$^|'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:\\$\\$\\^|)$
+SELECT CAST(similar_escape(CAST('('::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('*[%*'::text AS text), CAST('é'::text AS text)) AS text)	^(?:*[%*)$
+SELECT CAST(similar_escape(CAST('[^]$\\'::text AS text), CAST(''::text AS text)) AS text)	^(?:[^]$\\\\)$
+SELECT CAST(similar_escape(CAST(')'::text AS text), CAST('['::text AS text)) AS text)	^(?:))$
+SELECT CAST(similar_escape(CAST(']a$^'::text AS text), CAST(''::text AS text)) AS text)	^(?:]a\\$\\^)$
+SELECT CAST(similar_escape(CAST('#"[^]]'::text AS text), CAST('é'::text AS text)) AS text)	^(?:#"[^]])$
+SELECT CAST(similar_escape(CAST('^'::text AS text), CAST('é'::text AS text)) AS text)	^(?:\\^)$
+SELECT CAST(similar_escape(CAST('#"'::text AS text), CAST('['::text AS text)) AS text)	^(?:#")$
+SELECT CAST(similar_escape(CAST('^_é[][^]'::text AS text), CAST('é'::text AS text)) AS text)	^(?:\\^.\\[][^])$
+SELECT CAST(similar_escape(CAST('%[^]{2}_*é.日'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:.*[^]{2}_*é.日)$
+SELECT CAST(similar_escape(CAST('[^])[]#.[^].'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:[^])[]#.[^].)$
+SELECT CAST(similar_escape(CAST('|_]#"\\[[:alpha:]]'::text AS text), CAST('['::text AS text)) AS text)	^(?:|.]#"\\\\\\[:alpha:]])$
+SELECT CAST(similar_escape(CAST('|%{2}#"||a[^]'::text AS text), CAST('#'::text AS text)) AS text)	^(?:|.*{2}){1,1}?(||a[^])$
+SELECT CAST(similar_escape(CAST('#"\\){2}.]_.'::text AS text), CAST(''::text AS text)) AS text)	^(?:#"\\\\){2}\\.].\\.)$
+SELECT CAST(similar_escape(CAST('日'::text AS text), CAST('#'::text AS text)) AS text)	^(?:日)$
+SELECT CAST(similar_escape(CAST('é[[:alpha:]]#"'::text AS text), CAST('é'::text AS text)) AS text)	^(?:\\[[:alpha:]]#")$
+SELECT CAST(similar_escape(CAST('%*日'::text AS text), CAST('#'::text AS text)) AS text)	^(?:.**日)$
+SELECT CAST(similar_escape(CAST('#"#")日^%[)'::text AS text), CAST('#'::text AS text)) AS text)	^(?:){1,1}?(){1,1}(?:)日\\^.*[))$
+SELECT CAST(similar_escape(CAST('|'::text AS text), CAST('é'::text AS text)) AS text)	^(?:|)$
+SELECT CAST(similar_escape(CAST('^#%\\"%日\\"['::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\^\\%\\\\".*日\\\\"[)$
+SELECT CAST(similar_escape(CAST('日[[:alpha:]](日)(\\"$'::text AS text), CAST('#'::text AS text)) AS text)	^(?:日[[:alpha:]](?:日)(?:\\\\"\\$)$
+SELECT CAST(similar_escape(CAST('^#'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('*##.][[:alpha:]]_'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('^\\"$[^]\\"'::text AS text), CAST('é'::text AS text)) AS text)	^(?:\\^\\\\"\\$[^]\\\\")$
+SELECT CAST(similar_escape(CAST('[[:alpha:]][é)).'::text AS text), CAST('['::text AS text)) AS text)	^(?:\\[:alpha:]]\\é))\\.)$
+SELECT CAST(similar_escape(CAST('[^]"a[[:alpha:]]'::text AS text), CAST(''::text AS text)) AS text)	^(?:[^]"a[[:alpha:]])$
+SELECT CAST(similar_escape(NULL::text, CAST('#'::text AS text)) AS text)	\\N
+SELECT CAST(similar_escape(CAST('#"日\\"[[:alpha:]]'::text AS text), CAST(''::text AS text)) AS text)	^(?:#"日\\\\"[[:alpha:]])$
+SELECT CAST(similar_escape(CAST('([[:alpha:]]'::text AS text), CAST('['::text AS text)) AS text)	^(?:(?:\\[:alpha:]])$
+SELECT CAST(similar_escape(CAST('%)._)%\\'::text AS text), CAST('['::text AS text)) AS text)	^(?:.*)\\..).*\\\\)$
+SELECT CAST(similar_escape(NULL::text, CAST('#'::text AS text)) AS text)	\\N
+SELECT CAST(similar_escape(CAST('a("|日'::text AS text), CAST('#'::text AS text)) AS text)	^(?:a(?:"|日)$
+SELECT CAST(similar_escape(CAST('*#"[[:alpha:]]%[[:alpha:]][[:alpha:]]#"[^]'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('[[:alpha:]][[[:alpha:]]$a[[:alpha:]][[:alpha:]]'::text AS text), CAST('é'::text AS text)) AS text)	^(?:[[:alpha:]][[[:alpha:]]$a[[:alpha:]][[:alpha:]])$
+SELECT CAST(similar_escape(CAST('*.|'::text AS text), CAST('日'::text AS text)) AS text)	^(?:*\\.|)$
+SELECT CAST(similar_escape(CAST('\\")[(\\"*'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('(($'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('[^])#"日*\\"('::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('[[:alpha:]]('::text AS text), CAST('#'::text AS text)) AS text)	^(?:[[:alpha:]](?:)$
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_escape(CAST('#^|\\'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:#\\^|)$
+SELECT CAST(similar_escape(CAST('|[日#'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('$[(_#.*'::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\$[(_\\.*)$
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST('\\'::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_escape(CAST('日|\\)[^]{2}]"'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('.[_日^|'::text AS text), CAST('['::text AS text)) AS text)	^(?:\\.\\_日\\^|)$
+SELECT CAST(similar_escape(CAST('\\"é'::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\\\"é)$
+SELECT CAST(similar_escape(CAST('#"$a*%'::text AS text), CAST('#'::text AS text)) AS text)	^(?:){1,1}?(\\$a*.*)$
+SELECT CAST(similar_escape(CAST('%*^$'::text AS text), CAST(''::text AS text)) AS text)	^(?:.**\\^\\$)$
+SELECT CAST(similar_escape(CAST('#%('::text AS text), CAST('['::text AS text)) AS text)	^(?:#.*(?:)$
+SELECT CAST(similar_escape(CAST('日|]"[^][^]'::text AS text), CAST('日'::text AS text)) AS text)	^(?:\\|]"[^][^])$
+SELECT CAST(similar_escape(CAST('%.\\'::text AS text), CAST('#'::text AS text)) AS text)	^(?:.*\\.\\\\)$
+SELECT CAST(similar_escape(CAST('.[[:alpha:]]{2}{2}#"'::text AS text), CAST('é'::text AS text)) AS text)	^(?:\\.[[:alpha:]]{2}{2}#")$
+SELECT CAST(similar_escape(CAST('(\\"*\\\\"'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('[.'::text AS text), CAST('é'::text AS text)) AS text)	^(?:[.)$
+SELECT CAST(similar_escape(CAST('%_日%é$'::text AS text), CAST(''::text AS text)) AS text)	^(?:.*.日.*é\\$)$
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('(]^\\[[:alpha:]]'::text AS text), CAST('#'::text AS text)) AS text)	^(?:(?:]\\^\\\\[[:alpha:]])$
+SELECT CAST(similar_escape(CAST(')'::text AS text), CAST('#'::text AS text)) AS text)	^(?:))$
+SELECT CAST(similar_escape(CAST(']a[\\"]\\'::text AS text), CAST('#'::text AS text)) AS text)	^(?:]a[\\\\"]\\\\)$
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST('#'::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_escape(CAST('(é"(_('::text AS text), CAST(''::text AS text)) AS text)	^(?:(?:é"(?:.(?:)$
+SELECT CAST(similar_escape(CAST('a#"a{2}'::text AS text), CAST('#'::text AS text)) AS text)	^(?:a){1,1}?(a{2})$
+SELECT CAST(similar_escape(CAST('..^#a_"é'::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\.\\.\\^\\a."é)$
+SELECT CAST(similar_escape(CAST('"\\|aa'::text AS text), CAST('日'::text AS text)) AS text)	^(?:"\\\\|aa)$
+SELECT CAST(similar_escape(CAST('[日('::text AS text), CAST('\\'::text AS text)) AS text)	^(?:[日()$
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST('é'::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_escape(CAST('é#"a'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST(']a日'::text AS text), CAST(''::text AS text)) AS text)	^(?:]a日)$
+SELECT CAST(similar_escape(CAST('%|\\*)".'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:.*|\\*)"\\.)$
+SELECT CAST(similar_escape(CAST('a{2}%'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('_^\\"'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('[^]日\\)é%*\\"'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST(']{2})][[:alpha:]]#'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_escape(CAST('%日*\\[[:alpha:]]('::text AS text), CAST('#'::text AS text)) AS text)	^(?:.*日*\\\\[[:alpha:]](?:)$
+SELECT CAST(similar_escape(CAST(']"日{2}%[^]])'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:]"日{2}.*[^]]))$
+SELECT CAST(similar_escape(CAST('.[^]日*'::text AS text), CAST(''::text AS text)) AS text)	^(?:\\.[^]日*)$
+SELECT CAST(similar_escape(CAST('%\\"|^'::text AS text), CAST('#'::text AS text)) AS text)	^(?:.*\\\\"|\\^)$
+SELECT CAST(similar_escape(CAST('%|\\[^]_\\"^'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:.*|\\[\\^].){1,1}?(\\^)$
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST('\\'::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_escape(CAST(''::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('[^][|'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('{2}'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('"日.#a^#"[^]'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('\\)日'::text AS text), CAST('#'::text AS text)) AS text)	\\\\)日
+SELECT CAST(like_escape(NULL::text, CAST(''::text AS text)) AS text)	\\N
+SELECT CAST(like_escape(CAST('%..'::text AS text), CAST('#'::text AS text)) AS text)	%..
+SELECT CAST(like_escape(CAST('[$'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('#'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('.[^]_*a#"\\"*'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('%#_[*'::text AS text), CAST('#'::text AS text)) AS text)	%\\_[*
+SELECT CAST(like_escape(CAST(']#[^]'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('"[[:alpha:]]{2}'::text AS text), CAST('#'::text AS text)) AS text)	"[[:alpha:]]{2}
+SELECT CAST(like_escape(CAST('[{2}'::text AS text), CAST('é'::text AS text)) AS text)	[{2}
+SELECT CAST(like_escape(CAST(''::text AS text), CAST(''::text AS text)) AS text)	
+SELECT CAST(like_escape(CAST('\\""[{2}\\"|([^]'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('#")'::text AS text), CAST('#'::text AS text)) AS text)	\\")
+SELECT CAST(like_escape(CAST('é(.'::text AS text), CAST(''::text AS text)) AS text)	é(.
+SELECT CAST(like_escape(CAST('{2}('::text AS text), CAST('#'::text AS text)) AS text)	{2}(
+SELECT CAST(like_escape(CAST('_^[[:alpha:]]"'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('é\\"_.].]\\"'::text AS text), CAST(''::text AS text)) AS text)	é\\\\"_.].]\\\\"
+SELECT CAST(like_escape(CAST('%[^]a#"%é'::text AS text), CAST('é'::text AS text)) AS text)	%[^]a#"%\\
+SELECT CAST(like_escape(NULL::text, CAST('#'::text AS text)) AS text)	\\N
+SELECT CAST(like_escape(CAST('a#\\'::text AS text), CAST('#'::text AS text)) AS text)	a\\\\
+SELECT CAST(like_escape(CAST('\\"^'::text AS text), CAST('['::text AS text)) AS text)	\\\\"^
+SELECT CAST(like_escape(CAST('"'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('#"\\é日\\"|日_'::text AS text), CAST('#'::text AS text)) AS text)	\\"\\\\é日\\\\"|日_
+SELECT CAST(like_escape(CAST(')^[[:alpha:]]%%a_a'::text AS text), CAST('日'::text AS text)) AS text)	)^[[:alpha:]]%%a_a
+SELECT CAST(like_escape(CAST('[é[^]([^]'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('%*'::text AS text), CAST('\\'::text AS text)) AS text)	%*
+SELECT CAST(like_escape(CAST('*|é(*.日'::text AS text), CAST('日'::text AS text)) AS text)	*|é(*.\\
+SELECT CAST(like_escape(CAST('é#"[{2}^{2}['::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST(''::text AS text), CAST('é'::text AS text)) AS text)	
+SELECT CAST(like_escape(CAST(''::text AS text), CAST('#'::text AS text)) AS text)	
+SELECT CAST(like_escape(CAST('*'::text AS text), CAST('é'::text AS text)) AS text)	*
+SELECT CAST(like_escape(CAST('\\_^#日'::text AS text), CAST(''::text AS text)) AS text)	\\\\_^#日
+SELECT CAST(like_escape(CAST('##\\"#"|日$'::text AS text), NULL::text) AS text)	\\N
+SELECT CAST(like_escape(CAST('#\\"é'::text AS text), CAST('日'::text AS text)) AS text)	#\\\\"é
+SELECT CAST(like_escape(CAST(']|^\\"[a'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('^|#"_#)(_'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('#"$*'::text AS text), CAST('['::text AS text)) AS text)	#"$*
+SELECT CAST(like_escape(CAST('*'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('^#'::text AS text), CAST('#'::text AS text)) AS text)	^\\
+SELECT CAST(like_escape(CAST('\\"é{2}_^\\]'::text AS text), CAST('日'::text AS text)) AS text)	\\\\"é{2}_^\\\\]
+SELECT CAST(like_escape(CAST(')\\".日a'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('#日'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('^é|]'::text AS text), CAST('#'::text AS text)) AS text)	^é|]
+SELECT CAST(like_escape(CAST(''::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('^{2}\\"'::text AS text), CAST('#'::text AS text)) AS text)	^{2}\\\\"
+SELECT CAST(like_escape(CAST('%é'::text AS text), CAST('['::text AS text)) AS text)	%é
+SELECT CAST(like_escape(CAST(']__)'::text AS text), CAST('\\'::text AS text)) AS text)	]__)
+SELECT CAST(like_escape(CAST('"|_^%[[:alpha:]]#)'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST(']{2}\\"]é^|$'::text AS text), CAST('日'::text AS text)) AS text)	]{2}\\\\"]é^|$
+SELECT CAST(like_escape(CAST('$[[_.[[[:alpha:]]'::text AS text), CAST('日'::text AS text)) AS text)	$[[_.[[[:alpha:]]
+SELECT CAST(like_escape(CAST('#"#'::text AS text), CAST('#'::text AS text)) AS text)	\\"\\
+SELECT CAST(like_escape(CAST('|é[[:alpha:]]'::text AS text), CAST(''::text AS text)) AS text)	|é[[:alpha:]]
+SELECT CAST(like_escape(CAST('[[]%日'::text AS text), CAST('\\'::text AS text)) AS text)	[[]%日
+SELECT CAST(like_escape(CAST('"[[:alpha:]]##'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('$[^]"#_"é*'::text AS text), NULL::text) AS text)	\\N
+SELECT CAST(like_escape(CAST('[^]'::text AS text), CAST('\\'::text AS text)) AS text)	[^]
+SELECT CAST(like_escape(CAST('#'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('$][^]'::text AS text), CAST('#'::text AS text)) AS text)	$][^]
+SELECT CAST(like_escape(CAST('é^[^[[:alpha:]]%#"'::text AS text), CAST('#'::text AS text)) AS text)	é^[^[[:alpha:]]%\\"
+SELECT CAST(like_escape(CAST('{2}#{2}]'::text AS text), CAST('é'::text AS text)) AS text)	{2}#{2}]
+SELECT CAST(like_escape(CAST(''::text AS text), CAST('\\'::text AS text)) AS text)	
+SELECT CAST(like_escape(CAST('\\\\")$|'::text AS text), CAST('#'::text AS text)) AS text)	\\\\\\\\")$|
+SELECT CAST(like_escape(CAST('*#'::text AS text), CAST('\\'::text AS text)) AS text)	*#
+SELECT CAST(like_escape(CAST('aé('::text AS text), CAST('é'::text AS text)) AS text)	a\\(
+SELECT CAST(like_escape(CAST('\\é)a||^'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('日(](\\[^](\\"'::text AS text), CAST('日'::text AS text)) AS text)	\\(](\\\\[^](\\\\"
+SELECT CAST(like_escape(CAST('\\"_)\\"'::text AS text), CAST('日'::text AS text)) AS text)	\\\\"_)\\\\"
+SELECT CAST(like_escape(CAST('[[:alpha:]])]]\\#")'::text AS text), CAST('\\'::text AS text)) AS text)	[[:alpha:]])]]\\#")
+SELECT CAST(like_escape(CAST(''::text AS text), CAST('#'::text AS text)) AS text)	
+SELECT CAST(like_escape(CAST('é[(#"_)\\"'::text AS text), CAST('é'::text AS text)) AS text)	\\[(#"_)\\\\"
+SELECT CAST(like_escape(CAST(''::text AS text), CAST('#'::text AS text)) AS text)	
+SELECT CAST(like_escape(NULL::text, CAST('#'::text AS text)) AS text)	\\N
+SELECT CAST(like_escape(CAST('é_^[[:alpha:]]]*'::text AS text), CAST('#'::text AS text)) AS text)	é_^[[:alpha:]]]*
+SELECT CAST(like_escape(CAST('\\"%_é_\\"'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('a|é[^]日'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('#_[[:alpha:]]||\\"^'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('\\.aé|{2}.['::text AS text), CAST('é'::text AS text)) AS text)	\\\\.a\\|{2}.[
+SELECT CAST(like_escape(CAST('[[:alpha:]]#"#%('::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('é^'::text AS text), CAST(''::text AS text)) AS text)	é^
+SELECT CAST(like_escape(CAST('(#"日'::text AS text), NULL::text) AS text)	\\N
+SELECT CAST(like_escape(CAST('[[:alpha:]]'::text AS text), CAST('é'::text AS text)) AS text)	[[:alpha:]]
+SELECT CAST(like_escape(CAST('{2}*'::text AS text), CAST('é'::text AS text)) AS text)	{2}*
+SELECT CAST(like_escape(CAST('##[^]..%"#"'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(NULL::text, CAST(''::text AS text)) AS text)	\\N
+SELECT CAST(like_escape(CAST('é[^]日'::text AS text), CAST(''::text AS text)) AS text)	é[^]日
+SELECT CAST(like_escape(CAST('{2}_.[^])(a\\"'::text AS text), CAST('é'::text AS text)) AS text)	{2}_.[^])(a\\\\"
+SELECT CAST(like_escape(CAST('#'::text AS text), CAST('#'::text AS text)) AS text)	\\
+SELECT CAST(like_escape(CAST(''::text AS text), CAST('['::text AS text)) AS text)	
+SELECT CAST(like_escape(CAST('%'::text AS text), CAST('é'::text AS text)) AS text)	%
+SELECT CAST(like_escape(CAST('"é\\[^][^].*'::text AS text), CAST('#'::text AS text)) AS text)	"é\\\\[^][^].*
+SELECT CAST(like_escape(CAST('){2}"#"%)日'::text AS text), CAST('['::text AS text)) AS text)	){2}"#"%)日
+SELECT CAST(like_escape(CAST('日.#'::text AS text), CAST('日'::text AS text)) AS text)	\\.#
+SELECT CAST(like_escape(CAST('.]([[:alpha:]]{2}日a'::text AS text), CAST('#'::text AS text)) AS text)	.]([[:alpha:]]{2}日a
+SELECT CAST(like_escape(CAST('é$é'::text AS text), CAST('#'::text AS text)) AS text)	é$é
+SELECT CAST(like_escape(CAST(''::text AS text), CAST('\\'::text AS text)) AS text)	
+SELECT CAST(like_escape(CAST('.]#_[^]a)'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('é'::text AS text), CAST('\\'::text AS text)) AS text)	é
+SELECT CAST(like_escape(CAST('*\\"'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('\\[\\'::text AS text), CAST('é'::text AS text)) AS text)	\\\\[\\\\
+SELECT CAST(like_escape(CAST('[^]é"*\\'::text AS text), CAST('#'::text AS text)) AS text)	[^]é"*\\\\
+SELECT CAST(like_escape(CAST('éé[^]'::text AS text), CAST('日'::text AS text)) AS text)	éé[^]
+SELECT CAST(like_escape(CAST('_日$'::text AS text), CAST('#'::text AS text)) AS text)	_日$
+SELECT CAST(like_escape(CAST('#_'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST(')[[:alpha:]][^]#"日_[^]'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('"$\\"'::text AS text), CAST('['::text AS text)) AS text)	"$\\\\"
+SELECT CAST(like_escape(CAST('%\\"[^]#[[:alpha:]]_日#'::text AS text), CAST('日'::text AS text)) AS text)	%\\\\"[^]#[[:alpha:]]_\\#
+SELECT CAST(like_escape(CAST('%$[{2}.日"[[:alpha:]]'::text AS text), CAST('#'::text AS text)) AS text)	%$[{2}.日"[[:alpha:]]
+SELECT CAST(like_escape(CAST(''::text AS text), CAST('日'::text AS text)) AS text)	
+SELECT CAST(like_escape(CAST('^'::text AS text), CAST('\\'::text AS text)) AS text)	^
+SELECT CAST(like_escape(CAST('[#'::text AS text), CAST('\\'::text AS text)) AS text)	[#
+SELECT CAST(like_escape(CAST('['::text AS text), CAST('日'::text AS text)) AS text)	[
+SELECT CAST(like_escape(CAST(')'::text AS text), CAST('é'::text AS text)) AS text)	)
+SELECT CAST(like_escape(CAST('*%%[a|(a'::text AS text), CAST('\\'::text AS text)) AS text)	*%%[a|(a
+SELECT CAST(like_escape(CAST(''::text AS text), CAST('['::text AS text)) AS text)	
+SELECT CAST(like_escape(CAST('_][[:alpha:]]))"{2}\\'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('\\".|{2}'::text AS text), CAST('['::text AS text)) AS text)	\\\\".|{2}
+SELECT CAST(like_escape(CAST('#"#"*'::text AS text), CAST(''::text AS text)) AS text)	#"#"*
+SELECT CAST(like_escape(CAST('#"[^])^日(é"'::text AS text), CAST('['::text AS text)) AS text)	#"\\^])^日(é"
+SELECT CAST(like_escape(CAST('^日[[:alpha:]]\\"["'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('日|$_('::text AS text), CAST('['::text AS text)) AS text)	日|$_(
+SELECT CAST(like_escape(CAST('\\"])_|'::text AS text), CAST('\\'::text AS text)) AS text)	\\"])_|
+SELECT CAST(like_escape(CAST('%'::text AS text), CAST('['::text AS text)) AS text)	%
+SELECT CAST(like_escape(CAST('*[[:alpha:]]['::text AS text), CAST('#'::text AS text)) AS text)	*[[:alpha:]][
+SELECT CAST(like_escape(CAST('#"a"'::text AS text), CAST('['::text AS text)) AS text)	#"a"
+SELECT CAST(like_escape(CAST('*'::text AS text), CAST('#'::text AS text)) AS text)	*
+SELECT CAST(like_escape(CAST('[[:alpha:]]{2}|\\$($_'::text AS text), CAST('['::text AS text)) AS text)	\\[:alpha:]]{2}|\\\\$($_
+SELECT CAST(like_escape(CAST('^.(_{2}]日'::text AS text), CAST(''::text AS text)) AS text)	^.(_{2}]日
+SELECT CAST(like_escape(CAST('[[:alpha:]]\\[[:alpha:]]%{2}#"'::text AS text), CAST('é'::text AS text)) AS text)	[[:alpha:]]\\\\[[:alpha:]]%{2}#"
+SELECT CAST(like_escape(CAST('|$.%'::text AS text), CAST('\\'::text AS text)) AS text)	|$.%
+SELECT CAST(like_escape(CAST('[[[:alpha:]]^'::text AS text), CAST('é'::text AS text)) AS text)	[[[:alpha:]]^
+SELECT CAST(like_escape(CAST('{2}[^].'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('_)]*[^]a'::text AS text), CAST('日'::text AS text)) AS text)	_)]*[^]a
+SELECT CAST(like_escape(CAST('%|'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('(]$"(]'::text AS text), CAST('['::text AS text)) AS text)	(]$"(]
+SELECT CAST(like_escape(CAST('éa]]'::text AS text), CAST(''::text AS text)) AS text)	éa]]
+SELECT CAST(like_escape(CAST('_\\é日["'::text AS text), CAST('['::text AS text)) AS text)	_\\\\é日\\"
+SELECT CAST(like_escape(CAST('\\"{2}{2}{2}.'::text AS text), CAST(''::text AS text)) AS text)	\\\\"{2}{2}{2}.
+SELECT CAST(like_escape(CAST(''::text AS text), CAST('#'::text AS text)) AS text)	
+SELECT CAST(like_escape(CAST('(('::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST(''::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('[[:alpha:]])('::text AS text), CAST('日'::text AS text)) AS text)	[[:alpha:]])(
+SELECT CAST(like_escape(CAST(''::text AS text), CAST('#'::text AS text)) AS text)	
+SELECT CAST(like_escape(CAST('|[^*]{2}^日'::text AS text), CAST('日'::text AS text)) AS text)	|[^*]{2}^\\
+SELECT CAST(like_escape(CAST('*])[^]]_'::text AS text), CAST('['::text AS text)) AS text)	*])\\^]]_
+SELECT CAST(like_escape(CAST('%'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('([[:alpha:]]'::text AS text), CAST(''::text AS text)) AS text)	([[:alpha:]]
+SELECT CAST(like_escape(CAST('a$|_$)#"_'::text AS text), CAST('#'::text AS text)) AS text)	a$|_$)\\"_
+SELECT CAST(like_escape(CAST(''::text AS text), CAST('#'::text AS text)) AS text)	
+SELECT CAST(like_escape(CAST('(()#(#^\\"'::text AS text), CAST('#'::text AS text)) AS text)	(()\\(\\^\\\\"
+SELECT CAST(like_escape(CAST('[[:alpha:]])\\"_#"[[:alpha:]]|é'::text AS text), CAST('\\'::text AS text)) AS text)	[[:alpha:]])\\"_#"[[:alpha:]]|é
+SELECT CAST(like_escape(CAST('\\"'::text AS text), CAST('['::text AS text)) AS text)	\\\\"
+SELECT CAST(like_escape(CAST('[#]$'::text AS text), CAST('#'::text AS text)) AS text)	[\\]$
+SELECT CAST(like_escape(CAST('*$)a.$'::text AS text), CAST('['::text AS text)) AS text)	*$)a.$
+SELECT CAST(like_escape(CAST('#'::text AS text), CAST('['::text AS text)) AS text)	#
+SELECT CAST(like_escape(CAST('é{2}]é{2}(#""'::text AS text), CAST(''::text AS text)) AS text)	é{2}]é{2}(#""
+SELECT CAST(like_escape(CAST('^.$_*日'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('{2}'::text AS text), CAST('#'::text AS text)) AS text)	{2}
+SELECT CAST(like_escape(CAST('é|_é{2}#"'::text AS text), CAST('日'::text AS text)) AS text)	é|_é{2}#"
+SELECT CAST(like_escape(CAST('_.^*%'::text AS text), CAST('['::text AS text)) AS text)	_.^*%
+SELECT CAST(like_escape(CAST('[^]'::text AS text), NULL::text) AS text)	\\N
+SELECT CAST(like_escape(CAST('[^]"{2}\\"'::text AS text), CAST('é'::text AS text)) AS text)	[^]"{2}\\\\"
+SELECT CAST(like_escape(CAST('(][^]%\\")'::text AS text), CAST('#'::text AS text)) AS text)	(][^]%\\\\")
+SELECT CAST(like_escape(CAST('"%|'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('é]['::text AS text), CAST(''::text AS text)) AS text)	é][
+SELECT CAST(like_escape(CAST('a[^]'::text AS text), CAST('é'::text AS text)) AS text)	a[^]
+SELECT CAST(like_escape(CAST('[.$'::text AS text), CAST('#'::text AS text)) AS text)	[.$
+SELECT CAST(like_escape(CAST('日$".{2}#"'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST(''::text AS text), CAST('日'::text AS text)) AS text)	
+SELECT CAST(like_escape(CAST('{2}.)a...#"'::text AS text), CAST('['::text AS text)) AS text)	{2}.)a...#"
+SELECT CAST(like_escape(CAST(')[[:alpha:]][日""[^]('::text AS text), CAST('#'::text AS text)) AS text)	)[[:alpha:]][日""[^](
+SELECT CAST(like_escape(CAST('('::text AS text), CAST('\\'::text AS text)) AS text)	(
+SELECT CAST(like_escape(CAST('["^[^]'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('%)'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('[[:alpha:]]_[[:alpha:]]'::text AS text), CAST(''::text AS text)) AS text)	[[:alpha:]]_[[:alpha:]]
+SELECT CAST(like_escape(CAST('")][^](."{2}'::text AS text), CAST('#'::text AS text)) AS text)	")][^](."{2}
+SELECT CAST(like_escape(CAST('%"|#"'::text AS text), CAST('é'::text AS text)) AS text)	%"|#"
+SELECT CAST(like_escape(CAST('|'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('%é{2}'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST(']é|'::text AS text), CAST(''::text AS text)) AS text)	]é|
+SELECT CAST(like_escape(CAST('][^日#"日'::text AS text), CAST('#'::text AS text)) AS text)	][^日\\"日
+SELECT CAST(like_escape(CAST(']#"日'::text AS text), CAST('#'::text AS text)) AS text)	]\\"日
+SELECT CAST(like_escape(CAST('__([#"*'::text AS text), CAST('#'::text AS text)) AS text)	__([\\"*
+SELECT CAST(like_escape(CAST('\\"^'::text AS text), CAST('#'::text AS text)) AS text)	\\\\"^
+SELECT CAST(like_escape(NULL::text, CAST(''::text AS text)) AS text)	\\N
+SELECT CAST(like_escape(CAST('{2}"日*'::text AS text), CAST('\\'::text AS text)) AS text)	{2}"日*
+SELECT CAST(like_escape(CAST('{2}^'::text AS text), CAST('\\'::text AS text)) AS text)	{2}^
+SELECT CAST(like_escape(CAST('|'::text AS text), CAST('日'::text AS text)) AS text)	|
+SELECT CAST(like_escape(CAST('['::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST(''::text AS text), CAST('é'::text AS text)) AS text)	
+SELECT CAST(like_escape(CAST('\\é'::text AS text), CAST('#'::text AS text)) AS text)	\\\\é
+SELECT CAST(like_escape(CAST('\\#"\\"$'::text AS text), CAST('#'::text AS text)) AS text)	\\\\\\"\\\\"$
+SELECT CAST(like_escape(CAST('"é{2}.)[[^][[:alpha:]]'::text AS text), CAST('日'::text AS text)) AS text)	"é{2}.)[[^][[:alpha:]]
+SELECT CAST(like_escape(CAST('[#\\"{2}%#\\"'::text AS text), CAST('['::text AS text)) AS text)	\\#\\\\"{2}%#\\\\"
+SELECT CAST(like_escape(NULL::text, CAST('#'::text AS text)) AS text)	\\N
+SELECT CAST(like_escape(CAST('%'::text AS text), CAST('日'::text AS text)) AS text)	%
+SELECT CAST(like_escape(CAST('\\"#"['::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('%'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('_\\'::text AS text), CAST('\\'::text AS text)) AS text)	_\\
+SELECT CAST(like_escape(CAST('(^*${2}%'::text AS text), CAST(''::text AS text)) AS text)	(^*${2}%
+SELECT CAST(like_escape(CAST('$._.'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('.*{2}|\\'::text AS text), CAST('é'::text AS text)) AS text)	.*{2}|\\\\
+SELECT CAST(like_escape(CAST('\\"日|#"é^'::text AS text), CAST(''::text AS text)) AS text)	\\\\"日|#"é^
+SELECT CAST(like_escape(CAST('"[^]\\_]é)\\"'::text AS text), CAST('\\'::text AS text)) AS text)	"[^]\\_]é)\\"
+SELECT CAST(like_escape(CAST('{2}#"%#").'::text AS text), CAST('é'::text AS text)) AS text)	{2}#"%#").
+SELECT CAST(like_escape(CAST('|^)]\\"{2}'::text AS text), CAST('#'::text AS text)) AS text)	|^)]\\\\"{2}
+SELECT CAST(like_escape(CAST('||日*))_#"'::text AS text), CAST(''::text AS text)) AS text)	||日*))_#"
+SELECT CAST(like_escape(CAST('##[^'::text AS text), CAST('#'::text AS text)) AS text)	\\#[^
+SELECT CAST(like_escape(CAST('$"'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('|\\_{2}'::text AS text), CAST('['::text AS text)) AS text)	|\\\\_{2}
+SELECT CAST(like_escape(CAST('#{2}(\\|日'::text AS text), CAST('#'::text AS text)) AS text)	\\{2}(\\\\|日
+SELECT CAST(like_escape(CAST('##"(日'::text AS text), CAST('é'::text AS text)) AS text)	##"(日
+SELECT CAST(like_escape(CAST('"'::text AS text), CAST('['::text AS text)) AS text)	"
+SELECT CAST(like_escape(CAST('日({2})|{2}^_'::text AS text), CAST('日'::text AS text)) AS text)	\\({2})|{2}^_
+SELECT CAST(like_escape(CAST('(a'::text AS text), CAST(''::text AS text)) AS text)	(a
+SELECT CAST(like_escape(NULL::text, CAST('#'::text AS text)) AS text)	\\N
+SELECT CAST(like_escape(CAST('|[[:alpha:]]{2}[^]'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('a*é日'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('${2}[[:alpha:]]'::text AS text), CAST('é'::text AS text)) AS text)	${2}[[:alpha:]]
+SELECT CAST(like_escape(CAST('日_$)[(["'::text AS text), CAST('#'::text AS text)) AS text)	日_$)[(["
+SELECT CAST(like_escape(NULL::text, CAST('日'::text AS text)) AS text)	\\N
+SELECT CAST(like_escape(CAST('[$'::text AS text), CAST(''::text AS text)) AS text)	[$
+SELECT CAST(like_escape(CAST('[[:alpha:]](_'::text AS text), CAST('#'::text AS text)) AS text)	[[:alpha:]](_
+SELECT CAST(like_escape(CAST('é{2}$'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('"é({2}("]#"'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('*"|é'::text AS text), CAST('#'::text AS text)) AS text)	*"|é
+SELECT CAST(like_escape(CAST('\\*[^]'::text AS text), CAST(''::text AS text)) AS text)	\\\\*[^]
+SELECT CAST(like_escape(CAST('{2}^){2}{2}'::text AS text), CAST('#'::text AS text)) AS text)	{2}^){2}{2}
+SELECT CAST(like_escape(CAST('#_[^]aé*.'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('))$\\".%'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('||.'::text AS text), CAST('#'::text AS text)) AS text)	||.
+SELECT CAST(like_escape(CAST('日\\"]|(#"#"'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('^*)(|'::text AS text), CAST(''::text AS text)) AS text)	^*)(|
+SELECT CAST(like_escape(CAST('[[:alpha:]]^_^é[[:alpha:]]'::text AS text), CAST(''::text AS text)) AS text)	[[:alpha:]]^_^é[[:alpha:]]
+SELECT CAST(like_escape(CAST('[\\|].$#'::text AS text), CAST('é'::text AS text)) AS text)	[\\\\|].$#
+SELECT CAST(like_escape(CAST(''::text AS text), CAST('\\'::text AS text)) AS text)	
+SELECT CAST(like_escape(CAST(']日é\\[[:alpha:]][[:alpha:]][a'::text AS text), CAST('é'::text AS text)) AS text)	]日\\\\[[:alpha:]][[:alpha:]][a
+SELECT CAST(like_escape(CAST('{2}]"{2}$'::text AS text), CAST('\\'::text AS text)) AS text)	{2}]"{2}$
+SELECT CAST(like_escape(CAST('{2}\\"|%日'::text AS text), CAST('['::text AS text)) AS text)	{2}\\\\"|%日
+SELECT CAST(like_escape(CAST('é%[[[:alpha:]]]#"#.'::text AS text), CAST('\\'::text AS text)) AS text)	é%[[[:alpha:]]]#"#.
+SELECT CAST(like_escape(CAST('%*{2}[[:alpha:]]^\\'::text AS text), CAST('#'::text AS text)) AS text)	%*{2}[[:alpha:]]^\\\\
+SELECT CAST(like_escape(CAST('日"*[[:alpha:]]'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST('*)'::text AS text), CAST('日'::text AS text)) AS text)	*)
+SELECT CAST(like_escape(CAST('_]'::text AS text), CAST('#'::text AS text)) AS text)	_]
+SELECT CAST(like_escape(CAST(')\\"'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(like_escape(CAST(''::text AS text), CAST(''::text AS text)) AS text)	
+SELECT CAST(like_escape(CAST(')"[*%.*.'::text AS text), CAST('['::text AS text)) AS text)	)"\\*%.*.
+SELECT CAST(like_escape(CAST('^'::text AS text), CAST('日'::text AS text)) AS text)	^
+SELECT CAST(similar_to_escape(CAST('(é.'::text AS text), CAST('é'::text AS text)) AS text)	^(?:(?:\\.)$
+SELECT CAST(similar_to_escape(CAST('#_\\"[($\\"'::text AS text), CAST('日'::text AS text)) AS text)	^(?:#.\\\\"[($\\\\")$
+SELECT CAST(similar_to_escape(CAST('.[^%#.[^]'::text AS text), CAST('日'::text AS text)) AS text)	^(?:\\.[^%#.[^])$
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST('#'::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('é{2}éé#"(%{2}'::text AS text), CAST('#'::text AS text)) AS text)	^(?:é{2}éé){1,1}?((?:.*{2})$
+SELECT CAST(similar_to_escape(CAST('[^].日'::text AS text), CAST('#'::text AS text)) AS text)	^(?:[^].日)$
+SELECT CAST(similar_to_escape(CAST('#"|a)'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('#$日_{2}]'::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\$日.{2}])$
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST('日'::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(NULL::text, CAST('\\'::text AS text)) AS text)	\\N
+SELECT CAST(similar_to_escape(CAST('{2}*[^]\\"[[:alpha:]]'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('a|'::text AS text), CAST(''::text AS text)) AS text)	^(?:a|)$
+SELECT CAST(similar_to_escape(CAST('é]#"{2}'::text AS text), CAST('['::text AS text)) AS text)	^(?:é]#"{2})$
+SELECT CAST(similar_to_escape(CAST('"éé[^\\"'::text AS text), CAST('日'::text AS text)) AS text)	^(?:"éé[^\\\\")$
+SELECT CAST(similar_to_escape(CAST('[^][é'::text AS text), CAST('#'::text AS text)) AS text)	^(?:[^][é)$
+SELECT CAST(similar_to_escape(CAST('^\\a#*]#a'::text AS text), CAST('é'::text AS text)) AS text)	^(?:\\^\\\\a#*]#a)$
+SELECT CAST(similar_to_escape(CAST('([(*a\\'::text AS text), CAST('#'::text AS text)) AS text)	^(?:(?:[(*a\\\\)$
+SELECT CAST(similar_to_escape(CAST('#"[^|'::text AS text), CAST('日'::text AS text)) AS text)	^(?:#"[^|)$
+SELECT CAST(similar_to_escape(CAST('[日"[{2}_'::text AS text), CAST('['::text AS text)) AS text)	^(?:\\日"\\{2}.)$
+SELECT CAST(similar_to_escape(CAST('*_'::text AS text), CAST('日'::text AS text)) AS text)	^(?:*.)$
+SELECT CAST(similar_to_escape(CAST('[a'::text AS text), CAST('['::text AS text)) AS text)	^(?:\\a)$
+SELECT CAST(similar_to_escape(CAST('$)'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('a_é'::text AS text), CAST('#'::text AS text)) AS text)	^(?:a.é)$
+SELECT CAST(similar_to_escape(CAST('[**'::text AS text), CAST('日'::text AS text)) AS text)	^(?:[**)$
+SELECT CAST(similar_to_escape(CAST('é'::text AS text), CAST('#'::text AS text)) AS text)	^(?:é)$
+SELECT CAST(similar_to_escape(CAST('a'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('"[[:alpha:]]é([^]'::text AS text), CAST('['::text AS text)) AS text)	^(?:"\\[:alpha:]]é(?:\\^])$
+SELECT CAST(similar_to_escape(CAST('$[^]^'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('('::text AS text), CAST(''::text AS text)) AS text)	^(?:(?:)$
+SELECT CAST(similar_to_escape(CAST('|'::text AS text), CAST(''::text AS text)) AS text)	^(?:|)$
+SELECT CAST(similar_to_escape(CAST('_\\"*$)#$_'::text AS text), CAST('é'::text AS text)) AS text)	^(?:.\\\\"*\\$)#\\$.)$
+SELECT CAST(similar_to_escape(CAST('[#""a#"'::text AS text), CAST('['::text AS text)) AS text)	^(?:\\#""a#")$
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('%{2}$'::text AS text), CAST('é'::text AS text)) AS text)	^(?:.*{2}\\$)$
+SELECT CAST(similar_to_escape(CAST('\\{2})日日日é'::text AS text), CAST('é'::text AS text)) AS text)	^(?:\\\\{2})日日日)$
+SELECT CAST(similar_to_escape(CAST('\\.[[:alpha:]]日#"{2}'::text AS text), CAST('['::text AS text)) AS text)	^(?:\\\\\\.\\[:alpha:]]日#"{2})$
+SELECT CAST(similar_to_escape(CAST('[^]日'::text AS text), CAST('['::text AS text)) AS text)	^(?:\\^]日)$
+SELECT CAST(similar_to_escape(CAST('^$[^%'::text AS text), CAST('日'::text AS text)) AS text)	^(?:\\^\\$[^%)$
+SELECT CAST(similar_to_escape(CAST('$日\\"#'::text AS text), CAST('['::text AS text)) AS text)	^(?:\\$日\\\\"#)$
+SELECT CAST(similar_to_escape(CAST('$)^*[[:alpha:]]\\é'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('[[:alpha:]])'::text AS text), CAST('#'::text AS text)) AS text)	^(?:[[:alpha:]]))$
+SELECT CAST(similar_to_escape(CAST('[^]].日*{2}^'::text AS text), CAST('é'::text AS text)) AS text)	^(?:[^]]\\.日*{2}\\^)$
+SELECT CAST(similar_to_escape(CAST('#")'::text AS text), CAST('#'::text AS text)) AS text)	^(?:){1,1}?())$
+SELECT CAST(similar_to_escape(CAST('日*$'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('#"___'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:#"...)$
+SELECT CAST(similar_to_escape(CAST('[^]\\"('::text AS text), CAST('日'::text AS text)) AS text)	^(?:[^]\\\\"()$
+SELECT CAST(similar_to_escape(CAST('*[[:alpha:]][^]日)é[#"'::text AS text), CAST('é'::text AS text)) AS text)	^(?:*[[:alpha:]][^]日)\\[#")$
+SELECT CAST(similar_to_escape(CAST('"'::text AS text), CAST('日'::text AS text)) AS text)	^(?:")$
+SELECT CAST(similar_to_escape(NULL::text, CAST('é'::text AS text)) AS text)	\\N
+SELECT CAST(similar_to_escape(CAST('#\\"('::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('|%日'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST(')"'::text AS text), CAST(''::text AS text)) AS text)	^(?:)")$
+SELECT CAST(similar_to_escape(CAST('][[^]{2}[[:alpha:]]'::text AS text), CAST('日'::text AS text)) AS text)	^(?:][[^]{2}[[:alpha:]])$
+SELECT CAST(similar_to_escape(CAST('['::text AS text), CAST(''::text AS text)) AS text)	^(?:[)$
+SELECT CAST(similar_to_escape(CAST('$aa#日'::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\$aa\\日)$
+SELECT CAST(similar_to_escape(CAST('$_|[]\\".'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('[^]'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:[^])$
+SELECT CAST(similar_to_escape(CAST('^))*"$|{2}'::text AS text), CAST(''::text AS text)) AS text)	^(?:\\^))*"\\$|{2})$
+SELECT CAST(similar_to_escape(CAST('#'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:#)$
+SELECT CAST(similar_to_escape(CAST('*[[:alpha:]]'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('[^]_"*[[:alpha:]]'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('$\\%#"[('::text AS text), CAST('\\'::text AS text)) AS text)	^(?:\\$\\%#"[()$
+SELECT CAST(similar_to_escape(CAST('\\"#"é%\\'::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\\\"){1,1}?(é.*\\\\)$
+SELECT CAST(similar_to_escape(CAST('#*^a*|#"a'::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\*\\^a*|){1,1}?(a)$
+SELECT CAST(similar_to_escape(CAST('.\\.\\"[[:alpha:]]'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:\\.\\.){1,1}?([[:alpha:]])$
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('$)*.[^][^][^]]'::text AS text), CAST('é'::text AS text)) AS text)	^(?:\\$)*\\.[^][^][^]])$
+SELECT CAST(similar_to_escape(CAST('\\"]'::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\\\"])$
+SELECT CAST(similar_to_escape(CAST('{2})%{2}{2}#"*é'::text AS text), CAST('#'::text AS text)) AS text)	^(?:{2}).*{2}{2}){1,1}?(*é)$
+SELECT CAST(similar_to_escape(CAST('*'::text AS text), CAST('é'::text AS text)) AS text)	^(?:*)$
+SELECT CAST(similar_to_escape(CAST('%日'::text AS text), CAST('#'::text AS text)) AS text)	^(?:.*日)$
+SELECT CAST(similar_to_escape(CAST('日%_"]*|'::text AS text), CAST('é'::text AS text)) AS text)	^(?:日.*."]*|)$
+SELECT CAST(similar_to_escape(CAST(')日'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('^_]('::text AS text), CAST('日'::text AS text)) AS text)	^(?:\\^.](?:)$
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST('#'::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('#")"({2}||\\"'::text AS text), CAST('é'::text AS text)) AS text)	^(?:#")"(?:{2}||\\\\")$
+SELECT CAST(similar_to_escape(CAST('('::text AS text), CAST(''::text AS text)) AS text)	^(?:(?:)$
+SELECT CAST(similar_to_escape(CAST('{2}{2}.$'::text AS text), CAST('日'::text AS text)) AS text)	^(?:{2}{2}\\.\\$)$
+SELECT CAST(similar_to_escape(CAST('[[:alpha:]]'::text AS text), CAST('['::text AS text)) AS text)	^(?:\\[:alpha:]])$
+SELECT CAST(similar_to_escape(CAST('{2}.){2}.'::text AS text), CAST(''::text AS text)) AS text)	^(?:{2}\\.){2}\\.)$
+SELECT CAST(similar_to_escape(CAST('(_^%a$(|'::text AS text), CAST('é'::text AS text)) AS text)	^(?:(?:.\\^.*a\\$(?:|)$
+SELECT CAST(similar_to_escape(CAST('a]'::text AS text), CAST('日'::text AS text)) AS text)	^(?:a])$
+SELECT CAST(similar_to_escape(CAST(').{2})_日['::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('.a{2}[*"[^]'::text AS text), CAST('日'::text AS text)) AS text)	^(?:\\.a{2}[*"[^])$
+SELECT CAST(similar_to_escape(CAST(']{2}'::text AS text), CAST('#'::text AS text)) AS text)	^(?:]{2})$
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST(']\\'::text AS text), CAST('é'::text AS text)) AS text)	^(?:]\\\\)$
+SELECT CAST(similar_to_escape(CAST('._"[[^[[:alpha:]]'::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\.."[[^[[:alpha:]])$
+SELECT CAST(similar_to_escape(CAST('*[[:alpha:]])[^])é'::text AS text), CAST('#'::text AS text)) AS text)	^(?:*[[:alpha:]])[^])é)$
+SELECT CAST(similar_to_escape(CAST('\\])]'::text AS text), CAST('日'::text AS text)) AS text)	^(?:\\\\])])$
+SELECT CAST(similar_to_escape(CAST('$^#"%'::text AS text), CAST('['::text AS text)) AS text)	^(?:\\$\\^#".*)$
+SELECT CAST(similar_to_escape(CAST('é\\""aé#_*'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('"\\'::text AS text), NULL::text) AS text)	\\N
+SELECT CAST(similar_to_escape(CAST('"[^](]['::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('.$#\\(['::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('[^]#'::text AS text), CAST('#'::text AS text)) AS text)	^(?:[^])$
+SELECT CAST(similar_to_escape(CAST('é##"_%'::text AS text), CAST('#'::text AS text)) AS text)	^(?:é\\#"..*)$
+SELECT CAST(similar_to_escape(CAST('_[[:alpha:]]]%'::text AS text), CAST('['::text AS text)) AS text)	^(?:.\\[:alpha:]]].*)$
+SELECT CAST(similar_to_escape(CAST('%a)[^]#'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('#"_[]_'::text AS text), CAST('#'::text AS text)) AS text)	^(?:){1,1}?(.[]_)$
+SELECT CAST(similar_to_escape(CAST('#\\#[{2}\\_'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:#\\#[{2}\\_)$
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('|#|]^(|#'::text AS text), CAST('#'::text AS text)) AS text)	^(?:|\\|]\\^(?:|)$
+SELECT CAST(similar_to_escape(CAST('^$]\\"_'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('(|\\é]'::text AS text), CAST('日'::text AS text)) AS text)	^(?:(?:|\\\\é])$
+SELECT CAST(similar_to_escape(CAST('#"é\\"[)é'::text AS text), CAST('#'::text AS text)) AS text)	^(?:){1,1}?(é\\\\"[)é)$
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST(')#"'::text AS text), CAST('日'::text AS text)) AS text)	^(?:)#")$
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('((%(%#"'::text AS text), CAST('#'::text AS text)) AS text)	^(?:(?:(?:.*(?:.*){1,1}?()$
+SELECT CAST(similar_to_escape(CAST('_a]"\\"_'::text AS text), CAST(''::text AS text)) AS text)	^(?:.a]"\\\\".)$
+SELECT CAST(similar_to_escape(CAST('.($\\(é日'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:\\.(?:\\$\\(é日)$
+SELECT CAST(similar_to_escape(CAST('"\\#"$日[[:alpha:]].'::text AS text), CAST('#'::text AS text)) AS text)	^(?:"\\\\){1,1}?(\\$日[[:alpha:]]\\.)$
+SELECT CAST(similar_to_escape(CAST('%"{2}é#a)\\'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('\\[(a#")[%'::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\\\[(a\\")[%)$
+SELECT CAST(similar_to_escape(CAST('"$][\\éé'::text AS text), CAST('#'::text AS text)) AS text)	^(?:"\\$][\\\\éé)$
+SELECT CAST(similar_to_escape(CAST('*'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST(')*[[:alpha:]]aéé'::text AS text), CAST('日'::text AS text)) AS text)	^(?:)*[[:alpha:]]aéé)$
+SELECT CAST(similar_to_escape(CAST(']%%."[^].'::text AS text), CAST('#'::text AS text)) AS text)	^(?:].*.*\\."[^].)$
+SELECT CAST(similar_to_escape(CAST('$.[[#é'::text AS text), CAST('é'::text AS text)) AS text)	^(?:\\$\\.[[#)$
+SELECT CAST(similar_to_escape(CAST('#"]{2}[^]é'::text AS text), CAST('é'::text AS text)) AS text)	^(?:#"]{2}[^])$
+SELECT CAST(similar_to_escape(CAST('日"*[^][[:alpha:]]'::text AS text), CAST('日'::text AS text)) AS text)	^(?:){1,1}?(*[^][[:alpha:]])$
+SELECT CAST(similar_to_escape(CAST('a#""('::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('%[^]._]'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('\\.]\\\\"$é'::text AS text), CAST(''::text AS text)) AS text)	^(?:\\\\\\.]\\\\\\\\"\\$é)$
+SELECT CAST(similar_to_escape(CAST('|*[^\\'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:|*[^)$
+SELECT CAST(similar_to_escape(CAST('(*\\'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('#"#[[:alpha:]][[^]^[^]\\"'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:#"#[[:alpha:]][[^]^[^]\\")$
+SELECT CAST(similar_to_escape(CAST('))a*日|'::text AS text), CAST('日'::text AS text)) AS text)	^(?:))a*\\|)$
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST('#'::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('$['::text AS text), CAST('['::text AS text)) AS text)	^(?:\\$)$
+SELECT CAST(similar_to_escape(CAST('[[:alpha:]][[:alpha:]]a$^|#\\'::text AS text), CAST('é'::text AS text)) AS text)	^(?:[[:alpha:]][[:alpha:]]a\\$\\^|#\\\\)$
+SELECT CAST(similar_to_escape(CAST('a日['::text AS text), CAST('#'::text AS text)) AS text)	^(?:a日[)$
+SELECT CAST(similar_to_escape(CAST('{2}\\\\*|$[^]\\'::text AS text), CAST('é'::text AS text)) AS text)	^(?:{2}\\\\\\\\*|\\$[^]\\\\)$
+SELECT CAST(similar_to_escape(CAST('*[\\"|*[[:alpha:]]'::text AS text), CAST('#'::text AS text)) AS text)	^(?:*[\\\\"|*[[:alpha:]])$
+SELECT CAST(similar_to_escape(CAST('(^)]#日['::text AS text), CAST('#'::text AS text)) AS text)	^(?:(?:\\^)]\\日[)$
+SELECT CAST(similar_to_escape(CAST('[^]a.é\\"'::text AS text), CAST(''::text AS text)) AS text)	^(?:[^]a.é\\\\")$
+SELECT CAST(similar_to_escape(CAST('|\\'::text AS text), CAST('日'::text AS text)) AS text)	^(?:|\\\\)$
+SELECT CAST(similar_to_escape(CAST('*[^][[:alpha:]])[*'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:*[^][[:alpha:]])[*)$
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('[^]|'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('['::text AS text), CAST('日'::text AS text)) AS text)	^(?:[)$
+SELECT CAST(similar_to_escape(CAST('%%$'::text AS text), CAST('日'::text AS text)) AS text)	^(?:.*.*\\$)$
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('é$a[[:alpha:]].'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('é'::text AS text), CAST('#'::text AS text)) AS text)	^(?:é)$
+SELECT CAST(similar_to_escape(CAST('_'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('_%((\\"'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:..*(?:(?:){1,1}?()$
+SELECT CAST(similar_to_escape(CAST('%\\%{2}日{2}#'::text AS text), CAST('日'::text AS text)) AS text)	^(?:.*\\\\.*{2}\\{2}#)$
+SELECT CAST(similar_to_escape(CAST('%#'::text AS text), CAST('#'::text AS text)) AS text)	^(?:.*)$
+SELECT CAST(similar_to_escape(CAST('|][[[:alpha:]](#"日'::text AS text), CAST(''::text AS text)) AS text)	^(?:|][[[:alpha:]](#"日)$
+SELECT CAST(similar_to_escape(CAST('\\'::text AS text), CAST(''::text AS text)) AS text)	^(?:\\\\)$
+SELECT CAST(similar_to_escape(CAST('*'::text AS text), CAST('日'::text AS text)) AS text)	^(?:*)$
+SELECT CAST(similar_to_escape(CAST('_."{2})"'::text AS text), CAST('['::text AS text)) AS text)	^(?:.\\."{2})")$
+SELECT CAST(similar_to_escape(CAST('#"#^'::text AS text), CAST('日'::text AS text)) AS text)	^(?:#"#\\^)$
+SELECT CAST(similar_to_escape(CAST('(\\"]#"|%'::text AS text), CAST('#'::text AS text)) AS text)	^(?:(?:\\\\"]){1,1}?(|.*)$
+SELECT CAST(similar_to_escape(CAST('^*.|日\\\\.'::text AS text), CAST('é'::text AS text)) AS text)	^(?:\\^*\\.|日\\\\\\\\\\.)$
+SELECT CAST(similar_to_escape(NULL::text, CAST('#'::text AS text)) AS text)	\\N
+SELECT CAST(similar_to_escape(CAST('\\|*.^'::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\\\|*\\.\\^)$
+SELECT CAST(similar_to_escape(CAST('[^]{2})'::text AS text), CAST('['::text AS text)) AS text)	^(?:\\^]{2}))$
+SELECT CAST(similar_to_escape(CAST('%\\"\\"(*|\\'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:.*){1,1}?(){1,1}(?:(?:*|)$
+SELECT CAST(similar_to_escape(CAST('\\{2}[['::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('日[[:alpha:]]'::text AS text), CAST('#'::text AS text)) AS text)	^(?:日[[:alpha:]])$
+SELECT CAST(similar_to_escape(CAST(')\\")a%$\\%'::text AS text), CAST('é'::text AS text)) AS text)	^(?:)\\\\")a.*\\$\\\\.*)$
+SELECT CAST(similar_to_escape(CAST('%é{2}'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('##%'::text AS text), CAST(''::text AS text)) AS text)	^(?:##.*)$
+SELECT CAST(similar_to_escape(CAST('\\"[^]#".'::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\\\"[^]\\".)$
+SELECT CAST(similar_to_escape(CAST('([^]\\日é#'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST(']^%é\\"[^]_)'::text AS text), CAST('日'::text AS text)) AS text)	^(?:]\\^.*é\\\\"[^]_))$
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('|]a'::text AS text), CAST('é'::text AS text)) AS text)	^(?:|]a)$
+SELECT CAST(similar_to_escape(CAST('".[[:alpha:]]日[[:alpha:]].'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:"\\.[[:alpha:]]日[[:alpha:]]\\.)$
+SELECT CAST(similar_to_escape(CAST(']|*'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:]|*)$
+SELECT CAST(similar_to_escape(CAST('*){2}[^]%"[[:alpha:]]'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('##"._]'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:##"\\..])$
+SELECT CAST(similar_to_escape(CAST('[)")'::text AS text), CAST('#'::text AS text)) AS text)	^(?:[)"))$
+SELECT CAST(similar_to_escape(CAST('#'::text AS text), CAST(''::text AS text)) AS text)	^(?:#)$
+SELECT CAST(similar_to_escape(CAST('\\a^'::text AS text), CAST('日'::text AS text)) AS text)	^(?:\\\\a\\^)$
+SELECT CAST(similar_to_escape(CAST('\\{2}))'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:\\{2})))$
+SELECT CAST(similar_to_escape(CAST('\\"[_([#"['::text AS text), CAST(''::text AS text)) AS text)	^(?:\\\\"[_([#"[)$
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST('日'::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('%%a%'::text AS text), CAST('#'::text AS text)) AS text)	^(?:.*.*a.*)$
+SELECT CAST(similar_to_escape(CAST('[]|é'::text AS text), CAST('['::text AS text)) AS text)	^(?:\\]|é)$
+SELECT CAST(similar_to_escape(CAST('('::text AS text), CAST('\\'::text AS text)) AS text)	^(?:(?:)$
+SELECT CAST(similar_to_escape(CAST('({2}'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:(?:{2})$
+SELECT CAST(similar_to_escape(CAST('$#""[^[[:alpha:]]'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:\\$#""[^[[:alpha:]])$
+SELECT CAST(similar_to_escape(CAST('"\\"]..$(('::text AS text), CAST('#'::text AS text)) AS text)	^(?:"\\\\"]\\.\\.\\$(?:(?:)$
+SELECT CAST(similar_to_escape(CAST('{2}#"[^]'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:{2}#"[^])$
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST('日'::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('.[^]'::text AS text), CAST('é'::text AS text)) AS text)	^(?:\\.[^])$
+SELECT CAST(similar_to_escape(CAST('é[^]a日'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:é[^]a日)$
+SELECT CAST(similar_to_escape(CAST('.#"\\"'::text AS text), CAST(''::text AS text)) AS text)	^(?:\\.#"\\\\")$
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('](*#^_'::text AS text), CAST('#'::text AS text)) AS text)	^(?:](?:*\\^.)$
+SELECT CAST(similar_to_escape(CAST(']^_#{2}]'::text AS text), CAST('#'::text AS text)) AS text)	^(?:]\\^.\\{2}])$
+SELECT CAST(similar_to_escape(CAST('){2}.($'::text AS text), NULL::text) AS text)	\\N
+SELECT CAST(similar_to_escape(CAST('[[:alpha:]](\\"\\]\\\\"日'::text AS text), CAST('#'::text AS text)) AS text)	^(?:[[:alpha:]](?:\\\\"\\\\]\\\\\\\\"日)$
+SELECT CAST(similar_to_escape(NULL::text, CAST('é'::text AS text)) AS text)	\\N
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST('é'::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('^_'::text AS text), CAST('日'::text AS text)) AS text)	^(?:\\^.)$
+SELECT CAST(similar_to_escape(CAST('%"é#'::text AS text), CAST('['::text AS text)) AS text)	^(?:.*"é#)$
+SELECT CAST(similar_to_escape(CAST('({2}"[^]\\"$é'::text AS text), CAST(''::text AS text)) AS text)	^(?:(?:{2}"[^]\\\\"$é)$
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('^%.\\#*'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('a\\\\{2}é|a]'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('a[^]"[^]é#"[^]'::text AS text), CAST('#'::text AS text)) AS text)	^(?:a[^]"[^]é\\"[^])$
+SELECT CAST(similar_to_escape(CAST(']#"[[:alpha:]]#"|([[:alpha:]]'::text AS text), CAST(''::text AS text)) AS text)	^(?:]#"[[:alpha:]]#"|(?:[[:alpha:]])$
+SELECT CAST(similar_to_escape(CAST('($'::text AS text), CAST('['::text AS text)) AS text)	^(?:(?:\\$)$
+SELECT CAST(similar_to_escape(CAST('[a((#"'::text AS text), CAST(''::text AS text)) AS text)	^(?:[a((#")$
+SELECT CAST(similar_to_escape(CAST('\\[#\\#"[[:alpha:]]$[[:alpha:]]'::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\\\[\\\\\\"[[:alpha:]]$[[:alpha:]])$
+SELECT CAST(similar_to_escape(CAST('.{2})日_"'::text AS text), CAST('\\'::text AS text)) AS text)	^(?:\\.{2})日.")$
+SELECT CAST(similar_to_escape(CAST('#"'::text AS text), CAST(''::text AS text)) AS text)	^(?:#")$
+SELECT CAST(similar_to_escape(CAST('])a^.a'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('*]].#日日#"'::text AS text), CAST('#'::text AS text)) AS text)	^(?:*]]\\.\\日日){1,1}?()$
+SELECT CAST(similar_to_escape(CAST('[日'::text AS text), CAST('['::text AS text)) AS text)	^(?:\\日)$
+SELECT CAST(similar_to_escape(CAST('.*.%é^[^]'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('"日..#"'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('é'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('[^]#"#|'::text AS text), NULL::text) AS text)	\\N
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST('é'::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('%"\\"%(\\"'::text AS text), CAST(''::text AS text)) AS text)	^(?:.*"\\\\".*(?:\\\\")$
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST('#'::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('(\\"'::text AS text), CAST('#'::text AS text)) AS text)	^(?:(?:\\\\")$
+SELECT CAST(similar_to_escape(CAST('日"*'::text AS text), CAST('日'::text AS text)) AS text)	^(?:){1,1}?(*)$
+SELECT CAST(similar_to_escape(CAST('_a#\\)\\"[^]'::text AS text), CAST('ab'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('a\\][[:alpha:]]['::text AS text), CAST('\\'::text AS text)) AS text)	^(?:a\\][[:alpha:]][)$
+SELECT CAST(similar_to_escape(CAST('[^]%(|^[[:alpha:]]*é'::text AS text), CAST(''::text AS text)) AS text)	^(?:[^]%(|^[[:alpha:]]*é)$
+SELECT CAST(similar_to_escape(CAST('$..|*('::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\$\\.\\.|*(?:)$
+SELECT CAST(similar_to_escape(CAST(']]]\\é$é'::text AS text), CAST('日'::text AS text)) AS text)	^(?:]]]\\\\é\\$é)$
+SELECT CAST(similar_to_escape(CAST('[\\日a^'::text AS text), CAST('['::text AS text)) AS text)	^(?:\\\\日a\\^)$
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('_éaé\\"'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('](#é'::text AS text), CAST('['::text AS text)) AS text)	^(?:](?:#é)$
+SELECT CAST(similar_to_escape(CAST('#()\\{2}'::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\()\\\\{2})$
+SELECT CAST(similar_to_escape(CAST(')%|"'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST('é'::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('#%\\.{2}|('::text AS text), CAST('#'::text AS text)) AS text)	^(?:\\%\\\\\\.{2}|(?:)$
+SELECT CAST(similar_to_escape(CAST('|('::text AS text), CAST('#'::text AS text)) AS text)	^(?:|(?:)$
+SELECT CAST(similar_to_escape(CAST('é#"'::text AS text), CAST('日'::text AS text)) AS text)	^(?:é#")$
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST('['::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST(''::text AS text), CAST('日'::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('#^日[\\"]\\|'::text AS text), CAST('日'::text AS text)) AS text)	^(?:#\\^\\[\\\\"]\\\\|)$
+SELECT CAST(similar_to_escape(CAST('[\\é"\\'::text AS text), CAST('#'::text AS text)) AS text)	^(?:[\\\\é"\\\\)$
+SELECT CAST(similar_to_escape(CAST('[^'::text AS text), CAST('['::text AS text)) AS text)	^(?:\\^)$
+SELECT CAST(similar_to_escape(CAST('\\'::text AS text), CAST('éa'::text AS text)) AS text)	ERROR 22025 invalid escape string
+SELECT CAST(similar_to_escape(CAST('_#"日|#\\"'::text AS text), CAST('日'::text AS text)) AS text)	^(?:.#"\\|#\\\\")$
+SELECT CAST(similar_to_escape(CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('#"\\'::text AS text)) AS text)	^(?:#")$
+SELECT CAST(similar_to_escape(CAST('^"a'::text AS text)) AS text)	^(?:\\^"a)$
+SELECT CAST(similar_to_escape(CAST('([^]_'::text AS text)) AS text)	^(?:(?:[^]_)$
+SELECT CAST(similar_to_escape(CAST('[\\"_*%#"'::text AS text)) AS text)	^(?:[\\"_*%#")$
+SELECT CAST(similar_to_escape(CAST('|]%'::text AS text)) AS text)	^(?:|].*)$
+SELECT CAST(similar_to_escape(CAST('é*$(|\\#_'::text AS text)) AS text)	^(?:é*\\$(?:|\\#.)$
+SELECT CAST(similar_to_escape(CAST(')\\"'::text AS text)) AS text)	^(?:)){1,1}?()$
+SELECT CAST(similar_to_escape(CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('[^]##"\\"|'::text AS text)) AS text)	^(?:[^]##"\\"|)$
+SELECT CAST(similar_to_escape(CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST(')'::text AS text)) AS text)	^(?:))$
+SELECT CAST(similar_to_escape(CAST('\\"%$日^\\"['::text AS text)) AS text)	^(?:){1,1}?(.*\\$日\\^){1,1}(?:[)$
+SELECT CAST(similar_to_escape(CAST('*.'::text AS text)) AS text)	^(?:*\\.)$
+SELECT CAST(similar_to_escape(CAST('#a)'::text AS text)) AS text)	^(?:#a))$
+SELECT CAST(similar_to_escape(CAST('\\"*]|_a.'::text AS text)) AS text)	^(?:){1,1}?(*]|.a\\.)$
+SELECT CAST(similar_to_escape(CAST('##'::text AS text)) AS text)	^(?:##)$
+SELECT CAST(similar_to_escape(CAST('[[:alpha:]]['::text AS text)) AS text)	^(?:[[:alpha:]][)$
+SELECT CAST(similar_to_escape(CAST('日'::text AS text)) AS text)	^(?:日)$
+SELECT CAST(similar_to_escape(CAST('#"'::text AS text)) AS text)	^(?:#")$
+SELECT CAST(similar_to_escape(CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('{2}^)##"['::text AS text)) AS text)	^(?:{2}\\^)##"[)$
+SELECT CAST(similar_to_escape(CAST('a'::text AS text)) AS text)	^(?:a)$
+SELECT CAST(similar_to_escape(CAST(')'::text AS text)) AS text)	^(?:))$
+SELECT CAST(similar_to_escape(CAST('))日^[[:alpha:]]{2})'::text AS text)) AS text)	^(?:))日\\^[[:alpha:]]{2}))$
+SELECT CAST(similar_to_escape(CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('a{2}.$é#$^'::text AS text)) AS text)	^(?:a{2}\\.\\$é#\\$\\^)$
+SELECT CAST(similar_to_escape(CAST('%'::text AS text)) AS text)	^(?:.*)$
+SELECT CAST(similar_to_escape(CAST('"['::text AS text)) AS text)	^(?:"[)$
+SELECT CAST(similar_to_escape(CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('#"{2}"{2}(é'::text AS text)) AS text)	^(?:#"{2}"{2}(?:é)$
+SELECT CAST(similar_to_escape(CAST('_'::text AS text)) AS text)	^(?:.)$
+SELECT CAST(similar_to_escape(CAST('.%\\^|**'::text AS text)) AS text)	^(?:\\..*\\^|**)$
+SELECT CAST(similar_to_escape(CAST('[[:alpha:]](日a['::text AS text)) AS text)	^(?:[[:alpha:]](?:日a[)$
+SELECT CAST(similar_to_escape(CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(NULL::text) AS text)	\\N
+SELECT CAST(similar_to_escape(CAST('\\"a($(^[^]#"'::text AS text)) AS text)	^(?:){1,1}?(a(?:\\$(?:\\^[^]#")$
+SELECT CAST(similar_to_escape(CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('[^]a_][[:alpha:]]#"$'::text AS text)) AS text)	^(?:[^]a_][[:alpha:]]#"\\$)$
+SELECT CAST(similar_to_escape(CAST('[[:alpha:]]\\"^.'::text AS text)) AS text)	^(?:[[:alpha:]]){1,1}?(\\^\\.)$
+SELECT CAST(similar_to_escape(CAST('a)[[:alpha:]]日)[[:alpha:]]|\\'::text AS text)) AS text)	^(?:a)[[:alpha:]]日)[[:alpha:]]|)$
+SELECT CAST(similar_to_escape(CAST('^^#[[^]{2}'::text AS text)) AS text)	^(?:\\^\\^#[[^]{2})$
+SELECT CAST(similar_to_escape(CAST('é"__$'::text AS text)) AS text)	^(?:é"..\\$)$
+SELECT CAST(similar_to_escape(CAST('{2}.#^'::text AS text)) AS text)	^(?:{2}\\.#\\^)$
+SELECT CAST(similar_to_escape(CAST('[[^]日*a日'::text AS text)) AS text)	^(?:[[^]日*a日)$
+SELECT CAST(similar_to_escape(CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('('::text AS text)) AS text)	^(?:(?:)$
+SELECT CAST(similar_to_escape(CAST('""^""{2}*'::text AS text)) AS text)	^(?:""\\^""{2}*)$
+SELECT CAST(similar_to_escape(CAST('#").]'::text AS text)) AS text)	^(?:#")\\.])$
+SELECT CAST(similar_to_escape(CAST('[^]\\[^]{2}é($'::text AS text)) AS text)	^(?:[^]\\[^]{2}é(?:\\$)$
+SELECT CAST(similar_to_escape(CAST(']\\'::text AS text)) AS text)	^(?:])$
+SELECT CAST(similar_to_escape(CAST('_[[:alpha:]](#[[:alpha:]]\\"[[:alpha:]]\\"'::text AS text)) AS text)	^(?:.[[:alpha:]](?:#[[:alpha:]]){1,1}?([[:alpha:]]){1,1}(?:)$
+SELECT CAST(similar_to_escape(CAST('._^'::text AS text)) AS text)	^(?:\\..\\^)$
+SELECT CAST(similar_to_escape(CAST('[^]"$_[|['::text AS text)) AS text)	^(?:[^]"$_[|[)$
+SELECT CAST(similar_to_escape(CAST('\\"].'::text AS text)) AS text)	^(?:){1,1}?(]\\.)$
+SELECT CAST(similar_to_escape(CAST('(日é]#"*#"]'::text AS text)) AS text)	^(?:(?:日é]#"*#"])$
+SELECT CAST(similar_to_escape(CAST('"%[^].{2}#"(a'::text AS text)) AS text)	^(?:".*[^].{2}#"(a)$
+SELECT CAST(similar_to_escape(CAST('[[:alpha:]][#日'::text AS text)) AS text)	^(?:[[:alpha:]][#日)$
+SELECT CAST(similar_to_escape(CAST('^%[^].'::text AS text)) AS text)	^(?:\\^.*[^].)$
+SELECT CAST(similar_to_escape(CAST('[a]"\\"^'::text AS text)) AS text)	^(?:[a]"){1,1}?(\\^)$
+SELECT CAST(similar_to_escape(CAST('"'::text AS text)) AS text)	^(?:")$
+SELECT CAST(similar_to_escape(CAST('))'::text AS text)) AS text)	^(?:)))$
+SELECT CAST(similar_to_escape(CAST('#"##%*__'::text AS text)) AS text)	^(?:#"##.**..)$
+SELECT CAST(similar_to_escape(CAST('[#"['::text AS text)) AS text)	^(?:[#"[)$
+SELECT CAST(similar_to_escape(CAST('%*'::text AS text)) AS text)	^(?:.**)$
+SELECT CAST(similar_to_escape(CAST('^[#"日]"%é'::text AS text)) AS text)	^(?:\\^[#"日]".*é)$
+SELECT CAST(similar_to_escape(CAST('{2}#"#\\|%'::text AS text)) AS text)	^(?:{2}#"#\\|.*)$
+SELECT CAST(similar_to_escape(CAST('日#""#"^éé'::text AS text)) AS text)	^(?:日#""#"\\^éé)$
+SELECT CAST(similar_to_escape(CAST('(日[^][^]{2}.{2}'::text AS text)) AS text)	^(?:(?:日[^][^]{2}.{2})$
+SELECT CAST(similar_to_escape(CAST(')'::text AS text)) AS text)	^(?:))$
+SELECT CAST(similar_to_escape(CAST('(#"%_'::text AS text)) AS text)	^(?:(?:#".*.)$
+SELECT CAST(similar_to_escape(CAST('日|'::text AS text)) AS text)	^(?:日|)$
+SELECT CAST(similar_to_escape(CAST('日(%'::text AS text)) AS text)	^(?:日(?:.*)$
+SELECT CAST(similar_to_escape(CAST('($'::text AS text)) AS text)	^(?:(?:\\$)$
+SELECT CAST(similar_to_escape(CAST('*[a[[:alpha:]]_[^].'::text AS text)) AS text)	^(?:*[a[[:alpha:]]_[^].)$
+SELECT CAST(similar_to_escape(CAST('_)[#é_)]'::text AS text)) AS text)	^(?:.)[#é_)])$
+SELECT CAST(similar_to_escape(CAST('[".[a'::text AS text)) AS text)	^(?:[".[a)$
+SELECT CAST(similar_to_escape(CAST('"|\\$)'::text AS text)) AS text)	^(?:"|\\$))$
+SELECT CAST(similar_to_escape(CAST('\\^%[[:alpha:]]a_'::text AS text)) AS text)	^(?:\\^.*[[:alpha:]]a.)$
+SELECT CAST(similar_to_escape(CAST('_日é#||{2}'::text AS text)) AS text)	^(?:.日é#||{2})$
+SELECT CAST(similar_to_escape(CAST('^\\"#"^'::text AS text)) AS text)	^(?:\\^){1,1}?(#"\\^)$
+SELECT CAST(similar_to_escape(CAST('.[^][[:alpha:]][[:alpha:]]"].'::text AS text)) AS text)	^(?:\\.[^][[:alpha:]][[:alpha:]]"]\\.)$
+SELECT CAST(similar_to_escape(CAST('*]#"日"[{2}'::text AS text)) AS text)	^(?:*]#"日"[{2})$
+SELECT CAST(similar_to_escape(CAST('éa日|'::text AS text)) AS text)	^(?:éa日|)$
+SELECT CAST(similar_to_escape(CAST('#"]#"]'::text AS text)) AS text)	^(?:#"]#"])$
+SELECT CAST(similar_to_escape(CAST('é[[:alpha:]][^]^.['::text AS text)) AS text)	^(?:é[[:alpha:]][^]^.[)$
+SELECT CAST(similar_to_escape(CAST('é[[:alpha:]]|${2}_%)'::text AS text)) AS text)	^(?:é[[:alpha:]]|\\${2}..*))$
+SELECT CAST(similar_to_escape(CAST('_\\"\\".['::text AS text)) AS text)	^(?:.){1,1}?(){1,1}(?:\\.[)$
+SELECT CAST(similar_to_escape(CAST(')%%#"[[:alpha:]][^]'::text AS text)) AS text)	^(?:).*.*#"[[:alpha:]][^])$
+SELECT CAST(similar_to_escape(CAST('\\"'::text AS text)) AS text)	^(?:){1,1}?()$
+SELECT CAST(similar_to_escape(CAST('é_'::text AS text)) AS text)	^(?:é.)$
+SELECT CAST(similar_to_escape(CAST('[[:alpha:]]"$]'::text AS text)) AS text)	^(?:[[:alpha:]]"\\$])$
+SELECT CAST(similar_to_escape(CAST('%"é'::text AS text)) AS text)	^(?:.*"é)$
+SELECT CAST(similar_to_escape(CAST('#(é{2}]'::text AS text)) AS text)	^(?:#(?:é{2}])$
+SELECT CAST(similar_to_escape(CAST('[^])[a|*%'::text AS text)) AS text)	^(?:[^])[a|*%)$
+SELECT CAST(similar_to_escape(CAST('{2}_##a#|日'::text AS text)) AS text)	^(?:{2}.##a#|日)$
+SELECT CAST(similar_to_escape(CAST('\\]#'::text AS text)) AS text)	^(?:\\]#)$
+SELECT CAST(similar_to_escape(CAST('[$)%#'::text AS text)) AS text)	^(?:[$)%#)$
+SELECT CAST(similar_to_escape(CAST('"('::text AS text)) AS text)	^(?:"(?:)$
+SELECT CAST(similar_to_escape(CAST(')^$*%'::text AS text)) AS text)	^(?:)\\^\\$*.*)$
+SELECT CAST(similar_to_escape(CAST('[^]['::text AS text)) AS text)	^(?:[^][)$
+SELECT CAST(similar_to_escape(CAST('é#")[^]'::text AS text)) AS text)	^(?:é#")[^])$
+SELECT CAST(similar_to_escape(CAST('日|#"##"_é日'::text AS text)) AS text)	^(?:日|#"##".é日)$
+SELECT CAST(similar_to_escape(CAST('#"#日'::text AS text)) AS text)	^(?:#"#日)$
+SELECT CAST(similar_to_escape(CAST('#"é]*\\[^]'::text AS text)) AS text)	^(?:#"é]*\\[\\^])$
+SELECT CAST(similar_to_escape(CAST('{2}%"]_[[:alpha:]]'::text AS text)) AS text)	^(?:{2}.*"].[[:alpha:]])$
+SELECT CAST(similar_to_escape(CAST('%(['::text AS text)) AS text)	^(?:.*(?:[)$
+SELECT CAST(similar_to_escape(CAST('#"\\'::text AS text)) AS text)	^(?:#")$
+SELECT CAST(similar_to_escape(CAST('^{2}[[:alpha:]]'::text AS text)) AS text)	^(?:\\^{2}[[:alpha:]])$
+SELECT CAST(similar_to_escape(CAST('[^])[^]'::text AS text)) AS text)	^(?:[^])[^])$
+SELECT CAST(similar_to_escape(CAST('a#"]]'::text AS text)) AS text)	^(?:a#"]])$
+SELECT CAST(similar_to_escape(CAST('[é[[:alpha:]]\\'::text AS text)) AS text)	^(?:[é[[:alpha:]])$
+SELECT CAST(similar_to_escape(CAST('^^]'::text AS text)) AS text)	^(?:\\^\\^])$
+SELECT CAST(similar_to_escape(NULL::text) AS text)	\\N
+SELECT CAST(similar_to_escape(CAST('$\\"%'::text AS text)) AS text)	^(?:\\$){1,1}?(.*)$
+SELECT CAST(similar_to_escape(CAST('([é#"'::text AS text)) AS text)	^(?:(?:[é#")$
+SELECT CAST(similar_to_escape(CAST('$$[é{2}#"|[^]'::text AS text)) AS text)	^(?:\\$\\$[é{2}#"|[^])$
+SELECT CAST(similar_to_escape(CAST('é[#"'::text AS text)) AS text)	^(?:é[#")$
+SELECT CAST(similar_to_escape(CAST('.{2}##"\\'::text AS text)) AS text)	^(?:\\.{2}##")$
+SELECT CAST(similar_to_escape(CAST('^'::text AS text)) AS text)	^(?:\\^)$
+SELECT CAST(similar_to_escape(CAST('[^]'::text AS text)) AS text)	^(?:[^])$
+SELECT CAST(similar_to_escape(CAST('é[^][\\.*'::text AS text)) AS text)	^(?:é[^][\\.*)$
+SELECT CAST(similar_to_escape(CAST('{2}.."[[[:alpha:]]'::text AS text)) AS text)	^(?:{2}\\.\\."[[[:alpha:]])$
+SELECT CAST(similar_to_escape(CAST('{2}]]%%a'::text AS text)) AS text)	^(?:{2}]].*.*a)$
+SELECT CAST(similar_to_escape(CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(NULL::text) AS text)	\\N
+SELECT CAST(similar_to_escape(CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('a][^]#"é))'::text AS text)) AS text)	^(?:a][^]#"é)))$
+SELECT CAST(similar_to_escape(CAST('é日{2}^%'::text AS text)) AS text)	^(?:é日{2}\\^.*)$
+SELECT CAST(similar_to_escape(CAST('"'::text AS text)) AS text)	^(?:")$
+SELECT CAST(similar_to_escape(CAST('é.)a('::text AS text)) AS text)	^(?:é\\.)a(?:)$
+SELECT CAST(similar_to_escape(CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('[[:alpha:]]\\"é'::text AS text)) AS text)	^(?:[[:alpha:]]){1,1}?(é)$
+SELECT CAST(similar_to_escape(CAST('#"][^]$'::text AS text)) AS text)	^(?:#"][^]$)$
+SELECT CAST(similar_to_escape(CAST('_^'::text AS text)) AS text)	^(?:.\\^)$
+SELECT CAST(similar_to_escape(CAST('_[[:alpha:]]日'::text AS text)) AS text)	^(?:.[[:alpha:]]日)$
+SELECT CAST(similar_to_escape(CAST(')]'::text AS text)) AS text)	^(?:)])$
+SELECT CAST(similar_to_escape(CAST('^)%(\\]'::text AS text)) AS text)	^(?:\\^).*(?:\\])$
+SELECT CAST(similar_to_escape(CAST('*""'::text AS text)) AS text)	^(?:*"")$
+SELECT CAST(similar_to_escape(CAST(']a"\\#"éé'::text AS text)) AS text)	^(?:]a"\\#"éé)$
+SELECT CAST(similar_to_escape(CAST('#"é]$#.'::text AS text)) AS text)	^(?:#"é]\\$#\\.)$
+SELECT CAST(similar_to_escape(CAST('.日\\[[:alpha:]]'::text AS text)) AS text)	^(?:\\.日\\[[:alpha:]])$
+SELECT CAST(similar_to_escape(CAST('*[^]日é%'::text AS text)) AS text)	^(?:*[^]日é%)$
+SELECT CAST(similar_to_escape(CAST('.('::text AS text)) AS text)	^(?:\\.(?:)$
+SELECT CAST(similar_to_escape(CAST('*_{2}\\%'::text AS text)) AS text)	^(?:*.{2}\\%)$
+SELECT CAST(similar_to_escape(CAST('|{2}é'::text AS text)) AS text)	^(?:|{2}é)$
+SELECT CAST(similar_to_escape(CAST('*""[^]${2}a'::text AS text)) AS text)	^(?:*""[^]${2}a)$
+SELECT CAST(similar_to_escape(CAST('\\]'::text AS text)) AS text)	^(?:\\])$
+SELECT CAST(similar_to_escape(CAST('$.*\\"_$[[:alpha:]]%'::text AS text)) AS text)	^(?:\\$\\.*){1,1}?(.\\$[[:alpha:]].*)$
+SELECT CAST(similar_to_escape(CAST('|%a]%{2}\\"é'::text AS text)) AS text)	^(?:|.*a].*{2}){1,1}?(é)$
+SELECT CAST(similar_to_escape(CAST('\\日'::text AS text)) AS text)	^(?:\\日)$
+SELECT CAST(similar_to_escape(CAST('#\\é['::text AS text)) AS text)	^(?:#\\é[)$
+SELECT CAST(similar_to_escape(CAST('日'::text AS text)) AS text)	^(?:日)$
+SELECT CAST(similar_to_escape(CAST('|"#"'::text AS text)) AS text)	^(?:|"#")$
+SELECT CAST(similar_to_escape(CAST('^é#"._'::text AS text)) AS text)	^(?:\\^é#"\\..)$
+SELECT CAST(similar_to_escape(CAST('[^]])\\'::text AS text)) AS text)	^(?:[^]]))$
+SELECT CAST(similar_to_escape(CAST('|*({2}.'::text AS text)) AS text)	^(?:|*(?:{2}\\.)$
+SELECT CAST(similar_to_escape(CAST('*)%日'::text AS text)) AS text)	^(?:*).*日)$
+SELECT CAST(similar_to_escape(CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('a_"*{2}\\"'::text AS text)) AS text)	^(?:a."*{2}){1,1}?()$
+SELECT CAST(similar_to_escape(CAST('#"[)[%'::text AS text)) AS text)	^(?:#"[)[%)$
+SELECT CAST(similar_to_escape(CAST('#'::text AS text)) AS text)	^(?:#)$
+SELECT CAST(similar_to_escape(CAST('[[#a[]]"'::text AS text)) AS text)	^(?:[[#a[]]")$
+SELECT CAST(similar_to_escape(CAST(']a#\\"_'::text AS text)) AS text)	^(?:]a#){1,1}?(.)$
+SELECT CAST(similar_to_escape(CAST('a*'::text AS text)) AS text)	^(?:a*)$
+SELECT CAST(similar_to_escape(CAST('[^]|((日_%'::text AS text)) AS text)	^(?:[^]|((日_%)$
+SELECT CAST(similar_to_escape(CAST('$éé('::text AS text)) AS text)	^(?:\\$éé(?:)$
+SELECT CAST(similar_to_escape(CAST('.[.日#é\\"$'::text AS text)) AS text)	^(?:\\.[.日#é\\"$)$
+SELECT CAST(similar_to_escape(CAST('^#"$'::text AS text)) AS text)	^(?:\\^#"\\$)$
+SELECT CAST(similar_to_escape(CAST('^#\\"*$a^[^]'::text AS text)) AS text)	^(?:\\^#){1,1}?(*\\$a\\^[^])$
+SELECT CAST(similar_to_escape(CAST('日{2}'::text AS text)) AS text)	^(?:日{2})$
+SELECT CAST(similar_to_escape(CAST('\\"'::text AS text)) AS text)	^(?:){1,1}?()$
+SELECT CAST(similar_to_escape(CAST(')[[:alpha:]]([\\"#"'::text AS text)) AS text)	^(?:)[[:alpha:]](?:[\\"#")$
+SELECT CAST(similar_to_escape(CAST('"\\)'::text AS text)) AS text)	^(?:"\\))$
+SELECT CAST(similar_to_escape(CAST('_.|'::text AS text)) AS text)	^(?:.\\.|)$
+SELECT CAST(similar_to_escape(CAST('%[_.'::text AS text)) AS text)	^(?:.*[_.)$
+SELECT CAST(similar_to_escape(CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('(^.'::text AS text)) AS text)	^(?:(?:\\^\\.)$
+SELECT CAST(similar_to_escape(CAST('\\"日éé\\[[:alpha:]]_*'::text AS text)) AS text)	^(?:){1,1}?(日éé\\[[:alpha:]].*)$
+SELECT CAST(similar_to_escape(CAST('%\\)#日*'::text AS text)) AS text)	^(?:.*\\)#日*)$
+SELECT CAST(similar_to_escape(CAST('[\\"%#"'::text AS text)) AS text)	^(?:[\\"%#")$
+SELECT CAST(similar_to_escape(CAST('{2}^'::text AS text)) AS text)	^(?:{2}\\^)$
+SELECT CAST(similar_to_escape(CAST('|*#""]'::text AS text)) AS text)	^(?:|*#""])$
+SELECT CAST(similar_to_escape(CAST('|#"{2}][日$|'::text AS text)) AS text)	^(?:|#"{2}][日$|)$
+SELECT CAST(similar_to_escape(CAST('.éa'::text AS text)) AS text)	^(?:\\.éa)$
+SELECT CAST(similar_to_escape(CAST('#aa{2})a*'::text AS text)) AS text)	^(?:#aa{2})a*)$
+SELECT CAST(similar_to_escape(CAST('_][#"é'::text AS text)) AS text)	^(?:.][#"é)$
+SELECT CAST(similar_to_escape(CAST('#'::text AS text)) AS text)	^(?:#)$
+SELECT CAST(similar_to_escape(CAST('{2}é)%'::text AS text)) AS text)	^(?:{2}é).*)$
+SELECT CAST(similar_to_escape(CAST('%$a#\\"%'::text AS text)) AS text)	^(?:.*\\$a#){1,1}?(.*)$
+SELECT CAST(similar_to_escape(CAST('$%|日日'::text AS text)) AS text)	^(?:\\$.*|日日)$
+SELECT CAST(similar_to_escape(CAST('[^]'::text AS text)) AS text)	^(?:[^])$
+SELECT CAST(similar_to_escape(CAST('#)a{2}'::text AS text)) AS text)	^(?:#)a{2})$
+SELECT CAST(similar_to_escape(CAST('\\"'::text AS text)) AS text)	^(?:){1,1}?()$
+SELECT CAST(similar_to_escape(CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('[[:alpha:]]%[^][[:alpha:]]_^$'::text AS text)) AS text)	^(?:[[:alpha:]].*[^][[:alpha:]]_^$)$
+SELECT CAST(similar_to_escape(CAST('(a\\[[:alpha:]]^#\\|'::text AS text)) AS text)	^(?:(?:a\\[[:alpha:]]\\^#\\|)$
+SELECT CAST(similar_to_escape(CAST('#'::text AS text)) AS text)	^(?:#)$
+SELECT CAST(similar_to_escape(CAST('{2}][é[^]{2}*|'::text AS text)) AS text)	^(?:{2}][é[^]{2}*|)$
+SELECT CAST(similar_to_escape(CAST('é\\日(é|日^'::text AS text)) AS text)	^(?:é\\日(?:é|日\\^)$
+SELECT CAST(similar_to_escape(CAST('\\#"'::text AS text)) AS text)	^(?:\\#")$
+SELECT CAST(similar_to_escape(CAST(')#"^)%"$'::text AS text)) AS text)	^(?:)#"\\^).*"\\$)$
+SELECT CAST(similar_to_escape(CAST('[]a#"'::text AS text)) AS text)	^(?:[]a#")$
+SELECT CAST(similar_to_escape(CAST('é'::text AS text)) AS text)	^(?:é)$
+SELECT CAST(similar_to_escape(CAST('é(#"'::text AS text)) AS text)	^(?:é(?:#")$
+SELECT CAST(similar_to_escape(CAST('_##_日\\\\[[:alpha:]]'::text AS text)) AS text)	^(?:.##.日\\\\[[:alpha:]])$
+SELECT CAST(similar_to_escape(CAST('|"_$['::text AS text)) AS text)	^(?:|".\\$[)$
+SELECT CAST(similar_to_escape(CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('%$'::text AS text)) AS text)	^(?:.*\\$)$
+SELECT CAST(similar_to_escape(CAST('*{2}*{2}[[:alpha:]]'::text AS text)) AS text)	^(?:*{2}*{2}[[:alpha:]])$
+SELECT CAST(similar_to_escape(CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('"日{2}\\|'::text AS text)) AS text)	^(?:"日{2}\\|)$
+SELECT CAST(similar_to_escape(CAST('日^#'::text AS text)) AS text)	^(?:日\\^#)$
+SELECT CAST(similar_to_escape(CAST('*'::text AS text)) AS text)	^(?:*)$
+SELECT CAST(similar_to_escape(CAST('[^]'::text AS text)) AS text)	^(?:[^])$
+SELECT CAST(similar_to_escape(CAST('é*(^%]a('::text AS text)) AS text)	^(?:é*(?:\\^.*]a(?:)$
+SELECT CAST(similar_to_escape(CAST('%*é]'::text AS text)) AS text)	^(?:.**é])$
+SELECT CAST(similar_to_escape(CAST(''::text AS text)) AS text)	^(?:)$
+SELECT CAST(similar_to_escape(CAST('$]é'::text AS text)) AS text)	^(?:\\$]é)$
+SELECT CAST(similar_to_escape(CAST('#"é\\é"|'::text AS text)) AS text)	^(?:#"é\\é"|)$
+SELECT CAST(similar_to_escape(NULL::text) AS text)	\\N
+SELECT CAST(similar_to_escape(CAST('..日|#%$'::text AS text)) AS text)	^(?:\\.\\.日|#.*\\$)$
+SELECT CAST(similar_to_escape(CAST('$_([[:alpha:]]|(\\'::text AS text)) AS text)	^(?:\\$.(?:[[:alpha:]]|(?:)$
+SELECT CAST(similar_to_escape(CAST('日]%\\""*^'::text AS text)) AS text)	^(?:日].*){1,1}?("*\\^)$
+SELECT CAST(similar_to_escape(CAST('\\"*a((é\\'::text AS text)) AS text)	^(?:){1,1}?(*a(?:(?:é)$
+SELECT CAST(similar_to_escape(NULL::text) AS text)	\\N
+SELECT CAST(similar_to_escape(CAST('#)#(_a[]'::text AS text)) AS text)	^(?:#)#(?:.a[])$
+SELECT CAST(similar_to_escape(CAST('^{2}[[:alpha:]]^[^][^]'::text AS text)) AS text)	^(?:\\^{2}[[:alpha:]]\\^[^][^])$
+SELECT CAST(similar_to_escape(CAST('%]]({2}..é'::text AS text)) AS text)	^(?:.*]](?:{2}\\.\\.é)$
+SELECT CAST(similar_to_escape(CAST('"a[[:alpha:]]]"^[[[:alpha:]]'::text AS text)) AS text)	^(?:"a[[:alpha:]]]"\\^[[[:alpha:]])$
+SELECT CAST(similar_to_escape(CAST('#日'::text AS text)) AS text)	^(?:#日)$
+SELECT CAST(similar_to_escape(CAST('[[:alpha:]]_\\%[#'::text AS text)) AS text)	^(?:[[:alpha:]].\\%[#)$
+SELECT CAST(similar_to_escape(CAST('$#"(\\"[[:alpha:]]{2}$日'::text AS text)) AS text)	^(?:\\$#"(?:){1,1}?([[:alpha:]]{2}\\$日)$
+SELECT CAST(similar_to_escape(CAST('$(日'::text AS text)) AS text)	^(?:\\$(?:日)$
+SELECT CAST(similar_to_escape(CAST('%'::text AS text)) AS text)	^(?:.*)$
+SELECT CAST(similar_to_escape(CAST('^é^_'::text AS text)) AS text)	^(?:\\^é\\^.)$
+SELECT CAST(similar_to_escape(CAST('日\\"%\\'::text AS text)) AS text)	^(?:日){1,1}?(.*)$
+SELECT CAST(similar_to_escape(CAST(')"[^][^][[a日'::text AS text)) AS text)	^(?:)"[^][^][[a日)$
+SELECT CAST(similar_to_escape(CAST('"#"\\"[[:alpha:]]|*'::text AS text)) AS text)	^(?:"#"){1,1}?([[:alpha:]]|*)$
+SELECT CAST(similar_to_escape(CAST('日^_\\"%\\"^'::text AS text)) AS text)	^(?:日\\^.){1,1}?(.*){1,1}(?:\\^)$
+SELECT CAST(similar_to_escape(CAST('é'::text AS text)) AS text)	^(?:é)$
+SELECT CAST(similar_to_escape(CAST('a\\]é[)'::text AS text)) AS text)	^(?:a\\]é[))$
+SELECT CAST(similar_to_escape(CAST('.[^]#\\"[[:alpha:]]_[[:alpha:]]#"'::text AS text)) AS text)	^(?:\\.[^]#\\"[[:alpha:]]_[[:alpha:]]#")$
+SELECT CAST(similar_to_escape(CAST('\\"é[^]a'::text AS text)) AS text)	^(?:){1,1}?(é[^]a)$
+SELECT CAST(similar_to_escape(CAST('\\^_'::text AS text)) AS text)	^(?:\\^.)$
+SELECT CAST(similar_to_escape(CAST('|[^]){2}%_'::text AS text)) AS text)	^(?:|[^]){2}%_)$

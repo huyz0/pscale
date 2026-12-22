@@ -15,6 +15,7 @@ fn datum(value: Value, ty: u32) -> Datum {
         now: None,
         session: None,
         budget: None,
+        patterns: None,
     };
     let slot = Slot {
         loc: 0,

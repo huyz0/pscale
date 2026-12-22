@@ -14,8 +14,8 @@ const REFUSED: &str = include_str!("../../tests/oracle/functions.tsv");
 /// Every function that binds runs, or is listed with the reason it does not.
 #[test]
 fn a_function_that_does_not_run_is_listed() {
-    // SQL functions of `quote_literal(text)` and `quote_nullable(text)`.
-    let inlined = [1285, 1290];
+    // SQL functions of `quote_literal(text)`, `quote_nullable(text)` and `substring(text, text)`.
+    let inlined = [1285, 1290, 2074];
     let missing: BTreeSet<String> = pg()
         .procs
         .iter()
