@@ -330,3 +330,48 @@ fn hex_floats_and_two_digit_exponents() {
         assert_eq!(out, want);
     }
 }
+
+#[test]
+fn timestamp_typmods_round_half_away_from_zero() {
+    use crate::scalar::datetime::round_timestamp;
+    // '2000-01-01 00:00:00.123456', '1999-12-31 23:59:59.987654' and
+    // '1999-12-31 23:59:59.45' cast to timestamp(0) to timestamp(5) on
+    // Postgres 17.12.
+    let want = [
+        [0, 0, -1_000_000],
+        [100_000, 0, -600_000],
+        [120_000, -10_000, -550_000],
+        [123_000, -12_000, -550_000],
+        [123_500, -12_300, -550_000],
+        [123_460, -12_350, -550_000],
+    ];
+    for (p, want) in want.iter().enumerate() {
+        let got = [123_456, -12_346, -550_000].map(|t| round_timestamp(t, p as i32).unwrap());
+        assert_eq!(&got, want, "timestamp({p})");
+    }
+    assert_eq!(round_timestamp(-12_346, 6).unwrap(), -12_346);
+    for p in [-1, 7] {
+        let e = round_timestamp(0, p).unwrap_err();
+        assert_eq!(e.state, SqlState::InvalidParameterValue, "timestamp({p})");
+    }
+}
+
+#[test]
+fn a_date_past_the_timestamp_range_is_22008() {
+    use crate::scalar::datetime::{DateStyle, date_in, date_to_timestamp};
+    // Postgres 17.12: '294276-12-31'::date::timestamp is midnight of that
+    // day; '294277-01-01' is "date out of range for timestamp".
+    let last = date_in(b"294276-12-31", DateStyle::default(), None).unwrap();
+    assert_eq!(
+        date_to_timestamp(last).unwrap(),
+        i64::from(last) * 86_400_000_000
+    );
+    let e = date_to_timestamp(last + 1).unwrap_err();
+    assert_eq!(e.state, SqlState::DatetimeFieldOverflow);
+    assert_eq!(e.message, "date out of range for timestamp");
+    let first = date_in(b"4714-11-24 BC", DateStyle::default(), None).unwrap();
+    assert_eq!(
+        date_to_timestamp(first).unwrap(),
+        i64::from(first) * 86_400_000_000
+    );
+}
