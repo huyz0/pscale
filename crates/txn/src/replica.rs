@@ -14,11 +14,14 @@
 //! never hands out a snapshot that misses a newer leader's acknowledged commit.
 
 mod host;
+mod message;
 mod prepared;
+mod spread;
 mod storage;
 
 use std::collections::{BTreeSet, VecDeque};
 
+use pscale_clock::Bounds;
 use pscale_fold::Tenure;
 use pscale_raft::{Index, ProposeError, Role, Term};
 use pscale_sim::LogDisk;
@@ -26,6 +29,7 @@ use pscale_txlog::{Applied, Ciphers, Dropped, GroupId, Host, Node};
 
 pub use host::ReplicaHost;
 use host::{Deferring, Submit, WindowEvent};
+pub use message::{Message, Say, TxnName};
 
 use crate::record::is_marked;
 use crate::{Commit, Engine, Layout, RecordError, Settings, TxnError, TxnId};
@@ -93,6 +97,8 @@ pub struct Replica {
     records: BTreeSet<TxnId>,
     /// The log is needed from here on.
     needed_from: Index,
+    /// Transactions over several groups, while it leads.
+    spread: spread::Spread,
 }
 
 impl Replica {
@@ -131,6 +137,7 @@ impl Replica {
             log_term: 0,
             records: BTreeSet::new(),
             needed_from: 0,
+            spread: spread::Spread::default(),
         }
     }
 
@@ -160,6 +167,12 @@ impl Replica {
     /// Physical time for the engine's clock, before each call.
     pub fn advance(&mut self, now: pscale_sim::SimTime) {
         self.engine.advance(now);
+    }
+
+    /// The same by a clock whose error is known, as databases spread over groups need.
+    pub fn advance_within(&mut self, b: Bounds) {
+        self.engine.advance_within(b);
+        self.acked.extend(self.engine.take_settled());
     }
 
     /// The first bucket's memory as this node applied it, leader or follower.
@@ -269,7 +282,9 @@ impl Replica {
     fn fail_batch(&mut self, b: Batch1, err: TxnError) {
         let mut txns = b.txns;
         for &(_, id) in &txns {
-            if self.records.remove(&id) || self.engine.abort_committing(id) {
+            if self.spread.dropped(id) {
+                self.records.remove(&id);
+            } else if self.records.remove(&id) || self.engine.abort_committing(id) {
                 self.failed.push((id, err));
             }
         }
@@ -299,8 +314,9 @@ impl Replica {
         }
         self.engine.logged(a.index);
         if let Some(id) = own {
-            self.engine.on_durable(id);
-            self.acked.push(id);
+            if self.engine.on_durable(id) {
+                self.acked.push(id);
+            }
             return Ok(());
         }
         self.engine.replay_encoded(a.data).map(|_| ())
@@ -336,13 +352,16 @@ impl Replica {
                 self.step_down();
             }
             self.lead(leader_term);
+            if leader_term.is_some() {
+                self.engine.lead();
+            }
             self.leading = leader_term;
             self.serve_from = raft.last_index();
             self.serving = false;
         }
         if self.leading.is_some() && !self.serving {
             let applied = node.applied(self.group).unwrap_or(0);
-            self.serving = applied >= self.serve_from;
+            self.serving = applied >= self.serve_from && self.engine.is_settled();
         }
         self.engine.trim(self.leading.is_some());
     }
@@ -350,6 +369,12 @@ impl Replica {
     fn step_down(&mut self) {
         self.unknown.extend(self.engine.step_down());
         self.unknown.extend(std::mem::take(&mut self.records));
+        for id in self.spread.step_down() {
+            // One whose prepare was still on its way is there already.
+            if !self.unknown.contains(&id) {
+                self.unknown.push(id);
+            }
+        }
         for b in self.windows.drain(..).chain(self.proposed.drain(..)) {
             let mut txns = b.txns;
             txns.clear();

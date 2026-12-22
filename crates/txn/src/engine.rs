@@ -36,6 +36,9 @@ pub struct Settings {
     /// snapshots of other groups that this one has not seen yet (decision OQ-65), while memory
     /// allows. Zero in a group that no transaction of another reaches.
     pub snapshot_keep: std::time::Duration,
+    /// `txn.participant_timeout`: how long a part of a transaction over several groups lives
+    /// without its session's node naming it, and how long its coordinator waits for the others.
+    pub participant_timeout: std::time::Duration,
 }
 
 impl Default for Settings {
@@ -49,6 +52,7 @@ impl Default for Settings {
             fold_bytes: 64 << 20,
             fold_age: std::time::Duration::from_secs(15 * 60),
             snapshot_keep: std::time::Duration::ZERO,
+            participant_timeout: std::time::Duration::from_secs(10),
         }
     }
 }
@@ -87,6 +91,7 @@ mod prepared;
 mod read;
 mod row;
 mod scan;
+mod settle;
 mod shared;
 mod snapshot;
 mod storage;
@@ -136,6 +141,8 @@ pub struct Engine {
     committing: BTreeSet<TxnId>,
     /// Those of them that prepared for other groups, by name.
     doubt: prepared::Doubt,
+    /// Commits not to be shown yet.
+    settle: settle::Settle,
     /// Bytes every transaction together holds in writes and locks, records in the log included.
     buffered: usize,
 }
@@ -172,6 +179,7 @@ impl Engine {
             pins: BTreeMap::new(),
             committing: BTreeSet::new(),
             doubt: prepared::Doubt::default(),
+            settle: settle::Settle::default(),
             buffered: 0,
         }
     }
@@ -179,6 +187,26 @@ impl Engine {
     /// Physical time for the clock; the caller advances it before operations.
     pub fn advance(&mut self, now: SimTime) {
         self.now = self.now.max(now);
+    }
+
+    /// The time it was last told.
+    pub(crate) fn time(&self) -> SimTime {
+        self.now
+    }
+
+    pub(crate) fn participant_timeout(&self) -> std::time::Duration {
+        self.settings.participant_timeout
+    }
+
+    /// Whether the session may still go on with `id` or end it.
+    pub(crate) fn is_open(&self, id: TxnId) -> bool {
+        self.txns.get(&id).is_some_and(|t| t.state.is_open())
+    }
+
+    /// Whether `id` is open and wrote and locked nothing.
+    pub(crate) fn holds_nothing(&self, id: TxnId) -> bool {
+        let txn = self.txns.get(&id).filter(|t| t.state.is_open());
+        txn.is_some_and(|t| t.writes.is_empty() && t.locked.is_empty())
     }
 
     /// The first bucket's committed data in memory, for tests and metrics.
@@ -211,6 +239,9 @@ impl Engine {
     ) -> Result<(), ApplyError> {
         // The record of a one-group commit does not say which rows moved.
         self.moves.forget(ts);
+        if self.is_spread(key) {
+            self.settle.note(ts);
+        }
         match self.apply(key, ts, value) {
             Err(ApplyError::OutOfOrder { ts, newest }) if ts == newest => Ok(()),
             r => r,

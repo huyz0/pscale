@@ -23,6 +23,10 @@ impl Engine {
         if opts.isolation == Isolation::Serializable {
             return Err(self.fail(id, TxnError::SerializableAcrossGroups));
         }
+        // Three times the largest error a serving node may have, 80% of `max_offset`.
+        if ts > self.ahead(24) {
+            return Err(self.fail(id, TxnError::ClockTooFar));
+        }
         // A READ ONLY transaction has no conflicts to look for.
         let looks = !opts.read_only;
         let buckets = self.data.of_db(db);

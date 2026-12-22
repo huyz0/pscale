@@ -125,7 +125,7 @@ impl Replica {
 }
 
 /// A key that says whose the record is.
-fn first_key(p: &Prepare) -> &[u8] {
+pub(super) fn first_key(p: &Prepare) -> &[u8] {
     let written = p.writes.first().map(|(k, _)| k);
     let locked = p.locks.first().map(|(k, _)| k);
     written.or(locked).expect("it wrote or locked something")

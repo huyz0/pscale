@@ -101,7 +101,13 @@ fn commits_replayed_or_led_before_may_hide_moves() {
 fn later_commits_are_above_a_snapshot_from_a_clock_ahead() {
     let mut b = Bench::new();
     let t = b.begin(RR);
-    let ahead = Timestamp::from_parts(1_000_000_000, 3);
+    // 2.4 times `max_offset`, and no more.
+    let far = b.ms * 1_000 + 24_000;
+    let u = b.e.begin(BeginOptions::new(RR));
+    let r = b.e.snapshot_at(u, 0, Timestamp::from_parts(far, 1));
+    assert_eq!(r, Err(TxnError::ClockTooFar));
+    assert_eq!(TxnError::ClockTooFar.sqlstate(), "58000");
+    let ahead = Timestamp::from_parts(far, 0);
     assert!(b.e.snapshot_at(t, 0, ahead).is_ok());
     assert!(b.put(b"a", b"2") > ahead);
     assert_eq!(b.read(t, b"a"), one());

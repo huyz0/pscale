@@ -35,7 +35,12 @@ impl Engine {
         let unknown = self
             .txns
             .iter()
-            .filter(|(_, t)| matches!(t.state, State::Committing(_) | State::Preparing(_)))
+            .filter(|(_, t)| match t.state {
+                State::Committing(_) | State::Preparing(_) => true,
+                // It stands, but nobody may hear of it yet.
+                State::Settling { answer, .. } => answer,
+                _ => false,
+            })
             .map(|(&id, _)| id)
             .collect();
         self.keep_prepared();

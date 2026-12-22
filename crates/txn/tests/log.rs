@@ -114,9 +114,8 @@ fn stepping_down_ends_every_transaction_and_keeps_the_memtable() {
     );
     assert_eq!(e.open(), 0);
     assert_eq!(e.ssi_tracked(), 0);
-    assert_eq!(
-        e.on_durable(a),
-        (),
+    assert!(
+        !e.on_durable(a),
         "the old engine's commit is no longer known"
     );
     assert!(

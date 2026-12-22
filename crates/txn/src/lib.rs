@@ -27,7 +27,7 @@ pub use engine::{
 pub use error::TxnError;
 pub use lock::{LockMode, WaitPolicy};
 pub use record::{Branch, MAX_GROUPS, MovedRow, Outcome, Prepare, RecordError};
-pub use replica::{Replica, ReplicaHost};
+pub use replica::{Message, Replica, ReplicaHost, Say, TxnName};
 
 /// A transaction's id on its leader.
 pub type TxnId = u64;

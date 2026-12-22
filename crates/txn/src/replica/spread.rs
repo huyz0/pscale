@@ -1,0 +1,333 @@
+//! Two-phase commit across groups (decision OQ-65), on one group's replica: messages in, messages
+//! out, and [`Replica::pursue`] for what time or the log brings. `model/TwoPhase.tla` is the same
+//! protocol; the names of its rules are in brackets.
+//!
+//! A leader keeps everything here in memory only. What a new one needs is in the log: the
+//! prepares without an outcome, and in the deciding group the outcomes others may ask for.
+
+mod pursue;
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use pscale_clock::Timestamp;
+use pscale_sim::{LogDisk, SimTime};
+use pscale_txlog::{Ciphers, Host, Node};
+
+use super::message::{Message, Say, TxnName};
+use super::{Replica, db_of};
+use crate::{BeginOptions, Branch, Outcome, Standing, TxnError, TxnId, TxnParts};
+
+/// A transaction this group decides, until its outcome is in the log.
+#[derive(Debug)]
+struct Deciding {
+    id: TxnId,
+    db: u64,
+    /// The other parts, and at what timestamp each prepared.
+    others: BTreeMap<Branch, Option<Timestamp>>,
+    /// The session's transaction, if it still waits to hear.
+    client: bool,
+    /// This leader coordinates it. Else it leads after the one that did, and only asks.
+    ours: bool,
+    /// Some part said no.
+    refused: bool,
+    /// The commit timestamp, or none: to abort.
+    outcome: Option<Option<Timestamp>>,
+    since: SimTime,
+    asked: SimTime,
+}
+
+/// An outcome on its way to the log.
+#[derive(Debug)]
+struct Logging {
+    branch: Branch,
+    /// Who waits to hear that a commit is logged here: the deciding part, and the database.
+    ack: Option<(Branch, u64)>,
+}
+
+/// A leader's transactions over several groups.
+#[derive(Debug, Default)]
+pub(super) struct Spread {
+    deciding: BTreeMap<Branch, Deciding>,
+    /// Outcomes on their way to the log, by the record's id.
+    logging: BTreeMap<TxnId, Logging>,
+    /// Commits decided here, the parts that have not logged them, and when they were last told.
+    telling: BTreeMap<Branch, (BTreeSet<Branch>, SimTime)>,
+    /// When each prepared part last asked what became of it.
+    asking: BTreeMap<Branch, SimTime>,
+    /// Open transactions by name, and when it was last heard.
+    names: BTreeMap<TxnName, (SimTime, Vec<TxnId>)>,
+    out: Vec<Message>,
+}
+
+impl Spread {
+    fn is_logging(&self, b: &Branch) -> bool {
+        self.logging.values().any(|l| l.branch == *b)
+    }
+
+    fn say(&mut self, to: Branch, from: Branch, db: u64, say: Say) {
+        self.out.push(Message { to, from, db, say });
+    }
+
+    /// The log refused or dropped the record `id`: true if it was an outcome, to be logged again.
+    pub(super) fn dropped(&mut self, id: TxnId) -> bool {
+        self.logging.remove(&id).is_some()
+    }
+
+    /// The leadership is lost: whose clients will not hear from this node how it ended.
+    pub(super) fn step_down(&mut self) -> Vec<TxnId> {
+        let was = std::mem::take(self);
+        let waits = was.deciding.values().filter(|d| d.client);
+        waits.map(|d| d.id).collect()
+    }
+}
+
+impl Replica {
+    /// Begins the part here of the transaction `name`: its id, and its name for the other groups.
+    /// It is dropped once nobody has named it to [`Replica::keep`] for `participant_timeout`,
+    /// unless it is prepared. None if this node does not serve.
+    pub fn begin_part(&mut self, name: TxnName, opts: BeginOptions) -> Option<(TxnId, Branch)> {
+        let now = self.engine.time();
+        let id = self.engine()?.begin(opts);
+        let named = self.spread.names.entry(name).or_insert((now, vec![]));
+        named.0 = now;
+        named.1.push(id);
+        Some((id, self.branch(id)?))
+    }
+
+    /// The node `names` come from still has these transactions open.
+    pub fn keep(&mut self, names: impl IntoIterator<Item = TxnName>) {
+        let now = self.engine.time();
+        for n in names {
+            if let Some(named) = self.spread.names.get_mut(&n) {
+                named.0 = now;
+            }
+        }
+    }
+
+    /// `COMMIT` of `id` with its parts in other groups, where it wrote or locked something. This
+    /// group decides: the first it wrote or locked in. The answer comes like that of
+    /// [`Replica::commit`], by [`Replica::take_acked`], [`Replica::take_failed`] or
+    /// [`Replica::take_unknown`]. An error here is final, and the other parts are told.
+    pub fn commit_with<D: LogDisk, C: Ciphers, H: Host>(
+        &mut self,
+        id: TxnId,
+        db: u64,
+        others: Vec<Branch>,
+        node: &mut Node<D, C>,
+        host: &mut H,
+    ) -> Result<(), TxnError> {
+        let Some(branch) = self.branch(id) else {
+            let _ = self.engine.rollback(id);
+            return Err(TxnError::NoSuchTxn);
+        };
+        let parts = TxnParts {
+            branch,
+            decider: branch,
+            others: others.clone(),
+        };
+        let r = self.prepare_part(id, db, parts, node, host);
+        if !matches!(r, Ok(true)) {
+            self.abandon(branch, db, &others);
+            return r.and(Err(TxnError::InFailedTransaction));
+        }
+        let now = self.engine.time();
+        for &o in &others {
+            self.spread.say(o, branch, db, Say::Prepare);
+        }
+        let d = Deciding {
+            id,
+            db,
+            others: others.into_iter().map(|o| (o, None)).collect(),
+            client: true,
+            ours: true,
+            refused: false,
+            outcome: None,
+            since: now,
+            asked: now,
+        };
+        self.spread.deciding.insert(branch, d);
+        Ok(())
+    }
+
+    /// [`Replica::prepare`] on a node whose clock is good enough, of a part that has something to
+    /// prepare: one that only read is no part, since a later leader could not vouch for it.
+    fn prepare_part<D: LogDisk, C: Ciphers, H: Host>(
+        &mut self,
+        id: TxnId,
+        db: u64,
+        parts: TxnParts,
+        node: &mut Node<D, C>,
+        host: &mut H,
+    ) -> Result<bool, TxnError> {
+        self.engine.set_spread(db, true);
+        let refused = if !self.engine.is_bounded() {
+            TxnError::ClockUnbounded
+        } else if self.engine.holds_nothing(id) {
+            TxnError::NoSuchTxn
+        } else {
+            return self.prepare(id, parts, node, host);
+        };
+        let _ = self.engine.rollback(id);
+        Err(refused)
+    }
+
+    /// Tells the other parts of `branch`'s transaction that it ended before it was prepared: a
+    /// `ROLLBACK`, or an error. One that does not hear it ends by itself.
+    pub fn abandon(&mut self, branch: Branch, db: u64, others: &[Branch]) {
+        for &o in others {
+            self.spread.say(o, branch, db, Say::Abort);
+        }
+    }
+
+    /// Messages to send since the last call.
+    pub fn take_messages(&mut self) -> Vec<Message> {
+        std::mem::take(&mut self.spread.out)
+    }
+
+    /// Whether this leader's having no record of `b` proves that there is none [Settled, Knows]:
+    /// it leads in the term `b` began in or later, has applied every entry up to one of its own
+    /// term, and skipped nothing of the database.
+    fn knows(&self, b: &Branch, db: u64) -> bool {
+        let late = self.leading.is_some_and(|t| t >= b.term);
+        late && self.serves() && !self.parked.contains(&db)
+    }
+
+    /// The open transaction that is `b`, if this leader began it.
+    fn open_part(&self, b: &Branch) -> Option<TxnId> {
+        let ours = self.leading == Some(b.term) && self.engine.is_open(b.id);
+        ours.then_some(b.id)
+    }
+
+    /// Takes a message from another group.
+    pub fn receive_message<D: LogDisk, C: Ciphers, H: Host>(
+        &mut self,
+        m: Message,
+        node: &mut Node<D, C>,
+        host: &mut H,
+    ) {
+        if m.to.group != self.group || !self.serves() {
+            return;
+        }
+        let b = m.to;
+        match m.say {
+            Say::Prepare | Say::Status => self.vote(m, node, host),
+            Say::Yes(ts) => {
+                let d = self.spread.deciding.get_mut(&b);
+                if let Some(at) = d.and_then(|d| d.others.get_mut(&m.from)) {
+                    *at = Some(ts);
+                }
+            }
+            Say::No => {
+                if let Some(d) = self.spread.deciding.get_mut(&b) {
+                    d.refused = true;
+                }
+            }
+            Say::Commit(ts) => match self.engine.standing(&b) {
+                Standing::Prepared(_) => self.conclude(b, Some(ts), vec![], node, host),
+                // It has committed here before [AckLogged, AckTerm].
+                Standing::None if self.knows(&b, m.db) => {
+                    self.spread.say(m.from, b, m.db, Say::Ack);
+                }
+                _ => {}
+            },
+            Say::Abort => match self.engine.standing(&b) {
+                Standing::Prepared(_) => self.conclude(b, None, vec![], node, host),
+                Standing::None => {
+                    if let Some(id) = self.open_part(&b) {
+                        let _ = self.engine.rollback(id);
+                    }
+                }
+                _ => {}
+            },
+            Say::Ack => {
+                if let Some((left, _)) = self.spread.telling.get_mut(&b) {
+                    left.remove(&m.from);
+                    if left.is_empty() {
+                        self.spread.telling.remove(&b);
+                        self.engine.release_outcome(&b);
+                    }
+                }
+            }
+            Say::Inquire => match self.engine.standing(&b) {
+                Standing::Decided(Some(ts)) => {
+                    self.spread.say(m.from, b, m.db, Say::Commit(ts));
+                }
+                // Open or on its way: silent [SilentK].
+                Standing::None if self.open_part(&b).is_none() && self.knows(&b, m.db) => {
+                    self.spread.say(m.from, b, m.db, Say::Abort);
+                }
+                _ => {}
+            },
+        }
+    }
+
+    /// Answers whether the part `m.to` is prepared, and prepares it if asked to.
+    fn vote<D: LogDisk, C: Ciphers, H: Host>(
+        &mut self,
+        m: Message,
+        node: &mut Node<D, C>,
+        host: &mut H,
+    ) {
+        let b = m.to;
+        let no = match self.engine.standing(&b) {
+            Standing::Prepared(ts) if !self.spread.is_logging(&b) => {
+                self.spread.say(m.from, b, m.db, Say::Yes(ts));
+                false
+            }
+            Standing::None => match self.open_part(&b) {
+                Some(id) if m.say == Say::Prepare => {
+                    let parts = TxnParts {
+                        branch: b,
+                        decider: m.from,
+                        others: vec![],
+                    };
+                    !matches!(self.prepare_part(id, m.db, parts, node, host), Ok(true))
+                }
+                // Having said no it must never prepare [NoEndsBranch].
+                Some(id) => {
+                    let _ = self.engine.rollback(id);
+                    true
+                }
+                None => self.knows(&b, m.db),
+            },
+            // On its way to the log: silent [SilentInLog].
+            _ => false,
+        };
+        if no {
+            self.spread.say(m.from, b, m.db, Say::No);
+        }
+    }
+
+    /// Logs the outcome of `b`, prepared here, unless one is on its way. `others` are to be told.
+    fn conclude<D: LogDisk, C: Ciphers, H: Host>(
+        &mut self,
+        b: Branch,
+        commit_ts: Option<Timestamp>,
+        others: Vec<Branch>,
+        node: &mut Node<D, C>,
+        host: &mut H,
+    ) {
+        if self.spread.is_logging(&b) {
+            return;
+        }
+        let Some((prepared_at, p)) = self.engine.prepared(&b) else {
+            return;
+        };
+        let db = db_of(super::prepared::first_key(p));
+        let ack = commit_ts
+            .filter(|_| p.decider != b)
+            .map(|_| (p.decider, db));
+        let o = Outcome {
+            branch: b,
+            db,
+            prepared_at,
+            commit_ts,
+            others,
+            keep_from: 0,
+        };
+        // Refused by the log: the next `pursue`, or the next message, tries again.
+        if let Some(id) = self.log_outcome(o, node, host) {
+            self.spread.logging.insert(id, Logging { branch: b, ack });
+        }
+    }
+}
