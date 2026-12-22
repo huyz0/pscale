@@ -31,3 +31,8 @@ crates/node/src/keys.rs  the production seal (ModuleAead) and the module's DRBG 
 crates/node/src/node.rs  the binary's wiring: the thread that ticks the store's clock from Instant, and the listener's Tokio task
 crates/node/tests/files.rs  how long a stopping node takes, and waiting for its thread that folds
 crates/node/tests/kill.rs  writers on real threads while the binary is killed under them
+crates/rpc/src/network.rs  a Tokio task for each connection to a peer and for each channel a peer opens; the rules they follow are sans-I/O (conn.rs), and the simulator's nodes talk through a Dial of their own
+crates/rpc/tests/common/mod.rs  serves the test nodes' pipes as tasks of a one-thread runtime whose clock is paused
+crates/rpc/tests/network.rs  a thousand channels at once, as tasks of that runtime, and lost wake-ups, which only several threads show
+crates/rpc/tests/hostile.rs  plays peers that break the rules, as tasks of that runtime
+crates/rpc/tests/tls.rs  serves a node on a TCP port, as tasks of a one-thread runtime
