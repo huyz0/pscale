@@ -148,6 +148,9 @@ pub struct HardState {
 pub struct ConfigRecord {
     /// The configuration epoch.
     pub epoch: Epoch,
+    /// The highest epoch a recovery has claimed (OQ-50): the next one takes the epoch after it,
+    /// whether or not the claim came to anything.
+    pub claimed: Epoch,
     /// Raised by every write.
     pub seq: u64,
     /// The voters, or the incoming voters while joint.
@@ -254,6 +257,19 @@ pub enum Body {
     },
     /// Campaign now, at the leader's request.
     TimeoutNow,
+    /// Recovery: would you let the configuration of `epoch` be recovered? Changes no state.
+    Ask {
+        /// The epoch of the record the recovery starts from.
+        epoch: Epoch,
+        /// The asker has promised an epoch that its group never entered, so it can take part
+        /// again only through a recovery: one that hears a leader agrees too.
+        fenced: bool,
+    },
+    /// Recovery: the answer to an ask, sent only by a voter that would.
+    Willing {
+        /// The epoch asked about.
+        epoch: Epoch,
+    },
     /// Recovery: promise to refuse every epoch below `epoch` and report your log.
     Promise {
         /// The epoch the recovery will install.
@@ -333,7 +349,8 @@ impl Body {
     pub fn is_for_recoverer(&self) -> bool {
         matches!(
             self,
-            Body::Report { .. }
+            Body::Willing { .. }
+                | Body::Report { .. }
                 | Body::Adopted { .. }
                 | Body::AdoptFailed { .. }
                 | Body::Installed { .. }

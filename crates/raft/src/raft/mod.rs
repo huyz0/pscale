@@ -408,8 +408,14 @@ impl Raft {
         self.role != Role::Leader && !self.hears_leader()
     }
 
+    /// Whether this voter has promised an epoch it is not in, so that its group's messages are
+    /// refused until a recovery installs one.
+    pub fn fenced(&self) -> bool {
+        self.promised > self.epoch
+    }
+
     fn promotable(&self) -> bool {
-        self.membership.is_voter(self.cfg.id) && self.promised <= self.epoch
+        self.membership.is_voter(self.cfg.id) && !self.fenced()
     }
 
     /// The highest value a quorum of every voter set has reached: `mine` for this voter,

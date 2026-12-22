@@ -270,9 +270,12 @@ fn mac() -> MacKey {
     MacKey::from_slice(&[7; 32])
 }
 
+/// Ticks of 10 ms that [`half_lost`] waits after the loss.
+const LONG: u64 = 30_000;
+
 /// Six nodes, three of which are lost for good.
-async fn half_lost(with_records: bool) -> (World, Vec<u64>) {
-    let mut w = World::new(4, 6, 1);
+async fn half_lost(seed: u64, with_records: bool) -> (World, Vec<u64>) {
+    let mut w = World::new(seed, 6, 1);
     w.start_all();
     let s = leader(&mut w, 1);
     put(&mut w, &s, "a", "1").await.unwrap();
@@ -310,14 +313,21 @@ async fn half_lost(with_records: bool) -> (World, Vec<u64>) {
     for id in gone {
         w.crash(id);
     }
-    for _ in 0..30_000 {
+    let mut back = None;
+    for t in 0..LONG {
         w.step();
         for k in &mut keepers {
             let _ = poll(k);
         }
         tokio::task::yield_now().await;
+        if back.is_none() && !w.serving(1).is_empty() {
+            back = Some(t);
+        }
     }
-    if with_records {
+    assert_eq!(back.is_some(), with_records);
+    if let Some(t) = back {
+        // Ten seconds without a leader, an election timeout before them, and two for the rest.
+        assert!(t < 15_000, "seed {seed}: served after {t} ms");
         let [gets, puts, _, lists] = cell.served();
         assert!(gets > 0 && puts > 0 && lists == 0);
         let (r, record) = (cell.blob.as_ref().unwrap(), config::key(1));
@@ -347,7 +357,7 @@ async fn half_lost(with_records: bool) -> (World, Vec<u64>) {
 #[test]
 fn a_group_that_lost_its_quorum_is_recovered_through_the_object_store() {
     common::run(async {
-        let (mut w, left) = half_lost(true).await;
+        let (mut w, left) = half_lost(4, true).await;
         let id = w.elect(1);
         assert!(left.contains(&id));
         let s = w.store(id, 1);
@@ -359,7 +369,7 @@ fn a_group_that_lost_its_quorum_is_recovered_through_the_object_store() {
 #[test]
 fn without_an_object_store_it_waits_for_its_quorum() {
     common::run(async {
-        let (mut w, left) = half_lost(false).await;
+        let (mut w, left) = half_lost(4, false).await;
         assert!(w.serving(1).is_empty());
         let lost = (1..=6).find(|id| !left.contains(id)).unwrap();
         w.start(lost);
@@ -403,4 +413,14 @@ fn what_is_no_message_of_the_log_is_refused() {
     let one = common::open(&common::Disk::default());
     assert!(one.receive(2, Bytes::from_static(b"\x09")).is_ok());
     assert!(one.serves() && one.leader() == Some(1));
+}
+
+/// Those left all notice at about the same time, so this is a race each time (NFR-A3: 30 s).
+#[test]
+fn survivors_that_race_to_recover_a_group_are_done_in_time() {
+    common::run(async {
+        for seed in 0..16 {
+            half_lost(seed, true).await;
+        }
+    });
 }

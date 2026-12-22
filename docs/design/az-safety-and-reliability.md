@@ -61,7 +61,8 @@ pscale does the same.
      because the 3 survivors meet every 4-voter commit quorum), **has every participating
      survivor persist that log**, and only then installs the new configuration by `If-Match`
      CAS on the config record, with a term above every term reported. Two racing recoverers
-     cannot both win. If only the new leader held the recovered tail, the other two survivors
+     cannot both win: each first claims its epoch in the record by CAS, before it asks for a
+     promise, and that ends every earlier recovery (OQ-50, `RecoveryClaims`). If only the new leader held the recovered tail, the other two survivors
      would be a majority of the new 3-voter configuration and could elect a leader without it
      (found by the M1 model).
   5. The new configuration is the 3 survivors plus replacement voters added as learners and

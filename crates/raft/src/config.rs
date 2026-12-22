@@ -79,6 +79,9 @@ pub struct Rules {
     pub promise_fences: bool,
     /// A promise binds `adopt` and `install` to the recoverer it was made to.
     pub promise_binding: bool,
+    /// A recovery claims its epoch in the config record before it asks for a promise; off,
+    /// racing recoverers ask for promises of one epoch.
+    pub claim_first: bool,
     /// Recovery needs max(3, n − ⌊n/2⌋) promises; off, it takes 2 (the model's mutant).
     pub min_three: bool,
     /// Every survivor persists the chosen log before the CAS; off, only the leader has it.
@@ -93,6 +96,7 @@ impl Default for Rules {
             current_term_commit: true,
             promise_fences: true,
             promise_binding: true,
+            claim_first: true,
             min_three: true,
             adopt_chosen: true,
             count_outgoing: true,

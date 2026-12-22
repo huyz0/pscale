@@ -24,6 +24,7 @@ fn mac() -> MacKey {
 fn record(epoch: u64) -> ConfigRecord {
     ConfigRecord {
         epoch,
+        claimed: epoch + 2,
         seq: 3,
         voters: [1, 2, 3].into(),
         outgoing: [1, 2, 3, 4].into(),

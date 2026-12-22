@@ -22,26 +22,57 @@ fn msg(from: u64, to: u64, body: Body) -> Message {
 }
 
 #[test]
-fn a_leader_and_followers_that_hear_it_ignore_a_promise() {
+fn a_leader_and_followers_that_hear_it_are_not_willing_but_for_a_fenced_voter() {
     let mut c = Cluster::new(3, 4, Faults::none());
     let l = c.elect();
+    c.quiesce();
     let f = (1..=3).find(|&n| n != l).unwrap();
+    let willing = |c: &mut Cluster, n: u64, epoch, fenced| {
+        let state = |c: &Cluster| (c.raft(n).promised(), c.raft(n).epoch(), c.raft(n).term());
+        let before = state(c);
+        c.raft_mut(n).step(msg(100, n, Body::Ask { epoch, fenced }));
+        assert_eq!(state(c), before, "an ask changes nothing");
+        let rd = c.raft_mut(n).ready();
+        let yes = rd
+            .messages
+            .iter()
+            .any(|m| m.to == 100 && m.body == Body::Willing { epoch });
+        c.raft_mut(n).recycle(rd);
+        yes
+    };
     for n in [l, f] {
-        c.raft_mut(n).step(msg(100, n, Body::Promise { epoch: 1 }));
-        assert_eq!(c.raft(n).promised(), 0, "node {n} promised");
+        assert!(!willing(&mut c, n, 0, false), "node {n}");
+        assert!(willing(&mut c, n, 0, true), "node {n}, for a fenced one");
     }
     assert_eq!(c.raft(l).role(), Role::Leader);
     assert!(!c.raft(l).without_leader());
     assert!(!c.raft(f).without_leader());
-    // Cut off from the leader for an election timeout, the follower takes the promise.
+    // Cut off from the leader for an election timeout, the follower is.
     c.cut.insert((l, f));
     c.cut.insert((f, l));
     for _ in 0..common::default_cfg(f).election_ticks {
         c.raft_mut(f).tick();
     }
     assert!(c.raft(f).without_leader());
-    c.raft_mut(f).step(msg(100, f, Body::Promise { epoch: 1 }));
-    assert_eq!(c.raft(f).promised(), 1);
+    assert!(willing(&mut c, f, 0, false));
+    // The epoch is claimed: a leader promises it too.
+    for n in [l, f] {
+        assert!(!c.raft(n).fenced());
+        c.raft_mut(n).step(msg(100, n, Body::Promise { epoch: 1 }));
+        assert_eq!(c.raft(n).promised(), 1);
+        assert!(c.raft(n).fenced());
+    }
+    // One that is in a later epoch than the asker's record says nothing.
+    let install = Body::Install {
+        epoch: 1,
+        voters: vec![1, 2, 3],
+        leader: l,
+        term: 9,
+    };
+    c.raft_mut(f).step(msg(100, f, install));
+    assert!(!c.raft(f).fenced());
+    assert!(!willing(&mut c, f, 0, true));
+    assert!(willing(&mut c, f, 1, true));
 }
 
 #[test]
@@ -215,7 +246,7 @@ fn recorder() -> ConfigRecord {
 
 #[test]
 fn a_recoverer_abandons_on_a_lost_cas_or_a_failed_chosen_log() {
-    let mut r = Recoverer::new(100, recorder(), 2, 3);
+    let mut r = common::claimed(100, recorder(), 2, 3);
     assert_eq!(r.epoch(), 1);
     let promises = r.take_messages();
     assert_eq!(promises.len(), 6);
@@ -250,7 +281,7 @@ fn a_recoverer_abandons_on_a_lost_cas_or_a_failed_chosen_log() {
     assert_eq!(r.phase(), RecoveryPhase::Abandoned);
 
     // A recovery whose CAS loses.
-    let mut r = Recoverer::new(100, recorder(), 0, 3);
+    let mut r = common::claimed(100, recorder(), 0, 3);
     for s in 1..=6u64 {
         r.step(Message {
             from: s,
@@ -292,7 +323,7 @@ fn a_recoverer_abandons_on_a_lost_cas_or_a_failed_chosen_log() {
 
 #[test]
 fn a_recoverer_resends_installs_until_every_survivor_answers() {
-    let mut r = Recoverer::new(100, recorder(), 0, 2);
+    let mut r = common::claimed(100, recorder(), 0, 2);
     for s in 1..=3u64 {
         r.step(Message {
             from: s,
@@ -361,7 +392,7 @@ fn mutant_recoverers_take_two_promises_count_the_incoming_set_and_skip_adoption(
         outgoing: (1..=6).collect(),
         ..ConfigRecord::default()
     };
-    let mut r = Recoverer::new_with_rules(100, rec, 0, 2, rules);
+    let mut r = common::claim(Recoverer::new_with_rules(100, rec, 0, 2, rules));
     assert_eq!(r.min_promises(), 2);
     let to: BTreeSet<u64> = r.take_messages().iter().map(|m| m.to).collect();
     assert_eq!(to, BTreeSet::from([4, 5, 6, 7]));

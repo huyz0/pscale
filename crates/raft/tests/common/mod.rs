@@ -8,6 +8,8 @@ mod drive;
 mod faults;
 mod oracle;
 mod recover;
+#[allow(unused_imports)]
+pub use recover::{claim, claimed};
 
 #[allow(unused_imports)]
 pub use drive::{deliver_only, set};
@@ -297,6 +299,7 @@ impl Cluster {
             self.refuse_cas = self.refuse_cas.saturating_sub(1);
             if ok {
                 rec.seq = self.record.seq + 1;
+                rec.claimed = self.record.claimed;
                 self.record = rec;
             }
             self.cas_log.push((id, ok));

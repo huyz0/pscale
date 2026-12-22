@@ -90,7 +90,7 @@ fn report(from: u64, epoch: u64, last_index: u64) -> Message {
 
 #[test]
 fn reports_from_outside_the_quorum_or_for_another_epoch_are_not_counted() {
-    let mut r = Recoverer::new(100, record(), 0, 3);
+    let mut r = common::claimed(100, record(), 0, 3);
     for s in 7..=9 {
         r.step(report(s, 1, 1));
     }
@@ -108,7 +108,7 @@ fn reports_from_outside_the_quorum_or_for_another_epoch_are_not_counted() {
 
 #[test]
 fn only_adoptions_of_the_chosen_log_in_this_epoch_count() {
-    let mut r = Recoverer::new(100, record(), 0, 3);
+    let mut r = common::claimed(100, record(), 0, 3);
     for s in 1..=3 {
         r.step(report(s, 1, s));
     }
@@ -138,7 +138,7 @@ fn only_adoptions_of_the_chosen_log_in_this_epoch_count() {
 /// longest log and is chosen; adopting.
 fn adopting(survivors: u64) -> Recoverer {
     // Gathers for two ticks once it has three, so a fourth report counts.
-    let mut r = Recoverer::new(100, record(), 2, 5);
+    let mut r = common::claimed(100, record(), 2, 5);
     for s in 1..=survivors {
         r.step(report(s, 1, s));
     }
@@ -216,7 +216,7 @@ fn sent(r: &mut Recoverer) -> Vec<(u64, &'static str)> {
 #[test]
 fn a_recoverer_resends_each_phase_every_retry_ticks_counted_from_the_phase_start() {
     // Gathers 4 ticks once it has three reports, resends every 3.
-    let mut r = Recoverer::new(100, record(), 4, 3);
+    let mut r = common::claimed(100, record(), 4, 3);
     assert_eq!(sent(&mut r).len(), 6);
     r.step(report(1, 1, 1));
     r.tick();
@@ -254,7 +254,7 @@ fn a_recoverer_resends_each_phase_every_retry_ticks_counted_from_the_phase_start
 #[test]
 fn adopting_waits_out_the_gather_window_unless_every_survivor_adopted() {
     // Every survivor adopted: on at once, with no tick.
-    let mut r = Recoverer::new(100, record(), 10, 3);
+    let mut r = common::claimed(100, record(), 10, 3);
     for s in 1..=6 {
         r.step(report(s, 1, s));
     }
@@ -277,7 +277,7 @@ fn adopting_waits_out_the_gather_window_unless_every_survivor_adopted() {
 
     // Three of four adopted, the chosen holder among them: waits the gather window counted
     // from the start of adopting, then goes on without the fourth.
-    let mut r = Recoverer::new(100, record(), 2, 50);
+    let mut r = common::claimed(100, record(), 2, 50);
     for s in 1..=4 {
         r.step(report(s, 1, s));
     }
@@ -311,7 +311,7 @@ fn a_recoverer_gives_up_after_ten_resends_without_progress_but_never_while_insta
     let retry = 3;
     let limit = GIVE_UP_RETRIES * retry;
     // Promising with too few reports.
-    let mut r = Recoverer::new(100, record(), 0, retry);
+    let mut r = common::claimed(100, record(), 0, retry);
     r.step(report(1, 1, 1));
     for _ in 0..limit {
         r.tick();
@@ -324,7 +324,7 @@ fn a_recoverer_gives_up_after_ten_resends_without_progress_but_never_while_insta
     r.tick();
     assert_eq!(r.phase(), RecoveryPhase::Abandoned);
     // Adopting while the chosen holder never answers; the clock restarts with the phase.
-    let mut r = Recoverer::new(100, record(), 0, retry);
+    let mut r = common::claimed(100, record(), 0, retry);
     for _ in 0..5 {
         r.tick();
     }
@@ -339,7 +339,7 @@ fn a_recoverer_gives_up_after_ten_resends_without_progress_but_never_while_insta
     r.tick();
     assert_eq!(r.phase(), RecoveryPhase::Abandoned);
     // Installing: the record is written, so it keeps resending.
-    let mut r = Recoverer::new(100, record(), 0, retry);
+    let mut r = common::claimed(100, record(), 0, retry);
     for s in 1..=3 {
         r.step(report(s, 1, 3));
     }

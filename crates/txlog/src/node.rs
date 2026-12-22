@@ -10,8 +10,8 @@ use bytes::Bytes;
 use pscale_blob::Version;
 use pscale_logstore::{GroupLog, LogStore, OpenError};
 use pscale_raft::{
-    Config, ConfigRecord, EntryKind, Index, Membership, Message, NodeId, ProposeError, Raft, Ready,
-    Recoverer, RecoveryPhase, Role, Term,
+    Config, ConfigRecord, EntryKind, Epoch, Index, Membership, Message, NodeId, ProposeError, Raft,
+    Ready, Recoverer, RecoveryPhase, Role, Term,
 };
 use pscale_sim::{Entropy, LogDisk};
 
@@ -46,6 +46,8 @@ struct Group {
     raft: Raft,
     window: Window,
     version: Option<Version>,
+    /// The highest epoch claimed in the record at `version`.
+    claimed: Epoch,
     leaderless: u64,
     recoverer: Option<Recoverer>,
     stopped: bool,
@@ -145,6 +147,7 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
                 raft,
                 window: Window::default(),
                 version: None,
+                claimed: 0,
                 leaderless: 0,
                 recoverer: None,
                 stopped: false,
@@ -425,6 +428,7 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
             // replaced that one since.
             if g.recoverer.is_none() {
                 g.version = Some(version);
+                g.claimed = record.claimed;
             }
             if let Some((voters, learners)) = g.change.take()
                 && let Err(why) = g.raft.change_membership(voters, learners)
@@ -433,7 +437,8 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
             }
             if g.raft.without_leader() && g.recoverer.is_none() && record.quorum_set().contains(&me)
             {
-                g.recoverer = Some(make(me, record, gather, retry));
+                let r = make(me, record, gather, retry);
+                g.recoverer = Some(if g.raft.fenced() { r.fenced() } else { r });
             }
         }
         self.pump(host);
@@ -451,6 +456,9 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
             let ok = version.is_some();
             if ok {
                 g.version = version;
+                if let (CasOrigin::Recoverer, Some(r)) = (origin, &g.recoverer) {
+                    g.claimed = r.epoch();
+                }
             }
             match origin {
                 CasOrigin::Leader(term) => g.raft.cas_done(term, ok),

@@ -152,7 +152,8 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
             });
         }
         let g = self.groups.get_mut(&group).expect("a group");
-        if let Some(record) = rd.cas.take() {
+        if let Some(mut record) = rd.cas.take() {
+            record.claimed = g.claimed;
             host.config(ConfigRequest::Cas {
                 group,
                 origin: CasOrigin::Leader(g.raft.term()),

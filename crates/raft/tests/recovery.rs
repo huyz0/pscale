@@ -16,7 +16,8 @@ use pscale_raft::{Body, EntryKind, ProposeError, ReadError, RecoveryPhase, Role}
 fn a_promised_leader_stops_and_the_promise_refuses_the_old_epoch() {
     let mut c = Cluster::with_cfg(6, 13, Faults::none(), common::no_check_quorum);
     let l = c.elect();
-    c.recover(100);
+    let r = common::claimed(100, c.record.clone(), 5, 10);
+    c.add_recoverer(100, r);
     // Deliver only the promise to the leader and make it durable.
     let i = c.net.iter().position(|m| m.to == l).unwrap();
     c.deliver(i);
@@ -147,8 +148,9 @@ fn fewer_than_three_survivors_are_never_recovered() {
         c.tick_recoverers();
         c.quiesce();
     }
-    assert_eq!(c.recoverers[&100].phase(), RecoveryPhase::Promising);
-    assert_eq!(c.record.epoch, 0, "nothing was installed");
+    assert_eq!(c.recoverers[&100].phase(), RecoveryPhase::Asking);
+    assert_eq!(c.record.claimed, 0, "nothing was claimed");
+    assert!((5..=6).all(|n| !c.raft(n).fenced()), "nor promised");
 }
 
 #[test]
@@ -168,8 +170,9 @@ fn racing_recoverers_cannot_both_install_and_a_loser_cannot_adopt_late() {
         c.tick_recoverers();
         c.quiesce();
     }
-    let wins = c.cas_log.iter().filter(|&&(w, ok)| w >= 100 && ok).count();
-    assert_eq!(wins, 1, "exactly one recoverer installs: {:?}", c.cas_log);
+    // One claims and installs, the other never gets past its claim.
+    let of = |ok| c.cas_log.iter().filter(|r| r.0 >= 100 && r.1 == ok).count();
+    assert_eq!((of(true), of(false)), (2, 1), "{:?}", c.cas_log);
     assert_eq!(c.record.epoch, 1);
     let nl = c.leader().unwrap();
     c.tick_all(20);
@@ -204,7 +207,7 @@ fn recovery_counts_promises_in_the_outgoing_set_while_joint() {
     commit_some(&mut c, 1);
     c.record.voters = set(&[1, 2, 3, 4, 5, 6, 7, 8, 9]);
     c.record.outgoing = set(&[1, 2, 3, 4, 5, 6]);
-    let r = pscale_raft::Recoverer::new(100, c.record.clone(), 5, 10);
+    let r = common::claimed(100, c.record.clone(), 5, 10);
     assert_eq!(r.min_promises(), 3);
     let msgs: BTreeSet<u64> = {
         let mut r = r;

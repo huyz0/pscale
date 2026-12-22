@@ -76,9 +76,10 @@ fn az_plus_one_lost_recovers_automatically() {
         );
         let c = shared.config.borrow();
         assert_eq!(c.record.epoch, 1, "seed {seed}: recovered once");
-        // AC-17: each recovery started with one GET and CASed at most once; no leader wrote.
+        // AC-17: each recovery started with one GET and CASed at most twice, its claim and its
+        // configuration; no leader wrote.
         assert!(
-            c.recoverer_puts >= 1 && c.recoverer_puts <= c.gets,
+            c.recoverer_puts >= 2 && c.recoverer_puts <= 2 * c.gets,
             "seed {seed}"
         );
         assert_eq!(c.puts, c.recoverer_puts, "seed {seed}");

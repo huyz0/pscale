@@ -62,11 +62,33 @@ fn a_recovery_replaces_the_record_it_began_with_and_no_other() {
             }
         }
     }
-    let cas = nodes[0].2.config.iter().find_map(|r| match r {
-        ConfigRequest::Cas { expected, .. } => Some(expected.clone()),
+    // The claim is against the record it began with.
+    let mut cas = nodes[0].2.config.iter().filter_map(|r| match r {
+        ConfigRequest::Cas {
+            expected, record, ..
+        } => Some((expected.clone(), record.claimed, record.epoch)),
         ConfigRequest::Read { .. } => None,
     });
-    assert_eq!(cas, Some(Some(version("1"))));
+    assert_eq!(cas.next(), Some((Some(version("1")), 1, 0)));
+    assert_eq!(cas.next(), None, "it waits for the answer");
+}
+
+/// A leader's change replaces the record: a claim that came to nothing must stay in it, or the next
+/// recovery would take an epoch that voters have promised already.
+#[test]
+fn a_leaders_change_keeps_the_claim_in_the_record() {
+    let (mut a, mut ha, _, _) = pair();
+    a.change_membership(&mut ha, G, BTreeSet::from([1]), BTreeSet::new())
+        .unwrap();
+    let record = pscale_raft::ConfigRecord {
+        claimed: 7,
+        ..Default::default()
+    };
+    a.config_read(&mut ha, G, record, pscale_blob::Version::new("1"));
+    let Some(ConfigRequest::Cas { record, .. }) = ha.config.pop() else {
+        panic!("the leader writes the record first");
+    };
+    assert_eq!(record.claimed, 7);
 }
 
 #[test]

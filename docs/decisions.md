@@ -1417,18 +1417,18 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   `AckSurvives`, `LeaderComplete`) can be evaluated on the simulator's state directly `[design]`.
 
 **Decision**
-- **Config record:** `txlog/<group_id>/config` holds `{epoch, seq, outgoing, incoming, learners,
+- **Config record:** `txlog/<group_id>/config` holds `{epoch, claimed, seq, outgoing, incoming, learners,
   term}`, CASed with `If-Match` (create-only once). A change CASes it to the joint configuration,
   then proposes entering joint; once that commits, CASes it to the new set, then proposes
   leaving joint. Recovery counts promises in the outgoing set while it names a joint
   configuration, else in its voters.
 - **Recovery quorum:** max(3, n − ⌊n/2⌋) promises; a node starts recovery after
   `txlog.recovery_timeout` (a setting, 10 s default) with no leader it can reach and no quorum
-  of its own; racing recoverers are settled by the CAS.
+  of its own; racing recoverers are settled by CAS.
 - **Only a leaderless group is recovered** (found by the M2 fault matrix): a node cut off alone
   from a working leader reached the other voters, and its promises unseated that leader. With
   check-quorum on, a leader, and a follower that heard its leader within an election timeout,
-  ignore a promise. To the model that is a lost message: the promises a recovery does get still
+  are not willing (above). To the model that is a lost message: the promises a recovery does get still
   meet every commit quorum, and a leader without a quorum steps down within an election
   timeout, so AZ+1 recovery is delayed by at most that.
 - **A stalled recovery gives up:** a recoverer that stays promising or adopting for ten resends
@@ -1437,12 +1437,29 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   survivors is never cut short. A promise without an adoption rebinds to the next recoverer of
   the epoch. Once the record is CASed it never gives up: it resends the install until every
   survivor answers.
-  A survivor that adopted stays bound to its recoverer if that recoverer dies before the CAS:
-  only a recoverer with the same node id resumes it (a restarted recovery process takes its
-  node's id). With exactly three survivors and one of them adopted, a different node cannot
-  recover the group until that id runs again; the operator restarts recovery on the same node
-  id. Releasing the binding safely needs the release itself bound to recoverer and record
-  version, which is not built.
+- **A recovery claims its epoch first** (revised 2026-12-22; building a server of several nodes
+  found the need). Racing recoverers used to ask for promises of one epoch. A survivor that had
+  adopted for one of them refused the others for good, and with exactly three survivors left, all
+  three needed, two that had adopted for different recoverers blocked every later recovery: one
+  seed in a hundred of the simulator had not recovered after 300 s, and three real runs of seven had
+  not after 60 s `[run]`. Now a recoverer (1) asks the voters whether they are willing, which changes
+  nothing; (2) with as many as it needs, writes `claimed`, the epoch after the last one claimed, into the
+  config record by CAS; (3) only then asks for promises of that epoch. A claim changes the record's
+  version, so every earlier recovery's CAS fails and nothing a survivor did for one can still be
+  counted on: it may promise the later epoch. Of those that race one claims, and the others have
+  disturbed nothing. A leader's own change of the record keeps `claimed`, or a later recovery would
+  reuse an epoch. The model `RecoveryClaims` checks it message by message, and without the claim, or
+  without its CAS, or with a leader that drops it, finds survivors that no recovery can have again. The
+  cost is one more conditional PUT a recovery. 100 seeds recover between 12.13 and 12.17 s after the loss,
+  10 s of them the timeout `[run]`.
+  Refused: a random wait before a recovery (makes the block rarer, not impossible); a higher epoch
+  without the claim (a recovery that had won could then be unable to install on a survivor that had
+  promised the higher one).
+- **A fenced voter asks for its own way back:** a voter whose promise came to nothing refuses its group's
+  messages for good, though the group may work without it. When it asks, it says so, and then voters
+  that hear a leader are willing too. The recovery that follows takes in everyone who answers; the group
+  pauses for it once. After a claim a promise is given whether or not a leader is heard: enough voters were
+  willing, and a few promises among many refusals would only leave more of them fenced.
 - **Promises are bound:** a promise names its recoverer and the record version it read. The
   model makes adopt and CAS one atomic step, so it cannot see a losing recoverer's late `adopt`
   overwrite a survivor the winner already installed, after the new leader committed on it. So a
@@ -1451,12 +1468,10 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   promise repeated by the same recoverer (a resend, or the network's duplicate) keeps the
   binding and the adoption: found by mutation testing, where resetting the adoption let a
   duplicated promise free the survivor for a racing recoverer.
-  A promise is never released: a release must itself be bound to the recoverer and record
-  version, or it reopens the old configuration under a live recovery; until that change lands,
-  a survivor stays fenced until it installs an epoch. The simulator's racing recoverers share survivors, and a test
-  switch removes both halves of the binding: a losing recoverer's adoption, held until the
-  winner installed and the new leader committed, then erases that commit (`pscale-raft`'s
-  late-adoption test; the fault matrix's racing seeds lose one too).
+  A promise is never released, only outranked by a later claimed epoch: a survivor stays fenced until
+  it installs an epoch. With one recoverer to an epoch what the binding still guards against is a
+  repeated adoption: one that arrives again after the install, when the new leader has committed,
+  would erase that commit (`pscale-raft`'s late-adoption test, and the model).
 - **One seal per database per window** (found by the M2 txlog benchmark): sealing each record
   alone cost 0.58 µs a record, two thirds of it the module's nonce draw (`RAND_bytes`), and the
   leader opened its own entries again at apply. Each database's records of a window are now one
