@@ -8,4 +8,4 @@
   queue has one (`Bounds`, `WINDOW`, `OUT`).
 - Tasks are spawned in `network.rs` only (`scripts/nondeterminism-files.txt`). Tests run nodes over pipes on a
   paused clock (`tests/common`); only `tests/tls.rs` uses sockets.
-- Hot path: a request and its answer. `benches/rpc.rs` prints allocations and time; keep both.
+- Hot path: a request and its answer. `benches/rpc.rs` times it; the numbers are in the README.

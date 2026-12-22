@@ -14,7 +14,7 @@ use tokio::task::AbortHandle;
 use tokio::time::{sleep, timeout};
 
 use crate::channel::Channel;
-use crate::conn::{Bounds, Conn, Event};
+use crate::conn::{Bounds, Conn, Event, Peer as Role};
 use crate::drive::{self, Reader};
 use crate::frame::{Kind, put};
 use crate::greeting::{self, Greeting, Purpose};
@@ -137,6 +137,8 @@ struct Shared {
     cluster: [u8; 32],
     settings: Settings,
     peers: BTreeMap<NodeId, Peer>,
+    /// The connections that peers opened, one for each and purpose: its bounds are the peer's.
+    accepted: Mutex<BTreeMap<(NodeId, u8), Arc<Conn>>>,
     handler: Arc<dyn Handler>,
     dial: Box<dyn Dial>,
 }
@@ -155,7 +157,8 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 impl Network {
     /// Starts to connect to each of `peers`, on the runtime this is called on. `cluster` is what
-    /// only nodes of this cluster know, and the same on all of them.
+    /// only nodes of this cluster know, and the same on all of them. It is sent to whoever has a peer's
+    /// certificate, so it is derived from the cluster's key, never the key itself.
     pub fn start(
         me: NodeId,
         cluster: [u8; 32],
@@ -170,6 +173,7 @@ impl Network {
             cluster,
             settings,
             peers: peers.map(|p| (p, Peer::default())).collect(),
+            accepted: Mutex::default(),
             handler,
             dial: Box::new(dial),
         });
@@ -242,14 +246,15 @@ async fn write_frame(io: &mut (impl AsyncWrite + Unpin), k: Kind, b: &[u8]) -> i
 }
 
 impl Shared {
-    fn conn(&self) -> Arc<Conn> {
+    fn conn(&self, peer: Role) -> Arc<Conn> {
         let s = &self.settings;
-        Conn::new(Bounds {
+        let bounds = Bounds {
             queue: s.queue_bytes,
             message: s.message_bytes,
             channels: s.channels,
             inbox: s.inbox_bytes,
-        })
+        };
+        Conn::new(bounds, peer)
     }
 
     async fn keep_up(self: Arc<Self>, to: NodeId, purpose: Purpose) {
@@ -259,7 +264,6 @@ impl Shared {
                 Ok((conn, reader, writer)) => {
                     *lock(peer.link(purpose)) = Some(Arc::clone(&conn));
                     *lock(&peer.refusal) = None;
-                    // The peer opens channels and sends messages on connections of its own.
                     let silence = self.settings.silence;
                     let e = drive::run(&conn, reader, writer, silence, |_| {}).await;
                     *lock(peer.link(purpose)) = None;
@@ -299,7 +303,7 @@ impl Shared {
                 (Kind::Greeting, Some(g))
                     if (g.from, g.to, g.cluster) == (to, self.me, self.cluster) =>
                 {
-                    Ok((self.conn(), reader, writer))
+                    Ok((self.conn(Role::Answers), reader, writer))
                 }
                 (Kind::Refused, _) => {
                     let why = String::from_utf8_lossy(&payload[..payload.len().min(200)]);
@@ -357,20 +361,31 @@ impl Shared {
             Ok(Err(e)) => return e,
             Err(_) => return io::Error::from(io::ErrorKind::TimedOut).into(),
         };
-        let conn = self.conn();
+        let conn = self.conn(match g.purpose {
+            Purpose::Messages => Role::SendsMessages,
+            Purpose::Channels => Role::OpensChannels,
+        });
+        // The peer dials again only once it gave the last one up.
+        let key = (g.from, g.purpose as u8);
+        if let Some(old) = lock(&self.accepted).insert(key, Arc::clone(&conn)) {
+            old.stop.notify_one();
+        }
         let (reader, writer) = tokio::io::split(a.stream);
-        let on = |e| match (e, g.purpose) {
-            (Event::Message(m), Purpose::Messages) => self.handler.message(g.from, m),
-            (Event::Opened(id), Purpose::Channels) => {
+        let on = |e| match e {
+            Event::Message(m) => self.handler.message(g.from, m),
+            Event::Opened(id) => {
                 let channel = Channel::new(Arc::clone(&conn), id);
                 tokio::spawn(self.handler.channel(g.from, channel));
             }
-            // Not on this connection: a channel that nobody takes is let go of.
-            (Event::Opened(id), Purpose::Messages) => conn.close(id),
-            (Event::Message(_) | Event::None, _) => {}
+            Event::None => {}
         };
         let silence = self.settings.silence;
         let reader = Reader::new(reader);
-        drive::run(&conn, reader, writer, silence, on).await.into()
+        let end = drive::run(&conn, reader, writer, silence, on).await;
+        let mut accepted = lock(&self.accepted);
+        if accepted.get(&key).is_some_and(|c| Arc::ptr_eq(c, &conn)) {
+            accepted.remove(&key);
+        }
+        end.into()
     }
 }

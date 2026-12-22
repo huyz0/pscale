@@ -7,12 +7,16 @@ use std::io;
 use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::time::Duration;
 
-use rustls::server::WebPkiClientVerifier;
+use rustls::client::Resumption;
+use rustls::server::{NoServerSessionStorage, WebPkiClientVerifier};
 use rustls::{ClientConfig, RootCertStore, ServerConfig, version::TLS13};
 use rustls_pki_types::pem::PemObject;
 use rustls_pki_types::{CertificateDer, PrivateKeyDer, ServerName};
 use tokio::net::{TcpStream, lookup_host};
+use tokio::sync::Semaphore;
+use tokio::time::timeout;
 use tokio_rustls::{TlsAcceptor, TlsConnector};
 
 use crate::network::{Accepted, Dial, NodeId, Stream};
@@ -43,11 +47,22 @@ fn name_of(node: NodeId) -> io::Result<ServerName<'static>> {
 pub struct Tls {
     connector: TlsConnector,
     acceptor: TlsAcceptor,
+    /// Handshakes under way that others began.
+    handshakes: Arc<Semaphore>,
     /// `host:port` of each node, looked up at each attempt.
     addresses: Arc<BTreeMap<NodeId, String>>,
 }
 
+/// Anyone who reaches the port may begin one, and no more than this is held for all of them.
+const HANDSHAKES: usize = 256;
+const HANDSHAKE: Duration = Duration::from_secs(10);
+
 impl Tls {
+    /// Whether both ends run on a FIPS module in its approved mode (OQ-42).
+    pub fn fips(&self) -> bool {
+        self.connector.config().fips() && self.acceptor.config().fips()
+    }
+
     /// From PEM: this node's certificate (with those between it and the authority), its key, and
     /// the authority's certificate. The node's certificate names it `node-<id>.pscale.internal`.
     pub fn new(
@@ -74,19 +89,24 @@ impl Tls {
                 .build()
                 .map_err(|e| error(what, e))?;
         let pair = "the node's certificate and key";
-        let server = ServerConfig::builder_with_provider(Arc::clone(&provider))
+        let mut server = ServerConfig::builder_with_provider(Arc::clone(&provider))
             .with_protocol_versions(&[&TLS13])
             .map_err(|e| error("TLS 1.3", e))?
             .with_client_cert_verifier(clients)
             .with_single_cert(mine.clone(), key.clone_key())
             .map_err(|e| error(pair, e))?;
-        let client = ClientConfig::builder_with_provider(provider)
+        // A resumed session shows no certificate again: one that has expired since would get in.
+        server.session_storage = Arc::new(NoServerSessionStorage {});
+        server.send_tls13_tickets = 0;
+        let mut client = ClientConfig::builder_with_provider(provider)
             .with_protocol_versions(&[&TLS13])
             .map_err(|e| error("TLS 1.3", e))?
             .with_root_certificates(roots)
             .with_client_auth_cert(mine, key)
             .map_err(|e| error(pair, e))?;
+        client.resumption = Resumption::disabled();
         Ok(Self {
+            handshakes: Arc::new(Semaphore::new(HANDSHAKES)),
             connector: Arc::new(client).into(),
             acceptor: Arc::new(server).into(),
             addresses: Arc::new(addresses),
@@ -94,10 +114,16 @@ impl Tls {
     }
 
     /// The handshake on a connection that a peer opened. It fails for one without a valid
-    /// certificate of the authority.
+    /// certificate of the authority, for one that takes longer than 2 s, and for one that waits
+    /// 10 s behind 256 others.
     pub async fn accept(&self, tcp: TcpStream) -> io::Result<Accepted> {
         tcp.set_nodelay(true)?;
-        let stream = self.acceptor.accept(tcp).await?;
+        let shake = async {
+            let _one = self.handshakes.acquire().await;
+            // Strangers who say nothing give their places back soon.
+            timeout(HANDSHAKE / 5, self.acceptor.accept(tcp)).await?
+        };
+        let stream = timeout(HANDSHAKE, shake).await??;
         let certs = stream.get_ref().1.peer_certificates();
         let cert = certs
             .and_then(|c| c.first())
@@ -130,5 +156,51 @@ impl Dial for Tls {
             let stream = self.connector.connect(name_of(to)?, tcp).await?;
             Ok(Box::new(stream) as Box<dyn Stream>)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rcgen::{BasicConstraints, CertificateParams, CertifiedIssuer, IsCa, KeyPair};
+    use rustls::HandshakeKind;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt, duplex};
+
+    use super::*;
+
+    /// With tickets, a certificate would be looked at once and count for ever.
+    #[test]
+    fn every_connection_shows_its_certificate() {
+        let mut p = CertificateParams::new([]).unwrap();
+        p.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        let ca = CertifiedIssuer::self_signed(p, KeyPair::generate().unwrap()).unwrap();
+        let node = |n: u64| {
+            let p = CertificateParams::new([format!("node-{n}.pscale.internal")]).unwrap();
+            let key = KeyPair::generate().unwrap();
+            let cert = p.signed_by(&key, &ca).unwrap().pem();
+            let (key, ca) = (key.serialize_pem(), ca.pem());
+            Tls::new(
+                cert.as_bytes(),
+                key.as_bytes(),
+                ca.as_bytes(),
+                BTreeMap::new(),
+            )
+            .unwrap()
+        };
+        let (client, server) = (node(1), node(2));
+        let mut rt = tokio::runtime::Builder::new_current_thread();
+        rt.enable_all().build().unwrap().block_on(async {
+            for _ in 0..3 {
+                let (a, b) = duplex(1 << 16);
+                let name = name_of(2).unwrap();
+                let (c, s) =
+                    tokio::join!(client.connector.connect(name, a), server.acceptor.accept(b));
+                let (mut c, mut s) = (c.unwrap(), s.unwrap());
+                // A ticket would come with the first bytes.
+                s.write_all(b"x").await.unwrap();
+                s.flush().await.unwrap();
+                c.read_u8().await.unwrap();
+                assert_eq!(s.get_ref().1.handshake_kind(), Some(HandshakeKind::Full));
+            }
+        });
     }
 }

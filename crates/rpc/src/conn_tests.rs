@@ -1,8 +1,9 @@
 //! The rules of one connection, frame by frame.
 
-use proptest::prelude::*;
-
 use super::*;
+
+#[path = "conn_tests/bounds.rs"]
+mod bounds;
 
 const BOUNDS: Bounds = Bounds {
     queue: 1000,
@@ -12,7 +13,12 @@ const BOUNDS: Bounds = Bounds {
 };
 
 fn conn() -> Arc<Conn> {
-    Conn::new(BOUNDS)
+    Conn::new(BOUNDS, Peer::OpensChannels)
+}
+
+/// Whose peer sends messages.
+fn hearer() -> Arc<Conn> {
+    Conn::new(BOUNDS, Peer::SendsMessages)
 }
 
 fn frame(kind: Kind, channel: u32, len: usize) -> Head {
@@ -236,7 +242,13 @@ fn a_message_over_what_the_taker_allows_ends_it() {
     give(&c, Kind::DataPart, 1, b"123").unwrap();
     give(&c, Kind::Data, 1, b"456").unwrap();
     assert_eq!(is(c.recv(1, 5)), Some(Some(Bytes::from("12345"))));
+    give(&c, Kind::Data, 1, b"789").unwrap();
+    give(&c, Kind::End, 1, b"").unwrap();
     assert_eq!(c.recv(1, 5).err(), Some(Gone::TooLong));
+    // Nothing of the rest passes for a message or for a clean end.
+    assert_eq!(c.recv(1, 5).err(), Some(Gone::Lost));
+    assert_eq!(written(&c), [(Kind::Reset, 0)]);
+    assert_eq!(c.lock().inbox, 0);
 }
 
 #[test]
@@ -273,7 +285,7 @@ fn a_peer_that_breaks_the_rules_is_found_out() {
 
 #[test]
 fn messages_come_whole_and_within_their_limit() {
-    let (a, b) = (conn(), conn());
+    let (a, b) = (conn(), hearer());
     let msg = vec![7; 150_000];
     assert!(a.message(&msg));
     let out = a.take_out(Vec::new());
@@ -285,6 +297,8 @@ fn messages_come_whole_and_within_their_limit() {
     }
     assert_eq!(got, [Event::None, Event::None, Event::Message(msg.into())]);
 
+    // Written.
+    a.take_out(Vec::new());
     assert!(!a.message(&vec![0; BOUNDS.message + 1]));
     assert!(a.message(&vec![0; BOUNDS.message]));
     for _ in 0..3 {
@@ -296,73 +310,12 @@ fn messages_come_whole_and_within_their_limit() {
 }
 
 #[test]
-fn messages_behind_a_full_queue_are_dropped() {
-    let a = conn();
-    assert!(a.message(&[0; 5000]), "one alone always goes");
-    assert!(!a.message(b""));
-    a.take_out(Vec::new());
-    assert!(a.message(&[0; 500 - HEAD]));
-    assert!(!a.message(&[0; 501]));
-    assert!(a.message(&[0; 500]));
-}
-
-#[test]
-fn only_so_many_channels() {
-    let (a, b) = (conn(), conn());
-    let ids: Vec<_> = (0..3).map(|_| a.open().unwrap()).collect();
-    assert_eq!(a.open(), None);
-    carry(&a, &b).unwrap();
-    // Counted by who takes them too.
-    assert_eq!(give(&b, Kind::Open, 99, b""), Ok(Event::None));
-    assert_eq!(carry(&b, &a).unwrap(), [(Kind::Reset, 99, 0)]);
-    a.close(ids[1]);
-    assert!(a.open().is_some());
-}
-
-#[test]
 fn a_number_in_use_is_not_given_again() {
     let a = conn();
     a.lock().last = u32::MAX - 1;
     let first = a.open().unwrap();
     a.lock().last = u32::MAX - 1;
     assert_eq!((first, a.open()), (u32::MAX, Some(0)));
-}
-
-#[test]
-fn the_channel_that_brings_too_much_for_all_is_ended_alone() {
-    let c = conn();
-    let full = vec![0; MAX_PAYLOAD - HEAD];
-    for id in 1..=2 {
-        give(&c, Kind::Open, id, b"").unwrap();
-        for _ in 0..2 {
-            give(&c, Kind::Data, id, &full).unwrap();
-        }
-    }
-    let left = BOUNDS.inbox - 4 * MAX_PAYLOAD;
-    give(&c, Kind::Data, 2, &vec![0; left - HEAD]).unwrap();
-    assert_eq!(c.lock().inbox, BOUNDS.inbox);
-    assert!(c.take_out(Vec::new()).is_empty());
-    give(&c, Kind::Data, 2, b"").unwrap();
-    assert_eq!(c.recv(2, MAX_PAYLOAD).err(), Some(Gone::Lost));
-    assert_eq!(c.lock().inbox, 2 * MAX_PAYLOAD);
-    assert!(is(c.recv(1, MAX_PAYLOAD)).is_some());
-    let out = c.take_out(Vec::new());
-    let told = Head::read(&out).unwrap().unwrap();
-    assert_eq!(told, frame(Kind::Reset, 2, 0));
-}
-
-#[test]
-fn channels_wait_while_too_much_is_to_be_written() {
-    let a = Conn::new(Bounds {
-        queue: 2 * OUT,
-        message: 2 * OUT,
-        ..BOUNDS
-    });
-    let id = a.open().unwrap();
-    assert!(a.message(&vec![0; OUT]));
-    assert!(!sends(&a, id, b"x"));
-    a.take_out(Vec::new());
-    assert!(sends(&a, id, b"x"));
 }
 
 #[test]
@@ -382,35 +335,55 @@ fn a_lost_connection_gives_what_came_and_nothing_more() {
     assert!(c.take_out(Vec::new()).is_empty());
 }
 
-proptest! {
-    /// Whatever a peer sends, the connection keeps its bounds.
-    #[test]
-    fn random_frames_stay_within_the_bounds(
-        frames in prop::collection::vec((1u8..12, 0u32..5, 0usize..MAX_PAYLOAD, any::<bool>()), 0..200),
-    ) {
-        let c = conn();
-        for (kind, id, len, take) in frames {
-            let empty = [Kind::Open as u8, Kind::End as u8, Kind::Reset as u8];
-            let len = match kind {
-                k if empty.contains(&k) => 0,
-                k if k == Kind::Credit as u8 => 4,
-                _ => len,
-            };
-            let head = [&(len as u32).to_be_bytes()[..], &[kind], &id.to_be_bytes()].concat();
-            let h = Head::read(&head).unwrap().unwrap();
-            if c.receive(h, vec![0; len].into()).is_err() {
-                break;
-            }
-            if take {
-                let _ = c.recv(id, 100_000);
-            }
-            let g = c.lock();
-            prop_assert!(g.channels.len() <= BOUNDS.channels);
-            prop_assert!(g.partial.len() <= BOUNDS.message);
-            let held = |c: &Chan| c.inbox.iter().map(|(p, _)| HEAD + p.len()).sum::<usize>();
-            prop_assert_eq!(g.inbox, g.channels.values().map(held).sum::<usize>());
-            prop_assert!(g.inbox <= BOUNDS.inbox);
-            prop_assert!(g.channels.values().all(|c| c.partial.len() <= 100_000));
-        }
+#[test]
+fn each_connection_takes_only_what_it_is_for() {
+    for (peer, kind) in [
+        (Peer::Answers, Kind::Open),
+        (Peer::Answers, Kind::Message),
+        (Peer::Answers, Kind::MessagePart),
+        (Peer::SendsMessages, Kind::Open),
+        (Peer::OpensChannels, Kind::Message),
+    ] {
+        let c = Conn::new(BOUNDS, peer);
+        let r = give(&c, kind, 0, b"");
+        assert_eq!(r, Err(Malformed::Unexpected(kind as u8)), "{peer:?}");
     }
+}
+
+#[test]
+fn a_channel_both_finished_is_gone() {
+    let (a, b) = (conn(), conn());
+    let id = a.open().unwrap();
+    a.finish(id);
+    carry(&a, &b).unwrap();
+    assert!(matches!(a.is_gone(id), Look::Wait(_)));
+    assert!(matches!(b.is_gone(id), Look::Wait(_)));
+    b.finish(id);
+    carry(&b, &a).unwrap();
+    assert!(matches!(a.is_gone(id), Look::Is(())));
+    assert!(matches!(b.is_gone(id), Look::Is(())));
+}
+
+#[test]
+fn what_nobody_took_is_let_go_of_with_the_channel() {
+    let c = conn();
+    give(&c, Kind::Open, 1, b"").unwrap();
+    give(&c, Kind::Data, 1, b"unread").unwrap();
+    assert!(c.lock().inbox > 0);
+    c.close(1);
+    assert_eq!(c.lock().inbox, 0);
+}
+
+#[test]
+fn every_breach_has_words() {
+    use Malformed::*;
+    let all = [
+        Kind(9),
+        Length(9),
+        Unexpected(9),
+        TooLong,
+        TooMany,
+        OverCredit,
+    ];
+    assert!(all.iter().all(|m| m.to_string().len() > 10));
 }

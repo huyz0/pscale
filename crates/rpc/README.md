@@ -24,4 +24,6 @@ What the nodes of a cluster say to each other (decision OQ-69). It knows nothing
 | `network.rs` | the connections to all peers |
 | `tls.rs` | TCP and certificates |
 
-Benchmarks: `cargo bench -p pscale-rpc`.
+Benchmarks, `cargo bench -p pscale-rpc`, both ends on one thread over a pipe in memory, so without TLS and the
+kernel (provisional): a request of 100 bytes and its answer 2.3 µs, with a channel of its own 2.9 µs; of
+100 KB 29 µs (6.5 GiB/s); a message of 200 bytes 1.2 µs, of 256 KiB 36 µs.

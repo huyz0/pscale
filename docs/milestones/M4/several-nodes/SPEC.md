@@ -32,7 +32,7 @@ group each, a client connected to any node. Decision OQ-69 has the choices and t
   claims and that the cluster file lists; a Raft message whose `from` is not that id is dropped. A
   connection without one, with an expired one or of another cluster gets no answer to any request.
 - AC-31: frames decode to what was encoded, for every message kind; cut, altered or oversized input is
-  refused, closes the connection and allocates no more than the frame limit, for random bytes too.
+  refused, closes the connection and allocates no more than the frame limit, while a running connection is fed random bytes.
 - AC-32: a request is answered once or fails; it is never run twice. A peer that stops reading holds
   at most a bounded queue: Raft's batches beyond it are dropped, a request beyond it fails. Raft's
   batches do not wait behind a large answer (their own connection).
@@ -68,7 +68,7 @@ group each, a client connected to any node. Decision OQ-69 has the choices and t
 
 | AC | Test first | Wrong behaviour it catches |
 |---|---|---|
-| 30, 31, 32 | `crates/rpc/tests`: certificates made in the test, property tests over frames, a peer that does not read | an open port that anyone may feed; a slow peer that fills memory |
+| 30, 31, 32 | `crates/rpc/tests`: certificates made in the test, property tests over frames and over a running connection (a coverage-guided fuzzer needs a nightly compiler, which the repository does not have), a peer that does not read | an open port that anyone may feed; a slow peer that fills memory |
 | 33, 36 | the store on simulated links and disks, planted faults first (acknowledge before the quorum) | lost commits |
 | 34, 41 | callgrind before and after; `scripts/server-vs-pg.sh` | a tax on the one-node server |
 | 35 | three nodes, one with another key; a leader change after a fold | two groups writing one bucket |

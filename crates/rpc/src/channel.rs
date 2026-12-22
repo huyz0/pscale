@@ -5,6 +5,7 @@ use std::pin::pin;
 use std::sync::Arc;
 
 use bytes::Bytes;
+use tokio::sync::Mutex;
 
 use crate::conn::{Conn, Gone, Look};
 
@@ -47,11 +48,17 @@ impl From<Gone> for Lost {
 pub struct Channel {
     conn: Arc<Conn>,
     id: u32,
+    /// Held while a message goes out: the parts of two would be read as one.
+    sending: Mutex<()>,
 }
 
 impl Channel {
     pub(crate) fn new(conn: Arc<Conn>, id: u32) -> Self {
-        Self { conn, id }
+        Self {
+            conn,
+            id,
+            sending: Mutex::const_new(()),
+        }
     }
 
     async fn until<T>(
@@ -82,10 +89,12 @@ impl Channel {
 
     /// Sends a message, waiting while the other side has too much that it has not taken.
     pub async fn send(&self, msg: &[u8]) -> Result<(), Lost> {
+        let _one = self.sending.lock().await;
         let mut sent = Sent(self, 0);
-        self.until(|c| c.send(self.id, msg, &mut sent.1)).await?;
+        let r = self.until(|c| c.send(self.id, msg, &mut sent.1)).await;
+        // It ended by itself: if the peer left, what it said before can still be read.
         sent.1 = 0;
-        Ok(())
+        r
     }
 
     /// The next message, none once the other side finished. One longer than `max` ends it.
@@ -93,7 +102,7 @@ impl Channel {
         self.until(|c| c.recv(self.id, max)).await
     }
 
-    /// Waits until the other side has let go.
+    /// Waits until the other side has let go, or both have finished.
     pub async fn gone(&self) {
         let _ = self.until(|c| Ok::<_, Gone>(c.is_gone(self.id))).await;
     }

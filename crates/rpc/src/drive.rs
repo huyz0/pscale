@@ -14,7 +14,7 @@ use crate::conn::{Conn, Event};
 use crate::frame::{HEAD, Head, Kind, MAX_PAYLOAD};
 
 /// A shorter payload is copied out of the buffer it came in, so that it does not keep all of it.
-const COPIED: usize = 4 << 10;
+const COPIED: usize = 16 << 10;
 /// Looks at whether the peer lives within the time it is given.
 const LOOKS: u32 = 4;
 /// What a writer keeps for the next frames.
@@ -100,8 +100,9 @@ pub(crate) async fn run<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                 };
                 *n >= LOOKS
             };
-            // Both: a peer may still speak and yet take nothing.
-            if count(&mut unheard, &heard) | count(&mut unwritten, &wrote) {
+            // A peer may still speak and yet take nothing.
+            let (deaf, dumb) = (count(&mut unwritten, &wrote), count(&mut unheard, &heard));
+            if deaf || dumb {
                 return io::ErrorKind::TimedOut.into();
             }
         }
@@ -110,6 +111,7 @@ pub(crate) async fn run<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
         e = read => e,
         e = write(conn, writer, &wrote) => e,
         e = watch => e,
+        () = conn.stop.notified() => io::ErrorKind::ConnectionReset.into(),
     }
 }
 

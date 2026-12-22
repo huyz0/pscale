@@ -63,6 +63,8 @@ pub enum Malformed {
     Unexpected(u8),
     /// A message longer than the settings allow.
     TooLong,
+    /// More channels than it may open, again and again.
+    TooMany,
     /// More on a channel than its credit.
     OverCredit,
 }
@@ -74,6 +76,7 @@ impl fmt::Display for Malformed {
             Malformed::Length(n) => write!(f, "a frame of {n} bytes"),
             Malformed::Unexpected(k) => write!(f, "a frame of kind {k} that has no place there"),
             Malformed::TooLong => write!(f, "a message over the limit"),
+            Malformed::TooMany => write!(f, "too many channels"),
             Malformed::OverCredit => write!(f, "more bytes than were allowed on a channel"),
         }
     }

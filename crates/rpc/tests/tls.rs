@@ -211,3 +211,23 @@ fn a_node_without_an_address_is_not_reached() {
         assert_eq!(a.why_not(2).unwrap(), "it has no address");
     });
 }
+
+#[test]
+fn who_begins_no_handshake_is_not_waited_for() {
+    let mut b = tokio::runtime::Builder::new_current_thread();
+    let rt = b.enable_all().start_paused(true).build().unwrap();
+    rt.block_on(async {
+        let ca = authority();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let _silent = TcpStream::connect(listener.local_addr().unwrap())
+            .await
+            .unwrap();
+        let (tcp, _) = listener.accept().await.unwrap();
+        let t = tls(&certificate(&ca, 2, false), &ca, BTreeMap::new());
+        let r = timeout(Duration::from_secs(11), t.accept(tcp))
+            .await
+            .unwrap();
+        assert_eq!(r.err().unwrap().kind(), std::io::ErrorKind::TimedOut);
+        assert_eq!(t.fips(), cfg!(feature = "fips"));
+    });
+}

@@ -7,6 +7,10 @@ license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+# TLS on the FIPS 140-3 module (OQ-42), as pscale-crypto's feature of this name.
+fips = ["rustls/fips"]
+
 [dependencies]
 bytes = "1.11"
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std"] }

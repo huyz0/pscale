@@ -15,6 +15,19 @@ use crate::frame::{HEAD, Head, Kind, MAX_PAYLOAD, put, put_message};
 pub(crate) const WINDOW: usize = 256 << 10;
 /// What channels may have waiting to be written, all together, before they wait.
 const OUT: usize = 4 << 20;
+/// Only frames without a payload, which nothing else holds back, bring it to this.
+const CONTROL: usize = 2 * OUT;
+
+/// What the peer does on a connection; this side does the rest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Peer {
+    /// It answers on the channels opened here, if any.
+    Answers,
+    /// It sends messages.
+    SendsMessages,
+    /// It opens channels.
+    OpensChannels,
+}
 
 /// Bounds of a connection.
 #[derive(Clone, Copy, Debug)]
@@ -55,6 +68,8 @@ struct Chan {
 #[derive(Debug, Default)]
 struct Inner {
     out: Vec<u8>,
+    /// Bytes the driver took to write and has not finished.
+    writing: usize,
     channels: BTreeMap<u32, Chan>,
     /// The last channel opened here.
     last: u32,
@@ -93,6 +108,9 @@ pub(crate) enum Look<T> {
 pub(crate) struct Conn {
     inner: Mutex<Inner>,
     bounds: Bounds,
+    peer: Peer,
+    /// The driver is to stop.
+    pub stop: Notify,
     /// There is something to write.
     pub write: Notify,
     /// What waited has been written.
@@ -100,10 +118,12 @@ pub(crate) struct Conn {
 }
 
 impl Conn {
-    pub fn new(bounds: Bounds) -> Arc<Self> {
+    pub fn new(bounds: Bounds, peer: Peer) -> Arc<Self> {
         Arc::new(Self {
             inner: Mutex::default(),
             bounds,
+            peer,
+            stop: Notify::new(),
             write: Notify::new(),
             room: Arc::default(),
         })
@@ -118,7 +138,7 @@ impl Conn {
     /// the bound. One alone may be over it.
     pub fn message(&self, msg: &[u8]) -> bool {
         let mut g = self.lock();
-        let waits = g.out.len();
+        let waits = g.out.len() + g.writing;
         if g.lost || msg.len() > self.bounds.message {
             return false;
         }
@@ -141,7 +161,7 @@ impl Conn {
     pub fn open(&self) -> Option<u32> {
         let mut g = self.lock();
         let g = &mut *g;
-        if g.lost || g.channels.len() >= self.bounds.channels {
+        if g.lost || g.channels.len() >= self.bounds.channels || g.out.len() >= CONTROL {
             return None;
         }
         // After four billion, numbers come again: past those still open.
@@ -159,7 +179,9 @@ impl Conn {
 
     /// Takes what waits to be written, giving `spare`'s memory for what comes next.
     pub fn take_out(&self, spare: Vec<u8>) -> Vec<u8> {
-        std::mem::replace(&mut self.lock().out, spare)
+        let mut g = self.lock();
+        g.writing = g.out.len();
+        std::mem::replace(&mut g.out, spare)
     }
 
     /// The connection is gone: whoever waits is told.
@@ -183,6 +205,9 @@ impl Conn {
             Kind::Greeting | Kind::Refused => return Err(unexpected),
             Kind::Alive => return empty.map(|()| Event::None),
             Kind::MessagePart | Kind::Message => {
+                if self.peer != Peer::SendsMessages {
+                    return Err(unexpected);
+                }
                 if g.partial.len() + payload.len() > self.bounds.message {
                     return Err(Malformed::TooLong);
                 }
@@ -198,10 +223,14 @@ impl Conn {
                 return Ok(Event::Message(whole.into()));
             }
             Kind::Open => {
-                if g.channels.contains_key(&h.channel) {
+                if self.peer != Peer::OpensChannels || g.channels.contains_key(&h.channel) {
                     return Err(unexpected);
                 }
                 empty?;
+                // One that asks on and on and does not read the answers.
+                if g.out.len() >= CONTROL {
+                    return Err(Malformed::TooMany);
+                }
                 if g.channels.len() >= self.bounds.channels {
                     put(&mut g.out, Kind::Reset, h.channel, &[]);
                     self.write.notify_one();
@@ -219,7 +248,8 @@ impl Conn {
         match h.kind {
             Kind::End => {
                 empty?;
-                c.ended = true;
+                // What came before may have been dropped: this is no clean end then.
+                c.ended |= !c.reset;
             }
             Kind::Reset => {
                 empty?;
@@ -307,6 +337,12 @@ impl Conn {
                 self.write.notify_one();
             }
             if c.partial.len() + piece.len() > max {
+                // What follows would be read as the rest of another message.
+                (c.reset, c.ended) = (true, false);
+                g.inbox -= c.forget();
+                c.news.notify_waiters();
+                put(&mut g.out, Kind::Reset, id, &[]);
+                self.write.notify_one();
                 return Err(Gone::TooLong);
             }
             if last && c.partial.is_empty() {
@@ -331,11 +367,13 @@ impl Conn {
         Ok(Look::Wait(Arc::clone(&c.news)))
     }
 
-    /// Whether the peer let go of the channel or the connection is gone.
+    /// Whether the peer let go of the channel, both sides finished or the connection is gone.
     pub fn is_gone(&self, id: u32) -> Look<()> {
         let g = self.lock();
         match g.channels.get(&id) {
-            Some(c) if !g.lost && !c.reset => Look::Wait(Arc::clone(&c.news)),
+            Some(c) if !g.lost && !c.reset && !(c.ended && c.finished) => {
+                Look::Wait(Arc::clone(&c.news))
+            }
             _ => Look::Is(()),
         }
     }
@@ -349,6 +387,7 @@ impl Conn {
             && !c.reset
             && !std::mem::replace(&mut c.finished, true)
         {
+            c.news.notify_waiters();
             put(&mut g.out, Kind::End, id, &[]);
             self.write.notify_one();
         }
@@ -362,6 +401,8 @@ impl Conn {
             return;
         };
         g.inbox -= c.forget();
+        // Another of the holder's futures may wait on it.
+        c.news.notify_waiters();
         if !g.lost && !c.reset && !(c.ended && c.finished) {
             put(&mut g.out, Kind::Reset, id, &[]);
             self.write.notify_one();
