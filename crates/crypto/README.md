@@ -5,7 +5,7 @@ The one cryptographic module pscale uses: aws-lc-rs over AWS-LC, so the FIPS 140
 
 - `sha256`, `Sha256`: one-shot and streaming SHA-256 (fold record digests, integrity).
 - `MacKey`, `hmac_sha256`: HMAC-SHA-256 with a constant-time `verify` (metadata MACs).
-- `hkdf_sha256`, `Key::derive`, `sst_key`, `entry_key`: the derivations of
+- `hkdf_sha256`, `Key::derive`, `sst_key`, `log_key`: the derivations of
   [security](../../docs/design/security.md) §3.1, with length-prefixed inputs so no two
   derivations collide.
 - `Aead`, `Nonce`: AES-256-GCM sealed and opened in place under a caller-derived nonce, with

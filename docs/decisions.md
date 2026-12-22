@@ -1460,6 +1460,15 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   noisy shared host). The cost: a damaged segment loses that database's whole window, which was
   so already for the entry; and apply order across databases within one window is by database,
   not arrival, which no transaction can see (one database each).
+- **A log key per 1,024 entries (payload format 3):** the first server commits one transaction a
+  window, so a key per entry made an HKDF and an AES key schedule a
+  quarter of an insert's instructions. The run `⌊index / 1024⌋` replaces the index in the
+  derivation and the node keeps each database's last cipher, asking for the DEK each time so that
+  a revocation holds from the next entry. Nonces are the module's random 96 bits, at most 1,024 of
+  them under a key: a repeat has a chance below 2⁻⁷⁶, where SP 800-38D asks for 2⁻³². The
+  associated data still binds the index, so a segment moved within its run does not open. The
+  cost: a leaked log key opens up to 1,024 entries of its database rather than one; nothing gives
+  such a key out, and whoever reads the node's memory has the DEK.
 - **The engine on the log (AC-18):** one engine per group on each node (`pscale_txn::Replica`).
   A commit is acknowledged only when its own record is applied; the leader hands out its
   engine only once it applied every entry up to the start of its term and only while it holds
@@ -1497,8 +1506,8 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   simulator, with AZ+1 in both windows of a change and a switch that counts the incoming set
   instead; M3 adds the joint configuration to `TxlogRecovery.tla` with that mutant.
 
-**Reopen if:** HKDF per database per entry passes a fifth of the commit path in a profile with
-many databases per window (then cache each DEK's extracted key and only expand per entry);
+**Reopen if:** key derivation passes a fifth of the commit path in a profile with many databases
+per window that each commit rarely (then cache each DEK's extracted key and only expand);
 zeros ahead save nothing on the deployment's disk, journalled and with barriers; padding exceeds 25% of log bytes written under the M3 benchmark mix (then a
 ping-pong tail block); recovery after AZ+1 measures above 30 s p99 in M7; a recovery stalls in operation because
 the recoverer that bound an adopted survivor cannot run again under its node id (then build

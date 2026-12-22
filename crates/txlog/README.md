@@ -7,7 +7,7 @@ sans-I/O `Node` driven by a `Host` (send, sync, apply, the config store).
   closes it into one Raft entry. One flush per node covers every group's ready, and one batch
   per destination carries every group's messages.
 - **Sealing** (security §3.2, OQ-50): each database's records of a window are one AES-256-GCM
-  segment under `entry_key(DEK, group, term, index)` with a nonce the crypto module chose, and
+  segment under `log_key(DEK, group, term, index)`, the same for 1,024 entries, with a nonce the crypto module chose, and
   associated data binding group, term, index, database and segment position. Followers open
   committed entries; a leader applies its own windows from the plaintext it sealed.
 - **Persistence:** a message Raft holds until its entries are durable goes out after the sync;

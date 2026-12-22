@@ -29,15 +29,18 @@ pub fn sst_key(dek: &Key, sst_id: u128) -> Key {
     dek.derive(b"sst", &[&sst_id.to_be_bytes()])
 }
 
-/// The key of one log entry: HKDF(DEK, "log" ‖ group ‖ term ‖ index). A new
-/// term gives a new key, so an overwritten index never repeats a (key, nonce).
-pub fn entry_key(dek: &Key, group_id: u64, term: u64, index: u64) -> Key {
+/// Log entries whose segments of one database share a key.
+pub const LOG_RUN: u64 = 1024;
+
+/// The key of the log entries of one run, `index / LOG_RUN`: HKDF(DEK, "log" ‖ group ‖ term ‖
+/// run). It seals one segment an entry, so at most `LOG_RUN` nonces are drawn under it.
+pub fn log_key(dek: &Key, group_id: u64, term: u64, index: u64) -> Key {
     dek.derive(
         b"log",
         &[
             &group_id.to_be_bytes(),
             &term.to_be_bytes(),
-            &index.to_be_bytes(),
+            &(index / LOG_RUN).to_be_bytes(),
         ],
     )
 }

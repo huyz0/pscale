@@ -104,7 +104,7 @@ decisions OQ-10, OQ-12, OQ-35 and OQ-50.
   last flush; on Linux the real file system writes with `O_DIRECT` in 4 KiB-aligned blocks,
   padding a partial block and never rewriting a synced one (OQ-50), tested on a real directory.
 - AC-13: Records are sealed above the engine: each database's records of a window are sealed
-  together as one segment by `pscale-crypto` under `entry_key(DEK of the database, group, term,
+  together as one segment by `pscale-crypto` under `log_key(DEK of the database, group, term,
   index)` with a nonce the module chose, stored in the segment, and associated data binding
   group, term, index, database and the segment's position; a segment moved to another place
   fails to open and stops the group; a segment whose database's key is revoked is skipped and

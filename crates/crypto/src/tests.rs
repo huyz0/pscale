@@ -83,11 +83,12 @@ fn derived_keys_are_deterministic_and_separated() {
     assert_eq!(sst_key(&dek, 42), sst_key(&dek, 42));
     assert_ne!(sst_key(&dek, 42), sst_key(&dek, 43));
     assert_ne!(sst_key(&dek, 42), sst_key(&key(2), 42));
-    let e = entry_key(&dek, 1, 2, 3);
-    assert_eq!(e, entry_key(&dek, 1, 2, 3));
-    assert_ne!(e, entry_key(&dek, 9, 2, 3));
-    assert_ne!(e, entry_key(&dek, 1, 9, 3));
-    assert_ne!(e, entry_key(&dek, 1, 2, 9));
+    let e = log_key(&dek, 1, 2, 3);
+    assert_eq!(e, log_key(&dek, 1, 2, 3));
+    assert_ne!(e, log_key(&dek, 9, 2, 3));
+    assert_ne!(e, log_key(&dek, 1, 9, 3));
+    assert_eq!(e, log_key(&dek, 1, 2, crate::LOG_RUN - 1), "one run");
+    assert_ne!(e, log_key(&dek, 1, 2, crate::LOG_RUN));
     assert_ne!(dek.derive(b"x", &[b"ab"]), dek.derive(b"y", &[b"ab"]));
     // The same bytes split differently are different derivations.
     assert_ne!(
@@ -114,11 +115,11 @@ fn derived_keys_are_deterministic_and_separated() {
 }
 
 #[test]
-fn sst_and_entry_keys_never_collide_on_equal_bytes() {
+fn sst_and_log_keys_never_collide_on_equal_bytes() {
     // An SST id whose 16 bytes equal an entry's (group, term) spelling.
     let dek = key(3);
     let id = (1u128 << 64) | 2;
-    let entry = entry_key(&dek, 1, 2, 0);
+    let entry = log_key(&dek, 1, 2, 0);
     assert_ne!(sst_key(&dek, id), entry);
     assert_ne!(
         dek.derive(b"sst", &[&1u64.to_be_bytes(), &2u64.to_be_bytes()]),
@@ -286,7 +287,7 @@ fn derivation_info_is_the_length_prefixed_format() {
         "00000008 0000000000000001 00000008 0000000000000002 00000008 0000000000000003",
     ));
     hkdf_sha256(dek.expose_secret(), &[], &[&info], &mut want).unwrap();
-    assert_eq!(entry_key(&dek, 1, 2, 3).expose_secret(), &want);
+    assert_eq!(log_key(&dek, 1, 2, 3 * 1024 + 5).expose_secret(), &want);
 }
 
 #[test]

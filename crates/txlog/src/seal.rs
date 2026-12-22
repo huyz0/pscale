@@ -1,5 +1,6 @@
 //! Records sealed above the log engine (AC-13, security §3.2): each database's records of a
-//! window as one segment under `entry_key(DEK of the database, group, term, index)`, with a
+//! window as one segment under `log_key(DEK of the database, group, term, index)`, the same for
+//! a run of [`LOG_RUN`] entries, with a
 //! nonce the crypto module chose, stored beside it, and associated data binding where it
 //! belongs. One seal per database per window, not per record: the module's nonce draw costs
 //! more than sealing a small record.
@@ -11,11 +12,13 @@
 //! `"pscale-log" | group | term | index | db | segment`, so a segment moved to another group,
 //! entry, database or position fails to open.
 
-use pscale_crypto::{Aead, Key, NONCE_LEN, Nonce, TAG_LEN, entry_key};
+use std::collections::BTreeMap;
+
+use pscale_crypto::{Aead, Key, LOG_RUN, NONCE_LEN, Nonce, TAG_LEN, log_key};
 use pscale_raft::{Index, Term};
 
 /// The payload format this code writes.
-pub const VERSION: u8 = 2;
+pub const VERSION: u8 = 3;
 const HEADER: usize = 1 + 4;
 const SEGMENT_OVERHEAD: usize = 8 + 4 + 4 + NONCE_LEN + TAG_LEN;
 const RECORD_OVERHEAD: usize = 4 + 4;
@@ -72,10 +75,22 @@ fn aad(group: u64, term: Term, index: Index, db: u64, segment: u32) -> [u8; AAD_
     a
 }
 
-/// Seals windows and opens entries: one key derivation and one seal per database per entry.
-/// Reused across entries: its scratch keeps its capacity.
+/// Databases whose last cipher a sealer keeps: as many as a group has at most.
+const CACHED: usize = 1024;
+
+/// The cipher last used for a database, and what its key was derived from.
+struct Cached<A> {
+    dek: Key,
+    /// The group, the term and the run of the entry.
+    place: (u64, Term, Index),
+    aead: A,
+}
+
+/// Seals windows and opens entries: one seal per database per entry, and one key derivation per
+/// database per run of entries. Reused across entries: its scratch keeps its capacity.
 pub struct Sealer<C: Ciphers> {
     ciphers: C,
+    cached: BTreeMap<u64, Cached<C::Aead>>,
     scratch: Vec<u8>,
     /// A window's records as (database, ordinal), sorted into segments.
     order: Vec<(u64, u32)>,
@@ -89,6 +104,7 @@ impl<C: Ciphers> Sealer<C> {
     pub fn new(ciphers: C) -> Self {
         Self {
             ciphers,
+            cached: BTreeMap::new(),
             scratch: Vec::new(),
             order: Vec::new(),
             skipped: Vec::new(),
@@ -109,21 +125,34 @@ impl<C: Ciphers> Sealer<C> {
         })
     }
 
+    /// The cipher of `db` for an entry. The key source is asked each time, so a revoked or
+    /// changed key takes effect at the next entry.
     fn cipher(
         &mut self,
         group: u64,
         term: Term,
         index: Index,
         db: u64,
-    ) -> Result<C::Aead, SealError> {
+    ) -> Result<&mut C::Aead, SealError> {
         let Some(dek) = self.ciphers.dek(db) else {
+            self.cached.remove(&db);
             return Err(if self.ciphers.revoked(db) {
                 SealError::Revoked(db)
             } else {
                 SealError::NoKey(db)
             });
         };
-        Ok(self.ciphers.aead(&entry_key(&dek, group, term, index)))
+        let place = (group, term, index / LOG_RUN);
+        let kept = self.cached.get(&db);
+        if !kept.is_some_and(|c| c.place == place && c.dek == dek) {
+            if self.cached.len() >= CACHED {
+                self.cached.clear();
+            }
+            let aead = self.ciphers.aead(&log_key(&dek, group, term, index));
+            self.cached.insert(db, Cached { dek, place, aead });
+        }
+        let c = self.cached.get_mut(&db).expect("kept or just inserted");
+        Ok(&mut c.aead)
     }
 
     /// Seals the window's `count` records, `record(ordinal)` giving each one's database and
@@ -172,7 +201,7 @@ impl<C: Ciphers> Sealer<C> {
         let mut segments = 0u32;
         for run in order.chunk_by(|a, b| a.0 == b.0) {
             let db = run[0].0;
-            let mut aead = self.cipher(group, term, index, db)?;
+            let aead = self.cipher(group, term, index, db)?;
             out.extend_from_slice(&db.to_be_bytes());
             out.extend_from_slice(&(run.len() as u32).to_be_bytes());
             let len_at = out.len();

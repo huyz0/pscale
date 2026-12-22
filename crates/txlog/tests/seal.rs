@@ -5,7 +5,7 @@
 mod common;
 
 use common::keys::{SealLog, TestCiphers};
-use pscale_crypto::{Aead, entry_key};
+use pscale_crypto::{Aead, log_key};
 use pscale_txlog::{Ciphers, SealError, Sealer, VERSION, sealed_len};
 
 fn sealer() -> Sealer<TestCiphers> {
@@ -156,7 +156,7 @@ fn a_segment_moved_to_another_position_or_database_fails() {
 fn a_segment_whose_records_do_not_fill_it_is_malformed() {
     // Sealed by hand under the right key: authentic, but its record count is wrong.
     let mut c = TestCiphers::new(1, [10], SealLog::default());
-    let key = entry_key(&c.dek(10).unwrap(), 7, 3, 42);
+    let key = log_key(&c.dek(10).unwrap(), 7, 3, 42);
     let mut aead = c.aead(&key);
     let record = |o: u32, b: &[u8]| {
         let mut r = o.to_be_bytes().to_vec();
@@ -185,6 +185,62 @@ fn a_segment_whose_records_do_not_fill_it_is_malformed() {
         p.extend_from_slice(&tag);
         let mut s = Sealer::new(TestCiphers::new(1, [10], SealLog::default()));
         assert_eq!(open(&mut s, 7, 3, 42, &p), Err(SealError::Malformed));
+    }
+}
+
+/// A database's key serves a run of entries, and is asked of the source for each: a revoked, a
+/// replaced and a restored one count at the next entry.
+#[test]
+fn a_run_of_entries_shares_a_key_until_the_databases_key_changes() {
+    let log = SealLog::default();
+    let mut s = Sealer::new(TestCiphers::new(1, [10, 20], log.clone()));
+    let keys = |log: &SealLog| {
+        let keys: std::collections::BTreeSet<_> = log.borrow().keys().map(|k| k.0).collect();
+        (keys.len(), log.borrow().len())
+    };
+    // Two databases, one run, then the next run, another term and another group.
+    let kept: Vec<Vec<u8>> = (1024..1034).map(|i| seal(&mut s, 7, 3, i)).collect();
+    assert_eq!(keys(&log), (2, 20));
+    seal(&mut s, 7, 3, 2048);
+    assert_eq!(keys(&log), (4, 22));
+    seal(&mut s, 7, 4, 1025);
+    assert_eq!(keys(&log), (6, 24));
+    seal(&mut s, 8, 3, 1025);
+    assert_eq!(keys(&log), (8, 26));
+    // Another sealer, and this one after other keys, open what the first run sealed.
+    let mut other = Sealer::new(TestCiphers::new(2, [10, 20], SealLog::default()));
+    for (i, p) in (1024..).zip(&kept) {
+        assert_eq!(open(&mut other, 7, 3, i, p), open(&mut s, 7, 3, i, p));
+        assert_eq!(open(&mut s, 7, 3, i, p).unwrap().len(), window().len());
+        assert_eq!(
+            open(&mut s, 7, 3, i + 1, p),
+            Err(SealError::Auth { segment: 0 }),
+            "moved"
+        );
+    }
+    let first = s.ciphers_mut().deks[&10].clone();
+    s.ciphers_mut().deks.insert(10, first.derive(b"new", &[]));
+    assert_eq!(
+        open(&mut s, 7, 3, 1024, &kept[0]),
+        Err(SealError::Auth { segment: 0 })
+    );
+    s.ciphers_mut().deks.insert(10, first);
+    assert!(open(&mut s, 7, 3, 1024, &kept[0]).is_ok());
+    s.ciphers_mut().revoke(10);
+    open(&mut s, 7, 3, 1024, &kept[0]).unwrap();
+    assert_eq!(s.parked(), [10]);
+}
+
+/// Ciphers are kept for as many databases as a group has, and more still seal and open.
+#[test]
+fn more_databases_than_ciphers_are_kept_for_seal_and_open() {
+    let n = 1500;
+    let mut s = Sealer::new(TestCiphers::new(1, 0..n, SealLog::default()));
+    for i in [1, 2] {
+        let mut p = Vec::new();
+        s.seal(7, 3, i, n as usize, |o| (o as u64, b"x"), &mut p)
+            .unwrap();
+        assert_eq!(open(&mut s, 7, 3, i, &p).unwrap().len(), n as usize);
     }
 }
 
