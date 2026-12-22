@@ -54,6 +54,7 @@ fn resolve(t: &mut Three, l: usize, b: Branch, commit_ts: Option<Timestamp>) -> 
 #[test]
 fn a_new_leader_has_the_locks_and_the_moves_before_it_serves() {
     let mut t = Three::new();
+    t.error = Some(std::time::Duration::ZERO);
     let l = t.serving(&[0, 1, 2]);
     t.write(l, 1);
     t.exchange();

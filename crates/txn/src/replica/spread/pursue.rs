@@ -21,9 +21,7 @@ impl Replica {
     /// Goes on with what the log, the clock or a silence allows: to be called after
     /// [`Replica::observe`], and at least every tick while a transaction is open.
     pub fn pursue<D: LogDisk, C: Ciphers, H: Host>(&mut self, node: &mut Node<D, C>, host: &mut H) {
-        if !self.serves() {
-            return;
-        }
+        // What is in the log is so, lease or not.
         let logged = self.take_prepared();
         for (id, _) in logged {
             // One of another group's decision, or an outcome of this one's.
@@ -35,6 +33,9 @@ impl Replica {
             } else {
                 self.voted(id);
             }
+        }
+        if !self.serves() {
+            return;
         }
         self.adopt();
         self.decide(node, host);

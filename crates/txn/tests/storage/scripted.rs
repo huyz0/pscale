@@ -28,7 +28,7 @@ fn logs(w: &World) -> Vec<(Index, Index)> {
     let log = |i| {
         let p = w.process(i);
         let s = p.state();
-        let raft = s.node.as_ref()?.raft(G)?;
+        let raft = s.node.as_ref()?.raft(w.cell.group)?;
         Some((raft.first_index(), raft.last_index()))
     };
     (0..3).filter_map(log).collect()

@@ -89,7 +89,7 @@ impl Replica {
     }
 
     /// Prepares and outcomes of this leader that the log has now, applied, in log order, with
-    /// their log indexes.
+    /// their log indexes. [`Replica::pursue`] takes them itself.
     pub fn take_prepared(&mut self) -> Vec<(TxnId, Index)> {
         std::mem::take(&mut self.prepared)
     }
