@@ -12,6 +12,8 @@ mod distinct;
 mod distinct_tests;
 mod reserve;
 mod state;
+#[cfg(test)]
+mod state_tests;
 mod table;
 
 use std::sync::Arc;

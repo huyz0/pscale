@@ -383,3 +383,54 @@ fn a_null_qual_arm_stops_its_row() {
     assert_eq!(r.unwrap(), ints(&[]));
     assert_eq!(scans, 0);
 }
+
+/// A run computes its init values before its first batch: `$1 / 0` over
+/// an empty table raises on the first `next`; a run over rows hands out
+/// every one, batch by batch.
+#[test]
+fn a_run_starts_its_init_values_before_the_first_batch() {
+    use crate::ops::{Run, Settings};
+    use std::sync::Arc;
+    let mut src = MemSource::new();
+    src.insert(&tab(E, "e"), &[]).unwrap();
+    let rows: Vec<Vec<Datum>> = (0..5_000).map(|i| vec![Datum::Int8(i)]).collect();
+    src.insert(&tab(T, "t"), &rows).unwrap();
+    let src: Arc<MemSource> = Arc::new(src);
+    let settings = Settings {
+        params: Arc::from(vec![Datum::Int8(4)]),
+        date_style: Env::default().date_style,
+        now: None,
+        budget: MemoryBudget::new(1 << 20),
+        interrupt: None,
+    };
+    let p1 = Expr::Param {
+        index: 1,
+        ty: SqlType::INT8,
+    };
+    let q = Query {
+        init: vec![InitValue::Expr(p1.binary(BinaryOp::Div, int(0)))],
+        root: scan(E),
+    };
+    let mut run = Run::new(Arc::new(q), settings.clone(), src.clone()).unwrap();
+    let mut out = crate::batch::Batch::empty();
+    assert_eq!(
+        run.next(&mut out).unwrap_err().state,
+        SqlState::DivisionByZero
+    );
+    let q = Query {
+        init: vec![InitValue::Expr(
+            Expr::Param {
+                index: 1,
+                ty: SqlType::INT8,
+            }
+            .binary(BinaryOp::Div, int(2)),
+        )],
+        root: scan(T),
+    };
+    let mut run = Run::new(Arc::new(q), settings, src).unwrap();
+    let mut n = 0;
+    while run.next(&mut out).unwrap() {
+        n += out.rows();
+    }
+    assert_eq!(n, 5_000);
+}

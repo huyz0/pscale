@@ -131,3 +131,34 @@ fn reserve_for_charges_what_the_append_takes() {
         }
     }
 }
+
+/// Appending row by row doubles each buffer, the bitmap too: a handful
+/// of charges, and never more than twice the bytes the rows need.
+#[test]
+fn appending_row_by_row_doubles_every_buffer() {
+    let mut rng = Rng::new(5);
+    let (_, src) = random_batch(&mut rng, 4_096);
+    for c in &src.columns {
+        let mut d = c.gather(&[]);
+        let mut charges = 0;
+        for i in 0..c.len() as u32 {
+            d.reserve_for(c, Sel::Some(&[i]), |b| {
+                charges += usize::from(b > 0);
+                Ok(())
+            })
+            .unwrap();
+            d.extend_from(c, Sel::Some(&[i])).unwrap();
+        }
+        let all: Vec<u32> = (0..c.len() as u32).collect();
+        let tight = c.gather(&all).heap_bytes();
+        // 4,096 rows: 13 doublings of the values, the bitmap's and the
+        // strings' besides.
+        assert!(charges <= 40, "{}: {charges} charges", c.ty);
+        assert!(
+            d.heap_bytes() <= 2 * tight + 64,
+            "{}: {} for {tight}",
+            c.ty,
+            d.heap_bytes()
+        );
+    }
+}

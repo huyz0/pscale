@@ -115,3 +115,84 @@ fn a_constant_join_condition_gates_inner_and_semi_joins_only() {
         SqlState::DivisionByZero
     );
 }
+
+/// The rows a semi or anti join decides before a residual raises are
+/// handed out first, as Postgres sends them before the error: left rows
+/// 0 to 9, the residual raising at 5.
+#[test]
+fn rows_decided_before_a_residual_raises_come_out_first() {
+    let (l, r) = (side(1), side(2));
+    let rows: Vec<Vec<Datum>> = (0..10).map(|i| vec![Datum::Int8(i)]).collect();
+    let mut src = MemSource::new();
+    src.insert(&l, &rows).unwrap();
+    src.insert(&r, &rows).unwrap();
+    // 1 / (a - 5): raises at 5, negative or 0 below it, positive above.
+    let inv = || {
+        Expr::lit(Datum::Int8(1)).binary(
+            BinaryOp::Div,
+            Expr::col(0).binary(BinaryOp::Sub, Expr::lit(Datum::Int8(5))),
+        )
+    };
+    let below: Vec<Vec<Datum>> = rows[..5].to_vec();
+    let cases = [
+        (
+            JoinKind::Semi,
+            inv().binary(BinaryOp::Eq, inv()),
+            below.clone(),
+        ),
+        (
+            JoinKind::Anti,
+            inv().binary(BinaryOp::Gt, Expr::lit(Datum::Int8(0))),
+            below,
+        ),
+        (JoinKind::Anti, inv().binary(BinaryOp::Eq, inv()), vec![]),
+    ];
+    for (kind, residual, want) in cases {
+        let plan = PhysicalPlan::HashJoin {
+            left: Box::new(scan(&l)),
+            right: Box::new(scan(&r)),
+            kind,
+            keys: vec![(Expr::col(0), Expr::col(0))],
+            residual: Some(residual),
+        };
+        let cx = Context {
+            env: Env::default(),
+            source: &src,
+            interrupt: None,
+        };
+        let budget = MemoryBudget::new(1 << 20);
+        let mut op = crate::ops::build(&plan, &budget).unwrap();
+        let mut out = crate::batch::Batch::empty();
+        let mut got = Vec::new();
+        let err = loop {
+            match op.next(&cx, &mut out) {
+                Ok(true) => out.live().for_each(|i| got.push(out.row(i))),
+                Ok(false) => panic!("{kind:?}: no error"),
+                Err(e) => break e,
+            }
+        };
+        assert_eq!(err.state, SqlState::DivisionByZero);
+        assert_eq!(got, want, "{kind:?}");
+    }
+    // 300 right rows per key, more than one round of tries takes: the
+    // rows after the failing one are never tried again, so their own
+    // error (22003 from a * 2e18, at 6 and up) never replaces it.
+    let mut twice = MemSource::new();
+    twice.insert(&l, &rows).unwrap();
+    twice.insert(&r, &vec![rows.clone(); 300].concat()).unwrap();
+    let big = Expr::col(0)
+        .binary(
+            BinaryOp::Mul,
+            Expr::lit(Datum::Int8(2_000_000_000_000_000_000)),
+        )
+        .binary(BinaryOp::Gt, Expr::lit(Datum::Int8(0)));
+    let plan = PhysicalPlan::HashJoin {
+        left: Box::new(scan(&l)),
+        right: Box::new(scan(&r)),
+        kind: JoinKind::Semi,
+        keys: vec![(Expr::col(0), Expr::col(0))],
+        residual: Some(Expr::And(vec![inv().binary(BinaryOp::Eq, inv()), big])),
+    };
+    let err = run(&twice, &plan).unwrap_err();
+    assert_eq!(err.state, SqlState::DivisionByZero, "{}", err.message);
+}

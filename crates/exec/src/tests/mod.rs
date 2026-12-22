@@ -3,9 +3,11 @@
 mod agg;
 mod agg_edges;
 mod batch;
+mod batches;
 mod expr;
 mod join;
 mod join_gate;
+mod numeric;
 mod ops;
 mod plan;
 mod plan_sql;
@@ -16,6 +18,7 @@ mod scalar;
 mod scan;
 mod shapes;
 mod sort;
+mod unsupported;
 
 use crate::types::{Numeric, SqlType, TypeKind, float8_cmp};
 use std::cmp::Ordering;

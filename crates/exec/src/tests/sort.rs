@@ -122,3 +122,49 @@ fn ties_nulls_and_cut_off_equal_a_stable_reference_sort() {
         }
     }
 }
+
+/// A constant `LIMIT` over `ORDER BY` keeps only the first rows while
+/// sorting (Postgres's bounded sort), so a top-N fits a budget the whole
+/// sort does not, with an absent, null or constant `OFFSET`.
+#[test]
+fn a_constant_limit_bounds_the_sort_under_a_budget() {
+    let t = table(vec![Field::new("x", SqlType::INT8, false)]);
+    let n = 100_000i64;
+    let rows: Vec<Vec<Datum>> = (0..n).map(|i| vec![Datum::Int8(i * 7919 % n)]).collect();
+    let mut src = MemSource::new();
+    src.insert(&t, &rows).unwrap();
+    let sort = PhysicalPlan::Sort {
+        input: Box::new(PhysicalPlan::SeqScan {
+            table: t,
+            projection: vec![0],
+            filter: None,
+        }),
+        keys: vec![SortKey {
+            expr: Expr::col(0),
+            descending: true,
+            nulls_first: true,
+        }],
+    };
+    let small = || MemoryBudget::new(256 << 10);
+    let whole = run(&sort, &src, &small()).unwrap_err();
+    assert_eq!(whole.state, crate::error::SqlState::OutOfMemory);
+    let lit = Expr::lit;
+    let counts = [
+        (lit(Datum::Int8(3)), None, 0),
+        (lit(Datum::Int8(3)), Some(lit(Datum::Int8(2))), 2),
+        (lit(Datum::Int8(3)), Some(Expr::null(SqlType::INT8)), 0),
+        (lit(Datum::Int8(3)), Some(lit(Datum::Int8(1))), 1),
+    ];
+    for (limit, offset, skip) in counts {
+        let top = PhysicalPlan::Limit {
+            input: Box::new(sort.clone()),
+            limit: Some(limit),
+            offset,
+        };
+        let got = run(&top, &src, &small()).unwrap();
+        let want: Vec<Vec<Datum>> = (0..3)
+            .map(|i| vec![Datum::Int8(n - 1 - skip - i)])
+            .collect();
+        assert_eq!(got, want, "skip {skip}");
+    }
+}
