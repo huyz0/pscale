@@ -25,6 +25,9 @@ impl Expr {
                 Expr::Cast { arg, to } | Expr::AssignCast { arg, to } => arg
                     .ty(&[])
                     .is_ok_and(|from| stable_cast(from.kind, to.kind)),
+                Expr::NullIf { left, right } => {
+                    stable_null_if(left, right, &[]).unwrap_or_default()
+                }
                 _ => false,
             }
         });
@@ -161,6 +164,11 @@ impl Expr {
                 let (l, r) = (f(left)?, f(right)?);
                 if is_null(&l) || is_null(&r) {
                     l
+                } else if stable_null_if(&l, &r, input)? {
+                    Expr::NullIf {
+                        left: Box::new(l),
+                        right: Box::new(r),
+                    }
                 } else {
                     rebuild(
                         Expr::NullIf {
@@ -277,6 +285,12 @@ fn stable_cast(from: TypeKind, to: TypeKind) -> bool {
     (text(from) && datetime(to))
         || (styled && text(to))
         || Func::casting(from, to).is_some_and(Func::is_stable)
+}
+
+/// Whether `NULLIF` converts its left side by the session's zone.
+fn stable_null_if(left: &Expr, right: &Expr, input: &[Field]) -> Result<bool> {
+    let (from, to) = (left.ty(input)?.kind, right.ty(input)?.kind);
+    Ok(Func::comparable(from, to).is_some_and(Func::is_stable))
 }
 
 /// A node whose children are folded: null if strict with a null constant

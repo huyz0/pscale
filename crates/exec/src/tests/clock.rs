@@ -2,12 +2,13 @@
 //! interval.
 
 use crate::expr::Expr;
+use crate::func::Func;
 use crate::scalar::datetime::civil_from_days;
 use crate::scalar::eval::{Env, eval_row};
 use crate::scalar::ops::to_text;
 use crate::scalar::tz::Zone;
 use crate::scalar::{Style, interval_in};
-use crate::types::{Datum, Interval, SqlType};
+use crate::types::{Datum, Interval, SqlType, TimeTz};
 
 /// 2024-07-01 22:30 UTC.
 const SUMMER: i64 = ((8_948 * 24 + 22) * 60 + 30) * 60_000_000;
@@ -75,6 +76,41 @@ fn a_time_without_a_date_takes_todays_offset() {
     assert_eq!(read(zone, ty, "UTC", Some(WINTER)), "22007");
     let dated = "2024-07-01 10:00 America/New_York";
     assert_eq!(read(dated, ty, "UTC", Some(WINTER)), "10:00:00-04");
+}
+
+/// `timetz_at_local`: by the season of the clock, except where the zone's
+/// name is also an abbreviation, which stands for one offset.
+#[test]
+fn a_local_time_is_by_the_clock() {
+    let at_local = Func::by_oid(6336).expect("timezone(timetz)");
+    let t = Datum::TimeTz(TimeTz {
+        micros: 10 * 3_600_000_000,
+        zone: 0,
+    });
+    for (zone, now, west) in [
+        ("America/New_York", SUMMER, 4),
+        ("America/New_York", WINTER, 5),
+        ("Europe/Paris", SUMMER, -2),
+        ("CET", SUMMER, -1),
+        ("CET", WINTER, -1),
+        ("<+05>-5", SUMMER, -5),
+    ] {
+        let style = Style {
+            zone: Zone::named(zone.as_bytes()).expect("a zone"),
+            ..Style::default()
+        };
+        let env = Env {
+            style: &style,
+            now: Some(now),
+            ..Env::default()
+        };
+        let want = TimeTz {
+            micros: (10 - west) * 3_600_000_000,
+            zone: west as i32 * 3_600,
+        };
+        let got = at_local.call(std::slice::from_ref(&t), &env).unwrap();
+        assert_eq!(got, Datum::TimeTz(want), "{zone} at {now}");
+    }
 }
 
 #[test]

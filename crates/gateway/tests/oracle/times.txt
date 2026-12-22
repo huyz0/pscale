@@ -137,6 +137,10 @@ select nullif(date '2020-01-01', timestamptz '2020-01-02'), nullif(date '2020-01
 select nullif(timestamp '2020-01-01 10:00', timestamptz '2020-01-01 11:00'), nullif(4::int4, 5::int8), nullif(4::int8, 4::int2), nullif(1.5::float4, 2::float8)
 select date '5000000-01-01' in (timestamp '2020-01-01', timestamp '2020-01-02'), date '5000000-01-01' not in (timestamp '2020-01-01', timestamptz '2020-01-02')
 select date '2020-01-01' in (timestamp '2020-01-01', timestamptz '2020-01-02'), timestamp '2020-01-01' in (date '2020-01-01', date '2020-01-02')
+select nullif(date '2020-01-01', timestamptz '2020-01-01 00:00+00')
+set timezone = 'Asia/Tokyo'
+select nullif(date '2020-01-01', timestamptz '2020-01-01 00:00+00')
+set timezone = 'UTC'
 # `TimeZone` as a number, as C reads one.
 set timezone = ' 5'
 show timezone

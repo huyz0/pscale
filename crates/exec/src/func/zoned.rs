@@ -94,7 +94,9 @@ zoned! { TABLE;
     6334 "timezone" (t: TimestampTz) -> Timestamp Strict true |env| = tstz::to_timestamp(t, &env.style.zone);
     6335 "timezone" (t: Timestamp) -> TimestampTz Strict true |env| = tstz::from_timestamp(t, &env.style.zone);
     6336 "timezone" (t: TimeTz) -> TimeTz Strict true |env| =
-        Ok(at_offset(t, tstz::west_now(env.style.clock(env.now))?).key());
+        // `timetz_at_local` passes the zone's name on, which may also be an
+        // abbreviation, as `CET` is.
+        timetz_at(&zone_named(env.style.zone.name().as_bytes())?, t, env).map(types::TimeTz::key);
 }
 
 /// The function that casts one date or time type to another.

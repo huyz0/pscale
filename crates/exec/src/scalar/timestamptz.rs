@@ -372,15 +372,6 @@ pub(crate) fn shifted(t: i64, west: i32) -> Result<i64> {
     checked(t.wrapping_sub(i64::from(west) * 1_000_000))
 }
 
-/// Seconds west of UTC in the session's zone at the start of the
-/// transaction.
-pub(crate) fn west_now(clock: Clock<'_>) -> Result<i32> {
-    clock
-        .local()
-        .map(|(_, west)| west)
-        .map_err(datetime::field_error)
-}
-
 /// The start of the transaction, which `Env` may lack.
 pub(crate) fn transaction_start(clock: Clock<'_>) -> Result<i64> {
     clock

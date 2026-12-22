@@ -94,8 +94,10 @@ impl Expr {
                 result.ok_or_else(|| mismatch("COALESCE needs an argument".to_string()))
             }
             Expr::NullIf { left, right } => {
-                let l = left.ty(input)?;
-                binary_type(BinaryOp::Eq, l, right.ty(input)?)?;
+                let (l, r) = (left.ty(input)?, right.ty(input)?);
+                if Func::comparable(l.kind, r.kind).is_none() {
+                    binary_type(BinaryOp::Eq, l, r)?;
+                }
                 Ok(l)
             }
         }

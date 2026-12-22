@@ -114,8 +114,6 @@ fn a_skipped_time_reads_by_the_old_offset_and_a_repeated_one_by_the_new() {
     assert_eq!(paris.of_local(twice + 3600).abbreviation, "CET");
 }
 
-/// The index gives the same place as a search does, at every transition of
-/// every zone and beside it.
 #[test]
 fn strings_from_rows_leave_room_for_others() {
     let kept = Zone::named(b"KEPT5").unwrap();
@@ -131,6 +129,8 @@ fn strings_from_rows_leave_room_for_others() {
     assert_ne!(kept, hours(5));
 }
 
+/// The index gives the same place as a search does, at every transition of
+/// every zone and beside it.
 #[test]
 fn a_time_is_found_in_its_step() {
     let posix = [

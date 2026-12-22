@@ -119,10 +119,7 @@ impl Lowerer<'_> {
                     .transpose()?,
             },
             Expr::Coalesce { args, .. } => X::Coalesce(self.list(args)?),
-            Expr::NullIf { eq, args, .. } => {
-                let (l, r) = self.pair(*eq, args)?;
-                self.null_if(&args[0], l, r)?
-            }
+            Expr::NullIf { eq, args, .. } => self.null_if(*eq, args)?,
             Expr::InList { arg, list, op, all } => {
                 let row = op_row(*op)?;
                 let negated = match (row.name, *all) {
@@ -153,26 +150,26 @@ impl Lowerer<'_> {
         args.iter().map(|a| self.expr(a)).collect()
     }
 
-    /// `NULLIF` of `arg` and another, which are `l` and `r` as `=` compares them: the value is
-    /// `arg`'s own.
-    fn null_if(&self, arg: &Expr, l: X, r: X) -> SqlResult<X> {
-        let own = self.expr(arg)?;
-        if own == l {
-            let (left, right) = (Box::new(l), Box::new(r));
-            return Ok(X::NullIf { left, right });
+    /// `NULLIF`, whose value is the first argument's own.
+    fn null_if(&self, op: Oid, args: &[Expr]) -> SqlResult<X> {
+        let [l, r] = args else {
+            return Err(SqlError::internal("NULLIF takes two operands"));
+        };
+        let row = op_row(op)?;
+        let common = common_kind(row.left, row.right)?;
+        let (own, right) = (ty(l.ty())?, widen(self.expr(r)?, r.ty(), common)?);
+        // A number returns from the wider type unchanged; a date may be past the times it is
+        // compared with, and the executor converts it only to compare.
+        let number = own.kind != common && own.kind.is_numeric();
+        let mut left = self.expr(l)?;
+        if own.kind != common && Func::comparable(own.kind, common).is_none() {
+            left = widen(left, l.ty(), common)?;
         }
-        let t = ty(arg.ty())?;
-        if t.kind.is_numeric() {
-            // The wider kind holds every value of the narrower.
-            let (left, right) = (Box::new(l), Box::new(r));
-            return Ok(X::NullIf { left, right }.cast(t));
-        }
-        // A date may be past the times it is compared with.
-        Ok(X::Case {
-            operand: None,
-            whens: vec![(l.binary(BinaryOp::Eq, r), X::null(t))],
-            otherwise: Some(Box::new(own)),
-        })
+        let e = X::NullIf {
+            left: Box::new(left),
+            right: Box::new(right),
+        };
+        Ok(if number { e.cast(own) } else { e })
     }
 
     /// The two operands of a comparison, cast to one kind as the operator compares them.

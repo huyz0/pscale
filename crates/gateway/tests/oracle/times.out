@@ -472,6 +472,24 @@ columns ?column?:16:1:-1:0 ?column?:16:1:-1:0
 row t | t
 done SELECT 1
 ready I
+> select nullif(date '2020-01-01', timestamptz '2020-01-01 00:00+00')
+columns nullif:1082:4:-1:0
+row null
+done SELECT 1
+ready I
+> set timezone = 'Asia/Tokyo'
+done SET
+parameter TimeZone=Asia/Tokyo
+ready I
+> select nullif(date '2020-01-01', timestamptz '2020-01-01 00:00+00')
+columns nullif:1082:4:-1:0
+row 2020-01-01
+done SELECT 1
+ready I
+> set timezone = 'UTC'
+done SET
+parameter TimeZone=UTC
+ready I
 > set timezone = ' 5'
 done SET
 parameter TimeZone=<+05>-05
