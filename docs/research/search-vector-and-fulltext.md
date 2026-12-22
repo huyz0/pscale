@@ -154,3 +154,18 @@ own old buffer. The same workload and kind of VM, provisional, exact statistics 
   numbers are from one machine, slower that day than the one in the table above.
 - **The seal stays at about 1.2 s.** Of it, half decodes the buffer, a quarter hashes and adds the terms again, a
   quarter writes. Reusing the hash, and decoding one part while adding another, gained nothing.
+
+**Opening segments, and handing them over (2026-12-22)** `[code]`, provisional, both builds in turn on one
+machine; 1,000,000 versions of one word and 100,000 of them written again in a second segment, files mapped:
+
+| | Before | After |
+|---|---|---|
+| Open the index | 440 to 465 ms | 23 to 30 ms |
+| Heap held once open | 14.2 MiB | 4.2 MiB |
+| First snapshot, at the newest commit | 29 to 31 ms | 2 to 3 ms |
+| First snapshot older than half the versions | 23 to 26 ms | 42 to 46 ms |
+
+- **Begin timestamps stay on disk.** Among snapshots, only one older than a segment's newest version reads them,
+  so that one case got slower; log replay and merges read them too. Ends, and which versions a seal or merge left out, are in one small file beside the
+  segment; what is held is about 43 bytes for each ended version.
+- **Three nodes over one log,** with random handovers, merges and restarts, answer as the model does.
