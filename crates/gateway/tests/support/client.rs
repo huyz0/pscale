@@ -17,7 +17,7 @@ pub struct Client {
     closed: bool,
 }
 
-fn message(tag: u8, body: &[u8]) -> Vec<u8> {
+pub fn message(tag: u8, body: &[u8]) -> Vec<u8> {
     let mut m = vec![tag];
     m.extend_from_slice(&(body.len() as u32 + 4).to_be_bytes());
     m.extend_from_slice(body);
@@ -84,7 +84,7 @@ impl Client {
         self.send(b'p', last.as_bytes());
     }
 
-    fn raw(&mut self, bytes: &[u8]) {
+    pub fn raw(&mut self, bytes: &[u8]) {
         // A server that already closed may refuse it; the next read shows the close.
         let _ = self.stream.write_all(bytes);
     }

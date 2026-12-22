@@ -1607,6 +1607,7 @@ dependencies = [
 name = "pscale-gateway"
 version = "0.1.0"
 dependencies = [
+ "criterion 0.8.2",
  "pscale-catalog",
  "pscale-crypto",
  "pscale-exec",
@@ -1616,6 +1617,7 @@ dependencies = [
  "pscale-txlog",
  "pscale-txn",
  "pscale-wire",
+ "stats_alloc",
  "tokio",
 ]
 
