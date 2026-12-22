@@ -17,3 +17,4 @@ AC-80. A part adds its row below when its spec is written.
 | Part | Track | Crates |
 |---|---|---|
 | [two-phase](two-phase/SPEC.md) | Atomic commit across txlog groups (OQ-65) | `pscale-txn`, `pscale-clock`, `pscale-bucket`, `pscale-fold` |
+| [several-nodes](several-nodes/SPEC.md) | A server of several nodes, a database over several groups (OQ-69) | `pscale-rpc`, `pscale-store`, `pscale-catalog`, `pscale-gateway`, `pscale-node` |

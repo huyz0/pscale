@@ -80,6 +80,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-66 | Built-in functions run from a **table keyed by `pg_proc` OID**, each entry a batch kernel and its scalar twin made by one macro; every type of FR-T1 gets a dense column where it has a fixed width, and shares the bytes column where it has not; time zones come from pinned IANA data |
 | OQ-67 | A warm point read finds its row through **head tables**: the few key bytes behind a shared prefix, side by side as integers, for the entries of a data block and the fences of an index partition. The file says only their shape; a decode makes them in the page. A row is handed on in the page it lies in, not copied |
 | OQ-68 | **Deadlocks across groups:** the leader where a wait has lasted `deadlock_timeout` asks group by group whom those in its way wait for; once that leads back it asks all of them again, and only if each is still in the same wait is it the victim, with `40P01` |
+| OQ-69 | **A server of several nodes:** a session runs at the leader of its database's anchor group and any other node relays it; the transaction handle has a part in each group it touches, local or over `pscale-rpc` (mutual TLS over TCP); a spread database is marked in its id, and each table lives whole in one group, the anchor's unless said otherwise |
 
 ## Detail
 
@@ -2775,3 +2776,75 @@ this is for a cycle no single leader sees.
 
 **Reopen if:** statements lock in several groups in parallel; or searches take more than 1% of a leader's CPU
 in a workload with a hot row over groups; or a real cycle passes 1,000 transactions.
+
+### OQ-69: how several nodes make one server
+
+Decided while specifying M4's second part. The transaction layer can commit across groups (OQ-65,
+OQ-68), but one process holds the only voter of the only group. What carries messages, where does a
+session run, and how do a database's tables come to lie in several groups?
+
+**Decision**
+- **A session runs at the leader of the anchor group,** the one with the database's catalog. The node the
+  client reached authenticates it and relays its frames, unread but for their headers. This is OQ-23's hop
+  with the whole session at the executor instead of its settings at the gateway: `currval`, portals,
+  settings and prepared statements need no protocol of their own. For it, the executor gives the relay the
+  session's *portable state* (settings, prepared statements) when that changed and the session is idle;
+  the relay opens the session with it at the next leader. A relay never sends a statement again that may
+  have run.
+- **So only one process runs a database's SQL.** The catalog cache, id counters and plan cache stay as
+  OQ-57 has them, thrown away and seeded again at each new term of the anchor group.
+- **The transaction handle spans groups, not the executor.** `Txn` finds the group of a key by its table and
+  opens a part there at the first touch: a call on this node's replica, or a request to the node that
+  leads the group. The executor, the catalog and the gateway see one transaction. A snapshot is one
+  timestamp for all parts; what the transaction itself wrote is told by a count per part.
+- **Statements that touch another group send it row operations,** scans in chunks. Fragments that run
+  there (OQ-27) replace this when distributed queries are built; the seam is the same.
+- **`pscale-rpc`:** TCP with mutual TLS 1.3 by rustls over aws-lc-rs, as OQ-42 allows. A node's certificate names its id
+  (OQ-32). Two connections for each pair of nodes and direction: one for Raft and the commit protocol, whose messages may be
+  lost and are dropped when its queue is full, and one for requests, each with a credit of bytes so
+  that no scan fills memory. Frames carry a length, a kind and a number, checked against a limit before anything
+  is allocated.
+- **A request is sent once.** If its connection breaks, its transaction fails: `40001` before `COMMIT`,
+  `08007` during it. The other side drops a part when its connection ends or when nobody names it for
+  `participant_timeout`.
+- **A node keeps one lock** around its log and all its replicas: they share the log and its flush, and a node
+  leads two groups at most (OQ-36). Reads go on sharing it.
+- **Who is where comes from a file** given to every node: nodes (id, address, AZ) and groups (id, members).
+  Group 1 holds the directory. It stands in for gossip, the membership record and the meta ranges until M4's
+  splits need them. Leaders are found by asking: a node that does not lead says who does, if it knows.
+- **A spread database is marked by a bit of its id,** set by `CREATE DATABASE d WITH spread = true`. Every
+  replica of every group must know it before it serves (OQ-65), a follower with a cold memory included; an
+  id says so without a record to read or a message to wait for. The price: a database does not become
+  spread later. That needs a logged switch and waits for automatic spreading (routing §4.1).
+- **A table lives whole in one group:** the anchor's, as OQ-26 has it for tables without partitions, or the one
+  named by `CREATE TABLE ... WITH (pscale.group = n)`. Its rows, indexes and its lock (OQ-57) lie there;
+  its catalog rows in the anchor group. Partitions, when they come, are tables placed this way.
+  A group keeps its share of a database in one bucket.
+- **The clock's error bound is an option,** `--clock-error`, which the operator vouches for, as CockroachDB's
+  `--max-offset` is. Reading ClockBound replaces it where there is one (OQ-7). Without either, a spread
+  database is read-only.
+
+**Evidence**
+- The gateway and the catalog reach rows only through `Store::begin` and `Txn`: nothing above needs to
+  know of groups `[code]`.
+- TiProxy moves idle sessions between servers with exactly these two parts, session variables and
+  prepared statements `[mem]`.
+- An id counter in the memory of one process would give the same table id twice if two nodes ran DDL for one
+  database `[code]`.
+- The lock of a table in its own group, not beside the catalog: else every write into another group would lock in
+  the anchor group too, and commit in two phases `[design]`.
+
+**Not chosen**
+- *SQL at whichever node the client reached,* every row operation remote: no relay to build, but each
+  statement of a small database pays a round trip a row, against OQ-23, and two nodes would need one catalog.
+- *Each statement forwarded, the settings kept at the gateway* (OQ-23's text): the same single hop, plus
+  a protocol for every piece of state a statement may change. Reads on zone replicas may bring it back.
+- *QUIC:* streams that do not wait for each other, but a userspace stack that costs more CPU a byte
+  than TCP on the same path `[mem]`; two connections keep Raft clear of scans.
+- *gRPC:* a schema and an HTTP/2 stack for messages both ends of which are ours.
+- *Every database spread when the server has several groups:* each commit would wait for the clock, and none
+  would work without a bound.
+
+**Reopen if:** relaying costs more CPU than PgBouncer does for the same work (AC-45); or statements that
+touch another group's rows are over 10% of a workload before fragments are built; or the one lock of a node
+that leads two busy groups costs over 10% of its throughput.
