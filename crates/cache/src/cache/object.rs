@@ -161,7 +161,6 @@ impl CachedObject {
             let dkey = key.decoded();
             let dhash = dkey.hash64();
             if let Some(b) = cache.0.ram.get(&dkey, dhash) {
-                c.ram_hits.fetch_add(1, Ordering::Relaxed);
                 out.push(Some(b));
             } else if let Some(raw) = cache.nvme_get(&key, key.hash64()) {
                 c.nvme_hits.fetch_add(1, Ordering::Relaxed);
@@ -245,15 +244,10 @@ impl CachedObject {
     }
 
     /// The decoded entry for `len` bytes at `offset`, if RAM holds it: one key, one lookup.
-    fn decoded_hit(&self, offset: u64, len: u32) -> Option<Bytes> {
+    #[inline]
+    pub fn decoded_hit(&self, offset: u64, len: u32) -> Option<Bytes> {
         let hash = decoded_hash(self.hash, offset, len);
-        let b = self.cache.0.ram.get_decoded(&self.key, offset, len, hash)?;
-        self.cache
-            .0
-            .counters
-            .ram_hits
-            .fetch_add(1, Ordering::Relaxed);
-        Some(b)
+        self.cache.0.ram.get_decoded(&self.key, offset, len, hash)
     }
 
     /// Several ranges at once: each a cached read, the misses fetched in parallel.

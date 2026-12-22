@@ -4,9 +4,12 @@
 mod common;
 
 use common::*;
+use futures_util::future::poll_immediate;
 use pscale_bucket::store::sst_key;
-use pscale_bucket::{Cursor, is_gone};
+use pscale_bucket::{Cursor, View, is_gone};
 use pscale_sst::KeyRange;
+use std::pin::pin;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// `n` rows of `len` incompressible bytes in one table of `db` at timestamp `t`.
@@ -156,4 +159,55 @@ fn a_small_file_is_read_in_few_requests_and_a_newer_one_in_none() {
     assert_eq!(w.run(common::rows(&mut c, 1_000)).len(), 800);
     let gets = w.gets() - before;
     assert!(gets <= 14, "{gets} requests for 400 KiB");
+}
+
+/// Security §3.5: a row found in one file is not held in its page while another file is fetched,
+/// so a revocation meanwhile frees it at once. (The metadata a read is searching stays.)
+#[test]
+fn no_page_is_held_while_a_read_waits_for_other_files() {
+    const ROW: usize = 100 << 10;
+    // The version of row 0, a long one, in each file, oldest file first; each file also has a later commit, so
+    // that no answer rules an older file out before it is asked.
+    let newest = |t: u64| {
+        let mut rows = table(1, 400, 1_000, t);
+        rows.push((key(1, 1, 799), t + 10, Some(vec![1])));
+        rows[0].2 = Some(vec![1; ROW]);
+        rows
+    };
+    let k = key(1, 1, 0);
+    // Which files are in the cache, whole or but for the row's block, and the steps of the clock until
+    // that row is in hand and the others are not.
+    for (whole, meta, steps) in [(2, 9, 0), (0, 9, 0), (1, 9, 0), (9, 2, 2), (9, 0, 2)] {
+        let mut w = World::new(4 << 10);
+        (1..=3).for_each(|t| w.file(0, &newest(t), &KeyRange::all()));
+        let cache = w.roomy_cache();
+        let all = w.manifest.set.ssts.clone();
+        for (i, read) in [(whole, 0), (meta, 700)] {
+            if let Some(file) = all.get(i) {
+                w.manifest.set.ssts = vec![file.clone()];
+                let one = View::new(Arc::new(w.manifest.clone()), &cache, w.keys.clone());
+                w.run(one.get(&key(1, 1, read), ts(99))).unwrap().unwrap();
+            }
+        }
+        w.manifest.set.ssts = all;
+        w.latency(10);
+        let v = View::new(Arc::new(w.manifest.clone()), &cache, w.keys.clone());
+        let mut get = pin!(v.get(&k, ts(99)));
+        w.run(async {
+            assert!(poll_immediate(get.as_mut()).await.is_none());
+            for _ in 0..steps {
+                w.time.advance(Duration::from_millis(11));
+                assert!(poll_immediate(get.as_mut()).await.is_none());
+            }
+        });
+        assert!(cache.stats().page_bytes > 0);
+        cache.revoke(1);
+        let held = cache.stats().page_bytes;
+        assert!(held < ROW as u64, "{whole} {meta}: {held}");
+        // What was fetched before the revocation may be refused, never answered wrong.
+        match w.run(get) {
+            Ok(found) => assert_eq!(found.unwrap().ts.as_u64(), 3),
+            Err(e) => assert!(matches!(e, pscale_sst::Error::Revoked(1)), "{e}"),
+        }
+    }
 }

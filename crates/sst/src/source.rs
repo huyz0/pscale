@@ -11,6 +11,7 @@ use crate::scan::{DEFAULT_GAP, coalesce};
 use bytes::Bytes;
 use std::collections::BTreeMap;
 use std::future::Future;
+use std::ops::Range;
 use std::sync::Mutex;
 
 /// Where a decode hook writes a section's plaintext: a cache's managed pages (locked, zeroed when
@@ -147,6 +148,18 @@ pub trait Sections: Sync {
                 .pop()
                 .ok_or(Error::Corrupt("no page"))
         }
+    }
+
+    /// The one section at `h`, if it is at hand: what [`Sections::page`] would answer without
+    /// waiting, asked before a decode hook is made ready for a miss.
+    #[inline]
+    fn hit(&self, _h: Handle) -> Option<Self::Page> {
+        None
+    }
+
+    /// The bytes `at` of a page: a copy, unless the page can be kept for them.
+    fn part(page: Self::Page, at: Range<usize>) -> Bytes {
+        Bytes::copy_from_slice(&page.as_ref()[at])
     }
 
     /// The section at `h`, whose stored bytes the caller already holds (from the manifest).

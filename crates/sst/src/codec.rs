@@ -72,6 +72,7 @@ impl<'a> Cursor<'a> {
     }
 
     /// Bytes consumed so far.
+    #[inline]
     pub fn pos(&self) -> usize {
         self.pos
     }
@@ -100,11 +101,13 @@ impl<'a> Cursor<'a> {
     }
 
     /// A little-endian u16.
+    #[inline]
     pub fn u16(&mut self) -> Result<u16> {
         Ok(u16::from_le_bytes(self.array()?))
     }
 
     /// A little-endian u32.
+    #[inline]
     pub fn u32(&mut self) -> Result<u32> {
         Ok(u32::from_le_bytes(self.array()?))
     }
@@ -130,13 +133,18 @@ impl<'a> Cursor<'a> {
         Ok(*a)
     }
 
-    /// A LEB128 u64. Lengths in blocks are nearly always one byte: that case is inlined.
+    /// A LEB128 u64. Lengths in blocks are nearly always one byte, or two for a value: those
+    /// cases are inlined.
     #[inline(always)]
     pub fn varint(&mut self) -> Result<u64> {
-        match self.buf.get(self.pos) {
-            Some(&b) if b < 0x80 => {
+        match self.buf.get(self.pos..) {
+            Some(&[b, ..]) if b < 0x80 => {
                 self.pos += 1;
                 Ok(u64::from(b))
+            }
+            Some(&[a, b, ..]) if b < 0x80 => {
+                self.pos += 2;
+                Ok(u64::from(a & 0x7F) | u64::from(b) << 7)
             }
             _ => self.long_varint(),
         }
@@ -170,6 +178,7 @@ impl<'a> Cursor<'a> {
     }
 
     /// A length-prefixed byte string of at most `max` bytes.
+    #[inline]
     pub fn bytes(&mut self, max: usize) -> Result<&'a [u8]> {
         let n = self.len(max)?;
         self.take(n)

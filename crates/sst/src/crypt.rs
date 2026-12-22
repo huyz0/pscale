@@ -8,6 +8,7 @@
 
 use crate::codec::{self, Codec, Cursor, crc32c};
 use crate::error::{Error, Result};
+use crate::{block, index};
 use std::sync::Arc;
 
 /// Bytes in a GCM nonce.
@@ -32,6 +33,26 @@ pub enum SectionKind {
     Filter = 3,
     /// A database section.
     Database = 4,
+}
+
+impl SectionKind {
+    /// For a section whose page holds heads made on decoding: how many bytes they take.
+    fn room(self) -> Option<fn(&[u8]) -> usize> {
+        match self {
+            SectionKind::Block => Some(block::room),
+            SectionKind::Index => Some(index::room),
+            SectionKind::Filter | SectionKind::Database => None,
+        }
+    }
+
+    /// Makes the heads of the section in the first `stored` bytes of `page`, if it has any.
+    pub(crate) fn fill(self, page: &mut [u8], stored: usize) -> Result<()> {
+        match self {
+            SectionKind::Block => block::fill(page, stored),
+            SectionKind::Index => index::fill(page, stored),
+            SectionKind::Filter | SectionKind::Database => Ok(()),
+        }
+    }
 }
 
 /// An AEAD under one key. Sealing draws its nonce inside the crypto module (the only
@@ -97,7 +118,8 @@ pub type PlainSink<'a> = &'a mut dyn FnMut(&[u8]);
 
 /// Seals `payload` as a section appended to `out`: compressed with `codec` when that saves at
 /// least 1/8, then encrypted under `cipher` bound to `place`, then CRC32C'd. `digest`, if any,
-/// sees the compressed plaintext (`payload ‖ codec`) before it is sealed. `scratch` is reused.
+/// sees the compressed plaintext (`payload ‖ codec`, and of a block or an index partition the
+/// `room` its page needs) before it is sealed. `scratch` is reused.
 pub fn seal_section(
     out: &mut Vec<u8>,
     payload: &[u8],
@@ -109,6 +131,9 @@ pub fn seal_section(
 ) -> Result<()> {
     let start = out.len();
     codec::compress(out, payload, codec, scratch);
+    if let Some(room) = place.kind.room() {
+        out.extend_from_slice(&(room(payload) as u32).to_le_bytes());
+    }
     if let Some(d) = digest {
         d(&out[start..]);
     }
@@ -129,7 +154,7 @@ pub fn crc_ok(env: &[u8]) -> bool {
 }
 
 /// Opens a sealed section in place: `buf` holds its stored bytes, CRC first, then the tag under
-/// `cipher` and `place`. Returns `n`: `buf[..n]` is the plaintext `payload ‖ codec`. On an error
+/// `cipher` and `place`. Returns `n`: `buf[..n]` is the plaintext, for [`Payload::of_section`]. On an error
 /// the bytes must not be used.
 pub fn open_in_place(buf: &mut [u8], cipher: &dyn Cipher, place: &Place) -> Result<usize> {
     if buf.len() < SEALED_TRAILER + 1 {
@@ -148,40 +173,59 @@ pub fn open_in_place(buf: &mut [u8], cipher: &dyn Cipher, place: &Place) -> Resu
     Ok(n)
 }
 
-/// What an opened section's plaintext holds: its codec, the payload's decoded length, and
-/// where the stored payload starts (after a compressed payload's length varint).
+/// What an opened section's plaintext holds: its codec, the payload's decoded length, where the
+/// stored payload lies (after a compressed payload's length varint), and what its page needs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Payload {
     /// The codec byte.
     pub codec: Codec,
     /// Bytes the payload decodes to.
     pub len: usize,
+    /// Bytes the section's page is longer than that, for heads.
+    pub room: usize,
     at: usize,
+    end: usize,
 }
 
 impl Payload {
+    /// Reads the plaintext of a section of `kind`, refusing a payload that decodes past `max`.
+    pub fn of_section(kind: SectionKind, plain: &[u8], max: usize) -> Result<Payload> {
+        if kind.room().is_none() {
+            return Payload::of(plain, max);
+        }
+        let Some((plain, room)) = plain.split_last_chunk() else {
+            return Err(Error::Corrupt("section shorter than its room"));
+        };
+        let p = Payload::of(plain, max)?;
+        let room = u32::from_le_bytes(*room) as usize;
+        // Heads are fewer bytes than what they are of.
+        if room > p.len {
+            return Err(Error::Corrupt("section room"));
+        }
+        Ok(Payload { room, ..p })
+    }
+
     /// Reads `plain` (`payload ‖ codec`), refusing a payload that decodes past `max`.
     pub fn of(plain: &[u8], max: usize) -> Result<Payload> {
         let Some((&codec, body)) = plain.split_last() else {
             return Err(Error::Corrupt("empty section"));
         };
-        match Codec::from_byte(codec)? {
-            Codec::None if body.len() > max => Err(Error::TooLarge("section payload")),
-            Codec::None => Ok(Payload {
-                codec: Codec::None,
-                len: body.len(),
-                at: 0,
-            }),
-            c => {
+        let (codec, end) = (Codec::from_byte(codec)?, body.len());
+        let (len, at) = match codec {
+            Codec::None if end > max => return Err(Error::TooLarge("section payload")),
+            Codec::None => (end, 0),
+            _ => {
                 let mut cur = Cursor::new(body);
-                let len = cur.len(max)?;
-                Ok(Payload {
-                    codec: c,
-                    len,
-                    at: cur.pos(),
-                })
+                (cur.len(max)?, cur.pos())
             }
-        }
+        };
+        Ok(Payload {
+            codec,
+            len,
+            room: 0,
+            at,
+            end,
+        })
     }
 
     /// Workspace bytes [`Payload::write`] needs: a zstd decoding context, else none.
@@ -207,7 +251,7 @@ impl Payload {
         work: &mut [u8],
         kept: Option<&mut crate::static_zstd::Decoder<'_>>,
     ) -> Result<()> {
-        let body = &plain[..plain.len() - 1];
+        let body = &plain[..self.end];
         match (self.codec, kept) {
             (Codec::None, _) => {
                 dst.copy_from_slice(body);
@@ -221,12 +265,12 @@ impl Payload {
 }
 
 /// Opens a sealed section onto the heap: CRC, then the tag under `cipher` and `place`, then the
-/// codec, refusing a payload larger than `max`. Returns the plaintext payload. Readers decode
+/// codec, refusing a payload larger than `max`. Returns the payload, without heads. Readers decode
 /// into a [`crate::source::Out`] instead; this is for tools and tests.
 pub fn open_section(env: &[u8], max: usize, cipher: &dyn Cipher, place: &Place) -> Result<Vec<u8>> {
     let mut buf = env.to_vec();
     let n = open_in_place(&mut buf, cipher, place)?;
-    let p = Payload::of(&buf[..n], max)?;
+    let p = Payload::of_section(place.kind, &buf[..n], max)?;
     let mut out = vec![0u8; p.len];
     p.write(&buf[..n], &mut out, &mut vec![0u8; p.work()])?;
     Ok(out)
@@ -334,5 +378,23 @@ mod tests {
             .unwrap();
             assert!(open_section(&env, 100, &*c, &place(0)).is_err());
         }
+    }
+
+    #[test]
+    fn a_payload_fills_its_bounds_and_no_more() {
+        let of = |kind, len: usize, room: Option<u32>, max| {
+            let mut plain = vec![1; len];
+            plain.push(Codec::None as u8);
+            plain.extend(room.iter().flat_map(|r| r.to_le_bytes()));
+            let p = Payload::of_section(kind, &plain, max);
+            p.ok().map(|p| (p.len, p.room))
+        };
+        let (block, filter) = (SectionKind::Block, SectionKind::Filter);
+        assert_eq!(of(filter, 9, None, 9), Some((9, 0)));
+        assert_eq!(of(filter, 9, None, 8), None);
+        assert_eq!(of(block, 9, Some(9), 9), Some((9, 9)));
+        assert_eq!(of(block, 9, Some(10), 100), None, "more heads than keys");
+        assert_eq!(of(block, 9, Some(1), 100), Some((9, 1)));
+        assert!(Payload::of_section(block, &[0; 3], 9).is_err());
     }
 }

@@ -185,11 +185,13 @@ impl<Z: ZoneExtractor + Clone> Files<Z> {
         key: &[u8],
         ts: Timestamp,
     ) -> Result<Option<Found>, FoldError> {
-        let (mut files, mut replaced) = (files.clone(), Replaced::default());
+        // Nothing is counted for a read that finds its files, as nearly every one does.
+        let (mut now, mut replaced) = (None, Replaced::default());
         for _ in 0..REPLACEMENTS {
+            let files = now.as_ref().unwrap_or(files);
             match files.get(key, ts).await {
                 Err(e) if is_gone(&e) => {
-                    files = self.replace(&files, ts, &mut replaced).await?;
+                    now = Some(self.replace(files, ts, &mut replaced).await?);
                 }
                 r => return Ok(r?),
             }

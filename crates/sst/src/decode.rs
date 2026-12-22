@@ -31,7 +31,8 @@ fn place(meta: &SstMeta, row: &DbRow, kind: SectionKind, offset: u64) -> Place {
 }
 
 /// Opens `env` in scratch and writes its payload as the page, followed by a database section's
-/// position table when `table` gives the section's partition bounds.
+/// position table when `table` gives the section's partition bounds, and a block's or an index
+/// partition's heads.
 fn open_into(
     env: &[u8],
     max: usize,
@@ -42,10 +43,10 @@ fn open_into(
 ) -> Result<()> {
     let s = out.scratch_from(env)?;
     let n = open_in_place(s, cipher, place)?;
-    let p = Payload::of(&s[..n], max)?;
+    let p = Payload::of_section(place.kind, &s[..n], max)?;
     let extra = match table {
         Some((lo, hi)) => section_extra(&s[..n], &p, lo, hi)?,
-        None => 0,
+        None => p.room,
     };
     let Bufs {
         page,
@@ -57,7 +58,7 @@ fn open_into(
     if let Some((lo, hi)) = table {
         section::write_table(page, p.len, lo, hi)?;
     }
-    Ok(())
+    place.kind.fill(page, p.len)
 }
 
 /// A database section is stored uncompressed (the writer never compresses one), so its table is
@@ -106,10 +107,18 @@ pub(crate) fn database_decoder<'a>(
 
 /// One part of a region being opened: where it is, and what its plaintext holds.
 struct Part {
+    kind: SectionKind,
     offset: u64,
     slot: Range<usize>,
     plain: usize,
     payload: Payload,
+}
+
+impl Part {
+    /// Bytes it takes in the page.
+    fn len(&self) -> usize {
+        self.payload.len + self.payload.room
+    }
 }
 
 /// The decode hook for a small database's whole metadata region: its section and every
@@ -137,8 +146,10 @@ pub(crate) fn region_decoder<'a>(
         let open = |s: &mut [u8], kind, offset, slot: Range<usize>| -> Result<Part> {
             let p = place(meta, row, kind, offset);
             let plain = open_in_place(&mut s[slot.clone()], &*cipher, &p)?;
-            let payload = Payload::of(&s[slot.start..slot.start + plain], MAX_PARTITION)?;
+            let payload =
+                Payload::of_section(kind, &s[slot.start..slot.start + plain], MAX_PARTITION)?;
             Ok(Part {
+                kind,
                 offset,
                 slot,
                 plain,
@@ -174,8 +185,7 @@ pub(crate) fn region_decoder<'a>(
             end = ph.offset + u64::from(ph.len);
             parts.push(open(s, kind, ph.offset, slot(ph.offset, ph.len)?)?);
         }
-        let mut sizes: Vec<(u64, usize)> =
-            parts.iter().map(|p| (p.offset, p.payload.len)).collect();
+        let mut sizes: Vec<(u64, usize)> = parts.iter().map(|p| (p.offset, p.len())).collect();
         sizes.push((sh.offset, sec.payload.len + extra));
         let total = region::layout(&sizes)?;
         let work = parts
@@ -195,13 +205,12 @@ pub(crate) fn region_decoder<'a>(
         parts.push(sec);
         for p in &parts {
             let plain = &s[p.slot.start..p.slot.start + p.plain];
-            p.payload.write_to(
-                plain,
-                &mut page[at..at + p.payload.len],
-                work,
-                zstd.as_mut(),
-            )?;
-            at += p.payload.len;
+            let to = &mut page[at..at + p.len()];
+            let len = p.payload.len;
+            p.payload
+                .write_to(plain, &mut to[..len], work, zstd.as_mut())?;
+            p.kind.fill(to, len)?;
+            at += p.len();
         }
         section::write_table(&mut page[at - sec_len..], sec_len, lo, hi)
     }

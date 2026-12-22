@@ -3,11 +3,11 @@
 //! metadata region, then the block) and three for a large one (filter, index partition, block).
 //! Every section comes through [`Sections`], decoded once per miss.
 
-use crate::block::{Block, Point};
+use crate::block::{Block, Point, prefetch_table};
 use crate::bound::db_of;
 use crate::crypt::{Keyring, SectionKind};
 use crate::decode::{database_decoder, raw, region_decoder, section_decoder};
-use crate::entry::{KeyRange, Kind, MAX_KEY, MAX_VALUE, cmp_key};
+use crate::entry::{KeyRange, Kind, MAX_KEY, MAX_VALUE};
 use crate::error::{Error, Result};
 use crate::index::{Handle, PartitionView};
 use crate::meta::{self, DbRow, FOOTER_LEN, MAX_TOP_INDEX, OPEN_SUFFIX, SstMeta};
@@ -16,7 +16,6 @@ use crate::ribbon::{self, Filter};
 use crate::section::SectionView;
 use crate::source::Sections;
 use bytes::Bytes;
-use std::cmp::Ordering;
 
 /// The largest data block payload a reader accepts: one maximal entry.
 pub const MAX_BLOCK: usize = MAX_VALUE + MAX_KEY + 64 * 1024;
@@ -30,8 +29,9 @@ pub enum Lookup {
     Found {
         /// Its commit timestamp.
         ts: u64,
-        /// The row bytes, copied out of the block's page so that no page outlives the read
-        /// (a revoked page is freed once its last reader drops it).
+        /// The row bytes. They may lie in the block's page, which then lives as long as they do
+        /// (a revoked page is freed once its last reader drops it): a caller that waits for
+        /// anything with them in hand takes [`Lookup::detached`].
         value: Bytes,
     },
     /// The newest event at or below the read timestamp deletes the key.
@@ -53,6 +53,17 @@ impl Lookup {
             Lookup::Found { ts, .. } => Some((*ts, true)),
             Lookup::Deleted { ts, range } => Some((*ts, !range)),
             Lookup::Absent => None,
+        }
+    }
+
+    /// The same, holding no page: the row's bytes are copied.
+    pub fn detached(self) -> Self {
+        match self {
+            Lookup::Found { ts, value } => Lookup::Found {
+                ts,
+                value: Bytes::copy_from_slice(&value),
+            },
+            other => other,
         }
     }
 }
@@ -153,8 +164,11 @@ impl<'m> Sst<'m> {
         src: &S,
         row: &DbRow,
     ) -> Result<Opened<S::Page>> {
-        let sh = row.section();
-        if row.is_small() {
+        let (sh, region) = (row.section(), row.is_small());
+        if let Some(page) = src.hit(if region { row.region() } else { sh }) {
+            return Ok(Opened { page, region });
+        }
+        if region {
             let dec = region_decoder(self.meta, row, self.keys);
             let page = src.page(row.db_id, row.region(), &dec).await?;
             return Ok(Opened { page, region: true });
@@ -179,6 +193,9 @@ impl<'m> Sst<'m> {
         kind: SectionKind,
         max: usize,
     ) -> Result<S::Page> {
+        if let Some(page) = src.hit(h) {
+            return Ok(page);
+        }
         let dec = section_decoder(self.meta, row, self.keys, kind, max);
         src.page(row.db_id, h, &dec).await
     }
@@ -211,7 +228,7 @@ impl<'m> Sst<'m> {
     }
 
     /// The newest point entry for `key` at or below `ts`: its timestamp and value (`None` for a
-    /// Delete). The value is copied out of the page.
+    /// Delete), which may hold the page.
     async fn point<S: Sections>(
         &self,
         src: &S,
@@ -224,10 +241,6 @@ impl<'m> Sst<'m> {
         if sec.entries() == 0 {
             return Ok(None);
         }
-        let (min, max) = sec.key_range()?;
-        if cmp_key(key, min) == Ordering::Less || cmp_key(key, max) == Ordering::Greater {
-            return Ok(None);
-        }
         let Some(fh) = sec.find_filter(key)? else {
             return Ok(None);
         };
@@ -237,10 +250,10 @@ impl<'m> Sst<'m> {
         let region = opened.region()?;
         let in_region = |h: Handle| -> Result<Option<&[u8]>> {
             match &region {
-                Some(v) => v
-                    .get(h.offset)
-                    .map(Some)
-                    .ok_or(Error::Corrupt("partition missing from its region")),
+                Some(v) => match v.get(h.offset) {
+                    None => Err(Error::Corrupt("partition missing from its region")),
+                    part => Ok(part),
+                },
                 None => Ok(None),
             }
         };
@@ -276,14 +289,18 @@ impl<'m> Sst<'m> {
         let page = self
             .page(src, row, handle, SectionKind::Block, MAX_BLOCK)
             .await?;
-        match Block::open(page.as_ref())?.find(key, ts)? {
+        let bytes = page.as_ref();
+        prefetch_table(bytes);
+        let (ts, value) = match Block::open(bytes)?.find(key, ts)? {
             Point::At { ts, kind, value } => {
-                let value = (kind == Kind::Put).then(|| Bytes::copy_from_slice(value));
-                Ok(Some((ts, value)))
+                // Where in the page the value, a part of it, lies.
+                let from = value.as_ptr().addr() - bytes.as_ptr().addr();
+                (ts, (kind == Kind::Put).then(|| from..from + value.len()))
             }
-            Point::Absent => Ok(None),
-            Point::PastEnd => Err(Error::Corrupt("block and fence disagree")),
-        }
+            Point::Absent => return Ok(None),
+            Point::PastEnd => return Err(Error::Corrupt("block and fence disagree")),
+        };
+        Ok(Some((ts, value.map(|at| S::part(page, at)))))
     }
 
     /// False only when no key with `prefix` is in the SST, by its prefix filters. `prefix` must

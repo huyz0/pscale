@@ -237,26 +237,17 @@ impl<'a> Filter<'a> {
         let mut got = 0u8;
         for b in 0..usize::from(RESULT_BITS) {
             let at = (b * self.words + word) * 8;
-            let w0 = u128::from(self.word(at));
-            let w1 = u128::from(self.word(at + 8));
-            let w2 = u128::from(self.word(at + 16));
-            let lo = (w0 | (w1 << 64)) >> shift;
-            let window = if shift == 0 {
-                lo
-            } else {
-                lo | (w2 << (128 - shift))
+            let Some(w) = self.planes.get(at..).and_then(<[u8]>::first_chunk::<24>) else {
+                return true; // Not so: `parse` found every plane whole.
             };
+            let (lo, hi) = w.split_at(16);
+            let lo = u128::from_le_bytes(lo.try_into().expect("16 bytes")) >> shift;
+            let hi = u128::from(u64::from_le_bytes(hi.try_into().expect("8 bytes")));
+            // Shifted in two steps: by 128 bits, for `shift` 0, is not a shift.
+            let window = lo | (hi << 64 << (64 - shift));
             got |= (((coeff & window).count_ones() & 1) as u8) << b;
         }
         got == want
-    }
-
-    #[inline]
-    fn word(&self, at: usize) -> u64 {
-        match self.planes.get(at..at + 8) {
-            Some(b) => u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]),
-            None => 0,
-        }
     }
 }
 

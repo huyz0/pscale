@@ -2,8 +2,9 @@
 //! maps ([SST format](../../../docs/design/sst-format.md) §4).
 
 use crate::codec::{Cursor, put_bytes, put_varint};
-use crate::entry::{MAX_KEY, cmp_entry};
+use crate::entry::{MAX_KEY, cmp_entry, cmp_key};
 use crate::error::{Error, Result};
+use crate::heads::{Heads, MAX_PREFIX, common_prefix, head};
 use crate::reader::MAX_BLOCK;
 use crate::zone::{MAX_ZONE_COLUMNS, Zone};
 use std::cmp::Ordering;
@@ -61,7 +62,7 @@ pub struct BlockMeta {
     pub last_ts: u64,
     /// Where the block is.
     pub handle: Handle,
-    /// The block's length once opened and decompressed: a scan sizes its rounds by it.
+    /// The length of the block's page, once decompressed and with its heads: a scan sizes its rounds by it.
     pub size: u32,
     /// Entries in the block.
     pub entries: u32,
@@ -134,21 +135,70 @@ impl BlockMeta {
 
 /// The smallest encoded `BlockMeta`: a one-byte key length and the fixed fields.
 const MIN_ENTRY: usize = 1 + 8 + 12 + 4 + 4 + 8 + 8 + 1 + 1;
+/// Bytes of a fence's head.
+const HEAD: usize = 8;
+/// What a partition says once its heads are made; 0 before.
+const MADE: u8 = 1;
 
-/// Encodes a partition: `count ‖ entries ‖ offsets`, where `offsets` is one u32 per entry, the
-/// entry's position from the start of the payload, so a lookup binary-searches the fences
-/// without decoding the partition.
+/// Encodes a partition: `count ‖ prefix ‖ made: 0 ‖ entries ‖ offsets`. `offsets` is one u32 per
+/// entry, its position from the start of the payload, so that a lookup reads entries in place.
+/// Its page has one thing more, made by [`fill`]: the eight bytes of every fence behind the
+/// `prefix` all of them begin with, so that a lookup searches those and not the entries.
 pub fn encode_partition(blocks: &[BlockMeta], out: &mut Vec<u8>) {
-    let start = out.len();
-    put_varint(out, blocks.len() as u64);
-    let mut offsets = Vec::with_capacity(blocks.len());
+    let (mut entries, mut starts) = (Vec::new(), Vec::with_capacity(blocks.len()));
     for b in blocks {
-        offsets.push((out.len() - start) as u32);
-        b.encode(out);
+        starts.push(entries.len() as u32);
+        b.encode(&mut entries);
     }
-    for o in offsets {
-        out.extend_from_slice(&o.to_le_bytes());
+    assemble(&entries, &starts, out);
+}
+
+/// [`encode_partition`] of `entries`, encoded one after another, which begin at `starts`.
+pub(crate) fn assemble(entries: &[u8], starts: &[u32], out: &mut Vec<u8>) {
+    let key = |at: &u32| {
+        let mut c = Cursor::new(&entries[*at as usize..]);
+        c.bytes(MAX_KEY).expect("a fence encoded here")
+    };
+    let prefix = match (starts.first(), starts.last()) {
+        (Some(first), Some(last)) => {
+            let n = common_prefix(key(first), key(last)).min(MAX_PREFIX);
+            &key(first)[..n]
+        }
+        _ => &[],
+    };
+    let from = out.len();
+    out.reserve(entries.len() + starts.len() * 4 + prefix.len() + 12);
+    put_varint(out, starts.len() as u64);
+    put_bytes(out, prefix);
+    out.push(0);
+    let head = (out.len() - from) as u32;
+    out.extend_from_slice(entries);
+    for at in starts {
+        out.extend_from_slice(&(head + at).to_le_bytes());
     }
+}
+
+/// How many bytes longer than `stored`, a partition as [`encode_partition`] left it, its page is.
+pub fn room(stored: &[u8]) -> usize {
+    PartitionView::open(stored).map_or(0, |v| v.n * HEAD)
+}
+
+/// Writes the heads of the partition in the first `stored` bytes of its page, in the [`room`]
+/// behind them: a decode hook's last step.
+pub fn fill(page: &mut [u8], stored: usize) -> Result<()> {
+    let Some((partition, heads)) = page.split_at_mut_checked(stored) else {
+        return Err(Error::Corrupt("index heads"));
+    };
+    let view = PartitionView::open(partition)?;
+    if view.heads.is_some() || heads.len() != view.n * HEAD {
+        return Err(Error::Corrupt("index heads"));
+    }
+    for (i, to) in heads.as_chunks_mut().0.iter_mut().enumerate() {
+        *to = head(view.fence(i)?.0, view.prefix.len(), HEAD).to_le_bytes();
+    }
+    let made = view.head - 1;
+    partition[made] = MADE;
+    Ok(())
 }
 
 /// A partition, borrowed: fences and handles are read in place.
@@ -159,6 +209,9 @@ pub struct PartitionView<'a> {
     head: usize,
     n: usize,
     offsets: &'a [u8],
+    prefix: &'a [u8],
+    /// None while there is only room for them.
+    heads: Option<Heads<'a>>,
 }
 
 impl<'a> PartitionView<'a> {
@@ -174,6 +227,16 @@ impl<'a> PartitionView<'a> {
     pub fn open(buf: &'a [u8]) -> Result<Self> {
         let mut c = Cursor::new(buf);
         let n = c.len(buf.len() / (MIN_ENTRY + 4))?;
+        let prefix = c.bytes(MAX_PREFIX)?;
+        let (buf, heads) = match c.u8()? {
+            0 => (buf, None),
+            // They fit: `n` was bounded by more bytes an entry than a head has.
+            MADE => {
+                let (buf, heads) = buf.split_at(buf.len() - n * HEAD);
+                (buf, Heads::new(heads, HEAD))
+            }
+            _ => return Err(Error::Corrupt("index heads")),
+        };
         let head = c.pos();
         let entries_end = buf.len().checked_sub(4 * n);
         let Some(entries_end) = entries_end.filter(|&e| e >= head) else {
@@ -184,6 +247,8 @@ impl<'a> PartitionView<'a> {
             head,
             n,
             offsets: &buf[entries_end..],
+            prefix,
+            heads,
         })
     }
 
@@ -251,7 +316,23 @@ impl<'a> PartitionView<'a> {
 
     /// The first entry whose fence is at or after `(key, ts)`.
     pub fn find(&self, key: &[u8], ts: u64) -> Result<Option<usize>> {
+        let p = self.prefix.len();
+        match cmp_key(&key[..key.len().min(p)], self.prefix) {
+            Ordering::Less => return Ok((self.n > 0).then_some(0)),
+            Ordering::Greater => return Ok(None),
+            Ordering::Equal => {}
+        }
         let (mut lo, mut hi) = (0, self.n);
+        if let Some(heads) = &self.heads {
+            let want = head(key, p, HEAD);
+            lo = heads.below(want);
+            // Fences with the key's head: versions of a key, or keys told apart further on.
+            hi = match want.checked_add(1) {
+                _ if heads.get(lo) != Some(want) => lo,
+                Some(next) => heads.below(next),
+                None => self.n,
+            };
+        }
         while lo < hi {
             let mid = (lo + hi) / 2;
             let (k, t) = self.fence(mid)?;
@@ -298,169 +379,4 @@ pub fn find_fence<T>(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn meta(k: &str, ts: u64) -> BlockMeta {
-        let mut z = Zone::new(1);
-        z.observe(Some(b"v"));
-        BlockMeta {
-            last_key: k.as_bytes().to_vec(),
-            last_ts: ts,
-            handle: Handle {
-                offset: 16,
-                len: 100,
-            },
-            size: 200,
-            entries: 3,
-            min_ts: 1,
-            max_ts: ts,
-            flags: FLAG_CONTINUES,
-            zones: vec![z],
-        }
-    }
-
-    #[test]
-    fn partitions_round_trip_and_find_fences() {
-        let blocks = vec![meta("b", 5), meta("b", 2), meta("d", 9)];
-        let mut out = Vec::new();
-        encode_partition(&blocks, &mut out);
-        let back = decode_partition(&out, 16, 116).unwrap();
-        assert_eq!(back, blocks);
-        assert!(back[0].continues());
-        let view = PartitionView::parse(&out).unwrap();
-        assert_eq!((view.len(), view.is_empty()), (3, false));
-        assert_eq!(view.find(b"a", 1).unwrap(), Some(0));
-        assert_eq!(view.find(b"b", 9).unwrap(), Some(0));
-        assert_eq!(
-            view.find(b"b", 4).unwrap(),
-            Some(1),
-            "a version straddling the edge"
-        );
-        assert_eq!(view.find(b"b", 1).unwrap(), Some(2));
-        assert_eq!(view.find(b"e", 1).unwrap(), None);
-        assert_eq!(
-            view.handle(2, 16, 116).unwrap(),
-            Handle {
-                offset: 16,
-                len: 100
-            }
-        );
-        fn f(b: &BlockMeta) -> (&[u8], u64) {
-            (b.last_key.as_slice(), b.last_ts)
-        }
-        assert_eq!(find_fence(&back, b"b", 4, f), Some(1));
-        assert_eq!(find_fence(&back, b"e", 1, f), None);
-        assert_eq!(Handle { offset: 4, len: 6 }.end(), 10);
-        let mut empty = Vec::new();
-        encode_partition(&[], &mut empty);
-        assert!(PartitionView::parse(&empty).unwrap().is_empty());
-    }
-
-    #[test]
-    fn bad_partitions_and_handles_are_refused() {
-        let mut out = Vec::new();
-        encode_partition(&[meta("d", 1), meta("b", 1)], &mut out);
-        assert!(decode_partition(&out, 0, u64::MAX).is_err());
-        let mut out = Vec::new();
-        encode_partition(&[meta("b", 1)], &mut out);
-        assert!(
-            decode_partition(&out, 17, u64::MAX).is_err(),
-            "a block before the data"
-        );
-        assert!(
-            decode_partition(&out, 0, 115).is_err(),
-            "a block past the data"
-        );
-        out.push(0);
-        assert!(PartitionView::parse(&out).is_err());
-        let mut m = meta("b", 1);
-        m.flags = 4;
-        let mut out = Vec::new();
-        encode_partition(&[m], &mut out);
-        assert!(decode_partition(&out, 0, u64::MAX).is_err());
-        let mut m = meta("b", 1);
-        m.size = MAX_BLOCK as u32 + 1;
-        let mut out = Vec::new();
-        encode_partition(&[m], &mut out);
-        assert!(decode_partition(&out, 0, u64::MAX).is_err());
-        // A lookup checks the offsets it follows: one into the count, one past the entries.
-        for bad in [0u32, 1 << 20] {
-            let mut out = Vec::new();
-            encode_partition(&[meta("b", 1)], &mut out);
-            let at = out.len() - 4;
-            out[at..].copy_from_slice(&bad.to_le_bytes());
-            let view = PartitionView::open(&out).unwrap();
-            assert!(view.fence(0).is_err());
-            assert!(view.handle(0, 0, u64::MAX).is_err());
-            assert!(view.meta(0, 0, u64::MAX).is_err());
-        }
-        // A huge count in a small buffer is refused before anything is reserved.
-        let mut huge = Vec::new();
-        put_varint(&mut huge, 1 << 40);
-        huge.extend_from_slice(&[0; 64]);
-        assert!(PartitionView::parse(&huge).is_err());
-        let wrap = Handle {
-            offset: u64::MAX - 5,
-            len: 100,
-        };
-        assert!(wrap.within(0, u64::MAX).is_err());
-        assert_eq!(wrap.end(), u64::MAX);
-        assert!(Handle { offset: 20, len: 0 }.within(0, 100).is_err());
-    }
-    /// The smallest entry there is, whose length every bound on offsets counts with.
-    fn smallest() -> BlockMeta {
-        BlockMeta {
-            zones: Vec::new(),
-            ..meta("", 5)
-        }
-    }
-
-    #[test]
-    fn an_offset_moved_by_one_byte_is_refused() {
-        let mut good = Vec::new();
-        encode_partition(&[smallest(), smallest(), smallest()], &mut good);
-        assert_eq!(good.len(), 1 + 3 * (MIN_ENTRY + 4));
-        let view = PartitionView::parse(&good).unwrap();
-        assert!((0..3).all(|i| view.fence(i).unwrap() == (&b""[..], 5)));
-        for (i, by) in [(0, 1), (1, -1), (2, -1), (2, 1)] {
-            let mut bad = good.clone();
-            let at = good.len() - 4 * (3 - i);
-            let o = u32::from_le_bytes(bad[at..at + 4].try_into().unwrap());
-            bad[at..at + 4].copy_from_slice(&o.checked_add_signed(by).unwrap().to_le_bytes());
-            assert!(PartitionView::parse(&bad).is_err(), "offset {i} by {by}");
-        }
-        // The first entry may begin nowhere but behind the count, the last must fit.
-        let mut one = Vec::new();
-        encode_partition(&[smallest()], &mut one);
-        for (o, whole) in [(0u32, false), (1, true), (2, false)] {
-            let at = one.len() - 4;
-            one[at..].copy_from_slice(&o.to_le_bytes());
-            assert_eq!(PartitionView::parse(&one).is_ok(), whole);
-            assert_eq!(PartitionView::open(&one).unwrap().fence(0).is_ok(), whole);
-        }
-    }
-
-    #[test]
-    fn an_entry_at_its_bounds_is_read_and_one_past_them_refused() {
-        let zones = |n| (0..n).map(|_| Zone::new(1)).collect();
-        let largest = |zones, size| BlockMeta {
-            zones,
-            size,
-            ..meta("b", 1)
-        };
-        const SIZE: u32 = MAX_BLOCK as u32;
-        for (m, fits) in [
-            (largest(zones(MAX_ZONE_COLUMNS), SIZE), true),
-            (largest(zones(MAX_ZONE_COLUMNS + 1), SIZE), false),
-            (largest(zones(0), SIZE + 1), false),
-        ] {
-            let mut out = Vec::new();
-            encode_partition(std::slice::from_ref(&m), &mut out);
-            assert_eq!(
-                decode_partition(&out, 0, u64::MAX).ok(),
-                fits.then(|| vec![m])
-            );
-        }
-    }
-}
+mod tests;

@@ -4,6 +4,7 @@ use super::{Block, prefetch};
 use crate::codec::Cursor;
 use crate::entry::{Kind, MAX_KEY, MAX_VALUE};
 use crate::error::{Error, Result};
+use crate::heads::common_prefix;
 
 /// Cache lines a search asks for ahead of where it reads: entries are often longer than one, and
 /// the search touches only the head of each.
@@ -27,17 +28,22 @@ pub enum Point<'a> {
     PastEnd,
 }
 
-/// How many leading bytes `a` and `b` share.
-#[inline]
-fn common_prefix(a: &[u8], b: &[u8]) -> usize {
-    a.iter().zip(b).take_while(|(x, y)| x == y).count()
-}
-
 impl<'a> Block<'a> {
-    /// The newest entry of `key` at or below `ts`, what a point read asks for. Allocates nothing
-    /// and rebuilds no key: an entry that shares more bytes with the one before it than that one
-    /// shares with `key` sorts on the same side of `key`, so its own bytes are not looked at.
+    /// The newest entry of `key` at or below `ts`, what a point read asks for, by the block's head
+    /// table if it has one that tells. Allocates nothing.
+    #[inline]
     pub fn find(&self, key: &[u8], ts: u64) -> Result<Point<'a>> {
+        if let Some(t) = &self.table
+            && let Some(found) = t.find(self.entries, key, ts)?
+        {
+            return Ok(found);
+        }
+        self.walk(key, ts)
+    }
+
+    /// [`Block::find`] without the table. Rebuilds no key: an entry that shares more bytes with the one before it than that one
+    /// shares with `key` sorts on the same side of `key`, so its own bytes are not looked at.
+    fn walk(&self, key: &[u8], ts: u64) -> Result<Point<'a>> {
         let from = &self.entries[self.start_for(key, ts)?..];
         for line in 1..AHEAD {
             prefetch(from.get(line * 64));
@@ -153,6 +159,7 @@ mod tests {
                         Point::Absent
                     };
                     assert_eq!(block.find(&key, ts).unwrap(), want, "{key:?} at {ts}");
+                    assert_eq!(block.walk(&key, ts).unwrap(), want);
                     asked += 1;
                 }
             }

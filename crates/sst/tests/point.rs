@@ -30,8 +30,10 @@ proptest! {
 
     /// AC-20: every key, present or absent, at every timestamp, answers as the model does.
     #[test]
-    fn point_reads_match_the_model(rows in rows(300, 40), tombs in tombs(4), c in codec()) {
-        let (m, bytes) = build(&rows, &tombs, small_opts(c));
+    fn point_reads_match_the_model(
+        rows in rows(300, 40), tombs in tombs(4), c in codec(), head_tables in any::<bool>(),
+    ) {
+        let (m, bytes) = build(&rows, &tombs, WriterOptions { head_tables, ..small_opts(c) });
         let mut model = Model::default();
         model.add_rows(&rows);
         model.tombs = tombs.clone();
@@ -83,7 +85,7 @@ fn a_put_at_the_tombstones_own_timestamp_survives() {
 }
 
 /// AC-21: blocks stay within 32 KiB unless one entry is larger, and never cross the boundary
-/// prefix.
+/// prefix; they ask for head tables only if the writer is to give them any.
 #[test]
 fn blocks_respect_their_size_and_the_boundary_prefix() {
     let mut rows = Vec::new();
@@ -96,39 +98,48 @@ fn blocks_respect_their_size_and_the_boundary_prefix() {
         }
     }
     rows.push((key(9, &[0, 0, 0, 0]), 5, Kind::Put, vec![1; 100_000]));
-    let opts = WriterOptions {
-        boundary_len: 9,
-        codec: Codec::Lz4,
-        ..WriterOptions::default()
-    };
-    let (m, bytes) = build(&rows, &[], opts);
-    let mut seen = 0;
-    for row in &m.dbs {
-        let section = section_of(&m, &bytes, keys(), row.db_id);
-        for p in &section.index {
-            let part =
-                open_part(&m, &bytes, keys(), row.db_id, SectionKind::Index, p.handle).unwrap();
-            for b in index::decode_partition(&part, row.data_start, row.data_end).unwrap() {
-                let payload =
-                    open_part(&m, &bytes, keys(), row.db_id, SectionKind::Block, b.handle).unwrap();
-                assert!(
-                    payload.len() <= TARGET_BLOCK || b.entries == 1,
-                    "block of {} bytes",
-                    payload.len()
-                );
-                let mut it = Block::parse(&payload).unwrap().iter();
-                assert!(it.advance().unwrap());
-                let first = it.entry().key[..9].to_vec();
-                assert_eq!(
-                    first,
-                    b.last_key[..9].to_vec(),
-                    "a block spans two boundary prefixes"
-                );
-                seen += b.entries as usize;
+    for head_tables in [true, false] {
+        let opts = WriterOptions {
+            head_tables,
+            boundary_len: 9,
+            codec: Codec::Lz4,
+            ..WriterOptions::default()
+        };
+        let (m, bytes) = build(&rows, &[], opts);
+        let (mut seen, mut tables) = (0, 0);
+        for row in &m.dbs {
+            let section = section_of(&m, &bytes, keys(), row.db_id);
+            for p in &section.index {
+                let part =
+                    open_part(&m, &bytes, keys(), row.db_id, SectionKind::Index, p.handle).unwrap();
+                for b in index::decode_partition(&part, row.data_start, row.data_end).unwrap() {
+                    let payload =
+                        open_part(&m, &bytes, keys(), row.db_id, SectionKind::Block, b.handle)
+                            .unwrap();
+                    assert!(
+                        payload.len() <= TARGET_BLOCK || b.entries == 1,
+                        "block of {} bytes",
+                        payload.len()
+                    );
+                    // Its page is as long as its index entry says, table included.
+                    let room = pscale_sst::block::room(&payload);
+                    assert_eq!(payload.len() + room, b.size as usize);
+                    tables += usize::from(room > 0);
+                    let mut it = Block::parse(&payload).unwrap().iter();
+                    assert!(it.advance().unwrap());
+                    let first = it.entry().key[..9].to_vec();
+                    assert_eq!(
+                        first,
+                        b.last_key[..9].to_vec(),
+                        "a block spans two boundary prefixes"
+                    );
+                    seen += b.entries as usize;
+                }
             }
         }
+        assert_eq!(seen, rows.len());
+        assert_eq!(tables > 0, head_tables, "{tables} tables");
     }
-    assert_eq!(seen, rows.len());
 }
 
 fn k(i: u32) -> Vec<u8> {

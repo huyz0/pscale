@@ -78,7 +78,6 @@ pub struct CacheStats {
 
 #[derive(Default)]
 struct Counters {
-    ram_hits: AtomicU64,
     nvme_hits: AtomicU64,
     misses: AtomicU64,
     joined: AtomicU64,
@@ -210,7 +209,7 @@ impl Cache {
         let c = &self.0.counters;
         let load = |a: &AtomicU64| a.load(Ordering::Relaxed);
         CacheStats {
-            ram_hits: load(&c.ram_hits),
+            ram_hits: self.0.ram.hits(),
             nvme_hits: load(&c.nvme_hits),
             misses: load(&c.misses),
             joined: load(&c.joined),
@@ -306,7 +305,6 @@ impl Cache {
         if to == Admit::Raw
             && let Some(b) = self.0.ram.get(&key, hash)
         {
-            c.ram_hits.fetch_add(1, Ordering::Relaxed);
             return Ok(b);
         }
         if let Some(b) = self.nvme_get(&key, hash) {

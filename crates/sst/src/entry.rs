@@ -2,6 +2,7 @@
 //! ([SST format](../../../docs/design/sst-format.md) §1).
 
 use crate::error::{Error, Result};
+use crate::heads::first_word;
 use std::cmp::Ordering;
 
 /// The largest user key, in bytes.
@@ -48,24 +49,23 @@ pub fn cmp_entry(a_key: &[u8], a_ts: u64, b_key: &[u8], b_ts: u64) -> Ordering {
     cmp_key(a_key, b_key).then(b_ts.cmp(&a_ts))
 }
 
-/// Byte order of two keys, as `[u8]::cmp`, eight bytes at a time: a key starts with an 8-byte
-/// database id and is short, so a merge compares it inline rather than through a `memcmp`
-/// call.
+/// Byte order of two keys, as `[u8]::cmp`, eight bytes at a time and inline: a key starts with an
+/// 8-byte database id and is short, so neither a merge nor a point read calls `memcmp` for it.
 #[inline]
 pub fn cmp_key(a: &[u8], b: &[u8]) -> Ordering {
-    for (x, y) in a.chunks_exact(8).zip(b.chunks_exact(8)) {
-        let (x, y) = (word(x), word(y));
+    let ((x, a_rest), (y, b_rest)) = (a.as_chunks::<8>(), b.as_chunks::<8>());
+    for (x, y) in x.iter().zip(y) {
         if x != y {
-            return x.cmp(&y);
+            return u64::from_be_bytes(*x).cmp(&u64::from_be_bytes(*y));
         }
     }
-    let done = a.len().min(b.len()) / 8 * 8;
-    a[done..].cmp(&b[done..])
-}
-
-#[inline]
-fn word(c: &[u8]) -> u64 {
-    u64::from_be_bytes(c.try_into().expect("an 8-byte chunk"))
+    let done = x.len().min(y.len()) * 8;
+    // One of them has less than a word left. Where the words are equal it begins the other.
+    let left = |k: &[u8]| first_word(&k[done..]);
+    match (a_rest, b_rest) {
+        ([], []) => a.len().cmp(&b.len()),
+        _ => left(a).cmp(&left(b)).then(a.len().cmp(&b.len())),
+    }
 }
 
 /// Checks an entry against the format's bounds.

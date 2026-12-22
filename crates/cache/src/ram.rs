@@ -76,6 +76,8 @@ struct Shard {
     meta_bytes: usize,
     data_cap: usize,
     meta_cap: usize,
+    /// Reads answered: counted here, under the lock they hold anyway.
+    hits: u64,
 }
 
 impl Shard {
@@ -95,6 +97,7 @@ impl Shard {
             meta_bytes: 0,
             data_cap,
             meta_cap,
+            hits: 0,
         }
     }
 
@@ -125,6 +128,7 @@ impl Shard {
     }
 
     fn hit(&mut self, id: u32) -> Option<Bytes> {
+        self.hits += 1;
         let slot = self.slot_mut(id);
         slot.freq = (slot.freq + 1).min(MAX_FREQ);
         Some(slot.bytes.clone())
@@ -351,7 +355,10 @@ impl Ram {
     }
 
     fn shard(&self, hash: u64) -> MutexGuard<'_, Shard> {
-        let i = (hash >> 32) as usize % self.shards.len();
+        // Bits of the hash the shard's own table does not use: it indexes by the lowest and
+        // tells entries apart by the seven highest.
+        let bits = (hash >> 24) & u64::from(u32::MAX);
+        let i = ((bits * self.shards.len() as u64) >> 32) as usize;
         self.shards[i]
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -365,6 +372,7 @@ impl Ram {
     }
 
     /// [`Ram::get`] of a decoded range, whose key the caller need not build.
+    #[inline]
     pub fn get_decoded(
         &self,
         object: &ObjectKey,
@@ -417,6 +425,12 @@ impl Ram {
             shard.unlink(db, &mut out);
         }
         out
+    }
+
+    /// Reads answered so far.
+    pub fn hits(&self) -> u64 {
+        let hits = |s: &Mutex<Shard>| s.lock().unwrap_or_else(|p| p.into_inner()).hits;
+        self.shards.iter().map(hits).sum()
     }
 
     /// Bytes the data pools hold at most.
