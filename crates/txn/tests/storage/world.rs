@@ -69,6 +69,8 @@ pub struct Counts {
     /// Outcomes of transactions over several groups.
     pub outcomes: u64,
     pub locks_only: u64,
+    /// Install records and prepares they name as not in the files.
+    pub needed: u64,
     /// Snapshots of other groups taken here, and refused.
     pub taken: u64,
     pub too_old: u64,
@@ -86,6 +88,7 @@ impl std::ops::AddAssign for Counts {
         self.purges += o.purges;
         self.outcomes += o.outcomes;
         self.locks_only += o.locks_only;
+        self.needed += o.needed;
         self.taken += o.taken;
         self.too_old += o.too_old;
     }
@@ -214,6 +217,7 @@ impl World {
         if let Some(rest) = &self.rest {
             let rest = rest.lock().unwrap();
             (c.taken, c.too_old) = (rest.taken, rest.too_old);
+            c.needed = super::prepared::check_needs(self);
         }
         let terms = |m: &Machine| Some(m.p.state().node.as_ref()?.raft(G)?.term());
         c.leaders = self.machines.iter().filter_map(terms).max().unwrap_or(0);

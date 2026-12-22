@@ -199,9 +199,17 @@ fn versions_kept_for_snapshots_give_way_at_half_the_memory() {
 #[test]
 fn a_snapshot_below_the_horizon_of_a_running_compaction_is_refused() {
     let mut w = World::keeping(5, Duration::ZERO);
-    for tag in 1..60 {
+    // Until the first fold is in: no compaction has run, so no manifest has a horizon.
+    let installed =
+        |r: &(Index, Record)| matches!(&r.1, Record::Installed(i) if i.bucket == BUSY.0);
+    for tag in 1.. {
         put(&mut w, BUSY.1, tag);
+        if records(&w).iter().any(installed) {
+            break;
+        }
     }
+    let compacts = |r: &(Index, Record)| matches!(r.1, Record::Compact { .. });
+    assert!(!records(&w).iter().any(compacts));
     let l = w.leader();
     let work = {
         let p = w.process(l);
@@ -209,7 +217,7 @@ fn a_snapshot_below_the_horizon_of_a_running_compaction_is_refused() {
         s.rep.fold_work(BUSY.0).unwrap()
     };
     let all = &versions(&w)[&BUSY.1];
-    let (early, newest) = (all[2].0, all.last().unwrap().0);
+    let (early, newest) = (all[0].0, all.last().unwrap().0);
     assert!(work.oldest.is_none_or(|o| o > early));
     assert_eq!(give(&mut w, early, true), Err(TxnError::SnapshotTooOld));
     assert_eq!(give(&mut w, newest, true), Ok(()));

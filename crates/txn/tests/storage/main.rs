@@ -410,6 +410,7 @@ fn sweep_spread(seeds: std::ops::Range<u64>) {
     let all = sweep(seeds.clone(), World::spread);
     assert!(all.outcomes > 20 * n, "few prepared: {all:?}");
     assert!(all.locks_only > n, "all wrote: {all:?}");
+    assert!(all.needed > n, "no fold met a prepare: {all:?}");
     assert!(all.taken > 5 * n && all.too_old > n, "{all:?}");
 }
 

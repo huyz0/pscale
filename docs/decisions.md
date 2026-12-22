@@ -2157,7 +2157,8 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   memory or refused at apply (OQ-48), is neither folded nor purged past it (a part frozen before it still is folded; and if a
   later leader holds the key and folds it, this node goes on). What was refused may have been a prepare
   (OQ-65), whose writes are in no fold before its outcome, and the node cannot tell; so it goes on only
-  past what `needs` in an install record says the files hold. That stops the folds of
+  past what `needs` in an install record says the files hold. If the bucket is idle from then on it stays
+  held on this node until the next fold. That stops the folds of
   its bucket and, at the memory cap, its co-tenants' commits. Folding without it loses its newest
   commits unless their sealed log entries are kept somewhere bounded (OQ-48 drops the rows from
   memory). No code revokes a key yet; the customer-KMS adapter must not ship before that parking

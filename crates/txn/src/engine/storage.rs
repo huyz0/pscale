@@ -44,18 +44,17 @@ impl Engine {
     }
 
     /// The outcome of a prepare at `prepared_at` that this node may have skipped; false if it did
-    /// not. One that committed stays skipped until files hold it: [`Installed::needs`] says when.
+    /// not. Its entry stays skipped, aborted or not, since it may hold other commits, until files
+    /// hold it: [`Installed::needs`] says when.
     pub(super) fn park_outcome(&mut self, db: u64, prepared_at: u64, committed: bool) -> bool {
         let b = self.data.of_mut(&db.to_be_bytes());
-        let Some((first, last)) = b.parked.filter(|(f, l)| (*f..=*l).contains(&prepared_at)) else {
-            return false;
-        };
-        if committed {
+        let skipped = b
+            .parked
+            .is_some_and(|(f, l)| (f..=l).contains(&prepared_at));
+        if skipped && committed {
             b.ledger.commit(prepared_at);
-        } else if first == last {
-            b.parked = None;
         }
-        true
+        skipped
     }
 
     /// `Freeze`, logged at `index` in `term`.
@@ -207,7 +206,11 @@ impl Engine {
         let b = self.data.bucket(bucket);
         let own = b.and_then(|b| b.ledger.needs_after(freeze_index));
         let own = own.into_iter().chain(b.and_then(|b| b.skipped_from()));
-        let open = self.in_doubt().map(|(index, _)| index);
+        let ours = |k: &[u8]| self.data.of(k).id == bucket;
+        let open = self.in_doubt().filter(|(_, p)| {
+            p.writes.iter().any(|(k, _)| ours(k)) || p.locks.iter().any(|(k, _)| ours(k))
+        });
+        let open = open.map(|(index, _)| index);
         own.chain(open).min().unwrap_or(u64::MAX)
     }
 

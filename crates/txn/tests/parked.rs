@@ -110,13 +110,13 @@ fn a_part_that_lacks_a_skipped_commit_is_not_folded_until_the_files_hold_it() {
     assert!(r.take_fault().is_none());
 }
 
-/// The outcome, at `index`, of the prepare at 9.
-fn outcome(r: &mut Replica, index: Index, commit: bool) {
+/// The outcome, at `index`, of the `id`-th prepare at 9.
+fn outcome(r: &mut Replica, index: Index, id: TxnId, commit: bool) {
     let o = Outcome {
         branch: Branch {
             group: G,
             term: 1,
-            id: 1,
+            id,
         },
         db: DB,
         prepared_at: 9,
@@ -149,7 +149,7 @@ fn a_skipped_prepare_is_remembered_until_the_files_hold_its_outcome() {
     commit(&mut r, 26);
     freeze(&mut r, 27);
     assert!(!given(&mut r).contains(&27), "it may lack the outcome");
-    outcome(&mut r, 30, true);
+    outcome(&mut r, 30, 1, true);
     freeze(&mut r, 40);
     assert!(!given(&mut r).contains(&40), "it lacks the writes");
     installed(&mut r, 41, 27, 9);
@@ -166,7 +166,7 @@ fn a_skipped_prepare_is_remembered_until_the_files_hold_its_outcome() {
 fn an_outcome_of_a_skipped_prepare_is_not_in_the_part_frozen_before_it() {
     let mut r = skipped();
     freeze(&mut r, 20);
-    outcome(&mut r, 30, true);
+    outcome(&mut r, 30, 1, true);
     installed(&mut r, 35, 20, 9);
     commit(&mut r, 36);
     freeze(&mut r, 40);
@@ -175,16 +175,24 @@ fn an_outcome_of_a_skipped_prepare_is_not_in_the_part_frozen_before_it() {
     assert_eq!(r.fold_work(BUCKET).unwrap().oldest, Some(Timestamp::ZERO));
     assert!(r.take_fault().is_none());
 
-    // One that never commits leaves nothing out.
+    // Nor when it aborts: the entry may hold a commit too, or another prepare.
     let mut r = skipped();
     freeze(&mut r, 20);
-    outcome(&mut r, 30, false);
-    assert!(given(&mut r).contains(&20));
+    outcome(&mut r, 30, 1, false);
+    assert!(!given(&mut r).contains(&20));
+    outcome(&mut r, 31, 2, true);
+    commit(&mut r, 32);
+    freeze(&mut r, 40);
+    assert!(given(&mut r).is_empty());
+    installed(&mut r, 45, 40, Index::MAX);
+    commit(&mut r, 46);
+    freeze(&mut r, 47);
+    assert!(given(&mut r).contains(&47), "nothing is missing");
     assert!(r.take_fault().is_none());
 
     // One it neither skipped nor has is a fault still.
     let mut r = skipped();
     installed(&mut r, 10, 9, 10);
-    outcome(&mut r, 30, true);
+    outcome(&mut r, 30, 1, true);
     assert!(r.take_fault().is_some());
 }

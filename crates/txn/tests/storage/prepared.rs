@@ -168,6 +168,48 @@ pub fn commits<'a>(
     assert!(left.is_empty(), "still in doubt: {left:?}");
 }
 
+/// Each install record names the first entry its folds lack: a prepare below its freeze whose
+/// outcome came after the freeze, unless that was to abort and is in the log before the record.
+/// Returns how many had to.
+pub fn check_needs(w: &World) -> u64 {
+    let log = w.truth.lock().unwrap();
+    let ends: BTreeMap<Branch, (Index, bool)> = (log.iter())
+        .filter_map(|(at, (_, data))| Some((at.0, Outcome::decode(data)?)))
+        .map(|(at, o)| (o.branch, (at, o.commit_ts.is_some())))
+        .collect();
+    let prepares: Vec<(Index, Prepare)> = (log.iter())
+        .filter_map(|(at, (_, data))| Some((at.0, Prepare::decode(data)?)))
+        .collect();
+    let mut had_to = 0;
+    for (at, (db, data)) in log.iter() {
+        let record = (*db == 0).then(|| Record::decode(data)).flatten();
+        let Some(Record::Installed(i)) = record else {
+            continue;
+        };
+        for (index, p) in prepares.iter().filter(|(x, _)| *x <= i.freeze_index) {
+            let mut keys = (p.writes.iter().map(|w| &w.0)).chain(p.locks.iter().map(|l| &l.0));
+            let bucket = |k: &[u8]| {
+                if k[..8] < 11u64.to_be_bytes()[..] {
+                    1
+                } else {
+                    2
+                }
+            };
+            if !keys.any(|k| bucket(k) == i.bucket) {
+                continue;
+            }
+            let (end, committed) = ends[&p.branch];
+            // One with only locks here leaves nothing to lack once it ended.
+            let lacks = committed && p.writes.iter().any(|(k, _)| bucket(k) == i.bucket);
+            if end > at.0 || (end > i.freeze_index && lacks) {
+                assert!(i.needs <= *index, "{i:?} forgets {index}, ended at {end}");
+                had_to += 1;
+            }
+        }
+    }
+    had_to
+}
+
 /// Waits for the prepare of `id` and decides: how it ended for its client.
 pub async fn decided(p: &node::Process, id: TxnId, b: Branch, rng: &mut Entropy) -> End {
     let end = p.outcome(id).await;
