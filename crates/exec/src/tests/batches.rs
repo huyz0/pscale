@@ -3,7 +3,7 @@
 
 use super::ops::{show, table};
 use crate::batch::{BATCH_ROWS, Batch};
-use crate::expr::{AggExpr, AggFunc, Expr};
+use crate::expr::{AggExpr, AggFunc, BinaryOp, Expr};
 use crate::memory::MemoryBudget;
 use crate::ops::{Context, build};
 use crate::plan::PhysicalPlan;
@@ -84,4 +84,42 @@ fn operators_report_their_plans_schema() {
         let op = build(&plan, &MemoryBudget::new(1 << 20)).unwrap();
         assert_eq!(op.schema(), plan.schema().unwrap().as_slice(), "{plan:?}");
     }
+}
+
+/// Postgres evaluates a select list row by row, so the first row that
+/// fails names the error, though the batch's first failing expression is
+/// a later row's: `SELECT 1 / (x - 10), x * 3074457345618258603` raises
+/// 22003 at x = 3, not 22012 at x = 10.
+#[test]
+fn the_first_failing_row_names_a_projections_error() {
+    let t = table(vec![Field::new("x", SqlType::INT8, false)]);
+    let rows: Vec<Vec<Datum>> = (0..20).map(|i| vec![Datum::Int8(i)]).collect();
+    let mut src = MemSource::new();
+    src.insert(&t, &rows).unwrap();
+    let x = || Expr::col(0);
+    let plan = PhysicalPlan::Project {
+        input: Box::new(PhysicalPlan::SeqScan {
+            table: t,
+            projection: vec![0],
+            filter: None,
+        }),
+        exprs: vec![
+            (
+                Expr::lit(Datum::Int8(1)).binary(
+                    BinaryOp::Div,
+                    x().binary(BinaryOp::Sub, Expr::lit(Datum::Int8(10))),
+                ),
+                "a".into(),
+            ),
+            (
+                x().binary(
+                    BinaryOp::Mul,
+                    Expr::lit(Datum::Int8(3_074_457_345_618_258_603)),
+                ),
+                "b".into(),
+            ),
+        ],
+    };
+    let err = super::ops::run(&plan, &src, &MemoryBudget::new(1 << 20)).unwrap_err();
+    assert_eq!(err.state, crate::error::SqlState::NumericValueOutOfRange);
 }
