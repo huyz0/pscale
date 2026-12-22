@@ -75,8 +75,9 @@ pub trait Host {
         settled: u64,
     ) -> impl Future<Output = Result<(), FoldError>> + Send;
 
-    /// Reads go to `view` from now on.
-    fn show(&self, view: Option<Arc<View>>);
+    /// Reads go to `view`, which the folder of `tenure` made, from now on; nothing changes if the
+    /// tenure is over.
+    fn show(&self, tenure: &Tenure, view: Option<Arc<View>>);
 }
 
 /// Does what the bucket needs now, and returns once nothing is left: a bucket with no commit since
@@ -92,7 +93,7 @@ pub async fn maintain<H: Host, Z: ZoneExtractor + Clone>(
     let bucket = folder.bucket();
     if !folder.loaded() {
         let view = folder.load(host.work().folded).await?;
-        host.show(view);
+        host.show(folder.tenure(), view);
     }
     // What an earlier round or leader did or left half-done.
     report(host, folder).await?;
@@ -114,7 +115,7 @@ pub async fn maintain<H: Host, Z: ZoneExtractor + Clone>(
         let base = base.ok_or(FoldError::Unclaimed)?.base;
         let over = over(&w, part.index());
         folder.fold(part, base, &over, w.folded, w.now).await?;
-        host.show(folder.view().cloned());
+        host.show(folder.tenure(), folder.view().cloned());
     }
     // Before compacting, which may fail: the group drops its memory and its log on this.
     report(host, folder).await?;
@@ -134,7 +135,7 @@ pub async fn maintain<H: Host, Z: ZoneExtractor + Clone>(
         let w = host.work();
         let over = over(&w, folder.freeze_index());
         folder.compact(&planned, base, &over, w.now).await?;
-        host.show(folder.view().cloned());
+        host.show(folder.tenure(), folder.view().cloned());
         report(host, folder).await?;
     }
     let w = host.work();
@@ -154,7 +155,7 @@ async fn report<H: Host, Z: ZoneExtractor + Clone>(
         return Ok(());
     }
     folder.settle(&done, w.now).await?;
-    host.show(folder.view().cloned());
+    host.show(folder.tenure(), folder.view().cloned());
     let folds = folder.manifest().map_or_else(Vec::new, |m| {
         let new = m.folds.iter().filter(|f| f.freeze_index > w.folded);
         new.copied().collect()

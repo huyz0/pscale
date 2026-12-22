@@ -81,8 +81,8 @@ decision OQ-58.
   unfolded tail and the entries since the last `Installed`, also when the idle one was left with an
   unfinished `Compact` by an earlier leader. After a restart with a lagging clock
   and only one of two buckets loaded, no snapshot or commit is at or below a purged commit.
-- AC-136: Simulation: three nodes, crashes, partitions, leader changes and object-store faults
-  (errors, ambiguous PUTs, delays) with flush and compaction running: no acknowledged commit lost,
+- AC-136: Simulation: three nodes, crashes, pauses, partitions, leader changes, clock skew and
+  object-store faults (errors, ambiguous PUTs, delays) with flush and compaction running: no acknowledged commit lost,
   every history accepted by the dependency-graph checker, ≥ 200 seeds in the gate and ≥ 1,000
   by its ignored long sweep, the count recorded in VERIFIED.md.
 - AC-137: Postgres oracle: Postgres 17's transcripts of seeded transactions replayed through the

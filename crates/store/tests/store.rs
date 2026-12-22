@@ -86,7 +86,10 @@ fn a_waiter_goes_on_when_the_holder_ends() {
         });
         assert_eq!(ended, Ok(Ended::Committed));
         assert_eq!(got, Ok(Current::Changed(key("a").into())));
-        let newest = r.read_latest(&key("a"), |v| v.map(<[u8]>::to_vec)).unwrap();
+        let newest = r
+            .read_latest(&key("a"), |v| v.map(<[u8]>::to_vec))
+            .await
+            .unwrap();
         assert_eq!(newest.unwrap(), b"2");
         let seen = r.read(view, &key("a"), |v| v.map(<[u8]>::to_vec)).await;
         assert_eq!(seen.unwrap().unwrap(), b"1");
@@ -205,6 +208,7 @@ fn a_scan_goes_chunk_by_chunk_and_keeps_its_view() {
         c.restart();
         assert!(c.is_empty() && !c.more());
         t.scan_latest(Included(&key("01999")), Unbounded, &mut c)
+            .await
             .unwrap();
         assert_eq!(c.row(1), (&key("01999x")[..], &b"new"[..]));
         assert_eq!(c.row(2).0, key("02001"));
@@ -214,7 +218,10 @@ fn a_scan_goes_chunk_by_chunk_and_keeps_its_view() {
             async move { t.version_at(v, &key("01999x")).await.unwrap() }
         };
         assert!(version(now).await > version(then).await);
-        assert_eq!(t.newest_version(&key("01999x")), Ok(version(now).await));
+        assert_eq!(
+            t.newest_version(&key("01999x")).await,
+            Ok(version(now).await)
+        );
     });
 }
 

@@ -249,7 +249,7 @@ database, and early lock release with commit-dependency tracking is the planned 
 
 1. Every 5 s (NFR-D3, NFR-A8), each group PUTs one txlog segment to S3 covering all of its
    buckets.
-2. A bucket folds when its memtable crosses its byte trigger, or the group's 256 MiB memtable cap
+2. A bucket folds when its memtable crosses `storage.fold_bytes` (64 MiB), or the group's cap (256 MiB)
    forces it, or its age reaches **15 min** (never sooner by age alone: OQ-34). The leader first
    commits a **`Freeze` record**, which cuts the memtable at one log index on every node and
    carries the base the SST id is derived from. Then it builds the SST, PUTs it, CASes the bucket

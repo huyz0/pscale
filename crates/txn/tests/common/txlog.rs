@@ -183,7 +183,7 @@ impl CommitLog for TxlogLog {
 }
 
 fn versions(e: &Engine) -> Vec<(Vec<u8>, Timestamp, Option<Vec<u8>>)> {
-    let m = e.memtable();
+    let m = e.memory();
     let keys: Vec<Vec<u8>> = m
         .scan_versions(
             std::ops::Bound::Unbounded,

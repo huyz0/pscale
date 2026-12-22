@@ -83,7 +83,7 @@ impl Engine {
         })
     }
 
-    pub(super) fn wait_for_commit(&mut self, id: TxnId, writer: TxnId) -> Step<()> {
+    pub(super) fn wait_for_commit<T>(&mut self, id: TxnId, writer: TxnId) -> Step<T> {
         let readers = self.read_waits.entry(writer).or_default();
         if !readers.contains(&id) {
             readers.push(id);

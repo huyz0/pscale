@@ -90,7 +90,7 @@ impl Target<'_> {
             Current::Same => {}
             Current::Deleted | Current::SelfModified => return Ok(false),
             Current::Changed(now) => {
-                let Some(row) = self.recheck(&now, w)? else {
+                let Some(row) = self.recheck(&now, w).await? else {
                     return Ok(false);
                 };
                 (old, new) = split(row, width, columns);
@@ -125,7 +125,7 @@ impl Target<'_> {
             Current::Same => {}
             Current::Deleted | Current::SelfModified => return Ok(false),
             Current::Changed(now) => {
-                let Some(new) = self.recheck(&now, w)? else {
+                let Some(new) = self.recheck(&now, w).await? else {
                     return Ok(false);
                 };
                 (row, key) = (new, now.into());
@@ -224,8 +224,12 @@ impl Target<'_> {
 
     /// `EvalPlanQual`: the row as it is now under `key`, if it still passes the statement's
     /// conditions, with the values computed from it.
-    fn recheck(&self, key: &[u8], w: &Write) -> Result<Option<Vec<Datum>>> {
-        let now = self.st.txn.read_latest(key, |r| r.map(<[u8]>::to_vec))?;
+    async fn recheck(&self, key: &[u8], w: &Write) -> Result<Option<Vec<Datum>>> {
+        let now = self
+            .st
+            .txn
+            .read_latest(key, |r| r.map(<[u8]>::to_vec))
+            .await?;
         let (Some(now), Some(query)) = (now, &w.recheck) else {
             return Ok(None);
         };

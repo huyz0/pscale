@@ -1,7 +1,7 @@
 # pscale-txn
 
-Transactions on a group leader: one single-threaded, sans-I/O `Engine` per leader over the
-bucket's memtable.
+Transactions on a group leader: one single-threaded, sans-I/O `Engine` per leader over its
+buckets' memory, and the `Replica` that puts it on a txlog group.
 
 - **Snapshots:** `Hlc::now` at the first statement (REPEATABLE READ, SERIALIZABLE) or at each
   statement (READ COMMITTED, after `statement`). A commit timestamp is a fresh tick, so it is
@@ -33,14 +33,22 @@ bucket's memtable.
 - **Bounds:** a transaction's buffered writes and locks count against `max_write_bytes` (`54000`),
   everyone's with the committed data and moved rows against `max_memory_bytes` (`53200`); SSI
   nodes, edges and SIREAD locks against `siread_budget` (`53200`).
+- **Files** (decision OQ-58): with `Engine::with_files` memory holds only what is not folded yet. A
+  read answers `Memory::Has`, or `Memory::Below` with the files and the timestamp to go on at; the
+  caller reads them outside the engine. A snapshot that may write keeps newer versions in memory,
+  since conflicts and SSI look only there; a READ ONLY one below SERIALIZABLE does not. The
+  `Replica` applies the storage records of the log, tells a leader's folder what to do, drops
+  memory and purges the log once the files hold it. Past `memtable_max_bytes` commits fail `53200`;
+  a key over 8 KiB or a value over 1 MiB fails `54000`.
 - **Waits are values:** an operation returns `Step::Wait(txn)`; `take_woken` lists who may retry.
 
 Not here: multi-group timestamp ordering and 2PC, SIREAD summarisation (coarser locks under
-pressure), advisory locks, large-transaction chunks, the real txlog behind `CommitLog`, the
-`(bucket, epoch)` check at apply. Known costs to measure before M3: a release wakes every
+pressure), advisory locks, large-transaction chunks, the `(bucket, epoch)` check at apply, the
+rebuild of a member behind the purge point. Known costs to measure before M3: a release wakes every
 waiter on the key, so arrival order among conflicting waiters is not strict and a hot row
 costs O(n²) retries; a serializable write checks every range SIREAD lock linearly.
 
 Design: [acid](../../docs/design/acid.md) §2.1, §4; [decisions](../../docs/decisions.md) OQ-16,
 OQ-44. Tests: `tests/hermitage.rs` (Hermitage's Postgres matrix), `tests/objects.rs`, `tests/rows.rs`, `tests/rules.rs`,
-`tests/simulation.rs` (the simulator with a dependency-graph oracle).
+`tests/simulation` (the simulator with a dependency-graph oracle), `tests/replicated.rs` (on the
+replicated log), `tests/storage` (three nodes folding into a faulty object store).

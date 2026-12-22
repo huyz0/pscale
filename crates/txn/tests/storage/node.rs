@@ -1,0 +1,310 @@
+//! One process of the simulated group: a log node, its replica, its buckets' files, and the
+//! futures it runs. What it calls is what the runtime calls; every wait is a poll.
+
+use std::future::poll_fn;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::task::Poll;
+
+use super::*;
+
+/// How a logged record ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    Committed,
+    Failed,
+    Unknown,
+}
+
+/// The records every node applied, by index and ordinal: they must be the same everywhere.
+pub type Truth = Arc<Mutex<BTreeMap<(Index, u32), (u64, Vec<u8>)>>>;
+
+#[derive(Default)]
+pub struct Wire {
+    pub sent: Vec<(NodeId, Batch)>,
+    pub sync: bool,
+    truth: Truth,
+}
+
+impl Host for Wire {
+    fn send(&mut self, to: NodeId, batch: Batch) {
+        self.sent.push((to, batch));
+    }
+    fn sync(&mut self) {
+        self.sync = true;
+    }
+    fn apply(&mut self, a: Applied<'_>) {
+        let mut t = self.truth.lock().unwrap();
+        let this = (a.db, a.data.to_vec());
+        let first = t
+            .entry((a.index, a.ordinal))
+            .or_insert_with(|| this.clone());
+        assert_eq!(*first, this, "two records at {} {}", a.index, a.ordinal);
+    }
+    fn proposed(&mut self, _: GroupId, _: u64, _: Term, _: Index) {}
+    fn dropped(&mut self, _: GroupId, _: u64, _: Dropped) {}
+    fn config(&mut self, _: ConfigRequest) {}
+    fn fault(&mut self, _: GroupId, index: Index, err: SealError) {
+        panic!("entry {index} failed to open: {err:?}");
+    }
+    fn change_refused(&mut self, _: GroupId, why: ProposeError) {
+        panic!("{why:?}");
+    }
+    fn parked(&mut self, _: GroupId, index: Index, db: u64) {
+        panic!("entry {index} of database {db} parked");
+    }
+}
+
+/// Every database's key is derived from its id; nonces come from a seed.
+pub struct Seeded(pub Entropy);
+
+impl Ciphers for Seeded {
+    type Aead = SeededAead;
+    fn dek(&self, db: u64) -> Option<Key> {
+        Some(Key::from_bytes([db as u8 + 1; 32]))
+    }
+    fn revoked(&self, _: u64) -> bool {
+        false
+    }
+    fn aead(&mut self, key: &Key) -> SeededAead {
+        SeededAead::new(key, SeededRandom::new(self.0.fork()))
+    }
+}
+
+pub struct State {
+    /// None once the process crashed: what still runs of it is a request on its way.
+    pub node: Option<Node<SimDisk, Seeded>>,
+    pub wire: Wire,
+    pub rep: Replica,
+    outcomes: BTreeMap<TxnId, Outcome>,
+    random: Entropy,
+    now: SimTime,
+}
+
+impl State {
+    /// Makes `call` on the node; the replica follows it.
+    pub fn on(&mut self, call: Call) {
+        let Some(node) = self.node.as_mut() else {
+            return;
+        };
+        let mut host = self.rep.host(&mut self.wire);
+        match call {
+            Call::Tick => node.tick(&mut host),
+            Call::Receive(b) => node.receive(&mut host, b),
+            Call::Synced => node.synced(&mut host).unwrap(),
+            Call::CloseWindows => node.close_windows(&mut host),
+        }
+        self.follow();
+    }
+
+    /// What the runtime does after every call.
+    fn follow(&mut self) {
+        let Some(node) = self.node.as_mut() else {
+            return;
+        };
+        assert_eq!(self.rep.take_fault(), None);
+        self.rep.advance(self.now);
+        self.rep.observe(node);
+        self.rep.purge(node, &mut self.wire);
+        drop(self.rep.take_gone());
+        let acked: Vec<TxnId> = self.rep.take_acked().collect();
+        let ended = acked.into_iter().map(|id| (id, Outcome::Committed));
+        self.outcomes.extend(ended);
+        let failed = self.rep.take_failed().into_iter();
+        self.outcomes
+            .extend(failed.map(|(id, _)| (id, Outcome::Failed)));
+        let unknown = self.rep.take_unknown().into_iter();
+        self.outcomes
+            .extend(unknown.map(|id| (id, Outcome::Unknown)));
+    }
+
+    pub fn advance(&mut self, now: SimTime) {
+        self.now = now;
+        self.rep.advance(now);
+    }
+
+    pub fn engine(&mut self) -> Option<&mut Engine> {
+        self.node.as_ref()?;
+        self.rep.engine()
+    }
+
+    /// Commits `id` through the log.
+    pub fn commit(&mut self, id: TxnId) -> Result<Commit, TxnError> {
+        let node = self.node.as_mut().ok_or(TxnError::NoSuchTxn)?;
+        let c = self.rep.commit(id, node, &mut self.wire);
+        self.follow();
+        c
+    }
+}
+
+pub enum Call {
+    Tick,
+    Receive(Batch),
+    Synced,
+    CloseWindows,
+}
+
+/// One process.
+#[derive(Clone)]
+pub struct Process {
+    pub state: Arc<Mutex<State>>,
+    pub files: Arc<BTreeMap<u64, Files<NoZones>>>,
+    pub time: Arc<VirtualTime>,
+}
+
+impl Process {
+    /// Starts node `id` on `disk`: it applies its log from where that begins.
+    pub fn start(id: NodeId, disk: SimDisk, cell: &Cell, truth: &Truth, seed: u64) -> Self {
+        let mut rng = Entropy::new(seed);
+        let s = txlog::Settings {
+            raft: raft_config(id),
+            ..txlog::Settings::default()
+        };
+        let mut node = Node::open(id, disk, Seeded(rng.fork()), s, rng.fork()).unwrap();
+        if node.raft(G).is_none() {
+            let v = Some(pscale_blob::Version::new("1"));
+            node.create_group(G, Membership::new([1, 2, 3]), 0, v);
+        }
+        let layout = layout();
+        let shared = cell.shared(id, rng.fork());
+        let files = |b| (b, Files::new(b, shared.clone()));
+        Self {
+            files: Arc::new(layout.buckets().map(files).collect()),
+            state: Arc::new(Mutex::new(State {
+                node: Some(node),
+                wire: Wire {
+                    truth: truth.clone(),
+                    ..Wire::default()
+                },
+                rep: Replica::with_files(cell.txn, G, &layout),
+                outcomes: BTreeMap::new(),
+                random: rng.fork(),
+                now: SimTime::ZERO,
+            })),
+            time: cell.time.clone(),
+        }
+    }
+
+    pub fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Waits for the outcome of `id`; unknown if the process dies first.
+    pub async fn outcome(&self, id: TxnId) -> Outcome {
+        poll_fn(|_| {
+            let mut s = self.state();
+            match s.outcomes.remove(&id) {
+                Some(o) => Poll::Ready(o),
+                None if s.node.is_none() => Poll::Ready(Outcome::Unknown),
+                None => Poll::Pending,
+            }
+        })
+        .await
+    }
+
+    /// The bucket's files as this leadership found them, for a read that needs them.
+    pub async fn load(&self, bucket: u64) -> Result<(), FoldError> {
+        let (tenure, installed) = {
+            let s = self.state();
+            let t = s.rep.tenure().cloned().ok_or(FoldError::Over)?;
+            (t, s.rep.folded(bucket))
+        };
+        let files = self.files[&bucket].load(&tenure, installed).await?;
+        self.state().rep.show_first(&tenure, bucket, files);
+        Ok(())
+    }
+
+    /// One round of the leader's background work on `bucket`, if it has some or is `forced` to.
+    /// None if not; else when to come back though the engine has none.
+    pub async fn maintain(
+        self,
+        bucket: u64,
+        forced: bool,
+    ) -> Result<Option<Option<Timestamp>>, FoldError> {
+        let tenure = {
+            let s = self.state();
+            if s.node.is_none() || !(forced || s.rep.wants_folder(bucket)) {
+                return Ok(None);
+            }
+            s.rep.tenure().cloned()
+        };
+        let Some(tenure) = tenure else {
+            return Ok(None);
+        };
+        let host = BucketHost { p: &self, bucket };
+        self.files[&bucket].maintain(&tenure, &host).await.map(Some)
+    }
+}
+
+struct BucketHost<'a> {
+    p: &'a Process,
+    bucket: u64,
+}
+
+impl BucketHost<'_> {
+    async fn logged(&self, tenure: &Tenure, id: Option<TxnId>) -> Result<(), FoldError> {
+        let Some(id) = id else {
+            let over = tenure.is_over() || self.p.state().rep.tenure().is_none();
+            return Err(if over {
+                FoldError::Over
+            } else {
+                FoldError::Log
+            });
+        };
+        match self.p.outcome(id).await {
+            Outcome::Committed => Ok(()),
+            Outcome::Failed => Err(FoldError::Log),
+            Outcome::Unknown => Err(FoldError::Over),
+        }
+    }
+}
+
+impl pscale_fold::Host for BucketHost<'_> {
+    fn due(&self) -> bool {
+        self.p.state().rep.fold_due(self.bucket)
+    }
+
+    fn work(&self) -> Work {
+        self.p.state().rep.fold_work(self.bucket).unwrap()
+    }
+
+    fn random(&self) -> u128 {
+        let r = &mut self.p.state().random;
+        u128::from(r.next_u64()) << 64 | u128::from(r.next_u64())
+    }
+
+    async fn log(&self, tenure: &Tenure, record: Record) -> Result<(), FoldError> {
+        let id = {
+            let s = &mut *self.p.state();
+            let id =
+                (s.node.as_mut()).and_then(|n| s.rep.log_record(tenure, &record, n, &mut s.wire));
+            s.follow();
+            id
+        };
+        self.logged(tenure, id).await
+    }
+
+    async fn installed(
+        &self,
+        tenure: &Tenure,
+        freeze_index: u64,
+        folds: Vec<Fold>,
+        settled: u64,
+    ) -> Result<(), FoldError> {
+        let id = {
+            let s = &mut *self.p.state();
+            let id = s.node.as_mut().and_then(|n| {
+                let w = &mut s.wire;
+                (s.rep).log_installed(tenure, self.bucket, freeze_index, folds, settled, n, w)
+            });
+            s.follow();
+            id
+        };
+        self.logged(tenure, id).await
+    }
+
+    fn show(&self, tenure: &Tenure, files: Option<Arc<View>>) {
+        let mut s = self.p.state();
+        s.rep.show(tenure, self.bucket, files);
+        drop(s.rep.take_gone());
+    }
+}

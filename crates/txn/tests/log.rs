@@ -1,7 +1,7 @@
 //! The commit record's bytes in the log, and replaying them (the txlog part's AC-18).
 
 use pscale_clock::Timestamp;
-use pscale_txn::{CommitRecord, Engine, RecordError, Settings};
+use pscale_txn::{CommitRecord, Engine, Memory, RecordError, Settings};
 
 fn record() -> CommitRecord {
     CommitRecord {
@@ -24,18 +24,18 @@ fn a_record_round_trips_through_its_bytes_and_replays() {
     let mut e = Engine::new(Settings::default(), Timestamp::ZERO);
     assert_eq!(e.replay_encoded(&out[1..]), Ok(r.commit_ts));
     assert_eq!(
-        e.memtable().get(b"a", r.commit_ts).unwrap().value,
+        e.memory().get(b"a", r.commit_ts).unwrap().value,
         Some(&b"one"[..])
     );
-    assert_eq!(e.memtable().get(b"b", r.commit_ts).unwrap().value, None);
+    assert_eq!(e.memory().get(b"b", r.commit_ts).unwrap().value, None);
     assert_eq!(
-        e.memtable().get(b"", r.commit_ts).unwrap().value,
+        e.memory().get(b"", r.commit_ts).unwrap().value,
         Some(&b""[..])
     );
-    assert_eq!(e.memtable().versions(), 3);
+    assert_eq!(e.memory().versions(), 3);
     // The same record again is a repeat, accepted and not applied twice.
     assert_eq!(e.replay_encoded(&out[1..]), Ok(r.commit_ts));
-    assert_eq!(e.memtable().versions(), 3);
+    assert_eq!(e.memory().versions(), 3);
 }
 
 #[test]
@@ -54,7 +54,7 @@ fn a_damaged_record_is_refused_whole() {
     long.push(0);
     assert_eq!(e.replay_encoded(&long), Err(RecordError::Malformed));
     assert_eq!(
-        e.memtable().versions(),
+        e.memory().versions(),
         0,
         "nothing of a refused record applied"
     );
@@ -120,12 +120,15 @@ fn stepping_down_ends_every_transaction_and_keeps_the_memtable() {
         "the old engine's commit is no longer known"
     );
     assert!(
-        e.memtable().latest(b"a").is_none(),
+        e.memory().latest(b"a").is_none(),
         "a's record arrives by replay"
     );
     // The memtable is kept, the lock released: a new transaction writes the row at once.
     let c = e.begin(opts);
-    assert_eq!(e.read(c, b"k").unwrap().done(), Some(Some(&b"0"[..])));
+    assert_eq!(
+        e.read(c, b"k").unwrap().done(),
+        Some(Memory::Has(Some(&b"0"[..])))
+    );
     assert_eq!(e.write(c, b"k", Some(b"3"), false), Ok(Step::Done(())));
     assert!(c > b, "ids are never reused");
     // a's record replays below c's commit.
@@ -164,10 +167,10 @@ fn a_commit_the_log_will_never_hold_ends_as_if_never_committed() {
     assert_eq!(woken, vec![r, w]);
     assert_eq!(
         e.read(r, b"k").unwrap().done(),
-        Some(None),
+        Some(Memory::Has(None)),
         "never committed"
     );
     assert_eq!(e.write(w, b"k", Some(b"2"), false), Ok(Step::Done(())));
     e.on_durable(a);
-    assert!(e.memtable().latest(b"k").is_none(), "nothing of a applies");
+    assert!(e.memory().latest(b"k").is_none(), "nothing of a applies");
 }

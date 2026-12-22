@@ -13,6 +13,7 @@ use tokio::sync::Notify;
 
 use crate::StoreError;
 use crate::disk::{SharedDisk, StagedDisk};
+use crate::files::{Buckets, FileSettings};
 use crate::keys::Keys;
 use crate::txn::{Limits, Txn, blocking};
 
@@ -45,7 +46,7 @@ impl Default for Settings {
 
 /// What the node asked of its runtime. A sole voter sends nothing and has no config store.
 #[derive(Debug, Default)]
-struct Events {
+pub(crate) struct Events {
     /// A flush is staged.
     sync: bool,
     /// The group stopped at an entry it cannot open.
@@ -70,31 +71,33 @@ impl Host for Events {
 
 /// Everything the mutex guards.
 pub(crate) struct State {
-    replica: Replica,
-    node: Node<StagedDisk, Keys>,
-    events: Events,
+    pub(crate) replica: Replica,
+    pub(crate) node: Node<StagedDisk, Keys>,
+    pub(crate) events: Events,
     /// Whom to wake, by open transaction.
-    sessions: BTreeMap<TxnId, Arc<Notify>>,
+    pub(crate) sessions: BTreeMap<TxnId, Arc<Notify>>,
     /// Commits in the log without an outcome yet, oldest first.
-    committing: VecDeque<TxnId>,
+    pub(crate) committing: VecDeque<TxnId>,
     outcomes: BTreeMap<TxnId, Result<(), StoreError>>,
     /// Scratch of [`State::settle`].
     settled: Vec<(TxnId, Result<(), StoreError>)>,
     /// A session is writing a flush outside the mutex.
     flushing: bool,
     /// The log or the replay failed: nothing is served until a restart.
-    stopped: bool,
+    pub(crate) stopped: bool,
 }
 
-struct Shared {
-    state: Mutex<State>,
+pub(crate) struct Shared {
+    pub(crate) state: Mutex<State>,
     disk: SharedDisk,
-    clock: Box<dyn Clock + Send + Sync>,
+    pub(crate) clock: Box<dyn Clock + Send + Sync>,
+    /// Each bucket's files; none for data kept in memory.
+    pub(crate) files: Buckets,
 }
 
 /// One group on this node (see the crate docs). Clones share it.
 #[derive(Clone)]
-pub struct Store(Arc<Shared>);
+pub struct Store(pub(crate) Arc<Shared>);
 
 /// What `COMMIT` found when it last looked.
 pub(crate) enum Committing {
@@ -111,6 +114,27 @@ impl Store {
         keys: Keys,
         clock: impl Clock + Send + Sync + 'static,
         settings: Settings,
+    ) -> Result<Self, OpenError> {
+        Self::start(disk, keys, clock, settings, None)
+    }
+
+    /// The same with the data folded into files: memory and the log hold recent commits only.
+    pub fn open_with_files(
+        disk: impl LogDisk + Send + 'static,
+        keys: Keys,
+        clock: impl Clock + Send + Sync + 'static,
+        settings: Settings,
+        files: FileSettings,
+    ) -> Result<Self, OpenError> {
+        Self::start(disk, keys, clock, settings, Some(files))
+    }
+
+    fn start(
+        disk: impl LogDisk + Send + 'static,
+        keys: Keys,
+        clock: impl Clock + Send + Sync + 'static,
+        settings: Settings,
+        files: Option<FileSettings>,
     ) -> Result<Self, OpenError> {
         let disk = SharedDisk::new(Box::new(disk));
         let mut log = settings.log.clone();
@@ -129,7 +153,10 @@ impl Store {
         // Ignored when the disk holds the group.
         node.create_group(GROUP, Membership::new([NODE]), 0, None);
         let mut s = State {
-            replica: Replica::new(settings.txn, GROUP),
+            replica: match &files {
+                Some(f) => Replica::with_files(settings.txn, GROUP, &f.layout),
+                None => Replica::new(settings.txn, GROUP),
+            },
             node,
             events: Events::default(),
             sessions: BTreeMap::new(),
@@ -145,6 +172,7 @@ impl Store {
             state: Mutex::new(s),
             disk,
             clock: Box::new(clock),
+            files: files.map(Buckets::new).unwrap_or_default(),
         })))
     }
 
@@ -180,10 +208,14 @@ impl Store {
         if g.stopped {
             return Err(StoreError::Stopped);
         }
+        // Freed without the mutex: it takes time in proportion to what was folded.
+        let gone = g.replica.take_gone();
+        drop(g);
+        drop(gone);
         Ok(())
     }
 
-    fn lock(&self) -> MutexGuard<'_, State> {
+    pub(crate) fn lock(&self) -> MutexGuard<'_, State> {
         self.0.state.lock().unwrap_or_else(|poisoned| {
             // The panic may have left the engine half changed: nobody uses it again, and
             // whoever waits is told.
@@ -335,9 +367,11 @@ impl State {
         Err(io::Error::other("the group did not elect this node"))
     }
 
-    /// After a call on the node: follows its role and files the commits it settled.
-    fn settle(&mut self) {
+    /// After a call on the node: follows its role, drops the log folds made needless, and files
+    /// the commits it settled.
+    pub(crate) fn settle(&mut self) {
         self.replica.observe(&self.node);
+        self.replica.purge(&mut self.node, &mut self.events);
         if self.node.failed() || self.events.fault || self.replica.take_fault().is_some() {
             self.stop();
         }

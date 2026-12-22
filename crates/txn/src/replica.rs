@@ -1,5 +1,5 @@
 //! The engine on a txlog group: the leader's commit records go through the group's log,
-//! and every node, leader or follower, applies the committed ones to its own memtable.
+//! and every node, leader or follower, applies the committed ones to its own memory.
 //!
 //! One [`Replica`] per group on each node. The runtime passes it the node's host events
 //! ([`Replica::proposed`], [`Replica::dropped`], [`Replica::apply`]) after each node call
@@ -13,16 +13,20 @@
 //! earlier commit, and serves only while it holds its Raft read lease, so a deposed leader
 //! never hands out a snapshot that misses a newer leader's acknowledged commit.
 
+mod host;
+mod storage;
+
 use std::collections::{BTreeSet, VecDeque};
 
-use pscale_raft::ProposeError;
-use pscale_raft::{Index, Role, Term};
+use pscale_fold::Tenure;
+use pscale_raft::{Index, ProposeError, Role, Term};
 use pscale_sim::LogDisk;
-use pscale_txlog::{
-    Applied, Batch, Ciphers, ConfigRequest, Dropped, GroupId, Host, Node, SealError,
-};
+use pscale_txlog::{Applied, Ciphers, Dropped, GroupId, Host, Node};
 
-use crate::{Commit, CommitLog, CommitRecord, Engine, RecordError, Settings, TxnError, TxnId};
+pub use host::ReplicaHost;
+use host::{Deferring, Submit, WindowEvent};
+
+use crate::{Commit, Engine, Layout, RecordError, Settings, TxnError, TxnId};
 
 /// The database a key belongs to: keys begin with its 8-byte big-endian id.
 fn db_of(key: &[u8]) -> u64 {
@@ -30,7 +34,9 @@ fn db_of(key: &[u8]) -> u64 {
         .get(..8)
         .and_then(|b| b.try_into().ok())
         .expect("a key begins with its database's 8-byte id");
-    u64::from_be_bytes(id)
+    let id = u64::from_be_bytes(id);
+    assert_ne!(id, storage::DB, "database 0 is the storage path's");
+    id
 }
 
 /// One window's transactions: its number, its entry's term and index once proposed, its
@@ -56,7 +62,7 @@ pub struct Replica {
     /// Whether the node held its Raft read lease at the last [`Replica::observe`]: a snapshot
     /// taken without it could miss commits a newer leader acknowledged.
     lease: bool,
-    /// A committed record failed to replay: the memtable lacks it, so this engine never
+    /// A committed record failed to replay: its memory lacks it, so this engine never
     /// serves again (the node restarts and replays).
     faulted: bool,
     /// Commits that definitely failed: their record never reached the log, or its window was
@@ -75,132 +81,32 @@ pub struct Replica {
     fault: Option<RecordError>,
     /// Databases whose key was revoked while their records committed: the engine lacks them.
     parked: BTreeSet<u64>,
-}
-
-/// Hands one commit record to the node: the engine's [`CommitLog`] for one call. Window
-/// events of the call wait in `deferred` until the record's window is known.
-struct Submit<'a, D: LogDisk, C: Ciphers, H: Host> {
-    node: &'a mut Node<D, C>,
-    host: Deferring<'a, H>,
-    group: GroupId,
-    scratch: &'a mut Vec<u8>,
-    at: Option<(u64, u32)>,
-}
-
-/// Forwards every host call, keeping a copy of window events for the replica.
-struct Deferring<'a, H: Host> {
-    inner: &'a mut H,
-    events: Vec<WindowEvent>,
-}
-
-enum WindowEvent {
-    Proposed(u64, Term, Index),
-    Dropped(u64, Dropped),
-}
-
-impl<H: Host> Host for Deferring<'_, H> {
-    fn send(&mut self, to: pscale_raft::NodeId, batch: Batch) {
-        self.inner.send(to, batch);
-    }
-    fn sync(&mut self) {
-        self.inner.sync();
-    }
-    fn apply(&mut self, a: Applied<'_>) {
-        // A submit only closes a window; what commits arrives in a later call.
-        debug_assert!(false, "nothing applies during a submit");
-        self.inner.apply(a);
-    }
-    fn proposed(&mut self, group: GroupId, window: u64, term: Term, index: Index) {
-        self.events.push(WindowEvent::Proposed(window, term, index));
-        self.inner.proposed(group, window, term, index);
-    }
-    fn dropped(&mut self, group: GroupId, window: u64, why: Dropped) {
-        self.events.push(WindowEvent::Dropped(window, why));
-        self.inner.dropped(group, window, why);
-    }
-    fn config(&mut self, req: ConfigRequest) {
-        self.inner.config(req);
-    }
-    fn fault(&mut self, group: GroupId, index: Index, err: SealError) {
-        self.inner.fault(group, index, err);
-    }
-    fn change_refused(&mut self, group: GroupId, why: ProposeError) {
-        self.inner.change_refused(group, why);
-    }
-    fn parked(&mut self, group: GroupId, index: Index, db: u64) {
-        self.inner.parked(group, index, db);
-    }
-}
-
-impl<D: LogDisk, C: Ciphers, H: Host> CommitLog for Submit<'_, D, C, H> {
-    // Kept out of line so a profile can tell the log's hand-off from the engine's commit
-    // (scripts/txlog-vs-pg.sh): one call per commit.
-    #[inline(never)]
-    fn append(&mut self, record: &CommitRecord) {
-        let Some((key, _)) = record.writes.first() else {
-            return;
-        };
-        self.scratch.clear();
-        record.encode_into(self.scratch);
-        self.at = self
-            .node
-            .submit(&mut self.host, self.group, db_of(key), self.scratch)
-            .ok();
-    }
-}
-
-/// A host for the node's calls that hands the replica its events as they happen, without
-/// copying a record, and forwards every call to the runtime's host too.
-pub struct ReplicaHost<'a, H: Host> {
-    replica: &'a mut Replica,
-    inner: &'a mut H,
-}
-
-impl<H: Host> Host for ReplicaHost<'_, H> {
-    fn send(&mut self, to: pscale_raft::NodeId, batch: Batch) {
-        self.inner.send(to, batch);
-    }
-    fn sync(&mut self) {
-        self.inner.sync();
-    }
-    fn apply(&mut self, a: Applied<'_>) {
-        if let Err(e) = self.replica.apply(&a) {
-            self.replica.fault.get_or_insert(e);
-            self.replica.faulted = true;
-        }
-        self.inner.apply(a);
-    }
-    fn proposed(&mut self, group: GroupId, window: u64, term: Term, index: Index) {
-        self.replica.proposed(window, term, index);
-        self.inner.proposed(group, window, term, index);
-    }
-    fn dropped(&mut self, group: GroupId, window: u64, why: Dropped) {
-        self.replica.dropped(window, why);
-        self.inner.dropped(group, window, why);
-    }
-    fn config(&mut self, req: ConfigRequest) {
-        self.inner.config(req);
-    }
-    fn fault(&mut self, group: GroupId, index: Index, err: SealError) {
-        self.inner.fault(group, index, err);
-    }
-    fn change_refused(&mut self, group: GroupId, why: ProposeError) {
-        self.inner.change_refused(group, why);
-    }
-    fn parked(&mut self, group: GroupId, index: Index, db: u64) {
-        if group == self.replica.group {
-            self.replica.parked.insert(db);
-        }
-        self.inner.parked(group, index, db);
-    }
+    /// Its leadership, for work on the buckets' files.
+    tenure: Option<Tenure>,
+    /// The newest term an applied entry had.
+    log_term: Term,
+    /// Storage records in the log without an outcome yet, by the ids they were given.
+    records: BTreeSet<TxnId>,
+    /// The log is needed from here on.
+    needed_from: Index,
 }
 
 impl Replica {
-    /// The engine of `group` on this node, with an empty memtable: the node applies its log
+    /// The engine of `group` on this node, with empty memory: the node applies its log
     /// from the start.
     pub fn new(settings: Settings, group: GroupId) -> Self {
+        Self::with(Engine::new(settings, pscale_clock::Timestamp::ZERO), group)
+    }
+
+    /// The same with its buckets' data folded into files (decision OQ-58).
+    pub fn with_files(settings: Settings, group: GroupId, layout: &Layout) -> Self {
+        let engine = Engine::with_files(settings, pscale_clock::Timestamp::ZERO, layout);
+        Self::with(engine, group)
+    }
+
+    fn with(engine: Engine, group: GroupId) -> Self {
         Self {
-            engine: Engine::new(settings, pscale_clock::Timestamp::ZERO),
+            engine,
             group,
             leading: None,
             serve_from: 0,
@@ -216,6 +122,10 @@ impl Replica {
             scratch: Vec::new(),
             fault: None,
             parked: BTreeSet::new(),
+            tenure: None,
+            log_term: 0,
+            records: BTreeSet::new(),
+            needed_from: 0,
         }
     }
 
@@ -242,9 +152,9 @@ impl Replica {
         self.engine.advance(now);
     }
 
-    /// The memtable this node applied, leader or follower.
-    pub fn memtable(&self) -> &pscale_bucket::Memtable {
-        self.engine.memtable()
+    /// The first bucket's memory as this node applied it, leader or follower.
+    pub fn memory(&self) -> &pscale_bucket::Parts {
+        self.engine.memory()
     }
 
     /// `COMMIT` of `id` through the group's log on `node`. A transaction with writes is
@@ -254,7 +164,7 @@ impl Replica {
     ///
     /// # Panics
     ///
-    /// If a written key does not begin with an 8-byte database id.
+    /// If a written key does not begin with an 8-byte database id, or with 0.
     pub fn commit<D: LogDisk, C: Ciphers, H: Host>(
         &mut self,
         id: TxnId,
@@ -284,30 +194,40 @@ impl Replica {
                 self.engine.abort_committing(id);
                 return Err(TxnError::SerializationFailure);
             };
-            match self.windows.back_mut() {
-                Some(b) if b.window == window => {
-                    b.txns.push((ordinal, id));
-                    b.left += 1;
-                }
-                _ => {
-                    let mut txns = self.spare.pop().unwrap_or_default();
-                    txns.push((ordinal, id));
-                    self.windows.push_back(Batch1 {
-                        window,
-                        at: (0, 0),
-                        txns,
-                        left: 1,
-                    });
-                }
+            self.enlist(window, ordinal, id);
+        }
+        self.replay_events(events);
+        Ok(c)
+    }
+
+    /// `id` waits for record `ordinal` of `window`.
+    fn enlist(&mut self, window: u64, ordinal: u32, id: TxnId) {
+        match self.windows.back_mut() {
+            Some(b) if b.window == window => {
+                b.txns.push((ordinal, id));
+                b.left += 1;
+            }
+            _ => {
+                let mut txns = self.spare.pop().unwrap_or_default();
+                txns.push((ordinal, id));
+                self.windows.push_back(Batch1 {
+                    window,
+                    at: (0, 0),
+                    txns,
+                    left: 1,
+                });
             }
         }
+    }
+
+    /// The window events of a submit, once its record is enlisted.
+    fn replay_events(&mut self, events: Vec<WindowEvent>) {
         for e in events {
             match e {
                 WindowEvent::Proposed(w, t, i) => self.proposed(w, t, i),
                 WindowEvent::Dropped(w, why) => self.dropped(w, why),
             }
         }
-        Ok(c)
     }
 
     /// The node's host event: `window` became entry (`term`, `index`).
@@ -339,7 +259,7 @@ impl Replica {
     fn fail_batch(&mut self, b: Batch1, err: TxnError) {
         let mut txns = b.txns;
         for &(_, id) in &txns {
-            if self.engine.abort_committing(id) {
+            if self.records.remove(&id) || self.engine.abort_committing(id) {
                 self.failed.push((id, err));
             }
         }
@@ -348,28 +268,40 @@ impl Replica {
     }
 
     /// The node's host event: a committed record. This leader's own commit is acknowledged;
-    /// any other record is replayed into the memtable.
+    /// any other record is replayed into memory. One of database 0 is about the buckets' files.
     pub fn apply(&mut self, a: &Applied<'_>) -> Result<(), RecordError> {
         if a.group != self.group {
             return Ok(());
         }
-        let at = (a.term, a.index);
-        if let Some(i) = self.proposed.iter().position(|b| b.at == at) {
-            let b = &mut self.proposed[i];
-            if let Ok(j) = b.txns.binary_search_by_key(&a.ordinal, |&(o, _)| o) {
-                let id = b.txns[j].1;
-                b.left -= 1;
-                if b.left == 0 {
-                    let mut done = self.proposed.remove(i).expect("found");
-                    done.txns.clear();
-                    self.spare.push(done.txns);
-                }
-                self.engine.on_durable(id);
-                self.acked.push(id);
-                return Ok(());
-            }
+        let own = self.own(a);
+        if a.db == storage::DB {
+            self.apply_record(a)?;
+            self.acked.extend(own.filter(|id| self.records.remove(id)));
+            return Ok(());
+        }
+        self.engine.logged(a.index);
+        if let Some(id) = own {
+            self.engine.on_durable(id);
+            self.acked.push(id);
+            return Ok(());
         }
         self.engine.replay_encoded(a.data).map(|_| ())
+    }
+
+    /// Whose record `a` is, if this leader submitted it.
+    fn own(&mut self, a: &Applied<'_>) -> Option<TxnId> {
+        let at = (a.term, a.index);
+        let i = self.proposed.iter().position(|b| b.at == at)?;
+        let b = &mut self.proposed[i];
+        let j = b.txns.binary_search_by_key(&a.ordinal, |&(o, _)| o).ok()?;
+        let id = b.txns[j].1;
+        b.left -= 1;
+        if b.left == 0 {
+            let mut done = self.proposed.remove(i).expect("found");
+            done.txns.clear();
+            self.spare.push(done.txns);
+        }
+        Some(id)
     }
 
     /// Follows the group's role on `node` after each call: a new term or a lost leadership
@@ -385,6 +317,7 @@ impl Replica {
             if self.leading.is_some() {
                 self.step_down();
             }
+            self.lead(leader_term);
             self.leading = leader_term;
             self.serve_from = raft.last_index();
             self.serving = false;
@@ -393,10 +326,12 @@ impl Replica {
             let applied = node.applied(self.group).unwrap_or(0);
             self.serving = applied >= self.serve_from;
         }
+        self.engine.trim(self.leading.is_some());
     }
 
     fn step_down(&mut self) {
         self.unknown.extend(self.engine.step_down());
+        self.unknown.extend(std::mem::take(&mut self.records));
         for b in self.windows.drain(..).chain(self.proposed.drain(..)) {
             let mut txns = b.txns;
             txns.clear();
@@ -426,7 +361,7 @@ impl Replica {
     }
 
     /// Commits whose outcome is unknown since the last call: in the log when this engine
-    /// stepped down. Each committed if its entry did, and is then in the memtable.
+    /// stepped down. Each committed if its entry did, and is then in memory.
     pub fn take_unknown(&mut self) -> Vec<TxnId> {
         std::mem::take(&mut self.unknown)
     }

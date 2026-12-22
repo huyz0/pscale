@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use common::*;
 use proptest::prelude::*;
-use pscale_bucket::{At, CHUNK_BYTES, CHUNK_ROWS, Chunk, MergeScan, Parts, View};
+use pscale_bucket::{At, CHUNK_BYTES, CHUNK_PASSED, CHUNK_ROWS, Chunk, MergeScan, Parts, View};
 use pscale_sst::KeyRange;
 
 type Own = BTreeMap<Vec<u8>, Option<Vec<u8>>>;
@@ -190,6 +190,11 @@ fn a_chunk_is_cut_at_its_rows_and_bytes() {
     let mut c = Chunk::default();
     assert!(c.push(&[0], Some(&vec![0; CHUNK_BYTES - 2])));
     assert!(!c.push(&[0], None));
+    let mut c = Chunk::default();
+    for i in 1..CHUNK_PASSED {
+        assert!(c.pass(&[0]), "key {i}");
+    }
+    assert!(!c.pass(&[0]));
 }
 
 #[test]
@@ -200,6 +205,7 @@ fn memory_alone_makes_no_request_and_an_empty_range_no_chunk() {
         .unwrap();
     assert_eq!(scan.advance().unwrap(), At::End);
     let mut scan = MergeScan::new(KeyRange::all(), ts(1));
+    assert_eq!(scan.ts(), ts(1));
     scan.chunk(|_, c| {
         assert!(c.push(b"a", None) && c.push(b"b", Some(b"1")));
         Ok::<_, ()>(None)

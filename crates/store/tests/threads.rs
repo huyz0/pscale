@@ -1,12 +1,18 @@
 //! Many sessions on many threads: commits share flushes, and waits across threads end.
 
+#[path = "common/files.rs"]
+#[allow(dead_code)]
+mod cell;
 mod common;
 
+use std::ops::Bound::{Excluded, Included};
 use std::time::Duration;
 
+use cell::{Cell, small};
 use common::{Disk, begin, begin_with, key, open};
-use pscale_store::{Ended, Limits, blocking};
-use pscale_txn::Isolation::ReadCommitted;
+use pscale_sim::Entropy;
+use pscale_store::{Chunk, Ended, Limits, blocking};
+use pscale_txn::Isolation::{ReadCommitted, RepeatableRead};
 use pscale_txn::LockMode::Update;
 
 fn threads<F: Future>(f: F) -> F::Output {
@@ -61,6 +67,7 @@ fn one_counter_loses_no_update() {
                             .read_latest(&key("n"), |v| {
                                 v.map_or(0, |v| u64::from_be_bytes(v.try_into().unwrap()))
                             })
+                            .await
                             .unwrap();
                         blocking(std::thread::yield_now);
                         t.write(&key("n"), Some(&(n + 1).to_be_bytes())).unwrap();
@@ -73,7 +80,10 @@ fn one_counter_loses_no_update() {
             t.await.unwrap();
         }
         let t = begin(&s, ReadCommitted);
-        let n = t.read_latest(&key("n"), |v| v.map(<[u8]>::to_vec)).unwrap();
+        let n = t
+            .read_latest(&key("n"), |v| v.map(<[u8]>::to_vec))
+            .await
+            .unwrap();
         assert_eq!(n.unwrap(), 300u64.to_be_bytes());
     });
 }
@@ -126,4 +136,84 @@ fn a_read_beside_a_flush_has_no_lock_timeout() {
         assert_eq!(seen, Ok(true), "it waited for the commit below its view");
         writer.await.unwrap().unwrap();
     });
+}
+
+/// Accounts are moved between by four sessions while a fifth thread folds and compacts and two
+/// others add them up.
+#[test]
+fn sessions_on_other_threads_see_whole_transfers_beside_the_folds() {
+    const ACCOUNTS: u64 = 40;
+    let mut cell = Cell::default();
+    let s = cell.open(small());
+    let account = |n: u64| key(&format!("{n:02}"));
+    let amount = |v: &[u8]| u64::from_be_bytes(v[..8].try_into().unwrap());
+    let row = |n: u64| [&n.to_be_bytes()[..], &[0; 40]].concat();
+    threads(async {
+        for n in 0..ACCOUNTS {
+            let t = begin(&s, ReadCommitted);
+            t.write(&account(n), Some(&row(100))).unwrap();
+            t.commit().await.unwrap();
+        }
+        let folding = tokio::spawn({
+            let s = s.clone();
+            async move {
+                loop {
+                    s.maintain().await.unwrap();
+                    tokio::task::yield_now().await;
+                }
+            }
+        });
+        let movers = (0..4).map(|seed| {
+            let s = s.clone();
+            tokio::spawn(async move {
+                let mut rng = Entropy::new(seed);
+                for _ in 0..300 {
+                    let mut pair = [rng.below(ACCOUNTS), rng.below(ACCOUNTS)];
+                    pair.sort_unstable();
+                    if pair[0] == pair[1] {
+                        continue;
+                    }
+                    let t = begin(&s, ReadCommitted);
+                    for (i, n) in pair.into_iter().enumerate() {
+                        let k = account(n);
+                        t.lock_object(&k, Update).await.unwrap();
+                        let had = t.read_latest(&k, |v| amount(v.unwrap())).await.unwrap();
+                        let now = if i == 0 { had + 1 } else { had - 1 };
+                        t.write(&k, Some(&row(now))).unwrap();
+                    }
+                    t.commit().await.unwrap();
+                }
+            })
+        });
+        let adders = (0..2).map(|_| {
+            let s = s.clone();
+            tokio::spawn(async move {
+                let (from, to) = (key(""), key("~"));
+                for _ in 0..200 {
+                    let t = begin(&s, RepeatableRead);
+                    let (view, mut chunk) = (t.view().unwrap(), Chunk::new());
+                    let (mut rows, mut sum) = (0, 0);
+                    loop {
+                        let all = (Included(&from[..]), Excluded(&to[..]));
+                        t.scan(view, all.0, all.1, &mut chunk).await.unwrap();
+                        rows += chunk.len();
+                        sum += (0..chunk.len())
+                            .map(|i| amount(chunk.row(i).1))
+                            .sum::<u64>();
+                        if !chunk.more() {
+                            break;
+                        }
+                    }
+                    assert_eq!(rows, ACCOUNTS as usize);
+                    assert_eq!(sum, 100 * ACCOUNTS);
+                }
+            })
+        });
+        for t in movers.chain(adders).collect::<Vec<_>>() {
+            t.await.unwrap();
+        }
+        assert!(!folding.is_finished());
+        folding.abort();
+    });
+    assert!(cell.served()[1] > 20, "too few folds");
 }

@@ -122,6 +122,7 @@ impl Three {
         {
             let id = e.begin(BeginOptions::new(Isolation::Serializable));
             let v = e.read(id, &key(0)).unwrap().done().expect("no wait");
+            let v = v.has().expect("no files");
             p.push((i, v.map(<[u8]>::to_vec)));
             e.rollback(id).unwrap();
         }

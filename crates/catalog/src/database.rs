@@ -1,5 +1,6 @@
 //! One database's catalog: its cached version, its ids, and the catalog a statement plans with.
 
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -54,7 +55,7 @@ impl Database {
             version_key: VERSION.key(id, &[Datum::Int4(1)])?,
         };
         let txn = db.reader()?;
-        if let Some(row) = VERSION.latest(&txn, id, &[Datum::Int4(1)])? {
+        if let Some(row) = VERSION.latest(&txn, id, &[Datum::Int4(1)]).await? {
             let mut c = Cursor::new(row);
             c.int()?;
             let format = c.int()?;
@@ -146,7 +147,7 @@ impl Database {
 
     /// The newest committed catalog, whatever `txn`'s snapshot.
     async fn newest(&self, txn: &Txn) -> Result<Arc<Snapshot>, Error> {
-        let version = txn.newest_version(&self.version_key)?.as_u64();
+        let version = txn.newest_version(&self.version_key).await?.as_u64();
         let cached = self.cached();
         // A version loaded once is committed for good.
         if cached.version() == version {
@@ -204,7 +205,7 @@ impl TxnCatalog {
         let snapshot = view.ts().as_u64();
         loop {
             let committed = if one_snapshot {
-                txn.newest_version(&db.version_key)?.as_u64()
+                txn.newest_version(&db.version_key).await?.as_u64()
             } else {
                 txn.version_at(view, &db.version_key).await?.as_u64()
             };
@@ -236,14 +237,21 @@ impl TxnCatalog {
             };
             // The parts of a newest catalog are read one after another: only an unchanged
             // version makes them one, and an error of theirs one of the catalog.
-            if txn.newest_version(&db.version_key)?.as_u64() != committed {
+            if txn.newest_version(&db.version_key).await?.as_u64() != committed {
                 continue;
             }
-            let hidden = loaded?.hiding(private_version(), |table, index| {
-                let key = INDEXES.key(db.id, &[id_datum(table), id_datum(index)])?;
-                let made = txn.newest_version(&key)?.as_u64();
-                Ok(made == 0 || made > snapshot)
-            })?;
+            let loaded = loaded?;
+            let mut shown = BTreeSet::new();
+            for t in loaded.tables() {
+                for i in &t.indexes {
+                    let key = INDEXES.key(db.id, &[id_datum(t.def.id), id_datum(i.id)])?;
+                    let made = txn.newest_version(&key).await?.as_u64();
+                    if made != 0 && made <= snapshot {
+                        shown.insert((t.def.id, i.id));
+                    }
+                }
+            }
+            let hidden = loaded.hiding(private_version(), |t, i| !shown.contains(&(t, i)));
             let hidden = Arc::new(hidden);
             self.private = Some((basis, Arc::clone(&hidden)));
             return Ok(hidden);

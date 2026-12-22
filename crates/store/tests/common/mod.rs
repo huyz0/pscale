@@ -41,6 +41,13 @@ impl Ciphers for Seeded {
 #[derive(Clone, Default)]
 pub struct Steps(Arc<Mutex<u64>>);
 
+impl Steps {
+    /// Moves on by `by`.
+    pub fn jump(&self, by: Duration) {
+        *self.0.lock().unwrap() += by.as_nanos() as u64;
+    }
+}
+
 impl Clock for Steps {
     fn now(&self) -> SimTime {
         let mut t = self.0.lock().unwrap();

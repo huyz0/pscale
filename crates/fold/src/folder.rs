@@ -44,7 +44,7 @@ const SWEEP_AGAIN: Duration = Duration::from_secs(60);
 const EDITS: usize = 8;
 
 /// `t` plus `d`, by the wall clock part.
-fn later(t: Timestamp, d: Duration) -> Timestamp {
+pub fn later(t: Timestamp, d: Duration) -> Timestamp {
     let d = u64::try_from(d.as_micros()).unwrap_or(u64::MAX);
     let end = Timestamp::from_u64(u64::MAX).micros();
     Timestamp::from_parts(t.micros().saturating_add(d).min(end), 0)
@@ -162,6 +162,12 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
     /// The newest freeze the files hold; 0 before the first fold.
     pub fn freeze_index(&self) -> u64 {
         self.manifest().map_or(0, |m| m.freeze_index)
+    }
+
+    /// Begins with a manifest read before, not older than the freeze `installed`.
+    pub(crate) fn start(&mut self, from: Option<Loaded>, installed: u64) {
+        self.installed = self.installed.max(installed);
+        self.adopt(from);
     }
 
     /// Reads the manifest: one request, unless it is known. One without the freeze `installed`,

@@ -146,14 +146,15 @@ impl System {
     }
 
     /// The newest row with this key, the transaction's own first.
-    pub(crate) fn latest(
+    pub(crate) async fn latest(
         &self,
         txn: &Txn,
         db: u64,
         key: &[Datum],
     ) -> Result<Option<Vec<Datum>>, Error> {
         let mut rows = Rows::new(self)?;
-        let found = txn.read_latest(&self.key(db, key)?, |v| v.map(|v| rows.push(v)))?;
+        let key = self.key(db, key)?;
+        let found = txn.read_latest(&key, |v| v.map(|v| rows.push(v))).await?;
         found.transpose()?;
         rows.finish();
         Ok(rows.iter().next())
@@ -180,7 +181,7 @@ impl System {
         loop {
             match at {
                 At::View(view) => txn.scan(view, start, end, &mut chunk).await?,
-                At::Latest => txn.scan_latest(start, end, &mut chunk)?,
+                At::Latest => txn.scan_latest(start, end, &mut chunk).await?,
             }
             for i in 0..chunk.len() {
                 rows.push(chunk.row(i).1)?;
@@ -312,7 +313,7 @@ impl Cursor {
 
 /// Calls `f` for every row of `table` as the newest commits and the transaction's own writes
 /// leave it: what an index is built from once the table's lock is held.
-pub(crate) fn each_latest(
+pub(crate) async fn each_latest(
     txn: &Txn,
     db: u64,
     table: u32,
@@ -321,22 +322,24 @@ pub(crate) fn each_latest(
     let mut prefix = Vec::with_capacity(key::PREFIX);
     key::begin(&mut prefix, db, table, 0);
     let (start, end) = key::all(&prefix);
-    blocking(|| {
-        let mut chunk = Chunk::new();
-        loop {
-            let (start, end) = (start.as_ref(), end.as_ref());
-            txn.scan_latest(start.map(|v| &**v), end.map(|v| &**v), &mut chunk)?;
+    let mut chunk = Chunk::new();
+    loop {
+        let (start, end) = (start.as_ref(), end.as_ref());
+        txn.scan_latest(start.map(|v| &**v), end.map(|v| &**v), &mut chunk)
+            .await?;
+        let stopped = blocking(|| {
             for i in 0..chunk.len() {
                 let (k, v) = chunk.row(i);
                 if f(k, v)?.is_break() {
-                    return Ok(());
+                    return Ok::<_, Error>(true);
                 }
             }
-            if !chunk.more() {
-                return Ok(());
-            }
+            Ok(false)
+        })?;
+        if stopped || !chunk.more() {
+            return Ok(());
         }
-    })
+    }
 }
 
 #[cfg(test)]
