@@ -18,7 +18,7 @@ use pscale_crypto::MacKey;
 use pscale_store::{Ended, Store, StoreError, Txn};
 use pscale_txlog::{ConfigClient, config};
 use pscale_txn::Isolation::ReadCommitted;
-use pscale_txn::LockMode;
+use pscale_txn::{LockMode, TxnError};
 
 async fn put(w: &mut World, s: &Store, k: &str, v: &str) -> Result<Ended, StoreError> {
     let t = begin(s, ReadCommitted);
@@ -190,6 +190,41 @@ fn a_commit_without_a_second_copy_is_not_acknowledged() {
 }
 
 /// Rows folded by one leader, and those it had only in its log, are the next one's.
+/// What the log cannot take is refused for certain, not left waiting.
+#[test]
+fn a_commit_that_the_log_has_no_room_for_fails_at_once() {
+    common::run(async {
+        let mut w = World::new(6, 3, 1);
+        w.settings.txn.max_write_bytes = 1_000;
+        w.settings.log.raft.max_uncommitted_bytes = 1;
+        w.start_all();
+        let id = w.elect(1);
+        let s = w.store(id, 1);
+        put(&mut w, &s, "a", "1").await.unwrap();
+        w.net.lock().unwrap().alone.insert(id);
+        let full = StoreError::Txn(TxnError::LogBackpressure);
+        let mut waiting: Vec<Pinned<Result<Ended, StoreError>>> = Vec::new();
+        let mut refused = false;
+        for i in 0..8 {
+            let t = begin(&s, ReadCommitted);
+            t.view().unwrap();
+            assert!(s.oldest_view().unwrap().is_some());
+            t.write(&key(&format!("k{i}")), Some(&[0; 800])).unwrap();
+            waiting.push(Box::pin(async move { t.commit().await }));
+            w.step();
+            waiting.retain_mut(|c| match poll(c) {
+                Some(r) => {
+                    assert_eq!(r.err(), Some(full));
+                    refused = true;
+                    false
+                }
+                None => true,
+            });
+        }
+        assert!(refused && s.serves(), "while its lease runs on");
+    });
+}
+
 #[test]
 fn the_next_leader_has_the_files_and_the_log() {
     common::run(async {

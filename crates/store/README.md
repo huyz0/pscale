@@ -63,3 +63,10 @@ Tests: `tests/store.rs` (one thread), `tests/threads.rs`, `tests/faults.rs`
 `tests/replaced.rs` (files another leader deleted), `tests/members.rs` (three nodes in virtual time with
 crashes, cut links and stalls; 200 seeds with `--ignored`), `tests/leaders.rs`, `tests/members_threads.rs`.
 Benchmarks: `benches/store.rs`.
+
+Mutation testing of `group.rs`, `store.rs` and `member.rs` (130 mutants, 2026-12-22): 8 are left. Two forward what
+nothing here can show yet: `Hosts::entry` tells where the log begins, which matters to a bucket idle since the log was
+cut (a group has one bucket so far) and to parts of a transaction prepared elsewhere; `Hosts::parked` is about revoked
+keys, `pscale-txn`'s tests have it. `Hosts::change_refused` leads to nothing. The others do more work for the same answer:
+always catching up, and asking for a flush when there is none to write (`Store::call`, `tick`, `outcome`), or free
+memory under the lock.

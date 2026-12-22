@@ -25,3 +25,6 @@ Design: [txlog and buckets](../../docs/design/txlog-and-buckets.md),
 [AZ safety](../../docs/design/az-safety-and-reliability.md) §2,
 [security](../../docs/design/security.md) §3.2; [decisions](../../docs/decisions.md) OQ-10,
 OQ-42, OQ-50. Spec: [M2 txlog](../../docs/milestones/M2/txlog/SPEC.md).
+
+Mutation testing of `wire.rs` (93 mutants, 2026-12-22): 6 are left. Five change how much `encode` reserves, one lets a
+count past the first check that the bytes left cannot hold; decoding then refuses it at the first item missing.
