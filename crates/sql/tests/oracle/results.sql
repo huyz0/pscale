@@ -2287,3 +2287,15 @@ select array_append('{1}'::json[], '2'), '{1}'::json[] || '[2]'::json, array_len
 select '1e-400'::jsonb::numeric(5,2), '0.00000000000000000000000000000000000000000'::jsonb::numeric(5,2), '1e-400'::numeric::numeric(5,2)
 --# rows
 select jsonb_pretty('{"a": [1, {"b": []}, "x"], "c": {}, "d": [[2], null]}'), jsonb_pretty('1'), jsonb_pretty('[]'), jsonb_pretty(null)
+--# rows
+select x -> 'a', x ->> 'b', x #> '{a,1}', x #>> array['b', y] from (values ('{"a": [1, {"c": 2}], "b": {"k": "v"}}'::jsonb, 'k'), ('{"a": [3, null], "b": "s"}', 'z'), ('[]', 'k'), (null, 'k')) v(x, y)
+--# rows
+select x -> 'a', x ->> 'b', x #> '{a,1}', x #>> array['b', y] from (values ('{"a": [1, {"c": 2}], "b": {"k": "v"}}'::json, 'k'), ('{"a": [3, null], "b": "s"}', 'z'), ('[]', 'k'), (null, 'k')) v(x, y)
+--# rows
+select jsonb_extract_path(x, y), jsonb_extract_path_text(x, y, z), jsonb_extract_path(x, variadic array[y, null]) from (values ('{"a": [1, 2]}'::jsonb, 'a', '1'), ('{"b": 1}', 'a', '0'), ('{"a": {"0": "x"}}', 'a', '0')) v(x, y, z)
+--# rows
+select x ->> 'g', count(*), sum((x -> 'n')::int) from (values ('{"g": "p", "n": 1}'::jsonb), ('{"g": "q", "n": 2}'), ('{"g": "p", "n": 3}')) v(x) group by x ->> 'g' order by 1
+--# rows
+select x from (values ('{"a": 1}'::jsonb), ('["a", "b"]'), ('"a"'), ('{"b": {"a": 1}}')) v(x) where x ? 'a' and not x ?& '{b}' and x ?| array['z', 'a'] order by x
+--# rows
+select x, '{"a": 1, "c": 2}'::jsonb ? any (x) from (values (array['b', 'c']), ('{b}'), ('{}'), ('{b,null}')) v(x)

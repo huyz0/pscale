@@ -12,6 +12,7 @@ mod call;
 mod change;
 mod find;
 mod funcs;
+mod json;
 mod slice;
 #[cfg(test)]
 mod tests;

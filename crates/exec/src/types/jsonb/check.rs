@@ -3,8 +3,8 @@
 use super::{JsonbRef, MAX_BYTES, MAX_DEPTH, Shape, Tag, key_order, number};
 
 impl<'a> JsonbRef<'a> {
-    /// The document that stored bytes hold, if every part of it is as this
-    /// crate writes one.
+    /// The document that stored bytes hold, if every part of it can be read:
+    /// a number may still be packed longer than this crate packs it.
     pub fn checked(b: &'a [u8]) -> Option<JsonbRef<'a>> {
         let root = JsonbRef::new(b)?;
         // The containers not looked into yet, with how deep each is.

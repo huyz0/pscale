@@ -231,7 +231,6 @@ impl Binder<'_> {
         variadic: Option<i32>,
     ) -> SqlResult<Expr> {
         let mut inputs: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
-        let pg = crate::pgcat::pg();
         let found = match variadic {
             None => resolve::named_func(name, &inputs, names),
             Some(_) => resolve::variadic_func(name, &inputs, names),
@@ -239,18 +238,6 @@ impl Binder<'_> {
         let (p, at) = match found {
             Ok(found) => found,
             Err(mut e) => {
-                let variadic = pg
-                    .procs_by_name
-                    .get(resolve::plain_name(name))
-                    .is_some_and(|v| {
-                        v.iter()
-                            .any(|&i| !matches!(pg.procs[i].variadic, 0 | types::ANY))
-                    });
-                if variadic && e.code == SqlState::UNDEFINED_FUNCTION {
-                    return Err(SqlError::unsupported(&format!(
-                        "the variadic function {name}"
-                    )));
-                }
                 e.position = crate::error::char_position(self.sql, loc);
                 return Err(e);
             }
@@ -266,11 +253,13 @@ impl Binder<'_> {
                 at,
             ));
         }
+        // An array is given as one, or is the default.
+        let array = variadic.is_some() || args.len() < p.args.len();
         let args = notation::ordered(p, args, &at);
         if args.len() != inputs.len() || !names.is_empty() {
             inputs = args.iter().map(|e| e.ty().oid).collect();
         }
-        let declared = p.args_of(inputs.len());
+        let declared = p.args_of(inputs.len(), array);
         let result = resolve::resolve_polymorphic(p.result, &inputs, &declared)?;
         if !is_supported(result)
             || p.retset && !sets::is_known(p.oid)
@@ -308,6 +297,14 @@ impl Binder<'_> {
                 SqlType::new(target)
             };
             out.push(self.coerce_implicit(e, t, loc)?);
+        }
+        if p.gathers().is_some() && !array {
+            let values = out.split_off(p.args.len() - 1);
+            out.push(Expr::Array {
+                form: ArrayForm::Build { nested: false },
+                args: values,
+                ty: SqlType::new(p.args[p.args.len() - 1]),
+            });
         }
         let (oid, args, ty) = (p.oid, out, SqlType::new(result));
         if p.retset {

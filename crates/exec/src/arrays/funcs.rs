@@ -3,7 +3,7 @@
 use std::fmt;
 
 use super::call::{Arg, Cx, Sink};
-use super::{change, find, text};
+use super::{change, find, json, text};
 use crate::error::Result;
 use crate::types::TypeKind;
 
@@ -61,6 +61,8 @@ impl fmt::Debug for ArrayFunc {
 const INT: Of = Of::Is(TypeKind::Int4);
 const TEXT: Of = Of::Is(TypeKind::Text);
 const BOOL: Of = Of::Is(TypeKind::Bool);
+const JSON: Of = Of::Is(TypeKind::Json);
+const JSONB: Of = Of::Is(TypeKind::Jsonb);
 
 const fn strict(oid: u32, name: &'static str, args: &'static [Of], ret: Of, body: Body) -> Entry {
     Entry {
@@ -201,6 +203,13 @@ static TABLE: &[Entry] = &[
         change::replace,
     ),
     strict(3179, "cardinality", &[Array], INT, find::cardinality),
+    strict(
+        3217,
+        "jsonb_extract_path",
+        &[JSONB, Of::Texts],
+        JSONB,
+        json::jsonb_path,
+    ),
     strict(3218, "width_bucket", &[Element, Array], INT, find::bucket),
     nulls(
         3277,
@@ -222,6 +231,41 @@ static TABLE: &[Entry] = &[
         &[Array, Element],
         Of::Ints,
         find::positions,
+    ),
+    strict(
+        3940,
+        "jsonb_extract_path_text",
+        &[JSONB, Of::Texts],
+        TEXT,
+        json::jsonb_path_text,
+    ),
+    strict(
+        3951,
+        "json_extract_path",
+        &[JSON, Of::Texts],
+        JSON,
+        json::json_path,
+    ),
+    strict(
+        3953,
+        "json_extract_path_text",
+        &[JSON, Of::Texts],
+        TEXT,
+        json::json_path_text,
+    ),
+    strict(
+        4048,
+        "jsonb_exists_any",
+        &[JSONB, Of::Texts],
+        BOOL,
+        json::exists_any,
+    ),
+    strict(
+        4049,
+        "jsonb_exists_all",
+        &[JSONB, Of::Texts],
+        BOOL,
+        json::exists_all,
     ),
     strict(6172, "trim_array", &[Array, INT], Array, change::trim),
     volatile(strict(

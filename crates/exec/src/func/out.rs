@@ -177,6 +177,40 @@ pub(super) fn bytes(
     Ok(out.column(SqlType::of(ty), offsets, validity))
 }
 
+/// [`bytes`] for a function that is null on some values: `false`, with
+/// nothing written.
+pub(super) fn some_bytes(
+    ty: TypeKind,
+    args: &[Val<'_>],
+    n: usize,
+    sel: Sel<'_>,
+    budget: Option<&MemoryBudget>,
+    f: impl Fn(usize, &mut Out<'_>) -> Result<bool>,
+) -> Result<Val<'static>> {
+    let mut valid = validity(args).unwrap_or_else(|| Bitmap::all_set(n));
+    let (offsets, out) = write_rows(n, sel, budget, |i, out| {
+        if valid.get(i) && !f(i, out)? {
+            valid.set(i, false);
+        }
+        Ok(())
+    })?;
+    Ok(out.column(SqlType::of(ty), offsets, Some(valid)))
+}
+
+/// One row of [`some_bytes`].
+pub(crate) fn one_or_null(
+    ty: TypeKind,
+    budget: Option<&MemoryBudget>,
+    f: impl FnOnce(&mut Out<'_>) -> Result<bool>,
+) -> Result<Datum> {
+    let mut some = false;
+    let value = one(ty, budget, |out| {
+        some = f(out)?;
+        Ok(())
+    })?;
+    Ok(if some { value } else { Datum::Null })
+}
+
 /// Has `f` write the string of each selected row; the others are empty.
 #[inline]
 pub(crate) fn write_rows<'a>(

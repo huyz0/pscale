@@ -82,12 +82,14 @@ struct Callee {
 impl Callee {
     /// `MatchNamedCall`: `None` if the function has no such arguments, or lacks one of those
     /// not given.
-    fn new(proc: &'static ProcRow, n: usize, names: &[&str]) -> Option<Callee> {
-        if !proc.takes(n) {
+    fn new(proc: &'static ProcRow, n: usize, names: &[&str], call: Call) -> Option<Callee> {
+        let array = call == Call::Variadic;
+        // Values with names are gathered into no array.
+        if !proc.takes(n, array) || !array && !names.is_empty() && proc.gathers().is_some() {
             return None;
         }
         if names.is_empty() {
-            let args = proc.args_of(n);
+            let args = proc.args_of(n, array);
             return Some(Callee {
                 proc,
                 args,
@@ -123,26 +125,39 @@ fn func_of(name: &str, inputs: &[Oid], names: &[&str], call: Call) -> SqlResult<
         .map(|&i| &pg.procs[i])
         .filter(|p| call == Call::Window || p.kind != b'w')
         .filter(|p| p.variadic != ANY || call != Call::Variadic || p.args.len() == inputs.len())
-        .filter_map(|p| Callee::new(p, inputs.len(), names))
+        .filter_map(|p| Callee::new(p, inputs.len(), names, call))
         .collect();
+    // Of two that take the same, the one that gathers no array is meant.
+    let plain: Vec<Cow<'static, [Oid]>> = all
+        .iter()
+        .filter(|c| c.proc.gathers().is_none())
+        .map(|c| c.args.clone())
+        .collect();
+    all.retain(|c| c.proc.gathers().is_none() || !plain.contains(&c.args));
+    let signature = || call_signature(shown, inputs, names);
+    let missing = || {
+        SqlError::new(
+            SqlState::UNDEFINED_FUNCTION,
+            format!("function {} does not exist", signature()),
+        )
+        .with_hint(
+            "No function matches the given name and argument types. You might need to add explicit type casts.",
+        )
+    };
+    // With names, `VARIADIC` stands before the last argument the function has.
+    let checked = |c: Callee| match &c.at {
+        Some(at) if call == Call::Variadic && at.last() != Some(&(at.len() - 1)) => Err(missing()),
+        _ => Ok(c),
+    };
     if let Some(i) = all.iter().position(|c| *c.args == *inputs) {
-        return Ok(all.swap_remove(i));
+        return checked(all.swap_remove(i));
     }
     if !pg.procs_by_name.contains_key(name) && pg.proc_names.contains(name) {
         return Err(SqlError::unsupported(&format!("function {name}")));
     }
     all.retain(|c| can_coerce(inputs, &c.args, Ctx::Implicit));
-    let signature = || call_signature(shown, inputs, names);
     let chosen = match all.len() {
-        0 => {
-            return Err(SqlError::new(
-                SqlState::UNDEFINED_FUNCTION,
-                format!("function {} does not exist", signature()),
-            )
-            .with_hint(
-                "No function matches the given name and argument types. You might need to add explicit type casts.",
-            ));
-        }
+        0 => return Err(missing()),
         1 => 0,
         _ => {
             let cands: Vec<&[Oid]> = all.iter().map(|c| &*c.args).collect();
@@ -157,5 +172,5 @@ fn func_of(name: &str, inputs: &[Oid], names: &[&str], call: Call) -> SqlResult<
             })?
         }
     };
-    Ok(all.swap_remove(chosen))
+    checked(all.swap_remove(chosen))
 }

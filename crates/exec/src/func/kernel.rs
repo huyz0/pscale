@@ -4,8 +4,8 @@
 
 use std::borrow::Cow;
 
-pub(super) use super::out::bytes;
-pub(crate) use super::out::{Out, one, write_rows};
+pub(crate) use super::out::{Out, one, one_or_null, write_rows};
+pub(super) use super::out::{bytes, some_bytes};
 use crate::batch::{Column, Sel, Values};
 use crate::bitmap::Bitmap;
 use crate::error::{ExecError, Result, SqlState};
@@ -212,6 +212,7 @@ macro_rules! bytes_kind {
 bytes_kind!(Text);
 bytes_kind!(Bpchar);
 bytes_kind!(Bytea);
+bytes_kind!(Json);
 bytes_kind!(Jsonb);
 
 /// One argument of a batch: a column, or a value for every row.

@@ -331,10 +331,15 @@ fn calls(func: Func, rng: &mut Rng, out: &mut Vec<Expr>) {
 fn functions_match_recorded_postgres() {
     let mut rng = Rng::new(1);
     let mut out = Vec::new();
-    // `parts_oracle` and `format_oracle` have the others, and a session's functions answer differently each time.
+    // `parts_oracle`, `format_oracle` and `json_access_oracle` have the others, and a session's functions answer differently each time.
     let session = |f: &Func| f.is_volatile() || f.name() == "statement_timestamp";
     let here = |f: &Func| !session(f) && (f.is_strict() || f.name() == "quote_nullable");
-    let elsewhere = |f: &Func| parts::NAMES.contains(&f.name()) || FORMATS.contains(&f.name());
+    let whole = ["jsonb_pretty", "jsonb_contains", "jsonb_contained"];
+    let elsewhere = |f: &Func| {
+        let name = f.name();
+        let access = name.starts_with("json") && !whole.contains(&name);
+        access || parts::NAMES.contains(&name) || FORMATS.contains(&name)
+    };
     for func in Func::all().filter(|f| here(f) && !elsewhere(f)) {
         calls(func, &mut rng, &mut out);
     }

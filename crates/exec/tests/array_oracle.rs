@@ -403,7 +403,9 @@ fn functions_match_recorded_postgres() {
     // What each function's own arguments are taken from.
     let texts = ",//b/ /é/NULL/a,b,,NULL,b/é,ü/,,/xbyb/%s,%2$L|/%s;%3$I %-6s|/%*s|%%".split('/');
     let texts: Vec<&str> = texts.collect();
-    for f in ArrayFunc::all().filter(|f| !f.is_volatile()) {
+    // `json_access_oracle` has those of documents.
+    let here = |f: &ArrayFunc| !f.is_volatile() && !f.name().starts_with("json");
+    for f in ArrayFunc::all().filter(here) {
         let general = f.args(TypeKind::Int4) != f.args(TypeKind::Text);
         let calls = if general { 12 } else { 80 };
         for k in kinds().filter(|k| general || *k == TypeKind::Date) {

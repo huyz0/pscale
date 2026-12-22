@@ -1,9 +1,10 @@
 //! Functions of `json` and `jsonb`.
 
-use super::kernel::{Bool, Float4, Float8, Int2, Int4, Int8, Jsonb, Num, Text};
+use super::kernel::{Bool, Float4, Float8, Int2, Int4, Int8, Json, Jsonb, Num, Text};
 use super::table;
 use crate::error::{ExecError, Result, SqlState};
-use crate::scalar::{json, numeric, ops, text};
+use crate::scalar::json::{self, get};
+use crate::scalar::{numeric, ops, text};
 use crate::types::TypeKind;
 use crate::types::jsonb::{self, Item, JsonbRef, Number, Shape, Tag};
 
@@ -17,6 +18,37 @@ table! {
         Ok(Number::Small(n)) if n.scale < 30 => numeric::to_f32(n),
         Ok(n) => text::parse_float4(&printed(n)),
         Err(e) => Err(e),
+    };
+    3947 "json_object_field" (j: Json, key: Text) -> Json |out| or null = {
+        get::json(j, &get::Step::Key(key), out)
+    };
+    3948 "json_object_field_text" (j: Json, key: Text) -> Text |out| or null = {
+        get::json_text(j, &get::Step::Key(key), out)
+    };
+    3949 "json_array_element" (j: Json, at: Int4) -> Json |out| or null = {
+        get::json(j, &get::Step::Element(at), out)
+    };
+    3950 "json_array_element_text" (j: Json, at: Int4) -> Text |out| or null = {
+        get::json_text(j, &get::Step::Element(at), out)
+    };
+    3478 "jsonb_object_field" (j: Jsonb, key: Text) -> Jsonb |out| or null = {
+        get::give(JsonbRef::of(j).get(key), out)
+    };
+    3214 "jsonb_object_field_text" (j: Jsonb, key: Text) -> Text |out| or null = {
+        get::give_text(JsonbRef::of(j).get(key), out)
+    };
+    3215 "jsonb_array_element" (j: Jsonb, at: Int4) -> Jsonb |out| or null = {
+        get::give(JsonbRef::of(j).element(at), out)
+    };
+    3216 "jsonb_array_element_text" (j: Jsonb, at: Int4) -> Text |out| or null = {
+        get::give_text(JsonbRef::of(j).element(at), out)
+    };
+    3956 "json_array_length" (j: Json) -> Int4 = get::json_length(j);
+    3207 "jsonb_array_length" (j: Jsonb) -> Int4 = get::length(JsonbRef::of(j));
+    3968 "json_typeof" (j: Json) -> Text |out| = out.put(get::json_type(j));
+    3210 "jsonb_typeof" (j: Jsonb) -> Text |out| = out.put(type_of(&JsonbRef::of(j)).as_bytes());
+    4047 "jsonb_exists" (j: Jsonb, key: Text) -> Bool = {
+        Ok(u8::from(JsonbRef::of(j).has(key)))
     };
     3306 "jsonb_pretty" (j: Jsonb) -> Text |out| = json::print(JsonbRef::of(j), true, out);
     4046 "jsonb_contains" (a: Jsonb, b: Jsonb) -> Bool = {
@@ -47,16 +79,24 @@ pub(super) fn cast(to: TypeKind) -> Option<u32> {
     })
 }
 
-/// `cannotCastJsonbValue`.
-#[cold]
-fn cannot_cast(of: &JsonbRef<'_>, to: &str) -> ExecError {
-    let from = match of.scalar().map(|i| i.tag) {
+/// `jsonb_typeof`.
+fn type_of(of: &JsonbRef<'_>) -> &'static str {
+    match of.scalar().map(|i| i.tag) {
         _ if of.shape() == Shape::Object => "object",
         None | Some(Tag::Container) => "array",
         Some(Tag::Null) => "null",
         Some(Tag::String) => "string",
         Some(Tag::True | Tag::False) => "boolean",
-        Some(Tag::Int | Tag::Decimal | Tag::Big) => "numeric",
+        Some(Tag::Int | Tag::Decimal | Tag::Big) => "number",
+    }
+}
+
+/// `cannotCastJsonbValue`.
+#[cold]
+fn cannot_cast(of: &JsonbRef<'_>, to: &str) -> ExecError {
+    let from = match type_of(of) {
+        "number" => "numeric",
+        other => other,
     };
     ExecError::new(
         SqlState::InvalidParameterValue,

@@ -457,7 +457,13 @@
 3168	array_replace	5078,5077,5077	5078	f	i	f	0	f		
 3179	cardinality	2277	23	f	i	t	0	f		
 3205	json_to_recordset	114	2249	f	s	f	0	t		
+3207	jsonb_array_length	3802	23	f	i	t	0	f		
 3208	jsonb_each	3802	2249	f	i	t	0	t	from_json	
+3210	jsonb_typeof	3802	25	f	i	t	0	f		
+3214	jsonb_object_field_text	3802,25	25	f	i	t	0	f	from_json,field_name	
+3215	jsonb_array_element	3802,23	3802	f	i	t	0	f	from_json,element_index	
+3216	jsonb_array_element_text	3802,23	25	f	i	t	0	f	from_json,element_index	
+3217	jsonb_extract_path	3802,1009	3802	f	i	t	25	f	from_json,path_elems	
 3218	width_bucket	5077,5078	23	f	i	t	0	f		
 3219	jsonb_array_elements	3802	3802	f	i	t	0	t	from_json	
 3259	generate_series	1700,1700,1700	1700	f	i	t	0	t		
@@ -489,6 +495,7 @@
 3464	make_interval	23,23,23,23,23,23,701	1186	f	i	t	0	f	years,months,weeks,days,hours,mins,secs	0, 0, 0, 0, 0, 0, 0.0
 3465	jsonb_array_elements_text	3802	25	f	i	t	0	t	from_json	
 3475	jsonb_populate_recordset	2283,3802	2283	f	s	f	0	t		
+3478	jsonb_object_field	3802,25	3802	f	i	t	0	f	from_json,field_name	
 3491	jsonb_to_recordset	3802	2249	f	s	f	0	t		
 3526	max	3500	3500	a	i	f	0	f		
 3527	min	3500	3500	a	i	f	0	f		
@@ -519,11 +526,20 @@
 3849	upper	3831	2283	f	i	t	0	f		
 3931	jsonb_object_keys	3802	25	f	i	t	0	t		
 3932	jsonb_each_text	3802	2249	f	i	t	0	t	from_json	
+3940	jsonb_extract_path_text	3802,1009	25	f	i	t	25	f	from_json,path_elems	
+3947	json_object_field	114,25	114	f	i	t	0	f	from_json,field_name	
+3948	json_object_field_text	114,25	25	f	i	t	0	f	from_json,field_name	
+3949	json_array_element	114,23	114	f	i	t	0	f	from_json,element_index	
+3950	json_array_element_text	114,23	25	f	i	t	0	f	from_json,element_index	
+3951	json_extract_path	114,1009	114	f	i	t	25	f	from_json,path_elems	
+3953	json_extract_path_text	114,1009	25	f	i	t	25	f	from_json,path_elems	
 3955	json_array_elements	114	114	f	i	t	0	t	from_json	
+3956	json_array_length	114	23	f	i	t	0	f		
 3957	json_object_keys	114	25	f	i	t	0	t		
 3958	json_each	114	2249	f	i	t	0	t	from_json	
 3959	json_each_text	114	2249	f	i	t	0	t	from_json	
 3961	json_populate_recordset	2283,114,16	2283	f	s	f	0	t	base,from_json,use_json_as_text	false
+3968	json_typeof	114	25	f	i	t	0	f		
 3969	json_array_elements_text	114	25	f	i	t	0	t	from_json	
 3986	rank	2276	20	a	i	f	2276	f		
 3988	percent_rank	2276	701	a	i	f	2276	f		
@@ -531,6 +547,9 @@
 3992	dense_rank	2276	20	a	i	f	2276	f		
 4006	jsonb_path_query	3802,4072,3802,16	3802	f	i	t	0	t	target,path,vars,silent	'{}'::jsonb, false
 4046	jsonb_contains	3802,3802	16	f	i	t	0	f		
+4047	jsonb_exists	3802,25	16	f	i	t	0	f		
+4048	jsonb_exists_any	3802,1009	16	f	i	t	0	f		
+4049	jsonb_exists_all	3802,1009	16	f	i	t	0	f		
 4050	jsonb_contained	3802,3802	16	f	i	t	0	f		
 4053	array_agg	2277	2277	a	i	f	0	f		
 4112	trunc	774	774	f	i	t	0	f		

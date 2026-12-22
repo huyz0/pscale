@@ -208,3 +208,8 @@ pub(crate) fn to_jsonb<'a>(text: &'a [u8], builder: &mut Builder<'a, '_>) -> Res
     }
     parsed
 }
+
+/// The same with every escape resolved, which not all can be.
+pub(super) fn check_escapes(text: &[u8]) -> Result<()> {
+    parse(&mut Lexer::new(text, true), &mut Nothing)
+}

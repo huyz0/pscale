@@ -102,19 +102,32 @@ pub(crate) struct PgCatalog {
 }
 
 impl ProcRow {
-    /// Whether a call with `n` arguments may be of this function: `VARIADIC "any"` stands for
-    /// one or more arguments, any other `VARIADIC` is not supported. Defaults stand for the
-    /// last arguments.
-    pub fn takes(&self, n: usize) -> bool {
-        match self.variadic {
-            0 => (self.args.len() - self.defaults.len()..=self.args.len()).contains(&n),
-            ANY => self.args.len() <= n,
-            _ => false,
-        }
+    /// The type of the values that a call's last arguments are, which reach the function as
+    /// one array.
+    pub fn gathers(&self) -> Option<Oid> {
+        (!matches!(self.variadic, 0 | ANY)).then_some(self.variadic)
+    }
+
+    /// Whether a call with `n` arguments may be of this function: a `VARIADIC` one stands for
+    /// one or more, but for itself where the call says `VARIADIC` too (`array`) and it is no
+    /// `"any"`. Defaults stand for the last arguments.
+    pub fn takes(&self, n: usize, array: bool) -> bool {
+        let all = self.args.len();
+        let given = (all - self.defaults.len()..=all).contains(&n);
+        given || n > all && self.variadic != 0 && (self.variadic == ANY || !array)
     }
 
     /// The types it declares for a call with `n` arguments, which it takes.
-    pub fn args_of(&self, n: usize) -> Cow<'_, [Oid]> {
+    pub fn args_of(&self, n: usize, array: bool) -> Cow<'_, [Oid]> {
+        if let Some(one) = self.gathers()
+            && !array
+            && n >= self.args.len()
+        {
+            let mut args = self.args.clone();
+            args.truncate(args.len() - 1);
+            args.resize(n, one);
+            return Cow::Owned(args);
+        }
         if let Some(args) = self.args.get(..n) {
             return Cow::Borrowed(args);
         }
@@ -271,13 +284,24 @@ mod tests {
         assert_eq!(pg.casts[&(23, 20)].context, b'i');
         assert!(pg.procs_by_name["count"].len() >= 2);
         let ws = &pg.procs[pg.procs_by_name["concat_ws"][0]];
-        assert!(!ws.takes(1) && ws.takes(2) && ws.takes(4));
-        assert_eq!(&*ws.args_of(2), [25, ANY]);
-        assert_eq!(&*ws.args_of(4), [25, ANY, ANY, ANY]);
+        assert!(!ws.takes(1, false) && ws.takes(2, false) && ws.takes(4, false));
+        assert_eq!(&*ws.args_of(2, false), [25, ANY]);
+        assert_eq!(&*ws.args_of(4, false), [25, ANY, ANY, ANY]);
+        let path = &pg.procs[pg.procs_by_name["json_extract_path"][0]];
+        assert_eq!([1, 2, 4].map(|n| path.takes(n, false)), [false, true, true]);
+        assert_eq!([1, 2, 4].map(|n| path.takes(n, true)), [false, true, false]);
+        assert_eq!(&*path.args_of(2, false), [114, 25]);
+        assert_eq!(&*path.args_of(4, false), [114, 25, 25, 25]);
+        assert_eq!(&*path.args_of(2, true), [114, 1009]);
+        let changes = &pg.procs[pg.procs_by_name["pg_logical_slot_get_changes"][0]];
+        let takes = |array| [2, 3, 4, 5].map(|n| changes.takes(n, array));
+        assert_eq!(takes(false), [false, true, true, true]);
+        assert_eq!(takes(true), [false, true, true, false]);
+        assert_eq!(*changes.args_of(3, false), changes.args[..3]);
         assert!(pg.procs.iter().all(|p| !p.name.is_empty()));
         let interval = &pg.procs[pg.procs_by_name["make_interval"][0]];
-        assert!(interval.takes(0) && interval.takes(7) && !interval.takes(8));
-        assert_eq!(interval.args_of(2).len(), 2);
+        assert!(interval.takes(0, false) && interval.takes(7, false) && !interval.takes(8, false));
+        assert_eq!(interval.args_of(2, false).len(), 2);
         assert_eq!(interval.arg_names[6], "secs");
         assert_eq!(interval.defaults[6], "0.0");
         assert_eq!(default_text("'NFC'::text"), Some("NFC"));

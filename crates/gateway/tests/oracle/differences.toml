@@ -464,3 +464,12 @@ ours = '''
 error | S ERROR | C 0A000 | M a key of type json[] is not supported
 ready I
 '''
+
+[[difference]]
+file = '''json'''
+line = '''select '{1}'::json[] = '{1,2}'::json[]'''
+why = '''Postgres looks for a comparison of json only once two elements meet, so arrays of other lengths and nulls are answered; here it is looked for when the statement is planned'''
+ours = '''
+error | S ERROR | C 42883 | M could not identify an equality operator for type json
+ready I
+'''
