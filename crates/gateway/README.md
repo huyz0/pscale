@@ -17,7 +17,8 @@ is a node's `Service`, `Session` one client's.
 - **Idle** in a READ COMMITTED block, a session holds no snapshot but that of its open portals.
 - **Bounds:** `query_memory` per query, `max_connections`, `plan_cache` per database; the store
   bounds rows and buffered writes. What `RETURNING` keeps counts against `query_memory`, a
-  session's prepared statements and savepoints against `session_memory` (64 MiB). Loaded catalogs are not charged yet.
+  session's prepared statements, portals and savepoints against `session_memory` (64 MiB); its
+  settings take at most 1 MiB. Loaded catalogs are not charged yet.
 
 ## Where it differs from Postgres 17
 
@@ -31,6 +32,8 @@ Answered otherwise:
 
 - Rows without an `ORDER BY` come in key order, not in the heap's.
 - A numeric has at most 38 digits.
+- Constants that fail (`1/0`) fail when the query runs: in a `CASE` branch that a parameter rules
+  out Postgres drops them first, and before an `OR true` it raises them.
 - `CREATE TABLE` of a name that a concurrent transaction takes fails with `42P07`, not `23505`.
 - `RowDescription` gives no table and column of origin.
 - `DROP TABLE` neither waits for readers nor is refused while a portal reads the table.

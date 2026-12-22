@@ -225,3 +225,5 @@ set lc_monetary = 'nope'
 set lc_time = 'C'
 reset lc_messages
 reset lc_time
+set timezone = 'Mars/Olympus-Mons'
+set timezone = '<+03>-3'

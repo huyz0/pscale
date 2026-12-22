@@ -3,12 +3,14 @@
 //! After an error in an extended-protocol message every message up to `Sync`
 //! is discarded, and each `Sync` gets one `ReadyForQuery`.
 
+use std::collections::BTreeMap;
 use std::io;
 use std::sync::Arc;
 
 use crate::conn::{Connection, FLUSH_AT, Flow, IDLE_BUFFER, Slot, Step, Stmt, Transport};
 use crate::engine::{Field, Format, Params, Progress, Service, Session, TxStatus};
 use crate::error::{PgError, Severity, code};
+use crate::failure::Failure;
 use crate::frontend::{self, Header, Msg, Target};
 use crate::output::Output;
 
@@ -23,6 +25,13 @@ fn no_statement(name: &str) -> PgError {
             code::INVALID_STATEMENT_NAME,
             format!("prepared statement \"{name}\" does not exist"),
         )
+    }
+}
+
+/// Forgets the named statements once the session dropped them, whether or not what ran then failed.
+fn forget<S: Service>(session: &mut S::Session, all: &mut BTreeMap<Box<str>, Stmt<S>>) {
+    if session.dropped_statements() {
+        all.clear();
     }
 }
 
@@ -194,14 +203,22 @@ impl<S: Service> Connection<S> {
     }
 
     async fn query<T: Transport>(&mut self, sql: &str, io: &mut T) -> Result<(), Failure> {
-        // A simple query drops the unnamed statement, as `exec_simple_query` does.
+        // A simple query drops the unnamed statement and portal, as `exec_simple_query` does.
         self.unnamed_statement = None;
-        let Self { session, out, .. } = self;
+        self.unnamed_portal = None;
+        let Self {
+            session,
+            out,
+            statements,
+            ..
+        } = self;
         let session = session.as_mut().unwrap_or_else(|| unreachable!());
         let mut portal = session.query(sql).await?;
         loop {
             let mut output = Output::simple(out);
-            let progress = session.next(&mut portal, u64::MAX, &mut output).await?;
+            let progress = session.next(&mut portal, u64::MAX, &mut output).await;
+            forget::<S>(session, statements);
+            let progress = progress?;
             if out.len() >= FLUSH_AT {
                 io.write_all(out.bytes()).await?;
                 out.clear();
@@ -209,9 +226,6 @@ impl<S: Service> Connection<S> {
             if progress == Progress::Done {
                 break;
             }
-        }
-        if session.dropped_statements() {
-            self.statements.clear();
         }
         let status = self.tx_status();
         self.ready(status);
@@ -432,6 +446,7 @@ impl<S: Service> Connection<S> {
             out,
             portals,
             unnamed_portal,
+            statements,
             ..
         } = self;
         let slot = if name.is_empty() {
@@ -465,6 +480,7 @@ impl<S: Service> Connection<S> {
                 Err(e) => break Err(e),
             }
         };
+        forget::<S>(session, statements);
         if result.is_err() {
             // A failed portal cannot run again.
             if name.is_empty() {
@@ -472,27 +488,7 @@ impl<S: Service> Connection<S> {
             } else {
                 self.portals.remove(name);
             }
-        } else if session.dropped_statements() {
-            self.statements.clear();
         }
         Ok(result?)
-    }
-}
-
-/// Why a message failed: an error to report, or the transport.
-pub(crate) enum Failure {
-    Pg(PgError),
-    Io(io::Error),
-}
-
-impl From<PgError> for Failure {
-    fn from(e: PgError) -> Self {
-        Self::Pg(e)
-    }
-}
-
-impl From<io::Error> for Failure {
-    fn from(e: io::Error) -> Self {
-        Self::Io(e)
     }
 }

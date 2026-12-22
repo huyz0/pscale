@@ -9,6 +9,7 @@ use pscale_exec::memory::{MemoryBudget, Reservation};
 use pscale_exec::ops::{Run, Settings};
 use pscale_exec::plan::{PhysicalPlan, Query};
 use pscale_exec::scalar::datetime::DateStyle;
+use pscale_exec::scalar::eval::Env;
 use pscale_exec::types::Datum;
 use pscale_sql::cache::{Cached, PlanCache, Prepared};
 use pscale_sql::plan::Program;
@@ -112,13 +113,29 @@ impl Statement {
     }
 }
 
+/// A text that takes a while to plan, in bytes.
+const LONG: usize = 16 << 10;
+
 /// Parses or plans `text`; one so long that it takes a while moves the other sessions' tasks off
 /// the thread first.
 pub(crate) fn planning<T>(text: &str, f: impl FnOnce() -> T) -> T {
-    if text.len() > 16 << 10 {
-        blocking(f)
+    if text.len() > LONG { blocking(f) } else { f() }
+}
+
+/// Makes sure that `p` is planned for `catalog`.
+pub(crate) fn replan(
+    p: &mut Prepared,
+    catalog: &Snapshot,
+    settings: &pscale_sql::bind::Settings,
+    env: &Env<'_>,
+) -> std::result::Result<(), SqlError> {
+    if p.stands(catalog, settings) {
+        return Ok(());
+    }
+    if p.text().len() > LONG {
+        blocking(|| p.revalidate(catalog, settings, env))
     } else {
-        f()
+        p.revalidate(catalog, settings, env)
     }
 }
 
@@ -348,7 +365,7 @@ impl Session {
             }
             Text::Prepared(p, params) => {
                 let mut p = p.lock().unwrap_or_else(PoisonError::into_inner);
-                p.revalidate(catalog, &d.bind, &self.env())?;
+                replan(&mut p, catalog, &d.bind, &self.env())?;
                 let (program, literals) = p.program()?;
                 Planned {
                     program: program.clone(),

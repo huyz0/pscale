@@ -434,7 +434,11 @@ impl Block {
         // What was undone in it already is part of this, so a range is kept per point gone back to.
         self.undone.retain(|(a, _)| *a <= s.mark);
         if s.mark < self.clock {
-            self.undone.push((s.mark + 1, self.clock));
+            match self.undone.last_mut() {
+                // Side by side, two are one: a loop of savepoints adds none.
+                Some((_, end)) if *end == s.mark => *end = self.clock,
+                _ => self.undone.push((s.mark + 1, self.clock)),
+            }
         }
         if self.catalog.is_private() {
             self.catalog.changed();

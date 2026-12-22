@@ -433,10 +433,10 @@ fn time_zone(name: &str, new: &SetValue) -> Result<String, SqlError> {
     if let Some(z) = known.find(|z| z.eq_ignore_ascii_case(v)) {
         return Ok(z.into());
     }
-    // `tzparse`: three characters or more, then hours, make a zone of their own.
-    let at = v.find(|c: char| c.is_ascii_digit() || matches!(c, '+' | '-' | ','));
-    Err(match at {
-        Some(at) if at >= 3 => SqlError::unsupported(&format!("the POSIX time zone {v}")),
-        _ => invalid(name, v),
+    // `tzparse`: a name of any kind with hours after it is a zone of its own.
+    Err(if v.contains(|c: char| c.is_ascii_digit()) {
+        SqlError::unsupported(&format!("the POSIX time zone {v}"))
+    } else {
+        invalid(name, v)
     })
 }

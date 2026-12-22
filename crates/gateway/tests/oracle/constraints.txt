@@ -117,8 +117,8 @@ commit
 select * from a order by id
 begin
 update a set bal = bal + 1 where id = 2
-@B & update a set bal = bal + 10 where id = 2 returning bal
-@C & update a set bal = bal + 100 where id = 2 returning bal
+@B & update a set bal = bal + 10 where id = 2
+@C & update a set bal = bal + 100 where id = 2
 commit
 @B ?
 @C ?
@@ -225,3 +225,31 @@ update k set b = 21 where a = 4
 @B rollback
 rollback
 drop table k
+# Rows that a statement meets under a key it gave away or took.
+create table rv (id int primary key, v int)
+insert into rv values (1,0), (2,0)
+begin
+update rv set v = 1 where id = 1
+update rv set id = 100 where id = 2
+@B & update rv set id = id + 1
+commit
+@B ?
+select * from rv order by id
+begin
+update rv set v = 1 where id = 2
+delete from rv where id = 101
+insert into rv values (3,3)
+@B & update rv set id = id + 1 returning *
+commit
+@B ?
+select * from rv order by id
+begin
+update rv set v = 2 where id = 3
+update rv set id = 50 where id = 4
+@B begin isolation level repeatable read
+@B & update rv set id = id + 1
+commit
+@B ?
+@B rollback
+select * from rv order by id
+drop table rv

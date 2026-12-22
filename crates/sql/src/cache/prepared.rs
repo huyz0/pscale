@@ -16,6 +16,7 @@ use std::sync::Arc;
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::types::Datum;
 
+use super::path_bytes;
 use crate::bind::Settings;
 use crate::bind::{Bound, Statement};
 use crate::catalog::Catalog;
@@ -137,6 +138,16 @@ impl Prepared {
         self.version
     }
 
+    /// Its text.
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// Whether nothing at all changed since it was planned.
+    pub fn stands(&self, catalog: &dyn Catalog, settings: &Settings) -> bool {
+        catalog.version() == self.version && settings.search_path == self.search_path
+    }
+
     /// Makes sure that the plan is one for `catalog`'s current version: it stands while every
     /// table it reads is as it was and `search_path` is the one it was planned under, else the
     /// statement is planned again. A new plan whose result row type (column names, types and
@@ -148,10 +159,10 @@ impl Prepared {
         settings: &Settings,
         env: &Env<'_>,
     ) -> SqlResult<()> {
-        let same_path = settings.search_path == self.search_path;
-        if catalog.version() == self.version && same_path {
+        if self.stands(catalog, settings) {
             return Ok(());
         }
+        let same_path = settings.search_path == self.search_path;
         let standing = same_path
             && self.tables.iter().all(|t| {
                 catalog
@@ -205,6 +216,7 @@ impl Prepared {
         size_of::<Self>()
             + names
             + 2 * self.text.len()
+            + path_bytes(&self.search_path)
             + self.plan.as_ref().map_or(0, |p| p.generic.bytes)
     }
 }

@@ -14,11 +14,19 @@ use pscale_wire::Format;
 use crate::block::Mark;
 use crate::run::Rows;
 
-/// A prepared statement.
-pub struct Statement(
-    pub(crate) Arc<Kind>,
-    #[expect(dead_code, reason = "held")] pub(crate) Reservation,
-);
+/// A prepared statement. Its portals hold it too, and what it takes of the session's memory.
+#[derive(Clone)]
+pub struct Statement(Arc<(Kind, Reservation)>);
+
+impl Statement {
+    pub(crate) fn new(kind: Kind, held: Reservation) -> Self {
+        Statement(Arc::new((kind, held)))
+    }
+
+    pub(crate) fn kind(&self) -> &Kind {
+        &self.0.0
+    }
+}
 
 /// Always behind an `Arc`, so its size is copied nowhere.
 #[expect(clippy::large_enum_variant)]
@@ -54,7 +62,7 @@ pub(crate) struct Part {
 
 pub(crate) struct Bound {
     pub(crate) name: Box<str>,
-    pub(crate) statement: Arc<Kind>,
+    pub(crate) statement: Statement,
     /// When it was bound.
     pub(crate) mark: Mark,
     pub(crate) params: Arc<[Datum]>,
@@ -64,6 +72,8 @@ pub(crate) struct Bound {
     pub(crate) begun: bool,
     /// What returns no rows ran to its end: it does not run again.
     pub(crate) done: bool,
+    /// Its part of the session's memory.
+    pub(crate) _held: Reservation,
 }
 
 /// Whether `sql` is one planned statement and nothing else, seen without parsing it.

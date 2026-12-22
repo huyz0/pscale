@@ -377,3 +377,28 @@ set datestyle to iso, mdy
 \bind - day ['01/02/2020']
 \execute - 0
 \sync
+# Statements dropped by a query that then fails, and those prepared after it.
+\parse f1 select 1
+\sync
+deallocate all; select 1/0
+\parse f1 select 2
+\bind - f1
+\execute - 0
+\bind - f1
+\execute - 0
+\sync
+\parse f2 select 3
+\sync
+deallocate all
+\bind - f2
+\sync
+# A simple query takes the unnamed portal's place.
+begin
+\parse - select a from u order by a
+\bind - -
+\execute - 1
+\sync
+select 7
+\execute - 1
+\sync
+rollback

@@ -76,7 +76,7 @@ impl Session {
                 notices.extend(notice);
             }
             Utility::Savepoint(name) => {
-                let held = self.hold(512 + name.len() + self.gucs.custom_bytes())?;
+                let held = self.hold(512 + name.len() + self.gucs.bytes())?;
                 self.block.savepoint(name.clone(), &self.gucs, held)?;
             }
             Utility::Release(name) => self.block.release(name)?,

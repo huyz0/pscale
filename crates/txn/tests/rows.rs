@@ -201,6 +201,44 @@ fn a_moved_row_is_followed_past_a_neighbour_that_took_its_key() {
 }
 
 #[test]
+fn a_row_is_followed_from_a_key_its_own_statement_took() {
+    // UPDATE t SET id = id + 1 over 1, 2 after 2 became 7: row 1 is 2 now, and old row 2 is 7.
+    for level in LEVELS {
+        for gone in [false, true] {
+            let mut h = H::hermitage();
+            let t = h.begin(level);
+            let view = h.e.view(t).unwrap();
+            let u = h.begin(ReadCommitted);
+            if gone {
+                assert_eq!(h.e.write(u, b"2", None, true), Ok(Step::Done(())));
+            } else {
+                mv(&mut h, u, b"2", b"7");
+            }
+            h.commit(u);
+            assert_eq!(
+                h.e.lock_current(t, view, b"1", Update),
+                Ok(Step::Done(Current::Same))
+            );
+            if level != ReadCommitted {
+                assert!(h.e.lock_current(t, view, b"2", Update).is_err());
+                continue;
+            }
+            mv(&mut h, t, b"1", b"2");
+            let want = if gone {
+                Ok(Step::Done(Current::Deleted))
+            } else {
+                changed(b"7")
+            };
+            assert_eq!(h.e.lock_current(t, view, b"2", Update), want);
+            // Row 1 itself is this statement's own.
+            let own = Ok(Step::Done(Current::SelfModified));
+            assert_eq!(h.e.lock_current(t, view, b"1", Update), own);
+            h.commit(t);
+        }
+    }
+}
+
+#[test]
 fn repeated_moves_of_one_key_are_told_apart_by_commit() {
     // 1 moves to 5; a new row 1 comes and moves to 6: a waiter of the first follows it to 5,
     // then to 7 where a third commit moved it.

@@ -282,6 +282,7 @@ impl PlanCache {
                 .iter()
                 .map(|c| std::mem::size_of_val(c) + c.name.len())
                 .sum::<usize>()
+            + path_bytes(&key.search_path)
             // The two index nodes.
             + 64;
         if bytes > self.budget {
@@ -383,6 +384,13 @@ fn plan_in(
     let params = convert(&plan, env, text)?;
     with(&mut |cache| cache.insert(key, hashes, text, scanned, Arc::clone(&plan)));
     Ok(Hit { plan, params })
+}
+
+/// What a `search_path` holds on the heap.
+pub fn path_bytes(path: &[String]) -> usize {
+    path.iter()
+        .map(|s| size_of::<String>() + 16 + s.len())
+        .sum()
 }
 
 /// What `v` holds, inline and on the heap.

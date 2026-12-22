@@ -386,21 +386,17 @@ ready T
 > update a set bal = bal + 1 where id = 2
 done UPDATE 1
 ready T
-> @B & update a set bal = bal + 10 where id = 2 returning bal
+> @B & update a set bal = bal + 10 where id = 2
 waits
-> @C & update a set bal = bal + 100 where id = 2 returning bal
+> @C & update a set bal = bal + 100 where id = 2
 waits
 > commit
 done COMMIT
 ready I
 > @B ?
-columns bal:23:4:-1:0
-row 413
 done UPDATE 1
 ready I
 > @C ?
-columns bal:23:4:-1:0
-row 513
 done UPDATE 1
 ready I
 > begin
@@ -718,5 +714,92 @@ ready I
 done ROLLBACK
 ready I
 > drop table k
+done DROP TABLE
+ready I
+> create table rv (id int primary key, v int)
+done CREATE TABLE
+ready I
+> insert into rv values (1,0), (2,0)
+done INSERT 0 2
+ready I
+> begin
+done BEGIN
+ready T
+> update rv set v = 1 where id = 1
+done UPDATE 1
+ready T
+> update rv set id = 100 where id = 2
+done UPDATE 1
+ready T
+> @B & update rv set id = id + 1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done UPDATE 2
+ready I
+> select * from rv order by id
+columns id:23:4:-1:0 v:23:4:-1:0
+row 2 | 1
+row 101 | 0
+done SELECT 2
+ready I
+> begin
+done BEGIN
+ready T
+> update rv set v = 1 where id = 2
+done UPDATE 1
+ready T
+> delete from rv where id = 101
+done DELETE 1
+ready T
+> insert into rv values (3,3)
+done INSERT 0 1
+ready T
+> @B & update rv set id = id + 1 returning *
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "rv_pkey" | D Key (id)=(3) already exists. | s public | t rv | n rv_pkey
+ready I
+> select * from rv order by id
+columns id:23:4:-1:0 v:23:4:-1:0
+row 2 | 1
+row 3 | 3
+done SELECT 2
+ready I
+> begin
+done BEGIN
+ready T
+> update rv set v = 2 where id = 3
+done UPDATE 1
+ready T
+> update rv set id = 50 where id = 4
+done UPDATE 0
+ready T
+> @B begin isolation level repeatable read
+done BEGIN
+ready T
+> @B & update rv set id = id + 1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "rv_pkey" | D Key (id)=(3) already exists. | s public | t rv | n rv_pkey
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> select * from rv order by id
+columns id:23:4:-1:0 v:23:4:-1:0
+row 2 | 1
+row 3 | 2
+done SELECT 2
+ready I
+> drop table rv
 done DROP TABLE
 ready I

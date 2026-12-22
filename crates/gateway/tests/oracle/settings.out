@@ -840,3 +840,10 @@ ready I
 > reset lc_time
 done RESET
 ready I
+> set timezone = 'Mars/Olympus-Mons'
+error | S ERROR | C 22023 | M invalid value for parameter "TimeZone": "Mars/Olympus-Mons"
+ready I
+> set timezone = '<+03>-3'
+done SET
+parameter TimeZone=<+03>-3
+ready I

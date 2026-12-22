@@ -818,3 +818,60 @@ bound
 row 2020-02-01 | 2020-01-02
 done SELECT 1
 ready I
+> \parse f1 select 1
+> \sync
+parsed
+ready I
+> deallocate all; select 1/0
+done DEALLOCATE ALL
+error | S ERROR | C 22012 | M division by zero
+ready I
+> \parse f1 select 2
+> \bind - f1
+> \execute - 0
+> \bind - f1
+> \execute - 0
+> \sync
+parsed
+bound
+row 2
+done SELECT 1
+bound
+row 2
+done SELECT 1
+ready I
+> \parse f2 select 3
+> \sync
+parsed
+ready I
+> deallocate all
+done DEALLOCATE ALL
+ready I
+> \bind - f2
+> \sync
+error | S ERROR | C 26000 | M prepared statement "f2" does not exist
+ready I
+> begin
+done BEGIN
+ready T
+> \parse - select a from u order by a
+> \bind - -
+> \execute - 1
+> \sync
+parsed
+bound
+row 5
+suspended
+ready T
+> select 7
+columns ?column?:23:4:-1:0
+row 7
+done SELECT 1
+ready T
+> \execute - 1
+> \sync
+error | S ERROR | C 34000 | M portal "" does not exist
+ready E
+> rollback
+done ROLLBACK
+ready I

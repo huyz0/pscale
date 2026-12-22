@@ -10,6 +10,7 @@ mod value;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use pscale_sql::cache::path_bytes;
 use pscale_sql::utility::SetValue;
 use pscale_sql::{SqlError, SqlState};
 
@@ -57,11 +58,24 @@ fn unrecognized(name: &str) -> SqlError {
     )
 }
 
-/// What the settings of a client's own making may take: each change of one copies them all.
-const CUSTOM_MAX: usize = 256 << 10;
+/// What a session's settings may take: each change of one copies them all.
+const MAX_BYTES: usize = 1 << 20;
 
-fn bytes(custom: &BTreeMap<String, String>) -> usize {
-    custom.iter().map(|(k, v)| 64 + k.len() + v.len()).sum()
+impl Values {
+    fn bytes(&self) -> usize {
+        let custom = self.custom.iter().map(|(k, v)| 64 + k.len() + v.len());
+        let text = self.text.iter().map(|t| 32 + t.len());
+        custom.chain(text).sum::<usize>() + path_bytes(&self.derived.bind.search_path)
+    }
+
+    /// Itself, if it is no larger than a session's settings may be.
+    fn bounded(self) -> Result<Self, SqlError> {
+        if self.bytes() <= MAX_BYTES {
+            return Ok(self);
+        }
+        let detail = format!("A session's settings may take {MAX_BYTES} bytes.");
+        Err(SqlError::new(SqlState(*b"53200"), "out of memory").with_detail(detail))
+    }
 }
 
 /// `valid_custom_variable_name`, and `plpgsql`'s reserved prefix.
@@ -156,14 +170,7 @@ impl Gucs {
             check_custom(name)?;
             let all: Vec<&str> = new.iter().map(SetValue::as_str).collect();
             out.custom.insert(name.to_ascii_lowercase(), all.join(", "));
-            if bytes(&out.custom) > CUSTOM_MAX {
-                return Err(
-                    SqlError::new(SqlState(*b"53200"), "out of memory").with_detail(format!(
-                        "The session's own settings may take {CUSTOM_MAX} bytes."
-                    )),
-                );
-            }
-            return Ok(out);
+            return out.bounded();
         };
         match setting.kind {
             // There are no other roles to become (FR-S5).
@@ -188,7 +195,7 @@ impl Gucs {
         }
         out.text[i] = value::check(setting, name, new, &values.text[i])?.into();
         out.derived = Derived::new(&self.user, &out.text);
-        Ok(out)
+        out.bounded()
     }
 
     /// `values` with `name` as the session began with it.
@@ -303,9 +310,9 @@ impl Gucs {
             .map(|(s, v)| [s.name, &**v, s.about])
     }
 
-    /// What the client's own settings take.
-    pub(crate) fn custom_bytes(&self) -> usize {
-        bytes(&self.now.custom)
+    /// What a savepoint's copy of them may take.
+    pub(crate) fn bytes(&self) -> usize {
+        self.now.bytes() + self.after.bytes()
     }
 
     /// What to go back to when the transaction or the savepoint rolls back.

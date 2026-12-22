@@ -165,12 +165,69 @@ fn a_session_past_its_memory_refuses_more_statements() {
     assert!(parse(&mut other, "s0")[0].starts_with("parse"));
     assert_eq!(c.query("deallocate all")[0], "done DEALLOCATE ALL");
     assert!(parse(&mut c, "s0")[0].starts_with("parse"));
-    let long = "x".repeat(100 << 10);
+    let long = "x".repeat(400 << 10);
     let end: Vec<_> = (0..4)
         .map(|i| c.query(&format!("set a.b{i} = '{long}'"))[0].clone())
         .collect();
     assert_eq!(end[..2], ["done SET", "done SET"]);
     assert!(end[3].contains("| C 53200 |"), "{end:?}");
+}
+
+/// Portals keep their statement, and a savepoint the settings from before it.
+#[test]
+fn portals_and_savepoints_count_against_the_sessions_memory() {
+    let settings = Settings {
+        session_memory: 1 << 20,
+        ..Settings::default()
+    };
+    let server = start(settings);
+    let mut c = login(&server);
+    c.query("create table t (a int)");
+    let refused = |c: &mut Client, turn: &mut dyn FnMut(&mut Client, usize) -> Vec<String>| {
+        c.query("begin");
+        let found = (0..2_000).find_map(|i| {
+            let end = turn(c, i);
+            let e = end.iter().find(|l| l.starts_with("error"))?;
+            assert!(e.contains("| C 53200 |"), "{e}");
+            Some(i)
+        });
+        c.query("rollback");
+        found.expect("nothing is refused")
+    };
+    let sql = format!("\0insert into t values {}(1)\0\0\0", "(1),".repeat(1_000));
+    let portals = refused(&mut c, &mut |c, i| {
+        c.send(b'P', sql.as_bytes());
+        c.send(b'B', format!("p{i}\0\0\0\0\0\0\0\0").as_bytes());
+        c.send(b'S', &[]);
+        c.until_ready()
+    });
+    assert!((1..200).contains(&portals), "{portals}");
+    // What is bound counts too.
+    let long = "x".repeat(100 << 10);
+    let bound = refused(&mut c, &mut |c, i| {
+        c.send(b'P', b"s\0insert into t select 1 where $1 = 'x'\0\0\0");
+        let mut b = format!("p{i}\0s\0\0\0\0\x01").into_bytes();
+        b.extend_from_slice(&(100u32 << 10).to_be_bytes());
+        b.extend_from_slice(long.as_bytes());
+        b.extend_from_slice(&[0, 0]);
+        c.send(b'B', &b);
+        c.send(b'C', b"Ss\0");
+        c.send(b'S', &[]);
+        c.until_ready()
+    });
+    assert!((5..11).contains(&bound), "{bound}");
+    let path: Vec<String> = (0..2_000).map(|i| format!("s{i}")).collect();
+    for set in [
+        format!("set application_name = '{long}'"),
+        format!("set search_path = {}", path.join(",")),
+    ] {
+        let points = refused(&mut c, &mut |c, i| {
+            c.query(&format!("{set}; savepoint s{i}"))
+        });
+        assert!((2..11).contains(&points), "{points}");
+    }
+    // All of it was given back.
+    assert_eq!(c.query("begin; savepoint a; select 1; commit")[3], "row 1");
 }
 
 /// Planning a long text holds neither the plan cache nor a thread that others need.

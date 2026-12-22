@@ -128,16 +128,16 @@ impl Engine {
         let mut changed = false;
         loop {
             let txn = &self.txns[&id];
-            // An own write is the row's newest version, and this transaction holds its lock.
-            if txn.writes.written_after(&at, view.mark) {
-                self.cancel_wait(id);
-                return Ok(Step::Done(Current::SelfModified));
-            }
-            // A version it did not see comes first: whoever holds the key now may have another row
-            // under it, and the row it looks for moved on.
-            let own = txn.writes.get(&at).is_some();
+            // The versions it did not see come first: whoever holds the key now, this statement
+            // too, may have put another row under it once the one it looks for was gone. Only an
+            // own write that the view sees kept every other from the key.
+            let own = txn.writes.get_at(&at, view.mark).is_some();
             let next = self.memtable.first_after(&at, seen).filter(|_| !own);
             let Some(next) = next else {
+                if txn.writes.written_after(&at, view.mark) {
+                    self.cancel_wait(id);
+                    return Ok(Step::Done(Current::SelfModified));
+                }
                 if let Some(blocker) = self.locks.row_blocker(&at, id, mode) {
                     return Ok(self.wait_for(id, &at, mode, blocker));
                 }

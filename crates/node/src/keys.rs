@@ -21,7 +21,21 @@ pub(crate) struct MasterKey {
 /// Makes a new entry of the directory `dir` durable.
 pub(crate) fn sync(dir: Option<&Path>) -> io::Result<()> {
     let dir = dir.filter(|d| !d.as_os_str().is_empty());
-    File::open(dir.unwrap_or(Path::new(".")))?.sync_all()
+    let dir = dir.unwrap_or(Path::new("."));
+    let synced = File::open(dir).and_then(|f| f.sync_all());
+    synced.map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", dir.display())))
+}
+
+/// Makes `dir`'s own entry durable, and those of every directory above that was made with it. One
+/// that this user may not read was there before.
+pub(crate) fn sync_above(dir: &Path) -> io::Result<()> {
+    for above in dir.ancestors().skip(1) {
+        match sync(Some(above)) {
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => return Ok(()),
+            r => r?,
+        }
+    }
+    Ok(())
 }
 
 /// Locks `dir` against every other process.

@@ -19,7 +19,7 @@ use tokio::runtime::{Builder, Runtime};
 use tokio::sync::Notify;
 
 use crate::clock::SystemClock;
-use crate::keys::{MasterKey, sync};
+use crate::keys::{MasterKey, sync, sync_above};
 
 /// A log tick, which is also how exact a `statement_timeout` is.
 const TICK: Duration = Duration::from_millis(10);
@@ -150,7 +150,7 @@ impl Node {
             DirDisk::open_buffered(&log)?
         };
         sync(Some(&config.data))?;
-        sync(config.data.parent())?;
+        sync_above(&config.data)?;
         let secret = key.secret(b"scram", b"mock");
         let salt = key.secret(b"scram salt", config.user.as_bytes());
         let verifier = Verifier::from_password(&config.password, &salt[..16], ITERATIONS);

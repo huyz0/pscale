@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use pscale_exec::interrupt::Reason;
 use pscale_exec::memory::{MemoryBudget, Reservation};
 use pscale_exec::scalar::eval::Env;
+use pscale_exec::types::Datum;
 use pscale_sql::cache::{CacheKey, Prepared};
 use pscale_sql::parse::{RawStmt, parse};
 use pscale_sql::types::SqlType;
@@ -24,7 +25,7 @@ use crate::options::split_options;
 use crate::params;
 use crate::portal::{Bound, Kind, Part, Portal, Run, Simple, Statement, is_plain};
 use crate::rows::{Sender, fields};
-use crate::run::{Last, Text, planning};
+use crate::run::{Last, Text, planning, replan};
 use crate::service::{Open, Place, Shared};
 use crate::stop::{Deadline, Stop};
 
@@ -133,7 +134,7 @@ impl Session {
         let mut held = self.memory.reservation();
         if held.grow(n).is_err() {
             let e = PgError::error(*b"53200", "out of memory").with_detail(format!(
-                "The session's {} bytes for prepared statements and savepoints are used up.",
+                "The session's {} bytes for statements, portals and savepoints are used up.",
                 self.memory.limit()
             ));
             return Err(e.into());
@@ -233,8 +234,8 @@ impl Session {
         max: u64,
         out: &mut Output<'_>,
     ) -> Result<Progress> {
-        let ends = matches!(&*p.statement, Kind::Command(u) if u.ends_failed_block());
-        if !ends && !matches!(*p.statement, Kind::Empty) {
+        let ends = matches!(p.statement.kind(), Kind::Command(u) if u.ends_failed_block());
+        if !ends && !matches!(p.statement.kind(), Kind::Empty) {
             self.block.check_failed()?;
         }
         if out.rows() == 0 {
@@ -248,7 +249,7 @@ impl Session {
                 let e = format!("portal \"{}\" cannot be run", p.name);
                 return fail(b"55000", e);
             }
-            let rows = match &*p.statement {
+            let rows = match p.statement.kind() {
                 Kind::Empty => {
                     out.empty();
                     return Ok(Progress::Done);
@@ -290,10 +291,7 @@ impl Session {
         let raw = match all.as_slice() {
             [] => {
                 let held = self.hold(256)?;
-                return Ok((
-                    Statement(Arc::new(Kind::Empty), held),
-                    StatementDesc::default(),
-                ));
+                return Ok((Statement::new(Kind::Empty, held), StatementDesc::default()));
             }
             [one] => one,
             _ => {
@@ -310,7 +308,7 @@ impl Session {
                 fields: command::fields(&u),
             };
             let held = self.hold(512 + 4 * sql.len())?;
-            return Ok((Statement(Arc::new(Kind::Command(u)), held), desc));
+            return Ok((Statement::new(Kind::Command(u), held), desc));
         }
         self.block.check_failed()?;
         self.enter()?;
@@ -323,10 +321,7 @@ impl Session {
         })?;
         let held = self.hold(p.bytes())?;
         let desc = describe(&p);
-        Ok((
-            Statement(Arc::new(Kind::Planned(Mutex::new(p))), held),
-            desc,
-        ))
+        Ok((Statement::new(Kind::Planned(Mutex::new(p)), held), desc))
     }
 
     async fn bind_portal(
@@ -335,14 +330,17 @@ impl Session {
         given: Params<'_>,
         formats: &[Format],
     ) -> Result<Portal> {
-        let ends = matches!(&*st.0, Kind::Command(u) if u.ends_failed_block());
-        if !ends && !matches!(*st.0, Kind::Empty) {
+        let ends = matches!(st.kind(), Kind::Command(u) if u.ends_failed_block());
+        if !ends && !matches!(st.kind(), Kind::Empty) {
             self.block.check_failed()?;
         }
         self.enter()?;
+        let sent: usize = given.iter().map(|p| p.value.map_or(0, <[u8]>::len)).sum();
+        let each = given.len() * size_of::<Datum>() + size_of_val(formats);
         let mut bound = Bound {
+            _held: self.hold(size_of::<Bound>() + sent + each)?,
             name: given.portal().into(),
-            statement: Arc::clone(&st.0),
+            statement: st.clone(),
             mark: self.block.mark(),
             params: Arc::default(),
             formats: formats.to_vec(),
@@ -350,7 +348,7 @@ impl Session {
             begun: false,
             done: false,
         };
-        if let Kind::Planned(q) = &*st.0 {
+        if let Kind::Planned(q) = st.kind() {
             let reads = {
                 let q = q.lock().unwrap_or_else(PoisonError::into_inner);
                 let env = self.env();
@@ -376,13 +374,14 @@ impl Session {
     }
 
     async fn recheck(&mut self, st: &Statement) -> Result<Option<StatementDesc>> {
-        let Kind::Planned(q) = &*st.0 else {
+        let Kind::Planned(q) = st.kind() else {
             return Ok(None);
         };
         self.enter()?;
         let seen = self.see().await?;
         let mut q = q.lock().unwrap_or_else(PoisonError::into_inner);
-        q.revalidate(&*seen.catalog, &self.gucs.get().bind, &self.env())?;
+        let d = self.gucs.get();
+        replan(&mut q, &seen.catalog, &d.bind, &self.env())?;
         Ok(None)
     }
 }
