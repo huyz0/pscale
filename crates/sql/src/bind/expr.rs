@@ -313,7 +313,7 @@ impl Binder<'_> {
                 return Err(self.missing_column(Some(r), col, loc));
             }
         }
-        Err(self.unresolved(rel, col, loc))
+        Err(self.unresolved(schema, rel, col, loc))
     }
 
     /// `transformTypeCast`.

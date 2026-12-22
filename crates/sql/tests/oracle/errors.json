@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "e41c3ce641505260511b8db61d527a327dfc9aa0633cf27a6628f5d45bebcd85", "cases": [
+{"server_version": 170012, "corpus_sha256": "707c1293e8095a2e47dc3b1f2db29f752e1eaece3846588146960078ec76a381", "cases": [
 {"mode": "describe", "sql": "select nope from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
 {"mode": "describe", "sql": "select t.nope from t", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 8}},
 {"mode": "describe", "sql": "select a from nope", "error": {"code": "42P01", "message": "relation \"nope\" does not exist", "position": 15}},
@@ -375,5 +375,8 @@
 {"mode": "describe", "sql": "update t set t = 1", "error": {"code": "42703", "message": "column \"t\" of relation \"t\" does not exist", "position": 14}},
 {"mode": "describe", "sql": "select coalesce((select t.a from t limit 1), t.a) from t group by b", "error": {"code": "42803", "message": "column \"t.a\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 46}},
 {"mode": "describe", "sql": "select j.* from (t join u on true) j group by b", "error": {"code": "42803", "message": "column \"t.a\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 8}},
-{"mode": "describe", "sql": "select j.a from (t join u on true) j group by b", "error": {"code": "42803", "message": "column \"t.a\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 8}}
+{"mode": "describe", "sql": "select j.a from (t join u on true) j group by b", "error": {"code": "42803", "message": "column \"t.a\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 8}},
+{"mode": "describe", "sql": "select nosuch.t.a from t x", "error": {"code": "42P01", "message": "missing FROM-clause entry for table \"t\"", "position": 8}},
+{"mode": "describe", "sql": "select public.t.a from t x", "error": {"code": "42P01", "message": "invalid reference to FROM-clause entry for table \"t\"", "position": 8, "hint": "Perhaps you meant to reference the table alias \"x\"."}},
+{"mode": "describe", "sql": "select s2.t.a from t x", "error": {"code": "42P01", "message": "missing FROM-clause entry for table \"t\"", "position": 8}}
 ]}

@@ -152,6 +152,8 @@ pub(crate) struct Item {
     /// The table's schema when the item is a table without an alias: only such an item is
     /// reached by a `schema.table.column` reference (scanNameSpaceForRelid).
     pub schema: Option<String>,
+    /// The table's schema when the item is a table, aliased or not.
+    pub table_schema: Option<String>,
     /// Its columns.
     pub cols: Vec<ScopeCol>,
     /// Reachable as `name.col`.

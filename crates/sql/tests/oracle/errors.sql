@@ -761,3 +761,9 @@ select coalesce((select t.a from t limit 1), t.a) from t group by b
 select j.* from (t join u on true) j group by b
 --# describe
 select j.a from (t join u on true) j group by b
+--# describe
+select nosuch.t.a from t x
+--# describe
+select public.t.a from t x
+--# describe
+select s2.t.a from t x

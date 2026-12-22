@@ -93,6 +93,7 @@ impl Binder<'_> {
             name: Some("*VALUES*".to_string()),
             table: None,
             schema: None,
+            table_schema: None,
             cols: output
                 .iter()
                 .map(|c| super::ScopeCol {

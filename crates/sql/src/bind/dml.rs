@@ -45,6 +45,7 @@ impl Binder<'_> {
             name: Some(alias.to_string()),
             table: Some(table.name.clone()),
             schema: unaliased.then(|| table.schema.clone()),
+            table_schema: Some(table.schema.clone()),
             cols: table
                 .columns
                 .iter()

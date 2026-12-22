@@ -156,7 +156,13 @@ impl Binder<'_> {
 
     /// The error for a column reference nothing resolves: a LATERAL reference across a join
     /// that forbids it, a missing table (`errorMissingRTE`), or a missing column.
-    pub(super) fn unresolved(&self, rel: Option<&str>, col: &str, loc: i32) -> SqlError {
+    pub(super) fn unresolved(
+        &self,
+        schema: Option<&str>,
+        rel: Option<&str>,
+        col: &str,
+        loc: i32,
+    ) -> SqlError {
         let blocked = self
             .scopes
             .iter()
@@ -181,10 +187,12 @@ impl Binder<'_> {
             Some(r) => {
                 // errorMissingRTE: searchRangeTableForRel finds an entry by its name, visible
                 // or not, or a table by its own name behind an alias.
-                let entry = self
-                    .range_table()
-                    .into_iter()
-                    .find(|(i, ..)| i.name.as_deref() == Some(r) || i.table.as_deref() == Some(r));
+                // A qualified table matches by its relation only in that schema (relid).
+                let entry = self.range_table().into_iter().find(|(i, ..)| {
+                    i.name.as_deref() == Some(r)
+                        || (i.table.as_deref() == Some(r)
+                            && schema.is_none_or(|s| i.table_schema.as_deref() == Some(s)))
+                });
                 match entry {
                     // A visible alias for the table named: the alias was meant.
                     Some((i, true, _)) if i.name.as_deref() != Some(r) => self
@@ -269,6 +277,7 @@ mod tests {
             name: Some(name.to_string()),
             table: None,
             schema: None,
+            table_schema: None,
             cols: Vec::new(),
             rel_visible: true,
             cols_visible: true,
