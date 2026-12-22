@@ -5,7 +5,8 @@
 //! Left out: names given by a user (a branch is named by its leader), advisory locks (the session's),
 //! `SERIALIZABLE` (AC-12), a cursor open across the `PREPARE` (a statement keeps its view, the
 //! gateway its cursor), restarts from a checkpoint's two-phase files (there are none: the log keeps
-//! the prepare, AC-5) and what a hot standby shows. One thing differs, and is decided so
+//! the prepare, AC-5), a session that connects again and `pg_subtrans` after a restart (the engine
+//! has neither), and what a hot standby shows. One thing differs, and is decided so
 //! (OQ-65): a reader above a prepare waits for its outcome, and does not read past it.
 
 mod bench;
@@ -182,9 +183,9 @@ fn a_restart_leaves_the_prepared_to_commit_or_abort() {
     assert_eq!((b.e.in_doubt().count(), rows(&mut b)), (0, vec![1, 2]));
 }
 
-/// "Check for a lock conflict between prepared transaction with DDL inside and replay of
-/// XLOG_STANDBY_LOCK wal record", as far as it goes for a restart: the table a prepared `CREATE`
-/// made stays locked over it, then is there or not.
+/// "Check recovery of prepared transaction with DDL inside after a hard restart of the primary",
+/// and "after a soft restart": the table a prepared `CREATE` made stays locked over it, then is
+/// there or not.
 #[test]
 fn a_prepared_create_keeps_its_lock_over_a_restart() {
     for commits in [true, false] {

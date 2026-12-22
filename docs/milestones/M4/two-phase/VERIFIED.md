@@ -44,8 +44,9 @@ single function is worth a change of its own. A commit's latency is its appends 
 goes on only with those a message, a record or a refusal touched, and looks at all ten times a second for
 silences. With 1,000 waiting for another group a step between two looks takes 11 ns, 88.8 µs before; a look
 takes 207 µs, 0.2% of a core (`cargo bench -p pscale-txn --bench spread`). `spread_prompt.rs` holds that a
-commit goes on in the step something happens to it, not at the next look: seven cases, each seen to fail
-with its rule taken out.
+commit goes on in the step something happens to it, not at the next look: seven cases, one or more of
+which was seen to fail for each of six ways to be told of an event that was taken out; the seventh, the
+clock's, is held by `settle.rs`.
 
 ## Mutation testing
 
