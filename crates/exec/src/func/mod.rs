@@ -12,6 +12,8 @@ mod hash;
 mod int;
 mod kernel;
 mod numeric;
+mod overlaps;
+mod parts;
 mod string;
 #[cfg(test)]
 mod tests;
@@ -40,6 +42,8 @@ enum Run {
     Partial(Batch, Row),
     /// As `Partial`, row by row.
     Row(Row),
+    /// As `Row`, but sees nulls.
+    Nulls(Row),
     /// Sees nulls, and takes any number of arguments of any type after
     /// those declared.
     Any(cell::AnyText),
@@ -83,7 +87,7 @@ impl fmt::Debug for Func {
 }
 
 /// Every entry, a slice per module.
-static TABLES: [&[Entry]; 11] = [
+static TABLES: [&[Entry]; 15] = [
     float::TABLE,
     int::TABLE,
     numeric::TABLE,
@@ -95,6 +99,10 @@ static TABLES: [&[Entry]; 11] = [
     dates::TABLE,
     zoned::TABLE,
     zoned::ZONES,
+    parts::NOW,
+    parts::TABLE,
+    parts::NAMED,
+    overlaps::TABLE,
 ];
 
 /// Whether a value of kind `given` is passed as `declared` without a cast.
@@ -164,7 +172,7 @@ impl Func {
 
     /// Whether a null argument makes its result null.
     pub fn is_strict(self) -> bool {
-        !matches!(self.0.run, Run::Any(_) | Run::Count(_))
+        !matches!(self.0.run, Run::Nulls(_) | Run::Any(_) | Run::Count(_))
     }
 
     /// Whether its result depends on the session's settings, so that a
@@ -181,7 +189,8 @@ impl Func {
     /// Whether it takes arguments of these kinds.
     pub fn takes(self, args: &[TypeKind]) -> bool {
         let declared = self.0.args;
-        (args.len() == declared.len() || (args.len() > declared.len() && !self.is_strict()))
+        let more = matches!(self.0.run, Run::Any(_) | Run::Count(_));
+        (args.len() == declared.len() || (args.len() > declared.len() && more))
             && args.iter().zip(declared).all(|(g, d)| passes(*g, *d))
     }
 
@@ -191,7 +200,9 @@ impl Func {
             Run::Strict(..) | Run::Partial(..) | Run::Row(_) if args.iter().any(Datum::is_null) => {
                 Ok(Datum::Null)
             }
-            Run::Strict(_, row) | Run::Partial(_, row) | Run::Row(row) => row(args, env),
+            Run::Strict(_, row) | Run::Partial(_, row) | Run::Row(row) | Run::Nulls(row) => {
+                row(args, env)
+            }
             Run::Any(f) => cell::any_row(f, args, env),
             Run::Count(nulls) => {
                 let n = args.iter().filter(|d| d.is_null() == nulls).count();
@@ -202,7 +213,7 @@ impl Func {
 
     /// Whether it runs over a batch at once.
     pub(crate) fn has_kernel(self) -> bool {
-        !matches!(self.0.run, Run::Row(_))
+        !matches!(self.0.run, Run::Row(_) | Run::Nulls(_))
     }
 
     /// The function over the rows `sel` of a batch of `n`; it has a kernel.
@@ -227,7 +238,7 @@ impl Func {
             Run::Strict(batch, _) | Run::Partial(batch, _) => batch(args, n, sel, env),
             Run::Any(f) => cell::any_batch(f, args, n, sel, env),
             Run::Count(nulls) => cell::count(nulls, args, n, sel),
-            Run::Row(_) => unreachable!("{self:?} has no kernel"),
+            Run::Row(_) | Run::Nulls(_) => unreachable!("{self:?} has no kernel"),
         }
     }
 }

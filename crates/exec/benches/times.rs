@@ -64,6 +64,11 @@ fn bench(c: &mut Criterion) {
     }));
     let half = Expr::lit(Datum::Float8(1.5));
     let then = Expr::lit(Datum::Timestamp(0));
+    let quarter = Expr::lit(Datum::Interval(Interval {
+        micros: 900_000_000,
+        ..Interval::default()
+    }));
+    let unit = |name: &str| Expr::lit(Datum::Text(name.into()));
     let tokyo = Expr::lit(Datum::Text("Asia/Tokyo".into()));
     let cases: Vec<(&str, Expr)> = vec![
         (
@@ -87,7 +92,7 @@ fn bench(c: &mut Criterion) {
             call(
                 "timestamp_mi",
                 &[Timestamp, Timestamp],
-                vec![s.clone(), then],
+                vec![s.clone(), then.clone()],
             ),
         ),
         (
@@ -97,6 +102,74 @@ fn bench(c: &mut Criterion) {
         (
             "at_zone",
             call("timezone", &[Text, TimestampTz], vec![tokyo, z.clone()]),
+        ),
+        (
+            "extract_hour",
+            call("extract", &[Text, Timestamp], vec![unit("hour"), s.clone()]),
+        ),
+        (
+            "extract_epoch",
+            call(
+                "extract",
+                &[Text, TimestampTz],
+                vec![unit("epoch"), z.clone()],
+            ),
+        ),
+        (
+            "part_dow",
+            call(
+                "date_part",
+                &[Text, Timestamp],
+                vec![unit("dow"), s.clone()],
+            ),
+        ),
+        (
+            "part_week",
+            call(
+                "date_part",
+                &[Text, Timestamp],
+                vec![unit("week"), s.clone()],
+            ),
+        ),
+        (
+            "trunc_hour",
+            call(
+                "date_trunc",
+                &[Text, Timestamp],
+                vec![unit("hour"), s.clone()],
+            ),
+        ),
+        (
+            "trunc_day_tz",
+            call(
+                "date_trunc",
+                &[Text, TimestampTz],
+                vec![unit("day"), z.clone()],
+            ),
+        ),
+        (
+            "trunc_month",
+            call(
+                "date_trunc",
+                &[Text, Timestamp],
+                vec![unit("month"), s.clone()],
+            ),
+        ),
+        (
+            "date_bin",
+            call(
+                "date_bin",
+                &[Span, Timestamp, Timestamp],
+                vec![quarter, s.clone(), then.clone()],
+            ),
+        ),
+        (
+            "age",
+            call(
+                "age",
+                &[Timestamp, Timestamp],
+                vec![s.clone(), then.clone()],
+            ),
         ),
         ("tstz_date", z.clone().cast(SqlType::DATE)),
         ("ts_tstz", s.cast(SqlType::TIMESTAMPTZ)),

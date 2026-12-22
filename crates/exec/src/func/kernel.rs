@@ -284,19 +284,30 @@ pub(super) fn partial<R: Ret>(
     sel: Sel<'_>,
     f: impl Fn(usize) -> Result<Option<R::Item>>,
 ) -> Result<Val<'static>> {
-    let mut valid = validity(args).unwrap_or_else(|| Bitmap::all_set(n));
+    let given = validity(args);
+    let all = given.is_none() && matches!(sel, Sel::All(_));
+    let mut valid = given.unwrap_or_else(|| Bitmap::all_set(n));
     let mut out = vec![R::Item::default(); n];
-    let mut res = Ok(());
-    sel.for_each(|i| {
-        if res.is_ok() && valid.get(i) {
-            match f(i) {
-                Ok(Some(v)) => out[i] = v,
-                Ok(None) => valid.set(i, false),
-                Err(e) => res = Err(e),
+    if all {
+        for (i, o) in out.iter_mut().enumerate() {
+            match f(i)? {
+                Some(v) => *o = v,
+                None => valid.set(i, false),
             }
         }
-    });
-    res?;
+    } else {
+        let mut res = Ok(());
+        sel.for_each(|i| {
+            if res.is_ok() && valid.get(i) {
+                match f(i) {
+                    Ok(Some(v)) => out[i] = v,
+                    Ok(None) => valid.set(i, false),
+                    Err(e) => res = Err(e),
+                }
+            }
+        });
+        res?;
+    }
     Ok(Val::Col(Cow::Owned(Column {
         ty: SqlType::of(R::KIND),
         values: R::values(out),

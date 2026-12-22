@@ -2,7 +2,9 @@
 //! `GROUP BY` (SQL92 and SQL99 rules), `LIMIT` and `OFFSET`.
 
 use pg_query::protobuf::node::Node as N;
-use pg_query::protobuf::{Node, ResTarget, SortBy, SortByDir, SortByNulls, a_const};
+use pg_query::protobuf::{
+    Node, ResTarget, SortBy, SortByDir, SortByNulls, SqlValueFunctionOp as Op, a_const,
+};
 
 use super::{Binder, inner, last_name, location, string};
 use crate::error::{SqlError, SqlResult, SqlState};
@@ -22,6 +24,24 @@ pub(crate) struct Target {
     pub agg: Option<i32>,
     /// The select-list entry it came from, a `*` giving several targets; `None` if added.
     pub source: Option<usize>,
+}
+
+/// The name `FigureColname` gives a function without parentheses.
+fn value_function_name(op: i32) -> &'static str {
+    match Op::try_from(op) {
+        Ok(Op::SvfopCurrentDate) => "current_date",
+        Ok(Op::SvfopCurrentTime | Op::SvfopCurrentTimeN) => "current_time",
+        Ok(Op::SvfopCurrentTimestamp | Op::SvfopCurrentTimestampN) => "current_timestamp",
+        Ok(Op::SvfopLocaltime | Op::SvfopLocaltimeN) => "localtime",
+        Ok(Op::SvfopLocaltimestamp | Op::SvfopLocaltimestampN) => "localtimestamp",
+        Ok(Op::SvfopCurrentRole) => "current_role",
+        Ok(Op::SvfopCurrentUser) => "current_user",
+        Ok(Op::SvfopUser) => "user",
+        Ok(Op::SvfopSessionUser) => "session_user",
+        Ok(Op::SvfopCurrentCatalog) => "current_catalog",
+        Ok(Op::SvfopCurrentSchema) => "current_schema",
+        _ => "?column?",
+    }
 }
 
 /// `FigureColname`: a result column's name, and how strongly the expression suggests it.
@@ -76,6 +96,7 @@ pub(crate) fn figure_colname(n: &Node) -> (&str, u8) {
         Some(N::MinMaxExpr(m)) => (if m.op == 1 { "greatest" } else { "least" }, 2),
         Some(N::AArrayExpr(_)) => ("array", 2),
         Some(N::RowExpr(_)) => ("row", 2),
+        Some(N::SqlvalueFunction(f)) => (value_function_name(f.op), 2),
         _ => unnamed,
     }
 }

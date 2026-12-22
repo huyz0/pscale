@@ -39,13 +39,13 @@ pub(super) fn west_of_local(local: i64, zone: &Zone) -> i32 {
 
 /// What clocks of `zone` show at `t`.
 #[inline]
-fn local_of(t: i64, zone: &Zone) -> i64 {
+pub(super) fn local_of(t: i64, zone: &Zone) -> i64 {
     t + i64::from(zone.offset_at(unix_seconds(t))) * 1_000_000
 }
 
 /// When clocks of `zone` showed `local`.
 #[inline]
-fn utc_of(local: i64, zone: &Zone) -> i64 {
+pub(super) fn utc_of(local: i64, zone: &Zone) -> i64 {
     local + i64::from(west_of_local(local, zone)) * 1_000_000
 }
 

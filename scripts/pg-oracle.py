@@ -63,8 +63,8 @@ FUNCTIONS = ["abs", "acos", "acosd", "acosh", "age", "any_value", "ascii", "asin
              "int8or", "int8shl", "int8shr", "int8xor", "interval", "interval_div", "interval_mi",
              "interval_mul", "interval_pl", "isfinite", "justify_days", "justify_hours",
              "justify_interval", "lcm", "left", "length", "ln", "log", "log10", "lower", "lpad",
-             "ltrim", "make_date", "make_time", "make_timestamp",
-             "make_timestamptz", "max", "md5", "min", "min_scale", "mod", "now", "num_nonnulls",
+             "ltrim", "make_date", "make_interval", "make_time", "make_timestamp", "make_timestamptz",
+             "max", "md5", "min", "min_scale", "mod", "now", "num_nonnulls",
              "num_nulls", "octet_length", "overlaps", "overlay", "pi", "position", "pow", "power",
              "quote_ident", "quote_literal", "quote_nullable", "radians", "random",
              "regr_avgx", "regr_avgy", "regr_count", "regr_intercept", "regr_r2", "regr_slope",
@@ -174,7 +174,9 @@ def catalog(pq, out_dir):
                     from pg_cast order by castsource, casttarget""",
         "procs": f"""select p.oid, p.proname, array_to_string(p.proargtypes::oid[], ','),
                      p.prorettype, p.prokind, p.provolatile, p.proisstrict, p.provariadic,
-                     p.proretset from pg_proc p
+                     p.proretset,
+                     coalesce(array_to_string(p.proargnames[1:p.pronargs], ','), ''),
+                     coalesce(pg_get_expr(p.proargdefaults, 0), '') from pg_proc p
                      where (p.proname in ({",".join(f"'{n}'" for n in FUNCTIONS)})
                             or p.proname in (select proname from pg_proc where prokind = 'w')
                             or p.proretset)

@@ -69,13 +69,17 @@ pub(crate) struct ProcRow {
     pub result: Oid,
     /// `f` function, `a` aggregate, `w` window.
     pub kind: u8,
-    #[expect(
-        dead_code,
-        reason = "read by the planner: folding needs volatility, join reordering the commutator"
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "a test compares it with `Func::is_stable`")
     )]
     pub volatility: u8,
     pub variadic: Oid,
     pub retset: bool,
+    /// The names of `args`; empty if they have none.
+    pub arg_names: Vec<&'static str>,
+    /// The defaults of the last of `args`, as text that their types read.
+    pub defaults: Vec<&'static str>,
 }
 
 /// The parsed tables and their indexes.
@@ -97,10 +101,11 @@ pub(crate) struct PgCatalog {
 
 impl ProcRow {
     /// Whether a call with `n` arguments may be of this function: `VARIADIC "any"` stands for
-    /// one or more arguments, any other `VARIADIC` is not supported.
+    /// one or more arguments, any other `VARIADIC` is not supported. Defaults stand for the
+    /// last arguments.
     pub fn takes(&self, n: usize) -> bool {
         match self.variadic {
-            0 => self.args.len() == n,
+            0 => (self.args.len() - self.defaults.len()..=self.args.len()).contains(&n),
             ANY => self.args.len() <= n,
             _ => false,
         }
@@ -108,8 +113,8 @@ impl ProcRow {
 
     /// The types it declares for a call with `n` arguments, which it takes.
     pub fn args_of(&self, n: usize) -> Cow<'_, [Oid]> {
-        if self.args.len() == n {
-            return Cow::Borrowed(&self.args);
+        if let Some(args) = self.args.get(..n) {
+            return Cow::Borrowed(args);
         }
         let mut args = self.args.clone();
         args.resize(n, ANY);
@@ -142,6 +147,15 @@ fn oid(s: &str) -> Oid {
 
 fn byte(s: &str) -> u8 {
     s.as_bytes().first().copied().unwrap_or(b'?')
+}
+
+/// A default as `pg_get_expr` writes it, `0`, `'NFC'::text` or `NULL::text`, as its text. (None
+/// of the functions kept has a null one.)
+fn default_text(s: &'static str) -> Option<&'static str> {
+    match s.strip_prefix('\'') {
+        Some(quoted) => quoted.split('\'').next(),
+        None => Some(s).filter(|s| !s.is_empty()),
+    }
 }
 
 fn load() -> PgCatalog {
@@ -200,6 +214,8 @@ fn load() -> PgCatalog {
             volatility: byte(r[5]),
             variadic: oid(r[7]),
             retset: r[8] == "t",
+            arg_names: r[9].split(',').filter(|a| !a.is_empty()).collect(),
+            defaults: r[10].split(", ").filter_map(default_text).collect(),
         })
         .collect();
     let mut procs_by_name: BTreeMap<&'static str, Vec<usize>> = BTreeMap::new();
@@ -245,5 +261,11 @@ mod tests {
         assert_eq!(&*ws.args_of(2), [25, ANY]);
         assert_eq!(&*ws.args_of(4), [25, ANY, ANY, ANY]);
         assert!(pg.procs.iter().all(|p| !p.name.is_empty()));
+        let interval = &pg.procs[pg.procs_by_name["make_interval"][0]];
+        assert!(interval.takes(0) && interval.takes(7) && !interval.takes(8));
+        assert_eq!(interval.args_of(2).len(), 2);
+        assert_eq!(interval.arg_names[6], "secs");
+        assert_eq!(interval.defaults[6], "0.0");
+        assert_eq!(default_text("'NFC'::text"), Some("NFC"));
     }
 }

@@ -15,6 +15,7 @@ mod from;
 mod grouping;
 mod missing;
 mod names;
+mod notation;
 mod ops;
 mod select;
 mod target;

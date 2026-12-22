@@ -134,7 +134,7 @@ impl Binder<'_> {
                 Ok(Expr::Coalesce { args, ty })
             }
             // CURRENT_DATE, CURRENT_TIMESTAMP, CURRENT_USER and the like.
-            N::SqlvalueFunction(_) => Err(SqlError::unsupported("SQL value functions")),
+            N::SqlvalueFunction(f) => self.value_function(f),
             N::AArrayExpr(_) | N::AIndirection(_) => Err(SqlError::unsupported("arrays")),
             N::RowExpr(_) => Err(SqlError::unsupported("row constructors")),
             N::CollateClause(c) => {

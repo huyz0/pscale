@@ -1,5 +1,4 @@
-//! The reference evaluator: a row-at-a-time interpreter of the executor's plan, written for
-//! clarity, which runs the result oracle's plans (the answers come from Postgres, not from it).
+//! The reference evaluator: runs the executor's plans a row at a time, written for clarity.
 
 use std::cell::{OnceCell, RefCell};
 use std::cmp::Ordering;
@@ -42,6 +41,7 @@ type Result<T> = std::result::Result<T, Failure>;
 
 #[path = "refeval_agg.rs"]
 mod agg;
+pub use agg::NOW;
 #[path = "refeval_dml.rs"]
 mod dml;
 
@@ -92,6 +92,7 @@ impl RefLazy<'_> {
         Env {
             params: self.params,
             init: Init::Lazy(self),
+            now: Some(NOW),
             ..Env::default()
         }
     }

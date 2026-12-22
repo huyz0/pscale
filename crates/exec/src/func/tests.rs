@@ -35,6 +35,10 @@ fn value(kind: TypeKind, rng: &mut Rng) -> Datum {
         "\\0061",
         " x ",
         "YQ==",
+        "epoch",
+        "week",
+        "Hour",
+        "decade",
     ];
     let word = || rng.clone().pick(&words);
     match kind {
@@ -85,6 +89,13 @@ fn value(kind: TypeKind, rng: &mut Rng) -> Datum {
                 micros: 0,
             },
         ])),
+        // A version and a variant.
+        TypeKind::Uuid => {
+            let mut v = [small as u8; 16];
+            v[6] = rng.pick(&[0x1F, 0x40]);
+            v[8] = rng.pick(&[0x80, 0]);
+            Datum::Uuid(v)
+        }
         other => unreachable!("no function takes {other:?}"),
     }
 }
@@ -113,7 +124,7 @@ proptest! {
             let n = 9;
             // More arguments, of any type, where they may be.
             let mut kinds = func.args().to_vec();
-            if !func.is_strict() && func.name() != "quote_nullable" {
+            if !func.is_strict() && !["quote_nullable", "overlaps"].contains(&func.name()) {
                 let any = [TypeKind::Text, TypeKind::Int4, TypeKind::Bpchar, TypeKind::Bytea];
                 (0..rng.below(4)).for_each(|_| kinds.push(rng.pick(&any)));
             }

@@ -15,6 +15,10 @@ use pscale_exec::types::{Datum, Field, SqlType, TypeKind};
 
 use super::{Eval, Result, fail, same, truthy};
 
+/// 2026-12-22 12:00 UTC, after every date the corpus compares with now.
+#[allow(dead_code, reason = "some test files run nothing that reads it")]
+pub const NOW: i64 = (9_852 * 24 + 12) * 3_600_000_000;
+
 impl Eval<'_, '_> {
     pub(super) fn aggregate(
         &self,

@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "204764ca31d8438e492f00937552b926be4c16fa8267e5ab0e1c742b29068dfb", "cases": [
+{"server_version": 170012, "corpus_sha256": "314ae57823c23fbb7a227b73a8b955ffd2ae513871444da8e4cc252cf15ed606", "cases": [
 {"mode": "describe", "sql": "select nope from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
 {"mode": "describe", "sql": "select t.nope from t", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 8}},
 {"mode": "describe", "sql": "select a from nope", "error": {"code": "42P01", "message": "relation \"nope\" does not exist", "position": 15}},
@@ -412,5 +412,12 @@
 {"mode": "describe", "sql": "select corr(a, sum(e)) from t", "error": {"code": "42803", "message": "aggregate function calls cannot be nested", "position": 16}},
 {"mode": "describe", "sql": "select sum(sum(sum(a))) from t", "error": {"code": "42803", "message": "aggregate function calls cannot be nested", "position": 16}},
 {"mode": "describe", "sql": "select sum(nope(a)) from t", "error": {"code": "42883", "message": "function nope(integer) does not exist", "position": 12, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
-{"mode": "describe", "sql": "select corr(distinct a, e) from t", "describe": {"columns": [["corr", 701, -1]], "params": []}}
+{"mode": "describe", "sql": "select corr(distinct a, e) from t", "describe": {"columns": [["corr", 701, -1]], "params": []}},
+{"mode": "describe", "sql": "select public.f(1, a => 1)", "error": {"code": "42883", "message": "function public.f(integer, a => integer) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select lag(a => 1) over () from t", "error": {"code": "42883", "message": "function lag(a => integer) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select row_number(a => 1) over () from t", "error": {"code": "42883", "message": "function row_number(a => integer) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select row_number(a => 1) from t", "error": {"code": "42883", "message": "function row_number(a => integer) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select sum(count(x => 1)) from t", "error": {"code": "42883", "message": "function count(x => integer) does not exist", "position": 12, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select * from generate_series(1, stop => 2)", "error": {"code": "42883", "message": "function generate_series(integer, stop => integer) does not exist", "position": 15, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select * from make_interval(days => 1, days => 2)", "error": {"code": "42601", "message": "argument name \"days\" used more than once", "position": 40}}
 ]}

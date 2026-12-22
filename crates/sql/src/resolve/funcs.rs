@@ -1,0 +1,138 @@
+//! `func_get_detail`: which function a call is of, with named arguments and those left to their
+//! defaults.
+
+use std::borrow::Cow;
+
+use super::{Ctx, can_coerce, select_candidate};
+use crate::error::{SqlError, SqlResult, SqlState};
+use crate::pgcat::{ProcRow, pg};
+use crate::types::{Oid, type_name};
+
+/// A function's name without the schema all are in.
+pub fn plain_name(name: &str) -> &str {
+    name.strip_prefix("pg_catalog.").unwrap_or(name)
+}
+
+/// [`super::func_signature`] of a call whose last arguments are named.
+pub fn call_signature(name: &str, args: &[Oid], names: &[&str]) -> String {
+    let plain = args.len() - names.len();
+    let a = args
+        .iter()
+        .enumerate()
+        .map(|(i, &t)| match i.checked_sub(plain) {
+            Some(k) => format!("{} => {}", names[k], type_name(t)),
+            None => type_name(t).to_owned(),
+        });
+    format!("{name}({})", a.collect::<Vec<_>>().join(", "))
+}
+
+/// `func_get_detail` for a plain call, whose name may begin with `pg_catalog.`: the one `pg_proc` row `name(args)` resolves to.
+pub fn func(name: &str, inputs: &[Oid]) -> SqlResult<&'static ProcRow> {
+    func_of(name, inputs, &[], false).map(|c| c.proc)
+}
+
+/// [`func`] for a call with `OVER`, where window functions are candidates too.
+pub fn window_func(name: &str, inputs: &[Oid], names: &[&str]) -> SqlResult<&'static ProcRow> {
+    func_of(name, inputs, names, true).map(|c| c.proc)
+}
+
+/// [`func`] for a call whose last arguments are named, or that leaves some to their defaults:
+/// the function, and which of its arguments each of the call's is.
+pub fn named_func(
+    name: &str,
+    inputs: &[Oid],
+    names: &[&str],
+) -> SqlResult<(&'static ProcRow, Vec<usize>)> {
+    let c = func_of(name, inputs, names, false)?;
+    let at = c.at.unwrap_or_else(|| (0..inputs.len()).collect());
+    Ok((c.proc, at))
+}
+
+/// A function a call may be of.
+struct Callee {
+    proc: &'static ProcRow,
+    /// The types it declares for the call's arguments.
+    args: Cow<'static, [Oid]>,
+    /// Which arguments those are; `None` where they are the first.
+    at: Option<Vec<usize>>,
+}
+
+impl Callee {
+    /// `MatchNamedCall`: `None` if the function has no such arguments, or lacks one of those
+    /// not given.
+    fn new(proc: &'static ProcRow, n: usize, names: &[&str]) -> Option<Callee> {
+        if !proc.takes(n) {
+            return None;
+        }
+        if names.is_empty() {
+            let args = proc.args_of(n);
+            return Some(Callee {
+                proc,
+                args,
+                at: None,
+            });
+        }
+        let mut at: Vec<usize> = (0..n - names.len()).collect();
+        for name in names {
+            let i = proc.arg_names.iter().position(|a| a == name)?;
+            if at.contains(&i) {
+                return None;
+            }
+            at.push(i);
+        }
+        let given = |i| at.contains(&i);
+        if !(0..proc.args.len() - proc.defaults.len()).all(given) {
+            return None;
+        }
+        Some(Callee {
+            proc,
+            args: at.iter().map(|&i| proc.args[i]).collect(),
+            at: Some(at),
+        })
+    }
+}
+
+fn func_of(name: &str, inputs: &[Oid], names: &[&str], window: bool) -> SqlResult<Callee> {
+    let pg = pg();
+    let shown = name;
+    let name = plain_name(name);
+    let all = pg.procs_by_name.get(name).into_iter().flatten();
+    let mut all: Vec<Callee> = all
+        .map(|&i| &pg.procs[i])
+        .filter(|p| window || p.kind != b'w')
+        .filter_map(|p| Callee::new(p, inputs.len(), names))
+        .collect();
+    if let Some(i) = all.iter().position(|c| *c.args == *inputs) {
+        return Ok(all.swap_remove(i));
+    }
+    if !pg.procs_by_name.contains_key(name) && pg.proc_names.contains(name) {
+        return Err(SqlError::unsupported(&format!("function {name}")));
+    }
+    all.retain(|c| can_coerce(inputs, &c.args, Ctx::Implicit));
+    let signature = || call_signature(shown, inputs, names);
+    let chosen = match all.len() {
+        0 => {
+            return Err(SqlError::new(
+                SqlState::UNDEFINED_FUNCTION,
+                format!("function {} does not exist", signature()),
+            )
+            .with_hint(
+                "No function matches the given name and argument types. You might need to add explicit type casts.",
+            ));
+        }
+        1 => 0,
+        _ => {
+            let cands: Vec<&[Oid]> = all.iter().map(|c| &*c.args).collect();
+            select_candidate(inputs, &cands).ok_or_else(|| {
+                SqlError::new(
+                    SqlState::AMBIGUOUS_FUNCTION,
+                    format!("function {} is not unique", signature()),
+                )
+                .with_hint(
+                    "Could not choose a best candidate function. You might need to add explicit type casts.",
+                )
+            })?
+        }
+    };
+    Ok(all.swap_remove(chosen))
+}

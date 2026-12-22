@@ -3,7 +3,7 @@
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{FuncCall, Node, SubLink, SubLinkType};
 
-use super::{Binder, Clause, inner, last_name, qualifier};
+use super::{Binder, Clause, inner, last_name, notation, qualifier};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{Expr, SubqueryKind, Value};
 use crate::resolve::{self};
@@ -40,14 +40,10 @@ impl Binder<'_> {
     /// keeps the arguments and the aggregate's result type where it has one.
     fn window_call(&mut self, f: &FuncCall) -> SqlResult<Expr> {
         let before = self.window_calls.len();
-        let args = f
-            .args
-            .iter()
-            .map(|a| self.expr(a))
-            .collect::<SqlResult<Vec<Expr>>>()?;
+        let (args, names) = self.call_args(&f.args)?;
         let name = last_name(&f.funcname);
         let inputs: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
-        let p = resolve::window_func(name, &inputs).map_err(|e| self.lookup_error(f, e))?;
+        let p = resolve::window_func(name, &inputs, &names).map_err(|e| self.lookup_error(f, e))?;
         if p.kind != b'w' && p.kind != b'a' {
             return Err(self.err_at(
                 SqlState::WRONG_OBJECT_TYPE,
@@ -100,9 +96,15 @@ impl Binder<'_> {
     /// A window function's name called without `OVER`: ParseFuncOrColumn looks it up first
     /// (an unknown signature is `42883`), then refuses a window function, or a
     /// hypothetical-set aggregate of the same name called without `WITHIN GROUP`.
-    fn window_without_over(&self, name: &str, args: &[Expr], loc: i32, agg: bool) -> SqlError {
+    fn window_without_over(
+        &self,
+        name: &str,
+        (args, names): (&[Expr], &[&str]),
+        loc: i32,
+        agg: bool,
+    ) -> SqlError {
         let inputs: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
-        let message = match resolve::window_func(name, &inputs) {
+        let message = match resolve::window_func(name, &inputs, names) {
             Ok(p) if p.kind == b'w' => format!("window function {name} requires an OVER clause"),
             Err(mut e) if !agg => {
                 e.position = crate::error::char_position(self.sql, loc);
@@ -124,17 +126,15 @@ impl Binder<'_> {
             // No function lives outside pg_catalog: the schema must exist, then the call
             // fails as an unmatched one, named with its argument types.
             self.known_schema(s, f.location)?;
-            let mut types = Vec::with_capacity(f.args.len());
-            for a in &f.args {
-                types.push(self.expr(a)?.ty().oid);
-            }
+            let (args, names) = self.call_args(&f.args)?;
+            let types: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
             let name = format!("{s}.{}", last_name(&f.funcname));
             return Err(self
                 .err_at(
                     SqlState::UNDEFINED_FUNCTION,
                     format!(
                         "function {} does not exist",
-                        resolve::func_signature(&name, &types)
+                        resolve::call_signature(&name, &types, &names)
                     ),
                     f.location,
                 )
@@ -166,18 +166,12 @@ impl Binder<'_> {
             return Err(SqlError::unsupported("VARIADIC"));
         }
         // transformFuncCall binds the arguments before ParseFuncOrColumn looks the name up.
-        let mut args = Vec::with_capacity(f.args.len());
-        for a in &f.args {
-            if let Some(N::NamedArgExpr(_)) = inner(a) {
-                return Err(SqlError::unsupported("named arguments"));
-            }
-            args.push(self.expr(a)?);
-        }
+        let (args, names) = self.call_args(&f.args)?;
         if !pg.procs_by_name.contains_key(name.as_str()) && pg.proc_names.contains(name.as_str()) {
             return Err(SqlError::unsupported(&format!("function {name}")));
         }
         if window && !f.agg_within_group {
-            return Err(self.window_without_over(&name, &args, f.location, kinds(b'a')));
+            return Err(self.window_without_over(&name, (&args, &names), f.location, kinds(b'a')));
         }
         let misuse = if f.agg_distinct {
             Some("DISTINCT")
@@ -210,20 +204,34 @@ impl Binder<'_> {
                 f.location,
             ));
         }
-        self.make_func(&name, args, f.location)
+        // Messages name a function as the call does.
+        let shown = match qualifier(&f.funcname) {
+            Some(schema) => format!("{schema}.{name}"),
+            None => name,
+        };
+        self.make_func(&shown, args, &names, f.location)
     }
 
-    /// Resolves and coerces a plain function call.
-    pub(crate) fn make_func(&mut self, name: &str, args: Vec<Expr>, loc: i32) -> SqlResult<Expr> {
-        let inputs: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
+    /// Resolves and coerces a plain function call, whose last arguments have these names.
+    pub(crate) fn make_func(
+        &mut self,
+        name: &str,
+        args: Vec<Expr>,
+        names: &[&str],
+        loc: i32,
+    ) -> SqlResult<Expr> {
+        let mut inputs: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
         let pg = crate::pgcat::pg();
-        let p = match resolve::func(name, &inputs) {
-            Ok(p) => p,
+        let (p, at) = match resolve::named_func(name, &inputs, names) {
+            Ok(found) => found,
             Err(mut e) => {
-                let variadic = pg.procs_by_name.get(name).is_some_and(|v| {
-                    v.iter()
-                        .any(|&i| !matches!(pg.procs[i].variadic, 0 | types::ANY))
-                });
+                let variadic = pg
+                    .procs_by_name
+                    .get(resolve::plain_name(name))
+                    .is_some_and(|v| {
+                        v.iter()
+                            .any(|&i| !matches!(pg.procs[i].variadic, 0 | types::ANY))
+                    });
                 if variadic && e.code == SqlState::UNDEFINED_FUNCTION {
                     return Err(SqlError::unsupported(&format!(
                         "the variadic function {name}"
@@ -233,6 +241,10 @@ impl Binder<'_> {
                 return Err(e);
             }
         };
+        let args = notation::ordered(p, args, &at);
+        if args.len() != inputs.len() || !names.is_empty() {
+            inputs = args.iter().map(|e| e.ty().oid).collect();
+        }
         let declared = p.args_of(inputs.len());
         let result = resolve::resolve_polymorphic(p.result, &inputs, &declared)?;
         if !is_supported(result)

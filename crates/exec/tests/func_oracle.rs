@@ -4,6 +4,10 @@
 
 mod common;
 
+#[allow(dead_code, reason = "only the names are used here")]
+#[path = "common/parts.rs"]
+mod parts;
+
 use common::recorded;
 use pscale_exec::expr::{Expr, Func};
 use pscale_exec::testgen::Rng;
@@ -312,7 +316,9 @@ fn calls(func: Func, rng: &mut Rng, out: &mut Vec<Expr>) {
 fn functions_match_recorded_postgres() {
     let mut rng = Rng::new(1);
     let mut out = Vec::new();
-    for func in Func::all().filter(|f| f.is_strict() || f.name() == "quote_nullable") {
+    // `parts_oracle` has the others.
+    let here = |f: &Func| f.is_strict() || f.name() == "quote_nullable";
+    for func in Func::all().filter(|f| here(f) && !parts::NAMES.contains(&f.name())) {
         calls(func, &mut rng, &mut out);
     }
     recorded::check_near("functions", &out);

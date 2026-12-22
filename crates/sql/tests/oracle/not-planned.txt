@@ -1,6 +1,4 @@
-select 'infinity'::timestamp - now()::timestamp from m where false: function now() in the executor is not supported
 select a from t where exists (select 1 from u where x = a) or b = 30: this subquery in the executor is not supported
-select a from t where g < now(): function now() in the executor is not supported
 select a, b from t where b > all (select z from u where z is not null): ALL (subquery) is not supported
 select a, x from t full join u on a = x: FULL JOIN in the executor is not supported
 select least(iv, '1 day') from m where false: GREATEST and LEAST is not supported

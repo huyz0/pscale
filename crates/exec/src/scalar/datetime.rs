@@ -62,11 +62,10 @@ pub fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let year = (100 * century + (of_year >> 32)) as i64 - ERAS * 400;
     let of_month = 2_141 * year_day + 197_913;
     let (month, day) = (of_month >> 16, (of_month & 0xffff) / 2_141 + 1);
-    if year_day >= 306 {
-        (year + 1, month - 12, day)
-    } else {
-        (year, month, day)
-    }
+    // January or February, of the next year. No branch: which it is, is
+    // anyone's guess.
+    let next = u32::from(year_day >= 306);
+    (year + i64::from(next), month - 12 * next, day)
 }
 
 /// `DateTimeParseError` for `datatype` and input `s`.

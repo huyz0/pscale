@@ -40,6 +40,15 @@ tstz_pl_day|z + interval '\''1 day'\''|z
 ts_mi|s - timestamp '\''2000-01-01'\''|s
 interval_mul|v * 1.5|v
 at_zone|z at time zone '\''Asia/Tokyo'\''|z
+extract_hour|extract(hour from s)|s
+extract_epoch|extract(epoch from z)|z
+part_dow|date_part('\''dow'\'', s)|s
+part_week|date_part('\''week'\'', s)|s
+trunc_hour|date_trunc('\''hour'\'', s)|s
+trunc_day_tz|date_trunc('\''day'\'', z)|z
+trunc_month|date_trunc('\''month'\'', s)|s
+date_bin|date_bin('\''15 minutes'\'', s, '\''2000-01-01'\'')|s
+age|age(s, '\''2000-01-01'\'')|s
 tstz_date|z::date|z
 ts_tstz|s::timestamptz|s
 tstz_out|z::text|z

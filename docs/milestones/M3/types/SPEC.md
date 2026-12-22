@@ -98,7 +98,7 @@ same calls over 10⁶ rows on Postgres 17. Each is ≥ 1× Postgres, goal 2×.
 
 M3.100 this spec, `float4`, `char(n)`, `bytea`, `uuid`, `oid`. M3.101 the function table; math, string,
 `bytea` and hash functions. M3.102 variance, regression, bit and `any_value` aggregates. M3.103 `time`,
-`timetz`, `timestamptz`, `interval` and time zones. M3.104 date and time functions, `to_char` and its
-inverses. M3.105 arrays, `ANY` and `ALL`, `array_agg`, `string_agg`. M3.106 functions in `FROM`. M3.107
+`timetz`, `timestamptz`, `interval` and time zones. M3.104 date and time functions, named
+arguments and defaults; then volatile functions, `to_char` and its inverses. M3.105 arrays, `ANY` and `ALL`, `array_agg`, `string_agg`. M3.106 functions in `FROM`. M3.107
 `json` and `jsonb`. M3.108 regular expressions. M3.109 the network, bit string, money and name types.
 M3.110 `erf`, and roots, powers and logarithms of `numeric`; performance, mutation sweep, VERIFIED.md.

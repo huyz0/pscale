@@ -201,7 +201,7 @@ fn run_exec(q: &Query, tables: &Tables) -> Result<Vec<Vec<Datum>>, Failure> {
         params: &[],
         init: pscale_exec::scalar::eval::Init::Values(&[]),
         style: Default::default(),
-        now: None,
+        now: Some(refeval::NOW),
         budget: None,
     };
     Ok(pscale_exec::ops::run_query(q, &budget, env, &src)?)
@@ -237,7 +237,12 @@ fn executor_oracle() {
             }),
         };
         match (&got, case.get("error")) {
-            (Err(e), _) if e.code == "0A000" => unsupported.push(format!("{sql}: {}", e.message)),
+            (Err(e), want)
+                if e.code == "0A000"
+                    && want.is_none_or(|w| w["message"].as_str() != Some(e.message.as_str())) =>
+            {
+                unsupported.push(format!("{sql}: {}", e.message))
+            }
             (Err(e), Some(want)) => {
                 ran += 1;
                 if Some(e.code.as_str()) != want["code"].as_str() {

@@ -4,7 +4,7 @@
 //! are in Postgres; a resolution that lands on one is refused by the binder.
 
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::pgcat::{OpRow, ProcRow, pg};
+use crate::pgcat::{OpRow, pg};
 use crate::types::{ANY, Oid, UNKNOWN, category, is_polymorphic, row, type_name};
 
 /// How strong a coercion may be (`CoercionContext`).
@@ -401,68 +401,8 @@ pub fn func_signature(name: &str, args: &[Oid]) -> String {
     format!("{name}({})", a.join(", "))
 }
 
-/// `func_get_detail` for a plain call: the one `pg_proc` row `name(args)` resolves to.
-pub fn func(name: &str, inputs: &[Oid]) -> SqlResult<&'static ProcRow> {
-    func_of(name, inputs, false)
-}
-
-/// [`func`] for a call with `OVER`, where window functions are candidates too.
-pub fn window_func(name: &str, inputs: &[Oid]) -> SqlResult<&'static ProcRow> {
-    func_of(name, inputs, true)
-}
-
-fn func_of(name: &str, inputs: &[Oid], window: bool) -> SqlResult<&'static ProcRow> {
-    let pg = pg();
-    let all: Vec<&ProcRow> = pg
-        .procs_by_name
-        .get(name)
-        .map(|v| {
-            v.iter()
-                .map(|&i| &pg.procs[i])
-                .filter(|p| p.takes(inputs.len()) && (window || p.kind != b'w'))
-                .collect()
-        })
-        .unwrap_or_default();
-    if let Some(p) = all.iter().find(|p| p.args == inputs) {
-        return Ok(p);
-    }
-    if !pg.procs_by_name.contains_key(name) && pg.proc_names.contains(name) {
-        return Err(SqlError::unsupported(&format!("function {name}")));
-    }
-    let matching: Vec<&ProcRow> = all
-        .iter()
-        .copied()
-        .filter(|p| can_coerce(inputs, &p.args_of(inputs.len()), Ctx::Implicit))
-        .collect();
-    let undefined = || {
-        SqlError::new(
-            SqlState::UNDEFINED_FUNCTION,
-            format!("function {} does not exist", func_signature(name, inputs)),
-        )
-        .with_hint(
-            "No function matches the given name and argument types. You might need to add explicit type casts.",
-        )
-    };
-    match matching.len() {
-        0 => Err(undefined()),
-        1 => Ok(matching[0]),
-        _ => {
-            let args: Vec<_> = matching.iter().map(|p| p.args_of(inputs.len())).collect();
-            let cands: Vec<&[Oid]> = args.iter().map(|a| &**a).collect();
-            select_candidate(inputs, &cands)
-                .map(|k| matching[k])
-                .ok_or_else(|| {
-                    SqlError::new(
-                        SqlState::AMBIGUOUS_FUNCTION,
-                        format!("function {} is not unique", func_signature(name, inputs)),
-                    )
-                    .with_hint(
-                        "Could not choose a best candidate function. You might need to add explicit type casts.",
-                    )
-                })
-        }
-    }
-}
+mod funcs;
+pub use funcs::{call_signature, func, named_func, plain_name, window_func};
 
 mod polymorphic;
 pub use polymorphic::resolve_polymorphic;
