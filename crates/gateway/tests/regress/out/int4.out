@@ -1,0 +1,530 @@
+> 0 INSERT INTO INT4_TBL(f1) VALUES ('34.5')
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "34.5" | P 34
+ready I
+> 1 INSERT INTO INT4_TBL(f1) VALUES ('1000000000000')
+error | S ERROR | C 22003 | M value "1000000000000" is out of range for type integer | P 34
+ready I
+> 2 INSERT INTO INT4_TBL(f1) VALUES ('asdf')
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "asdf" | P 34
+ready I
+> 3 INSERT INTO INT4_TBL(f1) VALUES ('     ')
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "     " | P 34
+ready I
+> 4 INSERT INTO INT4_TBL(f1) VALUES ('   asdf   ')
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "   asdf   " | P 34
+ready I
+> 5 INSERT INTO INT4_TBL(f1) VALUES ('- 1234')
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "- 1234" | P 34
+ready I
+> 6 INSERT INTO INT4_TBL(f1) VALUES ('123       5')
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "123       5" | P 34
+ready I
+> 7 INSERT INTO INT4_TBL(f1) VALUES ('')
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "" | P 34
+ready I
+> 8 SELECT * FROM INT4_TBL
+columns f1:23:4:-1:0
+row -123456
+row -2147483647
+row 0
+row 123456
+row 2147483647
+done SELECT 5
+ready I
+> 9 SELECT pg_input_is_valid('34', 'int4')
+columns pg_input_is_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 10 SELECT pg_input_is_valid('asdf', 'int4')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 11 SELECT pg_input_is_valid('1000000000000', 'int4')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 12 SELECT * FROM pg_input_error_info('1000000000000', 'int4')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row value "1000000000000" is out of range for type integer | null | null | 22003
+done SELECT 1
+ready I
+> 13 SELECT i.* FROM INT4_TBL i WHERE i.f1 <> int2 '0'
+columns f1:23:4:-1:0
+row -123456
+row -2147483647
+row 123456
+row 2147483647
+done SELECT 4
+ready I
+> 14 SELECT i.* FROM INT4_TBL i WHERE i.f1 <> int4 '0'
+columns f1:23:4:-1:0
+row -123456
+row -2147483647
+row 123456
+row 2147483647
+done SELECT 4
+ready I
+> 15 SELECT i.* FROM INT4_TBL i WHERE i.f1 = int2 '0'
+columns f1:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 16 SELECT i.* FROM INT4_TBL i WHERE i.f1 = int4 '0'
+columns f1:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 17 SELECT i.* FROM INT4_TBL i WHERE i.f1 < int2 '0'
+columns f1:23:4:-1:0
+row -123456
+row -2147483647
+done SELECT 2
+ready I
+> 18 SELECT i.* FROM INT4_TBL i WHERE i.f1 < int4 '0'
+columns f1:23:4:-1:0
+row -123456
+row -2147483647
+done SELECT 2
+ready I
+> 19 SELECT i.* FROM INT4_TBL i WHERE i.f1 <= int2 '0'
+columns f1:23:4:-1:0
+row -123456
+row -2147483647
+row 0
+done SELECT 3
+ready I
+> 20 SELECT i.* FROM INT4_TBL i WHERE i.f1 <= int4 '0'
+columns f1:23:4:-1:0
+row -123456
+row -2147483647
+row 0
+done SELECT 3
+ready I
+> 21 SELECT i.* FROM INT4_TBL i WHERE i.f1 > int2 '0'
+columns f1:23:4:-1:0
+row 123456
+row 2147483647
+done SELECT 2
+ready I
+> 22 SELECT i.* FROM INT4_TBL i WHERE i.f1 > int4 '0'
+columns f1:23:4:-1:0
+row 123456
+row 2147483647
+done SELECT 2
+ready I
+> 23 SELECT i.* FROM INT4_TBL i WHERE i.f1 >= int2 '0'
+columns f1:23:4:-1:0
+row 0
+row 123456
+row 2147483647
+done SELECT 3
+ready I
+> 24 SELECT i.* FROM INT4_TBL i WHERE i.f1 >= int4 '0'
+columns f1:23:4:-1:0
+row 0
+row 123456
+row 2147483647
+done SELECT 3
+ready I
+> 25 SELECT i.* FROM INT4_TBL i WHERE (i.f1 % int2 '2') = int2 '1'
+columns f1:23:4:-1:0
+row 2147483647
+done SELECT 1
+ready I
+> 26 SELECT i.* FROM INT4_TBL i WHERE (i.f1 % int4 '2') = int2 '0'
+columns f1:23:4:-1:0
+row -123456
+row 0
+row 123456
+done SELECT 3
+ready I
+> 27 SELECT i.f1, i.f1 * int2 '2' AS x FROM INT4_TBL i
+columns f1:23:4:-1:0 x:23:4:-1:0
+row -123456 | -246912
+row 0 | 0
+row 123456 | 246912
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 28 SELECT i.f1, i.f1 * int2 '2' AS x FROM INT4_TBL i
+columns f1:23:4:-1:0 x:23:4:-1:0
+row -123456 | -246912
+row 0 | 0
+row 123456 | 246912
+done SELECT 3
+ready I
+> 29 SELECT i.f1, i.f1 * int4 '2' AS x FROM INT4_TBL i
+columns f1:23:4:-1:0 x:23:4:-1:0
+row -123456 | -246912
+row 0 | 0
+row 123456 | 246912
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 30 SELECT i.f1, i.f1 * int4 '2' AS x FROM INT4_TBL i
+columns f1:23:4:-1:0 x:23:4:-1:0
+row -123456 | -246912
+row 0 | 0
+row 123456 | 246912
+done SELECT 3
+ready I
+> 31 SELECT i.f1, i.f1 + int2 '2' AS x FROM INT4_TBL i
+columns f1:23:4:-1:0 x:23:4:-1:0
+row -123456 | -123454
+row 0 | 2
+row 123456 | 123458
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 32 SELECT i.f1, i.f1 + int2 '2' AS x FROM INT4_TBL i
+columns f1:23:4:-1:0 x:23:4:-1:0
+row -123456 | -123454
+row -2147483647 | -2147483645
+row 0 | 2
+row 123456 | 123458
+done SELECT 4
+ready I
+> 33 SELECT i.f1, i.f1 + int4 '2' AS x FROM INT4_TBL i
+columns f1:23:4:-1:0 x:23:4:-1:0
+row -123456 | -123454
+row 0 | 2
+row 123456 | 123458
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 34 SELECT i.f1, i.f1 + int4 '2' AS x FROM INT4_TBL i
+columns f1:23:4:-1:0 x:23:4:-1:0
+row -123456 | -123454
+row -2147483647 | -2147483645
+row 0 | 2
+row 123456 | 123458
+done SELECT 4
+ready I
+> 35 SELECT i.f1, i.f1 - int2 '2' AS x FROM INT4_TBL i
+columns f1:23:4:-1:0 x:23:4:-1:0
+row -123456 | -123458
+row 0 | -2
+row 123456 | 123454
+row 2147483647 | 2147483645
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 36 SELECT i.f1, i.f1 - int2 '2' AS x FROM INT4_TBL i
+columns f1:23:4:-1:0 x:23:4:-1:0
+row -123456 | -123458
+row 0 | -2
+row 123456 | 123454
+row 2147483647 | 2147483645
+done SELECT 4
+ready I
+> 37 SELECT i.f1, i.f1 - int4 '2' AS x FROM INT4_TBL i
+columns f1:23:4:-1:0 x:23:4:-1:0
+row -123456 | -123458
+row 0 | -2
+row 123456 | 123454
+row 2147483647 | 2147483645
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 38 SELECT i.f1, i.f1 - int4 '2' AS x FROM INT4_TBL i
+columns f1:23:4:-1:0 x:23:4:-1:0
+row -123456 | -123458
+row 0 | -2
+row 123456 | 123454
+row 2147483647 | 2147483645
+done SELECT 4
+ready I
+> 39 SELECT i.f1, i.f1 / int2 '2' AS x FROM INT4_TBL i
+columns f1:23:4:-1:0 x:23:4:-1:0
+row -123456 | -61728
+row -2147483647 | -1073741823
+row 0 | 0
+row 123456 | 61728
+row 2147483647 | 1073741823
+done SELECT 5
+ready I
+> 40 SELECT i.f1, i.f1 / int4 '2' AS x FROM INT4_TBL i
+columns f1:23:4:-1:0 x:23:4:-1:0
+row -123456 | -61728
+row -2147483647 | -1073741823
+row 0 | 0
+row 123456 | 61728
+row 2147483647 | 1073741823
+done SELECT 5
+ready I
+> 41 SELECT -2+3 AS one
+columns one:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 42 SELECT 4-2 AS two
+columns two:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> 43 SELECT 2- -1 AS three
+columns three:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> 44 SELECT 2 - -2 AS four
+columns four:23:4:-1:0
+row 4
+done SELECT 1
+ready I
+> 45 SELECT int2 '2' * int2 '2' = int2 '16' / int2 '4' AS true
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 46 SELECT int4 '2' * int2 '2' = int2 '16' / int4 '4' AS true
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 47 SELECT int2 '2' * int4 '2' = int4 '16' / int2 '4' AS true
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 48 SELECT int4 '1000' < int4 '999' AS false
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 49 SELECT 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 AS ten
+columns ten:23:4:-1:0
+row 10
+done SELECT 1
+ready I
+> 50 SELECT 2 + 2 / 2 AS three
+columns three:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> 51 SELECT (2 + 2) / 2 AS two
+columns two:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> 52 SELECT (-1::int4<<31)::text
+columns text:25:-1:-1:0
+row -2147483648
+done SELECT 1
+ready I
+> 53 SELECT ((-1::int4<<31)+1)::text
+columns text:25:-1:-1:0
+row -2147483647
+done SELECT 1
+ready I
+> 54 SELECT (-2147483648)::int4 * (-1)::int4
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 55 SELECT (-2147483648)::int4 / (-1)::int4
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 56 SELECT (-2147483648)::int4 % (-1)::int4
+columns ?column?:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 57 SELECT (-2147483648)::int4 * (-1)::int2
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 58 SELECT (-2147483648)::int4 / (-1)::int2
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 59 SELECT (-2147483648)::int4 % (-1)::int2
+columns ?column?:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 60 SELECT to_char(2, '9V999999999')
+columns to_char:25:-1:-1:0
+row  2000000000
+done SELECT 1
+ready I
+> 61 SELECT to_char(3, '9V999999999')
+columns to_char:25:-1:-1:0
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 62 SELECT to_char(214748364, '999999999V9')
+columns to_char:25:-1:-1:0
+row  2147483640
+done SELECT 1
+ready I
+> 63 SELECT to_char(2147483647, '9V9')
+columns to_char:25:-1:-1:0
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 64 SELECT to_char(-2, '9V999999999')
+columns to_char:25:-1:-1:0
+row -2000000000
+done SELECT 1
+ready I
+> 65 SELECT to_char((-2147483648)::int4, '9V9')
+columns to_char:25:-1:-1:0
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 66 SELECT to_char(1, '9V9999999999')
+columns to_char:25:-1:-1:0
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 67 SELECT x, x::int4 AS int4_value
+columns x:701:8:-1:0 int4_value:23:4:-1:0
+row -0.5 | 0
+row -1.5 | -2
+row -2.5 | -2
+row 0 | 0
+row 0.5 | 0
+row 1.5 | 2
+row 2.5 | 2
+done SELECT 7
+ready I
+> 68 SELECT x, x::int4 AS int4_value
+columns x:1700:-1:-1:0 int4_value:23:4:-1:0
+row -0.5 | -1
+row -1.5 | -2
+row -2.5 | -3
+row 0.0 | 0
+row 0.5 | 1
+row 1.5 | 2
+row 2.5 | 3
+done SELECT 7
+ready I
+> 69 SELECT a, b, gcd(a, b), gcd(a, -b), gcd(b, a), gcd(-b, a)
+columns a:23:4:-1:0 b:23:4:-1:0 gcd:23:4:-1:0 gcd:23:4:-1:0 gcd:23:4:-1:0 gcd:23:4:-1:0
+row -2147483648 | 1 | 1 | 1 | 1 | 1
+row -2147483648 | 1073741824 | 1073741824 | 1073741824 | 1073741824 | 1073741824
+row -2147483648 | 2147483647 | 1 | 1 | 1 | 1
+row -61866666 | 6410818 | 1466 | 1466 | 1466 | 1466
+row 0 | 0 | 0 | 0 | 0 | 0
+row 0 | 6410818 | 6410818 | 6410818 | 6410818 | 6410818
+row 61866666 | 6410818 | 1466 | 1466 | 1466 | 1466
+done SELECT 7
+ready I
+> 70 SELECT gcd((-2147483648)::int4, 0::int4)
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 71 SELECT gcd((-2147483648)::int4, (-2147483648)::int4)
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 72 SELECT a, b, lcm(a, b), lcm(a, -b), lcm(b, a), lcm(-b, a)
+columns a:23:4:-1:0 b:23:4:-1:0 lcm:23:4:-1:0 lcm:23:4:-1:0 lcm:23:4:-1:0 lcm:23:4:-1:0
+row -2147483648 | 0 | 0 | 0 | 0 | 0
+row -330 | 462 | 2310 | 2310 | 2310 | 2310
+row 0 | 0 | 0 | 0 | 0 | 0
+row 0 | 42 | 0 | 0 | 0 | 0
+row 330 | 462 | 2310 | 2310 | 2310 | 2310
+row 42 | 42 | 42 | 42 | 42 | 42
+done SELECT 6
+ready I
+> 73 SELECT lcm((-2147483648)::int4, 1::int4)
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 74 SELECT lcm(2147483647::int4, 2147483646::int4)
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 75 SELECT int4 '0b100101'
+columns int4:23:4:-1:0
+row 37
+done SELECT 1
+ready I
+> 76 SELECT int4 '0o273'
+columns int4:23:4:-1:0
+row 187
+done SELECT 1
+ready I
+> 77 SELECT int4 '0x42F'
+columns int4:23:4:-1:0
+row 1071
+done SELECT 1
+ready I
+> 78 SELECT int4 '0b'
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "0b" | P 13
+ready I
+> 79 SELECT int4 '0o'
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "0o" | P 13
+ready I
+> 80 SELECT int4 '0x'
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "0x" | P 13
+ready I
+> 81 SELECT int4 '0b1111111111111111111111111111111'
+columns int4:23:4:-1:0
+row 2147483647
+done SELECT 1
+ready I
+> 82 SELECT int4 '0b10000000000000000000000000000000'
+error | S ERROR | C 22003 | M value "0b10000000000000000000000000000000" is out of range for type integer | P 13
+ready I
+> 83 SELECT int4 '0o17777777777'
+columns int4:23:4:-1:0
+row 2147483647
+done SELECT 1
+ready I
+> 84 SELECT int4 '0o20000000000'
+error | S ERROR | C 22003 | M value "0o20000000000" is out of range for type integer | P 13
+ready I
+> 85 SELECT int4 '0x7FFFFFFF'
+columns int4:23:4:-1:0
+row 2147483647
+done SELECT 1
+ready I
+> 86 SELECT int4 '0x80000000'
+error | S ERROR | C 22003 | M value "0x80000000" is out of range for type integer | P 13
+ready I
+> 87 SELECT int4 '-0b10000000000000000000000000000000'
+columns int4:23:4:-1:0
+row -2147483648
+done SELECT 1
+ready I
+> 88 SELECT int4 '-0b10000000000000000000000000000001'
+error | S ERROR | C 22003 | M value "-0b10000000000000000000000000000001" is out of range for type integer | P 13
+ready I
+> 89 SELECT int4 '-0o20000000000'
+columns int4:23:4:-1:0
+row -2147483648
+done SELECT 1
+ready I
+> 90 SELECT int4 '-0o20000000001'
+error | S ERROR | C 22003 | M value "-0o20000000001" is out of range for type integer | P 13
+ready I
+> 91 SELECT int4 '-0x80000000'
+columns int4:23:4:-1:0
+row -2147483648
+done SELECT 1
+ready I
+> 92 SELECT int4 '-0x80000001'
+error | S ERROR | C 22003 | M value "-0x80000001" is out of range for type integer | P 13
+ready I
+> 93 SELECT int4 '1_000_000'
+columns int4:23:4:-1:0
+row 1000000
+done SELECT 1
+ready I
+> 94 SELECT int4 '1_2_3'
+columns int4:23:4:-1:0
+row 123
+done SELECT 1
+ready I
+> 95 SELECT int4 '0x1EEE_FFFF'
+columns int4:23:4:-1:0
+row 518979583
+done SELECT 1
+ready I
+> 96 SELECT int4 '0o2_73'
+columns int4:23:4:-1:0
+row 187
+done SELECT 1
+ready I
+> 97 SELECT int4 '0b_10_0101'
+columns int4:23:4:-1:0
+row 37
+done SELECT 1
+ready I
+> 98 SELECT int4 '_100'
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "_100" | P 13
+ready I
+> 99 SELECT int4 '100_'
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "100_" | P 13
+ready I
+> 100 SELECT int4 '100__000'
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "100__000" | P 13
+ready I

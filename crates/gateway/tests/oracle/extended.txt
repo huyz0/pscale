@@ -1,0 +1,270 @@
+# The extended protocol: parameters, formats, portals, pipelines and errors in each.
+create table t (a int primary key, b text, n numeric(10,3), d date, ts timestamp, ok bool, l int8, s int2, f float8, v varchar(5))
+insert into t values (1,'one',1.5,'2024-02-29','2024-02-29 01:02:03.25',true,9000000000,7,0.1,'abc'), (2,null,null,null,null,null,null,null,null,null), (3,'three',-12345.678,'infinity','-infinity',false,-1,-32768,'nan','é')
+\parse - select * from t where a = $1
+\describe s -
+\bind - - ['1']
+\describe p -
+\execute - 0
+\sync
+# Every type in binary, out and in.
+\parse all select * from t order by a
+\bind - all [] [1]
+\describe p -
+\execute - 0
+\sync
+\bind - all [] [0 1 0 1 0 1 0 1 0 1]
+\execute - 0
+\sync
+\bind - all [] [1 0]
+\execute - 0
+\sync
+\parse eq select a from t where b = $1 or n = $2 or d = $3 or ts = $4 or ok = $5 or l = $6 or s = $7 or f = $8 or v = $9 order by a
+\describe s eq
+\bind - eq [x'6f6e65' null null null null null null null null]
+\execute - 0
+\bind - eq [null x'000200000000000300011388' null null null null null null null]
+\execute - 0
+\sync
+\bind - eq [null x'0003000140000003000109291a7c' null null null null null null null]
+\execute - 0
+\sync
+\bind - eq [null null x'00002279' null null null null null null]
+\execute - 0
+\sync
+\bind - eq [null null null x'8000000000000000' null null null null null]
+\execute - 0
+\sync
+\bind - eq [null null null null x'01' null null null null]
+\execute - 0
+\sync
+\bind - eq [null null null null null x'0000000218711a00' null null null]
+\execute - 0
+\sync
+\bind - eq [null null null null null null x'8000' null null]
+\execute - 0
+\sync
+\bind - eq [null null null null null null null x'3fb999999999999a' null]
+\execute - 0
+\sync
+\bind - eq [null null null null null null null null x'c3a9']
+\execute - 0
+\sync
+# What Bind refuses, with its context.
+\bind - eq [null '1.x' null null null null null null null]
+\sync
+\bind p1 eq [null null 'nope' null null null null null null]
+\sync
+\bind - eq [null null x'0000' null null null null null null]
+\sync
+\bind - eq [null null x'0000000000' null null null null null null]
+\sync
+\bind - eq [x'ff' null null null null null null null null]
+\sync
+\bind - eq ['1']
+\sync
+\bind - nosuch
+\sync
+\bind - all [] [1 0 1]
+\sync
+\bind - all [] [2]
+\sync
+\parse i4 [23] select $1
+\bind - i4 [x'00']
+\sync
+\bind - i4 ['99999999999']
+\sync
+\bind - i4 [' 12 '] [1]
+\execute - 0
+\sync
+\parse long [1043] select a from t where b = $1 and a = $2
+\describe s long
+\sync
+\parse unk select $1, $2 || 'x', $3 + 1, $4 is null
+\describe s unk
+\sync
+\parse no select $2
+\sync
+\parse bad selec 1
+\sync
+\parse two select 1; select 2
+\sync
+\parse dup select 1
+\parse dup select 2
+\sync
+# Suspended portals.
+\parse s3 select a, b from t order by a
+\bind c s3
+\execute c 1
+\execute c 1
+\execute c 5
+\execute c 1
+\sync
+\execute c 1
+\sync
+begin
+\bind c s3
+\execute c 2
+\sync
+insert into t (a) values (4)
+\execute c 0
+\sync
+\execute c 0
+\sync
+\bind c s3
+\sync
+\bind d s3
+\execute d 1
+\close p c
+\close p nosuch
+\describe p c
+\sync
+rollback
+# Exactly the rows there are.
+\bind - s3
+\execute - 3
+\execute - 1
+\sync
+# Writes and commands through portals.
+\parse ins insert into t (a, b) values ($1, $2) returning a, b
+\describe s ins
+\bind - ins ['10' 'ten'] [1 0]
+\describe p -
+\execute - 0
+\execute - 0
+\sync
+\bind - ins ['11' 'eleven']
+\execute - 1
+\execute - 1
+\sync
+\parse many insert into t (a) select a + 100 from t returning a
+\bind - many
+\execute - 2
+\execute - 2
+\execute - 0
+\sync
+select count(*) from t where a > 100
+\parse up update t set b = $2 where a = $1
+\describe s up
+\bind - up ['10' 'TEN']
+\execute - 0
+\bind - up ['77' 'none']
+\execute - 0
+\sync
+\parse e
+\describe s e
+\bind - e
+\describe p -
+\execute - 0
+\execute - 0
+\sync
+# A pipeline is one transaction until Sync.
+\parse - insert into t (a) values (20)
+\bind - -
+\execute - 0
+\parse - insert into t (a) values (20)
+\bind - -
+\execute - 0
+\parse - insert into t (a) values (21)
+\bind - -
+\execute - 0
+\sync
+select a from t where a between 20 and 29
+\parse b begin
+\parse c commit
+\parse ins2 insert into t (a) values ($1)
+\bind - ins2 ['22']
+\execute - 0
+\bind - b
+\execute - 0
+\bind - ins2 ['23']
+\execute - 0
+\sync
+rollback
+select a from t where a between 20 and 29
+\bind - ins2 ['24']
+\execute - 0
+\bind - c
+\execute - 0
+\bind - ins2 ['24']
+\execute - 0
+\sync
+select a from t where a between 20 and 29
+# In a failed block only what ends it runs.
+begin
+select 1/0
+\parse - select 1
+\sync
+\bind - s3
+\sync
+\describe s s3
+\sync
+\parse r rollback
+\bind - r
+\execute - 0
+\sync
+# A plan whose table changed.
+create table g (a int, b int)
+insert into g values (1, 2)
+\parse g1 select * from g
+\bind - g1
+\execute - 0
+\sync
+create index on g (a)
+\bind - g1
+\execute - 0
+\sync
+drop table g
+\bind - g1
+\sync
+create table g (a int, b int)
+insert into g values (5, 6)
+\bind - g1
+\execute - 0
+\sync
+drop table g
+create table g (a int, b text, c int)
+\bind - g1
+\sync
+\describe s g1
+\sync
+# DDL and settings.
+\parse cr create table x (a int)
+\describe s cr
+\bind - cr
+\describe p -
+\execute - 0
+\sync
+\bind - cr
+\execute - 0
+\sync
+\parse sh show datestyle
+\describe s sh
+\bind - sh
+\describe p -
+\execute - 0
+\sync
+\parse set set datestyle to sql, dmy
+\bind - set
+\execute - 0
+\bind - all
+\execute - 1
+\bind - i4 ['1']
+\sync
+\parse dt select d from t where d = $1
+\bind - dt ['29/02/2024']
+\execute - 0
+\sync
+# Errors skip to the next Sync.
+\parse z select 1/a from t where a = $1
+\bind - z ['0']
+\execute - 0
+\parse z2 select 1/0
+\bind - z2
+\execute - 0
+\bind - z ['1']
+\execute - 0
+\sync
+\close s z
+\bind - z ['1']
+\sync

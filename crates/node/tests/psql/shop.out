@@ -1,0 +1,195 @@
+-- What a first session does: tables, rows, joins, aggregates, changes, blocks and errors.
+create table customers (id int primary key, name text not null, city varchar(20));
+CREATE TABLE
+create table orders (
+    id bigint primary key,
+    customer int not null,
+    placed date,
+    total numeric(10, 2),
+    paid boolean default false
+);
+CREATE TABLE
+create unique index customers_name on customers (name);
+CREATE INDEX
+create index orders_customer on orders (customer);
+CREATE INDEX
+insert into customers values
+    (1, 'Ada', 'London'), (2, 'Bo', 'Oslo'), (3, 'Cy', null), (4, 'Dee', 'Oslo');
+INSERT 0 4
+insert into orders (id, customer, placed, total)
+    select n, 1 + n % 3, d, n * 1.25
+    from (values (1::bigint, date '2024-01-02'), (2, '2024-01-03'), (3, '2024-01-04'),
+        (4, '2024-01-05'), (5, '2024-01-06'), (6, '2024-01-07'), (7, null)) as v(n, d);
+INSERT 0 7
+select * from customers order by id;
+ id | name |  city  
+----+------+--------
+  1 | Ada  | London
+  2 | Bo   | Oslo
+  3 | Cy   | 
+  4 | Dee  | Oslo
+(4 rows)
+
+select c.name, count(*), sum(o.total), min(o.placed), avg(o.total)
+    from customers c join orders o on o.customer = c.id
+    group by c.name order by c.name;
+ name | count |  sum  |    min     |        avg         
+------+-------+-------+------------+--------------------
+ Ada  |     2 | 11.25 | 2024-01-04 | 5.6250000000000000
+ Bo   |     3 | 15.00 | 2024-01-02 | 5.0000000000000000
+ Cy   |     2 |  8.75 | 2024-01-03 | 4.3750000000000000
+(3 rows)
+
+select c.name, o.id from customers c left join orders o on o.customer = c.id and o.total > 6
+    order by c.name, o.id;
+ name | id 
+------+----
+ Ada  |  6
+ Bo   |  7
+ Cy   |  5
+ Dee  |   
+(4 rows)
+
+select city, count(*) from customers group by city having count(*) > 1;
+ city | count 
+------+-------
+ Oslo |     2
+(1 row)
+
+\x
+Expanded display is on.
+select * from orders where id = 3;
+-[ RECORD 1 ]--------
+id       | 3
+customer | 1
+placed   | 2024-01-04
+total    | 3.75
+paid     | f
+
+\x
+Expanded display is off.
+update orders set paid = true, total = total + 1 where customer = 2 returning id, total, paid;
+ id | total | paid 
+----+-------+------
+  1 |  2.25 | t
+  4 |  6.00 | t
+  7 |  9.75 | t
+(3 rows)
+
+UPDATE 3
+delete from orders where placed < '2024-01-03' returning *;
+ id | customer |   placed   | total | paid 
+----+----------+------------+-------+------
+  1 |        2 | 2024-01-02 |  2.25 | t
+(1 row)
+
+DELETE 1
+begin;
+BEGIN
+insert into customers values (5, 'Eve', 'Rome');
+INSERT 0 1
+savepoint s;
+SAVEPOINT
+insert into customers values (6, 'Ada', 'Rome');
+psql:shop.sql:33: ERROR:  duplicate key value violates unique constraint "customers_name"
+DETAIL:  Key (name)=(Ada) already exists.
+rollback to s;
+ROLLBACK
+select count(*) from customers;
+ count 
+-------
+     5
+(1 row)
+
+commit;
+COMMIT
+begin;
+BEGIN
+delete from customers;
+DELETE 5
+select count(*) from customers;
+ count 
+-------
+     0
+(1 row)
+
+rollback;
+ROLLBACK
+select count(*) from customers;
+ count 
+-------
+     5
+(1 row)
+
+insert into customers (id) values (9);
+psql:shop.sql:42: ERROR:  null value in column "name" of relation "customers" violates not-null constraint
+DETAIL:  Failing row contains (9, null, null).
+select name from customers where nme = 'Ada';
+psql:shop.sql:43: ERROR:  column "nme" does not exist
+LINE 1: select name from customers where nme = 'Ada';
+                                         ^
+HINT:  Perhaps you meant to reference the column "customers.name".
+select 1 / (id - id) from customers;
+psql:shop.sql:44: ERROR:  division by zero
+begin; select nonsense; select 1; commit;
+BEGIN
+psql:shop.sql:45: ERROR:  column "nonsense" does not exist
+LINE 1: select nonsense;
+               ^
+psql:shop.sql:45: ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ROLLBACK
+\set who 'Bo'
+select id from customers where name = :'who';
+ id 
+----
+  2
+(1 row)
+
+\pset null '(none)'
+Null display is "(none)".
+select id, city from customers where city is null;
+ id |  city  
+----+--------
+  3 | (none)
+(1 row)
+
+\pset format unaligned
+Output format is unaligned.
+select id, name from customers order by id desc limit 2 offset 1;
+id|name
+4|Dee
+3|Cy
+(2 rows)
+\pset format aligned
+Output format is aligned.
+select 'done' as state \gset
+\echo :state
+done
+select id from orders order by id;
+ id 
+----
+  2
+  3
+  4
+  5
+  6
+  7
+(6 rows)
+
+select id form orders;
+psql:shop.sql:56: ERROR:  syntax error at or near "orders"
+LINE 1: select id form orders;
+                       ^
+drop table orders;
+DROP TABLE
+select * from orders;
+psql:shop.sql:58: ERROR:  relation "orders" does not exist
+LINE 1: select * from orders;
+                      ^
+drop table customers, orders;
+psql:shop.sql:59: ERROR:  table "orders" does not exist
+drop table if exists orders;
+psql:shop.sql:60: NOTICE:  table "orders" does not exist, skipping
+DROP TABLE
+drop table customers;
+DROP TABLE

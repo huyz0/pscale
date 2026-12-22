@@ -1,0 +1,421 @@
+//! Planning a statement on the catalog its view sees, and running it.
+
+use std::sync::{Arc, Mutex, PoisonError};
+
+use pscale_catalog::Snapshot;
+use pscale_exec::batch::Batch;
+use pscale_exec::memory::MemoryBudget;
+use pscale_exec::ops::{Run, Settings};
+use pscale_exec::plan::{PhysicalPlan, Query};
+use pscale_exec::scalar::datetime::DateStyle;
+use pscale_exec::scalar::eval::Env;
+use pscale_exec::types::Datum;
+use pscale_sql::cache::{Cached, PlanCache, Prepared};
+use pscale_sql::plan::Program;
+use pscale_sql::plan::program::{WRITTEN_ROWS, Write, WriteKind};
+use pscale_sql::{Catalog, SqlError};
+use pscale_store::{Pin, Txn, blocking};
+use pscale_txn::{LockMode, View};
+use pscale_wire::{Format, Output};
+
+use crate::block::Mark;
+use crate::dml;
+use crate::error::{Result, fail};
+use crate::rows::{Sender, fields};
+use crate::service::Shared;
+use crate::session::Session;
+use crate::source::Reader;
+use crate::stop::Stop;
+
+/// The statement a plan is asked for.
+#[derive(Clone, Copy)]
+pub(crate) enum Text<'a> {
+    /// A simple query's text.
+    Simple(&'a str),
+    /// A prepared one with its parameters.
+    Prepared(&'a Mutex<Prepared>, &'a Arc<[Datum]>),
+}
+
+/// What a statement reads: its transaction, its view and the catalog there.
+pub(crate) struct Seen {
+    txn: Arc<Txn>,
+    view: View,
+    pub(crate) catalog: Arc<Snapshot>,
+}
+
+struct Planned {
+    program: Program,
+    params: Arc<[Datum]>,
+    /// The result columns, for a simple query.
+    columns: Option<Arc<Cached>>,
+}
+
+/// Everything a running statement needs.
+pub(crate) struct Statement {
+    pub(crate) node: Arc<Shared>,
+    pub(crate) stop: Arc<Stop>,
+    pub(crate) txn: Arc<Txn>,
+    pub(crate) view: View,
+    pub(crate) db: u64,
+    pub(crate) style: DateStyle,
+    params: Arc<[Datum]>,
+    now: i64,
+}
+
+impl Statement {
+    /// `query`, ready to be read from; `rows` are those a changed or written row's query reads.
+    pub(crate) fn run(&self, query: &Arc<Query>, rows: Vec<Vec<u8>>) -> Result<Run> {
+        let settings = Settings {
+            params: Arc::clone(&self.params),
+            date_style: self.style,
+            now: Some(self.now),
+            budget: MemoryBudget::new(self.node.settings.query_memory),
+            interrupt: Some(Arc::clone(&self.stop.interrupt)),
+        };
+        let source = Reader {
+            txn: Arc::clone(&self.txn),
+            view: self.view,
+            db: self.db,
+            rows: Arc::new(rows),
+        };
+        Ok(Run::new(Arc::clone(query), settings, Arc::new(source))?)
+    }
+}
+
+/// The next batch of `run`; false at its end. One that may take `long` moves the other sessions'
+/// tasks off the thread first.
+pub(crate) fn step(run: &mut Run, batch: &mut Batch, long: bool) -> Result<bool> {
+    Ok(if long {
+        blocking(|| run.next(batch))?
+    } else {
+        run.next(batch)?
+    })
+}
+
+/// What a statement answers when its rows are sent.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Tag {
+    /// `SELECT` and how many rows this `Execute` sent.
+    Sent,
+    /// A write and how many rows it wrote, or none if it returns them: then those sent count.
+    Wrote(&'static str, Option<u64>),
+    /// A command, which counts nothing.
+    Plain(&'static str),
+}
+
+/// A statement's rows on their way to the client.
+pub(crate) struct Rows {
+    run: Option<Run>,
+    /// Whether a batch may take long, so other sessions' tasks must be moved off the thread.
+    long: bool,
+    fetches: bool,
+    batch: Batch,
+    at: usize,
+    pub(crate) tag: Tag,
+    /// Rows sent by this `Execute`.
+    sent: u64,
+    style: DateStyle,
+    columns: Option<Arc<Cached>>,
+    pub(crate) mark: Mark,
+    /// Keeps what the statement sees once another begins, until its last row is read.
+    kept: Option<Arc<Kept>>,
+}
+
+/// Set by the statement after, if this one's rows are still wanted.
+#[derive(Default)]
+pub(crate) struct Kept(Mutex<Option<Pin>>);
+
+/// The newest statement whose rows may be read on.
+pub(crate) struct Last {
+    txn: Arc<Txn>,
+    view: View,
+    kept: Arc<Kept>,
+}
+
+/// Whether running `q` may take long.
+pub(crate) fn is_long(q: &Query) -> bool {
+    !q.init.is_empty() || takes_long(&q.root)
+}
+
+/// Whether `p` reads a whole table or keeps rows.
+fn takes_long(p: &PhysicalPlan) -> bool {
+    match p {
+        PhysicalPlan::SeqScan { table, .. } if table.id == WRITTEN_ROWS => false,
+        PhysicalPlan::Values { .. }
+        | PhysicalPlan::PkGet { .. }
+        | PhysicalPlan::IndexScan { .. } => false,
+        PhysicalPlan::Filter { input, .. }
+        | PhysicalPlan::Project { input, .. }
+        | PhysicalPlan::Limit { input, .. } => takes_long(input),
+        _ => true,
+    }
+}
+
+impl Rows {
+    /// Rows in memory, which `tag` follows.
+    pub(crate) fn kept(batch: Batch, tag: Tag, mark: Mark) -> Self {
+        Rows {
+            run: None,
+            long: false,
+            fetches: batch.rows() > 0,
+            batch,
+            at: 0,
+            tag,
+            sent: 0,
+            style: DateStyle::default(),
+            columns: None,
+            mark,
+            kept: None,
+        }
+    }
+
+    /// Whether it answers with rows, so that an `Execute` past their end only sends none.
+    pub(crate) fn has_rows(&self) -> bool {
+        self.fetches
+    }
+
+    /// `RowDescription`, for a simple query.
+    pub(crate) fn describe(&self, out: &mut Output<'_>) {
+        if let Some(c) = &self.columns
+            && (!c.columns.is_empty() || matches!(self.tag, Tag::Sent))
+        {
+            out.fields(&fields(&c.columns));
+        }
+    }
+
+    /// Sends the next rows, at most a batch and at most `max`; false once none are left.
+    pub(crate) fn send(
+        &mut self,
+        max: u64,
+        formats: &[Format],
+        sender: &mut Sender,
+        out: &mut Output<'_>,
+    ) -> Result<bool> {
+        while self.at == self.batch.rows() {
+            let Some(run) = &mut self.run else {
+                return Ok(false);
+            };
+            self.at = 0;
+            if !step(run, &mut self.batch, self.long)? {
+                self.run = None;
+                self.kept = None;
+                self.batch = Batch::empty();
+                return Ok(false);
+            }
+        }
+        let left = self.batch.rows() - self.at;
+        let n = usize::try_from(max).map_or(left, |max| max.min(left));
+        sender.send(&self.batch, (self.at, n), self.style, formats, out);
+        self.at += n;
+        self.sent += n as u64;
+        Ok(true)
+    }
+
+    /// `CommandComplete`.
+    pub(crate) fn complete(&mut self, out: &mut Output<'_>) {
+        let sent = std::mem::take(&mut self.sent);
+        match self.tag {
+            Tag::Sent => out.complete("SELECT", Some(sent)),
+            Tag::Wrote(tag, n) => out.complete(tag, Some(n.unwrap_or(sent))),
+            Tag::Plain(tag) => out.complete(tag, None),
+        }
+    }
+
+    /// `PortalSuspended`.
+    pub(crate) fn suspend(&mut self, out: &mut Output<'_>) {
+        self.sent = 0;
+        out.suspended();
+    }
+}
+
+/// The name of a write in its errors, and its tag.
+fn names(kind: &WriteKind) -> (&'static str, &'static str) {
+    match kind {
+        WriteKind::Insert => ("INSERT", "INSERT 0"),
+        WriteKind::Update(_) => ("UPDATE", "UPDATE"),
+        WriteKind::Delete => ("DELETE", "DELETE"),
+    }
+}
+
+impl Session {
+    /// The session's transaction in the store.
+    pub(crate) fn txn(&mut self) -> Result<Arc<Txn>> {
+        self.block.txn(self.db.data.store(), self.gucs.get().limits)
+    }
+
+    /// Lets the rows of an earlier statement be read on after a new one begins.
+    pub(crate) fn keep_last(&mut self) -> Result<()> {
+        if let Some(l) = self.last.take()
+            && Arc::strong_count(&l.kept) > 1
+        {
+            let pin = l.txn.pin(l.view)?;
+            *l.kept.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(pin);
+        }
+        Ok(())
+    }
+
+    /// Between messages, a transaction whose statements each see a snapshot of their own holds none.
+    pub(crate) fn rest(&mut self) -> Result<()> {
+        if !self.block.is_failed()
+            && !self.block.one_snapshot()
+            && let Some(txn) = self.block.begun().cloned()
+        {
+            self.keep_last()?;
+            txn.statement()?;
+        }
+        Ok(())
+    }
+
+    /// What a statement that begins now sees.
+    pub(crate) async fn see(&mut self) -> Result<Seen> {
+        self.keep_last()?;
+        let txn = self.txn()?;
+        txn.statement()?;
+        let view = txn.view()?;
+        let one = self.block.one_snapshot();
+        let catalog = self
+            .block
+            .catalog
+            .at(&self.db.data, &txn, view, one)
+            .await?;
+        Ok(Seen { txn, view, catalog })
+    }
+
+    fn plan(&mut self, text: Text<'_>, catalog: &Snapshot) -> Result<Planned> {
+        let d = self.gucs.get();
+        Ok(match text {
+            Text::Simple(sql) => {
+                let env = Env {
+                    date_style: d.date_style,
+                    now: Some(self.block.now()),
+                    ..Env::default()
+                };
+                let key = &mut self.key;
+                key.catalog_version = catalog.version();
+                if key.search_path != d.bind.search_path {
+                    key.search_path.clone_from(&d.bind.search_path);
+                }
+                key.standard_conforming_strings = d.bind.standard_conforming_strings;
+                if key.plan != d.plan {
+                    key.plan = d.plan.clone();
+                }
+                let hit = if self.block.catalog.is_private() {
+                    PlanCache::new(0).plan(catalog, &d.bind, key, sql, &env)?
+                } else {
+                    let mut plans = self.db.plans.lock().unwrap_or_else(PoisonError::into_inner);
+                    plans.plan(catalog, &d.bind, key, sql, &env)?
+                };
+                Planned {
+                    program: hit.plan.generic.program.clone(),
+                    params: hit.params.into(),
+                    columns: Some(hit.plan),
+                }
+            }
+            Text::Prepared(p, params) => {
+                let mut p = p.lock().unwrap_or_else(PoisonError::into_inner);
+                p.query(catalog, &d.bind)?;
+                Planned {
+                    program: p.program()?.clone(),
+                    params: Arc::clone(params),
+                    columns: None,
+                }
+            }
+        })
+    }
+
+    fn statement(&self, seen: &Seen, params: Arc<[Datum]>) -> Statement {
+        Statement {
+            node: Arc::clone(&self.node),
+            stop: Arc::clone(&self.stop),
+            txn: Arc::clone(&seen.txn),
+            view: seen.view,
+            db: self.db.data.id(),
+            style: self.gucs.get().date_style,
+            params,
+            now: self.block.now(),
+        }
+    }
+
+    /// Plans `text` and begins to run it: a write runs to its end.
+    pub(crate) async fn start(&mut self, text: Text<'_>) -> Result<Rows> {
+        let mut seen = self.see().await?;
+        let mut planned = self.plan(text, &seen.catalog)?;
+        let mut locked = None;
+        // Only the table lock keeps an index from being added that this write would not know of:
+        // the catalog that counts is the one seen after it is held.
+        while let Program::Write(w) = &planned.program
+            && locked != Some(w.table.id)
+        {
+            let (what, _) = names(&w.kind);
+            self.check_writable(what)?;
+            let id = w.table.id;
+            let lock = self
+                .db
+                .data
+                .lock_table(&seen.txn, id as u32, LockMode::Share);
+            self.stop.unless(lock).await?;
+            locked = Some(id);
+            let again = self.see().await?;
+            if again.catalog.version() != seen.catalog.version() {
+                planned = self.plan(text, &again.catalog)?;
+            }
+            seen = again;
+        }
+        let st = self.statement(&seen, planned.params);
+        let (query, tag, rows) = match &planned.program {
+            Program::Read(q) => (Some(Arc::clone(q)), Tag::Sent, Vec::new()),
+            Program::Write(w) => {
+                let (count, written) = write(&st, w, &seen.catalog).await?;
+                let count = w.returning.is_none().then_some(count);
+                let tag = Tag::Wrote(names(&w.kind).1, count);
+                (w.returning.clone(), tag, written.unwrap_or_default())
+            }
+        };
+        let mut run = query.as_ref().map(|q| st.run(q, rows)).transpose()?;
+        if let Some(run) = &mut run {
+            run.start()?;
+        }
+        let kept = Arc::<Kept>::default();
+        self.last = Some(Last {
+            txn: seen.txn,
+            view: seen.view,
+            kept: Arc::clone(&kept),
+        });
+        Ok(Rows {
+            fetches: run.is_some(),
+            run,
+            long: query.is_some_and(|q| is_long(&q)),
+            batch: Batch::empty(),
+            at: 0,
+            tag,
+            sent: 0,
+            style: st.style,
+            columns: planned.columns,
+            mark: self.block.mark(),
+            kept: Some(kept),
+        })
+    }
+
+    /// `PreventCommandIfReadOnly`.
+    pub(crate) fn check_writable(&self, what: &str) -> Result<()> {
+        if !self.block.modes().read_only {
+            return Ok(());
+        }
+        fail(
+            b"25006",
+            format!("cannot execute {what} in a read-only transaction"),
+        )
+    }
+}
+
+async fn write(
+    st: &Statement,
+    w: &Write,
+    catalog: &Snapshot,
+) -> Result<(u64, Option<Vec<Vec<u8>>>)> {
+    let table = u32::try_from(w.table.id)
+        .ok()
+        .and_then(|id| catalog.by_id(id));
+    let table = table.ok_or_else(|| SqlError::internal("a write to a table not in the catalog"))?;
+    dml::write(st, w, table).await
+}

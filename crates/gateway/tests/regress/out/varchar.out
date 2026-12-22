@@ -1,0 +1,112 @@
+> 0 CREATE TEMP TABLE VARCHAR_TBL(f1 varchar(1))
+done CREATE TABLE
+ready I
+> 1 INSERT INTO VARCHAR_TBL (f1) VALUES ('a')
+done INSERT 0 1
+ready I
+> 2 INSERT INTO VARCHAR_TBL (f1) VALUES ('A')
+done INSERT 0 1
+ready I
+> 3 INSERT INTO VARCHAR_TBL (f1) VALUES ('1')
+done INSERT 0 1
+ready I
+> 4 INSERT INTO VARCHAR_TBL (f1) VALUES (2)
+done INSERT 0 1
+ready I
+> 5 INSERT INTO VARCHAR_TBL (f1) VALUES ('3')
+done INSERT 0 1
+ready I
+> 6 INSERT INTO VARCHAR_TBL (f1) VALUES ('')
+done INSERT 0 1
+ready I
+> 7 INSERT INTO VARCHAR_TBL (f1) VALUES ('cd')
+error | S ERROR | C 22001 | M value too long for type character varying(1)
+ready I
+> 8 INSERT INTO VARCHAR_TBL (f1) VALUES ('c     ')
+done INSERT 0 1
+ready I
+> 9 SELECT * FROM VARCHAR_TBL
+columns f1:1043:-1:5:0
+row 
+row 1
+row 2
+row 3
+row A
+row a
+row c
+done SELECT 7
+ready I
+> 10 SELECT c.*
+columns f1:1043:-1:5:0
+row 
+row 1
+row 2
+row 3
+row A
+row c
+done SELECT 6
+ready I
+> 11 SELECT c.*
+columns f1:1043:-1:5:0
+row a
+done SELECT 1
+ready I
+> 12 SELECT c.*
+columns f1:1043:-1:5:0
+row 
+row 1
+row 2
+row 3
+row A
+done SELECT 5
+ready I
+> 13 SELECT c.*
+columns f1:1043:-1:5:0
+row 
+row 1
+row 2
+row 3
+row A
+row a
+done SELECT 6
+ready I
+> 14 SELECT c.*
+columns f1:1043:-1:5:0
+row c
+done SELECT 1
+ready I
+> 15 SELECT c.*
+columns f1:1043:-1:5:0
+row a
+row c
+done SELECT 2
+ready I
+> 16 DROP TABLE VARCHAR_TBL
+done DROP TABLE
+ready I
+> 17 INSERT INTO VARCHAR_TBL (f1) VALUES ('abcde')
+error | S ERROR | C 22001 | M value too long for type character varying(4)
+ready I
+> 18 SELECT * FROM VARCHAR_TBL
+columns f1:1043:-1:8:0
+row a
+row ab
+row abcd
+row abcd
+done SELECT 4
+ready I
+> 19 SELECT pg_input_is_valid('abcd  ', 'varchar(4)')
+columns pg_input_is_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 20 SELECT pg_input_is_valid('abcde', 'varchar(4)')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 21 SELECT * FROM pg_input_error_info('abcde', 'varchar(4)')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row value too long for type character varying(4) | null | null | 22001
+done SELECT 1
+ready I

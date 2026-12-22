@@ -31,7 +31,7 @@ One process, `pscale`, that psql connects to and runs SQL on. It joins the merge
 - **`pscale-gateway`** (layer 7): `Service` and `Session` over all of it: transaction blocks,
   settings, prepared statements, parameters, DDL, DML with the READ COMMITTED re-check, results.
 - **`pscale-node`** (layer 8): the wiring as a library, and the `pscale` binary.
-- Refused with `0A000`, each named in `crates/gateway/tests/differences.toml`: what the sql and exec
+- Refused with `0A000`, listed in `crates/gateway/README.md`: what the sql and exec
   parts refuse, `COPY` (M3.4), `EXPLAIN` (FR-Q7), sequences and `serial`, `DROP INDEX`, `CHECK` and foreign keys,
   `ALTER TABLE`, views, SQL cursors, roles, `pg_catalog` queries (so psql's `\d` fails).
 - Differences with no error, listed there too: `DROP TABLE` does not wait for readers; a row deleted

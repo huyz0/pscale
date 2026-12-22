@@ -1,0 +1,1599 @@
+> 0 BEGIN
+done BEGIN
+ready T
+> 1 CREATE TABLE xacttest (a smallint, b real)
+done CREATE TABLE
+ready T
+> 2 INSERT INTO xacttest VALUES
+done INSERT 0 4
+ready T
+> 3 INSERT INTO xacttest (a, b) VALUES (777, 777.777)
+done INSERT 0 1
+ready T
+> 4 END
+done COMMIT
+ready I
+> 5 SELECT a FROM xacttest WHERE a > 100
+columns a:21:2:-1:0
+row 777
+done SELECT 1
+ready I
+> 6 BEGIN
+done BEGIN
+ready T
+> 7 CREATE TABLE disappear (a int4)
+done CREATE TABLE
+ready T
+> 8 DELETE FROM xacttest
+done DELETE 5
+ready T
+> 9 SELECT * FROM xacttest
+columns a:21:2:-1:0 b:700:4:-1:0
+done SELECT 0
+ready T
+> 10 ABORT
+done ROLLBACK
+ready I
+> 11 SELECT oid FROM pg_class WHERE relname = 'disappear'
+columns oid:26:4:-1:0
+done SELECT 0
+ready I
+> 12 SELECT * FROM xacttest
+columns a:21:2:-1:0 b:700:4:-1:0
+row 0 | 0.09561
+row 100 | 99.097
+row 42 | 324.78
+row 56 | 7.8
+row 777 | 777.777
+done SELECT 5
+ready I
+> 13 BEGIN TRANSACTION ISOLATION LEVEL SERIALIZABLE
+done BEGIN
+ready T
+> 14 SELECT COUNT(*) FROM xacttest
+columns count:20:8:-1:0
+row 5
+done SELECT 1
+ready T
+> 15 RESET transaction_isolation
+error | S ERROR | C 0A000 | M parameter "transaction_isolation" cannot be reset
+ready E
+> 16 END
+done ROLLBACK
+ready I
+> 17 BEGIN TRANSACTION READ ONLY
+done BEGIN
+ready T
+> 18 SELECT COUNT(*) FROM xacttest
+columns count:20:8:-1:0
+row 5
+done SELECT 1
+ready T
+> 19 RESET transaction_read_only
+error | S ERROR | C 0A000 | M parameter "transaction_read_only" cannot be reset
+ready E
+> 20 END
+done ROLLBACK
+ready I
+> 21 BEGIN TRANSACTION DEFERRABLE
+done BEGIN
+ready T
+> 22 SELECT COUNT(*) FROM xacttest
+columns count:20:8:-1:0
+row 5
+done SELECT 1
+ready T
+> 23 RESET transaction_deferrable
+error | S ERROR | C 0A000 | M parameter "transaction_deferrable" cannot be reset
+ready E
+> 24 END
+done ROLLBACK
+ready I
+> 25 CREATE FUNCTION errfunc() RETURNS int LANGUAGE SQL AS 'SELECT 1'
+error | S ERROR | C 0A000 | M parameter "transaction_read_only" cannot be set locally in functions
+ready I
+> 26 CREATE TABLE writetest (a int)
+done CREATE TABLE
+ready I
+> 27 CREATE TEMPORARY TABLE temptest (a int)
+done CREATE TABLE
+ready I
+> 28 BEGIN
+done BEGIN
+ready T
+> 29 SET TRANSACTION ISOLATION LEVEL SERIALIZABLE, READ ONLY, DEFERRABLE
+done SET
+ready T
+> 30 SELECT * FROM writetest
+columns a:23:4:-1:0
+done SELECT 0
+ready T
+> 31 SET TRANSACTION READ WRITE
+error | S ERROR | C 25001 | M transaction read-write mode must be set before any query
+ready E
+> 32 COMMIT
+done ROLLBACK
+ready I
+> 33 BEGIN
+done BEGIN
+ready T
+> 34 SET TRANSACTION READ ONLY
+done SET
+ready T
+> 35 SET TRANSACTION READ WRITE
+done SET
+ready T
+> 36 SET TRANSACTION READ ONLY
+done SET
+ready T
+> 37 SELECT * FROM writetest
+columns a:23:4:-1:0
+done SELECT 0
+ready T
+> 38 SAVEPOINT x
+done SAVEPOINT
+ready T
+> 39 SET TRANSACTION READ ONLY
+done SET
+ready T
+> 40 SELECT * FROM writetest
+columns a:23:4:-1:0
+done SELECT 0
+ready T
+> 41 SET TRANSACTION READ ONLY
+done SET
+ready T
+> 42 SET TRANSACTION READ WRITE
+error | S ERROR | C 25001 | M cannot set transaction read-write mode inside a read-only transaction
+ready E
+> 43 COMMIT
+done ROLLBACK
+ready I
+> 44 BEGIN
+done BEGIN
+ready T
+> 45 SET TRANSACTION READ WRITE
+done SET
+ready T
+> 46 SAVEPOINT x
+done SAVEPOINT
+ready T
+> 47 SET TRANSACTION READ WRITE
+done SET
+ready T
+> 48 SET TRANSACTION READ ONLY
+done SET
+ready T
+> 49 SELECT * FROM writetest
+columns a:23:4:-1:0
+done SELECT 0
+ready T
+> 50 SET TRANSACTION READ ONLY
+done SET
+ready T
+> 51 SET TRANSACTION READ WRITE
+error | S ERROR | C 25001 | M cannot set transaction read-write mode inside a read-only transaction
+ready E
+> 52 COMMIT
+done ROLLBACK
+ready I
+> 53 BEGIN
+done BEGIN
+ready T
+> 54 SET TRANSACTION READ WRITE
+done SET
+ready T
+> 55 SAVEPOINT x
+done SAVEPOINT
+ready T
+> 56 SET TRANSACTION READ ONLY
+done SET
+ready T
+> 57 SELECT * FROM writetest
+columns a:23:4:-1:0
+done SELECT 0
+ready T
+> 58 ROLLBACK TO SAVEPOINT x
+done ROLLBACK
+ready T
+> 59 SHOW transaction_read_only
+columns transaction_read_only:25:-1:-1:0
+row off
+done SHOW
+ready T
+> 60 SAVEPOINT y
+done SAVEPOINT
+ready T
+> 61 SET TRANSACTION READ ONLY
+done SET
+ready T
+> 62 SELECT * FROM writetest
+columns a:23:4:-1:0
+done SELECT 0
+ready T
+> 63 RELEASE SAVEPOINT y
+done RELEASE
+ready T
+> 64 SHOW transaction_read_only
+columns transaction_read_only:25:-1:-1:0
+row off
+done SHOW
+ready T
+> 65 COMMIT
+done COMMIT
+ready I
+> 66 SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY
+done SET
+parameter default_transaction_read_only=on
+ready I
+> 67 DROP TABLE writetest
+error | S ERROR | C 25006 | M cannot execute DROP TABLE in a read-only transaction
+ready I
+> 68 INSERT INTO writetest VALUES (1)
+error | S ERROR | C 25006 | M cannot execute INSERT in a read-only transaction
+ready I
+> 69 SELECT * FROM writetest
+columns a:23:4:-1:0
+done SELECT 0
+ready I
+> 70 DELETE FROM temptest
+done DELETE 0
+ready I
+> 71 UPDATE temptest SET a = 0 FROM writetest WHERE temptest.a = 1 AND writetest.a = temptest.a
+done UPDATE 0
+ready I
+> 72 PREPARE test AS UPDATE writetest SET a = 0
+done PREPARE
+ready I
+> 73 EXECUTE test
+error | S ERROR | C 25006 | M cannot execute UPDATE in a read-only transaction
+ready I
+> 74 SELECT * FROM writetest, temptest
+columns a:23:4:-1:0 a:23:4:-1:0
+done SELECT 0
+ready I
+> 75 CREATE TABLE test AS SELECT * FROM writetest
+error | S ERROR | C 25006 | M cannot execute CREATE TABLE AS in a read-only transaction
+ready I
+> 76 START TRANSACTION READ WRITE
+done START TRANSACTION
+ready T
+> 77 DROP TABLE writetest
+done DROP TABLE
+ready T
+> 78 COMMIT
+done COMMIT
+ready I
+> 79 SET SESSION CHARACTERISTICS AS TRANSACTION READ WRITE
+done SET
+parameter default_transaction_read_only=off
+ready I
+> 80 CREATE TABLE trans_foobar (a int)
+done CREATE TABLE
+ready I
+> 81 BEGIN
+done BEGIN
+ready T
+> 82 CREATE TABLE trans_foo (a int)
+done CREATE TABLE
+ready T
+> 83 SAVEPOINT one
+done SAVEPOINT
+ready T
+> 84 DROP TABLE trans_foo
+done DROP TABLE
+ready T
+> 85 CREATE TABLE trans_bar (a int)
+done CREATE TABLE
+ready T
+> 86 ROLLBACK TO SAVEPOINT one
+done ROLLBACK
+ready T
+> 87 RELEASE SAVEPOINT one
+done RELEASE
+ready T
+> 88 SAVEPOINT two
+done SAVEPOINT
+ready T
+> 89 CREATE TABLE trans_baz (a int)
+done CREATE TABLE
+ready T
+> 90 RELEASE SAVEPOINT two
+done RELEASE
+ready T
+> 91 drop TABLE trans_foobar
+done DROP TABLE
+ready T
+> 92 CREATE TABLE trans_barbaz (a int)
+done CREATE TABLE
+ready T
+> 93 COMMIT
+done COMMIT
+ready I
+> 94 SELECT * FROM trans_foo
+columns a:23:4:-1:0
+done SELECT 0
+ready I
+> 95 SELECT * FROM trans_bar
+error | S ERROR | C 42P01 | M relation "trans_bar" does not exist | P 15
+ready I
+> 96 SELECT * FROM trans_barbaz
+columns a:23:4:-1:0
+done SELECT 0
+ready I
+> 97 SELECT * FROM trans_baz
+columns a:23:4:-1:0
+done SELECT 0
+ready I
+> 98 BEGIN
+done BEGIN
+ready T
+> 99 INSERT INTO trans_foo VALUES (1)
+done INSERT 0 1
+ready T
+> 100 SAVEPOINT one
+done SAVEPOINT
+ready T
+> 101 INSERT into trans_bar VALUES (1)
+error | S ERROR | C 42P01 | M relation "trans_bar" does not exist | P 13
+ready E
+> 102 ROLLBACK TO one
+done ROLLBACK
+ready T
+> 103 RELEASE SAVEPOINT one
+done RELEASE
+ready T
+> 104 SAVEPOINT two
+done SAVEPOINT
+ready T
+> 105 INSERT into trans_barbaz VALUES (1)
+done INSERT 0 1
+ready T
+> 106 RELEASE two
+done RELEASE
+ready T
+> 107 SAVEPOINT three
+done SAVEPOINT
+ready T
+> 108 SAVEPOINT four
+done SAVEPOINT
+ready T
+> 109 INSERT INTO trans_foo VALUES (2)
+done INSERT 0 1
+ready T
+> 110 RELEASE SAVEPOINT four
+done RELEASE
+ready T
+> 111 ROLLBACK TO SAVEPOINT three
+done ROLLBACK
+ready T
+> 112 RELEASE SAVEPOINT three
+done RELEASE
+ready T
+> 113 INSERT INTO trans_foo VALUES (3)
+done INSERT 0 1
+ready T
+> 114 COMMIT
+done COMMIT
+ready I
+> 115 SELECT * FROM trans_foo
+columns a:23:4:-1:0
+row 1
+row 3
+done SELECT 2
+ready I
+> 116 SELECT * FROM trans_barbaz
+columns a:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 117 BEGIN
+done BEGIN
+ready T
+> 118 SAVEPOINT one
+done SAVEPOINT
+ready T
+> 119 SELECT trans_foo
+error | S ERROR | C 42703 | M column "trans_foo" does not exist | P 8
+ready E
+> 120 ROLLBACK TO SAVEPOINT one
+done ROLLBACK
+ready T
+> 121 RELEASE SAVEPOINT one
+done RELEASE
+ready T
+> 122 SAVEPOINT two
+done SAVEPOINT
+ready T
+> 123 CREATE TABLE savepoints (a int)
+done CREATE TABLE
+ready T
+> 124 SAVEPOINT three
+done SAVEPOINT
+ready T
+> 125 INSERT INTO savepoints VALUES (1)
+done INSERT 0 1
+ready T
+> 126 SAVEPOINT four
+done SAVEPOINT
+ready T
+> 127 INSERT INTO savepoints VALUES (2)
+done INSERT 0 1
+ready T
+> 128 SAVEPOINT five
+done SAVEPOINT
+ready T
+> 129 INSERT INTO savepoints VALUES (3)
+done INSERT 0 1
+ready T
+> 130 ROLLBACK TO SAVEPOINT five
+done ROLLBACK
+ready T
+> 131 COMMIT
+done COMMIT
+ready I
+> 132 COMMIT
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done COMMIT
+ready I
+> 133 SELECT * FROM savepoints
+columns a:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> 134 BEGIN
+done BEGIN
+ready T
+> 135 SAVEPOINT one
+done SAVEPOINT
+ready T
+> 136 DELETE FROM savepoints WHERE a=1
+done DELETE 1
+ready T
+> 137 RELEASE SAVEPOINT one
+done RELEASE
+ready T
+> 138 SAVEPOINT two
+done SAVEPOINT
+ready T
+> 139 DELETE FROM savepoints WHERE a=1
+done DELETE 0
+ready T
+> 140 SAVEPOINT three
+done SAVEPOINT
+ready T
+> 141 DELETE FROM savepoints WHERE a=2
+done DELETE 1
+ready T
+> 142 ROLLBACK
+done ROLLBACK
+ready I
+> 143 COMMIT
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done COMMIT
+ready I
+> 144 SELECT * FROM savepoints
+columns a:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> 145 BEGIN
+done BEGIN
+ready T
+> 146 INSERT INTO savepoints VALUES (4)
+done INSERT 0 1
+ready T
+> 147 SAVEPOINT one
+done SAVEPOINT
+ready T
+> 148 INSERT INTO savepoints VALUES (5)
+done INSERT 0 1
+ready T
+> 149 SELECT trans_foo
+error | S ERROR | C 42703 | M column "trans_foo" does not exist | P 8
+ready E
+> 150 COMMIT
+done ROLLBACK
+ready I
+> 151 SELECT * FROM savepoints
+columns a:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> 152 BEGIN
+done BEGIN
+ready T
+> 153 INSERT INTO savepoints VALUES (6)
+done INSERT 0 1
+ready T
+> 154 SAVEPOINT one
+done SAVEPOINT
+ready T
+> 155 INSERT INTO savepoints VALUES (7)
+done INSERT 0 1
+ready T
+> 156 RELEASE SAVEPOINT one
+done RELEASE
+ready T
+> 157 INSERT INTO savepoints VALUES (8)
+done INSERT 0 1
+ready T
+> 158 COMMIT
+done COMMIT
+ready I
+> 159 SELECT a.xmin = b.xmin FROM savepoints a, savepoints b WHERE a.a=6 AND b.a=8
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 160 SELECT a.xmin = b.xmin FROM savepoints a, savepoints b WHERE a.a=6 AND b.a=7
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 161 BEGIN
+done BEGIN
+ready T
+> 162 INSERT INTO savepoints VALUES (9)
+done INSERT 0 1
+ready T
+> 163 SAVEPOINT one
+done SAVEPOINT
+ready T
+> 164 INSERT INTO savepoints VALUES (10)
+done INSERT 0 1
+ready T
+> 165 ROLLBACK TO SAVEPOINT one
+done ROLLBACK
+ready T
+> 166 INSERT INTO savepoints VALUES (11)
+done INSERT 0 1
+ready T
+> 167 COMMIT
+done COMMIT
+ready I
+> 168 SELECT a FROM savepoints WHERE a in (9, 10, 11)
+columns a:23:4:-1:0
+row 11
+row 9
+done SELECT 2
+ready I
+> 169 SELECT a.xmin = b.xmin FROM savepoints a, savepoints b WHERE a.a=9 AND b.a=11
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 170 BEGIN
+done BEGIN
+ready T
+> 171 INSERT INTO savepoints VALUES (12)
+done INSERT 0 1
+ready T
+> 172 SAVEPOINT one
+done SAVEPOINT
+ready T
+> 173 INSERT INTO savepoints VALUES (13)
+done INSERT 0 1
+ready T
+> 174 SAVEPOINT two
+done SAVEPOINT
+ready T
+> 175 INSERT INTO savepoints VALUES (14)
+done INSERT 0 1
+ready T
+> 176 ROLLBACK TO SAVEPOINT one
+done ROLLBACK
+ready T
+> 177 INSERT INTO savepoints VALUES (15)
+done INSERT 0 1
+ready T
+> 178 SAVEPOINT two
+done SAVEPOINT
+ready T
+> 179 INSERT INTO savepoints VALUES (16)
+done INSERT 0 1
+ready T
+> 180 SAVEPOINT three
+done SAVEPOINT
+ready T
+> 181 INSERT INTO savepoints VALUES (17)
+done INSERT 0 1
+ready T
+> 182 COMMIT
+done COMMIT
+ready I
+> 183 SELECT a FROM savepoints WHERE a BETWEEN 12 AND 17
+columns a:23:4:-1:0
+row 12
+row 15
+row 16
+row 17
+done SELECT 4
+ready I
+> 184 BEGIN
+done BEGIN
+ready T
+> 185 INSERT INTO savepoints VALUES (18)
+done INSERT 0 1
+ready T
+> 186 SAVEPOINT one
+done SAVEPOINT
+ready T
+> 187 INSERT INTO savepoints VALUES (19)
+done INSERT 0 1
+ready T
+> 188 SAVEPOINT two
+done SAVEPOINT
+ready T
+> 189 INSERT INTO savepoints VALUES (20)
+done INSERT 0 1
+ready T
+> 190 ROLLBACK TO SAVEPOINT one
+done ROLLBACK
+ready T
+> 191 INSERT INTO savepoints VALUES (21)
+done INSERT 0 1
+ready T
+> 192 ROLLBACK TO SAVEPOINT one
+done ROLLBACK
+ready T
+> 193 INSERT INTO savepoints VALUES (22)
+done INSERT 0 1
+ready T
+> 194 COMMIT
+done COMMIT
+ready I
+> 195 SELECT a FROM savepoints WHERE a BETWEEN 18 AND 22
+columns a:23:4:-1:0
+row 18
+row 22
+done SELECT 2
+ready I
+> 196 DROP TABLE savepoints
+done DROP TABLE
+ready I
+> 197 SAVEPOINT one
+error | S ERROR | C 25P01 | M SAVEPOINT can only be used in transaction blocks
+ready I
+> 198 ROLLBACK TO SAVEPOINT one
+error | S ERROR | C 25P01 | M ROLLBACK TO SAVEPOINT can only be used in transaction blocks
+ready I
+> 199 RELEASE SAVEPOINT one
+error | S ERROR | C 25P01 | M RELEASE SAVEPOINT can only be used in transaction blocks
+ready I
+> 200 BEGIN
+done BEGIN
+ready T
+> 201 SAVEPOINT one
+done SAVEPOINT
+ready T
+> 202 SELECT 0/0
+error | S ERROR | C 22012 | M division by zero
+ready E
+> 203 SAVEPOINT two
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 204 RELEASE SAVEPOINT one
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 205 ROLLBACK TO SAVEPOINT one
+done ROLLBACK
+ready T
+> 206 SELECT 1
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> 207 COMMIT
+done COMMIT
+ready I
+> 208 SELECT 1
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 209 BEGIN
+done BEGIN
+ready T
+> 210 DECLARE c CURSOR FOR SELECT unique2 FROM tenk1 ORDER BY unique2
+error | S ERROR | C 42P01 | M relation "tenk1" does not exist | P 42
+ready E
+> 211 SAVEPOINT one
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 212 FETCH 10 FROM c
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 213 ROLLBACK TO SAVEPOINT one
+error | S ERROR | C 3B001 | M savepoint "one" does not exist
+ready E
+> 214 FETCH 10 FROM c
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 215 RELEASE SAVEPOINT one
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 216 FETCH 10 FROM c
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 217 CLOSE c
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 218 DECLARE c CURSOR FOR SELECT unique2/0 FROM tenk1 ORDER BY unique2
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 219 SAVEPOINT two
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 220 FETCH 10 FROM c
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 221 ROLLBACK TO SAVEPOINT two
+error | S ERROR | C 3B001 | M savepoint "two" does not exist
+ready E
+> 222 FETCH 10 FROM c
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 223 ROLLBACK TO SAVEPOINT two
+error | S ERROR | C 3B001 | M savepoint "two" does not exist
+ready E
+> 224 RELEASE SAVEPOINT two
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 225 FETCH 10 FROM c
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 226 COMMIT
+done ROLLBACK
+ready I
+> 227 select * from xacttest
+columns a:21:2:-1:0 b:700:4:-1:0
+row 0 | 0.09561
+row 100 | 99.097
+row 42 | 324.78
+row 56 | 7.8
+row 777 | 777.777
+done SELECT 5
+ready I
+> 228 create or replace function max_xacttest() returns smallint language sql as
+done CREATE FUNCTION
+ready I
+> 229 begin
+done BEGIN
+ready T
+> 230 update xacttest set a = max_xacttest() + 10 where a > 0
+done UPDATE 4
+ready T
+> 231 select * from xacttest
+columns a:21:2:-1:0 b:700:4:-1:0
+row 0 | 0.09561
+row 787 | 324.78
+row 787 | 7.8
+row 787 | 777.777
+row 787 | 99.097
+done SELECT 5
+ready T
+> 232 rollback
+done ROLLBACK
+ready I
+> 233 create or replace function max_xacttest() returns smallint language sql as
+done CREATE FUNCTION
+ready I
+> 234 begin
+done BEGIN
+ready T
+> 235 update xacttest set a = max_xacttest() + 10 where a > 0
+done UPDATE 4
+ready T
+> 236 select * from xacttest
+columns a:21:2:-1:0 b:700:4:-1:0
+row 0 | 0.09561
+row 787 | 7.8
+row 797 | 99.097
+row 807 | 324.78
+row 817 | 777.777
+done SELECT 5
+ready T
+> 237 rollback
+done ROLLBACK
+ready I
+> 238 create or replace function max_xacttest() returns smallint language plpgsql as
+done CREATE FUNCTION
+ready I
+> 239 begin
+done BEGIN
+ready T
+> 240 update xacttest set a = max_xacttest() + 10 where a > 0
+done UPDATE 4
+ready T
+> 241 select * from xacttest
+columns a:21:2:-1:0 b:700:4:-1:0
+row 0 | 0.09561
+row 787 | 324.78
+row 787 | 7.8
+row 787 | 777.777
+row 787 | 99.097
+done SELECT 5
+ready T
+> 242 rollback
+done ROLLBACK
+ready I
+> 243 create or replace function max_xacttest() returns smallint language plpgsql as
+done CREATE FUNCTION
+ready I
+> 244 begin
+done BEGIN
+ready T
+> 245 update xacttest set a = max_xacttest() + 10 where a > 0
+done UPDATE 4
+ready T
+> 246 select * from xacttest
+columns a:21:2:-1:0 b:700:4:-1:0
+row 0 | 0.09561
+row 787 | 7.8
+row 797 | 99.097
+row 807 | 324.78
+row 817 | 777.777
+done SELECT 5
+ready T
+> 247 rollback
+done ROLLBACK
+ready I
+> 248 BEGIN
+done BEGIN
+ready T
+> 249 savepoint x
+done SAVEPOINT
+ready T
+> 250 CREATE TABLE koju (a INT UNIQUE)
+done CREATE TABLE
+ready T
+> 251 INSERT INTO koju VALUES (1)
+done INSERT 0 1
+ready T
+> 252 INSERT INTO koju VALUES (1)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "koju_a_key" | D Key (a)=(1) already exists. | s public | t koju | n koju_a_key
+ready E
+> 253 rollback to x
+done ROLLBACK
+ready T
+> 254 CREATE TABLE koju (a INT UNIQUE)
+done CREATE TABLE
+ready T
+> 255 INSERT INTO koju VALUES (1)
+done INSERT 0 1
+ready T
+> 256 INSERT INTO koju VALUES (1)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "koju_a_key" | D Key (a)=(1) already exists. | s public | t koju | n koju_a_key
+ready E
+> 257 ROLLBACK
+done ROLLBACK
+ready I
+> 258 DROP TABLE trans_foo
+done DROP TABLE
+ready I
+> 259 DROP TABLE trans_baz
+done DROP TABLE
+ready I
+> 260 DROP TABLE trans_barbaz
+done DROP TABLE
+ready I
+> 261 create function inverse(int) returns float8 as
+done CREATE FUNCTION
+ready I
+> 262 create table revalidate_bug (c float8 unique)
+done CREATE TABLE
+ready I
+> 263 insert into revalidate_bug values (1)
+done INSERT 0 1
+ready I
+> 264 insert into revalidate_bug values (inverse(0))
+done INSERT 0 1
+ready I
+> 265 drop table revalidate_bug
+done DROP TABLE
+ready I
+> 266 drop function inverse(int)
+done DROP FUNCTION
+ready I
+> 267 begin
+done BEGIN
+ready T
+> 268 savepoint x
+done SAVEPOINT
+ready T
+> 269 create table trans_abc (a int)
+done CREATE TABLE
+ready T
+> 270 insert into trans_abc values (5)
+done INSERT 0 1
+ready T
+> 271 insert into trans_abc values (10)
+done INSERT 0 1
+ready T
+> 272 declare foo cursor for select * from trans_abc
+done DECLARE CURSOR
+ready T
+> 273 fetch from foo
+columns a:23:4:-1:0
+row 5
+done FETCH 1
+ready T
+> 274 rollback to x
+done ROLLBACK
+ready T
+> 275 fetch from foo
+error | S ERROR | C 34000 | M cursor "foo" does not exist
+ready E
+> 276 commit
+done ROLLBACK
+ready I
+> 277 begin
+done BEGIN
+ready T
+> 278 create table trans_abc (a int)
+done CREATE TABLE
+ready T
+> 279 insert into trans_abc values (5)
+done INSERT 0 1
+ready T
+> 280 insert into trans_abc values (10)
+done INSERT 0 1
+ready T
+> 281 insert into trans_abc values (15)
+done INSERT 0 1
+ready T
+> 282 declare foo cursor for select * from trans_abc
+done DECLARE CURSOR
+ready T
+> 283 fetch from foo
+columns a:23:4:-1:0
+row 5
+done FETCH 1
+ready T
+> 284 savepoint x
+done SAVEPOINT
+ready T
+> 285 fetch from foo
+columns a:23:4:-1:0
+row 10
+done FETCH 1
+ready T
+> 286 rollback to x
+done ROLLBACK
+ready T
+> 287 fetch from foo
+columns a:23:4:-1:0
+row 15
+done FETCH 1
+ready T
+> 288 abort
+done ROLLBACK
+ready I
+> 289 CREATE FUNCTION invert(x float8) RETURNS float8 LANGUAGE plpgsql AS
+done CREATE FUNCTION
+ready I
+> 290 CREATE FUNCTION create_temp_tab() RETURNS text
+done CREATE FUNCTION
+ready I
+> 291 BEGIN
+done BEGIN
+ready T
+> 292 DECLARE ok CURSOR FOR SELECT * FROM int8_tbl
+error | S ERROR | C 42P01 | M relation "int8_tbl" does not exist | P 37
+ready E
+> 293 DECLARE ctt CURSOR FOR SELECT create_temp_tab()
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 294 FETCH ok
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 295 SAVEPOINT s1
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 296 FETCH ok
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 297 FETCH ctt
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 298 ROLLBACK TO s1
+error | S ERROR | C 3B001 | M savepoint "s1" does not exist
+ready E
+> 299 FETCH ok
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 300 FETCH ctt
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 301 COMMIT
+done ROLLBACK
+ready I
+> 302 DROP FUNCTION create_temp_tab()
+done DROP FUNCTION
+ready I
+> 303 DROP FUNCTION invert(x float8)
+done DROP FUNCTION
+ready I
+> 304 CREATE TABLE trans_abc (a int)
+done CREATE TABLE
+ready I
+> 305 SET default_transaction_read_only = on
+done SET
+parameter default_transaction_read_only=on
+ready I
+> 306 START TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ WRITE, DEFERRABLE
+done START TRANSACTION
+ready T
+> 307 SHOW transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row repeatable read
+done SHOW
+ready T
+> 308 SHOW transaction_read_only
+columns transaction_read_only:25:-1:-1:0
+row off
+done SHOW
+ready T
+> 309 SHOW transaction_deferrable
+columns transaction_deferrable:25:-1:-1:0
+row on
+done SHOW
+ready T
+> 310 INSERT INTO trans_abc VALUES (1)
+done INSERT 0 1
+ready T
+> 311 INSERT INTO trans_abc VALUES (2)
+done INSERT 0 1
+ready T
+> 312 COMMIT AND CHAIN
+done COMMIT
+ready T
+> 313 SHOW transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row repeatable read
+done SHOW
+ready T
+> 314 SHOW transaction_read_only
+columns transaction_read_only:25:-1:-1:0
+row off
+done SHOW
+ready T
+> 315 SHOW transaction_deferrable
+columns transaction_deferrable:25:-1:-1:0
+row on
+done SHOW
+ready T
+> 316 INSERT INTO trans_abc VALUES ('error')
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "error" | P 31
+ready E
+> 317 INSERT INTO trans_abc VALUES (3)
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 318 COMMIT AND CHAIN
+done ROLLBACK
+ready T
+> 319 SHOW transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row repeatable read
+done SHOW
+ready T
+> 320 SHOW transaction_read_only
+columns transaction_read_only:25:-1:-1:0
+row off
+done SHOW
+ready T
+> 321 SHOW transaction_deferrable
+columns transaction_deferrable:25:-1:-1:0
+row on
+done SHOW
+ready T
+> 322 INSERT INTO trans_abc VALUES (4)
+done INSERT 0 1
+ready T
+> 323 COMMIT
+done COMMIT
+ready I
+> 324 START TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ WRITE, DEFERRABLE
+done START TRANSACTION
+ready T
+> 325 SHOW transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row repeatable read
+done SHOW
+ready T
+> 326 SHOW transaction_read_only
+columns transaction_read_only:25:-1:-1:0
+row off
+done SHOW
+ready T
+> 327 SHOW transaction_deferrable
+columns transaction_deferrable:25:-1:-1:0
+row on
+done SHOW
+ready T
+> 328 SAVEPOINT x
+done SAVEPOINT
+ready T
+> 329 INSERT INTO trans_abc VALUES ('error')
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "error" | P 31
+ready E
+> 330 COMMIT AND CHAIN
+done ROLLBACK
+ready T
+> 331 SHOW transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row repeatable read
+done SHOW
+ready T
+> 332 SHOW transaction_read_only
+columns transaction_read_only:25:-1:-1:0
+row off
+done SHOW
+ready T
+> 333 SHOW transaction_deferrable
+columns transaction_deferrable:25:-1:-1:0
+row on
+done SHOW
+ready T
+> 334 INSERT INTO trans_abc VALUES (5)
+done INSERT 0 1
+ready T
+> 335 COMMIT
+done COMMIT
+ready I
+> 336 START TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ WRITE, DEFERRABLE
+done START TRANSACTION
+ready T
+> 337 SHOW transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row repeatable read
+done SHOW
+ready T
+> 338 SHOW transaction_read_only
+columns transaction_read_only:25:-1:-1:0
+row off
+done SHOW
+ready T
+> 339 SHOW transaction_deferrable
+columns transaction_deferrable:25:-1:-1:0
+row on
+done SHOW
+ready T
+> 340 SAVEPOINT x
+done SAVEPOINT
+ready T
+> 341 COMMIT AND CHAIN
+done COMMIT
+ready T
+> 342 SHOW transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row repeatable read
+done SHOW
+ready T
+> 343 SHOW transaction_read_only
+columns transaction_read_only:25:-1:-1:0
+row off
+done SHOW
+ready T
+> 344 SHOW transaction_deferrable
+columns transaction_deferrable:25:-1:-1:0
+row on
+done SHOW
+ready T
+> 345 COMMIT
+done COMMIT
+ready I
+> 346 START TRANSACTION ISOLATION LEVEL READ COMMITTED, READ WRITE, DEFERRABLE
+done START TRANSACTION
+ready T
+> 347 SHOW transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row read committed
+done SHOW
+ready T
+> 348 SHOW transaction_read_only
+columns transaction_read_only:25:-1:-1:0
+row off
+done SHOW
+ready T
+> 349 SHOW transaction_deferrable
+columns transaction_deferrable:25:-1:-1:0
+row on
+done SHOW
+ready T
+> 350 SAVEPOINT x
+done SAVEPOINT
+ready T
+> 351 COMMIT AND CHAIN
+done COMMIT
+ready T
+> 352 SHOW transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row read committed
+done SHOW
+ready T
+> 353 SHOW transaction_read_only
+columns transaction_read_only:25:-1:-1:0
+row off
+done SHOW
+ready T
+> 354 SHOW transaction_deferrable
+columns transaction_deferrable:25:-1:-1:0
+row on
+done SHOW
+ready T
+> 355 COMMIT
+done COMMIT
+ready I
+> 356 START TRANSACTION ISOLATION LEVEL SERIALIZABLE, READ WRITE, NOT DEFERRABLE
+done START TRANSACTION
+ready T
+> 357 SHOW transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row serializable
+done SHOW
+ready T
+> 358 SHOW transaction_read_only
+columns transaction_read_only:25:-1:-1:0
+row off
+done SHOW
+ready T
+> 359 SHOW transaction_deferrable
+columns transaction_deferrable:25:-1:-1:0
+row off
+done SHOW
+ready T
+> 360 INSERT INTO trans_abc VALUES (6)
+done INSERT 0 1
+ready T
+> 361 ROLLBACK AND CHAIN
+done ROLLBACK
+ready T
+> 362 SHOW transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row serializable
+done SHOW
+ready T
+> 363 SHOW transaction_read_only
+columns transaction_read_only:25:-1:-1:0
+row off
+done SHOW
+ready T
+> 364 SHOW transaction_deferrable
+columns transaction_deferrable:25:-1:-1:0
+row off
+done SHOW
+ready T
+> 365 INSERT INTO trans_abc VALUES ('error')
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "error" | P 31
+ready E
+> 366 ROLLBACK AND CHAIN
+done ROLLBACK
+ready T
+> 367 SHOW transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row serializable
+done SHOW
+ready T
+> 368 SHOW transaction_read_only
+columns transaction_read_only:25:-1:-1:0
+row off
+done SHOW
+ready T
+> 369 SHOW transaction_deferrable
+columns transaction_deferrable:25:-1:-1:0
+row off
+done SHOW
+ready T
+> 370 ROLLBACK
+done ROLLBACK
+ready I
+> 371 COMMIT AND CHAIN
+error | S ERROR | C 25P01 | M COMMIT AND CHAIN can only be used in transaction blocks
+ready I
+> 372 ROLLBACK AND CHAIN
+error | S ERROR | C 25P01 | M ROLLBACK AND CHAIN can only be used in transaction blocks
+ready I
+> 373 SELECT * FROM trans_abc ORDER BY 1
+columns a:23:4:-1:0
+row 1
+row 2
+row 4
+row 5
+done SELECT 4
+ready I
+> 374 RESET default_transaction_read_only
+done RESET
+parameter default_transaction_read_only=off
+ready I
+> 375 DROP TABLE trans_abc
+done DROP TABLE
+ready I
+> 376 create temp table i_table (f1 int)
+done CREATE TABLE
+ready I
+> 377 SELECT 1; SELECT 2; SELECT 3
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+columns ?column?:23:4:-1:0
+row 2
+done SELECT 1
+columns ?column?:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> 378 insert into i_table values(1); select * from i_table
+done INSERT 0 1
+columns f1:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 379 insert into i_table values(2); select * from i_table; select 1/0
+done INSERT 0 1
+columns f1:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 380 select * from i_table
+columns f1:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 381 rollback
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done ROLLBACK
+ready I
+> 382 begin; insert into i_table values(3); commit
+done BEGIN
+done INSERT 0 1
+done COMMIT
+ready I
+> 383 rollback
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done ROLLBACK
+ready I
+> 384 begin; insert into i_table values(4); rollback
+done BEGIN
+done INSERT 0 1
+done ROLLBACK
+ready I
+> 385 rollback
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done ROLLBACK
+ready I
+> 386 select 1; begin; insert into i_table values(5)
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+done BEGIN
+done INSERT 0 1
+ready T
+> 387 commit
+done COMMIT
+ready I
+> 388 select 1; begin; insert into i_table values(6)
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+done BEGIN
+done INSERT 0 1
+ready T
+> 389 rollback
+done ROLLBACK
+ready I
+> 390 insert into i_table values(7); commit; insert into i_table values(8); select 1/0
+done INSERT 0 1
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done COMMIT
+done INSERT 0 1
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 391 insert into i_table values(9); rollback; select 2
+done INSERT 0 1
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done ROLLBACK
+columns ?column?:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> 392 select * from i_table
+columns f1:23:4:-1:0
+row 1
+row 3
+row 5
+row 7
+done SELECT 4
+ready I
+> 393 rollback
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done ROLLBACK
+ready I
+> 394 SELECT 1; VACUUM
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+error | S ERROR | C 25001 | M VACUUM cannot run inside a transaction block
+ready I
+> 395 SELECT 1; COMMIT; VACUUM
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done COMMIT
+error | S ERROR | C 25001 | M VACUUM cannot run inside a transaction block
+ready I
+> 396 SELECT 1; SAVEPOINT sp
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+error | S ERROR | C 25P01 | M SAVEPOINT can only be used in transaction blocks
+ready I
+> 397 SELECT 1; COMMIT; SAVEPOINT sp
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done COMMIT
+error | S ERROR | C 25P01 | M SAVEPOINT can only be used in transaction blocks
+ready I
+> 398 ROLLBACK TO SAVEPOINT sp; SELECT 2
+error | S ERROR | C 25P01 | M ROLLBACK TO SAVEPOINT can only be used in transaction blocks
+ready I
+> 399 SELECT 2; RELEASE SAVEPOINT sp; SELECT 3
+columns ?column?:23:4:-1:0
+row 2
+done SELECT 1
+error | S ERROR | C 25P01 | M RELEASE SAVEPOINT can only be used in transaction blocks
+ready I
+> 400 SELECT 1; BEGIN; SAVEPOINT sp; ROLLBACK TO SAVEPOINT sp; COMMIT
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+done BEGIN
+done SAVEPOINT
+done ROLLBACK
+done COMMIT
+ready I
+> 401 SET TRANSACTION READ ONLY; COMMIT AND CHAIN
+done SET
+error | S ERROR | C 25P01 | M COMMIT AND CHAIN can only be used in transaction blocks
+ready I
+> 402 SHOW transaction_read_only
+columns transaction_read_only:25:-1:-1:0
+row off
+done SHOW
+ready I
+> 403 SET TRANSACTION READ ONLY; ROLLBACK AND CHAIN
+done SET
+error | S ERROR | C 25P01 | M ROLLBACK AND CHAIN can only be used in transaction blocks
+ready I
+> 404 SHOW transaction_read_only
+columns transaction_read_only:25:-1:-1:0
+row off
+done SHOW
+ready I
+> 405 CREATE TABLE trans_abc (a int)
+done CREATE TABLE
+ready I
+> 406 INSERT INTO trans_abc VALUES (7); COMMIT; INSERT INTO trans_abc VALUES (8); COMMIT AND CHAIN
+done INSERT 0 1
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done COMMIT
+done INSERT 0 1
+error | S ERROR | C 25P01 | M COMMIT AND CHAIN can only be used in transaction blocks
+ready I
+> 407 INSERT INTO trans_abc VALUES (9); ROLLBACK; INSERT INTO trans_abc VALUES (10); ROLLBACK AND CHAIN
+done INSERT 0 1
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done ROLLBACK
+done INSERT 0 1
+error | S ERROR | C 25P01 | M ROLLBACK AND CHAIN can only be used in transaction blocks
+ready I
+> 408 INSERT INTO trans_abc VALUES (11); COMMIT AND CHAIN; INSERT INTO trans_abc VALUES (12); COMMIT
+done INSERT 0 1
+error | S ERROR | C 25P01 | M COMMIT AND CHAIN can only be used in transaction blocks
+ready I
+> 409 INSERT INTO trans_abc VALUES (13); ROLLBACK AND CHAIN; INSERT INTO trans_abc VALUES (14); ROLLBACK
+done INSERT 0 1
+error | S ERROR | C 25P01 | M ROLLBACK AND CHAIN can only be used in transaction blocks
+ready I
+> 410 START TRANSACTION ISOLATION LEVEL REPEATABLE READ; INSERT INTO trans_abc VALUES (15); COMMIT AND CHAIN
+done START TRANSACTION
+done INSERT 0 1
+done COMMIT
+ready T
+> 411 SHOW transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row repeatable read
+done SHOW
+ready T
+> 412 COMMIT
+done COMMIT
+ready I
+> 413 START TRANSACTION ISOLATION LEVEL REPEATABLE READ; INSERT INTO trans_abc VALUES (16); ROLLBACK AND CHAIN
+done START TRANSACTION
+done INSERT 0 1
+done ROLLBACK
+ready T
+> 414 SHOW transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row repeatable read
+done SHOW
+ready T
+> 415 ROLLBACK
+done ROLLBACK
+ready I
+> 416 SET default_transaction_isolation = 'read committed'
+done SET
+ready I
+> 417 START TRANSACTION ISOLATION LEVEL REPEATABLE READ; INSERT INTO trans_abc VALUES (17); COMMIT; INSERT INTO trans_abc VALUES (18); COMMIT AND CHAIN
+done START TRANSACTION
+done INSERT 0 1
+done COMMIT
+done INSERT 0 1
+error | S ERROR | C 25P01 | M COMMIT AND CHAIN can only be used in transaction blocks
+ready I
+> 418 SHOW transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row read committed
+done SHOW
+ready I
+> 419 START TRANSACTION ISOLATION LEVEL REPEATABLE READ; INSERT INTO trans_abc VALUES (19); ROLLBACK; INSERT INTO trans_abc VALUES (20); ROLLBACK AND CHAIN
+done START TRANSACTION
+done INSERT 0 1
+done ROLLBACK
+done INSERT 0 1
+error | S ERROR | C 25P01 | M ROLLBACK AND CHAIN can only be used in transaction blocks
+ready I
+> 420 SHOW transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row read committed
+done SHOW
+ready I
+> 421 RESET default_transaction_isolation
+done RESET
+ready I
+> 422 SELECT * FROM trans_abc ORDER BY 1
+columns a:23:4:-1:0
+row 7
+row 15
+row 17
+done SELECT 3
+ready I
+> 423 DROP TABLE trans_abc
+done DROP TABLE
+ready I
+> 424 BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ
+done BEGIN
+ready T
+> 425 SET TRANSACTION SNAPSHOT 'Incorrect Identifier'
+error | S ERROR | C 22023 | M invalid snapshot identifier: "Incorrect Identifier"
+ready E
+> 426 ROLLBACK
+done ROLLBACK
+ready I
+> 427 BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ
+done BEGIN
+ready T
+> 428 SET TRANSACTION SNAPSHOT 'FFF-FFF-F'
+error | S ERROR | C 42704 | M snapshot "FFF-FFF-F" does not exist
+ready E
+> 429 ROLLBACK
+done ROLLBACK
+ready I
+> 430 begin
+done BEGIN
+ready T
+> 431 select 1/0
+error | S ERROR | C 22012 | M division by zero
+ready E
+> 432 rollback to X
+error | S ERROR | C 3B001 | M savepoint "x" does not exist
+ready E

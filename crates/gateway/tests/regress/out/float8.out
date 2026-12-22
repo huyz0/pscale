@@ -1,0 +1,894 @@
+> 0 CREATE TEMP TABLE FLOAT8_TBL(f1 float8)
+done CREATE TABLE
+ready I
+> 1 INSERT INTO FLOAT8_TBL(f1) VALUES ('    0.0   ')
+done INSERT 0 1
+ready I
+> 2 INSERT INTO FLOAT8_TBL(f1) VALUES ('1004.30  ')
+done INSERT 0 1
+ready I
+> 3 INSERT INTO FLOAT8_TBL(f1) VALUES ('   -34.84')
+done INSERT 0 1
+ready I
+> 4 INSERT INTO FLOAT8_TBL(f1) VALUES ('1.2345678901234e+200')
+done INSERT 0 1
+ready I
+> 5 INSERT INTO FLOAT8_TBL(f1) VALUES ('1.2345678901234e-200')
+done INSERT 0 1
+ready I
+> 6 SELECT '10e400'::float8
+error | S ERROR | C 22003 | M "10e400" is out of range for type double precision | P 8
+ready I
+> 7 SELECT '-10e400'::float8
+error | S ERROR | C 22003 | M "-10e400" is out of range for type double precision | P 8
+ready I
+> 8 SELECT '10e-400'::float8
+error | S ERROR | C 22003 | M "10e-400" is out of range for type double precision | P 8
+ready I
+> 9 SELECT '-10e-400'::float8
+error | S ERROR | C 22003 | M "-10e-400" is out of range for type double precision | P 8
+ready I
+> 10 SELECT float8send('2.2250738585072014E-308'::float8)
+columns float8send:17:-1:-1:0
+row \x0010000000000000
+done SELECT 1
+ready I
+> 11 INSERT INTO FLOAT8_TBL(f1) VALUES ('')
+error | S ERROR | C 22P02 | M invalid input syntax for type double precision: "" | P 36
+ready I
+> 12 INSERT INTO FLOAT8_TBL(f1) VALUES ('     ')
+error | S ERROR | C 22P02 | M invalid input syntax for type double precision: "     " | P 36
+ready I
+> 13 INSERT INTO FLOAT8_TBL(f1) VALUES ('xyz')
+error | S ERROR | C 22P02 | M invalid input syntax for type double precision: "xyz" | P 36
+ready I
+> 14 INSERT INTO FLOAT8_TBL(f1) VALUES ('5.0.0')
+error | S ERROR | C 22P02 | M invalid input syntax for type double precision: "5.0.0" | P 36
+ready I
+> 15 INSERT INTO FLOAT8_TBL(f1) VALUES ('5 . 0')
+error | S ERROR | C 22P02 | M invalid input syntax for type double precision: "5 . 0" | P 36
+ready I
+> 16 INSERT INTO FLOAT8_TBL(f1) VALUES ('5.   0')
+error | S ERROR | C 22P02 | M invalid input syntax for type double precision: "5.   0" | P 36
+ready I
+> 17 INSERT INTO FLOAT8_TBL(f1) VALUES ('    - 3')
+error | S ERROR | C 22P02 | M invalid input syntax for type double precision: "    - 3" | P 36
+ready I
+> 18 INSERT INTO FLOAT8_TBL(f1) VALUES ('123           5')
+error | S ERROR | C 22P02 | M invalid input syntax for type double precision: "123           5" | P 36
+ready I
+> 19 SELECT pg_input_is_valid('34.5', 'float8')
+columns pg_input_is_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 20 SELECT pg_input_is_valid('xyz', 'float8')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 21 SELECT pg_input_is_valid('1e4000', 'float8')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 22 SELECT * FROM pg_input_error_info('1e4000', 'float8')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row "1e4000" is out of range for type double precision | null | null | 22003
+done SELECT 1
+ready I
+> 23 SELECT 'NaN'::float8
+columns float8:701:8:-1:0
+row NaN
+done SELECT 1
+ready I
+> 24 SELECT 'nan'::float8
+columns float8:701:8:-1:0
+row NaN
+done SELECT 1
+ready I
+> 25 SELECT '   NAN  '::float8
+columns float8:701:8:-1:0
+row NaN
+done SELECT 1
+ready I
+> 26 SELECT 'infinity'::float8
+columns float8:701:8:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 27 SELECT '          -INFINiTY   '::float8
+columns float8:701:8:-1:0
+row -Infinity
+done SELECT 1
+ready I
+> 28 SELECT 'N A N'::float8
+error | S ERROR | C 22P02 | M invalid input syntax for type double precision: "N A N" | P 8
+ready I
+> 29 SELECT 'NaN x'::float8
+error | S ERROR | C 22P02 | M invalid input syntax for type double precision: "NaN x" | P 8
+ready I
+> 30 SELECT ' INFINITY    x'::float8
+error | S ERROR | C 22P02 | M invalid input syntax for type double precision: " INFINITY    x" | P 8
+ready I
+> 31 SELECT 'Infinity'::float8 + 100.0
+columns ?column?:701:8:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 32 SELECT 'Infinity'::float8 / 'Infinity'::float8
+columns ?column?:701:8:-1:0
+row NaN
+done SELECT 1
+ready I
+> 33 SELECT '42'::float8 / 'Infinity'::float8
+columns ?column?:701:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 34 SELECT 'nan'::float8 / 'nan'::float8
+columns ?column?:701:8:-1:0
+row NaN
+done SELECT 1
+ready I
+> 35 SELECT 'nan'::float8 / '0'::float8
+columns ?column?:701:8:-1:0
+row NaN
+done SELECT 1
+ready I
+> 36 SELECT 'nan'::numeric::float8
+columns float8:701:8:-1:0
+row NaN
+done SELECT 1
+ready I
+> 37 SELECT * FROM FLOAT8_TBL
+columns f1:701:8:-1:0
+row -34.84
+row 0
+row 1.2345678901234e+200
+row 1.2345678901234e-200
+row 1004.3
+done SELECT 5
+ready I
+> 38 SELECT f.* FROM FLOAT8_TBL f WHERE f.f1 <> '1004.3'
+columns f1:701:8:-1:0
+row -34.84
+row 0
+row 1.2345678901234e+200
+row 1.2345678901234e-200
+done SELECT 4
+ready I
+> 39 SELECT f.* FROM FLOAT8_TBL f WHERE f.f1 = '1004.3'
+columns f1:701:8:-1:0
+row 1004.3
+done SELECT 1
+ready I
+> 40 SELECT f.* FROM FLOAT8_TBL f WHERE '1004.3' > f.f1
+columns f1:701:8:-1:0
+row -34.84
+row 0
+row 1.2345678901234e-200
+done SELECT 3
+ready I
+> 41 SELECT f.* FROM FLOAT8_TBL f WHERE  f.f1 < '1004.3'
+columns f1:701:8:-1:0
+row -34.84
+row 0
+row 1.2345678901234e-200
+done SELECT 3
+ready I
+> 42 SELECT f.* FROM FLOAT8_TBL f WHERE '1004.3' >= f.f1
+columns f1:701:8:-1:0
+row -34.84
+row 0
+row 1.2345678901234e-200
+row 1004.3
+done SELECT 4
+ready I
+> 43 SELECT f.* FROM FLOAT8_TBL f WHERE  f.f1 <= '1004.3'
+columns f1:701:8:-1:0
+row -34.84
+row 0
+row 1.2345678901234e-200
+row 1004.3
+done SELECT 4
+ready I
+> 44 SELECT f.f1, f.f1 * '-10' AS x
+columns f1:701:8:-1:0 x:701:8:-1:0
+row 1.2345678901234e+200 | -1.2345678901234e+201
+row 1.2345678901234e-200 | -1.2345678901234e-199
+row 1004.3 | -10043
+done SELECT 3
+ready I
+> 45 SELECT f.f1, f.f1 + '-10' AS x
+columns f1:701:8:-1:0 x:701:8:-1:0
+row 1.2345678901234e+200 | 1.2345678901234e+200
+row 1.2345678901234e-200 | -10
+row 1004.3 | 994.3
+done SELECT 3
+ready I
+> 46 SELECT f.f1, f.f1 / '-10' AS x
+columns f1:701:8:-1:0 x:701:8:-1:0
+row 1.2345678901234e+200 | -1.2345678901234e+199
+row 1.2345678901234e-200 | -1.2345678901234e-201
+row 1004.3 | -100.42999999999999
+done SELECT 3
+ready I
+> 47 SELECT f.f1, f.f1 - '-10' AS x
+columns f1:701:8:-1:0 x:701:8:-1:0
+row 1.2345678901234e+200 | 1.2345678901234e+200
+row 1.2345678901234e-200 | 10
+row 1004.3 | 1014.3
+done SELECT 3
+ready I
+> 48 SELECT f.f1 ^ '2.0' AS square_f1
+columns square_f1:701:8:-1:0
+row 1008618.4899999999
+done SELECT 1
+ready I
+> 49 SELECT f.f1, @f.f1 AS abs_f1
+columns f1:701:8:-1:0 abs_f1:701:8:-1:0
+row -34.84 | 34.84
+row 0 | 0
+row 1.2345678901234e+200 | 1.2345678901234e+200
+row 1.2345678901234e-200 | 1.2345678901234e-200
+row 1004.3 | 1004.3
+done SELECT 5
+ready I
+> 50 SELECT f.f1, trunc(f.f1) AS trunc_f1
+columns f1:701:8:-1:0 trunc_f1:701:8:-1:0
+row -34.84 | -34
+row 0 | 0
+row 1.2345678901234e+200 | 1.2345678901234e+200
+row 1.2345678901234e-200 | 0
+row 1004.3 | 1004
+done SELECT 5
+ready I
+> 51 SELECT f.f1, round(f.f1) AS round_f1
+columns f1:701:8:-1:0 round_f1:701:8:-1:0
+row -34.84 | -35
+row 0 | 0
+row 1.2345678901234e+200 | 1.2345678901234e+200
+row 1.2345678901234e-200 | 0
+row 1004.3 | 1004
+done SELECT 5
+ready I
+> 52 select ceil(f1) as ceil_f1 from float8_tbl f
+columns ceil_f1:701:8:-1:0
+row -34
+row 0
+row 1
+row 1.2345678901234e+200
+row 1005
+done SELECT 5
+ready I
+> 53 select ceiling(f1) as ceiling_f1 from float8_tbl f
+columns ceiling_f1:701:8:-1:0
+row -34
+row 0
+row 1
+row 1.2345678901234e+200
+row 1005
+done SELECT 5
+ready I
+> 54 select floor(f1) as floor_f1 from float8_tbl f
+columns floor_f1:701:8:-1:0
+row -35
+row 0
+row 0
+row 1.2345678901234e+200
+row 1004
+done SELECT 5
+ready I
+> 55 select sign(f1) as sign_f1 from float8_tbl f
+columns sign_f1:701:8:-1:0
+row -1
+row 0
+row 1
+row 1
+row 1
+done SELECT 5
+ready I
+> 56 SET extra_float_digits = 0
+done SET
+ready I
+> 57 SELECT sqrt(float8 '64') AS eight
+columns eight:701:8:-1:0
+row 8
+done SELECT 1
+ready I
+> 58 SELECT |/ float8 '64' AS eight
+columns eight:701:8:-1:0
+row 8
+done SELECT 1
+ready I
+> 59 SELECT f.f1, |/f.f1 AS sqrt_f1
+columns f1:701:8:-1:0 sqrt_f1:701:8:-1:0
+row 1.2345678901234e+200 | 1.11111110611109e+100
+row 1.2345678901234e-200 | 1.11111110611109e-100
+row 1004.3 | 31.6906926399535
+done SELECT 3
+ready I
+> 60 SELECT power(float8 '144', float8 '0.5')
+columns power:701:8:-1:0
+row 12
+done SELECT 1
+ready I
+> 61 SELECT power(float8 'NaN', float8 '0.5')
+columns power:701:8:-1:0
+row NaN
+done SELECT 1
+ready I
+> 62 SELECT power(float8 '144', float8 'NaN')
+columns power:701:8:-1:0
+row NaN
+done SELECT 1
+ready I
+> 63 SELECT power(float8 'NaN', float8 'NaN')
+columns power:701:8:-1:0
+row NaN
+done SELECT 1
+ready I
+> 64 SELECT power(float8 '-1', float8 'NaN')
+columns power:701:8:-1:0
+row NaN
+done SELECT 1
+ready I
+> 65 SELECT power(float8 '1', float8 'NaN')
+columns power:701:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 66 SELECT power(float8 'NaN', float8 '0')
+columns power:701:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 67 SELECT power(float8 'inf', float8 '0')
+columns power:701:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 68 SELECT power(float8 '-inf', float8 '0')
+columns power:701:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 69 SELECT power(float8 '0', float8 'inf')
+columns power:701:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 70 SELECT power(float8 '0', float8 '-inf')
+error | S ERROR | C 2201F | M zero raised to a negative power is undefined
+ready I
+> 71 SELECT power(float8 '1', float8 'inf')
+columns power:701:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 72 SELECT power(float8 '1', float8 '-inf')
+columns power:701:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 73 SELECT power(float8 '-1', float8 'inf')
+columns power:701:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 74 SELECT power(float8 '-1', float8 '-inf')
+columns power:701:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 75 SELECT power(float8 '0.1', float8 'inf')
+columns power:701:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 76 SELECT power(float8 '-0.1', float8 'inf')
+columns power:701:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 77 SELECT power(float8 '1.1', float8 'inf')
+columns power:701:8:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 78 SELECT power(float8 '-1.1', float8 'inf')
+columns power:701:8:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 79 SELECT power(float8 '0.1', float8 '-inf')
+columns power:701:8:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 80 SELECT power(float8 '-0.1', float8 '-inf')
+columns power:701:8:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 81 SELECT power(float8 '1.1', float8 '-inf')
+columns power:701:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 82 SELECT power(float8 '-1.1', float8 '-inf')
+columns power:701:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 83 SELECT power(float8 'inf', float8 '-2')
+columns power:701:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 84 SELECT power(float8 'inf', float8 '2')
+columns power:701:8:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 85 SELECT power(float8 'inf', float8 'inf')
+columns power:701:8:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 86 SELECT power(float8 'inf', float8 '-inf')
+columns power:701:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 87 SELECT power(float8 '-inf', float8 '-2') = '0'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 88 SELECT power(float8 '-inf', float8 '-3')
+columns power:701:8:-1:0
+row -0
+done SELECT 1
+ready I
+> 89 SELECT power(float8 '-inf', float8 '2')
+columns power:701:8:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 90 SELECT power(float8 '-inf', float8 '3')
+columns power:701:8:-1:0
+row -Infinity
+done SELECT 1
+ready I
+> 91 SELECT power(float8 '-inf', float8 '3.5')
+error | S ERROR | C 2201F | M a negative number raised to a non-integer power yields a complex result
+ready I
+> 92 SELECT power(float8 '-inf', float8 'inf')
+columns power:701:8:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 93 SELECT power(float8 '-inf', float8 '-inf')
+columns power:701:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 94 SELECT f.f1, exp(ln(f.f1)) AS exp_ln_f1
+columns f1:701:8:-1:0 exp_ln_f1:701:8:-1:0
+row 1.2345678901234e+200 | 1.23456789012338e+200
+row 1.2345678901234e-200 | 1.23456789012339e-200
+row 1004.3 | 1004.3
+done SELECT 3
+ready I
+> 95 SELECT exp('inf'::float8), exp('-inf'::float8), exp('nan'::float8)
+columns exp:701:8:-1:0 exp:701:8:-1:0 exp:701:8:-1:0
+row Infinity | 0 | NaN
+done SELECT 1
+ready I
+> 96 SELECT ||/ float8 '27' AS three
+columns three:701:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 97 SELECT f.f1, ||/f.f1 AS cbrt_f1 FROM FLOAT8_TBL f
+columns f1:701:8:-1:0 cbrt_f1:701:8:-1:0
+row -34.84 | -3.26607421344208
+row 0 | 0
+row 1.2345678901234e+200 | 4.97933859234765e+66
+row 1.2345678901234e-200 | 2.3112042409018e-67
+row 1004.3 | 10.014312837827
+done SELECT 5
+ready I
+> 98 SELECT * FROM FLOAT8_TBL
+columns f1:701:8:-1:0
+row -34.84
+row 0
+row 1.2345678901234e+200
+row 1.2345678901234e-200
+row 1004.3
+done SELECT 5
+ready I
+> 99 UPDATE FLOAT8_TBL
+done UPDATE 3
+ready I
+> 100 SELECT f.f1 * '1e200' from FLOAT8_TBL f
+columns ?column?:701:8:-1:0
+row -1.0043e+203
+row -3.484e+201
+row 0
+error | S ERROR | C 22003 | M value out of range: overflow
+ready I
+> 101 SELECT f.f1 ^ '1e200' from FLOAT8_TBL f
+columns ?column?:701:8:-1:0
+row 0
+error | S ERROR | C 22003 | M value out of range: overflow
+ready I
+> 102 SELECT 0 ^ 0 + 0 ^ 1 + 0 ^ 0.0 + 0 ^ 0.5
+columns ?column?:701:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 103 SELECT ln(f.f1) from FLOAT8_TBL f where f.f1 = '0.0'
+columns ln:701:8:-1:0
+error | S ERROR | C 2201E | M cannot take logarithm of zero
+ready I
+> 104 SELECT ln(f.f1) from FLOAT8_TBL f where f.f1 < '0.0'
+columns ln:701:8:-1:0
+error | S ERROR | C 2201E | M cannot take logarithm of a negative number
+ready I
+> 105 SELECT exp(f.f1) from FLOAT8_TBL f
+columns exp:701:8:-1:0
+row 1
+row 7.39912306090513e-16
+error | S ERROR | C 22003 | M value out of range: underflow
+ready I
+> 106 SELECT f.f1 / '0.0' from FLOAT8_TBL f
+columns ?column?:701:8:-1:0
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 107 SELECT * FROM FLOAT8_TBL
+columns f1:701:8:-1:0
+row -1.2345678901234e+200
+row -1.2345678901234e-200
+row -1004.3
+row -34.84
+row 0
+done SELECT 5
+ready I
+> 108 SELECT sinh(float8 '1')
+columns sinh:701:8:-1:0
+row 1.1752011936438
+done SELECT 1
+ready I
+> 109 SELECT cosh(float8 '1')
+columns cosh:701:8:-1:0
+row 1.54308063481524
+done SELECT 1
+ready I
+> 110 SELECT tanh(float8 '1')
+columns tanh:701:8:-1:0
+row 0.761594155955765
+done SELECT 1
+ready I
+> 111 SELECT asinh(float8 '1')
+columns asinh:701:8:-1:0
+row 0.881373587019543
+done SELECT 1
+ready I
+> 112 SELECT acosh(float8 '2')
+columns acosh:701:8:-1:0
+row 1.31695789692482
+done SELECT 1
+ready I
+> 113 SELECT atanh(float8 '0.5')
+columns atanh:701:8:-1:0
+row 0.549306144334055
+done SELECT 1
+ready I
+> 114 SELECT sinh(float8 'infinity')
+columns sinh:701:8:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 115 SELECT sinh(float8 '-infinity')
+columns sinh:701:8:-1:0
+row -Infinity
+done SELECT 1
+ready I
+> 116 SELECT sinh(float8 'nan')
+columns sinh:701:8:-1:0
+row NaN
+done SELECT 1
+ready I
+> 117 SELECT cosh(float8 'infinity')
+columns cosh:701:8:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 118 SELECT cosh(float8 '-infinity')
+columns cosh:701:8:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 119 SELECT cosh(float8 'nan')
+columns cosh:701:8:-1:0
+row NaN
+done SELECT 1
+ready I
+> 120 SELECT tanh(float8 'infinity')
+columns tanh:701:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 121 SELECT tanh(float8 '-infinity')
+columns tanh:701:8:-1:0
+row -1
+done SELECT 1
+ready I
+> 122 SELECT tanh(float8 'nan')
+columns tanh:701:8:-1:0
+row NaN
+done SELECT 1
+ready I
+> 123 SELECT asinh(float8 'infinity')
+columns asinh:701:8:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 124 SELECT asinh(float8 '-infinity')
+columns asinh:701:8:-1:0
+row -Infinity
+done SELECT 1
+ready I
+> 125 SELECT asinh(float8 'nan')
+columns asinh:701:8:-1:0
+row NaN
+done SELECT 1
+ready I
+> 126 SELECT acosh(float8 '-infinity')
+error | S ERROR | C 22003 | M input is out of range
+ready I
+> 127 SELECT acosh(float8 'nan')
+columns acosh:701:8:-1:0
+row NaN
+done SELECT 1
+ready I
+> 128 SELECT atanh(float8 'infinity')
+error | S ERROR | C 22003 | M input is out of range
+ready I
+> 129 SELECT atanh(float8 '-infinity')
+error | S ERROR | C 22003 | M input is out of range
+ready I
+> 130 SELECT atanh(float8 'nan')
+columns atanh:701:8:-1:0
+row NaN
+done SELECT 1
+ready I
+> 131 SET extra_float_digits = -1
+done SET
+ready I
+> 132 SELECT x,
+columns x:701:8:-1:0 erf:701:8:-1:0 erfc:701:8:-1:0
+row -0.45 | -0.47548171978692 | 1.4754817197869
+row -1.1 | -0.88020506957408 | 1.8802050695741
+row -1.2e-09 | -1.3540550005146e-09 | 1.0000000013541
+row -1.2e-17 | -1.3540550005146e-17 | 1
+row -2.1 | -0.99702053334367 | 1.9970205333437
+row -2.3e-13 | -2.5952720843197e-13 | 1.0000000000003
+row -28 | -1 | 2
+row -3.4 | -0.99999847800664 | 1.9999984780066
+row -6 | -1 | 2
+row -Infinity | -1 | 2
+row 0 | 0 | 1
+... 13 more lines, d8277fde242c1855
+ready I
+> 133 RESET extra_float_digits
+done RESET
+ready I
+> 134 INSERT INTO FLOAT8_TBL(f1) VALUES ('10e400')
+error | S ERROR | C 22003 | M "10e400" is out of range for type double precision | P 36
+ready I
+> 135 INSERT INTO FLOAT8_TBL(f1) VALUES ('-10e400')
+error | S ERROR | C 22003 | M "-10e400" is out of range for type double precision | P 36
+ready I
+> 136 INSERT INTO FLOAT8_TBL(f1) VALUES ('10e-400')
+error | S ERROR | C 22003 | M "10e-400" is out of range for type double precision | P 36
+ready I
+> 137 INSERT INTO FLOAT8_TBL(f1) VALUES ('-10e-400')
+error | S ERROR | C 22003 | M "-10e-400" is out of range for type double precision | P 36
+ready I
+> 138 DROP TABLE FLOAT8_TBL
+done DROP TABLE
+ready I
+> 139 SELECT * FROM FLOAT8_TBL
+columns f1:701:8:-1:0
+row -1.2345678901234e+200
+row -1.2345678901234e-200
+row -1004.3
+row -34.84
+row 0
+done SELECT 5
+ready I
+> 140 SELECT '32767.4'::float8::int2
+columns int2:21:2:-1:0
+row 32767
+done SELECT 1
+ready I
+> 141 SELECT '32767.6'::float8::int2
+error | S ERROR | C 22003 | M smallint out of range
+ready I
+> 142 SELECT '-32768.4'::float8::int2
+columns int2:21:2:-1:0
+row -32768
+done SELECT 1
+ready I
+> 143 SELECT '-32768.6'::float8::int2
+error | S ERROR | C 22003 | M smallint out of range
+ready I
+> 144 SELECT '2147483647.4'::float8::int4
+columns int4:23:4:-1:0
+row 2147483647
+done SELECT 1
+ready I
+> 145 SELECT '2147483647.6'::float8::int4
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 146 SELECT '-2147483648.4'::float8::int4
+columns int4:23:4:-1:0
+row -2147483648
+done SELECT 1
+ready I
+> 147 SELECT '-2147483648.6'::float8::int4
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 148 SELECT '9223372036854773760'::float8::int8
+columns int8:20:8:-1:0
+row 9223372036854773760
+done SELECT 1
+ready I
+> 149 SELECT '9223372036854775807'::float8::int8
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 150 SELECT '-9223372036854775808.5'::float8::int8
+columns int8:20:8:-1:0
+row -9223372036854775808
+done SELECT 1
+ready I
+> 151 SELECT '-9223372036854780000'::float8::int8
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 152 SELECT x,
+columns x:23:4:-1:0 sind:701:8:-1:0 sind_exact:16:1:-1:0
+row 0 | 0 | t
+row 150 | 0.5 | t
+row 180 | 0 | t
+row 210 | -0.5 | t
+row 270 | -1 | t
+row 30 | 0.5 | t
+row 330 | -0.5 | t
+row 360 | 0 | t
+row 90 | 1 | t
+done SELECT 9
+ready I
+> 153 SELECT x,
+columns x:23:4:-1:0 cosd:701:8:-1:0 cosd_exact:16:1:-1:0
+row 0 | 1 | t
+row 120 | -0.5 | t
+row 180 | -1 | t
+row 240 | -0.5 | t
+row 270 | 0 | t
+row 300 | 0.5 | t
+row 360 | 1 | t
+row 60 | 0.5 | t
+row 90 | 0 | t
+done SELECT 9
+ready I
+> 154 SELECT x,
+columns x:23:4:-1:0 tand:701:8:-1:0 tand_exact:16:1:-1:0 cotd:701:8:-1:0 cotd_exact:16:1:-1:0
+row 0 | 0 | t | Infinity | t
+row 135 | -1 | t | -1 | t
+row 180 | 0 | t | -Infinity | t
+row 225 | 1 | t | 1 | t
+row 270 | -Infinity | t | 0 | t
+row 315 | -1 | t | -1 | t
+row 360 | 0 | t | Infinity | t
+row 45 | 1 | t | 1 | t
+row 90 | Infinity | t | 0 | t
+done SELECT 9
+ready I
+> 155 SELECT x,
+columns x:1700:-1:-1:0 asind:701:8:-1:0 asind_exact:16:1:-1:0 acosd:701:8:-1:0 acosd_exact:16:1:-1:0
+row -0.5 | -30 | t | 120 | t
+row -1 | -90 | t | 180 | t
+row 0 | 0 | t | 90 | t
+row 0.5 | 30 | t | 60 | t
+row 1 | 90 | t | 0 | t
+done SELECT 5
+ready I
+> 156 SELECT x,
+columns x:701:8:-1:0 atand:701:8:-1:0 atand_exact:16:1:-1:0
+row -1 | -45 | t
+row -Infinity | -90 | t
+row 0 | 0 | t
+row 1 | 45 | t
+row Infinity | 90 | t
+done SELECT 5
+ready I
+> 157 SELECT x, y,
+columns x:701:8:-1:0 y:701:8:-1:0 atan2d:701:8:-1:0 atan2d_exact:16:1:-1:0
+row -10 | 0 | 180 | t
+row 0 | -10 | -90 | t
+row 0 | 10 | 90 | t
+row 10 | 0 | 0 | t
+row 10 | 0 | 0 | t
+done SELECT 5
+ready I
+> 158 create type xfloat8
+done CREATE TYPE
+ready I
+> 159 create function xfloat8in(cstring) returns xfloat8 immutable strict
+notice | S NOTICE | C 42809 | M return type xfloat8 is only a shell
+done CREATE FUNCTION
+ready I
+> 160 create function xfloat8out(xfloat8) returns cstring immutable strict
+notice | S NOTICE | C 42809 | M argument type xfloat8 is only a shell
+done CREATE FUNCTION
+ready I
+> 161 create type xfloat8 (input = xfloat8in, output = xfloat8out, like = float8)
+done CREATE TYPE
+ready I
+> 162 create cast (xfloat8 as float8) without function
+done CREATE CAST
+ready I
+> 163 create cast (float8 as xfloat8) without function
+done CREATE CAST
+ready I
+> 164 create cast (xfloat8 as bigint) without function
+done CREATE CAST
+ready I
+> 165 create cast (bigint as xfloat8) without function
+done CREATE CAST
+ready I
+> 166 with testdata(bits) as (values
+columns ibits:17:-1:-1:0 flt:701:8:-1:0
+row \x0000000000000001 | 5e-324
+row \x0000000000000002 | 1e-323
+row \x0000000000000003 | 1.5e-323
+row \x0000000000001000 | 2.0237e-320
+row \x00000000000f4240 | 4.940656e-318
+row \x00000000016e3600 | 1.18575755e-316
+row \x0000000100000000 | 2.121995791e-314
+row \x0000008cdcdea440 | 2.989102097996e-312
+row \x0000010000000000 | 5.43230922487e-312
+row \x0000010100000000 | 5.45352918278e-312
+row \x0000400000000000 | 3.4766779039175e-310
+row \x0000400100000000 | 3.4768901034966e-310
+row \x0000800000000000 | 6.953355807835e-310
+row \x0000800000000001 | 6.95335580783505e-310
+row \x000ffffffffffff0 | 2.2250738585071935e-308
+row \x000ffffffffffff1 | 2.225073858507194e-308
+row \x000ffffffffffffe | 2.2250738585072004e-308
+row \x000fffffffffffff | 2.225073858507201e-308
+done SELECT 18
+ready I
+> 167 with testdata(bits) as (values
+columns ibits:17:-1:-1:0 flt:701:8:-1:0 r_flt:701:8:-1:0 obits:17:-1:-1:0 correct:16:1:-1:0
+row \x0000000000000000 | 0 | 0 | \x0000000000000000 | t
+row \x0010000000000000 | 2.2250738585072014e-308 | 2.2250738585072014e-308 | \x0010000000000000 | t
+row \x0010000000000001 | 2.225073858507202e-308 | 2.225073858507202e-308 | \x0010000000000001 | t
+row \x0010000000000002 | 2.2250738585072024e-308 | 2.2250738585072024e-308 | \x0010000000000002 | t
+row \x0018000000000000 | 3.337610787760802e-308 | 3.337610787760802e-308 | \x0018000000000000 | t
+row \x0040000000000000 | 1.7800590868057611e-307 | 1.7800590868057611e-307 | \x0040000000000000 | t
+row \x007fffffffffffff | 2.8480945388892175e-306 | 2.8480945388892175e-306 | \x007fffffffffffff | t
+row \x0290000000000000 | 2.446494580089078e-296 | 2.446494580089078e-296 | \x0290000000000000 | t
+row \x029fffffffffffff | 4.8929891601781557e-296 | 4.8929891601781557e-296 | \x029fffffffffffff | t
+row \x1330000000000000 | 2.900835519859558e-216 | 2.900835519859558e-216 | \x1330000000000000 | t
+row \x133fffffffffffff | 5.801671039719115e-216 | 5.801671039719115e-216 | \x133fffffffffffff | t
+... 200 more lines, 7e1f96d5583e798a
+ready I
+> 168 drop type xfloat8 cascade
+notice | S NOTICE | C 00000 | M drop cascades to 6 other objects | D drop cascades to function xfloat8in(cstring)\ndrop cascades to function xfloat8out(xfloat8)\ndrop cascades to cast from xfloat8 to double precision\ndrop cascades to cast from double precision to xfloat8\ndrop cascades to cast from xfloat8 to bigint\ndrop cascades to cast from bigint to xfloat8
+done DROP TYPE
+ready I

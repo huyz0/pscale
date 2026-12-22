@@ -1,0 +1,2180 @@
+> 0 SELECT 'first line'
+columns Three lines to one:25:-1:-1:0
+row first line - next line - third line
+done SELECT 1
+ready I
+> 1 SELECT 'first line'
+error | S ERROR | C 42601 | M syntax error at or near "' - third line'" | P 75
+ready I
+> 2 SET standard_conforming_strings TO on
+done SET
+ready I
+> 3 SELECT U&'d\0061t\+000061' AS U&"d\0061t\+000061"
+columns data:25:-1:-1:0
+row data
+done SELECT 1
+ready I
+> 4 SELECT U&'d!0061t\+000061' UESCAPE '!' AS U&"d*0061t\+000061" UESCAPE '*'
+columns dat\+000061:25:-1:-1:0
+row dat\+000061
+done SELECT 1
+ready I
+> 5 SELECT U&'a\\b' AS "a\b"
+columns a\b:25:-1:-1:0
+row a\b
+done SELECT 1
+ready I
+> 6 SELECT U&' \' UESCAPE '!' AS "tricky"
+columns tricky:25:-1:-1:0
+row  \
+done SELECT 1
+ready I
+> 7 SELECT 'tricky' AS U&"\" UESCAPE '!'
+columns \:25:-1:-1:0
+row tricky
+done SELECT 1
+ready I
+> 8 SELECT U&'wrong: \061'
+error | S ERROR | C 42601 | M invalid Unicode escape | H Unicode escapes must be \XXXX or \+XXXXXX. | P 18
+ready I
+> 9 SELECT U&'wrong: \+0061'
+error | S ERROR | C 42601 | M invalid Unicode escape | H Unicode escapes must be \XXXX or \+XXXXXX. | P 18
+ready I
+> 10 SELECT U&'wrong: +0061' UESCAPE +
+error | S ERROR | C 42601 | M UESCAPE must be followed by a simple string literal at or near "+" | P 33
+ready I
+> 11 SELECT U&'wrong: +0061' UESCAPE '+'
+error | S ERROR | C 42601 | M invalid Unicode escape character at or near "'+'" | P 33
+ready I
+> 12 SELECT U&'wrong: \db99'
+error | S ERROR | C 42601 | M invalid Unicode surrogate pair | P 23
+ready I
+> 13 SELECT U&'wrong: \db99xy'
+error | S ERROR | C 42601 | M invalid Unicode surrogate pair | P 23
+ready I
+> 14 SELECT U&'wrong: \db99\\'
+error | S ERROR | C 42601 | M invalid Unicode surrogate pair | P 23
+ready I
+> 15 SELECT U&'wrong: \db99\0061'
+error | S ERROR | C 42601 | M invalid Unicode surrogate pair | P 23
+ready I
+> 16 SELECT U&'wrong: \+00db99\+000061'
+error | S ERROR | C 42601 | M invalid Unicode surrogate pair | P 26
+ready I
+> 17 SELECT U&'wrong: \+2FFFFF'
+error | S ERROR | C 42601 | M invalid Unicode escape value | P 18
+ready I
+> 18 SELECT E'd\u0061t\U00000061' AS "data"
+columns data:25:-1:-1:0
+row data
+done SELECT 1
+ready I
+> 19 SELECT E'a\\b' AS "a\b"
+columns a\b:25:-1:-1:0
+row a\b
+done SELECT 1
+ready I
+> 20 SELECT E'wrong: \u061'
+error | S ERROR | C 22025 | M invalid Unicode escape | H Unicode escapes must be \uXXXX or \UXXXXXXXX. | P 17
+ready I
+> 21 SELECT E'wrong: \U0061'
+error | S ERROR | C 22025 | M invalid Unicode escape | H Unicode escapes must be \uXXXX or \UXXXXXXXX. | P 17
+ready I
+> 22 SELECT E'wrong: \udb99'
+error | S ERROR | C 42601 | M invalid Unicode surrogate pair at or near "'" | P 23
+ready I
+> 23 SELECT E'wrong: \udb99xy'
+error | S ERROR | C 42601 | M invalid Unicode surrogate pair at or near "x" | P 23
+ready I
+> 24 SELECT E'wrong: \udb99\\'
+error | S ERROR | C 42601 | M invalid Unicode surrogate pair at or near "\" | P 23
+ready I
+> 25 SELECT E'wrong: \udb99\u0061'
+error | S ERROR | C 42601 | M invalid Unicode surrogate pair at or near "\u0061" | P 23
+ready I
+> 26 SELECT E'wrong: \U0000db99\U00000061'
+error | S ERROR | C 42601 | M invalid Unicode surrogate pair at or near "\U00000061" | P 27
+ready I
+> 27 SELECT E'wrong: \U002FFFFF'
+error | S ERROR | C 42601 | M invalid Unicode escape value at or near "\U002FFFFF" | P 17
+ready I
+> 28 SET standard_conforming_strings TO off
+done SET
+parameter standard_conforming_strings=off
+ready I
+> 29 SELECT U&'d\0061t\+000061' AS U&"d\0061t\+000061"
+error | S ERROR | C 0A000 | M unsafe use of string constant with Unicode escapes | D String constants with Unicode escapes cannot be used when "standard_conforming_strings" is off. | P 8
+ready I
+> 30 SELECT U&'d!0061t\+000061' UESCAPE '!' AS U&"d*0061t\+000061" UESCAPE '*'
+error | S ERROR | C 0A000 | M unsafe use of string constant with Unicode escapes | D String constants with Unicode escapes cannot be used when "standard_conforming_strings" is off. | P 8
+ready I
+> 31 SELECT U&' \' UESCAPE '!' AS "tricky"
+error | S ERROR | C 0A000 | M unsafe use of string constant with Unicode escapes | D String constants with Unicode escapes cannot be used when "standard_conforming_strings" is off. | P 8
+ready I
+> 32 SELECT 'tricky' AS U&"\" UESCAPE '!'
+columns \:25:-1:-1:0
+row tricky
+done SELECT 1
+ready I
+> 33 SELECT U&'wrong: \061'
+error | S ERROR | C 0A000 | M unsafe use of string constant with Unicode escapes | D String constants with Unicode escapes cannot be used when "standard_conforming_strings" is off. | P 8
+ready I
+> 34 SELECT U&'wrong: \+0061'
+error | S ERROR | C 0A000 | M unsafe use of string constant with Unicode escapes | D String constants with Unicode escapes cannot be used when "standard_conforming_strings" is off. | P 8
+ready I
+> 35 SELECT U&'wrong: +0061' UESCAPE '+'
+error | S ERROR | C 0A000 | M unsafe use of string constant with Unicode escapes | D String constants with Unicode escapes cannot be used when "standard_conforming_strings" is off. | P 8
+ready I
+> 36 RESET standard_conforming_strings
+done RESET
+parameter standard_conforming_strings=on
+ready I
+> 37 SET bytea_output TO hex
+done SET
+ready I
+> 38 SELECT E'\\xDeAdBeEf'::bytea
+columns bytea:17:-1:-1:0
+row \xdeadbeef
+done SELECT 1
+ready I
+> 39 SELECT E'\\x De Ad Be Ef '::bytea
+columns bytea:17:-1:-1:0
+row \xdeadbeef
+done SELECT 1
+ready I
+> 40 SELECT E'\\xDeAdBeE'::bytea
+error | S ERROR | C 22023 | M invalid hexadecimal data: odd number of digits | P 8
+ready I
+> 41 SELECT E'\\xDeAdBeEx'::bytea
+error | S ERROR | C 22023 | M invalid hexadecimal digit: "x" | P 8
+ready I
+> 42 SELECT E'\\xDe00BeEf'::bytea
+columns bytea:17:-1:-1:0
+row \xde00beef
+done SELECT 1
+ready I
+> 43 SELECT E'DeAdBeEf'::bytea
+columns bytea:17:-1:-1:0
+row \x4465416442654566
+done SELECT 1
+ready I
+> 44 SELECT E'De\\000dBeEf'::bytea
+columns bytea:17:-1:-1:0
+row \x4465006442654566
+done SELECT 1
+ready I
+> 45 SELECT E'De\123dBeEf'::bytea
+columns bytea:17:-1:-1:0
+row \x4465536442654566
+done SELECT 1
+ready I
+> 46 SELECT E'De\\123dBeEf'::bytea
+columns bytea:17:-1:-1:0
+row \x4465536442654566
+done SELECT 1
+ready I
+> 47 SELECT E'De\\678dBeEf'::bytea
+error | S ERROR | C 22P02 | M invalid input syntax for type bytea | P 8
+ready I
+> 48 SET bytea_output TO escape
+done SET
+ready I
+> 49 SELECT E'\\xDeAdBeEf'::bytea
+columns bytea:17:-1:-1:0
+row \336\255\276\357
+done SELECT 1
+ready I
+> 50 SELECT E'\\x De Ad Be Ef '::bytea
+columns bytea:17:-1:-1:0
+row \336\255\276\357
+done SELECT 1
+ready I
+> 51 SELECT E'\\xDe00BeEf'::bytea
+columns bytea:17:-1:-1:0
+row \336\000\276\357
+done SELECT 1
+ready I
+> 52 SELECT E'DeAdBeEf'::bytea
+columns bytea:17:-1:-1:0
+row DeAdBeEf
+done SELECT 1
+ready I
+> 53 SELECT E'De\\000dBeEf'::bytea
+columns bytea:17:-1:-1:0
+row De\000dBeEf
+done SELECT 1
+ready I
+> 54 SELECT E'De\\123dBeEf'::bytea
+columns bytea:17:-1:-1:0
+row DeSdBeEf
+done SELECT 1
+ready I
+> 55 SELECT pg_input_is_valid(E'\\xDeAdBeE', 'bytea')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 56 SELECT * FROM pg_input_error_info(E'\\xDeAdBeE', 'bytea')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row invalid hexadecimal data: odd number of digits | null | null | 22023
+done SELECT 1
+ready I
+> 57 SELECT * FROM pg_input_error_info(E'\\xDeAdBeEx', 'bytea')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row invalid hexadecimal digit: "x" | null | null | 22023
+done SELECT 1
+ready I
+> 58 SELECT * FROM pg_input_error_info(E'foo\\99bar', 'bytea')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row invalid input syntax for type bytea | null | null | 22P02
+done SELECT 1
+ready I
+> 59 SELECT CAST(f1 AS text) AS "text(char)" FROM CHAR_TBL
+error | S ERROR | C 42P01 | M relation "char_tbl" does not exist | P 46
+ready I
+> 60 SELECT CAST(f1 AS text) AS "text(varchar)" FROM VARCHAR_TBL
+error | S ERROR | C 42P01 | M relation "varchar_tbl" does not exist | P 49
+ready I
+> 61 SELECT CAST(name 'namefield' AS text) AS "text(name)"
+columns text(name):25:-1:-1:0
+row namefield
+done SELECT 1
+ready I
+> 62 SELECT CAST(f1 AS char(10)) AS "char(text)" FROM TEXT_TBL
+error | S ERROR | C 42P01 | M relation "text_tbl" does not exist | P 50
+ready I
+> 63 SELECT CAST(f1 AS char(20)) AS "char(text)" FROM TEXT_TBL
+error | S ERROR | C 42P01 | M relation "text_tbl" does not exist | P 50
+ready I
+> 64 SELECT CAST(f1 AS char(10)) AS "char(varchar)" FROM VARCHAR_TBL
+error | S ERROR | C 42P01 | M relation "varchar_tbl" does not exist | P 53
+ready I
+> 65 SELECT CAST(name 'namefield' AS char(10)) AS "char(name)"
+columns char(name):1042:-1:14:0
+row namefield 
+done SELECT 1
+ready I
+> 66 SELECT CAST(f1 AS varchar) AS "varchar(text)" FROM TEXT_TBL
+error | S ERROR | C 42P01 | M relation "text_tbl" does not exist | P 52
+ready I
+> 67 SELECT CAST(f1 AS varchar) AS "varchar(char)" FROM CHAR_TBL
+error | S ERROR | C 42P01 | M relation "char_tbl" does not exist | P 52
+ready I
+> 68 SELECT CAST(name 'namefield' AS varchar) AS "varchar(name)"
+columns varchar(name):1043:-1:-1:0
+row namefield
+done SELECT 1
+ready I
+> 69 SELECT TRIM(BOTH FROM '  bunch o blanks  ') = 'bunch o blanks' AS "bunch o blanks"
+columns bunch o blanks:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 70 SELECT TRIM(LEADING FROM '  bunch o blanks  ') = 'bunch o blanks  ' AS "bunch o blanks  "
+columns bunch o blanks  :16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 71 SELECT TRIM(TRAILING FROM '  bunch o blanks  ') = '  bunch o blanks' AS "  bunch o blanks"
+columns   bunch o blanks:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 72 SELECT TRIM(BOTH 'x' FROM 'xxxxxsome Xsxxxxx') = 'some Xs' AS "some Xs"
+columns some Xs:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 73 SELECT SUBSTRING('1234567890' FROM 3) = '34567890' AS "34567890"
+columns 34567890:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 74 SELECT SUBSTRING('1234567890' FROM 4 FOR 3) = '456' AS "456"
+columns 456:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 75 SELECT SUBSTRING('string' FROM 2 FOR 2147483646) AS "tring"
+columns tring:25:-1:-1:0
+row tring
+done SELECT 1
+ready I
+> 76 SELECT SUBSTRING('string' FROM -10 FOR 2147483646) AS "string"
+columns string:25:-1:-1:0
+row string
+done SELECT 1
+ready I
+> 77 SELECT SUBSTRING('string' FROM -10 FOR -2147483646) AS "error"
+error | S ERROR | C 22011 | M negative substring length not allowed
+ready I
+> 78 SELECT SUBSTRING('abcdefg' SIMILAR 'a#"(b_d)#"%' ESCAPE '#') AS "bcd"
+columns bcd:25:-1:-1:0
+row bcd
+done SELECT 1
+ready I
+> 79 SELECT SUBSTRING('abcdefg' FROM 'a#"(b_d)#"%' FOR '#') AS "bcd"
+columns bcd:25:-1:-1:0
+row bcd
+done SELECT 1
+ready I
+> 80 SELECT SUBSTRING('abcdefg' SIMILAR '#"(b_d)#"%' ESCAPE '#') IS NULL AS "True"
+columns True:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 81 SELECT SUBSTRING('abcdefg' SIMILAR '%' ESCAPE NULL) IS NULL AS "True"
+columns True:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 82 SELECT SUBSTRING(NULL SIMILAR '%' ESCAPE '#') IS NULL AS "True"
+columns True:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 83 SELECT SUBSTRING('abcdefg' SIMILAR NULL ESCAPE '#') IS NULL AS "True"
+columns True:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 84 SELECT SUBSTRING('abcdefg' SIMILAR 'a#"%#"g' ESCAPE '#') AS "bcdef"
+columns bcdef:25:-1:-1:0
+row bcdef
+done SELECT 1
+ready I
+> 85 SELECT SUBSTRING('abcdefg' SIMILAR 'a*#"%#"g*' ESCAPE '#') AS "abcdefg"
+columns abcdefg:25:-1:-1:0
+row abcdefg
+done SELECT 1
+ready I
+> 86 SELECT SUBSTRING('abcdefg' SIMILAR 'a|b#"%#"g' ESCAPE '#') AS "bcdef"
+columns bcdef:25:-1:-1:0
+row bcdef
+done SELECT 1
+ready I
+> 87 SELECT SUBSTRING('abcdefg' SIMILAR 'a#"%#"x|g' ESCAPE '#') AS "bcdef"
+columns bcdef:25:-1:-1:0
+row bcdef
+done SELECT 1
+ready I
+> 88 SELECT SUBSTRING('abcdefg' SIMILAR 'a#"%|ab#"g' ESCAPE '#') AS "bcdef"
+columns bcdef:25:-1:-1:0
+row bcdef
+done SELECT 1
+ready I
+> 89 SELECT SUBSTRING('abcdefg' SIMILAR 'a*#"%#"g*#"x' ESCAPE '#') AS "error"
+error | S ERROR | C 2200C | M SQL regular expression may not contain more than two escape-double-quote separators | W SQL function "substring" statement 1
+ready I
+> 90 SELECT SUBSTRING('abcdefg' SIMILAR 'a#"%g' ESCAPE '#') AS "bcdefg"
+columns bcdefg:25:-1:-1:0
+row bcdefg
+done SELECT 1
+ready I
+> 91 SELECT SUBSTRING('abcdefg' SIMILAR 'a%g' ESCAPE '#') AS "abcdefg"
+columns abcdefg:25:-1:-1:0
+row abcdefg
+done SELECT 1
+ready I
+> 92 SELECT SUBSTRING('abcdefg' FROM 'c.e') AS "cde"
+columns cde:25:-1:-1:0
+row cde
+done SELECT 1
+ready I
+> 93 SELECT SUBSTRING('abcdefg' FROM 'b(.*)f') AS "cde"
+columns cde:25:-1:-1:0
+row cde
+done SELECT 1
+ready I
+> 94 SELECT SUBSTRING('foo' FROM 'foo(bar)?') IS NULL AS t
+columns t:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 95 SELECT 'abcdefg' SIMILAR TO '_bcd%' AS true
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 96 SELECT 'abcdefg' SIMILAR TO 'bcd%' AS false
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 97 SELECT 'abcdefg' SIMILAR TO '_bcd#%' ESCAPE '#' AS false
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 98 SELECT 'abcd%' SIMILAR TO '_bcd#%' ESCAPE '#' AS true
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 99 SELECT 'abcdefg' SIMILAR TO '_bcd\%' AS false
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 100 SELECT 'abcd\efg' SIMILAR TO '_bcd\%' ESCAPE '' AS true
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 101 SELECT 'abcdefg' SIMILAR TO '_bcd%' ESCAPE NULL AS null
+columns null:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 102 SELECT 'abcdefg' SIMILAR TO '_bcd#%' ESCAPE '##' AS error
+error | S ERROR | C 22025 | M invalid escape string | H Escape string must be empty or one character.
+ready I
+> 103 EXPLAIN (COSTS OFF) SELECT * FROM TEXT_TBL WHERE f1 SIMILAR TO '_[_[:alpha:]_]_'
+error | S ERROR | C 42P01 | M relation "text_tbl" does not exist | P 35
+ready I
+> 104 EXPLAIN (COSTS OFF) SELECT * FROM TEXT_TBL WHERE f1 SIMILAR TO '%[%[:alnum:]%]%'
+error | S ERROR | C 42P01 | M relation "text_tbl" does not exist | P 35
+ready I
+> 105 EXPLAIN (COSTS OFF) SELECT * FROM TEXT_TBL WHERE f1 SIMILAR TO '.[.[:alnum:].].'
+error | S ERROR | C 42P01 | M relation "text_tbl" does not exist | P 35
+ready I
+> 106 EXPLAIN (COSTS OFF) SELECT * FROM TEXT_TBL WHERE f1 SIMILAR TO '$[$[:alnum:]$]$'
+error | S ERROR | C 42P01 | M relation "text_tbl" does not exist | P 35
+ready I
+> 107 EXPLAIN (COSTS OFF) SELECT * FROM TEXT_TBL WHERE f1 SIMILAR TO '()[([:alnum:](]()'
+error | S ERROR | C 42P01 | M relation "text_tbl" does not exist | P 35
+ready I
+> 108 EXPLAIN (COSTS OFF) SELECT * FROM TEXT_TBL WHERE f1 SIMILAR TO '^[^[:alnum:]^[^^][[^^]][\^][[\^]]\^]^'
+error | S ERROR | C 42P01 | M relation "text_tbl" does not exist | P 35
+ready I
+> 109 EXPLAIN (COSTS OFF) SELECT * FROM TEXT_TBL WHERE f1 SIMILAR TO '[]%][^]%][^%]%'
+error | S ERROR | C 42P01 | M relation "text_tbl" does not exist | P 35
+ready I
+> 110 EXPLAIN (COSTS OFF) SELECT * FROM TEXT_TBL WHERE f1 SIMILAR TO '[^^]^'
+error | S ERROR | C 42P01 | M relation "text_tbl" does not exist | P 35
+ready I
+> 111 EXPLAIN (COSTS OFF) SELECT * FROM TEXT_TBL WHERE f1 SIMILAR TO '[|a]%' ESCAPE '|'
+error | S ERROR | C 42P01 | M relation "text_tbl" does not exist | P 35
+ready I
+> 112 SELECT regexp_replace('1112223333', E'(\\d{3})(\\d{3})(\\d{4})', E'(\\1) \\2-\\3')
+columns regexp_replace:25:-1:-1:0
+row (111) 222-3333
+done SELECT 1
+ready I
+> 113 SELECT regexp_replace('foobarrbazz', E'(.)\\1', E'X\\&Y', 'g')
+columns regexp_replace:25:-1:-1:0
+row fXooYbaXrrYbaXzzY
+done SELECT 1
+ready I
+> 114 SELECT regexp_replace('foobarrbazz', E'(.)\\1', E'X\\\\Y', 'g')
+columns regexp_replace:25:-1:-1:0
+row fX\YbaX\YbaX\Y
+done SELECT 1
+ready I
+> 115 SELECT regexp_replace('foobarrbazz', E'(.)\\1', E'X\\Y\\1Z\\')
+columns regexp_replace:25:-1:-1:0
+row fX\YoZ\barrbazz
+done SELECT 1
+ready I
+> 116 SELECT regexp_replace('AAA   BBB   CCC   ', E'\\s+', ' ', 'g')
+columns regexp_replace:25:-1:-1:0
+row AAA BBB CCC 
+done SELECT 1
+ready I
+> 117 SELECT regexp_replace('AAA', '^|$', 'Z', 'g')
+columns regexp_replace:25:-1:-1:0
+row ZAAAZ
+done SELECT 1
+ready I
+> 118 SELECT regexp_replace('AAA aaa', 'A+', 'Z', 'gi')
+columns regexp_replace:25:-1:-1:0
+row Z Z
+done SELECT 1
+ready I
+> 119 SELECT regexp_replace('AAA aaa', 'A+', 'Z', 'z')
+error | S ERROR | C 22023 | M invalid regular expression option: "z"
+ready I
+> 120 SELECT regexp_replace('A PostgreSQL function', 'A|e|i|o|u', 'X', 1)
+columns regexp_replace:25:-1:-1:0
+row X PostgreSQL function
+done SELECT 1
+ready I
+> 121 SELECT regexp_replace('A PostgreSQL function', 'A|e|i|o|u', 'X', 1, 2)
+columns regexp_replace:25:-1:-1:0
+row A PXstgreSQL function
+done SELECT 1
+ready I
+> 122 SELECT regexp_replace('A PostgreSQL function', 'a|e|i|o|u', 'X', 1, 0, 'i')
+columns regexp_replace:25:-1:-1:0
+row X PXstgrXSQL fXnctXXn
+done SELECT 1
+ready I
+> 123 SELECT regexp_replace('A PostgreSQL function', 'a|e|i|o|u', 'X', 1, 1, 'i')
+columns regexp_replace:25:-1:-1:0
+row X PostgreSQL function
+done SELECT 1
+ready I
+> 124 SELECT regexp_replace('A PostgreSQL function', 'a|e|i|o|u', 'X', 1, 2, 'i')
+columns regexp_replace:25:-1:-1:0
+row A PXstgreSQL function
+done SELECT 1
+ready I
+> 125 SELECT regexp_replace('A PostgreSQL function', 'a|e|i|o|u', 'X', 1, 3, 'i')
+columns regexp_replace:25:-1:-1:0
+row A PostgrXSQL function
+done SELECT 1
+ready I
+> 126 SELECT regexp_replace('A PostgreSQL function', 'a|e|i|o|u', 'X', 1, 9, 'i')
+columns regexp_replace:25:-1:-1:0
+row A PostgreSQL function
+done SELECT 1
+ready I
+> 127 SELECT regexp_replace('A PostgreSQL function', 'A|e|i|o|u', 'X', 7, 0, 'i')
+columns regexp_replace:25:-1:-1:0
+row A PostgrXSQL fXnctXXn
+done SELECT 1
+ready I
+> 128 SELECT regexp_replace('A PostgreSQL function', 'a|e|i|o|u', 'X', 1, 1, 'g')
+columns regexp_replace:25:-1:-1:0
+row A PXstgreSQL function
+done SELECT 1
+ready I
+> 129 SELECT regexp_replace('A PostgreSQL function', 'a|e|i|o|u', 'X', -1, 0, 'i')
+error | S ERROR | C 22023 | M invalid value for parameter "start": -1
+ready I
+> 130 SELECT regexp_replace('A PostgreSQL function', 'a|e|i|o|u', 'X', 1, -1, 'i')
+error | S ERROR | C 22023 | M invalid value for parameter "n": -1
+ready I
+> 131 SELECT regexp_replace('A PostgreSQL function', 'a|e|i|o|u', 'X', '1')
+error | S ERROR | C 22023 | M invalid regular expression option: "1" | H If you meant to use regexp_replace() with a start parameter, cast the fourth argument to integer explicitly.
+ready I
+> 132 SELECT regexp_count('123123123123123', '(12)3')
+columns regexp_count:23:4:-1:0
+row 5
+done SELECT 1
+ready I
+> 133 SELECT regexp_count('123123123123', '123', 1)
+columns regexp_count:23:4:-1:0
+row 4
+done SELECT 1
+ready I
+> 134 SELECT regexp_count('123123123123', '123', 3)
+columns regexp_count:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> 135 SELECT regexp_count('123123123123', '123', 33)
+columns regexp_count:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 136 SELECT regexp_count('ABCABCABCABC', 'Abc', 1, '')
+columns regexp_count:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 137 SELECT regexp_count('ABCABCABCABC', 'Abc', 1, 'i')
+columns regexp_count:23:4:-1:0
+row 4
+done SELECT 1
+ready I
+> 138 SELECT regexp_count('123123123123', '123', 0)
+error | S ERROR | C 22023 | M invalid value for parameter "start": 0
+ready I
+> 139 SELECT regexp_count('123123123123', '123', -3)
+error | S ERROR | C 22023 | M invalid value for parameter "start": -3
+ready I
+> 140 SELECT regexp_like('Steven', '^Ste(v|ph)en$')
+columns regexp_like:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 141 SELECT regexp_like('a'||CHR(10)||'d', 'a.d', 'n')
+columns regexp_like:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 142 SELECT regexp_like('a'||CHR(10)||'d', 'a.d', 's')
+columns regexp_like:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 143 SELECT regexp_like('abc', ' a . c ', 'x')
+columns regexp_like:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 144 SELECT regexp_like('abc', 'a.c', 'g')
+error | S ERROR | C 22023 | M regexp_like() does not support the "global" option
+ready I
+> 145 SELECT regexp_instr('abcdefghi', 'd.f')
+columns regexp_instr:23:4:-1:0
+row 4
+done SELECT 1
+ready I
+> 146 SELECT regexp_instr('abcdefghi', 'd.q')
+columns regexp_instr:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 147 SELECT regexp_instr('abcabcabc', 'a.c')
+columns regexp_instr:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 148 SELECT regexp_instr('abcabcabc', 'a.c', 2)
+columns regexp_instr:23:4:-1:0
+row 4
+done SELECT 1
+ready I
+> 149 SELECT regexp_instr('abcabcabc', 'a.c', 1, 3)
+columns regexp_instr:23:4:-1:0
+row 7
+done SELECT 1
+ready I
+> 150 SELECT regexp_instr('abcabcabc', 'a.c', 1, 4)
+columns regexp_instr:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 151 SELECT regexp_instr('abcabcabc', 'A.C', 1, 2, 0, 'i')
+columns regexp_instr:23:4:-1:0
+row 4
+done SELECT 1
+ready I
+> 152 SELECT regexp_instr('1234567890', '(123)(4(56)(78))', 1, 1, 0, 'i', 0)
+columns regexp_instr:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 153 SELECT regexp_instr('1234567890', '(123)(4(56)(78))', 1, 1, 0, 'i', 1)
+columns regexp_instr:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 154 SELECT regexp_instr('1234567890', '(123)(4(56)(78))', 1, 1, 0, 'i', 2)
+columns regexp_instr:23:4:-1:0
+row 4
+done SELECT 1
+ready I
+> 155 SELECT regexp_instr('1234567890', '(123)(4(56)(78))', 1, 1, 0, 'i', 3)
+columns regexp_instr:23:4:-1:0
+row 5
+done SELECT 1
+ready I
+> 156 SELECT regexp_instr('1234567890', '(123)(4(56)(78))', 1, 1, 0, 'i', 4)
+columns regexp_instr:23:4:-1:0
+row 7
+done SELECT 1
+ready I
+> 157 SELECT regexp_instr('1234567890', '(123)(4(56)(78))', 1, 1, 0, 'i', 5)
+columns regexp_instr:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 158 SELECT regexp_instr('1234567890', '(123)(4(56)(78))', 1, 1, 1, 'i', 0)
+columns regexp_instr:23:4:-1:0
+row 9
+done SELECT 1
+ready I
+> 159 SELECT regexp_instr('1234567890', '(123)(4(56)(78))', 1, 1, 1, 'i', 1)
+columns regexp_instr:23:4:-1:0
+row 4
+done SELECT 1
+ready I
+> 160 SELECT regexp_instr('1234567890', '(123)(4(56)(78))', 1, 1, 1, 'i', 2)
+columns regexp_instr:23:4:-1:0
+row 9
+done SELECT 1
+ready I
+> 161 SELECT regexp_instr('1234567890', '(123)(4(56)(78))', 1, 1, 1, 'i', 3)
+columns regexp_instr:23:4:-1:0
+row 7
+done SELECT 1
+ready I
+> 162 SELECT regexp_instr('1234567890', '(123)(4(56)(78))', 1, 1, 1, 'i', 4)
+columns regexp_instr:23:4:-1:0
+row 9
+done SELECT 1
+ready I
+> 163 SELECT regexp_instr('1234567890', '(123)(4(56)(78))', 1, 1, 1, 'i', 5)
+columns regexp_instr:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 164 SELECT regexp_instr('foo', 'foo(bar)?', 1, 1, 0, '', 1)
+columns regexp_instr:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 165 SELECT regexp_instr('abcabcabc', 'a.c', 0, 1)
+error | S ERROR | C 22023 | M invalid value for parameter "start": 0
+ready I
+> 166 SELECT regexp_instr('abcabcabc', 'a.c', 1, 0)
+error | S ERROR | C 22023 | M invalid value for parameter "n": 0
+ready I
+> 167 SELECT regexp_instr('abcabcabc', 'a.c', 1, 1, -1)
+error | S ERROR | C 22023 | M invalid value for parameter "endoption": -1
+ready I
+> 168 SELECT regexp_instr('abcabcabc', 'a.c', 1, 1, 2)
+error | S ERROR | C 22023 | M invalid value for parameter "endoption": 2
+ready I
+> 169 SELECT regexp_instr('abcabcabc', 'a.c', 1, 1, 0, 'g')
+error | S ERROR | C 22023 | M regexp_instr() does not support the "global" option
+ready I
+> 170 SELECT regexp_instr('abcabcabc', 'a.c', 1, 1, 0, '', -1)
+error | S ERROR | C 22023 | M invalid value for parameter "subexpr": -1
+ready I
+> 171 SELECT regexp_substr('abcdefghi', 'd.f')
+columns regexp_substr:25:-1:-1:0
+row def
+done SELECT 1
+ready I
+> 172 SELECT regexp_substr('abcdefghi', 'd.q') IS NULL AS t
+columns t:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 173 SELECT regexp_substr('abcabcabc', 'a.c')
+columns regexp_substr:25:-1:-1:0
+row abc
+done SELECT 1
+ready I
+> 174 SELECT regexp_substr('abcabcabc', 'a.c', 2)
+columns regexp_substr:25:-1:-1:0
+row abc
+done SELECT 1
+ready I
+> 175 SELECT regexp_substr('abcabcabc', 'a.c', 1, 3)
+columns regexp_substr:25:-1:-1:0
+row abc
+done SELECT 1
+ready I
+> 176 SELECT regexp_substr('abcabcabc', 'a.c', 1, 4) IS NULL AS t
+columns t:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 177 SELECT regexp_substr('abcabcabc', 'A.C', 1, 2, 'i')
+columns regexp_substr:25:-1:-1:0
+row abc
+done SELECT 1
+ready I
+> 178 SELECT regexp_substr('1234567890', '(123)(4(56)(78))', 1, 1, 'i', 0)
+columns regexp_substr:25:-1:-1:0
+row 12345678
+done SELECT 1
+ready I
+> 179 SELECT regexp_substr('1234567890', '(123)(4(56)(78))', 1, 1, 'i', 1)
+columns regexp_substr:25:-1:-1:0
+row 123
+done SELECT 1
+ready I
+> 180 SELECT regexp_substr('1234567890', '(123)(4(56)(78))', 1, 1, 'i', 2)
+columns regexp_substr:25:-1:-1:0
+row 45678
+done SELECT 1
+ready I
+> 181 SELECT regexp_substr('1234567890', '(123)(4(56)(78))', 1, 1, 'i', 3)
+columns regexp_substr:25:-1:-1:0
+row 56
+done SELECT 1
+ready I
+> 182 SELECT regexp_substr('1234567890', '(123)(4(56)(78))', 1, 1, 'i', 4)
+columns regexp_substr:25:-1:-1:0
+row 78
+done SELECT 1
+ready I
+> 183 SELECT regexp_substr('1234567890', '(123)(4(56)(78))', 1, 1, 'i', 5) IS NULL AS t
+columns t:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 184 SELECT regexp_substr('foo', 'foo(bar)?', 1, 1, '', 1) IS NULL AS t
+columns t:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 185 SELECT regexp_substr('abcabcabc', 'a.c', 0, 1)
+error | S ERROR | C 22023 | M invalid value for parameter "start": 0
+ready I
+> 186 SELECT regexp_substr('abcabcabc', 'a.c', 1, 0)
+error | S ERROR | C 22023 | M invalid value for parameter "n": 0
+ready I
+> 187 SELECT regexp_substr('abcabcabc', 'a.c', 1, 1, 'g')
+error | S ERROR | C 22023 | M regexp_substr() does not support the "global" option
+ready I
+> 188 SELECT regexp_substr('abcabcabc', 'a.c', 1, 1, '', -1)
+error | S ERROR | C 22023 | M invalid value for parameter "subexpr": -1
+ready I
+> 189 SELECT regexp_matches('foobarbequebaz', $re$(bar)(beque)$re$)
+columns regexp_matches:1009:-1:-1:0
+row {bar,beque}
+done SELECT 1
+ready I
+> 190 SELECT regexp_matches('foObARbEqUEbAz', $re$(bar)(beque)$re$, 'i')
+columns regexp_matches:1009:-1:-1:0
+row {bAR,bEqUE}
+done SELECT 1
+ready I
+> 191 SELECT regexp_matches('foobarbequebazilbarfbonk', $re$(b[^b]+)(b[^b]+)$re$, 'g')
+columns regexp_matches:1009:-1:-1:0
+row {bar,beque}
+row {bazil,barf}
+done SELECT 2
+ready I
+> 192 SELECT regexp_matches('foobarbequebaz', $re$(bar)(.*)(beque)$re$)
+columns regexp_matches:1009:-1:-1:0
+row {bar,"",beque}
+done SELECT 1
+ready I
+> 193 SELECT regexp_matches('foobarbequebaz', $re$(bar)(.+)(beque)$re$)
+columns regexp_matches:1009:-1:-1:0
+done SELECT 0
+ready I
+> 194 SELECT regexp_matches('foobarbequebaz', $re$(bar)(.+)?(beque)$re$)
+columns regexp_matches:1009:-1:-1:0
+row {bar,NULL,beque}
+done SELECT 1
+ready I
+> 195 SELECT regexp_matches('foobarbequebaz', $re$barbeque$re$)
+columns regexp_matches:1009:-1:-1:0
+row {barbeque}
+done SELECT 1
+ready I
+> 196 SELECT regexp_matches('foo' || chr(10) || 'bar' || chr(10) || 'bequq' || chr(10) || 'baz', '^', 'mg')
+columns regexp_matches:1009:-1:-1:0
+row {""}
+row {""}
+row {""}
+row {""}
+done SELECT 4
+ready I
+> 197 SELECT regexp_matches('foo' || chr(10) || 'bar' || chr(10) || 'bequq' || chr(10) || 'baz', '$', 'mg')
+columns regexp_matches:1009:-1:-1:0
+row {""}
+row {""}
+row {""}
+row {""}
+done SELECT 4
+ready I
+> 198 SELECT regexp_matches('1' || chr(10) || '2' || chr(10) || '3' || chr(10) || '4' || chr(10), '^.?', 'mg')
+columns regexp_matches:1009:-1:-1:0
+row {""}
+row {1}
+row {2}
+row {3}
+row {4}
+done SELECT 5
+ready I
+> 199 SELECT regexp_matches(chr(10) || '1' || chr(10) || '2' || chr(10) || '3' || chr(10) || '4' || chr(10), '.?$', 'mg')
+columns regexp_matches:1009:-1:-1:0
+row {""}
+row {""}
+row {""}
+row {""}
+row {""}
+row {""}
+row {1}
+row {2}
+row {3}
+row {4}
+done SELECT 10
+ready I
+> 200 SELECT regexp_matches(chr(10) || '1' || chr(10) || '2' || chr(10) || '3' || chr(10) || '4', '.?$', 'mg')
+columns regexp_matches:1009:-1:-1:0
+row {""}
+row {""}
+row {""}
+row {""}
+row {""}
+row {1}
+row {2}
+row {3}
+row {4}
+done SELECT 9
+ready I
+> 201 SELECT regexp_matches('foobarbequebaz', $re$(bar)(beque)$re$, 'gz')
+columns regexp_matches:1009:-1:-1:0
+error | S ERROR | C 22023 | M invalid regular expression option: "z"
+ready I
+> 202 SELECT regexp_matches('foobarbequebaz', $re$(barbeque$re$)
+columns regexp_matches:1009:-1:-1:0
+error | S ERROR | C 2201B | M invalid regular expression: parentheses () not balanced
+ready I
+> 203 SELECT regexp_matches('foobarbequebaz', $re$(bar)(beque){2,1}$re$)
+columns regexp_matches:1009:-1:-1:0
+error | S ERROR | C 2201B | M invalid regular expression: invalid repetition count(s)
+ready I
+> 204 SELECT foo, length(foo) FROM regexp_split_to_table('the quick brown fox jumps over the lazy dog', $re$\s+$re$) AS foo
+columns foo:25:-1:-1:0 length:23:4:-1:0
+row brown | 5
+row dog | 3
+row fox | 3
+row jumps | 5
+row lazy | 4
+row over | 4
+row quick | 5
+row the | 3
+row the | 3
+done SELECT 9
+ready I
+> 205 SELECT regexp_split_to_array('the quick brown fox jumps over the lazy dog', $re$\s+$re$)
+columns regexp_split_to_array:1009:-1:-1:0
+row {the,quick,brown,fox,jumps,over,the,lazy,dog}
+done SELECT 1
+ready I
+> 206 SELECT foo, length(foo) FROM regexp_split_to_table('the quick brown fox jumps over the lazy dog', $re$\s*$re$) AS foo
+columns foo:25:-1:-1:0 length:23:4:-1:0
+row a | 1
+row b | 1
+row c | 1
+row d | 1
+row e | 1
+row e | 1
+row e | 1
+row f | 1
+row g | 1
+row h | 1
+row h | 1
+... 26 more lines, 90717e9cef9b4f3e
+ready I
+> 207 SELECT regexp_split_to_array('the quick brown fox jumps over the lazy dog', $re$\s*$re$)
+columns regexp_split_to_array:1009:-1:-1:0
+row {t,h,e,q,u,i,c,k,b,r,o,w,n,f,o,x,j,u,m,p,s,o,v,e,r,t,h,e,l,a,z,y,d,o,g}
+done SELECT 1
+ready I
+> 208 SELECT foo, length(foo) FROM regexp_split_to_table('the quick brown fox jumps over the lazy dog', '') AS foo
+columns foo:25:-1:-1:0 length:23:4:-1:0
+row   | 1
+row   | 1
+row   | 1
+row   | 1
+row   | 1
+row   | 1
+row   | 1
+row   | 1
+row a | 1
+row b | 1
+row c | 1
+... 34 more lines, 0b37e1a6cc26e381
+ready I
+> 209 SELECT regexp_split_to_array('the quick brown fox jumps over the lazy dog', '')
+columns regexp_split_to_array:1009:-1:-1:0
+row {t,h,e," ",q,u,i,c,k," ",b,r,o,w,n," ",f,o,x," ",j,u,m,p,s," ",o,v,e,r," ",t,h,e," ",l,a,z,y," ",d,o,g}
+done SELECT 1
+ready I
+> 210 SELECT foo, length(foo) FROM regexp_split_to_table('thE QUick bROWn FOx jUMPs ovEr The lazy dOG', 'e', 'i') AS foo
+columns foo:25:-1:-1:0 length:23:4:-1:0
+row  QUick bROWn FOx jUMPs ov | 25
+row  lazy dOG | 9
+row r Th | 4
+row th | 2
+done SELECT 4
+ready I
+> 211 SELECT regexp_split_to_array('thE QUick bROWn FOx jUMPs ovEr The lazy dOG', 'e', 'i')
+columns regexp_split_to_array:1009:-1:-1:0
+row {th," QUick bROWn FOx jUMPs ov","r Th"," lazy dOG"}
+done SELECT 1
+ready I
+> 212 SELECT foo, length(foo) FROM regexp_split_to_table('the quick brown fox jumps over the lazy dog', 'nomatch') AS foo
+columns foo:25:-1:-1:0 length:23:4:-1:0
+row the quick brown fox jumps over the lazy dog | 43
+done SELECT 1
+ready I
+> 213 SELECT regexp_split_to_array('the quick brown fox jumps over the lazy dog', 'nomatch')
+columns regexp_split_to_array:1009:-1:-1:0
+row {"the quick brown fox jumps over the lazy dog"}
+done SELECT 1
+ready I
+> 214 SELECT regexp_split_to_array('123456','1')
+columns regexp_split_to_array:1009:-1:-1:0
+row {"",23456}
+done SELECT 1
+ready I
+> 215 SELECT regexp_split_to_array('123456','6')
+columns regexp_split_to_array:1009:-1:-1:0
+row {12345,""}
+done SELECT 1
+ready I
+> 216 SELECT regexp_split_to_array('123456','.')
+columns regexp_split_to_array:1009:-1:-1:0
+row {"","","","","","",""}
+done SELECT 1
+ready I
+> 217 SELECT regexp_split_to_array('123456','')
+columns regexp_split_to_array:1009:-1:-1:0
+row {1,2,3,4,5,6}
+done SELECT 1
+ready I
+> 218 SELECT regexp_split_to_array('123456','(?:)')
+columns regexp_split_to_array:1009:-1:-1:0
+row {1,2,3,4,5,6}
+done SELECT 1
+ready I
+> 219 SELECT regexp_split_to_array('1','')
+columns regexp_split_to_array:1009:-1:-1:0
+row {1}
+done SELECT 1
+ready I
+> 220 SELECT foo, length(foo) FROM regexp_split_to_table('thE QUick bROWn FOx jUMPs ovEr The lazy dOG', 'e', 'zippy') AS foo
+columns foo:25:-1:-1:0 length:23:4:-1:0
+error | S ERROR | C 22023 | M invalid regular expression option: "z"
+ready I
+> 221 SELECT regexp_split_to_array('thE QUick bROWn FOx jUMPs ovEr The lazy dOG', 'e', 'iz')
+error | S ERROR | C 22023 | M invalid regular expression option: "z"
+ready I
+> 222 SELECT foo, length(foo) FROM regexp_split_to_table('thE QUick bROWn FOx jUMPs ovEr The lazy dOG', 'e', 'g') AS foo
+columns foo:25:-1:-1:0 length:23:4:-1:0
+error | S ERROR | C 22023 | M regexp_split_to_table() does not support the "global" option
+ready I
+> 223 SELECT regexp_split_to_array('thE QUick bROWn FOx jUMPs ovEr The lazy dOG', 'e', 'g')
+error | S ERROR | C 22023 | M regexp_split_to_array() does not support the "global" option
+ready I
+> 224 SELECT POSITION('4' IN '1234567890') = '4' AS "4"
+columns 4:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 225 SELECT POSITION('5' IN '1234567890') = '5' AS "5"
+columns 5:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 226 SELECT OVERLAY('abcdef' PLACING '45' FROM 4) AS "abc45f"
+columns abc45f:25:-1:-1:0
+row abc45f
+done SELECT 1
+ready I
+> 227 SELECT OVERLAY('yabadoo' PLACING 'daba' FROM 5) AS "yabadaba"
+columns yabadaba:25:-1:-1:0
+row yabadaba
+done SELECT 1
+ready I
+> 228 SELECT OVERLAY('yabadoo' PLACING 'daba' FROM 5 FOR 0) AS "yabadabadoo"
+columns yabadabadoo:25:-1:-1:0
+row yabadabadoo
+done SELECT 1
+ready I
+> 229 SELECT OVERLAY('babosa' PLACING 'ubb' FROM 2 FOR 4) AS "bubba"
+columns bubba:25:-1:-1:0
+row bubba
+done SELECT 1
+ready I
+> 230 SELECT 'hawkeye' LIKE 'h%' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 231 SELECT 'hawkeye' NOT LIKE 'h%' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 232 SELECT 'hawkeye' LIKE 'H%' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 233 SELECT 'hawkeye' NOT LIKE 'H%' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 234 SELECT 'hawkeye' LIKE 'indio%' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 235 SELECT 'hawkeye' NOT LIKE 'indio%' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 236 SELECT 'hawkeye' LIKE 'h%eye' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 237 SELECT 'hawkeye' NOT LIKE 'h%eye' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 238 SELECT 'indio' LIKE '_ndio' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 239 SELECT 'indio' NOT LIKE '_ndio' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 240 SELECT 'indio' LIKE 'in__o' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 241 SELECT 'indio' NOT LIKE 'in__o' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 242 SELECT 'indio' LIKE 'in_o' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 243 SELECT 'indio' NOT LIKE 'in_o' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 244 SELECT 'abc'::name LIKE '_b_' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 245 SELECT 'abc'::name NOT LIKE '_b_' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 246 SELECT 'abc'::bytea LIKE '_b_'::bytea AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 247 SELECT 'abc'::bytea NOT LIKE '_b_'::bytea AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 248 SELECT 'hawkeye' LIKE 'h%' ESCAPE '#' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 249 SELECT 'hawkeye' NOT LIKE 'h%' ESCAPE '#' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 250 SELECT 'indio' LIKE 'ind_o' ESCAPE '$' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 251 SELECT 'indio' NOT LIKE 'ind_o' ESCAPE '$' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 252 SELECT 'h%' LIKE 'h#%' ESCAPE '#' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 253 SELECT 'h%' NOT LIKE 'h#%' ESCAPE '#' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 254 SELECT 'h%wkeye' LIKE 'h#%' ESCAPE '#' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 255 SELECT 'h%wkeye' NOT LIKE 'h#%' ESCAPE '#' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 256 SELECT 'h%wkeye' LIKE 'h#%%' ESCAPE '#' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 257 SELECT 'h%wkeye' NOT LIKE 'h#%%' ESCAPE '#' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 258 SELECT 'h%awkeye' LIKE 'h#%a%k%e' ESCAPE '#' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 259 SELECT 'h%awkeye' NOT LIKE 'h#%a%k%e' ESCAPE '#' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 260 SELECT 'indio' LIKE '_ndio' ESCAPE '$' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 261 SELECT 'indio' NOT LIKE '_ndio' ESCAPE '$' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 262 SELECT 'i_dio' LIKE 'i$_d_o' ESCAPE '$' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 263 SELECT 'i_dio' NOT LIKE 'i$_d_o' ESCAPE '$' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 264 SELECT 'i_dio' LIKE 'i$_nd_o' ESCAPE '$' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 265 SELECT 'i_dio' NOT LIKE 'i$_nd_o' ESCAPE '$' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 266 SELECT 'i_dio' LIKE 'i$_d%o' ESCAPE '$' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 267 SELECT 'i_dio' NOT LIKE 'i$_d%o' ESCAPE '$' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 268 SELECT 'a_c'::bytea LIKE 'a$__'::bytea ESCAPE '$'::bytea AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 269 SELECT 'a_c'::bytea NOT LIKE 'a$__'::bytea ESCAPE '$'::bytea AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 270 SELECT 'maca' LIKE 'm%aca' ESCAPE '%' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 271 SELECT 'maca' NOT LIKE 'm%aca' ESCAPE '%' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 272 SELECT 'ma%a' LIKE 'm%a%%a' ESCAPE '%' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 273 SELECT 'ma%a' NOT LIKE 'm%a%%a' ESCAPE '%' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 274 SELECT 'bear' LIKE 'b_ear' ESCAPE '_' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 275 SELECT 'bear' NOT LIKE 'b_ear' ESCAPE '_' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 276 SELECT 'be_r' LIKE 'b_e__r' ESCAPE '_' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 277 SELECT 'be_r' NOT LIKE 'b_e__r' ESCAPE '_' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 278 SELECT 'be_r' LIKE '__e__r' ESCAPE '_' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 279 SELECT 'be_r' NOT LIKE '__e__r' ESCAPE '_' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 280 SELECT 'hawkeye' ILIKE 'h%' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 281 SELECT 'hawkeye' NOT ILIKE 'h%' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 282 SELECT 'hawkeye' ILIKE 'H%' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 283 SELECT 'hawkeye' NOT ILIKE 'H%' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 284 SELECT 'hawkeye' ILIKE 'H%Eye' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 285 SELECT 'hawkeye' NOT ILIKE 'H%Eye' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 286 SELECT 'Hawkeye' ILIKE 'h%' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 287 SELECT 'Hawkeye' NOT ILIKE 'h%' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 288 SELECT 'ABC'::name ILIKE '_b_' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 289 SELECT 'ABC'::name NOT ILIKE '_b_' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 290 SELECT 'foo' LIKE '_%' as t, 'f' LIKE '_%' as t, '' LIKE '_%' as f
+columns t:16:1:-1:0 t:16:1:-1:0 f:16:1:-1:0
+row t | t | f
+done SELECT 1
+ready I
+> 291 SELECT 'foo' LIKE '%_' as t, 'f' LIKE '%_' as t, '' LIKE '%_' as f
+columns t:16:1:-1:0 t:16:1:-1:0 f:16:1:-1:0
+row t | t | f
+done SELECT 1
+ready I
+> 292 SELECT 'foo' LIKE '__%' as t, 'foo' LIKE '___%' as t, 'foo' LIKE '____%' as f
+columns t:16:1:-1:0 t:16:1:-1:0 f:16:1:-1:0
+row t | t | f
+done SELECT 1
+ready I
+> 293 SELECT 'foo' LIKE '%__' as t, 'foo' LIKE '%___' as t, 'foo' LIKE '%____' as f
+columns t:16:1:-1:0 t:16:1:-1:0 f:16:1:-1:0
+row t | t | f
+done SELECT 1
+ready I
+> 294 SELECT 'jack' LIKE '%____%' AS t
+columns t:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 295 CREATE TABLE texttest (a text PRIMARY KEY, b int)
+done CREATE TABLE
+ready I
+> 296 SELECT * FROM texttest WHERE a LIKE '%1%'
+columns a:25:-1:-1:0 b:23:4:-1:0
+done SELECT 0
+ready I
+> 297 CREATE TABLE byteatest (a bytea PRIMARY KEY, b int)
+done CREATE TABLE
+ready I
+> 298 SELECT * FROM byteatest WHERE a LIKE '%1%'
+columns a:17:-1:-1:0 b:23:4:-1:0
+done SELECT 0
+ready I
+> 299 DROP TABLE texttest, byteatest
+done DROP TABLE
+ready I
+> 300 SELECT 'unknown' || ' and unknown' AS "Concat unknown types"
+columns Concat unknown types:25:-1:-1:0
+row unknown and unknown
+done SELECT 1
+ready I
+> 301 SELECT text 'text' || ' and unknown' AS "Concat text to unknown type"
+columns Concat text to unknown type:25:-1:-1:0
+row text and unknown
+done SELECT 1
+ready I
+> 302 SELECT char(20) 'characters' || ' and text' AS "Concat char to unknown type"
+columns Concat char to unknown type:25:-1:-1:0
+row characters and text
+done SELECT 1
+ready I
+> 303 SELECT text 'text' || char(20) ' and characters' AS "Concat text to char"
+columns Concat text to char:25:-1:-1:0
+row text and characters
+done SELECT 1
+ready I
+> 304 SELECT text 'text' || varchar ' and varchar' AS "Concat text to varchar"
+columns Concat text to varchar:25:-1:-1:0
+row text and varchar
+done SELECT 1
+ready I
+> 305 CREATE TABLE toasttest(f1 text)
+done CREATE TABLE
+ready I
+> 306 insert into toasttest values(repeat('1234567890',10000))
+done INSERT 0 1
+ready I
+> 307 insert into toasttest values(repeat('1234567890',10000))
+done INSERT 0 1
+ready I
+> 308 alter table toasttest alter column f1 set storage external
+done ALTER TABLE
+ready I
+> 309 insert into toasttest values(repeat('1234567890',10000))
+done INSERT 0 1
+ready I
+> 310 insert into toasttest values(repeat('1234567890',10000))
+done INSERT 0 1
+ready I
+> 311 SELECT substr(f1, -1, 5) from toasttest
+columns substr:25:-1:-1:0
+row 123
+row 123
+row 123
+row 123
+done SELECT 4
+ready I
+> 312 SELECT substr(f1, 5, -1) from toasttest
+columns substr:25:-1:-1:0
+error | S ERROR | C 22011 | M negative substring length not allowed
+ready I
+> 313 SELECT substr(f1, 99995) from toasttest
+columns substr:25:-1:-1:0
+row 567890
+row 567890
+row 567890
+row 567890
+done SELECT 4
+ready I
+> 314 SELECT substr(f1, 99995, 10) from toasttest
+columns substr:25:-1:-1:0
+row 567890
+row 567890
+row 567890
+row 567890
+done SELECT 4
+ready I
+> 315 TRUNCATE TABLE toasttest
+done TRUNCATE TABLE
+ready I
+> 316 INSERT INTO toasttest values (repeat('1234567890',300))
+done INSERT 0 1
+ready I
+> 317 INSERT INTO toasttest values (repeat('1234567890',300))
+done INSERT 0 1
+ready I
+> 318 INSERT INTO toasttest values (repeat('1234567890',300))
+done INSERT 0 1
+ready I
+> 319 INSERT INTO toasttest values (repeat('1234567890',300))
+done INSERT 0 1
+ready I
+> 320 SELECT pg_relation_size(reltoastrelid) = 0 AS is_empty
+columns is_empty:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 321 TRUNCATE TABLE toasttest
+done TRUNCATE TABLE
+ready I
+> 322 ALTER TABLE toasttest set (toast_tuple_target = 4080)
+done ALTER TABLE
+ready I
+> 323 INSERT INTO toasttest values (repeat('1234567890',300))
+done INSERT 0 1
+ready I
+> 324 INSERT INTO toasttest values (repeat('1234567890',300))
+done INSERT 0 1
+ready I
+> 325 INSERT INTO toasttest values (repeat('1234567890',300))
+done INSERT 0 1
+ready I
+> 326 INSERT INTO toasttest values (repeat('1234567890',300))
+done INSERT 0 1
+ready I
+> 327 SELECT pg_relation_size(reltoastrelid) = 0 AS is_empty
+columns is_empty:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 328 DROP TABLE toasttest
+done DROP TABLE
+ready I
+> 329 CREATE TABLE toasttest(f1 bytea)
+done CREATE TABLE
+ready I
+> 330 insert into toasttest values(decode(repeat('1234567890',10000),'escape'))
+done INSERT 0 1
+ready I
+> 331 insert into toasttest values(decode(repeat('1234567890',10000),'escape'))
+done INSERT 0 1
+ready I
+> 332 alter table toasttest alter column f1 set storage external
+done ALTER TABLE
+ready I
+> 333 insert into toasttest values(decode(repeat('1234567890',10000),'escape'))
+done INSERT 0 1
+ready I
+> 334 insert into toasttest values(decode(repeat('1234567890',10000),'escape'))
+done INSERT 0 1
+ready I
+> 335 SELECT substr(f1, -1, 5) from toasttest
+columns substr:17:-1:-1:0
+row 123
+row 123
+row 123
+row 123
+done SELECT 4
+ready I
+> 336 SELECT substr(f1, 5, -1) from toasttest
+columns substr:17:-1:-1:0
+error | S ERROR | C 22011 | M negative substring length not allowed
+ready I
+> 337 SELECT substr(f1, 99995) from toasttest
+columns substr:17:-1:-1:0
+row 567890
+row 567890
+row 567890
+row 567890
+done SELECT 4
+ready I
+> 338 SELECT substr(f1, 99995, 10) from toasttest
+columns substr:17:-1:-1:0
+row 567890
+row 567890
+row 567890
+row 567890
+done SELECT 4
+ready I
+> 339 DROP TABLE toasttest
+done DROP TABLE
+ready I
+> 340 CREATE TABLE toasttest (c char(4096))
+done CREATE TABLE
+ready I
+> 341 INSERT INTO toasttest VALUES('x')
+done INSERT 0 1
+ready I
+> 342 SELECT length(c), c::text FROM toasttest
+columns length:23:4:-1:0 c:25:-1:-1:0
+row 1 | x
+done SELECT 1
+ready I
+> 343 SELECT c FROM toasttest
+columns c:1042:-1:4100:0
+row x                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               
+done SELECT 1
+ready I
+> 344 DROP TABLE toasttest
+done DROP TABLE
+ready I
+> 345 SELECT length('abcdef') AS "length_6"
+columns length_6:23:4:-1:0
+row 6
+done SELECT 1
+ready I
+> 346 SELECT strpos('abcdef', 'cd') AS "pos_3"
+columns pos_3:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> 347 SELECT strpos('abcdef', 'xy') AS "pos_0"
+columns pos_0:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 348 SELECT strpos('abcdef', '') AS "pos_1"
+columns pos_1:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 349 SELECT strpos('', 'xy') AS "pos_0"
+columns pos_0:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 350 SELECT strpos('', '') AS "pos_1"
+columns pos_1:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 351 SELECT replace('abcdef', 'de', '45') AS "abc45f"
+columns abc45f:25:-1:-1:0
+row abc45f
+done SELECT 1
+ready I
+> 352 SELECT replace('yabadabadoo', 'ba', '123') AS "ya123da123doo"
+columns ya123da123doo:25:-1:-1:0
+row ya123da123doo
+done SELECT 1
+ready I
+> 353 SELECT replace('yabadoo', 'bad', '') AS "yaoo"
+columns yaoo:25:-1:-1:0
+row yaoo
+done SELECT 1
+ready I
+> 354 select split_part('','@',1) AS "empty string"
+columns empty string:25:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 355 select split_part('','@',-1) AS "empty string"
+columns empty string:25:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 356 select split_part('joeuser@mydatabase','',1) AS "joeuser@mydatabase"
+columns joeuser@mydatabase:25:-1:-1:0
+row joeuser@mydatabase
+done SELECT 1
+ready I
+> 357 select split_part('joeuser@mydatabase','',2) AS "empty string"
+columns empty string:25:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 358 select split_part('joeuser@mydatabase','',-1) AS "joeuser@mydatabase"
+columns joeuser@mydatabase:25:-1:-1:0
+row joeuser@mydatabase
+done SELECT 1
+ready I
+> 359 select split_part('joeuser@mydatabase','',-2) AS "empty string"
+columns empty string:25:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 360 select split_part('joeuser@mydatabase','@',0) AS "an error"
+error | S ERROR | C 22023 | M field position must not be zero
+ready I
+> 361 select split_part('joeuser@mydatabase','@@',1) AS "joeuser@mydatabase"
+columns joeuser@mydatabase:25:-1:-1:0
+row joeuser@mydatabase
+done SELECT 1
+ready I
+> 362 select split_part('joeuser@mydatabase','@@',2) AS "empty string"
+columns empty string:25:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 363 select split_part('joeuser@mydatabase','@',1) AS "joeuser"
+columns joeuser:25:-1:-1:0
+row joeuser
+done SELECT 1
+ready I
+> 364 select split_part('joeuser@mydatabase','@',2) AS "mydatabase"
+columns mydatabase:25:-1:-1:0
+row mydatabase
+done SELECT 1
+ready I
+> 365 select split_part('joeuser@mydatabase','@',3) AS "empty string"
+columns empty string:25:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 366 select split_part('@joeuser@mydatabase@','@',2) AS "joeuser"
+columns joeuser:25:-1:-1:0
+row joeuser
+done SELECT 1
+ready I
+> 367 select split_part('joeuser@mydatabase','@',-1) AS "mydatabase"
+columns mydatabase:25:-1:-1:0
+row mydatabase
+done SELECT 1
+ready I
+> 368 select split_part('joeuser@mydatabase','@',-2) AS "joeuser"
+columns joeuser:25:-1:-1:0
+row joeuser
+done SELECT 1
+ready I
+> 369 select split_part('joeuser@mydatabase','@',-3) AS "empty string"
+columns empty string:25:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 370 select split_part('@joeuser@mydatabase@','@',-2) AS "mydatabase"
+columns mydatabase:25:-1:-1:0
+row mydatabase
+done SELECT 1
+ready I
+> 371 select to_bin(-1234) AS "11111111111111111111101100101110"
+columns 11111111111111111111101100101110:25:-1:-1:0
+row 11111111111111111111101100101110
+done SELECT 1
+ready I
+> 372 select to_bin(-1234::bigint)
+columns to_bin:25:-1:-1:0
+row 1111111111111111111111111111111111111111111111111111101100101110
+done SELECT 1
+ready I
+> 373 select to_bin(256*256*256 - 1) AS "111111111111111111111111"
+columns 111111111111111111111111:25:-1:-1:0
+row 111111111111111111111111
+done SELECT 1
+ready I
+> 374 select to_bin(256::bigint*256::bigint*256::bigint*256::bigint - 1) AS "11111111111111111111111111111111"
+columns 11111111111111111111111111111111:25:-1:-1:0
+row 11111111111111111111111111111111
+done SELECT 1
+ready I
+> 375 select to_oct(-1234) AS "37777775456"
+columns 37777775456:25:-1:-1:0
+row 37777775456
+done SELECT 1
+ready I
+> 376 select to_oct(-1234::bigint) AS "1777777777777777775456"
+columns 1777777777777777775456:25:-1:-1:0
+row 1777777777777777775456
+done SELECT 1
+ready I
+> 377 select to_oct(256*256*256 - 1) AS "77777777"
+columns 77777777:25:-1:-1:0
+row 77777777
+done SELECT 1
+ready I
+> 378 select to_oct(256::bigint*256::bigint*256::bigint*256::bigint - 1) AS "37777777777"
+columns 37777777777:25:-1:-1:0
+row 37777777777
+done SELECT 1
+ready I
+> 379 select to_hex(-1234) AS "fffffb2e"
+columns fffffb2e:25:-1:-1:0
+row fffffb2e
+done SELECT 1
+ready I
+> 380 select to_hex(-1234::bigint) AS "fffffffffffffb2e"
+columns fffffffffffffb2e:25:-1:-1:0
+row fffffffffffffb2e
+done SELECT 1
+ready I
+> 381 select to_hex(256*256*256 - 1) AS "ffffff"
+columns ffffff:25:-1:-1:0
+row ffffff
+done SELECT 1
+ready I
+> 382 select to_hex(256::bigint*256::bigint*256::bigint*256::bigint - 1) AS "ffffffff"
+columns ffffffff:25:-1:-1:0
+row ffffffff
+done SELECT 1
+ready I
+> 383 SET bytea_output TO hex
+done SET
+ready I
+> 384 SELECT sha224('')
+columns sha224:17:-1:-1:0
+row \xd14a028c2a3a2bc9476102bb288234c415a2b01f828ea62ac5b3e42f
+done SELECT 1
+ready I
+> 385 SELECT sha224('The quick brown fox jumps over the lazy dog.')
+columns sha224:17:-1:-1:0
+row \x619cba8e8e05826e9b8c519c0a5c68f4fb653e8a3d8aa04bb2c8cd4c
+done SELECT 1
+ready I
+> 386 SELECT sha256('')
+columns sha256:17:-1:-1:0
+row \xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+done SELECT 1
+ready I
+> 387 SELECT sha256('The quick brown fox jumps over the lazy dog.')
+columns sha256:17:-1:-1:0
+row \xef537f25c895bfa782526529a9b63d97aa631564d5d789c2b765448c8635fb6c
+done SELECT 1
+ready I
+> 388 SELECT sha384('')
+columns sha384:17:-1:-1:0
+row \x38b060a751ac96384cd9327eb1b1e36a21fdb71114be07434c0cc7bf63f6e1da274edebfe76f65fbd51ad2f14898b95b
+done SELECT 1
+ready I
+> 389 SELECT sha384('The quick brown fox jumps over the lazy dog.')
+columns sha384:17:-1:-1:0
+row \xed892481d8272ca6df370bf706e4d7bc1b5739fa2177aae6c50e946678718fc67a7af2819a021c2fc34e91bdb63409d7
+done SELECT 1
+ready I
+> 390 SELECT sha512('')
+columns sha512:17:-1:-1:0
+row \xcf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e
+done SELECT 1
+ready I
+> 391 SELECT sha512('The quick brown fox jumps over the lazy dog.')
+columns sha512:17:-1:-1:0
+row \x91ea1245f20d46ae9a037a989f54f1f790f0a47607eeb8a14d12890cea77a1bbc6c7ed9cf205e67b7f2b8fd4c7dfd3a7a8617e45f3c463d481c7e586c39ac1ed
+done SELECT 1
+ready I
+> 392 SELECT encode('\x1234567890abcdef00', 'hex')
+columns encode:25:-1:-1:0
+row 1234567890abcdef00
+done SELECT 1
+ready I
+> 393 SELECT decode('1234567890abcdef00', 'hex')
+columns decode:17:-1:-1:0
+row \x1234567890abcdef00
+done SELECT 1
+ready I
+> 394 SELECT encode(('\x' || repeat('1234567890abcdef0001', 7))::bytea, 'base64')
+columns encode:25:-1:-1:0
+row \x456a5257654a43727a65384141524930566e695171383376414145534e465a346b4b764e37774142456a5257654a43727a65384141524930566e695171383376414145534e465a346b4b764e0a37774142456a5257654a43727a65384141513d3d
+done SELECT 1
+ready I
+> 395 SELECT decode(encode(('\x' || repeat('1234567890abcdef0001', 7))::bytea,
+columns decode:17:-1:-1:0
+row \x1234567890abcdef00011234567890abcdef00011234567890abcdef00011234567890abcdef00011234567890abcdef00011234567890abcdef00011234567890abcdef0001
+done SELECT 1
+ready I
+> 396 SELECT encode('\x1234567890abcdef00', 'escape')
+columns encode:25:-1:-1:0
+row \x123456785c3232305c3235335c3331355c3335375c303030
+done SELECT 1
+ready I
+> 397 SELECT decode(encode('\x1234567890abcdef00', 'escape'), 'escape')
+columns decode:17:-1:-1:0
+row \x1234567890abcdef00
+done SELECT 1
+ready I
+> 398 SELECT get_bit('\x1234567890abcdef00'::bytea, 43)
+columns get_bit:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 399 SELECT get_bit('\x1234567890abcdef00'::bytea, 99)
+error | S ERROR | C 2202E | M index 99 out of valid range, 0..71
+ready I
+> 400 SELECT set_bit('\x1234567890abcdef00'::bytea, 43, 0)
+columns set_bit:17:-1:-1:0
+row \x1234567890a3cdef00
+done SELECT 1
+ready I
+> 401 SELECT set_bit('\x1234567890abcdef00'::bytea, 99, 0)
+error | S ERROR | C 2202E | M index 99 out of valid range, 0..71
+ready I
+> 402 SELECT get_byte('\x1234567890abcdef00'::bytea, 3)
+columns get_byte:23:4:-1:0
+row 120
+done SELECT 1
+ready I
+> 403 SELECT get_byte('\x1234567890abcdef00'::bytea, 99)
+error | S ERROR | C 2202E | M index 99 out of valid range, 0..8
+ready I
+> 404 SELECT set_byte('\x1234567890abcdef00'::bytea, 7, 11)
+columns set_byte:17:-1:-1:0
+row \x1234567890abcd0b00
+done SELECT 1
+ready I
+> 405 SELECT set_byte('\x1234567890abcdef00'::bytea, 99, 11)
+error | S ERROR | C 2202E | M index 99 out of valid range, 0..8
+ready I
+> 406 set escape_string_warning = off
+done SET
+ready I
+> 407 set standard_conforming_strings = off
+done SET
+parameter standard_conforming_strings=off
+ready I
+> 408 show escape_string_warning
+columns escape_string_warning:25:-1:-1:0
+row off
+done SHOW
+ready I
+> 409 show standard_conforming_strings
+columns standard_conforming_strings:25:-1:-1:0
+row off
+done SHOW
+ready I
+> 410 set escape_string_warning = on
+done SET
+ready I
+> 411 set standard_conforming_strings = on
+done SET
+parameter standard_conforming_strings=on
+ready I
+> 412 show escape_string_warning
+columns escape_string_warning:25:-1:-1:0
+row on
+done SHOW
+ready I
+> 413 show standard_conforming_strings
+columns standard_conforming_strings:25:-1:-1:0
+row on
+done SHOW
+ready I
+> 414 select 'a\bcd' as f1, 'a\b''cd' as f2, 'a\b''''cd' as f3, 'abcd\'   as f4, 'ab\''cd' as f5, '\\' as f6
+columns f1:25:-1:-1:0 f2:25:-1:-1:0 f3:25:-1:-1:0 f4:25:-1:-1:0 f5:25:-1:-1:0 f6:25:-1:-1:0
+row a\bcd | a\b'cd | a\b''cd | abcd\ | ab\'cd | \\
+done SELECT 1
+ready I
+> 415 set standard_conforming_strings = off
+done SET
+parameter standard_conforming_strings=off
+ready I
+> 416 select 'a\\bcd' as f1, 'a\\b\'cd' as f2, 'a\\b\'''cd' as f3, 'abcd\\'   as f4, 'ab\\\'cd' as f5, '\\\\' as f6
+notice | S WARNING | C 22P06 | M nonstandard use of \\ in a string literal | H Use the escape string syntax for backslashes, e.g., E'\\'. | P 8
+notice | S WARNING | C 22P06 | M nonstandard use of \\ in a string literal | H Use the escape string syntax for backslashes, e.g., E'\\'. | P 24
+notice | S WARNING | C 22P06 | M nonstandard use of \\ in a string literal | H Use the escape string syntax for backslashes, e.g., E'\\'. | P 42
+notice | S WARNING | C 22P06 | M nonstandard use of \\ in a string literal | H Use the escape string syntax for backslashes, e.g., E'\\'. | P 62
+notice | S WARNING | C 22P06 | M nonstandard use of \\ in a string literal | H Use the escape string syntax for backslashes, e.g., E'\\'. | P 80
+notice | S WARNING | C 22P06 | M nonstandard use of \\ in a string literal | H Use the escape string syntax for backslashes, e.g., E'\\'. | P 98
+columns f1:25:-1:-1:0 f2:25:-1:-1:0 f3:25:-1:-1:0 f4:25:-1:-1:0 f5:25:-1:-1:0 f6:25:-1:-1:0
+row a\bcd | a\b'cd | a\b''cd | abcd\ | ab\'cd | \\
+done SELECT 1
+ready I
+> 417 set escape_string_warning = off
+done SET
+ready I
+> 418 set standard_conforming_strings = on
+done SET
+parameter standard_conforming_strings=on
+ready I
+> 419 select 'a\bcd' as f1, 'a\b''cd' as f2, 'a\b''''cd' as f3, 'abcd\'   as f4, 'ab\''cd' as f5, '\\' as f6
+columns f1:25:-1:-1:0 f2:25:-1:-1:0 f3:25:-1:-1:0 f4:25:-1:-1:0 f5:25:-1:-1:0 f6:25:-1:-1:0
+row a\bcd | a\b'cd | a\b''cd | abcd\ | ab\'cd | \\
+done SELECT 1
+ready I
+> 420 set standard_conforming_strings = off
+done SET
+parameter standard_conforming_strings=off
+ready I
+> 421 select 'a\\bcd' as f1, 'a\\b\'cd' as f2, 'a\\b\'''cd' as f3, 'abcd\\'   as f4, 'ab\\\'cd' as f5, '\\\\' as f6
+columns f1:25:-1:-1:0 f2:25:-1:-1:0 f3:25:-1:-1:0 f4:25:-1:-1:0 f5:25:-1:-1:0 f6:25:-1:-1:0
+row a\bcd | a\b'cd | a\b''cd | abcd\ | ab\'cd | \\
+done SELECT 1
+ready I
+> 422 reset standard_conforming_strings
+done RESET
+parameter standard_conforming_strings=on
+ready I
+> 423 SET bytea_output TO escape
+done SET
+ready I
+> 424 SELECT initcap('hi THOMAS')
+columns initcap:25:-1:-1:0
+row Hi Thomas
+done SELECT 1
+ready I
+> 425 SELECT lpad('hi', 5, 'xy')
+columns lpad:25:-1:-1:0
+row xyxhi
+done SELECT 1
+ready I
+> 426 SELECT lpad('hi', 5)
+columns lpad:25:-1:-1:0
+row    hi
+done SELECT 1
+ready I
+> 427 SELECT lpad('hi', -5, 'xy')
+columns lpad:25:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 428 SELECT lpad('hello', 2)
+columns lpad:25:-1:-1:0
+row he
+done SELECT 1
+ready I
+> 429 SELECT lpad('hi', 5, '')
+columns lpad:25:-1:-1:0
+row hi
+done SELECT 1
+ready I
+> 430 SELECT rpad('hi', 5, 'xy')
+columns rpad:25:-1:-1:0
+row hixyx
+done SELECT 1
+ready I
+> 431 SELECT rpad('hi', 5)
+columns rpad:25:-1:-1:0
+row hi   
+done SELECT 1
+ready I
+> 432 SELECT rpad('hi', -5, 'xy')
+columns rpad:25:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 433 SELECT rpad('hello', 2)
+columns rpad:25:-1:-1:0
+row he
+done SELECT 1
+ready I
+> 434 SELECT rpad('hi', 5, '')
+columns rpad:25:-1:-1:0
+row hi
+done SELECT 1
+ready I
+> 435 SELECT ltrim('zzzytrim', 'xyz')
+columns ltrim:25:-1:-1:0
+row trim
+done SELECT 1
+ready I
+> 436 SELECT translate('', '14', 'ax')
+columns translate:25:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 437 SELECT translate('12345', '14', 'ax')
+columns translate:25:-1:-1:0
+row a23x5
+done SELECT 1
+ready I
+> 438 SELECT translate('12345', '134', 'a')
+columns translate:25:-1:-1:0
+row a25
+done SELECT 1
+ready I
+> 439 SELECT ascii('x')
+columns ascii:23:4:-1:0
+row 120
+done SELECT 1
+ready I
+> 440 SELECT ascii('')
+columns ascii:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 441 SELECT chr(65)
+columns chr:25:-1:-1:0
+row A
+done SELECT 1
+ready I
+> 442 SELECT chr(0)
+error | S ERROR | C 54000 | M null character not permitted
+ready I
+> 443 SELECT repeat('Pg', 4)
+columns repeat:25:-1:-1:0
+row PgPgPgPg
+done SELECT 1
+ready I
+> 444 SELECT repeat('Pg', -4)
+columns repeat:25:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 445 SELECT SUBSTRING('1234567890'::bytea FROM 3) "34567890"
+columns 34567890:17:-1:-1:0
+row 34567890
+done SELECT 1
+ready I
+> 446 SELECT SUBSTRING('1234567890'::bytea FROM 4 FOR 3) AS "456"
+columns 456:17:-1:-1:0
+row 456
+done SELECT 1
+ready I
+> 447 SELECT SUBSTRING('string'::bytea FROM 2 FOR 2147483646) AS "tring"
+columns tring:17:-1:-1:0
+row tring
+done SELECT 1
+ready I
+> 448 SELECT SUBSTRING('string'::bytea FROM -10 FOR 2147483646) AS "string"
+columns string:17:-1:-1:0
+row string
+done SELECT 1
+ready I
+> 449 SELECT SUBSTRING('string'::bytea FROM -10 FOR -2147483646) AS "error"
+error | S ERROR | C 22011 | M negative substring length not allowed
+ready I
+> 450 SELECT trim(E'\\000'::bytea from E'\\000Tom\\000'::bytea)
+columns btrim:17:-1:-1:0
+row Tom
+done SELECT 1
+ready I
+> 451 SELECT trim(leading E'\\000'::bytea from E'\\000Tom\\000'::bytea)
+columns ltrim:17:-1:-1:0
+row Tom\000
+done SELECT 1
+ready I
+> 452 SELECT trim(trailing E'\\000'::bytea from E'\\000Tom\\000'::bytea)
+columns rtrim:17:-1:-1:0
+row \000Tom
+done SELECT 1
+ready I
+> 453 SELECT btrim(E'\\000trim\\000'::bytea, E'\\000'::bytea)
+columns btrim:17:-1:-1:0
+row trim
+done SELECT 1
+ready I
+> 454 SELECT btrim(''::bytea, E'\\000'::bytea)
+columns btrim:17:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 455 SELECT btrim(E'\\000trim\\000'::bytea, ''::bytea)
+columns btrim:17:-1:-1:0
+row \000trim\000
+done SELECT 1
+ready I
+> 456 SELECT encode(overlay(E'Th\\000omas'::bytea placing E'Th\\001omas'::bytea from 2),'escape')
+columns encode:25:-1:-1:0
+row \x545468016f6d6173
+done SELECT 1
+ready I
+> 457 SELECT encode(overlay(E'Th\\000omas'::bytea placing E'\\002\\003'::bytea from 8),'escape')
+columns encode:25:-1:-1:0
+row \x54685c3030306f6d61730203
+done SELECT 1
+ready I
+> 458 SELECT encode(overlay(E'Th\\000omas'::bytea placing E'\\002\\003'::bytea from 5 for 3),'escape')
+columns encode:25:-1:-1:0
+row \x54685c3030306f0203
+done SELECT 1
+ready I
+> 459 SELECT bit_count('\x1234567890'::bytea)
+columns bit_count:20:8:-1:0
+row 15
+done SELECT 1
+ready I
+> 460 SELECT unistr('\0064at\+0000610')
+columns unistr:25:-1:-1:0
+row data0
+done SELECT 1
+ready I
+> 461 SELECT unistr('d\u0061t\U000000610')
+columns unistr:25:-1:-1:0
+row data0
+done SELECT 1
+ready I
+> 462 SELECT unistr('a\\b')
+columns unistr:25:-1:-1:0
+row a\b
+done SELECT 1
+ready I
+> 463 SELECT unistr('wrong: \db99')
+error | S ERROR | C 42601 | M invalid Unicode surrogate pair
+ready I
+> 464 SELECT unistr('wrong: \db99\0061')
+error | S ERROR | C 42601 | M invalid Unicode surrogate pair
+ready I
+> 465 SELECT unistr('wrong: \+00db99\+000061')
+error | S ERROR | C 42601 | M invalid Unicode surrogate pair
+ready I
+> 466 SELECT unistr('wrong: \+2FFFFF')
+error | S ERROR | C 22023 | M invalid Unicode code point: 2FFFFF
+ready I
+> 467 SELECT unistr('wrong: \udb99\u0061')
+error | S ERROR | C 42601 | M invalid Unicode surrogate pair
+ready I
+> 468 SELECT unistr('wrong: \U0000db99\U00000061')
+error | S ERROR | C 42601 | M invalid Unicode surrogate pair
+ready I
+> 469 SELECT unistr('wrong: \U002FFFFF')
+error | S ERROR | C 22023 | M invalid Unicode code point: 2FFFFF
+ready I
+> 470 SELECT unistr('wrong: \xyz')
+error | S ERROR | C 42601 | M invalid Unicode escape | H Unicode escapes must be \XXXX, \+XXXXXX, \uXXXX, or \UXXXXXXXX.
+ready I

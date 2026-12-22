@@ -1,0 +1,185 @@
+# Unique keys and NOT NULL at every isolation level, against other sessions' rows; rows that move
+# or change while a statement waits for them; deadlocks.
+create table t (k int primary key, u int, n text not null default 'd')
+create unique index t_u on t (u)
+insert into t values (1, 10), (2, 20), (3, null), (4, null), (5, 50)
+insert into t values (1, 11)
+insert into t values (6, 10)
+insert into t values (6, null, null)
+insert into t values (6, 60), (7, 60)
+insert into t select k, u from t
+update t set k = 1 where k = 2
+update t set u = 10 where k = 2
+update t set n = null where k = 2
+update t set u = u where k = 2
+update t set k = k, u = 20 where k = 2 returning *
+begin
+delete from t where k = 1
+insert into t values (1, 10, 'again')
+insert into t values (1, 10, 'more')
+rollback
+select * from t order by k
+# Neighbours that pass through each other's keys fail as Postgres's do, one row at a time.
+create table s (id int primary key, v int)
+insert into s values (1, 1), (2, 2), (3, 3)
+update s set id = id - 1
+update s set id = id + 1
+update s set id = id + 10 where id < 100
+select * from s order by id
+# A key the snapshot sees gone, taken or changed.
+begin isolation level repeatable read
+select k from t where k = 5
+@B delete from t where k = 5
+select k from t where k = 5
+insert into t values (5, 51, 'mine')
+select u, n from t where n = 'mine'
+commit
+select * from t where k = 5
+begin isolation level repeatable read
+select 1
+@B insert into t values (8, 80)
+insert into t values (8, 81)
+rollback
+begin isolation level serializable
+select count(*) from t where k = 9
+@B insert into t values (9, 90)
+insert into t values (9, 91)
+rollback
+begin isolation level serializable
+@B begin isolation level serializable
+select count(*) from t where k = 100
+@B select count(*) from t where k = 100
+insert into t values (100, 100)
+@B & insert into t values (100, 101)
+commit
+@B ?
+@B rollback
+begin isolation level repeatable read
+select 1
+@B insert into t values (12, 120)
+update t set u = 120 where k = 1
+rollback
+# The wait for a unique key through an index, ended either way.
+begin
+insert into t values (13, 130)
+@B & insert into t values (14, 130)
+rollback
+@B ?
+begin
+update t set u = 131 where k = 14
+@B & insert into t values (15, 130)
+commit
+@B ?
+begin
+update t set u = 132 where k = 14
+@B & insert into t values (16, 131)
+rollback
+@B ?
+begin
+insert into t values (17, 170)
+savepoint a
+insert into t values (18, 180)
+@B & insert into t values (19, 180)
+rollback to a
+@B ?
+commit
+select k, u from t order by k
+# A waiting update works on the row's newest version, its new values too.
+create table a (id int primary key, bal int, note text)
+insert into a values (1, 100, ''), (2, 200, ''), (3, 300, '')
+begin
+update a set bal = bal - 10 where id = 1
+@B & update a set bal = bal * 2, note = note || bal::text where bal >= 90 returning *
+commit
+@B ?
+begin
+update a set bal = 0 where id = 1
+update a set note = 'n' where id = 2
+@B & update a set bal = bal + 1 where bal > 150 and id < 3 returning *
+commit
+@B ?
+begin
+update a set id = 30 where id = 3
+update a set id = 31, bal = 301 where id = 30
+@B & update a set bal = bal + 1 where bal >= 300 returning *
+commit
+@B ?
+begin
+update a set id = 32 where id = 31
+@B & delete from a where id = 31 returning *
+commit
+@B ?
+begin
+update a set id = 33 where id = 32
+@B & delete from a where bal between 301 and 399 returning *
+commit
+@B ?
+select * from a order by id
+begin
+update a set bal = bal + 1 where id = 2
+@B & update a set bal = bal + 10 where id = 2 returning bal
+@C & update a set bal = bal + 100 where id = 2 returning bal
+commit
+@B ?
+@C ?
+# The other levels refuse it.
+begin
+update a set bal = 1 where id = 1
+@B begin isolation level serializable
+@B & update a set bal = 2 where id = 1
+commit
+@B ?
+@B rollback
+begin
+delete from a where id = 1
+@B begin isolation level repeatable read
+@B & delete from a where id = 1
+commit
+@B ?
+@B rollback
+begin
+update a set id = 20 where id = 2
+@B begin isolation level repeatable read
+@B & update a set bal = 2 where id = 2
+commit
+@B ?
+@B rollback
+# A subquery sees the snapshot, not the changed row.
+create table c (id int primary key, n int)
+insert into c values (1, 1), (2, 5)
+begin
+update c set n = 100 where id = 1
+@B & update c set n = (select max(n) from c) + n where id = 1 returning n
+commit
+@B ?
+# A statement does not see its own writes.
+insert into c select id + 10, n from c returning *
+update c set id = id + 1000 returning id
+select count(*) from c
+delete from c where (select count(*) from c) = 4 returning id
+# Two that wait for each other.
+insert into c values (1, 1), (2, 2)
+begin
+@B begin
+@B set deadlock_timeout = '10s'
+update c set n = 0 where id = 1
+@B update c set n = 0 where id = 2
+@B & update c set n = 0 where id = 1
+update c set n = 0 where id = 2
+rollback
+@B ?
+@B commit
+select * from c order by id
+begin
+@B begin
+@B set deadlock_timeout = '10s'
+insert into c values (50, 0)
+@B insert into c values (51, 0)
+@B & insert into c values (50, 1)
+insert into c values (51, 1)
+rollback
+@B ?
+@B commit
+select * from c order by id
+create table long (a int not null, b text, c text)
+insert into long values (null, 'abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz', 'ééééééééééééééééééééééééééééééééééééééééé')

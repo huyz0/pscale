@@ -1,0 +1,90 @@
+> 0 CREATE TABLE test_having (a int, b int, c char(8), d char)
+done CREATE TABLE
+ready I
+> 1 INSERT INTO test_having VALUES (0, 1, 'XXXX', 'A')
+done INSERT 0 1
+ready I
+> 2 INSERT INTO test_having VALUES (1, 2, 'AAAA', 'b')
+done INSERT 0 1
+ready I
+> 3 INSERT INTO test_having VALUES (2, 2, 'AAAA', 'c')
+done INSERT 0 1
+ready I
+> 4 INSERT INTO test_having VALUES (3, 3, 'BBBB', 'D')
+done INSERT 0 1
+ready I
+> 5 INSERT INTO test_having VALUES (4, 3, 'BBBB', 'e')
+done INSERT 0 1
+ready I
+> 6 INSERT INTO test_having VALUES (5, 3, 'bbbb', 'F')
+done INSERT 0 1
+ready I
+> 7 INSERT INTO test_having VALUES (6, 4, 'cccc', 'g')
+done INSERT 0 1
+ready I
+> 8 INSERT INTO test_having VALUES (7, 4, 'cccc', 'h')
+done INSERT 0 1
+ready I
+> 9 INSERT INTO test_having VALUES (8, 4, 'CCCC', 'I')
+done INSERT 0 1
+ready I
+> 10 INSERT INTO test_having VALUES (9, 4, 'CCCC', 'j')
+done INSERT 0 1
+ready I
+> 11 SELECT b, c FROM test_having
+columns b:23:4:-1:0 c:1042:-1:12:0
+row 1 | XXXX    
+row 3 | bbbb    
+done SELECT 2
+ready I
+> 12 SELECT b, c FROM test_having
+columns b:23:4:-1:0 c:1042:-1:12:0
+row 3 | BBBB    
+row 3 | bbbb    
+done SELECT 2
+ready I
+> 13 SELECT lower(c), count(c) FROM test_having
+columns lower:25:-1:-1:0 count:20:8:-1:0
+row bbbb | 3
+row cccc | 4
+row xxxx | 1
+done SELECT 3
+ready I
+> 14 SELECT c, max(a) FROM test_having
+columns c:1042:-1:12:0 max:23:4:-1:0
+row XXXX     | 0
+row bbbb     | 5
+done SELECT 2
+ready I
+> 15 SELECT min(a), max(a) FROM test_having HAVING min(a) = max(a)
+columns min:23:4:-1:0 max:23:4:-1:0
+done SELECT 0
+ready I
+> 16 SELECT min(a), max(a) FROM test_having HAVING min(a) < max(a)
+columns min:23:4:-1:0 max:23:4:-1:0
+row 0 | 9
+done SELECT 1
+ready I
+> 17 SELECT a FROM test_having HAVING min(a) < max(a)
+error | S ERROR | C 42803 | M column "test_having.a" must appear in the GROUP BY clause or be used in an aggregate function | P 8
+ready I
+> 18 SELECT 1 AS one FROM test_having HAVING a > 1
+error | S ERROR | C 42803 | M column "test_having.a" must appear in the GROUP BY clause or be used in an aggregate function | P 41
+ready I
+> 19 SELECT 1 AS one FROM test_having HAVING 1 > 2
+columns one:23:4:-1:0
+done SELECT 0
+ready I
+> 20 SELECT 1 AS one FROM test_having HAVING 1 < 2
+columns one:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 21 SELECT 1 AS one FROM test_having WHERE 1/a = 1 HAVING 1 < 2
+columns one:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 22 DROP TABLE test_having
+done DROP TABLE
+ready I

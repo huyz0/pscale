@@ -91,6 +91,10 @@ impl<S: Service> Connection<S> {
     }
 
     fn ready(&mut self, status: TxStatus) {
+        if let Some(session) = self.session.as_mut() {
+            let out = &mut self.out;
+            session.changed_parameters(&mut |name, value| out.parameter_status(name, value));
+        }
         self.out.ready(status);
         if status == TxStatus::Idle {
             // Portals end with their transaction (AtCommit_Portals); statements do not.
@@ -280,6 +284,7 @@ impl<S: Service> Connection<S> {
             .find(|&c| Format::from_code(c).is_none());
         let desc = Arc::clone(&stmt.desc);
         let params = Params {
+            portal,
             formats: body.formats,
             count: body.count,
             values: body.values,

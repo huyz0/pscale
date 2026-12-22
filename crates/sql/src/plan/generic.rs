@@ -7,6 +7,7 @@
 //! table) at the same point of the statement's life.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use pscale_exec::expr::Expr as X;
 use pscale_exec::plan::{InitValue, PhysicalPlan as P, Query};
@@ -15,6 +16,7 @@ use pscale_exec::types::{Datum, SqlType as XType};
 
 use super::PlanSettings;
 use super::lower::{from_exec, literal, ty};
+use super::program::Program;
 use crate::bind::{Bound, Statement};
 use crate::error::{SqlResult, char_position};
 use crate::ir::{CastKind, Expr, Rel, Value};
@@ -79,7 +81,9 @@ pub(crate) fn literals(e: &mut Expr) -> Vec<Slot> {
 #[derive(Clone, Debug)]
 pub struct Generic {
     /// The plan; slot `k` is parameter `first + k + 1`.
-    pub query: Query,
+    pub query: Arc<Query>,
+    /// The same in the form its runner wants.
+    pub program: Program,
     /// The statement's own parameter count: slots are numbered after them.
     pub first: u32,
     /// The slots, in parameter order.
@@ -100,7 +104,9 @@ pub fn plan_generic(mut bound: Bound, settings: &PlanSettings) -> SqlResult<Gene
     let mut query = super::plan_statement(bound.stmt, bound.next_col, settings)?;
     hoist(&mut query, first);
     let bytes = weight(&mut query);
+    let query = Arc::new(query);
     Ok(Generic {
+        program: Program::new(&query)?,
         query,
         first,
         slots,
@@ -231,7 +237,7 @@ fn children(e: &X, f: &mut impl FnMut(&X)) {
     }
 }
 
-fn children_mut(e: &mut X, f: &mut impl FnMut(&mut X)) {
+pub(super) fn children_mut(e: &mut X, f: &mut impl FnMut(&mut X)) {
     match e {
         X::Unary { arg, .. } | X::Cast { arg, .. } | X::AssignCast { arg, .. } => f(arg),
         X::Binary { left, right, .. } | X::NullIf { left, right } => {
@@ -266,7 +272,7 @@ fn children_mut(e: &mut X, f: &mut impl FnMut(&mut X)) {
 }
 
 /// Replaces each largest expression over slots and constants (not a bare slot or constant)
-/// with an init value numbered from `base`, computed before the first row.
+/// with an init value numbered from `base`.
 fn hoist_expr(e: &mut X, first: u32, base: usize, extra: &mut Vec<InitValue>) {
     if !matches!(e, X::Param { .. } | X::Literal { .. })
         && over_slots(e, first) == Some(true)

@@ -1,0 +1,574 @@
+permutation wx1 rxy1 c1 wy2 rxy2 c2
+step wx1: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'checking';
+answer wx1
+  done UPDATE 1
+  ready T
+step rxy1: SELECT SUM(balance) FROM accounts;
+answer rxy1
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wy2: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'savings';
+answer wy2
+  done UPDATE 1
+  ready T
+step rxy2: SELECT SUM(balance) FROM accounts;
+answer rxy2
+  columns sum:1700:-1:-1:0
+  row 800
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation wx1 rxy1 wy2 c1 rxy2 c2
+step wx1: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'checking';
+answer wx1
+  done UPDATE 1
+  ready T
+step rxy1: SELECT SUM(balance) FROM accounts;
+answer rxy1
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step wy2: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'savings';
+answer wy2
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step rxy2: SELECT SUM(balance) FROM accounts;
+answer rxy2
+  columns sum:1700:-1:-1:0
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready E
+step c2: COMMIT;
+answer c2
+  done ROLLBACK
+  ready I
+permutation wx1 rxy1 wy2 rxy2 c1 c2
+step wx1: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'checking';
+answer wx1
+  done UPDATE 1
+  ready T
+step rxy1: SELECT SUM(balance) FROM accounts;
+answer rxy1
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step wy2: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'savings';
+answer wy2
+  done UPDATE 1
+  ready T
+step rxy2: SELECT SUM(balance) FROM accounts;
+answer rxy2
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation wx1 rxy1 wy2 rxy2 c2 c1
+step wx1: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'checking';
+answer wx1
+  done UPDATE 1
+  ready T
+step rxy1: SELECT SUM(balance) FROM accounts;
+answer rxy1
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step wy2: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'savings';
+answer wy2
+  done UPDATE 1
+  ready T
+step rxy2: SELECT SUM(balance) FROM accounts;
+answer rxy2
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation wx1 wy2 rxy1 c1 rxy2 c2
+step wx1: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'checking';
+answer wx1
+  done UPDATE 1
+  ready T
+step wy2: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'savings';
+answer wy2
+  done UPDATE 1
+  ready T
+step rxy1: SELECT SUM(balance) FROM accounts;
+answer rxy1
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step rxy2: SELECT SUM(balance) FROM accounts;
+answer rxy2
+  columns sum:1700:-1:-1:0
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready E
+step c2: COMMIT;
+answer c2
+  done ROLLBACK
+  ready I
+permutation wx1 wy2 rxy1 rxy2 c1 c2
+step wx1: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'checking';
+answer wx1
+  done UPDATE 1
+  ready T
+step wy2: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'savings';
+answer wy2
+  done UPDATE 1
+  ready T
+step rxy1: SELECT SUM(balance) FROM accounts;
+answer rxy1
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step rxy2: SELECT SUM(balance) FROM accounts;
+answer rxy2
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation wx1 wy2 rxy1 rxy2 c2 c1
+step wx1: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'checking';
+answer wx1
+  done UPDATE 1
+  ready T
+step wy2: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'savings';
+answer wy2
+  done UPDATE 1
+  ready T
+step rxy1: SELECT SUM(balance) FROM accounts;
+answer rxy1
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step rxy2: SELECT SUM(balance) FROM accounts;
+answer rxy2
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation wx1 wy2 rxy2 rxy1 c1 c2
+step wx1: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'checking';
+answer wx1
+  done UPDATE 1
+  ready T
+step wy2: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'savings';
+answer wy2
+  done UPDATE 1
+  ready T
+step rxy2: SELECT SUM(balance) FROM accounts;
+answer rxy2
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step rxy1: SELECT SUM(balance) FROM accounts;
+answer rxy1
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation wx1 wy2 rxy2 rxy1 c2 c1
+step wx1: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'checking';
+answer wx1
+  done UPDATE 1
+  ready T
+step wy2: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'savings';
+answer wy2
+  done UPDATE 1
+  ready T
+step rxy2: SELECT SUM(balance) FROM accounts;
+answer rxy2
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step rxy1: SELECT SUM(balance) FROM accounts;
+answer rxy1
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation wx1 wy2 rxy2 c2 rxy1 c1
+step wx1: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'checking';
+answer wx1
+  done UPDATE 1
+  ready T
+step wy2: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'savings';
+answer wy2
+  done UPDATE 1
+  ready T
+step rxy2: SELECT SUM(balance) FROM accounts;
+answer rxy2
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rxy1: SELECT SUM(balance) FROM accounts;
+answer rxy1
+  columns sum:1700:-1:-1:0
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready E
+step c1: COMMIT;
+answer c1
+  done ROLLBACK
+  ready I
+permutation wy2 wx1 rxy1 c1 rxy2 c2
+step wy2: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'savings';
+answer wy2
+  done UPDATE 1
+  ready T
+step wx1: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'checking';
+answer wx1
+  done UPDATE 1
+  ready T
+step rxy1: SELECT SUM(balance) FROM accounts;
+answer rxy1
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step rxy2: SELECT SUM(balance) FROM accounts;
+answer rxy2
+  columns sum:1700:-1:-1:0
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready E
+step c2: COMMIT;
+answer c2
+  done ROLLBACK
+  ready I
+permutation wy2 wx1 rxy1 rxy2 c1 c2
+step wy2: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'savings';
+answer wy2
+  done UPDATE 1
+  ready T
+step wx1: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'checking';
+answer wx1
+  done UPDATE 1
+  ready T
+step rxy1: SELECT SUM(balance) FROM accounts;
+answer rxy1
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step rxy2: SELECT SUM(balance) FROM accounts;
+answer rxy2
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation wy2 wx1 rxy1 rxy2 c2 c1
+step wy2: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'savings';
+answer wy2
+  done UPDATE 1
+  ready T
+step wx1: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'checking';
+answer wx1
+  done UPDATE 1
+  ready T
+step rxy1: SELECT SUM(balance) FROM accounts;
+answer rxy1
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step rxy2: SELECT SUM(balance) FROM accounts;
+answer rxy2
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation wy2 wx1 rxy2 rxy1 c1 c2
+step wy2: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'savings';
+answer wy2
+  done UPDATE 1
+  ready T
+step wx1: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'checking';
+answer wx1
+  done UPDATE 1
+  ready T
+step rxy2: SELECT SUM(balance) FROM accounts;
+answer rxy2
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step rxy1: SELECT SUM(balance) FROM accounts;
+answer rxy1
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation wy2 wx1 rxy2 rxy1 c2 c1
+step wy2: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'savings';
+answer wy2
+  done UPDATE 1
+  ready T
+step wx1: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'checking';
+answer wx1
+  done UPDATE 1
+  ready T
+step rxy2: SELECT SUM(balance) FROM accounts;
+answer rxy2
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step rxy1: SELECT SUM(balance) FROM accounts;
+answer rxy1
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation wy2 wx1 rxy2 c2 rxy1 c1
+step wy2: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'savings';
+answer wy2
+  done UPDATE 1
+  ready T
+step wx1: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'checking';
+answer wx1
+  done UPDATE 1
+  ready T
+step rxy2: SELECT SUM(balance) FROM accounts;
+answer rxy2
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rxy1: SELECT SUM(balance) FROM accounts;
+answer rxy1
+  columns sum:1700:-1:-1:0
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready E
+step c1: COMMIT;
+answer c1
+  done ROLLBACK
+  ready I
+permutation wy2 rxy2 wx1 rxy1 c1 c2
+step wy2: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'savings';
+answer wy2
+  done UPDATE 1
+  ready T
+step rxy2: SELECT SUM(balance) FROM accounts;
+answer rxy2
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step wx1: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'checking';
+answer wx1
+  done UPDATE 1
+  ready T
+step rxy1: SELECT SUM(balance) FROM accounts;
+answer rxy1
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation wy2 rxy2 wx1 rxy1 c2 c1
+step wy2: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'savings';
+answer wy2
+  done UPDATE 1
+  ready T
+step rxy2: SELECT SUM(balance) FROM accounts;
+answer rxy2
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step wx1: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'checking';
+answer wx1
+  done UPDATE 1
+  ready T
+step rxy1: SELECT SUM(balance) FROM accounts;
+answer rxy1
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation wy2 rxy2 wx1 c2 rxy1 c1
+step wy2: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'savings';
+answer wy2
+  done UPDATE 1
+  ready T
+step rxy2: SELECT SUM(balance) FROM accounts;
+answer rxy2
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step wx1: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'checking';
+answer wx1
+  done UPDATE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rxy1: SELECT SUM(balance) FROM accounts;
+answer rxy1
+  columns sum:1700:-1:-1:0
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready E
+step c1: COMMIT;
+answer c1
+  done ROLLBACK
+  ready I
+permutation wy2 rxy2 c2 wx1 rxy1 c1
+step wy2: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'savings';
+answer wy2
+  done UPDATE 1
+  ready T
+step rxy2: SELECT SUM(balance) FROM accounts;
+answer rxy2
+  columns sum:1700:-1:-1:0
+  row 1000
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step wx1: UPDATE accounts SET balance = balance - 200 WHERE accountid = 'checking';
+answer wx1
+  done UPDATE 1
+  ready T
+step rxy1: SELECT SUM(balance) FROM accounts;
+answer rxy1
+  columns sum:1700:-1:-1:0
+  row 800
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I

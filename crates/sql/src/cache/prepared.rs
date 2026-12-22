@@ -3,7 +3,8 @@
 //! a table they read has changed since: Postgres invalidates a plan by the relations it
 //! references, so a table created elsewhere, even one that would now shadow a name, leaves it
 //! standing. As there, a different `search_path` also replans. A replan whose result row type
-//! differs fails with `0A000`.
+//! differs fails with `0A000`. An error of folding a constant (`1/0`) is one of planning, which
+//! Postgres does at `Bind`: it is kept until the plan is asked for.
 
 use std::sync::Arc;
 
@@ -15,7 +16,7 @@ use crate::catalog::Catalog;
 use crate::catalog::TableDef;
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{Expr, Rel};
-use crate::plan::{PlanSettings, plan_with};
+use crate::plan::{PlanSettings, Program, plan_with};
 use crate::types::SqlType;
 use crate::{OutputColumn, bind_sql};
 
@@ -59,7 +60,28 @@ pub struct Prepared {
     columns: Vec<OutputColumn>,
     params: Vec<SqlType>,
     tables: Vec<Arc<TableDef>>,
-    query: Query,
+    /// It is a `SELECT`.
+    reads: bool,
+    plan: SqlResult<Plan>,
+}
+
+#[derive(Debug)]
+struct Plan {
+    query: Arc<Query>,
+    program: Program,
+}
+
+/// Plans `bound`; the inner error is one that waits for the plan's first use.
+fn plan(bound: &Bound, settings: &PlanSettings) -> SqlResult<SqlResult<Plan>> {
+    let made = plan_with(bound, settings).and_then(|query| {
+        let query = Arc::new(query);
+        let program = Program::new(&query)?;
+        Ok(Plan { query, program })
+    });
+    match made {
+        Err(e) if !e.code.as_str().starts_with("22") => Err(e),
+        made => Ok(made),
+    }
 }
 
 impl Prepared {
@@ -73,6 +95,8 @@ impl Prepared {
     ) -> SqlResult<Prepared> {
         let bound = bind_sql(catalog, settings, text, param_types)?;
         Ok(Prepared {
+            plan: plan(&bound, plan_settings)?,
+            reads: matches!(bound.stmt, Statement::Select { .. }),
             text: text.to_string(),
             param_types: param_types.to_vec(),
             search_path: settings.search_path.clone(),
@@ -81,7 +105,6 @@ impl Prepared {
             columns: bound.columns().into_iter().cloned().collect(),
             params: bound.params.clone(),
             tables: tables(&bound),
-            query: plan_with(&bound, plan_settings)?,
         })
     }
 
@@ -108,7 +131,7 @@ impl Prepared {
     pub fn query(&mut self, catalog: &dyn Catalog, settings: &Settings) -> SqlResult<&Query> {
         let same_path = settings.search_path == self.search_path;
         if catalog.version() == self.version && same_path {
-            return Ok(&self.query);
+            return self.planned().map(|p| &*p.query);
         }
         let standing = same_path
             && self.tables.iter().all(|t| {
@@ -131,14 +154,28 @@ impl Prepared {
                     "cached plan must not change result type",
                 ));
             }
-            self.query = plan_with(&bound, &self.plan_settings)?;
+            self.plan = plan(&bound, &self.plan_settings)?;
             self.tables = tables(&bound);
             self.columns = columns;
             self.params = bound.params;
             self.search_path.clone_from(&settings.search_path);
         }
         self.version = catalog.version();
-        Ok(&self.query)
+        self.planned().map(|p| &*p.query)
+    }
+
+    fn planned(&self) -> SqlResult<&Plan> {
+        self.plan.as_ref().map_err(Clone::clone)
+    }
+
+    /// Whether it is a `SELECT`: it only reads.
+    pub fn reads(&self) -> bool {
+        self.reads
+    }
+
+    /// The same plan as [`Prepared::query`] last gave, in the form its runner wants.
+    pub fn program(&self) -> SqlResult<&Program> {
+        self.planned().map(|p| &p.program)
     }
 }
 
@@ -189,6 +226,22 @@ mod tests {
         let before = query_ptr(&mut p, &c).expect("replans");
         assert_eq!(p.version(), c.version());
         assert_eq!(query_ptr(&mut p, &c).expect("same"), before);
+    }
+
+    #[test]
+    fn a_constant_that_fails_fails_when_the_plan_is_asked_for() {
+        let mut c = catalog();
+        let s = Settings::default();
+        let new = |sql: &str| Prepared::new(&catalog(), &s, &PlanSettings::default(), sql, &[]);
+        let mut p = new("select 1/0 from pt").expect("Parse only binds");
+        assert!(p.reads() && p.columns().len() == 1);
+        for _ in 0..2 {
+            assert_eq!(p.query(&c, &s).expect_err("folds").code.as_str(), "22012");
+            assert_eq!(p.program().expect_err("folds").code.as_str(), "22012");
+            c.apply_ddl("create index pt_a on pt (a)").expect("ddl");
+        }
+        assert!(!new("delete from pt").expect("prepares").reads());
+        assert_eq!(new("select x").expect_err("binds").code.as_str(), "42703");
     }
 
     #[test]

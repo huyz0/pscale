@@ -1,0 +1,583 @@
+> create table t (a int primary key, b text, n numeric(10,3), d date, ts timestamp, ok bool, l int8, s int2, f float8, v varchar(5))
+done CREATE TABLE
+ready I
+> insert into t values (1,'one',1.5,'2024-02-29','2024-02-29 01:02:03.25',true,9000000000,7,0.1,'abc'), (2,null,null,null,null,null,null,null,null,null), (3,'three',-12345.678,'infinity','-infinity',false,-1,-32768,'nan','é')
+done INSERT 0 3
+ready I
+> \parse - select * from t where a = $1
+> \describe s -
+> \bind - - ['1']
+> \describe p -
+> \execute - 0
+> \sync
+parsed
+parameters 23
+columns a:23:4:-1:0 b:25:-1:-1:0 n:1700:-1:655367:0 d:1082:4:-1:0 ts:1114:8:-1:0 ok:16:1:-1:0 l:20:8:-1:0 s:21:2:-1:0 f:701:8:-1:0 v:1043:-1:9:0
+bound
+columns a:23:4:-1:0 b:25:-1:-1:0 n:1700:-1:655367:0 d:1082:4:-1:0 ts:1114:8:-1:0 ok:16:1:-1:0 l:20:8:-1:0 s:21:2:-1:0 f:701:8:-1:0 v:1043:-1:9:0
+row 1 | one | 1.500 | 2024-02-29 | 2024-02-29 01:02:03.25 | t | 9000000000 | 7 | 0.1 | abc
+done SELECT 1
+ready I
+> \parse all select * from t order by a
+> \bind - all [] [1]
+> \describe p -
+> \execute - 0
+> \sync
+parsed
+bound
+columns a:23:4:-1:1 b:25:-1:-1:1 n:1700:-1:655367:1 d:1082:4:-1:1 ts:1114:8:-1:1 ok:16:1:-1:1 l:20:8:-1:1 s:21:2:-1:1 f:701:8:-1:1 v:1043:-1:9:1
+row \x00000001 | one | \x000200000000000300011388 | \x00002279 | \x0002b5799378a950 | \x01 | \x0000000218711a00 | \x0007 | \x3fb999999999999a | abc
+row \x00000002 | null | null | null | null | null | null | null | null | null
+row \x00000003 | three | \x0003000140000003000109291a7c | \x7fffffff | \x8000000000000000 | \x00 | \xffffffffffffffff | \x8000 | \x7ff8000000000000 | é
+done SELECT 3
+ready I
+> \bind - all [] [0 1 0 1 0 1 0 1 0 1]
+> \execute - 0
+> \sync
+bound
+row 1 | one | 1.500 | \x00002279 | 2024-02-29 01:02:03.25 | \x01 | 9000000000 | \x0007 | 0.1 | abc
+row 2 | null | null | null | null | null | null | null | null | null
+row 3 | three | -12345.678 | \x7fffffff | -infinity | \x00 | -1 | \x8000 | NaN | é
+done SELECT 3
+ready I
+> \bind - all [] [1 0]
+> \execute - 0
+> \sync
+error | S ERROR | C 08P01 | M bind message has 2 result formats but query has 10 columns
+ready I
+> \parse eq select a from t where b = $1 or n = $2 or d = $3 or ts = $4 or ok = $5 or l = $6 or s = $7 or f = $8 or v = $9 order by a
+> \describe s eq
+> \bind - eq [x'6f6e65' null null null null null null null null]
+> \execute - 0
+> \bind - eq [null x'000200000000000300011388' null null null null null null null]
+> \execute - 0
+> \sync
+parsed
+parameters 25 1700 1082 1114 16 20 21 701 25
+columns a:23:4:-1:0
+bound
+row 1
+done SELECT 1
+bound
+row 1
+done SELECT 1
+ready I
+> \bind - eq [null x'0003000140000003000109291a7c' null null null null null null null]
+> \execute - 0
+> \sync
+bound
+row 3
+done SELECT 1
+ready I
+> \bind - eq [null null x'00002279' null null null null null null]
+> \execute - 0
+> \sync
+bound
+row 1
+done SELECT 1
+ready I
+> \bind - eq [null null null x'8000000000000000' null null null null null]
+> \execute - 0
+> \sync
+bound
+row 3
+done SELECT 1
+ready I
+> \bind - eq [null null null null x'01' null null null null]
+> \execute - 0
+> \sync
+bound
+row 1
+done SELECT 1
+ready I
+> \bind - eq [null null null null null x'0000000218711a00' null null null]
+> \execute - 0
+> \sync
+bound
+row 1
+done SELECT 1
+ready I
+> \bind - eq [null null null null null null x'8000' null null]
+> \execute - 0
+> \sync
+bound
+row 3
+done SELECT 1
+ready I
+> \bind - eq [null null null null null null null x'3fb999999999999a' null]
+> \execute - 0
+> \sync
+bound
+row 1
+done SELECT 1
+ready I
+> \bind - eq [null null null null null null null null x'c3a9']
+> \execute - 0
+> \sync
+bound
+row 3
+done SELECT 1
+ready I
+> \bind - eq [null '1.x' null null null null null null null]
+> \sync
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "1.x" | W unnamed portal parameter $2 = '...'
+ready I
+> \bind p1 eq [null null 'nope' null null null null null null]
+> \sync
+error | S ERROR | C 22007 | M invalid input syntax for type date: "nope" | W portal "p1" parameter $3 = '...'
+ready I
+> \bind - eq [null null x'0000' null null null null null null]
+> \sync
+error | S ERROR | C 08P01 | M insufficient data left in message | W unnamed portal parameter $3
+ready I
+> \bind - eq [null null x'0000000000' null null null null null null]
+> \sync
+error | S ERROR | C 22P03 | M incorrect binary data format in bind parameter 3 | W unnamed portal parameter $3
+ready I
+> \bind - eq [x'ff' null null null null null null null null]
+> \sync
+error | S ERROR | C 22021 | M invalid byte sequence for encoding "UTF8": 0xff | W unnamed portal parameter $1
+ready I
+> \bind - eq ['1']
+> \sync
+error | S ERROR | C 08P01 | M bind message supplies 1 parameters, but prepared statement "eq" requires 9
+ready I
+> \bind - nosuch
+> \sync
+error | S ERROR | C 26000 | M prepared statement "nosuch" does not exist
+ready I
+> \bind - all [] [1 0 1]
+> \sync
+error | S ERROR | C 08P01 | M bind message has 3 result formats but query has 10 columns
+ready I
+> \bind - all [] [2]
+> \sync
+bound
+ready I
+> \parse i4 [23] select $1
+> \bind - i4 [x'00']
+> \sync
+parsed
+error | S ERROR | C 08P01 | M insufficient data left in message | W unnamed portal parameter $1
+ready I
+> \bind - i4 ['99999999999']
+> \sync
+error | S ERROR | C 22003 | M value "99999999999" is out of range for type integer | W unnamed portal parameter $1 = '...'
+ready I
+> \bind - i4 [' 12 '] [1]
+> \execute - 0
+> \sync
+bound
+row \x0000000c
+done SELECT 1
+ready I
+> \parse long [1043] select a from t where b = $1 and a = $2
+> \describe s long
+> \sync
+parsed
+parameters 1043 23
+columns a:23:4:-1:0
+ready I
+> \parse unk select $1, $2 || 'x', $3 + 1, $4 is null
+> \describe s unk
+> \sync
+error | S ERROR | C 42P18 | M could not determine data type of parameter $4
+ready I
+> \parse no select $2
+> \sync
+error | S ERROR | C 42P18 | M could not determine data type of parameter $1
+ready I
+> \parse bad selec 1
+> \sync
+error | S ERROR | C 42601 | M syntax error at or near "selec" | P 1
+ready I
+> \parse two select 1; select 2
+> \sync
+error | S ERROR | C 42601 | M cannot insert multiple commands into a prepared statement
+ready I
+> \parse dup select 1
+> \parse dup select 2
+> \sync
+parsed
+error | S ERROR | C 42P05 | M prepared statement "dup" already exists
+ready I
+> \parse s3 select a, b from t order by a
+> \bind c s3
+> \execute c 1
+> \execute c 1
+> \execute c 5
+> \execute c 1
+> \sync
+parsed
+bound
+row 1 | one
+suspended
+row 2 | null
+suspended
+row 3 | three
+done SELECT 1
+done SELECT 0
+ready I
+> \execute c 1
+> \sync
+error | S ERROR | C 34000 | M portal "c" does not exist
+ready I
+> begin
+done BEGIN
+ready T
+> \bind c s3
+> \execute c 2
+> \sync
+bound
+row 1 | one
+row 2 | null
+suspended
+ready T
+> insert into t (a) values (4)
+done INSERT 0 1
+ready T
+> \execute c 0
+> \sync
+row 3 | three
+done SELECT 1
+ready T
+> \execute c 0
+> \sync
+done SELECT 0
+ready T
+> \bind c s3
+> \sync
+error | S ERROR | C 42P03 | M cursor "c" already exists
+ready E
+> \bind d s3
+> \execute d 1
+> \close p c
+> \close p nosuch
+> \describe p c
+> \sync
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> rollback
+done ROLLBACK
+ready I
+> \bind - s3
+> \execute - 3
+> \execute - 1
+> \sync
+bound
+row 1 | one
+row 2 | null
+row 3 | three
+suspended
+done SELECT 0
+ready I
+> \parse ins insert into t (a, b) values ($1, $2) returning a, b
+> \describe s ins
+> \bind - ins ['10' 'ten'] [1 0]
+> \describe p -
+> \execute - 0
+> \execute - 0
+> \sync
+parsed
+parameters 23 25
+columns a:23:4:-1:0 b:25:-1:-1:0
+bound
+columns a:23:4:-1:1 b:25:-1:-1:0
+row \x0000000a | ten
+done INSERT 0 1
+done INSERT 0 0
+ready I
+> \bind - ins ['11' 'eleven']
+> \execute - 1
+> \execute - 1
+> \sync
+bound
+row 11 | eleven
+suspended
+done INSERT 0 0
+ready I
+> \parse many insert into t (a) select a + 100 from t returning a
+> \bind - many
+> \execute - 2
+> \execute - 2
+> \execute - 0
+> \sync
+parsed
+bound
+row 101
+row 102
+suspended
+row 103
+row 110
+suspended
+row 111
+done INSERT 0 1
+ready I
+> select count(*) from t where a > 100
+columns count:20:8:-1:0
+row 5
+done SELECT 1
+ready I
+> \parse up update t set b = $2 where a = $1
+> \describe s up
+> \bind - up ['10' 'TEN']
+> \execute - 0
+> \bind - up ['77' 'none']
+> \execute - 0
+> \sync
+parsed
+parameters 23 25
+no data
+bound
+done UPDATE 1
+bound
+done UPDATE 0
+ready I
+> \parse e
+> \describe s e
+> \bind - e
+> \describe p -
+> \execute - 0
+> \execute - 0
+> \sync
+parsed
+parameters 
+no data
+bound
+no data
+empty query
+empty query
+ready I
+> \parse - insert into t (a) values (20)
+> \bind - -
+> \execute - 0
+> \parse - insert into t (a) values (20)
+> \bind - -
+> \execute - 0
+> \parse - insert into t (a) values (21)
+> \bind - -
+> \execute - 0
+> \sync
+parsed
+bound
+done INSERT 0 1
+parsed
+bound
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (a)=(20) already exists. | s public | t t | n t_pkey
+ready I
+> select a from t where a between 20 and 29
+columns a:23:4:-1:0
+done SELECT 0
+ready I
+> \parse b begin
+> \parse c commit
+> \parse ins2 insert into t (a) values ($1)
+> \bind - ins2 ['22']
+> \execute - 0
+> \bind - b
+> \execute - 0
+> \bind - ins2 ['23']
+> \execute - 0
+> \sync
+parsed
+parsed
+parsed
+bound
+done INSERT 0 1
+bound
+done BEGIN
+bound
+done INSERT 0 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select a from t where a between 20 and 29
+columns a:23:4:-1:0
+done SELECT 0
+ready I
+> \bind - ins2 ['24']
+> \execute - 0
+> \bind - c
+> \execute - 0
+> \bind - ins2 ['24']
+> \execute - 0
+> \sync
+bound
+done INSERT 0 1
+bound
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done COMMIT
+bound
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (a)=(24) already exists. | s public | t t | n t_pkey
+ready I
+> select a from t where a between 20 and 29
+columns a:23:4:-1:0
+row 24
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> select 1/0
+error | S ERROR | C 22012 | M division by zero
+ready E
+> \parse - select 1
+> \sync
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> \bind - s3
+> \sync
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> \describe s s3
+> \sync
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> \parse r rollback
+> \bind - r
+> \execute - 0
+> \sync
+parsed
+bound
+done ROLLBACK
+ready I
+> create table g (a int, b int)
+done CREATE TABLE
+ready I
+> insert into g values (1, 2)
+done INSERT 0 1
+ready I
+> \parse g1 select * from g
+> \bind - g1
+> \execute - 0
+> \sync
+parsed
+bound
+row 1 | 2
+done SELECT 1
+ready I
+> create index on g (a)
+done CREATE INDEX
+ready I
+> \bind - g1
+> \execute - 0
+> \sync
+bound
+row 1 | 2
+done SELECT 1
+ready I
+> drop table g
+done DROP TABLE
+ready I
+> \bind - g1
+> \sync
+error | S ERROR | C 42P01 | M relation "g" does not exist | P 15
+ready I
+> create table g (a int, b int)
+done CREATE TABLE
+ready I
+> insert into g values (5, 6)
+done INSERT 0 1
+ready I
+> \bind - g1
+> \execute - 0
+> \sync
+bound
+row 5 | 6
+done SELECT 1
+ready I
+> drop table g
+done DROP TABLE
+ready I
+> create table g (a int, b text, c int)
+done CREATE TABLE
+ready I
+> \bind - g1
+> \sync
+error | S ERROR | C 0A000 | M cached plan must not change result type
+ready I
+> \describe s g1
+> \sync
+parameters 
+error | S ERROR | C 0A000 | M cached plan must not change result type
+ready I
+> \parse cr create table x (a int)
+> \describe s cr
+> \bind - cr
+> \describe p -
+> \execute - 0
+> \sync
+parsed
+parameters 
+no data
+bound
+no data
+done CREATE TABLE
+ready I
+> \bind - cr
+> \execute - 0
+> \sync
+bound
+error | S ERROR | C 42P07 | M relation "x" already exists
+ready I
+> \parse sh show datestyle
+> \describe s sh
+> \bind - sh
+> \describe p -
+> \execute - 0
+> \sync
+parsed
+parameters 
+columns DateStyle:25:-1:-1:0
+bound
+columns DateStyle:25:-1:-1:0
+row ISO, MDY
+done SHOW
+ready I
+> \parse set set datestyle to sql, dmy
+> \bind - set
+> \execute - 0
+> \bind - all
+> \execute - 1
+> \bind - i4 ['1']
+> \sync
+parsed
+bound
+done SET
+bound
+row 1 | one | 1.500 | 29/02/2024 | 29/02/2024 01:02:03.25 | t | 9000000000 | 7 | 0.1 | abc
+suspended
+bound
+parameter DateStyle=SQL, DMY
+ready I
+> \parse dt select d from t where d = $1
+> \bind - dt ['29/02/2024']
+> \execute - 0
+> \sync
+parsed
+bound
+row 29/02/2024
+done SELECT 1
+ready I
+> \parse z select 1/a from t where a = $1
+> \bind - z ['0']
+> \execute - 0
+> \parse z2 select 1/0
+> \bind - z2
+> \execute - 0
+> \bind - z ['1']
+> \execute - 0
+> \sync
+parsed
+bound
+done SELECT 0
+parsed
+error | S ERROR | C 22012 | M division by zero
+ready I
+> \close s z
+> \bind - z ['1']
+> \sync
+closed statement or portal
+error | S ERROR | C 26000 | M prepared statement "z" does not exist
+ready I
