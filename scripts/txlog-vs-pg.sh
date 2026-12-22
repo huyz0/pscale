@@ -99,7 +99,7 @@ done
 win='^<replica::One>::window$'
 eng='^<pscale_txn::engine::Engine>::(begin|write|commit(::<.*>)?|on_durable)$'
 # Engine::commit's inclusive count holds the record's hand-off to the log: added back.
-sub='^<pscale_txn::replica::Submit<.*> as pscale_txn::CommitLog>::append$'
+sub='^<pscale_txn::replica::host::Submit<.*> as pscale_txn::CommitLog>::append$'
 read -r a_win a_eng a_sub < <(incl "$tmp/ps300.cg" "$win" "$eng" "$sub")
 read -r b_win b_eng b_sub < <(incl "$tmp/ps600.cg" "$win" "$eng" "$sub")
 for c in "$pg_ins" "$pg_flush" "$pg_exec" "$pg_commit" "$a_win" "$a_eng" "$a_sub" "$b_win" "$b_eng" "$b_sub"; do
