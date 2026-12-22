@@ -57,6 +57,7 @@ impl Engine {
         self.committing.clear();
         self.buffered = 0;
         self.read_waits.clear();
+        self.insert_waits.clear();
         self.pins.clear();
         self.woken.clear();
         self.moves = super::row::Moves::default();

@@ -11,3 +11,4 @@ crates/exec/tests/agg_peak.rs  a test-only GlobalAlloc that tracks live and peak
 crates/exec/tests/column_bytes.rs  a test-only GlobalAlloc that counts live and allocated heap bytes, forwarding to System: implementing GlobalAlloc has no safe form
 crates/sql/benches/plan.rs  a bench-only counting GlobalAlloc that forwards to jemalloc (the node's, OQ-56), for the allocations per cache hit (AC-51): implementing GlobalAlloc has no safe form
 crates/gateway/tests/stream.rs  a test-only GlobalAlloc that tracks live and peak heap bytes, forwarding to System: implementing GlobalAlloc has no safe form
+crates/sst/src/block.rs  software prefetch of the lines a point read will touch (`_mm_prefetch` has no safe form): store files/get 1.55 to 1.35 µs a row over 200,000 warm rows; the address is always that of a live reference

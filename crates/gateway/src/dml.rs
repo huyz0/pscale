@@ -107,6 +107,9 @@ impl Target<'_> {
         let to = self.key(&new)?;
         if to == key {
             self.st.txn.write(&key, Some(&value))?;
+            if self.mode(&old, &new) == LockMode::Update {
+                self.st.txn.note_move(&key, &key)?;
+            }
         } else {
             if !self.claim(&to, &value).await? {
                 return Err(self.primary_key_taken(&new));

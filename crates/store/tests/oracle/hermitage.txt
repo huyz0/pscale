@@ -1,0 +1,419 @@
+# g0 rc
+0 begin rc -> ok
+1 begin rc -> ok
+0 update 1 11 -> 1
+1 update 1 12 -> wait
+0 update 2 21 -> 1
+0 commit -> ok
+1 . -> 1
+1 commit -> ok
+= 0=00 1=12 2=21 3=30 4=40 5=50 6=60 7=70
+
+# g1a rc
+0 begin rc -> ok
+1 begin rc -> ok
+0 update 1 101 -> 1
+1 scan 0 8 -> 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+0 rollback -> ok
+1 scan 0 8 -> 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+1 commit -> ok
+= 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+
+# g1b rc
+0 begin rc -> ok
+1 begin rc -> ok
+0 update 1 101 -> 1
+1 scan 0 8 -> 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+0 update 1 11 -> 1
+0 commit -> ok
+1 scan 0 8 -> 0=00 1=11 2=20 3=30 4=40 5=50 6=60 7=70
+1 commit -> ok
+= 0=00 1=11 2=20 3=30 4=40 5=50 6=60 7=70
+
+# g1c rc
+0 begin rc -> ok
+1 begin rc -> ok
+0 update 1 11 -> 1
+1 update 2 22 -> 1
+0 read 2 -> 2=20
+1 read 1 -> 1=10
+0 commit -> ok
+1 commit -> ok
+= 0=00 1=11 2=22 3=30 4=40 5=50 6=60 7=70
+
+# otv rc
+0 begin rc -> ok
+1 begin rc -> ok
+2 begin rc -> ok
+0 update 1 11 -> 1
+0 update 2 19 -> 1
+1 update 1 12 -> wait
+0 commit -> ok
+1 . -> 1
+2 read 1 -> 1=11
+1 commit -> ok
+2 commit -> ok
+= 0=00 1=12 2=19 3=30 4=40 5=50 6=60 7=70
+
+# pmp rc
+0 begin rc -> ok
+1 begin rc -> ok
+0 scan 3 8 -> 3=30 4=40 5=50 6=60 7=70
+1 insert 9 30 -> 1
+1 commit -> ok
+0 scan 3 10 -> 3=30 4=40 5=50 6=60 7=70 9=30
+0 commit -> ok
+= 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70 9=30
+
+# pmp-write rc
+0 begin rc -> ok
+1 begin rc -> ok
+0 update 1 20 -> 1
+0 update 2 30 -> 1
+1 scan 0 8 -> 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+1 delete 2 -> wait
+0 commit -> ok
+1 . -> 1
+1 commit -> ok
+= 0=00 1=20 3=30 4=40 5=50 6=60 7=70
+
+# p4 rc
+0 begin rc -> ok
+1 begin rc -> ok
+0 read 1 -> 1=10
+1 read 1 -> 1=10
+0 update 1 11 -> 1
+1 update 1 11 -> wait
+0 commit -> ok
+1 . -> 1
+1 commit -> ok
+= 0=00 1=11 2=20 3=30 4=40 5=50 6=60 7=70
+
+# g-single rc
+0 begin rc -> ok
+1 begin rc -> ok
+0 read 1 -> 1=10
+1 read 1 -> 1=10
+1 read 2 -> 2=20
+1 update 1 12 -> 1
+1 update 2 18 -> 1
+1 commit -> ok
+0 read 2 -> 2=18
+0 commit -> ok
+= 0=00 1=12 2=18 3=30 4=40 5=50 6=60 7=70
+
+# g-single-write rc
+0 begin rc -> ok
+1 begin rc -> ok
+0 read 1 -> 1=10
+1 scan 0 8 -> 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+1 update 1 12 -> 1
+1 update 2 18 -> 1
+1 commit -> ok
+0 delete 2 -> 1
+0 commit -> ok
+= 0=00 1=12 3=30 4=40 5=50 6=60 7=70
+
+# g2-item rc
+0 begin rc -> ok
+1 begin rc -> ok
+0 read 1 -> 1=10
+0 read 2 -> 2=20
+1 read 1 -> 1=10
+1 read 2 -> 2=20
+0 update 1 11 -> 1
+1 update 2 21 -> 1
+0 commit -> ok
+1 commit -> ok
+= 0=00 1=11 2=21 3=30 4=40 5=50 6=60 7=70
+
+# g2 rc
+0 begin rc -> ok
+1 begin rc -> ok
+0 scan 0 20 -> 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+1 scan 0 20 -> 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+0 insert 13 30 -> 1
+1 insert 14 42 -> 1
+0 commit -> ok
+1 commit -> ok
+= 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70 13=30 14=42
+
+# g0 rr
+0 begin rr -> ok
+1 begin rr -> ok
+0 update 1 11 -> 1
+1 update 1 12 -> wait
+0 update 2 21 -> 1
+0 commit -> ok
+1 . -> 40001
+1 rollback -> ok
+= 0=00 1=11 2=21 3=30 4=40 5=50 6=60 7=70
+
+# g1a rr
+0 begin rr -> ok
+1 begin rr -> ok
+0 update 1 101 -> 1
+1 scan 0 8 -> 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+0 rollback -> ok
+1 scan 0 8 -> 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+1 commit -> ok
+= 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+
+# g1b rr
+0 begin rr -> ok
+1 begin rr -> ok
+0 update 1 101 -> 1
+1 scan 0 8 -> 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+0 update 1 11 -> 1
+0 commit -> ok
+1 scan 0 8 -> 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+1 commit -> ok
+= 0=00 1=11 2=20 3=30 4=40 5=50 6=60 7=70
+
+# g1c rr
+0 begin rr -> ok
+1 begin rr -> ok
+0 update 1 11 -> 1
+1 update 2 22 -> 1
+0 read 2 -> 2=20
+1 read 1 -> 1=10
+0 commit -> ok
+1 commit -> ok
+= 0=00 1=11 2=22 3=30 4=40 5=50 6=60 7=70
+
+# otv rr
+0 begin rr -> ok
+1 begin rr -> ok
+2 begin rr -> ok
+0 update 1 11 -> 1
+0 update 2 19 -> 1
+1 update 1 12 -> wait
+0 commit -> ok
+1 . -> 40001
+2 read 1 -> 1=11
+1 rollback -> ok
+2 commit -> ok
+= 0=00 1=11 2=19 3=30 4=40 5=50 6=60 7=70
+
+# pmp rr
+0 begin rr -> ok
+1 begin rr -> ok
+0 scan 3 8 -> 3=30 4=40 5=50 6=60 7=70
+1 insert 9 30 -> 1
+1 commit -> ok
+0 scan 3 10 -> 3=30 4=40 5=50 6=60 7=70
+0 commit -> ok
+= 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70 9=30
+
+# pmp-write rr
+0 begin rr -> ok
+1 begin rr -> ok
+0 update 1 20 -> 1
+0 update 2 30 -> 1
+1 scan 0 8 -> 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+1 delete 2 -> wait
+0 commit -> ok
+1 . -> 40001
+1 rollback -> ok
+= 0=00 1=20 2=30 3=30 4=40 5=50 6=60 7=70
+
+# p4 rr
+0 begin rr -> ok
+1 begin rr -> ok
+0 read 1 -> 1=10
+1 read 1 -> 1=10
+0 update 1 11 -> 1
+1 update 1 11 -> wait
+0 commit -> ok
+1 . -> 40001
+1 rollback -> ok
+= 0=00 1=11 2=20 3=30 4=40 5=50 6=60 7=70
+
+# g-single rr
+0 begin rr -> ok
+1 begin rr -> ok
+0 read 1 -> 1=10
+1 read 1 -> 1=10
+1 read 2 -> 2=20
+1 update 1 12 -> 1
+1 update 2 18 -> 1
+1 commit -> ok
+0 read 2 -> 2=20
+0 commit -> ok
+= 0=00 1=12 2=18 3=30 4=40 5=50 6=60 7=70
+
+# g-single-write rr
+0 begin rr -> ok
+1 begin rr -> ok
+0 read 1 -> 1=10
+1 scan 0 8 -> 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+1 update 1 12 -> 1
+1 update 2 18 -> 1
+1 commit -> ok
+0 delete 2 -> 40001
+0 rollback -> ok
+= 0=00 1=12 2=18 3=30 4=40 5=50 6=60 7=70
+
+# g2-item rr
+0 begin rr -> ok
+1 begin rr -> ok
+0 read 1 -> 1=10
+0 read 2 -> 2=20
+1 read 1 -> 1=10
+1 read 2 -> 2=20
+0 update 1 11 -> 1
+1 update 2 21 -> 1
+0 commit -> ok
+1 commit -> ok
+= 0=00 1=11 2=21 3=30 4=40 5=50 6=60 7=70
+
+# g2 rr
+0 begin rr -> ok
+1 begin rr -> ok
+0 scan 0 20 -> 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+1 scan 0 20 -> 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+0 insert 13 30 -> 1
+1 insert 14 42 -> 1
+0 commit -> ok
+1 commit -> ok
+= 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70 13=30 14=42
+
+# g0 ser
+0 begin ser -> ok
+1 begin ser -> ok
+0 update 1 11 -> 1
+1 update 1 12 -> wait
+0 update 2 21 -> 1
+0 commit -> ok
+1 . -> 40001
+1 rollback -> ok
+= 0=00 1=11 2=21 3=30 4=40 5=50 6=60 7=70
+
+# g1a ser
+0 begin ser -> ok
+1 begin ser -> ok
+0 update 1 101 -> 1
+1 scan 0 8 -> 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+0 rollback -> ok
+1 scan 0 8 -> 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+1 commit -> ok
+= 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+
+# g1b ser
+0 begin ser -> ok
+1 begin ser -> ok
+0 update 1 101 -> 1
+1 scan 0 8 -> 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+0 update 1 11 -> 1
+0 commit -> ok
+1 scan 0 8 -> 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+1 commit -> ok
+= 0=00 1=11 2=20 3=30 4=40 5=50 6=60 7=70
+
+# g1c ser
+0 begin ser -> ok
+1 begin ser -> ok
+0 update 1 11 -> 1
+1 update 2 22 -> 1
+0 read 2 -> 2=20
+1 read 1 -> 1=10
+0 commit -> ok
+1 commit -> 40001
+= 0=00 1=11 2=20 3=30 4=40 5=50 6=60 7=70
+
+# otv ser
+0 begin ser -> ok
+1 begin ser -> ok
+2 begin ser -> ok
+0 update 1 11 -> 1
+0 update 2 19 -> 1
+1 update 1 12 -> wait
+0 commit -> ok
+1 . -> 40001
+2 read 1 -> 1=11
+1 rollback -> ok
+2 commit -> ok
+= 0=00 1=11 2=19 3=30 4=40 5=50 6=60 7=70
+
+# pmp ser
+0 begin ser -> ok
+1 begin ser -> ok
+0 scan 3 8 -> 3=30 4=40 5=50 6=60 7=70
+1 insert 9 30 -> 1
+1 commit -> ok
+0 scan 3 10 -> 3=30 4=40 5=50 6=60 7=70
+0 commit -> ok
+= 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70 9=30
+
+# pmp-write ser
+0 begin ser -> ok
+1 begin ser -> ok
+0 update 1 20 -> 1
+0 update 2 30 -> 1
+1 scan 0 8 -> 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+1 delete 2 -> wait
+0 commit -> ok
+1 . -> 40001
+1 rollback -> ok
+= 0=00 1=20 2=30 3=30 4=40 5=50 6=60 7=70
+
+# p4 ser
+0 begin ser -> ok
+1 begin ser -> ok
+0 read 1 -> 1=10
+1 read 1 -> 1=10
+0 update 1 11 -> 1
+1 update 1 11 -> wait
+0 commit -> ok
+1 . -> 40001
+1 rollback -> ok
+= 0=00 1=11 2=20 3=30 4=40 5=50 6=60 7=70
+
+# g-single ser
+0 begin ser -> ok
+1 begin ser -> ok
+0 read 1 -> 1=10
+1 read 1 -> 1=10
+1 read 2 -> 2=20
+1 update 1 12 -> 1
+1 update 2 18 -> 1
+1 commit -> ok
+0 read 2 -> 2=20
+0 commit -> ok
+= 0=00 1=12 2=18 3=30 4=40 5=50 6=60 7=70
+
+# g-single-write ser
+0 begin ser -> ok
+1 begin ser -> ok
+0 read 1 -> 1=10
+1 scan 0 8 -> 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+1 update 1 12 -> 1
+1 update 2 18 -> 1
+1 commit -> ok
+0 delete 2 -> 40001
+0 rollback -> ok
+= 0=00 1=12 2=18 3=30 4=40 5=50 6=60 7=70
+
+# g2-item ser
+0 begin ser -> ok
+1 begin ser -> ok
+0 read 1 -> 1=10
+0 read 2 -> 2=20
+1 read 1 -> 1=10
+1 read 2 -> 2=20
+0 update 1 11 -> 1
+1 update 2 21 -> 1
+0 commit -> ok
+1 commit -> 40001
+= 0=00 1=11 2=20 3=30 4=40 5=50 6=60 7=70
+
+# g2 ser
+0 begin ser -> ok
+1 begin ser -> ok
+0 scan 0 20 -> 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+1 scan 0 20 -> 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70
+0 insert 13 30 -> 1
+1 insert 14 42 -> 1
+0 commit -> ok
+1 commit -> 40001
+= 0=00 1=10 2=20 3=30 4=40 5=50 6=60 7=70 13=30

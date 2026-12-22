@@ -180,6 +180,7 @@ proptest! {
 #[test]
 fn a_commit_below_the_cut_is_refused_even_after_its_part_is_gone() {
     let mut p = Parts::new();
+    p.apply(b"c", ts(3), Some(b"0")).unwrap();
     p.apply(b"a", ts(5), Some(b"1")).unwrap();
     p.freeze(2);
     let frozen = |t| {
@@ -196,6 +197,7 @@ fn a_commit_below_the_cut_is_refused_even_after_its_part_is_gone() {
     );
     assert_eq!(p.apply(b"b", ts(4), None), frozen(4));
     assert_eq!(p.apply(b"b", ts(5), None), frozen(5));
+    assert_eq!(p.apply(b"c", ts(4), None), frozen(4));
     assert!(frozen(4).unwrap_err().to_string().contains("cut"));
     assert_eq!(p.take_covered(2, None).len(), 1);
     assert_eq!(p.bytes(), 0);

@@ -11,6 +11,7 @@ use pscale_blob::{BlobError, ByteRange, ObjectKey, Priority};
 use super::decoded::Source;
 use super::{Admit, Cache, Verifier};
 
+use crate::key::decoded_hash;
 use crate::{BlockKey, CacheClass, PageSink};
 
 /// The most bytes one coalesced read fetches in one GET, gaps between blocks included: a scan
@@ -22,6 +23,8 @@ pub const MAX_COALESCED_SPAN: u32 = 8 << 20;
 pub struct CachedObject {
     pub(super) cache: Cache,
     pub(super) key: ObjectKey,
+    /// Its [`object_hash`](crate::key::object_hash).
+    pub(super) hash: u64,
     pub(super) len: Arc<OnceLock<u64>>,
     pub(super) class: CacheClass,
     pub(super) priority: Priority,
@@ -243,8 +246,8 @@ impl CachedObject {
 
     /// The decoded entry for `len` bytes at `offset`, if RAM holds it: one key, one lookup.
     fn decoded_hit(&self, offset: u64, len: u32) -> Option<Bytes> {
-        let dkey = BlockKey::decoded_new(self.key.clone(), offset, len);
-        let b = self.cache.0.ram.get(&dkey, dkey.hash64())?;
+        let hash = decoded_hash(self.hash, offset, len);
+        let b = self.cache.0.ram.get_decoded(&self.key, offset, len, hash)?;
         self.cache
             .0
             .counters

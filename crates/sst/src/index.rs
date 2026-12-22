@@ -175,11 +175,10 @@ impl<'a> PartitionView<'a> {
         let mut c = Cursor::new(buf);
         let n = c.len(buf.len() / (MIN_ENTRY + 4))?;
         let head = c.pos();
-        let entries_end = buf
-            .len()
-            .checked_sub(4 * n)
-            .filter(|&e| e >= head)
-            .ok_or(Error::Corrupt("index offsets"))?;
+        let entries_end = buf.len().checked_sub(4 * n);
+        let Some(entries_end) = entries_end.filter(|&e| e >= head) else {
+            return Err(Error::Corrupt("index offsets"));
+        };
         Ok(PartitionView {
             buf: &buf[..entries_end],
             head,

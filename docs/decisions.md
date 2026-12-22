@@ -1960,8 +1960,10 @@ a statement run, and how is the catalog stored and kept consistent with concurre
   snapshot and queue in arrival order, as `LockAcquire`'s wait mask does, so a stream of writers
   cannot starve DDL; a transaction that already holds the key goes ahead of the queue, as in
   `ProcSleep`, and the deadlock check follows the queue's edges.
-- **Row locks** go to those who wait in arrival order too, and a release wakes only whom nothing
-  blocks any more. A request that no holder blocks passes the waiters, as in Postgres, where only a
+- **Row locks** go to those who wait in arrival order too: a release wakes whom nothing blocks any
+  more, and who has an answer without the lock: a waiter whose row is gone, one above READ
+  COMMITTED whose row changed, and a unique insert once the key's writer ended. Those who follow a
+  row to a new key ask for that one in any order, as in Postgres. A request that no holder blocks passes the waiters, as in Postgres, where only a
   waiter takes the row's heavyweight lock.
 - **Idle transactions:** a READ COMMITTED session gives its snapshot up when it answers, keeping
   only the views of portals still open, so an idle block holds no old version back.
@@ -2082,6 +2084,10 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   it fails with `40001`. What it reads instead stands in for the file set its own leader still
   shows and for no other: once that leader shows a newer one, a later chunk reads that, since memory
   was let go for it `[test]`. No deletion delay is relied on for correctness.
+- **A row lock above READ COMMITTED** looks for a committed change of the row before it looks for a
+  holder, so a waiter woken by that change fails with `40001` though another holds the row by then.
+  Postgres 17 queues the waiter for the new holder first and then fails the same way
+  (`scripts/txn-oracle.py`, 2 of 2,059 histories): waiting could only delay the same error.
 - **Compaction horizon:** the lower of `folded_through` and the oldest open snapshot `[model]`,
   recorded in the manifest as `gc_horizon`.
 - **SST ids** are the first 16 bytes of SHA-256 over a base (128 random bits, logged in `Freeze` or

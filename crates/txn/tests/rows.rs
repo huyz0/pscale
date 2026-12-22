@@ -5,7 +5,7 @@ mod common;
 
 use common::{H, LEVELS};
 use pscale_txn::Isolation::{ReadCommitted, RepeatableRead, Serializable};
-use pscale_txn::LockMode::{KeyShare, NoKeyUpdate, Update};
+use pscale_txn::LockMode::{NoKeyUpdate, Update};
 use pscale_txn::WaitPolicy::Block;
 use pscale_txn::{Current, Insert, Memory, Settings, Step, TxnError, TxnId, View};
 
@@ -148,20 +148,6 @@ fn an_updated_row_is_waited_for_and_changed() {
         h.e.read_latest(t).unwrap().get(b"1"),
         Memory::Has(Some(&b"11"[..]))
     );
-}
-
-#[test]
-fn any_change_fails_above_read_committed() {
-    for iso in [RepeatableRead, Serializable] {
-        let mut h = H::hermitage();
-        let t = h.begin(iso);
-        let view = h.e.view(t).unwrap();
-        h.setup(&[(b"1", b"11")]);
-        assert_eq!(
-            h.e.lock_current(t, view, b"1", KeyShare),
-            Err(TxnError::SerializationFailure)
-        );
-    }
 }
 
 #[test]
@@ -334,6 +320,67 @@ fn two_rows_that_leave_one_key_in_one_commit_are_told_apart() {
 }
 
 #[test]
+fn a_row_born_under_a_deleted_one_s_key_is_not_taken_for_it() {
+    // DELETE id 1; INSERT id 1. DELETE id 2; UPDATE id 3 to 2, in one transaction.
+    let (mut h, t, view) = waiter();
+    let u = h.begin(ReadCommitted);
+    h.try_write(u, b"1", None).unwrap();
+    let sp = h.e.savepoint(u).unwrap();
+    assert_eq!(h.e.insert_unique(u, b"1", b"undone", None), INSERTED);
+    h.e.rollback_to(u, sp).unwrap();
+    assert_eq!(h.e.insert_unique(u, b"1", b"born", None), INSERTED);
+    h.try_write(u, b"2", None).unwrap();
+    mv(&mut h, u, b"3", b"2");
+    h.commit(u);
+    let deleted = Ok(Step::Done(Current::Deleted));
+    assert_eq!(h.e.lock_current(t, view, b"1", Update), deleted);
+    assert_eq!(h.e.lock_current(t, view, b"2", Update), deleted);
+    assert_eq!(h.e.lock_current(t, view, b"3", Update), changed(b"2"));
+    h.commit(t);
+    assert_eq!(h.e.moved_bytes(), 0);
+}
+
+#[test]
+fn rows_that_take_each_others_keys_are_each_followed() {
+    // UPDATE id = id + 1, last row first; then a swap of 1 and 2 by way of 9.
+    for (moves, ends) in [
+        (["34", "23", "12"], ["2", "3", "4"]),
+        (["19", "21", "92"], ["2", "1", "3"]),
+    ] {
+        let (mut h, t, view) = waiter();
+        let u = h.begin(ReadCommitted);
+        for m in moves {
+            mv(&mut h, u, &m.as_bytes()[..1], &m.as_bytes()[1..]);
+        }
+        h.commit(u);
+        for (from, to) in ["1", "2", "3"].iter().zip(ends) {
+            let got = h.e.lock_current(t, view, from.as_bytes(), Update);
+            let moved = *from != to;
+            let same = Ok(Step::Done(Current::Same));
+            assert_eq!(got, if moved { changed(to.as_bytes()) } else { same });
+        }
+        h.commit(t);
+        assert_eq!(h.e.moved_bytes(), 0);
+    }
+}
+
+#[test]
+fn an_insert_rolled_back_to_a_savepoint_leaves_no_charge() {
+    let (mut h, ..) = waiter();
+    let u = h.begin(ReadCommitted);
+    h.try_write(u, b"1", None).unwrap();
+    let before = h.e.memory_bytes();
+    for _ in 0..3 {
+        let sp = h.e.savepoint(u).unwrap();
+        assert_eq!(h.e.insert_unique(u, b"1", b"undone", None), INSERTED);
+        assert!(h.e.memory_bytes() > before);
+        h.e.rollback_to(u, sp).unwrap();
+        h.e.release(u, sp).unwrap();
+        assert_eq!(h.e.memory_bytes(), before);
+    }
+}
+
+#[test]
 fn a_pinned_view_keeps_the_moves_it_has_not_seen() {
     let (mut h, t, view) = waiter();
     h.e.pin(view);
@@ -397,31 +444,4 @@ fn a_derived_write_joins_ssi_from_its_first_operation() {
     assert_eq!(h.try_write(a, b"2", Some(b"a")), Ok(Step::Done(())));
     h.commit(a);
     assert_eq!(h.try_commit(b), Err(TxnError::SerializationFailure));
-}
-
-/// Postgres: of two `UPDATE`s that wait for one row, the first to come gets it first, and the
-/// next has it once that one ends or finds it gone.
-#[test]
-fn a_row_goes_to_who_waited_longest() {
-    let mut h = H::hermitage();
-    let [a, b, c, d] = [(); 4].map(|()| h.begin(ReadCommitted));
-    let [vb, vc, vd] = [b, c, d].map(|t| h.e.view(t).unwrap());
-    let lock = |h: &mut H, t, view| h.e.lock_current(t, view, b"1", NoKeyUpdate);
-    h.try_write(a, b"1", Some(b"11")).unwrap();
-    for (t, view) in [(b, vb), (c, vc), (d, vd)] {
-        assert_eq!(lock(&mut h, t, view), Ok(Step::Wait(a)));
-    }
-    h.commit(a);
-    assert_eq!(h.woken(), vec![b]);
-    assert_eq!(lock(&mut h, c, vc), Ok(Step::Wait(b)), "it may not pass");
-    assert_eq!(lock(&mut h, b, vb), changed(b"1"));
-    h.try_write(b, b"1", None).unwrap();
-    assert!(h.woken().is_empty());
-    h.commit(b);
-    assert_eq!(h.woken(), vec![c]);
-    // The row is gone: nobody holds it, and the last must not sleep on.
-    let deleted = Ok(Step::Done(Current::Deleted));
-    assert_eq!(lock(&mut h, c, vc), deleted);
-    assert_eq!(h.woken(), vec![d]);
-    assert_eq!(lock(&mut h, d, vd), deleted);
 }

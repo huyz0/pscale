@@ -66,6 +66,7 @@ pub struct Cursor<'a> {
 
 impl<'a> Cursor<'a> {
     /// A cursor at the start of `buf`.
+    #[inline]
     pub fn new(buf: &'a [u8]) -> Self {
         Cursor { buf, pos: 0 }
     }
@@ -76,6 +77,7 @@ impl<'a> Cursor<'a> {
     }
 
     /// True once every byte is consumed.
+    #[inline]
     pub fn is_empty(&self) -> bool {
         self.pos == self.buf.len()
     }
@@ -108,6 +110,7 @@ impl<'a> Cursor<'a> {
     }
 
     /// A little-endian u64.
+    #[inline]
     pub fn u64(&mut self) -> Result<u64> {
         Ok(u64::from_le_bytes(self.array()?))
     }
@@ -128,7 +131,7 @@ impl<'a> Cursor<'a> {
     }
 
     /// A LEB128 u64. Lengths in blocks are nearly always one byte: that case is inlined.
-    #[inline]
+    #[inline(always)]
     pub fn varint(&mut self) -> Result<u64> {
         match self.buf.get(self.pos) {
             Some(&b) if b < 0x80 => {
@@ -139,6 +142,7 @@ impl<'a> Cursor<'a> {
         }
     }
 
+    #[cold]
     fn long_varint(&mut self) -> Result<u64> {
         let mut v = 0u64;
         for shift in (0..64).step_by(7) {
@@ -155,13 +159,14 @@ impl<'a> Cursor<'a> {
     }
 
     /// A varint that must fit a `usize` no larger than `max`.
-    #[inline]
+    #[inline(always)]
     pub fn len(&mut self, max: usize) -> Result<usize> {
         let v = self.varint()?;
-        usize::try_from(v)
-            .ok()
-            .filter(|&n| n <= max)
-            .ok_or(Error::Corrupt("length out of bounds"))
+        // As in `take`: no error is built on a good call.
+        match usize::try_from(v) {
+            Ok(n) if n <= max => Ok(n),
+            _ => Err(Error::Corrupt("length out of bounds")),
+        }
     }
 
     /// A length-prefixed byte string of at most `max` bytes.

@@ -30,16 +30,6 @@ impl BlockKey {
         }
     }
 
-    /// The key of `len` bytes of `object` from `offset`, in its decoded form.
-    pub fn decoded_new(object: ObjectKey, offset: u64, len: u32) -> Self {
-        Self {
-            object,
-            offset,
-            len,
-            decoded: true,
-        }
-    }
-
     /// The key of the same range in its decoded form.
     pub fn decoded(&self) -> Self {
         Self {
@@ -48,18 +38,40 @@ impl BlockKey {
         }
     }
 
-    /// A 64-bit hash, the same on every run and every node: the NVMe tier stores it.
+    /// A 64-bit hash, the same on every run and every node: the NVMe tier stores a raw key's.
     pub fn hash64(&self) -> u64 {
-        let mut h = foldhash::fast::FixedState::with_seed(0x7073_6361_6c65_0001).build_hasher();
+        if self.decoded {
+            return decoded_hash(object_hash(&self.object), self.offset, self.len);
+        }
+        let mut h = hasher();
         self.object.as_str().hash(&mut h);
         self.offset.hash(&mut h);
         self.len.hash(&mut h);
-        // Raw keys hash as they always have, so the NVMe tier's stored hashes stay valid.
-        if self.decoded {
-            0x0dec_0ded_u32.hash(&mut h);
-        }
         h.finish()
     }
+}
+
+fn hasher() -> impl Hasher {
+    foldhash::fast::FixedState::with_seed(0x7073_6361_6c65_0001).build_hasher()
+}
+
+/// An object's part of its decoded keys' hashes, which a reader keeps: hashing the name again
+/// at every hit is most of a hit.
+pub(crate) fn object_hash(object: &ObjectKey) -> u64 {
+    let mut h = hasher();
+    object.as_str().hash(&mut h);
+    0x0dec_0ded_u32.hash(&mut h);
+    h.finish()
+}
+
+/// [`BlockKey::hash64`] of the decoded range of the object whose [`object_hash`] is `object`.
+#[inline]
+pub(crate) fn decoded_hash(object: u64, offset: u64, len: u32) -> u64 {
+    let mut h = hasher();
+    h.write_u64(object);
+    h.write_u64(offset);
+    h.write_u32(len);
+    h.finish()
 }
 
 /// Which pool a block belongs to (storage format §6).
