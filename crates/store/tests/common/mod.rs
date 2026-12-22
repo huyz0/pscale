@@ -41,6 +41,13 @@ impl Ciphers for Seeded {
 #[derive(Clone, Default)]
 pub struct Steps(Arc<Mutex<u64>>);
 
+impl Steps {
+    /// Moves on by `by`.
+    pub fn jump(&self, by: Duration) {
+        *self.0.lock().unwrap() += by.as_nanos() as u64;
+    }
+}
+
 impl Clock for Steps {
     fn now(&self) -> SimTime {
         let mut t = self.0.lock().unwrap();
@@ -165,7 +172,7 @@ pub fn poll<T>(f: &mut Pinned<T>) -> Option<T> {
 /// Runs `f` on a single-threaded runtime: deterministic. One that waits for ever fails.
 pub fn run<F: Future>(f: F) -> F::Output {
     tokio::runtime::Builder::new_current_thread()
-        .enable_time()
+        .enable_all()
         .build()
         .unwrap()
         .block_on(async { tokio::time::timeout(Duration::from_secs(60), f).await })

@@ -2,9 +2,8 @@
 //! on whichever node leads, clients interleave SERIALIZABLE transactions on the leader's
 //! engine through its group's log, under the fault matrix's failovers, crash-restarts and an
 //! AZ+1 loss with recovery. A commit is acknowledged only once its entry committed and
-//! applied; every voter replays the log into its own memtable. At the end every live voter's
-//! memtable is equal, every acknowledged write is in it, and the history checker finds no
-//! anomaly at SERIALIZABLE.
+//! applied; every voter replays the log into its own memtable. At the end these are equal and
+//! hold every acknowledged write, and the history checker finds no anomaly at SERIALIZABLE.
 
 #[path = "../../txlog/tests/common/mod.rs"]
 #[allow(unused_imports)]
@@ -20,7 +19,7 @@ use std::ops::Bound;
 use std::rc::Rc;
 
 use dsg::{Graph, Observed};
-use pscale_bucket::Memtable;
+use pscale_bucket::Parts;
 use pscale_clock::Timestamp;
 use pscale_raft::{Index, Term};
 use pscale_sim::{Entropy, NodeId, SimDisk, SimTime, World};
@@ -154,6 +153,7 @@ impl TxnApp {
         let r = match s.ops[s.pc] {
             Op::Read(k) => e.read(s.id, &key(k)).map(|st| match st {
                 Step::Done(v) => {
+                    let v = v.has().expect("no files");
                     let v = v.map(|v| u64::from_be_bytes(v.try_into().expect("8 bytes")));
                     s.seen.reads.push((k, v));
                     Step::Done(())
@@ -271,7 +271,7 @@ impl App for TxnApp {
 type Chain = Vec<(Timestamp, Option<Vec<u8>>)>;
 
 /// Every version in the memtable, by key, oldest first.
-fn versions(m: &Memtable) -> BTreeMap<Vec<u8>, Chain> {
+fn versions(m: &Parts) -> BTreeMap<Vec<u8>, Chain> {
     let keys: Vec<Vec<u8>> = m
         .scan_versions(Bound::Unbounded, Bound::Unbounded, Timestamp::ZERO)
         .map(|e| e.key.to_vec())
@@ -290,13 +290,13 @@ fn versions(m: &Memtable) -> BTreeMap<Vec<u8>, Chain> {
         .collect()
 }
 
-fn memtable(w: &World<TxNode>, n: NodeId) -> Option<&Memtable> {
+fn memtable(w: &World<TxNode>, n: NodeId) -> Option<&Parts> {
     w.node(n).app.as_ref().map(|a| {
         a.as_any()
             .downcast_ref::<TxnApp>()
             .expect("a txn app")
             .replica
-            .memtable()
+            .memory()
     })
 }
 

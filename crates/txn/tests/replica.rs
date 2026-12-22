@@ -37,7 +37,7 @@ fn a_new_leader_serves_only_after_applying_its_predecessors_acknowledged_commits
         t.cut.insert((a as NodeId + 1, j as NodeId + 1));
         t.cut.insert((j as NodeId + 1, a as NodeId + 1));
         assert!(
-            t.reps[j].memtable().latest(&key(0)).is_none(),
+            t.reps[j].memory().latest(&key(0)).is_none(),
             "not applied yet"
         );
     }
@@ -91,10 +91,10 @@ fn a_leader_that_loses_its_term_reports_its_logged_commits_unknown() {
     // Its entry was overwritten: every voter holds the new leader's write, none the old one.
     for i in 0..3 {
         assert_eq!(
-            t.reps[i].memtable().latest(&key(0)).unwrap().value,
+            t.reps[i].memory().latest(&key(0)).unwrap().value,
             Some(&[3u8][..])
         );
-        assert!(t.reps[i].memtable().latest(&key(1)).is_none());
+        assert!(t.reps[i].memory().latest(&key(1)).is_none());
     }
     let _ = open;
 }
@@ -125,7 +125,7 @@ fn a_commit_in_the_open_window_of_a_deposed_leader_fails_for_certain() {
     assert!(t.reps[a].take_unknown().is_empty());
     for i in 0..3 {
         assert_eq!(
-            t.reps[i].memtable().latest(&key(0)).unwrap().value,
+            t.reps[i].memory().latest(&key(0)).unwrap().value,
             Some(&[2u8][..])
         );
     }
@@ -210,9 +210,6 @@ fn commits_sharing_a_window_are_acknowledged_together() {
     assert_eq!(t.reps[l].take_acked().collect::<Vec<_>>(), ids.to_vec());
     assert_eq!(t.reps[l].in_flight(), 0);
     for r in &t.reps {
-        assert_eq!(
-            r.memtable().latest(&key(1)).unwrap().value,
-            Some(&[2u8][..])
-        );
+        assert_eq!(r.memory().latest(&key(1)).unwrap().value, Some(&[2u8][..]));
     }
 }

@@ -21,7 +21,10 @@ and deleting what no manifest names (decision OQ-58).
   leaves out revoked databases (their rows stay in pinned entries) and data under manifest
   drops. The caller PUTs the outputs and applies `SstSet::replace` by CAS.
 
-Not here yet: the `Host` of a real node (`pscale-txn`), the stateless compactor pool.
+`Files` keeps a bucket's files on one node from leadership to leadership: the manifest a new leader
+starts from, its folder, and reads whose objects another leader deleted.
+
+Not here yet: the stateless compactor pool.
 
 Design: [storage format](../../docs/design/storage-format.md) §3, [architecture](../../docs/architecture.md)
 §5.4, [decisions](../../docs/decisions.md) OQ-34, OQ-48, OQ-54, OQ-58;

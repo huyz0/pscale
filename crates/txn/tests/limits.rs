@@ -141,7 +141,7 @@ fn memory_counts_what_every_transaction_holds_until_it_ends() {
     });
     h.setup(&[(b"a", &[1; 100])]);
     let data = h.e.memory_bytes();
-    assert_eq!(data, h.e.memtable().bytes());
+    assert_eq!(data, h.e.memory().bytes());
     let [w, l, c] = [(); 3].map(|()| h.begin(ReadCommitted));
     h.write(w, b"b", &[0; 100]);
     let one = h.e.memory_bytes();

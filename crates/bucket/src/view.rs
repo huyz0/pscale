@@ -63,6 +63,8 @@ pub struct View {
     /// Newest first, by the newest version each holds.
     chains: Vec<Chain>,
     keys: Arc<dyn Keyring>,
+    /// Never read above this.
+    ceiling: u64,
 }
 
 impl std::fmt::Debug for View {
@@ -112,6 +114,7 @@ impl View {
             .collect();
         chains.sort_by_key(|c| std::cmp::Reverse(c.max_ts));
         View {
+            ceiling: u64::MAX,
             manifest,
             chains,
             keys,
@@ -125,7 +128,16 @@ impl View {
 
     /// The timestamp a read at snapshot `ts` reads the files at.
     pub fn read_ts(&self, ts: Timestamp) -> u64 {
-        ts.as_u64().min(self.manifest.folded_through)
+        let top = self.manifest.folded_through.min(self.ceiling);
+        ts.as_u64().min(top)
+    }
+
+    /// These files in the place of `gone`, whose objects another leader deleted: read no higher
+    /// than those were, since memory was taken with them, or a read would see part of a later
+    /// leader's commit.
+    pub fn instead_of(mut self, gone: &View) -> Self {
+        self.ceiling = gone.read_ts(Timestamp::MAX);
+        self
     }
 
     pub(crate) fn chains(&self) -> &[Chain] {

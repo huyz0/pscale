@@ -33,8 +33,8 @@ pub fn ts(t: u64) -> Timestamp {
     Timestamp::from_u64(t)
 }
 
-pub fn mac() -> MacKey {
-    MacKey::new(&Key::from_bytes([3; 32]))
+pub fn mac() -> std::sync::Arc<MacKey> {
+    MacKey::new(&Key::from_bytes([3; 32])).into()
 }
 
 /// `db | table | index 0 | k`, the key shape of a row.

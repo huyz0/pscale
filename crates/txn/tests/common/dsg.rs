@@ -15,6 +15,9 @@ pub struct Observed {
     /// The transaction's own values share `value >> 8` with this tag: a
     /// read of one of them is a read of its own write, not a dependency.
     pub own: Option<u64>,
+    /// Keys it inserted where a transaction it does not see had deleted the row: another row,
+    /// which does not depend on that delete, as in Postgres.
+    pub born: Vec<u8>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -57,9 +60,11 @@ impl Graph {
             n: txns.len(),
             aborted_reads: Vec::new(),
         };
-        for vs in order.values() {
+        for (key, vs) in order {
             for pair in vs.windows(2) {
-                if let (Some(&a), Some(&b)) = (writer.get(&pair[0]), writer.get(&pair[1])) {
+                if let (Some(&a), Some(&b)) = (writer.get(&pair[0]), writer.get(&pair[1]))
+                    && !txns[b].born.contains(key)
+                {
                     g.add(a, b, Kind::Ww);
                 }
             }
@@ -71,7 +76,7 @@ impl Graph {
                 }
                 let versions = order.get(&key).map(Vec::as_slice).unwrap_or(&[]);
                 let next = match value {
-                    None => versions.first(),
+                    None => 0,
                     Some(v) => {
                         let Some(&w) = writer.get(&v) else {
                             g.aborted_reads.push(Anomaly::AbortedRead {
@@ -82,14 +87,19 @@ impl Graph {
                             continue;
                         };
                         g.add(w, r, Kind::Wr);
-                        versions
-                            .iter()
-                            .position(|x| *x == v)
-                            .and_then(|i| versions.get(i + 1))
+                        let i = versions.iter().position(|x| *x == v);
+                        i.map_or(versions.len(), |i| i + 1)
                     }
                 };
-                if let Some(&w2) = next.and_then(|v| writer.get(v)) {
-                    g.add(r, w2, Kind::Rw);
+                // The writer of the next version, and whoever then inserted a row of its own.
+                for (n, v) in versions.iter().skip(next).enumerate() {
+                    let w2 = writer.get(v);
+                    if n > 0 && !w2.is_some_and(|&w| txns[w].born.contains(&key)) {
+                        break;
+                    }
+                    if let Some(&w2) = w2 {
+                        g.add(r, w2, Kind::Rw);
+                    }
                 }
             }
         }

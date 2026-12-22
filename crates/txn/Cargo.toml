@@ -10,12 +10,16 @@ publish.workspace = true
 [dependencies]
 pscale-bucket = { path = "../bucket" }
 pscale-clock = { path = "../clock" }
+pscale-fold = { path = "../fold" }
 pscale-raft = { path = "../raft" }
 pscale-sim = { path = "../sim" }
+pscale-sst = { path = "../sst" }
 pscale-txlog = { path = "../txlog" }
 
 [dev-dependencies]
+bytes = "1.11"
 pscale-blob = { path = "../blob" }
+pscale-cache = { path = "../cache" }
 pscale-crypto = { path = "../crypto", features = ["sim"] }
 criterion = { version = "=0.8.2", default-features = false }
 stats_alloc = "=0.1.10"

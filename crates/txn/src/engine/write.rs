@@ -3,6 +3,10 @@
 /// Bytes charged per locked key on top of the key, against `max_write_bytes`.
 const LOCK_OVERHEAD: usize = 48;
 
+/// The largest key and value a file takes (docs/design/storage-format.md).
+const MAX_KEY: usize = 8 << 10;
+const MAX_VALUE: usize = 1 << 20;
+
 use super::Engine;
 use crate::txn::State;
 use crate::{Isolation, LockMode, RowLock, Step, TxnError, TxnId, WaitPolicy};
@@ -27,22 +31,18 @@ impl Engine {
         policy: WaitPolicy,
         for_write: bool,
     ) -> Result<Step<RowLock>, TxnError> {
+        // Its snapshot need not hold memory, so a newer version could go unseen ([`View`]).
+        self.writable(id)?;
         let ts = self.snapshot(id)?;
-        if let Some(blocker) = self.locks.row_blocker(key, id, mode) {
-            return match policy {
-                WaitPolicy::NoWait => Err(self.fail(id, TxnError::LockNotAvailable)),
-                WaitPolicy::SkipLocked => Ok(Step::Done(RowLock::Skipped)),
-                WaitPolicy::Block => Ok(self.wait_for(id, key, mode, blocker)),
-            };
-        }
-        let txn = self.txns.get_mut(&id).expect("active");
-        let iso = txn.opts.isolation;
+        let txn = &self.txns[&id];
+        let newest = self.data.newest_held(key).filter(|v| v.ts > ts);
         let mut outcome = RowLock::Locked;
-        if let Some(newest) = self.memtable.latest(key)
-            && newest.ts > ts
+        if let Some(newest) = newest
             && txn.writes.get(key).is_none()
+            && (mode != LockMode::KeyShare || self.changed_after(key, ts, mode).is_some())
         {
-            if iso >= Isolation::RepeatableRead {
+            // Committed already: it fails whoever holds the row now, NOWAIT too.
+            if txn.opts.isolation >= Isolation::RepeatableRead {
                 return Err(self.fail(id, TxnError::SerializationFailure));
             }
             outcome = if newest.value.is_none() && !for_write {
@@ -54,6 +54,13 @@ impl Engine {
         if outcome == RowLock::Deleted {
             self.cancel_wait(id);
             return Ok(Step::Done(outcome));
+        }
+        if let Some(blocker) = self.locks.row_blocker(key, id, mode) {
+            return match policy {
+                WaitPolicy::NoWait => Err(self.fail(id, TxnError::LockNotAvailable)),
+                WaitPolicy::SkipLocked => Ok(Step::Done(RowLock::Skipped)),
+                WaitPolicy::Block => Ok(self.wait_for(id, key, mode, blocker)),
+            };
         }
         self.stop_waiting(id, key, mode);
         self.hold(id, key, mode)?;
@@ -91,9 +98,6 @@ impl Engine {
         } else {
             LockMode::NoKeyUpdate
         };
-        if self.active(id)?.opts.read_only {
-            return Err(self.fail(id, TxnError::ReadOnlyTransaction));
-        }
         match self.acquire(id, key, mode, WaitPolicy::Block, true)? {
             Step::Wait(w) => return Ok(Step::Wait(w)),
             Step::Done(_) => {}
@@ -109,6 +113,9 @@ impl Engine {
         key: &[u8],
         value: Option<&[u8]>,
     ) -> Result<(), TxnError> {
+        if key.len() > MAX_KEY || value.is_some_and(|v| v.len() > MAX_VALUE) {
+            return Err(self.fail(id, TxnError::RowTooLarge));
+        }
         let txn = self.txns.get_mut(&id).expect("active");
         let first = txn.writes.get(key).is_none();
         txn.writes.put(key, value);
@@ -170,7 +177,7 @@ impl Engine {
         let dropped = txn.writes.truncate(len);
         let kept = txn.moves.partition_point(|(at, _, _)| *at <= len);
         for (_, old, new) in txn.moves.drain(kept..) {
-            txn.lock_bytes -= super::row::move_bytes(&old, &new);
+            txn.lock_bytes -= super::row::move_bytes(&old, new.as_deref());
         }
         let locked: Vec<Box<[u8]>> = txn.locked.iter().cloned().collect();
         for key in &locked {

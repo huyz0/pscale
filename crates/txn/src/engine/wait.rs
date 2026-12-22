@@ -43,6 +43,20 @@ impl Engine {
         }
     }
 
+    /// `id` writes `key` no more: it committed or gave the write up.
+    pub(super) fn unpend(&mut self, key: &[u8], id: TxnId) {
+        if !self.insert_waits.is_empty() {
+            let told = self.insert_waits.remove(key);
+            self.woken.extend(told.into_iter().flatten());
+        }
+        if let Some(writers) = self.pending.get_mut(key) {
+            writers.retain(|w| *w != id);
+            if writers.is_empty() {
+                self.pending.remove(key);
+            }
+        }
+    }
+
     /// A committing writer of `key` at or below `ts` that a reader must wait for.
     pub(super) fn committing_below(&self, writers: &[TxnId], ts: Timestamp) -> Option<TxnId> {
         writers
@@ -83,7 +97,7 @@ impl Engine {
         })
     }
 
-    pub(super) fn wait_for_commit(&mut self, id: TxnId, writer: TxnId) -> Step<()> {
+    pub(super) fn wait_for_commit<T>(&mut self, id: TxnId, writer: TxnId) -> Step<T> {
         let readers = self.read_waits.entry(writer).or_default();
         if !readers.contains(&id) {
             readers.push(id);

@@ -9,7 +9,9 @@ use std::hint::black_box;
 use criterion::{Criterion, criterion_group, criterion_main};
 use pscale_clock::Timestamp;
 use pscale_sim::SimTime;
-use pscale_txn::{BeginOptions, CommitLog, CommitRecord, Engine, Isolation, LockMode, Settings};
+use pscale_txn::{
+    BeginOptions, CommitLog, CommitRecord, Current, Engine, Isolation, LockMode, Settings, Step,
+};
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
 
 #[global_allocator]
@@ -54,6 +56,31 @@ fn per_op(label: &str, budget: usize, mut f: impl FnMut()) {
         "{label}: {} allocations per operation, budget {budget}",
         n / 1_000
     );
+}
+
+/// `FOR KEY SHARE` of a row that others updated 2,000 times since the view, its key untouched:
+/// a parent row that is hot, under a foreign key check.
+fn key_share(c: &mut Criterion) {
+    let mut e = loaded();
+    let t = e.begin(BeginOptions::new(Isolation::RepeatableRead));
+    let view = e.view(t).unwrap();
+    for i in 0..2_000u64 {
+        e.advance(SimTime::from_nanos(i * 1_000));
+        let u = e.begin(BeginOptions::new(Isolation::ReadCommitted));
+        e.write(u, &key(1), Some(&[2; 100]), false).unwrap();
+        // One row of the table moved: the engine has moves to look through.
+        if i == 0 {
+            e.note_move(u, &key(2), &key(2)).unwrap();
+        }
+        e.commit(u, &mut Discard).unwrap();
+        e.on_durable(u);
+    }
+    let mut lock = || {
+        let r = e.lock_current(t, view, &key(1), LockMode::KeyShare);
+        assert!(matches!(r, Ok(Step::Done(Current::Same))));
+    };
+    per_op("key share", 2, &mut lock);
+    c.bench_function("engine/key_share/2000_updates", |b| b.iter(&mut lock));
 }
 
 fn bench(c: &mut Criterion) {
@@ -110,7 +137,7 @@ fn bench(c: &mut Criterion) {
             let k = key(i);
             black_box(e.lock_current(t, view, &k, LockMode::NoKeyUpdate).unwrap());
             e.write(t, &k, Some(&[2; 100]), false).unwrap();
-            black_box(e.insert_unique(t, &key(next), &[3; 100]).unwrap());
+            black_box(e.insert_unique(t, &key(next), &[3; 100], None).unwrap());
             black_box(e.commit(t, &mut Discard).unwrap());
             e.on_durable(t);
         };
@@ -120,5 +147,5 @@ fn bench(c: &mut Criterion) {
     }
 }
 
-criterion_group!(benches, bench);
+criterion_group!(benches, bench, key_share);
 criterion_main!(benches);

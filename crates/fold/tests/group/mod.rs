@@ -259,7 +259,7 @@ impl Group {
         Manifests::new(
             Arc::new(ObjectManifests::new(node.storage.blob.clone())),
             self.keys.clone(),
-            MacKey::new(&Key::from_bytes([3; 32])),
+            MacKey::new(&Key::from_bytes([3; 32])).into(),
             BUCKET,
             n as u64,
             nonce,

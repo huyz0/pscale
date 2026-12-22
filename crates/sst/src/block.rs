@@ -94,6 +94,21 @@ impl BlockBuilder {
     }
 }
 
+/// Asks for the cache line `at` is on, if there is one.
+#[inline]
+#[allow(unsafe_code)]
+fn prefetch(at: Option<&u8>) {
+    #[cfg(target_arch = "x86_64")]
+    if let Some(b) = at {
+        use std::arch::x86_64::{_MM_HINT_T0, _mm_prefetch};
+        // SAFETY: SSE is part of x86-64; a prefetch has no effect but on the caches, and the
+        // address is a live reference's.
+        unsafe { _mm_prefetch::<_MM_HINT_T0>(std::ptr::from_ref(b).cast()) };
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    let _ = at;
+}
+
 /// A decoded view of one block's bytes.
 #[derive(Clone, Copy, Debug)]
 pub struct Block<'a> {
@@ -104,27 +119,33 @@ pub struct Block<'a> {
 impl<'a> Block<'a> {
     /// Checks the restart array and returns a view of `payload`.
     pub fn parse(payload: &'a [u8]) -> Result<Self> {
+        let block = Self::open(payload)?;
+        let mut prev = 0usize;
+        for i in 0..block.restarts() {
+            let r = block.restart(i);
+            if (i == 0 && r != 0) || (i > 0 && r <= prev) || r >= block.entries.len() {
+                return Err(Error::Corrupt("restart offsets"));
+            }
+            prev = r;
+        }
+        Ok(block)
+    }
+
+    /// Checks the restart count only, for a lookup: it follows few offsets, each checked as it is
+    /// read, and the page's seal vouches for the rest.
+    pub(crate) fn open(payload: &'a [u8]) -> Result<Self> {
         if payload.len() < 4 {
             return Err(Error::Corrupt("block shorter than its restart count"));
         }
         let (rest, n) = payload.split_at(payload.len() - 4);
         let n = u32::from_le_bytes([n[0], n[1], n[2], n[3]]) as usize;
-        let len = n
-            .checked_mul(4)
-            .filter(|&l| l <= rest.len())
-            .ok_or(Error::Corrupt("restart count"))?;
+        let Some(len) = n.checked_mul(4).filter(|&l| l <= rest.len()) else {
+            return Err(Error::Corrupt("restart count"));
+        };
         let (entries, restarts) = rest.split_at(rest.len() - len);
         let block = Block { entries, restarts };
         if n == 0 && !entries.is_empty() {
             return Err(Error::Corrupt("entries without a restart point"));
-        }
-        let mut prev = 0usize;
-        for i in 0..n {
-            let r = block.restart(i);
-            if (i == 0 && r != 0) || (i > 0 && r <= prev) || r >= entries.len() {
-                return Err(Error::Corrupt("restart offsets"));
-            }
-            prev = r;
         }
         Ok(block)
     }
@@ -146,7 +167,10 @@ impl<'a> Block<'a> {
     /// The key and timestamp of restart point `i`, borrowed from the block (a restart entry
     /// shares no prefix, so its key is stored whole).
     fn restart_key(&self, i: usize) -> Result<(&'a [u8], u64)> {
-        let mut c = Cursor::new(&self.entries[self.restart(i)..]);
+        let Some(at) = self.entries.get(self.restart(i)..) else {
+            return Err(Error::Corrupt("restart offsets"));
+        };
+        let mut c = Cursor::new(at);
         if c.len(MAX_KEY)? != 0 {
             return Err(Error::Corrupt("restart entry shares a prefix"));
         }
@@ -156,9 +180,23 @@ impl<'a> Block<'a> {
         Ok((key, c.u64_be()?))
     }
 
+    /// Asks for the first line of every restart entry at once: the search probes four or so of
+    /// them, far apart, and each would wait for the one before. Not of very many, as entries of a
+    /// few bytes have: most would be fetched for nothing.
+    #[inline]
+    fn prefetch_restarts(&self) {
+        if self.restarts() > 32 {
+            return;
+        }
+        for i in 0..self.restarts() {
+            prefetch(self.entries.get(self.restart(i)));
+        }
+    }
+
     /// Where a search for `(key, ts)` starts: the last restart point whose entry is before it.
     fn start_for(&self, key: &[u8], ts: u64) -> Result<usize> {
         let (mut lo, mut hi) = (0usize, self.restarts());
+        self.prefetch_restarts();
         while lo < hi {
             let mid = (lo + hi) / 2;
             let (k, t) = self.restart_key(mid)?;
@@ -369,9 +407,29 @@ mod tests {
                 let mut it = b.iter();
                 while let Ok(true) = it.advance() {}
                 let _ = it.seek(b"key00007", 5);
+            }
+            if let Ok(b) = Block::open(&bad) {
                 let _ = b.find(b"key00007", 5);
             }
         }
+        // Restart offsets that do not ascend from 0, or lie outside.
+        let at = good.len() - 4 * (es.len().div_ceil(RESTART_INTERVAL) + 1);
+        let (first, next) = (at..at + 4, at + 4..at + 8);
+        let second = good[next.clone()].to_vec();
+        for (r, offset) in [
+            (first.clone(), second),
+            (next.clone(), vec![0; 4]),
+            (next, (at as u32).to_le_bytes().to_vec()),
+        ] {
+            let mut bad = good.clone();
+            bad[r].copy_from_slice(&offset);
+            assert!(Block::parse(&bad).is_err(), "{offset:?}");
+        }
+        let mut bad = good.clone();
+        for r in bad[at..good.len() - 4].chunks_exact_mut(4) {
+            r.copy_from_slice(&u32::MAX.to_le_bytes());
+        }
+        assert!(Block::open(&bad).unwrap().find(b"key00007", 5).is_err());
     }
 
     #[test]

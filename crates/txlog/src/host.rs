@@ -76,6 +76,11 @@ pub trait Host {
     fn send(&mut self, to: NodeId, batch: Batch);
     /// A flush was written: call [`Node::synced`](crate::Node::synced) once it is durable.
     fn sync(&mut self);
+    /// The next committed entry of a group, whatever it holds: a new leader's empty one too.
+    /// Told before its records are applied.
+    fn entry(&mut self, group: GroupId, term: Term, index: Index) {
+        let _ = (group, term, index);
+    }
     /// A committed record, in log order per group.
     fn apply(&mut self, a: Applied<'_>);
     /// A window was proposed as entry (`term`, `index`); its records are acknowledged once

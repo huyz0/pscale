@@ -126,6 +126,12 @@ impl LockTable {
         }
     }
 
+    /// Who waits for `key`, in the order they came.
+    pub(crate) fn waiting(&self, key: &[u8]) -> impl Iterator<Item = TxnId> + '_ {
+        let queue = self.keys.get(key).map_or(&[][..], |l| &l.queue);
+        queue.iter().map(|(t, _)| *t)
+    }
+
     /// Every other transaction `txn` waits for on `key` in `mode`: conflicting holders, and the
     /// conflicting waiters ahead of it.
     pub(crate) fn blockers<'a>(
@@ -182,16 +188,17 @@ impl LockTable {
     }
 
     /// Releases what `txn` holds on `key` taken at a depth above `depth`
-    /// (all of it for depth 0), and appends the waiters it blocked last to `woken`.
+    /// (all of it for depth 0), and appends the waiters it blocked last to `woken`. True if
+    /// anyone waits for `key`.
     pub(crate) fn release(
         &mut self,
         key: &[u8],
         txn: TxnId,
         above: Option<u32>,
         woken: &mut Vec<TxnId>,
-    ) {
+    ) -> bool {
         let Some(locks) = self.keys.get_mut(key) else {
-            return;
+            return false;
         };
         let before = locks.held.len();
         locks
@@ -200,9 +207,11 @@ impl LockTable {
         if locks.held.len() != before {
             woken.extend(locks.ready());
         }
+        let waited = !locks.queue.is_empty();
         if locks.is_empty() {
             self.keys.remove(key);
         }
+        waited
     }
 
     /// Whether `txn` still holds anything on `key`.

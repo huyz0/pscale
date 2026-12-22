@@ -8,16 +8,22 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+pscale-bucket = { path = "../bucket" }
 pscale-clock = { path = "../clock" }
 pscale-crypto = { path = "../crypto" }
+pscale-fold = { path = "../fold" }
 pscale-logstore = { path = "../logstore" }
 pscale-raft = { path = "../raft" }
 pscale-sim = { path = "../sim" }
+pscale-sst = { path = "../sst" }
 pscale-txlog = { path = "../txlog" }
 pscale-txn = { path = "../txn" }
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "sync", "time", "macros"] }
 
 [dev-dependencies]
+bytes = "1.11"
+pscale-blob = { path = "../blob" }
+pscale-cache = { path = "../cache" }
 pscale-crypto = { path = "../crypto", features = ["sim"] }
 criterion = { version = "=0.8.2", default-features = false }
 stats_alloc = "=0.1.10"
@@ -27,6 +33,10 @@ bench = false
 
 [[bench]]
 name = "store"
+harness = false
+
+[[bench]]
+name = "files"
 harness = false
 
 [lints]

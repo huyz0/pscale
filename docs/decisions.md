@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -1960,8 +1960,10 @@ a statement run, and how is the catalog stored and kept consistent with concurre
   snapshot and queue in arrival order, as `LockAcquire`'s wait mask does, so a stream of writers
   cannot starve DDL; a transaction that already holds the key goes ahead of the queue, as in
   `ProcSleep`, and the deadlock check follows the queue's edges.
-- **Row locks** go to those who wait in arrival order too, and a release wakes only whom nothing
-  blocks any more. A request that no holder blocks passes the waiters, as in Postgres, where only a
+- **Row locks** go to those who wait in arrival order too: a release wakes whom nothing blocks any
+  more, and who has an answer without the lock: a waiter whose row is gone, one above READ
+  COMMITTED whose row changed, and a unique insert once the key's writer ended. Those who follow a
+  row to a new key ask for that one in any order, as in Postgres. A request that no holder blocks passes the waiters, as in Postgres, where only a
   waiter takes the row's heavyweight lock.
 - **Idle transactions:** a READ COMMITTED session gives its snapshot up when it answers, keeping
   only the views of portals still open, so an idle block holds no old version back.
@@ -2075,10 +2077,17 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   does this again for every chunk, memory and file set together, so a long one holds neither. Else
   the files are read outside the engine at `min(snapshot, folded_through)` of that file set
   `[model]`. A leader deletes no object that a file set still held by a read of its own names
-  `[model]`, so a statement of any length ends on one leader. An object that is gone means another
+  `[model]`, so a statement of any length ends on one leader. A chunk looks at 16,384 keys at most
+  whose versions are all newer than the snapshot, since it does so under the engine's lock. An object that is gone means another
   leader compacted: the read takes the current manifest and goes on at the same timestamp, unless
   that timestamp `[model]`, not the snapshot `[model]`, is below the manifest's `gc_horizon`: then
-  it fails with `40001`. No deletion delay is relied on for correctness.
+  it fails with `40001`. What it reads instead stands in for the file set its own leader still
+  shows and for no other: once that leader shows a newer one, a later chunk reads that, since memory
+  was let go for it `[test]`. No deletion delay is relied on for correctness.
+- **A row lock above READ COMMITTED** looks for a committed change of the row before it looks for a
+  holder, so a waiter woken by that change fails with `40001` though another holds the row by then.
+  Postgres 17 queues the waiter for the new holder first and then fails the same way
+  (`scripts/txn-oracle.py`, 2 of 2,059 histories): waiting could only delay the same error.
 - **Compaction horizon:** the lower of `folded_through` and the oldest open snapshot `[model]`,
   recorded in the manifest as `gc_horizon`.
 - **SST ids** are the first 16 bytes of SHA-256 over a base (128 random bits, logged in `Freeze` or
@@ -2092,7 +2101,9 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   carries its term, so an earlier leader can no longer name them `[model]`. Replaced inputs are
   retired the same way. A retired object is deleted `storage.retire_after` (1 h) later, once, later
   still if a read holds it, and leaves the list at the next manifest write after its deletion; a
-  DELETE is free, so an idle bucket stays free. A PUT that lands after that delay, from a leader
+  DELETE is free, so an idle bucket stays free. A new leader does not read an idle bucket's
+  manifest, and so not the list; if its log still names a fold of the bucket, it looks once,
+  `storage.retire_after` after its election, and else the objects wait for the bucket's next fold. A PUT that lands after that delay, from a leader
   paused for longer, leaks one object: bytes, never correctness. Nothing sweeps such a leak yet; the
   sweep belongs with PITR's versioning.
 - **Manifest:** `<hh>/manifest/<bucket>`, one object holding the bucket's identity, epoch, the
@@ -2101,7 +2112,8 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   writer and a nonce. A manifest with a lower epoch or sequence number than one already seen is
   refused.
 - **Revoked databases, not solved here:** a bucket that holds a record of a revoked database, in
-  memory or refused at apply (OQ-48), is neither folded nor purged past it. That stops the folds of
+  memory or refused at apply (OQ-48), is neither folded nor purged past it (a part frozen before it still is folded; and if a
+  later leader holds the key and folds it, this node goes on). That stops the folds of
   its bucket and, at the memory cap, its co-tenants' commits. Folding without it loses its newest
   commits unless their sealed log entries are kept somewhere bounded (OQ-48 drops the rows from
   memory). No code revokes a key yet; the customer-KMS adapter must not ship before that parking
@@ -2111,6 +2123,13 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   before it logs another, and waits 10 s, doubled each time up to 1 h. L0's files are counted as
   reads see them, the SSTs one job wrote side by side as one, and a job that left as many is not
   repeated until L0 changes: otherwise a merge into 8 files calls for the next one for ever.
+- **Buckets of a group** are contiguous ranges of database ids (`Layout`), fixed for an engine's
+  life; until OQ-2's handover is built every bucket is at epoch 1. A commit that writes to
+  databases of two buckets (`CREATE DATABASE`) holds the log for both: noting it for the bucket of
+  its first key alone lost the other's rows once that key's bucket was folded `[simulator]`.
+- **Fold triggers:** `storage.fold_bytes` (64 MiB of active memory: a quarter of the group's cap,
+  so that folding and one held part fit below it, and one L0 file of about 30 MiB), `storage.fold_age`
+  (15 min, OQ-34), or the group at half its cap, the largest bucket first.
 - **Two seams** for a mode without an object store: SST bytes go through `pscale-blob`'s
   `Transport`, and the manifest through a `ManifestStore` trait whose version is opaque.
 - **A scan's bytes:** the index entry of a block says what it decodes to (SST format v3), so a
@@ -2321,15 +2340,17 @@ load of NFR-L1's test; or an index costs commits more throughput than the same i
 - **Depend, not port.** A new crate `pscale-search` uses lucene-rust by git revision, as
   opensearch-serverless does. OQ-55 keeps porting its two encoding files.
 - **What a database needs is added there as a new crate,** `lucene-mvcc`, over the existing ones.
-  Existing crates change only additively for pscale, so opensearch-serverless is unaffected.
+  Existing crates change additively, or keep their results exactly where a shared path gets faster;
+  opensearch-serverless's whole suite runs against either before it merges.
 - **Versions in `lucene-mvcc`, storage from realtime search** (revised 2026-12-22, asked by Huy).
   `lucene-mvcc` keeps its timestamps, commit gate, own writes, seals and horizon. Its own buffer is
   replaced by a standalone append-only `VersionBuffer` in `lucene-index`, a child module of
   realtime search built from the same postings, packed fields and columns, without the writer's
-  slots, delete log or flushes. Until it passes the same model test, today's buffer stays, then
-  serves as the test oracle.
-- **Statistics:** a search filters the buffer's postings by its snapshot before scoring, so both the
-  field totals and each term's document count are exact. Exact totals are never mixed with raw
+  slots, delete log or flushes. The old buffer is gone; the model test, and an index of only the
+  visible rows, are the oracles.
+- **Statistics:** for buffered rows, a search takes what its snapshot hides out of each term's document
+  count, and keeps the field totals per snapshot, so both are exact. A sealed segment counts its dead
+  versions until a merge drops them. Exact totals are never mixed with raw
   counts: BM25's idf turns negative once a term's count passes the number of rows.
 - **The boundary is one crate.** Its storage adapter goes through `pscale-blob` and `pscale-cache`;
   `lucene-store-crypto` is never pulled in (OQ-42).
@@ -2346,6 +2367,11 @@ load of NFR-L1's test; or an index costs commits more throughput than the same i
 - **The cost:** opening a view took 160 to 180 µs against 1, and without `lucene-engine`'s chunk cache
   open plus search was slower on all three queries. The faster cached searches used statistics that count
   dead versions, so they do not show this design's speed.
+- **Built, and inside the limits below** (2026-12-22, provisional): 241 B a version, and open plus search after a commit
+  in 24 to 45 µs against 219 to 1,228, with exact statistics over the buffer and the same scores to the bit. Common terms no
+  search asked for lately cost about 15% more than before, and seals about 1.5 times. Merges under a horizon
+  followed, tested against old snapshots and a power cut
+  ([measurements](research/search-vector-and-fulltext.md#realtime-search-or-a-crate-of-its-own)).
 
 **Not chosen**
 - *Tantivy:* no vector index, and a commit model as unaware of timestamps as Lucene's `[mem]`.
@@ -2361,8 +2387,6 @@ load of NFR-L1's test; or an index costs commits more throughput than the same i
 
 **Reopen if:** the adapter cannot keep reads metered or decoded bytes in managed pages (OQ-48)
 without changing Lucene's readers; or pscale's builds take over 5 min longer for it; or a needed
-change would alter existing behaviour or an existing function's body in a crate opensearch-serverless
-uses. For the buffer: on the research note's 100,000-row workload `VersionBuffer` takes over 1 KB a version,
-or opening and searching after a commit is slower than with today's buffer, with exact statistics and
-any cache built for it (then keep today's and compact it), or cannot be built without editing the body of an
-existing function (then copy the parts it needs).
+change would alter the results or behaviour of a crate opensearch-serverless uses. For the buffer: on the research note's 100,000-row workload `VersionBuffer` takes over 1 KB a version,
+or opening and searching after a commit, for terms already searched, is slower than with the buffer it replaced (then bring that one
+back, compacted).

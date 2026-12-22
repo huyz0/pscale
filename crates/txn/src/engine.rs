@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound;
 
-use pscale_bucket::{ApplyError, Memtable};
+use pscale_bucket::{ApplyError, Parts};
 use pscale_clock::{Hlc, Timestamp};
 use pscale_sim::{Clock, SimTime};
 
@@ -24,6 +24,14 @@ pub struct Settings {
     pub siread_budget: usize,
     /// The HLC's `max_offset` (OQ-7).
     pub max_offset: std::time::Duration,
+    /// `storage.memtable_max_bytes`: past this much committed data in memory, folds waiting
+    /// included, a commit with writes fails with `53200`. Data that is never folded has no such
+    /// bound of its own.
+    pub memtable_max_bytes: usize,
+    /// `storage.fold_bytes`: a bucket is folded once this much was committed to it.
+    pub fold_bytes: usize,
+    /// `storage.fold_age`: and once its oldest commit is this old.
+    pub fold_age: std::time::Duration,
 }
 
 impl Default for Settings {
@@ -33,6 +41,9 @@ impl Default for Settings {
             max_memory_bytes: 4 << 30,
             siread_budget: 64 << 20,
             max_offset: std::time::Duration::from_millis(10),
+            memtable_max_bytes: 256 << 20,
+            fold_bytes: 64 << 20,
+            fold_age: std::time::Duration::from_secs(15 * 60),
         }
     }
 }
@@ -62,15 +73,19 @@ pub enum Commit {
     RolledBack,
 }
 
+mod data;
 mod log;
 mod memory;
 mod object;
 mod read;
 mod row;
+mod scan;
+mod storage;
 mod view;
 mod wait;
 mod write;
 
+pub use data::{Base, Known, Layout, Memory};
 pub use read::LatestReader;
 pub use row::{Current, Insert};
 pub use view::View;
@@ -83,26 +98,30 @@ impl Clock for Now {
     }
 }
 
-/// One group leader's transactions over one memtable.
+/// One group leader's transactions over its buckets' data.
 #[derive(Debug)]
 pub struct Engine {
     settings: Settings,
     hlc: Hlc,
     now: SimTime,
-    memtable: Memtable,
+    data: data::Data,
     locks: LockTable,
     ssi: Ssi,
     txns: BTreeMap<TxnId, Txn>,
     next_id: TxnId,
     /// Keys with a buffered write, by writer, until the writer ends.
     pending: BTreeMap<Box<[u8]>, Vec<TxnId>>,
+    /// Unique inserts waiting for a key's writer, by key: they hear of its end whoever is next
+    /// in the row's queue, since the key may be taken then.
+    insert_waits: BTreeMap<Box<[u8]>, Vec<TxnId>>,
     /// Readers waiting for a committing writer, by writer.
     read_waits: BTreeMap<TxnId, Vec<TxnId>>,
     woken: Vec<TxnId>,
     /// Rows moved to another key by commits some open transaction may not have seen.
     moves: row::Moves,
-    /// Views kept beyond their statement, by snapshot ([`Engine::pin`]).
-    pins: BTreeMap<Timestamp, u32>,
+    /// Views kept beyond their statement, by snapshot and whether it holds memory
+    /// ([`Engine::pin`]).
+    pins: BTreeMap<(Timestamp, bool), u32>,
     /// Transactions whose record is in the log, not yet durable.
     committing: BTreeSet<TxnId>,
     /// Bytes every transaction together holds in writes and locks, records in the log included.
@@ -111,20 +130,30 @@ pub struct Engine {
 
 impl Engine {
     /// An engine whose clock never issues a timestamp at or below `floor`
-    /// (a new leader's lease expiry, the highest timestamp recovered).
+    /// (a new leader's lease expiry, the highest timestamp recovered). Its data stays in memory.
     pub fn new(settings: Settings, floor: Timestamp) -> Self {
+        Self::build(settings, floor, &Layout::default(), false)
+    }
+
+    /// An engine whose buckets have files behind their memory (decision OQ-58).
+    pub fn with_files(settings: Settings, floor: Timestamp, layout: &Layout) -> Self {
+        Self::build(settings, floor, layout, true)
+    }
+
+    fn build(settings: Settings, floor: Timestamp, layout: &Layout, stored: bool) -> Self {
         let mut hlc = Hlc::new(settings.max_offset);
         hlc.raise_floor(floor);
         Engine {
             settings,
             hlc,
             now: SimTime::ZERO,
-            memtable: Memtable::new(),
+            data: data::Data::new(layout, stored),
             locks: LockTable::default(),
             ssi: Ssi::new(settings.siread_budget),
             txns: BTreeMap::new(),
             next_id: 1,
             pending: BTreeMap::new(),
+            insert_waits: BTreeMap::new(),
             read_waits: BTreeMap::new(),
             woken: Vec::new(),
             moves: row::Moves::default(),
@@ -139,9 +168,9 @@ impl Engine {
         self.now = self.now.max(now);
     }
 
-    /// The committed data.
-    pub fn memtable(&self) -> &Memtable {
-        &self.memtable
+    /// The first bucket's committed data in memory, for tests and metrics.
+    pub fn memory(&self) -> &Parts {
+        &self.data.all()[0].parts
     }
 
     /// Replays a durable record, for a new leader rebuilding from the log.
@@ -167,10 +196,19 @@ impl Engine {
         ts: Timestamp,
         value: Option<&[u8]>,
     ) -> Result<(), ApplyError> {
-        match self.memtable.apply(key, ts, value) {
+        match self.apply(key, ts, value) {
             Err(ApplyError::OutOfOrder { ts, newest }) if ts == newest => Ok(()),
             r => r,
         }
+    }
+
+    /// One committed write.
+    fn apply(&mut self, key: &[u8], ts: Timestamp, value: Option<&[u8]>) -> Result<(), ApplyError> {
+        let bucket = self.data.of_mut(key);
+        if bucket.parts.active().versions() == 0 {
+            bucket.since = self.now;
+        }
+        self.data.apply(key, ts, value)
     }
 
     /// Open transactions, for tests and metrics.
@@ -190,13 +228,9 @@ impl Engine {
 
     /// Transactions whose blocked operation may now proceed, in wake order.
     pub fn take_woken(&mut self) -> Vec<TxnId> {
-        let mut out: Vec<TxnId> = Vec::new();
-        for id in self.woken.drain(..) {
-            if !out.contains(&id) && self.txns.contains_key(&id) {
-                out.push(id);
-            }
-        }
-        out
+        let (mut seen, txns) = (BTreeSet::new(), &self.txns);
+        let new = |id: &TxnId| txns.contains_key(id) && seen.insert(*id);
+        self.woken.drain(..).filter(new).collect()
     }
 
     /// Starts a transaction.
@@ -314,15 +348,6 @@ impl Engine {
         }
     }
 
-    fn unpend(&mut self, key: &[u8], id: TxnId) {
-        if let Some(writers) = self.pending.get_mut(key) {
-            writers.retain(|w| *w != id);
-            if writers.is_empty() {
-                self.pending.remove(key);
-            }
-        }
-    }
-
     /// Records SSI edges and fails `id` if it is a victim; dooms others.
     fn edges(&mut self, id: TxnId, pairs: &[(TxnId, TxnId)]) -> Result<(), TxnError> {
         let mut me = false;
@@ -368,6 +393,11 @@ impl Engine {
             self.rollback(id)?;
             return Err(err);
         }
+        if self.memory_is_full() && !self.txns[&id].writes.is_empty() {
+            let err = self.fail(id, TxnError::OutOfMemory);
+            self.rollback(id)?;
+            return Err(err);
+        }
         let commit_ts = self.hlc.now(&Now(self.now));
         // A doomed pivot is not ours: dooming another never fails this commit.
         let _ = self.ssi.commit(id, commit_ts);
@@ -409,14 +439,29 @@ impl Engine {
             unreachable!("it is committing")
         };
         for (key, value) in &record.writes {
-            self.memtable
-                .apply(key, record.commit_ts, value.as_deref())
+            self.apply(key, record.commit_ts, value.as_deref())
                 .expect("one leader issues increasing commit timestamps");
             self.unpend(key, id);
         }
         self.record_moves(txn.moves, record.commit_ts);
         for key in &txn.locked {
-            self.locks.release(key, id, None, &mut self.woken);
+            if !self.locks.release(key, id, None, &mut self.woken) {
+                continue;
+            }
+            // Not only who is next: whoever has its answer now need not wait for the row.
+            let writes = &record.writes;
+            let Ok(at) = writes.binary_search_by(|(k, _)| (**k).cmp(key)) else {
+                continue;
+            };
+            let (gone, txns) = (
+                writes[at].1.is_none() || self.moves.left(key, record.commit_ts),
+                &self.txns,
+            );
+            let told = |t: &TxnId| {
+                let level = txns.get(t).map(|t| t.opts.isolation);
+                gone || level.is_some_and(|l| l >= Isolation::RepeatableRead)
+            };
+            self.woken.extend(self.locks.waiting(key).filter(told));
         }
         if let Some(readers) = self.read_waits.remove(&id) {
             self.woken.extend(readers);

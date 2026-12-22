@@ -53,6 +53,12 @@ impl Parts {
         self.active.bytes() + self.frozen_bytes
     }
 
+    /// Versions held, frozen parts included.
+    pub fn versions(&self) -> usize {
+        let frozen = self.frozen.iter().map(|f| f.table.versions());
+        self.active.versions() + frozen.sum::<usize>()
+    }
+
     /// The part that takes commits.
     pub fn active(&self) -> &Memtable {
         &self.active
@@ -125,11 +131,18 @@ impl Parts {
 
     /// The timestamp of the oldest version of `key` in memory newer than `ts`.
     pub fn first_after(&self, key: &[u8], ts: Timestamp) -> Option<Timestamp> {
-        self.frozen
-            .iter()
-            .map(|f| &f.table)
-            .chain(std::iter::once(&self.active))
-            .find_map(|p| p.first_after(key, ts))
+        self.oldest_first().find_map(|p| p.first_after(key, ts))
+    }
+
+    /// The timestamp of the oldest delete of `key` in memory at `ts` or later.
+    pub fn first_delete_from(&self, key: &[u8], ts: Timestamp) -> Option<Timestamp> {
+        self.oldest_first()
+            .find_map(|p| p.first_delete_from(key, ts))
+    }
+
+    fn oldest_first(&self) -> impl Iterator<Item = &Memtable> {
+        let frozen = self.frozen.iter().map(|f| &f.table);
+        frozen.chain(std::iter::once(&self.active))
     }
 
     /// Every key in `[start, end)` with a version in memory, with the one visible at `ts`: a
