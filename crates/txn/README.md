@@ -45,8 +45,14 @@ buckets' memory, and the `Replica` that puts it on a txlog group.
   Every node holds what is prepared with its locks, so it outlives its leader; readers at or above
   its timestamp wait. The deciding group keeps outcomes others may ask for (`standing`,
   `kept_outcomes`). `snapshot_at` takes another group's snapshot, or refuses one too old to check
-  (`40001`); `snapshot_keep` keeps versions and moves for those not seen yet. Who decides, and the
-  messages between groups, are not here yet.
+  (`40001`); `snapshot_keep` keeps versions and moves for those not seen yet. `Replica::commit_with`
+  runs the commit: the first group written decides once every part is durably prepared, logs the
+  outcome, then tells the others until each has it. `take_messages` and `receive_message` carry what
+  they say, over any network; `pursue` goes on after a silence or a leader change; `keep` names the
+  transactions whose session lives, and a part nobody names for `participant_timeout` ends.
+- **Commit wait:** `advance_within` gives the clock's error. A commit of a database that is
+  `set_spread` is told and shown once every clock is past it, and a new leader serves once that holds
+  for all it replayed. Without an error bound such a database accepts no writes (`58000`).
 - **Waits are values:** an operation returns `Step::Wait(txn)`; `take_woken` lists who may retry.
 
 Not here: multi-group timestamp ordering, SIREAD summarisation (coarser locks under
@@ -58,6 +64,8 @@ linearly.
 Design: [acid](../../docs/design/acid.md) §2.1, §4; [decisions](../../docs/decisions.md) OQ-16,
 OQ-44. Tests: `tests/hermitage.rs` (Hermitage's Postgres matrix), `tests/objects.rs`,
 `tests/rows.rs`, `tests/rules.rs`,
-`tests/prepared.rs`, `tests/snapshots.rs`, `tests/prepared_replica.rs` (several groups),
+`tests/prepared.rs`, `tests/snapshots.rs`, `tests/prepared_replica.rs`, `tests/settle.rs`,
+`tests/spread.rs`, `tests/revoked.rs` (several groups),
 `tests/simulation` (the simulator with a dependency-graph oracle), `tests/replicated.rs` (on the
-replicated log), `tests/storage` (three nodes folding into a faulty object store).
+replicated log), `tests/storage` (three nodes folding into a faulty object store;
+`spanning`: three groups on them that commit together).

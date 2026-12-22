@@ -50,6 +50,8 @@ pub(super) struct Spread {
     deciding: BTreeMap<Branch, Deciding>,
     /// Outcomes on their way to the log, by the record's id.
     logging: BTreeMap<TxnId, Logging>,
+    /// The parts those are of.
+    concluding: BTreeSet<Branch>,
     /// Commits decided here, the parts that have not logged them, and when they were last told.
     telling: BTreeMap<Branch, (BTreeSet<Branch>, SimTime)>,
     /// When each prepared part last asked what became of it.
@@ -57,20 +59,33 @@ pub(super) struct Spread {
     /// Open transactions by name, and when it was last heard.
     names: BTreeMap<TxnName, (SimTime, Vec<TxnId>)>,
     out: Vec<Message>,
+    /// It has taken over what an earlier leader left.
+    adopted: bool,
+    /// Outcomes were logged that nobody was told of.
+    news: bool,
+    /// When it last looked for silence.
+    looked: Option<SimTime>,
 }
 
 impl Spread {
     fn is_logging(&self, b: &Branch) -> bool {
-        self.logging.values().any(|l| l.branch == *b)
+        self.concluding.contains(b)
     }
 
     fn say(&mut self, to: Branch, from: Branch, db: u64, say: Say) {
         self.out.push(Message { to, from, db, say });
     }
 
+    /// The outcome with the record `id` is no longer on its way.
+    fn logged(&mut self, id: TxnId) -> Option<Logging> {
+        let l = self.logging.remove(&id)?;
+        self.concluding.remove(&l.branch);
+        Some(l)
+    }
+
     /// The log refused or dropped the record `id`: true if it was an outcome, to be logged again.
     pub(super) fn dropped(&mut self, id: TxnId) -> bool {
-        self.logging.remove(&id).is_some()
+        self.logged(id).is_some()
     }
 
     /// The leadership is lost: whose clients will not hear from this node how it ended.
@@ -327,6 +342,7 @@ impl Replica {
         };
         // Refused by the log: the next `pursue`, or the next message, tries again.
         if let Some(id) = self.log_outcome(o, node, host) {
+            self.spread.concluding.insert(b);
             self.spread.logging.insert(id, Logging { branch: b, ack });
         }
     }

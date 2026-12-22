@@ -16,6 +16,8 @@ use crate::{Branch, Standing, TxnError, TxnId};
 
 /// How long an answer is waited for before the question is sent again.
 const RESEND: Duration = Duration::from_millis(500);
+/// How often it looks for who is silent, or no longer named.
+const LOOK: Duration = Duration::from_millis(100);
 
 impl Replica {
     /// Goes on with what the log, the clock or a silence allows: to be called after
@@ -25,10 +27,11 @@ impl Replica {
         let logged = self.take_prepared();
         for (id, _) in logged {
             // One of another group's decision, or an outcome of this one's.
-            if let Some(l) = self.spread.logging.remove(&id) {
+            if let Some(l) = self.spread.logged(id) {
                 if let Some((decider, db)) = l.ack {
                     self.spread.say(decider, l.branch, db, Say::Ack);
                 }
+                self.spread.news = true;
                 self.concluded(l.branch);
             } else {
                 self.voted(id);
@@ -37,11 +40,22 @@ impl Replica {
         if !self.serves() {
             return;
         }
-        self.adopt();
+        if !self.spread.adopted {
+            self.adopt();
+            (self.spread.adopted, self.spread.news) = (true, true);
+        }
         self.decide(node, host);
-        self.tell();
-        self.inquire();
-        self.drop_unnamed();
+        let now = self.engine.time();
+        let looks = (self.spread.looked).is_none_or(|at| now.since(at) >= LOOK);
+        if looks || self.spread.news {
+            self.spread.news = false;
+            self.tell();
+        }
+        if looks {
+            self.spread.looked = Some(now);
+            self.inquire();
+            self.drop_unnamed();
+        }
     }
 
     /// The prepare of `id` is durable: whoever decides hears so without asking again.
