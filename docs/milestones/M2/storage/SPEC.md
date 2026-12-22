@@ -96,6 +96,12 @@ decision OQ-58.
   frames recorded in VERIFIED.md.
 - AC-140: `cargo mutants` over the new code: every mutant caught or listed as equivalent with its
   reason; each crate holds the 95% line floor.
+- AC-141: The `pscale` binary with `--store s3://BUCKET` or `gs://BUCKET`: SQL rows past
+  `--data-memory` go to files and come back through scans, key and index reads, checks of unique
+  keys, a restart and a `SIGKILL`, over RustFS and the GCS emulator. The data directory is held to
+  the store it began with: started without it, with another, or with an emptied one the node
+  answers with an error, never without the rows. So does the one of two nodes with one directory's
+  data that writes files second, and it loses none of its own commits. No LIST.
 
 ## Test plan
 
@@ -131,4 +137,4 @@ M2.120 this spec, OQ-58 and `Flush.tla` (AC-120). M2.121 bucket parts, manifest 
 AC-127). M2.122 flush and the `Folder`, with the manifest drop
 of a key range that `DROP TABLE` needs (AC-128, AC-130 to AC-132). M2.123 the engine and replica on
 the storage path (AC-129, AC-133 to AC-136). M2.124 Postgres oracle, RustFS and GCS, benchmarks,
-profiles and mutation testing (AC-137 to AC-140).
+profiles and mutation testing (AC-137 to AC-140). M2.125 the node on an object store (AC-141).

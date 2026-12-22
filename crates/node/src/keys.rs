@@ -5,9 +5,12 @@ use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
+use std::sync::Arc;
 
 use pscale_crypto::module::{ModuleAead, ModuleRandom};
-use pscale_crypto::{Key, SecureRandom};
+use pscale_crypto::{Aead as _, Key, MacKey, Nonce, SecureRandom, sst_key};
+use pscale_sst::crypt::{Cipher, Keyring, MAC_LEN, NONCE_LEN, TAG_LEN};
+use pscale_sst::error::Error;
 use pscale_store::BoxedAead;
 use pscale_txlog::Ciphers;
 
@@ -108,11 +111,109 @@ impl MasterKey {
     }
 }
 
+impl MasterKey {
+    /// The keys of the files written from this node's log.
+    pub(crate) fn files(&self) -> FileKeys {
+        FileKeys {
+            key: self.key.clone(),
+            directory: self.key.derive(b"sst directories", &[]),
+        }
+    }
+
+    /// The key that manifests are authenticated under.
+    pub(crate) fn manifests(&self) -> MacKey {
+        MacKey::new(&self.key.derive(b"manifests", &[]))
+    }
+
+    /// The number of the bucket this node keeps its files in, drawn once by drawing the key: two
+    /// nodes may share an object store.
+    pub(crate) fn bucket(&self) -> u64 {
+        let n = self.secret(b"bucket", b"");
+        u64::from_be_bytes(std::array::from_fn(|i| n[i]))
+    }
+}
+
+fn database(master: &Key, db: u64) -> Key {
+    master.derive(b"db", &[&db.to_be_bytes()])
+}
+
+/// 128 random bits, for the name of a file.
+///
+/// # Panics
+///
+/// If the crypto module's generator fails: no file may be written then.
+pub(crate) fn random() -> u128 {
+    let mut b = [0; 16];
+    let filled = ModuleRandom::new().fill(&mut b);
+    filled.expect("the crypto module's random generator");
+    u128::from_be_bytes(b)
+}
+
+/// The keys of SSTs (docs/design/security.md): one per database, at its first version, since
+/// rotation needs the key management service.
+pub(crate) struct FileKeys {
+    key: Key,
+    directory: Key,
+}
+
+const VERSION: u32 = 1;
+
+impl FileKeys {
+    fn dek(&self, db: u64, version: u32) -> Result<Key, Error> {
+        if version != VERSION {
+            return Err(Error::Revoked(db));
+        }
+        Ok(database(&self.key, db))
+    }
+}
+
+impl Keyring for FileKeys {
+    fn current_version(&self, _: u64) -> Result<u32, Error> {
+        Ok(VERSION)
+    }
+
+    fn sst_cipher(&self, db: u64, version: u32, sst: u128) -> Result<Arc<dyn Cipher>, Error> {
+        Ok(FileCipher::under(&sst_key(&self.dek(db, version)?, sst)))
+    }
+
+    fn range_cipher(&self, db: u64, version: u32) -> Result<Arc<dyn Cipher>, Error> {
+        Ok(FileCipher::under(
+            &self.dek(db, version)?.derive(b"range", &[]),
+        ))
+    }
+
+    fn directory_mac(&self, sst: u128, payload: &[u8]) -> Result<[u8; MAC_LEN], Error> {
+        let key = self.directory.derive(b"sst-dir", &[&sst.to_be_bytes()]);
+        let mac = MacKey::new(&key).sign(payload);
+        Ok(std::array::from_fn(|i| mac[i]))
+    }
+}
+
+struct FileCipher(ModuleAead);
+
+impl FileCipher {
+    fn under(key: &Key) -> Arc<dyn Cipher> {
+        Arc::new(FileCipher(ModuleAead::new(key)))
+    }
+}
+
+impl Cipher for FileCipher {
+    fn seal(&self, aad: &[u8], buf: &mut [u8]) -> Result<([u8; NONCE_LEN], [u8; TAG_LEN]), Error> {
+        let (nonce, tag) = self.0.seal_shared(aad, buf).map_err(|_| Error::Crypto)?;
+        Ok((*nonce.as_bytes(), tag))
+    }
+
+    fn open(&self, nonce: &[u8; NONCE_LEN], aad: &[u8], sealed: &mut [u8]) -> Result<usize, Error> {
+        let plain = self.0.open(Nonce::from_bytes(*nonce), aad, sealed);
+        plain.map(|p| p.len()).map_err(|_| Error::Crypto)
+    }
+}
+
 impl Ciphers for MasterKey {
     type Aead = BoxedAead;
 
     fn dek(&self, db: u64) -> Option<Key> {
-        Some(self.key.derive(b"db", &[&db.to_be_bytes()]))
+        Some(database(&self.key, db))
     }
 
     fn revoked(&self, _: u64) -> bool {
@@ -121,5 +222,53 @@ impl Ciphers for MasterKey {
 
     fn aead(&mut self, key: &Key) -> BoxedAead {
         BoxedAead::new(ModuleAead::new(key))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_s_sections_open_under_its_own_key_alone() {
+        let keys = |b| FileKeys {
+            key: Key::from_bytes([b; 32]),
+            directory: Key::from_bytes([b + 1; 32]),
+        };
+        let a = keys(1);
+        assert_eq!(a.current_version(7).unwrap(), VERSION);
+        let sealer = a.sst_cipher(7, VERSION, 9).unwrap();
+        let mut sealed = b"some rows".to_vec();
+        let (nonce, tag) = sealer.seal(b"place", &mut sealed).unwrap();
+        sealed.extend(tag);
+        let open = |c: Arc<dyn Cipher>, aad: &[u8]| {
+            let mut b = sealed.clone();
+            c.open(&nonce, aad, &mut b).map(|n| b[..n].to_vec())
+        };
+        let again = a.sst_cipher(7, VERSION, 9).unwrap();
+        assert_eq!(open(again, b"place").unwrap(), b"some rows");
+        for (cipher, aad) in [
+            (a.sst_cipher(7, VERSION, 9), &b"another place"[..]),
+            (a.sst_cipher(7, VERSION, 8), b"place"),
+            (a.sst_cipher(6, VERSION, 9), b"place"),
+            (a.range_cipher(7, VERSION), b"place"),
+            (keys(2).sst_cipher(7, VERSION, 9), b"place"),
+        ] {
+            assert!(matches!(open(cipher.unwrap(), aad), Err(Error::Crypto)));
+        }
+        assert!(a.sst_cipher(7, 2, 9).is_err() && a.range_cipher(7, 0).is_err());
+    }
+
+    #[test]
+    fn a_directory_s_mac_is_the_file_s() {
+        let keys = FileKeys {
+            key: Key::from_bytes([1; 32]),
+            directory: Key::from_bytes([2; 32]),
+        };
+        let mac = keys.directory_mac(1, b"directory").unwrap();
+        assert_eq!(mac, keys.directory_mac(1, b"directory").unwrap());
+        assert_ne!(mac, keys.directory_mac(2, b"directory").unwrap());
+        assert_ne!(mac, keys.directory_mac(1, b"directors").unwrap());
+        assert_ne!(random(), random());
     }
 }

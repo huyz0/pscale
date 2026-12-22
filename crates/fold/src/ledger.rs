@@ -4,6 +4,9 @@
 
 use std::collections::VecDeque;
 
+use pscale_bucket::Manifest;
+use pscale_bucket::manifest::ManifestError;
+
 use crate::record::{Installed, sst_id};
 
 /// The objects that may have been written for one freeze or compaction record.
@@ -28,6 +31,55 @@ impl Claim {
         self.terms
             .iter()
             .flat_map(move |&t| (0..self.outputs).map(move |n| sst_id(self.base, t, n)))
+    }
+}
+
+/// What the log says of a bucket's folds, to hold its manifest against.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Logged {
+    /// The log begins here. What it held before was let go: that includes the install records of
+    /// a bucket that is idle since.
+    pub from: u64,
+    /// The newest freeze an applied install record covers.
+    pub folded: u64,
+    /// The records not settled.
+    pub claims: Vec<Claim>,
+}
+
+impl Logged {
+    /// Nothing is known of the log: every manifest passes.
+    pub fn unheard() -> Self {
+        Logged {
+            from: u64::MAX,
+            ..Self::default()
+        }
+    }
+
+    /// Refuses a manifest without the freeze `folded`: the group dropped its memory for one that
+    /// had it. And one with a later fold that no freeze in the log claims: it was written from
+    /// another log, whose rows are not this one's though their indexes meet.
+    pub fn check(&self, m: Option<&Manifest>) -> Result<(), ManifestError> {
+        let freeze_index = m.map_or(0, |m| m.freeze_index);
+        if freeze_index < self.folded {
+            return Err(ManifestError::Regressed);
+        }
+        // What it says of the folds up to here, if anything, is that they are the group's.
+        let known = self.folded.max(self.from.saturating_sub(1));
+        let mut last = known;
+        for f in m.map_or(&[][..], |m| &m.folds) {
+            if f.freeze_index <= known {
+                continue;
+            }
+            let mut claims = self.claims.iter().filter(|c| c.index == f.freeze_index);
+            if !claims.any(|c| !c.compaction && c.ids().any(|id| id == f.id)) {
+                return Err(ManifestError::Foreign);
+            }
+            last = last.max(f.freeze_index);
+        }
+        if freeze_index > last {
+            return Err(ManifestError::Foreign);
+        }
+        Ok(())
     }
 }
 
@@ -108,6 +160,15 @@ impl Ledger {
         self.folded
     }
 
+    /// What a manifest is held against, on a node whose log begins at `from`.
+    pub fn known(&self, from: u64) -> Logged {
+        Logged {
+            from,
+            folded: self.folded,
+            claims: self.claims.iter().cloned().collect(),
+        }
+    }
+
     /// The unsettled freezes and compactions, oldest first.
     pub fn claims(&self) -> impl Iterator<Item = &Claim> {
         self.claims.iter()
@@ -184,5 +245,64 @@ mod tests {
         assert_eq!(ids, want.map(|(t, n)| sst_id(50, t, n)));
         let ids: Vec<u128> = claims[1].ids().collect();
         assert_eq!(ids, [4, 7].map(|t| sst_id(80, t, 0)));
+    }
+
+    #[test]
+    fn a_manifest_holds_the_log_s_folds_and_no_others() {
+        let mut l = Ledger::new();
+        l.freeze(6, 1, 60);
+        l.installed(&installed(6, 6));
+        l.compact(7, 1, 70, 2);
+        l.freeze(9, 1, 90);
+        l.term(2);
+        l.freeze(12, 2, 120);
+        let m = |freeze_index, folds: &[(u64, u128)]| Manifest {
+            freeze_index,
+            folds: folds
+                .iter()
+                .map(|&(freeze_index, id)| pscale_bucket::Fold {
+                    freeze_index,
+                    id,
+                    digest: [0; 32],
+                })
+                .collect(),
+            ..Manifest::default()
+        };
+        let check = |m: &Manifest| l.known(1).check(Some(m)).map_err(|e| e.to_string());
+        let (nine, twelve) = ((9, sst_id(90, 1, 0)), (12, sst_id(120, 2, 0)));
+        // As the group knows it, or ahead by folds of its own freezes in any of their terms. A
+        // fold that is installed may be named still.
+        for ok in [
+            m(6, &[]),
+            m(6, &[(6, 1)]),
+            m(9, &[(6, 1), nine]),
+            m(9, &[(9, sst_id(90, 2, 0))]),
+            m(12, &[nine, twelve]),
+        ] {
+            assert_eq!(check(&ok), Ok(()), "{ok:?}");
+        }
+        let foreign = ManifestError::Foreign.to_string();
+        for bad in [
+            m(8, &[]),
+            m(12, &[nine]),
+            m(9, &[(9, sst_id(91, 1, 0))]),
+            m(9, &[(9, sst_id(90, 3, 0))]),
+            m(7, &[(7, sst_id(70, 1, 0))]),
+            m(12, &[(9, 1), twelve]),
+        ] {
+            assert_eq!(check(&bad), Err(foreign.clone()), "{bad:?}");
+        }
+        let regressed = ManifestError::Regressed.to_string();
+        assert_eq!(check(&m(5, &[])), Err(regressed.clone()));
+        let none = l.known(1).check(None).map_err(|e| e.to_string());
+        assert_eq!(none, Err(regressed));
+        assert!(Logged::default().check(None).is_ok());
+        assert!(Logged::unheard().check(Some(&m(8, &[]))).is_ok());
+        // The log up to 8 was let go, with the bucket's install records: what it held was the
+        // group's. A fold at an index it does hold is judged as ever.
+        let l = Ledger::new().known(9);
+        assert!(l.check(Some(&m(8, &[(8, 1)]))).is_ok());
+        assert!(l.check(Some(&m(9, &[(9, 1)]))).is_err());
+        assert!(l.check(Some(&m(9, &[]))).is_err());
     }
 }

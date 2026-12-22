@@ -203,12 +203,12 @@ impl Process {
 
     /// The bucket's files as this leadership found them, for a read that needs them.
     pub async fn load(&self, bucket: u64) -> Result<(), FoldError> {
-        let (tenure, installed) = {
+        let (tenure, known) = {
             let s = self.state();
             let t = s.rep.tenure().cloned().ok_or(FoldError::Over)?;
-            (t, s.rep.folded(bucket))
+            (t, s.rep.known(bucket))
         };
-        let files = self.files[&bucket].load(&tenure, installed).await?;
+        let files = self.files[&bucket].load(&tenure, &known).await?;
         self.state().rep.show_first(&tenure, bucket, files);
         Ok(())
     }

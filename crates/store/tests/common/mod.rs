@@ -89,6 +89,19 @@ impl Disk {
         d.dies_after = None;
     }
 
+    /// What a backup of its files holds.
+    pub fn copied(&self) -> Self {
+        let (mut from, mut to) = (self.clone(), Self::default());
+        for file in from.list().unwrap() {
+            let mut bytes = Vec::new();
+            from.read_all(file, &mut bytes).unwrap();
+            to.create(file).unwrap();
+            to.write_at(file, 0, &bytes).unwrap();
+            to.sync(file).unwrap();
+        }
+        to
+    }
+
     pub fn syncs(&self) -> u64 {
         self.0.lock().unwrap().sim.stats().syncs
     }

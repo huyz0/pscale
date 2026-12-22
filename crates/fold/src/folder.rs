@@ -24,7 +24,7 @@ use pscale_sst::{KeyRange, Uncached};
 use crate::compact::{self, Job, Options, l0_files, plan};
 use crate::error::FoldError;
 use crate::flush::{Built, flush};
-use crate::ledger::Claim;
+use crate::ledger::{Claim, Logged};
 use crate::objects::{Files, Object, put};
 use crate::record::{MAX_OUTPUTS, sst_id};
 use crate::settings::{Settings, Storage};
@@ -82,8 +82,8 @@ pub struct Folder<Z> {
     built: Option<(u64, Built)>,
     /// Deleted, still on the manifest's list.
     deleted: BTreeSet<u128>,
-    /// The newest freeze an applied install record is known to cover.
-    installed: u64,
+    /// What every manifest of another writer is held against.
+    known: Logged,
     /// Compactions failed in a row, and when the next may start.
     failed: (u32, Timestamp),
     /// L0 as a compaction that made it no smaller left it: another would do the same.
@@ -128,7 +128,7 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
             view: None,
             built: None,
             deleted: BTreeSet::new(),
-            installed: 0,
+            known: Logged::unheard(),
             failed: (0, Timestamp::ZERO),
             stuck: Vec::new(),
         })
@@ -164,17 +164,23 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
         self.manifest().map_or(0, |m| m.freeze_index)
     }
 
-    /// Begins with a manifest read before, not older than the freeze `installed`.
-    pub(crate) fn start(&mut self, from: Option<Loaded>, installed: u64) {
-        self.installed = self.installed.max(installed);
+    /// Begins with a manifest read before, held against `known` already.
+    pub(crate) fn start(&mut self, from: Option<Loaded>, known: Logged) {
+        self.expect(known);
         self.adopt(from);
+    }
+
+    /// From now on a manifest that another wrote is held against `known`: what the log says now.
+    pub fn expect(&mut self, known: Logged) {
+        let folded = self.known.folded.max(known.folded);
+        self.known = Logged { folded, ..known };
     }
 
     /// Reads the manifest: one request, unless it is known. One without the freeze `installed`,
     /// the newest an applied install record covers, is refused: it is older than what the group
     /// dropped its memory for.
     pub async fn load(&mut self, installed: u64) -> Result<Option<Arc<View>>, FoldError> {
-        self.installed = self.installed.max(installed);
+        self.known.folded = self.known.folded.max(installed);
         self.know().await?;
         Ok(self.view.clone())
     }
@@ -184,9 +190,7 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
         if !self.loaded {
             let got = self.manifests.load(self.tenure.fence()).await?;
             self.tenure.check()?;
-            if got.as_ref().map_or(0, |l| l.manifest.freeze_index) < self.installed {
-                return Err(ManifestError::Regressed.into());
-            }
+            self.known.check(got.as_ref().map(|l| &*l.manifest))?;
             self.adopt(got);
         }
         Ok(())
@@ -249,7 +253,12 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
                     self.adopt(Some(l));
                     return self.tenure.check();
                 }
-                Ok(Written::Lost(l) | Written::Overtaken(l)) => self.adopt(Some(l)),
+                Ok(Written::Lost(l) | Written::Overtaken(l)) => {
+                    // Until it is adopted what the store holds is not known.
+                    self.loaded = false;
+                    self.known.check(Some(&l.manifest))?;
+                    self.adopt(Some(l));
+                }
                 Err(e) => {
                     // What the store holds now is not known: read it before going on.
                     self.loaded = false;
@@ -272,7 +281,7 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
         installed: u64,
         now: Timestamp,
     ) -> Result<(), FoldError> {
-        self.installed = self.installed.max(installed);
+        self.known.folded = self.known.folded.max(installed);
         self.know().await?;
         let index = part.index();
         if self.freeze_index() < index {

@@ -1,6 +1,8 @@
 //! A gateway over a store in memory, behind the wire's listener. No test uses all of it.
 #![allow(dead_code)]
 
+#[path = "../../../store/tests/common/files.rs"]
+mod cell;
 #[path = "../../../store/tests/common/mod.rs"]
 pub mod common;
 
@@ -36,8 +38,23 @@ impl Drop for Running {
     }
 }
 
+/// Over a store in memory or, with `PSCALE_GATEWAY_FILES=BYTES` set, over one that writes its rows
+/// to files at every so many bytes and merges those all the time, which no client may notice. Up
+/// to a few kilobytes the files are tiny too.
 pub fn start(settings: Settings) -> Running {
-    start_on(common::open(&common::Disk::default()), settings)
+    let Ok(bytes) = std::env::var("PSCALE_GATEWAY_FILES") else {
+        return start_on(common::open(&common::Disk::default()), settings);
+    };
+    let mut store = cell::small();
+    store.txn.fold_bytes = bytes.parse().expect("a number of bytes");
+    let mut cell = cell::Cell::default();
+    if store.txn.fold_bytes > 4 << 10 {
+        let policy = cell.fold.policy;
+        cell.fold = pscale_fold::Settings::default();
+        cell.fold.policy = policy;
+        cell.cache_bytes = 64 << 20;
+    }
+    start_on(cell.open(store), settings)
 }
 
 pub fn start_on(store: Store, settings: Settings) -> Running {
@@ -63,6 +80,13 @@ pub fn start_on(store: Store, settings: Settings) -> Running {
             let deadlines = g.deadlines();
             let listener = tokio::net::TcpListener::from_std(listener).unwrap();
             tokio::spawn(Server::new(g).run(listener));
+            let files = store.clone();
+            tokio::spawn(async move {
+                loop {
+                    files.maintain().await.unwrap();
+                    tokio::time::sleep(Duration::from_millis(2)).await;
+                }
+            });
             while !stopped.load(Ordering::Relaxed) {
                 tokio::time::sleep(Duration::from_millis(5)).await;
                 deadlines.tick(start.elapsed());

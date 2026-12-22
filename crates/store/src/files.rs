@@ -138,7 +138,7 @@ impl Store {
 
     /// Loads the files this leader found `bucket` with, for a read that needs them.
     pub(crate) async fn load(&self, bucket: u64) -> Result<(), StoreError> {
-        let (tenure, installed) = {
+        let (tenure, known) = {
             let g = self.lock();
             if g.stopped {
                 return Err(StoreError::Stopped);
@@ -146,10 +146,10 @@ impl Store {
             let tenure = g.replica.tenure().cloned();
             (
                 tenure.ok_or(StoreError::NotServing)?,
-                g.replica.folded(bucket),
+                g.replica.known(bucket),
             )
         };
-        let files = self.0.files.of(bucket).load(&tenure, installed).await;
+        let files = self.0.files.of(bucket).load(&tenure, &known).await;
         let files = files.map_err(|e| StoreError::from(&e))?;
         self.shown(|s| s.replica.show_first(&tenure, bucket, files));
         Ok(())

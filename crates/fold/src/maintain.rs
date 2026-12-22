@@ -9,7 +9,7 @@ use pscale_sst::zone::ZoneExtractor;
 
 use crate::error::FoldError;
 use crate::folder::Folder;
-use crate::ledger::Claim;
+use crate::ledger::{Claim, Logged};
 use crate::record::Record;
 use crate::tenure::Tenure;
 
@@ -22,6 +22,9 @@ pub struct Work {
     pub claims: Vec<Claim>,
     /// The newest freeze an applied install record covers ([`crate::Ledger::folded`]).
     pub folded: u64,
+    /// What the bucket's manifest is held against: every claim, also those the folder is not to
+    /// settle yet ([`crate::Ledger::known`]).
+    pub known: Logged,
     /// The oldest snapshot open.
     pub oldest: Option<Timestamp>,
     /// The time.
@@ -92,7 +95,8 @@ pub async fn maintain<H: Host, Z: ZoneExtractor + Clone>(
 ) -> Result<Option<Timestamp>, FoldError> {
     let bucket = folder.bucket();
     if !folder.loaded() {
-        let view = folder.load(host.work().folded).await?;
+        folder.expect(host.work().known);
+        let view = folder.load(0).await?;
         host.show(folder.tenure(), view);
     }
     // What an earlier round or leader did or left half-done.
@@ -114,6 +118,7 @@ pub async fn maintain<H: Host, Z: ZoneExtractor + Clone>(
         let base = w.claims.iter().find(|c| c.index == part.index());
         let base = base.ok_or(FoldError::Unclaimed)?.base;
         let over = over(&w, part.index());
+        folder.expect(w.known.clone());
         folder.fold(part, base, &over, w.folded, w.now).await?;
         host.show(folder.tenure(), folder.view().cloned());
     }
@@ -134,11 +139,13 @@ pub async fn maintain<H: Host, Z: ZoneExtractor + Clone>(
         host.log(folder.tenure(), record).await?;
         let w = host.work();
         let over = over(&w, folder.freeze_index());
+        folder.expect(w.known.clone());
         folder.compact(&planned, base, &over, w.now).await?;
         host.show(folder.tenure(), folder.view().cloned());
         report(host, folder).await?;
     }
     let w = host.work();
+    folder.expect(w.known.clone());
     let next = folder.sweep(w.now).await?;
     Ok([next, folder.retry(w.oldest)].into_iter().flatten().min())
 }
@@ -154,6 +161,7 @@ async fn report<H: Host, Z: ZoneExtractor + Clone>(
     if folder.freeze_index() <= w.folded && done.is_empty() {
         return Ok(());
     }
+    folder.expect(w.known.clone());
     folder.settle(&done, w.now).await?;
     host.show(folder.tenure(), folder.view().cloned());
     let folds = folder.manifest().map_or_else(Vec::new, |m| {

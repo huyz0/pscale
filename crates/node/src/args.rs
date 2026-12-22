@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use crate::Config;
+use crate::{Close, Config, Objects};
 
 /// What `--help` prints.
 pub const USAGE: &str = "\
@@ -19,6 +19,15 @@ Usage: pscale --data DIR [options]
   --threads N             threads that run statements (default: one per core)
   --query-memory MB       what one query may keep in memory (default 256)
   --data-memory MB        what all rows in memory may take (default 1024)
+  --store URL             keep rows in an object store, s3://BUCKET or gs://BUCKET, and only the
+                          newest in memory. For S3 the variables AWS_REGION, AWS_ENDPOINT_URL,
+                          AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are read (without keys:
+                          the instance's role), for GCS GOOGLE_APPLICATION_CREDENTIALS and
+                          STORAGE_EMULATOR_HOST
+  --cache-memory MB       memory for blocks read from the store (default 1024)
+  --cache-disk MB         disk for them, in the data directory: 128 or more (default none)
+  --unlocked-cache        go on where the process may not lock the cache in memory, so that
+                          the system may swap it out
   --buffered              write the log through the page cache, for file systems without
                           direct I/O
   --help                  print this
@@ -57,6 +66,10 @@ impl Args {
                     c.direct = false;
                     continue;
                 }
+                "--unlocked-cache" => {
+                    c.cache.unlocked = true;
+                    continue;
+                }
                 _ => {}
             }
             let (name, given) = match a.split_once('=') {
@@ -81,6 +94,15 @@ impl Args {
                 "--threads" => c.threads = Some(number(&name, &value()?)?),
                 "--query-memory" => c.sql.query_memory = megabytes(&name, &value()?)?,
                 "--data-memory" => c.data_memory = megabytes(&name, &value()?)?,
+                "--store" => c.objects = Some(Objects::connect(&value()?, &env, &read)?),
+                "--cache-memory" => c.cache.memory = megabytes(&name, &value()?)?,
+                "--cache-disk" => {
+                    c.cache.disk = megabytes(&name, &value()?)? as u64;
+                    if c.cache.disk < Close::DISK_MIN {
+                        let least = Close::DISK_MIN >> 20;
+                        return Err(format!("{name} needs {least} or more"));
+                    }
+                }
                 _ => return Err(format!("unknown argument \"{name}\"; see --help")),
             }
         }
@@ -144,6 +166,10 @@ mod tests {
             "--query-memory=3",
             "--data-memory=4",
             "--buffered",
+            "--cache-memory=5",
+            "--cache-disk=128",
+            "--unlocked-cache",
+            "--store=s3://rows",
         ]);
         assert_eq!(
             (&*c.listen, &*c.user, &*c.database),
@@ -155,6 +181,12 @@ mod tests {
         );
         assert_eq!(c.sql.max_connections, 7);
         assert_eq!((c.sql.query_memory, c.data_memory), (3 << 20, 4 << 20));
+        let close = &c.cache;
+        assert_eq!(
+            (close.memory, close.disk, close.unlocked),
+            (5 << 20, 128 << 20, true)
+        );
+        assert_eq!(c.objects.unwrap().url, "s3://rows");
         assert_eq!(config(&["--data=/d", "--database=x"]).database, "x");
         assert!(matches!(parse(&["-h"], None), Ok(Args::Help)));
     }
@@ -172,6 +204,12 @@ mod tests {
                 Some("p"),
                 "too large",
             ),
+            (
+                &["--store=file:///x"],
+                Some("p"),
+                "--store needs s3://BUCKET",
+            ),
+            (&["--cache-disk=127"], Some("p"), "--cache-disk needs 128"),
             (&["--what"], Some("p"), "unknown argument \"--what\""),
             (&["--password-file=/none"], None, "/none: no such file"),
         ] {

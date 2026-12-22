@@ -4,8 +4,10 @@
 
 mod args;
 mod clock;
+mod files;
 mod keys;
 mod node;
 
 pub use args::{Args, USAGE};
+pub use files::{Close, Objects};
 pub use node::{Config, Error, Node, runtime};

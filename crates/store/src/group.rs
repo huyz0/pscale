@@ -83,6 +83,8 @@ pub(crate) struct State {
     settled: Vec<(TxnId, Result<(), StoreError>)>,
     /// A session is writing a flush outside the mutex.
     flushing: bool,
+    /// The record that the replica could not apply.
+    fault: Option<pscale_txn::RecordError>,
     /// The log or the replay failed: nothing is served until a restart.
     pub(crate) stopped: bool,
 }
@@ -164,6 +166,7 @@ impl Store {
             outcomes: BTreeMap::new(),
             settled: Vec::new(),
             flushing: false,
+            fault: None,
             stopped: false,
         };
         s.start(&clock)?;
@@ -358,7 +361,10 @@ impl State {
             }
             self.settle();
             if self.stopped {
-                return Err(io::Error::other("the log does not replay"));
+                let why = self
+                    .fault
+                    .map_or("the log failed".into(), |f| f.to_string());
+                return Err(io::Error::other(format!("the log does not replay: {why}")));
             }
             if self.replica.engine().is_some() {
                 return Ok(());
@@ -372,7 +378,8 @@ impl State {
     pub(crate) fn settle(&mut self) {
         self.replica.observe(&self.node);
         self.replica.purge(&mut self.node, &mut self.events);
-        if self.node.failed() || self.events.fault || self.replica.take_fault().is_some() {
+        self.fault = self.replica.take_fault().or(self.fault);
+        if self.node.failed() || self.events.fault || self.fault.is_some() {
             self.stop();
         }
         let mut settled = std::mem::take(&mut self.settled);

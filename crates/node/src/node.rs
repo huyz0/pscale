@@ -1,6 +1,7 @@
 //! Starting a node and running it.
 
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -15,14 +16,19 @@ use pscale_store::{Keys, Store, StoreError};
 use pscale_wire::Server;
 use pscale_wire::scram::Verifier;
 use tokio::net::TcpListener;
-use tokio::runtime::{Builder, Runtime};
+use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::sync::Notify;
 
 use crate::clock::SystemClock;
+use crate::files::{self, Close, Objects};
 use crate::keys::{MasterKey, sync, sync_above};
 
 /// A log tick, which is also how exact a `statement_timeout` is.
 const TICK: Duration = Duration::from_millis(10);
+/// Between two rounds of work on the files.
+const MAINTAIN: Duration = Duration::from_secs(1);
+/// Before the same failure of that work is reported again.
+const SAY_AGAIN: Duration = Duration::from_secs(600);
 /// Postgres's `scram_iterations`.
 const ITERATIONS: u32 = 4096;
 
@@ -43,6 +49,10 @@ pub struct Config {
     pub threads: Option<usize>,
     /// What all rows in memory may take, in bytes.
     pub data_memory: usize,
+    /// Where rows go that are no longer in memory; without one all of them stay there.
+    pub objects: Option<Objects>,
+    /// What is kept of them on the node.
+    pub cache: Close,
     /// Whether the log bypasses the page cache.
     pub direct: bool,
     /// The sessions' settings.
@@ -56,6 +66,7 @@ impl fmt::Debug for Config {
             .field("data", &self.data)
             .field("listen", &self.listen)
             .field("user", &self.user)
+            .field("objects", &self.objects)
             .finish_non_exhaustive()
     }
 }
@@ -70,6 +81,8 @@ impl Default for Config {
             database: "postgres".into(),
             threads: None,
             data_memory: 1 << 30,
+            objects: None,
+            cache: Close::default(),
             direct: true,
             sql: pscale_gateway::Settings::default(),
         }
@@ -125,7 +138,7 @@ pub fn runtime(threads: Option<usize>) -> io::Result<Runtime> {
 /// runtime.
 pub struct Node {
     address: SocketAddr,
-    ticker: Option<JoinHandle<()>>,
+    threads: Vec<JoinHandle<()>>,
     state: Arc<State>,
 }
 
@@ -134,6 +147,26 @@ struct State {
     stop: AtomicBool,
     failed: Mutex<Option<StoreError>>,
     wake: Notify,
+    /// Ends the round of work on files that runs.
+    halt: Notify,
+}
+
+impl State {
+    fn fail(&self, e: StoreError) {
+        lock(&self.failed).get_or_insert(e);
+        self.wake.notify_one();
+    }
+}
+
+/// A thread that panics leaves work undone for ever: the node has stopped then.
+struct Watched(Arc<State>);
+
+impl Drop for Watched {
+    fn drop(&mut self) {
+        if thread::panicking() {
+            self.0.fail(StoreError::Stopped);
+        }
+    }
 }
 
 impl Node {
@@ -144,6 +177,7 @@ impl Node {
         let listener = TcpListener::bind(&config.listen).await?;
         fs::create_dir_all(&config.data)?;
         let key = MasterKey::load(&config.data, &log)?;
+        let pinned = files::is_pinned(&config.data, config.objects.as_ref())?;
         let disk = if config.direct {
             DirDisk::open_direct(&log)?
         } else {
@@ -156,7 +190,24 @@ impl Node {
         let verifier = Verifier::from_password(&config.password, &salt[..16], ITERATIONS);
         let mut settings = pscale_store::Settings::default();
         settings.txn.max_memory_bytes = config.data_memory;
-        let store = Store::open(disk, Keys::new(key), SystemClock, settings).map_err(Error::Log)?;
+        let mut files = None;
+        if let Some(o) = &config.objects {
+            // Memory is let go in parts: what waits to be written is a part of what may be held.
+            let memory = &mut settings.txn;
+            memory.memtable_max_bytes = config.data_memory;
+            memory.fold_bytes = memory.fold_bytes.min(config.data_memory / 4);
+            let f = files::settings(&config.data, &key, o, &config.cache, config.direct)?;
+            if !pinned {
+                files::pin(&config.data, o, &f).await?;
+            }
+            files = Some(f);
+        }
+        let (keys, with_files) = (Keys::new(key), files.is_some());
+        let store = match files {
+            Some(files) => Store::open_with_files(disk, keys, SystemClock, settings, files),
+            None => Store::open(disk, keys, SystemClock, settings),
+        };
+        let store = store.map_err(Error::Log)?;
         let gateway = Gateway::open(
             store.clone(),
             SystemClock,
@@ -167,12 +218,18 @@ impl Node {
         let gateway = gateway.await.map_err(Error::Catalog)?;
         let state = Arc::<State>::default();
         // Before the first commit: the log's clock moves only with the ticks.
-        let ticker = tick(store, gateway.deadlines(), Arc::clone(&state))?;
-        let node = Node {
+        let mut node = Node {
             address: listener.local_addr()?,
-            ticker: Some(ticker),
+            threads: Vec::new(),
             state,
         };
+        let state = || Arc::clone(&node.state);
+        let ticker = tick(store.clone(), gateway.deadlines(), state())?;
+        let keeper = with_files.then(|| maintain(store, Handle::current(), state()));
+        node.threads = [Some(ticker), keeper.transpose()?]
+            .into_iter()
+            .flatten()
+            .collect();
         let made = gateway.ensure_database(&config.database).await;
         made.map_err(Error::Catalog)?;
         tokio::spawn(Server::new(gateway).run(listener));
@@ -204,7 +261,8 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 impl Drop for Node {
     fn drop(&mut self) {
         self.state.stop.store(true, Ordering::Relaxed);
-        if let Some(t) = self.ticker.take() {
+        self.state.halt.notify_one();
+        for t in self.threads.drain(..) {
             let _ = t.join();
         }
     }
@@ -214,6 +272,7 @@ impl Drop for Node {
 /// them.
 fn tick(store: Store, deadlines: Arc<Deadlines>, state: Arc<State>) -> io::Result<JoinHandle<()>> {
     let body = move || {
+        let _watched = Watched(Arc::clone(&state));
         let start = Instant::now();
         while !state.stop.load(Ordering::Relaxed) {
             thread::sleep(TICK);
@@ -221,8 +280,7 @@ fn tick(store: Store, deadlines: Arc<Deadlines>, state: Arc<State>) -> io::Resul
             if let Err(e) = store.tick()
                 && e == StoreError::Stopped
             {
-                *lock(&state.failed) = Some(e);
-                state.wake.notify_one();
+                state.fail(e);
                 return;
             }
         }
@@ -230,4 +288,62 @@ fn tick(store: Store, deadlines: Arc<Deadlines>, state: Arc<State>) -> io::Resul
     thread::Builder::new()
         .name("pscale-tick".into())
         .spawn(body)
+}
+
+/// A thread of its own writes files out and merges them: that takes a core for seconds, which no
+/// session is to wait for.
+fn maintain(store: Store, rt: Handle, state: Arc<State>) -> io::Result<JoinHandle<()>> {
+    let body = move || {
+        let _watched = Watched(Arc::clone(&state));
+        let mut said: Option<(String, Instant)> = None;
+        let mut next = Instant::now();
+        while !state.stop.load(Ordering::Relaxed) {
+            thread::sleep(TICK);
+            if Instant::now() < next {
+                continue;
+            }
+            // Given up when the node stops: a merge may take minutes, and the next process does
+            // it again.
+            let round = rt.block_on(async {
+                tokio::select! {
+                    r = store.maintain() => r,
+                    () = state.halt.notified() => Ok(()),
+                }
+            });
+            // A round that fails is tried again; one reason is not said over and over.
+            if let Err(e) = round {
+                let (e, now) = (e.to_string(), Instant::now());
+                let again = |(last, at): &(String, Instant)| *last == e && now - *at < SAY_AGAIN;
+                if !said.as_ref().is_some_and(again) {
+                    let _ = writeln!(io::stderr(), "pscale: the object store: {e}");
+                    said = Some((e, now));
+                }
+            }
+            next = Instant::now() + MAINTAIN;
+        }
+    };
+    thread::Builder::new()
+        .name("pscale-files".into())
+        .spawn(body)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_node_whose_thread_panics_has_stopped() {
+        let state = Arc::new(State::default());
+        for panics in [false, true] {
+            let watched = Watched(Arc::clone(&state));
+            let body = move || {
+                let _watched = watched;
+                assert!(!panics, "as planned");
+            };
+            let ended = thread::Builder::new().spawn(body).unwrap().join();
+            assert_eq!(ended.is_err(), panics);
+            let failed = lock(&state.failed).as_ref().map(ToString::to_string);
+            assert_eq!(failed, panics.then(|| StoreError::Stopped.to_string()));
+        }
+    }
 }

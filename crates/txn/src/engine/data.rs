@@ -192,6 +192,8 @@ pub(super) struct Data {
     stored: bool,
     /// Parts the files cover, for the caller to free outside its lock.
     gone: Vec<Arc<Frozen>>,
+    /// The log index of the first entry applied: older ones were let go before this node started.
+    pub(super) log_from: Option<u64>,
     /// The log index of what is applied now.
     pub(super) log_index: u64,
     /// The log index of the newest install record applied; 0 before the first.
@@ -219,6 +221,7 @@ impl Data {
             bytes: 0,
             stored,
             gone: Vec::new(),
+            log_from: None,
             log_index: 0,
             installed_at: 0,
         }

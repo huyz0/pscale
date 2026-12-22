@@ -8,17 +8,24 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+bytes = "1.11"
+pscale-blob = { path = "../blob" }
+pscale-bucket = { path = "../bucket" }
+pscale-cache = { path = "../cache" }
 pscale-catalog = { path = "../catalog" }
 pscale-crypto = { path = "../crypto" }
+pscale-fold = { path = "../fold" }
 pscale-gateway = { path = "../gateway" }
 pscale-logstore = { path = "../logstore" }
 pscale-sim = { path = "../sim" }
 pscale-sql = { path = "../sql" }
+pscale-sst = { path = "../sst" }
 pscale-store = { path = "../store" }
 pscale-txlog = { path = "../txlog" }
+pscale-txn = { path = "../txn" }
 pscale-wire = { path = "../wire" }
 tikv-jemallocator = "0.6"
-tokio = { version = "1", default-features = false, features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "1", default-features = false, features = ["macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
 
 [[bin]]
 name = "pscale"
