@@ -1,0 +1,124 @@
+//! Every crate's errors as the one a client is sent.
+
+use pscale_catalog::Violation;
+use pscale_exec::ExecError;
+use pscale_sql::SqlError;
+use pscale_sql::plan::from_exec;
+use pscale_store::StoreError;
+use pscale_txn::TxnError;
+use pscale_wire::{ErrorObject, PgError};
+
+/// Why a statement failed, in one word on the way up.
+#[derive(Debug)]
+pub(crate) struct Failure(pub(crate) Box<PgError>);
+
+pub(crate) type Result<T> = std::result::Result<T, Failure>;
+
+/// An error with a message alone.
+pub(crate) fn fail<T>(code: &[u8; 5], message: impl Into<String>) -> Result<T> {
+    Err(PgError::error(*code, message.into()).into())
+}
+
+impl Failure {
+    /// The same, its position counted from the start of a text that `before` precedes.
+    pub(crate) fn shifted(mut self, before: &str) -> Self {
+        if let Some(p) = &mut self.0.position {
+            *p += u32::try_from(before.chars().count()).unwrap_or(0);
+        }
+        self
+    }
+
+    /// The same with a hint.
+    pub(crate) fn with_hint(mut self, hint: &'static str) -> Self {
+        self.0.hint = Some(hint.into());
+        self
+    }
+}
+
+impl From<Failure> for PgError {
+    fn from(e: Failure) -> Self {
+        *e.0
+    }
+}
+
+impl From<PgError> for Failure {
+    fn from(e: PgError) -> Self {
+        Failure(Box::new(e))
+    }
+}
+
+impl From<SqlError> for Failure {
+    fn from(e: SqlError) -> Self {
+        let mut out = PgError::error(e.code.0, e.message);
+        out.detail = e.detail.map(Into::into);
+        out.hint = e.hint.map(Into::into);
+        out.position = e.position;
+        out.into()
+    }
+}
+
+impl From<ExecError> for Failure {
+    fn from(e: ExecError) -> Self {
+        if e.state == pscale_exec::SqlState::Source("40001") {
+            return StoreError::Txn(TxnError::SerializationFailure).into();
+        }
+        from_exec(e).into()
+    }
+}
+
+impl From<Violation> for Failure {
+    fn from(v: Violation) -> Self {
+        let e: Failure = v.error.into();
+        let object = ErrorObject {
+            schema: Some(v.schema.into()),
+            table: Some(v.table.into()),
+            column: v.column.map(Into::into),
+            datatype: None,
+            constraint: v.constraint.map(Into::into),
+        };
+        e.0.with_object(object).into()
+    }
+}
+
+impl From<pscale_catalog::Error> for Failure {
+    fn from(e: pscale_catalog::Error) -> Self {
+        match e {
+            pscale_catalog::Error::Sql(e) => e.into(),
+            pscale_catalog::Error::Violation(v) => (*v).into(),
+            pscale_catalog::Error::Store(e) => e.into(),
+        }
+    }
+}
+
+impl From<StoreError> for Failure {
+    fn from(e: StoreError) -> Self {
+        let mut code = [0; 5];
+        code.copy_from_slice(e.sqlstate().as_bytes());
+        match e {
+            // `ReportSerializationFailure`: SSI; a changed row is `concurrent_update`'s.
+            StoreError::Txn(TxnError::SerializationFailure) => Failure::from(PgError::error(
+                code,
+                "could not serialize access due to read/write dependencies among transactions",
+            ))
+            .with_hint("The transaction might succeed if retried."),
+            // Nobody can use this session's store again, nor tell what its commit did.
+            StoreError::Stopped => PgError::fatal(code, e.to_string()).into(),
+            StoreError::Txn(e) if e != TxnError::NoSuchTxn => {
+                PgError::error(code, e.message()).into()
+            }
+            _ => PgError::error(code, e.to_string()).into(),
+        }
+    }
+}
+
+/// `40001` for a row that a commit after the snapshot changed.
+pub(crate) fn concurrent_update(e: StoreError) -> Failure {
+    match e {
+        StoreError::Txn(TxnError::SerializationFailure) => PgError::error(
+            *b"40001",
+            "could not serialize access due to concurrent update",
+        )
+        .into(),
+        e => e.into(),
+    }
+}

@@ -1,0 +1,350 @@
+//! What ends a statement, and what a node refuses, each leaving the session or the node to go on:
+//! cancels and timeouts in every kind of running query, the memory caps, the connection cap.
+
+#[path = "support/client.rs"]
+mod client;
+#[path = "support/server.rs"]
+mod server;
+
+use std::time::{Duration, Instant};
+
+use client::Client;
+use pscale_gateway::Settings;
+use server::{Running, common, start, start_on};
+
+fn login(server: &Running) -> Client {
+    Client::login(&server.addr, &[("database", "o")]).unwrap()
+}
+
+/// A table of 1,000 rows, so that joining it four times never ends.
+fn thousand(c: &mut Client, more: &str) {
+    c.query(&format!("create table t (a int primary key, b int{more})"));
+    let rows: Vec<String> = (0..1_000).map(|i| format!("({i},{})", i % 7)).collect();
+    let sql = format!("insert into t (a, b) values {}", rows.join(","));
+    assert_eq!(c.query(&sql)[0], "done INSERT 0 1000");
+}
+
+const ENDLESS: &str = "from t w, t x, t y, t z";
+
+/// Queries that never end, one for each place the executor can be in.
+fn endless() -> [(&'static str, String); 5] {
+    [
+        (
+            "scan and join",
+            format!("select count(*) {ENDLESS} where w.b + x.b + y.b + z.b < 0"),
+        ),
+        (
+            "sort",
+            format!("select w.a {ENDLESS} order by w.b + x.b limit 1"),
+        ),
+        (
+            "aggregate",
+            format!("select w.b, sum(x.a) {ENDLESS} group by w.b"),
+        ),
+        (
+            "subquery",
+            format!("select a from t where a = (select max(w.a) {ENDLESS})"),
+        ),
+        (
+            "write",
+            format!("insert into s select w.a {ENDLESS} where w.b + z.b < 0"),
+        ),
+    ]
+}
+
+#[test]
+fn a_cancel_and_a_timeout_end_every_running_query() {
+    let server = start(Settings::default());
+    let mut c = login(&server);
+    thousand(&mut c, "");
+    c.query("create table s (a int)");
+    for (what, sql) in endless() {
+        c.send(b'Q', &[sql.as_bytes(), b"\0"].concat());
+        assert!(!c.answers(Duration::from_millis(100)), "{what} ended");
+        let asked = Instant::now();
+        c.cancel();
+        let end = c.until_ready();
+        let end: Vec<&String> = end.iter().filter(|l| !l.starts_with("columns")).collect();
+        let want = "error | S ERROR | C 57014 | M canceling statement due to user request";
+        assert_eq!(end, [want, "ready I"], "{what}");
+        assert!(asked.elapsed() < Duration::from_secs(5), "{what}");
+        c.query("set statement_timeout = 80");
+        let end = c.query(&sql);
+        let want = "error | S ERROR | C 57014 | M canceling statement due to statement timeout";
+        assert!(end.iter().any(|l| l == want), "{what}: {end:?}");
+        c.query("set statement_timeout = 0");
+        assert_eq!(c.query("select 1")[1], "row 1");
+    }
+    assert_eq!(c.query("select count(*) from s")[1], "row 0");
+}
+
+/// A client that takes nothing is no reason to go on past its cancel.
+#[test]
+fn a_cancel_ends_a_query_whose_client_does_not_read() {
+    let server = start(Settings::default());
+    let mut c = login(&server);
+    thousand(&mut c, "");
+    let sql = format!("select w.a {ENDLESS}");
+    c.send(b'Q', &[sql.as_bytes(), b"\0"].concat());
+    std::thread::sleep(Duration::from_millis(200));
+    c.cancel();
+    assert!(c.until_ready().iter().any(|l| l.contains("C 57014")));
+}
+
+#[test]
+fn a_query_past_its_memory_fails_alone() {
+    let settings = Settings {
+        query_memory: 1 << 20,
+        ..Settings::default()
+    };
+    let server = start(settings);
+    let mut c = login(&server);
+    thousand(&mut c, "");
+    for sql in [
+        "select x.a, y.a from t x, t y order by x.a + y.a",
+        "select x.a * 1000 + y.a, count(*) from t x, t y group by 1",
+        "select count(distinct x.a * 1000 + y.a) from t x, t y",
+    ] {
+        let end = c.query(sql);
+        assert!(
+            end.iter().any(|l| l.contains("| C 53200 |")),
+            "{sql}: {end:?}"
+        );
+        assert_eq!(c.query("select count(*) from t")[1], "row 1000");
+    }
+}
+
+/// Rows a write returns are kept until it ends.
+#[test]
+fn returned_rows_past_the_querys_memory_fail_the_write() {
+    let settings = Settings {
+        query_memory: 1 << 20,
+        ..Settings::default()
+    };
+    let server = start(settings);
+    let mut c = login(&server);
+    thousand(&mut c, ", c text");
+    let long = "x".repeat(4_000);
+    c.query(&format!("update t set c = '{long}'"));
+    for sql in [
+        "delete from t returning *",
+        "update t set b = 1 returning *",
+    ] {
+        let end = c.query(sql);
+        assert!(end[0].contains("| C 53200 |"), "{sql}: {:.200}", end[0]);
+        assert_eq!(c.query("select count(*) from t")[1], "row 1000");
+    }
+    assert_eq!(c.query("delete from t")[0], "done DELETE 1000");
+}
+
+#[test]
+fn a_session_past_its_memory_refuses_more_statements() {
+    let settings = Settings {
+        session_memory: 1 << 20,
+        ..Settings::default()
+    };
+    let server = start(settings);
+    let mut c = login(&server);
+    let parse = |c: &mut Client, name: &str| {
+        c.send(
+            b'P',
+            format!("{name}\0select {}\0\0\0", "1,".repeat(500) + "1").as_bytes(),
+        );
+        c.send(b'S', &[]);
+        c.until_ready()
+    };
+    let refused = (0..10_000).find_map(|i| {
+        let end = parse(&mut c, &format!("s{i}"));
+        end[0].starts_with("error").then_some((i, end))
+    });
+    let (made, end) = refused.expect("nothing is refused");
+    assert!(end[0].contains("| C 53200 |"), "{end:?}");
+    assert!(made > 5, "only {made}");
+    // Another session has its own, and this one goes on once it drops them.
+    let mut other = login(&server);
+    assert!(parse(&mut other, "s0")[0].starts_with("parse"));
+    assert_eq!(c.query("deallocate all")[0], "done DEALLOCATE ALL");
+    assert!(parse(&mut c, "s0")[0].starts_with("parse"));
+    let long = "x".repeat(400 << 10);
+    let end: Vec<_> = (0..4)
+        .map(|i| c.query(&format!("set a.b{i} = '{long}'"))[0].clone())
+        .collect();
+    assert_eq!(end[..2], ["done SET", "done SET"]);
+    assert!(end[3].contains("| C 53200 |"), "{end:?}");
+}
+
+/// Portals keep their statement, and a savepoint the settings from before it.
+#[test]
+fn portals_and_savepoints_count_against_the_sessions_memory() {
+    let settings = Settings {
+        session_memory: 1 << 20,
+        ..Settings::default()
+    };
+    let server = start(settings);
+    let mut c = login(&server);
+    c.query("create table t (a int)");
+    let refused = |c: &mut Client, turn: &mut dyn FnMut(&mut Client, usize) -> Vec<String>| {
+        c.query("begin");
+        let found = (0..2_000).find_map(|i| {
+            let end = turn(c, i);
+            let e = end.iter().find(|l| l.starts_with("error"))?;
+            assert!(e.contains("| C 53200 |"), "{e}");
+            Some(i)
+        });
+        c.query("rollback");
+        found.expect("nothing is refused")
+    };
+    let sql = format!("\0insert into t values {}(1)\0\0\0", "(1),".repeat(1_000));
+    let portals = refused(&mut c, &mut |c, i| {
+        c.send(b'P', sql.as_bytes());
+        c.send(b'B', format!("p{i}\0\0\0\0\0\0\0\0").as_bytes());
+        c.send(b'S', &[]);
+        c.until_ready()
+    });
+    assert!((1..200).contains(&portals), "{portals}");
+    // What is bound counts too.
+    let long = "x".repeat(100 << 10);
+    let bound = refused(&mut c, &mut |c, i| {
+        c.send(b'P', b"s\0insert into t select 1 where $1 = 'x'\0\0\0");
+        let mut b = format!("p{i}\0s\0\0\0\0\x01").into_bytes();
+        b.extend_from_slice(&(100u32 << 10).to_be_bytes());
+        b.extend_from_slice(long.as_bytes());
+        b.extend_from_slice(&[0, 0]);
+        c.send(b'B', &b);
+        c.send(b'C', b"Ss\0");
+        c.send(b'S', &[]);
+        c.until_ready()
+    });
+    assert!((5..11).contains(&bound), "{bound}");
+    let path: Vec<String> = (0..2_000).map(|i| format!("s{i}")).collect();
+    for set in [
+        format!("set application_name = '{long}'"),
+        format!("set search_path = {}", path.join(",")),
+    ] {
+        let points = refused(&mut c, &mut |c, i| {
+            c.query(&format!("{set}; savepoint s{i}"))
+        });
+        assert!((2..11).contains(&points), "{points}");
+    }
+    // A plan made anew is charged for, as is the one that a portal still runs.
+    let ones = "1+1,".repeat(300) + "1";
+    c.send(b'P', format!("w\0select {ones}\0\0\0").as_bytes());
+    c.send(b'S', &[]);
+    c.until_ready();
+    let plans = refused(&mut c, &mut |c, i| {
+        c.query(&format!("set search_path = s{i}"));
+        c.send(b'B', format!("p{i}\0w\0\0\0\0\0\0\0").as_bytes());
+        c.send(b'S', &[]);
+        c.until_ready()
+    });
+    assert!((1..100).contains(&plans), "{plans}");
+    for i in 0..20 {
+        c.send(b'P', format!("k{i}\0select 1\0\0\0").as_bytes());
+    }
+    c.send(b'S', &[]);
+    c.until_ready();
+    c.query(&format!("set search_path = {}", path.join(",")));
+    let paths = refused(&mut c, &mut |c, i| {
+        c.send(b'D', format!("Sk{}\0", i % 20).as_bytes());
+        c.send(b'S', &[]);
+        c.until_ready()
+    });
+    assert!((2..20).contains(&paths), "{paths}");
+    c.query("deallocate all");
+    // Savepoints that change no setting are cheap.
+    c.query("begin");
+    for i in 0..500 {
+        assert_eq!(c.query(&format!("savepoint s{i}"))[0], "done SAVEPOINT");
+    }
+    c.query("rollback");
+    // All of it was given back.
+    assert_eq!(c.query("begin; savepoint a; select 1; commit")[3], "row 1");
+}
+
+/// Planning a long text holds neither the plan cache nor a thread that others need.
+#[test]
+fn others_go_on_while_a_long_statement_is_planned() {
+    let server = start(Settings::default());
+    let mut c = login(&server);
+    c.query("create table t (a int, b int)");
+    let mut others: Vec<Client> = (0..2).map(|_| login(&server)).collect();
+    let rows: Vec<String> = (0..60_000).map(|i| format!("({i},{i})")).collect();
+    let sql = format!("insert into t values {}\0", rows.join(","));
+    c.send(b'Q', sql.as_bytes());
+    let mut turns = 0;
+    while !c.answers(Duration::from_millis(1)) {
+        for (i, o) in others.iter_mut().enumerate() {
+            let k = turns * 2 + i;
+            assert_eq!(o.query(&format!("select {k} + 0"))[1], format!("row {k}"));
+        }
+        turns += 1;
+    }
+    assert!(turns > 5, "{turns}");
+    assert_eq!(c.until_ready()[0], "done INSERT 0 60000");
+}
+
+/// The time counts from the first message to the Sync, not from the Execute.
+#[test]
+fn a_timeout_counts_the_wait_between_messages() {
+    let server = start(Settings::default());
+    let mut c = login(&server);
+    c.query("set statement_timeout = 200");
+    c.send(b'P', b"\0select 1\0\0\0");
+    c.send(b'H', &[]);
+    std::thread::sleep(Duration::from_millis(400));
+    c.send(b'B', &[0; 8]);
+    c.send(b'E', &[0; 5]);
+    c.send(b'S', &[]);
+    let end = c.until_ready();
+    assert!(end.iter().any(|l| l.contains("| C 57014 |")), "{end:?}");
+    assert_eq!(c.query("select 1")[1], "row 1");
+}
+
+#[test]
+fn data_past_the_nodes_memory_is_refused_and_reads_go_on() {
+    let mut settings = pscale_store::Settings::default();
+    settings.txn.max_memory_bytes = 4 << 20;
+    let store = common::open_with(&common::Disk::default(), settings);
+    let server = start_on(store, Settings::default());
+    let mut c = login(&server);
+    c.query("create table t (a int primary key, b text)");
+    let long = "x".repeat(1_000);
+    let mut written = 0;
+    let end = loop {
+        let end = c.query(&format!("insert into t values ({written}, '{long}')"));
+        if end[0].starts_with("error") {
+            break end;
+        }
+        written += 1;
+        assert!(written < 10_000, "nothing is refused");
+    };
+    assert!(end[0].contains("| C 53200 |"), "{end:?}");
+    assert!(written > 1_000);
+    assert_eq!(
+        c.query("select count(*) from t")[1],
+        format!("row {written}")
+    );
+}
+
+#[test]
+fn connections_past_the_cap_are_refused_until_one_ends() {
+    let settings = Settings {
+        max_connections: 2,
+        ..Settings::default()
+    };
+    let server = start(settings);
+    let first = login(&server);
+    let mut second = login(&server);
+    let refused = Client::login(&server.addr, &[("database", "o")])
+        .err()
+        .unwrap();
+    let want = "S FATAL | C 53300 | M sorry, too many clients already";
+    assert!(refused.contains(want), "{refused}");
+    assert_eq!(second.query("select 1")[1], "row 1");
+    drop(first);
+    let again = (0..200).any(|_| {
+        std::thread::sleep(Duration::from_millis(10));
+        Client::login(&server.addr, &[("database", "o")]).is_ok()
+    });
+    assert!(again, "the place stays taken");
+}

@@ -86,7 +86,7 @@ fn a_commit_whose_session_left_is_flushed_by_the_tick() {
         disk.0.lock().unwrap().sync_takes = Duration::from_millis(100);
         let first = begin(&s, ReadCommitted);
         first.write(&key("a"), Some(b"1")).unwrap();
-        let first = tokio::spawn(first.commit());
+        let first = tokio::spawn(async move { first.commit().await });
         while disk.0.try_lock().is_ok() {
             tokio::task::yield_now().await;
         }
@@ -117,7 +117,7 @@ fn a_read_beside_a_flush_has_no_lock_timeout() {
         };
         let writer = begin(&s, ReadCommitted);
         writer.write(&key("a"), Some(b"1")).unwrap();
-        let writer = tokio::spawn(writer.commit());
+        let writer = tokio::spawn(async move { writer.commit().await });
         while disk.0.try_lock().is_ok() {
             tokio::task::yield_now().await;
         }

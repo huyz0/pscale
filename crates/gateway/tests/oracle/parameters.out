@@ -1,0 +1,264 @@
+> \parse num [1700] select $1 as n
+> \bind - num [x'0000000000000000']
+> \execute - 0
+> \bind - num [x'0000000000000002'] [1]
+> \execute - 0
+> \bind - num [x'00010000000000000001'] [1]
+> \execute - 0
+> \bind - num [x'0003000140000003000109291a7c'] [1]
+> \execute - 0
+> \bind - num [x'0003000100000006000109291a7c']
+> \execute - 0
+> \bind - num [x'0003000100000006000109291a7c'] [1]
+> \execute - 0
+> \bind - num [x'0001ffff0000000404d2']
+> \execute - 0
+> \bind - num [x'0001fffe0000000804d2'] [1]
+> \execute - 0
+> \bind - num [x'0001fffe0000000204d2']
+> \execute - 0
+> \bind - num [x'000100030000000004d2']
+> \execute - 0
+> \bind - num [x'000100030000000004d2'] [1]
+> \execute - 0
+> \bind - num [x'00030000000000020001000204d2']
+> \execute - 0
+> \bind - num [x'00000000c0000000']
+> \execute - 0
+> \bind - num [x'00000000c0000000'] [1]
+> \execute - 0
+> \bind - num [x'00000000d0000000']
+> \execute - 0
+> \bind - num [x'00000000d0000020'] [1]
+> \execute - 0
+> \bind - num [x'00000000f0000000']
+> \execute - 0
+> \bind - num [x'00000000f0000020'] [1]
+> \execute - 0
+> \sync
+parsed
+bound
+row 0
+done SELECT 1
+bound
+row \x0000000000000002
+done SELECT 1
+bound
+row \x00010000000000000001
+done SELECT 1
+bound
+row \x0003000140000003000109291a7c
+done SELECT 1
+bound
+row 12345.678000
+done SELECT 1
+bound
+row \x0003000100000006000109291a7c
+done SELECT 1
+bound
+row 0.1234
+done SELECT 1
+bound
+row \x0001fffe0000000804d2
+done SELECT 1
+bound
+row 0.00
+done SELECT 1
+bound
+row 1234000000000000
+done SELECT 1
+bound
+row \x000100030000000004d2
+done SELECT 1
+bound
+row 1.00
+done SELECT 1
+bound
+row NaN
+done SELECT 1
+bound
+row \x00000000c0000000
+done SELECT 1
+bound
+row Infinity
+done SELECT 1
+bound
+row \x00000000d0000020
+done SELECT 1
+bound
+row -Infinity
+done SELECT 1
+bound
+row \x00000000f0000020
+done SELECT 1
+ready I
+> \bind - num [x'0001000000010000000a']
+> \sync
+error | S ERROR | C 22P03 | M invalid sign in external "numeric" value | W unnamed portal parameter $1
+ready I
+> \bind - num [x'0001000000004000000a']
+> \sync
+error | S ERROR | C 22P03 | M invalid scale in external "numeric" value | W unnamed portal parameter $1
+ready I
+> \bind - num [x'00010000000000002710']
+> \sync
+error | S ERROR | C 22P03 | M invalid digit in external "numeric" value | W unnamed portal parameter $1
+ready I
+> \bind - num [x'00020000000000000001']
+> \sync
+error | S ERROR | C 08P01 | M insufficient data left in message | W unnamed portal parameter $1
+ready I
+> \bind - num [x'0001000000000000000100']
+> \sync
+error | S ERROR | C 22P03 | M incorrect binary data format in bind parameter 1 | W unnamed portal parameter $1
+ready I
+> \bind - num [x'000100000000']
+> \sync
+error | S ERROR | C 08P01 | M insufficient data left in message | W unnamed portal parameter $1
+ready I
+> \bind - num [x'']
+> \sync
+error | S ERROR | C 08P01 | M insufficient data left in message | W unnamed portal parameter $1
+ready I
+> \bind - num ['']
+> \sync
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "" | W unnamed portal parameter $1 = ''
+ready I
+> \bind - num ['12a']
+> \sync
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "12a" | W unnamed portal parameter $1 = '...'
+ready I
+> \parse b [16] select $1 as b
+> \bind - b [x'00'] [1]
+> \execute - 0
+> \bind - b [x'02'] [1]
+> \execute - 0
+> \bind - b ['on']
+> \execute - 0
+> \sync
+parsed
+bound
+row \x00
+done SELECT 1
+bound
+row \x01
+done SELECT 1
+bound
+row t
+done SELECT 1
+ready I
+> \bind - b [x'0001']
+> \sync
+error | S ERROR | C 22P03 | M incorrect binary data format in bind parameter 1 | W unnamed portal parameter $1
+ready I
+> \bind - b [x'']
+> \sync
+error | S ERROR | C 08P01 | M no data left in message | W unnamed portal parameter $1
+ready I
+> \parse dates [1082 1114] select $1 as d, $2 as t
+> \bind - dates [x'00000000' x'0000000000000000']
+> \execute - 0
+> \bind - dates [x'ffda97a7' x'fd0f7ac4d4bb8000'] [1]
+> \execute - 0
+> \bind - dates [x'7fffffff' x'8000000000000000']
+> \execute - 0
+> \bind - dates [x'80000000' x'7fffffffffffffff'] [1]
+> \execute - 0
+> \sync
+parsed
+bound
+row 2000-01-01 | 2000-01-01 00:00:00
+done SELECT 1
+error | S ERROR | C 22008 | M timestamp out of range | W unnamed portal parameter $2
+ready I
+> \bind - dates [x'ffda97a6' null]
+> \sync
+error | S ERROR | C 22008 | M date out of range | W unnamed portal parameter $1
+ready I
+> \bind - dates [x'7fda97a7' null]
+> \sync
+error | S ERROR | C 22008 | M date out of range | W unnamed portal parameter $1
+ready I
+> \bind - dates [null x'8000000000000001']
+> \sync
+error | S ERROR | C 22008 | M timestamp out of range | W unnamed portal parameter $2
+ready I
+> \bind - dates [null x'7ffffffffffffffe']
+> \sync
+error | S ERROR | C 22008 | M timestamp out of range | W unnamed portal parameter $2
+ready I
+> \parse texts [25 1043] select $1 as t, $2 as v
+> \bind - texts [x'' x'c3a9'] [1]
+> \execute - 0
+> \sync
+parsed
+bound
+row  | é
+done SELECT 1
+ready I
+> \bind - texts [x'61c3' null]
+> \sync
+error | S ERROR | C 22021 | M invalid byte sequence for encoding "UTF8": 0xc3 | W unnamed portal parameter $1
+ready I
+> \bind - texts [x'e28228' null]
+> \sync
+error | S ERROR | C 22021 | M invalid byte sequence for encoding "UTF8": 0xe2 0x82 0x28 | W unnamed portal parameter $1
+ready I
+> \bind - texts [x'f0908080' null] [1]
+> \execute - 0
+> \sync
+bound
+row 𐀀 | null
+done SELECT 1
+ready I
+> \bind - texts [null x'f09080']
+> \sync
+error | S ERROR | C 22021 | M invalid byte sequence for encoding "UTF8": 0xf0 0x90 0x80 | W unnamed portal parameter $2
+ready I
+> \bind - texts [x'6100' null]
+> \sync
+error | S ERROR | C 22021 | M invalid byte sequence for encoding "UTF8": 0x00 | W unnamed portal parameter $1
+ready I
+> \bind - texts [x'80' null]
+> \sync
+error | S ERROR | C 22021 | M invalid byte sequence for encoding "UTF8": 0x80 | W unnamed portal parameter $1
+ready I
+> \parse wide [20 21 701] select $1 as l, $2 as s, $3 as f
+> \bind - wide [x'8000000000000000' x'7fff' x'7ff0000000000000'] [1]
+> \execute - 0
+> \bind - wide [x'8000000000000000' x'7fff' x'7ff8000000000000']
+> \execute - 0
+> \sync
+parsed
+bound
+row \x8000000000000000 | \x7fff | \x7ff0000000000000
+done SELECT 1
+bound
+row -9223372036854775808 | 32767 | NaN
+done SELECT 1
+ready I
+> \bind - wide [x'00' null null]
+> \sync
+error | S ERROR | C 08P01 | M insufficient data left in message | W unnamed portal parameter $1
+ready I
+> \bind - wide [null x'000000' null]
+> \sync
+error | S ERROR | C 22P03 | M incorrect binary data format in bind parameter 2 | W unnamed portal parameter $2
+ready I
+> \bind - wide [null '40000' null]
+> \sync
+error | S ERROR | C 22003 | M value "40000" is out of range for type smallint | W unnamed portal parameter $2 = '...'
+ready I
+> \bind port wide [null null 'x']
+> \sync
+error | S ERROR | C 22P02 | M invalid input syntax for type double precision: "x" | W portal "port" parameter $3 = '...'
+ready I
+> \parse js [114] select $1 is null as j
+> \bind - js ['1']
+> \execute - 0
+> \sync
+parsed
+bound
+row f
+done SELECT 1
+ready I

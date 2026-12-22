@@ -44,7 +44,7 @@ fn start(s: &Store, name: &str, bytes: usize) -> Option<Commit> {
     for r in 0..ROWS {
         t.write(&key(&format!("{name}-{r}")), Some(&v)).ok()?;
     }
-    Some(Box::pin(t.commit()))
+    Some(Box::pin(async move { t.commit().await }))
 }
 
 /// Sessions commit one after another, and while each flush is on its way more commits arrive,

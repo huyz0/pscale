@@ -46,11 +46,11 @@ fn a_writer_after_a_waiting_ddl_waits_behind_it() {
     );
     assert_eq!(h.e.lock_object(w1, b"t", Share), DONE, "already held");
     h.commit(w1);
-    assert_eq!(h.woken(), vec![ddl, w2]);
+    assert_eq!(h.woken(), vec![ddl], "whom the DDL keeps waiting sleeps on");
     assert_eq!(
         h.e.lock_object(w2, b"t", Share),
         Ok(Step::Wait(ddl)),
-        "woken first, it still may not pass"
+        "asking again, it still may not pass"
     );
     assert_eq!(h.e.lock_object(ddl, b"t", NoKeyUpdate), DONE);
     assert!(h.woken().is_empty(), "a grant frees nobody behind it");

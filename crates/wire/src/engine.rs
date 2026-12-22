@@ -7,8 +7,8 @@
 //! `pscale-sql` and `pscale-exec`; tests implement them with a script.
 
 use std::future::Future;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use crate::error::PgError;
 use crate::output::Output;
@@ -105,6 +105,7 @@ pub struct Param<'a> {
 /// The parameters of one `Bind`, validated by the wire and read without copying.
 #[derive(Clone, Copy, Debug)]
 pub struct Params<'a> {
+    pub(crate) portal: &'a str,
     pub(crate) formats: &'a [u8],
     pub(crate) count: usize,
     pub(crate) values: &'a [u8],
@@ -113,10 +114,16 @@ pub struct Params<'a> {
 impl<'a> Params<'a> {
     /// No parameters.
     pub const EMPTY: Params<'static> = Params {
+        portal: "",
         formats: &[],
         count: 0,
         values: &[],
     };
+
+    /// The name of the portal they are for, empty for the unnamed one: errors tell it.
+    pub fn portal(&self) -> &'a str {
+        self.portal
+    }
 
     /// How many there are.
     pub fn len(&self) -> usize {
@@ -186,8 +193,14 @@ impl<'a> Iterator for ParamIter<'a> {
 }
 
 /// Set when a `CancelRequest` names this session; the engine checks it while it runs.
-#[derive(Clone, Debug, Default)]
-pub struct CancelFlag(Arc<AtomicBool>);
+#[derive(Clone, Default)]
+pub struct CancelFlag(Arc<Cancel>);
+
+#[derive(Default)]
+struct Cancel {
+    set: AtomicBool,
+    wake: OnceLock<Box<dyn Fn() + Send + Sync>>,
+}
 
 impl CancelFlag {
     /// A flag that is not set.
@@ -197,17 +210,34 @@ impl CancelFlag {
 
     /// Asks the running statement to stop.
     pub fn cancel(&self) {
-        self.0.store(true, Ordering::Release);
+        self.0.set.store(true, Ordering::Release);
+        if let Some(wake) = self.0.wake.get() {
+            wake();
+        }
+    }
+
+    /// Runs `wake`, on the canceller's thread, each time a cancel arrives: for a session that
+    /// waits rather than looks. The first call decides.
+    pub fn on_cancel(&self, wake: impl Fn() + Send + Sync + 'static) {
+        let _ = self.0.wake.set(Box::new(wake));
     }
 
     /// True once cancelled and not yet cleared.
     pub fn is_cancelled(&self) -> bool {
-        self.0.load(Ordering::Acquire)
+        self.0.set.load(Ordering::Acquire)
     }
 
     /// Clears the flag before the next command.
     pub fn clear(&self) {
-        self.0.store(false, Ordering::Release);
+        self.0.set.store(false, Ordering::Release);
+    }
+}
+
+impl std::fmt::Debug for CancelFlag {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("CancelFlag")
+            .field(&self.is_cancelled())
+            .finish()
     }
 }
 
@@ -247,6 +277,12 @@ pub trait Session: Send {
     /// Reports the run-time parameters `ParameterStatus` carries, in order.
     fn parameter_status(&self, report: &mut dyn FnMut(&str, &str));
 
+    /// Reports the reported parameters that changed since they were last told, just before
+    /// `ReadyForQuery`, as `ReportChangedGUCOptions` does.
+    fn changed_parameters(&mut self, report: &mut dyn FnMut(&str, &str)) {
+        let _ = report;
+    }
+
     /// The transaction status for `ReadyForQuery`.
     fn tx_status(&self) -> TxStatus;
 
@@ -279,6 +315,19 @@ pub trait Session: Send {
         max_rows: u64,
         out: &mut Output<'_>,
     ) -> impl Future<Output = Result<Progress, PgError>> + Send;
+
+    /// Whether `portal` is still there: one ends with the transaction or the subtransaction it was
+    /// made in. The wire asks before each message that names it.
+    fn has_portal(&self, portal: &Self::Portal) -> bool {
+        let _ = portal;
+        true
+    }
+
+    /// Whether what just ran dropped every named prepared statement (`DISCARD ALL`, `DEALLOCATE
+    /// ALL`); asked once after each statement.
+    fn dropped_statements(&mut self) -> bool {
+        false
+    }
 
     /// `Sync`: ends the implicit transaction of an extended-query batch.
     fn sync(&mut self) -> impl Future<Output = Result<(), PgError>> + Send;
@@ -343,6 +392,7 @@ mod tests {
     fn params_iterate_formats_and_nulls() {
         let values = [0, 0, 0, 1, b'7', 0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0];
         let one = Params {
+            portal: "",
             formats: &[0, 1],
             count: 3,
             values: &values,
@@ -356,6 +406,7 @@ mod tests {
         assert_eq!(got[1].value, None);
         assert_eq!(got[2].value, Some(&b""[..]));
         let per = Params {
+            portal: "",
             formats: &[0, 0, 0, 1, 0, 0],
             count: 3,
             values: &values,
@@ -363,6 +414,7 @@ mod tests {
         let f: Vec<_> = per.iter().map(|p| p.format).collect();
         assert_eq!(f, [Format::Text, Format::Binary, Format::Text]);
         let none = Params {
+            portal: "",
             formats: &[],
             count: 1,
             values: &values[..5],
@@ -377,7 +429,14 @@ mod tests {
         assert!(!f.is_cancelled());
         g.cancel();
         assert!(f.is_cancelled());
+        assert_eq!(format!("{f:?}"), "CancelFlag(true)");
         f.clear();
         assert!(!g.is_cancelled());
+        let woken = Arc::new(AtomicBool::new(false));
+        let w = Arc::clone(&woken);
+        f.on_cancel(move || w.store(true, Ordering::Relaxed));
+        f.on_cancel(|| unreachable!("the first hook decides"));
+        g.cancel();
+        assert!(woken.load(Ordering::Relaxed) && f.is_cancelled());
     }
 }

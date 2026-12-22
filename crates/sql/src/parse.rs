@@ -1,6 +1,6 @@
 //! Parsing with Postgres's errors.
 
-use pg_query::protobuf::RawStmt;
+pub use pg_query::protobuf::RawStmt;
 
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ffi;

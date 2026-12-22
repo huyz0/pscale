@@ -1,0 +1,849 @@
+> set statement_timeout='5 parsecs'
+error | S ERROR | C 22023 | M invalid value for parameter "statement_timeout": "5 parsecs" | H Valid units for this parameter are "us", "ms", "s", "min", "h", and "d".
+ready I
+> set statement_timeout=-1
+error | S ERROR | C 22023 | M -1 ms is outside the valid range for parameter "statement_timeout" (0 ms .. 2147483647 ms)
+ready I
+> set statement_timeout='1.6'
+done SET
+ready I
+> show statement_timeout
+columns statement_timeout:25:-1:-1:0
+row 2ms
+done SHOW
+ready I
+> set statement_timeout='1min'
+done SET
+ready I
+> show statement_timeout
+columns statement_timeout:25:-1:-1:0
+row 1min
+done SHOW
+ready I
+> set statement_timeout='90s'
+done SET
+ready I
+> show statement_timeout
+columns statement_timeout:25:-1:-1:0
+row 90s
+done SHOW
+ready I
+> set statement_timeout='99999999999'
+error | S ERROR | C 22023 | M invalid value for parameter "statement_timeout": "99999999999" | H Value exceeds integer range.
+ready I
+> set statement_timeout to 1,2
+error | S ERROR | C 22023 | M SET statement_timeout takes only one argument
+ready I
+> set statement_timeout to default
+done SET
+ready I
+> show statement_timeout
+columns statement_timeout:25:-1:-1:0
+row 0
+done SHOW
+ready I
+> set statement_timeout=0
+done SET
+ready I
+> set enable_seqscan='of'
+done SET
+ready I
+> show enable_seqscan
+columns enable_seqscan:25:-1:-1:0
+row off
+done SHOW
+ready I
+> set enable_seqscan='o'
+error | S ERROR | C 22023 | M parameter "enable_seqscan" requires a Boolean value
+ready I
+> set enable_seqscan=yes
+done SET
+ready I
+> show enable_seqscan
+columns enable_seqscan:25:-1:-1:0
+row on
+done SHOW
+ready I
+> set enable_seqscan to 'n'
+done SET
+ready I
+> show enable_seqscan
+columns enable_seqscan:25:-1:-1:0
+row off
+done SHOW
+ready I
+> set enable_seqscan=1
+done SET
+ready I
+> show enable_seqscan
+columns enable_seqscan:25:-1:-1:0
+row on
+done SHOW
+ready I
+> set enable_seqscan=2
+error | S ERROR | C 22023 | M parameter "enable_seqscan" requires a Boolean value
+ready I
+> show nope
+error | S ERROR | C 42704 | M unrecognized configuration parameter "nope"
+ready I
+> set nope=1
+error | S ERROR | C 42704 | M unrecognized configuration parameter "nope"
+ready I
+> reset nope
+error | S ERROR | C 42704 | M unrecognized configuration parameter "nope"
+ready I
+> set a.b='x y'
+done SET
+ready I
+> show a.b
+columns a.b:25:-1:-1:0
+row x y
+done SHOW
+ready I
+> reset a.b
+done RESET
+ready I
+> show a.b
+columns a.b:25:-1:-1:0
+row 
+done SHOW
+ready I
+> show A.B
+columns a.b:25:-1:-1:0
+row 
+done SHOW
+ready I
+> set server_version='1'
+error | S ERROR | C 55P02 | M parameter "server_version" cannot be changed
+ready I
+> set max_connections=5
+error | S ERROR | C 55P02 | M parameter "max_connections" cannot be changed without restarting the server
+ready I
+> reset max_connections
+error | S ERROR | C 55P02 | M parameter "max_connections" cannot be changed without restarting the server
+ready I
+> reset server_version
+error | S ERROR | C 55P02 | M parameter "server_version" cannot be changed
+ready I
+> set session_authorization='postgres'
+done SET
+ready I
+> set datestyle='german'
+done SET
+parameter DateStyle=German, DMY
+ready I
+> show datestyle
+columns DateStyle:25:-1:-1:0
+row German, DMY
+done SHOW
+ready I
+> set datestyle='dmy'
+done SET
+ready I
+> show datestyle
+columns DateStyle:25:-1:-1:0
+row German, DMY
+done SHOW
+ready I
+> set datestyle='iso, ymd'
+done SET
+parameter DateStyle=ISO, YMD
+ready I
+> show datestyle
+columns DateStyle:25:-1:-1:0
+row ISO, YMD
+done SHOW
+ready I
+> set datestyle to postgres, european
+done SET
+parameter DateStyle=Postgres, DMY
+ready I
+> show datestyle
+columns DateStyle:25:-1:-1:0
+row Postgres, DMY
+done SHOW
+ready I
+> set datestyle to iso, sql
+error | S ERROR | C 22023 | M invalid value for parameter "DateStyle": "iso, sql" | D Conflicting "datestyle" specifications.
+ready I
+> set datestyle to 'nope'
+error | S ERROR | C 22023 | M invalid value for parameter "DateStyle": "nope" | D Unrecognized key word: "nope".
+ready I
+> set datestyle to 'default'
+done SET
+parameter DateStyle=ISO, MDY
+ready I
+> show datestyle
+columns DateStyle:25:-1:-1:0
+row ISO, MDY
+done SHOW
+ready I
+> set DateStyle to sql,mdy
+done SET
+parameter DateStyle=SQL, MDY
+ready I
+> select date '2020-02-03', timestamp '2020-02-03 04:05:06.7'
+columns date:1082:4:-1:0 timestamp:1114:8:-1:0
+row 02/03/2020 | 02/03/2020 04:05:06.7
+done SELECT 1
+ready I
+> reset datestyle
+done RESET
+parameter DateStyle=ISO, MDY
+ready I
+> set intervalstyle='nope'
+error | S ERROR | C 22023 | M invalid value for parameter "intervalstyle": "nope" | H Available values: postgres, postgres_verbose, sql_standard, iso_8601.
+ready I
+> set intervalstyle='ISO_8601'
+done SET
+parameter IntervalStyle=iso_8601
+ready I
+> show intervalstyle
+columns IntervalStyle:25:-1:-1:0
+row iso_8601
+done SHOW
+ready I
+> reset intervalstyle
+done RESET
+parameter IntervalStyle=postgres
+ready I
+> set timezone='utc'
+done SET
+ready I
+> show timezone
+columns TimeZone:25:-1:-1:0
+row UTC
+done SHOW
+ready I
+> set time zone 'gmt'
+done SET
+parameter TimeZone=GMT
+ready I
+> show timezone
+columns TimeZone:25:-1:-1:0
+row GMT
+done SHOW
+ready I
+> set time zone 0
+done SET
+parameter TimeZone=<+00>-00
+ready I
+> show timezone
+columns TimeZone:25:-1:-1:0
+row <+00>-00
+done SHOW
+ready I
+> set time zone 5
+done SET
+parameter TimeZone=<+05>-05
+ready I
+> show timezone
+columns TimeZone:25:-1:-1:0
+row <+05>-05
+done SHOW
+ready I
+> set time zone -3.5
+done SET
+parameter TimeZone=<-03:30>+03:30
+ready I
+> show timezone
+columns TimeZone:25:-1:-1:0
+row <-03:30>+03:30
+done SHOW
+ready I
+> set time zone 'Nope/Zone'
+error | S ERROR | C 22023 | M invalid value for parameter "TimeZone": "Nope/Zone"
+ready I
+> set time zone local
+done SET
+parameter TimeZone=UTC
+ready I
+> show timezone
+columns TimeZone:25:-1:-1:0
+row UTC
+done SHOW
+ready I
+> set timezone to 'America/New_York'
+done SET
+parameter TimeZone=America/New_York
+ready I
+> show timezone
+columns TimeZone:25:-1:-1:0
+row America/New_York
+done SHOW
+ready I
+> reset timezone
+done RESET
+parameter TimeZone=UTC
+ready I
+> set search_path to a, "B c", public
+done SET
+ready I
+> show search_path
+columns search_path:25:-1:-1:0
+row a, "B c", public
+done SHOW
+ready I
+> set search_path=''
+done SET
+ready I
+> show search_path
+columns search_path:25:-1:-1:0
+row ""
+done SHOW
+ready I
+> set search_path='a,b'
+done SET
+ready I
+> show search_path
+columns search_path:25:-1:-1:0
+row "a,b"
+done SHOW
+ready I
+> set search_path to "$user", public
+done SET
+ready I
+> show search_path
+columns search_path:25:-1:-1:0
+row "$user", public
+done SHOW
+ready I
+> reset search_path
+done RESET
+ready I
+> show search_path
+columns search_path:25:-1:-1:0
+row "$user", public
+done SHOW
+ready I
+> set work_mem='64MB'
+done SET
+ready I
+> show work_mem
+columns work_mem:25:-1:-1:0
+row 64MB
+done SHOW
+ready I
+> set work_mem=1025
+done SET
+ready I
+> show work_mem
+columns work_mem:25:-1:-1:0
+row 1025kB
+done SHOW
+ready I
+> set work_mem='1.5MB'
+done SET
+ready I
+> show work_mem
+columns work_mem:25:-1:-1:0
+row 1536kB
+done SHOW
+ready I
+> set work_mem='1kB'
+error | S ERROR | C 22023 | M 1 kB is outside the valid range for parameter "work_mem" (64 kB .. 2147483647 kB)
+ready I
+> set work_mem='1 parsec'
+error | S ERROR | C 22023 | M invalid value for parameter "work_mem": "1 parsec" | H Valid units for this parameter are "B", "kB", "MB", "GB", and "TB".
+ready I
+> reset work_mem
+done RESET
+ready I
+> show work_mem
+columns work_mem:25:-1:-1:0
+row 4MB
+done SHOW
+ready I
+> set random_page_cost=-1
+error | S ERROR | C 22023 | M -1 is outside the valid range for parameter "random_page_cost" (0 .. 1.79769e+308)
+ready I
+> set random_page_cost=1.5
+done SET
+ready I
+> show random_page_cost
+columns random_page_cost:25:-1:-1:0
+row 1.5
+done SHOW
+ready I
+> set random_page_cost='x'
+error | S ERROR | C 22023 | M invalid value for parameter "random_page_cost": "x"
+ready I
+> reset random_page_cost
+done RESET
+ready I
+> show random_page_cost
+columns random_page_cost:25:-1:-1:0
+row 4
+done SHOW
+ready I
+> set application_name='é'
+done SET
+parameter application_name=\xc3\xa9
+ready I
+> show application_name
+columns application_name:25:-1:-1:0
+row \xc3\xa9
+done SHOW
+ready I
+> set application_name to default
+done SET
+parameter application_name=
+ready I
+> set client_min_messages=error
+done SET
+ready I
+> begin
+done BEGIN
+ready T
+> commit
+done COMMIT
+ready I
+> commit
+done COMMIT
+ready I
+> set client_min_messages=warning
+done SET
+ready I
+> commit
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done COMMIT
+ready I
+> set client_min_messages='nope'
+error | S ERROR | C 22023 | M invalid value for parameter "client_min_messages": "nope" | H Available values: debug5, debug4, debug3, debug2, debug1, log, notice, warning, error.
+ready I
+> reset client_min_messages
+done RESET
+ready I
+> set client_encoding='nope'
+error | S ERROR | C 22023 | M invalid value for parameter "client_encoding": "nope"
+ready I
+> set client_encoding='utf-8'
+done SET
+ready I
+> show client_encoding
+columns client_encoding:25:-1:-1:0
+row UTF8
+done SHOW
+ready I
+> set names 'utf8'
+done SET
+ready I
+> show client_encoding
+columns client_encoding:25:-1:-1:0
+row UTF8
+done SHOW
+ready I
+> set plan_cache_mode=force_generic_plan
+done SET
+ready I
+> show plan_cache_mode
+columns plan_cache_mode:25:-1:-1:0
+row force_generic_plan
+done SHOW
+ready I
+> set default_transaction_isolation='nope'
+error | S ERROR | C 22023 | M invalid value for parameter "default_transaction_isolation": "nope" | H Available values: serializable, repeatable read, read committed, read uncommitted.
+ready I
+> set default_transaction_isolation='serializable'
+done SET
+ready I
+> show transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row serializable
+done SHOW
+ready I
+> reset default_transaction_isolation
+done RESET
+ready I
+> set transaction_isolation='serializable'
+done SET
+ready I
+> show transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row read committed
+done SHOW
+ready I
+> begin
+done BEGIN
+ready T
+> set transaction_isolation='serializable'
+done SET
+ready T
+> show transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row serializable
+done SHOW
+ready T
+> commit
+done COMMIT
+ready I
+> set transaction_isolation='x'
+error | S ERROR | C 22023 | M invalid value for parameter "transaction_isolation": "x" | H Available values: serializable, repeatable read, read committed, read uncommitted.
+ready I
+> reset transaction_isolation
+error | S ERROR | C 0A000 | M parameter "transaction_isolation" cannot be reset
+ready I
+> set transaction_read_only=on
+done SET
+ready I
+> set transaction_read_only='z'
+error | S ERROR | C 22023 | M parameter "transaction_read_only" requires a Boolean value
+ready I
+> set extra_float_digits=4
+error | S ERROR | C 22023 | M 4 is outside the valid range for parameter "extra_float_digits" (-15 .. 3)
+ready I
+> set extra_float_digits=3
+done SET
+ready I
+> show extra_float_digits
+columns extra_float_digits:25:-1:-1:0
+row 3
+done SHOW
+ready I
+> reset extra_float_digits
+done RESET
+ready I
+> set default_statistics_target=0
+error | S ERROR | C 22023 | M 0 is outside the valid range for parameter "default_statistics_target" (1 .. 10000)
+ready I
+> set default_statistics_target='1.5'
+done SET
+ready I
+> show default_statistics_target
+columns default_statistics_target:25:-1:-1:0
+row 2
+done SHOW
+ready I
+> set default_statistics_target='1x'
+error | S ERROR | C 22023 | M invalid value for parameter "default_statistics_target": "1x"
+ready I
+> set synchronous_commit=true
+done SET
+ready I
+> show synchronous_commit
+columns synchronous_commit:25:-1:-1:0
+row on
+done SHOW
+ready I
+> set synchronous_commit='remote_apply'
+done SET
+ready I
+> show synchronous_commit
+columns synchronous_commit:25:-1:-1:0
+row remote_apply
+done SHOW
+ready I
+> set synchronous_commit=off
+done SET
+ready I
+> show synchronous_commit
+columns synchronous_commit:25:-1:-1:0
+row off
+done SHOW
+ready I
+> set standard_conforming_strings=off
+done SET
+parameter standard_conforming_strings=off
+ready I
+> select 'a\\b'
+notice | S WARNING | C 22P06 | M nonstandard use of \\ in a string literal | H Use the escape string syntax for backslashes, e.g., E'\\'. | P 8
+columns ?column?:25:-1:-1:0
+row a\b
+done SELECT 1
+ready I
+> reset standard_conforming_strings
+done RESET
+parameter standard_conforming_strings=on
+ready I
+> select 'a\\b'
+columns ?column?:25:-1:-1:0
+row a\\b
+done SELECT 1
+ready I
+> set lock_timeout='1d'
+done SET
+ready I
+> show lock_timeout
+columns lock_timeout:25:-1:-1:0
+row 1d
+done SHOW
+ready I
+> set lock_timeout='1500ms'
+done SET
+ready I
+> show lock_timeout
+columns lock_timeout:25:-1:-1:0
+row 1500ms
+done SHOW
+ready I
+> set lock_timeout='100us'
+done SET
+ready I
+> show lock_timeout
+columns lock_timeout:25:-1:-1:0
+row 0
+done SHOW
+ready I
+> reset lock_timeout
+done RESET
+ready I
+> set session work_mem='8MB'
+done SET
+ready I
+> show work_mem
+columns work_mem:25:-1:-1:0
+row 8MB
+done SHOW
+ready I
+> reset work_mem
+done RESET
+ready I
+> set work_mem='1e'
+error | S ERROR | C 22023 | M invalid value for parameter "work_mem": "1e" | H Valid units for this parameter are "B", "kB", "MB", "GB", and "TB".
+ready I
+> set work_mem='1e4'
+done SET
+ready I
+> show work_mem
+columns work_mem:25:-1:-1:0
+row 10000kB
+done SHOW
+ready I
+> set work_mem='+64kB'
+done SET
+ready I
+> show work_mem
+columns work_mem:25:-1:-1:0
+row 64kB
+done SHOW
+ready I
+> set work_mem='x'
+error | S ERROR | C 22023 | M invalid value for parameter "work_mem": "x"
+ready I
+> set work_mem=''
+error | S ERROR | C 22023 | M invalid value for parameter "work_mem": ""
+ready I
+> set enable_seqscan=''
+error | S ERROR | C 22023 | M parameter "enable_seqscan" requires a Boolean value
+ready I
+> set enable_seqscan='tr'
+done SET
+ready I
+> show enable_seqscan
+columns enable_seqscan:25:-1:-1:0
+row on
+done SHOW
+ready I
+> set random_page_cost='-1'
+error | S ERROR | C 22023 | M -1 is outside the valid range for parameter "random_page_cost" (0 .. 1.79769e+308)
+ready I
+> set random_page_cost=0
+done SET
+ready I
+> show random_page_cost
+columns random_page_cost:25:-1:-1:0
+row 0
+done SHOW
+ready I
+> set random_page_cost=1.50
+done SET
+ready I
+> show random_page_cost
+columns random_page_cost:25:-1:-1:0
+row 1.5
+done SHOW
+ready I
+> set timezone='200'
+error | S ERROR | C 22023 | M invalid value for parameter "TimeZone": "200" | D UTC timezone offset is out of range.
+ready I
+> set timezone='-168'
+error | S ERROR | C 22023 | M invalid value for parameter "TimeZone": "-168" | D UTC timezone offset is out of range.
+ready I
+> set timezone='167.5'
+done SET
+parameter TimeZone=<+167:30>-167:30
+ready I
+> set time zone -167.999
+done SET
+parameter TimeZone=<-167:59:56>+167:59:56
+ready I
+> set timezone='5.5'
+done SET
+parameter TimeZone=<+05:30>-05:30
+ready I
+> show timezone
+columns TimeZone:25:-1:-1:0
+row <+05:30>-05:30
+done SHOW
+ready I
+> set timezone='-3.0125'
+done SET
+parameter TimeZone=<-03:00:45>+03:00:45
+ready I
+> show timezone
+columns TimeZone:25:-1:-1:0
+row <-03:00:45>+03:00:45
+done SHOW
+ready I
+> set timezone='local'
+error | S ERROR | C 22023 | M invalid value for parameter "TimeZone": "local"
+ready I
+> set timezone='default'
+error | S ERROR | C 22023 | M invalid value for parameter "TimeZone": "default"
+ready I
+> set timezone='UTC'
+done SET
+parameter TimeZone=UTC
+ready I
+> set search_path='a, b'
+done SET
+ready I
+> show search_path
+columns search_path:25:-1:-1:0
+row "a, b"
+done SHOW
+ready I
+> set search_path=a, "B c", 'D'
+done SET
+ready I
+> show search_path
+columns search_path:25:-1:-1:0
+row a, "B c", "D"
+done SHOW
+ready I
+> reset search_path
+done RESET
+ready I
+> set transaction_isolation='serializable'
+done SET
+ready I
+> begin
+done BEGIN
+ready T
+> set transaction_isolation='serializable'
+done SET
+ready T
+> show transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row serializable
+done SHOW
+ready T
+> set transaction_read_only=on
+done SET
+ready T
+> show transaction_read_only
+columns transaction_read_only:25:-1:-1:0
+row on
+done SHOW
+ready T
+> set transaction_deferrable=on
+done SET
+ready T
+> show transaction_deferrable
+columns transaction_deferrable:25:-1:-1:0
+row on
+done SHOW
+ready T
+> set transaction_isolation='nope'
+error | S ERROR | C 22023 | M invalid value for parameter "transaction_isolation": "nope" | H Available values: serializable, repeatable read, read committed, read uncommitted.
+ready E
+> rollback
+done ROLLBACK
+ready I
+> @C \connect search_path=a,"B""c"
+connected
+> @C show search_path
+columns search_path:25:-1:-1:0
+row a,"B""c"
+done SHOW
+ready I
+> @D \connect search_path=,a
+error | S FATAL | C 22023 | M invalid value for parameter "search_path": ",a" | D List syntax is invalid.
+> @E \connect search_path=a,
+error | S FATAL | C 22023 | M invalid value for parameter "search_path": "a," | D List syntax is invalid.
+> @F \connect search_path=
+connected
+> @F show search_path
+columns search_path:25:-1:-1:0
+row 
+done SHOW
+ready I
+> @G \connect search_path="a
+error | S FATAL | C 22023 | M invalid value for parameter "search_path": ""a" | D List syntax is invalid.
+> @H \connect options=-c+work_mem=2MB+--statement-timeout=5s
+connected
+> @H show work_mem
+columns work_mem:25:-1:-1:0
+row 2MB
+done SHOW
+ready I
+> @H show statement_timeout
+columns statement_timeout:25:-1:-1:0
+row 5s
+done SHOW
+ready I
+> @H set work_mem='3MB'
+done SET
+ready I
+> @H reset work_mem
+done RESET
+ready I
+> @H show work_mem
+columns work_mem:25:-1:-1:0
+row 2MB
+done SHOW
+ready I
+> set timezone = 'america/new_york'
+done SET
+parameter TimeZone=America/New_York
+ready I
+> show timezone
+columns TimeZone:25:-1:-1:0
+row America/New_York
+done SHOW
+ready I
+> set timezone = 'Mars/Olympus'
+error | S ERROR | C 22023 | M invalid value for parameter "TimeZone": "Mars/Olympus"
+ready I
+> set timezone = 'Europe/Paris2'
+done SET
+parameter TimeZone=EUROPE/PARIS2
+ready I
+> set timezone = 'est5edt'
+done SET
+parameter TimeZone=EST5EDT
+ready I
+> show timezone
+columns TimeZone:25:-1:-1:0
+row EST5EDT
+done SHOW
+ready I
+> reset timezone
+done RESET
+parameter TimeZone=UTC
+ready I
+> set lc_messages = 'POSIX'
+done SET
+ready I
+> set lc_messages = 'xx_YY'
+error | S ERROR | C 22023 | M invalid value for parameter "lc_messages": "xx_YY"
+ready I
+> set lc_monetary = 'nope'
+error | S ERROR | C 22023 | M invalid value for parameter "lc_monetary": "nope"
+ready I
+> set lc_time = 'C'
+done SET
+ready I
+> reset lc_messages
+done RESET
+ready I
+> reset lc_time
+done RESET
+ready I
+> set timezone = 'Mars/Olympus-Mons'
+error | S ERROR | C 22023 | M invalid value for parameter "TimeZone": "Mars/Olympus-Mons"
+ready I
+> set timezone = '<+03>-3'
+done SET
+parameter TimeZone=<+03>-3
+ready I

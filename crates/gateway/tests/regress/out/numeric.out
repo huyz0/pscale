@@ -1,0 +1,4116 @@
+> 0 CREATE TABLE num_data (id int4, val numeric(210,10))
+done CREATE TABLE
+ready I
+> 1 CREATE TABLE num_exp_add (id1 int4, id2 int4, expected numeric(210,10))
+done CREATE TABLE
+ready I
+> 2 CREATE TABLE num_exp_sub (id1 int4, id2 int4, expected numeric(210,10))
+done CREATE TABLE
+ready I
+> 3 CREATE TABLE num_exp_div (id1 int4, id2 int4, expected numeric(210,10))
+done CREATE TABLE
+ready I
+> 4 CREATE TABLE num_exp_mul (id1 int4, id2 int4, expected numeric(210,10))
+done CREATE TABLE
+ready I
+> 5 CREATE TABLE num_exp_sqrt (id int4, expected numeric(210,10))
+done CREATE TABLE
+ready I
+> 6 CREATE TABLE num_exp_ln (id int4, expected numeric(210,10))
+done CREATE TABLE
+ready I
+> 7 CREATE TABLE num_exp_log10 (id int4, expected numeric(210,10))
+done CREATE TABLE
+ready I
+> 8 CREATE TABLE num_exp_power_10_ln (id int4, expected numeric(210,10))
+done CREATE TABLE
+ready I
+> 9 CREATE TABLE num_result (id1 int4, id2 int4, result numeric(210,10))
+done CREATE TABLE
+ready I
+> 10 BEGIN TRANSACTION
+done BEGIN
+ready T
+> 11 INSERT INTO num_exp_add VALUES (0,0,'0')
+done INSERT 0 1
+ready T
+> 12 INSERT INTO num_exp_sub VALUES (0,0,'0')
+done INSERT 0 1
+ready T
+> 13 INSERT INTO num_exp_mul VALUES (0,0,'0')
+done INSERT 0 1
+ready T
+> 14 INSERT INTO num_exp_div VALUES (0,0,'NaN')
+done INSERT 0 1
+ready T
+> 15 INSERT INTO num_exp_add VALUES (0,1,'0')
+done INSERT 0 1
+ready T
+> 16 INSERT INTO num_exp_sub VALUES (0,1,'0')
+done INSERT 0 1
+ready T
+> 17 INSERT INTO num_exp_mul VALUES (0,1,'0')
+done INSERT 0 1
+ready T
+> 18 INSERT INTO num_exp_div VALUES (0,1,'NaN')
+done INSERT 0 1
+ready T
+> 19 INSERT INTO num_exp_add VALUES (0,2,'-34338492.215397047')
+done INSERT 0 1
+ready T
+> 20 INSERT INTO num_exp_sub VALUES (0,2,'34338492.215397047')
+done INSERT 0 1
+ready T
+> 21 INSERT INTO num_exp_mul VALUES (0,2,'0')
+done INSERT 0 1
+ready T
+> 22 INSERT INTO num_exp_div VALUES (0,2,'0')
+done INSERT 0 1
+ready T
+> 23 INSERT INTO num_exp_add VALUES (0,3,'4.31')
+done INSERT 0 1
+ready T
+> 24 INSERT INTO num_exp_sub VALUES (0,3,'-4.31')
+done INSERT 0 1
+ready T
+> 25 INSERT INTO num_exp_mul VALUES (0,3,'0')
+done INSERT 0 1
+ready T
+> 26 INSERT INTO num_exp_div VALUES (0,3,'0')
+done INSERT 0 1
+ready T
+> 27 INSERT INTO num_exp_add VALUES (0,4,'7799461.4119')
+done INSERT 0 1
+ready T
+> 28 INSERT INTO num_exp_sub VALUES (0,4,'-7799461.4119')
+done INSERT 0 1
+ready T
+> 29 INSERT INTO num_exp_mul VALUES (0,4,'0')
+done INSERT 0 1
+ready T
+> 30 INSERT INTO num_exp_div VALUES (0,4,'0')
+done INSERT 0 1
+ready T
+> 31 INSERT INTO num_exp_add VALUES (0,5,'16397.038491')
+done INSERT 0 1
+ready T
+> 32 INSERT INTO num_exp_sub VALUES (0,5,'-16397.038491')
+done INSERT 0 1
+ready T
+> 33 INSERT INTO num_exp_mul VALUES (0,5,'0')
+done INSERT 0 1
+ready T
+> 34 INSERT INTO num_exp_div VALUES (0,5,'0')
+done INSERT 0 1
+ready T
+> 35 INSERT INTO num_exp_add VALUES (0,6,'93901.57763026')
+done INSERT 0 1
+ready T
+> 36 INSERT INTO num_exp_sub VALUES (0,6,'-93901.57763026')
+done INSERT 0 1
+ready T
+> 37 INSERT INTO num_exp_mul VALUES (0,6,'0')
+done INSERT 0 1
+ready T
+> 38 INSERT INTO num_exp_div VALUES (0,6,'0')
+done INSERT 0 1
+ready T
+> 39 INSERT INTO num_exp_add VALUES (0,7,'-83028485')
+done INSERT 0 1
+ready T
+> 40 INSERT INTO num_exp_sub VALUES (0,7,'83028485')
+done INSERT 0 1
+ready T
+> 41 INSERT INTO num_exp_mul VALUES (0,7,'0')
+done INSERT 0 1
+ready T
+> 42 INSERT INTO num_exp_div VALUES (0,7,'0')
+done INSERT 0 1
+ready T
+> 43 INSERT INTO num_exp_add VALUES (0,8,'74881')
+done INSERT 0 1
+ready T
+> 44 INSERT INTO num_exp_sub VALUES (0,8,'-74881')
+done INSERT 0 1
+ready T
+> 45 INSERT INTO num_exp_mul VALUES (0,8,'0')
+done INSERT 0 1
+ready T
+> 46 INSERT INTO num_exp_div VALUES (0,8,'0')
+done INSERT 0 1
+ready T
+> 47 INSERT INTO num_exp_add VALUES (0,9,'-24926804.045047420')
+done INSERT 0 1
+ready T
+> 48 INSERT INTO num_exp_sub VALUES (0,9,'24926804.045047420')
+done INSERT 0 1
+ready T
+> 49 INSERT INTO num_exp_mul VALUES (0,9,'0')
+done INSERT 0 1
+ready T
+> 50 INSERT INTO num_exp_div VALUES (0,9,'0')
+done INSERT 0 1
+ready T
+> 51 INSERT INTO num_exp_add VALUES (1,0,'0')
+done INSERT 0 1
+ready T
+> 52 INSERT INTO num_exp_sub VALUES (1,0,'0')
+done INSERT 0 1
+ready T
+> 53 INSERT INTO num_exp_mul VALUES (1,0,'0')
+done INSERT 0 1
+ready T
+> 54 INSERT INTO num_exp_div VALUES (1,0,'NaN')
+done INSERT 0 1
+ready T
+> 55 INSERT INTO num_exp_add VALUES (1,1,'0')
+done INSERT 0 1
+ready T
+> 56 INSERT INTO num_exp_sub VALUES (1,1,'0')
+done INSERT 0 1
+ready T
+> 57 INSERT INTO num_exp_mul VALUES (1,1,'0')
+done INSERT 0 1
+ready T
+> 58 INSERT INTO num_exp_div VALUES (1,1,'NaN')
+done INSERT 0 1
+ready T
+> 59 INSERT INTO num_exp_add VALUES (1,2,'-34338492.215397047')
+done INSERT 0 1
+ready T
+> 60 INSERT INTO num_exp_sub VALUES (1,2,'34338492.215397047')
+done INSERT 0 1
+ready T
+> 61 INSERT INTO num_exp_mul VALUES (1,2,'0')
+done INSERT 0 1
+ready T
+> 62 INSERT INTO num_exp_div VALUES (1,2,'0')
+done INSERT 0 1
+ready T
+> 63 INSERT INTO num_exp_add VALUES (1,3,'4.31')
+done INSERT 0 1
+ready T
+> 64 INSERT INTO num_exp_sub VALUES (1,3,'-4.31')
+done INSERT 0 1
+ready T
+> 65 INSERT INTO num_exp_mul VALUES (1,3,'0')
+done INSERT 0 1
+ready T
+> 66 INSERT INTO num_exp_div VALUES (1,3,'0')
+done INSERT 0 1
+ready T
+> 67 INSERT INTO num_exp_add VALUES (1,4,'7799461.4119')
+done INSERT 0 1
+ready T
+> 68 INSERT INTO num_exp_sub VALUES (1,4,'-7799461.4119')
+done INSERT 0 1
+ready T
+> 69 INSERT INTO num_exp_mul VALUES (1,4,'0')
+done INSERT 0 1
+ready T
+> 70 INSERT INTO num_exp_div VALUES (1,4,'0')
+done INSERT 0 1
+ready T
+> 71 INSERT INTO num_exp_add VALUES (1,5,'16397.038491')
+done INSERT 0 1
+ready T
+> 72 INSERT INTO num_exp_sub VALUES (1,5,'-16397.038491')
+done INSERT 0 1
+ready T
+> 73 INSERT INTO num_exp_mul VALUES (1,5,'0')
+done INSERT 0 1
+ready T
+> 74 INSERT INTO num_exp_div VALUES (1,5,'0')
+done INSERT 0 1
+ready T
+> 75 INSERT INTO num_exp_add VALUES (1,6,'93901.57763026')
+done INSERT 0 1
+ready T
+> 76 INSERT INTO num_exp_sub VALUES (1,6,'-93901.57763026')
+done INSERT 0 1
+ready T
+> 77 INSERT INTO num_exp_mul VALUES (1,6,'0')
+done INSERT 0 1
+ready T
+> 78 INSERT INTO num_exp_div VALUES (1,6,'0')
+done INSERT 0 1
+ready T
+> 79 INSERT INTO num_exp_add VALUES (1,7,'-83028485')
+done INSERT 0 1
+ready T
+> 80 INSERT INTO num_exp_sub VALUES (1,7,'83028485')
+done INSERT 0 1
+ready T
+> 81 INSERT INTO num_exp_mul VALUES (1,7,'0')
+done INSERT 0 1
+ready T
+> 82 INSERT INTO num_exp_div VALUES (1,7,'0')
+done INSERT 0 1
+ready T
+> 83 INSERT INTO num_exp_add VALUES (1,8,'74881')
+done INSERT 0 1
+ready T
+> 84 INSERT INTO num_exp_sub VALUES (1,8,'-74881')
+done INSERT 0 1
+ready T
+> 85 INSERT INTO num_exp_mul VALUES (1,8,'0')
+done INSERT 0 1
+ready T
+> 86 INSERT INTO num_exp_div VALUES (1,8,'0')
+done INSERT 0 1
+ready T
+> 87 INSERT INTO num_exp_add VALUES (1,9,'-24926804.045047420')
+done INSERT 0 1
+ready T
+> 88 INSERT INTO num_exp_sub VALUES (1,9,'24926804.045047420')
+done INSERT 0 1
+ready T
+> 89 INSERT INTO num_exp_mul VALUES (1,9,'0')
+done INSERT 0 1
+ready T
+> 90 INSERT INTO num_exp_div VALUES (1,9,'0')
+done INSERT 0 1
+ready T
+> 91 INSERT INTO num_exp_add VALUES (2,0,'-34338492.215397047')
+done INSERT 0 1
+ready T
+> 92 INSERT INTO num_exp_sub VALUES (2,0,'-34338492.215397047')
+done INSERT 0 1
+ready T
+> 93 INSERT INTO num_exp_mul VALUES (2,0,'0')
+done INSERT 0 1
+ready T
+> 94 INSERT INTO num_exp_div VALUES (2,0,'NaN')
+done INSERT 0 1
+ready T
+> 95 INSERT INTO num_exp_add VALUES (2,1,'-34338492.215397047')
+done INSERT 0 1
+ready T
+> 96 INSERT INTO num_exp_sub VALUES (2,1,'-34338492.215397047')
+done INSERT 0 1
+ready T
+> 97 INSERT INTO num_exp_mul VALUES (2,1,'0')
+done INSERT 0 1
+ready T
+> 98 INSERT INTO num_exp_div VALUES (2,1,'NaN')
+done INSERT 0 1
+ready T
+> 99 INSERT INTO num_exp_add VALUES (2,2,'-68676984.430794094')
+done INSERT 0 1
+ready T
+> 100 INSERT INTO num_exp_sub VALUES (2,2,'0')
+done INSERT 0 1
+ready T
+> 101 INSERT INTO num_exp_mul VALUES (2,2,'1179132047626883.596862135856320209')
+done INSERT 0 1
+ready T
+> 102 INSERT INTO num_exp_div VALUES (2,2,'1.00000000000000000000')
+done INSERT 0 1
+ready T
+> 103 INSERT INTO num_exp_add VALUES (2,3,'-34338487.905397047')
+done INSERT 0 1
+ready T
+> 104 INSERT INTO num_exp_sub VALUES (2,3,'-34338496.525397047')
+done INSERT 0 1
+ready T
+> 105 INSERT INTO num_exp_mul VALUES (2,3,'-147998901.44836127257')
+done INSERT 0 1
+ready T
+> 106 INSERT INTO num_exp_div VALUES (2,3,'-7967167.56737750510440835266')
+done INSERT 0 1
+ready T
+> 107 INSERT INTO num_exp_add VALUES (2,4,'-26539030.803497047')
+done INSERT 0 1
+ready T
+> 108 INSERT INTO num_exp_sub VALUES (2,4,'-42137953.627297047')
+done INSERT 0 1
+ready T
+> 109 INSERT INTO num_exp_mul VALUES (2,4,'-267821744976817.8111137106593')
+done INSERT 0 1
+ready T
+> 110 INSERT INTO num_exp_div VALUES (2,4,'-4.40267480046830116685')
+done INSERT 0 1
+ready T
+> 111 INSERT INTO num_exp_add VALUES (2,5,'-34322095.176906047')
+done INSERT 0 1
+ready T
+> 112 INSERT INTO num_exp_sub VALUES (2,5,'-34354889.253888047')
+done INSERT 0 1
+ready T
+> 113 INSERT INTO num_exp_mul VALUES (2,5,'-563049578578.769242506736077')
+done INSERT 0 1
+ready T
+> 114 INSERT INTO num_exp_div VALUES (2,5,'-2094.18866914563535496429')
+done INSERT 0 1
+ready T
+> 115 INSERT INTO num_exp_add VALUES (2,6,'-34244590.637766787')
+done INSERT 0 1
+ready T
+> 116 INSERT INTO num_exp_sub VALUES (2,6,'-34432393.793027307')
+done INSERT 0 1
+ready T
+> 117 INSERT INTO num_exp_mul VALUES (2,6,'-3224438592470.18449811926184222')
+done INSERT 0 1
+ready T
+> 118 INSERT INTO num_exp_div VALUES (2,6,'-365.68599891479766440940')
+done INSERT 0 1
+ready T
+> 119 INSERT INTO num_exp_add VALUES (2,7,'-117366977.215397047')
+done INSERT 0 1
+ready T
+> 120 INSERT INTO num_exp_sub VALUES (2,7,'48689992.784602953')
+done INSERT 0 1
+ready T
+> 121 INSERT INTO num_exp_mul VALUES (2,7,'2851072985828710.485883795')
+done INSERT 0 1
+ready T
+> 122 INSERT INTO num_exp_div VALUES (2,7,'.41357483778485235518')
+done INSERT 0 1
+ready T
+> 123 INSERT INTO num_exp_add VALUES (2,8,'-34263611.215397047')
+done INSERT 0 1
+ready T
+> 124 INSERT INTO num_exp_sub VALUES (2,8,'-34413373.215397047')
+done INSERT 0 1
+ready T
+> 125 INSERT INTO num_exp_mul VALUES (2,8,'-2571300635581.146276407')
+done INSERT 0 1
+ready T
+> 126 INSERT INTO num_exp_div VALUES (2,8,'-458.57416721727870888476')
+done INSERT 0 1
+ready T
+> 127 INSERT INTO num_exp_add VALUES (2,9,'-59265296.260444467')
+done INSERT 0 1
+ready T
+> 128 INSERT INTO num_exp_sub VALUES (2,9,'-9411688.170349627')
+done INSERT 0 1
+ready T
+> 129 INSERT INTO num_exp_mul VALUES (2,9,'855948866655588.453741509242968740')
+done INSERT 0 1
+ready T
+> 130 INSERT INTO num_exp_div VALUES (2,9,'1.37757299946438931811')
+done INSERT 0 1
+ready T
+> 131 INSERT INTO num_exp_add VALUES (3,0,'4.31')
+done INSERT 0 1
+ready T
+> 132 INSERT INTO num_exp_sub VALUES (3,0,'4.31')
+done INSERT 0 1
+ready T
+> 133 INSERT INTO num_exp_mul VALUES (3,0,'0')
+done INSERT 0 1
+ready T
+> 134 INSERT INTO num_exp_div VALUES (3,0,'NaN')
+done INSERT 0 1
+ready T
+> 135 INSERT INTO num_exp_add VALUES (3,1,'4.31')
+done INSERT 0 1
+ready T
+> 136 INSERT INTO num_exp_sub VALUES (3,1,'4.31')
+done INSERT 0 1
+ready T
+> 137 INSERT INTO num_exp_mul VALUES (3,1,'0')
+done INSERT 0 1
+ready T
+> 138 INSERT INTO num_exp_div VALUES (3,1,'NaN')
+done INSERT 0 1
+ready T
+> 139 INSERT INTO num_exp_add VALUES (3,2,'-34338487.905397047')
+done INSERT 0 1
+ready T
+> 140 INSERT INTO num_exp_sub VALUES (3,2,'34338496.525397047')
+done INSERT 0 1
+ready T
+> 141 INSERT INTO num_exp_mul VALUES (3,2,'-147998901.44836127257')
+done INSERT 0 1
+ready T
+> 142 INSERT INTO num_exp_div VALUES (3,2,'-.00000012551512084352')
+done INSERT 0 1
+ready T
+> 143 INSERT INTO num_exp_add VALUES (3,3,'8.62')
+done INSERT 0 1
+ready T
+> 144 INSERT INTO num_exp_sub VALUES (3,3,'0')
+done INSERT 0 1
+ready T
+> 145 INSERT INTO num_exp_mul VALUES (3,3,'18.5761')
+done INSERT 0 1
+ready T
+> 146 INSERT INTO num_exp_div VALUES (3,3,'1.00000000000000000000')
+done INSERT 0 1
+ready T
+> 147 INSERT INTO num_exp_add VALUES (3,4,'7799465.7219')
+done INSERT 0 1
+ready T
+> 148 INSERT INTO num_exp_sub VALUES (3,4,'-7799457.1019')
+done INSERT 0 1
+ready T
+> 149 INSERT INTO num_exp_mul VALUES (3,4,'33615678.685289')
+done INSERT 0 1
+ready T
+> 150 INSERT INTO num_exp_div VALUES (3,4,'.00000055260225961552')
+done INSERT 0 1
+ready T
+> 151 INSERT INTO num_exp_add VALUES (3,5,'16401.348491')
+done INSERT 0 1
+ready T
+> 152 INSERT INTO num_exp_sub VALUES (3,5,'-16392.728491')
+done INSERT 0 1
+ready T
+> 153 INSERT INTO num_exp_mul VALUES (3,5,'70671.23589621')
+done INSERT 0 1
+ready T
+> 154 INSERT INTO num_exp_div VALUES (3,5,'.00026285234387695504')
+done INSERT 0 1
+ready T
+> 155 INSERT INTO num_exp_add VALUES (3,6,'93905.88763026')
+done INSERT 0 1
+ready T
+> 156 INSERT INTO num_exp_sub VALUES (3,6,'-93897.26763026')
+done INSERT 0 1
+ready T
+> 157 INSERT INTO num_exp_mul VALUES (3,6,'404715.7995864206')
+done INSERT 0 1
+ready T
+> 158 INSERT INTO num_exp_div VALUES (3,6,'.00004589912234457595')
+done INSERT 0 1
+ready T
+> 159 INSERT INTO num_exp_add VALUES (3,7,'-83028480.69')
+done INSERT 0 1
+ready T
+> 160 INSERT INTO num_exp_sub VALUES (3,7,'83028489.31')
+done INSERT 0 1
+ready T
+> 161 INSERT INTO num_exp_mul VALUES (3,7,'-357852770.35')
+done INSERT 0 1
+ready T
+> 162 INSERT INTO num_exp_div VALUES (3,7,'-.00000005190989574240')
+done INSERT 0 1
+ready T
+> 163 INSERT INTO num_exp_add VALUES (3,8,'74885.31')
+done INSERT 0 1
+ready T
+> 164 INSERT INTO num_exp_sub VALUES (3,8,'-74876.69')
+done INSERT 0 1
+ready T
+> 165 INSERT INTO num_exp_mul VALUES (3,8,'322737.11')
+done INSERT 0 1
+ready T
+> 166 INSERT INTO num_exp_div VALUES (3,8,'.00005755799201399553')
+done INSERT 0 1
+ready T
+> 167 INSERT INTO num_exp_add VALUES (3,9,'-24926799.735047420')
+done INSERT 0 1
+ready T
+> 168 INSERT INTO num_exp_sub VALUES (3,9,'24926808.355047420')
+done INSERT 0 1
+ready T
+> 169 INSERT INTO num_exp_mul VALUES (3,9,'-107434525.43415438020')
+done INSERT 0 1
+ready T
+> 170 INSERT INTO num_exp_div VALUES (3,9,'-.00000017290624149854')
+done INSERT 0 1
+ready T
+> 171 INSERT INTO num_exp_add VALUES (4,0,'7799461.4119')
+done INSERT 0 1
+ready T
+> 172 INSERT INTO num_exp_sub VALUES (4,0,'7799461.4119')
+done INSERT 0 1
+ready T
+> 173 INSERT INTO num_exp_mul VALUES (4,0,'0')
+done INSERT 0 1
+ready T
+> 174 INSERT INTO num_exp_div VALUES (4,0,'NaN')
+done INSERT 0 1
+ready T
+> 175 INSERT INTO num_exp_add VALUES (4,1,'7799461.4119')
+done INSERT 0 1
+ready T
+> 176 INSERT INTO num_exp_sub VALUES (4,1,'7799461.4119')
+done INSERT 0 1
+ready T
+> 177 INSERT INTO num_exp_mul VALUES (4,1,'0')
+done INSERT 0 1
+ready T
+> 178 INSERT INTO num_exp_div VALUES (4,1,'NaN')
+done INSERT 0 1
+ready T
+> 179 INSERT INTO num_exp_add VALUES (4,2,'-26539030.803497047')
+done INSERT 0 1
+ready T
+> 180 INSERT INTO num_exp_sub VALUES (4,2,'42137953.627297047')
+done INSERT 0 1
+ready T
+> 181 INSERT INTO num_exp_mul VALUES (4,2,'-267821744976817.8111137106593')
+done INSERT 0 1
+ready T
+> 182 INSERT INTO num_exp_div VALUES (4,2,'-.22713465002993920385')
+done INSERT 0 1
+ready T
+> 183 INSERT INTO num_exp_add VALUES (4,3,'7799465.7219')
+done INSERT 0 1
+ready T
+> 184 INSERT INTO num_exp_sub VALUES (4,3,'7799457.1019')
+done INSERT 0 1
+ready T
+> 185 INSERT INTO num_exp_mul VALUES (4,3,'33615678.685289')
+done INSERT 0 1
+ready T
+> 186 INSERT INTO num_exp_div VALUES (4,3,'1809619.81714617169373549883')
+done INSERT 0 1
+ready T
+> 187 INSERT INTO num_exp_add VALUES (4,4,'15598922.8238')
+done INSERT 0 1
+ready T
+> 188 INSERT INTO num_exp_sub VALUES (4,4,'0')
+done INSERT 0 1
+ready T
+> 189 INSERT INTO num_exp_mul VALUES (4,4,'60831598315717.14146161')
+done INSERT 0 1
+ready T
+> 190 INSERT INTO num_exp_div VALUES (4,4,'1.00000000000000000000')
+done INSERT 0 1
+ready T
+> 191 INSERT INTO num_exp_add VALUES (4,5,'7815858.450391')
+done INSERT 0 1
+ready T
+> 192 INSERT INTO num_exp_sub VALUES (4,5,'7783064.373409')
+done INSERT 0 1
+ready T
+> 193 INSERT INTO num_exp_mul VALUES (4,5,'127888068979.9935054429')
+done INSERT 0 1
+ready T
+> 194 INSERT INTO num_exp_div VALUES (4,5,'475.66281046305802686061')
+done INSERT 0 1
+ready T
+> 195 INSERT INTO num_exp_add VALUES (4,6,'7893362.98953026')
+done INSERT 0 1
+ready T
+> 196 INSERT INTO num_exp_sub VALUES (4,6,'7705559.83426974')
+done INSERT 0 1
+ready T
+> 197 INSERT INTO num_exp_mul VALUES (4,6,'732381731243.745115764094')
+done INSERT 0 1
+ready T
+> 198 INSERT INTO num_exp_div VALUES (4,6,'83.05996138436129499606')
+done INSERT 0 1
+ready T
+> 199 INSERT INTO num_exp_add VALUES (4,7,'-75229023.5881')
+done INSERT 0 1
+ready T
+> 200 INSERT INTO num_exp_sub VALUES (4,7,'90827946.4119')
+done INSERT 0 1
+ready T
+> 201 INSERT INTO num_exp_mul VALUES (4,7,'-647577464846017.9715')
+done INSERT 0 1
+ready T
+> 202 INSERT INTO num_exp_div VALUES (4,7,'-.09393717604145131637')
+done INSERT 0 1
+ready T
+> 203 INSERT INTO num_exp_add VALUES (4,8,'7874342.4119')
+done INSERT 0 1
+ready T
+> 204 INSERT INTO num_exp_sub VALUES (4,8,'7724580.4119')
+done INSERT 0 1
+ready T
+> 205 INSERT INTO num_exp_mul VALUES (4,8,'584031469984.4839')
+done INSERT 0 1
+ready T
+> 206 INSERT INTO num_exp_div VALUES (4,8,'104.15808298366741897143')
+done INSERT 0 1
+ready T
+> 207 INSERT INTO num_exp_add VALUES (4,9,'-17127342.633147420')
+done INSERT 0 1
+ready T
+> 208 INSERT INTO num_exp_sub VALUES (4,9,'32726265.456947420')
+done INSERT 0 1
+ready T
+> 209 INSERT INTO num_exp_mul VALUES (4,9,'-194415646271340.1815956522980')
+done INSERT 0 1
+ready T
+> 210 INSERT INTO num_exp_div VALUES (4,9,'-.31289456112403769409')
+done INSERT 0 1
+ready T
+> 211 INSERT INTO num_exp_add VALUES (5,0,'16397.038491')
+done INSERT 0 1
+ready T
+> 212 INSERT INTO num_exp_sub VALUES (5,0,'16397.038491')
+done INSERT 0 1
+ready T
+> 213 INSERT INTO num_exp_mul VALUES (5,0,'0')
+done INSERT 0 1
+ready T
+> 214 INSERT INTO num_exp_div VALUES (5,0,'NaN')
+done INSERT 0 1
+ready T
+> 215 INSERT INTO num_exp_add VALUES (5,1,'16397.038491')
+done INSERT 0 1
+ready T
+> 216 INSERT INTO num_exp_sub VALUES (5,1,'16397.038491')
+done INSERT 0 1
+ready T
+> 217 INSERT INTO num_exp_mul VALUES (5,1,'0')
+done INSERT 0 1
+ready T
+> 218 INSERT INTO num_exp_div VALUES (5,1,'NaN')
+done INSERT 0 1
+ready T
+> 219 INSERT INTO num_exp_add VALUES (5,2,'-34322095.176906047')
+done INSERT 0 1
+ready T
+> 220 INSERT INTO num_exp_sub VALUES (5,2,'34354889.253888047')
+done INSERT 0 1
+ready T
+> 221 INSERT INTO num_exp_mul VALUES (5,2,'-563049578578.769242506736077')
+done INSERT 0 1
+ready T
+> 222 INSERT INTO num_exp_div VALUES (5,2,'-.00047751189505192446')
+done INSERT 0 1
+ready T
+> 223 INSERT INTO num_exp_add VALUES (5,3,'16401.348491')
+done INSERT 0 1
+ready T
+> 224 INSERT INTO num_exp_sub VALUES (5,3,'16392.728491')
+done INSERT 0 1
+ready T
+> 225 INSERT INTO num_exp_mul VALUES (5,3,'70671.23589621')
+done INSERT 0 1
+ready T
+> 226 INSERT INTO num_exp_div VALUES (5,3,'3804.41728329466357308584')
+done INSERT 0 1
+ready T
+> 227 INSERT INTO num_exp_add VALUES (5,4,'7815858.450391')
+done INSERT 0 1
+ready T
+> 228 INSERT INTO num_exp_sub VALUES (5,4,'-7783064.373409')
+done INSERT 0 1
+ready T
+> 229 INSERT INTO num_exp_mul VALUES (5,4,'127888068979.9935054429')
+done INSERT 0 1
+ready T
+> 230 INSERT INTO num_exp_div VALUES (5,4,'.00210232958726897192')
+done INSERT 0 1
+ready T
+> 231 INSERT INTO num_exp_add VALUES (5,5,'32794.076982')
+done INSERT 0 1
+ready T
+> 232 INSERT INTO num_exp_sub VALUES (5,5,'0')
+done INSERT 0 1
+ready T
+> 233 INSERT INTO num_exp_mul VALUES (5,5,'268862871.275335557081')
+done INSERT 0 1
+ready T
+> 234 INSERT INTO num_exp_div VALUES (5,5,'1.00000000000000000000')
+done INSERT 0 1
+ready T
+> 235 INSERT INTO num_exp_add VALUES (5,6,'110298.61612126')
+done INSERT 0 1
+ready T
+> 236 INSERT INTO num_exp_sub VALUES (5,6,'-77504.53913926')
+done INSERT 0 1
+ready T
+> 237 INSERT INTO num_exp_mul VALUES (5,6,'1539707782.76899778633766')
+done INSERT 0 1
+ready T
+> 238 INSERT INTO num_exp_div VALUES (5,6,'.17461941433576102689')
+done INSERT 0 1
+ready T
+> 239 INSERT INTO num_exp_add VALUES (5,7,'-83012087.961509')
+done INSERT 0 1
+ready T
+> 240 INSERT INTO num_exp_sub VALUES (5,7,'83044882.038491')
+done INSERT 0 1
+ready T
+> 241 INSERT INTO num_exp_mul VALUES (5,7,'-1361421264394.416135')
+done INSERT 0 1
+ready T
+> 242 INSERT INTO num_exp_div VALUES (5,7,'-.00019748690453643710')
+done INSERT 0 1
+ready T
+> 243 INSERT INTO num_exp_add VALUES (5,8,'91278.038491')
+done INSERT 0 1
+ready T
+> 244 INSERT INTO num_exp_sub VALUES (5,8,'-58483.961509')
+done INSERT 0 1
+ready T
+> 245 INSERT INTO num_exp_mul VALUES (5,8,'1227826639.244571')
+done INSERT 0 1
+ready T
+> 246 INSERT INTO num_exp_div VALUES (5,8,'.21897461960978085228')
+done INSERT 0 1
+ready T
+> 247 INSERT INTO num_exp_add VALUES (5,9,'-24910407.006556420')
+done INSERT 0 1
+ready T
+> 248 INSERT INTO num_exp_sub VALUES (5,9,'24943201.083538420')
+done INSERT 0 1
+ready T
+> 249 INSERT INTO num_exp_mul VALUES (5,9,'-408725765384.257043660243220')
+done INSERT 0 1
+ready T
+> 250 INSERT INTO num_exp_div VALUES (5,9,'-.00065780749354660427')
+done INSERT 0 1
+ready T
+> 251 INSERT INTO num_exp_add VALUES (6,0,'93901.57763026')
+done INSERT 0 1
+ready T
+> 252 INSERT INTO num_exp_sub VALUES (6,0,'93901.57763026')
+done INSERT 0 1
+ready T
+> 253 INSERT INTO num_exp_mul VALUES (6,0,'0')
+done INSERT 0 1
+ready T
+> 254 INSERT INTO num_exp_div VALUES (6,0,'NaN')
+done INSERT 0 1
+ready T
+> 255 INSERT INTO num_exp_add VALUES (6,1,'93901.57763026')
+done INSERT 0 1
+ready T
+> 256 INSERT INTO num_exp_sub VALUES (6,1,'93901.57763026')
+done INSERT 0 1
+ready T
+> 257 INSERT INTO num_exp_mul VALUES (6,1,'0')
+done INSERT 0 1
+ready T
+> 258 INSERT INTO num_exp_div VALUES (6,1,'NaN')
+done INSERT 0 1
+ready T
+> 259 INSERT INTO num_exp_add VALUES (6,2,'-34244590.637766787')
+done INSERT 0 1
+ready T
+> 260 INSERT INTO num_exp_sub VALUES (6,2,'34432393.793027307')
+done INSERT 0 1
+ready T
+> 261 INSERT INTO num_exp_mul VALUES (6,2,'-3224438592470.18449811926184222')
+done INSERT 0 1
+ready T
+> 262 INSERT INTO num_exp_div VALUES (6,2,'-.00273458651128995823')
+done INSERT 0 1
+ready T
+> 263 INSERT INTO num_exp_add VALUES (6,3,'93905.88763026')
+done INSERT 0 1
+ready T
+> 264 INSERT INTO num_exp_sub VALUES (6,3,'93897.26763026')
+done INSERT 0 1
+ready T
+> 265 INSERT INTO num_exp_mul VALUES (6,3,'404715.7995864206')
+done INSERT 0 1
+ready T
+> 266 INSERT INTO num_exp_div VALUES (6,3,'21786.90896293735498839907')
+done INSERT 0 1
+ready T
+> 267 INSERT INTO num_exp_add VALUES (6,4,'7893362.98953026')
+done INSERT 0 1
+ready T
+> 268 INSERT INTO num_exp_sub VALUES (6,4,'-7705559.83426974')
+done INSERT 0 1
+ready T
+> 269 INSERT INTO num_exp_mul VALUES (6,4,'732381731243.745115764094')
+done INSERT 0 1
+ready T
+> 270 INSERT INTO num_exp_div VALUES (6,4,'.01203949512295682469')
+done INSERT 0 1
+ready T
+> 271 INSERT INTO num_exp_add VALUES (6,5,'110298.61612126')
+done INSERT 0 1
+ready T
+> 272 INSERT INTO num_exp_sub VALUES (6,5,'77504.53913926')
+done INSERT 0 1
+ready T
+> 273 INSERT INTO num_exp_mul VALUES (6,5,'1539707782.76899778633766')
+done INSERT 0 1
+ready T
+> 274 INSERT INTO num_exp_div VALUES (6,5,'5.72674008674192359679')
+done INSERT 0 1
+ready T
+> 275 INSERT INTO num_exp_add VALUES (6,6,'187803.15526052')
+done INSERT 0 1
+ready T
+> 276 INSERT INTO num_exp_sub VALUES (6,6,'0')
+done INSERT 0 1
+ready T
+> 277 INSERT INTO num_exp_mul VALUES (6,6,'8817506281.4517452372676676')
+done INSERT 0 1
+ready T
+> 278 INSERT INTO num_exp_div VALUES (6,6,'1.00000000000000000000')
+done INSERT 0 1
+ready T
+> 279 INSERT INTO num_exp_add VALUES (6,7,'-82934583.42236974')
+done INSERT 0 1
+ready T
+> 280 INSERT INTO num_exp_sub VALUES (6,7,'83122386.57763026')
+done INSERT 0 1
+ready T
+> 281 INSERT INTO num_exp_mul VALUES (6,7,'-7796505729750.37795610')
+done INSERT 0 1
+ready T
+> 282 INSERT INTO num_exp_div VALUES (6,7,'-.00113095617281538980')
+done INSERT 0 1
+ready T
+> 283 INSERT INTO num_exp_add VALUES (6,8,'168782.57763026')
+done INSERT 0 1
+ready T
+> 284 INSERT INTO num_exp_sub VALUES (6,8,'19020.57763026')
+done INSERT 0 1
+ready T
+> 285 INSERT INTO num_exp_mul VALUES (6,8,'7031444034.53149906')
+done INSERT 0 1
+ready T
+> 286 INSERT INTO num_exp_div VALUES (6,8,'1.25401073209839612184')
+done INSERT 0 1
+ready T
+> 287 INSERT INTO num_exp_add VALUES (6,9,'-24832902.467417160')
+done INSERT 0 1
+ready T
+> 288 INSERT INTO num_exp_sub VALUES (6,9,'25020705.622677680')
+done INSERT 0 1
+ready T
+> 289 INSERT INTO num_exp_mul VALUES (6,9,'-2340666225110.29929521292692920')
+done INSERT 0 1
+ready T
+> 290 INSERT INTO num_exp_div VALUES (6,9,'-.00376709254265256789')
+done INSERT 0 1
+ready T
+> 291 INSERT INTO num_exp_add VALUES (7,0,'-83028485')
+done INSERT 0 1
+ready T
+> 292 INSERT INTO num_exp_sub VALUES (7,0,'-83028485')
+done INSERT 0 1
+ready T
+> 293 INSERT INTO num_exp_mul VALUES (7,0,'0')
+done INSERT 0 1
+ready T
+> 294 INSERT INTO num_exp_div VALUES (7,0,'NaN')
+done INSERT 0 1
+ready T
+> 295 INSERT INTO num_exp_add VALUES (7,1,'-83028485')
+done INSERT 0 1
+ready T
+> 296 INSERT INTO num_exp_sub VALUES (7,1,'-83028485')
+done INSERT 0 1
+ready T
+> 297 INSERT INTO num_exp_mul VALUES (7,1,'0')
+done INSERT 0 1
+ready T
+> 298 INSERT INTO num_exp_div VALUES (7,1,'NaN')
+done INSERT 0 1
+ready T
+> 299 INSERT INTO num_exp_add VALUES (7,2,'-117366977.215397047')
+done INSERT 0 1
+ready T
+> 300 INSERT INTO num_exp_sub VALUES (7,2,'-48689992.784602953')
+done INSERT 0 1
+ready T
+> 301 INSERT INTO num_exp_mul VALUES (7,2,'2851072985828710.485883795')
+done INSERT 0 1
+ready T
+> 302 INSERT INTO num_exp_div VALUES (7,2,'2.41794207151503385700')
+done INSERT 0 1
+ready T
+> 303 INSERT INTO num_exp_add VALUES (7,3,'-83028480.69')
+done INSERT 0 1
+ready T
+> 304 INSERT INTO num_exp_sub VALUES (7,3,'-83028489.31')
+done INSERT 0 1
+ready T
+> 305 INSERT INTO num_exp_mul VALUES (7,3,'-357852770.35')
+done INSERT 0 1
+ready T
+> 306 INSERT INTO num_exp_div VALUES (7,3,'-19264149.65197215777262180974')
+done INSERT 0 1
+ready T
+> 307 INSERT INTO num_exp_add VALUES (7,4,'-75229023.5881')
+done INSERT 0 1
+ready T
+> 308 INSERT INTO num_exp_sub VALUES (7,4,'-90827946.4119')
+done INSERT 0 1
+ready T
+> 309 INSERT INTO num_exp_mul VALUES (7,4,'-647577464846017.9715')
+done INSERT 0 1
+ready T
+> 310 INSERT INTO num_exp_div VALUES (7,4,'-10.64541262725136247686')
+done INSERT 0 1
+ready T
+> 311 INSERT INTO num_exp_add VALUES (7,5,'-83012087.961509')
+done INSERT 0 1
+ready T
+> 312 INSERT INTO num_exp_sub VALUES (7,5,'-83044882.038491')
+done INSERT 0 1
+ready T
+> 313 INSERT INTO num_exp_mul VALUES (7,5,'-1361421264394.416135')
+done INSERT 0 1
+ready T
+> 314 INSERT INTO num_exp_div VALUES (7,5,'-5063.62688881730941836574')
+done INSERT 0 1
+ready T
+> 315 INSERT INTO num_exp_add VALUES (7,6,'-82934583.42236974')
+done INSERT 0 1
+ready T
+> 316 INSERT INTO num_exp_sub VALUES (7,6,'-83122386.57763026')
+done INSERT 0 1
+ready T
+> 317 INSERT INTO num_exp_mul VALUES (7,6,'-7796505729750.37795610')
+done INSERT 0 1
+ready T
+> 318 INSERT INTO num_exp_div VALUES (7,6,'-884.20756174009028770294')
+done INSERT 0 1
+ready T
+> 319 INSERT INTO num_exp_add VALUES (7,7,'-166056970')
+done INSERT 0 1
+ready T
+> 320 INSERT INTO num_exp_sub VALUES (7,7,'0')
+done INSERT 0 1
+ready T
+> 321 INSERT INTO num_exp_mul VALUES (7,7,'6893729321395225')
+done INSERT 0 1
+ready T
+> 322 INSERT INTO num_exp_div VALUES (7,7,'1.00000000000000000000')
+done INSERT 0 1
+ready T
+> 323 INSERT INTO num_exp_add VALUES (7,8,'-82953604')
+done INSERT 0 1
+ready T
+> 324 INSERT INTO num_exp_sub VALUES (7,8,'-83103366')
+done INSERT 0 1
+ready T
+> 325 INSERT INTO num_exp_mul VALUES (7,8,'-6217255985285')
+done INSERT 0 1
+ready T
+> 326 INSERT INTO num_exp_div VALUES (7,8,'-1108.80577182462841041118')
+done INSERT 0 1
+ready T
+> 327 INSERT INTO num_exp_add VALUES (7,9,'-107955289.045047420')
+done INSERT 0 1
+ready T
+> 328 INSERT INTO num_exp_sub VALUES (7,9,'-58101680.954952580')
+done INSERT 0 1
+ready T
+> 329 INSERT INTO num_exp_mul VALUES (7,9,'2069634775752159.035758700')
+done INSERT 0 1
+ready T
+> 330 INSERT INTO num_exp_div VALUES (7,9,'3.33089171198810413382')
+done INSERT 0 1
+ready T
+> 331 INSERT INTO num_exp_add VALUES (8,0,'74881')
+done INSERT 0 1
+ready T
+> 332 INSERT INTO num_exp_sub VALUES (8,0,'74881')
+done INSERT 0 1
+ready T
+> 333 INSERT INTO num_exp_mul VALUES (8,0,'0')
+done INSERT 0 1
+ready T
+> 334 INSERT INTO num_exp_div VALUES (8,0,'NaN')
+done INSERT 0 1
+ready T
+> 335 INSERT INTO num_exp_add VALUES (8,1,'74881')
+done INSERT 0 1
+ready T
+> 336 INSERT INTO num_exp_sub VALUES (8,1,'74881')
+done INSERT 0 1
+ready T
+> 337 INSERT INTO num_exp_mul VALUES (8,1,'0')
+done INSERT 0 1
+ready T
+> 338 INSERT INTO num_exp_div VALUES (8,1,'NaN')
+done INSERT 0 1
+ready T
+> 339 INSERT INTO num_exp_add VALUES (8,2,'-34263611.215397047')
+done INSERT 0 1
+ready T
+> 340 INSERT INTO num_exp_sub VALUES (8,2,'34413373.215397047')
+done INSERT 0 1
+ready T
+> 341 INSERT INTO num_exp_mul VALUES (8,2,'-2571300635581.146276407')
+done INSERT 0 1
+ready T
+> 342 INSERT INTO num_exp_div VALUES (8,2,'-.00218067233500788615')
+done INSERT 0 1
+ready T
+> 343 INSERT INTO num_exp_add VALUES (8,3,'74885.31')
+done INSERT 0 1
+ready T
+> 344 INSERT INTO num_exp_sub VALUES (8,3,'74876.69')
+done INSERT 0 1
+ready T
+> 345 INSERT INTO num_exp_mul VALUES (8,3,'322737.11')
+done INSERT 0 1
+ready T
+> 346 INSERT INTO num_exp_div VALUES (8,3,'17373.78190255220417633410')
+done INSERT 0 1
+ready T
+> 347 INSERT INTO num_exp_add VALUES (8,4,'7874342.4119')
+done INSERT 0 1
+ready T
+> 348 INSERT INTO num_exp_sub VALUES (8,4,'-7724580.4119')
+done INSERT 0 1
+ready T
+> 349 INSERT INTO num_exp_mul VALUES (8,4,'584031469984.4839')
+done INSERT 0 1
+ready T
+> 350 INSERT INTO num_exp_div VALUES (8,4,'.00960079113741758956')
+done INSERT 0 1
+ready T
+> 351 INSERT INTO num_exp_add VALUES (8,5,'91278.038491')
+done INSERT 0 1
+ready T
+> 352 INSERT INTO num_exp_sub VALUES (8,5,'58483.961509')
+done INSERT 0 1
+ready T
+> 353 INSERT INTO num_exp_mul VALUES (8,5,'1227826639.244571')
+done INSERT 0 1
+ready T
+> 354 INSERT INTO num_exp_div VALUES (8,5,'4.56673929509287019456')
+done INSERT 0 1
+ready T
+> 355 INSERT INTO num_exp_add VALUES (8,6,'168782.57763026')
+done INSERT 0 1
+ready T
+> 356 INSERT INTO num_exp_sub VALUES (8,6,'-19020.57763026')
+done INSERT 0 1
+ready T
+> 357 INSERT INTO num_exp_mul VALUES (8,6,'7031444034.53149906')
+done INSERT 0 1
+ready T
+> 358 INSERT INTO num_exp_div VALUES (8,6,'.79744134113322314424')
+done INSERT 0 1
+ready T
+> 359 INSERT INTO num_exp_add VALUES (8,7,'-82953604')
+done INSERT 0 1
+ready T
+> 360 INSERT INTO num_exp_sub VALUES (8,7,'83103366')
+done INSERT 0 1
+ready T
+> 361 INSERT INTO num_exp_mul VALUES (8,7,'-6217255985285')
+done INSERT 0 1
+ready T
+> 362 INSERT INTO num_exp_div VALUES (8,7,'-.00090187120721280172')
+done INSERT 0 1
+ready T
+> 363 INSERT INTO num_exp_add VALUES (8,8,'149762')
+done INSERT 0 1
+ready T
+> 364 INSERT INTO num_exp_sub VALUES (8,8,'0')
+done INSERT 0 1
+ready T
+> 365 INSERT INTO num_exp_mul VALUES (8,8,'5607164161')
+done INSERT 0 1
+ready T
+> 366 INSERT INTO num_exp_div VALUES (8,8,'1.00000000000000000000')
+done INSERT 0 1
+ready T
+> 367 INSERT INTO num_exp_add VALUES (8,9,'-24851923.045047420')
+done INSERT 0 1
+ready T
+> 368 INSERT INTO num_exp_sub VALUES (8,9,'25001685.045047420')
+done INSERT 0 1
+ready T
+> 369 INSERT INTO num_exp_mul VALUES (8,9,'-1866544013697.195857020')
+done INSERT 0 1
+ready T
+> 370 INSERT INTO num_exp_div VALUES (8,9,'-.00300403532938582735')
+done INSERT 0 1
+ready T
+> 371 INSERT INTO num_exp_add VALUES (9,0,'-24926804.045047420')
+done INSERT 0 1
+ready T
+> 372 INSERT INTO num_exp_sub VALUES (9,0,'-24926804.045047420')
+done INSERT 0 1
+ready T
+> 373 INSERT INTO num_exp_mul VALUES (9,0,'0')
+done INSERT 0 1
+ready T
+> 374 INSERT INTO num_exp_div VALUES (9,0,'NaN')
+done INSERT 0 1
+ready T
+> 375 INSERT INTO num_exp_add VALUES (9,1,'-24926804.045047420')
+done INSERT 0 1
+ready T
+> 376 INSERT INTO num_exp_sub VALUES (9,1,'-24926804.045047420')
+done INSERT 0 1
+ready T
+> 377 INSERT INTO num_exp_mul VALUES (9,1,'0')
+done INSERT 0 1
+ready T
+> 378 INSERT INTO num_exp_div VALUES (9,1,'NaN')
+done INSERT 0 1
+ready T
+> 379 INSERT INTO num_exp_add VALUES (9,2,'-59265296.260444467')
+done INSERT 0 1
+ready T
+> 380 INSERT INTO num_exp_sub VALUES (9,2,'9411688.170349627')
+done INSERT 0 1
+ready T
+> 381 INSERT INTO num_exp_mul VALUES (9,2,'855948866655588.453741509242968740')
+done INSERT 0 1
+ready T
+> 382 INSERT INTO num_exp_div VALUES (9,2,'.72591434384152961526')
+done INSERT 0 1
+ready T
+> 383 INSERT INTO num_exp_add VALUES (9,3,'-24926799.735047420')
+done INSERT 0 1
+ready T
+> 384 INSERT INTO num_exp_sub VALUES (9,3,'-24926808.355047420')
+done INSERT 0 1
+ready T
+> 385 INSERT INTO num_exp_mul VALUES (9,3,'-107434525.43415438020')
+done INSERT 0 1
+ready T
+> 386 INSERT INTO num_exp_div VALUES (9,3,'-5783481.21694835730858468677')
+done INSERT 0 1
+ready T
+> 387 INSERT INTO num_exp_add VALUES (9,4,'-17127342.633147420')
+done INSERT 0 1
+ready T
+> 388 INSERT INTO num_exp_sub VALUES (9,4,'-32726265.456947420')
+done INSERT 0 1
+ready T
+> 389 INSERT INTO num_exp_mul VALUES (9,4,'-194415646271340.1815956522980')
+done INSERT 0 1
+ready T
+> 390 INSERT INTO num_exp_div VALUES (9,4,'-3.19596478892958416484')
+done INSERT 0 1
+ready T
+> 391 INSERT INTO num_exp_add VALUES (9,5,'-24910407.006556420')
+done INSERT 0 1
+ready T
+> 392 INSERT INTO num_exp_sub VALUES (9,5,'-24943201.083538420')
+done INSERT 0 1
+ready T
+> 393 INSERT INTO num_exp_mul VALUES (9,5,'-408725765384.257043660243220')
+done INSERT 0 1
+ready T
+> 394 INSERT INTO num_exp_div VALUES (9,5,'-1520.20159364322004505807')
+done INSERT 0 1
+ready T
+> 395 INSERT INTO num_exp_add VALUES (9,6,'-24832902.467417160')
+done INSERT 0 1
+ready T
+> 396 INSERT INTO num_exp_sub VALUES (9,6,'-25020705.622677680')
+done INSERT 0 1
+ready T
+> 397 INSERT INTO num_exp_mul VALUES (9,6,'-2340666225110.29929521292692920')
+done INSERT 0 1
+ready T
+> 398 INSERT INTO num_exp_div VALUES (9,6,'-265.45671195426965751280')
+done INSERT 0 1
+ready T
+> 399 INSERT INTO num_exp_add VALUES (9,7,'-107955289.045047420')
+done INSERT 0 1
+ready T
+> 400 INSERT INTO num_exp_sub VALUES (9,7,'58101680.954952580')
+done INSERT 0 1
+ready T
+> 401 INSERT INTO num_exp_mul VALUES (9,7,'2069634775752159.035758700')
+done INSERT 0 1
+ready T
+> 402 INSERT INTO num_exp_div VALUES (9,7,'.30021990699995814689')
+done INSERT 0 1
+ready T
+> 403 INSERT INTO num_exp_add VALUES (9,8,'-24851923.045047420')
+done INSERT 0 1
+ready T
+> 404 INSERT INTO num_exp_sub VALUES (9,8,'-25001685.045047420')
+done INSERT 0 1
+ready T
+> 405 INSERT INTO num_exp_mul VALUES (9,8,'-1866544013697.195857020')
+done INSERT 0 1
+ready T
+> 406 INSERT INTO num_exp_div VALUES (9,8,'-332.88556569820675471748')
+done INSERT 0 1
+ready T
+> 407 INSERT INTO num_exp_add VALUES (9,9,'-49853608.090094840')
+done INSERT 0 1
+ready T
+> 408 INSERT INTO num_exp_sub VALUES (9,9,'0')
+done INSERT 0 1
+ready T
+> 409 INSERT INTO num_exp_mul VALUES (9,9,'621345559900192.420120630048656400')
+done INSERT 0 1
+ready T
+> 410 INSERT INTO num_exp_div VALUES (9,9,'1.00000000000000000000')
+done INSERT 0 1
+ready T
+> 411 COMMIT TRANSACTION
+done COMMIT
+ready I
+> 412 BEGIN TRANSACTION
+done BEGIN
+ready T
+> 413 INSERT INTO num_exp_sqrt VALUES (0,'0')
+done INSERT 0 1
+ready T
+> 414 INSERT INTO num_exp_sqrt VALUES (1,'0')
+done INSERT 0 1
+ready T
+> 415 INSERT INTO num_exp_sqrt VALUES (2,'5859.90547836712524903505')
+done INSERT 0 1
+ready T
+> 416 INSERT INTO num_exp_sqrt VALUES (3,'2.07605394920266944396')
+done INSERT 0 1
+ready T
+> 417 INSERT INTO num_exp_sqrt VALUES (4,'2792.75158435189147418923')
+done INSERT 0 1
+ready T
+> 418 INSERT INTO num_exp_sqrt VALUES (5,'128.05092147657509145473')
+done INSERT 0 1
+ready T
+> 419 INSERT INTO num_exp_sqrt VALUES (6,'306.43364311096782703406')
+done INSERT 0 1
+ready T
+> 420 INSERT INTO num_exp_sqrt VALUES (7,'9111.99676251039939975230')
+done INSERT 0 1
+ready T
+> 421 INSERT INTO num_exp_sqrt VALUES (8,'273.64392922189960397542')
+done INSERT 0 1
+ready T
+> 422 INSERT INTO num_exp_sqrt VALUES (9,'4992.67503899937593364766')
+done INSERT 0 1
+ready T
+> 423 COMMIT TRANSACTION
+done COMMIT
+ready I
+> 424 BEGIN TRANSACTION
+done BEGIN
+ready T
+> 425 INSERT INTO num_exp_ln VALUES (0,'NaN')
+done INSERT 0 1
+ready T
+> 426 INSERT INTO num_exp_ln VALUES (1,'NaN')
+done INSERT 0 1
+ready T
+> 427 INSERT INTO num_exp_ln VALUES (2,'17.35177750493897715514')
+done INSERT 0 1
+ready T
+> 428 INSERT INTO num_exp_ln VALUES (3,'1.46093790411565641971')
+done INSERT 0 1
+ready T
+> 429 INSERT INTO num_exp_ln VALUES (4,'15.86956523951936572464')
+done INSERT 0 1
+ready T
+> 430 INSERT INTO num_exp_ln VALUES (5,'9.70485601768871834038')
+done INSERT 0 1
+ready T
+> 431 INSERT INTO num_exp_ln VALUES (6,'11.45000246622944403127')
+done INSERT 0 1
+ready T
+> 432 INSERT INTO num_exp_ln VALUES (7,'18.23469429965478772991')
+done INSERT 0 1
+ready T
+> 433 INSERT INTO num_exp_ln VALUES (8,'11.22365546576315513668')
+done INSERT 0 1
+ready T
+> 434 INSERT INTO num_exp_ln VALUES (9,'17.03145425013166006962')
+done INSERT 0 1
+ready T
+> 435 COMMIT TRANSACTION
+done COMMIT
+ready I
+> 436 BEGIN TRANSACTION
+done BEGIN
+ready T
+> 437 INSERT INTO num_exp_log10 VALUES (0,'NaN')
+done INSERT 0 1
+ready T
+> 438 INSERT INTO num_exp_log10 VALUES (1,'NaN')
+done INSERT 0 1
+ready T
+> 439 INSERT INTO num_exp_log10 VALUES (2,'7.53578122160797276459')
+done INSERT 0 1
+ready T
+> 440 INSERT INTO num_exp_log10 VALUES (3,'.63447727016073160075')
+done INSERT 0 1
+ready T
+> 441 INSERT INTO num_exp_log10 VALUES (4,'6.89206461372691743345')
+done INSERT 0 1
+ready T
+> 442 INSERT INTO num_exp_log10 VALUES (5,'4.21476541614777768626')
+done INSERT 0 1
+ready T
+> 443 INSERT INTO num_exp_log10 VALUES (6,'4.97267288886207207671')
+done INSERT 0 1
+ready T
+> 444 INSERT INTO num_exp_log10 VALUES (7,'7.91922711353275546914')
+done INSERT 0 1
+ready T
+> 445 INSERT INTO num_exp_log10 VALUES (8,'4.87437163556421004138')
+done INSERT 0 1
+ready T
+> 446 INSERT INTO num_exp_log10 VALUES (9,'7.39666659961986567059')
+done INSERT 0 1
+ready T
+> 447 COMMIT TRANSACTION
+done COMMIT
+ready I
+> 448 BEGIN TRANSACTION
+done BEGIN
+ready T
+> 449 INSERT INTO num_exp_power_10_ln VALUES (0,'NaN')
+done INSERT 0 1
+ready T
+> 450 INSERT INTO num_exp_power_10_ln VALUES (1,'NaN')
+done INSERT 0 1
+ready T
+> 451 INSERT INTO num_exp_power_10_ln VALUES (2,'224790267919917955.13261618583642653184')
+done INSERT 0 1
+ready T
+> 452 INSERT INTO num_exp_power_10_ln VALUES (3,'28.90266599445155957393')
+done INSERT 0 1
+ready T
+> 453 INSERT INTO num_exp_power_10_ln VALUES (4,'7405685069594999.07733999469386277636')
+done INSERT 0 1
+ready T
+> 454 INSERT INTO num_exp_power_10_ln VALUES (5,'5068226527.32127265408584640098')
+done INSERT 0 1
+ready T
+> 455 INSERT INTO num_exp_power_10_ln VALUES (6,'281839893606.99372343357047819067')
+done INSERT 0 1
+ready T
+> 456 INSERT INTO num_exp_power_10_ln VALUES (7,'1716699575118597095.42330819910640247627')
+done INSERT 0 1
+ready T
+> 457 INSERT INTO num_exp_power_10_ln VALUES (8,'167361463828.07491320069016125952')
+done INSERT 0 1
+ready T
+> 458 INSERT INTO num_exp_power_10_ln VALUES (9,'107511333880052007.04141124673540337457')
+done INSERT 0 1
+ready T
+> 459 COMMIT TRANSACTION
+done COMMIT
+ready I
+> 460 BEGIN TRANSACTION
+done BEGIN
+ready T
+> 461 INSERT INTO num_data VALUES (0, '0')
+done INSERT 0 1
+ready T
+> 462 INSERT INTO num_data VALUES (1, '0')
+done INSERT 0 1
+ready T
+> 463 INSERT INTO num_data VALUES (2, '-34338492.215397047')
+done INSERT 0 1
+ready T
+> 464 INSERT INTO num_data VALUES (3, '4.31')
+done INSERT 0 1
+ready T
+> 465 INSERT INTO num_data VALUES (4, '7799461.4119')
+done INSERT 0 1
+ready T
+> 466 INSERT INTO num_data VALUES (5, '16397.038491')
+done INSERT 0 1
+ready T
+> 467 INSERT INTO num_data VALUES (6, '93901.57763026')
+done INSERT 0 1
+ready T
+> 468 INSERT INTO num_data VALUES (7, '-83028485')
+done INSERT 0 1
+ready T
+> 469 INSERT INTO num_data VALUES (8, '74881')
+done INSERT 0 1
+ready T
+> 470 INSERT INTO num_data VALUES (9, '-24926804.045047420')
+done INSERT 0 1
+ready T
+> 471 COMMIT TRANSACTION
+done COMMIT
+ready I
+> 472 CREATE UNIQUE INDEX num_exp_add_idx ON num_exp_add (id1, id2)
+done CREATE INDEX
+ready I
+> 473 CREATE UNIQUE INDEX num_exp_sub_idx ON num_exp_sub (id1, id2)
+done CREATE INDEX
+ready I
+> 474 CREATE UNIQUE INDEX num_exp_div_idx ON num_exp_div (id1, id2)
+done CREATE INDEX
+ready I
+> 475 CREATE UNIQUE INDEX num_exp_mul_idx ON num_exp_mul (id1, id2)
+done CREATE INDEX
+ready I
+> 476 CREATE UNIQUE INDEX num_exp_sqrt_idx ON num_exp_sqrt (id)
+done CREATE INDEX
+ready I
+> 477 CREATE UNIQUE INDEX num_exp_ln_idx ON num_exp_ln (id)
+done CREATE INDEX
+ready I
+> 478 CREATE UNIQUE INDEX num_exp_log10_idx ON num_exp_log10 (id)
+done CREATE INDEX
+ready I
+> 479 CREATE UNIQUE INDEX num_exp_power_10_ln_idx ON num_exp_power_10_ln (id)
+done CREATE INDEX
+ready I
+> 480 VACUUM ANALYZE num_exp_add
+done VACUUM
+ready I
+> 481 VACUUM ANALYZE num_exp_sub
+done VACUUM
+ready I
+> 482 VACUUM ANALYZE num_exp_div
+done VACUUM
+ready I
+> 483 VACUUM ANALYZE num_exp_mul
+done VACUUM
+ready I
+> 484 VACUUM ANALYZE num_exp_sqrt
+done VACUUM
+ready I
+> 485 VACUUM ANALYZE num_exp_ln
+done VACUUM
+ready I
+> 486 VACUUM ANALYZE num_exp_log10
+done VACUUM
+ready I
+> 487 VACUUM ANALYZE num_exp_power_10_ln
+done VACUUM
+ready I
+> 488 DELETE FROM num_result
+done DELETE 0
+ready I
+> 489 INSERT INTO num_result SELECT t1.id, t2.id, t1.val + t2.val
+done INSERT 0 100
+ready I
+> 490 SELECT t1.id1, t1.id2, t1.result, t2.expected
+columns id1:23:4:-1:0 id2:23:4:-1:0 result:1700:-1:13762574:0 expected:1700:-1:13762574:0
+done SELECT 0
+ready I
+> 491 DELETE FROM num_result
+done DELETE 100
+ready I
+> 492 INSERT INTO num_result SELECT t1.id, t2.id, round(t1.val + t2.val, 10)
+done INSERT 0 100
+ready I
+> 493 SELECT t1.id1, t1.id2, t1.result, round(t2.expected, 10) as expected
+columns id1:23:4:-1:0 id2:23:4:-1:0 result:1700:-1:13762574:0 expected:1700:-1:-1:0
+done SELECT 0
+ready I
+> 494 DELETE FROM num_result
+done DELETE 100
+ready I
+> 495 INSERT INTO num_result SELECT t1.id, t2.id, t1.val - t2.val
+done INSERT 0 100
+ready I
+> 496 SELECT t1.id1, t1.id2, t1.result, t2.expected
+columns id1:23:4:-1:0 id2:23:4:-1:0 result:1700:-1:13762574:0 expected:1700:-1:13762574:0
+done SELECT 0
+ready I
+> 497 DELETE FROM num_result
+done DELETE 100
+ready I
+> 498 INSERT INTO num_result SELECT t1.id, t2.id, round(t1.val - t2.val, 40)
+done INSERT 0 100
+ready I
+> 499 SELECT t1.id1, t1.id2, t1.result, round(t2.expected, 40)
+columns id1:23:4:-1:0 id2:23:4:-1:0 result:1700:-1:13762574:0 round:1700:-1:-1:0
+done SELECT 0
+ready I
+> 500 DELETE FROM num_result
+done DELETE 100
+ready I
+> 501 INSERT INTO num_result SELECT t1.id, t2.id, t1.val * t2.val
+done INSERT 0 100
+ready I
+> 502 SELECT t1.id1, t1.id2, t1.result, t2.expected
+columns id1:23:4:-1:0 id2:23:4:-1:0 result:1700:-1:13762574:0 expected:1700:-1:13762574:0
+done SELECT 0
+ready I
+> 503 DELETE FROM num_result
+done DELETE 100
+ready I
+> 504 INSERT INTO num_result SELECT t1.id, t2.id, round(t1.val * t2.val, 30)
+done INSERT 0 100
+ready I
+> 505 SELECT t1.id1, t1.id2, t1.result, round(t2.expected, 30) as expected
+columns id1:23:4:-1:0 id2:23:4:-1:0 result:1700:-1:13762574:0 expected:1700:-1:-1:0
+done SELECT 0
+ready I
+> 506 DELETE FROM num_result
+done DELETE 100
+ready I
+> 507 INSERT INTO num_result SELECT t1.id, t2.id, t1.val / t2.val
+done INSERT 0 80
+ready I
+> 508 SELECT t1.id1, t1.id2, t1.result, t2.expected
+columns id1:23:4:-1:0 id2:23:4:-1:0 result:1700:-1:13762574:0 expected:1700:-1:13762574:0
+done SELECT 0
+ready I
+> 509 DELETE FROM num_result
+done DELETE 80
+ready I
+> 510 INSERT INTO num_result SELECT t1.id, t2.id, round(t1.val / t2.val, 80)
+done INSERT 0 80
+ready I
+> 511 SELECT t1.id1, t1.id2, t1.result, round(t2.expected, 80) as expected
+columns id1:23:4:-1:0 id2:23:4:-1:0 result:1700:-1:13762574:0 expected:1700:-1:-1:0
+done SELECT 0
+ready I
+> 512 DELETE FROM num_result
+done DELETE 80
+ready I
+> 513 INSERT INTO num_result SELECT id, 0, SQRT(ABS(val))
+done INSERT 0 10
+ready I
+> 514 SELECT t1.id1, t1.result, t2.expected
+columns id1:23:4:-1:0 result:1700:-1:13762574:0 expected:1700:-1:13762574:0
+done SELECT 0
+ready I
+> 515 DELETE FROM num_result
+done DELETE 10
+ready I
+> 516 INSERT INTO num_result SELECT id, 0, LN(ABS(val))
+done INSERT 0 8
+ready I
+> 517 SELECT t1.id1, t1.result, t2.expected
+columns id1:23:4:-1:0 result:1700:-1:13762574:0 expected:1700:-1:13762574:0
+done SELECT 0
+ready I
+> 518 DELETE FROM num_result
+done DELETE 8
+ready I
+> 519 INSERT INTO num_result SELECT id, 0, LOG(numeric '10', ABS(val))
+done INSERT 0 8
+ready I
+> 520 SELECT t1.id1, t1.result, t2.expected
+columns id1:23:4:-1:0 result:1700:-1:13762574:0 expected:1700:-1:13762574:0
+done SELECT 0
+ready I
+> 521 DELETE FROM num_result
+done DELETE 8
+ready I
+> 522 INSERT INTO num_result SELECT id, 0, POWER(numeric '10', LN(ABS(round(val,200))))
+done INSERT 0 8
+ready I
+> 523 SELECT t1.id1, t1.result, t2.expected
+columns id1:23:4:-1:0 result:1700:-1:13762574:0 expected:1700:-1:13762574:0
+done SELECT 0
+ready I
+> 524 WITH v(x) AS
+columns x1:1700:-1:-1:0 x2:1700:-1:-1:0 sum:1700:-1:-1:0 diff:1700:-1:-1:0 prod:1700:-1:-1:0
+row -1 | -1 | -2 | 0 | 1
+row -1 | -Infinity | -Infinity | Infinity | Infinity
+row -1 | 0 | -1 | -1 | 0
+row -1 | 1 | 0 | -2 | -1
+row -1 | 4.2 | 3.2 | -5.2 | -4.2
+row -1 | Infinity | Infinity | -Infinity | -Infinity
+row -1 | NaN | NaN | NaN | NaN
+row -Infinity | -1 | -Infinity | -Infinity | Infinity
+row -Infinity | -Infinity | -Infinity | NaN | Infinity
+row -Infinity | 0 | -Infinity | -Infinity | NaN
+row -Infinity | 1 | -Infinity | -Infinity | -Infinity
+... 40 more lines, f36bb4a0c537cacd
+ready I
+> 525 WITH v(x) AS
+columns x1:1700:-1:-1:0 x2:1700:-1:-1:0 quot:1700:-1:-1:0 mod:1700:-1:-1:0 div:1700:-1:-1:0
+row -1 | -1 | 1.00000000000000000000 | 0 | 1
+row -1 | -Infinity | 0 | -1 | 0
+row -1 | 1 | -1.00000000000000000000 | 0 | -1
+row -1 | 4.2 | -0.23809523809523809524 | -1.0 | 0
+row -1 | Infinity | 0 | -1 | 0
+row -1 | NaN | NaN | NaN | NaN
+row -Infinity | -1 | Infinity | NaN | Infinity
+row -Infinity | -Infinity | NaN | NaN | NaN
+row -Infinity | 1 | -Infinity | NaN | -Infinity
+row -Infinity | 4.2 | -Infinity | NaN | -Infinity
+row -Infinity | Infinity | NaN | NaN | NaN
+... 33 more lines, 827913a19785dc2c
+ready I
+> 526 SELECT 'inf'::numeric / '0'
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 527 SELECT '-inf'::numeric / '0'
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 528 SELECT 'nan'::numeric / '0'
+columns ?column?:1700:-1:-1:0
+row NaN
+done SELECT 1
+ready I
+> 529 SELECT '0'::numeric / '0'
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 530 SELECT 'inf'::numeric % '0'
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 531 SELECT '-inf'::numeric % '0'
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 532 SELECT 'nan'::numeric % '0'
+columns ?column?:1700:-1:-1:0
+row NaN
+done SELECT 1
+ready I
+> 533 SELECT '0'::numeric % '0'
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 534 SELECT div('inf'::numeric, '0')
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 535 SELECT div('-inf'::numeric, '0')
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 536 SELECT div('nan'::numeric, '0')
+columns div:1700:-1:-1:0
+row NaN
+done SELECT 1
+ready I
+> 537 SELECT div('0'::numeric, '0')
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 538 WITH v(x) AS
+columns x:1700:-1:-1:0 minusx:1700:-1:-1:0 abs:1700:-1:-1:0 floor:1700:-1:-1:0 ceil:1700:-1:-1:0 sign:1700:-1:-1:0 inc:1700:-1:-1:0
+row -1 | 1 | 1 | -1 | -1 | -1 | 0
+row -7.777 | 7.777 | 7.777 | -8 | -7 | -1 | -6.777
+row -Infinity | Infinity | Infinity | -Infinity | -Infinity | -1 | -Infinity
+row 0 | 0 | 0 | 0 | 0 | 0 | 1
+row 1 | -1 | 1 | 1 | 1 | 1 | 2
+row 4.2 | -4.2 | 4.2 | 4 | 5 | 1 | 5.2
+row Infinity | -Infinity | Infinity | Infinity | Infinity | 1 | Infinity
+row NaN | NaN | NaN | NaN | NaN | NaN | NaN
+done SELECT 8
+ready I
+> 539 WITH v(x) AS
+columns x:1700:-1:-1:0 round:1700:-1:-1:0 round1:1700:-1:-1:0 trunc:1700:-1:-1:0 trunc1:1700:-1:-1:0
+row -1 | -1 | -1.0 | -1 | -1.0
+row -7.777 | -8 | -7.8 | -7 | -7.7
+row -Infinity | -Infinity | -Infinity | -Infinity | -Infinity
+row 0 | 0 | 0.0 | 0 | 0.0
+row 1 | 1 | 1.0 | 1 | 1.0
+row 4.2 | 4 | 4.2 | 4 | 4.2
+row Infinity | Infinity | Infinity | Infinity | Infinity
+row NaN | NaN | NaN | NaN | NaN
+done SELECT 8
+ready I
+> 540 WITH v(x) AS
+columns substring:25:-1:-1:0
+row -Infinity
+row -Infinity
+row -1000000000000000000000000000000
+row -7.777
+row -1
+row 0
+row 1
+row 4.2
+row 10000000000000000000000000000000
+row Infinity
+row Infinity
+row NaN
+row NaN
+done SELECT 13
+ready I
+> 541 WITH v(x) AS
+columns x:1700:-1:-1:0 sqrt:1700:-1:-1:0
+row 0 | 0.000000000000000
+row 1 | 1.000000000000000
+row 4.2 | 2.049390153191920
+row Infinity | Infinity
+row NaN | NaN
+done SELECT 5
+ready I
+> 542 SELECT sqrt('-1'::numeric)
+error | S ERROR | C 2201F | M cannot take square root of a negative number
+ready I
+> 543 SELECT sqrt('-inf'::numeric)
+error | S ERROR | C 2201F | M cannot take square root of a negative number
+ready I
+> 544 WITH v(x) AS
+columns x:1700:-1:-1:0 log:1700:-1:-1:0 log10:1700:-1:-1:0 ln:1700:-1:-1:0
+row 1 | 0.0000000000000000 | 0.0000000000000000 | 0.0000000000000000
+row 4.2 | 0.6232492903979005 | 0.6232492903979005 | 1.4350845252893226
+row Infinity | Infinity | Infinity | Infinity
+row NaN | NaN | NaN | NaN
+done SELECT 4
+ready I
+> 545 SELECT ln('0'::numeric)
+error | S ERROR | C 2201E | M cannot take logarithm of zero
+ready I
+> 546 SELECT ln('-1'::numeric)
+error | S ERROR | C 2201E | M cannot take logarithm of a negative number
+ready I
+> 547 SELECT ln('-inf'::numeric)
+error | S ERROR | C 2201E | M cannot take logarithm of a negative number
+ready I
+> 548 WITH v(x) AS
+columns x1:1700:-1:-1:0 x2:1700:-1:-1:0 log:1700:-1:-1:0
+row 2 | 2 | 1.0000000000000000
+row 2 | 4.2 | 2.0703893278913979
+row 2 | Infinity | Infinity
+row 2 | NaN | NaN
+row 4.2 | 2 | 0.4830009440873890
+row 4.2 | 4.2 | 1.0000000000000000
+row 4.2 | Infinity | Infinity
+row 4.2 | NaN | NaN
+row Infinity | 2 | 0
+row Infinity | 4.2 | 0
+row Infinity | Infinity | NaN
+row Infinity | NaN | NaN
+row NaN | 2 | NaN
+row NaN | 4.2 | NaN
+row NaN | Infinity | NaN
+row NaN | NaN | NaN
+done SELECT 16
+ready I
+> 549 SELECT log('0'::numeric, '10')
+error | S ERROR | C 2201E | M cannot take logarithm of zero
+ready I
+> 550 SELECT log('10'::numeric, '0')
+error | S ERROR | C 2201E | M cannot take logarithm of zero
+ready I
+> 551 SELECT log('-inf'::numeric, '10')
+error | S ERROR | C 2201E | M cannot take logarithm of a negative number
+ready I
+> 552 SELECT log('10'::numeric, '-inf')
+error | S ERROR | C 2201E | M cannot take logarithm of a negative number
+ready I
+> 553 SELECT log('inf'::numeric, '0')
+error | S ERROR | C 2201E | M cannot take logarithm of zero
+ready I
+> 554 SELECT log('inf'::numeric, '-inf')
+error | S ERROR | C 2201E | M cannot take logarithm of a negative number
+ready I
+> 555 SELECT log('-inf'::numeric, 'inf')
+error | S ERROR | C 2201E | M cannot take logarithm of a negative number
+ready I
+> 556 WITH v(x) AS
+columns x1:1700:-1:-1:0 x2:1700:-1:-1:0 power:1700:-1:-1:0
+row 0 | 0 | 1.0000000000000000
+row 0 | 1 | 0.0000000000000000
+row 0 | 2 | 0.0000000000000000
+row 0 | 4.2 | 0.0000000000000000
+row 0 | Infinity | 0
+row 0 | NaN | NaN
+row 1 | 0 | 1.0000000000000000
+row 1 | 1 | 1.0000000000000000
+row 1 | 2 | 1.0000000000000000
+row 1 | 4.2 | 1.0000000000000000
+row 1 | Infinity | 1
+... 27 more lines, 95b9c4927608da55
+ready I
+> 557 SELECT power('0'::numeric, '-1')
+error | S ERROR | C 2201F | M zero raised to a negative power is undefined
+ready I
+> 558 SELECT power('0'::numeric, '-inf')
+error | S ERROR | C 2201F | M zero raised to a negative power is undefined
+ready I
+> 559 SELECT power('-1'::numeric, 'inf')
+columns power:1700:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 560 SELECT power('-2'::numeric, '3')
+columns power:1700:-1:-1:0
+row -8.0000000000000000
+done SELECT 1
+ready I
+> 561 SELECT power('-2'::numeric, '3.3')
+error | S ERROR | C 2201F | M a negative number raised to a non-integer power yields a complex result
+ready I
+> 562 SELECT power('-2'::numeric, '-1')
+columns power:1700:-1:-1:0
+row -0.5000000000000000
+done SELECT 1
+ready I
+> 563 SELECT power('-2'::numeric, '-1.5')
+error | S ERROR | C 2201F | M a negative number raised to a non-integer power yields a complex result
+ready I
+> 564 SELECT power('-2'::numeric, 'inf')
+columns power:1700:-1:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 565 SELECT power('-2'::numeric, '-inf')
+columns power:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 566 SELECT power('inf'::numeric, '-2')
+columns power:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 567 SELECT power('inf'::numeric, '-inf')
+columns power:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 568 SELECT power('-inf'::numeric, '2')
+columns power:1700:-1:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 569 SELECT power('-inf'::numeric, '3')
+columns power:1700:-1:-1:0
+row -Infinity
+done SELECT 1
+ready I
+> 570 SELECT power('-inf'::numeric, '4.5')
+error | S ERROR | C 2201F | M a negative number raised to a non-integer power yields a complex result
+ready I
+> 571 SELECT power('-inf'::numeric, '-2')
+columns power:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 572 SELECT power('-inf'::numeric, '-3')
+columns power:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 573 SELECT power('-inf'::numeric, '0')
+columns power:1700:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 574 SELECT power('-inf'::numeric, 'inf')
+columns power:1700:-1:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 575 SELECT power('-inf'::numeric, '-inf')
+columns power:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 576 SELECT AVG(val) FROM num_data
+columns avg:1700:-1:-1:0
+row -13430913.592242320700
+done SELECT 1
+ready I
+> 577 SELECT MAX(val) FROM num_data
+columns max:1700:-1:-1:0
+row 7799461.4119000000
+done SELECT 1
+ready I
+> 578 SELECT MIN(val) FROM num_data
+columns min:1700:-1:-1:0
+row -83028485.0000000000
+done SELECT 1
+ready I
+> 579 SELECT STDDEV(val) FROM num_data
+columns stddev:1700:-1:-1:0
+row 27791203.28758835329805617386
+done SELECT 1
+ready I
+> 580 SELECT VARIANCE(val) FROM num_data
+columns variance:1700:-1:-1:0
+row 772350980172061.69659105821915863601
+done SELECT 1
+ready I
+> 581 CREATE TABLE fract_only (id int, val numeric(4,4))
+done CREATE TABLE
+ready I
+> 582 INSERT INTO fract_only VALUES (1, '0.0')
+done INSERT 0 1
+ready I
+> 583 INSERT INTO fract_only VALUES (2, '0.1')
+done INSERT 0 1
+ready I
+> 584 INSERT INTO fract_only VALUES (3, '1.0')
+error | S ERROR | C 22003 | M numeric field overflow | D A field with precision 4, scale 4 must round to an absolute value less than 1.
+ready I
+> 585 INSERT INTO fract_only VALUES (4, '-0.9999')
+done INSERT 0 1
+ready I
+> 586 INSERT INTO fract_only VALUES (5, '0.99994')
+done INSERT 0 1
+ready I
+> 587 INSERT INTO fract_only VALUES (6, '0.99995')
+error | S ERROR | C 22003 | M numeric field overflow | D A field with precision 4, scale 4 must round to an absolute value less than 1.
+ready I
+> 588 INSERT INTO fract_only VALUES (7, '0.00001')
+done INSERT 0 1
+ready I
+> 589 INSERT INTO fract_only VALUES (8, '0.00017')
+done INSERT 0 1
+ready I
+> 590 INSERT INTO fract_only VALUES (9, 'NaN')
+done INSERT 0 1
+ready I
+> 591 INSERT INTO fract_only VALUES (10, 'Inf')
+error | S ERROR | C 22003 | M numeric field overflow | D A field with precision 4, scale 4 cannot hold an infinite value.
+ready I
+> 592 INSERT INTO fract_only VALUES (11, '-Inf')
+error | S ERROR | C 22003 | M numeric field overflow | D A field with precision 4, scale 4 cannot hold an infinite value.
+ready I
+> 593 SELECT * FROM fract_only
+columns id:23:4:-1:0 val:1700:-1:262152:0
+row 1 | 0.0000
+row 2 | 0.1000
+row 4 | -0.9999
+row 5 | 0.9999
+row 7 | 0.0000
+row 8 | 0.0002
+row 9 | NaN
+done SELECT 7
+ready I
+> 594 DROP TABLE fract_only
+done DROP TABLE
+ready I
+> 595 SELECT (-9223372036854775808.5)::int8
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 596 SELECT (-9223372036854775808.4)::int8
+columns int8:20:8:-1:0
+row -9223372036854775808
+done SELECT 1
+ready I
+> 597 SELECT 9223372036854775807.4::int8
+columns int8:20:8:-1:0
+row 9223372036854775807
+done SELECT 1
+ready I
+> 598 SELECT 9223372036854775807.5::int8
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 599 SELECT (-2147483648.5)::int4
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 600 SELECT (-2147483648.4)::int4
+columns int4:23:4:-1:0
+row -2147483648
+done SELECT 1
+ready I
+> 601 SELECT 2147483647.4::int4
+columns int4:23:4:-1:0
+row 2147483647
+done SELECT 1
+ready I
+> 602 SELECT 2147483647.5::int4
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 603 SELECT (-32768.5)::int2
+error | S ERROR | C 22003 | M smallint out of range
+ready I
+> 604 SELECT (-32768.4)::int2
+columns int2:21:2:-1:0
+row -32768
+done SELECT 1
+ready I
+> 605 SELECT 32767.4::int2
+columns int2:21:2:-1:0
+row 32767
+done SELECT 1
+ready I
+> 606 SELECT 32767.5::int2
+error | S ERROR | C 22003 | M smallint out of range
+ready I
+> 607 SELECT 'NaN'::float8::numeric
+columns numeric:1700:-1:-1:0
+row NaN
+done SELECT 1
+ready I
+> 608 SELECT 'Infinity'::float8::numeric
+columns numeric:1700:-1:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 609 SELECT '-Infinity'::float8::numeric
+columns numeric:1700:-1:-1:0
+row -Infinity
+done SELECT 1
+ready I
+> 610 SELECT 'NaN'::numeric::float8
+columns float8:701:8:-1:0
+row NaN
+done SELECT 1
+ready I
+> 611 SELECT 'Infinity'::numeric::float8
+columns float8:701:8:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 612 SELECT '-Infinity'::numeric::float8
+columns float8:701:8:-1:0
+row -Infinity
+done SELECT 1
+ready I
+> 613 SELECT 'NaN'::float4::numeric
+columns numeric:1700:-1:-1:0
+row NaN
+done SELECT 1
+ready I
+> 614 SELECT 'Infinity'::float4::numeric
+columns numeric:1700:-1:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 615 SELECT '-Infinity'::float4::numeric
+columns numeric:1700:-1:-1:0
+row -Infinity
+done SELECT 1
+ready I
+> 616 SELECT 'NaN'::numeric::float4
+columns float4:700:4:-1:0
+row NaN
+done SELECT 1
+ready I
+> 617 SELECT 'Infinity'::numeric::float4
+columns float4:700:4:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 618 SELECT '-Infinity'::numeric::float4
+columns float4:700:4:-1:0
+row -Infinity
+done SELECT 1
+ready I
+> 619 SELECT '42'::int2::numeric
+columns numeric:1700:-1:-1:0
+row 42
+done SELECT 1
+ready I
+> 620 SELECT 'NaN'::numeric::int2
+error | S ERROR | C 0A000 | M cannot convert NaN to smallint
+ready I
+> 621 SELECT 'Infinity'::numeric::int2
+error | S ERROR | C 0A000 | M cannot convert infinity to smallint
+ready I
+> 622 SELECT '-Infinity'::numeric::int2
+error | S ERROR | C 0A000 | M cannot convert infinity to smallint
+ready I
+> 623 SELECT 'NaN'::numeric::int4
+error | S ERROR | C 0A000 | M cannot convert NaN to integer
+ready I
+> 624 SELECT 'Infinity'::numeric::int4
+error | S ERROR | C 0A000 | M cannot convert infinity to integer
+ready I
+> 625 SELECT '-Infinity'::numeric::int4
+error | S ERROR | C 0A000 | M cannot convert infinity to integer
+ready I
+> 626 SELECT 'NaN'::numeric::int8
+error | S ERROR | C 0A000 | M cannot convert NaN to bigint
+ready I
+> 627 SELECT 'Infinity'::numeric::int8
+error | S ERROR | C 0A000 | M cannot convert infinity to bigint
+ready I
+> 628 SELECT '-Infinity'::numeric::int8
+error | S ERROR | C 0A000 | M cannot convert infinity to bigint
+ready I
+> 629 CREATE TABLE ceil_floor_round (a numeric)
+done CREATE TABLE
+ready I
+> 630 INSERT INTO ceil_floor_round VALUES ('-5.5')
+done INSERT 0 1
+ready I
+> 631 INSERT INTO ceil_floor_round VALUES ('-5.499999')
+done INSERT 0 1
+ready I
+> 632 INSERT INTO ceil_floor_round VALUES ('9.5')
+done INSERT 0 1
+ready I
+> 633 INSERT INTO ceil_floor_round VALUES ('9.4999999')
+done INSERT 0 1
+ready I
+> 634 INSERT INTO ceil_floor_round VALUES ('0.0')
+done INSERT 0 1
+ready I
+> 635 INSERT INTO ceil_floor_round VALUES ('0.0000001')
+done INSERT 0 1
+ready I
+> 636 INSERT INTO ceil_floor_round VALUES ('-0.000001')
+done INSERT 0 1
+ready I
+> 637 SELECT a, ceil(a), ceiling(a), floor(a), round(a) FROM ceil_floor_round
+columns a:1700:-1:-1:0 ceil:1700:-1:-1:0 ceiling:1700:-1:-1:0 floor:1700:-1:-1:0 round:1700:-1:-1:0
+row -0.000001 | 0 | 0 | -1 | 0
+row -5.499999 | -5 | -5 | -6 | -5
+row -5.5 | -5 | -5 | -6 | -6
+row 0.0 | 0 | 0 | 0 | 0
+row 0.0000001 | 1 | 1 | 0 | 0
+row 9.4999999 | 10 | 10 | 9 | 9
+row 9.5 | 10 | 10 | 9 | 10
+done SELECT 7
+ready I
+> 638 DROP TABLE ceil_floor_round
+done DROP TABLE
+ready I
+> 639 SELECT i as pow,
+columns pow:23:4:-1:0 round:1700:-1:-1:0 round:1700:-1:-1:0 round:1700:-1:-1:0 round:1700:-1:-1:0 round:1700:-1:-1:0 round:1700:-1:-1:0
+row -1 | -0.3 | -0.2 | -0.1 | 0.1 | 0.2 | 0.3
+row -2 | -0.03 | -0.02 | -0.01 | 0.01 | 0.02 | 0.03
+row -3 | -0.003 | -0.002 | -0.001 | 0.001 | 0.002 | 0.003
+row -4 | -0.0003 | -0.0002 | -0.0001 | 0.0001 | 0.0002 | 0.0003
+row -5 | -0.00003 | -0.00002 | -0.00001 | 0.00001 | 0.00002 | 0.00003
+row 0 | -3 | -2 | -1 | 1 | 2 | 3
+row 1 | -30 | -20 | -10 | 10 | 20 | 30
+row 2 | -300 | -200 | -100 | 100 | 200 | 300
+row 3 | -3000 | -2000 | -1000 | 1000 | 2000 | 3000
+row 4 | -30000 | -20000 | -10000 | 10000 | 20000 | 30000
+row 5 | -300000 | -200000 | -100000 | 100000 | 200000 | 300000
+done SELECT 11
+ready I
+> 640 SELECT round(4.4e131071, -131071) = 4e131071
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 641 SELECT round(4.5e131071, -131071) = 5e131071
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 642 SELECT round(4.5e131071, -131072)
+columns round:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 643 SELECT round(5.5e131071, -131072)
+error | S ERROR | C 22003 | M value overflows numeric format
+ready I
+> 644 SELECT round(5.5e131071, -131073)
+columns round:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 645 SELECT round(5.5e131071, -1000000)
+columns round:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 646 SELECT round(5e-16383, 1000000) = 5e-16383
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 647 SELECT round(5e-16383, 16383) = 5e-16383
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 648 SELECT round(5e-16383, 16382) = 1e-16382
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 649 SELECT round(5e-16383, 16381) = 0
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 650 SELECT trunc(9.9e131071, -131071) = 9e131071
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 651 SELECT trunc(9.9e131071, -131072)
+columns trunc:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 652 SELECT trunc(9.9e131071, -131073)
+columns trunc:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 653 SELECT trunc(9.9e131071, -1000000)
+columns trunc:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 654 SELECT trunc(5e-16383, 1000000) = 5e-16383
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 655 SELECT trunc(5e-16383, 16383) = 5e-16383
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 656 SELECT trunc(5e-16383, 16382) = 0
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 657 SELECT width_bucket(5.0, 3.0, 4.0, 0)
+error | S ERROR | C 2201G | M count must be greater than zero
+ready I
+> 658 SELECT width_bucket(5.0, 3.0, 4.0, -5)
+error | S ERROR | C 2201G | M count must be greater than zero
+ready I
+> 659 SELECT width_bucket(3.5, 3.0, 3.0, 888)
+error | S ERROR | C 2201G | M lower bound cannot equal upper bound
+ready I
+> 660 SELECT width_bucket(5.0::float8, 3.0::float8, 4.0::float8, 0)
+error | S ERROR | C 2201G | M count must be greater than zero
+ready I
+> 661 SELECT width_bucket(5.0::float8, 3.0::float8, 4.0::float8, -5)
+error | S ERROR | C 2201G | M count must be greater than zero
+ready I
+> 662 SELECT width_bucket(3.5::float8, 3.0::float8, 3.0::float8, 888)
+error | S ERROR | C 2201G | M lower bound cannot equal upper bound
+ready I
+> 663 SELECT width_bucket('NaN', 3.0, 4.0, 888)
+error | S ERROR | C 2201G | M operand, lower bound, and upper bound cannot be NaN
+ready I
+> 664 SELECT width_bucket(0::float8, 'NaN', 4.0::float8, 888)
+error | S ERROR | C 2201G | M operand, lower bound, and upper bound cannot be NaN
+ready I
+> 665 SELECT width_bucket(2.0, 3.0, '-inf', 888)
+error | S ERROR | C 2201G | M lower and upper bounds must be finite
+ready I
+> 666 SELECT width_bucket(0::float8, '-inf', 4.0::float8, 888)
+error | S ERROR | C 2201G | M lower and upper bounds must be finite
+ready I
+> 667 CREATE TABLE width_bucket_test (operand_num numeric, operand_f8 float8)
+done CREATE TABLE
+ready I
+> 668 COPY width_bucket_test (operand_num) FROM stdin
+error | S ERROR | C 57014 | M COPY from stdin failed: no data | W COPY width_bucket_test, line 1
+ready I
+> 669 UPDATE width_bucket_test SET operand_f8 = operand_num::float8
+done UPDATE 0
+ready I
+> 670 SELECT
+columns operand_num:1700:-1:-1:0 wb_1:23:4:-1:0 wb_1f:23:4:-1:0 wb_2:23:4:-1:0 wb_2f:23:4:-1:0 wb_3:23:4:-1:0 wb_3f:23:4:-1:0 wb_4:23:4:-1:0 wb_4f:23:4:-1:0 wb_5:23:4:-1:0 wb_5f:23:4:-1:0
+done SELECT 0
+ready I
+> 671 SELECT width_bucket(0.0::numeric, 'Infinity'::numeric, 5, 10)
+error | S ERROR | C 2201G | M lower and upper bounds must be finite
+ready I
+> 672 SELECT width_bucket(0.0::numeric, 5, '-Infinity'::numeric, 20)
+error | S ERROR | C 2201G | M lower and upper bounds must be finite
+ready I
+> 673 SELECT width_bucket('Infinity'::numeric, 1, 10, 10),
+columns width_bucket:23:4:-1:0 width_bucket:23:4:-1:0
+row 11 | 0
+done SELECT 1
+ready I
+> 674 SELECT width_bucket(0.0::float8, 'Infinity'::float8, 5, 10)
+error | S ERROR | C 2201G | M lower and upper bounds must be finite
+ready I
+> 675 SELECT width_bucket(0.0::float8, 5, '-Infinity'::float8, 20)
+error | S ERROR | C 2201G | M lower and upper bounds must be finite
+ready I
+> 676 SELECT width_bucket('Infinity'::float8, 1, 10, 10),
+columns width_bucket:23:4:-1:0 width_bucket:23:4:-1:0
+row 11 | 0
+done SELECT 1
+ready I
+> 677 DROP TABLE width_bucket_test
+done DROP TABLE
+ready I
+> 678 SELECT x, width_bucket(x::float8, 10, 100, 9) as flt,
+columns x:23:4:-1:0 flt:23:4:-1:0 num:23:4:-1:0
+row 0 | 0 | 0
+row 10 | 1 | 1
+row 100 | 10 | 10
+row 110 | 10 | 10
+row 20 | 2 | 2
+row 30 | 3 | 3
+row 40 | 4 | 4
+row 50 | 5 | 5
+row 60 | 6 | 6
+row 70 | 7 | 7
+row 80 | 8 | 8
+row 90 | 9 | 9
+done SELECT 12
+ready I
+> 679 SELECT x, width_bucket(x::float8, 100, 10, 9) as flt,
+columns x:23:4:-1:0 flt:23:4:-1:0 num:23:4:-1:0
+row 0 | 10 | 10
+row 10 | 10 | 10
+row 100 | 1 | 1
+row 110 | 0 | 0
+row 20 | 9 | 9
+row 30 | 8 | 8
+row 40 | 7 | 7
+row 50 | 6 | 6
+row 60 | 5 | 5
+row 70 | 4 | 4
+row 80 | 3 | 3
+row 90 | 2 | 2
+done SELECT 12
+ready I
+> 680 SELECT width_bucket(0, -1e100::numeric, 1, 10)
+columns width_bucket:23:4:-1:0
+row 10
+done SELECT 1
+ready I
+> 681 SELECT width_bucket(0, -1e100::float8, 1, 10)
+columns width_bucket:23:4:-1:0
+row 10
+done SELECT 1
+ready I
+> 682 SELECT width_bucket(1, 1e100::numeric, 0, 10)
+columns width_bucket:23:4:-1:0
+row 10
+done SELECT 1
+ready I
+> 683 SELECT width_bucket(1, 1e100::float8, 0, 10)
+columns width_bucket:23:4:-1:0
+row 10
+done SELECT 1
+ready I
+> 684 SELECT oper, low, high, cnt, width_bucket(oper, low, high, cnt)
+columns oper:701:8:-1:0 low:701:8:-1:0 high:701:8:-1:0 cnt:23:4:-1:0 width_bucket:23:4:-1:0
+row 0 | 0 | 1 | 2147483647 | 1
+row 0 | 0 | 5e-324 | 4 | 1
+row 1 | 1 | 0 | 2147483647 | 1
+row 10.5 | -1.797e+308 | 1.797e+308 | 1 | 1
+row 10.5 | -1.797e+308 | 1.797e+308 | 2 | 2
+row 10.5 | -1.797e+308 | 1.797e+308 | 3 | 2
+row 10.5 | 1.797e+308 | -1.797e+308 | 1 | 1
+row 10.5 | 1.797e+308 | -1.797e+308 | 2 | 2
+row 10.5 | 1.797e+308 | -1.797e+308 | 3 | 2
+row 4.4925e+307 | -8.985e+307 | 8.985e+307 | 10 | 8
+row 4.4925e+307 | 8.985e+307 | -8.985e+307 | 10 | 3
+row 5e-324 | 0 | 5e-324 | 4 | 5
+done SELECT 12
+ready I
+> 685 SELECT width_bucket(1::float8, 0, 1, 2147483647)
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 686 SELECT width_bucket(0::float8, 1, 0, 2147483647)
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 687 SELECT to_char(val, '9G999G999G999G999G999')
+columns to_char:25:-1:-1:0
+row                      0
+row                      0
+row                      4
+row                 16,397
+row                 74,881
+row                 93,902
+row              7,799,461
+row            -24,926,804
+row            -34,338,492
+row            -83,028,485
+done SELECT 10
+ready I
+> 688 SELECT to_char(val, '9G999G999G999G999G999D999G999G999G999G999')
+columns to_char:25:-1:-1:0
+row                       .000,000,000,000,000
+row                       .000,000,000,000,000
+row                      4.310,000,000,000,000
+row                 16,397.038,491,000,000,000
+row                 74,881.000,000,000,000,000
+row                 93,901.577,630,260,000,000
+row              7,799,461.411,900,000,000,000
+row            -24,926,804.045,047,420,000,000
+row            -34,338,492.215,397,047,000,000
+row            -83,028,485.000,000,000,000,000
+done SELECT 10
+ready I
+> 689 SELECT to_char(val, '9999999999999999.999999999999999PR')
+columns to_char:25:-1:-1:0
+row                  .000000000000000 
+row                  .000000000000000 
+row                 4.310000000000000 
+row             16397.038491000000000 
+row             74881.000000000000000 
+row             93901.577630260000000 
+row           7799461.411900000000000 
+row         <24926804.045047420000000>
+row         <34338492.215397047000000>
+row         <83028485.000000000000000>
+done SELECT 10
+ready I
+> 690 SELECT to_char(val, '9999999999999999.999999999999999S')
+columns to_char:25:-1:-1:0
+row                 .000000000000000+
+row                 .000000000000000+
+row                4.310000000000000+
+row            16397.038491000000000+
+row            74881.000000000000000+
+row            93901.577630260000000+
+row          7799461.411900000000000+
+row         24926804.045047420000000-
+row         34338492.215397047000000-
+row         83028485.000000000000000-
+done SELECT 10
+ready I
+> 691 SELECT to_char(val, 'MI9999999999999999.999999999999999')     FROM num_data
+columns to_char:25:-1:-1:0
+row                  .000000000000000
+row                  .000000000000000
+row                 4.310000000000000
+row             16397.038491000000000
+row             74881.000000000000000
+row             93901.577630260000000
+row           7799461.411900000000000
+row -        24926804.045047420000000
+row -        34338492.215397047000000
+row -        83028485.000000000000000
+done SELECT 10
+ready I
+> 692 SELECT to_char(val, 'FMS9999999999999999.999999999999999')    FROM num_data
+columns to_char:25:-1:-1:0
+row +0.
+row +0.
+row +16397.038491
+row +4.31
+row +74881.
+row +7799461.4119
+row +93901.57763026
+row -24926804.04504742
+row -34338492.215397047
+row -83028485.
+done SELECT 10
+ready I
+> 693 SELECT to_char(val, 'FM9999999999999999.999999999999999THPR') FROM num_data
+columns to_char:25:-1:-1:0
+row 0.
+row 0.
+row 16397.038491
+row 4.31
+row 74881.
+row 7799461.4119
+row 93901.57763026
+row <24926804.04504742>
+row <34338492.215397047>
+row <83028485.>
+done SELECT 10
+ready I
+> 694 SELECT to_char(val, 'SG9999999999999999.999999999999999th')   FROM num_data
+columns to_char:25:-1:-1:0
+row +                .000000000000000
+row +                .000000000000000
+row +               4.310000000000000
+row +           16397.038491000000000
+row +           74881.000000000000000
+row +           93901.577630260000000
+row +         7799461.411900000000000
+row -        24926804.045047420000000
+row -        34338492.215397047000000
+row -        83028485.000000000000000
+done SELECT 10
+ready I
+> 695 SELECT to_char(val, '0999999999999999.999999999999999')       FROM num_data
+columns to_char:25:-1:-1:0
+row  0000000000000000.000000000000000
+row  0000000000000000.000000000000000
+row  0000000000000004.310000000000000
+row  0000000000016397.038491000000000
+row  0000000000074881.000000000000000
+row  0000000000093901.577630260000000
+row  0000000007799461.411900000000000
+row -0000000024926804.045047420000000
+row -0000000034338492.215397047000000
+row -0000000083028485.000000000000000
+done SELECT 10
+ready I
+> 696 SELECT to_char(val, 'S0999999999999999.999999999999999')      FROM num_data
+columns to_char:25:-1:-1:0
+row +0000000000000000.000000000000000
+row +0000000000000000.000000000000000
+row +0000000000000004.310000000000000
+row +0000000000016397.038491000000000
+row +0000000000074881.000000000000000
+row +0000000000093901.577630260000000
+row +0000000007799461.411900000000000
+row -0000000024926804.045047420000000
+row -0000000034338492.215397047000000
+row -0000000083028485.000000000000000
+done SELECT 10
+ready I
+> 697 SELECT to_char(val, 'FM0999999999999999.999999999999999')     FROM num_data
+columns to_char:25:-1:-1:0
+row -0000000024926804.04504742
+row -0000000034338492.215397047
+row -0000000083028485.
+row 0000000000000000.
+row 0000000000000000.
+row 0000000000000004.31
+row 0000000000016397.038491
+row 0000000000074881.
+row 0000000000093901.57763026
+row 0000000007799461.4119
+done SELECT 10
+ready I
+> 698 SELECT to_char(val, 'FM9999999999999999.099999999999999') 	FROM num_data
+columns to_char:25:-1:-1:0
+row -24926804.04504742
+row -34338492.215397047
+row -83028485.0
+row .0
+row .0
+row 16397.038491
+row 4.31
+row 74881.0
+row 7799461.4119
+row 93901.57763026
+done SELECT 10
+ready I
+> 699 SELECT to_char(val, 'FM9999999999990999.990999999999999') 	FROM num_data
+columns to_char:25:-1:-1:0
+row -24926804.04504742
+row -34338492.215397047
+row -83028485.000
+row 0000.000
+row 0000.000
+row 0004.310
+row 16397.038491
+row 74881.000
+row 7799461.4119
+row 93901.57763026
+done SELECT 10
+ready I
+> 700 SELECT to_char(val, 'FM0999999999999999.999909999999999') 	FROM num_data
+columns to_char:25:-1:-1:0
+row -0000000024926804.04504742
+row -0000000034338492.215397047
+row -0000000083028485.00000
+row 0000000000000000.00000
+row 0000000000000000.00000
+row 0000000000000004.31000
+row 0000000000016397.038491
+row 0000000000074881.00000
+row 0000000000093901.57763026
+row 0000000007799461.41190
+done SELECT 10
+ready I
+> 701 SELECT to_char(val, 'FM9999999990999999.099999999999999') 	FROM num_data
+columns to_char:25:-1:-1:0
+row -24926804.04504742
+row -34338492.215397047
+row -83028485.0
+row 0000000.0
+row 0000000.0
+row 0000004.31
+row 0016397.038491
+row 0074881.0
+row 0093901.57763026
+row 7799461.4119
+done SELECT 10
+ready I
+> 702 SELECT to_char(val, 'L9999999999999999.099999999999999')	FROM num_data
+columns to_char:25:-1:-1:0
+row                   .000000000000000
+row                   .000000000000000
+row                  4.310000000000000
+row              16397.038491000000000
+row              74881.000000000000000
+row              93901.577630260000000
+row            7799461.411900000000000
+row          -24926804.045047420000000
+row          -34338492.215397047000000
+row          -83028485.000000000000000
+done SELECT 10
+ready I
+> 703 SELECT to_char(val, 'FM9999999999999999.99999999999999')	FROM num_data
+columns to_char:25:-1:-1:0
+row -24926804.04504742
+row -34338492.215397047
+row -83028485.
+row 0.
+row 0.
+row 16397.038491
+row 4.31
+row 74881.
+row 7799461.4119
+row 93901.57763026
+done SELECT 10
+ready I
+> 704 SELECT to_char(val, 'S 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 . 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9') FROM num_data
+columns to_char:25:-1:-1:0
+row                                  +. 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+row                                  +. 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+row                                +4 . 3 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+row                        +1 6 3 9 7 . 0 3 8 4 9 1 0 0 0 0 0 0 0 0 0 0 0
+row                        +7 4 8 8 1 . 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+row                        +9 3 9 0 1 . 5 7 7 6 3 0 2 6 0 0 0 0 0 0 0 0 0
+row                    +7 7 9 9 4 6 1 . 4 1 1 9 0 0 0 0 0 0 0 0 0 0 0 0 0
+row                  -2 4 9 2 6 8 0 4 . 0 4 5 0 4 7 4 2 0 0 0 0 0 0 0 0 0
+row                  -3 4 3 3 8 4 9 2 . 2 1 5 3 9 7 0 4 7 0 0 0 0 0 0 0 0
+row                  -8 3 0 2 8 4 8 5 . 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+done SELECT 10
+ready I
+> 705 SELECT to_char(val, 'FMS 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 . 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9') FROM num_data
+columns to_char:25:-1:-1:0
+row                 +0 .                 
+row                 +0 .                 
+row                 +4 . 3 1               
+row             +1 6 3 9 7 . 0 3 8 4 9 1           
+row             +7 4 8 8 1 .                 
+row             +9 3 9 0 1 . 5 7 7 6 3 0 2 6         
+row           +7 7 9 9 4 6 1 . 4 1 1 9             
+row          -2 4 9 2 6 8 0 4 . 0 4 5 0 4 7 4 2         
+row          -3 4 3 3 8 4 9 2 . 2 1 5 3 9 7 0 4 7        
+row          -8 3 0 2 8 4 8 5 .                 
+done SELECT 10
+ready I
+> 706 SELECT to_char(val, E'99999 "text" 9999 "9999" 999 "\\"text between quote marks\\"" 9999') FROM num_data
+columns to_char:25:-1:-1:0
+row       text      9999     "text between quote marks"     0
+row       text      9999     "text between quote marks"     0
+row       text      9999     "text between quote marks"     4
+row       text      9999    1 "text between quote marks" 6397
+row       text      9999    7 "text between quote marks" 4881
+row       text      9999    9 "text between quote marks" 3902
+row       text      9999  779 "text between quote marks" 9461
+row       text    -2 9999 492 "text between quote marks" 6804
+row       text    -3 9999 433 "text between quote marks" 8492
+row       text    -8 9999 302 "text between quote marks" 8485
+done SELECT 10
+ready I
+> 707 SELECT to_char(val, '999999SG9999999999')			FROM num_data
+columns to_char:25:-1:-1:0
+row       +         0
+row       +         0
+row       +         4
+row       +     16397
+row       +     74881
+row       +     93902
+row       +   7799461
+row       -  24926804
+row       -  34338492
+row       -  83028485
+done SELECT 10
+ready I
+> 708 SELECT to_char(val, 'FM9999999999999999.999999999999999')	FROM num_data
+columns to_char:25:-1:-1:0
+row -24926804.04504742
+row -34338492.215397047
+row -83028485.
+row 0.
+row 0.
+row 16397.038491
+row 4.31
+row 74881.
+row 7799461.4119
+row 93901.57763026
+done SELECT 10
+ready I
+> 709 SELECT to_char(val, '9.999EEEE')				FROM num_data
+columns to_char:25:-1:-1:0
+row  0.000e+00
+row  0.000e+00
+row  1.640e+04
+row  4.310e+00
+row  7.488e+04
+row  7.799e+06
+row  9.390e+04
+row -2.493e+07
+row -3.434e+07
+row -8.303e+07
+done SELECT 10
+ready I
+> 710 WITH v(val) AS
+columns val:1700:-1:-1:0 numeric:25:-1:-1:0 float8:25:-1:-1:0 float4:25:-1:-1:0
+row -4.2 | -4.200e+00 | -4.200e+00 | -4.200e+00
+row -Infinity |  #.####### |  #.####### |  #.#######
+row 0 |  0.000e+00 |  0.000e+00 |  0.000e+00
+row 0.000012 |  1.200e-05 |  1.200e-05 |  1.200e-05
+row 4200000000 |  4.200e+09 |  4.200e+09 |  4.200e+09
+row Infinity |  #.####### |  #.####### |  #.#######
+row NaN |  #.####### |  #.####### |  #.#######
+done SELECT 7
+ready I
+> 711 WITH v(exp) AS
+columns exp:23:4:-1:0 numeric:25:-1:-1:0
+row -1 |  1.235e-01
+row -1234 |  1.235e-1234
+row -16378 |  1.235e-16378
+row -16379 |  1.235e-16379
+row -2 |  1.235e-02
+row -3 |  1.235e-03
+row -4 |  1.235e-04
+row -45 |  1.235e-45
+row -5 |  1.235e-05
+row -789 |  1.235e-789
+row 0 |  1.235e+00
+... 13 more lines, e667b0f81b820fe0
+ready I
+> 712 WITH v(val, fmt) AS
+columns val:1700:-1:-1:0 fmt:25:-1:-1:0 to_char:25:-1:-1:0
+row -9.994 | 9.99EEEE | -9.99e+00
+row -9.995 | 9.99EEEE | -10.00e+00
+row -99 | 9EEEE | -10e+01
+row 0 | 9.99EEEE |  0.00e+00
+row 1 | 9.99EEEE |  1.00e+00
+row 9.994 | 9.99EEEE |  9.99e+00
+row 9.995 | 9.99EEEE |  10.00e+00
+row 99 | 9EEEE |  10e+01
+done SELECT 8
+ready I
+> 713 WITH v(val) AS
+columns val:1700:-1:-1:0 numeric:25:-1:-1:0 float8:25:-1:-1:0 float4:25:-1:-1:0
+row -4.2 | -         4.20 | -         4.20 | -         4.20
+row -Infinity | -  Infinity | -  Infinity | -  Infinity
+row 0 |            .00 |            .00 |            .00
+row 0.000012 |            .00 |            .00 |            .00
+row 4200000000 |  4200000000.00 |  4200000000.00 |  4200000000
+row Infinity |    Infinity |    Infinity |    Infinity
+row NaN |         NaN |         NaN |         NaN
+done SELECT 7
+ready I
+> 714 WITH v(val) AS
+columns val:1700:-1:-1:0 numeric:25:-1:-1:0 float8:25:-1:-1:0 float4:25:-1:-1:0
+row -4.2 | - 4.20 | - 4.20 | - 4.20
+row -Infinity | -##.## | -##.## | -##.
+row 0 |    .00 |    .00 |    .00
+row 0.000012 |    .00 |    .00 |    .00
+row 4200000000 |  ##.## |  ##.## |  ##.
+row Infinity |  ##.## |  ##.## |  ##.
+row NaN |  ##.## |  ##.## |  ##.##
+done SELECT 7
+ready I
+> 715 SELECT to_char('100'::numeric, 'FM999.9')
+columns to_char:25:-1:-1:0
+row 100.
+done SELECT 1
+ready I
+> 716 SELECT to_char('100'::numeric, 'FM999.')
+columns to_char:25:-1:-1:0
+row 100
+done SELECT 1
+ready I
+> 717 SELECT to_char('100'::numeric, 'FM999')
+columns to_char:25:-1:-1:0
+row 100
+done SELECT 1
+ready I
+> 718 SELECT to_char('12345678901'::float8, 'FM9999999999D9999900000000000000000')
+columns to_char:25:-1:-1:0
+row ##########.####
+done SELECT 1
+ready I
+> 719 SELECT to_char('100'::numeric, 'foo999')
+columns to_char:25:-1:-1:0
+row foo 100
+done SELECT 1
+ready I
+> 720 SELECT to_char('100'::numeric, 'f\oo999')
+columns to_char:25:-1:-1:0
+row f\oo 100
+done SELECT 1
+ready I
+> 721 SELECT to_char('100'::numeric, 'f\\oo999')
+columns to_char:25:-1:-1:0
+row f\\oo 100
+done SELECT 1
+ready I
+> 722 SELECT to_char('100'::numeric, 'f\"oo999')
+columns to_char:25:-1:-1:0
+row f"oo 100
+done SELECT 1
+ready I
+> 723 SELECT to_char('100'::numeric, 'f\\"oo999')
+columns to_char:25:-1:-1:0
+row f\"oo 100
+done SELECT 1
+ready I
+> 724 SELECT to_char('100'::numeric, 'f"ool"999')
+columns to_char:25:-1:-1:0
+row fool 100
+done SELECT 1
+ready I
+> 725 SELECT to_char('100'::numeric, 'f"\ool"999')
+columns to_char:25:-1:-1:0
+row fool 100
+done SELECT 1
+ready I
+> 726 SELECT to_char('100'::numeric, 'f"\\ool"999')
+columns to_char:25:-1:-1:0
+row f\ool 100
+done SELECT 1
+ready I
+> 727 SELECT to_char('100'::numeric, 'f"ool\"999')
+columns to_char:25:-1:-1:0
+row fool"999
+done SELECT 1
+ready I
+> 728 SELECT to_char('100'::numeric, 'f"ool\\"999')
+columns to_char:25:-1:-1:0
+row fool\ 100
+done SELECT 1
+ready I
+> 729 SET lc_numeric = 'C'
+done SET
+ready I
+> 730 SELECT to_number('-34,338,492', '99G999G999')
+columns to_number:1700:-1:-1:0
+row -34338492
+done SELECT 1
+ready I
+> 731 SELECT to_number('-34,338,492.654,878', '99G999G999D999G999')
+columns to_number:1700:-1:-1:0
+row -34338492.654878
+done SELECT 1
+ready I
+> 732 SELECT to_number('<564646.654564>', '999999.999999PR')
+columns to_number:1700:-1:-1:0
+row -564646.654564
+done SELECT 1
+ready I
+> 733 SELECT to_number('0.00001-', '9.999999S')
+columns to_number:1700:-1:-1:0
+row -0.00001
+done SELECT 1
+ready I
+> 734 SELECT to_number('5.01-', 'FM9.999999S')
+columns to_number:1700:-1:-1:0
+row -5.01
+done SELECT 1
+ready I
+> 735 SELECT to_number('5.01-', 'FM9.999999MI')
+columns to_number:1700:-1:-1:0
+row -5.01
+done SELECT 1
+ready I
+> 736 SELECT to_number('5 4 4 4 4 8 . 7 8', '9 9 9 9 9 9 . 9 9')
+columns to_number:1700:-1:-1:0
+row 544448.78
+done SELECT 1
+ready I
+> 737 SELECT to_number('.01', 'FM9.99')
+columns to_number:1700:-1:-1:0
+row 0.01
+done SELECT 1
+ready I
+> 738 SELECT to_number('.0', '99999999.99999999')
+columns to_number:1700:-1:-1:0
+row 0.0
+done SELECT 1
+ready I
+> 739 SELECT to_number('0', '99.99')
+columns to_number:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 740 SELECT to_number('.-01', 'S99.99')
+columns to_number:1700:-1:-1:0
+row -0.01
+done SELECT 1
+ready I
+> 741 SELECT to_number('.01-', '99.99S')
+columns to_number:1700:-1:-1:0
+row -0.01
+done SELECT 1
+ready I
+> 742 SELECT to_number(' . 0 1-', ' 9 9 . 9 9 S')
+columns to_number:1700:-1:-1:0
+row -0.01
+done SELECT 1
+ready I
+> 743 SELECT to_number('34,50','999,99')
+columns to_number:1700:-1:-1:0
+row 3450
+done SELECT 1
+ready I
+> 744 SELECT to_number('123,000','999G')
+columns to_number:1700:-1:-1:0
+row 123
+done SELECT 1
+ready I
+> 745 SELECT to_number('123456','999G999')
+columns to_number:1700:-1:-1:0
+row 123456
+done SELECT 1
+ready I
+> 746 SELECT to_number('$1234.56','L9,999.99')
+columns to_number:1700:-1:-1:0
+row 1234.56
+done SELECT 1
+ready I
+> 747 SELECT to_number('$1234.56','L99,999.99')
+columns to_number:1700:-1:-1:0
+row 1234.56
+done SELECT 1
+ready I
+> 748 SELECT to_number('$1,234.56','L99,999.99')
+columns to_number:1700:-1:-1:0
+row 1234.56
+done SELECT 1
+ready I
+> 749 SELECT to_number('1234.56','L99,999.99')
+columns to_number:1700:-1:-1:0
+row 1234.56
+done SELECT 1
+ready I
+> 750 SELECT to_number('1,234.56','L99,999.99')
+columns to_number:1700:-1:-1:0
+row 1234.56
+done SELECT 1
+ready I
+> 751 SELECT to_number('42nd', '99th')
+columns to_number:1700:-1:-1:0
+row 42
+done SELECT 1
+ready I
+> 752 RESET lc_numeric
+done RESET
+ready I
+> 753 CREATE TABLE num_input_test (n1 numeric)
+done CREATE TABLE
+ready I
+> 754 INSERT INTO num_input_test(n1) VALUES (' 123')
+done INSERT 0 1
+ready I
+> 755 INSERT INTO num_input_test(n1) VALUES ('   3245874    ')
+done INSERT 0 1
+ready I
+> 756 INSERT INTO num_input_test(n1) VALUES ('  -93853')
+done INSERT 0 1
+ready I
+> 757 INSERT INTO num_input_test(n1) VALUES ('555.50')
+done INSERT 0 1
+ready I
+> 758 INSERT INTO num_input_test(n1) VALUES ('-555.50')
+done INSERT 0 1
+ready I
+> 759 INSERT INTO num_input_test(n1) VALUES ('NaN ')
+done INSERT 0 1
+ready I
+> 760 INSERT INTO num_input_test(n1) VALUES ('        nan')
+done INSERT 0 1
+ready I
+> 761 INSERT INTO num_input_test(n1) VALUES (' inf ')
+done INSERT 0 1
+ready I
+> 762 INSERT INTO num_input_test(n1) VALUES (' +inf ')
+done INSERT 0 1
+ready I
+> 763 INSERT INTO num_input_test(n1) VALUES (' -inf ')
+done INSERT 0 1
+ready I
+> 764 INSERT INTO num_input_test(n1) VALUES (' Infinity ')
+done INSERT 0 1
+ready I
+> 765 INSERT INTO num_input_test(n1) VALUES (' +inFinity ')
+done INSERT 0 1
+ready I
+> 766 INSERT INTO num_input_test(n1) VALUES (' -INFINITY ')
+done INSERT 0 1
+ready I
+> 767 INSERT INTO num_input_test(n1) VALUES ('12_000_000_000')
+done INSERT 0 1
+ready I
+> 768 INSERT INTO num_input_test(n1) VALUES ('12_000.123_456')
+done INSERT 0 1
+ready I
+> 769 INSERT INTO num_input_test(n1) VALUES ('23_000_000_000e-1_0')
+done INSERT 0 1
+ready I
+> 770 INSERT INTO num_input_test(n1) VALUES ('.000_000_000_123e1_0')
+done INSERT 0 1
+ready I
+> 771 INSERT INTO num_input_test(n1) VALUES ('.000_000_000_123e+1_1')
+done INSERT 0 1
+ready I
+> 772 INSERT INTO num_input_test(n1) VALUES ('0b10001110111100111100001001010')
+done INSERT 0 1
+ready I
+> 773 INSERT INTO num_input_test(n1) VALUES ('  -0B_1010_1011_0101_0100_1010_1001_1000_1100_1110_1011_0001_1111_0000_1010_1101_0010  ')
+done INSERT 0 1
+ready I
+> 774 INSERT INTO num_input_test(n1) VALUES ('  +0o112402761777 ')
+done INSERT 0 1
+ready I
+> 775 INSERT INTO num_input_test(n1) VALUES ('-0O0012_5524_5230_6334_3167_0261')
+done INSERT 0 1
+ready I
+> 776 INSERT INTO num_input_test(n1) VALUES ('-0x0000000000000000000000000deadbeef')
+done INSERT 0 1
+ready I
+> 777 INSERT INTO num_input_test(n1) VALUES (' 0X_30b1_F33a_6DF0_bD4E_64DF_9BdA_7D15 ')
+done INSERT 0 1
+ready I
+> 778 INSERT INTO num_input_test(n1) VALUES ('     ')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "     " | P 40
+ready I
+> 779 INSERT INTO num_input_test(n1) VALUES ('   1234   %')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "   1234   %" | P 40
+ready I
+> 780 INSERT INTO num_input_test(n1) VALUES ('xyz')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "xyz" | P 40
+ready I
+> 781 INSERT INTO num_input_test(n1) VALUES ('- 1234')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "- 1234" | P 40
+ready I
+> 782 INSERT INTO num_input_test(n1) VALUES ('5 . 0')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "5 . 0" | P 40
+ready I
+> 783 INSERT INTO num_input_test(n1) VALUES ('5. 0   ')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "5. 0   " | P 40
+ready I
+> 784 INSERT INTO num_input_test(n1) VALUES ('')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "" | P 40
+ready I
+> 785 INSERT INTO num_input_test(n1) VALUES (' N aN ')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: " N aN " | P 40
+ready I
+> 786 INSERT INTO num_input_test(n1) VALUES ('+NaN')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "+NaN" | P 40
+ready I
+> 787 INSERT INTO num_input_test(n1) VALUES ('-NaN')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "-NaN" | P 40
+ready I
+> 788 INSERT INTO num_input_test(n1) VALUES ('+ infinity')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "+ infinity" | P 40
+ready I
+> 789 INSERT INTO num_input_test(n1) VALUES ('_123')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "_123" | P 40
+ready I
+> 790 INSERT INTO num_input_test(n1) VALUES ('123_')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "123_" | P 40
+ready I
+> 791 INSERT INTO num_input_test(n1) VALUES ('12__34')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "12__34" | P 40
+ready I
+> 792 INSERT INTO num_input_test(n1) VALUES ('123_.456')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "123_.456" | P 40
+ready I
+> 793 INSERT INTO num_input_test(n1) VALUES ('123._456')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "123._456" | P 40
+ready I
+> 794 INSERT INTO num_input_test(n1) VALUES ('1.2e_34')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "1.2e_34" | P 40
+ready I
+> 795 INSERT INTO num_input_test(n1) VALUES ('1.2e34_')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "1.2e34_" | P 40
+ready I
+> 796 INSERT INTO num_input_test(n1) VALUES ('1.2e3__4')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "1.2e3__4" | P 40
+ready I
+> 797 INSERT INTO num_input_test(n1) VALUES ('0b1112')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "0b1112" | P 40
+ready I
+> 798 INSERT INTO num_input_test(n1) VALUES ('0c1112')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "0c1112" | P 40
+ready I
+> 799 INSERT INTO num_input_test(n1) VALUES ('0o12345678')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "0o12345678" | P 40
+ready I
+> 800 INSERT INTO num_input_test(n1) VALUES ('0x1eg')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "0x1eg" | P 40
+ready I
+> 801 INSERT INTO num_input_test(n1) VALUES ('0x12.34')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "0x12.34" | P 40
+ready I
+> 802 INSERT INTO num_input_test(n1) VALUES ('0x__1234')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "0x__1234" | P 40
+ready I
+> 803 INSERT INTO num_input_test(n1) VALUES ('0x1234_')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "0x1234_" | P 40
+ready I
+> 804 INSERT INTO num_input_test(n1) VALUES ('0x12__34')
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "0x12__34" | P 40
+ready I
+> 805 SELECT * FROM num_input_test
+columns n1:1700:-1:-1:0
+row -12345678900987654321
+row -12345678901234567890
+row -3735928559
+row -555.50
+row -93853
+row -Infinity
+row -Infinity
+row 1.23
+row 12.3
+row 12000.123456
+row 12000000000
+... 15 more lines, 42a0aed4f25e6bdd
+ready I
+> 806 SELECT pg_input_is_valid('34.5', 'numeric')
+columns pg_input_is_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 807 SELECT pg_input_is_valid('34xyz', 'numeric')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 808 SELECT pg_input_is_valid('1e400000', 'numeric')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 809 SELECT * FROM pg_input_error_info('1e400000', 'numeric')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row value overflows numeric format | null | null | 22003
+done SELECT 1
+ready I
+> 810 SELECT pg_input_is_valid('1234.567', 'numeric(8,4)')
+columns pg_input_is_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 811 SELECT pg_input_is_valid('1234.567', 'numeric(7,4)')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 812 SELECT * FROM pg_input_error_info('1234.567', 'numeric(7,4)')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row numeric field overflow | A field with precision 7, scale 4 must round to an absolute value less than 10^3. | null | 22003
+done SELECT 1
+ready I
+> 813 SELECT * FROM pg_input_error_info('0x1234.567', 'numeric')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row invalid input syntax for type numeric: "0x1234.567" | null | null | 22P02
+done SELECT 1
+ready I
+> 814 CREATE TABLE num_typemod_test (
+done CREATE TABLE
+ready I
+> 815 INSERT INTO num_typemod_test VALUES (123456, 123, 0.123, 0.000123, 0.000000123)
+done INSERT 0 1
+ready I
+> 816 INSERT INTO num_typemod_test VALUES (654321, 654, 0.654, 0.000654, 0.000000654)
+done INSERT 0 1
+ready I
+> 817 INSERT INTO num_typemod_test VALUES (2345678, 2345, 2.345, 0.002345, 0.000002345)
+done INSERT 0 1
+ready I
+> 818 INSERT INTO num_typemod_test VALUES (7654321, 7654, 7.654, 0.007654, 0.000007654)
+done INSERT 0 1
+ready I
+> 819 INSERT INTO num_typemod_test VALUES (12345678, 12345, 12.345, 0.012345, 0.000012345)
+done INSERT 0 1
+ready I
+> 820 INSERT INTO num_typemod_test VALUES (87654321, 87654, 87.654, 0.087654, 0.000087654)
+done INSERT 0 1
+ready I
+> 821 INSERT INTO num_typemod_test VALUES (123456789, 123456, 123.456, 0.123456, 0.000123456)
+done INSERT 0 1
+ready I
+> 822 INSERT INTO num_typemod_test VALUES (987654321, 987654, 987.654, 0.987654, 0.000987654)
+done INSERT 0 1
+ready I
+> 823 INSERT INTO num_typemod_test VALUES ('NaN', 'NaN', 'NaN', 'NaN', 'NaN')
+done INSERT 0 1
+ready I
+> 824 SELECT scale(millions), * FROM num_typemod_test ORDER BY millions
+columns scale:23:4:-1:0 millions:1700:-1:198654:0 thousands:1700:-1:198657:0 units:1700:-1:196612:0 thousandths:1700:-1:196615:0 millionths:1700:-1:196618:0
+row 0 | 0 | 0 | 0 | 0.000 | 0.000000
+row 0 | 1000000 | 1000 | 1 | 0.001 | 0.000001
+row 0 | 2000000 | 2000 | 2 | 0.002 | 0.000002
+row 0 | 8000000 | 8000 | 8 | 0.008 | 0.000008
+row 0 | 12000000 | 12000 | 12 | 0.012 | 0.000012
+row 0 | 88000000 | 88000 | 88 | 0.088 | 0.000088
+row 0 | 123000000 | 123000 | 123 | 0.123 | 0.000123
+row 0 | 988000000 | 988000 | 988 | 0.988 | 0.000988
+row null | NaN | NaN | NaN | NaN | NaN
+done SELECT 9
+ready I
+> 825 INSERT INTO num_typemod_test (millions) VALUES ('inf')
+error | S ERROR | C 22003 | M numeric field overflow | D A field with precision 3, scale -6 cannot hold an infinite value.
+ready I
+> 826 INSERT INTO num_typemod_test (millions) VALUES (999500000)
+error | S ERROR | C 22003 | M numeric field overflow | D A field with precision 3, scale -6 must round to an absolute value less than 10^9.
+ready I
+> 827 INSERT INTO num_typemod_test (thousands) VALUES (999500)
+error | S ERROR | C 22003 | M numeric field overflow | D A field with precision 3, scale -3 must round to an absolute value less than 10^6.
+ready I
+> 828 INSERT INTO num_typemod_test (units) VALUES (999.5)
+error | S ERROR | C 22003 | M numeric field overflow | D A field with precision 3, scale 0 must round to an absolute value less than 10^3.
+ready I
+> 829 INSERT INTO num_typemod_test (thousandths) VALUES (0.9995)
+error | S ERROR | C 22003 | M numeric field overflow | D A field with precision 3, scale 3 must round to an absolute value less than 1.
+ready I
+> 830 INSERT INTO num_typemod_test (millionths) VALUES (0.0009995)
+error | S ERROR | C 22003 | M numeric field overflow | D A field with precision 3, scale 6 must round to an absolute value less than 10^-3.
+ready I
+> 831 select 4790999999999999999999999999999999999999999999999999999999999999999999999999999999999999 * 9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999
+columns ?column?:1700:-1:-1:0
+row 47909999999999999999999999999999999999999999999999999999999999999999999999999999999999985209000000000000000000000000000000000000000000000000000000000000000000000000000000000001
+done SELECT 1
+ready I
+> 832 select 4789999999999999999999999999999999999999999999999999999999999999999999999999999999999999 * 9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999
+columns ?column?:1700:-1:-1:0
+row 47899999999999999999999999999999999999999999999999999999999999999999999999999999999999985210000000000000000000000000000000000000000000000000000000000000000000000000000000000001
+done SELECT 1
+ready I
+> 833 select 4770999999999999999999999999999999999999999999999999999999999999999999999999999999999999 * 9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999
+columns ?column?:1700:-1:-1:0
+row 47709999999999999999999999999999999999999999999999999999999999999999999999999999999999985229000000000000000000000000000000000000000000000000000000000000000000000000000000000001
+done SELECT 1
+ready I
+> 834 select 4769999999999999999999999999999999999999999999999999999999999999999999999999999999999999 * 9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999
+columns ?column?:1700:-1:-1:0
+row 47699999999999999999999999999999999999999999999999999999999999999999999999999999999999985230000000000000000000000000000000000000000000000000000000000000000000000000000000000001
+done SELECT 1
+ready I
+> 835 select trim_scale((0.1 - 2e-16383) * (0.1 - 3e-16383))
+columns trim_scale:1700:-1:-1:0
+row 0.01
+done SELECT 1
+ready I
+> 836 select 999999999999999999999::numeric/1000000000000000000000
+columns ?column?:1700:-1:-1:0
+row 1.00000000000000000000
+done SELECT 1
+ready I
+> 837 select div(999999999999999999999::numeric,1000000000000000000000)
+columns div:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 838 select mod(999999999999999999999::numeric,1000000000000000000000)
+columns mod:1700:-1:-1:0
+row 999999999999999999999
+done SELECT 1
+ready I
+> 839 select div(-9999999999999999999999::numeric,1000000000000000000000)
+columns div:1700:-1:-1:0
+row -9
+done SELECT 1
+ready I
+> 840 select mod(-9999999999999999999999::numeric,1000000000000000000000)
+columns mod:1700:-1:-1:0
+row -999999999999999999999
+done SELECT 1
+ready I
+> 841 select div(-9999999999999999999999::numeric,1000000000000000000000)*1000000000000000000000 + mod(-9999999999999999999999::numeric,1000000000000000000000)
+columns ?column?:1700:-1:-1:0
+row -9999999999999999999999
+done SELECT 1
+ready I
+> 842 select mod (70.0,70)
+columns mod:1700:-1:-1:0
+row 0.0
+done SELECT 1
+ready I
+> 843 select div (70.0,70)
+columns div:1700:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 844 select 70.0 / 70
+columns ?column?:1700:-1:-1:0
+row 1.00000000000000000000
+done SELECT 1
+ready I
+> 845 select 12345678901234567890 % 123
+columns ?column?:1700:-1:-1:0
+row 78
+done SELECT 1
+ready I
+> 846 select 12345678901234567890 / 123
+columns ?column?:1700:-1:-1:0
+row 100371373180768845
+done SELECT 1
+ready I
+> 847 select div(12345678901234567890, 123)
+columns div:1700:-1:-1:0
+row 100371373180768844
+done SELECT 1
+ready I
+> 848 select div(12345678901234567890, 123) * 123 + 12345678901234567890 % 123
+columns ?column?:1700:-1:-1:0
+row 12345678901234567890
+done SELECT 1
+ready I
+> 849 select sqrt(1.000000000000003::numeric)
+columns sqrt:1700:-1:-1:0
+row 1.000000000000001
+done SELECT 1
+ready I
+> 850 select sqrt(1.000000000000004::numeric)
+columns sqrt:1700:-1:-1:0
+row 1.000000000000002
+done SELECT 1
+ready I
+> 851 select sqrt(96627521408608.56340355805::numeric)
+columns sqrt:1700:-1:-1:0
+row 9829929.87811248648
+done SELECT 1
+ready I
+> 852 select sqrt(96627521408608.56340355806::numeric)
+columns sqrt:1700:-1:-1:0
+row 9829929.87811248649
+done SELECT 1
+ready I
+> 853 select sqrt(515549506212297735.073688290367::numeric)
+columns sqrt:1700:-1:-1:0
+row 718017761.766585921184
+done SELECT 1
+ready I
+> 854 select sqrt(515549506212297735.073688290368::numeric)
+columns sqrt:1700:-1:-1:0
+row 718017761.766585921185
+done SELECT 1
+ready I
+> 855 select sqrt(8015491789940783531003294973900306::numeric)
+columns sqrt:1700:-1:-1:0
+row 89529278953540017
+done SELECT 1
+ready I
+> 856 select sqrt(8015491789940783531003294973900307::numeric)
+columns sqrt:1700:-1:-1:0
+row 89529278953540018
+done SELECT 1
+ready I
+> 857 select 10.0 ^ -2147483648 as rounds_to_zero
+columns rounds_to_zero:1700:-1:-1:0
+row 0.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+done SELECT 1
+ready I
+> 858 select 10.0 ^ -2147483647 as rounds_to_zero
+columns rounds_to_zero:1700:-1:-1:0
+row 0.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+done SELECT 1
+ready I
+> 859 select 10.0 ^ 2147483647 as overflows
+error | S ERROR | C 22003 | M value overflows numeric format
+ready I
+> 860 select 117743296169.0 ^ 1000000000 as overflows
+error | S ERROR | C 22003 | M value overflows numeric format
+ready I
+> 861 select 3.789 ^ 21.0000000000000000
+columns ?column?:1700:-1:-1:0
+row 1409343026052.8716016316022141
+done SELECT 1
+ready I
+> 862 select 3.789 ^ 35.0000000000000000
+columns ?column?:1700:-1:-1:0
+row 177158169650516670809.3820586142670135
+done SELECT 1
+ready I
+> 863 select 1.2 ^ 345
+columns ?column?:1700:-1:-1:0
+row 2077446682327378559843444695.6
+done SELECT 1
+ready I
+> 864 select 0.12 ^ (-20)
+columns ?column?:1700:-1:-1:0
+row 2608405330458882702.55
+done SELECT 1
+ready I
+> 865 select 1.000000000123 ^ (-2147483648)
+columns ?column?:1700:-1:-1:0
+row 0.7678656556403084
+done SELECT 1
+ready I
+> 866 select coalesce(nullif(0.9999999999 ^ 23300000000000, 0), 0) as rounds_to_zero
+columns rounds_to_zero:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 867 select round(((1 - 1.500012345678e-1000) ^ 1.45e1003) * 1e1000)
+columns round:1700:-1:-1:0
+row 25218976308958387188077465658068501556514992509509282366
+done SELECT 1
+ready I
+> 868 select 0.12 ^ (-25)
+columns ?column?:1700:-1:-1:0
+row 104825960103961013959336.50
+done SELECT 1
+ready I
+> 869 select 0.5678 ^ (-85)
+columns ?column?:1700:-1:-1:0
+row 782333637740774446257.7719
+done SELECT 1
+ready I
+> 870 select coalesce(nullif(0.9999999999 ^ 70000000000000, 0), 0) as underflows
+columns underflows:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 871 select (-1.0) ^ 2147483646
+columns ?column?:1700:-1:-1:0
+row 1.0000000000000000
+done SELECT 1
+ready I
+> 872 select (-1.0) ^ 2147483647
+columns ?column?:1700:-1:-1:0
+row -1.0000000000000000
+done SELECT 1
+ready I
+> 873 select (-1.0) ^ 2147483648
+columns ?column?:1700:-1:-1:0
+row 1.0000000000000000
+done SELECT 1
+ready I
+> 874 select (-1.0) ^ 1000000000000000
+columns ?column?:1700:-1:-1:0
+row 1.0000000000000000
+done SELECT 1
+ready I
+> 875 select (-1.0) ^ 1000000000000001
+columns ?column?:1700:-1:-1:0
+row -1.0000000000000000
+done SELECT 1
+ready I
+> 876 select n, 10.0 ^ n as "10^n", (10.0 ^ n) * (10.0 ^ (-n)) = 1 as ok
+columns n:23:4:-1:0 10^n:1700:-1:-1:0 ok:16:1:-1:0
+row -1 | 0.10000000000000000 | t
+row -10 | 0.00000000010000000000000000 | t
+row -11 | 0.000000000010000000000000000 | t
+row -12 | 0.0000000000010000000000000000 | t
+row -13 | 0.00000000000010000000000000000 | t
+row -14 | 0.000000000000010000000000000000 | t
+row -15 | 0.0000000000000010000000000000000 | t
+row -16 | 0.00000000000000010000000000000000 | t
+row -17 | 0.000000000000000010000000000000000 | t
+row -18 | 0.0000000000000000010000000000000000 | t
+row -19 | 0.00000000000000000010000000000000000 | t
+... 32 more lines, ef3632a7979a5cc8
+ready I
+> 877 select 0.0 ^ 0.0
+columns ?column?:1700:-1:-1:0
+row 1.0000000000000000
+done SELECT 1
+ready I
+> 878 select (-12.34) ^ 0.0
+columns ?column?:1700:-1:-1:0
+row 1.0000000000000000
+done SELECT 1
+ready I
+> 879 select 12.34 ^ 0.0
+columns ?column?:1700:-1:-1:0
+row 1.0000000000000000
+done SELECT 1
+ready I
+> 880 select 0.0 ^ 12.34
+columns ?column?:1700:-1:-1:0
+row 0.0000000000000000
+done SELECT 1
+ready I
+> 881 select 'NaN'::numeric ^ 'NaN'::numeric
+columns ?column?:1700:-1:-1:0
+row NaN
+done SELECT 1
+ready I
+> 882 select 'NaN'::numeric ^ 0
+columns ?column?:1700:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 883 select 'NaN'::numeric ^ 1
+columns ?column?:1700:-1:-1:0
+row NaN
+done SELECT 1
+ready I
+> 884 select 0 ^ 'NaN'::numeric
+columns ?column?:1700:-1:-1:0
+row NaN
+done SELECT 1
+ready I
+> 885 select 1 ^ 'NaN'::numeric
+columns ?column?:1700:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 886 select 0.0 ^ (-12.34)
+error | S ERROR | C 2201F | M zero raised to a negative power is undefined
+ready I
+> 887 select (-12.34) ^ 1.2
+error | S ERROR | C 2201F | M a negative number raised to a non-integer power yields a complex result
+ready I
+> 888 select 32.1 ^ 9.8
+columns ?column?:1700:-1:-1:0
+row 580429286790711.10
+done SELECT 1
+ready I
+> 889 select 32.1 ^ (-9.8)
+columns ?column?:1700:-1:-1:0
+row 0.000000000000001722862754788209
+done SELECT 1
+ready I
+> 890 select 12.3 ^ 45.6
+columns ?column?:1700:-1:-1:0
+row 50081010321492803393171165777624533697036806969694.9
+done SELECT 1
+ready I
+> 891 select 12.3 ^ (-45.6)
+columns ?column?:1700:-1:-1:0
+row 0.00000000000000000000000000000000000000000000000001996764828785491
+done SELECT 1
+ready I
+> 892 select 1.234 ^ 5678
+columns ?column?:1700:-1:-1:0
+row 307239295662090741644584872593956173493568238595074141254349565406661439636598896798876823220904084953233015553994854875890890858118656468658643918169805277399402542281777901029346337707622181574346585989613344285010764501017625366742865066948856161360224801370482171458030533346309750557140549621313515752078638620714732831815297168231790779296290266207315344008883935010274044001522606235576584215999260117523114297033944018699691024106823438431754073086813382242140602291215149759520833200152654884259619588924545324.597
+done SELECT 1
+ready I
+> 893 select exp(0.0)
+columns exp:1700:-1:-1:0
+row 1.0000000000000000
+done SELECT 1
+ready I
+> 894 select exp(1.0)
+columns exp:1700:-1:-1:0
+row 2.7182818284590452
+done SELECT 1
+ready I
+> 895 select exp(1.0::numeric(71,70))
+columns exp:1700:-1:-1:0
+row 2.7182818284590452353602874713526624977572470936999595749669676277240766
+done SELECT 1
+ready I
+> 896 select exp('nan'::numeric)
+columns exp:1700:-1:-1:0
+row NaN
+done SELECT 1
+ready I
+> 897 select exp('inf'::numeric)
+columns exp:1700:-1:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 898 select exp('-inf'::numeric)
+columns exp:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 899 select coalesce(nullif(exp(-5000::numeric), 0), 0) as rounds_to_zero
+columns rounds_to_zero:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 900 select coalesce(nullif(exp(-10000::numeric), 0), 0) as underflows
+columns underflows:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 901 select exp(32.999)
+columns exp:1700:-1:-1:0
+row 214429043492155.053
+done SELECT 1
+ready I
+> 902 select exp(-32.999)
+columns exp:1700:-1:-1:0
+row 0.000000000000004663547361468248
+done SELECT 1
+ready I
+> 903 select exp(123.456)
+columns exp:1700:-1:-1:0
+row 413294435277809344957685441227343146614594393746575438.725
+done SELECT 1
+ready I
+> 904 select exp(-123.456)
+columns exp:1700:-1:-1:0
+row 0.000000000000000000000000000000000000000000000000000002419582541264601
+done SELECT 1
+ready I
+> 905 select exp(1234.5678)
+columns exp:1700:-1:-1:0
+row 146549072930959479983482138503979804217622199675223653966270157446954995433819741094410764947112047906012815540251009949604426069672532417736057033099274204598385314594846509975629046864798765888104789074984927709616261452461385220475510438783429612447831614003668421849727379202555580791042606170523016207262965336641214601082882495255771621327088265411334088968112458492660609809762865582162764292604697957813514621259353683899630997077707406305730694385703091201347848855199354307506425820147289848677003277208302716466011827836279231.9667
+done SELECT 1
+ready I
+> 906 select * from generate_series(0.0::numeric, 4.0::numeric)
+columns generate_series:1700:-1:-1:0
+row 0.0
+row 1.0
+row 2.0
+row 3.0
+row 4.0
+done SELECT 5
+ready I
+> 907 select * from generate_series(0.1::numeric, 4.0::numeric, 1.3::numeric)
+columns generate_series:1700:-1:-1:0
+row 0.1
+row 1.4
+row 2.7
+row 4.0
+done SELECT 4
+ready I
+> 908 select * from generate_series(4.0::numeric, -1.5::numeric, -2.2::numeric)
+columns generate_series:1700:-1:-1:0
+row -0.4
+row 1.8
+row 4.0
+done SELECT 3
+ready I
+> 909 select * from generate_series(-100::numeric, 100::numeric, 0::numeric)
+columns generate_series:1700:-1:-1:0
+error | S ERROR | C 22023 | M step size cannot equal zero
+ready I
+> 910 select * from generate_series(-100::numeric, 100::numeric, 'nan'::numeric)
+columns generate_series:1700:-1:-1:0
+error | S ERROR | C 22023 | M step size cannot be NaN
+ready I
+> 911 select * from generate_series('nan'::numeric, 100::numeric, 10::numeric)
+columns generate_series:1700:-1:-1:0
+error | S ERROR | C 22023 | M start value cannot be NaN
+ready I
+> 912 select * from generate_series(0::numeric, 'nan'::numeric, 10::numeric)
+columns generate_series:1700:-1:-1:0
+error | S ERROR | C 22023 | M stop value cannot be NaN
+ready I
+> 913 select * from generate_series('inf'::numeric, 'inf'::numeric, 10::numeric)
+columns generate_series:1700:-1:-1:0
+error | S ERROR | C 22023 | M start value cannot be infinity
+ready I
+> 914 select * from generate_series(0::numeric, 'inf'::numeric, 10::numeric)
+columns generate_series:1700:-1:-1:0
+error | S ERROR | C 22023 | M stop value cannot be infinity
+ready I
+> 915 select * from generate_series(0::numeric, '42'::numeric, '-inf'::numeric)
+columns generate_series:1700:-1:-1:0
+error | S ERROR | C 22023 | M step size cannot be infinity
+ready I
+> 916 select (i / (10::numeric ^ 131071))::numeric(1,0)
+columns numeric:1700:-1:65540:0
+row 6
+row 7
+row 8
+row 9
+done SELECT 4
+ready I
+> 917 select * from generate_series(1::numeric, 3::numeric) i, generate_series(i,3) j
+columns i:1700:-1:-1:0 j:1700:-1:-1:0
+row 1 | 1
+row 1 | 2
+row 1 | 3
+row 2 | 2
+row 2 | 3
+row 3 | 3
+done SELECT 6
+ready I
+> 918 select * from generate_series(1::numeric, 3::numeric) i, generate_series(1,i) j
+columns i:1700:-1:-1:0 j:1700:-1:-1:0
+row 1 | 1
+row 2 | 1
+row 2 | 2
+row 3 | 1
+row 3 | 2
+row 3 | 3
+done SELECT 6
+ready I
+> 919 select * from generate_series(1::numeric, 3::numeric) i, generate_series(1,5,i) j
+columns i:1700:-1:-1:0 j:1700:-1:-1:0
+row 1 | 1
+row 1 | 2
+row 1 | 3
+row 1 | 4
+row 1 | 5
+row 2 | 1
+row 2 | 3
+row 2 | 5
+row 3 | 1
+row 3 | 4
+done SELECT 10
+ready I
+> 920 select ln(-12.34)
+error | S ERROR | C 2201E | M cannot take logarithm of a negative number
+ready I
+> 921 select ln(0.0)
+error | S ERROR | C 2201E | M cannot take logarithm of zero
+ready I
+> 922 select ln(1.2345678e-28)
+columns ln:1700:-1:-1:0
+row -64.26166165451762991204894255882820859
+done SELECT 1
+ready I
+> 923 select ln(0.0456789)
+columns ln:1700:-1:-1:0
+row -3.0861187944847439
+done SELECT 1
+ready I
+> 924 select ln(0.349873948359354029493948309745709580730482050975)
+columns ln:1700:-1:-1:0
+row -1.050182336912082775693991697979750253056317885460
+done SELECT 1
+ready I
+> 925 select ln(0.99949452)
+columns ln:1700:-1:-1:0
+row -0.00050560779808326467
+done SELECT 1
+ready I
+> 926 select ln(1.00049687395)
+columns ln:1700:-1:-1:0
+row 0.00049675054901370394
+done SELECT 1
+ready I
+> 927 select ln(1234.567890123456789)
+columns ln:1700:-1:-1:0
+row 7.1184763012977896
+done SELECT 1
+ready I
+> 928 select ln(5.80397490724e5)
+columns ln:1700:-1:-1:0
+row 13.271468476626518
+done SELECT 1
+ready I
+> 929 select ln(9.342536355e34)
+columns ln:1700:-1:-1:0
+row 80.522470935524187
+done SELECT 1
+ready I
+> 930 select log(-12.34)
+error | S ERROR | C 2201E | M cannot take logarithm of a negative number | W SQL function "log" statement 1
+ready I
+> 931 select log(0.0)
+error | S ERROR | C 2201E | M cannot take logarithm of zero | W SQL function "log" statement 1
+ready I
+> 932 select log(1.234567e-89)
+columns log:1700:-1:-1:0
+row -88.90848533591373725637496492944925187293052336306443143312825869985819779294142441287021741054275
+done SELECT 1
+ready I
+> 933 select log(3.4634998359873254962349856073435545)
+columns log:1700:-1:-1:0
+row 0.5395151714070134409152404011959981
+done SELECT 1
+ready I
+> 934 select log(9.999999999999999999)
+columns log:1700:-1:-1:0
+row 1.000000000000000000
+done SELECT 1
+ready I
+> 935 select log(10.00000000000000000)
+columns log:1700:-1:-1:0
+row 1.00000000000000000
+done SELECT 1
+ready I
+> 936 select log(10.00000000000000001)
+columns log:1700:-1:-1:0
+row 1.00000000000000000
+done SELECT 1
+ready I
+> 937 select log(590489.45235237)
+columns log:1700:-1:-1:0
+row 5.771212144411727
+done SELECT 1
+ready I
+> 938 select log(-12.34, 56.78)
+error | S ERROR | C 2201E | M cannot take logarithm of a negative number
+ready I
+> 939 select log(-12.34, -56.78)
+error | S ERROR | C 2201E | M cannot take logarithm of a negative number
+ready I
+> 940 select log(12.34, -56.78)
+error | S ERROR | C 2201E | M cannot take logarithm of a negative number
+ready I
+> 941 select log(0.0, 12.34)
+error | S ERROR | C 2201E | M cannot take logarithm of zero
+ready I
+> 942 select log(12.34, 0.0)
+error | S ERROR | C 2201E | M cannot take logarithm of zero
+ready I
+> 943 select log(1.0, 12.34)
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 944 select log(1.23e-89, 6.4689e45)
+columns log:1700:-1:-1:0
+row -0.5152489207781856983977054971756484879653568168479201885425588841094788842469115325262329756
+done SELECT 1
+ready I
+> 945 select log(0.99923, 4.58934e34)
+columns log:1700:-1:-1:0
+row -103611.55579544132
+done SELECT 1
+ready I
+> 946 select log(1.000016, 8.452010e18)
+columns log:1700:-1:-1:0
+row 2723830.2877097365
+done SELECT 1
+ready I
+> 947 select log(3.1954752e47, 9.4792021e-73)
+columns log:1700:-1:-1:0
+row -1.51613372350688302142917386143459361608600157692779164475351842333265418126982165
+done SELECT 1
+ready I
+> 948 select scale(numeric 'NaN')
+columns scale:23:4:-1:0
+row null
+done SELECT 1
+ready I
+> 949 select scale(numeric 'inf')
+columns scale:23:4:-1:0
+row null
+done SELECT 1
+ready I
+> 950 select scale(NULL::numeric)
+columns scale:23:4:-1:0
+row null
+done SELECT 1
+ready I
+> 951 select scale(1.12)
+columns scale:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> 952 select scale(0)
+columns scale:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 953 select scale(0.00)
+columns scale:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> 954 select scale(1.12345)
+columns scale:23:4:-1:0
+row 5
+done SELECT 1
+ready I
+> 955 select scale(110123.12475871856128)
+columns scale:23:4:-1:0
+row 14
+done SELECT 1
+ready I
+> 956 select scale(-1123.12471856128)
+columns scale:23:4:-1:0
+row 11
+done SELECT 1
+ready I
+> 957 select scale(-13.000000000000000)
+columns scale:23:4:-1:0
+row 15
+done SELECT 1
+ready I
+> 958 select min_scale(numeric 'NaN') is NULL
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 959 select min_scale(numeric 'inf') is NULL
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 960 select min_scale(0)
+columns min_scale:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 961 select min_scale(0.00)
+columns min_scale:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 962 select min_scale(1.0)
+columns min_scale:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 963 select min_scale(1.1)
+columns min_scale:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 964 select min_scale(1.12)
+columns min_scale:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> 965 select min_scale(1.123)
+columns min_scale:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> 966 select min_scale(1.1234)
+columns min_scale:23:4:-1:0
+row 4
+done SELECT 1
+ready I
+> 967 select min_scale(1.12345)
+columns min_scale:23:4:-1:0
+row 5
+done SELECT 1
+ready I
+> 968 select min_scale(1.1000)
+columns min_scale:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 969 select min_scale(1e100)
+columns min_scale:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 970 select trim_scale(numeric 'NaN')
+columns trim_scale:1700:-1:-1:0
+row NaN
+done SELECT 1
+ready I
+> 971 select trim_scale(numeric 'inf')
+columns trim_scale:1700:-1:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 972 select trim_scale(1.120)
+columns trim_scale:1700:-1:-1:0
+row 1.12
+done SELECT 1
+ready I
+> 973 select trim_scale(0)
+columns trim_scale:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 974 select trim_scale(0.00)
+columns trim_scale:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 975 select trim_scale(1.1234500)
+columns trim_scale:1700:-1:-1:0
+row 1.12345
+done SELECT 1
+ready I
+> 976 select trim_scale(110123.12475871856128000)
+columns trim_scale:1700:-1:-1:0
+row 110123.12475871856128
+done SELECT 1
+ready I
+> 977 select trim_scale(-1123.124718561280000000)
+columns trim_scale:1700:-1:-1:0
+row -1123.12471856128
+done SELECT 1
+ready I
+> 978 select trim_scale(-13.00000000000000000000)
+columns trim_scale:1700:-1:-1:0
+row -13
+done SELECT 1
+ready I
+> 979 select trim_scale(1e100)
+columns trim_scale:1700:-1:-1:0
+row 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+done SELECT 1
+ready I
+> 980 SELECT SUM(9999::numeric) FROM generate_series(1, 100000)
+columns sum:1700:-1:-1:0
+row 999900000
+done SELECT 1
+ready I
+> 981 SELECT SUM((-9999)::numeric) FROM generate_series(1, 100000)
+columns sum:1700:-1:-1:0
+row -999900000
+done SELECT 1
+ready I
+> 982 CREATE TABLE num_variance (a numeric)
+done CREATE TABLE
+ready I
+> 983 INSERT INTO num_variance VALUES (0)
+done INSERT 0 1
+ready I
+> 984 INSERT INTO num_variance VALUES (3e-500)
+done INSERT 0 1
+ready I
+> 985 INSERT INTO num_variance VALUES (-3e-500)
+done INSERT 0 1
+ready I
+> 986 INSERT INTO num_variance VALUES (4e-500 - 1e-16383)
+done INSERT 0 1
+ready I
+> 987 INSERT INTO num_variance VALUES (-4e-500 + 1e-16383)
+done INSERT 0 1
+ready I
+> 988 SELECT trim_scale(variance(a) * 1e1000) FROM num_variance
+columns trim_scale:1700:-1:-1:0
+row 12
+done SELECT 1
+ready I
+> 989 BEGIN
+done BEGIN
+ready T
+> 990 ALTER TABLE num_variance SET (parallel_workers = 4)
+done ALTER TABLE
+ready T
+> 991 SET LOCAL parallel_setup_cost = 0
+done SET
+ready T
+> 992 SET LOCAL max_parallel_workers_per_gather = 4
+done SET
+ready T
+> 993 SELECT trim_scale(variance(a) * 1e1000) FROM num_variance
+columns trim_scale:1700:-1:-1:0
+row 12
+done SELECT 1
+ready T
+> 994 ROLLBACK
+done ROLLBACK
+ready I
+> 995 DELETE FROM num_variance
+done DELETE 5
+ready I
+> 996 INSERT INTO num_variance SELECT 9e131071 + x FROM generate_series(1, 5) x
+done INSERT 0 5
+ready I
+> 997 SELECT variance(a) FROM num_variance
+columns variance:1700:-1:-1:0
+row 2.5000000000000000
+done SELECT 1
+ready I
+> 998 BEGIN
+done BEGIN
+ready T
+> 999 ALTER TABLE num_variance SET (parallel_workers = 4)
+done ALTER TABLE
+ready T
+> 1000 SET LOCAL parallel_setup_cost = 0
+done SET
+ready T
+> 1001 SET LOCAL max_parallel_workers_per_gather = 4
+done SET
+ready T
+> 1002 SELECT variance(a) FROM num_variance
+columns variance:1700:-1:-1:0
+row 2.5000000000000000
+done SELECT 1
+ready T
+> 1003 ROLLBACK
+done ROLLBACK
+ready I
+> 1004 DROP TABLE num_variance
+done DROP TABLE
+ready I
+> 1005 SELECT a, b, gcd(a, b), gcd(a, -b), gcd(-b, a), gcd(-b, -a)
+columns a:1700:-1:-1:0 b:1700:-1:-1:0 gcd:1700:-1:-1:0 gcd:1700:-1:-1:0 gcd:1700:-1:-1:0 gcd:1700:-1:-1:0
+row 0 | 0 | 0 | 0 | 0 | 0
+row 0 | 46375 | 46375 | 46375 | 46375 | 46375
+row 0 | NaN | NaN | NaN | NaN | NaN
+row 4331.250 | 463.75000 | 8.75000 | 8.75000 | 8.75000 | 8.75000
+row 43312.5 | 4637.5 | 87.5 | 87.5 | 87.5 | 87.5
+row 433125 | 46375 | 875 | 875 | 875 | 875
+row Infinity | 0 | NaN | NaN | NaN | NaN
+row Infinity | 42 | NaN | NaN | NaN | NaN
+row Infinity | Infinity | NaN | NaN | NaN | NaN
+done SELECT 9
+ready I
+> 1006 SELECT a,b, lcm(a, b), lcm(a, -b), lcm(-b, a), lcm(-b, -a)
+columns a:1700:-1:-1:0 b:1700:-1:-1:0 lcm:1700:-1:-1:0 lcm:1700:-1:-1:0 lcm:1700:-1:-1:0 lcm:1700:-1:-1:0
+row 0 | 0 | 0 | 0 | 0 | 0
+row 0 | 13272 | 0 | 0 | 0 | 0
+row 0 | NaN | NaN | NaN | NaN | NaN
+row 13272 | 13272 | 13272 | 13272 | 13272 | 13272
+row 4232.820 | 132.72000 | 118518.96000 | 118518.96000 | 118518.96000 | 118518.96000
+row 42328.2 | 1327.2 | 1185189.6 | 1185189.6 | 1185189.6 | 1185189.6
+row 423282 | 13272 | 11851896 | 11851896 | 11851896 | 11851896
+row Infinity | 0 | NaN | NaN | NaN | NaN
+row Infinity | 42 | NaN | NaN | NaN | NaN
+row Infinity | Infinity | NaN | NaN | NaN | NaN
+done SELECT 10
+ready I
+> 1007 SELECT lcm(9999 * (10::numeric)^131068 + (10::numeric^131068 - 1), 2)
+error | S ERROR | C 22003 | M value overflows numeric format
+ready I
+> 1008 SELECT factorial(4)
+columns factorial:1700:-1:-1:0
+row 24
+done SELECT 1
+ready I
+> 1009 SELECT factorial(15)
+columns factorial:1700:-1:-1:0
+row 1307674368000
+done SELECT 1
+ready I
+> 1010 SELECT factorial(100000)
+error | S ERROR | C 22003 | M value overflows numeric format
+ready I
+> 1011 SELECT factorial(0)
+columns factorial:1700:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 1012 SELECT factorial(-4)
+error | S ERROR | C 22003 | M factorial of a negative number is undefined
+ready I
+> 1013 SELECT pg_lsn(23783416::numeric)
+columns pg_lsn:3220:8:-1:0
+row 0/16AE7F8
+done SELECT 1
+ready I
+> 1014 SELECT pg_lsn(0::numeric)
+columns pg_lsn:3220:8:-1:0
+row 0/0
+done SELECT 1
+ready I
+> 1015 SELECT pg_lsn(18446744073709551615::numeric)
+columns pg_lsn:3220:8:-1:0
+row FFFFFFFF/FFFFFFFF
+done SELECT 1
+ready I
+> 1016 SELECT pg_lsn(-1::numeric)
+error | S ERROR | C 22023 | M pg_lsn out of range
+ready I
+> 1017 SELECT pg_lsn(18446744073709551616::numeric)
+error | S ERROR | C 22023 | M pg_lsn out of range
+ready I
+> 1018 SELECT pg_lsn('NaN'::numeric)
+error | S ERROR | C 0A000 | M cannot convert NaN to pg_lsn
+ready I

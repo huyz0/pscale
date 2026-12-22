@@ -1,0 +1,805 @@
+> create table t (k int primary key, u int, n text not null default 'd')
+done CREATE TABLE
+ready I
+> create unique index t_u on t (u)
+done CREATE INDEX
+ready I
+> insert into t values (1, 10), (2, 20), (3, null), (4, null), (5, 50)
+done INSERT 0 5
+ready I
+> insert into t values (1, 11)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (k)=(1) already exists. | s public | t t | n t_pkey
+ready I
+> insert into t values (6, 10)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_u" | D Key (u)=(10) already exists. | s public | t t | n t_u
+ready I
+> insert into t values (6, null, null)
+error | S ERROR | C 23502 | M null value in column "n" of relation "t" violates not-null constraint | D Failing row contains (6, null, null). | s public | t t | c n
+ready I
+> insert into t values (6, 60), (7, 60)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_u" | D Key (u)=(60) already exists. | s public | t t | n t_u
+ready I
+> insert into t select k, u from t
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (k)=(1) already exists. | s public | t t | n t_pkey
+ready I
+> update t set k = 1 where k = 2
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (k)=(1) already exists. | s public | t t | n t_pkey
+ready I
+> update t set u = 10 where k = 2
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_u" | D Key (u)=(10) already exists. | s public | t t | n t_u
+ready I
+> update t set n = null where k = 2
+error | S ERROR | C 23502 | M null value in column "n" of relation "t" violates not-null constraint | D Failing row contains (2, 20, null). | s public | t t | c n
+ready I
+> update t set u = u where k = 2
+done UPDATE 1
+ready I
+> update t set k = k, u = 20 where k = 2 returning *
+columns k:23:4:-1:0 u:23:4:-1:0 n:25:-1:-1:0
+row 2 | 20 | d
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> delete from t where k = 1
+done DELETE 1
+ready T
+> insert into t values (1, 10, 'again')
+done INSERT 0 1
+ready T
+> insert into t values (1, 10, 'more')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (k)=(1) already exists. | s public | t t | n t_pkey
+ready E
+> rollback
+done ROLLBACK
+ready I
+> select * from t order by k
+columns k:23:4:-1:0 u:23:4:-1:0 n:25:-1:-1:0
+row 1 | 10 | d
+row 2 | 20 | d
+row 3 | null | d
+row 4 | null | d
+row 5 | 50 | d
+done SELECT 5
+ready I
+> create table s (id int primary key, v int)
+done CREATE TABLE
+ready I
+> insert into s values (1, 1), (2, 2), (3, 3)
+done INSERT 0 3
+ready I
+> update s set id = id - 1
+done UPDATE 3
+ready I
+> update s set id = id + 1
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "s_pkey" | D Key (id)=(1) already exists. | s public | t s | n s_pkey
+ready I
+> update s set id = id + 10 where id < 100
+done UPDATE 3
+ready I
+> select * from s order by id
+columns id:23:4:-1:0 v:23:4:-1:0
+row 10 | 1
+row 11 | 2
+row 12 | 3
+done SELECT 3
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select k from t where k = 5
+columns k:23:4:-1:0
+row 5
+done SELECT 1
+ready T
+> @B delete from t where k = 5
+done DELETE 1
+ready I
+> select k from t where k = 5
+columns k:23:4:-1:0
+row 5
+done SELECT 1
+ready T
+> insert into t values (5, 51, 'mine')
+done INSERT 0 1
+ready T
+> select u, n from t where n = 'mine'
+columns u:23:4:-1:0 n:25:-1:-1:0
+row 51 | mine
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> select * from t where k = 5
+columns k:23:4:-1:0 u:23:4:-1:0 n:25:-1:-1:0
+row 5 | 51 | mine
+done SELECT 1
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select 1
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> @B insert into t values (8, 80)
+done INSERT 0 1
+ready I
+> insert into t values (8, 81)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (k)=(8) already exists. | s public | t t | n t_pkey
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> select count(*) from t where k = 9
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready T
+> @B insert into t values (9, 90)
+done INSERT 0 1
+ready I
+> insert into t values (9, 91)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (k)=(9) already exists. | s public | t t | n t_pkey
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> @B begin isolation level serializable
+done BEGIN
+ready T
+> select count(*) from t where k = 100
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready T
+> @B select count(*) from t where k = 100
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready T
+> insert into t values (100, 100)
+done INSERT 0 1
+ready T
+> @B & insert into t values (100, 101)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select 1
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> @B insert into t values (12, 120)
+done INSERT 0 1
+ready I
+> update t set u = 120 where k = 1
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_u" | D Key (u)=(120) already exists. | s public | t t | n t_u
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (13, 130)
+done INSERT 0 1
+ready T
+> @B & insert into t values (14, 130)
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> update t set u = 131 where k = 14
+done UPDATE 1
+ready T
+> @B & insert into t values (15, 130)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> update t set u = 132 where k = 14
+done UPDATE 1
+ready T
+> @B & insert into t values (16, 131)
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_u" | D Key (u)=(131) already exists. | s public | t t | n t_u
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (17, 170)
+done INSERT 0 1
+ready T
+> savepoint a
+done SAVEPOINT
+ready T
+> insert into t values (18, 180)
+done INSERT 0 1
+ready T
+> @B & insert into t values (19, 180)
+waits
+> rollback to a
+done ROLLBACK
+ready T
+> @B ?
+done INSERT 0 1
+ready I
+> commit
+done COMMIT
+ready I
+> select k, u from t order by k
+columns k:23:4:-1:0 u:23:4:-1:0
+row 1 | 10
+row 2 | 20
+row 3 | null
+row 4 | null
+row 5 | 51
+row 8 | 80
+row 9 | 90
+row 12 | 120
+row 14 | 131
+row 15 | 130
+row 17 | 170
+row 19 | 180
+row 100 | 100
+done SELECT 13
+ready I
+> create table a (id int primary key, bal int, note text)
+done CREATE TABLE
+ready I
+> insert into a values (1, 100, ''), (2, 200, ''), (3, 300, '')
+done INSERT 0 3
+ready I
+> begin
+done BEGIN
+ready T
+> update a set bal = bal - 10 where id = 1
+done UPDATE 1
+ready T
+> @B & update a set bal = bal * 2, note = note || bal::text where bal >= 90 returning *
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 bal:23:4:-1:0 note:25:-1:-1:0
+row 1 | 180 | 90
+row 2 | 400 | 200
+row 3 | 600 | 300
+done UPDATE 3
+ready I
+> begin
+done BEGIN
+ready T
+> update a set bal = 0 where id = 1
+done UPDATE 1
+ready T
+> update a set note = 'n' where id = 2
+done UPDATE 1
+ready T
+> @B & update a set bal = bal + 1 where bal > 150 and id < 3 returning *
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 bal:23:4:-1:0 note:25:-1:-1:0
+row 2 | 401 | n
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update a set id = 30 where id = 3
+done UPDATE 1
+ready T
+> update a set id = 31, bal = 301 where id = 30
+done UPDATE 1
+ready T
+> @B & update a set bal = bal + 1 where bal >= 300 returning *
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 bal:23:4:-1:0 note:25:-1:-1:0
+row 31 | 302 | 300
+row 2 | 402 | n
+done UPDATE 2
+ready I
+> begin
+done BEGIN
+ready T
+> update a set id = 32 where id = 31
+done UPDATE 1
+ready T
+> @B & delete from a where id = 31 returning *
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 bal:23:4:-1:0 note:25:-1:-1:0
+done DELETE 0
+ready I
+> begin
+done BEGIN
+ready T
+> update a set id = 33 where id = 32
+done UPDATE 1
+ready T
+> @B & delete from a where bal between 301 and 399 returning *
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 bal:23:4:-1:0 note:25:-1:-1:0
+row 33 | 302 | 300
+done DELETE 1
+ready I
+> select * from a order by id
+columns id:23:4:-1:0 bal:23:4:-1:0 note:25:-1:-1:0
+row 1 | 0 | 90
+row 2 | 402 | n
+done SELECT 2
+ready I
+> begin
+done BEGIN
+ready T
+> update a set bal = bal + 1 where id = 2
+done UPDATE 1
+ready T
+> @B & update a set bal = bal + 10 where id = 2
+waits
+> @C & update a set bal = bal + 100 where id = 2
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done UPDATE 1
+ready I
+> @C ?
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update a set bal = 1 where id = 1
+done UPDATE 1
+ready T
+> @B begin isolation level serializable
+done BEGIN
+ready T
+> @B & update a set bal = 2 where id = 1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> delete from a where id = 1
+done DELETE 1
+ready T
+> @B begin isolation level repeatable read
+done BEGIN
+ready T
+> @B & delete from a where id = 1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 40001 | M could not serialize access due to concurrent delete
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> update a set id = 20 where id = 2
+done UPDATE 1
+ready T
+> @B begin isolation level repeatable read
+done BEGIN
+ready T
+> @B & update a set bal = 2 where id = 2
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> create table c (id int primary key, n int)
+done CREATE TABLE
+ready I
+> insert into c values (1, 1), (2, 5)
+done INSERT 0 2
+ready I
+> begin
+done BEGIN
+ready T
+> update c set n = 100 where id = 1
+done UPDATE 1
+ready T
+> @B & update c set n = (select max(n) from c) + n where id = 1 returning n
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns n:23:4:-1:0
+row 105
+done UPDATE 1
+ready I
+> insert into c select id + 10, n from c returning *
+columns id:23:4:-1:0 n:23:4:-1:0
+row 12 | 5
+row 11 | 105
+done INSERT 0 2
+ready I
+> update c set id = id + 1000 returning id
+columns id:23:4:-1:0
+row 1002
+row 1001
+row 1012
+row 1011
+done UPDATE 4
+ready I
+> select count(*) from c
+columns count:20:8:-1:0
+row 4
+done SELECT 1
+ready I
+> delete from c where (select count(*) from c) = 4 returning id
+columns id:23:4:-1:0
+row 1002
+row 1001
+row 1012
+row 1011
+done DELETE 4
+ready I
+> insert into c values (1, 1), (2, 2)
+done INSERT 0 2
+ready I
+> begin
+done BEGIN
+ready T
+> @B begin
+done BEGIN
+ready T
+> @B set deadlock_timeout = '10s'
+done SET
+ready T
+> update c set n = 0 where id = 1
+done UPDATE 1
+ready T
+> @B update c set n = 0 where id = 2
+done UPDATE 1
+ready T
+> @B & update c set n = 0 where id = 1
+waits
+> update c set n = 0 where id = 2
+error | S ERROR | C 40P01 | M deadlock detected
+ready E
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+done UPDATE 1
+ready T
+> @B commit
+done COMMIT
+ready I
+> select * from c order by id
+columns id:23:4:-1:0 n:23:4:-1:0
+row 1 | 0
+row 2 | 0
+done SELECT 2
+ready I
+> begin
+done BEGIN
+ready T
+> @B begin
+done BEGIN
+ready T
+> @B set deadlock_timeout = '10s'
+done SET
+ready T
+> insert into c values (50, 0)
+done INSERT 0 1
+ready T
+> @B insert into c values (51, 0)
+done INSERT 0 1
+ready T
+> @B & insert into c values (50, 1)
+waits
+> insert into c values (51, 1)
+error | S ERROR | C 40P01 | M deadlock detected
+ready E
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+done INSERT 0 1
+ready T
+> @B commit
+done COMMIT
+ready I
+> select * from c order by id
+columns id:23:4:-1:0 n:23:4:-1:0
+row 1 | 0
+row 2 | 0
+row 50 | 1
+row 51 | 0
+done SELECT 4
+ready I
+> create table long (a int not null, b text, c text)
+done CREATE TABLE
+ready I
+> insert into long values (null, 'abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz', 'ééééééééééééééééééééééééééééééééééééééééé')
+error | S ERROR | C 23502 | M null value in column "a" of relation "long" violates not-null constraint | D Failing row contains (null, abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijkl..., éééééééééééééééééééééééééééééééé...). | s public | t long | c a
+ready I
+> create table k (a int primary key, b int unique)
+done CREATE TABLE
+ready I
+> insert into k values (1,1), (2,2)
+done INSERT 0 2
+ready I
+> begin
+done BEGIN
+ready T
+> update k set a = 5 where a = 1
+done UPDATE 1
+ready T
+> @B & insert into k values (7, 1)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k_b_key" | D Key (b)=(1) already exists. | s public | t k | n k_b_key
+ready I
+> begin
+done BEGIN
+ready T
+> update k set a = 6 where a = 2
+done UPDATE 1
+ready T
+> @B & insert into k values (8, 2)
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k_b_key" | D Key (b)=(2) already exists. | s public | t k | n k_b_key
+ready I
+> begin
+done BEGIN
+ready T
+> update k set a = 6, b = 9 where a = 2
+done UPDATE 1
+ready T
+> @B & insert into k values (8, 2)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> update k set a = 3 where a = 5
+done UPDATE 1
+ready T
+> @B & update k set b = 1 where a = 8
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k_b_key" | D Key (b)=(1) already exists. | s public | t k | n k_b_key
+ready I
+> @B begin isolation level repeatable read
+done BEGIN
+ready T
+> @B select * from k order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+row 3 | 1
+row 6 | 9
+row 8 | 2
+done SELECT 3
+ready T
+> begin
+done BEGIN
+ready T
+> update k set a = 4 where a = 3
+done UPDATE 1
+ready T
+> @B & insert into k values (10, 1)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k_b_key" | D Key (b)=(1) already exists. | s public | t k | n k_b_key
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> select * from k order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+row 4 | 1
+row 6 | 9
+row 8 | 2
+done SELECT 3
+ready I
+> @B begin isolation level repeatable read
+done BEGIN
+ready T
+> @B select * from k order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+row 4 | 1
+row 6 | 9
+row 8 | 2
+done SELECT 3
+ready T
+> update k set b = 20 where a = 4
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update k set b = 21 where a = 4
+done UPDATE 1
+ready T
+> @B update k set b = 22 where a = 4
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> rollback
+done ROLLBACK
+ready I
+> drop table k
+done DROP TABLE
+ready I
+> create table rv (id int primary key, v int)
+done CREATE TABLE
+ready I
+> insert into rv values (1,0), (2,0)
+done INSERT 0 2
+ready I
+> begin
+done BEGIN
+ready T
+> update rv set v = 1 where id = 1
+done UPDATE 1
+ready T
+> update rv set id = 100 where id = 2
+done UPDATE 1
+ready T
+> @B & update rv set id = id + 1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done UPDATE 2
+ready I
+> select * from rv order by id
+columns id:23:4:-1:0 v:23:4:-1:0
+row 2 | 1
+row 101 | 0
+done SELECT 2
+ready I
+> begin
+done BEGIN
+ready T
+> update rv set v = 1 where id = 2
+done UPDATE 1
+ready T
+> delete from rv where id = 101
+done DELETE 1
+ready T
+> insert into rv values (3,3)
+done INSERT 0 1
+ready T
+> @B & update rv set id = id + 1 returning *
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "rv_pkey" | D Key (id)=(3) already exists. | s public | t rv | n rv_pkey
+ready I
+> select * from rv order by id
+columns id:23:4:-1:0 v:23:4:-1:0
+row 2 | 1
+row 3 | 3
+done SELECT 2
+ready I
+> begin
+done BEGIN
+ready T
+> update rv set v = 2 where id = 3
+done UPDATE 1
+ready T
+> update rv set id = 50 where id = 4
+done UPDATE 0
+ready T
+> @B begin isolation level repeatable read
+done BEGIN
+ready T
+> @B & update rv set id = id + 1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "rv_pkey" | D Key (id)=(3) already exists. | s public | t rv | n rv_pkey
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> select * from rv order by id
+columns id:23:4:-1:0 v:23:4:-1:0
+row 2 | 1
+row 3 | 2
+done SELECT 2
+ready I
+> drop table rv
+done DROP TABLE
+ready I

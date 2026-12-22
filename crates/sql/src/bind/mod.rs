@@ -311,7 +311,8 @@ fn statement_name(node: &N) -> &'static str {
         N::CallStmt(_) => "CALL",
         N::DoStmt(_) => "DO",
         N::LockStmt(_) => "LOCK TABLE",
-        N::VacuumStmt(_) => "VACUUM",
+        N::VacuumStmt(v) if v.is_vacuumcmd => "VACUUM",
+        N::VacuumStmt(_) => "ANALYZE",
         _ => "this statement",
     }
 }

@@ -15,3 +15,12 @@ crates/store/tests/threads.rs  runs sessions as tasks on a multi-threaded Tokio 
 crates/store/benches/store.rs  benchmarks the commit path with the production seal, ModuleAead
 crates/exec/src/tests/run.rs  a session cancels a query from another thread while a semi join is inside one call; only a second thread can
 crates/catalog/tests/define.rs  one session defines tables on another thread while a second reads the newest catalog in parts; only real threads interleave them there
+crates/gateway/tests/support/server.rs  runs the service behind the production listener on a Tokio runtime in its own thread, with a thread that ticks its clock, so blocking clients can talk to it over TCP
+crates/gateway/tests/isolation.rs  several permutations run at once, each against a server or Postgres of its own, on threads that block on their sockets
+crates/gateway/tests/regress.rs  each regression file runs on a thread whose blocking client talks to the server
+crates/gateway/tests/workload.rs  concurrent clients on real threads: the interleavings of sessions over the shared store exist only there
+crates/gateway/tests/limits.rs  times how long a cancel takes to end a running query and waits for connections to close
+crates/node/src/clock.rs  the machine's wall clock behind the Clock trait, for commit timestamps in the binary
+crates/node/src/keys.rs  the production seal (ModuleAead) and the module's DRBG (ModuleRandom) that makes the master key
+crates/node/src/node.rs  the binary's wiring: the thread that ticks the store's clock from Instant, and the listener's Tokio task
+crates/node/tests/kill.rs  writers on real threads while the binary is killed under them

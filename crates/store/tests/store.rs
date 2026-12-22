@@ -120,7 +120,7 @@ fn a_wait_past_the_deadlock_check_goes_on() {
             deadlock: Duration::from_millis(1),
             lock: None,
         };
-        let (a, mut b) = (begin(&s, ReadCommitted), begin(&s, ReadCommitted));
+        let (a, b) = (begin(&s, ReadCommitted), begin(&s, ReadCommitted));
         b.set_limits(quick);
         a.lock_object(b"x", Update).await.unwrap();
         let (got, ()) = tokio::join!(b.lock_object(b"x", Update), async {

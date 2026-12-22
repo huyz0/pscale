@@ -145,6 +145,27 @@ pub struct Run {
     started: bool,
 }
 
+fn lazy<'q>(
+    query: &'q Query,
+    kept: &'q Values,
+    s: &'q Settings,
+    source: &'q dyn TableSource,
+) -> Lazy<'q> {
+    Lazy {
+        init: &query.init,
+        kept,
+        env: Env {
+            params: &s.params,
+            init: Init::default(),
+            date_style: s.date_style,
+            now: s.now,
+        },
+        source,
+        interrupt: s.interrupt.as_deref(),
+        budget: &s.budget,
+    }
+}
+
 impl Run {
     /// Checks `query` and builds its operators; no row is read before the
     /// first [`Run::next`].
@@ -169,27 +190,21 @@ impl Run {
         &self.schema
     }
 
+    /// Computes the init values that are expressions, whose errors Postgres
+    /// raises while it plans. The first [`Run::next`] does it otherwise.
+    pub fn start(&mut self) -> Result<()> {
+        if std::mem::replace(&mut self.started, true) {
+            return Ok(());
+        }
+        lazy(&self.query, &self.kept, &self.settings, &*self.source).start()
+    }
+
     /// Fills `out` with the next batch and returns true, or returns false
     /// at the end; a batch may have no live rows. After an error the run is
     /// only dropped.
     pub fn next(&mut self, out: &mut Batch) -> Result<bool> {
-        let s = &self.settings;
-        let lazy = Lazy {
-            init: &self.query.init,
-            kept: &self.kept,
-            env: Env {
-                params: &s.params,
-                init: Init::default(),
-                date_style: s.date_style,
-                now: s.now,
-            },
-            source: &*self.source,
-            interrupt: s.interrupt.as_deref(),
-            budget: &s.budget,
-        };
-        if !std::mem::replace(&mut self.started, true) {
-            lazy.start()?;
-        }
+        self.start()?;
+        let lazy = lazy(&self.query, &self.kept, &self.settings, &*self.source);
         self.op.next(&lazy.context(), out)
     }
 }

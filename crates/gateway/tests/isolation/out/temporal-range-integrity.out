@@ -1,0 +1,580 @@
+permutation rx1 wy1 c1 ry2 wx2 c2
+step rx1: SELECT count(*) FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date <= DATE '2009-05-15' AND (exp_date IS NULL OR exp_date > DATE '2009-05-15');
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO offense VALUES (1, '123.45(1)a', DATE '2009-05-15');
+answer wy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step ry2: SELECT count(*) FROM offense WHERE statute_cite = '123.45(1)a' AND offense_date >= DATE '2008-01-01';
+answer ry2
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wx2: DELETE FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date = DATE '2008-01-01';
+answer wx2
+  done DELETE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation rx1 wy1 ry2 c1 wx2 c2
+step rx1: SELECT count(*) FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date <= DATE '2009-05-15' AND (exp_date IS NULL OR exp_date > DATE '2009-05-15');
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO offense VALUES (1, '123.45(1)a', DATE '2009-05-15');
+answer wy1
+  done INSERT 0 1
+  ready T
+step ry2: SELECT count(*) FROM offense WHERE statute_cite = '123.45(1)a' AND offense_date >= DATE '2008-01-01';
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: DELETE FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date = DATE '2008-01-01';
+answer wx2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready E
+step c2: COMMIT;
+answer c2
+  done ROLLBACK
+  ready I
+permutation rx1 wy1 ry2 wx2 c1 c2
+step rx1: SELECT count(*) FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date <= DATE '2009-05-15' AND (exp_date IS NULL OR exp_date > DATE '2009-05-15');
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO offense VALUES (1, '123.45(1)a', DATE '2009-05-15');
+answer wy1
+  done INSERT 0 1
+  ready T
+step ry2: SELECT count(*) FROM offense WHERE statute_cite = '123.45(1)a' AND offense_date >= DATE '2008-01-01';
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wx2: DELETE FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date = DATE '2008-01-01';
+answer wx2
+  done DELETE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation rx1 wy1 ry2 wx2 c2 c1
+step rx1: SELECT count(*) FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date <= DATE '2009-05-15' AND (exp_date IS NULL OR exp_date > DATE '2009-05-15');
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO offense VALUES (1, '123.45(1)a', DATE '2009-05-15');
+answer wy1
+  done INSERT 0 1
+  ready T
+step ry2: SELECT count(*) FROM offense WHERE statute_cite = '123.45(1)a' AND offense_date >= DATE '2008-01-01';
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wx2: DELETE FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date = DATE '2008-01-01';
+answer wx2
+  done DELETE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation rx1 ry2 wy1 c1 wx2 c2
+step rx1: SELECT count(*) FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date <= DATE '2009-05-15' AND (exp_date IS NULL OR exp_date > DATE '2009-05-15');
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step ry2: SELECT count(*) FROM offense WHERE statute_cite = '123.45(1)a' AND offense_date >= DATE '2008-01-01';
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO offense VALUES (1, '123.45(1)a', DATE '2009-05-15');
+answer wy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: DELETE FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date = DATE '2008-01-01';
+answer wx2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready E
+step c2: COMMIT;
+answer c2
+  done ROLLBACK
+  ready I
+permutation rx1 ry2 wy1 wx2 c1 c2
+step rx1: SELECT count(*) FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date <= DATE '2009-05-15' AND (exp_date IS NULL OR exp_date > DATE '2009-05-15');
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step ry2: SELECT count(*) FROM offense WHERE statute_cite = '123.45(1)a' AND offense_date >= DATE '2008-01-01';
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO offense VALUES (1, '123.45(1)a', DATE '2009-05-15');
+answer wy1
+  done INSERT 0 1
+  ready T
+step wx2: DELETE FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date = DATE '2008-01-01';
+answer wx2
+  done DELETE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation rx1 ry2 wy1 wx2 c2 c1
+step rx1: SELECT count(*) FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date <= DATE '2009-05-15' AND (exp_date IS NULL OR exp_date > DATE '2009-05-15');
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step ry2: SELECT count(*) FROM offense WHERE statute_cite = '123.45(1)a' AND offense_date >= DATE '2008-01-01';
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO offense VALUES (1, '123.45(1)a', DATE '2009-05-15');
+answer wy1
+  done INSERT 0 1
+  ready T
+step wx2: DELETE FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date = DATE '2008-01-01';
+answer wx2
+  done DELETE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation rx1 ry2 wx2 wy1 c1 c2
+step rx1: SELECT count(*) FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date <= DATE '2009-05-15' AND (exp_date IS NULL OR exp_date > DATE '2009-05-15');
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step ry2: SELECT count(*) FROM offense WHERE statute_cite = '123.45(1)a' AND offense_date >= DATE '2008-01-01';
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wx2: DELETE FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date = DATE '2008-01-01';
+answer wx2
+  done DELETE 1
+  ready T
+step wy1: INSERT INTO offense VALUES (1, '123.45(1)a', DATE '2009-05-15');
+answer wy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation rx1 ry2 wx2 wy1 c2 c1
+step rx1: SELECT count(*) FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date <= DATE '2009-05-15' AND (exp_date IS NULL OR exp_date > DATE '2009-05-15');
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step ry2: SELECT count(*) FROM offense WHERE statute_cite = '123.45(1)a' AND offense_date >= DATE '2008-01-01';
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wx2: DELETE FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date = DATE '2008-01-01';
+answer wx2
+  done DELETE 1
+  ready T
+step wy1: INSERT INTO offense VALUES (1, '123.45(1)a', DATE '2009-05-15');
+answer wy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation rx1 ry2 wx2 c2 wy1 c1
+step rx1: SELECT count(*) FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date <= DATE '2009-05-15' AND (exp_date IS NULL OR exp_date > DATE '2009-05-15');
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step ry2: SELECT count(*) FROM offense WHERE statute_cite = '123.45(1)a' AND offense_date >= DATE '2008-01-01';
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wx2: DELETE FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date = DATE '2008-01-01';
+answer wx2
+  done DELETE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step wy1: INSERT INTO offense VALUES (1, '123.45(1)a', DATE '2009-05-15');
+answer wy1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready E
+step c1: COMMIT;
+answer c1
+  done ROLLBACK
+  ready I
+permutation ry2 rx1 wy1 c1 wx2 c2
+step ry2: SELECT count(*) FROM offense WHERE statute_cite = '123.45(1)a' AND offense_date >= DATE '2008-01-01';
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step rx1: SELECT count(*) FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date <= DATE '2009-05-15' AND (exp_date IS NULL OR exp_date > DATE '2009-05-15');
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO offense VALUES (1, '123.45(1)a', DATE '2009-05-15');
+answer wy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step wx2: DELETE FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date = DATE '2008-01-01';
+answer wx2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready E
+step c2: COMMIT;
+answer c2
+  done ROLLBACK
+  ready I
+permutation ry2 rx1 wy1 wx2 c1 c2
+step ry2: SELECT count(*) FROM offense WHERE statute_cite = '123.45(1)a' AND offense_date >= DATE '2008-01-01';
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step rx1: SELECT count(*) FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date <= DATE '2009-05-15' AND (exp_date IS NULL OR exp_date > DATE '2009-05-15');
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO offense VALUES (1, '123.45(1)a', DATE '2009-05-15');
+answer wy1
+  done INSERT 0 1
+  ready T
+step wx2: DELETE FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date = DATE '2008-01-01';
+answer wx2
+  done DELETE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation ry2 rx1 wy1 wx2 c2 c1
+step ry2: SELECT count(*) FROM offense WHERE statute_cite = '123.45(1)a' AND offense_date >= DATE '2008-01-01';
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step rx1: SELECT count(*) FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date <= DATE '2009-05-15' AND (exp_date IS NULL OR exp_date > DATE '2009-05-15');
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO offense VALUES (1, '123.45(1)a', DATE '2009-05-15');
+answer wy1
+  done INSERT 0 1
+  ready T
+step wx2: DELETE FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date = DATE '2008-01-01';
+answer wx2
+  done DELETE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation ry2 rx1 wx2 wy1 c1 c2
+step ry2: SELECT count(*) FROM offense WHERE statute_cite = '123.45(1)a' AND offense_date >= DATE '2008-01-01';
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step rx1: SELECT count(*) FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date <= DATE '2009-05-15' AND (exp_date IS NULL OR exp_date > DATE '2009-05-15');
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wx2: DELETE FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date = DATE '2008-01-01';
+answer wx2
+  done DELETE 1
+  ready T
+step wy1: INSERT INTO offense VALUES (1, '123.45(1)a', DATE '2009-05-15');
+answer wy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation ry2 rx1 wx2 wy1 c2 c1
+step ry2: SELECT count(*) FROM offense WHERE statute_cite = '123.45(1)a' AND offense_date >= DATE '2008-01-01';
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step rx1: SELECT count(*) FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date <= DATE '2009-05-15' AND (exp_date IS NULL OR exp_date > DATE '2009-05-15');
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wx2: DELETE FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date = DATE '2008-01-01';
+answer wx2
+  done DELETE 1
+  ready T
+step wy1: INSERT INTO offense VALUES (1, '123.45(1)a', DATE '2009-05-15');
+answer wy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation ry2 rx1 wx2 c2 wy1 c1
+step ry2: SELECT count(*) FROM offense WHERE statute_cite = '123.45(1)a' AND offense_date >= DATE '2008-01-01';
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step rx1: SELECT count(*) FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date <= DATE '2009-05-15' AND (exp_date IS NULL OR exp_date > DATE '2009-05-15');
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wx2: DELETE FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date = DATE '2008-01-01';
+answer wx2
+  done DELETE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step wy1: INSERT INTO offense VALUES (1, '123.45(1)a', DATE '2009-05-15');
+answer wy1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready E
+step c1: COMMIT;
+answer c1
+  done ROLLBACK
+  ready I
+permutation ry2 wx2 rx1 wy1 c1 c2
+step ry2: SELECT count(*) FROM offense WHERE statute_cite = '123.45(1)a' AND offense_date >= DATE '2008-01-01';
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wx2: DELETE FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date = DATE '2008-01-01';
+answer wx2
+  done DELETE 1
+  ready T
+step rx1: SELECT count(*) FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date <= DATE '2009-05-15' AND (exp_date IS NULL OR exp_date > DATE '2009-05-15');
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO offense VALUES (1, '123.45(1)a', DATE '2009-05-15');
+answer wy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation ry2 wx2 rx1 wy1 c2 c1
+step ry2: SELECT count(*) FROM offense WHERE statute_cite = '123.45(1)a' AND offense_date >= DATE '2008-01-01';
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wx2: DELETE FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date = DATE '2008-01-01';
+answer wx2
+  done DELETE 1
+  ready T
+step rx1: SELECT count(*) FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date <= DATE '2009-05-15' AND (exp_date IS NULL OR exp_date > DATE '2009-05-15');
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO offense VALUES (1, '123.45(1)a', DATE '2009-05-15');
+answer wy1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation ry2 wx2 rx1 c2 wy1 c1
+step ry2: SELECT count(*) FROM offense WHERE statute_cite = '123.45(1)a' AND offense_date >= DATE '2008-01-01';
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wx2: DELETE FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date = DATE '2008-01-01';
+answer wx2
+  done DELETE 1
+  ready T
+step rx1: SELECT count(*) FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date <= DATE '2009-05-15' AND (exp_date IS NULL OR exp_date > DATE '2009-05-15');
+answer rx1
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step wy1: INSERT INTO offense VALUES (1, '123.45(1)a', DATE '2009-05-15');
+answer wy1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready E
+step c1: COMMIT;
+answer c1
+  done ROLLBACK
+  ready I
+permutation ry2 wx2 c2 rx1 wy1 c1
+step ry2: SELECT count(*) FROM offense WHERE statute_cite = '123.45(1)a' AND offense_date >= DATE '2008-01-01';
+answer ry2
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wx2: DELETE FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date = DATE '2008-01-01';
+answer wx2
+  done DELETE 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step rx1: SELECT count(*) FROM statute WHERE statute_cite = '123.45(1)a' AND eff_date <= DATE '2009-05-15' AND (exp_date IS NULL OR exp_date > DATE '2009-05-15');
+answer rx1
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step wy1: INSERT INTO offense VALUES (1, '123.45(1)a', DATE '2009-05-15');
+answer wy1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I

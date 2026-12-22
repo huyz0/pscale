@@ -1,0 +1,2540 @@
+> 0 SET extra_float_digits = 0
+done SET
+ready I
+> 1 CREATE TABLE aggtest (
+done CREATE TABLE
+ready I
+> 2 COPY aggtest FROM :'filename'
+done INSERT 0 4
+ready I
+> 3 ANALYZE aggtest
+done ANALYZE
+ready I
+> 4 SELECT avg(four) AS avg_1 FROM onek
+columns avg_1:1700:-1:-1:0
+row 1.5000000000000000
+done SELECT 1
+ready I
+> 5 SELECT avg(a) AS avg_32 FROM aggtest WHERE a < 100
+columns avg_32:1700:-1:-1:0
+row 32.6666666666666667
+done SELECT 1
+ready I
+> 6 SELECT any_value(v) FROM (VALUES (1), (2), (3)) AS v (v)
+columns any_value:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 7 SELECT any_value(v) FROM (VALUES (NULL)) AS v (v)
+columns any_value:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 8 SELECT any_value(v) FROM (VALUES (NULL), (1), (2)) AS v (v)
+columns any_value:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 9 SELECT any_value(v) FROM (VALUES (array['hello', 'world'])) AS v (v)
+columns any_value:1009:-1:-1:0
+row {hello,world}
+done SELECT 1
+ready I
+> 10 SELECT avg(b)::numeric(10,3) AS avg_107_943 FROM aggtest
+columns avg_107_943:1700:-1:655367:0
+row 107.943
+done SELECT 1
+ready I
+> 11 SELECT avg(gpa) AS avg_3_4 FROM ONLY student
+error | S ERROR | C 42P01 | M relation "student" does not exist | P 38
+ready I
+> 12 SELECT sum(four) AS sum_1500 FROM onek
+columns sum_1500:20:8:-1:0
+row 1500
+done SELECT 1
+ready I
+> 13 SELECT sum(a) AS sum_198 FROM aggtest
+columns sum_198:20:8:-1:0
+row 198
+done SELECT 1
+ready I
+> 14 SELECT sum(b) AS avg_431_773 FROM aggtest
+columns avg_431_773:700:4:-1:0
+row 431.773
+done SELECT 1
+ready I
+> 15 SELECT sum(gpa) AS avg_6_8 FROM ONLY student
+error | S ERROR | C 42P01 | M relation "student" does not exist | P 38
+ready I
+> 16 SELECT max(four) AS max_3 FROM onek
+columns max_3:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> 17 SELECT max(a) AS max_100 FROM aggtest
+columns max_100:21:2:-1:0
+row 100
+done SELECT 1
+ready I
+> 18 SELECT max(aggtest.b) AS max_324_78 FROM aggtest
+columns max_324_78:700:4:-1:0
+row 324.78
+done SELECT 1
+ready I
+> 19 SELECT max(student.gpa) AS max_3_7 FROM student
+error | S ERROR | C 42P01 | M relation "student" does not exist | P 41
+ready I
+> 20 SELECT stddev_pop(b) FROM aggtest
+columns stddev_pop:701:8:-1:0
+row 131.10703231895
+done SELECT 1
+ready I
+> 21 SELECT stddev_samp(b) FROM aggtest
+columns stddev_samp:701:8:-1:0
+row 151.389360803998
+done SELECT 1
+ready I
+> 22 SELECT var_pop(b) FROM aggtest
+columns var_pop:701:8:-1:0
+row 17189.0539234823
+done SELECT 1
+ready I
+> 23 SELECT var_samp(b) FROM aggtest
+columns var_samp:701:8:-1:0
+row 22918.7385646431
+done SELECT 1
+ready I
+> 24 SELECT stddev_pop(b::numeric) FROM aggtest
+columns stddev_pop:1700:-1:-1:0
+row 131.107032862199
+done SELECT 1
+ready I
+> 25 SELECT stddev_samp(b::numeric) FROM aggtest
+columns stddev_samp:1700:-1:-1:0
+row 151.389361431288
+done SELECT 1
+ready I
+> 26 SELECT var_pop(b::numeric) FROM aggtest
+columns var_pop:1700:-1:-1:0
+row 17189.054065929769
+done SELECT 1
+ready I
+> 27 SELECT var_samp(b::numeric) FROM aggtest
+columns var_samp:1700:-1:-1:0
+row 22918.738754573025
+done SELECT 1
+ready I
+> 28 SELECT var_pop(1.0::float8), var_samp(2.0::float8)
+columns var_pop:701:8:-1:0 var_samp:701:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> 29 SELECT stddev_pop(3.0::float8), stddev_samp(4.0::float8)
+columns stddev_pop:701:8:-1:0 stddev_samp:701:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> 30 SELECT var_pop('inf'::float8), var_samp('inf'::float8)
+columns var_pop:701:8:-1:0 var_samp:701:8:-1:0
+row NaN | null
+done SELECT 1
+ready I
+> 31 SELECT stddev_pop('inf'::float8), stddev_samp('inf'::float8)
+columns stddev_pop:701:8:-1:0 stddev_samp:701:8:-1:0
+row NaN | null
+done SELECT 1
+ready I
+> 32 SELECT var_pop('nan'::float8), var_samp('nan'::float8)
+columns var_pop:701:8:-1:0 var_samp:701:8:-1:0
+row NaN | null
+done SELECT 1
+ready I
+> 33 SELECT stddev_pop('nan'::float8), stddev_samp('nan'::float8)
+columns stddev_pop:701:8:-1:0 stddev_samp:701:8:-1:0
+row NaN | null
+done SELECT 1
+ready I
+> 34 SELECT var_pop(1.0::float4), var_samp(2.0::float4)
+columns var_pop:701:8:-1:0 var_samp:701:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> 35 SELECT stddev_pop(3.0::float4), stddev_samp(4.0::float4)
+columns stddev_pop:701:8:-1:0 stddev_samp:701:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> 36 SELECT var_pop('inf'::float4), var_samp('inf'::float4)
+columns var_pop:701:8:-1:0 var_samp:701:8:-1:0
+row NaN | null
+done SELECT 1
+ready I
+> 37 SELECT stddev_pop('inf'::float4), stddev_samp('inf'::float4)
+columns stddev_pop:701:8:-1:0 stddev_samp:701:8:-1:0
+row NaN | null
+done SELECT 1
+ready I
+> 38 SELECT var_pop('nan'::float4), var_samp('nan'::float4)
+columns var_pop:701:8:-1:0 var_samp:701:8:-1:0
+row NaN | null
+done SELECT 1
+ready I
+> 39 SELECT stddev_pop('nan'::float4), stddev_samp('nan'::float4)
+columns stddev_pop:701:8:-1:0 stddev_samp:701:8:-1:0
+row NaN | null
+done SELECT 1
+ready I
+> 40 SELECT var_pop(1.0::numeric), var_samp(2.0::numeric)
+columns var_pop:1700:-1:-1:0 var_samp:1700:-1:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> 41 SELECT stddev_pop(3.0::numeric), stddev_samp(4.0::numeric)
+columns stddev_pop:1700:-1:-1:0 stddev_samp:1700:-1:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> 42 SELECT var_pop('inf'::numeric), var_samp('inf'::numeric)
+columns var_pop:1700:-1:-1:0 var_samp:1700:-1:-1:0
+row NaN | null
+done SELECT 1
+ready I
+> 43 SELECT stddev_pop('inf'::numeric), stddev_samp('inf'::numeric)
+columns stddev_pop:1700:-1:-1:0 stddev_samp:1700:-1:-1:0
+row NaN | null
+done SELECT 1
+ready I
+> 44 SELECT var_pop('nan'::numeric), var_samp('nan'::numeric)
+columns var_pop:1700:-1:-1:0 var_samp:1700:-1:-1:0
+row NaN | null
+done SELECT 1
+ready I
+> 45 SELECT stddev_pop('nan'::numeric), stddev_samp('nan'::numeric)
+columns stddev_pop:1700:-1:-1:0 stddev_samp:1700:-1:-1:0
+row NaN | null
+done SELECT 1
+ready I
+> 46 select sum(null::int4) from generate_series(1,3)
+columns sum:20:8:-1:0
+row null
+done SELECT 1
+ready I
+> 47 select sum(null::int8) from generate_series(1,3)
+columns sum:1700:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 48 select sum(null::numeric) from generate_series(1,3)
+columns sum:1700:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 49 select sum(null::float8) from generate_series(1,3)
+columns sum:701:8:-1:0
+row null
+done SELECT 1
+ready I
+> 50 select avg(null::int4) from generate_series(1,3)
+columns avg:1700:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 51 select avg(null::int8) from generate_series(1,3)
+columns avg:1700:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 52 select avg(null::numeric) from generate_series(1,3)
+columns avg:1700:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 53 select avg(null::float8) from generate_series(1,3)
+columns avg:701:8:-1:0
+row null
+done SELECT 1
+ready I
+> 54 select sum('NaN'::numeric) from generate_series(1,3)
+columns sum:1700:-1:-1:0
+row NaN
+done SELECT 1
+ready I
+> 55 select avg('NaN'::numeric) from generate_series(1,3)
+columns avg:1700:-1:-1:0
+row NaN
+done SELECT 1
+ready I
+> 56 SELECT sum(x::float8), avg(x::float8), var_pop(x::float8)
+columns sum:701:8:-1:0 avg:701:8:-1:0 var_pop:701:8:-1:0
+row Infinity | Infinity | NaN
+done SELECT 1
+ready I
+> 57 SELECT sum(x::float8), avg(x::float8), var_pop(x::float8)
+columns sum:701:8:-1:0 avg:701:8:-1:0 var_pop:701:8:-1:0
+row Infinity | Infinity | NaN
+done SELECT 1
+ready I
+> 58 SELECT sum(x::float8), avg(x::float8), var_pop(x::float8)
+columns sum:701:8:-1:0 avg:701:8:-1:0 var_pop:701:8:-1:0
+row Infinity | Infinity | NaN
+done SELECT 1
+ready I
+> 59 SELECT sum(x::float8), avg(x::float8), var_pop(x::float8)
+columns sum:701:8:-1:0 avg:701:8:-1:0 var_pop:701:8:-1:0
+row NaN | NaN | NaN
+done SELECT 1
+ready I
+> 60 SELECT sum(x::float8), avg(x::float8), var_pop(x::float8)
+columns sum:701:8:-1:0 avg:701:8:-1:0 var_pop:701:8:-1:0
+row -Infinity | -Infinity | NaN
+done SELECT 1
+ready I
+> 61 SELECT sum(x::numeric), avg(x::numeric), var_pop(x::numeric)
+columns sum:1700:-1:-1:0 avg:1700:-1:-1:0 var_pop:1700:-1:-1:0
+row Infinity | Infinity | NaN
+done SELECT 1
+ready I
+> 62 SELECT sum(x::numeric), avg(x::numeric), var_pop(x::numeric)
+columns sum:1700:-1:-1:0 avg:1700:-1:-1:0 var_pop:1700:-1:-1:0
+row Infinity | Infinity | NaN
+done SELECT 1
+ready I
+> 63 SELECT sum(x::numeric), avg(x::numeric), var_pop(x::numeric)
+columns sum:1700:-1:-1:0 avg:1700:-1:-1:0 var_pop:1700:-1:-1:0
+row Infinity | Infinity | NaN
+done SELECT 1
+ready I
+> 64 SELECT sum(x::numeric), avg(x::numeric), var_pop(x::numeric)
+columns sum:1700:-1:-1:0 avg:1700:-1:-1:0 var_pop:1700:-1:-1:0
+row NaN | NaN | NaN
+done SELECT 1
+ready I
+> 65 SELECT sum(x::numeric), avg(x::numeric), var_pop(x::numeric)
+columns sum:1700:-1:-1:0 avg:1700:-1:-1:0 var_pop:1700:-1:-1:0
+row -Infinity | -Infinity | NaN
+done SELECT 1
+ready I
+> 66 SELECT avg(x::float8), var_pop(x::float8)
+columns avg:701:8:-1:0 var_pop:701:8:-1:0
+row 100000005 | 2.5
+done SELECT 1
+ready I
+> 67 SELECT avg(x::float8), var_pop(x::float8)
+columns avg:701:8:-1:0 var_pop:701:8:-1:0
+row 7000000000006 | 1
+done SELECT 1
+ready I
+> 68 SELECT regr_count(b, a) FROM aggtest
+columns regr_count:20:8:-1:0
+row 4
+done SELECT 1
+ready I
+> 69 SELECT regr_sxx(b, a) FROM aggtest
+columns regr_sxx:701:8:-1:0
+row 5099
+done SELECT 1
+ready I
+> 70 SELECT regr_syy(b, a) FROM aggtest
+columns regr_syy:701:8:-1:0
+row 68756.2156939293
+done SELECT 1
+ready I
+> 71 SELECT regr_sxy(b, a) FROM aggtest
+columns regr_sxy:701:8:-1:0
+row 2614.51582155004
+done SELECT 1
+ready I
+> 72 SELECT regr_avgx(b, a), regr_avgy(b, a) FROM aggtest
+columns regr_avgx:701:8:-1:0 regr_avgy:701:8:-1:0
+row 49.5 | 107.943152273074
+done SELECT 1
+ready I
+> 73 SELECT regr_r2(b, a) FROM aggtest
+columns regr_r2:701:8:-1:0
+row 0.0194977982031803
+done SELECT 1
+ready I
+> 74 SELECT regr_slope(b, a), regr_intercept(b, a) FROM aggtest
+columns regr_slope:701:8:-1:0 regr_intercept:701:8:-1:0
+row 0.512750700441271 | 82.5619926012309
+done SELECT 1
+ready I
+> 75 SELECT covar_pop(b, a), covar_samp(b, a) FROM aggtest
+columns covar_pop:701:8:-1:0 covar_samp:701:8:-1:0
+row 653.62895538751 | 871.505273850014
+done SELECT 1
+ready I
+> 76 SELECT corr(b, a) FROM aggtest
+columns corr:701:8:-1:0
+row 0.139634516517873
+done SELECT 1
+ready I
+> 77 SELECT covar_pop(1::float8,2::float8), covar_samp(3::float8,4::float8)
+columns covar_pop:701:8:-1:0 covar_samp:701:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> 78 SELECT covar_pop(1::float8,'inf'::float8), covar_samp(3::float8,'inf'::float8)
+columns covar_pop:701:8:-1:0 covar_samp:701:8:-1:0
+row NaN | null
+done SELECT 1
+ready I
+> 79 SELECT covar_pop(1::float8,'nan'::float8), covar_samp(3::float8,'nan'::float8)
+columns covar_pop:701:8:-1:0 covar_samp:701:8:-1:0
+row NaN | null
+done SELECT 1
+ready I
+> 80 CREATE TABLE regr_test (x float8, y float8)
+done CREATE TABLE
+ready I
+> 81 INSERT INTO regr_test VALUES (10,150),(20,250),(30,350),(80,540),(100,200)
+done INSERT 0 5
+ready I
+> 82 SELECT count(*), sum(x), regr_sxx(y,x), sum(y),regr_syy(y,x), regr_sxy(y,x)
+columns count:20:8:-1:0 sum:701:8:-1:0 regr_sxx:701:8:-1:0 sum:701:8:-1:0 regr_syy:701:8:-1:0 regr_sxy:701:8:-1:0
+row 4 | 140 | 2900 | 1290 | 83075 | 15050
+done SELECT 1
+ready I
+> 83 SELECT count(*), sum(x), regr_sxx(y,x), sum(y),regr_syy(y,x), regr_sxy(y,x)
+columns count:20:8:-1:0 sum:701:8:-1:0 regr_sxx:701:8:-1:0 sum:701:8:-1:0 regr_syy:701:8:-1:0 regr_sxy:701:8:-1:0
+row 5 | 240 | 6280 | 1490 | 95080 | 8680
+done SELECT 1
+ready I
+> 84 SELECT float8_accum('{4,140,2900}'::float8[], 100)
+columns float8_accum:1022:-1:-1:0
+row {5,240,6280}
+done SELECT 1
+ready I
+> 85 SELECT float8_regr_accum('{4,140,2900,1290,83075,15050}'::float8[], 200, 100)
+columns float8_regr_accum:1022:-1:-1:0
+row {5,240,6280,1490,95080,8680}
+done SELECT 1
+ready I
+> 86 SELECT count(*), sum(x), regr_sxx(y,x), sum(y),regr_syy(y,x), regr_sxy(y,x)
+columns count:20:8:-1:0 sum:701:8:-1:0 regr_sxx:701:8:-1:0 sum:701:8:-1:0 regr_syy:701:8:-1:0 regr_sxy:701:8:-1:0
+row 3 | 60 | 200 | 750 | 20000 | 2000
+done SELECT 1
+ready I
+> 87 SELECT count(*), sum(x), regr_sxx(y,x), sum(y),regr_syy(y,x), regr_sxy(y,x)
+columns count:20:8:-1:0 sum:701:8:-1:0 regr_sxx:701:8:-1:0 sum:701:8:-1:0 regr_syy:701:8:-1:0 regr_sxy:701:8:-1:0
+row 2 | 180 | 200 | 740 | 57800 | -3400
+done SELECT 1
+ready I
+> 88 SELECT float8_combine('{3,60,200}'::float8[], '{0,0,0}'::float8[])
+columns float8_combine:1022:-1:-1:0
+row {3,60,200}
+done SELECT 1
+ready I
+> 89 SELECT float8_combine('{0,0,0}'::float8[], '{2,180,200}'::float8[])
+columns float8_combine:1022:-1:-1:0
+row {2,180,200}
+done SELECT 1
+ready I
+> 90 SELECT float8_combine('{3,60,200}'::float8[], '{2,180,200}'::float8[])
+columns float8_combine:1022:-1:-1:0
+row {5,240,6280}
+done SELECT 1
+ready I
+> 91 SELECT float8_regr_combine('{3,60,200,750,20000,2000}'::float8[],
+columns float8_regr_combine:1022:-1:-1:0
+row {3,60,200,750,20000,2000}
+done SELECT 1
+ready I
+> 92 SELECT float8_regr_combine('{0,0,0,0,0,0}'::float8[],
+columns float8_regr_combine:1022:-1:-1:0
+row {2,180,200,740,57800,-3400}
+done SELECT 1
+ready I
+> 93 SELECT float8_regr_combine('{3,60,200,750,20000,2000}'::float8[],
+columns float8_regr_combine:1022:-1:-1:0
+row {5,240,6280,1490,95080,8680}
+done SELECT 1
+ready I
+> 94 DROP TABLE regr_test
+done DROP TABLE
+ready I
+> 95 SELECT count(four) AS cnt_1000 FROM onek
+columns cnt_1000:20:8:-1:0
+row 1000
+done SELECT 1
+ready I
+> 96 SELECT count(DISTINCT four) AS cnt_4 FROM onek
+columns cnt_4:20:8:-1:0
+row 4
+done SELECT 1
+ready I
+> 97 select ten, count(*), sum(four) from onek
+columns ten:23:4:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+row 0 | 100 | 100
+row 1 | 100 | 200
+row 2 | 100 | 100
+row 3 | 100 | 200
+row 4 | 100 | 100
+row 5 | 100 | 200
+row 6 | 100 | 100
+row 7 | 100 | 200
+row 8 | 100 | 100
+row 9 | 100 | 200
+done SELECT 10
+ready I
+> 98 select ten, count(four), sum(DISTINCT four) from onek
+columns ten:23:4:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+row 0 | 100 | 2
+row 1 | 100 | 4
+row 2 | 100 | 2
+row 3 | 100 | 4
+row 4 | 100 | 2
+row 5 | 100 | 4
+row 6 | 100 | 2
+row 7 | 100 | 4
+row 8 | 100 | 2
+row 9 | 100 | 4
+done SELECT 10
+ready I
+> 99 SELECT newavg(four) AS avg_1 FROM onek
+error | S ERROR | C 42883 | M function newavg(integer) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> 100 SELECT newsum(four) AS sum_1500 FROM onek
+error | S ERROR | C 42883 | M function newsum(integer) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> 101 SELECT newcnt(four) AS cnt_1000 FROM onek
+error | S ERROR | C 42883 | M function newcnt(integer) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> 102 SELECT newcnt(*) AS cnt_1000 FROM onek
+error | S ERROR | C 42883 | M function newcnt() does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> 103 SELECT oldcnt(*) AS cnt_1000 FROM onek
+error | S ERROR | C 42883 | M function oldcnt() does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> 104 SELECT sum2(q1,q2) FROM int8_tbl
+error | S ERROR | C 42883 | M function sum2(bigint, bigint) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> 105 select ten, sum(distinct four) from onek a
+columns ten:23:4:-1:0 sum:20:8:-1:0
+row 0 | 2
+row 2 | 2
+row 4 | 2
+row 6 | 2
+row 8 | 2
+done SELECT 5
+ready I
+> 106 select ten, sum(distinct four) from onek a
+error | S ERROR | C 42803 | M aggregate functions are not allowed in WHERE | P 114
+ready I
+> 107 select
+columns max:23:4:-1:0
+row 9999
+done SELECT 1
+ready I
+> 108 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Output: s1.s1, s2.s2, (sum((s1.s1 + s2.s2)))
+row   Sort Key: s1.s1, s2.s2
+row   ->  Nested Loop
+row         Output: s1.s1, s2.s2, (sum((s1.s1 + s2.s2)))
+row         ->  Function Scan on pg_catalog.generate_series s1
+row               Output: s1.s1
+row               Function Call: generate_series(1, 3)
+row         ->  HashAggregate
+row               Output: s2.s2, sum((s1.s1 + s2.s2))
+row               Group Key: s2.s2
+row               ->  Function Scan on pg_catalog.generate_series s2
+row                     Output: s2.s2
+row                     Function Call: generate_series(1, 3)
+done EXPLAIN
+ready I
+> 109 select s1, s2, sm
+columns s1:23:4:-1:0 s2:23:4:-1:0 sm:20:8:-1:0
+row 1 | 1 | 2
+row 1 | 2 | 3
+row 1 | 3 | 4
+row 2 | 1 | 3
+row 2 | 2 | 4
+row 2 | 3 | 5
+row 3 | 1 | 4
+row 3 | 2 | 5
+row 3 | 3 | 6
+done SELECT 9
+ready I
+> 110 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Function Scan on pg_catalog.generate_series x
+row   Output: ARRAY(SubPlan 1)
+row   Function Call: generate_series(1, 3)
+row   SubPlan 1
+row     ->  Sort
+row           Output: (sum((x.x + y.y))), y.y
+row           Sort Key: (sum((x.x + y.y)))
+row           ->  HashAggregate
+row                 Output: sum((x.x + y.y)), y.y
+row                 Group Key: y.y
+row                 ->  Function Scan on pg_catalog.generate_series y
+row                       Output: y.y
+row                       Function Call: generate_series(1, 3)
+done EXPLAIN
+ready I
+> 111 select array(select sum(x+y) s
+columns array:1016:-1:-1:0
+row {2,3,4}
+row {3,4,5}
+row {4,5,6}
+done SELECT 3
+ready I
+> 112 CREATE TEMPORARY TABLE bitwise_test(
+done CREATE TABLE
+ready I
+> 113 SELECT
+columns ?:21:2:-1:0 ?:23:4:-1:0 ?:20:8:-1:0
+row null | null | null
+done SELECT 1
+ready I
+> 114 COPY bitwise_test FROM STDIN NULL 'null'
+error | S ERROR | C 57014 | M COPY from stdin failed: no data | W COPY bitwise_test, line 1
+ready I
+> 115 SELECT
+columns 1:21:2:-1:0 1:23:4:-1:0 1:20:8:-1:0 ?:23:4:-1:0 0:21:2:-1:0 0100:1560:-1:-1:0 7:21:2:-1:0 7:23:4:-1:0 7:20:8:-1:0 ?:23:4:-1:0 7:21:2:-1:0 1101:1560:-1:-1:0 5:21:2:-1:0 5:23:4:-1:0 5:20:8:-1:0 ?:23:4:-1:0 7:21:2:-1:0 1101:1560:-1:-1:0
+row null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null
+done SELECT 1
+ready I
+> 116 SELECT
+columns t:16:1:-1:0 t:16:1:-1:0 t:16:1:-1:0 t:16:1:-1:0 t:16:1:-1:0 t:16:1:-1:0 t:16:1:-1:0 t:16:1:-1:0 t:16:1:-1:0
+row t | t | t | t | t | t | t | t | t
+done SELECT 1
+ready I
+> 117 SELECT
+columns t:16:1:-1:0 t:16:1:-1:0 t:16:1:-1:0 t:16:1:-1:0 t:16:1:-1:0 t:16:1:-1:0 t:16:1:-1:0 t:16:1:-1:0 t:16:1:-1:0
+row t | t | t | t | t | t | t | t | t
+done SELECT 1
+ready I
+> 118 CREATE TEMPORARY TABLE bool_test(
+done CREATE TABLE
+ready I
+> 119 SELECT
+columns n:16:1:-1:0 n:16:1:-1:0
+row null | null
+done SELECT 1
+ready I
+> 120 COPY bool_test FROM STDIN NULL 'null'
+error | S ERROR | C 57014 | M COPY from stdin failed: no data | W COPY bool_test, line 1
+ready I
+> 121 SELECT
+columns f:16:1:-1:0 t:16:1:-1:0 f:16:1:-1:0 n:16:1:-1:0 f:16:1:-1:0 t:16:1:-1:0
+row null | null | null | null | null | null
+done SELECT 1
+ready I
+> 122 SELECT
+columns f:16:1:-1:0 t:16:1:-1:0 f:16:1:-1:0 n:16:1:-1:0 f:16:1:-1:0 t:16:1:-1:0
+row null | null | null | null | null | null
+done SELECT 1
+ready I
+> 123 SELECT
+columns t:16:1:-1:0 t:16:1:-1:0 f:16:1:-1:0 n:16:1:-1:0 f:16:1:-1:0 t:16:1:-1:0
+row null | null | null | null | null | null
+done SELECT 1
+ready I
+> 124 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                 Index Cond: (unique1 IS NOT NULL)
+row           ->  Index Only Scan using tenk1_unique1 on tenk1
+row     ->  Limit
+row   InitPlan 1
+row Result
+done EXPLAIN
+ready I
+> 125 select min(unique1) from tenk1
+columns min:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 126 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                 Index Cond: (unique1 IS NOT NULL)
+row           ->  Index Only Scan Backward using tenk1_unique1 on tenk1
+row     ->  Limit
+row   InitPlan 1
+row Result
+done EXPLAIN
+ready I
+> 127 select max(unique1) from tenk1
+columns max:23:4:-1:0
+row 9999
+done SELECT 1
+ready I
+> 128 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                 Index Cond: ((unique1 IS NOT NULL) AND (unique1 < 42))
+row           ->  Index Only Scan Backward using tenk1_unique1 on tenk1
+row     ->  Limit
+row   InitPlan 1
+row Result
+done EXPLAIN
+ready I
+> 129 select max(unique1) from tenk1 where unique1 < 42
+columns max:23:4:-1:0
+row 41
+done SELECT 1
+ready I
+> 130 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                 Index Cond: ((unique1 IS NOT NULL) AND (unique1 > 42))
+row           ->  Index Only Scan Backward using tenk1_unique1 on tenk1
+row     ->  Limit
+row   InitPlan 1
+row Result
+done EXPLAIN
+ready I
+> 131 select max(unique1) from tenk1 where unique1 > 42
+columns max:23:4:-1:0
+row 9999
+done SELECT 1
+ready I
+> 132 begin
+done BEGIN
+ready T
+> 133 set local max_parallel_workers_per_gather = 0
+done SET
+ready T
+> 134 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                 Index Cond: ((unique1 IS NOT NULL) AND (unique1 > 42000))
+row           ->  Index Only Scan Backward using tenk1_unique1 on tenk1
+row     ->  Limit
+row   InitPlan 1
+row Result
+done EXPLAIN
+ready T
+> 135 select max(unique1) from tenk1 where unique1 > 42000
+columns max:23:4:-1:0
+row null
+done SELECT 1
+ready T
+> 136 rollback
+done ROLLBACK
+ready I
+> 137 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                 Index Cond: ((thousand = 33) AND (tenthous IS NOT NULL))
+row           ->  Index Only Scan Backward using tenk1_thous_tenthous on tenk1
+row     ->  Limit
+row   InitPlan 1
+row Result
+done EXPLAIN
+ready I
+> 138 select max(tenthous) from tenk1 where thousand = 33
+columns max:23:4:-1:0
+row 9033
+done SELECT 1
+ready I
+> 139 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                 Index Cond: ((thousand = 33) AND (tenthous IS NOT NULL))
+row           ->  Index Only Scan using tenk1_thous_tenthous on tenk1
+row     ->  Limit
+row   InitPlan 1
+row Result
+done EXPLAIN
+ready I
+> 140 select min(tenthous) from tenk1 where thousand = 33
+columns min:23:4:-1:0
+row 33
+done SELECT 1
+ready I
+> 141 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                         Index Cond: ((unique1 IS NOT NULL) AND (unique1 > int4_tbl.f1))
+row                   ->  Index Only Scan using tenk1_unique1 on tenk1
+row             ->  Limit
+row           InitPlan 1
+row     ->  Result
+row   SubPlan 2
+row Seq Scan on int4_tbl
+done EXPLAIN
+ready I
+> 142 select f1, (select min(unique1) from tenk1 where unique1 > f1) AS gt
+columns f1:23:4:-1:0 gt:23:4:-1:0
+row -123456 | 0
+row -2147483647 | 0
+row 0 | 1
+row 123456 | null
+row 2147483647 | null
+done SELECT 5
+ready I
+> 143 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                 Index Cond: (unique2 IS NOT NULL)
+row           ->  Index Only Scan Backward using tenk1_unique2 on tenk1
+row     ->  Limit
+row   ->  Result
+row   Group Key: (InitPlan 1).col1
+row   InitPlan 1
+row HashAggregate
+done EXPLAIN
+ready I
+> 144 select distinct max(unique2) from tenk1
+columns max:23:4:-1:0
+row 9999
+done SELECT 1
+ready I
+> 145 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Sort Key: ((InitPlan 1).col1)
+row   InitPlan 1
+row     ->  Limit
+row           ->  Index Only Scan Backward using tenk1_unique2 on tenk1
+row                 Index Cond: (unique2 IS NOT NULL)
+row   ->  Result
+done EXPLAIN
+ready I
+> 146 select max(unique2) from tenk1 order by 1
+columns max:23:4:-1:0
+row 9999
+done SELECT 1
+ready I
+> 147 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Sort Key: ((InitPlan 1).col1)
+row   InitPlan 1
+row     ->  Limit
+row           ->  Index Only Scan Backward using tenk1_unique2 on tenk1
+row                 Index Cond: (unique2 IS NOT NULL)
+row   ->  Result
+done EXPLAIN
+ready I
+> 148 select max(unique2) from tenk1 order by max(unique2)
+columns max:23:4:-1:0
+row 9999
+done SELECT 1
+ready I
+> 149 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Sort Key: (((InitPlan 1).col1 + 1))
+row   InitPlan 1
+row     ->  Limit
+row           ->  Index Only Scan Backward using tenk1_unique2 on tenk1
+row                 Index Cond: (unique2 IS NOT NULL)
+row   ->  Result
+done EXPLAIN
+ready I
+> 150 select max(unique2) from tenk1 order by max(unique2)+1
+columns max:23:4:-1:0
+row 9999
+done SELECT 1
+ready I
+> 151 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Sort Key: (generate_series(1, 3)) DESC
+row   InitPlan 1
+row     ->  Limit
+row           ->  Index Only Scan Backward using tenk1_unique2 on tenk1
+row                 Index Cond: (unique2 IS NOT NULL)
+row   ->  ProjectSet
+row         ->  Result
+done EXPLAIN
+ready I
+> 152 select max(unique2), generate_series(1,3) as g from tenk1 order by g desc
+columns max:23:4:-1:0 g:23:4:-1:0
+row 9999 | 3
+row 9999 | 2
+row 9999 | 1
+done SELECT 3
+ready I
+> 153 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                 ->  Seq Scan on tenk1
+row                 One-Time Filter: (100 IS NOT NULL)
+row           ->  Result
+row     ->  Limit
+row   InitPlan 1
+row Result
+done EXPLAIN
+ready I
+> 154 select max(100) from tenk1
+columns max:23:4:-1:0
+row 100
+done SELECT 1
+ready I
+> 155 create table minmaxtest(f1 int)
+done CREATE TABLE
+ready I
+> 156 create table minmaxtest1() inherits (minmaxtest)
+done CREATE TABLE
+ready I
+> 157 create table minmaxtest2() inherits (minmaxtest)
+done CREATE TABLE
+ready I
+> 158 create table minmaxtest3() inherits (minmaxtest)
+done CREATE TABLE
+ready I
+> 159 create index minmaxtesti on minmaxtest(f1)
+done CREATE INDEX
+ready I
+> 160 create index minmaxtest1i on minmaxtest1(f1)
+done CREATE INDEX
+ready I
+> 161 create index minmaxtest2i on minmaxtest2(f1 desc)
+done CREATE INDEX
+ready I
+> 162 create index minmaxtest3i on minmaxtest3(f1) where f1 is not null
+done CREATE INDEX
+ready I
+> 163 insert into minmaxtest values(11), (12)
+done INSERT 0 2
+ready I
+> 164 insert into minmaxtest1 values(13), (14)
+done INSERT 0 2
+ready I
+> 165 insert into minmaxtest2 values(15), (16)
+done INSERT 0 2
+ready I
+> 166 insert into minmaxtest3 values(17), (18)
+done INSERT 0 2
+ready I
+> 167 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                       Index Cond: (f1 IS NOT NULL)
+row                       Index Cond: (f1 IS NOT NULL)
+row                       Index Cond: (f1 IS NOT NULL)
+row                       Index Cond: (f1 IS NOT NULL)
+row                       Index Cond: (f1 IS NOT NULL)
+row                       Index Cond: (f1 IS NOT NULL)
+row                 ->  Index Only Scan Backward using minmaxtest1i on minmaxtest1 minmaxtest_7
+row                 ->  Index Only Scan Backward using minmaxtest2i on minmaxtest2 minmaxtest_3
+row                 ->  Index Only Scan Backward using minmaxtest3i on minmaxtest3 minmaxtest_9
+row                 ->  Index Only Scan Backward using minmaxtesti on minmaxtest minmaxtest_6
+row                 ->  Index Only Scan using minmaxtest1i on minmaxtest1 minmaxtest_2
+... 14 more lines, aba050b1db3d53d2
+ready I
+> 168 select min(f1), max(f1) from minmaxtest
+columns min:23:4:-1:0 max:23:4:-1:0
+row 11 | 18
+done SELECT 1
+ready I
+> 169 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                       Index Cond: (f1 IS NOT NULL)
+row                       Index Cond: (f1 IS NOT NULL)
+row                       Index Cond: (f1 IS NOT NULL)
+row                       Index Cond: (f1 IS NOT NULL)
+row                       Index Cond: (f1 IS NOT NULL)
+row                       Index Cond: (f1 IS NOT NULL)
+row                 ->  Index Only Scan Backward using minmaxtest1i on minmaxtest1 minmaxtest_7
+row                 ->  Index Only Scan Backward using minmaxtest2i on minmaxtest2 minmaxtest_3
+row                 ->  Index Only Scan Backward using minmaxtest3i on minmaxtest3 minmaxtest_9
+row                 ->  Index Only Scan Backward using minmaxtesti on minmaxtest minmaxtest_6
+row                 ->  Index Only Scan using minmaxtest1i on minmaxtest1 minmaxtest_2
+... 17 more lines, a59035dfae0bcf93
+ready I
+> 170 select distinct min(f1), max(f1) from minmaxtest
+columns min:23:4:-1:0 max:23:4:-1:0
+row 11 | 18
+done SELECT 1
+ready I
+> 171 drop table minmaxtest cascade
+notice | S NOTICE | C 00000 | M drop cascades to 3 other objects | D drop cascades to table minmaxtest1\ndrop cascades to table minmaxtest2\ndrop cascades to table minmaxtest3
+done DROP TABLE
+ready I
+> 172 begin
+done BEGIN
+ready T
+> 173 set local enable_sort = off
+done SET
+ready T
+> 174 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                         Filter: ((f1 IS NOT NULL) AND (f1 = t0.f1))
+row                   ->  Seq Scan on int4_tbl t1
+row             ->  Limit
+row           ->  Result
+row           Group Key: (InitPlan 1).col1
+row           InitPlan 1
+row     ->  HashAggregate
+row   SubPlan 2
+row Seq Scan on int4_tbl t0
+done EXPLAIN
+ready T
+> 175 select f1, (select distinct min(t1.f1) from int4_tbl t1 where t1.f1 = t0.f1)
+columns f1:23:4:-1:0 min:23:4:-1:0
+row -123456 | -123456
+row -2147483647 | -2147483647
+row 0 | 0
+row 123456 | 123456
+row 2147483647 | 2147483647
+done SELECT 5
+ready T
+> 176 rollback
+done ROLLBACK
+ready I
+> 177 select max(min(unique1)) from tenk1
+error | S ERROR | C 42803 | M aggregate function calls cannot be nested | P 12
+ready I
+> 178 select (select max(min(unique1)) from int8_tbl) from tenk1
+error | S ERROR | C 42803 | M aggregate function calls cannot be nested | P 20
+ready I
+> 179 select avg((select avg(a1.col1 order by (select avg(a2.col2) from tenk1 a3))
+error | S ERROR | C 42803 | M aggregate function calls cannot be nested | P 49
+ready I
+> 180 create temp table t1 (a int, b int, c int, d int, primary key (a, b))
+done CREATE TABLE
+ready I
+> 181 create temp table t2 (x int, y int, z int, primary key (x, y))
+done CREATE TABLE
+ready I
+> 182 create temp table t3 (a int, b int, c int, primary key(a, b) deferrable)
+done CREATE TABLE
+ready I
+> 183 explain (costs off) select * from t1 group by a,b,c,d
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Seq Scan on t1
+row   Group Key: a, b
+row HashAggregate
+done EXPLAIN
+ready I
+> 184 explain (costs off) select a,c from t1 group by a,c,d
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Seq Scan on t1
+row   Group Key: a, c, d
+row HashAggregate
+done EXPLAIN
+ready I
+> 185 explain (costs off) select *
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Seq Scan on t1
+row         ->  Hash
+row         ->  Seq Scan on t2
+row         Hash Cond: ((t2.x = t1.a) AND (t2.y = t1.b))
+row   ->  Hash Join
+row   Group Key: t1.a, t1.b
+row HashAggregate
+done EXPLAIN
+ready I
+> 186 explain (costs off) select t1.*,t2.x,t2.z
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Seq Scan on t1
+row         ->  Hash
+row         ->  Seq Scan on t2
+row         Hash Cond: ((t2.x = t1.a) AND (t2.y = t1.b))
+row   ->  Hash Join
+row   Group Key: t1.a, t1.b, t2.z
+row HashAggregate
+done EXPLAIN
+ready I
+> 187 explain (costs off) select * from t3 group by a,b,c
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Seq Scan on t3
+row   Group Key: a, b, c
+row HashAggregate
+done EXPLAIN
+ready I
+> 188 create temp table t1c () inherits (t1)
+done CREATE TABLE
+ready I
+> 189 explain (costs off) select * from t1 group by a,b,c,d
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Seq Scan on t1 t1_1
+row         ->  Seq Scan on t1c t1_2
+row   ->  Append
+row   Group Key: t1.a, t1.b, t1.c, t1.d
+row HashAggregate
+done EXPLAIN
+ready I
+> 190 explain (costs off) select * from only t1 group by a,b,c,d
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Seq Scan on t1
+row   Group Key: a, b
+row HashAggregate
+done EXPLAIN
+ready I
+> 191 create temp table p_t1 (
+done CREATE TABLE
+ready I
+> 192 create temp table p_t1_1 partition of p_t1 for values in(1)
+done CREATE TABLE
+ready I
+> 193 create temp table p_t1_2 partition of p_t1 for values in(2)
+done CREATE TABLE
+ready I
+> 194 explain (costs off) select * from p_t1 group by a,b,c,d
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Seq Scan on p_t1_1
+row         ->  Seq Scan on p_t1_2
+row   ->  Append
+row   Group Key: p_t1.a, p_t1.b
+row HashAggregate
+done EXPLAIN
+ready I
+> 195 drop table t1 cascade
+notice | S NOTICE | C 00000 | M drop cascades to table t1c
+done DROP TABLE
+ready I
+> 196 drop table t2
+done DROP TABLE
+ready I
+> 197 drop table t3
+done DROP TABLE
+ready I
+> 198 drop table p_t1
+done DROP TABLE
+ready I
+> 199 create temp table t1(f1 int, f2 int)
+done CREATE TABLE
+ready I
+> 200 create temp table t2(f1 bigint, f2 oid)
+done CREATE TABLE
+ready I
+> 201 select f1 from t1 left join t2 using (f1) group by f1
+columns f1:20:8:-1:0
+done SELECT 0
+ready I
+> 202 select f1 from t1 left join t2 using (f1) group by t1.f1
+columns f1:20:8:-1:0
+done SELECT 0
+ready I
+> 203 select t1.f1 from t1 left join t2 using (f1) group by t1.f1
+columns f1:23:4:-1:0
+done SELECT 0
+ready I
+> 204 select t1.f1 from t1 left join t2 using (f1) group by f1
+error | S ERROR | C 42803 | M column "t1.f1" must appear in the GROUP BY clause or be used in an aggregate function | P 8
+ready I
+> 205 select f1, count(*) from
+columns f1:20:8:-1:0 count:20:8:-1:0
+done SELECT 0
+ready I
+> 206 select f2, count(*) from
+columns f2:26:4:-1:0 count:20:8:-1:0
+done SELECT 0
+ready I
+> 207 drop table t1, t2
+done DROP TABLE
+ready I
+> 208 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Aggregate
+row   ->  Sort
+row         Sort Key: four
+row         ->  Seq Scan on tenk1
+done EXPLAIN
+ready I
+> 209 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Aggregate
+row   ->  Sort
+row         Sort Key: two
+row         ->  Seq Scan on tenk1
+done EXPLAIN
+ready I
+> 210 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Aggregate
+row   ->  Sort
+row         Sort Key: four
+row         ->  Seq Scan on tenk1
+done EXPLAIN
+ready I
+> 211 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Aggregate
+row   ->  Sort
+row         Sort Key: ten
+row         ->  Seq Scan on tenk1
+done EXPLAIN
+ready I
+> 212 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row GroupAggregate
+row   Group Key: ten
+row   ->  Sort
+row         Sort Key: ten, two, four
+row         ->  Seq Scan on tenk1
+done EXPLAIN
+ready I
+> 213 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row GroupAggregate
+row   Group Key: ten
+row   ->  Sort
+row         Sort Key: ten, four, two
+row         ->  Seq Scan on tenk1
+done EXPLAIN
+ready I
+> 214 select array_agg(distinct val)
+columns array_agg:1009:-1:-1:0
+row {NULL}
+done SELECT 1
+ready I
+> 215 set enable_presorted_aggregate to off
+done SET
+ready I
+> 216 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Aggregate
+row   ->  Seq Scan on tenk1
+done EXPLAIN
+ready I
+> 217 reset enable_presorted_aggregate
+done RESET
+ready I
+> 218 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Aggregate
+row   ->  Sort
+row         Sort Key: two
+row         ->  Seq Scan on tenk1
+done EXPLAIN
+ready I
+> 219 explain (costs off)
+error | S ERROR | C 42P01 | M relation "varchar_tbl" does not exist | P 92
+ready I
+> 220 explain (costs off)
+error | S ERROR | C 42P01 | M relation "varchar_tbl" does not exist | P 104
+ready I
+> 221 select array_agg(a order by b)
+columns array_agg:1007:-1:-1:0
+row {3,4,2,1}
+done SELECT 1
+ready I
+> 222 select array_agg(a order by a)
+columns array_agg:1007:-1:-1:0
+row {1,2,3,4}
+done SELECT 1
+ready I
+> 223 select array_agg(a order by a desc)
+columns array_agg:1007:-1:-1:0
+row {4,3,2,1}
+done SELECT 1
+ready I
+> 224 select array_agg(b order by a desc)
+columns array_agg:1007:-1:-1:0
+row {2,1,3,4}
+done SELECT 1
+ready I
+> 225 select array_agg(distinct a)
+columns array_agg:1007:-1:-1:0
+row {1,2,3,NULL}
+done SELECT 1
+ready I
+> 226 select array_agg(distinct a order by a)
+columns array_agg:1007:-1:-1:0
+row {1,2,3,NULL}
+done SELECT 1
+ready I
+> 227 select array_agg(distinct a order by a desc)
+columns array_agg:1007:-1:-1:0
+row {NULL,3,2,1}
+done SELECT 1
+ready I
+> 228 select array_agg(distinct a order by a desc nulls last)
+columns array_agg:1007:-1:-1:0
+row {3,2,1,NULL}
+done SELECT 1
+ready I
+> 229 select aggfstr(a,b,c)
+error | S ERROR | C 42883 | M function aggfstr(integer, integer, text) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> 230 select aggfns(a,b,c)
+error | S ERROR | C 42883 | M function aggfns(integer, integer, text) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> 231 select aggfstr(distinct a,b,c)
+error | S ERROR | C 42883 | M function aggfstr(integer, integer, text) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> 232 select aggfns(distinct a,b,c)
+error | S ERROR | C 42883 | M function aggfns(integer, integer, text) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> 233 select aggfstr(distinct a,b,c order by b)
+error | S ERROR | C 42883 | M function aggfstr(integer, integer, text) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> 234 select aggfns(distinct a,b,c order by b)
+error | S ERROR | C 42883 | M function aggfns(integer, integer, text) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> 235 select aggfns(distinct a,a,c order by c using ~<~,a)
+error | S ERROR | C 42883 | M function aggfns(integer, integer, text) does not exist | H No aggregate function matches the given name and argument types. Perhaps you misplaced ORDER BY; ORDER BY must appear after all regular arguments of the aggregate. | P 8
+ready I
+> 236 select aggfns(distinct a,a,c order by c using ~<~)
+error | S ERROR | C 42883 | M function aggfns(integer, integer, text) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> 237 select aggfns(distinct a,a,c order by a)
+error | S ERROR | C 42883 | M function aggfns(integer, integer, text) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> 238 select aggfns(distinct a,b,c order by a,c using ~<~,b)
+error | S ERROR | C 42883 | M function aggfns(integer, integer, text) does not exist | H No aggregate function matches the given name and argument types. Perhaps you misplaced ORDER BY; ORDER BY must appear after all regular arguments of the aggregate. | P 8
+ready I
+> 239 select array_agg(distinct r order by r using <, r using *<)
+columns array_agg:2287:-1:-1:0
+row {(0),(-0)}
+done SELECT 1
+ready I
+> 240 set enable_presorted_aggregate to off
+done SET
+ready I
+> 241 select array_agg(distinct r order by r using <, r using *<)
+columns array_agg:2287:-1:-1:0
+row {(0),(-0)}
+done SELECT 1
+ready I
+> 242 select array_agg(r order by r using <, r using *<)
+columns array_agg:2287:-1:-1:0
+row {(0),(-0)}
+done SELECT 1
+ready I
+> 243 reset enable_presorted_aggregate
+done RESET
+ready I
+> 244 select
+columns string_agg:25:-1:-1:0 sum:1700:-1:-1:0
+row a | 1
+done SELECT 1
+ready I
+> 245 create view agg_view1 as
+error | S ERROR | C 42883 | M function aggfns(integer, integer, text) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 35
+ready I
+> 246 select * from agg_view1
+error | S ERROR | C 42P01 | M relation "agg_view1" does not exist | P 15
+ready I
+> 247 select pg_get_viewdef('agg_view1'::regclass)
+error | S ERROR | C 42P01 | M relation "agg_view1" does not exist | P 23
+ready I
+> 248 create or replace view agg_view1 as
+error | S ERROR | C 42883 | M function aggfns(integer, integer, text) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 46
+ready I
+> 249 select * from agg_view1
+error | S ERROR | C 42P01 | M relation "agg_view1" does not exist | P 15
+ready I
+> 250 select pg_get_viewdef('agg_view1'::regclass)
+error | S ERROR | C 42P01 | M relation "agg_view1" does not exist | P 23
+ready I
+> 251 create or replace view agg_view1 as
+error | S ERROR | C 42883 | M function aggfns(integer, integer, text) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 46
+ready I
+> 252 select * from agg_view1
+error | S ERROR | C 42P01 | M relation "agg_view1" does not exist | P 15
+ready I
+> 253 select pg_get_viewdef('agg_view1'::regclass)
+error | S ERROR | C 42P01 | M relation "agg_view1" does not exist | P 23
+ready I
+> 254 create or replace view agg_view1 as
+error | S ERROR | C 42883 | M function aggfns(integer, integer, text) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 46
+ready I
+> 255 select * from agg_view1
+error | S ERROR | C 42P01 | M relation "agg_view1" does not exist | P 15
+ready I
+> 256 select pg_get_viewdef('agg_view1'::regclass)
+error | S ERROR | C 42P01 | M relation "agg_view1" does not exist | P 23
+ready I
+> 257 create or replace view agg_view1 as
+error | S ERROR | C 42883 | M function aggfns(integer, integer, text) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 46
+ready I
+> 258 select * from agg_view1
+error | S ERROR | C 42P01 | M relation "agg_view1" does not exist | P 15
+ready I
+> 259 select pg_get_viewdef('agg_view1'::regclass)
+error | S ERROR | C 42P01 | M relation "agg_view1" does not exist | P 23
+ready I
+> 260 create or replace view agg_view1 as
+error | S ERROR | C 42883 | M function aggfns(integer, integer, text) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 46
+ready I
+> 261 select * from agg_view1
+error | S ERROR | C 42P01 | M relation "agg_view1" does not exist | P 15
+ready I
+> 262 select pg_get_viewdef('agg_view1'::regclass)
+error | S ERROR | C 42P01 | M relation "agg_view1" does not exist | P 23
+ready I
+> 263 create or replace view agg_view1 as
+error | S ERROR | C 42883 | M function aggfns(integer, integer, text) does not exist | H No aggregate function matches the given name and argument types. Perhaps you misplaced ORDER BY; ORDER BY must appear after all regular arguments of the aggregate. | P 46
+ready I
+> 264 select * from agg_view1
+error | S ERROR | C 42P01 | M relation "agg_view1" does not exist | P 15
+ready I
+> 265 select pg_get_viewdef('agg_view1'::regclass)
+error | S ERROR | C 42P01 | M relation "agg_view1" does not exist | P 23
+ready I
+> 266 drop view agg_view1
+error | S ERROR | C 42P01 | M view "agg_view1" does not exist
+ready I
+> 267 select aggfns(distinct a,b,c order by i)
+error | S ERROR | C 42883 | M function aggfns(integer, integer, text) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> 268 select aggfns(distinct a,b,c order by a,b+1)
+error | S ERROR | C 42883 | M function aggfns(integer, integer, text) does not exist | H No aggregate function matches the given name and argument types. Perhaps you misplaced ORDER BY; ORDER BY must appear after all regular arguments of the aggregate. | P 8
+ready I
+> 269 select aggfns(distinct a,b,c order by a,b,i,c)
+error | S ERROR | C 42883 | M function aggfns(integer, integer, text) does not exist | H No aggregate function matches the given name and argument types. Perhaps you misplaced ORDER BY; ORDER BY must appear after all regular arguments of the aggregate. | P 8
+ready I
+> 270 select aggfns(distinct a,a,c order by a,b)
+error | S ERROR | C 42883 | M function aggfns(integer, integer, text) does not exist | H No aggregate function matches the given name and argument types. Perhaps you misplaced ORDER BY; ORDER BY must appear after all regular arguments of the aggregate. | P 8
+ready I
+> 271 select string_agg(a,',') from (values('aaaa'),('bbbb'),('cccc')) g(a)
+columns string_agg:25:-1:-1:0
+row aaaa,bbbb,cccc
+done SELECT 1
+ready I
+> 272 select string_agg(a,',') from (values('aaaa'),(null),('bbbb'),('cccc')) g(a)
+columns string_agg:25:-1:-1:0
+row aaaa,bbbb,cccc
+done SELECT 1
+ready I
+> 273 select string_agg(a,'AB') from (values(null),(null),('bbbb'),('cccc')) g(a)
+columns string_agg:25:-1:-1:0
+row bbbbABcccc
+done SELECT 1
+ready I
+> 274 select string_agg(a,',') from (values(null),(null)) g(a)
+columns string_agg:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 275 select string_agg(distinct f1, ',' order by f1) from varchar_tbl
+error | S ERROR | C 42P01 | M relation "varchar_tbl" does not exist | P 54
+ready I
+> 276 select string_agg(distinct f1::text, ',' order by f1) from varchar_tbl
+error | S ERROR | C 42P01 | M relation "varchar_tbl" does not exist | P 60
+ready I
+> 277 select string_agg(distinct f1, ',' order by f1::text) from varchar_tbl
+error | S ERROR | C 42P01 | M relation "varchar_tbl" does not exist | P 60
+ready I
+> 278 select string_agg(distinct f1::text, ',' order by f1::text) from varchar_tbl
+error | S ERROR | C 42P01 | M relation "varchar_tbl" does not exist | P 66
+ready I
+> 279 create table bytea_test_table(v bytea)
+done CREATE TABLE
+ready I
+> 280 select string_agg(v, '') from bytea_test_table
+columns string_agg:17:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 281 insert into bytea_test_table values(decode('ff','hex'))
+done INSERT 0 1
+ready I
+> 282 select string_agg(v, '') from bytea_test_table
+columns string_agg:17:-1:-1:0
+row \xff
+done SELECT 1
+ready I
+> 283 insert into bytea_test_table values(decode('aa','hex'))
+done INSERT 0 1
+ready I
+> 284 select string_agg(v, '') from bytea_test_table
+columns string_agg:17:-1:-1:0
+row \xffaa
+done SELECT 1
+ready I
+> 285 select string_agg(v, NULL) from bytea_test_table
+columns string_agg:17:-1:-1:0
+row \xffaa
+done SELECT 1
+ready I
+> 286 select string_agg(v, decode('ee', 'hex')) from bytea_test_table
+columns string_agg:17:-1:-1:0
+row \xffeeaa
+done SELECT 1
+ready I
+> 287 drop table bytea_test_table
+done DROP TABLE
+ready I
+> 288 create table pagg_test (x int, y int) with (autovacuum_enabled = off)
+done CREATE TABLE
+ready I
+> 289 insert into pagg_test
+done INSERT 0 5000
+ready I
+> 290 set parallel_setup_cost TO 0
+done SET
+ready I
+> 291 set parallel_tuple_cost TO 0
+done SET
+ready I
+> 292 set parallel_leader_participation TO 0
+done SET
+ready I
+> 293 set min_parallel_table_scan_size = 0
+done SET
+ready I
+> 294 set bytea_output = 'escape'
+done SET
+ready I
+> 295 set max_parallel_workers_per_gather = 2
+done SET
+ready I
+> 296 create view v_pagg_test AS
+done CREATE VIEW
+ready I
+> 297 select * from v_pagg_test order by y
+columns y:23:4:-1:0 tmin:23:4:-1:0 tmax:23:4:-1:0 tndistinct:20:8:-1:0 bmin:25:-1:-1:0 bmax:25:-1:-1:0 bndistinct:20:8:-1:0 amin:23:4:-1:0 amax:23:4:-1:0 andistinct:20:8:-1:0 aamin:23:4:-1:0 aamax:23:4:-1:0 aandistinct:20:8:-1:0
+row 0 | 10 | 5000 | 500 | 10 | 990 | 500 | 10 | 5000 | 500 | 10 | 5000 | 500
+row 1 | 11 | 4991 | 250 | 1011 | 991 | 250 | 11 | 4991 | 250 | 11 | 4991 | 250
+row 2 | 2 | 4992 | 500 | 1002 | 992 | 500 | 2 | 4992 | 500 | 2 | 4992 | 500
+row 3 | 3 | 4983 | 250 | 1003 | 983 | 250 | 3 | 4983 | 250 | 3 | 4983 | 250
+row 4 | 4 | 4994 | 500 | 1004 | 994 | 500 | 4 | 4994 | 500 | 4 | 4994 | 500
+row 5 | 15 | 4995 | 250 | 1015 | 995 | 250 | 15 | 4995 | 250 | 15 | 4995 | 250
+row 6 | 6 | 4996 | 500 | 1006 | 996 | 500 | 6 | 4996 | 500 | 6 | 4996 | 500
+row 7 | 7 | 4987 | 250 | 1007 | 987 | 250 | 7 | 4987 | 250 | 7 | 4987 | 250
+row 8 | 8 | 4998 | 500 | 1008 | 998 | 500 | 8 | 4998 | 500 | 8 | 4998 | 500
+row 9 | 19 | 4999 | 250 | 1019 | 999 | 250 | 19 | 4999 | 250 | 19 | 4999 | 250
+done SELECT 10
+ready I
+> 298 explain (costs off) select * from v_pagg_test order by y
+columns QUERY PLAN:25:-1:-1:0
+row GroupAggregate
+row   Group Key: pagg_test.y
+row   ->  Sort
+row         Sort Key: pagg_test.y, (((unnest(regexp_split_to_array((string_agg((pagg_test.x)::text, ','::text)), ','::text))))::integer)
+row         ->  Result
+row               ->  ProjectSet
+row                     ->  Finalize HashAggregate
+row                           Group Key: pagg_test.y
+row                           ->  Gather
+row                                 Workers Planned: 2
+row                                 ->  Partial HashAggregate
+row                                       Group Key: pagg_test.y
+row                                       ->  Parallel Seq Scan on pagg_test
+done EXPLAIN
+ready I
+> 299 set max_parallel_workers_per_gather = 0
+done SET
+ready I
+> 300 select * from v_pagg_test order by y
+columns y:23:4:-1:0 tmin:23:4:-1:0 tmax:23:4:-1:0 tndistinct:20:8:-1:0 bmin:25:-1:-1:0 bmax:25:-1:-1:0 bndistinct:20:8:-1:0 amin:23:4:-1:0 amax:23:4:-1:0 andistinct:20:8:-1:0 aamin:23:4:-1:0 aamax:23:4:-1:0 aandistinct:20:8:-1:0
+row 0 | 10 | 5000 | 500 | 10 | 990 | 500 | 10 | 5000 | 500 | 10 | 5000 | 500
+row 1 | 11 | 4991 | 250 | 1011 | 991 | 250 | 11 | 4991 | 250 | 11 | 4991 | 250
+row 2 | 2 | 4992 | 500 | 1002 | 992 | 500 | 2 | 4992 | 500 | 2 | 4992 | 500
+row 3 | 3 | 4983 | 250 | 1003 | 983 | 250 | 3 | 4983 | 250 | 3 | 4983 | 250
+row 4 | 4 | 4994 | 500 | 1004 | 994 | 500 | 4 | 4994 | 500 | 4 | 4994 | 500
+row 5 | 15 | 4995 | 250 | 1015 | 995 | 250 | 15 | 4995 | 250 | 15 | 4995 | 250
+row 6 | 6 | 4996 | 500 | 1006 | 996 | 500 | 6 | 4996 | 500 | 6 | 4996 | 500
+row 7 | 7 | 4987 | 250 | 1007 | 987 | 250 | 7 | 4987 | 250 | 7 | 4987 | 250
+row 8 | 8 | 4998 | 500 | 1008 | 998 | 500 | 8 | 4998 | 500 | 8 | 4998 | 500
+row 9 | 19 | 4999 | 250 | 1019 | 999 | 250 | 19 | 4999 | 250 | 19 | 4999 | 250
+done SELECT 10
+ready I
+> 301 set max_parallel_workers_per_gather = 2
+done SET
+ready I
+> 302 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Parallel Seq Scan on pagg_test
+row         Workers Planned: 2
+row   ->  Gather
+row Aggregate
+done EXPLAIN
+ready I
+> 303 select array_dims(array_agg(s)) from (select * from pagg_test) s
+columns array_dims:25:-1:-1:0
+row [1:5000]
+done SELECT 1
+ready I
+> 304 reset max_parallel_workers_per_gather
+done RESET
+ready I
+> 305 reset bytea_output
+done RESET
+ready I
+> 306 reset min_parallel_table_scan_size
+done RESET
+ready I
+> 307 reset parallel_leader_participation
+done RESET
+ready I
+> 308 reset parallel_tuple_cost
+done RESET
+ready I
+> 309 reset parallel_setup_cost
+done RESET
+ready I
+> 310 drop view v_pagg_test
+done DROP VIEW
+ready I
+> 311 drop table pagg_test
+done DROP TABLE
+ready I
+> 312 select min(unique1) filter (where unique1 > 100) from tenk1
+columns min:23:4:-1:0
+row 101
+done SELECT 1
+ready I
+> 313 select sum(1/ten) filter (where ten > 0) from tenk1
+columns sum:20:8:-1:0
+row 1000
+done SELECT 1
+ready I
+> 314 select ten, sum(distinct four) filter (where four::text ~ '123') from onek a
+columns ten:23:4:-1:0 sum:20:8:-1:0
+row 0 | null
+row 1 | null
+row 2 | null
+row 3 | null
+row 4 | null
+row 5 | null
+row 6 | null
+row 7 | null
+row 8 | null
+row 9 | null
+done SELECT 10
+ready I
+> 315 select ten, sum(distinct four) filter (where four > 10) from onek a
+columns ten:23:4:-1:0 sum:20:8:-1:0
+row 0 | null
+row 2 | null
+row 4 | null
+row 6 | null
+row 8 | null
+done SELECT 5
+ready I
+> 316 select max(foo COLLATE "C") filter (where (bar collate "POSIX") > '0')
+columns max:25:-1:-1:0
+row a
+done SELECT 1
+ready I
+> 317 select any_value(v) filter (where v > 2) from (values (1), (2), (3)) as v (v)
+columns any_value:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> 318 select (select count(*)
+columns count:20:8:-1:0
+row 1
+row 1
+done SELECT 2
+ready I
+> 319 select (select count(*) filter (where outer_c <> 0)
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 320 select (select count(inner_c) filter (where outer_c <> 0)
+columns count:20:8:-1:0
+row 1
+row 1
+done SELECT 2
+ready I
+> 321 select
+columns max:23:4:-1:0
+row 9998
+done SELECT 1
+ready I
+> 322 select sum(unique1) FILTER (WHERE
+columns sum:20:8:-1:0
+row 4950
+done SELECT 1
+ready I
+> 323 select aggfns(distinct a,b,c order by a,c using ~<~,b) filter (where a > 1)
+error | S ERROR | C 42883 | M function aggfns(integer, integer, text) does not exist | H No aggregate function matches the given name and argument types. Perhaps you misplaced ORDER BY; ORDER BY must appear after all regular arguments of the aggregate. | P 8
+ready I
+> 324 select max(0) filter (where b1) from bool_test
+columns max:23:4:-1:0
+row null
+done SELECT 1
+ready I
+> 325 select (select max(0) filter (where b1)) from bool_test
+columns max:23:4:-1:0
+row null
+done SELECT 1
+ready I
+> 326 select max(unique1) filter (where sum(ten) > 0) from tenk1
+error | S ERROR | C 42803 | M aggregate functions are not allowed in FILTER | P 35
+ready I
+> 327 select (select max(unique1) filter (where sum(ten) > 0) from int8_tbl) from tenk1
+error | S ERROR | C 42803 | M aggregate function calls cannot be nested | P 43
+ready I
+> 328 select max(unique1) filter (where bool_or(ten > 0)) from tenk1
+error | S ERROR | C 42803 | M aggregate functions are not allowed in FILTER | P 35
+ready I
+> 329 select (select max(unique1) filter (where bool_or(ten > 0)) from int8_tbl) from tenk1
+error | S ERROR | C 42803 | M aggregate function calls cannot be nested | P 43
+ready I
+> 330 select p, percentile_cont(p) within group (order by x::float8)
+columns p:701:8:-1:0 percentile_cont:701:8:-1:0
+row 0 | 1
+row 0.1 | 1.4
+row 0.25 | 2
+row 0.4 | 2.6
+row 0.5 | 3
+row 0.6 | 3.4
+row 0.75 | 4
+row 0.9 | 4.6
+row 1 | 5
+done SELECT 9
+ready I
+> 331 select p, percentile_cont(p order by p) within group (order by x)  -- error
+error | S ERROR | C 42601 | M cannot use multiple ORDER BY clauses with WITHIN GROUP | P 41
+ready I
+> 332 select p, sum() within group (order by x::float8)  -- error
+error | S ERROR | C 42809 | M sum is not an ordered-set aggregate, so it cannot have WITHIN GROUP | P 11
+ready I
+> 333 select p, percentile_cont(p,p)  -- error
+error | S ERROR | C 42809 | M WITHIN GROUP is required for ordered-set aggregate percentile_cont | P 11
+ready I
+> 334 select percentile_cont(0.5) within group (order by b) from aggtest
+columns percentile_cont:701:8:-1:0
+row 53.4485001564026
+done SELECT 1
+ready I
+> 335 select percentile_cont(0.5) within group (order by b), sum(b) from aggtest
+columns percentile_cont:701:8:-1:0 sum:700:4:-1:0
+row 53.4485001564026 | 431.773
+done SELECT 1
+ready I
+> 336 select percentile_cont(0.5) within group (order by thousand) from tenk1
+columns percentile_cont:701:8:-1:0
+row 499.5
+done SELECT 1
+ready I
+> 337 select percentile_disc(0.5) within group (order by thousand) from tenk1
+columns percentile_disc:23:4:-1:0
+row 499
+done SELECT 1
+ready I
+> 338 select rank(3) within group (order by x)
+columns rank:20:8:-1:0
+row 5
+done SELECT 1
+ready I
+> 339 select cume_dist(3) within group (order by x)
+columns cume_dist:701:8:-1:0
+row 0.875
+done SELECT 1
+ready I
+> 340 select percent_rank(3) within group (order by x)
+columns percent_rank:701:8:-1:0
+row 0.5
+done SELECT 1
+ready I
+> 341 select dense_rank(3) within group (order by x)
+columns dense_rank:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 342 select percentile_disc(array[0,0.1,0.25,0.5,0.75,0.9,1]) within group (order by thousand)
+columns percentile_disc:1007:-1:-1:0
+row {0,99,249,499,749,899,999}
+done SELECT 1
+ready I
+> 343 select percentile_cont(array[0,0.25,0.5,0.75,1]) within group (order by thousand)
+columns percentile_cont:1022:-1:-1:0
+row {0,249.75,499.5,749.25,999}
+done SELECT 1
+ready I
+> 344 select percentile_disc(array[[null,1,0.5],[0.75,0.25,null]]) within group (order by thousand)
+columns percentile_disc:1007:-1:-1:0
+row {{NULL,999,499},{749,249,NULL}}
+done SELECT 1
+ready I
+> 345 select percentile_cont(array[0,1,0.25,0.75,0.5,1,0.3,0.32,0.35,0.38,0.4]) within group (order by x)
+columns percentile_cont:1022:-1:-1:0
+row {1,6,2.25,4.75,3.5,6,2.5,2.6,2.75,2.9,3}
+done SELECT 1
+ready I
+> 346 select ten, mode() within group (order by string4) from tenk1 group by ten
+columns ten:23:4:-1:0 mode:25:-1:-1:0
+row 0 | HHHHxx
+row 1 | OOOOxx
+row 2 | VVVVxx
+row 3 | OOOOxx
+row 4 | HHHHxx
+row 5 | HHHHxx
+row 6 | OOOOxx
+row 7 | AAAAxx
+row 8 | VVVVxx
+row 9 | VVVVxx
+done SELECT 10
+ready I
+> 347 select percentile_disc(array[0.25,0.5,0.75]) within group (order by x)
+columns percentile_disc:1009:-1:-1:0
+row {fred,jill,jim}
+done SELECT 1
+ready I
+> 348 select pg_collation_for(percentile_disc(1) within group (order by x collate "POSIX"))
+columns pg_collation_for:25:-1:-1:0
+row "POSIX"
+done SELECT 1
+ready I
+> 349 select test_rank(3) within group (order by x)
+error | S ERROR | C 42883 | M function test_rank(integer, integer) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> 350 select test_percentile_disc(0.5) within group (order by thousand) from tenk1
+error | S ERROR | C 42883 | M function test_percentile_disc(numeric, integer) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> 351 select rank(x) within group (order by x) from generate_series(1,5) x
+error | S ERROR | C 42803 | M column "x.x" must appear in the GROUP BY clause or be used in an aggregate function | D Direct arguments of an ordered-set aggregate must use only grouped columns. | P 13
+ready I
+> 352 select array(select percentile_disc(a) within group (order by x)
+error | S ERROR | C 42803 | M outer-level aggregate cannot contain a lower-level variable in its direct arguments | P 37
+ready I
+> 353 select rank(sum(x)) within group (order by x) from generate_series(1,5) x
+error | S ERROR | C 42803 | M aggregate function calls cannot be nested | P 13
+ready I
+> 354 select rank(3) within group (order by x) from (values ('fred'),('jim')) v(x)
+error | S ERROR | C 42804 | M WITHIN GROUP types text and integer cannot be matched | P 13
+ready I
+> 355 select rank(3) within group (order by stringu1,stringu2) from tenk1
+error | S ERROR | C 42883 | M function rank(integer, text, text) does not exist | H To use the hypothetical-set aggregate rank, the number of hypothetical direct arguments (here 1) must match the number of ordering columns (here 2). | P 8
+ready I
+> 356 select rank('fred') within group (order by x) from generate_series(1,5) x
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "fred" | P 13
+ready I
+> 357 select rank('adam'::text collate "C") within group (order by x collate "POSIX")
+error | S ERROR | C 42P21 | M collation mismatch between explicit collations "C" and "POSIX" | P 64
+ready I
+> 358 select rank('adam'::varchar) within group (order by x) from (values ('fred'),('jim')) v(x)
+columns rank:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 359 select rank('3') within group (order by x) from generate_series(1,5) x
+columns rank:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 360 select percent_rank(0) within group (order by x) from generate_series(1,0) x
+columns percent_rank:701:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 361 create view aggordview1 as
+done CREATE VIEW
+ready I
+> 362 select pg_get_viewdef('aggordview1')
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c4543542074656e2c0a2020202070657263656e74696c655f646973632828302e35293a3a646f75626c6520707265636973696f6e292057495448494e2047524f555020284f524445522042592074686f7573616e6429204153207035302c0a2020202070657263656e74696c655f646973632828302e35293a3a646f75626c6520707265636973696f6e292057495448494e2047524f555020284f524445522042592074686f7573616e64292046494c54455220285748455245202868756e64726564203d203129292041532070782c0a2020202072616e6b28352c2027415a5a5a5a273a3a746578742c203530292057495448494e2047524f555020284f524445522042592068756e647265642c20737472696e673420444553432c2068756e64726564292041532072616e6b0a20202046524f4d2074656e6b310a202047524f55502042592074656e0a20204f524445522042592074656e3b
+done SELECT 1
+ready I
+> 363 select * from aggordview1 order by ten
+columns ten:23:4:-1:0 p50:23:4:-1:0 px:23:4:-1:0 rank:20:8:-1:0
+row 0 | 490 | null | 101
+row 1 | 491 | 401 | 101
+row 2 | 492 | null | 101
+row 3 | 493 | null | 101
+row 4 | 494 | null | 101
+row 5 | 495 | null | 67
+row 6 | 496 | null | 1
+row 7 | 497 | null | 1
+row 8 | 498 | null | 1
+row 9 | 499 | null | 1
+done SELECT 10
+ready I
+> 364 drop view aggordview1
+done DROP VIEW
+ready I
+> 365 select least_agg(q1,q2) from int8_tbl
+error | S ERROR | C 42883 | M function least_agg(bigint, bigint) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> 366 select least_agg(variadic array[q1,q2]) from int8_tbl
+error | S ERROR | C 42883 | M function least_agg(bigint[]) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> 367 select cleast_agg(q1,q2) from int8_tbl
+error | S ERROR | C 42883 | M function cleast_agg(bigint, bigint) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> 368 select cleast_agg(4.5,f1) from int4_tbl
+error | S ERROR | C 42883 | M function cleast_agg(numeric, integer) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> 369 select cleast_agg(variadic array[4.5,f1]) from int4_tbl
+error | S ERROR | C 42883 | M function cleast_agg(numeric[]) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> 370 select pg_typeof(cleast_agg(variadic array[4.5,f1])) from int4_tbl
+error | S ERROR | C 42883 | M function cleast_agg(numeric[]) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 18
+ready I
+> 371 begin work
+done BEGIN
+ready T
+> 372 create type avg_state as (total bigint, count bigint)
+done CREATE TYPE
+ready T
+> 373 create or replace function avg_transfn(state avg_state, n int) returns avg_state as
+done CREATE FUNCTION
+ready T
+> 374 create function avg_finalfn(state avg_state) returns int4 as
+done CREATE FUNCTION
+ready T
+> 375 create function sum_finalfn(state avg_state) returns int4 as
+done CREATE FUNCTION
+ready T
+> 376 create aggregate my_avg(int4)
+done CREATE AGGREGATE
+ready T
+> 377 create aggregate my_sum(int4)
+done CREATE AGGREGATE
+ready T
+> 378 select my_avg(one),my_avg(one) from (values(1),(3)) t(one)
+columns my_avg:23:4:-1:0 my_avg:23:4:-1:0
+notice | S NOTICE | C 00000 | M avg_transfn called with 1 | W PL/pgSQL function avg_transfn(avg_state,integer) line 4 at RAISE
+notice | S NOTICE | C 00000 | M avg_transfn called with 3 | W PL/pgSQL function avg_transfn(avg_state,integer) line 4 at RAISE
+row 2 | 2
+done SELECT 1
+ready T
+> 379 select my_avg(one),my_sum(one) from (values(1),(3)) t(one)
+columns my_avg:23:4:-1:0 my_sum:23:4:-1:0
+notice | S NOTICE | C 00000 | M avg_transfn called with 1 | W PL/pgSQL function avg_transfn(avg_state,integer) line 4 at RAISE
+notice | S NOTICE | C 00000 | M avg_transfn called with 3 | W PL/pgSQL function avg_transfn(avg_state,integer) line 4 at RAISE
+row 2 | 4
+done SELECT 1
+ready T
+> 380 select my_avg(distinct one),my_sum(distinct one) from (values(1),(3),(1)) t(one)
+columns my_avg:23:4:-1:0 my_sum:23:4:-1:0
+notice | S NOTICE | C 00000 | M avg_transfn called with 1 | W PL/pgSQL function avg_transfn(avg_state,integer) line 4 at RAISE
+notice | S NOTICE | C 00000 | M avg_transfn called with 3 | W PL/pgSQL function avg_transfn(avg_state,integer) line 4 at RAISE
+row 2 | 4
+done SELECT 1
+ready T
+> 381 select my_avg(distinct one),my_sum(one) from (values(1),(3)) t(one)
+columns my_avg:23:4:-1:0 my_sum:23:4:-1:0
+notice | S NOTICE | C 00000 | M avg_transfn called with 1 | W PL/pgSQL function avg_transfn(avg_state,integer) line 4 at RAISE
+notice | S NOTICE | C 00000 | M avg_transfn called with 1 | W PL/pgSQL function avg_transfn(avg_state,integer) line 4 at RAISE
+notice | S NOTICE | C 00000 | M avg_transfn called with 3 | W PL/pgSQL function avg_transfn(avg_state,integer) line 4 at RAISE
+notice | S NOTICE | C 00000 | M avg_transfn called with 3 | W PL/pgSQL function avg_transfn(avg_state,integer) line 4 at RAISE
+row 2 | 4
+done SELECT 1
+ready T
+> 382 select my_avg(one) filter (where one > 1),my_sum(one) from (values(1),(3)) t(one)
+columns my_avg:23:4:-1:0 my_sum:23:4:-1:0
+notice | S NOTICE | C 00000 | M avg_transfn called with 1 | W PL/pgSQL function avg_transfn(avg_state,integer) line 4 at RAISE
+notice | S NOTICE | C 00000 | M avg_transfn called with 3 | W PL/pgSQL function avg_transfn(avg_state,integer) line 4 at RAISE
+notice | S NOTICE | C 00000 | M avg_transfn called with 3 | W PL/pgSQL function avg_transfn(avg_state,integer) line 4 at RAISE
+row 3 | 4
+done SELECT 1
+ready T
+> 383 select my_avg(one),my_sum(two) from (values(1,2),(3,4)) t(one,two)
+columns my_avg:23:4:-1:0 my_sum:23:4:-1:0
+notice | S NOTICE | C 00000 | M avg_transfn called with 1 | W PL/pgSQL function avg_transfn(avg_state,integer) line 4 at RAISE
+notice | S NOTICE | C 00000 | M avg_transfn called with 2 | W PL/pgSQL function avg_transfn(avg_state,integer) line 4 at RAISE
+notice | S NOTICE | C 00000 | M avg_transfn called with 3 | W PL/pgSQL function avg_transfn(avg_state,integer) line 4 at RAISE
+notice | S NOTICE | C 00000 | M avg_transfn called with 4 | W PL/pgSQL function avg_transfn(avg_state,integer) line 4 at RAISE
+row 2 | 6
+done SELECT 1
+ready T
+> 384 select
+columns percentile_cont:701:8:-1:0 percentile_disc:701:8:-1:0
+row 4 | 3
+done SELECT 1
+ready T
+> 385 select
+columns percentile_cont:701:8:-1:0 percentile_disc:701:8:-1:0
+row 2.5 | 3
+done SELECT 1
+ready T
+> 386 select
+columns rank:20:8:-1:0 dense_rank:20:8:-1:0
+row 3 | 3
+done SELECT 1
+ready T
+> 387 create aggregate my_sum_init(int4)
+done CREATE AGGREGATE
+ready T
+> 388 create aggregate my_avg_init(int4)
+done CREATE AGGREGATE
+ready T
+> 389 create aggregate my_avg_init2(int4)
+done CREATE AGGREGATE
+ready T
+> 390 select my_sum_init(one),my_avg_init(one) from (values(1),(3)) t(one)
+columns my_sum_init:23:4:-1:0 my_avg_init:23:4:-1:0
+notice | S NOTICE | C 00000 | M avg_transfn called with 1 | W PL/pgSQL function avg_transfn(avg_state,integer) line 4 at RAISE
+notice | S NOTICE | C 00000 | M avg_transfn called with 3 | W PL/pgSQL function avg_transfn(avg_state,integer) line 4 at RAISE
+row 14 | 7
+done SELECT 1
+ready T
+> 391 select my_sum_init(one),my_avg_init2(one) from (values(1),(3)) t(one)
+columns my_sum_init:23:4:-1:0 my_avg_init2:23:4:-1:0
+notice | S NOTICE | C 00000 | M avg_transfn called with 1 | W PL/pgSQL function avg_transfn(avg_state,integer) line 4 at RAISE
+notice | S NOTICE | C 00000 | M avg_transfn called with 1 | W PL/pgSQL function avg_transfn(avg_state,integer) line 4 at RAISE
+notice | S NOTICE | C 00000 | M avg_transfn called with 3 | W PL/pgSQL function avg_transfn(avg_state,integer) line 4 at RAISE
+notice | S NOTICE | C 00000 | M avg_transfn called with 3 | W PL/pgSQL function avg_transfn(avg_state,integer) line 4 at RAISE
+row 14 | 4
+done SELECT 1
+ready T
+> 392 rollback
+done ROLLBACK
+ready I
+> 393 begin work
+done BEGIN
+ready T
+> 394 create or replace function sum_transfn(state int4, n int4) returns int4 as
+done CREATE FUNCTION
+ready T
+> 395 create function halfsum_finalfn(state int4) returns int4 as
+done CREATE FUNCTION
+ready T
+> 396 create aggregate my_sum(int4)
+done CREATE AGGREGATE
+ready T
+> 397 create aggregate my_half_sum(int4)
+done CREATE AGGREGATE
+ready T
+> 398 select my_sum(one),my_half_sum(one) from (values(1),(2),(3),(4)) t(one)
+columns my_sum:23:4:-1:0 my_half_sum:23:4:-1:0
+notice | S NOTICE | C 00000 | M sum_transfn called with 1 | W PL/pgSQL function sum_transfn(integer,integer) line 4 at RAISE
+notice | S NOTICE | C 00000 | M sum_transfn called with 2 | W PL/pgSQL function sum_transfn(integer,integer) line 4 at RAISE
+notice | S NOTICE | C 00000 | M sum_transfn called with 3 | W PL/pgSQL function sum_transfn(integer,integer) line 4 at RAISE
+notice | S NOTICE | C 00000 | M sum_transfn called with 4 | W PL/pgSQL function sum_transfn(integer,integer) line 4 at RAISE
+row 10 | 5
+done SELECT 1
+ready T
+> 399 rollback
+done ROLLBACK
+ready I
+> 400 BEGIN
+done BEGIN
+ready T
+> 401 CREATE FUNCTION balkifnull(int8, int4)
+done CREATE FUNCTION
+ready T
+> 402 CREATE AGGREGATE balk(int4)
+done CREATE AGGREGATE
+ready T
+> 403 SELECT balk(hundred) FROM tenk1
+columns balk:20:8:-1:0
+row null
+done SELECT 1
+ready T
+> 404 ROLLBACK
+done ROLLBACK
+ready I
+> 405 CREATE TABLE btg AS SELECT
+done SELECT 100
+ready I
+> 406 CREATE INDEX btg_x_y_idx ON btg(x, y)
+done CREATE INDEX
+ready I
+> 407 ANALYZE btg
+done ANALYZE
+ready I
+> 408 SET enable_hashagg = off
+done SET
+ready I
+> 409 SET enable_seqscan = off
+done SET
+ready I
+> 410 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Index Only Scan using btg_x_y_idx on btg
+row   Group Key: x, y
+row GroupAggregate
+done EXPLAIN
+ready I
+> 411 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Index Scan using btg_x_y_idx on btg
+row         Presorted Key: x, y
+row         Sort Key: x, y, z, w
+row   ->  Incremental Sort
+row   Group Key: x, y, z, w
+row GroupAggregate
+done EXPLAIN
+ready I
+> 412 EXPLAIN (COSTS OFF) SELECT count(*)
+columns QUERY PLAN:25:-1:-1:0
+row GroupAggregate
+row   Group Key: btg.x, btg.y, btg.w, btg.z
+row   ->  Incremental Sort
+row         Sort Key: btg.x, btg.y, btg.w, btg.z
+row         Presorted Key: btg.x, btg.y
+row         ->  Index Scan using btg_x_y_idx on btg
+done EXPLAIN
+ready I
+> 413 SET enable_hashjoin = off
+done SET
+ready I
+> 414 SET enable_nestloop = off
+done SET
+ready I
+> 415 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row                     ->  Index Scan using btg_x_y_idx on btg t1
+row                     ->  Index Scan using btg_x_y_idx on btg t2
+row                     Sort Key: t1.z, t1.w, t1.x
+row                     Sort Key: t2.z, t2.w, t2.x
+row               ->  Sort
+row               ->  Sort
+row               Merge Cond: ((t1.z = t2.z) AND (t1.w = t2.w) AND (t1.x = t2.x))
+row         ->  Merge Join
+row         Presorted Key: t1.z, t1.w, t1.x
+row         Sort Key: t1.z, t1.w, t1.x, t1.y
+row   ->  Incremental Sort
+row   Group Key: t1.z, t1.w, t1.x, t1.y
+row GroupAggregate
+done EXPLAIN
+ready I
+> 416 RESET enable_nestloop
+done RESET
+ready I
+> 417 RESET enable_hashjoin
+done RESET
+ready I
+> 418 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row GroupAggregate
+row   Group Key: y, x, z, w
+row   ->  Sort
+row         Sort Key: y, x, z, w
+row         ->  Index Scan using btg_x_y_idx on btg
+done EXPLAIN
+ready I
+> 419 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Sort Key: ((x * x)), z
+row   ->  GroupAggregate
+row         Group Key: x, y, w, z
+row         ->  Incremental Sort
+row               Sort Key: x, y, w, z
+row               Presorted Key: x, y
+row               ->  Index Scan using btg_x_y_idx on btg
+done EXPLAIN
+ready I
+> 420 CREATE INDEX btg_y_x_w_idx ON btg(y, x, w)
+done CREATE INDEX
+ready I
+> 421 EXPLAIN (VERBOSE, COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row         Index Cond: (btg.y < 0)
+row         Output: y, x, w
+row   ->  Index Only Scan using btg_y_x_w_idx on public.btg
+row   Group Key: btg.y, btg.x
+row   Output: y, x, array_agg(DISTINCT w)
+row GroupAggregate
+done EXPLAIN
+ready I
+> 422 CREATE TABLE group_agg_pk AS SELECT
+done SELECT 100
+ready I
+> 423 ANALYZE group_agg_pk
+done ANALYZE
+ready I
+> 424 SET enable_nestloop = off
+done SET
+ready I
+> 425 SET enable_hashjoin = off
+done SET
+ready I
+> 426 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row GroupAggregate
+row   Group Key: c1.w, c1.z
+row   ->  Sort
+row         Sort Key: c1.w, c1.z, c1.x, c1.y
+row         ->  Merge Join
+row               Merge Cond: (c1.x = c2.x)
+row               ->  Sort
+row                     Sort Key: c1.x
+row                     ->  Seq Scan on group_agg_pk c1
+row               ->  Sort
+row                     Sort Key: c2.x
+row                     ->  Seq Scan on group_agg_pk c2
+done EXPLAIN
+ready I
+> 427 SELECT avg(c1.f ORDER BY c1.x, c1.y)
+columns avg:1700:-1:-1:0
+row 4.0000000000000000
+row 5.0000000000000000
+done SELECT 2
+ready I
+> 428 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row                     ->  Seq Scan on group_agg_pk c1
+row                     ->  Seq Scan on group_agg_pk c2
+row                     Sort Key: c1.x
+row                     Sort Key: c2.x
+row               ->  Sort
+row               ->  Sort
+row               Merge Cond: (c1.x = c2.x)
+row         ->  Merge Join
+row         Presorted Key: c1.x
+row         Sort Key: c1.x, c1.y
+row   ->  Incremental Sort
+row   Group Key: c1.x, c1.y
+row Group
+done EXPLAIN
+ready I
+> 429 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row                     ->  Seq Scan on group_agg_pk c1
+row                     ->  Seq Scan on group_agg_pk c2
+row                     Sort Key: c1.x
+row                     Sort Key: c2.x
+row               ->  Sort
+row               ->  Sort
+row               Merge Cond: (c1.x = c2.x)
+row         ->  Merge Join
+row         Presorted Key: c2.x
+row         Sort Key: c2.x, c1.y
+row   ->  Incremental Sort
+row   Group Key: c2.x, c1.y
+row Group
+done EXPLAIN
+ready I
+> 430 RESET enable_nestloop
+done RESET
+ready I
+> 431 RESET enable_hashjoin
+done RESET
+ready I
+> 432 DROP TABLE group_agg_pk
+done DROP TABLE
+ready I
+> 433 CREATE TABLE agg_sort_order (c1 int PRIMARY KEY, c2 int)
+done CREATE TABLE
+ready I
+> 434 CREATE UNIQUE INDEX agg_sort_order_c2_idx ON agg_sort_order(c2)
+done CREATE INDEX
+ready I
+> 435 INSERT INTO agg_sort_order SELECT i, i FROM generate_series(1,100)i
+done INSERT 0 100
+ready I
+> 436 ANALYZE agg_sort_order
+done ANALYZE
+ready I
+> 437 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Sort Key: c2
+row   ->  GroupAggregate
+row         Group Key: c1
+row         ->  Sort
+row               Sort Key: c1, c2
+row               ->  Index Scan using agg_sort_order_c2_idx on agg_sort_order
+row                     Index Cond: (c2 < 100)
+done EXPLAIN
+ready I
+> 438 DROP TABLE agg_sort_order CASCADE
+done DROP TABLE
+ready I
+> 439 DROP TABLE btg
+done DROP TABLE
+ready I
+> 440 RESET enable_hashagg
+done RESET
+ready I
+> 441 RESET enable_seqscan
+done RESET
+ready I
+> 442 BEGIN
+done BEGIN
+ready T
+> 443 CREATE FUNCTION balkifnull(int8, int8)
+done CREATE FUNCTION
+ready T
+> 444 CREATE AGGREGATE balk(int4)
+done CREATE AGGREGATE
+ready T
+> 445 ALTER TABLE tenk1 set (parallel_workers = 4)
+done ALTER TABLE
+ready T
+> 446 SET LOCAL parallel_setup_cost=0
+done SET
+ready T
+> 447 SET LOCAL max_parallel_workers_per_gather=4
+done SET
+ready T
+> 448 EXPLAIN (COSTS OFF) SELECT balk(hundred) FROM tenk1
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Parallel Seq Scan on tenk1
+row         ->  Partial Aggregate
+row         Workers Planned: 4
+row   ->  Gather
+row Finalize Aggregate
+done EXPLAIN
+ready T
+> 449 SELECT balk(hundred) FROM tenk1
+columns balk:20:8:-1:0
+row null
+done SELECT 1
+ready T
+> 450 ROLLBACK
+done ROLLBACK
+ready I
+> 451 BEGIN
+done BEGIN
+ready T
+> 452 CREATE FUNCTION rwagg_sfunc(x anyarray, y anyarray) RETURNS anyarray
+done CREATE FUNCTION
+ready T
+> 453 CREATE FUNCTION rwagg_finalfunc(x anyarray) RETURNS anyarray
+done CREATE FUNCTION
+ready T
+> 454 CREATE AGGREGATE rwagg(anyarray) (
+done CREATE AGGREGATE
+ready T
+> 455 CREATE FUNCTION eatarray(x real[]) RETURNS real[]
+done CREATE FUNCTION
+ready T
+> 456 SELECT eatarray(rwagg(ARRAY[1.0::real])), eatarray(rwagg(ARRAY[1.0::real]))
+columns eatarray:1021:-1:-1:0 eatarray:1021:-1:-1:0
+row {2,1,1,1} | {2,1,1,1}
+done SELECT 1
+ready T
+> 457 ROLLBACK
+done ROLLBACK
+ready I
+> 458 BEGIN
+done BEGIN
+ready T
+> 459 SET parallel_setup_cost = 0
+done SET
+ready T
+> 460 SET parallel_tuple_cost = 0
+done SET
+ready T
+> 461 SET min_parallel_table_scan_size = 0
+done SET
+ready T
+> 462 SET max_parallel_workers_per_gather = 4
+done SET
+ready T
+> 463 SET parallel_leader_participation = off
+done SET
+ready T
+> 464 SET enable_indexonlyscan = off
+done SET
+ready T
+> 465 EXPLAIN (COSTS OFF, VERBOSE)
+columns QUERY PLAN:25:-1:-1:0
+row                           Output: tenk1.unique1
+row                           Output: tenk1_1.unique1
+row                           Output: tenk1_2.unique1
+row                           Output: tenk1_3.unique1
+row                     ->  Parallel Seq Scan on public.tenk1
+row                     ->  Parallel Seq Scan on public.tenk1 tenk1_1
+row                     ->  Parallel Seq Scan on public.tenk1 tenk1_2
+row                     ->  Parallel Seq Scan on public.tenk1 tenk1_3
+row               ->  Parallel Append
+row               Output: PARTIAL variance(tenk1.unique1), PARTIAL sum((tenk1.unique1)::bigint), PARTIAL regr_count((tenk1.unique1)::double precision, (tenk1.unique1)::double precision)
+row         ->  Partial Aggregate
+row         Output: (PARTIAL variance(tenk1.unique1)), (PARTIAL sum((tenk1.unique1)::bigint)), (PARTIAL regr_count((tenk1.unique1)::double precision, (tenk1.unique1)::double precision))
+row         Workers Planned: 4
+row   ->  Gather
+row   Output: variance(tenk1.unique1), sum((tenk1.unique1)::bigint), regr_count((tenk1.unique1)::double precision, (tenk1.unique1)::double precision)
+row Finalize Aggregate
+done EXPLAIN
+ready T
+> 466 SELECT variance(unique1::int4), sum(unique1::int8), regr_count(unique1::float8, unique1::float8)
+columns variance:1700:-1:-1:0 sum:1700:-1:-1:0 regr_count:20:8:-1:0
+row 8333541.588539713493 | 199980000 | 40000
+done SELECT 1
+ready T
+> 467 EXPLAIN (COSTS OFF, VERBOSE)
+columns QUERY PLAN:25:-1:-1:0
+row                           Output: tenk1.unique1
+row                           Output: tenk1_1.unique1
+row                           Output: tenk1_2.unique1
+row                           Output: tenk1_3.unique1
+row                     ->  Parallel Seq Scan on public.tenk1
+row                     ->  Parallel Seq Scan on public.tenk1 tenk1_1
+row                     ->  Parallel Seq Scan on public.tenk1 tenk1_2
+row                     ->  Parallel Seq Scan on public.tenk1 tenk1_3
+row               ->  Parallel Append
+row               Output: PARTIAL variance((tenk1.unique1)::bigint), PARTIAL avg((tenk1.unique1)::numeric)
+row         ->  Partial Aggregate
+row         Output: (PARTIAL variance((tenk1.unique1)::bigint)), (PARTIAL avg((tenk1.unique1)::numeric))
+row         Workers Planned: 4
+row   ->  Gather
+row   Output: variance((tenk1.unique1)::bigint), avg((tenk1.unique1)::numeric)
+row Finalize Aggregate
+done EXPLAIN
+ready T
+> 468 SELECT variance(unique1::int8), avg(unique1::numeric)
+columns variance:1700:-1:-1:0 avg:1700:-1:-1:0
+row 8333541.588539713493 | 4999.5000000000000000
+done SELECT 1
+ready T
+> 469 ROLLBACK
+done ROLLBACK
+ready I
+> 470 SELECT dense_rank(x) WITHIN GROUP (ORDER BY x) FROM (VALUES (1),(1),(2),(2),(3),(3)) v(x) GROUP BY (x) ORDER BY 1
+columns dense_rank:20:8:-1:0
+row 1
+row 1
+row 1
+done SELECT 3
+ready I
+> 471 SELECT min(x ORDER BY y) FROM (VALUES(1, NULL)) AS d(x,y)
+columns min:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 472 SELECT min(x ORDER BY y) FROM (VALUES(1, 2)) AS d(x,y)
+columns min:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 473 select v||'a', case v||'a' when 'aa' then 1 else 0 end, count(*)
+columns ?column?:25:-1:-1:0 case:23:4:-1:0 count:20:8:-1:0
+row aa | 1 | 1
+row ba | 0 | 1
+done SELECT 2
+ready I
+> 474 select v||'a', case when v||'a' = 'aa' then 1 else 0 end, count(*)
+columns ?column?:25:-1:-1:0 case:23:4:-1:0 count:20:8:-1:0
+row aa | 1 | 1
+row ba | 0 | 1
+done SELECT 2
+ready I
+> 475 set enable_memoize to off
+done SET
+ready I
+> 476 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Seq Scan on onek
+row               Group Key: onek.twothousand, onek.twothousand
+row         ->  HashAggregate
+row         Filter: (hundred = thousand)
+row   ->  Hash
+row   ->  Seq Scan on tenk1
+row   Hash Cond: (tenk1.hundred = onek.twothousand)
+row Hash Join
+done EXPLAIN
+ready I
+> 477 reset enable_memoize
+done RESET
+ready I
+> 478 set enable_sort=false
+done SET
+ready I
+> 479 set work_mem='64kB'
+done SET
+ready I
+> 480 select unique1, count(*), sum(twothousand) from tenk1
+columns unique1:23:4:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+row 4976 | 1 | 976
+row 4977 | 1 | 977
+row 4978 | 1 | 978
+row 4979 | 1 | 979
+row 4980 | 1 | 980
+row 4981 | 1 | 981
+row 4982 | 1 | 982
+row 4983 | 1 | 983
+row 4984 | 1 | 984
+row 4985 | 1 | 985
+row 4986 | 1 | 986
+... 39 more lines, 72de07c9089a4c3b
+ready I
+> 481 set work_mem to default
+done SET
+ready I
+> 482 set enable_sort to default
+done SET
+ready I
+> 483 set work_mem='64kB'
+done SET
+ready I
+> 484 create table agg_data_2k as
+done SELECT 2000
+ready I
+> 485 analyze agg_data_2k
+done ANALYZE
+ready I
+> 486 create table agg_data_20k as
+done SELECT 20000
+ready I
+> 487 analyze agg_data_20k
+done ANALYZE
+ready I
+> 488 set enable_hashagg = false
+done SET
+ready I
+> 489 set jit_above_cost = 0
+done SET
+ready I
+> 490 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Seq Scan on agg_data_20k
+row         Sort Key: ((g % 10000))
+row   ->  Sort
+row   Group Key: ((g % 10000))
+row GroupAggregate
+done EXPLAIN
+ready I
+> 491 create table agg_group_1 as
+done SELECT 10000
+ready I
+> 492 create table agg_group_2 as
+done SELECT 450
+ready I
+> 493 set jit_above_cost to default
+done SET
+ready I
+> 494 create table agg_group_3 as
+done SELECT 1000
+ready I
+> 495 create table agg_group_4 as
+done SELECT 1000
+ready I
+> 496 set enable_hashagg = true
+done SET
+ready I
+> 497 set enable_sort = false
+done SET
+ready I
+> 498 set jit_above_cost = 0
+done SET
+ready I
+> 499 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Seq Scan on agg_data_20k
+row   Group Key: (g % 10000)
+row HashAggregate
+done EXPLAIN
+ready I
+> 500 create table agg_hash_1 as
+done SELECT 10000
+ready I
+> 501 create table agg_hash_2 as
+done SELECT 450
+ready I
+> 502 set jit_above_cost to default
+done SET
+ready I
+> 503 create table agg_hash_3 as
+done SELECT 1000
+ready I
+> 504 create table agg_hash_4 as
+done SELECT 1000
+ready I
+> 505 set enable_sort = true
+done SET
+ready I
+> 506 set work_mem to default
+done SET
+ready I
+> 507 (select * from agg_hash_1 except select * from agg_group_1)
+columns c1:23:4:-1:0 c2:1700:-1:-1:0 c3:20:8:-1:0
+done SELECT 0
+ready I
+> 508 (select * from agg_hash_2 except select * from agg_group_2)
+columns a:23:4:-1:0 c1:1700:-1:-1:0 c2:1231:-1:-1:0 c3:20:8:-1:0
+done SELECT 0
+ready I
+> 509 (select * from agg_hash_3 except select * from agg_group_3)
+columns c1:1700:-1:-1:0 c2:20:8:-1:0 c3:20:8:-1:0
+done SELECT 0
+ready I
+> 510 (select * from agg_hash_4 except select * from agg_group_4)
+columns c1:1700:-1:-1:0 c2:1231:-1:-1:0 c3:20:8:-1:0
+done SELECT 0
+ready I
+> 511 drop table agg_group_1
+done DROP TABLE
+ready I
+> 512 drop table agg_group_2
+done DROP TABLE
+ready I
+> 513 drop table agg_group_3
+done DROP TABLE
+ready I
+> 514 drop table agg_group_4
+done DROP TABLE
+ready I
+> 515 drop table agg_hash_1
+done DROP TABLE
+ready I
+> 516 drop table agg_hash_2
+done DROP TABLE
+ready I
+> 517 drop table agg_hash_3
+done DROP TABLE
+ready I
+> 518 drop table agg_hash_4
+done DROP TABLE
+ready I

@@ -1,0 +1,898 @@
+> 0 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row ISO, MDY
+done SHOW
+ready I
+> 1 SET vacuum_cost_delay TO 40
+done SET
+ready I
+> 2 SET datestyle = 'ISO, YMD'
+done SET
+parameter DateStyle=ISO, YMD
+ready I
+> 3 SHOW vacuum_cost_delay
+columns vacuum_cost_delay:25:-1:-1:0
+row 40ms
+done SHOW
+ready I
+> 4 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row ISO, YMD
+done SHOW
+ready I
+> 5 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row 2006-08-13 12:34:56+00
+done SELECT 1
+ready I
+> 6 SELECT set_config('output_plugin_libraries', 'pgoutput,', true)
+columns set_config:25:-1:-1:0
+error | S ERROR | C 22023 | M invalid value for parameter "output_plugin_libraries": "pgoutput," | D List syntax is invalid.
+ready I
+> 7 SET LOCAL vacuum_cost_delay TO 50
+notice | S WARNING | C 25P01 | M SET LOCAL can only be used in transaction blocks
+done SET
+ready I
+> 8 SHOW vacuum_cost_delay
+columns vacuum_cost_delay:25:-1:-1:0
+row 40ms
+done SHOW
+ready I
+> 9 SET LOCAL datestyle = 'SQL'
+notice | S WARNING | C 25P01 | M SET LOCAL can only be used in transaction blocks
+done SET
+ready I
+> 10 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row ISO, YMD
+done SHOW
+ready I
+> 11 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row 2006-08-13 12:34:56+00
+done SELECT 1
+ready I
+> 12 BEGIN
+done BEGIN
+ready T
+> 13 SET LOCAL vacuum_cost_delay TO 50
+done SET
+ready T
+> 14 SHOW vacuum_cost_delay
+columns vacuum_cost_delay:25:-1:-1:0
+row 50ms
+done SHOW
+ready T
+> 15 SET LOCAL datestyle = 'SQL'
+done SET
+parameter DateStyle=SQL, YMD
+ready T
+> 16 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row SQL, YMD
+done SHOW
+ready T
+> 17 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row 08/13/2006 12:34:56 UTC
+done SELECT 1
+ready T
+> 18 COMMIT
+done COMMIT
+parameter DateStyle=ISO, YMD
+ready I
+> 19 SHOW vacuum_cost_delay
+columns vacuum_cost_delay:25:-1:-1:0
+row 40ms
+done SHOW
+ready I
+> 20 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row ISO, YMD
+done SHOW
+ready I
+> 21 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row 2006-08-13 12:34:56+00
+done SELECT 1
+ready I
+> 22 BEGIN
+done BEGIN
+ready T
+> 23 SET vacuum_cost_delay TO 60
+done SET
+ready T
+> 24 SHOW vacuum_cost_delay
+columns vacuum_cost_delay:25:-1:-1:0
+row 60ms
+done SHOW
+ready T
+> 25 SET datestyle = 'German'
+done SET
+parameter DateStyle=German, DMY
+ready T
+> 26 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row German, DMY
+done SHOW
+ready T
+> 27 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row 13.08.2006 12:34:56 UTC
+done SELECT 1
+ready T
+> 28 ROLLBACK
+done ROLLBACK
+parameter DateStyle=ISO, YMD
+ready I
+> 29 SHOW vacuum_cost_delay
+columns vacuum_cost_delay:25:-1:-1:0
+row 40ms
+done SHOW
+ready I
+> 30 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row ISO, YMD
+done SHOW
+ready I
+> 31 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row 2006-08-13 12:34:56+00
+done SELECT 1
+ready I
+> 32 BEGIN
+done BEGIN
+ready T
+> 33 SET vacuum_cost_delay TO 70
+done SET
+ready T
+> 34 SET datestyle = 'MDY'
+done SET
+parameter DateStyle=ISO, MDY
+ready T
+> 35 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row ISO, MDY
+done SHOW
+ready T
+> 36 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row 2006-08-13 12:34:56+00
+done SELECT 1
+ready T
+> 37 SAVEPOINT first_sp
+done SAVEPOINT
+ready T
+> 38 SET vacuum_cost_delay TO 80.1
+done SET
+ready T
+> 39 SHOW vacuum_cost_delay
+columns vacuum_cost_delay:25:-1:-1:0
+row 80100us
+done SHOW
+ready T
+> 40 SET datestyle = 'German, DMY'
+done SET
+parameter DateStyle=German, DMY
+ready T
+> 41 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row German, DMY
+done SHOW
+ready T
+> 42 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row 13.08.2006 12:34:56 UTC
+done SELECT 1
+ready T
+> 43 ROLLBACK TO first_sp
+done ROLLBACK
+parameter DateStyle=ISO, MDY
+ready T
+> 44 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row ISO, MDY
+done SHOW
+ready T
+> 45 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row 2006-08-13 12:34:56+00
+done SELECT 1
+ready T
+> 46 SAVEPOINT second_sp
+done SAVEPOINT
+ready T
+> 47 SET vacuum_cost_delay TO '900us'
+done SET
+ready T
+> 48 SET datestyle = 'SQL, YMD'
+done SET
+parameter DateStyle=SQL, YMD
+ready T
+> 49 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row SQL, YMD
+done SHOW
+ready T
+> 50 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row 08/13/2006 12:34:56 UTC
+done SELECT 1
+ready T
+> 51 SAVEPOINT third_sp
+done SAVEPOINT
+ready T
+> 52 SET vacuum_cost_delay TO 100
+done SET
+ready T
+> 53 SHOW vacuum_cost_delay
+columns vacuum_cost_delay:25:-1:-1:0
+row 100ms
+done SHOW
+ready T
+> 54 SET datestyle = 'Postgres, MDY'
+done SET
+parameter DateStyle=Postgres, MDY
+ready T
+> 55 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row Postgres, MDY
+done SHOW
+ready T
+> 56 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row Sun Aug 13 12:34:56 2006 UTC
+done SELECT 1
+ready T
+> 57 ROLLBACK TO third_sp
+done ROLLBACK
+parameter DateStyle=SQL, YMD
+ready T
+> 58 SHOW vacuum_cost_delay
+columns vacuum_cost_delay:25:-1:-1:0
+row 900us
+done SHOW
+ready T
+> 59 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row SQL, YMD
+done SHOW
+ready T
+> 60 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row 08/13/2006 12:34:56 UTC
+done SELECT 1
+ready T
+> 61 ROLLBACK TO second_sp
+done ROLLBACK
+parameter DateStyle=ISO, MDY
+ready T
+> 62 SHOW vacuum_cost_delay
+columns vacuum_cost_delay:25:-1:-1:0
+row 70ms
+done SHOW
+ready T
+> 63 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row ISO, MDY
+done SHOW
+ready T
+> 64 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row 2006-08-13 12:34:56+00
+done SELECT 1
+ready T
+> 65 ROLLBACK
+done ROLLBACK
+parameter DateStyle=ISO, YMD
+ready I
+> 66 SHOW vacuum_cost_delay
+columns vacuum_cost_delay:25:-1:-1:0
+row 40ms
+done SHOW
+ready I
+> 67 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row ISO, YMD
+done SHOW
+ready I
+> 68 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row 2006-08-13 12:34:56+00
+done SELECT 1
+ready I
+> 69 BEGIN
+done BEGIN
+ready T
+> 70 SHOW vacuum_cost_delay
+columns vacuum_cost_delay:25:-1:-1:0
+row 40ms
+done SHOW
+ready T
+> 71 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row ISO, YMD
+done SHOW
+ready T
+> 72 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row 2006-08-13 12:34:56+00
+done SELECT 1
+ready T
+> 73 SAVEPOINT sp
+done SAVEPOINT
+ready T
+> 74 SET LOCAL vacuum_cost_delay TO 30
+done SET
+ready T
+> 75 SHOW vacuum_cost_delay
+columns vacuum_cost_delay:25:-1:-1:0
+row 30ms
+done SHOW
+ready T
+> 76 SET LOCAL datestyle = 'Postgres, MDY'
+done SET
+parameter DateStyle=Postgres, MDY
+ready T
+> 77 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row Postgres, MDY
+done SHOW
+ready T
+> 78 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row Sun Aug 13 12:34:56 2006 UTC
+done SELECT 1
+ready T
+> 79 ROLLBACK TO sp
+done ROLLBACK
+parameter DateStyle=ISO, YMD
+ready T
+> 80 SHOW vacuum_cost_delay
+columns vacuum_cost_delay:25:-1:-1:0
+row 40ms
+done SHOW
+ready T
+> 81 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row ISO, YMD
+done SHOW
+ready T
+> 82 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row 2006-08-13 12:34:56+00
+done SELECT 1
+ready T
+> 83 ROLLBACK
+done ROLLBACK
+ready I
+> 84 SHOW vacuum_cost_delay
+columns vacuum_cost_delay:25:-1:-1:0
+row 40ms
+done SHOW
+ready I
+> 85 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row ISO, YMD
+done SHOW
+ready I
+> 86 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row 2006-08-13 12:34:56+00
+done SELECT 1
+ready I
+> 87 BEGIN
+done BEGIN
+ready T
+> 88 SHOW vacuum_cost_delay
+columns vacuum_cost_delay:25:-1:-1:0
+row 40ms
+done SHOW
+ready T
+> 89 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row ISO, YMD
+done SHOW
+ready T
+> 90 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row 2006-08-13 12:34:56+00
+done SELECT 1
+ready T
+> 91 SAVEPOINT sp
+done SAVEPOINT
+ready T
+> 92 SET LOCAL vacuum_cost_delay TO 30
+done SET
+ready T
+> 93 SHOW vacuum_cost_delay
+columns vacuum_cost_delay:25:-1:-1:0
+row 30ms
+done SHOW
+ready T
+> 94 SET LOCAL datestyle = 'Postgres, MDY'
+done SET
+parameter DateStyle=Postgres, MDY
+ready T
+> 95 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row Postgres, MDY
+done SHOW
+ready T
+> 96 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row Sun Aug 13 12:34:56 2006 UTC
+done SELECT 1
+ready T
+> 97 RELEASE SAVEPOINT sp
+done RELEASE
+ready T
+> 98 SHOW vacuum_cost_delay
+columns vacuum_cost_delay:25:-1:-1:0
+row 30ms
+done SHOW
+ready T
+> 99 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row Postgres, MDY
+done SHOW
+ready T
+> 100 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row Sun Aug 13 12:34:56 2006 UTC
+done SELECT 1
+ready T
+> 101 ROLLBACK
+done ROLLBACK
+parameter DateStyle=ISO, YMD
+ready I
+> 102 SHOW vacuum_cost_delay
+columns vacuum_cost_delay:25:-1:-1:0
+row 40ms
+done SHOW
+ready I
+> 103 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row ISO, YMD
+done SHOW
+ready I
+> 104 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row 2006-08-13 12:34:56+00
+done SELECT 1
+ready I
+> 105 BEGIN
+done BEGIN
+ready T
+> 106 SET vacuum_cost_delay TO 40
+done SET
+ready T
+> 107 SET LOCAL vacuum_cost_delay TO 50
+done SET
+ready T
+> 108 SHOW vacuum_cost_delay
+columns vacuum_cost_delay:25:-1:-1:0
+row 50ms
+done SHOW
+ready T
+> 109 SET datestyle = 'ISO, DMY'
+done SET
+parameter DateStyle=ISO, DMY
+ready T
+> 110 SET LOCAL datestyle = 'Postgres, MDY'
+done SET
+parameter DateStyle=Postgres, MDY
+ready T
+> 111 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row Postgres, MDY
+done SHOW
+ready T
+> 112 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row Sun Aug 13 12:34:56 2006 UTC
+done SELECT 1
+ready T
+> 113 COMMIT
+done COMMIT
+parameter DateStyle=ISO, DMY
+ready I
+> 114 SHOW vacuum_cost_delay
+columns vacuum_cost_delay:25:-1:-1:0
+row 40ms
+done SHOW
+ready I
+> 115 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row ISO, DMY
+done SHOW
+ready I
+> 116 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row 2006-08-13 12:34:56+00
+done SELECT 1
+ready I
+> 117 SET datestyle = iso, ymd
+done SET
+parameter DateStyle=ISO, YMD
+ready I
+> 118 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row ISO, YMD
+done SHOW
+ready I
+> 119 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row 2006-08-13 12:34:56+00
+done SELECT 1
+ready I
+> 120 RESET datestyle
+done RESET
+parameter DateStyle=ISO, MDY
+ready I
+> 121 SHOW datestyle
+columns DateStyle:25:-1:-1:0
+row ISO, MDY
+done SHOW
+ready I
+> 122 SELECT '2006-08-13 12:34:56'::timestamptz
+columns timestamptz:1184:8:-1:0
+row 2006-08-13 12:34:56+00
+done SELECT 1
+ready I
+> 123 SET seq_page_cost TO 'NaN'
+error | S ERROR | C 22023 | M invalid value for parameter "seq_page_cost": "NaN"
+ready I
+> 124 SET vacuum_cost_delay TO '10s'
+error | S ERROR | C 22023 | M 10000 ms is outside the valid range for parameter "vacuum_cost_delay" (0 ms .. 100 ms)
+ready I
+> 125 SET no_such_variable TO 42
+error | S ERROR | C 42704 | M unrecognized configuration parameter "no_such_variable"
+ready I
+> 126 SHOW custom.my_guc
+error | S ERROR | C 42704 | M unrecognized configuration parameter "custom.my_guc"
+ready I
+> 127 SET custom.my_guc = 42
+done SET
+ready I
+> 128 SHOW custom.my_guc
+columns custom.my_guc:25:-1:-1:0
+row 42
+done SHOW
+ready I
+> 129 RESET custom.my_guc
+done RESET
+ready I
+> 130 SHOW custom.my_guc
+columns custom.my_guc:25:-1:-1:0
+row 
+done SHOW
+ready I
+> 131 SET custom.my.qualified.guc = 'foo'
+done SET
+ready I
+> 132 SHOW custom.my.qualified.guc
+columns custom.my.qualified.guc:25:-1:-1:0
+row foo
+done SHOW
+ready I
+> 133 SET custom."bad-guc" = 42
+error | S ERROR | C 42602 | M invalid configuration parameter name "custom.bad-guc" | D Custom parameter names must be two or more simple identifiers separated by dots.
+ready I
+> 134 SHOW custom."bad-guc"
+error | S ERROR | C 42704 | M unrecognized configuration parameter "custom.bad-guc"
+ready I
+> 135 SET special."weird name" = 'foo'
+error | S ERROR | C 42602 | M invalid configuration parameter name "special.weird name" | D Custom parameter names must be two or more simple identifiers separated by dots.
+ready I
+> 136 SHOW special."weird name"
+error | S ERROR | C 42704 | M unrecognized configuration parameter "special.weird name"
+ready I
+> 137 SET plpgsql.extra_foo_warnings = true
+done SET
+ready I
+> 138 LOAD 'plpgsql'
+notice | S WARNING | C 42602 | M invalid configuration parameter name "plpgsql.extra_foo_warnings", removing it | D "plpgsql" is now a reserved prefix.
+done LOAD
+ready I
+> 139 SET plpgsql.extra_foo_warnings = true
+error | S ERROR | C 42602 | M invalid configuration parameter name "plpgsql.extra_foo_warnings" | D "plpgsql" is a reserved prefix.
+ready I
+> 140 SHOW plpgsql.extra_foo_warnings
+error | S ERROR | C 42704 | M unrecognized configuration parameter "plpgsql.extra_foo_warnings"
+ready I
+> 141 CREATE TEMP TABLE reset_test ( data text ) ON COMMIT DELETE ROWS
+done CREATE TABLE
+ready I
+> 142 SELECT relname FROM pg_class WHERE relname = 'reset_test'
+columns relname:19:64:-1:0
+row reset_test
+done SELECT 1
+ready I
+> 143 DISCARD TEMP
+done DISCARD TEMP
+ready I
+> 144 SELECT relname FROM pg_class WHERE relname = 'reset_test'
+columns relname:19:64:-1:0
+done SELECT 0
+ready I
+> 145 DECLARE foo CURSOR WITH HOLD FOR SELECT 1
+done DECLARE CURSOR
+ready I
+> 146 PREPARE foo AS SELECT 1
+done PREPARE
+ready I
+> 147 LISTEN foo_event
+done LISTEN
+ready I
+> 148 SET vacuum_cost_delay = 13
+done SET
+ready I
+> 149 CREATE TEMP TABLE tmp_foo (data text) ON COMMIT DELETE ROWS
+done CREATE TABLE
+ready I
+> 150 CREATE ROLE regress_guc_user
+done CREATE ROLE
+ready I
+> 151 SET SESSION AUTHORIZATION regress_guc_user
+done SET
+parameter session_authorization=regress_guc_user
+parameter is_superuser=off
+ready I
+> 152 SELECT pg_listening_channels()
+columns pg_listening_channels:25:-1:-1:0
+row foo_event
+done SELECT 1
+ready I
+> 153 SELECT name FROM pg_prepared_statements
+columns name:25:-1:-1:0
+row foo
+done SELECT 1
+ready I
+> 154 SELECT name FROM pg_cursors
+columns name:25:-1:-1:0
+row foo
+done SELECT 1
+ready I
+> 155 SHOW vacuum_cost_delay
+columns vacuum_cost_delay:25:-1:-1:0
+row 13ms
+done SHOW
+ready I
+> 156 SELECT relname from pg_class where relname = 'tmp_foo'
+columns relname:19:64:-1:0
+row tmp_foo
+done SELECT 1
+ready I
+> 157 SELECT current_user = 'regress_guc_user'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 158 DISCARD ALL
+done DISCARD ALL
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 159 SELECT pg_listening_channels()
+columns pg_listening_channels:25:-1:-1:0
+done SELECT 0
+ready I
+> 160 SELECT name FROM pg_prepared_statements
+columns name:25:-1:-1:0
+done SELECT 0
+ready I
+> 161 SELECT name FROM pg_cursors
+columns name:25:-1:-1:0
+done SELECT 0
+ready I
+> 162 SHOW vacuum_cost_delay
+columns vacuum_cost_delay:25:-1:-1:0
+row 0
+done SHOW
+ready I
+> 163 SELECT relname from pg_class where relname = 'tmp_foo'
+columns relname:19:64:-1:0
+done SELECT 0
+ready I
+> 164 SELECT current_user = 'regress_guc_user'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 165 DROP ROLE regress_guc_user
+done DROP ROLE
+ready I
+> 166 set search_path = foo, public, not_there_initially
+done SET
+ready I
+> 167 select current_schemas(false)
+columns current_schemas:1003:-1:-1:0
+row {public}
+done SELECT 1
+ready I
+> 168 create schema not_there_initially
+done CREATE SCHEMA
+ready I
+> 169 select current_schemas(false)
+columns current_schemas:1003:-1:-1:0
+row {public,not_there_initially}
+done SELECT 1
+ready I
+> 170 drop schema not_there_initially
+done DROP SCHEMA
+ready I
+> 171 select current_schemas(false)
+columns current_schemas:1003:-1:-1:0
+row {public}
+done SELECT 1
+ready I
+> 172 reset search_path
+done RESET
+ready I
+> 173 set work_mem = '3MB'
+done SET
+ready I
+> 174 create function report_guc(text) returns text as
+done CREATE FUNCTION
+ready I
+> 175 select report_guc('work_mem'), current_setting('work_mem')
+columns report_guc:25:-1:-1:0 current_setting:25:-1:-1:0
+row 1MB | 3MB
+done SELECT 1
+ready I
+> 176 alter function report_guc(text) set work_mem = '2MB'
+done ALTER FUNCTION
+ready I
+> 177 select report_guc('work_mem'), current_setting('work_mem')
+columns report_guc:25:-1:-1:0 current_setting:25:-1:-1:0
+row 2MB | 3MB
+done SELECT 1
+ready I
+> 178 alter function report_guc(text) reset all
+done ALTER FUNCTION
+ready I
+> 179 select report_guc('work_mem'), current_setting('work_mem')
+columns report_guc:25:-1:-1:0 current_setting:25:-1:-1:0
+row 3MB | 3MB
+done SELECT 1
+ready I
+> 180 create or replace function myfunc(int) returns text as $$
+done CREATE FUNCTION
+ready I
+> 181 select myfunc(0), current_setting('work_mem')
+columns myfunc:25:-1:-1:0 current_setting:25:-1:-1:0
+row 2MB | 3MB
+done SELECT 1
+ready I
+> 182 alter function myfunc(int) reset all
+done ALTER FUNCTION
+ready I
+> 183 select myfunc(0), current_setting('work_mem')
+columns myfunc:25:-1:-1:0 current_setting:25:-1:-1:0
+row 2MB | 2MB
+done SELECT 1
+ready I
+> 184 set work_mem = '3MB'
+done SET
+ready I
+> 185 create or replace function myfunc(int) returns text as $$
+done CREATE FUNCTION
+ready I
+> 186 select myfunc(0), current_setting('work_mem')
+columns myfunc:25:-1:-1:0 current_setting:25:-1:-1:0
+row 2MB | 2MB
+done SELECT 1
+ready I
+> 187 set work_mem = '3MB'
+done SET
+ready I
+> 188 create or replace function myfunc(int) returns text as $$
+done CREATE FUNCTION
+ready I
+> 189 select myfunc(0)
+columns myfunc:25:-1:-1:0
+error | S ERROR | C 22012 | M division by zero | W SQL statement "SELECT 1/$1"\nPL/pgSQL function myfunc(integer) line 4 at PERFORM
+ready I
+> 190 select current_setting('work_mem')
+columns current_setting:25:-1:-1:0
+row 3MB
+done SELECT 1
+ready I
+> 191 select myfunc(1), current_setting('work_mem')
+columns myfunc:25:-1:-1:0 current_setting:25:-1:-1:0
+row 2MB | 2MB
+done SELECT 1
+ready I
+> 192 select current_setting('nosuch.setting')
+columns current_setting:25:-1:-1:0
+error | S ERROR | C 42704 | M unrecognized configuration parameter "nosuch.setting"
+ready I
+> 193 select current_setting('nosuch.setting', false)
+columns current_setting:25:-1:-1:0
+error | S ERROR | C 42704 | M unrecognized configuration parameter "nosuch.setting"
+ready I
+> 194 select current_setting('nosuch.setting', true) is null
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 195 set nosuch.setting = 'nada'
+done SET
+ready I
+> 196 select current_setting('nosuch.setting')
+columns current_setting:25:-1:-1:0
+row nada
+done SELECT 1
+ready I
+> 197 select current_setting('nosuch.setting', false)
+columns current_setting:25:-1:-1:0
+row nada
+done SELECT 1
+ready I
+> 198 select current_setting('nosuch.setting', true)
+columns current_setting:25:-1:-1:0
+row nada
+done SELECT 1
+ready I
+> 199 create function func_with_bad_set() returns int as $$ select 1 $$
+notice | S NOTICE | C 42704 | M text search configuration "no_such_config" does not exist
+error | S ERROR | C 22023 | M invalid value for parameter "default_text_search_config": "no_such_config"
+ready I
+> 200 set check_function_bodies = off
+done SET
+ready I
+> 201 create function func_with_bad_set() returns int as $$ select 1 $$
+notice | S NOTICE | C 42704 | M text search configuration "no_such_config" does not exist
+done CREATE FUNCTION
+ready I
+> 202 select func_with_bad_set()
+columns func_with_bad_set:23:4:-1:0
+error | S ERROR | C 22023 | M invalid value for parameter "default_text_search_config": "no_such_config"
+ready I
+> 203 reset check_function_bodies
+done RESET
+ready I
+> 204 set default_with_oids to f
+done SET
+ready I
+> 205 set default_with_oids to t
+error | S ERROR | C 0A000 | M tables declared WITH OIDS are not supported
+ready I
+> 206 SELECT pg_settings_get_flags(NULL)
+columns pg_settings_get_flags:1009:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 207 SELECT pg_settings_get_flags('does_not_exist')
+columns pg_settings_get_flags:1009:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 208 CREATE TABLE tab_settings_flags AS SELECT name, category,
+done SELECT 385
+ready I
+> 209 SELECT name FROM tab_settings_flags
+columns name:25:-1:-1:0
+done SELECT 0
+ready I
+> 210 SELECT name FROM tab_settings_flags
+columns name:25:-1:-1:0
+row default_statistics_target
+done SELECT 1
+ready I
+> 211 SELECT name FROM tab_settings_flags
+columns name:25:-1:-1:0
+done SELECT 0
+ready I
+> 212 SELECT name FROM tab_settings_flags
+columns name:25:-1:-1:0
+done SELECT 0
+ready I
+> 213 SELECT name FROM tab_settings_flags
+columns name:25:-1:-1:0
+done SELECT 0
+ready I
+> 214 DROP TABLE tab_settings_flags
+done DROP TABLE
+ready I

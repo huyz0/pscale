@@ -13,6 +13,7 @@ mod conn;
 mod engine;
 mod error;
 mod extended;
+mod failure;
 mod float;
 pub mod frontend;
 mod net;

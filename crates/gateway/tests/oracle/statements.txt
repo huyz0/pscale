@@ -1,0 +1,103 @@
+# Statements that define and change tables, and the errors in them.
+create table t (id int primary key, a int not null default 5, b text default 'x' || 'y', c varchar(3), n numeric(6,2), f float8, ts timestamp, d date, ok bool, l int8, s int2)
+insert into t values (1)
+insert into t (id,a) values (2,default),(3,7)
+insert into t values (4,null)
+insert into t (a) values (1)
+insert into t values (5,1,'q','toolong')
+insert into t values (5,1,'q','abc  ',12345.678)
+insert into t values (5,1,'q','abc  ',1234.567,1.25,'2020-01-02 03:04:05','2020-01-02',true,9e15,32767) returning *
+insert into t select id+10, a, b from t where id<4 returning id, a+1 as a1, b
+insert into t (id) values (1)
+insert into t (id) values (20),(20)
+select id,a,b,c from t order by id
+update t set a=null where id=1
+update t set id=2 where id=1
+update t set id=id+100
+update t set id=id-100 where id>=100
+update t set a=a+1, b=b||a::text where id in (1,2) returning *
+update t set a=x.a from (values (11,99),(12,98)) x(k,a) where x.k=t.id returning t.id, t.a, x.k
+delete from t where id in (select id-10 from t where id>10) returning id
+delete from t where id in (11,12)
+select count(*), sum(a), min(b), max(ts), avg(n) from t
+create unique index t_ab on t(a,b)
+insert into t values (30,1,'k'),(31,1,'k')
+insert into t values (30,1,null),(31,1,null)
+update t set b='z' where id=30
+update t set b='z' where id=31
+insert into t values (32,1,'z')
+delete from t where id=30
+insert into t values (33,1,'z')
+select id,a,b from t order by 1
+create index t_c on t(c)
+create index on t(d,ts)
+create index on t(b)
+create index t_c on t(a)
+create unique index if not exists t_c on t(b)
+select id from t where c='abc'
+select id from t where b='z'
+select id from t where b>'a' order by b, id
+select (select 1 + 2), (select (select 1 + 2) + 3), (select n from (values (10 + 1), ((select 7))) v (n) order by n limit 1)
+create table nk (x int, y text)
+insert into nk values (1,'a'),(1,'a'),(2,null)
+select * from nk
+update nk set y='b' where x=1 returning x,y
+delete from nk where y='b'
+select * from nk
+insert into nk default values
+select * from nk
+create unique index on nk(x)
+insert into nk values (2,'dup')
+create table dd (a int primary key, a int)
+create table t (a int)
+create table if not exists t (a int)
+create table p (a int, b int, primary key (a,b), unique(b))
+insert into p values (1,1),(2,1)
+insert into p values (1,1),(1,1)
+insert into p values (1,null)
+create table badt (a nosuch)
+create table badd (a int default 'zz')
+create table nope.t (a int)
+drop table nope
+drop table if exists nope
+drop table t, nope
+drop table p, dd
+drop table t, nk
+select * from t
+drop table t
+insert into nosuch values (1)
+update nosuch set a=1
+delete from nosuch
+create table w (a int)
+insert into w values (1,2)
+insert into w (b) values (1)
+insert into w values ('x')
+insert into w values ('5'),(6.5)
+select * from w
+update w set b=1
+update w set a='q'
+delete from w where b=1
+insert into w values (99999999999)
+insert into w values (5000000000 - 1)
+truncate w
+alter table w add b int
+create view v as select 1
+explain select 1
+copy w to stdout
+vacuum
+analyze
+listen x
+create schema q
+create sequence s
+grant select on w to postgres
+lock table w
+declare c cursor for select 1
+prepare p as select 1
+do $$ begin end $$
+create function f() returns int as 'select 1' language sql
+merge into w using w w2 on true when matched then delete
+select * from w for update
+select current_user
+select pg_sleep(0)
+with x as (delete from w returning *) select * from x
+syntax error here

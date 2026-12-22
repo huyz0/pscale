@@ -1,0 +1,57 @@
+# pscale-gateway
+
+SQL sessions over the stored catalog (decision OQ-57): the engine behind `pscale-wire`. `Gateway`
+is a node's `Service`, `Session` one client's.
+
+- **A statement** begins in the session's block (`block.rs`, as `xact.c`), takes its view, and is
+  planned with the catalog at that view (`run.rs`). A query's batches go to the client as it takes
+  them (`rows.rs`), so a result is never held whole. One that reads a whole table or keeps rows
+  moves the runtime's other tasks off its thread first.
+- **A write** (`dml.rs`, as `nodeModifyTable.c`) locks its table `Share` before its view, then runs
+  its source, locks each row where it is now, checks it again if it changed (READ COMMITTED), and
+  writes the row with every index entry.
+- **Commands** (`command.rs`): transactions, settings, definitions. `guc.rs` has the settings:
+  those that do something, and those that only steer Postgres's planner or upkeep, kept and shown.
+- **Stopping** (`stop.rs`): a cancel, `statement_timeout` and a shutdown set one flag; a running
+  query looks between batches, a waiting one is woken. `Deadlines::tick` is the clock.
+- **Idle** in a READ COMMITTED block, a session holds no snapshot but that of its open portals.
+- **Bounds:** `query_memory` per query, `max_connections`, `plan_cache` per database; the store
+  bounds rows and buffered writes. What `RETURNING` keeps counts against `query_memory`, a
+  session's prepared statements, portals and savepoints against `session_memory` (64 MiB); its
+  settings take at most 1 MiB. Loaded catalogs are not charged yet.
+
+## Where it differs from Postgres 17
+
+Refused with `0A000`, naming the feature: what `pscale-sql` and `pscale-exec` refuse (`WITH`,
+`UNION`, `UPDATE ... FROM`, `FOR UPDATE`, `EXPLAIN`, `COPY`, SQL cursors and `PREPARE`, `serial`,
+`CHECK`, temporary tables and others), schemas but `public`, two-phase commit, settings that would
+have to act and do not (`idle_in_transaction_session_timeout`), time zones spelled as POSIX rules, client encodings but UTF8,
+`extra_float_digits` below 1.
+
+Answered otherwise:
+
+- Rows without an `ORDER BY` come in key order, not in the heap's.
+- A numeric has at most 38 digits.
+- Constants that fail (`1/0`) fail when the query runs: in a `CASE` branch that a parameter rules
+  out Postgres drops them first, and before an `OR true` it raises them.
+- `CREATE TABLE` of a name that a concurrent transaction takes fails with `42P07`, not `23505`.
+- `RowDescription` gives no table and column of origin.
+- `DROP TABLE` neither waits for readers nor is refused while a portal reads the table.
+- A row deleted by a transaction that then puts another under its primary key, inserted or moved
+  there, is that row to an `UPDATE` that waited for it; a REPEATABLE READ transaction that inserts a key deleted since its
+  snapshot sees one row under it, not two.
+- `SERIALIZABLE READ ONLY DEFERRABLE` does not wait for a safe snapshot; it is checked as any other.
+- `now()`-like values are computed in UTC, whatever `TimeZone` says.
+- A unique check does not wait for a transaction that is changing another column of the row that
+  holds the value: `23505` comes at once, even if that transaction goes on to delete the row.
+- Not sent: the `22P06` warning, the context line "while updating tuple", SSI's reason code, the
+  processes in a deadlock's detail.
+
+`tests/oracle/differences.toml`, `tests/regress/known.tsv` and `tests/isolation/README.md` list
+each with the statement that shows it.
+
+## Tests
+
+`tests/oracle.rs` replays sessions recorded from Postgres 17.12, `regress.rs` and `isolation.rs`
+its own files, `workload.rs` checks random concurrent transactions against each level's promise,
+`limits.rs` and `stream.rs` the bounds. `scripts/server-oracle.sh --record` records again.

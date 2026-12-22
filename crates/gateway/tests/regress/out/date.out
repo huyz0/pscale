@@ -1,0 +1,1268 @@
+> 0 CREATE TABLE DATE_TBL (f1 date)
+done CREATE TABLE
+ready I
+> 1 INSERT INTO DATE_TBL VALUES ('1957-04-09')
+done INSERT 0 1
+ready I
+> 2 INSERT INTO DATE_TBL VALUES ('1957-06-13')
+done INSERT 0 1
+ready I
+> 3 INSERT INTO DATE_TBL VALUES ('1996-02-28')
+done INSERT 0 1
+ready I
+> 4 INSERT INTO DATE_TBL VALUES ('1996-02-29')
+done INSERT 0 1
+ready I
+> 5 INSERT INTO DATE_TBL VALUES ('1996-03-01')
+done INSERT 0 1
+ready I
+> 6 INSERT INTO DATE_TBL VALUES ('1996-03-02')
+done INSERT 0 1
+ready I
+> 7 INSERT INTO DATE_TBL VALUES ('1997-02-28')
+done INSERT 0 1
+ready I
+> 8 INSERT INTO DATE_TBL VALUES ('1997-02-29')
+error | S ERROR | C 22008 | M date/time field value out of range: "1997-02-29" | P 30
+ready I
+> 9 INSERT INTO DATE_TBL VALUES ('1997-03-01')
+done INSERT 0 1
+ready I
+> 10 INSERT INTO DATE_TBL VALUES ('1997-03-02')
+done INSERT 0 1
+ready I
+> 11 INSERT INTO DATE_TBL VALUES ('2000-04-01')
+done INSERT 0 1
+ready I
+> 12 INSERT INTO DATE_TBL VALUES ('2000-04-02')
+done INSERT 0 1
+ready I
+> 13 INSERT INTO DATE_TBL VALUES ('2000-04-03')
+done INSERT 0 1
+ready I
+> 14 INSERT INTO DATE_TBL VALUES ('2038-04-08')
+done INSERT 0 1
+ready I
+> 15 INSERT INTO DATE_TBL VALUES ('2039-04-09')
+done INSERT 0 1
+ready I
+> 16 INSERT INTO DATE_TBL VALUES ('2040-04-10')
+done INSERT 0 1
+ready I
+> 17 INSERT INTO DATE_TBL VALUES ('2040-04-10 BC')
+done INSERT 0 1
+ready I
+> 18 SELECT f1 FROM DATE_TBL
+columns f1:1082:4:-1:0
+row 1957-04-09
+row 1957-06-13
+row 1996-02-28
+row 1996-02-29
+row 1996-03-01
+row 1996-03-02
+row 1997-02-28
+row 1997-03-01
+row 1997-03-02
+row 2000-04-01
+row 2000-04-02
+row 2000-04-03
+row 2038-04-08
+row 2039-04-09
+row 2040-04-10
+row 2040-04-10 BC
+done SELECT 16
+ready I
+> 19 SELECT f1 FROM DATE_TBL WHERE f1 < '2000-01-01'
+columns f1:1082:4:-1:0
+row 1957-04-09
+row 1957-06-13
+row 1996-02-28
+row 1996-02-29
+row 1996-03-01
+row 1996-03-02
+row 1997-02-28
+row 1997-03-01
+row 1997-03-02
+row 2040-04-10 BC
+done SELECT 10
+ready I
+> 20 SELECT f1 FROM DATE_TBL
+columns f1:1082:4:-1:0
+row 2000-04-01
+row 2000-04-02
+row 2000-04-03
+done SELECT 3
+ready I
+> 21 SET datestyle TO iso
+done SET
+ready I
+> 22 SET datestyle TO ymd
+done SET
+parameter DateStyle=ISO, YMD
+ready I
+> 23 SELECT date 'January 8, 1999'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 24 SELECT date '1999-01-08'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 25 SELECT date '1999-01-18'
+columns date:1082:4:-1:0
+row 1999-01-18
+done SELECT 1
+ready I
+> 26 SELECT date '1/8/1999'
+error | S ERROR | C 22008 | M date/time field value out of range: "1/8/1999" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 27 SELECT date '1/18/1999'
+error | S ERROR | C 22008 | M date/time field value out of range: "1/18/1999" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 28 SELECT date '18/1/1999'
+error | S ERROR | C 22008 | M date/time field value out of range: "18/1/1999" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 29 SELECT date '01/02/03'
+columns date:1082:4:-1:0
+row 2001-02-03
+done SELECT 1
+ready I
+> 30 SELECT date '19990108'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 31 SELECT date '990108'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 32 SELECT date '1999.008'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 33 SELECT date 'J2451187'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 34 SELECT date 'January 8, 99 BC'
+error | S ERROR | C 22008 | M date/time field value out of range: "January 8, 99 BC" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 35 SELECT date '99-Jan-08'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 36 SELECT date '1999-Jan-08'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 37 SELECT date '08-Jan-99'
+error | S ERROR | C 22008 | M date/time field value out of range: "08-Jan-99" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 38 SELECT date '08-Jan-1999'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 39 SELECT date 'Jan-08-99'
+error | S ERROR | C 22008 | M date/time field value out of range: "Jan-08-99" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 40 SELECT date 'Jan-08-1999'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 41 SELECT date '99-08-Jan'
+error | S ERROR | C 22007 | M invalid input syntax for type date: "99-08-Jan" | P 13
+ready I
+> 42 SELECT date '1999-08-Jan'
+error | S ERROR | C 22007 | M invalid input syntax for type date: "1999-08-Jan" | P 13
+ready I
+> 43 SELECT date '99 Jan 08'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 44 SELECT date '1999 Jan 08'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 45 SELECT date '08 Jan 99'
+error | S ERROR | C 22008 | M date/time field value out of range: "08 Jan 99" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 46 SELECT date '08 Jan 1999'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 47 SELECT date 'Jan 08 99'
+error | S ERROR | C 22008 | M date/time field value out of range: "Jan 08 99" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 48 SELECT date 'Jan 08 1999'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 49 SELECT date '99 08 Jan'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 50 SELECT date '1999 08 Jan'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 51 SELECT date '99-01-08'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 52 SELECT date '1999-01-08'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 53 SELECT date '08-01-99'
+error | S ERROR | C 22008 | M date/time field value out of range: "08-01-99" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 54 SELECT date '08-01-1999'
+error | S ERROR | C 22008 | M date/time field value out of range: "08-01-1999" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 55 SELECT date '01-08-99'
+error | S ERROR | C 22008 | M date/time field value out of range: "01-08-99" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 56 SELECT date '01-08-1999'
+error | S ERROR | C 22008 | M date/time field value out of range: "01-08-1999" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 57 SELECT date '99-08-01'
+columns date:1082:4:-1:0
+row 1999-08-01
+done SELECT 1
+ready I
+> 58 SELECT date '1999-08-01'
+columns date:1082:4:-1:0
+row 1999-08-01
+done SELECT 1
+ready I
+> 59 SELECT date '99 01 08'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 60 SELECT date '1999 01 08'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 61 SELECT date '08 01 99'
+error | S ERROR | C 22008 | M date/time field value out of range: "08 01 99" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 62 SELECT date '08 01 1999'
+error | S ERROR | C 22008 | M date/time field value out of range: "08 01 1999" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 63 SELECT date '01 08 99'
+error | S ERROR | C 22008 | M date/time field value out of range: "01 08 99" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 64 SELECT date '01 08 1999'
+error | S ERROR | C 22008 | M date/time field value out of range: "01 08 1999" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 65 SELECT date '99 08 01'
+columns date:1082:4:-1:0
+row 1999-08-01
+done SELECT 1
+ready I
+> 66 SELECT date '1999 08 01'
+columns date:1082:4:-1:0
+row 1999-08-01
+done SELECT 1
+ready I
+> 67 SET datestyle TO dmy
+done SET
+parameter DateStyle=ISO, DMY
+ready I
+> 68 SELECT date 'January 8, 1999'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 69 SELECT date '1999-01-08'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 70 SELECT date '1999-01-18'
+columns date:1082:4:-1:0
+row 1999-01-18
+done SELECT 1
+ready I
+> 71 SELECT date '1/8/1999'
+columns date:1082:4:-1:0
+row 1999-08-01
+done SELECT 1
+ready I
+> 72 SELECT date '1/18/1999'
+error | S ERROR | C 22008 | M date/time field value out of range: "1/18/1999" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 73 SELECT date '18/1/1999'
+columns date:1082:4:-1:0
+row 1999-01-18
+done SELECT 1
+ready I
+> 74 SELECT date '01/02/03'
+columns date:1082:4:-1:0
+row 2003-02-01
+done SELECT 1
+ready I
+> 75 SELECT date '19990108'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 76 SELECT date '990108'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 77 SELECT date '1999.008'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 78 SELECT date 'J2451187'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 79 SELECT date 'January 8, 99 BC'
+columns date:1082:4:-1:0
+row 0099-01-08 BC
+done SELECT 1
+ready I
+> 80 SELECT date '99-Jan-08'
+error | S ERROR | C 22008 | M date/time field value out of range: "99-Jan-08" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 81 SELECT date '1999-Jan-08'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 82 SELECT date '08-Jan-99'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 83 SELECT date '08-Jan-1999'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 84 SELECT date 'Jan-08-99'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 85 SELECT date 'Jan-08-1999'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 86 SELECT date '99-08-Jan'
+error | S ERROR | C 22007 | M invalid input syntax for type date: "99-08-Jan" | P 13
+ready I
+> 87 SELECT date '1999-08-Jan'
+error | S ERROR | C 22007 | M invalid input syntax for type date: "1999-08-Jan" | P 13
+ready I
+> 88 SELECT date '99 Jan 08'
+error | S ERROR | C 22008 | M date/time field value out of range: "99 Jan 08" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 89 SELECT date '1999 Jan 08'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 90 SELECT date '08 Jan 99'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 91 SELECT date '08 Jan 1999'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 92 SELECT date 'Jan 08 99'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 93 SELECT date 'Jan 08 1999'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 94 SELECT date '99 08 Jan'
+error | S ERROR | C 22007 | M invalid input syntax for type date: "99 08 Jan" | P 13
+ready I
+> 95 SELECT date '1999 08 Jan'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 96 SELECT date '99-01-08'
+error | S ERROR | C 22008 | M date/time field value out of range: "99-01-08" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 97 SELECT date '1999-01-08'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 98 SELECT date '08-01-99'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 99 SELECT date '08-01-1999'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 100 SELECT date '01-08-99'
+columns date:1082:4:-1:0
+row 1999-08-01
+done SELECT 1
+ready I
+> 101 SELECT date '01-08-1999'
+columns date:1082:4:-1:0
+row 1999-08-01
+done SELECT 1
+ready I
+> 102 SELECT date '99-08-01'
+error | S ERROR | C 22008 | M date/time field value out of range: "99-08-01" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 103 SELECT date '1999-08-01'
+columns date:1082:4:-1:0
+row 1999-08-01
+done SELECT 1
+ready I
+> 104 SELECT date '99 01 08'
+error | S ERROR | C 22008 | M date/time field value out of range: "99 01 08" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 105 SELECT date '1999 01 08'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 106 SELECT date '08 01 99'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 107 SELECT date '08 01 1999'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 108 SELECT date '01 08 99'
+columns date:1082:4:-1:0
+row 1999-08-01
+done SELECT 1
+ready I
+> 109 SELECT date '01 08 1999'
+columns date:1082:4:-1:0
+row 1999-08-01
+done SELECT 1
+ready I
+> 110 SELECT date '99 08 01'
+error | S ERROR | C 22008 | M date/time field value out of range: "99 08 01" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 111 SELECT date '1999 08 01'
+columns date:1082:4:-1:0
+row 1999-08-01
+done SELECT 1
+ready I
+> 112 SET datestyle TO mdy
+done SET
+parameter DateStyle=ISO, MDY
+ready I
+> 113 SELECT date 'January 8, 1999'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 114 SELECT date '1999-01-08'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 115 SELECT date '1999-01-18'
+columns date:1082:4:-1:0
+row 1999-01-18
+done SELECT 1
+ready I
+> 116 SELECT date '1/8/1999'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 117 SELECT date '1/18/1999'
+columns date:1082:4:-1:0
+row 1999-01-18
+done SELECT 1
+ready I
+> 118 SELECT date '18/1/1999'
+error | S ERROR | C 22008 | M date/time field value out of range: "18/1/1999" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 119 SELECT date '01/02/03'
+columns date:1082:4:-1:0
+row 2003-01-02
+done SELECT 1
+ready I
+> 120 SELECT date '19990108'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 121 SELECT date '990108'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 122 SELECT date '1999.008'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 123 SELECT date 'J2451187'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 124 SELECT date 'January 8, 99 BC'
+columns date:1082:4:-1:0
+row 0099-01-08 BC
+done SELECT 1
+ready I
+> 125 SELECT date '99-Jan-08'
+error | S ERROR | C 22008 | M date/time field value out of range: "99-Jan-08" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 126 SELECT date '1999-Jan-08'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 127 SELECT date '08-Jan-99'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 128 SELECT date '08-Jan-1999'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 129 SELECT date 'Jan-08-99'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 130 SELECT date 'Jan-08-1999'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 131 SELECT date '99-08-Jan'
+error | S ERROR | C 22007 | M invalid input syntax for type date: "99-08-Jan" | P 13
+ready I
+> 132 SELECT date '1999-08-Jan'
+error | S ERROR | C 22007 | M invalid input syntax for type date: "1999-08-Jan" | P 13
+ready I
+> 133 SELECT date '99 Jan 08'
+error | S ERROR | C 22007 | M invalid input syntax for type date: "99 Jan 08" | P 13
+ready I
+> 134 SELECT date '1999 Jan 08'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 135 SELECT date '08 Jan 99'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 136 SELECT date '08 Jan 1999'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 137 SELECT date 'Jan 08 99'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 138 SELECT date 'Jan 08 1999'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 139 SELECT date '99 08 Jan'
+error | S ERROR | C 22007 | M invalid input syntax for type date: "99 08 Jan" | P 13
+ready I
+> 140 SELECT date '1999 08 Jan'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 141 SELECT date '99-01-08'
+error | S ERROR | C 22008 | M date/time field value out of range: "99-01-08" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 142 SELECT date '1999-01-08'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 143 SELECT date '08-01-99'
+columns date:1082:4:-1:0
+row 1999-08-01
+done SELECT 1
+ready I
+> 144 SELECT date '08-01-1999'
+columns date:1082:4:-1:0
+row 1999-08-01
+done SELECT 1
+ready I
+> 145 SELECT date '01-08-99'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 146 SELECT date '01-08-1999'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 147 SELECT date '99-08-01'
+error | S ERROR | C 22008 | M date/time field value out of range: "99-08-01" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 148 SELECT date '1999-08-01'
+columns date:1082:4:-1:0
+row 1999-08-01
+done SELECT 1
+ready I
+> 149 SELECT date '99 01 08'
+error | S ERROR | C 22008 | M date/time field value out of range: "99 01 08" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 150 SELECT date '1999 01 08'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 151 SELECT date '08 01 99'
+columns date:1082:4:-1:0
+row 1999-08-01
+done SELECT 1
+ready I
+> 152 SELECT date '08 01 1999'
+columns date:1082:4:-1:0
+row 1999-08-01
+done SELECT 1
+ready I
+> 153 SELECT date '01 08 99'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 154 SELECT date '01 08 1999'
+columns date:1082:4:-1:0
+row 1999-01-08
+done SELECT 1
+ready I
+> 155 SELECT date '99 08 01'
+error | S ERROR | C 22008 | M date/time field value out of range: "99 08 01" | H Perhaps you need a different "datestyle" setting. | P 13
+ready I
+> 156 SELECT date '1999 08 01'
+columns date:1082:4:-1:0
+row 1999-08-01
+done SELECT 1
+ready I
+> 157 SELECT date '4714-11-24 BC'
+columns date:1082:4:-1:0
+row 4714-11-24 BC
+done SELECT 1
+ready I
+> 158 SELECT date '4714-11-23 BC'
+error | S ERROR | C 22008 | M date out of range: "4714-11-23 BC" | P 13
+ready I
+> 159 SELECT date '5874897-12-31'
+columns date:1082:4:-1:0
+row 5874897-12-31
+done SELECT 1
+ready I
+> 160 SELECT date '5874898-01-01'
+error | S ERROR | C 22008 | M date out of range: "5874898-01-01" | P 13
+ready I
+> 161 SELECT pg_input_is_valid('now', 'date')
+columns pg_input_is_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 162 SELECT pg_input_is_valid('garbage', 'date')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 163 SELECT pg_input_is_valid('6874898-01-01', 'date')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 164 SELECT * FROM pg_input_error_info('garbage', 'date')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row invalid input syntax for type date: "garbage" | null | null | 22007
+done SELECT 1
+ready I
+> 165 SELECT * FROM pg_input_error_info('6874898-01-01', 'date')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row date out of range: "6874898-01-01" | null | null | 22008
+done SELECT 1
+ready I
+> 166 RESET datestyle
+done RESET
+ready I
+> 167 SELECT f1 - date '2000-01-01' AS "Days From 2K" FROM DATE_TBL
+columns Days From 2K:23:4:-1:0
+row -1035
+row -1036
+row -1037
+row -1400
+row -1401
+row -1402
+row -1403
+row -1475115
+row -15542
+row -15607
+row 13977
+row 14343
+row 14710
+row 91
+row 92
+row 93
+done SELECT 16
+ready I
+> 168 SELECT f1 - date 'epoch' AS "Days From Epoch" FROM DATE_TBL
+columns Days From Epoch:23:4:-1:0
+row -1464158
+row -4585
+row -4650
+row 11048
+row 11049
+row 11050
+row 24934
+row 25300
+row 25667
+row 9554
+row 9555
+row 9556
+row 9557
+row 9920
+row 9921
+row 9922
+done SELECT 16
+ready I
+> 169 SELECT date 'yesterday' - date 'today' AS "One day"
+columns One day:23:4:-1:0
+row -1
+done SELECT 1
+ready I
+> 170 SELECT date 'today' - date 'tomorrow' AS "One day"
+columns One day:23:4:-1:0
+row -1
+done SELECT 1
+ready I
+> 171 SELECT date 'yesterday' - date 'tomorrow' AS "Two days"
+columns Two days:23:4:-1:0
+row -2
+done SELECT 1
+ready I
+> 172 SELECT date 'tomorrow' - date 'today' AS "One day"
+columns One day:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 173 SELECT date 'today' - date 'yesterday' AS "One day"
+columns One day:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 174 SELECT date 'tomorrow' - date 'yesterday' AS "Two days"
+columns Two days:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> 175 SELECT f1 as "date",
+columns date:1082:4:-1:0 year:701:8:-1:0 month:701:8:-1:0 day:701:8:-1:0 quarter:701:8:-1:0 decade:701:8:-1:0 century:701:8:-1:0 millennium:701:8:-1:0 isoyear:701:8:-1:0 week:701:8:-1:0 dow:701:8:-1:0 isodow:701:8:-1:0 doy:701:8:-1:0 julian:701:8:-1:0 epoch:701:8:-1:0
+row 1957-04-09 | 1957 | 4 | 9 | 2 | 195 | 20 | 2 | 1957 | 15 | 2 | 2 | 99 | 2435938 | -401760000
+row 1957-06-13 | 1957 | 6 | 13 | 2 | 195 | 20 | 2 | 1957 | 24 | 4 | 4 | 164 | 2436003 | -396144000
+row 1996-02-28 | 1996 | 2 | 28 | 1 | 199 | 20 | 2 | 1996 | 9 | 3 | 3 | 59 | 2450142 | 825465600
+row 1996-02-29 | 1996 | 2 | 29 | 1 | 199 | 20 | 2 | 1996 | 9 | 4 | 4 | 60 | 2450143 | 825552000
+row 1996-03-01 | 1996 | 3 | 1 | 1 | 199 | 20 | 2 | 1996 | 9 | 5 | 5 | 61 | 2450144 | 825638400
+row 1996-03-02 | 1996 | 3 | 2 | 1 | 199 | 20 | 2 | 1996 | 9 | 6 | 6 | 62 | 2450145 | 825724800
+row 1997-02-28 | 1997 | 2 | 28 | 1 | 199 | 20 | 2 | 1997 | 9 | 5 | 5 | 59 | 2450508 | 857088000
+row 1997-03-01 | 1997 | 3 | 1 | 1 | 199 | 20 | 2 | 1997 | 9 | 6 | 6 | 60 | 2450509 | 857174400
+row 1997-03-02 | 1997 | 3 | 2 | 1 | 199 | 20 | 2 | 1997 | 9 | 0 | 7 | 61 | 2450510 | 857260800
+row 2000-04-01 | 2000 | 4 | 1 | 2 | 200 | 20 | 2 | 2000 | 13 | 6 | 6 | 92 | 2451636 | 954547200
+row 2000-04-02 | 2000 | 4 | 2 | 2 | 200 | 20 | 2 | 2000 | 13 | 0 | 7 | 93 | 2451637 | 954633600
+row 2000-04-03 | 2000 | 4 | 3 | 2 | 200 | 20 | 2 | 2000 | 14 | 1 | 1 | 94 | 2451638 | 954720000
+row 2038-04-08 | 2038 | 4 | 8 | 2 | 203 | 21 | 3 | 2038 | 14 | 4 | 4 | 98 | 2465522 | 2154297600
+row 2039-04-09 | 2039 | 4 | 9 | 2 | 203 | 21 | 3 | 2039 | 14 | 6 | 6 | 99 | 2465888 | 2185920000
+row 2040-04-10 BC | -2040 | 4 | 10 | 2 | -204 | -21 | -3 | -2040 | 15 | 1 | 1 | 100 | 976430 | -126503251200
+row 2040-04-10 | 2040 | 4 | 10 | 2 | 204 | 21 | 3 | 2040 | 15 | 2 | 2 | 101 | 2466255 | 2217628800
+done SELECT 16
+ready I
+> 176 SELECT EXTRACT(EPOCH FROM DATE        '1970-01-01')
+columns extract:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 177 SELECT EXTRACT(CENTURY FROM DATE '0101-12-31 BC')
+columns extract:1700:-1:-1:0
+row -2
+done SELECT 1
+ready I
+> 178 SELECT EXTRACT(CENTURY FROM DATE '0100-12-31 BC')
+columns extract:1700:-1:-1:0
+row -1
+done SELECT 1
+ready I
+> 179 SELECT EXTRACT(CENTURY FROM DATE '0001-12-31 BC')
+columns extract:1700:-1:-1:0
+row -1
+done SELECT 1
+ready I
+> 180 SELECT EXTRACT(CENTURY FROM DATE '0001-01-01')
+columns extract:1700:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 181 SELECT EXTRACT(CENTURY FROM DATE '0001-01-01 AD')
+columns extract:1700:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 182 SELECT EXTRACT(CENTURY FROM DATE '1900-12-31')
+columns extract:1700:-1:-1:0
+row 19
+done SELECT 1
+ready I
+> 183 SELECT EXTRACT(CENTURY FROM DATE '1901-01-01')
+columns extract:1700:-1:-1:0
+row 20
+done SELECT 1
+ready I
+> 184 SELECT EXTRACT(CENTURY FROM DATE '2000-12-31')
+columns extract:1700:-1:-1:0
+row 20
+done SELECT 1
+ready I
+> 185 SELECT EXTRACT(CENTURY FROM DATE '2001-01-01')
+columns extract:1700:-1:-1:0
+row 21
+done SELECT 1
+ready I
+> 186 SELECT EXTRACT(CENTURY FROM CURRENT_DATE)>=21 AS True
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 187 SELECT EXTRACT(MILLENNIUM FROM DATE '0001-12-31 BC')
+columns extract:1700:-1:-1:0
+row -1
+done SELECT 1
+ready I
+> 188 SELECT EXTRACT(MILLENNIUM FROM DATE '0001-01-01 AD')
+columns extract:1700:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 189 SELECT EXTRACT(MILLENNIUM FROM DATE '1000-12-31')
+columns extract:1700:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 190 SELECT EXTRACT(MILLENNIUM FROM DATE '1001-01-01')
+columns extract:1700:-1:-1:0
+row 2
+done SELECT 1
+ready I
+> 191 SELECT EXTRACT(MILLENNIUM FROM DATE '2000-12-31')
+columns extract:1700:-1:-1:0
+row 2
+done SELECT 1
+ready I
+> 192 SELECT EXTRACT(MILLENNIUM FROM DATE '2001-01-01')
+columns extract:1700:-1:-1:0
+row 3
+done SELECT 1
+ready I
+> 193 SELECT EXTRACT(MILLENNIUM FROM CURRENT_DATE)
+columns extract:1700:-1:-1:0
+row 3
+done SELECT 1
+ready I
+> 194 SELECT EXTRACT(DECADE FROM DATE '1994-12-25')
+columns extract:1700:-1:-1:0
+row 199
+done SELECT 1
+ready I
+> 195 SELECT EXTRACT(DECADE FROM DATE '0010-01-01')
+columns extract:1700:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 196 SELECT EXTRACT(DECADE FROM DATE '0009-12-31')
+columns extract:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 197 SELECT EXTRACT(DECADE FROM DATE '0001-01-01 BC')
+columns extract:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 198 SELECT EXTRACT(DECADE FROM DATE '0002-12-31 BC')
+columns extract:1700:-1:-1:0
+row -1
+done SELECT 1
+ready I
+> 199 SELECT EXTRACT(DECADE FROM DATE '0011-01-01 BC')
+columns extract:1700:-1:-1:0
+row -1
+done SELECT 1
+ready I
+> 200 SELECT EXTRACT(DECADE FROM DATE '0012-12-31 BC')
+columns extract:1700:-1:-1:0
+row -2
+done SELECT 1
+ready I
+> 201 SELECT EXTRACT(MICROSECONDS  FROM DATE '2020-08-11')
+error | S ERROR | C 0A000 | M unit "microseconds" not supported for type date
+ready I
+> 202 SELECT EXTRACT(MILLISECONDS  FROM DATE '2020-08-11')
+error | S ERROR | C 0A000 | M unit "milliseconds" not supported for type date
+ready I
+> 203 SELECT EXTRACT(SECOND        FROM DATE '2020-08-11')
+error | S ERROR | C 0A000 | M unit "second" not supported for type date
+ready I
+> 204 SELECT EXTRACT(MINUTE        FROM DATE '2020-08-11')
+error | S ERROR | C 0A000 | M unit "minute" not supported for type date
+ready I
+> 205 SELECT EXTRACT(HOUR          FROM DATE '2020-08-11')
+error | S ERROR | C 0A000 | M unit "hour" not supported for type date
+ready I
+> 206 SELECT EXTRACT(DAY           FROM DATE '2020-08-11')
+columns extract:1700:-1:-1:0
+row 11
+done SELECT 1
+ready I
+> 207 SELECT EXTRACT(MONTH         FROM DATE '2020-08-11')
+columns extract:1700:-1:-1:0
+row 8
+done SELECT 1
+ready I
+> 208 SELECT EXTRACT(YEAR          FROM DATE '2020-08-11')
+columns extract:1700:-1:-1:0
+row 2020
+done SELECT 1
+ready I
+> 209 SELECT EXTRACT(YEAR          FROM DATE '2020-08-11 BC')
+columns extract:1700:-1:-1:0
+row -2020
+done SELECT 1
+ready I
+> 210 SELECT EXTRACT(DECADE        FROM DATE '2020-08-11')
+columns extract:1700:-1:-1:0
+row 202
+done SELECT 1
+ready I
+> 211 SELECT EXTRACT(CENTURY       FROM DATE '2020-08-11')
+columns extract:1700:-1:-1:0
+row 21
+done SELECT 1
+ready I
+> 212 SELECT EXTRACT(MILLENNIUM    FROM DATE '2020-08-11')
+columns extract:1700:-1:-1:0
+row 3
+done SELECT 1
+ready I
+> 213 SELECT EXTRACT(ISOYEAR       FROM DATE '2020-08-11')
+columns extract:1700:-1:-1:0
+row 2020
+done SELECT 1
+ready I
+> 214 SELECT EXTRACT(ISOYEAR       FROM DATE '2020-08-11 BC')
+columns extract:1700:-1:-1:0
+row -2020
+done SELECT 1
+ready I
+> 215 SELECT EXTRACT(QUARTER       FROM DATE '2020-08-11')
+columns extract:1700:-1:-1:0
+row 3
+done SELECT 1
+ready I
+> 216 SELECT EXTRACT(WEEK          FROM DATE '2020-08-11')
+columns extract:1700:-1:-1:0
+row 33
+done SELECT 1
+ready I
+> 217 SELECT EXTRACT(DOW           FROM DATE '2020-08-11')
+columns extract:1700:-1:-1:0
+row 2
+done SELECT 1
+ready I
+> 218 SELECT EXTRACT(DOW           FROM DATE '2020-08-16')
+columns extract:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 219 SELECT EXTRACT(ISODOW        FROM DATE '2020-08-11')
+columns extract:1700:-1:-1:0
+row 2
+done SELECT 1
+ready I
+> 220 SELECT EXTRACT(ISODOW        FROM DATE '2020-08-16')
+columns extract:1700:-1:-1:0
+row 7
+done SELECT 1
+ready I
+> 221 SELECT EXTRACT(DOY           FROM DATE '2020-08-11')
+columns extract:1700:-1:-1:0
+row 224
+done SELECT 1
+ready I
+> 222 SELECT EXTRACT(TIMEZONE      FROM DATE '2020-08-11')
+error | S ERROR | C 0A000 | M unit "timezone" not supported for type date
+ready I
+> 223 SELECT EXTRACT(TIMEZONE_M    FROM DATE '2020-08-11')
+error | S ERROR | C 0A000 | M unit "timezone_m" not supported for type date
+ready I
+> 224 SELECT EXTRACT(TIMEZONE_H    FROM DATE '2020-08-11')
+error | S ERROR | C 0A000 | M unit "timezone_h" not supported for type date
+ready I
+> 225 SELECT EXTRACT(EPOCH         FROM DATE '2020-08-11')
+columns extract:1700:-1:-1:0
+row 1597104000
+done SELECT 1
+ready I
+> 226 SELECT EXTRACT(JULIAN        FROM DATE '2020-08-11')
+columns extract:1700:-1:-1:0
+row 2459073
+done SELECT 1
+ready I
+> 227 SELECT DATE_TRUNC('MILLENNIUM', TIMESTAMP '1970-03-20 04:30:00.00000')
+columns date_trunc:1114:8:-1:0
+row 1001-01-01 00:00:00
+done SELECT 1
+ready I
+> 228 SELECT DATE_TRUNC('MILLENNIUM', DATE '1970-03-20')
+columns date_trunc:1184:8:-1:0
+row 1001-01-01 00:00:00+00
+done SELECT 1
+ready I
+> 229 SELECT DATE_TRUNC('CENTURY', TIMESTAMP '1970-03-20 04:30:00.00000')
+columns date_trunc:1114:8:-1:0
+row 1901-01-01 00:00:00
+done SELECT 1
+ready I
+> 230 SELECT DATE_TRUNC('CENTURY', DATE '1970-03-20')
+columns date_trunc:1184:8:-1:0
+row 1901-01-01 00:00:00+00
+done SELECT 1
+ready I
+> 231 SELECT DATE_TRUNC('CENTURY', DATE '2004-08-10')
+columns date_trunc:1184:8:-1:0
+row 2001-01-01 00:00:00+00
+done SELECT 1
+ready I
+> 232 SELECT DATE_TRUNC('CENTURY', DATE '0002-02-04')
+columns date_trunc:1184:8:-1:0
+row 0001-01-01 00:00:00+00
+done SELECT 1
+ready I
+> 233 SELECT DATE_TRUNC('CENTURY', DATE '0055-08-10 BC')
+columns date_trunc:1184:8:-1:0
+row 0100-01-01 00:00:00+00 BC
+done SELECT 1
+ready I
+> 234 SELECT DATE_TRUNC('DECADE', DATE '1993-12-25')
+columns date_trunc:1184:8:-1:0
+row 1990-01-01 00:00:00+00
+done SELECT 1
+ready I
+> 235 SELECT DATE_TRUNC('DECADE', DATE '0004-12-25')
+columns date_trunc:1184:8:-1:0
+row 0001-01-01 00:00:00+00 BC
+done SELECT 1
+ready I
+> 236 SELECT DATE_TRUNC('DECADE', DATE '0002-12-31 BC')
+columns date_trunc:1184:8:-1:0
+row 0011-01-01 00:00:00+00 BC
+done SELECT 1
+ready I
+> 237 select 'infinity'::date, '-infinity'::date
+columns date:1082:4:-1:0 date:1082:4:-1:0
+row infinity | -infinity
+done SELECT 1
+ready I
+> 238 select 'infinity'::date > 'today'::date as t
+columns t:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 239 select '-infinity'::date < 'today'::date as t
+columns t:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 240 select isfinite('infinity'::date), isfinite('-infinity'::date), isfinite('today'::date)
+columns isfinite:16:1:-1:0 isfinite:16:1:-1:0 isfinite:16:1:-1:0
+row f | f | t
+done SELECT 1
+ready I
+> 241 select 'infinity'::date = '+infinity'::date as t
+columns t:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 242 SELECT EXTRACT(DAY FROM DATE 'infinity')
+columns extract:1700:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 243 SELECT EXTRACT(DAY FROM DATE '-infinity')
+columns extract:1700:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 244 SELECT EXTRACT(DAY           FROM DATE 'infinity')
+columns extract:1700:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 245 SELECT EXTRACT(MONTH         FROM DATE 'infinity')
+columns extract:1700:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 246 SELECT EXTRACT(QUARTER       FROM DATE 'infinity')
+columns extract:1700:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 247 SELECT EXTRACT(WEEK          FROM DATE 'infinity')
+columns extract:1700:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 248 SELECT EXTRACT(DOW           FROM DATE 'infinity')
+columns extract:1700:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 249 SELECT EXTRACT(ISODOW        FROM DATE 'infinity')
+columns extract:1700:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 250 SELECT EXTRACT(DOY           FROM DATE 'infinity')
+columns extract:1700:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 251 SELECT EXTRACT(EPOCH FROM DATE 'infinity')
+columns extract:1700:-1:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 252 SELECT EXTRACT(EPOCH FROM DATE '-infinity')
+columns extract:1700:-1:-1:0
+row -Infinity
+done SELECT 1
+ready I
+> 253 SELECT EXTRACT(YEAR       FROM DATE 'infinity')
+columns extract:1700:-1:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 254 SELECT EXTRACT(DECADE     FROM DATE 'infinity')
+columns extract:1700:-1:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 255 SELECT EXTRACT(CENTURY    FROM DATE 'infinity')
+columns extract:1700:-1:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 256 SELECT EXTRACT(MILLENNIUM FROM DATE 'infinity')
+columns extract:1700:-1:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 257 SELECT EXTRACT(JULIAN     FROM DATE 'infinity')
+columns extract:1700:-1:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 258 SELECT EXTRACT(ISOYEAR    FROM DATE 'infinity')
+columns extract:1700:-1:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 259 SELECT EXTRACT(EPOCH      FROM DATE 'infinity')
+columns extract:1700:-1:-1:0
+row Infinity
+done SELECT 1
+ready I
+> 260 SELECT EXTRACT(MICROSEC  FROM DATE 'infinity')
+error | S ERROR | C 22023 | M unit "microsec" not recognized for type date
+ready I
+> 261 select make_date(2013, 7, 15)
+columns make_date:1082:4:-1:0
+row 2013-07-15
+done SELECT 1
+ready I
+> 262 select make_date(-44, 3, 15)
+columns make_date:1082:4:-1:0
+row 0044-03-15 BC
+done SELECT 1
+ready I
+> 263 select make_time(8, 20, 0.0)
+columns make_time:1083:8:-1:0
+row 08:20:00
+done SELECT 1
+ready I
+> 264 select make_date(0, 7, 15)
+error | S ERROR | C 22008 | M date field value out of range: 0-07-15
+ready I
+> 265 select make_date(2013, 2, 30)
+error | S ERROR | C 22008 | M date field value out of range: 2013-02-30
+ready I
+> 266 select make_date(2013, 13, 1)
+error | S ERROR | C 22008 | M date field value out of range: 2013-13-01
+ready I
+> 267 select make_date(2013, 11, -1)
+error | S ERROR | C 22008 | M date field value out of range: 2013-11--1
+ready I
+> 268 select make_time(10, 55, 100.1)
+error | S ERROR | C 22008 | M time field value out of range: 10:55:100.1
+ready I
+> 269 select make_time(24, 0, 2.1)
+error | S ERROR | C 22008 | M time field value out of range: 24:00:2.1
+ready I

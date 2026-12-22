@@ -1,0 +1,613 @@
+> create table t (a int primary key, b int)
+done CREATE TABLE
+ready I
+> insert into t values (1, 10), (2, 20), (3, 30)
+done INSERT 0 3
+ready I
+> begin
+done BEGIN
+ready T
+> update t set b = 11 where a = 1
+done UPDATE 1
+ready T
+> @B select * from t order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 10
+row 2 | 20
+row 3 | 30
+done SELECT 3
+ready I
+> @B insert into t values (4, 40)
+done INSERT 0 1
+ready I
+> select * from t order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 11
+row 2 | 20
+row 3 | 30
+row 4 | 40
+done SELECT 4
+ready T
+> commit
+done COMMIT
+ready I
+> @B select * from t order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 11
+row 2 | 20
+row 3 | 30
+row 4 | 40
+done SELECT 4
+ready I
+> begin
+done BEGIN
+ready T
+> update t set b = b + 100 where a = 1
+done UPDATE 1
+ready T
+> @B & update t set b = b + 1 where a = 1 returning *
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 112
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update t set b = 0 where a = 2
+done UPDATE 1
+ready T
+> @B & update t set b = b + 1 where b = 20
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done UPDATE 0
+ready I
+> begin
+done BEGIN
+ready T
+> delete from t where a = 3
+done DELETE 1
+ready T
+> @B & delete from t where a = 3 returning *
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns a:23:4:-1:0 b:23:4:-1:0
+done DELETE 0
+ready I
+> begin
+done BEGIN
+ready T
+> delete from t where a = 4
+done DELETE 1
+ready T
+> @B & update t set b = 44 where a = 4 returning *
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+columns a:23:4:-1:0 b:23:4:-1:0
+row 4 | 44
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update t set a = 40 where a = 4
+done UPDATE 1
+ready T
+> @B & update t set b = 45 where a = 4 returning *
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns a:23:4:-1:0 b:23:4:-1:0
+done UPDATE 0
+ready I
+> select * from t order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 112
+row 2 | 0
+row 40 | 44
+done SELECT 3
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (5, 50)
+done INSERT 0 1
+ready T
+> @B & insert into t values (5, 51)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (a)=(5) already exists. | s public | t t | n t_pkey
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (6, 60)
+done INSERT 0 1
+ready T
+> @B & insert into t values (6, 61)
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> delete from t where a = 6
+done DELETE 1
+ready T
+> @B & insert into t values (6, 62)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done INSERT 0 1
+ready I
+> select * from t order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 112
+row 2 | 0
+row 5 | 50
+row 6 | 62
+row 40 | 44
+done SELECT 5
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select count(*) from t
+columns count:20:8:-1:0
+row 5
+done SELECT 1
+ready T
+> @B insert into t values (7, 70)
+done INSERT 0 1
+ready I
+> @B update t set b = 1 where a = 1
+done UPDATE 1
+ready I
+> select count(*) from t
+columns count:20:8:-1:0
+row 5
+done SELECT 1
+ready T
+> update t set b = 2 where a = 7
+done UPDATE 0
+ready T
+> update t set b = 2 where a = 1
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+ready E
+> commit
+done ROLLBACK
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select 1 from t where a = 1
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> @B begin
+done BEGIN
+ready T
+> @B update t set b = 3 where a = 1
+done UPDATE 1
+ready T
+> & update t set b = 4 where a = 1
+waits
+> @B commit
+done COMMIT
+ready I
+> ?
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select 1 from t where a = 1
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> @B begin
+done BEGIN
+ready T
+> @B update t set b = 3 where a = 1
+done UPDATE 1
+ready T
+> & update t set b = 4 where a = 1
+waits
+> @B rollback
+done ROLLBACK
+ready I
+> ?
+done UPDATE 1
+ready T
+> commit
+done COMMIT
+ready I
+> select * from t where a = 1
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 4
+done SELECT 1
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> @B insert into t values (8, 80)
+done INSERT 0 1
+ready I
+> select count(*) from t
+columns count:20:8:-1:0
+row 7
+done SELECT 1
+ready T
+> @B insert into t values (9, 90)
+done INSERT 0 1
+ready I
+> select count(*) from t
+columns count:20:8:-1:0
+row 7
+done SELECT 1
+ready T
+> insert into t values (9, 91)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (a)=(9) already exists. | s public | t t | n t_pkey
+ready E
+> rollback
+done ROLLBACK
+ready I
+> create table duty (who text primary key, on_call bool)
+done CREATE TABLE
+ready I
+> insert into duty values ('x', true), ('y', true)
+done INSERT 0 2
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> @B begin isolation level serializable
+done BEGIN
+ready T
+> select count(*) from duty where on_call
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready T
+> @B select count(*) from duty where on_call
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready T
+> update duty set on_call = false where who = 'x'
+done UPDATE 1
+ready T
+> @B update duty set on_call = false where who = 'y'
+done UPDATE 1
+ready T
+> commit
+done COMMIT
+ready I
+> @B commit
+error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+ready I
+> @B rollback
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done ROLLBACK
+ready I
+> select * from duty order by who
+columns who:25:-1:-1:0 on_call:16:1:-1:0
+row x | f
+row y | t
+done SELECT 2
+ready I
+> update duty set on_call = true
+done UPDATE 2
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> @B begin isolation level repeatable read
+done BEGIN
+ready T
+> select count(*) from duty where on_call
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready T
+> @B select count(*) from duty where on_call
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready T
+> update duty set on_call = false where who = 'x'
+done UPDATE 1
+ready T
+> @B update duty set on_call = false where who = 'y'
+done UPDATE 1
+ready T
+> commit
+done COMMIT
+ready I
+> @B commit
+done COMMIT
+ready I
+> select * from duty order by who
+columns who:25:-1:-1:0 on_call:16:1:-1:0
+row x | f
+row y | f
+done SELECT 2
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> update t set b = 5 where a = 5
+done UPDATE 1
+ready T
+> @B & update t set b = 6 where a = 5
+waits
+> rollback to s
+done ROLLBACK
+ready T
+> @B ?
+done UPDATE 1
+ready I
+> commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (10, 100)
+done INSERT 0 1
+ready T
+> @B & create index t_b on t (b)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done CREATE INDEX
+ready I
+> begin
+done BEGIN
+ready T
+> create index t_b2 on t (b)
+done CREATE INDEX
+ready T
+> @B & insert into t values (11, 110)
+waits
+> @C select count(*) from t
+columns count:20:8:-1:0
+row 9
+done SELECT 1
+ready I
+> commit
+done COMMIT
+ready I
+> @B ?
+done INSERT 0 1
+ready I
+> select a from t where b = 110
+columns a:23:4:-1:0
+row 11
+done SELECT 1
+ready I
+> create table gone (a int)
+done CREATE TABLE
+ready I
+> insert into gone values (1)
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> insert into gone values (2)
+done INSERT 0 1
+ready T
+> @B & drop table gone
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done DROP TABLE
+ready I
+> select * from gone
+error | S ERROR | C 42P01 | M relation "gone" does not exist | P 15
+ready I
+> create table gone (a int)
+done CREATE TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> drop table gone
+done DROP TABLE
+ready T
+> @B & insert into gone values (1)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 42P01 | M relation "gone" does not exist | P 13
+ready I
+> create table gone (a int)
+done CREATE TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> drop table gone
+done DROP TABLE
+ready T
+> @B & insert into gone values (1)
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+done INSERT 0 1
+ready I
+> select * from gone
+columns a:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> create table fresh (a int)
+done CREATE TABLE
+ready T
+> insert into fresh values (1)
+done INSERT 0 1
+ready T
+> @B select * from fresh
+error | S ERROR | C 42P01 | M relation "fresh" does not exist | P 15
+ready I
+> commit
+done COMMIT
+ready I
+> @B select * from fresh
+columns a:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select count(*) from fresh
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready T
+> @B create index fresh_a on fresh (a)
+done CREATE INDEX
+ready I
+> @B insert into fresh values (2)
+done INSERT 0 1
+ready I
+> select a from fresh where a = 2
+columns a:23:4:-1:0
+done SELECT 0
+ready T
+> insert into fresh values (3)
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> select a from fresh where a > 0 order by a
+columns a:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> begin
+done BEGIN
+ready T
+> update t set b = 0 where a = 1
+done UPDATE 1
+ready T
+> @B set lock_timeout = '100ms'
+done SET
+ready I
+> @B update t set b = 1 where a = 1
+error | S ERROR | C 55P03 | M canceling statement due to lock timeout
+ready I
+> @B insert into t values (1, 1)
+error | S ERROR | C 55P03 | M canceling statement due to lock timeout
+ready I
+> @B begin
+done BEGIN
+ready T
+> @B update t set b = 1 where a = 1
+error | S ERROR | C 55P03 | M canceling statement due to lock timeout
+ready E
+> @B select 1
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> @B set lock_timeout = 0
+done SET
+ready I
+> @B set statement_timeout = '100ms'
+done SET
+ready I
+> @B update t set b = 1 where a = 1
+error | S ERROR | C 57014 | M canceling statement due to statement timeout
+ready I
+> @B set statement_timeout = 0
+done SET
+ready I
+> @B & update t set b = 1 where a = 1
+waits
+> @B \cancel
+> @B ?
+error | S ERROR | C 57014 | M canceling statement due to user request
+ready I
+> @B select 1
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> @B & begin; update t set b = 1 where a = 1; commit
+waits
+> @B \cancel
+> @B ?
+done BEGIN
+error | S ERROR | C 57014 | M canceling statement due to user request
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> rollback
+done ROLLBACK
+ready I
+> set statement_timeout = '200ms'
+done SET
+ready I
+> select count(*) from t x, t y, t z, t w, t v, t u, t s, t r, t q, t p
+columns count:20:8:-1:0
+error | S ERROR | C 57014 | M canceling statement due to statement timeout
+ready I
+> set statement_timeout = 0
+done SET
+ready I
+> select 1
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready I

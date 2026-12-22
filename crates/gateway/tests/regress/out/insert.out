@@ -1,0 +1,1352 @@
+> 0 create table inserttest (col1 int4, col2 int4 NOT NULL, col3 text default 'testing')
+done CREATE TABLE
+ready I
+> 1 insert into inserttest (col1, col2, col3) values (DEFAULT, DEFAULT, DEFAULT)
+error | S ERROR | C 23502 | M null value in column "col2" of relation "inserttest" violates not-null constraint | D Failing row contains (null, null, testing). | s public | t inserttest | c col2
+ready I
+> 2 insert into inserttest (col2, col3) values (3, DEFAULT)
+done INSERT 0 1
+ready I
+> 3 insert into inserttest (col1, col2, col3) values (DEFAULT, 5, DEFAULT)
+done INSERT 0 1
+ready I
+> 4 insert into inserttest values (DEFAULT, 5, 'test')
+done INSERT 0 1
+ready I
+> 5 insert into inserttest values (DEFAULT, 7)
+done INSERT 0 1
+ready I
+> 6 select * from inserttest
+columns col1:23:4:-1:0 col2:23:4:-1:0 col3:25:-1:-1:0
+row null | 3 | testing
+row null | 5 | test
+row null | 5 | testing
+row null | 7 | testing
+done SELECT 4
+ready I
+> 7 insert into inserttest (col1, col2, col3) values (DEFAULT, DEFAULT)
+error | S ERROR | C 42601 | M INSERT has more target columns than expressions | P 37
+ready I
+> 8 insert into inserttest (col1, col2, col3) values (1, 2)
+error | S ERROR | C 42601 | M INSERT has more target columns than expressions | P 37
+ready I
+> 9 insert into inserttest (col1) values (1, 2)
+error | S ERROR | C 42601 | M INSERT has more expressions than target columns | P 42
+ready I
+> 10 insert into inserttest (col1) values (DEFAULT, DEFAULT)
+error | S ERROR | C 42601 | M INSERT has more expressions than target columns | P 48
+ready I
+> 11 select * from inserttest
+columns col1:23:4:-1:0 col2:23:4:-1:0 col3:25:-1:-1:0
+row null | 3 | testing
+row null | 5 | test
+row null | 5 | testing
+row null | 7 | testing
+done SELECT 4
+ready I
+> 12 insert into inserttest values(10, 20, '40'), (-1, 2, DEFAULT),
+done INSERT 0 3
+ready I
+> 13 select * from inserttest
+columns col1:23:4:-1:0 col2:23:4:-1:0 col3:25:-1:-1:0
+row -1 | 2 | testing
+row 10 | 20 | 40
+row 2 | 3 | values are fun!
+row null | 3 | testing
+row null | 5 | test
+row null | 5 | testing
+row null | 7 | testing
+done SELECT 7
+ready I
+> 14 insert into inserttest values(30, 50, repeat('x', 10000))
+done INSERT 0 1
+ready I
+> 15 select col1, col2, char_length(col3) from inserttest
+columns col1:23:4:-1:0 col2:23:4:-1:0 char_length:23:4:-1:0
+row -1 | 2 | 7
+row 10 | 20 | 2
+row 2 | 3 | 15
+row 30 | 50 | 10000
+row null | 3 | 7
+row null | 5 | 4
+row null | 5 | 7
+row null | 7 | 7
+done SELECT 8
+ready I
+> 16 drop table inserttest
+done DROP TABLE
+ready I
+> 17 CREATE TABLE large_tuple_test (a int, b text) WITH (fillfactor = 10)
+done CREATE TABLE
+ready I
+> 18 ALTER TABLE large_tuple_test ALTER COLUMN b SET STORAGE plain
+done ALTER TABLE
+ready I
+> 19 INSERT INTO large_tuple_test (select 1, NULL)
+done INSERT 0 1
+ready I
+> 20 INSERT INTO large_tuple_test (select 2, repeat('a', 1000))
+done INSERT 0 1
+ready I
+> 21 SELECT pg_size_pretty(pg_relation_size('large_tuple_test'::regclass, 'main'))
+columns pg_size_pretty:25:-1:-1:0
+row 8192 bytes
+done SELECT 1
+ready I
+> 22 INSERT INTO large_tuple_test (select 3, NULL)
+done INSERT 0 1
+ready I
+> 23 INSERT INTO large_tuple_test (select 4, repeat('a', 8126))
+done INSERT 0 1
+ready I
+> 24 DROP TABLE large_tuple_test
+done DROP TABLE
+ready I
+> 25 create type insert_test_type as (if1 int, if2 text[])
+done CREATE TYPE
+ready I
+> 26 create table inserttest (f1 int, f2 int[],
+done CREATE TABLE
+ready I
+> 27 insert into inserttest (f2[1], f2[2]) values (1,2)
+done INSERT 0 1
+ready I
+> 28 insert into inserttest (f2[1], f2[2]) values (3,4), (5,6)
+done INSERT 0 2
+ready I
+> 29 insert into inserttest (f2[1], f2[2]) select 7,8
+done INSERT 0 1
+ready I
+> 30 insert into inserttest (f2[1], f2[2]) values (1,default)
+error | S ERROR | C 0A000 | M cannot set an array element to DEFAULT | P 32
+ready I
+> 31 begin
+done BEGIN
+ready T
+> 32 insert into inserttest (f2[(select 1)], f2[(1 IS NOT NULL)::int + 1]) values (9,10), (11,12) RETURNING f2
+columns f2:1007:-1:-1:0
+row {11,12}
+row {9,10}
+done INSERT 0 2
+ready T
+> 33 rollback
+done ROLLBACK
+ready I
+> 34 insert into inserttest (f3.if1, f3.if2) values (1,array['foo'])
+done INSERT 0 1
+ready I
+> 35 insert into inserttest (f3.if1, f3.if2) values (1,'{foo}'), (2,'{bar}')
+done INSERT 0 2
+ready I
+> 36 insert into inserttest (f3.if1, f3.if2) select 3, '{baz,quux}'
+done INSERT 0 1
+ready I
+> 37 insert into inserttest (f3.if1, f3.if2) values (1,default)
+error | S ERROR | C 0A000 | M cannot set a subfield to DEFAULT | P 33
+ready I
+> 38 insert into inserttest (f3.if2[1], f3.if2[2]) values ('foo', 'bar')
+done INSERT 0 1
+ready I
+> 39 insert into inserttest (f3.if2[1], f3.if2[2]) values ('foo', 'bar'), ('baz', 'quux')
+done INSERT 0 2
+ready I
+> 40 insert into inserttest (f3.if2[1], f3.if2[2]) select 'bear', 'beer'
+done INSERT 0 1
+ready I
+> 41 insert into inserttest (f4[1].if2[1], f4[1].if2[2]) values ('foo', 'bar')
+done INSERT 0 1
+ready I
+> 42 insert into inserttest (f4[1].if2[1], f4[1].if2[2]) values ('foo', 'bar'), ('baz', 'quux')
+done INSERT 0 2
+ready I
+> 43 insert into inserttest (f4[1].if2[1], f4[1].if2[2]) select 'bear', 'beer'
+done INSERT 0 1
+ready I
+> 44 select * from inserttest
+columns f1:23:4:-1:0 f2:1007:-1:-1:0 f3:20673:-1:-1:0 f4:20672:-1:-1:0
+row null | null | (,"{baz,quux}") | null
+row null | null | (,"{bear,beer}") | null
+row null | null | (,"{foo,bar}") | null
+row null | null | (,"{foo,bar}") | null
+row null | null | (1,{foo}) | null
+row null | null | (1,{foo}) | null
+row null | null | (2,{bar}) | null
+row null | null | (3,"{baz,quux}") | null
+row null | null | null | {"(,\"{baz,quux}\")"}
+row null | null | null | {"(,\"{bear,beer}\")"}
+row null | null | null | {"(,\"{foo,bar}\")"}
+row null | null | null | {"(,\"{foo,bar}\")"}
+row null | {1,2} | null | null
+row null | {3,4} | null | null
+row null | {5,6} | null | null
+row null | {7,8} | null | null
+done SELECT 16
+ready I
+> 45 create table inserttest2 (f1 bigint, f2 text)
+done CREATE TABLE
+ready I
+> 46 create rule irule1 as on insert to inserttest2 do also
+done CREATE RULE
+ready I
+> 47 create rule irule2 as on insert to inserttest2 do also
+done CREATE RULE
+ready I
+> 48 create rule irule3 as on insert to inserttest2 do also
+done CREATE RULE
+ready I
+> 49 drop table inserttest2
+done DROP TABLE
+ready I
+> 50 drop table inserttest
+done DROP TABLE
+ready I
+> 51 create domain insert_pos_ints as int[] check (value[1] > 0)
+done CREATE DOMAIN
+ready I
+> 52 create domain insert_test_domain as insert_test_type
+done CREATE DOMAIN
+ready I
+> 53 create table inserttesta (f1 int, f2 insert_pos_ints)
+done CREATE TABLE
+ready I
+> 54 create table inserttestb (f3 insert_test_domain, f4 insert_test_domain[])
+done CREATE TABLE
+ready I
+> 55 insert into inserttesta (f2[1], f2[2]) values (1,2)
+done INSERT 0 1
+ready I
+> 56 insert into inserttesta (f2[1], f2[2]) values (3,4), (5,6)
+done INSERT 0 2
+ready I
+> 57 insert into inserttesta (f2[1], f2[2]) select 7,8
+done INSERT 0 1
+ready I
+> 58 insert into inserttesta (f2[1], f2[2]) values (1,default)
+error | S ERROR | C 0A000 | M cannot set an array element to DEFAULT | P 33
+ready I
+> 59 insert into inserttesta (f2[1], f2[2]) values (0,2)
+error | S ERROR | C 23514 | M value for domain insert_pos_ints violates check constraint "insert_pos_ints_check" | s public | d insert_pos_ints | n insert_pos_ints_check
+ready I
+> 60 insert into inserttesta (f2[1], f2[2]) values (3,4), (0,6)
+error | S ERROR | C 23514 | M value for domain insert_pos_ints violates check constraint "insert_pos_ints_check" | s public | d insert_pos_ints | n insert_pos_ints_check
+ready I
+> 61 insert into inserttesta (f2[1], f2[2]) select 0,8
+error | S ERROR | C 23514 | M value for domain insert_pos_ints violates check constraint "insert_pos_ints_check" | s public | d insert_pos_ints | n insert_pos_ints_check
+ready I
+> 62 insert into inserttestb (f3.if1, f3.if2) values (1,array['foo'])
+done INSERT 0 1
+ready I
+> 63 insert into inserttestb (f3.if1, f3.if2) values (1,'{foo}'), (2,'{bar}')
+done INSERT 0 2
+ready I
+> 64 insert into inserttestb (f3.if1, f3.if2) select 3, '{baz,quux}'
+done INSERT 0 1
+ready I
+> 65 insert into inserttestb (f3.if1, f3.if2) values (1,default)
+error | S ERROR | C 0A000 | M cannot set a subfield to DEFAULT | P 34
+ready I
+> 66 insert into inserttestb (f3.if1, f3.if2) values (1,array[null])
+error | S ERROR | C 23514 | M value for domain insert_test_domain violates check constraint "insert_test_domain_check" | s public | d insert_test_domain | n insert_test_domain_check
+ready I
+> 67 insert into inserttestb (f3.if1, f3.if2) values (1,'{null}'), (2,'{bar}')
+error | S ERROR | C 23514 | M value for domain insert_test_domain violates check constraint "insert_test_domain_check" | s public | d insert_test_domain | n insert_test_domain_check
+ready I
+> 68 insert into inserttestb (f3.if1, f3.if2) select 3, '{null,quux}'
+error | S ERROR | C 23514 | M value for domain insert_test_domain violates check constraint "insert_test_domain_check" | s public | d insert_test_domain | n insert_test_domain_check
+ready I
+> 69 insert into inserttestb (f3.if2[1], f3.if2[2]) values ('foo', 'bar')
+done INSERT 0 1
+ready I
+> 70 insert into inserttestb (f3.if2[1], f3.if2[2]) values ('foo', 'bar'), ('baz', 'quux')
+done INSERT 0 2
+ready I
+> 71 insert into inserttestb (f3.if2[1], f3.if2[2]) select 'bear', 'beer'
+done INSERT 0 1
+ready I
+> 72 insert into inserttestb (f3, f4[1].if2[1], f4[1].if2[2]) values (row(1,'{x}'), 'foo', 'bar')
+done INSERT 0 1
+ready I
+> 73 insert into inserttestb (f3, f4[1].if2[1], f4[1].if2[2]) values (row(1,'{x}'), 'foo', 'bar'), (row(2,'{y}'), 'baz', 'quux')
+done INSERT 0 2
+ready I
+> 74 insert into inserttestb (f3, f4[1].if2[1], f4[1].if2[2]) select row(1,'{x}')::insert_test_domain, 'bear', 'beer'
+done INSERT 0 1
+ready I
+> 75 select * from inserttesta
+columns f1:23:4:-1:0 f2:1007:-1:-1:0
+row null | {1,2}
+row null | {3,4}
+row null | {5,6}
+row null | {7,8}
+done SELECT 4
+ready I
+> 76 select * from inserttestb
+columns f3:20673:-1:-1:0 f4:20690:-1:-1:0
+row (,"{baz,quux}") | null
+row (,"{bear,beer}") | null
+row (,"{foo,bar}") | null
+row (,"{foo,bar}") | null
+row (1,{foo}) | null
+row (1,{foo}) | null
+row (1,{x}) | {"(,\"{bear,beer}\")"}
+row (1,{x}) | {"(,\"{foo,bar}\")"}
+row (1,{x}) | {"(,\"{foo,bar}\")"}
+row (2,{bar}) | null
+row (2,{y}) | {"(,\"{baz,quux}\")"}
+row (3,"{baz,quux}") | null
+done SELECT 12
+ready I
+> 77 create table inserttest2 (f1 bigint, f2 text)
+done CREATE TABLE
+ready I
+> 78 create rule irule1 as on insert to inserttest2 do also
+done CREATE RULE
+ready I
+> 79 create rule irule2 as on insert to inserttest2 do also
+done CREATE RULE
+ready I
+> 80 create rule irule3 as on insert to inserttest2 do also
+done CREATE RULE
+ready I
+> 81 drop table inserttest2
+done DROP TABLE
+ready I
+> 82 drop table inserttesta
+done DROP TABLE
+ready I
+> 83 drop table inserttestb
+done DROP TABLE
+ready I
+> 84 drop domain insert_pos_ints
+done DROP DOMAIN
+ready I
+> 85 drop domain insert_test_domain
+done DROP DOMAIN
+ready I
+> 86 create domain insert_nnarray as int[]
+done CREATE DOMAIN
+ready I
+> 87 create domain insert_test_domain as insert_test_type
+done CREATE DOMAIN
+ready I
+> 88 create table inserttesta (f1 insert_nnarray)
+done CREATE TABLE
+ready I
+> 89 insert into inserttesta (f1[1]) values (1)
+error | S ERROR | C 23514 | M value for domain insert_nnarray violates check constraint "insert_nnarray_check" | s public | d insert_nnarray | n insert_nnarray_check
+ready I
+> 90 insert into inserttesta (f1[1], f1[2]) values (1, 2)
+done INSERT 0 1
+ready I
+> 91 create table inserttestb (f1 insert_test_domain)
+done CREATE TABLE
+ready I
+> 92 insert into inserttestb (f1.if1) values (1)
+error | S ERROR | C 23514 | M value for domain insert_test_domain violates check constraint "insert_test_domain_check" | s public | d insert_test_domain | n insert_test_domain_check
+ready I
+> 93 insert into inserttestb (f1.if1, f1.if2) values (1, '{foo}')
+done INSERT 0 1
+ready I
+> 94 drop table inserttesta
+done DROP TABLE
+ready I
+> 95 drop table inserttestb
+done DROP TABLE
+ready I
+> 96 drop domain insert_nnarray
+done DROP DOMAIN
+ready I
+> 97 drop type insert_test_type cascade
+notice | S NOTICE | C 00000 | M drop cascades to type insert_test_domain
+done DROP TYPE
+ready I
+> 98 create table range_parted (
+done CREATE TABLE
+ready I
+> 99 insert into range_parted values ('a', 11)
+error | S ERROR | C 23514 | M no partition of relation "range_parted" found for row | D Partition key of the failing row contains (a, (b + 0)) = (a, 11). | s public | t range_parted
+ready I
+> 100 create table part1 partition of range_parted for values from ('a', 1) to ('a', 10)
+done CREATE TABLE
+ready I
+> 101 create table part2 partition of range_parted for values from ('a', 10) to ('a', 20)
+done CREATE TABLE
+ready I
+> 102 create table part3 partition of range_parted for values from ('b', 1) to ('b', 10)
+done CREATE TABLE
+ready I
+> 103 create table part4 partition of range_parted for values from ('b', 10) to ('b', 20)
+done CREATE TABLE
+ready I
+> 104 insert into part1 values ('a', 11)
+error | S ERROR | C 23514 | M new row for relation "part1" violates partition constraint | D Failing row contains (a, 11). | s public | t part1
+ready I
+> 105 insert into part1 values ('b', 1)
+error | S ERROR | C 23514 | M new row for relation "part1" violates partition constraint | D Failing row contains (b, 1). | s public | t part1
+ready I
+> 106 insert into part1 values ('a', 1)
+done INSERT 0 1
+ready I
+> 107 insert into part4 values ('b', 21)
+error | S ERROR | C 23514 | M new row for relation "part4" violates partition constraint | D Failing row contains (b, 21). | s public | t part4
+ready I
+> 108 insert into part4 values ('a', 10)
+error | S ERROR | C 23514 | M new row for relation "part4" violates partition constraint | D Failing row contains (a, 10). | s public | t part4
+ready I
+> 109 insert into part4 values ('b', 10)
+done INSERT 0 1
+ready I
+> 110 insert into part1 values (null)
+error | S ERROR | C 23514 | M new row for relation "part1" violates partition constraint | D Failing row contains (null, null). | s public | t part1
+ready I
+> 111 insert into part1 values (1)
+error | S ERROR | C 23514 | M new row for relation "part1" violates partition constraint | D Failing row contains (1, null). | s public | t part1
+ready I
+> 112 create table list_parted (
+done CREATE TABLE
+ready I
+> 113 create table part_aa_bb partition of list_parted FOR VALUES IN ('aa', 'bb')
+done CREATE TABLE
+ready I
+> 114 create table part_cc_dd partition of list_parted FOR VALUES IN ('cc', 'dd')
+done CREATE TABLE
+ready I
+> 115 create table part_null partition of list_parted FOR VALUES IN (null)
+done CREATE TABLE
+ready I
+> 116 insert into part_aa_bb values ('cc', 1)
+error | S ERROR | C 23514 | M new row for relation "part_aa_bb" violates partition constraint | D Failing row contains (cc, 1). | s public | t part_aa_bb
+ready I
+> 117 insert into part_aa_bb values ('AAa', 1)
+error | S ERROR | C 23514 | M new row for relation "part_aa_bb" violates partition constraint | D Failing row contains (AAa, 1). | s public | t part_aa_bb
+ready I
+> 118 insert into part_aa_bb values (null)
+error | S ERROR | C 23514 | M new row for relation "part_aa_bb" violates partition constraint | D Failing row contains (null, null). | s public | t part_aa_bb
+ready I
+> 119 insert into part_cc_dd values ('cC', 1)
+done INSERT 0 1
+ready I
+> 120 insert into part_null values (null, 0)
+done INSERT 0 1
+ready I
+> 121 create table part_ee_ff partition of list_parted for values in ('ee', 'ff') partition by range (b)
+done CREATE TABLE
+ready I
+> 122 create table part_ee_ff1 partition of part_ee_ff for values from (1) to (10)
+done CREATE TABLE
+ready I
+> 123 create table part_ee_ff2 partition of part_ee_ff for values from (10) to (20)
+done CREATE TABLE
+ready I
+> 124 create table part_default partition of list_parted default
+done CREATE TABLE
+ready I
+> 125 insert into part_default values ('aa', 2)
+error | S ERROR | C 23514 | M new row for relation "part_default" violates partition constraint | D Failing row contains (aa, 2). | s public | t part_default
+ready I
+> 126 insert into part_default values (null, 2)
+error | S ERROR | C 23514 | M new row for relation "part_default" violates partition constraint | D Failing row contains (null, 2). | s public | t part_default
+ready I
+> 127 insert into part_default values ('Zz', 2)
+done INSERT 0 1
+ready I
+> 128 drop table part_default
+done DROP TABLE
+ready I
+> 129 create table part_xx_yy partition of list_parted for values in ('xx', 'yy') partition by list (a)
+done CREATE TABLE
+ready I
+> 130 create table part_xx_yy_p1 partition of part_xx_yy for values in ('xx')
+done CREATE TABLE
+ready I
+> 131 create table part_xx_yy_defpart partition of part_xx_yy default
+done CREATE TABLE
+ready I
+> 132 create table part_default partition of list_parted default partition by range(b)
+done CREATE TABLE
+ready I
+> 133 create table part_default_p1 partition of part_default for values from (20) to (30)
+done CREATE TABLE
+ready I
+> 134 create table part_default_p2 partition of part_default for values from (30) to (40)
+done CREATE TABLE
+ready I
+> 135 insert into part_ee_ff1 values ('EE', 11)
+error | S ERROR | C 23514 | M new row for relation "part_ee_ff1" violates partition constraint | D Failing row contains (EE, 11). | s public | t part_ee_ff1
+ready I
+> 136 insert into part_default_p2 values ('gg', 43)
+error | S ERROR | C 23514 | M new row for relation "part_default_p2" violates partition constraint | D Failing row contains (gg, 43). | s public | t part_default_p2
+ready I
+> 137 insert into part_ee_ff1 values ('cc', 1)
+error | S ERROR | C 23514 | M new row for relation "part_ee_ff1" violates partition constraint | D Failing row contains (cc, 1). | s public | t part_ee_ff1
+ready I
+> 138 insert into part_default values ('gg', 43)
+error | S ERROR | C 23514 | M no partition of relation "part_default" found for row | D Partition key of the failing row contains (b) = (43). | s public | t part_default
+ready I
+> 139 insert into part_ee_ff1 values ('ff', 1)
+done INSERT 0 1
+ready I
+> 140 insert into part_ee_ff2 values ('ff', 11)
+done INSERT 0 1
+ready I
+> 141 insert into part_default_p1 values ('cd', 25)
+done INSERT 0 1
+ready I
+> 142 insert into part_default_p2 values ('de', 35)
+done INSERT 0 1
+ready I
+> 143 insert into list_parted values ('ab', 21)
+done INSERT 0 1
+ready I
+> 144 insert into list_parted values ('xx', 1)
+done INSERT 0 1
+ready I
+> 145 insert into list_parted values ('yy', 2)
+done INSERT 0 1
+ready I
+> 146 select tableoid::regclass, * from list_parted
+columns tableoid:2205:4:-1:0 a:25:-1:-1:0 b:23:4:-1:0
+row part_cc_dd | cC | 1
+row part_default_p1 | ab | 21
+row part_default_p1 | cd | 25
+row part_default_p2 | de | 35
+row part_ee_ff1 | ff | 1
+row part_ee_ff2 | ff | 11
+row part_null | null | 0
+row part_xx_yy_defpart | yy | 2
+row part_xx_yy_p1 | xx | 1
+done SELECT 9
+ready I
+> 147 insert into range_parted values ('a', 0)
+error | S ERROR | C 23514 | M no partition of relation "range_parted" found for row | D Partition key of the failing row contains (a, (b + 0)) = (a, 0). | s public | t range_parted
+ready I
+> 148 insert into range_parted values ('a', 1)
+done INSERT 0 1
+ready I
+> 149 insert into range_parted values ('a', 10)
+done INSERT 0 1
+ready I
+> 150 insert into range_parted values ('a', 20)
+error | S ERROR | C 23514 | M no partition of relation "range_parted" found for row | D Partition key of the failing row contains (a, (b + 0)) = (a, 20). | s public | t range_parted
+ready I
+> 151 insert into range_parted values ('b', 1)
+done INSERT 0 1
+ready I
+> 152 insert into range_parted values ('b', 10)
+done INSERT 0 1
+ready I
+> 153 insert into range_parted values ('a')
+error | S ERROR | C 23514 | M no partition of relation "range_parted" found for row | D Partition key of the failing row contains (a, (b + 0)) = (a, null). | s public | t range_parted
+ready I
+> 154 create table part_def partition of range_parted default
+done CREATE TABLE
+ready I
+> 155 insert into part_def values ('b', 10)
+error | S ERROR | C 23514 | M new row for relation "part_def" violates partition constraint | D Failing row contains (b, 10). | s public | t part_def
+ready I
+> 156 insert into part_def values ('c', 10)
+done INSERT 0 1
+ready I
+> 157 insert into range_parted values (null, null)
+done INSERT 0 1
+ready I
+> 158 insert into range_parted values ('a', null)
+done INSERT 0 1
+ready I
+> 159 insert into range_parted values (null, 19)
+done INSERT 0 1
+ready I
+> 160 insert into range_parted values ('b', 20)
+done INSERT 0 1
+ready I
+> 161 select tableoid::regclass, * from range_parted
+columns tableoid:2205:4:-1:0 a:25:-1:-1:0 b:23:4:-1:0
+row part1 | a | 1
+row part1 | a | 1
+row part2 | a | 10
+row part3 | b | 1
+row part4 | b | 10
+row part4 | b | 10
+row part_def | a | null
+row part_def | b | 20
+row part_def | c | 10
+row part_def | null | 19
+row part_def | null | null
+done SELECT 11
+ready I
+> 162 insert into list_parted values (null, 1)
+done INSERT 0 1
+ready I
+> 163 insert into list_parted (a) values ('aA')
+done INSERT 0 1
+ready I
+> 164 insert into list_parted values ('EE', 0)
+error | S ERROR | C 23514 | M no partition of relation "part_ee_ff" found for row | D Partition key of the failing row contains (b) = (0). | s public | t part_ee_ff
+ready I
+> 165 insert into part_ee_ff values ('EE', 0)
+error | S ERROR | C 23514 | M no partition of relation "part_ee_ff" found for row | D Partition key of the failing row contains (b) = (0). | s public | t part_ee_ff
+ready I
+> 166 insert into list_parted values ('EE', 1)
+done INSERT 0 1
+ready I
+> 167 insert into part_ee_ff values ('EE', 10)
+done INSERT 0 1
+ready I
+> 168 select tableoid::regclass, * from list_parted
+columns tableoid:2205:4:-1:0 a:25:-1:-1:0 b:23:4:-1:0
+row part_aa_bb | aA | null
+row part_cc_dd | cC | 1
+row part_default_p1 | ab | 21
+row part_default_p1 | cd | 25
+row part_default_p2 | de | 35
+row part_ee_ff1 | EE | 1
+row part_ee_ff1 | ff | 1
+row part_ee_ff2 | EE | 10
+row part_ee_ff2 | ff | 11
+row part_null | null | 0
+row part_null | null | 1
+row part_xx_yy_defpart | yy | 2
+row part_xx_yy_p1 | xx | 1
+done SELECT 13
+ready I
+> 169 create table part_gg partition of list_parted for values in ('gg') partition by range (b)
+done CREATE TABLE
+ready I
+> 170 create table part_gg1 partition of part_gg for values from (minvalue) to (1)
+done CREATE TABLE
+ready I
+> 171 create table part_gg2 partition of part_gg for values from (1) to (10) partition by range (b)
+done CREATE TABLE
+ready I
+> 172 create table part_gg2_1 partition of part_gg2 for values from (1) to (5)
+done CREATE TABLE
+ready I
+> 173 create table part_gg2_2 partition of part_gg2 for values from (5) to (10)
+done CREATE TABLE
+ready I
+> 174 create table part_ee_ff3 partition of part_ee_ff for values from (20) to (30) partition by range (b)
+done CREATE TABLE
+ready I
+> 175 create table part_ee_ff3_1 partition of part_ee_ff3 for values from (20) to (25)
+done CREATE TABLE
+ready I
+> 176 create table part_ee_ff3_2 partition of part_ee_ff3 for values from (25) to (30)
+done CREATE TABLE
+ready I
+> 177 truncate list_parted
+done TRUNCATE TABLE
+ready I
+> 178 insert into list_parted values ('aa'), ('cc')
+done INSERT 0 2
+ready I
+> 179 insert into list_parted select 'Ff', s.a from generate_series(1, 29) s(a)
+done INSERT 0 29
+ready I
+> 180 insert into list_parted select 'gg', s.a from generate_series(1, 9) s(a)
+done INSERT 0 9
+ready I
+> 181 insert into list_parted (b) values (1)
+done INSERT 0 1
+ready I
+> 182 select tableoid::regclass::text, a, min(b) as min_b, max(b) as max_b from list_parted group by 1, 2 order by 1
+columns tableoid:25:-1:-1:0 a:25:-1:-1:0 min_b:23:4:-1:0 max_b:23:4:-1:0
+row part_aa_bb | aa | null | null
+row part_cc_dd | cc | null | null
+row part_ee_ff1 | Ff | 1 | 9
+row part_ee_ff2 | Ff | 10 | 19
+row part_ee_ff3_1 | Ff | 20 | 24
+row part_ee_ff3_2 | Ff | 25 | 29
+row part_gg2_1 | gg | 1 | 4
+row part_gg2_2 | gg | 5 | 9
+row part_null | null | 1 | 1
+done SELECT 9
+ready I
+> 183 create table hash_parted (
+error | S ERROR | C 42704 | M operator class "part_test_int4_ops" does not exist for access method "hash"
+ready I
+> 184 create table hpart0 partition of hash_parted for values with (modulus 4, remainder 0)
+error | S ERROR | C 42P01 | M relation "hash_parted" does not exist
+ready I
+> 185 create table hpart1 partition of hash_parted for values with (modulus 4, remainder 1)
+error | S ERROR | C 42P01 | M relation "hash_parted" does not exist
+ready I
+> 186 create table hpart2 partition of hash_parted for values with (modulus 4, remainder 2)
+error | S ERROR | C 42P01 | M relation "hash_parted" does not exist
+ready I
+> 187 create table hpart3 partition of hash_parted for values with (modulus 4, remainder 3)
+error | S ERROR | C 42P01 | M relation "hash_parted" does not exist
+ready I
+> 188 insert into hash_parted values(generate_series(1,10))
+error | S ERROR | C 42P01 | M relation "hash_parted" does not exist | P 13
+ready I
+> 189 insert into hpart0 values(12),(16)
+error | S ERROR | C 42P01 | M relation "hpart0" does not exist | P 13
+ready I
+> 190 insert into hpart0 values(11)
+error | S ERROR | C 42P01 | M relation "hpart0" does not exist | P 13
+ready I
+> 191 insert into hpart3 values(11)
+error | S ERROR | C 42P01 | M relation "hpart3" does not exist | P 13
+ready I
+> 192 select tableoid::regclass as part, a, a%4 as "remainder = a % 4"
+error | S ERROR | C 42P01 | M relation "hash_parted" does not exist | P 71
+ready I
+> 193 drop table range_parted, list_parted
+done DROP TABLE
+ready I
+> 194 drop table hash_parted
+error | S ERROR | C 42P01 | M table "hash_parted" does not exist
+ready I
+> 195 create table list_parted (a int) partition by list (a)
+done CREATE TABLE
+ready I
+> 196 create table part_default partition of list_parted default
+done CREATE TABLE
+ready I
+> 197 insert into part_default values (null)
+done INSERT 0 1
+ready I
+> 198 insert into part_default values (1)
+done INSERT 0 1
+ready I
+> 199 insert into part_default values (-1)
+done INSERT 0 1
+ready I
+> 200 select tableoid::regclass, a from list_parted
+columns tableoid:2205:4:-1:0 a:23:4:-1:0
+row part_default | -1
+row part_default | 1
+row part_default | null
+done SELECT 3
+ready I
+> 201 drop table list_parted
+done DROP TABLE
+ready I
+> 202 create table mlparted (a int, b int) partition by range (a, b)
+done CREATE TABLE
+ready I
+> 203 create table mlparted1 (b int not null, a int not null) partition by range ((b+0))
+done CREATE TABLE
+ready I
+> 204 create table mlparted11 (like mlparted1)
+done CREATE TABLE
+ready I
+> 205 alter table mlparted11 drop a
+done ALTER TABLE
+ready I
+> 206 alter table mlparted11 add a int
+done ALTER TABLE
+ready I
+> 207 alter table mlparted11 drop a
+done ALTER TABLE
+ready I
+> 208 alter table mlparted11 add a int not null
+done ALTER TABLE
+ready I
+> 209 select attrelid::regclass, attname, attnum
+columns attrelid:2205:4:-1:0 attname:19:64:-1:0 attnum:21:2:-1:0
+row mlparted | a | 1
+row mlparted1 | a | 2
+row mlparted11 | a | 4
+done SELECT 3
+ready I
+> 210 alter table mlparted1 attach partition mlparted11 for values from (2) to (5)
+done ALTER TABLE
+ready I
+> 211 alter table mlparted attach partition mlparted1 for values from (1, 2) to (1, 10)
+done ALTER TABLE
+ready I
+> 212 insert into mlparted values (1, 2)
+done INSERT 0 1
+ready I
+> 213 select tableoid::regclass, * from mlparted
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:23:4:-1:0
+row mlparted11 | 1 | 2
+done SELECT 1
+ready I
+> 214 insert into mlparted (a, b) values (1, 5)
+error | S ERROR | C 23514 | M no partition of relation "mlparted1" found for row | D Partition key of the failing row contains ((b + 0)) = (5). | s public | t mlparted1
+ready I
+> 215 truncate mlparted
+done TRUNCATE TABLE
+ready I
+> 216 alter table mlparted add constraint check_b check (b = 3)
+done ALTER TABLE
+ready I
+> 217 create function mlparted11_trig_fn()
+done CREATE FUNCTION
+ready I
+> 218 create trigger mlparted11_trig before insert ON mlparted11
+done CREATE TRIGGER
+ready I
+> 219 insert into mlparted values (1, 2)
+error | S ERROR | C 23514 | M new row for relation "mlparted11" violates check constraint "check_b" | D Failing row contains (1, 4). | s public | t mlparted11 | n check_b
+ready I
+> 220 drop trigger mlparted11_trig on mlparted11
+done DROP TRIGGER
+ready I
+> 221 drop function mlparted11_trig_fn()
+done DROP FUNCTION
+ready I
+> 222 insert into mlparted1 (a, b) values (2, 3)
+error | S ERROR | C 23514 | M new row for relation "mlparted1" violates partition constraint | D Failing row contains (3, 2). | s public | t mlparted1
+ready I
+> 223 create table lparted_nonullpart (a int, b char) partition by list (b)
+done CREATE TABLE
+ready I
+> 224 create table lparted_nonullpart_a partition of lparted_nonullpart for values in ('a')
+done CREATE TABLE
+ready I
+> 225 insert into lparted_nonullpart values (1)
+error | S ERROR | C 23514 | M no partition of relation "lparted_nonullpart" found for row | D Partition key of the failing row contains (b) = (null). | s public | t lparted_nonullpart
+ready I
+> 226 drop table lparted_nonullpart
+done DROP TABLE
+ready I
+> 227 alter table mlparted drop constraint check_b
+done ALTER TABLE
+ready I
+> 228 create table mlparted12 partition of mlparted1 for values from (5) to (10)
+done CREATE TABLE
+ready I
+> 229 create table mlparted2 (b int not null, a int not null)
+done CREATE TABLE
+ready I
+> 230 alter table mlparted attach partition mlparted2 for values from (1, 10) to (1, 20)
+done ALTER TABLE
+ready I
+> 231 create table mlparted3 partition of mlparted for values from (1, 20) to (1, 30)
+done CREATE TABLE
+ready I
+> 232 create table mlparted4 (like mlparted)
+done CREATE TABLE
+ready I
+> 233 alter table mlparted4 drop a
+done ALTER TABLE
+ready I
+> 234 alter table mlparted4 add a int not null
+done ALTER TABLE
+ready I
+> 235 alter table mlparted attach partition mlparted4 for values from (1, 30) to (1, 40)
+done ALTER TABLE
+ready I
+> 236 with ins (a, b, c) as
+columns a:2205:4:-1:0 b:23:4:-1:0 min:23:4:-1:0 max:23:4:-1:0
+row mlparted11 | 1 | 2 | 4
+row mlparted12 | 1 | 5 | 9
+row mlparted2 | 1 | 10 | 19
+row mlparted3 | 1 | 20 | 29
+row mlparted4 | 1 | 30 | 39
+done SELECT 5
+ready I
+> 237 alter table mlparted add c text
+done ALTER TABLE
+ready I
+> 238 create table mlparted5 (c text, a int not null, b int not null) partition by list (c)
+done CREATE TABLE
+ready I
+> 239 create table mlparted5a (a int not null, c text, b int not null)
+done CREATE TABLE
+ready I
+> 240 alter table mlparted5 attach partition mlparted5a for values in ('a')
+done ALTER TABLE
+ready I
+> 241 alter table mlparted attach partition mlparted5 for values from (1, 40) to (1, 50)
+done ALTER TABLE
+ready I
+> 242 alter table mlparted add constraint check_b check (a = 1 and b < 45)
+done ALTER TABLE
+ready I
+> 243 insert into mlparted values (1, 45, 'a')
+error | S ERROR | C 23514 | M new row for relation "mlparted5a" violates check constraint "check_b" | D Failing row contains (1, 45, a). | s public | t mlparted5a | n check_b
+ready I
+> 244 create function mlparted5abrtrig_func() returns trigger as $$ begin new.c = 'b'; return new; end; $$ language plpgsql
+done CREATE FUNCTION
+ready I
+> 245 create trigger mlparted5abrtrig before insert on mlparted5a for each row execute procedure mlparted5abrtrig_func()
+done CREATE TRIGGER
+ready I
+> 246 insert into mlparted5 (a, b, c) values (1, 40, 'a')
+error | S ERROR | C 23514 | M new row for relation "mlparted5a" violates partition constraint | D Failing row contains (b, 1, 40). | s public | t mlparted5a
+ready I
+> 247 drop table mlparted5
+done DROP TABLE
+ready I
+> 248 alter table mlparted drop constraint check_b
+done ALTER TABLE
+ready I
+> 249 create table mlparted_def partition of mlparted default partition by range(a)
+done CREATE TABLE
+ready I
+> 250 create table mlparted_def1 partition of mlparted_def for values from (40) to (50)
+done CREATE TABLE
+ready I
+> 251 create table mlparted_def2 partition of mlparted_def for values from (50) to (60)
+done CREATE TABLE
+ready I
+> 252 insert into mlparted values (40, 100)
+done INSERT 0 1
+ready I
+> 253 insert into mlparted_def1 values (42, 100)
+done INSERT 0 1
+ready I
+> 254 insert into mlparted_def2 values (54, 50)
+done INSERT 0 1
+ready I
+> 255 insert into mlparted values (70, 100)
+error | S ERROR | C 23514 | M no partition of relation "mlparted_def" found for row | D Partition key of the failing row contains (a) = (70). | s public | t mlparted_def
+ready I
+> 256 insert into mlparted_def1 values (52, 50)
+error | S ERROR | C 23514 | M new row for relation "mlparted_def1" violates partition constraint | D Failing row contains (52, 50, null). | s public | t mlparted_def1
+ready I
+> 257 insert into mlparted_def2 values (34, 50)
+error | S ERROR | C 23514 | M new row for relation "mlparted_def2" violates partition constraint | D Failing row contains (34, 50, null). | s public | t mlparted_def2
+ready I
+> 258 create table mlparted_defd partition of mlparted_def default
+done CREATE TABLE
+ready I
+> 259 insert into mlparted values (70, 100)
+done INSERT 0 1
+ready I
+> 260 select tableoid::regclass, * from mlparted_def
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0
+row mlparted_def1 | 40 | 100 | null
+row mlparted_def1 | 42 | 100 | null
+row mlparted_def2 | 54 | 50 | null
+row mlparted_defd | 70 | 100 | null
+done SELECT 4
+ready I
+> 261 alter table mlparted add d int, add e int
+done ALTER TABLE
+ready I
+> 262 alter table mlparted drop e
+done ALTER TABLE
+ready I
+> 263 create table mlparted5 partition of mlparted
+done CREATE TABLE
+ready I
+> 264 create table mlparted5_ab partition of mlparted5
+done CREATE TABLE
+ready I
+> 265 create table mlparted5_cd partition of mlparted5
+done CREATE TABLE
+ready I
+> 266 create table mlparted5_a partition of mlparted5_ab for values in ('a')
+done CREATE TABLE
+ready I
+> 267 create table mlparted5_b (d int, b int, c text, a int)
+done CREATE TABLE
+ready I
+> 268 alter table mlparted5_ab attach partition mlparted5_b for values in ('b')
+done ALTER TABLE
+ready I
+> 269 truncate mlparted
+done TRUNCATE TABLE
+ready I
+> 270 insert into mlparted values (1, 2, 'a', 1)
+done INSERT 0 1
+ready I
+> 271 insert into mlparted values (1, 40, 'a', 1)
+done INSERT 0 1
+ready I
+> 272 insert into mlparted values (1, 45, 'b', 1)
+done INSERT 0 1
+ready I
+> 273 insert into mlparted values (1, 45, 'c', 1)
+error | S ERROR | C 23514 | M no partition of relation "mlparted5_cd" found for row | D Partition key of the failing row contains (c) = (c). | s public | t mlparted5_cd
+ready I
+> 274 insert into mlparted values (1, 45, 'f', 1)
+error | S ERROR | C 23514 | M no partition of relation "mlparted5" found for row | D Partition key of the failing row contains (c) = (f). | s public | t mlparted5
+ready I
+> 275 select tableoid::regclass, * from mlparted order by a, b, c, d
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0 d:23:4:-1:0
+row mlparted11 | 1 | 2 | a | 1
+row mlparted5_a | 1 | 40 | a | 1
+row mlparted5_b | 1 | 45 | b | 1
+done SELECT 3
+ready I
+> 276 alter table mlparted drop d
+done ALTER TABLE
+ready I
+> 277 truncate mlparted
+done TRUNCATE TABLE
+ready I
+> 278 alter table mlparted add e int, add d int
+done ALTER TABLE
+ready I
+> 279 alter table mlparted drop e
+done ALTER TABLE
+ready I
+> 280 insert into mlparted values (1, 2, 'a', 1)
+done INSERT 0 1
+ready I
+> 281 insert into mlparted values (1, 40, 'a', 1)
+done INSERT 0 1
+ready I
+> 282 insert into mlparted values (1, 45, 'b', 1)
+done INSERT 0 1
+ready I
+> 283 insert into mlparted values (1, 45, 'c', 1)
+error | S ERROR | C 23514 | M no partition of relation "mlparted5_cd" found for row | D Partition key of the failing row contains (c) = (c). | s public | t mlparted5_cd
+ready I
+> 284 insert into mlparted values (1, 45, 'f', 1)
+error | S ERROR | C 23514 | M no partition of relation "mlparted5" found for row | D Partition key of the failing row contains (c) = (f). | s public | t mlparted5
+ready I
+> 285 select tableoid::regclass, * from mlparted order by a, b, c, d
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0 d:23:4:-1:0
+row mlparted11 | 1 | 2 | a | 1
+row mlparted5_a | 1 | 40 | a | 1
+row mlparted5_b | 1 | 45 | b | 1
+done SELECT 3
+ready I
+> 286 alter table mlparted drop d
+done ALTER TABLE
+ready I
+> 287 drop table mlparted5
+done DROP TABLE
+ready I
+> 288 create table key_desc (a int, b int) partition by list ((a+0))
+done CREATE TABLE
+ready I
+> 289 create table key_desc_1 partition of key_desc for values in (1) partition by range (b)
+done CREATE TABLE
+ready I
+> 290 create user regress_insert_other_user
+done CREATE ROLE
+ready I
+> 291 grant select (a) on key_desc_1 to regress_insert_other_user
+done GRANT
+ready I
+> 292 grant insert on key_desc to regress_insert_other_user
+done GRANT
+ready I
+> 293 set role regress_insert_other_user
+done SET
+parameter is_superuser=off
+ready I
+> 294 insert into key_desc values (1, 1)
+error | S ERROR | C 23514 | M no partition of relation "key_desc_1" found for row | s public | t key_desc_1
+ready I
+> 295 reset role
+done RESET
+parameter is_superuser=on
+ready I
+> 296 grant select (b) on key_desc_1 to regress_insert_other_user
+done GRANT
+ready I
+> 297 set role regress_insert_other_user
+done SET
+parameter is_superuser=off
+ready I
+> 298 insert into key_desc values (1, 1)
+error | S ERROR | C 23514 | M no partition of relation "key_desc_1" found for row | D Partition key of the failing row contains (b) = (1). | s public | t key_desc_1
+ready I
+> 299 insert into key_desc values (2, 1)
+error | S ERROR | C 23514 | M no partition of relation "key_desc" found for row | s public | t key_desc
+ready I
+> 300 reset role
+done RESET
+parameter is_superuser=on
+ready I
+> 301 revoke all on key_desc from regress_insert_other_user
+done REVOKE
+ready I
+> 302 revoke all on key_desc_1 from regress_insert_other_user
+done REVOKE
+ready I
+> 303 drop role regress_insert_other_user
+done DROP ROLE
+ready I
+> 304 drop table key_desc, key_desc_1
+done DROP TABLE
+ready I
+> 305 create table mcrparted (a int, b int, c int) partition by range (a, abs(b), c)
+done CREATE TABLE
+ready I
+> 306 create table mcrparted0 partition of mcrparted for values from (minvalue, 0, 0) to (1, maxvalue, maxvalue)
+error | S ERROR | C 42804 | M every bound following MINVALUE must also be MINVALUE | P 75
+ready I
+> 307 create table mcrparted2 partition of mcrparted for values from (10, 6, minvalue) to (10, maxvalue, minvalue)
+error | S ERROR | C 42804 | M every bound following MAXVALUE must also be MAXVALUE | P 100
+ready I
+> 308 create table mcrparted4 partition of mcrparted for values from (21, minvalue, 0) to (30, 20, minvalue)
+error | S ERROR | C 42804 | M every bound following MINVALUE must also be MINVALUE | P 79
+ready I
+> 309 create table mcrparted0 partition of mcrparted for values from (minvalue, minvalue, minvalue) to (1, maxvalue, maxvalue)
+done CREATE TABLE
+ready I
+> 310 create table mcrparted1 partition of mcrparted for values from (2, 1, minvalue) to (10, 5, 10)
+done CREATE TABLE
+ready I
+> 311 create table mcrparted2 partition of mcrparted for values from (10, 6, minvalue) to (10, maxvalue, maxvalue)
+done CREATE TABLE
+ready I
+> 312 create table mcrparted3 partition of mcrparted for values from (11, 1, 1) to (20, 10, 10)
+done CREATE TABLE
+ready I
+> 313 create table mcrparted4 partition of mcrparted for values from (21, minvalue, minvalue) to (30, 20, maxvalue)
+done CREATE TABLE
+ready I
+> 314 create table mcrparted5 partition of mcrparted for values from (30, 21, 20) to (maxvalue, maxvalue, maxvalue)
+done CREATE TABLE
+ready I
+> 315 insert into mcrparted values (null, null, null)
+error | S ERROR | C 23514 | M no partition of relation "mcrparted" found for row | D Partition key of the failing row contains (a, abs(b), c) = (null, null, null). | s public | t mcrparted
+ready I
+> 316 insert into mcrparted values (0, 1, 1)
+done INSERT 0 1
+ready I
+> 317 insert into mcrparted0 values (0, 1, 1)
+done INSERT 0 1
+ready I
+> 318 insert into mcrparted values (9, 1000, 1)
+done INSERT 0 1
+ready I
+> 319 insert into mcrparted1 values (9, 1000, 1)
+done INSERT 0 1
+ready I
+> 320 insert into mcrparted values (10, 5, -1)
+done INSERT 0 1
+ready I
+> 321 insert into mcrparted1 values (10, 5, -1)
+done INSERT 0 1
+ready I
+> 322 insert into mcrparted values (2, 1, 0)
+done INSERT 0 1
+ready I
+> 323 insert into mcrparted1 values (2, 1, 0)
+done INSERT 0 1
+ready I
+> 324 insert into mcrparted values (10, 6, 1000)
+done INSERT 0 1
+ready I
+> 325 insert into mcrparted2 values (10, 6, 1000)
+done INSERT 0 1
+ready I
+> 326 insert into mcrparted values (10, 1000, 1000)
+done INSERT 0 1
+ready I
+> 327 insert into mcrparted2 values (10, 1000, 1000)
+done INSERT 0 1
+ready I
+> 328 insert into mcrparted values (11, 1, -1)
+error | S ERROR | C 23514 | M no partition of relation "mcrparted" found for row | D Partition key of the failing row contains (a, abs(b), c) = (11, 1, -1). | s public | t mcrparted
+ready I
+> 329 insert into mcrparted3 values (11, 1, -1)
+error | S ERROR | C 23514 | M new row for relation "mcrparted3" violates partition constraint | D Failing row contains (11, 1, -1). | s public | t mcrparted3
+ready I
+> 330 insert into mcrparted values (30, 21, 20)
+done INSERT 0 1
+ready I
+> 331 insert into mcrparted5 values (30, 21, 20)
+done INSERT 0 1
+ready I
+> 332 insert into mcrparted4 values (30, 21, 20)
+error | S ERROR | C 23514 | M new row for relation "mcrparted4" violates partition constraint | D Failing row contains (30, 21, 20). | s public | t mcrparted4
+ready I
+> 333 select tableoid::regclass::text, * from mcrparted order by 1
+columns tableoid:25:-1:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0
+row mcrparted0 | 0 | 1 | 1
+row mcrparted0 | 0 | 1 | 1
+row mcrparted1 | 9 | 1000 | 1
+row mcrparted1 | 9 | 1000 | 1
+row mcrparted1 | 10 | 5 | -1
+row mcrparted1 | 10 | 5 | -1
+row mcrparted1 | 2 | 1 | 0
+row mcrparted1 | 2 | 1 | 0
+row mcrparted2 | 10 | 6 | 1000
+row mcrparted2 | 10 | 6 | 1000
+row mcrparted2 | 10 | 1000 | 1000
+row mcrparted2 | 10 | 1000 | 1000
+row mcrparted5 | 30 | 21 | 20
+row mcrparted5 | 30 | 21 | 20
+done SELECT 14
+ready I
+> 334 drop table mcrparted
+done DROP TABLE
+ready I
+> 335 create table brtrigpartcon (a int, b text) partition by list (a)
+done CREATE TABLE
+ready I
+> 336 create table brtrigpartcon1 partition of brtrigpartcon for values in (1)
+done CREATE TABLE
+ready I
+> 337 create or replace function brtrigpartcon1trigf() returns trigger as $$begin new.a := 2; return new; end$$ language plpgsql
+done CREATE FUNCTION
+ready I
+> 338 create trigger brtrigpartcon1trig before insert on brtrigpartcon1 for each row execute procedure brtrigpartcon1trigf()
+done CREATE TRIGGER
+ready I
+> 339 insert into brtrigpartcon values (1, 'hi there')
+error | S ERROR | C 23514 | M new row for relation "brtrigpartcon1" violates partition constraint | D Failing row contains (2, hi there). | s public | t brtrigpartcon1
+ready I
+> 340 insert into brtrigpartcon1 values (1, 'hi there')
+error | S ERROR | C 23514 | M new row for relation "brtrigpartcon1" violates partition constraint | D Failing row contains (2, hi there). | s public | t brtrigpartcon1
+ready I
+> 341 create table inserttest3 (f1 text default 'foo', f2 text default 'bar', f3 int)
+done CREATE TABLE
+ready I
+> 342 create role regress_coldesc_role
+done CREATE ROLE
+ready I
+> 343 grant insert on inserttest3 to regress_coldesc_role
+done GRANT
+ready I
+> 344 grant insert on brtrigpartcon to regress_coldesc_role
+done GRANT
+ready I
+> 345 revoke select on brtrigpartcon from regress_coldesc_role
+done REVOKE
+ready I
+> 346 set role regress_coldesc_role
+done SET
+parameter is_superuser=off
+ready I
+> 347 with result as (insert into brtrigpartcon values (1, 'hi there') returning 1)
+error | S ERROR | C 23514 | M new row for relation "brtrigpartcon1" violates partition constraint | D Failing row contains (a, b) = (2, hi there). | s public | t brtrigpartcon1
+ready I
+> 348 reset role
+done RESET
+parameter is_superuser=on
+ready I
+> 349 revoke all on inserttest3 from regress_coldesc_role
+done REVOKE
+ready I
+> 350 revoke all on brtrigpartcon from regress_coldesc_role
+done REVOKE
+ready I
+> 351 drop role regress_coldesc_role
+done DROP ROLE
+ready I
+> 352 drop table inserttest3
+done DROP TABLE
+ready I
+> 353 drop table brtrigpartcon
+done DROP TABLE
+ready I
+> 354 drop function brtrigpartcon1trigf()
+done DROP FUNCTION
+ready I
+> 355 create table donothingbrtrig_test (a int, b text) partition by list (a)
+done CREATE TABLE
+ready I
+> 356 create table donothingbrtrig_test1 (b text, a int)
+done CREATE TABLE
+ready I
+> 357 create table donothingbrtrig_test2 (c text, b text, a int)
+done CREATE TABLE
+ready I
+> 358 alter table donothingbrtrig_test2 drop column c
+done ALTER TABLE
+ready I
+> 359 create or replace function donothingbrtrig_func() returns trigger as $$begin raise notice 'b: %', new.b; return NULL; end$$ language plpgsql
+done CREATE FUNCTION
+ready I
+> 360 create trigger donothingbrtrig1 before insert on donothingbrtrig_test1 for each row execute procedure donothingbrtrig_func()
+done CREATE TRIGGER
+ready I
+> 361 create trigger donothingbrtrig2 before insert on donothingbrtrig_test2 for each row execute procedure donothingbrtrig_func()
+done CREATE TRIGGER
+ready I
+> 362 alter table donothingbrtrig_test attach partition donothingbrtrig_test1 for values in (1)
+done ALTER TABLE
+ready I
+> 363 alter table donothingbrtrig_test attach partition donothingbrtrig_test2 for values in (2)
+done ALTER TABLE
+ready I
+> 364 insert into donothingbrtrig_test values (1, 'foo'), (2, 'bar')
+notice | S NOTICE | C 00000 | M b: foo | W PL/pgSQL function donothingbrtrig_func() line 1 at RAISE
+notice | S NOTICE | C 00000 | M b: bar | W PL/pgSQL function donothingbrtrig_func() line 1 at RAISE
+done INSERT 0 0
+ready I
+> 365 copy donothingbrtrig_test from stdout
+error | S ERROR | C 57014 | M COPY from stdin failed: no data | W COPY donothingbrtrig_test, line 1
+ready I
+> 366 1	baz
+error | S ERROR | C 42601 | M syntax error at or near "1" | P 1
+ready I
+> 367 drop table donothingbrtrig_test
+done DROP TABLE
+ready I
+> 368 drop function donothingbrtrig_func()
+done DROP FUNCTION
+ready I
+> 369 create table mcrparted (a text, b int) partition by range(a, b)
+done CREATE TABLE
+ready I
+> 370 create table mcrparted1_lt_b partition of mcrparted for values from (minvalue, minvalue) to ('b', minvalue)
+done CREATE TABLE
+ready I
+> 371 create table mcrparted2_b partition of mcrparted for values from ('b', minvalue) to ('c', minvalue)
+done CREATE TABLE
+ready I
+> 372 create table mcrparted3_c_to_common partition of mcrparted for values from ('c', minvalue) to ('common', minvalue)
+done CREATE TABLE
+ready I
+> 373 create table mcrparted4_common_lt_0 partition of mcrparted for values from ('common', minvalue) to ('common', 0)
+done CREATE TABLE
+ready I
+> 374 create table mcrparted5_common_0_to_10 partition of mcrparted for values from ('common', 0) to ('common', 10)
+done CREATE TABLE
+ready I
+> 375 create table mcrparted6_common_ge_10 partition of mcrparted for values from ('common', 10) to ('common', maxvalue)
+done CREATE TABLE
+ready I
+> 376 create table mcrparted7_gt_common_lt_d partition of mcrparted for values from ('common', maxvalue) to ('d', minvalue)
+done CREATE TABLE
+ready I
+> 377 create table mcrparted8_ge_d partition of mcrparted for values from ('d', minvalue) to (maxvalue, maxvalue)
+done CREATE TABLE
+ready I
+> 378 insert into mcrparted values ('aaa', 0), ('b', 0), ('bz', 10), ('c', -10),
+done INSERT 0 11
+ready I
+> 379 select tableoid::regclass, * from mcrparted order by a, b
+columns tableoid:2205:4:-1:0 a:25:-1:-1:0 b:23:4:-1:0
+row mcrparted1_lt_b | aaa | 0
+row mcrparted2_b | b | 0
+row mcrparted2_b | bz | 10
+row mcrparted3_c_to_common | c | -10
+row mcrparted3_c_to_common | comm | -10
+row mcrparted4_common_lt_0 | common | -10
+row mcrparted5_common_0_to_10 | common | 0
+row mcrparted6_common_ge_10 | common | 10
+row mcrparted7_gt_common_lt_d | commons | 0
+row mcrparted8_ge_d | d | -10
+row mcrparted8_ge_d | e | 0
+done SELECT 11
+ready I
+> 380 drop table mcrparted
+done DROP TABLE
+ready I
+> 381 create table returningwrtest (a int) partition by list (a)
+done CREATE TABLE
+ready I
+> 382 create table returningwrtest1 partition of returningwrtest for values in (1)
+done CREATE TABLE
+ready I
+> 383 insert into returningwrtest values (1) returning returningwrtest
+columns returningwrtest:21177:-1:-1:0
+row (1)
+done INSERT 0 1
+ready I
+> 384 alter table returningwrtest add b text
+done ALTER TABLE
+ready I
+> 385 create table returningwrtest2 (b text, c int, a int)
+done CREATE TABLE
+ready I
+> 386 alter table returningwrtest2 drop c
+done ALTER TABLE
+ready I
+> 387 alter table returningwrtest attach partition returningwrtest2 for values in (2)
+done ALTER TABLE
+ready I
+> 388 insert into returningwrtest values (2, 'foo') returning returningwrtest
+columns returningwrtest:21177:-1:-1:0
+row (2,foo)
+done INSERT 0 1
+ready I
+> 389 drop table returningwrtest
+done DROP TABLE
+ready I

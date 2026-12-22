@@ -1,0 +1,143 @@
+# Transaction blocks, savepoints, modes and several statements in one message.
+create table t (a int primary key, b text)
+begin
+begin
+insert into t values (1,'x')
+savepoint s1
+insert into t values (2,'y')
+savepoint s1
+insert into t values (2,'z')
+select 1
+rollback to s1
+select * from t order by a
+release s1
+rollback to s1
+select * from t order by a
+rollback to nope
+commit
+select * from t
+commit
+rollback
+savepoint x
+release x
+rollback to x
+begin isolation level serializable
+show transaction_isolation
+set transaction isolation level read committed
+show transaction_isolation
+select 1
+set transaction isolation level serializable
+rollback
+begin
+savepoint a
+set transaction isolation level serializable
+rollback
+begin read only
+insert into t values (5,'q')
+rollback
+begin read only
+savepoint a
+set transaction read write
+rollback
+begin read only
+select 1
+set transaction read write
+rollback
+start transaction isolation level repeatable read, read only, deferrable
+show transaction_read_only
+show transaction_deferrable
+commit and chain
+show transaction_isolation
+rollback and chain
+show transaction_isolation
+create table nope (a int)
+commit
+commit and chain
+rollback and chain
+set transaction isolation level serializable
+set local work_mem='1MB'
+show work_mem
+begin
+set local work_mem='1MB'
+show work_mem
+savepoint a
+set work_mem='2MB'
+show work_mem
+rollback to a
+show work_mem
+commit
+show work_mem
+begin
+set work_mem='3MB'
+rollback
+show work_mem
+begin
+set work_mem='3MB'
+set local work_mem='5MB'
+show work_mem
+commit
+show work_mem
+select 1;  select 2;  select 3
+insert into t values (10,'a');  select 1/0;  insert into t values(11,'b')
+select * from t
+insert into t values (10,'a');  begin;  insert into t values(11,'b')
+rollback
+select * from t
+insert into t values (10,'a');  commit;  insert into t values(11,'b');  select 1/0
+select * from t
+savepoint q;  select 1
+begin;  select 1/0;  select 2
+select 1
+end
+abort
+create database foo;  select 1
+begin
+create database foo
+rollback
+begin
+discard all
+rollback
+discard all
+set session characteristics as transaction isolation level serializable, read only
+show default_transaction_isolation
+show transaction_isolation
+show default_transaction_read_only
+insert into t values (77,'')
+set session characteristics as transaction read write
+reset all
+prepare transaction 'x'
+begin
+drop table t
+select * from t
+rollback
+select * from t
+begin
+create table tt(a int)
+insert into tt values (1)
+savepoint a
+create index tti on tt(a)
+drop table t
+rollback to a
+select * from t
+select * from tt
+commit
+select * from tt
+select 1 as "A b", null, true, 1.5::float8, -0.0::float8, 'x'::varchar(3), 1e10::numeric
+select
+begin
+savepoint a
+set transaction read only
+select * from t
+insert into t values (90,'x')
+rollback to a
+set transaction read only
+select * from t
+release a
+insert into t values (90,'x')
+rollback
+begin read only
+savepoint a
+select * from t
+release a
+insert into t values (90,'x')
+rollback
