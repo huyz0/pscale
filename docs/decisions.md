@@ -2329,8 +2329,9 @@ load of NFR-L1's test; or an index costs commits more throughput than the same i
   realtime search built from the same postings, packed fields and columns, without the writer's
   slots, delete log or flushes. The old buffer is gone; the model test, and an index of only the
   visible rows, are the oracles.
-- **Statistics:** a search takes what its snapshot hides out of each term's document count, and keeps the
-  field totals per snapshot, so both are exact. Exact totals are never mixed with raw
+- **Statistics:** for buffered rows, a search takes what its snapshot hides out of each term's document
+  count, and keeps the field totals per snapshot, so both are exact. A sealed segment counts its dead
+  versions until a merge drops them. Exact totals are never mixed with raw
   counts: BM25's idf turns negative once a term's count passes the number of rows.
 - **The boundary is one crate.** Its storage adapter goes through `pscale-blob` and `pscale-cache`;
   `lucene-store-crypto` is never pulled in (OQ-42).
@@ -2347,8 +2348,8 @@ load of NFR-L1's test; or an index costs commits more throughput than the same i
 - **The cost:** opening a view took 160 to 180 µs against 1, and without `lucene-engine`'s chunk cache
   open plus search was slower on all three queries. The faster cached searches used statistics that count
   dead versions, so they do not show this design's speed.
-- **Built, and inside the limits below** (2026-12-22): 241 B a version, and open plus search after a commit
-  in 24 to 45 µs against 219 to 1,228, with exact statistics and the same scores to the bit. Common terms no
+- **Built, and inside the limits below** (2026-12-22, provisional): 241 B a version, and open plus search after a commit
+  in 24 to 45 µs against 219 to 1,228, with exact statistics over the buffer and the same scores to the bit. Common terms no
   search asked for lately cost about 15% more than before, and seals about 1.5 times. Merges under a horizon
   followed, tested against old snapshots and a power cut
   ([measurements](research/search-vector-and-fulltext.md#realtime-search-or-a-crate-of-its-own)).
@@ -2367,8 +2368,6 @@ load of NFR-L1's test; or an index costs commits more throughput than the same i
 
 **Reopen if:** the adapter cannot keep reads metered or decoded bytes in managed pages (OQ-48)
 without changing Lucene's readers; or pscale's builds take over 5 min longer for it; or a needed
-change would alter existing behaviour or an existing function's body in a crate opensearch-serverless
-uses. For the buffer: on the research note's 100,000-row workload `VersionBuffer` takes over 1 KB a version,
-or opening and searching after a commit is slower than with the buffer it replaced (then bring that one
-back, compacted), or cannot be built without editing the body of an
-existing function (then copy the parts it needs).
+change would alter the results or behaviour of a crate opensearch-serverless uses. For the buffer: on the research note's 100,000-row workload `VersionBuffer` takes over 1 KB a version,
+or opening and searching after a commit, for terms already searched, is slower than with the buffer it replaced (then bring that one
+back, compacted).
