@@ -63,6 +63,9 @@ group each, a client connected to any node. Decision OQ-69 has the choices and t
 - AC-41: measured with `scripts/server-vs-pg.sh`'s profile: `select_pk` and `update_pk` through a
   relaying node cost at most the CPU of Postgres behind PgBouncer. The goal is half.
 - AC-42: mutation testing over the new code: every survivor is killed or explained in `VERIFIED.md`.
+- AC-43: with an object store, a member that is down holds at most `txlog.retained_bytes` (1 GiB) of the
+  group's log on the others, in memory and on disk. Beyond that the log goes on without it, no write is
+  refused for it, and once it is back it is brought up from the files and the log after them.
 
 ## Test plan
 
@@ -72,6 +75,7 @@ group each, a client connected to any node. Decision OQ-69 has the choices and t
 | 33, 36 | the store on simulated links and disks, planted faults first (acknowledge before the quorum) | lost commits |
 | 34, 41 | callgrind before and after; `scripts/server-vs-pg.sh` | a tax on the one-node server |
 | 35 | three nodes, one with another key; a leader change after a fold | two groups writing one bucket |
+| 43 | a member down over several folds, with a small bound; then the leader is lost | memory that grows with an outage; a member that never comes back |
 | 37 | the recorded oracle files through a second node | an answer that depends on where one connected |
 | 38, 39 | scripted: the leader killed at each step of a session, between the state's arrival and `ReadyForQuery` too | a statement run twice, a setting lost, a lock nobody frees |
 | 40 | creates from three nodes with leaders killed between | two databases in one key range |
@@ -104,5 +108,6 @@ the object store.
 - M4.6: decision OQ-69, this spec and the next part's.
 - M4.7: `pscale-rpc` (AC-30 to AC-32).
 - M4.8: the store over several voters and groups, cluster file and key (AC-33 to AC-36).
+- M4.8b: a member left behind is brought up from the files (AC-43).
 - M4.9: the directory, sessions relayed to the leader and moved after a failure (AC-37 to AC-40).
 - M4.10: measurements, mutation testing, `VERIFIED.md` (AC-41, AC-42).

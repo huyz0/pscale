@@ -2,7 +2,7 @@
 
 use pscale_txn::View;
 
-use crate::group::Store;
+use crate::store::Store;
 
 /// A view kept readable ([`Txn::pin`](crate::Txn::pin)).
 pub struct Pin {
@@ -23,7 +23,6 @@ impl Pin {
 
 impl Drop for Pin {
     fn drop(&mut self) {
-        // A store that serves no more keeps no versions for anyone.
-        let _ = self.store.with(|e| e.unpin(self.view));
+        self.store.release(|e| e.unpin(self.view));
     }
 }

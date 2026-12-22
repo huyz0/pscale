@@ -157,6 +157,12 @@ impl Replica {
         self.serves().then_some(&mut self.engine)
     }
 
+    /// The engine whether or not it serves, only to let go of what a session held: a leader without
+    /// its lease may get it back, and must not keep locks or old versions for whoever has left.
+    pub fn letting_go(&mut self) -> &mut Engine {
+        &mut self.engine
+    }
+
     /// The same for reads that change nothing.
     pub fn shared(&self) -> Option<&Engine> {
         self.serves().then_some(&self.engine)

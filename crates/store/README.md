@@ -1,7 +1,7 @@
 # pscale-store
 
-The async handle over one group (decision OQ-57): a `Store` puts the transaction engine and its
-one-voter log node behind one lock, and a `Txn` is one session's open transaction.
+The async handle over a node's groups (decisions OQ-57, OQ-69): behind one lock lie the log's node and, for each
+group, its transaction engine. A `Store` is one group of it, and a `Txn` one session's open transaction.
 
 - **The lock** is held for one engine operation or one `Chunk` of a scan (64 KiB or 1,024 rows),
   never while the log is written or synced, nor across a wait. Two costs are left under it: the
@@ -41,11 +41,32 @@ one-voter log node behind one lock, and a `Txn` is one session's open transactio
   writes and locks together (`53200`), `max_write_bytes` for one transaction (`54000`). The log's
   uncommitted bound is raised to hold the largest transaction. The log's own copies in memory
   (Raft's entries until purged, the flush and window buffers) are outside these bounds; with files
-  they are purged as each fold is told to the group.
+  they are purged as each fold is told to the group, but only up to what every voter has. **A voter that
+  is down holds them all**, so the leader's memory grows until it is back (AC-43, not built).
 
-The runtime calls `Store::tick` every 10 ms. Not here: more than one node or group.
+- **Several nodes** (`Store::join`): each group has voters on other nodes too, and serves on the one that leads
+  it. What the log's node has to send leaves through `Peers` once the lock is free; what arrives is
+  handed to `Store::receive`, whose thread writes what follows from it to the disk. A commit is acknowledged once a
+  majority has it. When the leadership or its lease ends, whoever waits is woken and fails: `NotServing`, or
+  `Unknown` for a commit on its way.
+- **Time among several nodes:** a lease counts ticks, so ticks follow the machine's uptime. A process that was held up for 30 ms or
+  more catches up before it answers anything, and so finds that its lease is over before it reads by it.
+- **Config records** (`Store::keep_config`): with an object store, a group that lost its quorum is recovered from
+  three survivors or more. The first record is written when it is first needed; until then there is no request.
+
+The runtime calls `Store::tick` every 10 ms. A server of one node: `Store::open`. Not here: a
+transaction over several groups.
 
 Tests: `tests/store.rs` (one thread), `tests/threads.rs`, `tests/faults.rs`
 (failing disks, panics, cancelled sessions), `tests/crash.rs` (1,000 seeds of power loss on
 `SimDisk`, commits joining each flush), `tests/files.rs` (histories over files against a model),
-`tests/replaced.rs` (files another leader deleted). Benchmarks: `benches/store.rs`.
+`tests/replaced.rs` (files another leader deleted), `tests/members.rs` (three nodes in virtual time with
+crashes, cut links and stalls; 200 seeds with `--ignored`), `tests/leaders.rs`, `tests/members_threads.rs`.
+Benchmarks: `benches/store.rs`.
+
+Mutation testing of `group.rs`, `store.rs` and `member.rs` (130 mutants, 2026-12-22): 8 are left. Two forward what
+nothing here can show yet: `Hosts::entry` tells where the log begins, which matters to a bucket idle since the log was
+cut (a group has one bucket so far) and to parts of a transaction prepared elsewhere; `Hosts::parked` is about revoked
+keys, `pscale-txn`'s tests have it. `Hosts::change_refused` leads to nothing. The others do more work for the same answer:
+always catching up, and asking for a flush when there is none to write (`Store::call`, `tick`, `outcome`), or free
+memory under the lock.

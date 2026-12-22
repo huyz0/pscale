@@ -127,7 +127,7 @@ impl Txn {
     /// What the files say of `key`.
     pub(crate) async fn below(&self, base: &Base, key: &[u8]) -> Result<Option<Found>, StoreError> {
         let files = base.files.as_ref().expect("asked until they are known");
-        let bucket = self.store.0.files.of(base.bucket);
+        let bucket = self.store.files().of(base.bucket);
         let got = bucket.get(files, key, base.ts).await;
         self.checked(got.map_err(|e| StoreError::from(&e)))
     }
@@ -214,7 +214,7 @@ impl Txn {
                 if !m.files.as_ref().is_some_and(|f| Arc::ptr_eq(f, &files)) {
                     break;
                 }
-                let bucket = self.store.0.files.of(files.manifest().bucket);
+                let bucket = self.store.files().of(files.manifest().bucket);
                 let new = bucket.replace(&files, m.scan.ts(), &mut m.replaced).await;
                 self.checked(new.map_err(|e| StoreError::from(&e)))?;
                 m.scan.retake();

@@ -17,6 +17,7 @@ pscale-sim = { path = "../sim" }
 
 [dev-dependencies]
 criterion = { version = "=0.8.2", default-features = false }
+proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 pscale-crypto = { path = "../crypto", features = ["sim"] }
 pscale-raft = { path = "../raft", features = ["mutants"] }
 stats_alloc = "=0.1.10"
