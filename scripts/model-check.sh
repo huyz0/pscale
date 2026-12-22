@@ -59,7 +59,7 @@ status=0
 runs=0 # asked for, in every shard alike
 ran=0
 
-# tlc <module> <cfg file> <expect: ok|violated:<invariant>> <label>
+# tlc <module> <cfg file> <expect: ok|violated:<invariant>|violated:property> <label>
 # A mutant must break the named safety invariant: another invariant or a
 # parse error does not count as the check failing for the right reason. Runs
 # are dealt to the shards in turn, so none is left out and none is a list.
@@ -76,6 +76,8 @@ tlc() {
     got=ok
   elif inv=$(grep -Eo "Invariant [A-Za-z]+ is violated" "$out" | head -1 | cut -d' ' -f2); [ -n "$inv" ]; then
     got="violated:$inv"
+  elif grep -Eq "Temporal propert(y [A-Za-z]+ was|ies were) violated" "$out"; then
+    got="violated:property"
   fi
   local states
   states=$(grep -Eo "[0-9,]+ distinct states found" "$out" | tail -1 || true)
@@ -181,6 +183,20 @@ tlc CommitWait model/CommitWait.cfg ok CommitWait
 for rule in WaitToAnswer WaitToShow ReadLatest; do
   mutant CommitWait CommitWait.cfg RealTime "$rule" FALSE
 done
+
+# Deadlocks across groups (OQ-68): three transactions, each waiting twice; four,
+# with one more to take what another lets go; and three waiting once, with the
+# property that every deadlock ends.
+tlc GroupDeadlock model/GroupDeadlock.cfg ok GroupDeadlock
+tlc GroupDeadlock model/GroupDeadlockFour.cfg ok GroupDeadlockFour
+tlc GroupDeadlock model/GroupDeadlockEnds.cfg ok GroupDeadlockEnds
+for rule in LookTwice OwnToo SameWait; do
+  mutant GroupDeadlock GroupDeadlock.cfg NoPhantom "$rule" FALSE
+done
+mutant GroupDeadlock GroupDeadlockFour.cfg NoPhantom InOrder FALSE
+mutant GroupDeadlock GroupDeadlock.cfg OneVictim Grants FALSE
+derive GroupDeadlockEnds.cfg "$work/ends.cfg" Yields FALSE
+tlc GroupDeadlock "$work/ends.cfg" violated:property GroupDeadlock-Yields=FALSE
 
 # The plan cache and prepared statements against concurrent DDL (OQ-52): two
 # sessions, two tables, three DDL commits.

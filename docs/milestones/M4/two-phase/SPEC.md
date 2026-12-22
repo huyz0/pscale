@@ -6,7 +6,7 @@ Part of [M4](../SPEC.md); owns AC-1..29.
 
 FR-L3 (transactions across groups), FR-X1 and FR-X6 (levels and deadlocks across groups), NFR-C1
 (simulation), NFR-C2 (no anomaly beyond the level's), NFR-C3 (the 2PC model), NFR-L5 (one round of
-prepares), NFR-L7, OQ-16, OQ-65.
+prepares), NFR-L7, OQ-16, OQ-65, OQ-68.
 
 ## Delta
 
@@ -24,7 +24,7 @@ none. Decision OQ-65 has the protocol and its reasons; [ACID](../../../design/ac
 - **`pscale-bucket` and `pscale-fold`:** a commit may land below a freeze's cut if it is above its own
   key's versions; the log is held from a prepare until its outcome is folded, and in the deciding group
   until every other group has logged it.
-- **Deadlocks across groups** by probes along the wait-for edges.
+- **Deadlocks across groups:** the leader where a wait lasted searches along the waits (OQ-68).
 - Not here: the network, routing statements to groups, SQL over a spread database (the next part);
   SERIALIZABLE across groups, refused until its part; splitting, session advisory locks, reference tables.
 
@@ -72,6 +72,7 @@ none. Decision OQ-65 has the protocol and its reasons; [ACID](../../../design/ac
   coordinator's node lives on, does not.
 - AC-10: a deadlock over two and over three groups ends with `40P01` for one waiter, after its
   `deadlock_timeout`; a chain of waits without a cycle never does, over 1,000 random schedules.
+  `model/GroupDeadlock.tla` passes, and each of its rules is needed.
 - AC-11: with a clock error bound, a commit of a spread database is neither acknowledged nor
   visible until the clock's earliest time passes its timestamp; a new leader waits for what it replays
   too. Without a bound the replica refuses to prepare. A database inside one group waits for nothing.
@@ -147,5 +148,5 @@ sends no message.
 - M4.1: decision OQ-65, this spec, both models.
 - M4.2: records, the prepared state in the engine, the log hold and horizons (AC-2 to AC-5, AC-13, AC-18).
 - M4.3: the protocol, commit wait, scripted and simulated faults (AC-6 to AC-9, AC-11, AC-12, AC-19, AC-20).
-- M4.4: deadlocks across groups (AC-10).
+- M4.4: deadlocks across groups (AC-10), decision OQ-68 and its model.
 - M4.5: Postgres's cases, benchmarks, mutation testing, `VERIFIED.md` (AC-14 to AC-17).

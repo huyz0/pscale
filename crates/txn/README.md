@@ -50,6 +50,9 @@ buckets' memory, and the `Replica` that puts it on a txlog group.
   outcome, then tells the others until each has it. `take_messages` and `receive_message` carry what
   they say, over any network; `pursue` goes on after a silence or a leader change; `keep` names the
   transactions whose session lives, and a part nobody names for `participant_timeout` ends.
+- **Deadlocks over groups** (decision OQ-68): `Replica::check_deadlock` in place of the engine's. A cycle
+  in the group fails at once; one over groups is searched for with `take_probes` and
+  `receive_probe`, and its victim comes by `take_deadlocked`. A transaction may wait in one group at a time.
 - **Commit wait:** `advance_within` gives the clock's error. A commit of a database that is
   `set_spread` is told and shown once every clock is past it, and a new leader serves once that holds
   for all it replayed. Without an error bound such a database accepts no writes (`58000`), and a new
@@ -67,7 +70,7 @@ Design: [acid](../../docs/design/acid.md) §2.1, §4; [decisions](../../docs/dec
 OQ-44. Tests: `tests/hermitage.rs` (Hermitage's Postgres matrix), `tests/objects.rs`,
 `tests/rows.rs`, `tests/rules.rs`,
 `tests/prepared.rs`, `tests/snapshots.rs`, `tests/prepared_replica.rs`, `tests/settle.rs`,
-`tests/spread.rs`, `tests/spread_ends.rs`, `tests/clocks.rs`,
+`tests/spread.rs`, `tests/spread_ends.rs`, `tests/clocks.rs`, `tests/deadlock.rs`, `tests/deadlocks.rs`,
 `tests/revoked.rs` (several groups),
 `tests/simulation` (the simulator with a dependency-graph oracle), `tests/replicated.rs` (on the
 replicated log), `tests/storage` (three nodes folding into a faulty object store;

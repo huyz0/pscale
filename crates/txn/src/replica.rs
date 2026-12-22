@@ -31,7 +31,7 @@ use pscale_txlog::{Applied, Ciphers, Dropped, GroupId, Host, Node};
 
 pub use host::ReplicaHost;
 use host::{Deferring, Submit, WindowEvent};
-pub use message::{Message, Say, TxnName};
+pub use message::{Message, Place, Probe, Say, Seek, Seeker, TxnName, Way};
 
 use crate::record::is_marked;
 use crate::{Commit, Engine, Layout, RecordError, Settings, TxnError, TxnId};

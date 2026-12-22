@@ -6,13 +6,14 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use pscale_clock::Timestamp;
-use pscale_txn::{Branch, Message, Say, TxnId, TxnName};
+use pscale_sim::Entropy;
+use pscale_txn::{Branch, Message, Probe, Say, TxnId, TxnName};
 
 use crate::three::*;
 
 pub const RC: Isolation = Isolation::ReadCommitted;
 pub const RR: Isolation = Isolation::RepeatableRead;
-const ALL: [usize; 3] = [0, 1, 2];
+pub const ALL: [usize; 3] = [0, 1, 2];
 
 /// How a transaction ended for its client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,6 +34,13 @@ pub struct Groups {
     /// The nodes that were asked to commit.
     by: BTreeMap<Branch, usize>,
     pub steps: u64,
+    /// Probes for deadlocks on their way, how they fare, and who failed by one.
+    pub probes: Vec<(u64, Probe)>,
+    pub fate: fn(&mut Entropy) -> Vec<u64>,
+    pub random: Entropy,
+    pub victims: Vec<(usize, TxnId)>,
+    /// How many probes were sent.
+    pub asked: usize,
     /// The names somebody's session still keeps.
     pub kept: Vec<TxnName>,
 }
@@ -62,6 +70,11 @@ impl Groups {
             ends: BTreeMap::new(),
             by: BTreeMap::new(),
             steps: 0,
+            probes: vec![],
+            fate: |_| vec![0],
+            random: Entropy::new(1),
+            victims: vec![],
+            asked: 0,
             kept: vec![],
         };
         for (i, t) in s.g.iter_mut().enumerate() {
@@ -102,6 +115,7 @@ impl Groups {
                 t.reps[i].receive_message(m, n, h);
             }
         }
+        self.carry_probes();
         let mut out = vec![];
         for t in &mut self.g {
             for i in ALL {
@@ -129,11 +143,39 @@ impl Groups {
                 }
             }
         }
+        self.note_victims();
         for m in out {
             self.sent.push(m);
             for late in fate(self, m) {
                 self.wire.push((self.steps + 1 + late, m));
             }
+        }
+    }
+
+    /// Every group gets the probes for a transaction: here nobody knows where it has parts.
+    fn carry_probes(&mut self) {
+        for t in &mut self.g {
+            for r in &mut t.reps {
+                for p in r.take_probes() {
+                    self.asked += 1;
+                    let late = (self.fate)(&mut self.random);
+                    let at = late.iter().map(|l| (self.steps + l, p.clone()));
+                    self.probes.extend(at);
+                }
+            }
+        }
+        let due = self.probes.extract_if(.., |(at, _)| *at <= self.steps);
+        for (_, p) in due.collect::<Vec<_>>() {
+            let reps = self.g.iter_mut().flat_map(|t| &mut t.reps);
+            reps.for_each(|r| r.receive_probe(p.clone()));
+        }
+        self.note_victims();
+    }
+
+    fn note_victims(&mut self) {
+        for (g, t) in self.g.iter_mut().enumerate() {
+            let lost = t.reps.iter_mut().flat_map(|r| r.take_deadlocked());
+            self.victims.extend(lost.map(|id| (g, id)));
         }
     }
 
