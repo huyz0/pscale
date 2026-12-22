@@ -219,15 +219,30 @@ fn who_begins_no_handshake_is_not_waited_for() {
     rt.block_on(async {
         let ca = authority();
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let _silent = TcpStream::connect(listener.local_addr().unwrap())
-            .await
-            .unwrap();
-        let (tcp, _) = listener.accept().await.unwrap();
+        // One more than are heard at once: the last waits for the others' places.
+        let mut silent = Vec::new();
+        for _ in 0..257 {
+            let addr = listener.local_addr().unwrap();
+            let open = TcpStream::connect(addr).await.unwrap();
+            silent.push((open, listener.accept().await.unwrap().0));
+        }
         let t = tls(&certificate(&ca, 2, false), &ca, BTreeMap::new());
-        let r = timeout(Duration::from_secs(11), t.accept(tcp))
-            .await
-            .unwrap();
-        assert_eq!(r.err().unwrap().kind(), std::io::ErrorKind::TimedOut);
+        let began = tokio::time::Instant::now();
+        let mut waits = Vec::new();
+        for (open, tcp) in silent {
+            let t = t.clone();
+            waits.push(tokio::spawn(async move {
+                let _open = open;
+                let e = t.accept(tcp).await.err().unwrap();
+                assert_eq!(e.kind(), std::io::ErrorKind::TimedOut);
+                began.elapsed().as_secs()
+            }));
+        }
+        let mut took = BTreeMap::new();
+        for w in waits {
+            *took.entry(w.await.unwrap()).or_insert(0) += 1;
+        }
+        assert_eq!(took, BTreeMap::from([(2, 256), (4, 1)]));
         assert_eq!(t.fips(), cfg!(feature = "fips"));
     });
 }
