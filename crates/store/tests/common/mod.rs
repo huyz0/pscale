@@ -42,6 +42,7 @@ impl Ciphers for Seeded {
 pub struct Steps(Arc<Mutex<u64>>);
 
 impl Steps {
+    /// Moves on by `by`.
     pub fn jump(&self, by: Duration) {
         *self.0.lock().unwrap() += by.as_nanos() as u64;
     }

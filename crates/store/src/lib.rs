@@ -7,17 +7,24 @@
 //! the first session to need a flush writes and syncs it outside the mutex, and commits that
 //! arrive meanwhile share the next one.
 //!
+//! A store opened with files ([`Store::open_with_files`]) keeps only recent commits in memory:
+//! [`Store::maintain`] folds the rest into the object store (decision OQ-58), and a read that
+//! memory does not answer goes on there, outside the mutex.
+//!
 //! Design: decision OQ-57.
 
 mod chunk;
 mod disk;
 mod error;
+mod files;
 mod group;
 mod keys;
+mod merge;
 mod txn;
 
 pub use chunk::Chunk;
 pub use error::StoreError;
+pub use files::FileSettings;
 pub use group::{Settings, Store};
 pub use keys::{BoxedAead, Keys};
 pub use txn::{Ended, Limits, Pin, Txn, blocking};

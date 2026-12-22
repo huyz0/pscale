@@ -8,7 +8,7 @@ use common::H;
 use pscale_clock::Timestamp;
 use pscale_txn::Isolation::{ReadCommitted, RepeatableRead, Serializable};
 use pscale_txn::LockMode::{NoKeyUpdate, Share, Update};
-use pscale_txn::{Settings, Step, TxnError, TxnId, View};
+use pscale_txn::{Memory, Settings, Step, TxnError, TxnId, View};
 
 const DONE: Result<Step<()>, TxnError> = Ok(Step::Done(()));
 
@@ -29,7 +29,7 @@ fn at(h: &mut H, t: TxnId, view: View) -> String {
             out += &format!("{}={} ", k.escape_ascii(), v.escape_ascii());
             ControlFlow::Continue(())
         });
-    assert_eq!(step, DONE);
+    assert_eq!(step, Ok(Step::Done(Memory::Has(()))));
     out
 }
 
@@ -121,15 +121,16 @@ fn unlocked_writes_of_one_key_never_conflict_and_the_last_commit_wins() {
     h.e.write_derived(a, b"v", Some(b"a")).unwrap();
     h.e.write_derived(b, b"v", Some(b"b")).unwrap();
     h.commit(b);
-    let first = h.e.newest_version(b"v");
+    let newest = |h: &H| h.e.newest_version(b"v").has().unwrap();
+    let first = newest(&h);
     h.commit(a);
     assert!(
-        h.e.newest_version(b"v") > first && first > Timestamp::ZERO,
+        newest(&h) > first && first > Timestamp::ZERO,
         "the version is the commit's timestamp"
     );
     let r = h.begin(ReadCommitted);
     assert_eq!(h.read(r, b"v").as_deref(), Some("a"));
-    assert_eq!(h.e.newest_version(b"none"), Timestamp::ZERO);
+    assert_eq!(h.e.newest_version(b"none"), Memory::Has(Timestamp::ZERO));
 }
 
 #[test]
@@ -156,8 +157,14 @@ fn a_view_sees_neither_later_commits_nor_later_own_writes() {
     h.setup(&[(b"3", b"30")]);
     h.e.statement(t).unwrap();
     assert_eq!(at(&mut h, t, view), "1=mine 2=20 ");
-    assert_eq!(h.e.read_at(t, view, b"2"), Ok(Step::Done(Some(&b"20"[..]))));
-    assert_eq!(h.e.read_at(t, view, b"0"), Ok(Step::Done(None)));
+    assert_eq!(
+        h.e.read_at(t, view, b"2"),
+        Ok(Step::Done(Memory::Has(Some(&b"20"[..]))))
+    );
+    assert_eq!(
+        h.e.read_at(t, view, b"0"),
+        Ok(Step::Done(Memory::Has(None)))
+    );
     let now = h.e.view(t).unwrap();
     assert!(now.ts() > view.ts());
     assert_eq!(at(&mut h, t, now), "0=new 1=later 3=30 ");
@@ -210,14 +217,14 @@ fn the_version_at_a_view_waits_for_a_commit_below_it() {
     let new = h.e.view(after).unwrap();
     assert_eq!(
         h.e.version_at(before, old, b"v"),
-        Ok(Step::Done(Timestamp::ZERO))
+        Ok(Step::Done(Memory::Has(Timestamp::ZERO)))
     );
     assert_eq!(h.e.version_at(after, new, b"v"), Ok(Step::Wait(ddl)));
     h.e.on_durable(ddl);
     assert_eq!(h.woken(), vec![after]);
     assert_eq!(
         h.e.version_at(after, new, b"v"),
-        Ok(Step::Done(log.0[0].commit_ts))
+        Ok(Step::Done(Memory::Has(log.0[0].commit_ts)))
     );
 }
 

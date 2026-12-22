@@ -72,11 +72,7 @@ impl Snapshot {
 
     /// The same catalog under `version`, its planner not told of the indexes that `hidden`
     /// picks by table and id.
-    pub(crate) fn hiding(
-        &self,
-        version: u64,
-        mut hidden: impl FnMut(u32, u32) -> Result<bool, Error>,
-    ) -> Result<Snapshot, Error> {
+    pub(crate) fn hiding(&self, version: u64, hidden: impl Fn(u32, u32) -> bool) -> Snapshot {
         let mut out = Snapshot {
             version,
             ..Snapshot::default()
@@ -84,7 +80,7 @@ impl Snapshot {
         for t in self.tables() {
             let mut shown = Vec::with_capacity(t.indexes.len());
             for i in &t.indexes {
-                if !hidden(t.def.id, i.id)? {
+                if !hidden(t.def.id, i.id) {
                     shown.push(i.clone());
                 }
             }
@@ -103,7 +99,7 @@ impl Snapshot {
                 })
             });
         }
-        Ok(out)
+        out
     }
 
     /// Reads the catalog of `db` as `at` sees it, or table `only` of it.

@@ -110,7 +110,7 @@ fn bench(c: &mut Criterion) {
             let k = key(i);
             black_box(e.lock_current(t, view, &k, LockMode::NoKeyUpdate).unwrap());
             e.write(t, &k, Some(&[2; 100]), false).unwrap();
-            black_box(e.insert_unique(t, &key(next), &[3; 100]).unwrap());
+            black_box(e.insert_unique(t, &key(next), &[3; 100], None).unwrap());
             black_box(e.commit(t, &mut Discard).unwrap());
             e.on_durable(t);
         };

@@ -1712,12 +1712,18 @@ dependencies = [
 name = "pscale-store"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "criterion 0.8.2",
+ "pscale-blob",
+ "pscale-bucket",
+ "pscale-cache",
  "pscale-clock",
  "pscale-crypto",
+ "pscale-fold",
  "pscale-logstore",
  "pscale-raft",
  "pscale-sim",
+ "pscale-sst",
  "pscale-txlog",
  "pscale-txn",
  "stats_alloc",
@@ -1742,13 +1748,17 @@ dependencies = [
 name = "pscale-txn"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "criterion 0.8.2",
  "pscale-blob",
  "pscale-bucket",
+ "pscale-cache",
  "pscale-clock",
  "pscale-crypto",
+ "pscale-fold",
  "pscale-raft",
  "pscale-sim",
+ "pscale-sst",
  "pscale-txlog",
  "stats_alloc",
 ]

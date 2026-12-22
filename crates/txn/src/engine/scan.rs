@@ -1,0 +1,242 @@
+//! Range scans: over memory in one call, or its part of one chunk of a scan that goes on in the
+//! files ([`pscale_bucket::MergeScan`]).
+
+use std::ops::{Bound, ControlFlow};
+use std::sync::Arc;
+
+use pscale_bucket::{Chunk, View as Files};
+use pscale_clock::Timestamp;
+use pscale_sst::KeyRange;
+
+use super::{Engine, Memory, View, bounds_or_empty};
+use crate::{Step, TxnError, TxnId};
+
+/// The bounds of `r`.
+fn bounds(r: &KeyRange) -> (Bound<&[u8]>, Bound<&[u8]>) {
+    let end = r.end.as_deref().map_or(Bound::Unbounded, Bound::Excluded);
+    (Bound::Included(&r.start), end)
+}
+
+impl Engine {
+    /// Scans `[start, end)` at the statement's snapshot, own writes merged,
+    /// calling `visit` per live row in key order until it breaks.
+    pub fn scan(
+        &mut self,
+        id: TxnId,
+        start: Bound<&[u8]>,
+        end: Bound<&[u8]>,
+        visit: impl FnMut(&[u8], &[u8]) -> ControlFlow<()>,
+    ) -> Result<Step<Memory<()>>, TxnError> {
+        let view = self.view(id)?;
+        self.scan_at(id, view, start, end, visit)
+    }
+
+    /// Scans `[start, end)` as `view` sees it, calling `visit` per live row in key order until
+    /// it breaks. [`Memory::Below`]: the range has files, no row was visited, and the scan goes
+    /// chunk by chunk ([`Engine::scan_chunk`]).
+    pub fn scan_at(
+        &mut self,
+        id: TxnId,
+        view: View,
+        start: Bound<&[u8]>,
+        end: Bound<&[u8]>,
+        mut visit: impl FnMut(&[u8], &[u8]) -> ControlFlow<()>,
+    ) -> Result<Step<Memory<()>>, TxnError> {
+        self.active(id)?;
+        if let Some(base) = self.data.scan_base(start, end, view.ts) {
+            return Ok(Step::Done(Memory::Below(base)));
+        }
+        if let Some(w) = self.committing_in(id, start, end, view.ts) {
+            return Ok(self.wait_for_commit(id, w));
+        }
+        let last = self.merge(id, start, end, view, live(&mut visit));
+        let end = last.as_deref().map_or(end, Bound::Included);
+        self.note_range(id, view, start, end)?;
+        Ok(Step::Done(Memory::Has(())))
+    }
+
+    /// Scans `[start, end)` in key order until `visit` breaks, seeing the newest committed
+    /// version of each key and all of `id`'s own writes, whatever its snapshot: an index build
+    /// under the table's lock, and catalog lookup. SSI does not track it. [`Memory::Below`] as
+    /// for [`Engine::scan_at`]; the chunks are read at [`Engine::newest`].
+    pub fn scan_latest(
+        &mut self,
+        id: TxnId,
+        start: Bound<&[u8]>,
+        end: Bound<&[u8]>,
+        mut visit: impl FnMut(&[u8], &[u8]) -> ControlFlow<()>,
+    ) -> Result<Memory<()>, TxnError> {
+        self.active(id)?;
+        if let Some(base) = self.data.scan_base(start, end, Timestamp::MAX) {
+            return Ok(Memory::Below(base));
+        }
+        self.merge(id, start, end, Self::newest(), live(&mut visit));
+        Ok(Memory::Has(()))
+    }
+
+    /// The view that sees the newest commits, those after it too, and all of its transaction's
+    /// writes.
+    pub fn newest() -> View {
+        View {
+            ts: Timestamp::MAX,
+            mark: usize::MAX,
+            holds: false,
+        }
+    }
+
+    /// Memory's part of the next chunk of a scan: what `view` sees in memory from the start of
+    /// `range` on, own writes and deletes included, until the range ends or `chunk` is full; and
+    /// the files as of the same moment, which hold the rest. The rows its caller then takes from
+    /// both must be noted ([`Engine::note_scan`]).
+    ///
+    /// # Panics
+    ///
+    /// If the range meets two buckets: a statement scans one database's keys.
+    pub fn scan_chunk(
+        &mut self,
+        id: TxnId,
+        view: View,
+        range: &KeyRange,
+        chunk: &mut Chunk,
+    ) -> Result<Step<Memory<Option<Arc<Files>>>>, TxnError> {
+        self.active(id)?;
+        let (start, end) = bounds(range);
+        let base = self.data.scan_base(start, end, view.ts);
+        if base.as_ref().is_some_and(|b| b.files.is_none()) {
+            let base = base.expect("just seen");
+            return Ok(Step::Done(Memory::Below(base)));
+        }
+        assert!(self.data.is_one(start, end), "a scan stays in one bucket");
+        if view.ts < Timestamp::MAX
+            && let Some(w) = self.committing_in(id, start, end, view.ts)
+        {
+            return Ok(self.wait_for_commit(id, w));
+        }
+        self.merge(id, start, end, view, |k, seen| {
+            let more = match seen {
+                Seen::Live(v) => chunk.push(k, Some(v)),
+                Seen::Deleted => chunk.push(k, None),
+                Seen::Nothing => chunk.pass(k),
+            };
+            if more {
+                ControlFlow::Continue(())
+            } else {
+                ControlFlow::Break(())
+            }
+        });
+        let files = base.and_then(|b| b.files);
+        Ok(Step::Done(Memory::Has(files)))
+    }
+
+    /// Notes that `id` read `[start, end)` as `view` sees it, for SSI: to be called for the
+    /// chunks of a scan, with what its statement got to, before the statement's result counts.
+    /// Writes since the chunk was taken are found here, since memory keeps them.
+    pub fn note_scan(
+        &mut self,
+        id: TxnId,
+        view: View,
+        start: Bound<&[u8]>,
+        end: Bound<&[u8]>,
+    ) -> Result<(), TxnError> {
+        self.active(id)?;
+        self.note_range(id, view, start, end)
+    }
+
+    /// SSI for a scan of a range by `id`: a SIREAD lock on it, and an edge to every concurrent
+    /// writer of a version it does not see.
+    fn note_range(
+        &mut self,
+        id: TxnId,
+        view: View,
+        start: Bound<&[u8]>,
+        end: Bound<&[u8]>,
+    ) -> Result<(), TxnError> {
+        if !self.is_serializable(id) {
+            return Ok(());
+        }
+        if self.ssi.read_range(id, start, end).is_err() {
+            return Err(self.fail(id, TxnError::OutOfPredicateLocks));
+        }
+        let mut pairs = Vec::new();
+        for (_, writers) in self.pending.range::<[u8], _>(bounds_or_empty(start, end)) {
+            pairs.extend(writers.iter().filter(|w| **w != id).map(|w| (id, *w)));
+        }
+        let ts = view.ts;
+        let newer: Vec<(Box<[u8]>, Timestamp)> = self
+            .data
+            .scan_versions(start, end, ts)
+            .filter(|e| e.newest > ts)
+            .map(|e| {
+                let seen = e.visible.map_or(Timestamp::ZERO, |v| v.ts);
+                (Box::from(e.key), seen)
+            })
+            .collect();
+        for (key, seen) in newer {
+            self.ssi_unseen(id, &key, seen, &mut pairs);
+        }
+        self.edges(id, &pairs)
+    }
+
+    /// Visits every key of the range in memory with what `view` sees of it, own writes merged;
+    /// returns the key it stopped at, if `visit` broke.
+    fn merge(
+        &self,
+        id: TxnId,
+        start: Bound<&[u8]>,
+        end: Bound<&[u8]>,
+        view: View,
+        mut visit: impl FnMut(&[u8], Seen<'_>) -> ControlFlow<()>,
+    ) -> Option<Box<[u8]>> {
+        let txn = &self.txns[&id];
+        let committed = self.data.scan_versions(start, end, view.ts);
+        let mut committed = committed
+            .map(|e| (e.key, e.visible.map_or(Seen::Nothing, |v| v.value.into())))
+            .peekable();
+        let mut own = txn.writes.range(start, end, view.mark).peekable();
+        loop {
+            let take_own = match (committed.peek(), own.peek()) {
+                (None, None) => return None,
+                (Some(_), None) => false,
+                (None, Some(_)) => true,
+                (Some((ck, _)), Some((ok, _))) => ok <= ck,
+            };
+            let (key, value) = if take_own {
+                let (k, v) = own.next().expect("peeked");
+                if committed.peek().is_some_and(|(ck, _)| *ck == k) {
+                    committed.next();
+                }
+                (k, v.into())
+            } else {
+                committed.next().expect("peeked")
+            };
+            if visit(key, value).is_break() {
+                return Some(Box::from(key));
+            }
+        }
+    }
+}
+
+/// What a view sees of a key memory has versions of.
+#[derive(Clone, Copy)]
+enum Seen<'a> {
+    Live(&'a [u8]),
+    Deleted,
+    /// Every version is newer: the files may have one it sees.
+    Nothing,
+}
+
+impl<'a> From<Option<&'a [u8]>> for Seen<'a> {
+    fn from(v: Option<&'a [u8]>) -> Self {
+        v.map_or(Seen::Deleted, Seen::Live)
+    }
+}
+
+/// Passes on the rows that exist.
+fn live(
+    visit: &mut impl FnMut(&[u8], &[u8]) -> ControlFlow<()>,
+) -> impl FnMut(&[u8], Seen<'_>) -> ControlFlow<()> {
+    |k, seen| match seen {
+        Seen::Live(v) => visit(k, v),
+        _ => ControlFlow::Continue(()),
+    }
+}

@@ -22,6 +22,12 @@ one-voter log node behind one mutex, and a `Txn` is one session's open transacti
   statement that comes meanwhile waits for at most one small write and its sync.
 - **`StagedDisk`** stands between the node and the real disk: the node's write only stages a copy,
   and its `sync` succeeds only after the flushing session reported the real one.
+- **Files** (`Store::open_with_files`, decision OQ-58): what memory does not hold is read from the
+  buckets' SSTs, outside the mutex, by the same calls: a scan merges memory and files chunk by
+  chunk. `Store::maintain` folds, compacts and deletes; the runtime calls it about once a second on
+  a thread of its own, and it makes no request with nothing to do. Files that another leader
+  deleted are replaced by the current ones, or the read fails with `40001`; an object store that
+  does not answer fails the statement with `58030`.
 - **Start** replays the log and ticks the sole voter's clock ahead until it serves; no wall time
   passes.
 - **Failure:** a failed write, sync or replay, or a panic under the mutex, stops the store for
@@ -30,12 +36,12 @@ one-voter log node behind one mutex, and a `Txn` is one session's open transacti
 - **Bounds:** the engine's: `max_memory_bytes` for committed data and every transaction's buffered
   writes and locks together (`53200`), `max_write_bytes` for one transaction (`54000`). The log's
   uncommitted bound is raised to hold the largest transaction. The log's own copies in memory
-  (Raft's entries until purged, the flush and window buffers) are outside these bounds until the
-  storage path purges applied entries.
+  (Raft's entries until purged, the flush and window buffers) are outside these bounds; with files
+  they are purged as each fold is told to the group.
 
-The runtime calls `Store::tick` every 10 ms. Not here: more than one node or group, reads below
-the memtable.
+The runtime calls `Store::tick` every 10 ms. Not here: more than one node or group.
 
 Tests: `tests/store.rs` (one thread), `tests/threads.rs`, `tests/faults.rs`
 (failing disks, panics, cancelled sessions), `tests/crash.rs` (1,000 seeds of power loss on
-`SimDisk`, commits joining each flush). Benchmarks: `benches/store.rs`.
+`SimDisk`, commits joining each flush), `tests/files.rs` (histories over files against a model),
+`tests/replaced.rs` (files another leader deleted). Benchmarks: `benches/store.rs`.

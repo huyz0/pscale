@@ -9,6 +9,7 @@
 pub mod compact;
 mod digest;
 mod error;
+mod files;
 pub mod flush;
 pub mod folder;
 pub mod ledger;
@@ -19,7 +20,8 @@ mod settings;
 mod tenure;
 
 pub use error::FoldError;
-pub use folder::{Folder, Planned};
+pub use files::{Files, Replaced, Shared};
+pub use folder::{Folder, Planned, later};
 pub use ledger::{Claim, Ledger};
 pub use maintain::{Host, Work, maintain};
 pub use record::{Installed, MAX_OUTPUTS, Record, sst_id};

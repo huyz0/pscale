@@ -20,7 +20,10 @@ use std::time::Duration;
 
 use pscale_clock::Timestamp;
 
-pub use engine::{Commit, Current, Engine, Insert, LatestReader, RowLock, Settings, View};
+pub use engine::{
+    Base, Commit, Current, Engine, Insert, Known, LatestReader, Layout, Memory, RowLock, Settings,
+    View,
+};
 pub use error::TxnError;
 pub use lock::{LockMode, WaitPolicy};
 pub use record::RecordError;
@@ -45,7 +48,9 @@ pub enum Isolation {
 pub struct BeginOptions {
     /// The isolation level.
     pub isolation: Isolation,
-    /// `READ ONLY`: writes are refused, and SSI's read-only rule applies.
+    /// `READ ONLY`: writes and row locks are refused, and SSI's read-only rule applies. For the
+    /// whole of the transaction: below SERIALIZABLE its snapshot keeps no memory from being
+    /// folded away, so it cannot become read-write.
     pub read_only: bool,
     /// The session's `deadlock_timeout`: how long a wait lasts before the
     /// caller asks [`Engine::check_deadlock`].
@@ -73,6 +78,14 @@ pub enum Step<T> {
 }
 
 impl<T> Step<T> {
+    /// Changes the value.
+    pub fn map<U>(self, f: impl FnOnce(T) -> U) -> Step<U> {
+        match self {
+            Step::Done(v) => Step::Done(f(v)),
+            Step::Wait(w) => Step::Wait(w),
+        }
+    }
+
     /// The value, if done.
     pub fn done(self) -> Option<T> {
         match self {

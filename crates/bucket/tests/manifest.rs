@@ -333,6 +333,14 @@ fn a_certain_failure_is_reported_as_nothing_written() {
     store.with(|i| i.fates = [Fate::Error].into());
     let e = block_on(c.write(Some(&l), full(), ME)).unwrap_err();
     assert!(matches!(e, ManifestError::Store(_)), "{e}");
+    // Refused, and then the winner cannot be read.
+    let mut rival = full();
+    rival.freeze_index = 50;
+    let won = committed(block_on(client(&store, 2).write(Some(&l), rival, ME)));
+    store.with(|i| i.blind = 1);
+    let e = block_on(c.write(Some(&l), full(), ME)).unwrap_err();
+    assert!(matches!(e, ManifestError::Store(_)), "{e}");
+    let l = won;
     // After an unknown outcome no failure is certain.
     store.with(|i| i.fates = [Fate::LostBefore, Fate::Error].into());
     let e = block_on(c.write(Some(&l), full(), ME)).unwrap_err();

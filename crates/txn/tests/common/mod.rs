@@ -32,6 +32,9 @@ pub struct H {
     t: u64,
 }
 
+/// Data of an engine without files is all in memory.
+pub const NO_FILES: &str = "no files";
+
 pub const LEVELS: [Isolation; 3] = [
     Isolation::ReadCommitted,
     Isolation::RepeatableRead,
@@ -80,7 +83,7 @@ impl H {
     pub fn try_read(&mut self, t: TxnId, k: &[u8]) -> Result<Step<Option<Vec<u8>>>, TxnError> {
         self.tick();
         Ok(match self.e.read(t, k)? {
-            Step::Done(v) => Step::Done(v.map(<[u8]>::to_vec)),
+            Step::Done(v) => Step::Done(v.has().expect(NO_FILES).map(<[u8]>::to_vec)),
             Step::Wait(w) => Step::Wait(w),
         })
     }
@@ -104,7 +107,10 @@ impl H {
             ControlFlow::Continue(())
         })?;
         Ok(match step {
-            Step::Done(()) => Step::Done(rows),
+            Step::Done(m) => {
+                m.has().expect(NO_FILES);
+                Step::Done(rows)
+            }
             Step::Wait(w) => Step::Wait(w),
         })
     }

@@ -88,7 +88,9 @@ fn a_panic_under_the_mutex_ends_every_wait() {
             *late2.lock().unwrap() = Some(c);
             let t = begin(&s2, ReadCommitted);
             let broken = catch_unwind(AssertUnwindSafe(|| {
-                t.read_latest(b"", |_| panic!("a decoder's bug"))
+                let read = t.read_latest(b"", |_| panic!("a decoder's bug"));
+                let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+                let _: std::task::Poll<Result<(), _>> = std::pin::pin!(read).poll(&mut cx);
             }));
             assert!(broken.is_err());
         });

@@ -20,22 +20,50 @@ use crate::view::View;
 pub const CHUNK_ROWS: usize = 2048;
 /// Bytes a chunk's memory part may reach before it is cut.
 pub const CHUNK_BYTES: usize = 64 * 1024;
+/// Keys without a visible version a chunk's memory part may pass before it is cut: its caller
+/// holds the engine while it looks.
+pub const CHUNK_PASSED: usize = 16 * 1024;
+
+/// What memory says of a key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Live,
+    Deleted,
+    /// Nothing the snapshot sees: the files may have a version it does.
+    Unseen,
+}
 
 #[derive(Clone, Copy, Debug)]
 struct Slot {
     key: usize,
     value: usize,
     end: usize,
-    live: bool,
+    kind: Kind,
 }
 
 /// The memory part of one step of a scan: rows and deletes in key order, in one buffer that is
 /// kept from chunk to chunk.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Chunk {
     buf: Vec<u8>,
     slots: Vec<Slot>,
     cut: bool,
+    /// Rows it holds at most.
+    rows: usize,
+    /// Keys passed.
+    passed: usize,
+}
+
+impl Default for Chunk {
+    fn default() -> Self {
+        Self {
+            buf: Vec::new(),
+            slots: Vec::new(),
+            cut: false,
+            rows: CHUNK_ROWS,
+            passed: 0,
+        }
+    }
 }
 
 impl Chunk {
@@ -43,19 +71,39 @@ impl Chunk {
     /// this row is its last, and the caller stops here.
     #[must_use = "a full chunk takes no more"]
     pub fn push(&mut self, key: &[u8], value: Option<&[u8]>) -> bool {
+        let kind = match value {
+            Some(_) => Kind::Live,
+            None => Kind::Deleted,
+        };
+        self.add(key, value.unwrap_or(&[]), kind);
+        self.cut = self.slots.len() >= self.rows || self.buf.len() >= CHUNK_BYTES;
+        !self.cut
+    }
+
+    /// Passes `key`, of whose versions in memory the snapshot sees none. False once that makes
+    /// the chunk full, as for [`Chunk::push`].
+    #[must_use = "a full chunk takes no more"]
+    pub fn pass(&mut self, key: &[u8]) -> bool {
+        self.passed += 1;
+        if self.passed == CHUNK_PASSED {
+            self.add(key, &[], Kind::Unseen);
+            self.cut = true;
+        }
+        !self.cut
+    }
+
+    fn add(&mut self, key: &[u8], value: &[u8], kind: Kind) {
         debug_assert!(!self.cut, "a cut chunk takes no more");
         let at = self.buf.len();
         self.buf.extend_from_slice(key);
         let mid = self.buf.len();
-        self.buf.extend_from_slice(value.unwrap_or(&[]));
+        self.buf.extend_from_slice(value);
         self.slots.push(Slot {
             key: at,
             value: mid,
             end: self.buf.len(),
-            live: value.is_some(),
+            kind,
         });
-        self.cut = self.slots.len() >= CHUNK_ROWS || self.buf.len() >= CHUNK_BYTES;
-        !self.cut
     }
 
     fn key(&self, i: usize) -> Option<&[u8]> {
@@ -66,6 +114,7 @@ impl Chunk {
         self.buf.clear();
         self.slots.clear();
         self.cut = false;
+        self.passed = 0;
     }
 }
 
@@ -108,9 +157,20 @@ impl MergeScan {
         }
     }
 
+    /// The same with at most `rows` rows of memory a chunk.
+    pub fn with_chunk_rows(mut self, rows: usize) -> Self {
+        self.chunk.rows = rows.max(1);
+        self
+    }
+
     /// The snapshot.
     pub fn ts(&self) -> Timestamp {
         self.ts
+    }
+
+    /// The files the current chunk reads; none if it has none.
+    pub fn files(&self) -> Option<&Arc<View>> {
+        self.cursor.as_ref().map(Cursor::view)
     }
 
     /// The keys the next chunk starts from and may reach to; none once the scan is over.
@@ -174,6 +234,10 @@ impl MergeScan {
                 (Some(m), Some(f)) => match cmp_key(m, f) {
                     Ordering::Less => Side::Memory,
                     Ordering::Greater => Side::Files,
+                    Ordering::Equal if self.chunk.slots[self.at].kind == Kind::Unseen => {
+                        self.at += 1;
+                        Side::Files
+                    }
                     Ordering::Equal => {
                         // Memory's version is the newer.
                         self.held = false;
@@ -186,7 +250,7 @@ impl MergeScan {
                 return Ok(At::Row);
             }
             self.at += 1;
-            if self.chunk.slots[self.at - 1].live {
+            if self.chunk.slots[self.at - 1].kind == Kind::Live {
                 return Ok(At::Row);
             }
         }

@@ -7,7 +7,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use pscale_clock::Timestamp;
-use pscale_txn::{Commit, Current, Engine, Insert, LockMode, Step, TxnError, TxnId, View};
+use pscale_txn::{
+    Commit, Current, Engine, Insert, Known, LockMode, Memory, Step, TxnError, TxnId, View,
+};
 use tokio::runtime::{Handle, RuntimeFlavor};
 use tokio::sync::Notify;
 use tokio::time::sleep;
@@ -58,7 +60,7 @@ pub enum Ended {
 ///
 /// Keys begin with their database's 8-byte id; a write of a shorter one panics.
 pub struct Txn {
-    store: Store,
+    pub(crate) store: Store,
     id: TxnId,
     notify: Arc<Notify>,
     limits: Mutex<Limits>,
@@ -126,22 +128,39 @@ impl Txn {
         key: &[u8],
         mut f: impl FnMut(Option<&[u8]>) -> R,
     ) -> Result<R, StoreError> {
-        self.wait(Waits::Commit, |e, id| {
-            Ok(match e.read_at(id, view, key)? {
-                Step::Done(v) => Step::Done(f(v)),
-                Step::Wait(w) => Step::Wait(w),
-            })
-        })
-        .await
+        let read = self.ask(Waits::Commit, |e, id| {
+            Ok(e.read_at(id, view, key)?.map(|m| m.map(&mut f)))
+        });
+        match read.await? {
+            Memory::Has(r) => Ok(r),
+            Memory::Below(base) => {
+                let found = self.below(&base, key).await?;
+                Ok(f(found.and_then(|f| f.value).as_deref()))
+            }
+        }
     }
 
     /// The newest version of `key`, its own write first, given to `f`.
-    pub fn read_latest<R>(
+    pub async fn read_latest<R>(
         &self,
         key: &[u8],
-        f: impl FnOnce(Option<&[u8]>) -> R,
+        mut f: impl FnMut(Option<&[u8]>) -> R,
     ) -> Result<R, StoreError> {
-        self.now(|e, id| Ok(f(e.read_latest(id)?.get(key))))
+        let read = self.ask(Waits::Commit, |e, id| {
+            Ok(Step::Done(e.read_latest(id)?.get(key).map(&mut f)))
+        });
+        match read.await? {
+            Memory::Has(r) => Ok(r),
+            Memory::Below(base) => {
+                let found = self.below(&base, key).await?;
+                Ok(f(found.and_then(|f| f.value).as_deref()))
+            }
+        }
+    }
+
+    /// Whether the transaction's own newest write of `key` is a live value.
+    pub fn wrote(&self, key: &[u8]) -> Result<bool, StoreError> {
+        self.now(|e, id| Ok(e.read_latest(id)?.own(key)))
     }
 
     /// Fills `chunk` with the next rows of `[start, end)` as `view` sees them: the first rows
@@ -154,39 +173,63 @@ impl Txn {
         end: Bound<&[u8]>,
         chunk: &mut Chunk,
     ) -> Result<(), StoreError> {
-        self.wait(Waits::Commit, |e, id| {
-            fill(chunk, start, |from, visit| {
-                e.scan_at(id, view, from, end, visit)
-            })
-        })
-        .await
+        if chunk.merge.is_none() {
+            let all = self.ask(Waits::Commit, |e, id| {
+                fill(chunk, start, |from, visit| {
+                    e.scan_at(id, view, from, end, visit)
+                })
+            });
+            if all.await?.has().is_some() {
+                return Ok(());
+            }
+        }
+        chunk.clear();
+        self.fill_merged(view, start, end, true, chunk).await
     }
 
     /// The same over the newest committed versions and its own writes, whatever its snapshot
     /// ([`Engine::scan_latest`]).
-    pub fn scan_latest(
+    pub async fn scan_latest(
         &self,
         start: Bound<&[u8]>,
         end: Bound<&[u8]>,
         chunk: &mut Chunk,
     ) -> Result<(), StoreError> {
-        self.now(|e, id| {
-            fill(chunk, start, |from, visit| {
-                e.scan_latest(id, from, end, visit).map(Step::Done)
-            })
-            .map(|_| ())
-        })
+        if chunk.merge.is_none() {
+            let all = self.ask(Waits::Commit, |e, id| {
+                fill(chunk, start, |from, visit| {
+                    e.scan_latest(id, from, end, visit).map(Step::Done)
+                })
+            });
+            if all.await?.has().is_some() {
+                return Ok(());
+            }
+        }
+        chunk.clear();
+        self.fill_merged(Engine::newest(), start, end, false, chunk)
+            .await
     }
 
     /// The commit timestamp of the version of `key` that `view` sees ([`Engine::version_at`]).
     pub async fn version_at(&self, view: View, key: &[u8]) -> Result<Timestamp, StoreError> {
-        self.wait(Waits::Commit, |e, id| e.version_at(id, view, key))
-            .await
+        let seen = self.ask(Waits::Commit, |e, id| e.version_at(id, view, key));
+        self.version(seen.await?, key).await
     }
 
     /// The commit timestamp of the newest version of `key`.
-    pub fn newest_version(&self, key: &[u8]) -> Result<Timestamp, StoreError> {
-        self.store.with(|e| e.newest_version(key))
+    pub async fn newest_version(&self, key: &[u8]) -> Result<Timestamp, StoreError> {
+        let newest = self.ask(Waits::Commit, |e, _| Ok(Step::Done(e.newest_version(key))));
+        self.version(newest.await?, key).await
+    }
+
+    async fn version(&self, m: Memory<Timestamp>, key: &[u8]) -> Result<Timestamp, StoreError> {
+        match m {
+            Memory::Has(ts) => Ok(ts),
+            Memory::Below(base) => {
+                let found = self.below(&base, key).await?;
+                Ok(found.map_or(Timestamp::ZERO, |f| f.ts))
+            }
+        }
     }
 
     /// Locks an object, waiting in arrival order ([`Engine::lock_object`]).
@@ -209,8 +252,21 @@ impl Txn {
     /// Inserts a row or a unique index entry ([`Engine::insert_unique`]).
     pub async fn insert_unique(&self, key: &[u8], value: &[u8]) -> Result<Insert, StoreError> {
         check_key(key);
-        self.wait(Waits::Lock, |e, id| e.insert_unique(id, key, value))
-            .await
+        let mut known: Option<Known> = None;
+        loop {
+            let tried = self.ask(Waits::Lock, |e, id| {
+                e.insert_unique(id, key, value, known.as_ref())
+            });
+            let base = match tried.await? {
+                Memory::Has(i) => return Ok(i),
+                Memory::Below(base) => base,
+            };
+            let found = self.below(&base, key).await?;
+            known = base.files.map(|files| Known {
+                files,
+                live: found.is_some_and(|f| f.value.is_some()),
+            });
+        }
     }
 
     /// Writes a row this transaction locked; `None` deletes it ([`Engine::write_derived`]): the
@@ -275,7 +331,7 @@ impl Txn {
     }
 
     /// One operation that cannot wait.
-    fn now<R>(
+    pub(crate) fn now<R>(
         &self,
         f: impl FnOnce(&mut Engine, TxnId) -> Result<R, TxnError>,
     ) -> Result<R, StoreError> {
@@ -283,7 +339,7 @@ impl Txn {
     }
 
     /// Retries `op` until it is done, waiting between tries for whoever blocks it.
-    async fn wait<T>(
+    pub(crate) async fn wait<T>(
         &self,
         waits: Waits,
         mut op: impl FnMut(&mut Engine, TxnId) -> Result<Step<T>, TxnError>,
@@ -342,7 +398,7 @@ impl Txn {
 
 /// What an operation may wait for.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Waits {
+pub(crate) enum Waits {
     /// A commit whose record is on its way to the disk.
     Commit,
     /// A lock, under [`Limits`].
@@ -397,11 +453,11 @@ type Visit<'a> = &'a mut dyn FnMut(&[u8], &[u8]) -> ControlFlow<()>;
 fn fill(
     chunk: &mut Chunk,
     start: Bound<&[u8]>,
-    scan: impl FnOnce(Bound<&[u8]>, Visit<'_>) -> Result<Step<()>, TxnError>,
-) -> Result<Step<()>, TxnError> {
+    scan: impl FnOnce(Bound<&[u8]>, Visit<'_>) -> Result<Step<Memory<()>>, TxnError>,
+) -> Result<Step<Memory<()>>, TxnError> {
     chunk.clear();
     if chunk.is_done() {
-        return Ok(Step::Done(()));
+        return Ok(Step::Done(Memory::Has(())));
     }
     // The key to go on after is read while rows are pushed.
     let after = chunk.after().map(<[u8]>::to_vec);
@@ -415,7 +471,7 @@ fn fill(
             ControlFlow::Break(())
         }
     })?;
-    if step == Step::Done(()) {
+    if step == Step::Done(Memory::Has(())) {
         chunk.finish(full);
     }
     Ok(step)

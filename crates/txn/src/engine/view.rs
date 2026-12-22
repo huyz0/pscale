@@ -1,11 +1,10 @@
 //! What a statement sees: a snapshot and a length of its transaction's own writes.
 
-use std::ops::{Bound, ControlFlow};
-
 use pscale_clock::Timestamp;
 
-use super::Engine;
-use crate::{Step, TxnError, TxnId};
+use super::{Engine, Memory};
+use crate::txn::Txn;
+use crate::{Isolation, Step, TxnError, TxnId};
 
 /// What a statement sees: commits at or below its snapshot, and its transaction's writes before
 /// it began (what Postgres's command id does). A query keeps its view between calls, so rows
@@ -14,6 +13,8 @@ use crate::{Step, TxnError, TxnId};
 pub struct View {
     pub(crate) ts: Timestamp,
     pub(crate) mark: usize,
+    /// Its transaction looks for versions newer than the snapshot, which only memory answers.
+    pub(crate) holds: bool,
 }
 
 impl View {
@@ -28,22 +29,26 @@ impl Engine {
     /// in it.
     pub fn view(&mut self, id: TxnId) -> Result<View, TxnError> {
         let ts = self.snapshot(id)?;
-        let mark = self.txns[&id].writes.len();
-        Ok(View { ts, mark })
+        let txn = &self.txns[&id];
+        Ok(View {
+            ts,
+            mark: txn.writes.len(),
+            holds: holds_memory(txn),
+        })
     }
 
     /// Keeps `view` readable after its statement (a suspended portal), until as many
     /// [`Engine::unpin`]s.
     pub fn pin(&mut self, view: View) {
-        *self.pins.entry(view.ts).or_default() += 1;
+        *self.pins.entry((view.ts, view.holds)).or_default() += 1;
     }
 
     /// Ends one [`Engine::pin`].
     pub fn unpin(&mut self, view: View) {
-        if let Some(n) = self.pins.get_mut(&view.ts) {
+        if let Some(n) = self.pins.get_mut(&(view.ts, view.holds)) {
             *n -= 1;
             if *n == 0 {
-                self.pins.remove(&view.ts);
+                self.pins.remove(&(view.ts, view.holds));
                 self.prune_moves();
             }
         }
@@ -53,7 +58,17 @@ impl Engine {
     /// it sees may be dropped.
     pub fn oldest_view(&self) -> Option<Timestamp> {
         let open = self.txns.values().filter_map(|t| t.snapshot);
-        open.chain(self.pins.keys().next().copied()).min()
+        open.chain(self.pins.keys().next().map(|(ts, _)| *ts)).min()
+    }
+
+    /// The oldest snapshot of those that look for newer versions, for write conflicts and SSI:
+    /// memory keeps every version above it. A READ ONLY transaction below SERIALIZABLE does not
+    /// look, so a long one (`pg_dump`) stops no fold from freeing memory.
+    pub(super) fn oldest_held(&self) -> Option<Timestamp> {
+        let open = self.txns.values().filter(|t| holds_memory(t));
+        let open = open.filter_map(|t| t.snapshot);
+        let pins = self.pins.keys().filter(|(_, holds)| *holds);
+        open.chain(pins.map(|(ts, _)| *ts).next()).min()
     }
 
     /// The commit timestamp of the version of `key` that `view` sees, zero if none, waiting for
@@ -64,40 +79,25 @@ impl Engine {
         id: TxnId,
         view: View,
         key: &[u8],
-    ) -> Result<Step<Timestamp>, TxnError> {
+    ) -> Result<Step<Memory<Timestamp>>, TxnError> {
         self.active(id)?;
         let writers = self.pending.get(key).map_or(&[][..], Vec::as_slice);
         if let Some(w) = self.committing_below(writers, view.ts) {
-            return Ok(match self.wait_for_commit(id, w) {
-                Step::Wait(w) => Step::Wait(w),
-                Step::Done(()) => unreachable!("a wait"),
-            });
+            return Ok(self.wait_for_commit(id, w));
         }
-        let seen = self.memtable.get(key, view.ts);
-        Ok(Step::Done(seen.map_or(Timestamp::ZERO, |v| v.ts)))
+        let seen = self.data.get(key, view.ts);
+        Ok(Step::Done(
+            seen.map(|v| v.map_or(Timestamp::ZERO, |v| v.ts)),
+        ))
     }
 
     /// The commit timestamp of the newest version of `key`, zero if none.
-    pub fn newest_version(&self, key: &[u8]) -> Timestamp {
-        self.memtable.latest(key).map_or(Timestamp::ZERO, |v| v.ts)
+    pub fn newest_version(&self, key: &[u8]) -> Memory<Timestamp> {
+        let newest = self.data.latest(key);
+        newest.map(|v| v.map_or(Timestamp::ZERO, |v| v.ts))
     }
+}
 
-    /// Scans `[start, end)` in key order until `visit` breaks, seeing the newest committed
-    /// version of each key and all of `id`'s own writes, whatever its snapshot: an index build
-    /// under the table's lock, and catalog lookup. SSI does not track it.
-    pub fn scan_latest(
-        &mut self,
-        id: TxnId,
-        start: Bound<&[u8]>,
-        end: Bound<&[u8]>,
-        mut visit: impl FnMut(&[u8], &[u8]) -> ControlFlow<()>,
-    ) -> Result<(), TxnError> {
-        self.active(id)?;
-        let newest = View {
-            ts: Timestamp::MAX,
-            mark: usize::MAX,
-        };
-        self.merge_visit(id, start, end, newest, &mut visit);
-        Ok(())
-    }
+fn holds_memory(t: &Txn) -> bool {
+    !t.opts.read_only || t.opts.isolation == Isolation::Serializable
 }

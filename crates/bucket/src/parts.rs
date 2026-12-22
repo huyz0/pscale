@@ -53,6 +53,12 @@ impl Parts {
         self.active.bytes() + self.frozen_bytes
     }
 
+    /// Versions held, frozen parts included.
+    pub fn versions(&self) -> usize {
+        let frozen = self.frozen.iter().map(|f| f.table.versions());
+        self.active.versions() + frozen.sum::<usize>()
+    }
+
     /// The part that takes commits.
     pub fn active(&self) -> &Memtable {
         &self.active
