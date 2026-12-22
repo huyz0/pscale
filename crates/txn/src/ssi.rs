@@ -112,6 +112,11 @@ impl Ssi {
         Ok(())
     }
 
+    /// Everyone tracked, open or committed.
+    pub(crate) fn all_tracked(&self) -> impl Iterator<Item = TxnId> + '_ {
+        self.nodes.keys().copied()
+    }
+
     pub(crate) fn is_tracked(&self, id: TxnId) -> bool {
         self.nodes.contains_key(&id)
     }

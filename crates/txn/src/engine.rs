@@ -39,9 +39,9 @@ pub struct Settings {
     /// `txn.participant_timeout`: how long a part of a transaction over several groups lives
     /// without its session's node naming it, and how long its coordinator waits for the others.
     pub participant_timeout: std::time::Duration,
-    /// Seeds the hash of the keys in use. Whoever writes keys must not know it, or could choose
-    /// ones that collide and slow every session of the node down.
-    pub key_seed: u64,
+    /// Seeds the hash of the keys in use. It must be random and secret: whoever knows it can choose
+    /// keys that collide and slow every session of the node down.
+    pub key_seed: u128,
 }
 
 impl Default for Settings {
@@ -219,6 +219,11 @@ impl Engine {
         let txn = self.txns.get(&id);
         txn.filter(|t| matches!(t.state, State::Active))
             .is_some_and(|t| t.touched.is_empty())
+    }
+
+    /// How many keys open transactions lock, wait for or write, for tests and metrics.
+    pub fn keys_in_use(&self) -> usize {
+        self.keys.len()
     }
 
     /// The first bucket's committed data in memory, for tests and metrics.

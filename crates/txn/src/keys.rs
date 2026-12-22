@@ -2,8 +2,10 @@
 //! all of it, so a row that is locked, written and let go is looked up once, and then named by its
 //! [`KeyId`].
 
-use std::hash::{BuildHasher, Hasher};
+use std::hash::Hasher;
 
+use foldhash::SharedSeed;
+use foldhash::fast::FoldHasher;
 use hashbrown::HashTable;
 use smallvec::SmallVec;
 
@@ -136,17 +138,20 @@ pub(crate) struct Keys {
     chunks: Vec<Chunk>,
     /// The first chunk that may have a free slot: low ones fill up first, so that high ones empty.
     open: usize,
-    hasher: foldhash::fast::FixedState,
+    seed: u64,
+    /// Secret as well: its default is public, and keys that hold it collide under any seed.
+    shared: SharedSeed,
 }
 
 impl Keys {
-    /// An empty table. `seed` keeps those who choose keys from choosing ones that collide.
-    pub(crate) fn new(seed: u64) -> Self {
+    /// An empty table. Without `seed` nobody can work out keys that collide.
+    pub(crate) fn new(seed: u128) -> Self {
         Self {
             index: HashTable::new(),
             chunks: Vec::new(),
             open: 0,
-            hasher: foldhash::fast::FixedState::with_seed(seed),
+            seed: seed as u64,
+            shared: SharedSeed::from_u64((seed >> 64) as u64),
         }
     }
 
@@ -158,7 +163,7 @@ impl Keys {
     }
 
     fn hash(&self, key: &[u8]) -> u32 {
-        let mut h = self.hasher.build_hasher();
+        let mut h = FoldHasher::with_seed(self.seed, &self.shared);
         h.write(key);
         h.finish() as u32
     }
@@ -238,6 +243,10 @@ impl Keys {
         entry.expect("a key in use is in the index").remove();
         slot.key.clear();
         slot.key.shrink_to(SPARE_KEY);
+        // What a long queue took goes with it.
+        slot.locks = KeyLocks::default();
+        slot.writers = SmallVec::new();
+        slot.inserts = Vec::new();
         chunk.free.push(at as u8);
         self.open = self.open.min(c);
         while let [.., before, last] = &self.chunks[..]
@@ -253,7 +262,6 @@ impl Keys {
     }
 
     /// How many keys have a place.
-    #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.index.len()
     }
@@ -321,7 +329,7 @@ mod tests {
     fn keys_keep_their_places_while_others_come_and_go() {
         for seed in 0..50 {
             let mut rng = Entropy::new(seed);
-            let mut keys = Keys::new(seed);
+            let mut keys = Keys::new(seed.into());
             let mut model: BTreeMap<Vec<u8>, KeyId> = BTreeMap::new();
             // Grows to a few chunks, then empties.
             for step in 0..4_000u64 {
@@ -347,6 +355,28 @@ mod tests {
         }
     }
 
+    /// Bytes at the right places that equal foldhash's public constant make its product zero,
+    /// whatever else the key holds.
+    #[test]
+    fn keys_made_from_the_hashs_public_constant_do_not_collide() {
+        let public = 0xC0AC_29B7_C97C_50DD_u64.to_le_bytes();
+        for len in [24usize, 48, 60] {
+            let mut rng = Entropy::new(len as u64);
+            let mut made = || {
+                let mut key: Vec<u8> = (0..len).map(|_| rng.below(256) as u8).collect();
+                let at = len - if len > 32 { 32 } else { 16 };
+                key[at..at + 8].copy_from_slice(&public);
+                key[at + 8..at + 16].copy_from_slice(&public);
+                key
+            };
+            let keys = Keys::new(0x0123_4567_89AB_CDEF_1357_9BDF_0246_8ACE);
+            let mut hashes: Vec<u32> = (0..1_000).map(|_| keys.hash(&made())).collect();
+            hashes.sort_unstable();
+            hashes.dedup();
+            assert!(hashes.len() > 990, "{len} bytes: {} hashes", hashes.len());
+        }
+    }
+
     #[test]
     fn an_emptied_table_gives_its_memory_back() {
         let mut keys = Keys::new(1);
@@ -366,9 +396,16 @@ mod tests {
         assert_eq!(keys.chunks.len(), 1, "one unused chunk stays");
         assert!(keys.index.capacity() <= SPARSE * CHUNK && full >= 20_000);
         let long = keys.enter(&[9; 4_000]);
+        for txn in 0..1_000 {
+            keys[long].locks.enqueue(txn, LockMode::Share);
+        }
+        for txn in 0..1_000 {
+            keys[long].locks.dequeue(txn, true, &mut Vec::new());
+        }
         keys.tidy(long);
         let id = keys.enter(b"short");
         assert_eq!(id, long, "the last place freed is taken first");
         assert!(keys[id].key.capacity() <= SPARE_KEY);
+        assert_eq!(keys[id].locks.queue_capacity(), 0);
     }
 }

@@ -33,6 +33,19 @@ pub struct H {
     t: u64,
     /// The serializable transactions.
     tracked: Vec<TxnId>,
+    begun: Vec<TxnId>,
+}
+
+/// Whatever a test did, no key keeps its place once no transaction is open.
+impl Drop for H {
+    fn drop(&mut self) {
+        for t in self.begun.drain(..) {
+            let _ = self.e.rollback(t);
+        }
+        if self.e.open() == 0 && !std::thread::panicking() {
+            assert_eq!(self.e.keys_in_use(), 0, "a key is left behind");
+        }
+    }
 }
 
 /// Data of an engine without files is all in memory.
@@ -99,6 +112,7 @@ impl H {
             log: txlog::TxlogLog::new(),
             t: 0,
             tracked: Vec::new(),
+            begun: Vec::new(),
         }
     }
 
@@ -124,6 +138,7 @@ impl H {
         let serializable = opts.isolation == Isolation::Serializable;
         let t = self.e.begin(opts);
         self.tracked.extend(serializable.then_some(t));
+        self.begun.push(t);
         t
     }
 

@@ -2786,7 +2786,10 @@ what has to change?
 - **One hash table for the keys that open transactions have to do with** (`pscale-txn`'s `keys.rs`). A
   key's locks, its queue, its writers and the inserts that wait for them are one slot; an operation
   looks the key up once and names the slot from then on. Slots lie in chunks that never move and are given
-  back when empty. It is hashed with a seed drawn at each start, so nobody can choose colliding keys, and nothing
+  back when empty. It is hashed by foldhash with 128 secret bits drawn at each start, its shared constants
+  included: with those left at their public default a `bytea` key can be made to collide whatever the
+  seed. So nobody can work out colliding keys beforehand; foldhash does not promise more against
+  someone who measures times. Nothing
   depends on the order of the table: what must be in key order (a prepare's locks) is sorted.
 - **A transaction's writes are a list in the order they were made,** each with the one before it of the same key.
   The slot says where the newest is, so a statement's view of its own transaction is still a length.

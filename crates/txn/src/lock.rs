@@ -102,6 +102,11 @@ impl KeyLocks {
             .or_else(|| self.ahead(txn, mode).next())
     }
 
+    #[cfg(test)]
+    pub(crate) fn queue_capacity(&self) -> usize {
+        self.queue.capacity()
+    }
+
     /// Puts `txn` in the queue, where it keeps its place across retries.
     pub(crate) fn enqueue(&mut self, txn: TxnId, mode: LockMode) {
         match self.queue.iter_mut().find(|(t, _)| *t == txn) {

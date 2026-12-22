@@ -68,7 +68,8 @@ answer), so 2× is out of reach there: with no work of its own pscale would be a
 
 - A waiter that is never woken, or a lock kept: the simulator and the recorded schedules of
   `crates/store/tests/postgres.rs` reveal it.
-- Keys chosen to collide: the table's hash is seeded at random per start.
+- Keys chosen to collide: all of the hash's seeds are random per start and secret; keys
+  made from its public constant are a test.
 - One lock held for many rows delays others: the operations per hold are capped.
 
 ## Tasks

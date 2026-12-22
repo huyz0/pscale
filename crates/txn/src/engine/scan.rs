@@ -189,9 +189,10 @@ impl Engine {
             return Err(self.fail(id, TxnError::OutOfPredicateLocks));
         }
         let mut pairs = Vec::new();
-        for (&w, txn) in self.txns.iter_mut().filter(|(w, _)| **w != id) {
-            // Nobody else's write makes an edge.
-            if self.ssi.is_tracked(w) && txn.writes_in(start, end) {
+        // Nobody else's write makes an edge.
+        for w in self.ssi.all_tracked().filter(|w| *w != id) {
+            let writer = self.txns.get_mut(&w);
+            if writer.is_some_and(|txn| txn.writes_in(start, end)) {
                 pairs.push((id, w));
             }
         }
