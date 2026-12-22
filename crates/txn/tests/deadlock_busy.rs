@@ -198,10 +198,7 @@ fn promises_that_end_together_do_not_hold_up_a_leader() {
     assert!(took <= 1_000, "{took} steps until all look again");
     assert_eq!(s.victims.len(), 1);
     // One fails, and each other goes on looking elsewhere: a question each.
-    assert!(
-        all >= 299 && (900..=60).contains(&most),
-        "{most} at once of {all}"
-    );
+    assert!(all >= 299 && most <= 60, "{most} at once of {all}");
 }
 
 /// Questions about one that waits for one other: as many are answered as are paid for, six for
