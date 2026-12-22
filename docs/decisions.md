@@ -2321,7 +2321,8 @@ load of NFR-L1's test; or an index costs commits more throughput than the same i
 - **Depend, not port.** A new crate `pscale-search` uses lucene-rust by git revision, as
   opensearch-serverless does. OQ-55 keeps porting its two encoding files.
 - **What a database needs is added there as a new crate,** `lucene-mvcc`, over the existing ones.
-  Existing crates change only additively for pscale, so opensearch-serverless is unaffected.
+  Existing crates change additively, or keep their results exactly where a shared path gets faster;
+  opensearch-serverless's whole suite runs against either before it merges.
 - **Versions in `lucene-mvcc`, storage from realtime search** (revised 2026-12-22, asked by Huy).
   `lucene-mvcc` keeps its timestamps, commit gate, own writes, seals and horizon. Its own buffer is
   replaced by a standalone append-only `VersionBuffer` in `lucene-index`, a child module of
@@ -2348,7 +2349,8 @@ load of NFR-L1's test; or an index costs commits more throughput than the same i
   dead versions, so they do not show this design's speed.
 - **Built, and inside the limits below** (2026-12-22): 241 B a version, and open plus search after a commit
   in 24 to 45 µs against 219 to 1,228, with exact statistics and the same scores to the bit. Common terms no
-  search asked for lately cost about 15% more than before, and seals about 1.5 times
+  search asked for lately cost about 15% more than before, and seals about 1.5 times. Merges under a horizon
+  followed, tested against old snapshots and a power cut
   ([measurements](research/search-vector-and-fulltext.md#realtime-search-or-a-crate-of-its-own)).
 
 **Not chosen**

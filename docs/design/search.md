@@ -191,13 +191,23 @@ opensearch-serverless against the branch before it merges. M10 needs rows 1 to 6
 |---|---|---|
 | 1, done | `VersionBuffer`, additive in `lucene-index` | reads equal a live writer's over random documents; no existing function body changes |
 | 2, done | `lucene-mvcc` on it, with any postings cache it needs; a seal that skips dead versions and does not hold every document in RAM twice | the model test, only extended; scores equal the old buffer; heap, open and search with exact statistics within OQ-64's bounds |
-| 3 | merges of sealed segments under a horizon, with IVF rebuilt from the merged clusters | the model test with random merges and old snapshots; a peak-memory bound; recall target after merges |
+| 3, done | merges of sealed segments under a horizon, with IVF rebuilt from the merged clusters | the model test with random merges and old snapshots; a peak-memory bound; recall target after merges |
 | 4 | sealing up to a log position while later commits go on; attaching a segment another node sealed in place of the buffer it covers; opening one without reading each document's timestamps or looking up each ended key; compact timestamps in RAM | the model test with handovers; bytes read at open |
 | 5 | points, ranges, prefix, wildcard and regexp over the buffer; L1 | cases in the model test replace today's refusals |
 | 6 | a key filter per segment; the newest begin timestamp among matches, for uncertainty restarts; attaching a backfilled segment under commits already applied (a change to a key the index does not know yet keeps its end, and attaching applies it); masking by key range after a split; in `pscale-search`, the storage adapter | §7's oracle |
 | 7 | cached column chunks over the buffer; a snapshot gives readers and masks | columns equal a sealed index's |
 | 8 | sorting; aggregations, put together in `pscale-search` | equal to a sort of the visible rows, ties included, and to aggregates over them |
 | 9 | highlighting, in `pscale-search`, from the fetched row's text | `ts_headline` equals Postgres 17's; never text of a hidden version |
+
+**To win back.** Row 2 made two paths slower than the buffer it replaced. The first phrase search for
+terms not asked for before is fixed (20.5 ms to 11.4 on one machine; the old buffer took about 11). A seal
+of 110,000 versions is not: 0.77 s before, 1.17 s after. It decodes the buffer's postings, then hashes and buffers
+them again before writing; doing the steps in parallel or hashing less did not help. The fix to try before M10
+(NFR-L7) writes the segment's postings straight from the buffer's, already in term order.
+
+**Limits of a merge.** It copies its sources into the new directory first, so it needs their size again on
+local disk. A vector merge holds about twice the merged segment's size in RAM. The caller bounds a merged
+segment by both.
 
 SQL reaches sorting and aggregations through the executor; the index answers them only where the planner
 finds it cheaper than fetching the rows.
@@ -214,7 +224,7 @@ finds it cheaper than fetching the rows.
 | Phrases in BM25 | not at 4.3.5 BP1 | often missing | yes |
 | Idle cost | — | — | zero requests |
 
-**Better is a claim to prove.** Only `lucene-mvcc`, up to row 2 of the plan, exists and is measured; the rest of
+**Better is a claim to prove.** Only `lucene-mvcc`, up to row 3 of the plan, exists and is measured; the rest of
 the pscale column is design. The likely weak spots: a cold vector query pays store round trips a RAM
 graph does not, and a warm RAM graph can beat centroids at high recall.
 

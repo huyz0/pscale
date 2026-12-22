@@ -130,3 +130,23 @@ own old buffer. The same workload and kind of VM, exact statistics on both sides
 - **Hits and scores are the same to the bit** as with the old buffer over 60,000 commits, at
   timestamps old and new. A review found one old error, now fixed: a field without norms holding several
   terms a row scored differently before and after its seal.
+
+**Merges, and the phrase search fixed (2026-12-22)** `[code]`, same kind of VM, provisional:
+
+| | Before | After |
+|---|---|---|
+| Merge 4 segments, 800,000 versions, 1,000-word vocabulary: time | 1.9 s | 1.2 to 1.4 s |
+| The same merge: peak heap | 970 MiB | 180 MiB |
+| Three searches, 4 segments against the merged one | 48 / 72 / 65 µs | 16 / 23 / 22 µs |
+| Nearest vectors, 100,000 of 128 dimensions, against the merged segment | 5.8 ms | 3.0 ms |
+| First phrase search for terms never asked before | 20.5 ms | 11.4 ms |
+
+- The first two rows compare lucene-rust's merge before and after it splits a field of few terms and many
+  postings into ranges. On one thread nothing changes.
+- **A vector merge** of those 100,000 versions took 1.7 to 1.9 s. Its peak was 181 MiB for a merged segment of 85,
+  and 344 for 171 with twice the versions: about twice the files, four times the raw vectors. Recall
+  in the test went from 0.992 to 0.984 over two merges, IVF being rebuilt from the sources' clusters.
+- **The phrase search** read each term as one list per document; it now reads one list per term. The two
+  numbers are from one machine, slower that day than the one in the table above.
+- **The seal stays at about 1.2 s.** Of it, half decodes the buffer, a quarter hashes and adds the terms again, a
+  quarter writes. Reusing the hash, and decoding one part while adding another, gained nothing.
