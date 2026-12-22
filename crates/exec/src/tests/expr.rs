@@ -275,4 +275,28 @@ fn text_casts_cover_only_executed_kinds() {
     assert!(can_cast(Int4, Text) && can_cast(Text, Int4));
     assert!(!can_cast(Bytea, Text) && !can_cast(Bytea, Varchar));
     assert!(!can_cast(Text, Bytea) && !can_cast(Varchar, Bytea));
+    // Postgres has no cast between a number and a date or a boolean,
+    // `integer` and `boolean` aside.
+    use crate::types::TypeKind::{Bool, Date, Float8, Int8, Numeric};
+    for n in [Int8, Float8, Numeric] {
+        assert!(!can_cast(n, Date) && !can_cast(Date, n), "{n:?}");
+        assert!(!can_cast(n, Bool), "{n:?}");
+    }
+    assert!(can_cast(Int4, Bool) && can_cast(Numeric, Int8));
+}
+
+/// A null literal after the first argument of `COALESCE` or a `CASE`
+/// adopts the type before it: the planner types a bare `NULL` as `text`,
+/// which must not turn `COALESCE(x, NULL)` into a type mismatch.
+#[test]
+fn a_null_literal_takes_the_common_type() {
+    let s = t().columns;
+    let c = Expr::Coalesce(vec![Expr::col(0), Expr::null(SqlType::TEXT)]);
+    assert_eq!(c.ty(&s).unwrap(), Expr::col(0).ty(&s).unwrap());
+    let case = Expr::Case {
+        operand: None,
+        whens: vec![(Expr::col(4), Expr::col(0))],
+        otherwise: Some(Box::new(Expr::null(SqlType::DATE))),
+    };
+    assert_eq!(case.ty(&s).unwrap(), Expr::col(0).ty(&s).unwrap());
 }
