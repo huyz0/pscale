@@ -4,7 +4,7 @@ use super::Rng;
 use crate::expr::{AggExpr, AggFunc, BinaryOp, Expr, Regr};
 use crate::types::{Datum, Field, TypeKind};
 
-/// One to four random aggregates over [`schema`]'s columns, a quarter
+/// One to four random aggregates over [`super::schema`]'s columns, a quarter
 /// with a `FILTER` on a boolean column, a fifth of those with an argument
 /// `DISTINCT`.
 pub fn random_aggs(rng: &mut Rng, schema: &[Field]) -> Vec<AggExpr> {
