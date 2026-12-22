@@ -68,7 +68,9 @@ fn parts_of_times_are_as_recorded() {
         for func in Func::all().filter(|f| parts::NAMES.contains(&f.name())) {
             // The others tell the time: `the_clock_is_the_transaction_s`.
             let today = matches!(func.oid(), 1386 | 2059) || func.args().is_empty();
-            if !today && (zone == "UTC" || func.is_stable()) {
+            // `format_oracle` has `to_timestamp` of a text.
+            let elsewhere = today || func.oid() == 1778;
+            if !elsewhere && (zone == "UTC" || func.is_stable()) {
                 calls(func, zone, &mut rng, &mut cases);
             }
         }

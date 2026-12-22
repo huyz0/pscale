@@ -64,16 +64,16 @@ pub fn parse(s: &str) -> Result<Numeric> {
         Some(b'+') => (false, &t[1..]),
         _ => (false, t),
     };
-    match body.to_ascii_lowercase().as_str() {
-        "nan" if t.len() == body.len() => return Ok(Numeric::NAN),
-        "infinity" | "inf" => {
-            return Ok(if neg {
-                Numeric::NEG_INFINITY
-            } else {
-                Numeric::INFINITY
-            });
-        }
-        _ => {}
+    let is = |word: &str| body.eq_ignore_ascii_case(word);
+    if t.len() == body.len() && is("nan") {
+        return Ok(Numeric::NAN);
+    }
+    if is("infinity") || is("inf") {
+        return Ok(if neg {
+            Numeric::NEG_INFINITY
+        } else {
+            Numeric::INFINITY
+        });
     }
     if let Some(v) = non_decimal(body) {
         let v = v.ok_or_else(bad)??;

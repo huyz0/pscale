@@ -111,7 +111,7 @@ pub(super) fn zone_west(tm: &Tm, zone: &Zone) -> i32 {
 
 /// `DetermineTimeZoneAbbrevOffset`: the same by one of the zone's
 /// abbreviations.
-fn abbreviation_west(tm: &Tm, name: &[u8], zone: &Zone) -> i32 {
+pub(super) fn abbreviation_west(tm: &Tm, name: &[u8], zone: &Zone) -> i32 {
     let west = zone_west(tm, zone);
     let t = local_seconds(tm).map_or(0, |t| t + i64::from(west));
     zone.abbreviated(name, t).map_or(west, |l| -l.offset)

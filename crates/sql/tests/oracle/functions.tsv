@@ -16,14 +16,3 @@ substring(text, text)	with a pattern: regular expressions, M3.108
 substring(text, text, text)	with a pattern: regular expressions, M3.108
 to_ascii(text)	other encodings than UTF-8
 to_ascii(text, integer)	other encodings than UTF-8
-to_char(bigint, text)	formatting and volatile functions, M3.104
-to_char(double precision, text)	formatting and volatile functions, M3.104
-to_char(integer, text)	formatting and volatile functions, M3.104
-to_char(interval, text)	formatting and volatile functions, M3.104
-to_char(numeric, text)	formatting and volatile functions, M3.104
-to_char(real, text)	formatting and volatile functions, M3.104
-to_char(timestamp with time zone, text)	formatting and volatile functions, M3.104
-to_char(timestamp without time zone, text)	formatting and volatile functions, M3.104
-to_date(text, text)	formatting and volatile functions, M3.104
-to_number(text, text)	formatting and volatile functions, M3.104
-to_timestamp(text, text)	formatting and volatile functions, M3.104

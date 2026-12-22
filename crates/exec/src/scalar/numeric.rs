@@ -49,7 +49,7 @@ pub(crate) fn widen(n: Numeric, scale: u16) -> Result<i128> {
 }
 
 /// Divides rounding half away from zero, as `round_var` does.
-fn div_round(a: i128, b: i128) -> i128 {
+pub(super) fn div_round(a: i128, b: i128) -> i128 {
     let q = a / b;
     let r = a % b;
     if r.unsigned_abs() * 2 >= b.unsigned_abs() {

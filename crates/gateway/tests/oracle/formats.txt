@@ -1,0 +1,37 @@
+# Numbers and times shown and read by a template, in keys, filters and prepared statements.
+create table fm (id int primary key, n numeric, f float8, r float4, i int8, at timestamptz, l timestamp, span interval, t text)
+insert into fm values (1, 1234.567, 1234.567, 12.5, 42, '2024-03-31 01:30+00', '2023-12-31 23:59:59.5', '1 mon 3 days 04:05:06', 'FM999,999.00'), (2, -0.5, -0.5, -0.5, -3999, '1999-01-01 00:00+00', '0044-03-15 BC', '-25:00', 'S9.9'), (3, null, null, null, null, null, null, null, null), (4, 'NaN', 'Infinity', 'NaN', 3999, 'infinity', '-infinity', 'infinity', 'RN')
+set timezone = 'Europe/Berlin'
+select id, to_char(n, t), to_char(f, t), to_char(r, t), to_char(i, t) from fm where id < 4 order by id
+select to_char(n, t) from fm where id = 4
+select id, to_char(n, '999D99'), to_char(i, 'FMRN'), to_char(i, '9999PR'), to_char(id, '000') from fm order by id
+select id, to_char(at, 'YYYY-MM-DD HH24:MI:SS TZ OF'), to_char(l, 'Day DD Mon YYYY BC'), to_char(span, 'DD HH24:MI') from fm order by id
+select to_char(at, 'YYYY') as y, count(*) from fm group by to_char(at, 'YYYY') order by y nulls first
+select id from fm where to_char(at, 'YYYY-MM') = '2024-03'
+select id from fm where at = to_timestamp('31 03 2024 03:30', 'DD MM YYYY HH24:MI')
+select to_date('2024-060', 'YYYY-DDD'), to_number('1,234.5-', '9G999D9S'), to_timestamp('2024-07-01 12', 'YYYY-MM-DD HH24')
+select to_char(d, 'YYYY') from (values (date '2024-02-29')) v (d)
+select to_char(12::int2, '99'), to_char(1.5, '9.9'), to_char(12, '99')
+select to_char('2024-01-01', 'YYYY')
+select to_char(1, null), to_date(null, 'YYYY'), to_char(1, '')
+select to_char(1, '9PR9')
+select to_char(1, '9.9FMEEEE')
+select to_char(interval '1 day', 'Day')
+select to_date('2024-13-01', 'YYYY-MM-DD')
+select to_date('2024-xx-01', 'YYYY-MM-DD')
+select to_date('Marz', 'Month')
+select to_date('2024 10', 'YYYY IW')
+select to_timestamp('25', 'HH24')
+select to_timestamp('13', 'HH12')
+select to_number('12', 'RN')
+select to_number('abc', '999')
+set timezone = 'Asia/Kolkata'
+\parse p [1184 25] select to_char($1, $2), to_timestamp($2, 'YYYY') as t
+\describe s p
+\bind - p ['2024-01-01 00:00+00' '2024'] [0]
+\execute - 0
+\bind - p ['2024-01-01 00:00+00' 'x'] [0]
+\execute - 0
+\sync
+select to_char(timestamptz '2024-01-01 00:00+00', 'HH24:MI TZH:TZM')
+drop table fm

@@ -237,7 +237,7 @@ impl<'a, A: Arg> Reader<'a, A> {
 }
 
 /// The rows on which no argument is null.
-fn validity(args: &[Val<'_>]) -> Option<Bitmap> {
+pub(super) fn validity(args: &[Val<'_>]) -> Option<Bitmap> {
     args.iter().fold(None, |v, a| match a {
         Val::Col(c) => and_validity(v.as_ref(), c.validity.as_ref()),
         Val::Const(..) => v,

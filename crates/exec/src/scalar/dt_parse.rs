@@ -234,6 +234,14 @@ pub(super) fn strtol(s: &[u8]) -> (i64, usize, bool) {
     let from = i;
     let mut v: i64 = 0;
     let mut range = false;
+    // As many digits as an `i64` always holds.
+    for d in s[i..].iter().take(18).take_while(|d| d.is_ascii_digit()) {
+        v = v * 10 + i64::from(d - b'0');
+        i += 1;
+    }
+    if neg {
+        v = -v;
+    }
     while let Some(d) = s.get(i).filter(|d| d.is_ascii_digit()) {
         let digit = i64::from(d - b'0');
         match v.checked_mul(10).and_then(|x| {

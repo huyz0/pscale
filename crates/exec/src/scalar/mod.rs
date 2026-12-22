@@ -18,6 +18,7 @@ pub(crate) mod dt_units;
 mod dt_zone;
 pub mod eval;
 mod float;
+pub(crate) mod fmt;
 pub mod init;
 pub mod interval;
 mod interval_in;

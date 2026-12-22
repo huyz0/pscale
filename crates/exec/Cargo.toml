@@ -39,6 +39,10 @@ name = "draws"
 harness = false
 
 [[bench]]
+name = "formats"
+harness = false
+
+[[bench]]
 name = "ops"
 harness = false
 

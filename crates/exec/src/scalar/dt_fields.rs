@@ -56,7 +56,7 @@ pub(super) fn date2j(year: i32, month: i32, day: i32) -> i32 {
     let century = year / 100;
     let mut julian = year.wrapping_mul(365).wrapping_sub(32167);
     julian = julian.wrapping_add(year / 4 - century + century / 4);
-    julian.wrapping_add(7834i32.wrapping_mul(month) / 256 + day)
+    julian.wrapping_add((7834i32.wrapping_mul(month) / 256).wrapping_add(day))
 }
 
 /// `j2date`.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Times the functions of crates/exec/benches/funcs.rs, times.rs and draws.rs on Postgres 17 and on pscale-exec, per
-# call: Postgres over a million rows, less the same scan without the call. The numbers are
+# Times the functions of crates/exec/benches/funcs.rs, times.rs, draws.rs and formats.rs on
+# Postgres 17 and on pscale-exec, per call: Postgres over a million rows, less the same scan without the call. The numbers are
 # provisional on a shared machine; run it with nothing else running.
 #   PSCALE_PG17=<conninfo> scripts/exec-funcs-vs-pg.sh
 set -euo pipefail
@@ -59,7 +59,16 @@ random|random()|1
 random_int|random(1, 1000)|1
 random_numeric|random(0, 999.99)|1
 uuid|gen_random_uuid()|1
-clock|clock_timestamp()|1'
+clock|clock_timestamp()|1
+char_int|to_char(i, '\''000000'\'')|i
+char_float|to_char(f, '\''99,999.99'\'')|f
+char_price|to_char(n, '\''FM99,999.00'\'')|n
+char_day|to_char(z, '\''YYYY-MM-DD'\'')|z
+char_time|to_char(z, '\''YYYY-MM-DD HH24:MI:SS'\'')|z
+char_words|to_char(z, '\''FMDay, DD Mon YYYY'\'')|z
+to_number|to_number(nt, '\''99G999D99'\'')|nt
+to_date|to_date(zt, '\''YYYY-MM-DD'\'')|zt
+to_timestamp|to_timestamp(zt, '\''YYYY-MM-DD HH24:MI:SS'\'')|zt'
 
 {
   echo "set timezone = 'America/New_York';
@@ -67,7 +76,8 @@ clock|clock_timestamp()|1'
     (i * 7919 % 100003) / 64.0::float8 as f, ((i * 7919 % 100003) / 100.0)::numeric(12,2) as n,
     format('Row %s of the TABLE, %s', i * 7919 % 100003, i % 97) as t,
     format('Row %s of the TABLE, %s', i * 7919 % 100003, i % 97)::bytea as b, format('name_%s', i * 7919 % 100003) as w,
-    s, s at time zone 'UTC' as z, v, (s at time zone 'UTC')::text as st, v::text as vt
+    s, s at time zone 'UTC' as z, v,
+    to_char((i * 7919 % 100003) / 100.0, 'FM99,999.00') as nt, to_char(s at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS') as zt, (s at time zone 'UTC')::text as st, v::text as vt
     from generate_series(0, $((rows - 1))::int8) i,
     lateral (select i * 7919 % 100003 as n) n,
     lateral (select timestamp '2000-01-01' + n * 7654.321987 * interval '1 second' as s,
@@ -81,7 +91,8 @@ clock|clock_timestamp()|1'
   done <<<"$calls"
 } >"$tmp/pg.sql"
 psql -X -q -A -t "$PSCALE_PG17" -f "$tmp/pg.sql" >"$tmp/pg.txt"
-cargo bench -q -p pscale-exec --bench funcs --bench times --bench draws -- --warm-up-time 0.3 --measurement-time 0.7 \
+cargo bench -q -p pscale-exec --bench funcs --bench times --bench draws \
+  --bench formats -- --warm-up-time 0.3 --measurement-time 0.7 \
   --sample-size 20 --output-format bencher >"$tmp/ours.txt"
 
 python3 - "$tmp" "$rows" <<'P'
