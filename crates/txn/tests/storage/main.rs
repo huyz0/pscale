@@ -371,6 +371,9 @@ fn run(mut w: World, seed: u64) -> (usize, Counts) {
     }
     check_leader(&mut w, seed);
     check_objects(&mut w, seed);
+    if w.rest.is_some() {
+        scripted::the_log_goes_past_every_outcome(&mut w, seed);
+    }
     (acked, w.counts())
 }
 
@@ -404,8 +407,9 @@ fn sweep(seeds: std::ops::Range<u64>, world: fn(u64) -> World) -> Counts {
 /// AC-5: the same with transactions that prepare and wait for other groups.
 fn sweep_spread(seeds: std::ops::Range<u64>) {
     let n = seeds.end - seeds.start;
-    let all = sweep(seeds, World::spread);
+    let all = sweep(seeds.clone(), World::spread);
     assert!(all.outcomes > 20 * n, "few prepared: {all:?}");
+    assert!(all.locks_only > n, "all wrote: {all:?}");
     assert!(all.taken > 5 * n && all.too_old > n, "{all:?}");
 }
 

@@ -216,3 +216,38 @@ fn an_aborted_one_leaves_nothing_on_any_node() {
         assert_eq!(r.memory().versions(), 2);
     }
 }
+
+/// AC-5: whoever leads says which outcomes are over, and the others forget them too.
+#[test]
+fn followers_forget_the_outcomes_that_the_leader_released() {
+    let mut t = Three::new();
+    let l = t.serving(&[0, 1, 2]);
+    let decide = |t: &mut Three, k: u8| {
+        let e = t.reps[l].engine().unwrap();
+        let id = e.begin(BeginOptions::new(RC));
+        e.write(id, &key(k), Some(&[9]), false).unwrap();
+        let b = prepare(t, l, id).unwrap();
+        flush(t, l);
+        resolve(t, l, b, None);
+        b
+    };
+    let kept = |t: &Three| -> Vec<Vec<Branch>> {
+        let of = |r: &Replica| r.kept_outcomes().map(|(_, o)| o.branch).collect();
+        t.reps.iter().map(of).collect()
+    };
+    let calm = |t: &mut Three| (0..20).for_each(|_| t.tick(&[0, 1, 2]));
+    let (one, two) = (decide(&mut t, 0), decide(&mut t, 1));
+    calm(&mut t);
+    assert_eq!(kept(&t), vec![vec![one, two]; 3]);
+    t.reps[l].engine().unwrap().release_outcome(&one);
+    let three = decide(&mut t, 2);
+    calm(&mut t);
+    assert_eq!(kept(&t), vec![vec![two, three]; 3]);
+    // With none left the next says so of all before it.
+    for b in [two, three] {
+        t.reps[l].engine().unwrap().release_outcome(&b);
+    }
+    let four = decide(&mut t, 3);
+    calm(&mut t);
+    assert_eq!(kept(&t), vec![vec![four]; 3]);
+}

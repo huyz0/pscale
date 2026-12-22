@@ -72,7 +72,8 @@ pub struct Manifest {
     pub seq: u64,
     /// The group that owns the bucket.
     pub owner_group: u64,
-    /// The newest commit timestamp in the files: each commit at or below it is in them.
+    /// The newest commit timestamp in the files. A commit at or below it that is not in them is of
+    /// a transaction over several groups, and newer than every version of its keys that is.
     pub folded_through: u64,
     /// The log index of the newest freeze folded.
     pub freeze_index: u64,

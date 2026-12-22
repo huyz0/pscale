@@ -230,7 +230,12 @@ impl Client {
         };
         if self.statements(&mut t, read_only).await.is_ok() {
             let spread = self.p.state().rest.is_some();
-            if spread && !t.writes.is_empty() && self.rng.chance(0.5) {
+            // One that wrote nothing may have locked something.
+            let prepares = spread && !read_only && self.rng.chance(0.5);
+            let k = key(self.rng.below(6) as u8);
+            let lock =
+                |e: &mut Engine, id| Ok(e.lock_object(id, &k, LockMode::Share)?.map(Memory::Has));
+            if prepares && (!t.writes.is_empty() || self.ask(lock).await.is_ok()) {
                 return self.commit_with_others(t, history).await;
             }
             let id = self.id;

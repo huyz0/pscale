@@ -129,8 +129,8 @@ pub(super) struct Bucket {
     pub(super) ledger: Ledger,
     /// When the active part took its first commit.
     pub(super) since: SimTime,
-    /// The first and last log index of a commit skipped since its database is revoked, until the
-    /// files hold them: this node lacks data only the log has.
+    /// The first and last log index of a commit or prepare skipped since its database is revoked,
+    /// until the files hold what they said: this node lacks data only the log has.
     pub(super) parked: Option<(u64, u64)>,
     /// The newest version memory let go: conflicts with older ones than it are not seen here.
     dropped: Timestamp,
@@ -145,8 +145,13 @@ impl Bucket {
     /// lacks one loses it for good. An earlier leader that had the key may have frozen one.
     pub(super) fn whole(&self) -> &[Arc<Frozen>] {
         let all = self.parts.frozen();
-        let first = self.parked.map_or(u64::MAX, |(first, _)| first);
+        let first = self.skipped_from().unwrap_or(u64::MAX);
         &all[..all.partition_point(|f| f.index() < first)]
+    }
+
+    /// The first log index of what this node skipped and still lacks.
+    pub(super) fn skipped_from(&self) -> Option<u64> {
+        self.parked.map(|(first, _)| first)
     }
 
     /// Where a read at `ts` that found nothing in memory goes on; none if there are no files.
@@ -440,8 +445,10 @@ impl Data {
         self.installed_at = self.installed_at.max(index);
         if let Some(b) = self.bucket_mut(i.bucket) {
             b.ledger.installed(i);
-            let folded = b.ledger.folded();
-            b.parked = b.parked.filter(|(_, last)| *last > folded);
+            // What was skipped up to here is in the files, or never comes.
+            let done = i.freeze_index.min(i.needs.saturating_sub(1));
+            let left = b.parked.filter(|(_, last)| *last > done);
+            b.parked = left.map(|(first, last)| (first.max(done + 1), last));
         }
     }
 }

@@ -10,7 +10,9 @@ use super::write::LOCK_OVERHEAD;
 use super::{Engine, Now, row};
 use crate::lock::LockTable;
 use crate::txn::{State, Txn, WRITE_OVERHEAD};
-use crate::{BeginOptions, Branch, Isolation, Outcome, Prepare, RecordError, TxnError, TxnId};
+use crate::{
+    BeginOptions, Branch, Isolation, MAX_GROUPS, Outcome, Prepare, RecordError, TxnError, TxnId,
+};
 
 /// Transactions whose outcome this group waits for or keeps for others.
 #[derive(Debug, Default)]
@@ -79,8 +81,14 @@ impl Engine {
         parts: Parts,
         append: impl FnOnce(&Prepare),
     ) -> Result<Option<Timestamp>, TxnError> {
-        if self.is_serializable(id) && self.active(id).is_ok() {
-            let err = self.fail(id, TxnError::SerializableAcrossGroups);
+        let refused = if parts.others.len() >= MAX_GROUPS {
+            Some(TxnError::TooManyGroups)
+        } else {
+            let serializable = self.is_serializable(id);
+            serializable.then_some(TxnError::SerializableAcrossGroups)
+        };
+        if let Some(e) = refused.filter(|_| self.active(id).is_ok()) {
+            let err = self.fail(id, e);
             self.rollback(id)?;
             return Err(err);
         }
@@ -187,10 +195,10 @@ impl Engine {
             // Every later commit and snapshot of the group is above it.
             self.raise_floor(ts);
         }
-        match self.doubt.open.get(&o.branch) {
-            Some(&id) => self.end(id, o.commit_ts)?,
+        match self.doubt.open.get(&o.branch).copied() {
+            Some(id) => self.end(id, o.commit_ts)?,
             None if o.prepared_at < self.data.log_from.unwrap_or(0) => {}
-            None if self.is_parked(o.db) => {}
+            None if self.park_outcome(o.db, o.prepared_at, o.commit_ts.is_some()) => {}
             None => return Err(RecordError::NoPrepare),
         }
         self.doubt.release_below(o.keep_from.min(index));
@@ -290,6 +298,7 @@ impl Engine {
 mod tests {
     use super::*;
     use crate::{Layout, Settings};
+    use pscale_fold::Installed;
 
     fn decided(p: &Prepare, commit_ts: Option<Timestamp>) -> Outcome {
         Outcome {
@@ -339,8 +348,64 @@ mod tests {
         // In memory now, and in the log from its prepare.
         assert_eq!(oldest(&mut e), Some(later.prev()));
         assert_eq!(e.log_needed_from(), 9);
+        // Files with an earlier freeze would lack it.
+        assert_eq!(e.needs_after(1, 22), 9);
         e.freeze(1, 23, 1, 0);
         assert_eq!(oldest(&mut e), Some(later.prev()));
         assert_eq!(e.log_needed_from(), 9);
+        assert_eq!((e.needs_after(1, 22), e.needs_after(1, 23)), (9, u64::MAX));
+    }
+
+    /// Files with a freeze after a skipped prepare do not say that its writes are in them.
+    #[test]
+    fn a_skipped_prepare_holds_the_log_until_files_have_its_writes() {
+        let mut e = Engine::with_files(Settings::default(), Timestamp::ZERO, &Layout::one(1));
+        let installed = |e: &mut Engine, at, freeze_index, needs| {
+            let i = Installed {
+                bucket: 1,
+                freeze_index,
+                folds: vec![],
+                floor: Timestamp::ZERO,
+                settled: freeze_index,
+                needs,
+                purge: 0,
+            };
+            e.installed(&i, at);
+        };
+        e.park(0, 9);
+        e.freeze(1, 20, 1, 0);
+        installed(&mut e, 25, 20, 9);
+        assert_eq!((e.log_needed_from(), e.needs_after(1, 20)), (9, 9));
+        e.freeze(1, 30, 1, 0);
+        installed(&mut e, 35, 30, u64::MAX);
+        assert_eq!((e.log_needed_from(), e.needs_after(1, 30)), (35, u64::MAX));
+    }
+
+    /// AC-5: one with locks only holds the log until its outcome, though no fold is to come.
+    #[test]
+    fn locks_alone_let_the_log_go_with_their_outcome() {
+        for commit in [false, true] {
+            let mut e = Engine::with_files(Settings::default(), Timestamp::ZERO, &Layout::one(1));
+            e.data.installed_at = 20;
+            let branch = Branch {
+                group: 1,
+                term: 1,
+                id: 7,
+            };
+            let p = Prepare {
+                branch,
+                decider: branch,
+                others: vec![],
+                ts: Timestamp::from_u64(1 << 30),
+                writes: vec![],
+                locks: vec![(Box::from(&b"k"[..]), crate::LockMode::Share)],
+                moves: vec![],
+            };
+            e.replay_prepare(p.clone(), 9);
+            assert_eq!((e.log_needed_from(), e.needs_after(1, 20)), (9, 9));
+            e.resolve(decided(&p, commit.then_some(p.ts)), 21).unwrap();
+            assert_eq!(e.log_needed_from(), 20);
+            assert_eq!(e.needs_after(1, 20), u64::MAX);
+        }
     }
 }

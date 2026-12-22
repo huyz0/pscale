@@ -83,6 +83,11 @@ impl Replica {
         self.submit_record(node, host)
     }
 
+    /// [`crate::Engine::kept_outcomes`], leader or follower.
+    pub fn kept_outcomes(&self) -> impl Iterator<Item = (Index, &Outcome)> {
+        self.engine.kept_outcomes()
+    }
+
     /// Prepares and outcomes of this leader that the log has now, applied, in log order, with
     /// their log indexes.
     pub fn take_prepared(&mut self) -> Vec<(TxnId, Index)> {

@@ -34,7 +34,8 @@ impl Engine {
         self.data.log_index = index;
     }
 
-    /// The entry at `index` held a commit to `db` that this node skipped.
+    /// The entry at `index` held a commit to `db` that this node skipped, or a prepare: it cannot
+    /// tell which.
     pub(crate) fn park(&mut self, db: u64, index: u64) {
         let b = self.data.of_mut(&db.to_be_bytes());
         b.ledger.commit(index);
@@ -42,9 +43,19 @@ impl Engine {
         b.parked = Some((first, index));
     }
 
-    /// Whether this node skipped commits to `db`'s bucket.
-    pub(crate) fn is_parked(&self, db: u64) -> bool {
-        self.data.of(&db.to_be_bytes()).parked.is_some()
+    /// The outcome of a prepare at `prepared_at` that this node may have skipped; false if it did
+    /// not. One that committed stays skipped until files hold it: [`Installed::needs`] says when.
+    pub(super) fn park_outcome(&mut self, db: u64, prepared_at: u64, committed: bool) -> bool {
+        let b = self.data.of_mut(&db.to_be_bytes());
+        let Some((first, last)) = b.parked.filter(|(f, l)| (*f..=*l).contains(&prepared_at)) else {
+            return false;
+        };
+        if committed {
+            b.ledger.commit(prepared_at);
+        } else if first == last {
+            b.parked = None;
+        }
+        true
     }
 
     /// `Freeze`, logged at `index` in `term`.
@@ -168,7 +179,9 @@ impl Engine {
         let coming = coming.chain(b.parts.oldest_after(folded));
         let oldest = self.oldest_view().into_iter();
         let oldest = oldest.chain(coming.map(Timestamp::prev));
-        let oldest = oldest.chain(self.kept_from()).min();
+        // One it skipped may be a prepare, of any timestamp.
+        let skipped = b.parked.map(|_| Timestamp::ZERO);
+        let oldest = oldest.chain(self.kept_from()).chain(skipped).min();
         let through = b.files().map_or(0, |f| f.manifest().folded_through);
         let horizon = oldest.unwrap_or(Timestamp::MAX);
         let horizon = horizon.min(Timestamp::from_u64(through));
@@ -188,6 +201,16 @@ impl Engine {
         })
     }
 
+    /// The first log index `bucket` needs once its files hold the freeze at `freeze_index`:
+    /// [`Installed::needs`].
+    pub(crate) fn needs_after(&self, bucket: u64, freeze_index: u64) -> u64 {
+        let b = self.data.bucket(bucket);
+        let own = b.and_then(|b| b.ledger.needs_after(freeze_index));
+        let own = own.into_iter().chain(b.and_then(|b| b.skipped_from()));
+        let open = self.in_doubt().map(|(index, _)| index);
+        own.chain(open).min().unwrap_or(u64::MAX)
+    }
+
     /// The newest commit timestamp a snapshot from now on is above.
     pub(crate) fn floor(&self) -> Timestamp {
         self.hlc.last()
@@ -196,7 +219,8 @@ impl Engine {
     /// The first log index some bucket or transaction in doubt still needs, or the newest install record's if lower: it
     /// carries the clock's floor. Zero before the first one.
     pub(crate) fn log_needed_from(&self) -> u64 {
-        let holds = self.data.all().iter().filter_map(|b| b.ledger.holds());
+        let all = self.data.all().iter();
+        let holds = all.flat_map(|b| b.ledger.holds().into_iter().chain(b.skipped_from()));
         let holds = holds.chain(self.doubt_holds());
         holds.chain([self.data.installed_at]).min().unwrap_or(0)
     }

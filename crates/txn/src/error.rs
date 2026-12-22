@@ -35,6 +35,8 @@ pub enum TxnError {
     ReadOnlyTransaction,
     /// `0A000`: SERIALIZABLE over several groups.
     SerializableAcrossGroups,
+    /// `54000`: a transaction over more groups than one record may name.
+    TooManyGroups,
     /// `25P02`: the transaction already failed; only a rollback is accepted.
     InFailedTransaction,
     /// No such open transaction on this leader.
@@ -54,6 +56,7 @@ impl TxnError {
             TxnError::LockNotAvailable => "55P03",
             TxnError::WriteSetTooLarge => "54000",
             TxnError::RowTooLarge => "54000",
+            TxnError::TooManyGroups => "54000",
             TxnError::OutOfPredicateLocks => "53200",
             TxnError::OutOfMemory => "53200",
             TxnError::LogBackpressure => "53000",
@@ -84,6 +87,7 @@ impl TxnError {
             TxnError::SerializableAcrossGroups => {
                 "SERIALIZABLE is not supported for a transaction over several groups"
             }
+            TxnError::TooManyGroups => "transaction spans too many groups: at most 64",
             TxnError::InFailedTransaction => {
                 "current transaction is aborted, commands ignored until end of transaction block"
             }

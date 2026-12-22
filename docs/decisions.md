@@ -2085,9 +2085,9 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   epoch (OQ-2) fences groups and the term the leaders of one: the pair is compared in that order,
   since a new owner's group has its own terms.
 - **Installed:** the leader then logs `Installed{bucket, freeze_index, folds, floor, settled,
-  purge}`: per fold the SST id and OQ-21's content digest, the newest commit timestamp it applied,
-  the log index below which the bucket's `Freeze` and `Compact` records are settled, and how far the
-  log may go. A node drops a frozen part once an applied `Installed` or its own manifest covers it
+  needs, purge}`: per fold the SST id and OQ-21's content digest, the newest commit timestamp it applied,
+  the log index below which the bucket's `Freeze` and `Compact` records are settled, the first one the
+  bucket needs beyond these folds, and how far the log may go. A node drops a frozen part once an applied `Installed` or its own manifest covers it
   `[model]`, oldest first `[model]`. A serving leader needs its own file set to cover it, since its
   reads go there, and no open snapshot below the part's newest commit `[model]`: write conflicts and
   SSI look for newer versions in memory alone. A transaction begun READ ONLY, not SERIALIZABLE, that
@@ -2155,7 +2155,9 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   not open without an object store.
 - **Revoked databases, not solved here:** a bucket that holds a record of a revoked database, in
   memory or refused at apply (OQ-48), is neither folded nor purged past it (a part frozen before it still is folded; and if a
-  later leader holds the key and folds it, this node goes on). That stops the folds of
+  later leader holds the key and folds it, this node goes on). What was refused may have been a prepare
+  (OQ-65), whose writes are in no fold before its outcome, and the node cannot tell; so it goes on only
+  past what `needs` in an install record says the files hold. That stops the folds of
   its bucket and, at the memory cap, its co-tenants' commits. Folding without it loses its newest
   commits unless their sealed log entries are kept somewhere bounded (OQ-48 drops the rows from
   memory). No code revokes a key yet; the customer-KMS adapter must not ship before that parking
@@ -2472,6 +2474,9 @@ answered once every prepare is durable) and replaces its recovery rules with sim
   coordinator loses its leadership before either, the client gets `08007` (outcome unknown).
 - **A prepare logs every lock, not only the writes:** a foreign key's `KEY SHARE` on a parent in another
   group must outlive that group's leader, as Postgres's `PREPARE TRANSACTION` keeps row and table locks.
+- **A key written without a lock** is only the catalog's version row (OQ-57). While a prepared
+  transaction with DDL is in doubt, another commit that wrote the row is refused with `40001`: the two
+  outcomes could otherwise land in the wrong order. Two one-group DDL never meet this.
 - **Readers** at or above a prepare timestamp wait for the outcome. A group's clock follows every
   snapshot it serves.
 - **A snapshot of a spread database is the clock's latest time, never a group's HLC,** which can run

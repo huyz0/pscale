@@ -21,7 +21,12 @@ impl Engine {
         if self.txns[&id].charged > self.settings.max_write_bytes {
             return Err(self.fail(id, TxnError::WriteSetTooLarge));
         }
-        if self.memory_bytes() > self.settings.max_memory_bytes {
+        let full = |e: &Self| e.memory_bytes() > e.settings.max_memory_bytes;
+        if full(self) {
+            // Moves kept for a snapshot that may never come go first.
+            self.prune_moves();
+        }
+        if full(self) {
             return Err(self.fail(id, TxnError::OutOfMemory));
         }
         Ok(())

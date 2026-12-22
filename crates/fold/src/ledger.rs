@@ -156,6 +156,12 @@ impl Ledger {
         self.claims.retain(|c| c.index > i.settled);
     }
 
+    /// The first log index the bucket needs once its files hold the freeze at `freeze_index`.
+    pub fn needs_after(&self, freeze_index: u64) -> Option<u64> {
+        let later = self.unfolded.iter().filter(|u| u.freeze > freeze_index);
+        later.map(|u| u.first).chain(self.active).min()
+    }
+
     /// The newest freeze an applied install record covers; 0 before the first.
     pub fn folded(&self) -> u64 {
         self.folded
@@ -195,6 +201,7 @@ mod tests {
             folds: vec![],
             floor: Timestamp::ZERO,
             settled,
+            needs: u64::MAX,
             purge: 0,
         }
     }
@@ -243,6 +250,13 @@ mod tests {
         assert_eq!(l.holds(), Some(2));
         l.freeze(9, 1, 90);
         assert_eq!(l.holds(), Some(2));
+        assert_eq!(
+            [0, 6, 9].map(|i| l.needs_after(i)),
+            [Some(2), Some(2), None]
+        );
+        l.commit(10);
+        assert_eq!(l.needs_after(9), Some(10));
+        l.active = None;
         l.installed(&installed(6, 6));
         assert_eq!(l.holds(), Some(2), "its own part is not folded");
         l.installed(&installed(9, 9));

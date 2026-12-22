@@ -68,6 +68,7 @@ pub struct Counts {
     pub purges: u64,
     /// Outcomes of transactions over several groups.
     pub outcomes: u64,
+    pub locks_only: u64,
     /// Snapshots of other groups taken here, and refused.
     pub taken: u64,
     pub too_old: u64,
@@ -84,6 +85,7 @@ impl std::ops::AddAssign for Counts {
         self.compactions += o.compactions;
         self.purges += o.purges;
         self.outcomes += o.outcomes;
+        self.locks_only += o.locks_only;
         self.taken += o.taken;
         self.too_old += o.too_old;
     }
@@ -191,6 +193,8 @@ impl World {
         let mut c = self.counts;
         let mut purged = 0;
         for (db, data) in self.truth.lock().unwrap().values() {
+            let p = pscale_txn::Prepare::decode(data);
+            c.locks_only += u64::from(p.is_some_and(|p| p.writes.is_empty()));
             if *db != 0 {
                 continue;
             }

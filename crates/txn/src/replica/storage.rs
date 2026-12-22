@@ -193,6 +193,7 @@ impl Replica {
             folds,
             floor: self.engine.floor(),
             settled,
+            needs: self.engine.needs_after(bucket, freeze_index),
             purge: self.purge_point(node)?,
         });
         self.log_record(tenure, &record, node, host)

@@ -34,6 +34,25 @@ fn logs(w: &World) -> Vec<(Index, Index)> {
     (0..3).filter_map(log).collect()
 }
 
+/// AC-5: once every outcome is told, a few more commits and folds let the log go past all of them
+/// and their prepares, those with locks only too.
+pub fn the_log_goes_past_every_outcome(w: &mut World, seed: u64) {
+    let last = {
+        let log = w.truth.lock().unwrap();
+        let of_others = log.iter().filter(|(_, (_, d))| {
+            pscale_txn::Outcome::decode(d).is_some() || pscale_txn::Prepare::decode(d).is_some()
+        });
+        of_others.map(|(at, _)| at.0).max().unwrap_or(0)
+    };
+    for tag in 0..400 {
+        if logs(w).iter().all(|l| l.0 > last) {
+            return;
+        }
+        put(w, [BUSY.1, IDLE.1][tag as usize % 2], (1 << 40) + tag);
+    }
+    panic!("seed {seed}: {:?} kept, past {last}", logs(w));
+}
+
 /// Kills every process at once and lets them start again.
 fn restart(w: &mut World) {
     for i in 0..3 {
@@ -129,6 +148,73 @@ fn a_group_that_starts_again_with_a_lagging_clock_stays_above_what_it_let_go() {
     check_leader(&mut w, 2);
 }
 
+/// Gives a transaction on the leader the snapshot `ts` of the busy bucket's database.
+fn give(w: &mut World, ts: Timestamp, read_only: bool) -> Result<(), TxnError> {
+    let l = w.leader();
+    let p = w.process(l);
+    w.block_on(async move {
+        let mut o = BeginOptions::new(Isolation::RepeatableRead);
+        o.read_only = read_only;
+        let id = p.state().engine().unwrap().begin(o);
+        loop {
+            let r = p.state().engine().unwrap().snapshot_at(id, 10, ts);
+            match r {
+                Ok(Memory::Below(b)) => p.load(b.bucket).await.unwrap(),
+                r => {
+                    p.state().engine().unwrap().rollback(id).unwrap();
+                    return r.map(|_| ());
+                }
+            }
+        }
+    })
+}
+
+/// AC-18: what is kept for snapshots that may never come goes before commits are refused.
+#[test]
+fn versions_kept_for_snapshots_give_way_at_half_the_memory() {
+    let max = 6_000;
+    let mut w = World::keeping(4, Duration::from_secs(3_600));
+    w.cell.txn.memtable_max_bytes = max;
+    restart(&mut w);
+    let bytes = |w: &mut World| {
+        let l = w.leader();
+        w.process(l).state().engine().unwrap().memory_bytes()
+    };
+    let mut most = 0;
+    // Each must commit.
+    for tag in 1..400 {
+        put(&mut w, BUSY.1, tag);
+        most = most.max(bytes(&mut w));
+        if tag == 20 {
+            let early = versions(&w)[&BUSY.1][5].0;
+            assert_eq!(give(&mut w, early, false), Ok(()));
+        }
+    }
+    assert!(most > max / 3, "{most} bytes at most: nothing was kept");
+    let early = versions(&w)[&BUSY.1][5].0;
+    assert_eq!(give(&mut w, early, false), Err(TxnError::SnapshotTooOld));
+}
+
+/// AC-18: a compaction that runs may drop what is below its horizon, before any manifest says so.
+#[test]
+fn a_snapshot_below_the_horizon_of_a_running_compaction_is_refused() {
+    let mut w = World::keeping(5, Duration::ZERO);
+    for tag in 1..60 {
+        put(&mut w, BUSY.1, tag);
+    }
+    let l = w.leader();
+    let work = {
+        let p = w.process(l);
+        let mut s = p.state();
+        s.rep.fold_work(BUSY.0).unwrap()
+    };
+    let all = &versions(&w)[&BUSY.1];
+    let (early, newest) = (all[2].0, all.last().unwrap().0);
+    assert!(work.oldest.is_none_or(|o| o > early));
+    assert_eq!(give(&mut w, early, true), Err(TxnError::SnapshotTooOld));
+    assert_eq!(give(&mut w, newest, true), Ok(()));
+}
+
 /// AC-18.
 #[test]
 fn a_leader_started_from_the_rest_of_the_log_refuses_a_snapshot_it_cannot_check() {
@@ -138,25 +224,6 @@ fn a_leader_started_from_the_rest_of_the_log_refuses_a_snapshot_it_cannot_check(
     }
     let all = &versions(&w)[&BUSY.1];
     let (early, newest) = (all[100].0, all.last().unwrap().0);
-    let give = |w: &mut World, ts: Timestamp, read_only: bool| {
-        let l = w.leader();
-        let p = w.process(l);
-        w.block_on(async move {
-            let mut o = BeginOptions::new(Isolation::RepeatableRead);
-            o.read_only = read_only;
-            let id = p.state().engine().unwrap().begin(o);
-            loop {
-                let r = p.state().engine().unwrap().snapshot_at(id, 10, ts);
-                match r {
-                    Ok(Memory::Below(b)) => p.load(b.bucket).await.unwrap(),
-                    r => {
-                        p.state().engine().unwrap().rollback(id).unwrap();
-                        return r.map(|_| ());
-                    }
-                }
-            }
-        })
-    };
     // It keeps for an hour what a snapshot may need.
     assert_eq!(give(&mut w, early, false), Ok(()));
     // Until every commit is folded and out of the log.

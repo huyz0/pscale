@@ -234,6 +234,31 @@ fn what_may_not_prepare_is_rolled_back() {
     b.put(b"a", b"3");
 }
 
+/// AC-13: what one record may name.
+#[test]
+fn a_transaction_over_more_than_64_groups_is_refused() {
+    let mut b = Bench::new();
+    let far = |n: u64| -> Vec<Branch> {
+        let far = |group| Branch {
+            group,
+            term: 1,
+            id: 1,
+        };
+        (2..n + 2).map(far).collect()
+    };
+    let t = b.begin(RC);
+    b.write(t, b"a", Some(b"2"));
+    let r = b.e.prepare(t, parts(t, &far(64)), |_| panic!("not logged"));
+    assert_eq!(r, Err(TxnError::TooManyGroups));
+    assert_eq!(TxnError::TooManyGroups.sqlstate(), "54000");
+    let t = b.begin(RC);
+    b.write(t, b"a", Some(b"2"));
+    let mut bytes = Vec::new();
+    let log = |p: &Prepare| p.encode_into(&mut bytes);
+    assert!(b.e.prepare(t, parts(t, &far(63)), log).is_ok());
+    assert_eq!(Prepare::decode(&bytes).unwrap().others.len(), 63);
+}
+
 /// AC-13.
 #[test]
 fn full_memory_refuses_a_prepare_and_no_outcome() {

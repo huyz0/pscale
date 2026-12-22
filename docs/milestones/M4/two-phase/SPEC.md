@@ -106,7 +106,7 @@ none. Decision OQ-65 has the protocol and its reasons; [ACID](../../../design/ac
 | AC | Test first | Wrong behaviour it catches |
 |---|---|---|
 | 1 | the specs, then `scripts/model-check.sh` | a rule nobody needs, or an invariant that cannot fail |
-| 2 | property tests in `crates/txn/tests/prepared_records.rs` | a torn record half applied; an old log unreadable |
+| 2 | property tests in `crates/txn/src/record/prepare.rs`, golden bytes in `crates/txn/tests/prepared.rs` | a torn record half applied; an old log unreadable |
 | 3, 13, 18 | engine tests in `tests/prepared.rs` | a read that skips an outcome still to come |
 | 4, 7, 19, 20 | scripted three-node tests on the real log | locks lost at a failover; "no" by a leader that never heard |
 | 5 | the storage simulation with prepares | a fold that lets the only copy go |
