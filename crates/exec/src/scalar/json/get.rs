@@ -65,8 +65,13 @@ impl Path for ArrayRef<'_> {
     }
 }
 
-/// `strtoint` of a whole text; the least `integer` stands for no place.
+/// The place a text names; the least `integer` stands for none.
 fn place(text: &[u8]) -> Option<i32> {
+    integer(text).filter(|i| *i != i32::MIN)
+}
+
+/// `strtoint` of a whole text.
+pub(crate) fn integer(text: &[u8]) -> Option<i32> {
     if let [c @ b'0'..=b'9'] = text {
         return Some(i32::from(c - b'0'));
     }
@@ -74,7 +79,7 @@ fn place(text: &[u8]) -> Option<i32> {
     let from = text.iter().position(|c| !blank(c))?;
     // As `strtol` does, this takes a sign of either kind.
     let digits = std::str::from_utf8(&text[from..]).ok()?;
-    digits.parse().ok().filter(|i| *i != i32::MIN)
+    digits.parse().ok()
 }
 
 /// A `json` text, which is known to be one, and a place in it.

@@ -1274,3 +1274,27 @@ select x -> 'a' -> 0 ->> 'b' from (values ('{}'::jsonb)) v(x) where x ? 'a' grou
 select jsonb_extract_path(path_elems => array['a'], variadic from_json => '{"a": 1}'::jsonb)
 --# describe
 select data from pg_logical_slot_get_changes('s', null, null)
+--# describe
+select '{}'::jsonb || '[]', '{}'::jsonb || '[]'::jsonb, '{}'::jsonb - 'a', '{}'::jsonb - 1, '{}'::jsonb - '{a}'::text[], '{}'::jsonb #- '{a}'
+--# describe
+select '{}'::json || '{}'
+--# describe
+select '{}'::json - 'a'
+--# describe
+select '{}'::jsonb || 'a'::text
+--# describe
+select '{}'::jsonb || 1
+--# describe
+select jsonb_set('{}', '{a}', '1'), jsonb_set('{}', '{a}', '1', false), jsonb_insert('{}', '{a}', '1'), jsonb_insert('{}', '{a}', '1', insert_after => true)
+--# describe
+select jsonb_set_lax('{}', '{a}', null), jsonb_set_lax('{}', '{a}', null, true, 'delete_key'), jsonb_set_lax('{}', '{a}', null, null_value_treatment => 'return_target')
+--# describe
+select jsonb_set('{}', '{a}')
+--# describe
+select jsonb_set('{}', 'a'::text, '1')
+--# describe
+select json_strip_nulls('{}'), jsonb_strip_nulls('{}'), json_object('{}'), json_object('{a}', '{b}'), jsonb_object('{a,b}'), jsonb_object('{a}', '{b}')
+--# describe
+select jsonb_delete('{}', 'a'), jsonb_delete('{}', 'a', 'b'), jsonb_delete('{}', variadic array['a']), jsonb_delete('{}'::jsonb, 1), jsonb_concat('{}', '{}'), jsonb_delete_path('{}', '{a}')
+--# describe
+select jsonb_set($1, $2, $3, $4), $5 || '{}'::jsonb, $6::jsonb - $7

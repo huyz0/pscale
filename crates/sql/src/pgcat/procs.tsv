@@ -456,6 +456,8 @@
 3167	array_remove	5078,5077	5078	f	i	f	0	f		
 3168	array_replace	5078,5077,5077	5078	f	i	f	0	f		
 3179	cardinality	2277	23	f	i	t	0	f		
+3202	json_object	1009	114	f	i	t	0	f		
+3203	json_object	1009,1009	114	f	i	t	0	f		
 3205	json_to_recordset	114	2249	f	s	f	0	t		
 3207	jsonb_array_length	3802	23	f	i	t	0	f		
 3208	jsonb_each	3802	2249	f	i	t	0	t	from_json	
@@ -468,15 +470,25 @@
 3219	jsonb_array_elements	3802	3802	f	i	t	0	t	from_json	
 3259	generate_series	1700,1700,1700	1700	f	i	t	0	t		
 3260	generate_series	1700,1700	1700	f	i	t	0	t		
+3261	json_strip_nulls	114	114	f	i	t	0	f		
+3262	jsonb_strip_nulls	3802	3802	f	i	t	0	f		
+3263	jsonb_object	1009	3802	f	i	t	0	f		
+3264	jsonb_object	1009,1009	3802	f	i	t	0	f		
 3277	array_position	5078,5077	23	f	i	f	0	f		
 3278	array_position	5078,5077,23	23	f	i	f	0	f		
 3279	array_positions	5078,5077	1007	f	i	f	0	f		
 3281	scale	1700	23	f	i	t	0	f		
 3297	pg_ls_dir	25,16,16	25	f	v	t	0	t		
+3301	jsonb_concat	3802,3802	3802	f	i	t	0	f		
+3302	jsonb_delete	3802,25	3802	f	i	t	0	f		
+3303	jsonb_delete	3802,23	3802	f	i	t	0	f		
+3304	jsonb_delete_path	3802,1009	3802	f	i	t	0	f		
+3305	jsonb_set	3802,1009,3802,16	3802	f	i	t	0	f	jsonb_in,path,replacement,create_if_missing	true
 3306	jsonb_pretty	3802	25	f	i	t	0	f		
 3318	pg_stat_get_progress_info	25	2249	f	s	t	0	t	cmdtype	
 3322	unnest	3614	2249	f	i	t	0	t	tsvector	
 3329	pg_show_all_file_settings		2249	f	v	t	0	t		
+3343	jsonb_delete	3802,1009	3802	f	i	t	25	f	from_json,path_elems	
 3353	pg_ls_logdir		2249	f	v	t	0	t		
 3354	pg_ls_waldir		2249	f	v	t	0	t		
 3400	pg_config		2249	f	s	t	0	t		
@@ -506,6 +518,7 @@
 3564	max	869	869	a	i	f	0	f		
 3565	min	869	869	a	i	f	0	f		
 3566	pg_event_trigger_dropped_objects		2249	f	s	t	0	t		
+3579	jsonb_insert	3802,1009,3802,16	3802	f	i	t	0	f	jsonb_in,path,replacement,insert_after	false
 3689	ts_stat	25	2249	f	v	t	0	t	query	
 3690	ts_stat	25,25	2249	f	v	t	0	t	query,weights	
 3696	starts_with	25,25	16	f	i	t	0	f		
@@ -570,6 +583,7 @@
 5048	gcd	1700,1700	1700	f	i	t	0	f		
 5049	lcm	1700,1700	1700	f	i	t	0	f		
 5052	pg_get_shmem_allocations		2249	f	v	t	0	t		
+5054	jsonb_set_lax	3802,1009,3802,16,25	3802	f	i	f	0	f	jsonb_in,path,replacement,create_if_missing,null_value_treatment	true, 'use_json_null'::text
 5064	pg_snapshot_xip	5038	5069	f	i	t	0	t		
 5099	max	5069	5069	a	i	f	0	f		
 5100	min	5069	5069	a	i	f	0	f		

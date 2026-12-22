@@ -2669,6 +2669,11 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
   keeps and no text can hold, are an error anywhere in the document, as in Postgres, so a text with `\u`
   in it is parsed first. `#>` takes the last of two equal keys on its last step only, and counts a place
   from the end by the first array of its level, both as Postgres does.
+- **A `jsonb` is changed by copying what stays as it is:** values that follow each other move as one
+  block and only their ends are added to, so `||`, `-`, `#-`, `jsonb_set` and `jsonb_insert` write anew
+  the containers on the path and read nothing else, where Postgres takes the document apart and builds
+  it again. How deep the result nests is measured only from 64,000 bytes on: a shorter one has no room
+  for more containers than may be nested.
 - **The constants folded for one statement take at most 1 MiB together;** past it a call stays in the
   plan and runs with the query, under the query's budget. Values kept while a call's other arguments
   are computed count against that budget, and a string is counted before it is written.

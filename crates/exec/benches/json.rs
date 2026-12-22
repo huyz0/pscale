@@ -1,5 +1,5 @@
-//! `json` and `jsonb`: reading, printing, comparing, searching and casting documents, per row,
-//! against Postgres (`scripts/exec-funcs-vs-pg.sh`).
+//! `json` and `jsonb`: reading, printing, comparing, searching, changing and casting documents, per
+//! row, against Postgres (`scripts/exec-funcs-vs-pg.sh`).
 
 use std::hint::black_box;
 
@@ -38,18 +38,24 @@ fn document(n: usize) -> String {
     )
 }
 
-/// The document and its number as text, then as `jsonb`, and the document as `json`.
+/// The document and its number as text, then as `jsonb`, and the document as `json`;
+/// then a `text[]`.
 fn batch(env: &Env<'_>) -> Batch {
     let n = |r: usize| r * 7919 % 100_003;
     let texts = |f: &dyn Fn(usize) -> String| {
         let rows = (0..BATCH_ROWS).map(|r| Datum::Text(f(n(r)).into()));
         Column::from_datums(SqlType::TEXT, &rows.collect::<Vec<_>>()).unwrap()
     };
-    let mut cols = vec![texts(&document), texts(&|n| n.to_string())];
+    let mut cols = vec![
+        texts(&document),
+        texts(&|n| n.to_string()),
+        texts(&|n| format!("{{name_{n},x,name_{n}}}")),
+    ];
     for (c, to) in [
         (0, TypeKind::Jsonb),
         (1, TypeKind::Jsonb),
         (0, TypeKind::Json),
+        (2, TypeKind::Text.array().unwrap()),
     ] {
         let b = Batch::new(cols.clone(), BATCH_ROWS);
         let e = cast(Expr::Column(c), to);
@@ -65,7 +71,7 @@ fn bench(c: &mut Criterion) {
     use TypeKind::{Int4, Json, Jsonb, Text};
     let env = Env::default();
     let b = batch(&env);
-    let [text, _, doc, number, json] = [0, 1, 2, 3, 4].map(Expr::Column);
+    let [text, doc, number, json, names] = [0, 3, 4, 5, 6].map(Expr::Column);
     let constant = |s: &str| {
         let e = cast(Expr::lit(Datum::Text(s.into())), Jsonb);
         Expr::Literal {
@@ -95,11 +101,18 @@ fn bench(c: &mut Criterion) {
         value: eval_row(&texts, &[], &env).unwrap(),
         ty: SqlType::of(Text.array().unwrap()),
     };
-    let path = |oid, of: &Expr, ty| Expr::Array {
+    let arrays = |oid, args, ty| Expr::Array {
         op: ArrayOp::Call(ArrayFunc::by_oid(oid).unwrap()),
-        args: vec![of.clone(), steps.clone()],
+        args,
         ty,
     };
+    let path = |oid, of: &Expr, ty| arrays(oid, vec![of.clone(), steps.clone()], ty);
+    let put = |oid, new| {
+        let flag = Expr::lit(Datum::Bool(true));
+        let args = vec![doc.clone(), steps.clone(), constant(new), flag];
+        arrays(oid, args, JSONB)
+    };
+    let json_type = SqlType::of(Json);
     let cases = [
         ("json_in", cast(text.clone(), Json)),
         ("jsonb_in", cast(text, Jsonb)),
@@ -131,6 +144,37 @@ fn bench(c: &mut Criterion) {
             get("json_object_field_text", &json, Json, "name"),
         ),
         ("json_path_text", path(3953, &json, SqlType::TEXT)),
+        (
+            "jsonb_concat",
+            call(
+                "jsonb_concat",
+                &[Jsonb, Jsonb],
+                vec![
+                    doc.clone(),
+                    constant("{\"active\": false, \"extra\": [1, 2]}"),
+                ],
+            ),
+        ),
+        ("jsonb_delete", get("jsonb_delete", &doc, Jsonb, "address")),
+        ("jsonb_delete_path", path(3304, &doc, JSONB)),
+        ("jsonb_set", put(3305, "7")),
+        ("jsonb_insert", put(3579, "7")),
+        (
+            "jsonb_strip_nulls",
+            call("jsonb_strip_nulls", &[Jsonb], vec![doc.clone()]),
+        ),
+        (
+            "json_strip_nulls",
+            call("json_strip_nulls", &[Json], vec![json.clone()]),
+        ),
+        (
+            "json_object",
+            arrays(3203, vec![names.clone(), names.clone()], json_type),
+        ),
+        (
+            "jsonb_object",
+            arrays(3264, vec![names.clone(), names], JSONB),
+        ),
     ];
     let mut g = c.benchmark_group("funcs");
     g.throughput(Throughput::Elements(BATCH_ROWS as u64));

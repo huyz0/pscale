@@ -3,71 +3,19 @@
 
 mod common;
 
+use common::jsons::{GOT, document, got, quote, text, texts};
 use common::recorded;
-use pscale_exec::ExecError;
 use pscale_exec::arrays::{ArrayFunc, ArrayOp};
 use pscale_exec::expr::{Expr, Func};
-use pscale_exec::scalar::Style;
-use pscale_exec::scalar::eval::{Env, eval_row};
-use pscale_exec::scalar::ops::{cast, to_text};
-use pscale_exec::testgen::{Rng, json};
-use pscale_exec::types::{Datum, SqlType, TypeKind};
-
-/// An expression's text, or the error it raises.
-const GOT: &str = r"
-CREATE FUNCTION pg_temp.got(e text) RETURNS text LANGUAGE plpgsql AS $f$
-DECLARE r text; d text; s text; m text;
-BEGIN
-  EXECUTE 'SELECT (' || e || ')::text' INTO r;
-  RETURN coalesce('=' || r, 'null');
-EXCEPTION WHEN others THEN
-  GET STACKED DIAGNOSTICS s = RETURNED_SQLSTATE, m = MESSAGE_TEXT, d = PG_EXCEPTION_DETAIL;
-  RETURN s || '|' || m || '|' || d;
-END $f$;
-";
-
-fn quote(s: &str) -> String {
-    format!("'{}'", s.replace('\'', "''"))
-}
-
-fn text(s: &str) -> Expr {
-    Expr::lit(Datum::Text(s.into()))
-}
-
-fn got(e: &Expr) -> String {
-    let show = |d: Datum| match d {
-        Datum::Null => "null".into(),
-        d => {
-            let mut s = String::from("=");
-            to_text(&d, &Style::default(), &mut s);
-            s
-        }
-    };
-    let refused = |e: ExecError| {
-        let detail = e.detail.as_deref().unwrap_or_default();
-        format!("{}|{}|{detail}", e.state.code(), e.message)
-    };
-    eval_row(e, &[], &Env::default()).map_or_else(refused, show)
-}
+use pscale_exec::scalar::eval::Env;
+use pscale_exec::scalar::ops::cast;
+use pscale_exec::testgen::Rng;
+use pscale_exec::types::{Datum, SqlType};
 
 /// Every function of a document, a key, a place and a path, as Postgres
 /// writes it and as it is here.
 fn questions(doc: &str, key: &str, at: i32, path: &[Option<&str>]) -> Vec<(String, Expr)> {
-    let texts = SqlType::of(TypeKind::Text.array().expect("text[]"));
-    let elements = path.iter().map(|p| match p {
-        Some(p) => text(p),
-        None => Expr::null(SqlType::TEXT),
-    });
-    let array = Expr::Array {
-        op: ArrayOp::Build { nested: false },
-        args: elements.collect(),
-        ty: texts,
-    };
-    let list: Vec<String> = path
-        .iter()
-        .map(|p| p.map_or("null".into(), quote))
-        .collect();
-    let list = format!("array[{}]::text[]", list.join(","));
+    let (list, array) = texts(path);
     let mut all = Vec::new();
     for (name, ty) in [("json", SqlType::JSON), ("jsonb", SqlType::JSONB)] {
         // Not every text that is a `json` is a `jsonb`.
@@ -222,26 +170,6 @@ const CHOSEN: &[Question] = &[
         ],
     ),
 ];
-
-/// A document that mostly has parts to be found.
-fn document(rng: &mut Rng) -> String {
-    let part = |rng: &mut Rng| match rng.below(3) {
-        0 => json(rng),
-        1 => format!("[{}, {},{}]", json(rng), json(rng), json(rng)),
-        _ => format!(
-            "{{\"a\":{}, \"b\" :{},\"a\": {}}}",
-            json(rng),
-            json(rng),
-            json(rng)
-        ),
-    };
-    let (x, y, z) = (part(rng), part(rng), part(rng));
-    match rng.below(4) {
-        0 => x,
-        1 => format!("[{x},{y} , {z}]"),
-        _ => format!("{{\"a\":{x},\"b\":{y},\"a\":{z}}}"),
-    }
-}
 
 #[test]
 fn values_are_found_where_postgres_finds_them() {
