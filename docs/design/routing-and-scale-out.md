@@ -348,7 +348,7 @@ routing: statements go to their data's leader, and the coordinator handles `COMM
 
 **Failures and stuck transactions**
 - *Deadlocks across groups* are found by edge-chasing probes (acid.md §4.2).
-- *A participant whose coordinator stops answering* (no keepalive names it) for `participant_timeout` (10 s, a setting) drops
+- *A participant whose coordinator stops answering* (no keepalive names the transaction, OQ-65) for `participant_timeout` (10 s, a setting) drops
   the branch if it is not prepared, which releases its locks. No prepare for that branch can
   succeed later (acid.md §2.2), so a coordinator that was only partitioned can never commit writes
   whose locks another transaction has since taken. If it is prepared, it asks the deciding group.

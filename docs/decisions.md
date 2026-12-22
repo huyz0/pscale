@@ -2458,9 +2458,11 @@ answered once every prepare is durable) and replaces its recovery rules with sim
   Any other stays silent and is asked again. Terms decide, not leases.
 - **In doubt:** a new leader of K asks every group and decides by the same rule. Another group with a
   prepare asks K, which answers "abort" if it has no record.
-- **An unprepared branch** is dropped, in memory, once no keepalive has named its coordinator for
-  `participant_timeout` (10 s). The coordinator's node sends one keepalive per second and node pair naming the
-  coordinators it still runs, so a session idle in its transaction keeps its branches.
+- **An unprepared branch** is dropped, in memory, once no keepalive has named its transaction for
+  `participant_timeout` (10 s). A node sends one keepalive per second to each node holding branches of
+  transactions it coordinates, naming those transactions, so a session idle in its transaction keeps its
+  branches and a lost rollback frees them. The name is given at `BEGIN` (node, its start, a number), so it stays
+  the same when the first write moves the coordinator.
 - **The log is held** from a prepare until its outcome is applied and what it wrote is folded, and in K
   from the outcome until every other group has logged its own. An outcome names the oldest one K still
   keeps, so followers forget the rest. No compaction horizon reaches a prepare or an outcome not folded.
@@ -2477,14 +2479,19 @@ answered once every prepare is durable) and replaces its recovery rules with sim
   whose clock starts at its own latest time plus twice `max_offset` is above every one its
   predecessor served.
 - **A timestamp from another group** can be several `max_offset` ahead after a failover. Snapshots keep
-  a limit, three times the clock's error ahead of physical time; outcomes have none, since they are
-  decided. A leader whose own HLC is ahead by more than twice `max_offset` plus that refuses to prepare.
+  a limit, three times the largest error a serving node may have (80% of `max_offset`, OQ-7) ahead of
+  physical time: 2.4 × `max_offset`. The receiver's own live error would not do, since the sender's may be
+  larger. Outcomes have no limit, since they are decided. A leader whose own HLC is ahead by more than twice
+  `max_offset` plus that limit (4.4 × `max_offset`) refuses to prepare.
 - **A snapshot a group sees for the first time may be too old there:** conflicts are looked for in memory,
   which keeps only what known snapshots need. Each bucket knows the lowest snapshot it can still
-  check, and refuses a new one below that with `40001` (FR-X2). A READ COMMITTED statement refused so
-  before it wrote or sent anything is run again at a fresh snapshot. A spread database's groups try to keep versions, moved rows and
-  the horizon for `snapshot_keep` (60 s), but let go earlier rather than refuse a commit for memory;
-  and a new leader has only what its log and memory still hold.
+  check: the highest of the newest version dropped from memory (`folded_through` after a restart), the
+  newest moved row forgotten (for a new leader, everything it replayed: moves of one-group commits are not in
+  the log), and the horizon of any compaction installed or running. A snapshot is held against that at its
+  first touch of each bucket, and from then on the bucket keeps what it needs; until the bucket's manifest is
+  loaded it waits. One below is refused with `40001` (FR-X2). A READ COMMITTED statement refused so before it
+  wrote or sent anything is run again at a fresh snapshot; one that had fails. A spread database's groups try to keep versions, moved rows and
+  the horizon for `snapshot_keep` (60 s), but let go earlier rather than refuse a commit for memory.
 - **Real-time order by commit wait, not read restarts.** Timestamps start from the clock's latest time; a
   commit is neither answered nor visible until the clock's earliest time passes it. This applies to every
   commit of a spread database, one-group ones too, and to what a new leader replays. A spread

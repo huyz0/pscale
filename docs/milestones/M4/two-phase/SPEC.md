@@ -66,8 +66,9 @@ none. Decision OQ-65 has the protocol and its reasons; [ACID](../../../design/ac
   what memory keeps) is found.
 - AC-9: `participant_timeout` plus 5 s of simulated time after the last fault no transaction is in
   doubt and no lock of an ended one is held; once its buckets are folded, no prepare or outcome holds
-  the log. A session idle in its transaction for a minute keeps its branches; one whose node died does
-  not.
+  the log. A session idle in its transaction for a minute keeps its branches, also when it read in
+  one group and then first wrote in another; one whose node died, or whose rollback was lost while its
+  coordinator's node lives on, does not.
 - AC-10: a deadlock over two and over three groups ends with `40P01` for one waiter, after its
   `deadlock_timeout`; a chain of waits without a cycle never does, over 1,000 random schedules.
 - AC-11: with a clock error bound, a commit of a spread database is neither acknowledged nor
@@ -78,14 +79,18 @@ none. Decision OQ-65 has the protocol and its reasons; [ACID](../../../design/ac
 - AC-13: bounds: a prepare fails with `53200` when memory is full and with `54000` past 64
   groups; prepared data counts against `max_memory_bytes`; an outcome is never refused for either.
   An outcome the log pushes back is submitted again.
-- AC-18: a snapshot that a group sees for the first time, older than what its memory, moved rows or
+- AC-18: a snapshot that a bucket sees for the first time, older than what its memory, moved rows or
   files keep, fails with `40001`, never with a lost update or a stale read. One younger than
-  `snapshot_keep` fails for this only after a leader change or when the group's memory is at half its
-  cap; commits at that cap are not refused for the sake of `snapshot_keep`. A READ COMMITTED statement
-  retried at a fresh snapshot succeeds.
+  `snapshot_keep` fails for this only after a leader change or when the group is at half of
+  `memtable_max_bytes` (versions) or of `max_memory_bytes` (moved rows); commits at either cap are not
+  refused for the sake of `snapshot_keep`. A second bucket of a group whose first accepted the snapshot
+  checks it too, and so does a leader restarted from a purged log or with a compaction running. A READ
+  COMMITTED statement refused before it wrote or sent anything is retried at a fresh snapshot and
+  succeeds; one that had written fails with `40001`.
 - AC-19: a new leader's prepares are above every snapshot its predecessor served, with two groups
-  changing leader back to back and clocks apart by 80% of the bound; an outcome ahead of the local clock is
-  taken.
+  changing leader back to back, each clock wrong by up to 80% of `max_offset`, in opposite directions and
+  with different error bounds per node. No valid snapshot or prepare is refused then, and an outcome ahead
+  of the local clock is taken.
 - AC-20: a key revoked before the prepare, between prepare and outcome, or on one node only: no group
   gives a wrong answer, and the outcome is logged where the prepare is.
 - AC-14: where Postgres 17 tests what a prepared transaction holds (`prepared_xacts.sql`,
