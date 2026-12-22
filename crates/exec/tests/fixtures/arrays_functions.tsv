@@ -295,6 +295,18 @@ SELECT CAST(array_append(CAST('{{"00000000-0000-0000-0000-000000000001","fffffff
 SELECT CAST(array_append(CAST('{"00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[]), CAST('00000000-0000-0000-0000-0000000000ff'::text AS uuid)) AS text)	{00000000-0000-0000-0000-0000000000ff,00000000-0000-0000-0000-0000000000ff,00000000-0000-0000-0000-0000000000ff}
 SELECT CAST(array_append(CAST('[2:3][-1:0]={{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001"},{"00000000-0000-0000-0000-0000000000ff","80000000-0000-0000-0000-000000000001"}}'::text AS uuid[]), CAST('00000000-0000-0000-0000-0000000000ff'::text AS uuid)) AS text)	ERROR 22000 argument must be empty or one-dimensional array
 SELECT CAST(array_append(CAST('{{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001"},{"00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-000000000002"}}'::text AS uuid[]), CAST('ffffffff-0000-0000-0000-000000000001'::text AS uuid)) AS text)	ERROR 22000 argument must be empty or one-dimensional array
+SELECT CAST(array_append(CAST('{{"1"},{"1.0"}}'::text AS jsonb[]), CAST('null '::text AS jsonb)) AS text)	ERROR 22000 argument must be empty or one-dimensional array
+SELECT CAST(array_append(CAST('[0:1]={"1.0","true"}'::text AS jsonb[]), CAST('null '::text AS jsonb)) AS text)	[0:2]={1.0,true,"null"}
+SELECT CAST(array_append(CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[]), NULL::jsonb) AS text)	{[],NULL,1,1,"null",NULL}
+SELECT CAST(array_append(CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[]), CAST('1.0'::text AS jsonb)) AS text)	ERROR 22000 argument must be empty or one-dimensional array
+SELECT CAST(array_append(CAST('{"1"}'::text AS jsonb[]), CAST('1'::text AS jsonb)) AS text)	{1,1}
+SELECT CAST(array_append(CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[]), CAST('1.0'::text AS jsonb)) AS text)	ERROR 22000 argument must be empty or one-dimensional array
+SELECT CAST(array_append(CAST('{"true","true"}'::text AS jsonb[]), CAST('1.0'::text AS jsonb)) AS text)	{true,true,1.0}
+SELECT CAST(array_append(CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[]), CAST('[]'::text AS jsonb)) AS text)	{[],NULL,1,1,"null",[]}
+SELECT CAST(array_append(CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]), CAST('1'::text AS jsonb)) AS text)	{"null",[],true,1.0,1,1,1.0,true,[],"null",NULL,1.0,true,1}
+SELECT CAST(array_append(CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[]), NULL::jsonb) AS text)	{[],NULL,1,1,"null",NULL}
+SELECT CAST(array_append(CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[]), CAST('[]'::text AS jsonb)) AS text)	[-2:1]={1,NULL,1.0,[]}
+SELECT CAST(array_append(CAST('{NULL}'::text AS jsonb[]), CAST('true'::text AS jsonb)) AS text)	{NULL,true}
 SELECT CAST(array_append(CAST('{}'::text AS oid[]), CAST('10'::text AS oid)) AS text)	{10}
 SELECT CAST(array_append(CAST('{"3","3"}'::text AS oid[]), CAST('3'::text AS oid)) AS text)	{3,3,3}
 SELECT CAST(array_append(CAST('[-2:0]={"1",NULL,"2"}'::text AS oid[]), CAST('2'::text AS oid)) AS text)	[-2:1]={1,NULL,2,2}
@@ -523,6 +535,18 @@ SELECT CAST(array_prepend(CAST('00000000-0000-0000-0000-000000000002'::text AS u
 SELECT CAST(array_prepend(CAST('ffffffff-0000-0000-0000-000000000001'::text AS uuid), CAST('[0:1]={"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[])) AS text)	[0:2]={ffffffff-0000-0000-0000-000000000001,ffffffff-0000-0000-0000-000000000001,00000000-0000-0000-0000-0000000000ff}
 SELECT CAST(array_prepend(CAST('00000000-0000-0000-0000-000000000002'::text AS uuid), CAST('{"80000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002","00000000-0000-0000-0000-0000000000ff","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-000000000002","80000000-0000-0000-0000-000000000001",NULL,"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[])) AS text)	{00000000-0000-0000-0000-000000000002,80000000-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000002,00000000-0000-0000-0000-0000000000ff,ffffffff-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000001,ffffffff-0000-0000-0000-000000000001,00000000-0000-0000-0000-0000000000ff,00000000-0000-0000-0000-000000000002,80000000-0000-0000-0000-000000000001,NULL,ffffffff-0000-0000-0000-000000000001,00000000-0000-0000-0000-0000000000ff}
 SELECT CAST(array_prepend(CAST('00000000-0000-0000-0000-000000000001'::text AS uuid), CAST('{"00000000-0000-0000-0000-000000000001"}'::text AS uuid[])) AS text)	{00000000-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000001}
+SELECT CAST(array_prepend(CAST('[]'::text AS jsonb), CAST('[0:1]={"1.0","true"}'::text AS jsonb[])) AS text)	[0:2]={[],1.0,true}
+SELECT CAST(array_prepend(CAST('[]'::text AS jsonb), NULL::jsonb[]) AS text)	{[]}
+SELECT CAST(array_prepend(CAST('1.0'::text AS jsonb), CAST('{{"1",NULL}}'::text AS jsonb[])) AS text)	ERROR 22000 argument must be empty or one-dimensional array
+SELECT CAST(array_prepend(CAST('[]'::text AS jsonb), CAST('{{"1",NULL}}'::text AS jsonb[])) AS text)	ERROR 22000 argument must be empty or one-dimensional array
+SELECT CAST(array_prepend(CAST('1'::text AS jsonb), CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[])) AS text)	ERROR 22000 argument must be empty or one-dimensional array
+SELECT CAST(array_prepend(NULL::jsonb, CAST('{"true","true"}'::text AS jsonb[])) AS text)	{NULL,true,true}
+SELECT CAST(array_prepend(CAST('[]'::text AS jsonb), CAST('{{"1"},{"1.0"}}'::text AS jsonb[])) AS text)	ERROR 22000 argument must be empty or one-dimensional array
+SELECT CAST(array_prepend(CAST('1'::text AS jsonb), CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[])) AS text)	{1,"null",[],true,1.0,1,1,1.0,true,[],"null",NULL,1.0,true}
+SELECT CAST(array_prepend(CAST('[]'::text AS jsonb), CAST('{{"1"},{"1.0"}}'::text AS jsonb[])) AS text)	ERROR 22000 argument must be empty or one-dimensional array
+SELECT CAST(array_prepend(CAST('null '::text AS jsonb), CAST('{{"1",NULL}}'::text AS jsonb[])) AS text)	ERROR 22000 argument must be empty or one-dimensional array
+SELECT CAST(array_prepend(CAST('1'::text AS jsonb), CAST('{}'::text AS jsonb[])) AS text)	{1}
+SELECT CAST(array_prepend(NULL::jsonb, CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[])) AS text)	{NULL,[],NULL,1,1,"null"}
 SELECT CAST(array_prepend(CAST('4294967295'::text AS oid), CAST('[2:3][-1:0]={{"1","2"},{"3","4294967295"}}'::text AS oid[])) AS text)	ERROR 22000 argument must be empty or one-dimensional array
 SELECT CAST(array_prepend(CAST('3'::text AS oid), CAST('{"1","2","3"}'::text AS oid[])) AS text)	{3,1,2,3}
 SELECT CAST(array_prepend(CAST('4294967295'::text AS oid), CAST('{}'::text AS oid[])) AS text)	{4294967295}
@@ -751,6 +775,18 @@ SELECT CAST(btarraycmp(CAST('{"00000000-0000-0000-0000-000000000001"}'::text AS 
 SELECT CAST(btarraycmp(CAST('{{"00000000-0000-0000-0000-000000000001",NULL}}'::text AS uuid[]), CAST('[-2:0]={"00000000-0000-0000-0000-000000000001",NULL,"ffffffff-0000-0000-0000-000000000001"}'::text AS uuid[])) AS text)	-1
 SELECT CAST(btarraycmp(CAST('{{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001"},{"00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-000000000002"}}'::text AS uuid[]), CAST('{"00000000-0000-0000-0000-000000000001"}'::text AS uuid[])) AS text)	1
 SELECT CAST(btarraycmp(CAST('{{{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001"},{"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}},{{"00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-000000000002"},{NULL,"00000000-0000-0000-0000-000000000001"}}}'::text AS uuid[]), NULL::uuid[]) AS text)	\\N
+SELECT CAST(btarraycmp(CAST('[0:1]={"1.0","true"}'::text AS jsonb[]), CAST('{{"1",NULL}}'::text AS jsonb[])) AS text)	-1
+SELECT CAST(btarraycmp(NULL::jsonb[], CAST('{"1","1.0","true"}'::text AS jsonb[])) AS text)	\\N
+SELECT CAST(btarraycmp(CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]), CAST('{NULL}'::text AS jsonb[])) AS text)	-1
+SELECT CAST(btarraycmp(CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[]), CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[])) AS text)	1
+SELECT CAST(btarraycmp(CAST('{NULL}'::text AS jsonb[]), CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[])) AS text)	1
+SELECT CAST(btarraycmp(CAST('{NULL}'::text AS jsonb[]), CAST('{"1"}'::text AS jsonb[])) AS text)	1
+SELECT CAST(btarraycmp(CAST('[0:1]={"1.0","true"}'::text AS jsonb[]), CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[])) AS text)	1
+SELECT CAST(btarraycmp(CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[]), NULL::jsonb[]) AS text)	\\N
+SELECT CAST(btarraycmp(CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[]), CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[])) AS text)	1
+SELECT CAST(btarraycmp(NULL::jsonb[], CAST('{{"1"},{"1.0"}}'::text AS jsonb[])) AS text)	\\N
+SELECT CAST(btarraycmp(CAST('{}'::text AS jsonb[]), CAST('{{"1"},{"1.0"}}'::text AS jsonb[])) AS text)	-1
+SELECT CAST(btarraycmp(NULL::jsonb[], CAST('{NULL}'::text AS jsonb[])) AS text)	\\N
 SELECT CAST(btarraycmp(CAST('{"10",NULL,"1","1","4294967295"}'::text AS oid[]), CAST('[-2:0]={"1",NULL,"2"}'::text AS oid[])) AS text)	1
 SELECT CAST(btarraycmp(CAST('[0:1]={"2","3"}'::text AS oid[]), CAST('{{{"1","2"},{"2","3"}},{{"3","10"},{NULL,"1"}}}'::text AS oid[])) AS text)	1
 SELECT CAST(btarraycmp(CAST('{NULL}'::text AS oid[]), CAST('{"1"}'::text AS oid[])) AS text)	1
@@ -979,6 +1015,18 @@ SELECT CAST(array_cat(CAST('{"80000000-0000-0000-0000-000000000001","00000000-00
 SELECT CAST(array_cat(CAST('{"00000000-0000-0000-0000-000000000001"}'::text AS uuid[]), NULL::uuid[]) AS text)	{00000000-0000-0000-0000-000000000001}
 SELECT CAST(array_cat(CAST('{{"00000000-0000-0000-0000-000000000001",NULL}}'::text AS uuid[]), CAST('[-2:0]={"00000000-0000-0000-0000-000000000001",NULL,"ffffffff-0000-0000-0000-000000000001"}'::text AS uuid[])) AS text)	ERROR 2202E cannot concatenate incompatible arrays
 SELECT CAST(array_cat(NULL::uuid[], CAST('{{"00000000-0000-0000-0000-000000000001",NULL}}'::text AS uuid[])) AS text)	{{00000000-0000-0000-0000-000000000001,NULL}}
+SELECT CAST(array_cat(CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[]), CAST('{"1","1.0","true"}'::text AS jsonb[])) AS text)	ERROR 2202E cannot concatenate incompatible arrays
+SELECT CAST(array_cat(CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[]), CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[])) AS text)	{{{1,1.0},{1.0,true}},{{true,[]},{NULL,1}},{{1,1.0},{1.0,true}},{{true,[]},{NULL,1}}}
+SELECT CAST(array_cat(CAST('{"true","true"}'::text AS jsonb[]), CAST('{NULL}'::text AS jsonb[])) AS text)	{true,true,NULL}
+SELECT CAST(array_cat(CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[]), CAST('{"1"}'::text AS jsonb[])) AS text)	{[],NULL,1,1,"null",1}
+SELECT CAST(array_cat(CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[]), CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[])) AS text)	ERROR 2202E cannot concatenate incompatible arrays
+SELECT CAST(array_cat(NULL::jsonb[], CAST('{}'::text AS jsonb[])) AS text)	{}
+SELECT CAST(array_cat(CAST('{{"1"},{"1.0"}}'::text AS jsonb[]), CAST('{{"1"},{"1.0"}}'::text AS jsonb[])) AS text)	{{1},{1.0},{1},{1.0}}
+SELECT CAST(array_cat(CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[]), CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[])) AS text)	ERROR 2202E cannot concatenate incompatible arrays
+SELECT CAST(array_cat(CAST('{}'::text AS jsonb[]), CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[])) AS text)	[-2:0]={1,NULL,1.0}
+SELECT CAST(array_cat(CAST('{"1"}'::text AS jsonb[]), CAST('[0:1]={"1.0","true"}'::text AS jsonb[])) AS text)	{1,1.0,true}
+SELECT CAST(array_cat(CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[]), CAST('[0:1]={"1.0","true"}'::text AS jsonb[])) AS text)	{[],NULL,1,1,"null",1.0,true}
+SELECT CAST(array_cat(CAST('{"true","true"}'::text AS jsonb[]), CAST('{NULL}'::text AS jsonb[])) AS text)	{true,true,NULL}
 SELECT CAST(array_cat(CAST('{{{"1","2"},{"2","3"}},{{"3","10"},{NULL,"1"}}}'::text AS oid[]), CAST('{"4294967295","10","3","2","1","1","2","3","10","4294967295",NULL,"2","3"}'::text AS oid[])) AS text)	ERROR 2202E cannot concatenate incompatible arrays
 SELECT CAST(array_cat(CAST('{"4294967295","10","3","2","1","1","2","3","10","4294967295",NULL,"2","3"}'::text AS oid[]), CAST('{"1","2","3"}'::text AS oid[])) AS text)	{4294967295,10,3,2,1,1,2,3,10,4294967295,NULL,2,3,1,2,3}
 SELECT CAST(array_cat(CAST('{"10",NULL,"1","1","4294967295"}'::text AS oid[]), CAST('{"3","3"}'::text AS oid[])) AS text)	{10,NULL,1,1,4294967295,3,3}
@@ -1207,6 +1255,18 @@ SELECT CAST(array_to_string(NULL::uuid[], CAST(','::text AS text), NULL::text) A
 SELECT CAST(array_to_string(CAST('{{{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001"},{"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}},{{"00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-000000000002"},{NULL,"00000000-0000-0000-0000-000000000001"}}}'::text AS uuid[]), CAST(''::text AS text), CAST('%s,%2$L|'::text AS text)) AS text)	00000000-0000-0000-0000-000000000001ffffffff-0000-0000-0000-000000000001ffffffff-0000-0000-0000-00000000000100000000-0000-0000-0000-0000000000ff00000000-0000-0000-0000-0000000000ff00000000-0000-0000-0000-000000000002%s,%2$L|00000000-0000-0000-0000-000000000001
 SELECT CAST(array_to_string(CAST('{{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001"},{"00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-000000000002"}}'::text AS uuid[]), CAST(','::text AS text), CAST('b'::text AS text)) AS text)	00000000-0000-0000-0000-000000000001,ffffffff-0000-0000-0000-000000000001,00000000-0000-0000-0000-0000000000ff,00000000-0000-0000-0000-000000000002
 SELECT CAST(array_to_string(NULL::uuid[], CAST('NULL'::text AS text), NULL::text) AS text)	\\N
+SELECT CAST(array_to_string(CAST('{"true","true"}'::text AS jsonb[]), CAST(','::text AS text), NULL::text) AS text)	true,true
+SELECT CAST(array_to_string(CAST('[0:1]={"1.0","true"}'::text AS jsonb[]), CAST('é,ü'::text AS text), CAST('b'::text AS text)) AS text)	1.0é,ütrue
+SELECT CAST(array_to_string(CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[]), CAST(''::text AS text), NULL::text) AS text)	11.01.0truetrue[]1
+SELECT CAST(array_to_string(CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]), NULL::text, CAST('%s,%2$L|'::text AS text)) AS text)	\\N
+SELECT CAST(array_to_string(CAST('{"1"}'::text AS jsonb[]), NULL::text, CAST(','::text AS text)) AS text)	\\N
+SELECT CAST(array_to_string(CAST('[0:1]={"1.0","true"}'::text AS jsonb[]), CAST('é'::text AS text), CAST('%s,%2$L|'::text AS text)) AS text)	1.0étrue
+SELECT CAST(array_to_string(CAST('{"1"}'::text AS jsonb[]), CAST(',,'::text AS text), CAST(''::text AS text)) AS text)	1
+SELECT CAST(array_to_string(CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]), CAST(',,'::text AS text), CAST('%*s|%%'::text AS text)) AS text)	null,,[],,true,,1.0,,1,,1,,1.0,,true,,[],,null,,%*s|%%,,1.0,,true
+SELECT CAST(array_to_string(CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[]), CAST('%*s|%%'::text AS text), NULL::text) AS text)	[]%*s|%%1%*s|%%1%*s|%%null
+SELECT CAST(array_to_string(CAST('{"true","true"}'::text AS jsonb[]), CAST(''::text AS text), CAST('b'::text AS text)) AS text)	truetrue
+SELECT CAST(array_to_string(CAST('{"1"}'::text AS jsonb[]), CAST('xbyb'::text AS text), CAST(''::text AS text)) AS text)	1
+SELECT CAST(array_to_string(CAST('{}'::text AS jsonb[]), NULL::text, CAST(','::text AS text)) AS text)	\\N
 SELECT CAST(array_to_string(CAST('[2:3][-1:0]={{"1","2"},{"3","4294967295"}}'::text AS oid[]), CAST('é,ü'::text AS text), NULL::text) AS text)	1é,ü2é,ü3é,ü4294967295
 SELECT CAST(array_to_string(CAST('{{"1",NULL}}'::text AS oid[]), CAST('%*s|%%'::text AS text), CAST(','::text AS text)) AS text)	1%*s|%%,
 SELECT CAST(array_to_string(CAST('{"3","3"}'::text AS oid[]), CAST('é,ü'::text AS text), CAST('b'::text AS text)) AS text)	3é,ü3
@@ -1515,6 +1575,18 @@ SELECT CAST(array_to_string(CAST('[0:1]={"ffffffff-0000-0000-0000-000000000001",
 SELECT CAST(array_to_string(CAST('[2:3][-1:0]={{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001"},{"00000000-0000-0000-0000-0000000000ff","80000000-0000-0000-0000-000000000001"}}'::text AS uuid[]), CAST('%s,%2$L|'::text AS text)) AS text)	00000000-0000-0000-0000-000000000001%s,%2$L|ffffffff-0000-0000-0000-000000000001%s,%2$L|00000000-0000-0000-0000-0000000000ff%s,%2$L|80000000-0000-0000-0000-000000000001
 SELECT CAST(array_to_string(CAST('{{{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001"},{"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}},{{"00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-000000000002"},{NULL,"00000000-0000-0000-0000-000000000001"}}}'::text AS uuid[]), NULL::text) AS text)	\\N
 SELECT CAST(array_to_string(CAST('{{"00000000-0000-0000-0000-000000000001"},{"ffffffff-0000-0000-0000-000000000001"}}'::text AS uuid[]), CAST('b'::text AS text)) AS text)	00000000-0000-0000-0000-000000000001bffffffff-0000-0000-0000-000000000001
+SELECT CAST(array_to_string(CAST('{{"1",NULL}}'::text AS jsonb[]), CAST(''::text AS text)) AS text)	1
+SELECT CAST(array_to_string(CAST('{}'::text AS jsonb[]), CAST(','::text AS text)) AS text)	
+SELECT CAST(array_to_string(CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[]), CAST('%s,%2$L|'::text AS text)) AS text)	1%s,%2$L|1.0%s,%2$L|true%s,%2$L|null
+SELECT CAST(array_to_string(CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[]), NULL::text) AS text)	\\N
+SELECT CAST(array_to_string(CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[]), CAST('é,ü'::text AS text)) AS text)	1é,ü1.0é,ütrueé,ü[]
+SELECT CAST(array_to_string(CAST('{}'::text AS jsonb[]), CAST('xbyb'::text AS text)) AS text)	
+SELECT CAST(array_to_string(CAST('{{"1",NULL}}'::text AS jsonb[]), CAST(','::text AS text)) AS text)	1
+SELECT CAST(array_to_string(CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]), CAST('NULL'::text AS text)) AS text)	nullNULL[]NULLtrueNULL1.0NULL1NULL1NULL1.0NULLtrueNULL[]NULLnullNULL1.0NULLtrue
+SELECT CAST(array_to_string(CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[]), CAST('%*s|%%'::text AS text)) AS text)	1%*s|%%1.0%*s|%%true%*s|%%[]
+SELECT CAST(array_to_string(NULL::jsonb[], CAST('b'::text AS text)) AS text)	\\N
+SELECT CAST(array_to_string(CAST('{"true","true"}'::text AS jsonb[]), CAST('%s;%3$I %-6s|'::text AS text)) AS text)	true%s;%3$I %-6s|true
+SELECT CAST(array_to_string(CAST('{"true","true"}'::text AS jsonb[]), CAST('%*s|%%'::text AS text)) AS text)	true%*s|%%true
 SELECT CAST(array_to_string(CAST('{}'::text AS oid[]), NULL::text) AS text)	\\N
 SELECT CAST(array_to_string(CAST('{"1","2","3"}'::text AS oid[]), CAST('b'::text AS text)) AS text)	1b2b3
 SELECT CAST(array_to_string(NULL::oid[], NULL::text) AS text)	\\N
@@ -1743,6 +1815,18 @@ SELECT CAST(array_larger(CAST('{"00000000-0000-0000-0000-0000000000ff","00000000
 SELECT CAST(array_larger(CAST('{{{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001"},{"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}},{{"00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-000000000002"},{NULL,"00000000-0000-0000-0000-000000000001"}}}'::text AS uuid[]), CAST('{"80000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002","00000000-0000-0000-0000-0000000000ff","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-000000000002","80000000-0000-0000-0000-000000000001",NULL,"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[])) AS text)	{80000000-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000002,00000000-0000-0000-0000-0000000000ff,ffffffff-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000001,ffffffff-0000-0000-0000-000000000001,00000000-0000-0000-0000-0000000000ff,00000000-0000-0000-0000-000000000002,80000000-0000-0000-0000-000000000001,NULL,ffffffff-0000-0000-0000-000000000001,00000000-0000-0000-0000-0000000000ff}
 SELECT CAST(array_larger(CAST('[2:3][-1:0]={{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001"},{"00000000-0000-0000-0000-0000000000ff","80000000-0000-0000-0000-000000000001"}}'::text AS uuid[]), NULL::uuid[]) AS text)	\\N
 SELECT CAST(array_larger(CAST('{}'::text AS uuid[]), CAST('{NULL}'::text AS uuid[])) AS text)	{NULL}
+SELECT CAST(array_larger(CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[]), CAST('{"1"}'::text AS jsonb[])) AS text)	[-2:0]={1,NULL,1.0}
+SELECT CAST(array_larger(CAST('{"1"}'::text AS jsonb[]), CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[])) AS text)	{1}
+SELECT CAST(array_larger(CAST('{{"1",NULL}}'::text AS jsonb[]), CAST('{"true","true"}'::text AS jsonb[])) AS text)	{true,true}
+SELECT CAST(array_larger(CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[]), CAST('{{"1",NULL}}'::text AS jsonb[])) AS text)	{{1,NULL}}
+SELECT CAST(array_larger(CAST('{}'::text AS jsonb[]), CAST('{NULL}'::text AS jsonb[])) AS text)	{NULL}
+SELECT CAST(array_larger(NULL::jsonb[], CAST('{NULL}'::text AS jsonb[])) AS text)	\\N
+SELECT CAST(array_larger(CAST('{"true","true"}'::text AS jsonb[]), CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[])) AS text)	{true,true}
+SELECT CAST(array_larger(NULL::jsonb[], CAST('[0:1]={"1.0","true"}'::text AS jsonb[])) AS text)	\\N
+SELECT CAST(array_larger(CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[]), CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[])) AS text)	[-2:0]={1,NULL,1.0}
+SELECT CAST(array_larger(NULL::jsonb[], CAST('{"1","1.0","true"}'::text AS jsonb[])) AS text)	\\N
+SELECT CAST(array_larger(NULL::jsonb[], CAST('{"1","1.0","true"}'::text AS jsonb[])) AS text)	\\N
+SELECT CAST(array_larger(CAST('{NULL}'::text AS jsonb[]), CAST('{"1","1.0","true"}'::text AS jsonb[])) AS text)	{NULL}
 SELECT CAST(array_larger(CAST('{{"1",NULL}}'::text AS oid[]), CAST('[-2:0]={"1",NULL,"2"}'::text AS oid[])) AS text)	[-2:0]={1,NULL,2}
 SELECT CAST(array_larger(CAST('{NULL}'::text AS oid[]), CAST('{}'::text AS oid[])) AS text)	{NULL}
 SELECT CAST(array_larger(CAST('[0:1]={"2","3"}'::text AS oid[]), CAST('{{"1","2"},{"3","10"}}'::text AS oid[])) AS text)	[0:1]={2,3}
@@ -1971,6 +2055,18 @@ SELECT CAST(array_smaller(CAST('{}'::text AS uuid[]), CAST('{"00000000-0000-0000
 SELECT CAST(array_smaller(NULL::uuid[], CAST('{{"00000000-0000-0000-0000-000000000001",NULL}}'::text AS uuid[])) AS text)	\\N
 SELECT CAST(array_smaller(CAST('{{"00000000-0000-0000-0000-000000000001"},{"ffffffff-0000-0000-0000-000000000001"}}'::text AS uuid[]), CAST('{}'::text AS uuid[])) AS text)	{}
 SELECT CAST(array_smaller(CAST('{}'::text AS uuid[]), CAST('{"80000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002","00000000-0000-0000-0000-0000000000ff","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-000000000002","80000000-0000-0000-0000-000000000001",NULL,"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[])) AS text)	{}
+SELECT CAST(array_smaller(CAST('{"true","true"}'::text AS jsonb[]), CAST('{"true","true"}'::text AS jsonb[])) AS text)	{true,true}
+SELECT CAST(array_smaller(CAST('{{"1",NULL}}'::text AS jsonb[]), NULL::jsonb[]) AS text)	\\N
+SELECT CAST(array_smaller(NULL::jsonb[], CAST('{{"1",NULL}}'::text AS jsonb[])) AS text)	\\N
+SELECT CAST(array_smaller(CAST('{NULL}'::text AS jsonb[]), CAST('{NULL}'::text AS jsonb[])) AS text)	{NULL}
+SELECT CAST(array_smaller(CAST('{"true","true"}'::text AS jsonb[]), CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[])) AS text)	{{1,1.0},{true,[]}}
+SELECT CAST(array_smaller(CAST('{{"1",NULL}}'::text AS jsonb[]), CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[])) AS text)	{"null",[],true,1.0,1,1,1.0,true,[],"null",NULL,1.0,true}
+SELECT CAST(array_smaller(CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[]), CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[])) AS text)	{"null",[],true,1.0,1,1,1.0,true,[],"null",NULL,1.0,true}
+SELECT CAST(array_smaller(CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[]), CAST('{NULL}'::text AS jsonb[])) AS text)	{{1,1.0},{true,[]}}
+SELECT CAST(array_smaller(CAST('[0:1]={"1.0","true"}'::text AS jsonb[]), NULL::jsonb[]) AS text)	\\N
+SELECT CAST(array_smaller(CAST('{}'::text AS jsonb[]), CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[])) AS text)	{}
+SELECT CAST(array_smaller(CAST('{"true","true"}'::text AS jsonb[]), CAST('{{"1",NULL}}'::text AS jsonb[])) AS text)	{{1,NULL}}
+SELECT CAST(array_smaller(CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[]), CAST('{"1"}'::text AS jsonb[])) AS text)	{1}
 SELECT CAST(array_smaller(CAST('[0:1]={"2","3"}'::text AS oid[]), CAST('{"4294967295","10","3","2","1","1","2","3","10","4294967295",NULL,"2","3"}'::text AS oid[])) AS text)	[0:1]={2,3}
 SELECT CAST(array_smaller(CAST('{{"1"},{"2"}}'::text AS oid[]), CAST('{}'::text AS oid[])) AS text)	{}
 SELECT CAST(array_smaller(CAST('[2:3][-1:0]={{"1","2"},{"3","4294967295"}}'::text AS oid[]), CAST('[-2:0]={"1",NULL,"2"}'::text AS oid[])) AS text)	[2:3][-1:0]={{1,2},{3,4294967295}}
@@ -2199,6 +2295,18 @@ SELECT CAST(array_dims(CAST('{"00000000-0000-0000-0000-000000000002",NULL,"00000
 SELECT CAST(array_dims(CAST('{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[])) AS text)	[1:3]
 SELECT CAST(array_dims(NULL::uuid[]) AS text)	\\N
 SELECT CAST(array_dims(NULL::uuid[]) AS text)	\\N
+SELECT CAST(array_dims(CAST('{}'::text AS jsonb[])) AS text)	\\N
+SELECT CAST(array_dims(CAST('{NULL}'::text AS jsonb[])) AS text)	[1:1]
+SELECT CAST(array_dims(CAST('{{"1",NULL}}'::text AS jsonb[])) AS text)	[1:1][1:2]
+SELECT CAST(array_dims(CAST('{}'::text AS jsonb[])) AS text)	\\N
+SELECT CAST(array_dims(CAST('{"true","true"}'::text AS jsonb[])) AS text)	[1:2]
+SELECT CAST(array_dims(CAST('[0:1]={"1.0","true"}'::text AS jsonb[])) AS text)	[0:1]
+SELECT CAST(array_dims(CAST('{}'::text AS jsonb[])) AS text)	\\N
+SELECT CAST(array_dims(CAST('{{"1",NULL}}'::text AS jsonb[])) AS text)	[1:1][1:2]
+SELECT CAST(array_dims(CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[])) AS text)	[1:5]
+SELECT CAST(array_dims(CAST('[0:1]={"1.0","true"}'::text AS jsonb[])) AS text)	[0:1]
+SELECT CAST(array_dims(CAST('{}'::text AS jsonb[])) AS text)	\\N
+SELECT CAST(array_dims(CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[])) AS text)	[-2:0]
 SELECT CAST(array_dims(CAST('{"1"}'::text AS oid[])) AS text)	[1:1]
 SELECT CAST(array_dims(CAST('{{"1",NULL}}'::text AS oid[])) AS text)	[1:1][1:2]
 SELECT CAST(array_dims(CAST('[-2:0]={"1",NULL,"2"}'::text AS oid[])) AS text)	[-2:0]
@@ -2427,6 +2535,18 @@ SELECT CAST(array_ndims(NULL::uuid[]) AS text)	\\N
 SELECT CAST(array_ndims(CAST('{"80000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002","00000000-0000-0000-0000-0000000000ff","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-000000000002","80000000-0000-0000-0000-000000000001",NULL,"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[])) AS text)	1
 SELECT CAST(array_ndims(CAST('{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[])) AS text)	1
 SELECT CAST(array_ndims(NULL::uuid[]) AS text)	\\N
+SELECT CAST(array_ndims(CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[])) AS text)	2
+SELECT CAST(array_ndims(CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[])) AS text)	1
+SELECT CAST(array_ndims(CAST('{"1"}'::text AS jsonb[])) AS text)	1
+SELECT CAST(array_ndims(CAST('{{"1",NULL}}'::text AS jsonb[])) AS text)	2
+SELECT CAST(array_ndims(NULL::jsonb[]) AS text)	\\N
+SELECT CAST(array_ndims(CAST('[0:1]={"1.0","true"}'::text AS jsonb[])) AS text)	1
+SELECT CAST(array_ndims(CAST('{}'::text AS jsonb[])) AS text)	\\N
+SELECT CAST(array_ndims(CAST('{{"1"},{"1.0"}}'::text AS jsonb[])) AS text)	2
+SELECT CAST(array_ndims(CAST('{"1"}'::text AS jsonb[])) AS text)	1
+SELECT CAST(array_ndims(CAST('{"1"}'::text AS jsonb[])) AS text)	1
+SELECT CAST(array_ndims(NULL::jsonb[]) AS text)	\\N
+SELECT CAST(array_ndims(CAST('{"1","1.0","true"}'::text AS jsonb[])) AS text)	1
 SELECT CAST(array_ndims(CAST('{"4294967295","10","3","2","1","1","2","3","10","4294967295",NULL,"2","3"}'::text AS oid[])) AS text)	1
 SELECT CAST(array_ndims(CAST('{{{"1","2"},{"2","3"}},{{"3","10"},{NULL,"1"}}}'::text AS oid[])) AS text)	3
 SELECT CAST(array_ndims(CAST('{{"1"},{"2"}}'::text AS oid[])) AS text)	2
@@ -2655,6 +2775,18 @@ SELECT CAST(array_fill(CAST('00000000-0000-0000-0000-000000000002'::text AS uuid
 SELECT CAST(array_fill(CAST('00000000-0000-0000-0000-000000000001'::text AS uuid), CAST('{1,2,1}'::text AS integer[])) AS text)	{{{00000000-0000-0000-0000-000000000001},{00000000-0000-0000-0000-000000000001}}}
 SELECT CAST(array_fill(CAST('00000000-0000-0000-0000-0000000000ff'::text AS uuid), CAST('{-1}'::text AS integer[])) AS text)	ERROR 54000 array size exceeds the maximum allowed (134217727)
 SELECT CAST(array_fill(CAST('00000000-0000-0000-0000-0000000000ff'::text AS uuid), CAST('{1,2,1}'::text AS integer[])) AS text)	{{{00000000-0000-0000-0000-0000000000ff},{00000000-0000-0000-0000-0000000000ff}}}
+SELECT CAST(array_fill(CAST('1.0'::text AS jsonb), CAST('{0}'::text AS integer[])) AS text)	{}
+SELECT CAST(array_fill(CAST('1.0'::text AS jsonb), CAST('{1,2,1}'::text AS integer[])) AS text)	{{{1.0},{1.0}}}
+SELECT CAST(array_fill(CAST('null '::text AS jsonb), CAST('{-1}'::text AS integer[])) AS text)	ERROR 54000 array size exceeds the maximum allowed (134217727)
+SELECT CAST(array_fill(NULL::jsonb, CAST('{1,2,1}'::text AS integer[])) AS text)	{{{NULL},{NULL}}}
+SELECT CAST(array_fill(CAST('1.0'::text AS jsonb), CAST('{0}'::text AS integer[])) AS text)	{}
+SELECT CAST(array_fill(CAST('[]'::text AS jsonb), CAST('{2}'::text AS integer[])) AS text)	{[],[]}
+SELECT CAST(array_fill(CAST('1.0'::text AS jsonb), CAST('{-1}'::text AS integer[])) AS text)	ERROR 54000 array size exceeds the maximum allowed (134217727)
+SELECT CAST(array_fill(CAST('null '::text AS jsonb), CAST('{0}'::text AS integer[])) AS text)	{}
+SELECT CAST(array_fill(CAST('[]'::text AS jsonb), CAST('{2}'::text AS integer[])) AS text)	{[],[]}
+SELECT CAST(array_fill(NULL::jsonb, CAST('{2,3}'::text AS integer[])) AS text)	{{NULL,NULL,NULL},{NULL,NULL,NULL}}
+SELECT CAST(array_fill(CAST('null '::text AS jsonb), CAST('{2,3}'::text AS integer[])) AS text)	{{"null","null","null"},{"null","null","null"}}
+SELECT CAST(array_fill(CAST('1.0'::text AS jsonb), CAST('{}'::text AS integer[])) AS text)	{}
 SELECT CAST(array_fill(NULL::oid, CAST('{-1}'::text AS integer[])) AS text)	ERROR 54000 array size exceeds the maximum allowed (134217727)
 SELECT CAST(array_fill(CAST('3'::text AS oid), CAST('{1,2,1}'::text AS integer[])) AS text)	{{{3},{3}}}
 SELECT CAST(array_fill(NULL::oid, NULL::integer[]) AS text)	ERROR 22004 dimension array or low bound array cannot be null
@@ -2883,6 +3015,18 @@ SELECT CAST(array_fill(CAST('00000000-0000-0000-0000-0000000000ff'::text AS uuid
 SELECT CAST(array_fill(CAST('00000000-0000-0000-0000-0000000000ff'::text AS uuid), CAST('{}'::text AS integer[]), CAST('{1,2,1}'::text AS integer[])) AS text)	ERROR 2202E wrong number of array subscripts
 SELECT CAST(array_fill(NULL::uuid, CAST('{1,2,1}'::text AS integer[]), CAST('{2,3}'::text AS integer[])) AS text)	ERROR 2202E wrong number of array subscripts
 SELECT CAST(array_fill(CAST('80000000-0000-0000-0000-000000000001'::text AS uuid), CAST('{2,3}'::text AS integer[]), CAST('{2,3}'::text AS integer[])) AS text)	[2:3][3:5]={{80000000-0000-0000-0000-000000000001,80000000-0000-0000-0000-000000000001,80000000-0000-0000-0000-000000000001},{80000000-0000-0000-0000-000000000001,80000000-0000-0000-0000-000000000001,80000000-0000-0000-0000-000000000001}}
+SELECT CAST(array_fill(CAST('1'::text AS jsonb), CAST('{2}'::text AS integer[]), CAST('{-1}'::text AS integer[])) AS text)	[-1:0]={1,1}
+SELECT CAST(array_fill(CAST('1'::text AS jsonb), CAST('{2}'::text AS integer[]), CAST('{{1,2}}'::text AS integer[])) AS text)	ERROR 2202E wrong number of array subscripts
+SELECT CAST(array_fill(CAST('null '::text AS jsonb), CAST('{2}'::text AS integer[]), NULL::integer[]) AS text)	ERROR 22004 dimension array or low bound array cannot be null
+SELECT CAST(array_fill(CAST('null '::text AS jsonb), NULL::integer[], CAST('{2,NULL}'::text AS integer[])) AS text)	ERROR 22004 dimension array or low bound array cannot be null
+SELECT CAST(array_fill(CAST('1.0'::text AS jsonb), NULL::integer[], CAST('{-1}'::text AS integer[])) AS text)	ERROR 22004 dimension array or low bound array cannot be null
+SELECT CAST(array_fill(CAST('[]'::text AS jsonb), CAST('{{1,2}}'::text AS integer[]), CAST('{2,NULL}'::text AS integer[])) AS text)	ERROR 2202E wrong number of array subscripts
+SELECT CAST(array_fill(CAST('[]'::text AS jsonb), CAST('{1,2,1}'::text AS integer[]), CAST('{1,2,1}'::text AS integer[])) AS text)	[1:1][2:3][1:1]={{{[]},{[]}}}
+SELECT CAST(array_fill(CAST('true'::text AS jsonb), CAST('{{1,2}}'::text AS integer[]), CAST('{2}'::text AS integer[])) AS text)	ERROR 2202E wrong number of array subscripts
+SELECT CAST(array_fill(CAST('null '::text AS jsonb), NULL::integer[], CAST('{}'::text AS integer[])) AS text)	ERROR 22004 dimension array or low bound array cannot be null
+SELECT CAST(array_fill(CAST('1.0'::text AS jsonb), CAST('{0}'::text AS integer[]), CAST('{{1,2}}'::text AS integer[])) AS text)	ERROR 2202E wrong number of array subscripts
+SELECT CAST(array_fill(CAST('[]'::text AS jsonb), CAST('{-1}'::text AS integer[]), CAST('{{1,2}}'::text AS integer[])) AS text)	ERROR 2202E wrong number of array subscripts
+SELECT CAST(array_fill(NULL::jsonb, CAST('{2,3}'::text AS integer[]), CAST('{2}'::text AS integer[])) AS text)	ERROR 2202E wrong number of array subscripts
 SELECT CAST(array_fill(CAST('3'::text AS oid), CAST('{}'::text AS integer[]), CAST('{-1}'::text AS integer[])) AS text)	ERROR 2202E wrong number of array subscripts
 SELECT CAST(array_fill(NULL::oid, CAST('{{1,2}}'::text AS integer[]), CAST('{-1}'::text AS integer[])) AS text)	ERROR 2202E wrong number of array subscripts
 SELECT CAST(array_fill(CAST('1'::text AS oid), CAST('{1,2,1}'::text AS integer[]), CAST('{{1,2}}'::text AS integer[])) AS text)	ERROR 2202E wrong number of array subscripts
@@ -3111,6 +3255,18 @@ SELECT CAST(array_lower(CAST('{"80000000-0000-0000-0000-000000000001","00000000-
 SELECT CAST(array_lower(CAST('[2:3][-1:0]={{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001"},{"00000000-0000-0000-0000-0000000000ff","80000000-0000-0000-0000-000000000001"}}'::text AS uuid[]), '-1'::integer) AS text)	\\N
 SELECT CAST(array_lower(CAST('{{{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001"},{"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}},{{"00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-000000000002"},{NULL,"00000000-0000-0000-0000-000000000001"}}}'::text AS uuid[]), '1'::integer) AS text)	1
 SELECT CAST(array_lower(CAST('[-2:0]={"00000000-0000-0000-0000-000000000001",NULL,"ffffffff-0000-0000-0000-000000000001"}'::text AS uuid[]), '1'::integer) AS text)	-2
+SELECT CAST(array_lower(CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]), '4'::integer) AS text)	\\N
+SELECT CAST(array_lower(NULL::jsonb[], '-1'::integer) AS text)	\\N
+SELECT CAST(array_lower(CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]), '3'::integer) AS text)	\\N
+SELECT CAST(array_lower(CAST('{{"1",NULL}}'::text AS jsonb[]), '4'::integer) AS text)	\\N
+SELECT CAST(array_lower(CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[]), '3'::integer) AS text)	\\N
+SELECT CAST(array_lower(CAST('{NULL}'::text AS jsonb[]), '1'::integer) AS text)	1
+SELECT CAST(array_lower(CAST('{{"1"},{"1.0"}}'::text AS jsonb[]), '4'::integer) AS text)	\\N
+SELECT CAST(array_lower(CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[]), '4'::integer) AS text)	\\N
+SELECT CAST(array_lower(CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[]), '-1'::integer) AS text)	\\N
+SELECT CAST(array_lower(CAST('{"1"}'::text AS jsonb[]), '1'::integer) AS text)	1
+SELECT CAST(array_lower(CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]), '2'::integer) AS text)	\\N
+SELECT CAST(array_lower(CAST('{}'::text AS jsonb[]), '0'::integer) AS text)	\\N
 SELECT CAST(array_lower(CAST('[-2:0]={"1",NULL,"2"}'::text AS oid[]), '0'::integer) AS text)	\\N
 SELECT CAST(array_lower(CAST('{{{"1","2"},{"2","3"}},{{"3","10"},{NULL,"1"}}}'::text AS oid[]), '3'::integer) AS text)	1
 SELECT CAST(array_lower(CAST('{{{"1","2"},{"2","3"}},{{"3","10"},{NULL,"1"}}}'::text AS oid[]), '-1'::integer) AS text)	\\N
@@ -3339,6 +3495,18 @@ SELECT CAST(array_upper(CAST('{"00000000-0000-0000-0000-000000000002",NULL,"0000
 SELECT CAST(array_upper(CAST('{"00000000-0000-0000-0000-000000000001"}'::text AS uuid[]), '2'::integer) AS text)	\\N
 SELECT CAST(array_upper(CAST('[2:3][-1:0]={{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001"},{"00000000-0000-0000-0000-0000000000ff","80000000-0000-0000-0000-000000000001"}}'::text AS uuid[]), '-1'::integer) AS text)	\\N
 SELECT CAST(array_upper(CAST('{"00000000-0000-0000-0000-000000000002",NULL,"00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","80000000-0000-0000-0000-000000000001"}'::text AS uuid[]), '-1'::integer) AS text)	\\N
+SELECT CAST(array_upper(CAST('{}'::text AS jsonb[]), '0'::integer) AS text)	\\N
+SELECT CAST(array_upper(CAST('{}'::text AS jsonb[]), '3'::integer) AS text)	\\N
+SELECT CAST(array_upper(CAST('{{"1",NULL}}'::text AS jsonb[]), '2'::integer) AS text)	2
+SELECT CAST(array_upper(CAST('{{"1"},{"1.0"}}'::text AS jsonb[]), '2'::integer) AS text)	1
+SELECT CAST(array_upper(CAST('[0:1]={"1.0","true"}'::text AS jsonb[]), '0'::integer) AS text)	\\N
+SELECT CAST(array_upper(NULL::jsonb[], '2'::integer) AS text)	\\N
+SELECT CAST(array_upper(CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[]), '4'::integer) AS text)	\\N
+SELECT CAST(array_upper(CAST('{"1","1.0","true"}'::text AS jsonb[]), '0'::integer) AS text)	\\N
+SELECT CAST(array_upper(NULL::jsonb[], '1'::integer) AS text)	\\N
+SELECT CAST(array_upper(CAST('{{"1"},{"1.0"}}'::text AS jsonb[]), '-1'::integer) AS text)	\\N
+SELECT CAST(array_upper(CAST('{{"1",NULL}}'::text AS jsonb[]), NULL::integer) AS text)	\\N
+SELECT CAST(array_upper(NULL::jsonb[], '1'::integer) AS text)	\\N
 SELECT CAST(array_upper(CAST('[0:1]={"2","3"}'::text AS oid[]), '3'::integer) AS text)	\\N
 SELECT CAST(array_upper(CAST('[2:3][-1:0]={{"1","2"},{"3","4294967295"}}'::text AS oid[]), '3'::integer) AS text)	\\N
 SELECT CAST(array_upper(CAST('{}'::text AS oid[]), '4'::integer) AS text)	\\N
@@ -3567,6 +3735,18 @@ SELECT CAST(array_length(CAST('{}'::text AS uuid[]), '-1'::integer) AS text)	\\N
 SELECT CAST(array_length(CAST('{"00000000-0000-0000-0000-000000000001"}'::text AS uuid[]), '1'::integer) AS text)	1
 SELECT CAST(array_length(CAST('{"00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[]), '2'::integer) AS text)	\\N
 SELECT CAST(array_length(CAST('{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[]), '0'::integer) AS text)	\\N
+SELECT CAST(array_length(CAST('{"1","1.0","true"}'::text AS jsonb[]), '-1'::integer) AS text)	\\N
+SELECT CAST(array_length(CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[]), '-1'::integer) AS text)	\\N
+SELECT CAST(array_length(CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]), '1'::integer) AS text)	13
+SELECT CAST(array_length(CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[]), '4'::integer) AS text)	\\N
+SELECT CAST(array_length(CAST('[0:1]={"1.0","true"}'::text AS jsonb[]), '2'::integer) AS text)	\\N
+SELECT CAST(array_length(CAST('{{"1",NULL}}'::text AS jsonb[]), '-1'::integer) AS text)	\\N
+SELECT CAST(array_length(CAST('{{"1"},{"1.0"}}'::text AS jsonb[]), '4'::integer) AS text)	\\N
+SELECT CAST(array_length(CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]), '4'::integer) AS text)	\\N
+SELECT CAST(array_length(CAST('{NULL}'::text AS jsonb[]), '3'::integer) AS text)	\\N
+SELECT CAST(array_length(NULL::jsonb[], '3'::integer) AS text)	\\N
+SELECT CAST(array_length(CAST('{"1"}'::text AS jsonb[]), '4'::integer) AS text)	\\N
+SELECT CAST(array_length(CAST('{"true","true"}'::text AS jsonb[]), NULL::integer) AS text)	\\N
 SELECT CAST(array_length(CAST('[2:3][-1:0]={{"1","2"},{"3","4294967295"}}'::text AS oid[]), '-1'::integer) AS text)	\\N
 SELECT CAST(array_length(CAST('[0:1]={"2","3"}'::text AS oid[]), '-1'::integer) AS text)	\\N
 SELECT CAST(array_length(CAST('{"1"}'::text AS oid[]), '2'::integer) AS text)	\\N
@@ -3795,6 +3975,18 @@ SELECT CAST(arrayoverlap(CAST('{}'::text AS uuid[]), CAST('{"00000000-0000-0000-
 SELECT CAST(arrayoverlap(CAST('{"00000000-0000-0000-0000-000000000002",NULL,"00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","80000000-0000-0000-0000-000000000001"}'::text AS uuid[]), CAST('{"00000000-0000-0000-0000-000000000002",NULL,"00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","80000000-0000-0000-0000-000000000001"}'::text AS uuid[])) AS text)	true
 SELECT CAST(arrayoverlap(NULL::uuid[], CAST('{"00000000-0000-0000-0000-000000000002",NULL,"00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","80000000-0000-0000-0000-000000000001"}'::text AS uuid[])) AS text)	\\N
 SELECT CAST(arrayoverlap(CAST('[0:1]={"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[]), CAST('{"00000000-0000-0000-0000-000000000001"}'::text AS uuid[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{NULL}'::text AS jsonb[]), CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[]), CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[])) AS text)	true
+SELECT CAST(arrayoverlap(NULL::jsonb[], CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[])) AS text)	\\N
+SELECT CAST(arrayoverlap(CAST('{"1","1.0","true"}'::text AS jsonb[]), CAST('[0:1]={"1.0","true"}'::text AS jsonb[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[]), CAST('{}'::text AS jsonb[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{{"1",NULL}}'::text AS jsonb[]), CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[])) AS text)	true
+SELECT CAST(arrayoverlap(NULL::jsonb[], CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[])) AS text)	\\N
+SELECT CAST(arrayoverlap(CAST('{NULL}'::text AS jsonb[]), CAST('{"1"}'::text AS jsonb[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[]), CAST('{{"1"},{"1.0"}}'::text AS jsonb[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{{"1"},{"1.0"}}'::text AS jsonb[]), CAST('{NULL}'::text AS jsonb[])) AS text)	false
+SELECT CAST(arrayoverlap(NULL::jsonb[], CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[])) AS text)	\\N
+SELECT CAST(arrayoverlap(CAST('{"1"}'::text AS jsonb[]), CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[])) AS text)	true
 SELECT CAST(arrayoverlap(CAST('{"4294967295","10","3","2","1","1","2","3","10","4294967295",NULL,"2","3"}'::text AS oid[]), CAST('{{"1","2"},{"3","10"}}'::text AS oid[])) AS text)	true
 SELECT CAST(arrayoverlap(CAST('{"10",NULL,"1","1","4294967295"}'::text AS oid[]), CAST('{"1"}'::text AS oid[])) AS text)	true
 SELECT CAST(arrayoverlap(CAST('{{"1"},{"2"}}'::text AS oid[]), CAST('[0:1]={"2","3"}'::text AS oid[])) AS text)	true
@@ -4023,6 +4215,18 @@ SELECT CAST(arraycontains(CAST('{{"00000000-0000-0000-0000-000000000001",NULL}}'
 SELECT CAST(arraycontains(CAST('[-2:0]={"00000000-0000-0000-0000-000000000001",NULL,"ffffffff-0000-0000-0000-000000000001"}'::text AS uuid[]), CAST('{"00000000-0000-0000-0000-000000000001"}'::text AS uuid[])) AS text)	true
 SELECT CAST(arraycontains(NULL::uuid[], CAST('{{{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001"},{"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}},{{"00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-000000000002"},{NULL,"00000000-0000-0000-0000-000000000001"}}}'::text AS uuid[])) AS text)	\\N
 SELECT CAST(arraycontains(CAST('{"80000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002","00000000-0000-0000-0000-0000000000ff","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-000000000002","80000000-0000-0000-0000-000000000001",NULL,"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[]), NULL::uuid[]) AS text)	\\N
+SELECT CAST(arraycontains(CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[]), CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[]), CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{NULL}'::text AS jsonb[]), CAST('{"1"}'::text AS jsonb[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{}'::text AS jsonb[]), NULL::jsonb[]) AS text)	\\N
+SELECT CAST(arraycontains(CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[]), CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[])) AS text)	false
+SELECT CAST(arraycontains(CAST('[0:1]={"1.0","true"}'::text AS jsonb[]), CAST('{"true","true"}'::text AS jsonb[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{NULL}'::text AS jsonb[]), CAST('{}'::text AS jsonb[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{}'::text AS jsonb[]), CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{{"1",NULL}}'::text AS jsonb[]), CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"1"}'::text AS jsonb[]), CAST('{"1","1.0","true"}'::text AS jsonb[])) AS text)	false
+SELECT CAST(arraycontains(CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[]), CAST('{NULL}'::text AS jsonb[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{{"1"},{"1.0"}}'::text AS jsonb[]), CAST('{NULL}'::text AS jsonb[])) AS text)	false
 SELECT CAST(arraycontains(CAST('{"10",NULL,"1","1","4294967295"}'::text AS oid[]), CAST('{{{"1","2"},{"2","3"}},{{"3","10"},{NULL,"1"}}}'::text AS oid[])) AS text)	false
 SELECT CAST(arraycontains(CAST('[2:3][-1:0]={{"1","2"},{"3","4294967295"}}'::text AS oid[]), CAST('{NULL}'::text AS oid[])) AS text)	false
 SELECT CAST(arraycontains(NULL::oid[], NULL::oid[]) AS text)	\\N
@@ -4251,6 +4455,18 @@ SELECT CAST(arraycontained(CAST('{{"00000000-0000-0000-0000-000000000001","fffff
 SELECT CAST(arraycontained(CAST('{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[]), CAST('{NULL}'::text AS uuid[])) AS text)	false
 SELECT CAST(arraycontained(CAST('{"80000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002","00000000-0000-0000-0000-0000000000ff","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-000000000002","80000000-0000-0000-0000-000000000001",NULL,"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[]), CAST('[-2:0]={"00000000-0000-0000-0000-000000000001",NULL,"ffffffff-0000-0000-0000-000000000001"}'::text AS uuid[])) AS text)	false
 SELECT CAST(arraycontained(CAST('{"00000000-0000-0000-0000-000000000002",NULL,"00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","80000000-0000-0000-0000-000000000001"}'::text AS uuid[]), CAST('[-2:0]={"00000000-0000-0000-0000-000000000001",NULL,"ffffffff-0000-0000-0000-000000000001"}'::text AS uuid[])) AS text)	false
+SELECT CAST(arraycontained(NULL::jsonb[], CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[])) AS text)	\\N
+SELECT CAST(arraycontained(CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[]), CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[]), CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[])) AS text)	false
+SELECT CAST(arraycontained(CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[]), CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"true","true"}'::text AS jsonb[]), CAST('{"true","true"}'::text AS jsonb[])) AS text)	true
+SELECT CAST(arraycontained(CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[]), CAST('{}'::text AS jsonb[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[]), CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[])) AS text)	false
+SELECT CAST(arraycontained(CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[]), CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[])) AS text)	true
+SELECT CAST(arraycontained(CAST('{{"1"},{"1.0"}}'::text AS jsonb[]), CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[])) AS text)	true
+SELECT CAST(arraycontained(CAST('{{"1"},{"1.0"}}'::text AS jsonb[]), CAST('[0:1]={"1.0","true"}'::text AS jsonb[])) AS text)	true
+SELECT CAST(arraycontained(CAST('{"true","true"}'::text AS jsonb[]), CAST('{"1","1.0","true"}'::text AS jsonb[])) AS text)	true
+SELECT CAST(arraycontained(CAST('{}'::text AS jsonb[]), CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[])) AS text)	true
 SELECT CAST(arraycontained(CAST('[2:3][-1:0]={{"1","2"},{"3","4294967295"}}'::text AS oid[]), CAST('{{"1"},{"2"}}'::text AS oid[])) AS text)	false
 SELECT CAST(arraycontained(CAST('{"1"}'::text AS oid[]), CAST('{"1"}'::text AS oid[])) AS text)	true
 SELECT CAST(arraycontained(CAST('[0:1]={"2","3"}'::text AS oid[]), CAST('{}'::text AS oid[])) AS text)	false
@@ -4479,6 +4695,18 @@ SELECT CAST(array_remove(CAST('{"80000000-0000-0000-0000-000000000001","00000000
 SELECT CAST(array_remove(CAST('{NULL}'::text AS uuid[]), CAST('00000000-0000-0000-0000-000000000002'::text AS uuid)) AS text)	{NULL}
 SELECT CAST(array_remove(NULL::uuid[], CAST('00000000-0000-0000-0000-000000000002'::text AS uuid)) AS text)	\\N
 SELECT CAST(array_remove(CAST('{}'::text AS uuid[]), CAST('00000000-0000-0000-0000-0000000000ff'::text AS uuid)) AS text)	{}
+SELECT CAST(array_remove(CAST('{NULL}'::text AS jsonb[]), CAST('[]'::text AS jsonb)) AS text)	{NULL}
+SELECT CAST(array_remove(CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[]), CAST('1.0'::text AS jsonb)) AS text)	ERROR 0A000 removing elements from multidimensional arrays is not supported
+SELECT CAST(array_remove(CAST('[0:1]={"1.0","true"}'::text AS jsonb[]), CAST('1'::text AS jsonb)) AS text)	[0:0]={true}
+SELECT CAST(array_remove(CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[]), NULL::jsonb) AS text)	ERROR 0A000 removing elements from multidimensional arrays is not supported
+SELECT CAST(array_remove(CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[]), CAST('1'::text AS jsonb)) AS text)	ERROR 0A000 removing elements from multidimensional arrays is not supported
+SELECT CAST(array_remove(CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]), CAST('1'::text AS jsonb)) AS text)	{"null",[],true,true,[],"null",NULL,true}
+SELECT CAST(array_remove(CAST('{{"1"},{"1.0"}}'::text AS jsonb[]), CAST('1'::text AS jsonb)) AS text)	ERROR 0A000 removing elements from multidimensional arrays is not supported
+SELECT CAST(array_remove(CAST('{{"1"},{"1.0"}}'::text AS jsonb[]), NULL::jsonb) AS text)	ERROR 0A000 removing elements from multidimensional arrays is not supported
+SELECT CAST(array_remove(CAST('{NULL}'::text AS jsonb[]), CAST('1'::text AS jsonb)) AS text)	{NULL}
+SELECT CAST(array_remove(CAST('{"1","1.0","true"}'::text AS jsonb[]), CAST('null '::text AS jsonb)) AS text)	{1,1.0,true}
+SELECT CAST(array_remove(CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[]), CAST('[]'::text AS jsonb)) AS text)	ERROR 0A000 removing elements from multidimensional arrays is not supported
+SELECT CAST(array_remove(CAST('{"true","true"}'::text AS jsonb[]), CAST('1.0'::text AS jsonb)) AS text)	{true,true}
 SELECT CAST(array_remove(CAST('{"4294967295","10","3","2","1","1","2","3","10","4294967295",NULL,"2","3"}'::text AS oid[]), CAST('10'::text AS oid)) AS text)	{4294967295,3,2,1,1,2,3,4294967295,NULL,2,3}
 SELECT CAST(array_remove(CAST('{{"1","2"},{"3","10"}}'::text AS oid[]), CAST('10'::text AS oid)) AS text)	ERROR 0A000 removing elements from multidimensional arrays is not supported
 SELECT CAST(array_remove(CAST('{"4294967295","10","3","2","1","1","2","3","10","4294967295",NULL,"2","3"}'::text AS oid[]), CAST('4294967295'::text AS oid)) AS text)	{10,3,2,1,1,2,3,10,NULL,2,3}
@@ -4707,6 +4935,18 @@ SELECT CAST(array_replace(CAST('{"00000000-0000-0000-0000-000000000001"}'::text 
 SELECT CAST(array_replace(CAST('[0:1]={"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[]), CAST('00000000-0000-0000-0000-0000000000ff'::text AS uuid), CAST('00000000-0000-0000-0000-000000000002'::text AS uuid)) AS text)	[0:1]={ffffffff-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000002}
 SELECT CAST(array_replace(CAST('[-2:0]={"00000000-0000-0000-0000-000000000001",NULL,"ffffffff-0000-0000-0000-000000000001"}'::text AS uuid[]), CAST('80000000-0000-0000-0000-000000000001'::text AS uuid), CAST('00000000-0000-0000-0000-000000000001'::text AS uuid)) AS text)	[-2:0]={00000000-0000-0000-0000-000000000001,NULL,ffffffff-0000-0000-0000-000000000001}
 SELECT CAST(array_replace(CAST('[2:3][-1:0]={{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001"},{"00000000-0000-0000-0000-0000000000ff","80000000-0000-0000-0000-000000000001"}}'::text AS uuid[]), CAST('80000000-0000-0000-0000-000000000001'::text AS uuid), CAST('80000000-0000-0000-0000-000000000001'::text AS uuid)) AS text)	[2:3][-1:0]={{00000000-0000-0000-0000-000000000001,ffffffff-0000-0000-0000-000000000001},{00000000-0000-0000-0000-0000000000ff,80000000-0000-0000-0000-000000000001}}
+SELECT CAST(array_replace(CAST('{}'::text AS jsonb[]), CAST('[]'::text AS jsonb), CAST('[]'::text AS jsonb)) AS text)	{}
+SELECT CAST(array_replace(CAST('{{"1"},{"1.0"}}'::text AS jsonb[]), CAST('[]'::text AS jsonb), CAST('1'::text AS jsonb)) AS text)	{{1},{1.0}}
+SELECT CAST(array_replace(CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[]), CAST('true'::text AS jsonb), NULL::jsonb) AS text)	{[],NULL,1,1,"null"}
+SELECT CAST(array_replace(CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]), NULL::jsonb, CAST('1.0'::text AS jsonb)) AS text)	{"null",[],true,1.0,1,1,1.0,true,[],"null",1.0,1.0,true}
+SELECT CAST(array_replace(CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[]), NULL::jsonb, CAST('1.0'::text AS jsonb)) AS text)	[2:3][-1:0]={{1,1.0},{true,"null"}}
+SELECT CAST(array_replace(CAST('{{"1"},{"1.0"}}'::text AS jsonb[]), CAST('true'::text AS jsonb), CAST('null '::text AS jsonb)) AS text)	{{1},{1.0}}
+SELECT CAST(array_replace(NULL::jsonb[], NULL::jsonb, CAST('[]'::text AS jsonb)) AS text)	\\N
+SELECT CAST(array_replace(NULL::jsonb[], CAST('1'::text AS jsonb), CAST('1.0'::text AS jsonb)) AS text)	\\N
+SELECT CAST(array_replace(CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[]), CAST('null '::text AS jsonb), CAST('null '::text AS jsonb)) AS text)	{{{1,1.0},{1.0,true}},{{true,[]},{NULL,1}}}
+SELECT CAST(array_replace(CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[]), CAST('[]'::text AS jsonb), CAST('1'::text AS jsonb)) AS text)	{{1,1.0},{true,1}}
+SELECT CAST(array_replace(CAST('{"1","1.0","true"}'::text AS jsonb[]), CAST('1'::text AS jsonb), NULL::jsonb) AS text)	{NULL,NULL,true}
+SELECT CAST(array_replace(CAST('[0:1]={"1.0","true"}'::text AS jsonb[]), CAST('1.0'::text AS jsonb), CAST('true'::text AS jsonb)) AS text)	[0:1]={true,true}
 SELECT CAST(array_replace(CAST('{"1","2","3"}'::text AS oid[]), CAST('3'::text AS oid), NULL::oid) AS text)	{1,2,NULL}
 SELECT CAST(array_replace(CAST('{{{"1","2"},{"2","3"}},{{"3","10"},{NULL,"1"}}}'::text AS oid[]), CAST('3'::text AS oid), CAST('1'::text AS oid)) AS text)	{{{1,2},{2,1}},{{1,10},{NULL,1}}}
 SELECT CAST(array_replace(CAST('{NULL}'::text AS oid[]), CAST('1'::text AS oid), CAST('3'::text AS oid)) AS text)	{NULL}
@@ -4935,6 +5175,18 @@ SELECT CAST(cardinality(CAST('{"00000000-0000-0000-0000-0000000000ff","00000000-
 SELECT CAST(cardinality(CAST('{"80000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002","00000000-0000-0000-0000-0000000000ff","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-000000000002","80000000-0000-0000-0000-000000000001",NULL,"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[])) AS text)	13
 SELECT CAST(cardinality(CAST('{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[])) AS text)	3
 SELECT CAST(cardinality(CAST('{}'::text AS uuid[])) AS text)	0
+SELECT CAST(cardinality(CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[])) AS text)	4
+SELECT CAST(cardinality(CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[])) AS text)	8
+SELECT CAST(cardinality(CAST('{NULL}'::text AS jsonb[])) AS text)	1
+SELECT CAST(cardinality(CAST('[0:1]={"1.0","true"}'::text AS jsonb[])) AS text)	2
+SELECT CAST(cardinality(CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[])) AS text)	3
+SELECT CAST(cardinality(CAST('{"1","1.0","true"}'::text AS jsonb[])) AS text)	3
+SELECT CAST(cardinality(CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[])) AS text)	4
+SELECT CAST(cardinality(CAST('{"1"}'::text AS jsonb[])) AS text)	1
+SELECT CAST(cardinality(CAST('[0:1]={"1.0","true"}'::text AS jsonb[])) AS text)	2
+SELECT CAST(cardinality(CAST('{NULL}'::text AS jsonb[])) AS text)	1
+SELECT CAST(cardinality(CAST('{"1"}'::text AS jsonb[])) AS text)	1
+SELECT CAST(cardinality(CAST('{{"1",NULL}}'::text AS jsonb[])) AS text)	2
 SELECT CAST(cardinality(CAST('{"1","2","3"}'::text AS oid[])) AS text)	3
 SELECT CAST(cardinality(CAST('[0:1]={"2","3"}'::text AS oid[])) AS text)	2
 SELECT CAST(cardinality(CAST('{{"1",NULL}}'::text AS oid[])) AS text)	2
@@ -5163,6 +5415,18 @@ SELECT CAST(width_bucket(NULL::uuid, CAST('{{"00000000-0000-0000-0000-0000000000
 SELECT CAST(width_bucket(NULL::uuid, NULL::uuid[]) AS text)	\\N
 SELECT CAST(width_bucket(CAST('00000000-0000-0000-0000-0000000000ff'::text AS uuid), CAST('{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[])) AS text)	1
 SELECT CAST(width_bucket(CAST('ffffffff-0000-0000-0000-000000000001'::text AS uuid), CAST('{{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001"},{"00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-000000000002"}}'::text AS uuid[])) AS text)	ERROR 2202E thresholds must be one-dimensional array
+SELECT CAST(width_bucket(CAST('1'::text AS jsonb), CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[])) AS text)	ERROR 22004 thresholds array must not contain NULLs
+SELECT CAST(width_bucket(NULL::jsonb, NULL::jsonb[]) AS text)	\\N
+SELECT CAST(width_bucket(CAST('null '::text AS jsonb), CAST('{}'::text AS jsonb[])) AS text)	0
+SELECT CAST(width_bucket(CAST('[]'::text AS jsonb), CAST('{"1","1.0","true"}'::text AS jsonb[])) AS text)	0
+SELECT CAST(width_bucket(CAST('[]'::text AS jsonb), CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[])) AS text)	ERROR 22004 thresholds array must not contain NULLs
+SELECT CAST(width_bucket(CAST('1.0'::text AS jsonb), CAST('{"1"}'::text AS jsonb[])) AS text)	1
+SELECT CAST(width_bucket(CAST('1.0'::text AS jsonb), CAST('{{"1",NULL}}'::text AS jsonb[])) AS text)	ERROR 2202E thresholds must be one-dimensional array
+SELECT CAST(width_bucket(CAST('1.0'::text AS jsonb), CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[])) AS text)	ERROR 2202E thresholds must be one-dimensional array
+SELECT CAST(width_bucket(CAST('true'::text AS jsonb), CAST('{{"1"},{"1.0"}}'::text AS jsonb[])) AS text)	ERROR 2202E thresholds must be one-dimensional array
+SELECT CAST(width_bucket(CAST('[]'::text AS jsonb), CAST('{"true","true"}'::text AS jsonb[])) AS text)	0
+SELECT CAST(width_bucket(CAST('[]'::text AS jsonb), CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[])) AS text)	ERROR 2202E thresholds must be one-dimensional array
+SELECT CAST(width_bucket(CAST('1'::text AS jsonb), CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[])) AS text)	ERROR 22004 thresholds array must not contain NULLs
 SELECT CAST(width_bucket(CAST('1'::text AS oid), CAST('[0:1]={"2","3"}'::text AS oid[])) AS text)	0
 SELECT CAST(width_bucket(CAST('1'::text AS oid), CAST('[2:3][-1:0]={{"1","2"},{"3","4294967295"}}'::text AS oid[])) AS text)	ERROR 2202E thresholds must be one-dimensional array
 SELECT CAST(width_bucket(CAST('10'::text AS oid), CAST('{"4294967295","10","3","2","1","1","2","3","10","4294967295",NULL,"2","3"}'::text AS oid[])) AS text)	ERROR 22004 thresholds array must not contain NULLs
@@ -5391,6 +5655,18 @@ SELECT CAST(array_position(CAST('{NULL}'::text AS uuid[]), CAST('00000000-0000-0
 SELECT CAST(array_position(CAST('{"00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[]), CAST('80000000-0000-0000-0000-000000000001'::text AS uuid)) AS text)	\\N
 SELECT CAST(array_position(CAST('{"00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[]), NULL::uuid) AS text)	\\N
 SELECT CAST(array_position(CAST('[2:3][-1:0]={{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001"},{"00000000-0000-0000-0000-0000000000ff","80000000-0000-0000-0000-000000000001"}}'::text AS uuid[]), CAST('80000000-0000-0000-0000-000000000001'::text AS uuid)) AS text)	ERROR 0A000 searching for elements in multidimensional arrays is not supported
+SELECT CAST(array_position(CAST('{"true","true"}'::text AS jsonb[]), CAST('null '::text AS jsonb)) AS text)	\\N
+SELECT CAST(array_position(CAST('[0:1]={"1.0","true"}'::text AS jsonb[]), CAST('null '::text AS jsonb)) AS text)	\\N
+SELECT CAST(array_position(CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[]), NULL::jsonb) AS text)	ERROR 0A000 searching for elements in multidimensional arrays is not supported
+SELECT CAST(array_position(CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[]), CAST('true'::text AS jsonb)) AS text)	ERROR 0A000 searching for elements in multidimensional arrays is not supported
+SELECT CAST(array_position(CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[]), CAST('1.0'::text AS jsonb)) AS text)	3
+SELECT CAST(array_position(CAST('{NULL}'::text AS jsonb[]), CAST('null '::text AS jsonb)) AS text)	\\N
+SELECT CAST(array_position(CAST('{NULL}'::text AS jsonb[]), CAST('1'::text AS jsonb)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[]), CAST('[]'::text AS jsonb)) AS text)	1
+SELECT CAST(array_position(CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[]), NULL::jsonb) AS text)	ERROR 0A000 searching for elements in multidimensional arrays is not supported
+SELECT CAST(array_position(CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[]), CAST('1'::text AS jsonb)) AS text)	-2
+SELECT CAST(array_position(CAST('{{"1"},{"1.0"}}'::text AS jsonb[]), CAST('null '::text AS jsonb)) AS text)	ERROR 0A000 searching for elements in multidimensional arrays is not supported
+SELECT CAST(array_position(CAST('{"1"}'::text AS jsonb[]), CAST('true'::text AS jsonb)) AS text)	\\N
 SELECT CAST(array_position(CAST('[2:3][-1:0]={{"1","2"},{"3","4294967295"}}'::text AS oid[]), CAST('4294967295'::text AS oid)) AS text)	ERROR 0A000 searching for elements in multidimensional arrays is not supported
 SELECT CAST(array_position(CAST('{"3","3"}'::text AS oid[]), CAST('4294967295'::text AS oid)) AS text)	\\N
 SELECT CAST(array_position(CAST('{"1"}'::text AS oid[]), CAST('3'::text AS oid)) AS text)	\\N
@@ -5619,6 +5895,18 @@ SELECT CAST(array_position(CAST('[2:3][-1:0]={{"00000000-0000-0000-0000-00000000
 SELECT CAST(array_position(CAST('[0:1]={"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[]), CAST('80000000-0000-0000-0000-000000000001'::text AS uuid), '2'::integer) AS text)	\\N
 SELECT CAST(array_position(CAST('{"00000000-0000-0000-0000-000000000001"}'::text AS uuid[]), CAST('ffffffff-0000-0000-0000-000000000001'::text AS uuid), '-1'::integer) AS text)	\\N
 SELECT CAST(array_position(CAST('[-2:0]={"00000000-0000-0000-0000-000000000001",NULL,"ffffffff-0000-0000-0000-000000000001"}'::text AS uuid[]), CAST('00000000-0000-0000-0000-000000000001'::text AS uuid), '1'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[]), NULL::jsonb, '0'::integer) AS text)	ERROR 0A000 searching for elements in multidimensional arrays is not supported
+SELECT CAST(array_position(NULL::jsonb[], NULL::jsonb, '-1'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"1"}'::text AS jsonb[]), CAST('1.0'::text AS jsonb), '3'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"1","1.0","true"}'::text AS jsonb[]), CAST('1.0'::text AS jsonb), '4'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{{"1",NULL}}'::text AS jsonb[]), CAST('1.0'::text AS jsonb), '3'::integer) AS text)	ERROR 0A000 searching for elements in multidimensional arrays is not supported
+SELECT CAST(array_position(CAST('{"true","true"}'::text AS jsonb[]), CAST('null '::text AS jsonb), '1'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[]), CAST('1.0'::text AS jsonb), '2'::integer) AS text)	ERROR 0A000 searching for elements in multidimensional arrays is not supported
+SELECT CAST(array_position(CAST('{"1","1.0","true"}'::text AS jsonb[]), NULL::jsonb, NULL::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[]), NULL::jsonb, '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"true","true"}'::text AS jsonb[]), CAST('null '::text AS jsonb), '-1'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[]), CAST('null '::text AS jsonb), NULL::integer) AS text)	ERROR 0A000 searching for elements in multidimensional arrays is not supported
+SELECT CAST(array_position(CAST('{{"1"},{"1.0"}}'::text AS jsonb[]), NULL::jsonb, '4'::integer) AS text)	ERROR 0A000 searching for elements in multidimensional arrays is not supported
 SELECT CAST(array_position(CAST('{{{"1","2"},{"2","3"}},{{"3","10"},{NULL,"1"}}}'::text AS oid[]), CAST('4294967295'::text AS oid), '0'::integer) AS text)	ERROR 0A000 searching for elements in multidimensional arrays is not supported
 SELECT CAST(array_position(NULL::oid[], CAST('3'::text AS oid), '4'::integer) AS text)	\\N
 SELECT CAST(array_position(CAST('{{"1"},{"2"}}'::text AS oid[]), CAST('2'::text AS oid), NULL::integer) AS text)	ERROR 0A000 searching for elements in multidimensional arrays is not supported
@@ -5847,6 +6135,18 @@ SELECT CAST(array_positions(CAST('{"00000000-0000-0000-0000-000000000002",NULL,"
 SELECT CAST(array_positions(CAST('[2:3][-1:0]={{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001"},{"00000000-0000-0000-0000-0000000000ff","80000000-0000-0000-0000-000000000001"}}'::text AS uuid[]), NULL::uuid) AS text)	ERROR 0A000 searching for elements in multidimensional arrays is not supported
 SELECT CAST(array_positions(NULL::uuid[], CAST('00000000-0000-0000-0000-000000000001'::text AS uuid)) AS text)	\\N
 SELECT CAST(array_positions(CAST('[2:3][-1:0]={{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001"},{"00000000-0000-0000-0000-0000000000ff","80000000-0000-0000-0000-000000000001"}}'::text AS uuid[]), CAST('ffffffff-0000-0000-0000-000000000001'::text AS uuid)) AS text)	ERROR 0A000 searching for elements in multidimensional arrays is not supported
+SELECT CAST(array_positions(CAST('{{"1",NULL}}'::text AS jsonb[]), CAST('true'::text AS jsonb)) AS text)	ERROR 0A000 searching for elements in multidimensional arrays is not supported
+SELECT CAST(array_positions(CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[]), NULL::jsonb) AS text)	{2}
+SELECT CAST(array_positions(CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[]), NULL::jsonb) AS text)	ERROR 0A000 searching for elements in multidimensional arrays is not supported
+SELECT CAST(array_positions(CAST('{"true","true"}'::text AS jsonb[]), CAST('null '::text AS jsonb)) AS text)	{}
+SELECT CAST(array_positions(NULL::jsonb[], CAST('1.0'::text AS jsonb)) AS text)	\\N
+SELECT CAST(array_positions(CAST('[0:1]={"1.0","true"}'::text AS jsonb[]), CAST('true'::text AS jsonb)) AS text)	{1}
+SELECT CAST(array_positions(CAST('{"1"}'::text AS jsonb[]), NULL::jsonb) AS text)	{}
+SELECT CAST(array_positions(CAST('{{"1",NULL}}'::text AS jsonb[]), NULL::jsonb) AS text)	ERROR 0A000 searching for elements in multidimensional arrays is not supported
+SELECT CAST(array_positions(CAST('{"1"}'::text AS jsonb[]), CAST('null '::text AS jsonb)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]), CAST('[]'::text AS jsonb)) AS text)	{2,9}
+SELECT CAST(array_positions(CAST('{{"1"},{"1.0"}}'::text AS jsonb[]), CAST('1'::text AS jsonb)) AS text)	ERROR 0A000 searching for elements in multidimensional arrays is not supported
+SELECT CAST(array_positions(CAST('{{"1",NULL}}'::text AS jsonb[]), CAST('true'::text AS jsonb)) AS text)	ERROR 0A000 searching for elements in multidimensional arrays is not supported
 SELECT CAST(array_positions(CAST('{NULL}'::text AS oid[]), CAST('4294967295'::text AS oid)) AS text)	{}
 SELECT CAST(array_positions(CAST('{"4294967295","10","3","2","1","1","2","3","10","4294967295",NULL,"2","3"}'::text AS oid[]), CAST('3'::text AS oid)) AS text)	{3,8,13}
 SELECT CAST(array_positions(NULL::oid[], CAST('4294967295'::text AS oid)) AS text)	\\N
@@ -6075,6 +6375,18 @@ SELECT CAST(trim_array(CAST('{{{"00000000-0000-0000-0000-000000000001","ffffffff
 SELECT CAST(trim_array(CAST('[2:3][-1:0]={{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001"},{"00000000-0000-0000-0000-0000000000ff","80000000-0000-0000-0000-000000000001"}}'::text AS uuid[]), '-1'::integer) AS text)	ERROR 2202E number of elements to trim must be between 0 and 2
 SELECT CAST(trim_array(CAST('{{{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001"},{"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}},{{"00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-000000000002"},{NULL,"00000000-0000-0000-0000-000000000001"}}}'::text AS uuid[]), '4'::integer) AS text)	ERROR 2202E number of elements to trim must be between 0 and 2
 SELECT CAST(trim_array(CAST('{"00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[]), '4'::integer) AS text)	ERROR 2202E number of elements to trim must be between 0 and 2
+SELECT CAST(trim_array(NULL::jsonb[], '1'::integer) AS text)	\\N
+SELECT CAST(trim_array(CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[]), NULL::integer) AS text)	\\N
+SELECT CAST(trim_array(CAST('{{"1",NULL}}'::text AS jsonb[]), '-1'::integer) AS text)	ERROR 2202E number of elements to trim must be between 0 and 1
+SELECT CAST(trim_array(CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[]), '3'::integer) AS text)	ERROR 2202E number of elements to trim must be between 0 and 2
+SELECT CAST(trim_array(CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[]), '4'::integer) AS text)	ERROR 2202E number of elements to trim must be between 0 and 2
+SELECT CAST(trim_array(CAST('[0:1]={"1.0","true"}'::text AS jsonb[]), '1'::integer) AS text)	{1.0}
+SELECT CAST(trim_array(CAST('{{"1"},{"1.0"}}'::text AS jsonb[]), '4'::integer) AS text)	ERROR 2202E number of elements to trim must be between 0 and 2
+SELECT CAST(trim_array(CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[]), '0'::integer) AS text)	{{1,1.0},{true,[]}}
+SELECT CAST(trim_array(CAST('[0:1]={"1.0","true"}'::text AS jsonb[]), '1'::integer) AS text)	{1.0}
+SELECT CAST(trim_array(CAST('{"1","1.0","true"}'::text AS jsonb[]), NULL::integer) AS text)	\\N
+SELECT CAST(trim_array(CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[]), '0'::integer) AS text)	{{1,1.0},{true,[]}}
+SELECT CAST(trim_array(CAST('{{"1"},{"1.0"}}'::text AS jsonb[]), '1'::integer) AS text)	{{1}}
 SELECT CAST(trim_array(CAST('{{"1","2"},{"3","10"}}'::text AS oid[]), '2'::integer) AS text)	{}
 SELECT CAST(trim_array(CAST('{{{"1","2"},{"2","3"}},{{"3","10"},{NULL,"1"}}}'::text AS oid[]), NULL::integer) AS text)	\\N
 SELECT CAST(trim_array(CAST('{"10",NULL,"1","1","4294967295"}'::text AS oid[]), '0'::integer) AS text)	{10,NULL,1,1,4294967295}
@@ -6303,6 +6615,18 @@ SELECT CAST(num_nulls(VARIADIC CAST('{{{"00000000-0000-0000-0000-000000000001","
 SELECT CAST(num_nulls(VARIADIC NULL::uuid[]) AS text)	\\N
 SELECT CAST(num_nulls(VARIADIC CAST('{{"00000000-0000-0000-0000-000000000001"},{"ffffffff-0000-0000-0000-000000000001"}}'::text AS uuid[])) AS text)	0
 SELECT CAST(num_nulls(VARIADIC CAST('{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[])) AS text)	0
+SELECT CAST(num_nulls(VARIADIC CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[])) AS text)	1
+SELECT CAST(num_nulls(VARIADIC NULL::jsonb[]) AS text)	\\N
+SELECT CAST(num_nulls(VARIADIC CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[])) AS text)	0
+SELECT CAST(num_nulls(VARIADIC CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[])) AS text)	1
+SELECT CAST(num_nulls(VARIADIC CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[])) AS text)	0
+SELECT CAST(num_nulls(VARIADIC CAST('{"1","1.0","true"}'::text AS jsonb[])) AS text)	0
+SELECT CAST(num_nulls(VARIADIC NULL::jsonb[]) AS text)	\\N
+SELECT CAST(num_nulls(VARIADIC CAST('{"1","1.0","true"}'::text AS jsonb[])) AS text)	0
+SELECT CAST(num_nulls(VARIADIC CAST('[0:1]={"1.0","true"}'::text AS jsonb[])) AS text)	0
+SELECT CAST(num_nulls(VARIADIC CAST('{"true","true"}'::text AS jsonb[])) AS text)	0
+SELECT CAST(num_nulls(VARIADIC CAST('{NULL}'::text AS jsonb[])) AS text)	1
+SELECT CAST(num_nulls(VARIADIC CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[])) AS text)	1
 SELECT CAST(num_nulls(VARIADIC CAST('{"1"}'::text AS oid[])) AS text)	0
 SELECT CAST(num_nulls(VARIADIC CAST('{{"1",NULL}}'::text AS oid[])) AS text)	1
 SELECT CAST(num_nulls(VARIADIC CAST('[2:3][-1:0]={{"1","2"},{"3","4294967295"}}'::text AS oid[])) AS text)	0
@@ -6531,6 +6855,18 @@ SELECT CAST(num_nonnulls(VARIADIC CAST('{"00000000-0000-0000-0000-0000000000ff",
 SELECT CAST(num_nonnulls(VARIADIC CAST('{"00000000-0000-0000-0000-000000000002",NULL,"00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","80000000-0000-0000-0000-000000000001"}'::text AS uuid[])) AS text)	4
 SELECT CAST(num_nonnulls(VARIADIC CAST('{NULL}'::text AS uuid[])) AS text)	0
 SELECT CAST(num_nonnulls(VARIADIC CAST('{NULL}'::text AS uuid[])) AS text)	0
+SELECT CAST(num_nonnulls(VARIADIC CAST('{"1"}'::text AS jsonb[])) AS text)	1
+SELECT CAST(num_nonnulls(VARIADIC NULL::jsonb[]) AS text)	\\N
+SELECT CAST(num_nonnulls(VARIADIC CAST('{{"1",NULL}}'::text AS jsonb[])) AS text)	1
+SELECT CAST(num_nonnulls(VARIADIC CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[])) AS text)	2
+SELECT CAST(num_nonnulls(VARIADIC CAST('{{"1",NULL}}'::text AS jsonb[])) AS text)	1
+SELECT CAST(num_nonnulls(VARIADIC CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[])) AS text)	7
+SELECT CAST(num_nonnulls(VARIADIC CAST('{{"1",NULL}}'::text AS jsonb[])) AS text)	1
+SELECT CAST(num_nonnulls(VARIADIC CAST('{{"1",NULL}}'::text AS jsonb[])) AS text)	1
+SELECT CAST(num_nonnulls(VARIADIC CAST('{NULL}'::text AS jsonb[])) AS text)	0
+SELECT CAST(num_nonnulls(VARIADIC CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[])) AS text)	4
+SELECT CAST(num_nonnulls(VARIADIC CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[])) AS text)	12
+SELECT CAST(num_nonnulls(VARIADIC CAST('{}'::text AS jsonb[])) AS text)	0
 SELECT CAST(num_nonnulls(VARIADIC CAST('{"10",NULL,"1","1","4294967295"}'::text AS oid[])) AS text)	4
 SELECT CAST(num_nonnulls(VARIADIC CAST('{"4294967295","10","3","2","1","1","2","3","10","4294967295",NULL,"2","3"}'::text AS oid[])) AS text)	12
 SELECT CAST(num_nonnulls(VARIADIC CAST('[2:3][-1:0]={{"1","2"},{"3","4294967295"}}'::text AS oid[])) AS text)	4
@@ -6759,6 +7095,18 @@ SELECT CAST(concat(VARIADIC CAST('{NULL}'::text AS uuid[])) AS text)
 SELECT CAST(concat(VARIADIC CAST('{"00000000-0000-0000-0000-000000000001"}'::text AS uuid[])) AS text)	00000000-0000-0000-0000-000000000001
 SELECT CAST(concat(VARIADIC CAST('{{"00000000-0000-0000-0000-000000000001",NULL}}'::text AS uuid[])) AS text)	00000000-0000-0000-0000-000000000001
 SELECT CAST(concat(VARIADIC CAST('{"80000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002","00000000-0000-0000-0000-0000000000ff","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-000000000002","80000000-0000-0000-0000-000000000001",NULL,"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[])) AS text)	80000000-0000-0000-0000-00000000000100000000-0000-0000-0000-00000000000200000000-0000-0000-0000-0000000000ffffffffff-0000-0000-0000-00000000000100000000-0000-0000-0000-00000000000100000000-0000-0000-0000-000000000001ffffffff-0000-0000-0000-00000000000100000000-0000-0000-0000-0000000000ff00000000-0000-0000-0000-00000000000280000000-0000-0000-0000-000000000001ffffffff-0000-0000-0000-00000000000100000000-0000-0000-0000-0000000000ff
+SELECT CAST(concat(VARIADIC CAST('{}'::text AS jsonb[])) AS text)	
+SELECT CAST(concat(VARIADIC CAST('{"true","true"}'::text AS jsonb[])) AS text)	truetrue
+SELECT CAST(concat(VARIADIC NULL::jsonb[]) AS text)	\\N
+SELECT CAST(concat(VARIADIC CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[])) AS text)	11.0true[]
+SELECT CAST(concat(VARIADIC CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[])) AS text)	[]11null
+SELECT CAST(concat(VARIADIC CAST('{"1"}'::text AS jsonb[])) AS text)	1
+SELECT CAST(concat(VARIADIC CAST('{NULL}'::text AS jsonb[])) AS text)	
+SELECT CAST(concat(VARIADIC CAST('{"1","1.0","true"}'::text AS jsonb[])) AS text)	11.0true
+SELECT CAST(concat(VARIADIC CAST('{"1"}'::text AS jsonb[])) AS text)	1
+SELECT CAST(concat(VARIADIC CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[])) AS text)	11.0true[]
+SELECT CAST(concat(VARIADIC CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[])) AS text)	[]11null
+SELECT CAST(concat(VARIADIC CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[])) AS text)	[]11null
 SELECT CAST(concat(VARIADIC CAST('{}'::text AS oid[])) AS text)	
 SELECT CAST(concat(VARIADIC CAST('{NULL}'::text AS oid[])) AS text)	
 SELECT CAST(concat(VARIADIC CAST('{{{"1","2"},{"2","3"}},{{"3","10"},{NULL,"1"}}}'::text AS oid[])) AS text)	12233101
@@ -6987,6 +7335,18 @@ SELECT CAST(concat_ws(CAST('NULL'::text AS text), VARIADIC CAST('{{"00000000-000
 SELECT CAST(concat_ws(CAST('%*s|%%'::text AS text), VARIADIC CAST('{"00000000-0000-0000-0000-000000000002",NULL,"00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","80000000-0000-0000-0000-000000000001"}'::text AS uuid[])) AS text)	00000000-0000-0000-0000-000000000002%*s|%%00000000-0000-0000-0000-000000000001%*s|%%00000000-0000-0000-0000-000000000001%*s|%%80000000-0000-0000-0000-000000000001
 SELECT CAST(concat_ws(CAST(' '::text AS text), VARIADIC CAST('{{"00000000-0000-0000-0000-000000000001",NULL}}'::text AS uuid[])) AS text)	00000000-0000-0000-0000-000000000001
 SELECT CAST(concat_ws(CAST('b'::text AS text), VARIADIC CAST('{"00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[])) AS text)	00000000-0000-0000-0000-0000000000ffb00000000-0000-0000-0000-0000000000ff
+SELECT CAST(concat_ws(CAST('é'::text AS text), VARIADIC NULL::jsonb[]) AS text)	\\N
+SELECT CAST(concat_ws(CAST(','::text AS text), VARIADIC CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[])) AS text)	1,1.0,true,null
+SELECT CAST(concat_ws(CAST('a,b,,NULL,b'::text AS text), VARIADIC CAST('{}'::text AS jsonb[])) AS text)	
+SELECT CAST(concat_ws(CAST(' '::text AS text), VARIADIC CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[])) AS text)	1 1.0 true []
+SELECT CAST(concat_ws(CAST('é,ü'::text AS text), VARIADIC CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[])) AS text)	1é,ü1.0
+SELECT CAST(concat_ws(CAST('NULL'::text AS text), VARIADIC CAST('{{"1",NULL}}'::text AS jsonb[])) AS text)	1
+SELECT CAST(concat_ws(CAST('xbyb'::text AS text), VARIADIC CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[])) AS text)	1xbyb1.0
+SELECT CAST(concat_ws(CAST(','::text AS text), VARIADIC CAST('{}'::text AS jsonb[])) AS text)	
+SELECT CAST(concat_ws(CAST('é'::text AS text), VARIADIC CAST('{"1"}'::text AS jsonb[])) AS text)	1
+SELECT CAST(concat_ws(CAST('xbyb'::text AS text), VARIADIC CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[])) AS text)	[]xbyb1xbyb1xbybnull
+SELECT CAST(concat_ws(CAST('%*s|%%'::text AS text), VARIADIC CAST('{{"1",NULL}}'::text AS jsonb[])) AS text)	1
+SELECT CAST(concat_ws(CAST(''::text AS text), VARIADIC NULL::jsonb[]) AS text)	\\N
 SELECT CAST(concat_ws(CAST('%s,%2$L|'::text AS text), VARIADIC CAST('{{"1"},{"2"}}'::text AS oid[])) AS text)	1%s,%2$L|2
 SELECT CAST(concat_ws(CAST(',,'::text AS text), VARIADIC CAST('[0:1]={"2","3"}'::text AS oid[])) AS text)	2,,3
 SELECT CAST(concat_ws(CAST('%s;%3$I %-6s|'::text AS text), VARIADIC NULL::oid[]) AS text)	\\N
@@ -7215,6 +7575,18 @@ SELECT CAST(format(CAST(',,'::text AS text), VARIADIC CAST('{"00000000-0000-0000
 SELECT CAST(format(CAST('%s;%3$I %-6s|'::text AS text), VARIADIC CAST('[0:1]={"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[])) AS text)	ERROR 22023 too few arguments for format()
 SELECT CAST(format(CAST(','::text AS text), VARIADIC CAST('{}'::text AS uuid[])) AS text)	,
 SELECT CAST(format(CAST(''::text AS text), VARIADIC CAST('{"80000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002","00000000-0000-0000-0000-0000000000ff","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff","00000000-0000-0000-0000-000000000002","80000000-0000-0000-0000-000000000001",NULL,"ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[])) AS text)	
+SELECT CAST(format(CAST('%s,%2$L|'::text AS text), VARIADIC CAST('{"1","1.0","true"}'::text AS jsonb[])) AS text)	1,'1.0'|
+SELECT CAST(format(CAST(',,'::text AS text), VARIADIC CAST('{{"1"},{"1.0"}}'::text AS jsonb[])) AS text)	,,
+SELECT CAST(format(CAST('NULL'::text AS text), VARIADIC CAST('{"1","1.0","true"}'::text AS jsonb[])) AS text)	NULL
+SELECT CAST(format(CAST(''::text AS text), VARIADIC CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[])) AS text)	
+SELECT CAST(format(NULL::text, VARIADIC CAST('{{"1"},{"1.0"}}'::text AS jsonb[])) AS text)	\\N
+SELECT CAST(format(CAST('%*s|%%'::text AS text), VARIADIC CAST('{{"1",NULL}}'::text AS jsonb[])) AS text)	 |%
+SELECT CAST(format(CAST('%*s|%%'::text AS text), VARIADIC CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[])) AS text)	 |%
+SELECT CAST(format(CAST('a,b,,NULL,b'::text AS text), VARIADIC CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[])) AS text)	a,b,,NULL,b
+SELECT CAST(format(CAST('%s,%2$L|'::text AS text), VARIADIC CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[])) AS text)	[],NULL|
+SELECT CAST(format(CAST(''::text AS text), VARIADIC CAST('{{"1"},{"1.0"}}'::text AS jsonb[])) AS text)	
+SELECT CAST(format(CAST('é,ü'::text AS text), VARIADIC CAST('{{"1"},{"1.0"}}'::text AS jsonb[])) AS text)	é,ü
+SELECT CAST(format(CAST(''::text AS text), VARIADIC NULL::jsonb[]) AS text)	
 SELECT CAST(format(CAST('é,ü'::text AS text), VARIADIC CAST('{"1"}'::text AS oid[])) AS text)	é,ü
 SELECT CAST(format(CAST('NULL'::text AS text), VARIADIC CAST('{{"1",NULL}}'::text AS oid[])) AS text)	NULL
 SELECT CAST(format(CAST(','::text AS text), VARIADIC CAST('{{"1"},{"2"}}'::text AS oid[])) AS text)	,

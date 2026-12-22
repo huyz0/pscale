@@ -154,10 +154,11 @@ impl Binder<'_> {
         {
             let ty = SqlType::new(common);
             // Postgres's `make_scalar_array_op`: only the list is of the common type.
-            if let Ok(op) = resolve::oper(name, Some(left.ty().oid), common)
-                && op.result == BOOL
-                && op.right == common
-            {
+            let op = resolve::oper(name, Some(left.ty().oid), common).map_err(|mut e| {
+                e.position = crate::error::char_position(self.sql, a.location);
+                e
+            })?;
+            if op.result == BOOL && op.right == common {
                 let arg = self.coerce_implicit(left, SqlType::new(op.left), a.location)?;
                 let mut out = Vec::with_capacity(list.len());
                 for (e, n) in list.into_iter().zip(&items) {
@@ -194,9 +195,9 @@ impl Binder<'_> {
             .map_err(|e| e.with_hint("Use an explicit ordering operator or modify the query."))
     }
 
-    /// `void` is the one supported type without any operator.
     fn keyed(&self, ty: u32, what: &str, loc: i32) -> SqlResult<()> {
-        if ty != types::VOID {
+        let one = types::element_type(ty).unwrap_or(ty);
+        if types::is_comparable(one) {
             return Ok(());
         }
         Err(self.err_at(

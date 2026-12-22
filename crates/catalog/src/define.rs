@@ -15,7 +15,7 @@ use pscale_exec::scalar::ops::output;
 use pscale_exec::types::Datum;
 use pscale_sql::types::{INT8, SqlType};
 use pscale_sql::utility::{
-    CreateIndex, CreateTable, KeyDef, TableName, is_system_column, on_system_column,
+    CreateIndex, CreateTable, KeyDef, TableName, is_system_column, key_type, on_system_column,
 };
 use pscale_sql::{ColumnDef, IndexDef, SqlError, SqlState};
 use pscale_store::Txn;
@@ -261,6 +261,14 @@ impl Database {
         let given: Vec<Arc<str>> = new.columns.iter().map(|c| Arc::clone(&c.name)).collect();
         let named = |k: &KeyDef| -> Vec<&str> { k.columns.iter().map(|c| &*given[*c]).collect() };
         let mut columns = new.columns;
+        for c in new
+            .primary_key
+            .iter()
+            .chain(&new.uniques)
+            .flat_map(|k| &k.columns)
+        {
+            key_type(columns[*c].ty.oid)?;
+        }
         let taken = |k: &KeyDef| exists(k.name.as_deref().unwrap_or_default());
         let (key_id, key_name, key) = match &new.primary_key {
             Some(k) => {
@@ -377,6 +385,9 @@ impl Database {
             .collect::<Result<_, _>>()?;
         let columns: Option<Vec<usize>> = columns.into_iter().collect();
         let columns = columns.ok_or_else(on_system_column)?;
+        for c in &columns {
+            key_type(table.def.columns[*c].ty.oid)?;
+        }
         let id = self.take_id()?;
         let given = c.name.as_deref();
         if let Some(n) = given

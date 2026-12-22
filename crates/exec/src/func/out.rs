@@ -16,6 +16,8 @@ pub(crate) struct Out<'a> {
     data: Vec<u8>,
     /// Where this row's value starts.
     from: usize,
+    /// The longest a value may be.
+    most: usize,
     pub(super) room: Room<'a>,
     /// A value printed on its way into the string.
     pub(super) scratch: String,
@@ -46,12 +48,28 @@ impl<'a> Out<'a> {
     }
 
     pub(crate) fn new(budget: Option<&'a MemoryBudget>) -> Out<'a> {
+        Out::over(Vec::new(), Room::new(budget))
+    }
+
+    /// One that goes on behind what `data` has, which `room` counts.
+    pub(crate) fn over(data: Vec<u8>, room: Room<'a>) -> Out<'a> {
         Out {
-            data: Vec::new(),
-            from: 0,
-            room: Room::new(budget),
+            from: data.len(),
+            data,
+            most: LONGEST,
+            room,
             scratch: String::new(),
         }
+    }
+
+    /// Its buffer, and what counts it.
+    pub(crate) fn parts(self) -> (Vec<u8>, Room<'a>) {
+        (self.data, self.room)
+    }
+
+    /// The same for values of at most about `most` bytes.
+    pub(crate) fn at_most(self, most: usize) -> Out<'a> {
+        Out { most, ..self }
     }
 }
 
@@ -59,7 +77,7 @@ impl Out<'_> {
     /// Makes room for `n` more bytes of this value, or refuses it:
     /// `54000` past a gigabyte, `53200` past the query's memory.
     pub(crate) fn reserve(&mut self, n: usize) -> Result<()> {
-        if self.len().saturating_add(n) > LONGEST {
+        if self.len().saturating_add(n) > self.most {
             return Err(too_long());
         }
         self.room.grow(self.data.len() + n)?;
@@ -85,6 +103,11 @@ impl Out<'_> {
     pub(crate) fn clear(&mut self) {
         self.data.clear();
         self.from = 0;
+    }
+
+    /// Begins the next value.
+    pub(crate) fn begin(&mut self) {
+        self.from = self.data.len();
     }
 
     /// This value's length so far.
@@ -115,7 +138,7 @@ impl Out<'_> {
 
     /// Where this value ends, with room in the budget for what is written.
     #[inline]
-    fn end(&mut self) -> Result<u32> {
+    pub(crate) fn end(&mut self) -> Result<u32> {
         if self.len() > LONGEST {
             return Err(too_long());
         }
@@ -183,7 +206,7 @@ pub(crate) fn write_rows<'a>(
 }
 
 /// One row of [`bytes`].
-pub(super) fn one(
+pub(crate) fn one(
     ty: TypeKind,
     budget: Option<&MemoryBudget>,
     f: impl FnOnce(&mut Out<'_>) -> Result<()>,
@@ -193,6 +216,8 @@ pub(super) fn one(
     out.end()?;
     Ok(match ty {
         TypeKind::Bytea => Datum::Bytea(out.data.into()),
+        TypeKind::Jsonb => Datum::Jsonb(out.data.into()),
+        TypeKind::Json => Datum::Json(String::from_utf8_lossy(&out.data).into()),
         // Every function writes whole characters.
         _ => Datum::Text(String::from_utf8_lossy(&out.data).into()),
     })

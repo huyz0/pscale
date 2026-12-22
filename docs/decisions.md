@@ -2637,6 +2637,21 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
   refused, as is the rest of `LATERAL`. Postgres computes a function in `FROM` whole into a tuplestore first, so there an
   error comes before every row, and here after the rows before it, which v1 accepts. `string_to_table` is
   `unnest(string_to_array(..))`.
+- **`json` is its text** as it was written, and has no comparison, as in Postgres. **`jsonb` is one byte string**
+  in the bytes column: a container's values first, then for each of them one word with its end and its type,
+  then how many there are. An object has its keys together before its values, ordered by length and then
+  bytewise as Postgres orders them. A container in another is a whole document by itself, so `j -> 'a'` is a
+  copy of its bytes, and element `i` or a key is found without a walk (Postgres stores mostly lengths, and
+  adds them up). Two documents with the same numbers written alike have the same bytes, so equality is
+  mostly one `memcmp`.
+- **Numbers in `jsonb` keep every digit** Postgres would, past the 38 of `numeric` here (OQ-53): an integer
+  or a decimal of up to 38 digits is its bytes without those that repeat the sign, and any other its digits
+  as text. So a document prints as Postgres prints it, and only its cast to `numeric` can be `22003`.
+- **Documents nest at most 8,000 deep.** Postgres stops where its stack ends, between about 6,000 and
+  30,000 by its build. The error is the same (`54001`). Reading, printing, comparing and checking keep
+  their place in containers in memory of their own; only containment goes into them on the stack.
+- **Printing `jsonb` counts against the query's budget** while it writes: `1e-16383` is eight bytes stored
+  and 16,385 printed.
 - **The constants folded for one statement take at most 1 MiB together;** past it a call stays in the
   plan and runs with the query, under the query's budget. Values kept while a call's other arguments
   are computed count against that budget, and a string is counted before it is written.
@@ -2663,6 +2678,9 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
   lower bounds from row to row, which would need two more child columns, and every operator that moves
   rows would have to move children too. The byte string is what the row format, the group table and the
   wire need anyway.
+- *Postgres's own `jsonb` bytes:* nothing here reads its files, and its format aligns numbers and stores
+  lengths that a reader has to add up. *A tape of offsets into the text*, as simdjson makes one: it must be
+  made again for each read, or stored beside the text, and it neither orders keys nor drops duplicates.
 - *JIT compilation:* Postgres's own gains little on short queries `[mem]`, and a batch loop already removes
   the per-row call.
 

@@ -17,7 +17,7 @@ use pscale_exec::scalar::{Style, interval, interval_in, ops::to_text};
 use pscale_exec::types::Datum;
 
 pub use define::{CreateTable, KeyDef, NewTable, TableName, is_system_column, on_system_column};
-pub use index::{CreateIndex, DropTable};
+pub use index::{CreateIndex, DropTable, key_type};
 
 use crate::bind::{inner, string};
 use crate::error::{SqlError, SqlResult, SqlState};

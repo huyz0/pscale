@@ -250,7 +250,8 @@ fn describe(tag: u8, b: &[u8]) -> String {
                         .iter()
                         .any(|p| f.starts_with(p));
                 if ours {
-                    out += &format!(" | {} {}", f[0] as char, text(&f[1..]));
+                    let one_line = text(&f[1..]).replace('\n', "\\n");
+                    out += &format!(" | {} {one_line}", f[0] as char);
                 }
             }
             out

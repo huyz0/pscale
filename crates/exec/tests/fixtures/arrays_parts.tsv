@@ -1367,6 +1367,82 @@ SELECT CAST((CAST('[2:3][-1:0]={{"00000000-0000-0000-0000-000000000001","fffffff
 SELECT CAST((NULL::uuid[])['-2'::integer:][:][:] AS text)	\\N
 SELECT CAST((CAST('{"00000000-0000-0000-0000-000000000001","ffffffff-0000-0000-0000-000000000001","00000000-0000-0000-0000-0000000000ff"}'::text AS uuid[]))['3'::integer] AS text)	00000000-0000-0000-0000-0000000000ff
 SELECT CAST((CAST('{}'::text AS uuid[]))[:'3'::integer] AS text)	{}
+SELECT CAST(ARRAY[]::jsonb[] AS text)	{}
+SELECT CAST(ARRAY[]::jsonb[] AS text)	{}
+SELECT CAST(ARRAY[CAST('null '::text AS jsonb)]::jsonb[] AS text)	{"null"}
+SELECT CAST(ARRAY[CAST('[0:1]={"1.0","true"}'::text AS jsonb[])]::jsonb[] AS text)	[1:1][0:1]={{1.0,true}}
+SELECT CAST(ARRAY[CAST('[]'::text AS jsonb), NULL::jsonb]::jsonb[] AS text)	{[],NULL}
+SELECT CAST(ARRAY[CAST('[0:1]={"1.0","true"}'::text AS jsonb[]), NULL::jsonb[]]::jsonb[] AS text)	ERROR 2202E multidimensional arrays must have array expressions with matching dimensions
+SELECT CAST(ARRAY[CAST('[]'::text AS jsonb), CAST('1'::text AS jsonb), CAST('true'::text AS jsonb)]::jsonb[] AS text)	{[],1,true}
+SELECT CAST(ARRAY[CAST('{"1"}'::text AS jsonb[]), CAST('{"1"}'::text AS jsonb[]), CAST('[0:1]={"1.0","true"}'::text AS jsonb[])]::jsonb[] AS text)	ERROR 2202E multidimensional arrays must have array expressions with matching dimensions
+SELECT CAST(ARRAY[CAST('1.0'::text AS jsonb), CAST('1'::text AS jsonb), CAST('null '::text AS jsonb), CAST('1'::text AS jsonb)]::jsonb[] AS text)	{1.0,1,"null",1}
+SELECT CAST(ARRAY[]::jsonb[] AS text)	{}
+SELECT CAST(ARRAY[CAST('1'::text AS jsonb), CAST('[]'::text AS jsonb), CAST('true'::text AS jsonb), CAST('true'::text AS jsonb), CAST('[]'::text AS jsonb)]::jsonb[] AS text)	{1,[],true,true,[]}
+SELECT CAST(ARRAY[CAST('[0:1]={"1.0","true"}'::text AS jsonb[])]::jsonb[] AS text)	[1:1][0:1]={{1.0,true}}
+SELECT CAST(ARRAY[CAST('1'::text AS jsonb), CAST('1.0'::text AS jsonb), CAST('1.0'::text AS jsonb), CAST('[]'::text AS jsonb), CAST('[]'::text AS jsonb), CAST('1'::text AS jsonb)]::jsonb[] AS text)	{1,1.0,1.0,[],[],1}
+SELECT CAST(ARRAY[CAST('{"true","true"}'::text AS jsonb[]), CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[])]::jsonb[] AS text)	ERROR 2202E multidimensional arrays must have array expressions with matching dimensions
+SELECT CAST(ARRAY[NULL::jsonb, NULL::jsonb, CAST('[]'::text AS jsonb), CAST('[]'::text AS jsonb), NULL::jsonb, CAST('[]'::text AS jsonb), CAST('null '::text AS jsonb)]::jsonb[] AS text)	{NULL,NULL,[],[],NULL,[],"null"}
+SELECT CAST(ARRAY[CAST('{"1","1.0","true"}'::text AS jsonb[]), CAST('{"1","1.0","true"}'::text AS jsonb[]), CAST('{"1","1.0","true"}'::text AS jsonb[])]::jsonb[] AS text)	{{1,1.0,true},{1,1.0,true},{1,1.0,true}}
+SELECT CAST((CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[]))['-2'::integer]['0'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"1","1.0","true"}'::text AS jsonb[]))[:'-2'::integer][:'0'::integer][:] AS text)	{}
+SELECT CAST((CAST('{"true","true"}'::text AS jsonb[]))['0'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]))[:][:'-2'::integer] AS text)	{}
+SELECT CAST((NULL::jsonb[])['-2'::integer][NULL::integer] AS text)	\\N
+SELECT CAST((CAST('{{"1"},{"1.0"}}'::text AS jsonb[]))['-1'::integer:'-2'::integer][:NULL::integer] AS text)	\\N
+SELECT CAST((CAST('{"true","true"}'::text AS jsonb[]))['0'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]))[:]['0'::integer:'-2'::integer] AS text)	{}
+SELECT CAST((CAST('{}'::text AS jsonb[]))['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"1"},{"1.0"}}'::text AS jsonb[]))[:] AS text)	{{1},{1.0}}
+SELECT CAST((CAST('{"true","true"}'::text AS jsonb[]))['2'::integer]['1'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[]))[:]['1'::integer:][:] AS text)	{}
+SELECT CAST((CAST('[0:1]={"1.0","true"}'::text AS jsonb[]))['2'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[]))['1'::integer:][:'3'::integer] AS text)	{}
+SELECT CAST((CAST('{"1"}'::text AS jsonb[]))['2'::integer]['-2'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((NULL::jsonb[])[:][:][:'0'::integer] AS text)	\\N
+SELECT CAST((CAST('{"1"}'::text AS jsonb[]))['-2'::integer]['1'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[]))['1'::integer:'-2'::integer]['-1'::integer:'1'::integer][:'-2'::integer] AS text)	{}
+SELECT CAST((CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]))['-1'::integer]['-1'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"1"}'::text AS jsonb[]))[:]['-2'::integer:'-1'::integer]['0'::integer:] AS text)	{}
+SELECT CAST((CAST('{"1"}'::text AS jsonb[]))['2'::integer]['-2'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[]))['-2'::integer:'2'::integer][:][:] AS text)	{{{1,1.0},{1.0,true}},{{true,[]},{NULL,1}}}
+SELECT CAST((CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]))['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"1",NULL,"1.0"}'::text AS jsonb[]))[:] AS text)	{1,NULL,1.0}
+SELECT CAST((CAST('{"1"}'::text AS jsonb[]))['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{"true","true"}'::text AS jsonb[]))[:'3'::integer] AS text)	{true,true}
+SELECT CAST((CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]))[NULL::integer]['3'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"1",NULL}}'::text AS jsonb[]))['-2'::integer:][:]['-2'::integer:'3'::integer] AS text)	{}
+SELECT CAST((CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[]))['2'::integer]['3'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((NULL::jsonb[])[:]['0'::integer:'3'::integer]['1'::integer:'-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"1","1.0","true"}'::text AS jsonb[]))['-2'::integer][NULL::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{"true","true"}'::text AS jsonb[]))['1'::integer:]['-2'::integer:NULL::integer][:'0'::integer] AS text)	\\N
+SELECT CAST((CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[]))['-2'::integer]['2'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"1"},{"1.0"}}'::text AS jsonb[]))['-2'::integer:]['-1'::integer:'2'::integer][:] AS text)	{}
+SELECT CAST((CAST('{{"1"},{"1.0"}}'::text AS jsonb[]))['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[]))[:'-2'::integer] AS text)	{}
+SELECT CAST((CAST('{NULL}'::text AS jsonb[]))['3'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"1",NULL}}'::text AS jsonb[]))[:'3'::integer]['0'::integer:] AS text)	{{1,NULL}}
+SELECT CAST((CAST('[0:1]={"1.0","true"}'::text AS jsonb[]))['1'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS jsonb[]))[:'1'::integer][:] AS text)	{}
+SELECT CAST((CAST('[0:1]={"1.0","true"}'::text AS jsonb[]))['0'::integer] AS text)	1.0
+SELECT CAST((CAST('{}'::text AS jsonb[]))[:] AS text)	{}
+SELECT CAST((CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[]))['1'::integer] AS text)	[]
+SELECT CAST((CAST('{"1"}'::text AS jsonb[]))[:] AS text)	{1}
+SELECT CAST((CAST('[2:3][-1:0]={{"1","1.0"},{"true","null "}}'::text AS jsonb[]))['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{"[]",NULL,"1","1","null "}'::text AS jsonb[]))['-1'::integer:] AS text)	{[],NULL,1,1,"null"}
+SELECT CAST((CAST('{{"1","1.0"},{"true","[]"}}'::text AS jsonb[]))['0'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('[0:1]={"1.0","true"}'::text AS jsonb[]))[:]['0'::integer:'0'::integer] AS text)	{}
+SELECT CAST((CAST('{{"1"},{"1.0"}}'::text AS jsonb[]))['1'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS jsonb[]))['-2'::integer:]['-2'::integer:] AS text)	{}
+SELECT CAST((CAST('{NULL}'::text AS jsonb[]))['-1'::integer]['3'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('[0:1]={"1.0","true"}'::text AS jsonb[]))['1'::integer:'-1'::integer]['1'::integer:'3'::integer]['1'::integer:'-1'::integer] AS text)	{}
+SELECT CAST((NULL::jsonb[])['-2'::integer]['3'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS jsonb[]))['-2'::integer:'-2'::integer]['-1'::integer:'3'::integer][:'-2'::integer] AS text)	{}
+SELECT CAST((CAST('{"null ","[]","true","1.0","1","1","1.0","true","[]","null ",NULL,"1.0","true"}'::text AS jsonb[]))[NULL::integer] AS text)	\\N
+SELECT CAST((CAST('{{{"1","1.0"},{"1.0","true"}},{{"true","[]"},{NULL,"1"}}}'::text AS jsonb[]))[:] AS text)	{{{1,1.0},{1.0,true}},{{true,[]},{NULL,1}}}
+SELECT CAST((CAST('{"1"}'::text AS jsonb[]))['2'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((NULL::jsonb[])[:'2'::integer]['-2'::integer:] AS text)	\\N
+SELECT CAST((CAST('{"true","true"}'::text AS jsonb[]))['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{"1"}'::text AS jsonb[]))['0'::integer:] AS text)	{1}
 SELECT CAST(ARRAY[]::oid[] AS text)	{}
 SELECT CAST(ARRAY[]::oid[] AS text)	{}
 SELECT CAST(ARRAY[CAST('2'::text AS oid)]::oid[] AS text)	{2}

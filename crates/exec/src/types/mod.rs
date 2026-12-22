@@ -5,6 +5,7 @@ use std::fmt;
 pub mod array;
 mod datum;
 mod interval;
+pub mod jsonb;
 mod kind;
 mod numeric;
 pub(crate) mod packed;
@@ -52,6 +53,10 @@ impl SqlType {
     pub const UUID: SqlType = SqlType::of(TypeKind::Uuid);
     /// `oid`.
     pub const OID: SqlType = SqlType::of(TypeKind::Oid);
+    /// `json`.
+    pub const JSON: SqlType = SqlType::of(TypeKind::Json);
+    /// `jsonb`.
+    pub const JSONB: SqlType = SqlType::of(TypeKind::Jsonb);
     /// `date`.
     pub const DATE: SqlType = SqlType::of(TypeKind::Date);
     /// `timestamp without time zone`.

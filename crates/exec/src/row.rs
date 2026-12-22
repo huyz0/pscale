@@ -7,13 +7,15 @@
 //! `date` 4, `float4` and `oid` 4, `int8`, `timestamp` and `float8` 8, `uuid`
 //! its 16 bytes, `numeric` a 16-byte mantissa and a 2-byte scale, strings a
 //! `u32` length and the UTF-8 bytes (`char(n)` with its padding), `bytea` the
-//! same with any bytes, an array the same with those of `types::array`.
+//! same with any bytes, an array the same with those of `types::array`, `json`
+//! its text and `jsonb` the bytes of `types::jsonb`.
 //! Decoding appends straight into column buffers: no value is built on the
 //! heap per row, and a short or malformed value is `XX001`, never a panic.
 
 use crate::batch::{Bitmap, Column, Values, offset, push_default};
 use crate::error::{ExecError, Result, SqlState};
 use crate::types::array::ArrayRef;
+use crate::types::jsonb::JsonbRef;
 use crate::types::packed::{self, le};
 use crate::types::{Datum, Field, TypeKind};
 
@@ -46,7 +48,7 @@ fn encode_row(row: &[Datum], schema: &[Field], out: &mut Vec<u8>) -> Result<()> 
             continue;
         }
         let ty = schema[i].ty;
-        if !d.fits(ty) || matches!(ty.kind, TypeKind::Json | TypeKind::Jsonb) {
+        if !d.fits(ty) {
             return Err(ExecError::new(
                 SqlState::DatatypeMismatch,
                 format!("{d:?} does not fit a column of type {}", ty.kind.name()),
@@ -132,6 +134,8 @@ enum Step {
     Bytes,
     /// Any bytes.
     Bytea,
+    /// A `jsonb` document, checked.
+    Jsonb,
     /// An array of elements of this kind, checked.
     Array(TypeKind),
 }
@@ -175,7 +179,7 @@ fn width(step: Step) -> Option<usize> {
         Step::TimeTz => 12,
         Step::Uuid | Step::Interval => 16,
         Step::Numeric => 18,
-        Step::SkipVar | Step::Bytes | Step::Bytea | Step::Array(_) => return None,
+        Step::SkipVar | Step::Bytes | Step::Bytea | Step::Jsonb | Step::Array(_) => return None,
     })
 }
 
@@ -187,9 +191,6 @@ impl Decoder {
             .zip(wanted)
             .map(|(f, &keep)| {
                 let kind = f.ty.kind;
-                if !kind.is_executed() {
-                    return Err(ExecError::unsupported(format!("type {}", kind.name())));
-                }
                 if !keep {
                     return Ok(packed::width(kind).map_or(Step::SkipVar, Step::Skip));
                 }
@@ -209,6 +210,7 @@ impl Decoder {
                     TypeKind::Interval => Step::Interval,
                     TypeKind::Numeric => Step::Numeric,
                     TypeKind::Bytea => Step::Bytea,
+                    TypeKind::Jsonb => Step::Jsonb,
                     TypeKind::Array(_) => Step::Array(kind.element().unwrap_or(kind)),
                     _ => Step::Bytes,
                 })
@@ -349,6 +351,15 @@ impl Decoder {
                 (Step::Bytea, Values::Bytes { offsets, data }) => {
                     let len = r.len()?;
                     data.extend_from_slice(r.take(len)?);
+                    offsets.push(offset(data.len())?);
+                }
+                (Step::Jsonb, Values::Bytes { offsets, data }) => {
+                    let len = r.len()?;
+                    let v = r.take(len)?;
+                    if JsonbRef::checked(v).is_none() {
+                        return Err(corrupt("a malformed jsonb document".into()));
+                    }
+                    data.extend_from_slice(v);
                     offsets.push(offset(data.len())?);
                 }
                 (Step::Array(element), Values::Bytes { offsets, data }) => {

@@ -323,11 +323,12 @@ pub fn rescale(n: Numeric, scale: u16) -> Result<Numeric> {
             scale,
         });
     }
-    let d = pow10(u32::from(n.scale - scale))?;
-    Ok(Numeric {
-        mantissa: div_round(n.mantissa, d),
-        scale,
-    })
+    // Of more digits than there are, none is left.
+    let mantissa = match u32::from(n.scale - scale) {
+        d @ 0..=38 => div_round(n.mantissa, pow10(d)?),
+        _ => 0,
+    };
+    Ok(Numeric { mantissa, scale })
 }
 
 /// Applies `numeric(precision, scale)`: rounds to `scale`, then `22003`

@@ -6,7 +6,7 @@
 //! on `(key, row number)`, which is stable because row numbers are
 //! distinct, and runs of equal first keys are then sorted with the
 //! comparator on the rest of the keys, or on all if a part of the first
-//! was left out. A `numeric`, an `interval` or an array as the first key
+//! was left out. A `numeric`, an `interval`, a `jsonb` or an array as the first key
 //! uses the comparator throughout.
 
 use std::cmp::Ordering;
@@ -141,7 +141,7 @@ fn normalized(
             fill!(v, |x| (x >> 64) as u64);
             return Normal::Prefix;
         }
-        Values::Bytes { .. } if !c.ty.kind.is_array() => {
+        Values::Bytes { .. } if !c.ty.kind.is_array() && c.ty.kind != TypeKind::Jsonb => {
             let mut longest = 0;
             out.extend(rows.iter().map(|&i| {
                 let b = c.key_bytes(i as usize);

@@ -13,9 +13,10 @@ use crate::func::kernel::write_rows;
 use crate::scalar::array::{Input, Printer};
 use crate::scalar::eval::Env;
 use crate::scalar::{
-    bytes, datetime, format_interval, interval, interval_in, text, time, timestamptz,
+    bytes, datetime, format_interval, interval, interval_in, json, text, time, timestamptz,
 };
 use crate::types::array::ArrayRef;
+use crate::types::jsonb::{Builder, JsonbRef};
 use crate::types::{SqlType, TimeTz, TypeKind};
 
 /// Whether [`from_text`] reads `kind` and [`to_text`] writes it.
@@ -26,10 +27,17 @@ pub(super) fn reads(kind: TypeKind) -> bool {
             kind,
             Date | Interval | Time | TimeTz | Timestamp | TimestampTz
         )
+        || matches!(kind, TypeKind::Json | TypeKind::Jsonb)
         || kind.is_array()
 }
 
-/// A text column read as `to`; `None` for other casts.
+/// Whether [`from_text`] or [`to_text`] casts between these kinds of JSON.
+pub(super) fn is_json_cast(from: TypeKind, to: TypeKind) -> bool {
+    use TypeKind::{Json, Jsonb};
+    matches!((from, to), (Json, Jsonb) | (Jsonb, Json))
+}
+
+/// A column of text or `json` read as `to`; `None` for other casts.
 pub(super) fn from_text(
     c: &Column,
     to: SqlType,
@@ -37,7 +45,8 @@ pub(super) fn from_text(
     sel: Sel<'_>,
     env: &Env<'_>,
 ) -> Result<Option<Val<'static>>> {
-    if !c.ty.kind.is_string() || matches!(c.ty.kind, TypeKind::Bpchar) {
+    use TypeKind::{Json, Text, Varchar};
+    if !matches!(c.ty.kind, Text | Varchar | Json) {
         return Ok(None);
     }
     let (style, now) = (env.style, env.now);
@@ -70,6 +79,7 @@ pub(super) fn from_text(
             bytes::parse_uuid(&utf8(b)).map(u128::from_be_bytes)
         })?),
         TypeKind::Bytea => read_bytea(c, n, sel)?,
+        TypeKind::Json | TypeKind::Jsonb => return json_in(c, to, n, sel, env).map(Some),
         TypeKind::Array(_) => return arrays_in(c, to, n, sel, env),
         _ => return Ok(None),
     };
@@ -175,8 +185,45 @@ fn arrays_out(c: &Column, n: usize, sel: Sel<'_>, env: &Env<'_>) -> Result<Val<'
     Ok(out.column(SqlType::TEXT, offsets, c.validity.clone()))
 }
 
+/// JSON texts read as `json` or `jsonb`.
+fn json_in(c: &Column, to: SqlType, n: usize, sel: Sel<'_>, env: &Env<'_>) -> Result<Val<'static>> {
+    let mut builder = Builder::new(env.budget);
+    let (offsets, out) = write_rows(n, sel, env.budget, |i, out| {
+        if !c.is_valid(i) {
+            return Ok(());
+        }
+        let text = c.values.bytes(i);
+        if to.kind == TypeKind::Json {
+            json::check(text)?;
+            return out.put(text);
+        }
+        json::to_jsonb(text, &mut builder)?;
+        builder.finish(out)
+    })?;
+    Ok(out.column(to, offsets, c.validity.clone()))
+}
+
+/// `json` or `jsonb` written as `to`.
+fn json_out(
+    c: &Column,
+    to: SqlType,
+    n: usize,
+    sel: Sel<'_>,
+    env: &Env<'_>,
+) -> Result<Val<'static>> {
+    let (offsets, out) = write_rows(n, sel, env.budget, |i, out| {
+        let b = c.values.bytes(i);
+        match c.ty.kind {
+            _ if !c.is_valid(i) => Ok(()),
+            TypeKind::Json => out.put(b),
+            _ => json::print(JsonbRef::of(b), false, out),
+        }
+    })?;
+    Ok(out.column(to, offsets, c.validity.clone()))
+}
+
 /// A column written as `text` in the session's output style, every row of
-/// it but those of an array not in `sel`, which have no value; `None` for
+/// it but those of an array or JSON not in `sel`, which have no value; `None` for
 /// other casts.
 pub(super) fn to_text(
     c: &Column,
@@ -185,8 +232,11 @@ pub(super) fn to_text(
     sel: Sel<'_>,
     env: &Env<'_>,
 ) -> Result<Option<Val<'static>>> {
-    if to != SqlType::TEXT {
+    if to != SqlType::TEXT && to != SqlType::JSON {
         return Ok(None);
+    }
+    if matches!(c.ty.kind, TypeKind::Json | TypeKind::Jsonb) {
+        return json_out(c, to, n, sel, env).map(Some);
     }
     if c.ty.kind.is_array() {
         return arrays_out(c, n, sel, env).map(Some);

@@ -79,7 +79,7 @@ impl State {
                             }
                         }
                     }
-                    (Kept::Bytes(o, heap), Values::Bytes { .. }) => {
+                    (Kept::Bytes(o, heap), Values::Bytes { .. }) if c.ty.kind.is_comparable() => {
                         let compare = byte_order(c.ty.kind);
                         // The batch's winner is kept as a row and copied once.
                         let mut best: Option<usize> = None;

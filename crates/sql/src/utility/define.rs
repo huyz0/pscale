@@ -356,7 +356,7 @@ pub(super) fn column_type(t: Option<&TypeName>, sql: &str) -> SqlResult<Option<S
         }
         Err(e) => return Err(e),
     };
-    let stored = TypeKind::of_oid(ty.oid).is_some_and(TypeKind::is_executed);
+    let stored = TypeKind::of_oid(ty.oid).is_some();
     Ok((stored && !t.setof && !t.pct_type).then_some(ty))
 }
 

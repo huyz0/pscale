@@ -1,0 +1,90 @@
+# json and jsonb in tables, keys, indexes and parameters.
+create table j (id int primary key, t json, b jsonb, a jsonb[])
+insert into j values (1, '{"b":  1, "a":2, "b":3}', '{"b":  1, "a":2, "b":3}', array['1'::jsonb, '{"x": "y z"}']), (2, '[1, 2.50]', '[1, 2.50]', '{}'), (3, null, null, null), (4, '"é\u00e9"', '"é\u00e9"', '{null, "[1, 2]"}'), (5, 'null', 'null', '{1.0}')
+select * from j order by id
+select * from j order by b, id
+select * from j order by b desc nulls last, id
+select * from j order by t
+select id from j where b = '[1.0, 2.5]'
+select id from j where b @> '{"a": 2}'
+select id from j where b > 'null' order by id
+insert into j values (6, '{"a"', null, null)
+insert into j values (6, null, '{"a": 1, }', null)
+insert into j values (6, null, '"\u0000"', null)
+insert into j values (6, '"\u0000"', null, null) returning t
+insert into j values (7, 1, null, null)
+insert into j values (7, '1'::text, null, null)
+insert into j values (7, '{"z":1,"y":2}'::jsonb, '{"z":1,"y":2}'::json, null) returning t, b
+update j set b = '[]' where id = 2 returning b
+update j set b = t where id = 1 returning b
+update j set a[3] = '{"q": 1}' where id = 1 returning a
+update j set t = null where t::text = 'null' returning id, t
+delete from j where b = '[]' returning id
+select b, count(*) from j group by b order by b
+select t, count(*) from j group by t
+select distinct b from j order by b
+select b::text, t::text, t::jsonb = b from j order by id
+create table k (b jsonb primary key, n int)
+insert into k values ('1', 1), ('1.5', 2), ('"a"', 3), ('{"a": [1, 2]}', 4), ('[]', 5), ('[1, 2]', 6), ('null', 7), ('1e60', 8), ('-1e60', 9), ('{}', 10), ('true', 11)
+insert into k values ('1.0', 12)
+insert into k values ('{"a": [1.0, 2]}', 13)
+insert into k values (null, 14)
+select * from k order by b
+select n from k where b = '1.50'
+select n from k where b > '"a"' and b < '{}' order by n
+create table m (b jsonb unique, t json)
+insert into m values ('{"k": "v"}', '1'), ('{"k": "v" }', '2')
+insert into m values ('{"k": "v"}', '1'), (null, '2'), (null, '3')
+create index on m (t)
+create table p (t json primary key)
+create table d (id int, b jsonb default '{"a": 1}', t json default '[ ]')
+insert into d (id) values (1) returning *
+create table w (b jsonb default '{')
+\parse json [114 3802] select $1 as t, $2 as b
+\sync
+\bind - json ['{"b":1,  "a":2}' '{"b":1,  "a":2}']
+\execute - 0
+\sync
+\bind - json [x'7b2262223a20317d'] [1]
+\execute - 0
+\sync
+\bind - json [x'7b2262223a20317d' x'017b2262223a20317d'] [1]
+\execute - 0
+\sync
+\bind - json [x'7b2262223a20317d' x'017b2262223a20317d']
+\execute - 0
+\sync
+\bind - json [null x'027b7d']
+\execute - 0
+\sync
+\bind - json [null x'']
+\execute - 0
+\sync
+\bind - json [null x'01']
+\execute - 0
+\sync
+\bind - json [null x'01ff']
+\execute - 0
+\sync
+\bind - json [x'7b' null]
+\execute - 0
+\sync
+\bind - json ['{"a" 1}' null]
+\execute - 0
+\sync
+\parse arr [3807] select $1 as a
+\sync
+\bind - arr ['{1,"{\"a\": 2}",null}'] [1]
+\execute - 0
+\sync
+\bind - arr [x'000000010000000000000eda000000010000000100000003015b5d'] [1]
+\execute - 0
+\sync
+# As deep as a server's stack must do for.
+select (repeat('[', 5000) || repeat(']', 5000))::jsonb @> (repeat('[', 5000) || repeat(']', 5000))::jsonb
+select (repeat('{"a":', 5000) || 1 || repeat('}', 5000))::jsonb <@ (repeat('{"a":', 5000) || 1 || repeat('}', 5000))::jsonb
+create table u (a json[] unique)
+create table aj (a json[])
+insert into aj values ('{1}'), ('{"{\"a\": 1}"}')
+create index on aj (a)
+select * from aj where a @> '{1}'

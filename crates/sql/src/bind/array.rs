@@ -8,7 +8,8 @@ use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{AggCall, ArrayForm, Bounds, Expr, Rel, SubqueryKind, Value};
 use crate::resolve::{self, Ctx};
 use crate::types::{
-    self, BOOL, INT4, Oid, SqlType, UNKNOWN, element_type, is_polymorphic, is_supported, type_name,
+    self, BOOL, INT4, JSONB, Oid, SqlType, UNKNOWN, element_type, is_polymorphic, is_supported,
+    type_name,
 };
 
 /// `MAXDIM`.
@@ -139,6 +140,9 @@ impl Binder<'_> {
 
     /// The type of the elements that subscripts of an `array` name.
     pub(super) fn element_of(&self, array: SqlType, loc: i32) -> SqlResult<Oid> {
+        if array.oid == JSONB {
+            return Err(SqlError::unsupported("a subscript of jsonb"));
+        }
         element_type(array.oid).ok_or_else(|| {
             self.err_at(
                 SqlState::DATATYPE_MISMATCH,

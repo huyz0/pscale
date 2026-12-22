@@ -39,6 +39,7 @@ fn definitions_answer_as_postgres_does() {
                     position: e["position"].as_u64().map(|p| p as u32),
                     detail: text("detail"),
                     hint: text("hint"),
+                    context: None,
                 }
             });
             if ours != theirs {

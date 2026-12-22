@@ -24,8 +24,7 @@ fn session() -> Session {
 
 /// Every kind that has values and arrays; a `varchar` is a `text` in one.
 fn kinds() -> impl Iterator<Item = TypeKind> {
-    let none = [TypeKind::Varchar, TypeKind::Json, TypeKind::Jsonb];
-    let has = move |k: &TypeKind| k.array().is_some() && !none.contains(k);
+    let has = |k: &TypeKind| k.array().is_some() && *k != TypeKind::Varchar && k.is_comparable();
     TypeKind::ALL.into_iter().filter(has)
 }
 

@@ -215,8 +215,8 @@ fn weight(q: &mut Query) -> usize {
         // A literal's heap, in expression-sized units.
         if let X::Literal { value, .. } = e {
             let heap = match value {
-                Datum::Text(s) => s.len(),
-                Datum::Bytea(b) | Datum::Array(b) => b.len(),
+                Datum::Text(s) | Datum::Json(s) => s.len(),
+                Datum::Bytea(b) | Datum::Array(b) | Datum::Jsonb(b) => b.len(),
                 _ => 0,
             };
             *n += heap.div_ceil(std::mem::size_of::<X>());

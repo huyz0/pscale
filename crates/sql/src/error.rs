@@ -94,6 +94,8 @@ pub struct SqlError {
     pub detail: Option<String>,
     /// Postgres's hint line, if any.
     pub hint: Option<String>,
+    /// Postgres's context line, if any.
+    pub context: Option<String>,
 }
 
 impl SqlError {
@@ -105,6 +107,7 @@ impl SqlError {
             position: None,
             detail: None,
             hint: None,
+            context: None,
         }
     }
 
@@ -118,9 +121,11 @@ impl SqlError {
 
     /// Postgres's `54001` for a statement nested past what the stack allows.
     pub fn stack_depth() -> Self {
-        SqlError::new(SqlState::STATEMENT_TOO_COMPLEX, "stack depth limit exceeded").with_hint(
-            "Increase the configuration parameter \"max_stack_depth\" (currently 2048kB), after ensuring the platform's stack depth limit is adequate.",
+        SqlError::new(
+            SqlState::STATEMENT_TOO_COMPLEX,
+            "stack depth limit exceeded",
         )
+        .with_hint(pscale_exec::error::STACK_HINT)
     }
 
     /// Adds Postgres's hint line.

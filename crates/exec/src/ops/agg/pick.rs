@@ -133,9 +133,13 @@ impl Pick {
             }
             (Kept::Bytes(o, heap), Values::Bytes { .. }) => {
                 let compare = byte_order(c.ty.kind);
+                let ordered = c.ty.kind.is_comparable() || self.func == AggFunc::AnyValue;
                 for r in rows {
                     let g = gid[r] as usize;
                     let x = c.values.bytes(r);
+                    if set[g] && !ordered {
+                        c.ty.kind.need("a comparison function")?;
+                    }
                     if !set[g] || replaces(compare(x, &o[g])) {
                         let before = o[g].capacity();
                         o[g].clear();

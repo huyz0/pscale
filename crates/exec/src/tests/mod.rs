@@ -172,11 +172,6 @@ fn type_names_are_format_type_names() {
             "void",
         ]
     );
-    let executed: Vec<TypeKind> = TypeKind::ALL
-        .into_iter()
-        .filter(|k| k.is_executed())
-        .collect();
-    assert_eq!(executed.len(), 20);
     assert!(TypeKind::Int2.is_integer() && !TypeKind::Float8.is_integer());
     assert!(TypeKind::Numeric.is_numeric() && !TypeKind::Text.is_numeric());
     assert!(TypeKind::Bpchar.is_string() && !TypeKind::Bytea.is_string());
@@ -208,6 +203,8 @@ fn datums_know_their_kind() {
         }),
         Datum::TimeTz(TimeTz { micros: 1, zone: 2 }),
         Datum::Uuid([0; 16]),
+        Datum::Json("1".into()),
+        Datum::Jsonb(Box::new([])),
     ];
     for d in &all {
         let k = d.kind().unwrap();
@@ -216,7 +213,7 @@ fn datums_know_their_kind() {
     assert_eq!(Datum::Null.kind(), None);
     assert!(Datum::Null.fits(SqlType::INT4) && Datum::Null.is_null());
     assert!(Datum::Text("x".into()).fits(SqlType::varchar(3)));
-    assert!(Datum::Text("{}".into()).fits(SqlType::of(TypeKind::Jsonb)));
+    assert!(!Datum::Text("{}".into()).fits(SqlType::JSONB));
     assert!(!Datum::Text("1".into()).fits(SqlType::INT4));
     assert!(!Datum::Int4(1).fits(SqlType::INT8));
 }

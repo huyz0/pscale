@@ -30,7 +30,7 @@ pub(super) fn join(cx: &Cx<'_>, args: &[Arg<'_>], out: &mut Sink<'_, '_>) -> Res
             (Some(b), _) if a.element().is_string() => out.out.put(b)?,
             (Some(b), _) => {
                 out.text.clear();
-                item_text(a.element(), b, cx.env.style, out.text);
+                item_text(a.element(), b, cx.env.style, cx.env.budget, out.text)?;
                 out.out.put(out.text.as_bytes())?;
             }
         }

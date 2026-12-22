@@ -12006,3 +12006,295 @@ SELECT CAST(timezone(CAST(''::text AS text), CAST('04:05:06.5-08'::text AS time 
 SELECT CAST(timezone(CAST('é'::text AS text), CAST('04:05:06.5-08'::text AS time with time zone)) AS text)	ERROR 22023 time zone "é" not recognized
 SELECT CAST(timezone(NULL::text, CAST('00:00+00'::text AS time with time zone)) AS text)	\\N
 SELECT CAST(timezone(CAST('UTC'::text AS text), NULL::time with time zone) AS text)	\\N
+SELECT CAST(bool(CAST('null'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb null to type boolean
+SELECT CAST(bool(CAST('true'::text AS jsonb)) AS text)	true
+SELECT CAST(bool(CAST('1.50'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(bool(CAST('-32769'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(bool(CAST('1e30'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
+SELECT CAST(bool(CAST('"a"'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb string to type boolean
+SELECT CAST(bool(CAST('[]'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb array to type boolean
+SELECT CAST(bool(CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb array to type boolean
+SELECT CAST(bool(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb object to type boolean
+SELECT CAST(bool(CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb object to type boolean
+SELECT CAST(bool(NULL::jsonb) AS text)	\\N
+SELECT CAST("numeric"(CAST('null'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb null to type numeric
+SELECT CAST("numeric"(CAST('true'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb boolean to type numeric
+SELECT CAST("numeric"(CAST('1.50'::text AS jsonb)) AS text)	1.50
+SELECT CAST("numeric"(CAST('-32769'::text AS jsonb)) AS text)	-32769
+SELECT CAST("numeric"(CAST('1e30'::text AS jsonb)) AS text)	1000000000000000000000000000000
+SELECT CAST("numeric"(CAST('"a"'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb string to type numeric
+SELECT CAST("numeric"(CAST('[]'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb array to type numeric
+SELECT CAST("numeric"(CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb array to type numeric
+SELECT CAST("numeric"(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb object to type numeric
+SELECT CAST("numeric"(CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb object to type numeric
+SELECT CAST("numeric"(NULL::jsonb) AS text)	\\N
+SELECT CAST(int2(CAST('null'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb null to type smallint
+SELECT CAST(int2(CAST('true'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb boolean to type smallint
+SELECT CAST(int2(CAST('1.50'::text AS jsonb)) AS text)	2
+SELECT CAST(int2(CAST('-32769'::text AS jsonb)) AS text)	ERROR 22003 smallint out of range
+SELECT CAST(int2(CAST('1e30'::text AS jsonb)) AS text)	ERROR 22003 smallint out of range
+SELECT CAST(int2(CAST('"a"'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb string to type smallint
+SELECT CAST(int2(CAST('[]'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb array to type smallint
+SELECT CAST(int2(CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb array to type smallint
+SELECT CAST(int2(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb object to type smallint
+SELECT CAST(int2(CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb object to type smallint
+SELECT CAST(int2(NULL::jsonb) AS text)	\\N
+SELECT CAST(int4(CAST('null'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb null to type integer
+SELECT CAST(int4(CAST('true'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb boolean to type integer
+SELECT CAST(int4(CAST('1.50'::text AS jsonb)) AS text)	2
+SELECT CAST(int4(CAST('-32769'::text AS jsonb)) AS text)	-32769
+SELECT CAST(int4(CAST('1e30'::text AS jsonb)) AS text)	ERROR 22003 integer out of range
+SELECT CAST(int4(CAST('"a"'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb string to type integer
+SELECT CAST(int4(CAST('[]'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb array to type integer
+SELECT CAST(int4(CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb array to type integer
+SELECT CAST(int4(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb object to type integer
+SELECT CAST(int4(CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb object to type integer
+SELECT CAST(int4(NULL::jsonb) AS text)	\\N
+SELECT CAST(int8(CAST('null'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb null to type bigint
+SELECT CAST(int8(CAST('true'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb boolean to type bigint
+SELECT CAST(int8(CAST('1.50'::text AS jsonb)) AS text)	2
+SELECT CAST(int8(CAST('-32769'::text AS jsonb)) AS text)	-32769
+SELECT CAST(int8(CAST('1e30'::text AS jsonb)) AS text)	ERROR 22003 bigint out of range
+SELECT CAST(int8(CAST('"a"'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb string to type bigint
+SELECT CAST(int8(CAST('[]'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb array to type bigint
+SELECT CAST(int8(CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb array to type bigint
+SELECT CAST(int8(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb object to type bigint
+SELECT CAST(int8(CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb object to type bigint
+SELECT CAST(int8(NULL::jsonb) AS text)	\\N
+SELECT CAST(float4(CAST('null'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb null to type real
+SELECT CAST(float4(CAST('true'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb boolean to type real
+SELECT CAST(float4(CAST('1.50'::text AS jsonb)) AS text)	1.5
+SELECT CAST(float4(CAST('-32769'::text AS jsonb)) AS text)	-32769
+SELECT CAST(float4(CAST('1e30'::text AS jsonb)) AS text)	1e+30
+SELECT CAST(float4(CAST('"a"'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb string to type real
+SELECT CAST(float4(CAST('[]'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb array to type real
+SELECT CAST(float4(CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb array to type real
+SELECT CAST(float4(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb object to type real
+SELECT CAST(float4(CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb object to type real
+SELECT CAST(float4(NULL::jsonb) AS text)	\\N
+SELECT CAST(jsonb_pretty(CAST('null'::text AS jsonb)) AS text)	null
+SELECT CAST(jsonb_pretty(CAST('true'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_pretty(CAST('1.50'::text AS jsonb)) AS text)	1.50
+SELECT CAST(jsonb_pretty(CAST('-32769'::text AS jsonb)) AS text)	-32769
+SELECT CAST(jsonb_pretty(CAST('1e30'::text AS jsonb)) AS text)	1000000000000000000000000000000
+SELECT CAST(jsonb_pretty(CAST('"a"'::text AS jsonb)) AS text)	"a"
+SELECT CAST(jsonb_pretty(CAST('[]'::text AS jsonb)) AS text)	[\n]
+SELECT CAST(jsonb_pretty(CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	[\n    1,\n    "a",\n    {\n        "b": null\n    }\n]
+SELECT CAST(jsonb_pretty(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	{\n    "a": 1,\n    "b": {\n        "c": [\n            1,\n            2.0\n        ]\n    }\n}
+SELECT CAST(jsonb_pretty(CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	{\n    "b": {\n        "c": [\n            2\n        ]\n    }\n}
+SELECT CAST(jsonb_pretty(NULL::jsonb) AS text)	\\N
+SELECT CAST(jsonb_contains(CAST('null'::text AS jsonb), CAST('null'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contains(CAST('true'::text AS jsonb), CAST('null'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('1.50'::text AS jsonb), CAST('null'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('-32769'::text AS jsonb), CAST('null'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('1e30'::text AS jsonb), CAST('null'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('"a"'::text AS jsonb), CAST('null'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('[]'::text AS jsonb), CAST('null'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('[1, "a", {"b": null}]'::text AS jsonb), CAST('null'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb), CAST('null'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('{"b": {"c": [2]}}'::text AS jsonb), CAST('null'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('null'::text AS jsonb), CAST('true'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('true'::text AS jsonb), CAST('true'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contains(CAST('1.50'::text AS jsonb), CAST('true'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('-32769'::text AS jsonb), CAST('true'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('1e30'::text AS jsonb), CAST('true'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('"a"'::text AS jsonb), CAST('true'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('[]'::text AS jsonb), CAST('true'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('[1, "a", {"b": null}]'::text AS jsonb), CAST('true'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb), CAST('true'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('{"b": {"c": [2]}}'::text AS jsonb), CAST('true'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('null'::text AS jsonb), CAST('1.50'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('true'::text AS jsonb), CAST('1.50'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('1.50'::text AS jsonb), CAST('1.50'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contains(CAST('-32769'::text AS jsonb), CAST('1.50'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('1e30'::text AS jsonb), CAST('1.50'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('"a"'::text AS jsonb), CAST('1.50'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('[]'::text AS jsonb), CAST('1.50'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('[1, "a", {"b": null}]'::text AS jsonb), CAST('1.50'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb), CAST('1.50'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('{"b": {"c": [2]}}'::text AS jsonb), CAST('1.50'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('null'::text AS jsonb), CAST('-32769'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('true'::text AS jsonb), CAST('-32769'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('1.50'::text AS jsonb), CAST('-32769'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('-32769'::text AS jsonb), CAST('-32769'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contains(CAST('1e30'::text AS jsonb), CAST('-32769'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('"a"'::text AS jsonb), CAST('-32769'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('[]'::text AS jsonb), CAST('-32769'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('[1, "a", {"b": null}]'::text AS jsonb), CAST('-32769'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb), CAST('-32769'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('{"b": {"c": [2]}}'::text AS jsonb), CAST('-32769'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('null'::text AS jsonb), CAST('1e30'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('true'::text AS jsonb), CAST('1e30'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('1.50'::text AS jsonb), CAST('1e30'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('-32769'::text AS jsonb), CAST('1e30'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('1e30'::text AS jsonb), CAST('1e30'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contains(CAST('"a"'::text AS jsonb), CAST('1e30'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('[]'::text AS jsonb), CAST('1e30'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('[1, "a", {"b": null}]'::text AS jsonb), CAST('1e30'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb), CAST('1e30'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('{"b": {"c": [2]}}'::text AS jsonb), CAST('1e30'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('null'::text AS jsonb), CAST('"a"'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('true'::text AS jsonb), CAST('"a"'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('1.50'::text AS jsonb), CAST('"a"'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('-32769'::text AS jsonb), CAST('"a"'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('1e30'::text AS jsonb), CAST('"a"'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('"a"'::text AS jsonb), CAST('"a"'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contains(CAST('[]'::text AS jsonb), CAST('"a"'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('[1, "a", {"b": null}]'::text AS jsonb), CAST('"a"'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contains(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb), CAST('"a"'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('{"b": {"c": [2]}}'::text AS jsonb), CAST('"a"'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('null'::text AS jsonb), CAST('[]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('true'::text AS jsonb), CAST('[]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('1.50'::text AS jsonb), CAST('[]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('-32769'::text AS jsonb), CAST('[]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('1e30'::text AS jsonb), CAST('[]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('"a"'::text AS jsonb), CAST('[]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('[]'::text AS jsonb), CAST('[]'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contains(CAST('[1, "a", {"b": null}]'::text AS jsonb), CAST('[]'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contains(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb), CAST('[]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('{"b": {"c": [2]}}'::text AS jsonb), CAST('[]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('null'::text AS jsonb), CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('true'::text AS jsonb), CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('1.50'::text AS jsonb), CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('-32769'::text AS jsonb), CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('1e30'::text AS jsonb), CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('"a"'::text AS jsonb), CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('[]'::text AS jsonb), CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('[1, "a", {"b": null}]'::text AS jsonb), CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contains(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb), CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('{"b": {"c": [2]}}'::text AS jsonb), CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('null'::text AS jsonb), CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('true'::text AS jsonb), CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('1.50'::text AS jsonb), CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('-32769'::text AS jsonb), CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('1e30'::text AS jsonb), CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('"a"'::text AS jsonb), CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('[]'::text AS jsonb), CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('[1, "a", {"b": null}]'::text AS jsonb), CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb), CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contains(CAST('{"b": {"c": [2]}}'::text AS jsonb), CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('null'::text AS jsonb), CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('true'::text AS jsonb), CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('1.50'::text AS jsonb), CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('-32769'::text AS jsonb), CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('1e30'::text AS jsonb), CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('"a"'::text AS jsonb), CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('[]'::text AS jsonb), CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('[1, "a", {"b": null}]'::text AS jsonb), CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contains(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb), CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contains(CAST('{"b": {"c": [2]}}'::text AS jsonb), CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contains(NULL::jsonb, CAST('null'::text AS jsonb)) AS text)	\\N
+SELECT CAST(jsonb_contains(CAST('null'::text AS jsonb), NULL::jsonb) AS text)	\\N
+SELECT CAST(jsonb_contained(CAST('null'::text AS jsonb), CAST('null'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contained(CAST('true'::text AS jsonb), CAST('null'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('1.50'::text AS jsonb), CAST('null'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('-32769'::text AS jsonb), CAST('null'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('1e30'::text AS jsonb), CAST('null'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('"a"'::text AS jsonb), CAST('null'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('[]'::text AS jsonb), CAST('null'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('[1, "a", {"b": null}]'::text AS jsonb), CAST('null'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb), CAST('null'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('{"b": {"c": [2]}}'::text AS jsonb), CAST('null'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('null'::text AS jsonb), CAST('true'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('true'::text AS jsonb), CAST('true'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contained(CAST('1.50'::text AS jsonb), CAST('true'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('-32769'::text AS jsonb), CAST('true'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('1e30'::text AS jsonb), CAST('true'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('"a"'::text AS jsonb), CAST('true'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('[]'::text AS jsonb), CAST('true'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('[1, "a", {"b": null}]'::text AS jsonb), CAST('true'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb), CAST('true'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('{"b": {"c": [2]}}'::text AS jsonb), CAST('true'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('null'::text AS jsonb), CAST('1.50'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('true'::text AS jsonb), CAST('1.50'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('1.50'::text AS jsonb), CAST('1.50'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contained(CAST('-32769'::text AS jsonb), CAST('1.50'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('1e30'::text AS jsonb), CAST('1.50'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('"a"'::text AS jsonb), CAST('1.50'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('[]'::text AS jsonb), CAST('1.50'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('[1, "a", {"b": null}]'::text AS jsonb), CAST('1.50'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb), CAST('1.50'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('{"b": {"c": [2]}}'::text AS jsonb), CAST('1.50'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('null'::text AS jsonb), CAST('-32769'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('true'::text AS jsonb), CAST('-32769'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('1.50'::text AS jsonb), CAST('-32769'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('-32769'::text AS jsonb), CAST('-32769'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contained(CAST('1e30'::text AS jsonb), CAST('-32769'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('"a"'::text AS jsonb), CAST('-32769'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('[]'::text AS jsonb), CAST('-32769'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('[1, "a", {"b": null}]'::text AS jsonb), CAST('-32769'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb), CAST('-32769'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('{"b": {"c": [2]}}'::text AS jsonb), CAST('-32769'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('null'::text AS jsonb), CAST('1e30'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('true'::text AS jsonb), CAST('1e30'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('1.50'::text AS jsonb), CAST('1e30'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('-32769'::text AS jsonb), CAST('1e30'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('1e30'::text AS jsonb), CAST('1e30'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contained(CAST('"a"'::text AS jsonb), CAST('1e30'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('[]'::text AS jsonb), CAST('1e30'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('[1, "a", {"b": null}]'::text AS jsonb), CAST('1e30'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb), CAST('1e30'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('{"b": {"c": [2]}}'::text AS jsonb), CAST('1e30'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('null'::text AS jsonb), CAST('"a"'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('true'::text AS jsonb), CAST('"a"'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('1.50'::text AS jsonb), CAST('"a"'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('-32769'::text AS jsonb), CAST('"a"'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('1e30'::text AS jsonb), CAST('"a"'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('"a"'::text AS jsonb), CAST('"a"'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contained(CAST('[]'::text AS jsonb), CAST('"a"'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('[1, "a", {"b": null}]'::text AS jsonb), CAST('"a"'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb), CAST('"a"'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('{"b": {"c": [2]}}'::text AS jsonb), CAST('"a"'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('null'::text AS jsonb), CAST('[]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('true'::text AS jsonb), CAST('[]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('1.50'::text AS jsonb), CAST('[]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('-32769'::text AS jsonb), CAST('[]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('1e30'::text AS jsonb), CAST('[]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('"a"'::text AS jsonb), CAST('[]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('[]'::text AS jsonb), CAST('[]'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contained(CAST('[1, "a", {"b": null}]'::text AS jsonb), CAST('[]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb), CAST('[]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('{"b": {"c": [2]}}'::text AS jsonb), CAST('[]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('null'::text AS jsonb), CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('true'::text AS jsonb), CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('1.50'::text AS jsonb), CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('-32769'::text AS jsonb), CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('1e30'::text AS jsonb), CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('"a"'::text AS jsonb), CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contained(CAST('[]'::text AS jsonb), CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contained(CAST('[1, "a", {"b": null}]'::text AS jsonb), CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contained(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb), CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('{"b": {"c": [2]}}'::text AS jsonb), CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('null'::text AS jsonb), CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('true'::text AS jsonb), CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('1.50'::text AS jsonb), CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('-32769'::text AS jsonb), CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('1e30'::text AS jsonb), CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('"a"'::text AS jsonb), CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('[]'::text AS jsonb), CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('[1, "a", {"b": null}]'::text AS jsonb), CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb), CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contained(CAST('{"b": {"c": [2]}}'::text AS jsonb), CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contained(CAST('null'::text AS jsonb), CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('true'::text AS jsonb), CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('1.50'::text AS jsonb), CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('-32769'::text AS jsonb), CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('1e30'::text AS jsonb), CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('"a"'::text AS jsonb), CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('[]'::text AS jsonb), CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('[1, "a", {"b": null}]'::text AS jsonb), CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb), CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	false
+SELECT CAST(jsonb_contained(CAST('{"b": {"c": [2]}}'::text AS jsonb), CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	true
+SELECT CAST(jsonb_contained(NULL::jsonb, CAST('null'::text AS jsonb)) AS text)	\\N
+SELECT CAST(jsonb_contained(CAST('null'::text AS jsonb), NULL::jsonb) AS text)	\\N
+SELECT CAST(float8(CAST('null'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb null to type double precision
+SELECT CAST(float8(CAST('true'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb boolean to type double precision
+SELECT CAST(float8(CAST('1.50'::text AS jsonb)) AS text)	1.5
+SELECT CAST(float8(CAST('-32769'::text AS jsonb)) AS text)	-32769
+SELECT CAST(float8(CAST('1e30'::text AS jsonb)) AS text)	1e+30
+SELECT CAST(float8(CAST('"a"'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb string to type double precision
+SELECT CAST(float8(CAST('[]'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb array to type double precision
+SELECT CAST(float8(CAST('[1, "a", {"b": null}]'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb array to type double precision
+SELECT CAST(float8(CAST('{"a": 1, "b": {"c": [1, 2.0]}}'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb object to type double precision
+SELECT CAST(float8(CAST('{"b": {"c": [2]}}'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb object to type double precision
+SELECT CAST(float8(NULL::jsonb) AS text)	\\N

@@ -25,6 +25,7 @@ pub mod interval;
 mod interval_in;
 mod interval_iso;
 mod interval_out;
+pub(crate) mod json;
 pub mod like;
 pub mod numeric;
 mod numeric_in;

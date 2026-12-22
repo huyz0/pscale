@@ -10,6 +10,7 @@ use crate::eval::Val;
 use crate::scalar::array::Printer;
 use crate::scalar::bytes::ByteaOutput;
 use crate::scalar::eval::Env;
+use crate::scalar::json::jsonb_out;
 use crate::scalar::text::push_int;
 use crate::scalar::{Style, ops};
 use crate::types::array::ArrayRef;
@@ -85,6 +86,11 @@ impl Out<'_> {
         if let Datum::Array(b) = d {
             let (mut text, mut printer) = (String::new(), Printer::new(self.room.budget()));
             printer.print(&ArrayRef::of(b), style, &mut text)?;
+            return f(self, text.as_bytes());
+        }
+        if let Datum::Jsonb(b) = d {
+            let mut text = String::new();
+            jsonb_out(b, self.room.budget(), &mut text)?;
             return f(self, text.as_bytes());
         }
         // Only a `bytea` prints as something long; it is there twice, for as
