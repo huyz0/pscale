@@ -166,6 +166,18 @@ mod tests {
             .expect("prepares");
         assert_eq!(p.columns().len(), 2);
         assert!(p.params().is_empty());
+        let q = Prepared::new(
+            &c,
+            &s,
+            &PlanSettings::default(),
+            "select b from pt where a = $1",
+            &[],
+        )
+        .expect("prepares");
+        assert_eq!(
+            q.params(),
+            &[crate::types::SqlType::new(crate::types::INT4)][..]
+        );
         let first = format!("{:?}", p.query(&c, &s).expect("plan"));
         // Another table changing leaves the plan, and moves its version.
         c.apply_ddl("create index other_x on other (x)")

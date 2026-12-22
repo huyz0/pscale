@@ -1,6 +1,27 @@
-//! Storage work on a bucket's SSTs that consumes its log: compaction ([`compact`]).
+//! Storage work on a bucket's files that consumes its log (decision OQ-58): folding frozen memory
+//! into L0 SSTs, compacting them ([`compact`], decision OQ-54), and deleting what no manifest
+//! names.
 //!
-//! Sans-I/O: SSTs are read through [`pscale_sst::Sections`] and written to the caller's sinks;
-//! the caller PUTs, CASes the manifest and holds the horizon's contract (decision OQ-54).
+//! [`flush()`](flush::flush), [`compact::run`] and the [`Ledger`] do no I/O of their own. A
+//! [`Folder`] does one leader's work against the object store, and [`maintain()`] drives it for a
+//! [`Host`]: the node's engine and log.
 
 pub mod compact;
+mod digest;
+mod error;
+pub mod flush;
+pub mod folder;
+pub mod ledger;
+pub mod maintain;
+mod objects;
+pub mod record;
+mod settings;
+mod tenure;
+
+pub use error::FoldError;
+pub use folder::{Folder, Planned};
+pub use ledger::{Claim, Ledger};
+pub use maintain::{Host, Work, maintain};
+pub use record::{Installed, MAX_OUTPUTS, Record, sst_id};
+pub use settings::{Settings, Storage};
+pub use tenure::{Held, Tenure};

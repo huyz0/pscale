@@ -1,0 +1,56 @@
+delete from s where w < '2000-01-01' returning k: DML
+delete from t where a > 100: DML
+delete from t where a in (select x from u): DML
+delete from t where b = 20 returning a, c: DML
+delete from t where c is null returning a: DML
+delete from t where exists (select 1 from u where z = b) returning a, b: DML
+delete from t: DML
+delete from u where x = 2 returning y: DML
+delete from u where y is null: DML
+insert into s (k, v) select a, c || '         ' from t where a < 4 returning k, v: DML
+insert into s (k, v) select a, c || 'xxxxxxxxxx' from t where a < 3 returning k, v: DML
+insert into s (k, v) values (5, 'abcdefghijk'): DML
+insert into s (v) values ('x'): DML
+insert into s values (6, 'x', '2024-02-30 00:00:00'): DML
+insert into t (a) values (null): DML
+insert into t (a, b) select x + 50, z from u where x is not null: DML
+insert into t (a, b) values (21, 1), (22, 2), (23, null): DML
+insert into t (a, b) values (24, 'x'): DML
+insert into t (a, b) values (25, 2147483648): DML
+insert into t (a, c) values (13, 'only c') returning *: DML
+insert into t (a, c) values (27, 'a'), (27, 'b'): DML
+insert into t (a, d) values (26, 123456789.123): DML
+insert into t (a, h) values (28, 1) returning a + h, c: DML
+insert into t (b) values (1): DML
+insert into t select a + 100, b, c, d, e, f, g, h from t where b = 20 returning a: DML
+insert into t values (1, 1, 'dup', 1, 1, true, null, 1): DML
+insert into t values (11, 1, 'new', 1.5, 1.5, true, '2024-05-05', 11): DML
+insert into t values (12, '12', 'x', 3.7, 1, false, null, null) returning a, b, d: DML
+insert into t values (20, 20, 'twenty', 20, 20, true, '2020-02-20', 20): DML
+insert into u values (null, null, null) returning *: DML
+select '2024-02-29'::date + 1: operator a cross-type operator(date, integer) in the executor is not supported
+select 'ab   '::char(3): input of type character is not supported yet
+select a from t where exists (select 1 from u where x = a) or b = 30: this subquery in the executor is not supported
+select a from t where g < now(): function now() in the executor is not supported
+select a, b::float4 from t: cast from integer to real is not supported
+select a, g - '2024-01-01' from t where g is not null: operator -(date, date) in the executor is not supported
+select a, g - 1 from t where g is not null and a <> 7: operator a cross-type operator(date, integer) in the executor is not supported
+select a, x from t full join u on a = x: FULL JOIN in the executor is not supported
+update s set k = k + 1 where k = 32767: DML
+update s set v = v || 'x         ' returning k, v: DML
+update s set v = v || 'xxxx' where k = 1 returning k, v: DML
+update t set a = 1 where a = 2: DML
+update t set a = a + 100 where a > 5: DML
+update t set a = a + 1: DML
+update t set b = (select max(z) from u) where a = 1 returning b: DML
+update t set b = 0: DML
+update t set b = 1 where a in (select x from u) returning a: DML
+update t set b = b * 2 where b > 1000: DML
+update t set b = b + 1 where a < 4 returning a, b: DML
+update t set b = null where false returning a: DML
+update t set c = c || c where c is not null returning a, c: DML
+update t set c = upper(c), d = d * 2 where c like 'a%': DML
+update t set d = d * 10 where a = 5: DML
+update t set f = not f, g = g + 1 where f is not null and g < '9999-01-01': DML
+update t set h = h + 1 where a = 4: DML
+update u set y = 'dup' where x = 6 returning x, y: DML

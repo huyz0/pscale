@@ -4,6 +4,7 @@
 use crate::codec::{Cursor, put_bytes, put_varint};
 use crate::entry::{MAX_KEY, cmp_entry};
 use crate::error::{Error, Result};
+use crate::reader::MAX_BLOCK;
 use crate::zone::{MAX_ZONE_COLUMNS, Zone};
 use std::cmp::Ordering;
 
@@ -60,6 +61,8 @@ pub struct BlockMeta {
     pub last_ts: u64,
     /// Where the block is.
     pub handle: Handle,
+    /// The block's length once opened and decompressed: a scan sizes its rounds by it.
+    pub size: u32,
     /// Entries in the block.
     pub entries: u32,
     /// The smallest commit timestamp in the block.
@@ -83,6 +86,7 @@ impl BlockMeta {
         put_bytes(out, &self.last_key);
         out.extend_from_slice(&self.last_ts.to_le_bytes());
         self.handle.encode(out);
+        out.extend_from_slice(&self.size.to_le_bytes());
         out.extend_from_slice(&self.entries.to_le_bytes());
         out.extend_from_slice(&self.min_ts.to_le_bytes());
         out.extend_from_slice(&self.max_ts.to_le_bytes());
@@ -98,12 +102,17 @@ impl BlockMeta {
         let last_key = c.bytes(MAX_KEY)?.to_vec();
         let last_ts = c.u64()?;
         let handle = Handle::decode(c)?;
+        let size = c.u32()?;
         let entries = c.u32()?;
         let min_ts = c.u64()?;
         let max_ts = c.u64()?;
         let flags = c.u8()?;
         let nz = usize::from(c.u8()?);
-        if nz > MAX_ZONE_COLUMNS || flags & !FLAG_CONTINUES != 0 || min_ts > max_ts {
+        if nz > MAX_ZONE_COLUMNS
+            || flags & !FLAG_CONTINUES != 0
+            || min_ts > max_ts
+            || size as usize > MAX_BLOCK
+        {
             return Err(Error::Corrupt("index entry"));
         }
         let zones = (0..nz)
@@ -113,6 +122,7 @@ impl BlockMeta {
             last_key,
             last_ts,
             handle,
+            size,
             entries,
             min_ts,
             max_ts,
@@ -123,7 +133,7 @@ impl BlockMeta {
 }
 
 /// The smallest encoded `BlockMeta`: a one-byte key length and the fixed fields.
-const MIN_ENTRY: usize = 1 + 8 + 12 + 4 + 8 + 8 + 1 + 1;
+const MIN_ENTRY: usize = 1 + 8 + 12 + 4 + 4 + 8 + 8 + 1 + 1;
 
 /// Encodes a partition: `count ‖ entries ‖ offsets`, where `offsets` is one u32 per entry, the
 /// entry's position from the start of the payload, so a lookup binary-searches the fences
@@ -145,6 +155,8 @@ pub fn encode_partition(blocks: &[BlockMeta], out: &mut Vec<u8>) {
 #[derive(Clone, Copy, Debug)]
 pub struct PartitionView<'a> {
     buf: &'a [u8],
+    /// Where the first entry starts.
+    head: usize,
     n: usize,
     offsets: &'a [u8],
 }
@@ -152,6 +164,14 @@ pub struct PartitionView<'a> {
 impl<'a> PartitionView<'a> {
     /// Checks the count and the offset array.
     pub fn parse(buf: &'a [u8]) -> Result<Self> {
+        let view = Self::open(buf)?;
+        view.check_offsets()?;
+        Ok(view)
+    }
+
+    /// Checks the count only, for a lookup: it follows few offsets, each checked as it is read,
+    /// and the page's seal vouches for the rest. Walking the array cost more than the search.
+    pub fn open(buf: &'a [u8]) -> Result<Self> {
         let mut c = Cursor::new(buf);
         let n = c.len(buf.len() / (MIN_ENTRY + 4))?;
         let head = c.pos();
@@ -160,23 +180,28 @@ impl<'a> PartitionView<'a> {
             .checked_sub(4 * n)
             .filter(|&e| e >= head)
             .ok_or(Error::Corrupt("index offsets"))?;
-        let view = PartitionView {
+        Ok(PartitionView {
             buf: &buf[..entries_end],
+            head,
             n,
             offsets: &buf[entries_end..],
-        };
+        })
+    }
+
+    /// Checks that the entries lie one after another from the count on.
+    fn check_offsets(&self) -> Result<()> {
         let mut prev = 0usize;
-        for i in 0..n {
-            let o = view.offset(i);
-            if (i == 0 && o != head)
+        for i in 0..self.n {
+            let o = self.offset(i);
+            if (i == 0 && o != self.head)
                 || (i > 0 && o < prev + MIN_ENTRY)
-                || o + MIN_ENTRY > entries_end
+                || o + MIN_ENTRY > self.buf.len()
             {
                 return Err(Error::Corrupt("index offsets"));
             }
             prev = o;
         }
-        Ok(view)
+        Ok(())
     }
 
     /// Entries in the partition.
@@ -194,23 +219,24 @@ impl<'a> PartitionView<'a> {
         u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize
     }
 
-    fn cursor(&self, i: usize) -> Cursor<'a> {
-        let mut c = Cursor::new(self.buf);
-        // In bounds: `parse` checked every offset against the entries' end.
-        let _ = c.take(self.offset(i));
-        c
+    fn cursor(&self, i: usize) -> Result<Cursor<'a>> {
+        let o = self.offset(i);
+        if o < self.head || o + MIN_ENTRY > self.buf.len() {
+            return Err(Error::Corrupt("index offsets"));
+        }
+        Ok(Cursor::new(&self.buf[o..]))
     }
 
     /// Entry `i`'s fence, `(last_key, last_ts)`.
     pub fn fence(&self, i: usize) -> Result<(&'a [u8], u64)> {
-        let mut c = self.cursor(i);
+        let mut c = self.cursor(i)?;
         let k = c.bytes(MAX_KEY)?;
         Ok((k, c.u64()?))
     }
 
     /// Entry `i`'s block handle, checked to lie in `[lo, hi)`.
     pub fn handle(&self, i: usize, lo: u64, hi: u64) -> Result<Handle> {
-        let mut c = self.cursor(i);
+        let mut c = self.cursor(i)?;
         c.bytes(MAX_KEY)?;
         c.u64()?;
         Handle::decode(&mut c)?.within(lo, hi)
@@ -218,7 +244,7 @@ impl<'a> PartitionView<'a> {
 
     /// Entry `i`, decoded whole, its handle checked to lie in `[lo, hi)`.
     pub fn meta(&self, i: usize, lo: u64, hi: u64) -> Result<BlockMeta> {
-        let mut c = self.cursor(i);
+        let mut c = self.cursor(i)?;
         let m = BlockMeta::decode(&mut c)?;
         m.handle.within(lo, hi)?;
         Ok(m)
@@ -286,6 +312,7 @@ mod tests {
                 offset: 16,
                 len: 100,
             },
+            size: 200,
             entries: 3,
             min_ts: 1,
             max_ts: ts,
@@ -353,6 +380,22 @@ mod tests {
         let mut out = Vec::new();
         encode_partition(&[m], &mut out);
         assert!(decode_partition(&out, 0, u64::MAX).is_err());
+        let mut m = meta("b", 1);
+        m.size = MAX_BLOCK as u32 + 1;
+        let mut out = Vec::new();
+        encode_partition(&[m], &mut out);
+        assert!(decode_partition(&out, 0, u64::MAX).is_err());
+        // A lookup checks the offsets it follows: one into the count, one past the entries.
+        for bad in [0u32, 1 << 20] {
+            let mut out = Vec::new();
+            encode_partition(&[meta("b", 1)], &mut out);
+            let at = out.len() - 4;
+            out[at..].copy_from_slice(&bad.to_le_bytes());
+            let view = PartitionView::open(&out).unwrap();
+            assert!(view.fence(0).is_err());
+            assert!(view.handle(0, 0, u64::MAX).is_err());
+            assert!(view.meta(0, 0, u64::MAX).is_err());
+        }
         // A huge count in a small buffer is refused before anything is reserved.
         let mut huge = Vec::new();
         put_varint(&mut huge, 1 << 40);

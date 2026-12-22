@@ -7,7 +7,9 @@ use crate::error::{Error, Result};
 use std::cmp::Ordering;
 
 mod cursor;
+mod find;
 pub use cursor::BlockCursor;
+pub use find::Point;
 
 /// Entries between restart points.
 pub const RESTART_INTERVAL: usize = 16;
@@ -141,6 +143,34 @@ impl<'a> Block<'a> {
         u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize
     }
 
+    /// The key and timestamp of restart point `i`, borrowed from the block (a restart entry
+    /// shares no prefix, so its key is stored whole).
+    fn restart_key(&self, i: usize) -> Result<(&'a [u8], u64)> {
+        let mut c = Cursor::new(&self.entries[self.restart(i)..]);
+        if c.len(MAX_KEY)? != 0 {
+            return Err(Error::Corrupt("restart entry shares a prefix"));
+        }
+        let unshared = c.len(MAX_KEY)?;
+        c.len(MAX_VALUE)?;
+        let key = c.take(unshared)?;
+        Ok((key, c.u64_be()?))
+    }
+
+    /// Where a search for `(key, ts)` starts: the last restart point whose entry is before it.
+    fn start_for(&self, key: &[u8], ts: u64) -> Result<usize> {
+        let (mut lo, mut hi) = (0usize, self.restarts());
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            let (k, t) = self.restart_key(mid)?;
+            if cmp_entry(k, t, key, ts) == Ordering::Less {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        Ok(if lo == 0 { 0 } else { self.restart(lo - 1) })
+    }
+
     /// An iterator positioned before the first entry, using `key` as its key buffer.
     pub fn iter_with(self, key: Vec<u8>) -> BlockIter<'a> {
         BlockIter {
@@ -224,40 +254,11 @@ impl<'a> BlockIter<'a> {
         Ok(())
     }
 
-    /// The key and timestamp of restart point `i`, borrowed from the block (a restart entry
-    /// shares no prefix, so its key is stored whole).
-    fn restart_key(&self, i: usize) -> Result<(&'a [u8], u64)> {
-        let entries = self.block.entries;
-        let mut c = Cursor::new(&entries[self.block.restart(i)..]);
-        if c.len(MAX_KEY)? != 0 {
-            return Err(Error::Corrupt("restart entry shares a prefix"));
-        }
-        let unshared = c.len(MAX_KEY)?;
-        c.len(MAX_VALUE)?;
-        let key = c.take(unshared)?;
-        Ok((key, c.u64_be()?))
-    }
-
     /// Positions the iterator on the first entry at or after `(key, ts)` in entry order; false
     /// when every entry is before it.
     pub fn seek(&mut self, key: &[u8], ts: u64) -> Result<bool> {
-        // The last restart point whose entry is before the target.
-        let (mut lo, mut hi) = (0usize, self.block.restarts());
-        while lo < hi {
-            let mid = (lo + hi) / 2;
-            let (k, t) = self.restart_key(mid)?;
-            if cmp_entry(k, t, key, ts) == Ordering::Less {
-                lo = mid + 1;
-            } else {
-                hi = mid;
-            }
-        }
         self.valid = false;
-        self.next = if lo == 0 {
-            0
-        } else {
-            self.block.restart(lo - 1)
-        };
+        self.next = self.block.start_for(key, ts)?;
         while self.advance()? {
             if cmp_entry(&self.key, self.ts, key, ts) != Ordering::Less {
                 return Ok(true);
@@ -346,6 +347,8 @@ mod tests {
     #[test]
     fn an_empty_block_has_no_entries() {
         let bytes = build(&[]);
+        let found = Block::parse(&bytes).unwrap().find(b"a", 1).unwrap();
+        assert_eq!(found, Point::PastEnd);
         let mut it = Block::parse(&bytes).unwrap().iter();
         assert!(!it.advance().unwrap());
         assert!(!it.seek(b"a", 1).unwrap());
@@ -366,6 +369,7 @@ mod tests {
                 let mut it = b.iter();
                 while let Ok(true) = it.advance() {}
                 let _ = it.seek(b"key00007", 5);
+                let _ = b.find(b"key00007", 5);
             }
         }
     }

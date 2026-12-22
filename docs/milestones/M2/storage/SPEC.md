@@ -62,7 +62,7 @@ decision OQ-58.
   names, also when another term's leader installed them.
 - AC-131: Compaction runs through the `Folder`: at ≥ 20 L0 files it merges into the run, its horizon
   is the lower of `folded_through` and the oldest open snapshot, and the set never holds more than
-  20 L0 files at the end of a `maintain`.
+  20 L0 files, one job's side by side counted as one, at the end of a `maintain`.
 - AC-132: Orphans: a leader killed, paused and later resumed, or elected again with a job
   of its earlier term still running, between any two requests of a flush
   or a compaction, then a second leader killed after a purge, leave no object that a later `maintain`
@@ -128,6 +128,7 @@ follower pins the log until it can be rebuilt from the object store.
 ## Tasks
 
 M2.120 this spec, OQ-58 and `Flush.tla` (AC-120). M2.121 bucket parts, manifest and view (AC-121 to
-AC-127). M2.122 flush and the `Folder` (AC-128, AC-130 to AC-132). M2.123 the engine and replica on
+AC-127). M2.122 flush and the `Folder`, with the manifest drop
+of a key range that `DROP TABLE` needs (AC-128, AC-130 to AC-132). M2.123 the engine and replica on
 the storage path (AC-129, AC-133 to AC-136). M2.124 Postgres oracle, RustFS and GCS, benchmarks,
 profiles and mutation testing (AC-137 to AC-140).

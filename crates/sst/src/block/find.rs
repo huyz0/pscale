@@ -1,0 +1,153 @@
+//! [`Block::find`]: the point read of a block.
+
+use super::Block;
+use crate::codec::Cursor;
+use crate::entry::{Kind, MAX_KEY, MAX_VALUE};
+use crate::error::{Error, Result};
+
+/// What [`Block::find`] found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Point<'a> {
+    /// The key's newest entry at or below the timestamp asked for.
+    At {
+        /// Its commit timestamp.
+        ts: u64,
+        /// Its kind.
+        kind: Kind,
+        /// Its value, borrowed from the block.
+        value: &'a [u8],
+    },
+    /// The entry the block holds in its place is another key's.
+    Absent,
+    /// Every entry sorts before the one asked for.
+    PastEnd,
+}
+
+/// How many leading bytes `a` and `b` share.
+#[inline]
+fn common_prefix(a: &[u8], b: &[u8]) -> usize {
+    a.iter().zip(b).take_while(|(x, y)| x == y).count()
+}
+
+impl<'a> Block<'a> {
+    /// The newest entry of `key` at or below `ts`, what a point read asks for. Allocates nothing
+    /// and rebuilds no key: an entry that shares more bytes with the one before it than that one
+    /// shares with `key` sorts on the same side of `key`, so its own bytes are not looked at.
+    pub fn find(&self, key: &[u8], ts: u64) -> Result<Point<'a>> {
+        let mut c = Cursor::new(&self.entries[self.start_for(key, ts)?..]);
+        // The previous entry's key length, and how much of `key` it begins with.
+        let (mut prev, mut agree) = (0usize, 0usize);
+        while !c.is_empty() {
+            let shared = c.len(MAX_KEY)?;
+            let unshared = c.len(MAX_KEY)?;
+            let vlen = c.len(MAX_VALUE)?;
+            if shared > prev || shared + unshared > MAX_KEY {
+                return Err(Error::Corrupt("shared key prefix"));
+            }
+            let suffix = c.take(unshared)?;
+            prev = shared + unshared;
+            let at = c.u64_be()?;
+            let kind = Kind::from_byte(c.u8()?)?;
+            let value = c.take(vlen)?;
+            if shared > agree {
+                continue;
+            }
+            let rest = &key[shared..];
+            let same = common_prefix(suffix, rest);
+            agree = shared + same;
+            match (suffix.get(same), rest.get(same)) {
+                (None, None) if at <= ts => {
+                    return Ok(Point::At {
+                        ts: at,
+                        kind,
+                        value,
+                    });
+                }
+                (None, _) => {}
+                (Some(a), Some(b)) if a < b => {}
+                (Some(_), _) => return Ok(Point::Absent),
+            }
+        }
+        Ok(Point::PastEnd)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::block::BlockBuilder;
+    use crate::entry::EntryRef;
+
+    /// Every key and timestamp near the block's, keys that are prefixes or extensions of one
+    /// another among them, found by [`Block::find`] as by an iterator's seek.
+    #[test]
+    fn find_answers_as_a_seek_does() {
+        let mut es = Vec::new();
+        for i in 0..60u8 {
+            let stem = [b'k', i / 12, i % 12];
+            for tail in [&b""[..], b"\0", b"a", b"ab", b"b\xff"] {
+                for ts in [9u64, 7, 4] {
+                    if (usize::from(i) + tail.len() + ts as usize).is_multiple_of(3) {
+                        let kind = if i % 7 == 0 { Kind::Delete } else { Kind::Put };
+                        let v = if kind == Kind::Put {
+                            vec![i; 3]
+                        } else {
+                            vec![]
+                        };
+                        es.push(([&stem[..], tail].concat(), ts, kind, v));
+                    }
+                }
+            }
+        }
+        let mut b = BlockBuilder::new();
+        for (key, ts, kind, value) in &es {
+            let (ts, kind) = (*ts, *kind);
+            b.add(&EntryRef {
+                key,
+                ts,
+                kind,
+                value,
+            });
+        }
+        let bytes = b.finish().to_vec();
+        let block = Block::parse(&bytes).unwrap();
+        let mut it = block.iter();
+        let (mut hits, mut asked) = (0, 0);
+        for i in 0..64u8 {
+            for tail in [
+                &b""[..],
+                b"\0",
+                b"\0\0",
+                b"a",
+                b"aa",
+                b"ab",
+                b"b",
+                b"b\xff",
+                b"c",
+            ] {
+                let key = [&[b'k', i / 12, i % 12][..], tail].concat();
+                for ts in 3..=10 {
+                    let want = if !it.seek(&key, ts).unwrap() {
+                        Point::PastEnd
+                    } else if it.entry().key == key {
+                        hits += 1;
+                        let e = it.entry();
+                        let i = es.iter().position(|x| x.0 == key && x.1 == e.ts).unwrap();
+                        assert_eq!(e.value, &es[i].3[..]);
+                        Point::At {
+                            ts: es[i].1,
+                            kind: es[i].2,
+                            value: &es[i].3,
+                        }
+                    } else {
+                        Point::Absent
+                    };
+                    assert_eq!(block.find(&key, ts).unwrap(), want, "{key:?} at {ts}");
+                    asked += 1;
+                }
+            }
+        }
+        assert!(hits > 500 && asked > 2 * hits, "{hits} of {asked}");
+        assert_eq!(block.find(b"", 1).unwrap(), Point::Absent);
+    }
+}

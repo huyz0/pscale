@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 5759e2a0fee6aa8c29f326c367046e96b52d0325b7e88746435825eeb698768a # shrinks to commits = [[(5, None)]], freezes = [true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false], folded = 1, s = 1, own = {0: Some(0)}, a = 0, b = 6, moves = [Nothing, Retake, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing]

@@ -14,8 +14,8 @@ impl Binder<'_> {
             return Err(SqlError::unsupported("WITH"));
         }
         self.scopes.push(super::Scope::default());
-        let (table, ids, alias) = self.target(s.relation.as_ref())?;
-        self.scope().items = vec![Self::table_item(&table, &ids, &alias)];
+        let (table, ids, alias, unaliased) = self.target(s.relation.as_ref())?;
+        self.scope().items = vec![Self::table_item(&table, &ids, &alias, unaliased)];
         if !s.from_clause.is_empty() {
             // Bound for its names and errors, then refused once analysis ends.
             self.bind_from(&s.from_clause)?;
@@ -125,7 +125,7 @@ impl Binder<'_> {
             .iter()
             .map(|c| self.new_col(&alias, &c.name.clone()))
             .collect();
-        self.scope().items[0] = Self::table_item(&table, &row, &alias);
+        self.scope().items[0] = Self::table_item(&table, &row, &alias, unaliased);
         let returning = self.returning(&s.returning_list)?;
         self.scopes.pop();
         Ok(Statement::Update {
@@ -144,8 +144,8 @@ impl Binder<'_> {
             return Err(SqlError::unsupported("WITH"));
         }
         self.scopes.push(super::Scope::default());
-        let (table, ids, alias) = self.target(s.relation.as_ref())?;
-        self.scope().items = vec![Self::table_item(&table, &ids, &alias)];
+        let (table, ids, alias, unaliased) = self.target(s.relation.as_ref())?;
+        self.scope().items = vec![Self::table_item(&table, &ids, &alias, unaliased)];
         if !s.using_clause.is_empty() {
             self.bind_from(&s.using_clause)?;
             self.refuse_later("DELETE ... USING");

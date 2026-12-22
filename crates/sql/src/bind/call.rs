@@ -10,6 +10,18 @@ use crate::resolve::{self};
 use crate::types::{self, BOOL, SqlType, UNKNOWN, is_supported, type_name};
 
 impl Binder<'_> {
+    /// `get_namespace_oid`: Postgres's `3F000` for a schema that does not exist.
+    pub(super) fn known_schema(&self, schema: &str, location: i32) -> SqlResult<()> {
+        if self.catalog.schema_exists(schema) {
+            return Ok(());
+        }
+        Err(self.err_at(
+            SqlState::INVALID_SCHEMA_NAME,
+            format!("schema \"{schema}\" does not exist"),
+            location,
+        ))
+    }
+
     /// A failed function lookup, placed at the call; an aggregate call with several ORDER BY
     /// keys gets ParseFuncOrColumn's hint that the ORDER BY may be misplaced.
     pub(super) fn lookup_error(&self, f: &FuncCall, mut e: SqlError) -> SqlError {
@@ -109,11 +121,24 @@ impl Binder<'_> {
         if let Some(s) = qualifier(&f.funcname)
             && s != "pg_catalog"
         {
-            return Err(self.err_at(
-                SqlState::UNDEFINED_FUNCTION,
-                format!("function {s}.{}() does not exist", last_name(&f.funcname)),
-                f.location,
-            ));
+            // No function lives outside pg_catalog: the schema must exist, then the call
+            // fails as an unmatched one, named with its argument types.
+            self.known_schema(s, f.location)?;
+            let mut types = Vec::with_capacity(f.args.len());
+            for a in &f.args {
+                types.push(self.expr(a)?.ty().oid);
+            }
+            let name = format!("{s}.{}", last_name(&f.funcname));
+            return Err(self
+                .err_at(
+                    SqlState::UNDEFINED_FUNCTION,
+                    format!(
+                        "function {} does not exist",
+                        resolve::func_signature(&name, &types)
+                    ),
+                    f.location,
+                )
+                .with_hint("No function matches the given name and argument types. You might need to add explicit type casts."));
         }
         let name = last_name(&f.funcname).to_string();
         let pg = crate::pgcat::pg();

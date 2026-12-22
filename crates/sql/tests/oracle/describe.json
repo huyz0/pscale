@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "846eb976652d9c90eadf413774ac37676b90509358a24ffb9343e0bf8e6652b6", "cases": [
+{"server_version": 170012, "corpus_sha256": "f13093734d4f4a09a87dc990f269e139070e86c6f626ddf596e68c3e1b842343", "cases": [
 {"mode": "describe", "sql": "select * from t", "describe": {"columns": [["a", 23, -1], ["b", 25, -1], ["c", 1700, 655366], ["d", 16, -1], ["e", 20, -1], ["f", 701, -1], ["g", 1043, 24], ["h", 1082, -1], ["i", 21, -1], ["j", 1114, -1], ["k", 1042, 9], ["r", 700, -1]], "params": []}},
 {"mode": "describe", "sql": "select a, b from t", "describe": {"columns": [["a", 23, -1], ["b", 25, -1]], "params": []}},
 {"mode": "describe", "sql": "select t.a, t.* from t", "describe": {"columns": [["a", 23, -1], ["a", 23, -1], ["b", 25, -1], ["c", 1700, 655366], ["d", 16, -1], ["e", 20, -1], ["f", 701, -1], ["g", 1043, 24], ["h", 1082, -1], ["i", 21, -1], ["j", 1114, -1], ["k", 1042, 9], ["r", 700, -1]], "params": []}},
@@ -378,5 +378,26 @@
 {"mode": "describe", "sql": "select current_user", "describe": {"columns": [["current_user", 19, -1]], "params": []}},
 {"mode": "describe", "sql": "select session_user", "describe": {"columns": [["session_user", 19, -1]], "params": []}},
 {"mode": "describe", "sql": "select current_schema", "describe": {"columns": [["current_schema", 19, -1]], "params": []}},
-{"mode": "describe", "sql": "select localtimestamp", "describe": {"columns": [["localtimestamp", 1114, -1]], "params": []}}
+{"mode": "describe", "sql": "select localtimestamp", "describe": {"columns": [["localtimestamp", 1114, -1]], "params": []}},
+{"mode": "describe", "sql": "select g from t union all select g from t", "describe": {"columns": [["g", 1043, 24]], "params": []}},
+{"mode": "describe", "sql": "select g from t union select s from v", "describe": {"columns": [["g", 1043, -1]], "params": []}},
+{"mode": "describe", "sql": "select g from t union select k from t", "describe": {"columns": [["g", 1043, -1]], "params": []}},
+{"mode": "describe", "sql": "select s from v union select 'x'::char(10)", "describe": {"columns": [["s", 1043, -1]], "params": []}},
+{"mode": "describe", "sql": "select case when d then g else g end, coalesce(g, g), coalesce(g, s) from t, v", "describe": {"columns": [["g", 1043, 24], ["coalesce", 1043, 24], ["coalesce", 1043, -1]], "params": []}},
+{"mode": "describe", "sql": "select public.t.a from t", "describe": {"columns": [["a", 23, -1]], "params": []}},
+{"mode": "describe", "sql": "select s2.t.a from t", "error": {"code": "42P01", "message": "invalid reference to FROM-clause entry for table \"t\"", "position": 8, "detail": "There is an entry for table \"t\", but it cannot be referenced from this part of the query."}},
+{"mode": "describe", "sql": "select public.t.a from s2.t", "error": {"code": "42P01", "message": "invalid reference to FROM-clause entry for table \"t\"", "position": 8, "detail": "There is an entry for table \"t\", but it cannot be referenced from this part of the query."}},
+{"mode": "describe", "sql": "select public.t.a from t x", "error": {"code": "42P01", "message": "invalid reference to FROM-clause entry for table \"t\"", "position": 8, "hint": "Perhaps you meant to reference the table alias \"x\"."}},
+{"mode": "describe", "sql": "select public.t.a from public.t", "describe": {"columns": [["a", 23, -1]], "params": []}},
+{"mode": "describe", "sql": "update w set a = 1 returning public.w.a", "describe": {"columns": [["a", 23, -1]], "params": []}},
+{"mode": "describe", "sql": "update w x set a = 1 returning public.w.a", "error": {"code": "42P01", "message": "invalid reference to FROM-clause entry for table \"w\"", "position": 32, "hint": "Perhaps you meant to reference the table alias \"x\"."}},
+{"mode": "describe", "sql": "select nosuch.t.a from t", "error": {"code": "42P01", "message": "invalid reference to FROM-clause entry for table \"t\"", "position": 8, "detail": "There is an entry for table \"t\", but it cannot be referenced from this part of the query."}},
+{"mode": "describe", "sql": "select '1'::t.a%type", "error": {"code": "3F000", "message": "schema \"t\" does not exist", "position": 13}},
+{"mode": "describe", "sql": "select '1'::v.s%type", "error": {"code": "3F000", "message": "schema \"v\" does not exist", "position": 13}},
+{"mode": "describe", "sql": "select a, (select count(*) from u group by y having count(*) > a limit 1) from t", "describe": {"columns": [["a", 23, -1], ["count", 20, -1]], "params": []}},
+{"mode": "describe", "sql": "select array(select 1)", "describe": {"columns": [["array", 1007, -1]], "params": []}},
+{"mode": "describe", "sql": "select (select a from t limit 1), (select 1 as q), (select 1), (select a + 1 from t limit 1)", "describe": {"columns": [["a", 23, -1], ["q", 23, -1], ["?column?", 23, -1], ["?column?", 23, -1]], "params": []}},
+{"mode": "describe", "sql": "select (select 1 as q) as r", "describe": {"columns": [["r", 23, -1]], "params": []}},
+{"mode": "describe", "sql": "select a x, a x from t order by x", "describe": {"columns": [["x", 23, -1], ["x", 23, -1]], "params": []}},
+{"mode": "describe", "sql": "select lag(a, 1, 2.5) over () from t", "describe": {"columns": [["lag", 1700, -1]], "params": []}}
 ]}

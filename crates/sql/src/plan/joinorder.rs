@@ -489,3 +489,7 @@ fn brute(g: &Group, s: u64) -> f64 {
         .map(|b| b.cost)
         .fold(f64::INFINITY, f64::min)
 }
+
+#[cfg(test)]
+#[path = "joinorder_tests.rs"]
+mod tests;

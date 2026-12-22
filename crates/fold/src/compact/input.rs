@@ -1,7 +1,8 @@
 //! One input SST as a stream of its entries in order, within the job's range and the SST's
-//! clip. It holds one round of a scan at a time: at most `window` reads of ≤ 4 MiB.
+//! clip. It holds one round of a scan at a time: at most `window` reads of ≤ 4 MiB, which decode
+//! to at most `window` × `max_blocks` blocks' target size, or to one block.
 
-use pscale_sst::block::{Block, BlockCursor};
+use pscale_sst::block::{Block, BlockCursor, TARGET_BLOCK};
 use pscale_sst::entry::{EntryRef, KeyRange, RangeTombstone, cmp_key};
 use pscale_sst::error::{Error, Result};
 use pscale_sst::scan::{Scan, ScanBlock, ScanSpec};
@@ -40,6 +41,8 @@ impl<'a, S: Sections> Input<'a, S> {
         let mut spec = ScanSpec::new(range.clone(), u64::MAX);
         spec.window = window;
         spec.max_blocks = max_blocks;
+        // Blocks of one large value each count for what they hold.
+        spec.round_bytes = (window * max_blocks).saturating_mul(TARGET_BLOCK);
         let scan = Scan::plan(&sst, src, &spec).await?;
         let me = Input {
             sst,

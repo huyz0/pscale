@@ -364,3 +364,55 @@ fn blocks_newer_than_the_snapshot_are_not_fetched() {
         m.data_bytes
     );
 }
+
+/// A ramping scan's rounds start at `first_blocks` and double, decode to `round_bytes` at most, also where
+/// blocks grow, and return what a scan in one go does. Its index partitions are read as it
+/// comes to them, and `within` is said only of blocks that end before the range does.
+#[test]
+fn a_ramping_scan_grows_to_its_bytes_and_reads_the_index_as_it_goes() {
+    // 4,000 rows of 100 bytes, then 40 of 20,000 that compress to nothing.
+    let rows: Vec<Row> = (0..4_040u32)
+        .map(|i| {
+            let len = if i < 4_000 { 100 } else { 20_000 };
+            (in_db(&i.to_be_bytes()), 1, Kind::Put, vec![7; len])
+        })
+        .collect();
+    let opts = WriterOptions {
+        block_size: 1_024,
+        index_partition: 512,
+        ..small_opts(Codec::Lz4)
+    };
+    let (meta, bytes) = build(&rows, &[], opts);
+    let sst = Sst::new(&meta, keys());
+    let end = in_db(&4_030u32.to_be_bytes());
+    let range = KeyRange::new(&in_db(&[]), &end);
+    let mut spec = ScanSpec::new(range.clone(), 9);
+    let whole = scan_versions(&sst, &object(&bytes), &spec).0;
+    (spec.first_blocks, spec.round_bytes) = (2, 64 << 10);
+    let obj = object(&bytes);
+    let mut scan = pollster::block_on(Scan::plan(&sst, &obj, &spec)).unwrap();
+    assert!(scan.reads().is_empty(), "no index partition read yet");
+    let (mut sizes, mut got) = (Vec::new(), Vec::new());
+    while let Some(blocks) = pollster::block_on(scan.next_round(&sst, &obj)).unwrap() {
+        if sizes.is_empty() {
+            assert!(
+                obj.0.counts().bytes < 16 << 10,
+                "a first round reads little"
+            );
+        }
+        sizes.push(blocks.iter().map(|b| b.data.len()).sum::<usize>());
+        for b in &blocks {
+            let mut vs = Vec::new();
+            merge::block_versions(b, &mut vs).unwrap();
+            assert!(!b.within || vs.iter().all(|v| v.key < end));
+            got.append(&mut vs);
+        }
+    }
+    let inside = |vs: Vec<Version>| vs.into_iter().filter(|v| v.key < end).collect::<Vec<_>>();
+    assert_eq!(inside(got), inside(whole));
+    assert!(sizes[0] < 3 << 10 && sizes[2] > 2 * sizes[0], "{sizes:?}");
+    let most = *sizes.iter().max().unwrap();
+    assert!((56 << 10..=64 << 10).contains(&most), "{sizes:?}");
+    // The last rounds are three of the large blocks each: none overshot as they began.
+    assert!(sizes[sizes.len() - 5] > 60_000, "{sizes:?}");
+}

@@ -1509,9 +1509,17 @@ dependencies = [
 name = "pscale-bucket"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "criterion 0.8.2",
+ "futures-util",
+ "pollster",
  "proptest",
+ "pscale-blob",
+ "pscale-cache",
  "pscale-clock",
+ "pscale-crypto",
+ "pscale-sim",
+ "pscale-sst",
  "stats_alloc",
 ]
 
@@ -1583,8 +1591,13 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "criterion 0.7.0",
+ "futures-util",
  "pollster",
  "proptest",
+ "pscale-blob",
+ "pscale-bucket",
+ "pscale-cache",
+ "pscale-clock",
  "pscale-crypto",
  "pscale-sim",
  "pscale-sst",

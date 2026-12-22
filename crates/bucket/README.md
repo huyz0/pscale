@@ -1,13 +1,24 @@
 # pscale-bucket
 
-A bucket's in-memory state on its group's leader and zone replicas.
+A bucket's state on its group's leader and zone replicas: what is still in memory, and which files
+hold the rest.
 
 - `Memtable`: committed versions applied from the txlog, one version chain per key, read at a
   timestamp by point (`get`) and by range (`scan`, `scan_versions`). A read returns, per key,
   the newest version committed at or before the read timestamp; a delete is a tombstone version.
   Reads borrow from the memtable and allocate nothing.
-- Not yet here: pruning old versions (tombstones go only at the bottom of the run), the manifest, the bucket epoch and its CAS, spill to NVMe, reads that merge SSTs.
+- `Parts`: the active memtable and the frozen ones a logged freeze cut off, waiting to be folded and
+  then dropped (`take_covered`). Reads ask them newest first.
+- `Manifest`, `Manifests` and the `ManifestStore` trait: the bucket's file set on the object store,
+  replaced by a compare-and-swap. A writer is fenced by (epoch, term); an ambiguous swap is settled
+  by reading back; a retired file id never comes back.
+- `View`: the immutable files of one manifest version. `get` asks files newest first and, once one
+  answer needs a fetch, all the others at once.
+- `Cursor`: a scan over a view's files, one live row per key, lent out of the blocks it holds.
+- `MergeScan`: a scan over memory and files, chunk by chunk. The caller copies the memory part and
+  takes the view in one step under its lock; the merge runs outside it.
+- Not here: who freezes, folds and compacts (`pscale-fold`), and when (`pscale-txn`).
 
 Design: [storage format](../../docs/design/storage-format.md), [acid](../../docs/design/acid.md)
-§2.1, [decisions](../../docs/decisions.md) OQ-44. Each chain is held oldest-first and read
+§2.1, [decisions](../../docs/decisions.md) OQ-44 and OQ-58. Each chain is held oldest-first and read
 newest-first, the SST format's order (key ascending, then commit timestamp descending).

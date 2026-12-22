@@ -200,6 +200,10 @@ feature = "ON CONFLICT"
 reason = "upsert arrives with the executor's unique-index probes; parse-only until then"
 
 [[refused]]
+feature = "OVERRIDING"
+reason = "it chooses between identity values, and identity columns are not in the M3 subset"
+
+[[refused]]
 feature = "VARIADIC"
 reason = "no array type in the M3 subset, and VARIADIC passes an array"
 masks = ["42804", "42883"]

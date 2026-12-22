@@ -15,6 +15,9 @@ use crate::meta::{MAX_TOP_INDEX, SstMeta};
 use crate::reader::successor;
 
 mod edit;
+mod files;
+
+pub use files::{chains, sorted_files};
 
 /// The encoding version.
 pub const SET_VERSION: u8 = 2;
@@ -234,6 +237,23 @@ impl SstEntry {
             meta,
             spans,
         })
+    }
+
+    /// The smallest range holding everything the entry may hold: the hull of its spans, inside
+    /// its clip. Empty when it holds no database.
+    pub fn extent(&self) -> KeyRange {
+        let mut spans = self.spans.iter();
+        let Some(first) = spans.next() else {
+            return KeyRange::new(&[], &[]);
+        };
+        let hull = spans.fold(first.clone(), |h, s| KeyRange {
+            start: h.start.min(s.start.clone()),
+            end: match (h.end, &s.end) {
+                (Some(a), Some(b)) => Some(a.max(b.clone())),
+                _ => None,
+            },
+        });
+        hull.intersect(&self.clip.bounds())
     }
 
     /// The part of this entry that database `db_id` pins after its key is revoked: only its

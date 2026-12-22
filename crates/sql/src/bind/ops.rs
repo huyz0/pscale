@@ -22,6 +22,7 @@ impl Binder<'_> {
                 if let Some(s) = qualifier(&a.name)
                     && s != "pg_catalog"
                 {
+                    self.known_schema(s, a.location)?;
                     return Err(SqlError::unsupported("operators outside pg_catalog"));
                 }
                 let left = match l {

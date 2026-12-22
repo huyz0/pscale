@@ -14,6 +14,7 @@ pub struct BlockCursor {
     ts: u64,
     kind: Option<Kind>,
     value: (usize, usize),
+    repeats: Option<bool>,
 }
 
 impl BlockCursor {
@@ -31,6 +32,7 @@ impl BlockCursor {
 
     /// Moves to the next entry of `entries` (a block's [`Block::entries`](crate::block::Block::entries), the same every
     /// step since the last reset); false at its end.
+    #[inline]
     pub fn advance(&mut self, entries: &[u8]) -> Result<bool> {
         if self.next >= entries.len() {
             self.kind = None;
@@ -47,6 +49,7 @@ impl BlockCursor {
             return Err(Error::Corrupt("shared key prefix"));
         }
         let suffix = c.take(unshared)?;
+        self.repeats = (shared > 0).then_some(unshared == 0 && shared == self.key.len());
         self.key.truncate(shared);
         self.key.extend_from_slice(suffix);
         self.ts = c.u64_be()?;
@@ -60,6 +63,7 @@ impl BlockCursor {
 
     /// The entry the cursor is on, its value borrowed from `entries`; none before the first
     /// step or after the last.
+    #[inline]
     pub fn entry<'a>(&'a self, entries: &'a [u8]) -> Option<EntryRef<'a>> {
         Some(EntryRef {
             key: &self.key,
@@ -70,11 +74,26 @@ impl BlockCursor {
     }
 
     /// The current key; empty before the first step.
+    #[inline]
     pub fn key(&self) -> &[u8] {
         &self.key
     }
 
+    /// Whether the entry's key is that of the entry before it in the block: another version of
+    /// one row. None where the entry stores its key whole, as a block's first entry does.
+    #[inline]
+    pub fn repeats(&self) -> Option<bool> {
+        self.repeats
+    }
+
+    /// The current entry's kind; none when on no entry.
+    #[inline]
+    pub fn kind(&self) -> Option<Kind> {
+        self.kind
+    }
+
     /// The current timestamp.
+    #[inline]
     pub fn ts(&self) -> u64 {
         self.ts
     }
@@ -106,10 +125,15 @@ mod tests {
         let mut it = block.iter();
         let mut cur = BlockCursor::new();
         assert!(cur.entry(block.entries()).is_none());
+        let (mut n, mut before) = (0usize, Vec::new());
         while it.advance().unwrap() {
             assert!(cur.advance(block.entries()).unwrap());
             assert_eq!(cur.entry(block.entries()).unwrap(), it.entry());
             assert_eq!((cur.key(), cur.ts()), (it.entry().key, it.entry().ts));
+            assert!(cur.repeats().is_none_or(|r| r == (cur.key() == before)));
+            assert_eq!(cur.repeats().is_none(), n.is_multiple_of(16));
+            before = cur.key().to_vec();
+            n += 1;
         }
         assert!(!cur.advance(block.entries()).unwrap());
         assert!(cur.entry(block.entries()).is_none());

@@ -34,10 +34,10 @@ impl Binder<'_> {
                     .any(|o| o.rel_visible && o.name == it.name);
                 if clash {
                     let name = it.name.clone().unwrap_or_default();
-                    return Err(self.err_at(
+                    // checkNameSpaceConflicts reports no position.
+                    return Err(SqlError::new(
                         SqlState::DUPLICATE_ALIAS,
                         format!("table name \"{name}\" specified more than once"),
-                        super::location(n),
                     ));
                 }
             }
@@ -78,7 +78,6 @@ impl Binder<'_> {
             shown.map(|c| c.name.clone()).collect(),
             r.alias.as_ref(),
             "table",
-            r.location,
         )?;
         let mut cols = Vec::with_capacity(names.len());
         let mut ids = Vec::with_capacity(table.columns.len());
@@ -94,6 +93,8 @@ impl Binder<'_> {
         let item = Item {
             name: Some(alias),
             table: Some(table.name.clone()),
+            schema: r.alias.is_none().then(|| table.schema.clone()),
+            table_schema: Some(table.schema.clone()),
             cols,
             rel_visible: true,
             cols_visible: true,
@@ -147,7 +148,7 @@ impl Binder<'_> {
             base.push("ordinality".into());
             types.push(SqlType::new(crate::types::INT8));
         }
-        let names = self.alias_names(base, f.alias.as_ref(), "table", -1)?;
+        let names = self.alias_names(base, f.alias.as_ref(), "table")?;
         let mut cols = Vec::with_capacity(names.len());
         let mut out = Vec::with_capacity(names.len());
         for (name, ty) in names.into_iter().zip(types) {
@@ -159,6 +160,8 @@ impl Binder<'_> {
         let item = Item {
             name: Some(item_name),
             table: None,
+            schema: None,
+            table_schema: None,
             cols,
             rel_visible: true,
             cols_visible: true,
@@ -192,7 +195,6 @@ impl Binder<'_> {
             output.iter().map(|c| c.name.as_str().into()).collect(),
             s.alias.as_ref(),
             "table",
-            -1,
         )?;
         let rel_name = alias
             .clone()
@@ -215,6 +217,8 @@ impl Binder<'_> {
             rel_visible: alias.is_some(),
             name: alias,
             table: None,
+            schema: None,
+            table_schema: None,
             cols,
             cols_visible: true,
             join: false,
@@ -289,6 +293,7 @@ impl Binder<'_> {
                 return Err(SqlError::unsupported("FULL JOIN with USING or NATURAL"));
             }
             let mut conds = Vec::new();
+            let mut pairs = Vec::with_capacity(using.len());
             for (i, name) in using.iter().enumerate() {
                 if using[..i].contains(name) {
                     return Err(SqlError::new(
@@ -314,15 +319,27 @@ impl Binder<'_> {
                     }
                     Ok(first)
                 };
-                let l = find(&lcols, "left")?;
-                let r = find(&rcols, "right")?;
+                pairs.push((find(&lcols, "left")?, find(&rcols, "right")?));
+            }
+            // transformJoinUsingClause finds every column, then builds every equality.
+            for (l, r) in &pairs {
                 let le = Expr::Col { id: l.id, ty: l.ty };
                 let re = Expr::Col { id: r.id, ty: r.ty };
-                // buildMergedJoinVar: the merged column has the common type and modifier, and
-                // the side it shows is coerced to it when either differs.
-                let ty = self.common_type(&[le.clone(), re.clone()], "JOIN/USING", -1)?;
                 conds.push(self.make_op("=", Some(le), re, -1)?);
-                let mut shown = if kind == JoinKind::Right { r } else { l };
+            }
+            // Then buildMergedJoinVar per column: the merged column has the common type and
+            // modifier, and the side it shows is coerced to it when either differs.
+            for (l, r) in pairs {
+                let le = Expr::Col { id: l.id, ty: l.ty };
+                let re = Expr::Col { id: r.id, ty: r.ty };
+                let ty = self.common_type(&[le, re], &[], "JOIN/USING")?;
+                // buildMergedJoinVar: a right join shows its right column; an inner join
+                // prefers whichever side needs no coercion, the left when both do or neither.
+                let mut shown = match kind {
+                    JoinKind::Right => r,
+                    JoinKind::Inner if l.ty != ty && r.ty == ty => r,
+                    _ => l,
+                };
                 if let Some((id, e)) = self.merged_join_col(&shown, ty)? {
                     merged.push((id, e));
                     shown = ScopeCol {
@@ -388,7 +405,6 @@ impl Binder<'_> {
             cols.iter().map(|c| c.name.clone()).collect(),
             j.alias.as_ref(),
             "join expression",
-            -1,
         )?;
         for (c, n) in cols.iter_mut().zip(names) {
             c.name = n;
@@ -410,6 +426,8 @@ impl Binder<'_> {
             items.push(Item {
                 name: Some(a.aliasname.clone()),
                 table: None,
+                schema: None,
+                table_schema: None,
                 cols: cols[..using.len().min(cols.len())].to_vec(),
                 rel_visible: true,
                 cols_visible: false,
@@ -420,6 +438,8 @@ impl Binder<'_> {
             rel_visible: alias.is_some(),
             name: alias,
             table: None,
+            schema: None,
+            table_schema: None,
             cols,
             cols_visible: true,
             join: true,

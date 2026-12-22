@@ -1,0 +1,160 @@
+//! Reads over a bucket's files, warm: a point read of a compacted table and of one with L0
+//! files on top, an absent key, and a scan per row alone and under a memory overlay (AC-139).
+//! Reports time (criterion) and allocations per operation.
+
+use std::alloc::System;
+use std::hint::black_box;
+use std::ops::Bound;
+use std::sync::Arc;
+
+use criterion::{Criterion, Throughput, criterion_group, criterion_main};
+use pscale_blob::block_on;
+use pscale_bucket::{At, Cursor, MergeScan, Parts, View};
+use pscale_sst::KeyRange;
+use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
+
+#[path = "../tests/common/mod.rs"]
+mod common;
+use common::{Row, World, key, ts};
+
+#[global_allocator]
+static GLOBAL: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
+
+const KEYS: u32 = 200_000;
+const SCAN_ROWS: usize = 100_000;
+
+/// A 100-byte row, about pgbench's `accounts`.
+fn rows(from: u32, step: usize, t: u64) -> Vec<Row> {
+    (from..KEYS)
+        .step_by(step)
+        .map(|k| {
+            let mut v = vec![b' '; 100];
+            v[..4].copy_from_slice(&k.to_be_bytes());
+            (key(1, 1, k * 2), t, Some(v))
+        })
+        .collect()
+}
+
+/// A run, and `l0` newer files each holding every 50th key.
+fn view(l0: u64) -> (World, Arc<View>) {
+    let mut w = World::new(32 * 1024);
+    w.writer = pscale_sst::WriterOptions {
+        boundary_len: 12,
+        ..pscale_sst::WriterOptions::default()
+    };
+    w.file(1, &rows(0, 1, 1), &KeyRange::all());
+    for i in 0..l0 {
+        w.file(0, &rows(i as u32, 50, 2 + i), &KeyRange::all());
+    }
+    let v = Arc::new(View::new(
+        Arc::new(w.manifest.clone()),
+        &w.roomy_cache(),
+        w.keys.clone(),
+    ));
+    (w, v)
+}
+
+/// Fails the bench when an operation allocates more than `most` times: 4 for a point read (its
+/// boxed waits and the value it hands out), 0.05 for a row of a scan.
+fn allocations(label: &str, most: f64, n: usize, per: usize, mut f: impl FnMut()) {
+    let region = Region::new(GLOBAL);
+    (0..n).for_each(|_| f());
+    let got = region.change().allocations as f64 / (n * per) as f64;
+    assert!(got <= most, "{label}: {got:.3} allocations, at most {most}");
+}
+
+fn scan_files(w: &World, v: &Arc<View>) -> usize {
+    let mut c = Cursor::new(v.clone(), KeyRange::all(), ts(99));
+    let (mut n, mut bytes) = (0, 0);
+    while n < SCAN_ROWS {
+        match c.advance().unwrap() {
+            At::Row => {
+                let (k, val) = c.row();
+                bytes += k.len() + val.len();
+                n += 1;
+            }
+            At::Fill => block_on(&w.time, c.fill()).unwrap(),
+            At::End => break,
+        }
+    }
+    bytes
+}
+
+/// The scan as a query runs it: chunks of memory over the files.
+fn scan_merged(w: &World, v: &Arc<View>, parts: &Parts) -> usize {
+    let mut scan = MergeScan::new(KeyRange::all(), ts(99));
+    let (mut n, mut bytes) = (0, 0);
+    while scan.rest().is_some() && n < SCAN_ROWS {
+        scan.chunk(|r, out| {
+            let end = r.end.as_deref().map_or(Bound::Unbounded, Bound::Excluded);
+            for e in parts.scan_versions(Bound::Included(&r.start), end, ts(99)) {
+                if let Some(v) = e.visible
+                    && !out.push(e.key, v.value)
+                {
+                    break;
+                }
+            }
+            Ok::<_, ()>(Some(v.clone()))
+        })
+        .unwrap();
+        loop {
+            match scan.advance().unwrap() {
+                At::Row => {
+                    let (k, val) = scan.row();
+                    bytes += k.len() + val.len();
+                    n += 1;
+                    if n == SCAN_ROWS {
+                        break;
+                    }
+                }
+                At::Fill => block_on(&w.time, scan.fill()).unwrap(),
+                At::End => break,
+            }
+        }
+    }
+    bytes
+}
+
+fn bench(c: &mut Criterion) {
+    let mut g = c.benchmark_group("view");
+    for l0 in [0, 4] {
+        let (w, v) = view(l0);
+        let mut i = 0u32;
+        let mut point = |odd: u32| {
+            i = (i + 7_919) % KEYS;
+            let got = block_on(&w.time, v.get(&key(1, 1, i * 2 + odd), ts(99))).unwrap();
+            assert_eq!(got.is_some(), odd == 0);
+            black_box(got);
+        };
+        (0..20_000).for_each(|_| point(0));
+        allocations(&format!("get, {l0} L0"), 4.0, 1_000, 1, || point(0));
+        g.throughput(Throughput::Elements(1));
+        g.bench_function(format!("get_warm_{l0}_l0"), |b| b.iter(|| point(0)));
+        g.bench_function(format!("get_absent_{l0}_l0"), |b| b.iter(|| point(1)));
+        g.throughput(Throughput::Elements(SCAN_ROWS as u64));
+        scan_files(&w, &v);
+        allocations(&format!("scan row, {l0} L0"), 0.05, 3, SCAN_ROWS, || {
+            black_box(scan_files(&w, &v));
+        });
+        g.bench_function(format!("scan_{l0}_l0_per_row"), |b| {
+            b.iter(|| black_box(scan_files(&w, &v)))
+        });
+        let mut parts = Parts::new();
+        for (k, _, v) in rows(7, 100, 0) {
+            parts.apply(&k, ts(50), v.as_deref()).unwrap();
+        }
+        g.bench_function(format!("scan_{l0}_l0_under_memory_per_row"), |b| {
+            b.iter(|| black_box(scan_merged(&w, &v, &parts)))
+        });
+    }
+    g.finish();
+}
+
+criterion_group! {
+    name = benches;
+    config = Criterion::default().sample_size(20)
+        .warm_up_time(std::time::Duration::from_millis(500))
+        .measurement_time(std::time::Duration::from_secs(2));
+    targets = bench
+}
+criterion_main!(benches);
