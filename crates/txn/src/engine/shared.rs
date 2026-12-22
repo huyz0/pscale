@@ -26,7 +26,7 @@ impl Engine {
 
     /// [`Engine::version_at`], which SSI never tracks.
     pub fn shared_version(&self, id: TxnId, view: View, key: &[u8]) -> Option<Memory<Timestamp>> {
-        if !self.is_active(id) {
+        if !self.is_active(id) || self.ssi.is_doomed(id) {
             return None;
         }
         self.version_from(view, key).ok()
