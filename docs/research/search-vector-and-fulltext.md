@@ -107,3 +107,26 @@ Read it with care:
 - opensearch-serverless was built and its whole suite run against the PR's branch: 3 tests of about
   12,800 failed, two because the run lacked features they need and one timing test. All three pass
   with its gate's features.
+
+**Built, and measured again (2026-12-22)** `[code]`: `lucene-mvcc` moved onto `VersionBuffer`, against its
+own old buffer. The same workload and kind of VM, exact statistics on both sides, medians in µs.
+
+| | Old buffer | `VersionBuffer` |
+|---|---|---|
+| Heap per version | 2,987 B | 241 B |
+| Commit one row | 4.8 | 4.4 |
+| Open a snapshot | 1.0 | 0.3 to 0.4 |
+| Search after a commit: rare / common / three terms | 218 / 1,227 / 401 | 23 / 44 / 35 |
+| Repeat the search | 210 / 1,219 / 400 | 16 / 33 / 28 |
+| Terms no search asked for before | 212 / 1,236 / 387 | 186 / 1,409 / 390 |
+| Phrase after a commit / never asked before | 10,327 / 11,295 | 1,577 / 17,442 |
+| Seal 110,000 versions | 769 ms | 1,174 ms |
+
+- **The speed holds and passes the prototype,** with exact statistics: postings encoded for one search serve
+  later ones with the same terms, whatever their snapshot, and what a snapshot hides is counted.
+- **Two things got slower.** A search for terms nobody asked for lately, when they are common or in a phrase,
+  and a seal, which runs beside commits. A commit during such phrase searches waits less than before (17 µs
+  against 32 at the median, 2.8 ms against 3.7 at p99).
+- **Hits and scores are the same to the bit** as with the old buffer over 60,000 commits, at
+  timestamps old and new. A review found one old error, now fixed: a field without norms holding several
+  terms a row scored differently before and after its seal.

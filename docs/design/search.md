@@ -1,6 +1,6 @@
 # Vector and full-text search over transactional rows
 
-**Status:** v0.2, 2026-12-22 (§5: realtime's buffers under `lucene-mvcc`, plan to the full feature set). Decisions: [OQ-63](../decisions.md#oq-63-vector-and-full-text-indexes)
+**Status:** v0.3, 2026-12-22 (§5: rows 1 and 2 of the plan are built). Decisions: [OQ-63](../decisions.md#oq-63-vector-and-full-text-indexes)
 and [OQ-64](../decisions.md#oq-64-pscale-depends-on-lucene-rust-for-search). Requirements: FR-Q9, FR-I3,
 FR-I4, FR-I6, FR-I7, FR-I8 (v1.x, milestone M10). Evidence:
 [research/search-vector-and-fulltext.md](../research/search-vector-and-fulltext.md).
@@ -189,8 +189,8 @@ opensearch-serverless against the branch before it merges. M10 needs rows 1 to 6
 
 | # | Adds | Proof |
 |---|---|---|
-| 1 | `VersionBuffer`, additive in `lucene-index` | reads equal a live writer's over random documents; no existing function body changes |
-| 2 | `lucene-mvcc` on it, with any postings cache it needs; a seal that skips dead versions and does not hold every document in RAM twice | the model test unchanged; scores equal today's buffer; before that buffer goes, heap, open and search with exact statistics within OQ-64's bounds |
+| 1, done | `VersionBuffer`, additive in `lucene-index` | reads equal a live writer's over random documents; no existing function body changes |
+| 2, done | `lucene-mvcc` on it, with any postings cache it needs; a seal that skips dead versions and does not hold every document in RAM twice | the model test, only extended; scores equal the old buffer; heap, open and search with exact statistics within OQ-64's bounds |
 | 3 | merges of sealed segments under a horizon, with IVF rebuilt from the merged clusters | the model test with random merges and old snapshots; a peak-memory bound; recall target after merges |
 | 4 | sealing up to a log position while later commits go on; attaching a segment another node sealed in place of the buffer it covers; opening one without reading each document's timestamps or looking up each ended key; compact timestamps in RAM | the model test with handovers; bytes read at open |
 | 5 | points, ranges, prefix, wildcard and regexp over the buffer; L1 | cases in the model test replace today's refusals |
@@ -214,7 +214,7 @@ finds it cheaper than fetching the rows.
 | Phrases in BM25 | not at 4.3.5 BP1 | often missing | yes |
 | Idle cost | — | — | zero requests |
 
-**Better is a claim to prove.** Only `lucene-mvcc`'s first part exists and is measured; the rest of
+**Better is a claim to prove.** Only `lucene-mvcc`, up to row 2 of the plan, exists and is measured; the rest of
 the pscale column is design. The likely weak spots: a cold vector query pays store round trips a RAM
 graph does not, and a warm RAM graph can beat centroids at high recall.
 
